@@ -148,13 +148,14 @@ void Bf2CompassNode::paintSelf(System* system, const NodeState* state,
     if (!m_wrapEnabled) return;
 
     const float border = static_cast<float>(m_fillRight);
-    if (shift < 0) {
-        if (static_cast<float>(m_offset) - (m_textureRect.width - border) * 0.5f
+    // BF2.exe 0x007D0230: a negative shift that is too far from the offset for the leading copy
+    // still falls through to the trailing-copy test.
+    if (shift < 0 &&
+        static_cast<float>(m_offset) - (m_textureRect.width - border) * 0.5f
             <= static_cast<float>(shift)) {
-            strip.x = strip.x - m_textureRect.width + border;
-            Quad wrapped(&strip, bounds);
-            drawContextTexture(context, system, texture, &wrapped);
-        }
+        strip.x = strip.x - m_textureRect.width + border;
+        Quad wrapped(&strip, bounds);
+        drawContextTexture(context, system, texture, &wrapped);
         return;
     }
     if (static_cast<float>(shift) > m_textureRect.width - border - bounds->width &&
