@@ -59,6 +59,8 @@ bool registerParticleSystemManagerConsoleObjects();
 bool unregisterParticleSystemManagerConsoleObjects();
 bool registerWeatherManagerConsoleObjects();   // Geom/WeatherManagerConsole.cpp - `weatherManager`
 bool unregisterWeatherManagerConsoleObjects();
+bool registerRainManagerConsoleObjects();      // Geom/RainManagerConsole.cpp - `rainManager`
+bool unregisterRainManagerConsoleObjects();
 #if defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR
 // Geom/LightmapGeneration/LightmapGenerationConsole.cpp - the 2006 editor's `lightmapGeneration`
 // rows, editor flavour only ([CHOSEN, not recovered]: 1.50 publishes none).
@@ -598,6 +600,7 @@ bool ModuleGeom::init()
     // safely publish current-toolchain ConsoleObject/container layouts to the VC7.1 host.
     registerLightManagerConsoleObjects();
     registerWeatherManagerConsoleObjects();
+    registerRainManagerConsoleObjects();
     registerShadowManagerConsoleObjects();
     registerSunShadowsConsoleObjects();                    // [CHOSEN, not recovered]
     registerHemiMapManagerConsoleObjects();
@@ -684,6 +687,7 @@ bool ModuleGeom::close()
     unregisterHemiMapManagerConsoleObjects();
     unregisterSunShadowsConsoleObjects();                  // [CHOSEN, not recovered]
     unregisterShadowManagerConsoleObjects();
+    unregisterRainManagerConsoleObjects();
     unregisterWeatherManagerConsoleObjects();
     unregisterLightManagerConsoleObjects();
     if (classManager && classManager->getSingleton(renddx9abi::HostString("Terrain")))

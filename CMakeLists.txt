@@ -2074,6 +2074,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/UndergrowthSystemConsole.cpp Geom/DecalSystem/DecalManagerConsole.cpp
             Geom/ObjectGeometryConsole.cpp Geom/LightmapGeneration/LightmapGenerationConsole.cpp
             Geom/StaticMeshRendererConsole.cpp Geom/WeatherManagerConsole.cpp
+            Geom/RainManagerConsole.cpp
             Geom/HeightmapEventNode.cpp)
         list(APPEND BF2_RENDDX9_STATIC_SOURCES "${BF2_ROOT}/${rel}")
     endforeach()

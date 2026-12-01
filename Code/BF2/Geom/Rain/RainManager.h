@@ -6,6 +6,8 @@
 // [INFERRED] header placement beside the attested Geom/Rain/RainManager.cpp, and every method
 // name: RendDX9.dll has no symbol or console string for the class, and no shipped image calls
 // any slot past +0x1C, so rain stays disabled in a 1.50 session.
+// [CHOSEN, not recovered] This tree can enable it through the `rainManager` console object
+// (Geom/RainManagerConsole.cpp).
 
 #ifndef BF2_GEOM_RAIN_RAINMANAGER_H
 #define BF2_GEOM_RAIN_RAINMANAGER_H
