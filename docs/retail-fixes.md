@@ -1847,3 +1847,22 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### The bit writer never reads past its source
+
+- **Retail:** `BitStream::writeBits` loads one source byte for each destination byte the field
+  touches. When the destination position is not byte aligned, a field can touch one byte more than
+  it fills, so the writer reads one byte past the end of the source (Linux ia-32 server
+  `0x08431280`; Linux amd-64 server `0x0079E7B0`; `bf2_w32ded.exe` `0x661440`; `BF2.exe`
+  `0x6B6550`). Several game events pass a member that ends where the object ends, for example
+  `CommanderCamEvent`, `HandleDropEvent` and the grappling hook container events (allocation sizes
+  equal to the member's end in the Linux ia-32 server). The read can then leave the allocation and
+  fault if no readable memory follows it. No retail failure is known.
+- **OpenBF2:** Reads only the `(nbits + 7) / 8` source bytes of the field and uses zero for the
+  extra destination byte. The POSIX builds already did this; the Windows builds now do the same.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** The bits taken from the extra byte lie behind the field, and the writer
+  restores the previous contents of those bits afterwards. The written stream is the same bit for
+  bit, so nothing a retail client sends, receives or relies on changes. Not run against a retail
+  client.
+- **Source:** `Code/BF2/IO/BitStream.cpp`
