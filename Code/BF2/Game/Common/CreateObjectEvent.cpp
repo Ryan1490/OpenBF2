@@ -76,9 +76,9 @@ CreateKitEvent::CreateKitEvent(unsigned int kitTemplateId, unsigned short networ
 {
     m_networkableId     = networkableId;             // +0x10
     m_kitTemplateId     = kitTemplateId;             // +0x0C
-    m_position          = position;                  // +0x1C
-    m_creationIndex     = creationIndex;             // +0x14
-    m_chosenUnlockLevel = chosenUnlockLevel;         // +0x18
+    m_position          = position;                  // +0x14
+    m_creationIndex     = creationIndex;             // +0x20
+    m_chosenUnlockLevel = chosenUnlockLevel;         // +0x24
 }
 
 int CreateKitEvent::getType() const { return GECreateKit; }
