@@ -63,16 +63,28 @@ QuadTreeManager::~QuadTreeManager()
     unloadDebugClusterMeshes();
 }
 
-// ELF 0x30E530 / 0x30E550. Returns the selected island or cluster graph. The caller must supply
-// a valid island index.
+// ELF 0x30E530 / 0x30E550. Returns the selected island or cluster graph. Retail requires a valid
+// island index; islandEntry adds Project Reality's guard [CHOSEN, not recovered].
 QuadTree* QuadTreeManager::getIsland(unsigned int island) const
 {
-    return m_quadTrees[island].first;
+    return islandEntry(island).first;
 }
 
 ClusterGraph* QuadTreeManager::getClusterGraph(unsigned int island) const
 {
-    return m_quadTrees[island].second;
+    return islandEntry(island).second;
+}
+
+// [CHOSEN, not recovered] See the header: Project Reality's island index guard (PE 0x10152F40).
+const std::pair<QuadTree*, ClusterGraph*>& QuadTreeManager::islandEntry(unsigned int island) const
+{
+    static const std::pair<QuadTree*, ClusterGraph*> noIsland(static_cast<QuadTree*>(0),
+                                                              static_cast<ClusterGraph*>(0));
+    if (island < m_quadTrees.size())
+        return m_quadTrees[island];
+    if (!m_quadTrees.empty())
+        return m_quadTrees[0];
+    return noIsland;
 }
 
 // ELF 0x310F80.
@@ -160,7 +172,7 @@ void QuadTreeManager::loadQuadTrees(const std::string& name)
     for (unsigned int island = 0; island < static_cast<unsigned int>(m_treeCount); ++island)
     {
         for (unsigned short cluster = 0;
-             cluster < m_quadTrees[island].second->getNumberOfClusters();
+             cluster < islandEntry(island).second->getNumberOfClusters();
              ++cluster)
         {
         }
@@ -344,8 +356,8 @@ void QuadTreeManager::drawClusterNeighbourIndices(const Vec3& point)
     const unsigned int islands = static_cast<unsigned int>(m_quadTrees.size());
     for (unsigned int island = 0; island < islands; ++island)
     {
-        QuadTree* tree = m_quadTrees[island].first;
-        ClusterGraph* graph = m_quadTrees[island].second;
+        QuadTree* tree = islandEntry(island).first;
+        ClusterGraph* graph = islandEntry(island).second;
         MaterialManager* materials =
             static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)
                 ->getVehicleMaterialManager(1);
@@ -398,7 +410,7 @@ void QuadTreeManager::buildDebugMeshes(const std::string&)
     unsigned int nextVertex = 0;
     for (unsigned int island = 0; island < islands; ++island)
     {
-        QuadTree* tree = m_quadTrees[island].first;
+        QuadTree* tree = islandEntry(island).first;
         const unsigned int polygonCount = tree->m_numberOfPolygons;
         vertexMap.clear();
         for (unsigned int polygon = 0; polygon < polygonCount; ++polygon)
@@ -500,8 +512,8 @@ void QuadTreeManager::buildDebugClusterMeshes(const std::string&)
     unsigned int nextVertex = 0;
     for (unsigned int island = 0; island < islands; ++island)
     {
-        QuadTree* tree = m_quadTrees[island].first;
-        ClusterGraph* graph = m_quadTrees[island].second;
+        QuadTree* tree = islandEntry(island).first;
+        ClusterGraph* graph = islandEntry(island).second;
         const unsigned int clusterCount = graph->m_numberOfClusters;
         vertexMap.clear();
         for (unsigned short cluster = 0; cluster < clusterCount; ++cluster)
@@ -779,7 +791,10 @@ unsigned int QuadTreeManager::findPolygon(const Vec3& point, unsigned int& polyg
 {
     for (unsigned int island = 0; island < m_quadTrees.size(); ++island)
     {
-        if (m_quadTrees[island].first->findPolygon(point, polygon, materials, allowedHeightDiff))
+        // [CHOSEN, not recovered] Project Reality's null-tree guard (QuadTree::findPolygon, PE
+        // 0x10167AE0): a missing tree finds nothing.
+        QuadTree* const tree = islandEntry(island).first;
+        if (tree && tree->findPolygon(point, polygon, materials, allowedHeightDiff))
             return island;
     }
 
@@ -787,14 +802,15 @@ unsigned int QuadTreeManager::findPolygon(const Vec3& point, unsigned int& polyg
 }
 
 // ELF 0x30DFA0. Reuse a known polygon/island only when neither is the
-// sentinel and the point still belongs to it; otherwise run the full scan. The island is deliberately
-// not bounds-checked before indexing the vector.
+// sentinel and the point still belongs to it; otherwise run the full scan. Retail does not
+// bounds-check the island; islandEntry adds Project Reality's guard [CHOSEN, not recovered], and a
+// missing tree falls back to the full scan.
 unsigned int QuadTreeManager::findPolygon(const Vec3& point, unsigned int& polygon,
                                           unsigned int knownPolygon, unsigned int knownIsland,
                                           MaterialManager* materials, float allowedHeightDiff)
 {
-    if (knownIsland == 0xFFFFFFFFu || knownPolygon == 0xFFFFFFFFu
-        || !m_quadTrees[knownIsland].first->isPointInPolygon(
+    if (knownIsland == 0xFFFFFFFFu || knownPolygon == 0xFFFFFFFFu || !islandEntry(knownIsland).first
+        || !islandEntry(knownIsland).first->isPointInPolygon(
             point, knownPolygon, allowedHeightDiff, materials))
         return findPolygon(point, polygon, materials, allowedHeightDiff);
 
@@ -807,14 +823,14 @@ void QuadTreeManager::printPolygonsInNode(const Vec3& point, unsigned int& polyg
                                           MaterialManager* materials, float allowedHeightDiff)
 {
     for (unsigned int island = 0; island < m_quadTrees.size(); ++island)
-        m_quadTrees[island].first->printPolygonsInNode(point, polygon, materials,
+        islandEntry(island).first->printPolygonsInNode(point, polygon, materials,
                                                      allowedHeightDiff);
 }
 
 // ELF 0x30E0F0.
 unsigned short QuadTreeManager::getCluster(unsigned int island, unsigned int polygon) const
 {
-    return m_quadTrees[island].second->getClusterId(m_quadTrees[island].first, polygon);
+    return islandEntry(island).second->getClusterId(islandEntry(island).first, polygon);
 }
 
 // ELF 0x30E140.
@@ -822,7 +838,7 @@ void QuadTreeManager::getClusterPortals(unsigned int island, unsigned short clus
                                         unsigned short costType,
                                         std::list<ClusterPortal*>& portals) const
 {
-    m_quadTrees[island].second->getClusterPortals(cluster, costType, portals);
+    islandEntry(island).second->getClusterPortals(cluster, costType, portals);
 }
 
 // ELF 0x30E190. The island's tree only; no bounds check.
@@ -830,7 +846,7 @@ void QuadTreeManager::getPolygonsInRadius(std::list<unsigned int>& polygons, uns
                                           unsigned int polygon, const Vec3& centre,
                                           float radius) const
 {
-    m_quadTrees[island].first->getPolygonsInRadius(polygons, polygon, centre, radius);
+    islandEntry(island).first->getPolygonsInRadius(polygons, polygon, centre, radius);
 }
 
 // ELF 0x30E1E0.
@@ -838,7 +854,7 @@ void QuadTreeManager::getPolygonsInTriangle(std::list<unsigned int>& polygons, u
                                             unsigned int polygon, const Vec3& a, const Vec3& b,
                                             const Vec3& c) const
 {
-    m_quadTrees[island].first->getPolygonsInTriangle(polygons, polygon, a, b, c);
+    islandEntry(island).first->getPolygonsInTriangle(polygons, polygon, a, b, c);
 }
 
 // ELF 0x30E320. Forward to every island in ascending order, re-reading the vector
@@ -848,45 +864,45 @@ void QuadTreeManager::initializeDestroyableMapPart(int mapPartId, bool initially
                                                    const Mat4& transformation)
 {
     for (unsigned int island = 0; island < m_quadTrees.size(); ++island)
-        m_quadTrees[island].first->initializeDestroyableMapPart(
+        islandEntry(island).first->initializeDestroyableMapPart(
             mapPartId, initiallyWalkable, minimum, maximum, transformation,
-            m_quadTrees[island].second, false);
+            islandEntry(island).second, false);
 }
 
 // ELF 0x30E3C0.
 void QuadTreeManager::destroyMapPart(int mapPartId)
 {
     for (unsigned int island = 0; island < m_quadTrees.size(); ++island)
-        m_quadTrees[island].first->destroyMapPart(mapPartId, m_quadTrees[island].second);
+        islandEntry(island).first->destroyMapPart(mapPartId, islandEntry(island).second);
 }
 
 // ELF 0x30E420.
 void QuadTreeManager::restoreMapPart(int mapPartId)
 {
     for (unsigned int island = 0; island < m_quadTrees.size(); ++island)
-        m_quadTrees[island].first->restoreMapPart(mapPartId, m_quadTrees[island].second);
+        islandEntry(island).first->restoreMapPart(mapPartId, islandEntry(island).second);
 }
 
 // ELF 0x30E480.
 void QuadTreeManager::resetOriginalMaterialOfDestroyableMapPart(int mapPartId)
 {
     for (unsigned int island = 0; island < m_quadTrees.size(); ++island)
-        m_quadTrees[island].first->resetOriginalMaterialOfDestroyableMapPart(
-            mapPartId, m_quadTrees[island].second);
+        islandEntry(island).first->resetOriginalMaterialOfDestroyableMapPart(
+            mapPartId, islandEntry(island).second);
 }
 
 // ELF 0x30E4E0.
 void QuadTreeManager::resetDestroyableMapParts()
 {
     for (unsigned int island = 0; island < m_quadTrees.size(); ++island)
-        m_quadTrees[island].first->resetDestroyableMapParts(m_quadTrees[island].second);
+        islandEntry(island).first->resetDestroyableMapParts(islandEntry(island).second);
 }
 
 // ELF 0x310F30.
 void QuadTreeManager::validateNeighbourRelations() const
 {
     for (unsigned int island = 0; island < m_quadTrees.size(); ++island)
-        m_quadTrees[island].first->validateNeighbourRelations();
+        islandEntry(island).first->validateNeighbourRelations();
 }
 
 } // namespace ai

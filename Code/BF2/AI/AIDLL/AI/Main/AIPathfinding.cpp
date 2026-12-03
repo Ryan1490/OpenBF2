@@ -817,8 +817,11 @@ bool AIPathfinding::MapContainer::isValidPosition(const Vec3& position, Material
 bool AIPathfinding::MapContainer::isValidPosition(const Vec3& position, MaterialManager* materials,
                                                   unsigned int island, bool ignoreMaterial) const
 {
-    unsigned int polygon;
-    const bool found = m_quadTreeManager->getIsland(island)->findPolygon(
+    unsigned int polygon = 0xFFFFFFFFu;   // [CHOSEN, not recovered] defined when the tree is missing
+    // [CHOSEN, not recovered] Project Reality's null-tree guard (QuadTree::findPolygon, PE
+    // 0x10167AE0): a missing tree finds nothing.
+    QuadTree* const tree = m_quadTreeManager->getIsland(island);
+    const bool found = tree && tree->findPolygon(
         position, polygon, materials, m_properties->m_allowedHeightDiff);
     bool valid = false;
     if (found && polygon != 0xFFFFFFFFu)
@@ -931,8 +934,12 @@ bool AIPathfinding::MapContainer::getPolygonFromIsland(const Vec3& position, uns
                                                        MaterialManager* materials) const
 {
     const float allowedHeightDiff = m_properties->m_allowedHeightDiff;
-    m_quadTreeManager->getIsland(island)->findPolygon(position, polygon, materials,
-                                                      allowedHeightDiff);
+    // [CHOSEN, not recovered] Project Reality's null-tree guard (QuadTree::findPolygon, PE
+    // 0x10167AE0): a missing tree reports no polygon.
+    QuadTree* const tree = m_quadTreeManager->getIsland(island);
+    if (!tree)
+        return false;
+    tree->findPolygon(position, polygon, materials, allowedHeightDiff);
     return polygon != 0xFFFFFFFFu;
 }
 

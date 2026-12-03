@@ -86,6 +86,12 @@ public:
     void resetDestroyableMapParts();
     void validateNeighbourRelations() const;
 
+    // [CHOSEN, not recovered] Crash guard taken from the Project Reality AIDLL_w32ded.dll, which
+    // rewrote the island vector's operator[] in place (PE 0x10152F40, 27 callers): an index at or
+    // past the end falls back to island 0. Retail 1.50 reads past the vector. With no islands at
+    // all this returns a null pair, so the callers' null checks below decide.
+    const std::pair<QuadTree*, ClusterGraph*>& islandEntry(unsigned int island) const;
+
     // Offsets describe the original 32-byte ELF object; STL layouts vary by compiler.
 
     // One quad-tree/cluster-graph pointer pair per island; each original x86 pair is eight bytes.

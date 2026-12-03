@@ -636,8 +636,14 @@ void SquadMember::moveWithoutFormation()
     Vec3 position = {};
     getPosition(position);
     const Vec3 goal = m_squad->getSquadGotoPos();
+    // [CHOSEN, not recovered] Project Reality's guard (AIDLL_w32ded.dll PE 0x1017D9F8 -> code cave
+    // 0x1026A960): a player without a current vehicle leaves the function instead of calling
+    // through null. Retail dereferences it unchecked.
+    IAIObject* const currentVehicle = m_player->getCurrentVehicle();
+    if (!currentVehicle)
+        return;
     Information* const info =
-        informationManager->getInformation(m_player->getCurrentVehicle()->getInformation(m_side + 1));
+        informationManager->getInformation(currentVehicle->getInformation(m_side + 1));
     if (info->getMobile())
         m_maxSpeed = info->getMobile()->getMaxSpeed();
     if (m_squad->getMissionStatus() == 2)
