@@ -39,6 +39,7 @@
 #include "../AIBotActionPlan/BotScript.h"
 #include "SensedObject.h"
 #include "../DrawPrimitives/DPManager.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 #include <list>
 
 namespace dice {
@@ -350,6 +351,8 @@ Vec3 cameraForward(BotMain* bot, Information* equipment)
     // [CHOSEN, not recovered] Without a current vehicle the bot's equipment transformation stands
     // in instead of calling through null. Retail reads the vehicle unchecked.
     IAIObject* const currentVehicle = bot->getPlayer()->getCurrentVehicle();
+    if (!currentVehicle)
+        BF2_AI_GUARD("SensingAgent cameraForward", "player has no current vehicle", bot, -1);
     const Mat4& transformation =
         currentVehicle ? currentVehicle->getTransformation() : equipment->getTransformation();
     Vec3 forward;

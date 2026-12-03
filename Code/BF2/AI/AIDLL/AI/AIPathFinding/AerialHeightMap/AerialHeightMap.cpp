@@ -117,7 +117,10 @@ float AerialHeightMap::getGroundHeight(float x, float z)
     // instead of past the array, e.g. for an aircraft beyond the map edge. Retail reads unchecked.
     const int index = column + m_width * row;
     if (index < 0 || index >= m_width * m_height)
+    {
+        BF2_AI_GUARD("AerialHeightMap::getGroundHeight", "cell index outside the grid", 0, index);
         return 0.0f;
+    }
     return static_cast<float>(m_heights[index]);
 }
 

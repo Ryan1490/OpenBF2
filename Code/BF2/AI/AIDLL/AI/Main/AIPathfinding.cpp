@@ -30,6 +30,7 @@
 #include "../AIKnowledge/AIMineManager.h"               // loadQuadTrees / loadGTSData call IAIMineManager::init
 #include "AISettingsInterfaces.h"        // IAISettings::getVehicle / getVehicleMaterialManager
 #include "CommonSingletonServer.h"
+#include "AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -821,6 +822,8 @@ bool AIPathfinding::MapContainer::isValidPosition(const Vec3& position, Material
     // [CHOSEN, not recovered] Project Reality's null-tree guard (QuadTree::findPolygon, PE
     // 0x10167AE0): a missing tree finds nothing.
     QuadTree* const tree = m_quadTreeManager->getIsland(island);
+    if (!tree)
+        BF2_AI_GUARD("AIPathfinding::MapContainer::isValidPosition", "island has no quad tree", 0, island);
     const bool found = tree && tree->findPolygon(
         position, polygon, materials, m_properties->m_allowedHeightDiff);
     bool valid = false;
@@ -938,7 +941,10 @@ bool AIPathfinding::MapContainer::getPolygonFromIsland(const Vec3& position, uns
     // 0x10167AE0): a missing tree reports no polygon.
     QuadTree* const tree = m_quadTreeManager->getIsland(island);
     if (!tree)
+    {
+        BF2_AI_GUARD("AIPathfinding::MapContainer::getPolygonFromIsland", "island has no quad tree", 0, island);
         return false;
+    }
     tree->findPolygon(position, polygon, materials, allowedHeightDiff);
     return polygon != 0xFFFFFFFFu;
 }

@@ -47,6 +47,7 @@
 #include "../../../../Math/LocalBoundingBox.h"
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 #include <cmath>
 #include <list>
@@ -105,12 +106,16 @@ unsigned int callerPrimaryHandle(IAIPlayer* caller, int side)
 {
     IAIObject* const vehicle = caller->getCurrentVehicle();
     IAIObject* const primary = vehicle ? vehicle->getPrimaryObject() : 0;
+    if (!primary)
+        BF2_AI_GUARD("BBChange callerPrimaryHandle", "calling player has no vehicle or primary object", 0, -1);
     return primary ? primary->getInformation(side) : 0xFFFFFFFFu;
 }
 
 unsigned int callerVehicleHandle(IAIPlayer* caller, int side)
 {
     IAIObject* const vehicle = caller->getCurrentVehicle();
+    if (!vehicle)
+        BF2_AI_GUARD("BBChange callerVehicleHandle", "calling player has no current vehicle", 0, -1);
     return vehicle ? vehicle->getInformation(side) : 0xFFFFFFFFu;
 }
 

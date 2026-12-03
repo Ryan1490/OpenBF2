@@ -45,6 +45,7 @@
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/BFObjectEnvironment.h"
 #include "../../../../Math/Vec3.h"                            // rotateXZ, vec3ToVec2XZ
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -900,11 +901,17 @@ bool SquadCoordinator::isValidPosition(SquadMember* member, const Vec3& position
     // Retail dereferences both unchecked.
     IAIObject* const currentVehicle = member->getPlayer()->getCurrentVehicle();
     if (!currentVehicle)
+    {
+        BF2_AI_GUARD("SquadCoordinator::isValidPosition", "member has no current vehicle", 0, -1);
         return false;
+    }
     Information* const info = informationManager->getInformation(
         currentVehicle->getInformation(m_side + 1));
     if (!info)
+    {
+        BF2_AI_GUARD("SquadCoordinator::isValidPosition", "vehicle information missing", 0, -1);
         return false;
+    }
     IPIMobile* mobile = info->getMobile();
     unsigned int polygon;
     unsigned int island;
@@ -920,7 +927,10 @@ bool SquadCoordinator::isValidPosition(SquadMember* member, const Vec3& position
     Information* const soldier = informationManager->getInformation(
         member->getPlayer()->getSoldier()->getInformation(m_side + 1));
     if (!soldier || !soldier->getMobile())   // [CHOSEN, not recovered] see above
+    {
+        BF2_AI_GUARD("SquadCoordinator::isValidPosition", "soldier information or mobile missing", 0, -1);
         return false;
+    }
     mobile = soldier->getMobile();
     const IPIMobile::ValidPos last = mobile->getLastValidPosition();
     const int equipment = soldier->getUnit()->getEquipmentType();

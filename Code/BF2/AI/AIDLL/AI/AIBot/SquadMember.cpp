@@ -39,6 +39,7 @@
 #include "../AIKnowledge/IPIMobile.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -534,11 +535,17 @@ void SquadMember::moveWithFormation()
     // its sibling: no current vehicle, no vehicle information or no mobile leaves the function
     // instead of calling through null. Retail reads all three unchecked.
     if (!currentVehicle)
+    {
+        BF2_AI_GUARD("SquadMember::moveWithFormation", "player has no current vehicle", m_bot, -1);
         return;
+    }
     InformationManager* const manager = informationManager;   // ELF 001B3BDA before 001B3BE9.
     Information* const info = manager->getInformation(currentVehicle->getInformation(m_side + 1));
     if (!info || !info->getMobile())
+    {
+        BF2_AI_GUARD("SquadMember::moveWithFormation", "vehicle information or mobile missing", m_bot, -1);
         return;
+    }
     const float maxSpeed = info->getMobile()->getMaxSpeed();
     m_maxSpeed = maxSpeed;
 #if DEDICATED && !defined(_MSC_VER)
@@ -647,7 +654,10 @@ void SquadMember::moveWithoutFormation()
     // through null. Retail dereferences it unchecked.
     IAIObject* const currentVehicle = m_player->getCurrentVehicle();
     if (!currentVehicle)
+    {
+        BF2_AI_GUARD("SquadMember::moveWithoutFormation", "player has no current vehicle", m_bot, -1);
         return;
+    }
     Information* const info =
         informationManager->getInformation(currentVehicle->getInformation(m_side + 1));
     if (info->getMobile())
