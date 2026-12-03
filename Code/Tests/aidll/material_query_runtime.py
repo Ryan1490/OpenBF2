@@ -53,6 +53,10 @@ def preflight(output):
         "manager_get_island": definition(
             texts["manager"], "QuadTree* QuadTreeManager::getIsland(unsigned int island) const"
         ),
+        "manager_island_entry": definition(
+            texts["manager"],
+            "const std::pair<QuadTree*, ClusterGraph*>& QuadTreeManager::islandEntry(unsigned int island) const",
+        ),
         "tree_get_material": definition(
             texts["tree"],
             "unsigned char QuadTree::getMaterialOfPolygon(unsigned int polygon) const",
@@ -70,6 +74,7 @@ def preflight(output):
     )
 
     manager = strip_comments(bodies["manager_get_island"])
+    entry = strip_comments(bodies["manager_island_entry"])
     tree = strip_comments(bodies["tree_get_material"])
     map_body = strip_comments(bodies["map_get_material"])
     checks = {
@@ -86,10 +91,10 @@ def preflight(output):
             token not in map_body
             for token in (".size()", ".at(", "getNumberOfIslands", "m_numberOfPolygons", "nullptr")
         ),
-        "island_accessor_is_unchecked_subscript": (
-            "return m_quadTrees[island].first;" in manager
-            and ".size()" not in manager
-            and ".at(" not in manager
+        "island_accessor_is_guarded": (
+            "return islandEntry(island).first;" in manager
+            and "island < m_quadTrees.size()" in entry
+            and "return m_quadTrees[0];" in entry
         ),
         "polygon_accessor_is_direct_material_subscript": (
             "return m_polygons[polygon].m_material;" in tree
@@ -151,7 +156,7 @@ def run(executable, output):
         raise RuntimeError(("normal runtime", normal.returncode, normal_text))
 
     crash_lines = []
-    for mode in ("bad_island", "null_polygon_storage"):
+    for mode in ("null_polygon_storage",):
         result = subprocess.run(
             [str(executable), mode], capture_output=True, text=True, timeout=30
         )
@@ -178,10 +183,10 @@ def run(executable, output):
                 "sha256": sha256(executable),
                 "pe_machine": "0x014C (IMAGE_FILE_MACHINE_I386)",
                 "normal_checks": int(match.group(1)),
-                "cases_passed": 3,
+                "cases_passed": 2,
                 "cases_failed": 0,
                 "normal_cases": 1,
-                "expected_access_violations": 2,
+                "expected_access_violations": 1,
                 "source_shape_checks": len(static_checks),
                 "strict_link": True,
                 "force_link": False,
@@ -194,25 +199,24 @@ def run(executable, output):
     (output / "README.md").write_text(
         "# Numeric material-query focused validation\n\n"
         "The fixture compiles exact extracted production definitions for "
-        "`MapContainer::getMaterial`, `QuadTreeManager::getIsland`, and "
-        "`QuadTree::getMaterialOfPolygon` into a strict MSVC x86 executable. "
+        "`MapContainer::getMaterial`, `QuadTreeManager::getIsland`, `QuadTreeManager::islandEntry` "
+        "and `QuadTree::getMaterialOfPolygon` into a strict MSVC x86 executable. "
         "The receiver classes and polygon record are chosen minimal fixture types, not "
         "production headers or object lifetimes. No production class layout, virtual ABI, "
         "construction or destruction is validated.\n\n"
-        "Three cases passed: one normal case with %d explicit checks and two isolated expected "
-        "access violations; zero unexpected failures. Eight separate source-shape checks pass. "
+        "Two cases passed: one normal case with %d explicit checks and one isolated expected "
+        "access violation; zero unexpected failures. Eight separate source-shape checks pass. "
         "The `/MACHINE:X86` link is strict, with no `/FORCE`; the executable's PE machine is "
         "independently checked as I386.\n\n" % int(match.group(1))
         +
         "```text\n" + runtime_log.rstrip() + "\n```\n\n"
         "The normal mode covers both exact sentinels independently and together, mandatory output "
         "zeroing, valid zero and high-byte materials, a second island, and a changed material on "
-        "a subsequent query. Sentinel tests use a poisoned manager pointer so reaching it would "
-        "fail. The two crash probes use a large non-sentinel island index and null polygon "
-        "storage respectively. They observe access violations in this Windows x86 build; "
-        "they are deliberately invalid-input diagnostics, not portable defined-C++ oracles, "
-        "nor an exhaustive proof about every invalid index. The null-storage case does not "
-        "test an out-of-range polygon index. No server, map load, socket, bot tick, or client "
+        "a subsequent query, and a large non-sentinel island index that falls back to island 0 "
+        "and reports once. Sentinel tests use a poisoned manager pointer so reaching it would "
+        "fail. The crash probe uses null polygon storage. It observes an access violation in "
+        "this Windows x86 build; it is a deliberately invalid-input diagnostic, not a portable "
+        "defined-C++ oracle, and it does not test an out-of-range polygon index. No server, map load, socket, bot tick, or client "
         "path was exercised.\n",
         encoding="utf-8",
     )
