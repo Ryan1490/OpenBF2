@@ -1,7 +1,8 @@
 // [CHOSEN, not recovered] Report line for the AIDLL crash guards. Retail uses these values unchecked.
 // A guard that skips silently would hide the root cause, so each guard that fires writes one
 // "[guard]" line to stderr: the guard site, what was missing, the bot when known, a value (a handle
-// or an index, or -1) and the hit count. Each site reports its first 5 hits, then every 100th.
+// or an index, or -1), the hit count and the callers (from=, Windows only). Each site reports its
+// first 5 hits, then every 100th.
 // docs/retail-fixes.md: "The AI library survives missing objects and out-of-range lookups".
 
 #ifndef AI_AIDLL_AI_MAIN_AIGUARDLOG_H
@@ -25,13 +26,19 @@ inline bool count(unsigned int& hits)
     return hits <= 5 || hits % 100 == 0;
 }
 
+// The callers of the guard site (up to 4 frames above report), as "name+0xoff" when symbols load,
+// else "module+0xoff"; empty off Windows. Only reported hits pay for it. AIGuardLog.cpp.
+std::string callers();
+
 inline void report(const char* site, const char* what, Bot* bot, long long value, unsigned int hits)
 {
+    const std::string from = callers();
     if (bot)
-        std::fprintf(stderr, "[guard] %s: %s (value %lld) bot=%s id=%u hit=%u\n", site, what, value,
-                     bot->getName().c_str(), bot->getBotId(), hits);
+        std::fprintf(stderr, "[guard] %s: %s (value %lld) bot=%s id=%u hit=%u from=%s\n", site, what, value,
+                     bot->getName().c_str(), bot->getBotId(), hits, from.c_str());
     else
-        std::fprintf(stderr, "[guard] %s: %s (value %lld) hit=%u\n", site, what, value, hits);
+        std::fprintf(stderr, "[guard] %s: %s (value %lld) hit=%u from=%s\n", site, what, value, hits,
+                     from.c_str());
     std::fflush(stderr);
 }
 

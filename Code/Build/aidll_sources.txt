@@ -407,6 +407,7 @@ AI/AIDLL/AI/DrawPrimitives/DrawPrimitive.cpp
 AI/AIDLL/AI/Main/AICollisionHandler.cpp
 AI/AIDLL/AI/Main/AIConsole.cpp
 AI/AIDLL/AI/Main/AIEventCourier.cpp
+AI/AIDLL/AI/Main/AIGuardLog.cpp
 AI/AIDLL/AI/Main/AILandingZoneManager.cpp
 AI/AIDLL/AI/AIStrategicEntity/AreaDistanceInfo.cpp
 AI/AIDLL/AI/Main/AILODManager.cpp
