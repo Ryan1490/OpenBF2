@@ -60,6 +60,7 @@
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
 #include "WeaponChoice.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 #include <cmath>
 #include <list>
@@ -175,6 +176,13 @@ BotScript* BBPFire2d::createPlan(Bot* bot)
     }
     WeaponInfo* const weaponInfo = WeaponInfoManager::m_instance->getInformation(armament->getWeapon(weapon));
     armament->setActiveWeapon(weapon, bot->getSide());
+    // [CHOSEN, not recovered] Crash guard (same pattern as the V022 AIDLL guards, not seen crashing):
+    // no weapon, no plan.
+    if (!weaponInfo)
+    {
+        BF2_AI_GUARD("BBPFire2d::createPlan", "weapon info missing", bot, weapon);
+        return 0;
+    }
     // Three inline size getters are evaluated even though their values are discarded.
     (void)bounds->getSize().x;
     (void)bounds->getSize().y;

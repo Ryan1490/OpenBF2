@@ -102,6 +102,7 @@
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
 #include "../Main/IBotManager.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -1137,6 +1138,14 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
                                                                       10, equipmentType);
     }
 
+    // [CHOSEN, not recovered] Crash guard (same pattern as the V022 AIDLL guards, not seen crashing):
+    // retail reads the weapon here unchecked, also when no weapon was chosen (m_weapons == -1).
+    // No weapon, no plan; createGuidedPlanInternalInfantry looks the same handle up again.
+    if (!weaponInfo)
+    {
+        BF2_AI_GUARD("BBPFireInfantery::createPlanInternal", "weapon info missing", bot, m_weapons[bot->getBotId()]);
+        return 0;
+    }
     const int guidance = weaponInfo->getWeaponGuidanceType();
     if (guidance != 0 && selfInfo->isOfType(ITSoldier))
         return createGuidedPlanInternalInfantry(bot, targetIsLodBot, movePosition);   // 0x2779B1

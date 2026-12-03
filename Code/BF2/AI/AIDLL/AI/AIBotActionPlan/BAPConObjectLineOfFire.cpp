@@ -16,6 +16,7 @@
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 #include <cmath>
 #include <vector>
@@ -92,6 +93,13 @@ bool BAPConObjectLineOfFire::hasFriendlySoldiersInLineOfFire(Bot* bot, Informati
     BotMain* main = static_cast<BotMain*>(bot);
     IPIArmament* armament = self->getArmament();
     WeaponInfo* weapon = WeaponInfoManager::m_instance->getInformation(armament->getWeapon(armament->getActiveWeapon()));
+    // [CHOSEN, not recovered] Crash guard (V022 AIDLL patch at PE 0x1010336D): without the active
+    // weapon there is no line of fire to block, as V022 answers.
+    if (!weapon)
+    {
+        BF2_AI_GUARD("BAPConObjectLineOfFire::hasFriendlySoldiersInLineOfFire", "active weapon info missing", bot, armament->getActiveWeapon());
+        return false;
+    }
     const Mat4& origin = weapon->getProjectileOrigin();
     const Vec3& tp = target->getPosition();
     Vec3 dir = bapinline::vec3(tp.x - origin.m[12], tp.y - origin.m[13], tp.z - origin.m[14]);

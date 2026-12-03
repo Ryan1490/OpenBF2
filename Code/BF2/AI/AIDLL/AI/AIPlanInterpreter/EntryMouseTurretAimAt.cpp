@@ -26,6 +26,7 @@
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
 #include "../AIUtils/PlanArithmetic.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -64,6 +65,15 @@ bool EntryMouseTurretAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool&
             IPIControlInfo* controlInfo = info->getControlInfo();
             IPIArmament* armament = info->getArmament();
             WeaponInfo* weapon = WeaponInfoManager::m_instance->getInformation(armament->getWeapon(armament->getActiveWeapon()));
+            // [CHOSEN, not recovered] Crash guard (V022 AIDLL patch, turret aim entries at PE 0x100AA83F /
+            // 0x100AABE6): retail uses the active weapon unchecked; without it the aim fails.
+            if (!weapon)
+            {
+                BF2_AI_GUARD("EntryMouseTurretAimAt::execute", "active weapon info missing", bot, armament->getActiveWeapon());
+                done = true;
+                ok = false;
+                return true;
+            }
             const Mat4& weaponTransformation = weapon->getAbsoluteTransformation();
             IPIMobile* mobile = info->getMobile();
             if (mobile == 0 && !info->isPrimary())

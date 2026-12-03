@@ -19,6 +19,7 @@
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -64,6 +65,16 @@ bool EntryHeliAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
     WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(
         armament->getWeapon(armament->getActiveWeapon()));
     IPIMobile* const mobile = info->getMobile();
+    // [CHOSEN, not recovered] Crash guard (same pattern as the V022 AIDLL guards, not seen crashing):
+    // retail uses the active weapon unchecked; without it the aim fails like a missing target.
+    if (!weapon)
+    {
+        BF2_AI_GUARD("EntryHeliAimAt::execute", "active weapon info missing", bot, armament->getActiveWeapon());
+        done = true;
+        ok = false;
+        aim->m_floats1AC[0] = 3.1415927f;
+        return true;
+    }
     Information* target = 0;
     if (aim->getAimAtType() == 1)
     {
@@ -82,6 +93,16 @@ bool EntryHeliAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
     const Vec3& velocity = mobile->getSpeed();
     const Vec3& position = info->getPosition();
     // shipped defect: point-aim statements leave target null, yet it is read here.
+    // [CHOSEN, not recovered] Crash guard for that defect: a point aim (no target object) fails
+    // instead of reading through null.
+    if (!target)
+    {
+        BF2_AI_GUARD("EntryHeliAimAt::execute", "point aim has no target object", bot, aim->getAimAtType());
+        done = true;
+        ok = false;
+        aim->m_floats1AC[0] = 3.1415927f;
+        return true;
+    }
     const Vec3& targetPosition = target->getPosition();
 #if DEDICATED && !defined(_MSC_VER)
     const float distance=bf2x87::store(tick_arithmetic::distance3(position,targetPosition));

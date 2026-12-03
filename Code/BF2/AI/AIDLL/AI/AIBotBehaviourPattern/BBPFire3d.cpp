@@ -66,6 +66,7 @@
 #include "../AIUtils/checkPointer.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IBotManager.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -170,6 +171,14 @@ BotScript* BBPFire3d::createPlan(Bot* bot)
     data.m_position.x = data.m_position.y = data.m_position.z = 0.0f;
     WeaponInfo* const weapon =
         WeaponInfoManager::m_instance->getInformation(self->getArmament()->getWeapon(m_weapons[bot->getBotId()]));
+    // [CHOSEN, not recovered] Crash guard (same pattern as the V022 AIDLL guards, not seen crashing):
+    // retail uses the weapon information unchecked; no weapon, no plan (the inner builders
+    // look the same handle up again in this call).
+    if (!weapon)
+    {
+        BF2_AI_GUARD("BBPFire3d::createPlan", "weapon info missing", bot, m_weapons[bot->getBotId()]);
+        return 0;
+    }
 
     BAPStatement* attack;
     if (!targetInfo)

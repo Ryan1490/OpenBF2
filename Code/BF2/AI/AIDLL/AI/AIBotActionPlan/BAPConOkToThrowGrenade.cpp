@@ -16,6 +16,7 @@
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../AIInterface/BFKnowledge/BFPhysics.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 #include <cmath>
 #include <vector>
@@ -51,6 +52,13 @@ bool BAPConOkToThrowGrenade::evaluate(Bot* bot)
     Information* self = bapinline::info(bot->getCurrentEquipment());
     IPIArmament* armament = self->getArmament();
     WeaponInfo* weapon = WeaponInfoManager::m_instance->getInformation(armament->getWeapon(armament->getActiveWeapon()));
+    // [CHOSEN, not recovered] Crash guard (same pattern as the V022 AIDLL guards, not seen crashing):
+    // without the active weapon it is not ok to throw.
+    if (!weapon)
+    {
+        BF2_AI_GUARD("BAPConOkToThrowGrenade::evaluate", "active weapon info missing", bot, armament->getActiveWeapon());
+        return false;
+    }
     Information* target = bapinline::info(m_object);
     if (!target)
         return false;

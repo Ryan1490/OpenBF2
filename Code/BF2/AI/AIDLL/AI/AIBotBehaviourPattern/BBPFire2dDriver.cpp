@@ -64,6 +64,7 @@
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
 #include "WeaponChoice.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x251060, __tcf_0 0x2510C0, _GLOBAL__I 0x2510F0).
@@ -226,6 +227,13 @@ BotScript* BBPFire2dDriver::createPlan(Bot* bot)
     }
 
     WeaponInfo* const weaponInfo = WeaponInfoManager::m_instance->getInformation(armament->getWeapon(weapon));
+    // [CHOSEN, not recovered] Crash guard (same pattern as the V022 AIDLL guards, not seen crashing):
+    // no weapon, no plan.
+    if (!weaponInfo)
+    {
+        BF2_AI_GUARD("BBPFire2dDriver::createPlan", "weapon info missing", bot, weapon);
+        return 0;
+    }
     const float targetDistance = distanceBetween(self->getPosition(), targetInfo->getPosition());
     const bool tooClose = weaponInfo->getMinRange() + 0.5f > targetDistance;
     SensedObject* const sensed = bot->getSensedObjectFromHandle(m_targets[bot->getBotId()]);

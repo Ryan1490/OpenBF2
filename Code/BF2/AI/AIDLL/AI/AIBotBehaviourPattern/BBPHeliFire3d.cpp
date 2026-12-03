@@ -65,6 +65,7 @@
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IBotManager.h"
 #include "WeaponChoice.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 #include <string>
 
@@ -184,6 +185,13 @@ BotScript* BBPHeliFire3d::createPlan(Bot* bot)
     const float radius = targetMobile ? targetPhysical->getRadius() + selfRadius : selfRadius + 0.0f;
     data.m_approachRadius = radius + radius;
     WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(armament->getWeapon(data.m_weapon));
+    // [CHOSEN, not recovered] Crash guard (V022 AIDLL patch at PE 0x10092FDC): retail uses the weapon
+    // information unchecked; a weapon that is gone gives no plan this time.
+    if (!weapon)
+    {
+        BF2_AI_GUARD("BBPHeliFire3d::createPlan", "weapon info missing", bot, data.m_weapon);
+        return 0;
+    }
     const Vec3 weaponPosition = row(weapon->getAbsoluteTransformation(), 3);   // stored, never read
     (void)weaponPosition;
     data.m_weaponDirection = row(weapon->getAbsoluteTransformation(), 2);
@@ -274,6 +282,12 @@ BAPStatement* BBPHeliFire3d::createPlanInternal(Bot* bot, BBPHeliFire3d::FireDat
     IPIArmament* const armament = self->getArmament();
     IPIMobile* const mobile = self->getMobile();
     WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(armament->getWeapon(data.m_weapon));
+    // [CHOSEN, not recovered] Crash guard (V022 AIDLL patch at PE 0x10093BFC): no weapon, no plan.
+    if (!weapon)
+    {
+        BF2_AI_GUARD("BBPHeliFire3d::createPlanInternal", "weapon info missing", bot, data.m_weapon);
+        return 0;
+    }
     if (data.m_weapon != -1)
         armament->setActiveWeapon(data.m_weapon, bot->getSide());
 
@@ -364,6 +378,12 @@ BAPStatement* BBPHeliFire3d::createMobileLessAttackPlan(Bot* bot, BBPHeliFire3d:
     IPIControlInfo* const controlInfo = self->getControlInfo();
     WeaponInfo* const weapon =
         WeaponInfoManager::m_instance->getInformation(self->getArmament()->getWeapon(data.m_weapon));
+    // [CHOSEN, not recovered] Crash guard (V022 AIDLL patch at PE 0x1009203E): no weapon, no plan.
+    if (!weapon)
+    {
+        BF2_AI_GUARD("BBPHeliFire3d::createMobileLessAttackPlan", "weapon info missing", bot, data.m_weapon);
+        return 0;
+    }
     int shots = static_cast<int>(weapon->getFireRate() * 1.5f);
     const unsigned int target = m_targets[bot->getBotId()];
     BAPCombinerSerial* const root = checkPointer(new BAPCombinerSerial(m_patternId, -1));
