@@ -187,7 +187,8 @@ void BF2HudManager::handleGameInput(float /*delta*/, io::GameInput& input)
 
 // [CHOSEN, not recovered] Converts the frame's mouse counts the way the tick path does: the active
 // map's axis scale (MouseDevice::updateSamples), then the game map's inversion, sensitivity and
-// yaw/pitch ratio (ControlMap::axisToAxis).
+// yaw/pitch ratio (ControlMap::axisToAxis). With openbf2.hud.pointer.screenPixels the axis scale is
+// replaced by the value that makes the pointer sensitivity move one screen pixel per count.
 void BF2HudManager::movePointerForFrame(bool inputOpen)
 {
     long countX = 0, countY = 0;
@@ -198,8 +199,15 @@ void BF2HudManager::movePointerForFrame(bool inputOpen)
     io::IControlMap* const active = maps->getActive();
     io::IControlMap* const game = maps->getControlMap("defaultGameControlMap");
     if (!active || !game) return;
-    float x = active->getAxisScale(io::IDAxis_0) * static_cast<float>(countX);
-    float y = active->getAxisScale(io::IDAxis_1) * static_cast<float>(countY);
+    float scaleX = active->getAxisScale(io::IDAxis_0);
+    float scaleY = active->getAxisScale(io::IDAxis_1);
+    if (hud_pointer::settings().screenPixels && m_field180 != 0) {
+        const float unitsPerPixel = ref2System->hudUnitsPerScreenPixel();
+        if (unitsPerPixel > 0.0f)       // unknown sizes keep the retail travel
+            scaleX = scaleY = unitsPerPixel / static_cast<float>(m_field180);
+    }
+    float x = scaleX * static_cast<float>(countX);
+    float y = scaleY * static_cast<float>(countY);
     x *= game->getMouseSensitivity();
     y *= game->getMouseSensitivity();
     const float yaw = game->getYawFactor(), pitch = game->getPitchFactor();

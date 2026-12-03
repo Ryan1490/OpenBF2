@@ -72,6 +72,9 @@ public:
     // BF2.exe 0x007AD790; IAT87F224 constructs an empty unsigned-short string.
     std::wstring lookupString(int id)
     { return m_field684 ? m_field684->lookup(id) : std::wstring(); }
+    // [CHOSEN, not recovered] HUD projection units covered by one pixel of the active viewport,
+    // measured vertically. Returns 0 while either size is unknown. Call outside HUD painting.
+    float hudUnitsPerScreenPixel();
 
 private:
     friend struct Ref2SystemLocaleFixture;

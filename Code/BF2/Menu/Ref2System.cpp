@@ -196,6 +196,17 @@ void Ref2System::refreshHudLayout()
         static_cast<dx9rend::IRenderView*>(m_renderView)->setOrthoWidth(hud::widescreen::width(this));
     }
 }
+float Ref2System::hudUnitsPerScreenPixel()
+{
+    dx9rend::IRenderView* screen = static_cast<dx9rend::IRenderer*>(m_renderer)->getRenderView();
+    dx9rend::IRenderView* canvas = static_cast<dx9rend::IRenderView*>(m_renderView);
+    if (!screen || !canvas) return 0.0f;
+    const float* viewport = screen->getViewport();
+    const float pixels = viewport ? viewport[3] : 0.0f;
+    const float units = canvas->getOrthoHeight();
+    if (!(pixels > 0.0f) || !(units > 0.0f)) return 0.0f;      // also rejects NaN
+    return units / pixels;
+}
 // BF2.exe 0x007AD100
 bool Ref2System::update(float delta) // only strictly greater than one resets
 {
