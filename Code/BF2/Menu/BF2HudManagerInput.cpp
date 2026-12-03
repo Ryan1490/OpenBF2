@@ -14,7 +14,9 @@
 #include "../External/BFMeme/Pointer.h"
 #include "../External/BFMeme/Style.h"
 #include "../IO/Input/Input.h"
-namespace dice { namespace hfe { namespace io { extern IBase* inputDeviceManager; } } }
+#include "../IO/Input/MouseFrameCounts.h"      // [CHOSEN, not recovered]
+#include "HudPointerSettings.h"
+namespace dice { namespace hfe { namespace io { extern IBase* inputDeviceManager; extern IBase* controlMapManager; } } }
 namespace dice { namespace hfe { namespace hud {
 namespace {
 float centeredInputOrigin(float origin, float dimension)
@@ -149,6 +151,21 @@ void clampInputCoordinate(float& value, float origin, float extent)
     bf2x87::clampCoordinate(value, origin, extent);
 #endif
 }
+
+// An active Falcon gives absolute pointer positions.
+bool absolutePointerDevice()
+{
+    return static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)
+            ->getInputDevice(io::IDFFalcon)
+        && static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)
+            ->getInputDevice(io::IDFFalcon)->isActive();
+}
+
+// [CHOSEN, not recovered] True while movePointerForFrame applies the mouse movement instead of the tick.
+bool frameOwnsPointer()
+{
+    return hud_pointer::settings().perFrame && io::mouseframe::hasSource() && !absolutePointerDevice();
+}
 }
 
 // BF2.exe 0x00752B00
@@ -158,9 +175,45 @@ void BF2HudManager::handleGameInput(float /*delta*/, io::GameInput& input)
     ref2System->refreshHudLayout();
     ref2System->setInput(input, 0);
     if (!m_field258) return;
+    float y = (input.mappingFlags & 0x200000u) ? input.inputs[21] : 0.0f;
+    float x = (input.mappingFlags & 0x100000u) ? input.inputs[20] : 0.0f;
+    // [CHOSEN, not recovered] The tick still clamps and publishes the pointer, without moving it.
+    if (frameOwnsPointer()) {
+        x = 0.0f;
+        y = 0.0f;
+    }
+    movePointer(x, y);
+}
+
+// [CHOSEN, not recovered] Converts the frame's mouse counts the way the tick path does: the active
+// map's axis scale (MouseDevice::updateSamples), then the game map's inversion, sensitivity and
+// yaw/pitch ratio (ControlMap::axisToAxis).
+void BF2HudManager::movePointerForFrame(bool inputOpen)
+{
+    long countX = 0, countY = 0;
+    io::mouseframe::take(countX, countY);          // always taken, so nothing piles up while closed
+    if (!inputOpen || !ref2System || !m_field258 || !frameOwnsPointer()) return;
+    if (countX == 0 && countY == 0) return;
+    io::IControlMapManager* const maps = static_cast<io::IControlMapManager*>(io::controlMapManager);
+    io::IControlMap* const active = maps->getActive();
+    io::IControlMap* const game = maps->getControlMap("defaultGameControlMap");
+    if (!active || !game) return;
+    float x = active->getAxisScale(io::IDAxis_0) * static_cast<float>(countX);
+    float y = active->getAxisScale(io::IDAxis_1) * static_cast<float>(countY);
+    x *= game->getMouseSensitivity();
+    y *= game->getMouseSensitivity();
+    const float yaw = game->getYawFactor(), pitch = game->getPitchFactor();
+    if (yaw > pitch) x *= yaw / pitch;
+    if (pitch > yaw) y *= pitch / yaw;
+    if (game->getInvertMouse()) y = -y;
+    if (!game->axisExists(io::GIMouseLookX)) x = 0.0f;
+    if (!game->axisExists(io::GIMouseLookY)) y = 0.0f;
+    movePointer(x, y);
+}
+
+void BF2HudManager::movePointer(float x, float y)
+{
     int sensitivity = m_field180;
-    const float y = (input.mappingFlags & 0x200000u) ? input.inputs[21] : 0.0f;
-    const float x = (input.mappingFlags & 0x100000u) ? input.inputs[20] : 0.0f;
     meme::Rect bounds = {-400.0f, -300.0f, 800.0f, 600.0f, 0.0f};
     // [CHOSEN, not recovered] Issue #33: the pointer may reach both widened screen edges.
     bounds.width = widescreen::width(ref2System);
@@ -181,10 +234,12 @@ void BF2HudManager::handleGameInput(float /*delta*/, io::GameInput& input)
         sensitivity = m_field17c;
     }
     float* position = ref2System->getPointerPosition();
-    const bool absolute = static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)
-            ->getInputDevice(io::IDFFalcon)
-        && static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)
-            ->getInputDevice(io::IDFFalcon)->isActive();
+    const bool absolute = absolutePointerDevice();
+    if (!absolute) {
+        // [CHOSEN, not recovered] openbf2.hud.pointer.speed; 1.0 leaves the values unchanged.
+        x *= hud_pointer::settings().speed;
+        y *= hud_pointer::settings().speed;
+    }
     moveInputPointer(position, x, y, sensitivity, absolute, bounds.width, bounds.height);
     clampInputCoordinate(position[0], bounds.x, bounds.width);
     clampInputCoordinate(position[1], bounds.y, bounds.height);

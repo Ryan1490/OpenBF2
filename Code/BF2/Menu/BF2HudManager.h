@@ -187,6 +187,9 @@ public:
     virtual void setMaximumNrOfCPs(int value);        // +1B0 7519A0
     virtual int getMaximumNrOfCPs();                 // +1B4 5FFEE0
     virtual void handleGameInput(float dt, io::GameInput&); // +1B8 752B00; engine4049E6 returns true separately
+    // [CHOSEN, not recovered] Moves the HUD pointer by the mouse counts of this frame. Call once per
+    // frame; inputOpen is false while the game does not receive input, which drops the counts.
+    void movePointerForFrame(bool inputOpen);
     virtual void setDone(bool done);                 // +1BC 74F180
     virtual bool getPaint();                         // +1C0 7519B0
     virtual bool getUpdate();                        // +1C4 7519C0
@@ -318,6 +321,7 @@ private:
     bool registerHudFunctions();                     // 74DC90; explicit AL=1
     bool registerHudData();                          // 74DD10; explicit AL=1
     void cacheMouseInput(bool button);               // 0x74F0C0; [INFERRED] name
+    void movePointer(float x, float y);              // [CHOSEN] the movement part of handleGameInput
     void respondToRequest(bool accepted, int squad, int orderType, int requestType); // 7AFFE0, inferred name/int spelling
     void sendSquadReply(int squad, std::string message, bool announce); // 7AFAE0, inferred name; owned string
     void configureMap(const std::string& mapName);    // 74FB70, map texture setup

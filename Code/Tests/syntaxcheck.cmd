@@ -1698,6 +1698,8 @@ cl %FLAGS0% "%~dp0..\BF2\IO\Input\KeyboardDevice.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\IO\Input\MouseDevice.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2PointerConsole.cpp"
+if errorlevel 1 set /a RC+=1
 @rem [TEMP] [CHOSEN, not recovered] BF2_INPUT_SCRIPT test tool (client images only).
 cl %FLAGS0% "%~dp0..\BF2\Platform\InputScript.cpp"
 if errorlevel 1 set /a RC+=1
