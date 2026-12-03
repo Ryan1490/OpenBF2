@@ -347,7 +347,11 @@ void normalise3(Vec3& v)
 Vec3 cameraForward(BotMain* bot, Information* equipment)
 {
     const float offset = equipment->getControlInfo()->getCameraRelativeDofRotationOffset();
-    const Mat4& transformation = bot->getPlayer()->getCurrentVehicle()->getTransformation();
+    // [CHOSEN, not recovered] Without a current vehicle the bot's equipment transformation stands
+    // in instead of calling through null. Retail reads the vehicle unchecked.
+    IAIObject* const currentVehicle = bot->getPlayer()->getCurrentVehicle();
+    const Mat4& transformation =
+        currentVehicle ? currentVehicle->getTransformation() : equipment->getTransformation();
     Vec3 forward;
     forward.x = transformation.m[8];
     forward.y = transformation.m[9];

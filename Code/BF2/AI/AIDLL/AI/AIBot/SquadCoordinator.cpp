@@ -895,8 +895,16 @@ bool SquadCoordinator::getValidSaPos(SquadMember* member, AIStrategicArea* area,
 // one of the soldier's last valid position. As in the image, neither information is null-checked.
 bool SquadCoordinator::isValidPosition(SquadMember* member, const Vec3& position)
 {
+    // [CHOSEN, not recovered] Null guards like Project Reality's moveWithoutFormation guard: a
+    // member without a current vehicle or vehicle information is not at a valid position.
+    // Retail dereferences both unchecked.
+    IAIObject* const currentVehicle = member->getPlayer()->getCurrentVehicle();
+    if (!currentVehicle)
+        return false;
     Information* const info = informationManager->getInformation(
-        member->getPlayer()->getCurrentVehicle()->getInformation(m_side + 1));
+        currentVehicle->getInformation(m_side + 1));
+    if (!info)
+        return false;
     IPIMobile* mobile = info->getMobile();
     unsigned int polygon;
     unsigned int island;
@@ -911,6 +919,8 @@ bool SquadCoordinator::isValidPosition(SquadMember* member, const Vec3& position
     }
     Information* const soldier = informationManager->getInformation(
         member->getPlayer()->getSoldier()->getInformation(m_side + 1));
+    if (!soldier || !soldier->getMobile())   // [CHOSEN, not recovered] see above
+        return false;
     mobile = soldier->getMobile();
     const IPIMobile::ValidPos last = mobile->getLastValidPosition();
     const int equipment = soldier->getUnit()->getEquipmentType();

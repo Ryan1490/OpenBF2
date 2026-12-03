@@ -97,6 +97,23 @@ IAIPlayer* liveHumanSender(const std::list<AIRadioMessageInfo>& messages)
     return player;
 }
 
+// [CHOSEN, not recovered] Null-safe forms of the caller's `getCurrentVehicle()->getPrimaryObject()
+// ->getInformation(side)` and `getCurrentVehicle()->getInformation(side)` chains, which retail reads
+// unchecked. A missing vehicle or primary object answers 0xFFFFFFFF (no handle), which never
+// matches a scanned vehicle, so the caller's request is ignored instead of crashing the server.
+unsigned int callerPrimaryHandle(IAIPlayer* caller, int side)
+{
+    IAIObject* const vehicle = caller->getCurrentVehicle();
+    IAIObject* const primary = vehicle ? vehicle->getPrimaryObject() : 0;
+    return primary ? primary->getInformation(side) : 0xFFFFFFFFu;
+}
+
+unsigned int callerVehicleHandle(IAIPlayer* caller, int side)
+{
+    IAIObject* const vehicle = caller->getCurrentVehicle();
+    return vehicle ? vehicle->getInformation(side) : 0xFFFFFFFFu;
+}
+
 } // namespace
 
 // ELF 0x200000 (C2) / 0x200240 (C1). The base gets getMaxNBots (IAISettings slot 0); +0x24/+0x30 empty
@@ -450,7 +467,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
         if (!calls.empty() && equipmentInfo->isOfType(ITSoldier))
         {
             IAIPlayer* caller = liveHumanSender(calls);
-            if (caller && caller->getCurrentVehicle()->getPrimaryObject()->getInformation(side) == requestedPrimary)
+            // [CHOSEN, not recovered] the no-handle answer must not match a target without one.
+            if (caller && callerPrimaryHandle(caller, side) != 0xFFFFFFFFu
+                && callerPrimaryHandle(caller, side) == requestedPrimary)
                 requestedByHuman = true;
         }
     }
@@ -492,7 +511,7 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                 if (!caller)
                     continue;
                 const unsigned int callerVehicle =
-                    caller->getCurrentVehicle()->getPrimaryObject()->getInformation(side);
+                    callerPrimaryHandle(caller, side);
                 Information* callerVehicleInfo = informationManager->getInformation(callerVehicle);
                 if (handle != callerVehicle || !callerVehicleInfo || !callerVehicleInfo->getPhysical())
                     continue;
@@ -519,8 +538,8 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                     if (!caller)
                         continue;
                     const unsigned int callerPrimary =
-                        caller->getCurrentVehicle()->getPrimaryObject()->getInformation(side);
-                    const unsigned int callerVehicle = caller->getCurrentVehicle()->getInformation(side);
+                        callerPrimaryHandle(caller, side);
+                    const unsigned int callerVehicle = callerVehicleHandle(caller, side);
                     if (handle != callerPrimary || handle != callerVehicle)
                         continue;
                 }

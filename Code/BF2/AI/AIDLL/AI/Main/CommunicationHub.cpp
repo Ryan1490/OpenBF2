@@ -251,7 +251,10 @@ void CommunicationHub::filterAndReceiveAIRadioMessage(const AIRadioMessageSettin
         IAIPlayer* const sender = players->getPlayerFromId(senderPlayerId);
         if (sender && !sender->getIsAIPlayer())
         {
-            if (IAIObject* const primary = sender->getCurrentVehicle()->getPrimaryObject())
+            // [CHOSEN, not recovered] A sender without a current vehicle (dead, respawning) is
+            // skipped instead of called through null. Retail reads it unchecked.
+            IAIObject* const senderVehicle = sender->getCurrentVehicle();
+            if (IAIObject* const primary = senderVehicle ? senderVehicle->getPrimaryObject() : 0)
                 primary->setIsAllowedByBots(type == 1);
         }
     }
