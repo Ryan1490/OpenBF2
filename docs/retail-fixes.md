@@ -1847,3 +1847,18 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+### Python wraps a destroyed object as None
+
+- **Retail:** `wrapObject` tests only for a null object, then returns the wrapper cached in the
+  object's Python component (`bf2_w32ded.exe` `0x535730`: null test at `0x535739`, component query
+  through vtable `+0x58`, cached return at `0x5358E6`). `Object::destroy` has already run
+  `PythonComp::destroy`, which drops the wrapper's reference but leaves the component attached, so a
+  script that receives a destroyed object gets a freed instance and Python frees it again. Project
+  Reality's server crashed this way when a disconnect fired `PlayerChangedSquad` and a script read
+  the destroyed free camera (emilekm).
+- **OpenBF2:** A destroyed object is wrapped as `None`, like a null object.
+- **Applies to:** Client and server, wherever game scripts run; all platforms.
+- **Retail clients:** Server-side scripting only; nothing on the wire changes.
+- **Source:** `Code/BF2/Game/Python/py/Objects.cpp`, `Code/Tests/wrap_destroyed_object_runtime.cpp`,
+  `Code/Tests/wrap_destroyed_object_runtime.py`; from emilekm/OpenBF2 `fix/wrap-destroyed-objects`
+
