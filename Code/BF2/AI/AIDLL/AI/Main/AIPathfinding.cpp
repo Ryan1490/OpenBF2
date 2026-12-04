@@ -1388,6 +1388,11 @@ bool AIPathfinding::isValidPosition(int map, int vehicleId, const Vec3& position
 {
     if (map < 0)
         return true;
+    // [CHOSEN, not recovered] crash-guard report: island -1 means the caller found no navmesh
+    // under its reference point on this map. The lookup continues (islandEntry).
+    if (island == 0xFFFFFFFFu)
+        BF2_AI_GUARD_AT("AIPathfinding::isValidPosition",
+                        ("no island given, map " + getMapNameFromId(map)).c_str(), 0, map, position);
     IAISettings* const settings = static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings);
     MaterialManager* const materials = settings->getVehicleMaterialManager(vehicleId);
     return m_maps[map]->isValidPosition(position, materials, island, ignoreMaterial);

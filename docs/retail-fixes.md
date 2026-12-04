@@ -1868,7 +1868,9 @@ Each entry is a heading that names the fix, followed by these fields:
   missing quad tree finds nothing, a height cell outside the grid reads 0 and a non-finite
   position 9999, and the behaviour, plan or action that lacks a vehicle, weapon or cover record is
   skipped or ends. Every guard that fires writes a `[guard]` line to stderr (first 5 hits per
-  site, then every 100th; with callers on Windows), so the cause can still be found.
+  site, then every 100th; with up to 8 callers on Windows, and a world position where the site has
+  one), so the cause can still be found. At level load, each strategic area order position that lies
+  off the navmesh is reported once per map.
 - **Applies to:** Client and server (local bots run in the client); all platforms.
 - **Retail clients:** The guards only act where retail reads invalid memory or can crash. Valid
   lookups behave as before. No packet, event, state transition or file format changes. Not run
