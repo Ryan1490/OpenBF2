@@ -380,8 +380,9 @@ void SpawnGroup::setNetUpdate(io::BitStream& stream, float /*time*/, bool ghostA
     m_updateStartBitPos = stream.getBitPosition();      // NetworkableBase +0x30 (this base is +4)
     makeRoomForNextUpdate(ghostActive);                  // on the +4 base
 
-    if (m_head != m_next)                               // carry the previous slot forward
-        m_baselines[m_next] = m_baselines[m_head];      // sixteen bytes
+    // ELF SpawnGroup::setNetUpdate compares and copies m_prev (m_head == m_next after makeRoom).
+    if (m_prev != m_next)                               // carry the previous slot forward
+        m_baselines[m_next] = m_baselines[m_prev];      // sixteen bytes
 
     unsigned int stateMask = 0;
     stream.readBits(&stateMask, 6);
