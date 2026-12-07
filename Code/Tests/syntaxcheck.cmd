@@ -606,6 +606,8 @@ cl %FLAGS% "%~dp0..\BF2\Game\GameServer\BanList.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2Console.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Common\OpenBF2Channel.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Common\DataBlockManager.cpp"
 cl %FLAGS% "%~dp0..\BF2\Game\Common\StringManager.cpp"
 if errorlevel 1 set /a RC+=1
@@ -1813,6 +1815,9 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\Objects\Visual\LightSource.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\Objects\Visual\LightSourceTemplate.cpp"
+if errorlevel 1 set /a RC+=1
+@rem [CHOSEN, not recovered] the OpenBF2 extension channel 7 (client image).
+cl %FLAGS0% "%~dp0..\BF2\Game\Common\OpenBF2Channel.cpp"
 if errorlevel 1 set /a RC+=1
 
 @rem [CHOSEN, not recovered] macOS D3DX helper TUs must remain empty on MSVC.

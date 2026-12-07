@@ -1,0 +1,120 @@
+// [CHOSEN, not recovered] The OpenBF2 extension channel: messages between OpenBF2 clients and OpenBF2
+// servers that a vanilla peer drops unread. No retail image has it.
+//
+// This file carries only the handshake. Features add their own message types and capability bits;
+// the numbers below are taken, so builds with different feature sets stay wire compatible:
+//   message ids  1, 6 and capability bits 0, 1, 5, 6: hit registration (server-confirmed hits)
+//   message ids  2, 4, 5, 7 and capability bits 2, 3, 4, 7: kill feed details
+//
+// Carrier: a PostRemoteEvent in event category 7, in both directions. No retail 1.50 image (BF2.exe,
+// bf2_w32ded.exe, the Linux bf2) registers a category 7 handler, and EventManager::postEvent releases
+// an event whose category has no handler without dispatching it, so a vanilla client and a vanilla
+// server both drop these messages silently. The event id is the message type; the payload (at most
+// PostRemoteEvent's 0x34 bytes) starts with a version byte. Unknown types and unknown versions are
+// ignored, never misread. Messages are event-driven only, never per tick.
+//
+// Handshake: after joining, an OpenBF2 client sends MSG_HELLO (magic, protocol version, its
+// capability bits). An OpenBF2 server records the capabilities per connection and answers with
+// MSG_WELCOME (its version and capabilities). The server sends an extension message only to a
+// connection that announced the matching capability; the client uses a server feature only when the
+// welcome announced it. A vanilla server never answers: after kWelcomeTimeoutSeconds the client
+// treats the server as vanilla.
+#ifndef GAME_COMMON_OPENBF2CHANNEL_H
+#define GAME_COMMON_OPENBF2CHANNEL_H
+
+#include "../IEventListener.h"
+
+namespace dice {
+namespace hfe {
+namespace openbf2_channel {
+
+// The event category the channel uses (unused by retail, inside EventManager's handler array).
+const EventCategory kCategory = static_cast<EventCategory>(7);
+
+// Message types (the PostRemoteEvent event id). Only the handshake ids are defined here.
+enum MessageType
+{
+    MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
+    MSG_WELCOME       = 3    // server -> client, the answer to MSG_HELLO: Handshake
+};
+
+// Capability bits, announced in MSG_HELLO (what the client can use) and MSG_WELCOME (what the server
+// sends now). The features define them (see the list at the top of this file).
+enum Capability
+{
+    CAP_NONE = 0
+};
+
+// "OBF2" read as a little-endian 32-bit value.
+const unsigned int  kMagic = 0x3246424Fu;
+// The channel protocol version both sides announce.
+const unsigned char kProtocolVersion = 1;
+const unsigned char kHandshakeVersion = 1;
+// A client that got no welcome this long after its hello treats the server as vanilla.
+const double kWelcomeTimeoutSeconds = 5.0;
+
+// MSG_HELLO and MSG_WELCOME payload, 12 bytes.
+struct Handshake
+{
+    unsigned char  version;           // kHandshakeVersion
+    unsigned char  protocolVersion;   // the sender's kProtocolVersion
+    unsigned short reserved;          // 0
+    unsigned int   magic;             // kMagic
+    unsigned int   capabilities;      // Capability bits
+};
+
+// ---- Server ----
+
+// Registers / unregisters the server's category 7 listener (GameServer constructor / shutdown).
+void serverRegisterListener();
+void serverUnregisterListener();
+
+// Forgets a closed connection's handshake (GameServer::closeClientConnection).
+void serverForgetConnection(int connectionId);
+
+// The capabilities the client on this connection announced; 0 for a vanilla client, a bot or an
+// unknown connection. On the server the connection id is the player id.
+unsigned int serverClientCapabilities(int connectionId);
+
+// The capabilities the server announces now (from the features' server settings).
+unsigned int serverCapabilities();
+
+// Sends a new welcome to every handshaked connection whose announced capabilities no longer match.
+void serverCapabilitiesChanged();
+
+// ---- Client ----
+
+enum ClientHandshakeState
+{
+    CLIENT_NOT_CONNECTED = 0,   // no hello sent on this connection yet
+    CLIENT_WAITING       = 1,   // hello sent, no welcome yet
+    CLIENT_OPENBF2       = 2,   // welcome received
+    CLIENT_VANILLA       = 3    // no welcome within kWelcomeTimeoutSeconds
+};
+
+// Registers / unregisters the client's category 7 listener (GameClient constructor / shutdown). The
+// listener dispatches the welcome to the function below.
+void clientRegisterListener();
+void clientUnregisterListener();
+
+// Sends the hello to the server (GameClient, after it told the server it is ready).
+void clientSendHello();
+
+// A welcome arrived. payload is the 52-byte event buffer.
+void clientHandleWelcome(const void* payload);
+
+// Forgets the server's handshake (GameClient::disconnect).
+void clientReset();
+
+// The handshake state; turns WAITING into VANILLA once the timeout has passed.
+ClientHandshakeState clientState();
+
+// The server's protocol version and capabilities from its welcome (0 when not CLIENT_OPENBF2).
+unsigned int clientServerProtocolVersion();
+unsigned int clientServerCapabilities();
+
+} // namespace openbf2_channel
+} // namespace hfe
+} // namespace dice
+
+#endif // GAME_COMMON_OPENBF2CHANNEL_H
