@@ -657,6 +657,25 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/BF2/Game/Main/CommandLineJoin.h`,
   `Code/Tests/command_line_join_runtime.cpp`
 
+### A soldier in a seat without its own collision part can be hit
+
+- **Retail:** The projectile walkers test only the objects on the vehicle root's next-to-check chain,
+  which is rebuilt after it has been marked dirty. A seat attaches its soldier with `Object::addChild`
+  on the seat object, and `addChild` marks the chain dirty through that parent only, and only when the
+  parent has response physics (Linux `bf2` ia32 `0x0830AA75` calling `0x08307870`; `bf2_w32ded.exe`
+  `0x006DD3AC`, inlined). A seat object whose geometry part has no collision part has no response
+  physics. Its soldier never joins the chain, and bullets pass through him with no skeleton test. Shipped
+  examples: the DPV .50 cal seat (`JEEP_FAAV_rear_passenger`) and the Nanjing gunner
+  (`JEP_nanjing_cupolabase`), both `geometryPart 2` with no collision part 2. It lasts until something
+  else marks the chain dirty, for example any soldier leaving a seat. Reproduce on retail: put a player
+  in the DPV .50 cal seat and shoot his head from 2 m.
+- **OpenBF2:** After a seat attaches its occupant to a parent without response physics, the vehicle
+  root's chain is marked dirty, so the next walk rebuilds it with the soldier.
+- **Applies to:** Client and server, all platforms.
+- **Retail clients:** Unaffected. The server decides hits and damage; a retail client only sees the
+  gunner take the hits it already shows blood for.
+- **Source:** `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp` (`markSeatChainDirty`)
+
 ## Client and server
 
 ### Unset rope awake time is zero
