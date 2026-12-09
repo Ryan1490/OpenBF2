@@ -12,6 +12,7 @@
 #include "../../Core/Ids.h"
 #include "../../Core/ClassManager.h"
 #include "../../Core/EventManager.h"
+#include "../../Core/PredictionReplay.h"       // [CHOSEN, not recovered] the wheel replay guard
 #include "../../Core/SettingsRepostitory.h"
 #include "../../Core/Debug.h"
 #include "../../Core/StringUtil.h"                   // formatString (PE 4310D0)
@@ -1620,6 +1621,13 @@ bool GameClient::handleControlObjectState(io::BitStream*, unsigned short network
     {
         WorldPref::resetTickCount(tick);
         buffer->popFront();
+        // [CHOSEN, not recovered] Marks the re-simulation below (prediction_replay::active) so
+        // visual-only state such as the wheel angle is not advanced again for the same tick.
+        struct ReplayScope
+        {
+            ReplayScope()  { prediction_replay::active() = true; }
+            ~ReplayScope() { prediction_replay::active() = false; }
+        } replayScope;
         io::networkManager->getDescriptor(networkableId);           // result discarded
 
         for (std::list<ActionBufferEntry>::const_iterator it = buffer->m_entries.begin();
