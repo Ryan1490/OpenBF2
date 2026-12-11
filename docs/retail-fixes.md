@@ -657,6 +657,23 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/BF2/Game/Main/CommandLineJoin.h`,
   `Code/Tests/command_line_join_runtime.cpp`
 
+### A spawner clears only an unparented wreck
+
+- **Retail:** Before respawning, `ObjectSpawner::handleUpdate` destroys its last object when the
+  armor found on that object or one of its parents is destroyed and the object is near the spawner
+  (Linux ia-32 server `0x818E780`). A kit carried by a man-down soldier inherits the soldier's
+  destroyed armor, so it is destroyed and parked in the object cache while still carried; the
+  carrier's `dropKit` then attaches live items to it and the next cache pop aborts in
+  `Object::enableCachedObject`. Seen on Project Reality's server, which keeps the retail body
+  (emilekm). The Windows image was not read.
+- **OpenBF2:** Only an object without a parent is cleared as a wreck; a carried object is left to
+  its carrier.
+- **Applies to:** Server, wherever a game is hosted; all platforms.
+- **Retail clients:** Server-side object lifetime only; the carried kit is not destroyed, which is
+  what a retail client already shows.
+- **Source:** `Code/BF2/Game/Objects/Game/ObjectSpawner.cpp`; from emilekm/OpenBF2
+  `fix/spawner-carried-kit`
+
 ## Client and server
 
 ### Unset rope awake time is zero
