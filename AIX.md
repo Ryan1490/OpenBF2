@@ -1,3 +1,4 @@
+| `feat/auto-controllers` | Feature | BF2142 autoControllers: `autoControllerTemplate.create <name>` plus its properties (BF2142 names, so its `AutoControllers.ai` loads as is) and `ObjectTemplate.setAutoControllerTemplateName <name>` on a PlayerControlObject. An unoccupied seat then scans, acquires the nearest visible enemy, aims through its own rotational bundles and fires. `operatesAlone 1` = standalone turret; `operatesAlone 0` = helper weapon that works only while someone occupies another seat. Siren, warnings, cloak and flip-out are accepted but not acted on yet. |
 # OpenBF2 — AIX build
 
 This fork follows [kr4uzi/OpenBF2](https://github.com/kr4uzi/OpenBF2) and adds the changes needed to play the
