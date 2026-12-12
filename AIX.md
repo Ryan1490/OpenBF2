@@ -1,0 +1,41 @@
+# OpenBF2 — AIX build
+
+This fork follows [kr4uzi/OpenBF2](https://github.com/kr4uzi/OpenBF2) and adds the changes needed to play the
+AIX_Extended mod (with bots) on the native x64 client, plus a few deliberate gameplay and presentation changes.
+Everything else is upstream unchanged; read [README.md](README.md) and [docs/building.md](docs/building.md) first.
+
+## Branches
+
+| Branch | Content |
+| --- | --- |
+| `main` | Mirror of `upstream/main`. Never modified here. |
+| `fix/<topic>` | A correction of a reconstruction difference from retail BF2 1.50, based on `upstream/main`, with PE evidence. Candidate for an upstream pull request. |
+| `feat/<topic>` | A deliberate non-retail change, marked `[CHOSEN, not recovered]` in the source. Not proposed upstream without an issue discussion. |
+| `aix` | The playable build: `upstream/main` plus every `fix/` and `feat/` branch, merged without fast-forward. |
+
+Release packages are tagged `aix-<n>` on `aix`. Each lists its changes and SHA-256 sums; the tagged commit is the
+corresponding source. No game content (EA) and no mod content is stored in this repository.
+
+## Changes from upstream
+
+| Branch | Kind | Effect |
+| --- | --- | --- |
+| `fix/level-strategies-either-or` | Reconstruction fix | The level's `AI/Strategies.ai` replaces `AI/AIDefaultStrategies.ai` and `AIDefaultStrategiesAdd.ai`, as in retail (`BF2.exe` 0x4F441B / 0x4F44E1, `bf2_w32ded.exe` 0x46A55D / 0x46A62C). Upstream ran both, which executed shared strategy cores such as ESAI's twice and ended bot games at load. |
+| `feat/interp-teleport-guard-100` | Feature | Frame interpolation keeps blending objects that moved up to 100 units vertically in one tick (retail: 4), so steep tracers and fast aircraft are drawn smoothly instead of at 30 Hz. |
+| `feat/landinggear-rotation-sound` | Feature | Landing gears play their `RotationRpm` sound. Retail creates it but never starts it for `CID_LandingGearTemplate`. |
+
+## Building and running
+
+Build the x64 client as described in [docs/building.md](docs/building.md#native-x64-client) (`msvc-x64` preset,
+`bf2_client` target). Run it from a Battlefield 2 1.50 installation root with the mod selected, for example:
+
+```
+BF2.exe +modPath mods/Aix_Extended +fullscreen 0
+```
+
+The client needs the 64-bit `d3dx9_25.dll` (DirectX End-User Runtime) and a 64-bit `BF2OpenAL.dll` for sound,
+as documented upstream.
+
+## Licence
+
+GPL-3.0, as upstream ([LICENSE](LICENSE)).
