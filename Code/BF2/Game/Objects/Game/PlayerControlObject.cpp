@@ -240,6 +240,11 @@ PlayerControlObject::PlayerControlObject(const PlayerControlObjectTemplate* obje
     _byte3B9 = false;
     m_firstGhost = true;                         // +0x3BA
     m_autoController = 0;                        // [CHOSEN] AIX autoControllers
+    // [CHOSEN, not recovered] AIX: retail only raises the update flag while a player sits in the
+    // object (enableHandleUpdate), so an empty seat never reaches handleUpdate. A seat with an
+    // autoController keeps it raised from the start.
+    if (!objectTemplate->m_autoControllerTemplateName.empty())
+        updateFlags(0x800u, 0);
 }
 
 // Releases animation, ambient sounds, held objects, and weak occupancy controls.
@@ -1891,7 +1896,12 @@ void PlayerControlObject::enableHandleUpdate(bool enable)
         updateFlags(0x800u, 0);
     }
     else if ((m_flags & 0x400000u) == 0)
+    {
+        // [CHOSEN, not recovered] AIX: a seat with an autoController keeps updating once vacated.
+        if (!m_template->m_autoControllerTemplateName.empty())
+            return;
         m_handleUpdateTimeout = 3.0f;
+    }
 }
 
 // Sets both unused-lifetime values; the first server-side assignment on a root schedules the watchdog.
