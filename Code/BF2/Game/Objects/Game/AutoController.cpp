@@ -385,7 +385,8 @@ void PlayerControlObject::updateAutoController(const AutoControllerTemplate* act
     for (int i = 0; i < 64; ++i) input.inputs[i] = 0.0f;
     input.mappingFlags = 0;
     const float trackingClamp = act->maxTrackingInput > 0.0f ? act->maxTrackingInput : 1.0f;
-    const float scale = wantFire ? 1.0f : act->scanningInputScale;
+    // scanningInputScale slows the sweep only; tracking a target runs at full input.
+    const float scale = (tracking || wantFire) ? 1.0f : act->scanningInputScale;
     for (std::list<IObject*>::iterator it = m_playerInputObjects.begin(); it != m_playerInputObjects.end(); ++it)
     {
         IObject* const object = *it;
@@ -470,6 +471,11 @@ void PlayerControlObject::updateAutoController(const AutoControllerTemplate* act
     GenericFireArm* weapon = 0;
     if (weaponObject && weaponObject->getTemplate()->getClassID() == CID_GenericFireArmTemplate)
         weapon = static_cast<GenericFireArm*>(weaponObject);
+    // An unoccupied seat's weapon is disabled (m_itemEnabled false) and drops every fire message.
+    // Enable it as soon as a target is tracked so its delayToUse has run out once aligned; the
+    // artillery enables its gun the same way before firing (ArtilleryEvent). No-op when enabled.
+    if (weapon && (tracking || wantFire))
+        weapon->enableWeapon();
     if (wantFire && weapon)
     {
         if (!state.firing || state.firingWeapon != weapon)
@@ -477,6 +483,8 @@ void PlayerControlObject::updateAutoController(const AutoControllerTemplate* act
             stopAutoControllerFire();
             weapon->setPlayer(0);
             weapon->m_byte208 = true;
+            autoControllerLog("%s (%p): fire start with %s", getTemplate()->getName().c_str(),
+                              static_cast<void*>(this), weapon->getTemplate()->getName().c_str());
             weapon->handleMessage(static_cast<TemplateMessage>(7), 0, false);
             state.firing = true;
             state.firingWeapon = weapon;
