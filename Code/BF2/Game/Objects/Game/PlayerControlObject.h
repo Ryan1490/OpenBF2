@@ -72,6 +72,8 @@ namespace world {
 class ICameraObject;
 class GroundContactSound;
 class Ladder;                                        // LadderContainer's machinery, unrecovered
+struct AutoControllerTemplate;                       // [CHOSEN] AIX - AutoController.h
+struct AutoControllerState;
 
 // (VehicleMod moved to Scene/Object/ObjectTypes/Game/IPlayerControlObject.h - the interface's slots
 // take it.)
@@ -333,6 +335,12 @@ protected:
     /* 0x3B9 */ bool  _byte3B9;                      // ctor 0; reset clears
     /* 0x3BA */ bool  m_firstGhost;                  // ctor 1
     /* 0x3BB */ char  _pad3BB;
+
+    // [CHOSEN, not recovered] AIX build: BF2142 autoControllers (AutoController.cpp). Not in
+    // the retail layout; lazily created on the server for templates that name a controller.
+    AutoControllerState* m_autoController;
+    void updateAutoController(const AutoControllerTemplate* act, float deltaTime);
+    void stopAutoControllerFire();
 };
 
 // Walks siblings before children; the starting object must be nonnull.

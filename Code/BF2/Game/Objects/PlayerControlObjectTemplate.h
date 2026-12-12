@@ -275,6 +275,11 @@ protected:
     /* 771 */ bool  m_isOpenVehicle;                    // was `_byte303` [UNRESOLVED]
 
     /* 772 */ float m_boundingRadiusModifierWhenOccupied;
+
+public:
+    // [CHOSEN, not recovered] AIX build: BF2142's ObjectTemplate.setAutoControllerTemplateName.
+    // Not in the retail layout; empty means no autoController.
+    std::string m_autoControllerTemplateName;
 };
 
 } // namespace world
