@@ -1185,6 +1185,8 @@ BF2_CONSOLE_PROPERTY_FN(minRotation, Math::Vec3, activeRotBundle() != 0,
 BF2_CONSOLE_FIELD(minRotation,    Math::Vec3,         activeRotBundle(), m_minRotation,    kObjTemplBaseConsoleTag)
 #endif
 BF2_CONSOLE_FIELD(maxRotation,    Math::Vec3,         activeRotBundle(), m_maxRotation,    kObjTemplBaseConsoleTag)
+// [CHOSEN, not recovered] AIX build: BF2142's ignoreParentRotation (see RotationalBundleTemplate.h).
+BF2_CONSOLE_FIELD(ignoreParentRotation, Math::Vec3,   activeRotBundle(), m_ignoreParentRotation, kObjTemplBaseConsoleTag)
 #if !DEDICATED
 BF2_CONSOLE_PROPERTY_FN(PivotPosition, Math::Vec3, activeRotBundle() != 0,
     copyConsoleVector(activeRotBundle()->m_pivotPosition), setRotationalVector<&RotationalBundleTemplate::setPivotPosition>, kObjTemplBaseConsoleTag)

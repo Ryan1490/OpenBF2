@@ -89,6 +89,11 @@ protected:
     /* 0x19C */ IPlayer* m_inputOwner;                // [CHOSEN] name
     /* 0x1A0 */ ISound* m_rotationSound;
     /* 0x1A4 */ Vec3    m_regulate;                   // +0x1A4 +0x1A8 / +0x1AC
+
+    // [CHOSEN, not recovered] AIX build: ignoreParentRotation. m_forwardAxis holds last update's
+    // world forward; this flag says it is a real sample rather than the constructor's (0, 0, 1).
+    bool    m_ignoreParentRotationPrimed;
+    void    cancelParentRotation(const RotationalBundleTemplate* t);
 };
 
 } // namespace world

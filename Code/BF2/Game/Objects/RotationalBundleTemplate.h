@@ -143,6 +143,13 @@ protected:
     /* 529 */ bool _byte211;
     /* 530 */ bool _byte212;
     /* 531 */ bool _byte213;
+
+public:
+    // [CHOSEN, not recovered] AIX build: BF2142's ObjectTemplate.ignoreParentRotation yaw/pitch/roll.
+    // Each axis is the fraction of the root's rotation the bundle cancels (1 keeps its world
+    // heading, 0.7 follows the hull at 30 %). Roll is stored but not applied. Not in the retail
+    // layout; the field sits after the recovered ones.
+    Math::Vec3 m_ignoreParentRotation;
 };
 
 } // namespace world

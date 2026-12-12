@@ -61,6 +61,7 @@ RotationalBundle::RotationalBundle(const RotationalBundleTemplate* objectTemplat
     // [CHOSEN, not recovered] See "New rotational bundles have no input owner"
     // in docs/retail-fixes.md. No weapon owns the input of a newly allocated bundle.
     m_inputOwner = 0;
+    m_ignoreParentRotationPrimed = false;                                                      // [CHOSEN] AIX
     const Vec3& continuous = objectTemplate->m_continousRotationSpeed;                         // template +0x1D0
     if (
 #if DEDICATED && !defined(_MSC_VER)
@@ -815,6 +816,7 @@ void RotationalBundle::handleUpdate(float deltaTime, unsigned int flags)
 
     m_byte189 = true;
     const Vec3 before = m_currentRotation;
+    cancelParentRotation(t);                                       // [CHOSEN] AIX, after `before`
 
     if (t->m_maxSpeed.x != 0.0f) calculateAndClipAngle(t, 0, deltaTime);
     if (t->m_maxSpeed.y != 0.0f) calculateAndClipAngle(t, 1, deltaTime);
@@ -844,6 +846,48 @@ void RotationalBundle::handleUpdate(float deltaTime, unsigned int flags)
     m_forwardAxis.z = transform.m[10];
 
     updateRotationalSound(true, 0.0f);
+}
+
+// [CHOSEN, not recovered] AIX build: BF2142's ignoreParentRotation. Between two updates only the
+// parents move the bundle, so the change of its world heading and elevation since the last
+// update's m_forwardAxis is the parents' rotation. The heading change is taken off the yaw and
+// the elevation change added to the pitch (setRotationZXY gets -rotation: relative forward is
+// (sin yaw, -sin pitch, cos pitch)), each scaled by its fraction; calculateAndClipAngle then
+// applies the template's limits. Only axes the bundle can turn are corrected. A jump above 30
+// degrees (respawn, reset, first update after a pause) is skipped.
+void RotationalBundle::cancelParentRotation(const RotationalBundleTemplate* t)
+{
+    const Vec3& fraction = t->m_ignoreParentRotation;
+    const bool yaw = fraction.x != 0.0f && t->m_maxSpeed.x != 0.0f;
+    const bool pitch = fraction.y != 0.0f && t->m_maxSpeed.y != 0.0f;
+    if (!yaw && !pitch)
+        return;
+
+    const Mat4& transform = getAbsoluteTransformation();
+    const float fx = transform.m[8], fy = transform.m[9], fz = transform.m[10];
+    if (m_ignoreParentRotationPrimed)
+    {
+        const float toDegrees = 57.295776f;
+        if (yaw && (fx * fx + fz * fz) > 1e-6f
+            && (m_forwardAxis.x * m_forwardAxis.x + m_forwardAxis.z * m_forwardAxis.z) > 1e-6f)
+        {
+            float delta = (std::atan2(fx, fz) - std::atan2(m_forwardAxis.x, m_forwardAxis.z)) * toDegrees;
+            if (delta > 180.0f)       delta -= 360.0f;
+            else if (delta < -180.0f) delta += 360.0f;
+            if (std::fabs(delta) < 30.0f)
+                m_currentRotation.x -= fraction.x * delta;
+        }
+        if (pitch)
+        {
+            const float now = std::asin(fy < -1.0f ? -1.0f : (fy > 1.0f ? 1.0f : fy));
+            const float py = m_forwardAxis.y;
+            const float then = std::asin(py < -1.0f ? -1.0f : (py > 1.0f ? 1.0f : py));
+            const float delta = (now - then) * toDegrees;
+            if (std::fabs(delta) < 30.0f)
+                m_currentRotation.y += fraction.y * delta;
+        }
+    }
+    m_ignoreParentRotationPrimed = true;
 }
 
 // Writes clamped pitch and yaw regulation to out using local angular speed and deltaTime.

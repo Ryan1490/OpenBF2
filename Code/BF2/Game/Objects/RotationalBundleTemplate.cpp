@@ -102,6 +102,7 @@ RotationalBundleTemplate::RotationalBundleTemplate()
     m_restoreRotationOnExit = false;
     m_automaticYawStabilization = false;
     m_automaticPitchStabilization = false;
+    m_ignoreParentRotation.x = m_ignoreParentRotation.y = m_ignoreParentRotation.z = 0.0f;   // [CHOSEN] AIX
     m_rememberExcessInput = false;
     m_lesserYawAtSpeedSet = false;
     m_lesserYawAtSpeed = 0.0f;
@@ -176,6 +177,8 @@ bool RotationalBundleTemplate::makeScript(io::IStream* stream)
     if (m_useDeAcceleration) out << "ObjectTemplate.setUseDeAcceleration " << m_useDeAcceleration << std::endl;
     if (m_automaticYawStabilization) out << "ObjectTemplate.automaticYawStabilization " << m_automaticYawStabilization << std::endl;
     if (m_automaticPitchStabilization) out << "ObjectTemplate.automaticPitchStabilization " << m_automaticPitchStabilization << std::endl;
+    if (m_ignoreParentRotation.x != 0.0f || m_ignoreParentRotation.y != 0.0f || m_ignoreParentRotation.z != 0.0f)   // [CHOSEN] AIX
+        out << "ObjectTemplate.ignoreParentRotation " << m_ignoreParentRotation.x << '/' << m_ignoreParentRotation.y << '/' << m_ignoreParentRotation.z << std::endl;
 #if DEDICATED && !defined(_MSC_VER)
     if (rotation_serialization_arithmetic::scalar(m_lesserYawAtSpeed))
 #else
