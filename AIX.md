@@ -24,6 +24,7 @@ corresponding source. No game content (EA) and no mod content is stored in this 
 | `fix/client-commander-byte-compare` | Reconstruction fix | The client compares the low bytes of the commander slot and the sender for artillery, UAV and supply requests (`BF2.exe` 0x5404A8 / 0x54024D / 0x5423BE `cmp al,cl`), so the AI commander's local requests (sender -1) are accepted while no human commands. The dedicated server keeps its whole-id comparison. Upstream used the server comparison everywhere and the AI commander never delivered anything. |
 | `feat/interp-teleport-guard-100` | Feature | Frame interpolation keeps blending objects that moved up to 100 units vertically in one tick (retail: 4), so steep tracers and fast aircraft are drawn smoothly instead of at 30 Hz. |
 | `feat/landinggear-rotation-sound` | Feature | Landing gears play their `RotationRpm` sound. Retail creates it but never starts it for `CID_LandingGearTemplate`. |
+| `feat/ignore-parent-rotation` | Feature | `ObjectTemplate.ignoreParentRotation <yaw>/<pitch>/<roll>` (from BF2142) on a RotationalBundle: the fraction of the vehicle's rotation the bundle cancels, so a turret keeps its world heading while the hull turns. Roll is accepted but not applied. |
 
 ## Building and running
 
