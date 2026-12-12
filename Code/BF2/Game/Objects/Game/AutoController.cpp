@@ -155,7 +155,9 @@ AIX_AC_SETTER(flipOutAtHealth, float)
 AIX_AC_SETTER(scanningSpeedWhenFlippingOut, float)
 #undef AIX_AC_SETTER
 
-const char* const kAutoControllerConsoleTag = "aix.autoControllerTemplate";
+// The list GameLogicObjTemplBFModule::init hands to the console (objTemplGameConsoleObjects):
+// a tag of our own would never be registered.
+const char* const kAutoControllerConsoleTag = "world.objTemplGame";
 
 } // namespace
 
