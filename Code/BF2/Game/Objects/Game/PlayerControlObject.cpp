@@ -1,6 +1,7 @@
 // Vehicle lifecycle, input, occupancy, and camera behavior.
 
 #include "PlayerControlObject.h"
+#include "AutoController.h"                        // [CHOSEN] AIX autoControllers
 #include "../../../Platform/X87Compat.h"
 #include "../../../Physics/SoldierInputArithmetic.h"
 #include "../../../Physics/SoldierContactArithmetic.h"
@@ -238,11 +239,14 @@ PlayerControlObject::PlayerControlObject(const PlayerControlObjectTemplate* obje
     m_giveUnmannedInput = false;
     _byte3B9 = false;
     m_firstGhost = true;                         // +0x3BA
+    m_autoController = 0;                        // [CHOSEN] AIX autoControllers
 }
 
 // Releases animation, ambient sounds, held objects, and weak occupancy controls.
 PlayerControlObject::~PlayerControlObject()
 {
+    destroyAutoControllerState(m_autoController);   // [CHOSEN] AIX autoControllers
+    m_autoController = 0;
     delete m_activeAnimationSystem;
     if (m_ambientSoundFromTemplate)
         static_cast<ISound*>(m_ambientSoundFromTemplate)->release();
@@ -471,6 +475,8 @@ void PlayerControlObject::reset()
     m_entered = false;
     m_defaultTeam = 0;
     m_giveUnmannedInput = false;
+    destroyAutoControllerState(m_autoController);   // [CHOSEN] AIX: a reset object starts over
+    m_autoController = 0;
 
     if (m_occupyingObject && --*m_occupyingObject == 0)
         ::operator delete(m_occupyingObject);
@@ -1470,6 +1476,15 @@ void PlayerControlObject::handleUpdate(float deltaTime, unsigned int flags)
                 handlePlayerInput(0, input, deltaTime, 0);
             }
         }
+    }
+
+    // [CHOSEN, not recovered] AIX build: BF2142 autoControllers drive an unoccupied
+    // PlayerControlObject on the server when its template names one (AutoController.cpp).
+    if (!m_template->m_autoControllerTemplateName.empty() && gameLogic->isServer())
+    {
+        if (const AutoControllerTemplate* act =
+                findAutoControllerTemplate(m_template->m_autoControllerTemplateName))
+            updateAutoController(act, deltaTime);
     }
 
     // 2.

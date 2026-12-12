@@ -3736,6 +3736,10 @@ BF2_CONSOLE_PROPERTY_FN(sprintFactor, float,
                         getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
                         GameTemplateConsoleAccess::getPcoSprintFactor(),
                         GameTemplateConsoleAccess::setPcoSprintFactor, kObjTemplGameConsoleTag)
+// [CHOSEN, not recovered] AIX build: BF2142's autoController binding (AutoController.cpp).
+BF2_CONSOLE_FIELD(setAutoControllerTemplateName, std::string,
+                  static_cast<PlayerControlObjectTemplate*>(getActiveTemplate(CID_PlayerControlObjectTemplate)),
+                  m_autoControllerTemplateName, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(allowDucking, bool,
                         getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
                         GameTemplateConsoleAccess::getAllowDucking(),
