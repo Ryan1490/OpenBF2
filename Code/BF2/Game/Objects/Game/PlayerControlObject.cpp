@@ -244,7 +244,12 @@ PlayerControlObject::PlayerControlObject(const PlayerControlObjectTemplate* obje
     // object (enableHandleUpdate), so an empty seat never reaches handleUpdate. A seat with an
     // autoController keeps it raised from the start.
     if (!objectTemplate->m_autoControllerTemplateName.empty())
+    {
         updateFlags(0x800u, 0);
+        autoControllerLog("object created with controller %s (%s)",
+                          objectTemplate->m_autoControllerTemplateName.c_str(),
+                          findAutoControllerTemplate(objectTemplate->m_autoControllerTemplateName) ? "found" : "NOT FOUND");
+    }
 }
 
 // Releases animation, ambient sounds, held objects, and weak occupancy controls.
@@ -1485,11 +1490,30 @@ void PlayerControlObject::handleUpdate(float deltaTime, unsigned int flags)
 
     // [CHOSEN, not recovered] AIX build: BF2142 autoControllers drive an unoccupied
     // PlayerControlObject on the server when its template names one (AutoController.cpp).
+    if (!m_template->m_autoControllerTemplateName.empty() && !gameLogic->isServer())
+    {
+        static double nextClientLog = 0.0;
+        if (WorldPref::getWorldTime() >= nextClientLog)
+        {
+            nextClientLog = WorldPref::getWorldTime() + 5.0;
+            autoControllerLog("update on a non-server game logic: controller %s skipped",
+                              m_template->m_autoControllerTemplateName.c_str());
+        }
+    }
     if (!m_template->m_autoControllerTemplateName.empty() && gameLogic->isServer())
     {
         if (const AutoControllerTemplate* act =
                 findAutoControllerTemplate(m_template->m_autoControllerTemplateName))
             updateAutoController(act, deltaTime);
+        else
+        {
+            static double nextMissingLog = 0.0;
+            if (WorldPref::getWorldTime() >= nextMissingLog)
+            {
+                nextMissingLog = WorldPref::getWorldTime() + 5.0;
+                autoControllerLog("update: controller %s NOT FOUND", m_template->m_autoControllerTemplateName.c_str());
+            }
+        }
     }
 
     // 2.

@@ -19,6 +19,8 @@
 
 #include <cctype>
 #include <cmath>
+#include <cstdarg>
+#include <cstdio>
 #include <map>
 #include <string>
 
@@ -43,6 +45,31 @@ std::map<std::string, AutoControllerTemplate>& registry()
 }
 
 AutoControllerTemplate* g_activeAutoController = 0;
+
+} // namespace
+
+// AIX diagnostics: AutoController.log beside the process working directory.
+void autoControllerLog(const char* format, ...)
+{
+    static std::FILE* file = 0;
+    static bool opened = false;
+    if (!opened)
+    {
+        opened = true;
+        file = std::fopen("AutoController.log", "w");
+    }
+    if (!file)
+        return;
+    std::fprintf(file, "[%9.2f] ", WorldPref::getWorldTime());
+    va_list args;
+    va_start(args, format);
+    std::vfprintf(file, format, args);
+    va_end(args);
+    std::fputc('\n', file);
+    std::fflush(file);
+}
+
+namespace {
 
 const float kDegrees = 57.295776f;
 const float kSteerTime = 0.15f;         // seconds the proportional steering aims to close an error in
@@ -94,6 +121,7 @@ void consoleCreate(std::string name)
     entry = AutoControllerTemplate();
     entry.name = name;
     g_activeAutoController = &entry;
+    autoControllerLog("template created: %s", name.c_str());
 }
 
 void consoleActive(std::string name)
@@ -144,6 +172,7 @@ struct AutoControllerState
     double lastSeenTime = 0.0;
     double acquiredTime = 0.0;
     double nextSearchTime = 0.0;
+    double nextLogTime = 0.0;
     float  scanDirection = 1.0f;
     bool   targetVisible = false;
     bool   firing = false;
@@ -180,6 +209,14 @@ void PlayerControlObject::updateAutoController(const AutoControllerTemplate* act
         stopAutoControllerFire();
         return;
     }
+    if (!m_autoController)
+    {
+        m_autoController = new AutoControllerState();
+        autoControllerLog("first update: object %s (%p) controller %s team %d operatesAlone %d inputObjects %u weapons %u",
+                          getTemplate()->getName().c_str(), static_cast<void*>(this), act->name.c_str(), getTeam(),
+                          act->operatesAlone ? 1 : 0, static_cast<unsigned>(m_playerInputObjects.size()),
+                          static_cast<unsigned>(m_weapons.size()));
+    }
 
     // The team the controller fights for: the object's own, or the team of whoever sits in
     // another seat of the same vehicle when it may not operate alone.
@@ -210,16 +247,18 @@ void PlayerControlObject::updateAutoController(const AutoControllerTemplate* act
             }
         }
     }
+    AutoControllerState& state = *m_autoController;
+    const double now = WorldPref::getWorldTime();
+    const bool logNow = now >= state.nextLogTime;
+    if (logNow)
+        state.nextLogTime = now + 2.0;
     if (team == 0)
     {
+        if (logNow)
+            autoControllerLog("%s (%p): no team, idle", getTemplate()->getName().c_str(), static_cast<void*>(this));
         stopAutoControllerFire();
         return;
     }
-
-    if (!m_autoController)
-        m_autoController = new AutoControllerState();
-    AutoControllerState& state = *m_autoController;
-    const double now = WorldPref::getWorldTime();
 
     // The weapon: its position is the eye, its forward the current aim.
     IObject* weaponObject = getActiveWeapon(0);
@@ -409,6 +448,20 @@ void PlayerControlObject::updateAutoController(const AutoControllerTemplate* act
         }
     }
     handlePlayerInput(0, input, deltaTime, 0);
+
+    if (logNow)
+    {
+        unsigned bundles = 0;
+        for (std::list<IObject*>::iterator it = m_playerInputObjects.begin(); it != m_playerInputObjects.end(); ++it)
+            if (*it && (*it)->getTemplate()->getClassID() == CID_RotationalBundleTemplate)
+                ++bundles;
+        autoControllerLog("%s (%p): team %d players %u target %d visible %d wantFire %d weapon %s class %u bundles %u",
+                          getTemplate()->getName().c_str(), static_cast<void*>(this), team,
+                          static_cast<unsigned>(playerManager->getPlayers().size()), state.targetPlayerId,
+                          state.targetVisible ? 1 : 0, wantFire ? 1 : 0,
+                          weaponObject ? weaponObject->getTemplate()->getName().c_str() : "-",
+                          weaponObject ? weaponObject->getTemplate()->getClassID() : 0u, bundles);
+    }
 
     // Firing: the weapon is forced to accept fire without a button, as the artillery does
     // (ArtilleryEvent), then held with message 8 and released with message 9.

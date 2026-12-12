@@ -47,6 +47,9 @@ const AutoControllerTemplate* findAutoControllerTemplate(const std::string& name
 struct AutoControllerState;
 void destroyAutoControllerState(AutoControllerState* state);
 
+// AIX diagnostics, written to AutoController.log.
+void autoControllerLog(const char* format, ...);
+
 } // namespace world
 } // namespace hfe
 } // namespace dice
