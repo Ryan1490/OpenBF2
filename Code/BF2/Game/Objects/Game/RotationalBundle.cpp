@@ -536,7 +536,11 @@ namespace {
 
 void RotationalBundle::updateRotationalSound(bool fromSpeed, float level)
 {
-    if (!m_rotationSound || m_template->getClassID() == CID_LandingGearTemplate)
+    // [CHOSEN, not recovered] AIX build: retail also returns for CID_LandingGearTemplate
+    // (BF2.exe 0x66D70B cmp, 0x66D711 je), so a landing gear's RotationRpm sound is created but
+    // never started and no .con setting can enable it. The class test is dropped; gears without
+    // a sound file stay silent.
+    if (!m_rotationSound)
         return;
     if (fromSpeed || level != 0.0f)
     {
