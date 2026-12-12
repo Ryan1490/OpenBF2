@@ -21,6 +21,7 @@ corresponding source. No game content (EA) and no mod content is stored in this 
 | Branch | Kind | Effect |
 | --- | --- | --- |
 | `fix/level-strategies-either-or` | Reconstruction fix | The level's `AI/Strategies.ai` replaces `AI/AIDefaultStrategies.ai` and `AIDefaultStrategiesAdd.ai`, as in retail (`BF2.exe` 0x4F441B / 0x4F44E1, `bf2_w32ded.exe` 0x46A55D / 0x46A62C). Upstream ran both, which executed shared strategy cores such as ESAI's twice and ended bot games at load. |
+| `fix/client-commander-byte-compare` | Reconstruction fix | The client compares the low bytes of the commander slot and the sender for artillery, UAV and supply requests (`BF2.exe` 0x5404A8 / 0x54024D / 0x5423BE `cmp al,cl`), so the AI commander's local requests (sender -1) are accepted while no human commands. The dedicated server keeps its whole-id comparison. Upstream used the server comparison everywhere and the AI commander never delivered anything. |
 | `feat/interp-teleport-guard-100` | Feature | Frame interpolation keeps blending objects that moved up to 100 units vertically in one tick (retail: 4), so steep tracers and fast aircraft are drawn smoothly instead of at 30 Hz. |
 | `feat/landinggear-rotation-sound` | Feature | Landing gears play their `RotationRpm` sound. Retail creates it but never starts it for `CID_LandingGearTemplate`. |
 
