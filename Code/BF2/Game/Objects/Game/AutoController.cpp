@@ -6,6 +6,7 @@
 #include "../PlayerControlObjectTemplate.h"
 #include "../RotationalBundleTemplate.h"
 #include "../Weapons/GenericFireArm.h"
+#include "../Weapons/FireComponents/FireComp.h"
 #include "../IObject.h"
 #include "../IObjectTemplate.h"
 #include "../IPlayer.h"
@@ -21,8 +22,10 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <algorithm>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace dice {
 namespace hfe {
@@ -177,8 +180,8 @@ struct AutoControllerState
     double nextLogTime = 0.0;
     float  scanDirection = 1.0f;
     bool   targetVisible = false;
-    bool   firing = false;
-    GenericFireArm* firingWeapon = 0;   // a child of the owning PCO, so it lives as long as it
+    // Weapons currently held on fire; children of the owning PCO, so they live as long as it.
+    std::vector<GenericFireArm*> firingWeapons;
 
     AutoControllerState() { lastSeen.x = lastSeen.y = lastSeen.z = 0.0f; }
 };
@@ -191,16 +194,15 @@ void destroyAutoControllerState(AutoControllerState* state)
 // Ends a burst: message 9 stops the weapon, the forced-fire flag goes back to retail's value.
 void PlayerControlObject::stopAutoControllerFire()
 {
-    if (!m_autoController || !m_autoController->firing)
+    if (!m_autoController)
         return;
-    GenericFireArm* const weapon = m_autoController->firingWeapon;
-    if (weapon)
+    std::vector<GenericFireArm*>& weapons = m_autoController->firingWeapons;
+    for (std::vector<GenericFireArm*>::iterator it = weapons.begin(); it != weapons.end(); ++it)
     {
-        weapon->handleMessage(static_cast<TemplateMessage>(9), 0, false);
-        weapon->m_byte208 = false;
+        (*it)->handleMessage(static_cast<TemplateMessage>(9), 0, false);
+        (*it)->m_byte208 = false;
     }
-    m_autoController->firing = false;
-    m_autoController->firingWeapon = 0;
+    weapons.clear();
 }
 
 void PlayerControlObject::updateAutoController(const AutoControllerTemplate* act, float deltaTime)
@@ -361,32 +363,58 @@ void PlayerControlObject::updateAutoController(const AutoControllerTemplate* act
     const bool tracking = state.targetPlayerId >= 0;
     const Vec3 aimPoint = state.targetVisible ? targetPoint : state.lastSeen;
 
-    // Decide on firing before steering, so the scale applies to non-firing input only.
-    bool wantFire = act->simpleFirePlan;
-    if (!wantFire && tracking && state.targetVisible && now - state.acquiredTime >= act->reactionTime)
+    // Every weapon of the seat that launches projectiles fires on its own, once aligned: a seat may
+    // carry several mounts (the WASP's Phalanx and Sea Sparrow), each with its own bundles.
+    std::vector<GenericFireArm*> guns;
+    for (std::vector<IObject*>::iterator it = m_weapons.begin(); it != m_weapons.end(); ++it)
     {
-        const float dx = aimPoint.x - eye.x, dy = aimPoint.y - eye.y, dz = aimPoint.z - eye.z;
-        const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
-        const float forwardLength = std::sqrt(forward.x * forward.x + forward.y * forward.y + forward.z * forward.z);
-        if (distance > 1e-3f && forwardLength > 1e-3f)
-        {
-            const float cosine = (dx * forward.x + dy * forward.y + dz * forward.z) / (distance * forwardLength);
-            const float angle = std::acos(clampf(cosine, -1.0f, 1.0f)) * kDegrees;
-            float tolerance = std::atan2(1.0f, distance) * kDegrees;
-            if (tolerance < 1.0f) tolerance = 1.0f;
-            tolerance /= act->accuracy > 0.25f ? act->accuracy : 0.25f;
-            wantFire = angle <= tolerance;
-        }
+        IObject* const object = *it;
+        if (!object || object->getTemplate()->getClassID() != CID_GenericFireArmTemplate)
+            continue;
+        GenericFireArm* const gun = static_cast<GenericFireArm*>(object);
+        if (gun->m_fireComp && gun->m_fireComp->launchesProjectiles(0))
+            guns.push_back(gun);
     }
+    const bool engaging = act->simpleFirePlan
+        || (tracking && state.targetVisible && now - state.acquiredTime >= act->reactionTime);
+    std::vector<GenericFireArm*> wantGuns;
+    for (std::vector<GenericFireArm*>::iterator it = guns.begin(); it != guns.end(); ++it)
+    {
+        GenericFireArm* const gun = *it;
+        bool aligned = act->simpleFirePlan;
+        if (!aligned && engaging)
+        {
+            const Vec3 gunPos = gun->getAbsolutePosition();
+            const Mat4& gunTransform = gun->getAbsoluteTransformation();
+            const float fx = gunTransform.m[8], fy = gunTransform.m[9], fz = gunTransform.m[10];
+            const float dx = aimPoint.x - gunPos.x, dy = aimPoint.y - gunPos.y, dz = aimPoint.z - gunPos.z;
+            const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+            const float forwardLength = std::sqrt(fx * fx + fy * fy + fz * fz);
+            if (distance > 1e-3f && forwardLength > 1e-3f && distance <= act->viewDistance)
+            {
+                const float cosine = (dx * fx + dy * fy + dz * fz) / (distance * forwardLength);
+                const float angle = std::acos(clampf(cosine, -1.0f, 1.0f)) * kDegrees;
+                float tolerance = std::atan2(3.0f, distance) * kDegrees;
+                if (tolerance < 1.5f) tolerance = 1.5f;
+                tolerance /= act->accuracy > 0.25f ? act->accuracy : 0.25f;
+                aligned = angle <= tolerance;
+            }
+        }
+        if (aligned)
+            wantGuns.push_back(gun);
+    }
+    const bool wantFire = !wantGuns.empty();
 
-    // Steering: each rotational bundle that reads player input is driven through its own
-    // mapped inputs, so its speed limits, acceleration and limits stay authoritative.
+    // Steering. Several bundles may read the same input (both WASP mounts read the mouse), so
+    // the shared input only carries the common part; each steerable bundle then receives its own
+    // correction directly - RotationalBundle keeps the last input it was handed. Their speed
+    // limits, acceleration and rotation limits stay authoritative.
+    struct BundleSteer { RotationalBundle* bundle; io::PlayerInputMap yaw, pitch, roll; float yawValue, pitchValue, rollValue; };
+    std::vector<BundleSteer> steers;
     io::PlayerInput& input = m_unmannedInput;
     for (int i = 0; i < 64; ++i) input.inputs[i] = 0.0f;
     input.mappingFlags = 0;
     const float trackingClamp = act->maxTrackingInput > 0.0f ? act->maxTrackingInput : 1.0f;
-    // scanningInputScale slows the sweep only; tracking a target runs at full input.
-    const float scale = (tracking || wantFire) ? 1.0f : act->scanningInputScale;
     for (std::list<IObject*>::iterator it = m_playerInputObjects.begin(); it != m_playerInputObjects.end(); ++it)
     {
         IObject* const object = *it;
@@ -395,108 +423,121 @@ void PlayerControlObject::updateAutoController(const AutoControllerTemplate* act
         RotationalBundle* const bundle = static_cast<RotationalBundle*>(object);
         const RotationalBundleTemplate* const t =
             static_cast<const RotationalBundleTemplate*>(object->getTemplate());
-        const io::PlayerInputMap yawInput = t->getInputToYaw();
-        const io::PlayerInputMap pitchInput = t->getInputToPitch();
-        const bool canYaw = yawInput != io::PINone && t->m_maxSpeed.x != 0.0f && t->m_acceleration.x != 0.0f;
-        const bool canPitch = pitchInput != io::PINone && t->m_maxSpeed.y != 0.0f && t->m_acceleration.y != 0.0f;
-        if (!canYaw && !canPitch)
+        BundleSteer steer = { bundle, t->getInputToYaw(), t->getInputToPitch(), t->getInputToRoll(), 0.0f, 0.0f, 0.0f };
+        const bool canYaw = steer.yaw != io::PINone && t->m_maxSpeed.x != 0.0f && t->m_acceleration.x != 0.0f;
+        const bool canPitch = steer.pitch != io::PINone && t->m_maxSpeed.y != 0.0f && t->m_acceleration.y != 0.0f;
+        // A roll axis bound to the fire button (a Phalanx barrel) spins while firing.
+        const bool spinsOnFire = steer.roll == io::PIFire && t->m_maxSpeed.z != 0.0f;
+        if (!canYaw) steer.yaw = io::PINone;
+        if (!canPitch) steer.pitch = io::PINone;
+        if (!spinsOnFire) steer.roll = io::PINone;
+        if (!canYaw && !canPitch && !spinsOnFire)
             continue;
 
-        if (tracking || act->simpleFirePlan)
+        if (spinsOnFire)
+            steer.rollValue = wantFire ? 1.0f : 0.0f;
+        if (tracking)
         {
-            if (act->simpleFirePlan && !tracking)
-                continue;
             // Relative forward is (sin yaw, -sin pitch, cos pitch): the error is read in the
             // bundle's own frame, so it is the remaining rotation on each axis.
             const Vec3 local = transformPoint(object->getInvAbsoluteTransformation(), aimPoint);
             if (canYaw)
             {
                 const float error = std::atan2(local.x, local.z) * kDegrees;
-                const float value = error / (std::fabs(t->m_maxSpeed.x) * kSteerTime) * signOf(t->m_acceleration.x);
-                input.setInputIsMapped(yawInput, true);
-                input.inputs[yawInput] = clampf(value, -trackingClamp, trackingClamp) * scale;
+                steer.yawValue = clampf(error / (std::fabs(t->m_maxSpeed.x) * kSteerTime) * signOf(t->m_acceleration.x),
+                                        -trackingClamp, trackingClamp);
             }
             if (canPitch)
             {
                 const float flat = std::sqrt(local.x * local.x + local.z * local.z);
                 const float error = std::atan2(-local.y, flat) * kDegrees;
-                const float value = error / (std::fabs(t->m_maxSpeed.y) * kSteerTime) * signOf(t->m_acceleration.y);
-                input.setInputIsMapped(pitchInput, true);
-                input.inputs[pitchInput] = clampf(value, -trackingClamp, trackingClamp) * scale;
+                steer.pitchValue = clampf(error / (std::fabs(t->m_maxSpeed.y) * kSteerTime) * signOf(t->m_acceleration.y),
+                                          -trackingClamp, trackingClamp);
             }
         }
-        else
+        else if (!act->simpleFirePlan)
         {
+            // Sweep with scanningSpeed as the yaw input, turning back at the yaw limits when the
+            // bundle has any; pitch returns to level, slowed by scanningInputScale.
             const Vec3& rotation = bundle->getCurrentRotation();
             if (canYaw)
             {
-                // Sweep, turning back at the yaw limits when the bundle has any.
                 const float low = t->m_minRotation.x, high = t->m_maxRotation.x;
                 if (low != high)
                 {
                     if (state.scanDirection > 0.0f && rotation.x >= high - 1.0f) state.scanDirection = -1.0f;
                     else if (state.scanDirection < 0.0f && rotation.x <= low + 1.0f) state.scanDirection = 1.0f;
                 }
-                input.setInputIsMapped(yawInput, true);
-                input.inputs[yawInput] = state.scanDirection * act->scanningSpeed
-                                       * signOf(t->m_acceleration.x) * scale;
+                steer.yawValue = state.scanDirection * act->scanningSpeed * signOf(t->m_acceleration.x);
             }
             if (canPitch)
             {
-                // Return to level while scanning.
                 const float value = -rotation.y / (std::fabs(t->m_maxSpeed.y) * 0.5f) * signOf(t->m_acceleration.y);
-                input.setInputIsMapped(pitchInput, true);
-                input.inputs[pitchInput] = clampf(value, -1.0f, 1.0f) * scale;
+                steer.pitchValue = clampf(value, -1.0f, 1.0f) * act->scanningInputScale;
             }
         }
+        if (steer.yaw != io::PINone)   { input.setInputIsMapped(steer.yaw, true);   input.inputs[steer.yaw] = steer.yawValue; }
+        if (steer.pitch != io::PINone) { input.setInputIsMapped(steer.pitch, true); input.inputs[steer.pitch] = steer.pitchValue; }
+        if (steer.roll != io::PINone)  { input.setInputIsMapped(steer.roll, true);  input.inputs[steer.roll] = steer.rollValue; }
+        steers.push_back(steer);
     }
     handlePlayerInput(0, input, deltaTime, 0);
+    for (std::vector<BundleSteer>::iterator it = steers.begin(); it != steers.end(); ++it)
+    {
+        io::PlayerInput own = input;
+        for (int i = 0; i < 64; ++i) own.inputs[i] = 0.0f;
+        own.mappingFlags = 0;
+        if (it->yaw != io::PINone)   { own.setInputIsMapped(it->yaw, true);   own.inputs[it->yaw] = it->yawValue; }
+        if (it->pitch != io::PINone) { own.setInputIsMapped(it->pitch, true); own.inputs[it->pitch] = it->pitchValue; }
+        if (it->roll != io::PINone)  { own.setInputIsMapped(it->roll, true);  own.inputs[it->roll] = it->rollValue; }
+        it->bundle->handlePlayerInput(0, own, deltaTime, 0);
+    }
 
     if (logNow)
     {
-        unsigned bundles = 0;
-        for (std::list<IObject*>::iterator it = m_playerInputObjects.begin(); it != m_playerInputObjects.end(); ++it)
-            if (*it && (*it)->getTemplate()->getClassID() == CID_RotationalBundleTemplate)
-                ++bundles;
-        autoControllerLog("%s (%p): team %d players %u target %d visible %d wantFire %d weapon %s class %u bundles %u",
+        std::string firingNames;
+        for (std::vector<GenericFireArm*>::iterator it = wantGuns.begin(); it != wantGuns.end(); ++it)
+            firingNames += (firingNames.empty() ? "" : ",") + (*it)->getTemplate()->getName();
+        autoControllerLog("%s (%p): team %d players %u target %d visible %d guns %u firing [%s] bundles %u",
                           getTemplate()->getName().c_str(), static_cast<void*>(this), team,
                           static_cast<unsigned>(playerManager->getPlayers().size()), state.targetPlayerId,
-                          state.targetVisible ? 1 : 0, wantFire ? 1 : 0,
-                          weaponObject ? weaponObject->getTemplate()->getName().c_str() : "-",
-                          weaponObject ? weaponObject->getTemplate()->getClassID() : 0u, bundles);
+                          state.targetVisible ? 1 : 0, static_cast<unsigned>(guns.size()), firingNames.c_str(),
+                          static_cast<unsigned>(steers.size()));
     }
 
-    // Firing: the weapon is forced to accept fire without a button, as the artillery does
-    // (ArtilleryEvent), then held with message 8 and released with message 9.
-    GenericFireArm* weapon = 0;
-    if (weaponObject && weaponObject->getTemplate()->getClassID() == CID_GenericFireArmTemplate)
-        weapon = static_cast<GenericFireArm*>(weaponObject);
-    // An unoccupied seat's weapon is disabled (m_itemEnabled false) and drops every fire message.
-    // Enable it as soon as a target is tracked so its delayToUse has run out once aligned; the
-    // artillery enables its gun the same way before firing (ArtilleryEvent). No-op when enabled.
-    if (weapon && (tracking || wantFire))
-        weapon->enableWeapon();
-    if (wantFire && weapon)
+    // Firing: an unoccupied seat's weapons are disabled (m_itemEnabled false) and drop every fire
+    // message, so they are enabled while a target is tracked (delayToUse runs out meanwhile), as the
+    // artillery does (ArtilleryEvent). Each gun is forced to accept fire without a button, started
+    // with message 7, held with 8 and released with 9.
+    if (tracking || act->simpleFirePlan)
+        for (std::vector<GenericFireArm*>::iterator it = guns.begin(); it != guns.end(); ++it)
+            (*it)->enableWeapon();
+    std::vector<GenericFireArm*>& firing = state.firingWeapons;
+    for (std::vector<GenericFireArm*>::iterator it = firing.begin(); it != firing.end();)
     {
-        if (!state.firing || state.firingWeapon != weapon)
+        if (std::find(wantGuns.begin(), wantGuns.end(), *it) == wantGuns.end())
         {
-            stopAutoControllerFire();
-            weapon->setPlayer(0);
-            weapon->m_byte208 = true;
-            autoControllerLog("%s (%p): fire start with %s", getTemplate()->getName().c_str(),
-                              static_cast<void*>(this), weapon->getTemplate()->getName().c_str());
-            weapon->handleMessage(static_cast<TemplateMessage>(7), 0, false);
-            state.firing = true;
-            state.firingWeapon = weapon;
+            (*it)->handleMessage(static_cast<TemplateMessage>(9), 0, false);
+            (*it)->m_byte208 = false;
+            it = firing.erase(it);
         }
         else
         {
-            weapon->handleMessage(static_cast<TemplateMessage>(8), 0, false);
+            (*it)->handleMessage(static_cast<TemplateMessage>(8), 0, false);
+            ++it;
         }
     }
-    else
+    for (std::vector<GenericFireArm*>::iterator it = wantGuns.begin(); it != wantGuns.end(); ++it)
     {
-        stopAutoControllerFire();
+        if (std::find(firing.begin(), firing.end(), *it) != firing.end())
+            continue;
+        GenericFireArm* const gun = *it;
+        gun->setPlayer(0);
+        gun->m_byte208 = true;
+        autoControllerLog("%s (%p): fire start with %s", getTemplate()->getName().c_str(),
+                          static_cast<void*>(this), gun->getTemplate()->getName().c_str());
+        gun->handleMessage(static_cast<TemplateMessage>(7), 0, false);
+        firing.push_back(gun);
     }
 }
 
