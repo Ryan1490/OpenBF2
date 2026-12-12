@@ -367,7 +367,10 @@ void BF2FrameInterpolator::interpolateObject(world::IObject* object, float fract
         if (eligible)
         {
             const Mat4* previous = current->m_interpolationTransformation;   // +0x08
-            if (previous && std::fabs(currentTransform->m[13] - previous->m[13]) < 4.0f)   // ds:0x89D7C4
+            // [CHOSEN, not recovered] AIX build: the retail guard is 4.0f (ds:0x89D7C4). Fast vertical
+            // movers (steep tracers, aircraft) crossed it every tick and drew at 30 Hz; 100 keeps only
+            // real teleports (respawn, vehicle reset) unblended.
+            if (previous && std::fabs(currentTransform->m[13] - previous->m[13]) < 100.0f)
             {
                 Entry entry;                                            //  twice, then 0x45BF30
                 entry.object = current;
