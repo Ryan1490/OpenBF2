@@ -589,6 +589,19 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/ModRestartPolicy.h`, `Code/BF2/Game/Main/BF2Engine.cpp`,
   `Code/Tests/mod_restart_policy.cpp`
 
+### A remote item switch to a slot the client lacks waits for the next update
+
+- **Retail:** `SoldierNetworkable` applies the server's active item slot with `Soldier::enableItem`,
+  whose "enableItem(), wrong index:" check emits Error and ends the client (`BF2.exe` `0x5A8DC6`).
+  The server's soldier state can name a slot the client has not created yet. Project Reality's
+  client turns the check into a failed return (`PRBF2.exe` `0x5A8D8C`, read by emilekm).
+- **OpenBF2:** An index other than -1 that is not a created slot is skipped for that update, with one
+  stderr line; the next update repeats it. The check stays for every other caller.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Client only; nothing on the wire changes.
+- **Source:** `Code/BF2/Game/Objects/Networkables/SoldierNetworkable.cpp`; from emilekm/OpenBF2
+  `feat/client-pr` (`52e1b322`)
+
 ## Server
 
 ### AI radio messages consume one allowance
