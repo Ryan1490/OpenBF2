@@ -1,7 +1,6 @@
 // Vehicle lifecycle, input, occupancy, and camera behavior.
 
 #include "PlayerControlObject.h"
-#include "AutoController.h"                        // [CHOSEN] AIX autoControllers
 #include "../../../Platform/X87Compat.h"
 #include "../../../Physics/SoldierInputArithmetic.h"
 #include "../../../Physics/SoldierContactArithmetic.h"
@@ -20,6 +19,7 @@
 #include "../../GameLogic/SpawnSystem/SpawnManager.h"   // spawnManager - the dynamic spawn group
 #include "../../GameLogic/SpawnSystem/SpawnGroup.h"     // ISpawnGroup - setActive / setTeam
 #include "../IPlayer.h"                             // getTeam's client arm
+#include "../../GameLogic/Player.h"                 // [CHOSEN] AIX: Player::isAutoController
 #include "../IWeaponObject.h"
 #include "../IItemObject.h"                        // itemObjectGetItemIndex, likewise
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"  // the seatParent lookup
@@ -239,24 +239,11 @@ PlayerControlObject::PlayerControlObject(const PlayerControlObjectTemplate* obje
     m_giveUnmannedInput = false;
     _byte3B9 = false;
     m_firstGhost = true;                         // +0x3BA
-    m_autoController = 0;                        // [CHOSEN] AIX autoControllers
-    // [CHOSEN, not recovered] AIX: retail only raises the update flag while a player sits in the
-    // object (enableHandleUpdate), so an empty seat never reaches handleUpdate. A seat with an
-    // autoController keeps it raised from the start.
-    if (!objectTemplate->m_autoControllerTemplateName.empty())
-    {
-        updateFlags(0x800u, 0);
-        autoControllerLog("object created with controller %s (%s)",
-                          objectTemplate->m_autoControllerTemplateName.c_str(),
-                          findAutoControllerTemplate(objectTemplate->m_autoControllerTemplateName) ? "found" : "NOT FOUND");
-    }
 }
 
 // Releases animation, ambient sounds, held objects, and weak occupancy controls.
 PlayerControlObject::~PlayerControlObject()
 {
-    destroyAutoControllerState(m_autoController);   // [CHOSEN] AIX autoControllers
-    m_autoController = 0;
     delete m_activeAnimationSystem;
     if (m_ambientSoundFromTemplate)
         static_cast<ISound*>(m_ambientSoundFromTemplate)->release();
@@ -485,8 +472,6 @@ void PlayerControlObject::reset()
     m_entered = false;
     m_defaultTeam = 0;
     m_giveUnmannedInput = false;
-    destroyAutoControllerState(m_autoController);   // [CHOSEN] AIX: a reset object starts over
-    m_autoController = 0;
 
     if (m_occupyingObject && --*m_occupyingObject == 0)
         ::operator delete(m_occupyingObject);
@@ -1488,34 +1473,6 @@ void PlayerControlObject::handleUpdate(float deltaTime, unsigned int flags)
         }
     }
 
-    // [CHOSEN, not recovered] AIX build: BF2142 autoControllers drive an unoccupied
-    // PlayerControlObject on the server when its template names one (AutoController.cpp).
-    if (!m_template->m_autoControllerTemplateName.empty() && !gameLogic->isServer())
-    {
-        static double nextClientLog = 0.0;
-        if (WorldPref::getWorldTime() >= nextClientLog)
-        {
-            nextClientLog = WorldPref::getWorldTime() + 5.0;
-            autoControllerLog("update on a non-server game logic: controller %s skipped",
-                              m_template->m_autoControllerTemplateName.c_str());
-        }
-    }
-    if (!m_template->m_autoControllerTemplateName.empty() && gameLogic->isServer())
-    {
-        if (const AutoControllerTemplate* act =
-                findAutoControllerTemplate(m_template->m_autoControllerTemplateName))
-            updateAutoController(act, deltaTime);
-        else
-        {
-            static double nextMissingLog = 0.0;
-            if (WorldPref::getWorldTime() >= nextMissingLog)
-            {
-                nextMissingLog = WorldPref::getWorldTime() + 5.0;
-                autoControllerLog("update: controller %s NOT FOUND", m_template->m_autoControllerTemplateName.c_str());
-            }
-        }
-    }
-
     // 2.
     if ((flags & 4u) == 0)
     {
@@ -1920,12 +1877,7 @@ void PlayerControlObject::enableHandleUpdate(bool enable)
         updateFlags(0x800u, 0);
     }
     else if ((m_flags & 0x400000u) == 0)
-    {
-        // [CHOSEN, not recovered] AIX: a seat with an autoController keeps updating once vacated.
-        if (!m_template->m_autoControllerTemplateName.empty())
-            return;
         m_handleUpdateTimeout = 3.0f;
-    }
 }
 
 // Sets both unused-lifetime values; the first server-side assignment on a root schedules the watchdog.
@@ -2559,6 +2511,27 @@ void PlayerControlObject::enablePlayerDecal(IPlayer* player, bool enable)
 // Requires the player's current vehicle and the seat's configured interfaces.
 bool PlayerControlObject::enter(IPlayer* player)
 {
+    return enterSeat(player, false);
+}
+
+// [CHOSEN, not recovered] AIX build: BF2142's IPlayerControlObject +0x20 (0x5CE600), which
+// IGame::enterVehicle calls instead of +0x1C when its new fourth argument (isAutoController) is
+// set. It is enter without the occupied-seat test and with no body: an autoController player has
+// no soldier, so the body capture, attach and physics steps see a null object.
+bool PlayerControlObject::enterAsAutoController(IPlayer* player)
+{
+    return enterSeat(player, true);
+}
+
+// [CHOSEN] AIX: the template's BF2142 setAutoControllerTemplateName value (BF2142 reads it
+// through IPlayerControlObjectTemplate +0x110 at 0x4A9908).
+const std::string& PlayerControlObject::getAutoControllerTemplateName() const
+{
+    return m_template->m_autoControllerTemplateName;
+}
+
+bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
+{
     typedef object_detail::LayoutAccess L;
 
     if (!player)
@@ -2566,14 +2539,19 @@ bool PlayerControlObject::enter(IPlayer* player)
 
     _byte3B9 = true;                                                     // +0x3B9 before the gate
 
-    // 1. is the seat already taken?
-    if (m_entered)                                                       // +0x150
+    // 1. is the seat already taken? (BF2142 0x5CE600 has no such test)
+    if (!asAutoController && m_entered)                                  // +0x150
     {
         if (getOccupingPlayer())                                         // +0x158 weak target
         {
             if (!getOccupingPlayer()->getIsAIPlayer())                   // IPlayer +0x64
                 return false;                                            // a human keeps it
-            game->exitVehicle(getOccupingPlayer(), true, true);          // IGame +0xA8
+            // [CHOSEN] AIX: an autoController occupant (BF2142 Player +0x3D1) leaves without
+            // the exit event or Python callback, which only know scoreboard players.
+            const bool autoControllerOccupant = static_cast<::dice::hfe::Player*>(
+                getOccupingPlayer())->isAutoController();
+            game->exitVehicle(getOccupingPlayer(), !autoControllerOccupant,
+                              !autoControllerOccupant);                  // IGame +0xA8
         }
     }
 
@@ -2608,7 +2586,8 @@ bool PlayerControlObject::enter(IPlayer* player)
     {
         // the player's current vehicle - the body arriving, captured before setVehicle rebinds it.
         IObject* const arriving = player->getVehicle();                  // IPlayer +0x48
-        WeakPtr<IObject> handle = arriving->getWeakPtr();                // IObject slot 7
+        // [CHOSEN] AIX: an autoController arrives with no body (BF2142 0x5CE6E7 tests it).
+        WeakPtr<IObject> handle = arriving ? arriving->getWeakPtr() : WeakPtr<IObject>();
         int* incoming = reinterpret_cast<int*>(handle.m_ctrl);
         handle.m_ctrl = 0;
         if (incoming)

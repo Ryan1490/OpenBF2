@@ -332,6 +332,10 @@ public:
     // limits, and client team verification once per fixed step. Mine proximity runs
     // on its own 0.2-second cadence while alive.
     void update(float deltaTime);
+    // [CHOSEN, not recovered] AIX build: BF2142 autoController players. BF2142.exe's Player
+    // constructor (0x59C010) sets byte +0x3D1 for ids >= 0x100 or -1 and IPlayer +0x6C reads it;
+    // here it is a non-virtual getter on the concrete class (only the server queries it).
+    bool isAutoController() const { return m_isAutoController; }
     // Alive-player updates: kit abilities and nearby mines. Mine checks run at 5 Hz.
     void updateAbility(float deltaTime);
     void updateIsCloseToMine(float deltaTime);
@@ -623,6 +627,9 @@ protected:
     /* +0x334 */ world::CPersistentExplosionEffectManager* m_explosionEffects;   // the ctor argument
     // Private copy of the last supplied input, independent of later caller changes.
     /* +0x338 */ io::PlayerInput m_playerInput;      // 0x338..0x44B - the whole tail of the object
+
+    // [CHOSEN, not recovered] AIX build: appended, not in the retail layout. BF2142 +0x3D1.
+    bool m_isAutoController;
 };
 
 

@@ -935,6 +935,46 @@ const std::string& PlayerManager::getClassNameFromPlayerClassID(unsigned int cla
 }
 
 
+// [CHOSEN, not recovered] AIX build: BF2142 PlayerManager +0xBC (0x4B75A0). The Player is built
+// with the shared explosion manager like createPlayer's; BF2142 sets the active player to 0 on an
+// allocation failure, which `new` cannot report here. No name, no networkable registration.
+IPlayer* PlayerManager::createAutoControllerPlayer(int id)
+{
+    Player* const player = new Player(id, world::explosionEffectManager);
+    addAutoController(player);
+    return player;
+}
+
+// BF2142 +0xC0 (0x4B8C00): push_back.
+void PlayerManager::addAutoController(IPlayer* player)
+{
+    m_autoControllers.push_back(player);
+}
+
+// BF2142 +0xC4 (0x4B86A0): list remove.
+void PlayerManager::removeAutoController(IPlayer* player)
+{
+    m_autoControllers.remove(player);
+}
+
+// BF2142 +0xC8 (0x6CFDF0): the list size.
+int PlayerManager::getNumberOfAutoControllers() const
+{
+    return static_cast<int>(m_autoControllers.size());
+}
+
+// [CHOSEN, not recovered] lookup used by the AI effector; not a BF2142 slot.
+IPlayer* PlayerManager::getAutoControllerFromId(int id) const
+{
+    for (std::list<IPlayer*>::const_iterator it = m_autoControllers.begin();
+         it != m_autoControllers.end(); ++it)
+    {
+        if ((*it)->getId() == id)
+            return *it;
+    }
+    return 0;
+}
+
 // Updates concrete Player objects in list order through the nonvirtual update method.
 // An empty-player run does not exercise player update behavior.
 void PlayerManager::updatePlayers(float deltaTime)

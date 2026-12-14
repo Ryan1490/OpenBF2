@@ -34,6 +34,7 @@
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"             // action's three timer methods
 #include "../../../AIInterface/BFKnowledge/BFCollisionHandler.h"  // updateBotProjectiles
 #include "../AIBot/SquadManager.h"                                // update(double)
+#include "AutoControllersManager.h"                               // [CHOSEN] AIX autoControllers
 #include "../AIKnowledge/AIMineManager.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"         // updateAIObject, vehicle changes
 #include "../../../AIInterface/BFKnowledge/IAIObjectPlugIn.h"   // IAIObjectUnit
@@ -181,6 +182,7 @@ AIMain::AIMain()
     m_sai[0] = 0;
     m_sai[1] = 0;
     m_sai[2] = 0;
+    m_autoControllers = new AutoControllersManager(this);   // [CHOSEN] AIX autoControllers
 }
 
 // ELF 0x39D390 (D1, 538 B; recovered on the client track). The
@@ -189,6 +191,8 @@ AIMain::AIMain()
 // same way. The containers and the IAIMain base follow as members.
 AIMain::~AIMain()
 {
+    delete m_autoControllers;   // [CHOSEN] AIX autoControllers
+    m_autoControllers = 0;
     for (int side = 1; side < static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getNSides() + 1; ++side)
     {
         if (m_sai[side])
@@ -290,6 +294,21 @@ bool AIMain::addUnspawnedBot(int playerId, int side, float* personality)
     m_perBot84.push_back(0.0f);
 
     return true;
+}
+
+// [CHOSEN, not recovered] AIX build: see AIMain.h. BF2142 logs "Activating autoController
+// <name> playerId : <id>" here (0x100C8F8F); the caller logs it with the template name.
+Bot* AIMain::addAutoControllerBot(int playerId, int side, float* personality)
+{
+    if (!m_botManager->addUnspawnedBot(playerId, side, personality))
+        return 0;
+    Bot* const bot = m_botManager->getBot(
+                         static_cast<unsigned int>(m_botManager->getBotCount() - 1));
+    m_perBot48.push_back(std::pair<float, float>(0.0f, 0.0f));
+    m_perBot60.push_back(std::pair<float, float>(0.0f, 0.0f));
+    m_perBot72.push_back(std::pair<float, float>(0.0f, 0.0f));
+    m_perBot84.push_back(0.0f);
+    return bot;
 }
 
 // ELF 0x39E210: the player leaves its squad, a bot of the side is deactivated (-1: the
@@ -528,6 +547,10 @@ bool AIMain::action()
     squads->update(gameTime);
     static_cast<IBFCollisionHandler*>(CommonSingletonServer::m_iBFCollisionHandler)
         ->updateBotProjectiles();
+
+    // [CHOSEN, not recovered] AIX build: BF2142 activates its autoControllers each tick
+    // (0x1004DC80); placed before the bots act so a new one fights this tick.
+    m_autoControllers->update();
 
     const double remaining = deadline - timer->getUpdateTime();
     m_botManager->action(remaining);

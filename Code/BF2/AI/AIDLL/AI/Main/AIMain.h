@@ -91,6 +91,11 @@ public:
     // Queues an unspawned bot with its side-specific personality weights.
     // This nonvirtual AIMain entry is distinct from BotManager::addUnspawnedBot.
     bool addUnspawnedBot(int playerId, int side, float* personality);
+    // [CHOSEN, not recovered] AIX build: BF2142 BotManager +0x7C (0x100C8D20). Like
+    // addUnspawnedBot, but outside the bot limit and never handed to the strategic AI or the
+    // player-order manager: an autoController takes no orders.
+    Bot* addAutoControllerBot(int playerId, int side, float* personality);
+    BotManager* getBotManager() const { return m_botManager; }
     bool addBot(int playerId, int side, float* personality, IAIObject* object);
     virtual void        switchSides(int a);
     virtual void        switchSides(int side, int playerId);
@@ -217,6 +222,8 @@ private:
     // Current bot and human population counts.
     /* 220 */ int           m_botCount;                 // = 0
     /* 224 */ int           m_humanCount;               // = 0 - the highest field the ctor writes
+    // [CHOSEN, not recovered] AIX build: BF2142's autoController manager (global 0x101394AC).
+    class AutoControllersManager* m_autoControllers;
 };
 
 } // namespace ai

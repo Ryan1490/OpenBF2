@@ -14,6 +14,12 @@
 #include "../../../Core/SettingsRepostitory.h"          // the `settings` global
 #include "../../../Physics/MaterialManager.h"
 #include "AIPlayer.h"
+#include "AIPlayerFactory.h"                              // [CHOSEN] AIX autoControllers
+#include "../../../Game/GameServer/AutoControllerSeats.h" // [CHOSEN] AIX autoControllers
+#include "../../../Game/Objects/Game/AutoController.h"    // findAutoControllerTemplate
+#include "../../../Game/GameLogic/Player.h"               // Player::isAutoController
+#include "../../../Game/Objects/IObject.h"                // getRootParent
+#include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "IAIObject.h"
 #include "BFTimer.h"
 
@@ -229,6 +235,80 @@ int BFGameEffector::suicide(IAIPlayer* player)
     world::IPlayer* const from = player->getPlayer();
     IAIObject* const soldier = player->getSoldier();
     return giveDamage(soldier, from, side, 1e8f);
+}
+
+// [CHOSEN, not recovered] AIX build: BF2142 IAIGameEffector +0x20 (0x89E8D0) asks the game server
+// (+0xD8, 0x4A6040) for the player. BF2142's AI then finds the player's wrapper by id; this tree
+// creates wrappers from the player-created event, which the autoController path does not raise,
+// so the wrapper is made here.
+int BFGameEffector::createAutoControllerPlayer()
+{
+    if (!game || !gameLogic || !gameLogic->isServer())
+        return -1;
+    const int id = autocontroller::createPlayer();
+    if (id < 0)
+        return -1;
+    world::IPlayer* const player = world::playerManager->getAutoControllerFromId(id);
+    IAIPlayerFactory* const factory =
+        static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory);
+    if (!player || !factory)
+        return -1;
+    factory->create(player);
+    // BF2142's activation marks the wrapper alive (IAIPlayer +0x38, 0x1004DA09); an
+    // autoController never spawns, so the player is made alive here.
+    player->setIsAlive(true);
+    return id;
+}
+
+bool BFGameEffector::enterAutoControllerSeat(IAIPlayer* player, unsigned int seatId)
+{
+    return player && player->getPlayer() && autocontroller::enterSeat(player->getPlayer(), seatId);
+}
+
+bool BFGameEffector::getAutoControllerSeat(unsigned int seatId, int& team, bool& occupied,
+                                           bool& crewPresent, float& health)
+{
+    world::IPlayerControlObject* const seat = autocontroller::findSeat(seatId);
+    if (!seat)
+        return false;
+    world::IPlayer* const occupant = seat->getOccupingPlayer();
+    occupied = occupant && !static_cast<Player*>(occupant)->isAutoController();
+    team = seat->getTeam();
+    crewPresent = false;
+    world::IObject* const self = static_cast<world::IObject*>(
+        seat->queryInterface(world::IID_IObject));
+    world::IObject* const root = self ? world::getRootParent(self) : 0;
+    world::IPlayerControlObject* const rootPco = root ? static_cast<world::IPlayerControlObject*>(
+        root->queryInterface(world::IID_IPlayerControlObject)) : 0;
+    if (rootPco && rootPco->getPcos())
+    {
+        std::map<int, world::IPlayerControlObject*>& pcos = *rootPco->getPcos();
+        for (std::map<int, world::IPlayerControlObject*>::iterator it = pcos.begin();
+             it != pcos.end(); ++it)
+        {
+            world::IPlayer* const p = it->second ? it->second->getOccupingPlayer() : 0;
+            if (it->second != seat && p && !static_cast<Player*>(p)->isAutoController())
+            {
+                crewPresent = true;
+                if (team <= 0)
+                    team = p->getTeam();
+                break;
+            }
+        }
+    }
+    // [UNRESOLVED] BF2142 reads the seat's health for flipOutAtHealth; not wired yet.
+    health = 1.0f;
+    return true;
+}
+
+const world::AutoControllerTemplate* BFGameEffector::getAutoControllerTemplate(const std::string& name)
+{
+    return world::findAutoControllerTemplate(name);
+}
+
+void BFGameEffector::autoControllerLog(const std::string& line)
+{
+    world::autoControllerLog("%s", line.c_str());
 }
 
 } // namespace ai

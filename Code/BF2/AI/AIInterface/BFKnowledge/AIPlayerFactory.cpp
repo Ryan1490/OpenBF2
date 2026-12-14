@@ -72,7 +72,9 @@ IAIPlayerFactory::~IAIPlayerFactory()
 // ELF 0x842B7B0 / 0x842B850.
 AIPlayerFactory::AIPlayerFactory()
 {
-    m_players.resize(256, 0);
+    // [CHOSEN, not recovered] AIX build: BF2142's factory (0x897780) sizes the table to 0x200 so
+    // autoController ids (0x100 and up) have a slot. BF2 1.50 uses 256.
+    m_players.resize(0x200, 0);
 }
 
 // PE 0x00817F10; ELF 0x842B8F0 / 0x842B970 / 0x842B9F0.

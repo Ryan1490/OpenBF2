@@ -295,6 +295,10 @@ unsigned int AIPlayer::getPlayerControlObjectId()
 // ELF 0x83FC7C0.
 IAIObject* AIPlayer::getSoldier()
 {
+    // [CHOSEN, not recovered] AIX build: a BF2142 autoController player has no soldier; its
+    // seat stands in for it so the bot code reads the seat's position and state.
+    if (!m_player->getDefaultVehicle() && m_player->getVehicle())
+        return static_cast<IAIObject*>(m_player->getVehicle()->getAIComponent());
     if (!m_player->getDefaultVehicle())
         std::abort();
     return static_cast<IAIObject*>(m_player->getDefaultVehicle()->getAIComponent());
@@ -304,6 +308,9 @@ IAIObject* AIPlayer::getSoldier()
 // ELF 0x83FC7A0.
 IAIObject* AIPlayer::getDefaultVehicle()
 {
+    if (!m_player->getDefaultVehicle())   // [CHOSEN] AIX: autoController player, see getSoldier
+        return m_player->getVehicle()
+            ? static_cast<IAIObject*>(m_player->getVehicle()->getAIComponent()) : 0;
     return static_cast<IAIObject*>(m_player->getDefaultVehicle()->getAIComponent());
 }
 

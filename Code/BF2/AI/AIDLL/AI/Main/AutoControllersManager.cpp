@@ -1,0 +1,166 @@
+// [CHOSEN, not recovered] AIX build: BF2142's autoController manager, rebuilt from BF2142 1.51
+// AIDLL.dll and BF2142.exe (addresses below). BF2 1.50 has no autoControllers.
+//
+// BF2142: the engine registers each seat whose template names an autoController (BF2142.exe
+// 0x4A98C0 -> manager +0x8). Each AI tick the manager (0x1004DC80) activates the entries
+// (0x1004D8E0): it asks the game for a seat-only player (IAIGameEffector +0x20 -> IGameServer
+// +0xD8, id = 0x100 + count), makes a bot for it (BotManager +0x7C, 0x100C8D20, "Activating
+// autoController ..."), flags the bot (+0x278) and gives it the template (+0x284), then seats the
+// player (IGame::enterVehicle with isAutoController) and sets the bot's side. A seat with no team
+// waits (pending list). The bot then fights with the ordinary bot code, with the template's
+// variants (vision, memory, plans, steering, scan) in the bot's branches.
+//
+// Not reproduced: BF2142 sets the bot's +0x5D byte to operatesAlone (+0xC8); in BF2 1.50 that
+// byte is BotMain::m_deactivated, so it is left alone here [UNRESOLVED meaning in BF2142].
+
+#include "AutoControllersManager.h"
+
+#include "AIMain.h"
+#include "BotManager.h"
+#include "CommonSingletonServer.h"
+#include "AISettingsInterfaces.h"
+#include "../AIBot/BotMain.h"
+#include "../../../AIInterface/AutoControllerTemplate.h"
+#include "../../../AIInterface/BFKnowledge/BFGameEffector.h"
+#include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
+#include "../../../AIInterface/BFKnowledge/AIPlayer.h"
+#include "../../../../Core/ClassManager.h"
+
+#include <cstdarg>
+#include <cstdio>
+
+namespace dice {
+namespace hfe {
+
+extern ClassManager* classManager;
+
+namespace ai {
+
+int AutoControllersManager::s_max = 256;   // BF2142 AIDefault.ai: setMaxNAutoControllers 256
+
+AutoControllersManager::AutoControllersManager(AIMain* main)
+    : m_main(main), m_count(0)
+{
+    if (classManager && !classManager->getSimpleSingleton(autoControllersManagerName()))
+        classManager->registerSimpleSingleton(autoControllersManagerName(), this);
+}
+
+AutoControllersManager::~AutoControllersManager()
+{
+    if (classManager && classManager->getSimpleSingleton(autoControllersManagerName()) == this)
+        classManager->unregisterSimpleSingleton(autoControllersManagerName());
+}
+
+void AutoControllersManager::setMaxNAutoControllers(int n)
+{
+    s_max = n;
+}
+
+void AutoControllersManager::log(const char* format, ...)
+{
+    char line[512];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->autoControllerLog(line);
+}
+
+void AutoControllersManager::registerAutoController(const std::string& templateName, unsigned int seatId)
+{
+    Entry& entry = m_entries[seatId];
+    entry.templateName = templateName;
+    log("seat %u registered with controller %s", seatId, templateName.c_str());
+}
+
+void AutoControllersManager::update()
+{
+    for (std::map<unsigned int, Entry>::iterator it = m_entries.begin(); it != m_entries.end();)
+    {
+        if (!activate(it->first, it->second))
+            m_entries.erase(it++);
+        else
+            ++it;
+    }
+}
+
+// BF2142 0x1004D8E0. Returns false once the seat is gone.
+bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
+{
+    IAIGameEffector* const effector =
+        static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector);
+    const world::AutoControllerTemplate* const tpl =
+        effector->getAutoControllerTemplate(entry.templateName);
+
+    int team = 0;
+    bool occupied = false, crewPresent = false;
+    float health = 1.0f;
+    if (!effector->getAutoControllerSeat(seatId, team, occupied, crewPresent, health))
+    {
+        log("seat %u gone (player %d)", seatId, entry.playerId);
+        if (entry.playerId >= 0)
+            if (Bot* const bot = m_main->getBotManager()->getBotFromPlayerId(entry.playerId))
+                bot->setAutoController(false, 0);
+        return false;
+    }
+    if (!tpl)
+        return true;
+
+    // 1. the seat-only player and its bot.
+    if (entry.playerId < 0)
+    {
+        if (m_count >= s_max)
+            return true;
+        const int id = effector->createAutoControllerPlayer();
+        if (id < 0)
+            return true;
+        ++m_count;
+        const IAISettings* const settings =
+            static_cast<const IAISettings*>(CommonSingletonServer::m_iaiSettings);
+        Bot* const bot = m_main->addAutoControllerBot(id, 2, settings->getStandardPersonality(2));
+        if (!bot)
+            return true;
+        bot->setAutoController(true, tpl);
+        entry.playerId = id;
+        log("Activating autoController %s playerId : %d (seat %u)", tpl->name.c_str(), id, seatId);
+    }
+
+    // 2. a human in the seat: the autoController stands by (BF2142 tests the seat, +0x18).
+    if (occupied)
+    {
+        entry.seated = false;
+        return true;
+    }
+
+    // 3. the team: the seat's own, or for a helper the crew's (operatesAlone 0).
+    if (!tpl->operatesAlone && !crewPresent)
+        team = 0;
+    if (team <= 0)
+        return true;   // BF2142 pending list
+
+    Bot* const bot = m_main->getBotManager()->getBotFromPlayerId(entry.playerId);
+    IAIPlayerFactory* const factory =
+        static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory);
+    IAIPlayer* const player = factory ? factory->getPlayerFromId(entry.playerId) : 0;
+    if (!bot || !player)
+        return true;
+
+    // 4. seat the player, then the side (BF2142 enterVehicle, then Bot::setSide).
+    if (!entry.seated)
+    {
+        if (!effector->enterAutoControllerSeat(player, seatId))
+            return true;
+        entry.seated = true;
+        log("autoController %s seated (seat %u, team %d)", tpl->name.c_str(), seatId, team);
+    }
+    if (entry.side != team)
+    {
+        bot->setSide(team);
+        entry.side = team;
+    }
+    return true;
+}
+
+} // namespace ai
+} // namespace hfe
+} // namespace dice

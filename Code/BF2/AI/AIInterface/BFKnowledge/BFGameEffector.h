@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "AIAdapterTypes.h"
+#include "../AutoControllerTemplate.h"     // [CHOSEN] AIX autoControllers
 
 namespace dice {
 namespace hfe {
@@ -37,6 +38,22 @@ public:
     virtual void playEffect(const Vec3& position, int a, int b) = 0;
     virtual void playSoundEffects(double dt) = 0;
     virtual int suicide(IAIPlayer* player) = 0;
+
+    // [CHOSEN, not recovered] AIX build: BF2142's autoController calls, appended (BF2142's
+    // IAIGameEffector has the creation at +0x20, 0x89E8D0, and enterVehicle grows a fourth
+    // argument; appending keeps BF2's order). Both images compile this header.
+    // Creates the seat-only player (BF2142 IGameServer +0xD8) and its AI wrapper; -1 on failure.
+    virtual int  createAutoControllerPlayer() = 0;
+    // IGame::enterVehicle with BF2142's isAutoController argument.
+    virtual bool enterAutoControllerSeat(IAIPlayer* player, unsigned int seatId) = 0;
+    // The seat's state; false once the seat was destroyed. crewPresent: a player sits in another
+    // seat of the same vehicle (operatesAlone 0). health: the seat's root armour, 0..1.
+    virtual bool getAutoControllerSeat(unsigned int seatId, int& team, bool& occupied,
+                                       bool& crewPresent, float& health) = 0;
+    // The named template (BF2142 AIDLL 0x10033A80), null when none.
+    virtual const world::AutoControllerTemplate* getAutoControllerTemplate(const std::string& name) = 0;
+    // AutoController.log, for the AI image's diagnostics.
+    virtual void autoControllerLog(const std::string& line) = 0;
 };
 
 class BFGameEffector : public IAIGameEffector
@@ -56,6 +73,13 @@ public:
     virtual void playEffect(const Vec3& position, int a, int b);
     virtual void playSoundEffects(double dt);
     virtual int suicide(IAIPlayer* player);
+
+    virtual int  createAutoControllerPlayer();
+    virtual bool enterAutoControllerSeat(IAIPlayer* player, unsigned int seatId);
+    virtual bool getAutoControllerSeat(unsigned int seatId, int& team, bool& occupied,
+                                       bool& crewPresent, float& health);
+    virtual const world::AutoControllerTemplate* getAutoControllerTemplate(const std::string& name);
+    virtual void autoControllerLog(const std::string& line);
 
 private:
     // [TEMP] [CHOSEN, not recovered] Only the queue fixture defines this friend;

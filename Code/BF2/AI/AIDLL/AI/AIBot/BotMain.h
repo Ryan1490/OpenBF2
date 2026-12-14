@@ -16,7 +16,7 @@ namespace dice {
 namespace hfe {
 
 // Include Vec3's definition; it is a Math alias and cannot be forward-declared as a class.
-namespace world { class IObject; }
+namespace world { class IObject; struct AutoControllerTemplate; }
 namespace io { class PlayerInput; }
 
 namespace ai {
@@ -198,6 +198,13 @@ public:
     friend class SquadMember;
     // [INFERRED] inline reader of +4 (no symbol): the BAP actions and entries read the bound input directly.
     io::PlayerInput* getInput() const { return m_playerInput; }
+
+    // [CHOSEN, not recovered] AIX build: BF2142's autoController bot state. BF2142 has them as
+    // virtual slots on its Bot (flag +0x264: get +0x27C, set +0x278; template +0x268: get +0x288,
+    // set +0x284). Here they are non-virtual: BotMain is the only Bot.
+    bool isAutoController() const;
+    const world::AutoControllerTemplate* getAutoControllerTemplate() const;
+    void setAutoController(bool isAutoController, const world::AutoControllerTemplate* tpl);
 
 protected:
     // Base construction leaves both pointers uninitialized. Player input is borrowed and
@@ -634,6 +641,11 @@ private:
     /* 566 */ char         m_pad566[2];
     /* 568 */ double       m_timeOfLastFailedSplashDamageAttack;  // = -9999.0
     /* 576 */ float        m_takeOffPosition[3];    // Vec3, = Vec3::getZero
+
+    // [CHOSEN, not recovered] AIX build: appended; BF2142 +0x264 / +0x268.
+    bool m_isAutoController = false;
+    const world::AutoControllerTemplate* m_autoControllerTemplate = 0;
+    friend class Bot;
 };
 
 } // namespace ai

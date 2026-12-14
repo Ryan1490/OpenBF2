@@ -133,6 +133,8 @@
 #include <sstream>
 #include "../../Scene/Object/WorldObjTemplPortal/PortalManager.h"  // IPortalManager::update, +0x40
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
+#include "AutoControllerSeats.h"                // [CHOSEN, not recovered] AIX autoControllers
+#include "../Objects/Game/PlayerControlObject.h" // enterAsAutoController
 
 namespace dice {
 namespace hfe {
@@ -2299,6 +2301,9 @@ world::IObject* GameServer::createObjectOnAllClients(const world::IObjectTemplat
             break;
         }
     }
+    // [CHOSEN, not recovered] AIX build: BF2142 0x4AB8A0 registers the object's autoController
+    // seats here (0x4A98C0), after the default team and before the creation event.
+    autocontroller::registerSeats(object);
     eventManager->postEvent(ECGame, 3, object, 0.0f);                                    // +0x14
 
     io::INetworkable* networkable = object->getNetworkable();                            // slot 54
@@ -3821,7 +3826,12 @@ bool GameServer::enterVehicle(world::IPlayer* player, world::IObject* object, bo
     if (oldPco)
         oldPco->onEnter(object);                                           // ipco +0x28
 
-    pco->enter(player);                                                    // ipco +0x1C
+    // [CHOSEN, not recovered] AIX build: BF2142 IGame +0xA8 (0x4B113C) calls ipco +0x20
+    // (enterAsAutoController) instead of +0x1C when its fourth argument is set.
+    if (autocontroller::g_entering)
+        static_cast<world::PlayerControlObject*>(pco)->enterAsAutoController(player);
+    else
+        pco->enter(player);                                                // ipco +0x1C
 
     // 6. carry the orientation across. Both ports dispatch interface-relative +0x108 here
     // (ELF 0x80AF286, PE 0x44520B): getMaintainCameraOnEnter, not SimpleObjectTemplate's
@@ -3865,6 +3875,12 @@ bool GameServer::enterVehicle(world::IPlayer* player, world::IObject* object, bo
 
     // 8. replication and script, only for an object that replicates
     if (!player->getVehicle()->getNetworkable())                           // IObject slot 54
+        return true;
+
+    // [CHOSEN, not recovered] AIX build: BF2142 (0x4B12EC) sends no enter event for an
+    // autoController. The Python enter callbacks are skipped too: game-mode scripts expect a
+    // player the scoreboard knows, which an autoController is not.
+    if (autocontroller::g_entering)
         return true;
 
     if (player->getVehicle()->getTemplate()->getClassID() != world::CID_FreeCameraTemplate)

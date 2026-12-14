@@ -359,6 +359,9 @@ Player::Player(int index, world::CPersistentExplosionEffectManager* explosionEff
     , m_byte330(false)
     , m_byte331(false)
     , m_explosionEffects(explosionEffects)
+    // [CHOSEN, not recovered] AIX build: BF2142 0x59C010 sets +0x3D1 for index >= 0x100 or -1.
+    // -1 is left out here: BF2 passes -1 for ordinary players (PlayerManager::createPlayer).
+    , m_isAutoController(index >= 0x100)
 {
     // Retail installs PlayerNetworkable's vtable on the networkable subobject here; this model
     // uses Player's overrides. Initialize the weapon arrays and input state separately.
@@ -5737,6 +5740,16 @@ void Player::setTeam(int team, bool keepVerifyPending)
 {
     if (m_team == team)                                              // +0xBC
         return;
+
+    // [CHOSEN, not recovered] AIX build: BF2142 Player::setTeam (0x594960) logs the change as
+    // "AutoController" and, for an autoController (+0x3D1), skips the team-change event and the
+    // nametag touch: it stores the team and clears the spawn group only.
+    if (m_isAutoController)
+    {
+        m_team = team;
+        m_spawnGroup = 0;
+        return;
+    }
 
     // THE payload IS TWO ints ON THE stack, passed by address and not owned by the event.
     int payload[2];

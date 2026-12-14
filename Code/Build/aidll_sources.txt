@@ -411,6 +411,7 @@ AI/AIDLL/AI/Main/AILandingZoneManager.cpp
 AI/AIDLL/AI/AIStrategicEntity/AreaDistanceInfo.cpp
 AI/AIDLL/AI/Main/AILODManager.cpp
 AI/AIDLL/AI/Main/AIMain.cpp
+AI/AIDLL/AI/Main/AutoControllersManager.cpp
 AI/AIDLL/AI/Main/IAIMain.cpp
 AI/AIDLL/AI/Main/AIPathfinding.cpp
 AI/AIDLL/AI/Main/AIPlayerCourier.cpp
