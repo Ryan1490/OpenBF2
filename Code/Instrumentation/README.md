@@ -1,4 +1,4 @@
-# OpenBF2 Monitor v2
+# OpenBF2 Monitor v3
 
 Windows x64, .NET Framework 4.8. [Design discussion](https://github.com/Ryan1490/OpenBF2/issues/1).
 The ordinary build excludes instrumentation. Video is optional. No network service or audio recording.
@@ -32,7 +32,7 @@ discards unsaved history. The game never waits for the reader.
 ## Video and focus
 
 Use the x64 VS 2022 shell and Windows SDK 10.0.26100 for the optional video helper.
-The instrumented V1 client remains compatible. Enable both diagnostics.enabled and
+Use the matching v3 instrumented client. Enable both diagnostics.enabled and
 diagnostics.video.enabled in Diagnostics.con. Capture.exe targets the foreground BF2 window
 of the launched process through Windows Graphics Capture. No desktop fallback. On focus loss
 capture stops and the last picture may remain visible in playback until the game returns.
@@ -45,7 +45,7 @@ The export starts at the first keyframe in the window. Temporary MP4 and CSV fil
 created at export and removed after packaging. The manifest reports missing frames or
 an unavailable worker. The telemetry channel continues without video.
 
-Schema 2 keeps raw intervals. Only rows with included=1 count toward activeFps and
+Schema 3 keeps raw intervals. Only rows with included=1 count toward activeFps and
 maxActiveMs. Both endpoints must be in the same foreground period. The collector samples
 focus approximately every 40 ms, so very brief switches can go unnoticed.
 video.csv maps video_s to the session clock t. Use the marker timestamp in events.jsonl.
@@ -75,14 +75,39 @@ before sharing. To distribute the collector, include Monitor.exe, Capture.exe, D
 (disabled), this file, the corresponding Monitor sources and the repository license.
 Each user needs their own compatible client and local data.
 
+## Visibility
+
+Set `diagnostics.visibility 1` for local tests. Up to five times per second while a local
+camera supplies a view, the client samples the rendering thread. Correlate visibility.csv
+with video.csv using t (session seconds). The frame f is the upcoming successful render
+number, so a failed render may share a number with a retry. The CSV is absent without samples.
+
+- camera records matrix translation, Z axis, player FOV, configured view distance and scaled
+  far plane. The optional x/y/z and distance describe the controlled object. Empty fields
+  mean the player has no controlled object. A detached camera alone does not identify its mode.
+- grid records each observed frustum origin, far plane, collision selector and candidate
+  count after spatial filtering. Multiple passes can differ within one frame.
+- vehicle identifies a root PlayerControlObject by runtime ID and sanitized template
+  (31 bytes maximum). Distance is from that grid origin to the object centre. Only accepted
+  and fade_zero have a measured fade, scaled radius and computed squared threshold.
+  The engine compares squared distance minus squared radius. Disabled and predicate
+  indicate early exits. No_geometry means the hierarchy continues without a root fade test.
+  Acceptance does not guarantee pixels. Absence can also mean earlier filtering or a pass
+  outside the sampled thread. Terrain and final GPU output are outside this probe.
+
+Each sample allows eight grids and 64 vehicle decisions total. visibilityOmitted counts
+excess grids and decisions in recorded grids. Transport losses are separate.
+
 ## Transport
 
 The launcher creates a random session-local mapping, passes the name to the child via OBF2_MONITOR
 and owns the reader. A matching client opens it once. There is no game command channel.
-The 32-byte header contains little-endian uint32 magic 0x314d424f, version 1, capacity 8192,
-mask (1 frames, 2 HUD), int64 published sequence and contention losses. Records are 32 bytes:
+The 32-byte header contains little-endian uint32 magic 0x314d424f, version 3, capacity 8192,
+mask (1 frames, 2 HUD, 4 visibility), int64 published sequence and contention losses. Records are 128 bytes:
 int64 sequence and QPC ticks, uint32 completed frames and kind, float32 value, uint32 flags.
 Kinds 1–5 represent frame, health (bits 0 blink and 1 killed), hit visibility, spawn and death.
+The extension contains 16 floats and a 32-byte name for kinds 14–17 (camera, grid, vehicle,
+omissions). Ignore it for other kinds. Older clients and readers reject the changed layout.
 The writer marks a slot negative, fills it, then publishes a positive sequence. The reader checks
 the sequence before and after the copy. A concurrent writer drops its event rather than waiting.
 The local history also caps at 200,000 rows. Export is synchronous in the separate collector;

@@ -7,6 +7,9 @@
 
 #include "BF2ClientSeams.h"
 #include "../../../Instrumentation/Hooks.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#1
+#ifdef OPENBF2_INSTRUMENTATION
+#include "../Objects/IObject.h"
+#endif
 #include "BF2Engine.h"
 #include "BF2Window.h"
 #include "IVideoOptions.h"
@@ -335,6 +338,19 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
             Mat4 transform(world::playerManager->getLocalHumanPlayer()->getCamera()
                                ->getTransformation(static_cast<float>(frameTime)));
             const float fov = player->getFov();                          // +0x8C
+#ifdef OPENBF2_INSTRUMENTATION
+            // [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Copy values only.
+            if (obf2diag::beginView()) {
+                auto* controlled = player->getVehicle();
+                if (controlled) {
+                    const auto& p = controlled->getAbsolutePosition();
+                    const float xyz[] = {p.x,p.y,p.z};
+                    obf2diag::camera(transform.m,fov,xyz);
+                } else {
+                    obf2diag::camera(transform.m,fov,nullptr);
+                }
+            }
+#endif
             m_renderer->getRenderView()->setAdjustedFov(fov);       // +0x18
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
         }
@@ -347,6 +363,9 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
     const int& viewDistance = settings->intGet(viewDistanceName, viewDistanceDefault);
     const float farPlane = videoOptions->getViewDistanceScale() * viewDistance;
     m_renderer->getRenderView()->setFarPlane(farPlane);             // +0x38
+#ifdef OPENBF2_INSTRUMENTATION
+    obf2diag::renderRange(farPlane,static_cast<float>(viewDistance));
+#endif
 
     // : ordinarily one pass. A demo carrying the VTune flag suspends the profiler around
     // the loop and repeats the same frame vtuneRepeatCount times. The `config` null test retail
@@ -371,6 +390,9 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
     {
         // Pass the clamped main-loop delta to rendering and HUD animation.
         result = m_renderer->renderFrame(passFrameTime, bf2Engine->mainLoopDeltaTime); // +0x28
+#ifdef OPENBF2_INSTRUMENTATION
+        obf2diag::endView();
+#endif
         OBF2_FRAME(result);
         passFrameTime = 0.0;
         if (!result)

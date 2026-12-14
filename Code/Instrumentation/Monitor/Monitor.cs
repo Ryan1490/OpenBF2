@@ -15,7 +15,7 @@ using System.Text.RegularExpressions;
 sealed class Settings {
     public bool Enabled, Hud=true, Frames=true, Hotkey=true, ProcessStats=true, Logs=true;
     public int History=30, After=5;
-    public bool Video;
+    public bool Video, Visibility;
     public int Width=1280, Height=720, Fps=30, Kbps=5000;
 
     public static Settings Read(string path) {
@@ -36,6 +36,7 @@ sealed class Settings {
             switch(a[0]) {
                 case "diagnostics.enabled": s.Enabled=n==1; break;
                 case "diagnostics.hud": s.Hud=n==1; break;
+                case "diagnostics.visibility": s.Visibility=n==1; break;
                 case "diagnostics.frames": s.Frames=n==1; break;
                 case "diagnostics.hotkey": s.Hotkey=n==1; break;
                 case "diagnostics.video.enabled": s.Video=n==1; break;
@@ -49,6 +50,8 @@ sealed class Settings {
 }
 
 struct Row {
+    public float[] Detail;
+    public string Template;
     public double T;
     public uint Frame, Kind, Flags;
     public double Value;
@@ -95,7 +98,7 @@ sealed class History {
             next=end+1-Capacity;
         }
         for(; next<=end; ++next) {
-            long offset=32+((next-1)%Capacity)*32;
+            long offset=32+((next-1)%Capacity)*128;
             if(view.ReadInt64(offset)!=next) { overwritten++; continue; }
             Thread.MemoryBarrier();
             Row r=new Row {
@@ -103,9 +106,22 @@ sealed class History {
                 Frame=view.ReadUInt32(offset+16), Kind=view.ReadUInt32(offset+20),
                 Value=view.ReadSingle(offset+24), Flags=view.ReadUInt32(offset+28)
             };
+            bool detail=r.Kind>=14 && r.Kind<=17;
+            bool valid=true;
+            if(detail) {
+                r.Detail=new float[16];
+                view.ReadArray(offset+32,r.Detail,0,16);
+                foreach(float v in r.Detail) if(float.IsNaN(v) || float.IsInfinity(v)) valid=false;
+                if(r.Kind==16) {
+                    if(r.Value<0 || r.Value>4 || r.Value!=Math.Truncate(r.Value)) valid=false;
+                    byte[] name=new byte[32];
+                    view.ReadArray(offset+96,name,0,32);
+                    r.Template=Regex.Replace(Encoding.ASCII.GetString(name).TrimEnd('\0'),"[^a-zA-Z0-9_.]","_");
+                }
+            }
             Thread.MemoryBarrier();
             if(view.ReadInt64(offset)!=next) { overwritten++; continue; }
-            if(r.Kind<1 || r.Kind>5 || r.T<0 || Double.IsNaN(r.Value) || Double.IsInfinity(r.Value)) { invalid++; continue; }
+            if(!valid || r.Kind<1 || (r.Kind>5 && !detail) || r.T<0 || Double.IsNaN(r.Value) || Double.IsInfinity(r.Value)) { invalid++; continue; }
             Add(r);
         }
     }
@@ -115,6 +131,26 @@ sealed class History {
     static void Write(ZipArchive z,string name,string text) {
         using(var file=new StreamWriter(z.CreateEntry(name,CompressionLevel.Fastest).Open(),new UTF8Encoding(false)))
             file.Write(text);
+    }
+    static readonly string[] Decisions={"accepted","fade_zero","disabled","predicate","no_geometry"};
+    static void WriteVisibility(StringBuilder csv,Row r) {
+        float[] d=r.Detail;
+        bool camera=r.Kind==14, grid=r.Kind==15, vehicle=r.Kind==16;
+        bool position=vehicle || (camera && d[10]!=0);
+        bool measured=vehicle && r.Value<=1;
+        double x=d[3]-d[0], y=d[4]-d[1], z=d[5]-d[2];
+        csv.AppendLine(String.Join(",",new string[]{
+            Number(r.T),r.Frame.ToString(),camera?"camera":grid?"grid":"vehicle",
+            camera?"":Number(d[9]),camera?"":Number(d[10]),
+            Number(d[0]),Number(d[1]),Number(d[2]),Number(d[6]),
+            camera?Number(d[7]):"",camera?Number(d[8]):"",
+            camera?Number(d[12]):"",camera?Number(d[13]):"",camera?Number(d[14]):"",
+            grid?r.Flags.ToString():"",vehicle?r.Flags.ToString():"",r.Template,
+            position?Number(d[3]):"",position?Number(d[4]):"",position?Number(d[5]):"",
+            position?Number(Math.Sqrt(x*x+y*y+z*z)):"",
+            vehicle?Decisions[(int)r.Value]:"",measured?Number(d[7]):"",
+            measured?Number(d[8]):"",measured?Number(d[11]):""
+        }));
     }
     public void Save(string dir,string source,string reason,int code,double since,string build,Video video=null) {
         double end=Now;
@@ -130,6 +166,9 @@ sealed class History {
         int intervals=0;
         bool focused=priorFocus, continuous=false;
         int count=0, changes=0, markers=0;
+        var visibility=new StringBuilder("t,f,kind,pass,collision,cam_x,cam_y,cam_z,far,fov,setting,axis_z_x,axis_z_y,axis_z_z,candidates,object_id,template,x,y,z,distance,decision,fade,radius,threshold_sq\n");
+        int visibilityRows=0;
+        long omitted=0;
         // Include the last known HUD state even when no signal changed in this window.
         if(priorHealth.Kind==2)
             events.AppendLine("{\"t\":"+Number(since)+",\"f\":null,\"c\":\"hud\",\"e\":\"initial_health\",\"ratio\":"+Number(priorHealth.Value)+",\"blink\":"+Flag((priorHealth.Flags&1)!=0)+",\"killed\":"+Flag((priorHealth.Flags&2)!=0)+"}");
@@ -137,6 +176,8 @@ sealed class History {
             events.AppendLine("{\"t\":"+Number(since)+",\"f\":null,\"c\":\"hud\",\"e\":\"initial_hit\",\"visible\":"+Flag(priorHit.Flags!=0)+"}");
         foreach(Row r in rows) {
             if(r.T<since) continue;
+            if(r.Kind==17) { omitted+=r.Flags; continue; }
+            if(r.Kind>=14 && r.Kind<=16) { WriteVisibility(visibility,r); visibilityRows++; continue; }
             string t=Number(r.T);
             if(r.Kind==12 || r.Kind==13) {
                 focused=r.Kind==12;
@@ -183,15 +224,17 @@ sealed class History {
         using(var z=new ZipArchive(fs,ZipArchiveMode.Create)) {
             int pictures=video==null?0:video.Export(z,since,end);
             string videoState=video==null?"disabled":video.State;
-            Write(z,"manifest.json","{\"schema\":2,\"source\":\""+source+"\",\"reason\":\""+reason+"\",\"utc\":\""+utc+"\",\"build\":\""+build+"\",\"exitCode\":"+(reason=="exit"?code.ToString():"null")+
+            Write(z,"manifest.json","{\"schema\":3,\"visibilityRows\":"+visibilityRows+",\"visibilityOmitted\":"+omitted+",\"source\":\""+source+"\",\"reason\":\""+reason+"\",\"utc\":\""+utc+"\",\"build\":\""+build+"\",\"exitCode\":"+(reason=="exit"?code.ToString():"null")+
                 ",\"video\":\""+videoState+"\",\"videoFrames\":"+pictures+
                 ",\"activeIntervals\":"+intervals+",\"activeMs\":"+Number(activeMs)+",\"maxActiveMs\":"+(intervals==0?"null":Number(slowest))+",\"activeFps\":"+(intervals==0?"null":fps)+
                 ",\"start\":"+Number(Math.Max(0,since))+",\"end\":"+Number(end)+",\"frames\":"+count+",\"hudEvents\":"+changes+",\"received\":"+Received+",\"overwritten\":"+overwritten+",\"busyDrops\":"+busy+",\"invalid\":"+invalid+",\"capacityDrops\":"+trimmed+"}");
             Write(z,"events.jsonl",events.ToString());
             Write(z,"frames.csv",frames.ToString());
+            if(visibilityRows>0) Write(z,"visibility.csv",visibility.ToString());
             Write(z,"process.csv",process.ToString());
             Write(z,"summary.md","# OpenBF2 Monitor · "+source+"\n\n- Version "+build+"\n- Motif "+reason+"\n- Marqueurs "+markers+
                 "\n- Vidéo "+videoState+" ("+pictures+" images)\n- Rendus enregistrés "+count+"\n- Premier plan "+fps+" i/s sur "+intervals+" intervalles, maximum "+(intervals==0?"n/a":Number(slowest))+" ms\n- Événements HUD "+changes+
+                "\n- Visibilité "+visibilityRows+" lignes, "+omitted+" omissions par limite de collecte"+
                 "\n- Mémoire résidente maximale échantillonnée "+Number(peak)+" Mio\n- Pertes de session "+(overwritten+busy+invalid+trimmed)+
                 "\n\nTemps en secondes depuis le démarrage du collecteur. Les numéros d’image comptent les rendus réussis. Les journaux sont datés à la lecture.\n"+
                 (Received==0?"\nAucune donnée moteur reçue. Vérifier la compilation et les catégories activées.\n":""));
@@ -288,10 +331,10 @@ static class MonitorApp {
                 build=BitConverter.ToString(sha.ComputeHash(input)).Replace("-","");
         }
         string key=@"Local\OpenBF2Monitor-"+Guid.NewGuid().ToString("N");
-        using(var mapping=MemoryMappedFile.CreateNew(key,32+8192*32,MemoryMappedFileAccess.ReadWrite))
+        using(var mapping=MemoryMappedFile.CreateNew(key,32+8192*128,MemoryMappedFileAccess.ReadWrite))
         using(var view=mapping.CreateViewAccessor()) {
-            view.Write(0,0x314d424f); view.Write(4,1); view.Write(8,8192);
-            view.Write(12,(cfg.Frames?1:0)|(cfg.Hud?2:0));
+            view.Write(0,0x314d424f); view.Write(4,3); view.Write(8,8192);
+            view.Write(12,(cfg.Frames?1:0)|(cfg.Hud?2:0)|(cfg.Visibility?4:0));
             start.EnvironmentVariables["OBF2_MONITOR"]=key;
             var logs=new List<LogTail>();
             if(cfg.Logs && !probe) foreach(string f in new[]{"OpenBF2Client.log","RendDX9Rebuilt.log"})

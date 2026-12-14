@@ -1,4 +1,5 @@
-# OpenBF2 Monitor v2. Read by Monitor.exe at launch.
+# OpenBF2 Monitor v3. Read by Monitor.exe at launch.
+diagnostics.visibility 0
 diagnostics.enabled 0
 diagnostics.frames 1
 diagnostics.hud 1

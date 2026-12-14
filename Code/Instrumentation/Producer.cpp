@@ -13,13 +13,15 @@ struct Sample {
     unsigned frame, kind;
     float value;
     unsigned flags;
+    Visibility visibility;
 };
 struct Channel {
     unsigned magic, version, slots, mask;
     volatile LONG64 published, busyDrops;
     Sample records[capacity];
 };
-static_assert(sizeof(Sample) == 32 && offsetof(Channel, records) == 32, "monitor wire layout");
+static_assert(sizeof(Sample) == 128 && offsetof(Sample, visibility) == 32 &&
+              offsetof(Channel, records) == 32, "monitor wire layout");
 
 struct Writer {
     Channel* page = nullptr;
@@ -41,12 +43,12 @@ struct Writer {
         auto* p = static_cast<Channel*>(MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0, sizeof(Channel)));
         CloseHandle(mapping);
         if (!p) return;
-        if (p->magic != 0x314d424f || p->version != 1 || p->slots != capacity) {
+        if (p->magic != 0x314d424f || p->version != 3 || p->slots != capacity) {
             UnmapViewOfFile(p);
             return;
         }
         page = p;
-        mask = p->mask & 3u;
+        mask = p->mask & 7u;
     }
     ~Writer() { if (page) UnmapViewOfFile(page); }
 };
@@ -54,9 +56,9 @@ Writer w;
 }
 
 // Bounded, non-waiting publication. Only the producer computes ring indices.
-void emit(unsigned kind, float value, unsigned flags) noexcept
+static void publish(unsigned kind, float value, unsigned flags, const Visibility* detail) noexcept
 {
-    if (!w.mask || (kind != 1 && !(w.mask & 2))) return;
+    if (!w.mask || (!detail && kind != 1 && !(w.mask & 2))) return;
     if (InterlockedCompareExchange(&w.busy, 1, 0)) {
         InterlockedIncrement64(&w.page->busyDrops);
         return;
@@ -79,13 +81,92 @@ void emit(unsigned kind, float value, unsigned flags) noexcept
         LARGE_INTEGER now;
         QueryPerformanceCounter(&now);
         s.ticks = now.QuadPart;
-        s.frame = w.number;
+        s.frame = w.number + (detail ? 1u : 0u);
         s.kind = kind;
         s.value = value;
         s.flags = flags;
+        if (detail) s.visibility = *detail;
         InterlockedExchange64(&s.stamp, id);
         InterlockedExchange64(&w.page->published, id);
     }
     InterlockedExchange(&w.busy, 0);
+}
+
+void emit(unsigned kind, float value, unsigned flags) noexcept { publish(kind,value,flags,nullptr); }
+
+namespace {
+struct Trace {
+    LONG64 next;
+    bool active;
+    unsigned pass, count, omitted;
+    Visibility view, query;
+};
+thread_local Trace trace{};
+}
+
+bool beginView() noexcept
+{
+    if (!(w.mask & 4)) return false;
+    LARGE_INTEGER now, frequency;
+    QueryPerformanceCounter(&now);
+    if (now.QuadPart < trace.next) return false;
+    QueryPerformanceFrequency(&frequency);
+    trace = {};
+    trace.next = now.QuadPart + frequency.QuadPart / 5;
+    trace.active = true;
+    return true;
+}
+
+void camera(const float* matrix, float fov, const float* controlled) noexcept
+{
+    auto& d = trace.view.data;
+    for (int i=0; i<3; ++i) {
+        d[i] = matrix[12+i];
+        d[3+i] = controlled ? controlled[i] : 0;
+        d[12+i] = matrix[8+i];
+    }
+    d[7] = fov;
+    d[10] = controlled ? 1.f : 0.f;
+    d[15] = 1;
+}
+
+void renderRange(float farPlane, float setting) noexcept
+{
+    if (!trace.active) return;
+    trace.view.data[6] = farPlane;
+    trace.view.data[8] = setting;
+    publish(14,0,0,&trace.view);
+}
+
+void grid(bool collision, float x, float y, float z, float farPlane, unsigned candidates) noexcept
+{
+    if (!trace.active) return;
+    if (++trace.pass > 8) { ++trace.omitted; return; }
+    trace.query = {};
+    auto& d = trace.query.data;
+    d[0]=x; d[1]=y; d[2]=z; d[6]=farPlane;
+    d[9]=float(trace.pass); d[10]=collision ? 1.f : 0.f;
+    publish(15,0,candidates,&trace.query);
+}
+
+bool tracingGrid() noexcept { return trace.active && trace.pass && trace.pass<=8; }
+
+void vehicle(unsigned id, const char* name, float x, float y, float z,
+             Decision result, float fade, float radius, float thresholdSq) noexcept
+{
+    if (!tracingGrid()) return;
+    if (++trace.count > 64) { ++trace.omitted; return; }
+    Visibility v = trace.query;
+    v.data[3]=x; v.data[4]=y; v.data[5]=z;
+    v.data[7]=fade; v.data[8]=radius; v.data[11]=thresholdSq;
+    for (unsigned i=0; i<sizeof(v.name)-1 && name[i]; ++i) v.name[i]=name[i];
+    publish(16,float(result),id,&v);
+}
+
+void endView() noexcept
+{
+    if (!trace.active) return;
+    trace.active = false;
+    if (trace.omitted) publish(17,0,trace.omitted,&trace.view);
 }
 }
