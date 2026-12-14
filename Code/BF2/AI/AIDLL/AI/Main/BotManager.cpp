@@ -213,7 +213,9 @@ void BotManager::actionComAgent()
     Bot* bot = m_bots[m_comAgentCursor]->m_bot;
     for (;;)
     {
-        if (!bot->isDead() && !bot->getManDown() && !bot->getBotNavigation()->isPathSearchPending())
+        // [CHOSEN, not recovered] AIX build: BF2142 0x100c6e00 skips autoController bots (no radio).
+        if (!bot->isDead() && !bot->getManDown() && !bot->isAutoController()
+            && !bot->getBotNavigation()->isPathSearchPending())
         {
             bot->getCommunicationAgent()->update();
             if (++m_comAgentCursor >= m_bots.size())
@@ -1271,7 +1273,7 @@ void BotManager::setBotChangedVehicle(int playerId, IAIObject* vehicle)
     bot->updateBotVehicle(0);
     bot->updateBot();
     bot->invalidatePlan();
-    if (m_aiMain->getSAIEnable())
+    if (m_aiMain->getSAIEnable() && !bot->isAutoController())   // [CHOSEN] AIX: BF2142 0x100c64d0
     {
         const unsigned int botId = bot->getBotId();
         m_aiMain->getSAI(bot->getSide())->setBotHasChangedEquipment(botId);
@@ -1377,7 +1379,7 @@ void BotManager::setBotIsRevived(int playerId, IAIObject*)
 void BotManager::setBotReceivedRadioMessage(const AIRadioMessageSettings& settings, int a, int playerId)
 {
     Bot* const bot = getBotFromPlayerId(playerId);
-    if (!bot)
+    if (!bot || bot->isAutoController())   // [CHOSEN] AIX: BF2142 0x100c5fb0
         return;
     bot->getCommunicationAgent()->receiveRadioMessage(settings, a, false);   // ELF 0x3E080E
 }
@@ -1434,7 +1436,7 @@ void BotManager::setBotRecievedMoveSquadOrder(int playerId)
 void BotManager::setBotTeamKilled(int playerId, int)
 {
     Bot* const bot = getBotFromPlayerId(playerId);
-    if (!bot)
+    if (!bot || bot->isAutoController())   // [CHOSEN] AIX: BF2142 0x100c60c0
         return;
     bot->getCommunicationAgent()->enqueueRadioMessage(static_cast<AIRadioMessageType>(9),
                                                        static_cast<AIRadioChannelType>(6), 3u, 0.0f, -1);

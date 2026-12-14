@@ -50,6 +50,7 @@
 #include "../../../AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../../AIInterface/BFKnowledge/SoldierPose.h"
 #include "../../../../Core/Debug.h"
+#include "../Main/BotBehaviourManager.h"   // [CHOSEN] AIX: autoController behaviour names
 #include <cfloat>       // DBL_MAX - the two 'never happened' timestamps
 
 namespace dice {
@@ -1043,6 +1044,16 @@ bool BotMain::updateBot()
         {
             if (!behaviour->isAplicable(equipment, this))                    // BotBehaviour +0x30
                 behaviour = 0;
+            // [CHOSEN, not recovered] AIX build: BF2142 makes 11 behaviours inapplicable to an
+            // autoController (isAplicable 0x1006f2c0 / 0x10082070 return !isAutoController):
+            // way-points, vehicle change, medic call, mine defusing and the like. BF2's behaviour
+            // set differs, so the seat keeps only aiming and firing: Idle and Fire.
+            if (behaviour && m_isAutoController)
+            {
+                const std::string name = BotBehaviourManager::m_instance->getBehaviourName(i);
+                if (name != "Idle" && name != "Fire")
+                    behaviour = 0;
+            }
             if (behaviour)
                 behaviour->reset(this);                                      // +0x24
         }

@@ -174,6 +174,11 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
     if (bot->isDeactivated())
     {
         bot->setAsDeactivated(false);
+        // The vehicle-change refresh (BotManager::setBotChangedVehicle) ran while the bot slept and
+        // returned early; rebuild the bot for its seat now (equipment, behaviours, plan).
+        bot->updateBotVehicle(0);
+        bot->updateBot();
+        bot->invalidatePlan();
         log("seat %u: bot active (side %d)", seatId, team);
     }
     return true;

@@ -15,6 +15,7 @@
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../AIBot/BotMain.h"
+#include "../../../AIInterface/AutoControllerTemplate.h"   // [CHOSEN] AIX autoControllers
 #include "../AIKnowledge/Information.h"
 #include "../Main/InformationManager.h"
 #include "../AIKnowledge/IPIControlInfo.h"
@@ -169,6 +170,20 @@ std::acos
 #else
         maxX = (4.0f - maxXInputNew) * skill + maxXInputNew;
 #endif
+    }
+    // [CHOSEN, not recovered] AIX build: BF2142's aim (0x100e5820) caps an autoController's input
+    // at maxTrackingInput (template +0x24) while it has a target, and scales the horizontal input
+    // by scanningInputScale (+0x34) while it has none.
+    if (bot->isAutoController() && bot->getAutoControllerTemplate())
+    {
+        const world::AutoControllerTemplate* const ac = bot->getAutoControllerTemplate();
+        if (bot->getFiringTarget() != static_cast<unsigned int>(-1))
+        {
+            maxX = ac->maxTrackingInput;
+            maxY = ac->maxTrackingInput;
+        }
+        else
+            maxX *= ac->scanningInputScale;
     }
 
 #if DEDICATED && !defined(_MSC_VER)
