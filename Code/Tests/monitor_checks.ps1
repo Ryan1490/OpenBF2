@@ -1,5 +1,5 @@
 # Windows x64 integration checks. Uses only the synthetic probe.
-param([Parameter(Mandatory=$true)][string]$Monitor,[Parameter(Mandatory=$true)][string]$Probe)
+param([Parameter(Mandatory=$true)][string]$Monitor,[Parameter(Mandatory=$true)][string]$Probe,[switch]$Video)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root=Join-Path $env:TEMP ('obf2-check-'+[guid]::NewGuid().ToString('N'))
@@ -13,6 +13,7 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
     New-Item -ItemType Directory $dir | Out-Null
     $conf=Join-Path $dir Diagnostics.con
     @("diagnostics.enabled $enabled","diagnostics.hud $hud","diagnostics.hotkey 0","diagnostics.historySeconds 5","diagnostics.afterSeconds 0") | Set-Content $conf -Encoding ASCII
+    if ($mode -eq 'video') { Add-Content $conf 'diagnostics.video.enabled 1' -Encoding ASCII }
     & $Monitor --config $conf --probe $Probe $mode
     Assert-MonitorResult ($LASTEXITCODE -eq 0) "$name exit"
     $files=@(Get-ChildItem $dir -Filter *.zip -Recurse)
@@ -20,13 +21,16 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
         Assert-MonitorResult ($files.Count -eq 0) 'disabled: no archive'
         return
     }
-    if ($mode -eq 'marker') {
+    if ($mode -eq 'marker' -or $mode -eq 'video') {
         Assert-MonitorResult ($files.Count -eq 2) 'one marker and one exit archive'
         $marked=Join-Path $dir 'marked'
         [IO.Compression.ZipFile]::ExtractToDirectory(($files | Sort-Object Name)[0].FullName,$marked)
         $rows=@(Get-Content (Join-Path $marked 'events.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
         Assert-MonitorResult (@($rows | Where-Object e -eq 'marker').Count -eq 1) 'single marker'
-        return
+        if ($mode -eq 'marker') { return }
+        $incident=Get-Content (Join-Path $marked 'manifest.json') -Raw | ConvertFrom-Json
+        Assert-MonitorResult ($incident.videoFrames -gt 0 -and $incident.reason -eq 'marker') 'video on marker'
+        $files=@(($files | Sort-Object Name)[-1])
     }
     Assert-MonitorResult ($files.Count -eq 1) "$name archive"
     $out=Join-Path $dir 'read'
@@ -36,6 +40,13 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
     $frames=@(Import-Csv (Join-Path $out 'frames.csv'))
     Assert-MonitorResult ($info.source -eq 'probe') 'clearly labeled data'
     Assert-MonitorResult ($info.invalid -eq 0) 'valid records'
+    if ($mode -eq 'video') {
+        Assert-MonitorResult ($info.video -eq 'recorded') 'hardware encoding active'
+        $stamps=@(Import-Csv (Join-Path $out 'video.csv'))
+        Assert-MonitorResult ($stamps.Count -eq $info.videoFrames -and $stamps.Count -gt 0) 'one timestamp per picture'
+        Assert-MonitorResult ($stamps[0].key -eq 1 -and [double]$stamps[0].video_s -eq 0 -and [double]$stamps[-1].t -le $info.end) 'keyframe and common timebase'
+        Assert-MonitorResult ((Get-Item (Join-Path $out 'capture.mp4')).Length -gt 0) 'non-empty MP4'
+    } else { Assert-MonitorResult ($info.video -eq 'disabled') 'no video by default' }
     if ($mode -eq 'burst') {
         Assert-MonitorResult ($info.overwritten -eq 11808 -and $frames.Count -eq 8192) 'bounded buffer, exact losses'
         Assert-MonitorResult ($frames[0].f -eq 11809 -and $frames[-1].f -eq 20000) 'ring order'
@@ -53,4 +64,5 @@ Invoke-MonitorCase normal 1 1 normal
 Invoke-MonitorCase frames 1 0 normal
 Invoke-MonitorCase overflow 1 1 burst
 Invoke-MonitorCase marker 1 1 marker
+if ($Video) { Invoke-MonitorCase video 1 1 video }
 Write-Output "Test data: $root"

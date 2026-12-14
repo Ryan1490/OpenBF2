@@ -1,7 +1,7 @@
-# OpenBF2 Monitor v1
+# OpenBF2 Monitor v2
 
 Windows x64, .NET Framework 4.8. [Design discussion](https://github.com/Ryan1490/OpenBF2/issues/1).
-The ordinary build excludes instrumentation. No network service, remote commands, screenshots, sound or video.
+The ordinary build excludes instrumentation. Video is optional. No network service or audio recording.
 Use on a local test game. The monitor only sees the client it launches.
 
 ## Build and run
@@ -12,6 +12,7 @@ From a configured Windows developer shell at the repository root, with the prere
 cmake --preset msvc-x64 -B out\build\monitor-x64 -DOPENBF2_INSTRUMENTATION=ON
 cmake --build out\build\monitor-x64 --target bf2_client obf2_monitor_probe
 Code\Instrumentation\Monitor\build.cmd out\monitor
+Code\Instrumentation\Monitor\build_video.cmd out\monitor
 powershell -NoProfile -File Code\Tests\monitor_checks.ps1 -Monitor out\monitor\Monitor.exe -Probe out\build\monitor-x64\obf2_monitor_probe.exe
 ```
 
@@ -27,6 +28,30 @@ Use `--config <file>` for another local configuration. Options are read once bef
 When disabled, the launcher starts the game and exits without creating the channel or writing a session.
 Keep the console open while collecting. Stop by closing the game normally. Closing only the collector
 discards unsaved history. The game never waits for the reader.
+
+## Video and focus
+
+Use the x64 VS 2022 shell and Windows SDK 10.0.26100 for the optional video helper.
+The instrumented V1 client remains compatible. Enable both diagnostics.enabled and
+diagnostics.video.enabled in Diagnostics.con. Capture.exe targets the foreground BF2 window
+of the launched process through Windows Graphics Capture. No desktop fallback. On focus loss
+capture stops and the last picture may remain visible in playback until the game returns.
+Video can contain names, chat, menus and other visible information. Review before sharing.
+
+Hardware H.264 is required. Defaults are 1280 × 720, 30 fps target and 5000 kbps.
+Even dimensions 320–1920 by 180–1080, 5–60 fps and 500–20000 kbps are supported.
+The GPU scales with aspect ratio preserved. Compressed packets stay in memory (128 MiB cap).
+The export starts at the first keyframe in the window. Temporary MP4 and CSV files are
+created at export and removed after packaging. The manifest reports missing frames or
+an unavailable worker. The telemetry channel continues without video.
+
+Schema 2 keeps raw intervals. Only rows with included=1 count toward activeFps and
+maxActiveMs. Both endpoints must be in the same foreground period. The collector samples
+focus approximately every 40 ms, so very brief switches can go unnoticed.
+video.csv maps video_s to the session clock t. Use the marker timestamp in events.jsonl.
+To test the video path, append -Video to the test command above. Capture.exe --test
+in a fresh temporary directory encodes and decodes a synthetic clip. It creates capture.mp4
+and video.csv in the current directory. Neither test captures real windows.
 
 ## Record an incident
 
@@ -46,7 +71,8 @@ Archives are never uploaded or automatically removed.
 The optional log reader classifies new warning, error, assertion and crash lines from OpenBF2Client.log
 and RendDX9Rebuilt.log once per second. It reads at most the last 64 KiB per poll per file. Rotation,
 truncation and partial lines can lose entries. It never includes free-form log text. Review archives
-before sharing. To distribute the collector, copy Monitor.exe, Diagnostics.con (disabled) and this file.
+before sharing. To distribute the collector, include Monitor.exe, Capture.exe, Diagnostics.con
+(disabled), this file, the corresponding Monitor sources and the repository license.
 Each user needs their own compatible client and local data.
 
 ## Transport
