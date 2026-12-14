@@ -5344,7 +5344,9 @@ bool Player::setVehicle(world::IObject* vehicle, int seat)
         if (!current)
             return true;                                              // already in nothing
     }
-    else if (!current &&
+    // [CHOSEN, not recovered] AIX build: a BF2142 autoController player has no free camera and
+    // goes straight into its seat.
+    else if (!current && !m_isAutoController &&
              vehicle->getTemplate()->getClassID() != world::CID_FreeCameraTemplate)
     {
         // The site that attests this file's line 901. fatal - see the note above.
