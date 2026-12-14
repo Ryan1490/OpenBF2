@@ -54,6 +54,11 @@ struct AutoControllerTemplate
     // is a weapon (the WASP's Sea Sparrow) can put its siren on another input. io::PlayerInputMap
     // value, PIAltFire (31) by default. Command: autoControllerTemplate.sirenInput <PIName>.
     int sirenInput = 31;
+    // [CHOSEN, not recovered] AIX addition: the siren fire arm of the seat, by template name. A seat
+    // fires only the active weapon of each input; when every input already carries a weapon (the
+    // WASP: Phalanx, Sea Sparrow, zoomgun) the siren becomes the active weapon of its input while it
+    // sounds, then the previous one comes back. Empty: sirenInput is held, as BF2142 holds PIAltFire.
+    std::string sirenTemplate;
 };
 
 } // namespace world

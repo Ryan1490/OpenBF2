@@ -267,6 +267,13 @@ bool BFGameEffector::enterAutoControllerSeat(IAIPlayer* player, unsigned int sea
     return true;
 }
 
+int BFGameEffector::setAutoControllerSiren(IAIPlayer* player, const std::string& sirenTemplate, bool on)
+{
+    if (!player || !player->getPlayer())
+        return -1;
+    return autocontroller::switchSiren(player->getPlayer(), sirenTemplate, on);
+}
+
 bool BFGameEffector::getAutoControllerSeat(unsigned int seatId, int& team, bool& occupied,
                                            bool& crewPresent, float& health)
 {

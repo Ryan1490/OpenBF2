@@ -653,8 +653,10 @@ private:
     float  m_autoControllerScanAngle = 0.0f;   // BF2142 0x100f9cf0: the scan angle, wrapped at 2 pi
     bool   m_autoControllerScanStarted = false;
     double m_autoControllerLastUpdate = -1.0;
-    void updateAutoControllerControls();       // line of fire, scan, flip-out, reload delay
+    void updateAutoControllerControls();
+    int  holdAutoControllerSiren(bool on);      // [CHOSEN] AIX sirenInput / sirenTemplate       // line of fire, scan, flip-out, reload delay
     double m_autoControllerNoFireUntil = 0.0;  // BF2142 Bot +0x2B8 (reloadOnTeamChange delay)
+    bool   m_autoControllerSirenSwapped = false;   // [CHOSEN] AIX sirenTemplate: slot lent to the siren
     double m_autoControllerSirenUntil = 0.0;   // useSiren: PIAltFire held until then (0x100d8090)
     double m_autoControllerReportAt = 0.0;     // reportEnemiesToTeam: next spot (0x100d7fa0, 5 s)
 

@@ -4,6 +4,8 @@
 #ifndef GAME_GAMESERVER_AUTOCONTROLLERSEATS_H
 #define GAME_GAMESERVER_AUTOCONTROLLERSEATS_H
 
+#include <string>
+
 namespace dice {
 namespace hfe {
 namespace world {
@@ -37,6 +39,15 @@ void releaseSeat(world::IPlayer* player);
 // occupant out (game +0xAC, 1, 1), then takes the new team (PCO +0x90 when +0x9C differs).
 // [CHOSEN] limited to autoController seats: BF2's own spawner does not re-team its vehicles.
 void spawnerTeamChanged(world::IObject* spawned, int team);
+
+// [CHOSEN, not recovered] AIX sirenTemplate. on: the seat's fire arm of that template becomes the
+// active weapon of its input (PIFire, PIAltFire or PIFlareFire, the seat's three weapon slots) and
+// the input is returned, -1 when the seat has none; off: the slot's previous weapon comes back.
+int switchSiren(world::IPlayer* player, const std::string& sirenTemplate, bool on);
+// A wreck repaired back to life: its autoController seats register again.
+void seatsRepaired(world::IObject* root);
+// A human enters the seat: a siren still in place gives its slot back first.
+void restoreSiren(world::IObject* seat);
 
 // The seat, or null once it was destroyed.
 world::IPlayerControlObject* findSeat(unsigned int seatId);

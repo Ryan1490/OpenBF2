@@ -48,6 +48,7 @@
 #include "../AIBotBehaviourPattern/PlanGenerator.h"
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/CommonSingletonServer.h"
+#include "../../../AIInterface/BFKnowledge/BFGameEffector.h"   // [CHOSEN] AIX sirenTemplate
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../../../AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../../AIInterface/BFKnowledge/SoldierPose.h"
@@ -694,15 +695,47 @@ bool Bot::isAutoControllerFlippedOut() const
         return false;
     Information* const equipment = informationManager->getInformation(self->m_currentEquipment);
     IPIPhysical* const physical = equipment ? equipment->getPhysical() : 0;
-    if (!physical || physical->getMaxHealth() <= 0.0f)
+    if (!physical)
         return false;
-    return physical->getHealth() / physical->getMaxHealth() <= ac->flipOutAtHealth;
+    // BF2142 0x10097D60: the share of the object's hit points. IPIPhysicalReal::getHealth already
+    // returns hit points over maximum (dividing again made every seat "flipped out" at full health).
+    return physical->getHealth() <= ac->flipOutAtHealth;
 }
 
 void Bot::startAutoControllerReloadDelay()
 {
     static_cast<BotMain*>(this)->m_autoControllerNoFireUntil =
         static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime() + 5.0;
+}
+
+// [CHOSEN, not recovered] AIX: BF2142 holds PIAltFire for its siren (0x100D8090). With sirenTemplate
+// the game makes the seat's siren fire arm the active weapon of its input first, so the siren sounds
+// even when every fire input already carries a weapon; off gives the slot back. Returns the input.
+int BotMain::holdAutoControllerSiren(bool on)
+{
+    const world::AutoControllerTemplate* const ac = m_autoControllerTemplate;
+    if (!ac)
+        return -1;
+    if (ac->sirenTemplate.empty())
+    {
+        if (on)
+            m_playerInput->setInput(static_cast<io::PlayerInputMap>(ac->sirenInput), 1.0f);
+        return on ? ac->sirenInput : -1;
+    }
+    IAIGameEffector* const effector =
+        static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector);
+    if (!on)
+    {
+        if (m_autoControllerSirenSwapped)
+            effector->setAutoControllerSiren(m_player, ac->sirenTemplate, false);
+        m_autoControllerSirenSwapped = false;
+        return -1;
+    }
+    const int input = effector->setAutoControllerSiren(m_player, ac->sirenTemplate, true);
+    m_autoControllerSirenSwapped = true;
+    if (input >= 0)
+        m_playerInput->setInput(static_cast<io::PlayerInputMap>(input), 1.0f);
+    return input;
 }
 
 void BotMain::updateAutoControllerControls()
@@ -726,6 +759,8 @@ void BotMain::updateAutoControllerControls()
     if (m_autoControllerLastUpdate >= 0.0 && now > m_autoControllerLastUpdate)
         dt = static_cast<float>(now - m_autoControllerLastUpdate);
     m_autoControllerLastUpdate = now;
+    if (now >= m_autoControllerSirenUntil && !isAutoControllerFlippedOut())
+        holdAutoControllerSiren(false);   // [CHOSEN] AIX sirenTemplate: the slot's weapon back
 
     // reloadOnTeamChange: BF2142 0x1009A6A0 keeps the weapons empty until Bot +0x2B8, then reloads.
     // [CHOSEN] here: no fire until then (the AI cannot empty the magazines).
@@ -756,8 +791,8 @@ void BotMain::updateAutoControllerControls()
         // scanningSpeedWhenFlippingOut is not read there; -1 is kept.
         m_playerInput->setInput(io::PIFire, 1.0f);
         m_playerInput->setInput(io::PIAltFire, 1.0f);
-        if (ac->useSiren)   // [CHOSEN] AIX sirenInput: the siren sounds where BF2142's PIAltFire did
-            m_playerInput->setInput(static_cast<io::PlayerInputMap>(ac->sirenInput), 1.0f);
+        if (ac->useSiren)   // [CHOSEN] AIX sirenInput/sirenTemplate: where BF2142's PIAltFire did
+            holdAutoControllerSiren(true);
         if (controls)
             m_playerInput->setInput(controls->getLookHorizontalControl(), -1.0f);
         return;
@@ -788,9 +823,9 @@ void BotMain::updateAutoControllerControls()
         }
         if (now < m_autoControllerSirenUntil)   // [CHOSEN] AIX sirenInput, PIAltFire by default
         {
-            m_playerInput->setInput(static_cast<io::PlayerInputMap>(ac->sirenInput), 1.0f);
+            const int sirenInput = holdAutoControllerSiren(true);
             if (autoControllerLogDue(0x30000u + getBotId(), 1.0))
-                autoControllerAiLog("bot %u siren: input %d held", getBotId(), ac->sirenInput);
+                autoControllerAiLog("bot %u siren: input %d held", getBotId(), sirenInput);
         }
         m_autoControllerScanStarted = false;   // resume the scan from where the seat points
         // reactionTime is the fire trigger's delay (BBPFire2d/3d, AutoControllerFire.h).

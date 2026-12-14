@@ -7,6 +7,8 @@
 #include <map>
 #include <string>
 #include <vector>
+#include <string.h>   // _stricmp - AIX sirenTemplate
+#include "../../IO/Input/PlayerInput.h"   // io::PlayerInputMap - AIX sirenTemplate
 
 #include "../../AI/AIInterface/IAIAutoControllersManager.h"
 #include "../../Core/ClassManager.h"
@@ -139,6 +141,21 @@ void flushPendingSeats()
     pending().clear();
 }
 
+namespace {
+struct SirenSwap
+{
+    WeakPtr<world::IObject> previous;
+    int slot;
+};
+std::map<unsigned int, SirenSwap>& sirens()   // by seat object id
+{
+    static std::map<unsigned int, SirenSwap> table;
+    return table;
+}
+const io::PlayerInputMap kSlotInputs[3] = { io::PIFire, io::PIAltFire, io::PIFlareFire };
+
+}
+
 void resetSeats()
 {
     std::size_t used = 0;
@@ -156,6 +173,35 @@ void resetSeats()
     seats().clear();
     pending().clear();
     deadSeats().clear();
+    sirens().clear();
+}
+
+// [CHOSEN, not recovered] AIX: a wreck repaired back to life (canBeRepairedWhenWreck) gets its
+// autoController seats back. The AI dropped them when they died (no seat: player and bot pooled), so
+// they register again as at spawn and the manager activates them anew. BF2142 has no repairable
+// autoController wreck to copy (its seats are destroyed with the object, AutoControllerDestroyed).
+void seatsRepaired(world::IObject* root)
+{
+    if (!root)
+        return;
+    std::vector<world::IObject*> back;
+    for (std::map<unsigned int, bool>::iterator it = deadSeats().begin(); it != deadSeats().end();)
+    {
+        std::map<unsigned int, WeakPtr<world::IObject> >::iterator seat = seats().find(it->first);
+        world::IObject* const object = seat != seats().end() ? seat->second.get() : 0;
+        if (object && world::getRootParent(object) == root)
+        {
+            back.push_back(object);
+            deadSeats().erase(it++);
+        }
+        else
+            ++it;
+    }
+    for (std::size_t i = 0; i < back.size(); ++i)
+    {
+        world::autoControllerLog("seat %u repaired: registered again", back[i]->getObjectId());
+        registerOne(back[i]);
+    }
 }
 
 void releaseSeat(world::IPlayer* player)
@@ -171,6 +217,70 @@ void releaseSeat(world::IPlayer* player)
     if (player->getVehicle())
         player->setVehicle(0, -1);   // no body to come out in: the exit leaves the seat set
     world::autoControllerLog("seat %u destroyed: player %d out", seatId, player->getId());
+}
+
+namespace {
+world::PlayerControlObject* seatOf(world::IObject* object)
+{
+    if (!object || object->getTemplate()->getClassID() != world::CID_PlayerControlObjectTemplate)
+        return 0;
+    return static_cast<world::PlayerControlObject*>(object);
+}
+}
+
+int switchSiren(world::IPlayer* player, const std::string& sirenTemplate, bool on)
+{
+    world::IObject* const object = player ? player->getVehicle() : 0;
+    world::PlayerControlObject* const seat = seatOf(object);
+    if (!seat || sirenTemplate.empty())
+        return -1;
+    const unsigned int seatId = object->getObjectId();
+    if (!on)
+    {
+        restoreSiren(object);
+        return -1;
+    }
+    for (int slot = 0; slot < 3; ++slot)
+    {
+        std::vector<world::IObject*>* const weapons =
+            static_cast<std::vector<world::IObject*>*>(seat->getWeapons(slot));
+        if (!weapons)
+            continue;
+        for (unsigned int i = 0; i < weapons->size(); ++i)
+        {
+            world::IObject* const weapon = (*weapons)[i];
+            if (!weapon || _stricmp(weapon->getTemplate()->getName().c_str(), sirenTemplate.c_str()) != 0)
+                continue;
+            world::IObject* const active = seat->getActiveWeapon(slot);
+            if (active != weapon)
+            {
+                if (!sirens().count(seatId))
+                {
+                    SirenSwap swap;
+                    swap.previous = active ? active->getWeakPtr() : WeakPtr<world::IObject>();
+                    swap.slot = slot;
+                    sirens()[seatId] = swap;
+                }
+                seat->setActiveWeapon(weapon, slot);
+            }
+            return static_cast<int>(kSlotInputs[slot]);
+        }
+    }
+    world::autoControllerLog("seat %u: no siren fire arm named %s", seatId, sirenTemplate.c_str());
+    return -1;
+}
+
+void restoreSiren(world::IObject* object)
+{
+    world::PlayerControlObject* const seat = seatOf(object);
+    if (!seat)
+        return;
+    std::map<unsigned int, SirenSwap>::iterator it = sirens().find(object->getObjectId());
+    if (it == sirens().end())
+        return;
+    if (world::IObject* const previous = it->second.previous.get())
+        seat->setActiveWeapon(previous, it->second.slot);
+    sirens().erase(it);
 }
 
 void spawnerTeamChanged(world::IObject* spawned, int team)

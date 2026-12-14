@@ -107,6 +107,7 @@ AIX_AC_SETTER(discoverCloakedEnemiesDistance, float)
 AIX_AC_SETTER(flipOutAtHealth, float)
 AIX_AC_SETTER(scanningSpeedWhenFlippingOut, float)
 AIX_AC_SETTER(targetInterestScale, float)   // AIX addition, not in BF2142
+AIX_AC_SETTER(sirenTemplate, std::string)   // AIX addition, not in BF2142
 #undef AIX_AC_SETTER
 // AIX addition, not in BF2142: an input name (PIFlareFire, PIAction...) or its number.
 void consoleSet_sirenInput(std::string name)
@@ -169,6 +170,7 @@ AIX_AC_BIND(flipOutAtHealth, float)
 AIX_AC_BIND(scanningSpeedWhenFlippingOut, float)
 AIX_AC_BIND(targetInterestScale, float)   // AIX addition, not in BF2142
 AIX_AC_BIND(sirenInput, std::string)       // AIX addition, not in BF2142
+AIX_AC_BIND(sirenTemplate, std::string)    // AIX addition, not in BF2142
 #undef AIX_AC_BIND
 
 } // namespace hfe
