@@ -1,4 +1,4 @@
-﻿// [CHOSEN, not recovered] AIX build: the engine half of BF2142's autoControllers.
+// [CHOSEN, not recovered] AIX build: the engine half of BF2142's autoControllers.
 // Addresses are BF2142 1.51 BF2142.exe; the behaviour is recovered there and written for this
 // fork, which BF2 1.50 does not have.
 
