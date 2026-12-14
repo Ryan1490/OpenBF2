@@ -177,25 +177,47 @@ void spawnerTeamChanged(world::IObject* spawned, int team)
 {
     if (!spawned)
         return;
+    // Only objects that carry an autoController seat.
+    bool carries = false;
     for (std::map<unsigned int, WeakPtr<world::IObject> >::iterator it = seats().begin();
          it != seats().end(); ++it)
     {
         world::IObject* const object = it->second.get();
-        if (!object || deadSeats().count(it->first) || world::getRootParent(object) != spawned)
-            continue;
-        world::IPlayerControlObject* const seat = static_cast<world::IPlayerControlObject*>(
-            object->queryInterface(world::IID_IPlayerControlObject));
-        if (!seat)
-            continue;
-        world::IPlayer* const occupant = seat->getOccupingPlayer();
-        if (occupant && !static_cast<Player*>(occupant)->isAutoController())
-            game->exitVehicle(occupant, true, true);
-        else if (occupant)
-            occupant->setTeam(team, false);   // the seat's team follows its occupant (updateTeam)
-        if (seat->getTeam() != team)
-            seat->setTeam(team);
-        world::autoControllerLog("seat %u: spawner team changed to %d", it->first, team);
+        if (object && !deadSeats().count(it->first) && world::getRootParent(object) == spawned)
+            carries = true;
     }
+    if (!carries)
+        return;
+    world::IPlayerControlObject* const root = static_cast<world::IPlayerControlObject*>(
+        spawned->queryInterface(world::IID_IPlayerControlObject));
+    if (!root)
+        return;
+    // BF2142 0x5AE490: a human occupant leaves (game +0xAC, 1, 1), then the object takes the team.
+    // BF2142 keeps one team per vehicle (its getTeam, 0x5C9500); this engine keeps one per seat
+    // and aborts in PlayerControlObject::updateTeam when two occupants of one vehicle differ, so
+    // [CHOSEN] every seat of the vehicle is handled: humans out, autoController occupants and
+    // every seat (and its default team) to the new team.
+    std::map<int, world::IPlayerControlObject*>* const pcos = root->getPcos();
+    std::vector<world::IPlayer*> humans;
+    for (std::map<int, world::IPlayerControlObject*>::iterator it = pcos->begin(); it != pcos->end(); ++it)
+        if (world::IPlayer* const occupant = it->second->getOccupingPlayer())
+        {
+            if (static_cast<Player*>(occupant)->isAutoController())
+                occupant->setTeam(team, false);
+            else
+                humans.push_back(occupant);
+        }
+    for (unsigned int i = 0; i < humans.size(); ++i)
+        game->exitVehicle(humans[i], true, true);
+    for (std::map<int, world::IPlayerControlObject*>::iterator it = pcos->begin(); it != pcos->end(); ++it)
+    {
+        it->second->setDefaultTeam(team);
+        if (it->second->getTeam() != team)
+            it->second->setTeam(team);
+    }
+    world::autoControllerLog("object %s: spawner team changed to %d (%u seats, %u humans out)",
+        spawned->getTemplate()->getName().c_str(), team, static_cast<unsigned int>(pcos->size()),
+        static_cast<unsigned int>(humans.size()));
 }
 
 world::IPlayerControlObject* findSeat(unsigned int seatId)

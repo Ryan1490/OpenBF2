@@ -759,6 +759,13 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
     float bestScore = 0.0f;
 
     Information* const targetInfo = informationManager->getInformation(target);
+    // [CHOSEN] AIX diagnostics: where an autoController's weapon choice stops.
+    const bool acEntryLog = bot->isAutoController() && autoControllerLogDue(0x20000u + bot->getBotId(), 2.0);
+    if (acEntryLog)
+        autoControllerAiLog("bot %u chooseWeapon entry: target %u info %d physical %d armament %d weapons %d active %d",
+            bot->getBotId(), target, targetInfo ? 1 : 0, (targetInfo && targetInfo->getPhysical()) ? 1 : 0,
+            armament ? 1 : 0, armament ? static_cast<int>(armament->getWeapons().size()) : -1,
+            armament ? armament->getActiveWeapon() : -2);
     if (!targetInfo)
         return -1;
     const bool targetIsSoldier = targetInfo->isOfType(ITSoldier);
@@ -777,7 +784,11 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
         const int active = ownArmament->getActiveWeapon();
         WeaponInfo* const activeInfo = WeaponInfoManager::m_instance->getInformation(ownArmament->getWeapon(active));
         if (!activeInfo)
+        {
+            if (acEntryLog)
+                autoControllerAiLog("bot %u chooseWeapon: no information for active weapon %d", bot->getBotId(), active);
             return -1;
+        }
         IWeapon* const activeWeapon = activeInfo->getWeapon();
         if (ownIsSoldier
             && ((bot->getSpawnKit() != 5 && active == 0) || (bot->getSpawnKit() == 5 && active == 5)))

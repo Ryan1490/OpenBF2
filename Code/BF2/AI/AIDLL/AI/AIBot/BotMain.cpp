@@ -787,7 +787,11 @@ void BotMain::updateAutoControllerControls()
             }
         }
         if (now < m_autoControllerSirenUntil)   // [CHOSEN] AIX sirenInput, PIAltFire by default
+        {
             m_playerInput->setInput(static_cast<io::PlayerInputMap>(ac->sirenInput), 1.0f);
+            if (autoControllerLogDue(0x30000u + getBotId(), 1.0))
+                autoControllerAiLog("bot %u siren: input %d held", getBotId(), ac->sirenInput);
+        }
         m_autoControllerScanStarted = false;   // resume the scan from where the seat points
         // reactionTime is the fire trigger's delay (BBPFire2d/3d, AutoControllerFire.h).
         bool hold = false;
