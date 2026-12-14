@@ -776,6 +776,7 @@ if(BF2_LINUX_CLIENT)
         "${BF2_ROOT}/Platform/macOS/HitchTrace.cpp"
         "${BF2_ROOT}/Platform/macOS/Warmup.cpp")
 endif()
+option(OPENBF2_INSTRUMENTATION "Local Windows x64 client diagnostics (Ryan1490/OpenBF2#1)" OFF)
 add_library(bf2_client_objects OBJECT EXCLUDE_FROM_ALL
     ${bf2_client_sources}
     ${bf2_engine_headers}
@@ -1635,6 +1636,16 @@ add_executable(bf2_client EXCLUDE_FROM_ALL
     $<TARGET_OBJECTS:bf2_gamespy_cdkeyc_objects>
     $<TARGET_OBJECTS:bf2_gamespy_voice_objects>
 )
+# [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/1
+if(OPENBF2_INSTRUMENTATION AND WIN32 AND BF2_BUILD_X64)
+    add_library(obf2_monitor STATIC EXCLUDE_FROM_ALL Code/Instrumentation/Producer.cpp)
+    target_compile_definitions(obf2_monitor PUBLIC OPENBF2_INSTRUMENTATION=1)
+    target_compile_features(obf2_monitor PRIVATE cxx_std_14)
+    target_compile_definitions(bf2_client_objects PRIVATE OPENBF2_INSTRUMENTATION=1)
+    target_link_libraries(bf2_client PRIVATE obf2_monitor)
+    add_executable(obf2_monitor_probe EXCLUDE_FROM_ALL Code/Tests/monitor_probe.cpp)
+    target_link_libraries(obf2_monitor_probe PRIVATE obf2_monitor)
+endif()
 set_target_properties(bf2_client PROPERTIES
     LINKER_LANGUAGE CXX
     WIN32_EXECUTABLE TRUE

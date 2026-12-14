@@ -1,0 +1,318 @@
+// [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/1
+// Windows x64, .NET Framework 4.8. No external runtime packages.
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.IO.MemoryMappedFiles;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Text;
+using System.Text.RegularExpressions;
+
+sealed class Settings {
+    public bool Enabled, Hud=true, Frames=true, Hotkey=true, ProcessStats=true, Logs=true;
+    public int History=30, After=5;
+
+    public static Settings Read(string path) {
+        Settings s=new Settings();
+        foreach(string raw in File.ReadLines(path)) {
+            string line=raw.Trim();
+            if(line=="" || line.StartsWith("#") || line.StartsWith("rem ",StringComparison.OrdinalIgnoreCase)) continue;
+            string[] a=Regex.Split(line,@"\s+");
+            int n;
+            if(a.Length!=2 || !int.TryParse(a[1],out n)) throw new FormatException("Ligne invalide : "+line);
+            if(a[0]=="diagnostics.historySeconds" && n>=5 && n<=300) { s.History=n; continue; }
+            if(a[0]=="diagnostics.afterSeconds" && n>=0 && n<=30) { s.After=n; continue; }
+            if(n!=0 && n!=1) throw new FormatException("Valeur hors limites : "+line);
+            switch(a[0]) {
+                case "diagnostics.enabled": s.Enabled=n==1; break;
+                case "diagnostics.hud": s.Hud=n==1; break;
+                case "diagnostics.frames": s.Frames=n==1; break;
+                case "diagnostics.hotkey": s.Hotkey=n==1; break;
+                case "diagnostics.process": s.ProcessStats=n==1; break;
+                case "diagnostics.logs": s.Logs=n==1; break;
+                default: throw new FormatException("Option inconnue : "+a[0]);
+            }
+        }
+        return s;
+    }
+}
+
+struct Row {
+    public double T;
+    public uint Frame, Kind, Flags;
+    public double Value;
+}
+
+sealed class History {
+    const int Capacity=8192, Limit=200000;
+    readonly Queue<Row> rows=new Queue<Row>();
+    Row priorHealth, priorHit;
+    readonly long origin=Stopwatch.GetTimestamp();
+    long next=1, overwritten, invalid, trimmed, busy;
+    public double Now { get { return (Stopwatch.GetTimestamp()-origin)/(double)Stopwatch.Frequency; } }
+    public long Received { get { return next-1-overwritten-invalid; } }
+    public void Add(Row row) {
+        if(rows.Count>=Limit) { Remember(rows.Dequeue()); trimmed++; }
+        rows.Enqueue(row);
+    }
+    public void Local(uint kind,double value) { Add(new Row {T=Now,Kind=kind,Value=value}); }
+    void Remember(Row row) {
+        if(row.Kind==4) { priorHealth=new Row(); priorHit=new Row(); }
+        if(row.Kind==2) priorHealth=row;
+        if(row.Kind==3) priorHit=row;
+    }
+    public void Trim(double since) {
+        while(rows.Count>0 && rows.Peek().T<since) Remember(rows.Dequeue());
+    }
+
+    public void Drain(MemoryMappedViewAccessor view) {
+        long end=view.ReadInt64(16);
+        Thread.MemoryBarrier();
+        busy=view.ReadInt64(24);
+        if(end-next>=Capacity) {
+            overwritten+=end-next+1-Capacity;
+            next=end+1-Capacity;
+        }
+        for(; next<=end; ++next) {
+            long offset=32+((next-1)%Capacity)*32;
+            if(view.ReadInt64(offset)!=next) { overwritten++; continue; }
+            Thread.MemoryBarrier();
+            Row r=new Row {
+                T=(view.ReadInt64(offset+8)-origin)/(double)Stopwatch.Frequency,
+                Frame=view.ReadUInt32(offset+16), Kind=view.ReadUInt32(offset+20),
+                Value=view.ReadSingle(offset+24), Flags=view.ReadUInt32(offset+28)
+            };
+            Thread.MemoryBarrier();
+            if(view.ReadInt64(offset)!=next) { overwritten++; continue; }
+            if(r.Kind<1 || r.Kind>5 || r.T<0 || Double.IsNaN(r.Value) || Double.IsInfinity(r.Value)) { invalid++; continue; }
+            Add(r);
+        }
+    }
+
+    static string Flag(bool b) { return b?"true":"false"; }
+    static string Number(double n) { return n.ToString("0.######",CultureInfo.InvariantCulture); }
+    static void Write(ZipArchive z,string name,string text) {
+        using(var file=new StreamWriter(z.CreateEntry(name,CompressionLevel.Fastest).Open(),new UTF8Encoding(false)))
+            file.Write(text);
+    }
+    public void Save(string dir,string source,string reason,int code,double since,string build) {
+        Trim(since);
+        Directory.CreateDirectory(dir);
+        string id=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-"+Guid.NewGuid().ToString("N").Substring(0,8);
+        string dest=Path.Combine(dir,"OpenBF2-"+id+".zip");
+        var events=new StringBuilder();
+        var frames=new StringBuilder("t,f,interval_ms\n");
+        var process=new StringBuilder("t,working_set_mib,cpu_percent\n");
+        double last=-1, first=-1, peak=0, slowest=0;
+        int count=0, changes=0, markers=0;
+        // Include the last known HUD state even when no signal changed in this window.
+        if(priorHealth.Kind==2)
+            events.AppendLine("{\"t\":"+Number(since)+",\"f\":null,\"c\":\"hud\",\"e\":\"initial_health\",\"ratio\":"+Number(priorHealth.Value)+",\"blink\":"+Flag((priorHealth.Flags&1)!=0)+",\"killed\":"+Flag((priorHealth.Flags&2)!=0)+"}");
+        if(priorHit.Kind==3)
+            events.AppendLine("{\"t\":"+Number(since)+",\"f\":null,\"c\":\"hud\",\"e\":\"initial_hit\",\"visible\":"+Flag(priorHit.Flags!=0)+"}");
+        foreach(Row r in rows) {
+            if(r.T<since) continue;
+            string t=Number(r.T);
+            if(r.Kind==1) {
+                double dt=last<0?0:1000*(r.T-last);
+                frames.AppendLine(t+","+r.Frame+","+(last<0?"":Number(dt)));
+                if(first<0) first=r.T;
+                slowest=Math.Max(slowest,dt);
+                last=r.T;
+                count++;
+                continue;
+            }
+            if(r.Kind==6) {
+                process.AppendLine(t+","+Number(r.Value)+","+Number(r.Flags/100.0));
+                peak=Math.Max(peak,r.Value);
+                continue;
+            }
+            string cat="hud", name="", fields="";
+            switch(r.Kind) {
+                case 2: name="health"; fields=",\"ratio\":"+Number(r.Value)+",\"blink\":"+Flag((r.Flags&1)!=0)+",\"killed\":"+Flag((r.Flags&2)!=0); break;
+                case 3: name="hit"; fields=",\"visible\":"+Flag(r.Flags!=0); break;
+                case 4: name="spawn"; break;
+                case 5: name="death"; break;
+                case 7: cat="monitor"; name="marker"; markers++; break;
+                case 8: cat="engine"; name="assertion"; break;
+                case 9: cat="engine"; name="crash"; break;
+                case 10: cat="engine"; name="warning"; break;
+                case 11: cat="engine"; name="error"; break;
+            }
+            if(cat=="hud") changes++;
+            events.AppendLine("{\"t\":"+t+",\"f\":"+(cat=="hud"?r.Frame.ToString():"null")+",\"c\":\""+cat+"\",\"e\":\""+name+"\""+fields+"}");
+        }
+        string fps=last>first?Number((count-1)/(last-first)):"n/a";
+        using(var fs=new FileStream(dest+".part",FileMode.CreateNew,FileAccess.Write))
+        using(var z=new ZipArchive(fs,ZipArchiveMode.Create)) {
+            Write(z,"manifest.json","{\"schema\":1,\"source\":\""+source+"\",\"reason\":\""+reason+"\",\"utc\":\""+DateTime.UtcNow.ToString("o")+"\",\"build\":\""+build+"\",\"exitCode\":"+(reason=="exit"?code.ToString():"null")+
+                ",\"start\":"+Number(Math.Max(0,since))+",\"end\":"+Number(Now)+",\"frames\":"+count+",\"hudEvents\":"+changes+",\"received\":"+Received+",\"overwritten\":"+overwritten+",\"busyDrops\":"+busy+",\"invalid\":"+invalid+",\"capacityDrops\":"+trimmed+"}");
+            Write(z,"events.jsonl",events.ToString());
+            Write(z,"frames.csv",frames.ToString());
+            Write(z,"process.csv",process.ToString());
+            Write(z,"summary.md","# OpenBF2 Monitor · "+source+"\n\n- Version "+build+"\n- Motif "+reason+"\n- Marqueurs "+markers+
+                "\n- Rendus "+count+" ("+fps+" i/s), intervalle maximal "+Number(slowest)+" ms\n- Événements HUD "+changes+
+                "\n- Mémoire résidente maximale échantillonnée "+Number(peak)+" Mio\n- Pertes de session "+(overwritten+busy+invalid+trimmed)+
+                "\n\nTemps en secondes depuis le démarrage du collecteur. Les numéros d’image comptent les rendus réussis. Les journaux sont datés à la lecture.\n"+
+                (Received==0?"\nAucune donnée moteur reçue. Vérifier la compilation et les catégories activées.\n":""));
+        }
+        File.Move(dest+".part",dest);
+        Console.WriteLine("Archive : "+dest);
+    }
+}
+
+// Only emit fixed categories. Never copy free text, paths or player identifiers.
+sealed class LogTail {
+    readonly string path;
+    long pos;
+    DateTime created;
+    string pending="";
+    public LogTail(string file) {
+        path=file;
+        var info=new FileInfo(file);
+        if(info.Exists) { pos=info.Length; created=info.CreationTimeUtc; }
+    }
+    public void Read(History history) {
+        try {
+            var info=new FileInfo(path);
+            if(!info.Exists) return;
+            if(info.CreationTimeUtc!=created || info.Length<pos) { pos=0; pending=""; created=info.CreationTimeUtc; }
+            if(info.Length==pos) return;
+            using(var fs=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)) {
+                if(fs.Length-pos>65536) { pos=fs.Length-65536; pending=""; }
+                fs.Position=pos;
+                byte[] data=new byte[65536];
+                int n=fs.Read(data,0,data.Length);
+                pos=fs.Position;
+                string[] lines=(pending+Encoding.ASCII.GetString(data,0,n)).Split('\n');
+                pending=lines[lines.Length-1];
+                if(pending.Length>4096) pending="";
+                for(int i=0;i<lines.Length-1;i++) {
+                    string line=lines[i].Trim();
+                    if(line.Contains("[CRASH]")) history.Local(9,0);
+                    else if(line.Contains("Debug assertion failed")) history.Local(8,0);
+                    else if(line.StartsWith("WARNING",StringComparison.OrdinalIgnoreCase)) history.Local(10,0);
+                    else if(line.StartsWith("ERROR",StringComparison.OrdinalIgnoreCase) || line.StartsWith("FATAL ERROR")) history.Local(11,0);
+                }
+            }
+        } catch(IOException) {} catch(UnauthorizedAccessException) {}
+    }
+}
+
+static class MonitorApp {
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint process);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    static bool Marker(int pid) {
+        uint fg;
+        GetWindowThreadProcessId(GetForegroundWindow(),out fg);
+        return fg==pid && GetAsyncKeyState(0x79)<0;
+    }
+
+    static int Run(string[] args) {
+        string home=AppDomain.CurrentDomain.BaseDirectory;
+        string config=Path.Combine(home,"Diagnostics.con"), exe=null, data=null, mod="Aix_Extended", mode="normal";
+        bool probe=false, windowed=false;
+        for(int i=0;i<args.Length;i++) {
+            switch(args[i]) {
+                case "--config": config=Path.GetFullPath(args[++i]); break;
+                case "--game": exe=Path.GetFullPath(args[++i]); break;
+                case "--data": data=Path.GetFullPath(args[++i]); break;
+                case "--mod": mod=args[++i]; break;
+                case "--windowed": windowed=true; break;
+                case "--probe": probe=true; exe=Path.GetFullPath(args[++i]); mode=args[++i]; break;
+                default: throw new ArgumentException("Argument inconnu : "+args[i]);
+            }
+        }
+        if(!File.Exists(exe) || !String.Equals(Path.GetFileName(exe),probe?"obf2_monitor_probe.exe":"BF2.exe",StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Utilisation : Monitor.exe --game <BF2.exe> --data <dossier> [--mod Aix_Extended] [--windowed]");
+        if(probe) data=Path.GetDirectoryName(exe);
+        if(!Directory.Exists(data) || !Regex.IsMatch(mod,@"^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$")) throw new ArgumentException("Dossier ou mod invalide.");
+        if(!probe && !Directory.Exists(Path.Combine(data,"mods",mod))) throw new ArgumentException("Mod introuvable.");
+        Settings cfg=Settings.Read(config);
+        var start=new ProcessStartInfo(exe,probe?(mode=="burst"?"burst":""):"+modPath mods/"+mod+(windowed?" +fullscreen 0 +szx 1920 +szy 1080":""));
+        start.WorkingDirectory=data;
+        start.UseShellExecute=false;
+        start.EnvironmentVariables.Remove("OBF2_MONITOR");
+        if(!cfg.Enabled) {
+            Console.WriteLine("Diagnostic désactivé.");
+            using(var game=Process.Start(start)) { if(probe) game.WaitForExit(); }
+            return 0;
+        }
+        string output=Path.Combine(Path.GetDirectoryName(config),"sessions");
+        Directory.CreateDirectory(output);
+        string build="unknown";
+        if(!probe) {
+            using(var sha=System.Security.Cryptography.SHA256.Create())
+            using(var input=File.OpenRead(exe))
+                build=BitConverter.ToString(sha.ComputeHash(input)).Replace("-","");
+        }
+        string key=@"Local\OpenBF2Monitor-"+Guid.NewGuid().ToString("N");
+        using(var mapping=MemoryMappedFile.CreateNew(key,32+8192*32,MemoryMappedFileAccess.ReadWrite))
+        using(var view=mapping.CreateViewAccessor()) {
+            view.Write(0,0x314d424f); view.Write(4,1); view.Write(8,8192);
+            view.Write(12,(cfg.Frames?1:0)|(cfg.Hud?2:0));
+            start.EnvironmentVariables["OBF2_MONITOR"]=key;
+            var logs=new List<LogTail>();
+            if(cfg.Logs && !probe) foreach(string f in new[]{"OpenBF2Client.log","RendDX9Rebuilt.log"})
+                logs.Add(new LogTail(Path.Combine(data,f)));
+            var history=new History();
+            using(var game=Process.Start(start)) {
+                Console.WriteLine("Suivi du processus "+game.Id+(cfg.Hotkey?" · F10 pour marquer un incident":""));
+                double lastSample=0, lastCpu=0, due=-1, begin=0, status=0;
+                bool pressed=false;
+                if(probe && mode=="burst") game.WaitForExit();
+                while(!game.HasExited) {
+                    history.Drain(view);
+                    double now=history.Now;
+                    history.Trim(due<0?now-cfg.History:begin);
+                    if(now-lastSample>=1) {
+                        if(cfg.ProcessStats) {
+                            try {
+                                game.Refresh();
+                                double cpu=game.TotalProcessorTime.TotalSeconds;
+                                double rate=Math.Max(0,(cpu-lastCpu)/(now-lastSample)/Environment.ProcessorCount);
+                                history.Add(new Row {T=now,Kind=6,Value=game.WorkingSet64/1048576.0,Flags=(uint)Math.Round(rate*10000)});
+                                lastCpu=cpu;
+                            } catch(InvalidOperationException) {} catch(System.ComponentModel.Win32Exception) {}
+                        }
+                        foreach(var log in logs) log.Read(history);
+                        lastSample=now;
+                    }
+                    if(now-status>=5) {
+                        Console.WriteLine("{0:F0} s · {1} événements moteur reçus",now,history.Received);
+                        status=now;
+                    }
+                    bool down=probe ? mode=="marker" && now>=0.3 : cfg.Hotkey && Marker(game.Id);
+                    if(down && !pressed && due<0) {
+                        history.Local(7,0); due=now+cfg.After; begin=now-cfg.History;
+                        Console.WriteLine("Incident marqué.");
+                    }
+                    pressed=down;
+                    if(due>=0 && now>=due) {
+                        try { history.Save(output,"game","marker",0,begin,build); }
+                        catch(IOException err) { Console.Error.WriteLine(err.Message); }
+                        catch(UnauthorizedAccessException err) { Console.Error.WriteLine(err.Message); }
+                        due=-1;
+                    }
+                    game.WaitForExit(40);
+                }
+                history.Drain(view);
+                foreach(var log in logs) log.Read(history);
+                history.Save(output,probe?"probe":"game","exit",game.ExitCode,due>=0?begin:history.Now-cfg.History,build);
+                return game.ExitCode;
+            }
+        }
+    }
+
+    static int Main(string[] args) {
+        try {
+            Thread.CurrentThread.CurrentCulture=CultureInfo.InvariantCulture;
+            return Run(args);
+        } catch(Exception err) { Console.Error.WriteLine(err.Message); return 1; }
+    }
+}
