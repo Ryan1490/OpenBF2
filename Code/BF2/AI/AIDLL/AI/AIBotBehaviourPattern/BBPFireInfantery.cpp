@@ -989,7 +989,8 @@ BotScript* BBPFireInfantery::createPlan(Bot* bot)
     next.m_int10 = bot->isFireAllowed() ? next.m_int10 : 1;
     if (!redecide)
     {
-        bot->getSquadMember()->clearRequestAction();
+        if (bot->getSquadMember())   // [CHOSEN] AIX: an autoController has no squad member
+            bot->getSquadMember()->clearRequestAction();
         next.m_arrivalRadius = selfPhysical->getRadius() + 2.0f;
         m_firingStates[id] = next;
         return createPlanInternal(bot, targetIsLodBot);

@@ -158,7 +158,7 @@ void infanteryControlThrottle(Bot* bot, io::PlayerInput* input, IPIControlInfo*,
         bot->requestSoldierPose(SPCrouching, true);
         return;
     }
-    const float squadSpeed = bot->getSquadMember()->getMaxSpeed();   // 0x2CB5D1
+    const float squadSpeed = bot->getSquadMember() ? bot->getSquadMember()->getMaxSpeed() : 0.0f;   // 0x2CB5D1   // [CHOSEN] AIX: autoController, no squad member
     if (sprint)
     {
 #if !defined(_MSC_VER)
