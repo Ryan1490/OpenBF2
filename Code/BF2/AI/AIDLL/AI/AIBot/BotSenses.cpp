@@ -38,6 +38,7 @@
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIUtils/DebugRendering/AIRenderUtil.h"
 #include "../Main/IBotManager.h"
+#include "../../../AIInterface/AutoControllerTemplate.h"   // [CHOSEN] AIX autoControllers
 
 namespace dice {
 namespace hfe {
@@ -334,8 +335,19 @@ void BotSenses::see(const double& slice)
     }
     IAIPlayer* const player = m_bot->getPlayer();
     player->getFieldOfView();
-    const float viewDistance = player->getViewDistance();
-    m_frustum->setPerspective(tweak_frustumUpdateAngle[m_viewMode][0].angle, 1.0f, 0.01f, viewDistance, camera);
+    float viewDistance = player->getViewDistance();
+    float frustumAngle = tweak_frustumUpdateAngle[m_viewMode][0].angle;
+    // [CHOSEN, not recovered] AIX build: BF2142's sight (0x100ed700) takes an autoController's
+    // range from viewDistance (template +0x10) and its field from fov (+0xC, degrees), and has no
+    // "close and in front" fallback outside the frustum.
+    const world::AutoControllerTemplate* const autoController =
+        m_bot->isAutoController() ? m_bot->getAutoControllerTemplate() : 0;
+    if (autoController)
+    {
+        viewDistance = autoController->viewDistance;
+        frustumAngle = autoController->fov * 0.017453292f;
+    }
+    m_frustum->setPerspective(frustumAngle, 1.0f, 0.01f, viewDistance, camera);
 
     IAIObjectEnvironment* const environment =
         static_cast<IAIObjectEnvironment*>(CommonSingletonServer::m_iaiObjectEnvironment);
@@ -360,7 +372,7 @@ void BotSenses::see(const double& slice)
             Information* const information = informationManager->getInformation(object->getInformation(m_bot->getSide()));
             const float radius = object->getBoundingRadius();
             bool take = m_frustum->inside(object->getPosition(), radius);
-            if (!take)
+            if (!take && !autoController)
             {
                 if (!equipment->isOfType(ITSoldier)
                     && (!information || information->isOfType(ITSoldier)))
@@ -1534,6 +1546,11 @@ void BotSenses::updateSeeing(const double& slice)
                 const bool canEngage = armament && lost->isOfType(ITAir) && 0 < armament->isAntiAircraft();
                 if (60.0 < unseen || !primary || (!own->getMobile() && 5.0 < unseen)
                     || (canEngage && 5.0 < unseen) || (m_bot->getIsGoingForFlag() && 5.0 < unseen))
+                    forget = true;
+                // [CHOSEN, not recovered] AIX build: BF2142's target memory (0x100ee430) forgets an
+                // autoController's target after targetLostTimeout (template +0x1C).
+                if (m_bot->isAutoController() && m_bot->getAutoControllerTemplate()
+                    && unseen > m_bot->getAutoControllerTemplate()->targetLostTimeout)
                     forget = true;
             }
             if (render)
