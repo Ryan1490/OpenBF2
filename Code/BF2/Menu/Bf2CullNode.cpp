@@ -12,9 +12,14 @@
 #include "../External/BFMeme/Data.h"
 #include "../External/BFMeme/TypeDescriptor.h"
 #include <cstring>
+#include <map>
 #include <new>
 namespace dice { namespace meme {
 namespace {
+// [CHOSEN, not recovered] Damage overlays end at respawn (docs/retail-fixes.md).
+// Non-owning HUD-thread bindings. Keep the serialized node and its native layout intact.
+std::map<Bf2CullNode*, const hfe::HudInformationLayer*> damageFades;
+
 // [INFERRED] concrete descriptor name. A233F4 is independent loader-zeroed
 // storage; object construction/destruction does not adjust this counter.
 int bf2CullNodeInstances;
@@ -131,6 +136,7 @@ Bf2CullNode::Bf2CullNode(const char* name, Data* data) : m_name(nullptr)
 }
 Bf2CullNode::~Bf2CullNode()
 {
+    damageFades.erase(this);
     ::operator delete(m_name);
     m_name = nullptr;
     // Successor and Data remain borrowed, without counter changes or unlinking.
@@ -161,6 +167,21 @@ bool Bf2CullNode::setName(const char* name)
 }
 bool Bf2CullNode::slot_0x24() { return true; }
 Data* Bf2CullNode::getDataForHud() { return m_data; }
+
+void Bf2CullNode::bindDamageFade(const hfe::HudInformationLayer* owner)
+{
+    if (owner) damageFades[this] = owner;
+    else damageFades.erase(this);
+}
+
+void Bf2CullNode::clearDamageFades(const hfe::HudInformationLayer* owner)
+{
+    for (const auto& entry : damageFades) {
+        if (entry.second == owner)
+            entry.first->m_fade = 0.0f;
+    }
+}
+
 // BF2.exe 0x007CDFC0
 bool Bf2CullNode::setDataForHud(Data* data)
 { m_data = data; return true; }

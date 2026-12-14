@@ -208,6 +208,33 @@ static HudInformationLayer* information;
 static int guiIndex;
 static bool showFlag;
 
+// Scaffolding: model a hidden HUD with one second of its five-second fade left.
+struct DamageFadeProbe : Bf2CullNode {
+    explicit DamageFadeProbe(Data* data) : Bf2CullNode("SelCullNode", data) {
+        m_outTime = 5.0f;
+        m_fade = 0.2f;
+    }
+    float fade() const { return m_fade; }
+};
+
+static void damageFadeCases()
+{
+    static bool hit = false, blink = false;
+    information->registerBool("HitDirectionShow", &hit);
+    information->registerBool("PlayerHealthBlink", &blink);
+    for (const char* signal : {"HitDirectionShow", "PlayerHealthBlink", "FixtureShowFlag"}) {
+        Harness harness;
+        BoolRefData input(&hit, nullptr);
+        DamageFadeProbe overlay(&input);
+        CHECK(harness.registry.insert(nullptr, &overlay, nullptr));
+        CHECK(harness.builder.setNodeShowVariable(signal));
+        CHECK(overlay.fade() == 0.2f);
+        Bf2CullNode::clearDamageFades(information);
+        CHECK(overlay.fade() == (std::strcmp(signal, "FixtureShowFlag") ? 0.0f : 0.2f));
+        CHECK(harness.system.eraseObject(&overlay));
+    }
+}
+
 static void commandCases()
 {
     {   // equal on a registered int builds IntData == IntRefData under a cull node.
@@ -364,6 +391,7 @@ int main(int argc, char** argv)
     intRefDataCases();
     logicalDataCases();
     commandCases();
+    damageFadeCases();
     std::printf("HUD logic cull %d/%d checks passed\n", checks - failures, checks);
     return failures ? 1 : 0;
 }

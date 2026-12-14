@@ -9,6 +9,7 @@
 #include "../Core/Ids.h"
 #include "../Math/Math.h"
 #include "../Menu/BF2HudManager.h"
+#include "../Menu/Bf2CullNode.h"
 #include "../Menu/Bf2MenuMapNode.h"
 #include "../Menu/HudAmmo.h"
 #include "../Menu/HudVehicleInformation.h"
@@ -1363,6 +1364,16 @@ const wchar_t** HudInformationLayer::getWideStringByName(const std::string& name
 void HudInformationLayer::handleEvent(EventCategory category, unsigned int id, EventNode* node, void* data)
 {
     if (category == ECHud) handleHudEvent(id, node, data);
+    // [CHOSEN, not recovered] Damage overlays end at respawn (docs/retail-fixes.md).
+    // A hidden HUD can suspend the fade while the player is dead.
+    if (category == ECGame && id == 6 && data && world::playerManager) {
+        auto* local = world::playerManager->getLocalHumanPlayer();
+        if (local && local->getId() == static_cast<world::IPlayer*>(data)->getId()) {
+            m_state.HitDirectionShow = false;
+            m_state.field19c = m_state.field1a4;
+            meme::Bf2CullNode::clearDamageFades(this);
+        }
+    }
 }
 // These are recovered false bodies, not success/failure scaffolding. Only their
 // source names are unresolved; the PE contains no parameter cleanup at either slot.
