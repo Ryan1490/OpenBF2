@@ -1,4 +1,4 @@
-# OpenBF2 Monitor v4.1
+# OpenBF2 Monitor v5
 
 Windows x64, .NET Framework 4.8. [Design discussion](https://github.com/Ryan1490/OpenBF2/issues/1).
 The ordinary build excludes instrumentation. Video is optional. No network service or audio recording.
@@ -29,10 +29,45 @@ When disabled, the launcher starts the game and exits without creating the chann
 Keep the console open while collecting. Stop by closing the game normally. Closing only the collector
 discards unsaved history. The game never waits for the reader.
 
+## Registry profiles (5.0)
+
+Enable diagnostics.enabled, diagnostics.hud and diagnostics.watchEnabled locally.
+Use diagnostics.catalog 1 to discover numeric and boolean bindings without sampling
+their values. A selection also enables discovery. Text bindings are excluded.
+Append the following to Diagnostics.con or pass a separate file with
+`--profile HitDirection.con`. Only these five directives are accepted in a profile.
+It replaces the local variable list for this launch and cannot enable the recorder,
+MCP, video or a locally disabled HUD. Share the profile alone.
+
+```text
+diagnostics.catalog 1
+diagnostics.watchHz 60
+diagnostics.changesOnly 1
+diagnostics.watchHUD PlayerAngle
+diagnostics.watchHUD HitDirectionAngle
+diagnostics.watchHUD HitDirectionShow
+diagnostics.watch player.hitFromDirection
+```
+
+Up to 16 distinct case-sensitive names, 63 ASCII identifier characters including
+dots. Rates 1–120 Hz are upper bounds limited by HUD updates with a local player.
+Changes-only compares exact values at sample time. Shorter transitions can be missed.
+Names resolve against the active registry when its owner or size changes. The
+collector never receives an address. The player bearing is a separate explicit
+adapter in radians. Other private C++ values require a new adapter.
+
+F10 includes variables.csv (catalog, type, selection, unknown requests) and
+watch.csv (session time, frame, qualified name, value, initial). A carried value
+at the window boundary has initial=1 and an empty frame. This is the HUD update
+sample, not a guarantee of the final pixel or the original damage source.
+Use the existing camera, control, visibility, bots and events streams alongside it.
+Monitoring a large number of rapidly changing values increases ring pressure.
+Check the manifest drop counts. Use diagnostics.watchEnabled 0 to disable the registry.
+
 ## Video and focus
 
 Use the x64 VS 2022 shell and Windows SDK 10.0.26100 for the optional video helper.
-Use the matching v4.1 instrumented client. Enable both diagnostics.enabled and
+Use the matching v5 instrumented client. Enable both diagnostics.enabled and
 diagnostics.video.enabled in Diagnostics.con. Capture.exe targets the foreground BF2 window
 of the launched process through Windows Graphics Capture. No desktop fallback. On focus loss
 capture stops and the last picture may remain visible in playback until the game returns.
@@ -165,6 +200,14 @@ behaviour_age_ms. IDs may be reused and this cannot reveal remote server decisio
 
 ## Local MCP reader
 
+V5 adds list_variables(id, prefix?, offset?), watch(id, variable) and
+get_history(id, variable, start, end, offset?, limit?). Use the exact name,
+for example hud.PlayerAngle. watch returns status and a suggested configuration
+line only. get_history filters watch.csv before pagination. read_window also
+supports the watch stream. Older captures remain readable via their original
+streams and do not have a registry. For the registry tests use the watch case
+ZIP as MONITOR_FIXTURE and set MONITOR_WATCH=1.
+
 Set diagnostics.mcp and diagnostics.enabled to 1. Register MonitorMcp.exe as a stdio
 server in your assistant using its absolute path. It reads Diagnostics.con and sessions
 beside the executable. It checks both switches on every request. Restart the server
@@ -196,7 +239,11 @@ Kind 22 carries bot samples. Use the matching collector, client and AI module.
 int64 sequence and QPC ticks, uint32 completed frames and kind, float32 value, uint32 flags.
 Kinds 1–5 represent frame, health (bits 0 blink and 1 killed), hit visibility, spawn and death.
 The extension contains 16 floats and a 32-byte name for kinds 14–17 (camera, grid, vehicle,
-omissions). Ignore it for other kinds. Older clients and readers reject the changed layout.
+omissions). With mask bit 512 the launcher passes the sampling parameters and bounded
+name list to the child via OBF2_HUD_WATCH. Kinds 27–30 use the first 64 extension
+bytes for a zero-terminated ASCII key. Kind 27 flags are 1 bool, 2 int or 3 float.
+Kinds 28 and 29 carry the boolean or signed integer bits in flags, kind 30 uses
+the float value. The record size is unchanged. Use a matching V5 collector and client.
 The writer marks a slot negative, fills it, then publishes a positive sequence. The reader checks
 the sequence before and after the copy. A concurrent writer drops its event rather than waiting.
 The local history also caps at 200,000 rows. Export is synchronous in the separate collector;

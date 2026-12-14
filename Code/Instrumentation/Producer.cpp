@@ -1,5 +1,9 @@
 // [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/1
 #include "Hooks.h"
+#include "HudWatch.h"
+#include <cmath>
+#include <cstring>
+#include <cstdlib>
 #include <windows.h>
 #include <cwchar>
 #include <cstddef>
@@ -48,7 +52,7 @@ struct Writer {
             return;
         }
         page = p;
-        mask = p->mask & 511u;
+        mask = p->mask & 1023u;
     }
     ~Writer() { if (page) UnmapViewOfFile(page); }
 };
@@ -81,11 +85,11 @@ static void publish(unsigned kind, float value, unsigned flags, const Visibility
         LARGE_INTEGER now;
         QueryPerformanceCounter(&now);
         s.ticks = now.QuadPart;
-        s.frame = w.number + (detail ? 1u : 0u);
+        s.frame = w.number + (detail && kind<27 ? 1u : 0u);
         s.kind = kind;
         s.value = value;
         s.flags = flags;
-        if (detail) s.visibility = *detail;
+        if (detail) std::memcpy(&s.visibility,detail,sizeof(s.visibility));
         InterlockedExchange64(&s.stamp, id);
         InterlockedExchange64(&w.page->published, id);
     }
@@ -93,6 +97,117 @@ static void publish(unsigned kind, float value, unsigned flags, const Visibility
 }
 
 void emit(unsigned kind, float value, unsigned flags) noexcept { publish(kind,value,flags,nullptr); }
+
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#1. No pointer to a HUD value survives a call.
+namespace {
+struct Selection {
+    char name[64];
+    int id;
+    unsigned type, previous;
+    bool seen;
+};
+struct Registry {
+    const void* owner;
+    size_t count;
+    LONG64 next, interval;
+    bool changes;
+    Selection slots[16];
+};
+Registry registry{};
+
+bool validKey(const std::string& key) {
+    if (key.empty() || key.size()>63) return false;
+    for (char c : key)
+        if (!(c>='a' && c<='z') && !(c>='A' && c<='Z') &&
+            !(c>='0' && c<='9') && c!='_' && c!='.') return false;
+    return true;
+}
+void describe(const char* key, int id, unsigned type) {
+    Visibility payload{};
+    std::memcpy(&payload, key, std::strlen(key));
+    publish(27,0,type,&payload);
+    for (auto& s : registry.slots)
+        if (!std::strcmp(s.name,key)) { s.id=id; s.type=type; }
+}
+void configure(const void* owner, size_t count) {
+    registry = {};
+    registry.owner=owner;
+    registry.count=count;
+    char config[1100]{};
+    const DWORD n=GetEnvironmentVariableA("OBF2_HUD_WATCH",config,sizeof(config));
+    if (!n || n>=sizeof(config)) return;
+    char* context=nullptr;
+    auto* token=strtok_s(config,",",&context);
+    if (!token) return;
+    const auto hz=std::strtoul(token,nullptr,10);
+    if (!hz || hz>120) return;
+    LARGE_INTEGER frequency;
+    QueryPerformanceFrequency(&frequency);
+    registry.interval=(frequency.QuadPart+hz-1)/hz;
+    token=strtok_s(nullptr,",",&context);
+    if (!token) return;
+    registry.changes=*token=='1';
+    for (auto& s : registry.slots) {
+        token=strtok_s(nullptr,",",&context);
+        if (!token) break;
+        if (std::strlen(token)<sizeof(s.name)) strcpy_s(s.name,token);
+    }
+}
+}
+void forgetHud(const void* owner) noexcept {
+    if (registry.owner==owner) registry={};
+}
+void watchHud(const void* owner, const std::map<std::string,int>& names,
+              const std::map<int,bool*>& booleans, const std::map<int,int*>& integers,
+              const std::map<int,float*>& floats, float (*bearing)(void*), void* player) noexcept {
+    if (!(w.mask & 512)) return;
+    if (registry.owner!=owner || registry.count!=names.size()) {
+        configure(owner,names.size());
+        for (const auto& pair:names) {
+            if (!validKey(pair.first)) continue;
+            const int id=pair.second;
+            const unsigned type=booleans.count(id)?1:integers.count(id)?2:floats.count(id)?3:0;
+            if (type) describe(pair.first.c_str(),id,type);
+        }
+        if (bearing) describe("player.hitFromDirection",-1,3);
+    }
+    if (!registry.slots[0].name[0]) return;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    if (now.QuadPart<registry.next) return;
+    registry.next=now.QuadPart+registry.interval;
+    for (auto& s:registry.slots) {
+        if (!s.type) continue;
+        unsigned bits=0;
+        float value=0;
+        if (s.type==1) {
+            auto it=booleans.find(s.id);
+            if (it==booleans.end() || !it->second) continue;
+            bits=*it->second?1:0;
+        } else if (s.type==2) {
+            auto it=integers.find(s.id);
+            if (it==integers.end() || !it->second) continue;
+            bits=static_cast<unsigned>(*it->second);
+        } else {
+            if (s.id==-1) {
+                if (!player || !bearing) continue;
+                value=bearing(player);
+            } else {
+                auto it=floats.find(s.id);
+                if (it==floats.end() || !it->second) continue;
+                value=*it->second;
+            }
+            if (!std::isfinite(value)) continue;
+            std::memcpy(&bits,&value,sizeof(bits));
+        }
+        if (registry.changes && s.seen && bits==s.previous) continue;
+        Visibility payload{};
+        std::memcpy(&payload,s.name,sizeof(s.name));
+        publish(27+s.type,value,bits,&payload);
+        s.previous=bits;
+        s.seen=true;
+    }
+}
 
 namespace {
 struct Trace {

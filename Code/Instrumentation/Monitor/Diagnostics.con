@@ -1,4 +1,12 @@
-# OpenBF2 Monitor v4.1. Read by Monitor.exe at launch.
+# OpenBF2 Monitor v5. Read by Monitor.exe at launch.
+diagnostics.catalog 0
+diagnostics.watchEnabled 1
+diagnostics.watchHz 30
+diagnostics.changesOnly 1
+# diagnostics.watchHUD HitDirectionAngle
+# diagnostics.watchHUD HitDirectionShow
+# diagnostics.watchHUD PlayerAngle
+# diagnostics.watch player.hitFromDirection
 diagnostics.quadtree 0
 diagnostics.mcp 0
 diagnostics.visibility 0

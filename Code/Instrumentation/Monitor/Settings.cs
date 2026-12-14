@@ -4,6 +4,10 @@ using System.IO;
 using System.Text.RegularExpressions;
 
 sealed class Settings {
+    public readonly System.Collections.Generic.List<string> Watch=new System.Collections.Generic.List<string>();
+    public bool Catalog, Changes=true, AllowWatch=true;
+    public int Hz=30;
+    public bool Watching { get { return Hud && AllowWatch && (Catalog || Watch.Count!=0); } }
     public bool Enabled, Hud=true, Frames=true, Hotkey=true, ProcessStats=true, Logs=true;
     public int History=30, After=5;
     public bool Video, Visibility, Mcp;
@@ -11,18 +15,37 @@ sealed class Settings {
     public bool Control, Terrain, Camera, QuadTree;
     public int Mask {
         get { return (Frames?1:0)|(Hud?2:0)|(Visibility?4:0)|(Control?8:0)|
-                     (Terrain?16:0)|(Bots?32:0)|(Bots && Behaviour?64:0)|(Camera?128:0)|(QuadTree?256:0); }
+                     (Terrain?16:0)|(Bots?32:0)|(Bots && Behaviour?64:0)|(Camera?128:0)|(QuadTree?256:0)|(Watching?512:0); }
     }
     public int Width=1280, Height=720, Fps=30, Kbps=5000;
 
     public static Settings Read(string path) {
         Settings s=new Settings();
+        s.Load(path,false);
+        return s;
+    }
+    public void Load(string path,bool profile) {
+        Settings s=this;
+        if(profile) s.Watch.Clear();
         foreach(string raw in File.ReadLines(path)) {
             string line=raw.Trim();
             if(line=="" || line.StartsWith("#") || line.StartsWith("rem ",StringComparison.OrdinalIgnoreCase)) continue;
             string[] a=Regex.Split(line,@"\s+");
+            if(profile && a[0]!="diagnostics.watchHUD" && a[0]!="diagnostics.watch" &&
+               a[0]!="diagnostics.watchHz" && a[0]!="diagnostics.changesOnly" && a[0]!="diagnostics.catalog")
+                throw new FormatException("Option interdite dans un profil : "+a[0]);
             int n;
+            if(a.Length==2 && (a[0]=="diagnostics.watchHUD" || a[0]=="diagnostics.watch")) {
+                string key=a[1];
+                if(!Regex.IsMatch(key,@"\A[A-Za-z_][A-Za-z0-9_.]{0,62}\z") ||
+                   (a[0]=="diagnostics.watch" && key!="player.hitFromDirection"))
+                    throw new FormatException("Variable invalide : "+line);
+                if(!s.Watch.Contains(key)) s.Watch.Add(key);
+                if(s.Watch.Count>16) throw new FormatException("Maximum 16 variables.");
+                continue;
+            }
             if(a.Length!=2 || !int.TryParse(a[1],out n)) throw new FormatException("Ligne invalide : "+line);
+            if(a[0]=="diagnostics.watchHz" && n>=1 && n<=120) { s.Hz=n; continue; }
             if(a[0]=="diagnostics.historySeconds" && n>=5 && n<=300) { s.History=n; continue; }
             if(a[0]=="diagnostics.afterSeconds" && n>=0 && n<=30) { s.After=n; continue; }
             if(a[0]=="diagnostics.video.width" && n>=320 && n<=1920 && n%2==0) { s.Width=n; continue; }
@@ -31,6 +54,9 @@ sealed class Settings {
             if(a[0]=="diagnostics.video.kbps" && n>=500 && n<=20000) { s.Kbps=n; continue; }
             if(n!=0 && n!=1) throw new FormatException("Valeur hors limites : "+line);
             switch(a[0]) {
+                case "diagnostics.catalog": s.Catalog=n==1; break;
+                case "diagnostics.watchEnabled": s.AllowWatch=n==1; break;
+                case "diagnostics.changesOnly": s.Changes=n==1; break;
                 case "diagnostics.enabled": s.Enabled=n==1; break;
                 case "diagnostics.hud": s.Hud=n==1; break;
                 case "diagnostics.visibility": s.Visibility=n==1; break;
@@ -50,6 +76,5 @@ sealed class Settings {
                 default: throw new FormatException("Option inconnue : "+a[0]);
             }
         }
-        return s;
     }
 }

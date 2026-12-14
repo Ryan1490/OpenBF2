@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] Scaffolding for Ryan1490/OpenBF2#1. No game required.
 #include "../Instrumentation/Hooks.h"
+#include "../Instrumentation/HudWatch.h"
 #include "../Instrumentation/QuadTrace.h"
 #include <windows.h>
 #include <cstring>
@@ -13,7 +14,17 @@ int main(int argc, char** argv)
     OBF2_SPAWN();
     OBF2_HEALTH(1.0f, false, false);
     OBF2_HIT(false);
+    bool flag=false;
+    int number=-16777217;
+    float angle=0.25f;
+    std::map<std::string,int> names={{"DemoFlag",1},{"DemoInt",2},{"DemoAngle",3},{"DemoText",4}};
+    std::map<int,bool*> flags={{1,&flag}};
+    std::map<int,int*> numbers={{2,&number}};
+    std::map<int,float*> angles={{3,&angle}};
     for (int i = 0; i < 120; ++i) {
+        if (i==30) { flag=true; angle=1.5f; }
+        if (i==80) obf2diag::forgetHud(&names);
+        obf2diag::watchHud(&names,names,flags,numbers,angles,nullptr,nullptr);
         if (i==0 || i==10 || i==20) {
             const float xyz[]={float(i),0,0};
             obf2diag::OpenBF2MonitorBehaviour(9,7);

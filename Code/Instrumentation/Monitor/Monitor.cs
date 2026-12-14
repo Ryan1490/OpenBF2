@@ -24,6 +24,14 @@ sealed class History {
     const int Capacity=8192, Limit=200000;
     readonly Queue<Row> rows=new Queue<Row>();
     Row priorHealth, priorHit;
+    readonly SortedDictionary<string,uint> catalog=new SortedDictionary<string,uint>(StringComparer.Ordinal);
+    readonly Dictionary<string,Row> priorValues=new Dictionary<string,Row>();
+    static string Key(string name) { return name=="player.hitFromDirection"?name:"hud."+name; }
+    static void WriteValue(StringBuilder output,Row row,double at,bool initial) {
+        string value=row.Kind==30?((float)row.Value).ToString("R",CultureInfo.InvariantCulture):
+            unchecked((int)row.Flags).ToString(CultureInfo.InvariantCulture);
+        output.AppendLine(Number(at)+","+(initial?"":row.Frame.ToString())+","+Key(row.Template)+","+value+","+(initial?"1":"0"));
+    }
     bool? currentFocus;
     bool priorFocus;
     public long Origin { get { return origin; } }
@@ -43,6 +51,7 @@ sealed class History {
     }
     public void Local(uint kind,double value) { Add(new Row {T=Now,Kind=kind,Value=value}); }
     void Remember(Row row) {
+        if(row.Kind>=28 && row.Kind<=30) priorValues[row.Template]=row;
         if(row.Kind==12 || row.Kind==13) priorFocus=row.Kind==12;
         if(row.Kind==4) { priorHealth=new Row(); priorHit=new Row(); }
         if(row.Kind==2) priorHealth=row;
@@ -71,6 +80,15 @@ sealed class History {
             };
             bool detail=r.Kind>=14 && r.Kind<=26;
             bool valid=true;
+            bool watch=r.Kind>=27 && r.Kind<=30;
+            if(watch) {
+                byte[] key=new byte[64];
+                view.ReadArray(offset+32,key,0,key.Length);
+                r.Template=Encoding.ASCII.GetString(key).TrimEnd('\0');
+                valid=Config.Watching && Regex.IsMatch(r.Template,@"\A[A-Za-z0-9_.]{1,63}\z") &&
+                    (r.Kind==27?(r.Flags>=1 && r.Flags<=3):Config.Watch.Contains(r.Template)) &&
+                    (r.Kind!=28 || r.Flags<=1);
+            }
             if(detail) {
                 r.Detail=new float[16];
                 view.ReadArray(offset+32,r.Detail,0,16);
@@ -86,7 +104,12 @@ sealed class History {
             }
             Thread.MemoryBarrier();
             if(view.ReadInt64(offset)!=next) { overwritten++; continue; }
-            if(!valid || r.Kind<1 || (r.Kind>5 && !detail) || r.T<0 || Double.IsNaN(r.Value) || Double.IsInfinity(r.Value)) { invalid++; continue; }
+            if(!valid || r.Kind<1 || (r.Kind>5 && !detail && !watch) || r.T<0 || Double.IsNaN(r.Value) || Double.IsInfinity(r.Value)) { invalid++; continue; }
+            if(r.Kind==27) {
+                if(catalog.Count<4096 || catalog.ContainsKey(r.Template)) catalog[r.Template]=r.Flags;
+                else invalid++;
+                continue;
+            }
             Add(r);
         }
     }
@@ -176,6 +199,8 @@ sealed class History {
         string id=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff")+"-"+Guid.NewGuid().ToString("N").Substring(0,8);
         string dest=Path.Combine(dir,"OpenBF2-"+id+".zip");
         var events=new StringBuilder();
+        var values=new StringBuilder("t,f,variable,value,initial\n");
+        foreach(Row value in priorValues.Values) WriteValue(values,value,Math.Max(0,since),true);
         var frames=new StringBuilder("t,f,interval_ms,focused,included\n");
         var process=new StringBuilder("t,working_set_mib,cpu_percent,focused\n");
         double last=-1, peak=0, slowest=0, activeMs=0;
@@ -205,6 +230,7 @@ sealed class History {
             events.AppendLine("{\"t\":"+Number(since)+",\"f\":null,\"c\":\"hud\",\"e\":\"initial_hit\",\"visible\":"+Flag(priorHit.Flags!=0)+"}");
         foreach(Row r in rows) {
             if(r.T<since) continue;
+            if(r.Kind>=28 && r.Kind<=30) { WriteValue(values,r,r.T,false); continue; }
             if(r.Kind==17) { omitted+=r.Flags; continue; }
             if(r.Kind==22) { WriteBot(bots,r,lastBot); botRows++; continue; }
             if(r.Kind==23) { WriteQuad(quad,r); quadRows++; quadClipped+=(long)r.Detail[15]; continue; }
@@ -266,12 +292,22 @@ sealed class History {
             int pictures=video==null?0:video.Export(z,since,end);
             string videoState=video==null?"disabled":video.State;
             Write(z,"manifest.json","{\"schema\":3,\"visibilityRows\":"+visibilityRows+",\"visibilityOmitted\":"+omitted+",\"source\":\""+source+"\",\"reason\":\""+reason+"\",\"utc\":\""+utc+"\",\"build\":\""+build+"\",\"exitCode\":"+(reason=="exit"?code.ToString():"null")+
-                ",\"monitorVersion\":\"4.1\",\"engineMask\":"+Config.Mask+",\"botRows\":"+botRows+",\"stageRows\":"+stageRows+",\"rejectionRows\":"+rejectionRows+
+                ",\"monitorVersion\":\"5.0\",\"watchHz\":"+Config.Hz+",\"changesOnly\":"+Flag(Config.Changes)+",\"engineMask\":"+Config.Mask+",\"botRows\":"+botRows+",\"stageRows\":"+stageRows+",\"rejectionRows\":"+rejectionRows+
                 ",\"quadRows\":"+quadRows+",\"planeRows\":"+planeRows+",\"trackedRows\":"+trackedRows+",\"quadClipped\":"+quadClipped+
                 ",\"video\":\""+videoState+"\",\"videoFrames\":"+pictures+
                 ",\"activeIntervals\":"+intervals+",\"activeMs\":"+Number(activeMs)+",\"maxActiveMs\":"+(intervals==0?"null":Number(slowest))+",\"activeFps\":"+(intervals==0?"null":fps)+
                 ",\"start\":"+Number(Math.Max(0,since))+",\"end\":"+Number(end)+",\"frames\":"+count+",\"hudEvents\":"+changes+",\"received\":"+Received+",\"overwritten\":"+overwritten+",\"busyDrops\":"+busy+",\"invalid\":"+invalid+",\"capacityDrops\":"+trimmed+"}");
             Write(z,"events.jsonl",events.ToString());
+            if(Config.Watching) {
+                var variables=new StringBuilder("variable,type,selected\n");
+                string[] types={"unknown","bool","int","float"};
+                foreach(var pair in catalog)
+                    variables.AppendLine(Key(pair.Key)+","+types[pair.Value]+","+(Config.Watch.Contains(pair.Key)?"1":"0"));
+                foreach(string key in Config.Watch)
+                    if(!catalog.ContainsKey(key)) variables.AppendLine(Key(key)+",unknown,1");
+                Write(z,"variables.csv",variables.ToString());
+                Write(z,"watch.csv",values.ToString());
+            }
             if(Config.Frames) Write(z,"frames.csv",frames.ToString());
             if(botRows>0) Write(z,"bots.csv",bots.ToString());
             if(quadRows>0) Write(z,"quadtree.csv",quad.ToString());
@@ -346,11 +382,12 @@ static class MonitorApp {
 
     static int Run(string[] args) {
         string home=AppDomain.CurrentDomain.BaseDirectory;
-        string config=Path.Combine(home,"Diagnostics.con"), exe=null, data=null, mod="Aix_Extended", mode="normal";
+        string config=Path.Combine(home,"Diagnostics.con"), profile=null, exe=null, data=null, mod="Aix_Extended", mode="normal";
         bool probe=false, windowed=false;
         for(int i=0;i<args.Length;i++) {
             switch(args[i]) {
                 case "--config": config=Path.GetFullPath(args[++i]); break;
+                case "--profile": profile=Path.GetFullPath(args[++i]); break;
                 case "--game": exe=Path.GetFullPath(args[++i]); break;
                 case "--data": data=Path.GetFullPath(args[++i]); break;
                 case "--mod": mod=args[++i]; break;
@@ -365,10 +402,12 @@ static class MonitorApp {
         if(!Directory.Exists(data) || !Regex.IsMatch(mod,@"^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$")) throw new ArgumentException("Dossier ou mod invalide.");
         if(!probe && !Directory.Exists(Path.Combine(data,"mods",mod))) throw new ArgumentException("Mod introuvable.");
         Settings cfg=Settings.Read(config);
+        if(profile!=null && cfg.Enabled && cfg.AllowWatch && cfg.Hud) cfg.Load(profile,true);
         var start=new ProcessStartInfo(exe,probe?(mode=="burst"?"burst":""):"+modPath mods/"+mod+(windowed?" +fullscreen 0 +szx 1920 +szy 1080":""));
         start.WorkingDirectory=data;
         start.UseShellExecute=false;
         start.EnvironmentVariables.Remove("OBF2_MONITOR");
+        start.EnvironmentVariables.Remove("OBF2_HUD_WATCH");
         if(!cfg.Enabled) {
             Console.WriteLine("Diagnostic désactivé.");
             using(var game=Process.Start(start)) { if(probe) game.WaitForExit(); }
@@ -388,6 +427,7 @@ static class MonitorApp {
             view.Write(0,0x314d424f); view.Write(4,3); view.Write(8,8192);
             view.Write(12,cfg.Mask);
             start.EnvironmentVariables["OBF2_MONITOR"]=key;
+            if(cfg.Watching) start.EnvironmentVariables["OBF2_HUD_WATCH"]=cfg.Hz+","+(cfg.Changes?"1":"0")+","+String.Join(",",cfg.Watch);
             var logs=new List<LogTail>();
             if(cfg.Logs && !probe) foreach(string f in new[]{"OpenBF2Client.log","RendDX9Rebuilt.log"})
                 logs.Add(new LogTail(Path.Combine(data,f)));
