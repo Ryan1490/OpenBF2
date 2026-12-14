@@ -211,6 +211,12 @@ int createPlayer()
     world::autoControllerLog("createPlayer %d: setIsAIPlayer", id);
     player->setIsAIPlayer(true);                                   // IPlayer +0x64 in BF2142
     player->setIsRemote(true);                                     // +0x5C
+    // BF2142's Player ctor gives an autoController player no free camera (0x59C6E1: the
+    // flag +0x3D1 set skips 0x5956D0, which builds "MultiPlayerFreeCamera"). Here the free-camera
+    // mode is on by default and Player::handleInput then sends every input to that (missing)
+    // camera, never to the seat: the mode is switched off, as the spawn does before entering
+    // the body (ServerGameLogic, setFreeCameraEnabled(false) then enterVehicle).
+    player->setFreeCameraEnabled(false);
     PooledPlayer entry = {player, true};
     pool().push_back(entry);
     world::autoControllerLog("createPlayer %d: done", id);

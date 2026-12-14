@@ -3681,6 +3681,16 @@ bool GameServer::simulatePlayersUpdate(float dt)
         world::IObject* const vehicle = player->getVehicle();
         if (vehicle && L::parent(vehicle))
             continue;
+        // [CHOSEN] stands in for the unresolved vt +0x7C gate: only while the seat is still this
+        // player's. A human who took the seat over left the autoController player pointing at it,
+        // and the seat was then updated twice a frame (the zoom stepped on the WASP).
+        if (vehicle)
+        {
+            world::IPlayerControlObject* const seat = static_cast<world::IPlayerControlObject*>(
+                vehicle->queryInterface(world::IID_IPlayerControlObject));
+            if (seat && seat->getOccupingPlayer() != player)
+                continue;
+        }
         if (simulatePlayerUpdate(player, dt))
             result = true;
         else
