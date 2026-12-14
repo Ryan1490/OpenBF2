@@ -207,6 +207,7 @@ public:
     void setAutoController(bool isAutoController, const world::AutoControllerTemplate* tpl);
     // [CHOSEN] AIX: BF2142 Bot vt +0x280 (0x10097D60): health at or under flipOutAtHealth.
     bool isAutoControllerFlippedOut() const;
+    void setAutoControllerHealth(float health);   // [CHOSEN] AIX flipOutAtHealth
     // [CHOSEN] AIX: BF2142 Bot vt +0x2F0(true) after a team change with reloadOnTeamChange
     // (AIDLL 0x1004C2A0, 0x10096970): no fire for 5 s from now.
     void startAutoControllerReloadDelay();
@@ -656,7 +657,8 @@ private:
     void updateAutoControllerControls();
     int  holdAutoControllerSiren(bool on);      // [CHOSEN] AIX sirenInput / sirenTemplate       // line of fire, scan, flip-out, reload delay
     double m_autoControllerNoFireUntil = 0.0;  // BF2142 Bot +0x2B8 (reloadOnTeamChange delay)
-    bool   m_autoControllerSirenSwapped = false;   // [CHOSEN] AIX sirenTemplate: slot lent to the siren
+    bool   m_autoControllerSirenSwapped = false;
+    float  m_autoControllerHealth = 1.0f;   // [CHOSEN] AIX: the seat's armour share, from the manager   // [CHOSEN] AIX sirenTemplate: slot lent to the siren
     double m_autoControllerSirenUntil = 0.0;   // useSiren: PIAltFire held until then (0x100d8090)
     double m_autoControllerReportAt = 0.0;     // reportEnemiesToTeam: next spot (0x100d7fa0, 5 s)
 

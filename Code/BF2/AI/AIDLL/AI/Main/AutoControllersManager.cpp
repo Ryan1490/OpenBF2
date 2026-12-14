@@ -208,6 +208,7 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
     IAIPlayer* const player = factory ? factory->getPlayerFromId(entry.playerId) : 0;
     if (!bot || !player)
         return true;
+    bot->setAutoControllerHealth(health);   // flipOutAtHealth, from the seat's armour
 
     // 4. seat the player, then the side (BF2142 enterVehicle, then Bot::setSide).
     if (!entry.seated)

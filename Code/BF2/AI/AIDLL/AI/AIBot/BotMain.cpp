@@ -693,13 +693,14 @@ bool Bot::isAutoControllerFlippedOut() const
     const world::AutoControllerTemplate* const ac = self->m_autoControllerTemplate;
     if (!self->m_isAutoController || !ac || ac->flipOutAtHealth <= 0.0f)
         return false;
-    Information* const equipment = informationManager->getInformation(self->m_currentEquipment);
-    IPIPhysical* const physical = equipment ? equipment->getPhysical() : 0;
-    if (!physical)
-        return false;
-    // BF2142 0x10097D60: the share of the object's hit points. IPIPhysicalReal::getHealth already
-    // returns hit points over maximum (dividing again made every seat "flipped out" at full health).
-    return physical->getHealth() <= ac->flipOutAtHealth;
+    // BF2142 0x10097D60: the share of the controlled object's hit points. The manager passes it
+    // from the game each update (the seat's armour, or the nearest parent's: BFGameEffector).
+    return self->m_autoControllerHealth <= ac->flipOutAtHealth;
+}
+
+void Bot::setAutoControllerHealth(float health)
+{
+    static_cast<BotMain*>(this)->m_autoControllerHealth = health;
 }
 
 void Bot::startAutoControllerReloadDelay()
@@ -791,6 +792,9 @@ void BotMain::updateAutoControllerControls()
         // scanningSpeedWhenFlippingOut is not read there; -1 is kept.
         m_playerInput->setInput(io::PIFire, 1.0f);
         m_playerInput->setInput(io::PIAltFire, 1.0f);
+        if (autoControllerLogDue(0x40000u + m_botId, 2.0))
+            autoControllerAiLog("bot %u flipped out: health %.2f <= %.2f", m_botId,
+                                m_autoControllerHealth, ac->flipOutAtHealth);
         if (ac->useSiren)   // [CHOSEN] AIX sirenInput/sirenTemplate: where BF2142's PIAltFire did
             holdAutoControllerSiren(true);
         if (controls)
