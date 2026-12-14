@@ -1419,6 +1419,7 @@ bool GameServer::load()
 bool GameServer::unload()
 {
     eventManager->postEvent(ECHud, 3, 0, 0.0f);
+    autocontroller::resetSeats();   // [CHOSEN, not recovered] AIX autoControllers
 
     const std::list<world::IPlayer*> players(world::playerManager->getPlayers());
     std::list<world::IPlayer*> aiPlayers;
@@ -2531,6 +2532,7 @@ bool GameServer::update(int steps, float dt)
     processReceivedPackets();
     if (steps > 0)
         processEnqueuedRadioMessages();
+    autocontroller::flushPendingSeats();   // [CHOSEN, not recovered] AIX autoControllers
 
     for (int i = 0; i < steps; ++i)
     {

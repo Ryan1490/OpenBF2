@@ -634,6 +634,7 @@ bool AIMain::reset()
         (void)logarithm(2.0);
 #endif
         IAIPathfinding::instance->reset();
+        m_autoControllers->clear();   // [CHOSEN] AIX: before the bots it names are deleted
         IBotManager::instance->reset();
         static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->reset();
         static_cast<IBFModuleCourier*>(CommonSingletonServer::m_iBFModuleCourier)->reset();

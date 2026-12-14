@@ -6,6 +6,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 #include "../../AI/AIInterface/IAIAutoControllersManager.h"
 #include "../../Core/ClassManager.h"
@@ -37,6 +38,39 @@ std::map<unsigned int, WeakPtr<world::IObject> >& seats()
     return table;
 }
 
+// [CHOSEN, not recovered] AIX: seats created while the AI image has no manager yet; the
+// registration was dropped silently before (the turret then never woke up).
+struct PendingSeat
+{
+    std::string name;
+    WeakPtr<world::IObject> object;
+};
+std::map<unsigned int, PendingSeat>& pending()
+{
+    static std::map<unsigned int, PendingSeat> table;
+    return table;
+}
+
+ai::IAIAutoControllersManager* manager()
+{
+    return static_cast<ai::IAIAutoControllersManager*>(
+        classManager->getSimpleSingleton(std::string(ai::autoControllersManagerName())));
+}
+
+// [CHOSEN, not recovered] AIX: every autoController player ever created, and whether a seat uses
+// it. A level unload frees them all; the next level reuses them instead of new ids (the AI's
+// per-player tables stop at 512).
+struct PooledPlayer
+{
+    world::IPlayer* player;
+    bool used;
+};
+std::vector<PooledPlayer>& pool()
+{
+    static std::vector<PooledPlayer> table;
+    return table;
+}
+
 void registerOne(world::IObject* object)
 {
     world::IPlayerControlObject* const pco = static_cast<world::IPlayerControlObject*>(
@@ -52,12 +86,18 @@ void registerOne(world::IObject* object)
         static_cast<world::PlayerControlObject*>(pco)->getAutoControllerTemplateName();
     if (name.empty())
         return;
-    ai::IAIAutoControllersManager* const manager = static_cast<ai::IAIAutoControllersManager*>(
-        classManager->getSimpleSingleton(std::string(ai::autoControllersManagerName())));
-    if (!manager)
-        return;
     seats()[object->getObjectId()] = object->getWeakPtr();
-    manager->registerAutoController(name, object->getObjectId());
+    ai::IAIAutoControllersManager* const ai = manager();
+    if (!ai)
+    {
+        PendingSeat& seat = pending()[object->getObjectId()];
+        seat.name = name;
+        seat.object = object->getWeakPtr();
+        world::autoControllerLog("seat %u (%s): AI not ready, registration deferred",
+                                 object->getObjectId(), name.c_str());
+        return;
+    }
+    ai->registerAutoController(name, object->getObjectId());
 }
 
 void registerTree(world::IObject* object)
@@ -73,6 +113,40 @@ void registerSeats(world::IObject* object)
 {
     if (object)
         registerTree(object);
+}
+
+void flushPendingSeats()
+{
+    if (pending().empty())
+        return;
+    ai::IAIAutoControllersManager* const ai = manager();
+    if (!ai)
+        return;
+    for (std::map<unsigned int, PendingSeat>::iterator it = pending().begin();
+         it != pending().end(); ++it)
+    {
+        if (it->second.object.get())
+            ai->registerAutoController(it->second.name, it->first);
+    }
+    pending().clear();
+}
+
+void resetSeats()
+{
+    std::size_t used = 0;
+    for (std::size_t i = 0; i < pool().size(); ++i)
+    {
+        if (pool()[i].used)
+            ++used;
+        pool()[i].used = false;
+    }
+    if (!seats().empty() || !pending().empty() || used)
+        world::autoControllerLog("level unload: %u seats, %u pending, %u players freed",
+                                 static_cast<unsigned>(seats().size()),
+                                 static_cast<unsigned>(pending().size()),
+                                 static_cast<unsigned>(used));
+    seats().clear();
+    pending().clear();
 }
 
 world::IPlayerControlObject* findSeat(unsigned int seatId)
@@ -92,6 +166,17 @@ world::IPlayerControlObject* findSeat(unsigned int seatId)
 
 int createPlayer()
 {
+    for (std::size_t i = 0; i < pool().size(); ++i)
+    {
+        if (!pool()[i].used)
+        {
+            pool()[i].used = true;
+            world::IPlayer* const player = pool()[i].player;
+            player->setTeam(0, false);
+            world::autoControllerLog("createPlayer %d: reused", player->getId());
+            return player->getId();
+        }
+    }
     const int id = world::playerManager->getNumberOfAutoControllers() + 0x100;
     world::autoControllerLog("createPlayer %d: new player", id);
     world::IPlayer* const player = world::playerManager->createAutoControllerPlayer(id);
@@ -100,6 +185,8 @@ int createPlayer()
     world::autoControllerLog("createPlayer %d: setIsAIPlayer", id);
     player->setIsAIPlayer(true);                                   // IPlayer +0x64 in BF2142
     player->setIsRemote(true);                                     // +0x5C
+    PooledPlayer entry = {player, true};
+    pool().push_back(entry);
     world::autoControllerLog("createPlayer %d: done", id);
     return player->getId();
 }

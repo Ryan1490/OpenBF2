@@ -19,6 +19,14 @@ namespace autocontroller {
 // registered with the AI image.
 void registerSeats(world::IObject* object);
 
+// [CHOSEN, not recovered] AIX: registers the seats created before the AI manager existed; called
+// once per server update.
+void flushPendingSeats();
+
+// [CHOSEN, not recovered] AIX: level unload. Forgets the seats and frees every autoController
+// player for the next level (the AI side is cleared by AIMain::reset).
+void resetSeats();
+
 // The seat, or null once it was destroyed.
 world::IPlayerControlObject* findSeat(unsigned int seatId);
 

@@ -67,6 +67,16 @@ void AutoControllersManager::log(const char* format, ...)
     static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->autoControllerLog(line);
 }
 
+void AutoControllersManager::clear()
+{
+    if (!m_entries.empty() || !m_free.empty())
+        log("clear: %u seats, %u free players", static_cast<unsigned>(m_entries.size()),
+            static_cast<unsigned>(m_free.size()));
+    m_entries.clear();
+    m_free.clear();
+    m_count = 0;
+}
+
 void AutoControllersManager::registerAutoController(const std::string& templateName, unsigned int seatId)
 {
     Entry& entry = m_entries[seatId];
@@ -98,16 +108,43 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
     float health = 1.0f;
     if (!effector->getAutoControllerSeat(seatId, team, occupied, crewPresent, health))
     {
+        // [CHOSEN, not recovered] AIX: the bot keeps its autoController flag and sleeps; clearing the
+        // flag made it an ordinary bot with neither soldier nor seat (the game froze). The player
+        // and the bot go to the pool for the next seat.
         log("seat %u gone (player %d)", seatId, entry.playerId);
         if (entry.playerId >= 0)
+        {
             if (Bot* const bot = m_main->getBotManager()->getBotFromPlayerId(entry.playerId))
-                bot->setAutoController(false, 0);
+                bot->setAsDeactivated(true);
+            m_free.push_back(entry.playerId);
+        }
         return false;
     }
     if (!tpl)
+    {
+        if (entry.waitLogged != 1)
+            log("seat %u: no template named %s", seatId, entry.templateName.c_str());
+        entry.waitLogged = 1;
         return true;
+    }
 
     // 1. the seat-only player and its bot.
+    if (entry.playerId < 0 && !m_free.empty())
+    {
+        // [CHOSEN, not recovered] AIX: reuse a pooled player and its sleeping bot.
+        const int id = m_free.back();
+        Bot* const bot = m_main->getBotManager()->getBotFromPlayerId(id);
+        m_free.pop_back();
+        if (bot)
+        {
+            bot->setAutoController(true, tpl);
+            bot->setAsDeactivated(true);
+            entry.playerId = id;
+            entry.seated = false;
+            entry.side = 0;
+            log("Reusing autoController %s playerId : %d (seat %u)", tpl->name.c_str(), id, seatId);
+        }
+    }
     if (entry.playerId < 0)
     {
         if (m_count >= s_max)
@@ -146,7 +183,14 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
     if (!tpl->operatesAlone && !crewPresent)
         team = 0;
     if (team <= 0)
+    {
+        if (entry.waitLogged != 2)
+            log("seat %u: waiting for a team (seat team %d, crew %d)", seatId, team,
+                crewPresent ? 1 : 0);
+        entry.waitLogged = 2;
         return true;   // BF2142 pending list
+    }
+    entry.waitLogged = 0;
 
     Bot* const bot = m_main->getBotManager()->getBotFromPlayerId(entry.playerId);
     IAIPlayerFactory* const factory =
