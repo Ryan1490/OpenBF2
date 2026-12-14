@@ -6,6 +6,8 @@
 //   reportEnemiesToTeam +0x21, allowTakeOver +0x22, maxTrackingInput +0x24, checkLineOfFire +0x28,
 //   discoverCloakedEnemiesDistance +0x2C, flipOutAtHealth +0x30, scanningInputScale +0x34,
 //   reloadOnTeamChange +0x38, onlyAttackNetworkBattlefieldObjects +0x39, simpleFirePlan +0x3A.
+// [2026-12-14 correction] Only accuracy is read by nothing; allowTakeOver (BF2142.exe 0x5A98E0),
+// neverAttackDeployer (0x1004D3A0) and reloadOnTeamChange (0x1004C2A0) are read. Former note:
 // accuracy, allowTakeOver, neverAttackDeployer and reloadOnTeamChange are read by nothing in
 // BF2142 1.51 either; they are kept for file compatibility.
 
@@ -21,17 +23,18 @@ namespace world {
 struct AutoControllerTemplate
 {
     std::string name;
-    bool  operatesAlone = true;
-    float scanningSpeed = 0.1f;        // radians per second of the scan angle
-    float fov = 60.0f;                 // degrees
-    float accuracy = 1.0f;
-    float viewDistance = 100.0f;       // metres
-    float reactionTime = 0.5f;         // seconds
-    float targetLostTimeout = 1.0f;    // seconds
-    float maxTrackingInput = 1.0f;
+    // Defaults = BF2142 AIDLL template constructor 0x100A8ED0.
+    bool  operatesAlone = false;
+    float scanningSpeed = 0.03f;       // radians per second of the scan angle
+    float fov = 20.0f;                 // degrees
+    float accuracy = 0.5f;
+    float viewDistance = 30.0f;        // metres
+    float reactionTime = 0.0f;         // seconds: the fire trigger's delay (BF2142 0x100777A0)
+    float targetLostTimeout = 0.0f;    // seconds
+    float maxTrackingInput = 4.0f;
     float scanningInputScale = 1.0f;
-    bool  checkLineOfFire = true;
-    bool  allowTakeOver = true;
+    bool  checkLineOfFire = false;
+    bool  allowTakeOver = false;
     bool  simpleFirePlan = false;
     bool  useSiren = false;
     bool  sendFireWarning = false;
@@ -42,6 +45,10 @@ struct AutoControllerTemplate
     float discoverCloakedEnemiesDistance = 0.0f;
     float flipOutAtHealth = 0.0f;
     float scanningSpeedWhenFlippingOut = 0.0f;
+    // [CHOSEN, not recovered] AIX addition (not a BF2142 field): BF2142 halves, in every enemy
+    // bot's target choice, the score of a target an autoController occupies (AIDLL 0x10074ef0,
+    // constant 0.5). Here the factor is per template, 0.5 by default as in BF2142.
+    float targetInterestScale = 0.5f;
 };
 
 } // namespace world

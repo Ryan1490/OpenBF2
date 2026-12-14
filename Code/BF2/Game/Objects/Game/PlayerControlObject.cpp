@@ -2552,6 +2552,15 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
             // the exit event or Python callback, which only know scoreboard players.
             const bool autoControllerOccupant = static_cast<::dice::hfe::Player*>(
                 getOccupingPlayer())->isAutoController();
+            // [CHOSEN] AIX: BF2142.exe 0x5A98E0 asks the autoController manager (vt +0x40, AIDLL
+            // 0x1004D580 = template +0x22 allowTakeOver); at 0 the seat stays taken.
+            if (autoControllerOccupant)
+            {
+                const AutoControllerTemplate* const tpl =
+                    findAutoControllerTemplate(m_template->m_autoControllerTemplateName);
+                if (!tpl || !tpl->allowTakeOver)
+                    return false;
+            }
             game->exitVehicle(getOccupingPlayer(), !autoControllerOccupant,
                               !autoControllerOccupant);                  // IGame +0xA8
         }

@@ -43,6 +43,7 @@
 #include "IAIPathfinding.h"
 #include "IBotManager.h"
 #include "StrategyManager.h"
+#include "AutoControllersManager.h"   // [CHOSEN] AIX: aiSettings.setMaxNAutoControllers
 #include "../AIStrategicEntity/UserOrders/UserOrderManager.h"
 
 namespace dice {

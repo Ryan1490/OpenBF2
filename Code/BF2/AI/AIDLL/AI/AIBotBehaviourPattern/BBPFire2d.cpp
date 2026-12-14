@@ -6,6 +6,7 @@
 #include "BBPFire2d.h"
 
 #include "../AIUtils/checkPointer.h"
+#include "../AIBot/AutoControllerFire.h"   // [CHOSEN] AIX autoController trigger delay
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
@@ -385,14 +386,14 @@ BotScript* BBPFire2d::createPlan(Bot* bot)
         {
             const unsigned long long mask = inputMask(weaponInfo->getWeaponFire());
             fire = checkPointer(new BAPATriggerContinously(static_cast<io::PlayerInputMap>(weaponInfo->getWeaponFire()), accurate, 0,
-                stopFiring, mask, m_patternId, 0.0));
+                stopFiring, mask, m_patternId, autoControllerTriggerDelay(bot)));   // [CHOSEN] AIX: BF2142 reactionTime
         }
         else
         {
             const unsigned long long mask = inputMask(weaponInfo->getWeaponFire());
             BAPConFalse* const end = checkPointer(new BAPConFalse());
             BAPATrigger* const trigger = checkPointer(new BAPATrigger(static_cast<io::PlayerInputMap>(weaponInfo->getWeaponFire()), accurate,
-                end, mask, m_patternId, 0.0, false));
+                end, mask, m_patternId, autoControllerTriggerDelay(bot), false));   // [CHOSEN] AIX: BF2142 reactionTime
             std::list<BAPCondition*> conditions;
             conditions.push_back(stopFiring);
             BAPConNot* const keepFiring = checkPointer(new BAPConNot(conditions));

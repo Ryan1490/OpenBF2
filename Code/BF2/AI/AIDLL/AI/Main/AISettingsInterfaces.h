@@ -84,6 +84,10 @@ public:
     virtual bool overrideMenuSettings() const = 0;
     virtual bool getOverrideMenuSettings() const = 0;
     virtual ~IAISettings();                   // slot 48, see the note above
+    // [CHOSEN, not recovered] AIX build: appended after the retail slots. getMaxNBots() is the
+    // size of every per-bot table, so it includes the autoController slots (BF2142 bots that
+    // fight from a seat); the bot limit itself (spawning, menus, console) is this one.
+    virtual int getMaxNRealBots() const = 0;
 };
 
 // IAISettingsModifier - 41 vtable slots: 39 mutators then the destructor pair, reached at +4.

@@ -104,6 +104,7 @@ AIX_AC_SETTER(reloadOnTeamChange, bool)
 AIX_AC_SETTER(discoverCloakedEnemiesDistance, float)
 AIX_AC_SETTER(flipOutAtHealth, float)
 AIX_AC_SETTER(scanningSpeedWhenFlippingOut, float)
+AIX_AC_SETTER(targetInterestScale, float)   // AIX addition, not in BF2142
 #undef AIX_AC_SETTER
 
 // The list GameLogicObjTemplBFModule::init hands to the console (objTemplGameConsoleObjects):
@@ -148,6 +149,7 @@ AIX_AC_BIND(reloadOnTeamChange, bool)
 AIX_AC_BIND(discoverCloakedEnemiesDistance, float)
 AIX_AC_BIND(flipOutAtHealth, float)
 AIX_AC_BIND(scanningSpeedWhenFlippingOut, float)
+AIX_AC_BIND(targetInterestScale, float)   // AIX addition, not in BF2142
 #undef AIX_AC_BIND
 
 } // namespace hfe

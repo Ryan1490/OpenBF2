@@ -1064,7 +1064,7 @@ void SAI::checkCommanderUseArtillery()
 {
     bool singleSlot = false;
     if (CommonSingletonServer::m_iaiSettings)
-        singleSlot = static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getMaxNBots() - 1 <= 0;
+        singleSlot = static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getMaxNRealBots() - 1 <= 0;   // [CHOSEN] AIX
     if (m_flag1D1 || singleSlot)
         return;
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();

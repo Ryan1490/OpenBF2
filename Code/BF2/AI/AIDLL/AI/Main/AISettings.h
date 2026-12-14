@@ -44,6 +44,7 @@ public:
 
     // IAISettings, slots 0..47 in vtable order
     virtual int getMaxNBots() const;
+    virtual int getMaxNRealBots() const;   // [CHOSEN] AIX autoControllers
     virtual bool getmaxBotsIncludeHumans() const;
     virtual float getIgnoreCommanderDistance() const;
     virtual int getNumberOfBehaviours() const;
