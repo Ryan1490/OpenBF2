@@ -136,6 +136,7 @@ public:
     void  removeAutoController(IPlayer* player);
     int   getNumberOfAutoControllers() const;
     IPlayer* getAutoControllerFromId(int id) const;
+    const std::list<IPlayer*>& getAutoControllers() const { return m_autoControllers; }
 
 public:
     // C1 0x82FFB70 (391 B) / C2 0x82FF930 (565 B). recovered - see the .cpp, and read its warning

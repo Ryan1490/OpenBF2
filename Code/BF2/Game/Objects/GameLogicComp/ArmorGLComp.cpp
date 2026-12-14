@@ -48,7 +48,11 @@
 #include <cstdlib>
 #include <float.h>
 #include "../../../Core/Debug.h"                        // updateStrategicObject: Debug(6, ..., 1744)
-#include "../../../AI/AIInterface/AIInstance.h"          // updateDestroy: the isBotsGame gate
+#include "../../../AI/AIInterface/AIInstance.h"
+#include "../../../AI/AIInterface/BFKnowledge/AITemplate.h"          // [CHOSEN] restoreAIObjectAfterRepair
+#include "../../../AI/AIInterface/BFKnowledge/AITemplateManager.h"
+#include "../Base/SimpleObjectTemplate.h"
+#include "../../GameServer/AutoControllerSeats.h"   // [CHOSEN] AIX: seatsRepaired          // updateDestroy: the isBotsGame gate
 #include "../../../AI/AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../IO/Network/INetworkable.h"           // checkIfSpectacularHit: the seed (+0x04)
 #include "../../GameLogic/ScoreSystem/ScoreManager.h"    // getTeamDamageLimit
@@ -1418,6 +1422,9 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
             setUseDestroyedLod(false, false);
             m_destroyed = false;
             m_byte188 = false;
+            restoreAIObjectAfterRepair();   // [CHOSEN] retail fix, see docs/retail-fixes.md
+            if (gameLogic->isServer() && !object_detail::LayoutAccess::parent(m_object))
+                autocontroller::seatsRepaired(m_object);   // [CHOSEN] AIX autoControllers
             if (rootIsLive)
                 m_object->handleMessage(static_cast<TemplateMessage>(25), 0, false);
         }
@@ -1692,6 +1699,34 @@ void ArmorGLComp::updateWreckStatus()
                                    m_template->m_wreckExplosionForce, m_object, 0, 1.0f, m_lastHitCanTK,
                                    true);
     }
+}
+
+// [CHOSEN, not recovered] retail fix. onDestroyedObjectAI swaps a destroyed vehicle's AI object for
+// its wreck AI object (or none); a wreck repaired back to life (canBeRepairedWhenWreck) never got
+// its own back, so the bots kept seeing a wreck - or nothing - in a live vehicle. Rebuild it from
+// ObjectTemplate.aiTemplate exactly as SimpleObject::aiObjectCreateWithInstance and
+// initAiObjectAndPortal do at creation. Same classes as the swap: not soldiers, not
+// DestroyableObjects (they keep their component).
+void ArmorGLComp::restoreAIObjectAfterRepair()
+{
+    if (!(ai::g_aiInstance && ai::aiInstance()->isBotsGame()))
+        return;
+    const unsigned int classId = m_object->getTemplate()->getClassID();
+    if (classId == CID_SoldierTemplate || classId == CID_DestroyableObjectTemplate)
+        return;
+    const SimpleObjectTemplate* const simpleTemplate = static_cast<const SimpleObjectTemplate*>(
+        const_cast<IObjectTemplate*>(m_object->getTemplate())->queryImplementation(CID_SimpleObjectTemplate));
+    if (!simpleTemplate || simpleTemplate->m_aiTemplate.empty())
+        return;
+    ai::AITemplate* const aiTemplate =
+        ai::AITemplateManager::m_instance->getTemplate(simpleTemplate->m_aiTemplate);
+    if (!aiTemplate)
+        return;
+    m_object->setComponent(ai::IID_IAIObject, 0);                 // the wreck's, if any
+    ai::IAIObject* const aiObject = aiTemplate->createObject(0, m_object);
+    m_object->setComponent(ai::IID_IAIObject, aiObject);
+    aiObject->release();
+    aiObject->init();
 }
 
 // Notifies AI of destruction and replaces the object's AI component with its wreck component.

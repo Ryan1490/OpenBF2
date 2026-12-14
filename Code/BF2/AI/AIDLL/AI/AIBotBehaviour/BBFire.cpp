@@ -45,6 +45,7 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include "../AIBot/AutoControllerLog.h"   // [CHOSEN] AIX diagnostics
 
 namespace dice {
 namespace hfe {
@@ -343,6 +344,30 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
         if (object->m_flags & SensedObject::SENSE_INDIRECT)
         {
             // 0x208D65: an object not seen directly must stand on ground the bot's vehicle can use.
+            // [CHOSEN, not recovered] AIX build: BF2142 AIDLL 0x10076762 (bot vt+0x27C isAutoController)
+            // keeps it for a static autoController, at half weight, when its last seen point is still
+            // inside the seat's range of directions (the same test as a seen target, 0x10076844).
+            if (!mobile && bot->isAutoController())
+            {
+                Vec3 cameraBase;
+                cameraBase.x = cameraBase.y = cameraBase.z = zero;
+                controlInfo->getCameraBasePos(cameraBase);
+                const Mat4& transformation = info->getTransformation();
+                const Vec3& local = object->m_seenPosition;
+                Vec3 seen;
+                seen.x = transformation.m[4] * local.y + transformation.m[0] * local.x
+                         + transformation.m[8] * local.z + transformation.m[12];
+                seen.y = transformation.m[1] * local.x + transformation.m[5] * local.y
+                         + transformation.m[9] * local.z + transformation.m[13];
+                seen.z = local.x * transformation.m[2] + local.y * transformation.m[6]
+                         + local.z * transformation.m[10] + transformation.m[14];
+                if ((!equipment->isOfType(ITAir) || equipment->isOfType(ITHelicopter))
+                    && !controlInfo->validateCameraDirectionByPos(seen))
+                    continue;
+                indirectFactor = 0.5f;
+            }
+            else
+            {
             if (!mobile)
                 continue;
             IAIPathfinding* const pathfinding = IAIPathfinding::instance;
@@ -360,6 +385,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             }
             const float age = static_cast<float>(now - object->m_firstSeenTime);
             indirectFactor = 1.0f / (age * 0.05f + 1.5f);
+            }
         }
         else if (!mobile)
         {
@@ -758,6 +784,13 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
     float bestScore = 0.0f;
 
     Information* const targetInfo = informationManager->getInformation(target);
+    // [CHOSEN] AIX diagnostics: where an autoController's weapon choice stops.
+    const bool acEntryLog = bot->isAutoController() && autoControllerLogDue(0x20000u + bot->getBotId(), 2.0);
+    if (acEntryLog)
+        autoControllerAiLog("bot %u chooseWeapon entry: target %u info %d physical %d armament %d weapons %d active %d",
+            bot->getBotId(), target, targetInfo ? 1 : 0, (targetInfo && targetInfo->getPhysical()) ? 1 : 0,
+            armament ? 1 : 0, armament ? static_cast<int>(armament->getWeapons().size()) : -1,
+            armament ? armament->getActiveWeapon() : -2);
     if (!targetInfo)
         return -1;
     const bool targetIsSoldier = targetInfo->isOfType(ITSoldier);
@@ -776,7 +809,11 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
         const int active = ownArmament->getActiveWeapon();
         WeaponInfo* const activeInfo = WeaponInfoManager::m_instance->getInformation(ownArmament->getWeapon(active));
         if (!activeInfo)
+        {
+            if (acEntryLog)
+                autoControllerAiLog("bot %u chooseWeapon: no information for active weapon %d", bot->getBotId(), active);
             return -1;
+        }
         IWeapon* const activeWeapon = activeInfo->getWeapon();
         if (ownIsSoldier
             && ((bot->getSpawnKit() != 5 && active == 0) || (bot->getSpawnKit() == 5 && active == 5)))
@@ -824,6 +861,26 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
     SensedObject* const sensed = bot->getSensedObjectFromHandle(target);
 
     std::vector<unsigned int>& weapons = armament->getWeapons();
+    // [CHOSEN] AIX diagnostics: an autoController's weapon choice, every 2 s per bot.
+    const bool acLog = bot->isAutoController() && autoControllerLogDue(0x10000u + bot->getBotId(), 2.0);
+    if (acLog)
+    {
+        autoControllerAiLog("bot %u chooseWeapon: target %u type %d dist %.0f seen %d indirect %d f40 %d",
+            bot->getBotId(), target, targetPhysical->getStrengthType(), distance,
+            (sensed->m_flags & SensedObject::SENSE_SEEN) ? 1 : 0,
+            (sensed->m_flags & SensedObject::SENSE_INDIRECT) ? 1 : 0,
+            (sensed->m_flags & SensedObject::SENSE_FLAG40) ? 1 : 0);
+        for (unsigned int i = 0; i < weapons.size(); ++i)
+        {
+            WeaponInfo* const w = WeaponInfoManager::m_instance->getInformation(weapons[i]);
+            if (!w)
+                continue;
+            autoControllerAiLog("  weapon %u: type %d ammo %d mag %d strength %.1f range %.0f-%.0f transparent %d fire %d",
+                i, w->getWeaponType(), w->getAmmo(), w->getWeapon()->getAmmoInMag(0),
+                static_cast<float>(w->getStrength(targetPhysical->getStrengthType())), w->getMinRange(),
+                w->getMaxRange(), w->getFiresThroughTransparent() ? 1 : 0, w->getWeaponFire());
+        }
+    }
     for (unsigned int i = 0; i < weapons.size(); ++i)
     {
         if (!WeaponInfoManager::m_instance->getInformation(weapons[i]))
@@ -1066,12 +1123,16 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
         }
         if (iweapon->getAmmoInMag(0) == 0)
             score = score * 0.33f;
+        if (acLog)
+            autoControllerAiLog("  weapon %u scored %.2f", i, score);
         if (score > bestScore)
         {
             bestScore = score;
             bestWeapon = static_cast<int>(i);
         }
     }
+    if (acLog)
+        autoControllerAiLog("  chosen %d (%.2f)", bestWeapon, bestScore);
     return bestWeapon;
 }
 

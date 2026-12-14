@@ -38,6 +38,8 @@ namespace obf2diag { bool wantsBehaviour() noexcept; void observeBehaviour(int p
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../../IO/Input/PlayerInput.h"
+#include "AutoControllerLog.h"                     // [CHOSEN] AIX autoController diagnostics
+#include "../../../AIInterface/BFKnowledge/BFGame.h"   // [CHOSEN] AIX reportEnemiesToTeam
 #include "../AIKnowledge/IPIUnit.h"
 #include "../Main/IBotManager.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
@@ -50,6 +52,7 @@ namespace obf2diag { bool wantsBehaviour() noexcept; void observeBehaviour(int p
 #include "../AIBotBehaviourPattern/PlanGenerator.h"
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/CommonSingletonServer.h"
+#include "../../../AIInterface/BFKnowledge/BFGameEffector.h"   // [CHOSEN] AIX sirenTemplate
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../../../AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../../AIInterface/BFKnowledge/SoldierPose.h"
@@ -694,11 +697,14 @@ bool Bot::isAutoControllerFlippedOut() const
     const world::AutoControllerTemplate* const ac = self->m_autoControllerTemplate;
     if (!self->m_isAutoController || !ac || ac->flipOutAtHealth <= 0.0f)
         return false;
-    Information* const equipment = informationManager->getInformation(self->m_currentEquipment);
-    IPIPhysical* const physical = equipment ? equipment->getPhysical() : 0;
-    if (!physical || physical->getMaxHealth() <= 0.0f)
-        return false;
-    return physical->getHealth() / physical->getMaxHealth() <= ac->flipOutAtHealth;
+    // BF2142 0x10097D60: the share of the controlled object's hit points. The manager passes it
+    // from the game each update (the seat's armour, or the nearest parent's: BFGameEffector).
+    return self->m_autoControllerHealth <= ac->flipOutAtHealth;
+}
+
+void Bot::setAutoControllerHealth(float health)
+{
+    static_cast<BotMain*>(this)->m_autoControllerHealth = health;
 }
 
 void Bot::startAutoControllerReloadDelay()
@@ -707,18 +713,59 @@ void Bot::startAutoControllerReloadDelay()
         static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime() + 5.0;
 }
 
+// [CHOSEN, not recovered] AIX: BF2142 holds PIAltFire for its siren (0x100D8090). With sirenTemplate
+// the game makes the seat's siren fire arm the active weapon of its input first, so the siren sounds
+// even when every fire input already carries a weapon; off gives the slot back. Returns the input.
+int BotMain::holdAutoControllerSiren(bool on)
+{
+    const world::AutoControllerTemplate* const ac = m_autoControllerTemplate;
+    if (!ac)
+        return -1;
+    if (ac->sirenTemplate.empty())
+    {
+        if (on)
+            m_playerInput->setInput(static_cast<io::PlayerInputMap>(ac->sirenInput), 1.0f);
+        return on ? ac->sirenInput : -1;
+    }
+    IAIGameEffector* const effector =
+        static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector);
+    if (!on)
+    {
+        if (m_autoControllerSirenSwapped)
+            effector->setAutoControllerSiren(m_player, ac->sirenTemplate, false);
+        m_autoControllerSirenSwapped = false;
+        return -1;
+    }
+    const int input = effector->setAutoControllerSiren(m_player, ac->sirenTemplate, true);
+    m_autoControllerSirenSwapped = true;
+    if (input >= 0)
+        m_playerInput->setInput(static_cast<io::PlayerInputMap>(input), 1.0f);
+    return input;
+}
+
 void BotMain::updateAutoControllerControls()
 {
     const world::AutoControllerTemplate* const ac = m_autoControllerTemplate;
     Information* const equipment = informationManager->getInformation(m_currentEquipment);
+    const bool logDue = autoControllerLogDue(0x20000u + m_botId, 2.0);
     if (!equipment)
+    {
+        if (logDue)
+            autoControllerAiLog("bot %u controls: no equipment information", m_botId);
         return;
+    }
     IPIControlInfo* const controls = equipment->getControlInfo();
+    if (logDue)
+        autoControllerAiLog("bot %u controls: controls %d target %d plan %d",
+            m_botId, controls ? 1 : 0, m_firingTarget != static_cast<unsigned int>(-1) ? 1 : 0,
+            m_activePlan ? 1 : 0);
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     float dt = 0.0f;
     if (m_autoControllerLastUpdate >= 0.0 && now > m_autoControllerLastUpdate)
         dt = static_cast<float>(now - m_autoControllerLastUpdate);
     m_autoControllerLastUpdate = now;
+    if (now >= m_autoControllerSirenUntil && !isAutoControllerFlippedOut())
+        holdAutoControllerSiren(false);   // [CHOSEN] AIX sirenTemplate: the slot's weapon back
 
     // reloadOnTeamChange: BF2142 0x1009A6A0 keeps the weapons empty until Bot +0x2B8, then reloads.
     // [CHOSEN] here: no fire until then (the AI cannot empty the magazines).
@@ -743,19 +790,51 @@ void BotMain::updateAutoControllerControls()
 
     if (isAutoControllerFlippedOut())
     {
-        // BF2142: no fire behaviour while flipped out (0x10075FB0), the seat only spins.
-        m_playerInput->setInput(io::PIFire, 0.0f);
-        m_playerInput->setInput(io::PIAltFire, 0.0f);
+        // BF2142: no target while flipped out (0x10075FB0); the scan statement (0x100F9CF0) holds
+        // PIFire and PIAltFire at 1 and the yaw input at -1: the seat spins at full speed and fires
+        // where it points (yunasc/Battlefield-2142-Decomp docs/engine.md). BF2142's
+        // scanningSpeedWhenFlippingOut is not read there; -1 is kept.
+        m_playerInput->setInput(io::PIFire, 1.0f);
+        m_playerInput->setInput(io::PIAltFire, 1.0f);
+        if (autoControllerLogDue(0x40000u + m_botId, 2.0))
+            autoControllerAiLog("bot %u flipped out: health %.2f <= %.2f", m_botId,
+                                m_autoControllerHealth, ac->flipOutAtHealth);
+        if (ac->useSiren)   // [CHOSEN] AIX sirenInput/sirenTemplate: where BF2142's PIAltFire did
+            holdAutoControllerSiren(true);
         if (controls)
-        {
-            const float speed = ac->scanningSpeedWhenFlippingOut > 0.0f ? ac->scanningSpeedWhenFlippingOut : 1.0f;
-            m_playerInput->setInput(controls->getLookHorizontalControl(), -(speed < 1.0f ? speed : 1.0f));
-        }
+            m_playerInput->setInput(controls->getLookHorizontalControl(), -1.0f);
         return;
     }
 
     if (m_firingTarget != static_cast<unsigned int>(-1))
     {
+        // useSiren (BF2142 0x100D8090/0x100D80F0): PIAltFire held for the first second after the
+        // target is taken (the siren is a fire arm on PIAltFire).
+        if (m_autoControllerScanStarted && ac->useSiren)
+            m_autoControllerSirenUntil = now + 1.0;
+        // reportEnemiesToTeam (BF2142 0x100D7FA0/0x100D7FF0): the plan's first execution, then every
+        // 5 s, IAIGame slot 0x68 with the target's object from the autoController's player - BF2's
+        // IAIGame::enemySpottedByAI, the bots' spot (minimap mark for the team).
+        if (ac->reportEnemiesToTeam)
+        {
+            if (m_autoControllerScanStarted)
+                m_autoControllerReportAt = now;
+            if (now >= m_autoControllerReportAt)
+            {
+                m_autoControllerReportAt = now + 5.0;
+                Information* const spotted = informationManager->getInformation(m_firingTarget);
+                IAIObject* const object = spotted ? spotted->getAIObject() : 0;
+                if (object && object->getObject() && m_player && m_player->getPlayer())
+                    static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame)->enemySpottedByAI(
+                        m_player->getPlayer(), object->getObject());
+            }
+        }
+        if (now < m_autoControllerSirenUntil)   // [CHOSEN] AIX sirenInput, PIAltFire by default
+        {
+            const int sirenInput = holdAutoControllerSiren(true);
+            if (autoControllerLogDue(0x30000u + getBotId(), 1.0))
+                autoControllerAiLog("bot %u siren: input %d held", getBotId(), sirenInput);
+        }
         m_autoControllerScanStarted = false;   // resume the scan from where the seat points
         // reactionTime is the fire trigger's delay (BBPFire2d/3d, AutoControllerFire.h).
         bool hold = false;
@@ -789,7 +868,8 @@ void BotMain::updateAutoControllerControls()
         m_autoControllerScanStarted = true;
     }
     const float twoPi = 6.28318531f;
-    m_autoControllerScanAngle += ac->scanningSpeed * dt;
+    // BF2142 0x100F9A90/0x100F9CF0: scanningSpeed x 30 radians a second.
+    m_autoControllerScanAngle += ac->scanningSpeed * 30.0f * dt;
     while (m_autoControllerScanAngle >= twoPi)
         m_autoControllerScanAngle -= twoPi;
     while (m_autoControllerScanAngle < 0.0f)
@@ -806,6 +886,10 @@ void BotMain::updateAutoControllerControls()
         input = -1.0f;
     m_playerInput->setInput(controls->getLookHorizontalControl(), input * ac->scanningInputScale);
     m_playerInput->setInput(controls->getLookVerticalControl(), 0.0f);
+    if (logDue)
+        autoControllerAiLog("bot %u scan: heading %.2f target angle %.2f input %.3f (control %d)",
+            m_botId, heading, m_autoControllerScanAngle, input * ac->scanningInputScale,
+            static_cast<int>(controls->getLookHorizontalControl()));
 }
 
 // +0x014. Returns the count BotManager::actionDecisionMaking banks in BotInfo +32 (see BotMain.h).

@@ -20,6 +20,7 @@
 #include "CommonSingletonServer.h"
 #include "AISettingsInterfaces.h"
 #include "../AIBot/BotMain.h"
+#include "../../../../IO/Input/PlayerInput.h"   // [CHOSEN] AIX: stand-by releases the inputs
 #include "../../../AIInterface/AutoControllerTemplate.h"
 #include "../../../AIInterface/BFKnowledge/BFGameEffector.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
@@ -67,6 +68,16 @@ void AutoControllersManager::log(const char* format, ...)
     static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->autoControllerLog(line);
 }
 
+void AutoControllersManager::clear()
+{
+    if (!m_entries.empty() || !m_free.empty())
+        log("clear: %u seats, %u free players", static_cast<unsigned>(m_entries.size()),
+            static_cast<unsigned>(m_free.size()));
+    m_entries.clear();
+    m_free.clear();
+    m_count = 0;
+}
+
 void AutoControllersManager::registerAutoController(const std::string& templateName, unsigned int seatId)
 {
     Entry& entry = m_entries[seatId];
@@ -98,16 +109,43 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
     float health = 1.0f;
     if (!effector->getAutoControllerSeat(seatId, team, occupied, crewPresent, health))
     {
+        // [CHOSEN, not recovered] AIX: the bot keeps its autoController flag and sleeps; clearing the
+        // flag made it an ordinary bot with neither soldier nor seat (the game froze). The player
+        // and the bot go to the pool for the next seat.
         log("seat %u gone (player %d)", seatId, entry.playerId);
         if (entry.playerId >= 0)
+        {
             if (Bot* const bot = m_main->getBotManager()->getBotFromPlayerId(entry.playerId))
-                bot->setAutoController(false, 0);
+                bot->setAsDeactivated(true);
+            m_free.push_back(entry.playerId);
+        }
         return false;
     }
     if (!tpl)
+    {
+        if (entry.waitLogged != 1)
+            log("seat %u: no template named %s", seatId, entry.templateName.c_str());
+        entry.waitLogged = 1;
         return true;
+    }
 
     // 1. the seat-only player and its bot.
+    if (entry.playerId < 0 && !m_free.empty())
+    {
+        // [CHOSEN, not recovered] AIX: reuse a pooled player and its sleeping bot.
+        const int id = m_free.back();
+        Bot* const bot = m_main->getBotManager()->getBotFromPlayerId(id);
+        m_free.pop_back();
+        if (bot)
+        {
+            bot->setAutoController(true, tpl);
+            bot->setAsDeactivated(true);
+            entry.playerId = id;
+            entry.seated = false;
+            entry.side = 0;
+            log("Reusing autoController %s playerId : %d (seat %u)", tpl->name.c_str(), id, seatId);
+        }
+    }
     if (entry.playerId < 0)
     {
         if (m_count >= s_max)
@@ -146,7 +184,29 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
     if (!tpl->operatesAlone && !crewPresent)
         team = 0;
     if (team <= 0)
+    {
+        // [CHOSEN, not recovered] AIX: a seated bot stands by while its seat has no team (a
+        // neutralised control point); it went on firing with its old side before.
+        if (entry.seated)
+            if (Bot* const idle = m_main->getBotManager()->getBotFromPlayerId(entry.playerId))
+                if (!idle->isDeactivated())
+                {
+                    idle->setAsDeactivated(true);
+                    // A deactivated bot writes no more inputs, and the seat kept applying its last
+                    // ones (the turret went on turning and firing): release them all.
+                    if (io::PlayerInput* const input = idle->getInput())
+                        for (unsigned int i = 0; i != 64; ++i)
+                            input->inputs[i] = 0.0f;
+                    entry.side = 0;
+                    log("seat %u: no team, bot stands by", seatId);
+                }
+        if (entry.waitLogged != 2)
+            log("seat %u: waiting for a team (seat team %d, crew %d)", seatId, team,
+                crewPresent ? 1 : 0);
+        entry.waitLogged = 2;
         return true;   // BF2142 pending list
+    }
+    entry.waitLogged = 0;
 
     Bot* const bot = m_main->getBotManager()->getBotFromPlayerId(entry.playerId);
     IAIPlayerFactory* const factory =
@@ -154,6 +214,7 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
     IAIPlayer* const player = factory ? factory->getPlayerFromId(entry.playerId) : 0;
     if (!bot || !player)
         return true;
+    bot->setAutoControllerHealth(health);   // flipOutAtHealth, from the seat's armour
 
     // 4. seat the player, then the side (BF2142 enterVehicle, then Bot::setSide).
     if (!entry.seated)
@@ -167,13 +228,27 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
         entry.seated = true;
         log("autoController %s seated (seat %u, team %d)", tpl->name.c_str(), seatId, team);
     }
+    bool rebuild = false;
     if (entry.side != team)
     {
+        // BF2142 0x1004C2A0: player's AI side (IAIPlayer +0x6C), the game player's team, Bot::setSide
+        // (+0xBC), then Bot slot 0x50 [UNRESOLVED]; then reloadOnTeamChange.
+        const bool residing = entry.side != 0;
         bot->setSide(team);
         entry.side = team;
+        // [CHOSEN] AIX: the seat's information is per side; after a side change the bot's
+        // equipment handle points at the old side's and the bot lost its seat (equipment 0).
+        rebuild = residing && !bot->isDeactivated();
         // BF2142 0x1004C2A0: reloadOnTeamChange (+0x38) -> Bot vt +0x2F0(true), +0x2F8.
         if (tpl->reloadOnTeamChange)
             bot->startAutoControllerReloadDelay();
+    }
+    if (rebuild)
+    {
+        bot->updateBotVehicle(0);
+        bot->updateBot();
+        bot->invalidatePlan();
+        log("seat %u: bot rebuilt for side %d", seatId, team);
     }
     if (bot->isDeactivated())
     {

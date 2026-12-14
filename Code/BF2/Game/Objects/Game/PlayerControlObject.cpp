@@ -21,6 +21,7 @@
 #include "../IPlayer.h"                             // getTeam's client arm
 #include "../../GameLogic/Player.h"                 // [CHOSEN] AIX: Player::isAutoController
 #include "AutoController.h"                         // [CHOSEN] AIX: autoControllerLog
+#include "../../GameServer/AutoControllerSeats.h"   // [CHOSEN] AIX: restoreSiren
 #include "../IWeaponObject.h"
 #include "../IItemObject.h"                        // itemObjectGetItemIndex, likewise
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"  // the seatParent lookup
@@ -1906,19 +1907,26 @@ void PlayerControlObject::updateTeam()
     IPlayerControlObject* rootPco = static_cast<IPlayerControlObject*>(root->queryInterface(IID_IPlayerControlObject));
     // (the ELF dispatches the root's primary slot +0x1CC = PlayerControlObject::getPcos on the root
     // object; the interface pointer reaches the same body)
-    int team = m_defaultTeam;
+    // [CHOSEN, not recovered] retail fix (docs/retail-fixes.md): retail seeds `team` with
+    // m_defaultTeam and abort()s when an occupant disagrees, so the first enemy to board an empty
+    // vehicle spawned with teamOnVehicle (default team = its spawner's) - a bot taking an enemy
+    // vehicle - closed the game. BF2142 (0x005C9500, GameWorld::stepVehicleTeams): the first seat
+    // with a player gives the team, none the default team. Two occupants of different teams keep
+    // the first one's team instead of aborting.
+    int team = 0;
     int occupants = 0;
     std::map<int, IPlayerControlObject*>* pcos = rootPco->getPcos();
     for (std::map<int, IPlayerControlObject*>::iterator it = pcos->begin(); it != pcos->end(); ++it)
     {
         if (IPlayer* player = it->second->getOccupingPlayer())                 // +0x10
         {
-            if (team > 0 && team != player->getTeam())                         // IPlayer +0xE8
-                abort();
+            if (!occupants)
+                team = player->getTeam();                                      // IPlayer +0xE8
             ++occupants;
-            team = player->getTeam();
         }
     }
+    if (!occupants)
+        team = m_defaultTeam;
     const PlayerControlObjectTemplate* t = static_cast<const PlayerControlObjectTemplate*>(m_template);
     if (!t->m_dontClearTeamOnExit || occupants > 0)                            // template +0x20C
     {
@@ -2541,6 +2549,7 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
     _byte3B9 = true;                                                     // +0x3B9 before the gate
 
     if (asAutoController) autoControllerLog("enterSeat %s: start", m_template->getName().c_str());
+    else autocontroller::restoreSiren(this);   // [CHOSEN] AIX sirenTemplate: the slot's weapon back
     // 1. is the seat already taken? (BF2142 0x5CE600 has no such test)
     if (!asAutoController && m_entered)                                  // +0x150
     {

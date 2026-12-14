@@ -1874,3 +1874,33 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A repaired wreck gets its AI object back
+
+- **Retail:** At zero hit points `ArmorGLComp::onDestroyedObjectAI` (`BF2.exe` `0x686C80`) replaces a
+  vehicle's AI object with its `<aiTemplate>_wreck` object, or with none. With
+  `armor.canBeDestroyed 0` and `armor.canBeRepairedWhenWreck 1` the wreck stays and can be repaired
+  back to life, but the repair branch of the armor update only restores the LOD and posts message 25:
+  the live vehicle keeps the wreck's AI object, or none, so the bots see a wreck (or nothing) in a
+  working vehicle. Observed in game: a repaired WASP wreck never gave its AI back.
+- **OpenBF2:** `ArmorGLComp::restoreAIObjectAfterRepair` rebuilds the AI object from
+  `ObjectTemplate.aiTemplate` on that repair, as `SimpleObject::aiObjectCreateWithInstance` does at
+  creation, for the same classes the swap applies to (not soldiers, not DestroyableObjects), in bot
+  games only.
+- **Applies to:** Server (the AI runs there).
+- **Retail clients:** Server-side AI state only; nothing on the wire changes.
+- **Source:** `Code/BF2/Game/Objects/GameLogicComp/ArmorGLComp.cpp`
+
+### No abort when an enemy boards an empty vehicle with a default team
+
+- **Retail:** `PlayerControlObject::updateTeam` (ELF `0x819D390`) seeds the team with the seat's
+  default team and calls `abort()` when an occupant's team differs. A vehicle spawned with
+  `teamOnVehicle` gets its spawner's team as default team, so the first enemy to board it empty
+  (a bot taking an enemy vehicle, or a player) closes the game. Mod makers report AI crashes with
+  `teamOnVehicle` / `dontClearTeamOnExit`.
+- **OpenBF2:** As BF2142 (`0x5C9500`): the first seat with a player gives the team, an empty
+  vehicle the default team. Two occupants of different teams keep the first one's team; no abort.
+- **Applies to:** Server.
+- **Retail clients:** The vehicle's team is replicated as before; an empty vehicle keeps its default
+  team.
+- **Source:** `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp`

@@ -7,6 +7,7 @@
 #include "../../../AIInterface/IAIAutoControllersManager.h"
 
 #include <map>
+#include <vector>
 #include <string>
 
 namespace dice {
@@ -29,6 +30,9 @@ public:
     void update();
     // aiSettings.setMaxNAutoControllers (BF2142 AISettings +0x2B4).
     static void setMaxNAutoControllers(int n);
+    // [CHOSEN, not recovered] AIX: AIMain::reset deletes every bot (level end); the entries and the
+    // pool hold bot ids and must go with them.
+    void clear();
 
 private:
     struct Entry
@@ -37,7 +41,8 @@ private:
         int  playerId;       // -1 until the seat-only player exists
         bool seated;         // the player sits in the seat
         int  side;           // the side the bot fights for, 0 while waiting for a team
-        Entry() : playerId(-1), seated(false), side(0) {}
+        int  waitLogged;     // [CHOSEN] AIX diagnostics: last waiting reason logged (0 none)
+        Entry() : playerId(-1), seated(false), side(0), waitLogged(0) {}
     };
 
     bool activate(unsigned int seatId, Entry& entry);
@@ -45,6 +50,9 @@ private:
 
     AIMain* m_main;
     std::map<unsigned int, Entry> m_entries;   // by seat object id
+    // [CHOSEN, not recovered] AIX: players (and their sleeping bots) of destroyed seats, reused by
+    // the next seat instead of a new player each respawn.
+    std::vector<int> m_free;
     int m_count;                               // players created (BF2142 PlayerManager +0xC4)
     static int s_max;
 };

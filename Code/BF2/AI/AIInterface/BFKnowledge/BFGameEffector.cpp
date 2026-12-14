@@ -21,6 +21,7 @@
 #include "../../../Game/Objects/IObject.h"                // getRootParent
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "IAIObject.h"
+#include "../../../Game/Objects/GameLogicComp/IArmorGLComp.h"   // [CHOSEN] AIX flipOutAtHealth
 #include "BFTimer.h"
 
 namespace dice {
@@ -267,6 +268,13 @@ bool BFGameEffector::enterAutoControllerSeat(IAIPlayer* player, unsigned int sea
     return true;
 }
 
+int BFGameEffector::setAutoControllerSiren(IAIPlayer* player, const std::string& sirenTemplate, bool on)
+{
+    if (!player || !player->getPlayer())
+        return -1;
+    return autocontroller::switchSiren(player->getPlayer(), sirenTemplate, on);
+}
+
 bool BFGameEffector::getAutoControllerSeat(unsigned int seatId, int& team, bool& occupied,
                                            bool& crewPresent, float& health)
 {
@@ -298,8 +306,21 @@ bool BFGameEffector::getAutoControllerSeat(unsigned int seatId, int& team, bool&
             }
         }
     }
-    // [UNRESOLVED] BF2142 reads the seat's health for flipOutAtHealth; not wired yet.
+    // flipOutAtHealth: BF2142 0x10097D60 reads the controlled object's armour, hit points over
+    // maxHitPoints (its sentry gun is a root object with its own armour). [CHOSEN] a BF2 seat is
+    // often a child without armour (the WASP turret on the ship): the nearest armour from the seat
+    // up to the root counts.
     health = 1.0f;
+    for (world::IObject* o = self; o; o = o->getParent())
+    {
+        world::IArmorGLComp* const armor =
+            static_cast<world::IArmorGLComp*>(o->getArmorComponent());
+        if (armor && armor->getMaxHitPoints() > 0.0f)
+        {
+            health = armor->getHitPoints() / armor->getMaxHitPoints();
+            break;
+        }
+    }
     return true;
 }
 

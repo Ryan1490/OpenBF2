@@ -1419,6 +1419,7 @@ bool GameServer::load()
 bool GameServer::unload()
 {
     eventManager->postEvent(ECHud, 3, 0, 0.0f);
+    autocontroller::resetSeats();   // [CHOSEN, not recovered] AIX autoControllers
 
     const std::list<world::IPlayer*> players(world::playerManager->getPlayers());
     std::list<world::IPlayer*> aiPlayers;
@@ -2531,6 +2532,7 @@ bool GameServer::update(int steps, float dt)
     processReceivedPackets();
     if (steps > 0)
         processEnqueuedRadioMessages();
+    autocontroller::flushPendingSeats();   // [CHOSEN, not recovered] AIX autoControllers
 
     for (int i = 0; i < steps; ++i)
     {
@@ -3658,6 +3660,37 @@ bool GameServer::simulatePlayersUpdate(float dt)
         if (!vehicle || !L::parent(vehicle))
 #endif
             continue;
+        if (simulatePlayerUpdate(player, dt))
+            result = true;
+        else
+            player->addTick();
+    }
+    // [CHOSEN, not recovered] AIX build: BF2142's third pass (BF2142.exe 0x4AD5C0, from 0x4AD6C3):
+    // the autoController players (PlayerManager vt +0x44, the list at +0x30) go through the same
+    // update (0x4AC660), a failure adds a tick (vt +0xE4), and one whose vehicle has a parent is
+    // skipped (as the first pass does). Their bot's input never reached the seat without it.
+    // [UNRESOLVED] BF2142 gates each with IPlayer vt +0x7C (getIsConnected after BF2142's +4
+    // shift?); getIsAlive is used here, the autoController player being alive while seated.
+    const std::list<world::IPlayer*>& autoControllers = world::playerManager->getAutoControllers();
+    for (std::list<world::IPlayer*>::const_iterator it = autoControllers.begin();
+         it != autoControllers.end(); ++it)
+    {
+        world::IPlayer* const player = *it;
+        if (!player->getIsAlive())
+            continue;
+        world::IObject* const vehicle = player->getVehicle();
+        if (vehicle && L::parent(vehicle))
+            continue;
+        // [CHOSEN] stands in for the unresolved vt +0x7C gate: only while the seat is still this
+        // player's. A human who took the seat over left the autoController player pointing at it,
+        // and the seat was then updated twice a frame (the zoom stepped on the WASP).
+        if (vehicle)
+        {
+            world::IPlayerControlObject* const seat = static_cast<world::IPlayerControlObject*>(
+                vehicle->queryInterface(world::IID_IPlayerControlObject));
+            if (seat && seat->getOccupingPlayer() != player)
+                continue;
+        }
         if (simulatePlayerUpdate(player, dt))
             result = true;
         else
