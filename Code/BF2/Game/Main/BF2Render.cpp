@@ -316,6 +316,28 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
     if (gameLogic && !gameLogic->isLevelLoaded())
         return true;
 
+#ifdef OPENBF2_INSTRUMENTATION
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Local observations, no player names.
+    if (world::playerManager && obf2diag::botsDue()) {
+        unsigned count=0;
+        for (auto* bot : world::playerManager->getPlayers()) {
+            if (!bot || !bot->getIsAIPlayer()) continue;
+            if (++count>128) break;
+            auto* object=bot->getVehicle();
+            if (object) {
+                for (unsigned i=0; i<16 && object->getParent(); ++i) object=object->getParent();
+                const auto& p=object->getAbsolutePosition();
+                const float xyz[]={p.x,p.y,p.z};
+                const auto* t=object->getTemplate();
+                obf2diag::bot(bot->getId(),bot->getTeam(),bot->getIsAlive(),object->getObjectId(),
+                              t ? t->getName().c_str() : "",xyz);
+            } else {
+                obf2diag::bot(bot->getId(),bot->getTeam(),bot->getIsAlive(),0,"",nullptr);
+            }
+        }
+    }
+#endif
+
     if (recorder && recorder->isOpenForPlayback())
     {
         // BF2.exe 0x4532BB: the identity Mat4 constructor (0x440B20), then
@@ -342,8 +364,8 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
             const float fov = player->getFov();                          // +0x8C
 #ifdef OPENBF2_INSTRUMENTATION
             // [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Copy values only.
-            if (obf2diag::enabled()) {
-                const bool sample = obf2diag::beginView();
+            const bool sample = obf2diag::beginView();
+            if (sample || obf2diag::controlEnabled()) {
                 auto* controlled = player->getVehicle();
                 if (controlled) {
                     const auto& p = controlled->getAbsolutePosition();
@@ -397,7 +419,7 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
         // Pass the clamped main-loop delta to rendering and HUD animation.
         result = m_renderer->renderFrame(passFrameTime, bf2Engine->mainLoopDeltaTime); // +0x28
 #ifdef OPENBF2_INSTRUMENTATION
-        if (result && obf2diag::sampling()) {
+        if (result && obf2diag::sampling() && obf2diag::terrainEnabled()) {
             // Same native stats block as TerrainDraw.cpp terrainRendererStat(612).
             // RendDX9Draw.cpp statsBeginFrame resets this range each frame.
             const auto* stats = static_cast<const unsigned char*>(m_renderer->getRenderStats());

@@ -13,6 +13,11 @@ int main(int argc, char** argv)
     OBF2_HEALTH(1.0f, false, false);
     OBF2_HIT(false);
     for (int i = 0; i < 120; ++i) {
+        if (i==0 || i==10 || i==20) {
+            const float xyz[]={float(i),0,0};
+            obf2diag::OpenBF2MonitorBehaviour(9,7);
+            obf2diag::bot(9,1,i<20,80,"test_bot",xyz);
+        }
         if (!i && obf2diag::beginView()) {
             const float m[16] = {};
             const float controlled[] = {3,4,0};

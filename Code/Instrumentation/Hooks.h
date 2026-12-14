@@ -10,6 +10,11 @@ struct Visibility {
 };
 bool beginView() noexcept;
 bool enabled() noexcept;
+bool controlEnabled() noexcept;
+bool terrainEnabled() noexcept;
+bool botsDue() noexcept;
+void bot(int player, int team, bool alive, unsigned object, const char* name, const float* xyz) noexcept;
+extern "C" __declspec(dllexport) void OpenBF2MonitorBehaviour(int player, int index) noexcept;
 bool sampling() noexcept;
 void control(unsigned id, const char* name, const float* xyz) noexcept;
 void terrain(unsigned batches) noexcept;

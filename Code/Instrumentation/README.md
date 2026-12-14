@@ -1,4 +1,4 @@
-# OpenBF2 Monitor v3.1
+# OpenBF2 Monitor v4
 
 Windows x64, .NET Framework 4.8. [Design discussion](https://github.com/Ryan1490/OpenBF2/issues/1).
 The ordinary build excludes instrumentation. Video is optional. No network service or audio recording.
@@ -32,7 +32,7 @@ discards unsaved history. The game never waits for the reader.
 ## Video and focus
 
 Use the x64 VS 2022 shell and Windows SDK 10.0.26100 for the optional video helper.
-Use the matching v3 instrumented client. Enable both diagnostics.enabled and
+Use the matching v4 instrumented client. Enable both diagnostics.enabled and
 diagnostics.video.enabled in Diagnostics.con. Capture.exe targets the foreground BF2 window
 of the launched process through Windows Graphics Capture. No desktop fallback. On focus loss
 capture stops and the last picture may remain visible in playback until the game returns.
@@ -77,7 +77,7 @@ Each user needs their own compatible client and local data.
 
 ## Visibility
 
-Set `diagnostics.visibility 1` for local tests. Up to five times per second while a local
+Set `diagnostics.visibility 1` and `diagnostics.camera 1` for local tests. Up to five times per second while a local
 camera supplies a view, the client samples the rendering thread. Correlate visibility.csv
 with video.csv using t (session seconds). The frame f is the upcoming successful render
 number, so a failed render may share a number with a retry. The CSV is absent without samples.
@@ -101,7 +101,8 @@ excess grids and decisions in recorded grids. Transport losses are separate.
 ## Selection stages (3.1)
 
 Use the matching reader. The mapping retains the V3 record size. New kinds 18–21
-are control, spatial, terrain and early rejection. The visibility switch covers all.
+are control, spatial, terrain and early rejection. The visibility switch covers spatial
+and rejections. Enable control and terrain separately.
 Join stages.csv and rejections.csv to visibility.csv by f and pass, then object_id.
 
 - control records the local controlled object on sampled views and also when its
@@ -116,12 +117,51 @@ Join stages.csv and rejections.csv to visibility.csv by f and pass, then object_
   vehicle decisions. Excess records add to visibilityOmitted. A whole subtree
   rejected without visiting its leaves cannot provide individual IDs.
 
+## Switches and bot observations
+
+Use diagnostics.enabled as the master switch and 1 or 0 per channel in Diagnostics.con.
+Restart the monitored session after changes. Frames, HUD, process, logs, focus, hotkey,
+video.enabled, camera, control, visibility, terrain, bots and mcp are separate options
+under diagnostics. Disabling focus omits focus changes and includes all frame intervals.
+The foreground check for F10 and video privacy still applies.
+
+With diagnostics.bots enabled, bots.csv samples up to 128 AI players twice per second
+while rendering a loaded level. The root controlled object is found by following at most
+16 parent links. Speed is displacement per second, only between consecutive live samples
+of the same player, team, object and template up to 1.5 s apart. No human player names.
+diagnostics.bots.behaviour additionally reads the local instrumented AI module's last
+observed behaviour index at decision time for player IDs 0–255. Minus one means no
+active behaviour. Blank means unavailable, dead or over one second old. Check
+behaviour_age_ms. IDs may be reused and this cannot reveal remote server decisions.
+
+## Local MCP reader
+
+Set diagnostics.mcp and diagnostics.enabled to 1. Register MonitorMcp.exe as a stdio
+server in your assistant using its absolute path. It reads Diagnostics.con and sessions
+beside the executable. It checks both switches on every request. Restart the server
+after enabling it. This separate process has no game control or network listener.
+
+- list_captures returns up to 50 completed archive IDs, newest first.
+- capture_info takes id and returns the manifest with session start and end times.
+- read_window takes id, stream, start and end in session seconds (up to 60 s).
+  Streams are events, frames, process, visibility, stages, rejections, bots and video
+  (time index only). Use next as offset for subsequent pages. Up to 200 rows per call.
+  ZIP limit 512 MiB, stream limit 32 MiB. Use trusted local captures only. No raw
+  video, arbitrary files, live game state or commands. An assistant can send returned
+  rows to its model provider. Check what is shared before enabling the integration.
+
+For the standalone tests, set MONITOR_MCP to the executable and MONITOR_FIXTURE to
+the synthetic visibility case ZIP printed under the test data directory. Run
+`node --test Code\Tests\monitor_mcp.test.cjs`. Node is only required for this test.
+
 ## Transport
 
 The launcher creates a random session-local mapping, passes the name to the child via OBF2_MONITOR
 and owns the reader. A matching client opens it once. There is no game command channel.
 The 32-byte header contains little-endian uint32 magic 0x314d424f, version 3, capacity 8192,
-mask (1 frames, 2 HUD, 4 visibility), int64 published sequence and contention losses. Records are 128 bytes:
+mask (1 frames, 2 HUD, 4 visibility, 8 control, 16 terrain, 32 bots, 64 behaviour,
+128 camera), int64 published sequence and contention losses. Records are 128 bytes.
+Kind 22 carries bot samples. Use the matching collector, client and AI module.
 int64 sequence and QPC ticks, uint32 completed frames and kind, float32 value, uint32 flags.
 Kinds 1–5 represent frame, health (bits 0 blink and 1 killed), hit visibility, spawn and death.
 The extension contains 16 floats and a 32-byte name for kinds 14–17 (camera, grid, vehicle,

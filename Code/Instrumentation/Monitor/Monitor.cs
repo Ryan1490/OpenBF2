@@ -12,43 +12,6 @@ using System.Threading;
 using System.Text;
 using System.Text.RegularExpressions;
 
-sealed class Settings {
-    public bool Enabled, Hud=true, Frames=true, Hotkey=true, ProcessStats=true, Logs=true;
-    public int History=30, After=5;
-    public bool Video, Visibility;
-    public int Width=1280, Height=720, Fps=30, Kbps=5000;
-
-    public static Settings Read(string path) {
-        Settings s=new Settings();
-        foreach(string raw in File.ReadLines(path)) {
-            string line=raw.Trim();
-            if(line=="" || line.StartsWith("#") || line.StartsWith("rem ",StringComparison.OrdinalIgnoreCase)) continue;
-            string[] a=Regex.Split(line,@"\s+");
-            int n;
-            if(a.Length!=2 || !int.TryParse(a[1],out n)) throw new FormatException("Ligne invalide : "+line);
-            if(a[0]=="diagnostics.historySeconds" && n>=5 && n<=300) { s.History=n; continue; }
-            if(a[0]=="diagnostics.afterSeconds" && n>=0 && n<=30) { s.After=n; continue; }
-            if(a[0]=="diagnostics.video.width" && n>=320 && n<=1920 && n%2==0) { s.Width=n; continue; }
-            if(a[0]=="diagnostics.video.height" && n>=180 && n<=1080 && n%2==0) { s.Height=n; continue; }
-            if(a[0]=="diagnostics.video.fps" && n>=5 && n<=60) { s.Fps=n; continue; }
-            if(a[0]=="diagnostics.video.kbps" && n>=500 && n<=20000) { s.Kbps=n; continue; }
-            if(n!=0 && n!=1) throw new FormatException("Valeur hors limites : "+line);
-            switch(a[0]) {
-                case "diagnostics.enabled": s.Enabled=n==1; break;
-                case "diagnostics.hud": s.Hud=n==1; break;
-                case "diagnostics.visibility": s.Visibility=n==1; break;
-                case "diagnostics.frames": s.Frames=n==1; break;
-                case "diagnostics.hotkey": s.Hotkey=n==1; break;
-                case "diagnostics.video.enabled": s.Video=n==1; break;
-                case "diagnostics.process": s.ProcessStats=n==1; break;
-                case "diagnostics.logs": s.Logs=n==1; break;
-                default: throw new FormatException("Option inconnue : "+a[0]);
-            }
-        }
-        return s;
-    }
-}
-
 struct Row {
     public float[] Detail;
     public string Template;
@@ -106,15 +69,15 @@ sealed class History {
                 Frame=view.ReadUInt32(offset+16), Kind=view.ReadUInt32(offset+20),
                 Value=view.ReadSingle(offset+24), Flags=view.ReadUInt32(offset+28)
             };
-            bool detail=r.Kind>=14 && r.Kind<=21;
+            bool detail=r.Kind>=14 && r.Kind<=22;
             bool valid=true;
             if(detail) {
                 r.Detail=new float[16];
                 view.ReadArray(offset+32,r.Detail,0,16);
                 foreach(float v in r.Detail) if(float.IsNaN(v) || float.IsInfinity(v)) valid=false;
                 if(r.Kind==21 && (r.Value<1 || r.Value>3 || r.Value!=Math.Truncate(r.Value))) valid=false;
-                if(r.Kind==16 || r.Kind==18) {
-                    if(r.Value<0 || r.Value>4 || r.Value!=Math.Truncate(r.Value)) valid=false;
+                if(r.Kind==16 || r.Kind==18 || r.Kind==22) {
+                    if(r.Value<0 || r.Value>(r.Kind==22?65535:4) || r.Value!=Math.Truncate(r.Value)) valid=false;
                     byte[] name=new byte[32];
                     view.ReadArray(offset+96,name,0,32);
                     r.Template=Regex.Replace(Encoding.ASCII.GetString(name).TrimEnd('\0'),"[^a-zA-Z0-9_.]","_");
@@ -175,6 +138,24 @@ sealed class History {
         }
         csv.AppendLine(String.Join(",",fields)+","+(r.Kind==20?r.Flags.ToString():""));
     }
+    static void WriteBot(StringBuilder csv,Row r,Dictionary<int,Row> last) {
+        int id=(int)r.Value;
+        var d=r.Detail;
+        bool position=d[2]!=0;
+        Row old;
+        string speed="";
+        if(position && d[1]!=0 && last.TryGetValue(id,out old) && old.Detail[1]!=0 &&
+           old.Detail[2]!=0 && old.Flags==r.Flags && old.Detail[0]==d[0] && old.Template==r.Template &&
+           r.T>old.T && r.T-old.T<=1.5) {
+            double x=d[3]-old.Detail[3], y=d[4]-old.Detail[4], z=d[5]-old.Detail[5];
+            speed=Number(Math.Sqrt(x*x+y*y+z*z)/(r.T-old.T));
+        }
+        last[id]=r;
+        csv.AppendLine(String.Join(",",new[]{Number(r.T),r.Frame.ToString(),id.ToString(),Number(d[0]),Number(d[1]),
+            position?r.Flags.ToString():"",r.Template,position?Number(d[3]):"",position?Number(d[4]):"",
+            position?Number(d[5]):"",speed,d[6]< -1?"":Number(d[6]),d[6]< -1?"":Number(d[7])}));
+    }
+    public Settings Config=new Settings();
     public void Save(string dir,string source,string reason,int code,double since,string build,Video video=null) {
         double end=Now;
         string utc=DateTime.UtcNow.ToString("o");
@@ -187,13 +168,16 @@ sealed class History {
         var process=new StringBuilder("t,working_set_mib,cpu_percent,focused\n");
         double last=-1, peak=0, slowest=0, activeMs=0;
         int intervals=0;
-        bool focused=priorFocus, continuous=false;
+        bool focused=!Config.Focus || priorFocus, continuous=false;
         int count=0, changes=0, markers=0;
         var visibility=new StringBuilder("t,f,kind,pass,collision,cam_x,cam_y,cam_z,far,fov,setting,axis_z_x,axis_z_y,axis_z_z,candidates,object_id,template,x,y,z,distance,decision,fade,radius,threshold_sq\n");
         int visibilityRows=0;
         var stages=new StringBuilder("t,f,kind,changed,object_id,template,x,y,z,pass,collision,binary,quad,outside,bypass,batches\n");
         var rejections=new StringBuilder("t,f,pass,collision,object_id,reason\n");
         int stageRows=0, rejectionRows=0;
+        var bots=new StringBuilder("t,f,player_id,team,alive,object_id,template,x,y,z,speed,behaviour,behaviour_age_ms\n");
+        var lastBot=new Dictionary<int,Row>();
+        int botRows=0;
         long omitted=0;
         // Include the last known HUD state even when no signal changed in this window.
         if(priorHealth.Kind==2)
@@ -203,6 +187,7 @@ sealed class History {
         foreach(Row r in rows) {
             if(r.T<since) continue;
             if(r.Kind==17) { omitted+=r.Flags; continue; }
+            if(r.Kind==22) { WriteBot(bots,r,lastBot); botRows++; continue; }
             if(r.Kind==21) {
                 rejections.AppendLine(Number(r.T)+","+r.Frame+","+Number(r.Detail[0])+","+Number(r.Detail[1])+","+r.Flags+","+Reasons[(int)r.Value]);
                 rejectionRows++;
@@ -214,11 +199,12 @@ sealed class History {
             if(r.Kind==12 || r.Kind==13) {
                 focused=r.Kind==12;
                 continuous=false;
+                if(!Config.Focus) continue;
             }
             if(r.Kind==1) {
                 double dt=last<0?0:1000*(r.T-last);
                 bool include=continuous && focused && dt>0;
-                frames.AppendLine(t+","+r.Frame+","+(last<0?"":Number(dt))+","+(focused?1:0)+","+(include?1:0));
+                frames.AppendLine(t+","+r.Frame+","+(last<0?"":Number(dt))+","+(Config.Focus?(focused?"1":"0"):"")+","+(include?1:0));
                 if(include) {
                     activeMs+=dt;
                     intervals++;
@@ -230,7 +216,7 @@ sealed class History {
                 continue;
             }
             if(r.Kind==6) {
-                process.AppendLine(t+","+Number(r.Value)+","+Number(r.Flags/100.0)+","+(focused?1:0));
+                process.AppendLine(t+","+Number(r.Value)+","+Number(r.Flags/100.0)+","+(Config.Focus?(focused?"1":"0"):""));
                 peak=Math.Max(peak,r.Value);
                 continue;
             }
@@ -257,17 +243,20 @@ sealed class History {
             int pictures=video==null?0:video.Export(z,since,end);
             string videoState=video==null?"disabled":video.State;
             Write(z,"manifest.json","{\"schema\":3,\"visibilityRows\":"+visibilityRows+",\"visibilityOmitted\":"+omitted+",\"source\":\""+source+"\",\"reason\":\""+reason+"\",\"utc\":\""+utc+"\",\"build\":\""+build+"\",\"exitCode\":"+(reason=="exit"?code.ToString():"null")+
+                ",\"monitorVersion\":\"4.0\",\"engineMask\":"+Config.Mask+",\"botRows\":"+botRows+",\"stageRows\":"+stageRows+",\"rejectionRows\":"+rejectionRows+
                 ",\"video\":\""+videoState+"\",\"videoFrames\":"+pictures+
                 ",\"activeIntervals\":"+intervals+",\"activeMs\":"+Number(activeMs)+",\"maxActiveMs\":"+(intervals==0?"null":Number(slowest))+",\"activeFps\":"+(intervals==0?"null":fps)+
                 ",\"start\":"+Number(Math.Max(0,since))+",\"end\":"+Number(end)+",\"frames\":"+count+",\"hudEvents\":"+changes+",\"received\":"+Received+",\"overwritten\":"+overwritten+",\"busyDrops\":"+busy+",\"invalid\":"+invalid+",\"capacityDrops\":"+trimmed+"}");
             Write(z,"events.jsonl",events.ToString());
-            Write(z,"frames.csv",frames.ToString());
+            if(Config.Frames) Write(z,"frames.csv",frames.ToString());
+            if(botRows>0) Write(z,"bots.csv",bots.ToString());
             if(visibilityRows>0) Write(z,"visibility.csv",visibility.ToString());
             if(stageRows>0) Write(z,"stages.csv",stages.ToString());
             if(rejectionRows>0) Write(z,"rejections.csv",rejections.ToString());
-            Write(z,"process.csv",process.ToString());
+            if(Config.ProcessStats) Write(z,"process.csv",process.ToString());
             Write(z,"summary.md","# OpenBF2 Monitor · "+source+"\n\n- Version "+build+"\n- Motif "+reason+"\n- Marqueurs "+markers+
-                "\n- Vidéo "+videoState+" ("+pictures+" images)\n- Rendus enregistrés "+count+"\n- Premier plan "+fps+" i/s sur "+intervals+" intervalles, maximum "+(intervals==0?"n/a":Number(slowest))+" ms\n- Événements HUD "+changes+
+                "\n- Vidéo "+videoState+" ("+pictures+" images)\n- Rendus enregistrés "+count+"\n- "+(Config.Focus?"Premier plan ":"Tous intervalles ")+fps+" i/s sur "+intervals+" intervalles, maximum "+(intervals==0?"n/a":Number(slowest))+" ms\n- Événements HUD "+changes+
+                "\n- Bots "+botRows+" relevés, étapes "+stageRows+", rejets "+rejectionRows+
                 "\n- Visibilité "+visibilityRows+" lignes, "+omitted+" omissions par limite de collecte"+
                 "\n- Mémoire résidente maximale échantillonnée "+Number(peak)+" Mio\n- Pertes de session "+(overwritten+busy+invalid+trimmed)+
                 "\n\nTemps en secondes depuis le démarrage du collecteur. Les numéros d’image comptent les rendus réussis. Les journaux sont datés à la lecture.\n"+
@@ -368,25 +357,25 @@ static class MonitorApp {
         using(var mapping=MemoryMappedFile.CreateNew(key,32+8192*128,MemoryMappedFileAccess.ReadWrite))
         using(var view=mapping.CreateViewAccessor()) {
             view.Write(0,0x314d424f); view.Write(4,3); view.Write(8,8192);
-            view.Write(12,(cfg.Frames?1:0)|(cfg.Hud?2:0)|(cfg.Visibility?4:0));
+            view.Write(12,cfg.Mask);
             start.EnvironmentVariables["OBF2_MONITOR"]=key;
             var logs=new List<LogTail>();
             if(cfg.Logs && !probe) foreach(string f in new[]{"OpenBF2Client.log","RendDX9Rebuilt.log"})
                 logs.Add(new LogTail(Path.Combine(data,f)));
-            var history=new History();
+            var history=new History {Config=cfg};
             using(var game=Process.Start(start))
             using(var video=new Video(cfg,game.Id,history.Origin,probe)) {
                 Console.WriteLine("Suivi du processus "+game.Id+(cfg.Hotkey?" · F10 pour marquer un incident":""));
                 double lastSample=0, lastCpu=0, due=-1, begin=0, status=0;
                 bool pressed=false;
-                history.Focus(probe || Foreground(game.Id),0);
+                if(cfg.Focus) history.Focus(probe || Foreground(game.Id),0);
                 if(probe && mode=="burst") game.WaitForExit();
                 while(!game.HasExited) {
                     video.Poll();
                     history.Drain(view);
                     double now=history.Now;
-                    bool focused=probe || Foreground(game.Id);
-                    history.Focus(focused,now);
+                    bool focused=probe || ((cfg.Focus || cfg.Hotkey) && Foreground(game.Id));
+                    if(cfg.Focus) history.Focus(focused,now);
                     history.Trim(due<0?now-cfg.History:begin);
                     if(now-lastSample>=1) {
                         if(cfg.ProcessStats) {
