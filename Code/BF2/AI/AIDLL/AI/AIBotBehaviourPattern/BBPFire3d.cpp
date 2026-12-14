@@ -193,7 +193,8 @@ BotScript* BBPFire3d::createPlan(Bot* bot)
             self->getAIObject()->update();
             return 0;
         }
-        bot->getSquadMember()->clearRequestAction();
+        if (bot->getSquadMember())   // [CHOSEN] AIX: an autoController has no squad member (BF2142 0x1006B547 tests it)
+            bot->getSquadMember()->clearRequestAction();
         const float selfRadius = selfPhysical->getRadius();
         const float radius = targetMobile ? targetPhysical->getRadius() + selfRadius : selfRadius + 0.0f;
         data.m_approachRadius = radius + radius;

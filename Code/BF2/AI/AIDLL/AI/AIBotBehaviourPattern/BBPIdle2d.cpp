@@ -111,7 +111,8 @@ BotScript* BBPIdle2d::createPlan(Bot* bot)
     if (bot->getDebugger())
         static_cast<BotScriptDebugger*>(bot->getDebugger())->clear();
     bot->getScriptContext()->clear();
-    bot->getSquadMember()->clearRequestAction();
+    if (bot->getSquadMember())   // [CHOSEN] AIX: an autoController has no squad member (BF2142 0x1006B547 tests it)
+        bot->getSquadMember()->clearRequestAction();
 
     BAPCombinerSerial* const serial = checkPointer(new BAPCombinerSerial(m_patternId, -1));
     Information* const primary = informationManager->getInformation(equipment->getPrimaryObject(bot->getSide()));

@@ -129,7 +129,8 @@ BotScript* BBPIdle3d::createPlan(Bot* bot)
     if (bot->getDebugger())
         static_cast<BotScriptDebugger*>(bot->getDebugger())->clear();
     bot->getScriptContext()->clear();
-    bot->getSquadMember()->clearRequestAction();
+    if (bot->getSquadMember())   // [CHOSEN] AIX: an autoController has no squad member (BF2142 0x1006B547 tests it)
+        bot->getSquadMember()->clearRequestAction();
 
     const unsigned long long controls = equipment->getControlInfo()->getDriveControls();
     const float maxSpeed = mobile->getMaxSpeed();
