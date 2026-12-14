@@ -78,7 +78,8 @@ BotScript* BBPIdleInfantery::createPlan(Bot* bot)
         bot->setPlan(0);
     }
 
-    bot->getSquadMember()->clearRequestAction();   // SquadMember::clearRequestAction
+    if (bot->getSquadMember())   // [CHOSEN] AIX: an autoController has no squad member (BF2142 0x1006B547 tests it)
+        bot->getSquadMember()->clearRequestAction();   // SquadMember::clearRequestAction
 
     BAPCombinerParallel* const parallel = checkPointer(new BAPCombinerParallel(m_patternId, false, 99, false));
     BAPAResetControls* const resetControls = checkPointer(new BAPAResetControls(true, true, true, m_patternId));

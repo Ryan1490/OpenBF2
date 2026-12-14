@@ -219,7 +219,8 @@ BotScript* BBPFire2d::createPlan(Bot* bot)
     if (bot->getDebugger())
         static_cast<BotScriptDebugger*>(bot->getDebugger())->clear();
     dropPlan(bot);
-    bot->getSquadMember()->clearRequestAction();
+    if (bot->getSquadMember())   // [CHOSEN] AIX: an autoController has no squad member (BF2142 0x1006B547 tests it)
+        bot->getSquadMember()->clearRequestAction();
     BAPContext* const context = bot->getScriptContext();
     context->clear();
     BAPVariable<WeaponInfo*>* const weaponVariable = newVariable(context, weaponInfo);
