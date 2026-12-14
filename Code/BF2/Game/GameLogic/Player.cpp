@@ -4,6 +4,7 @@
 // Historical tracking: [RETIRE-WHEN: player-updatestatemask]
 
 #include "Player.h"
+#include "../Objects/Game/AutoController.h"   // [CHOSEN] AIX autoControllerLog
 #include "../../Platform/X87Compat.h"
 #include "../Objects/ActiveObjectArithmetic.h"
 
@@ -365,6 +366,7 @@ Player::Player(int index, world::CPersistentExplosionEffectManager* explosionEff
 {
     // Retail installs PlayerNetworkable's vtable on the networkable subobject here; this model
     // uses Player's overrides. Initialize the weapon arrays and input state separately.
+    if (m_isAutoController) world::autoControllerLog("Player %d: ctor body", index);
     for (int i = 0; i < 3; ++i)
     {
         m_ammoCountWeap1[i] = 0; m_magSizeWeap1[i] = 0; m_array1B4[i] = 0; m_array1C0[i] = 0;
@@ -394,7 +396,15 @@ Player::Player(int index, world::CPersistentExplosionEffectManager* explosionEff
 
     // A virtual call from A constructor, on the table just stamped in. This is
     // io::INetworkable's +0x18 slot, not a private helper - see Player.h.
+    if (m_isAutoController) world::autoControllerLog("Player %d: ctor init", index);
     init(0);
+    if (m_isAutoController) world::autoControllerLog("Player %d: ctor init done", index);
+
+    // [CHOSEN, not recovered] AIX build: a BF2142 autoController player is a seat-only player
+    // (BF2142 0x59C010, +0x3D1). It gets no voice-over help, no free camera and no player-created
+    // AI event: the autoController manager creates its AI wrapper itself.
+    if (m_isAutoController)
+        return;
 
 #if !DEDICATED
     // BF2.exe 0x505D20..0x505D52.
