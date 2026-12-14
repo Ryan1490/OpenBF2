@@ -20,6 +20,7 @@
 #include "CommonSingletonServer.h"
 #include "AISettingsInterfaces.h"
 #include "../AIBot/BotMain.h"
+#include "../../../../IO/Input/PlayerInput.h"   // [CHOSEN] AIX: stand-by releases the inputs
 #include "../../../AIInterface/AutoControllerTemplate.h"
 #include "../../../AIInterface/BFKnowledge/BFGameEffector.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
@@ -191,6 +192,11 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
                 if (!idle->isDeactivated())
                 {
                     idle->setAsDeactivated(true);
+                    // A deactivated bot writes no more inputs, and the seat kept applying its last
+                    // ones (the turret went on turning and firing): release them all.
+                    if (io::PlayerInput* const input = idle->getInput())
+                        for (unsigned int i = 0; i != 64; ++i)
+                            input->inputs[i] = 0.0f;
                     entry.side = 0;
                     log("seat %u: no team, bot stands by", seatId);
                 }
