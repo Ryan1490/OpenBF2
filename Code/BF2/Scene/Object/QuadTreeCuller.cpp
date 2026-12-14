@@ -1,6 +1,7 @@
 // Path: [INFERRED] - see QuadTreeCuller.h.
 
 #include "QuadTreeCuller.h"
+#include "../../../Instrumentation/Hooks.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#1
 
 #include <algorithm>
 #include <cmath>
@@ -792,7 +793,12 @@ void QuadTreeCuller::getAllObjects(Node* node)
 
         IObject* const object = holder->object;
         if (m_queryPredicator && !m_queryPredicator->predicate(object))
+        {
+#ifdef OPENBF2_INSTRUMENTATION
+            if (obf2diag::selecting()) obf2diag::rejected(object->getObjectId(),2);
+#endif
             continue;
+        }
 
         collectWhollyInside(holder, object);
     }
@@ -864,7 +870,12 @@ void QuadTreeCuller::getFrustumObjects(Node* node)
 
         IObject* const object = holder->object;
         if (m_queryPredicator && !m_queryPredicator->predicate(object))
+        {
+#ifdef OPENBF2_INSTRUMENTATION
+            if (obf2diag::selecting()) obf2diag::rejected(object->getObjectId(),2);
+#endif
             continue;
+        }
 
         m_queryAllVisible->push_back(object);
     }

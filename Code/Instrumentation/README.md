@@ -1,4 +1,4 @@
-# OpenBF2 Monitor v3
+# OpenBF2 Monitor v3.1
 
 Windows x64, .NET Framework 4.8. [Design discussion](https://github.com/Ryan1490/OpenBF2/issues/1).
 The ordinary build excludes instrumentation. Video is optional. No network service or audio recording.
@@ -97,6 +97,24 @@ number, so a failed render may share a number with a retry. The CSV is absent wi
 
 Each sample allows eight grids and 64 vehicle decisions total. visibilityOmitted counts
 excess grids and decisions in recorded grids. Transport losses are separate.
+
+## Selection stages (3.1)
+
+Use the matching reader. The mapping retains the V3 record size. New kinds 18–21
+are control, spatial, terrain and early rejection. The visibility switch covers all.
+Join stages.csv and rejections.csv to visibility.csv by f and pass, then object_id.
+
+- control records the local controlled object on sampled views and also when its
+  presence or ID changes between rendered views. An empty ID means no object.
+  Templates are sanitized. No player names or addresses are emitted.
+- spatial reports binary tree and quadtree result sizes before the individual
+  frustum test, outside counts its rejections and bypass indicates no fade pass.
+- terrain reports the renderer's per-frame terrain batch counter after a successful
+  render. This includes auxiliary and shadow work. It cannot prove visible terrain.
+- rejections.csv lists the first 64 early object rejections per sampled view by
+  tree predicate or individual frustum test. The limit is independent of the 64
+  vehicle decisions. Excess records add to visibilityOmitted. A whole subtree
+  rejected without visiting its leaves cannot provide individual IDs.
 
 ## Transport
 

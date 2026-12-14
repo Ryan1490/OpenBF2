@@ -50,6 +50,13 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
         Assert-MonitorResult ($vis[2].decision -eq 'fade_zero' -and $vis[2].distance -eq 10 -and $vis[2].object_id -eq 42 -and $vis[2].template -eq 'test_pco') 'vehicle decision'
         Assert-MonitorResult ($vis[3].decision -eq 'accepted' -and $vis[3].fade -eq '0.5' -and $vis[3].f -eq 1) 'partial fade and frame alignment'
         Assert-MonitorResult ($info.visibilityOmitted -eq 2) 'bounded visibility'
+        $stages=@(Import-Csv (Join-Path $out 'stages.csv'))
+        $rejects=@(Import-Csv (Join-Path $out 'rejections.csv'))
+        Assert-MonitorResult ($rejects[0].object_id -eq 99 -and $rejects[0].reason -eq 'binary_predicate') 'pre-fade rejection'
+        Assert-MonitorResult ($stages[0].kind -eq 'control' -and $stages[0].object_id -eq 25 -and $stages[0].template -eq 'sample') 'controlled identity'
+        Assert-MonitorResult ($stages[1].kind -eq 'spatial' -and $stages[1].binary -eq 62 -and $stages[1].quad -eq 7 -and $stages[1].outside -eq 3) 'spatial accounting'
+        Assert-MonitorResult ($stages[2].kind -eq 'terrain' -and $stages[2].batches -eq 19) 'terrain counter'
+        Assert-MonitorResult ($stages[3].kind -eq 'control' -and $stages[3].object_id -eq '' -and $stages.Count -eq 4) 'control loss without duplicates'
     } else { Assert-MonitorResult (!(Test-Path (Join-Path $out 'visibility.csv'))) 'visibility disabled' }
     if ($mode -eq 'video') {
         Assert-MonitorResult ($info.video -eq 'recorded') 'hardware encoding active'

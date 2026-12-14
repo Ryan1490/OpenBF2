@@ -99,9 +99,73 @@ struct Trace {
     LONG64 next;
     bool active;
     unsigned pass, count, omitted;
+    bool selecting, collision;
+    unsigned rejects;
     Visibility view, query;
 };
 thread_local Trace trace{};
+}
+
+bool enabled() noexcept { return (w.mask & 4)!=0; }
+bool sampling() noexcept { return trace.active; }
+
+// Keep transitions between the slower spatial samples. Never store game pointers.
+void control(unsigned id, const char* name, const float* xyz) noexcept
+{
+    static thread_local unsigned previous;
+    static thread_local bool seen, present;
+    if (!enabled()) return;
+    const bool changed = !seen || previous!=id || present!=(xyz!=nullptr);
+    if (!changed && !sampling()) return;
+    seen = true;
+    previous = id;
+    present = xyz!=nullptr;
+    Visibility v{};
+    v.data[0] = present ? 1.f : 0.f;
+    if (present) {
+        for (int i=0; i<3; ++i) v.data[1+i]=xyz[i];
+        for (unsigned i=0; i<sizeof(v.name)-1 && name[i]; ++i) v.name[i]=name[i];
+    }
+    publish(18,changed ? 1.f : 0.f,id,&v);
+}
+
+void terrain(unsigned batches) noexcept
+{
+    if (sampling()) publish(20,0,batches,&trace.view);
+}
+
+void beginSelection(bool collision) noexcept
+{
+    trace.selecting = sampling() && trace.pass<8;
+    trace.collision = collision;
+}
+
+bool selecting() noexcept { return trace.selecting; }
+
+void rejected(unsigned id, unsigned reason) noexcept
+{
+    if (!selecting()) return;
+    if (++trace.rejects>64) { ++trace.omitted; return; }
+    Visibility v{};
+    v.data[0]=float(trace.pass+1);
+    v.data[1]=trace.collision ? 1.f : 0.f;
+    publish(21,float(reason),id,&v);
+}
+
+void spatial(bool collision, unsigned binary, unsigned total, unsigned outside, bool bypass) noexcept
+{
+    trace.selecting=false;
+    if (!sampling()) return;
+    if (trace.pass>=8) { if (bypass) ++trace.omitted; return; }
+    Visibility v{};
+    v.data[0]=float(trace.pass+1);
+    v.data[1]=collision ? 1.f : 0.f;
+    v.data[2]=float(binary);
+    v.data[3]=float(total-binary);
+    v.data[4]=float(outside);
+    v.data[5]=bypass ? 1.f : 0.f;
+    publish(19,0,total,&v);
+    if (bypass) ++trace.pass;
 }
 
 bool beginView() noexcept

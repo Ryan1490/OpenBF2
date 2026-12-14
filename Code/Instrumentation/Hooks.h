@@ -9,6 +9,14 @@ struct Visibility {
     char name[32];
 };
 bool beginView() noexcept;
+bool enabled() noexcept;
+bool sampling() noexcept;
+void control(unsigned id, const char* name, const float* xyz) noexcept;
+void terrain(unsigned batches) noexcept;
+void spatial(bool collision, unsigned binary, unsigned total, unsigned outside, bool bypass) noexcept;
+void beginSelection(bool collision) noexcept;
+void rejected(unsigned id, unsigned reason) noexcept;
+bool selecting() noexcept;
 void camera(const float* matrix, float fov, const float* controlled) noexcept;
 void renderRange(float farPlane, float setting) noexcept;
 void grid(bool collision, float x, float y, float z, float farPlane, unsigned candidates) noexcept;

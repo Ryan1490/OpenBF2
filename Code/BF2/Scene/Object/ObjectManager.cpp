@@ -1152,11 +1152,22 @@ void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frus
 
     m_rendAllVisibleObjects.resize(0);  // +0x100, cleared first
     m_rendVisibleObjects.resize(0);     // +0x0F4
+#ifdef OPENBF2_INSTRUMENTATION
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Count before the second culler appends.
+    unsigned binary = 0;
+    obf2diag::beginSelection(collisionObjects);
+    auto candidateCount = [&]() {
+        return static_cast<unsigned>(m_rendVisibleObjects.size()+m_rendAllVisibleObjects.size());
+    };
+#endif
 
     if (collisionObjects)
     {
         m_gridCuller->getObjects(frustum, m_rendVisibleObjects,
                                  m_rendAllVisibleObjects, predicator);      // +0x10
+#ifdef OPENBF2_INSTRUMENTATION
+        binary = candidateCount();
+#endif
         m_quadTreeCuller->getObjects(frustum, m_rendVisibleObjects,
                                      m_rendAllVisibleObjects, predicator);  // +0x08
     }
@@ -1164,11 +1175,21 @@ void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frus
     {
         m_noCollisionGridCuller->getObjects(frustum, m_rendVisibleObjects,
                                             m_rendAllVisibleObjects, predicator);      // +0x14
+#ifdef OPENBF2_INSTRUMENTATION
+        binary = candidateCount();
+#endif
         m_noCollisionQuadTreeCuller->getObjects(frustum, m_rendVisibleObjects,
                                                 m_rendAllVisibleObjects, predicator);  // +0x18
     }
 
     g_rendWhollyVisibleCount += static_cast<unsigned int>(m_rendAllVisibleObjects.size());
+#ifdef OPENBF2_INSTRUMENTATION
+    const unsigned total = candidateCount();
+    auto recordSpatial = [&](bool bypass) {
+        obf2diag::spatial(collisionObjects,binary,total,
+            total-static_cast<unsigned>(m_rendVisibleObjects.size()),bypass);
+    };
+#endif
 
     // The wholly-visible set is appended to the visible one, optionally frustum-tested per object.
     for (std::vector<IObject*>::const_iterator it = m_rendAllVisibleObjects.begin();
@@ -1180,7 +1201,12 @@ void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frus
         {
             const float radius = object->getVisualBoundingRadius();          // slot 37
             if (!frustum.inside(object->getAbsolutePosition(), radius))      // slot 27
+            {
+#ifdef OPENBF2_INSTRUMENTATION
+                if (obf2diag::selecting()) obf2diag::rejected(object->getObjectId(),3);
+#endif
                 continue;
+            }
         }
 
         m_rendVisibleObjects.push_back(object);
@@ -1189,6 +1215,9 @@ void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frus
     if (predicator && (predicator->getFlags() & 0x01000000u) != 0)
     {
         // the no-distance-cull arm: hand the set back untouched.
+#ifdef OPENBF2_INSTRUMENTATION
+        recordSpatial(true);
+#endif
         out.resize(0);
         for (std::vector<IObject*>::const_iterator it = m_rendVisibleObjects.begin();
              it != m_rendVisibleObjects.end(); ++it)
@@ -1241,6 +1270,7 @@ void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frus
 
     subConsts = consts;     // all nine floats - see the uninitialised-copy note above
 #ifdef OPENBF2_INSTRUMENTATION
+    recordSpatial(false);
     obf2diag::grid(collisionObjects,consts.cameraX,consts.cameraY,consts.cameraZ,
                    consts.radiusBias,static_cast<unsigned>(m_rendVisibleObjects.size()));
 #endif

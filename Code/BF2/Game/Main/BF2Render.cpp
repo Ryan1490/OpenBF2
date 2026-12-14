@@ -9,6 +9,8 @@
 #include "../../../Instrumentation/Hooks.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#1
 #ifdef OPENBF2_INSTRUMENTATION
 #include "../Objects/IObject.h"
+#include "../Objects/IObjectTemplate.h"
+#include <cstring>
 #endif
 #include "BF2Engine.h"
 #include "BF2Window.h"
@@ -340,14 +342,18 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
             const float fov = player->getFov();                          // +0x8C
 #ifdef OPENBF2_INSTRUMENTATION
             // [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Copy values only.
-            if (obf2diag::beginView()) {
+            if (obf2diag::enabled()) {
+                const bool sample = obf2diag::beginView();
                 auto* controlled = player->getVehicle();
                 if (controlled) {
                     const auto& p = controlled->getAbsolutePosition();
                     const float xyz[] = {p.x,p.y,p.z};
-                    obf2diag::camera(transform.m,fov,xyz);
+                    const auto* t = controlled->getTemplate();
+                    obf2diag::control(controlled->getObjectId(),t ? t->getName().c_str() : "",xyz);
+                    if (sample) obf2diag::camera(transform.m,fov,xyz);
                 } else {
-                    obf2diag::camera(transform.m,fov,nullptr);
+                    obf2diag::control(0,"",nullptr);
+                    if (sample) obf2diag::camera(transform.m,fov,nullptr);
                 }
             }
 #endif
@@ -391,6 +397,16 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
         // Pass the clamped main-loop delta to rendering and HUD animation.
         result = m_renderer->renderFrame(passFrameTime, bf2Engine->mainLoopDeltaTime); // +0x28
 #ifdef OPENBF2_INSTRUMENTATION
+        if (result && obf2diag::sampling()) {
+            // Same native stats block as TerrainDraw.cpp terrainRendererStat(612).
+            // RendDX9Draw.cpp statsBeginFrame resets this range each frame.
+            const auto* stats = static_cast<const unsigned char*>(m_renderer->getRenderStats());
+            if (stats) {
+                unsigned batches;
+                std::memcpy(&batches,stats+612,sizeof(batches));
+                obf2diag::terrain(batches);
+            }
+        }
         obf2diag::endView();
 #endif
         OBF2_FRAME(result);
