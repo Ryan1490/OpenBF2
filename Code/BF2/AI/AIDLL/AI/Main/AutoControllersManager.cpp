@@ -158,7 +158,7 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
     if (!entry.seated)
     {
         log("seat %u: entering", seatId);
-        if (!effector->enterAutoControllerSeat(player, seatId))
+        if (!effector->enterAutoControllerSeat(player, seatId, team))
         {
             log("seat %u: enter refused", seatId);
             return true;

@@ -20,6 +20,7 @@
 #include "../../GameLogic/SpawnSystem/SpawnGroup.h"     // ISpawnGroup - setActive / setTeam
 #include "../IPlayer.h"                             // getTeam's client arm
 #include "../../GameLogic/Player.h"                 // [CHOSEN] AIX: Player::isAutoController
+#include "AutoController.h"                         // [CHOSEN] AIX: autoControllerLog
 #include "../IWeaponObject.h"
 #include "../IItemObject.h"                        // itemObjectGetItemIndex, likewise
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"  // the seatParent lookup
@@ -2539,6 +2540,7 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
 
     _byte3B9 = true;                                                     // +0x3B9 before the gate
 
+    if (asAutoController) autoControllerLog("enterSeat %s: start", m_template->getName().c_str());
     // 1. is the seat already taken? (BF2142 0x5CE600 has no such test)
     if (!asAutoController && m_entered)                                  // +0x150
     {
@@ -2555,6 +2557,7 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
         }
     }
 
+    if (asAutoController) autoControllerLog("enterSeat %s: sprint", m_template->getName().c_str());
     // 2/3. sprint and ticking
     m_sprintState.setConstants(m_template->m_sprintDissipationTime,      // +0x2DC
                                m_template->m_sprintRecoverTime,          // +0x2D8
@@ -2600,6 +2603,7 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
     }
     m_giveUnmannedInput = false;                                        // ELF 0x8198294
 
+    if (asAutoController) autoControllerLog("enterSeat %s: weapon slots", m_template->getName().c_str());
     // 5. the three weapon slots
     // the shipped loop counter is a short (`movsx esi, ax` / `cmp si, 2`).
     for (short slot = 0; slot <= 2; ++slot)
@@ -2627,6 +2631,7 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
     if (m_template->m_crewKitIndex != -1)                                // +0x2FC
         setProperKitGeometry();
 
+    if (asAutoController) autoControllerLog("enterSeat %s: setVehicle", m_template->getName().c_str());
     // 7. the handshake that must not fail
     if (!getOccupingPlayer()->setVehicle(this, getPcoId()))              // IPlayer +0x4C / s106
     {                                                                    // getOccupingPlayer unguarded
@@ -2635,6 +2640,7 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
         return false;
     }
 
+    if (asAutoController) autoControllerLog("enterSeat %s: weapons", m_template->getName().c_str());
     // 8. hand the player to the weapons
     setPlayerOnWeapons(player);
     if (getOccupingObject())
@@ -2674,6 +2680,13 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
         note.id           = player->getId();                             // IPlayer +0x54
         note.specialContainer = specialContainer;
 
+        if (!specialContainer && !note.seatAiObject && asAutoController)
+        {
+            // [CHOSEN] AIX: logged refusal instead of the fatal assertion below.
+            autoControllerLog("enterSeat %s: seat has no AI object (not prepared for AI)",
+                              m_template->getName().c_str());
+            return false;
+        }
         if (!specialContainer && !note.seatAiObject)
         {
             Debug(DEBUGTYPE_6, "Game/Objects/Game/PlayerControlObject.cpp", 771, __FILE__)
@@ -2684,6 +2697,7 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
         eventManager->postEvent(ECAI, 1, &note, 0.0f);
     }
 
+    if (asAutoController) autoControllerLog("enterSeat %s: ai notified", m_template->getName().c_str());
     // 10. the seat's own presentation
     enableSpawnPoints(false);
     enableTargetNametags(true);
@@ -2712,6 +2726,7 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
         }
     }
 
+    if (asAutoController) autoControllerLog("enterSeat %s: team", m_template->getName().c_str());
     // 12/13.
     updateTeam();
     m_timeToLiveUnused = m_timeToLiveUnusedReset;                        // +0x1EC <- +0x1F0
@@ -2720,6 +2735,7 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
         if (L::parent(getOccupingObject()) != static_cast<IObject*>(this))   // unguarded, +0x28
             abort();
     }
+    if (asAutoController) autoControllerLog("enterSeat %s: done", m_template->getName().c_str());
     return true;
 }
 
