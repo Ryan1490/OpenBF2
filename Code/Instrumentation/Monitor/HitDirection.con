@@ -1,0 +1,9 @@
+# OpenBF2 V5. Share only this file, not your local Diagnostics.con.
+diagnostics.catalog 1
+diagnostics.watchHz 60
+diagnostics.changesOnly 1
+diagnostics.watchHUD PlayerAngle
+diagnostics.watchHUD HitDirectionAngle
+diagnostics.watchHUD HitDirectionShow
+diagnostics.watchHUD PlayerHealth
+diagnostics.watch player.hitFromDirection

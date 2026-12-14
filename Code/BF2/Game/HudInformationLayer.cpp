@@ -2,6 +2,7 @@
 // [INFERRED] member/helper names. Bodies read from the client PE; no HUD ELF body.
 #include "HudInformationLayer.h"
 #include "../../Instrumentation/Hooks.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#1
+#include "../../Instrumentation/HudWatch.h"
 #include "IGameClient.h"
 #if !DEDICATED
 #include "../Core/Debug.h"
@@ -813,6 +814,11 @@ void HudInformationLayer::update(float dt)
         }
         updateHitDirection(m_state.HitDirectionShow, dt);
         OBF2_HIT(m_state.HitDirectionShow);
+#ifdef OPENBF2_INSTRUMENTATION
+        // [CHOSEN, not recovered] Ryan1490/OpenBF2#1
+        obf2diag::watchHud(this,m_names,m_bools.values,m_ints.values,m_floats.values,
+            [](void* p) { return static_cast<world::IPlayer*>(p)->getHitFromDirection(); },player);
+#endif
     }
     refreshServerFavorite();
     if (!game) return;
@@ -1475,6 +1481,9 @@ void HudInformationLayer::updateWideString(const wchar_t** destination, const wc
 // BF2.exe 0x00467AD0 (deleting wrapper).
 HudInformationLayer::~HudInformationLayer()
 {
+#ifdef OPENBF2_INSTRUMENTATION
+    obf2diag::forgetHud(this);
+#endif
     delete m_blinkers;
     eventManager->unregisterEventHandler(ECHud, this);
     eventManager->unregisterEventHandler(ECGame, this);

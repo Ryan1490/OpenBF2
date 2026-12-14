@@ -1648,6 +1648,9 @@ if(OPENBF2_INSTRUMENTATION AND WIN32 AND BF2_BUILD_X64)
                  APPEND PROPERTY COMPILE_DEFINITIONS OPENBF2_BOT_MONITOR=1)
     add_executable(obf2_monitor_probe EXCLUDE_FROM_ALL Code/Tests/monitor_probe.cpp)
     target_link_libraries(obf2_monitor_probe PRIVATE obf2_monitor)
+    # [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Match the client HUD registry's STL ABI.
+    set_property(TARGET obf2_monitor obf2_monitor_probe PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+    target_compile_definitions(obf2_monitor PUBLIC _ITERATOR_DEBUG_LEVEL=0)
 endif()
 set_target_properties(bf2_client PROPERTIES
     LINKER_LANGUAGE CXX
