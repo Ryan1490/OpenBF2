@@ -344,6 +344,30 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
         if (object->m_flags & SensedObject::SENSE_INDIRECT)
         {
             // 0x208D65: an object not seen directly must stand on ground the bot's vehicle can use.
+            // [CHOSEN, not recovered] AIX build: BF2142 AIDLL 0x10076762 (bot vt+0x27C isAutoController)
+            // keeps it for a static autoController, at half weight, when its last seen point is still
+            // inside the seat's range of directions (the same test as a seen target, 0x10076844).
+            if (!mobile && bot->isAutoController())
+            {
+                Vec3 cameraBase;
+                cameraBase.x = cameraBase.y = cameraBase.z = zero;
+                controlInfo->getCameraBasePos(cameraBase);
+                const Mat4& transformation = info->getTransformation();
+                const Vec3& local = object->m_seenPosition;
+                Vec3 seen;
+                seen.x = transformation.m[4] * local.y + transformation.m[0] * local.x
+                         + transformation.m[8] * local.z + transformation.m[12];
+                seen.y = transformation.m[1] * local.x + transformation.m[5] * local.y
+                         + transformation.m[9] * local.z + transformation.m[13];
+                seen.z = local.x * transformation.m[2] + local.y * transformation.m[6]
+                         + local.z * transformation.m[10] + transformation.m[14];
+                if ((!equipment->isOfType(ITAir) || equipment->isOfType(ITHelicopter))
+                    && !controlInfo->validateCameraDirectionByPos(seen))
+                    continue;
+                indirectFactor = 0.5f;
+            }
+            else
+            {
             if (!mobile)
                 continue;
             IAIPathfinding* const pathfinding = IAIPathfinding::instance;
@@ -361,6 +385,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             }
             const float age = static_cast<float>(now - object->m_firstSeenTime);
             indirectFactor = 1.0f / (age * 0.05f + 1.5f);
+            }
         }
         else if (!mobile)
         {
