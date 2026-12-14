@@ -191,7 +191,8 @@ BotScript* BBPHeliFire3d::createPlan(Bot* bot)
     data.m_direction = row(self->getTransformation(), 2);
     const bool indirect = weapon->getIndirect();
     const bool flag40 = targetInfo->isOfType(ITGround);
-    bot->getSquadMember()->clearRequestAction();
+    if (bot->getSquadMember())   // [CHOSEN] AIX: an autoController has no squad member
+        bot->getSquadMember()->clearRequestAction();
     if (!self->getMobile())
     {
         data.m_mode = 3;

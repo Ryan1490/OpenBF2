@@ -266,7 +266,8 @@ BotScript* BBPFire2dDriver::createPlan(Bot* bot)
         && static_cast<BAPIWFire*>(bot->getPlan())->getFlagB() == tooClose)
         return bot->getPlan();
 
-    bot->getSquadMember()->clearRequestAction();
+    if (bot->getSquadMember())   // [CHOSEN] AIX: an autoController has no squad member
+        bot->getSquadMember()->clearRequestAction();
     if (bot->getDebugger())
         static_cast<BotScriptDebugger*>(bot->getDebugger())->clear();
     dropPlan(bot);
