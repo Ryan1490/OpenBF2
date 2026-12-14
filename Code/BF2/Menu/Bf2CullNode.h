@@ -3,6 +3,7 @@
 #define MENU_BF2CULLNODE_H
 #include "../External/BFMeme/CullNode.h"
 #if !DEDICATED
+namespace dice { namespace hfe { class HudInformationLayer; } }
 namespace dice { namespace meme {
 class Bf2CullNode : public CullNode
 {
@@ -16,6 +17,10 @@ public:
     bool slot_0x24() override;
     bool update(System*, const NodeState*, const Rect*, float) override;
     static TypeDescriptor* getClassType();                // 7CE300, metadata9385E0
+
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Damage overlays end at respawn.
+    void bindDamageFade(const hfe::HudInformationLayer* owner);
+    static void clearDamageFades(const hfe::HudInformationLayer* owner);
 
     // [CHOSEN, not recovered] Direct accessors for builder-created culling nodes.
     // [RETIRE-WHEN: bf2-cull-native-accessors] Replace after the complete Node interface permits validated virtual dispatch.

@@ -593,8 +593,12 @@ bool Bf2HudBuilder::setCompassNodeTextureSize(int width, int height)
 // BF2.exe 0x0079A440
 bool Bf2HudBuilder::setNodeShowVariable(std::string name)
 {
-    bool* value = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-        ->getBoolByName(std::string(name.c_str()));
+    auto* layer = static_cast<HudInformationLayer*>(g_hudInformationLayer);
+    bool* value = layer->getBoolByName(std::string(name.c_str()));
+    // [CHOSEN, not recovered] Damage overlays end at respawn (docs/retail-fixes.md).
+    // Track the primary signal, independent of mod-specific picture names.
+    const auto* damageOwner = (name == "HitDirectionShow" || name == "PlayerHealthBlink")
+        ? layer : nullptr;
     if (value && m_system) {
         meme::Object* existing = m_system->findNamedObject(
             formatString("%sCullNode", m_field050.c_str()).c_str());
@@ -605,6 +609,7 @@ bool Bf2HudBuilder::setNodeShowVariable(std::string name)
                 if (data) {
                     // The construction path supplies BoolRefData; bind through its typed callback after the ancestry check.
                     static_cast<meme::BoolRefData*>(data)->bind(m_system, value);
+                    cull->bindDamageFade(damageOwner);
                     return true;
                 }
             }
@@ -612,6 +617,7 @@ bool Bf2HudBuilder::setNodeShowVariable(std::string name)
         meme::Node* node = findNode(m_field050);
         if (node) {
             meme::Bf2CullNode* cull = createVisibilityNode(m_field050, value);
+            cull->bindDamageFade(damageOwner);
             cull->setChild(0, node->getChild(1));
             node->setChild(1, cull);
             return m_system->registerObject(cull, nullptr) != nullptr;

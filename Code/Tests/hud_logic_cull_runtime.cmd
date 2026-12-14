@@ -10,7 +10,7 @@ if not exist "%BF2_BUILD_OUT%" mkdir "%BF2_BUILD_OUT%"
 if not defined BF2_FIXTURE_OPT set "BF2_FIXTURE_OPT=/Od"
 set "TASK_FLAGS=/nologo /c /MD /std:c++14 /permissive /EHsc %BF2_FIXTURE_OPT% /Z7 /Gy /DBF2_PLUGIN_ABI_NATIVE=1 /D_ITERATOR_DEBUG_LEVEL=0 /DDEDICATED=0"
 set "TASK_OBJECTS="
-for %%S in (Object TypeDescriptor Node System NamedObjectRegistry Data LogicalData EqualData OrData AndData NotData IntData CullNode) do (
+for %%S in (Object TypeDescriptor Node NodeState System NamedObjectRegistry Data LogicalData EqualData OrData AndData NotData IntData CullNode) do (
   cl %TASK_FLAGS% /FI"%TASK_ROOT%\Code\BF2\Core\BuildConfig.h" "%TASK_ROOT%\Code\BF2\External\BFMeme\%%S.cpp" /Fo"%BF2_BUILD_OUT%\%%S.obj"
   if errorlevel 1 exit /b 1
   call set "TASK_OBJECTS=%%TASK_OBJECTS%% "%BF2_BUILD_OUT%\%%S.obj""

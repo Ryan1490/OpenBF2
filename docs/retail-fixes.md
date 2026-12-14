@@ -67,6 +67,20 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Menu/HudVehicleInformation.cpp` (local spawn),
   `Code/BF2/Menu/HudBlinker.cpp` (unchanged adaptive timing).
 
+### Damage overlays end at respawn
+
+- **Retail:** In BF2 1.50 with AIX, take a lethal hit with the blood overlay visible
+  and respawn at full health. Blood can reappear briefly. The HUD uses both
+  `HitDirectionShow` and `PlayerHealthBlink` with a five-second fade. Hiding an
+  ancestor can suspend the fade, so clearing a signal alone need not hide the picture.
+- **OpenBF2:** On local spawn, clear the hit signal and its timer and discard residual
+  opacity on nodes primarily bound to either damage signal. Leave configured fade
+  times, unrelated nodes and other players' spawn events alone.
+- **Applies to:** Client, all platforms.
+- **Source:** `Code/BF2/Game/HudInformationLayer.cpp`, `Code/BF2/Menu/Bf2HudBuilder.cpp`,
+  `Code/BF2/Menu/Bf2CullNode.h`, `Code/BF2/Menu/Bf2CullNode.cpp`,
+  `Code/Tests/hud_logic_cull_runtime.cpp`.
+
 ### Shared zipline ride sound detaches from a destroyed container
 
 - **Retail:** `BfSound::getSound(name)` resolves the name to an ID and returns the stored sound
