@@ -54,6 +54,19 @@ Each entry is a heading that names the fix, followed by these fields:
 
 ## Client
 
+### Low-health warning clears on respawn
+
+- **Retail:** In BF2 1.50 with AIX, die while the blood overlay bound to
+  `PlayerHealthBlink` is visible and respawn at full health. The overlay can return
+  for about two seconds. The death reset clears the health sample but leaves the
+  blink output set. At full health the adaptive period is about 1.98 seconds.
+- **OpenBF2:** Clear the warning and cached health on the local spawn event, before
+  the blinkers can read the previous life’s sample. The next player update supplies
+  actual health. Remote spawns and low-health timing during play are unchanged.
+- **Applies to:** Client, all platforms.
+- **Source:** `Code/BF2/Menu/HudVehicleInformation.cpp` (local spawn),
+  `Code/BF2/Menu/HudBlinker.cpp` (unchanged adaptive timing).
+
 ### Shared zipline ride sound detaches from a destroyed container
 
 - **Retail:** `BfSound::getSound(name)` resolves the name to an ID and returns the stored sound
