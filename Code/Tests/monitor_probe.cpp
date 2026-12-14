@@ -13,6 +13,17 @@ int main(int argc, char** argv)
     OBF2_HEALTH(1.0f, false, false);
     OBF2_HIT(false);
     for (int i = 0; i < 120; ++i) {
+        if (!i && obf2diag::beginView()) {
+            const float m[16] = {};
+            const float controlled[] = {3,4,0};
+            obf2diag::camera(m,1,controlled);
+            obf2diag::renderRange(500,600);
+            obf2diag::grid(true,0,0,0,500,66);
+            obf2diag::vehicle(42,"test_pco",6,8,0,obf2diag::FadeZero);
+            for (unsigned j=0; j<65; ++j)
+                obf2diag::vehicle(43+j,"test",0,0,0,obf2diag::Accepted,0.5f);
+            obf2diag::endView();
+        }
         if (i == 30) { OBF2_HIT(true); OBF2_HEALTH(0.15f, true, false); }
         if (i == 50) OBF2_DEATH();
         if (i == 75) { OBF2_SPAWN(); OBF2_HIT(false); OBF2_HEALTH(1.0f, false, false); }

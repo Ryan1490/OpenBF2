@@ -14,6 +14,7 @@
 // preserve the existing caller ordering rather than adding a silent null fallback.
 
 #include "ObjectManager.h"
+#include "../../../Instrumentation/Hooks.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#1
 #include "../../Game/Objects/GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../../Geom/IScaleable.h"
 #if defined(BF2_STATIC_PLUGINS) && !defined(_MSC_VER)
@@ -1032,6 +1033,20 @@ void ObjectManager::setCullFade(IObject* object, float radius, const CullConsts&
 // Culls, fades and adds an object hierarchy using main/sub distance records selected by visual radius.
 // Disabled or predicate-rejected nodes prune the subtree. Nodes without geometry skip fade and remain.
 // Soldier/player-control objects derive local records inherited by descendants; preserve repeated class queries.
+#ifdef OPENBF2_INSTRUMENTATION
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Only root PCOs, never retain an engine pointer.
+static void traceVehicle(IObject* object, obf2diag::Decision decision, float fade=0,
+                         float radius=0, float thresholdSq=0)
+{
+    if (!obf2diag::tracingGrid()) return;
+    const auto* t = object->getTemplate();
+    if (!t || t->getClassID()!=CID_PlayerControlObjectTemplate || object->getParent()) return;
+    const auto& p = object->getAbsolutePosition();
+    obf2diag::vehicle(object->getObjectId(),t->getName().c_str(),p.x,p.y,p.z,
+                      decision,fade,radius,thresholdSq);
+}
+#endif
+
 void ObjectManager::cullAndAddObjectHierarchy(IObject* object, std::vector<IObject*>& out,
                                               ObjectPredicator* predicator,
                                               const CullConsts& consts,
@@ -1039,10 +1054,20 @@ void ObjectManager::cullAndAddObjectHierarchy(IObject* object, std::vector<IObje
 {
     // 0x8314262 - `(m_flags ^ 1) & 1`, i.e. proceed only while bit 0 (OFIsDisabled) is clear.
     if ((object->getFlags() & 1u) != 0)
+    {
+#ifdef OPENBF2_INSTRUMENTATION
+        traceVehicle(object,obf2diag::Disabled);
+#endif
         return;
+    }
 
     if (predicator && !predicator->predicate(object))       // predicator slot +0x00
+    {
+#ifdef OPENBF2_INSTRUMENTATION
+        traceVehicle(object,obf2diag::Predicate);
+#endif
         return;
+    }
 
     const CullConsts* selectedConsts    = &consts;
     const CullConsts* selectedSubConsts = &subConsts;
@@ -1078,12 +1103,23 @@ void ObjectManager::cullAndAddObjectHierarchy(IObject* object, std::vector<IObje
             fadeConsts = selectedConsts;
 
         setCullFade(object, scaledRadius, *fadeConsts);
+#ifdef OPENBF2_INSTRUMENTATION
+        if (obf2diag::tracingGrid()) {
+            const float fade = static_cast<const ObjectGeometryFadeView*>(geometry)->m_float2C;
+            const float area = scaledRadius * scaledRadius * 3.1415927f * fadeConsts->distanceCullConst;
+            traceVehicle(object,fade<=0 ? obf2diag::FadeZero : obf2diag::Accepted,fade,scaledRadius,
+                         area > fadeConsts->minCullDistance ? area : fadeConsts->minCullDistance);
+        }
+#endif
 
         // 0x83142F?: the fade this just wrote, read straight back off the geometry.
         if (static_cast<const ObjectGeometryFadeView*>(geometry)->m_float2C <= 0.0f)
             return;
     }
 
+#ifdef OPENBF2_INSTRUMENTATION
+    else traceVehicle(object,obf2diag::NoGeometry);
+#endif
     out.push_back(object);
 
     // getChild is slot 60 (+0xF0); the walk then follows the +0x2C sibling link, which is the same
@@ -1204,6 +1240,10 @@ void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frus
     consts.fadeStep = fadeStep;
 
     subConsts = consts;     // all nine floats - see the uninitialised-copy note above
+#ifdef OPENBF2_INSTRUMENTATION
+    obf2diag::grid(collisionObjects,consts.cameraX,consts.cameraY,consts.cameraZ,
+                   consts.radiusBias,static_cast<unsigned>(m_rendVisibleObjects.size()));
+#endif
 
     out.resize(0);
 

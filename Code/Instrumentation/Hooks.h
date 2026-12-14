@@ -3,6 +3,20 @@
 #ifdef OPENBF2_INSTRUMENTATION
 namespace obf2diag {
 void emit(unsigned kind, float value = 0, unsigned flags = 0) noexcept;
+// [CHOSEN, not recovered] Render-thread only, one sample every 200 ms.
+struct Visibility {
+    float data[16];
+    char name[32];
+};
+bool beginView() noexcept;
+void camera(const float* matrix, float fov, const float* controlled) noexcept;
+void renderRange(float farPlane, float setting) noexcept;
+void grid(bool collision, float x, float y, float z, float farPlane, unsigned candidates) noexcept;
+bool tracingGrid() noexcept;
+enum Decision { Accepted, FadeZero, Disabled, Predicate, NoGeometry, Outside };
+void vehicle(unsigned id, const char* name, float x, float y, float z,
+             Decision result, float fade=0, float radius=0, float thresholdSq=0) noexcept;
+void endView() noexcept;
 }
 #define OBF2_FRAME(ok) do { if (ok) ::obf2diag::emit(1); } while (0)
 #define OBF2_HEALTH(h,b,k) ::obf2diag::emit(2,h,unsigned(b) | (unsigned(k)<<1))

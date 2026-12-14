@@ -14,6 +14,7 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
     $conf=Join-Path $dir Diagnostics.con
     @("diagnostics.enabled $enabled","diagnostics.hud $hud","diagnostics.hotkey 0","diagnostics.historySeconds 5","diagnostics.afterSeconds 0") | Set-Content $conf -Encoding ASCII
     if ($mode -eq 'video') { Add-Content $conf 'diagnostics.video.enabled 1' -Encoding ASCII }
+    if ($mode -in 'visibility','video') { Add-Content $conf 'diagnostics.visibility 1' -Encoding ASCII }
     & $Monitor --config $conf --probe $Probe $mode
     Assert-MonitorResult ($LASTEXITCODE -eq 0) "$name exit"
     $files=@(Get-ChildItem $dir -Filter *.zip -Recurse)
@@ -30,6 +31,7 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
         if ($mode -eq 'marker') { return }
         $incident=Get-Content (Join-Path $marked 'manifest.json') -Raw | ConvertFrom-Json
         Assert-MonitorResult ($incident.videoFrames -gt 0 -and $incident.reason -eq 'marker') 'video on marker'
+        Assert-MonitorResult ($incident.visibilityRows -gt 0 -and (Test-Path (Join-Path $marked 'visibility.csv'))) 'visibility and video together on marker'
         $files=@(($files | Sort-Object Name)[-1])
     }
     Assert-MonitorResult ($files.Count -eq 1) "$name archive"
@@ -40,6 +42,15 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
     $frames=@(Import-Csv (Join-Path $out 'frames.csv'))
     Assert-MonitorResult ($info.source -eq 'probe') 'clearly labeled data'
     Assert-MonitorResult ($info.invalid -eq 0) 'valid records'
+    if ($mode -in 'visibility','video') {
+        $vis=@(Import-Csv (Join-Path $out 'visibility.csv'))
+        Assert-MonitorResult ($info.schema -eq 3 -and $vis.Count -eq $info.visibilityRows) 'visibility schema'
+        Assert-MonitorResult ($vis[0].kind -eq 'camera' -and $vis[0].distance -eq 5) 'controlled object distance'
+        Assert-MonitorResult ($vis[1].kind -eq 'grid' -and $vis[1].far -eq 500) 'grid far plane'
+        Assert-MonitorResult ($vis[2].decision -eq 'fade_zero' -and $vis[2].distance -eq 10 -and $vis[2].object_id -eq 42 -and $vis[2].template -eq 'test_pco') 'vehicle decision'
+        Assert-MonitorResult ($vis[3].decision -eq 'accepted' -and $vis[3].fade -eq '0.5' -and $vis[3].f -eq 1) 'partial fade and frame alignment'
+        Assert-MonitorResult ($info.visibilityOmitted -eq 2) 'bounded visibility'
+    } else { Assert-MonitorResult (!(Test-Path (Join-Path $out 'visibility.csv'))) 'visibility disabled' }
     if ($mode -eq 'video') {
         Assert-MonitorResult ($info.video -eq 'recorded') 'hardware encoding active'
         $stamps=@(Import-Csv (Join-Path $out 'video.csv'))
@@ -62,6 +73,7 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
 Invoke-MonitorCase disabled 0 1 normal
 Invoke-MonitorCase normal 1 1 normal
 Invoke-MonitorCase frames 1 0 normal
+Invoke-MonitorCase visibility 1 0 visibility
 Invoke-MonitorCase overflow 1 1 burst
 Invoke-MonitorCase marker 1 1 marker
 if ($Video) { Invoke-MonitorCase video 1 1 video }
