@@ -49,6 +49,11 @@ struct AutoControllerTemplate
     // bot's target choice, the score of a target an autoController occupies (AIDLL 0x10074ef0,
     // constant 0.5). Here the factor is per template, 0.5 by default as in BF2142.
     float targetInterestScale = 0.5f;
+    // [CHOSEN, not recovered] AIX addition (not a BF2142 field): the input useSiren holds. BF2142
+    // always holds PIAltFire (0x100D8090), the siren's input on its drones; a seat whose PIAltFire
+    // is a weapon (the WASP's Sea Sparrow) can put its siren on another input. io::PlayerInputMap
+    // value, PIAltFire (31) by default. Command: autoControllerTemplate.sirenInput <PIName>.
+    int sirenInput = 31;
 };
 
 } // namespace world

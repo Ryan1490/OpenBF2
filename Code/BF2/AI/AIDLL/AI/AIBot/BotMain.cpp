@@ -35,6 +35,7 @@
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../../IO/Input/PlayerInput.h"
 #include "AutoControllerLog.h"                     // [CHOSEN] AIX autoController diagnostics
+#include "../../../AIInterface/BFKnowledge/BFGame.h"   // [CHOSEN] AIX reportEnemiesToTeam
 #include "../AIKnowledge/IPIUnit.h"
 #include "../Main/IBotManager.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
@@ -755,6 +756,8 @@ void BotMain::updateAutoControllerControls()
         // scanningSpeedWhenFlippingOut is not read there; -1 is kept.
         m_playerInput->setInput(io::PIFire, 1.0f);
         m_playerInput->setInput(io::PIAltFire, 1.0f);
+        if (ac->useSiren)   // [CHOSEN] AIX sirenInput: the siren sounds where BF2142's PIAltFire did
+            m_playerInput->setInput(static_cast<io::PlayerInputMap>(ac->sirenInput), 1.0f);
         if (controls)
             m_playerInput->setInput(controls->getLookHorizontalControl(), -1.0f);
         return;
@@ -766,8 +769,25 @@ void BotMain::updateAutoControllerControls()
         // target is taken (the siren is a fire arm on PIAltFire).
         if (m_autoControllerScanStarted && ac->useSiren)
             m_autoControllerSirenUntil = now + 1.0;
-        if (now < m_autoControllerSirenUntil)
-            m_playerInput->setInput(io::PIAltFire, 1.0f);
+        // reportEnemiesToTeam (BF2142 0x100D7FA0/0x100D7FF0): the plan's first execution, then every
+        // 5 s, IAIGame slot 0x68 with the target's object from the autoController's player - BF2's
+        // IAIGame::enemySpottedByAI, the bots' spot (minimap mark for the team).
+        if (ac->reportEnemiesToTeam)
+        {
+            if (m_autoControllerScanStarted)
+                m_autoControllerReportAt = now;
+            if (now >= m_autoControllerReportAt)
+            {
+                m_autoControllerReportAt = now + 5.0;
+                Information* const spotted = informationManager->getInformation(m_firingTarget);
+                IAIObject* const object = spotted ? spotted->getAIObject() : 0;
+                if (object && object->getObject() && m_player && m_player->getPlayer())
+                    static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame)->enemySpottedByAI(
+                        m_player->getPlayer(), object->getObject());
+            }
+        }
+        if (now < m_autoControllerSirenUntil)   // [CHOSEN] AIX sirenInput, PIAltFire by default
+            m_playerInput->setInput(static_cast<io::PlayerInputMap>(ac->sirenInput), 1.0f);
         m_autoControllerScanStarted = false;   // resume the scan from where the seat points
         // reactionTime is the fire trigger's delay (BBPFire2d/3d, AutoControllerFire.h).
         bool hold = false;

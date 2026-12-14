@@ -32,6 +32,12 @@ void resetSeats();
 // seat without the PlayerKilled path, whose exit loop never ended for a player with no body.
 void releaseSeat(world::IPlayer* player);
 
+// BF2142 ObjectSpawner::setTeam (0x5AE490), after a mid-game team change of a spawner with
+// teamOnVehicle: each seat of the spawned object that holds an autoController leaves a human
+// occupant out (game +0xAC, 1, 1), then takes the new team (PCO +0x90 when +0x9C differs).
+// [CHOSEN] limited to autoController seats: BF2's own spawner does not re-team its vehicles.
+void spawnerTeamChanged(world::IObject* spawned, int team);
+
 // The seat, or null once it was destroyed.
 world::IPlayerControlObject* findSeat(unsigned int seatId);
 

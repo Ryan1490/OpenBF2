@@ -15,7 +15,9 @@
 #include <cstdarg>
 #include <cstdio>
 #include <map>
+#include <sstream>
 #include <string>
+#include "../../../IO/Input/Input.h"   // io::PlayerInputMap and its stream reader (sirenInput)
 
 namespace dice {
 namespace hfe {
@@ -106,6 +108,22 @@ AIX_AC_SETTER(flipOutAtHealth, float)
 AIX_AC_SETTER(scanningSpeedWhenFlippingOut, float)
 AIX_AC_SETTER(targetInterestScale, float)   // AIX addition, not in BF2142
 #undef AIX_AC_SETTER
+// AIX addition, not in BF2142: an input name (PIFlareFire, PIAction...) or its number.
+void consoleSet_sirenInput(std::string name)
+{
+    if (!g_activeAutoController)
+        return;
+    std::istringstream stream(name);
+    io::PlayerInputMap input = io::PINone;
+    stream >> input;
+    if (input == io::PINone)
+    {
+        autoControllerLog("sirenInput: unknown input %s, kept %d", name.c_str(),
+                          g_activeAutoController->sirenInput);
+        return;
+    }
+    g_activeAutoController->sirenInput = static_cast<int>(input);
+}
 
 // The list GameLogicObjTemplBFModule::init hands to the console (objTemplGameConsoleObjects):
 // a tag of our own would never be registered.
@@ -150,6 +168,7 @@ AIX_AC_BIND(discoverCloakedEnemiesDistance, float)
 AIX_AC_BIND(flipOutAtHealth, float)
 AIX_AC_BIND(scanningSpeedWhenFlippingOut, float)
 AIX_AC_BIND(targetInterestScale, float)   // AIX addition, not in BF2142
+AIX_AC_BIND(sirenInput, std::string)       // AIX addition, not in BF2142
 #undef AIX_AC_BIND
 
 } // namespace hfe

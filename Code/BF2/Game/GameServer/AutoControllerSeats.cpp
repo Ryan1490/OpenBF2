@@ -173,6 +173,31 @@ void releaseSeat(world::IPlayer* player)
     world::autoControllerLog("seat %u destroyed: player %d out", seatId, player->getId());
 }
 
+void spawnerTeamChanged(world::IObject* spawned, int team)
+{
+    if (!spawned)
+        return;
+    for (std::map<unsigned int, WeakPtr<world::IObject> >::iterator it = seats().begin();
+         it != seats().end(); ++it)
+    {
+        world::IObject* const object = it->second.get();
+        if (!object || deadSeats().count(it->first) || world::getRootParent(object) != spawned)
+            continue;
+        world::IPlayerControlObject* const seat = static_cast<world::IPlayerControlObject*>(
+            object->queryInterface(world::IID_IPlayerControlObject));
+        if (!seat)
+            continue;
+        world::IPlayer* const occupant = seat->getOccupingPlayer();
+        if (occupant && !static_cast<Player*>(occupant)->isAutoController())
+            game->exitVehicle(occupant, true, true);
+        else if (occupant)
+            occupant->setTeam(team, false);   // the seat's team follows its occupant (updateTeam)
+        if (seat->getTeam() != team)
+            seat->setTeam(team);
+        world::autoControllerLog("seat %u: spawner team changed to %d", it->first, team);
+    }
+}
+
 world::IPlayerControlObject* findSeat(unsigned int seatId)
 {
     if (deadSeats().count(seatId))

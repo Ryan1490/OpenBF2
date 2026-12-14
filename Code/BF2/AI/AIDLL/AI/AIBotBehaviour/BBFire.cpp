@@ -45,6 +45,7 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include "../AIBot/AutoControllerLog.h"   // [CHOSEN] AIX diagnostics
 
 namespace dice {
 namespace hfe {
@@ -824,6 +825,26 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
     SensedObject* const sensed = bot->getSensedObjectFromHandle(target);
 
     std::vector<unsigned int>& weapons = armament->getWeapons();
+    // [CHOSEN] AIX diagnostics: an autoController's weapon choice, every 2 s per bot.
+    const bool acLog = bot->isAutoController() && autoControllerLogDue(0x10000u + bot->getBotId(), 2.0);
+    if (acLog)
+    {
+        autoControllerAiLog("bot %u chooseWeapon: target %u type %d dist %.0f seen %d indirect %d f40 %d",
+            bot->getBotId(), target, targetPhysical->getStrengthType(), distance,
+            (sensed->m_flags & SensedObject::SENSE_SEEN) ? 1 : 0,
+            (sensed->m_flags & SensedObject::SENSE_INDIRECT) ? 1 : 0,
+            (sensed->m_flags & SensedObject::SENSE_FLAG40) ? 1 : 0);
+        for (unsigned int i = 0; i < weapons.size(); ++i)
+        {
+            WeaponInfo* const w = WeaponInfoManager::m_instance->getInformation(weapons[i]);
+            if (!w)
+                continue;
+            autoControllerAiLog("  weapon %u: type %d ammo %d mag %d strength %.1f range %.0f-%.0f transparent %d fire %d",
+                i, w->getWeaponType(), w->getAmmo(), w->getWeapon()->getAmmoInMag(0),
+                static_cast<float>(w->getStrength(targetPhysical->getStrengthType())), w->getMinRange(),
+                w->getMaxRange(), w->getFiresThroughTransparent() ? 1 : 0, w->getWeaponFire());
+        }
+    }
     for (unsigned int i = 0; i < weapons.size(); ++i)
     {
         if (!WeaponInfoManager::m_instance->getInformation(weapons[i]))
@@ -1066,12 +1087,16 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
         }
         if (iweapon->getAmmoInMag(0) == 0)
             score = score * 0.33f;
+        if (acLog)
+            autoControllerAiLog("  weapon %u scored %.2f", i, score);
         if (score > bestScore)
         {
             bestScore = score;
             bestWeapon = static_cast<int>(i);
         }
     }
+    if (acLog)
+        autoControllerAiLog("  chosen %d (%.2f)", bestWeapon, bestScore);
     return bestWeapon;
 }
 

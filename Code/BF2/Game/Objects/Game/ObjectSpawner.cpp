@@ -33,6 +33,7 @@
 #include "../GameLogicComp/ArmorGLComp.h"            // armorTemplateCanBeDestroyed
 #include "../GameLogicComp/ArmorGLCompTemplate.h"
 #include "EngineBase.h"                              // m_input - the hold arm's engine test
+#include "../../GameServer/AutoControllerSeats.h"     // [CHOSEN] AIX spawnerTeamChanged
 #include <cmath>                                     // sqrtf / fabsf
 
 #include <cstdlib>
@@ -192,6 +193,20 @@ void ObjectSpawner::setTeam(int team)
     {
         m_teamOnStart = team;
         m_spawnDelay = -1.0f;
+        return;
+    }
+    // [CHOSEN, not recovered] AIX build: BF2142's spawner (0x5AE490) re-teams what it spawned when
+    // its template has teamOnVehicle; here only the autoController seats (AutoControllerSeats.h).
+    if (m_template && m_template->m_teamOnVehicle && gameLogic->isServer())
+    {
+        for (unsigned int i = 0; i < m_spawnedObjectIds.size(); ++i)
+        {
+            if (m_spawnedObjectIds[i] == -1)
+                continue;
+            if (IObject* const spawned = objectManager->getObjectFromGrid(
+                    static_cast<unsigned int>(m_spawnedObjectIds[i])))
+                autocontroller::spawnerTeamChanged(spawned, team);
+        }
     }
 }
 int ObjectSpawner::getTeam() { return m_team; }
