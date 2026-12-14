@@ -397,6 +397,10 @@ void BotManager::actionUpdateNavPoints()
         ++visited;
         if (bot->isDead() || bot->getManDown())
             continue;
+        // [CHOSEN, not recovered] AIX build: BF2142 keeps autoController bots out of the
+        // navigation (they never move; their seat has no navigation data).
+        if (bot->isAutoController())
+            continue;
         bot->getBotNavigation()->updateObstacles();
         if (bot->getBotNavigation()->isActive())
         {
