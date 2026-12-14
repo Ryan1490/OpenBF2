@@ -43,6 +43,11 @@ void registerOne(world::IObject* object)
         object->queryInterface(world::IID_IPlayerControlObject));
     if (!pco)
         return;
+    // The soldier also answers IID_IPlayerControlObject but is not a PlayerControlObject (Soldier
+    // derives from Bundle + IPlayerControlObject): the cast below would read garbage. Soldiers
+    // carry no autoController (BF2142 tests the PCO template's +0x110 name only).
+    if (object->getTemplate() && object->getTemplate()->getClassID() == CID_SoldierTemplate)
+        return;
     const std::string& name =
         static_cast<world::PlayerControlObject*>(pco)->getAutoControllerTemplateName();
     if (name.empty())
