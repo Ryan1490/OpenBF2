@@ -1,4 +1,4 @@
-# OpenBF2 Monitor v4
+# OpenBF2 Monitor v4.1
 
 Windows x64, .NET Framework 4.8. [Design discussion](https://github.com/Ryan1490/OpenBF2/issues/1).
 The ordinary build excludes instrumentation. Video is optional. No network service or audio recording.
@@ -32,7 +32,7 @@ discards unsaved history. The game never waits for the reader.
 ## Video and focus
 
 Use the x64 VS 2022 shell and Windows SDK 10.0.26100 for the optional video helper.
-Use the matching v4 instrumented client. Enable both diagnostics.enabled and
+Use the matching v4.1 instrumented client. Enable both diagnostics.enabled and
 diagnostics.video.enabled in Diagnostics.con. Capture.exe targets the foreground BF2 window
 of the launched process through Windows Graphics Capture. No desktop fallback. On focus loss
 capture stops and the last picture may remain visible in playback until the game returns.
@@ -117,6 +117,35 @@ Join stages.csv and rejections.csv to visibility.csv by f and pass, then object_
   vehicle decisions. Excess records add to visibilityOmitted. A whole subtree
   rejected without visiting its leaves cannot provide individual IDs.
 
+## QuadTree observations (4.1)
+
+Set diagnostics.quadtree to 1. This works independently of diagnostics.visibility.
+Enable camera, control and visibility too for before/after comparisons. A detected
+control transition requests a sample on the next view if the current one is unsampled.
+Join rows by frame f, pass and collision selector. Use t for video alignment.
+
+- quadtree.csv reports root availability, registered objects, placements (one object
+  can occupy several cells), projected plane count, filter mode, tested cells, pruned
+  cells, fully contained cells, duplicates, predicate and flag skips, direct outputs
+  and candidates for a 3D retest. Tested counts only actual 2D tests, not descendants
+  accepted in bulk. An empty plane set accepts the root. Check clipped and the
+  manifest's quadClipped before interpreting incomplete branch evidence.
+- frustum.csv records the actual source edge per plane and the cornersDirty flag
+  without refreshing the corners. A plane index of -1 indicates no projected plane.
+  planes.csv gives the projected normals, offsets, rejected cell counts and root bounds.
+- tracked.csv follows up to 16 nearby root player-control objects accepted within
+  250 world units for 15 seconds after observation. This is a bounded sample biased
+  towards nearby objects. IDs may be reused. last_template is from the prior observation.
+  missing means registry lookup failed, no_handle means no grid link, other_tree means
+  a different culler (normal for the opposite collision pass). selected means past
+  this tree only. Check downstream frustum and fade results separately. predicate,
+  hidden and duplicate are individual filters. pruned requires a recorded rejected
+  ancestor for every placement. plane, margin and node describe the last such match.
+  Margin is signed plane distance minus node radius, in the engine's plane scale.
+  unvisited is inconclusive. The lookup retains at most 256 branch rejections per
+  pass and checks at most 16 placements and 32 ancestors each. No game pointers
+  persist between queries. Selection is unchanged.
+
 ## Switches and bot observations
 
 Use diagnostics.enabled as the master switch and 1 or 0 per channel in Diagnostics.con.
@@ -144,7 +173,8 @@ after enabling it. This separate process has no game control or network listener
 - list_captures returns up to 50 completed archive IDs, newest first.
 - capture_info takes id and returns the manifest with session start and end times.
 - read_window takes id, stream, start and end in session seconds (up to 60 s).
-  Streams are events, frames, process, visibility, stages, rejections, bots and video
+  Streams are events, frames, process, visibility, stages, rejections, bots,
+  quadtree, frustum, planes, tracked and video
   (time index only). Use next as offset for subsequent pages. Up to 200 rows per call.
   ZIP limit 512 MiB, stream limit 32 MiB. Use trusted local captures only. No raw
   video, arbitrary files, live game state or commands. An assistant can send returned
@@ -160,7 +190,8 @@ The launcher creates a random session-local mapping, passes the name to the chil
 and owns the reader. A matching client opens it once. There is no game command channel.
 The 32-byte header contains little-endian uint32 magic 0x314d424f, version 3, capacity 8192,
 mask (1 frames, 2 HUD, 4 visibility, 8 control, 16 terrain, 32 bots, 64 behaviour,
-128 camera), int64 published sequence and contention losses. Records are 128 bytes.
+128 camera, 256 quadtree), int64 published sequence and contention losses. Records are 128 bytes.
+Kinds 23–26 are tree totals, projected plane, tracked object and source edge.
 Kind 22 carries bot samples. Use the matching collector, client and AI module.
 int64 sequence and QPC ticks, uint32 completed frames and kind, float32 value, uint32 flags.
 Kinds 1–5 represent frame, health (bits 0 blink and 1 killed), hit visibility, spawn and death.

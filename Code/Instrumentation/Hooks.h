@@ -22,6 +22,12 @@ void spatial(bool collision, unsigned binary, unsigned total, unsigned outside, 
 void beginSelection(bool collision) noexcept;
 void rejected(unsigned id, unsigned reason) noexcept;
 bool selecting() noexcept;
+// [CHOSEN, not recovered] Local sampled QuadTree diagnostics. No engine handles.
+constexpr unsigned watchLimit=16;
+enum QuadState { Missing, NoHandle, OtherTree, Unvisited, Pruned, Filtered, Hidden, Selected, Duplicate };
+bool quadEnabled() noexcept;
+unsigned watched(unsigned* ids) noexcept;
+void quadRecord(unsigned kind, unsigned id, Visibility sample) noexcept;
 void camera(const float* matrix, float fov, const float* controlled) noexcept;
 void renderRange(float farPlane, float setting) noexcept;
 void grid(bool collision, float x, float y, float z, float farPlane, unsigned candidates) noexcept;

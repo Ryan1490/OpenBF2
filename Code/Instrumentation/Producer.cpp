@@ -48,7 +48,7 @@ struct Writer {
             return;
         }
         page = p;
-        mask = p->mask & 255u;
+        mask = p->mask & 511u;
     }
     ~Writer() { if (page) UnmapViewOfFile(page); }
 };
@@ -101,12 +101,58 @@ struct Trace {
     unsigned pass, count, omitted;
     bool selecting, collision;
     unsigned rejects;
+    unsigned quadPass;
+    bool inSelection;
     Visibility view, query;
 };
 thread_local Trace trace{};
 }
 
-bool enabled() noexcept { return (w.mask & (4|8|16|128))!=0; }
+bool enabled() noexcept { return (w.mask & (4|8|16|128|256))!=0; }
+namespace {
+struct Watch { unsigned id; ULONGLONG until; float distanceSq; char name[32]; };
+thread_local Watch targets[watchLimit]{};
+void remember(unsigned id,const char* name,float x,float y,float z) noexcept
+{
+    const auto& d=trace.query.data;
+    x-=d[0]; y-=d[1]; z-=d[2];
+    const float distance=x*x+y*y+z*z;
+    if (!(distance<=250.f*250.f)) return;
+    const auto now=GetTickCount64();
+    Watch* slot=nullptr;
+    for (auto& item:targets) {
+        if (item.id==id && item.until>now) { slot=&item; break; }
+        if (item.until<=now || (!slot && item.distanceSq>distance) ||
+            (slot && slot->until>now && item.distanceSq>slot->distanceSq)) slot=&item;
+    }
+    if (!slot) return;
+    *slot={};
+    slot->id=id;
+    slot->until=now+15000;
+    slot->distanceSq=distance;
+    for (unsigned i=0;i<sizeof(slot->name)-1 && name[i];++i) slot->name[i]=name[i];
+}
+}
+
+bool quadEnabled() noexcept { return trace.inSelection && trace.quadPass && trace.quadPass<=8; }
+unsigned watched(unsigned* ids) noexcept
+{
+    unsigned count=0;
+    const auto now=GetTickCount64();
+    for (auto& item:targets) if (item.until>now) ids[count++]=item.id;
+    return count;
+}
+void quadRecord(unsigned kind,unsigned id,Visibility v) noexcept
+{
+    if (!quadEnabled()) return;
+    v.data[0]=float(trace.quadPass);
+    v.data[1]=trace.collision ? 1.f : 0.f;
+    if (kind==25) for (auto& item:targets) if (item.id==id && item.until) {
+        for(unsigned i=0;i<sizeof(item.name);++i) v.name[i]=item.name[i];
+        break;
+    }
+    publish(kind,0,id,&v);
+}
 extern "C" __declspec(dllexport) bool OpenBF2MonitorWantsBehaviour() noexcept { return (w.mask & 64)!=0; }
 bool controlEnabled() noexcept { return (w.mask & 8)!=0; }
 bool terrainEnabled() noexcept { return (w.mask & 16)!=0; }
@@ -166,6 +212,7 @@ void control(unsigned id, const char* name, const float* xyz) noexcept
     static thread_local bool seen, present;
     if (!controlEnabled()) return;
     const bool changed = !seen || previous!=id || present!=(xyz!=nullptr);
+    if (changed && (w.mask & 256) && !sampling()) trace.next=0;
     if (!changed && !sampling()) return;
     seen = true;
     previous = id;
@@ -186,6 +233,8 @@ void terrain(unsigned batches) noexcept
 
 void beginSelection(bool collision) noexcept
 {
+    trace.inSelection=sampling() && (w.mask & 256);
+    if (trace.inSelection) ++trace.quadPass;
     trace.selecting = (w.mask & 4) && sampling() && trace.pass<8;
     trace.collision = collision;
 }
@@ -205,7 +254,8 @@ void rejected(unsigned id, unsigned reason) noexcept
 void spatial(bool collision, unsigned binary, unsigned total, unsigned outside, bool bypass) noexcept
 {
     trace.selecting=false;
-    if (!(w.mask & 4) || !sampling()) return;
+    trace.inSelection=false;
+    if (!(w.mask & (4|256)) || !sampling()) return;
     if (trace.pass>=8) { if (bypass) ++trace.omitted; return; }
     Visibility v{};
     v.data[0]=float(trace.pass+1);
@@ -214,7 +264,7 @@ void spatial(bool collision, unsigned binary, unsigned total, unsigned outside, 
     v.data[3]=float(total-binary);
     v.data[4]=float(outside);
     v.data[5]=bypass ? 1.f : 0.f;
-    publish(19,0,total,&v);
+    if (w.mask & 4) publish(19,0,total,&v);
     if (bypass) ++trace.pass;
 }
 
@@ -255,13 +305,13 @@ void renderRange(float farPlane, float setting) noexcept
 void grid(bool collision, float x, float y, float z, float farPlane, unsigned candidates) noexcept
 {
     if (!trace.active) return;
-    if (!(w.mask & 4)) return;
+    if (!(w.mask & (4|256))) return;
     if (++trace.pass > 8) { ++trace.omitted; return; }
     trace.query = {};
     auto& d = trace.query.data;
     d[0]=x; d[1]=y; d[2]=z; d[6]=farPlane;
     d[9]=float(trace.pass); d[10]=collision ? 1.f : 0.f;
-    publish(15,0,candidates,&trace.query);
+    if (w.mask & 4) publish(15,0,candidates,&trace.query);
 }
 
 bool tracingGrid() noexcept { return trace.active && trace.pass && trace.pass<=8; }
@@ -270,6 +320,8 @@ void vehicle(unsigned id, const char* name, float x, float y, float z,
              Decision result, float fade, float radius, float thresholdSq) noexcept
 {
     if (!tracingGrid()) return;
+    if ((w.mask & 256) && result==Accepted) remember(id,name,x,y,z);
+    if (!(w.mask & 4)) return;
     if (++trace.count > 64) { ++trace.omitted; return; }
     Visibility v = trace.query;
     v.data[3]=x; v.data[4]=y; v.data[5]=z;
