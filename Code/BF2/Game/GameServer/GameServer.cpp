@@ -3665,6 +3665,27 @@ bool GameServer::simulatePlayersUpdate(float dt)
         else
             player->addTick();
     }
+    // [CHOSEN, not recovered] AIX build: BF2142's third pass (BF2142.exe 0x4AD5C0, from 0x4AD6C3):
+    // the autoController players (PlayerManager vt +0x44, the list at +0x30) go through the same
+    // update (0x4AC660), a failure adds a tick (vt +0xE4), and one whose vehicle has a parent is
+    // skipped (as the first pass does). Their bot's input never reached the seat without it.
+    // [UNRESOLVED] BF2142 gates each with IPlayer vt +0x7C (getIsConnected after BF2142's +4
+    // shift?); getIsAlive is used here, the autoController player being alive while seated.
+    const std::list<world::IPlayer*>& autoControllers = world::playerManager->getAutoControllers();
+    for (std::list<world::IPlayer*>::const_iterator it = autoControllers.begin();
+         it != autoControllers.end(); ++it)
+    {
+        world::IPlayer* const player = *it;
+        if (!player->getIsAlive())
+            continue;
+        world::IObject* const vehicle = player->getVehicle();
+        if (vehicle && L::parent(vehicle))
+            continue;
+        if (simulatePlayerUpdate(player, dt))
+            result = true;
+        else
+            player->addTick();
+    }
     return m_numPlayers ? result : false;                    // +0x80 - see GameServer.h
 }
 
