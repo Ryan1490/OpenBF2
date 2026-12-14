@@ -218,6 +218,11 @@ void HudVehicleInformation::handleGameEvent(unsigned int id, EventNode*, void* d
         if (!local || !player) return;
         const int localId = local->getId();                  // the local id is read first
         if (player->getId() != localId) return;
+        // [CHOSEN, not recovered] docs/retail-fixes.md: Low-health warning clears on respawn.
+        // Blinkers run before the first health sample. Discard both the old warning
+        // and its input so a skipped death reset cannot turn it back on.
+        m_playerHealthBlink = false;
+        m_playerHealth = 0.0f;
         updateHudMode();
         updateGuiIndex();
         return;
