@@ -29,6 +29,7 @@
 #include "../../Scene/Object/PlayerManager.h"             // playerManager
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "Player.h"                                       // dice::hfe::getPlayer; the +0x264 stamp
+#include "../GameServer/AutoControllerSeats.h"             // [CHOSEN] AIX autoController seats
 #include "../../AI/AIInterface/AIInstance.h"               // ai::g_aiInstance - the team-kill AI event gate
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../AI/AIDLL/AI/Main/CommonSingletonServer.h"
@@ -451,6 +452,12 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
     for (std::list<IPlayer*>::iterator v = victims.begin(); v != victims.end(); ++v)
     {
         IPlayer* victim = *v;
+        // [CHOSEN, not recovered] AIX: an autoController is not killed; it leaves its seat.
+        if (static_cast<Player*>(victim)->isAutoController())
+        {
+            autocontroller::releaseSeat(victim);
+            continue;
+        }
         if (!victim->getIsManDown())                                              // +0x100
         {
             if (teamKill && !canTK)

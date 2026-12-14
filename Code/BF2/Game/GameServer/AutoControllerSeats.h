@@ -27,6 +27,11 @@ void flushPendingSeats();
 // player for the next level (the AI side is cleared by AIMain::reset).
 void resetSeats();
 
+// [CHOSEN, not recovered] AIX: the seat of an autoController player was destroyed. BF2142 does not
+// kill such a player (it has its own AutoControllerDestroyed event); here the player leaves the
+// seat without the PlayerKilled path, whose exit loop never ended for a player with no body.
+void releaseSeat(world::IPlayer* player);
+
 // The seat, or null once it was destroyed.
 world::IPlayerControlObject* findSeat(unsigned int seatId);
 

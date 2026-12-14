@@ -655,6 +655,7 @@ private:
     double m_autoControllerLastUpdate = -1.0;
     void updateAutoControllerControls();       // line of fire, scan, flip-out, reload delay
     double m_autoControllerNoFireUntil = 0.0;  // BF2142 Bot +0x2B8 (reloadOnTeamChange delay)
+    double m_autoControllerSirenUntil = 0.0;   // useSiren: PIAltFire held until then (0x100d8090)
 
     friend class Bot;
 };

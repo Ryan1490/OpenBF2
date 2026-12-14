@@ -34,6 +34,7 @@
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../../IO/Input/PlayerInput.h"
+#include "AutoControllerLog.h"                     // [CHOSEN] AIX autoController diagnostics
 #include "../AIKnowledge/IPIUnit.h"
 #include "../Main/IBotManager.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
@@ -707,9 +708,18 @@ void BotMain::updateAutoControllerControls()
 {
     const world::AutoControllerTemplate* const ac = m_autoControllerTemplate;
     Information* const equipment = informationManager->getInformation(m_currentEquipment);
+    const bool logDue = autoControllerLogDue(0x20000u + m_botId, 2.0);
     if (!equipment)
+    {
+        if (logDue)
+            autoControllerAiLog("bot %u controls: no equipment information", m_botId);
         return;
+    }
     IPIControlInfo* const controls = equipment->getControlInfo();
+    if (logDue)
+        autoControllerAiLog("bot %u controls: controls %d target %d plan %d",
+            m_botId, controls ? 1 : 0, m_firingTarget != static_cast<unsigned int>(-1) ? 1 : 0,
+            m_activePlan ? 1 : 0);
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     float dt = 0.0f;
     if (m_autoControllerLastUpdate >= 0.0 && now > m_autoControllerLastUpdate)
@@ -739,19 +749,25 @@ void BotMain::updateAutoControllerControls()
 
     if (isAutoControllerFlippedOut())
     {
-        // BF2142: no fire behaviour while flipped out (0x10075FB0), the seat only spins.
-        m_playerInput->setInput(io::PIFire, 0.0f);
-        m_playerInput->setInput(io::PIAltFire, 0.0f);
+        // BF2142: no target while flipped out (0x10075FB0); the scan statement (0x100F9CF0) holds
+        // PIFire and PIAltFire at 1 and the yaw input at -1: the seat spins at full speed and fires
+        // where it points (yunasc/Battlefield-2142-Decomp docs/engine.md). BF2142's
+        // scanningSpeedWhenFlippingOut is not read there; -1 is kept.
+        m_playerInput->setInput(io::PIFire, 1.0f);
+        m_playerInput->setInput(io::PIAltFire, 1.0f);
         if (controls)
-        {
-            const float speed = ac->scanningSpeedWhenFlippingOut > 0.0f ? ac->scanningSpeedWhenFlippingOut : 1.0f;
-            m_playerInput->setInput(controls->getLookHorizontalControl(), -(speed < 1.0f ? speed : 1.0f));
-        }
+            m_playerInput->setInput(controls->getLookHorizontalControl(), -1.0f);
         return;
     }
 
     if (m_firingTarget != static_cast<unsigned int>(-1))
     {
+        // useSiren (BF2142 0x100D8090/0x100D80F0): PIAltFire held for the first second after the
+        // target is taken (the siren is a fire arm on PIAltFire).
+        if (m_autoControllerScanStarted && ac->useSiren)
+            m_autoControllerSirenUntil = now + 1.0;
+        if (now < m_autoControllerSirenUntil)
+            m_playerInput->setInput(io::PIAltFire, 1.0f);
         m_autoControllerScanStarted = false;   // resume the scan from where the seat points
         // reactionTime is the fire trigger's delay (BBPFire2d/3d, AutoControllerFire.h).
         bool hold = false;
@@ -785,7 +801,8 @@ void BotMain::updateAutoControllerControls()
         m_autoControllerScanStarted = true;
     }
     const float twoPi = 6.28318531f;
-    m_autoControllerScanAngle += ac->scanningSpeed * dt;
+    // BF2142 0x100F9A90/0x100F9CF0: scanningSpeed x 30 radians a second.
+    m_autoControllerScanAngle += ac->scanningSpeed * 30.0f * dt;
     while (m_autoControllerScanAngle >= twoPi)
         m_autoControllerScanAngle -= twoPi;
     while (m_autoControllerScanAngle < 0.0f)
@@ -802,6 +819,10 @@ void BotMain::updateAutoControllerControls()
         input = -1.0f;
     m_playerInput->setInput(controls->getLookHorizontalControl(), input * ac->scanningInputScale);
     m_playerInput->setInput(controls->getLookVerticalControl(), 0.0f);
+    if (logDue)
+        autoControllerAiLog("bot %u scan: heading %.2f target angle %.2f input %.3f (control %d)",
+            m_botId, heading, m_autoControllerScanAngle, input * ac->scanningInputScale,
+            static_cast<int>(controls->getLookHorizontalControl()));
 }
 
 // +0x014. Returns the count BotManager::actionDecisionMaking banks in BotInfo +32 (see BotMain.h).

@@ -51,6 +51,14 @@ std::map<unsigned int, PendingSeat>& pending()
     return table;
 }
 
+// [CHOSEN, not recovered] AIX: seats whose autoController was thrown out by the seat's
+// destruction. The wreck can stay in the world; the AI must treat it as gone.
+std::map<unsigned int, bool>& deadSeats()
+{
+    static std::map<unsigned int, bool> table;
+    return table;
+}
+
 ai::IAIAutoControllersManager* manager()
 {
     return static_cast<ai::IAIAutoControllersManager*>(
@@ -147,10 +155,28 @@ void resetSeats()
                                  static_cast<unsigned>(used));
     seats().clear();
     pending().clear();
+    deadSeats().clear();
+}
+
+void releaseSeat(world::IPlayer* player)
+{
+    world::IObject* const seat = player->getVehicle();
+    player->setIsAlive(false);
+    if (!seat)
+        return;
+    const unsigned int seatId = seat->getObjectId();
+    deadSeats()[seatId] = true;
+    world::autoControllerLog("seat %u destroyed: player %d leaves it", seatId, player->getId());
+    game->exitVehicle(player, false, false);
+    if (player->getVehicle())
+        player->setVehicle(0, -1);   // no body to come out in: the exit leaves the seat set
+    world::autoControllerLog("seat %u destroyed: player %d out", seatId, player->getId());
 }
 
 world::IPlayerControlObject* findSeat(unsigned int seatId)
 {
+    if (deadSeats().count(seatId))
+        return 0;
     std::map<unsigned int, WeakPtr<world::IObject> >::iterator it = seats().find(seatId);
     if (it == seats().end())
         return 0;

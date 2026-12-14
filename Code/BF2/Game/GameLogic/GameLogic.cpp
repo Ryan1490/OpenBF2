@@ -118,6 +118,7 @@
 #include "../Common/GameEvent.h"               // PostRemoteEvent - the death broadcast (id 10)
 #include "../Objects/GameLogicComp/IArmorGLComp.h"   // getLastHitPlayer / the abandoned-soldier arm
 #include "Player.h"                            // the +0xD8 kill latch (friend) + hfe::getPlayer
+#include "../GameServer/AutoControllerSeats.h"   // [CHOSEN] AIX autoController seats
 #include <cmath>
 
 #include <list>
@@ -3196,6 +3197,13 @@ bool GameLogic::killPlayer(world::IPlayer* player, bool a4, bool a5)
 {
     if (!player)
         return false;
+    // [CHOSEN, not recovered] AIX: an autoController player has no body; the exit loop below
+    // would never end. It leaves its seat instead (see AutoControllerSeats.h).
+    if (static_cast<Player*>(player)->isAutoController())
+    {
+        autocontroller::releaseSeat(player);
+        return true;
+    }
 
     player->setIsAlive(false);                                                 // vt +0x68
 

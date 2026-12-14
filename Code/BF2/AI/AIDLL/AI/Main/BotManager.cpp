@@ -25,6 +25,7 @@
 #include "BotBehaviourManager.h"
 #include "../AIUtils/checkPointer.h"
 #include "CommonSingletonServer.h"
+#include "../AIBot/AutoControllerLog.h"            // [CHOSEN] AIX autoController diagnostics
 #include "../AIStrategic/SAI.h"                 // ISAI::addBot - reactivateBot hands it over
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"   // IAIPlayer::setPlayer(int)
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
@@ -269,6 +270,14 @@ void BotManager::actionExecutePlan(const double& slice)
         Bot* const bot = info->m_bot;
         // [CHOSEN, not recovered] AIX build: a BF2142 autoController bot has no squad but still
         // executes its plans (BF2142 BotManager branches on the autoController flag here).
+        if (bot && bot->isAutoController() && autoControllerLogDue(0x10000u + bot->getBotId(), 2.0))
+        {
+            autoControllerAiLog("bot %u (player %d): deactivated %d alive %d equipment %d -> %s",
+                bot->getBotId(), bot->getPlayerId(), bot->isDeactivated() ? 1 : 0,
+                bot->getPlayer() && bot->getPlayer()->getIsAlive() ? 1 : 0,
+                informationManager->getInformation(bot->getCurrentEquipment()) ? 1 : 0,
+                bot->isDead() || bot->isDeactivated() ? "skipped" : "plan");
+        }
         if (!bot || bot->isDead() || bot->isDeactivated()
             || (!bot->getSquadMember() && !bot->isAutoController()))
         {
