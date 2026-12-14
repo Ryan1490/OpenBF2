@@ -64,7 +64,6 @@ class GenericFireArm : public AnimatedBundle,
     // animation completes. Retail has no setter for this write.
     friend class Soldier;
     friend class ArtilleryHandler;                   // server strike stamps/fire-arms the gun
-    friend class PlayerControlObject;                // [CHOSEN] AIX autoControllers fire-arm the gun the same way
     friend class ::dice::hfe::ArtilleryEvent;        // replicated strike mirrors the same sequence
 
 public:

@@ -2725,3 +2725,29 @@ void BotMain::clearFireInclination()
 } // namespace ai
 } // namespace hfe
 } // namespace dice
+
+// [CHOSEN, not recovered] AIX build: BF2142's autoController bot state (see BotMain.h).
+namespace dice {
+namespace hfe {
+namespace ai {
+
+bool Bot::isAutoController() const
+{
+    return static_cast<const BotMain*>(this)->m_isAutoController;
+}
+
+const world::AutoControllerTemplate* Bot::getAutoControllerTemplate() const
+{
+    return static_cast<const BotMain*>(this)->m_autoControllerTemplate;
+}
+
+void Bot::setAutoController(bool isAutoController, const world::AutoControllerTemplate* tpl)
+{
+    BotMain* const self = static_cast<BotMain*>(this);
+    self->m_isAutoController = isAutoController;
+    self->m_autoControllerTemplate = tpl;
+}
+
+} // namespace ai
+} // namespace hfe
+} // namespace dice

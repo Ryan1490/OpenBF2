@@ -125,6 +125,18 @@ public:
 
     virtual ~PlayerManager();                                               // +0xB8 / +0xBC
 
+    // [CHOSEN, not recovered] AIX build: BF2142's autoController players. BF2142.exe's
+    // PlayerManager has these as virtual slots +0xBC..+0xC8 (vtable 0x9292A0): create (0x4B75A0,
+    // a Player of 0x408 bytes, then +0xC0), add (0x4B8C00, push_back on a list separate from
+    // getPlayers), remove (0x4B86A0) and count (0x6CFDF0). Here they are non-virtual: only the
+    // engine image calls them. The players are not in m_players or m_playersById, as in BF2142,
+    // so getPlayers, getPlayerFromId, scoring and the scoreboard never see them.
+    IPlayer* createAutoControllerPlayer(int id);
+    void  addAutoController(IPlayer* player);
+    void  removeAutoController(IPlayer* player);
+    int   getNumberOfAutoControllers() const;
+    IPlayer* getAutoControllerFromId(int id) const;
+
 public:
     // C1 0x82FFB70 (391 B) / C2 0x82FF930 (565 B). recovered - see the .cpp, and read its warning
     // about the CPersistentExplosionEffectManager side effect before touching it.
@@ -166,6 +178,9 @@ private:
     // [UNRESOLVED] +0x4C. Set to 0 by the constructor (0x82FFCCA) and read by nothing that has been
     // recovered. Modelled because the layout requires it; deliberately unnamed.
     /* +0x4C */ int m_unknown4C;
+
+    // [CHOSEN, not recovered] AIX build: appended. BF2142 keeps this list at +0x30, size at +0x38.
+    std::list<IPlayer*> m_autoControllers;
 };
 
 // Shared player-manager singleton. Keep every declaration typed identically for MSVC linkage.
