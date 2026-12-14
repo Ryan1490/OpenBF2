@@ -69,14 +69,15 @@ sealed class History {
                 Frame=view.ReadUInt32(offset+16), Kind=view.ReadUInt32(offset+20),
                 Value=view.ReadSingle(offset+24), Flags=view.ReadUInt32(offset+28)
             };
-            bool detail=r.Kind>=14 && r.Kind<=22;
+            bool detail=r.Kind>=14 && r.Kind<=26;
             bool valid=true;
             if(detail) {
                 r.Detail=new float[16];
                 view.ReadArray(offset+32,r.Detail,0,16);
                 foreach(float v in r.Detail) if(float.IsNaN(v) || float.IsInfinity(v)) valid=false;
                 if(r.Kind==21 && (r.Value<1 || r.Value>3 || r.Value!=Math.Truncate(r.Value))) valid=false;
-                if(r.Kind==16 || r.Kind==18 || r.Kind==22) {
+                if(r.Kind==25 && (r.Detail[2]<0 || r.Detail[2]>=QuadStates.Length || r.Detail[2]!=Math.Truncate(r.Detail[2]))) valid=false;
+                if(r.Kind==16 || r.Kind==18 || r.Kind==22 || r.Kind==25) {
                     if(r.Value<0 || r.Value>(r.Kind==22?65535:4) || r.Value!=Math.Truncate(r.Value)) valid=false;
                     byte[] name=new byte[32];
                     view.ReadArray(offset+96,name,0,32);
@@ -155,6 +156,17 @@ sealed class History {
             position?r.Flags.ToString():"",r.Template,position?Number(d[3]):"",position?Number(d[4]):"",
             position?Number(d[5]):"",speed,d[6]< -1?"":Number(d[6]),d[6]< -1?"":Number(d[7])}));
     }
+    static readonly string[] QuadStates={"missing","no_handle","other_tree","unvisited","pruned","predicate","hidden","selected","duplicate"};
+    static void WriteQuad(StringBuilder csv,Row r) {
+        float[] d=r.Detail;
+        csv.Append(Number(r.T)).Append(',').Append(r.Frame);
+        for(int i=0;i<(r.Kind==24?14:16);++i) {
+            if(r.Kind==25 && i==2)
+                csv.Append(',').Append(r.Flags).Append(',').Append(r.Template).Append(',').Append(QuadStates[(int)d[2]]);
+            else csv.Append(',').Append(Number(d[i]));
+        }
+        csv.AppendLine();
+    }
     public Settings Config=new Settings();
     public void Save(string dir,string source,string reason,int code,double since,string build,Video video=null) {
         double end=Now;
@@ -175,6 +187,13 @@ sealed class History {
         var stages=new StringBuilder("t,f,kind,changed,object_id,template,x,y,z,pass,collision,binary,quad,outside,bypass,batches\n");
         var rejections=new StringBuilder("t,f,pass,collision,object_id,reason\n");
         int stageRows=0, rejectionRows=0;
+        int quadRows=0, planeRows=0, trackedRows=0;
+        long quadClipped=0;
+        var frustum=new StringBuilder("t,f,pass,collision,plane,dirty,a,b,ax,ay,az,bx,by,bz,fov,aspect,near,far\n");
+        int frustumRows=0;
+        var quad=new StringBuilder("t,f,pass,collision,root,registered,placements,planes,predicated,tested,pruned,fully_inside,duplicates,predicate_rejects,hidden,direct,retest,clipped\n");
+        var planes=new StringBuilder("t,f,pass,collision,plane,nx,ny,nz,d,pruned,cam_x,cam_y,cam_z,root_x,root_z,root_radius\n");
+        var tracked=new StringBuilder("t,f,pass,collision,object_id,last_template,state,placements,blocked,plane,margin,node_x,node_z,node_radius,stored_x,stored_y,stored_z,radius,current_x,current_z\n");
         var bots=new StringBuilder("t,f,player_id,team,alive,object_id,template,x,y,z,speed,behaviour,behaviour_age_ms\n");
         var lastBot=new Dictionary<int,Row>();
         int botRows=0;
@@ -188,6 +207,10 @@ sealed class History {
             if(r.T<since) continue;
             if(r.Kind==17) { omitted+=r.Flags; continue; }
             if(r.Kind==22) { WriteBot(bots,r,lastBot); botRows++; continue; }
+            if(r.Kind==23) { WriteQuad(quad,r); quadRows++; quadClipped+=(long)r.Detail[15]; continue; }
+            if(r.Kind==24) { WriteQuad(planes,r); planeRows++; continue; }
+            if(r.Kind==25) { WriteQuad(tracked,r); trackedRows++; continue; }
+            if(r.Kind==26) { WriteQuad(frustum,r); frustumRows++; continue; }
             if(r.Kind==21) {
                 rejections.AppendLine(Number(r.T)+","+r.Frame+","+Number(r.Detail[0])+","+Number(r.Detail[1])+","+r.Flags+","+Reasons[(int)r.Value]);
                 rejectionRows++;
@@ -243,13 +266,18 @@ sealed class History {
             int pictures=video==null?0:video.Export(z,since,end);
             string videoState=video==null?"disabled":video.State;
             Write(z,"manifest.json","{\"schema\":3,\"visibilityRows\":"+visibilityRows+",\"visibilityOmitted\":"+omitted+",\"source\":\""+source+"\",\"reason\":\""+reason+"\",\"utc\":\""+utc+"\",\"build\":\""+build+"\",\"exitCode\":"+(reason=="exit"?code.ToString():"null")+
-                ",\"monitorVersion\":\"4.0\",\"engineMask\":"+Config.Mask+",\"botRows\":"+botRows+",\"stageRows\":"+stageRows+",\"rejectionRows\":"+rejectionRows+
+                ",\"monitorVersion\":\"4.1\",\"engineMask\":"+Config.Mask+",\"botRows\":"+botRows+",\"stageRows\":"+stageRows+",\"rejectionRows\":"+rejectionRows+
+                ",\"quadRows\":"+quadRows+",\"planeRows\":"+planeRows+",\"trackedRows\":"+trackedRows+",\"quadClipped\":"+quadClipped+
                 ",\"video\":\""+videoState+"\",\"videoFrames\":"+pictures+
                 ",\"activeIntervals\":"+intervals+",\"activeMs\":"+Number(activeMs)+",\"maxActiveMs\":"+(intervals==0?"null":Number(slowest))+",\"activeFps\":"+(intervals==0?"null":fps)+
                 ",\"start\":"+Number(Math.Max(0,since))+",\"end\":"+Number(end)+",\"frames\":"+count+",\"hudEvents\":"+changes+",\"received\":"+Received+",\"overwritten\":"+overwritten+",\"busyDrops\":"+busy+",\"invalid\":"+invalid+",\"capacityDrops\":"+trimmed+"}");
             Write(z,"events.jsonl",events.ToString());
             if(Config.Frames) Write(z,"frames.csv",frames.ToString());
             if(botRows>0) Write(z,"bots.csv",bots.ToString());
+            if(quadRows>0) Write(z,"quadtree.csv",quad.ToString());
+            if(planeRows>0) Write(z,"planes.csv",planes.ToString());
+            if(trackedRows>0) Write(z,"tracked.csv",tracked.ToString());
+            if(frustumRows>0) Write(z,"frustum.csv",frustum.ToString());
             if(visibilityRows>0) Write(z,"visibility.csv",visibility.ToString());
             if(stageRows>0) Write(z,"stages.csv",stages.ToString());
             if(rejectionRows>0) Write(z,"rejections.csv",rejections.ToString());
@@ -257,6 +285,7 @@ sealed class History {
             Write(z,"summary.md","# OpenBF2 Monitor · "+source+"\n\n- Version "+build+"\n- Motif "+reason+"\n- Marqueurs "+markers+
                 "\n- Vidéo "+videoState+" ("+pictures+" images)\n- Rendus enregistrés "+count+"\n- "+(Config.Focus?"Premier plan ":"Tous intervalles ")+fps+" i/s sur "+intervals+" intervalles, maximum "+(intervals==0?"n/a":Number(slowest))+" ms\n- Événements HUD "+changes+
                 "\n- Bots "+botRows+" relevés, étapes "+stageRows+", rejets "+rejectionRows+
+                "\n- QuadTree "+quadRows+" passes, "+trackedRows+" observations de véhicules, "+quadClipped+" dépassements des limites de recherche"+
                 "\n- Visibilité "+visibilityRows+" lignes, "+omitted+" omissions par limite de collecte"+
                 "\n- Mémoire résidente maximale échantillonnée "+Number(peak)+" Mio\n- Pertes de session "+(overwritten+busy+invalid+trimmed)+
                 "\n\nTemps en secondes depuis le démarrage du collecteur. Les numéros d’image comptent les rendus réussis. Les journaux sont datés à la lecture.\n"+

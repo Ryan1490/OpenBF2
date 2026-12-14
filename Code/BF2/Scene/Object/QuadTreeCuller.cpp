@@ -1,6 +1,10 @@
 // Path: [INFERRED] - see QuadTreeCuller.h.
 
 #include "QuadTreeCuller.h"
+#ifdef OPENBF2_INSTRUMENTATION
+#include "ObjectManager.h"
+#include "../../../Instrumentation/QuadTrace.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#1
+#endif
 #include "../../../Instrumentation/Hooks.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#1
 
 #include <algorithm>
@@ -620,6 +624,9 @@ int nObjectsVisited = 0;               // [INFERRED] twin of the above
 bool insideFrustum2d(Plane3* planes, int count,
                      const Vec3& centre, float radius, bool& fullyInside)
 {
+#ifdef OPENBF2_INSTRUMENTATION
+    if (obf2diag::activeQuad) ++obf2diag::activeQuad->summary.data[7];
+#endif
     fullyInside = true;
     for (int i = 0; i < count; ++i)
     {
@@ -627,10 +634,18 @@ bool insideFrustum2d(Plane3* planes, int count,
         const float d = pl.normal.x * centre.x + pl.normal.y * centre.y
                       + pl.normal.z * centre.z + pl.d;
         if (d > radius)
+        {
+#ifdef OPENBF2_INSTRUMENTATION
+            if (obf2diag::activeQuad) obf2diag::activeQuad->reject(&centre,i,d-radius);
+#endif
             return false;
+        }
         if (d > -radius)
             fullyInside = false;
     }
+#ifdef OPENBF2_INSTRUMENTATION
+    if (fullyInside && obf2diag::activeQuad) ++obf2diag::activeQuad->summary.data[9];
+#endif
     return true;
 }
 
@@ -733,6 +748,9 @@ int projectFrustum(Plane3* planes, const Frustum& frustum, const Vec3& up)
         }
 
         Plane3& out = planes[count];
+#ifdef OPENBF2_INSTRUMENTATION
+        if (obf2diag::activeQuad) obf2diag::activeQuad->edges[count]=code;
+#endif
         ++count;
 
         out.normal.x = up.y * dz - up.z * dy;
@@ -788,18 +806,33 @@ void QuadTreeCuller::getAllObjects(Node* node)
     {
         ObjectHolder* const holder = *it;
         if (holder->generation == m_queryGeneration)
+        {
+#ifdef OPENBF2_INSTRUMENTATION
+            if (auto* q=obf2diag::activeQuad) {
+                ++q->summary.data[10];
+                q->mark(holder->object->getObjectId(),obf2diag::Duplicate);
+            }
+#endif
             continue;
+        }
         holder->generation = m_queryGeneration;
 
         IObject* const object = holder->object;
         if (m_queryPredicator && !m_queryPredicator->predicate(object))
         {
 #ifdef OPENBF2_INSTRUMENTATION
+            if (auto* q=obf2diag::activeQuad) {
+                ++q->summary.data[11];
+                q->mark(object->getObjectId(),obf2diag::Filtered);
+            }
             if (obf2diag::selecting()) obf2diag::rejected(object->getObjectId(),2);
 #endif
             continue;
         }
 
+#ifdef OPENBF2_INSTRUMENTATION
+        if (auto* q=obf2diag::activeQuad) q->mark(object->getObjectId(),obf2diag::Selected);
+#endif
         collectWhollyInside(holder, object);
     }
 
@@ -824,11 +857,30 @@ void QuadTreeCuller::getFrustumAllVisibleObjects(Node* node)
         IObject* const object = holder->object;
 
         if ((object->getFlags() & IObject::OFIsVisible) == 0)
+        {
+#ifdef OPENBF2_INSTRUMENTATION
+            if (auto* q=obf2diag::activeQuad) {
+                ++q->summary.data[12];
+                q->mark(object->getObjectId(),obf2diag::Hidden);
+            }
+#endif
             continue;
+        }
         if (holder->generation == m_queryGeneration)
+        {
+#ifdef OPENBF2_INSTRUMENTATION
+            if (auto* q=obf2diag::activeQuad) {
+                ++q->summary.data[10];
+                q->mark(holder->object->getObjectId(),obf2diag::Duplicate);
+            }
+#endif
             continue;
+        }
         holder->generation = m_queryGeneration;
 
+#ifdef OPENBF2_INSTRUMENTATION
+        if (auto* q=obf2diag::activeQuad) q->mark(object->getObjectId(),obf2diag::Selected);
+#endif
         collectWhollyInside(holder, object);
     }
 
@@ -865,18 +917,33 @@ void QuadTreeCuller::getFrustumObjects(Node* node)
     {
         ObjectHolder* const holder = *it;
         if (holder->generation == m_queryGeneration)
+        {
+#ifdef OPENBF2_INSTRUMENTATION
+            if (auto* q=obf2diag::activeQuad) {
+                ++q->summary.data[10];
+                q->mark(holder->object->getObjectId(),obf2diag::Duplicate);
+            }
+#endif
             continue;
+        }
         holder->generation = m_queryGeneration;
 
         IObject* const object = holder->object;
         if (m_queryPredicator && !m_queryPredicator->predicate(object))
         {
 #ifdef OPENBF2_INSTRUMENTATION
+            if (auto* q=obf2diag::activeQuad) {
+                ++q->summary.data[11];
+                q->mark(object->getObjectId(),obf2diag::Filtered);
+            }
             if (obf2diag::selecting()) obf2diag::rejected(object->getObjectId(),2);
 #endif
             continue;
         }
 
+#ifdef OPENBF2_INSTRUMENTATION
+        if (auto* q=obf2diag::activeQuad) q->mark(object->getObjectId(),obf2diag::Selected);
+#endif
         m_queryAllVisible->push_back(object);
     }
 
@@ -914,11 +981,30 @@ void QuadTreeCuller::getFrustumVisibleObjects(Node* node)
         IObject* const object = holder->object;
 
         if ((object->getFlags() & IObject::OFIsVisible) == 0)
+        {
+#ifdef OPENBF2_INSTRUMENTATION
+            if (auto* q=obf2diag::activeQuad) {
+                ++q->summary.data[12];
+                q->mark(object->getObjectId(),obf2diag::Hidden);
+            }
+#endif
             continue;
+        }
         if (holder->generation == m_queryGeneration)
+        {
+#ifdef OPENBF2_INSTRUMENTATION
+            if (auto* q=obf2diag::activeQuad) {
+                ++q->summary.data[10];
+                q->mark(holder->object->getObjectId(),obf2diag::Duplicate);
+            }
+#endif
             continue;
+        }
         holder->generation = m_queryGeneration;
 
+#ifdef OPENBF2_INSTRUMENTATION
+        if (auto* q=obf2diag::activeQuad) q->mark(object->getObjectId(),obf2diag::Selected);
+#endif
         m_queryAllVisible->push_back(object);
     }
 
@@ -936,6 +1022,20 @@ void QuadTreeCuller::getFrustumVisibleObjects(Node* node)
 void QuadTreeCuller::getObjects(const Frustum& frustum, std::vector<IObject*>& visible,
                                 std::vector<IObject*>& allVisible, ObjectPredicator* predicator)
 {
+#ifdef OPENBF2_INSTRUMENTATION
+    const bool observe=obf2diag::quadEnabled();
+    obf2diag::QuadTrace sample;
+    obf2diag::QuadScope scope(observe ? &sample : nullptr);
+    const auto directBefore=visible.size(), retestBefore=allVisible.size();
+    if (observe) {
+        sample.setup();
+        sample.summary.data[2]=m_root ? 1.f : 0.f;
+        sample.summary.data[3]=float(m_numberOfObjects);
+        sample.summary.data[4]=m_root ? float(m_root->count) : 0.f;
+        sample.summary.data[6]=predicator ? 1.f : 0.f;
+        if (!m_root) obf2diag::quadRecord(23,0,sample.summary);
+    }
+#endif
     if (!m_root)
         return;
 
@@ -958,6 +1058,69 @@ void QuadTreeCuller::getObjects(const Frustum& frustum, std::vector<IObject*>& v
         getFrustumObjects(m_root);
     else
         getFrustumVisibleObjects(m_root);
+
+#ifdef OPENBF2_INSTRUMENTATION
+    if (observe) {
+        sample.summary.data[5]=float(m_queryPlaneCount);
+        sample.summary.data[13]=float(visible.size()-directBefore);
+        sample.summary.data[14]=float(allVisible.size()-retestBefore);
+        // Keep the actual input edge, even if it is degenerate. Do not refresh corners.
+        for (int i=0; i==0 || i<m_queryPlaneCount; ++i) {
+            obf2diag::Visibility v{};
+            auto& d=v.data;
+            d[2]=m_queryPlaneCount ? float(i) : -1.f;
+            d[3]=frustum.m_cornersDirty ? 1.f : 0.f;
+            if (m_queryPlaneCount) {
+                const unsigned a=sample.edges[i]>>4, b=sample.edges[i]&15;
+                d[4]=float(a); d[5]=float(b);
+                const auto& p=frustum.m_corners[a];
+                const auto& q=frustum.m_corners[b];
+                d[6]=p.x; d[7]=p.y; d[8]=p.z;
+                d[9]=q.x; d[10]=q.y; d[11]=q.z;
+            }
+            d[12]=frustum.m_fov; d[13]=frustum.m_aspect;
+            d[14]=frustum.m_nearDist; d[15]=frustum.m_farDist;
+            obf2diag::quadRecord(26,0,v);
+        }
+        for (int i=0;i<m_queryPlaneCount;++i) {
+            const Plane3& p=m_queryPlanes[i];
+            obf2diag::Visibility v{};
+            auto& d=v.data;
+            d[2]=float(i); d[3]=p.normal.x; d[4]=p.normal.y; d[5]=p.normal.z; d[6]=p.d;
+            d[7]=float(sample.rejectedBy[i]);
+            for (int j=0;j<3;++j) d[8+j]=frustum.m_transformation.m[12+j];
+            d[11]=m_root->position.x; d[12]=m_root->position.z; d[13]=m_root->radius;
+            obf2diag::quadRecord(24,0,v);
+        }
+        // Only look up IDs observed in an earlier sample. No pointer outlives this query.
+        for (unsigned i=0;i<sample.count;++i) {
+            const unsigned id=sample.ids[i];
+            IObject* object=objectManager ? objectManager->getObjectFromGrid(id) : nullptr;
+            CullerObject* link=object ? object->getGridCullerObject() : nullptr;
+            obf2diag::Visibility v{};
+            auto& d=v.data;
+            d[5]=-1;
+            if (!object) d[2]=obf2diag::Missing;
+            else if (!link) d[2]=obf2diag::NoHandle;
+            else if (link->getCuller()!=this) d[2]=obf2diag::OtherTree;
+            else {
+                const auto* holder=static_cast<const ObjectHolder*>(link);
+                auto state=sample.states[i];
+                d[3]=float(holder->nodes.size());
+                d[10]=holder->position.x; d[11]=holder->position.y; d[12]=holder->position.z;
+                d[13]=holder->radius;
+                const auto& position=object->getAbsolutePosition();
+                d[14]=position.x; d[15]=position.z;
+                if (state==obf2diag::Unvisited && holder->generation==m_queryGeneration)
+                    state=obf2diag::Selected;
+                if (state==obf2diag::Unvisited) state=sample.explain(holder->nodes,v);
+                d[2]=float(state);
+            }
+            obf2diag::quadRecord(25,id,v);
+        }
+        obf2diag::quadRecord(23,0,sample.summary);
+    }
+#endif
 
     nNodesVisited    += static_cast<int>(m_queryOut->size());
     nObjectsVisited  += static_cast<int>(m_queryAllVisible->size());

@@ -8,10 +8,10 @@ sealed class Settings {
     public int History=30, After=5;
     public bool Video, Visibility, Mcp;
     public bool Bots, Behaviour, Focus=true;
-    public bool Control, Terrain, Camera;
+    public bool Control, Terrain, Camera, QuadTree;
     public int Mask {
         get { return (Frames?1:0)|(Hud?2:0)|(Visibility?4:0)|(Control?8:0)|
-                     (Terrain?16:0)|(Bots?32:0)|(Bots && Behaviour?64:0)|(Camera?128:0); }
+                     (Terrain?16:0)|(Bots?32:0)|(Bots && Behaviour?64:0)|(Camera?128:0)|(QuadTree?256:0); }
     }
     public int Width=1280, Height=720, Fps=30, Kbps=5000;
 
@@ -34,6 +34,7 @@ sealed class Settings {
                 case "diagnostics.enabled": s.Enabled=n==1; break;
                 case "diagnostics.hud": s.Hud=n==1; break;
                 case "diagnostics.visibility": s.Visibility=n==1; break;
+                case "diagnostics.quadtree": s.QuadTree=n==1; break;
                 case "diagnostics.mcp": s.Mcp=n==1; break;
                 case "diagnostics.bots": s.Bots=n==1; break;
                 case "diagnostics.bots.behaviour": s.Behaviour=n==1; break;
