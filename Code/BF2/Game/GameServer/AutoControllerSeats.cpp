@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] AIX build: the engine half of BF2142's autoControllers.
+﻿// [CHOSEN, not recovered] AIX build: the engine half of BF2142's autoControllers.
 // Addresses are BF2142 1.51 BF2142.exe; the behaviour is recovered there and written for this
 // fork, which BF2 1.50 does not have.
 
@@ -46,7 +46,7 @@ void registerOne(world::IObject* object)
     // The soldier also answers IID_IPlayerControlObject but is not a PlayerControlObject (Soldier
     // derives from Bundle + IPlayerControlObject): the cast below would read garbage. Soldiers
     // carry no autoController (BF2142 tests the PCO template's +0x110 name only).
-    if (object->getTemplate() && object->getTemplate()->getClassID() == CID_SoldierTemplate)
+    if (object->getTemplate() && object->getTemplate()->getClassID() == world::CID_SoldierTemplate)
         return;
     const std::string& name =
         static_cast<world::PlayerControlObject*>(pco)->getAutoControllerTemplateName();
