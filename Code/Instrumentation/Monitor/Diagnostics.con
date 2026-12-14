@@ -1,4 +1,4 @@
-# OpenBF2 Monitor v1. Read by Monitor.exe at launch.
+# OpenBF2 Monitor v2. Read by Monitor.exe at launch.
 diagnostics.enabled 0
 diagnostics.frames 1
 diagnostics.hud 1
@@ -7,3 +7,9 @@ diagnostics.logs 1
 diagnostics.historySeconds 30
 diagnostics.afterSeconds 5
 diagnostics.hotkey 1
+# Game window only, no audio. Hardware H.264 required.
+diagnostics.video.enabled 0
+diagnostics.video.width 1280
+diagnostics.video.height 720
+diagnostics.video.fps 30
+diagnostics.video.kbps 5000
