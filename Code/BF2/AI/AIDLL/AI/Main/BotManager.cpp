@@ -802,7 +802,10 @@ BotManager::BotManager()
     }
 
     // Creates 256 player-to-bot entries with -1 meaning no assigned bot.
-    m_botByPlayerId.resize(256, -1);
+    // [CHOSEN, not recovered] AIX build: 0x200 so the BF2142 autoController ids (0x100 and up,
+    // AIPlayerFactory sized alike) have a slot. Retail's 256 plus the add paths' resize(playerId)
+    // followed by [playerId] writes one past the end for id 256.
+    m_botByPlayerId.resize(0x200, -1);
 }
 
 // These configuration methods remain virtual through IBotManagerModifier.
