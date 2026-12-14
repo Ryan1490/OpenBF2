@@ -1,5 +1,12 @@
-# OpenBF2 Monitor v3. Read by Monitor.exe at launch.
+# OpenBF2 Monitor v4. Read by Monitor.exe at launch.
+diagnostics.mcp 0
 diagnostics.visibility 0
+diagnostics.camera 0
+diagnostics.control 0
+diagnostics.terrain 0
+diagnostics.bots 0
+diagnostics.bots.behaviour 0
+diagnostics.focus 1
 diagnostics.enabled 0
 diagnostics.frames 1
 diagnostics.hud 1

@@ -48,7 +48,7 @@ struct Writer {
             return;
         }
         page = p;
-        mask = p->mask & 7u;
+        mask = p->mask & 255u;
     }
     ~Writer() { if (page) UnmapViewOfFile(page); }
 };
@@ -106,15 +106,65 @@ struct Trace {
 thread_local Trace trace{};
 }
 
-bool enabled() noexcept { return (w.mask & 4)!=0; }
+bool enabled() noexcept { return (w.mask & (4|8|16|128))!=0; }
+extern "C" __declspec(dllexport) bool OpenBF2MonitorWantsBehaviour() noexcept { return (w.mask & 64)!=0; }
+bool controlEnabled() noexcept { return (w.mask & 8)!=0; }
+bool terrainEnabled() noexcept { return (w.mask & 16)!=0; }
 bool sampling() noexcept { return trace.active; }
+
+namespace {
+alignas(8) volatile LONG64 behaviours[256]={};
+}
+
+// Instrumented local AI module only. Exchange scalar values, never object pointers.
+extern "C" __declspec(dllexport) void OpenBF2MonitorBehaviour(int player, int index) noexcept
+{
+    if (!(w.mask & 64) || unsigned(player)>=256 || index< -1 || index>255) return;
+    const LONG64 stamp=static_cast<LONG64>(GetTickCount64())*512+index+2;
+    InterlockedExchange64(&behaviours[player],stamp);
+}
+
+bool botsDue() noexcept
+{
+    static thread_local ULONGLONG next;
+    if (!(w.mask & 32)) return false;
+    const auto now=GetTickCount64();
+    if (now<next) return false;
+    next=now+500;
+    return true;
+}
+
+void bot(int player, int team, bool alive, unsigned object, const char* name, const float* xyz) noexcept
+{
+    if (!(w.mask & 32)) return;
+    Visibility v{};
+    v.data[0]=float(team);
+    v.data[1]=alive ? 1.f : 0.f;
+    v.data[2]=xyz ? 1.f : 0.f;
+    v.data[6]=-2; // unavailable, distinct from -1 (no active behaviour)
+    if (xyz) {
+        for(int i=0;i<3;++i) v.data[3+i]=xyz[i];
+        for(unsigned i=0;i<sizeof(v.name)-1 && name[i];++i) v.name[i]=name[i];
+    }
+    if ((w.mask & 64) && unsigned(player)<256) {
+        const auto stamp=InterlockedCompareExchange64(&behaviours[player],0,0);
+        const auto age=GetTickCount64()-stamp/512;
+        if (alive && stamp && age<=1000) {
+            v.data[6]=float(int(stamp%512)-2);
+            v.data[7]=float(age);
+        } else if (!alive && stamp) {
+            InterlockedCompareExchange64(&behaviours[player],0,stamp);
+        }
+    }
+    publish(22,float(player),object,&v);
+}
 
 // Keep transitions between the slower spatial samples. Never store game pointers.
 void control(unsigned id, const char* name, const float* xyz) noexcept
 {
     static thread_local unsigned previous;
     static thread_local bool seen, present;
-    if (!enabled()) return;
+    if (!controlEnabled()) return;
     const bool changed = !seen || previous!=id || present!=(xyz!=nullptr);
     if (!changed && !sampling()) return;
     seen = true;
@@ -131,12 +181,12 @@ void control(unsigned id, const char* name, const float* xyz) noexcept
 
 void terrain(unsigned batches) noexcept
 {
-    if (sampling()) publish(20,0,batches,&trace.view);
+    if (sampling() && terrainEnabled()) publish(20,0,batches,&trace.view);
 }
 
 void beginSelection(bool collision) noexcept
 {
-    trace.selecting = sampling() && trace.pass<8;
+    trace.selecting = (w.mask & 4) && sampling() && trace.pass<8;
     trace.collision = collision;
 }
 
@@ -155,7 +205,7 @@ void rejected(unsigned id, unsigned reason) noexcept
 void spatial(bool collision, unsigned binary, unsigned total, unsigned outside, bool bypass) noexcept
 {
     trace.selecting=false;
-    if (!sampling()) return;
+    if (!(w.mask & 4) || !sampling()) return;
     if (trace.pass>=8) { if (bypass) ++trace.omitted; return; }
     Visibility v{};
     v.data[0]=float(trace.pass+1);
@@ -170,7 +220,7 @@ void spatial(bool collision, unsigned binary, unsigned total, unsigned outside, 
 
 bool beginView() noexcept
 {
-    if (!(w.mask & 4)) return false;
+    if (!enabled()) return false;
     LARGE_INTEGER now, frequency;
     QueryPerformanceCounter(&now);
     if (now.QuadPart < trace.next) return false;
@@ -199,12 +249,13 @@ void renderRange(float farPlane, float setting) noexcept
     if (!trace.active) return;
     trace.view.data[6] = farPlane;
     trace.view.data[8] = setting;
-    publish(14,0,0,&trace.view);
+    if (w.mask & 128) publish(14,0,0,&trace.view);
 }
 
 void grid(bool collision, float x, float y, float z, float farPlane, unsigned candidates) noexcept
 {
     if (!trace.active) return;
+    if (!(w.mask & 4)) return;
     if (++trace.pass > 8) { ++trace.omitted; return; }
     trace.query = {};
     auto& d = trace.query.data;

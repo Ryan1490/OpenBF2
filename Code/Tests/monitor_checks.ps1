@@ -14,7 +14,11 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
     $conf=Join-Path $dir Diagnostics.con
     @("diagnostics.enabled $enabled","diagnostics.hud $hud","diagnostics.hotkey 0","diagnostics.historySeconds 5","diagnostics.afterSeconds 0") | Set-Content $conf -Encoding ASCII
     if ($mode -eq 'video') { Add-Content $conf 'diagnostics.video.enabled 1' -Encoding ASCII }
-    if ($mode -in 'visibility','video') { Add-Content $conf 'diagnostics.visibility 1' -Encoding ASCII }
+    if ($mode -in 'visibility','video') { Add-Content $conf @('diagnostics.visibility 1','diagnostics.terrain 1','diagnostics.control 1','diagnostics.camera 1') -Encoding ASCII }
+    if ($mode -eq 'bots') {
+        Add-Content $conf @('diagnostics.bots 1','diagnostics.bots.behaviour 1','diagnostics.frames 0','diagnostics.process 0','diagnostics.focus 0') -Encoding ASCII
+    }
+    if ($mode -eq 'terrain') { Add-Content $conf 'diagnostics.terrain 1' -Encoding ASCII }
     & $Monitor --config $conf --probe $Probe $mode
     Assert-MonitorResult ($LASTEXITCODE -eq 0) "$name exit"
     $files=@(Get-ChildItem $dir -Filter *.zip -Recurse)
@@ -39,6 +43,22 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
     [IO.Compression.ZipFile]::ExtractToDirectory($files[0].FullName,$out)
     $info=Get-Content (Join-Path $out 'manifest.json') -Raw | ConvertFrom-Json
     $events=@(Get-Content (Join-Path $out 'events.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+    if ($mode -eq 'bots') {
+        $bots=@(Import-Csv (Join-Path $out 'bots.csv'))
+        Assert-MonitorResult ($bots.Count -eq 3 -and $bots[0].behaviour -eq 7 -and $bots[0].player_id -eq 9) 'local AI decision'
+        Assert-MonitorResult ($bots[1].speed -gt 0 -and $bots[2].alive -eq 0 -and !$bots[2].speed -and !$bots[2].behaviour) 'motion and death'
+        foreach($file in 'frames.csv','process.csv','stages.csv','visibility.csv','rejections.csv','capture.mp4') {
+            Assert-MonitorResult (!(Test-Path (Join-Path $out $file))) "disabled $file"
+        }
+        Assert-MonitorResult (!$events.Count) 'no focus or HUD in bots only mode'
+        return
+    }
+    Assert-MonitorResult (!(Test-Path (Join-Path $out 'bots.csv'))) 'bot monitoring off'
+    if ($mode -eq 'terrain') {
+        $s=@(Import-Csv (Join-Path $out 'stages.csv'))
+        Assert-MonitorResult ($s.Count -eq 1 -and $s[0].kind -eq 'terrain' -and !(Test-Path (Join-Path $out 'visibility.csv'))) 'independent terrain switch'
+        return
+    }
     $frames=@(Import-Csv (Join-Path $out 'frames.csv'))
     Assert-MonitorResult ($info.source -eq 'probe') 'clearly labeled data'
     Assert-MonitorResult ($info.invalid -eq 0) 'valid records'
@@ -81,6 +101,8 @@ Invoke-MonitorCase disabled 0 1 normal
 Invoke-MonitorCase normal 1 1 normal
 Invoke-MonitorCase frames 1 0 normal
 Invoke-MonitorCase visibility 1 0 visibility
+Invoke-MonitorCase bots 1 0 bots
+Invoke-MonitorCase terrain 1 0 terrain
 Invoke-MonitorCase overflow 1 1 burst
 Invoke-MonitorCase marker 1 1 marker
 if ($Video) { Invoke-MonitorCase video 1 1 video }

@@ -8,6 +8,10 @@
 // Bot.cpp and BotMain.cpp are combined here; both original TUs only initialized iostreams.
 // static init: ELF 0x185D60, 0x185DC0, 0x185DF0, 0x18DA90, 0x18DAF0, 0x18DB20
 #include "BotMain.h"
+#ifdef OPENBF2_BOT_MONITOR
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#1
+namespace obf2diag { bool wantsBehaviour() noexcept; void observeBehaviour(int player,int index) noexcept; }
+#endif
 #include "BotOrder.h"
 #include "BotCallBack.h"
 #include "../AIUtils/DecisionArithmetic.h"
@@ -689,6 +693,9 @@ int BotMain::decisionMaking(const double& slice)
     }
 
     const int lastBehaviour = m_memory->m_int0;
+#ifdef OPENBF2_BOT_MONITOR
+    if (m_player && ::obf2diag::wantsBehaviour()) ::obf2diag::observeBehaviour(m_player->getId(),lastBehaviour);
+#endif
     stepMoveInclination();
     stepFireInclination();
     if (!m_checkVehicle)
@@ -750,6 +757,9 @@ int BotMain::decisionMaking(const double& slice)
     if (m_planInvalid)
     {
         m_memory->m_int0 = -1;
+#ifdef OPENBF2_BOT_MONITOR
+        if (m_player && ::obf2diag::wantsBehaviour()) ::obf2diag::observeBehaviour(m_player->getId(),-1);
+#endif
         m_memory->m_double16 = timer->getGameTime();
     }
 
@@ -860,6 +870,9 @@ int BotMain::decisionMaking(const double& slice)
     BotBehaviour* const chosen = static_cast<BotBehaviour*>(merger->getChosenGenerator());
     // Shipped defect: the selected behaviour is used without a null check.
     m_memory->m_int0 = chosen->getIndex();
+#ifdef OPENBF2_BOT_MONITOR
+    if (m_player && ::obf2diag::wantsBehaviour()) ::obf2diag::observeBehaviour(m_player->getId(),m_memory->m_int0);
+#endif
     m_memory->m_double16 = timer->getGameTime();
     if (m_activePlan)
     {
