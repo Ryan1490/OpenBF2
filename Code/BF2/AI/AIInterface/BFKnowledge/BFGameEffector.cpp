@@ -254,15 +254,17 @@ int BFGameEffector::createAutoControllerPlayer()
     if (!player || !factory)
         return -1;
     factory->create(player);
-    // BF2142's activation marks the wrapper alive (IAIPlayer +0x38, 0x1004DA09); an
-    // autoController never spawns, so the player is made alive here.
-    player->setIsAlive(true);
     return id;
 }
 
 bool BFGameEffector::enterAutoControllerSeat(IAIPlayer* player, unsigned int seatId)
 {
-    return player && player->getPlayer() && autocontroller::enterSeat(player->getPlayer(), seatId);
+    if (!player || !player->getPlayer() || !autocontroller::enterSeat(player->getPlayer(), seatId))
+        return false;
+    // BF2142's activation marks the player alive (IAIPlayer +0x38, 0x1004DA09); an autoController
+    // never spawns, so it is made alive once seated.
+    player->getPlayer()->setIsAlive(true);
+    return true;
 }
 
 bool BFGameEffector::getAutoControllerSeat(unsigned int seatId, int& team, bool& occupied,

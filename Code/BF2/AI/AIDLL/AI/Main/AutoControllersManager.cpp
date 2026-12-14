@@ -111,16 +111,22 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
     {
         if (m_count >= s_max)
             return true;
+        log("seat %u: creating player", seatId);
         const int id = effector->createAutoControllerPlayer();
+        log("seat %u: player %d", seatId, id);
         if (id < 0)
             return true;
         ++m_count;
         const IAISettings* const settings =
             static_cast<const IAISettings*>(CommonSingletonServer::m_iaiSettings);
         Bot* const bot = m_main->addAutoControllerBot(id, 2, settings->getStandardPersonality(2));
+        log("seat %u: bot %p", seatId, static_cast<void*>(bot));
         if (!bot)
             return true;
         bot->setAutoController(true, tpl);
+        // The bot sleeps until its player sits in the seat: an unseated autoController player has
+        // neither soldier nor vehicle, which the bot code cannot handle.
+        bot->setAsDeactivated(true);
         entry.playerId = id;
         log("Activating autoController %s playerId : %d (seat %u)", tpl->name.c_str(), id, seatId);
     }
@@ -128,6 +134,9 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
     // 2. a human in the seat: the autoController stands by (BF2142 tests the seat, +0x18).
     if (occupied)
     {
+        if (entry.seated)
+            if (Bot* const bot = m_main->getBotManager()->getBotFromPlayerId(entry.playerId))
+                bot->setAsDeactivated(true);
         entry.seated = false;
         return true;
     }
@@ -148,8 +157,12 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
     // 4. seat the player, then the side (BF2142 enterVehicle, then Bot::setSide).
     if (!entry.seated)
     {
+        log("seat %u: entering", seatId);
         if (!effector->enterAutoControllerSeat(player, seatId))
+        {
+            log("seat %u: enter refused", seatId);
             return true;
+        }
         entry.seated = true;
         log("autoController %s seated (seat %u, team %d)", tpl->name.c_str(), seatId, team);
     }
@@ -157,6 +170,11 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
     {
         bot->setSide(team);
         entry.side = team;
+    }
+    if (bot->isDeactivated())
+    {
+        bot->setAsDeactivated(false);
+        log("seat %u: bot active (side %d)", seatId, team);
     }
     return true;
 }

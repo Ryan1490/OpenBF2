@@ -17,6 +17,7 @@
 #include "../IGame.h"
 #include "../Objects/IObject.h"
 #include "../Objects/Game/PlayerControlObject.h"
+#include "../Objects/Game/AutoController.h"   // autoControllerLog
 
 namespace dice {
 namespace hfe {
@@ -87,11 +88,14 @@ world::IPlayerControlObject* findSeat(unsigned int seatId)
 int createPlayer()
 {
     const int id = world::playerManager->getNumberOfAutoControllers() + 0x100;
+    world::autoControllerLog("createPlayer %d: new player", id);
     world::IPlayer* const player = world::playerManager->createAutoControllerPlayer(id);
     if (!player)
         return -1;
+    world::autoControllerLog("createPlayer %d: setIsAIPlayer", id);
     player->setIsAIPlayer(true);                                   // IPlayer +0x64 in BF2142
     player->setIsRemote(true);                                     // +0x5C
+    world::autoControllerLog("createPlayer %d: done", id);
     return player->getId();
 }
 
