@@ -2597,7 +2597,9 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
     m_entered = true;                                                    // +0x150
     {
         // the player's current vehicle - the body arriving, captured before setVehicle rebinds it.
-        IObject* const arriving = player->getVehicle();                  // IPlayer +0x48
+        // [CHOSEN] AIX: an autoController never brings a body; after a human took the seat its
+        // player may still point at this seat, which would be attached to itself.
+        IObject* const arriving = asAutoController ? 0 : player->getVehicle();   // IPlayer +0x48
         // [CHOSEN] AIX: an autoController arrives with no body (BF2142 0x5CE6E7 tests it).
         WeakPtr<IObject> handle = arriving ? arriving->getWeakPtr() : WeakPtr<IObject>();
         int* incoming = reinterpret_cast<int*>(handle.m_ctrl);
