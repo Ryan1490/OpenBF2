@@ -4,6 +4,7 @@
 
 // HUD vehicle information. [INFERRED] Class and source placement.
 #include "HudVehicleInformation.h"
+#include "../../Instrumentation/Hooks.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#1
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
 #endif
@@ -220,6 +221,7 @@ void HudVehicleInformation::handleGameEvent(unsigned int id, EventNode*, void* d
         if (player->getId() != localId) return;
         updateHudMode();
         updateGuiIndex();
+        OBF2_SPAWN();
         return;
     }
     case 8: {                                               // GameLogic::killPlayer
@@ -232,6 +234,7 @@ void HudVehicleInformation::handleGameEvent(unsigned int id, EventNode*, void* d
         const int localId = local->getId();
         if (victim->getId() != localId) return;
         reset(false);
+        OBF2_DEATH();
         hudManager->disablePointer();
         eventManager->postEvent(ECHud, 2u, static_cast<void*>(0), 0.0f);
         // Retail queries the vehicle three separate times here.
@@ -484,6 +487,7 @@ void HudVehicleInformation::update(float dt)
             m_field0bc = -1.0f;
         }
     }
+    OBF2_HEALTH(m_playerHealth, m_playerHealthBlink, m_killedState);
     if (m_field0b4 > 0.0f) {
         const double remaining = static_cast<double>(m_field0b4) - dt;
         m_field0b4 = static_cast<float>(remaining);

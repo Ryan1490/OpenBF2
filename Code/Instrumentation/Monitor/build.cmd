@@ -1,0 +1,7 @@
+@echo off
+setlocal
+if "%~1"=="" exit /b 2
+if not exist "%~1" mkdir "%~1" || exit /b 1
+"%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /platform:x64 /optimize+ /r:System.IO.Compression.dll /out:"%~1\Monitor.exe" "%~dp0Monitor.cs" || exit /b 1
+if not exist "%~1\Diagnostics.con" copy /y "%~dp0Diagnostics.con" "%~1\Diagnostics.con" >nul
+exit /b 0

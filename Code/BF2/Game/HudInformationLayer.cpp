@@ -1,6 +1,7 @@
 // Path: attested (assert), BF2.exe 0x89E910.
 // [INFERRED] member/helper names. Bodies read from the client PE; no HUD ELF body.
 #include "HudInformationLayer.h"
+#include "../../Instrumentation/Hooks.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#1
 #include "IGameClient.h"
 #if !DEDICATED
 #include "../Core/Debug.h"
@@ -810,6 +811,7 @@ void HudInformationLayer::update(float dt)
             m_state.CPInterfaceEnabled = false;
         }
         updateHitDirection(m_state.HitDirectionShow, dt);
+        OBF2_HIT(m_state.HitDirectionShow);
     }
     refreshServerFavorite();
     if (!game) return;

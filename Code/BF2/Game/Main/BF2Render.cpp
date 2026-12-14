@@ -6,6 +6,7 @@
 #if !DEDICATED
 
 #include "BF2ClientSeams.h"
+#include "../../../Instrumentation/Hooks.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#1
 #include "BF2Engine.h"
 #include "BF2Window.h"
 #include "IVideoOptions.h"
@@ -370,6 +371,7 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
     {
         // Pass the clamped main-loop delta to rendering and HUD animation.
         result = m_renderer->renderFrame(passFrameTime, bf2Engine->mainLoopDeltaTime); // +0x28
+        OBF2_FRAME(result);
         passFrameTime = 0.0;
         if (!result)
             break;
