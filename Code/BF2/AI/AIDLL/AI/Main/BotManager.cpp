@@ -265,7 +265,10 @@ void BotManager::actionExecutePlan(const double& slice)
     {
         BotInfo* info = m_bots[m_planCursor];
         Bot* const bot = info->m_bot;
-        if (!bot || bot->isDead() || bot->isDeactivated() || !bot->getSquadMember())
+        // [CHOSEN, not recovered] AIX build: a BF2142 autoController bot has no squad but still
+        // executes its plans (BF2142 BotManager branches on the autoController flag here).
+        if (!bot || bot->isDead() || bot->isDeactivated()
+            || (!bot->getSquadMember() && !bot->isAutoController()))
         {
             ++processed;
             m_planCursor = (m_planCursor + 1) % size;
@@ -284,7 +287,9 @@ void BotManager::actionExecutePlan(const double& slice)
             continue;
         }
 
-        if (bot->getBotNavigation()->isPathSearchPending())
+        // [CHOSEN] AIX: an autoController never moves, so it is never "stuck" (BF2142 skips the
+        // navigation for it).
+        if (!bot->isAutoController() && bot->getBotNavigation()->isPathSearchPending())
         {
             if (bot->getPlayer() && bot->getPlayer()->getCurrentVehicle())
             {
