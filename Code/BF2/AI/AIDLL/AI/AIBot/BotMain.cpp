@@ -51,6 +51,13 @@
 #include "../../../AIInterface/BFKnowledge/SoldierPose.h"
 #include "../../../../Core/Debug.h"
 #include "../Main/BotBehaviourManager.h"   // [CHOSEN] AIX: autoController behaviour names
+#include "../AIKnowledge/IPIControlInfo.h"            // [CHOSEN] AIX: autoController controls
+#include "../AIKnowledge/IPIPhysical.h"
+#include "../AIBotActionPlan/BAPConObjectLineOfFire.h"
+#include "../../../AIInterface/AutoControllerTemplate.h"
+#include "../../../../Math/Mat4.h"
+#include <cmath>
+#include <cctype>
 #include <cfloat>       // DBL_MAX - the two 'never happened' timestamps
 
 namespace dice {
@@ -647,6 +654,10 @@ void BotMain::planExecution(const double& slice)
         }
     }
 
+    // [CHOSEN, not recovered] AIX build: BF2142's autoController controls over the plan's input.
+    if (m_isAutoController && m_autoControllerTemplate)
+        updateAutoControllerControls();
+
     // No null guard: the ELF reads the flag word of whatever the handle resolves to.
     Information* const current = informationManager->getInformation(m_currentEquipment);
     if (!current->isOfType(ITSoldier))
@@ -660,6 +671,137 @@ void BotMain::planExecution(const double& slice)
     }
     pollRequestedSoldierPose();
     (void)slice;
+}
+
+// [CHOSEN, not recovered] AIX build. BF2142 autoController behaviour applied over the input the
+// bot's plan produced this tick (BF2's own fire plans have no hook for these settings):
+// - simpleFirePlan: "do nothing but just fire its weapon all the time" (BF2142 AutoControllers.ai);
+// - flip-out (BF2142 0x10097d60 / 0x100f9cf0): health / max health at or below flipOutAtHealth ->
+//   the horizontal look input is held at -1 (scanningSpeedWhenFlippingOut, when set, scales it);
+// - reactionTime: "time between first noticing an enemy and opening fire" -> the fire inputs are
+//   released until reactionTime has passed since the firing target was set;
+// - checkLineOfFire: "will not fire if a friendly soldier is in its line of fire" -> BF2's own
+//   friendly-soldier corridor test (BAPConObjectLineOfFire) releases the fire inputs;
+// - scanning (BF2142 0x100f9cf0): without a target the scan angle advances by scanningSpeed * dt
+//   (wrapped at 2 pi) and the seat turns towards it, its input scaled by scanningInputScale.
+bool Bot::isAutoControllerFlippedOut() const
+{
+    const BotMain* const self = static_cast<const BotMain*>(this);
+    const world::AutoControllerTemplate* const ac = self->m_autoControllerTemplate;
+    if (!self->m_isAutoController || !ac || ac->flipOutAtHealth <= 0.0f)
+        return false;
+    Information* const equipment = informationManager->getInformation(self->m_currentEquipment);
+    IPIPhysical* const physical = equipment ? equipment->getPhysical() : 0;
+    if (!physical || physical->getMaxHealth() <= 0.0f)
+        return false;
+    return physical->getHealth() / physical->getMaxHealth() <= ac->flipOutAtHealth;
+}
+
+void Bot::startAutoControllerReloadDelay()
+{
+    static_cast<BotMain*>(this)->m_autoControllerNoFireUntil =
+        static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime() + 5.0;
+}
+
+void BotMain::updateAutoControllerControls()
+{
+    const world::AutoControllerTemplate* const ac = m_autoControllerTemplate;
+    Information* const equipment = informationManager->getInformation(m_currentEquipment);
+    if (!equipment)
+        return;
+    IPIControlInfo* const controls = equipment->getControlInfo();
+    const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    float dt = 0.0f;
+    if (m_autoControllerLastUpdate >= 0.0 && now > m_autoControllerLastUpdate)
+        dt = static_cast<float>(now - m_autoControllerLastUpdate);
+    m_autoControllerLastUpdate = now;
+
+    // reloadOnTeamChange: BF2142 0x1009A6A0 keeps the weapons empty until Bot +0x2B8, then reloads.
+    // [CHOSEN] here: no fire until then (the AI cannot empty the magazines).
+    if (m_autoControllerNoFireUntil > 0.0)
+    {
+        if (now < m_autoControllerNoFireUntil)
+        {
+            m_playerInput->setInput(io::PIFire, 0.0f);
+            m_playerInput->setInput(io::PIAltFire, 0.0f);
+            return;
+        }
+        m_autoControllerNoFireUntil = 0.0;
+    }
+
+    // simpleFirePlan: BF2142 gives the fire behaviour no urgency (0x10075FB0) and the idle plan
+    // (0x1006B2F0) becomes "while (true) press PIFire": no aim, no scan.
+    if (ac->simpleFirePlan)
+    {
+        m_playerInput->setInput(io::PIFire, 1.0f);
+        return;
+    }
+
+    if (isAutoControllerFlippedOut())
+    {
+        // BF2142: no fire behaviour while flipped out (0x10075FB0), the seat only spins.
+        m_playerInput->setInput(io::PIFire, 0.0f);
+        m_playerInput->setInput(io::PIAltFire, 0.0f);
+        if (controls)
+        {
+            const float speed = ac->scanningSpeedWhenFlippingOut > 0.0f ? ac->scanningSpeedWhenFlippingOut : 1.0f;
+            m_playerInput->setInput(controls->getLookHorizontalControl(), -(speed < 1.0f ? speed : 1.0f));
+        }
+        return;
+    }
+
+    if (m_firingTarget != static_cast<unsigned int>(-1))
+    {
+        m_autoControllerScanStarted = false;   // resume the scan from where the seat points
+        // reactionTime is the fire trigger's delay (BBPFire2d/3d, AutoControllerFire.h).
+        bool hold = false;
+        if (ac->checkLineOfFire)
+        {
+            Information* const target = informationManager->getInformation(m_firingTarget);
+            IPIArmament* const armament = equipment->getArmament();
+            if (target && armament && armament->getActiveWeapon() != -1
+                && WeaponInfoManager::m_instance->getInformation(armament->getWeapon(armament->getActiveWeapon())))
+            {
+                BAPConObjectLineOfFire probe(m_firingTarget, false);
+                hold = probe.hasFriendlySoldiersInLineOfFire(this, equipment, target);
+            }
+        }
+        if (hold)
+        {
+            m_playerInput->setInput(io::PIFire, 0.0f);
+            m_playerInput->setInput(io::PIAltFire, 0.0f);
+        }
+        return;
+    }
+
+    // No target: scan.
+    if (!controls || !m_player)
+        return;
+    const Mat4& camera = *static_cast<const Mat4*>(m_player->getCameraTransformation());
+    const float heading = std::atan2(camera.m[8], camera.m[10]);
+    if (!m_autoControllerScanStarted)
+    {
+        m_autoControllerScanAngle = heading;
+        m_autoControllerScanStarted = true;
+    }
+    const float twoPi = 6.28318531f;
+    m_autoControllerScanAngle += ac->scanningSpeed * dt;
+    while (m_autoControllerScanAngle >= twoPi)
+        m_autoControllerScanAngle -= twoPi;
+    while (m_autoControllerScanAngle < 0.0f)
+        m_autoControllerScanAngle += twoPi;
+    float error = m_autoControllerScanAngle - heading;
+    while (error > 3.14159265f)
+        error -= twoPi;
+    while (error < -3.14159265f)
+        error += twoPi;
+    float input = error * 4.0f;   // [CHOSEN] proportional gain, as the bots' mouse aim (4 = input cap)
+    if (input > 1.0f)
+        input = 1.0f;
+    if (input < -1.0f)
+        input = -1.0f;
+    m_playerInput->setInput(controls->getLookHorizontalControl(), input * ac->scanningInputScale);
+    m_playerInput->setInput(controls->getLookVerticalControl(), 0.0f);
 }
 
 // +0x014. Returns the count BotManager::actionDecisionMaking banks in BotInfo +32 (see BotMain.h).
@@ -1050,8 +1192,10 @@ bool BotMain::updateBot()
             // set differs, so the seat keeps only aiming and firing: Idle and Fire.
             if (behaviour && m_isAutoController)
             {
-                const std::string name = BotBehaviourManager::m_instance->getBehaviourName(i);
-                if (name != "Idle" && name != "Fire")
+                std::string name = BotBehaviourManager::m_instance->getBehaviourName(i);
+                for (std::string::size_type c = 0; c < name.size(); ++c)
+                    name[c] = static_cast<char>(std::tolower(static_cast<unsigned char>(name[c])));
+                if (name != "idle" && name != "fire")
                     behaviour = 0;
             }
             if (behaviour)

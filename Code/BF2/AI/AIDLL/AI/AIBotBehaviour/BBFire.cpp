@@ -8,6 +8,7 @@
 
 #include "../AIUtils/CustomCurve.h"
 #include "../AIBot/BotMain.h"
+#include "../../../AIInterface/AutoControllerTemplate.h"   // [CHOSEN] AIX autoControllers
 #include "../AIBotBehaviourPattern/BBPFire.h"
 #include "../AIBot/BotMemory.h"
 #include "../AIBot/SensedObject.h"
@@ -61,6 +62,31 @@ IAISettings* settings()
 float mappedInput(const io::PlayerInput* input, io::PlayerInputMap index)
 {
     return ((input->mappingFlags >> index) & 1) ? input->inputs[index] : 0.0f;
+}
+
+
+// [CHOSEN, not recovered] AIX build: the target-interest factor of an autoController target.
+// BF2142 (AIDLL 0x10074ef0) multiplies a candidate's score by 0.5 when an autoController sits in
+// it; the AIX build reads the factor from the autoController's template (targetInterestScale).
+// The object and its seats are tested; the first autoController found gives the factor.
+float autoControllerTargetFactor(Information* info, int side)
+{
+    if (!info || !IBotManager::instance)
+        return 1.0f;
+    Information* part = info;
+    int iterator = -1;
+    unsigned int next = info->getFirstSecondaryObject(iterator, side);
+    for (;;)
+    {
+        IAIObject* const object = part->getAIObject();
+        Bot* const occupant = object ? IBotManager::instance->getBot(object) : 0;
+        if (occupant && occupant->isAutoController() && occupant->getAutoControllerTemplate())
+            return occupant->getAutoControllerTemplate()->targetInterestScale;
+        part = informationManager->getInformation(next);
+        if (!part)
+            return 1.0f;
+        next = info->getSecondaryObject(iterator, side);
+    }
 }
 
 } // namespace
@@ -118,6 +144,15 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
 
     PlanGenerator* const pattern = m_pattern;
     unsigned int* const targets = m_targets;
+
+    // [CHOSEN] AIX: BF2142 0x10075FB0 - no fire urgency for a flipped-out autoController or one on
+    // simpleFirePlan (its idle plan fires instead).
+    if (bot->isAutoController())
+    {
+        const world::AutoControllerTemplate* const ac = bot->getAutoControllerTemplate();
+        if ((ac && ac->simpleFirePlan) || bot->isAutoControllerFlippedOut())
+            return m_urgency[bot->getBotId()] = 0.0f;
+    }
 
     if (!recalculate)
     {
@@ -598,6 +633,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
 #endif
         if (strengthSum <= static_cast<float>(static_cast<BotMain*>(bot)->getHarmlessThrsh()))
             score = score * 0.33f;
+        score = score * autoControllerTargetFactor(info, side);   // [CHOSEN] AIX, BF2142 0x10074ef0
         if (!info->getUnit())
             continue;
         if (currentTarget == it->first)

@@ -115,7 +115,7 @@ int BFGame::getAISettingsFromGame(int& a, bool& b, float& c) const
             const IAISettings* aiSettings =
                 static_cast<const IAISettings*>(CommonSingletonServer::m_iaiSettings);
             if (aiSettings && aiSettings->overrideMenuSettings())                    // +0xB8
-                count = aiSettings->getMaxNBots();                                    // +0x00
+                count = aiSettings->getMaxNRealBots();   // [CHOSEN] AIX: retail getMaxNBots (+0x00)
             generalSettings->setMaxBots(count);                                       // +0xB4
         }
         a = generalSettings->getMaxBots();                                            // +0xB0

@@ -205,6 +205,11 @@ public:
     bool isAutoController() const;
     const world::AutoControllerTemplate* getAutoControllerTemplate() const;
     void setAutoController(bool isAutoController, const world::AutoControllerTemplate* tpl);
+    // [CHOSEN] AIX: BF2142 Bot vt +0x280 (0x10097D60): health at or under flipOutAtHealth.
+    bool isAutoControllerFlippedOut() const;
+    // [CHOSEN] AIX: BF2142 Bot vt +0x2F0(true) after a team change with reloadOnTeamChange
+    // (AIDLL 0x1004C2A0, 0x10096970): no fire for 5 s from now.
+    void startAutoControllerReloadDelay();
 
 protected:
     // Base construction leaves both pointers uninitialized. Player input is borrowed and
@@ -645,6 +650,12 @@ private:
     // [CHOSEN, not recovered] AIX build: appended; BF2142 +0x264 / +0x268.
     bool m_isAutoController = false;
     const world::AutoControllerTemplate* m_autoControllerTemplate = 0;
+    float  m_autoControllerScanAngle = 0.0f;   // BF2142 0x100f9cf0: the scan angle, wrapped at 2 pi
+    bool   m_autoControllerScanStarted = false;
+    double m_autoControllerLastUpdate = -1.0;
+    void updateAutoControllerControls();       // line of fire, scan, flip-out, reload delay
+    double m_autoControllerNoFireUntil = 0.0;  // BF2142 Bot +0x2B8 (reloadOnTeamChange delay)
+
     friend class Bot;
 };
 

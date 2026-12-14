@@ -64,6 +64,7 @@
 #include "../AIBotActionPlan/BAPVariable.h"
 #include "../AIPlanInterpreter/BotScriptDebugger.h"
 #include "../AIUtils/checkPointer.h"
+#include "../AIBot/AutoControllerFire.h"   // [CHOSEN] AIX autoController trigger delay
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IBotManager.h"
 
@@ -462,11 +463,11 @@ BAPStatement* BBPFire3d::createMobileLessAttackPlan(Bot* bot, BBPFire3d::FireDat
     if (!weapon->getBurst())
         trigger = checkPointer(new BAPATrigger(static_cast<io::PlayerInputMap>(weapon->getWeaponFire()), ready,
                                                checkPointer(new BAPConFalse()), inputMask(weapon->getWeaponFire()),
-                                               m_patternId, 0.0, true));
+                                               m_patternId, autoControllerTriggerDelay(bot), true));   // [CHOSEN] AIX
     else
         trigger = checkPointer(new BAPATriggerContinously(static_cast<io::PlayerInputMap>(weapon->getWeaponFire()),
                                                           ready, 0, checkPointer(new BAPConFalse()),
-                                                          inputMask(weapon->getWeaponFire()), m_patternId, 0.0));
+                                                          inputMask(weapon->getWeaponFire()), m_patternId, autoControllerTriggerDelay(bot)));   // [CHOSEN] AIX
     fire->addStatement(aim);
     fire->addStatement(trigger);
     root->addStatement(fire);

@@ -53,7 +53,8 @@ AutoControllersManager::~AutoControllersManager()
 
 void AutoControllersManager::setMaxNAutoControllers(int n)
 {
-    s_max = n;
+    // [CHOSEN] AIX: at most the bot ids AISettings reserves (kAutoControllerBotSlots, 256).
+    s_max = n < 0 ? 0 : (n > 256 ? 256 : n);
 }
 
 void AutoControllersManager::log(const char* format, ...)
@@ -170,6 +171,9 @@ bool AutoControllersManager::activate(unsigned int seatId, Entry& entry)
     {
         bot->setSide(team);
         entry.side = team;
+        // BF2142 0x1004C2A0: reloadOnTeamChange (+0x38) -> Bot vt +0x2F0(true), +0x2F8.
+        if (tpl->reloadOnTeamChange)
+            bot->startAutoControllerReloadDelay();
     }
     if (bot->isDeactivated())
     {

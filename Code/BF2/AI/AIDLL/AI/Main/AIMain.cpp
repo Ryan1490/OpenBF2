@@ -108,7 +108,7 @@ void AIMain::spawnBots()
     if (!settings->getAutoSpawnBots())
         return;
 
-    int wanted = settings->getMaxNBots();
+    int wanted = settings->getMaxNRealBots();   // [CHOSEN] AIX: real bots only
     if (settings->getmaxBotsIncludeHumans())
         wanted = std::min(wanted, game->getMaxNumberOfPlayers()) - m_humanCount;
 
@@ -273,7 +273,7 @@ bool AIMain::addUnspawnedBot(int playerId, int side, float* personality)
     const IAISettings* const settings =
         static_cast<const IAISettings*>(CommonSingletonServer::m_iaiSettings);
 
-    if (m_botManager->getBotCount() >= settings->getMaxNBots())
+    if (m_botManager->getBotCount() >= settings->getMaxNRealBots())   // [CHOSEN] AIX: real bots only
         return false;
 
     m_botManager->addUnspawnedBot(playerId, side, personality);

@@ -777,7 +777,7 @@ std::string AIConsole::showAISettings()
     std::stringstream out;
     IAISettings* const settings = static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings);
     out << "Number of vehicle types: " << settings->getNumberOfVehicles() << std::endl;
-    out << "Maximum number of bots: " << settings->getMaxNBots() << std::endl;
+    out << "Maximum number of bots: " << settings->getMaxNRealBots() << std::endl;   // [CHOSEN] AIX
     out << "Number of behaviours: " << settings->getNumberOfBehaviours() << std::endl;
     out << "World size (x,z): ("
         << static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain)->getWorldSizeX() << ", "

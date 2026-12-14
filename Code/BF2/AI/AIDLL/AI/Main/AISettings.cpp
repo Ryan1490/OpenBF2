@@ -2,6 +2,9 @@
 
 #include "AISettings.h"
 
+// [CHOSEN, not recovered] AIX build: bot ids reserved for autoControllers (BF2142 setMaxNAutoControllers 256).
+static const int kAutoControllerBotSlots = 256;
+
 
 #include <cstring>
 #include <ios>
@@ -682,6 +685,14 @@ IAISettingsModifier::~IAISettingsModifier()
 
 // ELF 0x3BEF20.
 int AISettings::getMaxNBots() const
+{
+    // [CHOSEN, not recovered] AIX build: every per-bot table is sized from this, and an
+    // autoController bot takes a bot id past the real bots; room for BF2142's 256 is kept.
+    return m_maxNBots == -1 ? -1 : m_maxNBots + kAutoControllerBotSlots;
+}
+
+// [CHOSEN, not recovered] AIX build: the configured bot limit (retail getMaxNBots).
+int AISettings::getMaxNRealBots() const
 {
     return m_maxNBots;
 }
