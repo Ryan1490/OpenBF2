@@ -1,6 +1,7 @@
 // Path: [INFERRED] - see BinTreeCuller.h.
 
 #include "BinTreeCuller.h"
+#include "../../../Instrumentation/Hooks.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#1
 
 #include <cfloat>
 #include <cmath>
@@ -308,7 +309,12 @@ void BinTreeCuller::getAllObjects(Node* node)
 
     IObject* const object = node->payload.object;
     if (m_queryPredicator && !m_queryPredicator->predicate(object))
+    {
+#ifdef OPENBF2_INSTRUMENTATION
+        if (obf2diag::selecting()) obf2diag::rejected(object->getObjectId(),1);
+#endif
         return;
+    }
     m_queryOut->push_back(object);
 }
 
@@ -693,7 +699,12 @@ void BinTreeCuller::getObjectsByFrustum(Node* node)
     }
 
     if (m_queryPredicator && !m_queryPredicator->predicate(node->payload.object))
+    {
+#ifdef OPENBF2_INSTRUMENTATION
+        if (obf2diag::selecting()) obf2diag::rejected(node->payload.object->getObjectId(),1);
+#endif
         return;
+    }
 
     if (fullyInside)
         m_queryOut->push_back(node->payload.object);

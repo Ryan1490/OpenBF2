@@ -106,13 +106,14 @@ sealed class History {
                 Frame=view.ReadUInt32(offset+16), Kind=view.ReadUInt32(offset+20),
                 Value=view.ReadSingle(offset+24), Flags=view.ReadUInt32(offset+28)
             };
-            bool detail=r.Kind>=14 && r.Kind<=17;
+            bool detail=r.Kind>=14 && r.Kind<=21;
             bool valid=true;
             if(detail) {
                 r.Detail=new float[16];
                 view.ReadArray(offset+32,r.Detail,0,16);
                 foreach(float v in r.Detail) if(float.IsNaN(v) || float.IsInfinity(v)) valid=false;
-                if(r.Kind==16) {
+                if(r.Kind==21 && (r.Value<1 || r.Value>3 || r.Value!=Math.Truncate(r.Value))) valid=false;
+                if(r.Kind==16 || r.Kind==18) {
                     if(r.Value<0 || r.Value>4 || r.Value!=Math.Truncate(r.Value)) valid=false;
                     byte[] name=new byte[32];
                     view.ReadArray(offset+96,name,0,32);
@@ -152,6 +153,28 @@ sealed class History {
             measured?Number(d[8]):"",measured?Number(d[11]):""
         }));
     }
+    static readonly string[] Reasons={"","binary_predicate","quad_predicate","frustum"};
+    static void WriteStage(StringBuilder csv,Row r) {
+        var d=r.Detail;
+        var fields=new string[15];
+        fields[0]=Number(r.T);
+        fields[1]=r.Frame.ToString();
+        if(r.Kind==18) {
+            fields[2]="control";
+            fields[3]=Number(r.Value);
+            if(d[0]!=0) {
+                fields[4]=r.Flags.ToString();
+                fields[5]=r.Template;
+                for(int i=0;i<3;i++) fields[6+i]=Number(d[1+i]);
+            }
+        } else if(r.Kind==19) {
+            fields[2]="spatial";
+            for(int i=0;i<6;i++) fields[9+i]=Number(d[i]);
+        } else {
+            fields[2]="terrain";
+        }
+        csv.AppendLine(String.Join(",",fields)+","+(r.Kind==20?r.Flags.ToString():""));
+    }
     public void Save(string dir,string source,string reason,int code,double since,string build,Video video=null) {
         double end=Now;
         string utc=DateTime.UtcNow.ToString("o");
@@ -168,6 +191,9 @@ sealed class History {
         int count=0, changes=0, markers=0;
         var visibility=new StringBuilder("t,f,kind,pass,collision,cam_x,cam_y,cam_z,far,fov,setting,axis_z_x,axis_z_y,axis_z_z,candidates,object_id,template,x,y,z,distance,decision,fade,radius,threshold_sq\n");
         int visibilityRows=0;
+        var stages=new StringBuilder("t,f,kind,changed,object_id,template,x,y,z,pass,collision,binary,quad,outside,bypass,batches\n");
+        var rejections=new StringBuilder("t,f,pass,collision,object_id,reason\n");
+        int stageRows=0, rejectionRows=0;
         long omitted=0;
         // Include the last known HUD state even when no signal changed in this window.
         if(priorHealth.Kind==2)
@@ -177,6 +203,12 @@ sealed class History {
         foreach(Row r in rows) {
             if(r.T<since) continue;
             if(r.Kind==17) { omitted+=r.Flags; continue; }
+            if(r.Kind==21) {
+                rejections.AppendLine(Number(r.T)+","+r.Frame+","+Number(r.Detail[0])+","+Number(r.Detail[1])+","+r.Flags+","+Reasons[(int)r.Value]);
+                rejectionRows++;
+                continue;
+            }
+            if(r.Kind>=18 && r.Kind<=20) { WriteStage(stages,r); stageRows++; continue; }
             if(r.Kind>=14 && r.Kind<=16) { WriteVisibility(visibility,r); visibilityRows++; continue; }
             string t=Number(r.T);
             if(r.Kind==12 || r.Kind==13) {
@@ -231,6 +263,8 @@ sealed class History {
             Write(z,"events.jsonl",events.ToString());
             Write(z,"frames.csv",frames.ToString());
             if(visibilityRows>0) Write(z,"visibility.csv",visibility.ToString());
+            if(stageRows>0) Write(z,"stages.csv",stages.ToString());
+            if(rejectionRows>0) Write(z,"rejections.csv",rejections.ToString());
             Write(z,"process.csv",process.ToString());
             Write(z,"summary.md","# OpenBF2 Monitor · "+source+"\n\n- Version "+build+"\n- Motif "+reason+"\n- Marqueurs "+markers+
                 "\n- Vidéo "+videoState+" ("+pictures+" images)\n- Rendus enregistrés "+count+"\n- Premier plan "+fps+" i/s sur "+intervals+" intervalles, maximum "+(intervals==0?"n/a":Number(slowest))+" ms\n- Événements HUD "+changes+
