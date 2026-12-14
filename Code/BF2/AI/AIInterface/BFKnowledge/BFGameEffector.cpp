@@ -257,9 +257,9 @@ int BFGameEffector::createAutoControllerPlayer()
     return id;
 }
 
-bool BFGameEffector::enterAutoControllerSeat(IAIPlayer* player, unsigned int seatId)
+bool BFGameEffector::enterAutoControllerSeat(IAIPlayer* player, unsigned int seatId, int team)
 {
-    if (!player || !player->getPlayer() || !autocontroller::enterSeat(player->getPlayer(), seatId))
+    if (!player || !player->getPlayer() || !autocontroller::enterSeat(player->getPlayer(), seatId, team))
         return false;
     // BF2142's activation marks the player alive (IAIPlayer +0x38, 0x1004DA09); an autoController
     // never spawns, so it is made alive once seated.

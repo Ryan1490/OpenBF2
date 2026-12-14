@@ -99,14 +99,19 @@ int createPlayer()
     return player->getId();
 }
 
-bool enterSeat(world::IPlayer* player, unsigned int seatId)
+bool enterSeat(world::IPlayer* player, unsigned int seatId, int team)
 {
     std::map<unsigned int, WeakPtr<world::IObject> >::iterator it = seats().find(seatId);
     if (it == seats().end() || !it->second.get() || !player)
         return false;
+    // The seat takes its occupant's team on entry (updateTeam), so the player carries the side
+    // the autoController fights for (BF2142 Player::setTeam's autoController arm, 0x594960).
+    player->setTeam(team, false);
+    world::autoControllerLog("enterSeat seat %u: team %d, entering", seatId, team);
     g_entering = true;
     const bool entered = game->enterVehicle(player, it->second.get(), false);
     g_entering = false;
+    world::autoControllerLog("enterSeat seat %u: %s", seatId, entered ? "entered" : "refused");
     return entered;
 }
 

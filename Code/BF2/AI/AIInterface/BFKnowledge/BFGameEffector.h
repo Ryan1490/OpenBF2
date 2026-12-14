@@ -45,7 +45,7 @@ public:
     // Creates the seat-only player (BF2142 IGameServer +0xD8) and its AI wrapper; -1 on failure.
     virtual int  createAutoControllerPlayer() = 0;
     // IGame::enterVehicle with BF2142's isAutoController argument.
-    virtual bool enterAutoControllerSeat(IAIPlayer* player, unsigned int seatId) = 0;
+    virtual bool enterAutoControllerSeat(IAIPlayer* player, unsigned int seatId, int team) = 0;
     // The seat's state; false once the seat was destroyed. crewPresent: a player sits in another
     // seat of the same vehicle (operatesAlone 0). health: the seat's root armour, 0..1.
     virtual bool getAutoControllerSeat(unsigned int seatId, int& team, bool& occupied,
@@ -75,7 +75,7 @@ public:
     virtual int suicide(IAIPlayer* player);
 
     virtual int  createAutoControllerPlayer();
-    virtual bool enterAutoControllerSeat(IAIPlayer* player, unsigned int seatId);
+    virtual bool enterAutoControllerSeat(IAIPlayer* player, unsigned int seatId, int team);
     virtual bool getAutoControllerSeat(unsigned int seatId, int& team, bool& occupied,
                                        bool& crewPresent, float& health);
     virtual const world::AutoControllerTemplate* getAutoControllerTemplate(const std::string& name);

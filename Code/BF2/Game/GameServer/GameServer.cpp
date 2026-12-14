@@ -134,6 +134,7 @@
 #include "../../Scene/Object/WorldObjTemplPortal/PortalManager.h"  // IPortalManager::update, +0x40
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 #include "AutoControllerSeats.h"                // [CHOSEN, not recovered] AIX autoControllers
+#include "../Objects/Game/AutoController.h"   // [CHOSEN] AIX autoControllerLog
 #include "../Objects/Game/PlayerControlObject.h" // enterAsAutoController
 
 namespace dice {
@@ -3829,7 +3830,11 @@ bool GameServer::enterVehicle(world::IPlayer* player, world::IObject* object, bo
     // [CHOSEN, not recovered] AIX build: BF2142 IGame +0xA8 (0x4B113C) calls ipco +0x20
     // (enterAsAutoController) instead of +0x1C when its fourth argument is set.
     if (autocontroller::g_entering)
+    {
+        world::autoControllerLog("enterVehicle: seat enter");
         static_cast<world::PlayerControlObject*>(pco)->enterAsAutoController(player);
+        world::autoControllerLog("enterVehicle: camera");
+    }
     else
         pco->enter(player);                                                // ipco +0x1C
 
@@ -3867,6 +3872,9 @@ bool GameServer::enterVehicle(world::IPlayer* player, world::IObject* object, bo
     }
 
     // 7. the new vehicle stops simulating, and the world is told
+    if (autocontroller::g_entering)
+        world::autoControllerLog("enterVehicle: physics, vehicle %p",
+                                 static_cast<void*>(player->getVehicle()));
     disablePhysics(player->getVehicle(), false);
 
     if (setAsDefaultVehicle)
@@ -3881,7 +3889,10 @@ bool GameServer::enterVehicle(world::IPlayer* player, world::IObject* object, bo
     // autoController. The Python enter callbacks are skipped too: game-mode scripts expect a
     // player the scoreboard knows, which an autoController is not.
     if (autocontroller::g_entering)
+    {
+        world::autoControllerLog("enterVehicle: done");
         return true;
+    }
 
     if (player->getVehicle()->getTemplate()->getClassID() != world::CID_FreeCameraTemplate)
     {

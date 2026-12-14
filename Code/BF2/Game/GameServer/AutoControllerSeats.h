@@ -26,7 +26,7 @@ world::IPlayerControlObject* findSeat(unsigned int seatId);
 int createPlayer();
 
 // BF2142 IAIGameEffector::enterVehicle (0x89E720) with IGame +0xA8's fourth argument set.
-bool enterSeat(world::IPlayer* player, unsigned int seatId);
+bool enterSeat(world::IPlayer* player, unsigned int seatId, int team);
 
 // True while IGame::enterVehicle runs for an autoController (its BF2142 fourth argument).
 extern bool g_entering;
