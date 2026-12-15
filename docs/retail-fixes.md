@@ -2140,3 +2140,11 @@ for the output limiter and the larger source pool, which are chosen when the Ope
 - **Change** A node bound to a damage signal that missed updates restarts from transparent. A
   revival (`ECGameLogicGLRevive` for the local soldier) clears the signals like a respawn does.
 - **Compatibility** Drawing only. Test `Code/Tests/hud_logic_cull_runtime.cpp`.
+
+### Only the listener's own soldier starts the wind
+
+- **Retail** `BfSound` has one wind switch. Entering a closed seat turns it off, but
+  `SoldierSound::update` turns it on for every occupied soldier, bots on foot included, so it plays
+  inside a closed cockpit.
+- **Change** Only the local human player's soldier turns it on.
+- **Compatibility** Local sound only. Not covered by a fixture.
