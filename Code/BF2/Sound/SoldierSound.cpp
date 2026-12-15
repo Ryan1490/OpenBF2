@@ -19,6 +19,7 @@
 #include "../Physics/MaterialManager.h"
 #include "../Physics/SoldierResponse.h"
 #include "../Game/Objects/Game/Soldier.h"
+#include "../Game/Objects/Game/WadingRules.h"
 #include "../Game/Objects/IPlayer.h"
 #include "../Game/Objects/IObjectTemplate.h"
 #include "../Game/Objects/IPlayerControlObjectTemplate.h"
@@ -273,6 +274,11 @@ void SoldierSound::update(float /*deltaTime*/, int* outMaterial)
             return;
         material = 6600;
     }
+
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Soldiers wade. The last contact is the ground under
+    // the water.
+    if (!onLadder && world::wading::stepsInWater(physicsNode->getUnderWater(), pose == world::SoldierPose_Swim))
+        material = world::wading::kWaterMaterial;
 
     updateContactMaterial(material);
 

@@ -4,6 +4,8 @@
 #ifndef GAME_OBJECTS_GAME_ROTATIONALBUNDLE_H     // [INFERRED] guard style
 #define GAME_OBJECTS_GAME_ROTATIONALBUNDLE_H
 
+#include <vector>
+
 #include "../Base/Bundle.h"
 #include "../../../Sound/ISoundNode.h"
 
@@ -55,6 +57,15 @@ public:
     // the synthetic input this bundle needs to hold still against it, per axis, clamped to [-1,1].
     void updateRegulate(Vec3&, float) const;
     void updateRotationalSound(bool fromSpeed, float level);
+
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Parts turning on a fixed object. Called before a
+    // simulation update turns this bundle: keeps the transform it had when the batch of ticks began
+    // and lists the bundle, unless its root has mobile physics (the frame interpolator's own walk
+    // covers those).
+    void rememberTurn();
+    // Bundles listed since the last clearTurned(). The frame interpolator is the only reader.
+    static const std::vector<RotationalBundle*>& turned();
+    static void clearTurned();
     static void initSoundTemplates(RotationalBundleTemplate* objectTemplate);    // (the template's templateInitialize tail-jumps here)
 
     friend class ResponsePhysics;       // addFrictionNew reads m_rotationInput.z (the engine's throttle)
@@ -93,6 +104,7 @@ protected:
     // [CHOSEN, not recovered] AIX build: ignoreParentRotation. m_forwardAxis holds last update's
     // world forward; this flag says it is a real sample rather than the constructor's (0, 0, 1).
     bool    m_ignoreParentRotationPrimed;
+    bool    m_turned;                              // [CHOSEN] listed in turned()
     void    cancelParentRotation(const RotationalBundleTemplate* t);
 };
 

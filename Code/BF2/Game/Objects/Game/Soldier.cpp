@@ -77,6 +77,7 @@
 #include "../../../Physics/PointPhysicsNode.h"
 #include "../../../Physics/SoldierResponse.h"
 #include "../../../Physics/HeightmapCluster.h"   // getWaterLevelInWorldCoords
+#include "WadingRules.h"                          // [CHOSEN] retail fix: Soldiers wade
 #include "../../../Physics/MaterialManager.h"    // handleCollision's barbwire lookup
 #include "../../../Physics/Material.h"           // Material::getIsBarbwire (IMaterial slot 27)
 #include "../../IGame.h"                         // game->queryInterface(IID_IGameServer)
@@ -114,6 +115,9 @@ void findPlayerInputObjects(IObject* root, std::list<IObject*>& out, bool stopAt
 extern IBase* heightmapCluster;                  // ds:0x8ABAF24 - Core/Globals.cpp
 extern IBase* materialManager;                   // ds:0x8AD2820 - Core/Globals.cpp
 
+// [CHOSEN, not recovered] docs/retail-fixes.md: Soldiers wade. Share of the speed lost in neck-deep water.
+static float* const g_wadeSlowdown = Vars::getFloat("phy-soldier-wade-slowdown", 0.4f);
+
 // Console-backed soldier tuning. Pose and speed tables capture values at static initialization.
 // Swim pose rows reuse sprint variable names, so their values alias the sprint row.
 namespace {
@@ -121,6 +125,8 @@ namespace {
 #if !DEDICATED
 // BF2.exe 0x854340..0x8543B1: client footstep tuning, in registration order.
 float* const g_footstepCullDistance = Vars::getFloat("soldier-footstep-effect-cull-distance", 20.0f);
+// [CHOSEN, not recovered] docs/retail-fixes.md: Soldiers wade.
+float* const g_wadeCullDistance = Vars::getFloat("soldier-wade-effect-cull-distance", 60.0f);
 float* const g_footstepOffsetY = Vars::getFloat("soldier-footstep-offset-y", -0.99f);
 float* const g_footstepOffsetStand = Vars::getFloat("soldier-footstep-offset-dof-stand", 0.13f);
 float* const g_footstepOffsetProne = Vars::getFloat("soldier-footstep-offset-dof-prone", 0.0f);
@@ -1670,10 +1676,15 @@ void Soldier::dropHelmetFx()
 void Soldier::triggerFootStepEffect(int material, int footMaterial)
 {
 #if !DEDICATED
-    if (isDedicated() || footMaterial < 0 || m_pose != 0)
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Soldiers wade. A step in water shows in every pose,
+    // in the player's own view and farther away.
+    IPhysicsNode* const stepNode = static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(this));
+    const bool wades = footMaterial == wading::kWaterMaterial && stepNode
+        && wading::stepsInWater(stepNode->getUnderWater(), m_pose == SoldierPose_Swim);
+    if (isDedicated() || footMaterial < 0 || (m_pose != 0 && !wades))
         return;
     IPlayerControlObject* const control = static_cast<IPlayerControlObject*>(this);
-    if (!control->getOccupingPlayer() || control->getOccupingPlayer()->hasFirstPersonView())
+    if (!control->getOccupingPlayer() || (control->getOccupingPlayer()->hasFirstPersonView() && !wades))
         return;
 
     Mat4 camera = Mat4::getIdentity();
@@ -1682,7 +1693,7 @@ void Soldier::triggerFootStepEffect(int material, int footMaterial)
     const Vec3 distance = {camera.m[12] - position.x, camera.m[13] - position.y,
                            camera.m[14] - position.z};
     if (std::sqrt(distance.x * distance.x + distance.y * distance.y + distance.z * distance.z)
-        > *g_footstepCullDistance)
+        > (wades ? *g_wadeCullDistance : *g_footstepCullDistance))
         return;
 
     IObjectTemplate* const effectTemplate = static_cast<IObjectTemplate*>(
@@ -1705,6 +1716,9 @@ void Soldier::triggerFootStepEffect(int material, int footMaterial)
     transform.m[12] += displacement.x;
     transform.m[13] += displacement.y;
     transform.m[14] += displacement.z;
+    if (wades)      // just under the surface: the water effects only start from 0 to 0.5 m below it
+        transform.m[13] = static_cast<float>(reinterpret_cast<IHeightmapCluster*>(heightmapCluster)
+            ->getWaterLevelInWorldCoords(transform.m[12], transform.m[14])) - 0.02f;
 
     if (object_detail::LayoutAccess::objectTemplate(effect)->getClassID() == CID_EffectBundleTemplate ||
         object_detail::LayoutAccess::objectTemplate(effect)->getClassID() == CID_GroundEffectBundleTemplate)
@@ -4112,6 +4126,12 @@ void Soldier::updateSoldierSpeed(bool inAir, float forwardInput, const Vec3& for
         m_poseChangeProgress += dt;
         speed = (speed - from) * m_poseChangeProgress / m_poseChangeDuration + from;
     }
+
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Soldiers wade. Only where this process is the
+    // server: a client that predicted another speed than its server would be pulled back.
+    if (!inAir && !m_isSwimming && gameLogic && gameLogic->isServer())
+        if (IPhysicsNode* const node = static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(this)))
+            speed *= wading::speedFactor(node->getUnderWater(), *g_wadeSlowdown);
 
     float jumpSpeed = 0.0f;
     if (inAir && m_float274 < 0.0f && m_float278 > 0.0f)

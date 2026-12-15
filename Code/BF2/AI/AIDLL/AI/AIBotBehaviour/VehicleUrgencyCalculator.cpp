@@ -670,7 +670,9 @@ float calculateVehicleUrgency(Bot* bot, Information* vehicle, const float* stren
         return 0.0f;
     urgency = urgency * health;
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
-    if (vehicle->getSide() == side)
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Bots keep out of the water. A swimmer does not wait.
+    const bool swims = current->isOfType(ITSoldier) && current->getSoldierPose() == SPSwimming;
+    if (vehicle->getSide() == side && !swims)
     {
         const double since = now - unit->getLastPlayerPossesionTime();
         if (since < allowedTimeDiff)

@@ -6,7 +6,9 @@
 #include "../../../Physics/RotationAxisArithmetic.h"
 #include "../../../Physics/RotationLimitArithmetic.h"
 #include "../GameLogicComp/IArmorGLComp.h"
+#include "../../Main/Game.h"                        // isDedicated - rememberTurn
 
+#include <algorithm>
 #include <cfloat>                                  // FLT_EPSILON - calculateAndClipAngle
 #include <cmath>
 #include <string>
@@ -35,6 +37,8 @@ namespace world {
 // then the "RotationRpm" sound from the template (createSoundFromTemplate - the dedicated server's
 // 12-byte stub answers 0) and, when there is one, its volume and pitch evaluators pointed at
 // +0x18C and its parent set to this object's ISoundNode.
+namespace { std::vector<RotationalBundle*> g_turned; }             // [CHOSEN] see rememberTurn
+
 RotationalBundle::RotationalBundle(const RotationalBundleTemplate* objectTemplate)
     : Bundle(objectTemplate)
 {
@@ -62,6 +66,7 @@ RotationalBundle::RotationalBundle(const RotationalBundleTemplate* objectTemplat
     // in docs/retail-fixes.md. No weapon owns the input of a newly allocated bundle.
     m_inputOwner = 0;
     m_ignoreParentRotationPrimed = false;                                                      // [CHOSEN] AIX
+    m_turned = false;                                                                          // [CHOSEN]
     const Vec3& continuous = objectTemplate->m_continousRotationSpeed;                         // template +0x1D0
     if (
 #if DEDICATED && !defined(_MSC_VER)
@@ -86,6 +91,8 @@ RotationalBundle::RotationalBundle(const RotationalBundleTemplate* objectTemplat
 // / 0x81EA140 / 0x81EA190: the vptrs, the sound released (+0x04), ~Bundle.
 RotationalBundle::~RotationalBundle()
 {
+    if (m_turned)
+        g_turned.erase(std::remove(g_turned.begin(), g_turned.end(), this), g_turned.end());
     if (m_rotationSound)
         m_rotationSound->release();
 }
@@ -828,6 +835,7 @@ void RotationalBundle::handleUpdate(float deltaTime, unsigned int flags)
 
     if (t->m_automaticYawStabilization)                             // template +0x1EC
     {
+        rememberTurn();                                             // [CHOSEN]
         applyStabilizedRotation();
     }
     else
@@ -841,7 +849,10 @@ void RotationalBundle::handleUpdate(float deltaTime, unsigned int flags)
             unchanged = std::fabs(m_currentRotation.z - before.z) <= 1.1920929e-07f;
 #endif
         if (!unchanged)
+        {
+            rememberTurn();                                         // [CHOSEN]
             applyRotation(m_currentRotation);
+        }
     }
 
     const Mat4& transform = getAbsoluteTransformation();
@@ -850,6 +861,30 @@ void RotationalBundle::handleUpdate(float deltaTime, unsigned int flags)
     m_forwardAxis.z = transform.m[10];
 
     updateRotationalSound(true, 0.0f);
+}
+
+void RotationalBundle::rememberTurn()
+{
+#if !DEDICATED
+    if (m_turned || isDedicated() || !getParent())
+        return;
+    if (getRootParent(this)->getFlags() & OFHasMobilePhysics)
+        return;
+    if (!m_interpolationTransformation)
+        m_interpolationTransformation = new Mat4(Mat4::getIdentity());
+    *m_interpolationTransformation = getRelativeTransformation();
+    m_turned = true;
+    g_turned.push_back(this);
+#endif
+}
+
+const std::vector<RotationalBundle*>& RotationalBundle::turned() { return g_turned; }
+
+void RotationalBundle::clearTurned()
+{
+    for (std::size_t i = 0; i < g_turned.size(); ++i)
+        g_turned[i]->m_turned = false;
+    g_turned.resize(0);
 }
 
 // [CHOSEN, not recovered] AIX build: BF2142's ignoreParentRotation. Between two updates only the

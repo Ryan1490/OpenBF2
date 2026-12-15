@@ -30,6 +30,8 @@
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
 #include "../Objects/ISoldier.h"
+#include "../Objects/Base/SimpleObjectTemplate.h"
+#include "../Objects/Game/RotationalBundle.h"
 
 namespace dice {
 namespace hfe {
@@ -64,6 +66,29 @@ void lerpTranslation(float* out, const float* a, const float* b, float t)
     out[0] = (b[0] - out[0]) * t + out[0];
     out[1] = (b[1] - out[1]) * t + out[1];
     out[2] = (b[2] - out[2]) * t + out[2];
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md: Parts turning on a fixed object. A vehicle part drawn
+// by its root's mesh has no geometry of its own, so retail takes a last-in-line antenna for an empty
+// leaf and leaves it at 30 Hz.
+bool isTurningMeshPart(world::IObject* object)
+{
+    world::IObjectTemplate* const objectTemplate =
+        const_cast<world::IObjectTemplate*>(object->getTemplate());
+    if (!objectTemplate->queryImplementation(world::CID_RotationalBundleTemplate))
+        return false;
+    const world::SimpleObjectTemplate* const simple = static_cast<world::SimpleObjectTemplate*>(
+        objectTemplate->queryImplementation(world::CID_SimpleObjectTemplate));
+    return simple && simple->m_geometryPart > 0;
+}
+
+// A mesh part is drawn through a pointer to its object's absolute matrix, which is only rebuilt
+// when somebody asks for it.
+void refreshAbsolute(world::IObject* object)
+{
+    object->getAbsoluteTransformation();
+    for (world::IObject* child = object->getChild(); child; child = child->getSibling())
+        refreshAbsolute(child);
 }
 
 // The attested __FILE__ the two Debug() sites carry.
@@ -139,6 +164,8 @@ void BF2FrameInterpolator::interpolate(float exactTime, float prevTickTime)
         if (*it != localVehicleRoot)
             interpolateObject(*it, fraction);
     }
+
+    interpolateTurned(localVehicleRoot, fraction);                 // [CHOSEN, not recovered]
 
     if (!localVehicleRoot)
         return;
@@ -252,6 +279,7 @@ void BF2FrameInterpolator::update(int ticks)
         return;
 
     m_ticks = ticks;
+    world::RotationalBundle::clearTurned();                         // [CHOSEN, not recovered]
     m_objects.resize(0);
 
     world::IObject* localVehicleRoot = 0;
@@ -310,7 +338,8 @@ void BF2FrameInterpolator::snapshotObject(world::IObject* object)
 {
     for (world::IObject* current = object; current != 0; current = current->getSibling())
     {
-        if (!current->getChild() && !current->getSibling() && !current->m_geometry)   // +0xEC, +0x2C, +0x38
+        if (!current->getChild() && !current->getSibling() && !current->m_geometry   // +0xEC, +0x2C, +0x38
+            && !isTurningMeshPart(current))                         // [CHOSEN, not recovered]
         {
             const unsigned int classId = current->getTemplate()->getClassID();
             if (classId != world::CID_CameraTemplate && classId != world::CID_FreeCameraTemplate)
@@ -338,6 +367,53 @@ void BF2FrameInterpolator::snapshotObject(world::IObject* object)
     }
 }
 
+void BF2FrameInterpolator::blendObject(world::IObject* object, const Mat4& current, float fraction)
+{
+    const Mat4& previous = *object->m_interpolationTransformation;
+    Entry entry;                                            //  twice, then 0x45BF30
+    entry.object = object;
+    entry.transform = current;
+    m_entries.push_back(entry);
+
+    Mat4 out = Mat4::getIdentity();
+    Quat from = { 0.0f, 0.0f, 0.0f, 1.0f };
+    from.fromMat(previous);                                //  on the snapshot
+    Quat to = { 0.0f, 0.0f, 0.0f, 1.0f };
+    to.fromMat(current);                          // : zero, then 0x6D9050
+    Quat blended = { 0.0f, 0.0f, 0.0f, 1.0f };
+    blended.slerp(from, to, fraction);
+    blended.toMat(out);
+    lerpTranslation(&out.m[12], &previous.m[12], &current.m[12], fraction);
+
+    if (object->getParent())
+        object->setRelativeTransformation(out);            // +0xE8
+    else
+        object->setAbsoluteTransformation(out);            // +0x88
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md: Parts turning on a fixed object. The walk above only
+// starts at visible roots with mobile physics; these bundles turned on a root without it.
+void BF2FrameInterpolator::interpolateTurned(world::IObject* localVehicleRoot, float fraction)
+{
+#if !DEDICATED
+    const std::vector<world::RotationalBundle*>& turned = world::RotationalBundle::turned();
+    for (std::size_t i = 0; i < turned.size(); ++i)
+    {
+        world::IObject* const object = turned[i];
+        if (!object->getParent() || !object->m_interpolationTransformation)
+            continue;
+        world::IObject* const root = world::getRootParent(object);
+        const unsigned int flags = root->getFlags();
+        if (root == localVehicleRoot || (flags & world::IObject::OFIsVisible) == 0
+            || (flags & (world::IObject::OFHasMobilePhysics | world::IObject::OFIsDisabled
+                         | world::IObject::OFIsInObjectCache)) != 0)
+            continue;
+        blendObject(object, object->getRelativeTransformation(), fraction);
+        refreshAbsolute(object);
+    }
+#endif
+}
+
 // ELF 0x0813C910 (interpolateObjectState). Temporarily interpolates objects between their snapshot and current
 // transforms; postRender restores the originals. Skips vertical changes of 4 units
 // or more. Parented soldiers and rotational bundles use relative transforms.
@@ -347,7 +423,8 @@ void BF2FrameInterpolator::interpolateObject(world::IObject* object, float fract
     {
         const unsigned int classId = current->getTemplate()->getClassID();   // unconditional here
         if (!current->getChild() && !current->getSibling() && !current->m_geometry
-            && classId != world::CID_CameraTemplate && classId != world::CID_FreeCameraTemplate)
+            && classId != world::CID_CameraTemplate && classId != world::CID_FreeCameraTemplate
+            && !isTurningMeshPart(current))                         // [CHOSEN, not recovered]
             return;                                                     // the whole walk
 
         const Mat4* currentTransform;
@@ -372,25 +449,7 @@ void BF2FrameInterpolator::interpolateObject(world::IObject* object, float fract
             // real teleports (respawn, vehicle reset) unblended.
             if (previous && std::fabs(currentTransform->m[13] - previous->m[13]) < 100.0f)
             {
-                Entry entry;                                            //  twice, then 0x45BF30
-                entry.object = current;
-                entry.transform = *currentTransform;
-                m_entries.push_back(entry);
-
-                Mat4 out = Mat4::getIdentity();
-                Quat from = { 0.0f, 0.0f, 0.0f, 1.0f };
-                from.fromMat(*previous);                                //  on the snapshot
-                Quat to = { 0.0f, 0.0f, 0.0f, 1.0f };
-                to.fromMat(*currentTransform);                          // : zero, then 0x6D9050
-                Quat blended = { 0.0f, 0.0f, 0.0f, 1.0f };
-                blended.slerp(from, to, fraction);
-                blended.toMat(out);
-                lerpTranslation(&out.m[12], &previous->m[12], &currentTransform->m[12], fraction);
-
-                if (current->getParent())
-                    current->setRelativeTransformation(out);            // +0xE8
-                else
-                    current->setAbsoluteTransformation(out);            // +0x88
+                blendObject(current, *currentTransform, fraction);
             }
         }
 

@@ -2180,6 +2180,38 @@ share 128 MiB, and a file that nothing has read for five seconds gives its part 
 Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four short recordings starting per update,
 3.2 to 2.3 ms without them. An explosion rendered both ways is identical (correlation 1.0000, same level).
 
+### Parts turning on a fixed object
+
+- **Retail** The frame interpolator starts at visible roots with mobile physics. Radar dishes, wind turbines, fans and
+  artillery barrels turn on a root without it, so they are drawn at the 30 Hz of the simulation. On a vehicle, a turning
+  part that is last in line, with no child and no geometry of its own (it is drawn by the vehicle's mesh), is taken for
+  an empty leaf and skipped as well.
+- **Change** A `RotationalBundle` that turns on a root without mobile physics keeps the transform it had before the
+  tick, and the interpolator blends it like the others. A last-in-line bundle with a `geometryPart` is no longer skipped.
+- **Compatibility** Drawing only; the simulation's transforms are put back after each frame.
+
+### Soldiers wade
+
+- **Retail** A soldier's contact with water is reported once, on entering. After that the last contact is the ground
+  below, so steps in shallow water sound and look like steps on sand. Wading costs no speed.
+- **Change** From 5 cm of water until the soldier swims, steps use the water material (1): its sounds, and its effect
+  placed at the surface, in every stance, in the player's own view, up to `soldier-wade-effect-cull-distance` (60 m).
+  From 0.2 m to 0.95 m of water the speed falls by up to `phy-soldier-wade-slowdown` (0.4; 0 restores retail).
+- **Compatibility** Sounds and effects are local. The speed only changes on the server's side of a soldier: in a local
+  game, or on a server. A remote client predicts the retail speed, so a public server should set it to 0.
+  Test `Code/Tests/water_rules.cpp`.
+
+### Bots keep out of the water
+
+- **Retail** The change behaviour never asks whether a vehicle is afloat: a bot gets out of an amphibious vehicle in deep
+  water and swims. A swimming bot looks for vehicles like one on land, within 75 m, and ignores boats.
+- **Change** Over more than 1.1 m of water a bot stays in a floating vehicle, unless a human asks it to get out, the
+  vehicle is about to explode, upside down or sunk, or the bot drives it and is stuck (it then leaves that vehicle alone
+  for 30 s). It may still change seats. A swimming bot looks 120 m around, takes boats too, and rates a free seat 50
+  times higher, at once instead of only 15 s after someone left it, unless its goal is closer than the vehicle, the
+  vehicle drives off, or it is about to explode, upside down or sunk.
+- **Compatibility** Server side, no network change. Test `Code/Tests/water_rules.cpp`.
+
 ### Obstruction rays are shared
 
 - **Retail** Every sound casts up to three rays against the world for its first answer and keeps it

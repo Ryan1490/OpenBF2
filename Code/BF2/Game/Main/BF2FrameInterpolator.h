@@ -53,6 +53,10 @@ private:
     // snapshotObject writes transform snapshots; interpolateObject records restoration entries.
     void snapshotObject(world::IObject* object);                     // BF2.exe 0x45B1F0  recovered
     void interpolateObject(world::IObject* object, float fraction);  // BF2.exe 0x45BFC0  recovered
+    // The blend of interpolateObject for one object whose snapshot exists.
+    void blendObject(world::IObject* object, const Mat4& current, float fraction);
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Parts turning on a fixed object.
+    void interpolateTurned(world::IObject* localVehicleRoot, float fraction);
 
     // 68 bytes. Proven from both ends: 0x45BDF0's `retn 48h` and its 0x78787879 (divide-by-68)
     // element-count magic, and the push_back site at 0x45C0A4 which builds the value as an object

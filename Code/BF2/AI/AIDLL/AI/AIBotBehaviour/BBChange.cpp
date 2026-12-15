@@ -11,6 +11,7 @@
 
 #include "BBChange.h"
 #include "VehicleUrgencyCalculator.h"
+#include "WaterRules.h"
 
 #include "UrgeCurve.h"
 #include "../AIUtils/CustomCurve.h"
@@ -21,6 +22,7 @@
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIBot/SquadManager.h"
 #include "../AIBot/SquadMember.h"
+#include "../AIBot/WaypointList.h"
 #include "../AIBotBehaviourPattern/BBPChange.h"
 #include "../AIBotBehaviourPattern/PlanGenerator.h"
 #include "../AIKnowledge/AIInformationGrid.h"
@@ -41,6 +43,7 @@
 #include "../Main/IBotManager.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
+#include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../../Math/Frustum.h"
@@ -112,6 +115,8 @@ BBChange::BBChange(unsigned char index, unsigned char queue, PlanGenerator* patt
     m_pattern = pattern;
     const int count = static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getMaxNBots();
     m_targets = checkPointer(new unsigned int[count]);
+    m_strandedVehicle.resize(count, 0xFFFFFFFFu);
+    m_strandedUntil.resize(count, 0.0);
     for (int i = 0; i < count; ++i)
     {
         m_urgency[i] = 0.0f;
@@ -191,10 +196,16 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             const float getOut = calculateVehicleUrgency(bot, informationManager->getInformation(soldier),
                                                                   enemyStrengths, enemyTypes, false, equipmentInfo,
                                                                   fireShare, moveShare, side) * 0.2f;
-            if (current > getOut)
+            // [CHOSEN, not recovered] docs/retail-fixes.md: Bots keep out of the water.
+            const bool aboard = comm->getReceivedMessages(static_cast<AIRadioMessageType>(0)).empty()
+                && staysAboard(informationManager->getInformation(equipmentInfo->getPrimaryObject(side)), botId);
+            if (current > getOut || aboard)
             {
                 // ELF 0x200A27: keep the current target while it is free and the pattern runs.
                 Information* target = informationManager->getInformation(targets[botId]);
+                if (aboard && target
+                    && target->getPrimaryObject(side) != equipmentInfo->getPrimaryObject(side))
+                    target = 0;                     // [CHOSEN] an exit or another vehicle chosen on land
                 if (target)
                 {
                     if (!target->getUnit()->isOccupied())
@@ -392,7 +403,33 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
     bool requestValid = false;   // -0x225
     if (!requests.empty() && liveHumanSender(requests))
         requestValid = true;
-    if (soldier != equipment)
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Bots keep out of the water. In deep water only a
+    // human's request, a dying or sunk vehicle, or a driver that is stuck gets a bot out.
+    bool aboard = !isAir && !requestValid && staysAboard(primaryInfo, botId);
+    const double waterNow = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    if (aboard && equipment == primary && bot->isBotStuck())
+    {
+        aboard = false;
+        m_strandedVehicle[botId] = primary;
+        m_strandedUntil[botId] = waterNow + water::kStrandedTime;
+    }
+    if (aboard && !(best > 0.0f))
+    {
+        bestHandle = equipment;                     // no seat is worth anything: keep this one
+        bestInfo = equipmentInfo;
+    }
+    const bool swims = isAir && equipmentInfo->getSoldierPose() == SPSwimming;
+    float goalSq = -1.0f;
+    if (swims)
+    {
+        Vec3 goal = {0.0f, 0.0f, 0.0f};
+        if (bot->getWaypoints() && bot->getWaypoints()->getGoalPoint(goal))
+        {
+            const float gx = goal.x - pos.x, gz = goal.z - pos.z;
+            goalSq = gx * gx + gz * gz;
+        }
+    }
+    if (soldier != equipment && !aboard)
     {
         Information* soldierInfo = informationManager->getInformation(soldier);   // -0x22C
         candidate = calculateVehicleUrgency(bot, soldierInfo, enemyStrengths, enemyTypes, false,
@@ -456,15 +493,17 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
     }
 
     unsigned int callingHandle = 0xFFFFFFFFu;   // -0x238: the last scanned vehicle's caller state (retail)
-    if (!chooseSoldier && (requests.empty() || !requestValid) && !equipmentInfo->isOfType(ITAir)
-        && !inArtillery && !bot->getSquadMember()->isCloseToNonOwnedTarget())
+    if (!chooseSoldier && !aboard && (requests.empty() || !requestValid) && !equipmentInfo->isOfType(ITAir)
+        && !inArtillery && (swims || !bot->getSquadMember()->isCloseToNonOwnedTarget()))
     {
         // ---- ELF 0x201AF9: every vehicle around.
         m_vehicles.resize(0);
         // ELF 0x201B6B: slot +0x14 returns the search radius in st0 (stored at -0x23C).
         const float searchRadius =
-            static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)
-                ->getHardware(m_vehicles, pos, bot);
+            swims ? static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)
+                        ->getHardware(m_vehicles, pos, water::kSearchRadius, side, equipmentInfo)
+                  : static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)
+                        ->getHardware(m_vehicles, pos, bot);
         bool reachable = false;   // -0x241: not reset per vehicle (retail)
         const std::list<AIRadioMessageInfo>& calls = comm->getReceivedMessages(static_cast<AIRadioMessageType>(1));   // -0x24C
         const float searchRadiusSq = searchRadius * searchRadius;   // -0x23C
@@ -483,7 +522,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                 continue;
             if (requestedByHuman && handle != requestedPrimary)
                 continue;
-            if (vehicle->isOfType(ITNaval))
+            if (swims && !worthSwimmingTo(vehicle, botId))
+                continue;                           // [CHOSEN, not recovered]
+            if (vehicle->isOfType(ITNaval) && !swims)   // [CHOSEN] a swimming bot takes boats too
             {
                 // ELF 0x201CF2: only the vehicle the calling human sits in, airborne and in water.
                 if (calls.empty())
@@ -510,7 +551,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             if (mobile && !vehicle->isOfType(ITAir))
             {
                 // ELF 0x202570: no valid navmesh position - only the calling human's vehicle.
-                const IPIMobile::ValidPos lastValid = mobile->getLastValidPosition();
+                // [CHOSEN] a swimming bot only needs the soldiers' mesh to reach a floating vehicle.
+                const IPIMobile::ValidPos lastValid = swims ? mobile->getLastValidPosition(0)
+                                                            : mobile->getLastValidPosition();
                 if (lastValid.island == 0xFFFFFFFFu)
                 {
                     if (calls.empty())
@@ -542,6 +585,8 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             float distanceFactor = 0.0f;   // -0x25C
             if (0.0f <= falloff + 0.5f)
                 distanceFactor = falloff + 0.5f;
+            if (swims)                              // [CHOSEN, not recovered]
+                distanceFactor *= water::swimmerFactor(distSq, goalSq, mobile ? mobile->getSpeedMagnitude() : 0.0f);
 
             if (vehicleNumber == -1)
             {
@@ -696,6 +741,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             m_urgency[botId] *= 5.0f;
     }
 
+    if (swims && bestInfo != equipmentInfo)         // [CHOSEN, not recovered]
+        m_urgency[botId] *= 5.0f;
+
     // ELF 0x2017AC: no null test of the target information (retail).
     Information* target = informationManager->getInformation(targets[bot->getBotId()]);
     bot->insertBehaviourInformation(0.5f, target->getPosition(), m_index);
@@ -807,6 +855,40 @@ bool BBChange::isMannedByEnemy(unsigned int& handle, Information* vehicle, int& 
 bool BBChange::isUpsideDown(Information* vehicle, IAITerrain*, float) const
 {
     return 0.01f > vehicle->getTransformation().m[5];
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md: Bots keep out of the water.
+bool BBChange::staysAboard(Information* primary, unsigned int botId) const
+{
+    if (!primary || primary->isOfType(ITAir) || primary->isOfType(ITSoldier) || !primary->getMobile())
+        return false;
+    IPIPhysical* const physical = primary->getPhysical();
+    if (!physical || !physical->isInWater() || isUpsideDown(primary, 0, 0.0f))
+        return false;
+    // The driver that is leaving a stuck vehicle is not called back while it gets out.
+    if (primary->getHandle() == m_strandedVehicle[botId]
+        && static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime() < m_strandedUntil[botId])
+        return false;
+    const IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+    const Vec3& at = primary->getPosition();
+    return water::stayAboard(terrain->getWaterLevel(at.x, at.z), terrain->getHeight(at.x, at.z), at.y,
+                             physical->getHealth(), IBotManager::instance->getVehicleBailValue() + 0.1f);
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md: Bots keep out of the water. Not back to a vehicle that
+// was just left because it was stuck, or that a bot would leave again at once.
+bool BBChange::worthSwimmingTo(Information* vehicle, unsigned int botId) const
+{
+    IPIPhysical* const physical = vehicle->getPhysical();
+    if (!physical || isUpsideDown(vehicle, 0, 0.0f)
+        || !(physical->getHealth() > IBotManager::instance->getVehicleBailValue() + 0.1f))
+        return false;
+    const IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+    const Vec3& at = vehicle->getPosition();
+    if (physical->isInWater() && at.y < terrain->getWaterLevel(at.x, at.z) - water::kSunkDepth)
+        return false;
+    return vehicle->getHandle() != m_strandedVehicle[botId]
+        || static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime() >= m_strandedUntil[botId];
 }
 
 // ELF 0x2032E0: always true while the bot has its soldier information, except an air vehicle (flag

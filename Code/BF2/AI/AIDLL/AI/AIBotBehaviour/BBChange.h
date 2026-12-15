@@ -41,6 +41,9 @@ public:
     bool isBailAllowed(Bot*) const;   // 0x2032E0; 0/1 in eax, both callers test %al
     bool isCallingVehicle(unsigned int, const std::list<AIRadioMessageInfo>&, int) const;   // 0x203460; 0/1, callers test %al
     void denyGetIn(Information*, unsigned int, CommunicationAgent*) const;   // 0x203610; ELF void
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Bots keep out of the water.
+    bool staysAboard(Information* primary, unsigned int botId) const;
+    bool worthSwimmingTo(Information* vehicle, unsigned int botId) const;
     bool botChoiceInVehicle(unsigned int, unsigned int, int) const;   // 0x203740; 0/1, the caller tests %al
 
 private:
@@ -54,6 +57,10 @@ private:
     // [CHOSEN, not recovered]: UrgeCurve, a polymorphic type whose delete compiles to the same call.
     /* +0x3C */ UrgeCurve* m_unknown3C;
     /* +0x40 */ UrgeCurve* m_unknown40;
+    // [CHOSEN, not recovered] Per bot: the vehicle it left because it was stuck in deep water, and
+    // until when it does not swim back to it.
+    std::vector<unsigned int> m_strandedVehicle;
+    std::vector<double>       m_strandedUntil;
 };
 
 } // namespace ai

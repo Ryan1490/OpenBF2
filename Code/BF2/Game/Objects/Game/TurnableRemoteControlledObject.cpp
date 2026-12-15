@@ -346,6 +346,7 @@ void TurnableRemoteControlledObject::setHostObjectRelativeTransformation(Mat4& t
         m_lastRotation = rotation;
     }
 
+    host->rememberTurn();                                          // [CHOSEN] docs/retail-fixes.md
     host->applyRotation(rotation);
 }
 
