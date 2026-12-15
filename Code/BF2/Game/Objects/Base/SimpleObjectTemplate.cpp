@@ -22,6 +22,7 @@
 #include "../../IGameLogic.h"                            // gameLogic->isServer() - the wake/sleep choice
 #include "../../../Physics/Material.h"                   // CheckForSpecialMaterials' two traits
 #include "../../../Physics/MaterialManager.h"            // and the id lookup
+#include "Wreck.h"
 #include "SimpleObjectTemplate.h"
 #include "../../../Platform/X87Compat.h"
 #include <cstdint>
@@ -392,7 +393,8 @@ SimpleObjectTemplate::SimpleObjectTemplate()
 
 SimpleObjectTemplate::~SimpleObjectTemplate()
 {
-    // The observed destructors contain only compiler-generated member/base destruction.
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#3
+    wreck::registry<Math::Vec3>().models.erase(this);
 }
 
 void SimpleObjectTemplate::addRef()

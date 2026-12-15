@@ -2,6 +2,7 @@
 // Runtime recovered from complete client PE 0x641360..0x643632 and symbolized ELF
 
 #include "EffectBundle.h"
+#include "../Base/Wreck.h"
 #include "EffectMotionArithmetic.h"
 #include "../../../Platform/X87Compat.h"
 #include "../ActiveObjectArithmetic.h"
@@ -307,6 +308,11 @@ EffectBundle::EffectBundle(const EffectBundleTemplate* objectTemplate)
 }
 EffectBundle::~EffectBundle()
 {
+#if !DEDICATED
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#3
+    auto& effects=wreck::registry<Vec3>().effects;
+    if (!effects.empty()) effects.erase(static_cast<IObject*>(this));
+#endif
     removeInstances();
     if (m_startSound)
     {

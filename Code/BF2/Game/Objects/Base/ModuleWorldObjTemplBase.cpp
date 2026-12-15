@@ -3,6 +3,7 @@
 #include "../../../Core/ConsoleVectorCopy.h"
 #include "../../../Core/Types.h"                         // U32 console metadata
 #include "../../../Scene/Object/ObjectTemplateUtil.h"     // world::getActiveTemplate
+#include "Wreck.h"
 #include "SimpleObjectTemplate.h"
 #include "BundleTemplate.h"                               // addTemplate
 #include "../RotationalBundleTemplate.h"                  // the RB console block
@@ -88,6 +89,63 @@ struct BaseTemplateConsoleAccess
     }
     static float getDrag() { return simpleObject()->m_drag; }
     static void setDrag(float value) { simpleObject()->m_drag = value; }
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#3. Missing fields inherit intact values.
+    static Math::Vec3 getInertiaModifierForWreck() {
+        const auto* p=wreck::registry<Math::Vec3>().find(simpleObject());
+        return p && p->inertia.x>0 ? p->inertia : getInertiaModifier();
+    }
+    static void setInertiaModifierForWreck(Math::Vec3 v) {
+        if (wreck::positive(v.x) && wreck::positive(v.y) && wreck::positive(v.z)) wreck::registry<Math::Vec3>().models[simpleObject()].inertia=v;
+    }
+    static float getMassForWreck() {
+        const auto* p=wreck::registry<Math::Vec3>().find(simpleObject());
+        return p && p->mass>=0 ? p->mass : getMass();
+    }
+    static void setMassForWreck(float v) {
+        if (wreck::positive(v)) wreck::registry<Math::Vec3>().models[simpleObject()].mass=v;
+    }
+    static float getDragForWreck() {
+        const auto* p=wreck::registry<Math::Vec3>().find(simpleObject());
+        return p && p->drag>=0 ? p->drag : getDrag();
+    }
+    static void setDragForWreck(float v) {
+        if (wreck::nonnegative(v)) wreck::registry<Math::Vec3>().models[simpleObject()].drag=v;
+    }
+    static float getGravityModifierForWreck() {
+        const auto* p=wreck::registry<Math::Vec3>().find(simpleObject());
+        return p && p->gravity>=0 ? p->gravity : getGravityModifier();
+    }
+    static void setGravityModifierForWreck(float v) {
+        if (wreck::nonnegative(v)) wreck::registry<Math::Vec3>().models[simpleObject()].gravity=v;
+    }
+    static bool getPreserveWreckVelocity() {
+        const auto* p=wreck::registry<Math::Vec3>().find(simpleObject());
+        return p ? p->preserve : false;
+    }
+    static void setPreserveWreckVelocity(bool v) {
+        wreck::registry<Math::Vec3>().models[simpleObject()].preserve=v;
+    }
+    static float getWreckVelocityScale() {
+        const auto* p=wreck::registry<Math::Vec3>().find(simpleObject());
+        return p ? p->linear : 1.f;
+    }
+    static void setWreckVelocityScale(float v) {
+        if (wreck::nonnegative(v)) wreck::registry<Math::Vec3>().models[simpleObject()].linear=v;
+    }
+    static float getWreckAngularVelocityScale() {
+        const auto* p=wreck::registry<Math::Vec3>().find(simpleObject());
+        return p ? p->angular : 1.f;
+    }
+    static void setWreckAngularVelocityScale(float v) {
+        if (wreck::nonnegative(v)) wreck::registry<Math::Vec3>().models[simpleObject()].angular=v;
+    }
+    static bool getWreckInheritEffectVelocity() {
+        const auto* p=wreck::registry<Math::Vec3>().find(simpleObject());
+        return p ? p->inherit : false;
+    }
+    static void setWreckInheritEffectVelocity(bool v) {
+        wreck::registry<Math::Vec3>().models[simpleObject()].inherit=v;
+    }
     static float getMass() { return simpleObject()->m_mass; }
     static void setMass(float value) { simpleObject()->m_mass = value; }
     static float getGravityModifier() { return simpleObject()->m_gravityModifier; }
@@ -1060,6 +1118,31 @@ BF2_CONSOLE_PROPERTY_FN(centerOfCollisionOffset, Vec3,
                         getActiveTemplate(CID_SimpleObjectTemplate) != 0,
                         BaseTemplateConsoleAccess::getCenterOfCollisionOffset(),
                         BaseTemplateConsoleAccess::setCenterOfCollisionOffset, kObjTemplBaseConsoleTag)
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#3
+BF2_CONSOLE_PROPERTY_FN(inertiaModifierForWreck, Vec3, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
+                        BaseTemplateConsoleAccess::getInertiaModifierForWreck(),
+                        BaseTemplateConsoleAccess::setInertiaModifierForWreck, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(massForWreck, float, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
+                        BaseTemplateConsoleAccess::getMassForWreck(),
+                        BaseTemplateConsoleAccess::setMassForWreck, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(dragForWreck, float, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
+                        BaseTemplateConsoleAccess::getDragForWreck(),
+                        BaseTemplateConsoleAccess::setDragForWreck, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(gravityModifierForWreck, float, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
+                        BaseTemplateConsoleAccess::getGravityModifierForWreck(),
+                        BaseTemplateConsoleAccess::setGravityModifierForWreck, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(preserveWreckVelocity, bool, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
+                        BaseTemplateConsoleAccess::getPreserveWreckVelocity(),
+                        BaseTemplateConsoleAccess::setPreserveWreckVelocity, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(wreckVelocityScale, float, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
+                        BaseTemplateConsoleAccess::getWreckVelocityScale(),
+                        BaseTemplateConsoleAccess::setWreckVelocityScale, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(wreckAngularVelocityScale, float, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
+                        BaseTemplateConsoleAccess::getWreckAngularVelocityScale(),
+                        BaseTemplateConsoleAccess::setWreckAngularVelocityScale, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(wreckInheritEffectVelocity, bool, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
+                        BaseTemplateConsoleAccess::getWreckInheritEffectVelocity(),
+                        BaseTemplateConsoleAccess::setWreckInheritEffectVelocity, kObjTemplBaseConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(inertiaModifier, Vec3,
                         getActiveTemplate(CID_SimpleObjectTemplate) != 0,
                         BaseTemplateConsoleAccess::getInertiaModifier(),

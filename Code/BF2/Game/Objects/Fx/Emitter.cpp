@@ -6,6 +6,7 @@
 // Source path is attested by __FILE__; the original TU also contains EmitterTemplate.
 
 #include "Emitter.h"
+#include "../Base/Wreck.h"
 #include "../../../Platform/X87Compat.h"
 #include "../../../Core/RandomSample.h"
 #include "EffectBundle.h"                                   // g_effectsDisabled, add/decNumEmittersPlaying,
@@ -493,6 +494,16 @@ void Emitter::handleUpdate(float deltaTime, unsigned int flags)
     IObject* const root = getRootParent(this);
     if (!root)
         return;
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#3. Honor the emitter opt-in and scale.
+    wreck::Motion<Vec3> inherited={};
+    bool hasInherited=false;
+    if (t->m_addEmitterSpeed) {
+        const auto& effects=wreck::registry<Vec3>().effects;
+        if (!effects.empty()) {
+            auto it=effects.find(root);
+            if (it!=effects.end()) { inherited=it->second; hasInherited=true; }
+        }
+    }
     IPhysicsNode* const rootPhysics = static_cast<IPhysicsNode*>(L::physicsNode(root));   // root +0x44
 
     // 2. the wall-clock end of a one-shot emitter: `test ah, 41h` (> 0 strictly) and
@@ -721,7 +732,12 @@ void Emitter::handleUpdate(float deltaTime, unsigned int flags)
                     position.x -= currentPosition.x;
                     position.y -= currentPosition.y;
                     position.z -= currentPosition.z;
-                    if (t->m_addEmitterSpeed && rootPhysics)                                 // +0x211
+                    if (hasInherited) {
+                        const Vec3 v=inherited.at(node->getAbsolutePosition());
+                        speed.x+=v.x*t->m_emitterSpeedScale;
+                        speed.y+=v.y*t->m_emitterSpeedScale;
+                        speed.z+=v.z*t->m_emitterSpeedScale;
+                    } else if (t->m_addEmitterSpeed && rootPhysics)                           // +0x211
                     {
                         const float scale = t->m_emitterSpeedScale;                          // +0x214
                         const Vec3& tangent = rootPhysics->getTangentSpeed(node->getAbsolutePosition());
@@ -741,7 +757,11 @@ void Emitter::handleUpdate(float deltaTime, unsigned int flags)
                         const float spinUp = sampleDistribution(t->m_rotationalSpeed[1], Rand);
                         const float spinDof = sampleDistribution(t->m_rotationalSpeed[0], Rand);
                         Vec3 spin = { spinDof, spinUp, spinRight };
-                        if (t->m_addEmitterSpeed && rootPhysics)
+                        if (hasInherited) {
+                            spin.x+=inherited.w.x*t->m_emitterSpeedScale;
+                            spin.y+=inherited.w.y*t->m_emitterSpeedScale;
+                            spin.z+=inherited.w.z*t->m_emitterSpeedScale;
+                        } else if (t->m_addEmitterSpeed && rootPhysics)
                         {
                             const float scale = t->m_emitterSpeedScale;
                             const Vec3& rootSpin = rootPhysics->getRotationalSpeed();

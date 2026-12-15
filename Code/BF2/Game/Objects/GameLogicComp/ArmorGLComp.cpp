@@ -6,6 +6,7 @@
 // Source path is attested by __FILE__.
 
 #include "ArmorGLComp.h"
+#include "../Base/Wreck.h"
 #ifdef OPENBF2_INSTRUMENTATION
 #include "../../../../Instrumentation/Hooks.h"
 #include <cstring>
@@ -225,6 +226,7 @@ ArmorGLComp::ArmorGLComp(ArmorGLCompTemplate* objectTemplate)
 // A component with no effects can be destroyed before attachment without reading m_object.
 ArmorGLComp::~ArmorGLComp()
 {
+    wreck::registry<Vec3>().bodies.erase(this); // [CHOSEN, not recovered] Ryan1490/OpenBF2#3
     regen::registry().clocks.erase(this); // [CHOSEN, not recovered] Ryan1490/OpenBF2#2
     StopAllEffects();
     for (std::map<int, std::vector<HandledCollision*>*>::iterator it = m_handledCollisions.begin();
@@ -263,12 +265,39 @@ void* ArmorGLComp::queryInterface(unsigned int iid) const
 
 unsigned int ArmorGLComp::getInterfaceID() const  { return IID_IArmorGLComp; }
 
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#3. Only a mobile root owns the transition.
+namespace {
+IPhysicsNode* mobileBody(IObject* object)
+{
+    if (!object || object->getParent() || !(object->getFlags() & 8u) ||
+        object->getTemplate()->getClassID()==CID_SoldierTemplate) return nullptr;
+    return static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(object));
+}
+const wreck::Policy<Vec3>* wreckPolicy(IObject* object)
+{
+    auto& db=wreck::registry<Vec3>();
+    if (db.models.empty() || !mobileBody(object)) return nullptr;
+    auto* model=const_cast<IObjectTemplate*>(object->getTemplate());
+    return db.find(model->queryImplementation(CID_SimpleObjectTemplate));
+}
+void restoreWreck(ArmorGLComp* armor,IObject* object)
+{
+    auto& db=wreck::registry<Vec3>().bodies;
+    if (db.empty()) return;
+    auto i=db.find(armor);
+    if (i==db.end()) return;
+    if (auto* node=mobileBody(object)) i->second.restore(*node);
+    db.erase(i);
+}
+}
+
 // Attaches the object, starts spawn protection and restores intact geometry/collision.
 // Borrows the template's effect maps, initializes available geometry damage state and resets the strategic holder.
 void ArmorGLComp::init(IObject* object)
 {
     regen::registry().clocks.erase(this);
     m_object = object;
+    restoreWreck(this,object);
 
     const unsigned int tickCount = WorldPref::getTickCount();
     const float protectTicks = 30.0f * *g_armorInvunerableTime;
@@ -1430,6 +1459,11 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
                 return;                                                        // m_sendingMessage stays set
             }
         }
+        // [CHOSEN, not recovered] Ryan1490/OpenBF2#3. Snapshot before changing collision geometry.
+        const auto* policy=wreckPolicy(m_object);
+        const bool configure=policy && policy->modifiesBody();
+        if (configure)
+            wreck::registry<Vec3>().bodies[this].capture(*mobileBody(m_object),*policy);
         getRootParent(m_object)->updateFlags(2048, 0);                         // slot 24
         m_destroyed = true;
         t = m_template;
@@ -1447,6 +1481,13 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
             setUseDestroyedLod(true, false);
         else
             objectManager->postMessage(m_object, static_cast<TemplateMessage>(39), m_template->m_wreckDelay);   // +0xD0
+        if (configure) {
+            auto& bodies=wreck::registry<Vec3>().bodies;
+            auto entry=bodies.find(this);
+            if (entry!=bodies.end()) {
+                if (auto* node=mobileBody(m_object)) entry->second.apply(*node);
+            }
+        }
         onDestroyedObjectAI();
         if (notify && rootIsLive) {
             ARMOR_TRACE(BeforeMessage,101,0,nullptr);
@@ -1514,6 +1555,7 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
         if (m_object->getTemplate()->getClassID() != CID_SoldierTemplate)
         {
             setUseDestroyedLod(false, false);
+            restoreWreck(this,m_object);
             m_destroyed = false;
             m_byte188 = false;
             if (rootIsLive)
@@ -2165,6 +2207,17 @@ void ArmorGLComp::playEffect()
 #endif
                     effect->setAbsoluteTransformation(transform);
                 }
+#if !DEDICATED
+                // [CHOSEN, not recovered] Ryan1490/OpenBF2#3. Snapshot motion without retaining the owner.
+                if (effectTemplate->getClassID()==CID_EffectBundleTemplate) {
+                    const auto* policy=wreckPolicy(m_object);
+                    if (policy && policy->inherit) {
+                        auto* node=mobileBody(m_object);
+                        wreck::registry<Vec3>().effects[effect]={node->getAbsolutePosition(),
+                            node->getPositionalSpeed(),node->getRotationalSpeed()};
+                    }
+                }
+#endif
             }
 #ifdef OPENBF2_INSTRUMENTATION
             const unsigned traceId=obf2diag::armorEnabled()?effect->getObjectId():0;
