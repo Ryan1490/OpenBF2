@@ -54,6 +54,16 @@ Each entry is a heading that names the fix, followed by these fields:
 
 ## Client
 
+### Detonating a projectile without a physics node
+
+- **Retail:** A projectile whose template ends up without `hasCollisionPhysics` has no physics node. When it detonates
+  by its time to live or its trigger radius with `detonation.useMMOnEndEffect 1`, the surface-effect test reads the
+  node's water depth through a null pointer and the game crashes (BF2.exe 0x00618100..0x00618105). An `include` placed
+  after `ObjectTemplate.activeSafe Sound ...` is enough: its physics lines then go to the sound.
+- **OpenBF2:** Such a projectile counts as out of the water. Projectiles with a node are unchanged.
+- **Applies to:** Client and server, all platforms.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp`
+
 ### Shared zipline ride sound detaches from a destroyed container
 
 - **Retail:** `BfSound::getSound(name)` resolves the name to an ID and returns the stored sound

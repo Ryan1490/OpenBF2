@@ -464,10 +464,14 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
                  tick + 10 >= static_cast<unsigned int>(WorldPref::getTickCount()) ? 1 : 0,
                  material ? 1 : 0, node ? 1 : 0);
 
+    // [CHOSEN, not recovered] Retail reads the node unchecked here and crashes on a projectile
+    // without one (docs/retail-fixes.md); such a projectile is never under water.
+    const float underWater = node ? node->getUnderWater() : 0.0f;
+
     // NaN depth passes the effect gate.
     if (m_template->getUseMMOnEndEffect() &&
         tick + 10 >= static_cast<unsigned int>(WorldPref::getTickCount()) &&
-        (material->getHasWaterPhysics() || !(node->getUnderWater() > 0.5f)))
+        (material->getHasWaterPhysics() || !(underWater > 0.5f)))
     {
         Vec3 impactPosition = position;
         Vec3 impactNormal = normal;
@@ -480,7 +484,7 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
         impactDirection.z = -transform.m[10];
 
         // THE splash relocation.
-        if (node->getUnderWater() > 0.0f && m_template->getPlayMaterialEffectAtSurface())
+        if (underWater > 0.0f && m_template->getPlayMaterialEffectAtSurface())
         {
             impactPosition.y = heightmap()->getWaterLevelInWorldCoords(position);
             impactNormal.x = 0.0f;  impactNormal.y = 1.0f;  impactNormal.z = 0.0f;
