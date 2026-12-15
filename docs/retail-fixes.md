@@ -2015,6 +2015,13 @@ for the output limiter and the larger source pool, which are chosen when the Ope
   the start of each one. Single-shot loops with several recordings also change recording. `shot-variation-exact`.
 - **Source:** `Code/BF2/Sound/SoundEngine/OpenALSample.cpp`, `Code/BF2/Sound/SoundEngine/SoundFile.cpp`
 
+### load on the main thread
+
+- **Retail:** The sound update runs inside the 30 Hz simulation step, so one frame in every few carries both.
+- **OpenBF2:** It runs in the next drawn frame, which has no simulation step (`spread-load`). A step that finds one
+  still waiting runs both, so nothing is ever later than one step.
+- **Source:** `Code/BF2/Sound/BfSound.cpp`
+
 ### voices
 
 - **Retail:** A one-shot sound that loses its voice starts again from the top five ticks later, and a sound that waited

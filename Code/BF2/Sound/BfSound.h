@@ -196,6 +196,7 @@ public:
     virtual ~BfSound();
     void init();
     void refreshListener();                                         // [CHOSEN, not recovered] sound rework
+    void runUpdate(int steps);                                      // [CHOSEN, not recovered] sound rework
     // IBfSound primary interface; preserve declaration order.
     virtual void  addRef();                                         // (a shared 8-B body)
     virtual int   getRef();

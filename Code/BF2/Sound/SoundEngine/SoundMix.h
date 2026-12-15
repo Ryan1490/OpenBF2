@@ -57,6 +57,7 @@ enum Property
     ResumeCutSounds,            // a sound that lost its voice goes on where it would be by now
     LateSoundLimit,             // seconds a finite 3D sound may wait for a voice before it is dropped
     ListenerSmooth,             // placement refreshed for every rendered frame
+    SpreadLoad,                 // the 30 Hz update runs in the frame after the simulation step
     SourceWidth,                // scales every category width
     MinVoices,                  // floor under the profile's voice count
     MixDynamic,                 // headroom and ducking
@@ -84,6 +85,7 @@ inline const PropertyDefault* propertyDefaults()
         { "resume-cut-sounds",         1.0f  },
         { "late-sound-limit",          0.3f  },
         { "listener-smooth",           1.0f  },
+        { "spread-load",               1.0f  },
         { "source-width",              1.0f  },
         { "min-voices",                128.0f },
         { "mix-dynamic",               1.0f  },
