@@ -4,6 +4,7 @@
 // have been read in both shipped ports.
 
 #include "Engine.h"
+#include "../GameLogicComp/FunctionalDamage.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
 #include <typeinfo>
 #include "../../../Physics/EngineArithmetic.h"
 #include "../../../Physics/ResponseArithmetic.h"
@@ -266,6 +267,10 @@ void Engine::handleUpdate(float dt, unsigned int flags)
         xRotationRatio = m_currentRotation.x / m_template->m_maxRotation.x;
 #endif
 
+    const float engineOutput=functional::drive(this);
+    if (engineOutput==0 && std::fabs(m_rotationInput.z)>.01f)
+        functional::failedAttempt(this,functional::factor(this,functional::Motor)==0?functional::Motor:functional::Transmission);
+    xRotationRatio *= functional::factor(this,functional::Steering)*engineOutput;
     if ((flags & 4u) == 0 && m_soundInput > 0.0f)
     {
 #if DEDICATED && !defined(_MSC_VER)
@@ -556,7 +561,8 @@ void Engine::updatePhysics(float dt)
             skipPropulsion = true;
         }
 
-        if (!skipPropulsion)
+        const float output=functional::drive(this);
+        if (!skipPropulsion && output>0)
         {
             if ((engineType & 0x20) != 0)
             {
@@ -608,6 +614,7 @@ void Engine::updatePhysics(float dt)
                         forceScalar += m_template->m_spinWhenNoEngineInAir * sidewaysSpeed;
                 }
 
+                forceScalar *= output;
                 if (m_template->getPureRotational())
                 {
                     Vec3 force = scaled(forward, forceScalar * 0.5f);
@@ -710,6 +717,7 @@ void Engine::updatePhysics(float dt)
                 IPlayerControlObject* const pco = findParentPlayerControlObject(this);
                 if (pco && pco->getIsSprinting())
                     force = scaled(force, pco->getSprintFactor());
+                if (output<1) force=scaled(force,output);
                 physicsNode->addAccelerationAtAbsolutePosition(enginePosition, force);
             }
         }

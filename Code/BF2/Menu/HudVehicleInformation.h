@@ -162,6 +162,9 @@ private:
     int m_crossHairMode; // +2A0
     float m_field2a4, m_field2a8;
     bool m_field2ac;
+    float m_vehicleEngineHealth, m_vehicleRotationHealth, m_vehicleElevationHealth;
+    int m_vehicleEngineState, m_vehicleRotationState, m_vehicleElevationState;
+    bool m_vehicleFunctionalDamage;
     static char s_emptyString; // PE A1DF82, BSS zero byte, address sentinel
     static wchar_t s_emptyWideString; // PE A1DF80, BSS zero word
 };

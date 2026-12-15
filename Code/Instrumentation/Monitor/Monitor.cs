@@ -78,7 +78,7 @@ sealed class History {
                 Frame=view.ReadUInt32(offset+16), Kind=view.ReadUInt32(offset+20),
                 Value=view.ReadSingle(offset+24), Flags=view.ReadUInt32(offset+28)
             };
-            bool detail=(r.Kind>=14 && r.Kind<=26) || r.Kind==31 || r.Kind==32;
+            bool detail=(r.Kind>=14 && r.Kind<=26) || r.Kind==31 || r.Kind==32 || r.Kind==33;
             bool valid=true;
             bool watch=r.Kind>=27 && r.Kind<=30;
             if(watch) {
@@ -93,6 +93,7 @@ sealed class History {
                 r.Detail=new float[16];
                 view.ReadArray(offset+32,r.Detail,0,16);
                 foreach(float v in r.Detail) if(float.IsNaN(v) || float.IsInfinity(v)) valid=false;
+                if(r.Kind==33 && ((Config.Mask&1024)==0 || r.Value<0 || r.Value>=7 || r.Value!=Math.Truncate(r.Value))) valid=false;
                 if(r.Kind==32 && ((Config.Mask&1024)==0 || r.Value<0 || r.Value>=MotionPhases.Length || r.Value!=Math.Truncate(r.Value))) valid=false;
                 if(r.Kind==31 && ((Config.Mask&1024)==0 || r.Value<0 || r.Value>=ArmorEvents.Length || r.Value!=Math.Truncate(r.Value))) valid=false;
                 if(r.Kind==21 && (r.Value<1 || r.Value>3 || r.Value!=Math.Truncate(r.Value))) valid=false;
@@ -207,6 +208,8 @@ sealed class History {
         var events=new StringBuilder();
         var values=new StringBuilder("t,f,variable,value,initial\n");
         foreach(Row value in priorValues.Values) WriteValue(values,value,Math.Max(0,since),true);
+        var functional=new StringBuilder("t,f,object_id,system,hull,health,previous_stage,stage,factor,disabled_s,tick,ai_policy,remaining_s,sound_handles,effect_ids\n");
+        string[] systems={"Engine","Rotation","Elevation","Steering","Transmission","Aero","Electric"};
         int motionRows=0;
         var motion=new StringBuilder("t,f,object_id,phase,vx,vy,vz,ax,ay,az,fx,fy,fz,ix,iy,iz,contact,dt,damping,tick\n");
         int armorRows=0;
@@ -241,6 +244,13 @@ sealed class History {
         foreach(Row r in rows) {
             if(r.T<since) continue;
             if(r.Kind>=28 && r.Kind<=30) { WriteValue(values,r,r.T,false); continue; }
+            if(r.Kind==33) {
+                functional.Append(Number(r.T)).Append(',').Append(r.Frame).Append(',').Append(r.Flags)
+                    .Append(',').Append(systems[(int)r.Value]);
+                for(int i=0;i<11;i++) functional.Append(',').Append(Number(r.Detail[i]));
+                functional.AppendLine();
+                continue;
+            }
             if(r.Kind==32) {
                 motion.Append(Number(r.T)).Append(',').Append(r.Frame).Append(',').Append(r.Flags)
                     .Append(',').Append(MotionPhases[(int)r.Value]);
@@ -341,6 +351,7 @@ sealed class History {
             if((Config.Mask&1024)!=0) {
                 Write(z,"armor.csv",armor.ToString());
                 Write(z,"motion.csv",motion.ToString());
+                Write(z,"functional_damage.csv",functional.ToString());
             }
             if(Config.Frames) Write(z,"frames.csv",frames.ToString());
             if(botRows>0) Write(z,"bots.csv",bots.ToString());

@@ -53,7 +53,8 @@
     }
     if (greater(force,wide(200))) force=wide(200);
     if (less(force,wide(-200))) force=wide(-200);
-    const Real along=-force,zero=wide(0);
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
+    const Real along=mul(-force,wide(functional::factor(m_object,functional::Aero))),zero=wide(0);
     const auto forceLane=[&](int i) { return store(add(add(mul(wide(m_matrix.m[4+i]),along),
         mul(wide(m_matrix.m[i]),zero)),mul(wide(m_matrix.m[8+i]),zero))); };
     const Vec3 acceleration{forceLane(0),forceLane(1),

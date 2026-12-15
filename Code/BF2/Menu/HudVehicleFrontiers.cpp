@@ -10,6 +10,7 @@
 #include "HudVehicleInformation.h"
 #if !DEDICATED
 #include "HudVehiclePostProcessing.h"
+#include "../Game/Objects/GameLogicComp/FunctionalDamage.h"
 #include "Bf2MenuMapNode.h"                  // the zoom arm reads four private members
 #include "BF2HudManager.h"                   // getPlayerVehicleType (+0x74), getMessages (+0x25C), setMode (+0x1DC)
 #include "HudInformationAdapter.h"    // getFloat (+0x24) - updateLayout's menu dim
@@ -379,6 +380,15 @@ void HudVehicleInformation::updateVehicleArmor(world::IObject* vehicle)
 {
     if (vehicle)
     {
+        // [CHOSEN, not recovered] Ryan1490/OpenBF2#4 exposes the runtime subsystem state to the HUD.
+        m_vehicleEngineHealth = world::functional::health(vehicle, world::functional::Motor);
+        m_vehicleEngineState = world::functional::stage(vehicle, world::functional::Motor);
+        m_vehicleRotationHealth = world::functional::health(vehicle, world::functional::Rotation);
+        m_vehicleRotationState = world::functional::stage(vehicle, world::functional::Rotation);
+        m_vehicleElevationHealth = world::functional::health(vehicle, world::functional::Elevation);
+        m_vehicleElevationState = world::functional::stage(vehicle, world::functional::Elevation);
+        m_vehicleFunctionalDamage = world::functional::stage(vehicle, -1) > 0;
+
         if (m_vehicleArmorShow && vehicle->m_armorComponent)            // +0x250 / +0x3C
         {
             world::IArmorGLComp* const armor =

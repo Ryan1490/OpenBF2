@@ -109,6 +109,10 @@ bool motionDue(unsigned owner, unsigned tick) noexcept
     return armorEnabled() && tag && (tag>>32)==owner &&
            tick-static_cast<unsigned>(tag)<=3u;
 }
+void functionalDamage(unsigned owner,int system,const Visibility& sample) noexcept
+{
+    if (armorEnabled()) publish(33,static_cast<float>(system),owner,&sample);
+}
 void motion(unsigned owner, MotionPhase phase, const Visibility& data) noexcept
 {
     if (armorEnabled()) publish(32,static_cast<float>(phase),owner,&data);

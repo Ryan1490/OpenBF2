@@ -167,10 +167,7 @@ protected:
     // layout, from the constructor. ELF offsets; see the note above.
     /* +0x04 */ int                  m_refCount;             // ctor 1
     /* +0x08 */ ArmorGLCompTemplate* m_template;
-    /* +0x0C */ IObject*             m_object;               // NOT written by the ctor - setObject
-                                                             // (via Object::setComponent) and init
-                                                             // both store it. Uninitialised until then,
-                                                             // as shipped.
+    /* +0x0C */ IObject*             m_object;               // [CHOSEN, not recovered] #4. Null before attachment.
     /* +0x10 */ float m_hitPoints;                           // ctor <- template hitPoints. Negative ==
                                                              // wreck health, floored at -wreckHitPoints
     /* +0x14 */ bool  m_sendingMessage;                      // 0 - see the header note; a re-entrancy guard

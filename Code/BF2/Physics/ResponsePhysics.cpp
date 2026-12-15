@@ -2,6 +2,7 @@
 // [INFERRED] Source path.
 
 #include "ResponsePhysics.h"
+#include "../Game/Objects/GameLogicComp/FunctionalDamage.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
 #include "MomentArithmetic.h"
 #include "ResponseArithmetic.h"
 #include "VehicleFrictionArithmetic.h"
@@ -2617,6 +2618,8 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
                 force.y = bf2x87::store(bf2x87::mul(bf2x87::mul(forward.y, rpm), k));
                 force.z = bf2x87::store(bf2x87::mul(k, bf2x87::mul(rpm, forward.z)));
 #endif
+                const float driveFactorFD=functional::drive(engine);
+                force.x*=driveFactorFD; force.y*=driveFactorFD; force.z*=driveFactorFD;
             }
             Vec3 alongForward;
             {
@@ -2941,12 +2944,13 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
         const EngineTemplate* const engineTemplate = engine->m_template;   // +0x1B0
 #if !DEDICATED || defined(_WIN32)
         // BF2.exe 6E4FB2..6E4FE0 / dedicated PE 699AA2..699AD0.
-        const float driveTorque = store(mul(mul(mul(bf2x87::engineRegister(engine->getCurrentTorque()), gearRatio),
+        float driveTorque = store(mul(mul(mul(bf2x87::engineRegister(engine->getCurrentTorque()), gearRatio),
                                                    engineTemplate->m_differential), 1.75f));
 #else
         const float driveFactor = store(mul(mul(3.5f, engineTemplate->m_differential), gearRatio));
-        const float driveTorque = store(mul(mul(bf2x87::engineRegister(engine->getCurrentTorque()), driveFactor), 0.5f));
+        float driveTorque = store(mul(mul(bf2x87::engineRegister(engine->getCurrentTorque()), driveFactor), 0.5f));
 #endif
+        driveTorque*=functional::drive(engine);
         const float spin = wheel->m_wheelSpin;                            // +0x250
         float slopeMod = engineTemplate->m_newCar2SlopeTorqueMod;         // +0x644
         if (engine->m_gear == 1)

@@ -18,6 +18,9 @@ int main(int argc, char** argv)
     sample.data[3]=42; sample.data[4]=512; sample.data[5]=85;
     sample.data[15]=77;
     obf2diag::armor(123,obf2diag::BeforeWreck,sample);
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Synthetic chassis in critical state.
+    obf2diag::Visibility functional={{.3f,.3f,1,2,.5f,0,77,1,15,1,0},{}};
+    obf2diag::functionalDamage(123,0,functional);
     if (obf2diag::motionDue(123,77)!=obf2diag::armorEnabled() ||
         obf2diag::motionDue(123,80)!=obf2diag::armorEnabled() ||
         obf2diag::motionDue(123,81) || obf2diag::motionDue(379,77)) return 3;

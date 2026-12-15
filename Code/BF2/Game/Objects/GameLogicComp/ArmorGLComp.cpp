@@ -65,6 +65,8 @@
 #include "../../Main/Game.h"                             // isDedicated() - playEffectAllowed (BF2.exe 0x440510)
 #include "../Fx/EffectBundle.h"                          // overRideTimeToLive - playEffect (BF2.exe 0x642660)
 
+#include "FunctionalRuntime.inl"
+
 namespace dice {
 namespace hfe {
 
@@ -163,10 +165,11 @@ void geometrySetPartTransform(void* geometry, const Mat4* transform, int part)
 }
 
 // Initializes armor from its template and caches getStatus after the hit-point/template stores.
-// Leaves m_object and unused ring/effect slots uninitialized; attach/init must precede their use.
+// Leaves unused ring/effect slots uninitialized; attach/init must precede their use.
 ArmorGLComp::ArmorGLComp(ArmorGLCompTemplate* objectTemplate)
     : m_refCount(1)
     , m_template(objectTemplate)
+    , m_object(nullptr) // [CHOSEN, not recovered] #4. Safe cleanup before attachment.
     , m_hitPoints(objectTemplate->m_hitPoints)          // template +0xA4
     , m_sendingMessage(false)
     , m_destroyed(false)
@@ -228,6 +231,7 @@ ArmorGLComp::ArmorGLComp(ArmorGLCompTemplate* objectTemplate)
 ArmorGLComp::~ArmorGLComp()
 {
     wreck::registry<Vec3>().bodies.erase(static_cast<IObjectComponent*>(this)); // [CHOSEN, not recovered] Ryan1490/OpenBF2#3
+    functional::clear(m_object);
     regen::registry().clocks.erase(this); // [CHOSEN, not recovered] Ryan1490/OpenBF2#2
     StopAllEffects();
     for (std::map<int, std::vector<HandledCollision*>*>::iterator it = m_handledCollisions.begin();
@@ -296,6 +300,7 @@ void restoreWreck(ArmorGLComp* armor,IObject* object)
 // Borrows the template's effect maps, initializes available geometry damage state and resets the strategic holder.
 void ArmorGLComp::init(IObject* object)
 {
+    functional::clear(m_object);
     regen::registry().clocks.erase(this);
     m_object = object;
     restoreWreck(this,object);
@@ -434,6 +439,7 @@ float regenerationStep(ArmorGLComp* armor,ArmorGLCompTemplate* t,IObject* object
 // Pending destruction is handled first and ends the tick. Ring expiry carries overshoot into the next entry.
 void ArmorGLComp::handleUpdate(float deltaTime)
 {
+    functional::update(m_object,m_template,m_hitPoints,m_template->m_maxHitPoints,deltaTime);
     if (m_pendingDestroy)
     {
         playEffect();
@@ -476,7 +482,12 @@ void ArmorGLComp::handleUpdate(float deltaTime)
         if (!m_pendingDestroy && !m_destroyed && m_hitPoints>0 && m_hitPoints<m_template->m_maxHitPoints) {
             const float gain=regenerationStep(this,m_template,m_object,m_hitPoints,deltaTime,
                                                m_template->m_maxHitPoints,m_template->m_criticalDamage);
-            if (gain>0) setHitPoints(m_hitPoints+gain);
+            if (gain>0) {
+                const auto* previous=functional::regenerating;
+                functional::regenerating=this;
+                setHitPoints(m_hitPoints+gain);
+                functional::regenerating=previous;
+            }
         }
     }
 
@@ -1099,6 +1110,7 @@ void ArmorGLComp::StopAllEffects()
 // Restores full-health state, clears damage history and rearms spawn protection.
 void ArmorGLComp::reset()
 {
+    functional::clear(m_object);
     regen::registry().clocks.erase(this);
     m_lastHitPlayer = WeakPtr<IPlayer>();
     m_lastHitMaterialIndex = -1;
@@ -1414,6 +1426,7 @@ void ArmorGLComp::_setHitPoints(float hitPoints)
     else if (current!=m_hitPoints && (current>0 || current-m_hitPoints>=1.f ||
              m_hitPoints<=-t->m_wreckHitPoints)) { ARMOR_TRACE(HealthChange,101,0,nullptr); }
 #endif
+    functional::update(m_object,m_template,m_hitPoints,t->m_maxHitPoints,0,functional::regenerating==this);
     updateStatus(m_hitPoints, true);
 #ifdef OPENBF2_INSTRUMENTATION
     if (crossing) { ARMOR_TRACE(AfterWreck,101,0,nullptr); }

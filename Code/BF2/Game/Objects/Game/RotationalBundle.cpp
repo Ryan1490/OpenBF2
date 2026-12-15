@@ -1,6 +1,7 @@
 // Rotational-bundle input, motion, and lifecycle.
 
 #include "RotationalBundle.h"
+#include "../GameLogicComp/FunctionalDamage.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
 #include "../../../Platform/X87Compat.h"
 #include "../../../Physics/RotationSoundArithmetic.h"
 #include "../../../Physics/RotationAxisArithmetic.h"
@@ -822,8 +823,29 @@ void RotationalBundle::handleUpdate(float deltaTime, unsigned int flags)
     const Vec3 before = m_currentRotation;
     cancelParentRotation(t);                                       // [CHOSEN] AIX, after `before`
 
-    if (t->m_maxSpeed.x != 0.0f) calculateAndClipAngle(t, 0, deltaTime);
-    if (t->m_maxSpeed.y != 0.0f) calculateAndClipAngle(t, 1, deltaTime);
+    // Scale actual travel, including direct mouse input. Never accumulate an
+    // input backlog while blocked. Preserve the shortest arc at a wrap.
+    auto moveAxis=[&](int axis,int system) {
+        if (axisOf(t->m_maxSpeed,axis)==0) return;
+        const float k=functional::factor(this,system);
+        if (k==1) { calculateAndClipAngle(t,axis,deltaTime); return; }
+        float& angle=axisOf(m_currentRotation,axis);
+        const float start=axisOf(before,axis);
+        if (k==0) {
+            if (axisOf(m_rotationInput,axis)!=0) functional::failedAttempt(this,system);
+            angle=start;
+            axisOf(m_currentRotationalSpeed,axis)=0;
+            axisOf(m_excessInput,axis)=0;
+            return;
+        }
+        calculateAndClipAngle(t,axis,deltaTime);
+        float change=angle-start;
+        if (axisOf(t->m_minRotation,axis)==0 && axisOf(t->m_maxRotation,axis)==0)
+            change=std::remainder(change,360.f);
+        angle=start+change*k;
+    };
+    moveAxis(0,functional::Rotation);
+    moveAxis(1,functional::Elevation);
     if (t->m_maxSpeed.z != 0.0f) calculateAndClipAngle(t, 2, deltaTime);
 
     if (t->m_automaticYawStabilization)                             // template +0x1EC

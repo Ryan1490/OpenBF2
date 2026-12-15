@@ -29,6 +29,7 @@
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
+#include "../AIUtils/FunctionalMobility.h"
 #include "../AIStrategic/SAI.h"
 #include "../AIStrategicEntity/AIStrategicArea.h"
 #include "../AIStrategicEntity/AIStrategicObjectManager.h"
@@ -669,6 +670,30 @@ float calculateVehicleUrgency(Bot* bot, Information* vehicle, const float* stren
     if (!(bail <= health) && !vehicle->isOfType(ITSoldier))
         return 0.0f;
     urgency = urgency * health;
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Let the engine's remaining delay expire
+    // before functional damage changes vehicle choice. An airborne aircraft keeps its
+    // current urgency so mobility damage alone cannot make its occupants bail in flight.
+    float mobilityTimeout = -1.0f, control=1.0f;
+    Information* mobilityObject = vehicle;
+    if (!vehicle->isPrimary())
+    {
+        Information* primary = informationManager->getInformation(vehicle->getPrimaryObject(side));
+        if (primary)
+            mobilityObject = primary;
+    }
+    float mobility = mobilityObject->getAIObject()
+        ? functional_mobility::query(static_cast<int>(mobilityObject->getObjectId()), mobilityTimeout,&control) : -1.f;
+    if (mobility < 0.0f && control==1 && mobilityObject != vehicle && vehicle->getAIObject())
+        mobility = functional_mobility::query(static_cast<int>(vehicle->getObjectId()), mobilityTimeout);
+    const IPIPhysical* const mobilityPhysical = mobilityObject->getPhysical();
+    const bool airborneAircraft = mobilityObject->isOfType(ITAir) && mobilityPhysical
+                                  && mobilityPhysical->isInAir();
+    if (!airborneAircraft && fire+move>0.01f && (control<1 || mobility>=0)) {
+        // Preserve the use of a mobile chassis when only its controls fail.
+        const float travel=mobility>=0 && mobilityTimeout==0?mobility:1.f;
+        const float weighted=(move*travel+fire*control)/(fire+move);
+        if (weighted<1) urgency*=weighted>0?weighted:0.f;
+    }
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     if (vehicle->getSide() == side)
     {
