@@ -26,7 +26,7 @@ public:
     ~TimedSound();
 
     // Plays the template's sound `name` once from `skip` seconds into its file, whatever its loop
-    // count says. False when the template has no such sound.
+    // count says. False when the template has no such sound or the engine does not play it.
     bool start(const world::SimpleObjectTemplate* owner, const char* name, world::IObject* object,
                const Vec3& position, float skip);
     void place(const Vec3& position);

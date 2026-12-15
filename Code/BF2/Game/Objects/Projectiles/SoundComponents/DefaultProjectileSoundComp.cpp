@@ -3,6 +3,8 @@
 #include "DefaultProjectileSoundComp.h"
 
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <sstream>
 #include <string>
 
@@ -54,6 +56,7 @@ DefaultProjectileSoundComp::DefaultProjectileSoundComp(
     m_untilImpact = -1.0f;
     m_untilPrediction = 0.0f;
     m_decided = m_loopStarted = m_loopLeaves = false;
+    m_trace = Trace();
 #endif
 }
 
@@ -110,6 +113,11 @@ void DefaultProjectileSoundComp::updateComponent(float dt, unsigned int)
         return;
     const Vec3 velocity = node->getPositionalSpeed();
     const Vec3 position = m_initObject->getAbsolutePosition();
+    m_trace.age += dt;
+    if (m_incoming.isPlaying())
+        m_trace.heard += dt;
+    if (m_sound && m_sound->isPlaying())
+        m_trace.loopHeard = true;
 
     if (timing.incomingPeak > 0.0f)
     {
@@ -131,6 +139,9 @@ void DefaultProjectileSoundComp::updateComponent(float dt, unsigned int)
             if (!m_decided && !predictImpact(m_initObject, static_cast<GenericProjectile*>(m_initObject)->getLauncherVehicle(),
                                velocity, gravity, m_untilImpact, m_impact))
                 m_untilImpact = -1.0f;
+            ++m_trace.predictions;
+            if (!m_decided && m_untilImpact < 0.0f)
+                ++m_trace.misses;
         }
         if (!m_decided && m_untilImpact >= 0.0f && heard)
         {
@@ -140,14 +151,23 @@ void DefaultProjectileSoundComp::updateComponent(float dt, unsigned int)
             const float distance = std::sqrt(source.x * source.x + source.y * source.y + source.z * source.z);
             const float wait = approach::startsIn(m_untilImpact, timing.incomingPeak, blastDelay(distance),
                                                   soundDelay(distance));
-            // Asked again until the impact: the listener may come close in the meantime.
+            if (m_trace.closest <= 0.0f || distance < m_trace.closest)
+                m_trace.closest = distance;
+            // Asked again until the impact: the listener may come close in the meantime, or the sound
+            // engine have no voice for it at first.
             if (distance <= timing.incomingRadius && approach::startsNow(wait, timing.incomingPeak))
             {
                 const SimpleObjectTemplate* const owner = static_cast<const SimpleObjectTemplate*>(
                     object_detail::LayoutAccess::objectTemplate(m_initObject));
-                m_decided = true;
-                if (m_incoming.start(owner, "Incoming", m_initObject, from, -wait))
+                m_decided = m_incoming.start(owner, "Incoming", m_initObject, from, -wait);
+                if (m_decided)
+                {
                     m_loopLeaves = timing.loopFadeOut > 0.0f;
+                    m_trace.startDistance = distance;
+                    m_trace.startWait     = wait;
+                }
+                else
+                    ++m_trace.refused;
             }
         }
     }
@@ -198,6 +218,23 @@ void DefaultProjectileSoundComp::startLoop()
 }
 #endif
 
+#if !DEDICATED
+void DefaultProjectileSoundComp::writeTrace() const
+{
+    static std::FILE* const log = std::getenv("BF2_SOUND_LOG") ? std::fopen("SoundTimed.log", "w") : 0;
+    if (!log || !m_initObject)
+        return;
+    const DefaultProjectileSoundCompTemplate::Timing& timing = m_template->timing;
+    std::fprintf(log, "%s flight=%.1f predictions=%d misses=%d closest=%.0f/%.0f rides=%d incoming=%s at=%.0fm "
+                 "skip=%.1f refused=%d heard=%.1fs loop=%s\n",
+                 m_initObject->getTemplate()->getName().c_str(), m_trace.age, m_trace.predictions, m_trace.misses,
+                 m_trace.closest, timing.incomingRadius, m_listenerRides ? 1 : 0, m_decided ? "started" : "no",
+                 m_trace.startDistance, -m_trace.startWait, m_trace.refused, m_trace.heard,
+                 !m_sound ? "none" : m_trace.loopHeard ? "played" : m_loopStarted ? "refused" : "no");
+    std::fflush(log);
+}
+#endif
+
 // initSoundComp - 0x8292520, 158 B. THE whole class, really: fetch the "Looping" sound off the
 // projectile's own template and bind it to the projectile's ISoundNode face.
 // THE owner passed TO createSoundFromTemplate IS m_initObject - the projectile - and so is the
@@ -230,6 +267,7 @@ void DefaultProjectileSoundComp::activate()
         m_untilPrediction = 0.0f;
         m_decided = m_loopStarted = m_loopLeaves = false;
         m_offsetKnown = m_listenerRides = false;
+        m_trace = Trace();
         if (m_sound && !m_template->timing.loopOnDescent)
             startLoop();
         return;
@@ -242,6 +280,8 @@ void DefaultProjectileSoundComp::activate()
 void DefaultProjectileSoundComp::reset()
 {
 #if !DEDICATED
+    if (m_template->timing.used())
+        writeTrace();
     m_incoming.letGo();                 // its last tenths of a second sound where the shell landed
 #endif
     if (m_sound)

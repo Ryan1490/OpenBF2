@@ -13,6 +13,7 @@
 #include "VehicleUrgencyCalculator.h"
 #include "WaterRules.h"
 #include "BoatUse.h"
+#include "../AIBotBehaviourPattern/DepartureWait.h"   // [CHOSEN, not recovered] docs/retail-fixes.md: Drivers wait for passengers
 #include "../AIBot/AutoControllerLog.h"   // [CHOSEN] boat diagnostics
 
 #include "UrgeCurve.h"
@@ -462,6 +463,7 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
     if (isAir)
     {
         water::boatMemory(botId).walk();
+        departure::departureOf(botId).walk();
         if (!swims)
             crossing = water::crossingAhead(bot, pos);
     }

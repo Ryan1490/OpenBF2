@@ -4,6 +4,7 @@
 // the 64-bit masks), allocation order and the waypoint fields each arm reads.
 
 #include "BBPGotoWaypointsBoat.h"
+#include "DepartureWait.h"   // [CHOSEN, not recovered] docs/retail-fixes.md: Drivers wait for passengers
 
 #include "../../../../IO/Input/Input.h"
 #include "../../../../Math/Vec3.h"
@@ -151,7 +152,7 @@ BotScript* BBPGotoWaypointBoat::createPlan(Bot* bot)
         BAPAMoveToObjectFinding* const move = checkPointer(new BAPAMoveToObjectFinding(
             bot, closeTo->m_target, distance, speed, speed, never, controls, m_patternId,
             checkPointer(new BAPConObjectMoved(closeTo->m_target, radius)), 0.0f, -1));
-        BAPIWMoveTo* const plan = checkPointer(new BAPIWMoveTo(goal, move, m_patternId));
+        BAPIWMoveTo* const plan = checkPointer(new BAPIWMoveTo(goal, departure::afterWait(bot, move, m_patternId), m_patternId));
         plan->setParent(this);
         return plan;
     }
@@ -175,10 +176,10 @@ BotScript* BBPGotoWaypointBoat::createPlan(Bot* bot)
             BAPCombinerParallel* const both = checkPointer(new BAPCombinerParallel(m_patternId, false, -1, false));
             both->addStatement(move);
             both->addStatement(look);
-            plan = checkPointer(new BAPIWMoveTo(goal, both, m_patternId));
+            plan = checkPointer(new BAPIWMoveTo(goal, departure::afterWait(bot, both, m_patternId), m_patternId));
         }
         else
-            plan = checkPointer(new BAPIWMoveTo(goal, move, m_patternId));
+            plan = checkPointer(new BAPIWMoveTo(goal, departure::afterWait(bot, move, m_patternId), m_patternId));
         plan->setParent(this);
         return plan;
     }
@@ -205,7 +206,7 @@ BotScript* BBPGotoWaypointBoat::createPlan(Bot* bot)
             both->addStatement(newLookAhead(bot, self, m_patternId));
         steps->addStatement(both);
         steps->addStatement(checkPointer(new BAPAResetControls(true, true, true, m_patternId)));
-        BAPIWMoveTo* const plan = checkPointer(new BAPIWMoveTo(goal, steps, m_patternId));
+        BAPIWMoveTo* const plan = checkPointer(new BAPIWMoveTo(goal, departure::afterWait(bot, steps, m_patternId), m_patternId));
         plan->setParent(this);
         return plan;
     }
@@ -264,10 +265,10 @@ BotScript* BBPGotoWaypointBoat::createPlan(Bot* bot)
             BAPCombinerParallel* const both = checkPointer(new BAPCombinerParallel(m_patternId, false, -1, false));
             both->addStatement(move);
             both->addStatement(look);
-            plan = checkPointer(new BAPIWMoveTo(goal, both, m_patternId));
+            plan = checkPointer(new BAPIWMoveTo(goal, departure::afterWait(bot, both, m_patternId), m_patternId));
         }
         else
-            plan = checkPointer(new BAPIWMoveTo(goal, move, m_patternId));
+            plan = checkPointer(new BAPIWMoveTo(goal, departure::afterWait(bot, move, m_patternId), m_patternId));
         plan->setParent(this);
         return plan;
     }

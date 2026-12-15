@@ -2167,7 +2167,8 @@ for the output limiter and the larger source pool, which are chosen when the Ope
     listener) and `flybyCooldown` (8 s). Not for the vehicle the listener sits in. A
     vehicle that turns off, stops or brakes before it passes fades the sound out in 0.4 s.
 - **Compatibility** Client only, nothing on the network. Retail reports the commands as unknown.
-  The arc ignores drag. Test `Code/Tests/approach_timing.cpp`.
+  The arc ignores drag. Test `Code/Tests/approach_timing.cpp`. With `BF2_SOUND_LOG=1`, `SoundTimed.log` has a line
+  per shell: impacts predicted, nearest distance, whether `Incoming` and `Looping` were played.
 
 ### Streamed recordings are decoded once
 
@@ -2222,10 +2223,31 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   `Ground`. A bot on foot takes one when the straight line to its squad's area has at least 80 m of water deeper than
   1.1 m, and these are at least a third of the line; the boat then counts five times as much as another vehicle, and
   one under way is left alone. Otherwise it keeps off boats unless called. With such a crossing ahead a bot that just
-  boarded stays 20 s in a boat that touches the ground. It does not board the boat it left again for two minutes.
+  boarded stays 45 s in a boat that touches the ground. It does not board the boat it left again for two minutes.
   `AutoController.log` has a `boat:` line per bot on foot with a crossing ahead and boat in reach, every 10 s at most,
   with the reason when the boat was refused.
 - **Compatibility** Server side, no network change. Test `Code/Tests/water_rules.cpp`.
+
+### Drivers wait for passengers
+
+- **Retail** A bot that takes the driver's seat leaves at once, also when its squad is a few metres behind. BF2142 has
+  a condition for this (`AIDLL.dll` 1.51, `0x100D1CB0`, "Wait For Passengers"), used by its aircraft plan only: up to
+  10 s on the ground while a seat is free and a teammate is within 75 m.
+- **Change** The same wait, on land, on water and in the air. A bot at the controls of a vehicle with a free seat holds
+  still for 10 s after boarding while a human of its side on foot, or a bot of its squad or one that heads for this
+  vehicle, is within 75 m; and for 30 s at most as long as the nearest one keeps coming closer (2 m every 4 s). It
+  leaves at once when the vehicle is full, under fire, or nobody comes, and waits once per boarding.
+  `AutoController.log` has a `wait:` line when it leaves.
+- **Compatibility** Server side, no network change. Test `Code/Tests/departure_rules.cpp`.
+
+### A reused vehicle gets its own physics back
+
+- **Cause** Not a retail defect: the object cache keeps the body of a removed vehicle for the next one of its template
+  and drops its armor component. The optional wreck physics (`ObjectTemplate.inertiaModifierForWreck`, `dragForWreck`,
+  ...) forgot the intact values with that component, so a vehicle that came back kept its wreck's inertia and drag:
+  a jet with 0.4 and 2 turned five times as slowly.
+- **Change** `ArmorGLComp::destroy` restores the intact values before the component goes.
+- **Compatibility** Only templates that use the `...ForWreck` settings.
 
 ### Obstruction rays are shared
 

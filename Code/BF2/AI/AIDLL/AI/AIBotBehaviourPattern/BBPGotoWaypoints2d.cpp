@@ -5,6 +5,7 @@
 // static init: ELF 0x27F440 (__tcf_0 0x27F4A0, _GLOBAL__I 0x27F4D0): the <iostream> guard object only.
 
 #include "BBPGotoWaypoints2d.h"
+#include "DepartureWait.h"   // [CHOSEN, not recovered] docs/retail-fixes.md: Drivers wait for passengers
 
 #include "../AIBot/BotMain.h"
 #include "../AIBot/SquadMember.h"
@@ -86,7 +87,7 @@ BotScript* finishRoute(Bot* bot, BAPCombinerSerial* serial, const Vec3& goal, in
 {
     BAPCombinerParallel* const parallel = checkPointer(new BAPCombinerParallel(patternId, true, -1, false));
     parallel->addStatement(new BAPAUseFlareOnMissileLock(bot, 0x800000000000ULL, patternId));
-    parallel->addStatement(serial);
+    parallel->addStatement(departure::afterWait(bot, serial, patternId));   // [CHOSEN, not recovered] docs/retail-fixes.md: Drivers wait for passengers
     BAPIWMoveTo* const root = checkPointer(new BAPIWMoveTo(goal, parallel, patternId));
     root->setParent(owner);   // +0x04 (BotScript::mpOwner)
     return root;

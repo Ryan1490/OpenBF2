@@ -62,6 +62,15 @@ private:
     bool           m_decided;           // Incoming was started
     bool           m_loopStarted;
     bool           m_loopLeaves;
+    // What happened to this shell's sounds, one line in SoundTimed.log with BF2_SOUND_LOG=1.
+    struct Trace
+    {
+        float age, closest, startDistance, startWait, heard;
+        int   predictions, misses, refused;
+        bool  loopHeard;
+    };
+    Trace          m_trace;
+    void writeTrace() const;
 #endif
 };
 

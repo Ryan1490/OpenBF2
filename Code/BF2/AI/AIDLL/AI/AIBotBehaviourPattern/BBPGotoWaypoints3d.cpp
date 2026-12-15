@@ -7,6 +7,7 @@
 #include <iostream>
 
 #include "BBPGotoWaypoints3d.h"
+#include "DepartureWait.h"   // [CHOSEN, not recovered] docs/retail-fixes.md: Drivers wait for passengers
 
 #include "../../../../Math/Vec3.h"
 #include "../AIBot/BotMain.h"
@@ -120,9 +121,9 @@ BotScript* BBPGotoWaypoint3d::createPlan(Bot* bot)
             BAPCombinerParallel* const plan = newFlightPlan(bot, m_patternId);
             if (target->getPhysical())
                 radius = target->getPhysical()->getRadius() + radius;
-            plan->addStatement(checkPointer(new BAPAMoveTo3dObject(closeTo->m_target, radius, speed, speed,
+            plan->addStatement(departure::afterWait(bot, checkPointer(new BAPAMoveTo3dObject(closeTo->m_target, radius, speed, speed,
                                                                    closeTo->m_third, checkPointer(new BAPConFalse()),
-                                                                   controls, m_patternId)));
+                                                                   controls, m_patternId)), m_patternId));
             plan->setParent(this);   // +0x04 (BotScript::mpOwner)
             return plan;
         }
@@ -136,9 +137,9 @@ BotScript* BBPGotoWaypoint3d::createPlan(Bot* bot)
             BAPConPosition* const reached = self->isOfType(ITHelicopter)
                 ? checkPointer(new BAPConPosition(goal, 2.0f))
                 : checkPointer(new BAPConPosition(goal, radius));
-            plan->addStatement(checkPointer(new BAPAMoveTo3d(bot, goal, speed, speed, reached, controls,
+            plan->addStatement(departure::afterWait(bot, checkPointer(new BAPAMoveTo3d(bot, goal, speed, speed, reached, controls,
                                                              static_cast<WPAltitudeMoveTo*>(waypoints)->m_third,
-                                                             m_patternId)));
+                                                             m_patternId)), m_patternId));
             plan->setParent(this);
             return plan;
         }
@@ -150,9 +151,9 @@ BotScript* BBPGotoWaypoint3d::createPlan(Bot* bot)
                 return 0;
             BAPCombinerParallel* const plan = newFlightPlan(bot, m_patternId);
             BAPConPosition* const reached = checkPointer(new BAPConPosition(goal, radius));
-            plan->addStatement(checkPointer(new BAPAMoveTo3d(bot, goal, speed, speed, reached, controls,
+            plan->addStatement(departure::afterWait(bot, checkPointer(new BAPAMoveTo3d(bot, goal, speed, speed, reached, controls,
                                                              static_cast<WPAltitudePatrol*>(waypoints)->m_third,
-                                                             m_patternId)));
+                                                             m_patternId)), m_patternId));
             plan->setParent(this);
             return plan;
         }

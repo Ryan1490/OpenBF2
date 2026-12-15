@@ -114,7 +114,10 @@ bool TimedSound::start(const world::SimpleObjectTemplate* owner, const char* nam
     m_gain.m_scale = 1.0f;
     m_sound->setParent(this);
     m_sound->playFrom(skip);
-    return true;
+    if (m_sound->isPlaying())
+        return true;
+    letGo();                                                // out of earshot, or no such file
+    return false;
 }
 
 bool TimedSound::fade(bool up, float seconds, float dt)

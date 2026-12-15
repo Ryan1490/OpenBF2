@@ -337,6 +337,9 @@ void ArmorGLComp::destroy()
         setHitPoints(-m_template->m_wreckHitPoints);           // xor 0x80000000
         playEffect();
     }
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#3. The object cache drops this component but keeps the
+    // body for the next vehicle of the template, which must not fly with a wreck's inertia and drag.
+    restoreWreck(this,m_object);
 }
 
 void      ArmorGLComp::setObject(IObject* object) { m_object = object; }

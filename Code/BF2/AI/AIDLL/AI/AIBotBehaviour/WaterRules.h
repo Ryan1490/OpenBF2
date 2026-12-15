@@ -44,8 +44,9 @@ inline float swimmerFactor(float vehicleSq, float goalSq, float vehicleSpeed)
 const float kCrossingMetres = 80.0f;
 // What a boat is worth to a bot on foot that has to cross, compared to another vehicle.
 const float kCrossingFactor = 5.0f;
-// How long a bot that just boarded stays in a boat that touches the ground.
-const double kDepartureTime = 20.0;
+// How long a bot that just boarded stays in a boat that touches the ground: the driver may wait 30 s
+// for passengers (DepartureRules.h).
+const double kDepartureTime = 45.0;
 // A bot does not board the boat it left again for this long.
 const double kLandedTime = 120.0;
 
