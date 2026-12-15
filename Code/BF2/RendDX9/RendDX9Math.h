@@ -20,6 +20,7 @@
 #include "../Math/Mat4.h"
 #include "../Math/Plane3.h"
 #include "../Math/Frustum.h"
+#include "../Math/FrustumWidescreen.h"
 #include "../Math/LocalBoundingBox.h"
 #include "../GeomMisc/Debug.h"
 #include "../Math/PortableX87.h"     // bf2x87::Real, trig
@@ -640,7 +641,8 @@ inline void frustumSetPerspective(Frustum& frustum, float fov, float aspect, flo
 {
     const Real halfFov = ld(fov) * ld(0.5f);
     const float halfFovStored = st(halfFov);
-    const float halfFovAspect = st(halfFov / ld(aspect));
+    // [CHOSEN, not recovered] Keep the frustum open past 16:9 (docs/widescreen-hud.md).
+    const float halfFovAspect = frustumHorizontalHalfAngle(st(halfFov / ld(aspect)), halfFovStored, aspect);
     frustum.m_fov = fov;
     frustum.m_aspect = aspect;
     frustum.m_nearDist = nearDist;
