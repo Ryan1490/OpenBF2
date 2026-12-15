@@ -2014,20 +2014,22 @@ DamageEffects* ArmorGLComp::getEffect(int /*state*/)
 
 #if DEDICATED && !defined(_MSC_VER)
     const float previous=m_previousHitPoints;
-    const int previousState=active_object_arithmetic::damagePercent(previous,
-        bf2x87::wide(previous>=0 ? m_template->getMaxHitPoints() : m_template->getWreckHitPoints()));
+    // [CHOSEN, not recovered] docs/retail-fixes.md: The wreck fire starts at destruction.
+    const int previousState=crossing::damageState(previous,active_object_arithmetic::damagePercent(previous,
+        bf2x87::wide(previous>=0 ? m_template->getMaxHitPoints() : m_template->getWreckHitPoints())));
     const float current=m_hitPoints;
-    const int currentState=active_object_arithmetic::damagePercent(current,
-        bf2x87::wide(current>=0 ? m_template->getMaxHitPoints() : m_template->getWreckHitPoints()));
+    const int currentState=crossing::damageState(current,active_object_arithmetic::damagePercent(current,
+        bf2x87::wide(current>=0 ? m_template->getMaxHitPoints() : m_template->getWreckHitPoints())));
 #else
-    const int previousState = static_cast<int>(ceilf(m_previousHitPoints       // PE +0x254 / ELF +0x23C
+    // [CHOSEN, not recovered] docs/retail-fixes.md: The wreck fire starts at destruction.
+    const int previousState = crossing::damageState(m_previousHitPoints, static_cast<int>(ceilf(m_previousHitPoints       // PE +0x254 / ELF +0x23C
         / (m_previousHitPoints >= 0.0f ? m_template->getMaxHitPoints()          // +0x40
                                        : m_template->getWreckHitPoints())       // +0x30
-        * 100.0f));
-    const int currentState = static_cast<int>(ceilf(m_hitPoints                // +0x10
+        * 100.0f)));
+    const int currentState = crossing::damageState(m_hitPoints, static_cast<int>(ceilf(m_hitPoints                // +0x10
         / (m_hitPoints >= 0.0f ? m_template->getMaxHitPoints()
                                : m_template->getWreckHitPoints())
-        * 100.0f));
+        * 100.0f)));
 #endif
 
     if (m_effects->rbegin()->first < currentState)                              // above the top key

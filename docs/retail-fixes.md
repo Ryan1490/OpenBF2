@@ -2120,3 +2120,14 @@ for the output limiter and the larger source pool, which are chosen when the Ope
   group is attached. Retry a failed creation once without replaying siblings.
 - **Compatibility** Local effects only. No change to HP, simulation, packet
   layout, or the behavior of unmodified clients. Test Code/Tests/armor_crossing.cpp.
+
+### The wreck fire starts at destruction
+
+- **Retail** Effect groups are chosen from `ceil(hit points / wreck hit points * 100)`. Right after
+  destruction only a tenth of the excess damage is kept, so a vehicle with many wreck hit points
+  stays in state 0: a `-1` group (the fire) waits until the wreck has lost its first percent, or
+  never plays when the crash takes it straight to `-100`. A Z-8 (1200) waits up to 12 seconds.
+- **Change** 0 HP and below count as -1 % at most. The zero group still plays once, before it, also
+  for an arrival at exactly 0 HP.
+- **Compatibility** Local effects only; HP, simulation and packets are unchanged. Groups below -1
+  keep their thresholds. Test `Code/Tests/armor_crossing.cpp`.

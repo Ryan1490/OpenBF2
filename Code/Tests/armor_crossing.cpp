@@ -15,6 +15,11 @@ int main() {
     assert(!next(0,-1,&b) && !next(-1,-100,&c));
     assert(!next(-1,15,&smoke) && !next(50,10,&smoke));
     assert(!next(10,-10,nullptr));
+    // The Z-8: 1200 wreck hit points. Any destruction selects its -1 group, and zero still plays.
+    assert(next(50,0,&b)==&a && next(50,-5,&b)==&a);
+    assert(crossing::damageState(0,0)==-1 && crossing::damageState(-5,0)==-1);
+    assert(crossing::damageState(-12,-1)==-1 && crossing::damageState(-900,-75)==-75);
+    assert(crossing::damageState(1,1)==1 && crossing::damageState(0.2f,0)==0);
     levels.erase(0);
     assert(!next(50,-100,&c));
     int calls=0;
