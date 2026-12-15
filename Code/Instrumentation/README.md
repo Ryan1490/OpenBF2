@@ -35,7 +35,7 @@ Enable diagnostics.enabled, diagnostics.hud and diagnostics.watchEnabled locally
 Use diagnostics.catalog 1 to discover numeric and boolean bindings without sampling
 their values. A selection also enables discovery. Text bindings are excluded.
 Append the following to Diagnostics.con or pass a separate file with
-`--profile HitDirection.con`. Only these five directives are accepted in a profile.
+`--profile HitDirection.con`. Profiles accept the five registry directives below and diagnostics.armor.
 It replaces the local variable list for this launch and cannot enable the recorder,
 MCP, video or a locally disabled HUD. Share the profile alone.
 
@@ -248,3 +248,25 @@ The writer marks a slot negative, fills it, then publishes a positive sequence. 
 the sequence before and after the copy. A concurrent writer drops its event rather than waiting.
 The local history also caps at 200,000 rows. Export is synchronous in the separate collector;
 a slow disk can cause a reported overrun. Use the same scene with and without monitoring to measure cost.
+
+### Vehicle destruction profile (5.1)
+
+[CHOSEN, not recovered] Ryan1490/OpenBF2#1. Start the instrumented client
+with Monitor.exe and --profile ArmorComponent.con. Requires diagnostics.enabled
+and diagnostics.watchEnabled. Set diagnostics.allowArmor 0 locally to veto
+this stream even with a profile. No HUD or video dependency. Default off.
+Mask bit 1024 enables kind 31 in the existing ring. Name is a bounded ASCII
+label. Slot 3 and 4 carry low and high halves of the unsigned effect ID.
+
+Use read_window with stream armor, or read armor.csv in publication order.
+Filter by object_id, then tick and t. f counts completed frames. Mobile roots
+except soldiers only. before_wreck captures the previous HP and the new HP
+before the state change. before_message and after_message surround message 24.
+step samples the first two seconds of wreck updates. Small sub-unit wreck
+decay changes are omitted outside transitions. The select row carries the
+threshold (101 means not applicable elsewhere). Effect rows name the effect
+instead of the owner. started confirms start dispatch, not visible particles.
+stop_request covers tracked effects. remove_request is a request to destroy
+or reset, not confirmation of disposal. sleeping=-1 means no physics node.
+v and w are raw linear and angular velocity. server indicates a locally
+authoritative simulation. Check drops before diagnosing missing events.

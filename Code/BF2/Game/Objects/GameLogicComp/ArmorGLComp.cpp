@@ -6,6 +6,10 @@
 // Source path is attested by __FILE__.
 
 #include "ArmorGLComp.h"
+#ifdef OPENBF2_INSTRUMENTATION
+#include "../../../../Instrumentation/Hooks.h"
+#include <cstring>
+#endif
 #include "ArmorRegen.h"
 #include "../Game/EngineBase.h"
 
@@ -66,6 +70,8 @@ namespace world { extern IBase* heightmapCluster; }     // ds:0x8ABAF24 - Core/G
 namespace world { extern IBase* scoreManager; }         // ds:0x8AD1740 - Core/Globals.cpp
 
 namespace world {
+
+#include "../../../../Instrumentation/ArmorTrace.inl"
 
 // . Despite the name, this searches the ordinary effect queue,
 // not the wreck queue. The first case-insensitive match wins; retail has no parallel-vector guard.
@@ -1022,6 +1028,7 @@ void ArmorGLComp::ResetStrategicObject()
 // happens on the player's death path).
 void ArmorGLComp::destroyOrResetObject()
 {
+    ARMOR_TRACE(RemoveRequest,101,0,nullptr);
     if (m_object->getTemplate()->getClassID() != CID_SoldierTemplate)
     {
         game->destroyObject(m_object);
@@ -1050,8 +1057,10 @@ void ArmorGLComp::StopAllEffects()
                 break;
             }
         }
-        if (found)
-            found->destroy(true);                                        // IObject slot +0x34 = destroy(bool), arg 1
+        if (found) {
+            ARMOR_TRACE(StopRequest,101,id,found->getTemplate());
+            found->destroy(true);
+        }                                        // IObject slot +0x34 = destroy(bool), arg 1
     }
 }
 
@@ -1367,7 +1376,16 @@ void ArmorGLComp::_setHitPoints(float hitPoints)
             policy->blocked(current,t->m_criticalDamage)) db.clocks.erase(clock);
         else clock->second.damage(*policy,current-m_hitPoints,m_hitPoints,t->m_criticalDamage);
     }
+#ifdef OPENBF2_INSTRUMENTATION
+    const bool crossing=current>0 && m_hitPoints<=0;
+    if (crossing) { ARMOR_TRACE(BeforeWreck,101,0,nullptr); }
+    else if (current!=m_hitPoints && (current>0 || current-m_hitPoints>=1.f ||
+             m_hitPoints<=-t->m_wreckHitPoints)) { ARMOR_TRACE(HealthChange,101,0,nullptr); }
+#endif
     updateStatus(m_hitPoints, true);
+#ifdef OPENBF2_INSTRUMENTATION
+    if (crossing) { ARMOR_TRACE(AfterWreck,101,0,nullptr); }
+#endif
     playEffect();
 }
 
@@ -1428,8 +1446,11 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
         else
             objectManager->postMessage(m_object, static_cast<TemplateMessage>(39), m_template->m_wreckDelay);   // +0xD0
         onDestroyedObjectAI();
-        if (notify && rootIsLive)
-            m_object->handleMessage(static_cast<TemplateMessage>(24), 0, false);   // slot 65
+        if (notify && rootIsLive) {
+            ARMOR_TRACE(BeforeMessage,101,0,nullptr);
+            m_object->handleMessage(static_cast<TemplateMessage>(24), 0, false);
+            ARMOR_TRACE(AfterMessage,101,0,nullptr);
+        }   // slot 65
         t = m_template;
         if (t->m_explosionDamage > 0.0f)
         {
@@ -1569,6 +1590,11 @@ void ArmorGLComp::updateDestroy()
     const float worldTime = static_cast<float>(WorldPref::getWorldTime());
     ArmorGLCompTemplate* t = m_template;
     bool ready = worldTime > t->m_timeToStayAsWreck + m_wreckTime;
+#endif
+#ifdef OPENBF2_INSTRUMENTATION
+    if (obf2diag::armorEnabled() && worldTime-m_wreckTime<=2.f) {
+        ARMOR_TRACE(WreckStep,101,0,nullptr);
+    }
 #endif
     const bool belowFloor = -t->m_wreckHitPoints >= m_hitPoints;
     if (m_object->getTemplate()->getClassID() != CID_SoldierTemplate)
@@ -1953,6 +1979,7 @@ DamageEffects* ArmorGLComp::getEffect(int /*state*/)
     if (!changed)
         return 0;
 
+    ARMOR_TRACE(SelectGroup,found->first,0,nullptr);
     m_byte188 = found->first == 0 || found->first == -100;                     // +0x188
     StopAllEffects();
     return found->second;
@@ -1996,16 +2023,25 @@ DamageEffects* ArmorGLComp::getWreckEffect(int state)
 // [PLATFORM] Dedicated builds reject effects at the gate; client calculations are authoritative.
 void ArmorGLComp::playEffect()
 {
-    if (!playEffectAllowed(m_object))
+    if (!playEffectAllowed(m_object)) {
+        ARMOR_TRACE(Blocked,101,0,nullptr);
         return;
-    if (!m_effects || m_effects->empty())                                       // [+0x180], size
+    }
+    if (!m_effects || m_effects->empty()) {
+        ARMOR_TRACE(NoTable,101,0,nullptr);
         return;
+    }
 
     DamageEffects* const effects = getEffect(0);
-    if (effects == m_lastDamageEffects)                                         // +0x184
+    if (effects == m_lastDamageEffects) {                                      // +0x184
+        if (effects) { ARMOR_TRACE(DuplicateGroup,101,0,nullptr); }
         return;
-    if (!gameLogic->isServer() && m_byte188 && m_byte25C)                       // +0x188 +0x25C (PE +0x274)
+    }
+    if (!gameLogic->isServer() && m_byte188 && m_byte25C) {                     // +0x188 +0x25C (PE +0x274)
+        if (effects) { ARMOR_TRACE(Suppressed,101,0,nullptr); }
         return;
+    }
+    if (!effects) { ARMOR_TRACE(NoGroup,101,0,nullptr); }
 
     if (effects)
     {
@@ -2020,8 +2056,11 @@ void ArmorGLComp::playEffect()
         {
             const IObjectTemplate* const effectTemplate = *it;
             IObject* const effect = effectTemplate->createObject();
-            if (!effect)
+            if (!effect) {
+                ARMOR_TRACE(CreateFailed,101,0,effectTemplate);
                 continue;
+            }
+            ARMOR_TRACE(Created,101,effect->getObjectId(),effectTemplate);
 
             if (!m_byte188)
             {
@@ -2125,7 +2164,11 @@ void ArmorGLComp::playEffect()
                     effect->setAbsoluteTransformation(transform);
                 }
             }
+#ifdef OPENBF2_INSTRUMENTATION
+            const unsigned traceId=obf2diag::armorEnabled()?effect->getObjectId():0;
+#endif
             effect->handleMessage(static_cast<TemplateMessage>(0), 0, false);  // 0 = start
+            ARMOR_TRACE(Started,101,traceId,effectTemplate);
         }
         m_effectCount = count;                                                  // +0x17C
     }

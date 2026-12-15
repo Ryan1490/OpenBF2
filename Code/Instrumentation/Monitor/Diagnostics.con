@@ -1,4 +1,7 @@
-# OpenBF2 Monitor v5. Read by Monitor.exe at launch.
+# OpenBF2 Monitor v5.1. Read by Monitor.exe at launch.
+# Local veto for ArmorComponent.con. Set to 0 to disallow vehicle traces.
+diagnostics.allowArmor 1
+diagnostics.armor 0
 diagnostics.catalog 0
 diagnostics.watchEnabled 1
 diagnostics.watchHz 30

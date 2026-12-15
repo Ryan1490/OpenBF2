@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 
 sealed class Settings {
     public readonly System.Collections.Generic.List<string> Watch=new System.Collections.Generic.List<string>();
+    public bool Armor, AllowArmor=true;
     public bool Catalog, Changes=true, AllowWatch=true;
     public int Hz=30;
     public bool Watching { get { return Hud && AllowWatch && (Catalog || Watch.Count!=0); } }
@@ -15,7 +16,7 @@ sealed class Settings {
     public bool Control, Terrain, Camera, QuadTree;
     public int Mask {
         get { return (Frames?1:0)|(Hud?2:0)|(Visibility?4:0)|(Control?8:0)|
-                     (Terrain?16:0)|(Bots?32:0)|(Bots && Behaviour?64:0)|(Camera?128:0)|(QuadTree?256:0)|(Watching?512:0); }
+                     (Terrain?16:0)|(Bots?32:0)|(Bots && Behaviour?64:0)|(Camera?128:0)|(QuadTree?256:0)|(Watching?512:0)|(AllowWatch && AllowArmor && Armor?1024:0); }
     }
     public int Width=1280, Height=720, Fps=30, Kbps=5000;
 
@@ -26,12 +27,12 @@ sealed class Settings {
     }
     public void Load(string path,bool profile) {
         Settings s=this;
-        if(profile) s.Watch.Clear();
+        if(profile) { s.Watch.Clear(); s.Armor=false; }
         foreach(string raw in File.ReadLines(path)) {
             string line=raw.Trim();
             if(line=="" || line.StartsWith("#") || line.StartsWith("rem ",StringComparison.OrdinalIgnoreCase)) continue;
             string[] a=Regex.Split(line,@"\s+");
-            if(profile && a[0]!="diagnostics.watchHUD" && a[0]!="diagnostics.watch" &&
+            if(profile && a[0]!="diagnostics.armor" && a[0]!="diagnostics.watchHUD" && a[0]!="diagnostics.watch" &&
                a[0]!="diagnostics.watchHz" && a[0]!="diagnostics.changesOnly" && a[0]!="diagnostics.catalog")
                 throw new FormatException("Option interdite dans un profil : "+a[0]);
             int n;
@@ -55,6 +56,8 @@ sealed class Settings {
             if(n!=0 && n!=1) throw new FormatException("Valeur hors limites : "+line);
             switch(a[0]) {
                 case "diagnostics.catalog": s.Catalog=n==1; break;
+                case "diagnostics.armor": s.Armor=n==1; break;
+                case "diagnostics.allowArmor": s.AllowArmor=n==1; break;
                 case "diagnostics.watchEnabled": s.AllowWatch=n==1; break;
                 case "diagnostics.changesOnly": s.Changes=n==1; break;
                 case "diagnostics.enabled": s.Enabled=n==1; break;

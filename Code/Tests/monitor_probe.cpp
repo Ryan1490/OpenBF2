@@ -11,6 +11,13 @@ int main(int argc, char** argv)
         for (int i = 0; i < 20000; ++i) OBF2_FRAME(true);
         return 0;
     }
+    obf2diag::Visibility sample={};
+    std::memcpy(sample.name,"demo_vehicle",12);
+    sample.data[0]=80; sample.data[1]=-120; sample.data[2]=-1;
+    sample.data[3]=42; sample.data[4]=512; sample.data[5]=85;
+    obf2diag::armor(123,obf2diag::BeforeWreck,sample);
+    obf2diag::armor(123,obf2diag::SelectGroup,sample);
+    obf2diag::armor(123,obf2diag::Started,sample);
     OBF2_SPAWN();
     OBF2_HEALTH(1.0f, false, false);
     OBF2_HIT(false);

@@ -52,7 +52,7 @@ struct Writer {
             return;
         }
         page = p;
-        mask = p->mask & 1023u;
+        mask = p->mask & 2047u;
     }
     ~Writer() { if (page) UnmapViewOfFile(page); }
 };
@@ -94,6 +94,12 @@ static void publish(unsigned kind, float value, unsigned flags, const Visibility
         InterlockedExchange64(&w.page->published, id);
     }
     InterlockedExchange(&w.busy, 0);
+}
+
+bool armorEnabled() noexcept { return (w.mask & 1024u)!=0; }
+void armor(unsigned owner, ArmorEvent event, const Visibility& sample) noexcept
+{
+    if (armorEnabled()) publish(31,static_cast<float>(event),owner,&sample);
 }
 
 void emit(unsigned kind, float value, unsigned flags) noexcept { publish(kind,value,flags,nullptr); }

@@ -10,6 +10,12 @@ struct Visibility {
 };
 bool beginView() noexcept;
 bool enabled() noexcept;
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Ordered as in Monitor.ArmorEvents.
+enum ArmorEvent { BeforeWreck, AfterWreck, WreckStep, RemoveRequest, SelectGroup,
+    CreateFailed, Started, StopRequest, Blocked, DuplicateGroup, Suppressed, NoGroup,
+    BeforeMessage, AfterMessage, Created, NoTable, HealthChange };
+bool armorEnabled() noexcept;
+void armor(unsigned owner, ArmorEvent event, const Visibility& sample) noexcept;
 bool controlEnabled() noexcept;
 bool terrainEnabled() noexcept;
 bool botsDue() noexcept;
