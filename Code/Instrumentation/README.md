@@ -270,3 +270,17 @@ stop_request covers tracked effects. remove_request is a request to destroy
 or reset, not confirmation of disposal. sleeping=-1 means no physics node.
 v and w are raw linear and angular velocity. server indicates a locally
 authoritative simulation. Check drops before diagnosing missing events.
+
+### Motion samples (5.1.1)
+
+The same ArmorComponent profile also records motion.csv (kind 32, read_window
+stream motion). Match object_id and tick to armor.csv. For the wreck tick and
+three subsequent ticks, awake rigid roots log entering drag, after drag, after
+pending linear impulse, after acceleration and friction, and after damping.
+v is current velocity, a is accumulated acceleration, f-prefixed axes are
+friction, i-prefixed axes are pending linear speed, contact is the engine
+contact flag. Impulse values remain in the accumulator until the end of the
+step. Compare velocities between rows rather than adding the impulse twice.
+The bounded 256-slot ID cache replaces an older entry on collision. Missing
+samples do not prove a stop. This does not change physics or the wire protocol
+between game clients and servers.

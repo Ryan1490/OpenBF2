@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] Scaffolding for Ryan1490/OpenBF2#1. No game required.
 #include "../Instrumentation/Hooks.h"
+#include "../Instrumentation/Motion.h"
 #include "../Instrumentation/HudWatch.h"
 #include "../Instrumentation/QuadTrace.h"
 #include <windows.h>
@@ -15,7 +16,18 @@ int main(int argc, char** argv)
     std::memcpy(sample.name,"demo_vehicle",12);
     sample.data[0]=80; sample.data[1]=-120; sample.data[2]=-1;
     sample.data[3]=42; sample.data[4]=512; sample.data[5]=85;
+    sample.data[15]=77;
     obf2diag::armor(123,obf2diag::BeforeWreck,sample);
+    if (obf2diag::motionDue(123,77)!=obf2diag::armorEnabled() ||
+        obf2diag::motionDue(123,80)!=obf2diag::armorEnabled() ||
+        obf2diag::motionDue(123,81) || obf2diag::motionDue(379,77)) return 3;
+    if (obf2diag::motionDue(123,77)) {
+        obf2diag::Visibility state={};
+        state.data[0]=2.125f; state.data[9]=-2.f; state.data[15]=77;
+        obf2diag::motion(123,obf2diag::Enter,state);
+        state.data[0]=0.125f;
+        obf2diag::motion(123,obf2diag::Impulse,state);
+    }
     obf2diag::armor(123,obf2diag::SelectGroup,sample);
     obf2diag::armor(123,obf2diag::Started,sample);
     OBF2_SPAWN();

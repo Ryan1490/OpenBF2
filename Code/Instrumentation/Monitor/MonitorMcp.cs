@@ -14,7 +14,7 @@ static class MonitorMcp {
     static readonly JavaScriptSerializer Json=new JavaScriptSerializer {MaxJsonLength=262144,RecursionLimit=24};
     static readonly string Home=AppDomain.CurrentDomain.BaseDirectory;
     static readonly string Root=Path.Combine(Home,"sessions");
-    static readonly string[] Streams={"events","frames","visibility","stages","rejections","process","video","bots","quadtree","planes","tracked","frustum","watch","armor"};
+    static readonly string[] Streams={"events","frames","visibility","stages","rejections","process","video","bots","quadtree","planes","tracked","frustum","watch","armor","motion"};
     static readonly Regex Id=new Regex(@"\AOpenBF2-[0-9]{8}-[0-9]{6}-[0-9]{3}-[0-9a-f]{8}\z");
     static bool Started, Ready;
     static object Get(Map m,string key) {
@@ -181,7 +181,7 @@ static class MonitorMcp {
             if(!new[]{"2024-11-05","2025-03-26","2025-06-18","2025-11-25"}.Contains(version)) version="2025-11-25";
             Started=true;
             result=new {protocolVersion=version,capabilities=new {tools=new {listChanged=false}},
-                serverInfo=new {name="openbf2-monitor",version="5.1.0"}};
+                serverInfo=new {name="openbf2-monitor",version="5.1.1"}};
         } else if(method=="ping") result=new Map();
         else if(!Ready) { Error(id,-32002,"Not initialized"); return; }
         else if(method=="tools/list") result=new {tools=Tools()};

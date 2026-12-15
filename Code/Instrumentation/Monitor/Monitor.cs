@@ -78,7 +78,7 @@ sealed class History {
                 Frame=view.ReadUInt32(offset+16), Kind=view.ReadUInt32(offset+20),
                 Value=view.ReadSingle(offset+24), Flags=view.ReadUInt32(offset+28)
             };
-            bool detail=(r.Kind>=14 && r.Kind<=26) || r.Kind==31;
+            bool detail=(r.Kind>=14 && r.Kind<=26) || r.Kind==31 || r.Kind==32;
             bool valid=true;
             bool watch=r.Kind>=27 && r.Kind<=30;
             if(watch) {
@@ -93,6 +93,7 @@ sealed class History {
                 r.Detail=new float[16];
                 view.ReadArray(offset+32,r.Detail,0,16);
                 foreach(float v in r.Detail) if(float.IsNaN(v) || float.IsInfinity(v)) valid=false;
+                if(r.Kind==32 && ((Config.Mask&1024)==0 || r.Value<0 || r.Value>=MotionPhases.Length || r.Value!=Math.Truncate(r.Value))) valid=false;
                 if(r.Kind==31 && ((Config.Mask&1024)==0 || r.Value<0 || r.Value>=ArmorEvents.Length || r.Value!=Math.Truncate(r.Value))) valid=false;
                 if(r.Kind==21 && (r.Value<1 || r.Value>3 || r.Value!=Math.Truncate(r.Value))) valid=false;
                 if(r.Kind==25 && (r.Detail[2]<0 || r.Detail[2]>=QuadStates.Length || r.Detail[2]!=Math.Truncate(r.Detail[2]))) valid=false;
@@ -115,6 +116,7 @@ sealed class History {
         }
     }
 
+    static readonly string[] MotionPhases={"enter","dragged","impulse","integrated","damped"};
     static readonly string[] ArmorEvents={"before_wreck","after_wreck","step","remove_request","select",
         "create_failed","started","stop_request","blocked","duplicate","suppressed","no_group",
         "before_message","after_message","created","no_table","hp"};
@@ -205,6 +207,8 @@ sealed class History {
         var events=new StringBuilder();
         var values=new StringBuilder("t,f,variable,value,initial\n");
         foreach(Row value in priorValues.Values) WriteValue(values,value,Math.Max(0,since),true);
+        int motionRows=0;
+        var motion=new StringBuilder("t,f,object_id,phase,vx,vy,vz,ax,ay,az,fx,fy,fz,ix,iy,iz,contact,dt,damping,tick\n");
         int armorRows=0;
         var armor=new StringBuilder("t,f,object_id,event,template,previous_hp,hp,threshold,effect_id,vx,vy,vz,wx,wy,wz,sleeping,spectacular,pending,server,tick\n");
         var frames=new StringBuilder("t,f,interval_ms,focused,included\n");
@@ -237,6 +241,13 @@ sealed class History {
         foreach(Row r in rows) {
             if(r.T<since) continue;
             if(r.Kind>=28 && r.Kind<=30) { WriteValue(values,r,r.T,false); continue; }
+            if(r.Kind==32) {
+                motion.Append(Number(r.T)).Append(',').Append(r.Frame).Append(',').Append(r.Flags)
+                    .Append(',').Append(MotionPhases[(int)r.Value]);
+                foreach(float v in r.Detail) motion.Append(',').Append(Number(v));
+                motion.AppendLine(); motionRows++;
+                continue;
+            }
             if(r.Kind==31) {
                 armor.Append(Number(r.T)).Append(',').Append(r.Frame).Append(',').Append(r.Flags)
                     .Append(',').Append(ArmorEvents[(int)r.Value]).Append(',').Append(r.Template);
@@ -311,7 +322,7 @@ sealed class History {
             int pictures=video==null?0:video.Export(z,since,end);
             string videoState=video==null?"disabled":video.State;
             Write(z,"manifest.json","{\"schema\":3,\"visibilityRows\":"+visibilityRows+",\"visibilityOmitted\":"+omitted+",\"source\":\""+source+"\",\"reason\":\""+reason+"\",\"utc\":\""+utc+"\",\"build\":\""+build+"\",\"exitCode\":"+(reason=="exit"?code.ToString():"null")+
-                ",\"monitorVersion\":\"5.1\",\"watchHz\":"+Config.Hz+",\"changesOnly\":"+Flag(Config.Changes)+",\"engineMask\":"+Config.Mask+",\"armorRows\":"+armorRows+",\"botRows\":"+botRows+",\"stageRows\":"+stageRows+",\"rejectionRows\":"+rejectionRows+
+                ",\"monitorVersion\":\"5.1.1\",\"watchHz\":"+Config.Hz+",\"changesOnly\":"+Flag(Config.Changes)+",\"engineMask\":"+Config.Mask+",\"motionRows\":"+motionRows+",\"armorRows\":"+armorRows+",\"botRows\":"+botRows+",\"stageRows\":"+stageRows+",\"rejectionRows\":"+rejectionRows+
                 ",\"quadRows\":"+quadRows+",\"planeRows\":"+planeRows+",\"trackedRows\":"+trackedRows+",\"quadClipped\":"+quadClipped+
                 ",\"video\":\""+videoState+"\",\"videoFrames\":"+pictures+
                 ",\"activeIntervals\":"+intervals+",\"activeMs\":"+Number(activeMs)+",\"maxActiveMs\":"+(intervals==0?"null":Number(slowest))+",\"activeFps\":"+(intervals==0?"null":fps)+
@@ -327,7 +338,10 @@ sealed class History {
                 Write(z,"variables.csv",variables.ToString());
                 Write(z,"watch.csv",values.ToString());
             }
-            if((Config.Mask&1024)!=0) Write(z,"armor.csv",armor.ToString());
+            if((Config.Mask&1024)!=0) {
+                Write(z,"armor.csv",armor.ToString());
+                Write(z,"motion.csv",motion.ToString());
+            }
             if(Config.Frames) Write(z,"frames.csv",frames.ToString());
             if(botRows>0) Write(z,"bots.csv",bots.ToString());
             if(quadRows>0) Write(z,"quadtree.csv",quad.ToString());

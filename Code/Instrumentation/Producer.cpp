@@ -1,5 +1,7 @@
 // [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/1
 #include "Hooks.h"
+#include "Motion.h"
+#include <atomic>
 #include "HudWatch.h"
 #include <cmath>
 #include <cstring>
@@ -97,9 +99,27 @@ static void publish(unsigned kind, float value, unsigned flags, const Visibility
 }
 
 bool armorEnabled() noexcept { return (w.mask & 1024u)!=0; }
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Only keep IDs and ticks.
+namespace {
+std::atomic<unsigned long long> recent[256]={};
+}
+bool motionDue(unsigned owner, unsigned tick) noexcept
+{
+    const auto tag=recent[owner%256].load(std::memory_order_relaxed);
+    return armorEnabled() && tag && (tag>>32)==owner &&
+           tick-static_cast<unsigned>(tag)<=3u;
+}
+void motion(unsigned owner, MotionPhase phase, const Visibility& data) noexcept
+{
+    if (armorEnabled()) publish(32,static_cast<float>(phase),owner,&data);
+}
 void armor(unsigned owner, ArmorEvent event, const Visibility& sample) noexcept
 {
-    if (armorEnabled()) publish(31,static_cast<float>(event),owner,&sample);
+    if (!armorEnabled()) return;
+    if (event==BeforeWreck)
+        recent[owner%256].store((static_cast<unsigned long long>(owner)<<32) |
+            static_cast<unsigned>(sample.data[15]),std::memory_order_relaxed);
+    publish(31,static_cast<float>(event),owner,&sample);
 }
 
 void emit(unsigned kind, float value, unsigned flags) noexcept { publish(kind,value,flags,nullptr); }
