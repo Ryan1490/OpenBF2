@@ -71,7 +71,9 @@ inline Category classify(const std::string& name)
         return Explosion;
     if (has(name, "impact") || has(name, "collision") || has(name, "ricoch") || has(name, "shellcasing"))
         return Impact;
-    if (has(name, "reload") || has(name, "deploy"))
+    if (has(name, "common/effects/") || has(name, "/ambient/"))
+        return Ambience;
+    if (has(name, "reload") || has(name, "deploy") || has(name, "/prone/"))
         return Handling;
     if (has(name, "/hmg/") || has(name, "coax"))
         return Heavy;

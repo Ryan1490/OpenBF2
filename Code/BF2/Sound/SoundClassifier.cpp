@@ -108,6 +108,8 @@ bool isVehicle(int category) { return category >= soundmix::Jet && category <= s
 
 struct Claim { int category; std::string owner; };
 
+const int Unknown = -1;                                 // a firearm whose projectile does not exist
+
 class Classifier
 {
 public:
@@ -234,7 +236,7 @@ int Classifier::firearmCategory(GenericFireArmTemplate* t) const
     GenericProjectileTemplate* p = found && found->getClassID() == CID_GenericProjectileTemplate
                                  ? static_cast<GenericProjectileTemplate*>(found) : 0;
     if (!p)
-        return carried ? soundmix::Weapon : soundmix::Other;
+        return carried ? (int) soundmix::Weapon : Unknown;
     float damage = p->m_projectileDamage, radius = 0.0f, blast = 0.0f;
     if (DefaultDetonationCompTemplate* d = static_cast<DefaultDetonationCompTemplate*>(
             p->queryComponent(IID_IProjectileDetonationCompTemplate)))
@@ -244,8 +246,13 @@ int Classifier::firearmCategory(GenericFireArmTemplate* t) const
         if (blast > damage)
             damage = blast;
     }
-    if (damage <= 0.0f)
-        return soundmix::Other;                         // horns, flares, smoke, loudspeakers
+    if (damage <= 0.0f)                                 // horns, flares, smoke, parachutes, loudspeakers
+    {
+        if (carried)
+            return soundmix::Handling;
+        std::map<IObjectTemplate*, int>::const_iterator kind = m_kinds.find(t);
+        return kind != m_kinds.end() ? kind->second : (int) soundmix::Other;
+    }
     if (carried)
         return radius > 0.0f && blast > 0.0f ? soundmix::Launcher : soundmix::Weapon;
     if (p->m_field1EC > 15.0f)
@@ -389,7 +396,7 @@ void Classifier::readChildren(IObjectTemplate* t)
                 role = soundmix::Death;
             claimSound(child, role, name);
         }
-        else if (category != soundmix::Other)
+        else if (category > soundmix::Other)
         {
             claimEffect(child, isVehicle(category)
                                ? (int) soundmix::Ambience : category, name);
@@ -421,6 +428,21 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
         // A fire that burns on is not a blast, whatever started it.
         if (category == soundmix::Explosion && impl->getLoopCount() != 1)
             category = soundmix::Ambience;
+        if (category == Unknown)
+        {
+            // Nothing to weigh the shot by: the file says which gun it is, and a countermeasure
+            // belongs to its vehicle.
+            std::map<IObjectTemplate*, int>::const_iterator kind = m_kinds.find(find(from));
+            category = soundmix::classify(files);
+            if (soundmix::has(files, "countermeasure"))
+                category = kind != m_kinds.end() ? kind->second : (int) soundmix::Vehicle;
+            else if (category != soundmix::Cannon && category != soundmix::Launcher)
+                category = soundmix::Heavy;
+        }
+        else if (category == soundmix::Impact && soundmix::has(files, "explosions/exp_"))
+            category = soundmix::Explosion;             // a rocket's hit, kept in the material table
+        else if (category == soundmix::Vehicle && soundmix::has(files, "weapons/gadgets/"))
+            category = soundmix::Handling;              // the detonator of a C4
     }
     if (category <= 0)
     {

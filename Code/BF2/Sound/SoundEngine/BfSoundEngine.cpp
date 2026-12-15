@@ -1453,6 +1453,25 @@ void BfSoundEngine::writeSoundLog()
                  (int) soundmix::value(soundmix::StatResumed),
                  (int) soundmix::value(soundmix::StatLate), (int) soundmix::value(soundmix::StatLimited),
                  m_mixDuck, m_mixShock, m_shotLoops, m_plainLoops, getEaxVersion());
+    // Who holds the voices: category playing/waiting, the silent ones of each after a colon.
+    int playing[soundmix::CategoryCount] = {}, waiting[soundmix::CategoryCount] = {};
+    int faint[soundmix::CategoryCount] = {};
+    for (std::list<Sample*>::const_iterator it = m_playing.begin(); it != m_playing.end(); ++it)
+    {
+        if ((*it)->hasNoSound())
+            continue;
+        ++playing[(*it)->category()];
+        if ((*it)->m_priority < 0.01f)
+            ++faint[(*it)->category()];
+    }
+    for (std::list<Sample*>::const_iterator it = m_waiting.begin(); it != m_waiting.end(); ++it)
+        if (!(*it)->hasNoSound())
+            ++waiting[(*it)->category()];
+    std::fprintf(log, "   ");
+    for (int i = 0; i < soundmix::CategoryCount; ++i)
+        if (playing[i] || waiting[i])
+            std::fprintf(log, " %s=%d/%d:%d", soundmix::categoryName(i), playing[i], waiting[i], faint[i]);
+    std::fprintf(log, "\n");
     std::fflush(log);
 }
 
