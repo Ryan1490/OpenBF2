@@ -25,5 +25,19 @@ int main()
     assert(a::swimmerFactor(50 * 50.f, 200 * 200.f, 0) > 1 && a::swimmerFactor(50 * 50.f, -1, 0) > 1);
     assert(a::swimmerFactor(100 * 100.f, 20 * 20.f, 0) == 1);   // the goal is closer
     assert(a::swimmerFactor(60 * 60.f, 200 * 200.f, 10) == 1);  // drives off
+
+    // An island at x 0..100, the shore at x 600, two metres of water between.
+    auto sea = [](float x, float) { return x > 100 && x < 600 ? 2.0f : -1.0f; };
+    const a::Crossing over = a::measureCrossing(50, 0, 900, 0, sea);
+    assert(over.needed() && std::fabs(over.deep - 500) < 25 && std::fabs(over.whole - 850) < 1);
+    assert(!a::measureCrossing(50, 0, 90, 0, sea).needed());        // the goal is on the island
+    assert(!a::measureCrossing(590, 0, 900, 0, sea).needed());      // landed
+    assert(!a::measureCrossing(50, 0, 900, 0, [](float, float) { return 0.8f; }).needed());     // a ford
+    assert(!a::measureCrossing(500, 0, 2000, 0, sea).needed());     // a pond on a long way
+    a::BoatMemory m;
+    assert(m.sit(7, 100) == 0 && m.sit(7, 115) == 15 && m.sit(8, 116) == 0);
+    m.leave(8, 200);
+    assert(m.justLeft(8, 250) && !m.justLeft(7, 250) && !m.justLeft(8, 321));
+    assert(!m.justLeft(8, 5) && m.sit(8, 5) == 0);                  // the next map
     std::puts("water_rules OK");
 }

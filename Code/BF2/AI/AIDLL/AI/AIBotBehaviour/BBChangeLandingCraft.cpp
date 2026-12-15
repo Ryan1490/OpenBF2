@@ -28,6 +28,9 @@
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 
+#include "BoatUse.h"
+#include "../AIBot/AutoControllerLog.h"   // [CHOSEN] boat diagnostics
+
 #include <string>
 #include <list>
 
@@ -174,6 +177,15 @@ float BBChangeLandingCraft::calculateUrgency(Bot* bot, bool evaluate, float)
         Vec3 contact = {0.0f, 0.0f, 0.0f};
         canDisembark = !physical->isInWater() || physical->isTouchingTerrain(contact);
     }
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Bots use boats to cross water. One that just boarded
+    // is not sent off again because the boat still touches the shore.
+    water::BoatMemory& boatMemory = water::boatMemory(bot->getBotId());
+    const double boatNow = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    const bool boat = !air && water::isBoat(primary);
+    if (boat && boatMemory.sit(primary->getHandle(), boatNow) < water::kDepartureTime && canDisembark
+        && !boatMemory.justLeft(primary->getHandle(), boatNow)      // it is already getting out
+        && !bot->isBotStuck() && water::crossingAhead(bot, position).needed())
+        canDisembark = false;
     if (canDisembark)
     {
         IPIMobile* mobile = primary->getMobile();
@@ -217,6 +229,13 @@ float BBChangeLandingCraft::calculateUrgency(Bot* bot, bool evaluate, float)
     }
     if (disembark || invalidPosition)
     {
+        if (boat)                                   // [CHOSEN, not recovered]
+        {
+            if (m_targets[bot->getBotId()] != 0xFFFFFFFFu || !m_pattern->isInitiated(bot))
+                autoControllerAiLog("boat: bot %u leaves %s%s", bot->getBotId(), primary->getName().c_str(),
+                                    invalidPosition ? ", off the navigation mesh" : "");
+            boatMemory.leave(primary->getHandle(), boatNow);
+        }
         const int playerSide = bot->getSide();
         bestHandle = bot->getPlayer()->getSoldier()->getInformation(playerSide);
         const unsigned int botId = bot->getBotId();

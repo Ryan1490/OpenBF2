@@ -12,6 +12,8 @@
 #include "BBChange.h"
 #include "VehicleUrgencyCalculator.h"
 #include "WaterRules.h"
+#include "BoatUse.h"
+#include "../AIBot/AutoControllerLog.h"   // [CHOSEN] boat diagnostics
 
 #include "UrgeCurve.h"
 #include "../AIUtils/CustomCurve.h"
@@ -86,6 +88,42 @@ public:
 private:
     /* +0x04 */ Information* m_vehicle;
     /* +0x08 */ Information* m_other;
+};
+
+// [CHOSEN, not recovered] docs/retail-fixes.md: Bots use boats to cross water. Writes to
+// AutoController.log, when the rating of one boat ends, what came of it.
+class BoatLogLine
+{
+public:
+    BoatLogLine(bool active, unsigned int botId, Information* boat, const Vec3& from,
+                const water::Crossing& crossing, const char* const& refusal, const float& best,
+                const unsigned int& bestHandle)
+        : m_active(active), m_botId(botId), m_boat(boat), m_from(from), m_crossing(crossing),
+          m_refusal(refusal), m_best(best), m_bestHandle(bestHandle), m_before(bestHandle) {}
+    ~BoatLogLine()
+    {
+        if (!m_active)
+            return;
+        const Vec3& at = m_boat->getPosition();
+        const float dx = at.x - m_from.x, dz = at.z - m_from.z;
+        autoControllerAiLog("boat: bot %u has %.0f m of water in %.0f m, %s at %.0f m: %s (best %.1f)", m_botId,
+                            m_crossing.deep, m_crossing.whole, m_boat->getName().c_str(),
+                            std::sqrt(dx * dx + dz * dz), m_bestHandle != m_before ? "chosen" : m_refusal, m_best);
+    }
+
+private:
+    BoatLogLine(const BoatLogLine&);
+    BoatLogLine& operator=(const BoatLogLine&);
+
+    const bool             m_active;
+    const unsigned int     m_botId;
+    Information* const     m_boat;
+    const Vec3&            m_from;
+    const water::Crossing& m_crossing;
+    const char* const&     m_refusal;
+    const float&           m_best;
+    const unsigned int&    m_bestHandle;
+    const unsigned int     m_before;
 };
 
 // [CHOSEN, not recovered] helper: the image inlines this check at five sites (radio message types 0
@@ -419,6 +457,16 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
         bestInfo = equipmentInfo;
     }
     const bool swims = isAir && equipmentInfo->getSoldierPose() == SPSwimming;
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Bots use boats to cross water.
+    water::Crossing crossing;
+    if (isAir)
+    {
+        water::boatMemory(botId).walk();
+        if (!swims)
+            crossing = water::crossingAhead(bot, pos);
+    }
+    const bool crosses = crossing.needed();
+    const bool logBoats = crosses && autoControllerLogDue(0xB0A70000u | botId, 10.0);
     float goalSq = -1.0f;
     if (swims)
     {
@@ -524,7 +572,26 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                 continue;
             if (swims && !worthSwimmingTo(vehicle, botId))
                 continue;                           // [CHOSEN, not recovered]
-            if (vehicle->isOfType(ITNaval) && !swims)   // [CHOSEN] a swimming bot takes boats too
+            // [CHOSEN, not recovered] docs/retail-fixes.md: Bots use boats to cross water.
+            const bool boat = isAir && water::isBoat(vehicle);
+            const char* boatRefusal = "not worth it";
+            const BoatLogLine boatLine(logBoats && boat, botId, vehicle, pos, crossing, boatRefusal, best, bestHandle);
+            if (boat && callingHandle != handle)
+            {
+                if (water::boatMemory(botId).justLeft(handle, waterNow))
+                {
+                    boatRefusal = "just left";
+                    continue;
+                }
+                if (!swims && !crosses && !vehicle->isOfType(ITNaval))
+                    continue;                       // no use on land; ITNaval asks for a caller below
+                if (crosses && vehicle->getMobile() && vehicle->getMobile()->getSpeedMagnitude() > 3.0f)
+                {
+                    boatRefusal = "drives off";
+                    continue;
+                }
+            }
+            if (vehicle->isOfType(ITNaval) && !swims && !crosses)   // [CHOSEN] not to cross water
             {
                 // ELF 0x201CF2: only the vehicle the calling human sits in, airborne and in water.
                 if (calls.empty())
@@ -542,9 +609,15 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                     continue;
             }
             if (!vehicle->getAIObject()->getIsAllowedByBots())
+            {
+                boatRefusal = "not for bots";
                 continue;
+            }
             if (isMannedByEnemy(handle, vehicle, side))
+            {
+                boatRefusal = "enemy aboard";
                 continue;
+            }
 
             Vec3& vehiclePos = vehicle->getPosition();   // -0x258
             IPIMobile* mobile = vehicle->getMobile();    // -0x248
@@ -556,6 +629,7 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                                                             : mobile->getLastValidPosition();
                 if (lastValid.island == 0xFFFFFFFFu)
                 {
+                    boatRefusal = "off the navigation mesh";
                     if (calls.empty())
                         continue;
                     IAIPlayer* caller = liveHumanSender(calls);
@@ -570,7 +644,10 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             }
             if (mobile && !vehicle->isOfType(ITAir) && !vehicle->isOfType(ITSoldier)
                 && isUpsideDown(vehicle, terrain, 0.7071f))
+            {
+                boatRefusal = "upside down";
                 continue;
+            }
 
             // ELF 0x201E9A: distance falloff, 1 at the bot down to 0 beyond the search radius.
             IPIUnit* unit = vehicle->getUnit();
@@ -587,6 +664,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                 distanceFactor = falloff + 0.5f;
             if (swims)                              // [CHOSEN, not recovered]
                 distanceFactor *= water::swimmerFactor(distSq, goalSq, mobile ? mobile->getSpeedMagnitude() : 0.0f);
+
+            if (boat && crosses)                    // [CHOSEN, not recovered]
+                distanceFactor *= water::kCrossingFactor;
 
             if (vehicleNumber == -1)
             {
@@ -625,7 +705,10 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             else
                 usable = reachable;
             if (!usable || !reachable)
+            {
+                boatRefusal = "drifted from its last valid position";
                 continue;
+            }
 
             // ELF 0x2020CB: the vehicle's primary seat.
             radioStrength = getRadioStrength(vehicle, bot);

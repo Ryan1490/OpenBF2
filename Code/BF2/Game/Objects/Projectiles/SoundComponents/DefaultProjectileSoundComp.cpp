@@ -49,6 +49,8 @@ DefaultProjectileSoundComp::DefaultProjectileSoundComp(
     m_initObject = 0;
 #if !DEDICATED
     m_impact.x = m_impact.y = m_impact.z = 0.0f;
+    m_listenerOffset = m_impact;
+    m_offsetKnown = m_listenerRides = false;
     m_untilImpact = -1.0f;
     m_untilPrediction = 0.0f;
     m_decided = m_loopStarted = m_loopLeaves = false;
@@ -109,8 +111,10 @@ void DefaultProjectileSoundComp::updateComponent(float dt, unsigned int)
     const Vec3 velocity = node->getPositionalSpeed();
     const Vec3 position = m_initObject->getAbsolutePosition();
 
-    if (timing.incomingPeak > 0.0f && !m_decided)
+    if (timing.incomingPeak > 0.0f)
     {
+        Vec3 listener = { 0.0f, 0.0f, 0.0f };
+        const bool heard = listenerPosition(listener);
         m_untilImpact -= dt;
         m_untilPrediction -= dt;
         if (m_untilPrediction <= 0.0f)
@@ -118,29 +122,45 @@ void DefaultProjectileSoundComp::updateComponent(float dt, unsigned int)
             m_untilPrediction = 0.25f;
             const float gravity = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()
                                 * node->getGravityModifier();
-            if (!predictImpact(m_initObject, velocity, gravity, m_untilImpact, m_impact))
+            const Vec3 offset = { listener.x - position.x, listener.y - position.y, listener.z - position.z };
+            const float speed = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z);
+            m_listenerRides  = heard && m_offsetKnown
+                            && approach::travelsAlong(offset, m_listenerOffset, speed, 0.25f);
+            m_listenerOffset = offset;
+            m_offsetKnown    = heard;
+            if (!m_decided && !predictImpact(m_initObject, static_cast<GenericProjectile*>(m_initObject)->getLauncherVehicle(),
+                               velocity, gravity, m_untilImpact, m_impact))
                 m_untilImpact = -1.0f;
         }
-        Vec3 listener;
-        if (m_untilImpact >= 0.0f && listenerPosition(listener))
+        if (!m_decided && m_untilImpact >= 0.0f && heard)
         {
-            const Vec3 source = { m_impact.x - listener.x, m_impact.y - listener.y, m_impact.z - listener.z };
+            // A listener that flies along is at the impact when the shell is.
+            const Vec3& from  = m_listenerRides ? position : m_impact;
+            const Vec3 source = { from.x - listener.x, from.y - listener.y, from.z - listener.z };
             const float distance = std::sqrt(source.x * source.x + source.y * source.y + source.z * source.z);
             const float wait = approach::startsIn(m_untilImpact, timing.incomingPeak, blastDelay(distance),
                                                   soundDelay(distance));
-            if (wait <= 0.0f)
+            // Asked again until the impact: the listener may come close in the meantime.
+            if (distance <= timing.incomingRadius && approach::startsNow(wait, timing.incomingPeak))
             {
-                m_decided = true;
                 const SimpleObjectTemplate* const owner = static_cast<const SimpleObjectTemplate*>(
                     object_detail::LayoutAccess::objectTemplate(m_initObject));
-                if (distance <= timing.incomingRadius
-                    && m_incoming.start(owner, "Incoming", m_initObject, m_impact, -wait))
+                m_decided = true;
+                if (m_incoming.start(owner, "Incoming", m_initObject, from, -wait))
                     m_loopLeaves = timing.loopFadeOut > 0.0f;
             }
         }
     }
-    if (m_decided)
+    if (m_decided && m_listenerRides)
     {
+        m_incoming.place(position);
+        if (const Vec3* own = listenerVelocity())
+            m_incoming.setVelocity(*own);               // no Doppler shift between the two
+    }
+    else if (m_decided)
+    {
+        const Vec3 still = { 0.0f, 0.0f, 0.0f };
+        m_incoming.setVelocity(still);
         // Heard from where the shell comes, but no farther than sixty metres from the impact: at its
         // true place it would be out of earshot until the last moment.
         const Vec3 away = { position.x - m_impact.x, position.y - m_impact.y, position.z - m_impact.z };
@@ -209,6 +229,7 @@ void DefaultProjectileSoundComp::activate()
         m_untilImpact = -1.0f;
         m_untilPrediction = 0.0f;
         m_decided = m_loopStarted = m_loopLeaves = false;
+        m_offsetKnown = m_listenerRides = false;
         if (m_sound && !m_template->timing.loopOnDescent)
             startLoop();
         return;

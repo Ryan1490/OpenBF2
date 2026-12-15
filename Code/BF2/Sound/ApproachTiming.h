@@ -83,6 +83,26 @@ bool strays(const Vector& position, const Vector& velocity, float expected, floa
         || seconds > expected + 1.0f;
 }
 
+// Whether a listener travels with a projectile, as the projectile camera does. `offset` is listener
+// minus projectile now, `before` the same `seconds` ago.
+template<class Vector>
+bool travelsAlong(const Vector& offset, const Vector& before, float speed, float seconds)
+{
+    if (!(speed > 20.0f) || !(seconds > 0.0f))
+        return false;
+    const float x = offset.x - before.x, y = offset.y - before.y, z = offset.z - before.z;
+    const float allowed = 0.4f * speed * seconds;
+    return offset.x * offset.x + offset.y * offset.y + offset.z * offset.z < 100.0f * 100.0f
+        && x * x + y * y + z * z < allowed * allowed;
+}
+
+// Whether a recording that should start in `wait` seconds is to be started now. One that is late, as
+// its listener only just came close, starts inside the file, but not right before its peak.
+inline bool startsNow(float wait, float peak)
+{
+    return wait <= 0.0f && -wait <= peak * 0.8f;
+}
+
 // A gain moving linearly to 0 or 1; no duration = at once.
 inline float fade(float gain, bool up, float seconds, float dt)
 {

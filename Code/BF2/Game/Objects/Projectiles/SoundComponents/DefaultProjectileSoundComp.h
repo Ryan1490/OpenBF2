@@ -56,7 +56,10 @@ private:
     Vec3           m_impact;
     float          m_untilImpact;       // seconds, below zero while unknown
     float          m_untilPrediction;
-    bool           m_decided;           // Incoming was started, or the listener was too far
+    Vec3           m_listenerOffset;    // listener minus projectile at the last prediction
+    bool           m_offsetKnown;
+    bool           m_listenerRides;     // the projectile camera is on
+    bool           m_decided;           // Incoming was started
     bool           m_loopStarted;
     bool           m_loopLeaves;
 #endif

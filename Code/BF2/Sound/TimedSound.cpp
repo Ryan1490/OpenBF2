@@ -33,11 +33,13 @@ const float kTallestBuilding = 60.0f;       // metres above the ground from whic
 class ImpactPredicator : public world::ObjectPredicator
 {
 public:
-    explicit ImpactPredicator(world::IObject* projectile) : m_projectile(projectile) {}
+    ImpactPredicator(world::IObject* projectile, world::IObject* launcher)
+        : m_projectile(projectile), m_launcher(launcher ? world::getRootParent(launcher) : 0) {}
     virtual bool predicate(world::IObject* object)
     {
         return object != m_projectile && object->getTemplate()->getClassID() != world::CID_SoldierTemplate
-            && (object->getFlags() & world::IObject::OFHasCollision) != 0;
+            && (object->getFlags() & world::IObject::OFHasCollision) != 0
+            && (!m_launcher || world::getRootParent(object) != m_launcher);
     }
     virtual unsigned int getFlags() const { return 256; }
     virtual bool performCulling(world::IObject*) { return true; }
@@ -45,6 +47,7 @@ public:
 
 private:
     world::IObject* m_projectile;
+    world::IObject* m_launcher;             // the shell starts inside its barrel
 };
 
 struct ImpactTest
@@ -83,13 +86,13 @@ struct ImpactTest
 
 TimedSound::TimedSound() : m_sound(0), m_transform(Mat4::getIdentity())
 {
-    m_still.x = m_still.y = m_still.z = 0.0f;
+    m_velocity.x = m_velocity.y = m_velocity.z = 0.0f;
 }
 
 TimedSound::~TimedSound() { letGo(); }
 
 const Mat4& TimedSound::getTransform()            { return m_transform; }
-const Math::Vec3* TimedSound::getVelocity()       { return &m_still; }
+const Math::Vec3* TimedSound::getVelocity()       { return &m_velocity; }
 bool TimedSound::isPlaying() const                { return m_sound && m_sound->isPlaying(); }
 
 void TimedSound::place(const Vec3& position)
@@ -107,6 +110,7 @@ bool TimedSound::start(const world::SimpleObjectTemplate* owner, const char* nam
     if (!m_sound)
         return false;
     place(position);
+    m_velocity.x = m_velocity.y = m_velocity.z = 0.0f;
     m_gain.m_scale = 1.0f;
     m_sound->setParent(this);
     m_sound->playFrom(skip);
@@ -149,6 +153,11 @@ bool listenerPosition(Vec3& position)
     return true;
 }
 
+const Vec3* listenerVelocity()
+{
+    return g_bfSound && g_bfSound->engine() ? g_bfSound->engine()->getListenerVelocity() : 0;
+}
+
 float soundDelay(float distance)
 {
     ISoundEngine* engine = g_bfSound->engine();
@@ -165,11 +174,12 @@ float blastDelay(float distance)
     return approach::travelDelay(distance, threshold, 1.0f);
 }
 
-bool predictImpact(world::IObject* projectile, const Vec3& velocity, float gravity, float& seconds, Vec3& where)
+bool predictImpact(world::IObject* projectile, world::IObject* launcher, const Vec3& velocity, float gravity,
+                   float& seconds, Vec3& where)
 {
     if (!world::heightmapCluster)
         return false;
-    ImpactPredicator predicator(projectile);
+    ImpactPredicator predicator(projectile, launcher);
     ImpactTest test = { &predicator, static_cast<world::IHeightmapCluster*>(world::heightmapCluster) };
     return approach::impact(Vec3(projectile->getAbsolutePosition()), velocity, gravity, 20.0f, test, seconds, where);
 }

@@ -52,8 +52,13 @@ int main()
     assert(strays(V{20, 0, 8}, V{20, 0, 0}, 1.0f, 10));                // turns back
     assert(!strays(V{8, 0, 8}, V{8, 0, 20}, 0.2f, 10));                // is here already
 
+    assert(travelsAlong(V{0, 30, 17}, V{1, 31, 15}, 120, 0.25f));       // the projectile camera
+    assert(!travelsAlong(V{0, 0, -35}, V{0, 0, -5}, 120, 0.25f));       // the shooter, left behind
+    assert(!travelsAlong(V{0, 0, 300}, V{0, 0, 300}, 120, 0.25f) && !travelsAlong(V{0, 1, 0}, V{0, 1, 0}, 2, 0.25f));
+    assert(!startsNow(0.1f, 2.9f) && startsNow(0, 2.9f) && startsNow(-2, 2.9f) && !startsNow(-2.8f, 2.9f));
+
     float gain = 0;
     for (int i = 0; i < 15; ++i) gain = fade(gain, true, 0.5f, 1 / 30.0f);
     assert(near(gain, 1, 1e-4f) && fade(gain, false, 0, 1 / 30.0f) == 0.0f && fade(0, true, 0, 0.03f) == 1.0f);
-    std::puts("Approach timing OK: 5 angles, horizon, lead, short flight, speed of sound, closest pass, strays, fades");
+    std::puts("Approach timing OK: 5 angles, horizon, lead, short flight, speed of sound, closest pass, strays, riding, late starts, fades");
 }

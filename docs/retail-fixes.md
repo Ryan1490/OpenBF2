@@ -2157,8 +2157,9 @@ for the output limiter and the larger source pool, which are chosen when the Ope
   - `ObjectTemplate.projSound.incomingPeak <seconds>` adds the sound `S_<projectile>_Incoming`. The
     client follows the arc to the terrain, the water, a building or a vehicle and plays the recording
     once, so that this moment of the file falls on the impact as the listener hears it.
-    `incomingRadius` (150 m) limits it to listeners near the impact. A shorter flight starts it
-    inside the file.
+    `incomingRadius` (150 m) limits it to listeners near the impact, or near the shell when they fly
+    along with it (the projectile camera). A shorter flight, or a listener that comes close only
+    then, starts it inside the file. The vehicle that fired is no obstacle to the arc.
   - `ObjectTemplate.projSound.loopOnDescent 1` holds `Looping` back until the top of the arc.
     `loopFadeIn` and `loopFadeOut` (0.5 s) fade it, the second when `Incoming` starts; 0 keeps it.
   - On an `Engine`, `ObjectTemplate.flybyPeak <seconds>` adds `S_<engine>_Flyby`, played once when the
@@ -2210,6 +2211,20 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   for 30 s). It may still change seats. A swimming bot looks 120 m around, takes boats too, and rates a free seat 50
   times higher, at once instead of only 15 s after someone left it, unless its goal is closer than the vehicle, the
   vehicle drives off, or it is about to explode, upside down or sunk.
+- **Compatibility** Server side, no network change. Test `Code/Tests/water_rules.cpp`.
+
+### Bots use boats to cross water
+
+- **Retail** A bot on foot never chooses a vehicle of type `ITNaval`, except the one a human calls it into: bots only
+  sail when they spawn in a boat. Without that type they board one like a car, also where there is no water to cross.
+  In both cases a driver in a boat that is nearly stopped and touches the ground gets out at once, also on departure.
+- **Change** A boat is an `ITNaval` vehicle, or one whose `setVehicleMaterialCost` is lower for `DeepWater` than for
+  `Ground`. A bot on foot takes one when the straight line to its squad's area has at least 80 m of water deeper than
+  1.1 m, and these are at least a third of the line; the boat then counts five times as much as another vehicle, and
+  one under way is left alone. Otherwise it keeps off boats unless called. With such a crossing ahead a bot that just
+  boarded stays 20 s in a boat that touches the ground. It does not board the boat it left again for two minutes.
+  `AutoController.log` has a `boat:` line per bot on foot with a crossing ahead and boat in reach, every 10 s at most,
+  with the reason when the boat was refused.
 - **Compatibility** Server side, no network change. Test `Code/Tests/water_rules.cpp`.
 
 ### Obstruction rays are shared

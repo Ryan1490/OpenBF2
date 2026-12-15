@@ -30,6 +30,8 @@ public:
     bool start(const world::SimpleObjectTemplate* owner, const char* name, world::IObject* object,
                const Vec3& position, float skip);
     void place(const Vec3& position);
+    // Its speed for the Doppler shift; nothing unless set.
+    void setVelocity(const Vec3& velocity) { m_velocity = velocity; }
     bool isPlaying() const;
     // Moves its level towards silence, or back; stops it there. False once it is silent.
     bool fade(bool up, float seconds, float dt);
@@ -46,7 +48,7 @@ private:
     ISound*        m_sound;
     ScaleEvaluator m_gain;          // set on the sound by the first fade only: without it the sound
     Mat4           m_transform;     // may outlive its vehicle
-    Vec3           m_still;
+    Vec3           m_velocity;
 };
 
 // A vehicle that comes close at speed, heard as one recording: ObjectTemplate.flyby.* on an engine.
@@ -74,12 +76,14 @@ private:
 };
 
 // Seconds and place of the impact of a projectile in free fall, against the terrain, the water,
-// buildings and vehicles. False when nothing is hit within twenty seconds.
-bool predictImpact(world::IObject* projectile, const Vec3& velocity, float gravity,
+// buildings and vehicles other than the one that fired it. False when nothing is hit within twenty
+// seconds.
+bool predictImpact(world::IObject* projectile, world::IObject* launcher, const Vec3& velocity, float gravity,
                    float& seconds, Vec3& where);
 
 // The listener, and how long the engine will delay a sound / a blast at a distance.
 bool  listenerPosition(Vec3& position);
+const Vec3* listenerVelocity();         // null while unknown
 float soundDelay(float distance);
 float blastDelay(float distance);
 
