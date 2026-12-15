@@ -24,6 +24,7 @@
 #include "../Game/Objects/IPlayerControlObjectTemplate.h"
 #include "../Game/Objects/ObjectLayoutAccess.h"
 #include "../Game/Objects/Base/SimpleObjectTemplate.h"
+#include "../Scene/Object/PlayerManager.h"
 
 namespace dice {
 namespace hfe {
@@ -206,7 +207,8 @@ void SoldierSound::update(float /*deltaTime*/, int* outMaterial)
         *outMaterial = -1;
 
     world::IPlayer* player = m_soldier->getOccupingPlayer();
-    if (player)
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Only the listener's own soldier starts the wind.
+    if (player && world::playerManager && player == world::playerManager->getLocalHumanPlayer())
     {
         world::IObject* vehicle = player->getVehicle();
         if (vehicle)

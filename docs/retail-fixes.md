@@ -1847,3 +1847,11 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### Only the listener's own soldier starts the wind
+
+- **Retail** `BfSound` has one wind switch. Entering a closed seat turns it off, but
+  `SoldierSound::update` turns it on for every occupied soldier, bots on foot included, so it plays
+  inside a closed cockpit.
+- **Change** Only the local human player's soldier turns it on.
+- **Compatibility** Local sound only. Not covered by a fixture.
