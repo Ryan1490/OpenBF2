@@ -6,6 +6,8 @@
 // Source path is attested by __FILE__.
 
 #include "ArmorGLComp.h"
+#include "ArmorRegen.h"
+#include "../Game/EngineBase.h"
 
 #include <cmath>
 #include <cstring>
@@ -217,6 +219,7 @@ ArmorGLComp::ArmorGLComp(ArmorGLCompTemplate* objectTemplate)
 // A component with no effects can be destroyed before attachment without reading m_object.
 ArmorGLComp::~ArmorGLComp()
 {
+    regen::registry().clocks.erase(this); // [CHOSEN, not recovered] Ryan1490/OpenBF2#2
     StopAllEffects();
     for (std::map<int, std::vector<HandledCollision*>*>::iterator it = m_handledCollisions.begin();
          it != m_handledCollisions.end(); ++it)
@@ -258,6 +261,7 @@ unsigned int ArmorGLComp::getInterfaceID() const  { return IID_IArmorGLComp; }
 // Borrows the template's effect maps, initializes available geometry damage state and resets the strategic holder.
 void ArmorGLComp::init(IObject* object)
 {
+    regen::registry().clocks.erase(this);
     m_object = object;
 
     const unsigned int tickCount = WorldPref::getTickCount();
@@ -335,6 +339,61 @@ bool ArmorGLComp::collision(int first, int materialId, IObject* other)
 bool      ArmorGLComp::hasUpdate() const          { return true; }   // `mov eax, 1`
 
 // Advances wreck/destruction, server damage timers, collision history and damage attribution by deltaTime.
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#2. Server simulation only.
+namespace {
+bool runningEngine(IObject* root)
+{
+    for (IObject* child=root->getChild(); child; child=child->getSibling()) {
+        if (child->getTemplate() && child->getTemplate()->getClassID()==CID_EngineTemplate &&
+            static_cast<EngineBase*>(child)->runningForRegeneration()) return true;
+        if (runningEngine(child)) return true;
+    }
+    return false;
+}
+
+float regenerationStep(ArmorGLComp* armor,ArmorGLCompTemplate* t,IObject* object,float hp,float dt)
+{
+    auto& db=regen::registry();
+    if (!db.global.regenEnabled || (db.models.empty() && !db.global.regenSoldierDefault)) return 0;
+    if (!(hp>0 && hp<t->getMaxHitPoints()) || !object || !object->getTemplate()) return 0;
+    const bool soldier=object->getTemplate()->getClassID()==CID_SoldierTemplate;
+    const auto* p=db.policy(t,soldier);
+    if (!p) return 0;
+    if (p->blocked(hp,t->getCriticalDamage()) || hp>=t->getMaxHitPoints()*p->regenMaxHealth ||
+        hp<t->getMaxHitPoints()*p->regenMinHealth) {
+        db.clocks.erase(armor);
+        return 0;
+    }
+    auto* seat=static_cast<IPlayerControlObject*>(object->queryInterface(IID_IPlayerControlObject));
+    if (!seat) return 0;
+    IPlayer* player=seat->getOccupingPlayer();
+    // An embarked player's default vehicle is still the soldier.
+    if (soldier && !player && playerManager && p->regenInsideVehicle) {
+        for (auto* candidate:playerManager->getPlayers())
+            if (candidate && candidate->getDefaultVehicle()==object) { player=candidate; break; }
+    }
+    const bool embarked=soldier && player && player->getVehicle()!=object;
+    if ((soldier && player && (!player->getIsAlive() || player->getIsManDown())) ||
+        !p->allowed(db.global,player!=nullptr,player && player->getIsAIPlayer(),soldier,embarked)) {
+        db.clocks.erase(armor);
+        return 0;
+    }
+    auto& state=db.clocks[armor];
+    if (!soldier) {
+        bool moving=false;
+        if (!p->regenWhileMoving) {
+            const auto& pos=object->getAbsolutePosition();
+            moving=state.moving(pos.x,pos.y,pos.z,dt);
+        }
+        if (!p->vehicleAllowed(moving,!p->regenWhileEngineRunning && runningEngine(object))) {
+            state.reset();
+            return 0;
+        }
+    }
+    return state.advance(*p,db.global,dt,hp,t->getMaxHitPoints(),t->getCriticalDamage());
+}
+}
+
 // Pending destruction is handled first and ends the tick. Ring expiry carries overshoot into the next entry.
 void ArmorGLComp::handleUpdate(float deltaTime)
 {
@@ -376,6 +435,11 @@ void ArmorGLComp::handleUpdate(float deltaTime)
         }
         UpdateUpSideDownDamage(deltaTime);
         UpdateWaterDamage(deltaTime);
+        // [CHOSEN, not recovered] Ryan1490/OpenBF2#2. Use the existing HP transition.
+        if (!m_pendingDestroy && !m_destroyed) {
+            const float gain=regenerationStep(this,m_template,m_object,m_hitPoints,deltaTime);
+            if (gain>0) setHitPoints(m_hitPoints+gain);
+        }
     }
 
     // 4. the ring
@@ -994,6 +1058,7 @@ void ArmorGLComp::StopAllEffects()
 // Restores full-health state, clears damage history and rearms spawn protection.
 void ArmorGLComp::reset()
 {
+    regen::registry().clocks.erase(this);
     m_lastHitPlayer = WeakPtr<IPlayer>();
     m_lastHitMaterialIndex = -1;
     m_effectCount = 0;
@@ -1291,6 +1356,16 @@ void ArmorGLComp::_setHitPoints(float hitPoints)
         if (floor <= m_hitPoints)
             floor = m_hitPoints;
         m_hitPoints = floor;
+    }
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#2. Observe real losses, including
+    // a hit followed by a repair in the same tick. Never create clocks here.
+    auto& db=regen::registry();
+    auto clock=db.clocks.find(this);
+    if (clock!=db.clocks.end()) {
+        const auto* policy=db.policy(t,m_object->getTemplate()->getClassID()==CID_SoldierTemplate);
+        if (!policy || m_hitPoints<=0 || m_hitPoints>=t->m_maxHitPoints ||
+            policy->blocked(current,t->m_criticalDamage)) db.clocks.erase(clock);
+        else clock->second.damage(*policy,current-m_hitPoints,m_hitPoints,t->m_criticalDamage);
     }
     updateStatus(m_hitPoints, true);
     playEffect();
@@ -2143,6 +2218,9 @@ void ArmorGLComp::revive(float amount)
     }
 
     setSoldierIsRevived();
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#2
+    if (regen::registry().policy(m_template,true))
+        regen::registry().clocks[this].revive();
     if (m_object->getNetworkable())
     {
         unsigned short networkableId =

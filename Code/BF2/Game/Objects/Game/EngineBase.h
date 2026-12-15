@@ -46,6 +46,8 @@ public:
     void  initSound();
     void  updateEngineSound();
     float getEngineIntensity();
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#2. Read-only, no new virtual slot.
+    bool runningForRegeneration() const { return m_engineRunning; }
     float mapInputToWantedAngle(float, float, float);
     LiveScalar mapWantedAngleToAngle(float, float, float, float);
     void  accumulate(IPlayer*, Vec3&, float);

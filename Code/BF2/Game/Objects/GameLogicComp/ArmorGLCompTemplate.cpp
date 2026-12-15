@@ -2,6 +2,7 @@
 // Source placement is [INFERRED].
 
 #include "ArmorGLCompTemplate.h"
+#include "ArmorRegen.h"
 
 #include "../../../Core/Ids.h"
 #include "../../../Core/Debug.h"
@@ -79,6 +80,7 @@ ArmorGLCompTemplate::ArmorGLCompTemplate()
 // Null values are allowed; member containers tear down afterward.
 ArmorGLCompTemplate::~ArmorGLCompTemplate()
 {
+    regen::registry().models.erase(this); // [CHOSEN, not recovered] Ryan1490/OpenBF2#2
     for (std::map<int, DamageEffects*>::iterator it = m_damageEffects.begin();
          it != m_damageEffects.end(); ++it)
     {

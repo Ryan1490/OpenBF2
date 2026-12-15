@@ -9,6 +9,7 @@
 #include "../../../Scene/Object/ObjectTemplateUtil.h"     // world::getActiveTemplateComponent
 #include "../../../Math/Vec3.h"
 #include "ArmorGLCompTemplate.h"
+#include "ArmorRegen.h"
 #include "../AbilityGLCompTemplate.h"
 #include "../RadioGLCompTemplate.h"
 #include <string>
@@ -178,4 +179,48 @@ BF2_CONSOLE_PROPERTY(radio.destroyedMessage,             std::string, activeRadi
 BF2_CONSOLE_PROPERTY(radio.repairedMessage,              std::string, activeRadio(),   setRepairedMessage,     getRepairedMessage,     kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY(radio.spottedMessage,               std::string, activeRadio(),   setSpottedMessage,      getSpottedMessage,      kGameLogicCompConsoleTag)
 BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 0)
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#2. Read-only queries never
+// instantiate a policy or suppress the optional soldier fallback.
+namespace {
+const regen::Policy& currentRegen() {
+    static const regen::Policy defaults;
+    const auto& models=regen::registry().models;
+    auto it=models.find(activeArmor());
+    return it==models.end()?defaults:it->second;
+}
+void set_regenEnabled(bool v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenEnabled=v; }
+void set_regenForAI(bool v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenForAI=v; }
+void set_regenForPlayers(bool v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenForPlayers=v; }
+void set_regenRateIsPercentage(bool v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenRateIsPercentage=v; }
+void set_regenInsideVehicle(bool v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenInsideVehicle=v; }
+void set_regenWhenEmpty(bool v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenWhenEmpty=v; }
+void set_regenWhileMoving(bool v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenWhileMoving=v; }
+void set_regenWhileEngineRunning(bool v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenWhileEngineRunning=v; }
+void set_regenStopOnCriticalDamage(bool v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenStopOnCriticalDamage=v; }
+void set_regenResetOnDamage(bool v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenResetOnDamage=v; }
+void set_regenDelay(float v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenDelay=v; }
+void set_regenRate(float v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenRate=v; }
+void set_regenInterval(float v) { if (regen::valid(v) && v>=.001f) regen::registry().models[activeArmor()].regenInterval=v; }
+void set_regenMinHealth(float v) { if (v>=0 && v<=1) regen::registry().models[activeArmor()].regenMinHealth=v; }
+void set_regenMaxHealth(float v) { if (v>=0 && v<=1) regen::registry().models[activeArmor()].regenMaxHealth=v; }
+void set_regenDelayAfterRevive(float v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenDelayAfterRevive=v; }
+void set_regenDamageThreshold(float v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenDamageThreshold=v; }
+}
+BF2_CONSOLE_PROPERTY_FN(armor.regenEnabled, bool, activeArmor()!=0, currentRegen().regenEnabled, set_regenEnabled, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenForAI, bool, activeArmor()!=0, currentRegen().regenForAI, set_regenForAI, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenForPlayers, bool, activeArmor()!=0, currentRegen().regenForPlayers, set_regenForPlayers, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenRateIsPercentage, bool, activeArmor()!=0, currentRegen().regenRateIsPercentage, set_regenRateIsPercentage, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenInsideVehicle, bool, activeArmor()!=0, currentRegen().regenInsideVehicle, set_regenInsideVehicle, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenWhenEmpty, bool, activeArmor()!=0, currentRegen().regenWhenEmpty, set_regenWhenEmpty, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenWhileMoving, bool, activeArmor()!=0, currentRegen().regenWhileMoving, set_regenWhileMoving, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenWhileEngineRunning, bool, activeArmor()!=0, currentRegen().regenWhileEngineRunning, set_regenWhileEngineRunning, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenStopOnCriticalDamage, bool, activeArmor()!=0, currentRegen().regenStopOnCriticalDamage, set_regenStopOnCriticalDamage, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenResetOnDamage, bool, activeArmor()!=0, currentRegen().regenResetOnDamage, set_regenResetOnDamage, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenDelay, float, activeArmor()!=0, currentRegen().regenDelay, set_regenDelay, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenRate, float, activeArmor()!=0, currentRegen().regenRate, set_regenRate, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenInterval, float, activeArmor()!=0, currentRegen().regenInterval, set_regenInterval, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenMinHealth, float, activeArmor()!=0, currentRegen().regenMinHealth, set_regenMinHealth, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenMaxHealth, float, activeArmor()!=0, currentRegen().regenMaxHealth, set_regenMaxHealth, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenDelayAfterRevive, float, activeArmor()!=0, currentRegen().regenDelayAfterRevive, set_regenDelayAfterRevive, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.regenDamageThreshold, float, activeArmor()!=0, currentRegen().regenDamageThreshold, set_regenDamageThreshold, kGameLogicCompConsoleTag)
 } } } // namespace dice::hfe::world
