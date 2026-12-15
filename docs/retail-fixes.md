@@ -111,6 +111,20 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Objects/Game/ZiplineContainer.cpp`,
   `Code/Tests/client_effects_runtime.cpp`
 
+### Hit direction follows the camera during fade-out
+
+- **Retail:** Turn immediately after taking damage. BF2.exe 0x00464AA0 updates
+  `HitDirectionAngle` only while `HitDirectionShow` is set. The stock
+  `HudElementsHit.con` fades the picture out for another two seconds, leaving
+  the arc at a fixed screen angle as the camera turns.
+- **OpenBF2:** Once the trigger clears, keep the bound angle current using the
+  HUD's existing camera yaw and the player's last hit bearing. This also keeps
+  the value current when fully hidden, without assuming a mod's fade duration.
+  The original event, timer, picture effects and reported bearing are unchanged.
+- **Applies to:** Client, all platforms.
+- **Source:** `Code/BF2/Game/HudInformationLayer.h` and
+  `Code/BF2/Menu/HudVehicleFrontiers.cpp`.
+
 ### New profiles get the audio quality the memory check intended
 
 - **Retail:** The audio-defaults initializer (`BF2.exe` 1.50 x86 `0x4B0C10`) calls the
@@ -2080,3 +2094,14 @@ for the output limiter and the larger source pool, which are chosen when the Ope
   `explosion-delay-threshold` metres.
 - **Source:** `Code/BF2/Sound/SoundEngine/SoundMix.h`, `Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp`,
   `Code/BF2/Sound/SoundEngine/OpenALSample.cpp`
+
+### Crossing zero preserves the destruction event
+
+- **Retail** BF2.exe 1.50 client 0x687EB0 and 0x688117 select just one group.
+  A direct positive-to-negative transition into a negative group loses the
+  detached zero event. The same selection occurs in the reconstructed client.
+- **Change** Play a configured zero event once before the newly selected negative
+  group, preserving the client suppression gate. Only the current persistent
+  group is attached. Retry a failed creation once without replaying siblings.
+- **Compatibility** Local effects only. No change to HP, simulation, packet
+  layout, or the behavior of unmodified clients. Test Code/Tests/armor_crossing.cpp.

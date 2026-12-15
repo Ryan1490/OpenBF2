@@ -63,6 +63,14 @@ public:
     virtual ~HudInformationLayer();                      // +0x94
     void handleEvent(EventCategory, unsigned int, EventNode*, void*) override;
 
+    // [CHOSEN, not recovered] Retail fixes: Hit direction follows the camera during fade-out.
+    // Only the visibility trigger has expired. The picture still reads the angle while fading.
+    void refreshFadingHitDirection(float cameraYaw, float hitBearing)
+    {
+        if (!m_state.HitDirectionShow)
+            m_state.HitDirectionAngle = cameraYaw - hitBearing;
+    }
+
 private:
     template<class T> struct Storage {
         std::map<int, T*> values;

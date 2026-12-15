@@ -1,6 +1,11 @@
 // Rigid-body physics integration, impulses, drag, and latency-history queries.
 
 #include "PhysicsNode.h"
+#include "../Game/Objects/Base/Wreck.h"
+#ifdef OPENBF2_INSTRUMENTATION
+#include "../../Instrumentation/Motion.h"
+#include "../Core/System.h"
+#endif
 #include "../Platform/X87Compat.h"
 #include "DragArithmetic.h"
 #include "MomentArithmetic.h"
@@ -27,6 +32,15 @@ namespace world {
 extern IBase* basicPhysicsSystem;                             // ds:0x8B2784C - Core/Globals.cpp
 
 typedef object_detail::LayoutAccess L;
+
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#3. Read the root armor snapshot
+// only while wrecks exist. Coefficients replace the original per-step factor.
+static inline float wreckDamping(IObject* object,bool angular,float fallback)
+{
+    const auto& db=wreck::registry<Vec3>();
+    if (db.bodies.empty() || !object) return fallback;
+    return db.damping(L::armorComponent(object),angular,fallback);
+}
 
 static const float EPS = 0.000001f;
 
@@ -962,6 +976,24 @@ Vec3 projectAngularAxis(bf2x87::Real x, bf2x87::Real y, bf2x87::Real z,
 // Advances node sleep tracking and integration for dt; disabled nodes do nothing.
 // Awake nonsoldier roots use motion histories for sleep, then apply drag, angular/linear integration
 // and gravity. Children follow root sleepiness; sleeping contacts wake when their support moves.
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Read only the current integration state.
+#ifdef OPENBF2_INSTRUMENTATION
+#define TRACE_MOTION(phase) do { if (traceMotion) { \
+    const obf2diag::Visibility sample={{m_positionalSpeed.x,m_positionalSpeed.y,m_positionalSpeed.z, \
+        m_positionalAcceleration.x,m_positionalAcceleration.y,m_positionalAcceleration.z, \
+        m_positionalFriction.x,m_positionalFriction.y,m_positionalFriction.z, \
+        m_localLinearSpeed.x,m_localLinearSpeed.y,m_localLinearSpeed.z, \
+        m_hasContact?1.f:0.f,dt,wreckDamping(m_object,false,*g_posDamping),static_cast<float>(traceTick)}, {}}; \
+    obf2diag::motion(m_object->getObjectId(),obf2diag::phase,sample); \
+} } while(false)
+#define BEGIN_MOTION() \
+    const bool traceEnabled=obf2diag::armorEnabled() && m_object; \
+    const unsigned traceTick=traceEnabled?WorldPref::getTickCount():0; \
+    const bool traceMotion=traceEnabled && obf2diag::motionDue(m_object->getObjectId(),traceTick)
+#else
+#define TRACE_MOTION(phase) ((void)0)
+#define BEGIN_MOTION() ((void)0)
+#endif
 void PhysicsNode::updatePhysics(float dt)
 {
     if (!m_enabled)                                                                  // +0x0C
@@ -1048,6 +1080,8 @@ void PhysicsNode::updatePhysics(float dt)
         const_cast<IObjectTemplate*>(t)->queryImplementation(CID_SimpleObjectTemplate);   // +0x50 - the answer is dropped, as shipped
     if (!getIsSleeping() && root == this)                                            // +0x11C
     {
+        BEGIN_MOTION();
+        TRACE_MOTION(Enter);
         if (m_drag > 0.0f)                                                           // +0x50
         {
             if (L::flags(m_object) & 0x02000000u)                                    // object +0x07 bit 1
@@ -1093,6 +1127,7 @@ void PhysicsNode::updatePhysics(float dt)
                 }
             }
         }
+        TRACE_MOTION(Dragged);
         updateRotationalPhysics(dt);
         updatePositionalPhysics(dt);
         float g = 1.0f;
@@ -1184,8 +1219,10 @@ void PhysicsNode::updatePositionalPhysics(float dt)
         m_positionalFriction.x = m_positionalFriction.y = m_positionalFriction.z = 0.0f;
     }
 #endif
+    BEGIN_MOTION();
     m_localLinearSpeed.y *= *g_localLinearYDamp;                                    // +0x3C
     addPositionalSpeed(m_localLinearSpeed);                                          // +0x70 with +0x38
+    TRACE_MOTION(Impulse);
     const Vec3 oldSpeed = m_positionalSpeed;                                         // +0x20
     Vec3 add;
 #if DEDICATED && !defined(_MSC_VER)
@@ -1199,12 +1236,15 @@ void PhysicsNode::updatePositionalPhysics(float dt)
     add.z = (m_positionalFriction.z + m_positionalAcceleration.z) * dt;
 #endif
     addPositionalSpeed(add);
+    TRACE_MOTION(Integrated);
     if (m_underWater > 0.050000001f)
         L::objectTemplate(m_object)->getClassID();                                   // dropped, as shipped
-    m_positionalSpeed.x *= *g_posDamping; m_positionalSpeed.y *= *g_posDamping; m_positionalSpeed.z *= *g_posDamping;
+    const float linearDamping=wreckDamping(m_object,false,*g_posDamping);
+    m_positionalSpeed.x *= linearDamping; m_positionalSpeed.y *= linearDamping; m_positionalSpeed.z *= linearDamping;
     if (fabsf(m_positionalSpeed.x) < 0.000001f) m_positionalSpeed.x = 0.0f;
     if (fabsf(m_positionalSpeed.y) < 0.000001f) m_positionalSpeed.y = 0.0f;
     if (fabsf(m_positionalSpeed.z) < 0.000001f) m_positionalSpeed.z = 0.0f;
+    TRACE_MOTION(Damped);
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 0x0835FDEA..0x0835FE94: only the X snap compares the live
     // half-sum; Y and Z reload their already stored integration velocities.
@@ -1650,7 +1690,7 @@ void PhysicsNode::updateRotationalPhysics(float dt)
     const Vec3 previous = m_rotationalSpeed;
     addRotationalSpeed(delta);
 
-    float damping = *g_rotDamping;
+    float damping = wreckDamping(m_object,true,*g_rotDamping);
     if (quietGreater(wide(m_underWater), wide(0.050000001f)))
     {
         const unsigned cid = L::objectTemplate(m_object)->getClassID();
@@ -1779,7 +1819,7 @@ void PhysicsNode::updateRotationalPhysics(float dt)
     addRotationalSpeed(delta2);
 
     // 5. the damping.
-    float damping = *g_rotDamping;                                                   // 0.99
+    float damping = wreckDamping(m_object,true,*g_rotDamping);                                                   // 0.99
     if (m_underWater > 0.050000001f)                                                 // +0x5C
     {
         bool heavy = false;

@@ -6,6 +6,14 @@
 // Source path is attested by __FILE__.
 
 #include "ArmorGLComp.h"
+#include "../Base/Wreck.h"
+#include "ArmorCrossing.h"
+#ifdef OPENBF2_INSTRUMENTATION
+#include "../../../../Instrumentation/Hooks.h"
+#include <cstring>
+#endif
+#include "ArmorRegen.h"
+#include "../Game/EngineBase.h"
 
 #include <cmath>
 #include <cstring>
@@ -68,6 +76,8 @@ namespace world { extern IBase* heightmapCluster; }     // ds:0x8ABAF24 - Core/G
 namespace world { extern IBase* scoreManager; }         // ds:0x8AD1740 - Core/Globals.cpp
 
 namespace world {
+
+#include "../../../../Instrumentation/ArmorTrace.inl"
 
 // . Despite the name, this searches the ordinary effect queue,
 // not the wreck queue. The first case-insensitive match wins; retail has no parallel-vector guard.
@@ -221,6 +231,8 @@ ArmorGLComp::ArmorGLComp(ArmorGLCompTemplate* objectTemplate)
 // A component with no effects can be destroyed before attachment without reading m_object.
 ArmorGLComp::~ArmorGLComp()
 {
+    wreck::registry<Vec3>().bodies.erase(static_cast<IObjectComponent*>(this)); // [CHOSEN, not recovered] Ryan1490/OpenBF2#3
+    regen::registry().clocks.erase(this); // [CHOSEN, not recovered] Ryan1490/OpenBF2#2
     StopAllEffects();
     for (std::map<int, std::vector<HandledCollision*>*>::iterator it = m_handledCollisions.begin();
          it != m_handledCollisions.end(); ++it)
@@ -258,11 +270,39 @@ void* ArmorGLComp::queryInterface(unsigned int iid) const
 
 unsigned int ArmorGLComp::getInterfaceID() const  { return IID_IArmorGLComp; }
 
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#3. Only a mobile root owns the transition.
+namespace {
+IPhysicsNode* mobileBody(IObject* object)
+{
+    if (!object || object->getParent() || !(object->getFlags() & 8u) ||
+        object->getTemplate()->getClassID()==CID_SoldierTemplate) return nullptr;
+    return static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(object));
+}
+const wreck::Policy<Vec3>* wreckPolicy(IObject* object)
+{
+    auto& db=wreck::registry<Vec3>();
+    if (db.models.empty() || !mobileBody(object)) return nullptr;
+    auto* model=const_cast<IObjectTemplate*>(object->getTemplate());
+    return db.find(model->queryImplementation(CID_SimpleObjectTemplate));
+}
+void restoreWreck(ArmorGLComp* armor,IObject* object)
+{
+    auto& db=wreck::registry<Vec3>().bodies;
+    if (db.empty()) return;
+    auto i=db.find(static_cast<IObjectComponent*>(armor));
+    if (i==db.end()) return;
+    if (auto* node=mobileBody(object)) i->second.restore(*node);
+    db.erase(i);
+}
+}
+
 // Attaches the object, starts spawn protection and restores intact geometry/collision.
 // Borrows the template's effect maps, initializes available geometry damage state and resets the strategic holder.
 void ArmorGLComp::init(IObject* object)
 {
+    regen::registry().clocks.erase(this);
     m_object = object;
+    restoreWreck(this,object);
 
     const unsigned int tickCount = WorldPref::getTickCount();
     const float protectTicks = 30.0f * *g_armorInvunerableTime;
@@ -339,6 +379,62 @@ bool ArmorGLComp::collision(int first, int materialId, IObject* other)
 bool      ArmorGLComp::hasUpdate() const          { return true; }   // `mov eax, 1`
 
 // Advances wreck/destruction, server damage timers, collision history and damage attribution by deltaTime.
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#2. Server simulation only.
+namespace {
+bool runningEngine(IObject* root)
+{
+    for (IObject* child=root->getChild(); child; child=child->getSibling()) {
+        if (child->getTemplate() && child->getTemplate()->getClassID()==CID_EngineTemplate &&
+            static_cast<EngineBase*>(child)->runningForRegeneration()) return true;
+        if (runningEngine(child)) return true;
+    }
+    return false;
+}
+
+float regenerationStep(ArmorGLComp* armor,ArmorGLCompTemplate* t,IObject* object,float hp,float dt,
+                       float maximum,float critical)
+{
+    auto& db=regen::registry();
+    if (!db.global.regenEnabled || (db.models.empty() && !db.global.regenSoldierDefault)) return 0;
+    if (!object || !object->getTemplate()) return 0;
+    const bool soldier=object->getTemplate()->getClassID()==CID_SoldierTemplate;
+    const auto* p=db.policy(t,soldier);
+    if (!p) return 0;
+    if (p->blocked(hp,critical) || hp>=maximum*p->regenMaxHealth ||
+        hp<maximum*p->regenMinHealth) {
+        db.clocks.erase(armor);
+        return 0;
+    }
+    auto* seat=static_cast<IPlayerControlObject*>(object->queryInterface(IID_IPlayerControlObject));
+    if (!seat) return 0;
+    IPlayer* player=seat->getOccupingPlayer();
+    // An embarked player's default vehicle is still the soldier.
+    if (soldier && !player && playerManager && p->regenInsideVehicle) {
+        for (auto* candidate:playerManager->getPlayers())
+            if (candidate && candidate->getDefaultVehicle()==object) { player=candidate; break; }
+    }
+    const bool embarked=soldier && player && player->getVehicle()!=object;
+    if ((soldier && player && (!player->getIsAlive() || player->getIsManDown())) ||
+        !p->allowed(db.global,player!=nullptr,player && player->getIsAIPlayer(),soldier,embarked)) {
+        db.clocks.erase(armor);
+        return 0;
+    }
+    auto& state=db.clocks[armor];
+    if (!soldier) {
+        bool moving=false;
+        if (!p->regenWhileMoving) {
+            const auto& pos=object->getAbsolutePosition();
+            moving=state.moving(pos.x,pos.y,pos.z,dt);
+        }
+        if (!p->vehicleAllowed(moving,[object]() { return runningEngine(object); })) {
+            state.reset();
+            return 0;
+        }
+    }
+    return state.advance(*p,db.global,dt,hp,maximum,critical);
+}
+}
+
 // Pending destruction is handled first and ends the tick. Ring expiry carries overshoot into the next entry.
 void ArmorGLComp::handleUpdate(float deltaTime)
 {
@@ -380,6 +476,12 @@ void ArmorGLComp::handleUpdate(float deltaTime)
         }
         UpdateUpSideDownDamage(deltaTime);
         UpdateWaterDamage(deltaTime);
+        // [CHOSEN, not recovered] Ryan1490/OpenBF2#2. Use the existing HP transition.
+        if (!m_pendingDestroy && !m_destroyed && m_hitPoints>0 && m_hitPoints<m_template->m_maxHitPoints) {
+            const float gain=regenerationStep(this,m_template,m_object,m_hitPoints,deltaTime,
+                                               m_template->m_maxHitPoints,m_template->m_criticalDamage);
+            if (gain>0) setHitPoints(m_hitPoints+gain);
+        }
     }
 
     // 4. the ring
@@ -962,6 +1064,7 @@ void ArmorGLComp::ResetStrategicObject()
 // happens on the player's death path).
 void ArmorGLComp::destroyOrResetObject()
 {
+    ARMOR_TRACE(RemoveRequest,101,0,nullptr);
     if (m_object->getTemplate()->getClassID() != CID_SoldierTemplate)
     {
         game->destroyObject(m_object);
@@ -990,14 +1093,17 @@ void ArmorGLComp::StopAllEffects()
                 break;
             }
         }
-        if (found)
-            found->destroy(true);                                        // IObject slot +0x34 = destroy(bool), arg 1
+        if (found) {
+            ARMOR_TRACE(StopRequest,101,id,found->getTemplate());
+            found->destroy(true);
+        }                                        // IObject slot +0x34 = destroy(bool), arg 1
     }
 }
 
 // Restores full-health state, clears damage history and rearms spawn protection.
 void ArmorGLComp::reset()
 {
+    regen::registry().clocks.erase(this);
     m_lastHitPlayer = WeakPtr<IPlayer>();
     m_lastHitMaterialIndex = -1;
     m_effectCount = 0;
@@ -1296,7 +1402,26 @@ void ArmorGLComp::_setHitPoints(float hitPoints)
             floor = m_hitPoints;
         m_hitPoints = floor;
     }
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#2. Observe real losses, including
+    // a hit followed by a repair in the same tick. Never create clocks here.
+    auto& db=regen::registry();
+    auto clock=db.clocks.find(this);
+    if (clock!=db.clocks.end()) {
+        const auto* policy=db.policy(t,m_object->getTemplate()->getClassID()==CID_SoldierTemplate);
+        if (!policy || m_hitPoints<=0 || m_hitPoints>=t->m_maxHitPoints ||
+            policy->blocked(current,t->m_criticalDamage)) db.clocks.erase(clock);
+        else clock->second.damage(*policy,current-m_hitPoints,m_hitPoints,t->m_criticalDamage);
+    }
+#ifdef OPENBF2_INSTRUMENTATION
+    const bool crossing=current>0 && m_hitPoints<=0;
+    if (crossing) { ARMOR_TRACE(BeforeWreck,101,0,nullptr); }
+    else if (current!=m_hitPoints && (current>0 || current-m_hitPoints>=1.f ||
+             m_hitPoints<=-t->m_wreckHitPoints)) { ARMOR_TRACE(HealthChange,101,0,nullptr); }
+#endif
     updateStatus(m_hitPoints, true);
+#ifdef OPENBF2_INSTRUMENTATION
+    if (crossing) { ARMOR_TRACE(AfterWreck,101,0,nullptr); }
+#endif
     playEffect();
 }
 
@@ -1339,6 +1464,11 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
                 return;                                                        // m_sendingMessage stays set
             }
         }
+        // [CHOSEN, not recovered] Ryan1490/OpenBF2#3. Snapshot before changing collision geometry.
+        const auto* policy=wreckPolicy(m_object);
+        const bool configure=policy && policy->modifiesBody();
+        if (configure)
+            wreck::registry<Vec3>().bodies[static_cast<IObjectComponent*>(this)].capture(*mobileBody(m_object),*policy);
         getRootParent(m_object)->updateFlags(2048, 0);                         // slot 24
         m_destroyed = true;
         t = m_template;
@@ -1356,9 +1486,19 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
             setUseDestroyedLod(true, false);
         else
             objectManager->postMessage(m_object, static_cast<TemplateMessage>(39), m_template->m_wreckDelay);   // +0xD0
+        if (configure) {
+            auto& bodies=wreck::registry<Vec3>().bodies;
+            auto entry=bodies.find(static_cast<IObjectComponent*>(this));
+            if (entry!=bodies.end()) {
+                if (auto* node=mobileBody(m_object)) entry->second.apply(*node);
+            }
+        }
         onDestroyedObjectAI();
-        if (notify && rootIsLive)
-            m_object->handleMessage(static_cast<TemplateMessage>(24), 0, false);   // slot 65
+        if (notify && rootIsLive) {
+            ARMOR_TRACE(BeforeMessage,101,0,nullptr);
+            m_object->handleMessage(static_cast<TemplateMessage>(24), 0, false);
+            ARMOR_TRACE(AfterMessage,101,0,nullptr);
+        }   // slot 65
         t = m_template;
         if (t->m_explosionDamage > 0.0f)
         {
@@ -1420,6 +1560,7 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
         if (m_object->getTemplate()->getClassID() != CID_SoldierTemplate)
         {
             setUseDestroyedLod(false, false);
+            restoreWreck(this,m_object);
             m_destroyed = false;
             m_byte188 = false;
             restoreAIObjectAfterRepair();   // [CHOSEN] retail fix, see docs/retail-fixes.md
@@ -1501,6 +1642,11 @@ void ArmorGLComp::updateDestroy()
     const float worldTime = static_cast<float>(WorldPref::getWorldTime());
     ArmorGLCompTemplate* t = m_template;
     bool ready = worldTime > t->m_timeToStayAsWreck + m_wreckTime;
+#endif
+#ifdef OPENBF2_INSTRUMENTATION
+    if (obf2diag::armorEnabled() && worldTime-m_wreckTime<=2.f) {
+        ARMOR_TRACE(WreckStep,101,0,nullptr);
+    }
 #endif
     const bool belowFloor = -t->m_wreckHitPoints >= m_hitPoints;
     if (m_object->getTemplate()->getClassID() != CID_SoldierTemplate)
@@ -1913,6 +2059,7 @@ DamageEffects* ArmorGLComp::getEffect(int /*state*/)
     if (!changed)
         return 0;
 
+    ARMOR_TRACE(SelectGroup,found->first,0,nullptr);
     m_byte188 = found->first == 0 || found->first == -100;                     // +0x188
     StopAllEffects();
     return found->second;
@@ -1956,34 +2103,48 @@ DamageEffects* ArmorGLComp::getWreckEffect(int state)
 // [PLATFORM] Dedicated builds reject effects at the gate; client calculations are authoritative.
 void ArmorGLComp::playEffect()
 {
-    if (!playEffectAllowed(m_object))
+    if (!playEffectAllowed(m_object)) {
+        ARMOR_TRACE(Blocked,101,0,nullptr);
         return;
-    if (!m_effects || m_effects->empty())                                       // [+0x180], size
+    }
+    if (!m_effects || m_effects->empty()) {
+        ARMOR_TRACE(NoTable,101,0,nullptr);
         return;
+    }
 
     DamageEffects* const effects = getEffect(0);
-    if (effects == m_lastDamageEffects)                                         // +0x184
+    if (effects == m_lastDamageEffects) {                                      // +0x184
+        if (effects) { ARMOR_TRACE(DuplicateGroup,101,0,nullptr); }
         return;
-    if (!gameLogic->isServer() && m_byte188 && m_byte25C)                       // +0x188 +0x25C (PE +0x274)
+    }
+    if (!gameLogic->isServer() && m_byte188 && m_byte25C) {                     // +0x188 +0x25C (PE +0x274)
+        if (effects) { ARMOR_TRACE(Suppressed,101,0,nullptr); }
         return;
+    }
+    if (!effects) { ARMOR_TRACE(NoGroup,101,0,nullptr); }
 
-    if (effects)
+    // [CHOSEN, not recovered] Retail fix: Crossing zero preserves the destruction event.
+    // The zero group is detached. Do not replay intermediate, already expired fires.
+    auto playGroup = [&](DamageEffects* group, bool detached)
     {
         int count = 0;
-        const std::list<const IObjectTemplate*>& templates  = effects->getEffects(m_byte238);
-        const std::list<Vec3>&                   positions  = effects->getPositions(m_byte238);
-        const std::list<Vec3>&                   rotations  = effects->getDirections(m_byte238);
+        const std::list<const IObjectTemplate*>& templates  = group->getEffects(m_byte238);
+        const std::list<Vec3>&                   positions  = group->getPositions(m_byte238);
+        const std::list<Vec3>&                   rotations  = group->getDirections(m_byte238);
         std::list<Vec3>::const_iterator position = positions.begin();
         std::list<Vec3>::const_iterator rotation = rotations.begin();
         for (std::list<const IObjectTemplate*>::const_iterator it = templates.begin();
              it != templates.end(); ++it, ++position, ++rotation)
         {
             const IObjectTemplate* const effectTemplate = *it;
-            IObject* const effect = effectTemplate->createObject();
-            if (!effect)
+            IObject* const effect = crossing::create([&]() { return effectTemplate->createObject(); });
+            if (!effect) {
+                ARMOR_TRACE(CreateFailed,101,0,effectTemplate);
                 continue;
+            }
+            ARMOR_TRACE(Created,101,effect->getObjectId(),effectTemplate);
 
-            if (!m_byte188)
+            if (!detached)
             {
                 // an attached effect of a live state: tracked, relative to the owner
                 m_effectIds[count] = effect->getObjectId();                     // +0x10
@@ -2084,10 +2245,33 @@ void ArmorGLComp::playEffect()
 #endif
                     effect->setAbsoluteTransformation(transform);
                 }
+#if !DEDICATED
+                // [CHOSEN, not recovered] Ryan1490/OpenBF2#3. Snapshot motion without retaining the owner.
+                if (effectTemplate->getClassID()==CID_EffectBundleTemplate) {
+                    const auto* policy=wreckPolicy(m_object);
+                    if (policy && policy->inherit) {
+                        auto* node=mobileBody(m_object);
+                        wreck::registry<Vec3>().effects[effect]={node->getAbsolutePosition(),
+                            node->getPositionalSpeed(),node->getRotationalSpeed()};
+                    }
+                }
+#endif
             }
+#ifdef OPENBF2_INSTRUMENTATION
+            const unsigned traceId=obf2diag::armorEnabled()?effect->getObjectId():0;
+#endif
             effect->handleMessage(static_cast<TemplateMessage>(0), 0, false);  // 0 = start
+            ARMOR_TRACE(Started,101,traceId,effectTemplate);
         }
-        m_effectCount = count;                                                  // +0x17C
+        m_effectCount = count;
+    };
+    if (effects) {
+        auto* zero=crossing::missingZero(*m_effects,m_previousHitPoints,m_hitPoints,effects);
+        if (zero && zero!=m_lastDamageEffects && (!m_byte25C || gameLogic->isServer())) {
+            ARMOR_TRACE(SelectGroup,0,0,nullptr);
+            playGroup(zero,true);
+        }
+        playGroup(effects,m_byte188);
     }
     m_lastDamageEffects = effects;
 }
@@ -2178,6 +2362,9 @@ void ArmorGLComp::revive(float amount)
     }
 
     setSoldierIsRevived();
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#2
+    if (regen::registry().policy(m_template,true))
+        regen::registry().clocks[this].revive();
     if (m_object->getNetworkable())
     {
         unsigned short networkableId =

@@ -33,6 +33,7 @@
 #include "../Game/Main/BF2ClientSeams.h"     // hudManager (ds:0xA10890)
 #include "../Scene/Object/PlayerManager.h"   // world::playerManager
 #include "../Game/Objects/IPlayer.h"
+#include "../Game/HudInformationLayer.h"
 #include "HudMessages.h"                         // m_duration (+0x18)
 #include "../Game/Objects/IObject.h"             // m_template (+0x14), m_vehicleHudComponent (+0x54)
 #include "../Game/Objects/IVehicleHudComp.h"     // getHudInfo (+0x64)
@@ -343,6 +344,11 @@ void HudVehicleInformation::updatePlayerAngles(world::IPlayer* player)
 
     m_playerElevation = transform.m[9];                          // the PE's store order
     m_playerAngle     = std::atan2(transform.m[8], transform.m[10]);
+    // [CHOSEN, not recovered] Retail fixes: Hit direction follows the camera during fade-out.
+    // Reuse this frame's camera sample without running the camera or the hit timer again.
+    if (g_hudInformationLayer)
+        static_cast<HudInformationLayer*>(g_hudInformationLayer)
+            ->refreshFadingHitDirection(m_playerAngle, player->getHitFromDirection());
     m_playerBanking   = -std::acos(clampFloat(transform.m[1], -1.0f, 1.0f));
 }
 

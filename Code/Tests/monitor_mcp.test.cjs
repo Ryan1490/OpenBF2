@@ -37,7 +37,7 @@ test('stdio lifecycle, scoped reads and bounds',()=>{
   const a=r.stdout.trim().split('\n').map(s=>JSON.parse(s));
   assert.equal(a.length,12);
   assert.equal(a[0].result.protocolVersion,'2025-11-25');
-  assert.equal(a[1].result.tools.length,3);
+  assert.equal(a[1].result.tools.length,6);
   assert.deepEqual(JSON.parse(a[2].result.content[0].text),[id]);
   assert.equal(JSON.parse(a[3].result.content[0].text).source,'probe');
   const page=JSON.parse(a[4].result.content[0].text);
@@ -46,4 +46,18 @@ test('stdio lifecycle, scoped reads and bounds',()=>{
   for(const entry of a.slice(5,10)) assert.ok(entry.error || entry.result.isError);
   assert.equal(a[10].error.code,-32700);
   assert.equal(a[11].id,9);
+});
+if(process.env.MONITOR_WATCH) test('typed catalog, selection and filtered history',()=>{
+  const variable='hud.DemoAngle';
+  const r=run(1,[init,rpc('notifications/initialized'),
+    call('list_variables',{id,prefix:'hud.Demo'}),call('watch',{id,variable}),
+    call('get_history',{id,variable,start:0,end:5,limit:2}),
+    call('get_history',{id,variable,start:0,end:5,offset:2})]);
+  const a=r.stdout.trim().split('\n').map(s=>JSON.parse(s));
+  const data=i=>JSON.parse(a[i].result.content[0].text);
+  assert.equal(data(1).rows.length,3);
+  assert.equal(data(2).directive,'diagnostics.watchHUD DemoAngle');
+  assert.equal(data(3).next,2);
+  assert.deepEqual(data(3).rows.map(x=>x.split(',')[3]),['0.25','1.5']);
+  assert.equal(data(4).rows.length,1);
 });

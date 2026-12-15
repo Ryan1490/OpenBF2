@@ -3,6 +3,7 @@
 // ELF console helpers belong to ModuleGameLogic.cpp; current filename [INFERRED].
 // create/active select the area modified by subsequent properties; registration order is retained.
 #include "../../Core/BuildConfig.h"
+#include "../Objects/GameLogicComp/ArmorRegen.h"
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Math/Vec3.h"                 // Vec2 and its stream operators
@@ -874,6 +875,19 @@ BF2_CONSOLE_OBJECT("gameLogic", 1, 0)
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(togglePause, serverGameLogic()->togglePause,
                                    serverGameLogic() != 0, kGameLogicConsoleTag)
 BF2_CONSOLE_OBJECT("gameLogic", 2, 0)
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#2. Server-only runtime controls.
+namespace {
+void set_regenEnabled(bool v) { if (world::regen::valid(v)) { auto& db=world::regen::registry(); db.global.regenEnabled=v; db.clocks.clear(); } }
+void set_regenAIEnabled(bool v) { if (world::regen::valid(v)) { auto& db=world::regen::registry(); db.global.regenAIEnabled=v; db.clocks.clear(); } }
+void set_regenSoldierDefault(bool v) { if (world::regen::valid(v)) { auto& db=world::regen::registry(); db.global.regenSoldierDefault=v; db.clocks.clear(); } }
+void set_regenRateMultiplier(float v) { if (world::regen::valid(v)) { auto& db=world::regen::registry(); db.global.regenRateMultiplier=v; } }
+void set_regenDelayMultiplier(float v) { if (world::regen::valid(v)) { auto& db=world::regen::registry(); db.global.regenDelayMultiplier=v; } }
+}
+BF2_CONSOLE_PROPERTY_FN(regenEnabled, bool, serverGameLogic()!=0, world::regen::registry().global.regenEnabled, set_regenEnabled, kGameLogicConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(regenAIEnabled, bool, serverGameLogic()!=0, world::regen::registry().global.regenAIEnabled, set_regenAIEnabled, kGameLogicConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(regenSoldierDefault, bool, serverGameLogic()!=0, world::regen::registry().global.regenSoldierDefault, set_regenSoldierDefault, kGameLogicConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(regenRateMultiplier, float, serverGameLogic()!=0, world::regen::registry().global.regenRateMultiplier, set_regenRateMultiplier, kGameLogicConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(regenDelayMultiplier, float, serverGameLogic()!=0, world::regen::registry().global.regenDelayMultiplier, set_regenDelayMultiplier, kGameLogicConsoleTag)
 // ConsoleClass142
 BF2_CONSOLE_PROPERTY(maximumLevelViewDistance, float, gameLogic,
                      setMaximumLevelViewDistance, getMaximumLevelViewDistance,

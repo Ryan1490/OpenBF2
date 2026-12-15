@@ -19,7 +19,18 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
         Add-Content $conf @('diagnostics.bots 1','diagnostics.bots.behaviour 1','diagnostics.frames 0','diagnostics.process 0','diagnostics.focus 0') -Encoding ASCII
     }
     if ($mode -eq 'terrain') { Add-Content $conf 'diagnostics.terrain 1' -Encoding ASCII }
-    & $Monitor --config $conf --probe $Probe $mode
+    $extra=@()
+    if ($name -in 'watch','frames','off') {
+        $profileFile=Join-Path $dir 'Probe.con'
+        $extra=@('--profile',$profileFile)
+        Set-Content $profileFile @('diagnostics.watchHUD DemoAngle','diagnostics.watchHUD DemoAngle',
+            'diagnostics.watchHUD DemoFlag','diagnostics.watchHUD DemoInt','diagnostics.watchHUD Missing',
+            'diagnostics.watchHz 60','diagnostics.changesOnly 1') -Encoding ASCII
+        if ($name -eq 'watch') { Add-Content $conf 'diagnostics.visibility 1' -Encoding ASCII }
+        if ($name -eq 'off') { Add-Content $conf 'diagnostics.watchEnabled 0' -Encoding ASCII }
+    }
+    if ($mode -in 'quad','video') { Add-Content $conf 'diagnostics.quadtree 1' -Encoding ASCII }
+    & $Monitor --config $conf --probe $Probe $mode @extra
     Assert-MonitorResult ($LASTEXITCODE -eq 0) "$name exit"
     $files=@(Get-ChildItem $dir -Filter *.zip -Recurse)
     if (!$enabled) {
@@ -42,6 +53,30 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
     $out=Join-Path $dir 'read'
     [IO.Compression.ZipFile]::ExtractToDirectory($files[0].FullName,$out)
     $info=Get-Content (Join-Path $out 'manifest.json') -Raw | ConvertFrom-Json
+    if ($name -eq 'watch') {
+        $catalog=@(Import-Csv (Join-Path $out 'variables.csv'))
+        $values=@(Import-Csv (Join-Path $out 'watch.csv'))
+        Assert-MonitorResult ($catalog.Count -eq 4 -and ($catalog | Where-Object type -eq unknown).variable -eq 'hud.Missing') 'unknown reported and text excluded'
+        Assert-MonitorResult (($values | Where-Object variable -eq hud.DemoAngle).value -join ',' -eq '0.25,1.5,1.5') 'changes and registry reset'
+        Assert-MonitorResult (($values | Where-Object variable -eq hud.DemoFlag).value -join ',' -eq '0,1,1') 'boolean history'
+        Assert-MonitorResult ($values.Count -eq 8 -and $values[2].value -eq '-16777217' -and !$info.invalid) 'exact integer and no duplicate'
+        return
+    }
+    Assert-MonitorResult (!(Test-Path (Join-Path $out 'watch.csv'))) 'watch inactive'
+    if ($mode -in 'quad','video') {
+        $tree=@(Import-Csv (Join-Path $out 'quadtree.csv'))
+        $planes=@(Import-Csv (Join-Path $out 'planes.csv'))
+        $edge=@(Import-Csv (Join-Path $out 'frustum.csv'))
+        Assert-MonitorResult ($edge[0].dirty -eq 1 -and $edge[0].a -eq 4 -and $edge[0].b -eq 5 -and $edge[0].far -eq 500) 'source edge and dirty flag'
+        $tracked=@(Import-Csv (Join-Path $out 'tracked.csv'))
+        Assert-MonitorResult ($info.monitorVersion -eq '5.0' -and $tree.Count -eq 1 -and $tree[0].pruned -eq 2 -and $tree[0].registered -eq 17) 'tree totals'
+        Assert-MonitorResult ($planes.Count -eq 1 -and $planes[0].d -eq -50 -and $planes[0].pruned -eq 2) 'projection and rejection plane'
+        Assert-MonitorResult ($tracked[0].object_id -eq 43 -and $tracked[0].state -eq 'pruned' -and $tracked[0].margin -eq 12 -and $tracked[0].node_x -eq 70 -and $tracked[0].pass -eq 2) 'vehicle branch and margin'
+        if ($mode -eq 'quad') {
+            Assert-MonitorResult (!(Test-Path (Join-Path $out 'visibility.csv')) -and !(Test-Path (Join-Path $out 'stages.csv'))) 'independent quadtree switch'
+            return
+        }
+    } else { Assert-MonitorResult (!(Test-Path (Join-Path $out 'quadtree.csv'))) 'quadtree off' }
     $events=@(Get-Content (Join-Path $out 'events.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
     if ($mode -eq 'bots') {
         $bots=@(Import-Csv (Join-Path $out 'bots.csv'))
@@ -75,8 +110,8 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
         Assert-MonitorResult ($rejects[0].object_id -eq 99 -and $rejects[0].reason -eq 'binary_predicate') 'pre-fade rejection'
         Assert-MonitorResult ($stages[0].kind -eq 'control' -and $stages[0].object_id -eq 25 -and $stages[0].template -eq 'sample') 'controlled identity'
         Assert-MonitorResult ($stages[1].kind -eq 'spatial' -and $stages[1].binary -eq 62 -and $stages[1].quad -eq 7 -and $stages[1].outside -eq 3) 'spatial accounting'
-        Assert-MonitorResult ($stages[2].kind -eq 'terrain' -and $stages[2].batches -eq 19) 'terrain counter'
-        Assert-MonitorResult ($stages[3].kind -eq 'control' -and $stages[3].object_id -eq '' -and $stages.Count -eq 4) 'control loss without duplicates'
+        Assert-MonitorResult ($stages[-2].kind -eq 'terrain' -and $stages[-2].batches -eq 19) 'terrain counter'
+        Assert-MonitorResult ($stages[-1].kind -eq 'control' -and $stages[-1].object_id -eq '' -and @($stages | Where-Object kind -eq 'control').Count -eq 2) 'control loss without duplicates'
     } else { Assert-MonitorResult (!(Test-Path (Join-Path $out 'visibility.csv'))) 'visibility disabled' }
     if ($mode -eq 'video') {
         Assert-MonitorResult ($info.video -eq 'recorded') 'hardware encoding active'
@@ -98,6 +133,9 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
     }
 }
 Invoke-MonitorCase disabled 0 1 normal
+Invoke-MonitorCase watch 1 1 normal
+Invoke-MonitorCase off 1 1 normal
+Invoke-MonitorCase quad 1 0 quad
 Invoke-MonitorCase normal 1 1 normal
 Invoke-MonitorCase frames 1 0 normal
 Invoke-MonitorCase visibility 1 0 visibility

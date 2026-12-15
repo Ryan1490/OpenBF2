@@ -1,4 +1,4 @@
-# OpenBF2 Monitor v4
+# OpenBF2 Monitor v5
 
 Windows x64, .NET Framework 4.8. [Design discussion](https://github.com/Ryan1490/OpenBF2/issues/1).
 The ordinary build excludes instrumentation. Video is optional. No network service or audio recording.
@@ -29,10 +29,45 @@ When disabled, the launcher starts the game and exits without creating the chann
 Keep the console open while collecting. Stop by closing the game normally. Closing only the collector
 discards unsaved history. The game never waits for the reader.
 
+## Registry profiles (5.0)
+
+Enable diagnostics.enabled, diagnostics.hud and diagnostics.watchEnabled locally.
+Use diagnostics.catalog 1 to discover numeric and boolean bindings without sampling
+their values. A selection also enables discovery. Text bindings are excluded.
+Append the following to Diagnostics.con or pass a separate file with
+`--profile HitDirection.con`. Profiles accept the five registry directives below and diagnostics.armor.
+It replaces the local variable list for this launch and cannot enable the recorder,
+MCP, video or a locally disabled HUD. Share the profile alone.
+
+```text
+diagnostics.catalog 1
+diagnostics.watchHz 60
+diagnostics.changesOnly 1
+diagnostics.watchHUD PlayerAngle
+diagnostics.watchHUD HitDirectionAngle
+diagnostics.watchHUD HitDirectionShow
+diagnostics.watch player.hitFromDirection
+```
+
+Up to 16 distinct case-sensitive names, 63 ASCII identifier characters including
+dots. Rates 1–120 Hz are upper bounds limited by HUD updates with a local player.
+Changes-only compares exact values at sample time. Shorter transitions can be missed.
+Names resolve against the active registry when its owner or size changes. The
+collector never receives an address. The player bearing is a separate explicit
+adapter in radians. Other private C++ values require a new adapter.
+
+F10 includes variables.csv (catalog, type, selection, unknown requests) and
+watch.csv (session time, frame, qualified name, value, initial). A carried value
+at the window boundary has initial=1 and an empty frame. This is the HUD update
+sample, not a guarantee of the final pixel or the original damage source.
+Use the existing camera, control, visibility, bots and events streams alongside it.
+Monitoring a large number of rapidly changing values increases ring pressure.
+Check the manifest drop counts. Use diagnostics.watchEnabled 0 to disable the registry.
+
 ## Video and focus
 
 Use the x64 VS 2022 shell and Windows SDK 10.0.26100 for the optional video helper.
-Use the matching v4 instrumented client. Enable both diagnostics.enabled and
+Use the matching v5 instrumented client. Enable both diagnostics.enabled and
 diagnostics.video.enabled in Diagnostics.con. Capture.exe targets the foreground BF2 window
 of the launched process through Windows Graphics Capture. No desktop fallback. On focus loss
 capture stops and the last picture may remain visible in playback until the game returns.
@@ -117,6 +152,35 @@ Join stages.csv and rejections.csv to visibility.csv by f and pass, then object_
   vehicle decisions. Excess records add to visibilityOmitted. A whole subtree
   rejected without visiting its leaves cannot provide individual IDs.
 
+## QuadTree observations (4.1)
+
+Set diagnostics.quadtree to 1. This works independently of diagnostics.visibility.
+Enable camera, control and visibility too for before/after comparisons. A detected
+control transition requests a sample on the next view if the current one is unsampled.
+Join rows by frame f, pass and collision selector. Use t for video alignment.
+
+- quadtree.csv reports root availability, registered objects, placements (one object
+  can occupy several cells), projected plane count, filter mode, tested cells, pruned
+  cells, fully contained cells, duplicates, predicate and flag skips, direct outputs
+  and candidates for a 3D retest. Tested counts only actual 2D tests, not descendants
+  accepted in bulk. An empty plane set accepts the root. Check clipped and the
+  manifest's quadClipped before interpreting incomplete branch evidence.
+- frustum.csv records the actual source edge per plane and the cornersDirty flag
+  without refreshing the corners. A plane index of -1 indicates no projected plane.
+  planes.csv gives the projected normals, offsets, rejected cell counts and root bounds.
+- tracked.csv follows up to 16 nearby root player-control objects accepted within
+  250 world units for 15 seconds after observation. This is a bounded sample biased
+  towards nearby objects. IDs may be reused. last_template is from the prior observation.
+  missing means registry lookup failed, no_handle means no grid link, other_tree means
+  a different culler (normal for the opposite collision pass). selected means past
+  this tree only. Check downstream frustum and fade results separately. predicate,
+  hidden and duplicate are individual filters. pruned requires a recorded rejected
+  ancestor for every placement. plane, margin and node describe the last such match.
+  Margin is signed plane distance minus node radius, in the engine's plane scale.
+  unvisited is inconclusive. The lookup retains at most 256 branch rejections per
+  pass and checks at most 16 placements and 32 ancestors each. No game pointers
+  persist between queries. Selection is unchanged.
+
 ## Switches and bot observations
 
 Use diagnostics.enabled as the master switch and 1 or 0 per channel in Diagnostics.con.
@@ -136,6 +200,14 @@ behaviour_age_ms. IDs may be reused and this cannot reveal remote server decisio
 
 ## Local MCP reader
 
+V5 adds list_variables(id, prefix?, offset?), watch(id, variable) and
+get_history(id, variable, start, end, offset?, limit?). Use the exact name,
+for example hud.PlayerAngle. watch returns status and a suggested configuration
+line only. get_history filters watch.csv before pagination. read_window also
+supports the watch stream. Older captures remain readable via their original
+streams and do not have a registry. For the registry tests use the watch case
+ZIP as MONITOR_FIXTURE and set MONITOR_WATCH=1.
+
 Set diagnostics.mcp and diagnostics.enabled to 1. Register MonitorMcp.exe as a stdio
 server in your assistant using its absolute path. It reads Diagnostics.con and sessions
 beside the executable. It checks both switches on every request. Restart the server
@@ -144,7 +216,8 @@ after enabling it. This separate process has no game control or network listener
 - list_captures returns up to 50 completed archive IDs, newest first.
 - capture_info takes id and returns the manifest with session start and end times.
 - read_window takes id, stream, start and end in session seconds (up to 60 s).
-  Streams are events, frames, process, visibility, stages, rejections, bots and video
+  Streams are events, frames, process, visibility, stages, rejections, bots,
+  quadtree, frustum, planes, tracked and video
   (time index only). Use next as offset for subsequent pages. Up to 200 rows per call.
   ZIP limit 512 MiB, stream limit 32 MiB. Use trusted local captures only. No raw
   video, arbitrary files, live game state or commands. An assistant can send returned
@@ -160,13 +233,54 @@ The launcher creates a random session-local mapping, passes the name to the chil
 and owns the reader. A matching client opens it once. There is no game command channel.
 The 32-byte header contains little-endian uint32 magic 0x314d424f, version 3, capacity 8192,
 mask (1 frames, 2 HUD, 4 visibility, 8 control, 16 terrain, 32 bots, 64 behaviour,
-128 camera), int64 published sequence and contention losses. Records are 128 bytes.
+128 camera, 256 quadtree), int64 published sequence and contention losses. Records are 128 bytes.
+Kinds 23–26 are tree totals, projected plane, tracked object and source edge.
 Kind 22 carries bot samples. Use the matching collector, client and AI module.
 int64 sequence and QPC ticks, uint32 completed frames and kind, float32 value, uint32 flags.
 Kinds 1–5 represent frame, health (bits 0 blink and 1 killed), hit visibility, spawn and death.
 The extension contains 16 floats and a 32-byte name for kinds 14–17 (camera, grid, vehicle,
-omissions). Ignore it for other kinds. Older clients and readers reject the changed layout.
+omissions). With mask bit 512 the launcher passes the sampling parameters and bounded
+name list to the child via OBF2_HUD_WATCH. Kinds 27–30 use the first 64 extension
+bytes for a zero-terminated ASCII key. Kind 27 flags are 1 bool, 2 int or 3 float.
+Kinds 28 and 29 carry the boolean or signed integer bits in flags, kind 30 uses
+the float value. The record size is unchanged. Use a matching V5 collector and client.
 The writer marks a slot negative, fills it, then publishes a positive sequence. The reader checks
 the sequence before and after the copy. A concurrent writer drops its event rather than waiting.
 The local history also caps at 200,000 rows. Export is synchronous in the separate collector;
 a slow disk can cause a reported overrun. Use the same scene with and without monitoring to measure cost.
+
+### Vehicle destruction profile (5.1)
+
+[CHOSEN, not recovered] Ryan1490/OpenBF2#1. Start the instrumented client
+with Monitor.exe and --profile ArmorComponent.con. Requires diagnostics.enabled
+and diagnostics.watchEnabled. Set diagnostics.allowArmor 0 locally to veto
+this stream even with a profile. No HUD or video dependency. Default off.
+Mask bit 1024 enables kind 31 in the existing ring. Name is a bounded ASCII
+label. Slot 3 and 4 carry low and high halves of the unsigned effect ID.
+
+Use read_window with stream armor, or read armor.csv in publication order.
+Filter by object_id, then tick and t. f counts completed frames. Mobile roots
+except soldiers only. before_wreck captures the previous HP and the new HP
+before the state change. before_message and after_message surround message 24.
+step samples the first two seconds of wreck updates. Small sub-unit wreck
+decay changes are omitted outside transitions. The select row carries the
+threshold (101 means not applicable elsewhere). Effect rows name the effect
+instead of the owner. started confirms start dispatch, not visible particles.
+stop_request covers tracked effects. remove_request is a request to destroy
+or reset, not confirmation of disposal. sleeping=-1 means no physics node.
+v and w are raw linear and angular velocity. server indicates a locally
+authoritative simulation. Check drops before diagnosing missing events.
+
+### Motion samples (5.1.1)
+
+The same ArmorComponent profile also records motion.csv (kind 32, read_window
+stream motion). Match object_id and tick to armor.csv. For the wreck tick and
+three subsequent ticks, awake rigid roots log entering drag, after drag, after
+pending linear impulse, after acceleration and friction, and after damping.
+v is current velocity, a is accumulated acceleration, f-prefixed axes are
+friction, i-prefixed axes are pending linear speed, contact is the engine
+contact flag. Impulse values remain in the accumulator until the end of the
+step. Compare velocities between rows rather than adding the impulse twice.
+The bounded 256-slot ID cache replaces an older entry on collision. Missing
+samples do not prove a stop. This does not change physics or the wire protocol
+between game clients and servers.

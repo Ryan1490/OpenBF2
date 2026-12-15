@@ -1,5 +1,11 @@
 // [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/1
 #include "Hooks.h"
+#include "Motion.h"
+#include <atomic>
+#include "HudWatch.h"
+#include <cmath>
+#include <cstring>
+#include <cstdlib>
 #include <windows.h>
 #include <cwchar>
 #include <cstddef>
@@ -48,7 +54,7 @@ struct Writer {
             return;
         }
         page = p;
-        mask = p->mask & 255u;
+        mask = p->mask & 2047u;
     }
     ~Writer() { if (page) UnmapViewOfFile(page); }
 };
@@ -81,18 +87,153 @@ static void publish(unsigned kind, float value, unsigned flags, const Visibility
         LARGE_INTEGER now;
         QueryPerformanceCounter(&now);
         s.ticks = now.QuadPart;
-        s.frame = w.number + (detail ? 1u : 0u);
+        s.frame = w.number + (detail && kind<27 ? 1u : 0u);
         s.kind = kind;
         s.value = value;
         s.flags = flags;
-        if (detail) s.visibility = *detail;
+        if (detail) std::memcpy(&s.visibility,detail,sizeof(s.visibility));
         InterlockedExchange64(&s.stamp, id);
         InterlockedExchange64(&w.page->published, id);
     }
     InterlockedExchange(&w.busy, 0);
 }
 
+bool armorEnabled() noexcept { return (w.mask & 1024u)!=0; }
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Only keep IDs and ticks.
+namespace {
+std::atomic<unsigned long long> recent[256]={};
+}
+bool motionDue(unsigned owner, unsigned tick) noexcept
+{
+    const auto tag=recent[owner%256].load(std::memory_order_relaxed);
+    return armorEnabled() && tag && (tag>>32)==owner &&
+           tick-static_cast<unsigned>(tag)<=3u;
+}
+void motion(unsigned owner, MotionPhase phase, const Visibility& data) noexcept
+{
+    if (armorEnabled()) publish(32,static_cast<float>(phase),owner,&data);
+}
+void armor(unsigned owner, ArmorEvent event, const Visibility& sample) noexcept
+{
+    if (!armorEnabled()) return;
+    if (event==BeforeWreck)
+        recent[owner%256].store((static_cast<unsigned long long>(owner)<<32) |
+            static_cast<unsigned>(sample.data[15]),std::memory_order_relaxed);
+    publish(31,static_cast<float>(event),owner,&sample);
+}
+
 void emit(unsigned kind, float value, unsigned flags) noexcept { publish(kind,value,flags,nullptr); }
+
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#1. No pointer to a HUD value survives a call.
+namespace {
+struct Selection {
+    char name[64];
+    int id;
+    unsigned type, previous;
+    bool seen;
+};
+struct Registry {
+    const void* owner;
+    size_t count;
+    LONG64 next, interval;
+    bool changes;
+    Selection slots[16];
+};
+Registry registry{};
+
+bool validKey(const std::string& key) {
+    if (key.empty() || key.size()>63) return false;
+    for (char c : key)
+        if (!(c>='a' && c<='z') && !(c>='A' && c<='Z') &&
+            !(c>='0' && c<='9') && c!='_' && c!='.') return false;
+    return true;
+}
+void describe(const char* key, int id, unsigned type) {
+    Visibility payload{};
+    std::memcpy(&payload, key, std::strlen(key));
+    publish(27,0,type,&payload);
+    for (auto& s : registry.slots)
+        if (!std::strcmp(s.name,key)) { s.id=id; s.type=type; }
+}
+void configure(const void* owner, size_t count) {
+    registry = {};
+    registry.owner=owner;
+    registry.count=count;
+    char config[1100]{};
+    const DWORD n=GetEnvironmentVariableA("OBF2_HUD_WATCH",config,sizeof(config));
+    if (!n || n>=sizeof(config)) return;
+    char* context=nullptr;
+    auto* token=strtok_s(config,",",&context);
+    if (!token) return;
+    const auto hz=std::strtoul(token,nullptr,10);
+    if (!hz || hz>120) return;
+    LARGE_INTEGER frequency;
+    QueryPerformanceFrequency(&frequency);
+    registry.interval=(frequency.QuadPart+hz-1)/hz;
+    token=strtok_s(nullptr,",",&context);
+    if (!token) return;
+    registry.changes=*token=='1';
+    for (auto& s : registry.slots) {
+        token=strtok_s(nullptr,",",&context);
+        if (!token) break;
+        if (std::strlen(token)<sizeof(s.name)) strcpy_s(s.name,token);
+    }
+}
+}
+void forgetHud(const void* owner) noexcept {
+    if (registry.owner==owner) registry={};
+}
+void watchHud(const void* owner, const std::map<std::string,int>& names,
+              const std::map<int,bool*>& booleans, const std::map<int,int*>& integers,
+              const std::map<int,float*>& floats, float (*bearing)(void*), void* player) noexcept {
+    if (!(w.mask & 512)) return;
+    if (registry.owner!=owner || registry.count!=names.size()) {
+        configure(owner,names.size());
+        for (const auto& pair:names) {
+            if (!validKey(pair.first)) continue;
+            const int id=pair.second;
+            const unsigned type=booleans.count(id)?1:integers.count(id)?2:floats.count(id)?3:0;
+            if (type) describe(pair.first.c_str(),id,type);
+        }
+        if (bearing) describe("player.hitFromDirection",-1,3);
+    }
+    if (!registry.slots[0].name[0]) return;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    if (now.QuadPart<registry.next) return;
+    registry.next=now.QuadPart+registry.interval;
+    for (auto& s:registry.slots) {
+        if (!s.type) continue;
+        unsigned bits=0;
+        float value=0;
+        if (s.type==1) {
+            auto it=booleans.find(s.id);
+            if (it==booleans.end() || !it->second) continue;
+            bits=*it->second?1:0;
+        } else if (s.type==2) {
+            auto it=integers.find(s.id);
+            if (it==integers.end() || !it->second) continue;
+            bits=static_cast<unsigned>(*it->second);
+        } else {
+            if (s.id==-1) {
+                if (!player || !bearing) continue;
+                value=bearing(player);
+            } else {
+                auto it=floats.find(s.id);
+                if (it==floats.end() || !it->second) continue;
+                value=*it->second;
+            }
+            if (!std::isfinite(value)) continue;
+            std::memcpy(&bits,&value,sizeof(bits));
+        }
+        if (registry.changes && s.seen && bits==s.previous) continue;
+        Visibility payload{};
+        std::memcpy(&payload,s.name,sizeof(s.name));
+        publish(27+s.type,value,bits,&payload);
+        s.previous=bits;
+        s.seen=true;
+    }
+}
 
 namespace {
 struct Trace {
@@ -101,12 +242,58 @@ struct Trace {
     unsigned pass, count, omitted;
     bool selecting, collision;
     unsigned rejects;
+    unsigned quadPass;
+    bool inSelection;
     Visibility view, query;
 };
 thread_local Trace trace{};
 }
 
-bool enabled() noexcept { return (w.mask & (4|8|16|128))!=0; }
+bool enabled() noexcept { return (w.mask & (4|8|16|128|256))!=0; }
+namespace {
+struct Watch { unsigned id; ULONGLONG until; float distanceSq; char name[32]; };
+thread_local Watch targets[watchLimit]{};
+void remember(unsigned id,const char* name,float x,float y,float z) noexcept
+{
+    const auto& d=trace.query.data;
+    x-=d[0]; y-=d[1]; z-=d[2];
+    const float distance=x*x+y*y+z*z;
+    if (!(distance<=250.f*250.f)) return;
+    const auto now=GetTickCount64();
+    Watch* slot=nullptr;
+    for (auto& item:targets) {
+        if (item.id==id && item.until>now) { slot=&item; break; }
+        if (item.until<=now || (!slot && item.distanceSq>distance) ||
+            (slot && slot->until>now && item.distanceSq>slot->distanceSq)) slot=&item;
+    }
+    if (!slot) return;
+    *slot={};
+    slot->id=id;
+    slot->until=now+15000;
+    slot->distanceSq=distance;
+    for (unsigned i=0;i<sizeof(slot->name)-1 && name[i];++i) slot->name[i]=name[i];
+}
+}
+
+bool quadEnabled() noexcept { return trace.inSelection && trace.quadPass && trace.quadPass<=8; }
+unsigned watched(unsigned* ids) noexcept
+{
+    unsigned count=0;
+    const auto now=GetTickCount64();
+    for (auto& item:targets) if (item.until>now) ids[count++]=item.id;
+    return count;
+}
+void quadRecord(unsigned kind,unsigned id,Visibility v) noexcept
+{
+    if (!quadEnabled()) return;
+    v.data[0]=float(trace.quadPass);
+    v.data[1]=trace.collision ? 1.f : 0.f;
+    if (kind==25) for (auto& item:targets) if (item.id==id && item.until) {
+        for(unsigned i=0;i<sizeof(item.name);++i) v.name[i]=item.name[i];
+        break;
+    }
+    publish(kind,0,id,&v);
+}
 extern "C" __declspec(dllexport) bool OpenBF2MonitorWantsBehaviour() noexcept { return (w.mask & 64)!=0; }
 bool controlEnabled() noexcept { return (w.mask & 8)!=0; }
 bool terrainEnabled() noexcept { return (w.mask & 16)!=0; }
@@ -166,6 +353,7 @@ void control(unsigned id, const char* name, const float* xyz) noexcept
     static thread_local bool seen, present;
     if (!controlEnabled()) return;
     const bool changed = !seen || previous!=id || present!=(xyz!=nullptr);
+    if (changed && (w.mask & 256) && !sampling()) trace.next=0;
     if (!changed && !sampling()) return;
     seen = true;
     previous = id;
@@ -186,6 +374,8 @@ void terrain(unsigned batches) noexcept
 
 void beginSelection(bool collision) noexcept
 {
+    trace.inSelection=sampling() && (w.mask & 256);
+    if (trace.inSelection) ++trace.quadPass;
     trace.selecting = (w.mask & 4) && sampling() && trace.pass<8;
     trace.collision = collision;
 }
@@ -205,7 +395,8 @@ void rejected(unsigned id, unsigned reason) noexcept
 void spatial(bool collision, unsigned binary, unsigned total, unsigned outside, bool bypass) noexcept
 {
     trace.selecting=false;
-    if (!(w.mask & 4) || !sampling()) return;
+    trace.inSelection=false;
+    if (!(w.mask & (4|256)) || !sampling()) return;
     if (trace.pass>=8) { if (bypass) ++trace.omitted; return; }
     Visibility v{};
     v.data[0]=float(trace.pass+1);
@@ -214,7 +405,7 @@ void spatial(bool collision, unsigned binary, unsigned total, unsigned outside, 
     v.data[3]=float(total-binary);
     v.data[4]=float(outside);
     v.data[5]=bypass ? 1.f : 0.f;
-    publish(19,0,total,&v);
+    if (w.mask & 4) publish(19,0,total,&v);
     if (bypass) ++trace.pass;
 }
 
@@ -255,13 +446,13 @@ void renderRange(float farPlane, float setting) noexcept
 void grid(bool collision, float x, float y, float z, float farPlane, unsigned candidates) noexcept
 {
     if (!trace.active) return;
-    if (!(w.mask & 4)) return;
+    if (!(w.mask & (4|256))) return;
     if (++trace.pass > 8) { ++trace.omitted; return; }
     trace.query = {};
     auto& d = trace.query.data;
     d[0]=x; d[1]=y; d[2]=z; d[6]=farPlane;
     d[9]=float(trace.pass); d[10]=collision ? 1.f : 0.f;
-    publish(15,0,candidates,&trace.query);
+    if (w.mask & 4) publish(15,0,candidates,&trace.query);
 }
 
 bool tracingGrid() noexcept { return trace.active && trace.pass && trace.pass<=8; }
@@ -270,6 +461,8 @@ void vehicle(unsigned id, const char* name, float x, float y, float z,
              Decision result, float fade, float radius, float thresholdSq) noexcept
 {
     if (!tracingGrid()) return;
+    if ((w.mask & 256) && result==Accepted) remember(id,name,x,y,z);
+    if (!(w.mask & 4)) return;
     if (++trace.count > 64) { ++trace.omitted; return; }
     Visibility v = trace.query;
     v.data[3]=x; v.data[4]=y; v.data[5]=z;
