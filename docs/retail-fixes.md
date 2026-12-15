@@ -2131,3 +2131,12 @@ for the output limiter and the larger source pool, which are chosen when the Ope
   for an arrival at exactly 0 HP.
 - **Compatibility** Local effects only; HP, simulation and packets are unchanged. Groups below -1
   keep their thresholds. Test `Code/Tests/armor_crossing.cpp`.
+
+### A damage overlay does not finish an old fade
+
+- **Retail** A culling node's fade only advances while its parents are drawn. The low-health vignette
+  sits under `NOT CloseToMedic`: healing hides it with its fade half way, and the rest of the fade is
+  drawn, in red, when the healing ends at full health.
+- **Change** A node bound to a damage signal that missed updates restarts from transparent. A
+  revival (`ECGameLogicGLRevive` for the local soldier) clears the signals like a respawn does.
+- **Compatibility** Drawing only. Test `Code/Tests/hud_logic_cull_runtime.cpp`.

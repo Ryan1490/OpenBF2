@@ -1260,6 +1260,7 @@ HudInformationLayer::HudInformationLayer() : m_refCount(1), m_nextId(0)
     m_blinkers->add(enemy);
     eventManager->registerEventHandler(ECHud, this, 0);
     eventManager->registerEventHandler(ECGame, this, 0);
+    eventManager->registerEventHandler(ECGameLogic, this, 0);   // [CHOSEN, not recovered] revival, see handleEvent
 }
 
 void HudInformationLayer::addRef() { ++m_refCount; }
@@ -1382,6 +1383,11 @@ void HudInformationLayer::handleEvent(EventCategory category, unsigned int id, E
             meme::Bf2CullNode::clearDamageFades(this);
         }
     }
+    if (category == ECGameLogic && id == 14 && hud::isLocalRevival(data)) {
+        m_state.HitDirectionShow = false;
+        m_state.field19c = m_state.field1a4;
+        meme::Bf2CullNode::clearDamageFades(this);
+    }
 }
 // These are recovered false bodies, not success/failure scaffolding. Only their
 // source names are unresolved; the PE contains no parameter cleanup at either slot.
@@ -1487,6 +1493,7 @@ HudInformationLayer::~HudInformationLayer()
     delete m_blinkers;
     eventManager->unregisterEventHandler(ECHud, this);
     eventManager->unregisterEventHandler(ECGame, this);
+    eventManager->unregisterEventHandler(ECGameLogic, this);
     if (m_state.LocalScore != emptyString) delete[] m_state.LocalScore;
     if (m_state.EnemyTicketsString != emptyString) delete[] m_state.EnemyTicketsString;
     if (m_state.FriendlyTicketsString != emptyString) delete[] m_state.FriendlyTicketsString;

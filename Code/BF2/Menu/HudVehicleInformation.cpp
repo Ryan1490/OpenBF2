@@ -31,6 +31,7 @@
 #include "../Core/System.h"                // WorldPref::getTickCount, PE 4C4420
 #include "../Game/HudInformationLayer.h"
 #include "../Game/IGameLogic.h"
+#include "../IO/Network/NetworkManager.h"
 #include "../Game/IGame.h"
 #include "../Game/Main/BF2ClientSeams.h"
 #include "../Game/Objects/Game/Kit.h"
@@ -126,6 +127,17 @@ bool HudVehicleInformation::canSelectWeapon(bool checkVehicle)
     return false;
 }
 
+// [CHOSEN, not recovered] ArmorGLComp posts the revived soldier's network id.
+bool isLocalRevival(const void* data)
+{
+    if (!data || !world::playerManager || !io::networkManager) return false;
+    unsigned short id;
+    std::memcpy(&id, data, sizeof(id));
+    world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
+    world::IObject* const soldier = io::networkManager->getObject(id);
+    return local && soldier && local->getDefaultVehicle() == soldier;
+}
+
 // BF2.exe 0x0078DC30
 void HudVehicleInformation::handleEvent(EventCategory category, unsigned int id,
                                        EventNode* node, void* data)
@@ -137,6 +149,11 @@ void HudVehicleInformation::handleEvent(EventCategory category, unsigned int id,
             m_field020 = true;
             m_field01c = 5.0f;
             m_field018 = 0.0f;
+        }
+        // [CHOSEN, not recovered] docs/retail-fixes.md: Low-health warning clears on revival as well.
+        if (id == 14 && isLocalRevival(data)) {
+            m_playerHealthBlink = false;
+            m_playerHealth = 0.0f;
         }
     } else if (category == ECGame) handleGameEvent(id, node, data);
     else if (category == ECHud) handleHudEvent(id, node, data);

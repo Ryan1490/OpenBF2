@@ -11,6 +11,7 @@
 #if !DEDICATED
 #include "../External/BFMeme/Data.h"
 #include "../External/BFMeme/TypeDescriptor.h"
+#include <chrono>
 #include <cstring>
 #include <map>
 #include <new>
@@ -18,7 +19,12 @@ namespace dice { namespace meme {
 namespace {
 // [CHOSEN, not recovered] Damage overlays end at respawn (docs/retail-fixes.md).
 // Non-owning HUD-thread bindings. Keep the serialized node and its native layout intact.
-std::map<Bf2CullNode*, const hfe::HudInformationLayer*> damageFades;
+struct DamageFade
+{
+    const hfe::HudInformationLayer*       owner;
+    std::chrono::steady_clock::time_point updated;
+};
+std::map<Bf2CullNode*, DamageFade> damageFades;
 
 // [INFERRED] concrete descriptor name. A233F4 is independent loader-zeroed
 // storage; object construction/destruction does not adjust this counter.
@@ -170,14 +176,14 @@ Data* Bf2CullNode::getDataForHud() { return m_data; }
 
 void Bf2CullNode::bindDamageFade(const hfe::HudInformationLayer* owner)
 {
-    if (owner) damageFades[this] = owner;
+    if (owner) damageFades[this] = DamageFade{owner, std::chrono::steady_clock::now()};
     else damageFades.erase(this);
 }
 
 void Bf2CullNode::clearDamageFades(const hfe::HudInformationLayer* owner)
 {
     for (const auto& entry : damageFades) {
-        if (entry.second == owner)
+        if (entry.second.owner == owner)
             entry.first->m_fade = 0.0f;
     }
 }
@@ -197,6 +203,19 @@ bool Bf2CullNode::update(System* system, const NodeState* state,
                         const Rect* bounds, float delta)
 {
     if (!m_next) return true; // precedes even the optional Data sample
+    // [CHOSEN, not recovered] docs/retail-fixes.md: A damage overlay does not finish an old fade.
+    // A hidden parent stops the updates, so the fade would resume where it was left.
+    if (!damageFades.empty())
+    {
+        const auto bound = damageFades.find(this);
+        if (bound != damageFades.end())
+        {
+            const auto now = std::chrono::steady_clock::now();
+            if (std::chrono::duration<float>(now - bound->second.updated).count() > delta + 0.1f)
+                m_fade = 0.0f;
+            bound->second.updated = now;
+        }
+    }
     int visible;
     if (m_data && m_data->getFloat(system) == 0.0f)
     {

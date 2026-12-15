@@ -235,6 +235,32 @@ static void damageFadeCases()
     }
 }
 
+// A parent that hid the overlay stopped its updates; the fade it was left with must not go on.
+struct DrawnNode : Node {
+    int draws = 0;
+    bool update(System*, const NodeState*, const Rect*, float) override { ++draws; return true; }
+};
+struct SuspendedFadeProbe : DamageFadeProbe {
+    SuspendedFadeProbe(Data* data, Node* next) : DamageFadeProbe(data) { m_next = next; m_previousVisibility = 0; }
+};
+
+static void suspendedFadeCases()
+{
+    static bool blink = false;
+    BoolRefData input(&blink, nullptr);
+    for (bool bound : {true, false}) {
+        DrawnNode drawn;
+        SuspendedFadeProbe overlay(&input, &drawn);
+        if (bound) overlay.bindDamageFade(information);
+        overlay.update(nullptr, nullptr, nullptr, 0.03f);
+        CHECK(drawn.draws == 1 && overlay.fade() > 0.19f);      // a running fade goes on
+        Sleep(250);
+        overlay.update(nullptr, nullptr, nullptr, 0.03f);
+        CHECK(overlay.fade() == 0.0f ? bound : !bound);
+        CHECK(drawn.draws == (bound ? 1 : 2));
+    }
+}
+
 static void commandCases()
 {
     {   // equal on a registered int builds IntData == IntRefData under a cull node.
@@ -392,6 +418,7 @@ int main(int argc, char** argv)
     logicalDataCases();
     commandCases();
     damageFadeCases();
+    suspendedFadeCases();
     std::printf("HUD logic cull %d/%d checks passed\n", checks - failures, checks);
     return failures ? 1 : 0;
 }

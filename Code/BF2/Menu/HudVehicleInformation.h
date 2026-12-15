@@ -10,6 +10,8 @@
 namespace dice { namespace meme { class System; class BfOccupiedVehicleData; class Bf2MenuMapNode; } }
 namespace dice { namespace hfe { class HudInformationLayer; namespace world { class IObject; class IPlayer; class IObjectComponent; } } }
 namespace dice { namespace hfe { namespace hud {
+// [CHOSEN, not recovered] Whether an ECGameLogicGLRevive payload names the local player's soldier.
+bool isLocalRevival(const void* data);
 class BF2HudManager;
 class HudBlinkManager;
 
