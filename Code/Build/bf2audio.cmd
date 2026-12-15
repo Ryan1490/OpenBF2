@@ -69,7 +69,10 @@ rem                    keeps the server's null-engine static objects out of Null
 rem /DDEDICATED=0 + /FI Core\BuildConfig.h - the IMAGE define; this DLL is part of the CLIENT
 rem                    configuration of the shared source.
 rem /DNDEBUG         - the shipped image is a release build: no CRT asserts.
-set FLAGS=/nologo /c %CRT% /std:c++14 /permissive /EHsc /W3 /FS /Zi ^
+rem [CHOSEN, not recovered] cl compiles without optimisation when no /O is given. BF2_PLUGIN_OPT=/Od
+rem brings the unoptimised image back for a debugger or a comparison.
+if not defined BF2_PLUGIN_OPT set "BF2_PLUGIN_OPT=/O2 /Ob2 /Gy /Zo"
+set FLAGS=/nologo /c %CRT% %BF2_PLUGIN_OPT% /std:c++14 /permissive /EHsc /W3 /FS /Zi ^
  %VORBIS_INC% ^
  /DBF2_IMAGE_BF2AUDIO %PLUGIN_ABI% /DDEDICATED=0 /FI"%BF2%\Core\BuildConfig.h" /DWIN32 /D_WINDOWS /DNDEBUG /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_DEPRECATE ^
  /wd4100 /wd4127 /wd4244 /wd4267 /wd4291 /wd4305 /wd4996 /Fd"%OUT%\BF2Audio.pdb"
