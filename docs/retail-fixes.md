@@ -2157,3 +2157,8 @@ for the output limiter and the larger source pool, which are chosen when the Ope
   older answers are renewed per update. A new sound always gets its own answer. `FrameTime.log` has
   the time as `soundrays`.
 - **Compatibility** Local sound only; a renewed answer may come a few updates later.
+
+### Firearms in the mix
+
+- **Change** The weapon category gets gain 1.6, range 1.25 and half the ducking (`yield` 0.5). With
+  gain 1.0 the headroom left rifles about 8 dB under heavy machine guns at 50 m.

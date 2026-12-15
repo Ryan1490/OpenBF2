@@ -45,7 +45,7 @@ inline float categoryDefault(int category, int p)
     {   //                prio  max   width  gain   range bass  duck  yield
         /* other      */ { 1.0f, 0.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 1.0f  },
         /* explosion  */ { 2.0f, 8.0f, 1.15f, 1.25f, 1.6f, 1.0f, 9.0f, 0.0f  },
-        /* weapon     */ { 1.5f, 6.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 1.0f  },
+        /* weapon     */ { 1.5f, 6.0f, 1.0f,  1.6f,  1.25f, 0.0f, 0.0f, 0.5f },
         /* heavy      */ { 1.9f, 6.0f, 1.0f,  1.3f,  1.5f, 0.6f, 2.5f, 0.35f },
         /* cannon     */ { 2.0f, 6.0f, 1.1f,  1.3f,  1.5f, 0.8f, 6.0f, 0.2f  },
         /* launcher   */ { 1.8f, 4.0f, 1.0f,  1.15f, 1.3f, 0.3f, 3.0f, 0.4f  },
