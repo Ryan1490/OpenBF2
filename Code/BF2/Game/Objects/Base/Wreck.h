@@ -6,12 +6,16 @@ namespace dice { namespace hfe { namespace world { namespace wreck {
 inline bool positive(float f) { return std::isfinite(f) && f>0; }
 inline bool nonnegative(float f) { return std::isfinite(f) && f>=0; }
 
+inline bool validDamping(float f) { return nonnegative(f) && f<=1; }
+
 template<class V> struct Policy {
+    float linearDamping=-1,angularDamping=-1;
     V inertia={0,0,0};
     float mass=-1,drag=-1,gravity=-1,linear=1,angular=1;
     bool preserve=false,inherit=false;
     bool modifiesBody() const {
-        return preserve || inertia.x>0 || mass>0 || drag>=0 || gravity>=0;
+        return preserve || inertia.x>0 || mass>0 || drag>=0 || gravity>=0 ||
+               linearDamping>=0 || angularDamping>=0;
     }
 };
 template<class V> struct Snapshot {
@@ -54,6 +58,16 @@ template<class V> struct Registry {
     std::unordered_map<const void*,Policy<V>> models;
     std::unordered_map<const void*,Snapshot<V>> bodies;
     std::unordered_map<const void*,Motion<V>> effects;
+    // Same component key as IObject::m_armorComponent. Repair and teardown
+    // remove the snapshot, so no additional physics state needs resetting.
+    float damping(const void* armor,bool angular,float fallback) const {
+        if (!armor || bodies.empty()) return fallback;
+        const auto i=bodies.find(armor);
+        if (i==bodies.end()) return fallback;
+        const auto& p=i->second.configured;
+        const float k=angular?p.angularDamping:p.linearDamping;
+        return k>=0?k:fallback;
+    }
     const Policy<V>* find(const void* model) const {
         auto i=models.find(model);
         return i==models.end()?nullptr:&i->second;

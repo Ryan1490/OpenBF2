@@ -227,7 +227,7 @@ ArmorGLComp::ArmorGLComp(ArmorGLCompTemplate* objectTemplate)
 // A component with no effects can be destroyed before attachment without reading m_object.
 ArmorGLComp::~ArmorGLComp()
 {
-    wreck::registry<Vec3>().bodies.erase(this); // [CHOSEN, not recovered] Ryan1490/OpenBF2#3
+    wreck::registry<Vec3>().bodies.erase(static_cast<IObjectComponent*>(this)); // [CHOSEN, not recovered] Ryan1490/OpenBF2#3
     regen::registry().clocks.erase(this); // [CHOSEN, not recovered] Ryan1490/OpenBF2#2
     StopAllEffects();
     for (std::map<int, std::vector<HandledCollision*>*>::iterator it = m_handledCollisions.begin();
@@ -285,7 +285,7 @@ void restoreWreck(ArmorGLComp* armor,IObject* object)
 {
     auto& db=wreck::registry<Vec3>().bodies;
     if (db.empty()) return;
-    auto i=db.find(armor);
+    auto i=db.find(static_cast<IObjectComponent*>(armor));
     if (i==db.end()) return;
     if (auto* node=mobileBody(object)) i->second.restore(*node);
     db.erase(i);
@@ -1464,7 +1464,7 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
         const auto* policy=wreckPolicy(m_object);
         const bool configure=policy && policy->modifiesBody();
         if (configure)
-            wreck::registry<Vec3>().bodies[this].capture(*mobileBody(m_object),*policy);
+            wreck::registry<Vec3>().bodies[static_cast<IObjectComponent*>(this)].capture(*mobileBody(m_object),*policy);
         getRootParent(m_object)->updateFlags(2048, 0);                         // slot 24
         m_destroyed = true;
         t = m_template;
@@ -1484,7 +1484,7 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
             objectManager->postMessage(m_object, static_cast<TemplateMessage>(39), m_template->m_wreckDelay);   // +0xD0
         if (configure) {
             auto& bodies=wreck::registry<Vec3>().bodies;
-            auto entry=bodies.find(this);
+            auto entry=bodies.find(static_cast<IObjectComponent*>(this));
             if (entry!=bodies.end()) {
                 if (auto* node=mobileBody(m_object)) entry->second.apply(*node);
             }

@@ -104,6 +104,20 @@ struct BaseTemplateConsoleAccess
     static void setMassForWreck(float v) {
         if (wreck::positive(v)) wreck::registry<Math::Vec3>().models[simpleObject()].mass=v;
     }
+    static float getLinearDampingForWreck() {
+        const auto* p=wreck::registry<Math::Vec3>().find(simpleObject());
+        return p && p->linearDamping>=0 ? p->linearDamping : 0.99f;
+    }
+    static void setLinearDampingForWreck(float v) {
+        if (wreck::validDamping(v)) wreck::registry<Math::Vec3>().models[simpleObject()].linearDamping=v;
+    }
+    static float getAngularDampingForWreck() {
+        const auto* p=wreck::registry<Math::Vec3>().find(simpleObject());
+        return p && p->angularDamping>=0 ? p->angularDamping : 0.99f;
+    }
+    static void setAngularDampingForWreck(float v) {
+        if (wreck::validDamping(v)) wreck::registry<Math::Vec3>().models[simpleObject()].angularDamping=v;
+    }
     static float getDragForWreck() {
         const auto* p=wreck::registry<Math::Vec3>().find(simpleObject());
         return p && p->drag>=0 ? p->drag : getDrag();
@@ -1125,6 +1139,12 @@ BF2_CONSOLE_PROPERTY_FN(inertiaModifierForWreck, Vec3, getActiveTemplate(CID_Sim
 BF2_CONSOLE_PROPERTY_FN(massForWreck, float, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
                         BaseTemplateConsoleAccess::getMassForWreck(),
                         BaseTemplateConsoleAccess::setMassForWreck, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(linearDampingForWreck, float, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
+                        BaseTemplateConsoleAccess::getLinearDampingForWreck(),
+                        BaseTemplateConsoleAccess::setLinearDampingForWreck, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(angularDampingForWreck, float, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
+                        BaseTemplateConsoleAccess::getAngularDampingForWreck(),
+                        BaseTemplateConsoleAccess::setAngularDampingForWreck, kObjTemplBaseConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(dragForWreck, float, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
                         BaseTemplateConsoleAccess::getDragForWreck(),
                         BaseTemplateConsoleAccess::setDragForWreck, kObjTemplBaseConsoleTag)
