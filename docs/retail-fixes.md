@@ -1888,3 +1888,14 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### Crossing zero preserves the destruction event
+
+- **Retail** BF2.exe 1.50 client 0x687EB0 and 0x688117 select just one group.
+  A direct positive-to-negative transition into a negative group loses the
+  detached zero event. The same selection occurs in the reconstructed client.
+- **Change** Play a configured zero event once before the newly selected negative
+  group, preserving the client suppression gate. Only the current persistent
+  group is attached. Retry a failed creation once without replaying siblings.
+- **Compatibility** Local effects only. No change to HP, simulation, packet
+  layout, or the behavior of unmodified clients. Test Code/Tests/armor_crossing.cpp.

@@ -7,6 +7,7 @@
 
 #include "ArmorGLComp.h"
 #include "../Base/Wreck.h"
+#include "ArmorCrossing.h"
 #ifdef OPENBF2_INSTRUMENTATION
 #include "../../../../Instrumentation/Hooks.h"
 #include <cstring>
@@ -2087,26 +2088,28 @@ void ArmorGLComp::playEffect()
     }
     if (!effects) { ARMOR_TRACE(NoGroup,101,0,nullptr); }
 
-    if (effects)
+    // [CHOSEN, not recovered] Retail fix: Crossing zero preserves the destruction event.
+    // The zero group is detached. Do not replay intermediate, already expired fires.
+    auto playGroup = [&](DamageEffects* group, bool detached)
     {
         int count = 0;
-        const std::list<const IObjectTemplate*>& templates  = effects->getEffects(m_byte238);
-        const std::list<Vec3>&                   positions  = effects->getPositions(m_byte238);
-        const std::list<Vec3>&                   rotations  = effects->getDirections(m_byte238);
+        const std::list<const IObjectTemplate*>& templates  = group->getEffects(m_byte238);
+        const std::list<Vec3>&                   positions  = group->getPositions(m_byte238);
+        const std::list<Vec3>&                   rotations  = group->getDirections(m_byte238);
         std::list<Vec3>::const_iterator position = positions.begin();
         std::list<Vec3>::const_iterator rotation = rotations.begin();
         for (std::list<const IObjectTemplate*>::const_iterator it = templates.begin();
              it != templates.end(); ++it, ++position, ++rotation)
         {
             const IObjectTemplate* const effectTemplate = *it;
-            IObject* const effect = effectTemplate->createObject();
+            IObject* const effect = crossing::create([&]() { return effectTemplate->createObject(); });
             if (!effect) {
                 ARMOR_TRACE(CreateFailed,101,0,effectTemplate);
                 continue;
             }
             ARMOR_TRACE(Created,101,effect->getObjectId(),effectTemplate);
 
-            if (!m_byte188)
+            if (!detached)
             {
                 // an attached effect of a live state: tracked, relative to the owner
                 m_effectIds[count] = effect->getObjectId();                     // +0x10
@@ -2225,7 +2228,15 @@ void ArmorGLComp::playEffect()
             effect->handleMessage(static_cast<TemplateMessage>(0), 0, false);  // 0 = start
             ARMOR_TRACE(Started,101,traceId,effectTemplate);
         }
-        m_effectCount = count;                                                  // +0x17C
+        m_effectCount = count;
+    };
+    if (effects) {
+        auto* zero=crossing::missingZero(*m_effects,m_previousHitPoints,m_hitPoints,effects);
+        if (zero && zero!=m_lastDamageEffects && (!m_byte25C || gameLogic->isServer())) {
+            ARMOR_TRACE(SelectGroup,0,0,nullptr);
+            playGroup(zero,true);
+        }
+        playGroup(effects,m_byte188);
     }
     m_lastDamageEffects = effects;
 }
