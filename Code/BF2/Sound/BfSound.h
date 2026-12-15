@@ -177,6 +177,10 @@ extern ISoundEngine* g_soundEngine;
 // Console rows registered and removed by BfSoundModule in both images.
 ConsoleObjectList& bfSoundConsoleObjects();
 
+// [CHOSEN, not recovered] Sound rework (docs/retail-fixes.md): hands the sound engine the camera the
+// frame is about to be drawn with, between two simulation ticks.
+void refreshSoundListener();
+
 #if !DEDICATED
 
 // Client sound facade implementing engine callbacks for file access, tracing and obstruction.
@@ -191,6 +195,7 @@ public:
     BfSound();
     virtual ~BfSound();
     void init();
+    void refreshListener();                                         // [CHOSEN, not recovered] sound rework
     // IBfSound primary interface; preserve declaration order.
     virtual void  addRef();                                         // (a shared 8-B body)
     virtual int   getRef();

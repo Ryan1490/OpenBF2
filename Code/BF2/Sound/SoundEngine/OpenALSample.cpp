@@ -15,6 +15,9 @@
 #include "Sound.h"
 #include "SoundFile.h"
 #include "BfSoundEngine.h"
+#include "SoundMix.h"
+#include "../../Platform/MsvcRand.h"
+#include "SoundEvaluator.h"
 #include "SoundTrace.h"
 #include "SoundEngineMath.h"
 #include "../../Platform/X87Compat.h"
@@ -379,7 +382,7 @@ bool streamStart(OggVorbis_File** vfHolder, SoundFile* file, char* buffer, int* 
 // The EAX block's defaults are Creative's (occlusion LF ratio 0.25, room ratio
 // 1.5, direct ratio 1, exclusion LF ratio 1, air absorption 1, flags directhf|room|roomhf auto).
 OpenALSample::OpenALSample(const Vec3* position)
-    : m_streaming(false), m_source(0), m_stopped(false), m_obstruction(0.0f)
+    : m_streaming(false), m_source(0), m_stopped(false), m_obstruction(0.0f), m_subSource(0)
 {
     if (position)
         m_position = *position;
@@ -398,10 +401,12 @@ OpenALSample::OpenALSample(const Vec3* position)
 // nothing of its own - the subclasses give the source back first.
 OpenALSample::~OpenALSample()
 {
+    releaseSub();           // [CHOSEN, not recovered]
 }
 
 void OpenALSample::releaseSource()
 {
+    releaseSub();           // [CHOSEN, not recovered]
     if (m_source)
     {
         al_SourceStop(m_source);
@@ -558,7 +563,8 @@ int OpenALSample::releaseBuffers()
 void OpenALSample::applyDistanceAndCone()
 {
     SoundTemplate* t = m_sound->getTemplateImpl();
-    al_Sourcef(m_source, AL_REFERENCE_DISTANCE, t->getMinDistance());
+    // [CHOSEN, not recovered] rangeScale is 1 in retail.
+    al_Sourcef(m_source, AL_REFERENCE_DISTANCE, t->getMinDistance() * rangeScale());
     al_Sourcef(m_source, AL_ROLLOFF_FACTOR, t->m_rolloff);
     const float reverb = t->getReverbLevel();
     if (g_eaxAvailable)
@@ -626,8 +632,21 @@ int OpenALSample::start(int startSample, int loops)
     al_Sourcef(m_source, AL_PITCH, 1.0f);
     al_Sourcef(m_source, AL_GAIN, 0.0f);
     al_Sourcei(m_source, AL_LOOPING, 0);
+    // [CHOSEN, not recovered] Sound rework: a cut one-shot goes on at m_resumeAt. The streaming
+    // decoder seeks there; a static voice queues its blocks from the top and skips ahead.
+    const int resumeAt = m_resumeAt;
+    m_resumeAt = -1;
+    if (resumeAt > 0 && m_streaming)
+        startSample = resumeAt;
     if (startBuffers(startSample, loops))
     {
+        if (resumeAt > 0 && !m_streaming)
+        {
+            const SoundFile* file = getSoundFile();
+            const int skipped = file->m_bufferIntro && !(m_sound->getSoundFlags() & 0x200) ? 0 : file->m_loopStart;
+            if (resumeAt > skipped)
+                al_Sourcei(m_source, 0x1025 /* AL_SAMPLE_OFFSET */, resumeAt - skipped);
+        }
         ALfloat zero[3] = { 0.0f, 0.0f, 0.0f };
         ALfloat dir[3]  = { 0.0f, 0.0f, -1.0f };
         al_Sourcefv(m_source, AL_POSITION, zero);
@@ -636,6 +655,8 @@ int OpenALSample::start(int startSample, int loops)
         applyDistanceAndCone();
         update(0);
         al_SourcePlay(m_source);
+        if (!m_started)
+            startSub();     // [CHOSEN, not recovered]
         checkOpenALError("OpenALSample::start");
 #if !defined(_WIN32)
         if (soundTraceWants(getSoundFile()))                           // [TEMP] BF2_SOUND_TRACE
@@ -661,6 +682,130 @@ int OpenALSample::start(int startSample, int loops)
     return 2;
 }
 
+// The placement half of the update below. [CHOSEN, not recovered] Split so that a rendered frame can
+// run it alone; the source radius is the sound rework's (docs/retail-fixes.md).
+void OpenALSample::placeSource(float* distance)
+{
+    SoundTemplate* t = m_sound->getTemplateImpl();
+    Vec3 pos;
+    getPosition(&pos);
+    Vec3 vel = *m_sound->getParentVelocity();
+    if (std::fabs(pos.x) >= 20000.0f || std::fabs(pos.y) >= 20000.0f || std::fabs(pos.z) >= 20000.0f || sndmath::hasNaN(pos))
+    {
+        pos.x = 20000.0f; pos.y = 20000.0f; pos.z = 20000.0f;
+    }
+    if (std::fabs(vel.x) >= 300.0f || std::fabs(vel.y) >= 300.0f || std::fabs(vel.z) >= 300.0f || sndmath::hasNaN(vel))
+    {
+        vel.x = 0.0f; vel.y = 0.0f; vel.z = 0.0f;
+    }
+    g_soundEngineInstance->toListenerSpace(m_sound, &pos, &vel);
+    pos.z = -pos.z;
+    vel.z = -vel.z;
+    al_Sourcefv(m_source, AL_POSITION, &pos.x);
+    al_Sourcefv(m_source, AL_VELOCITY, &vel.x);
+    if (t->hasCone())
+    {
+        Vec3 dir;
+        dir.x = 0.0f; dir.y = 0.0f; dir.z = 0.0f;
+        sndmath::transformVector(*m_sound->getParentMatrix(), t->getDirection(), dir);
+        if (std::fabs(dir.x) >= 1.1f || std::fabs(dir.y) >= 1.1f || std::fabs(dir.z) >= 1.1f || sndmath::hasNaN(dir))
+        {
+            dir.x = 1.0f; dir.y = 0.0f; dir.z = 0.0f;
+        }
+        sndmath::transformVectorInPlace(g_soundEngineInstance->m_listenerMatrix, dir);
+        dir.z = -dir.z;
+        al_Sourcefv(m_source, AL_DIRECTION, &dir.x);
+    }
+    *distance = std::sqrt(pos.z * pos.z + pos.y * pos.y + pos.x * pos.x);
+    // A point source leaves the far speaker silent from 60 degrees on.
+    const float width = soundmix::enabled() ? soundmix::width(category()) : 0.0f;
+    al_Sourcef(m_source, 0x1031 /* AL_SOURCE_RADIUS */, width > 0.0f ? width * *distance : 0.0f);
+    if (m_subSource)
+        al_Sourcefv(m_subSource, AL_POSITION, &pos.x);
+}
+
+void OpenALSample::refreshPlacement()
+{
+    if (!m_source || !m_sound || !is3D() || m_sound->getIs1PSound())
+        return;
+    const SoundFile* file = getSoundFile();
+    if (!file || !file->m_loaded)
+        return;
+    al_GetError();
+    float distance = 0.0f;
+    placeSource(&distance);
+    al_GetError();
+}
+
+// [CHOSEN, not recovered] Sound rework: how far a sound steps back for the explosions.
+float OpenALSample::mixGain(int category) const
+{
+    if (!soundmix::enabled(soundmix::MixDynamic) || category == soundmix::Explosion)
+        return 1.0f;
+    float share = 1.0f;
+    if (category == soundmix::Interface)
+        share = 0.0f;
+    else if (category == soundmix::Voice)
+        share = 0.4f;
+    else if (m_sound->getIs1PSound() || !is3D())
+        share = 0.6f;
+    return soundmix::decibels(-soundmix::value(soundmix::MixHeadroom) - share * g_soundEngineInstance->m_mixDuck);
+}
+
+namespace { int s_subVoices = 0; }
+
+// [CHOSEN, not recovered] The low layer runs on a source of its own, outside the voice count; eight
+// at once are more than anyone can tell apart.
+void OpenALSample::startSub()
+{
+    if (m_subSource || s_subVoices >= 8 || !is3D() || !soundmix::enabled(soundmix::ExplosionSub))
+        return;
+    SoundFile* file = getSoundFile();
+    if (!file->m_bufferSub)
+        return;
+    al_GenSources(1, &m_subSource);
+    if (!m_subSource)
+        return;
+    ++s_subVoices;
+    SoundTemplate* t = m_sound->getTemplateImpl();
+    al_Sourcei(m_subSource, AL_BUFFER, (ALint) file->m_bufferSub);
+    al_Sourcef(m_subSource, AL_REFERENCE_DISTANCE, t->getMinDistance() * rangeScale());
+    al_Sourcef(m_subSource, AL_ROLLOFF_FACTOR, t->m_rolloff);
+    al_Sourcef(m_subSource, AL_GAIN, 0.0f);
+    float distance = 0.0f;
+    placeSource(&distance);
+    updateSub(clamp01(m_sound->computeVolume(0.0f, m_volumeSeed) * g_soundEngineInstance->m_gain3d
+                      * soundmix::value(soundmix::ExplosionGain)));
+    al_SourcePlay(m_subSource);
+}
+
+void OpenALSample::updateSub(float gain)
+{
+    if (!m_subSource)
+        return;
+    ALint state = 0;
+    al_GetSourcei(m_subSource, AL_SOURCE_STATE, &state);
+    if (state == AL_STOPPED)
+    {
+        releaseSub();
+        return;
+    }
+    const float level = soundmix::value(soundmix::ExplosionSub)
+                      * soundmix::power(m_sound->getTemplateImpl()->getHalfVolumeDistance());
+    al_Sourcef(m_subSource, AL_GAIN, gain * (level < 1.0f ? level : 1.0f));
+}
+
+void OpenALSample::releaseSub()
+{
+    if (!m_subSource)
+        return;
+    al_SourceStop(m_subSource);
+    al_Sourcei(m_subSource, AL_BUFFER, 0);
+    al_DeleteSources(1, &m_subSource);
+    m_subSource = 0;
+    --s_subVoices;
+}
+
 // The per-frame voice update: buffers, position/velocity/direction in
 // listener space (with the DLL's sanity clamps: |pos| >= 20000 or NaN -> (20000,20000,20000),
 // |vel| >= 300 or NaN -> 0, |dir| >= 1.1 or NaN -> (1,0,0)), air absorption, tinnitus occlusion,
@@ -677,42 +822,32 @@ void OpenALSample::update(int steps)
     float airFactor = 1.0f;
     if (is3D())
     {
-        Vec3 pos;
-        getPosition(&pos);
-        Vec3 vel = *m_sound->getParentVelocity();
-        if (std::fabs(pos.x) >= 20000.0f || std::fabs(pos.y) >= 20000.0f || std::fabs(pos.z) >= 20000.0f || sndmath::hasNaN(pos))
-        {
-            pos.x = 20000.0f; pos.y = 20000.0f; pos.z = 20000.0f;
-        }
-        if (std::fabs(vel.x) >= 300.0f || std::fabs(vel.y) >= 300.0f || std::fabs(vel.z) >= 300.0f || sndmath::hasNaN(vel))
-        {
-            vel.x = 0.0f; vel.y = 0.0f; vel.z = 0.0f;
-        }
-        g_soundEngineInstance->toListenerSpace(m_sound, &pos, &vel);
-        pos.z = -pos.z;
-        vel.z = -vel.z;
-        al_Sourcefv(m_source, AL_POSITION, &pos.x);
-        al_Sourcefv(m_source, AL_VELOCITY, &vel.x);
-        if (t->hasCone())
-        {
-            Vec3 dir;
-            dir.x = 0.0f; dir.y = 0.0f; dir.z = 0.0f;
-            sndmath::transformVector(*m_sound->getParentMatrix(), t->getDirection(), dir);
-            if (std::fabs(dir.x) >= 1.1f || std::fabs(dir.y) >= 1.1f || std::fabs(dir.z) >= 1.1f || sndmath::hasNaN(dir))
-            {
-                dir.x = 1.0f; dir.y = 0.0f; dir.z = 0.0f;
-            }
-            sndmath::transformVectorInPlace(g_soundEngineInstance->m_listenerMatrix, dir);
-            dir.z = -dir.z;
-            al_Sourcefv(m_source, AL_DIRECTION, &dir.x);
-        }
+        float distance = 0.0f;
+        placeSource(&distance);
         if (file->m_numSamples <= 0)
             return;                     // a loaded 3D file with no samples skips the gain update
-        const float distance = std::sqrt(pos.z * pos.z + pos.y * pos.y + pos.x * pos.x);
         const float air = g_soundEngineInstance->airAbsorption(distance);
         if (g_eaxAvailable)
             m_eax.flAirAbsorptionFactor = air * 5.0f;
+        // [CHOSEN, not recovered] Sound rework: an explosion loses its highs with every doubling of
+        // the distance.
+        m_eax.lDirectHF = 0;
+        const float reference = t->getMinDistance() * rangeScale();
+        if (soundmix::enabled(soundmix::ExplosionMuffle) && category() == soundmix::Explosion
+            && reference > 0.0f && distance > reference)
+        {
+            const float lost = soundmix::value(soundmix::ExplosionMuffle) * std::log(distance / reference) / 0.6931472f;
+            m_eax.lDirectHF = -(std::int32_t) (100.0f * (lost < 24.0f ? lost : 24.0f));
+        }
     }
+    else
+    {
+        m_eax.lDirectHF = 0;
+    }
+    // [CHOSEN, not recovered] Sound rework: the hearing dulled by a close blast.
+    const int kind = category();
+    if (g_soundEngineInstance->m_mixShock > 0.0f && kind != soundmix::Explosion && kind != soundmix::Interface)
+        m_eax.lDirectHF -= (std::int32_t) (2400.0f * g_soundEngineInstance->m_mixShock);
     float tinnitus = t->getGlobalEffectLevel() * g_soundEngineInstance->m_tinnitusLevel;
     if (g_eaxAvailable && (is3D() || 0.0f != g_soundProperties->get(SoundProperties::Use2dOcclusion)))
         setOcclusion(tinnitus);
@@ -720,12 +855,19 @@ void OpenALSample::update(int steps)
         airFactor = 1.0f - tinnitus * 0.9f;
     float gain = computeObstructionGain();
     const int   blockStart = getCurrentBlockStart();
-    const float progress   = loopProgress(blockStart, g_soundEngineInstance->m_frame - m_startFrame);
+    // [CHOSEN, not recovered] Passes rendered one by one already carry the envelopes.
+    const bool  perShot    = variesPerShot();
+    const float progress   = perShot ? 0.0f
+                           : loopProgress(blockStart, g_soundEngineInstance->m_frame - m_startFrame);
     const float groupGain  = is3D() ? g_soundEngineInstance->m_gain3d : g_soundEngineInstance->m_gain2d;
-    const float volume     = m_sound->computeVolume(progress, m_volumeSeed);
-    gain = clamp01(volume * groupGain) * gain * airFactor;
+    const float volume     = perShot ? g_soundEngineInstance->getVolumeForGroup(t->getVolumeGroup()) * t->getVolume()
+                           : m_sound->computeVolume(progress, m_volumeSeed);
+    // [CHOSEN, not recovered] Sound rework: explosions gain, everything else leaves them room.
+    const float boost = kind == soundmix::Explosion && soundmix::enabled() ? soundmix::value(soundmix::ExplosionGain) : 1.0f;
+    gain = clamp01(volume * groupGain * boost) * gain * airFactor * mixGain(kind);
     al_Sourcef(m_source, AL_GAIN, gain);
-    const float pitch = m_sound->computePitch(progress, m_pitchSeed);
+    updateSub(gain);
+    const float pitch = perShot ? t->getPitch() : m_sound->computePitch(progress, m_pitchSeed);
     al_Sourcef(m_source, AL_PITCH, pitch);
 #if !defined(_WIN32)
     if (soundTraceWants(file))                                         // [TEMP] BF2_SOUND_TRACE
@@ -753,8 +895,10 @@ void OpenALSample::update(int steps)
 // StaticSample
 
 StaticSample::StaticSample(const Vec3* position)
-    : OpenALSample(position), m_loopPending(false)
+    : OpenALSample(position), m_loopPending(false), m_perShot(false), m_passPosition(0.0),
+      m_passGain(-1.0f), m_passFile(0)
 {
+    m_passLast[0] = m_passLast[1] = 0.0f;
 }
 
 // BF2Audio.dll 0x10013E80.
@@ -785,6 +929,18 @@ bool StaticSample::startBuffers(int startSample, int loops)
 {
     m_loopPending = false;
     SoundFile* file = getSoundFile();
+    // [CHOSEN, not recovered] Sound rework: per-shot variation (docs/retail-fixes.md).
+    m_perShot = false;
+    if (!loops && !m_stopped && startSample <= file->m_loopStart && canVaryPerShot())
+    {
+        m_perShot      = true;
+        m_passPosition = 0.0;
+        m_passGain     = -1.0f;
+        m_passFile     = file;
+        fillPasses();
+        ++g_soundEngineInstance->m_shotLoops;
+        return true;
+    }
     int queued = 0;
     if (!startSample && file->m_bufferIntro && !(m_sound->getSoundFlags() & 0x200))
     {
@@ -828,6 +984,16 @@ bool StaticSample::startBuffers(int startSample, int loops)
 int StaticSample::updateBuffers()
 {
     const bool stopped = isStopped();
+    if (!stopped && m_perShot)                  // [CHOSEN, not recovered]
+    {
+        recyclePasses();
+        fillPasses();
+        ALint state = 0;
+        al_GetSourcei(m_source, AL_SOURCE_STATE, &state);
+        if (state == AL_STOPPED)
+            al_SourcePlay(m_source);            // a long hitch ran the queue dry
+        return stopped;
+    }
     if (!stopped && m_loopPending)
     {
         ALint processed = 0;
@@ -844,8 +1010,196 @@ int StaticSample::updateBuffers()
     return stopped;
 }
 
+// [CHOSEN, not recovered] From here to endLoop: the per-shot variation of the sound rework
+// (docs/retail-fixes.md). Retail moves the pitch and volume of the looping source when its 30 Hz
+// estimate of the loop wraps, which falls anywhere inside a shot.
+
+// Only where the sound itself asks for it: a random envelope, read along the loop and not from a
+// parameter of the game (an engine's speed), or several recordings of one shot.
+bool StaticSample::canVaryPerShot()
+{
+    SoundFile* file = getSoundFile();
+    SoundTemplate* t = m_sound->getTemplateImpl();
+    const SoundEvaluator* pitch  = static_cast<const SoundEvaluator*>((ISoundEvaluator*) t->getPitchEvaluator());
+    const SoundEvaluator* volume = static_cast<const SoundEvaluator*>((ISoundEvaluator*) t->getVolumeEvaluator());
+    const bool random = (pitch && pitch->m_randomize) || (volume && volume->m_randomize);
+    if (!random && t->getSampleCount() < 2)
+        return false;
+    const bool can = soundmix::enabled(soundmix::ShotVariationExact) && !file->m_loopPcm.empty()
+        && !m_sound->m_pitchParam && !m_sound->m_volumeParam
+        && m_sound->getPitchEvaluator() == (ISoundEvaluator*) t->getPitchEvaluator()
+        && m_sound->getVolumeEvaluator() == (ISoundEvaluator*) t->getVolumeEvaluator();
+    if (!can)
+        ++g_soundEngineInstance->m_plainLoops;
+    return can;
+}
+
+// One pass of the loop, resampled by its pitch row and scaled by its volume row. The read position
+// carries over, so the passes join without a gap; the gain glides over two milliseconds.
+void StaticSample::renderPass()
+{
+    SoundTemplate* t = m_sound->getTemplateImpl();
+    const int channels = getSoundFile()->m_blockAlign / 2;
+    const int rate     = getSoundFile()->m_format.samplesPerSecond;
+    SoundFile* from = m_passFile;
+    SoundFile* file = from;
+    // Another recording, when the sound has several of the same single shot.
+    const int count = t->getSampleCount();
+    if (count > 1 && m_passGain >= 0.0f && (double) from->m_loopEnd / rate <= 0.35)
+    {
+        const int first = bf2crt::rand() % count;
+        for (int i = 0; i < count; ++i)
+        {
+            SoundFile* other = t->getSoundFile((first + i) % count);
+            if (other && other != from && other->m_loaded && !other->m_loopPcm.empty()
+                && other->m_blockAlign == from->m_blockAlign && other->m_format.samplesPerSecond == rate
+                && std::abs(other->m_loopEnd - from->m_loopEnd) * 10 <= from->m_loopEnd)
+            {
+                file = other;
+                break;
+            }
+        }
+    }
+    m_passFile = file;
+    const std::vector<short>& pcm = file->m_loopPcm;
+    const int length = (int) pcm.size() / channels;
+    SoundEvaluator* pitch  = static_cast<SoundEvaluator*>((ISoundEvaluator*) t->getPitchEvaluator());
+    SoundEvaluator* volume = static_cast<SoundEvaluator*>((ISoundEvaluator*) t->getVolumeEvaluator());
+    const int pitchRow  = m_pitchSeed++;
+    const int volumeRow = m_volumeSeed++;
+    static std::vector<short> out;
+    out.clear();
+    double at   = m_passPosition;
+    double step = 1.0;
+    float  want = 1.0f;
+    float  gain = m_passGain;
+    const float glide = 1.0f / (0.002f * (float) rate);
+    float jump[2] = { 0.0f, 0.0f };
+    const int joinFrames = 64;
+    for (int n = 0; at < (double) length; ++n)
+    {
+        if ((n & 63) == 0)
+        {
+            const float x = (float) (at / length);
+            step = pitch ? (double) pitch->getValue(x, pitchRow) : 1.0;
+            if (!(step > 0.3)) step = 0.3;
+            if (step > 2.0)    step = 2.0;
+            want = volume ? clamp01(volume->getValue(x, volumeRow)) : 1.0f;
+            if (gain < 0.0f)
+                gain = want;
+        }
+        if (gain < want) { gain += glide; if (gain > want) gain = want; }
+        else if (gain > want) { gain -= glide; if (gain < want) gain = want; }
+        const int   i = (int) at;
+        const int   j = i + 1 < length ? i + 1 : 0;
+        const float f = (float) (at - i);
+        for (int c = 0; c < channels; ++c)
+        {
+            float v = ((float) pcm[(size_t) (i * channels + c)] * (1.0f - f)
+                       + (float) pcm[(size_t) (j * channels + c)] * f) * gain;
+            if (file != from)
+            {
+                if (n == 0)
+                    jump[c] = m_passLast[c] - v;
+                if (n < joinFrames)
+                    v += jump[c] * (float) (joinFrames - n) / (float) joinFrames;
+            }
+            m_passLast[c] = v;
+            if (v > 32767.0f)  v = 32767.0f;
+            if (v < -32768.0f) v = -32768.0f;
+            out.push_back((short) v);
+        }
+        at += step;
+    }
+    m_passPosition = at - length;
+    m_passGain     = gain;
+    Pass pass;
+    pass.buffer = allocateStreamingBuffer();
+    pass.frames = (int) out.size() / channels;
+    al_BufferData(pass.buffer, channels == 2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16, &out[0],
+                  (ALsizei) (out.size() * sizeof(short)), rate);
+    al_SourceQueueBuffers(m_source, 1, &pass.buffer);
+    m_passes.push_back(pass);
+}
+
+// Four tenths of a second ahead, so an ordinary hitch does not reach the end of the queue.
+void StaticSample::fillPasses()
+{
+    const int wanted = getSoundFile()->m_format.samplesPerSecond * 2 / 5;
+    int ahead = 0;
+    for (std::list<Pass>::iterator it = m_passes.begin(); it != m_passes.end(); ++it)
+        ahead += it->frames;
+    while (ahead < wanted || m_passes.size() < 2)
+    {
+        renderPass();
+        ahead += m_passes.back().frames;
+    }
+}
+
+void StaticSample::recyclePasses()
+{
+    ALint processed = 0;
+    al_GetSourcei(m_source, AL_BUFFERS_PROCESSED, &processed);
+    for (; processed > 0 && !m_passes.empty(); --processed)
+    {
+        ALuint b = 0;
+        al_SourceUnqueueBuffers(m_source, 1, &b);
+        releaseStreamingBufferToPool(m_passes.front().buffer);
+        m_passes.pop_front();
+    }
+}
+
+// Every caller has just stopped the source.
+int StaticSample::releaseBuffers()
+{
+    const int processed = OpenALSample::releaseBuffers();
+    if (!m_passes.empty())
+    {
+        al_Sourcei(m_source, AL_BUFFER, 0);
+        for (std::list<Pass>::iterator it = m_passes.begin(); it != m_passes.end(); ++it)
+            releaseStreamingBufferToPool(it->buffer);
+        m_passes.clear();
+    }
+    return processed;
+}
+
+// The trigger was released: the shot that is sounding finishes, the ones behind it go, the outro
+// follows. The queue can only be cut while the source is stopped, so it stops and goes on at the
+// same frame.
+bool StaticSample::endPasses()
+{
+    recyclePasses();
+    ALint at = 0;
+    al_GetSourcei(m_source, 0x1025 /* AL_SAMPLE_OFFSET */, &at);
+    al_SourceStop(m_source);
+    al_Sourcei(m_source, AL_BUFFER, 0);
+    while (!m_passes.empty() && at >= m_passes.front().frames)
+    {
+        at -= m_passes.front().frames;
+        releaseStreamingBufferToPool(m_passes.front().buffer);
+        m_passes.pop_front();
+    }
+    while (m_passes.size() > 1)
+    {
+        releaseStreamingBufferToPool(m_passes.back().buffer);
+        m_passes.pop_back();
+    }
+    if (!m_passes.empty())
+        al_SourceQueueBuffers(m_source, 1, &m_passes.front().buffer);
+    const bool outro = getSoundFile()->m_bufferOutro != 0;
+    if (outro)
+        al_SourceQueueBuffers(m_source, 1, &getSoundFile()->m_bufferOutro);
+    if (!m_passes.empty() && at > 0)
+        al_Sourcei(m_source, 0x1025 /* AL_SAMPLE_OFFSET */, at);
+    if (outro || !m_passes.empty())
+        al_SourcePlay(m_source);
+    return outro;
+}
+
 bool StaticSample::endLoop()
 {
+    if (m_perShot && !m_passes.empty())         // [CHOSEN, not recovered]
+        return endPasses();
     bool queued = false;
     if (getSoundFile()->m_bufferOutro)
     {
@@ -895,6 +1249,11 @@ bool StreamingSample::startBuffers(int startSample, int loops)
     if (streamStart(&m_vorbisFile, getSoundFile(), s_streamBuffer, &m_loopsLeft, startSample,
                     m_source, m_buffers[m_bufferIndex], true))
         ++m_bufferIndex;
+    // [CHOSEN, not recovered] Sound rework: retail starts on one buffer of 46 ms and adds one per
+    // tick, so a hitch right after an explosion starts tears a hole in it. All four go in now.
+    if (soundmix::enabled())
+        for (int i = 0; i < 3 && m_bufferIndex < 4; ++i)
+            updateBuffers();
     return true;
 }
 

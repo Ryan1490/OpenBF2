@@ -1999,3 +1999,47 @@ server-side AI decisions only; nothing on the wire changes and retail clients ar
   Squad-leader groups, dynamic too, stay reserved to their squad as in retail.
 - **Source:** `Code/BF2/AI/AIDLL/AI/AIStrategicMap/BotSpawner.cpp`,
   `Code/BF2/Game/GameLogic/SpawnSystem/SpawnManager.cpp`, `Code/BF2/AI/AIInterface/BFKnowledge/BFGame.cpp`
+
+## Sound rework (AIX build, `feat/sound-impact`)
+
+Deliberate changes to the client's sound engine, `[CHOSEN, not recovered]`. Nothing has to be added to a sound
+template: the category of a sound comes from its file path, the rest from the distances it already has. Every key below
+is set with `sound.setProperty "<key>" <value>` (`Settings/Sound.con`); `sound-rework 0` turns the rework off, except
+for the output limiter and the larger source pool, which are chosen when the OpenAL context opens.
+
+### shot variation
+
+- **Retail:** A looping fire sound moves its random pitch and volume when a 30 Hz estimate of the loop wraps, so the
+  change falls anywhere inside a shot.
+- **OpenBF2:** A loop with a random `pitchEnvelope` or `volumeEnvelope` is rendered pass by pass and changes exactly at
+  the start of each one. Single-shot loops with several recordings also change recording. `shot-variation-exact`.
+- **Source:** `Code/BF2/Sound/SoundEngine/OpenALSample.cpp`, `Code/BF2/Sound/SoundEngine/SoundFile.cpp`
+
+### voices
+
+- **Retail:** A one-shot sound that loses its voice starts again from the top five ticks later, and a sound that waited
+  for a voice can start up to two seconds late. Streamed sounds start on a single 46 ms buffer.
+- **OpenBF2:** It goes on where it would be by now (`resume-cut-sounds`); one that waited longer than
+  `late-sound-limit` seconds is dropped. At least `min-voices` voices, a priority and a limit of simultaneous copies per
+  category (`<category>-priority`, `<category>-max-instances`), four buffers queued at the start.
+- **Source:** `Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp`, `Code/BF2/Sound/SoundEngine/OpenALSample.cpp`,
+  `Code/BF2/Sound/SoundEngine/OpenALProvider.cpp`
+
+### listener and source width
+
+- **Retail:** The listener turns at 30 Hz, and every sound is a point: in stereo the far speaker is silent from 60
+  degrees on, so a sound jumps across when the camera turns.
+- **OpenBF2:** The listener follows the camera of every drawn frame (`listener-smooth`), and sources have a radius
+  proportional to their distance (`source-width`, `<category>-width`).
+- **Source:** `Code/BF2/Sound/BfSound.cpp`, `Code/BF2/Sound/SoundEngine/OpenALSample.cpp`
+
+### explosions and dynamic mix
+
+- **Retail:** Every sound mixes at its own level; nothing makes room for an explosion.
+- **OpenBF2:** Other sounds keep `mix-headroom` dB free and step back by up to `mix-duck` dB under an explosion
+  (`mix-dynamic`, `mix-release`). Explosions gain level and range (`explosion-gain`, `explosion-range`), a low layer
+  generated from their own file (`explosion-sub`), lose highs with distance (`explosion-muffle`, needs EAX), dull the
+  hearing when close (`explosion-shock`, needs EAX) and are delayed by the speed of sound past
+  `explosion-delay-threshold` metres.
+- **Source:** `Code/BF2/Sound/SoundEngine/SoundMix.h`, `Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp`,
+  `Code/BF2/Sound/SoundEngine/OpenALSample.cpp`

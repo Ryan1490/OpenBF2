@@ -47,12 +47,22 @@ public:
     void  applyDistanceAndCone();
     float computeObstructionGain();
 
+    // [CHOSEN, not recovered] Sound rework (docs/retail-fixes.md).
+    virtual void  refreshPlacement();
+    virtual bool  variesPerShot() const { return false; }
+    void  placeSource(float* distance);
+    void  startSub();
+    void  updateSub(float gain);
+    void  releaseSub();
+    float mixGain(int category) const;
+
     bool                m_streaming;        // +0x20 StreamingSample's constructor sets it
     Vec3                m_position;         // +0x24 the offset play*At was given, or zero
     ALuint              m_source;           // +0x30 0 while no voice is held
     bool                m_stopped;          // +0x34 stop() was called
     float               m_obstruction;      // +0x38 slew-limited evaluator answer
     EAXBUFFERPROPERTIES m_eax;              // +0x3C sent whole every update when EAX is up
+    ALuint              m_subSource;        // [CHOSEN, not recovered] the low layer's own voice
 };
 
 class StaticSample : public OpenALSample
@@ -65,9 +75,26 @@ public:
     virtual bool  startBuffers(int startSample, int loops);
     virtual int   updateBuffers();
     virtual bool  endLoop();
-    virtual bool  isLoopingDone() { return true; }
+    virtual bool  isLoopingDone() { return !m_perShot || m_stopped; }
+    virtual int   releaseBuffers();
+    virtual bool  variesPerShot() const { return m_perShot; }
 
     bool m_loopPending;                                     // +0x84 loop block queued behind an intro
+
+    // [CHOSEN, not recovered] Sound rework: an endless loop with a random envelope is queued pass by
+    // pass, each pass rendered with its own pitch and volume, instead of looping one buffer.
+    struct Pass { ALuint buffer; int frames; };
+    bool  canVaryPerShot();
+    void  renderPass();
+    void  fillPasses();
+    void  recyclePasses();
+    bool  endPasses();
+    bool             m_perShot;
+    std::list<Pass>  m_passes;                              // queued, oldest first
+    double           m_passPosition;                        // where in the loop the next pass starts
+    float            m_passGain;                            // gain the last pass ended on, -1 before it
+    float            m_passLast[2];                         // its last frame, to join two recordings
+    SoundFile*       m_passFile;
 };
 
 class StreamingSample : public OpenALSample

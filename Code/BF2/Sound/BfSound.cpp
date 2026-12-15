@@ -322,6 +322,9 @@ void* BfSound::queryInterface(unsigned int iid) const
 // The per-frame update
 
 
+// [CHOSEN, not recovered] Sound rework: the last tick took the listener from the player's camera.
+namespace { bool s_listenerIsCamera = false; }
+
 // Builds the listener from the local human player: the camera's transformation
 // (getTransformation(0.0f)) and, in first-person view inside a vehicle, the vehicle root's physics
 // speed as the listener velocity - which also marks the wind sound active and remembers that root
@@ -365,6 +368,29 @@ void BfSound::update(int steps)
         }
     }
     update(steps, listener, velocity, windActive);
+    s_listenerIsCamera = player && player->getCamera();     // [CHOSEN, not recovered]
+    g_system->restoreFPUExceptions();
+}
+
+// [CHOSEN, not recovered] Sound rework (docs/retail-fixes.md). Only after a tick that took the
+// listener from the local player's camera, so demo playback keeps its own. The engine points at
+// m_listenerMatrix since that tick; zero steps ask it for the placement alone.
+void refreshSoundListener()
+{
+    if (!s_listenerIsCamera || !g_bfSound)
+        return;
+    static_cast<BfSound*>(g_bfSound)->refreshListener();
+}
+
+void BfSound::refreshListener()
+{
+    world::IPlayer* player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
+    world::ICameraObject* camera = player ? player->getCamera() : 0;
+    if (!camera)
+        return;
+    g_system->storeAndTurnOffFPUExceptions();
+    m_listenerMatrix = camera->getTransformation(0.0f);
+    engine()->update(0);
     g_system->restoreFPUExceptions();
 }
 
@@ -375,6 +401,7 @@ void BfSound::update(int steps)
 // BF2.exe 0x007DEAE0
 void BfSound::update(int steps, const Mat4& listener, const Vec3& velocity, bool windActive)
 {
+    s_listenerIsCamera = false;                             // [CHOSEN, not recovered]
     g_system->storeAndTurnOffFPUExceptions();
     if (steps > 0 || m_forceUpdate)
     {
@@ -1007,6 +1034,13 @@ void BfSound::drawStats()
         const Vec3* listener = engine()->getListenerPosition();
         lines.push_back(formatString("Listener position   : %f/%f/%f", listener->x, listener->y, listener->z));
         lines.push_back(formatString("Listener reverb     : %f", engine()->getListenerReverb()));
+        // [CHOSEN, not recovered] Sound rework: what the voices went through since the start.
+        lines.push_back(formatString("Voices peak/stolen  : %.0f / %.0f", engine()->getProperty("stat-peak-voices"),
+                                     engine()->getProperty("stat-stolen")));
+        lines.push_back(formatString("Resumed/late/limited: %.0f / %.0f / %.0f", engine()->getProperty("stat-resumed"),
+                                     engine()->getProperty("stat-late"), engine()->getProperty("stat-limited")));
+        lines.push_back(formatString("Duck dB / shock     : %.1f / %.2f", engine()->getProperty("stat-duck"),
+                                     engine()->getProperty("stat-shock")));
         // ("Update              : %f", 0.0) follows behind the [UNRESOLVED] global ds:0x9EB384.
     }
     else

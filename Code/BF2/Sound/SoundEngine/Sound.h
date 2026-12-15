@@ -34,7 +34,7 @@ public:
     virtual const char* getFilename() const;
     virtual void  setFilenames(const char** names, int count);
     virtual const char** getFilenames(int* count) const;
-    virtual void  setLoopCount(unsigned int n) { m_loopCount = (int) n; }
+    virtual void  setLoopCount(unsigned int n);
     virtual unsigned int getLoopCount() const { return (unsigned int) m_loopCount; }
     virtual void  setVolume(float v);
     virtual float getVolume() const { return m_volume; }

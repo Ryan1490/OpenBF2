@@ -144,8 +144,16 @@ int OpenALProvider::open(const std::string& name)
         close();
         return 4;
     }
-    ALint attributes[4] = { ALC_FREQUENCY, 44100, 0, 0 };
-    m_context = alc_CreateContext(m_device, attributes);
+    // [CHOSEN, not recovered] Sound rework (docs/retail-fixes.md): OpenAL Soft's output limiter
+    // (ALC_OUTPUT_LIMITER_SOFT) and enough mono sources; a library that refuses gets retail's list.
+    ALint extended[] = { ALC_FREQUENCY, 44100, 0x199A, 1, 0x1010, 320, 0x1011, 64, 0, 0 };
+    m_context = alc_CreateContext(m_device, extended);
+    if (!m_context)
+    {
+        alc_GetError(m_device);
+        ALint attributes[4] = { ALC_FREQUENCY, 44100, 0, 0 };
+        m_context = alc_CreateContext(m_device, attributes);
+    }
     if (alc_GetError(m_device))
     {
         close();
@@ -285,12 +293,12 @@ void OpenALProvider::detectEax()
     g_soundTrace->info(sndFormat("%s available: %s", extension, g_eaxAvailable ? "Yes" : "No"), kFile, 409);
 }
 
-// Generate sources until OpenAL refuses or 128 are held, log the count, delete
+// Generate sources until OpenAL refuses or 256 ([CHOSEN, not recovered]; retail 128) are held, log the count, delete
 // them all again. That count becomes the provider's voice limit. Always answers true.
 bool OpenALProvider::countVoices()
 {
     std::vector<ALuint> sources;
-    sources.reserve(128);
+    sources.reserve(256);
     al_GetError();
     ALuint source = 0;
     al_GenSources(1, &source);
@@ -299,7 +307,7 @@ bool OpenALProvider::countVoices()
         while (!al_GetError())
         {
             sources.push_back(source);
-            if (sources.size() == 128)
+            if (sources.size() == 256)
                 break;
             source = 0;
             al_GenSources(1, &source);

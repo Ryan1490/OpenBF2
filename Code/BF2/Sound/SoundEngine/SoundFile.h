@@ -9,6 +9,7 @@
 #include "BfOpenAL.h"
 
 #include <string>
+#include <vector>
 
 #include <vorbis/vorbisfile.h>
 
@@ -80,6 +81,12 @@ public:
     ALuint       m_bufferOutro;     // +0x84
     unsigned int m_qualityMask;     // +0x88 bit q: quality level q wants this file
     unsigned char m_flags2;         // +0x8A bit 0: never below 22 kHz (the template had flags)
+    // [CHOSEN, not recovered] Sound rework (docs/retail-fixes.md), behind the recovered layout.
+    void buildSubLayer(const short* pcm, int frames);
+    int                m_category;  // SoundMix.h, from the path
+    bool               m_loopUser;  // a looping template uses this file: keep short loop blocks
+    std::vector<short> m_loopPcm;   // the loop block, for the per-shot variation
+    ALuint             m_bufferSub; // the generated low layer of an explosion
 };
 
 // libvorbis' OV_* codes by name, "unknown" otherwise.
