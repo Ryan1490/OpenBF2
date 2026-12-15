@@ -48,9 +48,14 @@ int main() {
     p.regenInsideVehicle=false;
     assert(!p.allowed(g,true,false,true,true));
     p.regenWhileMoving=false;
-    assert(!p.vehicleAllowed(true,false));
+    int scans=0;
+    auto running=[&]() { ++scans; return true; };
+    assert(!p.vehicleAllowed(true,running) && scans==0);
+    assert(p.vehicleAllowed(false,running) && scans==0);
     p.regenWhileEngineRunning=false;
-    assert(!p.vehicleAllowed(false,true));
+    assert(!p.vehicleAllowed(true,running) && scans==0);
+    assert(!p.vehicleAllowed(false,running) && scans==1);
+    assert(p.vehicleAllowed(false,[](){return false;}));
     p.regenMinHealth=.3f;
     assert(step(20,25)==0);
     for(int hz:{20,30,60,144}) {

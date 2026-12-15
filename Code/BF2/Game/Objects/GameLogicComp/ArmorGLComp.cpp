@@ -357,16 +357,17 @@ bool runningEngine(IObject* root)
     return false;
 }
 
-float regenerationStep(ArmorGLComp* armor,ArmorGLCompTemplate* t,IObject* object,float hp,float dt)
+float regenerationStep(ArmorGLComp* armor,ArmorGLCompTemplate* t,IObject* object,float hp,float dt,
+                       float maximum,float critical)
 {
     auto& db=regen::registry();
     if (!db.global.regenEnabled || (db.models.empty() && !db.global.regenSoldierDefault)) return 0;
-    if (!(hp>0 && hp<t->getMaxHitPoints()) || !object || !object->getTemplate()) return 0;
+    if (!object || !object->getTemplate()) return 0;
     const bool soldier=object->getTemplate()->getClassID()==CID_SoldierTemplate;
     const auto* p=db.policy(t,soldier);
     if (!p) return 0;
-    if (p->blocked(hp,t->getCriticalDamage()) || hp>=t->getMaxHitPoints()*p->regenMaxHealth ||
-        hp<t->getMaxHitPoints()*p->regenMinHealth) {
+    if (p->blocked(hp,critical) || hp>=maximum*p->regenMaxHealth ||
+        hp<maximum*p->regenMinHealth) {
         db.clocks.erase(armor);
         return 0;
     }
@@ -391,12 +392,12 @@ float regenerationStep(ArmorGLComp* armor,ArmorGLCompTemplate* t,IObject* object
             const auto& pos=object->getAbsolutePosition();
             moving=state.moving(pos.x,pos.y,pos.z,dt);
         }
-        if (!p->vehicleAllowed(moving,!p->regenWhileEngineRunning && runningEngine(object))) {
+        if (!p->vehicleAllowed(moving,[object]() { return runningEngine(object); })) {
             state.reset();
             return 0;
         }
     }
-    return state.advance(*p,db.global,dt,hp,t->getMaxHitPoints(),t->getCriticalDamage());
+    return state.advance(*p,db.global,dt,hp,maximum,critical);
 }
 }
 
@@ -442,8 +443,9 @@ void ArmorGLComp::handleUpdate(float deltaTime)
         UpdateUpSideDownDamage(deltaTime);
         UpdateWaterDamage(deltaTime);
         // [CHOSEN, not recovered] Ryan1490/OpenBF2#2. Use the existing HP transition.
-        if (!m_pendingDestroy && !m_destroyed) {
-            const float gain=regenerationStep(this,m_template,m_object,m_hitPoints,deltaTime);
+        if (!m_pendingDestroy && !m_destroyed && m_hitPoints>0 && m_hitPoints<m_template->m_maxHitPoints) {
+            const float gain=regenerationStep(this,m_template,m_object,m_hitPoints,deltaTime,
+                                               m_template->m_maxHitPoints,m_template->m_criticalDamage);
             if (gain>0) setHitPoints(m_hitPoints+gain);
         }
     }

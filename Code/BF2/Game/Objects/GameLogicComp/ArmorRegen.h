@@ -26,8 +26,9 @@ struct Policy {
         if (soldier && embarked && !regenInsideVehicle) return false;
         return ai ? regenForAI && g.regenAIEnabled : regenForPlayers;
     }
-    bool vehicleAllowed(bool moving,bool running) const {
-        return (!moving || regenWhileMoving) && (!running || regenWhileEngineRunning);
+    template<class EngineRunning>
+    bool vehicleAllowed(bool moving,EngineRunning running) const {
+        return (!moving || regenWhileMoving) && (regenWhileEngineRunning || !running());
     }
     bool blocked(float hp,float critical) const {
         return hp<=0 || (regenStopOnCriticalDamage && hp<=critical);
