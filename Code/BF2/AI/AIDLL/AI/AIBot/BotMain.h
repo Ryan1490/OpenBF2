@@ -273,6 +273,12 @@ public:
     virtual bool isOrderedObject(unsigned int handle, BotBehaviour* b);                           // +0x078
     virtual void setFiringTarget(unsigned int handle);                                            // +0x07C ELF 0x18C5E0
     virtual unsigned int getFiringTarget() const;                                                 // +0x080
+    void aixBookShot();                                   // [CHOSEN] AIX diagnostics (temporary)
+    static void aixSetAimPoint(unsigned int botId, const Vec3& point);   // [CHOSEN] AIX diagnostics (temporary)
+    void aixLogShot(int weapon, const Vec3* impact);      // [CHOSEN] AIX diagnostics (temporary)
+    // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, fire correction): the correction
+    // an indirect weapon of this bot adds to its aim point at a target, learnt from its misses.
+    static bool aixAimCorrection(unsigned int botId, unsigned int target, const Vec3& targetPosition, Vec3& out);
     virtual double getFiringTargetTime() const;                                                   // +0x084
     virtual SensingAgent* getSensingAgent();                                                      // +0x088
     virtual void insertBehaviourInformation(float f, const Vec3& v, unsigned char c);             // +0x08C

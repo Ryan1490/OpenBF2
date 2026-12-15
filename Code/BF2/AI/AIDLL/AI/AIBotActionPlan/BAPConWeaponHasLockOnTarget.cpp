@@ -31,13 +31,32 @@ BAPConWeaponHasLockOnTarget::~BAPConWeaponHasLockOnTarget()
 }
 
 // ELF 0x1F2410: `getLockedTarget()->getInformation(bot->getSide())` (IAIObject +0xB8) resolves.
+// [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, guided fire before the lock): the
+// retail body tests only that the firearm designates an object, which it does from the start of
+// the acquisition (TargetComp::setTargetObject with locked false), so bots fired unguided
+// missiles; and it ignored the plan's target. The lock must be complete, and the locked object
+// must be the plan's target or share its primary object (a vehicle and its seats).
 bool BAPConWeaponHasLockOnTarget::evaluate(Bot* bot)
 {
-    IAIObject* target = m_weapon->m_value->getLockedTarget();
-    bool result = false;
-    if (target)
-        result = bapinline::info(target->getInformation(bot->getSide())) != 0;
-    return result;
+    WeaponInfo* const weapon = m_weapon->m_value;
+    if (!weapon->hasTargetLocked())
+        return false;
+    IAIObject* target = weapon->getLockedTarget();
+    if (!target)
+        return false;
+    const int side = bot->getSide();
+    const unsigned int lockedHandle = target->getInformation(side);
+    Information* const locked = bapinline::info(lockedHandle);
+    if (!locked)
+        return false;
+    if (lockedHandle == m_target)
+        return true;
+    Information* const wanted = bapinline::info(m_target);
+    if (!wanted)
+        return false;
+    Information* const lockedPrimary = locked->isPrimary() ? locked : bapinline::info(locked->getPrimaryObject(side));
+    Information* const wantedPrimary = wanted->isPrimary() ? wanted : bapinline::info(wanted->getPrimaryObject(side));
+    return lockedPrimary != 0 && lockedPrimary == wantedPrimary;
 }
 
 // ELF 0x1F24A0

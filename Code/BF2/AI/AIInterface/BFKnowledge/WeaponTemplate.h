@@ -100,6 +100,7 @@ public:
     /* +0x60 */ WeaponType m_weaponType;                // init; not initialised
     /* +0x64 */ float m_replenishRadius;                // init; not initialised
     /* +0x68 */ WeaponGuidingSystem m_weaponGuidingSystem;  // init; ctor 0
+    float m_bombingAltitude;   // [CHOSEN, not recovered] AIX weaponTemplate.bombingAltitude; < 0 = not set
 };
 
 } // namespace ai

@@ -452,6 +452,12 @@ int BFGame::getEnterOnSpawnSpawnpointObject(int a, int b) const
     return static_cast<int>(aiObject->getInformation(b));                                  // +0xB8
 }
 
+// [CHOSEN, not recovered] AIX: see aixVehicleSpawnGroups (SpawnManager.h).
+bool BFGame::isVehicleSpawnGroup(int groupId) const
+{
+    return groupId > 191 && aixVehicleSpawnGroups().count(groupId) != 0;
+}
+
 // Returns the level directory joined with the configured level name.
 std::string BFGame::getLevelPath() const
 {

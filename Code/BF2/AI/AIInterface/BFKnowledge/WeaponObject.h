@@ -93,6 +93,7 @@ public:
     virtual bool hasTargetLocked() const;                       // +0x124
     virtual IAIObject* getLockedTarget() const;                 // +0x128
     virtual const std::string& getName() const;                 // +0x12C
+    virtual float getBombingAltitude() const;   // [CHOSEN, not recovered] AIX
 
     // non-virtual
     WeaponGuidingSystem targetSystemToWeaponGuidingSystem(world::TargetSystem system) const;
@@ -107,6 +108,7 @@ private:
     /* +0x10 */ unsigned int m_information[3];
     /* +0x1C */ double m_timeOfFiring;
     /* +0x24 */ world::IObject* m_object;
+    float m_refillCarry;   // [CHOSEN, not recovered] retail fix: fractional rounds kept between bot rearms
 };
 
 } // namespace ai

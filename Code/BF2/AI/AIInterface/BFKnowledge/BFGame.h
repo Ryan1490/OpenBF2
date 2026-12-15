@@ -57,6 +57,8 @@ public:
     virtual void setIsPrecaching(bool precaching) = 0;
     virtual bool getIsPrecaching() const = 0;
     virtual void enemySpottedByAI(world::IPlayer* player, world::IObject* object) const = 0;
+    // [CHOSEN, not recovered] AIX, appended: a dynamic spawn group created by a vehicle.
+    virtual bool isVehicleSpawnGroup(int groupId) const = 0;
 };
 
 class BFGame : public IAIGame
@@ -91,6 +93,7 @@ public:
     virtual void setIsPrecaching(bool precaching);
     virtual bool getIsPrecaching() const;
     virtual void enemySpottedByAI(world::IPlayer* player, world::IObject* object) const;
+    virtual bool isVehicleSpawnGroup(int groupId) const;
 
 private:
     /* +0x00 */ // vptr

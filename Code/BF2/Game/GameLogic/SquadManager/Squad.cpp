@@ -84,6 +84,7 @@ Squad::Squad(Team* team)
     // the dynamic spawn group - one per squad, at construction.
     SpawnManager* const spawn = static_cast<SpawnManager*>(spawnManager);
     m_spawnGroupId = spawn->createDynamicSpawnGroup();               // vt +0x38
+    aixVehicleSpawnGroups().erase(m_spawnGroupId);   // [CHOSEN] AIX: an id a destroyed vehicle left
     if (m_spawnGroupId >= 0)
     {
         ISpawnGroup* const group = spawn->getSpawnGroup(m_spawnGroupId);   // vt +0x28

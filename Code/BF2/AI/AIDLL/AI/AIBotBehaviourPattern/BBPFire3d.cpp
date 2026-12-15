@@ -7,6 +7,7 @@
 // precision before doubling or dividing; the float expressions below round them first.
 
 // static init: ELF 0x25B970 (__tcf_0 0x25B9D0, _GLOBAL__I 0x25BA00): <iostream>'s Init object only.
+#include "../AIBot/AutoControllerLog.h"   // [CHOSEN] AIX diagnostics
 #include <iostream>
 
 #include "BBPFire3d.h"
@@ -67,12 +68,35 @@
 #include "../AIBot/AutoControllerFire.h"   // [CHOSEN] AIX autoController trigger delay
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IBotManager.h"
+#include "../AIUtils/AixAttackRun.h"   // [CHOSEN] AIX
 
 namespace dice {
 namespace hfe {
 namespace ai {
 
 namespace {
+
+// [CHOSEN, not recovered] AIX: true while the plane's attack run is in its dive (AixAttackRun.h).
+class AixRunCondition : public BAPCondition
+{
+public:
+    AixRunCondition(unsigned int target, int mode, float range, float bombAltitude)
+        : m_target(target), m_mode(mode), m_range(range), m_bombAltitude(bombAltitude) {}
+    bool evaluate(Bot* bot) override
+    {
+        Information* const self = informationManager->getInformation(bot->getCurrentEquipment());
+        Information* const target = informationManager->getInformation(m_target);
+        if (!self || !target)
+            return false;
+        return aixrun::update(bot, self, m_target, target, m_mode, m_range, m_bombAltitude) == aixrun::PhaseDive;
+    }
+    BAPConditionType getConditionType() const override { return BAPCTObjectInFront; }
+private:
+    unsigned int m_target;
+    int m_mode;
+    float m_range;
+    float m_bombAltitude;
+};
 
 // The image's inlined plan-variable construction: `checkPointer(new BAPVariable<T>(context, value))`
 // followed by append: ELF 253B77/255426/25710E loads the context header for list::insert.
@@ -199,7 +223,10 @@ BotScript* BBPFire3d::createPlan(Bot* bot)
         const float radius = targetMobile ? targetPhysical->getRadius() + selfRadius : selfRadius + 0.0f;
         data.m_approachRadius = radius + radius;
         const bool indirect = weapon->getIndirect();
-        const bool flag40 = targetInfo->isOfType(ITGround);
+        // [CHOSEN, not recovered] AIX: a plane chasing a helicopter (mode 0) circled it until it hit the
+        // ground; a plane now attacks a helicopter with an attack run, like a ground target.
+        const bool flag40 = targetInfo->isOfType(ITGround)
+            || (targetInfo->isOfType(ITHelicopter) && self->isOfType(ITAir) && !self->isOfType(ITHelicopter));
         if (!self->getMobile())
         {
             data.m_mode = 3;
@@ -220,6 +247,9 @@ BotScript* BBPFire3d::createPlan(Bot* bot)
             const float size = (box->getSize().x + box->getSize().y + box->getSize().z) / 3.0f;
             data.m_precision = size > 10.0f ? size : 10.0f;     // 0x251FD4 fcmovbe: NaN gives 10
         }
+        autoControllerAiLog("fire3d bot %d: mode %d weapon %d precision %.1f range %.0f guidance %d burst %d indirect %d",
+            bot->getBotId(), data.m_mode, m_weapons[bot->getBotId()], data.m_precision, weapon->getMaxRange(),
+            weapon->getWeaponGuidanceType(), weapon->getBurst() ? 1 : 0, indirect ? 1 : 0);   // [CHOSEN] AIX diagnostics
         attack = createPlanInternal(bot, data);
     }
 
@@ -303,20 +333,10 @@ BAPStatement* BBPFire3d::createPlanInternal(Bot* bot, BBPFire3d::FireData& data)
         BAPCombinerSerial* const root = checkPointer(new BAPCombinerSerial(m_patternId, -1));
         BAPConAnd* const alive = newTargetAlive(context, target, targetUnit, weapon, 0.8f);
         BAPConInsideBattleZone* const inside = checkPointer(new BAPConInsideBattleZone(150.0f));
-        BAPConAnd* const inRange = checkPointer(new BAPConAnd());
-        BAPConObjectInFront* const inFront = checkPointer(new BAPConObjectInFront(target, 10.0f, 0.0f));
-        BAPConObjectDistance* const distance =
-            checkPointer(new BAPConObjectDistance(target, 0.9f, weapon->getMaxRange(), false, false));
-        if (bomb)
-        {
-            inRange->addCondition(distance);
-            inRange->addCondition(inFront);
-        }
-        else
-        {
-            inRange->addCondition(inFront);
-            inRange->addCondition(distance);
-        }
+        // [CHOSEN, not recovered] AIX: an attack run (AixAttackRun.h) replaces retail's range and
+        // in-front test: the attack block runs during the dive, the approach steers the other phases.
+        BAPCondition* const inRange = checkPointer(new AixRunCondition(target, data.m_mode,
+            weapon->getMaxRange(), weapon->getBombingAltitude()));
         BAPCombinerParallel* const attackBlock = checkPointer(new BAPCombinerParallel(m_patternId, -1, false));
         BAPICTurnLock* const lock = checkPointer(new BAPICTurnLock(true));
         BAPStatement* const attack = createMobileLessAttackPlan(bot, data);
@@ -326,13 +346,15 @@ BAPStatement* BBPFire3d::createPlanInternal(Bot* bot, BBPFire3d::FireData& data)
         BAPICTurnLock* const unlock = checkPointer(new BAPICTurnLock(false));
         BAPCombinerSerial* const approach = checkPointer(new BAPCombinerSerial(m_patternId, -1));
         approach->addStatement(checkPointer(new BAPAMoveTo3dObject(
-            target, data.m_approachRadius, mobile->getMaxSpeed(), mobile->getMaxSpeed(), bomb ? 350.0f : 200.0f,
+            target, data.m_approachRadius, mobile->getMaxSpeed(), mobile->getMaxSpeed(),
+            bomb ? (weapon->getBombingAltitude() > 0.0f ? weapon->getBombingAltitude() + 60.0f : 180.0f)
+                 : 120.0f,   // [CHOSEN, not recovered] AIX: retail approached 350 / 200 m above the ground
             checkPointer(new BAPConFalse()), controlInfo->getDriveControls(), m_patternId)));
         approachBlock->addStatement(unlock);
         approachBlock->addStatement(approach);
         BAPFlowCIf* const engage =
             checkPointer(new BAPFlowCIf(inRange, attackBlock, approachBlock, m_patternId, true, false));
-        const Vec3 centre = { worldSizeX * 0.5f, 200.0f, worldSizeZ * 0.5f };
+        const Vec3 centre = { 0.0f * worldSizeX, 200.0f, 0.0f * worldSizeZ };   // [CHOSEN] Retail fix (docs/retail-fixes.md, aircraft return point): the world is centred on 0, retail flew to the map corner
         BAPAMoveTo3d* const back = checkPointer(new BAPAMoveTo3d(
             bot, centre, mobile->getMaxSpeed(), mobile->getMaxSpeed(), checkPointer(new BAPConInsideBattleZone(200.0f)),
             controlInfo->getDriveControls(), bomb ? 300.0f : 200.0f, m_patternId));
@@ -362,7 +384,7 @@ BAPStatement* BBPFire3d::createPlanInternal(Bot* bot, BBPFire3d::FireData& data)
             target, data.m_approachRadius, mobile->getMaxSpeed(), mobile->getMaxSpeed() * 0.5f, 50.0f, stopApproach,
             controlInfo->getDriveControls(), m_patternId));
         BAPFlowCIf* const engage = checkPointer(new BAPFlowCIf(inRange, attack, approach, m_patternId, false, false));
-        const Vec3 centre = { worldSizeX * 0.5f, 200.0f, worldSizeZ * 0.5f };
+        const Vec3 centre = { 0.0f * worldSizeX, 200.0f, 0.0f * worldSizeZ };   // [CHOSEN] Retail fix (docs/retail-fixes.md, aircraft return point): the world is centred on 0, retail flew to the map corner
         BAPAMoveTo3d* const back = checkPointer(new BAPAMoveTo3d(
             bot, centre, mobile->getMaxSpeed(), mobile->getMaxSpeed(), checkPointer(new BAPConInsideBattleZone(200.0f)),
             controlInfo->getDriveControls(), 200.0f, m_patternId));
@@ -436,7 +458,12 @@ BAPStatement* BBPFire3d::createMobileLessAttackPlan(Bot* bot, BBPFire3d::FireDat
         const Vec3 offset = { 0.0f, 0.0f, 0.0f };
         aim = checkPointer(new BAPAAimAtObject3d(bot, target, offset, checkPointer(new BAPConFalse()),
                                                  controlInfo->getAimControls(), m_patternId,
-                                                 data.m_mode != 1 ? 40.0f : 50.0f, 350.0f));
+                                                 // [CHOSEN, not recovered] AIX: retail keeps 40 m above
+                                                 // the ground on a bombing run (mode 2), into every
+                                                 // light AA; the bomber now stays 120 m up.
+                                                 data.m_mode == 2
+                                                     ? (weapon->getBombingAltitude() > 0.0f ? weapon->getBombingAltitude() : 120.0f)
+                                                     : (data.m_mode != 1 ? 40.0f : 50.0f), 350.0f));
     }
 
     BAPConAnd* const ready = checkPointer(new BAPConAnd());
@@ -518,7 +545,7 @@ BAPStatement* BBPFire3d::createPlanLaserGuided(Bot* bot, BBPFire3d::FireData& da
         checkPointer(new BAPFlowCIf(inRange, attackBlock, approachBlock, m_patternId, true, false));
     const float worldSizeX = static_cast<float>(terrain()->getWorldSizeX());
     const float worldSizeZ = static_cast<float>(terrain()->getWorldSizeZ());
-    const Vec3 centre = { worldSizeX * 0.5f, 200.0f, worldSizeZ * 0.5f };
+    const Vec3 centre = { 0.0f * worldSizeX, 200.0f, 0.0f * worldSizeZ };   // [CHOSEN] Retail fix (docs/retail-fixes.md, aircraft return point): the world is centred on 0, retail flew to the map corner
     BAPAMoveTo3d* const back = checkPointer(new BAPAMoveTo3d(
         bot, centre, mobile->getMaxSpeed(), mobile->getMaxSpeed(), checkPointer(new BAPConInsideBattleZone(200.0f)),
         controlInfo->getDriveControls(), 300.0f, m_patternId));

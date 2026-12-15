@@ -100,7 +100,12 @@ float AerialHeightMap::getGroundHeight(float x, float z)
     const int row    = static_cast<int>((z - m_origin.y) / m_cellSize);
 #endif
 
-    return static_cast<float>(m_heights[column + m_width * row]);
+    // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, aerial height map bounds): retail indexed
+    // the grid unchecked, so a plane predicting its path past the map edge read outside the array and
+    // crashed. The cell is clamped to the grid's edge.
+    const int safeColumn = column < 0 ? 0 : (column >= m_width ? m_width - 1 : column);
+    const int safeRow = row < 0 ? 0 : (row >= m_height ? m_height - 1 : row);
+    return static_cast<float>(m_heights[safeColumn + m_width * safeRow]);
 }
 
 // ELF 0x313650. Loads the level's cached height grid. Missing cache data leaves the map empty.

@@ -2,6 +2,9 @@
 // [PLATFORM] precision: the x87 build compares the squared miss distance in extended precision.
 
 // static init: ELF 0x1ECA30 (__tcf_0 0x1ECA90, _GLOBAL__I 0x1ECAC0): <iostream>'s Init object only.
+#include "../AIBot/AutoControllerLog.h"   // [CHOSEN] AIX diagnostics
+#include "../AIKnowledge/Information.h"   // [CHOSEN] AIX
+#include <map>
 #include <iostream>
 #include "../../../../Platform/X87Compat.h"
 
@@ -59,16 +62,52 @@ bool BAPCConPrecision3d::evaluate(Bot* bot)
         cosine = -1.0f;
     else if (cosine > 1.0f)
         cosine = 1.0f;
+    const float maxAngle = m_maxAngle;   // retail cone (the distance-dependent one was too tight)
+    // [CHOSEN, not recovered] AIX: the allowed miss grows with range (3 % of it), so a gun firing
+    // from 700 m in a dive is not held for a 15 m miss its own dispersion already exceeds.
+    float precisionSq = m_precisionSq;
+    if (Information* const self = bapinline::info(bot->getCurrentEquipment()))
+    {
+        const float range = std::sqrt(bapinline::lengthSqr(bapinline::sub(bapinline::info(m_object)->getPosition(),
+                                                                          self->getPosition())));
+        const float scaled = 0.03f * range;
+        if (scaled * scaled > precisionSq)
+            precisionSq = scaled * scaled;
+    }
+    {   // [CHOSEN] AIX diagnostics (temporary): the nose-angle gate, once per second per bot
+        static std::map<int, double> s_angleLast;
+        double& last = s_angleLast[bot->getBotId()];
+        if (std::acos(cosine) > maxAngle && bapinline::gameTime() - last >= 1.0)
+        {
+            last = bapinline::gameTime();
+            autoControllerAiLog("precision3d bot %d: angle %.1f > %.1f deg (blocked)", bot->getBotId(),
+                std::acos(cosine) * 57.2958f, maxAngle * 57.2958f);
+        }
+    }
 #if DEDICATED && !defined(_MSC_VER)
     // FUCOMI: an unordered angle is not greater.
     if (bf2x87::quietGreater(bf2x87::libAcosf(cosine), bf2x87::wide(m_maxAngle))) // ELF 001EC84E
 #else
-    if (std::acos(cosine) > m_maxAngle)
+    if (std::acos(cosine) > maxAngle)
 #endif
         return false;
 
     Vec3 predicted = bapinline::vec3(0.0f, 0.0f, 0.0f);
     m_aim->getPredictedPosition(predicted);
+    {   // [CHOSEN] AIX diagnostics (temporary), once per second per bot
+        static std::map<int, double> s_last;
+        double& last = s_last[bot->getBotId()];
+        if (bapinline::gameTime() - last >= 1.0)
+        {
+            last = bapinline::gameTime();
+            Vec3 impactNow;
+            const bool haveImpact = m_aim->getImpactPosition(impactNow, impactTime - bapinline::gameTime());
+            const float missSq = haveImpact ? bapinline::lengthSqr(bapinline::sub(predicted, impactNow)) : -1.0f;
+            autoControllerAiLog("precision3d bot %d: angle %.1f/%.1f deg miss %.1f/%.1f m impact %d",
+                bot->getBotId(), std::acos(cosine) * 57.2958f, maxAngle * 57.2958f,
+                missSq >= 0.0f ? std::sqrt(missSq) : -1.0f, m_precision, haveImpact ? 1 : 0);
+        }
+    }
     Vec3 impact = bapinline::vec3(0.0f, 0.0f, 0.0f);
     if (!m_aim->getImpactPosition(impact, impactTime - bapinline::gameTime()))
         return false;
@@ -76,7 +115,7 @@ bool BAPCConPrecision3d::evaluate(Bot* bot)
 
     if (!m_waitForClosest)
     {
-        const bool hit = distanceSq <= m_precisionSq;
+        const bool hit = distanceSq <= precisionSq;
         if (hit)
             static_cast<BotMain*>(bot)->setHadPrecisionTimeStamp(bapinline::gameTime());
         return hit;
@@ -85,11 +124,11 @@ bool BAPCConPrecision3d::evaluate(Bot* bot)
     if (best > 0.01f && best >= distanceSq)
     {
         m_bestDistanceSq = distanceSq;   // still closing in
-        if (distanceSq <= m_precisionSq)
+        if (distanceSq <= precisionSq)
             static_cast<BotMain*>(bot)->setHadPrecisionTimeStamp(bapinline::gameTime());
         return false;
     }
-    const bool hit = best <= m_precisionSq;
+    const bool hit = best <= precisionSq;
     if (hit)
         static_cast<BotMain*>(bot)->setHadPrecisionTimeStamp(bapinline::gameTime());
     m_bestDistanceSq = FLT_MAX;

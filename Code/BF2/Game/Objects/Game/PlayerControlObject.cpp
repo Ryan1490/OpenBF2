@@ -331,6 +331,7 @@ void PlayerControlObject::init()
             m_spawnGroupId = static_cast<SpawnManager*>(spawnManager)->createDynamicSpawnGroup();
             if (m_spawnGroupId != -1)
             {
+                aixVehicleSpawnGroups().insert(m_spawnGroupId);   // [CHOSEN] AIX
                 ISpawnGroup* group =
                     static_cast<SpawnManager*>(spawnManager)->getSpawnGroup(m_spawnGroupId);
                 if (group)
@@ -505,6 +506,7 @@ void PlayerControlObject::enableCachedObject()
             static_cast<SpawnManager*>(spawnManager)->createDynamicSpawnGroup();      // +0x38
         if (m_spawnGroupId != -1)
         {
+            aixVehicleSpawnGroups().insert(m_spawnGroupId);   // [CHOSEN] AIX
             ISpawnGroup* const group =
                 static_cast<SpawnManager*>(spawnManager)->getSpawnGroup(m_spawnGroupId);   // +0x28
             if (group)

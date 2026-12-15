@@ -1,3 +1,4 @@
+#include "../AIUtils/AixSettings.h"   // [CHOSEN] AIX
 #include "BotSpawner.h"
 #include <cfloat>
 #include <cmath>
@@ -31,6 +32,7 @@
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"     // getInformation(side)
 #include "../../../AIInterface/BFKnowledge/KitTemplateManager.h"
 #include "../../../AIInterface/BFKnowledge/KitTemplate.h"
+#include "../AIBot/AutoControllerLog.h"   // [CHOSEN] AIX diagnostics (temporary): vehicle spawn groups
 
 namespace dice { namespace hfe { namespace ai {
 
@@ -125,6 +127,16 @@ bool BotSpawner::findSuitableSpawnGroup(float* enemyStrengths, float* enemyCount
         return false;
     }
 
+    // [CHOSEN] AIX diagnostics (temporary): every dynamic (vehicle or squad) group the side has.
+    for (std::list<int>::const_iterator it = groups.begin(); it != groups.end(); ++it)
+        if (*it > 191)
+        {
+            const Vec3& p = game->getSpawnPointPosition(*it);
+            autoControllerAiLog("spawn bot %d side %d: dynamic group %d eligible %d at (%.0f %.0f %.0f) object %d",
+                bot->getBotId(), side, *it, game->isEligibleSpawnpoint(side, *it) ? 1 : 0, p.x, p.y, p.z,
+                object ? 1 : 0);
+        }
+
     if (object)
     {
         const Vec2& target = object->getPosition(side);
@@ -168,6 +180,8 @@ bool BotSpawner::findSuitableSpawnGroup(float* enemyStrengths, float* enemyCount
         bot->setSpawnTarget(object->getIndex(), group, kit);
     else
         bot->setSpawnTarget(group, kit);
+    autoControllerAiLog("spawn bot %d side %d: chose group %d (random %.2f) kind %s", bot->getBotId(), side, group, random,
+        group <= 191 ? "flag" : (static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame)->isVehicleSpawnGroup(group) ? "vehicle" : "squad"));
     return true;
 }
 
@@ -299,6 +313,10 @@ int BotSpawner::findSuitableSpawnGroup(int side, AIStrategicObject*& object, Bot
                 // Repeated for every eligible point, even when its distance
                 // will lose. The second result is what path validation sees.
                 position = game->getSpawnPointPosition(*it);
+                if (*it > 191)   // [CHOSEN] AIX diagnostics (temporary)
+                    autoControllerAiLog("spawn bot %d squad path: dynamic group %d dist %.0f navValid %d",
+                        bot->getBotId(), *it, std::sqrt(distance),
+                        pathfinding->isValidPosition(pathfinding->getTraceMapIndex(), 3, position, true) ? 1 : 0);
                 if (distance < best)
                 {
                     const int traceMap = pathfinding->getTraceMapIndex();
@@ -329,7 +347,15 @@ int BotSpawner::findSuitableSpawnGroup(int side, AIStrategicObject*& object, Bot
         if (game->isEligibleSpawnpoint(side, *it))
         {
             const Vec3& position = game->getSpawnPointPosition(*it);
-            if (game->getControlPointId(*it) != -1)
+            if (*it > 191)   // [CHOSEN] AIX diagnostics (temporary)
+                autoControllerAiLog("spawn bot %d weighted path: dynamic group %d controlPoint %d",
+                    bot->getBotId(), *it, game->getControlPointId(*it));
+            // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, vehicle spawn points): retail kept
+            // only control-point groups here, so a vehicle's spawn group (dynamic, id > 191) was never
+            // weighed; it now counts with the strategic object nearest the vehicle. A squad leader's
+            // group is dynamic too and stays out (a bot joins its own leader by the squad path).
+            if (game->getControlPointId(*it) != -1
+                || (game->isVehicleSpawnGroup(*it) && aixsettings::vehicleSpawnWeight() > 0.0f))
             {
                 object = manager->getClosestObject(position, side);
                 if (object)
@@ -373,6 +399,8 @@ int BotSpawner::findSuitableSpawnGroup(int side, AIStrategicObject*& object, Bot
             it->strategicValue - static_cast<double>(it->distance) * 0.1f;
         if (weight < 1.0f)
             weight = 1.0f; // strict comparison retains NaN
+        if (game->isVehicleSpawnGroup(it->group))
+            weight *= aixsettings::vehicleSpawnWeight();   // [CHOSEN] AIX: aiSettings.setVehicleSpawnWeight
         it->weight = static_cast<float>(weight);
 #if defined(_MSC_VER)
         total += weight; // unrounded weight, not the stored record value
@@ -401,6 +429,7 @@ int BotSpawner::findSuitableSpawnGroup(int side, AIStrategicObject*& object, Bot
         selected = m_pointWeightVector.end() - 1;
     sai->addSpawnToPoint(selected->group);
     object = selected->object;
+    autoControllerAiLog("spawn bot %d weighted path: chose group %d", bot->getBotId(), selected->group);   // [CHOSEN] diagnostics
     return selected->group;
 }
 

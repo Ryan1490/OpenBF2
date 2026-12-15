@@ -4,6 +4,7 @@
 #include <iostream>
 
 #include "EntryPlaneMoveToObject.h"
+#include "../AIUtils/AixAttackRun.h"   // [CHOSEN] AIX
 
 #include "PlaneControl.h"
 #include "ControlFunctions.h"
@@ -124,8 +125,14 @@ bool EntryPlaneMoveToObject::execute(BotScript* script, Bot* bot, bool& ok, bool
     }
     else
         throttle = 1.0f;
-    const float distance = moveTo->m_distance;
-    const Vec3 point = *moveTo->getFirstPoint();
+    float distance = moveTo->m_distance;
+    Vec3 point = *moveTo->getFirstPoint();
+    // [CHOSEN, not recovered] AIX: an attack run's extend / position / egress waypoint (AixAttackRun.h).
+    if (const aixrun::Run* const run = aixrun::active(bot->getBotId(), moveTo->m_object))
+    {
+        point = run->waypoint;
+        distance = run->clearance;
+    }
     ok = PlaneControl::towardsPoint(bot, info, point, throttle, moveTo->m_right,
                                    moveTo->m_forward, moveTo->m_up, distance, bot->getInput());
     moveTo->m_right = {transform.m[8], transform.m[9], transform.m[10]};

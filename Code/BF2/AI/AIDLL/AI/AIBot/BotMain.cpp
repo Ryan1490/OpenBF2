@@ -8,6 +8,7 @@
 // Bot.cpp and BotMain.cpp are combined here; both original TUs only initialized iostreams.
 // static init: ELF 0x185D60, 0x185DC0, 0x185DF0, 0x18DA90, 0x18DAF0, 0x18DB20
 #include "BotMain.h"
+#include "../AIUtils/AixAttackRun.h"   // [CHOSEN] AIX
 #ifdef OPENBF2_BOT_MONITOR
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#1
 namespace obf2diag { bool wantsBehaviour() noexcept; void observeBehaviour(int player,int index) noexcept; }
@@ -45,6 +46,7 @@ namespace obf2diag { bool wantsBehaviour() noexcept; void observeBehaviour(int p
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../AIKnowledge/IPIArmament.h"
 #include "../AIUtils/WeaponInfoManager.h"
+#include "../AIKnowledge/WeaponInfo.h"   // [CHOSEN] fire correction
 #include "BotSenses.h"
 #include "WaypointList.h"
 #include "WPEmpty.h"
@@ -64,6 +66,10 @@ namespace obf2diag { bool wantsBehaviour() noexcept; void observeBehaviour(int p
 #include "../../../AIInterface/AutoControllerTemplate.h"
 #include "../../../../Math/Mat4.h"
 #include <cmath>
+#include <cstdio>   // [CHOSEN] AIX diagnostics
+#include "../AIBotActionPlan/BAPStatement.h"
+#include <map>      // [CHOSEN] AIX diagnostics
+#include <string>
 #include <cctype>
 #include <cfloat>       // DBL_MAX - the two 'never happened' timestamps
 
@@ -664,6 +670,47 @@ void BotMain::planExecution(const double& slice)
     // [CHOSEN, not recovered] AIX build: BF2142's autoController controls over the plan's input.
     if (m_isAutoController && m_autoControllerTemplate)
         updateAutoControllerControls();
+
+    // [CHOSEN, not recovered] AIX: afterburner and gun-with-bombs for jet pilots (AixAttackRun.h).
+    {
+        Information* const jet = informationManager->getInformation(m_currentEquipment);
+        if (!invalid && jet && jet->isOfType(ITAir) && !jet->isOfType(ITHelicopter) && jet->hasArmament())
+            aixrun::planeExtras(this, jet, m_playerInput);
+        if (jet && !jet->isOfType(ITSoldier) && jet->hasArmament())
+            aixrun::vehicleMissiles(this, jet, m_playerInput);
+    }
+
+    // [CHOSEN] AIX diagnostics (temporary): what a jet pilot is doing, every 2 s.
+    {
+        static std::map<int, double> s_planeLog;
+        Information* const jet = informationManager->getInformation(m_currentEquipment);
+        if (jet && jet->isOfType(ITAir) && !jet->isOfType(ITHelicopter) && jet->hasArmament()
+            && jet->getControlInfo() && jet->getControlInfo()->getDriveControls())
+        {
+            const double t = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+            double& last = s_planeLog[getBotId()];
+            if (t - last >= 2.0)
+            {
+                last = t;
+                IPIArmament* const armament = jet->getArmament();
+                std::string ammo;
+                const std::vector<unsigned int>& weapons = armament->getWeapons();
+                for (unsigned int i = 0; i < weapons.size(); ++i)
+                {
+                    WeaponInfo* const w = WeaponInfoManager::m_instance->getInformation(weapons[i]);
+                    char item[48];
+                    std::snprintf(item, sizeof(item), " w%u:t%d/a%d", i, w ? w->getWeaponType() : -9, w ? w->getAmmo() : -9);
+                    ammo += item;
+                }
+                BotBehaviour* const behaviour = getActiveBehaviour();
+                const int pattern = m_activePlan ? static_cast<BAPStatement*>(m_activePlan)->getPatternId() : -1;
+                autoControllerAiLog("plane bot %d: behaviour %d pattern %d alt %.0f speed %.0f airborne %d active w%d missile %d |%s",
+                    getBotId(), behaviour ? behaviour->getIndex() : -1, pattern, jet->getAltitude(),
+                    jet->getMobile() ? jet->getMobile()->getSpeedMagnitude() : 0.0f, m_airBorn ? 1 : 0,
+                    armament->getActiveWeapon(), jet->getUnit() ? jet->getUnit()->getMissileLockStatus() : -1, ammo.c_str());
+            }
+        }
+    }
 
     // No null guard: the ELF reads the flag word of whatever the handle resolves to.
     Information* const current = informationManager->getInformation(m_currentEquipment);
@@ -2239,6 +2286,194 @@ void BotMain::event_projectile(FireObject* f, unsigned int h)
     m_sensingAgent->getSenses()->event_projectile(f, h);
 }
 
+// [CHOSEN, not recovered] AIX diagnostics (temporary): the booked correction shot's shooter, target
+// and range at firing; at its end the impact against where the target is then.
+namespace {
+struct AixShot { unsigned int target; double time; float distance; float speed; std::string shooter; std::string targetName; Vec3 from; bool swimming; bool indirect;
+                 bool haveAim; Vec3 aimed; Vec3 targetAtFire; float ownSpeed; float ownPitch; };
+std::map<unsigned int, Vec3>& aixAimPoints() { static std::map<unsigned int, Vec3> table; return table; }
+std::map<unsigned int, AixShot>& aixShots() { static std::map<unsigned int, AixShot> table; return table; }
+// [CHOSEN, not recovered] fire correction: per bot, the offset added to the aim point at one
+// target, the target's position when it was learnt and when.
+struct AixCorrection { unsigned int target; Vec3 offset; Vec3 targetPosition; double time; };
+std::map<unsigned int, AixCorrection>& aixCorrections() { static std::map<unsigned int, AixCorrection> table; return table; }
+}
+
+// [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, fire correction). Retail books a
+// correction shot and measures it (event_shotHit / event_shotMissed) but zeroes the correction
+// before every aim (BAPAAimAt::correctAim). An indirect weapon now keeps the offset learnt from
+// its misses on the same target while that target stays within 20 m of where it was, for 60 s.
+bool BotMain::aixAimCorrection(unsigned int botId, unsigned int target, const Vec3& targetPosition, Vec3& out)
+{
+    std::map<unsigned int, AixCorrection>::iterator it = aixCorrections().find(botId);
+    if (it == aixCorrections().end() || it->second.target != target)
+        return false;
+    const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    const float dx = targetPosition.x - it->second.targetPosition.x;
+    const float dz = targetPosition.z - it->second.targetPosition.z;
+    if (now - it->second.time > 60.0 || dx * dx + dz * dz > 400.0f)
+    {
+        aixCorrections().erase(it);
+        return false;
+    }
+    out = it->second.offset;
+    return true;
+}
+
+void BotMain::aixSetAimPoint(unsigned int botId, const Vec3& point)
+{
+    aixAimPoints()[botId] = point;
+}
+
+void BotMain::aixBookShot()
+{
+    AixShot shot;
+    shot.target = m_firingTarget;
+    shot.time = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    shot.distance = -1.0f;
+    shot.speed = 0.0f;
+    shot.from.x = shot.from.y = shot.from.z = 0.0f;
+    shot.swimming = false;
+    shot.indirect = false;
+    shot.haveAim = false;
+    shot.aimed.x = shot.aimed.y = shot.aimed.z = 0.0f;
+    shot.targetAtFire = shot.aimed;
+    shot.ownSpeed = 0.0f;
+    shot.ownPitch = 0.0f;
+    {
+        std::map<unsigned int, Vec3>::iterator a = aixAimPoints().find(m_botId);
+        if (a != aixAimPoints().end())
+        {
+            shot.haveAim = true;
+            shot.aimed = a->second;
+            aixAimPoints().erase(a);
+        }
+    }
+    Information* const own = informationManager->getInformation(getCurrentEquipment());
+    Information* const target = informationManager->getInformation(m_firingTarget);
+    shot.shooter = own && own->getAIObject() ? own->getAIObject()->getName() : std::string("?");
+    shot.targetName = target && target->getAIObject() ? target->getAIObject()->getName() : std::string("?");
+    if (target && target->isOfType(ITSoldier) && target->getSoldierPose() == SPSwimming)
+    {
+        shot.swimming = true;
+        shot.targetName += " (nage)";
+    }
+    if (own && target)
+    {
+        const Vec3& a = own->getPosition();
+        const Vec3& b = target->getPosition();
+        shot.from = a;
+        shot.targetAtFire = b;
+        {
+            IPIMobile* ownMobile = own->getMobile();
+            if (!ownMobile && !own->isPrimary())
+                if (Information* const primary = informationManager->getInformation(own->getPrimaryObject(getSide())))
+                    ownMobile = primary->getMobile();
+            if (ownMobile)
+            {
+                const Vec3& s = ownMobile->getSpeed();
+                const float h = std::sqrt(s.x * s.x + s.z * s.z);
+                shot.ownSpeed = std::sqrt(h * h + s.y * s.y);
+                shot.ownPitch = std::atan2(s.y, h) * 57.29578f;
+            }
+        }
+        if (IPIArmament* const armament = own->getArmament())
+            if (WeaponInfo* const active = WeaponInfoManager::m_instance->getInformation(
+                    armament->getWeapon(armament->getActiveWeapon())))
+                shot.indirect = active->getIndirect();
+        shot.distance = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+        if (IPIMobile* const mobile = target->getMobile())
+        {
+            const Vec3& s = mobile->getSpeed();
+            shot.speed = std::sqrt(s.x * s.x + s.y * s.y + s.z * s.z);
+        }
+    }
+    aixShots()[m_botId] = shot;
+}
+
+void BotMain::aixLogShot(int weapon, const Vec3* impact)
+{
+    std::map<unsigned int, AixShot>::iterator it = aixShots().find(m_botId);
+    if (it == aixShots().end())
+        return;
+    const AixShot& shot = it->second;
+    const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    if (!impact)
+    {
+        autoControllerAiLog("shot %s -> %s at %.0f m (target %.0f m/s): HIT after %.2f s", shot.shooter.c_str(),
+            shot.targetName.c_str(), shot.distance, shot.speed, now - shot.time);
+    }
+    else
+    {
+        Information* const target = informationManager->getInformation(shot.target);
+        if (!target)
+            autoControllerAiLog("shot %s -> %s at %.0f m: MISS, target gone", shot.shooter.c_str(),
+                shot.targetName.c_str(), shot.distance);
+        else
+        {
+            const Vec3& p = target->getPosition();
+            // Line of the shot: from the shooter to the impact. The target splits into a range part
+            // (along the line, + = the shot went past it) and a lateral part (off the line).
+            const float lx = impact->x - shot.from.x, ly = impact->y - shot.from.y, lz = impact->z - shot.from.z;
+            const float length = std::sqrt(lx * lx + ly * ly + lz * lz);
+            const float tx = p.x - shot.from.x, ty = p.y - shot.from.y, tz = p.z - shot.from.z;
+            float along = 0.0f, lateral = std::sqrt(tx * tx + ty * ty + tz * tz), lateralV = 0.0f;
+            if (length > 0.01f)
+            {
+                const float ux = lx / length, uy = ly / length, uz = lz / length;
+                const float t = tx * ux + ty * uy + tz * uz;
+                const float cx = shot.from.x + ux * t - p.x, cy = shot.from.y + uy * t - p.y, cz = shot.from.z + uz * t - p.z;
+                along = length - t;
+                lateral = std::sqrt(cx * cx + cy * cy + cz * cz);
+                lateralV = cy;
+            }
+            // [CHOSEN, not recovered] fire correction: an indirect shot at a slow target moves the aim
+            // point by 0.6 of the ground miss, the total capped at 15 % of the range.
+            if (shot.indirect && shot.speed < 3.0f && shot.distance > 0.0f)
+            {
+                AixCorrection& entry = aixCorrections()[m_botId];
+                if (entry.target != shot.target)
+                {
+                    entry.target = shot.target;
+                    entry.offset.x = entry.offset.y = entry.offset.z = 0.0f;
+                }
+                entry.offset.x += (p.x - impact->x) * 0.6f;
+                entry.offset.z += (p.z - impact->z) * 0.6f;
+                const float size = std::sqrt(entry.offset.x * entry.offset.x + entry.offset.z * entry.offset.z);
+                const float cap = shot.distance * 0.15f;
+                if (size > cap)
+                {
+                    entry.offset.x *= cap / size;
+                    entry.offset.z *= cap / size;
+                }
+                entry.targetPosition = p;
+                entry.time = now;
+                autoControllerAiLog("fire correction bot %u -> offset %+.1f %+.1f m", m_botId, entry.offset.x, entry.offset.z);
+            }
+            // Split of the miss, signed in the frame shooter -> target (x right, z long): where the
+            // aim point was against the target at firing (aim), and where the round landed against
+            // the aim point (round). Height of the shooter above the target and its speed/pitch.
+            {
+                float fx = shot.targetAtFire.x - shot.from.x, fz = shot.targetAtFire.z - shot.from.z;
+                const float fl = std::sqrt(fx * fx + fz * fz);
+                if (fl > 0.01f) { fx /= fl; fz /= fl; }
+                const float ax = shot.aimed.x - shot.targetAtFire.x, az = shot.aimed.z - shot.targetAtFire.z;
+                const float rx = impact->x - shot.aimed.x, rz = impact->z - shot.aimed.z;
+                autoControllerAiLog("  split %s: aim %+.1f right %+.1f long | round %+.1f right %+.1f long | height %+.0f m,"
+                    " shooter %.0f m/s pitch %+.0f deg", shot.haveAim ? "" : "(no aim point)",
+                    ax * fz - az * fx, ax * fx + az * fz, rx * fz - rz * fx, rx * fx + rz * fz,
+                    shot.from.y - shot.targetAtFire.y, shot.ownSpeed, shot.ownPitch);
+            }
+            autoControllerAiLog("shot %s -> %s at %.0f m (target %.0f m/s): MISS after %.2f s, line passes %.1f m"
+                " from it (vert %+.1f), lands %+.0f m along, impact %+.2f m from the target's origin height",
+                shot.shooter.c_str(), shot.targetName.c_str(),
+                shot.distance, shot.speed, now - shot.time, lateral, lateralV, along, impact->y - p.y);
+        }
+    }
+    aixShots().erase(it);
+    (void)weapon;
+}
+
 // +0x170
 // ELF 0x18B1E0: a hit on the fire-correction target (+80) confirms the shot (+4, +5 set, +84
 // cleared); any other hit counts as a miss (Bot +0x174 event_shotMissed).
@@ -2246,6 +2481,8 @@ void BotMain::event_shotHit(int i, world::IObject* o, const Vec3& v)
 {
     if (o == m_fireCorrection->m_shotTarget)
     {
+        if (i == m_fireCorrection->m_weapon)   // [CHOSEN] AIX diagnostics (temporary): aim accuracy
+            aixLogShot(i, 0);
         m_fireCorrection->m_flag4 = true;
         m_fireCorrection->m_flag5 = true;
         m_fireCorrection->m_flag84 = false;
@@ -2275,6 +2512,7 @@ void BotMain::event_shotMissed(int i, const Vec3& v)
     m_fireCorrection->m_flag5 = true;
     m_fireCorrection->m_flag84 = true;
     m_fireCorrection->m_flag85 = collision->botProjectilePassedPoint(m_botId);               // +0x44
+    aixLogShot(i, &v);   // [CHOSEN] AIX diagnostics (temporary)
     collision->removeBotProjectile(m_botId);                                                  // +0x40
 }
 
@@ -2865,6 +3103,7 @@ const Vec3& BotMain::event_firing(bool& b, int i, const Vec3& v)
         correction->m_flag6 = false;
         return m_fireCorrection->m_predictedTarget;
     }
+    aixBookShot();   // [CHOSEN] AIX diagnostics (temporary)
     correction->m_flag5 = false;
     correction->m_flag6 = true;
     correction->m_double72 = -1.0f;

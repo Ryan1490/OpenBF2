@@ -10,6 +10,7 @@
 #include "BBPFireInfantery.h"
 
 #include <cmath>
+#include <algorithm>   // [CHOSEN] wire guidance
 #include <string>
 #include <vector>
 
@@ -69,6 +70,7 @@
 #include "../AIBotActionPlan/BAPConSharedCondition.h"
 #include "../AIBotActionPlan/BAPConStrategicObjectStatus.h"
 #include "../AIBotActionPlan/BAPConTime.h"
+#include "../AIBotActionPlan/BAPFlowCWait.h"
 #include "../AIBotActionPlan/BAPConTrue.h"
 #include "../AIBotActionPlan/BAPConWeaponDetonatorIsActive.h"
 #include "../AIBotActionPlan/BAPConWeaponMagAmmo.h"
@@ -2014,6 +2016,11 @@ BAPStatement* BBPFireInfantery::createFirePlan(Bot* bot, BBPFireInfantery::Firin
     float deviation = weaponInfo->getAllowedDeviation();
     if (splash && targetFlag && !selfFlag)
         deviation = 1.0f;   // 0x2780B1 cmove
+    // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, indirect fire gate): an indirect
+    // weapon is held to at least a fifth of its explosion radius (BAPCConPrecision measures its
+    // lateral and range errors).
+    if (weaponInfo->getIndirect() && deviation < weaponInfo->getExplosionRadius() * 0.2f)
+        deviation = weaponInfo->getExplosionRadius() * 0.2f;
     BAPCondition* precision;
     if (!aimValidVariable)
         precision = checkPointer(new BAPCConPrecision(target, aim, deviation, !weaponInfo->getBurst(), sniping,

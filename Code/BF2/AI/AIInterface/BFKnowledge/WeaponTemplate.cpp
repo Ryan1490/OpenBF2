@@ -22,7 +22,7 @@ WeaponTemplate::WeaponTemplate(int strengthCount)
       m_deviationCorrectionTime(15.0f), m_deviationCorrectionRate(0.06666667f),
       m_strengths(checkPointer(new int[strengthCount])), m_firingPose(SPStanding),
       m_allowedDeviation(0.5f), m_optimalRangePercentage(0.35f), m_firesThroughTransparent(true),
-      m_weaponGuidingSystem(WGSNone)
+      m_weaponGuidingSystem(WGSNone), m_bombingAltitude(-1.0f)
 {
     for (int i = 0; i < strengthCount; ++i)
         m_strengths[i] = 0;

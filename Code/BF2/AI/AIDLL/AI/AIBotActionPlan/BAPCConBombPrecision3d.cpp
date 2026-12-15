@@ -12,6 +12,8 @@
 #include "../AIBot/BotMain.h"
 #include "BAPAAimAt3d.h"
 #include "BAPActionInline.h"
+#include "../AIBot/AutoControllerLog.h"   // [CHOSEN] AIX diagnostics (temporary)
+#include <cmath>
 
 namespace dice {
 namespace hfe {
@@ -67,6 +69,8 @@ bool BAPCConBombPrecision3d::evaluate(Bot* bot)
             }
             if (!(precisionSq >= best))
                 return false;
+            autoControllerAiLog("bot %u bomb release (closest): predicted miss %.1f m (allowed %.1f), impact in %.2f s",
+                bot->getBotId(), std::sqrt(best), std::sqrt(precisionSq), impactTime - bapinline::gameTime());   // [CHOSEN] AIX diagnostics (temporary)
             static_cast<BotMain*>(bot)->setHadPrecisionTimeStamp(bapinline::gameTime());
             m_bestDistanceSq = FLT_MAX;
             return true;
@@ -76,6 +80,8 @@ bool BAPCConBombPrecision3d::evaluate(Bot* bot)
     {
         return false;
     }
+    autoControllerAiLog("bot %u bomb release: predicted miss %.1f m (allowed %.1f), impact in %.2f s", bot->getBotId(),
+        std::sqrt(distanceSq), std::sqrt(m_precisionSq), impactTime - bapinline::gameTime());   // [CHOSEN] AIX diagnostics (temporary)
     static_cast<BotMain*>(bot)->setHadPrecisionTimeStamp(bapinline::gameTime());
     return true;
 }

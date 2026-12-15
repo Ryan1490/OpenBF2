@@ -252,12 +252,41 @@ bool BAPWrapperAiming::execute(Bot* bot, bool& ok, bool& done)
         point.y = yOffset + point.y;
     } else {
         point = sensedWorldPoint(target, sensed,true,yOffset);
+        // [CHOSEN, not recovered] AIX: a soldier with a long-range rifle (maxRange of its AI
+        // template 170 m or more, no explosion: the sniper templates) aims at the head of a soldier
+        // it sees, at the height of its pose above the soldier's position.
+        if (!explosive && !weapon->getIndirect() && weapon->getMaxRange() >= 170.0f
+            && self->isOfType(ITSoldier) && target->isOfType(ITSoldier))
+        {
+            float head = 1.6f;
+            switch (target->getSoldierPose()) {
+            case SPCrouching: head = 1.05f; break;
+            case SPLying: head = 0.3f; break;
+            case SPSwimming: head = 0.15f; break;
+            default: break;
+            }
+            const Vec3& feet = target->getPosition();
+            point.x = feet.x;
+            point.y = feet.y + head;
+            point.z = feet.z;
+        }
     }
 
     if (explosive && !weapon->getIsThrown() && !indirect && target->isOfType(ITSoldier))
         point.y = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain)->getHeight(point.x, point.z);
+    // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, fire correction).
+    if (false && weapon->getIndirect())   // disabled 14/12: corrections chased random misses
+    {
+        Vec3 offset;
+        if (BotMain::aixAimCorrection(static_cast<BotMain*>(bot)->getBotId(), m_target, target->getPosition(), offset))
+        {
+            point.x += offset.x;
+            point.z += offset.z;
+        }
+    }
     if (m_aimPoint)
         m_aimPoint->m_value = point;
+    BotMain::aixSetAimPoint(static_cast<BotMain*>(bot)->getBotId(), point);   // [CHOSEN] AIX diagnostics (temporary)
 
     const Mat4& origin = weapon->getProjectileOrigin();
     const Vec3 rel = bapinline::vec3(point.x - origin.m[12], point.y - origin.m[13], point.z - origin.m[14]);

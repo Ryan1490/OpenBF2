@@ -49,6 +49,7 @@ public:
     bool getFiresThroughTransparent() const;
     SoldierPose getFiringPose() const;
     float getAllowedDeviation() const;
+    float getBombingAltitude() const;   // [CHOSEN, not recovered] AIX
     float getExplosionRadius();
     const int* getStrengths() const;
     int getStrength(int index) const;

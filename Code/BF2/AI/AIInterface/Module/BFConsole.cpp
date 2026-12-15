@@ -706,6 +706,7 @@ BF2_AI_WEAPON_FIELD(firingPose, SoldierPose, m_firingPose)
 BF2_AI_WEAPON_FIELD(optimalRangePercentage, float, m_optimalRangePercentage)
 BF2_AI_WEAPON_FIELD(explosionRadius, float, m_explosionRadius)
 BF2_AI_WEAPON_FIELD(allowedDeviation, float, m_allowedDeviation)
+BF2_AI_WEAPON_FIELD(bombingAltitude, float, m_bombingAltitude)   // [CHOSEN, not recovered] AIX
 BF2_AI_WEAPON_FIELD(firesThroughTransparent, bool, m_firesThroughTransparent)
 #undef BF2_AI_WEAPON_FIELD
 

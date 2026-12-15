@@ -24,6 +24,7 @@ public:
     // Test the player vehicle against area filters, or terrain bounds when no inclusion applies.
     // Null players and players without a controllable vehicle return false.
     bool isPlayerInside(world::IPlayer* player);
+    bool isPlayerInsideAt(world::IPlayer* player, const Vec3& position);   // [CHOSEN] AIX
 
     // Append pathfinding-enabled areas; return true only when the resulting list has one area.
     bool getAiCombatAreas(std::vector<CombatArea*>& areas) const;

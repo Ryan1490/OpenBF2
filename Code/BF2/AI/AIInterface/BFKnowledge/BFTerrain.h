@@ -61,6 +61,7 @@ public:
     virtual bool getTriangleNeighbour(const Vec3& a, const Vec3& b, const Vec3& c, unsigned int edge, Vec3& na, Vec3& nb, Vec3& nc, Vec3& normal, unsigned char& material) const = 0;
     virtual void getAllTerrainPolygons(std::pair<Vec2, Vec2> bounds, std::vector<Vec3>& vertices, std::vector<std::pair<int, int> >& edges, std::list<triple<int, int, int> >& triangles) const = 0;
     virtual void getAllTerrainPolygonsWithinBoundary(std::pair<Vec2, Vec2> bounds, const Vec2& min, const Vec2& max, std::vector<Vec3>& vertices, std::vector<std::pair<int, int> >& edges, std::list<triple<int, int, int> >& triangles) const = 0;
+    virtual bool isInsideCombatAreaAt(IAIPlayer* player, const Vec3& position) const = 0;   // [CHOSEN] AIX, appended
 };
 
 class BFTerrain : public IAITerrain
@@ -98,6 +99,7 @@ public:
     virtual void getAllTerrainPolygons(std::pair<Vec2, Vec2> bounds, std::vector<Vec3>& vertices, std::vector<std::pair<int, int> >& edges, std::list<triple<int, int, int> >& triangles) const;
     virtual void getAllTerrainPolygonsWithinBoundary(std::pair<Vec2, Vec2> bounds, const Vec2& min, const Vec2& max, std::vector<Vec3>& vertices, std::vector<std::pair<int, int> >& edges, std::list<triple<int, int, int> >& triangles) const;
 
+    virtual bool isInsideCombatAreaAt(IAIPlayer* player, const Vec3& position) const;   // [CHOSEN] AIX
 private:
     bool pointInsideBbox(const Vec3& position, const std::pair<Vec2, Vec2>& bounds) const;
     void checkUnconnectedMeshData(std::vector<Vec3>& vertices, std::vector<std::pair<int, int>>& edges,

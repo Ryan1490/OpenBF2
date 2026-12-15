@@ -4,6 +4,7 @@
 #include <iostream>
 
 #include "BAPAUseFlareOnMissileLock.h"
+#include "../AIBot/AutoControllerLog.h"   // [CHOSEN] AIX diagnostics
 
 #include "BAPActionInline.h"
 #include "../AIBot/BotMain.h"
@@ -37,13 +38,15 @@ BAPAUseFlareOnMissileLock::~BAPAUseFlareOnMissileLock()
 // written inline (mapped bit 47 -> inputs[47] = 1). The information is not null-checked.
 bool BAPAUseFlareOnMissileLock::execute(Bot* bot, bool& ok, bool& failed)
 {
-    static double time = 1.0;
+    static double time = 0.3;   // [CHOSEN] AIX: retail 1.0 s after the lock; flares now follow a launch, 0.3 s
     Information* info = bapinline::info(bot->getCurrentEquipment());
     IPIUnit* unit = info->getUnit();
     const int status = unit->getMissileLockStatus();
     const double now = bapinline::gameTime();
     bool locked = m_locked;
-    if (!locked && 0 < status) {
+    // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, flares on launch): the countdown
+    // starts when a missile is in flight (status 2), not on the launcher's lock (1).
+    if (!locked && 1 < status) {
         m_locked = true;
         locked = true;
         m_lockTime = now;
@@ -59,6 +62,8 @@ bool BAPAUseFlareOnMissileLock::execute(Bot* bot, bool& ok, bool& failed)
         io::PlayerInput* input = bot->getInput();
         if ((input->mappingFlags >> io::PIFlareFire) & 1ULL)
             input->inputs[io::PIFlareFire] = 1.0f;
+        autoControllerAiLog("flare bot %d: fire (mapped %d)", bot->getBotId(),
+            static_cast<int>((input->mappingFlags >> io::PIFlareFire) & 1ULL));   // [CHOSEN] diagnostics
         unit->setMissileLockStatus(0);
         m_locked = false;
     }

@@ -5,6 +5,7 @@
 #define GAME_GAMELOGIC_SPAWNSYSTEM_SPAWNMANAGER_H
 
 #include <list>
+#include <set>
 #include <map>
 #include <string>
 
@@ -117,6 +118,10 @@ public:
 private:
     void markGroupDirty(ISpawnGroup* group);  // the +0x6C write - SpawnGroup is real
 };
+
+// [CHOSEN, not recovered] AIX: the dynamic spawn groups created by a vehicle (PlayerControlObject),
+// as opposed to a squad leader's; the AI weighs the former and must not take another squad's leader.
+std::set<int>& aixVehicleSpawnGroups();
 
 } // namespace hfe
 } // namespace dice

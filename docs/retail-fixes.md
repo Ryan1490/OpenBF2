@@ -1904,3 +1904,98 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Retail clients:** The vehicle's team is replicated as before; an empty vehicle keeps its default
   team.
 - **Source:** `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp`
+
+## Bot combat (AIX build, `feat/aix-bot-combat`)
+
+The entries below are `[CHOSEN, not recovered]` corrections of retail AI behaviour, observed in game
+on the AIX_Extended mod (Wake Island, Dalian Plant) with the diagnostic log of the branch. They change
+server-side AI decisions only; nothing on the wire changes and retail clients are unaffected.
+
+### aim lead
+
+- **Retail:** `MouseControl` halves the target's angular-speed feed-forward when the aim error and the
+  target's motion have the same sign, i.e. while the aim trails the target, so a turret keeps a steady
+  lag (1.4 to 11 deg measured on the WASP, the UH-60 gunner and the Type 98).
+- **OpenBF2:** The term is halved when the aim is ahead of the target instead.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/MouseControl.cpp`
+
+### air-target vertical tolerance
+
+- **Retail:** `BAPCConPrecision` allows a tenth of the upper vertical error below the target, which keeps
+  a soldier from firing into the ground; against an aircraft it blocks most shots.
+- **OpenBF2:** Against an aircraft the vertical tolerance is symmetric, the allowed miss is at least 4 %
+  of the distance (the weapon's `allowedDeviation` stays the minimum), and within 200 m the angle limit
+  is at least 15 deg and the miss at least 12 m.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPCConPrecision.cpp`
+
+### indirect fire gate
+
+- **Retail:** The lateral error is taken from the horizontal parts of the barrel and aim directions, which
+  a high arc shrinks by its cosine (about 1/7 at 82 deg), and a static seat skips the elevation test, so
+  artillery fired 1 to 2 deg off.
+- **OpenBF2:** An indirect weapon is judged on where the round lands: lateral = azimuth error x
+  horizontal distance, range = elevation error x the range's sensitivity to elevation (2 R / |tan 2e| on
+  flat ground, capped at 40 R).
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPCConPrecision.cpp`
+
+### high-arc restart
+
+- **Retail:** Every solve of a high arc pulls the previous angle halfway back to 1.508 rad, so the
+  iteration restarts and the elevation oscillates.
+- **OpenBF2:** A high arc resumes from the previous solve's angle.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp`
+
+### fire correction
+
+- **Retail:** A correction shot is booked and measured (`event_shotHit` / `event_shotMissed`), but the
+  correction is zeroed before every aim (`BAPAAimAt::correctAim`).
+- **OpenBF2:** An indirect weapon keeps the offset learnt from its misses on the same target while that
+  target stays within 20 m of where it was, for 60 s.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBot/BotMain.cpp`, `AIBotActionPlan/BAPAAimAt.cpp`
+
+### guided fire before the lock
+
+- **Retail:** `BAPConWeaponHasLockOnTarget` tests only that the firearm designates an object, which it
+  does from the start of the acquisition, so bots fired unguided missiles; it also ignored the plan's
+  target.
+- **OpenBF2:** The lock must be complete, on the plan's target or an object sharing its primary object.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPConWeaponHasLockOnTarget.cpp`
+
+### flares on launch
+
+- **Retail:** The flare countdown starts on the launcher's lock (status 1), so bots dumped their flares
+  before any missile was fired.
+- **OpenBF2:** It starts when a missile is in flight (status 2), 0.3 s later.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPAUseFlareOnMissileLock.cpp`
+
+### aircraft return point
+
+- **Retail:** A jet outside the battle zone flies back to (worldSizeX / 2, 200, worldSizeZ / 2), but the
+  world is centred on 0, so planes left the map towards a corner.
+- **OpenBF2:** The return point is the world centre.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotBehaviourPattern/BBPFire3d.cpp`
+
+### aerial height map bounds
+
+- **Retail:** `AerialHeightMap` indexes its grid unchecked; a plane predicting its path past the map
+  edge reads outside the array and the server crashes.
+- **OpenBF2:** The cell is clamped to the grid's edge.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/AerialHeightMap/AerialHeightMap.cpp`
+
+### bot rearm of small magazines
+
+- **Retail:** A bot's weapon gets 12.5 % of its capacity back every 6 s, rounded down to an integer,
+  so a weapon with fewer than 8 rounds (bombs, missiles) never refills.
+- **OpenBF2:** The fraction is carried over between refills.
+- **Source:** `Code/BF2/AI/AIInterface/BFKnowledge/WeaponObject.cpp`
+
+### vehicle spawn points
+
+- **Retail:** The bot spawner weighs only control-point spawn groups, so bots never spawn in a vehicle
+  with a spawn point.
+- **OpenBF2:** The game marks the spawn groups created by vehicles (`aixVehicleSpawnGroups`,
+  `IAIGame::isVehicleSpawnGroup`, appended at the end of the interface); they count with the weight of
+  the nearest strategic object times `aiSettings.setVehicleSpawnWeight` (0.1 by default, 0 = never).
+  Squad-leader groups, dynamic too, stay reserved to their squad as in retail.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIStrategicMap/BotSpawner.cpp`,
+  `Code/BF2/Game/GameLogic/SpawnSystem/SpawnManager.cpp`, `Code/BF2/AI/AIInterface/BFKnowledge/BFGame.cpp`

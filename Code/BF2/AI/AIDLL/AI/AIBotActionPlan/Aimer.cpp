@@ -378,6 +378,10 @@ bool Aimer::getFiringDirection(double time, float accuracy, bool highArc, Vec3& 
     if (noSpeed)
         height = store(add(wide(height), wide(20.0f)));
     float angle;
+    // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, high-arc restart): a high arc
+    // resumes from the previous solve's angle instead of pulling it halfway to 1.508 rad again.
+    const bool resumeHighArc = highArc && !noSpeed && m_angle != 666.0f
+                            && !quietGreater(wide(0.7853982f), wide(m_angle));
     // 001C7E07..001C7E23 / 001C86DC..001C8721: an unordered previous angle is not
     // below pi/4 and is not 666.
     if (highArc && quietGreater(wide(0.7853982f), wide(m_angle)))
@@ -398,7 +402,8 @@ bool Aimer::getFiringDirection(double time, float accuracy, bool highArc, Vec3& 
     }
     if (highArc && !noSpeed)
     {
-        angle = store(mul(add(wide(angle), wide(1.5079645f)), wide(0.5f)));  // 001C7E87..001C7E99
+        if (!resumeHighArc)   // [CHOSEN] retail fix: the retail image always pulls (001C7E87)
+            angle = store(mul(add(wide(angle), wide(1.5079645f)), wide(0.5f)));  // 001C7E87..001C7E99
         if (quietGreater(wide(m_angleStep), wide(0.0f)))
             m_angleStep = -m_angleStep;
     }
@@ -533,7 +538,10 @@ bool Aimer::getFiringDirection(double time, float accuracy, bool highArc, Vec3& 
         // ordered comparison; an unordered or large step fails after the store.
         const float step = m_angleStep;
         const Real doubled = add(wide(step), wide(step));
-        m_angleStep = quietGreater(doubled, wide(0.017f)) ? 0.017f : store(doubled);
+        // [CHOSEN, not recovered] Retail fix: the limit applies to the magnitude; the retail image
+        // limits only a positive step, so a high arc's negative step doubled without bound.
+        m_angleStep = quietGreater(doubled, wide(0.017f)) ? 0.017f
+                    : (quietGreater(wide(-0.017f), doubled) ? -0.017f : store(doubled));
         if (!quietGreater(wide(0.017f), wide(std::fabs(step))))
             return false;
     }
@@ -584,6 +592,9 @@ bool Aimer::getFiringDirection(double time, float accuracy, bool highArc, Vec3& 
         height += 20.0f;
 
     float angle;
+    // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, high-arc restart): a high arc
+    // resumes from the previous solve's angle instead of pulling it halfway to 1.508 rad again.
+    const bool resumeHighArc = highArc && !noSpeed && m_angle != 666.0f && m_angle >= 0.7853982f;
     if (!highArc || m_angle >= 0.7853982f)
     {
         if (!noSpeed)
@@ -609,7 +620,8 @@ haveAngle:
     }
     if (highArc && !noSpeed)
     {
-        angle = (angle + 1.5079645f) * 0.5f;
+        if (!resumeHighArc)   // [CHOSEN] retail fix: the retail image always pulls
+            angle = (angle + 1.5079645f) * 0.5f;
         if (m_angleStep > 0.0f)
             m_angleStep = -m_angleStep;
     }
@@ -721,6 +733,8 @@ haveAngle:
         float doubled = step + step;
         if (0.017f < step + step)
             doubled = 0.017f;
+        else if (step + step < -0.017f)   // [CHOSEN] retail fix: limit the magnitude, not only a positive step
+            doubled = -0.017f;
         m_angleStep = doubled;
         if (std::fabs(step) >= 0.017f)
             return false;

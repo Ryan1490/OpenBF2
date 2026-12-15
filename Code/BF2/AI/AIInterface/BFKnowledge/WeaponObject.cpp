@@ -57,6 +57,7 @@ WeaponObject::WeaponObject(WeaponTemplate* weaponTemplate)
     m_information[0] = kNoInformation;
     m_information[1] = kNoInformation;
     m_information[2] = kNoInformation;
+    m_refillCarry = 0.0f;   // [CHOSEN] retail fix (docs/retail-fixes.md, bot rearm of small magazines)
 }
 
 // the vptr store only - the information handles are not freed.
@@ -328,6 +329,7 @@ float WeaponObject::getMaxRange() const              { return m_template->m_maxR
 float WeaponObject::getOptimalRangePercentage() const{ return m_template->m_optimalRangePercentage; }
 SoldierPose WeaponObject::getFiringPose() const      { return m_template->m_firingPose; }
 float WeaponObject::getAllowedDeviation() const      { return m_template->m_allowedDeviation; }
+float WeaponObject::getBombingAltitude() const       { return m_template->m_bombingAltitude; }   // [CHOSEN] AIX
 bool WeaponObject::getFiresThroughTransparent() const{ return m_template->m_firesThroughTransparent; }
 const int* WeaponObject::getStrengths() const        { return m_template->m_strengths; }
 int WeaponObject::getStrength(int index) const       { return m_template->m_strengths[index]; }
@@ -397,7 +399,19 @@ bool WeaponObject::refillAmmo(float fraction)
 {
     const int magSize = m_weaponObject->getMagSize();                                  // +0xA8
     const int mags = m_weaponObject->getMaxNrOfMags();                                 // +0x98
-    const int amount = static_cast<int>(static_cast<double>(magSize * mags) * fraction);
+    // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, bot rearm of small magazines): retail
+    // truncated magSize * mags * fraction, so a weapon holding fewer than 8 rounds (bombs, missiles)
+    // got 0 from BotMain::rearm's 12.5 % and was never refilled. The fraction is now carried over.
+    const int capacity = magSize * mags;
+    int amount;
+    if (capacity > 0)
+    {
+        const double exact = static_cast<double>(capacity) * fraction + m_refillCarry;
+        amount = static_cast<int>(exact);
+        m_refillCarry = static_cast<float>(exact - amount);
+    }
+    else
+        amount = static_cast<int>(static_cast<double>(capacity) * fraction);
     if (amount == 0)
         return false;
     m_weaponObject->reloadAmmo(static_cast<unsigned int>(amount), false);              // +0x7C

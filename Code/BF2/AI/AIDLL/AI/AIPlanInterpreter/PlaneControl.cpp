@@ -19,6 +19,8 @@
 #include "../Main/InformationManager.h"
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/IPIControlInfo.h"
+#include "../AIUtils/AixSense.h"   // [CHOSEN] AIX
+#include "../../../AIInterface/BFKnowledge/BFTimer.h"   // [CHOSEN] AIX
 #include "../AIPathFinding/AerialHeightMap/AerialHeightMap.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
@@ -264,15 +266,17 @@ bool PlaneControl::towardsPoint(Bot* bot, Information* equipment, Vec3 target, f
         direction = Vec3{current.m[8], current.m[9], current.m[10]};
     }
 #if DEDICATED && !defined(_MSC_VER)
-    const float heightError=store(wide(clearance)-wide(altitude));
+    float heightError=store(wide(clearance)-wide(altitude));
 #else
-    const float heightError = clearance - altitude;
+    float heightError = clearance - altitude;
 #endif
     IAITerrain* terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
     if (!takingOff && terrain->isInsideCombatArea(bot->getPlayer()))
     {
         bool reverse = direction.y < -0.7f;
-        if (!reverse && horizontalDistanceSq < 250000.0f)
+        // [CHOSEN, not recovered] AIX: retail extended to 500 m before turning back on a target it had
+        // passed, so a ground attack was a few seconds of fire and a long loop; 350 m.
+        if (!reverse && horizontalDistanceSq < 122500.0f)
         {
             const Mat4& current = equipment->getTransformation();
 #if DEDICATED && !defined(_MSC_VER)
@@ -284,7 +288,44 @@ bool PlaneControl::towardsPoint(Bot* bot, Information* equipment, Vec3 target, f
 #endif
         }
         if (reverse)
-        { direction.x = -direction.x; direction.z = -direction.z; }
+        {
+            direction.x = -direction.x; direction.z = -direction.z;
+            // [CHOSEN, not recovered] AIX: retail extended level; the plane now climbs 100 m and bears
+            // 40 deg away from the nearest enemy anti-air within 1.5 km (looked up every 2 s).
+            heightError += 100.0f;
+            struct AaSide { double time; float sign; };
+            static std::map<int, AaSide> s_aaSide;
+            AaSide& aa = s_aaSide[bot->getBotId()];
+            const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+            if (now - aa.time >= 2.0 || now < aa.time)
+            {
+                aa.time = now;
+                aa.sign = 0.0f;
+                std::vector<unsigned int> found;
+                aixsense::EnemyArmedPred antiAir(bot->getSide(), true);
+                const Vec3& self = equipment->getPosition();
+                aixsense::environment()->getObjectsWithinRadius(found, self, 1500.0f, bot->getSide(), true, &antiAir);
+                float bestSq = 1.0e12f;
+                for (std::size_t i = 0; i < found.size(); ++i)
+                    if (Information* const site = informationManager->getInformation(found[i]))
+                    {
+                        const float dx = site->getPosition().x - self.x, dz = site->getPosition().z - self.z;
+                        if (dx * dx + dz * dz < bestSq)
+                        {
+                            bestSq = dx * dx + dz * dz;
+                            // side of the AA relative to the flight direction (y of the cross product)
+                            aa.sign = direction.z * dx - direction.x * dz > 0.0f ? 1.0f : -1.0f;
+                        }
+                    }
+            }
+            if (aa.sign != 0.0f)
+            {
+                const float c = 0.766f, s = 0.643f * -aa.sign;   // 40 deg, turning away from the AA
+                const float x = direction.x * c - direction.z * s;
+                direction.z = direction.x * s + direction.z * c;
+                direction.x = x;
+            }
+        }
     }
     return towardsDirection(direction, distance, input, transformation, heightError, clearance,
                              false, previousForward, previousRight, previousUp, mobile, controls,

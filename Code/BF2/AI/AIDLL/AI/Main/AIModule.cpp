@@ -44,6 +44,7 @@
 #include "IBotManager.h"
 #include "StrategyManager.h"
 #include "AutoControllersManager.h"   // [CHOSEN] AIX: aiSettings.setMaxNAutoControllers
+#include "../AIUtils/AixSettings.h"     // [CHOSEN] AIX: aiSettings.setVehicleSpawnWeight
 #include "../AIStrategicEntity/UserOrders/UserOrderManager.h"
 
 namespace dice {

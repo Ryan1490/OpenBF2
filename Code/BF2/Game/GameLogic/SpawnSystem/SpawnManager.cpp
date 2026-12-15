@@ -340,6 +340,12 @@ bool SpawnManager::canTeamGetAnySpawnGroup(int team)
 
 // : the first free dynamic id in 192..255 -> getCreateSpawnGroup(id, 0, false), id
 // back; -1 when all 64 are taken. 0x8113400, 77 B: create that dynamic id if free, else -1.
+std::set<int>& aixVehicleSpawnGroups()
+{
+    static std::set<int> groups;
+    return groups;
+}
+
 int SpawnManager::createDynamicSpawnGroup()
 {
     unsigned int id = 192;

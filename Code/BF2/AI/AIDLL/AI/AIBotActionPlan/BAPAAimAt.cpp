@@ -8,6 +8,8 @@
 
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotSubObjects.h"
+#include "BAPActionInline.h"              // [CHOSEN] fire correction
+#include "../AIKnowledge/Information.h"
 
 namespace dice {
 namespace hfe {
@@ -96,6 +98,9 @@ Vec3& BAPAAimAt::correctAim(Bot* bot)
     correction.x = 0.0f;
     correction.y = 0.0f;
     correction.z = 0.0f;
+    // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, fire correction): the offset an
+    // indirect weapon learnt from its misses on the current target (BotMain::aixAimCorrection).
+    // Disabled 14/12: the misses measured are random (+-20 to 45 m), the correction chased noise.
     return correction;
 }
 

@@ -20,6 +20,8 @@
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
+#include "../AIUtils/AixSense.h"   // [CHOSEN] AIX
+#include "../AIUtils/AixAttackRun.h"   // [CHOSEN] AIX
 #include "../AIStrategic/SAI.h"
 #include "../AIStrategicEntity/AIStrategicArea.h"
 #include "../AIStrategicEntity/AIStrategicObject.h"
@@ -174,9 +176,9 @@ float BBFire3d::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             continue;
         int weapon = -1;
         const double seenTime = (object->m_flags & 8) ? object->m_firstSeenTime : 0.0;
-        const float score = updateUrgencyWithTarget(object->m_handle, info, seenTime, now, weapon,
+        const float score = aixrun::commitBonus(bot->getBotId(), object->m_handle, updateUrgencyWithTarget(object->m_handle, info, seenTime, now, weapon,
             static_cast<BotMain*>(bot), position, equipment, armament, mobile, unit, strengthType,
-            areaFactor, area, countedOrders);
+            areaFactor, area, countedOrders));   // [CHOSEN] AIX
         if (currentTarget == object->m_handle)
         {
             keepCurrent = true;
@@ -210,9 +212,9 @@ float BBFire3d::calculateUrgency(Bot* bot, bool recalculate, float modifier)
                     continue;
             }
             int weapon = -1;
-            const float score = updateUrgencyWithTarget(*it, info, 0.0, now, weapon,
+            const float score = aixrun::commitBonus(bot->getBotId(), *it, updateUrgencyWithTarget(*it, info, 0.0, now, weapon,
                 static_cast<BotMain*>(bot), position, equipment, armament, mobile, unit, strengthType,
-                areaFactor, area, countedOrders);
+                areaFactor, area, countedOrders));   // [CHOSEN] AIX
             if (currentTarget == *it)
             {
                 keepCurrent = true;
@@ -317,6 +319,8 @@ float BBFire3d::updateUrgencyWithTarget(unsigned int target, Information* info, 
 {
     if (!info || info->getSide() == bot->getSide())
         return 0.0f;
+    if (aixrun::blacklisted(bot->getBotId(), target))   // [CHOSEN] AIX: no terrain-clear attack axis
+        return 0.0f;
     Information* const primary = informationManager->getInformation(info->getPrimaryObject(bot->getSide()));
     IPIPhysical* const physical = info->getPhysical();
     if (!physical || info->isOfType(ITLowPriority) || info->isOfType(ITVegetation)
@@ -370,7 +374,20 @@ float BBFire3d::updateUrgencyWithTarget(unsigned int target, Information* info, 
             weaponScores[i] = 0.0f;
             continue;
         }
-        const float strength = static_cast<float>(weapon->getStrength(physical->getStrengthType()));
+        float strength = static_cast<float>(weapon->getStrength(physical->getStrengthType()));
+        // [CHOSEN, not recovered] AIX: an area weapon (explosion radius over 5 m) gains 1.5 per other
+        // enemy within its radius (15 m at least) of the target, at most +6, so a group or a convoy
+        // draws the bombs and rockets and a lone soldier the gun.
+        if (strength > 0.0f && weapon->getExplosionRadius() > 5.0f)
+        {
+            std::vector<unsigned int> around;
+            aixsense::EnemyArmedPred enemy(bot->getSide(), false);
+            const float radius = weapon->getExplosionRadius() > 15.0f ? weapon->getExplosionRadius() : 15.0f;
+            aixsense::environment()->getObjectsWithinRadius(around, info->getPosition(), radius, bot->getSide(), true, &enemy);
+            int others = static_cast<int>(around.size()) - 1;
+            if (others > 4) others = 4;
+            if (others > 0) strength += 1.0f * others;   // +1 per other enemy, at most +4
+        }
         int ammo = weapon->getAmmo();
         if (ammo == -1)
             ammo = 0x10000;

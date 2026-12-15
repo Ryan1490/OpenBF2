@@ -143,6 +143,12 @@ bool BFTerrain::isInsideCombatArea(IAIPlayer* player) const
     return CombatAreaManager::getInstance()->isPlayerInside(player->getPlayer());
 }
 
+// [CHOSEN, not recovered] AIX: the same test at any position (bot plane attack-run waypoints).
+bool BFTerrain::isInsideCombatAreaAt(IAIPlayer* player, const Vec3& position) const
+{
+    return player && CombatAreaManager::getInstance()->isPlayerInsideAt(player->getPlayer(), position);
+}
+
 // bf2 0x840C100: IHeightmapCluster +0x7C getNormalInWorldCoords.
 void BFTerrain::getNormal(float x, float z, Vec3& normal) const
 {

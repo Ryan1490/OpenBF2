@@ -2,6 +2,7 @@
 #include <iostream>
 
 #include "AIEventCourier.h"
+#include "../AIBot/AutoControllerLog.h"   // [CHOSEN] AIX diagnostics
 
 #include <string>
 
@@ -62,13 +63,27 @@ AIEventCourier::~AIEventCourier()
 
 // ELF 0x3986B0: the locked object's unit plug-in (IAIObject +0x98 getUnit) gets
 // IAIObjectUnit +0x78 setMissileLockStatus(1). The message pointer is not read.
-void AIEventCourier::eventMissileLock(IAIObject* object, world::MissileLockMessage*)
+void AIEventCourier::eventMissileLock(IAIObject* object, world::MissileLockMessage* message)
 {
     if (object)
     {
         IAIObjectUnit* const unit = object->getUnit();
         if (unit)
-            unit->setMissileLockStatus(1);
+        {
+            // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, flares on launch): the
+            // message's first byte is the sender's "launched" flag, 0 from a launcher's lock
+            // (TargetComp) and 1 from a missile in flight (SeekClosestTargetComp). Retail dropped
+            // it and flared on the launcher's lock, so a player beat the flares by waiting them
+            // out. A missile in flight is status 2 (BBTakeCover3d already treats 1 and 2 alike);
+            // a launcher's lock does not lower it.
+            const bool launched = message && reinterpret_cast<const unsigned char*>(message)[0] != 0;
+            autoControllerAiLog("missile lock event: launched %d status before %d", launched ? 1 : 0,
+                unit->getMissileLockStatus());   // [CHOSEN] AIX diagnostics
+            if (launched)
+                unit->setMissileLockStatus(2);
+            else if (unit->getMissileLockStatus() == 0)
+                unit->setMissileLockStatus(1);
+        }
     }
 }
 

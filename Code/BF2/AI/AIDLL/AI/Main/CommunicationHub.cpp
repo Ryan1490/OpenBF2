@@ -169,12 +169,38 @@ void CommunicationHub::enemySpottedByAI(IAIPlayer* player, IAIObject* object, in
 // ELF 0x3E5AF0. The side's information about the object (IAIObject +0xB8 getInformation),
 // else forced into existence (+0xB4 forceGetInformation(side, true)), is stamped with the game
 // time (Information +0xC setTime). Neither lookup result is tested before the stamp.
+namespace
+{
+// [CHOSEN, not recovered] AIX: the side's handle -> game time of the last human spot.
+std::map<unsigned int, double>& aixHumanSpots()
+{
+    static std::map<unsigned int, double> spots;
+    return spots;
+}
+}
+
 void CommunicationHub::enemySpottedByHuman(IAIObject* object, unsigned char side) const
 {
     Information* information = informationManager->getInformation(object->getInformation(side));
     if (!information)
         information = informationManager->getInformation(object->forceGetInformation(side, true));
     information->setTime(static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime());
+    aixHumanSpots()[object->getInformation(side)] =
+        static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();   // [CHOSEN] AIX
+}
+
+bool CommunicationHub::aixSpottedByHuman(unsigned int handle, double now, double window)
+{
+    std::map<unsigned int, double>& spots = aixHumanSpots();
+    const std::map<unsigned int, double>::iterator spot = spots.find(handle);
+    if (spot == spots.end())
+        return false;
+    if (now - spot->second > window)
+    {
+        spots.erase(spot);
+        return false;
+    }
+    return true;
 }
 
 // ELF 0x3E5330 (395 bytes). The game time is read first in every case. A type-2 message is sent

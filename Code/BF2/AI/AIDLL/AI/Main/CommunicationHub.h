@@ -38,6 +38,10 @@ public:
     // new for one of `side`'s strategic areas.
     void enemySpottedByAI(IAIPlayer* player, IAIObject* object, int side);
     void enemySpottedByHuman(IAIObject *, unsigned char) const;   // ELF 0x3E5AF0
+    // [CHOSEN, not recovered] AIX: whether a human of the side spotted this information (the
+    // side's handle) within `window` seconds. enemySpottedByHuman books the time; indirect
+    // weapons may fire on such a target without seeing it (BBFire).
+    static bool aixSpottedByHuman(unsigned int handle, double now, double window);
     // ELF 0x3E5330: hands a bot's message to the engine radio (IBFRadioComm +8). The BotMain
     // argument is not read. A type-2 message within 20 s of the side's last one is not sent;
     // it is delivered to `argument` directly when that player is a bot.

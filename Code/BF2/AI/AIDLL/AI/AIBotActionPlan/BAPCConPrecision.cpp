@@ -13,6 +13,7 @@
 #include "../AIKnowledge/Information.h"
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
+#include "../AIBot/AutoControllerLog.h"   // [CHOSEN] AIX diagnostics
 
 #include <cfloat>
 #include <cmath>
@@ -128,6 +129,9 @@ bool BAPCConPrecision::evaluate(Bot* bot)
             return false;
         const Vec3 miss = bapinline::sub(predicted, impact);
         const float d = miss.z * miss.z + miss.x * miss.x + miss.y * miss.y;
+        if (bot->isAutoController() && autoControllerLogDue(0x80000u + bot->getBotId(), 0.25))   // [CHOSEN] AIX diagnostics (temporary)
+            autoControllerAiLog("bot %u precision(aim): miss %.1f m allowed %.1f m impact in %.2f s waitForBest %d",
+                bot->getBotId(), std::sqrt(d), m_precision, impactTime - bapinline::gameTime(), m_waitForBest ? 1 : 0);
         if (!m_waitForBest) {
             if (m_precisionSqr <= d)
                 return false;
@@ -172,6 +176,54 @@ bool BAPCConPrecision::evaluate(Bot* bot)
     const Vec3 aim = m_aimDirection->m_value;
     const Mat4& origin = weapon->getProjectileOrigin();
     const Vec3 forward = bapinline::vec3(origin.m[8], origin.m[9], origin.m[10]);
+    if (bot->isAutoController() && autoControllerLogDue(0x80000u + bot->getBotId(), 0.25))   // [CHOSEN] AIX diagnostics (temporary)
+    {
+        float c = forward.x * aim.x + forward.y * aim.y + forward.z * aim.z;
+        c = c < -1.0f ? -1.0f : (1.0f < c ? 1.0f : c);
+        const float hx = (forward.x - aim.x) * distance;
+        const float hz = (forward.z - aim.z) * distance;
+        const float vy = (forward.y - aim.y) * distance;
+        autoControllerAiLog("bot %u precision(var): dist %.0f angle %.2f/%.2f deg horiz %.1f/%.1f m vert %.1f m"
+            " (allowed +%.1f/-%.1f) close %d static %d", bot->getBotId(), distance, std::acos(c) * 57.29578f,
+            m_angleLimit * 57.29578f, std::sqrt(hx * hx + hz * hz), m_precision, vy,
+            std::sqrt(m_precisionSqr * 0.2f * (m_limitPositiveY ? negativeYLimitFactor : 1.0f)),
+            std::sqrt(m_precisionSqr * 0.2f * negativeYLimitFactor), closeVehicle ? 1 : 0, staticAttack ? 1 : 0);
+    }
+    // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, indirect fire gate): the tests
+    // below take the lateral error from the horizontal parts of the barrel and aim directions,
+    // which a high arc shrinks by its cosine (about 1/7 at 82 deg), and a static seat skips the
+    // elevation test, so artillery fired 1 to 2 deg off. An indirect weapon is judged on where
+    // the round lands: lateral = azimuth error x horizontal distance, range = elevation error x
+    // the range's sensitivity to elevation (2 R / |tan 2e| on flat ground, capped at 40 R).
+    if (weapon->getIndirect()) {
+        const float fh = std::sqrt(forward.x * forward.x + forward.z * forward.z);
+        const float ah = std::sqrt(aim.x * aim.x + aim.z * aim.z);
+        if (!(fh > 0.0001f) || !(ah > 0.0001f))
+            return false;
+        float cy = (forward.x * aim.x + forward.z * aim.z) / (fh * ah);
+        cy = cy < -1.0f ? -1.0f : (1.0f < cy ? 1.0f : cy);
+        const float azimuthError = std::acos(cy);
+        const float aimElevation = std::atan2(aim.y, ah);
+        const float elevationError = std::fabs(std::atan2(forward.y, fh) - aimElevation);
+        const float horizontal = std::sqrt(toPoint.x * toPoint.x + toPoint.z * toPoint.z);
+        const float t2 = std::fabs(std::tan(aimElevation * 2.0f));
+        const float sensitivity = t2 > 0.05f ? 2.0f / t2 : 40.0f;
+        const float lateral = horizontal * azimuthError;
+        const float range = horizontal * sensitivity * elevationError;
+        const bool pass = lateral < m_precision && range < m_precision;
+        if (autoControllerLogDue(0xA0000u + bot->getBotId(), 1.0))   // [CHOSEN] AIX diagnostics (temporary)
+            autoControllerAiLog("bot %u indirect gate: dist %.0f elev %.1f deg az err %.2f deg el err %.2f deg"
+                " -> lateral %.1f m range %.1f m (allowed %.1f) %s", bot->getBotId(), horizontal,
+                aimElevation * 57.29578f, azimuthError * 57.29578f, elevationError * 57.29578f,
+                lateral, range, m_precision, pass ? "FIRE" : "hold");
+        return pass;
+    }
+    // [CHOSEN, not recovered] AIX: an aircraft within 200 m crosses the sky faster than a turret
+    // slews (head-on passes failed 13 of 16 checks): angle limit at least 15 deg there.
+    const bool airTarget = target->isOfType(ITAir);
+    float angleLimit = m_angleLimit;
+    if (airTarget && distance < 200.0f && angleLimit < 0.2618f)
+        angleLimit = 0.2618f;
     if (!m_noAngleCheck && !closeVehicle && !staticAttack) {
         float c = forward.x * aim.x + forward.y * aim.y + forward.z * aim.z;
         if (c < -1.0f)
@@ -180,9 +232,9 @@ bool BAPCConPrecision::evaluate(Bot* bot)
             c = 1.0f;
 #if DEDICATED && !defined(_MSC_VER)
         // ELF 001EC07F..001EC096: only ordered limit > angle proceeds.
-        if (!bf2x87::quietGreater(bf2x87::wide(m_angleLimit), bf2x87::libAcosf(c))) // ELF 001EC07F
+        if (!bf2x87::quietGreater(bf2x87::wide(angleLimit), bf2x87::libAcosf(c))) // ELF 001EC07F
 #else
-        if (m_angleLimit <= std::acos(c))
+        if (angleLimit <= std::acos(c))
 #endif
             return false;
     }
@@ -191,16 +243,28 @@ bool BAPCConPrecision::evaluate(Bot* bot)
     const float oy = (forward.y - aim.y) * distance;
     const float sign = oy <= 0.0f ? (0.0f <= oy ? 0.0f : -1.0f) : 1.0f;
     const float verticalSqr = oy * oy * sign;
-    float upper = m_precisionSqr * 0.2f;
+    // [CHOSEN, not recovered] AIX: against an aircraft the allowed miss grows with range (4 % of
+    // it): a turret tracking a jet lags its lead point by more than a fixed 8 m at 400 m and the
+    // AA held its fire most of the time (test 15/12: 20 % of the checks passed, median lag 18 m).
+    float precisionSqr = m_precisionSqr;
+    if (airTarget && 0.04f * distance > m_precision)
+        precisionSqr = 0.0016f * distance * distance;
+    if (airTarget && distance < 200.0f && precisionSqr < 144.0f)
+        precisionSqr = 144.0f;   // 12 m within 200 m
+    float upper = precisionSqr * 0.2f;
     const float lower = -upper;
-    if (m_limitPositiveY)
+    // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, air-target vertical tolerance): the
+    // lower bound (a tenth of the upper) keeps a soldier from firing into the ground; against an
+    // aircraft there is no ground behind the target, so the tolerance is the same both ways.
+    const float lowerLimit = airTarget ? lower : lower * negativeYLimitFactor;
+    if (m_limitPositiveY && !airTarget)
         upper = upper * negativeYLimitFactor;
-    if (m_precisionSqr < ox * ox + oz * oz)
+    if (precisionSqr < ox * ox + oz * oz)
         return false;
     if (!closeVehicle && !staticAttack) {
         if (upper < verticalSqr)
             return false;
-        if (verticalSqr < lower * negativeYLimitFactor)
+        if (verticalSqr < lowerLimit)
             return false;
     }
     return true;

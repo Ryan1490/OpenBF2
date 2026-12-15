@@ -23,6 +23,10 @@
 #include "../../../../IO/Input/PlayerInput.h"
 #include "../../../../Math/Vec3.h"
 #include "../../../../Math/Mat4.h"
+#include "../AIBot/AutoControllerLog.h"   // [CHOSEN] AIX diagnostics (temporary)
+#include "../AIKnowledge/IPIArmament.h"     // [CHOSEN] AIX indirect weapons' elevation
+#include "../AIKnowledge/WeaponInfo.h"
+#include "../AIUtils/WeaponInfoManager.h"
 
 namespace dice {
 namespace hfe {
@@ -204,8 +208,12 @@ std::acos
     input->setInput(controlInfo->getLookHorizontalControl(), horizontalInput);
 #else
     // vertical
+    // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, aim lead): retail halved the
+    // target's angular speed term when the error and the target's motion point the same way, i.e.
+    // while the aim trails the target, so a turret kept a steady lag (1.4 to 11 deg measured on
+    // the WASP, the UH-60 gunner and the Type 98). The term is halved when the aim is ahead instead.
     float feedForward = angleSpeed * targetPitchSpeed;
-    if (signOf(pitchError) == speedSign(targetPitchSpeed))
+    if (signOf(pitchError) != speedSign(targetPitchSpeed))
         feedForward = feedForward * 0.5f;
     float bias = 0.0f;
     if (pitchBias < -0.0001f)
@@ -225,7 +233,23 @@ std::acos
     {
         vertical = 0.0f;
     }
-    vertical = vertical * (1.0f - skill * 0.5f) * 0.5f;
+    // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, indirect fire gate): the skill
+    // damping left artillery 1 to 1.4 deg short in elevation for good (input about 0.02, too small
+    // to turn the barrel), and elevation sets an indirect round's range. An indirect weapon is not
+    // damped.
+    bool undamped = false;
+    {
+        Information* const own = informationManager->getInformation(bot->getCurrentEquipment());
+        IPIArmament* const armament = own ? own->getArmament() : 0;
+        if (armament && armament->getActiveWeapon() != -1)
+        {
+            WeaponInfo* const active = WeaponInfoManager::m_instance->getInformation(
+                armament->getWeapon(armament->getActiveWeapon()));
+            undamped = active && active->getIndirect();
+        }
+    }
+    if (!undamped)
+        vertical = vertical * (1.0f - skill * 0.5f) * 0.5f;
     if (std::fabs(vertical) < minInput && vertical != 0.0f)
         vertical = signOf(vertical) * minInput;
     float verticalInput = -maxY;
@@ -239,8 +263,8 @@ std::acos
     input->setInput(controlInfo->getLookVerticalControl(), verticalInput);
 
     // horizontal
-    float yawFeedForward = angleSpeed * targetYawSpeed;
-    if (signOf(yawError) == speedSign(targetYawSpeed))
+    float yawFeedForward = angleSpeed * targetYawSpeed;   // [CHOSEN] aim lead: see the pitch term
+    if (signOf(yawError) != speedSign(targetYawSpeed))
         yawFeedForward = yawFeedForward * 0.5f;
     const float horizontalRaw = horizontalP * yawError + (yawError - lastYawError) * derivative + yawFeedForward;
     float horizontal = 0.0f;
@@ -260,6 +284,18 @@ std::acos
             horizontalInput = maxX;
     }
     input->setInput(controlInfo->getLookHorizontalControl(), horizontalInput);
+    if (bot->getFiringTarget() != static_cast<unsigned int>(-1)
+        && autoControllerLogDue(0x90000u + bot->getBotId(), bot->isAutoController() ? 0.25 : 2.0))   // [CHOSEN] AIX diagnostics (temporary)
+    {
+        Information* const own = informationManager->getInformation(bot->getCurrentEquipment());
+        autoControllerAiLog("aim %s%s: yaw err %+.2f deg target %+.1f deg/s P %+.3f D %+.3f FF %+.3f%s in %+.3f/%.2f | "
+            "pitch err %+.2f deg target %+.1f deg/s FF %+.3f in %+.3f/%.2f | gains P %.1f D %.1f angleSpeed %.2f skill %.2f",
+            own && own->getAIObject() ? own->getAIObject()->getName().c_str() : "?", bot->isAutoController() ? " (AC)" : "",
+            yawError * 57.29578f, targetYawSpeed * 57.29578f, horizontalP * yawError, (yawError - lastYawError) * derivative,
+            yawFeedForward, signOf(yawError) != speedSign(targetYawSpeed) ? " (half)" : "", horizontalInput, maxX,
+            pitchError * 57.29578f, targetPitchSpeed * 57.29578f, feedForward, verticalInput, maxY,
+            proportional, derivative, angleSpeed, skill);
+    }
 #endif
 }
 

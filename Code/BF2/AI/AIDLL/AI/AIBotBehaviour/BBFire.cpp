@@ -34,6 +34,11 @@
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../Main/AIDllFrontier.h"
+#include "../AIKnowledge/BFInformationEnvironment.h"   // [CHOSEN] AIX indirect fire on side-known targets
+#include "../AIBot/BotSenses.h"
+#include "../AIBot/SensingAgent.h"
+#include "../Main/CommunicationHub.h"
+#include "../Main/CommonSingletonServer.h"
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../AIBot/BotNavigation.h"
@@ -256,6 +261,53 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
 
     float currentTargetScore = zero;  // -0x1B0
     float bestScore = zero;           // -0x198
+
+    // [CHOSEN, not recovered] AIX: a static seat with an indirect weapon (artillery, mortar) may
+    // fire on a target the side knows without seeing it itself: one a bot of the side has in
+    // direct sight now (the side's information has a contact), or one a human of the side spotted
+    // within 15 s. It joins the bot's senses as an indirect sighting at its known position, and
+    // is kept below at half weight when it lies in the seat's yaw range. Retail needed the gun's
+    // own camera to see the target, which forced mods to raise artillery cameras.
+    float indirectRange = 0.0f;
+    if (!mobile)
+    {
+        const std::vector<unsigned int>& ownWeapons = armament->getWeapons();
+        for (std::vector<unsigned int>::const_iterator w = ownWeapons.begin(); w != ownWeapons.end(); ++w)
+        {
+            WeaponInfo* const weaponInfo = WeaponInfoManager::m_instance->getInformation(*w);
+            if (weaponInfo && weaponInfo->getIndirect() && weaponInfo->getMaxRange() > indirectRange)
+                indirectRange = weaponInfo->getMaxRange();
+        }
+    }
+    if (indirectRange > 0.0f)
+    {
+        std::vector<unsigned int> known;
+        static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)
+            ->getEnemyObjects(known, bot, indirectRange);
+        for (std::vector<unsigned int>::const_iterator k = known.begin(); k != known.end(); ++k)
+        {
+            unsigned int handle = *k;
+            Information* info = informationManager->getInformation(handle);
+            if (!info || info->getSide() == side || info->getSide() == 0)
+                continue;
+            if (!info->isPrimary())
+            {
+                handle = info->getPrimaryObject(side);
+                info = informationManager->getInformation(handle);
+                if (!info)
+                    continue;
+            }
+            SensedObject* const already = bot->getSensedObjectFromHandle(handle);
+            if (already && (already->m_flags & SensedObject::SENSE_SEEN))
+                continue;
+            if (!info->hasContact() && !CommunicationHub::aixSpottedByHuman(handle, now, 15.0))
+                continue;
+            const Vec3 origin = { 0.0f, 0.0f, 0.0f };
+            bot->getSensingAgent()->getSenses()->event_seenObject(handle, origin,
+                static_cast<unsigned int>(-1), info, false, true);
+        }
+    }
+
     const std::map<unsigned int, SensedObject*>& sensed = bot->getSensedObjects();
     for (std::map<unsigned int, SensedObject*>::const_iterator it = sensed.begin(); it != sensed.end(); ++it)
     {
@@ -347,7 +399,29 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             // [CHOSEN, not recovered] AIX build: BF2142 AIDLL 0x10076762 (bot vt+0x27C isAutoController)
             // keeps it for a static autoController, at half weight, when its last seen point is still
             // inside the seat's range of directions (the same test as a seen target, 0x10076844).
-            if (!mobile && bot->isAutoController())
+            if (!mobile && indirectRange > 0.0f && !bot->isAutoController())
+            {
+                // [CHOSEN, not recovered] AIX: an indirect weapon's side-known target (see above),
+                // at half weight when it lies in the seat's yaw range (BBFireLargeBore's test).
+                Vec3 cameraBase;
+                cameraBase.x = cameraBase.y = cameraBase.z = zero;
+                controlInfo->getCameraBasePos(cameraBase);
+                const Vec3& at = info->getPosition();
+                Vec3 toward;
+                toward.x = at.x - cameraBase.x;
+                toward.y = at.y - cameraBase.y;
+                toward.z = at.z - cameraBase.z;
+                const float length = std::sqrt(toward.x * toward.x + toward.y * toward.y + toward.z * toward.z);
+                if (!(length > 0.0001f))
+                    continue;
+                toward.x /= length;
+                toward.y /= length;
+                toward.z /= length;
+                if (!controlInfo->validateCameraDirectionYaw(toward))
+                    continue;
+                indirectFactor = 0.5f;
+            }
+            else if (!mobile && bot->isAutoController())
             {
                 Vec3 cameraBase;
                 cameraBase.x = cameraBase.y = cameraBase.z = zero;

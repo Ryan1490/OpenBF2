@@ -91,7 +91,13 @@ bool CombatAreaManager::isPlayerInside(world::IPlayer* player)
         return false;
 
     const Vec3 position = player->getVehicle()->getAbsolutePosition();   // a third getVehicle()
+    return isPlayerInsideAt(player, position);
+}
 
+// [CHOSEN, not recovered] AIX: retail's test above, split so that a position other than the
+// player's vehicle's can be tested (a bot plane's attack-run waypoints). Unchanged otherwise.
+bool CombatAreaManager::isPlayerInsideAt(world::IPlayer* player, const Vec3& position)
+{
     // the pre-pass: does any inclusion area apply to this player at all?
     bool anyApplies = false;
     for (size_t i = 0; i < m_areas.size(); ++i)

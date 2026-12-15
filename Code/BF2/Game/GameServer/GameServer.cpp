@@ -94,6 +94,7 @@
 #include "../Common/IClientConnection.h"       // ABI-portable connection vtable
 #include "../../Scene/Object/ObjectManager.h"  // destroyObjects / the grid + registry accessors
 #include "../Objects/IObject.h"
+#include "../Objects/Projectiles/IProjectileObject.h"   // [CHOSEN] AIX: a missile's lock reaches bots
 #include "../GameEvents/DestroyPlayerEvent.h"   // destroyPlayer's broadcast
 #include "../Objects/ObjectLayoutAccess.h"      // objectTemplate / abilityGLComponent - destroyPlayer, filterMessage
 #include "../Objects/GameLogicComp/IAbilityGLComp.h"   // getGLInfo - filterMessage's medic channel
@@ -3500,6 +3501,17 @@ void GameServer::sendMissileMessageToOccupyingPlayers(
             continue;
 
         void* weapon = weaponObject->queryInterface(world::IID_IWeaponObject);
+        // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, flares on launch): a missile in
+        // flight (SeekClosestTargetComp) sends its own id, not a weapon's, so retail dropped its
+        // message here and bots only ever heard the launcher's lock. Its launcher weapon stands in.
+        if (!weapon)
+        {
+            world::IProjectileObject* const projectile = static_cast<world::IProjectileObject*>(
+                weaponObject->queryInterface(world::IID_IProjectileObject));
+            world::IObject* const launcher = projectile ? projectile->getLauncherWeapon() : 0;
+            if (launcher)
+                weapon = launcher->queryInterface(world::IID_IWeaponObject);
+        }
         if (!weapon)
             continue;
 
