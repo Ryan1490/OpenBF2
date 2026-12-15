@@ -67,6 +67,16 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Menu/HudVehicleInformation.cpp` (local spawn),
   `Code/BF2/Menu/HudBlinker.cpp` (unchanged adaptive timing).
 
+### Detonating a projectile without a physics node
+
+- **Retail:** A projectile whose template ends up without `hasCollisionPhysics` has no physics node. When it detonates
+  by its time to live or its trigger radius with `detonation.useMMOnEndEffect 1`, the surface-effect test reads the
+  node's water depth through a null pointer and the game crashes (BF2.exe 0x00618100..0x00618105). An `include` placed
+  after `ObjectTemplate.activeSafe Sound ...` is enough: its physics lines then go to the sound.
+- **OpenBF2:** Such a projectile counts as out of the water. Projectiles with a node are unchanged.
+- **Applies to:** Client and server, all platforms.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp`
+
 ### Damage overlays end at respawn
 
 - **Retail:** In BF2 1.50 with AIX, take a lethal hit with the blood overlay visible
