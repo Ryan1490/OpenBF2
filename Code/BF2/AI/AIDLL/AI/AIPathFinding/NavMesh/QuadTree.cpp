@@ -1,6 +1,7 @@
 // Navigation quad-tree queries, GTS import, construction and destroyable-map-part state.
 
 #include "QuadTree.h"
+#include "WalkAreas.h"
 #include "GTSDataOptimiser.h"
 #include "../../AIUtils/NavMeshArithmetic.h"
 
@@ -476,6 +477,7 @@ void QuadTree::clean()
     delete[] m_vertexIndices;
     delete[] m_neighbours;
 
+    m_walkAreas.clear();
     m_numberOfNodes = 0;
     m_numberOfPolygons = 0;
     m_numberOfNodePolygons = 0;
@@ -681,7 +683,27 @@ unsigned char QuadTree::getMaterialOfPolygon(unsigned int polygon) const
 // ELF 0x3081C0. Unchecked, like the getter.
 void QuadTree::setMaterialOfPolygon(unsigned int polygon, unsigned char material)
 {
+    if (m_polygons[polygon].m_material != material)
+        m_walkAreas.clear();                            // [CHOSEN] see getWalkArea
     m_polygons[polygon].m_material = material;
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md: Bots use boats to cross water. Material 4 is deep
+// water (aiSettings.setVehicleMaterialCost DeepWater), 0 and 5 a polygon that is closed, as on a
+// destroyed bridge.
+unsigned int QuadTree::getWalkArea(unsigned int polygon) const
+{
+    if (polygon >= m_numberOfPolygons)
+        return walk::kNoArea;
+    if (m_walkAreas.size() != m_numberOfPolygons)
+        walk::number(m_walkAreas, m_numberOfPolygons,
+                     [this](unsigned int p) {
+                         const unsigned char material = m_polygons[p].m_material;
+                         return material != 0 && material != 4 && material != 5;
+                     },
+                     [this](unsigned int p) { return static_cast<unsigned int>(m_polygons[p].vertexCount); },
+                     [this](unsigned int p, unsigned int side) { return m_neighbours[m_polygons[p].vertexOffset + side]; });
+    return m_walkAreas[polygon];
 }
 
 // Polygon topology accessors. Each polygon's corners and neighbours share one run of indices
@@ -1210,6 +1232,7 @@ void QuadTree::initializeDestroyableMapPart(int pathfindingMapId, bool initially
                                             const Mat4& transformation, ClusterGraph* graph,
                                             bool useDoubles)
 {
+    m_walkAreas.clear();                                // [CHOSEN] see getWalkArea
     const bool translationIsZero = transformation.m[12] == 0.0f
                                 && transformation.m[13] == 0.0f
                                 && transformation.m[14] == 0.0f;
@@ -1253,6 +1276,7 @@ void QuadTree::initializeDestroyableMapPart(int pathfindingMapId, bool initially
 // ELF 0x308C60.
 void QuadTree::destroyMapPart(int pathfindingMapId, ClusterGraph* graph)
 {
+    m_walkAreas.clear();                                // [CHOSEN] see getWalkArea
     if (!m_destroyableMapParts.empty())
     {
         DestroyableMapPart* const part = m_destroyableMapParts[pathfindingMapId];
@@ -1278,6 +1302,7 @@ void QuadTree::destroyMapPart(int pathfindingMapId, ClusterGraph* graph)
 // ELF 0x308D20.
 void QuadTree::restoreMapPart(int pathfindingMapId, ClusterGraph* graph)
 {
+    m_walkAreas.clear();                                // [CHOSEN] see getWalkArea
     if (pathfindingMapId != -1)
     {
         DestroyableMapPart* const part = m_destroyableMapParts[pathfindingMapId];
@@ -1303,6 +1328,7 @@ void QuadTree::restoreMapPart(int pathfindingMapId, ClusterGraph* graph)
 // ELF 0x308E30.
 void QuadTree::resetOriginalMaterialOfDestroyableMapPart(int pathfindingMapId, ClusterGraph* graph)
 {
+    m_walkAreas.clear();                                // [CHOSEN] see getWalkArea
     if (pathfindingMapId != -1)
     {
         DestroyableMapPart* const part = m_destroyableMapParts[pathfindingMapId];
@@ -1325,6 +1351,7 @@ void QuadTree::resetOriginalMaterialOfDestroyableMapPart(int pathfindingMapId, C
 // ELF 0x308DC0.
 void QuadTree::resetDestroyableMapParts(ClusterGraph* graph)
 {
+    m_walkAreas.clear();                                // [CHOSEN] see getWalkArea
     for (unsigned int mapPartId = 0; mapPartId < m_destroyableMapParts.size(); ++mapPartId)
         restoreMapPart(mapPartId, graph);
 }

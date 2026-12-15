@@ -182,7 +182,9 @@ float BBChangeLandingCraft::calculateUrgency(Bot* bot, bool evaluate, float)
     water::BoatMemory& boatMemory = water::boatMemory(bot->getBotId());
     const double boatNow = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     const bool boat = !air && water::isBoat(primary);
-    if (boat && boatMemory.sit(primary->getHandle(), boatNow) < water::kDepartureTime && canDisembark
+    const Vec3& boatAt = primary->getPosition();
+    const double aboardFor = boat ? boatMemory.sit(primary->getHandle(), boatNow, boatAt.x, boatAt.z) : 0.0;
+    if (boat && aboardFor < water::kDepartureTime && canDisembark
         && !boatMemory.justLeft(primary->getHandle(), boatNow)      // it is already getting out
         && !bot->isBotStuck() && water::crossingAhead(bot, position).needed())
         canDisembark = false;
@@ -232,9 +234,15 @@ float BBChangeLandingCraft::calculateUrgency(Bot* bot, bool evaluate, float)
         if (boat)                                   // [CHOSEN, not recovered]
         {
             if (m_targets[bot->getBotId()] != 0xFFFFFFFFu || !m_pattern->isInitiated(bot))
-                autoControllerAiLog("boat: bot %u leaves %s%s", bot->getBotId(), primary->getName().c_str(),
-                                    invalidPosition ? ", off the navigation mesh" : "");
-            boatMemory.leave(primary->getHandle(), boatNow);
+            {
+                const water::Crossing ahead = water::crossingAhead(bot, position);
+                autoControllerAiLog("boat: bot %u leaves %s at %.0f/%.0f after %.0f s, %.0f m of water in %.0f m ahead%s%s%s",
+                                    bot->getBotId(), primary->getName().c_str(), boatAt.x, boatAt.z, aboardFor,
+                                    ahead.deep, ahead.whole, invalidPosition ? ", off the navigation mesh" : "",
+                                    bot->isBotStuck() ? ", stuck" : "",
+                                    !canDisembark && !invalidPosition ? ", about to explode" : "");
+            }
+            boatMemory.leave(primary->getHandle(), boatNow, boatAt.x, boatAt.z);
         }
         const int playerSide = bot->getSide();
         bestHandle = bot->getPlayer()->getSoldier()->getInformation(playerSide);

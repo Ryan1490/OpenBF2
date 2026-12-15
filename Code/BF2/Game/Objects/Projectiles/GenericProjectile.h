@@ -463,6 +463,7 @@ private:
                                                      // activate clears it, while the constructor leaves it unwritten.
     /* +0x208 */ unsigned int m_playedImpactEffectAtTick;
     /* +0x20C */ bool  m_byte20C;                    // ctor 0 [UNRESOLVED]
+    bool  m_ticksForSoundOnly;                       // [CHOSEN] no other component asked for ticks
     /* +0x210 */ Vec3  m_vec210;                     // ctor 0 [UNRESOLVED]
     /* +0x21C */ IObject* m_trailEffectObject;        // ctor 0; effect-template createObject result
     /* +0x220 */ int   m_explosionType;              // NOT ctor-written - init's

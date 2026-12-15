@@ -57,6 +57,8 @@ public:
     // [CHOSEN] AIX sirenTemplate: on, the named fire arm of the player's seat becomes the active
     // weapon of its input and that input is returned (-1: no such weapon); off, the previous one back.
     virtual int  setAutoControllerSiren(IAIPlayer* player, const std::string& sirenTemplate, bool on) = 0;
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Smoke hides from bots.
+    virtual bool smokeHides(const Vec3& from, const Vec3& to) = 0;
 };
 
 class BFGameEffector : public IAIGameEffector
@@ -84,6 +86,7 @@ public:
     virtual const world::AutoControllerTemplate* getAutoControllerTemplate(const std::string& name);
     virtual void autoControllerLog(const std::string& line);
     virtual int  setAutoControllerSiren(IAIPlayer* player, const std::string& sirenTemplate, bool on);
+    virtual bool smokeHides(const Vec3& from, const Vec3& to);
 
 private:
     // [TEMP] [CHOSEN, not recovered] Only the queue fixture defines this friend;

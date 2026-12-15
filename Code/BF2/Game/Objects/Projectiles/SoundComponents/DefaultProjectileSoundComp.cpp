@@ -99,7 +99,15 @@ unsigned int DefaultProjectileSoundComp::getInterfaceID() const
 
 // Both inert in the shipped image. The sound is driven by the engine through the ISoundNode this
 // component bound to it, not by a per-tick call from here.
-bool DefaultProjectileSoundComp::hasUpdate() const { return false; }
+// [CHOSEN, not recovered] docs/retail-fixes.md: Sounds timed on an approach. Those need the ticks.
+bool DefaultProjectileSoundComp::hasUpdate() const
+{
+#if !DEDICATED
+    return m_template->timing.used();
+#else
+    return false;
+#endif
+}
 // [CHOSEN, not recovered] The projectile calls this one itself, for the timed sounds only.
 void DefaultProjectileSoundComp::updateComponent(float dt, unsigned int)
 {

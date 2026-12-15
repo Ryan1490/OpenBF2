@@ -8,6 +8,7 @@
 
 #include <string>
 #include "../Base/BundleTemplate.h"
+#include "SmokeRules.h"
 #include "../../../Core/Random.h"
 
 namespace dice {
@@ -148,6 +149,9 @@ public:
     unsigned char   m_detonateAfterProjectileStopped;         // +0x218 ctor 0
     float           m_detonateAfterProjectileStoppedMinSpeed; // +0x21C ctor 0.125f
     unsigned char   m_canPickup;                              // +0x220 ctor 0
+
+public:
+    smoke::Settings smoke;                                    // [CHOSEN] ObjectTemplate.smoke.*
 };
 
 } // namespace world

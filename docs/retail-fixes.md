@@ -2166,7 +2166,8 @@ for the output limiter and the larger source pool, which are chosen when the Ope
     vehicle is about to pass, with `flybyRadius` (150 m), `flybyMinSpeed` (40 m/s, relative to the
     listener) and `flybyCooldown` (8 s). Not for the vehicle the listener sits in. A
     vehicle that turns off, stops or brakes before it passes fades the sound out in 0.4 s.
-- **Compatibility** Client only, nothing on the network. Retail reports the commands as unknown.
+- **Compatibility** Client only, nothing on the network. Retail reports the commands as unknown. A projectile none of
+  whose components asks for ticks gets them for its sound alone.
   The arc ignores drag. Test `Code/Tests/approach_timing.cpp`. With `BF2_SOUND_LOG=1`, `SoundTimed.log` has a line
   per shell: impacts predicted, nearest distance, whether `Incoming` and `Looping` were played.
 
@@ -2221,11 +2222,15 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   In both cases a driver in a boat that is nearly stopped and touches the ground gets out at once, also on departure.
 - **Change** A boat is an `ITNaval` vehicle, or one whose `setVehicleMaterialCost` is lower for `DeepWater` than for
   `Ground`. A bot on foot takes one when the straight line to its squad's area has at least 80 m of water deeper than
-  1.1 m, and these are at least a third of the line; the boat then counts five times as much as another vehicle, and
+  1.1 m, and these are at least a third of the line, unless it can walk there: the infantry's navigation mesh is divided
+  once per map into the parts that are joined without deep water or closed ground. The boat then counts five times as much as another vehicle, and
   one under way is left alone. Otherwise it keeps off boats unless called. With such a crossing ahead a bot that just
-  boarded stays 45 s in a boat that touches the ground. It does not board the boat it left again for two minutes.
+  boarded stays 45 s in a boat that touches the ground. It does not board a boat it left again for two minutes, nor any
+  boat when the last one carried it 100 m or more, unless it swims. A boat about to explode is left alone.
+  A bot on foot is no longer "stuck": retail clears that mark only where `BBChange` makes a bot leave a vehicle, so a
+  driver once stuck in a landing craft got out of every boat it took next as soon as it touched the ground.
   `AutoController.log` has a `boat:` line per bot on foot with a crossing ahead and boat in reach, every 10 s at most,
-  with the reason when the boat was refused.
+  with the reason when the boat was refused, and one when a bot leaves a boat.
 - **Compatibility** Server side, no network change. Test `Code/Tests/water_rules.cpp`.
 
 ### Drivers wait for passengers
@@ -2239,6 +2244,20 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   leaves at once when the vehicle is full, under fire, or nobody comes, and waits once per boarding.
   `AutoController.log` has a `wait:` line when it leaves.
 - **Compatibility** Server side, no network change. Test `Code/Tests/departure_rules.cpp`.
+
+### Smoke hides from bots
+
+- **Retail** Bots look through particles. Mods put an invisible object with a collision mesh of a see-through-proof
+  material into the smoke: a wall that is there or not.
+- **Change** `ObjectTemplate.smoke.radius <metres>` on a `GenericProjectile` gives it a cloud, a ball that is thick in the
+  middle and nothing at its edge. It goes with the projectile and stays where that ends. `startDelay` (1.5 s from the
+  launch), `growTime` (3 s), `duration` (25 s from the first smoke), `fadeTime` (6 s), `density` (1). With `fromImpact 1`
+  there is no smoke in flight and the times count from the impact. A bot, and an autoController, does not see what lies
+  behind 5 m of full smoke at density 1; clouds add up, and close by it still sees. This is the bots' own sight test only:
+  shots, grenades and cover are not affected. What is hidden counts as out of sight, like behind a wall.
+  `AutoController.log` has a `smoke:` line per bot, every 5 s at most.
+- **Compatibility** Server side, no network change. Nothing changes without a radius; retail reports the commands as
+  unknown. The particles are the mod's own and have to be matched by hand. Test `Code/Tests/smoke_rules.cpp`.
 
 ### A reused vehicle gets its own physics back
 

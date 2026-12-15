@@ -107,6 +107,9 @@ public:
     void getVerticiesOfPolygon(std::vector<const Vec3*>&, unsigned int) const;
     unsigned char getMaterialOfPolygon(unsigned int polygon) const;
     void setMaterialOfPolygon(unsigned int polygon, unsigned char material);
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Bots use boats to cross water. Polygons with the
+    // same number are joined without swimming; 0xFFFFFFFF for deep water and blocked ground.
+    unsigned int getWalkArea(unsigned int polygon) const;
 
     // ClusterGraph's GTS importer writes cluster ids through both returned pointers.
     Polygon* getPolygon(unsigned int polygon) const;
@@ -197,6 +200,7 @@ private:
     /* +0xA4 */ double         m_doubleA4;
     /* +0xAC */ double         m_doubleAC;            // GTS-computed maximum X/Z extent; ctor skips it
     /* +0xB4 */ std::vector<DestroyableMapPart*> m_destroyableMapParts;
+    mutable std::vector<unsigned int> m_walkAreas;     // [CHOSEN] empty until asked for
     // [CHOSEN] mutable: the ELF's undraw is const (`_ZNK`) and still hands this to
     // IDPManager::deleteMesh by reference, which nulls it.
     /* +0xC0 */ mutable DrawPrimitive* m_debugMesh;

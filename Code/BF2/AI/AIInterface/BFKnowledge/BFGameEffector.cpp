@@ -1,6 +1,7 @@
 // [INFERRED] Source placement.
 
 #include "BFGameEffector.h"
+#include "../../../Game/Objects/Projectiles/SmokeClouds.h"   // [CHOSEN] Smoke hides from bots
 
 #include "../../AIDLL/AI/Main/CommonSingletonServer.h"
 #include "../../AIDLL/AI/Main/AISettingsInterfaces.h"   // IAISettings::getBotName
@@ -332,6 +333,11 @@ const world::AutoControllerTemplate* BFGameEffector::getAutoControllerTemplate(c
 void BFGameEffector::autoControllerLog(const std::string& line)
 {
     world::autoControllerLog("%s", line.c_str());
+}
+
+bool BFGameEffector::smokeHides(const Vec3& from, const Vec3& to)
+{
+    return world::smoke::hides(from, to);
 }
 
 } // namespace ai

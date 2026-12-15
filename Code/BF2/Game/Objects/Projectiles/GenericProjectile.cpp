@@ -22,6 +22,7 @@
 #include "GenericProjectileTemplate.h"
 #include "ProjectileFrame.h"
 #include "GrenadeTrace.h"
+#include "SmokeClouds.h"                             // [CHOSEN] Smoke hides from bots
 #include "../../GameEvents/MissileInitEvent.h"
 #include "../../IGame.h"
 #include "../../IGameLogic.h"                       // gameLogic - launch authority/list gate
@@ -286,6 +287,7 @@ GenericProjectile::GenericProjectile(const GenericProjectileTemplate* objectTemp
     m_localPredict = false;
     m_byte206 = true;
     m_byte20C = false;
+    m_ticksForSoundOnly = false;
     m_vec210.x = 0.0f; m_vec210.y = 0.0f; m_vec210.z = 0.0f;
     m_trailEffectObject = 0;
     m_geometrySwap224 = 0;
@@ -365,6 +367,7 @@ IBase* createTracerGeometry(IObjectTemplate* erasedTemplate)
 
 GenericProjectile::~GenericProjectile()
 {
+    smoke::leave(this, 0);                           // [CHOSEN]
     dropWeakBlock(m_interpolationProxyWeak);
     dropWeakBlock(m_localPredictedWeak);
     dropWeakBlock(m_associatedTracerWeak);
@@ -567,6 +570,13 @@ void GenericProjectile::resetProjectile(bool a2)
         m_collisionComp->resetProjectile(a2);
     if (m_soundComp)
         m_soundComp->reset();
+    if (m_template->smoke.used())
+    {
+        // [CHOSEN, not recovered] docs/retail-fixes.md: Smoke hides from bots.
+        smoke::leave(this, &getAbsolutePosition());
+        if (m_template->smoke.fromImpact && gameLogic->isServer() && !getLocalPredict())
+            smoke::burst(getAbsolutePosition(), m_template->smoke);
+    }
 
     if (m_template->m_addToProjectileList)
         gameLogic->removeProjectile(this);
@@ -622,6 +632,16 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
 {
     if ((flags & 4u) || m_byte181)
         return;
+
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Sounds timed on an approach. This projectile gets
+    // ticks for its sound alone; everything else stays as without them.
+    if (m_ticksForSoundOnly && !m_byte20C && !m_associatedTracerWeak)
+    {
+        m_soundComp->updateComponent(dt, flags);
+        return;
+    }
+#endif
 
     float timeUntilCanDetonate = 0.0f;
     if (m_detonationComp)
@@ -1377,6 +1397,14 @@ void GenericProjectile::activate()
     // This is the self-inclusive free helper, not Object's descendant-only virtual. The root must
     // receive 0x800 when SeekClosest hasUpdate(), or neither this motor nor seek/follow ever ticks.
     ::dice::hfe::world::updateFlagsRecursive(this, setFlags, clearFlags);
+
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Sounds timed on an approach. Not for the children.
+    m_ticksForSoundOnly = !(setFlags & 0x800u) && m_soundComp && m_soundComp->hasUpdate();
+    if (m_ticksForSoundOnly)
+        updateFlags(0x800u, 0);
+    // Smoke hides from bots. The server runs them; the client's predicted copy has no say.
+    if (m_template->smoke.used() && !m_template->smoke.fromImpact && gameLogic->isServer() && !getLocalPredict())
+        smoke::follow(this, m_template->smoke);
 }
 
 // . Every child receives message 68 and then message 0 before the walk

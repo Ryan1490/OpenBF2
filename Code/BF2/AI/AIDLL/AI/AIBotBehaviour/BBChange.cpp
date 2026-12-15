@@ -463,6 +463,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
     if (isAir)
     {
         water::boatMemory(botId).walk();
+        // Retail forgets it only where it makes a bot leave a vehicle: one stuck in a landing craft got
+        // out of every boat it took next.
+        bot->setBotStuck(false);
         departure::departureOf(botId).walk();
         if (!swims)
             crossing = water::crossingAhead(bot, pos);
@@ -583,6 +586,17 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                 if (water::boatMemory(botId).justLeft(handle, waterNow))
                 {
                     boatRefusal = "just left";
+                    continue;
+                }
+                if (!swims && water::boatMemory(botId).justLanded(waterNow))
+                {
+                    boatRefusal = "just landed";
+                    continue;
+                }
+                if (vehicle->getPhysical() && !(vehicle->getPhysical()->getHealth()
+                                                > IBotManager::instance->getVehicleBailValue() + 0.1f))
+                {
+                    boatRefusal = "about to explode";   // the bot would leave it at once
                     continue;
                 }
                 if (!swims && !crosses && !vehicle->isOfType(ITNaval))

@@ -30,13 +30,14 @@ struct Surroundings
 class Departure
 {
 public:
-    Departure() : m_vehicle(0xFFFFFFFFu), m_since(0.0), m_last(0.0), m_gone(false), m_closest(-1.0f),
+    Departure() : m_vehicle(0xFFFFFFFFu), m_since(0.0), m_last(0.0), m_left(0.0), m_gone(false), m_closest(-1.0f),
                   m_progress(0.0), m_freeSeats(0) {}
 
     // The bot is on foot: the next vehicle starts anew, also when it is the same one.
     void walk() { m_vehicle = 0xFFFFFFFFu; }
 
-    double waited() const { return m_last - m_since; }
+    // Seconds it waited, up to when it drove off.
+    double waited() const { return (m_gone ? m_left : m_last) - m_since; }
 
     bool waits(unsigned int vehicle, double now, const Surroundings& seen)
     {
@@ -67,6 +68,8 @@ public:
         const bool comesCloser = now - m_progress < kProgressTime;
         m_gone = seen.freeSeats <= 0 || !comes || seen.moving || seen.underFire || waitedFor >= kLongestWait
               || (waitedFor >= kWaitTime && !comesCloser);
+        if (m_gone)
+            m_left = now;
         return !m_gone;
     }
 
@@ -74,6 +77,7 @@ private:
     unsigned int m_vehicle;
     double       m_since;
     double       m_last;
+    double       m_left;
     bool         m_gone;
     float        m_closest;
     double       m_progress;

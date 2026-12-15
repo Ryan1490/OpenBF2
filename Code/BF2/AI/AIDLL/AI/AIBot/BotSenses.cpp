@@ -20,6 +20,7 @@
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../Main/AIRandom.h"
+#include "AutoControllerLog.h"   // [CHOSEN] smoke diagnostics
 #include "CommunicationAgent.h"
 #include "SensedObject.h"
 #include "SensingAgent.h"
@@ -43,6 +44,24 @@
 namespace dice {
 namespace hfe {
 namespace ai {
+
+namespace {
+
+// What retail asks of the world, then [CHOSEN, not recovered] docs/retail-fixes.md: Smoke hides from bots.
+bool sightBlocked(BotMain* bot, IAIObjectEnvironment* environment, const Vec3& eye, const Vec3& point,
+                  const std::vector<IAIObject*>& ignore, bool activeBot, float width, bool seeThrough, bool& hit)
+{
+    if (environment->collideLineWithWorld(eye, point, ignore, activeBot, width, seeThrough, hit))
+        return true;
+    if (!static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->smokeHides(eye, point))
+        return false;
+    if (autoControllerLogDue(0x50E00000u | bot->getBotId(), 5.0))
+        autoControllerAiLog("smoke: bot %u at %.0f/%.0f/%.0f does not see %.0f/%.0f/%.0f", bot->getBotId(),
+                            eye.x, eye.y, eye.z, point.x, point.y, point.z);
+    return true;
+}
+
+} // namespace
 
 // Creates the sight frustum and initializes sensing collections for the supplied bot.
 BotSenses::BotSenses(BotMain* owner)
@@ -561,7 +580,7 @@ void BotSenses::see(const double& slice)
                     environment->pickSoldierRandomSensePosition(point, normal, targetObject, part);
                 bool hitFlag;
                 const bool blocked =
-                    environment->collideLineWithWorld(eye, point, ignore, activeBot, 0.8f, true, hitFlag);
+                    sightBlocked(m_bot, environment, eye, point, ignore, activeBot, 0.8f, true, hitFlag);
                 if (render)
                     renderUtil->addSensingLine(eye, point, side, !blocked);
                 if (blocked)
@@ -1245,7 +1264,7 @@ void probePose(BotMain* bot, IAIObjectEnvironment* environment, const Vec3& eye,
     else
         return;
     bool hit;
-    const bool blocked = environment->collideLineWithWorld(probe, point, ignore, activeBot, width, true, hit);
+    const bool blocked = sightBlocked(bot, environment, probe, point, ignore, activeBot, width, true, hit);
     bot->setPoseStatus(requested, handle, !blocked, hit);
 }
 
@@ -1407,7 +1426,7 @@ void BotSenses::updateSeeing(const double& slice)
                     else
                     {
                         soldierHack_getSoldierCentre(point, sense, information);
-                        visible = !environment->collideLineWithWorld(eye, point, ignore, activeBot, 0.75f, true, hit);
+                        visible = !sightBlocked(m_bot, environment, eye, point, ignore, activeBot, 0.75f, true, hit);
                         const SoldierPose pose = equipment->getSoldierPose();
                         const int requested = m_bot->getRequestedSolderPose();
                         if (visible && pose != requested && pose != SPSwimming
@@ -1421,7 +1440,7 @@ void BotSenses::updateSeeing(const double& slice)
                     sense.y = 0.0f;
                     sense.z = 0.0f;
                     point = target->getPosition();
-                    visible = !environment->collideLineWithWorld(eye, point, ignore, activeBot, 0.75f, true, hit);
+                    visible = !sightBlocked(m_bot, environment, eye, point, ignore, activeBot, 0.75f, true, hit);
                 }
 
                 // Second ray (not for an active bot): the stored sense point.
@@ -1434,7 +1453,7 @@ void BotSenses::updateSeeing(const double& slice)
                         point.x = matrix.m[8] * sense.z + matrix.m[0] * sense.x + matrix.m[4] * sense.y + matrix.m[12];
                         point.y = matrix.m[1] * sense.x + matrix.m[5] * sense.y + matrix.m[9] * sense.z + matrix.m[13];
                         point.z = sense.y * matrix.m[6] + matrix.m[2] * sense.x + sense.z * matrix.m[10] + matrix.m[14];
-                        visible = !environment->collideLineWithWorld(eye, point, ignore, false, 0.75f, true, hit);
+                        visible = !sightBlocked(m_bot, environment, eye, point, ignore, false, 0.75f, true, hit);
                     }
                     else
                     {
@@ -1442,7 +1461,7 @@ void BotSenses::updateSeeing(const double& slice)
                         part = object->m_seenPart;
                         if (sensed)
                         {
-                            visible = !environment->collideLineWithWorld(eye, point, ignore, false, 0.75f, true, hit);
+                            visible = !sightBlocked(m_bot, environment, eye, point, ignore, false, 0.75f, true, hit);
                             const SoldierPose pose = equipment->getSoldierPose();
                             const int requested = m_bot->getRequestedSolderPose();
                             if (visible && pose != requested && m_bot->getFiringTarget() == handle)
@@ -1463,7 +1482,7 @@ void BotSenses::updateSeeing(const double& slice)
                     {
                         environment->pickRandomSensePosition(point, sense, eye, target);
                     }
-                    visible = !environment->collideLineWithWorld(eye, point, ignore, false, 0.75f, true, hit);
+                    visible = !sightBlocked(m_bot, environment, eye, point, ignore, false, 0.75f, true, hit);
                     const SoldierPose pose = equipment->getSoldierPose();
                     const int requested = m_bot->getRequestedSolderPose();
                     if (visible && requested != pose && m_bot->getFiringTarget() == handle)

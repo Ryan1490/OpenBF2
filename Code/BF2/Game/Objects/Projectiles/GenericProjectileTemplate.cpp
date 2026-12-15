@@ -319,6 +319,14 @@ bool GenericProjectileTemplate::makeScript(io::IStream* stream)
     }
     if (!m_waterTracerTemplateName.empty()) out << "ObjectTemplate.waterTracerTemplate " << m_waterTracerTemplateName << std::endl;
     if (m_timeToRemoveTK != -1.0f) out << "ObjectTemplate.timeToRemoveTK " << m_timeToRemoveTK << std::endl;
+    if (smoke.used())                                       // [CHOSEN, not recovered]
+        out << "ObjectTemplate.smoke.radius " << smoke.radius << std::endl
+            << "ObjectTemplate.smoke.startDelay " << smoke.startDelay << std::endl
+            << "ObjectTemplate.smoke.growTime " << smoke.growTime << std::endl
+            << "ObjectTemplate.smoke.duration " << smoke.duration << std::endl
+            << "ObjectTemplate.smoke.fadeTime " << smoke.fadeTime << std::endl
+            << "ObjectTemplate.smoke.density " << smoke.density << std::endl
+            << "ObjectTemplate.smoke.fromImpact " << smoke.fromImpact << std::endl;
     if (m_addToProjectileList) out << "ObjectTemplate.addToProjectileList " << bool(m_addToProjectileList) << std::endl;
     if (m_localPredictOnClient) out << "ObjectTemplate.localPredictOnClient " << bool(m_localPredictOnClient) << std::endl;
     if (GenericProjectileTemplate::getMinDamage() != m_projectileDamage) out << "ObjectTemplate.minDamage " << m_minDamage << std::endl;

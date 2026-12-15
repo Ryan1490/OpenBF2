@@ -1954,6 +1954,15 @@ void setLoopOnDescent(bool on)       { activeProjectileSound()->timing.loopOnDes
 void setLoopFadeIn(float seconds)    { activeProjectileSound()->timing.loopFadeIn = seconds; }
 void setLoopFadeOut(float seconds)   { activeProjectileSound()->timing.loopFadeOut = seconds; }
 
+// [CHOSEN, not recovered] docs/retail-fixes.md: Smoke hides from bots.
+void setSmokeRadius(float value) { activeGenericProjectile()->smoke.radius = value; }
+void setSmokeStartDelay(float value) { activeGenericProjectile()->smoke.startDelay = value; }
+void setSmokeGrowTime(float value) { activeGenericProjectile()->smoke.growTime = value; }
+void setSmokeDuration(float value) { activeGenericProjectile()->smoke.duration = value; }
+void setSmokeFadeTime(float value) { activeGenericProjectile()->smoke.fadeTime = value; }
+void setSmokeDensity(float value) { activeGenericProjectile()->smoke.density = value; }
+void setSmokeFromImpact(bool on) { activeGenericProjectile()->smoke.fromImpact = on; }
+
 // effectRotation is one Vec3 console argument over the template's three-float array. The generated
 // executor copies x/y/z to +0x74/+0x78/+0x7C in both ports (ELF 0x8609E50, PE 0x4A4660).
 Vec3 detonationEffectRotationGet()
@@ -3316,6 +3325,20 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("projSound.loopFadeIn", float, activeProjectileSou
                               activeProjectileSound()->timing.loopFadeIn, setLoopFadeIn, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("projSound.loopFadeOut", float, activeProjectileSound() != 0,
                               activeProjectileSound()->timing.loopFadeOut, setLoopFadeOut, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.radius", float, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.radius, setSmokeRadius, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.startDelay", float, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.startDelay, setSmokeStartDelay, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.growTime", float, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.growTime, setSmokeGrowTime, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.duration", float, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.duration, setSmokeDuration, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.fadeTime", float, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.fadeTime, setSmokeFadeTime, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.density", float, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.density, setSmokeDensity, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.fromImpact", bool, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.fromImpact, setSmokeFromImpact, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionMaterial, int, activeDetonation(), setExplosionMaterial, getExplosionMaterial, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionRadius, float, activeDetonation(), setExplosionRadius, getExplosionRadius, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionInnerConeRadius, float, activeDetonation(), setExplosionInnerConeRadius, getExplosionInnerConeRadius, kProjectileCompConsoleTag)

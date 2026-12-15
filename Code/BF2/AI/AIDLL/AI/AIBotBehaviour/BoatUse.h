@@ -10,9 +10,12 @@
 #include "../AIBot/WaypointList.h"
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/Information.h"
+#include "../AIPathFinding/NavMesh/QuadTree.h"
+#include "../AIPathFinding/NavMesh/WalkAreas.h"
 #include "../AIStrategicEntity/AIStrategicArea.h"
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/CommonSingletonServer.h"
+#include "../Main/IAIPathfinding.h"
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 #include "../../../../Math/Vec3.h"
 
@@ -45,8 +48,23 @@ inline bool isBoat(Information* vehicle)
     return deep >= 0.0f && deep < ground;
 }
 
+// Whether a soldier gets from one point to the other without swimming, on the infantry's mesh.
+inline bool joinedByLand(const Vec3& from, const Vec3& to)
+{
+    const IAIPathfinding* const pathfinding = IAIPathfinding::instance;
+    unsigned int polygon[2], island[2];
+    if (!pathfinding || pathfinding->getNumberOfMaps() < 1
+        || !pathfinding->getPolygon(from, 0, polygon[0], island[0], 1)
+        || !pathfinding->getPolygon(to, 0, polygon[1], island[1], 1) || island[0] != island[1])
+        return false;
+    const QuadTree* const mesh = static_cast<const QuadTree*>(pathfinding->getQuadTree(0, island[0]));
+    const unsigned int area = mesh ? mesh->getWalkArea(polygon[0]) : walk::kNoArea;
+    return area != walk::kNoArea && area == mesh->getWalkArea(polygon[1]);
+}
+
 // The water on the straight line from `from` to where the bot's squad is sent, or to the bot's own
-// goal without an assignment.
+// goal without an assignment. None when the bot can walk there: Wake's lagoon lies between two
+// points of one island.
 inline Crossing crossingAhead(Bot* bot, const Vec3& from)
 {
     Vec3 goal = {0.0f, 0.0f, 0.0f};
@@ -56,6 +74,8 @@ inline Crossing crossingAhead(Bot* bot, const Vec3& from)
     if (area)
         goal = area->getOrderPos(0, bot->getSide());
     else if (!bot->getWaypoints() || !bot->getWaypoints()->getGoalPoint(goal))
+        return Crossing();
+    if (joinedByLand(from, goal))
         return Crossing();
     const IAITerrain* const terrain = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
     return measureCrossing(from.x, from.z, goal.x, goal.z, [terrain](float x, float z) {

@@ -2,6 +2,7 @@
 #undef NDEBUG
 #include "../BF2/Game/Objects/Game/WadingRules.h"
 #include "../BF2/AI/AIDLL/AI/AIBotBehaviour/WaterRules.h"
+#include "../BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/WalkAreas.h"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -35,9 +36,36 @@ int main()
     assert(!a::measureCrossing(50, 0, 900, 0, [](float, float) { return 0.8f; }).needed());     // a ford
     assert(!a::measureCrossing(500, 0, 2000, 0, sea).needed());     // a pond on a long way
     a::BoatMemory m;
-    assert(m.sit(7, 100) == 0 && m.sit(7, 115) == 15 && m.sit(8, 116) == 0);
-    m.leave(8, 200);
+    assert(m.sit(7, 100, 0, 0) == 0 && m.sit(7, 115, 5, 0) == 15 && m.sit(8, 116, 10, 0) == 0);
+    m.leave(8, 200, 40, 0);
     assert(m.justLeft(8, 250) && !m.justLeft(7, 250) && !m.justLeft(8, 321));
-    assert(!m.justLeft(8, 5) && m.sit(8, 5) == 0);                  // the next map
+    assert(!m.justLeft(8, 5) && m.sit(8, 5, 0, 0) == 0);            // the next map
+    // Two boats side by side on a beach: it does not go back and forth between them.
+    a::BoatMemory beach;
+    beach.sit(1, 10, 0, 0);
+    beach.leave(1, 12, 1, 0);
+    beach.sit(2, 13, 4, 0);
+    beach.leave(2, 15, 4, 0);
+    assert(beach.justLeft(1, 16) && beach.justLeft(2, 16) && !beach.justLanded(16));
+    // Across the water: no boat at all for a while, also when it is asked again while it gets out.
+    a::BoatMemory ashore;
+    ashore.sit(1, 10, 0, 0);
+    ashore.leave(1, 60, 400, 0);
+    ashore.sit(1, 60.5, 400, 0);
+    ashore.leave(1, 60.5, 400, 0);
+    assert(ashore.justLanded(100) && !ashore.justLanded(181) && !ashore.justLanded(5));
+
+    // A row of polygons, deep water at 3: two areas, and one when it is a ford.
+    std::vector<unsigned int> areas;
+    unsigned int wet = 3;
+    auto walkable = [&](unsigned int p) { return p != wet; };
+    auto sides = [](unsigned int) { return 2u; };
+    auto next = [](unsigned int p, unsigned int side) { return side ? p + 1 : p - 1; };
+    dice::hfe::ai::walk::number(areas, 6, walkable, sides, next);
+    assert(areas[0] == areas[2] && areas[4] == areas[5] && areas[0] != areas[4]);
+    assert(areas[3] == dice::hfe::ai::walk::kNoArea);
+    wet = 99;
+    dice::hfe::ai::walk::number(areas, 6, walkable, sides, next);
+    assert(areas[0] == areas[5]);
     std::puts("water_rules OK");
 }

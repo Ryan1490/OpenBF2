@@ -4,6 +4,7 @@
 #define AI_AIDLL_AI_AIBOTBEHAVIOUR_WATERRULES_H
 
 #include <cmath>
+#include <map>
 
 namespace dice {
 namespace hfe {
@@ -47,8 +48,10 @@ const float kCrossingFactor = 5.0f;
 // How long a bot that just boarded stays in a boat that touches the ground: the driver may wait 30 s
 // for passengers (DepartureRules.h).
 const double kDepartureTime = 45.0;
-// A bot does not board the boat it left again for this long.
+// A bot does not board the boat it left again for this long, nor any other boat after a crossing.
 const double kLandedTime = 120.0;
+// A boat that carried a bot this far has taken it somewhere.
+const float kLandedMetres = 100.0f;
 
 struct Crossing
 {
@@ -83,33 +86,44 @@ Crossing measureCrossing(float x, float z, float goalX, float goalZ, Depth depth
 // more than they were set for are old.
 struct BoatMemory
 {
-    BoatMemory() : aboard(0xFFFFFFFFu), since(0.0), left(0xFFFFFFFFu), until(0.0) {}
+    BoatMemory() : aboard(0xFFFFFFFFu), since(0.0), fromX(0.0f), fromZ(0.0f), landed(0.0) {}
     unsigned int aboard;
     double since;
-    unsigned int left;
-    double until;
+    float fromX, fromZ;                     // where it boarded
+    double landed;                          // until when it takes no boat at all
+    std::map<unsigned int, double> left;    // the boats it left, and until when it does not go back
 
-    // Seconds the bot has been in this boat.
-    double sit(unsigned int boat, double now)
+    // Seconds the bot has been in this boat, which is at x, z.
+    double sit(unsigned int boat, double now, float x, float z)
     {
         if (aboard != boat || now < since)
         {
             aboard = boat;
             since = now;
+            fromX = x;
+            fromZ = z;
         }
         return now - since;
     }
     void walk() { aboard = 0xFFFFFFFFu; }
-    void leave(unsigned int boat, double now)
+    void leave(unsigned int boat, double now, float x, float z)
     {
-        left = boat;
-        until = now + kLandedTime;
+        left[boat] = now + kLandedTime;
+        const float dx = x - fromX, dz = z - fromZ;
+        if (aboard == boat && dx * dx + dz * dz >= kLandedMetres * kLandedMetres)
+            landed = now + kLandedTime;
         walk();
     }
     bool justLeft(unsigned int boat, double now) const
     {
-        return boat == left && now < until && until - now <= kLandedTime;
+        const std::map<unsigned int, double>::const_iterator it = left.find(boat);
+        return it != left.end() && holds(it->second, now);
     }
+    // It crossed and is ashore.
+    bool justLanded(double now) const { return holds(landed, now); }
+
+private:
+    static bool holds(double until, double now) { return now < until && until - now <= kLandedTime; }
 };
 
 } // namespace water

@@ -60,5 +60,9 @@ int main()
     assert(again.waits(1, 60, seen(3, 20.0f)));                             // got out and in again
     Departure map;
     assert(!map.waits(1, 900, seen(3, -1.0f)) && map.waits(1, 5, seen(3, 20.0f)));  // the next map
+    Departure clock;
+    for (double t = 0.0; t < 300.0; t += 0.5)
+        clock.waits(1, t, seen(3, 20.0f));
+    assert(clock.waited() == 10.0);                                         // not the drive after it
     std::puts("departure_rules OK");
 }
