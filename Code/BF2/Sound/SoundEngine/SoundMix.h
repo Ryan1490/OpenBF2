@@ -105,7 +105,7 @@ inline const PropertyDefault* propertyDefaults()
         { "listener-smooth",           1.0f  },
         { "spread-load",               1.0f  },
         { "source-width",              1.0f  },
-        { "min-voices",                128.0f },
+        { "min-voices",                192.0f },
         { "mix-dynamic",               1.0f  },
         { "mix-headroom",              6.0f  },
         { "mix-release",               0.5f  },

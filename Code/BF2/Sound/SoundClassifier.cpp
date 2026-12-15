@@ -443,6 +443,17 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
             category = soundmix::Explosion;             // a rocket's hit, kept in the material table
         else if (category == soundmix::Vehicle && soundmix::has(files, "weapons/gadgets/"))
             category = soundmix::Handling;              // the detonator of a C4
+        else if (weight(category) >= weight(soundmix::Weapon) && category != soundmix::Explosion)
+        {
+            // What a gun plays without being a shot: its empty cases, and what a vehicle drops or marks with.
+            if (soundmix::has(files, "shellcasing"))
+                category = soundmix::Impact;
+            else if (soundmix::has(files, "weapons/supply/") || soundmix::has(files, "tracedart"))
+            {
+                std::map<IObjectTemplate*, int>::const_iterator kind = m_kinds.find(find(from));
+                category = kind != m_kinds.end() ? kind->second : (int) soundmix::Vehicle;
+            }
+        }
     }
     if (category <= 0)
     {

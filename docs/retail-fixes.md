@@ -2051,7 +2051,7 @@ for the output limiter and the larger source pool, which are chosen when the Ope
 - **Retail:** A one-shot sound that loses its voice starts again from the top five ticks later, and a sound that waited
   for a voice can start up to two seconds late. Streamed sounds start on a single 46 ms buffer.
 - **OpenBF2:** It goes on where it would be by now (`resume-cut-sounds`); one that waited longer than
-  `late-sound-limit` seconds is dropped. At least `min-voices` voices, a priority and a limit of simultaneous copies per
+  `late-sound-limit` seconds is dropped. At least `min-voices` voices (192), a priority and a limit of simultaneous copies per
   category (`<category>-priority`, `<category>-max-instances`), four buffers queued at the start.
 - **Source:** `Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp`, `Code/BF2/Sound/SoundEngine/OpenALSample.cpp`,
   `Code/BF2/Sound/SoundEngine/OpenALProvider.cpp`
@@ -2073,6 +2073,7 @@ for the output limiter and the larger source pool, which are chosen when the Ope
   `tank`, `apc`, `antiair`, `jeep`, `boat`, else `vehicle`; from `vehicleHud.vehicleType`, then the vehicle category
   and type), material row 5500 gives `footstep` and `death`. Also `projectile`, `soldier`, `impact`, `voice`,
   `interface`, `ambience`, `other`. The file path only decides for sounds no object claims.
+  Two things a gun plays are not shots: its empty cases are `impact`, a supply drop or a target marker its vehicle.
 - **Keys:** `<category>-priority`, `-max-instances`, `-width`, `-gain`, `-range`, `-bass` (read when the files load),
   `-duck`, `-yield`; `sound-impact` scales gain, range, bass and duck together.
 - **One object:** `sound.setProperty "gain:<pattern>" 1.3`, `"range:<pattern>" 1.5`, `"<category>:<pattern>" 1`. The
