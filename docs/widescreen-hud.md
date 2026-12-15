@@ -26,13 +26,19 @@ projection. It does not alter the front-end menu or change archives.
 World-marker/high-DPI behavior is outside this scope and must be checked in the
 native visual acceptance pass.
 
-Two renderer changes apply in all mods:
+Three renderer changes apply in all mods:
 
 - `RenderView::setAdjustedFov` raises the wide-screen cap from 16:9 to 2560:1080.
   At 1920×1080 the result is unchanged; 2560×1080 keeps the requested vertical
   FOV instead of multiplying it by 0.75. Wider ratios still reduce it: at
   3840×1080 the multiplier becomes 2/3 instead of 1/2. The existing behavior at
   5:4 and taller ratios stays intact; the donor's optional `fov_scale` is not added.
+- `frustumHorizontalHalfAngle` (`Math/FrustumWidescreen.h`) keeps the culling frustum
+  valid under that cap. Retail takes `fov / 2 / aspect` as the horizontal half angle;
+  the free camera (FOV 1.4) reaches 95 degrees at 2560×1080 and 3440×1440, the frustum
+  corners swap sides and `QuadTreeCuller` rejects every vehicle and soldier. From 1.5
+  radians on, both copies of `setPerspective` use the projection's own angle,
+  `atan(tan(fov / 2) / aspect)`. Below it the retail value is unchanged.
 - `Terrain::drawWaterCell` skips cells once the current pass has filled its
   256-entry parameter buffer. It preserves queued entries without wrapping or
   writing beyond the buffer. Excess cells remain undrawn, so water can be missing
@@ -94,6 +100,9 @@ exercise the renderer, builder scripts, event traversal or gameplay.
 
 The existing MSVC x86 `Code/Tests/render_view_runtime.cmd` fixture checks adjusted
 FOV, including 2560:1080, 32:9 and the unchanged narrow-screen behavior.
+
+The MSVC target `bf2_frustum_widescreen_check` checks planes and corners of both frustum
+copies against the projection, from 4:3 to 32:9.
 
 ```sh
 cmake --preset linux-x64 -B out/build/hud-review -DBUILD_TESTING=ON

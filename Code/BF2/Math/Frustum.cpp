@@ -10,6 +10,7 @@
 #include "Frustum.h"
 #include "PortableX87.h"
 #include "FrustumPerspectiveArithmetic.h"
+#include "FrustumWidescreen.h"
 #include "../Core/Debug.h"
 
 #include <cfloat>
@@ -112,7 +113,8 @@ void Frustum::setPerspective(float fov, float aspect, float nearDist, float farD
     m_nearDist = nearDist;                                       // +0x1DC
     m_type = 0;                                                  // +0x1E4
     m_farDist = farDist;                                         // +0x1E0
-    const float halfFovA = halfFov / aspect;
+    // [CHOSEN, not recovered] Keep the frustum open past 16:9 (docs/widescreen-hud.md).
+    const float halfFovA = frustumHorizontalHalfAngle(halfFov / aspect, halfFov, aspect);
 #endif
 #if DEDICATED && !defined(_MSC_VER)
     const float sinA = bf2x87::libSinfStored(halfFovA); // ELF calls 00494300 / 083B0E4E

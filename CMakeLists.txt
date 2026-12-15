@@ -2804,6 +2804,33 @@ if(BUILD_TESTING)
     add_test(NAME bf2_hud_widescreen_check COMMAND bf2_hud_widescreen_check)
 endif()
 
+# [TEMP] Issue #33: culling frustum past the 16:9 cap, engine and renderer copies, content-free.
+if(MSVC)
+    add_executable(bf2_frustum_widescreen_check EXCLUDE_FROM_ALL
+        Code/Tests/frustum_widescreen.cpp
+        "${BF2_ROOT}/Math/Frustum.cpp"
+        "${BF2_ROOT}/Math/Intersect.cpp"
+        "${BF2_ROOT}/Math/LocalBoundingBox.cpp"
+        "${BF2_ROOT}/Math/Mat4.cpp"
+        "${BF2_ROOT}/Math/Mat4Inverse.cpp"
+        "${BF2_ROOT}/Math/Plane3.cpp"
+        "${BF2_ROOT}/Math/Quat.cpp"
+        "${BF2_ROOT}/Math/Vec3.cpp"
+        "${BF2_ROOT}/IO/Stream/BoundingBox.cpp"
+        "${BF2_ROOT}/Core/Debug.cpp"
+        "${BF2_ROOT}/Core/Globals.cpp"
+        "${BF2_ROOT}/Core/StringUtil.cpp")
+    bf2_configure_cpp_target(bf2_frustum_widescreen_check)
+    bf2_set_platform_compat(bf2_frustum_widescreen_check)
+    bf2_set_image(bf2_frustum_widescreen_check 0)
+    target_compile_options(bf2_frustum_widescreen_check PRIVATE /Gy)
+    target_link_options(bf2_frustum_widescreen_check PRIVATE /OPT:REF)
+    target_link_libraries(bf2_frustum_widescreen_check PRIVATE user32)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_frustum_widescreen_check COMMAND bf2_frustum_widescreen_check)
+    endif()
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Content-free display-mode and HiDPI UI-factor policy checks.
 add_executable(bf2_display_mode_policy_check EXCLUDE_FROM_ALL Code/Tests/display_mode_policy.cpp)
 bf2_configure_cpp_target(bf2_display_mode_policy_check)
