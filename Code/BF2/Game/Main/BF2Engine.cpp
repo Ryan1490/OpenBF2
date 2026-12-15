@@ -3,6 +3,7 @@
 // Coordinates startup, the frame loop and shutdown. Preserve the explicit retail Debug line numbers.
 
 #include "BF2Engine.h"
+#include "../../Core/FrameClock.h" // [CHOSEN] BF2_FRAME_LOG (measurement)
 #include "ModRestartPolicy.h"
 #if defined(_WIN32)
 #include <windows.h>
@@ -2429,6 +2430,7 @@ bool BF2Engine::mainLoop()
         if (!simRateZero)
         {
             g_system->restoreFPUExceptions();                       //  (vtbl+0x30) - a 1-byte ret in every image
+            frameclock::Scope clock(frameclock::Tick);              // [CHOSEN] measurement, off by default
             if (!game->update(ticks, 1.0f / 30.0f))                 // dt = 0x3D088889
                 shutdownGame(true);                                //  on a failed update
         }
@@ -2456,6 +2458,7 @@ bool BF2Engine::mainLoop()
     // Advance the world only outside movies, with a game and nonzero simulation rate.
     if (!isMoviePlaying() && game && !simRateZero)                  //  / 0x813758A; BF2.exe adds the movie gate
     {
+        frameclock::Scope clock(frameclock::FrameObjects);          // [CHOSEN] measurement
         world::objectManager->updateObjectsInGrid();                //  vcall +0xA4, no args
 
         // The ragdoll step. The guard IS the singleton pointer - AnimModule::init creates it lazily,
@@ -2531,6 +2534,7 @@ bool BF2Engine::mainLoop()
         bf2Render->beforeFrame();                                   // vslot +0x1C, 0x4530A0
         rendered = true;
         // ..0x40D3D7: the demo's +0x08 recorder and the widened frame time, then +0x18.
+        frameclock::Scope clock(frameclock::Render);                // [CHOSEN] measurement
         bf2Render->render(frameTime, demo->recorder());             // vslot +0x18, 0x453270 [FRONTIER] body
         if (game)
             frameInterpolator->postRender();
@@ -2600,6 +2604,7 @@ bool BF2Engine::mainLoop()
 
 
     memory::nextVisualFrame();                                      // the visual arena
+    frameclock::frame(ticks);                                       // [CHOSEN] measurement, off by default
 
     if (demo->endMainLoop(bf2Render, quitNextFrameFlag))
         quitNextFrameFlag = true;                                  // this frame requested quit

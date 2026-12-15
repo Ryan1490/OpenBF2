@@ -6,6 +6,7 @@
 #include "../../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #endif
 #include "GameServer.h"
+#include "../../Core/FrameClock.h"
 #include "VoipServerConnection.h"
 #include "ClientInfo.h"                    // handleDataBlock parses a block-id-1 payload into one
 #include "../Persistence/AntiHacks.h"      // handleClientInfo's ranked name-hash record
@@ -2552,6 +2553,7 @@ bool GameServer::update(int steps, float dt)
     // Its identity remains unread.
     if (!isRecordingDemo())
     {
+        frameclock::Scope clock(frameclock::Network);           // [CHOSEN] measurement
         updateStateMasks();
         const float elapsed = getDeltaTime();
         updateConnections(elapsed);
@@ -2669,7 +2671,9 @@ int vtxSum=0;
 
 bool GameServer::simulateFrame(float dt)
 {
+    { frameclock::Scope clock(frameclock::Logic);               // [CHOSEN] measurement, off by default
     gameLogic->update(dt);                                      // +0x20
+    }
     if (gameLogic->getGameStatus() == 1)                        // +0x158: playing
     {
 #if DEDICATED && !defined(_MSC_VER)
@@ -2677,6 +2681,7 @@ bool GameServer::simulateFrame(float dt)
         if (instance && instance->isBotsGame())
             instance->update(static_cast<double>(dt));
 #else
+        frameclock::Scope clock(frameclock::Bots);              // [CHOSEN] measurement
         if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())
             ai::aiInstance()->update(static_cast<double>(dt));
 #endif
@@ -2686,19 +2691,29 @@ bool GameServer::simulateFrame(float dt)
     if (!isDedicated())
         static_cast<HudInformationLayer*>(g_hudInformationLayer)->update(dt);
 #endif
+    { frameclock::Scope clock(frameclock::Events);              // [CHOSEN] measurement
     eventManager->processEvents(dt);                            // +0x20
+    }
+    { frameclock::Scope clock(frameclock::Players);             // [CHOSEN] measurement
     simulatePlayersUpdate(dt);
+    }
     if (gameLogic->getGameStatus() != 4)
     {
         updateTriggerManager(dt);
         updateTriggerableManager(dt);
+        { frameclock::Scope clock(frameclock::Objects);         // [CHOSEN] measurement
         world::objectManager->updateObjects(dt, static_cast<world::UpdateFreqencyType>(0), 3);
+        }
+        { frameclock::Scope clock(frameclock::Physics);         // [CHOSEN] measurement
         simulatePlayersPhysics(dt);
         world::physicsNodeManager->update(dt, 0, 0);
+        }
         world::responsePhysicsManager->resetCachedCollisionObjects();
+        { frameclock::Scope clock(frameclock::Collision);       // [CHOSEN] measurement
         updateWorldCollision(dt);
         world::responsePhysicsManager->resetCachedCollisionObjects();
         simulatePlayersCollisions(dt);
+        }
         world::physicsNodeManager->postFrameUpdate();
         world::responsePhysicsManager->postFrameUpdate();
         updatePortals(dt);
