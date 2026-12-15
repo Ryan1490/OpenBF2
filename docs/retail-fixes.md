@@ -2168,6 +2168,18 @@ for the output limiter and the larger source pool, which are chosen when the Ope
 - **Compatibility** Client only, nothing on the network. Retail reports the commands as unknown.
   The arc ignores drag. Test `Code/Tests/approach_timing.cpp`.
 
+### Streamed recordings are decoded once
+
+Retail opens a decoder for every voice that plays an `.ogg`, and keeps the codebooks in a cache its patched libvorbis
+offers. This reconstruction uses the upstream library without that cache, so each start parsed the headers again and
+each voice decoded the same recording for itself. `SoundFile::readPcm` decodes a streamed file as far as some voice has
+come and shares the result: later voices copy it. A file of more than 30 seconds keeps a decoder per voice; the others
+share 128 MiB, and a file that nothing has read for five seconds gives its part back when the room is needed.
+`shared-streams 0` restores a decoder per voice. The EAX block of a voice is only sent when it changed.
+
+Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four short recordings starting per update,
+3.2 to 2.3 ms without them. An explosion rendered both ways is identical (correlation 1.0000, same level).
+
 ### Obstruction rays are shared
 
 - **Retail** Every sound casts up to three rays against the world for its first answer and keeps it

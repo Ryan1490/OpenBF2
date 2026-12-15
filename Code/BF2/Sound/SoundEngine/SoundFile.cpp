@@ -84,7 +84,8 @@ SoundFile::SoundFile(const std::string& name)
     : m_oggLoopInfo(0), m_failCount(0), m_name(name), m_loaded(false), m_refCount(0), m_usageCount(0),
       m_type(0), m_numSamples(0), m_blockAlign(0), m_loopStart(0), m_loopEnd(-1), m_loadedBytes(0),
       m_bufferIntro(0), m_bufferLoop(0), m_bufferOutro(0), m_qualityMask(0), m_flags2(0),
-      m_category(soundmix::classify(name)), m_roles(0), m_plainNoted(false), m_loopUser(false), m_bufferSub(0)
+      m_category(soundmix::classify(name)), m_roles(0), m_plainNoted(false), m_loopUser(false), m_bufferSub(0),
+      m_pcmDecoder(0), m_pcmWhole(false), m_pcmUsed(0)
 {
     m_format.formatTag = 0; m_format.data = 0; m_format.dataBytes = 0; m_format.samplesPerSecond = 0;
     m_format.bitsPerSample = 0; m_format.channels = 0; m_format.numSamples = 0; m_format.blockAlign = 0;
@@ -506,6 +507,99 @@ void SoundFile::buildSubLayer(const short* pcm, int frames)
     checkOpenALError(m_name.c_str());
 }
 
+// [CHOSEN, not recovered] docs/retail-fixes.md: streamed recordings are decoded once.
+namespace {
+size_t s_pcmBytes = 0;
+const size_t kPcmBudget = 128u << 20;
+}
+
+bool SoundFile::sharesPcm()
+{
+    if (!soundmix::enabled(soundmix::SharedStreams) || m_type != 2 || !m_format.data || m_blockAlign <= 0
+        || m_numSamples <= 0 || m_numSamples > 30 * m_format.samplesPerSecond)
+        return false;
+    const int now = g_soundEngineInstance->m_frame;
+    if (m_pcm.capacity())
+    {
+        m_pcmUsed = now;
+        return true;
+    }
+    const size_t wanted = (size_t) m_numSamples * (size_t) m_blockAlign;
+    while (s_pcmBytes + wanted > kPcmBudget)
+    {
+        // The one left alone for longest; a voice reads its file several times a second.
+        SoundFile* oldest = 0;
+        std::vector<SoundFile*>& files = g_soundEngineInstance->m_soundFiles;
+        for (size_t i = 0; i < files.size(); ++i)
+            if (files[i] && files[i]->m_pcm.capacity() && now - files[i]->m_pcmUsed > 5 * g_framesPerSecond
+                && (!oldest || files[i]->m_pcmUsed < oldest->m_pcmUsed))
+                oldest = files[i];
+        if (!oldest)
+            return false;
+        oldest->dropPcm();
+    }
+    m_pcm.reserve(wanted);
+    s_pcmBytes += m_pcm.capacity();
+    m_pcmUsed = now;
+    return true;
+}
+
+long SoundFile::readPcm(char* out, int bytes, int* frame)
+{
+    m_pcmUsed = g_soundEngineInstance->m_frame;
+    const size_t from = (size_t) *frame * (size_t) m_blockAlign;
+    while (!m_pcmWhole && m_pcm.size() < from + (size_t) bytes)
+    {
+        if (!m_pcmDecoder)
+        {
+            m_pcmDecoder = createMemoryFile();
+            ov_callbacks callbacks = { oggRead, oggSeek, oggClose, oggTell };
+            const int err = ov_open_callbacks(m_pcmDecoder, &m_pcmDecoder->vf, 0, 0, callbacks);
+            if (err)
+            {
+                destroyMemoryFile(&m_pcmDecoder->vf);
+                m_pcmDecoder = 0;
+                return err;
+            }
+        }
+        char block[4096];
+        int bitstream = 0;
+        const long r = ov_read(&m_pcmDecoder->vf, block, sizeof(block), 0, 2, 1, &bitstream);
+        if (r < 0)
+            return r;
+        const size_t before = m_pcm.capacity();
+        m_pcm.insert(m_pcm.end(), block, block + r);
+        s_pcmBytes += m_pcm.capacity() - before;
+        if (r == 0)
+        {
+            m_pcmWhole = true;
+            ov_clear(&m_pcmDecoder->vf);
+            destroyMemoryFile(&m_pcmDecoder->vf);
+            m_pcmDecoder = 0;
+        }
+    }
+    if (from >= m_pcm.size())
+        return 0;
+    const size_t left = m_pcm.size() - from;
+    const int got = left < (size_t) bytes ? (int) left : bytes;
+    std::memcpy(out, &m_pcm[from], (size_t) got);
+    *frame += got / m_blockAlign;
+    return got;
+}
+
+void SoundFile::dropPcm()
+{
+    if (m_pcmDecoder)
+    {
+        ov_clear(&m_pcmDecoder->vf);
+        destroyMemoryFile(&m_pcmDecoder->vf);
+        m_pcmDecoder = 0;
+    }
+    s_pcmBytes -= m_pcm.capacity();
+    std::vector<char>().swap(m_pcm);
+    m_pcmWhole = false;
+}
+
 void SoundFile::releaseBuffers()
 {
     if (m_bufferSub) { al_DeleteBuffers(1, &m_bufferSub); --g_alBufferCount; }
@@ -530,6 +624,7 @@ void SoundFile::releaseBuffers()
 // BF2Audio.dll 0x1001AAA0.
 void SoundFile::unload()
 {
+    dropPcm();                          // [CHOSEN, not recovered] its decoder reads m_format.data
     if (m_format.data && m_type == 2)
         g_streamedBytes -= m_format.dataBytes;
     renddx9abi::engineFree(m_format.data);

@@ -62,6 +62,8 @@ public:
     bool                m_stopped;          // +0x34 stop() was called
     float               m_obstruction;      // +0x38 slew-limited evaluator answer
     EAXBUFFERPROPERTIES m_eax;              // +0x3C sent whole every update when EAX is up
+    EAXBUFFERPROPERTIES m_eaxSent;          // [CHOSEN, not recovered] ... unless the source has it
+    bool                m_eaxKnown;
     ALuint              m_subSource;        // [CHOSEN, not recovered] the low layer's own voice
 };
 
@@ -114,6 +116,9 @@ public:
     ALuint          m_buffers[4];   // +0x88 from the streaming pool
     int             m_loopsLeft;    // +0x98 INT_MAX when the loop count is 0
     int             m_bufferIndex;  // +0x9C how many of the four have been queued so far
+    // [CHOSEN, not recovered] docs/retail-fixes.md: streamed recordings are decoded once.
+    bool            m_shared;       // reads the file's PCM at m_frame, without a decoder of its own
+    int             m_frame;
 };
 
 // The TU's free functions and pools
@@ -137,10 +142,11 @@ void   purgeLoopInfoCache();
 // The streaming helpers, shared with Music.cpp's thread. See the .cpp for the argument contract.
 bool streamStart(OggVorbis_File** vf, SoundFile* file, char* buffer, int* loopsLeft,
                  int seekSample, ALuint source, ALuint alBuffer, bool report);
+// [CHOSEN, not recovered] With `frame`, the file's shared PCM is read there instead of `vf`.
 bool bufferData(OggVorbis_File* vf, SoundFile* file, char* buffer, int* loopsLeft,
-                ALuint alBuffer, bool report);
+                ALuint alBuffer, bool report, int* frame = 0);
 bool updateSourceBuffers(OggVorbis_File* vf, SoundFile* file, char* buffer, int* loopsLeft,
-                         ALuint source, ALuint newBuffer, bool report);
+                         ALuint source, ALuint newBuffer, bool report, int* frame = 0);
 
 // Pool statistics and the configured voice limit.
 extern int g_streamingBufferBytes;

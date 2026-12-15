@@ -91,6 +91,16 @@ public:
     bool               m_loopUser;  // a looping template uses this file: keep short loop blocks
     std::vector<short> m_loopPcm;   // the loop block, for the per-shot variation
     ALuint             m_bufferSub; // the generated low layer of an explosion
+
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "streamed recordings are decoded once": the part
+    // of a streamed file that some voice has reached already, shared by all of them.
+    bool sharesPcm();                                   // whether a starting voice may use it
+    long readPcm(char* out, int bytes, int* frame);     // ov_read's contract, at the caller's frame
+    void dropPcm();
+    std::vector<char>  m_pcm;
+    MemoryFile*        m_pcmDecoder;                    // stands at the end of m_pcm, 0 when closed
+    bool               m_pcmWhole;
+    int                m_pcmUsed;                       // engine frame of the last read
 };
 
 // libvorbis' OV_* codes by name, "unknown" otherwise.

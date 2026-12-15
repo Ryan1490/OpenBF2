@@ -218,7 +218,8 @@ void purgeLoopInfoCache()
 // "StreamingHelper::bufferData". Decode one chunk (8 KB stereo, 4 KB mono,
 // halved below 25 kHz and quartered below 12 kHz), looping back to the start when the stream ends
 // and a loop is left; upload it to `alBuffer`. False when nothing was decoded or the file failed.
-bool bufferData(OggVorbis_File* vf, SoundFile* file, char* buffer, int* loopsLeft, ALuint alBuffer, bool report)
+bool bufferData(OggVorbis_File* vf, SoundFile* file, char* buffer, int* loopsLeft, ALuint alBuffer, bool report,
+                int* frame)
 {
     int chunk = file->m_format.channels != 2 ? 4096 : 0x2000;
     const unsigned int rate = (unsigned int) file->m_format.samplesPerSecond;
@@ -232,7 +233,8 @@ bool bufferData(OggVorbis_File* vf, SoundFile* file, char* buffer, int* loopsLef
     int bitstream = 0;
     for (;;)
     {
-        const long r = ov_read(vf, buffer + got, chunk - got, 0, 2, 1, &bitstream);
+        const long r = frame ? file->readPcm(buffer + got, chunk - got, frame)
+                             : ov_read(vf, buffer + got, chunk - got, 0, 2, 1, &bitstream);
         if (r > 0)
         {
             got += (int) r;
@@ -241,7 +243,10 @@ bool bufferData(OggVorbis_File* vf, SoundFile* file, char* buffer, int* loopsLef
         {
             if (--*loopsLeft <= 0)
                 break;
-            ov_pcm_seek(vf, 0);
+            if (frame)
+                *frame = 0;
+            else
+                ov_pcm_seek(vf, 0);
         }
         else
         {
@@ -267,7 +272,7 @@ bool bufferData(OggVorbis_File* vf, SoundFile* file, char* buffer, int* loopsLef
 // four starts) or recycle up to two processed ones; then, if the source ran dry and stopped while
 // buffers are queued, restart it. Answers whether a NEW buffer was queued.
 bool updateSourceBuffers(OggVorbis_File* vf, SoundFile* file, char* buffer, int* loopsLeft,
-                         ALuint source, ALuint newBuffer, bool report)
+                         ALuint source, ALuint newBuffer, bool report, int* frame)
 {
     if (*loopsLeft <= 0)
         return false;
@@ -277,7 +282,7 @@ bool updateSourceBuffers(OggVorbis_File* vf, SoundFile* file, char* buffer, int*
     {
         b = newBuffer;
         queuedNew = true;
-        if (bufferData(vf, file, buffer, loopsLeft, newBuffer, report))
+        if (bufferData(vf, file, buffer, loopsLeft, newBuffer, report, frame))
         {
             al_SourceQueueBuffers(source, 1, &b);
             if (report)
@@ -295,7 +300,7 @@ bool updateSourceBuffers(OggVorbis_File* vf, SoundFile* file, char* buffer, int*
             al_SourceUnqueueBuffers(source, 1, &b);
             if (report)
                 checkOpenALError("SoundFileOgg::updateSourceBuffers::unqueue");
-            if (!bufferData(vf, file, buffer, loopsLeft, b, report))
+            if (!bufferData(vf, file, buffer, loopsLeft, b, report, frame))
                 break;
             al_SourceQueueBuffers(source, 1, &b);
             if (report)
@@ -368,7 +373,8 @@ bool streamStart(OggVorbis_File** vfHolder, SoundFile* file, char* buffer, int* 
         // the codebook/seek-table cache handed to its patched libvorbis; see the header block.)
     }
     al_Sourcei(source, AL_LOOPING, 0);
-    if (!opened && seekSample != -1)
+    // [CHOSEN, not recovered] A first start inside the file, which retail never asks for.
+    if ((!opened && seekSample != -1) || (seekSample > 0 && seekSample < file->m_loopEnd))
         ov_pcm_seek(*vfHolder, seekSample);
     if (!bufferData(*vfHolder, file, buffer, loopsLeft, alBuffer, report))
         return false;
@@ -383,7 +389,8 @@ bool streamStart(OggVorbis_File** vfHolder, SoundFile* file, char* buffer, int* 
 // The EAX block's defaults are Creative's (occlusion LF ratio 0.25, room ratio
 // 1.5, direct ratio 1, exclusion LF ratio 1, air absorption 1, flags directhf|room|roomhf auto).
 OpenALSample::OpenALSample(const Vec3* position)
-    : m_streaming(false), m_source(0), m_stopped(false), m_obstruction(0.0f), m_subSource(0)
+    : m_streaming(false), m_source(0), m_stopped(false), m_obstruction(0.0f), m_subSource(0),
+      m_eaxKnown(false)
 {
     if (position)
         m_position = *position;
@@ -630,6 +637,7 @@ int OpenALSample::start(int startSample, int loops)
     m_source = acquireSource();
     if (!m_source)
         return 1;
+    m_eaxKnown = false;                 // the source comes from another voice
     al_Sourcef(m_source, AL_PITCH, 1.0f);
     al_Sourcef(m_source, AL_GAIN, 0.0f);
     al_Sourcei(m_source, AL_LOOPING, 0);
@@ -892,8 +900,12 @@ void OpenALSample::update(int steps)
 #endif
     if (g_soundEngineInstance->getInteractiveMode())
         applyDistanceAndCone();
-    if (g_eaxAvailable)
+    if (g_eaxAvailable && !(m_eaxKnown && !std::memcmp(&m_eax, &m_eaxSent, sizeof(m_eax))))
+    {
         eax_Set(&g_eaxBufferGuid, EAX_ALLPARAMETERS, m_source, &m_eax, sizeof(EAXBUFFERPROPERTIES));
+        m_eaxSent  = m_eax;
+        m_eaxKnown = true;
+    }
     checkOpenALError("OpenALSample::update");
 }
 
@@ -1244,7 +1256,7 @@ bool StaticSample::endLoop()
 // StreamingSample
 
 StreamingSample::StreamingSample(const Vec3* position)
-    : OpenALSample(position), m_vorbisFile(0), m_loopsLeft(0), m_bufferIndex(0)
+    : OpenALSample(position), m_vorbisFile(0), m_loopsLeft(0), m_bufferIndex(0), m_shared(false), m_frame(0)
 {
     m_buffers[0] = m_buffers[1] = m_buffers[2] = m_buffers[3] = 0;
     m_streaming = true;
@@ -1277,7 +1289,22 @@ bool StreamingSample::startBuffers(int startSample, int loops)
     for (int i = 0; i < 4; ++i)
         m_buffers[i] = allocateStreamingBuffer();
     m_bufferIndex = 0;
-    if (streamStart(&m_vorbisFile, getSoundFile(), s_streamBuffer, &m_loopsLeft, startSample,
+    SoundFile* const file = getSoundFile();
+    const bool again = m_shared || m_vorbisFile;
+    m_shared = !m_vorbisFile && file->sharesPcm();
+    if (m_shared)
+    {
+        // As streamStart: a voice that starts over seeks, a new one only inside the file.
+        m_frame = startSample > 0 && (again || startSample < file->m_loopEnd) ? startSample : 0;
+        al_Sourcei(m_source, AL_LOOPING, 0);
+        if (bufferData(0, file, s_streamBuffer, &m_loopsLeft, m_buffers[0], true, &m_frame))
+        {
+            al_SourceQueueBuffers(m_source, 1, &m_buffers[0]);
+            checkOpenALError("StreamingSample::startBuffers");
+            ++m_bufferIndex;
+        }
+    }
+    else if (streamStart(&m_vorbisFile, getSoundFile(), s_streamBuffer, &m_loopsLeft, startSample,
                     m_source, m_buffers[m_bufferIndex], true))
         ++m_bufferIndex;
     // [CHOSEN, not recovered] Sound rework: retail starts on one buffer of 46 ms and adds one per
@@ -1294,7 +1321,7 @@ int StreamingSample::updateBuffers()
 {
     const ALuint next = m_bufferIndex < 4 ? m_buffers[m_bufferIndex] : 0;
     const bool queuedNew = updateSourceBuffers(m_vorbisFile, getSoundFile(), s_streamBuffer, &m_loopsLeft,
-                                               m_source, next, true);
+                                               m_source, next, true, m_shared ? &m_frame : 0);
     if (queuedNew)
         ++m_bufferIndex;
     return queuedNew;
