@@ -1,0 +1,52 @@
+// [CHOSEN, not recovered] Measurement only, off unless BF2_FRAME_LOG is set: where the main thread
+// spends a frame. Every two seconds FrameTime.log gets one line for the frames that carried a
+// 30 Hz simulation step and one for those that did not - the difference between the two is the
+// hitch a player feels. Stages may nest (Sound runs inside Tick).
+
+#ifndef CORE_FRAMECLOCK_H
+#define CORE_FRAMECLOCK_H
+
+#include <chrono>
+
+namespace dice {
+namespace hfe {
+namespace frameclock {
+
+enum Stage
+{
+    Tick, Logic, Bots, Events, Players, Objects, Physics, Collision, Network, Sound, FrameObjects, Render,
+    StageCount
+};
+
+bool armed();
+void add(Stage stage, double ms);
+void frame(int ticks);              // the end of a main-loop frame
+
+class Scope
+{
+public:
+    explicit Scope(Stage stage) : m_stage(stage), m_armed(armed())
+    {
+        if (m_armed)
+            m_start = std::chrono::steady_clock::now();
+    }
+    ~Scope()
+    {
+        if (m_armed)
+            add(m_stage, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_start).count());
+    }
+
+private:
+    Scope(const Scope&);
+    Scope& operator=(const Scope&);
+
+    Stage m_stage;
+    bool  m_armed;
+    std::chrono::steady_clock::time_point m_start;
+};
+
+} // namespace frameclock
+} // namespace hfe
+} // namespace dice
+
+#endif // CORE_FRAMECLOCK_H
