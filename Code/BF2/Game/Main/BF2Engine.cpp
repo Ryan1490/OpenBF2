@@ -2525,6 +2525,7 @@ bool BF2Engine::mainLoop()
                                game->getSimulationRate());          // Demo::visualUpdate. The third
                                                                     //   argument moves as a plain dword with no
                                                                     //   conversion: it is already a float.
+            refreshSoundListener();                                 // [CHOSEN, not recovered] sound rework
         }
         // BF2.exe 0x40D3B5: `mov ecx, [esi+18h]; mov eax, [ecx]; call [eax+1Ch]` on this->bf2Render.
         bf2Render->beforeFrame();                                   // vslot +0x1C, 0x4530A0

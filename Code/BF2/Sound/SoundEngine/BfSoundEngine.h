@@ -68,7 +68,9 @@ public:
         AllowAnySystemOpenAL,           // 0      allow-any-system-openal
         EnableCulling,                  // 1.0    enable-culling
         MinFreeSources,                 // 4.0    min-free-sources
-        Count
+        RetailCount,
+        // [CHOSEN, not recovered] The rework's properties (SoundMix.h) follow the recovered table.
+        Count = RetailCount + 24 + 10 * 3
     };
 
     SoundProperties();
@@ -213,6 +215,13 @@ private:
     void  updateBalance();
     void  updateTinnitus();
     void  updateListener();
+    // [CHOSEN, not recovered] Sound rework (docs/retail-fixes.md).
+    void  updateListenerFrame();
+    void  refreshPlacement();                   // update(0): a rendered frame between two ticks
+    void  updateMix();
+    void  noteExplosion(Sample* s);
+    bool  limitInstances(Sample* s);
+    void  writeSoundLog();
     void  updateStats();
     void  updateSamples(int steps);
     void  startDelayed();
@@ -272,6 +281,13 @@ public:
     int                         m_lastQuality;          // +0x200 initialize's first argument
     bool                        m_underwater;           // +0x204
     float                       m_underwaterOcclusion;  // +0x208
+    // [CHOSEN, not recovered] Sound rework state, behind the recovered layout.
+    float                       m_mixDuck;              // dB currently taken from the other sounds
+    float                       m_mixShock;             // 0..1, dulling after a close explosion
+    int                         m_mixFrame;             // engine frame of the last updateMix
+    int                         m_logFrame;
+    int                         m_shotLoops;            // loops started with per-shot variation
+    int                         m_plainLoops;           // random loops that kept the recovered path
 };
 
 // The singletons and constants the TU owns

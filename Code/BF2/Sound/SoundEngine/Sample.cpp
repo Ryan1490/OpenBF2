@@ -4,6 +4,7 @@
 #include "Sound.h"
 #include "SoundFile.h"
 #include "BfSoundEngine.h"
+#include "SoundMix.h"
 
 namespace dice {
 namespace hfe {
@@ -14,7 +15,7 @@ int g_sampleCount = 0;      // ds:10048DC4
 Sample::Sample()
     : m_sound(0), m_startFrame(0), m_readyFrame(0), m_priority(0.0f),
       m_pitchSeed(0), m_volumeSeed(0), m_index(0), m_started(false), m_pending(false),
-      m_progress(0.0f)
+      m_progress(0.0f), m_resumeAt(-1)
 {
     ++g_sampleCount;
 }
@@ -54,6 +55,19 @@ int Sample::getLengthFrames() const
 SoundFile* Sample::getSoundFile() const
 {
     return m_sound->getTemplateImpl()->getSoundFile(m_index);
+}
+
+// [CHOSEN, not recovered] Sound rework (docs/retail-fixes.md).
+int Sample::category() const
+{
+    const SoundFile* file = getSoundFile();
+    return file ? file->m_category : (int) soundmix::Other;
+}
+
+float Sample::rangeScale() const
+{
+    return soundmix::enabled(soundmix::ExplosionRange) && category() == soundmix::Explosion
+         ? soundmix::value(soundmix::ExplosionRange) : 1.0f;
 }
 
 // `blockStart` is the sample position of the block the voice is currently in

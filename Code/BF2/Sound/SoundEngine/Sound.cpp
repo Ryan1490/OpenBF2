@@ -108,6 +108,8 @@ void SoundTemplate::setFilenames(const char** names, int count)
                 if (i < m_maxSamples[2]) file->m_qualityMask |= 4;
                 if (getFlags())
                     file->m_flags2 |= 1;
+                if (!m_loopCount)
+                    file->m_loopUser = true;    // [CHOSEN, not recovered] sound rework
             }
             else
             {
@@ -133,6 +135,16 @@ void SoundTemplate::setVolume(float v)
 {
     m_volume = clamp01(v);
     recomputeDistances();
+}
+
+// The loop count, and [CHOSEN, not recovered] the mark the sound rework keeps short loops by.
+void SoundTemplate::setLoopCount(unsigned int n)
+{
+    m_loopCount = (int) n;
+    if (!n)
+        for (unsigned int i = 0; i < m_files.size(); ++i)
+            if (m_files[i])
+                m_files[i]->m_loopUser = true;
 }
 
 // A null point array does not delete the old evaluator - it drops the pointer.

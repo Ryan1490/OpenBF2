@@ -10,6 +10,7 @@
 #include "../../Platform/X87Compat.h"
 #include "OpenALSample.h"
 #include "BfSoundEngine.h"
+#include "SoundMix.h"
 #include "SoundTrace.h"
 
 #include "../../../RendDX9Abi/BfMemory.h"
@@ -82,7 +83,8 @@ const char* ovErrorString(int code)
 SoundFile::SoundFile(const std::string& name)
     : m_oggLoopInfo(0), m_failCount(0), m_name(name), m_loaded(false), m_refCount(0), m_usageCount(0),
       m_type(0), m_numSamples(0), m_blockAlign(0), m_loopStart(0), m_loopEnd(-1), m_loadedBytes(0),
-      m_bufferIntro(0), m_bufferLoop(0), m_bufferOutro(0), m_qualityMask(0), m_flags2(0)
+      m_bufferIntro(0), m_bufferLoop(0), m_bufferOutro(0), m_qualityMask(0), m_flags2(0),
+      m_category(soundmix::classify(name)), m_loopUser(false), m_bufferSub(0)
 {
     m_format.formatTag = 0; m_format.data = 0; m_format.dataBytes = 0; m_format.samplesPerSecond = 0;
     m_format.bitsPerSample = 0; m_format.channels = 0; m_format.numSamples = 0; m_format.blockAlign = 0;
@@ -386,7 +388,34 @@ bool SoundFile::loadOgg(int* loopStart, int* loopEnd)
 bool SoundFile::upload()
 {
     if (m_type == 2)
+    {
+        // [CHOSEN, not recovered] The low layer of a streamed explosion: decode its first second once.
+        if (m_category == soundmix::Explosion && soundmix::enabled(soundmix::ExplosionSub))
+        {
+            MemoryFile* mem = createMemoryFile();
+            ov_callbacks callbacks = { oggRead, oggSeek, oggClose, oggTell };
+            if (ov_open_callbacks(mem, &mem->vf, 0, 0, callbacks) == 0)
+            {
+                const int channels = m_format.channels;
+                const int wanted   = (int) (m_format.samplesPerSecond * 1.1f);
+                std::vector<short> pcm((size_t) (wanted * channels));
+                int got = 0, bitstream = 0;
+                const int bytes = (int) (pcm.size() * sizeof(short));
+                while (got < bytes)
+                {
+                    const long r = ov_read(&mem->vf, reinterpret_cast<char*>(&pcm[0]) + got, bytes - got,
+                                           0, 2, 1, &bitstream);
+                    if (r <= 0)
+                        break;
+                    got += (int) r;
+                }
+                ov_clear(&mem->vf);
+                buildSubLayer(&pcm[0], got / (2 * channels));
+            }
+            destroyMemoryFile(&mem->vf);
+        }
         return true;
+    }
     const int   rate     = m_format.samplesPerSecond;
     char* const data     = m_format.data;
     const int   bpf      = m_blockAlign;
@@ -435,13 +464,39 @@ bool SoundFile::upload()
         m_loadedBytes += outroBytes;
     }
     g_loadedSampleBytes += m_loadedBytes;
+    // [CHOSEN, not recovered] Sound rework: a short loop without an intro keeps its PCM.
+    if (m_loopUser && introEnd == 0 && m_loopEnd > 64 && (double) m_loopEnd / rate <= 2.6
+        && (bpf == 2 || bpf == 4))
+        m_loopPcm.assign(reinterpret_cast<const short*>(data),
+                         reinterpret_cast<const short*>(data) + m_loopEnd * (bpf / 2));
+    if (m_category == soundmix::Explosion && soundmix::enabled(soundmix::ExplosionSub) && (bpf == 2 || bpf == 4))
+        buildSubLayer(reinterpret_cast<const short*>(data), m_format.numSamples);
     renddx9abi::engineFree(m_format.data);
     m_format.data = 0;
     return true;
 }
 
+// [CHOSEN, not recovered] Sound rework. A layer recorded to be heard from far away gets no thump.
+void SoundFile::buildSubLayer(const short* pcm, int frames)
+{
+    if (m_bufferSub || frames <= 0 || soundmix::has(m_name, "distant") || soundmix::has(m_name, "_far"))
+        return;
+    std::vector<short> low;
+    int rate = 0;
+    soundmix::buildSub(pcm, frames, m_format.channels, m_format.samplesPerSecond, low, rate);
+    if (low.empty())
+        return;
+    genBuffersAutomatic(1, &m_bufferSub);
+    ++g_alBufferCount;
+    al_BufferData(m_bufferSub, AL_FORMAT_MONO16, &low[0], (ALsizei) (low.size() * sizeof(short)), rate);
+    checkOpenALError(m_name.c_str());
+}
+
 void SoundFile::releaseBuffers()
 {
+    if (m_bufferSub) { al_DeleteBuffers(1, &m_bufferSub); --g_alBufferCount; }
+    m_bufferSub = 0;
+    std::vector<short>().swap(m_loopPcm);
     if (m_type == 2)
         return;
     if (m_bufferIntro) { al_DeleteBuffers(1, &m_bufferIntro); --g_alBufferCount; }

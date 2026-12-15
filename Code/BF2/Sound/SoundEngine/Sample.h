@@ -30,6 +30,8 @@ public:
     virtual bool  stop(bool force) = 0;                             // +0x1C
     virtual bool  isStopped() = 0;                                  // +0x20
     virtual bool  unresolvedSlot9(int) { return false; }            // +0x24 [UNRESOLVED]
+    // [CHOSEN, not recovered] Position and direction only, for a rendered frame between ticks.
+    virtual void  refreshPlacement() {}
 
     // tell the Sound this sample is gone (Sound::detachSample) and forget it.
     void       detachFromSound();
@@ -40,6 +42,10 @@ public:
     // Returns the selected file and its length through the owning template.
     int        getLengthFrames() const;
     SoundFile* getSoundFile() const;
+    // [CHOSEN, not recovered] SoundMix.h category of the file this plays, and the distance scale
+    // that category has.
+    int        category() const;
+    float      rangeScale() const;
     // where inside the file's loop block the sample is, 0..1, given the block
     // that is playing and the frames elapsed since start; 1.0 past the loop end, 0.0 before the
     // loop start. Each time the value wraps (a loop completed) both envelope-row seeds below tick,
@@ -58,6 +64,7 @@ public:
     bool           m_started;        // +0x18 was ever handed a voice
     bool           m_pending;        // +0x19 waiting for a retrigger slot decision
     float          m_progress;       // +0x1C last loopProgress answer
+    int            m_resumeAt;       // [CHOSEN, not recovered] sample frame the next start goes on at, or -1
 };
 
 // ds:live Sample objects. The stats block reports it.
