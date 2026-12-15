@@ -28,6 +28,9 @@ enum
     ExtraMask = ClassMask | 0xFF << GainShift | 0xFF << RangeShift
 };
 
+// setSoundFlags: the sound comes from the local player's own soldier or vehicle.
+enum { OwnShot = 0x400 };
+
 // A factor on eight bits, in steps of 2.2 %: 0 = not set, 1 = silent, 128 = 1.0, up to 15.6.
 inline unsigned int packFactor(float f)
 {

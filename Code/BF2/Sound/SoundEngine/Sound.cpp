@@ -45,7 +45,7 @@ SoundTemplate::SoundTemplate()
       m_volume(1.0f), m_pitch(1.0f), m_pan(0.5f), m_volumeEvaluator(0), m_pitchEvaluator(0),
       m_radius(0.0f), m_coneInnerAngle(360.0f), m_coneOuterAngle(360.0f), m_coneOuterVolume(1.0f),
       m_globalEffectLevel(1.0f), m_flags(0), m_volumeGroup(0), m_category(-1),
-      m_ownGain(1.0f), m_ownRange(1.0f)
+      m_ownGain(1.0f), m_ownRange(1.0f), m_layer(0)
 {
     m_position.x = m_position.y = m_position.z = 0.0f;
     m_direction.x = m_direction.y = m_direction.z = 0.0f;
@@ -137,6 +137,63 @@ void SoundTemplate::setFlags(unsigned int f)
     for (std::size_t i = 0; i < m_files.size(); ++i)
         if (m_files[i])
             m_files[i]->m_roles |= 1u << m_category;
+}
+
+void SoundTemplate::setDistanceLayers(const float* curves, int count, int own)
+{
+    m_layers.clear();
+    m_layer = own;
+    if (!curves || count < 2 || own < 0 || own >= count)
+        return;
+    for (int i = 0; i < count; ++i)
+    {
+        Layer l = { curves[3 * i], curves[3 * i + 1], curves[3 * i + 2], 1.0f };
+        if (l.minDistance < 0.01f)
+            l.minDistance = 0.01f;
+        const float v = l.volume * 0.51187199f;         // as recomputeDistances
+        if (l.halfDistance > l.minDistance + 0.01f && v > 0.0f)
+            l.rolloff = l.minDistance / (l.halfDistance - l.minDistance) * (1.0f / v - 1.0f);
+        m_layers.push_back(l);
+    }
+}
+
+// The recordings of one shot hand over to each other: an equal-power fade, one octave wide, around
+// the geometric mean of two neighbouring half-volume distances. The one that plays takes the level
+// all of them had together, so a shot is as loud as its author made it.
+float SoundTemplate::layerGain(float distance) const
+{
+    if (m_layers.size() < 2 || !soundmix::enabled(soundmix::DistanceLayers))
+        return 1.0f;
+    const float scale = rangeScale();
+    float own = 1.0f, together = 0.0f, heard = 0.0f;
+    for (int i = 0; i < (int) m_layers.size(); ++i)
+    {
+        const Layer& l = m_layers[i];
+        float share = 1.0f;
+        for (int k = 0; k + 1 < (int) m_layers.size(); ++k)
+        {
+            const float a = m_layers[k].halfDistance, b = m_layers[k + 1].halfDistance;
+            if (b < a * 1.3f)
+                continue;                               // two recordings for the same range
+            const float at = clamp01(std::log((distance > 0.01f ? distance : 0.01f) / (scale * std::sqrt(a * b)))
+                                     / 0.6931472f + 0.5f) * 1.5707963f;
+            share *= i <= k ? std::cos(at) : std::sin(at);
+        }
+        const float reference = l.minDistance * scale;
+        float level = l.volume;
+        if (distance > reference)
+            level /= (distance - reference) * l.rolloff / reference + 1.0f;
+        together += level * level;
+        heard    += level * level * share * share;
+        if (i == m_layer)
+            own = share;
+    }
+    if (own < 0.05f)
+        return 0.0f;
+    float keep = heard > 0.0f ? std::sqrt(together / heard) : 1.0f;
+    if (keep > 2.0f)                                    // a close recording is denser than a far one
+        keep = 2.0f;
+    return own * (1.0f + (keep - 1.0f) * clamp01(soundmix::value(soundmix::DistanceLayersLevel)));
 }
 
 float SoundTemplate::gainScale() const

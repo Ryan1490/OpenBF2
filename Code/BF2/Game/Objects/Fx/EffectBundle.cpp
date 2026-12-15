@@ -25,6 +25,7 @@
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../../Sound/NullSound.h"
+#include "../../../Sound/SoundEngine/SoundCategory.h"
 #include "../../Main/Game.h"
 #include "FxTrace.h"                                  // [TEMP] BF2_TRACE_FX - the timed-bundle path
 #include <cmath>
@@ -499,7 +500,18 @@ void EffectBundle::startEffects()
         if (id >= 0 && id < static_cast<int>(t->m_templateInfos.size()))
             child->handleMessage(static_cast<TemplateMessage>(0), 0, false);
     }
-    if (m_startSound) m_startSound->play();
+    if (m_startSound)
+    {
+#if !DEDICATED
+        // [CHOSEN, not recovered] Sound rework: a shot of the local player's own soldier or vehicle.
+        IPlayer* const listener = playerManager ? playerManager->getLocalHumanPlayer() : 0;
+        IObject* const seat = listener ? listener->getVehicle() : 0;
+        const bool own = seat && getRootParent(seat) == getRootParent(this);
+        m_startSound->setSoundFlags((m_startSound->getSoundFlags() & ~(unsigned int) soundmix::OwnShot)
+                                    | (own ? (unsigned int) soundmix::OwnShot : 0u));
+#endif
+        m_startSound->play();
+    }
     bool fovOverride = false;
     const bool firstPerson = getIsFirstPerson(&fovOverride);
     int startedInstances = 0;   // [TEMP] counted for the trace below only

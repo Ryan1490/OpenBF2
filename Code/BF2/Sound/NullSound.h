@@ -95,6 +95,9 @@ public:
     virtual SoundFile* checkSampleAvailable(int) const = 0;                  // +0xCC
     virtual ISound* createSound() = 0;                                       // +0xD0 the shared
                                                                              // NullSound on server
+    // [CHOSEN, not recovered] Sound rework: the recordings of one shot, nearest first, as `count` times
+    // { minDistance, halfVolumeDistance, volume }; `own` is this template's place. 0 = not a layer.
+    virtual void  setDistanceLayers(const float* curves, int count, int own) = 0;
 };
 
 
@@ -257,6 +260,7 @@ public:
     virtual SoundFile* checkSampleAvailable(int) const { return 0; }
     virtual ISound* createSound();
     // Returns the shared null sound.
+    virtual void  setDistanceLayers(const float*, int, int) {}
 
     Vec3 m_zeroVector;                         // +0x04 shared by both vector getters
 };

@@ -2085,6 +2085,20 @@ for the output limiter and the larger source pool, which are chosen when the Ope
 - **Source:** `Code/BF2/Sound/SoundClassifier.cpp`, `Code/BF2/Sound/SoundEngine/SoundCategory.h`,
   `Code/BF2/Sound/SoundEngine/SoundMix.h`
 
+### recordings by distance
+
+- **Retail:** A mod that records a shot from several distances can only start all the recordings at once, each with its
+  own `halfVolumeDistance`. They all play at every range and each takes a voice.
+- **OpenBF2:** The one-shot 3D sounds in the effects of one firearm are its layers, ordered by `halfVolumeDistance`
+  (5 m or more; shell cases and `/prone/` files excepted). Two neighbours hand over with an equal-power fade, one octave
+  wide, around the geometric mean of their distances; a silent layer takes no voice. The layer that plays makes up for
+  the others' level, by 6 dB at most (`distance-layers-level`). A recording shared by several firearms only gives way
+  where each of them has another. Shots of the local player's own soldier or vehicle keep every layer.
+- **Keys:** `distance-layers` 0 turns it off, `"layers:<pattern>" 0` for one weapon.
+- **Log:** `layers=` and `half=` in `SoundClasses.log`, `layered=` in `SoundMix.log` (sounds not started).
+- **Source:** `Code/BF2/Sound/SoundClassifier.cpp`, `Code/BF2/Sound/SoundEngine/Sound.cpp`,
+  `Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp`, `Code/BF2/Game/Objects/Fx/EffectBundle.cpp`
+
 ### explosions and dynamic mix
 
 - **Retail:** Every sound mixes at its own level; nothing makes room for an explosion.

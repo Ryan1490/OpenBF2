@@ -23,6 +23,7 @@
 #include "../Physics/MaterialManager.h"
 #include "../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -43,7 +44,7 @@ namespace {
 const unsigned int kSoundClass = 9986001u;
 
 // What a rule sets: a category, or one of these.
-enum { RuleCategory = 0, RuleGain, RuleRange };
+enum { RuleCategory = 0, RuleGain, RuleRange, RuleLayers };
 struct Rule { int kind; int category; float value; std::string pattern; };
 std::vector<Rule> s_rules;
 bool s_classified = false, s_rulesChanged = false;
@@ -136,6 +137,9 @@ private:
     void readVehicles(const Templates& all);
     void ownersOf(IObjectTemplate* t, std::set<std::string>& out, int depth = 0) const;
     void readChildren(IObjectTemplate* t);
+    void collectLayers(IObjectTemplate* effect, std::vector<IObjectTemplate*>& out, int depth = 0) const;
+    void readLayers(IObjectTemplate* firearm);
+    int  applyLayers(IObjectTemplate* t, bool wanted);
     void apply(IObjectTemplate* t, std::FILE* report);
 
     std::map<IObjectTemplate*, Claim> m_effects;
@@ -143,6 +147,8 @@ private:
     std::set<IObjectTemplate*>        m_carried;        // projectiles a soldier's weapon fires too
     std::map<IObjectTemplate*, int>   m_kinds;          // the vehicle each part belongs to
     std::map<IObjectTemplate*, std::vector<IObjectTemplate*> > m_parents;
+    // The recordings of a shot that play together, nearest first: one group for each firearm.
+    std::map<IObjectTemplate*, std::vector<std::vector<IObjectTemplate*> > > m_layers;
     std::set<int>                     m_blastMaterials; // materials of exploding projectiles
 };
 
@@ -404,17 +410,110 @@ void Classifier::readChildren(IObjectTemplate* t)
     }
 }
 
-void Classifier::apply(IObjectTemplate* t, std::FILE* report)
+ISoundTemplate* implOf(IObjectTemplate* t)
 {
-    ISoundTemplate* impl = static_cast<ISoundObjectTemplate*>(static_cast<SoundObjectTemplate*>(t))->impl();
-    if (!impl)
-        return;
+    return static_cast<ISoundObjectTemplate*>(static_cast<SoundObjectTemplate*>(t))->impl();
+}
+
+std::string filesOf(const ISoundTemplate* impl)
+{
     int count = 0;
     const char** names = impl->getFilenames(&count);
     std::string files;
     for (int i = 0; names && i < count; ++i)
         if (names[i])
             files += (files.empty() ? "" : ",") + lowered(names[i]);
+    return files;
+}
+
+// What a firearm's effects play once for every shot. Cases, and the rustle of a soldier lying down,
+// do not carry: they are no recording of the shot.
+void Classifier::collectLayers(IObjectTemplate* effect, std::vector<IObjectTemplate*>& out, int depth) const
+{
+    BundleTemplate* b = depth <= 8 && isEffect(effect->getClassID()) ? bundle(effect) : 0;
+    for (int i = 0; b && i < b->getNoTemplates(); ++i)
+    {
+        IObjectTemplate* child = find(b->getTemplate(i));
+        if (!child)
+            continue;
+        if (child->getClassID() != kSoundClass)
+        {
+            collectLayers(child, out, depth + 1);
+            continue;
+        }
+        const ISoundTemplate* impl = implOf(child);
+        if (!impl || impl->getLoopCount() != 1 || !impl->getIs3dSound() || impl->getHalfVolumeDistance() < 5.0f)
+            continue;
+        const std::string files = filesOf(impl);
+        if (files.empty() || soundmix::has(files, "shellcasing") || soundmix::has(files, "/prone/"))
+            continue;
+        bool known = false;
+        for (std::size_t k = 0; k < out.size(); ++k)
+            known = known || out[k] == child;
+        if (!known)
+            out.push_back(child);
+    }
+}
+
+bool carriesLess(IObjectTemplate* a, IObjectTemplate* b)
+{
+    return implOf(a)->getHalfVolumeDistance() < implOf(b)->getHalfVolumeDistance();
+}
+
+void Classifier::readLayers(IObjectTemplate* firearm)
+{
+    BundleTemplate* b = bundle(firearm);
+    std::vector<IObjectTemplate*> group;
+    for (int i = 0; b && i < b->getNoTemplates(); ++i)
+        if (IObjectTemplate* child = find(b->getTemplate(i)))
+            collectLayers(child, group);
+    std::stable_sort(group.begin(), group.end(), carriesLess);
+    for (std::size_t i = 0; i < group.size(); ++i)
+        m_layers[group[i]].push_back(group);
+}
+
+// Several firearms may share a recording. It only gives way on a side where every one of them has
+// another to take over, or a weapon would fall silent there. Answers how many layers it is one of.
+int Classifier::applyLayers(IObjectTemplate* t, bool wanted)
+{
+    ISoundTemplate* impl = implOf(t);
+    std::map<IObjectTemplate*, std::vector<std::vector<IObjectTemplate*> > >::const_iterator it = m_layers.find(t);
+    std::vector<float> curves;
+    int own = 0;
+    if (wanted && it != m_layers.end())
+    {
+        std::vector<IObjectTemplate*> nearer, farther;
+        for (std::size_t g = 0; g < it->second.size(); ++g)
+        {
+            const std::vector<IObjectTemplate*>& group = it->second[g];
+            const std::vector<IObjectTemplate*>::const_iterator at = std::find(group.begin(), group.end(), t);
+            if (g == 0 || (std::size_t) (at - group.begin()) < nearer.size())
+                nearer.assign(group.begin(), at);
+            if (g == 0 || (std::size_t) (group.end() - at) - 1 < farther.size())
+                farther.assign(at + 1, group.end());
+        }
+        own = (int) nearer.size();
+        nearer.push_back(t);
+        nearer.insert(nearer.end(), farther.begin(), farther.end());
+        for (std::size_t i = 0; nearer.size() > 1 && i < nearer.size(); ++i)
+        {
+            const ISoundTemplate* s = implOf(nearer[i]);
+            curves.push_back(s->getMinDistance());
+            curves.push_back(s->getHalfVolumeDistance());
+            curves.push_back(s->getVolume());
+        }
+    }
+    const int count = (int) curves.size() / 3;
+    impl->setDistanceLayers(count ? &curves[0] : 0, count, own);
+    return count;
+}
+
+void Classifier::apply(IObjectTemplate* t, std::FILE* report)
+{
+    ISoundTemplate* impl = implOf(t);
+    if (!impl)
+        return;
+    const std::string files = filesOf(impl);
     if (files.empty())
         return;
     const std::string name = lowered(t->getName());
@@ -466,6 +565,7 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
         from = game ? "game" : "path";
     }
     float gain = 1.0f, range = 1.0f;
+    bool layered = true;
     std::set<std::string> owners;
     if (!s_rules.empty() || report)
         ownersOf(t, owners);
@@ -481,6 +581,8 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
             gain = rule.value;
         else if (rule.kind == RuleRange)
             range = rule.value;
+        else if (rule.kind == RuleLayers)
+            layered = rule.value > 0.0f;
         else
         {
             category = rule.category;
@@ -491,13 +593,15 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
                    | (unsigned int) (category + 1) << soundmix::ClassShift
                    | soundmix::packFactor(gain) << soundmix::GainShift
                    | soundmix::packFactor(range) << soundmix::RangeShift);
+    const int layers = applyLayers(t, layered);
     if (report)
     {
         std::string carried;
         for (std::set<std::string>::const_iterator o = owners.begin(); o != owners.end() && carried.size() < 200; ++o)
             carried += (carried.empty() ? "" : ",") + *o;
-        std::fprintf(report, "%-10s %-48s gain=%.2f range=%.2f %-40s [%s] %s\n", soundmix::categoryName(category),
-                     t->getName().c_str(), gain, range, from.c_str(), carried.c_str(), files.c_str());
+        std::fprintf(report, "%-10s %-48s gain=%.2f range=%.2f layers=%d half=%.1f %-40s [%s] %s\n",
+                     soundmix::categoryName(category), t->getName().c_str(), gain, range, layers,
+                     impl->getHalfVolumeDistance(), from.c_str(), carried.c_str(), files.c_str());
     }
 }
 
@@ -526,7 +630,11 @@ void Classifier::run()
     readMaterials();
     for (it = all->begin(); it != all->end(); ++it)
         if (*it && (*it)->getClassID() != kSoundClass)
+        {
             readChildren(*it);
+            if ((*it)->getClassID() == CID_GenericFireArmTemplate)
+                readLayers(*it);
+        }
     for (std::map<IObjectTemplate*, Claim>::iterator e = m_effects.begin(); e != m_effects.end(); ++e)
     {
         BundleTemplate* b = bundle(e->first);
@@ -579,6 +687,11 @@ bool setSoundRule(const std::string& name, float value)
         if (rule.kind == RuleRange && drop)
             return true;                                // no such thing as a range of nothing
         drop = value == 1.0f;
+    }
+    else if (category == "layers")
+    {
+        rule.kind = RuleLayers;
+        drop = value > 0.0f;
     }
     else
     {

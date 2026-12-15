@@ -821,10 +821,12 @@ void OpenALSample::update(int steps)
     updateBuffers();
     SoundTemplate* t = m_sound->getTemplateImpl();
     float airFactor = 1.0f;
+    float layer = 1.0f;                 // [CHOSEN, not recovered] Sound rework
     if (is3D())
     {
         float distance = 0.0f;
         placeSource(&distance);
+        layer = layerGain(distance);
         if (file->m_numSamples <= 0)
             return;                     // a loaded 3D file with no samples skips the gain update
         const float air = g_soundEngineInstance->airAbsorption(distance);
@@ -866,7 +868,7 @@ void OpenALSample::update(int steps)
                            : m_sound->computeVolume(progress, m_volumeSeed);
     // [CHOSEN, not recovered] Sound rework: the level of the category and of this template, after the
     // authored one is clamped - OpenAL caps the result at full scale once the distance is in.
-    const float boost = t->gainScale();
+    const float boost = t->gainScale() * layer;
     gain = clamp01(volume * groupGain) * boost * gain * airFactor * mixGain(kind);
     al_Sourcef(m_source, AL_GAIN, gain);
     updateSub(clamp01(gain));

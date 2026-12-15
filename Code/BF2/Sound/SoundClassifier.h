@@ -19,6 +19,7 @@ void refreshSoundRules();
 //   "<category>:<pattern>" 1    the category (0 drops the rule)
 //   "gain:<pattern>" <factor>   the level of these sounds alone (1 drops the rule, 0 silences them)
 //   "range:<pattern>" <factor>  the distance they carry
+//   "layers:<pattern>" 0        all the recordings of these shots play together again (1 drops the rule)
 // The pattern is looked for in the name of the sound template, of every object that carries it (the
 // weapon, the vehicle) and in the file paths; `*` stands for anything. The last rule that matches wins.
 bool setSoundRule(const std::string& name, float value);

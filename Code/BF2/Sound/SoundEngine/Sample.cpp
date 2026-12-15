@@ -68,6 +68,12 @@ float Sample::rangeScale() const
     return m_sound->getTemplateImpl()->rangeScale();
 }
 
+// The listener's own weapon keeps all its recordings, as its author mixed them.
+float Sample::layerGain(float distance) const
+{
+    return m_sound->getSoundFlags() & soundmix::OwnShot ? 1.0f : m_sound->getTemplateImpl()->layerGain(distance);
+}
+
 // `blockStart` is the sample position of the block the voice is currently in
 // (OpenALSample slot +0x28 answers it: 0 while an intro plays, the loop start while looping, the
 // loop end once the outro is queued); `elapsedFrames` is (engine frame - m_startFrame). Before the

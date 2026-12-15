@@ -85,6 +85,7 @@ public:
     virtual unsigned int getFlags() const { return m_flags; }
     virtual SoundFile* checkSampleAvailable(int index) const;
     virtual ISound* createSound();
+    virtual void  setDistanceLayers(const float* curves, int count, int own);   // [CHOSEN, not recovered]
 
     // Non-virtual helpers the engine and the samples use.
     SoundFile* getSoundFile(int index) const;       // null outside [0, sampleCount)
@@ -96,6 +97,7 @@ public:
     int        category() const;                    // [CHOSEN, not recovered] SoundCategory.h
     float      rangeScale() const;                  // the category's and this template's own
     float      gainScale() const;
+    float      layerGain(float distance) const;     // this recording's share of a layered shot
 
     int                       m_refCount;           // +0x04
     int                       m_loopCount;          // +0x08 = 1
@@ -125,6 +127,9 @@ public:
     int                       m_maxSamples[3];      // +0x90 = INT_MAX each
     int                       m_category;           // [CHOSEN, not recovered] from the client, or -1
     float                     m_ownGain, m_ownRange;
+    struct Layer { float minDistance, halfDistance, volume, rolloff; };
+    std::vector<Layer>        m_layers;             // all the recordings of the shot, nearest first
+    int                       m_layer;              // this one's place among them
 };
 
 // 0x58 bytes: the node a released-but-sounding Sound plays from. Two tables: the obstruction

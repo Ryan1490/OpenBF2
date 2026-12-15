@@ -770,6 +770,20 @@ Sample* BfSoundEngine::playSample(Sound* sound, int index, const Vec3* position)
         return 0;
     if (shouldCull(sound, position))
         return 0;
+    // [CHOSEN, not recovered] Sound rework: a recording made for another distance takes no voice.
+    if (t->getIs3dSound() && !(sound->getSoundFlags() & soundmix::OwnShot))
+    {
+        Vec3 where;
+        const Vec3* p = sound->computePosition(&where, position);
+        const float dx = m_listenerPosition->x - p->x;
+        const float dy = m_listenerPosition->y - p->y;
+        const float dz = m_listenerPosition->z - p->z;
+        if (sound->getTemplateImpl()->layerGain(std::sqrt(dx * dx + dy * dy + dz * dz)) <= 0.0f)
+        {
+            soundmix::count(soundmix::StatLayered);
+            return 0;
+        }
+    }
     Sample*  holder = 0;
     Sample** made   = m_activeProvider->createSample(&holder, sound->getTemplateImpl(), index, position);
     Sample*  sample = *made;
@@ -1364,6 +1378,8 @@ void BfSoundEngine::updateMix()
         float heard = s->m_sound->computeVolume(0.0f, 0);
         if (s->is3D() && distance > reference && reference > 0.0f)
             heard /= (distance - reference) * t->m_rolloff / reference + 1.0f;
+        if (s->is3D())
+            heard *= s->layerGain(distance);
         const float age = (float) (m_frame - s->m_startFrame) / (float) g_framesPerSecond;
         const float fade = loops || age < 0.12f ? 1.0f : std::exp(-(age - 0.12f) / 0.3f);
         const float power = s->is3D() ? soundmix::power(t->getHalfVolumeDistance()) : 1.0f;
@@ -1446,13 +1462,14 @@ void BfSoundEngine::writeSoundLog()
     if (!log)
         return;
     std::fprintf(log, "t=%d voices=%d/%d peak=%d waiting=%d stolen=%d cut=%d resumed=%d late=%d limited=%d "
-                 "duck=%.1f shock=%.2f shotloops=%d plainloops=%d eax=%d\n",
+                 "duck=%.1f shock=%.2f shotloops=%d plainloops=%d eax=%d layered=%d\n",
                  m_frame / g_framesPerSecond, (int) m_playing.size(), m_maxVoices,
                  (int) soundmix::value(soundmix::StatPeakVoices), (int) m_waiting.size(),
                  (int) soundmix::value(soundmix::StatStolen), (int) soundmix::value(soundmix::StatCut),
                  (int) soundmix::value(soundmix::StatResumed),
                  (int) soundmix::value(soundmix::StatLate), (int) soundmix::value(soundmix::StatLimited),
-                 m_mixDuck, m_mixShock, m_shotLoops, m_plainLoops, getEaxVersion());
+                 m_mixDuck, m_mixShock, m_shotLoops, m_plainLoops, getEaxVersion(),
+                 (int) soundmix::value(soundmix::StatLayered));
     // Who holds the voices: category playing/waiting, the silent ones of each after a colon.
     int playing[soundmix::CategoryCount] = {}, waiting[soundmix::CategoryCount] = {};
     int faint[soundmix::CategoryCount] = {};
@@ -1774,7 +1791,7 @@ void BfSoundEngine::computePriorities(std::list<Sample*>& l)
             priority = s->m_sound->computeVolume(0.0f, 0);
             if (soundmix::enabled())                        // [CHOSEN, not recovered]
             {
-                priority *= soundmix::priority(s->category());
+                priority *= soundmix::priority(s->category()) * s->layerGain(distance);
                 // The tail of a one-shot gives way before a new one does.
                 if (s->m_started && s->m_sound->getLoopOverride() > 0)
                 {

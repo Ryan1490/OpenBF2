@@ -88,7 +88,9 @@ enum Property
     ExplosionMuffle,            // dB of high frequencies lost per doubling of the distance
     ExplosionShock,             // close explosions dull everything for a moment
     ExplosionDelayThreshold,    // metres before the speed of sound delays an explosion
-    StatStolen, StatCut, StatResumed, StatLate, StatLimited, StatPeakVoices, StatDuck, StatShock,
+    DistanceLayers,             // one recording of a shot at a time, by distance (SoundTemplate::layerGain)
+    DistanceLayersLevel,        // 1 = that one is as loud as all of them were, 0 = its own level
+    StatStolen, StatCut, StatResumed, StatLate, StatLimited, StatPeakVoices, StatDuck, StatShock, StatLayered,
     CategoryBase
 };
 
@@ -112,6 +114,8 @@ inline const PropertyDefault* propertyDefaults()
         { "explosion-muffle",          4.0f  },
         { "explosion-shock",           1.0f  },
         { "explosion-delay-threshold", 40.0f },
+        { "distance-layers",           1.0f  },
+        { "distance-layers-level",     1.0f  },
         { "stat-stolen",               0.0f  },
         { "stat-cut",                  0.0f  },
         { "stat-resumed",              0.0f  },
@@ -120,6 +124,7 @@ inline const PropertyDefault* propertyDefaults()
         { "stat-peak-voices",          0.0f  },
         { "stat-duck",                 0.0f  },
         { "stat-shock",                0.0f  },
+        { "stat-layered",              0.0f  },
     };
     return kDefaults;
 }

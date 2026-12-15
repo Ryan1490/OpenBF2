@@ -46,6 +46,7 @@ public:
     // that category has.
     int        category() const;
     float      rangeScale() const;
+    float      layerGain(float distance) const;
     // where inside the file's loop block the sample is, 0..1, given the block
     // that is playing and the frames elapsed since start; 1.0 past the loop end, 0.0 before the
     // loop start. Each time the value wraps (a loop completed) both envelope-row seeds below tick,
