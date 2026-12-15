@@ -23,6 +23,7 @@
 #include "../../Platform/X87Compat.h"
 
 #include <cmath>
+#include <cstdint>
 #include <climits>
 #include <cstring>
 #if !defined(_WIN32)
@@ -1068,56 +1069,68 @@ void StaticSample::renderPass()
     const int pitchRow  = m_pitchSeed++;
     const int volumeRow = m_volumeSeed++;
     static std::vector<short> out;
-    out.clear();
-    double at   = m_passPosition;
-    double step = 1.0;
-    float  want = 1.0f;
-    float  gain = m_passGain;
+    float want = 1.0f;
+    float gain = m_passGain;
     const float glide = 1.0f / (0.002f * (float) rate);
     float jump[2] = { 0.0f, 0.0f };
-    const int joinFrames = 64;
-    for (int n = 0; at < (double) length; ++n)
+    const int   joinFrames = 64;
+    const short* const in  = &pcm[0];
+    // The read position in 32.32 fixed point; blocks of 64 frames share one pitch and one gain slope.
+    const std::int64_t end = (std::int64_t) length << 32;
+    std::int64_t at = (std::int64_t) (m_passPosition * 4294967296.0);
+    int frames = 0;
+    while (at < end)
     {
-        if ((n & 63) == 0)
+        const float x = (float) ((double) at / (double) end);
+        double step = pitch ? (double) pitch->getValue(x, pitchRow) : 1.0;
+        if (!(step > 0.3)) step = 0.3;
+        if (step > 2.0)    step = 2.0;
+        const std::int64_t move = (std::int64_t) (step * 4294967296.0);
+        want = volume ? clamp01(volume->getValue(x, volumeRow)) : 1.0f;
+        if (gain < 0.0f)
+            gain = want;
+        const std::int64_t left = (end - at + move - 1) / move;
+        const int   block = left < 64 ? (int) left : 64;
+        const float most  = glide * (float) block;
+        const float goal  = want > gain + most ? gain + most : want < gain - most ? gain - most : want;
+        const float slope = (goal - gain) / (float) block;
+        if (out.size() < (size_t) ((frames + block) * channels))
+            out.resize((size_t) ((frames + block) * channels * 2));
+        short* to = &out[(size_t) (frames * channels)];
+        for (int n = 0; n < block; ++n)
         {
-            const float x = (float) (at / length);
-            step = pitch ? (double) pitch->getValue(x, pitchRow) : 1.0;
-            if (!(step > 0.3)) step = 0.3;
-            if (step > 2.0)    step = 2.0;
-            want = volume ? clamp01(volume->getValue(x, volumeRow)) : 1.0f;
-            if (gain < 0.0f)
-                gain = want;
-        }
-        if (gain < want) { gain += glide; if (gain > want) gain = want; }
-        else if (gain > want) { gain -= glide; if (gain < want) gain = want; }
-        const int   i = (int) at;
-        const int   j = i + 1 < length ? i + 1 : 0;
-        const float f = (float) (at - i);
-        for (int c = 0; c < channels; ++c)
-        {
-            float v = ((float) pcm[(size_t) (i * channels + c)] * (1.0f - f)
-                       + (float) pcm[(size_t) (j * channels + c)] * f) * gain;
-            if (file != from)
+            const int   i = (int) (at >> 32);
+            const int   j = i + 1 < length ? i + 1 : 0;
+            const float f = (float) (std::int32_t) ((at >> 1) & 0x7FFFFFFF) * (1.0f / 2147483648.0f);
+            const float g = gain + slope * (float) (n + 1);
+            for (int c = 0; c < channels; ++c)
             {
-                if (n == 0)
-                    jump[c] = m_passLast[c] - v;
-                if (n < joinFrames)
+                const float p = (float) in[i * channels + c];
+                float v = (p + ((float) in[j * channels + c] - p) * f) * g;
+                if (file != from && frames + n < joinFrames)
+                {
+                    if (frames + n == 0)
+                        jump[c] = m_passLast[c] - v;
                     v += jump[c] * (float) (joinFrames - n) / (float) joinFrames;
+                    if (v > 32767.0f)  v = 32767.0f;
+                    if (v < -32768.0f) v = -32768.0f;
+                }
+                *to++ = (short) v;              // |v| <= 32768: the gain never passes one
             }
-            m_passLast[c] = v;
-            if (v > 32767.0f)  v = 32767.0f;
-            if (v < -32768.0f) v = -32768.0f;
-            out.push_back((short) v);
+            at += move;
         }
-        at += step;
+        gain    = goal;
+        frames += block;
     }
-    m_passPosition = at - length;
+    for (int c = 0; c < channels && frames > 0; ++c)
+        m_passLast[c] = (float) out[(size_t) ((frames - 1) * channels + c)];
+    m_passPosition = (double) (at - end) / 4294967296.0;
     m_passGain     = gain;
     Pass pass;
     pass.buffer = allocateStreamingBuffer();
-    pass.frames = (int) out.size() / channels;
+    pass.frames = frames;
     al_BufferData(pass.buffer, channels == 2 ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16, &out[0],
-                  (ALsizei) (out.size() * sizeof(short)), rate);
+                  (ALsizei) ((size_t) (frames * channels) * sizeof(short)), rate);
     al_SourceQueueBuffers(m_source, 1, &pass.buffer);
     m_passes.push_back(pass);
 }

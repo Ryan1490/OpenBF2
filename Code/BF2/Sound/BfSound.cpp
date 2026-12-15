@@ -5,6 +5,7 @@
 
 #include "BfSound.h"
 #include "SoundObjectTemplate.h"
+#include "../Core/FrameClock.h"
 #include "../Core/ConsoleObjectMacro.h"
 #include "../Game/Utility/Vars.h"
 #include "../Scene/Object/ObjectTemplateUtil.h"      // world::getActiveTemplate - the rows' gate
@@ -323,7 +324,14 @@ void* BfSound::queryInterface(unsigned int iid) const
 
 
 // [CHOSEN, not recovered] Sound rework: the last tick took the listener from the player's camera.
-namespace { bool s_listenerIsCamera = false; }
+namespace
+{
+bool s_listenerIsCamera = false;
+// Steps handed over by the simulation and not run yet: the update is left to the next rendered frame,
+// which carries no simulation step, so the two do not pile up in one long frame.
+int  s_heldSteps = 0;
+bool s_heldThisFrame = false;
+}
 
 // Builds the listener from the local human player: the camera's transformation
 // (getTransformation(0.0f)) and, in first-person view inside a vehicle, the vehicle root's physics
@@ -341,6 +349,25 @@ void BfSound::update(int steps)
         g_system->restoreFPUExceptions();
         return;
     }
+    // [CHOSEN, not recovered] Held back once at most; a step that finds one waiting runs both.
+    if (s_listenerIsCamera && !m_forceUpdate && !s_heldSteps
+        && engine()->getProperty("sound-rework") > 0.0f && engine()->getProperty("spread-load") > 0.0f)
+    {
+        s_heldSteps     = steps;
+        s_heldThisFrame = true;
+        g_system->restoreFPUExceptions();
+        return;
+    }
+    runUpdate(steps + s_heldSteps);
+    g_system->restoreFPUExceptions();
+}
+
+// [CHOSEN, not recovered] The body of retail's update, split off for the held steps.
+void BfSound::runUpdate(int steps)
+{
+    frameclock::Scope clock(frameclock::Sound);
+    s_heldSteps = 0;
+    g_system->storeAndTurnOffFPUExceptions();
     Vec3 velocity = vec3(0.0f, 0.0f, 0.0f);
     Mat4 listener = Mat4::getIdentity();
     bool windActive = false;
@@ -388,6 +415,13 @@ void BfSound::refreshListener()
     world::ICameraObject* camera = player ? player->getCamera() : 0;
     if (!camera)
         return;
+    if (s_heldSteps && !s_heldThisFrame)
+    {
+        runUpdate(s_heldSteps);
+        return;
+    }
+    s_heldThisFrame = false;
+    frameclock::Scope clock(frameclock::Sound);
     g_system->storeAndTurnOffFPUExceptions();
     m_listenerMatrix = camera->getTransformation(0.0f);
     engine()->update(0);
