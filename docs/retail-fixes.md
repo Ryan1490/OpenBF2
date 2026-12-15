@@ -2003,7 +2003,7 @@ server-side AI decisions only; nothing on the wire changes and retail clients ar
 ## Sound rework (AIX build, `feat/sound-impact`)
 
 Deliberate changes to the client's sound engine, `[CHOSEN, not recovered]`. Nothing has to be added to a sound
-template: the category of a sound comes from its file path, the rest from the distances it already has. Every key below
+template: the category of a sound comes from the object that plays it, the rest from the distances it already has. Every key below
 is set with `sound.setProperty "<key>" <value>` (`Settings/Sound.con`); `sound-rework 0` turns the rework off, except
 for the output limiter and the larger source pool, which are chosen when the OpenAL context opens.
 
@@ -2040,12 +2040,32 @@ for the output limiter and the larger source pool, which are chosen when the Ope
   proportional to their distance (`source-width`, `<category>-width`).
 - **Source:** `Code/BF2/Sound/BfSound.cpp`, `Code/BF2/Sound/SoundEngine/OpenALSample.cpp`
 
+### categories
+
+- **Retail:** A sound has no category; every template carries its own level and distances.
+- **OpenBF2:** `classifySounds` goes over the loaded templates before the sound files load. A firearm is what its
+  projectile makes it (`weapon`, `heavy`, `cannon`, `launcher`; its other sounds are `handling`), the effects of a
+  detonation and of a destroyed vehicle are `explosion`, an engine or a seat belongs to its vehicle (`jet`, `heli`,
+  `tank`, `apc`, `antiair`, `jeep`, `boat`, else `vehicle`; from `vehicleHud.vehicleType`, then the vehicle category
+  and type), material row 5500 gives `footstep` and `death`. Also `projectile`, `soldier`, `impact`, `voice`,
+  `interface`, `ambience`, `other`. The file path only decides for sounds no object claims.
+- **Keys:** `<category>-priority`, `-max-instances`, `-width`, `-gain`, `-range`, `-bass` (read when the files load),
+  `-duck`, `-yield`; `sound-impact` scales gain, range, bass and duck together.
+- **One object:** `sound.setProperty "gain:<pattern>" 1.3`, `"range:<pattern>" 1.5`, `"<category>:<pattern>" 1`. The
+  pattern is looked for in the sound template, every object that carries it and the file paths. Level and range rules
+  apply at the next sound update.
+- **Voices:** A sound too faint to hear no longer takes a voice from another.
+- **Log:** `BF2_SOUND_LOG=1` writes `SoundClasses.log` (every template, its category and why) and
+  `SoundPlainLoops.log`.
+- **Source:** `Code/BF2/Sound/SoundClassifier.cpp`, `Code/BF2/Sound/SoundEngine/SoundCategory.h`,
+  `Code/BF2/Sound/SoundEngine/SoundMix.h`
+
 ### explosions and dynamic mix
 
 - **Retail:** Every sound mixes at its own level; nothing makes room for an explosion.
-- **OpenBF2:** Other sounds keep `mix-headroom` dB free and step back by up to `mix-duck` dB under an explosion
+- **OpenBF2:** Other sounds keep `mix-headroom` dB free and step back by up to `explosion-duck` dB under an explosion
   (`mix-dynamic`, `mix-release`). Explosions gain level and range (`explosion-gain`, `explosion-range`), a low layer
-  generated from their own file (`explosion-sub`), lose highs with distance (`explosion-muffle`, needs EAX), dull the
+  generated from their own file (`explosion-bass`), lose highs with distance (`explosion-muffle`, needs EAX), dull the
   hearing when close (`explosion-shock`, needs EAX) and are delayed by the speed of sound past
   `explosion-delay-threshold` metres.
 - **Source:** `Code/BF2/Sound/SoundEngine/SoundMix.h`, `Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp`,

@@ -84,7 +84,7 @@ SoundFile::SoundFile(const std::string& name)
     : m_oggLoopInfo(0), m_failCount(0), m_name(name), m_loaded(false), m_refCount(0), m_usageCount(0),
       m_type(0), m_numSamples(0), m_blockAlign(0), m_loopStart(0), m_loopEnd(-1), m_loadedBytes(0),
       m_bufferIntro(0), m_bufferLoop(0), m_bufferOutro(0), m_qualityMask(0), m_flags2(0),
-      m_category(soundmix::classify(name)), m_loopUser(false), m_bufferSub(0)
+      m_category(soundmix::classify(name)), m_roles(0), m_plainNoted(false), m_loopUser(false), m_bufferSub(0)
 {
     m_format.formatTag = 0; m_format.data = 0; m_format.dataBytes = 0; m_format.samplesPerSecond = 0;
     m_format.bitsPerSample = 0; m_format.channels = 0; m_format.numSamples = 0; m_format.blockAlign = 0;
@@ -390,7 +390,7 @@ bool SoundFile::upload()
     if (m_type == 2)
     {
         // [CHOSEN, not recovered] The low layer of a streamed explosion: decode its first second once.
-        if (m_category == soundmix::Explosion && soundmix::enabled(soundmix::ExplosionSub))
+        if (plays(soundmix::Explosion) && soundmix::bass(soundmix::Explosion) > 0.0f)
         {
             MemoryFile* mem = createMemoryFile();
             ov_callbacks callbacks = { oggRead, oggSeek, oggClose, oggTell };
@@ -439,6 +439,20 @@ bool SoundFile::upload()
             ++g_alBufferCount;
         }
     }
+    // [CHOSEN, not recovered] Sound rework: the low end of the heavy categories.
+    float bass = 0.0f;
+    for (int c = 0; c < soundmix::CategoryCount; ++c)
+        if (c != soundmix::Explosion && plays(c) && soundmix::bass(c) > bass)
+            bass = soundmix::bass(c);
+    if (bass > 0.0f && (bpf == 2 || bpf == 4))
+    {
+        const bool whole = introEnd == 0 && m_loopUser;
+        const int  first = whole ? m_loopEnd : m_format.dataBytes / bpf;
+        soundmix::addBass(reinterpret_cast<short*>(data), first, bpf / 2, rate, bass, whole);
+        if (whole && loopEnd < m_format.dataBytes)
+            soundmix::addBass(reinterpret_cast<short*>(data + loopEnd), (m_format.dataBytes - loopEnd) / bpf,
+                              bpf / 2, rate, bass, false);
+    }
     m_loadedBytes = 0;
     const ALenum format = (bpf == 2) ? AL_FORMAT_MONO16 : AL_FORMAT_STEREO16;
     if (m_bufferIntro)
@@ -469,7 +483,7 @@ bool SoundFile::upload()
         && (bpf == 2 || bpf == 4))
         m_loopPcm.assign(reinterpret_cast<const short*>(data),
                          reinterpret_cast<const short*>(data) + m_loopEnd * (bpf / 2));
-    if (m_category == soundmix::Explosion && soundmix::enabled(soundmix::ExplosionSub) && (bpf == 2 || bpf == 4))
+    if (plays(soundmix::Explosion) && soundmix::bass(soundmix::Explosion) > 0.0f && (bpf == 2 || bpf == 4))
         buildSubLayer(reinterpret_cast<const short*>(data), m_format.numSamples);
     renddx9abi::engineFree(m_format.data);
     m_format.data = 0;

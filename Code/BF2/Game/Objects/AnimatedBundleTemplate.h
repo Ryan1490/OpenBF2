@@ -39,6 +39,9 @@ public:
     void animationSystem1P(const std::string& name);
     void animationSystem3P(const std::string& name);
 
+    // [CHOSEN, not recovered] A weapon somebody carries has one (Sound/SoundClassifier.cpp).
+    bool hasAnimationSystem1P() const { return m_animationSystem1P != 0; }
+
 protected:
     // layout, offsets 380..403. BundleTemplate occupies 0..379.
     /* 380 */ int         m_refCount3;

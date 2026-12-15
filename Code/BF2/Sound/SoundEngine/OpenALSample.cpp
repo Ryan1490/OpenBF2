@@ -741,16 +741,15 @@ void OpenALSample::refreshPlacement()
 // [CHOSEN, not recovered] Sound rework: how far a sound steps back for the explosions.
 float OpenALSample::mixGain(int category) const
 {
-    if (!soundmix::enabled(soundmix::MixDynamic) || category == soundmix::Explosion)
+    if (!soundmix::enabled(soundmix::MixDynamic))
         return 1.0f;
-    float share = 1.0f;
-    if (category == soundmix::Interface)
-        share = 0.0f;
-    else if (category == soundmix::Voice)
-        share = 0.4f;
-    else if (m_sound->getIs1PSound() || !is3D())
-        share = 0.6f;
-    return soundmix::decibels(-soundmix::value(soundmix::MixHeadroom) - share * g_soundEngineInstance->m_mixDuck);
+    float share = soundmix::yield(category);
+    // The loud categories are what the room is for.
+    const float room = soundmix::duck(category) > 0.0f ? share : 1.0f;
+    if (category != soundmix::Voice && (m_sound->getIs1PSound() || !is3D()))
+        share *= 0.6f;
+    return soundmix::decibels(-soundmix::value(soundmix::MixHeadroom) * soundmix::strength() * room
+                              - share * g_soundEngineInstance->m_mixDuck);
 }
 
 namespace { int s_subVoices = 0; }
@@ -759,7 +758,8 @@ namespace { int s_subVoices = 0; }
 // at once are more than anyone can tell apart.
 void OpenALSample::startSub()
 {
-    if (m_subSource || s_subVoices >= 8 || !is3D() || !soundmix::enabled(soundmix::ExplosionSub))
+    if (m_subSource || s_subVoices >= 8 || !is3D() || soundmix::bass(soundmix::Explosion) <= 0.0f
+        || category() != soundmix::Explosion)
         return;
     SoundFile* file = getSoundFile();
     if (!file->m_bufferSub)
@@ -776,7 +776,7 @@ void OpenALSample::startSub()
     float distance = 0.0f;
     placeSource(&distance);
     updateSub(clamp01(m_sound->computeVolume(0.0f, m_volumeSeed) * g_soundEngineInstance->m_gain3d
-                      * soundmix::value(soundmix::ExplosionGain)));
+                      * m_sound->getTemplateImpl()->gainScale()));
     al_SourcePlay(m_subSource);
 }
 
@@ -791,7 +791,7 @@ void OpenALSample::updateSub(float gain)
         releaseSub();
         return;
     }
-    const float level = soundmix::value(soundmix::ExplosionSub)
+    const float level = soundmix::bass(soundmix::Explosion)
                       * soundmix::power(m_sound->getTemplateImpl()->getHalfVolumeDistance());
     al_Sourcef(m_subSource, AL_GAIN, gain * (level < 1.0f ? level : 1.0f));
 }
@@ -834,6 +834,7 @@ void OpenALSample::update(int steps)
         // the distance.
         m_eax.lDirectHF = 0;
         const float reference = t->getMinDistance() * rangeScale();
+        al_Sourcef(m_source, AL_REFERENCE_DISTANCE, reference);     // a range rule may have changed
         if (soundmix::enabled(soundmix::ExplosionMuffle) && category() == soundmix::Explosion
             && reference > 0.0f && distance > reference)
         {
@@ -863,11 +864,12 @@ void OpenALSample::update(int steps)
     const float groupGain  = is3D() ? g_soundEngineInstance->m_gain3d : g_soundEngineInstance->m_gain2d;
     const float volume     = perShot ? g_soundEngineInstance->getVolumeForGroup(t->getVolumeGroup()) * t->getVolume()
                            : m_sound->computeVolume(progress, m_volumeSeed);
-    // [CHOSEN, not recovered] Sound rework: explosions gain, everything else leaves them room.
-    const float boost = kind == soundmix::Explosion && soundmix::enabled() ? soundmix::value(soundmix::ExplosionGain) : 1.0f;
-    gain = clamp01(volume * groupGain * boost) * gain * airFactor * mixGain(kind);
+    // [CHOSEN, not recovered] Sound rework: the level of the category and of this template, after the
+    // authored one is clamped - OpenAL caps the result at full scale once the distance is in.
+    const float boost = t->gainScale();
+    gain = clamp01(volume * groupGain) * boost * gain * airFactor * mixGain(kind);
     al_Sourcef(m_source, AL_GAIN, gain);
-    updateSub(gain);
+    updateSub(clamp01(gain));
     const float pitch = perShot ? t->getPitch() : m_sound->computePitch(progress, m_pitchSeed);
     al_Sourcef(m_source, AL_PITCH, pitch);
 #if !defined(_WIN32)
@@ -1031,7 +1033,21 @@ bool StaticSample::canVaryPerShot()
         && m_sound->getPitchEvaluator() == (ISoundEvaluator*) t->getPitchEvaluator()
         && m_sound->getVolumeEvaluator() == (ISoundEvaluator*) t->getVolumeEvaluator();
     if (!can)
+    {
         ++g_soundEngineInstance->m_plainLoops;
+        static std::FILE* log = std::getenv("BF2_SOUND_LOG") ? std::fopen("SoundPlainLoops.log", "w") : 0;
+        if (log && !file->m_plainNoted)
+        {
+            file->m_plainNoted = true;
+            std::fprintf(log, "%s loop=%d..%d of %d rate=%d pcm=%d pitchparam=%d volumeparam=%d own=%d\n",
+                         file->m_name.c_str(), file->m_loopStart, file->m_loopEnd, file->m_numSamples,
+                         file->m_format.samplesPerSecond, (int) file->m_loopPcm.size(),
+                         m_sound->m_pitchParam != 0, m_sound->m_volumeParam != 0,
+                         m_sound->getPitchEvaluator() != (ISoundEvaluator*) t->getPitchEvaluator()
+                         || m_sound->getVolumeEvaluator() != (ISoundEvaluator*) t->getVolumeEvaluator());
+            std::fflush(log);
+        }
+    }
     return can;
 }
 

@@ -1,0 +1,108 @@
+// [CHOSEN, not recovered] Sound rework of the AIX build: the sound categories shared by the client
+// and the audio DLL (docs/retail-fixes.md, "Sound rework"). The client works a template's category
+// out from the object that owns it (Sound/SoundClassifier.cpp) and hands it over in the top byte of
+// ISoundTemplate::setFlags; classify() below is the fallback for everything nobody claims.
+
+#ifndef SOUND_SOUNDENGINE_SOUNDCATEGORY_H
+#define SOUND_SOUNDENGINE_SOUNDCATEGORY_H
+
+#include <cmath>
+#include <string>
+
+namespace dice {
+namespace hfe {
+namespace soundmix {
+
+enum Category
+{
+    Other = 0, Explosion, Weapon, Heavy, Cannon, Launcher, Handling, Projectile, Jet, Heli,
+    Tank, Apc, AntiAir, Jeep, Boat, Vehicle, Footstep, Death, Soldier, Impact, Voice, Interface, Ambience,
+    CategoryCount
+};
+
+// setFlags: (category + 1) << ClassShift, then the level and the range of this one template; the
+// recovered flags are the low bits.
+enum
+{
+    ClassShift = 24, ClassMask = 0x1F << ClassShift, GainShift = 8, RangeShift = 16,
+    ExtraMask = ClassMask | 0xFF << GainShift | 0xFF << RangeShift
+};
+
+// A factor on eight bits, in steps of 2.2 %: 0 = not set, 1 = silent, 128 = 1.0, up to 15.6.
+inline unsigned int packFactor(float f)
+{
+    if (!(f > 0.0f))
+        return 1u;
+    const float v = 128.5f + 32.0f * std::log(f) / 0.6931472f;
+    return v < 2.0f ? 2u : v > 255.0f ? 255u : (unsigned int) v;
+}
+
+inline float unpackFactor(unsigned int bits)
+{
+    return bits == 0 ? 1.0f : bits == 1 ? 0.0f : std::exp(((float) bits - 128.0f) / 32.0f * 0.6931472f);
+}
+
+inline const char* categoryName(int category)
+{
+    static const char* const kNames[CategoryCount] =
+    {
+        "other", "explosion", "weapon", "heavy", "cannon", "launcher", "handling", "projectile",
+        "jet", "heli", "tank", "apc", "antiair", "jeep", "boat", "vehicle", "footstep", "death", "soldier", "impact", "voice", "interface", "ambience"
+    };
+    return kNames[category];
+}
+
+inline bool has(const std::string& s, const char* what) { return s.find(what) != std::string::npos; }
+
+// The fallback: the file's path, lower-cased, with forward slashes.
+inline Category classify(const std::string& name)
+{
+    if (has(name, "/ui/") || has(name, "menu") || has(name, "hud"))
+        return Interface;
+    if (has(name, "voice") || has(name, "speech") || has(name, "radio") || has(name, "language"))
+        return Voice;
+    if (has(name, "debris") || has(name, "glass"))
+        return Impact;
+    const std::string::size_type e = name.find("expl");
+    const bool explosion = e != std::string::npos
+        && !(name.compare(e, 9, "explosive") == 0 && name.find("expl", e + 4) == std::string::npos);
+    if (explosion || has(name, "detonat") || has(name, "air_impact/") || has(name, "/vexp/")
+        || has(name, "shell_impact"))
+        return Explosion;
+    if (has(name, "impact") || has(name, "collision") || has(name, "ricoch") || has(name, "shellcasing"))
+        return Impact;
+    if (has(name, "reload") || has(name, "deploy"))
+        return Handling;
+    if (has(name, "/hmg/") || has(name, "coax"))
+        return Heavy;
+    if (has(name, "missile") || has(name, "rocket") || has(name, "/launchers/"))
+        return Launcher;
+    if (has(name, "/cannons/"))
+        return Cannon;
+    if (has(name, "flyby"))
+        return Projectile;
+    if (has(name, "weapon") || has(name, "handheld") || has(name, "_fire") || has(name, "fire_")
+        || has(name, "cannon"))
+        return Weapon;
+    if (has(name, "heli"))
+        return Heli;
+    if (has(name, "/air/") || has(name, "jet"))
+        return Jet;
+    if (has(name, "/sea/"))
+        return Boat;
+    if (has(name, "vehicle") || has(name, "/land/"))
+        return Vehicle;
+    if (has(name, "foot"))
+        return Footstep;
+    if (has(name, "soldier"))
+        return has(name, "death") || has(name, "dying") ? Death : Soldier;
+    if (has(name, "ambien") || has(name, "environment") || has(name, "animals"))
+        return Ambience;
+    return Other;
+}
+
+} // namespace soundmix
+} // namespace hfe
+} // namespace dice
+
+#endif // SOUND_SOUNDENGINE_SOUNDCATEGORY_H

@@ -60,14 +60,12 @@ SoundFile* Sample::getSoundFile() const
 // [CHOSEN, not recovered] Sound rework (docs/retail-fixes.md).
 int Sample::category() const
 {
-    const SoundFile* file = getSoundFile();
-    return file ? file->m_category : (int) soundmix::Other;
+    return m_sound->getTemplateImpl()->category();
 }
 
 float Sample::rangeScale() const
 {
-    return soundmix::enabled(soundmix::ExplosionRange) && category() == soundmix::Explosion
-         ? soundmix::value(soundmix::ExplosionRange) : 1.0f;
+    return m_sound->getTemplateImpl()->rangeScale();
 }
 
 // `blockStart` is the sample position of the block the voice is currently in

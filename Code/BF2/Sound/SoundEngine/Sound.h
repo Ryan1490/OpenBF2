@@ -81,7 +81,7 @@ public:
     virtual void  setIsUsed();
     virtual void  setMaxSamples(SoundQuality q, int n);
     virtual int   getMaxSamples(SoundQuality q) const { return m_maxSamples[q]; }
-    virtual void  setFlags(unsigned int f) { m_flags = f; }
+    virtual void  setFlags(unsigned int f);
     virtual unsigned int getFlags() const { return m_flags; }
     virtual SoundFile* checkSampleAvailable(int index) const;
     virtual ISound* createSound();
@@ -93,6 +93,9 @@ public:
     bool       hasCone() const;                     // inner angle below 360
     void       recomputeDistances();                // rolloff and cut-off from the distances
     void       clearFiles();
+    int        category() const;                    // [CHOSEN, not recovered] SoundCategory.h
+    float      rangeScale() const;                  // the category's and this template's own
+    float      gainScale() const;
 
     int                       m_refCount;           // +0x04
     int                       m_loopCount;          // +0x08 = 1
@@ -120,6 +123,8 @@ public:
     unsigned int              m_flags;              // +0x88
     int                       m_volumeGroup;        // +0x8C
     int                       m_maxSamples[3];      // +0x90 = INT_MAX each
+    int                       m_category;           // [CHOSEN, not recovered] from the client, or -1
+    float                     m_ownGain, m_ownRange;
 };
 
 // 0x58 bytes: the node a released-but-sounding Sound plays from. Two tables: the obstruction

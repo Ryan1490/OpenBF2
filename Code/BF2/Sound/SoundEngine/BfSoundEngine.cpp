@@ -157,11 +157,10 @@ SoundProperties::SoundProperties()
                        soundmix::propertyDefaults()[i - RetailCount].value);
     for (int c = 0; c < soundmix::CategoryCount; ++c)
     {
-        const soundmix::CategoryDefaults& d = soundmix::defaultsFor(c);
-        const int base = soundmix::CategoryBase + c * soundmix::PropertiesPerCategory;
-        defineProperty(base,     (std::string(d.name) + "-priority").c_str(),      d.priority);
-        defineProperty(base + 1, (std::string(d.name) + "-max-instances").c_str(), d.maxInstances);
-        defineProperty(base + 2, (std::string(d.name) + "-width").c_str(),         d.width);
+        for (int p = 0; p < soundmix::PropertiesPerCategory; ++p)
+            defineProperty(soundmix::CategoryBase + c * soundmix::PropertiesPerCategory + p,
+                           (std::string(soundmix::categoryName(c)) + "-" + soundmix::categoryPropertyName(p)).c_str(),
+                           soundmix::categoryDefault(c, p));
     }
 }
 
@@ -1181,10 +1180,8 @@ bool BfSoundEngine::shouldCull(Sound* sound, const Vec3* position)
     const float distance = std::sqrt(dz * dz + dy * dy + dx * dx);
     if (distance < 5.0f)
         return false;
-    // [CHOSEN, not recovered] Sound rework: an explosion carries further.
-    const SoundFile* first = sound->getTemplateImpl()->getSoundFile(0);
-    const float scale = soundmix::enabled(soundmix::ExplosionRange) && first && first->m_category == soundmix::Explosion
-                      ? soundmix::value(soundmix::ExplosionRange) : 1.0f;
+    // [CHOSEN, not recovered] Sound rework: some categories carry further.
+    const float scale = sound->getTemplateImpl()->rangeScale();
     const float minDistance = sound->getTemplateImpl()->getMinDistance() * scale;
     if (distance <= minDistance)
         return false;
@@ -1342,7 +1339,7 @@ void BfSoundEngine::refreshPlacement()
         (*it)->refreshPlacement();
 }
 
-// The loudest explosion at the listener sets how far the other sounds step back; they come back at
+// The strongest blast, cannon or heavy gun at the listener sets how far the other sounds step back; they come back at
 // a steady rate. Runs after new samples got their voices, so the step back starts with the blast.
 void BfSoundEngine::updateMix()
 {
@@ -1352,7 +1349,9 @@ void BfSoundEngine::updateMix()
     for (std::list<Sample*>::iterator it = m_playing.begin(); it != m_playing.end(); ++it)
     {
         Sample* s = *it;
-        if (!s->is3D() || s->category() != soundmix::Explosion)
+        const float most = soundmix::duck(s->category());
+        const bool  loops = s->m_sound->getLoopOverride() == 0;
+        if (most <= 0.0f || (loops && s->isStopped()))
             continue;
         SoundTemplate* t = s->m_sound->getTemplateImpl();
         Vec3 where;
@@ -1363,16 +1362,17 @@ void BfSoundEngine::updateMix()
         const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
         const float reference = t->getMinDistance() * s->rangeScale();
         float heard = s->m_sound->computeVolume(0.0f, 0);
-        if (distance > reference && reference > 0.0f)
+        if (s->is3D() && distance > reference && reference > 0.0f)
             heard /= (distance - reference) * t->m_rolloff / reference + 1.0f;
         const float age = (float) (m_frame - s->m_startFrame) / (float) g_framesPerSecond;
-        const float fade = age < 0.12f ? 1.0f : std::exp(-(age - 0.12f) / 0.3f);
-        const float v = clamp01(heard) * soundmix::power(t->getHalfVolumeDistance()) * fade;
+        const float fade = loops || age < 0.12f ? 1.0f : std::exp(-(age - 0.12f) / 0.3f);
+        const float power = s->is3D() ? soundmix::power(t->getHalfVolumeDistance()) : 1.0f;
+        const float v = most * clamp01(clamp01(heard) * power * fade * 1.4f);
         if (v > strength)
             strength = v;
     }
-    const float most   = soundmix::enabled(soundmix::MixDynamic) ? soundmix::value(soundmix::MixDuck) : 0.0f;
-    const float target = most * clamp01(strength * 1.4f);
+    const float most   = soundmix::duck(soundmix::Explosion);
+    const float target = soundmix::enabled(soundmix::MixDynamic) ? strength : 0.0f;
     const float release = soundmix::value(soundmix::MixRelease);
     const float back = release > 0.01f ? most / release * dt : most;
     m_mixDuck = target >= m_mixDuck - back ? target : m_mixDuck - back;
@@ -1445,11 +1445,12 @@ void BfSoundEngine::writeSoundLog()
     m_logFrame = m_frame;
     if (!log)
         return;
-    std::fprintf(log, "t=%d voices=%d/%d peak=%d waiting=%d stolen=%d resumed=%d late=%d limited=%d "
+    std::fprintf(log, "t=%d voices=%d/%d peak=%d waiting=%d stolen=%d cut=%d resumed=%d late=%d limited=%d "
                  "duck=%.1f shock=%.2f shotloops=%d plainloops=%d eax=%d\n",
                  m_frame / g_framesPerSecond, (int) m_playing.size(), m_maxVoices,
                  (int) soundmix::value(soundmix::StatPeakVoices), (int) m_waiting.size(),
-                 (int) soundmix::value(soundmix::StatStolen), (int) soundmix::value(soundmix::StatResumed),
+                 (int) soundmix::value(soundmix::StatStolen), (int) soundmix::value(soundmix::StatCut),
+                 (int) soundmix::value(soundmix::StatResumed),
                  (int) soundmix::value(soundmix::StatLate), (int) soundmix::value(soundmix::StatLimited),
                  m_mixDuck, m_mixShock, m_shotLoops, m_plainLoops, getEaxVersion());
     std::fflush(log);
@@ -1513,6 +1514,9 @@ void BfSoundEngine::updateSamples(int steps)
                 {
                     Sample* want = m_waiting.front();
                     Sample* have = m_playing.back();
+                    // [CHOSEN, not recovered] Nobody loses a voice to a sound too faint to hear.
+                    if (soundmix::enabled() && want->m_priority < 0.01f)
+                        goto advance;
                     if (want->m_priority == have->m_priority)
                     {
                         if (want->m_startFrame <= have->m_startFrame)
@@ -1695,13 +1699,15 @@ void BfSoundEngine::stealVoice()
     m_playing.pop_back();
     victim->releaseSource();
     soundmix::count(soundmix::StatStolen);              // [CHOSEN, not recovered]
+    if (victim->m_priority > 0.02f)
+        soundmix::count(soundmix::StatCut);             // loud enough to be missed
     const int age = m_frame - victim->m_startFrame;
     if (age + 15 >= victim->getLengthFrames())
     {
         delete victim;
         return;
     }
-    victim->m_readyFrame = m_frame + 5;
+    victim->m_readyFrame = m_frame + (soundmix::enabled() ? 15 : 5);    // [CHOSEN] retail 5
     pushDelayed(victim);
 }
 

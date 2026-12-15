@@ -8,6 +8,7 @@
 #define SOUND_SOUNDENGINE_SOUNDMIX_H
 
 #include "BfSoundEngine.h"
+#include "SoundCategory.h"
 
 #include <cmath>
 #include <string>
@@ -17,42 +18,63 @@ namespace dice {
 namespace hfe {
 namespace soundmix {
 
-enum Category
+// What a category does to its sounds. One knob, "sound-impact", scales gain, range, bass and duck.
+enum CategoryProperty
 {
-    Other = 0, Explosion, Weapon, Aircraft, Vehicle, Soldier, Impact, Voice, Interface, Ambience,
-    CategoryCount
+    Priority = 0,       // multiplies the voice priority of a 3D sound
+    MaxInstances,       // finite plays of one file sounding together, 0 = unlimited
+    Width,              // source radius as a fraction of the distance, 0 = a point
+    Gain,               // level
+    Range,              // scales the distances of the templates
+    Bass,               // low end added: a generated layer for explosions, a shelf for the others
+    Duck,               // dB the others step back while it sounds
+    Yield,              // share of the others' ducking it takes itself
+    PropertiesPerCategory
 };
 
-struct CategoryDefaults
+inline const char* categoryPropertyName(int p)
 {
-    const char* name;
-    float       priority;       // multiplies the voice priority of a 3D sound
-    float       maxInstances;   // finite plays of one file sounding together, 0 = unlimited
-    float       width;          // source radius as a fraction of the distance, 0 = a point
-};
+    static const char* const kNames[PropertiesPerCategory] =
+    { "priority", "max-instances", "width", "gain", "range", "bass", "duck", "yield" };
+    return kNames[p];
+}
 
-inline const CategoryDefaults& defaultsFor(int category)
+inline float categoryDefault(int category, int p)
 {
-    static const CategoryDefaults kDefaults[CategoryCount] =
-    {
-        { "other",     1.0f, 0.0f, 1.0f },
-        { "explosion", 2.0f, 8.0f, 1.15f },
-        { "weapon",    1.5f, 6.0f, 1.0f },
-        { "aircraft",  1.5f, 0.0f, 1.0f },
-        { "vehicle",   1.0f, 0.0f, 1.0f  },
-        { "soldier",   0.7f, 4.0f, 1.0f  },
-        { "impact",    0.6f, 4.0f, 1.0f  },
-        { "voice",     2.0f, 0.0f, 1.0f  },
-        { "interface", 2.0f, 0.0f, 0.0f  },
-        { "ambience",  0.5f, 0.0f, 1.0f  },
+    static const float kDefaults[CategoryCount][PropertiesPerCategory] =
+    {   //                prio  max   width  gain   range bass  duck  yield
+        /* other      */ { 1.0f, 0.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 1.0f  },
+        /* explosion  */ { 2.0f, 8.0f, 1.15f, 1.25f, 1.6f, 1.0f, 9.0f, 0.0f  },
+        /* weapon     */ { 1.5f, 6.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 1.0f  },
+        /* heavy      */ { 1.9f, 6.0f, 1.0f,  1.3f,  1.5f, 0.6f, 2.5f, 0.35f },
+        /* cannon     */ { 2.0f, 6.0f, 1.1f,  1.3f,  1.5f, 0.8f, 6.0f, 0.2f  },
+        /* launcher   */ { 1.8f, 4.0f, 1.0f,  1.15f, 1.3f, 0.3f, 3.0f, 0.4f  },
+        /* handling   */ { 0.6f, 3.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 1.0f  },
+        /* projectile */ { 1.2f, 4.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 1.0f  },
+        /* jet        */ { 1.5f, 0.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 0.8f  },
+        /* heli       */ { 1.5f, 0.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 0.8f  },
+        /* tank       */ { 1.2f, 0.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 0.9f  },
+        /* apc        */ { 1.1f, 0.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 0.9f  },
+        /* antiair    */ { 1.1f, 0.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 0.9f  },
+        /* jeep       */ { 1.0f, 0.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 1.0f  },
+        /* boat       */ { 1.0f, 0.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 1.0f  },
+        /* vehicle    */ { 1.0f, 0.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 1.0f  },
+        /* footstep   */ { 0.9f, 4.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 1.0f  },
+        /* death      */ { 1.3f, 4.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 0.7f  },
+        /* soldier    */ { 0.7f, 4.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 1.0f  },
+        /* impact     */ { 0.6f, 4.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 1.0f  },
+        /* voice      */ { 2.0f, 0.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 0.4f  },
+        /* interface  */ { 2.0f, 0.0f, 0.0f,  1.0f,  1.0f, 0.0f, 0.0f, 0.0f  },
+        /* ambience   */ { 0.5f, 0.0f, 1.0f,  1.0f,  1.0f, 0.0f, 0.0f, 1.0f  },
     };
-    return kDefaults[category];
+    return kDefaults[category][p];
 }
 
 // The global properties, stored behind the thirty-three recovered ones.
 enum Property
 {
     Rework = SoundProperties::RetailCount,
+    Strength,                   // one knob for the whole dynamic side
     ShotVariationExact,         // a new pitch and volume exactly at the start of every loop pass
     ResumeCutSounds,            // a sound that lost its voice goes on where it would be by now
     LateSoundLimit,             // seconds a finite 3D sound may wait for a voice before it is dropped
@@ -62,18 +84,13 @@ enum Property
     MinVoices,                  // floor under the profile's voice count
     MixDynamic,                 // headroom and ducking
     MixHeadroom,                // dB every sound but explosions gives up
-    MixDuck,                    // dB the strongest explosion takes from the others
     MixRelease,                 // seconds the others need to come back
-    ExplosionGain,
-    ExplosionRange,             // scales the distances of explosions
-    ExplosionSub,               // level of the generated low layer
     ExplosionMuffle,            // dB of high frequencies lost per doubling of the distance
     ExplosionShock,             // close explosions dull everything for a moment
     ExplosionDelayThreshold,    // metres before the speed of sound delays an explosion
-    StatStolen, StatResumed, StatLate, StatLimited, StatPeakVoices, StatDuck, StatShock,
+    StatStolen, StatCut, StatResumed, StatLate, StatLimited, StatPeakVoices, StatDuck, StatShock,
     CategoryBase
 };
-enum { PropertiesPerCategory = 3 };
 
 struct PropertyDefault { const char* name; float value; };
 inline const PropertyDefault* propertyDefaults()
@@ -81,6 +98,7 @@ inline const PropertyDefault* propertyDefaults()
     static const PropertyDefault kDefaults[CategoryBase - SoundProperties::RetailCount] =
     {
         { "sound-rework",              1.0f  },
+        { "sound-impact",              1.0f  },
         { "shot-variation-exact",      1.0f  },
         { "resume-cut-sounds",         1.0f  },
         { "late-sound-limit",          0.3f  },
@@ -90,15 +108,12 @@ inline const PropertyDefault* propertyDefaults()
         { "min-voices",                128.0f },
         { "mix-dynamic",               1.0f  },
         { "mix-headroom",              6.0f  },
-        { "mix-duck",                  9.0f  },
         { "mix-release",               0.5f  },
-        { "explosion-gain",            1.25f },
-        { "explosion-range",           1.6f  },
-        { "explosion-sub",             1.0f  },
         { "explosion-muffle",          4.0f  },
         { "explosion-shock",           1.0f  },
         { "explosion-delay-threshold", 40.0f },
         { "stat-stolen",               0.0f  },
+        { "stat-cut",                  0.0f  },
         { "stat-resumed",              0.0f  },
         { "stat-late",                 0.0f  },
         { "stat-limited",              0.0f  },
@@ -114,46 +129,20 @@ static_assert(CategoryBase + CategoryCount * PropertiesPerCategory == SoundPrope
 inline float value(int property)        { return g_soundProperties->get(property); }
 inline bool  enabled()                  { return value(Rework) >= 0.5f; }
 inline bool  enabled(int property)      { return enabled() && value(property) > 0.0f; }
-inline float priority(int category)     { return value(CategoryBase + category * PropertiesPerCategory); }
-inline int   maxInstances(int category) { return (int) value(CategoryBase + category * PropertiesPerCategory + 1); }
-inline float width(int category)        { return value(CategoryBase + category * PropertiesPerCategory + 2) * value(SourceWidth); }
+inline float of(int category, int p)    { return value(CategoryBase + category * PropertiesPerCategory + p); }
+inline float priority(int category)     { return of(category, Priority); }
+inline int   maxInstances(int category) { return (int) of(category, MaxInstances); }
+inline float width(int category)        { return of(category, Width) * value(SourceWidth); }
+// Neutral while the rework is off.
+inline float strength()                 { return enabled() ? value(Strength) : 0.0f; }
+inline float gain(int category)         { return 1.0f + (of(category, Gain) - 1.0f) * strength(); }
+inline float range(int category)        { return 1.0f + (of(category, Range) - 1.0f) * strength(); }
+inline float bass(int category)         { return of(category, Bass) * strength(); }
+inline float duck(int category)         { return of(category, Duck) * strength(); }
+inline float yield(int category)        { return of(category, Yield); }
 inline void  count(int property)        { g_soundProperties->set(property, value(property) + 1.0f); }
 
 inline float decibels(float db)         { return std::pow(10.0f, db / 20.0f); }
-
-inline bool has(const std::string& s, const char* what) { return s.find(what) != std::string::npos; }
-
-// The category comes from the file's path alone, so no template needs a new line. `name` is
-// already lower-cased (BfSoundEngine::getOrCreateSoundFile).
-inline Category classify(const std::string& name)
-{
-    if (has(name, "/ui/") || has(name, "menu") || has(name, "hud"))
-        return Interface;
-    if (has(name, "voice") || has(name, "speech") || has(name, "radio") || has(name, "language"))
-        return Voice;
-    if (has(name, "debris") || has(name, "glass"))
-        return Impact;
-    const std::string::size_type e = name.find("expl");
-    const bool explosion = e != std::string::npos
-        && !(name.compare(e, 9, "explosive") == 0 && name.find("expl", e + 4) == std::string::npos);
-    if (explosion || has(name, "detonat") || has(name, "air_impact/") || has(name, "/vexp/")
-        || has(name, "shell_impact"))
-        return Explosion;
-    if (has(name, "impact") || has(name, "collision") || has(name, "ricoch") || has(name, "shellcasing"))
-        return Impact;
-    if (has(name, "weapon") || has(name, "handheld") || has(name, "_fire") || has(name, "fire_")
-        || has(name, "missile") || has(name, "rocket") || has(name, "cannon") || has(name, "flyby"))
-        return Weapon;
-    if (has(name, "/air/") || has(name, "heli") || has(name, "jet"))
-        return Aircraft;
-    if (has(name, "vehicle") || has(name, "/land/") || has(name, "/sea/"))
-        return Vehicle;
-    if (has(name, "soldier") || has(name, "foot"))
-        return Soldier;
-    if (has(name, "ambien") || has(name, "environment") || has(name, "animals"))
-        return Ambience;
-    return Other;
-}
 
 // The strength of an explosion, read from the range its author gave it: 0.5 for a small charge
 // (10 m to half volume), 1 around 40 m, 1.5 for the largest bombs.
@@ -162,6 +151,40 @@ inline float power(float halfVolumeDistance)
     const float d = halfVolumeDistance < 1.0f ? 1.0f : halfVolumeDistance;
     const float p = 0.5f + 0.25f * std::log(d / 10.0f) / 0.6931472f;
     return p < 0.5f ? 0.5f : p > 1.5f ? 1.5f : p;
+}
+
+// The low end of a firearm: a shelf of up to 8 dB under about 110 Hz, cut into the samples when they
+// are loaded, with the peaks rounded off. A loop is run in first so that its end meets its start.
+inline void addBass(short* pcm, int frames, int channels, int rate, float amount, bool loops)
+{
+    const float db = 8.0f * (amount < 1.5f ? amount : 1.5f);
+    if (db <= 0.1f || frames <= 0 || rate <= 0)
+        return;
+    const float A = std::pow(10.0f, db / 40.0f), w = 2.0f * 3.14159265f * 110.0f / (float) rate;
+    const float c = std::cos(w), s = std::sin(w) / 2.0f * std::sqrt(2.0f), q = 2.0f * std::sqrt(A) * s;
+    const float a0 = (A + 1.0f) + (A - 1.0f) * c + q;
+    const float b0 = A * ((A + 1.0f) - (A - 1.0f) * c + q) / a0, b1 = 2.0f * A * ((A - 1.0f) - (A + 1.0f) * c) / a0;
+    const float b2 = A * ((A + 1.0f) - (A - 1.0f) * c - q) / a0;
+    const float a1 = -2.0f * ((A - 1.0f) + (A + 1.0f) * c) / a0, a2 = ((A + 1.0f) + (A - 1.0f) * c - q) / a0;
+    for (int ch = 0; ch < channels; ++ch)
+    {
+        float x1 = 0.0f, x2 = 0.0f, y1 = 0.0f, y2 = 0.0f;
+        int lead = loops ? rate / 5 : 0;
+        if (lead > frames)
+            lead = frames;
+        for (int i = -lead; i < frames; ++i)
+        {
+            short& at = pcm[(i < 0 ? frames + i : i) * channels + ch];
+            const float x = (float) at / 32768.0f;
+            const float y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1; x1 = x; y2 = y1; y1 = y;
+            if (i < 0)
+                continue;
+            const float size = std::fabs(y);
+            const float out = size <= 0.7f ? size : 0.7f + 0.3f * std::tanh((size - 0.7f) / 0.3f);
+            at = (short) ((y < 0.0f ? -out : out) * 32767.0f);
+        }
+    }
 }
 
 // The generated low layer: the file's own content under about 90 Hz, thickened by a short falling

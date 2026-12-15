@@ -3,6 +3,7 @@
 #include "Sound.h"
 #include "Sample.h"
 #include "SoundFile.h"
+#include "SoundMix.h"
 #include "SoundEvaluator.h"
 #include "BfSoundEngine.h"
 #include "SoundTrace.h"
@@ -43,7 +44,8 @@ SoundTemplate::SoundTemplate()
       m_maxDistance(0.0f), m_rolloff(0.0f), m_is3d(true), m_stopType(1), m_reverbLevel(1.0f),
       m_volume(1.0f), m_pitch(1.0f), m_pan(0.5f), m_volumeEvaluator(0), m_pitchEvaluator(0),
       m_radius(0.0f), m_coneInnerAngle(360.0f), m_coneOuterAngle(360.0f), m_coneOuterVolume(1.0f),
-      m_globalEffectLevel(1.0f), m_flags(0), m_volumeGroup(0)
+      m_globalEffectLevel(1.0f), m_flags(0), m_volumeGroup(0), m_category(-1),
+      m_ownGain(1.0f), m_ownRange(1.0f)
 {
     m_position.x = m_position.y = m_position.z = 0.0f;
     m_direction.x = m_direction.y = m_direction.z = 0.0f;
@@ -119,6 +121,39 @@ void SoundTemplate::setFilenames(const char** names, int count)
         m_files.push_back(file);
         m_fileNames.push_back(file ? file->m_name.c_str() : 0);
     }
+}
+
+// [CHOSEN, not recovered] Sound rework: the upper bytes are the category, level and range the client
+// found; the recovered flags never see them.
+void SoundTemplate::setFlags(unsigned int f)
+{
+    const unsigned int given = (f & (unsigned int) soundmix::ClassMask) >> soundmix::ClassShift;
+    m_flags = f & ~(unsigned int) soundmix::ExtraMask;
+    if (!given || given > (unsigned int) soundmix::CategoryCount)
+        return;
+    m_category = (int) given - 1;
+    m_ownGain  = soundmix::unpackFactor(f >> soundmix::GainShift & 0xFFu);
+    m_ownRange = soundmix::unpackFactor(f >> soundmix::RangeShift & 0xFFu);
+    for (std::size_t i = 0; i < m_files.size(); ++i)
+        if (m_files[i])
+            m_files[i]->m_roles |= 1u << m_category;
+}
+
+float SoundTemplate::gainScale() const
+{
+    return soundmix::enabled() ? soundmix::gain(category()) * m_ownGain : 1.0f;
+}
+
+float SoundTemplate::rangeScale() const
+{
+    return soundmix::enabled() ? soundmix::range(category()) * m_ownRange : 1.0f;
+}
+
+int SoundTemplate::category() const
+{
+    if (m_category >= 0)
+        return m_category;
+    return !m_files.empty() && m_files[0] ? m_files[0]->m_category : (int) soundmix::Other;
 }
 
 const char** SoundTemplate::getFilenames(int* count) const

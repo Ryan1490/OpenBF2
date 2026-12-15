@@ -5,6 +5,7 @@
 
 #include "BfSound.h"
 #include "SoundObjectTemplate.h"
+#include "SoundClassifier.h"
 #include "../Core/FrameClock.h"
 #include "../Core/ConsoleObjectMacro.h"
 #include "../Game/Utility/Vars.h"
@@ -367,6 +368,7 @@ void BfSound::runUpdate(int steps)
 {
     frameclock::Scope clock(frameclock::Sound);
     s_heldSteps = 0;
+    refreshSoundRules();
     g_system->storeAndTurnOffFPUExceptions();
     Vec3 velocity = vec3(0.0f, 0.0f, 0.0f);
     Mat4 listener = Mat4::getIdentity();
@@ -551,6 +553,7 @@ ISound* BfSound::createSound(ISoundTemplate* t, world::IObject* object)
 void BfSound::loadSoundFiles()
 {
     g_system->storeAndTurnOffFPUExceptions();
+    classifySounds();                               // [CHOSEN, not recovered] sound rework
     engine()->loadSoundFiles();
     g_system->restoreFPUExceptions();
 }
@@ -707,6 +710,8 @@ void* BfSound::getTriggerList() { return 0; }
 // BF2.exe 0x007DE3B0
 void BfSound::setProperty(const std::string& name, float value)
 {
+    if (setSoundRule(name, value))                  // [CHOSEN, not recovered] sound rework
+        return;
     engine()->setProperty(name.c_str(), value);
 }
 
@@ -990,6 +995,7 @@ void BfSound::handleEvent(EventCategory category, unsigned int id, EventNode* /*
         part.weight = 1.0f;
         part.name   = "Sounds";
         eventManager->postEvent(ECCore, 4, &part, 0.0f);   // CEUpdateLoadStats
+        classifySounds();                           // [CHOSEN, not recovered] sound rework
         g_soundEngine->loadSoundFiles();
     }
     else if (id == 9)                               // CECollectSystemInfo
@@ -1069,8 +1075,8 @@ void BfSound::drawStats()
         lines.push_back(formatString("Listener position   : %f/%f/%f", listener->x, listener->y, listener->z));
         lines.push_back(formatString("Listener reverb     : %f", engine()->getListenerReverb()));
         // [CHOSEN, not recovered] Sound rework: what the voices went through since the start.
-        lines.push_back(formatString("Voices peak/stolen  : %.0f / %.0f", engine()->getProperty("stat-peak-voices"),
-                                     engine()->getProperty("stat-stolen")));
+        lines.push_back(formatString("Voices peak/cut     : %.0f / %.0f", engine()->getProperty("stat-peak-voices"),
+                                     engine()->getProperty("stat-cut")));
         lines.push_back(formatString("Resumed/late/limited: %.0f / %.0f / %.0f", engine()->getProperty("stat-resumed"),
                                      engine()->getProperty("stat-late"), engine()->getProperty("stat-limited")));
         lines.push_back(formatString("Duck dB / shock     : %.1f / %.2f", engine()->getProperty("stat-duck"),

@@ -83,7 +83,11 @@ public:
     unsigned char m_flags2;         // +0x8A bit 0: never below 22 kHz (the template had flags)
     // [CHOSEN, not recovered] Sound rework (docs/retail-fixes.md), behind the recovered layout.
     void buildSubLayer(const short* pcm, int frames);
-    int                m_category;  // SoundMix.h, from the path
+    int                m_category;  // SoundCategory.h, from the path
+    unsigned int       m_roles;     // categories of the templates that use it, one bit each
+    bool               plays(int category) const
+    { return ((m_roles ? m_roles : 1u << m_category) >> category & 1u) != 0; }
+    bool               m_plainNoted; // listed in SoundPlainLoops.log
     bool               m_loopUser;  // a looping template uses this file: keep short loop blocks
     std::vector<short> m_loopPcm;   // the loop block, for the per-shot variation
     ALuint             m_bufferSub; // the generated low layer of an explosion

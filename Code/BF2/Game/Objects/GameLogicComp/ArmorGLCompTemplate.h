@@ -108,6 +108,16 @@ public:
                    int damageState, bool spectacular);
     void addWreckEffect(std::string name, Vec3 vec, int damageState);
 
+    // [CHOSEN, not recovered] Every authored effect with its damage state (wreck effects count as
+    // zero), for the sound classifier.
+    void listEffects(std::vector<std::pair<std::string, int> >& out) const
+    {
+        for (std::size_t i = 0; i < m_queuedEffectNames.size(); ++i)
+            out.push_back(std::make_pair(m_queuedEffectNames[i], m_queuedEffectStates[i]));
+        for (std::size_t i = 0; i < m_queuedWreckNames.size(); ++i)
+            out.push_back(std::make_pair(m_queuedWreckNames[i], 0));
+    }
+
 
     friend class ArmorGLComp;   // the component reads its template's fields directly, as the ELF does
 
