@@ -14,7 +14,7 @@ namespace frameclock {
 
 enum Stage
 {
-    Tick, Logic, Bots, Events, Players, Objects, Physics, Collision, Network, Sound, FrameObjects, Render,
+    Tick, Logic, Bots, Events, Players, Objects, Physics, Collision, Network, Sound, SoundRays, FrameObjects, Render,
     StageCount
 };
 

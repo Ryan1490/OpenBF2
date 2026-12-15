@@ -16,7 +16,7 @@ typedef std::chrono::steady_clock Clock;
 const char* const kNames[StageCount] =
 {
     "tick", "logic", "bots", "events", "players", "objects", "physics", "collision", "network", "sound",
-    "frameobjects", "render"
+    "soundrays", "frameobjects", "render"
 };
 
 struct Kind

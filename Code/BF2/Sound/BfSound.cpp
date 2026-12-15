@@ -14,6 +14,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
+#include <map>
 #include <sstream>
 #include "SoundEngine/BfSoundEngine.h"               // SoundStats - the block getStats() returns
 #include "../Core/ClassManager.h"
@@ -435,9 +437,11 @@ void BfSound::refreshListener()
 // Y row as up, velocity), then the engine's update - with one step while a forced update is
 // pending, which is cleared once effect group 0's fader has reached its target.
 // BF2.exe 0x007DEAE0
+namespace { void beginObstructionUpdate(); }                // [CHOSEN, not recovered]
 void BfSound::update(int steps, const Mat4& listener, const Vec3& velocity, bool windActive)
 {
     s_listenerIsCamera = false;                             // [CHOSEN, not recovered]
+    beginObstructionUpdate();                               // [CHOSEN, not recovered]
     g_system->storeAndTurnOffFPUExceptions();
     if (steps > 0 || m_forceUpdate)
     {
@@ -1177,6 +1181,49 @@ void BfSound::drawSoundSources()
 
 // Returns obstruction in [0, 1] for a sound at the supplied position; one means fully obstructed.
 
+// [CHOSEN, not recovered] docs/retail-fixes.md: Obstruction rays are shared. The flag marks an answer
+// of zero as known, which the shipped packing cannot tell from none.
+namespace {
+const unsigned int kObstructionKnown = 0x80000000u;
+
+// Two sounds of one object within a metre hear the same walls. One update long.
+struct SharedObstruction
+{
+    const world::IObject* root;
+    int                   x, y, z;
+    bool operator<(const SharedObstruction& o) const
+    {
+        if (root != o.root) return std::less<const world::IObject*>()(root, o.root);
+        if (x != o.x) return x < o.x;
+        if (y != o.y) return y < o.y;
+        return z < o.z;
+    }
+};
+std::map<SharedObstruction, float> s_sharedObstruction;
+int s_obstructionRefreshes = 0;
+const int kObstructionRefreshes = 24;       // renewals per update; first answers are never put off
+
+// The shipped reuse count: more updates for a farther sound.
+void keepObstruction(ISound* sound, float obstruction, float d)
+{
+    if (d >= 1000.0f)
+        d = 1000.0f;
+    const unsigned int frames = static_cast<unsigned int>(static_cast<int>(expf(d * 0.01f + 1.0f)));
+    unsigned int reuse = frames + static_cast<unsigned int>(*s_obstructionReuseFrames);
+    if (reuse > static_cast<unsigned int>(*s_obstructionMaxReuseFrames))
+        reuse = static_cast<unsigned int>(*s_obstructionMaxReuseFrames);
+    const unsigned int packed = kObstructionKnown | ((reuse & 0x7FFFu) << 16)
+        | (static_cast<unsigned int>(static_cast<int>(obstruction * 65535.0f)) & 0xFFFFu);
+    sound->setUserData(2, reinterpret_cast<void*>(static_cast<size_t>(packed)));
+}
+
+void beginObstructionUpdate()
+{
+    s_sharedObstruction.clear();
+    s_obstructionRefreshes = 0;
+}
+}
+
 // BF2.exe 0x007DF090, ISoundTrace face at complete-object +0x10.
 // Retail's unordered near-ray and normalization branches differ from these predicates.
 float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
@@ -1202,14 +1249,30 @@ float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
     if (*s_obstructionOpt1)
     {
         const unsigned int cached = static_cast<unsigned int>(reinterpret_cast<size_t>(sound->getUserData(2)));
-        if (cached && (cached >> 16))
+        const unsigned int left   = (cached & ~kObstructionKnown) >> 16;
+        // Past the share of one update an old answer stands a little longer.
+        const bool renewal = !left && (cached & kObstructionKnown) != 0;
+        if (renewal && ++s_obstructionRefreshes > kObstructionRefreshes)
+            return static_cast<float>(cached & 0xFFFFu) * 1.5259022e-05f;
+        if (left)
         {
-            const unsigned int next = (((cached >> 16) - 1) << 16) | (cached & 0xFFFFu);
+            const unsigned int next = ((left - 1) << 16) | (cached & (kObstructionKnown | 0xFFFFu));
             sound->setUserData(2, reinterpret_cast<void*>(static_cast<size_t>(next)));
             return static_cast<float>(next & 0xFFFFu) * 1.5259022e-05f;    // 1 / 65535
         }
     }
     sound->setUserData(2, 0);
+    frameclock::Scope clock(frameclock::SoundRays);
+    world::IObject* const soundOwner = static_cast<world::IObject*>(sound->getUserData(0));
+    const SharedObstruction place = { soundOwner ? world::getRootParent(soundOwner) : 0,
+                                      static_cast<int>(floorf(position->x)), static_cast<int>(floorf(position->y)),
+                                      static_cast<int>(floorf(position->z)) };
+    const std::map<SharedObstruction, float>::const_iterator shared = s_sharedObstruction.find(place);
+    if (*s_obstructionOpt1 && shared != s_sharedObstruction.end())
+    {
+        keepObstruction(sound, shared->second, distance);
+        return shared->second;
+    }
 
     Vec3 n = dir[0];
     normalise(n);
@@ -1269,16 +1332,8 @@ float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
     }
     if (*s_obstructionOpt1)
     {
-        float d = distance;
-        if (d >= 1000.0f)
-            d = 1000.0f;
-        const unsigned int frames = static_cast<unsigned int>(static_cast<int>(expf(d * 0.01f + 1.0f)));
-        unsigned int reuse = frames + static_cast<unsigned int>(*s_obstructionReuseFrames);
-        if (reuse > static_cast<unsigned int>(*s_obstructionMaxReuseFrames))
-            reuse = static_cast<unsigned int>(*s_obstructionMaxReuseFrames);
-        const unsigned int packed =
-            (reuse << 16) | (static_cast<unsigned int>(static_cast<int>(obstruction * 65535.0f)) & 0xFFFFu);
-        sound->setUserData(2, reinterpret_cast<void*>(static_cast<size_t>(packed)));
+        s_sharedObstruction[place] = obstruction;
+        keepObstruction(sound, obstruction, distance);
     }
     return obstruction;
 }

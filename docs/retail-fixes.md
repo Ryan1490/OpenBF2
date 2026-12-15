@@ -2148,3 +2148,12 @@ for the output limiter and the larger source pool, which are chosen when the Ope
   inside a closed cockpit.
 - **Change** Only the local human player's soldier turns it on.
 - **Compatibility** Local sound only. Not covered by a fixture.
+
+### Obstruction rays are shared
+
+- **Retail** Every sound casts up to three rays against the world for its first answer and keeps it
+  for itself, so each short sound of a battle pays again.
+- **Change** Sounds of one object within the same metre share the answer of an update, and at most 24
+  older answers are renewed per update. A new sound always gets its own answer. `FrameTime.log` has
+  the time as `soundrays`.
+- **Compatibility** Local sound only; a renewed answer may come a few updates later.
