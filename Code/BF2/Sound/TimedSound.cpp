@@ -107,9 +107,27 @@ bool TimedSound::start(const world::SimpleObjectTemplate* owner, const char* nam
     if (!m_sound)
         return false;
     place(position);
+    m_gain.m_scale = 1.0f;
     m_sound->setParent(this);
     m_sound->playFrom(skip);
     return true;
+}
+
+bool TimedSound::fade(bool up, float seconds, float dt)
+{
+    if (!m_sound || (up && m_gain.m_scale >= 1.0f))
+        return m_sound != 0;
+    if (m_gain.m_sound != m_sound)
+    {
+        m_gain.m_sound = m_sound;
+        m_sound->setVolumeEvaluator(&m_gain, 0);
+    }
+    m_gain.m_scale = approach::fade(m_gain.m_scale, up, seconds, dt);
+    if (m_gain.m_scale > 0.0f)
+        return true;
+    m_sound->stop();
+    letGo();
+    return false;
 }
 
 void TimedSound::letGo()
@@ -117,6 +135,7 @@ void TimedSound::letGo()
     if (m_sound)
         m_sound->release();
     m_sound = 0;
+    m_gain.m_sound = 0;
 }
 
 bool listenerPosition(Vec3& position)
@@ -175,10 +194,11 @@ void VehicleFlyby::update(const FlybySettings& settings, const world::SimpleObje
 {
     const Vec3 position = root->getAbsolutePosition();
     m_sound.place(position);
-    m_wait -= dt;
-    if (m_wait > 0.0f)
+    m_wait = m_wait > dt ? m_wait - dt : 0.0f;
+    m_untilPass -= dt;
+    const bool playing = m_sound.isPlaying();
+    if (m_wait > 0.0f && !playing)
         return;
-    m_wait = 0.0f;
     Vec3 listener;
     if (!listenerPosition(listener))
         return;
@@ -197,6 +217,16 @@ void VehicleFlyby::update(const FlybySettings& settings, const world::SimpleObje
             speed.z -= own->z;
         }
     }
+    if (playing)
+    {
+        const float apart = std::sqrt(relative.x * relative.x + relative.y * relative.y + relative.z * relative.z);
+        m_passed = m_passed || apart <= settings.radius * 1.25f;
+        if (!m_sound.fade(m_passed || !approach::strays(relative, speed, m_untilPass, settings.radius), 0.4f, dt)
+            && m_wait > 1.0f)
+            m_wait = 1.0f;                                  // it may still come
+    }
+    if (m_wait > 0.0f)
+        return;
     if (speed.x * speed.x + speed.y * speed.y + speed.z * speed.z < settings.minSpeed * settings.minSpeed)
         return;
     float seconds = 0.0f, distance = 0.0f;
@@ -209,8 +239,9 @@ void VehicleFlyby::update(const FlybySettings& settings, const world::SimpleObje
     // A pass noticed in its last moments, after a turn, is left alone.
     if (-wait > settings.peak * 0.8f)
         return;
-    m_wait = settings.cooldown;
-    m_sound.start(owner, "Flyby", engine, position, -wait);
+    m_wait      = settings.cooldown;
+    m_untilPass = seconds;
+    m_passed    = !m_sound.start(owner, "Flyby", engine, position, -wait);
 }
 
 } // namespace hfe

@@ -125,6 +125,15 @@ private:
     }
     IObjectTemplate* find(const std::string& name) const { return objectTemplateManager->getTemplate(name); }
 
+    // TimedSound.h: an engine and a projectile each play one sound by its name, without carrying it.
+    IObjectTemplate* timedSound(IObjectTemplate* t) const
+    {
+        const unsigned int cid = t->getClassID();
+        IObjectTemplate* const sound = cid == CID_EngineTemplate ? find("S_" + t->getName() + "_Flyby")
+                             : cid == CID_GenericProjectileTemplate ? find("S_" + t->getName() + "_Incoming") : 0;
+        return sound && sound->getClassID() == kSoundClass ? sound : 0;
+    }
+
     void claimEffect(IObjectTemplate* effect, int category, const std::string& owner, int depth = 0);
     void claimSound(IObjectTemplate* sound, int category, const std::string& owner);
     void readProjectile(GenericProjectileTemplate* t);
@@ -321,6 +330,8 @@ void Classifier::readVehicles(const Templates& all)
         for (int i = 0; b && i < b->getNoTemplates(); ++i)
             if (IObjectTemplate* child = find(b->getTemplate(i)))
                 m_parents[child].push_back(*it);
+        if (IObjectTemplate* timed = b ? timedSound(*it) : 0)
+            m_parents[timed].push_back(*it);
     }
     for (int pass = 0; pass < 2; ++pass)                // whole vehicles first, then what is left
         for (Templates::const_iterator it = all.begin(); it != all.end(); ++it)
@@ -389,6 +400,8 @@ void Classifier::readChildren(IObjectTemplate* t)
     const int  category = firearm ? firearmCategory(static_cast<GenericFireArmTemplate*>(t)) : ownerCategory(t);
     // The names DefaultSoundComp gives a firearm's sounds: S_<firearm>_Fire1P, _Reload3P...
     const std::string fire = lowered("S_" + name + "_Fire");
+    if (IObjectTemplate* timed = timedSound(t))
+        claimSound(timed, category, name);
     for (int i = 0; i < b->getNoTemplates(); ++i)
     {
         IObjectTemplate* child = find(b->getTemplate(i));

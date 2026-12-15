@@ -44,8 +44,16 @@ int main()
     assert(!closest(V{300, 40, 0}, V{150, 0, 0}, seconds, miss));
     assert(!closest(V{300, 40, 0}, V{0, 0, 0}, seconds, miss));
 
+    // A jeep announced to pass at 8 m in one second, radius 10.
+    assert(!strays(V{20, 0, 8}, V{-20, 0, 0}, 1.0f, 10));              // holds its line
+    assert(strays(V{20, 0, 8}, V{-14, 0, 14}, 1.0f, 10));              // turns off
+    assert(strays(V{20, 0, 8}, V{0, 0, 0}, 1.0f, 10));                 // stops
+    assert(strays(V{20, 0, 8}, V{-5, 0, 0}, 1.0f, 10));                // brakes
+    assert(strays(V{20, 0, 8}, V{20, 0, 0}, 1.0f, 10));                // turns back
+    assert(!strays(V{8, 0, 8}, V{8, 0, 20}, 0.2f, 10));                // is here already
+
     float gain = 0;
     for (int i = 0; i < 15; ++i) gain = fade(gain, true, 0.5f, 1 / 30.0f);
     assert(near(gain, 1, 1e-4f) && fade(gain, false, 0, 1 / 30.0f) == 0.0f && fade(0, true, 0, 0.03f) == 1.0f);
-    std::puts("Approach timing OK: 5 angles, horizon, lead, short flight, speed of sound, closest pass, fades");
+    std::puts("Approach timing OK: 5 angles, horizon, lead, short flight, speed of sound, closest pass, strays, fades");
 }

@@ -70,6 +70,19 @@ bool impact(Vector position, Vector velocity, float gravity, float horizon, Hit 
     return false;
 }
 
+// Whether a pass announced to be `expected` seconds away will not happen any more: the vehicle turned
+// off, stopped or slowed down. Never while it is near the radius, where it is passing.
+template<class Vector>
+bool strays(const Vector& position, const Vector& velocity, float expected, float radius)
+{
+    const float now = std::sqrt(position.x * position.x + position.y * position.y + position.z * position.z);
+    if (now <= radius * 1.25f)
+        return false;
+    float seconds = 0.0f, distance = 0.0f;
+    return !closest(position, velocity, seconds, distance) || distance > radius * 1.5f
+        || seconds > expected + 1.0f;
+}
+
 // A gain moving linearly to 0 or 1; no duration = at once.
 inline float fade(float gain, bool up, float seconds, float dt)
 {

@@ -8,6 +8,7 @@
 #include "../Core/BuildConfig.h"
 #if !DEDICATED
 
+#include "ISoundEvaluator.h"
 #include "ISoundNode.h"
 #include "../Math/Mat4.h"
 #include "../Math/Vec3.h"
@@ -30,6 +31,8 @@ public:
                const Vec3& position, float skip);
     void place(const Vec3& position);
     bool isPlaying() const;
+    // Moves its level towards silence, or back; stops it there. False once it is silent.
+    bool fade(bool up, float seconds, float dt);
     // Lets go of it: what still sounds plays to its end where it is.
     void letGo();
 
@@ -40,9 +43,10 @@ private:
     TimedSound(const TimedSound&);
     TimedSound& operator=(const TimedSound&);
 
-    ISound* m_sound;
-    Mat4    m_transform;
-    Vec3    m_still;
+    ISound*        m_sound;
+    ScaleEvaluator m_gain;          // set on the sound by the first fade only: without it the sound
+    Mat4           m_transform;     // may outlive its vehicle
+    Vec3           m_still;
 };
 
 // A vehicle that comes close at speed, heard as one recording: ObjectTemplate.flyby.* on an engine.
@@ -58,13 +62,15 @@ struct FlybySettings
 class VehicleFlyby
 {
 public:
-    VehicleFlyby() : m_wait(0.0f) {}
+    VehicleFlyby() : m_wait(0.0f), m_untilPass(0.0f), m_passed(true) {}
     void update(const FlybySettings& settings, const world::SimpleObjectTemplate* owner,
                 world::IObject* engine, world::IObject* root, const Vec3& velocity, float dt);
 
 private:
     TimedSound m_sound;
     float      m_wait;
+    float      m_untilPass;         // seconds, as announced when the sound started
+    bool       m_passed;            // it came, so the sound plays to its end
 };
 
 // Seconds and place of the impact of a projectile in free fall, against the terrain, the water,

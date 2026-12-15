@@ -2163,7 +2163,8 @@ for the output limiter and the larger source pool, which are chosen when the Ope
     `loopFadeIn` and `loopFadeOut` (0.5 s) fade it, the second when `Incoming` starts; 0 keeps it.
   - On an `Engine`, `ObjectTemplate.flybyPeak <seconds>` adds `S_<engine>_Flyby`, played once when the
     vehicle is about to pass, with `flybyRadius` (150 m), `flybyMinSpeed` (40 m/s, relative to the
-    listener) and `flybyCooldown` (8 s). Not for the vehicle the listener sits in.
+    listener) and `flybyCooldown` (8 s). Not for the vehicle the listener sits in. A
+    vehicle that turns off, stops or brakes before it passes fades the sound out in 0.4 s.
 - **Compatibility** Client only, nothing on the network. Retail reports the commands as unknown.
   The arc ignores drag. Test `Code/Tests/approach_timing.cpp`.
 
