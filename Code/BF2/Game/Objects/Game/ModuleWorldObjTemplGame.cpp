@@ -1795,6 +1795,7 @@ namespace {  }
 #include "../Projectiles/GenericProjectileTemplate.h"
 #include "../Projectiles/ProjectileCompTemplates.h"
 #include "../../../Core/StringUtil.h"
+#include "../../../Sound/TimedSound.h"
 #include <cstdlib>
 #include <sstream>
 
@@ -1931,6 +1932,27 @@ DefaultDetonationCompTemplate* activeDetonation()
         getActiveTemplateComponent(IID_IProjectileDetonationCompTemplate,     // 50511
                                    CID_DefaultDetonationCompTemplate));       // 38203
 }
+
+// [CHOSEN, not recovered] docs/retail-fixes.md: Sounds timed on an approach. Giving incomingPeak adds
+// the projectile's Incoming sound, S_<projectile>_Incoming.
+DefaultProjectileSoundCompTemplate* activeProjectileSound()
+{
+    return static_cast<DefaultProjectileSoundCompTemplate*>(
+        getActiveTemplateComponent(IID_IProjectileSoundCompTemplate, CID_DefaultProjectileSoundCompTemplate));
+}
+void setIncomingPeak(float seconds)
+{
+    activeProjectileSound()->timing.incomingPeak = seconds;
+#if !DEDICATED
+    if (seconds > 0.0f)
+        addTimedSoundTemplate(static_cast<SimpleObjectTemplate*>(getActiveTemplate(CID_GenericProjectileTemplate)),
+                              "Incoming", 20.0f, 80.0f);
+#endif
+}
+void setIncomingRadius(float metres) { activeProjectileSound()->timing.incomingRadius = metres; }
+void setLoopOnDescent(bool on)       { activeProjectileSound()->timing.loopOnDescent = on; }
+void setLoopFadeIn(float seconds)    { activeProjectileSound()->timing.loopFadeIn = seconds; }
+void setLoopFadeOut(float seconds)   { activeProjectileSound()->timing.loopFadeOut = seconds; }
 
 // effectRotation is one Vec3 console argument over the template's three-float array. The generated
 // executor copies x/y/z to +0x74/+0x78/+0x7C in both ports (ELF 0x8609E50, PE 0x4A4660).
@@ -3284,6 +3306,16 @@ BF2_CONSOLE_PROPERTY(collision.stickToVehicles, bool, activeStickyCollision(), s
 BF2_CONSOLE_PROPERTY(penetrate.neverPenetrate, bool, activePenetrate(), setNeverPenetrate, getNeverPenetrate, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(penetrate.allowSolidPenetration, bool, activePenetrate(), setAllowSolidPenetration, getAllowSolidPenetration, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(penetrate.allowLiquidPenetration, bool, activePenetrate(), setAllowLiquidPenetration, getAllowLiquidPenetration, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("projSound.incomingPeak", float, activeProjectileSound() != 0,
+                              activeProjectileSound()->timing.incomingPeak, setIncomingPeak, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("projSound.incomingRadius", float, activeProjectileSound() != 0,
+                              activeProjectileSound()->timing.incomingRadius, setIncomingRadius, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("projSound.loopOnDescent", bool, activeProjectileSound() != 0,
+                              activeProjectileSound()->timing.loopOnDescent, setLoopOnDescent, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("projSound.loopFadeIn", float, activeProjectileSound() != 0,
+                              activeProjectileSound()->timing.loopFadeIn, setLoopFadeIn, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("projSound.loopFadeOut", float, activeProjectileSound() != 0,
+                              activeProjectileSound()->timing.loopFadeOut, setLoopFadeOut, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionMaterial, int, activeDetonation(), setExplosionMaterial, getExplosionMaterial, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionRadius, float, activeDetonation(), setExplosionRadius, getExplosionRadius, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionInnerConeRadius, float, activeDetonation(), setExplosionInnerConeRadius, getExplosionInnerConeRadius, kProjectileCompConsoleTag)

@@ -660,6 +660,11 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
     m_vec210 = getAbsolutePosition();
     if (m_trailEffectObject)
         m_trailEffectObject->setAbsolutePosition(getAbsolutePosition());
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Sounds timed on an approach.
+    if (m_soundComp)
+        m_soundComp->updateComponent(dt, flags);
+#endif
 
     if (gameLogic->isServer() || m_template->getNetworkableInfo().empty())
     {

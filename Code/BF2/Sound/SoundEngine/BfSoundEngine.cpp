@@ -1696,6 +1696,19 @@ bool BfSoundEngine::startWaiting()
         start = 0;
         s->m_resumeAt = (int) at;
     }
+    // [CHOSEN, not recovered] Sounds timed on an approach: the first start may lie inside the file.
+    const bool skipping = !s->m_started && s->m_skip > 0.0f && loops == 1;
+    if (skipping)
+    {
+        const double at = s->m_skip * (double) (unsigned int) file->m_format.samplesPerSecond;
+        if (at >= (double) file->m_numSamples)
+        {
+            delete s;
+            return true;
+        }
+        start = 0;
+        s->m_resumeAt = (int) at;
+    }
     if (start == file->m_numSamples)
     {
         delete s;
@@ -1713,6 +1726,8 @@ bool BfSoundEngine::startWaiting()
             soundmix::count(soundmix::StatResumed);
         if (!s->m_started)
             noteExplosion(s);
+        if (skipping)
+            s->m_startFrame -= (int) (s->m_skip * g_framesPerSecond);
         m_playing.push_front(s);
         s->m_started = true;
         return true;

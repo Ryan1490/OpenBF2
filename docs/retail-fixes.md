@@ -2149,6 +2149,24 @@ for the output limiter and the larger source pool, which are chosen when the Ope
 - **Change** Only the local human player's soldier turns it on.
 - **Compatibility** Local sound only. Not covered by a fixture.
 
+### Sounds timed on an approach
+
+- **Retail** A projectile's only flight sound, `Looping`, starts at launch. Vehicles have no sound
+  of passing by.
+- **Change** Three additions, all off unless authored:
+  - `ObjectTemplate.projSound.incomingPeak <seconds>` adds the sound `S_<projectile>_Incoming`. The
+    client follows the arc to the terrain, the water, a building or a vehicle and plays the recording
+    once, so that this moment of the file falls on the impact as the listener hears it.
+    `incomingRadius` (150 m) limits it to listeners near the impact. A shorter flight starts it
+    inside the file.
+  - `ObjectTemplate.projSound.loopOnDescent 1` holds `Looping` back until the top of the arc.
+    `loopFadeIn` and `loopFadeOut` (0.5 s) fade it, the second when `Incoming` starts; 0 keeps it.
+  - On an `Engine`, `ObjectTemplate.flybyPeak <seconds>` adds `S_<engine>_Flyby`, played once when the
+    vehicle is about to pass, with `flybyRadius` (150 m), `flybyMinSpeed` (40 m/s, relative to the
+    listener) and `flybyCooldown` (8 s). Not for the vehicle the listener sits in.
+- **Compatibility** Client only, nothing on the network. Retail reports the commands as unknown.
+  The arc ignores drag. Test `Code/Tests/approach_timing.cpp`.
+
 ### Obstruction rays are shared
 
 - **Retail** Every sound casts up to three rays against the world for its first answer and keeps it

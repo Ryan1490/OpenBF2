@@ -567,6 +567,17 @@ void Sound::play(int loops)
     }
 }
 
+// [CHOSEN, not recovered] Sounds timed on an approach (docs/retail-fixes.md).
+void Sound::playFrom(float seconds)
+{
+    const int index = randomIndex();
+    if (!g_soundEngineInstance->isInitialized() || !m_template->getSoundFile(index))
+        return;
+    m_loopOverride = 1;
+    if (Sample* sample = g_soundEngineInstance->playSample(this, index, 0))
+        sample->m_skip = seconds > 0.0f ? seconds : 0.0f;
+}
+
 void Sound::playAt(const Vec3& pos)
 {
     const int loops = (int) m_template->getLoopCount();

@@ -7,6 +7,10 @@
 
 #include "../GenericProjectile.h"      // IProjectileSoundComp
 #include "../../WeaponComp.h"          // ProjectileComp
+#if !DEDICATED
+#include "../../../../Sound/ISoundEvaluator.h"
+#include "../../../../Sound/TimedSound.h"
+#endif
 
 namespace dice {
 namespace hfe {
@@ -44,6 +48,18 @@ private:
     // typed lifetime/parenting edge in both ports rather than repeating raw vtable offsets here.
     /* +0x18 */ ISound* m_sound;
     /* +0x1C */ DefaultProjectileSoundCompTemplate* m_template;
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Sounds timed on an approach.
+    void startLoop();
+    TimedSound     m_incoming;
+    ScaleEvaluator m_loopGain;          // the template's own envelope, times the fade
+    Vec3           m_impact;
+    float          m_untilImpact;       // seconds, below zero while unknown
+    float          m_untilPrediction;
+    bool           m_decided;           // Incoming was started, or the listener was too far
+    bool           m_loopStarted;
+    bool           m_loopLeaves;
+#endif
 };
 
 } // namespace world

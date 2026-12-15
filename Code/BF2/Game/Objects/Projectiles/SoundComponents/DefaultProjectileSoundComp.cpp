@@ -2,6 +2,7 @@
 
 #include "DefaultProjectileSoundComp.h"
 
+#include <cmath>
 #include <sstream>
 #include <string>
 
@@ -15,6 +16,12 @@
 #include "../../../../Sound/ISoundNode.h"
 #include "../../../../Sound/NullSound.h"
 #include "../../../../Sound/SoundObjectTemplate.h"
+#if !DEDICATED
+#include "../../ObjectLayoutAccess.h"
+#include "../../../../Physics/IPhysicsNode.h"
+#include "../../../../Physics/BasicPhysicsSystem.h"
+#include "../../../../Sound/ApproachTiming.h"
+#endif
 
 namespace dice {
 namespace hfe {
@@ -40,6 +47,12 @@ DefaultProjectileSoundComp::DefaultProjectileSoundComp(
     ProjectileComp::m_refCount = 1;
     m_object = 0;
     m_initObject = 0;
+#if !DEDICATED
+    m_impact.x = m_impact.y = m_impact.z = 0.0f;
+    m_untilImpact = -1.0f;
+    m_untilPrediction = 0.0f;
+    m_decided = m_loopStarted = m_loopLeaves = false;
+#endif
 }
 
 // BF2.exe 0x00619780; dedicated PE 0x005B8C50: deleting form with member/base cleanup inlined.
@@ -82,7 +95,88 @@ unsigned int DefaultProjectileSoundComp::getInterfaceID() const
 // Both inert in the shipped image. The sound is driven by the engine through the ISoundNode this
 // component bound to it, not by a per-tick call from here.
 bool DefaultProjectileSoundComp::hasUpdate() const { return false; }
-void DefaultProjectileSoundComp::updateComponent(float, unsigned int) {}
+// [CHOSEN, not recovered] The projectile calls this one itself, for the timed sounds only.
+void DefaultProjectileSoundComp::updateComponent(float dt, unsigned int)
+{
+#if !DEDICATED
+    const DefaultProjectileSoundCompTemplate::Timing& timing = m_template->timing;
+    if (!m_initObject || !timing.used())
+        return;
+    IPhysicsNode* const node =
+        static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(m_initObject));
+    if (!node)
+        return;
+    const Vec3 velocity = node->getPositionalSpeed();
+    const Vec3 position = m_initObject->getAbsolutePosition();
+
+    if (timing.incomingPeak > 0.0f && !m_decided)
+    {
+        m_untilImpact -= dt;
+        m_untilPrediction -= dt;
+        if (m_untilPrediction <= 0.0f)
+        {
+            m_untilPrediction = 0.25f;
+            const float gravity = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()
+                                * node->getGravityModifier();
+            if (!predictImpact(m_initObject, velocity, gravity, m_untilImpact, m_impact))
+                m_untilImpact = -1.0f;
+        }
+        Vec3 listener;
+        if (m_untilImpact >= 0.0f && listenerPosition(listener))
+        {
+            const Vec3 source = { m_impact.x - listener.x, m_impact.y - listener.y, m_impact.z - listener.z };
+            const float distance = std::sqrt(source.x * source.x + source.y * source.y + source.z * source.z);
+            const float wait = approach::startsIn(m_untilImpact, timing.incomingPeak, blastDelay(distance),
+                                                  soundDelay(distance));
+            if (wait <= 0.0f)
+            {
+                m_decided = true;
+                const SimpleObjectTemplate* const owner = static_cast<const SimpleObjectTemplate*>(
+                    object_detail::LayoutAccess::objectTemplate(m_initObject));
+                if (distance <= timing.incomingRadius
+                    && m_incoming.start(owner, "Incoming", m_initObject, m_impact, -wait))
+                    m_loopLeaves = timing.loopFadeOut > 0.0f;
+            }
+        }
+    }
+    if (m_decided)
+    {
+        // Heard from where the shell comes, but no farther than sixty metres from the impact: at its
+        // true place it would be out of earshot until the last moment.
+        const Vec3 away = { position.x - m_impact.x, position.y - m_impact.y, position.z - m_impact.z };
+        const float length = std::sqrt(away.x * away.x + away.y * away.y + away.z * away.z);
+        const float scale  = length > 60.0f ? 60.0f / length : 1.0f;
+        const Vec3 from = { m_impact.x + away.x * scale, m_impact.y + away.y * scale, m_impact.z + away.z * scale };
+        m_incoming.place(from);
+    }
+
+    if (!m_sound)
+        return;
+    if (!m_loopStarted && !m_loopLeaves && velocity.y <= 0.0f)
+        startLoop();
+    if (m_loopStarted)
+    {
+        const float seconds = m_loopLeaves ? timing.loopFadeOut : timing.loopFadeIn;
+        m_loopGain.m_scale = approach::fade(m_loopGain.m_scale, !m_loopLeaves, seconds, dt);
+        if (m_loopLeaves && m_loopGain.m_scale <= 0.0f && m_sound->isPlaying())
+            m_sound->stop();
+    }
+#else
+    (void) dt;
+#endif
+}
+
+#if !DEDICATED
+void DefaultProjectileSoundComp::startLoop()
+{
+    const DefaultProjectileSoundCompTemplate::Timing& timing = m_template->timing;
+    m_loopStarted = true;
+    m_loopGain.m_sound = m_sound;
+    m_loopGain.m_scale = timing.loopOnDescent && timing.loopFadeIn > 0.0f ? 0.0f : 1.0f;
+    m_sound->setVolumeEvaluator(&m_loopGain, 0);
+    m_sound->play();
+}
+#endif
 
 // initSoundComp - 0x8292520, 158 B. THE whole class, really: fetch the "Looping" sound off the
 // projectile's own template and bind it to the projectile's ISoundNode face.
@@ -108,12 +202,27 @@ void DefaultProjectileSoundComp::initSoundComp(const SimpleObjectTemplate* sound
 
 void DefaultProjectileSoundComp::activate()
 {
+#if !DEDICATED
+    if (m_template->timing.used())
+    {
+        m_incoming.letGo();
+        m_untilImpact = -1.0f;
+        m_untilPrediction = 0.0f;
+        m_decided = m_loopStarted = m_loopLeaves = false;
+        if (m_sound && !m_template->timing.loopOnDescent)
+            startLoop();
+        return;
+    }
+#endif
     if (m_sound)
         m_sound->play();
 }
 
 void DefaultProjectileSoundComp::reset()
 {
+#if !DEDICATED
+    m_incoming.letGo();                 // its last tenths of a second sound where the shell landed
+#endif
     if (m_sound)
         m_sound->stop();
 }
@@ -199,6 +308,17 @@ void* DefaultProjectileSoundCompTemplate::queryImplementation(unsigned int class
 bool DefaultProjectileSoundCompTemplate::makeScript(io::IStream* stream)
 {
     std::ostringstream script;
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Sounds timed on an approach.
+    if (timing.used())
+    {
+        if (timing.incomingPeak > 0.0f)
+            script << "ObjectTemplate.projSound.incomingPeak " << timing.incomingPeak << std::endl
+                   << "ObjectTemplate.projSound.incomingRadius " << timing.incomingRadius << std::endl;
+        if (timing.loopOnDescent)
+            script << "ObjectTemplate.projSound.loopOnDescent 1" << std::endl;
+        script << "ObjectTemplate.projSound.loopFadeIn " << timing.loopFadeIn << std::endl
+               << "ObjectTemplate.projSound.loopFadeOut " << timing.loopFadeOut << std::endl;
+    }
     const std::string text = script.str();
     return stream->write(text.c_str(), static_cast<unsigned int>(text.length())) == text.length();
 }

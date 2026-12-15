@@ -437,6 +437,10 @@ void EngineBase::updateEngineSound()
         if (rpm < -1.0f) rpm = -1.0f; else if (rpm > 1.0f) rpm = 1.0f;
     }
     m_soundRpm = rpm;                                                                // +0x1C0
+#if !DEDICATED
+    if (m_engineRunning && m_template->m_engineSound.flyby.peak > 0.0f)              // [CHOSEN, not recovered]
+        m_engineSound->updateFlyby();
+#endif
     float rotational = 0.0f;
     if (m_engineRunning)
     {

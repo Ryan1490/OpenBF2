@@ -165,6 +165,9 @@ struct VehicleTemplateConsoleAccess
     static void setNewStyleAudio(EngineTemplate* value, bool v) { value->m_engineSound.m_byte00 = v; }
     static bool getTransformationRelativeRoot(EngineTemplate* value) { return value->m_engineSound.m_byte01 != 0; }
     static void setTransformationRelativeRoot(EngineTemplate* value, bool v) { value->m_engineSound.m_byte01 = v; }
+#if !DEDICATED
+    static FlybySettings& getFlyby(EngineTemplate* value) { return value->m_engineSound.flyby; }
+#endif
     static void resetAudio(EngineTemplate* value) { value->m_engineSound.reset(); }
     // Stock supply_parachute authors these ForceObject settings. The generated executors are
     // direct float/byte reads and writes (ELF ConsoleClass205/207/208/209; PE 0x528150..0x528820).
@@ -513,6 +516,25 @@ void objTemplAudioReset()
 {
     VehicleTemplateConsoleAccess::resetAudio(activeEngine());
 }
+// [CHOSEN, not recovered] docs/retail-fixes.md: Sounds timed on an approach. Giving flybyPeak adds the
+// engine's Flyby sound, S_<engine>_Flyby. A dedicated server accepts and ignores the settings.
+#if !DEDICATED
+FlybySettings& activeFlyby() { return VehicleTemplateConsoleAccess::getFlyby(activeEngine()); }
+#else
+struct FlybySettings { float peak, radius, minSpeed, cooldown; };
+FlybySettings& activeFlyby() { static FlybySettings ignored; return ignored; }
+#endif
+void setFlybyPeak(float seconds)
+{
+    activeFlyby().peak = seconds;
+#if !DEDICATED
+    if (seconds > 0.0f)
+        addTimedSoundTemplate(activeEngine(), "Flyby", 60.0f, 200.0f);
+#endif
+}
+void setFlybyRadius(float metres)     { activeFlyby().radius = metres; }
+void setFlybyMinSpeed(float speed)    { activeFlyby().minSpeed = speed; }
+void setFlybyCooldown(float seconds)  { activeFlyby().cooldown = seconds; }
 } // namespace
 
 
@@ -671,6 +693,14 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("audio.newStyleAudio", bool, activeEngine() != 0,
 BF2_CONSOLE_PROPERTY_FN_NAMED("audio.transformationRelativeRoot", bool, activeEngine() != 0,
                               objTemplGetTransformationRelativeRoot(),
                               objTemplSetTransformationRelativeRoot, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(flybyPeak, float, activeEngine() != 0, activeFlyby().peak, setFlybyPeak,
+                        kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(flybyRadius, float, activeEngine() != 0, activeFlyby().radius, setFlybyRadius,
+                        kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(flybyMinSpeed, float, activeEngine() != 0, activeFlyby().minSpeed, setFlybyMinSpeed,
+                        kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(flybyCooldown, float, activeEngine() != 0, activeFlyby().cooldown, setFlybyCooldown,
+                        kObjTemplVehicleConsoleTag)
 BF2_CONSOLE_METHOD_0_ACTIVE(audioReset, objTemplAudioReset, activeEngine() != 0,
                             kObjTemplVehicleConsoleTag)
 // ELF 0x08793130: optional clamping to the inclusive integer range 0..64.

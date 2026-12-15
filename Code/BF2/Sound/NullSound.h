@@ -370,6 +370,8 @@ public:
     virtual void* getUserData(int) const = 0;                                // +0x68
     virtual void* getSampleInfo(int) const = 0;                              // +0x6C [UNRESOLVED ret]
     virtual ISoundTemplate* getTemplate() const = 0;                         // +0x70
+    // [CHOSEN, not recovered] Sounds timed on an approach: one play, from that many seconds into the file.
+    virtual void  playFrom(float seconds) = 0;
 };
 
 // The 4-byte null sound: a vptr and nothing else. addRef/release return a constant 1 (there is no
@@ -385,6 +387,7 @@ public:
     virtual void  setSoundFlags(unsigned int) {}
     virtual unsigned int getSoundFlags() const { return 0; }
     virtual void  play() {}
+    virtual void  playFrom(float) {}
     virtual void  play(int) {}
     virtual void  playAt(const Vec3&) {}
     virtual void  playAt(const Vec3&, int) {}

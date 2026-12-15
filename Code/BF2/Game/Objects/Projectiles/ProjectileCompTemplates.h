@@ -489,6 +489,21 @@ public:
     // mangling and unused in the body; retain it rather than folding the helper into setTemplate.
     void initTemplates(SimpleObjectTemplate*, unsigned int);
 
+    // [CHOSEN, not recovered] ObjectTemplate.projSound.* (docs/retail-fixes.md, "Sounds timed on an
+    // approach"). Without a value the Looping sound plays from launch to impact, as shipped.
+    struct Timing
+    {
+        Timing() : incomingPeak(0.0f), incomingRadius(150.0f), loopOnDescent(false), loopFadeIn(0.5f),
+                   loopFadeOut(0.5f) {}
+        bool used() const { return incomingPeak > 0.0f || loopOnDescent; }
+        float incomingPeak;         // seconds into the Incoming sound that fall on the impact, 0 = none
+        float incomingRadius;       // metres from the impact within which it is heard
+        bool  loopOnDescent;        // the Looping sound waits for the top of the arc
+        float loopFadeIn;           // seconds it then takes to come in
+        float loopFadeOut;          // seconds it takes to leave once Incoming starts, 0 = it stays
+    };
+    Timing timing;
+
 protected:
     /* +0x08 */ int m_refCount;
 };

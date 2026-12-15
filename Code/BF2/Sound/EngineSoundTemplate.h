@@ -4,6 +4,7 @@
 #define SOUND_ENGINESOUNDTEMPLATE_H
 
 #include <iosfwd>
+#include "TimedSound.h"
 
 namespace dice {
 namespace hfe {
@@ -25,6 +26,9 @@ public:
     float m_swayTimeFirst;                          // +0x14
     float m_swayTimeLast;                           // +0x18
     float m_materialTweak;                          // +0x1C
+#if !DEDICATED
+    FlybySettings flyby;                            // [CHOSEN, not recovered] ObjectTemplate.flyby*
+#endif
 };
 
 } // namespace hfe

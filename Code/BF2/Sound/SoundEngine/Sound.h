@@ -189,6 +189,7 @@ public:
     virtual void* getUserData(int i) const { return m_userData[i]; }
     virtual void* getSampleInfo(int index) const;
     virtual ISoundTemplate* getTemplate() const { return m_template; }
+    virtual void  playFrom(float seconds);                                  // [CHOSEN, not recovered]
 
     // Non-virtual helpers.
     // BF2Audio.dll 0x10015A50.

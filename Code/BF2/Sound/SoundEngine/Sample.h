@@ -66,6 +66,7 @@ public:
     bool           m_pending;        // +0x19 waiting for a retrigger slot decision
     float          m_progress;       // +0x1C last loopProgress answer
     int            m_resumeAt;       // [CHOSEN, not recovered] sample frame the next start goes on at, or -1
+    float          m_skip;           // [CHOSEN, not recovered] seconds of the file its first start leaves out
 };
 
 // ds:live Sample objects. The stats block reports it.

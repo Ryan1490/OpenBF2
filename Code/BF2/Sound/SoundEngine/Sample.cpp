@@ -15,7 +15,7 @@ int g_sampleCount = 0;      // ds:10048DC4
 Sample::Sample()
     : m_sound(0), m_startFrame(0), m_readyFrame(0), m_priority(0.0f),
       m_pitchSeed(0), m_volumeSeed(0), m_index(0), m_started(false), m_pending(false),
-      m_progress(0.0f), m_resumeAt(-1)
+      m_progress(0.0f), m_resumeAt(-1), m_skip(0.0f)
 {
     ++g_sampleCount;
 }

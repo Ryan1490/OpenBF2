@@ -4,6 +4,7 @@
 #ifndef SOUND_ENGINESOUND_H     // [INFERRED] guard style
 #define SOUND_ENGINESOUND_H
 
+#include "TimedSound.h"
 #include "ISoundNode.h"
 #include "ISoundEvaluator.h"
 #include "../Math/Vec3.h"
@@ -68,6 +69,14 @@ private:
     /* 0x8C */ float          m_swayTime;
     /* 0x90 */ int            m_lastGear;
     /* 0x94 */ float          m_audioVelocity;
+#if !DEDICATED
+public:
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Sounds timed on an approach.
+    void updateFlyby();
+
+private:
+    VehicleFlyby m_flyby;
+#endif
 };
 
 } // namespace hfe

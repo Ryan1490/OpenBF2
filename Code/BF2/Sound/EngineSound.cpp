@@ -12,6 +12,7 @@
 #include "SoundObjectTemplate.h"                         // initTemplates' addSoundTemplate product
 #include "../Game/Objects/EngineTemplate.h"              // createSoundFromTemplate, +0x670 sound template
 #include "../Game/Objects/IObject.h"                     // getAbsoluteTransformation
+#include "../Game/Objects/ObjectLayoutAccess.h"
 #include "../Game/Objects/Game/EngineBase.h"             // the engine is the sounds' owner object
 #include "../Game/Utility/Vars.h"
 #include "../Core/Random.h"
@@ -159,6 +160,15 @@ void EngineSound::setIsRunning(bool running, bool forceStop, bool notLocal)
 }
 
 void EngineSound::setVelocity(const Vec3& velocity)      { m_velocity = velocity; }
+
+#if !DEDICATED
+void EngineSound::updateFlyby()
+{
+    const world::EngineTemplate* const owner =
+        static_cast<const world::EngineTemplate*>(world::object_detail::LayoutAccess::objectTemplate(m_engine));
+    m_flyby.update(m_template->flyby, owner, m_engine, world::getRootParent(m_engine), m_velocity, 1.0f / 30.0f);
+}
+#endif
 
 
 // Updates load/RPM evaluators, snapping values below 1e-4 to zero.
