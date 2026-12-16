@@ -1932,6 +1932,11 @@ DefaultDetonationCompTemplate* activeDetonation()
                                    CID_DefaultDetonationCompTemplate));       // 38203
 }
 
+// [CHOSEN, not recovered] docs/secondary-material-effect.md. Plain stores: a radius of 0 or less
+// keeps the shipped single impact; play bits other than 1 (sound) and 2 (effect) are ignored.
+void setSecondaryMaterialRadius(float metres) { activeDetonation()->secondaryMaterial.radius = metres; }
+void setSecondaryMaterialPlay(int bits)       { activeDetonation()->secondaryMaterial.play = bits; }
+
 // effectRotation is one Vec3 console argument over the template's three-float array. The generated
 // executor copies x/y/z to +0x74/+0x78/+0x7C in both ports (ELF 0x8609E50, PE 0x4A4660).
 Vec3 detonationEffectRotationGet()
@@ -3353,6 +3358,10 @@ BF2_CONSOLE_PROPERTY(detonation.flashbangMotionBlurMinHealTime, float, activeDet
 BF2_CONSOLE_PROPERTY(detonation.flashbangMotionBlurMaxHealTime, float, activeDetonation(), setFlashbangMotionBlurMaxHealTime, getFlashbangMotionBlurMaxHealTime, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.allowFriendlyFireDetonation, bool, activeDetonation(), setAllowFriendlyFireDetonation, getAllowFriendlyFireDetonation, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.timeUntilCanDetonate, float, activeDetonation(), setTimeUntilCanDetonate, getTimeUntilCanDetonate, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("detonation.secondaryMaterialRadius", float, activeDetonation() != 0,
+                              activeDetonation()->secondaryMaterial.radius, setSecondaryMaterialRadius, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("detonation.secondaryMaterialPlay", int, activeDetonation() != 0,
+                              activeDetonation()->secondaryMaterial.play, setSecondaryMaterialPlay, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.replenishingType, ReplenishingType, activeReplenishDetonation(), setReplenishingType, getReplenishingType, kProjectileCompConsoleTag)
 // ReplenishDetonationCompTemplate's leaf fields. Type is the shared RTHeal/RTAmmo vocabulary used
 // by ReplenishingAmmoComp; makeScript emits replenishingType unconditionally and strength when nonzero.
