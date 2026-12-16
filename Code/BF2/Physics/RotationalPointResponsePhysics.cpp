@@ -633,6 +633,11 @@ void RotationalPointResponsePhysics::checkVsTerrain(float dt)
 // to velocity; angular velocity reverses and scales with resulting speed.
 void RotationalPointResponsePhysics::solveImpulse(IPhysicsNode* node)
 {
+    // [CHOSEN, not recovered] grenade contact: on the ground or at rest since the last tick, keep
+    // the impact record where the grenade is (detonate() moves it back there).
+    if (m_grenade.state != GrenadeFlight && grenadeContactActive())
+        grenadeContactGrounded(m_object, m_grenade.groundNormal, m_grenade.groundMaterial);
+
     // [CHOSEN, not recovered] grenade contact, see the end of this file.
     if (grenadeContactActive() && grenadeSolve(node))
         return;
@@ -766,6 +771,7 @@ void RotationalPointResponsePhysics::solveImpulse(IPhysicsNode* node)
 // Defined in Game/Objects/Projectiles/GenericProjectile.cpp: true for a bouncing projectile,
 // with its world launch time.
 bool grenadeContactProjectile(IObject* object, float* launchTime);
+void grenadeContactGrounded(IObject* object, const Vec3& normal, int material);
 
 namespace {
 const float kBounceSpeed      = 2.0f;    // m/s into the surface above which a contact bounces

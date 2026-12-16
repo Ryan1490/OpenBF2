@@ -212,6 +212,7 @@ class GenericProjectile : public Bundle,
     // [CHOSEN, not recovered] reads m_collisionComp for the grenade contact in
     // Physics/RotationalPointResponsePhysics.cpp.
     friend bool grenadeContactProjectile(IObject* object, float* launchTime);
+    friend void grenadeContactGrounded(IObject* object, const Vec3& normal, int material);
 
 public:
     explicit GenericProjectile(const GenericProjectileTemplate* objectTemplate);
