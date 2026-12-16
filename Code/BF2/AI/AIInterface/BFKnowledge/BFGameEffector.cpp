@@ -16,6 +16,7 @@
 #include "AIPlayer.h"
 #include "AIPlayerFactory.h"                              // [CHOSEN] AIX autoControllers
 #include "../../../Game/GameServer/AutoControllerSeats.h" // [CHOSEN] AIX autoControllers
+#include "../../../Game/GameServer/BotFireLog.h"          // [CHOSEN] bot fire log
 #include "../../../Game/Objects/Game/AutoController.h"    // findAutoControllerTemplate
 #include "../../../Game/GameLogic/Player.h"               // Player::isAutoController
 #include "../../../Game/Objects/IObject.h"                // getRootParent
@@ -266,6 +267,12 @@ bool BFGameEffector::enterAutoControllerSeat(IAIPlayer* player, unsigned int sea
     // never spawns, so it is made alive once seated.
     player->getPlayer()->setIsAlive(true);
     return true;
+}
+
+void BFGameEffector::setBotFireTarget(IAIPlayer* player, world::IObject* target)
+{
+    if (player && player->getPlayer())
+        firelog::setTarget(player->getPlayer(), target);
 }
 
 int BFGameEffector::setAutoControllerSiren(IAIPlayer* player, const std::string& sirenTemplate, bool on)
