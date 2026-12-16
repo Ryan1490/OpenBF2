@@ -5,6 +5,7 @@
 // that sets none of them gets the defaults.
 #pragma once
 #include <cmath>
+#include <set>
 #include <unordered_map>
 
 namespace dice { namespace hfe { namespace world {
@@ -23,7 +24,6 @@ struct Policy {
     bool destructibleInFlight = true;   // armor.destructibleInFlight
     int inFlightDamageFrom = DirectHits | Explosions;   // armor.inFlightDamageFrom
     bool friendlyDamageInFlight = false; // armor.friendlyDamageInFlight
-    float inFlightHitRadius = 0;        // armor.inFlightHitRadius, 0 = the collision mesh only
     bool detonateOnDestroy = true;      // armor.detonateOnDestroy, 0 = disappears
 };
 
@@ -42,9 +42,8 @@ inline bool allowsDamage(const Policy& p, bool flying, bool explosion, bool frie
 inline bool inFlight(bool attached, float speed) { return !attached && speed > 1.0f; }
 
 inline bool validMask(int v) { return v >= 0 && v <= (DirectHits | Explosions); }
-inline bool validRadius(float v) { return std::isfinite(v) && v >= 0; }
 
-// Does the segment a->b pass within r of the sphere centred on c (the origin by default)?
+// Broad phase of the target pass: does the segment a->b pass within r of the sphere centred on c?
 inline bool segmentHitsSphere(float ax, float ay, float az, float bx, float by, float bz,
                               float r, float cx = 0, float cy = 0, float cz = 0)
 {
@@ -71,6 +70,15 @@ struct Registry {
     }
 };
 inline Registry& registry() { static Registry instance; return instance; }
+
+// Every live projectile that carries armor, on server and client alike. Retail never lets two
+// projectiles meet (every GenericProjectileTemplate has collision group 8), and a stuck projectile
+// leaves the collision walk altogether (stickAbsolute clears flag 0x100; stick makes it a child
+// outside its host's response chain). ResponsePhysicsManager therefore runs one extra pass for each
+// moving Point / RotationalPoint object against this list, through the response's own
+// checkObjectVsObject: the impact then takes the ordinary collision path. Projectiles without
+// armor never enter, so they keep passing through each other as in retail.
+inline std::set<IObject*>& targets() { static std::set<IObject*> live; return live; }
 
 // Set while GameLogicExplosion hands out its queued damage: tells a blast from a direct hit.
 inline bool& explosionDamage() { static bool active = false; return active; }

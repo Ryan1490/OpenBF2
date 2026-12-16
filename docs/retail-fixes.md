@@ -1854,15 +1854,20 @@ Each entry is a heading that names the fix, followed by these fields:
   `GenericProjectile`, so `GameLogicDamage::serverGiveDamage` drops every hit on one. Mines, C4 and
   bombs whose templates carry `armor.hitPoints` can never lose them. The explosion query
   (`GameLogicExplosion::serverHandleExplosion`) returns root objects only, so a projectile stuck to
-  a vehicle or a static, a child of its host, is not examined either. Message 24 (armor destroyed)
-  already exists in `GenericProjectile::handleMessage`, sharing the timeout arm.
-- **OpenBF2:** A projectile with armor takes damage. Five optional template settings
+  a vehicle or a static, a child of its host, is not examined either. No projectile can hit another:
+  every `GenericProjectileTemplate` gets collision group 8, and a stuck projectile also leaves the
+  collision walk (`StickyCollisionComp::stickAbsolute` clears flag `0x100`; `stick` makes it a child
+  outside its host's response chain). Message 24 (armor destroyed) already exists in
+  `GenericProjectile::handleMessage`, sharing the timeout arm.
+- **OpenBF2:** A projectile with armor takes damage. Four optional template settings
   (`ObjectTemplate.armor.destructibleInFlight`, `inFlightDamageFrom`, `friendlyDamageInFlight`,
-  `inFlightHitRadius`, `detonateOnDestroy`) decide hits in flight, an optional hit sphere for
-  point-physics projectiles, and whether a destroyed projectile detonates. Explosions reach stuck
-  projectiles that have their own armor. A detonation after destruction is credited to the last
+  `detonateOnDestroy`) decide hits in flight and whether a destroyed projectile detonates. Every
+  moving Point or RotationalPoint object also tests, through its own `checkObjectVsObject`, the
+  armored projectiles near its path, stuck or not, so the impact takes the ordinary collision path;
+  projectiles without armor still pass through each other. Explosions reach stuck projectiles that
+  have their own armor. A detonation after destruction is credited to the last
   player who hit the projectile. A mod that sets none of these gets the defaults: destructible in
-  flight by direct hits and explosions, not by its own team, no sphere, detonates when armed.
+  flight by direct hits and explosions, not by its own team, detonates when armed.
 - **Applies to:** Server decides; the client follows through the existing armor replication and
   projectile destruction.
 - **Retail clients:** Nothing new on the wire. Hit points already replicate; detonation and removal
@@ -1870,4 +1875,5 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Objects/GameLogicComp/ArmorProjectile.h`, `ArmorGLComp.cpp`,
   `ModuleGameLogicComp.cpp`, `Code/BF2/Game/GameLogic/GameLogicDamage.cpp`,
   `GameLogicExplosion.cpp`, `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`,
+  `Code/BF2/Physics/ResponsePhysicsManager.cpp`,
   `Code/Tests/projectile_armor.cpp`

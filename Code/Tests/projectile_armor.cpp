@@ -7,7 +7,7 @@ using namespace dice::hfe::world::projectile_armor;
 int main() {
     Policy p;                                   // defaults: destructible in flight, both sources, no friendly fire, detonate
     assert(p.destructibleInFlight && p.inFlightDamageFrom==3 && !p.friendlyDamageInFlight);
-    assert(p.inFlightHitRadius==0 && p.detonateOnDestroy);
+    assert(p.detonateOnDestroy);
 
     // At rest (laid, stuck) the game's own rules decide: always allowed here.
     assert(allowsDamage(p,false,true,true) && allowsDamage(p,false,false,true));
@@ -33,8 +33,6 @@ int main() {
 
     // Setters refuse nonsense.
     assert(validMask(0) && validMask(3) && !validMask(4) && !validMask(-1));
-    assert(validRadius(0) && validRadius(2.5f) && !validRadius(-1) && !validRadius(std::nanf("")));
-    assert(!validRadius(INFINITY));
 
     // Segment against a sphere at the origin, then off-centre.
     const float r=1;
