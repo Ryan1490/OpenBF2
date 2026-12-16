@@ -36,6 +36,14 @@ public:
 
     void  setIsRunning(bool running, bool forceStop, bool notLocal);
     void  setVelocity(const Vec3& velocity);
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Preserve rolling audio across a stall.
+    void syncMotor(bool stalled,bool requested);
+    void updateTracks(bool enabled);
+    bool changeExhaust(bool off) {
+        if (m_exhaustOff==off) return false;
+        m_exhaustOff=off;
+        return true;
+    }
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 083F1C3D pops the last x87 value before the field stores and return;
     // caller 082A387A consumes no result. The PE return contract is unverified.
@@ -68,6 +76,9 @@ private:
     /* 0x8C */ float          m_swayTime;
     /* 0x90 */ int            m_lastGear;
     /* 0x94 */ float          m_audioVelocity;
+    // Private to the engine sound instance, allocated by EngineBase::initSound.
+    int m_trackChannel=-1;
+    bool m_motorOff=false,m_exhaustOff=false,m_preserveTrack=false,m_trackControlled=false,m_notLocal=false;
 };
 
 } // namespace hfe

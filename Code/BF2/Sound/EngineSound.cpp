@@ -1,6 +1,7 @@
 // Engine RPM, load, and sway sound updates.
 
 #include "EngineSound.h"
+#include "../Game/Objects/GameLogicComp/FunctionalDamage.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
 #include "EngineSwayArithmetic.h"
 #include "SoundTickArithmetic.h"
 #include "../Platform/X87Compat.h"
@@ -66,6 +67,21 @@ EngineSound::EngineSound(const world::EngineTemplate* engineTemplate, world::Eng
     m_sounds[1] = static_cast<ISound*>(engineTemplate->createSoundFromTemplate(std::string("Rpm1"), engine));
     m_sounds[2] = static_cast<ISound*>(engineTemplate->createSoundFromTemplate(std::string("Rpm2"), engine));
     m_sounds[3] = static_cast<ISound*>(engineTemplate->createSoundFromTemplate(std::string("Load"), engine));
+    // Tank mods use either RPM slot for tracks. Inspect the clip once, never per frame.
+    if (engineTemplate->getEngineType()==6) {
+        for (int i=1;i<=2;++i) {
+            if (!m_sounds[i]) continue;
+            const char* file=m_sounds[i]->getTemplate()->getFilename();
+            if (!file) continue;
+            std::string name(file);
+            for (char& c:name) if (c>='A' && c<='Z') c=static_cast<char>(c+'a'-'A');
+            const auto leaf=name.find_last_of("/\\");
+            if (name.find("track",leaf==std::string::npos?0:leaf+1)!=std::string::npos) {
+                m_trackChannel=i;
+                break;
+            }
+        }
+    }
     if (m_sounds[1])
         m_sounds[1]->getTemplate()->setStopType(0);                                   // +0x70 +0x70
     if (m_sounds[2])
@@ -117,11 +133,13 @@ void EngineSound::resetAudioRpm()
 void EngineSound::setIsRunning(bool running, bool forceStop, bool notLocal)
 {
     static const float zero = 0.0f;                                                   // setIsRunning(bool,bool,bool)::zero
+    m_notLocal=notLocal;
     if (running)
     {
-        if (m_sounds[1] && m_sounds[1]->isPlaying())                                  // +0x38
+        if (m_motorOff) return;
+        if (!((m_preserveTrack || m_trackControlled) && m_trackChannel==1) && m_sounds[1] && m_sounds[1]->isPlaying())                                  // +0x38
             return;
-        if (m_sounds[2] && m_sounds[2]->isPlaying())
+        if (!((m_preserveTrack || m_trackControlled) && m_trackChannel==2) && m_sounds[2] && m_sounds[2]->isPlaying())
             return;
         if (m_sounds[0] && m_sounds[0]->isPlaying())
             m_sounds[0]->forceStop();                                                 // +0x34
@@ -135,7 +153,9 @@ void EngineSound::setIsRunning(bool running, bool forceStop, bool notLocal)
         }
         for (int i = 0; i <= 3; ++i)
         {
-            m_velocity.x = m_velocity.y = m_velocity.z = 0.0f;
+            if (m_trackControlled && i==m_trackChannel) continue;
+            if (m_preserveTrack && i==m_trackChannel) continue;
+            if (!m_preserveTrack && !m_trackControlled) m_velocity.x = m_velocity.y = m_velocity.z = 0.0f;
             if (m_sounds[i])
                 m_sounds[i]->play();                                                  // +0x10
         }
@@ -149,6 +169,7 @@ void EngineSound::setIsRunning(bool running, bool forceStop, bool notLocal)
         }
         for (int i = 0; i <= 3; ++i)
         {
+            if (m_preserveTrack && i==m_trackChannel) continue;
             if (m_sounds[i] && m_sounds[i]->isPlaying())
             {
                 if (forceStop) m_sounds[i]->forceStop();                              // +0x34
@@ -156,6 +177,38 @@ void EngineSound::setIsRunning(bool running, bool forceStop, bool notLocal)
             }
         }
     }
+}
+
+// [CHOSEN, not recovered] #4. Stop/start once per transition. The driver's
+// engine request is retained separately, so a vacant tank never restarts itself.
+void EngineSound::syncMotor(bool stalled,bool requested)
+{
+    if (m_motorOff==stalled) return;
+    m_motorOff=stalled;
+    m_preserveTrack=true;
+    if (stalled || requested) setIsRunning(!stalled,true,m_notLocal);
+    m_preserveTrack=false;
+}
+
+void EngineSound::updateTracks(bool enabled)
+{
+    if (m_trackChannel<0) return;
+    if (!enabled) {
+        if (m_trackControlled) {
+            m_evaluators[m_trackChannel].m_scale=1.f;
+            if (m_sounds[m_trackChannel]->isPlaying()) m_sounds[m_trackChannel]->forceStop();
+            m_trackControlled=false;
+        }
+        return;
+    }
+    m_trackControlled=true;
+    const int i=m_trackChannel;
+    const float speed=world::functional::trackLevel(m_velocity.x,m_velocity.z,*g_rpmWheel);
+    m_values[i]=speed;
+    m_evaluators[i].m_scale=speed>0?1.f:0.f;
+    if (speed>0) {
+        if (!m_sounds[i]->isPlaying()) m_sounds[i]->play();
+    } else if (m_sounds[i]->isPlaying()) m_sounds[i]->forceStop();
 }
 
 void EngineSound::setVelocity(const Vec3& velocity)      { m_velocity = velocity; }
@@ -364,7 +417,7 @@ EngineSound::SwayReturn EngineSound::updateSwayEffect(bool engineOn)
 // the Load sound plays.
 void EngineSound::playGearShift()
 {
-    if (m_sounds[3])
+    if (!m_motorOff && m_sounds[3])
         m_sounds[3]->play();
 }
 

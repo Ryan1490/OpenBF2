@@ -14,6 +14,7 @@
 #include "../GeometryPartAccess.h"
 #include "../IPlayer.h"
 #include "../Game/EngineBase.h"
+#include "../GameLogicComp/FunctionalDamage.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
 #include "../../../Core/ClassManager.h"
 #include "../../../Core/Debug.h"
 #include "../../../Core/Ids.h"
@@ -658,6 +659,11 @@ void EffectBundle::handleMessage(TemplateMessage message, IPlayer*, bool)
         if (starts & mask) start = true;
         else if (stops & mask) stop = true;
     }
+    if (start && static_cast<int>(message)==4 && getParent() &&
+        getParent()->getTemplate()->getClassID()==CID_EngineTemplate) {
+        const auto fd=functional::feedback(getParent());
+        if (fd.effects && fd.stalled) start=false;
+    }
     if (t->m_byte339)
     {
         const float water = heights()->getWaterLevelInWorldCoords(getAbsolutePosition());
@@ -872,6 +878,10 @@ void EffectBundle::updateEffectProperties()
         if (engine->m_engineRunning) engineIntensity = engine->getEngineIntensity();
     }
 #endif
+    if (engineIntensity!=0) {
+        const auto fd=functional::feedback(getParent());
+        if (fd.effects) engineIntensity*=fd.power;
+    }
     for (unsigned int i = 0; i != 6; ++i)
     {
         float factors[6] = {1,1,1,1,1,1};

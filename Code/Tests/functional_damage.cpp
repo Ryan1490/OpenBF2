@@ -27,5 +27,20 @@ int main(){
     assert(r.stages[Motor]==2 && r.factor[Motor]==0 && r.disabledTime==0);
     r.advance(p,.2f,1,false,15);
     assert(r.factor[Motor]>0 && r.disabledTime==0);
-    std::puts("Functional damage OK: thresholds, interpolation, hysteresis, timeout, repair, independent health");
+    // A real stall requires sustained recovery. Intermittent loss never latches.
+    e.cycle=e.cut=0;p.restartHealth=.3f;p.restartDelay=2;
+    r.advance(p,.08f,0,false);assert(r.stages[Motor]==3);
+    r.advance(p,.29f,5,false);assert(r.factor[Motor]==0);
+    r.advance(p,.30f,1,false);assert(r.stages[Motor]==3);
+    r.advance(p,.29f,0,false);
+    r.advance(p,.31f,1.5f,false);assert(r.factor[Motor]==0);
+    r.advance(p,.31f,.5f,false);assert(r.stages[Motor]==2 && r.factor[Motor]>0 && r.disabledTime==0);
+    r.advance(p,.08f,0,false);r.advance(p,1,1,false);assert(r.factor[Motor]==0);
+    r.advance(p,1,1,false);assert(r.factor[Motor]==1);
+    p.restartHealth=0;p.restartDelay=0;
+    r.advance(p,.07f,0,false);r.advance(p,.15f,0,false);assert(r.stages[Motor]==2);
+    assert(trackLevel(0,0,.06f)==0 && trackLevel(0.01f,0,.06f)==0);
+    assert(trackLevel(3,4,.06f)==trackLevel(-3,-4,.06f));
+    assert(trackLevel(20,0,.06f)==1 && trackLevel(3,4,.06f)>.29f);
+    std::puts("Functional damage OK: restart, tracks, thresholds, interpolation, hysteresis, timeout, repair, independent health");
 }

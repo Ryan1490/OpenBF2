@@ -41,7 +41,17 @@ struct Rule {
     }
 };
 struct Cue { int system; std::string event,name; bool effect; };
+// Horizontal motion only. Ignore resting jitter and saturate the sound envelope.
+inline float trackLevel(float vx,float vz,float rate) {
+    const float squared=vx*vx+vz*vz;
+    if (!(squared>.01f) || !std::isfinite(squared)) return 0;
+    return clamp(std::sqrt(squared)*rate);
+}
+struct EngineFeedback { bool sound=false,effects=false;float power=1;bool stalled=false; };
+EngineFeedback feedback(IObject* engine);
 struct Profile {
+    bool engineSound=false,engineEffects=false;
+    float restartDelay=0,restartHealth=0;
     bool enabled=false,ai=true,abandon=true,wait=true,repair=true,independent=false,stepped=false,automatic=false;
     float timeout=15,margin=0,delay=5,rate=.02f,interval=1;
     Rule rules[Count];
@@ -54,6 +64,7 @@ struct Runtime {
     int stages[Count]={},presented[Count]={};
     float hp[Count]={},factor[Count]={};
     float previous=1,disabledTime=0,quiet=0;
+    float restartTime=0;
     bool cycling=false;
     unsigned nextAttempt[Count]={};
     std::vector<unsigned> voices,effects;
@@ -74,7 +85,18 @@ struct Runtime {
                 else if (p.repair && !regen) hp[i]=clamp(hp[i]+delta*r.repair);
                 if (p.automatic && quiet>=p.delay) hp[i]=clamp(hp[i]+dt*p.rate);
             }
-            stages[i]=r.classify(hp[i],stages[i],p.margin);
+            int next=r.classify(hp[i],stages[i],p.margin);
+            if (i==Motor && stages[i]==3) {
+                if (next==3 || hp[i]<p.restartHealth) {
+                    restartTime=0;
+                    next=3;
+                } else {
+                    restartTime+=dt;
+                    if (restartTime+1.e-6f<p.restartDelay) next=3;
+                    else restartTime=0;
+                }
+            }
+            stages[i]=next;
             factor[i]=r.scale(hp[i],stages[i],p.stepped);
             if (r.cycle && stages[i]==2) {
                 cycling=true;

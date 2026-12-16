@@ -29,6 +29,14 @@ static Runtime* lookup(IObject* object) {
     auto it=live.find(getRootParent(object));
     return it==live.end()?nullptr:&it->second;
 }
+EngineFeedback feedback(IObject* engine) {
+    Runtime* r=lookup(engine);
+    if (!r || !r->profile->rules[Motor].active) return {};
+    const Profile& p=*r->profile;
+    const auto& target=p.rules[Motor].target;
+    if (!target.empty() && target!=engine->getTemplate()->getName()) return {};
+    return {p.engineSound,p.engineEffects,r->factor[Motor],r->stages[Motor]==3};
+}
 float factor(IObject* object,int system) {
     Runtime* r=lookup(object);
     if (!r || r->factor[system]==1) return 1;
@@ -96,7 +104,7 @@ static void update(IObject* owner,const void* model,float hp,float maximum,float
     }
     const float limit=p.wait?p.timeout:0;
     const bool due=oldTime<limit && r.disabledTime>=limit;
-    if (p.ai && (fresh || changed || idChanged || due || p.automatic ||
+    if (p.ai && (fresh || changed || idChanged || due || p.automatic || before[Motor]!=r.stages[Motor] ||
         int(oldTime/p.interval)!=int(r.disabledTime/p.interval))) {
         const float left=p.abandon?(limit>r.disabledTime?limit-r.disabledTime:0):-1;
         std::lock_guard<std::mutex> guard(aiLock);

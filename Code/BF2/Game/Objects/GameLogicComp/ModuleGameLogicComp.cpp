@@ -273,12 +273,20 @@ void setFD_repair(bool v) { editedDamage().repair=v; }
 void setFD_automatic(bool v) { editedDamage().automatic=v; }
 void setFD_abandon(bool v) { editedDamage().abandon=v; }
 void setFD_wait(bool v) { editedDamage().wait=v; }
+void setFD_engineSound(bool v) { editedDamage().engineSound=v; }
+void setFD_engineEffects(bool v) { editedDamage().engineEffects=v; }
+void setFD_restartHealth(float v) { if (functional::unit(v)) editedDamage().restartHealth=v; }
+void setFD_restartDelay(float v) { if (std::isfinite(v) && v>=0) editedDamage().restartDelay=v; }
 void setFD_timeout(float v) { if (std::isfinite(v) && v>=0) editedDamage().timeout=v; }
 void setFD_interval(float v) { if (std::isfinite(v) && v>=.1f) editedDamage().interval=v; }
 void setFD_delay(float v) { if (std::isfinite(v) && v>=0) editedDamage().delay=v; }
 void setFD_rate(float v) { if (std::isfinite(v) && v>=0 && v<=1) editedDamage().rate=v; }
 void setFD_margin(float v) { if (std::isfinite(v) && v>=0 && v<=1) editedDamage().margin=v; }
 }
+BF2_CONSOLE_PROPERTY_FN(armor.damageEngineSound, bool, activeArmor()!=0, damageSettings().engineSound, setFD_engineSound, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.damageEngineEffects, bool, activeArmor()!=0, damageSettings().engineEffects, setFD_engineEffects, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.damageEngineRestartHealth, float, activeArmor()!=0, damageSettings().restartHealth, setFD_restartHealth, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.damageEngineRestartDelay, float, activeArmor()!=0, damageSettings().restartDelay, setFD_restartDelay, kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(armor.enableFunctionalDamage, bool, activeArmor()!=0, damageSettings().enabled, setFD_enabled, kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(armor.functionalDamageAI, bool, activeArmor()!=0, damageSettings().ai, setFD_ai, kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(armor.functionalDamageRepair, bool, activeArmor()!=0, damageSettings().repair, setFD_repair, kGameLogicCompConsoleTag)
