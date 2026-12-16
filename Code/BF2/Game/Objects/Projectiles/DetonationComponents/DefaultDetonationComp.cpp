@@ -637,7 +637,9 @@ void DefaultDetonationComp::updateComponent(float seconds, unsigned int)
     // enemy armored projectile set off the triggerRadius fuse (retail: vehicles and soldiers only,
     // through the grid, where createNotInGrid bombs never are). Tested every step on the path
     // swept since the last one, not at weapon-detonationTriggerFreq: a 950 m/s round crosses
-    // 32 m per step and 237 m between two polls.
+    // 32 m per step and 237 m between two polls. The round moves to the closest approach and takes
+    // the projectile's own detonation, which also hides and removes it; this component's detonate
+    // alone, as the retail target-distance fuse below calls it, leaves the round flying on.
     if (m_timeUntilCanDetonate <= 0.0f && m_template->getTriggerRadius() > 0.0f
         && !projectile_armor::targets().empty() && projectile_armor::fuses().onProjectiles(m_template))
     {
@@ -645,8 +647,8 @@ void DefaultDetonationComp::updateComponent(float seconds, unsigned int)
         if (projectileInFuseReach(m_initObject, projectile->getTeam(), m_template->getTriggerRadius(),
                                   m_template->getTriggerVictimMinSpeed(), seconds, at))
         {
-            const Vec3 normal = { 0.0f, 0.0f, 0.0f };
-            detonate(0, m_initObject->getMaterial(), at, 0, normal, 0);
+            projectile->setAbsolutePosition(at);
+            projectile->detonate(false);
             return;
         }
     }
