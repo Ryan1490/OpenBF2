@@ -93,6 +93,7 @@ public:
     virtual bool hasTargetLocked() const;                       // +0x124
     virtual IAIObject* getLockedTarget() const;                 // +0x128
     virtual const std::string& getName() const;                 // +0x12C
+    virtual int getProjectileTargets() const;                   // [CHOSEN] AIX, appended
 
     // non-virtual
     WeaponGuidingSystem targetSystemToWeaponGuidingSystem(world::TargetSystem system) const;

@@ -5,6 +5,7 @@
 # initialisation order of the image, so do not sort. Lines starting with # are comments.
 # Read by CMakeLists.txt (bf2_aidll) and Code/Build/aidll.cmd.
 AI/AIDLL/AI/AIBot/BotMain.cpp
+AI/AIDLL/AI/AIBot/BotProjectileDefense.cpp
 AI/AIDLL/AI/AIBot/BotMemory.cpp
 AI/AIDLL/AI/AIBot/BotNavigation.cpp
 AI/AIDLL/AI/AIBot/BotSenses.cpp

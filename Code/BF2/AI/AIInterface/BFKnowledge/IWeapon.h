@@ -83,6 +83,8 @@ public:
     virtual bool hasTargetLocked() const = 0;                                   // +0x124
     virtual IAIObject* getLockedTarget() const = 0;                             // +0x128
     virtual const std::string& getName() const = 0;                             // +0x12C
+    // [CHOSEN, not recovered] AIX build, appended: weaponTemplate.projectileTargets.
+    virtual int getProjectileTargets() const = 0;
 };
 
 } // namespace ai

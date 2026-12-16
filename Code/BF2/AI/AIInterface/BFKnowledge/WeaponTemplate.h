@@ -100,6 +100,10 @@ public:
     /* +0x60 */ WeaponType m_weaponType;                // init; not initialised
     /* +0x64 */ float m_replenishRadius;                // init; not initialised
     /* +0x68 */ WeaponGuidingSystem m_weaponGuidingSystem;  // init; ctor 0
+    // [CHOSEN, not recovered] AIX build: weaponTemplate.projectileTargets, the projectiles an
+    // autoController may shoot at with this weapon (AI/AIInterface/ProjectileDefense.h): 1 ballistic
+    // (bombs, shells), 2 guided missiles, 3 both; 0 (default) none.
+    int m_projectileTargets = 0;
 };
 
 } // namespace ai

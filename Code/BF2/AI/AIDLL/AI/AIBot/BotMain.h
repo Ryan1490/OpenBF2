@@ -38,6 +38,7 @@ class IAIPlayer;
 class IBotDeathCallBack;
 class IBotSpawnCallBack;
 class Information;
+class IPIControlInfo;   // [CHOSEN] AIX projectile defence
 class PlanInterpreter;
 class SensedObject;
 class SensingAgent;
@@ -211,6 +212,8 @@ public:
     // [CHOSEN] AIX: BF2142 Bot vt +0x2F0(true) after a team change with reloadOnTeamChange
     // (AIDLL 0x1004C2A0, 0x10096970): no fire for 5 s from now.
     void startAutoControllerReloadDelay();
+    // [CHOSEN, not recovered] AIX: engaging a projectile (BotProjectileDefense.cpp).
+    bool isAutoControllerEngagingProjectile() const;
 
 protected:
     // Base construction leaves both pointers uninitialized. Player input is borrowed and
@@ -661,6 +664,17 @@ private:
     float  m_autoControllerHealth = 1.0f;   // [CHOSEN] AIX: the seat's armour share, from the manager   // [CHOSEN] AIX sirenTemplate: slot lent to the siren
     double m_autoControllerSirenUntil = 0.0;   // useSiren: PIAltFire held until then (0x100d8090)
     double m_autoControllerReportAt = 0.0;     // reportEnemiesToTeam: next spot (0x100d7fa0, 5 s)
+    // [CHOSEN, not recovered] AIX: projectile defence (BotProjectileDefense.cpp, targetProjectiles).
+    bool updateAutoControllerProjectileDefense(Information* equipment, IPIControlInfo* controls, double now);
+    void releaseAutoControllerProjectileDefense();
+    unsigned int m_acThreatId = 0u;          // threat engaged, 0 = none
+    int    m_acThreatFireInput = -1;         // the fire input the defence holds
+    double m_acThreatSince = 0.0;            // when the threat was taken (reactionTime)
+    float  m_acThreatLastPitchError = 0.0f;
+    float  m_acThreatLastYawError = 0.0f;
+    float  m_acThreatLastDir[3] = {0.0f, 0.0f, 0.0f};
+    bool   m_acThreatHasLastDir = false;
+    bool   m_acThreatHeatHold = false;       // heat lock-out (0.8 on, 0.5 off)
 
     friend class Bot;
 };

@@ -707,6 +707,8 @@ BF2_AI_WEAPON_FIELD(optimalRangePercentage, float, m_optimalRangePercentage)
 BF2_AI_WEAPON_FIELD(explosionRadius, float, m_explosionRadius)
 BF2_AI_WEAPON_FIELD(allowedDeviation, float, m_allowedDeviation)
 BF2_AI_WEAPON_FIELD(firesThroughTransparent, bool, m_firesThroughTransparent)
+// [CHOSEN, not recovered] AIX build: projectiles an autoController may shoot at (ProjectileDefense.h).
+BF2_AI_WEAPON_FIELD(projectileTargets, int, m_projectileTargets)
 #undef BF2_AI_WEAPON_FIELD
 
 BF2_CONSOLE_OBJECT("kitTemplate", 2, 0)

@@ -59,6 +59,13 @@ struct AutoControllerTemplate
     // WASP: Phalanx, Sea Sparrow, zoomgun) the siren becomes the active weapon of its input while it
     // sounds, then the previous one comes back. Empty: sirenInput is held, as BF2142 holds PIAltFire.
     std::string sirenTemplate;
+    // [CHOSEN, not recovered] AIX additions: defence against enemy projectiles (bombs, missiles) that
+    // can be destroyed in flight (AI/AIInterface/ProjectileDefense.h). Off unless targetProjectiles.
+    bool  targetProjectiles = false;
+    float projectileThreatRadius = 800.0f;   // metres around the seat where threats are looked at
+    float projectileEngageRadius = 0.0f;     // metres to the meeting point at most; 0 = weapon maxRange
+    float projectileMinTime = 0.3f;          // seconds: a danger closer than this is not engaged
+    float protectAlliesRadius = 60.0f;       // metres: the threat's path must pass this close to the seat
 };
 
 } // namespace world
