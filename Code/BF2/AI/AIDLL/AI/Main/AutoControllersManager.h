@@ -25,6 +25,7 @@ public:
     virtual ~AutoControllersManager();
 
     virtual void registerAutoController(const std::string& templateName, unsigned int seatId);
+    virtual void unregisterAutoController(unsigned int seatId);   // [CHOSEN] AIX round restart
 
     // BF2142 0x1004D8E0 for every entry, once per AI tick.
     void update();

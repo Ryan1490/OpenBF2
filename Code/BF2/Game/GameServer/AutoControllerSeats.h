@@ -49,6 +49,13 @@ void seatsRepaired(world::IObject* root);
 // A human enters the seat: a siren still in place gives its slot back first.
 void restoreSiren(world::IObject* seat);
 
+// [CHOSEN, not recovered] AIX: round restart without unload (admin.restartMap). GameLogic::reset
+// aborts when a seat is still occupied, and the autoController players are not in the player list it
+// empties: every one leaves its seat first and the AI forgets the seats (releaseAllSeats); after
+// the reset, the seats still in the world register again (registerSurvivingSeats).
+void releaseAllSeats();
+void registerSurvivingSeats();
+
 // The seat, or null once it was destroyed.
 world::IPlayerControlObject* findSeat(unsigned int seatId);
 
