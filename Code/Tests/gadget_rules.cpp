@@ -68,5 +68,19 @@ int main()
     assert(x == 6 && z == 0);
     towards(0, 0, 8, 0, 6, x, z);
     assert(x == 4);
+    // A soldier without rockets counts as nearly out of ammunition; a vehicle and everybody else as before.
+    assert(ammoLeft(0.0f, true) == kEmptyLeft && ammoLeft(0.0f, false) == 0.0f);
+    assert(ammoLeft(0.4f, true) == 0.4f && ammoLeft(1.0f, true) == 1.0f && ammoLeft(-1.0f, true) == -1.0f);
+    // The supplies do not help: the bot leaves him after 20 s and comes back after a minute.
+    SupplyBook supplies;
+    for (double t = 0; t <= 20; t += 0.5)
+        assert(!supplies.useless(10 + t, 1, 7, true));
+    assert(supplies.useless(30.5, 1, 7, true) && supplies.useless(80, 1, 7, false));
+    assert(!supplies.useless(80, 1, 8, false) && !supplies.useless(80, 2, 7, true));
+    assert(!supplies.useless(91, 1, 7, true));
+    assert(!supplies.useless(3, 1, 7, true));                        // the next map
+    // On the way there the time does not count.
+    for (double t = 0; t <= 60; t += 1)
+        assert(!supplies.useless(200 + t, 3, 7, false));
     std::puts("gadget_rules OK");
 }

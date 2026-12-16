@@ -2285,10 +2285,21 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   Smoke, flanking and changes of place are plans of their own, between two decisions of the behaviours. They need a
   soldier on foot with no enemy close by, walk straight lines on the navigation mesh only, all have a time limit, and
   do not start while the bot takes a flag, revives, or its squad has a mission and a human leader; smoke for a wounded
-  soldier is the exception. A throw that does not come off within 8 s is given up for 30 s. `AutoController.log` has
+  soldier is the exception. The bot waits until the smoke grenade is out (`delayToUse`; a
+  press before that is lost) and presses until it is thrown. A throw that does not come off within 8 s is given up for
+  30 s. `AutoController.log` has
   `gadget:` lines: throws, moves, their end, and why a bot held back (every 5 s per bot).
 - **Compatibility** Server side, no network change. Without `weaponType` a weapon is used as before. Retail reports the
   commands as unknown. Code `AI/AIDLL/AI/AIBot/GadgetUse.cpp`, test `Code/Tests/gadget_rules.cpp`.
+
+### Soldiers with an empty weapon get ammunition
+
+- **Retail** `BBMedicAssist` multiplies what is left in all weapons of a friend and supplies him when the product is
+  below 0.49 and above 0. One empty weapon (the last rocket, grenade or mine) makes it 0, so nobody comes unless he
+  calls. The loop also counts the weapons of the supplying bot, not those of the friend.
+- **Change** 0 counts as 0.1 for a soldier, and the loop covers the friend's weapons. If a weapon is still empty after
+  20 s next to him, it is one the supplies do not fill: the bot leaves him alone for 60 s.
+- **Compatibility** Server side. Vehicles as before. Code `GadgetRules.h`, test `Code/Tests/gadget_rules.cpp`.
 
 ### A reused vehicle gets its own physics back
 

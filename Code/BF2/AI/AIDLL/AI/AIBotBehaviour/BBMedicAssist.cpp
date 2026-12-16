@@ -19,6 +19,7 @@
 #include "../AIUtils/CustomCurve.h"
 #include "../AIUtils/CurveArithmetic.h"
 #include "../AIBot/BotMain.h"
+#include "../AIBot/GadgetRules.h"   // [CHOSEN]
 #include "../AIBot/BotMemory.h"
 #include "../AIBot/CommunicationAgent.h"
 #include "../AIBot/SquadCoordinator.h"
@@ -42,6 +43,7 @@
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
+#include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
 
@@ -54,6 +56,8 @@ namespace hfe {
 namespace ai {
 
 namespace {
+
+gadget::SupplyBook supplies;   // [CHOSEN, not recovered]
 
 // Narrow stops for callees the tree does not declare yet (owner ai-bot). Each is a one-line swap
 // to the real call once the owner declares it.
@@ -625,9 +629,9 @@ float BBMedicAssist::calculateGiveAmmoUrgency(Bot* bot, float urgencyScale)
         targetWeapons = info->getArmament()->getWeapons();
         float ammoRatio = 1.0f;
         bool needsAmmo = false;
-        // Retail: the bound is the bot's own weapon count (-0x168/-0x164), the index goes into
-        // the target's copy (-0x158).
-        for (unsigned int w = 0; w < weapons.size(); ++w)
+        // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, soldiers with an empty weapon): retail's bound
+        // is the bot's own weapon count (-0x168/-0x164), though the index goes into the target's copy (-0x158).
+        for (unsigned int w = 0; w < targetWeapons.size(); ++w)
         {
             WeaponInfo* weapon = WeaponInfoManager::m_instance->getInformation(targetWeapons[w]);
             if (!weapon || weapon->getWeaponType() == 1 || weapon->getWeaponType() == 2 || weapon->getAmmo() == -1 ||
@@ -642,6 +646,15 @@ float BBMedicAssist::calculateGiveAmmoUrgency(Bot* bot, float urgencyScale)
         }
         if (!needsAmmo)
             continue;
+        // [CHOSEN, not recovered] Same fix: retail skips a soldier with an empty weapon (0.0f < ratio below).
+        const bool soldier = info->isOfType(ITSoldier);
+        if (soldier && ammoRatio == 0.0f
+            && supplies.useless(static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime(),
+                                bot->getBotId(), *it,
+                                targets[bot->getBotId()] == *it
+                                    && distanceSqr(selfPosition, info->getPosition()) < 36.0f))
+            continue;
+        ammoRatio = gadget::ammoLeft(ammoRatio, soldier);
 
         int occupant = -1;
         if (info->getUnit())

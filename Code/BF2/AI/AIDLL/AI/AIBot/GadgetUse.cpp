@@ -79,6 +79,9 @@ struct State
     float wait = 0.0f;                      // seconds crouching after the throw
     bool rescue = false;                    // the smoke is for a wounded soldier
     bool thrown = false;
+    bool after = false;                     // the plan for after the throw runs
+    const char* stage = "";                // why the throw has not come off yet
+    int presses = 0;
     double hold = 0.0;                      // seconds on overwatch
     unsigned int soldier = 0xFFFFFFFFu;     // a new one after each spawn
     int shots = 0;
@@ -388,6 +391,9 @@ bool startSmoke(BotMain* bot, Information* own, State& state, double now)
         state.wait = wish.wait;
         state.rescue = wish.rescue;
         state.thrown = false;
+        state.after = false;
+        state.stage = "the plan did not get that far";
+        state.presses = 0;
         state.hold = 0.0;
         return true;
     }
@@ -571,6 +577,41 @@ bool start(BotMain* bot, Information* own, State& state, double now)
     }
     return false;
 }
+
+// True when the bot may press: the weapon is in its hand and out (a press while it is being drawn is
+// lost), and the arc ends close enough to the point.
+class ReadyToThrow : public BAPCondition
+{
+public:
+    explicit ReadyToThrow(BAPCondition* aimed) : m_aimed(aimed) { aimed->setOwner(this); }
+    virtual ~ReadyToThrow() { delete m_aimed; }
+    virtual BAPConditionType getConditionType() const { return BAPCTWeaponReadyToFire; }
+    virtual bool evaluate(Bot* bot)
+    {
+        State& state = stateOf(bot);
+        Information* const own = self(bot);
+        IPIArmament* const armament = own ? own->getArmament() : 0;
+        if (state.thrown || !armament)
+            return false;
+        WeaponInfo* const weapon = weaponAt(armament, state.weapon);
+        if (!weapon || armament->getActiveWeapon() != state.weapon)
+            state.stage = "not in the hand";
+        else if (!weapon->getWeapon() || !weapon->getWeapon()->isReadyToFire())
+            state.stage = "not ready";
+        else if (!m_aimed->evaluate(bot))
+            state.stage = "not aimed";
+        else
+        {
+            state.stage = "pressed";
+            ++state.presses;
+            return true;
+        }
+        return false;
+    }
+
+private:
+    BAPCondition* m_aimed;
+};
 
 // Crouches until the time is over.
 class Crouch : public BAPAIdle
@@ -807,10 +848,18 @@ Step decide(BotMain* bot, BotScript* plan)
             else
                 smokes.claim(now, bot->getBotId(), bot->getSide(), squadOf(bot), state.goal.x, state.goal.z);
         }
+        if (!over && state.kind == KindSmoke && state.thrown && !state.after)
+        {
+            state.after = true;
+            return StepNew;
+        }
         if (!over)
             return ours ? StepKeep : StepNew;       // the throw did not come off: once more, until `until`
         autoControllerAiLog("gadget: bot %u ends after %.0f s (%s): %s", bot->getBotId(), now - state.since, state.why,
                             over);
+        if (state.kind == KindSmoke && !state.thrown)
+            autoControllerAiLog("gadget: bot %u did not throw its smoke: %s, %d presses", bot->getBotId(), state.stage,
+                                state.presses);
         if (state.kind == KindMove && state.hold > 0.0)
             state.overwatchAt = now + kOverwatchPause;
         state.kind = KindNone;
@@ -839,7 +888,7 @@ BotScript* build(BotMain* bot)
     const Vec3 position = own->getPosition();
     const Vec3 zero = {0.0f, 0.0f, 0.0f};
     BAPCombinerSerial* const steps = checkPointer(new BAPCombinerSerial(kPattern, -1));
-    if (state.kind == KindSmoke)
+    if (state.kind == KindSmoke && !state.after)
     {
         IPIArmament* const armament = own->getArmament();
         const unsigned int fire = static_cast<unsigned int>(weaponAt(armament, state.weapon)->getWeaponFire());
@@ -849,20 +898,27 @@ BotScript* build(BotMain* bot)
         context->addVariable(point);
         BAPAAimAt* const aim = checkPointer(new BAPAAimAtPoint(bot, point, zero, checkPointer(new BAPConFalse()),
                                                                own->getControlInfo()->getAimControls(), kPattern, 0, 0));
-        BAPCombinerParallel* const shot = checkPointer(new BAPCombinerParallel(kPattern, false, -1, false));
+        // It never ends by itself: the trigger presses again until the smoke is in the air, then `decide` asks for
+        // the second part.
+        BAPCombinerParallel* const shot = checkPointer(new BAPCombinerParallel(kPattern, false, -1, true));
         shot->addStatement(aim);
         shot->addStatement(checkPointer(new BAPATrigger(
             static_cast<io::PlayerInputMap>(fire),
-            checkPointer(new BAPCConPrecision(bot->getCurrentEquipment(), aim, 2.5f, false, false, true)), 0,
+            checkPointer(new ReadyToThrow(
+                checkPointer(new BAPCConPrecision(bot->getCurrentEquipment(), aim, 2.5f, false, false, true)))), 0,
             1ULL << (fire & 63u), kPattern, 0.0, true)));
         BAPCombinerParallel* const block = checkPointer(new BAPCombinerParallel(kPattern, true, -1, false));
         block->addStatement(checkPointer(new BAPAResetControls(true, true, true, kPattern)));
         block->addStatement(checkPointer(new BAPAOverrideSensingAgent()));
         block->addStatement(shot);
         steps->addStatement(block);
+    }
+    else if (state.kind == KindSmoke)
+    {
+        IPIArmament* const armament = own->getArmament();
         steps->addStatement(checkPointer(new BAPAResetControls(true, true, true, kPattern)));
-        steps->addStatement(checkPointer(new BAPAIdle(      // the throw itself
-            checkPointer(new BAPConTime(1.0, false, false, false)), 0, kPattern)));
+        steps->addStatement(checkPointer(new BAPAIdle(      // the end of the throw
+            checkPointer(new BAPConTime(0.7, false, false, false)), 0, kPattern)));
         if (state.wait > 0.0f)
             steps->addStatement(checkPointer(new Crouch(state.wait)));
         if (weaponAt(armament, state.previous) && state.previous != state.weapon)

@@ -171,6 +171,42 @@ private:
     std::map<unsigned int, Aim> m_aims;
 };
 
+// How much ammunition a soldier has left, for who looks for somebody to supply: the product of the parts of all
+// weapons, as in retail, but one empty weapon no longer hides him. `kEmptyLeft` keeps the scores finite.
+const float kEmptyLeft = 0.1f;
+inline float ammoLeft(float product, bool soldier)
+{
+    return soldier && product >= 0.0f && product < kEmptyLeft ? kEmptyLeft : product;
+}
+
+// A weapon the supplies do not fill stays empty. After `kSupplyTime` next to such a soldier the bot does
+// something else for `kSupplyPause`.
+const double kSupplyTime = 20.0;
+const double kSupplyPause = 60.0;
+class SupplyBook
+{
+public:
+    // For a soldier with an empty weapon; `serving` while the bot stands next to him to supply him.
+    bool useless(double now, unsigned int bot, unsigned int soldier, bool serving)
+    {
+        Try& t = m_tries[bot];
+        if (t.soldier == soldier && now < t.until && t.until - now <= kSupplyPause)
+            return true;
+        if (!serving)
+            return false;
+        if (t.soldier != soldier || now - t.seen > 3.0 || now < t.seen)
+            t.since = now;
+        t.soldier = soldier;
+        t.seen = now;
+        t.until = now - t.since > kSupplyTime ? now + kSupplyPause : 0.0;
+        return now < t.until;
+    }
+
+private:
+    struct Try { unsigned int soldier = 0xFFFFFFFFu; double since = 0.0, seen = 0.0, until = 0.0; };
+    std::map<unsigned int, Try> m_tries;
+};
+
 // The cosine of the angle between where a vehicle points and where the bot is: 1 in front, -1 behind.
 inline float frontCosine(float faceX, float faceZ, float vehicleX, float vehicleZ, float botX, float botZ)
 {
