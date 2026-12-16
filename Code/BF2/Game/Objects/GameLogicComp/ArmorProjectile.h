@@ -66,6 +66,47 @@ inline bool segmentHitsSphere(float ax, float ay, float az, float bx, float by, 
     return px * px + py * py + pz * pz <= r * r;
 }
 
+// An explosion's grid query never returns a template with createNotInGrid (every AIX bomb), so
+// GameLogicExplosion also walks the live list below: such a projectile counts when its centre
+// lies strictly inside the blast radius (offset d from the blast).
+inline bool blastReaches(float dx, float dy, float dz, float radius)
+{
+    return radius > 0 && dx * dx + dy * dy + dz * dz < radius * radius;
+}
+
+// Closest approach to the origin of the relative path a->b during one tick: t in [0, 1] along
+// it, and the squared distance there.
+inline float closestApproach(float ax, float ay, float az, float bx, float by, float bz, float& t)
+{
+    const float dx = bx - ax, dy = by - ay, dz = bz - az;
+    const float len2 = dx * dx + dy * dy + dz * dz;
+    t = 0;
+    if (len2 > 0) {
+        t = -(ax * dx + ay * dy + az * dz) / len2;
+        t = t < 0 ? 0 : (t > 1 ? 1 : t);
+    }
+    const float px = ax + t * dx, py = ay + t * dy, pz = az + t * dz;
+    return px * px + py * py + pz * pz;
+}
+
+// Proximity fuse (detonation.triggerOnProjectiles 1): an armored projectile sets it off when
+// both sides are known and differ, and it is flying at least at triggerVictimMinSpeed.
+inline bool fuseAccepts(int ownTeam, int targetTeam, bool targetFlying, float targetSpeed, float minSpeed)
+{
+    return ownTeam > 0 && targetTeam > 0 && ownTeam != targetTeam && targetFlying
+        && !(targetSpeed < minSpeed);
+}
+
+// detonation.triggerOnProjectiles per detonation template; absent = off, as in retail.
+struct Fuses {
+    std::unordered_map<const void*, bool> models;
+    bool onProjectiles(const void* t) const {
+        auto found = models.find(t);
+        return found != models.end() && found->second;
+    }
+};
+inline Fuses& fuses() { static Fuses instance; return instance; }
+
 struct Registry {
     std::unordered_map<const ArmorGLCompTemplate*, Policy> models;
     const Policy& policy(const ArmorGLCompTemplate* t) const {

@@ -45,6 +45,8 @@
 #include "../../../../Core/EventManager.h"
 #include "../../../../AI/AIInterface/AIInstance.h"
 #include "../../../Main/Game.h"
+#include "../../GameLogicComp/ArmorProjectile.h"   // [CHOSEN, not recovered] projectile fuse
+#include <set>
 #include "../../Fx/FxTrace.h"                    // [TEMP] BF2_TRACE_FX - detonate / playDetonationEffect
 
 namespace dice {
@@ -91,6 +93,50 @@ inline IHeightmapCluster* heightmap()
 inline IPhysicsNode* projectilePhysicsNode(IObject* projectile)
 {
     return static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(projectile));
+}
+
+// [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h (fuseAccepts).
+// The first armored projectile whose path relative to `self` came within `reach` during the last
+// step of `dt` seconds, both moving in a straight line; null when none did. `at` receives where
+// `self` was at the closest approach, in the target's current frame, so the blast meets it.
+IObject* projectileInFuseReach(IObject* self, int team, float reach, float minSpeed, float dt, Vec3& at)
+{
+    IPhysicsNode* const ownNode = projectilePhysicsNode(self);
+    if (!ownNode)
+        return 0;
+    const Vec3 own = self->getAbsolutePosition();
+    const Vec3 ownSpeed = ownNode->getPositionalSpeed();
+    const std::set<IObject*>& targets = projectile_armor::targets();
+    for (std::set<IObject*>::const_iterator it = targets.begin(); it != targets.end(); ++it)
+    {
+        IObject* const target = *it;
+        if (!target || target == self || target->getObjectInDestroyList())
+            continue;
+        void* const face = target->queryInterface(IID_IProjectileObject);
+        IPhysicsNode* const node = projectilePhysicsNode(target);
+        if (!face || !node)
+            continue;
+        GenericProjectile* const projectile = static_cast<GenericProjectile*>(static_cast<IProjectileObject*>(face));
+        const Vec3& v = node->getPositionalSpeed();
+        const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+        const bool flying = projectile_armor::inFlight(target->getParent() != 0,
+                                                       node->getEnabled() && !node->getIsSleeping(), speed);
+        if (!projectile_armor::fuseAccepts(team, projectile->getTeam(), flying, speed, minSpeed))
+            continue;
+        const Vec3 p = target->getAbsolutePosition();
+        const float nx = own.x - p.x, ny = own.y - p.y, nz = own.z - p.z;
+        const float ax = nx - (ownSpeed.x - v.x) * dt;
+        const float ay = ny - (ownSpeed.y - v.y) * dt;
+        const float az = nz - (ownSpeed.z - v.z) * dt;
+        float t = 0.0f;
+        if (projectile_armor::closestApproach(ax, ay, az, nx, ny, nz, t) > reach * reach)
+            continue;
+        at.x = p.x + ax + t * (nx - ax);
+        at.y = p.y + ay + t * (ny - ay);
+        at.z = p.z + az + t * (nz - az);
+        return target;
+    }
+    return 0;
 }
 
 inline ICollisionMesh* collisionMesh(IObject* object)
@@ -582,6 +628,24 @@ void DefaultDetonationComp::updateComponent(float seconds, unsigned int)
         m_float28 -= seconds;
     if (m_timeUntilCanDetonate > 0.0f)
         m_timeUntilCanDetonate -= seconds;
+
+    // [CHOSEN, not recovered] destructible projectiles: detonation.triggerOnProjectiles 1 lets an
+    // enemy armored projectile set off the triggerRadius fuse (retail: vehicles and soldiers only,
+    // through the grid, where createNotInGrid bombs never are). Tested every step on the path
+    // swept since the last one, not at weapon-detonationTriggerFreq: a 950 m/s round crosses
+    // 32 m per step and 237 m between two polls.
+    if (m_timeUntilCanDetonate <= 0.0f && m_template->getTriggerRadius() > 0.0f
+        && !projectile_armor::targets().empty() && projectile_armor::fuses().onProjectiles(m_template))
+    {
+        Vec3 at = { 0.0f, 0.0f, 0.0f };
+        if (projectileInFuseReach(m_initObject, projectile->getTeam(), m_template->getTriggerRadius(),
+                                  m_template->getTriggerVictimMinSpeed(), seconds, at))
+        {
+            const Vec3 normal = { 0.0f, 0.0f, 0.0f };
+            detonate(0, m_initObject->getMaterial(), at, 0, normal, 0);
+            return;
+        }
+    }
 
 #if DEDICATED
     // ELF 0x0828DF34..0x0828DF43 and dedicated PE 0x005B7EC3..0x005B7ED7

@@ -1794,6 +1794,7 @@ namespace {  }
 #include "../../../Scene/Object/ObjectTemplateUtil.h"     // world::getActiveTemplateComponent
 #include "../Projectiles/GenericProjectileTemplate.h"
 #include "../Projectiles/ProjectileCompTemplates.h"
+#include "../GameLogicComp/ArmorProjectile.h"   // [CHOSEN, not recovered] detonation.triggerOnProjectiles
 #include "../../../Core/StringUtil.h"
 #include <cstdlib>
 #include <sstream>
@@ -1969,6 +1970,17 @@ bool detonationEndEffectFlagGet()
 void detonationEndEffectFlagSet(bool)
 {
     activeDetonation();
+}
+
+// [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h (Fuses). Reading never
+// creates an entry; a template without the line keeps the retail fuse.
+bool detonationTriggerOnProjectilesGet()
+{
+    return projectile_armor::fuses().onProjectiles(activeDetonation());
+}
+void detonationTriggerOnProjectilesSet(bool value)
+{
+    projectile_armor::fuses().models[activeDetonation()] = value;
 }
 
 // The replenishing leaf inherits the complete DefaultDetonation surface, so the base receiver above
@@ -3320,6 +3332,8 @@ BF2_CONSOLE_PROPERTY(detonation.triggerRadius, float, activeDetonation(), setTri
 BF2_CONSOLE_PROPERTY_FN_RANGED(detonation.triggerType, RadiusTriggerType,
     activeDetonation() != 0, static_cast<RadiusTriggerType>(activeDetonation()->getTriggerType()), activeDetonation()->setTriggerType, 0, 4, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.triggerVictimMinSpeed, float, activeDetonation(), setTriggerVictimMinSpeed, getTriggerVictimMinSpeed, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(detonation.triggerOnProjectiles, bool, activeDetonation() != 0,
+                        detonationTriggerOnProjectilesGet(), detonationTriggerOnProjectilesSet, kProjectileCompConsoleTag)   // [CHOSEN, not recovered]
 BF2_CONSOLE_PROPERTY(detonation.detonateOnWaterCollision, bool, activeDetonation(), setDetonateOnWaterCollision, getDetonateOnWaterCollision, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(detonation.effectRotation, Vec3, activeDetonation() != 0, detonationEffectRotationGet(), detonationEffectRotationSet, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.useCollisionNormal, bool, activeDetonation(), setUseCollisionNormal, getUseCollisionNormal, kProjectileCompConsoleTag)

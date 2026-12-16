@@ -1865,7 +1865,12 @@ Each entry is a heading that names the fix, followed by these fields:
   moving Point or RotationalPoint object also tests, through its own `checkObjectVsObject`, the
   armored projectiles near its path, stuck or not, so the impact takes the ordinary collision path;
   projectiles without armor still pass through each other. Explosions reach stuck projectiles that
-  have their own armor. A destroyed projectile never takes the wreck state: `setUseDestroyedLod` and
+  have their own armor, and armored projectiles the grid query misses (templates with
+  `createNotInGrid`, such as bombs): damage only, by distance to their centre. An optional
+  `ObjectTemplate.detonation.triggerOnProjectiles 1` (default 0, retail fuse) lets an enemy armored
+  projectile flying at `triggerVictimMinSpeed` or more set off a `triggerRadius` fuse. It is tested
+  every step on the relative path swept since the previous one, not at
+  `weapon-detonationTriggerFreq`, and the round detonates at the closest approach. A destroyed projectile never takes the wreck state: `setUseDestroyedLod` and
   the root's flag `2048` act on the root tree, which for a stuck C4 is the vehicle it sits on. A
   detonation after destruction is credited to the last
   player who hit the projectile. A mod that sets none of these gets the defaults: destructible in
@@ -1877,6 +1882,7 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Objects/GameLogicComp/ArmorProjectile.h`, `ArmorGLComp.cpp`,
   `ModuleGameLogicComp.cpp`, `Code/BF2/Game/GameLogic/GameLogicDamage.cpp`,
   `GameLogicExplosion.cpp`, `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`,
+  `DetonationComponents/DefaultDetonationComp.cpp`, `Code/BF2/Game/Objects/Game/ModuleWorldObjTemplGame.cpp`,
   `Code/BF2/Physics/ResponsePhysicsManager.cpp`,
   `Code/Tests/projectile_armor.cpp`
 
