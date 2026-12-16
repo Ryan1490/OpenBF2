@@ -1174,9 +1174,18 @@ void GenericProjectile::detonate(bool forced)
 {
     // [TEMP] [RETIRE-WHEN: projectile-destruction-validated] ProjectileArmorTrace.h
     if (projectile_armor_trace::on() && object_detail::LayoutAccess::armorComponent(this))
-        projectile_armor_trace::line("detonate tick=%u owner=%s(%p) parent=%s forced=%d server=%d",
+    {
+        const Vec3& at = getAbsolutePosition();
+        projectile_armor_trace::line(
+            "detonate tick=%u owner=%s(%p) parent=%s forced=%d server=%d player=%s team=%d target=%s "
+            "hitTick=%d pos=(%.2f,%.2f,%.2f) hitPos=(%.2f,%.2f,%.2f)",
             static_cast<unsigned>(WorldPref::getTickCount()), projectile_armor_trace::name(this), this,
-            projectile_armor_trace::name(getParent()), forced ? 1 : 0, gameLogic->isServer() ? 1 : 0);
+            projectile_armor_trace::name(getParent()), forced ? 1 : 0, gameLogic->isServer() ? 1 : 0,
+            getPlayer() ? getPlayer()->getName().c_str() : "-", getTeam(),
+            projectile_armor_trace::name(m_targetObjectWeak
+                ? static_cast<WeakPtr<IObject>::Ctrl*>(m_targetObjectWeak)->target : 0),
+            m_tick1C8, at.x, at.y, at.z, m_vec1D8.x, m_vec1D8.y, m_vec1D8.z);
+    }
     // [TEMP] [RETIRE-WHEN: fx-explosion-diagnosed] - the three BF2_FX_TRACE lines, FxTrace.h
     BF2_FX_TRACE("projectile detonate: %s forced=%d networked=%d server=%d tracer=%d",
                  m_template->getName().c_str(), forced ? 1 : 0,
