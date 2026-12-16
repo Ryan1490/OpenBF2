@@ -2178,6 +2178,19 @@ bool grenadeContactProjectile(IObject* object, float* launchTime)
     return true;
 }
 
+// [CHOSEN, not recovered] grenade contact: a grenade on the ground or at rest keeps its impact
+// record current. detonate() moves the projectile back to m_vec1D8; retail forgets an old impact
+// at the timeout only above 1 m/s, so a grenade that rolled slower would explode where it landed.
+void grenadeContactGrounded(IObject* object, const Vec3& normal, int material)
+{
+    GenericProjectile* const self = static_cast<GenericProjectile*>(object);
+    self->m_tick1C8 = static_cast<int>(WorldPref::getTickCount());
+    self->m_vector1CC = normal;
+    self->m_vec1D8 = self->getAbsolutePosition();
+    if (self->getUnderWater() == 0.0f)
+        self->m_dword1C4 = material;
+}
+
 // Returns remaining lifetime from a GenericProjectile interface face.
 // Requires the interface's sole known implementer, GenericProjectile; typed conversion adjusts the base.
 float projectileTimeToLive(void* projectile)
