@@ -103,6 +103,10 @@ public:
     /* +0x68 */ WeaponGuidingSystem m_weaponGuidingSystem;  // init; ctor 0
     float m_bombingAltitude;   // [CHOSEN, not recovered] AIX weaponTemplate.bombingAltitude; < 0 = not set
     WeaponUse m_use;           // [CHOSEN, not recovered] weaponTemplate.weaponType and its settings
+    // [CHOSEN, not recovered] AIX build: weaponTemplate.projectileTargets, the projectiles an
+    // autoController may shoot at with this weapon (AI/AIInterface/ProjectileDefense.h): 1 ballistic
+    // (bombs, shells), 2 guided missiles, 3 both; 0 (default) none.
+    int m_projectileTargets = 0;
 };
 
 } // namespace ai

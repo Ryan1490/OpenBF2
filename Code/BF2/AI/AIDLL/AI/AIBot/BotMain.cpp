@@ -854,6 +854,16 @@ void BotMain::updateAutoControllerControls()
         return;
     }
 
+    // [CHOSEN, not recovered] AIX: defence against enemy projectiles, over the plan's own target
+    // (BotProjectileDefense.cpp). Off unless the template's targetProjectiles.
+    if (ac->targetProjectiles)
+    {
+        if (updateAutoControllerProjectileDefense(equipment, controls, now))
+            return;
+    }
+    else
+        releaseAutoControllerProjectileDefense();
+
     if (m_firingTarget != static_cast<unsigned int>(-1))
     {
         // useSiren (BF2142 0x100D8090/0x100D80F0): PIAltFire held for the first second after the

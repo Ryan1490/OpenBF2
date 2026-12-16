@@ -86,6 +86,8 @@ public:
     virtual const std::string& getName() const = 0;                             // +0x12C
     virtual float getBombingAltitude() const = 0;   // [CHOSEN, not recovered] AIX, appended
     virtual const WeaponUse& getUse() const = 0;    // [CHOSEN, not recovered] appended
+    // [CHOSEN, not recovered] AIX build, appended: weaponTemplate.projectileTargets.
+    virtual int getProjectileTargets() const = 0;
 };
 
 } // namespace ai

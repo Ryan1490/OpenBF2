@@ -49,6 +49,9 @@
 #include "../../../Physics/Material.h"
 #include "../../../Scene/Object/ObjectPredicator.h"
 #include <cfloat>
+#include "../../../Game/Objects/GameLogicComp/ArmorProjectile.h"           // AIX: projectile registry
+#include "../../../Game/Objects/Projectiles/GenericProjectile.h"          // AIX: team, seek, follow
+#include "../../../Physics/BasicPhysicsSystem.h"                             // AIX: gravity
 
 namespace dice {
 namespace hfe {
@@ -1575,6 +1578,51 @@ bool BFObjectEnvironment::hasOnlyInfantryCollMesh(world::IObject* object) const
     if (!collision || object->hasCollisionLod(1) || !object->hasCollisionLod(2))
         return false;
     return !collision->sameInstance(0, 2, 0, 3);
+}
+
+// [CHOSEN, not recovered] AIX build: the armored projectiles in flight around `centre`, read in the
+// engine's registry (ArmorProjectile.h). In flight = not attached, physics awake and moving, as for
+// the in-flight damage rule. Guided = a seek or follow component (a missile).
+void BFObjectEnvironment::getProjectileThreats(std::vector<ProjectileThreatData>& out, const Vec3& centre,
+                                               float radius) const
+{
+    out.clear();
+    const std::set<world::IObject*>& targets = world::projectile_armor::targets();
+    if (targets.empty() || radius <= 0.0f)
+        return;
+    const float gravity = static_cast<world::IPhysicsSystem*>(world::basicPhysicsSystem)->getGravity();
+    for (std::set<world::IObject*>::const_iterator it = targets.begin(); it != targets.end(); ++it)
+    {
+        world::IObject* const object = *it;
+        if (!object || object->getParent() || object->getObjectInDestroyList())
+            continue;
+        void* const face = object->queryInterface(world::IID_IProjectileObject);
+        world::IPhysicsNode* const node = static_cast<world::IPhysicsNode*>(
+            world::object_detail::LayoutAccess::physicsNode(object));
+        if (!face || !node)
+            continue;
+        const Vec3& position = object->getAbsolutePosition();
+        const float dx = position.x - centre.x, dy = position.y - centre.y, dz = position.z - centre.z;
+        if (dx * dx + dy * dy + dz * dz > radius * radius)
+            continue;
+        const Vec3& v = node->getPositionalSpeed();
+        const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+        if (!world::projectile_armor::inFlight(false, node->getEnabled() && !node->getIsSleeping(), speed))
+            continue;
+        world::GenericProjectile* const projectile =
+            static_cast<world::GenericProjectile*>(static_cast<world::IProjectileObject*>(face));
+        ProjectileThreatData threat;
+        threat.id = static_cast<unsigned int>(reinterpret_cast<size_t>(object));
+        threat.position = position;
+        threat.velocity = v;
+        threat.acceleration.x = 0.0f;
+        threat.acceleration.y = gravity * node->getGravityModifier();
+        threat.acceleration.z = 0.0f;
+        threat.team = projectile->getTeam();
+        threat.guided = object->queryComponent(world::IID_IProjectileSeekComp, world::IID_IProjectileSeekComp) != 0
+            || object->queryComponent(world::IID_IProjectileFollowComp, world::IID_IProjectileFollowComp) != 0;
+        out.push_back(threat);
+    }
 }
 
 } // namespace ai

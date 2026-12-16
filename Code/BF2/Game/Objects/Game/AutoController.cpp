@@ -108,6 +108,11 @@ AIX_AC_SETTER(flipOutAtHealth, float)
 AIX_AC_SETTER(scanningSpeedWhenFlippingOut, float)
 AIX_AC_SETTER(targetInterestScale, float)   // AIX addition, not in BF2142
 AIX_AC_SETTER(sirenTemplate, std::string)   // AIX addition, not in BF2142
+AIX_AC_SETTER(targetProjectiles, bool)        // AIX additions, not in BF2142: projectile defence
+AIX_AC_SETTER(projectileThreatRadius, float)
+AIX_AC_SETTER(projectileEngageRadius, float)
+AIX_AC_SETTER(projectileMinTime, float)
+AIX_AC_SETTER(protectAlliesRadius, float)
 #undef AIX_AC_SETTER
 // AIX addition, not in BF2142: an input name (PIFlareFire, PIAction...) or its number.
 void consoleSet_sirenInput(std::string name)
@@ -171,6 +176,11 @@ AIX_AC_BIND(scanningSpeedWhenFlippingOut, float)
 AIX_AC_BIND(targetInterestScale, float)   // AIX addition, not in BF2142
 AIX_AC_BIND(sirenInput, std::string)       // AIX addition, not in BF2142
 AIX_AC_BIND(sirenTemplate, std::string)    // AIX addition, not in BF2142
+AIX_AC_BIND(targetProjectiles, bool)         // AIX additions, not in BF2142: projectile defence
+AIX_AC_BIND(projectileThreatRadius, float)
+AIX_AC_BIND(projectileEngageRadius, float)
+AIX_AC_BIND(projectileMinTime, float)
+AIX_AC_BIND(protectAlliesRadius, float)
 #undef AIX_AC_BIND
 
 } // namespace hfe

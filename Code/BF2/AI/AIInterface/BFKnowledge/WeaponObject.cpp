@@ -515,6 +515,12 @@ const std::string& WeaponObject::getName() const
         ->getTemplate()->getName();
 }
 
+// [CHOSEN, not recovered] AIX build: weaponTemplate.projectileTargets (0 without an AI template).
+int WeaponObject::getProjectileTargets() const
+{
+    return m_template ? m_template->m_projectileTargets : 0;
+}
+
 } // namespace ai
 } // namespace hfe
 } // namespace dice

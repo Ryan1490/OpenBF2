@@ -95,6 +95,7 @@ public:
     virtual const std::string& getName() const;                 // +0x12C
     virtual float getBombingAltitude() const;   // [CHOSEN, not recovered] AIX
     virtual const WeaponUse& getUse() const;    // [CHOSEN, not recovered]
+    virtual int getProjectileTargets() const;                   // [CHOSEN] AIX, appended
 
     // non-virtual
     WeaponGuidingSystem targetSystemToWeaponGuidingSystem(world::TargetSystem system) const;

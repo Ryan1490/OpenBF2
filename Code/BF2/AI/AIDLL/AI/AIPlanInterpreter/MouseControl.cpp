@@ -181,7 +181,8 @@ std::acos
     if (bot->isAutoController() && bot->getAutoControllerTemplate())
     {
         const world::AutoControllerTemplate* const ac = bot->getAutoControllerTemplate();
-        if (bot->getFiringTarget() != static_cast<unsigned int>(-1))
+        // [CHOSEN] AIX: the projectile defence tracks like a target (BotProjectileDefense.cpp).
+        if (bot->getFiringTarget() != static_cast<unsigned int>(-1) || bot->isAutoControllerEngagingProjectile())
         {
             maxX = ac->maxTrackingInput;
             maxY = ac->maxTrackingInput;

@@ -36,6 +36,18 @@ public:
     IAIObject* object;      // x86 +0x08
 };
 
+// [CHOSEN, not recovered] AIX build: an armored projectile in flight, for the autoController's
+// defence (AI/AIInterface/ProjectileDefense.h). Not a BF2 type.
+struct ProjectileThreatData
+{
+    unsigned int id;       // the object's address: only compared from one update to the next
+    Vec3 position;
+    Vec3 velocity;
+    Vec3 acceleration;     // gravity times the projectile's gravity modifier
+    int team;
+    bool guided;           // seek or follow component
+};
+
 class IAIObjectEnvironment
 {
 public:
@@ -105,6 +117,10 @@ public:
     virtual void getAICombatArea(std::list<Vec2>& out) const = 0;
     virtual void damageSeverelyDamagedVehicles() = 0;
     virtual int collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit) = 0;
+    // [CHOSEN, not recovered] AIX build, appended after the shipped slots: the armored projectiles
+    // in flight within `radius` of `centre` (the engine's registry, Game/Objects/GameLogicComp/
+    // ArmorProjectile.h, which the AI image cannot read: its copy of the header's registry is its own).
+    virtual void getProjectileThreats(std::vector<ProjectileThreatData>& out, const Vec3& centre, float radius) const = 0;
 };
 
 class BFObjectEnvironment : public IAIObjectEnvironment
@@ -148,6 +164,7 @@ public:
     virtual void getAICombatArea(std::list<Vec2>& out) const;
     virtual void damageSeverelyDamagedVehicles();
     virtual int collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit);
+    virtual void getProjectileThreats(std::vector<ProjectileThreatData>& out, const Vec3& centre, float radius) const;
 
 private:
     void createMeshFromObject(world::ICollisionMesh* collision, int lod, const Mat4& transform, Mesh& mesh) const;

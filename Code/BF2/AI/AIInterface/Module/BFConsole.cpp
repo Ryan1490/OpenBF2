@@ -709,6 +709,8 @@ BF2_AI_WEAPON_FIELD(explosionRadius, float, m_explosionRadius)
 BF2_AI_WEAPON_FIELD(allowedDeviation, float, m_allowedDeviation)
 BF2_AI_WEAPON_FIELD(bombingAltitude, float, m_bombingAltitude)   // [CHOSEN, not recovered] AIX
 BF2_AI_WEAPON_FIELD(firesThroughTransparent, bool, m_firesThroughTransparent)
+// [CHOSEN, not recovered] AIX build: projectiles an autoController may shoot at (ProjectileDefense.h).
+BF2_AI_WEAPON_FIELD(projectileTargets, int, m_projectileTargets)
 #undef BF2_AI_WEAPON_FIELD
 
 // [CHOSEN, not recovered] docs/retail-fixes.md: Weapons say what bots use them for.
