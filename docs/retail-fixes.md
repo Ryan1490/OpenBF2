@@ -1885,12 +1885,17 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Retail:** `DefaultDetonationComp::detonate` plays the material end effect
   (`detonation.useMMOnEndEffect`) only when the stored impact is at most 10 ticks old
   (`tick + 10 >= now`). A C4 or a mine detonates long after it stuck, so the effect never played.
+  Messages 24 and 29 (armor destroyed, time to live over) also run a "still moving" test in
+  `GenericProjectile::handleMessage` that forgets the impact (material 0): a stuck projectile keeps
+  the speed it stuck with while its physics is off, so a timed charge lost its effect even within
+  the 10 ticks.
 - **OpenBF2:** A stuck projectile (attached to a host, or its physics switched off by
-  `StickyCollisionComp`) uses its stored impact whatever its age: it has not moved since. Other
-  projectiles keep the 10-tick rule.
+  `StickyCollisionComp`) uses its stored impact whatever its age, and the moving test never counts
+  it as moving: it has not moved since. Other projectiles keep the retail rules.
 - **Applies to:** Client and server (the effect is played where the detonation runs).
 - **Retail clients:** Nothing new on the wire.
-- **Source:** `Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp`
+- **Source:** `Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp`,
+  `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
 
 ### A stuck projectile forgot what it sits on
 
