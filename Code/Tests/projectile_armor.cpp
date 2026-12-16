@@ -48,5 +48,27 @@ int main() {
     assert(!segmentHitsSphere(3,0,0, 3,0,0, r));                 // no motion, outside
     assert(!segmentHitsSphere(-5,0,0, 5,0,0, 0));                // radius 0 = off
     assert(segmentHitsSphere(0,0,0, 0,10,0, 1, 0.5f,6,0) && !segmentHitsSphere(0,0,0, 0,10,0, 1, 2,6,0));
-    std::puts("Projectile armor OK: rest, flight, sources, friendly, in-flight test, setters, sphere");
+    // A blast reaches an out-of-grid projectile whose centre is strictly inside its radius.
+    assert(blastReaches(3,4,0, 5.1f) && !blastReaches(3,4,0, 5) && !blastReaches(0,0,0, 0));
+
+    // Closest approach of a relative path to the origin: parameter and squared distance.
+    float t=-1;
+    assert(std::fabs(closestApproach(-5,1,0, 5,1,0, t)-1)<1e-5f && std::fabs(t-0.5f)<1e-5f);
+    assert(std::fabs(closestApproach(2,0,0, 6,0,0, t)-4)<1e-5f && t==0);      // moving away
+    assert(std::fabs(closestApproach(-6,0,0, -2,0,0, t)-4)<1e-5f && t==1);    // not there yet
+    assert(std::fabs(closestApproach(3,0,0, 3,0,0, t)-9)<1e-5f && t==0);      // no relative motion
+
+    // Proximity fuse against an armored projectile: both sides known and different, the target
+    // flying at least at the victim speed.
+    assert(fuseAccepts(1,2,true,25,20));
+    assert(!fuseAccepts(1,1,true,25,20));                                     // own side
+    assert(!fuseAccepts(0,2,true,25,20) && !fuseAccepts(1,0,true,25,20));     // side unknown
+    assert(!fuseAccepts(1,2,false,25,20));                                    // laid or stuck
+    assert(!fuseAccepts(1,2,true,19,20) && fuseAccepts(1,2,true,20,20));      // too slow
+    Fuses fuseModels;
+    int tpl=0;
+    assert(!fuseModels.onProjectiles(&tpl));                                  // default: off
+    fuseModels.models[&tpl]=true;
+    assert(fuseModels.onProjectiles(&tpl) && !fuseModels.onProjectiles(0));
+    std::puts("Projectile armor OK: rest, flight, sources, friendly, in-flight test, setters, sphere, blast, fuse");
 }

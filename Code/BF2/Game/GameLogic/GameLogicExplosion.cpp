@@ -6,6 +6,7 @@
 #include <cfloat>
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <map>
 
 #include "GameLogicDamage.h"
@@ -934,6 +935,39 @@ bool GameLogicExplosion::serverHandleExplosion(
                 || !isObjectWithinCone(object, sourceProjectile))
                 continue;
             const Vec3 objectPosition = object->getAbsolutePosition();
+            float visibility = 1.0f;
+            serverHandleExplosionOnObject(object, position, objectPosition, objectPosition,
+                                          1.0f / radius, radius, material, damage, player,
+                                          ignoredArmor, team, weapon, vehicle, sourceProjectile,
+                                          yMod, visibility);
+        }
+    }
+
+    // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h (blastReaches).
+    // A template with createNotInGrid (every AIX bomb and missile) is never in the grid query
+    // above, so a blast could not reach it, flying or laid. Each armored projectile without a
+    // parent that the query did not return is examined here; stuck children were handled just
+    // above. Damage only, like the stuck pass: no push, no line test.
+    if (material != -1 && !projectile_armor::targets().empty())
+    {
+        // Copied: the set changes when a projectile is created or destroyed.
+        const std::vector<IObject*> live(projectile_armor::targets().begin(),
+                                         projectile_armor::targets().end());
+        for (std::vector<IObject*>::const_iterator it = live.begin(); it != live.end(); ++it)
+        {
+            IObject* const object = *it;
+            if (!object || object->getParent() || object == sourceProjectile
+                || object->getObjectInDestroyList()
+                || (object_detail::LayoutAccess::flags(object) & 1u)
+                || !object_detail::LayoutAccess::armorComponent(object)
+                || std::find(objects.begin(), objects.end(), object) != objects.end())
+                continue;
+            const Vec3 objectPosition = object->getAbsolutePosition();
+            if (!projectile_armor::blastReaches(objectPosition.x - position.x,
+                                                objectPosition.y - position.y,
+                                                objectPosition.z - position.z, radius)
+                || !isObjectWithinCone(object, sourceProjectile))
+                continue;
             float visibility = 1.0f;
             serverHandleExplosionOnObject(object, position, objectPosition, objectPosition,
                                           1.0f / radius, radius, material, damage, player,
