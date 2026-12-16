@@ -391,6 +391,20 @@ class DefaultDetonationCompTemplate : public IProjectileCompTemplate, public io:
           // | 0.96 1.0 0.02 2.0 10.0 2.0 10.0
           /* +0xDC */ bool  m_allowFriendlyFireDetonation; // Console setting; no runtime reader is known.
           /* +0xE0 */ float m_timeUntilCanDetonate;          // 0.0f
+
+  public:
+          // [CHOSEN, not recovered] ObjectTemplate.detonation.secondaryMaterial* (docs/secondary-material-effect.md).
+          // With a radius, the impact arm also plays the sound and/or effect of the explosion material against
+          // the nearest other surface. Without the lines the detonation plays one impact, as shipped.
+          struct SecondaryMaterial
+          {
+              enum { Sound = 1, Effect = 2 };
+              SecondaryMaterial() : radius(0.0f), play(Sound) {}
+              bool used() const { return radius > 0.0f && (play & (Sound | Effect)) != 0; }
+              float radius;   // metres around the detonation searched for the second surface, 0 = off
+              int   play;     // Sound, Effect or both
+          };
+          SecondaryMaterial secondaryMaterial;
 };
 
 // Subclass, not a direct implementor: RTTI base = DefaultDetonationCompTemplate. Inherits

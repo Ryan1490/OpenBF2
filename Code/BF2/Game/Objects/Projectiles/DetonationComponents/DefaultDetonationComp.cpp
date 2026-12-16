@@ -47,6 +47,9 @@
 #include "../../../Main/Game.h"
 #include "../../GameLogicComp/ArmorProjectile.h"   // [CHOSEN, not recovered] projectile fuse
 #include <set>
+#include "../../../GameLogic/GameLogicCollision.h"         // [CHOSEN] secondary material effect
+#include "../../../../Physics/MMCell.h"
+#include "../../../../Sound/NullSound.h"                // ISound
 #include "../../Fx/FxTrace.h"                    // [TEMP] BF2_TRACE_FX - detonate / playDetonationEffect
 
 namespace dice {
@@ -420,6 +423,173 @@ void DefaultDetonationComp::setTargetObject(IObject* target)
     m_targetHandle = target ? target->getWeakPtr() : WeakPtr<IObject>();
 }
 
+#if !DEDICATED
+void getChilds(IObject* object, std::vector<IObject*>& out, ObjectPredicator* include,
+               ObjectPredicator* stop);                // Scene/Object/Object.cpp
+
+namespace {
+
+// [CHOSEN, not recovered] docs/secondary-material-effect.md. The nearest surface other than the one
+// the projectile touched, whose material differs from it, found within the template's radius.
+struct SecondarySurface
+{
+    float    distance;
+    IMMCell* cell;
+    Vec3     position;
+    Vec3     normal;
+};
+
+// The cell of this exact material pair when it holds something the template asks to play. Unlike
+// MaterialManager::getSound/getEffectTemplate there is no fall-back to the explosion's default
+// (material, 0) cell: a pair without its own cell or with an empty one plays nothing.
+IMMCell* secondaryCell(int explosionMaterial, int material, int play)
+{
+    if (explosionMaterial < 0 || material < 0)
+        return 0;
+    IMMCell* const cell = materials()->getCell(static_cast<unsigned int>(explosionMaterial),
+                                               static_cast<unsigned int>(material));
+    if (!cell)
+        return 0;
+    typedef DefaultDetonationCompTemplate::SecondaryMaterial Setting;
+    const bool sound = (play & Setting::Sound) != 0 && cell->getSoundTemplate(0, true) != 0;
+    const bool effect = (play & Setting::Effect) != 0 && cell->getEffectTemplate(0, true) != 0;
+    return sound || effect ? cell : 0;
+}
+
+void considerSecondary(SecondarySurface& best, float distance, IMMCell* cell,
+                       const Vec3& position, const Vec3& normal)
+{
+    if (!cell || !(distance < best.distance))
+        return;
+    best.distance = distance;
+    best.cell = cell;
+    best.position = position;
+    best.normal = normal;
+}
+
+// Objects: one ray from the detonation to the origin of each collision part (LOD 0, the projectile
+// mesh) of every root in the radius, dynamic and static, except soldiers, the projectile and the
+// touched object. Terrain: only when the touched object is a vehicle, as for a charge stuck to a
+// wheel; terrain under water is skipped.
+bool findSecondarySurface(const Vec3& centre, float radius, int explosionMaterial,
+                          int touchedMaterial, int play, IObject* projectile, IObject* touched,
+                          SecondarySurface& best)
+{
+    best.distance = radius;
+    best.cell = 0;
+    IObject* const projectileRoot = getRootParent(projectile);
+    IObject* const touchedRoot = touched ? getRootParent(touched) : 0;
+
+    std::vector<IObject*> roots;
+    std::vector<IObject*> parts;
+    objectManager->getObjectsFromGrid(centre, radius, roots, 0);
+    for (std::vector<IObject*>::iterator it = roots.begin(); it != roots.end(); ++it)
+    {
+        IObject* const root = *it ? getRootParent(*it) : 0;
+        if (!root || root == projectileRoot || root == touchedRoot || !root->getTemplate()
+            || root->getTemplate()->getClassID() == CID_SoldierTemplate)
+            continue;
+        parts.resize(0);
+        getChilds(*it, parts, 0, 0);
+        for (std::vector<IObject*>::iterator part = parts.begin(); part != parts.end(); ++part)
+        {
+            if (!*part || !(*part)->hasCollisionLod(0))
+                continue;
+            ICollisionMesh* const mesh = static_cast<ICollisionMesh*>(
+                object_detail::LayoutAccess::collisionMesh(*part));
+            if (!mesh)
+                continue;
+            const Vec3& origin = (*part)->getAbsolutePosition();
+            const Vec3 delta = { origin.x - centre.x, origin.y - centre.y, origin.z - centre.z };
+            if (delta.x == 0.0f && delta.y == 0.0f && delta.z == 0.0f)
+                continue;
+            Vec3 normal = { 0.0f, 0.0f, 0.0f };
+            Vec3 hit = { 0.0f, 0.0f, 0.0f };
+            float planeDistance = 0.0f, along = 0.0f;
+            int material = 0;
+            if (!mesh->getDistance(0, false, (*part)->getAbsoluteTransformation(),
+                                   (*part)->getInvAbsoluteTransformation(), centre, delta,
+                                   normal, hit, planeDistance, along, &material, 0, true, false))
+                continue;
+            if (material == touchedMaterial)
+                continue;
+            const float dx = hit.x - centre.x, dy = hit.y - centre.y, dz = hit.z - centre.z;
+            considerSecondary(best, sqrtf(dx * dx + dy * dy + dz * dz),
+                              secondaryCell(explosionMaterial, material, play), hit, normal);
+        }
+    }
+
+    if (touchedRoot && touchedRoot->getTemplate()
+        && touchedRoot->getTemplate()->getClassID() != CID_SoldierTemplate
+        && touchedRoot->queryInterface(IID_IPlayerControlObject))
+    {
+        Vec3 normal = { 0.0f, 1.0f, 0.0f };
+        unsigned char material = 0;
+        const float ground = static_cast<float>(
+            heightmap()->getHeightAndNormalInWorldCoords(centre.x, centre.z, normal, material));
+        const float height = centre.y - ground;
+        if (!(height < 0.0f) && material != touchedMaterial
+            && !(heightmap()->getWaterLevelInWorldCoords(centre) > ground))
+        {
+            const Vec3 at = { centre.x, ground, centre.z };
+            considerSecondary(best, height, secondaryCell(explosionMaterial, material, play),
+                              at, normal);
+        }
+    }
+    return best.cell != 0;
+}
+
+// Plays the chosen cell's sound and/or effect as GameLogicCollision::doImpact does, behind the same
+// camera-distance cut, and never its decal: the decal stays on the touched surface.
+void playSecondaryMaterial(const DefaultDetonationCompTemplate::SecondaryMaterial& setting,
+                           int explosionMaterial, int touchedMaterial, const Vec3& centre,
+                           IObject* projectile, IObject* touched)
+{
+    if (isDedicated() || !objectManager)
+        return;
+    SecondarySurface best;
+    if (!findSecondarySurface(centre, setting.radius, explosionMaterial, touchedMaterial,
+                              setting.play, projectile, touched, best))
+        return;
+
+    Mat4 camera;
+    float cameraFar = 0.0f;
+    objectManager->getCameraInfo(&camera, &cameraFar, 0);
+    const float cx = best.position.x - camera.m[12];
+    const float cy = best.position.y - camera.m[13];
+    const float cz = best.position.z - camera.m[14];
+    if (cameraFar * cameraFar < cx * cx + cy * cy + cz * cz)
+        return;
+
+    typedef DefaultDetonationCompTemplate::SecondaryMaterial Setting;
+    if (setting.play & Setting::Sound)
+    {
+        ISound* const sound = static_cast<ISound*>(best.cell->getSound(0, true));
+        if (sound)
+        {
+            sound->setSoundFlags(1);
+            const Vec3 at = { best.normal.x * 0.05f + best.position.x,
+                              best.normal.y * 0.05f + best.position.y,
+                              best.normal.z * 0.05f + best.position.z };
+            sound->playAt(at, 1);
+        }
+    }
+    if (setting.play & Setting::Effect)
+    {
+        IObjectTemplate* const effect = best.cell->getEffectTemplate(0, true);
+        if (effect)
+        {
+            const Vec3 direction = { -best.normal.x, -best.normal.y, -best.normal.z };
+            GameLogicCollision::playCollisionEffect(effect,
+                GameLogicCollision::getCollisionEffectTransformation(best.position, best.normal,
+                                                                     direction));
+        }
+    }
+}
+
+} // namespace
+#endif
+
 // Detonates unless depth exceeds the template limit, then applies collision-normal offset, explosion and effects.
 // Preserve repeated player/team queries. Surface impact requires a fresh tick and eligible water/depth state;
 // requested underwater surface impacts move to water level with vertical normal/direction.
@@ -561,6 +731,13 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
                             impactPosition, impactNormal, impactDirection,
                             projectile, source, asProjectile,
                             face, effectRotation, true);
+#if !DEDICATED
+        // [CHOSEN, not recovered] docs/secondary-material-effect.md: the nearest other surface's
+        // material too. A stuck charge reports no target; its host is the touched object.
+        if (m_template->secondaryMaterial.used())
+            playSecondaryMaterial(m_template->secondaryMaterial, explosionMaterial, collisionType,
+                                  position, projectile, source ? source : projectile->getParent());
+#endif
     }
 
     const Vec3 here = projectile->getAbsolutePosition();
@@ -1259,6 +1436,12 @@ bool DefaultDetonationCompTemplate::makeScript(io::IStream* stream)
     // compared against 1.5f while the constructor seeds 2.0f - the mirror of the defect above.
     if (m_maxDepthForExplosion != 1.5f)
         script << "ObjectTemplate.detonation.maxDepthForExplosion " << m_maxDepthForExplosion << std::endl;
+
+    // [CHOSEN, not recovered] docs/secondary-material-effect.md
+    if (secondaryMaterial.radius != 0.0f)
+        script << "ObjectTemplate.detonation.secondaryMaterialRadius " << secondaryMaterial.radius << std::endl;
+    if (secondaryMaterial.play != SecondaryMaterial::Sound)
+        script << "ObjectTemplate.detonation.secondaryMaterialPlay " << secondaryMaterial.play << std::endl;
 
     const std::string text = script.str();
     return stream->write(text.c_str(), static_cast<unsigned int>(text.length())) == text.length();
