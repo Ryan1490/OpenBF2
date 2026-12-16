@@ -27,9 +27,11 @@ int main() {
     Policy off=p; off.destructibleInFlight=false;
     assert(!allowsDamage(off,true,false,false) && allowsDamage(off,false,false,false));
 
-    // In flight: never while attached to a host; otherwise moving faster than 1 m/s.
-    assert(!inFlight(true,50));
-    assert(inFlight(false,1.5f) && !inFlight(false,1) && !inFlight(false,0));
+    // In flight: never while attached to a host or with its physics stopped (stuck on the ground,
+    // asleep), whatever speed it kept; otherwise moving faster than 1 m/s.
+    assert(!inFlight(true,true,50));
+    assert(!inFlight(false,false,50));
+    assert(inFlight(false,true,1.5f) && !inFlight(false,true,1) && !inFlight(false,true,0));
 
     // Setters refuse nonsense.
     assert(validMask(0) && validMask(3) && !validMask(4) && !validMask(-1));
