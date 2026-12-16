@@ -399,6 +399,8 @@ public:
     bool getIsTracer() const;
 
 private:
+    // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h. Not an ELF member; non-virtual, no layout change.
+    void hitInFlightTargets(float dt);
     // THE retail ELF layout, +0x148..+0x237, read from the 845-byte constructor. Bundle occupies
     // 0..0x13B; the two interface sub-objects sit at +0x13C and +0x144. These offsets are
     // documentary only; the current MSVC x86 positions are recorded at the top of this file. A

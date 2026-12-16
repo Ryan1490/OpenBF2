@@ -3,6 +3,7 @@
 
 #include "ArmorGLCompTemplate.h"
 #include "ArmorRegen.h"
+#include "ArmorProjectile.h"
 
 #include "../../../Core/Ids.h"
 #include "../../../Core/Debug.h"
@@ -81,6 +82,7 @@ ArmorGLCompTemplate::ArmorGLCompTemplate()
 ArmorGLCompTemplate::~ArmorGLCompTemplate()
 {
     regen::registry().models.erase(this); // [CHOSEN, not recovered] Ryan1490/OpenBF2#2
+    projectile_armor::registry().models.erase(this); // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h.
     for (std::map<int, DamageEffects*>::iterator it = m_damageEffects.begin();
          it != m_damageEffects.end(); ++it)
     {
