@@ -17,6 +17,7 @@
 #include "../Game/Objects/IObject.h"                    // getRootParent
 #include "../Game/Objects/Game/Soldier.h"               // the soldier-only pose calls
 #include "../Game/Objects/ObjectLayoutAccess.h"
+#include "../Game/Objects/GameLogicComp/ArmorProjectile.h"   // the extra target pass
 #include <math.h>                     // sqrtf - getCollisionObjects / checkMeshObjectVsObjects
 #include <cstdio>      // [TEMP] the soldier/turret trace
 #include <stdlib.h>                   // abort - checkPointObjectVsObjects (shipped) and the stop
@@ -487,6 +488,48 @@ void ResponsePhysicsManager::getCollisionObjects(IObject* obj, float radius, flo
                                       false, 0, false);                    // +0x5C
 }
 
+// [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h.
+// The extra pass: the moving point object against each armored projectile near its path this
+// tick, through its own response's checkObjectVsObject, so the contact is recorded and handled
+// like any other. Skipped: itself, its own hierarchy, objects being destroyed or hidden (flag 1),
+// and targets whose root has no physics node (the RotationalPoint test reads it unguarded).
+static void checkProjectileTargets(float dt, IObject* obj, IResponsePhysics* rp)
+{
+    typedef object_detail::LayoutAccess L;
+    std::set<IObject*>& targets = projectile_armor::targets();
+    if (targets.empty())
+        return;
+    IPhysicsNode* const node = static_cast<IPhysicsNode*>(L::physicsNode(obj));
+    if (!node)
+        return;
+    const Vec3& v = node->getPositionalSpeed();
+    const Vec3 b = obj->getAbsolutePosition();
+    const Vec3 a = { b.x - v.x * dt, b.y - v.y * dt, b.z - v.z * dt };
+    IObject* const root = getRootParent(obj);
+    // Copied: a contact handled synchronously may destroy a target and edit the set.
+    static std::vector<IObject*> near;
+    near.clear();
+    for (std::set<IObject*>::const_iterator it = targets.begin(); it != targets.end(); ++it)
+    {
+        IObject* const target = *it;
+        if (target == obj || getRootParent(target) == root || (L::flags(target) & 1u)
+            || target->getObjectInDestroyList() || !L::responsePhysics(target)
+            || !L::physicsNode(getRootParent(target)))
+            continue;
+        const Vec3 c = target->getAbsolutePosition();
+        float reach = target->getPhysicBoundingRadius() + 1.0f;   // 1 m of slack for a moving target
+        if (IPhysicsNode* const targetNode = static_cast<IPhysicsNode*>(L::physicsNode(target)))
+        {
+            const Vec3& w = targetNode->getPositionalSpeed();
+            reach += std::sqrt(w.x * w.x + w.y * w.y + w.z * w.z) * dt;
+        }
+        if (projectile_armor::segmentHitsSphere(a.x, a.y, a.z, b.x, b.y, b.z, reach, c.x, c.y, c.z))
+            near.push_back(target);
+    }
+    for (std::vector<IObject*>::iterator it = near.begin(); it != near.end(); ++it)
+        rp->checkObjectVsObject(obj, *it, dt, false);
+}
+
 // Tests a point object against nearby mesh, static and soldier responses; missing response aborts.
 // A root outside the heightmap posts message 29 and skips collision. Rebuilds candidates for roots
 // or a dirty cache. Stops each chain at the same root or a missing response, skipping destroyed
@@ -549,6 +592,7 @@ void ResponsePhysicsManager::checkPointObjectVsObjects(float dt, IObject* obj)
                 rp->checkObjectVsObject(obj, other, dt, false);           // +0x28
         }
     }
+    checkProjectileTargets(dt, obj, rp);   // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h.
 }
 
 // Checks rotational-point contacts against other objects, including soldier reversal.
@@ -597,6 +641,7 @@ void ResponsePhysicsManager::checkRotationalPointObjectVsObjects(float dt, IObje
                 rp->checkObjectVsObject(obj, other, dt, false);
         }
     }
+    checkProjectileTargets(dt, obj, rp);   // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h.
 }
 
 // Checks mesh contacts against cached broad-phase candidates with disjoint collision groups.
