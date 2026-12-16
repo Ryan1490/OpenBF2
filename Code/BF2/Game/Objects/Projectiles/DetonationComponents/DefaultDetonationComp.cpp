@@ -731,14 +731,18 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
                             impactPosition, impactNormal, impactDirection,
                             projectile, source, asProjectile,
                             face, effectRotation, true);
-#if !DEDICATED
-        // [CHOSEN, not recovered] docs/secondary-material-effect.md: the nearest other surface's
-        // material too. A stuck charge reports no target; its host is the touched object.
-        if (m_template->secondaryMaterial.used())
-            playSecondaryMaterial(m_template->secondaryMaterial, explosionMaterial, collisionType,
-                                  position, projectile, source ? source : projectile->getParent());
-#endif
     }
+
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/secondary-material-effect.md: the nearest other surface's material
+    // too. It does not read the stored impact, so unlike the arm above it does not need a collision in
+    // the last 10 ticks: a grenade at rest when its fuse ends still plays it. A stuck charge reports no
+    // target; its host is the touched object.
+    if (m_template->getUseMMOnEndEffect() && m_template->secondaryMaterial.used()
+        && !(node && node->getUnderWater() > 0.5f))
+        playSecondaryMaterial(m_template->secondaryMaterial, explosionMaterial, collisionType,
+                              position, projectile, source ? source : projectile->getParent());
+#endif
 
     const Vec3 here = projectile->getAbsolutePosition();
     const float waterLevel = heightmap()->getWaterLevelInWorldCoords(here);

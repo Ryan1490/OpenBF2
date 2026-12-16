@@ -45,9 +45,10 @@ The sound and the effect of that cell, at the hit point, behind the same camera-
 `GameLogicCollision::doImpact`. No decal is put on the second surface; the touched surface keeps its
 own impact, decal included, unchanged.
 
-The extra impact runs inside the detonation's impact arm, so it follows the same conditions:
-`useMMOnEndEffect`, a recent collision (or a stuck projectile where that fix is present) and not deep
-under water. Dedicated servers build none of it.
+The extra impact needs `useMMOnEndEffect` and a projectile not deep under water (0.5 m), like the
+impact arm. It does not need that arm's recent collision: the search is live, so a grenade at rest
+when its fuse ends still plays it, even when the touched surface's own impact is skipped. Dedicated
+servers build none of it.
 
 ## Limits
 
