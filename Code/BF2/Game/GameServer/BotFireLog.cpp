@@ -127,10 +127,15 @@ struct Shot
     float targetSpeed;
     float targetAcceleration;
     float radius;
+    V3 fireVelocity;
+    V3 start;
+    V3 lastPosition;
     V3 lastRelative;
     double lastAt;
     float closest;
     double closestAt;
+    V3 closestRelative;
+    V3 closestTargetVelocity;
     bool hit;
 };
 
@@ -151,12 +156,16 @@ void write(const Shot& s, const char* end)
     std::FILE* const f = file();
     if (!f)
         return;
+    const Miss miss = missAxes(s.closestRelative, s.fireVelocity, s.closestTargetVelocity);
+    const V3 travel = {s.lastPosition.x - s.start.x, s.lastPosition.y - s.start.y, s.lastPosition.z - s.start.z};
     std::fprintf(f,
                  "[%9.2f] bot %d %s %s -> %s | range %.0f m, projectile %.0f m/s, deviation %.2f | "
-                 "target %.1f m/s, %.1f m/s2 | closest %.1f m after %.2f s (radius %.1f) | hit %d | %s\n",
+                 "target %.1f m/s, %.1f m/s2 | closest %.1f m after %.2f s (radius %.1f) | "
+                 "miss up %.1f right %.1f lead %.1f | last %.0f m from target, %.0f m flown | hit %d | %s\n",
                  s.firedAt, s.playerId, categoryName(s.category), s.weapon.c_str(), s.targetName.c_str(),
                  s.range, s.projectileSpeed, s.deviation, s.targetSpeed, s.targetAcceleration, s.closest,
-                 s.closestAt - s.firedAt, s.radius, s.hit ? 1 : 0, end);
+                 s.closestAt - s.firedAt, s.radius, miss.up, miss.right, miss.lead, length(s.lastRelative),
+                 length(travel), s.hit ? 1 : 0, end);
     std::fflush(f);
 }
 
@@ -195,7 +204,7 @@ void shot(world::IPlayer* shooter, world::IObject* firearm, world::IObject* proj
         return;
     world::IObject* const target = aim->second.target.get();
     world::IObject* const seat = shooter->getVehicle();
-    if (!target || !seat)
+    if (!target || !seat || !aimedShot(length(v3(velocity))))
         return;
 
     int driverCategory = -1;
@@ -246,6 +255,11 @@ void shot(world::IPlayer* shooter, world::IObject* firearm, world::IObject* proj
     s.radius = world::getRootParent(target)->getPhysicBoundingRadius();
     s.closest = s.range;
     s.closestAt = s.firedAt;
+    s.fireVelocity = v3(velocity);
+    s.start = at;
+    s.lastPosition = at;
+    s.closestRelative = s.lastRelative;
+    s.closestTargetVelocity = velocityOf(target);
     s.hit = false;
     shots().push_back(s);
 }
@@ -315,8 +329,13 @@ void update()
             {
                 s.closest = d;
                 s.closestAt = s.lastAt + (now - s.lastAt) * t;
+                s.closestRelative.x = s.lastRelative.x + (relative.x - s.lastRelative.x) * t;
+                s.closestRelative.y = s.lastRelative.y + (relative.y - s.lastRelative.y) * t;
+                s.closestRelative.z = s.lastRelative.z + (relative.z - s.lastRelative.z) * t;
+                s.closestTargetVelocity = velocityOf(target);
             }
             s.lastRelative = relative;
+            s.lastPosition = at;
             s.lastAt = now;
             ++i;
             continue;

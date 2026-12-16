@@ -90,6 +90,58 @@ inline float acceleration(const V3& v0, const V3& v1, float dt)
     return length(d) / dt;
 }
 
+// A launch below this speed is no aimed shot (ammunition boxes and casings dropped by some vehicle
+// guns, 1-11 m/s in the first log); thrown grenades and rockets start faster.
+const float kMinAimedSpeed = 12.0f;
+inline bool aimedShot(float launchSpeed) { return launchSpeed >= kMinAimedSpeed; }
+
+// The miss at the closest approach (projectile minus target), in the shot's frame: up and right
+// across the line of fire (world up projected; a vertical shot takes world x as its right), and lead
+// along the target's motion (> 0: ahead of it, < 0: behind; 0 when it moves under 1 m/s).
+struct Miss
+{
+    float up, right, lead;
+};
+
+inline V3 cross(const V3& a, const V3& b)
+{
+    V3 r = {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+    return r;
+}
+inline float dot(const V3& a, const V3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline V3 unit(const V3& v)
+{
+    const float l = length(v);
+    V3 r = {0.0f, 0.0f, 0.0f};
+    if (l > 1e-6f)
+    {
+        r.x = v.x / l;
+        r.y = v.y / l;
+        r.z = v.z / l;
+    }
+    return r;
+}
+
+inline Miss missAxes(const V3& relative, const V3& fireVelocity, const V3& targetVelocity)
+{
+    const V3 forward = unit(fireVelocity);
+    const V3 worldUp = {0.0f, 1.0f, 0.0f};
+    V3 right = cross(worldUp, forward);
+    if (length(right) < 1e-3f)
+    {
+        right.x = 1.0f;
+        right.y = 0.0f;
+        right.z = 0.0f;
+    }
+    right = unit(right);
+    const V3 up = cross(forward, right);
+    Miss m;
+    m.up = dot(relative, up);
+    m.right = dot(relative, right);
+    m.lead = length(targetVelocity) >= 1.0f ? dot(relative, unit(targetVelocity)) : 0.0f;
+    return m;
+}
+
 } // namespace firelog
 } // namespace hfe
 } // namespace dice

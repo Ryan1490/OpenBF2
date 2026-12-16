@@ -71,17 +71,44 @@ static void testAcceleration()
     check(near(fl::acceleration(v0, v1, 0.0f), 0.0f), "no time: 0");
 }
 
+static void testMissAxes()
+{
+    // Fired along +z; the projectile passes 2 m above and 3 m to the right of the target.
+    fl::V3 fire = {0.0f, 0.0f, 50.0f}, rel = {3.0f, 2.0f, 0.0f}, still = {0.0f, 0.0f, 0.0f};
+    fl::Miss m = fl::missAxes(rel, fire, still);
+    check(near(m.up, 2.0f) && near(m.right, 3.0f) && near(m.lead, 0.0f), "above and right, no lead on a still target");
+    // Same miss on a target crossing to the left (-x): the shot passed behind it.
+    fl::V3 left = {-20.0f, 0.0f, 0.0f};
+    m = fl::missAxes(rel, fire, left);
+    check(near(m.lead, -3.0f), "behind a target crossing to the left");
+    // Fired straight down: the right axis falls back to world x, up to the shot's own frame.
+    fl::V3 down = {0.0f, -10.0f, 0.0f}, side = {1.0f, 0.0f, 0.0f};
+    m = fl::missAxes(side, down, still);
+    check(near(m.right * m.right + m.up * m.up, 1.0f), "vertical shot: the miss is kept");
+    // Slow targets give no lead (below 1 m/s).
+    fl::V3 crawl = {0.5f, 0.0f, 0.0f};
+    check(near(fl::missAxes(rel, fire, crawl).lead, 0.0f), "slow target: no lead");
+}
+
+static void testParasite()
+{
+    check(fl::aimedShot(50.0f) && fl::aimedShot(12.0f), "rockets and grenades kept");
+    check(!fl::aimedShot(11.0f) && !fl::aimedShot(1.0f), "ammo boxes and casings dropped");
+}
+
 int main()
 {
     testSegment();
     testMask();
     testCategory();
     testAcceleration();
+    testMissAxes();
+    testParasite();
     if (g_failures)
     {
         std::printf("%d failure(s)\n", g_failures);
         return 1;
     }
-    std::printf("Bot fire log OK: segment, mask, category, acceleration\n");
+    std::printf("Bot fire log OK: segment, mask, category, acceleration, miss axes, parasites\n");
     return 0;
 }
