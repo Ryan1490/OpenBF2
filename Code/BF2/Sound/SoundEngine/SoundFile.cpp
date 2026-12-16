@@ -440,9 +440,14 @@ bool SoundFile::upload()
             ++g_alBufferCount;
         }
     }
-    // [CHOSEN, not recovered] Sound rework: the low end of the heavy categories.
+    // [CHOSEN, not recovered] Sound rework: the low end of the heavy categories. A recording made to
+    // be heard from far away keeps its own, as for the explosions' low layer (buildSubLayer).
     float bass = 0.0f;
-    for (int c = 0; c < soundmix::CategoryCount; ++c)
+    std::string lower = m_name;
+    for (std::string::size_type i = 0; i < lower.size(); ++i)
+        lower[i] = (char) std::tolower((unsigned char) lower[i]);
+    const bool distant = soundmix::has(lower, "distant") || soundmix::has(lower, "_far");
+    for (int c = 0; c < soundmix::CategoryCount && !distant; ++c)
         if (c != soundmix::Explosion && plays(c) && soundmix::bass(c) > bass)
             bass = soundmix::bass(c);
     if (bass > 0.0f && (bpf == 2 || bpf == 4))
