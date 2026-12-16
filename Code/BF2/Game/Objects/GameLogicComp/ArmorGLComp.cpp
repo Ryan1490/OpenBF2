@@ -787,6 +787,12 @@ void ArmorGLComp::setUseDestroyedLod(bool useDestroyed, bool fromInit)
 {
     if (m_object->getTemplate()->getClassID() == CID_SoldierTemplate)
         return;
+    // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h. The wreck state
+    // walks the root tree: for a C4 stuck to a vehicle that root is the vehicle, which would take
+    // the wreck model and collision from its passenger's armor. A projectile has no wreck: it
+    // detonates or is removed. Retail never got here (projectiles were invulnerable).
+    if (m_object->getTemplate()->getClassID() == CID_GenericProjectileTemplate)
+        return;
     IObject* root = getRootParent(m_object);
     setUseDestroyedLodRecursive(root, useDestroyed);
     setUseDestroyedCollision(root, useDestroyed);
@@ -1334,7 +1340,9 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
                 return;                                                        // m_sendingMessage stays set
             }
         }
-        getRootParent(m_object)->updateFlags(2048, 0);                         // slot 24
+        // [CHOSEN, not recovered] not for a projectile: the root may be the vehicle it sits on.
+        if (m_object->getTemplate()->getClassID() != CID_GenericProjectileTemplate)
+            getRootParent(m_object)->updateFlags(2048, 0);                     // slot 24
         m_destroyed = true;
         t = m_template;
         m_criticallyDamaged = true;

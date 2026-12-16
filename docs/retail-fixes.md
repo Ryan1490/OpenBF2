@@ -1865,7 +1865,9 @@ Each entry is a heading that names the fix, followed by these fields:
   moving Point or RotationalPoint object also tests, through its own `checkObjectVsObject`, the
   armored projectiles near its path, stuck or not, so the impact takes the ordinary collision path;
   projectiles without armor still pass through each other. Explosions reach stuck projectiles that
-  have their own armor. A detonation after destruction is credited to the last
+  have their own armor. A destroyed projectile never takes the wreck state: `setUseDestroyedLod` and
+  the root's flag `2048` act on the root tree, which for a stuck C4 is the vehicle it sits on. A
+  detonation after destruction is credited to the last
   player who hit the projectile. A mod that sets none of these gets the defaults: destructible in
   flight by direct hits and explosions, not by its own team, detonates when armed.
 - **Applies to:** Server decides; the client follows through the existing armor replication and
@@ -1877,3 +1879,27 @@ Each entry is a heading that names the fix, followed by these fields:
   `GameLogicExplosion.cpp`, `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`,
   `Code/BF2/Physics/ResponsePhysicsManager.cpp`,
   `Code/Tests/projectile_armor.cpp`
+
+### Stuck projectiles never played their terrain effect
+
+- **Retail:** `DefaultDetonationComp::detonate` plays the material end effect
+  (`detonation.useMMOnEndEffect`) only when the stored impact is at most 10 ticks old
+  (`tick + 10 >= now`). A C4 or a mine detonates long after it stuck, so the effect never played.
+- **OpenBF2:** A stuck projectile (attached to a host, or its physics switched off by
+  `StickyCollisionComp`) uses its stored impact whatever its age: it has not moved since. Other
+  projectiles keep the 10-tick rule.
+- **Applies to:** Client and server (the effect is played where the detonation runs).
+- **Retail clients:** Nothing new on the wire.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp`
+
+### A stuck projectile forgot what it sits on
+
+- **Retail:** `GenericProjectile::handleCollision` records every contact as the projectile's impact
+  (material, normal, position, target), stuck or not. A soldier brushing a C4 stuck to a tank
+  replaced the tank as the blast's direct target: the tank then took only the distance-reduced
+  blast (measured: 511 instead of 950), and the push-out followed the wrong normal.
+- **OpenBF2:** Once stuck (attached to a host, or its physics switched off by
+  `StickyCollisionComp`), the impact recorded when it stuck stays until it comes loose.
+- **Applies to:** Server decides the damage; the client records the same impact.
+- **Retail clients:** Nothing new on the wire.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
