@@ -19,6 +19,7 @@
 #include "IPhysicsNode.h"
 #include "Material.h"                                 // getHasWaterPhysics
 #include "MaterialManager.h"                          // getMaterialPtr / friction / elasticity
+#include "../Game/Objects/Projectiles/GrenadeTrace.h" // [TEMP] grenade contact states
 
 namespace dice {
 namespace hfe {
@@ -638,8 +639,23 @@ void RotationalPointResponsePhysics::checkVsTerrain(float dt)
 void RotationalPointResponsePhysics::solveImpulse(IPhysicsNode* node)
 {
     // [CHOSEN, not recovered] grenade contact, see the end of this file.
+    const int grenadeStateBefore = m_grenade.state;
     if (grenadeContactActive() && grenadeSolve(node))
+    {
+        // [TEMP] [RETIRE-WHEN: grenade-contact-validated] state changes in the grenade trace.
+        if (m_grenade.state != grenadeStateBefore && grenade_trace::selected(m_object))
+        {
+            const Vec3& p = m_object->getAbsolutePosition();
+            const Vec3& v = node->getPositionalSpeed();
+            grenade_trace::log(m_object, "contact_state",
+                "from=%d to=%d position=(%.9g,%.9g,%.9g) speed=(%.9g,%.9g,%.9g) "
+                "ground_normal=(%.9g,%.9g,%.9g) ground_material=%d",
+                grenadeStateBefore, m_grenade.state, p.x, p.y, p.z, v.x, v.y, v.z,
+                m_grenade.groundNormal.x, m_grenade.groundNormal.y, m_grenade.groundNormal.z,
+                m_grenade.groundMaterial);
+        }
         return;
+    }
 #if DEDICATED && !defined(_MSC_VER)
     using namespace response_arithmetic;
     // ELF 08373BB2..08373BC3: unordered contact depth enters response.
