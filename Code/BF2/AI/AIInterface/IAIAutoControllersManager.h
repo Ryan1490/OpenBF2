@@ -22,6 +22,9 @@ public:
     // id and keeps the object itself (AutoControllerSeats.cpp), so a destroyed seat is seen as
     // gone instead of dangling.
     virtual void registerAutoController(const std::string& templateName, unsigned int seatId) = 0;
+    // [CHOSEN, not recovered] AIX, appended: the seat is forgotten now, as when it is found gone
+    // (its bot sleeps with its inputs released, its player goes to the pool). Round restart.
+    virtual void unregisterAutoController(unsigned int seatId) = 0;
 };
 
 // The simple-singleton name both images use.

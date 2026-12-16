@@ -4,6 +4,7 @@
 
 #include "AutoControllerSeats.h"
 
+#include <list>
 #include <map>
 #include <string>
 #include <vector>
@@ -394,6 +395,44 @@ bool enterSeat(world::IPlayer* player, unsigned int seatId, int team)
     g_entering = false;
     world::autoControllerLog("enterSeat seat %u: %s", seatId, entered ? "entered" : "refused");
     return entered;
+}
+
+void releaseAllSeats()
+{
+    ai::IAIAutoControllersManager* const ai = manager();
+    if (ai)
+        for (std::map<unsigned int, WeakPtr<world::IObject> >::iterator it = seats().begin(); it != seats().end(); ++it)
+            ai->unregisterAutoController(it->first);
+    unsigned int released = 0;
+    const std::list<world::IPlayer*> players(world::playerManager->getAutoControllers());
+    for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+    {
+        world::IObject* const seat = *it ? (*it)->getVehicle() : 0;
+        if (!seat)
+            continue;
+        restoreSiren(seat);
+        releaseSeat(*it);
+        ++released;
+    }
+    world::autoControllerLog("round restart: %u seats, %u autoControllers out", static_cast<unsigned>(seats().size()),
+                             released);
+}
+
+void registerSurvivingSeats()
+{
+    std::vector<world::IObject*> alive;
+    for (std::map<unsigned int, WeakPtr<world::IObject> >::iterator it = seats().begin(); it != seats().end(); ++it)
+    {
+        world::IObject* const object = it->second.get();
+        if (object && !object->isObjectDestroyed())
+            alive.push_back(object);
+    }
+    seats().clear();
+    deadSeats().clear();
+    sirens().clear();
+    for (std::size_t i = 0; i < alive.size(); ++i)
+        registerOne(alive[i]);
+    world::autoControllerLog("round restart: %u seats registered again", static_cast<unsigned>(alive.size()));
 }
 
 } // namespace autocontroller

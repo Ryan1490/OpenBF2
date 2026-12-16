@@ -85,6 +85,31 @@ void AutoControllersManager::registerAutoController(const std::string& templateN
     log("seat %u registered with controller %s", seatId, templateName.c_str());
 }
 
+// [CHOSEN, not recovered] AIX: a round restart (admin.restartMap) takes the autoControllers out of
+// their seats before GameLogic::reset checks that no seat is occupied. The seat is dropped as in
+// activate's "seat gone" branch, synchronously; the seats still in the world register again after
+// the reset and take a pooled player back.
+void AutoControllersManager::unregisterAutoController(unsigned int seatId)
+{
+    std::map<unsigned int, Entry>::iterator it = m_entries.find(seatId);
+    if (it == m_entries.end())
+        return;
+    const int playerId = it->second.playerId;
+    log("seat %u unregistered (player %d)", seatId, playerId);
+    if (playerId >= 0)
+    {
+        if (Bot* const bot = m_main->getBotManager()->getBotFromPlayerId(playerId))
+        {
+            bot->setAsDeactivated(true);
+            if (io::PlayerInput* const input = bot->getInput())
+                for (unsigned int i = 0; i != 64; ++i)
+                    input->inputs[i] = 0.0f;
+        }
+        m_free.push_back(playerId);
+    }
+    m_entries.erase(it);
+}
+
 void AutoControllersManager::update()
 {
     for (std::map<unsigned int, Entry>::iterator it = m_entries.begin(); it != m_entries.end();)

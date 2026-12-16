@@ -2168,12 +2168,16 @@ void GameLogic::reset()
 {
     eventManager->postEvent(static_cast<EventCategory>(0), 6, 0, 0.0f);         // +0x14
     dropAllKits();
+    // [CHOSEN, not recovered] AIX: the autoControllers are not in the player list emptied below;
+    // their seats would stay occupied and resetAllObjects aborts (admin.restartMap crashed).
+    autocontroller::releaseAllSeats();
     killAllPlayers();                                                          // +0x2D8
     world::objectManager->destroyObjects();                                    // +0x98
     resetAllPlayers();                                                         // +0x2FC
     resetAllObjects();                                                         // +0x300
     if (!m_playerControlObjectMap.empty() || !m_projectileMap.empty())         // +0x94 / +0xA0
         abort();
+    autocontroller::registerSurvivingSeats();   // [CHOSEN] AIX: the seats left take a player again
     WorldPref::resetWorldTime(0.0);
     WorldPref::resetTickCount(0);
     if (squadManager)
