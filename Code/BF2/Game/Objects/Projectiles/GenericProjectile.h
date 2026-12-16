@@ -378,6 +378,9 @@ public:
     void playTrailEffect();                          // Restarts an existing trail effect.
     void startStartEffect();
     void hideProjectile();
+    // [CHOSEN, not recovered] The removal GenericProjectile::detonate performs after the blast:
+    // hide, post message 32, tell the AI. For a detonation made by the component alone.
+    void retireAfterDetonation();
     void sendMissileInitEvent();
     void enableProjectileCamera();
     void reduceVelocityUnderwater();

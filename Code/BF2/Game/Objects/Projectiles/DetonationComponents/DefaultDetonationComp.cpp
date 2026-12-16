@@ -707,6 +707,11 @@ void DefaultDetonationComp::updateComponent(float seconds, unsigned int)
                 const Vec3 at = m_initObject->getAbsolutePosition();
                 const int material = m_initObject->getMaterial();
                 detonate(0, material, at, 0, normal, 0);
+                // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, "A target-distance fuse
+                // left the projectile flying"): retail stops at this component's detonate, so the
+                // projectile is neither hidden nor removed, flies on and can detonate again at the
+                // next poll. Remove it as GenericProjectile::detonate does after its blast.
+                static_cast<GenericProjectile*>(m_initObject)->retireAfterDetonation();
                 return;
             }
         }

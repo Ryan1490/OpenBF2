@@ -2410,3 +2410,22 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Retail clients:** The server replicates projectile positions as before; nothing new on the
   wire.
 - **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
+
+### A target-distance fuse left the projectile flying
+
+- **Retail:** `DefaultDetonationComp::updateComponent` detonates a projectile that comes within
+  `detonation.detonateDistanceToTarget` of its tracked target (AA missiles, flak rounds) by calling
+  the component's own `detonate` and returning (dedicated PE `0x005B7F9B..0x005B7FD3`: the call
+  through the component vtable `+0x20`; ELF `0x0828E1CA..0x0828E218`). That makes the blast and
+  the end effect but neither hides nor removes the projectile: only `GenericProjectile::detonate`
+  does, and this path never reaches it. The missile flies on past the aircraft and can detonate
+  again at each later poll (`weapon-detonationTriggerFreq`, 0.25 s) while still within reach.
+- **OpenBF2:** After that same blast, the projectile is removed as `GenericProjectile::detonate`
+  does it: hidden, message 32 posted (0.5 s later on a networked server), the AI told. The blast,
+  its position and its effects are unchanged.
+- **Applies to:** The detonating side: the server, or any image that runs a non-networked
+  projectile.
+- **Retail clients:** Nothing new on the wire: the projectile is removed through the existing
+  hide and destroy path, as after any other detonation.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp`,
+  `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`, `GenericProjectile.h`

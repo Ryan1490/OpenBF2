@@ -1301,6 +1301,26 @@ void GenericProjectile::detonate(bool forced)
 
 // . The ordinary server path hides self/children, disables and zeros physics,
 // destroys an associated tracer if present, and stops all child effects.
+// [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, "A target-distance fuse left the
+// projectile flying"). The same removal as the end of detonate above, for a projectile whose
+// detonation component made the blast itself.
+void GenericProjectile::retireAfterDetonation()
+{
+    if (m_byte181)
+        return;
+    if (m_byte1FC)
+    {
+        objectManager->postMessage(this, static_cast<TemplateMessage>(32), 0.5f);
+        return;
+    }
+    hideProjectile();
+    const float destroyDelay = getNetworkable() && gameLogic->isServer() ? 0.5f : 0.0f;
+    objectManager->postMessage(this, static_cast<TemplateMessage>(32), destroyDelay);
+    if (ai::CommonSingletonServer::m_iBFCollisionHandler)
+        static_cast<ai::IBFCollisionHandler*>(ai::CommonSingletonServer::m_iBFCollisionHandler)
+            ->handleProjectileTimeout(static_cast<IProjectileObject*>(this), this);
+}
+
 void GenericProjectile::hideProjectile()
 {
     typedef object_detail::LayoutAccess L;
