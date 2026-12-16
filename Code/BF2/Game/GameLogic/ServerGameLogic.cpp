@@ -98,6 +98,7 @@
 #include "../Objects/ObjectTemplate.h"             // getClassID / getName on a template
 #include "../Objects/Game/Soldier.h"                // typed Soldier trigger/prone calls
 #include "../GameServer/ServerInfo.h"              // serverInfo->m_block.allowNoseCam - the nose cam
+#include "../Utility/Vars.h"                       // soldier-camera-toggle
 #include "VoiceMessages.h"                         // resurrect's "get_up" name lookup
 #include "../../Physics/MaterialManager.h"         // resurrect's material damage modifier
 #include <algorithm>                               // std::find - the seat whitelist
@@ -1282,6 +1283,24 @@ void toggleViewMode(ICameraObject* camera, bool forward)
 
 } // namespace world
 
+// [CHOSEN, not recovered] 1 lets the camera-mode key work on foot; 0 ignores it there, as retail does.
+static int* const g_soldierCameraToggle = Vars::getInt("soldier-camera-toggle", 0);
+
+// [CHOSEN, not recovered] Inside, behind, in front, then inside again. The other modes are left out: a
+// soldier camera whose template allows them would stop on the nose, fly-by and projectile trace views.
+// setViewMode still applies the template's CVM flags and sv.allowExternalViews.
+static void toggleSoldierViewMode(world::ICameraObject* camera)
+{
+    if (!camera)
+        return;
+    const int mode = static_cast<int>(camera->getViewMode());
+    if (mode == 1 && camera->setViewMode(static_cast<world::CameraViewMode>(3), 0, false))
+        return;
+    if ((mode == 1 || mode == 3) && camera->setViewMode(static_cast<world::CameraViewMode>(4), 0, false))
+        return;
+    camera->setViewMode(static_cast<world::CameraViewMode>(1), 0, false);
+}
+
 // The inline drop retrieval arm of checkPlayerTriggers. ELF 0x80FD2A9..0x80FDF8E /
 // ..0x458C29, both read before recovery. [CHOSEN factoring]: no standalone
 // retail symbol exists. Keep the repeated virtual reads, query append behavior, asymmetric
@@ -1712,7 +1731,13 @@ void ServerGameLogic::checkPlayerTriggers(world::IPlayer* player, world::IObject
 
     // Camera controls require a living player who is not man-down or in their default vehicle.
     if (player->getVehicle() == player->getDefaultVehicle())             // +0x48 / +0xA4
+    {
+        // [CHOSEN, not recovered] Retail returns here.
+        if (*g_soldierCameraToggle != 0 && player->getVehicle() && player->getIsAlive()
+            && !player->getIsManDown() && inputPressed(input, io::PIToggleCameraMode))
+            toggleSoldierViewMode(player->getCamera());
         return;
+    }
     if (!player->getIsAlive())                                           // +0x6C
         return;
     if (player->getIsManDown())                                         // +0x100
