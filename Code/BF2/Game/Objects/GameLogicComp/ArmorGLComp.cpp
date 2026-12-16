@@ -52,6 +52,7 @@
 #include "../../../Math/Mat4.h"
 #include "../../../Platform/X87Compat.h"
 #include "../ActiveObjectArithmetic.h"
+#include "ProjectileArmorTrace.h"   // [TEMP]
 #include <cstdio>
 #include <cstdlib>
 #include <float.h>
@@ -1353,6 +1354,11 @@ void ArmorGLComp::damageCheckPerputrator(IPlayer* player, float amount)
 // only applies below the maximum). Then updateStatus(true) and playEffect.
 void ArmorGLComp::_setHitPoints(float hitPoints)
 {
+    // [TEMP] [RETIRE-WHEN: projectile-destruction-validated] ProjectileArmorTrace.h
+    if (projectile_armor_trace::on() && projectile_armor_trace::isProjectile(m_object))
+        projectile_armor_trace::line("hp       tick=%u owner=%s(%p) parent=%s %.2f -> %.2f",
+            static_cast<unsigned>(WorldPref::getTickCount()), projectile_armor_trace::name(m_object), m_object,
+            projectile_armor_trace::name(m_object->getParent()), m_hitPoints, hitPoints);
     const float current = m_hitPoints;
     m_previousHitPoints = m_hitPoints;
     const float ceiling = ceilf(current);

@@ -33,6 +33,7 @@
 #include "../ICameraObject.h"
 #include "../GameLogicComp/ArmorGLComp.h"
 #include "../GameLogicComp/ArmorProjectile.h"
+#include "../GameLogicComp/ProjectileArmorTrace.h"   // [TEMP]
 #include "../IPlayer.h"                              // getPlayer / the projectileOwner seam
 #include "../IWeaponObject.h"
 #include "../Networkables/Networkables.h"
@@ -927,6 +928,12 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
 void GenericProjectile::handleMessage(TemplateMessage message, IPlayer* player, bool flag)
 {
     typedef object_detail::LayoutAccess L;
+    // [TEMP] [RETIRE-WHEN: projectile-destruction-validated] ProjectileArmorTrace.h
+    if (projectile_armor_trace::on() && L::armorComponent(this))
+        projectile_armor_trace::line("message  tick=%u owner=%s(%p) parent=%s msg=%d player=%s server=%d",
+            static_cast<unsigned>(WorldPref::getTickCount()), projectile_armor_trace::name(this), this,
+            projectile_armor_trace::name(getParent()), static_cast<int>(message),
+            player ? player->getName().c_str() : "-", gameLogic->isServer() ? 1 : 0);
 
     switch (static_cast<int>(message))
     {
@@ -1165,6 +1172,11 @@ bool GenericProjectile::handleCollision(IObject* other,
 // Networkable presence controls impact/position/destruction handling; it is not a local-player ownership test.
 void GenericProjectile::detonate(bool forced)
 {
+    // [TEMP] [RETIRE-WHEN: projectile-destruction-validated] ProjectileArmorTrace.h
+    if (projectile_armor_trace::on() && object_detail::LayoutAccess::armorComponent(this))
+        projectile_armor_trace::line("detonate tick=%u owner=%s(%p) parent=%s forced=%d server=%d",
+            static_cast<unsigned>(WorldPref::getTickCount()), projectile_armor_trace::name(this), this,
+            projectile_armor_trace::name(getParent()), forced ? 1 : 0, gameLogic->isServer() ? 1 : 0);
     // [TEMP] [RETIRE-WHEN: fx-explosion-diagnosed] - the three BF2_FX_TRACE lines, FxTrace.h
     BF2_FX_TRACE("projectile detonate: %s forced=%d networked=%d server=%d tracer=%d",
                  m_template->getName().c_str(), forced ? 1 : 0,
