@@ -777,7 +777,7 @@ void RotationalPointResponsePhysics::solveImpulse(IPhysicsNode* node)
 //   time axis rather than per contact; the rotation follows the rolling. A probe below the
 //   collision point keeps it on the surface and lets it leave an edge.
 // - Rest: slower than kRestSpeed on a slope its rolling resistance holds, for kRestTicks: speed
-//   and gravity are cancelled. An impulse (explosion, hit) or the loss of support wakes it.
+//   and gravity are cancelled. A push (explosion, hit), a speed or the loss of support wakes it.
 //
 // Applies to GenericProjectiles whose collision component bounces (grenadeContactProjectile);
 // sticky and impact projectiles, particles and every other user keep retail. Water is left to
@@ -800,6 +800,7 @@ const float kRollMinimum      = 0.02f;   // rolling resistance on frictionless m
 const float kRestSpeed        = 0.15f;   // m/s
 const int   kRestTicks        = 9;       // 0.3 s at 30 Hz
 const float kWakeSpeed        = 0.3f;    // m/s added by an impulse that wakes a resting grenade
+const float kWakeAcceleration = 1.0f;    // m/s2 besides gravity that ends the ground state
 const float kMinimumRadius    = 0.02f;   // m, rolling radius floor
 const float kTick             = 0.033333335f;   // s, the fixed physics step (retail's g / 30)
 
@@ -1018,16 +1019,28 @@ bool RotationalPointResponsePhysics::grenadeSolve(IPhysicsNode* node)
     if (m_grenade.state == GrenadeFlight)
         return true;
 
+    // The ground cancels gravity only. Any other acceleration (an explosion pushes through
+    // addAccelerationAtRelativePosition) sends the grenade back into flight.
+    Vec3 gravity = Vec3::getZero();
+    gravity.y = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()
+              * node->getGravityModifier();
+    const Vec3 external = subV(node->getPositionalAcceleration(), gravity);
+    if (dotV(external, external) > kWakeAcceleration * kWakeAcceleration)
+    {
+        m_grenade.state = GrenadeFlight;
+        m_grenade.restTicks = 0;
+        return true;
+    }
+
     const Vec3& n = m_grenade.groundNormal;
-    const Vec3& acceleration = node->getPositionalAcceleration();
-    const float normalAcceleration = dotV(acceleration, n);
+    const float normalGravity = dotV(gravity, n);
     Vec3 speed = node->getPositionalSpeed();
 
     if (m_grenade.state == GrenadeRest)
     {
         node->setPositionalSpeed(Vec3::getZero());
         node->setRotationalSpeed(Vec3::getZero());
-        node->addAccelerationAtRelativePosition(Vec3::getZero(), scaleV(acceleration, -1.0f));
+        node->addAccelerationAtRelativePosition(Vec3::getZero(), scaleV(gravity, -1.0f));
         return true;
     }
 
@@ -1035,14 +1048,14 @@ bool RotationalPointResponsePhysics::grenadeSolve(IPhysicsNode* node)
     const float intoSurface = dotV(speed, n);
     if (intoSurface < 0.0f)
         speed = subV(speed, scaleV(n, intoSurface));
-    if (normalAcceleration < 0.0f)
-        node->addAccelerationAtRelativePosition(Vec3::getZero(), scaleV(n, -normalAcceleration));
+    if (normalGravity < 0.0f)
+        node->addAccelerationAtRelativePosition(Vec3::getZero(), scaleV(n, -normalGravity));
 
     // Rolling resistance on the time axis.
     float resistance = kRollFactor * meanFriction(m_contactOwnMaterial, m_grenade.groundMaterial);
     if (resistance < kRollMinimum)
         resistance = kRollMinimum;
-    const float supportAcceleration = normalAcceleration < 0.0f ? -normalAcceleration : 0.0f;
+    const float supportAcceleration = normalGravity < 0.0f ? -normalGravity : 0.0f;
     const Vec3 tangent = subV(speed, scaleV(n, dotV(speed, n)));
     const float tangentSpeed = sqrtf(dotV(tangent, tangent));
     if (tangentSpeed > 0.0f)
@@ -1060,7 +1073,7 @@ bool RotationalPointResponsePhysics::grenadeSolve(IPhysicsNode* node)
     node->setRotationalSpeed(scaleV(crossV(n, speed), 1.0f / radius));
 
     // Rest once slow on a slope that rolling resistance holds.
-    const Vec3 slope = subV(acceleration, scaleV(n, normalAcceleration));
+    const Vec3 slope = subV(gravity, scaleV(n, normalGravity));
     const bool held = sqrtf(dotV(slope, slope)) <= resistance * supportAcceleration;
     if (held && dotV(speed, speed) < kRestSpeed * kRestSpeed)
     {
@@ -1069,8 +1082,7 @@ bool RotationalPointResponsePhysics::grenadeSolve(IPhysicsNode* node)
             m_grenade.state = GrenadeRest;
             node->setPositionalSpeed(Vec3::getZero());
             node->setRotationalSpeed(Vec3::getZero());
-            node->addAccelerationAtRelativePosition(Vec3::getZero(),
-                                                    scaleV(subV(acceleration, scaleV(n, normalAcceleration)), -1.0f));
+            node->addAccelerationAtRelativePosition(Vec3::getZero(), scaleV(slope, -1.0f));
         }
     }
     else
