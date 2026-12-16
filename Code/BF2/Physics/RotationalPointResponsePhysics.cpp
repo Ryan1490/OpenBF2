@@ -5,6 +5,7 @@
 
 #include <float.h>
 #include <math.h>
+#include <stdlib.h>                                   // [CHOSEN] getenv: BF2_GRENADE_CONTACT
 
 #include "../Core/Ids.h"
 #include "../Game/Objects/IObject.h"
@@ -61,6 +62,16 @@ inline void normalizeObjectCollisionDirection(Vec3& value)
 RotationalPointResponsePhysics::RotationalPointResponsePhysics()
 {
     m_refCount = 1;
+    // [CHOSEN, not recovered] grenade contact state, see the end of this file.
+    m_grenade.launchTime = -1.0f;
+    m_grenade.state = GrenadeFlight;
+    m_grenade.restTicks = 0;
+    m_grenade.supportFound = false;
+    m_grenade.supportDistance = 0.0f;
+    m_grenade.supportNormal = Vec3::getZero();
+    m_grenade.supportMaterial = 0;
+    m_grenade.groundNormal = Vec3::getZero();
+    m_grenade.groundMaterial = 0;
 }
 
 RotationalPointResponsePhysics::~RotationalPointResponsePhysics() {}
@@ -206,6 +217,12 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
     }
     else
     {
+        // [CHOSEN, not recovered] grenade contact: probe the supporting surface; the probe
+        // replaces the resting arm below.
+        const bool grenadeContact = grenadeContactActive();
+        if (grenadeContact)
+            grenadeProbeObject(object, other, pointNode, otherMesh);
+
         const Vec3& acceleration = pointNode->getPositionalAcceleration();
 #if DEDICATED && !defined(_MSC_VER)
         const Real accelerationIntoOldNormal=dot(load(acceleration),load(m_contactNormal));
@@ -215,7 +232,7 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
           + acceleration.x * m_contactNormal.x
           + acceleration.z * m_contactNormal.z;
 #endif
-        if (accelerationIntoOldNormal < 0.0f)
+        if (!grenadeContact && accelerationIntoOldNormal < 0.0f)
         {
             Vec3 speed = pointNode->getPositionalSpeed();
 #if DEDICATED && !defined(_MSC_VER)
@@ -543,6 +560,9 @@ void RotationalPointResponsePhysics::checkVsTerrain(float dt)
         }
     }
 #endif
+    // [CHOSEN, not recovered] grenade contact: terrain just below supports a rolling grenade.
+    if (depth > 0.0f && material != 1 && grenadeContactActive())
+        grenadeSupportTerrain(node, depth, normal, material);
     if (!(depth <= 0.0f))
         return;
 
@@ -613,6 +633,9 @@ void RotationalPointResponsePhysics::checkVsTerrain(float dt)
 // to velocity; angular velocity reverses and scales with resulting speed.
 void RotationalPointResponsePhysics::solveImpulse(IPhysicsNode* node)
 {
+    // [CHOSEN, not recovered] grenade contact, see the end of this file.
+    if (grenadeContactActive() && grenadeSolve(node))
+        return;
 #if DEDICATED && !defined(_MSC_VER)
     using namespace response_arithmetic;
     // ELF 08373BB2..08373BC3: unordered contact depth enters response.
@@ -717,6 +740,322 @@ void RotationalPointResponsePhysics::solveImpulse(IPhysicsNode* node)
 
     m_contactDepthSq = -1.0f;
 #endif
+}
+
+// [CHOSEN, not recovered] Ground contact for bouncing grenades.
+//
+// Retail resolves every contact of a tumbling point with a full impulse: elasticity on the
+// normal speed and (1 - friction) on the tangent speed, every tick the point touches. A grenade
+// lying on a surface therefore bounces a few millimetres at each tick, slides down a slope in
+// small hops, never rolls and never stops on a slope. This section keeps the retail flight and
+// the retail impact, and adds a ground state:
+//
+// - Flight: retail behaviour. A contact faster than kBounceSpeed into the surface bounces as in
+//   retail; a slower one lands: the normal speed is removed and the grenade is on the ground.
+// - Ground: the normal part of gravity is cancelled, so the tangent part rolls the grenade down a
+//   slope; rolling resistance (friction of both materials times kRollFactor) slows it on the
+//   time axis rather than per contact; the rotation follows the rolling. A probe below the
+//   collision point keeps it on the surface and lets it leave an edge.
+// - Rest: slower than kRestSpeed on a slope its rolling resistance holds, for kRestTicks: speed
+//   and gravity are cancelled. An impulse (explosion, hit) or the loss of support wakes it.
+//
+// Applies to GenericProjectiles whose collision component bounces (grenadeContactProjectile);
+// sticky and impact projectiles, particles and every other user keep retail. Water is left to
+// retail. BF2_GRENADE_CONTACT=0 restores retail for comparison.
+
+// Defined in Game/Objects/Projectiles/GenericProjectile.cpp: true for a bouncing projectile,
+// with its world launch time.
+bool grenadeContactProjectile(IObject* object, float* launchTime);
+
+namespace {
+const float kBounceSpeed      = 2.0f;    // m/s into the surface above which a contact bounces
+const float kEventSpeed       = 0.5f;    // m/s: slower ground contacts send no collision event
+const float kLeaveSpeed       = 0.5f;    // m/s away from the surface that ends the ground state
+const float kProbeLength      = 0.04f;   // m below the collision point that still supports
+const float kProbeLift        = 0.01f;   // m above the collision point where the probe starts
+const float kSkin             = 0.001f;  // m between the collision point and its support
+const float kMinGroundNormalY = 0.5f;    // steeper surfaces do not support (60 degrees)
+const float kRollFactor       = 0.3f;    // rolling resistance per unit of mean friction
+const float kRollMinimum      = 0.02f;   // rolling resistance on frictionless materials
+const float kRestSpeed        = 0.15f;   // m/s
+const int   kRestTicks        = 9;       // 0.3 s at 30 Hz
+const float kWakeSpeed        = 0.3f;    // m/s added by an impulse that wakes a resting grenade
+const float kMinimumRadius    = 0.02f;   // m, rolling radius floor
+const float kTick             = 0.033333335f;   // s, the fixed physics step (retail's g / 30)
+
+inline float dotV(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline Vec3  scaleV(const Vec3& a, float k) { Vec3 r = { a.x * k, a.y * k, a.z * k }; return r; }
+inline Vec3  addV(const Vec3& a, const Vec3& b) { Vec3 r = { a.x + b.x, a.y + b.y, a.z + b.z }; return r; }
+inline Vec3  subV(const Vec3& a, const Vec3& b) { Vec3 r = { a.x - b.x, a.y - b.y, a.z - b.z }; return r; }
+inline Vec3  crossV(const Vec3& a, const Vec3& b)
+{
+    Vec3 r = { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x };
+    return r;
+}
+
+bool grenadeContactEnabled()
+{
+    static int enabled = -1;
+    if (enabled < 0)
+    {
+        const char* value = getenv("BF2_GRENADE_CONTACT");
+        enabled = (value && value[0] == '0' && value[1] == '\0') ? 0 : 1;
+    }
+    return enabled != 0;
+}
+
+float meanFriction(int ownMaterial, int surfaceMaterial)
+{
+    MaterialManager* const materials = static_cast<MaterialManager*>(materialManager);
+    float friction = (materials->getFrictionForMaterial(ownMaterial)
+                    + materials->getFrictionForMaterial(surfaceMaterial)) * 0.5f;
+    if (friction > 1.0f)
+        friction = 1.0f;
+    if (friction < 0.0f)
+        friction = 0.0f;
+    return friction;
+}
+} // namespace
+
+// True when this response belongs to a bouncing, enabled, dry projectile; starts a new state
+// for each launch.
+bool RotationalPointResponsePhysics::grenadeContactActive()
+{
+    typedef object_detail::LayoutAccess L;
+    if (!grenadeContactEnabled())
+        return false;
+    IObject* const object = m_object;
+    if (!object || !object->getTemplate()
+        || object->getTemplate()->getClassID() != CID_GenericProjectileTemplate)
+        return false;
+    IPhysicsNode* const node = static_cast<IPhysicsNode*>(L::physicsNode(object));
+    if (!node || !node->getEnabled() || node->getUnderWater() > 0.0f)
+        return false;
+    float launchTime = 0.0f;
+    if (!grenadeContactProjectile(object, &launchTime))
+        return false;
+    if (launchTime != m_grenade.launchTime)
+    {
+        m_grenade.launchTime = launchTime;
+        m_grenade.state = GrenadeFlight;
+        m_grenade.restTicks = 0;
+        m_grenade.supportFound = false;
+    }
+    return true;
+}
+
+// On the ground or at rest: looks for the other object's surface just below the collision point,
+// along the current ground normal, and keeps the nearest one found this tick.
+void RotationalPointResponsePhysics::grenadeProbeObject(IObject* object, IObject* other,
+                                                        IPhysicsNode* node, ICollisionMesh* otherMesh)
+{
+    if (m_grenade.state == GrenadeFlight || !otherMesh)
+        return;
+    const Vec3& n = m_grenade.groundNormal;
+    const Vec3 point = addV(object->getAbsolutePosition(), node->getCenterOfCollisionOffset());
+    const Vec3 start = addV(point, scaleV(n, kProbeLift));
+    const Vec3 direction = scaleV(n, -(kProbeLift + kProbeLength));
+
+    Vec3 hitNormal = Vec3::getZero();
+    Vec3 hitPosition = Vec3::getZero();
+    float planeDistance = 0.0f;
+    float along = 0.0f;
+    int material = 0;
+    const Mat4& otherInverse = other->getInvAbsoluteTransformation();
+    const Mat4& otherTransform = other->getAbsoluteTransformation();
+    if (!otherMesh->getDistance(0, false, otherTransform, otherInverse, start, direction,
+                                hitNormal, hitPosition, planeDistance, along, &material, 0,
+                                true, false))
+        return;
+    if (hitNormal.y < kMinGroundNormalY)
+        return;
+    const float distance = dotV(subV(point, hitPosition), hitNormal);
+    if (m_grenade.supportFound && !(distance < m_grenade.supportDistance))
+        return;
+    m_grenade.supportFound = true;
+    m_grenade.supportDistance = distance;
+    m_grenade.supportNormal = hitNormal;
+    m_grenade.supportMaterial = material;
+}
+
+// On the ground or at rest: terrain at most kProbeLength below the collision point supports.
+void RotationalPointResponsePhysics::grenadeSupportTerrain(IPhysicsNode*, float depth,
+                                                           const Vec3& normal, int material)
+{
+    if (m_grenade.state == GrenadeFlight || depth > kProbeLength || normal.y < kMinGroundNormalY)
+        return;
+    const float distance = depth * normal.y;
+    if (m_grenade.supportFound && !(distance < m_grenade.supportDistance))
+        return;
+    m_grenade.supportFound = true;
+    m_grenade.supportDistance = distance;
+    m_grenade.supportNormal = normal;
+    m_grenade.supportMaterial = material;
+}
+
+// Replaces solveImpulse for a bouncing grenade. Returns false to leave a water contact to retail.
+bool RotationalPointResponsePhysics::grenadeSolve(IPhysicsNode* node)
+{
+    MaterialManager* const materials = static_cast<MaterialManager*>(materialManager);
+    const bool contact = 0.0f <= m_contactDepthSq;
+    const bool support = m_grenade.supportFound;
+    m_grenade.supportFound = false;
+
+    if (contact && materials->getMaterialPtr(
+            static_cast<unsigned int>(m_contactMaterial))->getHasWaterPhysics())
+    {
+        m_grenade.state = GrenadeFlight;
+        m_grenade.restTicks = 0;
+        return false;
+    }
+
+    // An impulse wakes a resting grenade.
+    if (m_grenade.state == GrenadeRest)
+    {
+        const Vec3& speed = node->getPositionalSpeed();
+        if (dotV(speed, speed) > kWakeSpeed * kWakeSpeed)
+        {
+            m_grenade.state = GrenadeFlight;
+            m_grenade.restTicks = 0;
+        }
+    }
+
+    m_contactOwnMaterial = m_object->getMaterial();
+    if (contact)
+    {
+        const Vec3& n = m_contactNormal;
+        const float normalSpeed = dotV(m_contactSpeed, n);
+        const bool bounce = normalSpeed < -kBounceSpeed;
+
+        if (m_grenade.state == GrenadeFlight || normalSpeed < -kEventSpeed)
+        {
+            const Vec3 penetration = subV(m_contactPoint, m_contactPosition);
+            getObject()->handleCollision(m_contactObject, m_contactSpeed, m_contactNormal,
+                                         penetration, m_contactOwnMaterial, m_contactMaterial, 0, 0);
+            if (!node->getEnabled())
+            {
+                m_contactDepthSq = -1.0f;
+                return true;
+            }
+        }
+        node->setUnderWater(m_underWaterDepth);
+        node->setAbsolutePosition(subV(node->getAbsolutePosition(), scaleV(n, m_contactFraction)));
+
+        const float friction = meanFriction(m_contactOwnMaterial, m_contactMaterial);
+        const Vec3 surfaceSpeed = subV(node->getPositionalSpeed(), m_contactSpeed);
+        const Vec3 normalPart = scaleV(n, normalSpeed);
+        Vec3 tangent = subV(m_contactSpeed, normalPart);
+        Vec3 relative;
+        if (bounce)
+        {
+            // The retail impulse.
+            const float elasticity = 0.5f * (materials->getElasticityForMaterial(m_contactMaterial)
+                                           + materials->getElasticityForMaterial(m_contactOwnMaterial));
+            relative = addV(scaleV(normalPart, -elasticity), scaleV(tangent, 1.0f - friction));
+            m_grenade.state = GrenadeFlight;
+            m_grenade.restTicks = 0;
+            const Vec3& rotation = node->getRotationalSpeed();
+            float s = dotV(relative, relative);
+            if (1.0f < s)
+                s = 1.0f;
+            node->setRotationalSpeed(scaleV(rotation, -(s >= 0.1f ? s : 0.0f)));
+        }
+        else
+        {
+            // Landing keeps the retail tangent loss once; rolling contacts keep the tangent speed.
+            if (m_grenade.state == GrenadeFlight)
+                tangent = scaleV(tangent, 1.0f - friction);
+            relative = tangent;
+            if (m_grenade.state == GrenadeFlight)
+                m_grenade.restTicks = 0;
+            if (m_grenade.state != GrenadeRest)
+                m_grenade.state = GrenadeGround;
+            m_grenade.groundNormal = n;
+            m_grenade.groundMaterial = m_contactMaterial;
+        }
+        node->setPositionalSpeed(addV(surfaceSpeed, relative));
+        m_contactDepthSq = -1.0f;
+    }
+    else if (m_grenade.state != GrenadeFlight)
+    {
+        const float awaySpeed = dotV(node->getPositionalSpeed(), m_grenade.groundNormal);
+        if (!support || awaySpeed > kLeaveSpeed)
+        {
+            m_grenade.state = GrenadeFlight;
+            m_grenade.restTicks = 0;
+        }
+        else
+        {
+            // Stay on the surface found below.
+            const Vec3& n = m_grenade.supportNormal;
+            node->setAbsolutePosition(addV(node->getAbsolutePosition(),
+                                           scaleV(n, kSkin - m_grenade.supportDistance)));
+            m_grenade.groundNormal = n;
+            m_grenade.groundMaterial = m_grenade.supportMaterial;
+        }
+    }
+
+    if (m_grenade.state == GrenadeFlight)
+        return true;
+
+    const Vec3& n = m_grenade.groundNormal;
+    const Vec3& acceleration = node->getPositionalAcceleration();
+    const float normalAcceleration = dotV(acceleration, n);
+    Vec3 speed = node->getPositionalSpeed();
+
+    if (m_grenade.state == GrenadeRest)
+    {
+        node->setPositionalSpeed(Vec3::getZero());
+        node->setRotationalSpeed(Vec3::getZero());
+        node->addAccelerationAtRelativePosition(Vec3::getZero(), scaleV(acceleration, -1.0f));
+        return true;
+    }
+
+    // On the ground: no speed into the surface, no gravity into it either.
+    const float intoSurface = dotV(speed, n);
+    if (intoSurface < 0.0f)
+        speed = subV(speed, scaleV(n, intoSurface));
+    if (normalAcceleration < 0.0f)
+        node->addAccelerationAtRelativePosition(Vec3::getZero(), scaleV(n, -normalAcceleration));
+
+    // Rolling resistance on the time axis.
+    float resistance = kRollFactor * meanFriction(m_contactOwnMaterial, m_grenade.groundMaterial);
+    if (resistance < kRollMinimum)
+        resistance = kRollMinimum;
+    const float supportAcceleration = normalAcceleration < 0.0f ? -normalAcceleration : 0.0f;
+    const Vec3 tangent = subV(speed, scaleV(n, dotV(speed, n)));
+    const float tangentSpeed = sqrtf(dotV(tangent, tangent));
+    if (tangentSpeed > 0.0f)
+    {
+        const float slowed = tangentSpeed - resistance * supportAcceleration * kTick;
+        speed = subV(speed, scaleV(tangent, 1.0f - (slowed > 0.0f ? slowed / tangentSpeed : 0.0f)));
+    }
+    node->setPositionalSpeed(speed);
+
+    // The rotation follows the rolling.
+    const Vec3& offset = node->getCenterOfCollisionOffset();
+    float radius = sqrtf(dotV(offset, offset));
+    if (radius < kMinimumRadius)
+        radius = kMinimumRadius;
+    node->setRotationalSpeed(scaleV(crossV(n, speed), 1.0f / radius));
+
+    // Rest once slow on a slope that rolling resistance holds.
+    const Vec3 slope = subV(acceleration, scaleV(n, normalAcceleration));
+    const bool held = sqrtf(dotV(slope, slope)) <= resistance * supportAcceleration;
+    if (held && dotV(speed, speed) < kRestSpeed * kRestSpeed)
+    {
+        if (++m_grenade.restTicks >= kRestTicks)
+        {
+            m_grenade.state = GrenadeRest;
+            node->setPositionalSpeed(Vec3::getZero());
+            node->setRotationalSpeed(Vec3::getZero());
+            node->addAccelerationAtRelativePosition(Vec3::getZero(),
+                                                    scaleV(subV(acceleration, scaleV(n, normalAcceleration)), -1.0f));
+        }
+    }
+    else
+        m_grenade.restTicks = 0;
+    return true;
 }
 
 } // namespace world

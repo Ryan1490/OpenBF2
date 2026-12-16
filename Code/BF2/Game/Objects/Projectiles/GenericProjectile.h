@@ -209,6 +209,9 @@ class GenericProjectile : public Bundle,
     friend class FixedTargetComp;
     friend class SeekClosestTargetComp;
     friend class ReplenishCollisionComp;
+    // [CHOSEN, not recovered] reads m_collisionComp for the grenade contact in
+    // Physics/RotationalPointResponsePhysics.cpp.
+    friend bool grenadeContactProjectile(IObject* object, float* launchTime);
 
 public:
     explicit GenericProjectile(const GenericProjectileTemplate* objectTemplate);

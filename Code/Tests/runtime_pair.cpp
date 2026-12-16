@@ -188,6 +188,7 @@ float LatencyCompensation::getLatency(IPlayer*) { return 0.0f; }
 void Soldier::setHitByVehicleSpeed(const Vec3&) {}
 dice::anim::Skeleton* Soldier::getCollisionSkeleton(int) { return 0; }
 IPlayer* projectileOwner(void*) { return 0; }
+bool grenadeContactProjectile(IObject*, float*) { return false; }
 
 }
 // [TEMP]

@@ -10,6 +10,8 @@ namespace dice {
 namespace hfe {
 namespace world {
 
+class ICollisionMesh;
+
 class RotationalPointResponsePhysics : public PointResponsePhysics
 {
 public:
@@ -30,6 +32,32 @@ public:
 
 protected:
     /* +0x90 */ int     m_refCount;                  // ctor 1
+
+private:
+    // [CHOSEN, not recovered] Ground contact for bouncing grenades: rolling, rest and support.
+    // Applies to a GenericProjectile whose collision component bounces, unless the environment
+    // variable BF2_GRENADE_CONTACT is "0"; other users of this response keep the retail paths.
+    // See the section at the end of RotationalPointResponsePhysics.cpp.
+    enum GrenadeState { GrenadeFlight, GrenadeGround, GrenadeRest };
+    struct GrenadeContactState
+    {
+        float launchTime;          // the launch this state belongs to
+        int   state;               // GrenadeState
+        int   restTicks;           // consecutive ticks slow enough and held by rolling resistance
+        bool  supportFound;        // a surface below the collision point was found this tick
+        float supportDistance;     // collision point height above that surface, along its normal
+        Vec3  supportNormal;
+        int   supportMaterial;
+        Vec3  groundNormal;        // the surface the grenade rolls or rests on
+        int   groundMaterial;
+    };
+    GrenadeContactState m_grenade;
+
+    bool grenadeContactActive();
+    void grenadeProbeObject(IObject* object, IObject* other, IPhysicsNode* node,
+                            ICollisionMesh* otherMesh);
+    void grenadeSupportTerrain(IPhysicsNode* node, float depth, const Vec3& normal, int material);
+    bool grenadeSolve(IPhysicsNode* node);
 };
 
 } // namespace world

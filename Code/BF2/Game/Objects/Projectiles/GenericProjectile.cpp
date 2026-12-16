@@ -2024,6 +2024,18 @@ IPlayer* projectileOwner(void* projectile)
     return self->getPlayer();
 }
 
+// [CHOSEN, not recovered] Physics/RotationalPointResponsePhysics.cpp, grenade contact: true when
+// the projectile's collision component bounces; writes its world launch time. The caller has
+// checked that the object's template is a GenericProjectileTemplate.
+bool grenadeContactProjectile(IObject* object, float* launchTime)
+{
+    GenericProjectile* const self = static_cast<GenericProjectile*>(object);
+    if (!self->m_collisionComp || !self->m_collisionComp->getIsBouncing())
+        return false;
+    *launchTime = self->getWorldLaunchTime();
+    return true;
+}
+
 // Returns remaining lifetime from a GenericProjectile interface face.
 // Requires the interface's sole known implementer, GenericProjectile; typed conversion adjusts the base.
 float projectileTimeToLive(void* projectile)
