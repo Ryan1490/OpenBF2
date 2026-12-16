@@ -156,9 +156,12 @@ set SOURCES=^
 
 set OK=0
 set BAD=0
+rem [CHOSEN, not recovered] BF2_PLUGIN_DEPS (set by build_plugin.cmake): cl also writes the list of the files it
+rem opened, one numbered .json per object, which decides whether the next build may skip this script.
 set /a OBJN=0
 for %%F in (%SOURCES%) do (
     set /a OBJN+=1
+    if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
     cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
     if errorlevel 1 (
         set /a BAD+=1
@@ -176,6 +179,7 @@ if not exist "%OUT%\expat" mkdir "%OUT%\expat"
 if not exist "%OUT%\expat" exit /b 1
 for %%F in (%EXPAT_SOURCES%) do (
     set /a OBJN+=1
+    if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
     cl /nologo /c /TC %CRT% /W3 /Zi /FS /DDEDICATED=0 /FI"%BF2%\Core\BuildConfig.h" /D_CRT_SECURE_NO_WARNINGS /I "%EXT%\expat" /Fd"%OUT%\SwiffPlayer.pdb" /Fo"%OUT%\expat\%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
     if errorlevel 1 (
         set /a BAD+=1
@@ -189,6 +193,7 @@ for %%F in (%EXPAT_SOURCES%) do (
 rem Frontier.cpp - the shared instrument, compiled here with the SwiffPlayer log file, env var and
 rem banner (defaults in the file are RendDX9's, so renddx9.cmd stays byte-for-byte unchanged).
 set /a OBJN+=1
+if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
 cl %FLAGS% /DRD9ABI_LOG_FILENAME=\"SwiffPlayerRebuilt.log\" /DRD9ABI_FRONTIER_ENV=\"BF2_SWIFFPLAYER_FRONTIER\" /DRD9ABI_LOG_BANNER=\"SwiffPlayer_replacement\" /Fo"%OUT%\!OBJN!_Frontier.obj" "%RD9ABI%\Frontier.cpp" >"%OUT%\cl_Frontier.log" 2>&1
 if errorlevel 1 ( set /a BAD+=1 & echo   COMPILE FAIL Frontier.cpp & type "%OUT%\cl_Frontier.log" ) else ( set /a OK+=1 )
 
