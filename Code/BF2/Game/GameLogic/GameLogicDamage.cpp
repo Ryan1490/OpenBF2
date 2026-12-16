@@ -195,13 +195,15 @@ bool projectile_armor::refusesDamage(IObject* owner, IArmorGLComp* armor, int te
         return false;
     GenericProjectile* const projectile = static_cast<GenericProjectile*>(face);
     float speed = 0.0f;
+    bool running = false;
     if (IPhysicsNode* const node =
             static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(owner)))
     {
+        running = node->getEnabled() && !node->getIsSleeping();
         const Vec3& v = node->getPositionalSpeed();
         speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
     }
-    const bool flying = projectile_armor::inFlight(owner->getParent() != 0, speed);
+    const bool flying = projectile_armor::inFlight(owner->getParent() != 0, running, speed);
     const int attackerTeam = attacker ? attacker->getTeam() : team;
     const bool friendly = attackerTeam > 0 && attackerTeam == projectile->getTeam();
     const projectile_armor::Policy& policy = projectile_armor::registry().policy(

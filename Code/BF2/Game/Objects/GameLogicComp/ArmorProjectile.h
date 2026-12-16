@@ -39,7 +39,12 @@ inline bool allowsDamage(const Policy& p, bool flying, bool explosion, bool frie
     return !friendly || p.friendlyDamageInFlight;
 }
 
-inline bool inFlight(bool attached, float speed) { return !attached && speed > 1.0f; }
+// A stuck projectile's physics is disabled but keeps the speed it had when it stuck: only a
+// running, awake body counts as moving.
+inline bool inFlight(bool attached, bool physicsRunning, float speed)
+{
+    return !attached && physicsRunning && speed > 1.0f;
+}
 
 inline bool validMask(int v) { return v >= 0 && v <= (DirectHits | Explosions); }
 
