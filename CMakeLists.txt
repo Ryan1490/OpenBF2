@@ -1704,9 +1704,12 @@ endif()
 # All four plugins are rebuilt from source first: running
 # the client must never stage a DLL that is older than the sources it was built from. Each script
 # is its own authoritative build gate, carrying an explicit TU manifest, image defines, and
-# native ABI assertions. Each wipes its object directory first, so every run is a clean build. That
-# is why this rebuilds unconditionally instead of declaring a CMake dependency list: a partial
-# dependency scan would miss a header edit and hand back a stale DLL while claiming freshness.
+# native ABI assertions. Each wipes its object directory first, so every run is a clean build.
+# [CHOSEN, not recovered] The targets run on every build, through Code/Build/build_plugin.cmake. It
+# skips a script only when the content of every file the compiler reported opening, the scripts, their
+# settings and the DLL itself are those of the last successful build; any doubt rebuilds. No
+# dependency list is declared here: a partial one would miss a header edit and hand back a stale DLL
+# while claiming freshness. BF2_PLUGIN_REBUILD=1 in the environment rebuilds unconditionally.
 # None takes USES_TERMINAL, which would serialise them against every other
 # console-pool job rather than just against each other.
 #
@@ -1726,8 +1729,8 @@ endif()
 # body, and the previous DLL is NOT staged. Carrying on would be the silent-stale outcome this
 # step exists to prevent. A re-run clears the flake.
 #
-# Rebuild and stage plugins on every client build. Their scripts do not emit full include
-# dependencies, so a glob over plugin sources would miss changes in shared engine headers.
+# Check and stage plugins on every client build. A glob over plugin sources would miss changes in
+# shared engine headers, so build_plugin.cmake reads the compiler's own dependency lists instead.
 #
 # Each script takes the architecture as its flavour argument: `native` builds the x86 DLL into
 # Code/Build/bin_<name>_native, `x64` the native x64 DLL into Code/Build/bin_<name>_x64. The x64
@@ -1750,11 +1753,17 @@ if(TRUE)
     # and outputs from %~dp0, so the working directory is set for consistency with the other batch
     # targets, not depended on. The sibling bf2_gap_report/bf2_syntaxcheck targets still use the
     # bare form and carry the same environment dependence.
+    set(BF2_PLUGIN_BUILD_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/Code/Build/build_plugin.cmake")
     file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Code/Build/renddx9.cmd" BF2_RENDDX9_SCRIPT)
     file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Code/Build/swiffplayer.cmd" BF2_SWIFFPLAYER_SCRIPT)
     file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Code/Build/textureatlasbuilder.cmd" BF2_TEXTUREATLAS_SCRIPT)
     add_custom_target(bf2_textureatlas_native
-        COMMAND cmd.exe /d /c "${BF2_TEXTUREATLAS_SCRIPT}" ${BF2_PLUGIN_FLAVOUR}
+        COMMAND "${CMAKE_COMMAND}"
+                "-DBF2_PLUGIN_SCRIPT=${BF2_TEXTUREATLAS_SCRIPT}"
+                "-DBF2_PLUGIN_FLAVOUR=${BF2_PLUGIN_FLAVOUR}"
+                "-DBF2_PLUGIN_DLL=${CMAKE_CURRENT_SOURCE_DIR}/Code/Build/bin_textureatlasbuilder_${BF2_PLUGIN_FLAVOUR}/TextureAtlasBuilder.dll"
+                "-DBF2_PLUGIN_STAMP=${CMAKE_BINARY_DIR}/plugin_stamps/textureatlasbuilder_${BF2_PLUGIN_FLAVOUR}.txt"
+                -P "${BF2_PLUGIN_BUILD_SCRIPT}"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Code/Build"
         COMMENT "Building the ${BF2_PLUGIN_FLAVOUR} TextureAtlasBuilder.dll (Code/Build/textureatlasbuilder.cmd ${BF2_PLUGIN_FLAVOUR})"
         VERBATIM
@@ -1767,7 +1776,12 @@ if(TRUE)
         set(BF2_RENDDX9_SEAM_ENV "${CMAKE_COMMAND}" -E env BF2_GFX_SEAM=ON)
     endif()
     add_custom_target(bf2_renddx9_native
-        COMMAND ${BF2_FRONTIER_DEFAULT_ENV} ${BF2_RENDDX9_SEAM_ENV} cmd.exe /d /c "${BF2_RENDDX9_SCRIPT}" ${BF2_PLUGIN_FLAVOUR}
+        COMMAND ${BF2_FRONTIER_DEFAULT_ENV} ${BF2_RENDDX9_SEAM_ENV} "${CMAKE_COMMAND}"
+                "-DBF2_PLUGIN_SCRIPT=${BF2_RENDDX9_SCRIPT}"
+                "-DBF2_PLUGIN_FLAVOUR=${BF2_PLUGIN_FLAVOUR}"
+                "-DBF2_PLUGIN_DLL=${CMAKE_CURRENT_SOURCE_DIR}/Code/Build/bin_renddx9_${BF2_PLUGIN_FLAVOUR}/RendDX9.dll"
+                "-DBF2_PLUGIN_STAMP=${CMAKE_BINARY_DIR}/plugin_stamps/renddx9_${BF2_PLUGIN_FLAVOUR}.txt"
+                -P "${BF2_PLUGIN_BUILD_SCRIPT}"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Code/Build"
         COMMENT "Building the ${BF2_PLUGIN_FLAVOUR} RendDX9.dll (Code/Build/renddx9.cmd ${BF2_PLUGIN_FLAVOUR})"
         VERBATIM
@@ -1777,7 +1791,12 @@ if(TRUE)
         add_dependencies(bf2_renddx9_native bf2_textureatlas_native)
     endif()
     add_custom_target(bf2_swiffplayer_native
-        COMMAND ${BF2_FRONTIER_DEFAULT_ENV} cmd.exe /d /c "${BF2_SWIFFPLAYER_SCRIPT}" ${BF2_PLUGIN_FLAVOUR}
+        COMMAND ${BF2_FRONTIER_DEFAULT_ENV} "${CMAKE_COMMAND}"
+                "-DBF2_PLUGIN_SCRIPT=${BF2_SWIFFPLAYER_SCRIPT}"
+                "-DBF2_PLUGIN_FLAVOUR=${BF2_PLUGIN_FLAVOUR}"
+                "-DBF2_PLUGIN_DLL=${CMAKE_CURRENT_SOURCE_DIR}/Code/Build/bin_swiffplayer_${BF2_PLUGIN_FLAVOUR}/SwiffPlayer.dll"
+                "-DBF2_PLUGIN_STAMP=${CMAKE_BINARY_DIR}/plugin_stamps/swiffplayer_${BF2_PLUGIN_FLAVOUR}.txt"
+                -P "${BF2_PLUGIN_BUILD_SCRIPT}"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Code/Build"
         COMMENT "Building the ${BF2_PLUGIN_FLAVOUR} SwiffPlayer.dll (Code/Build/swiffplayer.cmd ${BF2_PLUGIN_FLAVOUR})"
         VERBATIM
@@ -1793,7 +1812,12 @@ if(TRUE)
     # ordering rule as the two above: after SwiffPlayer, never concurrently.
     file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Code/Build/bf2audio.cmd" BF2_BF2AUDIO_SCRIPT)
     add_custom_target(bf2_bf2audio_native
-        COMMAND ${BF2_FRONTIER_DEFAULT_ENV} cmd.exe /d /c "${BF2_BF2AUDIO_SCRIPT}" ${BF2_PLUGIN_FLAVOUR}
+        COMMAND ${BF2_FRONTIER_DEFAULT_ENV} "${CMAKE_COMMAND}"
+                "-DBF2_PLUGIN_SCRIPT=${BF2_BF2AUDIO_SCRIPT}"
+                "-DBF2_PLUGIN_FLAVOUR=${BF2_PLUGIN_FLAVOUR}"
+                "-DBF2_PLUGIN_DLL=${CMAKE_CURRENT_SOURCE_DIR}/Code/Build/bin_bf2audio_${BF2_PLUGIN_FLAVOUR}/BF2Audio.dll"
+                "-DBF2_PLUGIN_STAMP=${CMAKE_BINARY_DIR}/plugin_stamps/bf2audio_${BF2_PLUGIN_FLAVOUR}.txt"
+                -P "${BF2_PLUGIN_BUILD_SCRIPT}"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Code/Build"
         COMMENT "Building the ${BF2_PLUGIN_FLAVOUR} BF2Audio.dll (Code/Build/bf2audio.cmd ${BF2_PLUGIN_FLAVOUR})"
         VERBATIM

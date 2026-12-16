@@ -345,12 +345,15 @@ set FFBINK_FLAGS=/nologo /c %CRT% /std:c11 /O2 /W3 /wd4244 /wd4267 /wd4018 /wd41
 
 set OK=0
 set BAD=0
+rem [CHOSEN, not recovered] BF2_PLUGIN_DEPS (set by build_plugin.cmake): cl also writes the list of the files it
+rem opened, one numbered .json per object, which decides whether the next build may skip this script.
 set /a OBJN=0
 rem Objects are NUMBERED for the same reason build.cmd numbers its own: the output directory is flat,
 rem and Geom\ModuleGeom.cpp meeting a future GeomMisc\ModuleGeom.cpp would silently overwrite one
 rem object with the other and make a written body look unwritten at link time.
 for %%F in (%SOURCES%) do (
     set /a OBJN+=1
+    if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
     cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
     if errorlevel 1 (
         set /a BAD+=1
@@ -362,6 +365,7 @@ for %%F in (%SOURCES%) do (
 )
 for %%F in (%SOURCES2%) do (
     set /a OBJN+=1
+    if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
     cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
     if errorlevel 1 (
         set /a BAD+=1
@@ -374,6 +378,7 @@ for %%F in (%SOURCES2%) do (
 rem Second loop continues the same OBJN so object numbering stays unique across both lists.
 for %%F in (%CONSOLE_SOURCES%) do (
     set /a OBJN+=1
+    if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
     cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
     if errorlevel 1 (
         set /a BAD+=1
@@ -385,6 +390,7 @@ for %%F in (%CONSOLE_SOURCES%) do (
 )
 for %%F in (%BINK_PORT_SOURCES%) do (
     set /a OBJN+=1
+    if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
     cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
     if errorlevel 1 (
         set /a BAD+=1
@@ -396,6 +402,7 @@ for %%F in (%BINK_PORT_SOURCES%) do (
 )
 for %%F in (%FFBINK_SOURCES%) do (
     set /a OBJN+=1
+    if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
     cl %FFBINK_FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
     if errorlevel 1 (
         set /a BAD+=1
@@ -411,6 +418,7 @@ if /i "%BF2_GFX_SEAM%"=="ON" (
     set "FWD=%BF2%\Platform\Gfx\D3D9Forward"
     for %%F in ("!FWD!\Generated\ForwardWrappers.cpp" "!FWD!\Generated\ForwardFunctions.cpp" "!FWD!\ForwardLoader.cpp") do (
         set /a OBJN+=1
+        if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
         cl !FWD_FLAGS! /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
         if errorlevel 1 (
             set /a BAD+=1

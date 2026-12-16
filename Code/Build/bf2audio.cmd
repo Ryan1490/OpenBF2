@@ -127,9 +127,12 @@ set SOURCES=^
 
 set OK=0
 set BAD=0
+rem [CHOSEN, not recovered] BF2_PLUGIN_DEPS (set by build_plugin.cmake): cl also writes the list of the files it
+rem opened, one numbered .json per object, which decides whether the next build may skip this script.
 set /a OBJN=0
 for %%F in (%SOURCES%) do (
     set /a OBJN+=1
+    if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
     cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
     if errorlevel 1 (
         set /a BAD+=1
@@ -149,6 +152,7 @@ for %%F in ("%OGG%\src\bitwise.c" "%OGG%\src\framing.c" "%VORBIS%\lib\analysis.c
             "%VORBIS%\lib\psy.c" "%VORBIS%\lib\registry.c" "%VORBIS%\lib\res0.c" "%VORBIS%\lib\sharedbook.c" "%VORBIS%\lib\smallft.c" ^
             "%VORBIS%\lib\synthesis.c" "%VORBIS%\lib\vorbisfile.c" "%VORBIS%\lib\window.c") do (
     set /a OBJN+=1
+    if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
     cl !CFLAGS! /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%~F" >"%OUT%\cl_%%~nF.log" 2>&1
     if errorlevel 1 (
         set /a BAD+=1
@@ -161,6 +165,7 @@ for %%F in ("%OGG%\src\bitwise.c" "%OGG%\src\framing.c" "%VORBIS%\lib\analysis.c
 
 rem Frontier.cpp - the shared instrument, compiled here with this DLL's log file, env var and banner.
 set /a OBJN+=1
+if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
 cl %FLAGS% /DRD9ABI_LOG_FILENAME=\"BF2AudioRebuilt.log\" /DRD9ABI_FRONTIER_ENV=\"BF2_BF2AUDIO_FRONTIER\" /DRD9ABI_LOG_BANNER=\"BF2Audio_replacement\" /Fo"%OUT%\!OBJN!_Frontier.obj" "%RD9ABI%\Frontier.cpp" >"%OUT%\cl_Frontier.log" 2>&1
 if errorlevel 1 ( set /a BAD+=1 & echo   COMPILE FAIL Frontier.cpp & type "%OUT%\cl_Frontier.log" ) else ( set /a OK+=1 )
 

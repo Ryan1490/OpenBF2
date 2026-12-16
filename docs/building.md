@@ -414,6 +414,13 @@ not selected or removed by these scripts. Standalone builds support these isolat
 | `textureatlasbuilder.cmd` | `BF2_TEXTUREATLAS_OUT` | `BF2_TEXTUREATLAS_BIN` |
 | `memory.cmd` | `BF2_MEMORY_OUT` | `BF2_MEMORY_BIN` |
 
+A `bf2_client` build runs the four scripts through `Code/Build/build_plugin.cmake`, which skips a
+plugin whose inputs have not changed since its last successful build. It compares the content of
+every file the compiler opened (`cl /sourceDependencies`), the scripts, the `.def` files, the build
+environment, and the DLL and PDB themselves; the records are in `plugin_stamps` in the build
+directory. The log says why a plugin is rebuilt. Set `BF2_PLUGIN_REBUILD=1` to rebuild all four.
+A script started by hand always builds.
+
 TextureAtlasBuilder uses its own static CRT and legacy float rounding to preserve `.tai`
 output. It does not transfer ownership of CRT allocations across the DLL boundary;
 callback string references are borrowed. The rebuilt plugins
