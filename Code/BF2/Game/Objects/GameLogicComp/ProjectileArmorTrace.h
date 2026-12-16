@@ -44,6 +44,15 @@ inline const char* name(const IObject* object)
     return t ? t->getName().c_str() : "?";
 }
 
+// The tick of the last armored projectile's detonation: for 60 ticks after it, every damage call
+// and every hit-point change of any object is logged, to see what the blast does.
+inline unsigned int& lastBlastTick() { static unsigned int tick = 0; return tick; }
+
+inline bool inBlastWindow(unsigned int now)
+{
+    return lastBlastTick() != 0 && now - lastBlastTick() <= 60u;
+}
+
 inline void line(const char* format, ...)
 {
     static std::FILE* file = 0;

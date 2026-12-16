@@ -1355,7 +1355,8 @@ void ArmorGLComp::damageCheckPerputrator(IPlayer* player, float amount)
 void ArmorGLComp::_setHitPoints(float hitPoints)
 {
     // [TEMP] [RETIRE-WHEN: projectile-destruction-validated] ProjectileArmorTrace.h
-    if (projectile_armor_trace::on() && projectile_armor_trace::isProjectile(m_object))
+    if (projectile_armor_trace::on() && (projectile_armor_trace::isProjectile(m_object)
+            || projectile_armor_trace::inBlastWindow(static_cast<unsigned>(WorldPref::getTickCount()))))
         projectile_armor_trace::line("hp       tick=%u owner=%s(%p) parent=%s %.2f -> %.2f",
             static_cast<unsigned>(WorldPref::getTickCount()), projectile_armor_trace::name(m_object), m_object,
             projectile_armor_trace::name(m_object->getParent()), m_hitPoints, hitPoints);
