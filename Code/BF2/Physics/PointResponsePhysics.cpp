@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "../Core/Ids.h"
+#include "../Core/FrameClock.h"                       // [CHOSEN] measurement, off by default
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/IPlayer.h"
 #include "../Game/Objects/IObjectTemplate.h"          // solveImpulse: the contact object's template CID
@@ -86,6 +87,8 @@ unsigned int PointResponsePhysics::getCollisionChecked() const     { return m_co
 // inverse-before-forward transform order. The trailing bool is unused.
 void PointResponsePhysics::checkObjectVsObject(IObject* object, IObject* other, float dt, bool)
 {
+    frameclock::Scope clock(frameclock::PointPhysics);          // [CHOSEN] measurement, off by default
+    frameclock::count(frameclock::ProjectileChecks);
     typedef object_detail::LayoutAccess L;
     if (!m_enabled)
         return;
@@ -228,6 +231,7 @@ void PointResponsePhysics::doResponse(IObject* object, IObject* other, const Vec
 // contact by 1 mm with the vertical motion without changing node submersion; land updates submersion.
 void PointResponsePhysics::checkVsTerrain(float dt)
 {
+    frameclock::Scope clock(frameclock::PointPhysics);          // [CHOSEN] measurement, off by default
     typedef object_detail::LayoutAccess L;
 
     if (!m_enabled)

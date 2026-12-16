@@ -16,7 +16,12 @@ typedef std::chrono::steady_clock Clock;
 const char* const kNames[StageCount] =
 {
     "tick", "logic", "bots", "events", "players", "objects", "physics", "collision", "network", "sound",
-    "soundrays", "frameobjects", "render"
+    "soundrays", "frameobjects", "render", "projectiles", "pointphysics", "explosions"
+};
+
+const char* const kCounterNames[CounterCount] =
+{
+    "launches", "updates", "checks", "hits", "explosions", "examined", "netbits"
 };
 
 struct Kind
@@ -29,6 +34,8 @@ struct Kind
 double            s_current[StageCount];
 Kind              s_kinds[2];               // 0: no simulation step, 1: at least one
 Clock::time_point s_last, s_window;
+long long         s_counters[CounterCount];
+long long         s_ticks;
 
 double milliseconds(Clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); }
 
@@ -41,6 +48,8 @@ bool armed()
 }
 
 void add(Stage stage, double ms) { s_current[stage] += ms; }
+
+void count(Counter counter, int amount) { if (armed()) s_counters[counter] += amount; }
 
 void frame(int ticks)
 {
@@ -58,6 +67,7 @@ void frame(int ticks)
     }
     const double ms = milliseconds(now - s_last);
     s_last = now;
+    s_ticks += ticks;
     Kind& kind = s_kinds[ticks > 0 ? 1 : 0];
     ++kind.frames;
     kind.sum += ms;
@@ -83,9 +93,19 @@ void frame(int ticks)
         std::fputc('\n', file);
     }
     if (file)
+    {
+        const double seconds = window / 1000.0;
+        std::fprintf(file, "proj  per_tick=%.1f |", s_ticks ? double(s_counters[ProjectileUpdates]) / s_ticks : 0.0);
+        for (int i = 0; i < CounterCount; ++i)
+            std::fprintf(file, " %s/s=%.1f", kCounterNames[i], s_counters[i] / seconds);
+        std::fputc('\n', file);
         std::fflush(file);
+    }
     for (int k = 0; k < 2; ++k)
         s_kinds[k] = Kind();
+    for (int i = 0; i < CounterCount; ++i)
+        s_counters[i] = 0;
+    s_ticks = 0;
 }
 
 } // namespace frameclock

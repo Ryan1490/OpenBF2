@@ -24,6 +24,7 @@
 #include "../ObjectLayoutAccess.h"                    // + world::getRootParent via IObject.h
 #include "../../../Core/Debug.h"
 #include "../../../Core/Ids.h"
+#include "../../../Core/FrameClock.h"                 // [CHOSEN] measurement, off by default
 #include "../../../Core/StringUtil.h"                 // formatString - the Debug payload, as shipped
 #include "../../../Core/System.h"                     // WorldPref::getTickCount, g_system->getExactTime
 #include "../../../Core/WeakPtr.h"                    // the proxy / stand-in weak blocks
@@ -593,6 +594,8 @@ bool GenericProjectileNetworkable::getNetUpdate(io::BitStream& stream, io::BaseL
         return false;
     }
     m_stats.m_writeBits += static_cast<int>(stream.getBitPosition() - m_updateStartBitPos);
+    frameclock::count(frameclock::ProjectileNetBits,                                  // [CHOSEN] measurement, off by default
+        static_cast<int>(stream.getBitPosition() - m_updateStartBitPos));
     if (world::tv_missile_trace::armed())
         world::tv_missile_trace::log(m_object, "encode_candidate",
             "stream=%p mask=%u pos=%.9g,%.9g,%.9g quat=%.9g,%.9g,%.9g,%.9g "

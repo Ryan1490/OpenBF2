@@ -27,6 +27,7 @@
 #include "../Utility/Vars.h"
 #include "../../Core/EventManager.h"
 #include "../../Core/Ids.h"
+#include "../../Core/FrameClock.h"                    // [CHOSEN] measurement, off by default
 #include "../../Math/LocalBoundingBox.h"
 #include "../../Physics/ICollisionMesh.h"
 #include "../../Physics/IPhysicsNode.h"
@@ -799,6 +800,8 @@ bool GameLogicExplosion::serverHandleExplosion(
     IObject* sourceProjectile, IObject* affectedObject, float yMod, bool canTK,
     bool includeSource)
 {
+    frameclock::Scope clock(frameclock::Explosions);            // [CHOSEN] measurement, off by default
+    frameclock::count(frameclock::ExplosionCount);
     if (material != -1)
     {
         handleExplosion(position, radius, material, damage, player, ignoredArmor, team,
@@ -827,6 +830,7 @@ bool GameLogicExplosion::serverHandleExplosion(
         objectManager->getObjectsFromGrid(position, radius, objects, &rootsOnly);
     }
 
+    frameclock::count(frameclock::ExplosionTargets, static_cast<int>(objects.size()));   // [CHOSEN] measurement, off by default
     bool hitSomething = false;
     for (std::vector<IObject*>::iterator it = objects.begin(); it != objects.end(); ++it)
     {

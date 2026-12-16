@@ -1,5 +1,7 @@
 // [TEMP] [CHOSEN, not recovered] Opt-in grenade trajectory diagnostics for issue #20.
-// BF2_TRACE_GRENADES=1 records up to 16 M67 launches and 8192 lines per process.
+// BF2_TRACE_GRENADES=1 records up to 64 M67 launches (vanilla or AIX name) and 65536 lines per process;
+// BF2_TRACE_GRENADES=<template name> traces that template instead; =* traces every projectile that
+// reaches a trace site (networked rounds too, so the 64 slots fill fast).
 // [RETIRE-WHEN: issue20-grenade-drift-diagnosed] Remove the helper and its call sites
 // after a joined-client trace identifies the cause and the resulting fix is validated.
 #pragma once
@@ -30,7 +32,7 @@ struct Entry
 
 struct State
 {
-    Entry entries[16];
+    Entry entries[64];
     unsigned int launches;
     unsigned int lines;
     std::FILE* file;
@@ -47,12 +49,11 @@ inline State& state()
 inline bool enabledByEnvironment()
 {
     const char* value = std::getenv("BF2_TRACE_GRENADES");
-    return value && value[0] == '1' && value[1] == '\0';
+    return value && value[0] != '\0' && !(value[0] == '0' && value[1] == '\0');
 }
 
-inline bool isM67(const char* name)
+inline bool sameName(const char* name, const char* expected)
 {
-    const char* expected = "ushgr_m67_projectile";
     while (*name && *expected)
     {
         const char c = *name >= 'A' && *name <= 'Z'
@@ -63,6 +64,18 @@ inline bool isM67(const char* name)
         ++expected;
     }
     return *name == '\0' && *expected == '\0';
+}
+
+inline bool isTraced(const char* name)
+{
+    const char* value = std::getenv("BF2_TRACE_GRENADES");
+    if (!value)
+        return false;
+    if (value[0] == '*' && value[1] == '\0')
+        return true;
+    if (value[0] == '1' && value[1] == '\0')
+        return sameName(name, "ushgr_m67_projectile") || sameName(name, "ushgr_m67_proj");
+    return sameName(name, value);
 }
 
 inline Entry* find(const IObject* object)
@@ -99,10 +112,10 @@ inline bool begin(const IObject* object)
     if (detail::find(object))
         return true;
     detail::State& s = detail::state();
-    if (s.launches == 16 || s.lines == 8192)
+    if (s.launches == 64 || s.lines == 65536)
         return false;
     const IObjectTemplate* objectTemplate = object->getTemplate();
-    if (!objectTemplate || !detail::isM67(objectTemplate->getName().c_str()))
+    if (!objectTemplate || !detail::isTraced(objectTemplate->getName().c_str()))
         return false;
     detail::Entry& entry = s.entries[s.launches];
     entry.object = object;
@@ -119,7 +132,7 @@ inline void log(const IObject* object, const char* event, const char* format, ..
         return;
     detail::Entry* entry = detail::find(object);
     detail::State& s = detail::state();
-    if (!entry || s.lines == 8192)
+    if (!entry || s.lines == 65536)
         return;
     if (!s.triedOpen)
     {
@@ -156,7 +169,7 @@ inline void log(const IObject* object, const char* event, const char* format, ..
         WorldPref::mTickCount, entry->objectId,
         net ? static_cast<unsigned int>(net->m_networkableId) : 0u,
         entry->serial, event, payload,
-        s.lines == 8192 ? " trace_line_limit_reached=1" : "");
+        s.lines == 65536 ? " trace_line_limit_reached=1" : "");
     std::fflush(s.file);
 }
 

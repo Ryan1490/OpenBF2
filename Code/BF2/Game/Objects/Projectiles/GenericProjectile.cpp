@@ -22,6 +22,7 @@
 #include "GenericProjectileTemplate.h"
 #include "ProjectileFrame.h"
 #include "GrenadeTrace.h"
+#include "../../../Core/FrameClock.h"            // [CHOSEN] measurement, off by default
 #include "SmokeClouds.h"                             // [CHOSEN] Smoke hides from bots
 #include "../../GameEvents/MissileInitEvent.h"
 #include "../../IGame.h"
@@ -632,6 +633,8 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
 {
     if ((flags & 4u) || m_byte181)
         return;
+    frameclock::Scope clock(frameclock::Projectiles);           // [CHOSEN] measurement, off by default
+    frameclock::count(frameclock::ProjectileUpdates);
 
 #if !DEDICATED
     // [CHOSEN, not recovered] docs/retail-fixes.md: Sounds timed on an approach. This projectile gets
@@ -1027,6 +1030,7 @@ bool GenericProjectile::handleCollision(IObject* other,
 {
     if (m_byte181)
         return true;
+    frameclock::count(frameclock::ProjectileHits);              // [CHOSEN] measurement, off by default
 
     if (m_byte1FC)
     {
@@ -1262,6 +1266,7 @@ void GenericProjectile::activate()
 
     if (m_isActive)
         return;
+    frameclock::count(frameclock::ProjectileLaunches);          // [CHOSEN] measurement, off by default
 
     m_isActive = true;
     setObjectInDestroyList(false);

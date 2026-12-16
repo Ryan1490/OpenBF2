@@ -7,6 +7,7 @@
 #include <math.h>
 
 #include "../Core/Ids.h"
+#include "../Core/FrameClock.h"                       // [CHOSEN] measurement, off by default
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/IObjectTemplate.h"
 #include "../Game/Objects/ObjectLayoutAccess.h"       // the object's +0x44 node
@@ -95,6 +96,8 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
     IObject* object, IObject* other, float dt, bool)
 {
     typedef object_detail::LayoutAccess L;
+    frameclock::Scope clock(frameclock::PointPhysics);          // [CHOSEN] measurement, off by default
+    frameclock::count(frameclock::ProjectileChecks);
 
     IPhysicsNode* const pointNode =
         static_cast<IPhysicsNode*>(L::physicsNode(object));               // first +0x44 read
@@ -497,6 +500,7 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
 // snaps tiny speed components to zero. Water contacts nudge by 1 mm; land updates node submersion.
 void RotationalPointResponsePhysics::checkVsTerrain(float dt)
 {
+    frameclock::Scope clock(frameclock::PointPhysics);          // [CHOSEN] measurement, off by default
     typedef object_detail::LayoutAccess L;
 
     if ((getCollisionGroups() & 1) != 0)                                  // +0x54
