@@ -29,6 +29,9 @@
 #include "../ObjectLayoutAccess.h"
 #include "../IObjectTemplate.h"
 #include "../ICameraObject.h"
+#include "../GameLogicComp/ArmorGLComp.h"
+#include "../GameLogicComp/ArmorProjectile.h"
+#include <set>
 #include "../IPlayer.h"                              // getPlayer / the projectileOwner seam
 #include "../IWeaponObject.h"
 #include "../Networkables/Networkables.h"
@@ -363,8 +366,24 @@ IBase* createTracerGeometry(IObjectTemplate* erasedTemplate)
 }
 } // namespace
 
+// [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h.
+// Live projectiles whose armor sets inFlightHitRadius: other projectiles test their path against
+// these spheres, so a point-physics bomb or missile can be shot down. Usually empty: no cost then.
+static std::set<GenericProjectile*>& inFlightTargets()
+{
+    static std::set<GenericProjectile*> targets;
+    return targets;
+}
+
+static ArmorGLComp* projectileArmor(IObject* object)
+{
+    return static_cast<ArmorGLComp*>(static_cast<IArmorGLComp*>(
+        object_detail::LayoutAccess::armorComponent(object)));
+}
+
 GenericProjectile::~GenericProjectile()
 {
+    inFlightTargets().erase(this);   // [CHOSEN, not recovered]
     dropWeakBlock(m_interpolationProxyWeak);
     dropWeakBlock(m_localPredictedWeak);
     dropWeakBlock(m_associatedTracerWeak);
@@ -534,6 +553,7 @@ void GenericProjectile::enableCachedObject()
 // untyped non-null callback remains a branch-local stop rather than an ABI guess.
 void GenericProjectile::resetProjectile(bool a2)
 {
+    inFlightTargets().erase(this);   // [CHOSEN, not recovered]
     if (m_localPredictedWeak)
     {
         IObject* const target =
@@ -622,6 +642,8 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
 {
     if ((flags & 4u) || m_byte181)
         return;
+    if (!inFlightTargets().empty())
+        hitInFlightTargets(dt);   // [CHOSEN, not recovered]
 
     float timeUntilCanDetonate = 0.0f;
     if (m_detonationComp)
@@ -889,6 +911,65 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
     }
 }
 
+// [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h.
+// The path covered this tick, pos - v*dt -> pos, against each target sphere. A hit the target's
+// rules accept takes the projectile's damage (material modifier applied, as a direct hit) and spends
+// the projectile: it detonates if it can, else it is removed next tick. A refused hit passes through.
+void GenericProjectile::hitInFlightTargets(float dt)
+{
+    if (!gameLogic->isServer() || getLocalPredict() || m_byte1FC || !(dt > 0.0f))   // 1FC: a tracer
+        return;
+    IPhysicsNode* const node =
+        static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(this));
+    if (!node)
+        return;
+    const Vec3& v = node->getPositionalSpeed();
+    const Vec3 b = getAbsolutePosition();
+    const Vec3 a = { b.x - v.x * dt, b.y - v.y * dt, b.z - v.z * dt };
+    IObject* const myRoot = getRootParent(this);
+    std::set<GenericProjectile*>& targets = inFlightTargets();
+    for (std::set<GenericProjectile*>::iterator it = targets.begin(); it != targets.end(); ++it)
+    {
+        GenericProjectile* const target = *it;
+        if (target == this || target->m_byte181 || target->getObjectInDestroyList()
+            || getRootParent(target) == myRoot)
+            continue;
+        ArmorGLComp* const armor = projectileArmor(target);
+        if (!armor)
+            continue;
+        const float radius =
+            projectile_armor::registry().policy(armor->getTemplateForSpawner()).inFlightHitRadius;
+        const Vec3 c = target->getAbsolutePosition();
+        if (!projectile_armor::segmentHitsSphere(a.x, a.y, a.z, b.x, b.y, b.z, radius, c.x, c.y, c.z))
+            continue;
+        if (projectile_armor::refusesDamage(target, armor, getTeam(), getPlayer()))
+            continue;
+        const float damage = static_cast<MaterialManager*>(materialManager)
+            ->getDamageMod(getMaterial(), armor->getDefaultMaterial()) * getDamage(c);
+        if (damage > 0.0099999998f)
+        {
+            Vec3 direction = { b.x - a.x, b.y - a.y, b.z - a.z };
+            const float length = std::sqrt(direction.x * direction.x + direction.y * direction.y
+                                           + direction.z * direction.z);
+            if (length > 0.0f)
+            {
+                direction.x /= length; direction.y /= length; direction.z /= length;
+            }
+            gameLogic->giveDamage(target, damage, getPlayer(), getAssistPlayers(), this, getTeam(),
+                                  getLauncherWeapon(), getLauncherVehicle(), getStartPos(),
+                                  direction, getMaterial(), true, canTK(), false);
+        }
+        // The set may have changed under giveDamage: stop iterating. Never destroy synchronously
+        // here, handleUpdate is still running on this object. An armed projectile detonates
+        // (detonate hides it and posts its own removal); an unarmed one is only removed.
+        if (m_dword1BC + m_template->m_armingDelayTicks <= static_cast<int>(WorldPref::getTickCount()))
+            detonate(false);
+        else
+            objectManager->postMessage(this, static_cast<TemplateMessage>(32), 0.0f);
+        return;
+    }
+}
+
 // . Messages 24 and 29 share the TTL arm. The local-predict branch repeats
 // getLocalPredict(), and the server/client destroy choice retains the original recursive message
 // dispatch rather than folding the states together.
@@ -950,6 +1031,37 @@ void GenericProjectile::handleMessage(TemplateMessage message, IPlayer* player, 
             }
         }
 
+        // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h.
+        // 24 is the armor's "destroyed". Retail treated it like the 29 timeout: detonate only if
+        // the template has an on-time effect, and only once stopped when detonateAfterProjectileStopped.
+        // Here armor.detonateOnDestroy decides, at once and where the projectile is now; an unarmed
+        // one is a dud. The blast is credited to the last player who hit it.
+        if (static_cast<int>(message) == 24)
+        {
+            ArmorGLComp* const armor = static_cast<ArmorGLComp*>(static_cast<IArmorGLComp*>(
+                object_detail::LayoutAccess::armorComponent(this)));
+            const projectile_armor::Policy& policy = projectile_armor::registry().policy(
+                armor ? armor->getTemplateForSpawner() : 0);
+            const bool armed = m_dword1BC + m_template->m_armingDelayTicks
+                               <= static_cast<int>(WorldPref::getTickCount());
+            if (m_byte181 || !policy.detonateOnDestroy || !armed)
+            {
+                // Posted, not dispatched: the armor sending 24 is still running its updateStatus.
+                objectManager->postMessage(this, static_cast<TemplateMessage>(32), 0.0f);
+                return;
+            }
+            if (gameLogic->isServer() && armor)
+            {
+                if (IPlayer* const by = armor->getLastHitPlayer())
+                {
+                    setPlayer(by);
+                    setTeam(by->getTeam());
+                }
+            }
+            m_vec1D8 = getAbsolutePosition();
+            detonate(false);
+            return;
+        }
         if (!m_template->m_hasOnTimeEffect || m_byte181)
             handleMessage(static_cast<TemplateMessage>(32), player, flag);
         else
@@ -1240,6 +1352,15 @@ void GenericProjectile::activate()
 
     m_isActive = true;
     setObjectInDestroyList(false);
+    // [CHOSEN, not recovered] only the server decides hits.
+    if (gameLogic->isServer())
+    {
+        if (ArmorGLComp* const armor = projectileArmor(this))
+        {
+            if (projectile_armor::registry().policy(armor->getTemplateForSpawner()).inFlightHitRadius > 0.0f)
+                inFlightTargets().insert(this);
+        }
+    }
     m_playedImpactEffectAtTick = 0;              // the impact-effect throttle, cleared on launch
 
     unsigned int setFlags = 0;

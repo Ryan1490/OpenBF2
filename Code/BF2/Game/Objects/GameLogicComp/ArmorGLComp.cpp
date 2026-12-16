@@ -560,18 +560,10 @@ void  ArmorGLComp::ClearEffects()                     { m_effects = 0; }        
 // wrap it misbehaves; as shipped.
 bool ArmorGLComp::isInvunerable()
 {
-    IObject* object = m_object;
-    IObject* root   = getRootParent(object);
-    if (object)
-    {
-        if (object->getTemplate()->getClassID() == CID_GenericProjectileTemplate)
-            return true;
-    }
-    else if (root)
-    {
-        if (root->getTemplate()->getClassID() == CID_GenericProjectileTemplate)
-            return true;
-    }
+    // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h.
+    // Retail returned true here for every GenericProjectile (the object, or its root when the
+    // object is null). A projectile that carries armor is now damageable; whether a given hit
+    // counts is decided in GameLogicDamage::serverGiveDamage, which knows the hit's context.
     return m_invulnerableUntilTick > static_cast<unsigned int>(WorldPref::getTickCount());
 }
 

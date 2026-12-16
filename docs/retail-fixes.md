@@ -1847,3 +1847,27 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### Projectiles with an armor component can be destroyed
+
+- **Retail:** `ArmorGLComp::isInvunerable` (ELF `0x821C070`) returns true for every
+  `GenericProjectile`, so `GameLogicDamage::serverGiveDamage` drops every hit on one. Mines, C4 and
+  bombs whose templates carry `armor.hitPoints` can never lose them. The explosion query
+  (`GameLogicExplosion::serverHandleExplosion`) returns root objects only, so a projectile stuck to
+  a vehicle or a static, a child of its host, is not examined either. Message 24 (armor destroyed)
+  already exists in `GenericProjectile::handleMessage`, sharing the timeout arm.
+- **OpenBF2:** A projectile with armor takes damage. Five optional template settings
+  (`ObjectTemplate.armor.destructibleInFlight`, `inFlightDamageFrom`, `friendlyDamageInFlight`,
+  `inFlightHitRadius`, `detonateOnDestroy`) decide hits in flight, an optional hit sphere for
+  point-physics projectiles, and whether a destroyed projectile detonates. Explosions reach stuck
+  projectiles that have their own armor. A detonation after destruction is credited to the last
+  player who hit the projectile. A mod that sets none of these gets the defaults: destructible in
+  flight by direct hits and explosions, not by its own team, no sphere, detonates when armed.
+- **Applies to:** Server decides; the client follows through the existing armor replication and
+  projectile destruction.
+- **Retail clients:** Nothing new on the wire. Hit points already replicate; detonation and removal
+  use the existing events.
+- **Source:** `Code/BF2/Game/Objects/GameLogicComp/ArmorProjectile.h`, `ArmorGLComp.cpp`,
+  `ModuleGameLogicComp.cpp`, `Code/BF2/Game/GameLogic/GameLogicDamage.cpp`,
+  `GameLogicExplosion.cpp`, `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`,
+  `Code/Tests/projectile_armor.cpp`
