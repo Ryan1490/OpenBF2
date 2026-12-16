@@ -190,10 +190,13 @@ inline bool solveIntercept(const V3& muzzle, const V3& shooterVel, float speed, 
         // The meeting time depends on where the threat will be: settle it first.
         for (int j = 0; j < 8; ++j)
         {
+            const float previous = t;
             t = timeToReach(dir, shooterVel, speed, drag, gravity, sub(target, muzzle), maxTime);
             if (t >= kUnreachable)
                 return false;
             target = pathAt(p, v, a, t);
+            if (j > 0 && std::fabs(t - previous) < 1e-5f)
+                break;
         }
         const V3 miss = sub(target, add(muzzle, shotOffset(dir, shooterVel, speed, drag, gravity, t)));
         if (length(miss) < 0.01f)
@@ -281,8 +284,12 @@ inline int chooseThreat(const Threat* threats, int count, int ownTeam, const V3&
             continue;
         if (danger < s.minTime)
             continue;
+        // The shot never flies longer than it takes to cover the engagement radius: this also bounds
+        // the integration steps of a threat far out of range.
+        const float reach = flightTime(engage * 1.1f, w.speed, w.drag);
         Shot shot;
-        if (!solveIntercept(muzzle, shooterVel, w.speed, w.drag, w.gravity, t.position, t.velocity, a, danger, shot))
+        if (!solveIntercept(muzzle, shooterVel, w.speed, w.drag, w.gravity, t.position, t.velocity, a,
+                            danger < reach ? danger : reach, shot))
             continue;
         if (length(sub(shot.point, muzzle)) > engage)
             continue;
