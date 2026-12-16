@@ -589,6 +589,20 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/ModRestartPolicy.h`, `Code/BF2/Game/Main/BF2Engine.cpp`,
   `Code/Tests/mod_restart_policy.cpp`
 
+### Sounds keep their Doppler shift with OpenAL Soft
+
+- **Retail:** `OpenALSample`'s constructor sets the per-source EAX 3.0 Doppler factor to 0
+  (`BF2Audio.dll`, the store `mov [esi+70h], eax` with eax = 0 beside the 0.25 and 1.5 occlusion
+  ratios), and every update sends that block with `EAXSet(EAX_ALLPARAMETERS)`. The shipped Creative
+  `BF2OpenAL.dll` 2.1.8.1 ("Generic Software", EAX 3.0 emulated) accepts the call and ignores the
+  field: a source 10 m ahead approaching at 100 m/s plays at 1.411 times its rate with a factor of 0
+  or 1, as the global Doppler factor 1 predicts. OpenAL Soft 1.25.2 applies the per-source factor,
+  so the same source plays at 1.005: no sound in the game shifts.
+- **OpenBF2:** The per-source factor is the EAX default of 1, which gives OpenAL Soft the retail
+  result (1.413 in the same measurement). `sound.dopplerEffect` still scales it.
+- **Applies to:** Client; all platforms with EAX.
+- **Source:** `Code/BF2/Sound/SoundEngine/OpenALSample.cpp`
+
 ## Server
 
 ### AI radio messages consume one allowance
