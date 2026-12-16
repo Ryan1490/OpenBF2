@@ -23,6 +23,9 @@ namespace dice {
 namespace hfe {
 namespace world {
 
+// [CHOSEN, not recovered] grenade contact, defined in GenericProjectile.cpp.
+void grenadeContactGrounded(IObject* object, const Vec3& normal, int material);
+
 extern IBase* heightmapCluster;                       // ds:0x8ABAF24 - Core/Globals.cpp
 extern IBase* materialManager;                        // ds:0x8AD2820 - Core/Globals.cpp
 
@@ -771,7 +774,6 @@ void RotationalPointResponsePhysics::solveImpulse(IPhysicsNode* node)
 // Defined in Game/Objects/Projectiles/GenericProjectile.cpp: true for a bouncing projectile,
 // with its world launch time.
 bool grenadeContactProjectile(IObject* object, float* launchTime);
-void grenadeContactGrounded(IObject* object, const Vec3& normal, int material);
 
 namespace {
 const float kBounceSpeed      = 2.0f;    // m/s into the surface above which a contact bounces
