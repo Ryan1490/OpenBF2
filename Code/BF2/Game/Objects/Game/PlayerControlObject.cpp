@@ -1586,6 +1586,26 @@ void PlayerControlObject::handleUpdate(float deltaTime, unsigned int flags)
             sound->m_input = sound->m_hasContact ? m_listener3DObstruction : 0.0f;
             sound->m_controller.update(1);
             sound->updateState();
+#if !DEDICATED
+            // [TEMP] BF2_SOUND_LOG: ground contact of the local player's vehicle, 10 lines a second,
+            // to find why it does not fade out when the vehicle slows (test/aix-son only).
+            static std::FILE* speedLog = std::getenv("BF2_SOUND_LOG") ? std::fopen("SoundSpeed.log", "w") : 0;
+            static unsigned speedTick = 0;
+            IPlayer* const driver = pcoWeakTarget<IPlayer>(m_occupyingPlayer);
+            if (speedLog && driver && driver == playerManager->getLocalHumanPlayer() && (++speedTick % 3) == 0)
+            {
+                IPhysicsNode* node = static_cast<IPhysicsNode*>(
+                    object_detail::LayoutAccess::physicsNode(getRootParent(this)));
+                const Vec3 a = node ? node->getAbsolutePositionalSpeed() : Vec3();
+                const Vec3 p = node ? node->getPositionalSpeed() : Vec3();
+                std::fprintf(speedLog, "gc t=%u abs=%.2f pos=%.2f contact=%d input=%.3f value=%.3f state=%d playing=%d\n",
+                             speedTick, std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z),
+                             std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z), (int) sound->m_hasContact,
+                             sound->m_input, sound->m_controller.m_value, sound->m_state,
+                             (int) (sound->m_sound && sound->m_sound->isPlaying()));
+                std::fflush(speedLog);
+            }
+#endif
         }
     }
 

@@ -472,6 +472,19 @@ void BfSound::updateWind(bool active)
     if (!m_windSound)
         return;
     m_windParam = clampf(length(m_listenerVelocity) / m_windFactor, 0.0f, 1.0f);
+    {
+        // [TEMP] BF2_SOUND_LOG: the wind's inputs, 10 lines a second while it plays or is asked for,
+        // to find why it does not fade out when the vehicle slows (test/aix-son only).
+        static std::FILE* windLog = std::getenv("BF2_SOUND_LOG") ? std::fopen("SoundWind.log", "w") : 0;
+        static unsigned windTick = 0;
+        if (windLog && (active || m_windPlaying) && (++windTick % 3) == 0)
+        {
+            std::fprintf(windLog, "wind t=%u speed=%.2f param=%.3f active=%d on=%d playing=%d soundPlaying=%d\n",
+                         windTick, length(m_listenerVelocity), m_windParam, (int) active, (int) m_windOn,
+                         (int) m_windPlaying, (int) m_windSound->isPlaying());
+            std::fflush(windLog);
+        }
+    }
     if (active)
     {
         if (m_windOn != m_windPlaying)
