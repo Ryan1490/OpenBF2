@@ -104,6 +104,7 @@
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
 #include "../Main/IBotManager.h"
+#include "../AIBot/GadgetUse.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -1500,7 +1501,7 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
         const bool splash = weaponInfo->getExplosionRadius() != 0.0f && guidance == 0;   // -0x5D5
         SensedObject* const sensed = bot->getSensedObjectFromHandle(target);
         bool targetAbove = false;   // -0x5D6
-        if (bot->getSpawnKit() != 1 && !weaponInfo->getIsThrown())
+        if (!gadget::sniper(bot, weaponInfo) && !weaponInfo->getIsThrown())   // [CHOSEN]
         {
             if (30.0f < targetInfo->getPosition().y - selfInfo->getPosition().y)
                 targetAbove = true;
@@ -1971,7 +1972,7 @@ BAPStatement* BBPFireInfantery::createFirePlan(Bot* bot, BBPFireInfantery::Firin
 
     // A sniper (spawn kit 1) with a zoomed long-range weapon (-0x179).
     bool sniping = false;
-    if (weaponInfo->getWeaponZoom() != 0x40 && bot->getSpawnKit() == 1 && weaponInfo->getMaxRange() > 100.0f)
+    if (weaponInfo->getWeaponZoom() != 0x40 && gadget::sniper(bot, weaponInfo) && weaponInfo->getMaxRange() > 100.0f)
         sniping = true;
     bool splash = false;   // -0x17A
     if (weaponInfo->getExplosionRadius() != 0.0f && guidance == 0)
@@ -1983,7 +1984,7 @@ BAPStatement* BBPFireInfantery::createFirePlan(Bot* bot, BBPFireInfantery::Firin
     if (!selfFlag && targetFlag && guidance == 0 && weaponInfo->getExplosionRadius() != 0.0f)
         splashAtTarget = true;
     bool targetAbove = false;
-    if (bot->getSpawnKit() != 1 && !weaponInfo->getIsThrown())
+    if (!gadget::sniper(bot, weaponInfo) && !weaponInfo->getIsThrown())   // [CHOSEN]
     {
         const Vec3& targetPosition = targetInfo->getPosition();
         const Vec3& selfPosition = selfInfo->getPosition();

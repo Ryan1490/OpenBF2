@@ -583,12 +583,12 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             const BoatLogLine boatLine(logBoats && boat, botId, vehicle, pos, crossing, boatRefusal, best, bestHandle);
             if (boat && callingHandle != handle)
             {
-                if (water::boatMemory(botId).justLeft(handle, waterNow))
+                if (water::boatMemory(botId).justLeft(handle, waterNow, crossing.cut))
                 {
                     boatRefusal = "just left";
                     continue;
                 }
-                if (!swims && water::boatMemory(botId).justLanded(waterNow))
+                if (!swims && !crossing.cut && water::boatMemory(botId).justLanded(waterNow))
                 {
                     boatRefusal = "just landed";
                     continue;

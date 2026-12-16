@@ -1,0 +1,72 @@
+// [CHOSEN, not recovered] Retail fixes: Weapons say what bots use them for.
+#undef NDEBUG
+#include "../BF2/AI/AIInterface/BFKnowledge/WeaponUse.h"
+#include "../BF2/AI/AIDLL/AI/AIBot/GadgetRules.h"
+#include <cassert>
+#include <cstdio>
+
+int main()
+{
+    using namespace dice::hfe::ai;
+    assert(weaponRoleFromName("Grenade") == WRGrenade && weaponRoleFromName("antitank") == WRAntiTank);
+    assert(weaponRoleFromName("Gren") == WRUndeclared && weaponRoleFromName("Grenades") == WRUndeclared);
+    assert(weaponRoleFromName("") == WRUndeclared && weaponRoleFromName("MineAT") == WRUndeclared);
+    for (int r = WRDefault; r < WRCount; ++r)
+        assert(weaponRoleFromName(weaponRoleName(static_cast<WeaponRole>(r))) == r);
+    WeaponUse use;
+    for (int guessed = 0; guessed < 5; ++guessed)
+        assert(use.engineType(guessed) == guessed);                 // nothing declared, nothing changes
+    use.role = WRDefault;
+    assert(use.engineType(4) == 0);                                 // sticky, but no C4
+    use.role = WRSmoke;
+    assert(use.engineType(0) == 5);
+
+    using namespace gadget;
+    // Four bots of a squad see the same man behind a wall: one throws.
+    ThrowBook book;
+    assert(!book.refuses(100, 1, 1, 3, 0, 0, 25, 10, 15));
+    book.claim(100, 1, 1, 3, 0, 0);
+    assert(!book.refuses(100.5, 1, 1, 3, 0, 0, 25, 10, 15));        // his own claim is no hindrance
+    assert(book.refuses(100.5, 2, 1, 3, 80, 0, 25, 10, 15));        // same squad
+    assert(book.refuses(100.5, 3, 1, 4, 5, 0, 25, 10, 15));         // another squad, same place
+    assert(!book.refuses(100.5, 4, 1, 4, 80, 0, 25, 10, 15) && !book.refuses(100.5, 5, 2, 3, 0, 0, 25, 10, 15));
+    assert(book.recent(100.5, 1, 1, 35) == 0 && book.recent(100.5, 2, 1, 35) == 1);
+    const Throw first = book.threw(101, 1, 1, 3, 500, 500);
+    assert(first.x == 0 && first.z == 0);                           // where he meant it to go
+    assert(book.refuses(110, 2, 1, 3, 80, 0, 25, 10, 15) && !book.refuses(111.5, 2, 1, 3, 80, 0, 25, 10, 15));
+    assert(book.refuses(115, 3, 1, 4, 5, 0, 25, 10, 15) && !book.refuses(116.5, 3, 1, 4, 5, 0, 25, 10, 15));
+    assert(book.refuses(125, 1, 1, 3, 80, 0, 25, 10, 15) && !book.refuses(126.5, 1, 1, 3, 80, 0, 25, 10, 15));
+    assert(!book.refuses(101.5, 1, 1, 3, 0, 0, 0, 0, 0));           // all delays off
+    assert(book.recent(130, 9, 1, 35) == 1 && book.recent(137, 9, 1, 35) == 0 && book.recent(130, 9, 2, 35) == 0);
+    assert(!book.refuses(2, 1, 1, 3, 0, 0, 25, 10, 15));            // the next map
+
+    // It cannot get the grenade off: it gives up, and another one may try.
+    ThrowBook stuck;
+    for (double t = 0; t <= 8; t += 1)
+    {
+        assert(!stuck.refuses(50 + t, 1, 1, 3, 0, 0, 25, 10, 15));
+        stuck.claim(50 + t, 1, 1, 3, 0, 0);
+    }
+    assert(stuck.refuses(58.5, 1, 1, 3, 0, 0, 25, 10, 15) && stuck.refuses(87, 1, 1, 3, 0, 0, 25, 10, 15));
+    assert(!stuck.refuses(59, 2, 1, 3, 0, 0, 25, 10, 15) && !stuck.refuses(89, 1, 1, 3, 0, 0, 25, 10, 15));
+    // It changed its mind: the claim ends by itself.
+    stuck.claim(90, 1, 1, 3, 0, 0);
+    assert(stuck.refuses(93, 2, 1, 3, 0, 0, 25, 10, 15) && !stuck.refuses(95, 2, 1, 3, 0, 0, 25, 10, 15));
+
+    ShooterBook shooters;
+    shooters.aims(10, 1, 1, 77);
+    shooters.aims(11, 2, 1, 77);
+    shooters.aims(11, 3, 2, 77);
+    assert(shooters.others(12, 9, 1, 77) == 2 && shooters.others(12, 1, 1, 77) == 1 && shooters.others(12, 9, 1, 78) == 0);
+    assert(shooters.others(15.5, 9, 1, 77) == 1 && shooters.others(1, 9, 1, 77) == 0);
+
+    assert(facesFront(frontCosine(0, 1, 0, 0, 0, 50)) && facesFront(frontCosine(0, 1, 0, 0, 40, 50)));
+    assert(!facesFront(frontCosine(0, 1, 0, 0, 50, 0)) && seesSide(frontCosine(0, 1, 0, 0, 50, 0)));
+    assert(seesSide(frontCosine(0, 1, 0, 0, 0, -50)) && !seesSide(frontCosine(0, 1, 0, 0, 40, 50)));
+    float x, z;
+    towards(0, 0, 100, 0, 6, x, z);
+    assert(x == 6 && z == 0);
+    towards(0, 0, 8, 0, 6, x, z);
+    assert(x == 4);
+    std::puts("gadget_rules OK");
+}

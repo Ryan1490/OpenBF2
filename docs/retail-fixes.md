@@ -2225,8 +2225,11 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   1.1 m, and these are at least a third of the line, unless it can walk there: the infantry's navigation mesh is divided
   once per map into the parts that are joined without deep water or closed ground. The boat then counts five times as much as another vehicle, and
   one under way is left alone. Otherwise it keeps off boats unless called. With such a crossing ahead a bot that just
-  boarded stays 45 s in a boat that touches the ground. It does not board a boat it left again for two minutes, nor any
-  boat when the last one carried it 100 m or more, unless it swims. A boat about to explode is left alone.
+  boarded stays 45 s in a boat that touches the ground. Where the mesh says that nobody walks to the goal, as on an
+  islet, 20 m of deep water are enough, and the bot stays aboard until the goal is within a walk, unless it is stuck or
+  the boat did not get 15 m farther within 60 s. It does not board a boat it left again for two minutes, nor any
+  boat when the last one carried it 100 m or more, unless it swims; on an islet it
+  only keeps off the boat it just left, for 15 s. A boat about to explode is left alone.
   A bot on foot is no longer "stuck": retail clears that mark only where `BBChange` makes a bot leave a vehicle, so a
   driver once stuck in a landing craft got out of every boat it took next as soon as it touched the ground.
   `AutoController.log` has a `boat:` line per bot on foot with a crossing ahead and boat in reach, every 10 s at most,
@@ -2258,6 +2261,34 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   `AutoController.log` has a `smoke:` line per bot, every 5 s at most.
 - **Compatibility** Server side, no network change. Nothing changes without a radius; retail reports the commands as
   unknown. The particles are the mod's own and have to be matched by hand. Test `Code/Tests/smoke_rules.cpp`.
+
+### Weapons say what bots use them for
+
+- **Retail** A weapon's use is guessed when it is made: a healing, repair, ammo or revive weapon by its own flags, a
+  sticky projectile is C4, anything else is a gun. So bots place mines like C4, throw grenades whenever a hidden target
+  is worth it, fire smoke as a weapon or not at all, and only spawn kit 1 behaves like a sniper.
+- **Change** `weaponTemplate.weaponType` names the use: `Default`, `Healing`, `Repair`, `Ammo`, `Revive`, `C4`, `Smoke`,
+  `AntiTank`, `Grenade`, `Sniper`. It wins over the guess. An unknown name is ignored and logged. The settings, with
+  their defaults:
+  - `grenade.delay` 25 s per bot, `squadDelay` 10, `targetDelay` 15 (within 15 m, the whole side), `onlyHidden` 1,
+    `minEnemies` 1, `friendlyRadius` 10 m (7 in retail), `keep` 0 grenades. Bots agree who throws.
+  - `smoke.revive` 4, `cross` 3, `flag` 2, `retreat` 1: the highest that applies decides, 0 is never. `squadDelay` 45 s,
+    `waitTime` 4 s behind the smoke before the bot moves or revives. At most two clouds per side in 35 s.
+  - `antiTank.maxShooters` 2 bots of a side per vehicle (0 = any), `moveAfterShot` 1 (10 m aside), `flank` 0 (walks round
+    a slow vehicle, at most 60 m, until it sees its side or rear). Such a weapon gets no extra worth against infantry
+    behind cover.
+  - `revive.radius` 40 m, `maxEnemies` -1 (any); `heal.below` 0.75, `heal.radius` 75 (Healing and Repair);
+    `ammo.below` 0.49, `ammo.radius` 75.
+  - `sniper.overwatch` 1 (a higher place within 60 m with the squad's objective in sight, 40 s at most, then not for
+    60 s), `shotsBeforeMove` 4, `moveDistance` 15 m, `priority` 1 (medics, snipers and manned guns first).
+
+  Smoke, flanking and changes of place are plans of their own, between two decisions of the behaviours. They need a
+  soldier on foot with no enemy close by, walk straight lines on the navigation mesh only, all have a time limit, and
+  do not start while the bot takes a flag, revives, or its squad has a mission and a human leader; smoke for a wounded
+  soldier is the exception. A throw that does not come off within 8 s is given up for 30 s. `AutoController.log` has
+  `gadget:` lines: throws, moves, their end, and why a bot held back (every 5 s per bot).
+- **Compatibility** Server side, no network change. Without `weaponType` a weapon is used as before. Retail reports the
+  commands as unknown. Code `AI/AIDLL/AI/AIBot/GadgetUse.cpp`, test `Code/Tests/gadget_rules.cpp`.
 
 ### A reused vehicle gets its own physics back
 

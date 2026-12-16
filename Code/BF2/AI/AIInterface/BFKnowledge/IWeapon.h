@@ -10,6 +10,7 @@
 
 #include "AIAdapterTypes.h"
 #include "SoldierPose.h"
+#include "WeaponUse.h"                          // [CHOSEN, not recovered]
 #include "../../../Game/Objects/IObjectComponent.h"
 
 namespace dice {
@@ -84,6 +85,7 @@ public:
     virtual IAIObject* getLockedTarget() const = 0;                             // +0x128
     virtual const std::string& getName() const = 0;                             // +0x12C
     virtual float getBombingAltitude() const = 0;   // [CHOSEN, not recovered] AIX, appended
+    virtual const WeaponUse& getUse() const = 0;    // [CHOSEN, not recovered] appended
 };
 
 } // namespace ai

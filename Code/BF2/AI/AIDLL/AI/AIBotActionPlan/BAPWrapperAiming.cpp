@@ -22,6 +22,7 @@
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 
 #include <cmath>
+#include "../AIBot/GadgetUse.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -191,7 +192,7 @@ bool BAPWrapperAiming::execute(Bot* bot, bool& ok, bool& done)
     const bool explosiveShot = explosive && !weapon->getIsThrown();
     const bool vehicleAtSoldier = !self->isOfType(ITSoldier)
                                   && target->isOfType(ITSoldier) && explosiveShot;
-    const bool highAbove = bot->getSpawnKit() != 1 && !weapon->getIsThrown() && 30.0f < dy;
+    const bool highAbove = !gadget::sniper(bot, weapon) && /* [CHOSEN] */ !weapon->getIsThrown() && 30.0f < dy;
     const bool indirect = (sensed->m_flags & 2u) && ((sensed->m_flags & 8u) || vehicleAtSoldier || highAbove)
                           && explosive;
     const double lastFailed = static_cast<BotMain*>(bot)->getTimeOfLastFailedStaticSkyAttack();

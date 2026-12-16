@@ -55,6 +55,26 @@ int main()
     ashore.leave(1, 60.5, 400, 0);
     assert(ashore.justLanded(100) && !ashore.justLanded(181) && !ashore.justLanded(5));
 
+    // An islet: 60 m of water nobody walks through. The bot stays aboard while the boat gets anywhere.
+    auto strait = [](float x, float) { return x > 100 && x < 160 ? 2.0f : -1.0f; };
+    a::Crossing islet = a::measureCrossing(50, 0, 900, 0, strait);
+    assert(!islet.needed() && !a::staysForCrossing(islet, 10, 10));
+    islet.cut = true;
+    assert(islet.needed() && a::staysForCrossing(islet, 500, 10) && !a::staysForCrossing(islet, 500, 61));
+    a::Crossing open = over;
+    assert(a::staysForCrossing(open, 44, 44) && !a::staysForCrossing(open, 46, 1));
+    a::Crossing dry = a::measureCrossing(50, 0, 900, 0, [](float, float) { return -1.0f; });
+    dry.cut = true;                                                 // a fence, not water
+    assert(!dry.needed() && !a::staysForCrossing(dry, 1, 1));
+    a::BoatMemory slow;
+    slow.sit(1, 10, 0, 0);
+    slow.sit(1, 50, 20, 0);
+    assert(slow.idle(60) == 10);
+    slow.sit(1, 100, 25, 0);
+    assert(slow.idle(120) == 70);
+    slow.leave(1, 120, 400, 0);
+    assert(slow.justLeft(1, 130, true) && !slow.justLeft(1, 136, true) && slow.justLeft(1, 136, false));
+
     // A row of polygons, deep water at 3: two areas, and one when it is a ford.
     std::vector<unsigned int> areas;
     unsigned int wet = 3;

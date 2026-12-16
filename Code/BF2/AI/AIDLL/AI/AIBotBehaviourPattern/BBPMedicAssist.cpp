@@ -297,7 +297,8 @@ BotScript* BBPMedicAssist::createPlan(Bot* bot)
             if (humanPlayerInTarget(target, bot->getSide()))
                 needed = checkPointer(new BAPConTotalAmmo(m_target[bot->getBotId()], 0.95f));
             else
-                needed = checkPointer(new BAPConTotalAmmo(m_target[bot->getBotId()], 0.75f));
+                needed = checkPointer(new BAPConTotalAmmo(m_target[bot->getBotId()],
+                    weapon->getUse().ammo.below > 0.75f ? weapon->getUse().ammo.below : 0.75f));   // [CHOSEN] 0.75 in retail
         }
         else if (humanPlayerInTarget(target, bot->getSide()))
         {
@@ -305,7 +306,8 @@ BotScript* BBPMedicAssist::createPlan(Bot* bot)
         }
         else
         {
-            needed = checkPointer(new BAPConObjectHealth(m_target[bot->getBotId()], 0.75f));   // 0x295820
+            needed = checkPointer(new BAPConObjectHealth(m_target[bot->getBotId()],
+                weapon->getUse().heal.below > 0.75f ? weapon->getUse().heal.below : 0.75f));   // [CHOSEN]; 0x295820
         }
         treating->addCondition(needed);
 

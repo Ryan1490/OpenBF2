@@ -52,13 +52,24 @@ const double kDepartureTime = 45.0;
 const double kLandedTime = 120.0;
 // A boat that carried a bot this far has taken it somewhere.
 const float kLandedMetres = 100.0f;
+// On an islet any water a bot cannot walk through is worth a boat.
+const float kCutMetres = 20.0f;
+// A boat that moved less than kIdleMetres for this long takes nobody farther.
+const double kIdleTime = 60.0;
+const float kIdleMetres = 15.0f;
+// How long a bot on an islet keeps off the boat it just left.
+const double kBackTime = 15.0;
 
 struct Crossing
 {
-    Crossing() : whole(0.0f), deep(0.0f) {}
+    Crossing() : whole(0.0f), deep(0.0f), cut(false) {}
     float whole;            // metres to the goal
     float deep;             // metres of them too deep to walk
-    bool needed() const { return deep >= kCrossingMetres && deep * 3.0f >= whole; }
+    bool cut;               // the navigation mesh says that nobody walks there
+    bool needed() const
+    {
+        return (cut && deep >= kCutMetres) || (deep >= kCrossingMetres && deep * 3.0f >= whole);
+    }
 };
 
 // `depth(x, z)` is the depth of the water there, negative on land.
@@ -68,7 +79,7 @@ Crossing measureCrossing(float x, float z, float goalX, float goalZ, Depth depth
     Crossing crossing;
     const float dx = goalX - x, dz = goalZ - z;
     crossing.whole = std::sqrt(dx * dx + dz * dz);
-    if (!(crossing.whole >= kCrossingMetres) || crossing.whole > 20000.0f)
+    if (!(crossing.whole >= kCutMetres) || crossing.whole > 20000.0f)
         return crossing;
     int steps = static_cast<int>(crossing.whole / 10.0f);
     if (steps > 200)
@@ -82,14 +93,24 @@ Crossing measureCrossing(float x, float z, float goalX, float goalZ, Depth depth
     return crossing;
 }
 
+// Whether a bot stays in a boat that touches the ground. On the way to a goal it cannot walk to, as
+// long as the boat gets anywhere; otherwise only right after it boarded.
+inline bool staysForCrossing(const Crossing& ahead, double aboardFor, double idleFor)
+{
+    return ahead.needed() && (ahead.cut ? idleFor < kIdleTime : aboardFor < kDepartureTime);
+}
+
 // What one bot did with boats. Game time starts again with each map, so times ahead of the clock by
 // more than they were set for are old.
 struct BoatMemory
 {
-    BoatMemory() : aboard(0xFFFFFFFFu), since(0.0), fromX(0.0f), fromZ(0.0f), landed(0.0) {}
+    BoatMemory() : aboard(0xFFFFFFFFu), since(0.0), fromX(0.0f), fromZ(0.0f), stillSince(0.0), stillX(0.0f),
+                   stillZ(0.0f), landed(0.0) {}
     unsigned int aboard;
     double since;
     float fromX, fromZ;                     // where it boarded
+    double stillSince;
+    float stillX, stillZ;                   // where the boat has been since then
     double landed;                          // until when it takes no boat at all
     std::map<unsigned int, double> left;    // the boats it left, and until when it does not go back
 
@@ -100,11 +121,21 @@ struct BoatMemory
         {
             aboard = boat;
             since = now;
-            fromX = x;
-            fromZ = z;
+            fromX = stillX = x;
+            fromZ = stillZ = z;
+            stillSince = now;
+        }
+        const float dx = x - stillX, dz = z - stillZ;
+        if (dx * dx + dz * dz >= kIdleMetres * kIdleMetres)
+        {
+            stillX = x;
+            stillZ = z;
+            stillSince = now;
         }
         return now - since;
     }
+    // Seconds the boat has been in one place.
+    double idle(double now) const { return now - stillSince; }
     void walk() { aboard = 0xFFFFFFFFu; }
     void leave(unsigned int boat, double now, float x, float z)
     {
@@ -114,10 +145,11 @@ struct BoatMemory
             landed = now + kLandedTime;
         walk();
     }
-    bool justLeft(unsigned int boat, double now) const
+    bool justLeft(unsigned int boat, double now, bool cut = false) const
     {
         const std::map<unsigned int, double>::const_iterator it = left.find(boat);
-        return it != left.end() && holds(it->second, now);
+        return it != left.end() && holds(it->second, now)
+               && (!cut || it->second - now > kLandedTime - kBackTime);
     }
     // It crossed and is ashore.
     bool justLanded(double now) const { return holds(landed, now); }

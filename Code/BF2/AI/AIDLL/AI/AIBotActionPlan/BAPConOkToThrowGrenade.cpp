@@ -19,6 +19,7 @@
 
 #include <cmath>
 #include <vector>
+#include "../AIBot/GadgetUse.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -55,6 +56,7 @@ bool BAPConOkToThrowGrenade::evaluate(Bot* bot)
     if (!target)
         return false;
     const double now = bapinline::gameTime();
+    const float friendly = gadget::friendlyRadius(weapon);   // [CHOSEN, not recovered] 7 m in retail
     if (now - main->getTimeOfLastFailedStaticAttack() < 10.0 && self->isOfType(ITSoldier))
         return false;
 
@@ -71,7 +73,7 @@ bool BAPConOkToThrowGrenade::evaluate(Bot* bot)
         if (info && info->isOfType(ITSoldier)
             && std::fabs(info->getPosition().y - m_targetPoint->m_value.y) < 2.5f) {
             const Vec3 d = bapinline::sub(m_targetPoint->m_value, info->getPosition());
-            if (d.x * d.x + d.y * d.y + d.z * d.z < 49.0f)
+            if (d.x * d.x + d.y * d.y + d.z * d.z < friendly * friendly)
                 return false;
         }
     }

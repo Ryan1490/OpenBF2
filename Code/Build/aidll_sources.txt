@@ -33,6 +33,7 @@ AI/AIDLL/AI/AIBot/SensingAgentNullPattern.cpp
 AI/AIDLL/AI/AIBot/SensingAgentSoldierPattern.cpp
 AI/AIDLL/AI/AIBot/SensingAgentTurretPattern.cpp
 AI/AIDLL/AI/AIBot/CommunicationAgent.cpp
+AI/AIDLL/AI/AIBot/GadgetUse.cpp
 AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp
 AI/AIDLL/AI/AIPlanInterpreter/BAPContext.cpp
 AI/AIDLL/AI/AIPlanInterpreter/PrettyPrinter.cpp

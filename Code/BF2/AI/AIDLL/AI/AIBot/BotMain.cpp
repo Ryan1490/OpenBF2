@@ -40,6 +40,7 @@ namespace obf2diag { bool wantsBehaviour() noexcept; void observeBehaviour(int p
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../../IO/Input/PlayerInput.h"
 #include "AutoControllerLog.h"                     // [CHOSEN] AIX autoController diagnostics
+#include "GadgetUse.h"                             // [CHOSEN, not recovered]
 #include "../../../AIInterface/BFKnowledge/BFGame.h"   // [CHOSEN] AIX reportEnemiesToTeam
 #include "../AIKnowledge/IPIUnit.h"
 #include "../Main/IBotManager.h"
@@ -1138,6 +1139,33 @@ int BotMain::decisionMaking(const double& slice)
     // replaces the active one (the old one is owned back by the bot, deleted, and the controls
     // reset); no plan marks the plan invalid. The refreshed behaviours go to the back of their
     // queue group (BotBehaviour +5).
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Weapons say what bots use them for.
+    // A plan of our own runs instead of the chosen behaviour's, for a limited time.
+    const gadget::Step step = gadget::decide(this, m_planInvalid ? 0 : m_activePlan);
+    if (step == gadget::StepEnd)
+        m_planInvalid = true;
+    if (step == gadget::StepKeep || step == gadget::StepNew)
+    {
+        if (step == gadget::StepNew)
+        {
+            if (m_activePlan)
+            {
+                m_activePlan->mpOwner = this;
+                delete m_activePlan;
+                m_activePlan = 0;
+            }
+            m_sensingAgent->setOverride(false);
+            resetAllControls(true, true, true);
+            m_activePlan = gadget::build(this);
+        }
+        m_planInvalid = m_activePlan == 0;
+        m_hasDefaultPlan = false;
+        if (m_activePlan)
+            m_activePlan->mpOwner = this;
+        for (std::list<int>::iterator it = refreshed.begin(); it != refreshed.end(); ++it)
+            m_behaviourQueues[m_behaviours[*it]->getQueueGroup()].push_back(static_cast<unsigned short>(*it));
+        return count;
+    }
     UrgencyGenerator* const merger = m_urgencyMerger;
     if (m_planInvalid || merger->hasChanged(this, 0.87f, 1.15f))
         merger->updateActiveUrgency(this);

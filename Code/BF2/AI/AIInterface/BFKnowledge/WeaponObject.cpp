@@ -330,6 +330,7 @@ float WeaponObject::getOptimalRangePercentage() const{ return m_template->m_opti
 SoldierPose WeaponObject::getFiringPose() const      { return m_template->m_firingPose; }
 float WeaponObject::getAllowedDeviation() const      { return m_template->m_allowedDeviation; }
 float WeaponObject::getBombingAltitude() const       { return m_template->m_bombingAltitude; }   // [CHOSEN] AIX
+const WeaponUse& WeaponObject::getUse() const        { return m_template->m_use; }   // [CHOSEN]
 bool WeaponObject::getFiresThroughTransparent() const{ return m_template->m_firesThroughTransparent; }
 const int* WeaponObject::getStrengths() const        { return m_template->m_strengths; }
 int WeaponObject::getStrength(int index) const       { return m_template->m_strengths[index]; }
@@ -346,7 +347,7 @@ int WeaponObject::getMaxAmmo() const                 { return m_template->m_maxA
 int WeaponObject::getMaxAmmoInMag() const            { return m_template->m_maxAmmoInMag; }
 bool WeaponObject::hasAutoReload() const             { return m_weaponObject->getAutoReload(); }
 float WeaponObject::getReloadTime() const            { return m_weaponObject->getReloadTime(); }
-int WeaponObject::getWeaponType() const              { return m_template->m_weaponType; }
+int WeaponObject::getWeaponType() const              { return m_template->m_use.engineType(m_template->m_weaponType); }
 int WeaponObject::getWeaponGuidingSystem() const     { return m_template->m_weaponGuidingSystem; }
 void WeaponObject::setTimeOfFiring(double time)      { m_timeOfFiring = time; }
 double WeaponObject::getTimeOfFiring() const         { return m_timeOfFiring; }

@@ -178,16 +178,24 @@ float BBChangeLandingCraft::calculateUrgency(Bot* bot, bool evaluate, float)
         canDisembark = !physical->isInWater() || physical->isTouchingTerrain(contact);
     }
     // [CHOSEN, not recovered] docs/retail-fixes.md: Bots use boats to cross water. One that just boarded
-    // is not sent off again because the boat still touches the shore.
+    // is not sent off again because the boat still touches the shore, and none is put on an islet.
     water::BoatMemory& boatMemory = water::boatMemory(bot->getBotId());
     const double boatNow = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     const bool boat = !air && water::isBoat(primary);
     const Vec3& boatAt = primary->getPosition();
     const double aboardFor = boat ? boatMemory.sit(primary->getHandle(), boatNow, boatAt.x, boatAt.z) : 0.0;
-    if (boat && aboardFor < water::kDepartureTime && canDisembark
-        && !boatMemory.justLeft(primary->getHandle(), boatNow)      // it is already getting out
-        && !bot->isBotStuck() && water::crossingAhead(bot, position).needed())
-        canDisembark = false;
+    if (boat && canDisembark && !boatMemory.justLeft(primary->getHandle(), boatNow, true)   // it is already getting out
+        && !bot->isBotStuck())
+    {
+        // The hull may lie on deep water's polygon: ask for the ground the bot would step on.
+        const IPIMobile* const hull = primary->getMobile();
+        const Vec3 ashore = hull && hull->getLastValidInfantryPos().polygon != 0xFFFFFFFFu
+                                ? hull->getLastValidInfantryPos().position : position;
+        const float ax = ashore.x - position.x, az = ashore.z - position.z;
+        if (water::staysForCrossing(water::crossingAhead(bot, ax * ax + az * az < 16.0f ? ashore : position),
+                                    aboardFor, boatMemory.idle(boatNow)))
+            canDisembark = false;
+    }
     if (canDisembark)
     {
         IPIMobile* mobile = primary->getMobile();

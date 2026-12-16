@@ -4,6 +4,7 @@
 
 #include <sstream>
 
+#include "../../AIDLL/AI/AIBot/AutoControllerLog.h"       // [CHOSEN, not recovered]
 #include "../../AIDLL/AI/AIUtils/checkPointer.h"
 #include "../../AIDLL/AI/Main/CommonSingletonServer.h"
 #include "../../../Core/ClassManager.h"
@@ -709,6 +710,57 @@ BF2_AI_WEAPON_FIELD(allowedDeviation, float, m_allowedDeviation)
 BF2_AI_WEAPON_FIELD(bombingAltitude, float, m_bombingAltitude)   // [CHOSEN, not recovered] AIX
 BF2_AI_WEAPON_FIELD(firesThroughTransparent, bool, m_firesThroughTransparent)
 #undef BF2_AI_WEAPON_FIELD
+
+// [CHOSEN, not recovered] docs/retail-fixes.md: Weapons say what bots use them for.
+#define BF2_AI_WEAPON_USE(group, T, member)                                                        \
+    namespace { void BF2_CC_CAT(BF2_CC_CAT(consoleWeaponUse_, group), member)(T value)             \
+        { getActiveWeaponTemplate()->m_use.group.member = value; } }                               \
+    BF2_CONSOLE_PROPERTY_FN_NAMED(#group "." #member, T, getActiveWeaponTemplate() != 0,           \
+        getActiveWeaponTemplate()->m_use.group.member,                                             \
+        BF2_CC_CAT(BF2_CC_CAT(consoleWeaponUse_, group), member), kKitTemplateConsoleTag)
+namespace {
+std::string consoleWeaponType()
+{
+    return weaponRoleName(getActiveWeaponTemplate()->m_use.role);
+}
+void consoleWeaponSetType(std::string name)
+{
+    const WeaponRole role = weaponRoleFromName(name);
+    if (role == WRUndeclared)
+        autoControllerAiLog("weapon: weaponTemplate.weaponType %s is unknown, ignored", name.c_str());
+    else
+        getActiveWeaponTemplate()->m_use.role = role;
+}
+}
+BF2_CONSOLE_PROPERTY_FN(weaponType, std::string, getActiveWeaponTemplate() != 0, consoleWeaponType(),
+    consoleWeaponSetType, kKitTemplateConsoleTag)
+BF2_AI_WEAPON_USE(grenade, float, delay)
+BF2_AI_WEAPON_USE(grenade, float, squadDelay)
+BF2_AI_WEAPON_USE(grenade, float, targetDelay)
+BF2_AI_WEAPON_USE(grenade, float, friendlyRadius)
+BF2_AI_WEAPON_USE(grenade, int, minEnemies)
+BF2_AI_WEAPON_USE(grenade, int, keep)
+BF2_AI_WEAPON_USE(grenade, bool, onlyHidden)
+BF2_AI_WEAPON_USE(smoke, float, revive)
+BF2_AI_WEAPON_USE(smoke, float, cross)
+BF2_AI_WEAPON_USE(smoke, float, flag)
+BF2_AI_WEAPON_USE(smoke, float, retreat)
+BF2_AI_WEAPON_USE(smoke, float, squadDelay)
+BF2_AI_WEAPON_USE(smoke, float, waitTime)
+BF2_AI_WEAPON_USE(antiTank, bool, moveAfterShot)
+BF2_AI_WEAPON_USE(antiTank, bool, flank)
+BF2_AI_WEAPON_USE(antiTank, int, maxShooters)
+BF2_AI_WEAPON_USE(revive, float, radius)
+BF2_AI_WEAPON_USE(revive, int, maxEnemies)
+BF2_AI_WEAPON_USE(heal, float, below)
+BF2_AI_WEAPON_USE(heal, float, radius)
+BF2_AI_WEAPON_USE(ammo, float, below)
+BF2_AI_WEAPON_USE(ammo, float, radius)
+BF2_AI_WEAPON_USE(sniper, bool, overwatch)
+BF2_AI_WEAPON_USE(sniper, bool, priority)
+BF2_AI_WEAPON_USE(sniper, int, shotsBeforeMove)
+BF2_AI_WEAPON_USE(sniper, float, moveDistance)
+#undef BF2_AI_WEAPON_USE
 
 BF2_CONSOLE_OBJECT("kitTemplate", 2, 0)
 BF2_CONSOLE_METHOD_2_RET_ACTIVE(create, consoleKitTemplateCreate, std::string,

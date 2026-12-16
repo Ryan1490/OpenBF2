@@ -51,6 +51,7 @@
 #include <cmath>
 #include <vector>
 #include "../AIBot/AutoControllerLog.h"   // [CHOSEN] AIX diagnostics
+#include "../AIBot/GadgetUse.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -526,6 +527,13 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
                 weaponScores[i] = static_cast<float>(weapon->getStrength(targetPhysical->getStrengthType()));
             else
                 weaponScores[i] = 0.0f;
+            // [CHOSEN, not recovered] docs/retail-fixes.md: Weapons say what bots use them for.
+            // The target is worth what the bot's gun does to it; chooseWeapon picks the grenade.
+            if (equipment->isOfType(ITSoldier) && weapon->getUse().role == WRGrenade)
+                weaponScores[i] = weaponScores[i] * 0.01f;
+            else if (equipment->isOfType(ITSoldier) && weaponScores[i] > 0.0f
+                     && weapon->getUse().role == WRAntiTank && gadget::holds(bot, weapon, info, object))
+                weaponScores[i] = 0.0f;
             if (i == armament->getActiveWeapon())
                 weaponScores[i] = weaponScores[i] * 1.03f;
             if (weaponScores[i] > bestWeaponScore)
@@ -734,6 +742,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
         if (strengthSum <= static_cast<float>(static_cast<BotMain*>(bot)->getHarmlessThrsh()))
             score = score * 0.33f;
         score = score * autoControllerTargetFactor(info, side);   // [CHOSEN] AIX, BF2142 0x10074ef0
+        score = score * gadget::targetFactor(bestWeaponInfo, info);   // [CHOSEN, not recovered]
         if (!info->getUnit())
             continue;
         if (currentTarget == it->first)
@@ -778,6 +787,24 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
         const int weapon = chooseWeapon(bot, targets[bot->getBotId()], bestDistance);
         if (weapon != -1)
             m_unknown24[bot->getBotId()] = weapon;
+        else if (equipment->isOfType(ITSoldier))
+        {
+            // [CHOSEN, not recovered] docs/retail-fixes.md: Weapons say what bots use them for.
+            // Nothing but a weapon the bot must not use now: no target.
+            WeaponInfo* const only = WeaponInfoManager::m_instance->getInformation(
+                armament->getWeapon(m_unknown24[bot->getBotId()]));
+            const unsigned int handle = targets[bot->getBotId()];
+            Information* const target = informationManager->getInformation(handle);
+            if (only && target && (only->getUse().role == WRGrenade
+                                   || gadget::holds(bot, only, target, bot->getSensedObjectFromHandle(handle))))
+            {
+                m_targetChanged[bot->getBotId()] = true;
+                pattern->unInit(bot);
+                m_urgency[bot->getBotId()] = 0.0f;
+                targets[bot->getBotId()] = static_cast<unsigned int>(-1);
+                return 0.0f;
+            }
+        }
         initializeGenerator(static_cast<BotMain*>(bot), m_unknown24[bot->getBotId()], false, false);
 
         if (bot->isOrderedBehaviour(m_index) && bot->isTakingOrders() && bot->getOrderList(m_index)->empty())
@@ -1036,6 +1063,9 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
         float score = static_cast<float>(weapon->getStrength(targetPhysical->getStrengthType()));
         if (score == 0.0f)
             continue;
+        const WeaponRole role = ownIsSoldier ? weapon->getUse().role : WRUndeclared;   // [CHOSEN, not recovered]
+        if (role != WRUndeclared && gadget::holds(bot, weapon, targetInfo, sensed))
+            continue;
         if (ownIsSoldier && targetIsSoldier && score != 0.0f && 3.0f > distance && closeQuarters)
             meleeAttack = true;
 
@@ -1058,7 +1088,8 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
         }
 
         if ((ownIsSoldier || splash) && targetInfo->isOfType(ITSoldier)
-            && weapon->getWeaponGuidanceType() == 0 && weapon->getExplosionRadius() != 0.0f)
+            && weapon->getWeaponGuidanceType() == 0 && weapon->getExplosionRadius() != 0.0f
+            && role != WRAntiTank)   // [CHOSEN, not recovered]
         {
             // 0x20ABCC: splash damage, unless the bot or the target is at the flag the bot goes for.
             bool goingForFlag = static_cast<BotMain*>(bot)->getIsGoingForFlag();   // -0x1D9
@@ -1134,7 +1165,7 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
                     maxRange = 1.0f + maxRange;
                 }
                 bool aboveTarget = false;   // -0x208
-                if (bot->getSpawnKit() != 1 && !weapon->getIsThrown() && heightDifference > 30.0f)
+                if (!gadget::sniper(bot, weapon) && !weapon->getIsThrown() && heightDifference > 30.0f)   // [CHOSEN]
                     aboveTarget = true;
                 aboveTarget = aboveTarget || splash;
                 double seenWindow = 10.0;
@@ -1165,6 +1196,10 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
                 }
             }
         }
+
+        // [CHOSEN, not recovered] without the static attack the fire plan makes none of its grenade checks.
+        if (role == WRGrenade && weapon->getUse().grenade.onlyHidden && !staticAttack)
+            continue;
 
         // 0x20A9E1: an empty magazine that reloads slowly is nearly worthless.
         IWeapon* const iweapon = weapon->getWeapon();
@@ -1207,6 +1242,8 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
     }
     if (acLog)
         autoControllerAiLog("  chosen %d (%.2f)", bestWeapon, bestScore);
+    if (bestWeapon != -1 && ownIsSoldier)   // [CHOSEN, not recovered]
+        gadget::chose(bot, WeaponInfoManager::m_instance->getInformation(weapons[bestWeapon]), targetInfo, sensed);
     return bestWeapon;
 }
 

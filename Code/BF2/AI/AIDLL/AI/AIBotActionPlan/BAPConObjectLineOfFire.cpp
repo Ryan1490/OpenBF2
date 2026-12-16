@@ -19,6 +19,7 @@
 
 #include <cmath>
 #include <vector>
+#include "../AIBot/GadgetUse.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -124,7 +125,7 @@ bool BAPConObjectLineOfFire::hasFriendlySoldiersInLineOfFire(Bot* bot, Informati
         const Vec3 perp = bapinline::vec3(rel.x - dir.x * along, rel.y - along * dir.y, rel.z - dir.z * along);
         const float allowed = (along / 50.0f) * (allowedDistanceFar - allowedDistanceShort) + allowedDistanceShort;
         float limit = allowed;
-        if (weapon->getWeaponZoom() != 0x40 && bot->getSpawnKit() == 1) {
+        if (weapon->getWeaponZoom() != 0x40 && gadget::sniper(bot, weapon)) {   // [CHOSEN]
             limit = allowedDistanceShort;
             if (weapon->getMaxRange() <= 100.0f)
                 limit = allowed;

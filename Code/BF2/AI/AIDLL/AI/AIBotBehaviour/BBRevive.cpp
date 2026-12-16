@@ -36,6 +36,7 @@
 #include <cmath>
 #include <list>
 #include <vector>
+#include "../AIBot/GadgetUse.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -121,7 +122,7 @@ float BBRevive::calculateUrgency(Bot* bot, bool update, float modifier)
     // 0x21BC15: the inlined resize(0) (erase when non-empty, _M_fill_insert of 0 elements else).
     m_friendlyUnits.resize(0);
     static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)
-        ->getFriendlyUnits(m_friendlyUnits, position, bot, 40.0f);          // slot +0x08, rodata 0x49CFD4
+        ->getFriendlyUnits(m_friendlyUnits, position, bot, gadget::reviveRadius(self));   // [CHOSEN] 40 m in retail; slot +0x08, rodata 0x49CFD4
     if (m_friendlyUnits.empty())
     {
         m_targetChanged[bot->getBotId()] = m_urgency[bot->getBotId()] != 0.0f;
@@ -181,6 +182,8 @@ float BBRevive::calculateUrgency(Bot* bot, bool update, float modifier)
             continue;
         const float timeLeft = physical->getManDownTimeLeft();              // IPIPhysical +0x54
         if (0.001f > timeLeft)                                              // rodata 0x49CC94
+            continue;
+        if (gadget::reviveWaits(bot, self, unit))                           // [CHOSEN, not recovered]
             continue;
 
         Vec3 offset;

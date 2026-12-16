@@ -32,6 +32,7 @@
 #include "../../../../Math/Mat4.h"
 
 #include <cmath>
+#include "../AIBot/GadgetUse.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -120,6 +121,7 @@ void AICollisionHandler::handleProjectileFire(const Vec3& from, world::IObject* 
         return;
     if (weapon->getExplosionRadius() > 0.0f && weapon->getWeaponGuidanceType() == 0)
         bot->setTimeOfLastGrenadeThrown(bfTimer()->getGameTime());                  // +0xF4
+    gadget::fired(bot, weapon);   // [CHOSEN, not recovered]
 
     unsigned int target = bot->getFiringTarget();                                   // +0x80
     Information* targetInfo = informationManager->getInformation(target);

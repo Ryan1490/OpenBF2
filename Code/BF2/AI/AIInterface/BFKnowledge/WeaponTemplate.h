@@ -7,6 +7,7 @@
 #define AI_AIINTERFACE_BFKNOWLEDGE_WEAPONTEMPLATE_H
 
 #include "SoldierPose.h"
+#include "WeaponUse.h"                          // [CHOSEN, not recovered]
 
 #include "../../../IO/Input/Input.h"            // io::PlayerInputMap
 
@@ -101,6 +102,7 @@ public:
     /* +0x64 */ float m_replenishRadius;                // init; not initialised
     /* +0x68 */ WeaponGuidingSystem m_weaponGuidingSystem;  // init; ctor 0
     float m_bombingAltitude;   // [CHOSEN, not recovered] AIX weaponTemplate.bombingAltitude; < 0 = not set
+    WeaponUse m_use;           // [CHOSEN, not recovered] weaponTemplate.weaponType and its settings
 };
 
 } // namespace ai

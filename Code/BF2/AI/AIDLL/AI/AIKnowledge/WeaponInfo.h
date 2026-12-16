@@ -50,6 +50,7 @@ public:
     SoldierPose getFiringPose() const;
     float getAllowedDeviation() const;
     float getBombingAltitude() const;   // [CHOSEN, not recovered] AIX
+    const WeaponUse& getUse() const;    // [CHOSEN, not recovered]
     float getExplosionRadius();
     const int* getStrengths() const;
     int getStrength(int index) const;

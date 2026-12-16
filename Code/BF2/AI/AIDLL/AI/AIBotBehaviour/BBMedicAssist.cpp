@@ -242,11 +242,14 @@ float BBMedicAssist::calculateUrgency(Bot* bot, bool recalculate, float urgencyS
     // The bot's own healing/repair weapons (WeaponInfo::getWeaponType 1): per strength type the
     // strongest one, its index and its max range.
     std::vector<unsigned int> weapons = armament->getWeapons();
+    WeaponUse use;   // [CHOSEN, not recovered] docs/retail-fixes.md: Weapons say what bots use them for.
     for (unsigned int w = 0; w < weapons.size(); ++w)
     {
         WeaponInfo* weapon = WeaponInfoManager::m_instance->getInformation(weapons[w]);
         if (!weapon || weapon->getWeaponType() != 1)
             continue;
+        if (weapon->getUse().role != WRUndeclared)
+            use = weapon->getUse();
         for (int i = 0; i < nStrengths; ++i)
         {
             if (weapon->getStrength(i) > m_bestWeaponStrength[i])
@@ -267,7 +270,7 @@ float BBMedicAssist::calculateUrgency(Bot* bot, bool recalculate, float urgencyS
     m_friendlies.resize(orderedCount);
     // IAIInformationEnvironment slot +0x0C: getFriendlyAndNeutralUnits(out, position, bot, 75.0f).
     static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)
-        ->getFriendlyAndNeutralUnits(m_friendlies, selfPosition, bot, 75.0f);
+        ->getFriendlyAndNeutralUnits(m_friendlies, selfPosition, bot, use.heal.radius);
 
     unsigned int bestTarget = kNoTarget;   // -0x1BC
     CommunicationAgent* agent = bot->getCommunicationAgent();
@@ -297,7 +300,7 @@ float BBMedicAssist::calculateUrgency(Bot* bot, bool recalculate, float urgencyS
 
     for (std::vector<unsigned int>::iterator it = m_friendlies.begin(); it != m_friendlies.end(); ++it)
     {
-        float healthThreshold = 0.75f;
+        float healthThreshold = use.heal.below;
         bool isHuman = false;
         Information* info = informationManager->getInformation(*it);
         if (!info || !info->getPhysical())
@@ -537,11 +540,14 @@ float BBMedicAssist::calculateGiveAmmoUrgency(Bot* bot, float urgencyScale)
 
     // The bot's own ammo weapons (type 2).
     std::vector<unsigned int> weapons = armament->getWeapons();
+    WeaponUse use;   // [CHOSEN, not recovered] as above
     for (unsigned int w = 0; w < weapons.size(); ++w)
     {
         WeaponInfo* weapon = WeaponInfoManager::m_instance->getInformation(weapons[w]);
         if (!weapon || weapon->getWeaponType() != 2)
             continue;
+        if (weapon->getUse().role != WRUndeclared)
+            use = weapon->getUse();
         for (int i = 0; i < nStrengths; ++i)
         {
             if (weapon->getStrength(i) > m_bestWeaponStrength[i])
@@ -558,7 +564,7 @@ float BBMedicAssist::calculateGiveAmmoUrgency(Bot* bot, float urgencyScale)
     m_friendlies.resize(orderedCount);
     // IAIInformationEnvironment slot +0x08: getFriendlyUnits(out, position, bot, 75.0f).
     static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)
-        ->getFriendlyUnits(m_friendlies, selfPosition, bot, 75.0f);
+        ->getFriendlyUnits(m_friendlies, selfPosition, bot, use.ammo.radius);
 
     const float scoreModifier = 1.0f;   // ELF 0x218340 (-0x198)
     unsigned int bestTarget = kNoTarget;   // -0x1B4
@@ -577,7 +583,7 @@ float BBMedicAssist::calculateGiveAmmoUrgency(Bot* bot, float urgencyScale)
 
     for (std::vector<unsigned int>::iterator it = m_friendlies.begin(); it != m_friendlies.end(); ++it)
     {
-        float ammoThreshold = 0.49f;
+        float ammoThreshold = use.ammo.below;
         Information* info = informationManager->getInformation(*it);
         if (!info || !info->getPhysical())
             continue;
@@ -646,7 +652,7 @@ float BBMedicAssist::calculateGiveAmmoUrgency(Bot* bot, float urgencyScale)
             ammoCalled = communicationAgentGetReceivedMessage(agent, ammoCall, static_cast<AIRadioMessageType>(10),
                                                               occupant);
         if (isHumanInTarget(info, bot->getSide()))
-            ammoThreshold = 0.74f;   // cmovnel of the bit pattern
+            ammoThreshold = std::max(0.74f, use.ammo.below);   // [CHOSEN] max; cmovnel of the bit pattern
 
         if (!(ammoThreshold > ammoRatio && ammoRatio > 0.0f))
         {

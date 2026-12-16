@@ -94,6 +94,7 @@ public:
     virtual IAIObject* getLockedTarget() const;                 // +0x128
     virtual const std::string& getName() const;                 // +0x12C
     virtual float getBombingAltitude() const;   // [CHOSEN, not recovered] AIX
+    virtual const WeaponUse& getUse() const;    // [CHOSEN, not recovered]
 
     // non-virtual
     WeaponGuidingSystem targetSystemToWeaponGuidingSystem(world::TargetSystem system) const;

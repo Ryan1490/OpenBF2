@@ -21,7 +21,7 @@ int choseWeapon(const std::vector<unsigned int>& weapons, int current, float dis
     for (unsigned int i = 0; i < weapons.size(); ++i)
     {
         WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(weapons[i]);
-        if (!weapon)
+        if (!weapon || weapon->getWeaponType() > 4)   // [CHOSEN, not recovered] smoke
             continue;
         if ((weapon->getWeaponType() == 3) != type3)
             continue;
@@ -65,7 +65,7 @@ int choseWeaponDistanceIndependent(int current, int strengthType, const std::vec
     for (int i = 0; i < static_cast<int>(weapons.size()); ++i)
     {
         WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(weapons[i]);
-        if (!weapon)
+        if (!weapon || weapon->getWeaponType() > 4)   // [CHOSEN, not recovered] smoke
             continue;
         if (!(allowed & 4) && weapon->getWeaponType() == 1)
             continue;
@@ -93,7 +93,7 @@ int soldier_choseThrownWeapon(const std::vector<unsigned int>& weapons, int, flo
     for (unsigned int i = 0; i < weapons.size(); ++i)
     {
         WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(weapons[i]);
-        if (weapon && weapon->getIsThrown() && weapon->getAmmo() != 0 && weapon->getStrength(strengthType) > 0
+        if (weapon && weapon->getWeaponType() <= 4 && weapon->getIsThrown() && weapon->getAmmo() != 0 && weapon->getStrength(strengthType) > 0
             && !(weapon->getMinRange() > distance))
             return i;
     }
