@@ -2,6 +2,7 @@
 // Source placement is [INFERRED].
 
 #include "ArmorGLCompTemplate.h"
+#include "ArmorProjectile.h"
 
 #include "../../../Core/Ids.h"
 #include "../../../Core/Debug.h"
@@ -79,6 +80,7 @@ ArmorGLCompTemplate::ArmorGLCompTemplate()
 // Null values are allowed; member containers tear down afterward.
 ArmorGLCompTemplate::~ArmorGLCompTemplate()
 {
+    projectile_armor::registry().models.erase(this); // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h.
     for (std::map<int, DamageEffects*>::iterator it = m_damageEffects.begin();
          it != m_damageEffects.end(); ++it)
     {

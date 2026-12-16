@@ -6,6 +6,7 @@
 #include <cfloat>
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <map>
 
 #include "GameLogicDamage.h"
@@ -20,6 +21,8 @@
 #include "../Objects/Game/TriggerManager.h"
 #include "../Objects/Game/DestroyableWindowsBundle.h"
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
+#include "../Objects/GameLogicComp/ArmorProjectile.h"
+#include "../Objects/Game/StickyProjectileManager.h"
 #include "../Objects/Projectiles/GenericProjectile.h"
 #include "../Objects/Fx/PersistentExplosionEffectManager.h"
 #include "../Python/PythonHost.h"
@@ -912,6 +915,63 @@ bool GameLogicExplosion::serverHandleExplosion(
         }
     }
 
+    // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h.
+    // The grid query above returns roots only, so a projectile stuck to a vehicle or a static
+    // (a child of its host) was never examined. Only projectiles with their own armor qualify:
+    // findArmor on one without would walk up to the host's armor and damage the host twice.
+    if (material != -1 && stickyProjectileManager)
+    {
+        const std::set<GenericProjectile*>& stuck = stickyProjectileManager->getAllStickyProjectiles();
+        for (std::set<GenericProjectile*>::const_iterator it = stuck.begin(); it != stuck.end(); ++it)
+        {
+            IObject* const object = *it;
+            if (!object || !object->getParent() || object == sourceProjectile
+                || object->getObjectInDestroyList()
+                || !object_detail::LayoutAccess::armorComponent(object)
+                || !isObjectWithinCone(object, sourceProjectile))
+                continue;
+            const Vec3 objectPosition = object->getAbsolutePosition();
+            float visibility = 1.0f;
+            serverHandleExplosionOnObject(object, position, objectPosition, objectPosition,
+                                          1.0f / radius, radius, material, damage, player,
+                                          ignoredArmor, team, weapon, vehicle, sourceProjectile,
+                                          yMod, visibility);
+        }
+    }
+
+    // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h (blastReaches).
+    // A template with createNotInGrid (every AIX bomb and missile) is never in the grid query
+    // above, so a blast could not reach it, flying or laid. Each armored projectile without a
+    // parent that the query did not return is examined here; stuck children were handled just
+    // above. Damage only, like the stuck pass: no push, no line test.
+    if (material != -1 && !projectile_armor::targets().empty())
+    {
+        // Copied: the set changes when a projectile is created or destroyed.
+        const std::vector<IObject*> live(projectile_armor::targets().begin(),
+                                         projectile_armor::targets().end());
+        for (std::vector<IObject*>::const_iterator it = live.begin(); it != live.end(); ++it)
+        {
+            IObject* const object = *it;
+            if (!object || object->getParent() || object == sourceProjectile
+                || object->getObjectInDestroyList()
+                || (object_detail::LayoutAccess::flags(object) & 1u)
+                || !object_detail::LayoutAccess::armorComponent(object)
+                || std::find(objects.begin(), objects.end(), object) != objects.end())
+                continue;
+            const Vec3 objectPosition = object->getAbsolutePosition();
+            if (!projectile_armor::blastReaches(objectPosition.x - position.x,
+                                                objectPosition.y - position.y,
+                                                objectPosition.z - position.z, radius)
+                || !isObjectWithinCone(object, sourceProjectile))
+                continue;
+            float visibility = 1.0f;
+            serverHandleExplosionOnObject(object, position, objectPosition, objectPosition,
+                                          1.0f / radius, radius, material, damage, player,
+                                          ignoredArmor, team, weapon, vehicle, sourceProjectile,
+                                          yMod, visibility);
+        }
+    }
+
     GenericProjectile* const projectile = projectileFromObject(sourceProjectile);
     for (std::vector<IObject*>::iterator it = soldiers.begin(); it != soldiers.end(); ++it)
     {
@@ -972,6 +1032,7 @@ void GameLogicExplosion::serverUpdateExplosionDamage()
     // Flip, and drain what the other side filled.
     const int buffer = m_currentExplosion ? 1 : 0;
     m_currentExplosion = m_currentExplosion ? 0 : 1;
+    projectile_armor::ExplosionScope blast;   // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h.
 
     const std::size_t count = m_explosionObject[buffer].size();
     for (std::size_t i = 0; i < count; ++i)

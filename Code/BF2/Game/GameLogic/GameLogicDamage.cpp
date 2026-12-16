@@ -22,6 +22,10 @@
 #include "../Objects/ObjectLayoutAccess.h"                // +0x3C armor
 #include "../Objects/Game/TargetObject.h"                  // designated-target player id (+0x14C)
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
+#include "../Objects/GameLogicComp/ArmorGLComp.h"
+#include "../Objects/GameLogicComp/ArmorProjectile.h"
+#include "../Objects/GameLogicComp/ProjectileArmorTrace.h"   // [TEMP]
+#include "../../Physics/IPhysicsNode.h"
 #include "../Objects/Projectiles/GenericProjectile.h"      // typed IProjectileObject -> only implementor
 #include "../Python/PythonHost.h"                         // buildArgs, pythonHost()->handleEvent
 #include "../Python/PyRef.h"
@@ -179,6 +183,35 @@ float GameLogicDamage::calcDamage(IObject* object, float damage, int team, bool 
 
 // serverGiveDamage - 0x80DFFF0, 5,396 B. See the header block for the shape; the comments below
 // mark the places where the raw overrode the decompile.
+// [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h.
+// True when a projectile's own rules refuse this hit: in flight it obeys the template's
+// armor.destructibleInFlight / inFlightDamageFrom / friendlyDamageInFlight; at rest nothing extra.
+bool projectile_armor::refusesDamage(IObject* owner, IArmorGLComp* armor, int team, IPlayer* attacker)
+{
+    if (owner->getTemplate()->getClassID() != CID_GenericProjectileTemplate)
+        return false;
+    IProjectileObject* const face =
+        static_cast<IProjectileObject*>(owner->queryInterface(IID_IProjectileObject));
+    if (!face)
+        return false;
+    GenericProjectile* const projectile = static_cast<GenericProjectile*>(face);
+    float speed = 0.0f;
+    bool running = false;
+    if (IPhysicsNode* const node =
+            static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(owner)))
+    {
+        running = node->getEnabled() && !node->getIsSleeping();
+        const Vec3& v = node->getPositionalSpeed();
+        speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    }
+    const bool flying = projectile_armor::inFlight(owner->getParent() != 0, running, speed);
+    const int attackerTeam = attacker ? attacker->getTeam() : team;
+    const bool friendly = attackerTeam > 0 && attackerTeam == projectile->getTeam();
+    const projectile_armor::Policy& policy = projectile_armor::registry().policy(
+        static_cast<ArmorGLComp*>(armor)->getTemplateForSpawner());
+    return !projectile_armor::allowsDamage(policy, flying, projectile_armor::explosionDamage(), friendly);
+}
+
 void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* attacker,
                                        std::list<WeakPtr<IPlayer> >* assistList, IObject* sourceObject,
                                        int team, IObject* weapon, IObject* vehicle, Vec3 position,
@@ -187,7 +220,28 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
 {
     IObject* owner = 0;
     IArmorGLComp* armor = findArmor(object, owner);
+    // [TEMP] [RETIRE-WHEN: projectile-destruction-validated] ProjectileArmorTrace.h
+    if (projectile_armor_trace::on()
+        && (projectile_armor_trace::isProjectile(object) || projectile_armor_trace::isProjectile(owner)
+            || (projectile_armor_trace::isProjectile(sourceObject)
+                && object_detail::LayoutAccess::armorComponent(sourceObject))   // what its blast does
+            || projectile_armor_trace::inBlastWindow(static_cast<unsigned>(WorldPref::getTickCount()))))
+    {
+        projectile_armor_trace::line(
+            "damage   tick=%u target=%s(%p) owner=%s(%p) parent=%s dmg=%.2f hp=%.2f team=%d attacker=%s/%d "
+            "source=%s weapon=%s vehicle=%s material=%d explosion=%d invulnerable=%d destroyed=%d refused=%d",
+            static_cast<unsigned>(WorldPref::getTickCount()), projectile_armor_trace::name(object), object,
+            projectile_armor_trace::name(owner), owner, projectile_armor_trace::name(owner ? owner->getParent() : 0),
+            damage, armor ? armor->getHitPoints() : -1.0f, team, attacker ? attacker->getName().c_str() : "-",
+            attacker ? attacker->getTeam() : -1, projectile_armor_trace::name(sourceObject),
+            projectile_armor_trace::name(weapon), projectile_armor_trace::name(vehicle), material,
+            projectile_armor::explosionDamage() ? 1 : 0, armor && armor->isInvunerable() ? 1 : 0,
+            owner && owner->isObjectDestroyed() ? 1 : 0,
+            owner && armor && projectile_armor::refusesDamage(owner, armor, team, attacker) ? 1 : 0);
+    }
     if (!owner || !armor || armor->isInvunerable() || owner->isObjectDestroyed())   // +0x108, slot 15
+        return;
+    if (projectile_armor::refusesDamage(owner, armor, team, attacker))   // [CHOSEN, not recovered]
         return;
 
     // the team filter and the last-hit record

@@ -44,6 +44,7 @@
 #include "../../../Math/Mat4.h"
 #include "../../../Platform/X87Compat.h"
 #include "../ActiveObjectArithmetic.h"
+#include "ProjectileArmorTrace.h"   // [TEMP]
 #include <cstdio>
 #include <cstdlib>
 #include <float.h>
@@ -564,18 +565,10 @@ void  ArmorGLComp::ClearEffects()                     { m_effects = 0; }        
 // wrap it misbehaves; as shipped.
 bool ArmorGLComp::isInvunerable()
 {
-    IObject* object = m_object;
-    IObject* root   = getRootParent(object);
-    if (object)
-    {
-        if (object->getTemplate()->getClassID() == CID_GenericProjectileTemplate)
-            return true;
-    }
-    else if (root)
-    {
-        if (root->getTemplate()->getClassID() == CID_GenericProjectileTemplate)
-            return true;
-    }
+    // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h.
+    // Retail returned true here for every GenericProjectile (the object, or its root when the
+    // object is null). A projectile that carries armor is now damageable; whether a given hit
+    // counts is decided in GameLogicDamage::serverGiveDamage, which knows the hit's context.
     return m_invulnerableUntilTick > static_cast<unsigned int>(WorldPref::getTickCount());
 }
 
@@ -797,6 +790,12 @@ bool ArmorGLComp::isCloseToGround(Vec3& normal)
 void ArmorGLComp::setUseDestroyedLod(bool useDestroyed, bool fromInit)
 {
     if (m_object->getTemplate()->getClassID() == CID_SoldierTemplate)
+        return;
+    // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h. The wreck state
+    // walks the root tree: for a C4 stuck to a vehicle that root is the vehicle, which would take
+    // the wreck model and collision from its passenger's armor. A projectile has no wreck: it
+    // detonates or is removed. Retail never got here (projectiles were invulnerable).
+    if (m_object->getTemplate()->getClassID() == CID_GenericProjectileTemplate)
         return;
     IObject* root = getRootParent(m_object);
     setUseDestroyedLodRecursive(root, useDestroyed);
@@ -1252,6 +1251,12 @@ void ArmorGLComp::damageCheckPerputrator(IPlayer* player, float amount)
 // only applies below the maximum). Then updateStatus(true) and playEffect.
 void ArmorGLComp::_setHitPoints(float hitPoints)
 {
+    // [TEMP] [RETIRE-WHEN: projectile-destruction-validated] ProjectileArmorTrace.h
+    if (projectile_armor_trace::on() && (projectile_armor_trace::isProjectile(m_object)
+            || projectile_armor_trace::inBlastWindow(static_cast<unsigned>(WorldPref::getTickCount()))))
+        projectile_armor_trace::line("hp       tick=%u owner=%s(%p) parent=%s %.2f -> %.2f",
+            static_cast<unsigned>(WorldPref::getTickCount()), projectile_armor_trace::name(m_object), m_object,
+            projectile_armor_trace::name(m_object->getParent()), m_hitPoints, hitPoints);
     const float current = m_hitPoints;
     m_previousHitPoints = m_hitPoints;
     const float ceiling = ceilf(current);
@@ -1339,7 +1344,9 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
                 return;                                                        // m_sendingMessage stays set
             }
         }
-        getRootParent(m_object)->updateFlags(2048, 0);                         // slot 24
+        // [CHOSEN, not recovered] not for a projectile: the root may be the vehicle it sits on.
+        if (m_object->getTemplate()->getClassID() != CID_GenericProjectileTemplate)
+            getRootParent(m_object)->updateFlags(2048, 0);                     // slot 24
         m_destroyed = true;
         t = m_template;
         m_criticallyDamaged = true;

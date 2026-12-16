@@ -29,6 +29,9 @@
 #include "../ObjectLayoutAccess.h"
 #include "../IObjectTemplate.h"
 #include "../ICameraObject.h"
+#include "../GameLogicComp/ArmorGLComp.h"
+#include "../GameLogicComp/ArmorProjectile.h"
+#include "../GameLogicComp/ProjectileArmorTrace.h"   // [TEMP]
 #include "../IPlayer.h"                              // getPlayer / the projectileOwner seam
 #include "../IWeaponObject.h"
 #include "../Networkables/Networkables.h"
@@ -365,6 +368,7 @@ IBase* createTracerGeometry(IObjectTemplate* erasedTemplate)
 
 GenericProjectile::~GenericProjectile()
 {
+    projectile_armor::targets().erase(this);   // [CHOSEN, not recovered]
     dropWeakBlock(m_interpolationProxyWeak);
     dropWeakBlock(m_localPredictedWeak);
     dropWeakBlock(m_associatedTracerWeak);
@@ -534,6 +538,7 @@ void GenericProjectile::enableCachedObject()
 // untyped non-null callback remains a branch-local stop rather than an ABI guess.
 void GenericProjectile::resetProjectile(bool a2)
 {
+    projectile_armor::targets().erase(this);   // [CHOSEN, not recovered]
     if (m_localPredictedWeak)
     {
         IObject* const target =
@@ -895,6 +900,12 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
 void GenericProjectile::handleMessage(TemplateMessage message, IPlayer* player, bool flag)
 {
     typedef object_detail::LayoutAccess L;
+    // [TEMP] [RETIRE-WHEN: projectile-destruction-validated] ProjectileArmorTrace.h
+    if (projectile_armor_trace::on() && L::armorComponent(this))
+        projectile_armor_trace::line("message  tick=%u owner=%s(%p) parent=%s msg=%d player=%s server=%d",
+            static_cast<unsigned>(WorldPref::getTickCount()), projectile_armor_trace::name(this), this,
+            projectile_armor_trace::name(getParent()), static_cast<int>(message),
+            player ? player->getName().c_str() : "-", gameLogic->isServer() ? 1 : 0);
 
     switch (static_cast<int>(message))
     {
@@ -935,9 +946,22 @@ void GenericProjectile::handleMessage(TemplateMessage message, IPlayer* player, 
                     speed.x * speed.x + speed.y * speed.y + speed.z * speed.z));
                 const bool moving = speedMagnitude > 1.0f;
 #endif
-                if (moving
+                // [CHOSEN, not recovered] docs/retail-fixes.md: Stuck projectiles never played their
+                // terrain effect. A stuck projectile keeps the speed it stuck with while its physics
+                // is off (or it rides a host): never moving, so its impact is not forgotten here.
+                if (moving && node->getEnabled() && !getParent()
                     && m_tick1C8 + 10 < static_cast<int>(WorldPref::getTickCount()))
                 {
+                    // [TEMP] [RETIRE-WHEN: projectile-destruction-validated] ProjectileArmorTrace.h
+                    if (projectile_armor_trace::on() && L::armorComponent(this) && m_dword1C4 != 0)
+                        projectile_armor_trace::line(
+                            "forget   tick=%u owner=%s(%p) parent=%s speed=(%.2f,%.2f,%.2f) physics=%d "
+                            "sleeping=%d hitTick=%d material=%d target=%s",
+                            static_cast<unsigned>(WorldPref::getTickCount()), projectile_armor_trace::name(this),
+                            this, projectile_armor_trace::name(getParent()), speed.x, speed.y, speed.z,
+                            node->getEnabled() ? 1 : 0, node->getIsSleeping() ? 1 : 0, m_tick1C8, m_dword1C4,
+                            projectile_armor_trace::name(m_targetObjectWeak
+                                ? static_cast<WeakPtr<IObject>::Ctrl*>(m_targetObjectWeak)->target : 0));
                     m_dword1C4 = 0;
                     const float* const transform = getAbsoluteTransformation().m;
                     m_vector1CC.x = -transform[8];
@@ -950,6 +974,37 @@ void GenericProjectile::handleMessage(TemplateMessage message, IPlayer* player, 
             }
         }
 
+        // [CHOSEN, not recovered] destructible projectiles, see ArmorProjectile.h.
+        // 24 is the armor's "destroyed". Retail treated it like the 29 timeout: detonate only if
+        // the template has an on-time effect, and only once stopped when detonateAfterProjectileStopped.
+        // Here armor.detonateOnDestroy decides, at once and where the projectile is now; an unarmed
+        // one is a dud. The blast is credited to the last player who hit it.
+        if (static_cast<int>(message) == 24)
+        {
+            ArmorGLComp* const armor = static_cast<ArmorGLComp*>(static_cast<IArmorGLComp*>(
+                object_detail::LayoutAccess::armorComponent(this)));
+            const projectile_armor::Policy& policy = projectile_armor::registry().policy(
+                armor ? armor->getTemplateForSpawner() : 0);
+            const bool armed = m_dword1BC + m_template->m_armingDelayTicks
+                               <= static_cast<int>(WorldPref::getTickCount());
+            if (m_byte181 || !policy.detonateOnDestroy || !armed)
+            {
+                // Posted, not dispatched: the armor sending 24 is still running its updateStatus.
+                objectManager->postMessage(this, static_cast<TemplateMessage>(32), 0.0f);
+                return;
+            }
+            if (gameLogic->isServer() && armor)
+            {
+                if (IPlayer* const by = armor->getLastHitPlayer())
+                {
+                    setPlayer(by);
+                    setTeam(by->getTeam());
+                }
+            }
+            m_vec1D8 = getAbsolutePosition();
+            detonate(false);
+            return;
+        }
         if (!m_template->m_hasOnTimeEffect || m_byte181)
             handleMessage(static_cast<TemplateMessage>(32), player, flag);
         else
@@ -1025,6 +1080,15 @@ bool GenericProjectile::handleCollision(IObject* other,
         m_associatedTracerWeak = 0;
     }
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md: A stuck projectile forgot what it sits on.
+    // Once stuck (attached to a host, or its physics switched off by the sticky component) the
+    // impact recorded when it stuck stays: retail let any later contact - a soldier brushing a C4
+    // on a tank - replace the target, normal and material, so the blast missed its host.
+    IPhysicsNode* const stuckNode =
+        static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(this));
+    const bool keepImpact = getParent() != 0 || (stuckNode && !stuckNode->getEnabled());
+    if (!keepImpact)
+    {
     // Updates the collision material only while dry or when hitting water, preserving the water
     // impact material for an already-submerged projectile.
     Material* const collisionMaterial =
@@ -1064,6 +1128,7 @@ bool GenericProjectile::handleCollision(IObject* other,
     m_vec1D8.y = absolutePosition.y + vecC.y;
     m_vec1D8.z = absolutePosition.z + vecC.z;
     assignObjectWeakBlock(m_targetObjectWeak, other);
+    }
 
     if (grenade_trace::selected(this))
     {
@@ -1101,6 +1166,21 @@ bool GenericProjectile::handleCollision(IObject* other,
 // Networkable presence controls impact/position/destruction handling; it is not a local-player ownership test.
 void GenericProjectile::detonate(bool forced)
 {
+    // [TEMP] [RETIRE-WHEN: projectile-destruction-validated] ProjectileArmorTrace.h
+    if (projectile_armor_trace::on() && object_detail::LayoutAccess::armorComponent(this))
+    {
+        const Vec3& at = getAbsolutePosition();
+        projectile_armor_trace::line(
+            "detonate tick=%u owner=%s(%p) parent=%s forced=%d server=%d player=%s team=%d target=%s "
+            "hitTick=%d material=%d pos=(%.2f,%.2f,%.2f) hitPos=(%.2f,%.2f,%.2f)",
+            static_cast<unsigned>(WorldPref::getTickCount()), projectile_armor_trace::name(this), this,
+            projectile_armor_trace::name(getParent()), forced ? 1 : 0, gameLogic->isServer() ? 1 : 0,
+            getPlayer() ? getPlayer()->getName().c_str() : "-", getTeam(),
+            projectile_armor_trace::name(m_targetObjectWeak
+                ? static_cast<WeakPtr<IObject>::Ctrl*>(m_targetObjectWeak)->target : 0),
+            m_tick1C8, m_dword1C4, at.x, at.y, at.z, m_vec1D8.x, m_vec1D8.y, m_vec1D8.z);
+        projectile_armor_trace::lastBlastTick() = static_cast<unsigned>(WorldPref::getTickCount());
+    }
     // [TEMP] [RETIRE-WHEN: fx-explosion-diagnosed] - the three BF2_FX_TRACE lines, FxTrace.h
     BF2_FX_TRACE("projectile detonate: %s forced=%d networked=%d server=%d tracer=%d",
                  m_template->getName().c_str(), forced ? 1 : 0,
@@ -1240,6 +1320,10 @@ void GenericProjectile::activate()
 
     m_isActive = true;
     setObjectInDestroyList(false);
+    // [CHOSEN, not recovered] an armored projectile becomes a target of the extra collision pass,
+    // on the client too: its physics shows the hit, the server decides the damage.
+    if (object_detail::LayoutAccess::armorComponent(this))
+        projectile_armor::targets().insert(this);
     m_playedImpactEffectAtTick = 0;              // the impact-effect throttle, cleared on launch
 
     unsigned int setFlags = 0;
