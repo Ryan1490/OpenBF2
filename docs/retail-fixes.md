@@ -2384,3 +2384,23 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Server decides the damage; the client records the same impact.
 - **Retail clients:** Nothing new on the wire.
 - **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
+
+### A bouncing grenade sinks where it ricochets
+
+- **Retail:** `DefaultRicochetComp::ricochet` puts the projectile's origin on the contact point
+  (stage 4 commit, BF2.exe `0x0061A562`; dedicated PE `0x005B9A92`). A projectile with bouncing
+  collision (`collision.bouncing 1`) and `physicsType RotationalPoint` gets its contact resolved
+  afterwards by `RotationalPointResponsePhysics::solveImpulse`, which only pushes the origin out by
+  the ray's end depth. Its collision point, `centerOfCollisionOffset` below the origin, therefore
+  ends inside the surface whenever the step went less deep than that offset. From there the next
+  sweep starts below the face, which the ray test rejects, and the projectile falls through the
+  floor. Vanilla grenades have no ricochet component; a mod that gives one to its grenades (AIX:
+  M67, `centerOfCollisionOffset 0/-0.05/0`) sees a grenade come to rest on a static floor, sink
+  3.5 cm into it on a soft contact, then fall through.
+- **OpenBF2:** For a bouncing rotational-point projectile, the position resolved by its response
+  is kept after a successful ricochet. Orientation, speed, lifetime message and damage updates of
+  the component are unchanged; every other projectile keeps the retail behaviour.
+- **Applies to:** Client and server.
+- **Retail clients:** The server replicates projectile positions as before; nothing new on the
+  wire.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
