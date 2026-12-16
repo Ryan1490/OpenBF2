@@ -404,6 +404,11 @@ OpenALSample::OpenALSample(const Vec3* position)
     m_eax.flOcclusionDirectRatio = 1.0f; m_eax.lExclusion = 0;        m_eax.flExclusionLFRatio = 1.0f;
     m_eax.lOutsideVolumeHF = 0;      m_eax.flDopplerFactor = 0.0f;     m_eax.flRolloffFactor = 0.0f;
     m_eax.flRoomRolloffFactor = 0.0f; m_eax.flAirAbsorptionFactor = 1.0f; m_eax.ulFlags = 7;
+    // [CHOSEN, not recovered] Retail sends a per-source Doppler factor of 0, which the shipped
+    // Creative software renderer ignores and OpenAL Soft applies, silencing every Doppler shift.
+    // The EAX default of 1 keeps the shift the global factor asks for (docs/retail-fixes.md,
+    // "Sounds keep their Doppler shift with OpenAL Soft").
+    m_eax.flDopplerFactor = 1.0f;
 }
 
 // nothing of its own - the subclasses give the source back first.
