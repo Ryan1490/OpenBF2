@@ -1106,6 +1106,15 @@ bool GenericProjectile::handleCollision(IObject* other,
         m_associatedTracerWeak = 0;
     }
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md: A stuck projectile forgot what it sits on.
+    // Once stuck (attached to a host, or its physics switched off by the sticky component) the
+    // impact recorded when it stuck stays: retail let any later contact - a soldier brushing a C4
+    // on a tank - replace the target, normal and material, so the blast missed its host.
+    IPhysicsNode* const stuckNode =
+        static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(this));
+    const bool keepImpact = getParent() != 0 || (stuckNode && !stuckNode->getEnabled());
+    if (!keepImpact)
+    {
     // Updates the collision material only while dry or when hitting water, preserving the water
     // impact material for an already-submerged projectile.
     Material* const collisionMaterial =
@@ -1145,6 +1154,7 @@ bool GenericProjectile::handleCollision(IObject* other,
     m_vec1D8.y = absolutePosition.y + vecC.y;
     m_vec1D8.z = absolutePosition.z + vecC.z;
     assignObjectWeakBlock(m_targetObjectWeak, other);
+    }
 
     if (grenade_trace::selected(this))
     {

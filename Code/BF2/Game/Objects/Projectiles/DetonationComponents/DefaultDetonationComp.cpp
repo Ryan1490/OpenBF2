@@ -468,9 +468,14 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
     // without one (docs/retail-fixes.md); such a projectile is never under water.
     const float underWater = node ? node->getUnderWater() : 0.0f;
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Stuck projectiles never played their terrain
+    // effect. Retail accepts the stored impact only within 10 ticks of it, so a C4 or mine that
+    // detonates long after sticking never had one. A stuck projectile (attached to a host, or its
+    // physics switched off by the sticky component) keeps its impact: it has not moved since.
+    const bool stuck = projectile->getParent() != 0 || (node && !node->getEnabled());
     // NaN depth passes the effect gate.
     if (m_template->getUseMMOnEndEffect() &&
-        tick + 10 >= static_cast<unsigned int>(WorldPref::getTickCount()) &&
+        (stuck || tick + 10 >= static_cast<unsigned int>(WorldPref::getTickCount())) &&
         (material->getHasWaterPhysics() || !(underWater > 0.5f)))
     {
         Vec3 impactPosition = position;
