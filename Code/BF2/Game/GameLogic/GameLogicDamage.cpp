@@ -24,6 +24,7 @@
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
 #include "../Objects/GameLogicComp/ArmorGLComp.h"
 #include "../Objects/GameLogicComp/ArmorProjectile.h"
+#include "../Objects/GameLogicComp/ProjectileArmorTrace.h"   // [TEMP]
 #include "../../Physics/IPhysicsNode.h"
 #include "../Objects/Projectiles/GenericProjectile.h"      // typed IProjectileObject -> only implementor
 #include "../Python/PythonHost.h"                         // buildArgs, pythonHost()->handleEvent
@@ -218,6 +219,22 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
 {
     IObject* owner = 0;
     IArmorGLComp* armor = findArmor(object, owner);
+    // [TEMP] [RETIRE-WHEN: projectile-destruction-validated] ProjectileArmorTrace.h
+    if (projectile_armor_trace::on()
+        && (projectile_armor_trace::isProjectile(object) || projectile_armor_trace::isProjectile(owner)))
+    {
+        projectile_armor_trace::line(
+            "damage   tick=%u target=%s(%p) owner=%s(%p) parent=%s dmg=%.2f hp=%.2f team=%d attacker=%s/%d "
+            "source=%s weapon=%s vehicle=%s material=%d explosion=%d invulnerable=%d destroyed=%d refused=%d",
+            static_cast<unsigned>(WorldPref::getTickCount()), projectile_armor_trace::name(object), object,
+            projectile_armor_trace::name(owner), owner, projectile_armor_trace::name(owner ? owner->getParent() : 0),
+            damage, armor ? armor->getHitPoints() : -1.0f, team, attacker ? attacker->getName().c_str() : "-",
+            attacker ? attacker->getTeam() : -1, projectile_armor_trace::name(sourceObject),
+            projectile_armor_trace::name(weapon), projectile_armor_trace::name(vehicle), material,
+            projectile_armor::explosionDamage() ? 1 : 0, armor && armor->isInvunerable() ? 1 : 0,
+            owner && owner->isObjectDestroyed() ? 1 : 0,
+            owner && armor && projectile_armor::refusesDamage(owner, armor, team, attacker) ? 1 : 0);
+    }
     if (!owner || !armor || armor->isInvunerable() || owner->isObjectDestroyed())   // +0x108, slot 15
         return;
     if (projectile_armor::refusesDamage(owner, armor, team, attacker))   // [CHOSEN, not recovered]
