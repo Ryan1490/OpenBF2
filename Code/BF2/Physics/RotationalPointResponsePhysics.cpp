@@ -947,6 +947,9 @@ bool RotationalPointResponsePhysics::grenadeSolve(IPhysicsNode* node)
         const Vec3& n = m_contactNormal;
         const float normalSpeed = dotV(m_contactSpeed, n);
         const bool bounce = normalSpeed < -kBounceSpeed;
+        // Read before handleCollision: a ricochet component sets its own reflected speed there,
+        // which retail then overwrites, as this response does below.
+        const Vec3 surfaceSpeed = subV(node->getPositionalSpeed(), m_contactSpeed);
 
         if (m_grenade.state == GrenadeFlight || normalSpeed < -kEventSpeed)
         {
@@ -963,7 +966,6 @@ bool RotationalPointResponsePhysics::grenadeSolve(IPhysicsNode* node)
         node->setAbsolutePosition(subV(node->getAbsolutePosition(), scaleV(n, m_contactFraction)));
 
         const float friction = meanFriction(m_contactOwnMaterial, m_contactMaterial);
-        const Vec3 surfaceSpeed = subV(node->getPositionalSpeed(), m_contactSpeed);
         const Vec3 normalPart = scaleV(n, normalSpeed);
         Vec3 tangent = subV(m_contactSpeed, normalPart);
         Vec3 relative;
