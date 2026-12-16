@@ -223,7 +223,8 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
     if (projectile_armor_trace::on()
         && (projectile_armor_trace::isProjectile(object) || projectile_armor_trace::isProjectile(owner)
             || (projectile_armor_trace::isProjectile(sourceObject)
-                && object_detail::LayoutAccess::armorComponent(sourceObject))))   // what its blast does
+                && object_detail::LayoutAccess::armorComponent(sourceObject))   // what its blast does
+            || projectile_armor_trace::inBlastWindow(static_cast<unsigned>(WorldPref::getTickCount()))))
     {
         projectile_armor_trace::line(
             "damage   tick=%u target=%s(%p) owner=%s(%p) parent=%s dmg=%.2f hp=%.2f team=%d attacker=%s/%d "
