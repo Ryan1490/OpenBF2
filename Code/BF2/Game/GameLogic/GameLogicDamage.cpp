@@ -34,6 +34,7 @@
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "Player.h"                                       // dice::hfe::getPlayer; the +0x264 stamp
 #include "../GameServer/AutoControllerSeats.h"             // [CHOSEN] AIX autoController seats
+#include "../GameServer/BotFireLog.h"                      // [CHOSEN] bot fire log
 #include "../../AI/AIInterface/AIInstance.h"               // ai::g_aiInstance - the team-kill AI event gate
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../AI/AIDLL/AI/Main/CommonSingletonServer.h"
@@ -241,6 +242,7 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
     }
     if (!owner || !armor || armor->isInvunerable() || owner->isObjectDestroyed())   // +0x108, slot 15
         return;
+    firelog::damage(owner, sourceObject);   // [CHOSEN, not recovered] bot fire log (off by default)
     if (projectile_armor::refusesDamage(owner, armor, team, attacker))   // [CHOSEN, not recovered]
         return;
 

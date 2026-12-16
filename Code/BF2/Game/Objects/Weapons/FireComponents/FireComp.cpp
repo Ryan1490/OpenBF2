@@ -42,6 +42,7 @@
 
 #include "../../../../Core/Debug.h"
 #include "../../../../Core/Ids.h"
+#include "../../../GameServer/BotFireLog.h"   // [CHOSEN, not recovered] bot fire log
 #include "../../../../IO/Stream/IStream.h"
 
 namespace dice {
@@ -1239,6 +1240,9 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
             projectileNode->setPositionalSpeed(velocity);
         }
         projectile->initOnLaunch();
+        // [CHOSEN, not recovered] bot fire log (BF2_FIRE_LOG), off by default.
+        if (firelog::enabled() && gameLogic->isServer())
+            firelog::shot(player, firearm(), object, velocity, firearm()->getDeviation());
 
         IPlayerControlObject* const rootPco = findPlayerControlObject(rootParent);
         if (rootPco)

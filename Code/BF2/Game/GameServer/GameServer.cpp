@@ -136,6 +136,7 @@
 #include "../../Scene/Object/WorldObjTemplPortal/PortalManager.h"  // IPortalManager::update, +0x40
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 #include "AutoControllerSeats.h"                // [CHOSEN, not recovered] AIX autoControllers
+#include "BotFireLog.h"                         // [CHOSEN, not recovered] bot fire log
 #include "../Objects/Game/AutoController.h"   // [CHOSEN] AIX autoControllerLog
 #include "../Objects/Game/PlayerControlObject.h" // enterAsAutoController
 
@@ -1422,6 +1423,7 @@ bool GameServer::unload()
 {
     eventManager->postEvent(ECHud, 3, 0, 0.0f);
     autocontroller::resetSeats();   // [CHOSEN, not recovered] AIX autoControllers
+    firelog::reset();               // [CHOSEN, not recovered] bot fire log
 
     const std::list<world::IPlayer*> players(world::playerManager->getPlayers());
     std::list<world::IPlayer*> aiPlayers;
@@ -2535,6 +2537,7 @@ bool GameServer::update(int steps, float dt)
     if (steps > 0)
         processEnqueuedRadioMessages();
     autocontroller::flushPendingSeats();   // [CHOSEN, not recovered] AIX autoControllers
+    firelog::update();                     // [CHOSEN, not recovered] bot fire log (off by default)
 
     for (int i = 0; i < steps; ++i)
     {

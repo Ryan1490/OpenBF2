@@ -18,6 +18,7 @@ namespace dice {
 namespace hfe {
 
 class IBase;
+namespace world { class IObject; }
 
 namespace ai {
 
@@ -59,6 +60,9 @@ public:
     virtual int  setAutoControllerSiren(IAIPlayer* player, const std::string& sirenTemplate, bool on) = 0;
     // [CHOSEN, not recovered] docs/retail-fixes.md: Smoke hides from bots.
     virtual bool smokeHides(const Vec3& from, const Vec3& to) = 0;
+    // [CHOSEN, not recovered] bot fire log (BF2_FIRE_LOG): the object the bot now fires at, null for
+    // none. Appended last.
+    virtual void setBotFireTarget(IAIPlayer* player, world::IObject* target) = 0;
 };
 
 class BFGameEffector : public IAIGameEffector
@@ -87,6 +91,7 @@ public:
     virtual void autoControllerLog(const std::string& line);
     virtual int  setAutoControllerSiren(IAIPlayer* player, const std::string& sirenTemplate, bool on);
     virtual bool smokeHides(const Vec3& from, const Vec3& to);
+    virtual void setBotFireTarget(IAIPlayer* player, world::IObject* target);
 
 private:
     // [TEMP] [CHOSEN, not recovered] Only the queue fixture defines this friend;

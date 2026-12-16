@@ -1615,6 +1615,23 @@ void BotMain::setFiringTarget(unsigned int handle)
     m_fireCorrection->m_flag84 = false;
     checkPointer(static_cast<IBFCollisionHandler*>(CommonSingletonServer::m_iBFCollisionHandler))
         ->removeBotProjectile(m_botId);                               // slot +0x40
+    // [CHOSEN, not recovered] bot fire log; the projectile defence publishes none while it engages.
+    if (m_acThreatId == 0u)
+        publishFireTarget(handle);
+}
+
+// [CHOSEN, not recovered] bot fire log (BF2_FIRE_LOG): the engine follows the shots fired at it.
+void BotMain::publishFireTarget(unsigned int handle)
+{
+    IAIGameEffector* const effector = static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector);
+    if (!effector || !m_player)
+        return;
+    world::IObject* object = 0;
+    if (handle != static_cast<unsigned int>(-1))
+        if (Information* const target = informationManager->getInformation(handle))
+            if (IAIObject* const ai = target->getAIObject())
+                object = ai->getObject();
+    effector->setBotFireTarget(m_player, object);
 }
 
 // +0x080

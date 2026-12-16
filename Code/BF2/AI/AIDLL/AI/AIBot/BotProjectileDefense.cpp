@@ -77,6 +77,7 @@ void BotMain::releaseAutoControllerProjectileDefense()
         m_playerInput->setInput(static_cast<io::PlayerInputMap>(m_acThreatFireInput), 0.0f);
     autoControllerAiLog("bot %u projectile defence: released threat %08x", m_botId, m_acThreatId);
     m_acThreatId = 0u;
+    publishFireTarget(m_firingTarget);   // [CHOSEN] bot fire log: the plan's target again
     m_acThreatFireInput = -1;
     m_acThreatHasLastDir = false;
 }
@@ -171,6 +172,8 @@ bool BotMain::updateAutoControllerProjectileDefense(Information* equipment, IPIC
     {
         if (m_acThreatFireInput > 0)
             m_playerInput->setInput(static_cast<io::PlayerInputMap>(m_acThreatFireInput), 0.0f);
+        if (m_acThreatId == 0u)
+            publishFireTarget(static_cast<unsigned int>(-1));   // [CHOSEN] bot fire log: projectiles not followed
         m_acThreatId = threat.id;
         m_acThreatSince = now;
         m_acThreatHasLastDir = false;

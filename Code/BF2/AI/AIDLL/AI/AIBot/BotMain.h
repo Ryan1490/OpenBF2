@@ -673,6 +673,8 @@ private:
     // [CHOSEN, not recovered] AIX: projectile defence (BotProjectileDefense.cpp, targetProjectiles).
     bool updateAutoControllerProjectileDefense(Information* equipment, IPIControlInfo* controls, double now);
     void releaseAutoControllerProjectileDefense();
+    // [CHOSEN, not recovered] bot fire log: the object behind the handle goes to the engine (-1: none).
+    void publishFireTarget(unsigned int handle);
     unsigned int m_acThreatId = 0u;          // threat engaged, 0 = none
     int    m_acThreatFireInput = -1;         // the fire input the defence holds
     double m_acThreatSince = 0.0;            // when the threat was taken (reactionTime)
