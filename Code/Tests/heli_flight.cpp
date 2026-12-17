@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] Tests of AixHeliMath.h. Build: cl /EHsc /W4 /std:c++17 heli_flight.cpp
 #include "../BF2/AI/AIDLL/AI/AIUtils/AixHeliMath.h"
+#include "../BF2/AI/AIDLL/AI/AIUtils/AixTransportMath.h"
 #include <cmath>
 #include <cstdio>
 
@@ -80,6 +81,67 @@ int main()
     // Shortest signed angle.
     check(near(angleBetween(0.0f, 0.5f), 0.5f, 0.0001f), "small turn");
     check(near(angleBetween(3.0f, -3.0f), 2.0f * 3.1415927f - 6.0f, 0.0001f), "across pi");
+
+    // Transport dispatcher: one demand per helicopter, a player's request first.
+    {
+        const TransportDemand player = { 7, DemandPlayer, 30.0, 500.0f, 0.0f, 1 };
+        const TransportDemand player2 = { 8, DemandPlayer, 20.0, 600.0f, 0.0f, 1 };
+        const TransportDemand swimmer = { 9, DemandSwimmer, 5.0, 100.0f, 0.0f, 1 };
+        const TransportDemand squad = { 10, DemandSquad, 1.0, 50.0f, 0.0f, 4 };
+        const TransportDemand bigSquad = { 11, DemandSquad, 9.0, 900.0f, 0.0f, 6 };
+        const TransportOffer idle = { 1, 0.0f, 0.0f, 6, true, -1 };
+        std::vector<int> r;
+        std::vector<TransportDemand> d;
+        std::vector<TransportOffer> o(1, idle);
+        d.push_back(squad); d.push_back(player);
+        assignTransport(d, o, r);
+        check(r[0] == 1, "a player before a nearer squad");
+        d.clear(); d.push_back(player); d.push_back(player2);
+        assignTransport(d, o, r);
+        check(r[0] == 1, "two players: the first asked");
+        d.clear(); d.push_back(squad); d.push_back(swimmer);
+        assignTransport(d, o, r);
+        check(r[0] == 1, "a swimmer before a squad");
+        d.clear(); d.push_back(squad); d.push_back(bigSquad);
+        assignTransport(d, o, r);
+        check(r[0] == 1, "the bigger squad first");
+        // Kept, taken over.
+        TransportOffer onSquad = idle; onSquad.current = 10;
+        o.assign(1, onSquad);
+        d.clear(); d.push_back(squad); d.push_back(swimmer);
+        assignTransport(d, o, r);
+        check(r[0] == 0, "keeps its squad when a swimmer appears");
+        d.push_back(player);
+        assignTransport(d, o, r);
+        check(r[0] == 2, "a player takes it over");
+        TransportOffer onPlayer = idle; onPlayer.current = 8;
+        o.assign(1, onPlayer);
+        d.clear(); d.push_back(player); d.push_back(player2);
+        assignTransport(d, o, r);
+        check(r[0] == 1, "on a player: never taken over by another player");
+        // Two helicopters: the player gets the nearer, the squad the other.
+        TransportOffer far = idle; far.key = 2; far.x = 1500.0f;
+        TransportOffer near = idle; near.key = 3; near.x = 450.0f;
+        o.clear(); o.push_back(far); o.push_back(near);
+        d.clear(); d.push_back(bigSquad); d.push_back(player);
+        assignTransport(d, o, r);
+        check(r[1] == 1 && r[0] == 0, "nearest to the player, the other to the squad");
+        // Not free, no seat, out of reach.
+        TransportOffer busy = idle; busy.free = false;
+        TransportOffer full = idle; full.seats = 0;
+        TransportOffer away = idle; away.x = 5000.0f;
+        o.clear(); o.push_back(busy); o.push_back(full); o.push_back(away);
+        d.clear(); d.push_back(player);
+        assignTransport(d, o, r);
+        check(r[0] == -1 && r[1] == -1 && r[2] == -1, "busy, full or out of reach: nothing");
+        // An idle helicopter is preferred to taking one over.
+        TransportOffer onSquadFar = onSquad; onSquadFar.x = 400.0f;
+        TransportOffer idleFar = idle; idleFar.key = 4; idleFar.x = 1500.0f;
+        o.clear(); o.push_back(onSquadFar); o.push_back(idleFar);
+        d.clear(); d.push_back(squad); d.push_back(player);
+        assignTransport(d, o, r);
+        check(r[0] == 0 && r[1] == 1, "an idle one before a take-over");
+    }
 
     if (g_failures == 0)
         std::printf("heli_flight: all tests passed\n");

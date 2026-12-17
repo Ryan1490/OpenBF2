@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "AixHeliMath.h"
+#include "AixTransportMath.h"
 #include "AixAttackRun.h"
 #include "AixSettings.h"
 #include "../AIPlanInterpreter/HeliControl.h"
@@ -45,6 +46,7 @@
 #include "../AIBot/CommunicationAgent.h"
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIBot/SquadMember.h"
+#include "../AIBot/SquadManager.h"
 
 namespace dice { namespace hfe { namespace ai { namespace aixheli {
 
@@ -156,7 +158,10 @@ struct State
     int lzSide = 0;             // 0 undecided, 1 survey from the safe side, 2 survey overhead
     float lastThrottle = 0.0f;  // collective of the last frame
     int pickupId = -1;          // player picked up (MissionPickup)
-    int pickupKind = 0;         // 0 asked for it, 1 swimming, 2 far from his objective
+    int pickupKind = 0;         // DemandKind: 0 a player's request, 1 swimming, 2 a squad (or a bot's request)
+    int pickupDemand = -1;      // the dispatcher's demand key (lot H)
+    SquadCoordinator* pickupSquad = 0;   // a squad picked up as a whole
+    bool dropHere = false;      // a player aboard asked out: only he gets out
     bool pickupZone = false;    // a landing zone found near him (else a hover over the water)
     Vec3 pickupAt, pickupFor;   // the zone; where he was when it was chosen
     double scanAt = 0.0;        // next look for soldiers to pick up
@@ -1011,6 +1016,7 @@ inline void setMission(Bot* bot, Information* heli, State& s, Mission mission, c
     s.lzStage = 0;
     s.lzSide = 0;
     s.parkChosen = false;
+    s.dropHere = false;
     s.stageSince = now();
 }
 
@@ -1112,6 +1118,27 @@ inline unsigned int navmeshIsland(int map, int equipment, const Vec3& point)
     return 0xFFFFFFFFu;
 }
 
+struct ZoneKey
+{
+    int x, z, radius, map, equipment, side;
+    bool operator<(const ZoneKey& o) const
+    {
+        if (x != o.x) return x < o.x;
+        if (z != o.z) return z < o.z;
+        if (radius != o.radius) return radius < o.radius;
+        if (map != o.map) return map < o.map;
+        if (equipment != o.equipment) return equipment < o.equipment;
+        return side < o.side;
+    }
+};
+struct ZoneCell
+{
+    bool usable;
+    float ground;
+    unsigned int island;
+};
+inline std::map<ZoneKey, ZoneCell>& zoneCells() { static std::map<ZoneKey, ZoneCell> m; return m; }
+
 // navMap -2: the navmesh of the AI passengers (none aboard: no navmesh); -1: none; else that map.
 inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, const Vec3& toward, Vec3& zone, int& unsafe, bool loose,
                             int navMap = -2, int navEquipment = 0, int ringCount = 7)
@@ -1137,37 +1164,58 @@ inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, const
         {
             const float angle = 6.2831853f * (static_cast<float>(i) + 0.5f * static_cast<float>(r % 2)) / static_cast<float>(count);
             const float x = goal.x + std::cos(angle) * rings[r], z = goal.z + std::sin(angle) * rings[r];
-            float heights[9];
-            heights[0] = groundAt(x, z);
-            for (int k = 0; k < 8; ++k)
+            // What does not change (flat, dry, on the navmesh or not a roof, inside the combat area):
+            // measured once per spot and kept for the game (lot H5).
+            const ZoneKey key = { static_cast<int>(std::floor(x * 2.0f)), static_cast<int>(std::floor(z * 2.0f)),
+                                  static_cast<int>(radius), navMap, navEquipment, bot->getSide() };
+            std::map<ZoneKey, ZoneCell>::iterator cell = zoneCells().find(key);
+            if (cell == zoneCells().end())
             {
-                const float a = 0.7853982f * static_cast<float>(k);
-                heights[k + 1] = groundAt(x + std::cos(a) * radius, z + std::sin(a) * radius);
+                ZoneCell fresh;
+                fresh.usable = false;
+                fresh.island = 0xFFFFFFFFu;
+                float heights[9];
+                heights[0] = groundAt(x, z);
+                for (int k = 0; k < 8; ++k)
+                {
+                    const float a = 0.7853982f * static_cast<float>(k);
+                    heights[k + 1] = groundAt(x + std::cos(a) * radius, z + std::sin(a) * radius);
+                }
+                fresh.ground = heights[0];
+                do
+                {
+                    if (heights[0] < -9000.0f || !flat(heights, 9, 3.0f))
+                        break;
+                    if (terrain && terrain->getWaterLevel(x, z) > heights[0] - 0.5f)
+                        break;   // water
+                    const Vec3 spot = make(x, heights[0], z);
+                    if (bots)
+                    {
+                        unsigned int polygon = 0, island = 0;
+                        if (!IAIPathfinding::instance->getPolygon(spot, navMap, polygon, island, navEquipment)
+                            || !IAIPathfinding::instance->isValidPosition(navMap, navEquipment, spot, island, true))
+                            break;   // off their navmesh
+                        fresh.island = island;
+                    }
+                    else if (terrain && std::fabs(heights[0] - terrain->getTerrainAltitude(x, z)) > 3.0f)
+                        break;   // a roof or a bridge, not the ground
+                    if (terrain)
+                    {
+                        bool inside = terrain->isInsideCombatAreaAt(bot->getPlayer(), spot);
+                        for (int k = 0; k < 4 && inside; ++k)
+                            inside = terrain->isInsideCombatAreaAt(bot->getPlayer(),
+                                make(x + (k == 0 ? 120.0f : (k == 1 ? -120.0f : 0.0f)), heights[0], z + (k == 2 ? 120.0f : (k == 3 ? -120.0f : 0.0f))));
+                        if (!inside)
+                            break;
+                    }
+                    fresh.usable = true;
+                } while (false);
+                cell = zoneCells().insert(std::make_pair(key, fresh)).first;
             }
-            if (heights[0] < -9000.0f || !flat(heights, 9, 3.0f) || std::fabs(heights[0] - goalGround) > 25.0f)
-                continue;
-            if (terrain && terrain->getWaterLevel(x, z) > heights[0] - 0.5f)
-                continue;   // water
-            const Vec3 candidate = make(x, heights[0], z);
-            if (bots)
-            {
-                unsigned int polygon = 0, island = 0;
-                if (!IAIPathfinding::instance->getPolygon(candidate, navMap, polygon, island, navEquipment)
-                    || (goalIsland != 0xFFFFFFFFu && island != goalIsland)
-                    || !IAIPathfinding::instance->isValidPosition(navMap, navEquipment, candidate, island, true))
-                    continue;   // off their navmesh, or cut off from the goal
-            }
-            else if (terrain && std::fabs(heights[0] - terrain->getTerrainAltitude(x, z)) > 3.0f)
-                continue;   // a roof or a bridge, not the ground
-            if (terrain)
-            {
-                bool inside = terrain->isInsideCombatAreaAt(bot->getPlayer(), candidate);
-                for (int k = 0; k < 4 && inside; ++k)
-                    inside = terrain->isInsideCombatAreaAt(bot->getPlayer(),
-                        make(x + (k == 0 ? 120.0f : (k == 1 ? -120.0f : 0.0f)), heights[0], z + (k == 2 ? 120.0f : (k == 3 ? -120.0f : 0.0f))));
-                if (!inside)
-                    continue;
-            }
+            if (!cell->second.usable || std::fabs(cell->second.ground - goalGround) > 25.0f
+                || (bots && goalIsland != 0xFFFFFFFFu && cell->second.island != goalIsland))
+                continue;   // unusable, too high or low, or cut off from the goal
+            const Vec3 candidate = make(x, cell->second.ground, z);
             if (nearHotSpot(candidate))
                 continue;
             if (!landingSafe(bot, candidate, loose))
@@ -1292,47 +1340,106 @@ inline bool aboardOf(IAIPlayer* player, Information* heli, int side)
     return info && (info == heli || informationManager->getInformation(info->getPrimaryObject(side)) == heli);
 }
 
-// The objective of a bot's squad (its mission target), from whoever gives the orders.
+// A player's squad (bots and players alike), 0 for none. Sides are 1 and 2.
+inline SquadCoordinator* squadOfPlayer(int playerId, int side)
+{
+    if (!SquadManager::m_instance || (side != 1 && side != 2))
+        return 0;
+    return SquadManager::m_instance->getSquadFromPlayer(playerId, side);
+}
+
+// The objective of a player's squad (its mission target), from whoever gives the orders.
 inline bool squadObjective(int playerId, Vec3& out)
 {
-    Bot* const other = IBotManager::instance ? IBotManager::instance->getBotFromPlayerId(playerId) : 0;
-    SquadMember* const member = other ? other->getSquadMember() : 0;
-    SquadCoordinator* const squad = member ? member->getSquad() : 0;
+    IAIPlayer* const player = playerFactory() ? playerFactory()->getPlayerFromId(playerId) : 0;
+    SquadCoordinator* const squad = player ? squadOfPlayer(playerId, player->getSide()) : 0;
     return squad && squad->getSquadMissionTargetPos(out);
 }
 
-// The objective of the first AI passenger that has one.
-inline bool passengerGoal(Bot* bot, Information* heli, Vec3& goal)
+// ---- Lot H1: one list of the players, twice a second, shared by every helicopter (the helpers
+// walked 512 player ids each, every frame, for every helicopter).
+const unsigned int kNoHandle = 0xFFFFFFFFu;
+
+struct RosterEntry
 {
+    int id;
+    int side;
+    bool ai;
+    unsigned int foot;            // the soldier's information on foot, kNoHandle in a vehicle
+    const Information* vehicle;   // the primary object of its vehicle (compared only), 0 on foot
+    Vec3 position;
+    SquadCoordinator* squad;
+};
+
+inline const std::vector<RosterEntry>& roster()
+{
+    static std::vector<RosterEntry> list;
+    static double at = -1.0;
+    const double t = now();
+    if (at >= 0.0 && t >= at && t - at < 0.5)
+        return list;
+    at = t;
+    list.clear();
     IAIPlayerFactory* const factory = playerFactory();
-    if (!factory)
-        return false;
-    const int side = bot->getSide();
-    for (int id = 0; id < 0x200; ++id)
+    for (int id = 0; factory && id < 0x100; ++id)
     {
         IAIPlayer* const player = factory->getPlayerFromId(id);
-        if (!player || !player->getIsAIPlayer() || !player->getIsAlive() || player->getSide() != side
-            || id == bot->getPlayerId() || !aboardOf(player, heli, side))
+        if (!player || !player->getIsAlive())
             continue;
-        if (squadObjective(id, goal))
-            return true;
+        IAIObject* const object = player->getCurrentVehicle();
+        if (!object)
+            continue;
+        const int side = player->getSide();
+        const unsigned int handle = object->getInformation(side);
+        Information* const info = informationManager->getInformation(handle);
+        if (!info)
+            continue;
+        RosterEntry e;
+        e.id = id;
+        e.side = side;
+        e.ai = player->getIsAIPlayer();
+        e.position = info->getPosition();
+        const bool soldier = info->isOfType(ITSoldier);
+        e.foot = soldier ? handle : kNoHandle;
+        e.vehicle = soldier ? 0 : informationManager->getInformation(info->getPrimaryObject(side));
+        e.squad = squadOfPlayer(id, side);
+        list.push_back(e);
     }
+    return list;
+}
+
+inline const RosterEntry* rosterEntry(int id)
+{
+    const std::vector<RosterEntry>& list = roster();
+    for (std::size_t i = 0; i < list.size(); ++i)
+        if (list[i].id == id)
+            return &list[i];
+    return 0;
+}
+
+// The objective of a passenger's squad: a bot's first, else a player's.
+inline bool passengerGoal(Bot* bot, Information* heli, Vec3& goal)
+{
+    const std::vector<RosterEntry>& list = roster();
+    for (int pass = 0; pass < 2; ++pass)
+        for (std::size_t i = 0; i < list.size(); ++i)
+        {
+            const RosterEntry& e = list[i];
+            if (e.side != bot->getSide() || e.vehicle != heli || e.id == bot->getPlayerId() || e.ai != (pass == 0) || !e.squad)
+                continue;
+            if (e.squad->getSquadMissionTargetPos(goal))
+                return true;
+        }
     return false;
 }
 
 inline int friendsOnFootWithin(Bot* bot, const Vec3& point, float radius)
 {
-    IAIPlayerFactory* const factory = playerFactory();
+    const std::vector<RosterEntry>& list = roster();
     int count = 0;
-    for (int id = 0; factory && id < 0x200; ++id)
-    {
-        IAIPlayer* const player = factory->getPlayerFromId(id);
-        if (!player || player->getSide() != bot->getSide())
-            continue;
-        Information* const soldier = onFoot(player, bot->getSide());
-        if (soldier && flatDistance(soldier->getPosition(), point) < radius)
+    for (std::size_t i = 0; i < list.size(); ++i)
+        if (list[i].side == bot->getSide() && list[i].foot != kNoHandle && flatDistance(list[i].position, point) < radius)
             ++count;
-    }
     return count;
 }
 
@@ -1362,6 +1469,8 @@ inline bool goGoGo(Bot* bot, Information* heli)
     const std::list<AIRadioMessageInfo>& said = bot->getCommunicationAgent()->getReceivedMessages(static_cast<AIRadioMessageType>(11));
     for (std::list<AIRadioMessageInfo>::const_iterator it = said.begin(); factory && it != said.end(); ++it)
         if (t - it->m_time < 6.0 && it->m_senderPlayerId >= 0 && it->m_senderPlayerId < 0x200
+            && factory->getPlayerFromId(it->m_senderPlayerId)
+            && !factory->getPlayerFromId(it->m_senderPlayerId)->getIsAIPlayer()   // a player's, not the bots' chatter
             && aboardOf(factory->getPlayerFromId(it->m_senderPlayerId), heli, bot->getSide()))
             return true;
     return false;
@@ -1369,15 +1478,28 @@ inline bool goGoGo(Bot* bot, Information* heli)
 
 inline int humansAboard(Information* heli, int side)
 {
-    IAIPlayerFactory* const factory = playerFactory();
+    const std::vector<RosterEntry>& list = roster();
     int count = 0;
-    for (int id = 0; factory && id < 0x200; ++id)
-    {
-        IAIPlayer* const player = factory->getPlayerFromId(id);
-        if (player && !player->getIsAIPlayer() && player->getIsAlive() && aboardOf(player, heli, side))
+    for (std::size_t i = 0; i < list.size(); ++i)
+        if (!list[i].ai && list[i].side == side && list[i].vehicle == heli)
             ++count;
-    }
     return count;
+}
+
+// A player aboard said "get out" (radio message 0) in the last 6 s.
+inline bool playerSaysOut(Bot* bot, Information* heli)
+{
+    const double t = now();
+    const std::list<AIRadioMessageInfo>& said = bot->getCommunicationAgent()->getReceivedMessages(static_cast<AIRadioMessageType>(0));
+    for (std::list<AIRadioMessageInfo>::const_iterator it = said.begin(); it != said.end(); ++it)
+    {
+        if (t - it->m_time > 6.0)
+            continue;
+        const RosterEntry* const e = rosterEntry(it->m_senderPlayerId);
+        if (e && !e->ai && e->vehicle == heli)
+            return true;
+    }
+    return false;
 }
 
 // The water's height: a lake's level, else the sea's (the lake grid reads 0 outside its maps).
@@ -1457,110 +1579,366 @@ inline std::map<int, double>& pickupGivenUp()
     return until;
 }
 
-// Requests first (radio message 2, "need a pickup", from anyone on foot of the side, 2 km), then
-// swimmers (1.5 km), then soldiers 700 m or more from their squad's objective (1 km, the empty
-// transport only); groups count.
+// Pick-up requests already filed: player -> the time of the last call heard.
 inline std::map<int, double>& requestAnswered()
 {
-    static std::map<int, double> at;   // player -> time of the last request taken
+    static std::map<int, double> at;
     return at;
 }
 
-inline void choosePickup(Bot* bot, Information* heli, State& s, int passengers)
+// ---- Lot H2: one transport dispatcher per side. Every transport offers itself each frame; every 2 s
+// the dispatcher lists the demands (a player's request first, swimmers, squads far from their
+// objective) and gives each helicopter at most one (AixTransportMath.h).
+
+struct TransportStats
 {
-    const double t = now();
-    const int side = bot->getSide();
-    IAIPlayerFactory* const factory = playerFactory();
-    if (!factory)
-        return;
-    const Vec3 position = heli->getPosition();
-    // Busy (a pick-up, a drop): only a human's request takes over, not over another human's.
-    const bool busy = s.mission == MissionPickup || s.mission == MissionUnload;
-    IAIPlayer* const current = s.mission == MissionPickup ? factory->getPlayerFromId(s.pickupId) : 0;
-    if (current && !current->getIsAIPlayer())
-        return;
-    if (s.mission == MissionUnload && s.landed)
-        return;
-    const bool humanFirst = humansAboard(heli, side) == 0;
+    TransportStats() : requests(0), served(0), givenUp(0), boarded(0), dropped(0), jumped(0), waitSum(0.0) {}
+    int requests, served, givenUp, boarded, dropped, jumped;
+    double waitSum;
+};
+
+struct OfferSlot
+{
+    int side;
+    double seen;
+    TransportOffer offer;
+};
+
+struct SideDispatch
+{
+    SideDispatch() : at(-1.0), reportAt(-1.0), negative(false), lastDemands(0), lastPlayers(0), lastSwimmers(0), lastSquads(0) {}
+    double at, reportAt;
+    bool negative;                                  // a player's request no helicopter takes: "negative" once
+    int lastDemands, lastPlayers, lastSwimmers, lastSquads;
+    std::map<int, double> requests;                 // player -> asked at (the first time)
+    std::map<int, double> declined;                 // player -> the request answered "negative"
+    std::map<int, double> seenSince;                // swimmer or squad key -> first seen
+    std::map<int, std::pair<int, int> > assigned;   // helicopter -> demand key, kind
+    std::map<int, SquadCoordinator*> squadOfKey;    // squad demand key -> the squad
+    std::map<int, int> memberOfKey;                 // demand key -> the soldier to fly to
+    std::map<SquadCoordinator*, double> squadBan;   // squad -> no pick-up before
+    TransportStats stats;
+};
+
+// What a soldier sees of a transport when rating its seats (lot H4).
+struct HeliPlan
+{
+    HeliPlan() : at(-1.0), hasGoal(false), squad(0), pickupId(-1) { goal.x = goal.y = goal.z = 0.0f; }
+    double at;
+    bool hasGoal;
+    Vec3 goal;
+    SquadCoordinator* squad;   // the squad it comes for
+    int pickupId;              // the soldier it comes for
+};
+
+inline std::map<int, OfferSlot>& offerSlots() { static std::map<int, OfferSlot> m; return m; }
+inline SideDispatch& dispatchOf(int side) { static std::map<int, SideDispatch> m; return m[side]; }
+inline std::map<const Information*, HeliPlan>& heliPlans() { static std::map<const Information*, HeliPlan> m; return m; }
+
+// A squad's demand key, the same for the whole game (players are 0..255).
+inline int squadKey(SquadCoordinator* squad)
+{
+    static std::map<SquadCoordinator*, int> keys;
+    const std::map<SquadCoordinator*, int>::const_iterator it = keys.find(squad);
+    if (it != keys.end())
+        return it->second;
+    const int key = 0x10000 + static_cast<int>(keys.size());
+    keys[squad] = key;
+    return key;
+}
+
+// Other transports of the side within `radius` of a point.
+inline int transportsNear(int side, const Vec3& point, float radius, int self)
+{
+    int count = 0;
+    for (std::map<int, OfferSlot>::const_iterator it = offerSlots().begin(); it != offerSlots().end(); ++it)
+    {
+        const float dx = it->second.offer.x - point.x, dz = it->second.offer.z - point.z;
+        if (it->first != self && it->second.side == side && dx * dx + dz * dz < radius * radius)
+            ++count;
+    }
+    return count;
+}
+
+// A "need a pickup" (radio message 2) heard by a transport pilot, filed once for the side (every
+// pilot hears the same call).
+inline void noteRequests(Bot* bot, int side)
+{
+    SideDispatch& d = dispatchOf(side);
     const std::list<AIRadioMessageInfo>& asks = bot->getCommunicationAgent()->getReceivedMessages(static_cast<AIRadioMessageType>(2));
-    const AIRadioMessageInfo* pick = 0;
-    bool pickHuman = false;
     for (std::list<AIRadioMessageInfo>::const_iterator it = asks.begin(); it != asks.end(); ++it)
     {
         const int id = it->m_senderPlayerId;
-        if (id < 0 || id >= 0x200)
+        if (id < 0 || id >= 0x100)
             continue;
-        std::map<int, double>::const_iterator answered = requestAnswered().find(id);
-        if (answered != requestAnswered().end() && it->m_time <= answered->second)
+        const std::map<int, double>::const_iterator seen = requestAnswered().find(id);
+        if (seen != requestAnswered().end() && it->m_time <= seen->second + 1.0)
             continue;
-        IAIPlayer* const player = factory->getPlayerFromId(id);
-        Information* const soldier = player && player->getSide() == side ? onFoot(player, side) : 0;
-        if (!soldier || flatDistance(soldier->getPosition(), position) > 2000.0f)
+        requestAnswered()[id] = it->m_time;
+        if (d.requests.count(id))
             continue;
-        const bool human = !player->getIsAIPlayer() && humanFirst;
-        if (!human && t < pickupGivenUp()[id])
-            continue;
-        if (!pick || (human && !pickHuman) || (human == pickHuman && it->m_time < pick->m_time))
+        d.requests[id] = it->m_time;
+        ++d.stats.requests;
+        IAIPlayer* const player = playerFactory() ? playerFactory()->getPlayerFromId(id) : 0;
+        logLine("%.1f transport side %d: %s asks for a pickup", now(), side, player ? player->getName().c_str() : "?");
+    }
+}
+
+inline void dispatch(int side)
+{
+    SideDispatch& d = dispatchOf(side);
+    const double t = now();
+    if (d.at >= 0.0 && t >= d.at && t - d.at < 2.0)
+        return;
+    d.at = t;
+    const std::vector<RosterEntry>& list = roster();
+
+    // Offers seen in the last 3 s.
+    std::vector<TransportOffer> offers;
+    for (std::map<int, OfferSlot>::iterator it = offerSlots().begin(); it != offerSlots().end();)
+    {
+        if (t < it->second.seen || t - it->second.seen > 3.0)
         {
-            pick = &*it;
-            pickHuman = human;
+            offerSlots().erase(it++);
+            continue;
         }
+        if (it->second.side == side)
+            offers.push_back(it->second.offer);
+        ++it;
     }
-    if (pick && (pickHuman || !busy))
+
+    std::vector<TransportDemand> demands;
+    std::map<int, double> seen;
+    std::map<int, const char*> why;   // why a squad is not a demand (logged when a helicopter was on it)
+    d.squadOfKey.clear();
+    d.memberOfKey.clear();
+    int players = 0, swimmers = 0, squads = 0;
+    // Requests: a player's first; a bot's as a squad of one.
+    for (std::map<int, double>::iterator it = d.requests.begin(); it != d.requests.end();)
     {
-        const int id = pick->m_senderPlayerId;
-        requestAnswered()[id] = pick->m_time;
-        if (!pickHuman)
-            pickupGivenUp()[id] = t + 20.0;   // one answer per request
-        Information* const soldier = onFoot(factory->getPlayerFromId(id), side);
-        // "Roger that" to the one who asked (the retail decline said "negative" to every request).
-        bot->getCommunicationAgent()->enqueueRadioMessage(static_cast<AIRadioMessageType>(6), static_cast<AIRadioChannelType>(6), 3u, 0.5f, -1);
-        startPickup(bot, heli, s, id, 0, pickHuman ? "asked for by a player" : "asked for",
-                    flatDistance(soldier->getPosition(), position));
-        return;
-    }
-    if (busy || t < s.scanAt || (s.mission != MissionNone && !(s.mission == MissionReturn && s.landed)))
-        return;
-    s.scanAt = t + 5.0;
-    int best = -1, bestKind = 0, swimmers = 0;
-    float bestScore = 1.0e9f, bestDistance = 0.0f;
-    for (int id = 0; id < 0x200; ++id)
-    {
-        IAIPlayer* const player = factory->getPlayerFromId(id);
-        if (!player || !player->getIsAIPlayer() || player->getSide() != side || id == bot->getPlayerId() || t < pickupGivenUp()[id])
-            continue;
-        Information* const soldier = onFoot(player, side);
-        if (!soldier)
-            continue;
-        const Vec3 p = soldier->getPosition();
-        const float d = flatDistance(p, position);
-        int kind = 0;
-        if (swimming(p) && d < 1500.0f)
+        const RosterEntry* const e = rosterEntry(it->first);
+        if (!e || e->side != side || e->foot == kNoHandle || t < it->second || t - it->second > 120.0)
         {
-            kind = 1;
+            d.requests.erase(it++);
+            continue;
+        }
+        if (!e->ai || t >= pickupGivenUp()[it->first])
+        {
+            const TransportDemand demand = { it->first, e->ai ? DemandSquad : DemandPlayer, it->second, e->position.x, e->position.z, 1 };
+            demands.push_back(demand);
+            d.memberOfKey[it->first] = it->first;
+            ++(e->ai ? squads : players);
+        }
+        ++it;
+    }
+    // Swimmers, and bots of squads without a player far from their objective.
+    std::map<SquadCoordinator*, std::vector<const RosterEntry*> > bySquad;
+    for (std::size_t i = 0; i < list.size(); ++i)
+    {
+        const RosterEntry& e = list[i];
+        if (!e.ai || e.side != side || e.foot == kNoHandle || d.requests.count(e.id))
+            continue;
+        if (swimming(e.position))
+        {
+            if (t < pickupGivenUp()[e.id])
+                continue;
+            const std::map<int, double>::const_iterator was = d.seenSince.find(e.id);
+            seen[e.id] = was != d.seenSince.end() ? was->second : t;
+            const TransportDemand demand = { e.id, DemandSwimmer, seen[e.id], e.position.x, e.position.z, 1 };
+            demands.push_back(demand);
+            d.memberOfKey[e.id] = e.id;
             ++swimmers;
-        }
-        else if (passengers == 0 && d < 1000.0f)
-        {
-            Vec3 objective;
-            if (squadObjective(id, objective) && flatDistance(p, objective) > 700.0f && flatDistance(position, objective) > 300.0f)
-                kind = 2;
-        }
-        if (kind == 0 || !landingSafe(bot, p, true))
             continue;
-        const float score = d - (kind == 1 ? 2000.0f : 0.0f) - 150.0f * static_cast<float>(friendsOnFootWithin(bot, p, 50.0f));
-        if (score < bestScore)
+        }
+        if (e.squad)
+            bySquad[e.squad].push_back(&e);
+    }
+    for (std::map<SquadCoordinator*, std::vector<const RosterEntry*> >::iterator it = bySquad.begin(); it != bySquad.end(); ++it)
+    {
+        SquadCoordinator* const squad = it->first;
+        const std::map<SquadCoordinator*, double>::const_iterator ban = d.squadBan.find(squad);
+        if (ban != d.squadBan.end() && t < ban->second)
         {
-            bestScore = score;
-            best = id;
-            bestKind = kind;
-            bestDistance = d;
+            why[squadKey(squad)] = "rests after a pickup";
+            continue;
+        }
+        Vec3 objective;
+        if (squad->squadHasHumanPlayer() || !squad->getSquadMissionTargetPos(objective))
+        {
+            why[squadKey(squad)] = "a player in it, or no objective";
+            continue;
+        }
+        const std::vector<const RosterEntry*>& members = it->second;
+        Vec3 centre = make(0.0f, 0.0f, 0.0f);
+        for (std::size_t m = 0; m < members.size(); ++m)
+        {
+            centre.x += members[m]->position.x / static_cast<float>(members.size());
+            centre.z += members[m]->position.z / static_cast<float>(members.size());
+        }
+        // 700 m to become a demand; one a helicopter is on stays one down to 400 m (its objective moves).
+        bool served = false;
+        for (std::map<int, std::pair<int, int> >::const_iterator a = d.assigned.begin(); a != d.assigned.end() && !served; ++a)
+            served = a->second.first == squadKey(squad);
+        if (flatDistance(centre, objective) <= (served ? 400.0f : 700.0f))
+        {
+            why[squadKey(squad)] = "within 700 m of its objective";
+            continue;
+        }
+        int key = -1, size = 0;
+        float best = 1.0e9f;
+        for (std::size_t m = 0; m < members.size(); ++m)
+        {
+            const float distance = flatDistance(members[m]->position, centre);
+            if (distance < 80.0f)
+                ++size;
+            if (distance < best)
+            {
+                best = distance;
+                key = members[m]->id;
+            }
+        }
+        // A squad far away for 15 s (not one getting into its vehicles at a base).
+        const int stable = squadKey(squad);
+        const std::map<int, double>::const_iterator was = d.seenSince.find(stable);
+        seen[stable] = was != d.seenSince.end() ? was->second : t;
+        if (t - seen[stable] < 15.0 || t < seen[stable])
+            continue;
+        const TransportDemand demand = { stable, DemandSquad, seen[stable], centre.x, centre.z, size > 0 ? size : 1 };
+        demands.push_back(demand);
+        d.squadOfKey[stable] = squad;
+        d.memberOfKey[stable] = key;
+        ++squads;
+    }
+    d.seenSince.swap(seen);
+    for (std::map<int, std::pair<int, int> >::const_iterator it = d.assigned.begin(); it != d.assigned.end(); ++it)
+    {
+        bool still = false;
+        for (std::size_t i = 0; i < demands.size() && !still; ++i)
+            still = demands[i].key == it->second.first;
+        if (!still)
+        {
+            const std::map<int, const char*>::const_iterator reason = why.find(it->second.first);
+            logLine("%.1f transport side %d: demand %d of helicopter %d gone: %s", t, side, it->second.first, it->first,
+                    reason != why.end() ? reason->second : (it->second.first >= 0x10000 ? "nobody of the squad on foot" : "no longer on foot, or request expired"));
         }
     }
-    if (swimmers > 0 && autoControllerLogDue(0x484B0000u + static_cast<unsigned int>(bot->getBotId()), 30.0))
-        event(bot, heli, "scan: %d swimming within 1.5 km", swimmers);
-    if (best >= 0)
-        startPickup(bot, heli, s, best, bestKind, bestKind == 1 ? "swimmer" : "far from his objective", bestDistance);
+    d.lastDemands = static_cast<int>(demands.size());
+    d.lastPlayers = players;
+    d.lastSwimmers = swimmers;
+    d.lastSquads = squads;
+
+    std::vector<int> result;
+    assignTransport(demands, offers, result);
+    std::map<int, std::pair<int, int> > next;
+    std::map<int, bool> taken;
+    for (std::size_t o = 0; o < offers.size(); ++o)
+        if (result[o] >= 0)
+        {
+            next[offers[o].key] = std::make_pair(demands[result[o]].key, demands[result[o]].kind);
+            taken[demands[result[o]].key] = true;
+        }
+    // A player's request no helicopter takes within 4 s: "negative", once.
+    for (std::size_t i = 0; i < demands.size(); ++i)
+        if (demands[i].kind == DemandPlayer && !taken.count(demands[i].key) && t - demands[i].since > 4.0
+            && d.declined[demands[i].key] != demands[i].since)
+        {
+            d.declined[demands[i].key] = demands[i].since;
+            d.negative = !offers.empty();
+            logLine("%.1f transport side %d: no helicopter for the request of player %d", t, side, demands[i].key);
+        }
+    d.assigned.swap(next);
+
+    // The minute's report.
+    if (d.reportAt < 0.0 || t < d.reportAt - 120.0)
+        d.reportAt = t + 60.0;
+    else if (t >= d.reportAt)
+    {
+        const TransportStats& c = d.stats;
+        logLine("%.1f transport side %d, last minute: %d transports, demands now %d (players %d, swimmers %d, squads %d), "
+                "requests %d, pickups served %d (mean %.0f s), given up %d, boarded %d, dropped %d, jumped %d",
+                t, side, static_cast<int>(offers.size()), d.lastDemands, d.lastPlayers, d.lastSwimmers, d.lastSquads,
+                c.requests, c.served, c.served > 0 ? c.waitSum / c.served : 0.0, c.givenUp, c.boarded, c.dropped, c.jumped);
+        d.stats = TransportStats();
+        d.reportAt = t + 60.0;
+    }
+}
+
+// The end of a pick-up: the dispatcher forgets it; served, the demand rests 30 s, given up 90 s.
+inline void finishPickup(Bot* bot, Information* heli, State& s, const char* why, bool served)
+{
+    const double t = now();
+    SideDispatch& d = dispatchOf(bot->getSide());
+    d.assigned.erase(static_cast<int>(bot->getCurrentEquipment()));
+    if (served)
+    {
+        ++d.stats.served;
+        d.stats.waitSum += t - s.missionSince;
+    }
+    else
+        ++d.stats.givenUp;
+    const double rest = t + (served ? 30.0 : 90.0);
+    if (s.pickupDemand >= 0)
+        pickupGivenUp()[s.pickupDemand] = rest;
+    pickupGivenUp()[s.pickupId] = rest;
+    if (s.pickupSquad)
+        d.squadBan[s.pickupSquad] = rest;
+    d.requests.erase(s.pickupDemand);
+    s.pickupDemand = -1;
+    setMission(bot, heli, s, MissionNone, why);
+}
+
+// A transport's turn: offers itself, takes what the dispatcher gives it.
+inline void transportTick(Bot* bot, Information* heli, State& s, int passengers, unsigned int vehicle)
+{
+    const int side = bot->getSide();
+    const double t = now();
+    const int key = static_cast<int>(vehicle);
+    noteRequests(bot, side);
+    const bool working = s.mission == MissionPickup;
+    const Vec3 position = heli->getPosition();
+    OfferSlot& slot = offerSlots()[key];
+    slot.side = side;
+    slot.seen = t;
+    const TransportOffer offer = { key, position.x, position.z, freeSeatsOf(heli, side),
+                                   (s.mission == MissionNone || s.mission == MissionReturn || working) && (passengers == 0 || working),
+                                   working ? s.pickupDemand : -1 };
+    slot.offer = offer;
+    dispatch(side);
+    SideDispatch& d = dispatchOf(side);
+    if (d.negative)
+    {
+        d.negative = false;
+        bot->getCommunicationAgent()->enqueueRadioMessage(static_cast<AIRadioMessageType>(7), static_cast<AIRadioChannelType>(6), 3u, 0.5f, -1);
+    }
+    const std::map<int, std::pair<int, int> >::const_iterator a = d.assigned.find(key);
+    if (a == d.assigned.end())
+    {
+        if (working && passengers > 0)
+            finishPickup(bot, heli, s, "pickup: nobody left on foot", true);   // they got in
+        else if (working)
+        {
+            s.pickupDemand = -1;
+            setMission(bot, heli, s, MissionNone, "pickup: no longer asked, or given to another helicopter");
+        }
+        return;
+    }
+    if (working && s.pickupDemand == a->second.first)
+        return;
+    const std::map<int, int>::const_iterator member = d.memberOfKey.find(a->second.first);
+    const RosterEntry* const e = member != d.memberOfKey.end() ? rosterEntry(member->second) : 0;
+    if (!e)
+        return;
+    const int kind = a->second.second;
+    if (working)
+        setMission(bot, heli, s, MissionNone, "pickup: reassigned by the dispatcher");
+    if (kind == DemandPlayer)   // "roger that" to the player who asked
+        bot->getCommunicationAgent()->enqueueRadioMessage(static_cast<AIRadioMessageType>(6), static_cast<AIRadioChannelType>(6), 3u, 0.5f, -1);
+    const std::map<int, SquadCoordinator*>::const_iterator squad = d.squadOfKey.find(a->second.first);
+    s.pickupSquad = squad != d.squadOfKey.end() ? squad->second : 0;
+    startPickup(bot, heli, s, e->id, kind, kind == DemandPlayer ? "asked for by a player"
+                : (kind == DemandSwimmer ? "swimmer" : (s.pickupSquad ? "squad far from its objective" : "asked for")),
+                flatDistance(e->position, position));
+    s.pickupDemand = a->second.first;
 }
 
 inline bool pickupCommand(Bot* bot, Information* heli, State& s, Command& c, float cruise)
@@ -1568,18 +1946,63 @@ inline bool pickupCommand(Bot* bot, Information* heli, State& s, Command& c, flo
     const double t = now();
     const int side = bot->getSide();
     const Vec3 position = heli->getPosition();
-    IAIPlayer* const player = playerFactory() ? playerFactory()->getPlayerFromId(s.pickupId) : 0;
-    if (player && aboardOf(player, heli, side))
+    // A squad: lands by the member on foot nearest the helicopter; done once some are aboard and nobody
+    // else comes (none on foot within 120 m), full, or 30 s on the ground.
+    // The squad still exists (a squad can be disbanded: its pointer is only used while a member
+    // of the roster still points at it).
+    if (s.pickupSquad)
     {
-        setMission(bot, heli, s, MissionNone, "picked up");
+        const std::vector<RosterEntry>& list = roster();
+        bool exists = false;
+        for (std::size_t i = 0; i < list.size() && !exists; ++i)
+            exists = list[i].squad == s.pickupSquad;
+        if (!exists)
+            s.pickupSquad = 0;
+    }
+    const bool squad = s.pickupKind == DemandSquad && s.pickupSquad;
+    int squadAboard = 0;
+    if (squad)
+    {
+        const std::vector<RosterEntry>& list = roster();
+        // The soldier flown to stays the same while he is on foot; else the member nearest to where
+        // he was (members can be spread over the map: never the one nearest the helicopter).
+        const RosterEntry* const current = rosterEntry(s.pickupId);
+        const bool keep = current && current->foot != kNoHandle && current->squad == s.pickupSquad;
+        const Vec3 from = keep ? current->position : (s.pickupZone ? s.pickupFor : position);
+        int nearest = keep ? s.pickupId : -1, around = 0;
+        float best = 1.0e9f;
+        for (std::size_t i = 0; i < list.size(); ++i)
+        {
+            const RosterEntry& e = list[i];
+            if (e.squad != s.pickupSquad || e.side != side || e.id == bot->getPlayerId())
+                continue;
+            if (e.vehicle == heli) { ++squadAboard; continue; }
+            if (e.foot == kNoHandle)
+                continue;
+            if (flatDistance(e.position, position) < 120.0f) ++around;
+            const float d = flatDistance(e.position, from);
+            if (!keep && d < best) { best = d; nearest = e.id; }
+        }
+        if (squadAboard > 0 && (around == 0 || freeSeatsOf(heli, side) == 0 || (s.landed && t - s.landedSince > 30.0)))
+        {
+            finishPickup(bot, heli, s, "squad aboard", true);
+            return false;
+        }
+        if (nearest >= 0)
+            s.pickupId = nearest;
+    }
+    IAIPlayer* const player = playerFactory() ? playerFactory()->getPlayerFromId(s.pickupId) : 0;
+    if (!squad && player && aboardOf(player, heli, side))
+    {
+        finishPickup(bot, heli, s, "picked up", true);
         return false;
     }
     Information* const soldier = onFoot(player, side);
-    const double waited = s.landed ? t - s.landedSince : 0.0;
+    const double waited = s.landed ? t - (s.landedSince > s.missionSince ? s.landedSince : s.missionSince) : 0.0;
     if (!soldier || t - s.missionSince > 150.0 || waited > 45.0)
     {
-        pickupGivenUp()[s.pickupId] = t + 90.0;
-        setMission(bot, heli, s, MissionNone, !soldier ? "pickup: gone or in a vehicle" : "pickup: nobody came");
+        finishPickup(bot, heli, s, squadAboard > 0 ? "squad aboard" : (!soldier ? "pickup: gone or in a vehicle" : "pickup: nobody came"),
+                     squadAboard > 0);
         return false;
     }
     const Vec3 target = soldier->getPosition();
@@ -1590,7 +2013,7 @@ inline bool pickupCommand(Bot* bot, Information* heli, State& s, Command& c, flo
         c = landAt(position, cruise);
         callGetIn(bot, heli, s);
         if (goGoGo(bot, heli))
-            setMission(bot, heli, s, MissionNone, "go go go");
+            finishPickup(bot, heli, s, "go go go", true);
         return true;
     }
     // A zone he can walk to (his navmesh island; a human: any flat ground), within 130 m; a swimmer
@@ -1606,7 +2029,17 @@ inline bool pickupCommand(Bot* bot, Information* heli, State& s, Command& c, flo
             equipment = soldier->getUnit()->getEquipmentType();
         }
         int unsafe = 0;
-        s.pickupZone = !swimming(target) && findLandingZone(bot, heli, target, target, s.pickupAt, unsafe, true, map, equipment, 4);
+        // A squad: 30 m ahead of it on the way to its objective (it walks into the helicopter); within
+        // 80 m of the point, inside the 75 m a soldier looks for a vehicle in (BFInformationEnvironment).
+        Vec3 ahead = target, objective;
+        if (squad && s.pickupSquad->getSquadMissionTargetPos(objective) && flatDistance(objective, target) > 100.0f)
+        {
+            const float l = flatDistance(objective, target);
+            ahead.x += (objective.x - target.x) / l * 30.0f;
+            ahead.z += (objective.z - target.z) / l * 30.0f;
+            ahead.y = groundAt(ahead.x, ahead.z);
+        }
+        s.pickupZone = !swimming(target) && findLandingZone(bot, heli, ahead, ahead, s.pickupAt, unsafe, true, map, equipment, 3);
         // A player walks anywhere: any flat ground near him (no roof) when his navmesh has none.
         if (!s.pickupZone && human && !swimming(target))
             s.pickupZone = findLandingZone(bot, heli, target, target, s.pickupAt, unsafe, true, -2, 0, 4);
@@ -1647,8 +2080,7 @@ inline bool pickupCommand(Bot* bot, Information* heli, State& s, Command& c, flo
     }
     if (t - s.missionSince > 20.0)
     {
-        pickupGivenUp()[s.pickupId] = t + 90.0;
-        setMission(bot, heli, s, MissionNone, "pickup: no zone near him");
+        finishPickup(bot, heli, s, "pickup: no zone near him", false);
         return false;
     }
     c = Command();
@@ -1690,6 +2122,13 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
     if (aboard != s.passengers)
     {
         event(bot, heli, "passengers %d -> %d", s.passengers, aboard);
+        TransportStats& counts = dispatchOf(side).stats;
+        if (aboard > s.passengers)
+            counts.boarded += aboard - s.passengers;
+        else if (s.landed)
+            counts.dropped += s.passengers - aboard;
+        else
+            counts.jumped += s.passengers - aboard;
         s.passengers = aboard;
         s.passengerChange = t;
     }
@@ -1728,6 +2167,26 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
         return true;
     }
 
+    // A player aboard says "get out": down at the nearest safe zone, only he gets out (lot H6).
+    if (s.role == RoleTransport && s.mission != MissionUnload && !s.landed && playerSaysOut(bot, heli))
+    {
+        int unsafe = 0;
+        Vec3 zone;
+        if (findLandingZone(bot, heli, position, position, zone, unsafe, true, -1, 0, 5))
+        {
+            s.lz = zone;
+            s.lzValid = true;
+            s.lzFor = zone;
+            s.lzRetry = t + 10.0;
+            event(bot, heli, "a player aboard wants out: landing at %.0f %.0f", zone.x, zone.z);
+            setMission(bot, heli, s, MissionUnload, "a player wants out");
+            s.dropHere = true;
+            s.lzSide = 2;
+            s.lzStage = 2;
+            s.stageSince = t;
+        }
+    }
+
     // Drop passengers near the goal.
     // The last point of the bot's waypoints: a strategic route has several, and only its end is a goal.
     Vec3 goal = asked;
@@ -1749,6 +2208,17 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
     const bool deliver = passengers > 0 && s.role != RoleAttack && passengerGoal(bot, heli, theirs);
     if (deliver)
         goal = theirs;
+    // What a soldier sees of this transport when rating its seats (BBChange, lot H4).
+    if (s.role == RoleTransport)
+    {
+        HeliPlan& plan = heliPlans()[heli];
+        plan.at = t;
+        plan.hasGoal = deliver;
+        plan.goal = goal;
+        const bool coming = s.mission == MissionPickup;
+        plan.pickupId = coming ? s.pickupId : -1;
+        plan.squad = coming ? (s.pickupSquad ? s.pickupSquad : squadOfPlayer(s.pickupId, side)) : 0;
+    }
     if (s.mission == MissionNone && passengers > 0 && s.role != RoleAttack
         && (deliver || flatDistance(asked, goal) < 80.0f) && flatDistance(position, goal) < 700.0f
         && !(t - s.droppedAt < 60.0 && flatDistance(goal, s.dropGoal) < 100.0f))
@@ -1818,8 +2288,8 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
     }
 
     // Pick-ups: asked for on the radio, swimmers, soldiers far from their objective.
-    if (s.role == RoleTransport && freeSeatsOf(heli, side) > 0)
-        choosePickup(bot, heli, s, passengers);
+    if (s.role == RoleTransport)
+        transportTick(bot, heli, s, passengers, vehicle);
     if (s.mission == MissionPickup)
         return pickupCommand(bot, heli, s, c, cruise);
     if (s.mission == MissionUnload)
@@ -1829,7 +2299,7 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
         const float lzDistance = flatDistance(position, s.lz);
         const float high = transitCruise(s, cruise);
         // Everybody jumped before the touchdown: nothing to land for.
-        if (passengers == 0 && !(s.landed && lzDistance < 25.0f))
+        if (passengers == 0 && !s.dropHere && !(s.landed && lzDistance < 25.0f))
         {
             s.droppedAt = t;
             s.dropGoal = s.lzFor;
@@ -1954,15 +2424,18 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
         if (onZone)
         {
             unloading()[vehicle] = t + 1.5;
-            if (s.landedSince > 0.0 && t - s.landedSince > 0.5)
+            if (s.landedSince > 0.0 && t - s.landedSince > 0.5 && !s.dropHere)
                 putPassengersOut(bot, heli);
             const double landedFor = t - s.landedSince;
-            if (passengers == 0 || (landedFor > 6.0 && t - s.passengerChange > 8.0) || landedFor > 30.0 || goGoGo(bot, heli))
+            const bool done = s.dropHere ? (humansAboard(heli, side) == 0 && landedFor > 2.0) || landedFor > 20.0
+                : passengers == 0 || (landedFor > 6.0 && t - s.passengerChange > 8.0) || landedFor > 30.0 || goGoGo(bot, heli);
+            if (done)
             {
                 unloading().erase(vehicle);
                 s.droppedAt = t;
                 s.dropGoal = s.lzFor;
-                s.stayers += passengers;
+                if (!s.dropHere)
+                    s.stayers += passengers;
                 setMission(bot, heli, s, s.role == RoleTransport && hasHome ? MissionReturn : MissionNone,
                            passengers == 0 ? "everybody out" : "the rest stays aboard");
             }
@@ -2003,7 +2476,9 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
                 int most = 0;
                 for (std::size_t i = 0; i < bases.size(); ++i)
                 {
-                    const int there = friendsOnFootWithin(bot, bases[i].position, 150.0f);
+                    // Spread out: 5 soldiers less per other transport waiting there (lot H5).
+                    const int there = friendsOnFootWithin(bot, bases[i].position, 150.0f)
+                        - 5 * transportsNear(side, bases[i].position, 150.0f, static_cast<int>(vehicle));
                     if (there > most) { most = there; pad = bases[i].position; }
                 }
                 if (most > 0)
@@ -2418,6 +2893,34 @@ inline void recordPlayers()
                 heli->getName().c_str(), position.x, position.y, position.z, height, hspeed, v.y, heading, m.m[9], m.m[1],
                 r.landed ? " landed" : "");
     }
+}
+
+// VehicleUrgencyCalculator: the value of a seat of a bot's transport for `bot`, as a factor of its
+// speed (retail: 4 when its pilot's commander order is the bot's, else 2.5). Its squad being picked
+// up: 8; going within 300 m of the bot's objective: 5, elsewhere 0.5; waiting: 4 for a bot whose
+// objective is more than 700 m away, else 0.5 (no ride for a walk). False: retail.
+inline bool seatFactor(Information* primary, Bot* bot, float& factor)
+{
+    if (!aixsettings::advancedFlight() || !primary || !bot)
+        return false;
+    const std::map<const Information*, HeliPlan>::const_iterator it = heliPlans().find(primary);
+    if (it == heliPlans().end() || now() - it->second.at > 3.0 || now() < it->second.at)
+        return false;
+    const HeliPlan& plan = it->second;
+    SquadCoordinator* const mine = squadOfPlayer(bot->getPlayerId(), bot->getSide());
+    if ((plan.squad && mine == plan.squad) || plan.pickupId == bot->getPlayerId())
+    {
+        factor = 8.0f;
+        return true;
+    }
+    Vec3 objective;
+    if (!mine || !mine->getSquadMissionTargetPos(objective))
+        return false;
+    if (plan.hasGoal)
+        factor = flatDistance(objective, plan.goal) < 300.0f ? 5.0f : 0.5f;
+    else
+        factor = flatDistance(objective, primary->getPosition()) > 700.0f ? 4.0f : 0.5f;
+    return true;
 }
 
 // BBChange: a passenger (a seat without weapon) of a helicopter landed to drop it gets out.
