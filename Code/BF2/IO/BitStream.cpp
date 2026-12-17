@@ -298,15 +298,13 @@ bool BitStream::writeBits(const void* src, unsigned int nbits)
 
     // Middle bytes: each output byte is the previous source byte's high bits followed by the current
     // source byte's low bits — the classic unaligned bit blit.
+    const unsigned char* const srcEnd = static_cast<const unsigned char*>(src) + (nbits + 7u) / 8u;
     while (firstPtr <= lastPtr)
     {
-#if defined(_WIN32)
-        const unsigned char cur = *in++;
-#else
-        // [CHOSEN, not recovered] POSIX: no speculative source byte beyond the field.
-        const unsigned char cur = in < static_cast<const unsigned char*>(src) + (nbits + 7u) / 8u
-            ? *in++ : 0;
-#endif
+        // [CHOSEN, not recovered] Never read a source byte beyond the field; retail reads one more.
+        // Its bits land behind the field and are restored below, so the output is the same.
+        // docs/retail-fixes.md: "The bit writer never reads past its source".
+        const unsigned char cur = in < srcEnd ? *in++ : 0;
         *firstPtr = (unsigned char)((cur << startBit) | (prev >> (8 - startBit)));
         ++firstPtr;
         prev = cur;
