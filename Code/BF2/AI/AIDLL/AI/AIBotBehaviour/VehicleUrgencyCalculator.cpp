@@ -4,6 +4,7 @@
 // (getBattleStrengths), indexed by the IPIPhysical strength type (vtable +0x44).
 
 // static init: ELF 0x228E60 (__tcf_0 0x228EC0, _GLOBAL__I 0x228EF0): <iostream>'s Init object only.
+#include "../AIUtils/AixHeli.h"   // [CHOSEN, not recovered] AIX helicopters
 #include <iostream>
 
 #include "VehicleUrgencyCalculator.h"
@@ -239,6 +240,11 @@ float calculateVehicleMoveUrgency(Information* vehicle, int side, Bot* bot, bool
             }
             Bot* const driver = IBotManager::instance->getBot(primary->getAIObject());
             SAI* const sai = IAIMain::m_instance->getSAI(side);
+            // [CHOSEN, not recovered] AIX: a bot's transport helicopter is rated on where it really goes
+            // (AixHeli.h, lot H4), not on its pilot's commander order.
+            float aixFactor = 0.0f;
+            if (driver && aixheli::seatFactor(primary, bot, aixFactor))
+                return mobile->getMaxSpeed() * aixFactor;
             if (driver)
             {
                 const int mine = sai->getBotOrderedPos(botId);
