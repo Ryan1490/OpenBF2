@@ -44,7 +44,13 @@ int main()
     // Vertical speed wanted and throttle.
     check(wantedClimb(100.0f, 6.0f, 4.0f) == 6.0f, "far below: climb rate");
     check(wantedClimb(-100.0f, 6.0f, 4.0f) == -4.0f, "far above: descent rate");
-    check(near(wantedClimb(4.0f, 6.0f, 4.0f), 2.0f, 0.001f), "4 m below: 2 m/s");
+    check(near(wantedClimb(4.0f, 6.0f, 4.0f), 1.4f, 0.001f), "4 m below: 1.4 m/s");
+    check(near(throttleFor(1.0f, 0.0f, 0.2f), 0.4f, 0.001f), "1 m/s short: the trim plus 0.2");
+    check(near(lead(5.0f, 2.0f, 1.5f), 8.0f, 0.001f), "lead: speed plus acceleration times the lag");
+    check(near(lead(5.0f, -2.0f, 1.5f), 2.0f, 0.001f), "lead: braking");
+    check(near(tiltAccel(0.0f, 1.0f), 0.0f, 0.001f), "level: no acceleration");
+    check(near(tiltAccel(-0.6f, 1.0f), 9.81f * 0.75f, 0.01f), "nose down 0.6: g tan");
+    check(near(clampHealth(1.7f), 1.0f, 0.001f) && near(clampHealth(-1.0f), 0.0f, 0.001f), "health share clamped");
     check(near(throttleFor(0.0f, 0.0f, 0.2f), 0.2f, 0.001f), "hovering: the trim");
     check(throttleFor(10.0f, -10.0f, 0.2f) == 1.0f, "sinking hard: full");
     check(throttleFor(-10.0f, 10.0f, 0.2f) == -1.0f, "rising hard: down");
