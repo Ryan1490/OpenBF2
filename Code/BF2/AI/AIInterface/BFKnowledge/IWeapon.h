@@ -88,6 +88,7 @@ public:
     virtual const WeaponUse& getUse() const = 0;    // [CHOSEN, not recovered] appended
     // [CHOSEN, not recovered] AIX build, appended: weaponTemplate.projectileTargets.
     virtual int getProjectileTargets() const = 0;
+    virtual float getStandoffRange() const = 0;   // [CHOSEN, not recovered] AIX, appended
 };
 
 } // namespace ai

@@ -1,0 +1,1042 @@
+#pragma once
+// [CHOSEN, not recovered] AIX: bot helicopters (aiSettings.setFlightSystem Advanced, the default).
+// Design: Ryan's workshop, docs\OpenBf2\bots\helicopteres.md. Retail flew every helicopter from
+// HeliControl: a fixed 20 m ground clearance for the whole trip, no anticipation of the terrain, no
+// landing, and an attack that closed to 25 m, backed away and came back twice.
+//
+// Here every helicopter movement and aim statement ends in fly(): a cascade from a point to reach
+// (and a heading, or an aim) to a wanted horizontal velocity (braking profile, terrain ahead, other
+// aircraft, missile evasion), to an acceleration, to a tilt held by the retail attitude loops, with the
+// collective holding a vertical speed around a learned hover trim. Each airframe's capabilities (top
+// speed, braking, climb, acceleration per tilt, hover trim) are measured in flight; the retail
+// ControlInfo gains are not used (HeliControl never read them either).
+// Above fly(), per bot: the role (aiTemplatePlugIn.equipmentTypeName TransportHelicopter, or a pilot
+// with a weapon: attack, else scout), a mission (drop passengers at a landing zone near the goal, go
+// home and wait for passengers, go home to be repaired and rearmed) and, for an attack, phases
+// (approach low to a standoff point, rise until the target is in sight and fire nose-on while the
+// nose-down aim carries the helicopter towards the target, break away from the anti-air, again).
+// Everything is written to HeliFlight.log in the game folder.
+
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "AixHeliMath.h"
+#include "AixAttackRun.h"
+#include "AixSettings.h"
+#include "../AIPlanInterpreter/HeliControl.h"
+#include "../AIBot/WaypointList.h"
+#include "../AIBot/WPAltitudeMoveTo.h"
+#include <list>
+#include "../AIKnowledge/IPIControlInfo.h"
+#include "../AIKnowledge/IPIMobile.h"
+#include "../Main/AISettingsInterfaces.h"
+
+namespace dice { namespace hfe { namespace ai { namespace aixheli {
+
+enum Role { RoleAttack = 0, RoleTransport, RoleScout };
+enum Mission { MissionNone = 0, MissionUnload, MissionReturn, MissionRepair };
+enum Phase { PhaseNone = 0, PhaseApproach, PhaseEngage, PhaseBreak };
+
+inline const char* roleName(int role) { static const char* n[] = { "attack", "transport", "scout" }; return n[role]; }
+inline const char* missionName(int m) { static const char* n[] = { "-", "unload", "return", "repair" }; return n[m]; }
+inline const char* phaseName(int p) { static const char* n[] = { "-", "approach", "engage", "break" }; return n[p]; }
+
+// Measured capabilities of one airframe (keyed by the helicopter's name, shared by every helicopter of
+// that type), starting from cautious values.
+struct Airframe
+{
+    Airframe() : trim(0.15f), maxSpeed(40.0f), decel(4.0f), climb(5.0f), gain(1.0f), loggedAt(-100.0) {}
+    float trim;       // collective for a hover
+    float maxSpeed;   // horizontal, m/s
+    float decel;      // braking, m/s2
+    float climb;      // full collective, m/s
+    float gain;       // acceleration per tilt, relative to g * tan
+    double loggedAt;
+};
+
+inline std::map<std::string, Airframe>& airframes() { static std::map<std::string, Airframe> m; return m; }
+
+// What the mission layer asks of the flight.
+struct Command
+{
+    Command() : arrive(10.0f), clearance(15.0f), cruise(30.0f), speedCap(0.0f), land(false), hasFace(false),
+                aimPitch(false), aimY(0.0f), aimFeed(0.0f), heightSet(false), height(0.0f)
+    {
+        point.x = point.y = point.z = 0.0f;
+        face.x = face.y = face.z = 0.0f;
+    }
+    Vec3 point;        // y unused unless heightSet
+    float arrive;      // radius where the helicopter has arrived
+    float clearance;   // minimum height above terrain and statics
+    float cruise;      // height above the ground in transit
+    float speedCap;    // 0 = the airframe's cruise speed
+    bool land;         // touch down on the point
+    bool hasFace;      // heading to keep (horizontal part of face)
+    Vec3 face;
+    bool aimPitch;     // hold the nose on aimY (fixed weapons) once the heading is right
+    float aimY;
+    float aimFeed;
+    bool heightSet;    // hold this absolute height near the point (at least the clearance)
+    float height;
+};
+
+struct State
+{
+    State() : vehicle(0xFFFFFFFFu), role(RoleAttack), trim(0.15f), lastTick(-1.0), landed(false), landedSince(0.0),
+              evadeUntil(0.0), evadeSide(1.0f), emergency(false), mission(MissionNone), missionSince(0.0),
+              passengers(0), passengerChange(0.0), lzValid(false), droppedAt(-1000.0), target(0xFFFFFFFFu),
+              phase(PhaseNone), phaseSince(0.0), bearing(0.0f), attempt(0), nextLog(0.0), wantAlt(0.0f),
+              wantSpeed(0.0f), throttle(0.0f), pitchWant(0.0f), rollWant(0.0f), turn(0.0f), sawMissile(false), choose(false)
+    {
+        lastSpeed.x = lastSpeed.y = lastSpeed.z = 0.0f;
+        lz = lzFor = dropGoal = phasePoint = lastSpeed;
+    }
+    unsigned int vehicle;
+    Role role;
+    // flight
+    float trim;
+    double lastTick;
+    Vec3 lastSpeed;
+    bool landed;
+    double landedSince;
+    double evadeUntil;
+    float evadeSide;
+    bool emergency;
+    // mission
+    Mission mission;
+    double missionSince;
+    int passengers;
+    double passengerChange;
+    Vec3 lz, lzFor;
+    bool lzValid;
+    Vec3 dropGoal;
+    double droppedAt;
+    // attack
+    unsigned int target;
+    Phase phase;
+    double phaseSince;
+    Vec3 phasePoint;
+    float bearing;
+    int attempt;
+    // log
+    double nextLog;
+    float wantAlt, wantSpeed, throttle, pitchWant, rollWant, turn;
+    bool sawMissile;
+    bool choose;   // the phase's point is still to choose
+};
+
+inline std::map<int, State>& states() { static std::map<int, State> m; return m; }
+inline std::map<unsigned int, Vec3>& homes() { static std::map<unsigned int, Vec3> m; return m; }      // helicopter -> pad
+inline std::map<unsigned int, double>& unloading() { static std::map<unsigned int, double> m; return m; }   // helicopter -> until
+
+using aixrun::make;
+using aixrun::now;
+using aixrun::flatDistance;
+
+// ---------------------------------------------------------------------------------------------
+// HeliFlight.log
+
+inline std::FILE* logFile()
+{
+    static std::FILE* file = 0;
+    static bool opened = false;
+    if (!opened)
+    {
+        opened = true;
+        file = std::fopen("HeliFlight.log", "w");
+        if (file)
+        {
+            std::fprintf(file, "# OpenBF2 AIX bot helicopters (AixHeli.h). One status line per helicopter and second, events in between.\n"
+                               "# t bot vehicle role mission phase pos agl hspeed vy | want alt speed | collective trim pitch(want/now) "
+                               "roll(want/now) turn | passengers health | airframe vmax decel climb gain trim\n");
+            std::fflush(file);
+        }
+    }
+    return file;
+}
+
+inline void logLine(const char* format, ...)
+{
+    std::FILE* const file = logFile();
+    if (!file)
+        return;
+    char line[640];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    std::fprintf(file, "%s\n", line);
+    std::fflush(file);
+}
+
+inline void event(Bot* bot, Information* heli, const char* format, ...)
+{
+    char text[480];
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(text, sizeof(text), format, args);
+    va_end(args);
+    logLine("%.1f bot %d %s: %s", now(), bot->getBotId(), heli ? heli->getName().c_str() : "?", text);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The helicopter
+
+// The pilot of a helicopter, with the advanced flight on.
+inline Information* pilotedHelicopter(Bot* bot)
+{
+    if (!aixsettings::advancedFlight() || !bot)
+        return 0;
+    Information* const heli = informationManager->getInformation(bot->getCurrentEquipment());
+    if (!heli || !heli->isOfType(ITHelicopter) || !heli->getMobile() || !heli->getControlInfo() || !heli->isPrimary())
+        return 0;
+    return heli;
+}
+
+inline bool armed(Information* equipment)
+{
+    IPIArmament* const armament = equipment ? equipment->getArmament() : 0;
+    if (!armament)
+        return false;
+    const std::vector<unsigned int>& weapons = armament->getWeapons();
+    for (std::size_t i = 0; i < weapons.size(); ++i)
+        if (WeaponInfo* const w = WeaponInfoManager::m_instance->getInformation(weapons[i]))
+            if (w->getWeaponFire() != io::PIFlareFire && w->getMaxRange() > 50.0f)
+                return true;
+    return false;
+}
+
+inline Role roleOf(Information* heli)
+{
+    const IAISettings* const settings = static_cast<const IAISettings*>(CommonSingletonServer::m_iaiSettings);
+    if (settings && heli->getUnit())
+    {
+        const int transport = settings->getVehicle(std::string("TransportHelicopter"));
+        if (transport >= 0 && heli->getUnit()->getEquipmentType() == transport)
+            return RoleTransport;
+    }
+    return armed(heli) ? RoleAttack : RoleScout;
+}
+
+// Occupied seats other than the pilot's that carry no weapon: the people to drop.
+inline int passengersOf(Information* heli, int side)
+{
+    int count = 0;
+    int iterator;
+    for (Information* seat = informationManager->getInformation(heli->getFirstSecondaryObject(iterator, side)); seat;
+         seat = informationManager->getInformation(heli->getSecondaryObject(iterator, side)))
+        if (seat->getUnit() && seat->getUnit()->isOccupied() && !armed(seat))
+            ++count;
+    return count;
+}
+
+inline int freeSeatsOf(Information* heli, int side)
+{
+    int count = 0;
+    int iterator;
+    for (Information* seat = informationManager->getInformation(heli->getFirstSecondaryObject(iterator, side)); seat;
+         seat = informationManager->getInformation(heli->getSecondaryObject(iterator, side)))
+        if (seat->getUnit() && !seat->getUnit()->isOccupied())
+            ++count;
+    return count;
+}
+
+inline float healthShare(Information* heli)
+{
+    IPIPhysical* const physical = heli->getPhysical();
+    if (!physical || !(physical->getMaxHealth() > 0.0f))
+        return 1.0f;
+    return physical->getHealth() / physical->getMaxHealth();
+}
+
+// The pilot's weapons are all empty (flares aside); false without any.
+inline bool outOfAmmo(Information* heli)
+{
+    IPIArmament* const armament = heli->getArmament();
+    if (!armament)
+        return false;
+    bool any = false;
+    const std::vector<unsigned int>& weapons = armament->getWeapons();
+    for (std::size_t i = 0; i < weapons.size(); ++i)
+        if (WeaponInfo* const w = WeaponInfoManager::m_instance->getInformation(weapons[i]))
+            if (w->getWeaponFire() != io::PIFlareFire && w->getMaxRange() > 50.0f)
+            {
+                any = true;
+                if (w->getAmmo() != 0)   // negative: unlimited
+                    return false;
+            }
+    return any;
+}
+
+inline float retreatShare(Information* heli)
+{
+    const float own = heli->getControlInfo()->getHeliRetreatHealth();
+    return own >= 0.0f ? own : aixsettings::heliRetreatHealth();
+}
+
+inline float cruiseHeight(Information* heli, Role role)
+{
+    const float own = heli->getControlInfo()->getHeliCruiseHeight();
+    if (own > 0.0f)
+        return own;
+    return role == RoleAttack ? aixsettings::heliCruiseAttack() : aixsettings::heliCruiseTransport();
+}
+
+// Highest of terrain and statics (the aerial height map); the terrain alone without that map.
+inline float groundAt(float x, float z)
+{
+    const float g = aixrun::ground(x, z);
+    if (g > -9000.0f)
+        return g;
+    IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+    return terrain ? terrain->getHeight(x, z) : 0.0f;
+}
+
+inline float agl(const Vec3& position)
+{
+    return position.y - groundAt(position.x, position.z);
+}
+
+inline State& stateOf(Bot* bot, Information* heli)
+{
+    State& s = states()[bot->getBotId()];
+    const unsigned int vehicle = bot->getCurrentEquipment();
+    if (s.vehicle != vehicle)
+    {
+        const std::map<std::string, Airframe>::const_iterator known = airframes().find(heli->getName());
+        s = State();
+        s.vehicle = vehicle;
+        s.role = roleOf(heli);
+        s.trim = known != airframes().end() ? known->second.trim : 0.15f;
+        s.passengers = passengersOf(heli, bot->getSide());
+        s.passengerChange = now();
+        event(bot, heli, "pilot takes the controls: role %s, %d passengers, cruise %.0f m", roleName(s.role),
+              s.passengers, cruiseHeight(heli, s.role));
+    }
+    return s;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Other aircraft close by
+
+class AirPred : public IAIInformationGridPredicate
+{
+public:
+    AirPred() {}
+    bool includeInformation(Information* information) const override
+    {
+        if (!information || !information->isOfType(ITAir))
+            return false;
+        IPIPhysical* const physical = information->getPhysical();
+        return physical && physical->getHealth() > 0.0f;
+    }
+};
+
+// Velocity away from flying aircraft within 70 m (and a height change to pass over or under them).
+inline Vec3 separation(Bot* bot, Information* heli, float& heightBias)
+{
+    Vec3 push = make(0.0f, 0.0f, 0.0f);
+    heightBias = 0.0f;
+    std::vector<unsigned int> found;
+    AirPred pred;
+    const Vec3 position = heli->getPosition();
+    aixsense::environment()->getObjectsWithinRadius(found, position, 70.0f, bot->getSide(), true, &pred);
+    for (std::size_t i = 0; i < found.size(); ++i)
+    {
+        if (found[i] == bot->getCurrentEquipment())
+            continue;
+        Information* const other = informationManager->getInformation(found[i]);
+        if (!other)
+            continue;
+        const Vec3& p = other->getPosition();
+        if (agl(p) < 5.0f)
+            continue;   // standing on a pad: nothing to keep away from in the air
+        const float dx = position.x - p.x, dy = position.y - p.y, dz = position.z - p.z;
+        const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (distance < 1.0f || distance > 70.0f)
+            continue;
+        const float weight = (70.0f - distance) / 70.0f * 15.0f;
+        const float flat = std::sqrt(dx * dx + dz * dz);
+        if (flat > 1.0f)
+        {
+            push.x += dx / flat * weight;
+            push.z += dz / flat * weight;
+        }
+        heightBias += (dy >= 0.0f ? 1.0f : -1.0f) * weight;   // keep the vertical gap growing
+    }
+    return push;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Flight
+
+inline float rateFor(float error) { return clampf(std::fabs(error) * 3.0f + 0.05f, 0.05f, 0.6f); }
+
+inline void status(Bot* bot, Information* heli, State& s, const Airframe& air, float height, float hspeed, float vy)
+{
+    const double t = now();
+    if (t < s.nextLog)
+        return;
+    s.nextLog = t + 1.0;
+    const Vec3& p = heli->getPosition();
+    const Mat4& m = heli->getTransformation();
+    logLine("%.1f bot %d %s %s %s %s pos %.0f %.0f %.0f agl %.1f hs %.1f vy %.1f | want %.0f %.1f | coll %.2f trim %.2f "
+            "pitch %.2f/%.2f roll %.2f/%.2f turn %.0f | pax %d hp %.2f | vmax %.0f dec %.1f clb %.1f gain %.2f trim %.2f%s%s",
+            t, bot->getBotId(), heli->getName().c_str(), roleName(s.role), missionName(s.mission), phaseName(s.phase),
+            p.x, p.y, p.z, height, hspeed, vy, s.wantAlt, s.wantSpeed, s.throttle, s.trim, s.pitchWant, m.m[9],
+            s.rollWant, m.m[1], s.turn, s.passengers, healthShare(heli), air.maxSpeed, air.decel, air.climb, air.gain,
+            air.trim, s.landed ? " landed" : "", s.emergency ? " EMERGENCY" : "");
+}
+
+inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
+{
+    io::PlayerInput* const input = bot->getInput();
+    IPIMobile* const mobile = heli->getMobile();
+    IPIControlInfo* const controls = heli->getControlInfo();
+    Airframe& air = airframes()[heli->getName()];
+    const double t = now();
+    const float dt = s.lastTick < 0.0 || t <= s.lastTick ? 0.05f : clampf(static_cast<float>(t - s.lastTick), 0.005f, 0.25f);
+    const bool fresh = s.lastTick < 0.0 || t - s.lastTick > 1.0;
+    s.lastTick = t;
+
+    const Vec3 position = heli->getPosition();
+    const Vec3& v = mobile->getSpeed();
+    const Mat4& m = heli->getTransformation();
+    Mat4 inverse = Mat4::getIdentity();
+    inverse.setInverse(m);
+    const Vec3& w = mobile->getRotationalSpeed();
+    const Vec3 rot = make(w.x * inverse.m[0] + w.y * inverse.m[4] + w.z * inverse.m[8],
+                          w.x * inverse.m[1] + w.y * inverse.m[5] + w.z * inverse.m[9],
+                          w.x * inverse.m[2] + w.y * inverse.m[6] + w.z * inverse.m[10]);
+    float fx = m.m[8], fz = m.m[10];
+    float fl = std::sqrt(fx * fx + fz * fz);
+    if (fl < 0.01f) { fx = 0.0f; fz = 1.0f; fl = 1.0f; }
+    fx /= fl; fz /= fl;
+    float rx = m.m[0], rz = m.m[2];
+    float rl = std::sqrt(rx * rx + rz * rz);
+    if (rl < 0.01f) { rx = fz; rz = -fx; rl = 1.0f; }
+    rx /= rl; rz /= rl;
+    const float hspeed = std::sqrt(v.x * v.x + v.z * v.z);
+    const float height = agl(position);
+
+    if (!bot->isAirBorn() && height > 5.0f)
+        bot->event_airborn();
+
+    // Touching down: low, slow and not sinking.
+    IPIPhysical* const physical = heli->getPhysical();
+    const bool onGround = height < 6.0f && std::fabs(v.y) < 1.0f && hspeed < 2.5f
+        && ((physical && !physical->isInAir()) || height < 2.5f);
+    if (onGround && !s.landed) { s.landed = true; s.landedSince = t; }
+    else if (!onGround && s.landed && (height > 6.0f || hspeed > 4.0f)) s.landed = false;
+
+    // Horizontal guidance: a braking profile to the point.
+    const float tx = c.point.x - position.x, tz = c.point.z - position.z;
+    const float distance = std::sqrt(tx * tx + tz * tz);
+    float dirX = distance > 0.5f ? tx / distance : fx, dirZ = distance > 0.5f ? tz / distance : fz;
+    float cruise = 0.85f * air.maxSpeed;
+    if (c.speedCap > 0.0f && c.speedCap < cruise)
+        cruise = c.speedCap;
+    float speed = brakeSpeed(distance - c.arrive, air.decel, cruise);
+    if (c.land && distance < 60.0f)
+        speed = speed < 6.0f ? speed : 6.0f;
+
+    // The ground ahead along the wanted path (terrain and statics, the rotor's width on each side).
+    const float horizon = clampf(speed / air.decel + 4.0f, 4.0f, 12.0f);
+    float times[8], grounds[8];
+    for (int k = 0; k < 8; ++k)
+    {
+        const float time = horizon * static_cast<float>(k) / 7.0f;
+        const float run = speed * time < distance + 30.0f ? speed * time : distance + 30.0f;
+        const float x = position.x + dirX * run, z = position.z + dirZ * run;
+        float g = groundAt(x, z);
+        const float side1 = groundAt(x + dirZ * 12.0f, z - dirX * 12.0f);
+        const float side2 = groundAt(x - dirZ * 12.0f, z + dirX * 12.0f);
+        if (side1 > g) g = side1;
+        if (side2 > g) g = side2;
+        times[k] = time;
+        grounds[k] = g;
+    }
+    const float clearance = c.clearance > 5.0f ? c.clearance : 5.0f;
+    const float needMin = requiredAltitude(times, grounds, 8, clearance, air.climb);
+    const float needCruise = requiredAltitude(times, grounds, 8, c.cruise > clearance ? c.cruise : clearance, air.climb);
+
+    // Wanted height: cruise in transit, the point's height (or the clearance) close to it.
+    const float groundAtPoint = groundAt(c.point.x, c.point.z);
+    float arrival = groundAtPoint + clearance;
+    if (c.heightSet && c.height > arrival)
+        arrival = c.height;
+    const float far = clampf((distance - 150.0f) / 400.0f, 0.0f, 1.0f);
+    float wantAlt = arrival + (needCruise - arrival) * far;
+    if (wantAlt < needMin)
+        wantAlt = needMin;
+
+    // Touching down: over the spot, sink to the ground.
+    bool landing = false;
+    if (c.land && distance < 12.0f && hspeed < 4.0f)
+    {
+        landing = true;
+        wantAlt = groundAtPoint - 2.0f;
+    }
+
+    // Taking off: straight up first.
+    if (!c.land && height < 8.0f && wantAlt > position.y + 3.0f)
+        speed = speed < 2.0f ? speed : 2.0f;
+    speed *= terrainSpeedFactor(needMin, position.y);
+
+    // Missile in flight on us: hard sideways and down, flares are the plan's.
+    IPIUnit* const unit = heli->getUnit();
+    const bool missile = unit && unit->getMissileLockStatus() == 2;
+    if (missile)
+    {
+        if (!s.sawMissile)
+        {
+            s.evadeSide = -s.evadeSide;
+            event(bot, heli, "missile in flight: evading to the %s", s.evadeSide > 0.0f ? "right" : "left");
+        }
+        s.evadeUntil = t + 2.5;
+    }
+    s.sawMissile = missile;
+    float wantX = dirX * speed, wantZ = dirZ * speed;
+    if (t < s.evadeUntil)
+    {
+        wantX += rx * s.evadeSide * 25.0f;
+        wantZ += rz * s.evadeSide * 25.0f;
+        if (wantAlt > needMin + 5.0f)
+            wantAlt -= 10.0f;
+    }
+    if (!landing && !s.landed)
+    {
+        float heightBias = 0.0f;
+        const Vec3 push = separation(bot, heli, heightBias);
+        wantX += push.x;
+        wantZ += push.z;
+        wantAlt += clampf(heightBias, -15.0f, 15.0f);
+    }
+    s.wantAlt = wantAlt;
+    s.wantSpeed = std::sqrt(wantX * wantX + wantZ * wantZ);
+
+    // Acceleration towards the wanted velocity, as tilts.
+    float ax = 0.6f * (wantX - v.x), az = 0.6f * (wantZ - v.z);
+    const float maxAccel = 9.81f * air.gain * 0.5f;   // tan(asin(0.45)) = 0.50
+    const float accel = std::sqrt(ax * ax + az * az);
+    if (accel > maxAccel) { ax *= maxAccel / accel; az *= maxAccel / accel; }
+    const float forwardAccel = ax * fx + az * fz;
+    const float rightAccel = ax * rx + az * rz;
+    float pitchWant = -tiltFor(forwardAccel, air.gain, 0.45f);
+    float rollWant = -tiltFor(rightAccel, air.gain, 0.35f);
+    if (height < 4.0f && !s.landed)
+    {
+        pitchWant = clampf(pitchWant, -0.1f, 0.1f);
+        rollWant = clampf(rollWant, -0.1f, 0.1f);
+    }
+
+    // Heading: the one asked, else the way it flies, else as it is.
+    float headX = fx, headZ = fz;
+    if (c.hasFace)
+    {
+        const float l = std::sqrt(c.face.x * c.face.x + c.face.z * c.face.z);
+        if (l > 0.01f) { headX = c.face.x / l; headZ = c.face.z / l; }
+    }
+    else if (s.wantSpeed > 8.0f)
+    {
+        headX = wantX / s.wantSpeed;
+        headZ = wantZ / s.wantSpeed;
+    }
+    float turn = 0.0f;
+    if (s.landed && (c.land || height < 1.5f))
+        input->setInput(controls->getDriveTurnControl(), 0.0f);
+    else
+        turn = HeliControl::turnTowardsDirection(bot, make(headX, 0.0f, headZ), rot);
+    s.turn = turn;
+
+    // Vertical: a vertical speed around the hover trim.
+    const float descent = landing ? (height > 8.0f ? 2.5f : 1.2f) : (height < 25.0f ? 2.5f : 5.0f);
+    const float wantVy = wantedClimb(wantAlt - position.y, air.climb, descent);
+    // Emergency: sinking close to the ground, or far below what the ground ahead needs.
+    const bool emergency = !c.land && !s.landed && ((height < 8.0f && v.y < -3.0f) || (needMin - position.y > 25.0f && v.y < 1.0f));
+    // The trim learns in flight only (on the ground or at full collective it would wind up).
+    if (s.landed)
+        s.trim = air.trim;
+    else if (!emergency)
+        s.trim = clampf(s.trim + 0.15f * (wantVy - v.y) * dt, -0.6f, 0.95f);
+    float throttle = throttleFor(wantVy, v.y, s.trim);
+    if (emergency && !s.emergency)
+        event(bot, heli, "emergency climb: %.1f m above the ground, vy %.1f, %.0f m under the height needed", height, v.y,
+              needMin - position.y);
+    s.emergency = emergency;
+    if (emergency)
+    {
+        throttle = 1.0f;
+        pitchWant = clampf(pitchWant, -0.05f, 0.25f);   // brake, nose up
+        rollWant = 0.0f;
+    }
+    if (c.land && s.landed)
+    {
+        throttle = -0.4f;
+        pitchWant = 0.0f;
+        rollWant = 0.0f;
+    }
+    s.throttle = throttle;
+    input->setInput(controls->getDriveThrottleControl(), throttle);
+
+    // Attitude: the retail loops hold the tilts (fixed weapons: the nose on the aim).
+    if (c.aimPitch && turn < 10.0f && !emergency)
+    {
+        pitchWant = clampf(c.aimY, -0.6f, 0.4f);
+        HeliControl::keepPitchAt(bot, pitchWant, 1.0f, 0.3f, rot, c.aimFeed);
+    }
+    else
+        HeliControl::keepPitchAt(bot, pitchWant, 1.0f, rateFor(pitchWant - m.m[9]), rot, 0.0f);
+    HeliControl::keepRollAt(bot, rollWant, 1.0f, rateFor(rollWant - m.m[1]), rot);
+    s.pitchWant = pitchWant;
+    s.rollWant = rollWant;
+
+    // Learning, from what the helicopter did since the last frame.
+    if (!fresh && !s.landed && height > 10.0f)
+    {
+        const float mx = (v.x - s.lastSpeed.x) / dt, mz = (v.z - s.lastSpeed.z) / dt;
+        const float measuredForward = mx * fx + mz * fz;
+        const float hv = v.x * fx + v.z * fz;
+        if (hspeed > air.maxSpeed)
+            air.maxSpeed = learn(air.maxSpeed, hspeed, 0.2f, 15.0f, 120.0f);
+        else if (hspeed > 0.95f * cruise && std::fabs(m.m[9]) < 0.25f && c.speedCap <= 0.0f)
+            air.maxSpeed = learn(air.maxSpeed, air.maxSpeed * 1.1f, 0.01f, 15.0f, 120.0f);   // easy: try faster
+        if (forwardAccel < -2.0f && hv > 5.0f && measuredForward < -0.5f)
+            air.decel = learn(air.decel, -measuredForward, 0.02f, 1.5f, 12.0f);
+        if (throttle > 0.99f && v.y > 0.5f)
+            air.climb = learn(air.climb, v.y, 0.02f, 2.0f, 20.0f);
+        const float tilt = -m.m[9];
+        if (hspeed < 10.0f && std::fabs(tilt) > 0.08f && std::fabs(pitchWant - m.m[9]) < 0.03f && std::fabs(v.y) < 1.0f)
+        {
+            const float expected = 9.81f * tilt / std::sqrt(1.0f - tilt * tilt);
+            const float sample = measuredForward / expected;
+            if (sample > 0.0f)
+                air.gain = learn(air.gain, sample, 0.01f, 0.4f, 2.5f);
+        }
+        if (std::fabs(v.y) < 0.5f && hspeed < 3.0f && std::fabs(wantAlt - position.y) < 2.0f)
+            air.trim = learn(air.trim, s.trim, 0.01f, -0.6f, 0.95f);
+    }
+    s.lastSpeed = v;
+    status(bot, heli, s, air, height, hspeed, v.y);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Missions
+
+inline void setMission(Bot* bot, Information* heli, State& s, Mission mission, const char* why)
+{
+    if (s.mission == mission)
+        return;
+    event(bot, heli, "mission %s -> %s (%s)", missionName(s.mission), missionName(mission), why);
+    s.mission = mission;
+    s.missionSince = now();
+}
+
+inline bool homeOf(Information* heli, unsigned int vehicle, Vec3& home)
+{
+    const std::map<unsigned int, Vec3>::const_iterator it = homes().find(vehicle);
+    if (it == homes().end())
+        return false;
+    home = it->second;
+    (void)heli;
+    return true;
+}
+
+// The pad: where the helicopter was first seen standing.
+inline void trackHome(Bot* bot, Information* heli, unsigned int vehicle)
+{
+    if (homes().count(vehicle))
+        return;
+    const Vec3& v = heli->getMobile()->getSpeed();
+    if (agl(heli->getPosition()) < 6.0f && v.x * v.x + v.y * v.y + v.z * v.z < 4.0f)
+    {
+        homes()[vehicle] = heli->getPosition();
+        const Vec3& p = heli->getPosition();
+        event(bot, heli, "home pad at %.0f %.0f %.0f", p.x, p.y, p.z);
+    }
+}
+
+// A landing zone within 150 m of the goal: even ground (the aerial height map within 1.5 m over the
+// rotor's radius, no static there), inside the combat area, the nearest to the goal first.
+inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, Vec3& zone)
+{
+    IPIPhysical* const physical = heli->getPhysical();
+    float radius = physical ? physical->getRadius() : 8.0f;
+    radius = clampf(radius, 5.0f, 14.0f);
+    IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+    static const float rings[5] = { 0.0f, 30.0f, 60.0f, 100.0f, 150.0f };
+    for (int r = 0; r < 5; ++r)
+    {
+        const int count = r == 0 ? 1 : 12;
+        for (int i = 0; i < count; ++i)
+        {
+            const float angle = 6.2831853f * static_cast<float>(i) / static_cast<float>(count);
+            const float x = goal.x + std::cos(angle) * rings[r], z = goal.z + std::sin(angle) * rings[r];
+            float heights[9];
+            heights[0] = groundAt(x, z);
+            for (int k = 0; k < 8; ++k)
+            {
+                const float a = 0.7853982f * static_cast<float>(k);
+                heights[k + 1] = groundAt(x + std::cos(a) * radius, z + std::sin(a) * radius);
+            }
+            if (!flat(heights, 9, 1.5f))
+                continue;
+            if (terrain && std::fabs(heights[0] - terrain->getTerrainAltitude(x, z)) > 1.0f)
+                continue;   // a roof or a bridge, not the ground
+            if (heights[0] < -9000.0f || (terrain && terrain->getWaterLevel(x, z) > heights[0] - 0.5f))
+                continue;   // no map, or water
+            zone = make(x, heights[0], z);
+            if (terrain && !terrain->isInsideCombatAreaAt(bot->getPlayer(), zone))
+                continue;
+            return true;
+        }
+    }
+    return false;
+}
+
+inline Command landAt(const Vec3& point, float cruise)
+{
+    Command c;
+    c.point = point;
+    c.arrive = 2.0f;
+    c.clearance = 12.0f;
+    c.cruise = cruise;
+    c.land = true;
+    return c;
+}
+
+// The mission layer: may replace the command the plan asked for. True when it did.
+inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& asked, Command& c)
+{
+    const int side = bot->getSide();
+    const unsigned int vehicle = bot->getCurrentEquipment();
+    const double t = now();
+    trackHome(bot, heli, vehicle);
+    Vec3 home;
+    const bool hasHome = homeOf(heli, vehicle, home);
+    const float cruise = cruiseHeight(heli, s.role);
+    const Vec3 position = heli->getPosition();
+
+    const int passengers = passengersOf(heli, side);
+    if (passengers != s.passengers)
+    {
+        event(bot, heli, "passengers %d -> %d", s.passengers, passengers);
+        s.passengers = passengers;
+        s.passengerChange = t;
+    }
+
+    // Repair and rearm at home.
+    const float share = healthShare(heli);
+    if (hasHome && s.mission != MissionRepair && s.mission != MissionUnload
+        && (share < retreatShare(heli) || (s.role == RoleAttack && outOfAmmo(heli))))
+        setMission(bot, heli, s, MissionRepair, share < retreatShare(heli) ? "damaged" : "out of ammunition");
+    if (s.mission == MissionRepair)
+    {
+        c = landAt(home, cruise);
+        if (s.landed && flatDistance(position, home) < 30.0f
+            && ((share > 0.95f && !outOfAmmo(heli)) || t - s.landedSince > 90.0))
+            setMission(bot, heli, s, MissionNone, "repaired");
+        return true;
+    }
+
+    // Outside the combat area: back in, towards home or the goal.
+    IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+    if (terrain && !terrain->isInsideCombatAreaAt(bot->getPlayer(), position)
+        && !terrain->isInsideCombatAreaAt(bot->getPlayer(), asked) && hasHome)
+    {
+        c = Command();
+        c.point = home;
+        c.cruise = cruise;
+        if (autoControllerLogDue(0x48450000u + static_cast<unsigned int>(bot->getBotId()), 5.0))
+            event(bot, heli, "outside the combat area, sent further out: heading home");
+        return true;
+    }
+
+    // Drop passengers near the goal.
+    // The last point of the bot's waypoints: a strategic route has several, and only its end is a goal.
+    Vec3 goal = asked;
+    if (WaypointList* const waypoints = bot->getWaypoints())
+    {
+        if (waypoints->getId() == 6)
+        {
+            std::list<Vec3> points;
+            static_cast<WPAltitudeMoveTo*>(waypoints)->getCoords(points);
+            if (!points.empty())
+                goal = points.back();
+        }
+        else
+            waypoints->getGoalPoint(goal);
+    }
+    if (s.mission == MissionNone && passengers > 0 && s.role != RoleAttack
+        && flatDistance(asked, goal) < 80.0f && flatDistance(position, goal) < 700.0f
+        && !(t - s.droppedAt < 60.0 && flatDistance(goal, s.dropGoal) < 100.0f))
+    {
+        if (!s.lzValid || flatDistance(s.lzFor, goal) > 30.0f)
+        {
+            s.lzValid = findLandingZone(bot, heli, goal, s.lz);
+            s.lzFor = goal;
+            if (s.lzValid)
+                event(bot, heli, "landing zone %.0f %.0f %.0f, %.0f m from the goal", s.lz.x, s.lz.y, s.lz.z,
+                      flatDistance(s.lz, goal));
+            else
+                event(bot, heli, "no landing zone within 150 m of the goal %.0f %.0f: hovering", goal.x, goal.z);
+        }
+        if (s.lzValid)
+            setMission(bot, heli, s, MissionUnload, "passengers aboard near the goal");
+    }
+    if (s.mission == MissionUnload)
+    {
+        c = landAt(s.lz, cruise);
+        if (s.landed && flatDistance(position, s.lz) < 25.0f)
+        {
+            unloading()[vehicle] = t + 1.5;
+            const double landedFor = t - s.landedSince;
+            if (passengers == 0 || (landedFor > 6.0 && t - s.passengerChange > 8.0) || landedFor > 30.0)
+            {
+                unloading().erase(vehicle);
+                s.droppedAt = t;
+                s.dropGoal = s.lzFor;
+                setMission(bot, heli, s, s.role == RoleTransport && hasHome ? MissionReturn : MissionNone,
+                           passengers == 0 ? "everybody out" : "the rest stays aboard");
+            }
+        }
+        else if (t - s.missionSince > 120.0)
+            setMission(bot, heli, s, MissionNone, "could not land in 2 min");
+        return true;
+    }
+
+    // An empty transport goes home and waits for passengers there.
+    if (s.role == RoleTransport && hasHome && s.mission == MissionNone && passengers == 0)
+        setMission(bot, heli, s, MissionReturn, "empty: waits at home");
+    if (s.mission == MissionReturn)
+    {
+        c = landAt(home, cruise);
+        if (s.landed && flatDistance(position, home) < 30.0f)
+        {
+            const double landedFor = t - s.landedSince;
+            if (passengers > 0 && (freeSeatsOf(heli, side) == 0 || t - s.passengerChange > 12.0))
+                setMission(bot, heli, s, MissionNone, "passengers aboard");
+            else if (passengers == 0 && landedFor > 60.0 && t - s.missionSince > 60.0)
+            {
+                // Nobody came: wait on, unless the goal needs a scout. Re-armed every minute.
+                s.missionSince = t;
+            }
+        }
+        else if (passengers > 0 && flatDistance(position, home) > 150.0f)
+            setMission(bot, heli, s, MissionNone, "picked up on the way");
+        return true;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Entry points
+
+// HeliControl::moveToPoint: every helicopter movement statement.
+inline int moveToPoint(Bot* bot, Information* heli, const Vec3& point, float height)
+{
+    State& s = stateOf(bot, heli);
+    s.target = 0xFFFFFFFFu;
+    s.phase = PhaseNone;
+    Command c;
+    if (!missionCommand(bot, heli, s, point, c))
+    {
+        c.point = point;
+        c.arrive = 8.0f;
+        c.clearance = height > 8.0f ? height : 8.0f;
+        c.cruise = cruiseHeight(heli, s.role);
+        if (point.y > -9000.0f)
+        {
+            c.heightSet = true;
+            c.height = point.y;
+        }
+    }
+    fly(bot, heli, s, c);
+    return 1;
+}
+
+inline float standoffDistance(WeaponInfo* weapon, bool air)
+{
+    float distance = weapon->getStandoffRange() > 0.0f ? weapon->getStandoffRange() : 0.7f * weapon->getMaxRange();
+    return air ? clampf(distance, 80.0f, 600.0f) : clampf(distance, 80.0f, 1500.0f);
+}
+
+inline void setPhase(Bot* bot, Information* heli, State& s, Phase phase, const char* why)
+{
+    event(bot, heli, "attack %u: %s -> %s (%s)", s.target, phaseName(s.phase), phaseName(phase), why);
+    s.phase = phase;
+    s.phaseSince = now();
+    s.choose = phase == PhaseApproach || phase == PhaseBreak;
+}
+
+// Lowest height above the ground here (15 to 150 m) from which the target is in sight; < 0 when none.
+inline float sightHeight(const Vec3& from, const Vec3& target)
+{
+    const float g = groundAt(from.x, from.z);
+    const Vec3 aim = make(target.x, target.y + 2.0f, target.z);
+    for (float h = 15.0f; h <= 150.0f; h += 10.0f)
+        if (aixrun::lineClear(make(from.x, g + h, from.z), aim, 2.0f))
+            return h;
+    return -1.0f;
+}
+
+// EntryHeliAimAt: the pilot attacks `target` with `weapon`; `steering` is the world direction the
+// nose must point for the weapon to hit (the retail ballistic solution), `pitchRate` its change.
+inline int attack(Bot* bot, Information* heli, Information* target, WeaponInfo* weapon, const Vec3& steering,
+                  float pitchRate)
+{
+    State& s = stateOf(bot, heli);
+    Command c;
+    if (missionCommand(bot, heli, s, target->getPosition(), c))
+    {
+        fly(bot, heli, s, c);
+        return 1;
+    }
+    const double t = now();
+    const Vec3 position = heli->getPosition();
+    const Vec3 goal = target->getPosition();
+    const unsigned int id = target->getHandle();
+    const bool air = target->isOfType(ITAir);
+    const float wanted = standoffDistance(weapon, air);
+    const float range = flatDistance(position, goal);
+    const float cruise = cruiseHeight(heli, s.role);
+    IPIUnit* const unit = heli->getUnit();
+    const bool missile = unit && unit->getMissileLockStatus() == 2;
+
+    if (s.target != id || s.phase == PhaseNone)
+    {
+        s.target = id;
+        s.attempt = 0;
+        s.bearing = std::atan2(position.z - goal.z, position.x - goal.x);
+        s.phase = PhaseNone;
+        setPhase(bot, heli, s, range < 1.15f * wanted && sightHeight(position, goal) >= 0.0f ? PhaseEngage : PhaseApproach,
+                 "new target");
+    }
+    if (missile && s.phase == PhaseEngage)
+        setPhase(bot, heli, s, PhaseBreak, "missile in flight");
+
+    switch (s.phase)
+    {
+    case PhaseApproach:
+    {
+        if (s.choose)
+        {
+            s.choose = false;
+            // A standoff point on a bearing near the current one, inside the combat area.
+            static const float offsets[5] = { 0.0f, 0.6f, -0.6f, 1.2f, -1.2f };
+            bool placed = false;
+            for (int i = 0; i < 5 && !placed; ++i)
+            {
+                float x, z;
+                aixheli::standoff(goal.x, goal.z, s.bearing + offsets[i], wanted, x, z);
+                const Vec3 point = make(x, groundAt(x, z), z);
+                if (aixrun::inside(bot, point, goal))
+                {
+                    s.phasePoint = point;
+                    s.bearing += offsets[i];
+                    placed = true;
+                }
+            }
+            if (!placed)
+                s.phasePoint = make(position.x, position.y, position.z);
+            event(bot, heli, "attack %u: standoff point %.0f %.0f, %.0f m from the target (weapon range %.0f)", id,
+                  s.phasePoint.x, s.phasePoint.z, wanted, weapon->getMaxRange());
+        }
+        c.point = s.phasePoint;
+        c.arrive = 40.0f;
+        c.clearance = 15.0f;
+        c.cruise = cruise * 0.7f > 15.0f ? cruise * 0.7f : 15.0f;   // low: hidden by the terrain
+        if (flatDistance(position, s.phasePoint) < 120.0f || (range < 1.15f * wanted && sightHeight(position, goal) >= 0.0f))
+            setPhase(bot, heli, s, PhaseEngage, "in position");
+        else if (t - s.phaseSince > 45.0)
+            setPhase(bot, heli, s, PhaseEngage, "approach too long");
+        break;
+    }
+    case PhaseEngage:
+    {
+        const float sight = air ? 15.0f : sightHeight(position, goal);
+        if (sight < 0.0f)
+        {
+            setPhase(bot, heli, s, PhaseBreak, "no line of sight from 150 m");
+            break;
+        }
+        // Rise until the target is in sight, nose on it. Fixed weapons: the nose-down aim carries the
+        // helicopter towards the target (the BF2142 diving attack); a ground target is let come to 40 %
+        // of the standoff, then the helicopter breaks away.
+        c.point = position;
+        c.arrive = 30.0f;
+        c.speedCap = 12.0f;
+        c.clearance = sight > 15.0f ? sight : 15.0f;
+        c.cruise = c.clearance;
+        c.heightSet = true;
+        c.height = groundAt(position.x, position.z) + c.clearance;
+        if (air)
+            c.height = goal.y > c.height ? goal.y : c.height;
+        c.hasFace = true;
+        c.face = steering;
+        c.aimPitch = true;
+        c.aimY = steering.y;
+        c.aimFeed = pitchRate;
+        const float closest = air ? 80.0f : (0.4f * wanted > 80.0f ? 0.4f * wanted : 80.0f);
+        if (range < closest)
+            setPhase(bot, heli, s, PhaseBreak, "close in");
+        else if (t - s.phaseSince > (air ? 12.0 : 15.0))
+            setPhase(bot, heli, s, PhaseBreak, "time to move");
+        else if (agl(position) < 8.0f)
+            setPhase(bot, heli, s, PhaseBreak, "too low");
+        break;
+    }
+    case PhaseBreak:
+    {
+        if (s.choose)
+        {
+            s.choose = false;
+            // Sideways and back, away from the nearest enemy anti-air; low.
+            float ux = position.x - goal.x, uz = position.z - goal.z;
+            const float l = std::sqrt(ux * ux + uz * uz);
+            if (l > 1.0f) { ux /= l; uz /= l; } else { ux = 1.0f; uz = 0.0f; }
+            const float aa = aixrun::antiAirSide(bot, position, -ux, -uz);
+            float sideSign = aa != 0.0f ? -aa : (s.attempt % 2 == 0 ? 1.0f : -1.0f);
+            for (int k = 0; k < 2; ++k, sideSign = -sideSign)
+            {
+                const float x = position.x + uz * sideSign * 200.0f + ux * 100.0f;
+                const float z = position.z - ux * sideSign * 200.0f + uz * 100.0f;
+                s.phasePoint = make(x, groundAt(x, z), z);
+                if (aixrun::inside(bot, s.phasePoint, goal))
+                    break;
+            }
+        }
+        c.point = s.phasePoint;
+        c.arrive = 40.0f;
+        c.clearance = 15.0f;
+        c.cruise = 20.0f;
+        if (flatDistance(position, s.phasePoint) < 60.0f || t - s.phaseSince > 12.0)
+        {
+            ++s.attempt;
+            s.bearing += (s.attempt % 2 == 0 ? 0.8f : -0.8f);
+            setPhase(bot, heli, s, PhaseApproach, "broken away");
+        }
+        break;
+    }
+    default:
+        c.point = position;
+        break;
+    }
+    fly(bot, heli, s, c);
+    return 1;
+}
+
+// BBChange: a passenger (a seat without weapon) of a helicopter landed to drop it gets out.
+inline bool dropsOff(Information* seat, int side)
+{
+    if (!seat || seat->isPrimary() || armed(seat))
+        return false;
+    const std::map<unsigned int, double>::const_iterator it = unloading().find(seat->getPrimaryObject(side));
+    return it != unloading().end() && now() <= it->second;
+}
+
+}}}} // namespace dice::hfe::ai::aixheli

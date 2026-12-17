@@ -328,6 +328,17 @@ io::PlayerInputMap IPIControlInfo::getAimRollControl()
     return controlInfoOf(m_information)->getAimRollControl();
 }
 
+// [CHOSEN, not recovered] AIX build (AixHeli.h).
+float IPIControlInfo::getHeliCruiseHeight()
+{
+    return controlInfoOf(m_information)->getHeliCruiseHeight();
+}
+
+float IPIControlInfo::getHeliRetreatHealth()
+{
+    return controlInfoOf(m_information)->getHeliRetreatHealth();
+}
+
 } // namespace ai
 } // namespace hfe
 } // namespace dice

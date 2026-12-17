@@ -633,6 +633,9 @@ BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setCameraRelativeMaxRotationDeg, consolePlugI
     getActiveTemplatePlugInIfMatch<AITemplateControlInfo>::get(1) != 0, hfe::Vec3, kKitTemplateConsoleTag)
 BF2_AI_PLUGIN_FIELD(maxClimbAngle, float, AITemplateControlInfo, 1, m_maxClimbAngle)
 BF2_AI_PLUGIN_FIELD(maxRollAngle, float, AITemplateControlInfo, 1, m_maxRollAngle)
+// [CHOSEN, not recovered] AIX build: bot helicopter cruise height and retreat health (AixHeli.h).
+BF2_AI_PLUGIN_FIELD(heliCruiseHeight, float, AITemplateControlInfo, 1, m_heliCruiseHeight)
+BF2_AI_PLUGIN_FIELD(heliRetreatHealth, float, AITemplateControlInfo, 1, m_heliRetreatHealth)
 BF2_AI_CONTROL_INPUT(driveRollControl, m_driveRollControl, m_driveControls)
 BF2_AI_CONTROL_INPUT(drivePitchControl, m_drivePitchControl, m_driveControls)
 BF2_AI_CONTROL_INPUT(aimThrottleControl, m_aimThrottleControl, m_aimControls)
@@ -711,6 +714,8 @@ BF2_AI_WEAPON_FIELD(bombingAltitude, float, m_bombingAltitude)   // [CHOSEN, not
 BF2_AI_WEAPON_FIELD(firesThroughTransparent, bool, m_firesThroughTransparent)
 // [CHOSEN, not recovered] AIX build: projectiles an autoController may shoot at (ProjectileDefense.h).
 BF2_AI_WEAPON_FIELD(projectileTargets, int, m_projectileTargets)
+// [CHOSEN, not recovered] AIX build: preferred firing distance of a bot helicopter (AixHeli.h).
+BF2_AI_WEAPON_FIELD(standoffRange, float, m_standoffRange)
 #undef BF2_AI_WEAPON_FIELD
 
 // [CHOSEN, not recovered] docs/retail-fixes.md: Weapons say what bots use them for.

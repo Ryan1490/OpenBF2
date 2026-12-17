@@ -45,6 +45,7 @@ bool WeaponInfo::getFiresThroughTransparent() const { return m_weapon->getFiresT
 SoldierPose WeaponInfo::getFiringPose() const { return m_weapon->getFiringPose(); }
 float WeaponInfo::getAllowedDeviation() const { return m_weapon->getAllowedDeviation(); }
 float WeaponInfo::getBombingAltitude() const { return m_weapon->getBombingAltitude(); }   // [CHOSEN] AIX
+float WeaponInfo::getStandoffRange() const { return m_weapon->getStandoffRange(); }       // [CHOSEN] AIX
 const WeaponUse& WeaponInfo::getUse() const { return m_weapon->getUse(); }   // [CHOSEN]
 float WeaponInfo::getExplosionRadius() { return m_weapon->getExplosionRadius(); }
 const int* WeaponInfo::getStrengths() const { return m_weapon->getStrengths(); }

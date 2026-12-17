@@ -12,6 +12,7 @@
 
 #include "VehicleControlInline.h"
 #include "../AIBot/BotMain.h"
+#include "../AIUtils/AixHeli.h"   // [CHOSEN] AIX: advanced helicopter flight
 #include "../AIKnowledge/Information.h"
 #include "../Main/InformationManager.h"
 #include "../AIKnowledge/IPIMobile.h"
@@ -276,6 +277,11 @@ int HeliControl::moveToPoint(Bot* bot, const Vec3& point, float height, const Ve
     static float maxAccelerationDiff = 6.0f;
     static float maxDiff = 0.2f;
     static float maxInput = 1.0f;
+    // [CHOSEN, not recovered] AIX: with aiSettings.setFlightSystem Advanced (the default) a bot pilot
+    // flies with AixHeli.h: anticipated terrain, measured airframe, missions (docs/retail-fixes.md does
+    // not apply: a fork feature, not a retail fix).
+    if (Information* const heli = aixheli::pilotedHelicopter(bot))
+        return aixheli::moveToPoint(bot, heli, point, height);
     Information* const info = informationManager->getInformation(bot->getCurrentEquipment());
     io::PlayerInput* const input = bot->getInput();
     if (!info)

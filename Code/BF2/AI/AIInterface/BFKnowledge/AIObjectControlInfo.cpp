@@ -177,6 +177,8 @@ io::PlayerInputMap AIObjectControlInfo::getDriveRollControl() const      { retur
 io::PlayerInputMap AIObjectControlInfo::getDrivePitchControl() const     { return m_template->m_drivePitchControl; }
 io::PlayerInputMap AIObjectControlInfo::getAimThrottleControl() const    { return m_template->m_aimThrottleControl; }
 io::PlayerInputMap AIObjectControlInfo::getAimRollControl() const        { return m_template->m_aimRollControl; }
+float AIObjectControlInfo::getHeliCruiseHeight() const   { return m_template->m_heliCruiseHeight; }    // [CHOSEN] AIX
+float AIObjectControlInfo::getHeliRetreatHealth() const  { return m_template->m_heliRetreatHealth; }   // [CHOSEN] AIX
 
 float AIObjectControlInfo::getThrottleSensitivity() const       { return m_template->m_throttleSensitivity; }
 float AIObjectControlInfo::getPitchSensitivity() const          { return m_template->m_pitchSensitivity; }

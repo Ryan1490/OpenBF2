@@ -81,6 +81,8 @@ public:
     io::PlayerInputMap getDrivePitchControl();                          // ELF 0x2EDCC0 -> slot +0xD8
     io::PlayerInputMap getAimThrottleControl();                         // ELF 0x2EDCF0 -> slot +0xDC
     io::PlayerInputMap getAimRollControl();                             // ELF 0x2EDD20 -> slot +0xE0
+    float getHeliCruiseHeight();    // [CHOSEN, not recovered] AIX: aiTemplatePlugIn.heliCruiseHeight
+    float getHeliRetreatHealth();   // [CHOSEN, not recovered] AIX: aiTemplatePlugIn.heliRetreatHealth
 };
 
 } } }

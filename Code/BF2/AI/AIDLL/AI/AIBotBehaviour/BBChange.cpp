@@ -54,6 +54,7 @@
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
 #include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
+#include "../AIUtils/AixHeli.h"   // [CHOSEN] AIX: passengers dropped by a bot helicopter
 
 #include <cmath>
 #include <list>
@@ -260,7 +261,10 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             // [CHOSEN, not recovered] docs/retail-fixes.md: Bots keep out of the water.
             const bool aboard = comm->getReceivedMessages(static_cast<AIRadioMessageType>(0)).empty()
                 && staysAboard(informationManager->getInformation(equipmentInfo->getPrimaryObject(side)), botId);
-            if (current > getOut || aboard)
+            // [CHOSEN, not recovered] AIX: a passenger of a bot helicopter landed to drop it gets out
+            // (AixHeli.h).
+            const bool dropped = aixheli::dropsOff(equipmentInfo, side);
+            if ((current > getOut || aboard) && !dropped)
             {
                 // ELF 0x200A27: keep the current target while it is free and the pattern runs.
                 Information* target = informationManager->getInformation(targets[botId]);
