@@ -1847,3 +1847,20 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A stuck projectile keeps the impact it stuck with
+
+- **Retail:** `GenericProjectile::handleCollision` (`BF2.exe` 1.50 x86 `0x006142A0`, dedicated PE
+  `0x005B3240`, ELF `0x08283600`) records every contact as the projectile's impact: material,
+  normal, position, tick and target. It does so for a projectile that has already stuck, so a later
+  contact, such as a soldier brushing a C4 stuck to a tank, replaces the tank as the blast's direct
+  target and its surface normal as the push-out direction. The tank then takes only the
+  distance-reduced blast. Reproduced in OpenBF2, which follows retail here: 511 damage instead of
+  950.
+- **OpenBF2:** Once the projectile is stuck, attached to a host or with its physics switched off by
+  `StickyCollisionComp`, a contact no longer overwrites the recorded impact. Projectiles that are
+  not stuck record every contact as before.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** The server decides the damage from its own record; nothing sent, received or
+  stored changes.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`

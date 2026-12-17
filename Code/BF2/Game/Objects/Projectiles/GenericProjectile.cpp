@@ -1025,45 +1025,55 @@ bool GenericProjectile::handleCollision(IObject* other,
         m_associatedTracerWeak = 0;
     }
 
-    // Updates the collision material only while dry or when hitting water, preserving the water
-    // impact material for an already-submerged projectile.
-    Material* const collisionMaterial =
-        static_cast<MaterialManager*>(materialManager)->getMaterialPtr(
-            static_cast<unsigned int>(materialId));
-    if (getUnderWater() == 0.0f
-        || collisionMaterial->getHasWaterPhysics())
+    // [CHOSEN, not recovered] docs/retail-fixes.md: A stuck projectile keeps the impact it stuck with.
+    // Retail records every contact as the impact, so a later one - a soldier brushing a C4 on a
+    // tank - replaced the blast's target, normal and material. Once stuck (attached to a host, or
+    // its physics switched off by StickyCollisionComp) the impact recorded when it stuck stays.
+    IPhysicsNode* const stuckNode =
+        static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(this));
+    const bool stuck = getParent() != 0 || (stuckNode && !stuckNode->getEnabled());
+    if (!stuck)
     {
-        m_dword1C4 = materialId;
-    }
-
-    // [PLATFORM] PE 0x614380 loads z/y through x87 (also Vec3 copy 0x6EA5A0).
-    // ELF 0x08283724..0x08283734 copies integer words.
-#if defined(_WIN32) && defined(_M_IX86)
-    const auto collisionLoad = [](float value) {
-        std::uint32_t bits;
-        std::memcpy(&bits, &value, sizeof(bits));
-        if ((bits & 0x7fffffffU) - 0x7f800001U < 0x003fffffU) {
-            std::feraiseexcept(FE_INVALID);
-            bits |= 0x00400000U;
-            std::memcpy(&value, &bits, sizeof(value));
+        // Updates the collision material only while dry or when hitting water, preserving the water
+        // impact material for an already-submerged projectile.
+        Material* const collisionMaterial =
+            static_cast<MaterialManager*>(materialManager)->getMaterialPtr(
+                static_cast<unsigned int>(materialId));
+        if (getUnderWater() == 0.0f
+            || collisionMaterial->getHasWaterPhysics())
+        {
+            m_dword1C4 = materialId;
         }
-        return value;
-    };
-    const float collisionZ = collisionLoad(vecB.z);
-    const float collisionY = collisionLoad(vecB.y);
-    const float collisionX = vecB.x;
-    m_vector1CC.y = collisionY;
-    m_vector1CC.x = collisionX;
-    m_vector1CC.z = collisionZ;
+
+        // [PLATFORM] PE 0x614380 loads z/y through x87 (also Vec3 copy 0x6EA5A0).
+        // ELF 0x08283724..0x08283734 copies integer words.
+#if defined(_WIN32) && defined(_M_IX86)
+        const auto collisionLoad = [](float value) {
+            std::uint32_t bits;
+            std::memcpy(&bits, &value, sizeof(bits));
+            if ((bits & 0x7fffffffU) - 0x7f800001U < 0x003fffffU) {
+                std::feraiseexcept(FE_INVALID);
+                bits |= 0x00400000U;
+                std::memcpy(&value, &bits, sizeof(value));
+            }
+            return value;
+        };
+        const float collisionZ = collisionLoad(vecB.z);
+        const float collisionY = collisionLoad(vecB.y);
+        const float collisionX = vecB.x;
+        m_vector1CC.y = collisionY;
+        m_vector1CC.x = collisionX;
+        m_vector1CC.z = collisionZ;
 #else
-    std::memmove(&m_vector1CC, &vecB, sizeof(m_vector1CC));
+        std::memmove(&m_vector1CC, &vecB, sizeof(m_vector1CC));
 #endif
-    m_tick1C8 = static_cast<int>(WorldPref::getTickCount());
-    const Vec3& absolutePosition = getAbsolutePosition();
-    m_vec1D8.x = absolutePosition.x + vecC.x;
-    m_vec1D8.y = absolutePosition.y + vecC.y;
-    m_vec1D8.z = absolutePosition.z + vecC.z;
-    assignObjectWeakBlock(m_targetObjectWeak, other);
+        m_tick1C8 = static_cast<int>(WorldPref::getTickCount());
+        const Vec3& absolutePosition = getAbsolutePosition();
+        m_vec1D8.x = absolutePosition.x + vecC.x;
+        m_vec1D8.y = absolutePosition.y + vecC.y;
+        m_vec1D8.z = absolutePosition.z + vecC.z;
+        assignObjectWeakBlock(m_targetObjectWeak, other);
+    }
 
     if (grenade_trace::selected(this))
     {
