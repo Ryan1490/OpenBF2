@@ -589,6 +589,22 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/ModRestartPolicy.h`, `Code/BF2/Game/Main/BF2Engine.cpp`,
   `Code/Tests/mod_restart_policy.cpp`
 
+### Hit points that jump below zero still play the zero damage group
+
+- **Retail:** `ArmorGLComp::playEffect` (`BF2.exe` 1.50 x86 `0x6880A0`) plays one damage-effect
+  group: the one `getEffect` (`0x687EB0`, called at `0x688117`) selects, the smallest key at or
+  above `ceil(hit points / maximum * 100)`. A hit that takes an object from above zero straight
+  into a negative group, such as -50 or -100, selects that group and never the zero group, where
+  content puts the destruction explosion. A vehicle destroyed by a large enough hit burns without
+  having exploded.
+- **OpenBF2:** On such a drop, the zero group plays once, as a destroyed state (world transform,
+  untracked), before the selected group. The client's destroyed-state suppression gate applies
+  to it as to the selected group. Arrivals at zero or in its band, and every other transition,
+  select and play exactly as retail.
+- **Applies to:** Client; all platforms. Dedicated builds play no damage effects.
+- **Retail clients:** Local effects only; hit points, simulation and packets are unchanged.
+- **Source:** `Code/BF2/Game/Objects/GameLogicComp/ArmorGLComp.cpp`
+
 ## Server
 
 ### AI radio messages consume one allowance

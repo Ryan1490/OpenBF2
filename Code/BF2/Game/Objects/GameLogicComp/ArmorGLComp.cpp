@@ -1932,12 +1932,16 @@ void ArmorGLComp::playEffect()
     if (!gameLogic->isServer() && m_byte188 && m_byte25C)                       // +0x188 +0x25C (PE +0x274)
         return;
 
-    if (effects)
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Hit points that jump below zero still play the
+    // zero group. The body below is retail's, run once per group; `detached` is retail's m_byte188
+    // test for the selected group, and true for the zero group, which is played as a destroyed
+    // state: world transform, own lifetime, untracked.
+    auto playGroup = [&](DamageEffects* group, bool detached)
     {
         int count = 0;
-        const std::list<const IObjectTemplate*>& templates  = effects->getEffects(m_byte238);
-        const std::list<Vec3>&                   positions  = effects->getPositions(m_byte238);
-        const std::list<Vec3>&                   rotations  = effects->getDirections(m_byte238);
+        const std::list<const IObjectTemplate*>& templates  = group->getEffects(m_byte238);
+        const std::list<Vec3>&                   positions  = group->getPositions(m_byte238);
+        const std::list<Vec3>&                   rotations  = group->getDirections(m_byte238);
         std::list<Vec3>::const_iterator position = positions.begin();
         std::list<Vec3>::const_iterator rotation = rotations.begin();
         for (std::list<const IObjectTemplate*>::const_iterator it = templates.begin();
@@ -1948,7 +1952,7 @@ void ArmorGLComp::playEffect()
             if (!effect)
                 continue;
 
-            if (!m_byte188)
+            if (!detached)
             {
                 // an attached effect of a live state: tracked, relative to the owner
                 m_effectIds[count] = effect->getObjectId();                     // +0x10
@@ -2053,6 +2057,20 @@ void ArmorGLComp::playEffect()
             effect->handleMessage(static_cast<TemplateMessage>(0), 0, false);  // 0 = start
         }
         m_effectCount = count;                                                  // +0x17C
+    };
+    if (effects)
+    {
+        // Retail selects one group (BF2.exe 0x688117 calls getEffect 0x687EB0): a drop from above
+        // zero straight into a negative group skips the zero group, the destruction effect.
+        if (m_previousHitPoints > 0.0f && m_hitPoints < 0.0f
+            && (!m_byte25C || gameLogic->isServer()))
+        {
+            const std::map<int, DamageEffects*>::const_iterator zero = m_effects->find(0);
+            if (zero != m_effects->end() && zero->second && zero->second != effects
+                && zero->second != m_lastDamageEffects)
+                playGroup(zero->second, true);
+        }
+        playGroup(effects, m_byte188);
     }
     m_lastDamageEffects = effects;
 }
