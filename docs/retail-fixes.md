@@ -657,6 +657,20 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/BF2/Game/Main/CommandLineJoin.h`,
   `Code/Tests/command_line_join_runtime.cpp`
 
+### The ammo check of a supplying bot reads the friend's own weapons
+
+- **Retail:** `BBMedicAssist::calculateGiveAmmoUrgency` (Linux AI library ELF `0x218020`) copies
+  the friend's weapon list (frame `-0x158`) and loops over it with the supplying bot's own weapon
+  count as bound (`-0x168`/`-0x164`). When the bot carries more weapons than the friend, the index
+  runs past the end of the friend's copy and reads whatever follows it on the heap; when it carries
+  fewer, the friend's last weapons are never checked. The ammo ratio that decides whether the bot
+  goes to supply the friend is therefore computed from the wrong weapons.
+- **OpenBF2:** The loop is bounded by the friend's weapon count. The ratio, the magazine test and
+  the urgency curve are unchanged.
+- **Applies to:** Server, including a client that hosts a bot game; all platforms.
+- **Retail clients:** Bot decisions are server state; nothing sent, received or stored changes.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotBehaviour/BBMedicAssist.cpp`
+
 ## Client and server
 
 ### Unset rope awake time is zero

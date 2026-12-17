@@ -619,9 +619,10 @@ float BBMedicAssist::calculateGiveAmmoUrgency(Bot* bot, float urgencyScale)
         targetWeapons = info->getArmament()->getWeapons();
         float ammoRatio = 1.0f;
         bool needsAmmo = false;
-        // Retail: the bound is the bot's own weapon count (-0x168/-0x164), the index goes into
-        // the target's copy (-0x158).
-        for (unsigned int w = 0; w < weapons.size(); ++w)
+        // Retail bounds the loop by the bot's own weapon count (-0x168/-0x164) while the index goes
+        // into the target's copy (-0x158). [CHOSEN, not recovered] docs/retail-fixes.md: The ammo
+        // check of a supplying bot reads the friend's own weapons. Bounded by the target's count.
+        for (unsigned int w = 0; w < targetWeapons.size(); ++w)
         {
             WeaponInfo* weapon = WeaponInfoManager::m_instance->getInformation(targetWeapons[w]);
             if (!weapon || weapon->getWeaponType() == 1 || weapon->getWeaponType() == 2 || weapon->getAmmo() == -1 ||
