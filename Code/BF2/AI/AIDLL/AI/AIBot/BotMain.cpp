@@ -680,6 +680,8 @@ void BotMain::planExecution(const double& slice)
             aixrun::planeExtras(this, jet, m_playerInput);
         if (jet && !jet->isOfType(ITSoldier) && jet->hasArmament())
             aixrun::vehicleMissiles(this, jet, m_playerInput);
+        if (jet && jet->isOfType(ITHelicopter) && aixheli::pilotedHelicopter(this))
+            aixheli::pilotFire(this, m_playerInput);
     }
 
     // [CHOSEN] AIX diagnostics (temporary): what a jet pilot is doing, every 2 s.
