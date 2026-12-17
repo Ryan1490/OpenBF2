@@ -682,14 +682,21 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     input->setInput(controls->getDriveThrottleControl(), throttle);
 
     // Attitude: the retail loops hold the tilts (fixed weapons: the nose on the aim).
-    if (c.aimPitch && turn < 10.0f && !emergency)
+    if (c.land && s.landed && distance < 20.0f)
+    {
+        // Parked: no attitude hold at all; its small corrections walk a helicopter along a deck.
+        input->setInput(controls->getDrivePitchControl(), 0.0f);
+        input->setInput(controls->getDriveRollControl(), 0.0f);
+    }
+    else if (c.aimPitch && turn < 10.0f && !emergency)
     {
         pitchWant = clampf(c.aimY, -0.6f, 0.4f);
         HeliControl::keepPitchAt(bot, pitchWant, 1.0f, 0.3f, rot, c.aimFeed);
     }
     else
         HeliControl::keepPitchAt(bot, pitchWant, 1.0f, rateFor(pitchWant - m.m[9]), rot, 0.0f);
-    HeliControl::keepRollAt(bot, rollWant, 1.0f, rateFor(rollWant - m.m[1]), rot);
+    if (!(c.land && s.landed && distance < 20.0f))
+        HeliControl::keepRollAt(bot, rollWant, 1.0f, rateFor(rollWant - m.m[1]), rot);
     s.pitchWant = pitchWant;
     s.rollWant = rollWant;
 
