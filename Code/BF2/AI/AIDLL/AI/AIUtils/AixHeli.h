@@ -34,6 +34,9 @@
 #include "../AIKnowledge/IPIControlInfo.h"
 #include "../AIKnowledge/IPIMobile.h"
 #include "../Main/AISettingsInterfaces.h"
+#include "../../../AIInterface/BFKnowledge/AIPlayer.h"
+#include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
+#include "../../../AIInterface/BFKnowledge/IAIObject.h"
 
 namespace dice { namespace hfe { namespace ai { namespace aixheli {
 
@@ -1235,6 +1238,115 @@ inline int attack(Bot* bot, Information* heli, Information* target, WeaponInfo* 
     }
     fly(bot, heli, s, c);
     return 1;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Recorder: a human pilot's flight, to compare the bots' with (twice a second, events between).
+
+struct Recorded
+{
+    Recorded() : landed(true), since(0.0), peak(0.0f), peakAt(0.0), sawFrom(0.0f), vehicle(0xFFFFFFFFu) {}
+    bool landed;
+    double since;      // landed / took off at
+    float peak;        // highest height above the ground in this flight
+    double peakAt;
+    float sawFrom;     // lowest height above the ground over the landing spot in the last minute (survey)
+    unsigned int vehicle;
+};
+
+inline void recordPlayers()
+{
+    static double next = 0.0;
+    const double t = now();
+    if (t < next)
+        return;
+    next = t + 0.5;
+    IAIPlayerFactory* const factory = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory);
+    if (!factory)
+        return;
+    static std::map<int, Recorded> records;
+    static std::map<int, std::vector<Vec3> > tracks;   // the last two minutes, for the survey
+    for (int id = 0; id < 256; ++id)
+    {
+        IAIPlayer* const player = factory->getPlayerFromId(id);
+        if (!player || player->getIsAIPlayer() || !player->getIsAlive())
+            continue;
+        IAIObject* const object = player->getCurrentVehicle();
+        if (!object)
+            continue;
+        const unsigned int handle = object->getInformation(player->getSide());
+        Information* const heli = informationManager->getInformation(handle);
+        if (!heli || !heli->isOfType(ITHelicopter) || !heli->isPrimary() || !heli->getMobile())
+            continue;
+        Recorded& r = records[id];
+        std::vector<Vec3>& track = tracks[id];
+        const Vec3 position = heli->getPosition();
+        const Vec3& v = heli->getMobile()->getSpeed();
+        const Mat4& m = heli->getTransformation();
+        const float height = agl(position);
+        const float hspeed = std::sqrt(v.x * v.x + v.z * v.z);
+        float heading = std::atan2(m.m[8], m.m[10]) * 57.29578f;
+        if (heading < 0.0f) heading += 360.0f;
+        if (r.vehicle != handle)
+        {
+            r = Recorded();
+            r.vehicle = handle;
+            r.landed = height < 3.0f;
+            r.since = t;
+            track.clear();
+            logLine("%.1f PLAYER %s takes %s at %.0f %.0f %.0f", t, player->getName().c_str(), heli->getName().c_str(),
+                    position.x, position.y, position.z);
+        }
+        track.push_back(position);
+        if (track.size() > 240)
+            track.erase(track.begin());
+        if (!r.landed && height > r.peak) { r.peak = height; r.peakAt = t; }
+
+        const bool onGround = height < 3.0f && hspeed < 2.0f && std::fabs(v.y) < 1.0f;
+        if (onGround && !r.landed)
+        {
+            // The spot: flatness over 10 m, roof or not, water, enemies near; the survey: lowest pass over it.
+            float heights[9];
+            heights[0] = groundAt(position.x, position.z);
+            float lo = heights[0], hi = heights[0];
+            for (int k = 0; k < 8; ++k)
+            {
+                const float a = 0.7853982f * static_cast<float>(k);
+                heights[k + 1] = groundAt(position.x + std::cos(a) * 10.0f, position.z + std::sin(a) * 10.0f);
+                lo = heights[k + 1] < lo ? heights[k + 1] : lo;
+                hi = heights[k + 1] > hi ? heights[k + 1] : hi;
+            }
+            IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+            const float bare = terrain ? terrain->getTerrainAltitude(position.x, position.z) : heights[0];
+            float passHeight = 1.0e9f;
+            double passAt = 0.0;
+            for (std::size_t i = 0; i + 30 < track.size(); ++i)   // passes more than 15 s before touchdown
+                if (flatDistance(track[i], position) < 120.0f)
+                {
+                    const float h = track[i].y - groundAt(track[i].x, track[i].z);
+                    if (h > 15.0f && h < passHeight) { passHeight = h; passAt = t - 0.5 * static_cast<double>(track.size() - i); }
+                }
+            logLine("%.1f PLAYER LANDED at %.0f %.0f %.0f: flight %.0f s, peak %.0f m above the ground %.0f s before; "
+                    "spot flat within %.1f m over 10 m, %.1f m above the bare terrain, water %s; survey pass within 120 m: %s%.0f m, %.0f s before",
+                    t, position.x, position.y, position.z, t - r.since, r.peak, t - r.peakAt, hi - lo, heights[0] - bare,
+                    terrain && terrain->getWaterLevel(position.x, position.z) > heights[0] - 0.5f ? "yes" : "no",
+                    passHeight < 1.0e8f ? "" : "none ", passHeight < 1.0e8f ? passHeight : 0.0f, passHeight < 1.0e8f ? t - passAt : 0.0);
+            r.landed = true;
+            r.since = t;
+        }
+        else if (!onGround && r.landed && height > 5.0f)
+        {
+            logLine("%.1f PLAYER TAKES OFF from %.0f %.0f %.0f after %.0f s on the ground", t, position.x, position.y,
+                    position.z, t - r.since);
+            r.landed = false;
+            r.since = t;
+            r.peak = height;
+            r.peakAt = t;
+        }
+        logLine("%.1f PLAYER %s pos %.0f %.0f %.0f agl %.1f hs %.1f vy %.1f head %.0f pitch %.2f roll %.2f%s", t,
+                heli->getName().c_str(), position.x, position.y, position.z, height, hspeed, v.y, heading, m.m[9], m.m[1],
+                r.landed ? " landed" : "");
+    }
 }
 
 // BBChange: a passenger (a seat without weapon) of a helicopter landed to drop it gets out.
