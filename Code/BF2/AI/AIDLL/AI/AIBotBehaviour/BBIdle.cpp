@@ -28,6 +28,7 @@
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../../Math/Mat4.h"
+#include "../AIUtils/AixHeli.h"   // [CHOSEN, not recovered] AIX helicopters
 
 #include <list>
 
@@ -245,6 +246,10 @@ float BBIdle::calculateUrgency(Bot* bot, bool, float modifier)
 void BBIdle::waitForPickup(Bot* bot, unsigned int equipment, Information* equipmentInfo, BBPIdle* pattern,
                            bool moving, float modifier, float& urgency, int& pickupPlayerId, bool& active)
 {
+    // [CHOSEN, not recovered] AIX: a bot helicopter pilot (advanced flight) answers pick-up requests
+    // in AixHeli.h (it flies to the soldier); retail said "negative" beyond 50 m or moving.
+    if (aixheli::pilotedHelicopter(bot))
+        return;
     const std::list<AIRadioMessageInfo>& messages =
         bot->getCommunicationAgent()->getReceivedMessages(static_cast<AIRadioMessageType>(2));
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
