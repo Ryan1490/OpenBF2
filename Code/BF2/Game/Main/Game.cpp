@@ -702,7 +702,19 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
     int speechId = -1;
     if (world::playerManager->getLocalHumanPlayer() && sender && !senderIsLocal && senderIsSoldier)
     {
-        if (g_bfSound->engine()->getQualityLevel() != 2)
+        // [CHOSEN, not recovered] closedVehicleRadio: a listener sealed in a vehicle seat that has
+        // a soundFilter gets the radio, not the voice of a soldier outside (VoiceMessages.h).
+        bool listenerSealed = false;
+        if (g_closedVehicleRadio && !senderIsLocal)
+        {
+            world::IObject* const seat = world::playerManager->getLocalHumanPlayer()->getVehicle();
+            if (seat && seat->getTemplate()->getClassID() != world::CID_SoldierTemplate)
+            {
+                world::IPlayerControlObject* const seatPco = findPlayerControlObject(seat);
+                listenerSealed = seatPco && !seatPco->getSoundFilter().empty();
+            }
+        }
+        if (!listenerSealed && g_bfSound->engine()->getQualityLevel() != 2)
         {
             world::IObject* const soldier = sender->getVehicle();
             Mat4 camera = Mat4::getIdentity();
