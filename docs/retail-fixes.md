@@ -694,6 +694,21 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/GameEvents/CreatePlayerEvent.cpp`; from emilekm/OpenBF2
   `feat/client-pr` (`e12cbeac`)
 
+### Wheels and tracks no longer spin too fast on a client
+
+- **Retail:** When server state arrives, the client re-simulates its acknowledged ticks
+  (`GameClient::handleControlObjectState`). `PhysicsSpring::rotateWheel` advances the wheel angle in
+  every re-simulation, and the replay never rolls that angle back, so one real tick turns a wheel
+  more than once. Wheels and tank tracks on the client spin about 1.5x their true speed at 30 Hz on
+  localhost (a log measured 15 rad/s for a true 10 rad/s), and more with ping.
+- **OpenBF2:** The replay sets a flag (`Core/PredictionReplay.h`) and `rotateWheel` does nothing
+  while it is set, so the wheel turns only on the real tick and matches the vehicle's speed.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Client only; the wheel angle is drawn locally and is never sent. Nothing on
+  the wire changes, so retail clients and servers are unaffected.
+- **Source:** `Code/BF2/Core/PredictionReplay.h`, `Code/BF2/Game/GameClient/GameClient.cpp`,
+  `Code/BF2/Physics/PhysicsSpring.cpp`
+
 ## Server
 
 ### AI radio messages consume one allowance

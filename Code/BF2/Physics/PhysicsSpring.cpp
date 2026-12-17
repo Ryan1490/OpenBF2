@@ -15,6 +15,7 @@
 #include "IResponsePhysics.h"                                // get/setPermanentGrip (+0x80 / +0x84)
 #include "../Core/Debug.h"                                   // the "not mobile" abort
 #include "../Core/Ids.h"
+#include "../Core/PredictionReplay.h"                       // [CHOSEN, not recovered] rotateWheel replay guard
 #include "../Game/Objects/EngineTemplate.h"                  // the engine template's differential (+0x3CC)
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/IObjectTemplate.h"                 // getName, for that abort
@@ -474,6 +475,11 @@ void PhysicsSpring::updatePhysics(float dt)
 // and the absolute transform otherwise.
 void PhysicsSpring::rotateWheel(float angularStep, float dt)
 {
+    // [CHOSEN, not recovered] The wheel angle is visual state the prediction replay does not roll back:
+    // every re-simulation of a tick turned the wheel again, so wheels and tracks spun too fast (about
+    // 1.5x at 30 Hz on localhost, more with ping). The wheel now turns only on the real tick.
+    if (prediction_replay::active())
+        return;
     // BF2.exe 0x683B50..0x683B9A; dedicated PE 0x62DA73..0x62DABB;
     // ELF 0x082AB03F..0x082AB069 / 0x082AB260: compare and wrap the register
     // value, despite its earlier float store. Only one revolution is removed.
