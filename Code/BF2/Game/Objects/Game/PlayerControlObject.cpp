@@ -73,6 +73,7 @@
 #include "../../../AI/AIInterface/AIInstance.h"     // g_aiInstance - the ECAI notify gate
 #include "../../../AI/AIInterface/BFKnowledge/IAIObject.h"   // init()'s lock bracket, the revive's init()
 #include "RotationalBundle.h"                       // restore the exiting soldier camera's rotation
+#include "../../../Physics/IResponsePhysics.h"   // seated occupant: setDirtyNextToCheck on the vehicle root
 
 namespace dice {
 namespace hfe {
@@ -2537,6 +2538,28 @@ void PlayerControlObject::enablePlayerDecal(IPlayer* player, bool enable)
     }
 }
 
+namespace {
+// [CHOSEN, not recovered] Retail fix "A soldier in a seat without its own collision part can be hit"
+// (docs/retail-fixes.md). Object::addChild marks the vehicle root's next-to-check chain dirty only
+// through the parent it attaches to, and only when that parent has response physics (ELF
+// 0x0830AA75 -> 0x08307870, PE 0x006DD3AC). A seat object with no collision part has none, so the
+// occupant never joins the chain the projectile walkers follow, and bullets pass through him. This
+// marks the root's chain dirty for that case only; the chain is rebuilt lazily at the next walk.
+void markSeatChainDirty(IObject* seatObject, IObject* occupant)
+{
+    typedef object_detail::LayoutAccess L;
+
+    if (!seatObject || !occupant || L::responsePhysics(seatObject))
+        return;                                                          // retail already dirtied it
+    IObject* const root = getRootParent(occupant);
+    IResponsePhysics* const rootResponse =
+        root ? static_cast<IResponsePhysics*>(L::responsePhysics(root)) : 0;
+
+    if (rootResponse)
+        rootResponse->setDirtyNextToCheck();
+}
+} // namespace
+
 // Attempts to place player in the seat, evicting a bot occupant when necessary.
 // Returns false for an occupied human seat; success updates weapons, physics, spawn points and team.
 // Requires the player's current vehicle and the seat's configured interfaces.
@@ -2658,12 +2681,14 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
     if (m_seatParentObject)                                              // +0x214
     {
         m_seatParentObject->addChild(getOccupingObject());               // IObject +0xF4
+        markSeatChainDirty(m_seatParentObject, getOccupingObject());   // [CHOSEN, not recovered] retail fix
         getOccupingObject()->setRelativeTransformation(                  // IObject +0xEC
             m_template->m_seatParent.seatTransformation);
     }
     else if (getOccupingObject())
     {
         addChild(getOccupingObject());                                   // IObject +0xF4, on this
+        markSeatChainDirty(this, getOccupingObject());                   // [CHOSEN, not recovered] retail fix
         getOccupingObject()->updateFlags(1, 0);                          // IObject +0x60
     }
 
