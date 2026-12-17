@@ -8,6 +8,8 @@
 #include "GameEvent.h"
 #include "../../Math/Vec3.h"
 
+#include <cstddef>                           // offsetof
+
 namespace dice {
 namespace hfe {
 
@@ -61,10 +63,15 @@ public:
 
     unsigned int   m_kitTemplateId;                                  // +0x0C
     unsigned short m_networkableId;                                  // +0x10
-    unsigned int   m_creationIndex;                                  // +0x14
-    int            m_chosenUnlockLevel;                              // +0x18
-    Vec3           m_position;                                       // +0x1C
+    Vec3           m_position;                                       // +0x14
+    unsigned int   m_creationIndex;                                  // +0x20
+    int            m_chosenUnlockLevel;                              // +0x24
 };
+
+static_assert(sizeof(void*) != 4 || offsetof(CreateKitEvent, m_position) == 0x14, "x86 CreateKitEvent position offset");
+static_assert(sizeof(void*) != 4 || offsetof(CreateKitEvent, m_creationIndex) == 0x20, "x86 CreateKitEvent creation index offset");
+static_assert(sizeof(void*) != 4 || offsetof(CreateKitEvent, m_chosenUnlockLevel) == 0x24, "x86 CreateKitEvent unlock level offset");
+static_assert(sizeof(void*) != 4 || sizeof(CreateKitEvent) == 0x28, "x86 CreateKitEvent size");
 
 } // namespace hfe
 } // namespace dice
