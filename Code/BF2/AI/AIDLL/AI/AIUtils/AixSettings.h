@@ -22,12 +22,12 @@ inline bool& advancedFlight()
 // helicopter whose pilot has a weapon, and for the others; aiTemplatePlugIn.heliCruiseHeight overrides it.
 inline float& heliCruiseAttack()
 {
-    static float height = 30.0f;
+    static float height = 60.0f;
     return height;
 }
 inline float& heliCruiseTransport()
 {
-    static float height = 60.0f;
+    static float height = 100.0f;
     return height;
 }
 
