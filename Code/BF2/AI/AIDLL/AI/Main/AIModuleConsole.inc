@@ -1768,6 +1768,95 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
 };
 BF2_CC_NAME consoleObjectAixVehicleSpawnWeight;
 
+// [CHOSEN, not recovered] AIX build: aiSettings.setFlightSystem Legacy|Advanced (AixSettings.h).
+#undef BF2_CC_NAME
+#define BF2_CC_NAME ConsoleClassAixFlightSystem
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+{
+    BF2_CC_HEAD_NAMED("setFlightSystem", 0, 1, 1, "void", false)
+            m_argTypes[0] = "std::string";
+    AIMODULE_CC_TAIL(1)
+    virtual bool isObjectActive() const { return true; }
+    virtual void executeObjectMethod()
+    {
+        if (m_argCount == 1)
+        {
+            m_hasReturnValue = false;
+            std::string name = BF2_CC_ARG(std::string, 0);
+            for (std::size_t i = 0; i < name.size(); ++i)
+                if (name[i] >= 'A' && name[i] <= 'Z') name[i] = static_cast<char>(name[i] - 'A' + 'a');
+            // Anything but Legacy (or 0) keeps the advanced flight: the default.
+            ::dice::hfe::ai::aixsettings::advancedFlight() = !(name == "legacy" || name == "0");
+        }
+    }
+    virtual void setArgFromString(int index, const std::string& value)
+    {
+        AIMODULE_CC_EXTRACT(std::string, 1)
+    }
+    BF2_CC_NO_RETURN_AS_STRING
+    BF2_CC_COMMON_HOOKS
+};
+BF2_CC_NAME consoleObjectAixFlightSystem;
+
+// [CHOSEN, not recovered] AIX build: aiSettings.setHeliCruiseHeight <attack m> <transport m> (AixSettings.h).
+#undef BF2_CC_NAME
+#define BF2_CC_NAME ConsoleClassAixHeliCruiseHeight
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+{
+    BF2_CC_HEAD_NAMED("setHeliCruiseHeight", 0, 2, 2, "void", false)
+            m_argTypes[0] = "float";
+            m_argTypes[1] = "float";
+    AIMODULE_CC_TAIL(2)
+    virtual bool isObjectActive() const { return true; }
+    virtual void executeObjectMethod()
+    {
+        if (m_argCount == 2)
+        {
+            m_hasReturnValue = false;
+            const float attack = BF2_CC_ARG(float, 0), transport = BF2_CC_ARG(float, 1);
+            if (attack >= 10.0f && attack <= 500.0f) ::dice::hfe::ai::aixsettings::heliCruiseAttack() = attack;
+            if (transport >= 10.0f && transport <= 500.0f) ::dice::hfe::ai::aixsettings::heliCruiseTransport() = transport;
+        }
+    }
+    virtual void setArgFromString(int index, const std::string& value)
+    {
+        AIMODULE_CC_EXTRACT(float, 1)
+        AIMODULE_CC_EXTRACT(float, 2)
+    }
+    BF2_CC_NO_RETURN_AS_STRING
+    BF2_CC_COMMON_HOOKS
+};
+BF2_CC_NAME consoleObjectAixHeliCruiseHeight;
+
+// [CHOSEN, not recovered] AIX build: aiSettings.setHeliRetreatHealth <0..1> (AixSettings.h).
+#undef BF2_CC_NAME
+#define BF2_CC_NAME ConsoleClassAixHeliRetreatHealth
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+{
+    BF2_CC_HEAD_NAMED("setHeliRetreatHealth", 0, 1, 1, "void", false)
+            m_argTypes[0] = "float";
+    AIMODULE_CC_TAIL(1)
+    virtual bool isObjectActive() const { return true; }
+    virtual void executeObjectMethod()
+    {
+        if (m_argCount == 1)
+        {
+            m_hasReturnValue = false;
+            float share = BF2_CC_ARG(float, 0);
+            if (!(share >= 0.0f)) share = 0.0f;
+            if (share > 0.9f) share = 0.9f;
+            ::dice::hfe::ai::aixsettings::heliRetreatHealth() = share;
+        }
+    }
+    virtual void setArgFromString(int index, const std::string& value)
+    {
+        AIMODULE_CC_EXTRACT(float, 1)
+    }
+    BF2_CC_NO_RETURN_AS_STRING
+    BF2_CC_COMMON_HOOKS
+};
+BF2_CC_NAME consoleObjectAixHeliRetreatHealth;
+
 // ConsoleClass260 aiSettings.maxBotsIncludeHumans: method, 1..1 arguments, no result.
 // ELF isObjectActive 0x425080, executeObjectMethod 0x4253E0,
 // setArgFromString 0x4251A0, getReturnValueAsString 0x425040, D1 0x425020, D0 0x424FE0.

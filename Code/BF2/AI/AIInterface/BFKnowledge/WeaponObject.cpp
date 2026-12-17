@@ -330,6 +330,7 @@ float WeaponObject::getOptimalRangePercentage() const{ return m_template->m_opti
 SoldierPose WeaponObject::getFiringPose() const      { return m_template->m_firingPose; }
 float WeaponObject::getAllowedDeviation() const      { return m_template->m_allowedDeviation; }
 float WeaponObject::getBombingAltitude() const       { return m_template->m_bombingAltitude; }   // [CHOSEN] AIX
+float WeaponObject::getStandoffRange() const         { return m_template->m_standoffRange; }     // [CHOSEN] AIX
 const WeaponUse& WeaponObject::getUse() const        { return m_template->m_use; }   // [CHOSEN]
 bool WeaponObject::getFiresThroughTransparent() const{ return m_template->m_firesThroughTransparent; }
 const int* WeaponObject::getStrengths() const        { return m_template->m_strengths; }

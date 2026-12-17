@@ -124,6 +124,8 @@ public:
     virtual io::PlayerInputMap getDrivePitchControl() const = 0;                // +0xD8
     virtual io::PlayerInputMap getAimThrottleControl() const = 0;               // +0xDC
     virtual io::PlayerInputMap getAimRollControl() const = 0;                   // +0xE0
+    virtual float getHeliCruiseHeight() const = 0;    // [CHOSEN, not recovered] AIX, appended
+    virtual float getHeliRetreatHealth() const = 0;   // [CHOSEN, not recovered] AIX, appended
 
 protected:
     /* +0x04 */ IAIObject* m_object;

@@ -20,6 +20,7 @@
 #include "../Main/CommonSingletonServer.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
+#include "../AIUtils/AixHeli.h"   // [CHOSEN] AIX: advanced helicopter flight
 
 namespace dice {
 namespace hfe {
@@ -273,6 +274,12 @@ bool EntryHeliAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
     const float pitchRate = clamp(std::asin(asinInput) / dt, -0.1f, 0.1f);
 #endif
     aim->m_vec1C8 = direction;
+    // [CHOSEN, not recovered] AIX: the advanced flight attacks from a standoff point (AixHeli.h).
+    if (Information* const heli = aixheli::pilotedHelicopter(bot))
+    {
+        ok = aixheli::attack(bot, heli, target, weapon, steeringDirection, pitchRate) != 0;
+        return true;
+    }
     ok = HeliControl::aimAtDirection(bot, steeringDirection, distance, aim->m_float1A4, acceleration, pitchRate) != 0;
     return true;
 }

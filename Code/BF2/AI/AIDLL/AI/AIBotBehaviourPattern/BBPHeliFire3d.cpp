@@ -66,6 +66,7 @@
 #include "../Main/IBotManager.h"
 #include "WeaponChoice.h"
 #include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
+#include "../AIUtils/AixHeli.h"   // [CHOSEN] AIX: advanced helicopter flight
 
 #include <string>
 
@@ -315,6 +316,18 @@ BAPStatement* BBPHeliFire3d::createPlanInternal(Bot* bot, BBPHeliFire3d::FireDat
         alive->addCondition(checkPointer(new BAPConNot(checkPointer(new BAPConObjectHealth(target, 0.0f)))));
         if (weapon->hasHeat())
             alive->addCondition(checkPointer(new BAPConWeaponHeat(newVariable<WeaponInfo*>(context, weapon), 0.8f)));
+
+        // [CHOSEN, not recovered] AIX: with the advanced flight the aim statement flies the attack
+        // (AixHeli.h: standoff point, sight, nose-on fire, break-away); no retail approach and evasion.
+        if (aixsettings::advancedFlight() && aixheli::pilotedHelicopter(bot))
+        {
+            BAPCombinerParallel* const body = checkPointer(new BAPCombinerParallel(m_patternId, true, -1, false));
+            body->addStatement(checkPointer(new BAPAResetControls(true, true, true, m_patternId)));
+            body->addStatement(new BAPAUseFlareOnMissileLock(bot, 0x800000000000ULL, m_patternId));
+            body->addStatement(createMobileLessAttackPlan(bot, data));
+            root->addStatement(checkPointer(new BAPFlowCWhile(alive, body, m_patternId)));
+            return root;
+        }
 
         BAPConInsideBattleZone* const inside = checkPointer(new BAPConInsideBattleZone(150.0f));
         BAPConAnd* const inRange = checkPointer(new BAPConAnd());

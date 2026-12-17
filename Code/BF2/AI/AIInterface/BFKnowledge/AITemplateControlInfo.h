@@ -86,6 +86,11 @@ public:
     /* +0x140 */ bool m_initialized;                    // initFromObject's once-flag - set only on
                                                         // the camera arm (see there); false
     /* +0x141 */ bool m_hasCameraRelativeRotationLimits;// [INFERRED name] both setters set it; false
+    // [CHOSEN, not recovered] AIX build: aiTemplatePlugIn.heliCruiseHeight and .heliRetreatHealth, a
+    // bot helicopter's cruise height above the ground and the health share at which it goes home
+    // (AixHeli.h); < 0 (default) = the aiSettings value.
+    float m_heliCruiseHeight = -1.0f;
+    float m_heliRetreatHealth = -1.0f;
 };
 
 } // namespace ai

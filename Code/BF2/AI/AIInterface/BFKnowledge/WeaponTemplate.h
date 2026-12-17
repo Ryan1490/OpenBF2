@@ -107,6 +107,9 @@ public:
     // autoController may shoot at with this weapon (AI/AIInterface/ProjectileDefense.h): 1 ballistic
     // (bombs, shells), 2 guided missiles, 3 both; 0 (default) none.
     int m_projectileTargets = 0;
+    // [CHOSEN, not recovered] AIX build: weaponTemplate.standoffRange, the distance a bot helicopter
+    // prefers to fire this weapon from (AixHeli.h); < 0 (default) = 0.7 x maxRange.
+    float m_standoffRange = -1.0f;
 };
 
 } // namespace ai

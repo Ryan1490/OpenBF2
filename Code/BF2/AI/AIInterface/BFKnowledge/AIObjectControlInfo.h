@@ -75,6 +75,8 @@ public:
     virtual io::PlayerInputMap getDrivePitchControl() const;    // +0xD8
     virtual io::PlayerInputMap getAimThrottleControl() const;   // +0xDC
     virtual io::PlayerInputMap getAimRollControl() const;       // +0xE0
+    virtual float getHeliCruiseHeight() const;                  // [CHOSEN] AIX, appended
+    virtual float getHeliRetreatHealth() const;                 // [CHOSEN] AIX, appended
 
 private:
     /* +0x08 */ AITemplateControlInfo* m_template;
