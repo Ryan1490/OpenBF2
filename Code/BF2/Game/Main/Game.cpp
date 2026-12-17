@@ -714,7 +714,14 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
         }
     }
 
-    if (speechId < 0)
+    // [CHOSEN, not recovered] Retail plays the radio sample whatever the listener's team and tests
+    // the team only before the text (BF2.exe 0x4443BA..0x4443DC, then 0x44441F), so the enemy's
+    // radio is heard. The radio is now played to the sender's team only; nearby speech above is
+    // unchanged. See docs/retail-fixes.md, "The enemy's radio messages are no longer heard".
+    world::IPlayer* const listener = world::playerManager->getLocalHumanPlayer();
+    const bool enemyRadio = sender && listener && listener->getTeam() != sender->getTeam();
+
+    if (speechId < 0 && !enemyRadio)
     {
         if (useDefaultFilter)
             filterId = messages->getDefaultFilter();

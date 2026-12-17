@@ -589,6 +589,21 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/ModRestartPolicy.h`, `Code/BF2/Game/Main/BF2Engine.cpp`,
   `Code/Tests/mod_restart_policy.cpp`
 
+### The enemy's radio messages are no longer heard
+
+- **Retail:** `Game::playbackRadioMessage` (`BF2.exe` `0x4441D0`) plays the sender's nearby speech
+  when it can; otherwise it plays the radio sample with `VoiceMessages::playRadioMessage`
+  (`0x4F76B0`, called at `0x4443DC`) without testing the listener's team. The team comparison at
+  `0x44441F` gates only the chat text. A message that the server relays to an enemy, such as a
+  `TCLocalTeam` callout within 15 m or a `TCTeamAndLocalEnemies` message, is therefore heard by
+  the enemy over his own team's radio, with no text. BF2142 does not play it (its client handler
+  `0x0042e0c0`).
+- **OpenBF2:** When the sender is a player of another team than the local player, the radio
+  sample is not played. Nearby speech, the sender's own team and messages without a sender are
+  unchanged.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Game/Main/Game.cpp`
+
 ## Server
 
 ### AI radio messages consume one allowance
