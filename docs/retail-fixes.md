@@ -589,6 +589,19 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/ModRestartPolicy.h`, `Code/BF2/Game/Main/BF2Engine.cpp`,
   `Code/Tests/mod_restart_policy.cpp`
 
+### The local player hears his own voice without the radio
+
+- **Retail:** In `Game::playbackRadioMessage` (`BF2.exe` `0x4441D0`) the local sender's radio filter
+  is cleared, but his own message never takes the nearby-speech path and is played from the radio
+  sample. The stock voice scripts point that sample at the radio-processed take and the nearby
+  sample at the clean one (`VoiceMessages_PlayerTriggered.con`: `grunt/filter/...` and
+  `grunt/No_filter/...`), so a player who calls for orders or a medic hears his own voice over the
+  radio. BF2142 does the same (client handler `0x0042e0c0`).
+- **OpenBF2:** A local sender on foot hears his own nearby take, as a player beside him does. In a
+  vehicle, or when there is no nearby take, the radio sample plays without a filter as before.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Game/Main/Game.cpp`
+
 ## Server
 
 ### AI radio messages consume one allowance
