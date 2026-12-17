@@ -680,6 +680,20 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Objects/Networkables/SoldierNetworkable.cpp`; from emilekm/OpenBF2
   `feat/client-pr` (`52e1b322`)
 
+### A player name or id clash on join does not end the client
+
+- **Retail:** `CreatePlayerEvent::executeClient` emits Error "Failed to create requested player"
+  when `PlayerManager::createPlayer` refuses the server's player (`BF2.exe` reference `0x53BD80`),
+  which ends the client. The server's names and ids are unique, so a refusal means the client still
+  holds a player the server dropped. Project Reality's client works around it (bindiff
+  "DuplicateNameCrash", read by emilekm).
+- **OpenBF2:** On an id clash the event is skipped; on a name clash the player is created with the
+  server's suffix ladder (`Name_<id>`, then `Name_<n>`). Both are logged to stderr.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Client only; nothing on the wire changes.
+- **Source:** `Code/BF2/Game/GameEvents/CreatePlayerEvent.cpp`; from emilekm/OpenBF2
+  `feat/client-pr` (`e12cbeac`)
+
 ## Server
 
 ### AI radio messages consume one allowance
