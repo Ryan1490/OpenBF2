@@ -49,7 +49,7 @@ inline const char* phaseName(int p) { static const char* n[] = { "-", "approach"
 // that type), starting from cautious values.
 struct Airframe
 {
-    Airframe() : trim(0.15f), maxSpeed(40.0f), decel(4.0f), climb(5.0f), gain(1.0f), loggedAt(-100.0) {}
+    Airframe() : trim(0.15f), maxSpeed(40.0f), decel(4.0f), climb(8.0f), gain(1.0f), loggedAt(-100.0) {}
     float trim;       // collective for a hover
     float maxSpeed;   // horizontal, m/s
     float decel;      // braking, m/s2
@@ -128,6 +128,9 @@ struct State
     float wantAlt, wantSpeed, throttle, pitchWant, rollWant, turn;
     float ay = 0.0f;   // vertical acceleration, smoothed
     double repairAgain = 0.0;   // no new repair mission before
+    unsigned int sightLogged = 0xFFFFFFFFu;   // target whose blocked line was logged
+    int stayers = 0;            // passengers that stayed aboard at the last drop
+    double waitAgain = 0.0;     // no new wait at home before
     double lzRetry = 0.0;       // no new landing zone search before
     double lzCheck = 0.0;       // next safety check of the landing zone
     double threatCheck = 0.0;   // next look for enemies around
@@ -383,6 +386,7 @@ struct Threats
     Threats() : vehicles(0), antiAir(0), soldiers(0), nearestVehicle(1.0e9f), nearestSoldier(1.0e9f) {}
     int vehicles, antiAir, soldiers;
     float nearestVehicle, nearestSoldier;
+    std::string vehicleName;   // the nearest vehicle's
 };
 
 inline Threats threatsAround(Bot* bot, const Vec3& point, float radius)
@@ -409,16 +413,21 @@ inline Threats threatsAround(Bot* bot, const Vec3& point, float radius)
         if (unit && unit->getBattleStrengths() && unit->getBattleStrengths()[5] >= 6.0f)
             ++t.antiAir;
         ++t.vehicles;
-        if (d < t.nearestVehicle) t.nearestVehicle = d;
+        if (d < t.nearestVehicle)
+        {
+            t.nearestVehicle = d;
+            t.vehicleName = other->getName();
+        }
     }
     return t;
 }
 
-// A landing zone is safe with no enemy vehicle within 250 m and no enemy soldier within 120 m.
-inline bool landingSafe(Bot* bot, const Vec3& zone)
+// A landing zone is safe with no enemy vehicle within 250 m and no enemy soldier within 120 m; a
+// contested goal often has none: then 150 m and 60 m do.
+inline bool landingSafe(Bot* bot, const Vec3& zone, bool loose = false)
 {
-    const Threats t = threatsAround(bot, zone, 250.0f);
-    return t.vehicles == 0 && t.nearestSoldier > 120.0f;
+    const Threats t = threatsAround(bot, zone, loose ? 150.0f : 250.0f);
+    return t.vehicles == 0 && t.nearestSoldier > (loose ? 60.0f : 120.0f);
 }
 
 // Is anything in the way of a line, the last 20 m (the target and its own cell) left out.
@@ -530,6 +539,7 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     }
     const float clearance = c.clearance > 5.0f ? c.clearance : 5.0f;
     const float needMin = requiredAltitude(times, grounds, 8, clearance, air.climb);
+    const float needSafe = requiredAltitude(times, grounds, 8, 8.0f, air.climb);   // the ground itself, 8 m
     const float needCruise = requiredAltitude(times, grounds, 8, c.cruise > clearance ? c.cruise : clearance, air.climb);
 
     // Wanted height: cruise in transit, the point's height (or the clearance) close to it.
@@ -556,7 +566,18 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     // Taking off: straight up first.
     if (!c.land && height < 8.0f && wantAlt > position.y + 3.0f)
         speed = speed < 2.0f ? speed : 2.0f;
-    speed *= terrainSpeedFactor(needMin, position.y);
+    speed *= terrainSpeedFactor(needSafe, position.y);   // slowed only when the ground itself is close
+    // Far below the wanted height (leaving a pad, enemies below): climb first, then speed up; a low
+    // fast helicopter is every gunner's target.
+    if (!c.land)
+    {
+        const float deficit = wantAlt - position.y;
+        if (deficit > 15.0f)
+        {
+            const float cap = clampf(30.0f - 0.4f * deficit, 6.0f, 40.0f);
+            speed = speed < cap ? speed : cap;
+        }
+    }
 
     // Missile in flight on us: hard sideways and down, flares are the plan's.
     IPIUnit* const unit = heli->getUnit();
@@ -628,10 +649,10 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     s.turn = turn;
 
     // Vertical: a vertical speed around the hover trim.
-    const float descent = landing ? (height > 8.0f ? 2.5f : 1.2f) : (height < 25.0f ? 2.5f : 5.0f);
+    const float descent = landing ? (height > 15.0f ? 4.0f : (height > 5.0f ? 2.0f : 1.0f)) : (height < 25.0f ? 3.0f : 6.0f);
     const float wantVy = wantedClimb(wantAlt - position.y, air.climb, descent);
     // Emergency: sinking close to the ground, or far below what the ground ahead needs.
-    const bool emergency = !c.land && !s.landed && ((height < 8.0f && v.y < -3.0f) || (needMin - position.y > 25.0f && v.y < 1.0f));
+    const bool emergency = !c.land && !s.landed && ((height < 8.0f && v.y < -3.0f) || (needSafe - position.y > 10.0f && v.y < 1.0f));
     // The trim learns in flight only (on the ground or at full collective it would wind up); the
     // collective steers on the vertical speed the engine is heading for.
     if (!fresh)
@@ -643,7 +664,7 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     float throttle = throttleFor(wantVy, lead(v.y, s.ay, 0.8f), s.trim);
     if (emergency && !s.emergency)
         event(bot, heli, "emergency climb: %.1f m above the ground, vy %.1f, %.0f m under the height needed", height, v.y,
-              needMin - position.y);
+              needSafe - position.y);
     s.emergency = emergency;
     if (emergency)
     {
@@ -684,7 +705,7 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
             air.maxSpeed = learn(air.maxSpeed, air.maxSpeed * 1.1f, 0.01f, 15.0f, 120.0f);   // easy: try faster
         if (forwardAccel < -2.0f && hv > 5.0f && measuredForward < -0.5f)
             air.decel = learn(air.decel, -measuredForward, 0.02f, 1.5f, 12.0f);
-        if (throttle > 0.99f && v.y > 0.5f)
+        if ((throttle > 0.95f && v.y > 0.5f) || v.y > air.climb)
             air.climb = learn(air.climb, v.y, 0.02f, 2.0f, 20.0f);
         const float tilt = -m.m[9];
         if (hspeed < 10.0f && std::fabs(tilt) > 0.08f && std::fabs(pitchWant - m.m[9]) < 0.03f && std::fabs(v.y) < 1.0f)
@@ -741,7 +762,7 @@ inline void trackHome(Bot* bot, Information* heli, unsigned int vehicle)
 // rotor's radius, no static there), inside the combat area, the nearest to the goal first.
 // The nearest safe landing zone to the goal, up to 420 m from it: flat within 2 m over the rotor's
 // radius, the bare ground (no roof, no bridge, no water), inside the combat area, no enemy close.
-inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, Vec3& zone, int& unsafe)
+inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, Vec3& zone, int& unsafe, bool loose)
 {
     IPIPhysical* const physical = heli->getPhysical();
     float radius = physical ? physical->getRadius() : 8.0f;
@@ -763,16 +784,16 @@ inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, Vec3&
                 const float a = 0.7853982f * static_cast<float>(k);
                 heights[k + 1] = groundAt(x + std::cos(a) * radius, z + std::sin(a) * radius);
             }
-            if (heights[0] < -9000.0f || !flat(heights, 9, 2.0f))
+            if (heights[0] < -9000.0f || !flat(heights, 9, 3.0f))
                 continue;
-            if (terrain && std::fabs(heights[0] - terrain->getTerrainAltitude(x, z)) > 2.0f)
+            if (terrain && std::fabs(heights[0] - terrain->getTerrainAltitude(x, z)) > 3.0f)
                 continue;   // a roof or a bridge, not the ground
             if (terrain && terrain->getWaterLevel(x, z) > heights[0] - 0.5f)
                 continue;   // water
             const Vec3 candidate = make(x, heights[0], z);
             if (terrain && !terrain->isInsideCombatAreaAt(bot->getPlayer(), candidate))
                 continue;
-            if (!landingSafe(bot, candidate))
+            if (!landingSafe(bot, candidate, loose))
             {
                 ++unsafe;
                 continue;
@@ -807,13 +828,17 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
     const float cruise = cruiseHeight(heli, s.role);
     const Vec3 position = heli->getPosition();
 
-    const int passengers = passengersOf(heli, side);
-    if (passengers != s.passengers)
+    const int aboard = passengersOf(heli, side);
+    if (aboard != s.passengers)
     {
-        event(bot, heli, "passengers %d -> %d", s.passengers, passengers);
-        s.passengers = passengers;
+        event(bot, heli, "passengers %d -> %d", s.passengers, aboard);
+        s.passengers = aboard;
         s.passengerChange = t;
     }
+    // Passengers that stayed aboard at a drop are not carried anywhere again.
+    if (s.stayers > aboard)
+        s.stayers = aboard;
+    const int passengers = aboard - s.stayers;
 
     // Repair and rearm at home.
     const float share = healthShare(heli);
@@ -868,7 +893,8 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
         {
             int unsafe = 0;
             const bool sameGoal = flatDistance(s.lzFor, goal) < 30.0f;
-            s.lzValid = findLandingZone(bot, heli, goal, s.lz, unsafe);
+            s.lzValid = findLandingZone(bot, heli, goal, s.lz, unsafe, false)
+                || findLandingZone(bot, heli, goal, s.lz, unsafe, true);
             s.lzFor = goal;
             s.lzRetry = t + 10.0;
             if (s.lzValid)
@@ -876,7 +902,21 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
                       flatDistance(s.lz, goal));
             else if (!sameGoal)
                 event(bot, heli, "no safe landing zone within 420 m of the goal %.0f %.0f (%d flat ones near enemies): "
-                      "holding high, retry every 10 s", goal.x, goal.z, unsafe);
+                      "holding back 500 m, retry every 10 s", goal.x, goal.z, unsafe);
+        }
+        if (!s.lzValid)
+        {
+            // Wait out of reach, high, on the side of home (else where it comes from).
+            Vec3 from = hasHome ? home : position;
+            float ux = from.x - goal.x, uz = from.z - goal.z;
+            const float l = std::sqrt(ux * ux + uz * uz);
+            if (l > 1.0f) { ux /= l; uz /= l; } else { ux = 1.0f; uz = 0.0f; }
+            c = Command();
+            c.point = make(goal.x + ux * 500.0f, 0.0f, goal.z + uz * 500.0f);
+            c.arrive = 30.0f;
+            c.cruise = cruise;
+            c.hold = cruise;
+            return true;
         }
         if (s.lzValid)
             setMission(bot, heli, s, MissionUnload, "passengers aboard near the goal");
@@ -888,7 +928,7 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
         if (!onZone && t > s.lzCheck)
         {
             s.lzCheck = t + 2.0;
-            if (!landingSafe(bot, s.lz))
+            if (!landingSafe(bot, s.lz, true))
             {
                 s.lzValid = false;
                 s.lzRetry = 0.0;
@@ -918,6 +958,7 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
                 unloading().erase(vehicle);
                 s.droppedAt = t;
                 s.dropGoal = s.lzFor;
+                s.stayers += passengers;
                 setMission(bot, heli, s, s.role == RoleTransport && hasHome ? MissionReturn : MissionNone,
                            passengers == 0 ? "everybody out" : "the rest stays aboard");
             }
@@ -928,7 +969,7 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
     }
 
     // An empty transport goes home and waits for passengers there.
-    if (s.role == RoleTransport && hasHome && s.mission == MissionNone && passengers == 0)
+    if (s.role == RoleTransport && hasHome && s.mission == MissionNone && passengers == 0 && t > s.waitAgain)
         setMission(bot, heli, s, MissionReturn, "empty: waits at home");
     if (s.mission == MissionReturn)
     {
@@ -940,8 +981,9 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
                 setMission(bot, heli, s, MissionNone, "passengers aboard");
             else if (passengers == 0 && landedFor > 60.0 && t - s.missionSince > 60.0)
             {
-                // Nobody came: wait on, unless the goal needs a scout. Re-armed every minute.
-                s.missionSince = t;
+                // Nobody came in a minute: fly the plan's orders empty, back to wait in three minutes.
+                s.waitAgain = t + 180.0;
+                setMission(bot, heli, s, MissionNone, "nobody came in 60 s: flying the orders empty");
             }
         }
         else if (passengers > 0 && flatDistance(position, home) > 150.0f)
@@ -964,8 +1006,9 @@ inline void updateThreat(Bot* bot, Information* heli, State& s)
     const Threats around = threatsAround(bot, heli->getPosition(), 400.0f);
     const bool threatened = around.vehicles > 0 || around.nearestSoldier < 200.0f;
     if (threatened != s.threatened)
-        event(bot, heli, threatened ? "enemies below (%d vehicles, %d anti-air, %d soldiers): staying high"
-                                    : "no enemy below any more", around.vehicles, around.antiAir, around.soldiers);
+        event(bot, heli, threatened ? "enemies below (%d vehicles, %d anti-air, %d soldiers; nearest vehicle %s at %.0f m): staying high"
+                                    : "no enemy below any more", around.vehicles, around.antiAir, around.soldiers,
+              around.vehicleName.c_str(), around.nearestVehicle);
     s.threatened = threatened;
 }
 
@@ -1096,11 +1139,29 @@ inline int attack(Bot* bot, Information* heli, Information* target, WeaponInfo* 
     }
     case PhaseEngage:
     {
-        const float sight = air ? 35.0f : sightHeight(position, goal, 35.0f);
+        float sight = air ? 35.0f : sightHeight(position, goal, 35.0f);
         if (sight < 0.0f)
         {
-            setPhase(bot, heli, s, PhaseBreak, "no line of sight from 150 m");
-            break;
+            // No clear line on the height map (statics, trees): fire from 80 m all the same, the weapon's
+            // own gates decide; logged once per target with where the line is cut.
+            if (s.sightLogged != id)
+            {
+                s.sightLogged = id;
+                const float g = groundAt(position.x, position.z);
+                const Vec3 from = make(position.x, g + 80.0f, position.z);
+                const float dx = goal.x - from.x, dy = goal.y + 2.0f - from.y, dz = goal.z - from.z;
+                float cut = -1.0f, cutY = 0.0f, cutG = 0.0f;
+                for (int i = 1; i <= 60 && cut < 0.0f; ++i)
+                {
+                    const float f = static_cast<float>(i) / 60.0f;
+                    const float y = from.y + dy * f, gr = groundAt(from.x + dx * f, from.z + dz * f);
+                    if (y - gr < 1.0f) { cut = f * range; cutY = y; cutG = gr; }
+                }
+                event(bot, heli, "attack %u: no clear line; target %.0f %.0f %.0f (%.1f m above the map), %.0f m away, "
+                      "from 80 m cut at %.0f m (line %.0f, map %.0f): firing from 80 m", id, goal.x, goal.y, goal.z,
+                      goal.y - groundAt(goal.x, goal.z), range, cut, cutY, cutG);
+            }
+            sight = 80.0f;
         }
         // Rise until the target is in sight, nose on it. Fixed weapons: the nose-down aim carries the
         // helicopter towards the target (the BF2142 diving attack); a ground target is let come to 40 %
