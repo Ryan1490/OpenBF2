@@ -33,6 +33,7 @@
 
 #include <string>
 #include <list>
+#include "../AIUtils/AixHeli.h"   // [CHOSEN, not recovered] AIX helicopters
 
 namespace dice {
 namespace hfe {
@@ -163,7 +164,7 @@ float BBChangeLandingCraft::calculateUrgency(Bot* bot, bool evaluate, float)
             const bool alone = isOnlyPrimaryInVehicle(current, side);
             if (alone)
                 canDisembark = member->isCloseToNonOwnedTarget(625.0f, 10000.0f);
-            else if (close)
+            else if (close && !aixheli::pilotedHelicopter(bot))   // [CHOSEN, not recovered] AIX: our drop (AixHeli.h)
             {
                 CommunicationAgent* communication = bot->getCommunicationAgent();
                 if (!communication->getSentMessage(static_cast<AIRadioMessageType>(0)))

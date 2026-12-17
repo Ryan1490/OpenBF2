@@ -246,6 +246,13 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
         const unsigned int equipment = bot->getCurrentEquipment();
         const unsigned int soldier = bot->getPlayer()->getSoldier()->getInformation(side);
         Information* const seat = soldier != equipment ? informationManager->getInformation(equipment) : 0;
+        // In the air in a bot's helicopter: no jump (the pilot's "get out" near a goal had passengers
+        // jump over the sea).
+        if (seat && !aixheli::dropsOff(seat, side) && aixheli::keepAboard(seat, side))
+        {
+            m_urgency[botId] = 0.0f;
+            return 0.0f;
+        }
         if (seat && aixheli::dropsOff(seat, side))
         {
             m_targetChanged[botId] = targets[botId] != soldier;

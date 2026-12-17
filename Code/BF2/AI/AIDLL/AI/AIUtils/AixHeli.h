@@ -41,15 +41,19 @@
 #include "../../../AIInterface/BFKnowledge/BFGame.h"
 #include "../../../AIInterface/BFKnowledge/BFGameEffector.h"
 #include "../Main/IAIPathfinding.h"
+#include "../Main/IBotManager.h"
+#include "../AIBot/CommunicationAgent.h"
+#include "../AIBot/SquadCoordinator.h"
+#include "../AIBot/SquadMember.h"
 
 namespace dice { namespace hfe { namespace ai { namespace aixheli {
 
 enum Role { RoleAttack = 0, RoleTransport, RoleScout };
-enum Mission { MissionNone = 0, MissionUnload, MissionReturn, MissionRepair };
+enum Mission { MissionNone = 0, MissionUnload, MissionReturn, MissionRepair, MissionPickup };
 enum Phase { PhaseNone = 0, PhaseApproach, PhaseEngage, PhaseBreak };
 
 inline const char* roleName(int role) { static const char* n[] = { "attack", "transport", "scout" }; return n[role]; }
-inline const char* missionName(int m) { static const char* n[] = { "-", "unload", "return", "repair" }; return n[m]; }
+inline const char* missionName(int m) { static const char* n[] = { "-", "unload", "return", "repair", "pickup" }; return n[m]; }
 inline const char* phaseName(int p) { static const char* n[] = { "-", "approach", "engage", "break" }; return n[p]; }
 
 // Measured capabilities of one airframe (keyed by the helicopter's name, shared by every helicopter of
@@ -145,6 +149,15 @@ struct State
     Vec3 lzEntry;               // where the final starts
     double stageSince = 0.0;
     int lzSide = 0;             // 0 undecided, 1 survey from the safe side, 2 survey overhead
+    float lastThrottle = 0.0f;  // collective of the last frame
+    int pickupId = -1;          // player picked up (MissionPickup)
+    int pickupKind = 0;         // 0 asked for it, 1 swimming, 2 far from his objective
+    bool pickupZone = false;    // a landing zone found near him (else a hover over the water)
+    Vec3 pickupAt, pickupFor;   // the zone; where he was when it was chosen
+    double scanAt = 0.0;        // next look for soldiers to pick up
+    double callAt = 0.0;        // next "get in" on the radio
+    bool parkChosen = false;    // a parking spot chosen for this return
+    Vec3 park;
     double diveUntil = 0.0;     // missile on it, no flare ready: diving to the ground
     float lastHp = -1.0f;       // health a moment ago (an impact without a missile is logged)
     double waitAgain = 0.0;     // no new wait at home before
@@ -609,8 +622,19 @@ inline bool flaresReady(Information* heli)
     const std::vector<unsigned int>& weapons = armament->getWeapons();
     for (std::size_t i = 0; i < weapons.size(); ++i)
         if (WeaponInfo* const w = WeaponInfoManager::m_instance->getInformation(weapons[i]))
-            if (w->getWeaponFire() == io::PIFlareFire && w->getAmmo() > 0 && w->isReadyToFire())
-                return true;
+            if (w->getWeaponFire() == io::PIFlareFire)
+            {
+                // Logged once per helicopter type: what the game says about its flare launcher.
+                static std::map<std::string, bool> logged;
+                if (!logged[heli->getName()])
+                {
+                    logged[heli->getName()] = true;
+                    logLine("%.1f flares of %s: ammo %d, in magazine %d, mags %d, ready %d", now(), heli->getName().c_str(),
+                            w->getAmmo(), w->getCurrentAmmo(), w->getNumberOfMags(), w->isReadyToFire() ? 1 : 0);
+                }
+                if (w->getAmmo() > 0 || w->getCurrentAmmo() > 0)
+                    return true;
+            }
     return false;
 }
 
@@ -710,8 +734,11 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
         // Also where it is actually going (turning, drifting): a crane beside the wanted path.
         const float along = groundAt(position.x + v.x * time, position.z + v.z * time);
         if (along > g) g = along;
-        const float side1 = groundAt(x + dirZ * 12.0f, z - dirX * 12.0f);
-        const float side2 = groundAt(x - dirZ * 12.0f, z + dirX * 12.0f);
+        // Sides: off in the last 80 m to a landing point (a carrier's island beside the pad kept the
+        // UH-60 60 m up until over the pad).
+        const bool sides = !(c.land && distance < 80.0f);
+        const float side1 = sides ? groundAt(x + dirZ * 12.0f, z - dirX * 12.0f) : g;
+        const float side2 = sides ? groundAt(x - dirZ * 12.0f, z + dirX * 12.0f) : g;
         if (side1 > g) g = side1;
         if (side2 > g) g = side2;
         times[k] = time;
@@ -822,6 +849,10 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     const float rightAccel = ax * rx + az * rz;
     float pitchWant = -tiltFor(forwardAccel, air.gain, pitchLimit);
     float rollWant = -tiltFor(rightAccel, air.gain, rollLimit);
+    // Full collective and still well below the wanted height: the power goes into the climb, not the
+    // speed (less nose down).
+    if (s.lastThrottle > 0.95f && wantAlt - position.y > 10.0f && !landing && pitchWant < -0.1f)
+        pitchWant = -0.1f;
     if (height < 4.0f && !s.landed)
     {
         pitchWant = clampf(pitchWant, -0.1f, 0.1f);
@@ -848,7 +879,7 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     s.turn = turn;
 
     // Vertical: a vertical speed around the hover trim.
-    float descent = landing ? (height > 15.0f ? 4.0f : (height > 5.0f ? 2.0f : 1.0f)) : (height < 25.0f ? 3.0f : 6.0f);
+    float descent = landing ? (height > 15.0f ? 6.0f : (height > 5.0f ? 3.0f : 1.0f)) : (height < 25.0f ? 3.0f : 6.0f);
     if (c.fastDescent && !landing && height > 20.0f)
         descent = 12.0f;
     if (t < s.diveUntil && height > 15.0f)
@@ -879,6 +910,7 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     else if (!emergency)
         s.trim = clampf(s.trim + 0.05f * (wantVy - v.y) * dt, -0.6f, 0.95f);
     float throttle = throttleFor(wantVy, lead(v.y, s.ay, 0.8f), s.trim);
+    s.lastThrottle = throttle;
     if (emergency && !s.emergency)
         event(bot, heli, "emergency climb: %.1f m above the ground, vy %.1f, %.0f m under the height needed", height, v.y,
               needSafe - position.y);
@@ -929,8 +961,10 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
             air.maxSpeed = learn(air.maxSpeed, air.maxSpeed * 1.1f, 0.01f, 15.0f, 120.0f);   // easy: try faster
         if (forwardAccel < -2.0f && hv > 5.0f && measuredForward < -0.5f)
             air.decel = learn(air.decel, -measuredForward, 0.02f, 1.5f, 12.0f);
-        if ((throttle > 0.95f && v.y > 0.5f) || v.y > air.climb)
-            air.climb = learn(air.climb, v.y, 0.02f, 2.0f, 20.0f);
+        // Climb: measured near a hover only (at speed the collective goes into the speed, not the climb:
+        // a UH-60 learnt 2 m/s and took a minute to leave the carrier).
+        if (hspeed < 10.0f && std::fabs(m.m[9]) < 0.1f && ((throttle > 0.95f && v.y > 0.5f) || v.y > air.climb))
+            air.climb = learn(air.climb, v.y, 0.02f, 5.0f, 20.0f);
         const float tilt = -m.m[9];
         if (hspeed < 10.0f && std::fabs(tilt) > 0.08f && std::fabs(pitchWant - m.m[9]) < 0.03f && std::fabs(v.y) < 1.0f)
         {
@@ -958,6 +992,7 @@ inline void setMission(Bot* bot, Information* heli, State& s, Mission mission, c
     s.missionSince = now();
     s.lzStage = 0;
     s.lzSide = 0;
+    s.parkChosen = false;
     s.stageSince = now();
 }
 
@@ -1059,12 +1094,15 @@ inline unsigned int navmeshIsland(int map, int equipment, const Vec3& point)
     return 0xFFFFFFFFu;
 }
 
-inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, const Vec3& toward, Vec3& zone, int& unsafe, bool loose)
+// navMap -2: the navmesh of the AI passengers (none aboard: no navmesh); -1: none; else that map.
+inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, const Vec3& toward, Vec3& zone, int& unsafe, bool loose,
+                            int navMap = -2, int navEquipment = 0, int ringCount = 7)
 {
     // Bots aboard: a zone on their navmesh, on the goal's island (they can walk there); decks and roofs
     // then are fine. Humans only: any flat ground, no roof.
-    int navMap = -1, navEquipment = 0;
-    const bool bots = passengerNavmesh(bot, heli, navMap, navEquipment);
+    if (navMap == -2 && !passengerNavmesh(bot, heli, navMap, navEquipment))
+        navMap = -1;
+    const bool bots = navMap >= 0 && IAIPathfinding::instance;
     const unsigned int goalIsland = bots ? navmeshIsland(navMap, navEquipment, goal) : 0xFFFFFFFFu;
     IPIPhysical* const physical = heli->getPhysical();
     float radius = physical ? physical->getRadius() : 8.0f;
@@ -1073,7 +1111,7 @@ inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, const
     static const float rings[7] = { 0.0f, 40.0f, 80.0f, 130.0f, 190.0f, 260.0f, 340.0f };
     const float goalGround = groundAt(goal.x, goal.z);
     unsafe = 0;
-    for (int r = 0; r < 7; ++r)
+    for (int r = 0; r < 7 && r < ringCount; ++r)
     {
         bool found = false;
         const int count = r == 0 ? 1 : 16;
@@ -1215,6 +1253,304 @@ inline Command landAt(const Vec3& point, float cruise)
     return c;
 }
 
+// ---- Lot C: passengers' objectives, the radio, pick-ups
+
+inline IAIPlayerFactory* playerFactory() { return static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory); }
+
+// The soldier of a player on foot (null in a vehicle or dead).
+inline Information* onFoot(IAIPlayer* player, int side)
+{
+    if (!player || !player->getIsAlive())
+        return 0;
+    IAIObject* const object = player->getCurrentVehicle();
+    Information* const info = object ? informationManager->getInformation(object->getInformation(side)) : 0;
+    return info && info->isOfType(ITSoldier) ? info : 0;
+}
+
+inline bool aboardOf(IAIPlayer* player, Information* heli, int side)
+{
+    IAIObject* const object = player ? player->getCurrentVehicle() : 0;
+    Information* const info = object ? informationManager->getInformation(object->getInformation(side)) : 0;
+    return info && (info == heli || informationManager->getInformation(info->getPrimaryObject(side)) == heli);
+}
+
+// The objective of a bot's squad (its mission target), from whoever gives the orders.
+inline bool squadObjective(int playerId, Vec3& out)
+{
+    Bot* const other = IBotManager::instance ? IBotManager::instance->getBotFromPlayerId(playerId) : 0;
+    SquadMember* const member = other ? other->getSquadMember() : 0;
+    SquadCoordinator* const squad = member ? member->getSquad() : 0;
+    return squad && squad->getSquadMissionTargetPos(out);
+}
+
+// The objective of the first AI passenger that has one.
+inline bool passengerGoal(Bot* bot, Information* heli, Vec3& goal)
+{
+    IAIPlayerFactory* const factory = playerFactory();
+    if (!factory)
+        return false;
+    const int side = bot->getSide();
+    for (int id = 0; id < 0x200; ++id)
+    {
+        IAIPlayer* const player = factory->getPlayerFromId(id);
+        if (!player || !player->getIsAIPlayer() || !player->getIsAlive() || player->getSide() != side
+            || id == bot->getPlayerId() || !aboardOf(player, heli, side))
+            continue;
+        if (squadObjective(id, goal))
+            return true;
+    }
+    return false;
+}
+
+inline int friendsOnFootWithin(Bot* bot, const Vec3& point, float radius)
+{
+    IAIPlayerFactory* const factory = playerFactory();
+    int count = 0;
+    for (int id = 0; factory && id < 0x200; ++id)
+    {
+        IAIPlayer* const player = factory->getPlayerFromId(id);
+        if (!player || player->getSide() != bot->getSide())
+            continue;
+        Information* const soldier = onFoot(player, bot->getSide());
+        if (soldier && flatDistance(soldier->getPosition(), point) < radius)
+            ++count;
+    }
+    return count;
+}
+
+// "Get in" on the radio (message 1, what a human sends from the commo rose): bots that hear it count
+// this helicopter as calling them (BBChange::isCallingVehicle). Every 10 s.
+inline void callGetIn(Bot* bot, Information* heli, State& s)
+{
+    const double t = now();
+    if (t < s.callAt || freeSeatsOf(heli, bot->getSide()) == 0)
+        return;
+    s.callAt = t + 10.0;
+    bot->getCommunicationAgent()->enqueueRadioMessage(static_cast<AIRadioMessageType>(1), static_cast<AIRadioChannelType>(7), 3u, 0.0f, -1);
+    if (autoControllerLogDue(0x48480000u + static_cast<unsigned int>(bot->getBotId()), 60.0))
+        event(bot, heli, "radio: get in (%d free seats)", freeSeatsOf(heli, bot->getSide()));
+}
+
+inline bool swimming(const Vec3& p)
+{
+    IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+    if (!terrain)
+        return false;
+    const float water = terrain->getWaterLevel(p.x, p.z);
+    return water > terrain->getTerrainAltitude(p.x, p.z) + 1.0f && p.y < water + 1.0f;
+}
+
+// A free spot near the pad: flat, at the pad's height, on the soldiers' navmesh, no aircraft within 15 m.
+inline bool parkingSpot(Bot* bot, Information* heli, const Vec3& pad, int map, int equipment, Vec3& spot)
+{
+    if (!IAIPathfinding::instance)
+        return false;
+    const float padGround = std::max(groundAt(pad.x, pad.z), pad.y - 1.5f);
+    static const float rings[4] = { 0.0f, 20.0f, 40.0f, 60.0f };
+    for (int r = 0; r < 4; ++r)
+    {
+        const int count = r == 0 ? 1 : 12;
+        for (int i = 0; i < count; ++i)
+        {
+            const float a = 6.2831853f * static_cast<float>(i) / static_cast<float>(count);
+            const float x = pad.x + std::cos(a) * rings[r], z = pad.z + std::sin(a) * rings[r];
+            float heights[9];
+            heights[0] = groundAt(x, z);
+            for (int k = 0; k < 8; ++k)
+                heights[k + 1] = groundAt(x + std::cos(0.7853982f * k) * 9.0f, z + std::sin(0.7853982f * k) * 9.0f);
+            if (std::fabs(heights[0] - padGround) > 2.0f || !flat(heights, 9, 1.5f))
+                continue;
+            const Vec3 candidate = make(x, heights[0], z);
+            unsigned int polygon = 0, island = 0;
+            if (!IAIPathfinding::instance->getPolygon(candidate, map, polygon, island, equipment))
+                continue;
+            std::vector<unsigned int> found;
+            FriendAirPred air(bot->getSide());
+            aixsense::environment()->getObjectsWithinRadius(found, candidate, 15.0f, 0, false, &air);
+            bool taken = false;
+            for (std::size_t k = 0; k < found.size() && !taken; ++k)
+                if (Information* const other = informationManager->getInformation(found[k]))
+                    taken = other != heli && flatDistance(other->getPosition(), candidate) < 15.0f;
+            if (taken)
+                continue;
+            spot = candidate;
+            return true;
+        }
+    }
+    return false;
+}
+
+inline void startPickup(Bot* bot, Information* heli, State& s, int id, int kind, const char* why, float distance)
+{
+    s.pickupId = id;
+    s.pickupKind = kind;
+    s.pickupZone = false;
+    s.pickupFor = make(1.0e6f, 0.0f, 1.0e6f);
+    s.lzRetry = 0.0;
+    IAIPlayer* const player = playerFactory()->getPlayerFromId(id);
+    event(bot, heli, "pickup: %s %s, %.0f m", why, player ? player->getName().c_str() : "?", distance);
+    setMission(bot, heli, s, MissionPickup, why);
+}
+
+inline std::map<int, double>& pickupGivenUp()
+{
+    static std::map<int, double> until;   // player -> no new pick-up before
+    return until;
+}
+
+// Requests first (radio message 2, "need a pickup", from anyone on foot of the side, 2 km), then
+// swimmers (1.5 km), then soldiers 700 m or more from their squad's objective (1 km, the empty
+// transport only); groups count.
+inline void choosePickup(Bot* bot, Information* heli, State& s, int passengers)
+{
+    const double t = now();
+    const int side = bot->getSide();
+    IAIPlayerFactory* const factory = playerFactory();
+    if (!factory)
+        return;
+    const Vec3 position = heli->getPosition();
+    const std::list<AIRadioMessageInfo>& asks = bot->getCommunicationAgent()->getReceivedMessages(static_cast<AIRadioMessageType>(2));
+    for (std::list<AIRadioMessageInfo>::const_iterator it = asks.begin(); it != asks.end(); ++it)
+    {
+        if (it->m_senderPlayerId < 0 || it->m_senderPlayerId >= 0x200 || t < pickupGivenUp()[it->m_senderPlayerId])
+            continue;
+        IAIPlayer* const player = factory->getPlayerFromId(it->m_senderPlayerId);
+        Information* const soldier = player && player->getSide() == side ? onFoot(player, side) : 0;
+        if (!soldier || flatDistance(soldier->getPosition(), position) > 2000.0f)
+            continue;
+        pickupGivenUp()[it->m_senderPlayerId] = t + 20.0;   // one answer per request
+        startPickup(bot, heli, s, it->m_senderPlayerId, 0, "asked for", flatDistance(soldier->getPosition(), position));
+        return;
+    }
+    if (t < s.scanAt || (s.mission != MissionNone && !(s.mission == MissionReturn && s.landed)))
+        return;
+    s.scanAt = t + 5.0;
+    int best = -1, bestKind = 0;
+    float bestScore = 1.0e9f, bestDistance = 0.0f;
+    for (int id = 0; id < 0x200; ++id)
+    {
+        IAIPlayer* const player = factory->getPlayerFromId(id);
+        if (!player || !player->getIsAIPlayer() || player->getSide() != side || id == bot->getPlayerId() || t < pickupGivenUp()[id])
+            continue;
+        Information* const soldier = onFoot(player, side);
+        if (!soldier)
+            continue;
+        const Vec3 p = soldier->getPosition();
+        const float d = flatDistance(p, position);
+        int kind = 0;
+        if (swimming(p) && d < 1500.0f)
+            kind = 1;
+        else if (passengers == 0 && d < 1000.0f)
+        {
+            Vec3 objective;
+            if (squadObjective(id, objective) && flatDistance(p, objective) > 700.0f && flatDistance(position, objective) > 300.0f)
+                kind = 2;
+        }
+        if (kind == 0 || !landingSafe(bot, p, true))
+            continue;
+        const float score = d - (kind == 1 ? 2000.0f : 0.0f) - 150.0f * static_cast<float>(friendsOnFootWithin(bot, p, 50.0f));
+        if (score < bestScore)
+        {
+            bestScore = score;
+            best = id;
+            bestKind = kind;
+            bestDistance = d;
+        }
+    }
+    if (best >= 0)
+        startPickup(bot, heli, s, best, bestKind, bestKind == 1 ? "swimmer" : "far from his objective", bestDistance);
+}
+
+inline bool pickupCommand(Bot* bot, Information* heli, State& s, Command& c, float cruise)
+{
+    const double t = now();
+    const int side = bot->getSide();
+    const Vec3 position = heli->getPosition();
+    IAIPlayer* const player = playerFactory() ? playerFactory()->getPlayerFromId(s.pickupId) : 0;
+    if (player && aboardOf(player, heli, side))
+    {
+        setMission(bot, heli, s, MissionNone, "picked up");
+        return false;
+    }
+    Information* const soldier = onFoot(player, side);
+    const double waited = s.landed ? t - s.landedSince : 0.0;
+    if (!soldier || t - s.missionSince > 150.0 || waited > 45.0)
+    {
+        pickupGivenUp()[s.pickupId] = t + 90.0;
+        setMission(bot, heli, s, MissionNone, !soldier ? "pickup: gone or in a vehicle" : "pickup: nobody came");
+        return false;
+    }
+    const Vec3 target = soldier->getPosition();
+    // A zone he can walk to (his navmesh island; a human: any flat ground), within 130 m; a swimmer
+    // too far from one: a hover over the water by him.
+    if ((!s.pickupZone || flatDistance(s.pickupFor, target) > 60.0f) && t > s.lzRetry)
+    {
+        s.lzRetry = t + 5.0;
+        s.pickupFor = target;
+        int map = -1, equipment = 0;
+        if (player->getIsAIPlayer() && soldier->getMobile() && soldier->getUnit())
+        {
+            map = soldier->getMobile()->getVehicleNumber();
+            equipment = soldier->getUnit()->getEquipmentType();
+        }
+        int unsafe = 0;
+        s.pickupZone = findLandingZone(bot, heli, target, target, s.pickupAt, unsafe, true, map, equipment, 4);
+        if (s.pickupZone)
+            event(bot, heli, "pickup zone %.0f %.0f %.0f, %.0f m from %s", s.pickupAt.x, s.pickupAt.y, s.pickupAt.z,
+                  flatDistance(s.pickupAt, target), player->getName().c_str());
+    }
+    if (s.pickupZone)
+    {
+        c = landAt(s.pickupAt, cruise);
+        c.cruise = transitCruise(s, cruise);
+        if (s.landed && flatDistance(position, s.pickupAt) < 25.0f)
+            callGetIn(bot, heli, s);
+        return true;
+    }
+    if (s.pickupKind == 1)
+    {
+        IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+        const float water = terrain ? terrain->getWaterLevel(target.x, target.z) : target.y;
+        c = Command();
+        c.point = make(target.x, water, target.z);
+        c.arrive = 4.0f;
+        c.cruise = transitCruise(s, cruise);
+        c.clearance = flatDistance(position, target) < 60.0f ? 2.0f : 10.0f;
+        c.heightSet = true;
+        c.height = water + (flatDistance(position, target) < 60.0f ? 2.5f : 15.0f);
+        if (flatDistance(position, target) < 15.0f)
+            callGetIn(bot, heli, s);
+        return true;
+    }
+    if (t - s.missionSince > 20.0)
+    {
+        pickupGivenUp()[s.pickupId] = t + 90.0;
+        setMission(bot, heli, s, MissionNone, "pickup: no zone near him");
+        return false;
+    }
+    c = Command();
+    c.point = target;
+    c.cruise = transitCruise(s, cruise);
+    c.hold = transitHold(s, cruise);
+    return true;
+}
+
+// A bot in a seat of a helicopter flown by a bot (advanced flight), in the air and not burning:
+// stays aboard (the drop puts it out).
+inline bool keepAboard(Information* seat, int side)
+{
+    if (!seat || seat->isPrimary() || !aixsettings::advancedFlight())
+        return false;
+    Information* const heli = informationManager->getInformation(seat->getPrimaryObject(side));
+    if (!heli || !heli->isOfType(ITHelicopter) || !heli->getAIObject())
+        return false;
+    IAIPlayer* const pilot = playerFactory() ? playerFactory()->getPlayerFromId(heli->getAIObject()->getPlayerId()) : 0;
+    if (!pilot || !pilot->getIsAIPlayer())
+        return false;
+    return agl(heli->getPosition()) > 4.0f && healthShare(heli) > 0.3f;
+}
+
+
 // The mission layer: may replace the command the plan asked for. True when it did.
 inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& asked, Command& c)
 {
@@ -1284,8 +1620,14 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
         else
             waypoints->getGoalPoint(goal);
     }
+    // Carrying bots: their squad's objective, not the pilot's orders (the same with an AI or a human
+    // commander: the squad's mission).
+    Vec3 theirs;
+    const bool deliver = passengers > 0 && s.role != RoleAttack && passengerGoal(bot, heli, theirs);
+    if (deliver)
+        goal = theirs;
     if (s.mission == MissionNone && passengers > 0 && s.role != RoleAttack
-        && flatDistance(asked, goal) < 80.0f && flatDistance(position, goal) < 700.0f
+        && (deliver || flatDistance(asked, goal) < 80.0f) && flatDistance(position, goal) < 700.0f
         && !(t - s.droppedAt < 60.0 && flatDistance(goal, s.dropGoal) < 100.0f))
     {
         if ((!s.lzValid || flatDistance(s.lzFor, goal) > 30.0f) && t > s.lzRetry)
@@ -1312,7 +1654,7 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
             for (std::size_t i = 0; i < bases.size(); ++i)
                 if (flatDistance(bases[i].position, goal) < 2000.0f && (!wait || flatDistance(bases[i].position, goal) < flatDistance(wait->position, goal)))
                     wait = &bases[i];
-            if (wait && flatDistance(wait->position, goal) > 300.0f)
+            if (wait && flatDistance(wait->position, goal) > 300.0f && flatDistance(wait->position, goal) < 800.0f)
             {
                 c = Command();
                 c.point = wait->position;
@@ -1321,12 +1663,15 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
                 c.hold = c.cruise;
                 return true;
             }
-            Vec3 from = hasHome ? home : position;
+            // Close to the goal (400 m), on the side away from the nearest threat, else where it comes
+            // from: going back 500 m towards home (the sea at Wake) made the passengers jump.
+            const Threats near = threatsAround(bot, goal, 600.0f);
+            Vec3 from = near.nearest < 600.0f ? make(2.0f * goal.x - near.nearestPosition.x, 0.0f, 2.0f * goal.z - near.nearestPosition.z) : position;
             float ux = from.x - goal.x, uz = from.z - goal.z;
             const float l = std::sqrt(ux * ux + uz * uz);
             if (l > 1.0f) { ux /= l; uz /= l; } else { ux = 1.0f; uz = 0.0f; }
             c = Command();
-            c.point = make(goal.x + ux * 500.0f, 0.0f, goal.z + uz * 500.0f);
+            c.point = make(goal.x + ux * 400.0f, 0.0f, goal.z + uz * 400.0f);
             c.arrive = 30.0f;
             c.cruise = transitCruise(s, cruise);
             c.hold = c.cruise;
@@ -1335,6 +1680,25 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
         if (s.lzValid)
             setMission(bot, heli, s, MissionUnload, "passengers aboard near the goal");
     }
+    if (s.mission == MissionNone && deliver && flatDistance(position, goal) >= 700.0f
+        && !(t - s.droppedAt < 60.0 && flatDistance(goal, s.dropGoal) < 100.0f))
+    {
+        if (autoControllerLogDue(0x48470000u + static_cast<unsigned int>(bot->getBotId()), 20.0))
+            event(bot, heli, "carrying %d to their objective %.0f %.0f, %.0f m", passengers, goal.x, goal.z, flatDistance(position, goal));
+        c = Command();
+        c.point = goal;
+        c.arrive = 0.0f;
+        c.cruise = transitCruise(s, cruise);
+        c.clearance = 0.6f * c.cruise;
+        c.hold = transitHold(s, cruise);
+        return true;
+    }
+
+    // Pick-ups: asked for on the radio, swimmers, soldiers far from their objective.
+    if (s.role == RoleTransport && s.mission != MissionPickup && s.mission != MissionUnload && freeSeatsOf(heli, side) > 0)
+        choosePickup(bot, heli, s, passengers);
+    if (s.mission == MissionPickup)
+        return pickupCommand(bot, heli, s, c, cruise);
     if (s.mission == MissionUnload)
     {
         // A pilot's pattern: fast at cruise to the zone, a survey pass over it, a fast descending turn
@@ -1487,21 +1851,44 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
 
     // An empty transport goes home and waits for passengers there.
     if (s.role == RoleTransport && hasHome && s.mission == MissionNone && passengers == 0 && t > s.waitAgain)
+    {
+        s.parkChosen = false;
         setMission(bot, heli, s, MissionReturn, "empty: waits at home");
+    }
     if (s.mission == MissionReturn)
     {
-        c = landAt(home, cruise);
-        if (s.landed && flatDistance(position, home) < 30.0f)
+        // Damaged: its pad (repairs). Else any free spot of the base on the soldiers' navmesh (the
+        // whole carrier deck), within 80 m of the pad.
+        if (!s.parkChosen)
+        {
+            s.parkChosen = true;
+            s.park = home;
+            int map = -1, equipment = 0;
+            IAIObject* const body = bot->getPlayer()->getSoldier();
+            Information* const soldier = body ? informationManager->getInformation(body->getInformation(side)) : 0;
+            if (soldier && soldier->getMobile() && soldier->getUnit())
+            {
+                map = soldier->getMobile()->getVehicleNumber();
+                equipment = soldier->getUnit()->getEquipmentType();
+            }
+            Vec3 spot;
+            if (map >= 0 && parkingSpot(bot, heli, home, map, equipment, spot))
+            {
+                s.park = spot;
+                if (flatDistance(spot, home) > 5.0f)
+                    event(bot, heli, "parking at %.0f %.0f %.0f, %.0f m from its pad", spot.x, spot.y, spot.z, flatDistance(spot, home));
+            }
+        }
+        c = landAt(s.park, cruise);
+        if (s.landed && flatDistance(position, s.park) < 30.0f)
         {
             const double landedFor = t - s.landedSince;
-            if (passengers > 0 && (freeSeatsOf(heli, side) == 0 || t - s.passengerChange > 12.0))
+            callGetIn(bot, heli, s);
+            // Leaves full; or 8 s after the last one got in with nobody on foot within 40 m; 45 s at most.
+            const bool coming = friendsOnFootWithin(bot, position, 40.0f) > 0;
+            if (passengers > 0 && (freeSeatsOf(heli, side) == 0 || (t - s.passengerChange > 8.0 && !coming) || t - s.passengerChange > 45.0))
                 setMission(bot, heli, s, MissionNone, "passengers aboard");
-            else if (passengers == 0 && landedFor > 30.0 && t - s.missionSince > 30.0)
-            {
-                // Nobody came in a minute: fly the plan's orders empty, back to wait in three minutes.
-                s.waitAgain = t + 180.0;
-                setMission(bot, heli, s, MissionNone, "nobody came in 30 s: flying the orders empty");
-            }
+            (void)landedFor;
         }
         else if (passengers > 0 && flatDistance(position, home) > 150.0f)
             setMission(bot, heli, s, MissionNone, "picked up on the way");
