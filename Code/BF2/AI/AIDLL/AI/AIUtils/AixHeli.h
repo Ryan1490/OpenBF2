@@ -125,6 +125,8 @@ struct State
     // log
     double nextLog;
     float wantAlt, wantSpeed, throttle, pitchWant, rollWant, turn;
+    float ay = 0.0f;   // vertical acceleration, smoothed
+    double repairAgain = 0.0;   // no new repair mission before
     bool sawMissile;
     bool choose;   // the phase's point is still to choose
 };
@@ -248,9 +250,7 @@ inline int freeSeatsOf(Information* heli, int side)
 inline float healthShare(Information* heli)
 {
     IPIPhysical* const physical = heli->getPhysical();
-    if (!physical || !(physical->getMaxHealth() > 0.0f))
-        return 1.0f;
-    return physical->getHealth() / physical->getMaxHealth();
+    return physical ? clampHealth(physical->getHealth()) : 1.0f;   // already a share of the maximum
 }
 
 // The pilot's weapons are all empty (flares aside); false without any.
@@ -374,7 +374,7 @@ inline Vec3 separation(Bot* bot, Information* heli, float& heightBias)
 // ---------------------------------------------------------------------------------------------
 // Flight
 
-inline float rateFor(float error) { return clampf(std::fabs(error) * 3.0f + 0.05f, 0.05f, 0.6f); }
+inline float rateFor(float error) { return clampf(std::fabs(error) * 1.5f + 0.05f, 0.05f, 0.3f); }
 
 inline void status(Bot* bot, Information* heli, State& s, const Airframe& air, float height, float hspeed, float vy)
 {
@@ -519,15 +519,18 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     s.wantAlt = wantAlt;
     s.wantSpeed = std::sqrt(wantX * wantX + wantZ * wantZ);
 
-    // Acceleration towards the wanted velocity, as tilts.
-    float ax = 0.6f * (wantX - v.x), az = 0.6f * (wantZ - v.z);
-    const float maxAccel = 9.81f * air.gain * 0.5f;   // tan(asin(0.45)) = 0.50
+    // Acceleration towards the wanted velocity, as tilts, steering on the velocity the current tilts
+    // will give in a second (the attitude follows its input late: steering on the speed now pumps).
+    const float aF = tiltAccel(m.m[9], air.gain), aR = tiltAccel(m.m[1], air.gain);
+    const float leadX = lead(v.x, fx * aF + rx * aR, 1.2f), leadZ = lead(v.z, fz * aF + rz * aR, 1.2f);
+    float ax = 0.35f * (wantX - leadX), az = 0.35f * (wantZ - leadZ);
+    const float maxAccel = 9.81f * air.gain * 0.37f;   // tan(asin(0.35)) = 0.37
     const float accel = std::sqrt(ax * ax + az * az);
     if (accel > maxAccel) { ax *= maxAccel / accel; az *= maxAccel / accel; }
     const float forwardAccel = ax * fx + az * fz;
     const float rightAccel = ax * rx + az * rz;
-    float pitchWant = -tiltFor(forwardAccel, air.gain, 0.45f);
-    float rollWant = -tiltFor(rightAccel, air.gain, 0.35f);
+    float pitchWant = -tiltFor(forwardAccel, air.gain, 0.35f);
+    float rollWant = -tiltFor(rightAccel, air.gain, 0.3f);
     if (height < 4.0f && !s.landed)
     {
         pitchWant = clampf(pitchWant, -0.1f, 0.1f);
@@ -558,12 +561,15 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     const float wantVy = wantedClimb(wantAlt - position.y, air.climb, descent);
     // Emergency: sinking close to the ground, or far below what the ground ahead needs.
     const bool emergency = !c.land && !s.landed && ((height < 8.0f && v.y < -3.0f) || (needMin - position.y > 25.0f && v.y < 1.0f));
-    // The trim learns in flight only (on the ground or at full collective it would wind up).
+    // The trim learns in flight only (on the ground or at full collective it would wind up); the
+    // collective steers on the vertical speed the engine is heading for.
+    if (!fresh)
+        s.ay += (clampf((v.y - s.lastSpeed.y) / dt, -20.0f, 20.0f) - s.ay) * clampf(dt * 4.0f, 0.0f, 1.0f);
     if (s.landed)
         s.trim = air.trim;
     else if (!emergency)
-        s.trim = clampf(s.trim + 0.15f * (wantVy - v.y) * dt, -0.6f, 0.95f);
-    float throttle = throttleFor(wantVy, v.y, s.trim);
+        s.trim = clampf(s.trim + 0.05f * (wantVy - v.y) * dt, -0.6f, 0.95f);
+    float throttle = throttleFor(wantVy, lead(v.y, s.ay, 0.8f), s.trim);
     if (emergency && !s.emergency)
         event(bot, heli, "emergency climb: %.1f m above the ground, vy %.1f, %.0f m under the height needed", height, v.y,
               needMin - position.y);
@@ -731,7 +737,7 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
 
     // Repair and rearm at home.
     const float share = healthShare(heli);
-    if (hasHome && s.mission != MissionRepair && s.mission != MissionUnload
+    if (hasHome && s.mission != MissionRepair && s.mission != MissionUnload && t > s.repairAgain
         && (share < retreatShare(heli) || (s.role == RoleAttack && outOfAmmo(heli))))
         setMission(bot, heli, s, MissionRepair, share < retreatShare(heli) ? "damaged" : "out of ammunition");
     if (s.mission == MissionRepair)
@@ -739,7 +745,10 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
         c = landAt(home, cruise);
         if (s.landed && flatDistance(position, home) < 30.0f
             && ((share > 0.95f && !outOfAmmo(heli)) || t - s.landedSince > 90.0))
-            setMission(bot, heli, s, MissionNone, "repaired");
+        {
+            s.repairAgain = t + 120.0;   // no repair or no ammunition here: back to the fight a while
+            setMission(bot, heli, s, MissionNone, share > 0.95f ? "repaired" : "repair given up after 90 s");
+        }
         return true;
     }
 

@@ -58,13 +58,35 @@ inline float terrainSpeedFactor(float required, float altitude)
 // Vertical speed wanted for a height error (positive: below the wanted height).
 inline float wantedClimb(float heightError, float climbRate, float descentRate)
 {
-    return clampf(0.5f * heightError, -descentRate, climbRate);
+    return clampf(0.35f * heightError, -descentRate, climbRate);
 }
 
-// Collective: the learned hover trim plus a share of the vertical speed error.
+// Collective: the learned hover trim plus a share of the vertical speed error (soft: the engine
+// answers the collective with a lag of about a second).
 inline float throttleFor(float wantedVy, float vy, float trim)
 {
-    return clampf(trim + 0.35f * (wantedVy - vy), -1.0f, 1.0f);
+    return clampf(trim + 0.2f * (wantedVy - vy), -1.0f, 1.0f);
+}
+
+// A speed as it will be after `lag` seconds of the current acceleration: the attitude and the engine
+// follow their inputs a second or two late, so the loops steer on this instead of the speed now.
+inline float lead(float speed, float acceleration, float lag)
+{
+    return speed + acceleration * lag;
+}
+
+// Horizontal acceleration from a tilt held on an axis (m[9] for pitch, m[1] for roll: negative = nose
+// down / right bank, forward / right), times the airframe's measured response.
+inline float tiltAccel(float dot, float gain)
+{
+    const float d = clampf(dot, -0.95f, 0.95f);
+    return -9.81f * gain * d / std::sqrt(1.0f - d * d);
+}
+
+// The AI's health is already a share of the maximum (IPIPhysicalReal::getHealth).
+inline float clampHealth(float health)
+{
+    return clampf(health, 0.0f, 1.0f);
 }
 
 // An estimate moved towards a sample by `rate` (0..1), kept within its bounds.
