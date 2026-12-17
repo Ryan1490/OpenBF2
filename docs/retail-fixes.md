@@ -654,6 +654,19 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms with EAX.
 - **Source:** `Code/BF2/Sound/SoundEngine/OpenALSample.cpp`
 
+### Reviving a body without a player skips its nametag refresh
+
+- **Retail:** `Soldier::stopManDownEffect` passes the occupying player to
+  `NametagManager::addTouchItem` without a null test, and `addTouchItem` dereferences it. Reviving a
+  downed body whose player has respawned elsewhere or left crashes every client that sees it.
+  Project Reality's client skips the refresh on every revive (`PRBF2.exe` `0x5A5DFC`, read by
+  emilekm; not read here).
+- **OpenBF2:** The refresh is skipped only for a body without a player.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Client only; nothing on the wire changes.
+- **Source:** `Code/BF2/Game/Objects/Game/Soldier.cpp`; from emilekm/OpenBF2 `feat/client-pr`
+  (`9d7c277c`)
+
 ## Server
 
 ### AI radio messages consume one allowance
