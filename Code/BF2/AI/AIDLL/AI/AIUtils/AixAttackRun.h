@@ -16,6 +16,8 @@
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 
+#include "AixAttackRunMath.h"
+
 namespace dice { namespace hfe { namespace ai { namespace aixrun {
 
 enum Phase { PhaseNone = 0, PhaseExtend, PhasePosition, PhaseDive, PhaseEgress };
@@ -281,8 +283,8 @@ inline const Run* active(int botId, unsigned int object)
 // [CHOSEN, not recovered] AIX: after the plan, every frame, for a jet pilot.
 //  - afterburner (PISprint; the game ignores it on a vehicle without sprintFactor) while
 //    extending or egressing, outside the combat area, or with a missile in flight on it;
-//  - in a bomb dive, the gun as well, on its own fire button, when the target is within 15 deg
-//    of the nose and in range. Skipped when the gun shares the bombs' button or needs a
+//  - in a bomb dive, the gun as well, on its own fire button, when its line passes near the
+//    target (gunOnTarget) and it is in range. Skipped when the gun shares the bombs' button or needs a
 //    weapon-select (switching would undo the bombs' selection).
 inline void planeExtras(Bot* bot, Information* jet, io::PlayerInput* input)
 {
@@ -308,8 +310,9 @@ inline void planeExtras(Bot* bot, Information* jet, io::PlayerInput* input)
         const Mat4& m = jet->getTransformation();
         const float dx = aim.x - position.x, dy = aim.y - position.y, dz = aim.z - position.z;
         const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
-        const float facing = distance > 1.0f ? (m.m[8] * dx + m.m[9] * dy + m.m[10] * dz) / distance : 0.0f;
-        if (bombs && facing > 0.966f)   // cos 15 deg
+        // The gun's line must pass near the target (AixAttackRunMath.h), not just within 15 deg of
+        // the nose: on a level bomb run that fired it 100 m over the target.
+        if (bombs && distance > 1.0f && gunOnTarget(m.m[8], m.m[9], m.m[10], dx, dy, dz))
         {
             // The gun must be the only weapon on its fire button: a vehicle keeps one active weapon
             // per button, so it is then always the active one there (its item slot does not matter).
