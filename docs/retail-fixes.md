@@ -589,6 +589,19 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/ModRestartPolicy.h`, `Code/BF2/Game/Main/BF2Engine.cpp`,
   `Code/Tests/mod_restart_policy.cpp`
 
+### Only the listener's own soldier starts the wind
+
+- **Retail:** `BfSound` has one wind switch for the listener. Entering a seat whose template has a
+  listener obstruction turns it off, but `SoldierSound::update` turns it on again for every soldier
+  that has an occupying player and is on foot or in an unobstructed seat, bots and remote players
+  included (`Code/BF2/Sound/SoldierSound.cpp`, recovered body; the switch is global, the test is
+  per soldier). With anyone else on foot nearby, the wind plays inside a closed cockpit.
+  Reproduced in OpenBF2, which follows retail here.
+- **OpenBF2:** Only the local human player's soldier turns the wind on. The obstruction test and
+  the switch itself are unchanged.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Sound/SoldierSound.cpp`
+
 ## Server
 
 ### AI radio messages consume one allowance
@@ -1847,11 +1860,3 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
-
-### Only the listener's own soldier starts the wind
-
-- **Retail** `BfSound` has one wind switch. Entering a closed seat turns it off, but
-  `SoldierSound::update` turns it on for every occupied soldier, bots on foot included, so it plays
-  inside a closed cockpit.
-- **Change** Only the local human player's soldier turns it on.
-- **Compatibility** Local sound only. Not covered by a fixture.
