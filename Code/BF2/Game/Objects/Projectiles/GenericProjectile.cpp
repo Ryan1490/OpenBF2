@@ -43,6 +43,7 @@
 #include "../../../IO/Console/IConsoleSaveable.h"    // the queryInterface +0x80 answer
 #include "../../../IO/Network/INetworkable.h"
 #include "../../../Physics/IPhysicsNode.h"           // underwater forwarding
+#include "../../../Physics/IResponsePhysics.h"        // ricochet: the response class
 #include "../../../Core/StringUtil.h"                // compareIgnoreCase - the tracer name test
 #include "../../../Physics/PointPhysicsNode.h"       // getPositionalSpeed - the ISoundNode face
 #include "../../../Physics/MaterialManager.h"        // the ctor's lazy material resolve
@@ -2379,10 +2380,23 @@ bool GenericProjectile::ricochet(const Vec3& impactOffset, const Vec3& incomingV
         const float sampledLifetime = static_cast<float>(sampleRandomDistribution(m_template->m_timeToLive));
 #endif
 
+        // [CHOSEN, not recovered] docs/retail-fixes.md: A bouncing grenade sinks where it ricochets.
+        // The component moves the origin onto the contact point. A bouncing rotational-point
+        // projectile has that contact resolved by its own response afterwards, which places the
+        // collision point (origin plus centerOfCollisionOffset) on the surface; keep that position.
+        IResponsePhysics* const response = static_cast<IResponsePhysics*>(
+            object_detail::LayoutAccess::responsePhysics(this));
+        const bool keepPosition = response
+            && response->getClassID() == CID_RotationalPointResponsePhysics
+            && m_collisionComp && m_collisionComp->getIsBouncing();
+        const Vec3 resolvedPosition = getAbsolutePosition();
+
         bounced = m_ricochetComp->ricochet(
             impactOffset, incomingVelocity, surfaceNormal, retainedFraction,
             m_template->m_projectileDamage, sampledLifetime,
             m_exactLaunchTime, m_startPos, m_damage);
+        if (bounced && keepPosition)
+            setAbsolutePosition(resolvedPosition);
         if (bounced)
             return true;
     }
