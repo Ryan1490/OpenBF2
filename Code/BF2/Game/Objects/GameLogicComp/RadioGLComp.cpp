@@ -13,6 +13,7 @@
 #include "../../IGameLogic.h"                  // gameLogic->isServer()
 #include "../../../Scene/Object/PlayerManager.h"   // playerManager->getLocalHumanPlayer()
 #include "../../../Core/Ids.h"
+#include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
 
 namespace dice {
 namespace hfe {
@@ -132,7 +133,12 @@ void RadioGLComp::playFailMessage(bool warn)
                     if ((gameLogic->isServer() && player->getIsAIPlayer())
                         || playerManager->getLocalHumanPlayer() == player)
                     {
-                        game->radioMessage(TCLocalTeam, message, player, player->getId(), true, false);
+                        // [CHOSEN, not recovered] A bot's declared automatic voice goes through
+                        // the bot gate (docs/bot-auto-voices.md); everything else as retail.
+                        if (player->getIsAIPlayer() && botAutoVoice::handles(message))
+                            botAutoVoice::say(player, message);
+                        else
+                            game->radioMessage(TCLocalTeam, message, player, player->getId(), true, false);
                     }
                 }
             }
@@ -163,8 +169,12 @@ void RadioGLComp::playUseMessage(bool warn)
                     {
                         const bool bypassSpamCheck =
                             message.find("AUTO_", 0, std::strlen("AUTO_")) != std::string::npos;
-                        game->radioMessage(TCLocalTeam, message, player, player->getId(), true,
-                                           bypassSpamCheck);
+                        // [CHOSEN, not recovered] As in playFailMessage.
+                        if (player->getIsAIPlayer() && botAutoVoice::handles(message))
+                            botAutoVoice::say(player, message);
+                        else
+                            game->radioMessage(TCLocalTeam, message, player, player->getId(), true,
+                                               bypassSpamCheck);
                     }
                 }
             }

@@ -1,0 +1,298 @@
+// [CHOSEN, not recovered] Automatic voices for bots. See BotAutoVoice.h and docs/bot-auto-voices.md.
+// The guards run in this order and the first refusal drops the message: gate and declaration,
+// a body to speak from, a human who can hear it, human priority, chance, the bot's own pauses,
+// the team's pause for that message, the same message nearby, the zone's density and the global
+// rate.
+
+#include "BotAutoVoice.h"
+
+#include <algorithm>
+#include <cmath>
+#include <deque>
+#include <list>
+#include <map>
+#include <vector>
+
+#include "GameLogic.h"
+#include "VoiceMessages.h"
+#include "../IGame.h"
+#include "../IGameLogic.h"
+#include "../Objects/IObject.h"
+#include "../Objects/IPlayer.h"
+#include "../../Core/System.h"
+#include "../../Scene/Object/PlayerManager.h"
+
+namespace dice {
+namespace hfe {
+namespace botAutoVoice {
+
+namespace {
+
+// The server relay's TCLocalTeam reach: teammates within 100 m, enemies within 15 m.
+const float kTeamHearing = 100.0f;
+const float kEnemyHearing = 15.0f;
+
+struct Voice
+{
+    float chance;          // per cent
+    float botCooldown;     // seconds between two of this message from one bot
+    float teamCooldown;    // seconds between two of this message from one team
+};
+
+struct Said
+{
+    double time;
+    Vec3 position;
+    int team;
+    std::string message;
+};
+
+struct Pending
+{
+    double time;
+    int playerId;
+    std::string message;
+};
+
+struct Settings
+{
+    bool enabled = false;
+    float botCooldown = 8.0f;
+    int zoneCount = 1;
+    float zoneRadius = 30.0f;
+    float zoneSeconds = 4.0f;
+    float noRepeatRadius = 50.0f;
+    float noRepeatSeconds = 10.0f;
+    float maxPerSecond = 2.0f;
+    float humanPriority = 3.0f;
+};
+
+Settings g_settings;
+std::map<std::string, Voice> g_voices;
+std::map<int, double> g_botLast;                                   // player id -> last message
+std::map<std::pair<int, std::string>, double> g_botMessageLast;    // (player, message)
+std::map<std::pair<int, std::string>, double> g_teamMessageLast;   // (team, message)
+std::deque<Said> g_said;                                           // recent bot messages
+std::deque<Said> g_humanSaid;                                      // recent human messages
+std::list<Pending> g_pending;
+unsigned int g_seed = 0x2545F491u;
+
+double now()
+{
+    return WorldPref::getWorldTime();
+}
+
+float distance(const Vec3& a, const Vec3& b)
+{
+    const float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+// 0 <= value < 100.
+float roll()
+{
+    g_seed = g_seed * 1664525u + 1013904223u;
+    return static_cast<float>(g_seed >> 8) * (100.0f / 16777216.0f);
+}
+
+bool bodyPosition(world::IPlayer* player, Vec3& out)
+{
+    if (!player || !player->getIsAlive())
+        return false;
+    world::IObject* const body = player->getVehicle();
+    if (!body)
+        return false;
+    out = body->getAbsolutePosition();
+    return true;
+}
+
+bool lastWithin(const std::map<std::pair<int, std::string>, double>& map,
+                const std::pair<int, std::string>& key, double time, float seconds)
+{
+    std::map<std::pair<int, std::string>, double>::const_iterator it = map.find(key);
+    return it != map.end() && time - it->second < seconds;
+}
+
+void forget(double time)
+{
+    const float keep = std::max(std::max(g_settings.zoneSeconds, g_settings.noRepeatSeconds),
+                                std::max(1.0f, g_settings.humanPriority));
+    while (!g_said.empty() && time - g_said.front().time > keep)
+        g_said.pop_front();
+    while (!g_humanSaid.empty() && time - g_humanSaid.front().time > g_settings.humanPriority)
+        g_humanSaid.pop_front();
+}
+
+// A living human who would hear a TCLocalTeam message from `position`, or the target itself.
+bool someoneHears(int team, const Vec3& position, world::IPlayer* target)
+{
+    if (target)
+        return !target->getIsAIPlayer() && target->getIsAlive();
+    const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
+    for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+    {
+        world::IPlayer* const player = *it;
+        if (!player || player->getIsAIPlayer())
+            continue;
+        Vec3 at;
+        if (!bodyPosition(player, at))
+            continue;
+        const float reach = player->getTeam() == team ? kTeamHearing : kEnemyHearing;
+        if (distance(at, position) <= reach)
+            return true;
+    }
+    return false;
+}
+
+} // namespace
+
+void setEnabled(bool enabled)          { g_settings.enabled = enabled; }
+void setBotCooldown(float seconds)     { g_settings.botCooldown = std::max(0.0f, seconds); }
+void setMaxPerSecond(float count)      { g_settings.maxPerSecond = std::max(0.0f, count); }
+void setHumanPriority(float seconds)   { g_settings.humanPriority = std::max(0.0f, seconds); }
+
+void setZone(int count, float radius, float seconds)
+{
+    g_settings.zoneCount = std::max(0, count);
+    g_settings.zoneRadius = std::max(0.0f, radius);
+    g_settings.zoneSeconds = std::max(0.0f, seconds);
+}
+
+void setNoRepeat(float radius, float seconds)
+{
+    g_settings.noRepeatRadius = std::max(0.0f, radius);
+    g_settings.noRepeatSeconds = std::max(0.0f, seconds);
+}
+
+void addVoice(const std::string& message, float chance, float botCooldown, float teamCooldown)
+{
+    Voice voice;
+    voice.chance = std::min(100.0f, std::max(0.0f, chance));
+    voice.botCooldown = std::max(0.0f, botCooldown);
+    voice.teamCooldown = std::max(0.0f, teamCooldown);
+    g_voices[message] = voice;
+}
+
+bool handles(const std::string& message)
+{
+    return g_settings.enabled && g_voices.find(message) != g_voices.end();
+}
+
+bool say(world::IPlayer* bot, const std::string& message, world::IPlayer* target)
+{
+    if (!handles(message) || !bot || !bot->getIsAIPlayer() || !game || !gameLogic)
+        return false;
+    const Voice& voice = g_voices.find(message)->second;
+
+    int messageId = -1;
+    const std::string none;
+    if (!static_cast<GameLogic*>(gameLogic)->getVoiceMessages()->namesToIds(
+            &messageId, 0, 0, message, none, none))
+        return false;                                             // not in the mod's voices
+
+    Vec3 position;
+    if (!bodyPosition(bot, position))
+        return false;
+    const int team = bot->getTeam();
+    if (target && target->getIsAIPlayer())
+        target = 0;                                               // no one to hear TCPlayer
+    if (!someoneHears(team, position, target))
+        return false;
+
+    const double time = now();
+    forget(time);
+
+    for (std::deque<Said>::const_iterator it = g_humanSaid.begin(); it != g_humanSaid.end(); ++it)
+        if (distance(it->position, position) <= g_settings.zoneRadius)
+            return false;                                         // a human is talking here
+
+    if (roll() >= voice.chance)
+        return false;
+
+    std::map<int, double>::const_iterator last = g_botLast.find(bot->getId());
+    if (last != g_botLast.end() && time - last->second < g_settings.botCooldown)
+        return false;
+    if (lastWithin(g_botMessageLast, std::make_pair(bot->getId(), message), time, voice.botCooldown))
+        return false;
+    if (lastWithin(g_teamMessageLast, std::make_pair(team, message), time, voice.teamCooldown))
+        return false;
+
+    int inZone = 0, inSecond = 0;
+    for (std::deque<Said>::const_iterator it = g_said.begin(); it != g_said.end(); ++it)
+    {
+        const float away = distance(it->position, position);
+        if (it->message == message && away <= g_settings.noRepeatRadius
+            && time - it->time < g_settings.noRepeatSeconds)
+            return false;
+        if (away <= g_settings.zoneRadius && time - it->time < g_settings.zoneSeconds)
+            ++inZone;
+        if (time - it->time < 1.0)
+            ++inSecond;
+    }
+    if (inZone >= g_settings.zoneCount || inSecond >= g_settings.maxPerSecond)
+        return false;
+
+    // The bot's own spam counter is left alone: these pauses replace it.
+    const bool sent = target
+        ? game->radioMessage(TCPlayer, message, bot, static_cast<unsigned int>(target->getId()),
+                             false, true)
+        : game->radioMessage(TCLocalTeam, message, bot, static_cast<unsigned int>(bot->getId()),
+                             false, true);
+    if (!sent)
+        return false;
+
+    g_botLast[bot->getId()] = time;
+    g_botMessageLast[std::make_pair(bot->getId(), message)] = time;
+    g_teamMessageLast[std::make_pair(team, message)] = time;
+    Said said = { time, position, team, message };
+    g_said.push_back(said);
+    return true;
+}
+
+void sayLater(world::IPlayer* bot, const std::string& message, float delay)
+{
+    if (!handles(message) || !bot || !bot->getIsAIPlayer())
+        return;
+    Pending pending = { now() + std::max(0.0f, delay), bot->getId(), message };
+    g_pending.push_back(pending);
+}
+
+void noteHumanRadio(world::IPlayer* human)
+{
+    if (!g_settings.enabled || !human || human->getIsAIPlayer())
+        return;
+    Vec3 position;
+    if (!bodyPosition(human, position))
+        return;
+    const double time = now();
+    forget(time);
+    Said said = { time, position, human->getTeam(), std::string() };
+    g_humanSaid.push_back(said);
+}
+
+void update()
+{
+    if (g_pending.empty())
+        return;
+    const double time = now();
+    for (std::list<Pending>::iterator it = g_pending.begin(); it != g_pending.end();)
+    {
+        if (it->time - time > 60.0)
+        {
+            it = g_pending.erase(it);                             // the clock went back: a new round
+            continue;
+        }
+        if (it->time > time)
+        {
+            ++it;
+            continue;
+        }
+        const Pending pending = *it;
+        it = g_pending.erase(it);
+        say(world::playerManager->getPlayerFromId(pending.playerId), pending.message);
+    }
+}
+
+} // namespace botAutoVoice
+} // namespace hfe
+} // namespace dice

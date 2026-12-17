@@ -4,6 +4,7 @@
 
 #include <sstream>
 
+#include "../../../Game/GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] aiComm.autoVoice*
 #include "../../AIDLL/AI/AIUtils/checkPointer.h"
 #include "../../AIDLL/AI/Main/CommonSingletonServer.h"
 #include "../../../Core/ClassManager.h"
@@ -741,6 +742,38 @@ void consoleAddAIRadioMessage(std::string name, float modifier, float maxSendPer
 } // namespace
 BF2_CONSOLE_OBJECT("aiComm", 2, 0)
 BF2_CONSOLE_METHOD_4_STATIC_ACTIVE(addAIRadioMessage, consoleAddAIRadioMessage, BFConsole::m_instance != 0,
+    std::string, float, float, float, kKitTemplateConsoleTag)
+
+// [CHOSEN, not recovered] Automatic voices for bots, set from AI/AIRadioMessages.ai
+// (docs/bot-auto-voices.md). Off until aiComm.autoVoiceEnabled 1; a message bots may say must be
+// declared with aiComm.addAIAutoVoice.
+namespace {
+void consoleAutoVoiceEnabled(bool on)                       { botAutoVoice::setEnabled(on); }
+void consoleAutoVoiceBotCooldown(float seconds)             { botAutoVoice::setBotCooldown(seconds); }
+void consoleAutoVoiceZone(int count, float radius, float seconds)
+{
+    botAutoVoice::setZone(count, radius, seconds);
+}
+void consoleAutoVoiceNoRepeat(float radius, float seconds)  { botAutoVoice::setNoRepeat(radius, seconds); }
+void consoleAutoVoiceMaxPerSecond(float count)              { botAutoVoice::setMaxPerSecond(count); }
+void consoleAutoVoiceHumanPriority(float seconds)           { botAutoVoice::setHumanPriority(seconds); }
+void consoleAddAIAutoVoice(std::string message, float chance, float botCooldown, float teamCooldown)
+{
+    botAutoVoice::addVoice(message, chance, botCooldown, teamCooldown);
+}
+} // namespace
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(autoVoiceEnabled, consoleAutoVoiceEnabled, true, bool, kKitTemplateConsoleTag)
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(autoVoiceBotCooldown, consoleAutoVoiceBotCooldown, true, float,
+    kKitTemplateConsoleTag)
+BF2_CONSOLE_METHOD_3_STATIC_ACTIVE(autoVoiceZone, consoleAutoVoiceZone, true, int, float, float,
+    kKitTemplateConsoleTag)
+BF2_CONSOLE_METHOD_2_STATIC_ACTIVE(autoVoiceNoRepeat, consoleAutoVoiceNoRepeat, true, float, float,
+    kKitTemplateConsoleTag)
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(autoVoiceMaxPerSecond, consoleAutoVoiceMaxPerSecond, true, float,
+    kKitTemplateConsoleTag)
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(autoVoiceHumanPriority, consoleAutoVoiceHumanPriority, true, float,
+    kKitTemplateConsoleTag)
+BF2_CONSOLE_METHOD_4_STATIC_ACTIVE(addAIAutoVoice, consoleAddAIAutoVoice, true,
     std::string, float, float, float, kKitTemplateConsoleTag)
 
 // ELF ConsoleClass268 0x0887EAC0; BF2.exe 0x808953. The shipped singleton getter

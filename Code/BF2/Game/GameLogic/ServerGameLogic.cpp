@@ -1,5 +1,6 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
 #include "../../Platform/NumericPolicyCheck.h"
+#include "BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
 #endif
 
 // Server rules: round state, tickets, spawning and authoritative gameplay events.
@@ -467,6 +468,7 @@ void ServerGameLogic::update(float deltaTime)
     if (world::uavVehicleManager)
         world::uavVehicleManager->update(deltaTime);
     world::supplyDropManager->update();
+    botAutoVoice::update();                                   // [CHOSEN, not recovered]
 
     int status = m_gameStatus;                                                 // +0x34
     if (status == GameStatus_EndGame || status == GameStatus_Restart)          // 2 or 5
@@ -3229,6 +3231,10 @@ bool ServerGameLogic::giveDamage(world::IObject* object, float damage, world::IP
                 PostRemoteEvent* toVictim = new PostRemoteEvent(static_cast<EventCategory>(0), 11,
                                                                 victim->getId(), payload, 12, 0.0f);
                 game->sendGameEventIfPlaying(victim->getId(), toVictim);
+                // [CHOSEN, not recovered] A bot hit by a teammate tells him; a bot that hit one
+                // says sorry (docs/bot-auto-voices.md). Nothing unless declared.
+                botAutoVoice::say(victim, "AUTO_MOODGP_friendlyfire", player);
+                botAutoVoice::sayLater(player, "PLAYER_CONFIRM_sorry", 1.5f);
                 teamDamage->erase(it);
                 std::list<world::DamageFromPlayer>* ledger = armor->getDamageFromPlayers();   // +0xF4
                 for (std::list<world::DamageFromPlayer>::iterator r = ledger->begin(); r != ledger->end();)
@@ -4152,6 +4158,10 @@ bool ServerGameLogic::resurrect(world::IProjectileObject* projectile, world::IOb
         // BF2.exe 0x4E1269 / ELF 0x08103249: the remote HUD payload ends with its channel.
         const TargetChannel channel = TCLocal;
         std::memcpy(voiceMessage + 32, &channel, sizeof channel);
+
+        // [CHOSEN, not recovered] A revived bot says it is good to go (docs/bot-auto-voices.md).
+        if (occupant)
+            botAutoVoice::sayLater(occupant, "AUTO_MOODGP_goodtogo", 2.0f);
 
         if (player->getIsAIPlayer())
         {
