@@ -39,6 +39,7 @@
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../AIInterface/BFKnowledge/BFGame.h"
+#include "../../../AIInterface/BFKnowledge/BFGameEffector.h"
 
 namespace dice { namespace hfe { namespace ai { namespace aixheli {
 
@@ -933,16 +934,38 @@ inline void trackHome(Bot* bot, Information* heli, unsigned int vehicle)
 // rotor's radius, no static there), inside the combat area, the nearest to the goal first.
 // The nearest safe landing zone to the goal, up to 420 m from it: flat within 2 m over the rotor's
 // radius, the bare ground (no roof, no bridge, no water), inside the combat area, no enemy close.
-inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, Vec3& zone, int& unsafe, bool loose)
+// Zones found hot: none chosen within 150 m of one for 60 s.
+inline std::vector<std::pair<Vec3, double> >& hotSpots()
+{
+    static std::vector<std::pair<Vec3, double> > spots;
+    return spots;
+}
+
+inline bool nearHotSpot(const Vec3& p)
+{
+    const double t = now();
+    std::vector<std::pair<Vec3, double> >& spots = hotSpots();
+    for (std::size_t i = 0; i < spots.size(); ++i)
+        if (t < spots[i].second && flatDistance(spots[i].first, p) < 150.0f)
+            return true;
+    return false;
+}
+
+// Rings round the goal, nearest first; in a ring the safe zone nearest `toward` (home, or where it
+// comes from). Within 25 m of the goal's ground height (no mountain top), 120 m inside the combat
+// area (not at the map's edge), away from zones found hot.
+inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, const Vec3& toward, Vec3& zone, int& unsafe, bool loose)
 {
     IPIPhysical* const physical = heli->getPhysical();
     float radius = physical ? physical->getRadius() : 8.0f;
     radius = clampf(radius, 5.0f, 14.0f);
     IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
-    static const float rings[8] = { 0.0f, 40.0f, 80.0f, 130.0f, 190.0f, 260.0f, 340.0f, 420.0f };
+    static const float rings[7] = { 0.0f, 40.0f, 80.0f, 130.0f, 190.0f, 260.0f, 340.0f };
+    const float goalGround = groundAt(goal.x, goal.z);
     unsafe = 0;
-    for (int r = 0; r < 8; ++r)
+    for (int r = 0; r < 7; ++r)
     {
+        bool found = false;
         const int count = r == 0 ? 1 : 16;
         for (int i = 0; i < count; ++i)
         {
@@ -955,25 +978,98 @@ inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, Vec3&
                 const float a = 0.7853982f * static_cast<float>(k);
                 heights[k + 1] = groundAt(x + std::cos(a) * radius, z + std::sin(a) * radius);
             }
-            if (heights[0] < -9000.0f || !flat(heights, 9, 3.0f))
+            if (heights[0] < -9000.0f || !flat(heights, 9, 3.0f) || std::fabs(heights[0] - goalGround) > 25.0f)
                 continue;
             if (terrain && std::fabs(heights[0] - terrain->getTerrainAltitude(x, z)) > 3.0f)
                 continue;   // a roof or a bridge, not the ground
             if (terrain && terrain->getWaterLevel(x, z) > heights[0] - 0.5f)
                 continue;   // water
             const Vec3 candidate = make(x, heights[0], z);
-            if (terrain && !terrain->isInsideCombatAreaAt(bot->getPlayer(), candidate))
+            if (terrain)
+            {
+                bool inside = terrain->isInsideCombatAreaAt(bot->getPlayer(), candidate);
+                for (int k = 0; k < 4 && inside; ++k)
+                    inside = terrain->isInsideCombatAreaAt(bot->getPlayer(),
+                        make(x + (k == 0 ? 120.0f : (k == 1 ? -120.0f : 0.0f)), heights[0], z + (k == 2 ? 120.0f : (k == 3 ? -120.0f : 0.0f))));
+                if (!inside)
+                    continue;
+            }
+            if (nearHotSpot(candidate))
                 continue;
             if (!landingSafe(bot, candidate, loose))
             {
                 ++unsafe;
                 continue;
             }
-            zone = candidate;
-            return true;
+            if (!found || flatDistance(candidate, toward) < flatDistance(zone, toward))
+                zone = candidate;
+            found = true;
         }
+        if (found)
+            return true;
     }
     return false;
+}
+
+// AI passengers (unarmed seats) of `heli` out, through the game's own exit (what BotManager uses).
+// Once per player and landing.
+inline void putPassengersOut(Bot* bot, Information* heli)
+{
+    IAIPlayerFactory* const factory = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory);
+    IAIGameEffector* const effector = static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector);
+    if (!factory || !effector)
+        return;
+    static std::map<int, double> sent;   // player -> when
+    const double t = now();
+    const int side = bot->getSide();
+    for (int id = 0; id < 0x200; ++id)
+    {
+        IAIPlayer* const player = factory->getPlayerFromId(id);
+        if (!player || !player->getIsAIPlayer() || !player->getIsAlive() || player->getSide() != side)
+            continue;
+        IAIObject* const object = player->getCurrentVehicle();
+        Information* const seat = object ? informationManager->getInformation(object->getInformation(side)) : 0;
+        if (!seat || seat == heli || seat->isPrimary() || armed(seat)
+            || informationManager->getInformation(seat->getPrimaryObject(side)) != heli)
+            continue;
+        if (sent.count(id) && t - sent[id] < 3.0)
+            continue;
+        sent[id] = t;
+        event(bot, heli, "passenger %s out", player->getName().c_str());
+        effector->exitVehicle(player);
+    }
+}
+
+struct FireRequest
+{
+    FireRequest() : input(-1), until(-1.0e9), pressed(false) {}
+    int input;
+    double until;
+    bool pressed;
+};
+
+inline std::map<int, FireRequest>& fireRequests()
+{
+    static std::map<int, FireRequest> requests;
+    return requests;
+}
+
+// After the plan, every frame: a fire request of the attack presses and releases the trigger in turn.
+inline void pilotFire(Bot* bot, io::PlayerInput* input)
+{
+    std::map<int, FireRequest>::iterator it = fireRequests().find(bot->getBotId());
+    if (it == fireRequests().end() || !input || it->second.input < 0)
+        return;
+    FireRequest& f = it->second;
+    if (now() > f.until)
+    {
+        if (f.pressed)
+            input->setInput(static_cast<io::PlayerInputMap>(f.input), 0.0f);
+        f.pressed = false;
+        return;
+    }
+    f.pressed = !f.pressed;
+    input->setInput(static_cast<io::PlayerInputMap>(f.input), f.pressed ? 1.0f : 0.0f);
 }
 
 inline Command landAt(const Vec3& point, float cruise)
@@ -1064,15 +1160,16 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
         {
             int unsafe = 0;
             const bool sameGoal = flatDistance(s.lzFor, goal) < 30.0f;
-            s.lzValid = findLandingZone(bot, heli, goal, s.lz, unsafe, false)
-                || findLandingZone(bot, heli, goal, s.lz, unsafe, true);
+            const Vec3 toward = hasHome ? home : position;
+            s.lzValid = findLandingZone(bot, heli, goal, toward, s.lz, unsafe, false)
+                || findLandingZone(bot, heli, goal, toward, s.lz, unsafe, true);
             s.lzFor = goal;
             s.lzRetry = t + 10.0;
             if (s.lzValid)
                 event(bot, heli, "landing zone %.0f %.0f %.0f, %.0f m from the goal", s.lz.x, s.lz.y, s.lz.z,
                       flatDistance(s.lz, goal));
             else if (!sameGoal)
-                event(bot, heli, "no safe landing zone within 420 m of the goal %.0f %.0f (%d flat ones near enemies): "
+                event(bot, heli, "no safe landing zone within 340 m of the goal %.0f %.0f (%d flat ones near enemies): "
                       "holding back 500 m, retry every 10 s", goal.x, goal.z, unsafe);
         }
         if (!s.lzValid)
@@ -1174,6 +1271,10 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
             s.lzCheck = t + 2.0;
             if (!landingSafe(bot, s.lz, true))
             {
+                const Threats why = threatsAround(bot, s.lz, 150.0f);
+                event(bot, heli, "zone %.0f %.0f hot: %d vehicles (nearest %s at %.0f m), nearest soldier at %.0f m",
+                      s.lz.x, s.lz.z, why.vehicles, why.vehicleName.c_str(), why.nearestVehicle, why.nearestSoldier);
+                hotSpots().push_back(std::make_pair(s.lz, t + 60.0));
                 s.lzValid = false;
                 s.lzRetry = 0.0;
                 s.lzFor = make(1.0e6f, 0.0f, 1.0e6f);
@@ -1196,6 +1297,8 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
         if (onZone)
         {
             unloading()[vehicle] = t + 1.5;
+            if (s.landedSince > 0.0 && t - s.landedSince > 0.5)
+                putPassengersOut(bot, heli);
             const double landedFor = t - s.landedSince;
             if (passengers == 0 || (landedFor > 6.0 && t - s.passengerChange > 8.0) || landedFor > 30.0)
             {
@@ -1223,11 +1326,11 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
             const double landedFor = t - s.landedSince;
             if (passengers > 0 && (freeSeatsOf(heli, side) == 0 || t - s.passengerChange > 12.0))
                 setMission(bot, heli, s, MissionNone, "passengers aboard");
-            else if (passengers == 0 && landedFor > 60.0 && t - s.missionSince > 60.0)
+            else if (passengers == 0 && landedFor > 30.0 && t - s.missionSince > 30.0)
             {
                 // Nobody came in a minute: fly the plan's orders empty, back to wait in three minutes.
                 s.waitAgain = t + 180.0;
-                setMission(bot, heli, s, MissionNone, "nobody came in 60 s: flying the orders empty");
+                setMission(bot, heli, s, MissionNone, "nobody came in 30 s: flying the orders empty");
             }
         }
         else if (passengers > 0 && flatDistance(position, home) > 150.0f)
@@ -1442,6 +1545,23 @@ inline int attack(Bot* bot, Information* heli, Information* target, WeaponInfo* 
             event(bot, heli, "attack %u: engage, nose %.1f deg off the firing line (yaw err %.0f), range %.0f of %.0f, "
                   "allowed deviation %.3f, %.0f m above the ground", id, std::acos(clampf(dot, -1.0f, 1.0f)) * 57.29578f,
                   s.turn, range, weapon->getMaxRange(), weapon->getAllowedDeviation(), agl(position));
+        }
+        // The pilot presses the trigger itself (the plan's trigger never fired a pilot's rockets): the nose
+        // within 3 deg of the firing line (or 8 m at the target), in range, ammunition left.
+        {
+            const Mat4& m = heli->getTransformation();
+            const float sl = std::sqrt(steering.x * steering.x + steering.y * steering.y + steering.z * steering.z);
+            const float dot = sl > 0.001f ? (m.m[8] * steering.x + m.m[9] * steering.y + m.m[10] * steering.z) / sl : 1.0f;
+            const float error = std::acos(clampf(dot, -1.0f, 1.0f));
+            const float allowed = std::atan2(8.0f, range > 1.0f ? range : 1.0f) > 0.0524f ? std::atan2(8.0f, range > 1.0f ? range : 1.0f) : 0.0524f;
+            if (error < allowed && range < weapon->getMaxRange() && weapon->getAmmo() > 0)
+            {
+                FireRequest& f = fireRequests()[bot->getBotId()];
+                if (now() > f.until + 1.0)
+                    event(bot, heli, "attack %u: firing, nose %.1f deg off, range %.0f", id, error * 57.29578f, range);
+                f.input = weapon->getWeaponFire();
+                f.until = now() + 0.3;
+            }
         }
         const float closest = air ? 80.0f : (0.4f * wanted > 80.0f ? 0.4f * wanted : 80.0f);
         if (range < closest)
