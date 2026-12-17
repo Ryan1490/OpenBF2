@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 #include <map>
 #include <string>
 #include <vector>
@@ -37,6 +38,7 @@
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
+#include "../../../AIInterface/BFKnowledge/BFGame.h"
 
 namespace dice { namespace hfe { namespace ai { namespace aixheli {
 
@@ -79,6 +81,7 @@ struct Command
     float hold;        // least height above the ground at the point (not when landing)
     float speedCap;    // 0 = the airframe's cruise speed
     bool land;         // touch down on the point
+    bool fastDescent = false;   // descend at up to 12 m/s high (the landing pattern's turn)
     bool hasFace;      // heading to keep (horizontal part of face)
     Vec3 face;
     bool aimPitch;     // hold the nose on aimY (fixed weapons) once the heading is right
@@ -133,6 +136,12 @@ struct State
     double repairAgain = 0.0;   // no new repair mission before
     unsigned int sightLogged = 0xFFFFFFFFu;   // target whose blocked line was logged
     int stayers = 0;            // passengers that stayed aboard at the last drop
+    int aaSeen = 0;             // enemy anti-air within 1200 m with a line to the helicopter
+    bool atSafeBase = false;    // inside a friendly base, nothing threatening
+    bool departSafe = false;    // took off from a safe base: climb before speeding up
+    int lzStage = 0;            // landing pattern: 0 transit and survey, 1 descending turn, 2 final
+    Vec3 lzEntry;               // where the final starts
+    double stageSince = 0.0;
     double waitAgain = 0.0;     // no new wait at home before
     double lzRetry = 0.0;       // no new landing zone search before
     double lzCheck = 0.0;       // next safety check of the landing zone
@@ -413,7 +422,9 @@ inline Threats threatsAround(Bot* bot, const Vec3& point, float radius)
             continue;
         }
         IPIUnit* const unit = other->getUnit();
-        if (unit && unit->getBattleStrengths() && unit->getBattleStrengths()[5] >= 6.0f)
+        if (!unit || !unit->isOccupied())
+            continue;   // an empty vehicle shoots nobody
+        if (unit->getBattleStrengths() && unit->getBattleStrengths()[5] >= 6.0f)
             ++t.antiAir;
         ++t.vehicles;
         if (d < t.nearestVehicle)
@@ -423,14 +434,6 @@ inline Threats threatsAround(Bot* bot, const Vec3& point, float radius)
         }
     }
     return t;
-}
-
-// A landing zone is safe with no enemy vehicle within 250 m and no enemy soldier within 120 m; a
-// contested goal often has none: then 150 m and 60 m do.
-inline bool landingSafe(Bot* bot, const Vec3& zone, bool loose = false)
-{
-    const Threats t = threatsAround(bot, zone, loose ? 150.0f : 250.0f);
-    return t.vehicles == 0 && t.nearestSoldier > (loose ? 60.0f : 120.0f);
 }
 
 // Is anything in the way of a line, the last 20 m (the target and its own cell) left out.
@@ -449,6 +452,143 @@ inline bool sightClear(const Vec3& from, const Vec3& to)
             return false;
     }
     return true;
+}
+
+// Occupied enemy anti-air within `radius` with a line (terrain and statics) to `point`.
+inline int antiAirSeeing(Bot* bot, const Vec3& point, float radius)
+{
+    std::vector<unsigned int> found;
+    aixsense::EnemyArmedPred antiAir(bot->getSide(), true);
+    aixsense::environment()->getObjectsWithinRadius(found, point, radius, bot->getSide(), true, &antiAir);
+    int seeing = 0;
+    for (std::size_t i = 0; i < found.size(); ++i)
+    {
+        Information* const site = informationManager->getInformation(found[i]);
+        if (!site || site->isOfType(ITAir))
+            continue;
+        IPIUnit* const unit = site->getUnit();
+        if (!unit || !unit->isOccupied())
+            continue;
+        const Vec3& p = site->getPosition();
+        if (flatDistance(p, point) > radius)
+            continue;
+        if (sightClear(make(p.x, p.y + 3.0f, p.z), point))
+            ++seeing;
+    }
+    return seeing;
+}
+
+// Friendly bases: control points of the side, the uncapturable ones first, then by parked aircraft,
+// spawn points and distance from the enemy's points. Refreshed every 10 s; a captured one drops out.
+struct Base
+{
+    Vec3 position;
+    float radius;
+    bool main;       // the side's main base
+    bool aircraft;   // aircraft parked there (an airfield, a carrier)
+    float score;
+};
+
+class FriendAirPred : public IAIInformationGridPredicate
+{
+public:
+    explicit FriendAirPred(int side) : m_side(side) {}
+    bool includeInformation(Information* information) const override
+    {
+        return information && information->getSide() == m_side && information->isOfType(ITAir) && information->isPrimary();
+    }
+private:
+    int m_side;
+};
+
+inline const std::vector<Base>& basesOf(Bot* bot)
+{
+    static std::map<int, std::vector<Base> > cache;
+    static std::map<int, double> refreshed;
+    static std::map<unsigned int, int> aircraftSeen;   // control point -> most aircraft parked there
+    const int side = bot->getSide();
+    std::vector<Base>& bases = cache[side];
+    const double t = now();
+    if (refreshed.count(side) && t - refreshed[side] < 10.0)
+        return bases;
+    refreshed[side] = t;
+    bases.clear();
+    IAIGame* const game = static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame);
+    if (!game)
+        return bases;
+    std::map<unsigned int, int> spawns;
+    const std::list<int>& points = game->getSpawnPointList(side);
+    for (std::list<int>::const_iterator it = points.begin(); it != points.end(); ++it)
+    {
+        const int cp = game->getControlPointId(*it);
+        if (cp >= 0)
+            ++spawns[static_cast<unsigned int>(cp)];
+    }
+    std::vector<Vec3> enemy;
+    game->getControlPointPositions(enemy, static_cast<unsigned char>(side == 1 ? 2 : 1));
+    float best = -1.0f;
+    std::size_t bestIndex = 0;
+    for (std::map<unsigned int, int>::const_iterator it = spawns.begin(); it != spawns.end(); ++it)
+    {
+        Base b;
+        bool active = true;
+        if (!game->getControlPointInfo(it->first, b.position, b.radius, active) || game->getOwnerOfControlPoint(it->first) != side)
+            continue;
+        std::vector<unsigned int> found;
+        FriendAirPred air(side);
+        aixsense::environment()->getObjectsWithinRadius(found, b.position, b.radius + 250.0f, 0, false, &air);
+        int parked = 0;
+        for (std::size_t i = 0; i < found.size(); ++i)
+            if (Information* const a = informationManager->getInformation(found[i]))
+                if (agl(a->getPosition()) < 5.0f)
+                    ++parked;
+        int& seen = aircraftSeen[it->first];
+        seen = parked > seen ? parked : seen;
+        float front = 3000.0f;
+        for (std::size_t i = 0; i < enemy.size(); ++i)
+            front = flatDistance(enemy[i], b.position) < front ? flatDistance(enemy[i], b.position) : front;
+        b.aircraft = seen > 0;
+        b.main = false;
+        b.score = (active ? 0.0f : 1000.0f) + 30.0f * static_cast<float>(seen) + 5.0f * static_cast<float>(it->second) + 0.01f * front;
+        bases.push_back(b);
+        if (b.score > best) { best = b.score; bestIndex = bases.size() - 1; }
+    }
+    if (!bases.empty())
+        bases[bestIndex].main = true;
+    // Logged when the list changes: count and main base.
+    static std::map<int, std::string> logged;
+    char line[400];
+    line[0] = 0;
+    for (std::size_t i = 0; i < bases.size() && std::strlen(line) < 300; ++i)
+        std::snprintf(line + std::strlen(line), sizeof(line) - std::strlen(line), "%s(%.0f %.0f r%.0f score %.0f%s%s)",
+                      i ? " " : "", bases[i].position.x, bases[i].position.z, bases[i].radius, bases[i].score,
+                      bases[i].main ? " MAIN" : "", bases[i].aircraft ? " aircraft" : "");
+    if (logged[side] != line)
+    {
+        logged[side] = line;
+        logLine("%.1f bases of side %d: %s", t, side, bases.empty() ? "none" : line);
+    }
+    return bases;
+}
+
+inline const Base* baseAt(Bot* bot, const Vec3& point)
+{
+    const std::vector<Base>& bases = basesOf(bot);
+    for (std::size_t i = 0; i < bases.size(); ++i)
+        if (flatDistance(bases[i].position, point) < (bases[i].radius > 150.0f ? bases[i].radius : 150.0f) + 100.0f)
+            return &bases[i];
+    return 0;
+}
+
+// A landing zone is safe with no enemy vehicle within 250 m and no enemy soldier within 120 m; a
+// contested goal often has none: then 150 m and 60 m do.
+inline bool landingSafe(Bot* bot, const Vec3& zone, bool loose = false)
+{
+    const Threats t = threatsAround(bot, zone, loose ? 150.0f : 250.0f);
+    if (t.vehicles != 0 || t.nearestSoldier <= (loose ? 60.0f : 120.0f))
+        return false;
+    // Strict: no anti-air sees the zone (5 m up) within 1200 m: behind a hill or a building is best.
+    return loose || antiAirSeeing(bot, make(zone.x, zone.y + 5.0f, zone.z), 1200.0f) == 0;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -511,7 +651,13 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     const bool onGround = height < 6.0f && std::fabs(v.y) < 1.0f && hspeed < 2.5f
         && ((physical && !physical->isInAir()) || height < 2.5f);
     if (onGround && !s.landed) { s.landed = true; s.landedSince = t; s.hpAtLand = healthShare(heli); }
-    else if (!onGround && s.landed && (height > 6.0f || hspeed > 4.0f)) s.landed = false;
+    else if (!onGround && s.landed && (height > 6.0f || hspeed > 4.0f))
+    {
+        s.landed = false;
+        s.departSafe = s.atSafeBase;
+        event(bot, heli, s.departSafe ? "takeoff from a safe base: climbing before speeding up"
+                                      : "takeoff: climbing while speeding up");
+    }
 
     // Horizontal guidance: a braking profile to the point.
     const float tx = c.point.x - position.x, tz = c.point.z - position.z;
@@ -521,8 +667,8 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     if (c.speedCap > 0.0f && c.speedCap < cruise)
         cruise = c.speedCap;
     float speed = brakeSpeed(distance - c.arrive, air.decel, cruise);
-    if (c.land && distance < 60.0f)
-        speed = speed < 6.0f ? speed : 6.0f;
+    if (c.land && distance < 25.0f)
+        speed = speed < 8.0f ? speed : 8.0f;   // the rest is the braking profile: a fast final
 
     // The ground ahead along the wanted path (terrain and statics, the rotor's width on each side).
     const float horizon = clampf(speed / air.decel + 4.0f, 4.0f, 12.0f);
@@ -570,16 +716,15 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     if (!c.land && height < 8.0f && wantAlt > position.y + 3.0f)
         speed = speed < 2.0f ? speed : 2.0f;
     speed *= terrainSpeedFactor(needSafe, position.y);   // slowed only when the ground itself is close
-    // Far below the wanted height (leaving a pad, enemies below): climb first, then speed up; a low
-    // fast helicopter is every gunner's target.
-    if (!c.land)
+    // From a safe base: a long climb over it before speeding up (out of reach of what may wait
+    // outside). Elsewhere it climbs while speeding up (a human pilot's takeoff: 3 m/s at 25 m/s).
+    if (s.departSafe)
     {
         const float deficit = wantAlt - position.y;
-        if (deficit > 15.0f)
-        {
-            const float cap = clampf(30.0f - 0.4f * deficit, 6.0f, 40.0f);
-            speed = speed < cap ? speed : cap;
-        }
+        if (c.land || deficit < 10.0f || s.aaSeen > 0)
+            s.departSafe = false;
+        else
+            speed = speed < 4.0f ? speed : 4.0f;
     }
 
     // Missile in flight on us: hard sideways and down, flares are the plan's.
@@ -619,13 +764,17 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     const float aF = tiltAccel(m.m[9], air.gain), aR = tiltAccel(m.m[1], air.gain);
     const float leadX = lead(v.x, fx * aF + rx * aR, 1.2f), leadZ = lead(v.z, fz * aF + rz * aR, 1.2f);
     float ax = 0.35f * (wantX - leadX), az = 0.35f * (wantZ - leadZ);
-    const float maxAccel = 9.81f * air.gain * 0.37f;   // tan(asin(0.35)) = 0.37
+    // Fast: turn banked, pitching at the same time (a pilot's 0.5-0.6 bank at -0.4 pitch); slow,
+    // hovering or firing: the gentle limits.
+    const bool banked = hspeed > 12.0f && !c.aimPitch && !landing;
+    const float pitchLimit = banked ? 0.45f : 0.35f, rollLimit = banked ? 0.55f : 0.3f;
+    const float maxAccel = 9.81f * air.gain * (banked ? 0.66f : 0.37f);   // tan(asin(0.55)), tan(asin(0.35))
     const float accel = std::sqrt(ax * ax + az * az);
     if (accel > maxAccel) { ax *= maxAccel / accel; az *= maxAccel / accel; }
     const float forwardAccel = ax * fx + az * fz;
     const float rightAccel = ax * rx + az * rz;
-    float pitchWant = -tiltFor(forwardAccel, air.gain, 0.35f);
-    float rollWant = -tiltFor(rightAccel, air.gain, 0.3f);
+    float pitchWant = -tiltFor(forwardAccel, air.gain, pitchLimit);
+    float rollWant = -tiltFor(rightAccel, air.gain, rollLimit);
     if (height < 4.0f && !s.landed)
     {
         pitchWant = clampf(pitchWant, -0.1f, 0.1f);
@@ -652,7 +801,9 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     s.turn = turn;
 
     // Vertical: a vertical speed around the hover trim.
-    const float descent = landing ? (height > 15.0f ? 4.0f : (height > 5.0f ? 2.0f : 1.0f)) : (height < 25.0f ? 3.0f : 6.0f);
+    float descent = landing ? (height > 15.0f ? 4.0f : (height > 5.0f ? 2.0f : 1.0f)) : (height < 25.0f ? 3.0f : 6.0f);
+    if (c.fastDescent && !landing && height > 20.0f)
+        descent = 12.0f;
     const float wantVy = wantedClimb(wantAlt - position.y, air.climb, descent);
     // Emergency: sinking close to the ground, or far below what the ground ahead needs.
     const bool emergency = !c.land && !s.landed && ((height < 8.0f && v.y < -3.0f) || (needSafe - position.y > 10.0f && v.y < 1.0f));
@@ -742,6 +893,16 @@ inline void setMission(Bot* bot, Information* heli, State& s, Mission mission, c
     event(bot, heli, "mission %s -> %s (%s)", missionName(s.mission), missionName(mission), why);
     s.mission = mission;
     s.missionSince = now();
+    s.lzStage = 0;
+    s.stageSince = now();
+}
+
+// Transit height and least height at a point: low and fast where anti-air sees the helicopter (the
+// terrain and statics hide it), high where only guns and launchers are below.
+inline float transitCruise(const State& s, float cruise) { return s.aaSeen > 0 ? (cruise < 30.0f ? cruise : 30.0f) : cruise; }
+inline float transitHold(const State& s, float cruise)
+{
+    return s.aaSeen > 0 ? 25.0f : (s.threatened ? cruise : 0.6f * cruise);
 }
 
 inline bool homeOf(Information* heli, unsigned int vehicle, Vec3& home)
@@ -916,7 +1077,21 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
         }
         if (!s.lzValid)
         {
-            // Wait out of reach, high, on the side of home (else where it comes from).
+            // Wait over a friendly base within 2 km of the goal, else out of reach on the side of home.
+            const std::vector<Base>& bases = basesOf(bot);
+            const Base* wait = 0;
+            for (std::size_t i = 0; i < bases.size(); ++i)
+                if (flatDistance(bases[i].position, goal) < 2000.0f && (!wait || flatDistance(bases[i].position, goal) < flatDistance(wait->position, goal)))
+                    wait = &bases[i];
+            if (wait && flatDistance(wait->position, goal) > 300.0f)
+            {
+                c = Command();
+                c.point = wait->position;
+                c.arrive = 60.0f;
+                c.cruise = transitCruise(s, cruise);
+                c.hold = c.cruise;
+                return true;
+            }
             Vec3 from = hasHome ? home : position;
             float ux = from.x - goal.x, uz = from.z - goal.z;
             const float l = std::sqrt(ux * ux + uz * uz);
@@ -924,8 +1099,8 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
             c = Command();
             c.point = make(goal.x + ux * 500.0f, 0.0f, goal.z + uz * 500.0f);
             c.arrive = 30.0f;
-            c.cruise = cruise;
-            c.hold = cruise;
+            c.cruise = transitCruise(s, cruise);
+            c.hold = c.cruise;
             return true;
         }
         if (s.lzValid)
@@ -933,7 +1108,66 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
     }
     if (s.mission == MissionUnload)
     {
-        c = landAt(s.lz, cruise);
+        // A pilot's pattern: fast at cruise to the zone, a survey pass over it, a fast descending turn
+        // to 12 m, a fast final braking onto it. Already low near a zone known safe: straight in.
+        const float lzDistance = flatDistance(position, s.lz);
+        const float high = transitCruise(s, cruise);
+        if (s.lzStage == 0 && agl(position) < 45.0f && lzDistance > 120.0f && lzDistance < 400.0f && landingSafe(bot, s.lz))
+        {
+            s.lzStage = 2;
+            s.stageSince = t;
+            event(bot, heli, "low near a safe zone: straight-in final from %.0f m", lzDistance);
+        }
+        if (s.lzStage == 0 && lzDistance < 60.0f)
+        {
+            // Over the zone: the survey. Clear: the turn starts, to a point 130 m out on the side away
+            // from the nearest anti-air (else to the right), the final coming back over 130 m.
+            const Vec3& v = heli->getMobile()->getSpeed();
+            float dx = v.x, dz = v.z;
+            const float l = std::sqrt(dx * dx + dz * dz);
+            if (l > 1.0f) { dx /= l; dz /= l; } else { dx = 1.0f; dz = 0.0f; }
+            const float aa = aixrun::antiAirSide(bot, position, dx, dz);
+            const float sideSign = aa != 0.0f ? -aa : 1.0f;
+            const float ex = s.lz.x + (dx * 0.5f + dz * sideSign * 0.87f) * 130.0f;
+            const float ez = s.lz.z + (dz * 0.5f - dx * sideSign * 0.87f) * 130.0f;
+            s.lzEntry = make(ex, groundAt(ex, ez), ez);
+            s.lzStage = 1;
+            s.stageSince = t;
+            event(bot, heli, "survey pass over the zone at %.0f m: clear, descending turn to %.0f %.0f", agl(position), ex, ez);
+        }
+        if (s.lzStage == 1 && (flatDistance(position, s.lzEntry) < 35.0f || t - s.stageSince > 15.0))
+        {
+            s.lzStage = 2;
+            s.stageSince = t;
+            event(bot, heli, "final: %.0f m out, %.0f m above the ground", lzDistance, agl(position));
+        }
+        if (s.lzStage == 0)
+        {
+            c = Command();
+            c.point = s.lz;
+            c.arrive = 0.0f;
+            c.clearance = 0.6f * high;
+            c.cruise = high;
+            c.hold = high;
+        }
+        else if (s.lzStage == 1)
+        {
+            c = Command();
+            c.point = s.lzEntry;
+            c.arrive = 20.0f;
+            c.clearance = 10.0f;
+            c.cruise = 12.0f;
+            c.hold = 12.0f;
+            c.heightSet = true;
+            c.height = s.lzEntry.y + 12.0f;
+            c.fastDescent = true;
+        }
+        else
+        {
+            c = landAt(s.lz, 12.0f);
+            c.clearance = 8.0f;
+            c.fastDescent = true;
+        }
         const bool onZone = s.landed && flatDistance(position, s.lz) < 25.0f;
         if (!onZone && t > s.lzCheck)
         {
@@ -1013,8 +1247,16 @@ inline void updateThreat(Bot* bot, Information* heli, State& s)
     if (t < s.threatCheck)
         return;
     s.threatCheck = t + 0.5;
-    const Threats around = threatsAround(bot, heli->getPosition(), 400.0f);
+    const Vec3 position = heli->getPosition();
+    const Threats around = threatsAround(bot, position, 400.0f);
     const bool threatened = around.vehicles > 0 || around.nearestSoldier < 200.0f;
+    const int aaSeen = antiAirSeeing(bot, position, 1200.0f);
+    if ((aaSeen > 0) != (s.aaSeen > 0))
+        event(bot, heli, aaSeen > 0 ? "%d enemy anti-air in sight within 1200 m: low and fast, behind the terrain"
+                                    : "no anti-air in sight any more%s", aaSeen, "");
+    s.aaSeen = aaSeen;
+    const Base* base = baseAt(bot, position);
+    s.atSafeBase = base && !threatened && aaSeen == 0;
     if (threatened != s.threatened)
         event(bot, heli, threatened ? "enemies below (%d vehicles, %d anti-air, %d soldiers; nearest vehicle %s at %.0f m): staying high"
                                     : "no enemy below any more", around.vehicles, around.antiAir, around.soldiers,
@@ -1035,9 +1277,10 @@ inline int moveToPoint(Bot* bot, Information* heli, const Vec3& point, float hei
         c.point = point;
         c.arrive = 8.0f;
         c.clearance = height > 8.0f ? height : 8.0f;
-        c.cruise = cruiseHeight(heli, s.role);
-        // The plan's goals sit 20 m above the ground: hold well above, at cruise with enemies below.
-        c.hold = s.threatened ? c.cruise : 0.6f * c.cruise;
+        // The plan's goals sit 20 m above the ground: hold well above, at cruise with enemies below,
+        // low where anti-air sees it.
+        c.cruise = transitCruise(s, cruiseHeight(heli, s.role));
+        c.hold = transitHold(s, cruiseHeight(heli, s.role));
         if (point.y > -9000.0f)
         {
             c.heightSet = true;
@@ -1138,9 +1381,9 @@ inline int attack(Bot* bot, Information* heli, Information* target, WeaponInfo* 
         }
         c.point = s.phasePoint;
         c.arrive = 40.0f;
-        c.clearance = 0.6f * cruise;
-        c.cruise = cruise;   // high: every tank, APC and launcher shoots at a low helicopter
-        c.hold = cruise;
+        c.cruise = transitCruise(s, cruise);   // high against guns and launchers, low against anti-air
+        c.clearance = 0.6f * c.cruise;
+        c.hold = c.cruise;
         if (flatDistance(position, s.phasePoint) < 120.0f || (range < 1.15f * wanted && sightHeight(position, goal, 35.0f) >= 0.0f))
             setPhase(bot, heli, s, PhaseEngage, "in position");
         else if (t - s.phaseSince > 45.0)
@@ -1190,6 +1433,16 @@ inline int attack(Bot* bot, Information* heli, Information* target, WeaponInfo* 
         c.aimPitch = true;
         c.aimY = steering.y;
         c.aimFeed = pitchRate;
+        // Why the trigger fires or not: the nose against the firing line, the range, the tolerance.
+        if (autoControllerLogDue(0x48460000u + static_cast<unsigned int>(bot->getBotId()), 1.0))
+        {
+            const Mat4& m = heli->getTransformation();
+            const float sl = std::sqrt(steering.x * steering.x + steering.y * steering.y + steering.z * steering.z);
+            const float dot = sl > 0.001f ? (m.m[8] * steering.x + m.m[9] * steering.y + m.m[10] * steering.z) / sl : 1.0f;
+            event(bot, heli, "attack %u: engage, nose %.1f deg off the firing line (yaw err %.0f), range %.0f of %.0f, "
+                  "allowed deviation %.3f, %.0f m above the ground", id, std::acos(clampf(dot, -1.0f, 1.0f)) * 57.29578f,
+                  s.turn, range, weapon->getMaxRange(), weapon->getAllowedDeviation(), agl(position));
+        }
         const float closest = air ? 80.0f : (0.4f * wanted > 80.0f ? 0.4f * wanted : 80.0f);
         if (range < closest)
             setPhase(bot, heli, s, PhaseBreak, "close in");
@@ -1221,9 +1474,9 @@ inline int attack(Bot* bot, Information* heli, Information* target, WeaponInfo* 
         }
         c.point = s.phasePoint;
         c.arrive = 40.0f;
-        c.clearance = 0.6f * cruise;
-        c.cruise = cruise;
-        c.hold = cruise;
+        c.cruise = transitCruise(s, cruise);
+        c.clearance = 0.6f * c.cruise;
+        c.hold = c.cruise;
         if (flatDistance(position, s.phasePoint) < 60.0f || t - s.phaseSince > 14.0)
         {
             ++s.attempt;
