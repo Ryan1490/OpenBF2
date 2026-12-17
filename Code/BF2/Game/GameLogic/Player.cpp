@@ -824,8 +824,12 @@ void Player::setNetUpdate(io::BitStream& stream, float updateTime, bool ghostAct
     m_updateStartBitPos = stream.getBitPosition();
     makeRoomForNextUpdate(ghostActive);
 
-    if (m_head != m_next)
-        m_netUpdateBuffer[m_next] = m_netUpdateBuffer[m_head];   // rep movsd: the whole record
+    // Carry the previous record forward, so fields this delta does not send keep their last value.
+    // BF2.exe 0x5005A2..0x5005C7 and ELF Player::setNetUpdate compare and copy m_prev, not m_head:
+    // makeRoomForNextUpdate has just set m_head = m_next, so a m_head test never copied and stale
+    // ring slots came back (e.g. the commander flag, buff[49], applied below without a mask test).
+    if (m_prev != m_next)
+        m_netUpdateBuffer[m_next] = m_netUpdateBuffer[m_prev];   // rep movsd: the whole record
 
     NetUpdateSlot* const c = &m_netUpdateBuffer[m_next];
     // record +0x00, NOT buff[0]. The PE does `fld [ebp+0xC] / fstp [record]` at displacement
@@ -1088,7 +1092,9 @@ void Player::setNetUpdate(io::BitStream& stream, float updateTime, bool ghostAct
         // Only the low two bits of the press-count delta matter; a delta of four raises no change.
         if (stateMask & 0x2000000)
         {
-            const int delta = slotDword(c, 72) - slotDword(&m_netUpdateBuffer[m_head], 72);
+            // ELF Player::setNetUpdate: the delta is against the previous record (m_prev); m_head is
+            // the current record here, which made the delta always zero.
+            const int delta = slotDword(c, 72) - slotDword(&m_netUpdateBuffer[m_prev], 72);
             if ((delta & 3) != 0)
                 m_field204 = true;
         }
