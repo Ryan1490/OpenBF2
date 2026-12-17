@@ -2480,3 +2480,19 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   hide and destroy path, as after any other detonation.
 - **Source:** `Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp`,
   `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`, `GenericProjectile.h`
+
+### Python wraps a destroyed object as None
+
+- **Retail:** `wrapObject` tests only for a null object, then returns the wrapper cached in the
+  object's Python component (`bf2_w32ded.exe` `0x535730`: null test at `0x535739`, component query
+  through vtable `+0x58`, cached return at `0x5358E6`). `Object::destroy` has already run
+  `PythonComp::destroy`, which drops the wrapper's reference but leaves the component attached, so a
+  script that receives a destroyed object gets a freed instance and Python frees it again. Project
+  Reality's server crashed this way when a disconnect fired `PlayerChangedSquad` and a script read
+  the destroyed free camera (emilekm).
+- **OpenBF2:** A destroyed object is wrapped as `None`, like a null object.
+- **Applies to:** Client and server, wherever game scripts run; all platforms.
+- **Retail clients:** Server-side scripting only; nothing on the wire changes.
+- **Source:** `Code/BF2/Game/Python/py/Objects.cpp`, `Code/Tests/wrap_destroyed_object_runtime.cpp`,
+  `Code/Tests/wrap_destroyed_object_runtime.py`; from emilekm/OpenBF2 `fix/wrap-destroyed-objects`
+
