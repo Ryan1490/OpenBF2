@@ -1911,8 +1911,10 @@ void PlayerControlObject::updateTeam()
     {
         if (IPlayer* player = it->second->getOccupingPlayer())                 // +0x10
         {
-            if (team > 0 && team != player->getTeam())                         // IPlayer +0xE8
-                abort();
+            // Retail aborts here when team > 0 and differs from the occupant's (IPlayer +0xE8).
+            // [CHOSEN, not recovered] docs/retail-fixes.md: An enemy boarding a vehicle with a
+            // default team does not end the server. The occupant's team is taken as retail does
+            // when nothing disagrees.
             ++occupants;
             team = player->getTeam();
         }

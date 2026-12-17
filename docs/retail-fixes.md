@@ -657,6 +657,19 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/BF2/Game/Main/CommandLineJoin.h`,
   `Code/Tests/command_line_join_runtime.cpp`
 
+### An enemy boarding a vehicle with a default team does not end the server
+
+- **Retail:** `PlayerControlObject::updateTeam` (ELF `0x819D390`) starts from the seat's default
+  team and calls `abort()` when an occupant's team is above 0 and differs from it. A vehicle
+  spawned with `teamOnVehicle` carries its spawner's team as default team, so the first enemy to
+  board it while it is empty, such as a bot taking an abandoned enemy vehicle, ends the server.
+- **OpenBF2:** No abort. The vehicle takes its occupants' team as retail does when they agree, and
+  its default team when it is empty.
+- **Applies to:** Server, including a client that hosts the game; all platforms.
+- **Retail clients:** The vehicle's team is replicated through the existing `setTeam` path; a
+  client sees the team of the soldier who boarded, which retail would have sent had it not aborted.
+- **Source:** `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp`
+
 ## Client and server
 
 ### Unset rope awake time is zero
