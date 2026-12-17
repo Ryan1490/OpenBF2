@@ -7,6 +7,7 @@
 #include "../Objects/Game/GrapplingHookRope.h"
 #include "../Objects/Game/GrapplingHookRopeContainer.h"
 #include "../Objects/Game/RopeLink.h"
+#include "../Common/ClientEventRefusal.h"        // the refused-event report
 #include "../../Core/Ids.h"                      // IID_IGameServer, CID_GrapplingHookRopeContainerTemplate
 #include "../../IO/BitStream.h"                  // readBits / writeBits
 #include "../../Math/Vec3.h"
@@ -63,7 +64,18 @@ void GrapplingHookContainerUpdateEvent::executeClient()
         return;
 
     world::GrapplingHookRope* rope = container->m_rope;
-    world::RopeLink* segment = rope->m_ropeLinks[m_segmentIndex];             // unbounded
+    // [CHOSEN, not recovered] Retail fix "The server drops game events that a client may not send
+    // or that name entries outside its tables" (docs/retail-fixes.md). Retail indexes the rope's
+    // links with the unchecked wire byte; a missing rope or an index past the end is dropped.
+    if (!rope || m_segmentIndex < 0 ||
+        static_cast<unsigned int>(m_segmentIndex) >= rope->m_ropeLinks.size())
+    {
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "GrapplingHookContainerUpdateEvent::executeClient",
+                                 "segment past the rope", -1, m_segmentIndex);
+        return;
+    }
+    world::RopeLink* segment = rope->m_ropeLinks[m_segmentIndex];             // checked above
     container->m_segment = segment;
     container->m_segmentIndex = m_segmentIndex;
     container->m_segmentProgress = m_t;
@@ -87,7 +99,7 @@ void GrapplingHookContainerUpdateEvent::executeClient()
 
 // Applies the update then broadcasts a newly allocated copy. Does not authenticate
 // the packet's player ID against the transport sender.
-bool GrapplingHookContainerUpdateEvent::executeServer(int /*connectionId*/)
+bool GrapplingHookContainerUpdateEvent::executeServer(int connectionId)
 {
     if (!game->queryInterface(IID_IGameServer))
         return false;
@@ -101,7 +113,18 @@ bool GrapplingHookContainerUpdateEvent::executeServer(int /*connectionId*/)
         return false;
 
     world::GrapplingHookRope* rope = container->m_rope;
-    world::RopeLink* segment = rope->m_ropeLinks[m_segmentIndex];             // unbounded
+    // [CHOSEN, not recovered] Retail fix "The server drops game events that a client may not send
+    // or that name entries outside its tables" (docs/retail-fixes.md). Retail indexes the rope's
+    // links with the unchecked wire byte; a missing rope or an index past the end is dropped.
+    if (!rope || m_segmentIndex < 0 ||
+        static_cast<unsigned int>(m_segmentIndex) >= rope->m_ropeLinks.size())
+    {
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "GrapplingHookContainerUpdateEvent::executeServer",
+                                 "segment past the rope", connectionId, m_segmentIndex);
+        return false;
+    }
+    world::RopeLink* segment = rope->m_ropeLinks[m_segmentIndex];             // checked above
     container->m_segment = segment;
     container->m_segmentIndex = m_segmentIndex;
     container->m_segmentProgress = m_t;

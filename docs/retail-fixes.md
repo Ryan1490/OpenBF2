@@ -690,6 +690,43 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Common/GhostManager.cpp`;
   [B2BF/OpenBF2 #1](https://github.com/B2BF/OpenBF2/issues/1)
 
+### The server drops game events that a client may not send or that name entries outside its tables
+
+- **Retail:** A connected peer may send any registered game event, and the receiver runs it
+  (`ClientConnection::processReceivedPacket`). Seven server handlers emit Error, which ends the
+  process (`~Debug`, `bf2_w32ded.exe` `0x439029`: `int3`, then a write to address 0):
+  `KickBanEvent`, `BeginRoundEvent`, `EndOfRoundEvent`, `MissileInitEvent` and `RankEvent` on every
+  receipt (`KickBanEvent::executeServer` `bf2_w32ded.exe` `0x53BA90`; Linux ia-32 server
+  `EndOfRoundEvent` `0x8070BF0`, `MissileInitEvent` `0x80771C0`, `RankEvent` `0x80796A0`),
+  `ArtilleryEvent` for any type but a fire request (`0x53D90B`, line 140) and `CommanderEvent` for
+  an unknown action (`0x53B5BD`). Five readers index a table with a wire value: `ArtilleryEvent`
+  the two artillery handlers with its team byte, `GrapplingHookUpdateEvent` a rope's particles and
+  `GrapplingHookContainerUpdateEvent` its links with a segment byte (the first writes three
+  fields there), and `PostRemoteEvent` the event manager's 12 handler lists with a four-bit
+  category. `TargetDirectionEvent` uses the control-object and weapon interfaces of the object it
+  names without a null test. Any client can therefore stop a server or make it read or write
+  outside these tables ([B2BF/OpenBF2 #105](https://github.com/B2BF/OpenBF2/issues/105)). Not
+  reproduced against a retail server.
+- **OpenBF2:** These events are dropped: the five server-only events, an artillery event that is not
+  a fire request or names a team other than 1 or 2, an unknown commander action, a rope segment past
+  the end of the rope (or a container without a rope), a remote event category above 11, and a
+  target direction for an object or weapon without the interface. Each site writes one stderr line
+  at its first refusal. The connection stays open and nothing is sent back. Events that retail
+  accepts run as before.
+- **Applies to:** Server for the five server-only events, artillery, commander actions and target
+  directions; client and server for the rope and remote-event readers, which both sides run. All
+  platforms.
+- **Retail clients:** A retail client never sends the five server-only events, an artillery event
+  other than a fire request, or an unknown commander action, since the receiving retail server would
+  stop. The other checks refuse only values outside tables that a retail sender fills from the same
+  objects (rope segments, the 12 categories, teams 1 and 2, the vehicle it controls), so what a
+  retail client sends or receives is unchanged.
+- **Source:** `Code/BF2/Game/Common/ClientEventRefusal.h`, `Code/BF2/Game/Common/GameEvent.cpp`,
+  `Code/BF2/Game/GameEvents/ArtilleryEvent.cpp`, `BeginRoundEvent.cpp`, `CommanderEvent.cpp`,
+  `EndOfRoundEvent.cpp`, `GrapplingHookContainerUpdateEvent.cpp`, `GrapplingHookUpdateEvent.cpp`,
+  `KickBanEvent.cpp`, `MissileInitEvent.cpp`, `RankEvent.cpp`, `TargetDirectionEvent.cpp`;
+  [B2BF/OpenBF2 #105](https://github.com/B2BF/OpenBF2/issues/105)
+
 ### The Linux server keeps command-line arguments that contain spaces
 
 - **Retail:** The Linux server's `main` joins `argv[1..]` with single spaces and no quoting (Linux

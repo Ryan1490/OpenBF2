@@ -9,7 +9,8 @@
 #include "../Objects/Projectiles/GenericProjectile.h"    // the six typed IProjectileObject slots
                                                  // this file dispatches, plus IProjectileObject
                                                  // itself (its base) - see the header block
-#include "../../Core/Debug.h"                    // both abort sites
+#include "../../Core/Debug.h"                    // executeClient's abort site
+#include "../Common/ClientEventRefusal.h"        // executeServer's refused-event report
 #include "../../Core/Ids.h"                      // the four IIDs
 #include "../../IO/BitStream.h"                  // readBits / writeBits
 #include "../../IO/Network/NetworkManager.h"     // getObject
@@ -165,12 +166,16 @@ void MissileInitEvent::executeClient()
     }
 }
 
-// executeServer - 0x80771C0, 400 B. A hard stop - Debug type 6 aborts, so the return is unreachable
-// in the shipped build. The whole body is that one site.
-bool MissileInitEvent::executeServer(int /*connectionId*/)
+// executeServer - 0x80771C0, 400 B. Retail stops here with Debug type 6 and nothing else; a
+// client-sent event is dropped instead.
+bool MissileInitEvent::executeServer(int connectionId)
 {
-    Debug(DEBUGTYPE_6, "Game/GameEvents/MissileInitEvent.cpp", 200, "")
-        << "This should only be sent FROM the server." << "\n";
+    // [CHOSEN, not recovered] Retail fix "The server drops game events that a client may not send
+    // or that name entries outside its tables" (docs/retail-fixes.md). Retail emits Error here,
+    // which ends the server (bf2_w32ded.exe ~Debug 0x439029); the event is dropped instead.
+    static bool reported = false;
+    reportRefusedClientEvent(reported, "MissileInitEvent::executeServer",
+                             "This should only be sent FROM the server.", connectionId, 0);
     return true;
 }
 

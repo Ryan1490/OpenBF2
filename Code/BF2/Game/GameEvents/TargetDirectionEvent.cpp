@@ -6,6 +6,7 @@
 #include "../Objects/IObject.h"                  // getNetworkable, the parent walk
 #include "../Objects/IWeaponObject.h"            // setTargetDirection
 #include "../../Core/Debug.h"                    // executeClient's abort
+#include "../Common/ClientEventRefusal.h"        // executeServer's refused-event report
 #include "../../Core/Ids.h"                      // the three IIDs
 #include "../../IO/BitStream.h"                  // readBits / writeBits
 #include "../../IO/Network/INetworkable.h"       // m_networkableId
@@ -92,7 +93,7 @@ void TargetDirectionEvent::executeClient()
 // Applies target vectors only when the indexed weapon matches one of the control
 // object's three active-weapon slots. Returns true even when the event is dropped.
 // The server-interface query is performed but its result is not used as a guard.
-bool TargetDirectionEvent::executeServer(int /*connectionId*/)
+bool TargetDirectionEvent::executeServer(int connectionId)
 {
     game->queryInterface(IID_IGameServer);       // result discarded - see above
 
@@ -102,6 +103,19 @@ bool TargetDirectionEvent::executeServer(int /*connectionId*/)
 
     world::IPlayerControlObject* pco = static_cast<world::IPlayerControlObject*>(
         object->queryInterface(world::IID_IPlayerControlObject));
+
+    // [CHOSEN, not recovered] Retail fix "The server drops game events that a client may not send
+    // or that name entries outside its tables" (docs/retail-fixes.md). Retail uses the interfaces
+    // without a null test; an object that is not a control object, or a weapon that is not a
+    // weapon object, is dropped instead.
+    if (!pco)
+    {
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "TargetDirectionEvent::executeServer",
+                                 "object is not a player control object", connectionId,
+                                 static_cast<int>(m_netId));
+        return true;
+    }
 
     // getWeapons' return is a { begin, end } pair of IObject* - see the note above.
     world::IObject** const* weapons =
@@ -121,6 +135,8 @@ bool TargetDirectionEvent::executeServer(int /*connectionId*/)
 
     world::IWeaponObject* weaponObject = static_cast<world::IWeaponObject*>(
         weapon->queryInterface(world::IID_IWeaponObject));
+    if (!weaponObject)
+        return true;
 
     // copied TO locals first, and in the order the ELF copies them: the +0x18 vector into the
     // higher slot, the +0x0C vector into the lower, then the lower is argument 1.
