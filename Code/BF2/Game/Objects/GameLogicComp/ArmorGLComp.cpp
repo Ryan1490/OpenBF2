@@ -50,6 +50,9 @@
 #include "../../../Core/Debug.h"                        // updateStrategicObject: Debug(6, ..., 1744)
 #include "../../../AI/AIInterface/AIInstance.h"          // updateDestroy: the isBotsGame gate
 #include "../../../AI/AIInterface/BFKnowledge/IAIObject.h"
+#include "../../../AI/AIInterface/BFKnowledge/AITemplate.h"        // restoreAIObjectAfterRepair
+#include "../../../AI/AIInterface/BFKnowledge/AITemplateManager.h"
+#include "../Base/SimpleObjectTemplate.h"
 #include "../../../IO/Network/INetworkable.h"           // checkIfSpectacularHit: the seed (+0x04)
 #include "../../GameLogic/ScoreSystem/ScoreManager.h"    // getTeamDamageLimit
 #include "../Game/Soldier.h"                             // hasRagdollLanded
@@ -1418,6 +1421,7 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
             setUseDestroyedLod(false, false);
             m_destroyed = false;
             m_byte188 = false;
+            restoreAIObjectAfterRepair();   // [CHOSEN, not recovered] see the function
             if (rootIsLive)
                 m_object->handleMessage(static_cast<TemplateMessage>(25), 0, false);
         }
@@ -1741,6 +1745,34 @@ void ArmorGLComp::onDestroyedObjectAI()
             replacement->release();
         }
     }
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md: A repaired wreck gets its AI object back.
+// onDestroyedObjectAI replaces the AI object of a destroyed object with its wreck object, or with
+// none. A wreck repaired back to life (armor.canBeRepairedWhenWreck) never got its own back, so the
+// bots kept seeing a wreck, or nothing, in a working vehicle. Rebuilds it from the template's
+// aiTemplate as SimpleObject::aiObjectCreateWithInstance and initAiObjectAndPortal do at creation,
+// for the classes the swap applies to (not soldiers, not DestroyableObjects), in bot games only.
+void ArmorGLComp::restoreAIObjectAfterRepair()
+{
+    if (!(ai::g_aiInstance && ai::aiInstance()->isBotsGame()))
+        return;
+    const unsigned int classId = m_object->getTemplate()->getClassID();
+    if (classId == CID_SoldierTemplate || classId == CID_DestroyableObjectTemplate)
+        return;
+    const SimpleObjectTemplate* const simpleTemplate = static_cast<const SimpleObjectTemplate*>(
+        const_cast<IObjectTemplate*>(m_object->getTemplate())->queryImplementation(CID_SimpleObjectTemplate));
+    if (!simpleTemplate || simpleTemplate->m_aiTemplate.empty())
+        return;
+    ai::AITemplate* const aiTemplate =
+        ai::AITemplateManager::m_instance->getTemplate(simpleTemplate->m_aiTemplate);
+    if (!aiTemplate)
+        return;
+    m_object->setComponent(ai::IID_IAIObject, 0);                 // the wreck's, if any
+    ai::IAIObject* const aiObject = aiTemplate->createObject(0, m_object);
+    m_object->setComponent(ai::IID_IAIObject, aiObject);
+    aiObject->release();
+    aiObject->init();
 }
 
 // The four last-hit setters. Three are WeakPtr takes (159 B each: ask the object for its weak

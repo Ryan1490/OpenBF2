@@ -657,6 +657,26 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/BF2/Game/Main/CommandLineJoin.h`,
   `Code/Tests/command_line_join_runtime.cpp`
 
+### A repaired wreck gets its AI object back
+
+- **Retail:** At zero hit points `ArmorGLComp::onDestroyedObjectAI` (`BF2.exe` 1.50 x86 `0x686C80`,
+  AI object read at `0x686C8D`) replaces the AI object of a destroyed object other than a soldier
+  or a `DestroyableObject` with its wreck object, or with none. With `armor.canBeDestroyed 0` and
+  `armor.canBeRepairedWhenWreck 1` the wreck stays and can be repaired back to life, but the repair
+  arm of `ArmorGLComp::updateStatus` only restores the intact LOD, clears the destroyed state and
+  posts message 25. The working vehicle keeps the wreck's AI object, or none, so bots treat it as a
+  wreck or do not see it. Reproduced in OpenBF2, which follows retail here, with a repaired WASP
+  wreck.
+- **OpenBF2:** The repair arm rebuilds the AI object from `ObjectTemplate.aiTemplate` as
+  `SimpleObject::aiObjectCreateWithInstance` and `initAiObjectAndPortal` do at creation, for the
+  same classes the swap applies to, in bot games only. Objects without an AI template are
+  unchanged.
+- **Applies to:** Server, including a client that hosts a bot game; all platforms.
+- **Retail clients:** AI objects are server state; nothing sent, received or stored changes.
+- **Source:** `Code/BF2/Game/Objects/GameLogicComp/ArmorGLComp.cpp`,
+  `Code/BF2/Game/Objects/GameLogicComp/ArmorGLComp.h`,
+  `Code/BF2/Game/Objects/Base/SimpleObjectTemplate.h`
+
 ## Client and server
 
 ### Unset rope awake time is zero

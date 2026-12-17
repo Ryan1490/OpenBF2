@@ -122,6 +122,7 @@ public:
     void  playEffect();                                  // / BF2.exe 0x6880A0, 1,188 B -
     void  updateDestroy();
     void  onDestroyedObjectAI();
+    void  restoreAIObjectAfterRepair();   // [CHOSEN, not recovered] a repaired wreck's AI object
     // THE same lookup AS ResetStrategicObject, true bumps the holder's
     // destroyed-piece count, false drops it. Unlike Reset it aborts on a missing key -
     // Debug(DEBUGTYPE_6) "Couldn't update number of destroyed parts!" at ArmorGLComp.cpp:1744,

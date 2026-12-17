@@ -181,6 +181,7 @@ protected:
                                                 // WeaponObject reads gravity configuration directly.
     friend class GenericFireArm;                 // m_aiTemplate (+296) - GenericFireArm::init
                                                 // looks its AI weapon template up by that name
+    friend class ArmorGLComp;                    // [CHOSEN] m_aiTemplate - restoreAIObjectAfterRepair
     friend class ArtilleryHandler;               // projectile gravity modifier in ballistic solve
     friend class PreDestinedFollowComp;           // the shipped debug ballistic trace reads it
     friend class PhysicsNode;                   // m_floaterMod (+0x88), in updateRotationalPhysics'
