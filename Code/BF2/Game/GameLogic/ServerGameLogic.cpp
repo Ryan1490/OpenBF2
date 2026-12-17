@@ -2147,14 +2147,13 @@ void ServerGameLogic::spawnPlayer(world::IPlayer* playerArg, std::pair<Vec3, Vec
     {
         if (settings->boolGet(std::string("UseAI"), false) == 1)
             refuseBecauseAI = (player->getIsAIPlayer() == 1);           // +0x64
-#if !defined(_WIN32)
         // [TEMP] [CHOSEN, not recovered] AI test aid: BF2_AI_SPAWN_WITHOUT_HUMAN=1 lets bots
         // take the first spawn wave without a human, so AI runs need no client (server-only
-        // loopback). Off by default; the shipped rule above is unchanged.
+        // loopback). Off by default; the shipped rule above is unchanged. AIX: on Windows too
+        // (bot tests on the Windows dedicated server).
         // [RETIRE-WHEN: AI recovery reaches G6]
         if (refuseBecauseAI && std::getenv("BF2_AI_SPAWN_WITHOUT_HUMAN"))
             refuseBecauseAI = false;
-#endif
     }
     if (refuseBecauseAI)
         return;
