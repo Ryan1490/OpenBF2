@@ -3,7 +3,8 @@
 #include "../Objects/IObject.h"                  // queryInterface, handleMessage (slot 65 = +0x104)
 #include "../Objects/Game/ArtilleryHandler.h"
 #include "../Objects/Weapons/GenericFireArm.h"
-#include "../../Core/Debug.h"                    // both abort sites
+#include "../../Core/Debug.h"                    // executeClient's abort site
+#include "../Common/ClientEventRefusal.h"        // executeServer's refused-event report
 #include "../../Core/IBase.h"
 #include "../GameLogic/SquadManager/ISquadManager.h" // typed +0x70 dispatch
 #include "../../Core/Ids.h"                      // IID_IPlayerControlObject
@@ -101,15 +102,28 @@ void ArtilleryEvent::executeClient()
 }
 
 // Requests artillery fire only for the commander; compares the connection's low
-// byte. Wrong event type is fatal. Missing managers/handler or unauthorized senders
-// are ignored with true. Team indexing is unchecked.
+// byte. Missing managers/handler or unauthorized senders are ignored with true.
+// [CHOSEN, not recovered] Retail fix "The server drops game events that a client may not send or
+// that name entries outside its tables" (docs/retail-fixes.md). Retail ends the server on a wrong
+// event type (Error, bf2_w32ded.exe 0x53D90B) and indexes the two artillery handlers with the
+// unchecked team byte; a wrong type or a team other than 1 or 2 is dropped instead.
 bool ArtilleryEvent::executeServer(int connectionId)
 {
     if (m_artilleryType != ArtilleryTypeRequestFire)
     {
-        Debug(DEBUGTYPE_6, "Game/GameEvents/ArtilleryEvent.cpp", 140, "")
-            << "Should never be sent to server";                  // aborts
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "ArtilleryEvent::executeServer",
+                                 "Should never be sent to server", connectionId,
+                                 static_cast<int>(m_artilleryType));
         return false;
+    }
+
+    if (m_team < 1 || m_team > 2)
+    {
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "ArtilleryEvent::executeServer", "team outside 1..2",
+                                 connectionId, static_cast<int>(m_team));
+        return true;
     }
 
     if (!squadManager)
@@ -124,7 +138,7 @@ bool ArtilleryEvent::executeServer(int connectionId)
         return true;
 
     world::ArtilleryHandler* handler =
-        world::artilleryManager->getHandler(m_team);                   // unbounded, as shipped
+        world::artilleryManager->getHandler(m_team);                   // team checked above
     if (!handler)
         return true;
 

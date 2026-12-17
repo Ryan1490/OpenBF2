@@ -4,6 +4,7 @@
 #include "../Objects/IObject.h"                  // getTemplate
 #include "../Objects/IObjectTemplate.h"          // getClassID
 #include "../Objects/Game/GrapplingHookRope.h"
+#include "../Common/ClientEventRefusal.h"        // the refused-event report
 #include "../../Core/Ids.h"                      // IID_IGameServer, CID_GrapplingHookRopeTemplate
 #include "../../IO/BitStream.h"                  // readBits / writeBits / the compressed vector
 #include "../../IO/Network/NetworkManager.h"     // getObject
@@ -65,14 +66,24 @@ void GrapplingHookUpdateEvent::executeClient()
     if (owner == world::playerManager->getLocalHumanPlayer())                             // +0x30
         return;
 
-    world::RopeParticle& segment = rope->m_particles[m_segmentIndex];          // unbounded
+    // [CHOSEN, not recovered] Retail fix "The server drops game events that a client may not send
+    // or that name entries outside its tables" (docs/retail-fixes.md). Retail indexes the rope's
+    // particles with the unchecked wire byte; an index past the end is dropped instead.
+    if (m_segmentIndex >= rope->m_particles.size())
+    {
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "GrapplingHookUpdateEvent::executeClient",
+                                 "segment past the rope", -1, static_cast<int>(m_segmentIndex));
+        return;
+    }
+    world::RopeParticle& segment = rope->m_particles[m_segmentIndex];          // checked above
     segment.m_previousPosition = m_end;                                        // +0x0C first
     segment.m_position = m_start;                                              // +0x00 second
     segment.m_eventFlag = m_flag28;                                            // +0x29 last
 }
 
 // Applies the update without checking sender ownership and broadcasts a fresh event.
-bool GrapplingHookUpdateEvent::executeServer(int /*connectionId*/)
+bool GrapplingHookUpdateEvent::executeServer(int connectionId)
 {
     if (!game->queryInterface(IID_IGameServer))
         return false;
@@ -86,7 +97,17 @@ bool GrapplingHookUpdateEvent::executeServer(int /*connectionId*/)
 
     world::GrapplingHookRope* rope = static_cast<world::GrapplingHookRope*>(
         io::networkManager->getObject(m_ropeNetId));
-    world::RopeParticle& segment = rope->m_particles[m_segmentIndex];          // unbounded
+    // [CHOSEN, not recovered] Retail fix "The server drops game events that a client may not send
+    // or that name entries outside its tables" (docs/retail-fixes.md). Retail indexes the rope's
+    // particles with the unchecked wire byte; an index past the end is dropped instead.
+    if (m_segmentIndex >= rope->m_particles.size())
+    {
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "GrapplingHookUpdateEvent::executeServer",
+                                 "segment past the rope", connectionId, static_cast<int>(m_segmentIndex));
+        return false;
+    }
+    world::RopeParticle& segment = rope->m_particles[m_segmentIndex];          // checked above
     segment.m_previousPosition = m_end;                                        // +0x0C first
     segment.m_position = m_start;                                              // +0x00 second
     segment.m_eventFlag = m_flag28;                                            // +0x29 last
