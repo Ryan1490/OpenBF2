@@ -240,6 +240,22 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
     const float* const enemyTypes = strategic->getEnemyTypes(bot);      // slot +0x0C, -0x1C4
     const float* const enemyStrengths = strategic->getEnemyStrengths(bot);   // slot +0x08, -0x1C8
 
+    // [CHOSEN, not recovered] AIX: a passenger of a bot helicopter landed to drop it gets out, at the
+    // behaviour's full urgency, whatever its vehicle urgencies say (AixHeli.h).
+    {
+        const unsigned int equipment = bot->getCurrentEquipment();
+        const unsigned int soldier = bot->getPlayer()->getSoldier()->getInformation(side);
+        Information* const seat = soldier != equipment ? informationManager->getInformation(equipment) : 0;
+        if (seat && aixheli::dropsOff(seat, side))
+        {
+            m_targetChanged[botId] = targets[botId] != soldier;
+            targets[botId] = soldier;
+            static_cast<BBPChange*>(m_pattern)->init(soldier, false, false, bot);
+            m_urgency[botId] = scale * 4.0f;
+            return m_urgency[botId];
+        }
+    }
+
     if (!evaluate)
     {
         // ---- ELF 0x200889: only re-check the bot's current choice.
@@ -261,10 +277,7 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             // [CHOSEN, not recovered] docs/retail-fixes.md: Bots keep out of the water.
             const bool aboard = comm->getReceivedMessages(static_cast<AIRadioMessageType>(0)).empty()
                 && staysAboard(informationManager->getInformation(equipmentInfo->getPrimaryObject(side)), botId);
-            // [CHOSEN, not recovered] AIX: a passenger of a bot helicopter landed to drop it gets out
-            // (AixHeli.h).
-            const bool dropped = aixheli::dropsOff(equipmentInfo, side);
-            if ((current > getOut || aboard) && !dropped)
+            if (current > getOut || aboard)
             {
                 // ELF 0x200A27: keep the current target while it is free and the pattern runs.
                 Information* target = informationManager->getInformation(targets[botId]);
