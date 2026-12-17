@@ -33,6 +33,7 @@
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
 #include "AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
+#include "../AIUtils/AixHeli.h"   // [CHOSEN, not recovered] AIX helicopters
 
 namespace dice {
 namespace hfe {
@@ -290,7 +291,8 @@ void CommunicationHub::filterAndReceiveAIRadioMessage(const AIRadioMessageSettin
     else if (type == 2)
     {
         IAIPlayer* const sender = players->getPlayerFromId(senderPlayerId);
-        if (sender && !sender->getIsAIPlayer())
+        // [CHOSEN, not recovered] AIX: a bot helicopter hears a pickup request wherever the human looks.
+        if (sender && !sender->getIsAIPlayer() && !aixheli::pilotedHelicopter(bot))
         {
             const Mat4& camera = *static_cast<const Mat4*>(sender->getCameraTransformation());
             Information* const equipment = informationManager->getInformation(bot->getCurrentEquipment());
