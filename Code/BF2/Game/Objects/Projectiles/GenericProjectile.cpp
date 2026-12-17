@@ -935,7 +935,10 @@ void GenericProjectile::handleMessage(TemplateMessage message, IPlayer* player, 
                     speed.x * speed.x + speed.y * speed.y + speed.z * speed.z));
                 const bool moving = speedMagnitude > 1.0f;
 #endif
-                if (moving
+                // [CHOSEN, not recovered] docs/retail-fixes.md: A stuck projectile plays its end
+                // effect. A stuck projectile keeps the speed it stuck with while its physics is off
+                // or it rides a host: it is never moving, so its impact is not forgotten here.
+                if (moving && node->getEnabled() && !getParent()
                     && m_tick1C8 + 10 < static_cast<int>(WorldPref::getTickCount()))
                 {
                     m_dword1C4 = 0;

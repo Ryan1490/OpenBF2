@@ -464,9 +464,14 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
                  tick + 10 >= static_cast<unsigned int>(WorldPref::getTickCount()) ? 1 : 0,
                  material ? 1 : 0, node ? 1 : 0);
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md: A stuck projectile plays its end effect.
+    // Retail (BF2.exe 0x6180E1..0x6180EE) accepts the stored impact only within 10 ticks of it, so a
+    // C4 or a mine that detonates long after it stuck had none. A stuck projectile, attached to a
+    // host or with its physics switched off by StickyCollisionComp, has not moved since its impact.
+    const bool stuck = projectile->getParent() != 0 || (node && !node->getEnabled());
     // NaN depth passes the effect gate.
     if (m_template->getUseMMOnEndEffect() &&
-        tick + 10 >= static_cast<unsigned int>(WorldPref::getTickCount()) &&
+        (stuck || tick + 10 >= static_cast<unsigned int>(WorldPref::getTickCount())) &&
         (material->getHasWaterPhysics() || !(node->getUnderWater() > 0.5f)))
     {
         Vec3 impactPosition = position;

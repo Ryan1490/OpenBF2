@@ -1847,3 +1847,21 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A stuck projectile plays its end effect
+
+- **Retail:** `DefaultDetonationComp::detonate` plays the material end effect
+  (`detonation.useMMOnEndEffect`) only when the stored impact is at most 10 ticks old
+  (`BF2.exe` 1.50 x86 `0x6180D4` tests the flag, `0x6180E1`..`0x6180EE` compare `tick + 10` with
+  the current tick). A C4 or a mine detonates long after it stuck, so its effect never plays.
+  Messages 24 and 29 also run a moving test in `GenericProjectile::handleMessage`
+  (ELF `0x082815C6`..`0x082815F6`) that forgets the impact when the speed is above 1: a stuck
+  projectile keeps the speed it stuck with while its physics is off, so a timed charge lost its
+  impact even within the 10 ticks.
+- **OpenBF2:** A stuck projectile, attached to a host or with its physics switched off by
+  `StickyCollisionComp`, uses its stored impact whatever its age, and the moving test never counts
+  it as moving. Other projectiles keep the retail rules.
+- **Applies to:** Client and server; all platforms. The effect itself is played by clients.
+- **Retail clients:** Nothing sent, received or stored changes.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp`,
+  `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
