@@ -45,6 +45,7 @@ namespace obf2diag { bool wantsBehaviour() noexcept; void observeBehaviour(int p
 #include "../AIKnowledge/IPIUnit.h"
 #include "../Main/IBotManager.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
+#include "../AIUtils/AixHeli.h"   // [CHOSEN] AIX: helicopter flight recorder
 #include "../AIKnowledge/IPIArmament.h"
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../AIKnowledge/WeaponInfo.h"   // [CHOSEN] fire correction
@@ -1352,6 +1353,7 @@ bool BotMain::updateBotVehicle(bool* out)
 // False without equipment or without its unit plug-in.
 bool BotMain::updateBot()
 {
+    aixheli::recordPlayers();   // [CHOSEN, not recovered] AIX: a human pilot's flight in HeliFlight.log
     Information* const equipment = informationManager->getInformation(getCurrentEquipment());
     if (!equipment || !equipment->getUnit())
         return false;
