@@ -614,6 +614,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             Information* vehicle = informationManager->getInformation(handle);   // -0x254
             if (!vehicle || vehicle == primaryInfoAgain || vehicle->isOfType(ITSoldier))
                 continue;
+            // [CHOSEN, not recovered] AIX: not back into the helicopter that just dropped it (AixHeli.h).
+            if (aixheli::refusesBoarding(bot->getPlayer(), vehicle))
+                continue;
             if (requestedByHuman && handle != requestedPrimary)
                 continue;
             if (swims && !worthSwimmingTo(vehicle, botId))

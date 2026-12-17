@@ -40,6 +40,7 @@
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../AIInterface/BFKnowledge/BFGame.h"
 #include "../../../AIInterface/BFKnowledge/BFGameEffector.h"
+#include "../Main/IAIPathfinding.h"
 
 namespace dice { namespace hfe { namespace ai { namespace aixheli {
 
@@ -143,6 +144,9 @@ struct State
     int lzStage = 0;            // landing pattern: 0 transit and survey, 1 descending turn, 2 final
     Vec3 lzEntry;               // where the final starts
     double stageSince = 0.0;
+    int lzSide = 0;             // 0 undecided, 1 survey from the safe side, 2 survey overhead
+    double diveUntil = 0.0;     // missile on it, no flare ready: diving to the ground
+    float lastHp = -1.0f;       // health a moment ago (an impact without a missile is logged)
     double waitAgain = 0.0;     // no new wait at home before
     double lzRetry = 0.0;       // no new landing zone search before
     double lzCheck = 0.0;       // next safety check of the landing zone
@@ -399,6 +403,8 @@ struct Threats
     Threats() : vehicles(0), antiAir(0), soldiers(0), nearestVehicle(1.0e9f), nearestSoldier(1.0e9f) {}
     int vehicles, antiAir, soldiers;
     float nearestVehicle, nearestSoldier;
+    Vec3 nearestPosition;      // the nearest threat of any kind
+    float nearest = 1.0e9f;
     std::string vehicleName;   // the nearest vehicle's
 };
 
@@ -416,6 +422,8 @@ inline Threats threatsAround(Bot* bot, const Vec3& point, float radius)
         const float d = flatDistance(point, other->getPosition());
         if (d > radius)
             continue;
+        if (other->isOfType(ITSoldier) || (other->getUnit() && other->getUnit()->isOccupied()))
+            if (d < t.nearest) { t.nearest = d; t.nearestPosition = other->getPosition(); }
         if (other->isOfType(ITSoldier))
         {
             ++t.soldiers;
@@ -592,6 +600,20 @@ inline bool landingSafe(Bot* bot, const Vec3& zone, bool loose = false)
     return loose || antiAirSeeing(bot, make(zone.x, zone.y + 5.0f, zone.z), 1200.0f) == 0;
 }
 
+// A flare launcher loaded and ready.
+inline bool flaresReady(Information* heli)
+{
+    IPIArmament* const armament = heli ? heli->getArmament() : 0;
+    if (!armament)
+        return false;
+    const std::vector<unsigned int>& weapons = armament->getWeapons();
+    for (std::size_t i = 0; i < weapons.size(); ++i)
+        if (WeaponInfo* const w = WeaponInfoManager::m_instance->getInformation(weapons[i]))
+            if (w->getWeaponFire() == io::PIFlareFire && w->getAmmo() > 0 && w->isReadyToFire())
+                return true;
+    return false;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Flight
 
@@ -642,7 +664,12 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     if (rl < 0.01f) { rx = fz; rz = -fx; rl = 1.0f; }
     rx /= rl; rz /= rl;
     const float hspeed = std::sqrt(v.x * v.x + v.z * v.z);
-    const float height = agl(position);
+    // Near a landing point, its own ground: on a pad at a deck's edge the ground under the rotor may
+    // be the sea, 20 m lower (a UH-60 sank fast onto the carrier's edge and slid off).
+    const float pointGround = c.land ? std::max(groundAt(c.point.x, c.point.z), c.point.y - 1.5f) : groundAt(c.point.x, c.point.z);
+    float height = agl(position);
+    if (c.land && flatDistance(position, c.point) < 15.0f)
+        height = position.y - pointGround;
 
     if (!bot->isAirBorn() && height > 5.0f)
         bot->event_airborn();
@@ -680,6 +707,9 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
         const float run = speed * time < distance + 30.0f ? speed * time : distance + 30.0f;
         const float x = position.x + dirX * run, z = position.z + dirZ * run;
         float g = groundAt(x, z);
+        // Also where it is actually going (turning, drifting): a crane beside the wanted path.
+        const float along = groundAt(position.x + v.x * time, position.z + v.z * time);
+        if (along > g) g = along;
         const float side1 = groundAt(x + dirZ * 12.0f, z - dirX * 12.0f);
         const float side2 = groundAt(x - dirZ * 12.0f, z + dirX * 12.0f);
         if (side1 > g) g = side1;
@@ -693,7 +723,7 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     const float needCruise = requiredAltitude(times, grounds, 8, c.cruise > clearance ? c.cruise : clearance, air.climb);
 
     // Wanted height: cruise in transit, the point's height (or the clearance) close to it.
-    const float groundAtPoint = groundAt(c.point.x, c.point.z);
+    const float groundAtPoint = pointGround;
     float arrival = groundAtPoint + clearance;
     if (c.heightSet && c.height > arrival)
         arrival = c.height;
@@ -710,7 +740,8 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     if (c.land && distance < 12.0f && hspeed < 4.0f)
     {
         landing = true;
-        wantAlt = groundAtPoint - 2.0f;
+        // Centred within 4 m before the last 8 m.
+        wantAlt = distance < 4.0f || height > 9.0f ? groundAtPoint - 2.0f : groundAtPoint + 8.0f;
     }
 
     // Taking off: straight up first.
@@ -733,12 +764,16 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     const bool missile = unit && unit->getMissileLockStatus() == 2;
     if (missile)
     {
+        const bool flares = flaresReady(heli);
         if (!s.sawMissile)
         {
             s.evadeSide = -s.evadeSide;
-            event(bot, heli, "missile in flight: evading to the %s", s.evadeSide > 0.0f ? "right" : "left");
+            event(bot, heli, "missile in flight: evading to the %s%s", s.evadeSide > 0.0f ? "right" : "left",
+                  flares ? "" : ", no flare ready: diving to the ground");
         }
         s.evadeUntil = t + 2.5;
+        if (!flares && !c.land)
+            s.diveUntil = t + 4.0;
     }
     s.sawMissile = missile;
     float wantX = dirX * speed, wantZ = dirZ * speed;
@@ -748,6 +783,17 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
         wantZ += rz * s.evadeSide * 25.0f;
         if (wantAlt > needMin + 5.0f)
             wantAlt -= 10.0f;
+    }
+    // No flare: down to the ground, fast, the hard turn on (the missile loses it in the clutter).
+    if (t < s.diveUntil)
+    {
+        wantAlt = needSafe + 4.0f;
+        const float fast = 0.85f * air.maxSpeed;
+        if (s.wantSpeed < fast)
+        {
+            wantX += fx * (fast - s.wantSpeed);
+            wantZ += fz * (fast - s.wantSpeed);
+        }
     }
     if (!landing && !s.landed)
     {
@@ -795,8 +841,8 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
         headZ = wantZ / s.wantSpeed;
     }
     float turn = 0.0f;
-    if (s.landed && (c.land || height < 1.5f))
-        input->setInput(controls->getDriveTurnControl(), 0.0f);
+    if ((s.landed && (c.land || height < 1.5f)) || (height < 5.0f && !c.hasFace))
+        input->setInput(controls->getDriveTurnControl(), 0.0f);   // no yaw on a deck or close to it
     else
         turn = HeliControl::turnTowardsDirection(bot, make(headX, 0.0f, headZ), rot);
     s.turn = turn;
@@ -805,6 +851,22 @@ inline void fly(Bot* bot, Information* heli, State& s, const Command& c)
     float descent = landing ? (height > 15.0f ? 4.0f : (height > 5.0f ? 2.0f : 1.0f)) : (height < 25.0f ? 3.0f : 6.0f);
     if (c.fastDescent && !landing && height > 20.0f)
         descent = 12.0f;
+    if (t < s.diveUntil && height > 15.0f)
+        descent = 15.0f;
+    // An impact with no missile in flight (a crane, a mast): logged with the map under it, to find
+    // what the aerial height map misses.
+    {
+        const float hp = healthShare(heli);
+        if (s.lastHp >= 0.0f && s.lastHp - hp > 0.12f && !missile && t - s.evadeUntil > 3.0)
+        {
+            IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+            event(bot, heli, "impact: health %.2f -> %.2f at %.0f %.0f %.0f, %.0f m/s; map under it %.1f (terrain %.1f), "
+                  "5 m ahead %.1f", s.lastHp, hp, position.x, position.y, position.z, hspeed, groundAt(position.x, position.z),
+                  terrain ? terrain->getTerrainAltitude(position.x, position.z) : 0.0f,
+                  groundAt(position.x + v.x * 0.3f, position.z + v.z * 0.3f));
+        }
+        s.lastHp = hp;
+    }
     const float wantVy = wantedClimb(wantAlt - position.y, air.climb, descent);
     // Emergency: sinking close to the ground, or far below what the ground ahead needs.
     const bool emergency = !c.land && !s.landed && ((height < 8.0f && v.y < -3.0f) || (needSafe - position.y > 10.0f && v.y < 1.0f));
@@ -895,6 +957,7 @@ inline void setMission(Bot* bot, Information* heli, State& s, Mission mission, c
     s.mission = mission;
     s.missionSince = now();
     s.lzStage = 0;
+    s.lzSide = 0;
     s.stageSince = now();
 }
 
@@ -954,8 +1017,55 @@ inline bool nearHotSpot(const Vec3& p)
 // Rings round the goal, nearest first; in a ring the safe zone nearest `toward` (home, or where it
 // comes from). Within 25 m of the goal's ground height (no mountain top), 120 m inside the combat
 // area (not at the map's edge), away from zones found hot.
+// The soldiers' navmesh, from an AI passenger of `heli`: map and equipment type. False with none aboard.
+inline bool passengerNavmesh(Bot* bot, Information* heli, int& map, int& equipment)
+{
+    IAIPlayerFactory* const factory = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory);
+    if (!factory || !IAIPathfinding::instance)
+        return false;
+    const int side = bot->getSide();
+    for (int id = 0; id < 0x200; ++id)
+    {
+        IAIPlayer* const player = factory->getPlayerFromId(id);
+        if (!player || !player->getIsAIPlayer() || !player->getIsAlive() || player->getSide() != side)
+            continue;
+        IAIObject* const object = player->getCurrentVehicle();
+        Information* const seat = object ? informationManager->getInformation(object->getInformation(side)) : 0;
+        if (!seat || seat == heli || seat->isPrimary() || informationManager->getInformation(seat->getPrimaryObject(side)) != heli)
+            continue;
+        IAIObject* const body = player->getSoldier();
+        Information* const soldier = body ? informationManager->getInformation(body->getInformation(side)) : 0;
+        if (!soldier || !soldier->getMobile() || !soldier->getUnit())
+            continue;
+        map = soldier->getMobile()->getVehicleNumber();
+        equipment = soldier->getUnit()->getEquipmentType();
+        return map >= 0;
+    }
+    return false;
+}
+
+// Navmesh island of a point (or of one within 15 m), -1 when none.
+inline unsigned int navmeshIsland(int map, int equipment, const Vec3& point)
+{
+    for (int k = 0; k < 9; ++k)
+    {
+        const float a = 0.7853982f * static_cast<float>(k);
+        const Vec3 p = k == 0 ? point : make(point.x + std::cos(a) * 15.0f, groundAt(point.x + std::cos(a) * 15.0f, point.z + std::sin(a) * 15.0f),
+                                             point.z + std::sin(a) * 15.0f);
+        unsigned int polygon = 0, island = 0;
+        if (IAIPathfinding::instance->getPolygon(p, map, polygon, island, equipment))
+            return island;
+    }
+    return 0xFFFFFFFFu;
+}
+
 inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, const Vec3& toward, Vec3& zone, int& unsafe, bool loose)
 {
+    // Bots aboard: a zone on their navmesh, on the goal's island (they can walk there); decks and roofs
+    // then are fine. Humans only: any flat ground, no roof.
+    int navMap = -1, navEquipment = 0;
+    const bool bots = passengerNavmesh(bot, heli, navMap, navEquipment);
+    const unsigned int goalIsland = bots ? navmeshIsland(navMap, navEquipment, goal) : 0xFFFFFFFFu;
     IPIPhysical* const physical = heli->getPhysical();
     float radius = physical ? physical->getRadius() : 8.0f;
     radius = clampf(radius, 5.0f, 14.0f);
@@ -980,11 +1090,19 @@ inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, const
             }
             if (heights[0] < -9000.0f || !flat(heights, 9, 3.0f) || std::fabs(heights[0] - goalGround) > 25.0f)
                 continue;
-            if (terrain && std::fabs(heights[0] - terrain->getTerrainAltitude(x, z)) > 3.0f)
-                continue;   // a roof or a bridge, not the ground
             if (terrain && terrain->getWaterLevel(x, z) > heights[0] - 0.5f)
                 continue;   // water
             const Vec3 candidate = make(x, heights[0], z);
+            if (bots)
+            {
+                unsigned int polygon = 0, island = 0;
+                if (!IAIPathfinding::instance->getPolygon(candidate, navMap, polygon, island, navEquipment)
+                    || (goalIsland != 0xFFFFFFFFu && island != goalIsland)
+                    || !IAIPathfinding::instance->isValidPosition(navMap, navEquipment, candidate, island, true))
+                    continue;   // off their navmesh, or cut off from the goal
+            }
+            else if (terrain && std::fabs(heights[0] - terrain->getTerrainAltitude(x, z)) > 3.0f)
+                continue;   // a roof or a bridge, not the ground
             if (terrain)
             {
                 bool inside = terrain->isInsideCombatAreaAt(bot->getPlayer(), candidate);
@@ -1011,6 +1129,19 @@ inline bool findLandingZone(Bot* bot, Information* heli, const Vec3& goal, const
     return false;
 }
 
+// Bots put out of a helicopter do not climb back into it for 60 s.
+inline std::map<const void*, std::pair<Information*, double> >& noBoarding()
+{
+    static std::map<const void*, std::pair<Information*, double> > players;
+    return players;
+}
+
+inline bool refusesBoarding(const void* player, Information* vehicle)
+{
+    std::map<const void*, std::pair<Information*, double> >::const_iterator it = noBoarding().find(player);
+    return it != noBoarding().end() && it->second.first == vehicle && now() < it->second.second;
+}
+
 // AI passengers (unarmed seats) of `heli` out, through the game's own exit (what BotManager uses).
 // Once per player and landing.
 inline void putPassengersOut(Bot* bot, Information* heli)
@@ -1035,6 +1166,7 @@ inline void putPassengersOut(Bot* bot, Information* heli)
         if (sent.count(id) && t - sent[id] < 3.0)
             continue;
         sent[id] = t;
+        noBoarding()[player] = std::make_pair(heli, t + 60.0);
         event(bot, heli, "passenger %s out", player->getName().c_str());
         effector->exitVehicle(player);
     }
@@ -1209,13 +1341,51 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
         // to 12 m, a fast final braking onto it. Already low near a zone known safe: straight in.
         const float lzDistance = flatDistance(position, s.lz);
         const float high = transitCruise(s, cruise);
+        // Everybody jumped before the touchdown: nothing to land for.
+        if (passengers == 0 && !(s.landed && lzDistance < 25.0f))
+        {
+            s.droppedAt = t;
+            s.dropGoal = s.lzFor;
+            setMission(bot, heli, s, s.role == RoleTransport && hasHome ? MissionReturn : MissionNone,
+                       "passengers jumped: no landing");
+            return false;
+        }
+        // Enemies within 500 m of the zone: the survey from 150 m on the far side from the nearest,
+        // then the final from there; never over them.
+        if (s.lzSide == 0 && lzDistance < 900.0f)
+        {
+            const Threats near = threatsAround(bot, s.lz, 500.0f);
+            s.lzSide = 2;
+            if (near.nearest < 500.0f)
+            {
+                float ax = s.lz.x - near.nearestPosition.x, az = s.lz.z - near.nearestPosition.z;
+                const float al = std::sqrt(ax * ax + az * az);
+                if (al > 1.0f)
+                {
+                    ax /= al; az /= al;
+                    const float ex = s.lz.x + ax * 150.0f, ez = s.lz.z + az * 150.0f;
+                    if (aixrun::inside(bot, make(ex, 0.0f, ez), s.lz))
+                    {
+                        s.lzEntry = make(ex, groundAt(ex, ez), ez);
+                        s.lzSide = 1;
+                        event(bot, heli, "enemy %.0f m from the zone: survey from the far side, %.0f %.0f", near.nearest, ex, ez);
+                    }
+                }
+            }
+        }
+        if (s.lzSide == 1 && s.lzStage == 0 && flatDistance(position, s.lzEntry) < 60.0f)
+        {
+            s.lzStage = 2;
+            s.stageSince = t;
+            event(bot, heli, "survey from the far side at %.0f m: final over %.0f m", agl(position), lzDistance);
+        }
         if (s.lzStage == 0 && agl(position) < 45.0f && lzDistance > 120.0f && lzDistance < 400.0f && landingSafe(bot, s.lz))
         {
             s.lzStage = 2;
             s.stageSince = t;
             event(bot, heli, "low near a safe zone: straight-in final from %.0f m", lzDistance);
         }
-        if (s.lzStage == 0 && lzDistance < 60.0f)
+        if (s.lzStage == 0 && s.lzSide != 1 && lzDistance < 60.0f)
         {
             // Over the zone: the survey. Clear: the turn starts, to a point 130 m out on the side away
             // from the nearest anti-air (else to the right), the final coming back over 130 m.
@@ -1241,7 +1411,7 @@ inline bool missionCommand(Bot* bot, Information* heli, State& s, const Vec3& as
         if (s.lzStage == 0)
         {
             c = Command();
-            c.point = s.lz;
+            c.point = s.lzSide == 1 ? s.lzEntry : s.lz;
             c.arrive = 0.0f;
             c.clearance = 0.6f * high;
             c.cruise = high;
