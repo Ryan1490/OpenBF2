@@ -53,6 +53,7 @@
 #include "../../../../Math/LocalBoundingBox.h"
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 #include <cmath>
 #include <list>
@@ -137,6 +138,27 @@ IAIPlayer* liveHumanSender(const std::list<AIRadioMessageInfo>& messages)
     if (!player || player->getIsAIPlayer() || !player->getIsAlive() || player->isManDown())
         return 0;
     return player;
+}
+
+// [CHOSEN, not recovered] Null-safe forms of the caller's `getCurrentVehicle()->getPrimaryObject()
+// ->getInformation(side)` and `getCurrentVehicle()->getInformation(side)` chains, which retail reads
+// unchecked. A missing vehicle or primary object answers 0xFFFFFFFF (no handle), which never
+// matches a scanned vehicle, so the caller's request is ignored instead of crashing the server.
+unsigned int callerPrimaryHandle(IAIPlayer* caller, int side)
+{
+    IAIObject* const vehicle = caller->getCurrentVehicle();
+    IAIObject* const primary = vehicle ? vehicle->getPrimaryObject() : 0;
+    if (!primary)
+        BF2_AI_GUARD("BBChange callerPrimaryHandle", "calling player has no vehicle or primary object", 0, -1);
+    return primary ? primary->getInformation(side) : 0xFFFFFFFFu;
+}
+
+unsigned int callerVehicleHandle(IAIPlayer* caller, int side)
+{
+    IAIObject* const vehicle = caller->getCurrentVehicle();
+    if (!vehicle)
+        BF2_AI_GUARD("BBChange callerVehicleHandle", "calling player has no current vehicle", 0, -1);
+    return vehicle ? vehicle->getInformation(side) : 0xFFFFFFFFu;
 }
 
 } // namespace
@@ -540,7 +562,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
         if (!calls.empty() && equipmentInfo->isOfType(ITSoldier))
         {
             IAIPlayer* caller = liveHumanSender(calls);
-            if (caller && caller->getCurrentVehicle()->getPrimaryObject()->getInformation(side) == requestedPrimary)
+            // [CHOSEN, not recovered] the no-handle answer must not match a target without one.
+            if (caller && callerPrimaryHandle(caller, side) != 0xFFFFFFFFu
+                && callerPrimaryHandle(caller, side) == requestedPrimary)
                 requestedByHuman = true;
         }
     }
@@ -616,7 +640,7 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                 if (!caller)
                     continue;
                 const unsigned int callerVehicle =
-                    caller->getCurrentVehicle()->getPrimaryObject()->getInformation(side);
+                    callerPrimaryHandle(caller, side);
                 Information* callerVehicleInfo = informationManager->getInformation(callerVehicle);
                 if (handle != callerVehicle || !callerVehicleInfo || !callerVehicleInfo->getPhysical())
                     continue;
@@ -652,8 +676,8 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                     if (!caller)
                         continue;
                     const unsigned int callerPrimary =
-                        caller->getCurrentVehicle()->getPrimaryObject()->getInformation(side);
-                    const unsigned int callerVehicle = caller->getCurrentVehicle()->getInformation(side);
+                        callerPrimaryHandle(caller, side);
+                    const unsigned int callerVehicle = callerVehicleHandle(caller, side);
                     if (handle != callerPrimary || handle != callerVehicle)
                         continue;
                 }

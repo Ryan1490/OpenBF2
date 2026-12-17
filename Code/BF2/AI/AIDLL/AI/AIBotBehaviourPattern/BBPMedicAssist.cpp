@@ -56,6 +56,7 @@
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 #include <cmath>
 #include <iostream>
@@ -247,6 +248,13 @@ BotScript* BBPMedicAssist::createPlan(Bot* bot)
         return 0;
     }
     WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(armament->getWeapon(weaponIndex));
+    // [CHOSEN, not recovered] Crash guard (same pattern as the V022 AIDLL guards, not seen crashing):
+    // no medic/ammo item, no plan.
+    if (!weapon)
+    {
+        BF2_AI_GUARD("BBPMedicAssist::createPlan", "weapon info missing", bot, weaponIndex);
+        return 0;
+    }
 
     BAPCombinerSerial* const serial = checkPointer(new BAPCombinerSerial(m_id, -1));
     // 0x291942 / 0x291956: IPIPhysical slot +0x34, getSmallestRadius, on both (not getRadius +0x2C).

@@ -21,6 +21,7 @@
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../../../../IO/Input/PlayerInput.h"
 #include "../../../../Math/Mat4.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 #include <cmath>
 
@@ -75,6 +76,17 @@ bool EntryKeyTurretAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool& d
     IPIArmament* const armament = info->getArmament();
     WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(
         armament->getWeapon(armament->getActiveWeapon()));
+    // [CHOSEN, not recovered] Crash guard (V022 AIDLL patch, turret aim entries at PE 0x100AA83F /
+    // 0x100AABE6): retail uses the active weapon unchecked; without it the aim fails like a missing
+    // equipment above.
+    if (!weapon)
+    {
+        BF2_AI_GUARD("EntryKeyTurretAimAt::execute", "active weapon info missing", bot, armament->getActiveWeapon());
+        done = true;
+        ok = false;
+        aim->m_lastYawError = 3.141592741f;
+        return true;
+    }
     const Mat4& transformation = weapon->getAbsoluteTransformation();
     IPIMobile* mobile = info->getMobile();
     if (!mobile && !info->isPrimary())

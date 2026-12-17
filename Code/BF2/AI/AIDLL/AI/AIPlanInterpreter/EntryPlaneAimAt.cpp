@@ -19,6 +19,7 @@
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -76,6 +77,16 @@ bool EntryPlaneAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
     WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(
         armament->getWeapon(armament->getActiveWeapon()));
     IPIMobile* const mobile = info->getMobile();
+    // [CHOSEN, not recovered] Crash guard (same pattern as the V022 AIDLL guards, not seen crashing):
+    // retail uses the active weapon unchecked; without it the aim fails like a missing target.
+    if (!weapon)
+    {
+        BF2_AI_GUARD("EntryPlaneAimAt::execute", "active weapon info missing", bot, armament->getActiveWeapon());
+        done = true;
+        ok = false;
+        aim->m_floats1AC[0] = 3.1415927f;
+        return true;
+    }
     if (aim->getAimAtType() != 1)
     {
         done = true;

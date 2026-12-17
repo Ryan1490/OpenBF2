@@ -2606,3 +2606,33 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   bit, so nothing a retail client sends, receives or relies on changes. Not run against a retail
   client.
 - **Source:** `Code/BF2/IO/BitStream.cpp`
+
+### The AI library survives missing objects and out-of-range lookups
+
+- **Retail:** the AI library uses several lookup results without a check. A player without a
+  current vehicle (dead or respawning), a weapon handle whose weapon information is gone (kit
+  change, dropped weapon, destroyed vehicle), an island index past the end and a position outside
+  the height grid are dereferenced or indexed directly, which can end the server with an access
+  violation. Evidence read in the images: `QuadTreeManager::getIsland` is an unchecked indexed
+  load (`AIDLL_w32ded.dll` `0x10152F40`; Linux ia-32 `libaidll.so` `0x31E530`);
+  `AerialHeightMap::getGroundHeight` does not check the cell index (Linux ia-32 `0x3239E0`);
+  `SquadCoordinator::isValidPosition` uses the current vehicle and the information lookup
+  unchecked (Linux ia-32 `0x1B6B60`). Two third-party patches of the retail DLL guard further
+  sites: Project Reality (`AIDLL_w32ded.dll` `0x10086605`, `0x10152F40`, `0x10167AE0`,
+  `0x1017D9F8`) and the "V022" bot patch (weapon information lookups, `0x10080281` to
+  `0x10103BBC`, and a cover record, `0x10098730`). `[INFERRED]` The remaining guarded sites follow
+  the same pattern in the rebuilt source; no failure at those sites is known. An island index of
+  -1 ended a rebuilt server once during bot spawn placement.
+- **OpenBF2:** Each of these degrades instead: an island index past the end uses island 0, a
+  missing quad tree finds nothing, a height cell outside the grid reads 0 (this build clamps it to the grid edge instead, see the aerial height map entry) and a non-finite
+  position 9999, and the behaviour, plan or action that lacks a vehicle, weapon or cover record is
+  skipped or ends. Every guard that fires writes a `[guard]` line to stderr (first 5 hits per
+  site, then every 100th; with up to 8 callers on Windows, and a world position where the site has
+  one), so the cause can still be found. At level load, each strategic area order position that lies
+  off the navmesh is reported once per map.
+- **Applies to:** Client and server (local bots run in the client); all platforms.
+- **Retail clients:** The guards only act where retail reads invalid memory or can crash. Valid
+  lookups behave as before. No packet, event, state transition or file format changes. Not run
+  against a retail client.
+- **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIGuardLog.h`, `AIGuardLog.cpp` and the files that use
+  `BF2_AI_GUARD`; `Code/Tests/aidll/material_query_runtime.cpp`

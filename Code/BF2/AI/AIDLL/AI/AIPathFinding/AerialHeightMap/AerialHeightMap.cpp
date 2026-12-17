@@ -2,6 +2,8 @@
 
 #include "AerialHeightMap.h"
 
+#include <cmath>
+
 #include <algorithm>
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x313C40, __tcf_0 0x313CA0, _GLOBAL__I 0x313CD0).
@@ -14,6 +16,7 @@
 #include "../../../../AIInterface/BFKnowledge/BFGame.h"             // IAIGame::getLevelPath
 #include "../../../../AIInterface/BFKnowledge/BFTerrain.h"          // IAITerrain, the world bounds
 #include "../../../../../IO/File/File.h"
+#include "../../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -88,6 +91,15 @@ float AerialHeightMap::getGroundHeight(float x, float z)
 {
     if (!m_heights)
         return 9999.0f;
+
+    // [CHOSEN, not recovered] Crash guard from the V022 AIDLL patch (PE 0x10037190 -> 0x1018D100): a
+    // NaN or infinite position cannot be turned into a cell index; it answers 9999, this function's
+    // own "no height data" value. Retail converts it unchecked.
+    if (!std::isfinite(x) || !std::isfinite(z))
+    {
+        BF2_AI_GUARD("AerialHeightMap::getGroundHeight", "non-finite position", 0, -1);
+        return 9999.0f;
+    }
 
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 00313A12/00313A25: both quotients spill to float before CVTTSS2SI.

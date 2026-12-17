@@ -30,6 +30,7 @@
 #include "../AIKnowledge/AIMineManager.h"               // loadQuadTrees / loadGTSData call IAIMineManager::init
 #include "AISettingsInterfaces.h"        // IAISettings::getVehicle / getVehicleMaterialManager
 #include "CommonSingletonServer.h"
+#include "AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -817,8 +818,13 @@ bool AIPathfinding::MapContainer::isValidPosition(const Vec3& position, Material
 bool AIPathfinding::MapContainer::isValidPosition(const Vec3& position, MaterialManager* materials,
                                                   unsigned int island, bool ignoreMaterial) const
 {
-    unsigned int polygon;
-    const bool found = m_quadTreeManager->getIsland(island)->findPolygon(
+    unsigned int polygon = 0xFFFFFFFFu;   // [CHOSEN, not recovered] defined when the tree is missing
+    // [CHOSEN, not recovered] Project Reality's null-tree guard (QuadTree::findPolygon, PE
+    // 0x10167AE0): a missing tree finds nothing.
+    QuadTree* const tree = m_quadTreeManager->getIsland(island);
+    if (!tree)
+        BF2_AI_GUARD("AIPathfinding::MapContainer::isValidPosition", "island has no quad tree", 0, island);
+    const bool found = tree && tree->findPolygon(
         position, polygon, materials, m_properties->m_allowedHeightDiff);
     bool valid = false;
     if (found && polygon != 0xFFFFFFFFu)
@@ -931,8 +937,15 @@ bool AIPathfinding::MapContainer::getPolygonFromIsland(const Vec3& position, uns
                                                        MaterialManager* materials) const
 {
     const float allowedHeightDiff = m_properties->m_allowedHeightDiff;
-    m_quadTreeManager->getIsland(island)->findPolygon(position, polygon, materials,
-                                                      allowedHeightDiff);
+    // [CHOSEN, not recovered] Project Reality's null-tree guard (QuadTree::findPolygon, PE
+    // 0x10167AE0): a missing tree reports no polygon.
+    QuadTree* const tree = m_quadTreeManager->getIsland(island);
+    if (!tree)
+    {
+        BF2_AI_GUARD("AIPathfinding::MapContainer::getPolygonFromIsland", "island has no quad tree", 0, island);
+        return false;
+    }
+    tree->findPolygon(position, polygon, materials, allowedHeightDiff);
     return polygon != 0xFFFFFFFFu;
 }
 
@@ -1375,6 +1388,11 @@ bool AIPathfinding::isValidPosition(int map, int vehicleId, const Vec3& position
 {
     if (map < 0)
         return true;
+    // [CHOSEN, not recovered] crash-guard report: island -1 means the caller found no navmesh
+    // under its reference point on this map. The lookup continues (islandEntry).
+    if (island == 0xFFFFFFFFu)
+        BF2_AI_GUARD_AT("AIPathfinding::isValidPosition",
+                        ("no island given, map " + getMapNameFromId(map)).c_str(), 0, map, position);
     IAISettings* const settings = static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings);
     MaterialManager* const materials = settings->getVehicleMaterialManager(vehicleId);
     return m_maps[map]->isValidPosition(position, materials, island, ignoreMaterial);

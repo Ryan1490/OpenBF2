@@ -39,6 +39,7 @@
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../../Math/Vec3.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -133,6 +134,13 @@ BotScript* BBPDefuseMines::createPlan(Bot* bot)
     const unsigned int soldierHandle = bot->getPlayer()->getSoldier()->getInformation(side);
     Information* soldier = informationManager->getInformation(soldierHandle);
     WeaponInfo* weapon = WeaponInfoManager::m_instance->getInformation(soldier->getArmament()->getWeapon(weaponIndex));
+    // [CHOSEN, not recovered] Crash guard (same pattern as the V022 AIDLL guards, not seen crashing):
+    // no tool, no plan.
+    if (!weapon)
+    {
+        BF2_AI_GUARD("BBPDefuseMines::createPlan", "weapon info missing", bot, weaponIndex);
+        return 0;
+    }
     BAPCombinerSerial* root = checkPointer(new BAPCombinerSerial(m_unknown8, -1));
     BAPCombinerSerial* sequence = checkPointer(new BAPCombinerSerial(m_unknown8, -1));
     sequence->addStatement(checkPointer(new BAPAResetControls(true, true, true, m_unknown8)));

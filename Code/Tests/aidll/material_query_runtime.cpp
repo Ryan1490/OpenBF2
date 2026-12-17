@@ -51,6 +51,7 @@ class QuadTreeManager
 {
 public:
     QuadTree* getIsland(unsigned int island) const;
+    const std::pair<QuadTree*, ClusterGraph*>& islandEntry(unsigned int island) const;
     std::vector<std::pair<QuadTree*, ClusterGraph*> > m_quadTrees;
 };
 
@@ -65,6 +66,10 @@ public:
         QuadTreeManager* m_quadTreeManager;
     };
 };
+
+// [TEMP] The production report macro (AIGuardLog.h) only counts here.
+static unsigned int g_guardHits = 0;
+#define BF2_AI_GUARD(site, what, bot, value) (++g_guardHits)
 
 #include "material_query_actual.inl"
 
@@ -151,26 +156,16 @@ static int runNormal()
     CHECK(!sentinelMap.getMaterial(UINT_MAX, UINT_MAX, material));
     CHECK(material == 0);
 
+    // An island index past the end answers from island 0 and reports.
+    CHECK(dice::hfe::ai::g_guardHits == 0);
+    volatile unsigned int badIsland = 0x10000000u;
+    material = 0xA5;
+    CHECK(map.getMaterial(badIsland, 1, material));
+    CHECK(material == 0x7D);
+    CHECK(dice::hfe::ai::g_guardHits == 1);
+
     std::printf("PASS material_query_runtime %u checks\n", g_checks);
     return 0;
-}
-
-static int runBadIsland()
-{
-    dice::hfe::ai::Polygon polygon = {};
-    QuadTree tree;
-    tree.m_polygons = &polygon;
-    QuadTreeManager manager;
-    manager.m_quadTrees.push_back(std::make_pair(&tree, static_cast<ClusterGraph*>(0)));
-    AIPathfinding::MapContainer map;
-    map.m_quadTreeManager = &manager;
-    unsigned char material = 0xA5;
-    // A large non-sentinel index makes the unchecked pair stride leave the vector allocation.
-    volatile unsigned int badIsland = 0x10000000u;
-    const bool accepted = map.getMaterial(badIsland, 0, material);
-    std::fprintf(stderr, "FAIL bad_island unexpectedly returned accepted=%u material=%u\n",
-                 static_cast<unsigned int>(accepted), static_cast<unsigned int>(material));
-    return 90;
 }
 
 static int runNullPolygonStorage()
@@ -201,8 +196,6 @@ int main(int argc, char** argv)
         return 89;
     if (std::strcmp(argv[1], "normal") == 0)
         return runNormal();
-    if (std::strcmp(argv[1], "bad_island") == 0)
-        return runBadIsland();
     if (std::strcmp(argv[1], "null_polygon_storage") == 0)
         return runNullPolygonStorage();
     return 89;

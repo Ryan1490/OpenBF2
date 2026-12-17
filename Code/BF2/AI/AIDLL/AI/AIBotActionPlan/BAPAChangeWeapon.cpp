@@ -12,6 +12,7 @@
 #include "../AIKnowledge/Information.h"
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -26,6 +27,15 @@ BAPAChangeWeapon::BAPAChangeWeapon(Bot* bot, int weaponIndex, int patternId)
     m_patternId = patternId;
     IPIArmament* armament = bapinline::info(bot->getCurrentEquipment())->getArmament();
     m_weapon = WeaponInfoManager::m_instance->getInformation(armament->getWeapon(weaponIndex));
+    // [CHOSEN, not recovered] Crash guard. Retail uses the weapon unchecked; the V022 AIDLL patch
+    // (PE 0x10103BBC) deletes the object and returns null from the constructor, which only moves
+    // the crash to the plan. Here the statement is kept with no controls and execute fails it.
+    if (!m_weapon)
+    {
+        BF2_AI_GUARD("BAPAChangeWeapon::BAPAChangeWeapon", "weapon info missing", bot, weaponIndex);
+        m_controls = 0;
+        return;
+    }
     m_controls = 1ULL << (static_cast<unsigned int>(m_weapon->getWeaponActivate()) & 63u);
 }
 
@@ -40,7 +50,9 @@ BAPAChangeWeapon::~BAPAChangeWeapon()
 bool BAPAChangeWeapon::execute(Bot* bot, bool& ok, bool& failed)
 {
     Information* info = bapinline::info(bot->getCurrentEquipment());
-    if (!info) {
+    // [CHOSEN, not recovered] A statement built without its weapon (see the constructor) fails
+    // like a missing equipment.
+    if (!info || !m_weapon) {
         ok = false;
         failed = true;
         return true;

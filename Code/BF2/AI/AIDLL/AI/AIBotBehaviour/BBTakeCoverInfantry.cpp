@@ -33,6 +33,7 @@
 #include "../../../../Core/Debug.h"
 
 #include "../../../../Math/Vec3.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 #include <string>
 #include <algorithm>
@@ -468,8 +469,15 @@ bool BBTakeCoverInfantry::getCoverObject(Bot* bot, const Vec3& threatPosition, I
     {
         Information* const candidate = informationManager->getInformation(*it);
         // shipped defect: getName is called before the null check.
+        // [CHOSEN, not recovered] Crash guard: the null check now comes first, so a cover handle
+        // without information is skipped instead of dereferenced (the unused getName call stays).
+        if (!candidate)
+        {
+            BF2_AI_GUARD("BBTakeCoverInfantry::getCoverObject", "cover information missing", bot, *it);
+            continue;
+        }
         candidate->getName();
-        if (!candidate || !candidate->getPhysical() || !candidate->getCover())
+        if (!candidate->getPhysical() || !candidate->getCover())
             continue;
         IPIPhysical* const physical = candidate->getPhysical();
         IPICover* const coverInfo = candidate->getCover();

@@ -41,6 +41,7 @@
 #include "../../../AIInterface/BFKnowledge/BFGame.h"       // IAIGame - the control-point queries
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"    // IAITerrain::getTerrainAltitude
 #include "../../../../Math/Vec3.h"                         // vec3ToVec2XZ / vec2ToVec3XZ
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -400,6 +401,17 @@ void AIStrategicArea::initOrderPoses()
         unsigned int polygon = 0;
         unsigned int island  = 0;
         pathfinding->getPolygon(data.m_offset, i, polygon, island, 1);
+
+        // [CHOSEN, not recovered] crash-guard report: names every order position that lies off the
+        // navmesh. Not rate limited: at most one line per area and map at level load.
+        if (island == 0xFFFFFFFFu)
+        {
+            static unsigned int offMesh = 0;
+            guardlog::report("AIStrategicArea::initOrderPoses",
+                             ("area " + m_name + ": order position off the navmesh, map "
+                              + pathfinding->getMapNameFromId(i)).c_str(),
+                             0, i, ++offMesh, &data.m_offset);
+        }
 
         data.m_offset.x = data.m_offset.x - areaPosition.x;
         data.m_offset.y = data.m_offset.y - areaPosition.y;

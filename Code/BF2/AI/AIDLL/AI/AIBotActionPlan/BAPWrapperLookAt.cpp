@@ -16,6 +16,7 @@
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../Main/AIDllFrontier.h"
 #include "../AIUtils/WrapperArithmetic.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 #include <cmath>
 
@@ -107,6 +108,19 @@ bool BAPWrapperLookAt::execute(Bot* bot, bool& ok, bool& done)
         IPIMobile* targetMobile = target->getMobile();
         IPIArmament* armament = self->getArmament();
         WeaponInfo* weapon = WeaponInfoManager::m_instance->getInformation(armament->getWeapon(armament->getActiveWeapon()));
+        // [CHOSEN, not recovered] Crash guard (V022 AIDLL patch at PE 0x10102F7E): retail uses the
+        // active weapon unchecked. Without it the target point is used without lead, as in the
+        // branch above.
+        if (!weapon) {
+            BF2_AI_GUARD("BAPWrapperLookAt::execute", "active weapon info missing", bot, armament->getActiveWeapon());
+            m_lookPoint->m_value = point;
+            if (!m_lookDirection)
+                return true;
+            Vec3 plain = bapinline::sub(point, self->getPosition());
+            bapinline::normalize(plain);
+            m_lookDirection->m_value = plain;
+            return true;
+        }
         const Mat4& origin = weapon->getProjectileOrigin();
         Vec3 projSpeed = bapinline::vec3(0.0f, 0.0f, 0.0f);
         const bool haveSpeed = armament->getProjectileSpeed(projSpeed);
