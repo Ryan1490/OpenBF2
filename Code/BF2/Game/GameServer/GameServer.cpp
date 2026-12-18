@@ -1556,7 +1556,9 @@ bool GameServer::radioMessage(TargetChannel channel, const std::string& message,
         return true;
     }
 
-    botAutoVoice::noteHumanRadio(player);                     // [CHOSEN, not recovered]
+    // [CHOSEN, not recovered] A human's own words hush nearby bots; his automatic callouts do not.
+    if (message.compare(0, 5, "AUTO_") != 0)
+        botAutoVoice::noteHumanRadio(player);
 
     EventNode* node = createRadioMessageReceivedEvent(
         -1,

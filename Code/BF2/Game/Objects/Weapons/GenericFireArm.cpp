@@ -4,6 +4,7 @@
 // [RETIRE-WHEN: unrecovered-factories-registered] Register remaining factories only once their required bodies exist.
 
 #include "GenericFireArm.h"
+#include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
 #include "../../../Platform/X87Compat.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../Game/TriggerManager.h"
@@ -1711,6 +1712,9 @@ bool GenericFireArm::requestReload(bool requested)
 // is sampled once, then propagated Fire -> Zoom -> Sound -> Animation -> Target.
 void GenericFireArm::doReload()
 {
+    // [CHOSEN, not recovered] A reload is an occasion for AUTO_MOODGP_reloading: retail only says
+    // it on a dry trigger pull (failMessage), which bots, reloading early, almost never make.
+    botAutoVoice::occasion(getPlayer(), "AUTO_MOODGP_reloading");
     m_ammoComp->reload();
     const ReloadState state = m_ammoComp->getReloadState();
     if (m_fireComp)      m_fireComp->reload(state);
