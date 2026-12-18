@@ -73,6 +73,7 @@ void SquadManager::update(double time)
 {
     // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
     aixcmd::snapshot(m_Squads);
+    aixcmd::commanderTargets(m_Squads);   // [CHOSEN, not recovered] AIX: AI commander orders on objects
     updateArtilleryStatus(time);
     updateCommanderMessages();
     m_sideCursor = m_sideCursor == 0;
@@ -439,15 +440,23 @@ void SquadManager::setSquadReceivedOrder(BotSquad::OrderType type, int playerId,
     position.y = 0.0f;
     position.z = 0.0f;
     IBFSquad* const engine = static_cast<IBFSquad*>(CommonSingletonServer::m_iBFSquad);
-    if (commander)
-        engine->getCommanderOrder(side, squad->getSquadId() + 1, position, 0);
-    else
-        engine->getSquadOrder(side, squad->getSquadId() + 1, position, 0);
+    world::IObject* const object = commander ? engine->getCommanderOrder(side, squad->getSquadId() + 1, position, 0)
+                                             : engine->getSquadOrder(side, squad->getSquadId() + 1, position, 0);
+    // [CHOSEN, not recovered] AIX: Advanced - an order on an object (the commander picked it on the map)
+    // sends the squad to the object and follows it (AixCommand.h). The retail order carries no place then.
+    const aixcmd::OrderAction aixAction = type == 0 ? aixcmd::ActionAttack : type == 1 ? aixcmd::ActionDefend
+                                        : type == 2 ? aixcmd::ActionMove : aixcmd::ActionRepair;
+    const bool aixTargeted = aixcmd::noteOrderTarget(squad, side, aixAction, object, commander, position);
     // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
     aixcmd::squadLine(squad, "receives %s from the %s at %.0f %.0f (status %d)", aixcmd::orderName(type),
                       commander ? (aixcmd::humanCommands(side) ? "human commander" : "AI commander") : "squad leader",
                       position.x, position.z, squad->getMissionStatus());
-    if (type == 3)
+    if (type == 3 && aixTargeted)
+    {
+        squad->requestMission(static_cast<BotSquad::OrderType>(2), position, 0, commander);   // AIX: go to it first
+        squad->requestRepair(position);
+    }
+    else if (type == 3)
         squad->requestRepair(position);
     else
         squad->requestMission(type, position, 0, commander);

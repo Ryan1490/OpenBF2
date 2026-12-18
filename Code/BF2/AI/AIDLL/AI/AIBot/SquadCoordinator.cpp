@@ -309,6 +309,7 @@ static bool insideControlPointRadius(const Vec3& controlPoint, const Vec3& posit
 void SquadCoordinator::update(double time)
 {
     m_d124 = time;
+    aixcmd::followTarget(this);   // [CHOSEN, not recovered] AIX: an order on an object follows it
     if (m_missionStatus == 2 && !IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander())
     {
         if (m_i40 == 0)
@@ -1092,7 +1093,10 @@ bool SquadCoordinator::acceptMission(SquadMember* member)
     m_strategicAreaAssignment = 0;
     AIStrategicArea* const closest = static_cast<AIStrategicArea*>(
         AIStrategicObjectManager::getInstance()->getClosestObject(m_v64, m_side + 1));
-    if (!IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander() && closest && m_i76 == 0
+    // [CHOSEN, not recovered] AIX: an order on an object keeps the object's place, never the closest
+    // area's (AixCommand.h). Retail otherwise.
+    const bool aixOwnGoal = aixcmd::keepsOwnGoal(this);
+    if (!aixOwnGoal && !IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander() && closest && m_i76 == 0
         && closest->m_status[m_side] == 0)
     {
         unAssignSquad();
@@ -1102,7 +1106,7 @@ bool SquadCoordinator::acceptMission(SquadMember* member)
         && m_strategicAreaAssignment == closest)
         return true;
 
-    if (closest)
+    if (closest && !aixOwnGoal)
     {
         const Vec2& centre2 = closest->getPosition(m_side + 1);
         const float cx = centre2.x;
@@ -1236,6 +1240,16 @@ bool SquadCoordinator::isPosOnWater(SquadMember* member, Vec3& position)
     unsigned char material;
     IAIPathfinding::instance->getMaterial(position, info->getMobile()->getVehicleNumber(), equipment, material);
     return material == 4;
+}
+
+// [CHOSEN, not recovered] AIX: moves the accepted mission's goal (an order that follows its object,
+// AixCommand.h); every member looks for a new path.
+void SquadCoordinator::aixMoveGoal(const Vec3& position)
+{
+    m_v64 = position;
+    m_v28 = position;
+    for (unsigned int i = 0; i < m_squadMembers.size(); ++i)
+        m_squadMembers[i]->setHavePath(false);
 }
 
 // ELF 0x1A6B20: the accepted mission's goal (+28), only for a mission without a target object.
