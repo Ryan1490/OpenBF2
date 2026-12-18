@@ -5,7 +5,7 @@
 #include "../../../../Platform/X87Compat.h" // [CHOSEN, not recovered] Native numeric backend policy.
 #endif
 #include "SquadCoordinator.h"
-#include "../AIUtils/AixCommandLog.h" // [CHOSEN, not recovered] AIX: Commander.log
+#include "../AIUtils/AixCommand.h" // [CHOSEN, not recovered] AIX: Commander.log, Advanced commander
 #include "../AIUtils/EventArithmetic.h"
 #include "../AIUtils/SquadTickArithmetic.h"
 
@@ -337,7 +337,9 @@ void SquadCoordinator::update(double time)
             // Opposite one-based side is captured before getSAI; it is not reloaded
             // after that callback, unlike the ownAllTakeableCps argument above.
             const int otherSide = (m_side == 0) + 1;
-            if (IAIMain::m_instance->getSAI(m_side + 1)->haveAnyOwnedAndTakeableCps(otherSide))
+            // [CHOSEN, not recovered] AIX: Advanced holds the defence first (AixCommandMath.h, the defend loop).
+            if (IAIMain::m_instance->getSAI(m_side + 1)->haveAnyOwnedAndTakeableCps(otherSide)
+                && aixcmd::releaseDefendOnOwned(aixcmd::commanderAdvanced(), m_d124 - m_d48))
                 unAssignSquad();
         }
     }

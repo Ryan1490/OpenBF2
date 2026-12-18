@@ -1,5 +1,6 @@
 // static init: ELF 0x3998D0 (__tcf_0 0x399930, _GLOBAL__I 0x399960): <iostream>'s Init object only.
 #include <iostream>
+#include "../AIUtils/AixCommand.h" // [CHOSEN, not recovered] AIX: Advanced commander
 
 #include "AIEventCourier.h"
 #include "../AIBot/AutoControllerLog.h"   // [CHOSEN] AIX diagnostics
@@ -505,6 +506,12 @@ void AIEventCourier::event_botSwitchSides(int playerId)
 }
 
 // ELF 0x399890. Forwards a side switch when the IAIMain singleton exists.
+// [CHOSEN, not recovered] AIX: orders retail drops; nothing happens with the Legacy commander.
+void AIEventCourier::event_aixReceivedOrder(int playerId, int orderId, bool commander)
+{
+    aixcmd::receiveLostOrder(playerId, orderId, commander);
+}
+
 void AIEventCourier::event_playerSwitchSides(int side, int playerId)
 {
     if (IAIMain::m_instance)
