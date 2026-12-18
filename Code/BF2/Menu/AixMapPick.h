@@ -46,6 +46,48 @@ inline bool orderTakesTarget(int type)
     return type >= 4 && type <= 8;
 }
 
+// ---- The outline drawn round the object under the pointer: every object with an armour component.
+// What the commander may see: the own team's and team 0's objects always, an enemy's only while a
+// spot, UAV or satellite marker shows it (no tracking through walls).
+inline bool outlineVisible(int objectTeam, int localTeam, bool marked)
+{
+    return objectTeam == 0 || objectTeam == localTeam || marked;
+}
+
+// A destroyed object is outlined only when it can be repaired (canBeRepairedWhenWreck).
+inline bool outlineCandidate(bool destroyed, bool repairableWreck)
+{
+    return !destroyed || repairableWreck;
+}
+
+const float kOutlineMinHalf = 2.5f;   // metres: a small object still gets a box the pointer can find
+
+// The four ground corners (x, z) of a local box [minX, maxX] x [minZ, maxZ], placed by the object's
+// position (px, pz) and its right (rx, rz) and forward (fx, fz) axes, in drawing order.
+inline void outlineCorners(float px, float pz, float rx, float rz, float fx, float fz, float minX, float maxX,
+                           float minZ, float maxZ, float corners[4][2])
+{
+    if (maxX - minX < 2.0f * kOutlineMinHalf)
+    {
+        const float mid = 0.5f * (minX + maxX);
+        minX = mid - kOutlineMinHalf;
+        maxX = mid + kOutlineMinHalf;
+    }
+    if (maxZ - minZ < 2.0f * kOutlineMinHalf)
+    {
+        const float mid = 0.5f * (minZ + maxZ);
+        minZ = mid - kOutlineMinHalf;
+        maxZ = mid + kOutlineMinHalf;
+    }
+    const float xs[4] = {minX, maxX, maxX, minX};
+    const float zs[4] = {minZ, minZ, maxZ, maxZ};
+    for (int i = 0; i < 4; ++i)
+    {
+        corners[i][0] = px + rx * xs[i] + fx * zs[i];
+        corners[i][1] = pz + rz * xs[i] + fz * zs[i];
+    }
+}
+
 // The commander map's state, kept in Bf2MenuMapNode.cpp. On only when the local AI runs the Advanced
 // commander (aiSettings.setCommanderSystem writes the setting): a retail server, or a Legacy one,
 // never receives an order with a target from this client.

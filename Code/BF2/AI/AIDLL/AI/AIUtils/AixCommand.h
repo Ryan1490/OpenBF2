@@ -365,6 +365,9 @@ inline void followTarget(SquadCoordinator* squad)
         squad->unAssignSquad();
         return;
     }
+    // An enemy is followed only while the side has contact: no tracking through walls.
+    if (known->getSide() != squad->getSide() + 1 && known->getSide() != 0 && !known->hasContact())
+        return;
     const Vec3 position = known->getPosition();
     if (squad->getMissionStatus() != 2 || !followMoves(state.goal.x, state.goal.z, position.x, position.z))
         return;
