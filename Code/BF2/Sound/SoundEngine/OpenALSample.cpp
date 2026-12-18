@@ -890,7 +890,9 @@ void OpenALSample::update(int steps)
         // they jump in and out while driving (test/aix-son only).
         static std::FILE* gainLog = std::getenv("BF2_SOUND_LOG") ? std::fopen("SoundGain.log", "w") : 0;
         if (gainLog && (file->m_name.find("wind") != std::string::npos
-                        || file->m_name.find("hmmwv") != std::string::npos))
+                        || file->m_name.find("hmmwv") != std::string::npos
+                        || file->m_name.find("nanjing") != std::string::npos
+                        || file->m_name.find("toground") != std::string::npos))
         {
             ALint state = 0;
             al_GetSourcei(m_source, AL_SOURCE_STATE, &state);
