@@ -455,7 +455,9 @@ int TankControl::actionStatusDecision(Bot* bot, Information* info, const Vec2& d
     normalizeVec3(frontRight);
 #endif
     unsigned int polygon;
-    unsigned char traceStatus;
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Bots no longer act on unset stack values.
+    // trace writes the status only when the ray enters another polygon.
+    unsigned char traceStatus = 0;
     float frontUnused;   // -0x2CC: updateSpaceWithObstacles' front output, never initialised or read
 
     Vec3 target = alongFrom(origin, ahead, traceLength);

@@ -1942,6 +1942,32 @@ Each entry is a heading that names the fix, followed by these fields:
   changes; nothing on the wire changes.
 - **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp`
 
+### Bots no longer act on unset stack values
+
+- **Retail:** Two decisions of the bot code read a local variable that nothing has written.
+  - `CarControl::actionStatusDecision` and `TankControl::actionStatusDecision` measure the free
+    space around the vehicle with navigation-mesh rays and skip a ray whose surface status is 4.
+    `traceKnown` writes that status only when the ray enters another polygon (`AIDLL_w32ded.dll`
+    `0x1009FC70`, its only write at `0x1009FE6D`), so a ray that ends inside the starting polygon
+    leaves it as it was. The local has no start value (`AIDLL_w32ded.dll` `[ebp-1]`: first read at
+    `0x101CBB5A` for cars and `0x101C5983` for tanks, no earlier store in either function). When the
+    leftover byte is 4 the driver ignores the ray and misjudges the space in front.
+  - `BFObjectEnvironment::collideLineWithObjects` and the predicate form of `collideLineWithWorld`
+    pass an unset surface number to `ObjectManager::intersectLine`. For a soldier the ray test does
+    not write it (`bf2_w32ded.exe` `0x6E0130`: the bone's material stays in a local at `0x6E0361`)
+    and still asks the predicate about it (`0x6E0398` to `0x6E03A3`). The Windows compiler placed
+    the variable over the flag argument, or over the stored hit pointer (`0x743E07`, `0x743D17`),
+    neither of which names a see-through material, so the Windows server answers correctly by
+    luck. In another build the value is whatever the stack holds; when that is the number of a
+    see-through material, a soldier standing in the line of sight does not block it.
+- **OpenBF2:** Both variables start at zero: no surface status, and the default material, which is
+  not see-through. Later rays still reuse the previous ray's value, as on retail.
+- **Applies to:** Client and server, wherever bots run; all platforms.
+- **Retail clients:** Bot decisions inside the hosting process. No message, protocol or file format
+  changes.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/CarControl.cpp`, `TankControl.cpp`;
+  `Code/BF2/AI/AIInterface/BFKnowledge/BFObjectEnvironment.cpp`
+
 ### AI control-point queries reject missing IDs
 
 - **Retail:** `BFGame::getOwnerOfControlPoint`, `getControlPointTakeOverCounter` and
