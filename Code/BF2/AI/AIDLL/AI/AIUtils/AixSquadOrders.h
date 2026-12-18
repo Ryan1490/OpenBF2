@@ -478,6 +478,11 @@ inline void tick(std::vector<SquadCoordinator*>* squadsBySide)
                 if (vehicle)
                     order.vehicleAt = vehicle->getPosition();
             }
+            if (order.vehicle && order.seats.empty())
+            {
+                finish(squad, order, "every seated bot died");
+                continue;
+            }
             const SquadView v = viewOf(squad, order, side);
             if (v.alive == 0 && order.phase != PhaseDropping)
                 continue;   // all dead: the order waits for the respawn (boarding keeps its time limit)
