@@ -313,7 +313,8 @@ inline void tick(std::vector<SquadCoordinator*>* squadsBySide)
         std::vector<SquadCoordinator*>& squads = squadsBySide[queue[i].side - 1];
         for (unsigned int s = 0; s < squads.size(); ++s)
             if (squads[s] && squads[s]->getSquadId() + 1 == queue[i].squad && squads[s]->getNumberOfSquadMembers() > 0
-                && squads[s]->getSquadLeader() && squads[s]->getSquadLeader()->isBot())
+                && squads[s]->getSquadLeader() && squads[s]->getSquadLeader()->isBot()
+                && botAlive(squads[s]->getSquadLeader()->getBot()))
                 found = squads[s];
         if (!found)
         {
@@ -341,6 +342,8 @@ inline void tick(std::vector<SquadCoordinator*>* squadsBySide)
                 continue;
             }
             const SquadView v = viewOf(squad, order, side);
+            if (v.alive == 0 && order.phase != PhaseDropping)
+                continue;   // all dead: the order waits for the respawn (boarding keeps its time limit)
             const SquadPhase next = nextPhase(order.phase, v, t, order.clock);
             if (next == order.phase)
                 continue;
@@ -351,7 +354,7 @@ inline void tick(std::vector<SquadCoordinator*>* squadsBySide)
             if (next == PhaseRiding && order.hasDrop)
                 sendSquad(squad, order.drop);
             else if (next == PhaseDone)
-                finish(squad, order, v.vehicleUsable ? "done" : "vehicle lost");
+                finish(squad, order, order.vehicle && !v.vehicleUsable ? "vehicle lost" : "done");
         }
     }
 }
@@ -416,6 +419,13 @@ inline void queue(int side, int squad, const std::string& name, float x, float z
         return;
     }
     Pending order = {side, squad, kind, x, z};
+    // A line read again (the config is executed more than once) replaces the squad's queued order.
+    for (std::size_t i = 0; i < pending().size(); ++i)
+        if (pending()[i].side == side && pending()[i].squad == squad)
+        {
+            pending()[i] = order;
+            return;
+        }
     pending().push_back(order);
     logLine("squadOrder side %d squad %d: %s %.0f %.0f queued", side, squad, squadOrderName(kind), x, z);
 }

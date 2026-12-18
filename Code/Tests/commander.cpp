@@ -12,6 +12,17 @@ static bool near(float a, float b) { return a - b < 0.001f && b - a < 0.001f; }
 int main()
 {
     {
+        check(snapCandidate(true, 1, 0, 1.0f, 12.0f) == 12.0f, "destroy: an empty vehicle");
+        check(snapCandidate(true, 1, 2, 0.5f, 5.0f) == 5.0f, "destroy: an enemy asset");
+        check(snapCandidate(true, 1, 1, 1.0f, 5.0f) < 0.0f, "destroy: never the own side");
+        check(snapCandidate(true, 1, 2, 0.0f, 5.0f) < 0.0f, "destroy: not a wreck");
+        check(snapCandidate(true, 1, 2, 1.0f, 31.0f) < 0.0f, "destroy: beyond 30 m");
+        check(snapCandidate(false, 1, 0, 0.4f, 8.0f) == 8.0f, "repair: an empty damaged vehicle");
+        check(snapCandidate(false, 1, 1, 0.995f, 8.0f) < 0.0f, "repair: not an intact one");
+        check(snapCandidate(false, 1, 2, 0.4f, 8.0f) < 0.0f, "repair: never the enemy's");
+        check(featureFromName("objecttargets") == FeatureObjectTargets, "feature ObjectTargets");
+    }
+    {
         // Squad orders: board, ride to the drop point, get out, then back to the previous order.
         PhaseClock clock = startPhase(0.0);
         SquadView v = {4, 2, true, 500.0f, 0.0f, 50.0f, true};

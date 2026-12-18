@@ -314,12 +314,16 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
     for (std::map<unsigned int, SensedObject*>::const_iterator it = sensed.begin(); it != sensed.end(); ++it)
     {
         SensedObject* const object = it->second;
-        if (!(object->m_flags & SensedObject::SENSE_SEEN) || !(object->m_flags & SensedObject::SENSE_SIDED))
+        if (!(object->m_flags & SensedObject::SENSE_SEEN))
             continue;
         Information* const info = informationManager->getInformation(object->m_handle);
         if (!info)
             continue;
-        if (info->getSide() == side || info->getSide() == 0)
+        // [CHOSEN, not recovered] AIX: a side-0 object is sensed without SENSE_SIDED; an ordered one is kept.
+        if (!(object->m_flags & SensedObject::SENSE_SIDED) && !aixcmd::isOrderedTarget(bot, info))
+            continue;
+        // [CHOSEN, not recovered] AIX: an ordered object of side 0 (empty vehicle, neutral asset) is fired at.
+        if (info->getSide() == side || (info->getSide() == 0 && !aixcmd::isOrderedTarget(bot, info)))
             continue;
         IPIUnit* const targetUnit = info->getUnit();
         IPIPhysical* const targetPhysical = info->getPhysical();
