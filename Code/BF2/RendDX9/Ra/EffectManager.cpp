@@ -37,6 +37,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <chrono>
 #include <new>
 #include <string>
 #include <list>
@@ -263,6 +264,9 @@ public:
 
     // Resets cached effects without changing the selected debug channel.
     void resetEffects();
+
+    // [CHOSEN, not recovered] Validates the technique of every cached effect.
+    void validateEffects();
 
     // The DeviceLostResetListener subobject at +0x04, and its owner back from it.
     void* deviceLostListener() { return &m_vptr2; }
@@ -781,6 +785,32 @@ void EffectManager::resetEffects()
     m_sources.clear();
 }
 
+// [CHOSEN, not recovered] docs/loading.md. Validating a technique has the driver build its shaders, so
+// that the first draw does not wait for them. Retail does it for each effect as it reads it from the
+// cache; the driver is much faster with a level's effects all at once, after the last one is created.
+void EffectManager::validateEffects()
+{
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    unsigned int count = 0;
+
+    // The event runs the load callback, which keeps the window and the loading screen alive. A device
+    // reset in there empties the cache, so the next effect is looked up by name.
+    std::string name;
+    for (RaEffectCache::const_iterator node = m_effectCache.begin(); node != m_effectCache.end();
+         node = m_effectCache.upper_bound(name))
+    {
+        name = node->first;
+        D3DXHANDLE technique = 0;
+        if (node->second)
+            static_cast<ID3DXEffect*>(node->second)->FindNextValidTechnique(0, &technique);
+        ++count;
+        eventManager->postEvent(static_cast<EventCategory>(10), 6, const_cast<char*>("Loading Effects.."), 0.0f);
+    }
+
+    ::renddx9abi::logf("EffectManager: %u effects validated in %.3f s", count,
+                       std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+}
+
 namespace {
 
 
@@ -1028,6 +1058,21 @@ Ra::MetaFx* effectManagerGetMetaFx(const std::string& name)
 void* effectManagerGetEffect(const std::string& path)
 {
     return static_cast<Ra::EffectManager*>(Ra::g_effectManager)->getEffect(path);
+}
+
+// [CHOSEN, not recovered] docs/loading.md.
+D3DXHANDLE effectOnlyTechnique(ID3DXEffect* effect)
+{
+    D3DXEFFECT_DESC description;
+    if (effect->GetDesc(&description) < 0 || description.Techniques != 1)
+        return 0;
+    return effect->GetTechnique(0);
+}
+
+// [CHOSEN, not recovered] For ResourceManager::postLoadLevel.
+void effectManagerValidateEffects()
+{
+    static_cast<Ra::EffectManager*>(Ra::g_effectManager)->validateEffects();
 }
 
 
@@ -1980,8 +2025,12 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
 
         if (effect)
         {
+            // [CHOSEN, not recovered] docs/loading.md: an effect is cached once its technique is valid
+            // on this adapter and driver. A single one is not validated here but by validateEffects.
+            const bool search = !effectOnlyTechnique(effect);
+
             technique = effect->GetTechniqueByName("defaultTechnique");
-            if (!technique)
+            if (!technique && search)
                 effect->FindNextValidTechnique(0, &technique);
             effect->OnLostDevice();
 
@@ -1992,7 +2041,7 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
             {
                 effect->OnResetDevice();
                 technique = effect->GetTechniqueByName("defaultTechnique");
-                if (!technique)
+                if (!technique && search)
                     effect->FindNextValidTechnique(0, &technique);
                 effect->OnLostDevice();
             }

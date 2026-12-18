@@ -60,13 +60,23 @@ Compiled effects are cached per mod, and follow the shader files and the video s
 [Compiled effects follow the shaders and the video settings in use](retail-fixes.md#compiled-effects-follow-the-shaders-and-the-video-settings-in-use).
 The first load with another combination compiles the effects it needs once.
 
+Retail looks for a valid technique as soon as it has read an effect from the cache, and again when the
+shader is built. The first search makes the driver build the effect's shaders and waits for them. An
+effect is only cached once its technique is valid, under a key that names the adapter and its driver, so
+an effect with a single technique needs neither search. `EffectManager::validateEffects` validates all
+of them together at the end of `ResourceManager::postLoadLevel`: the driver takes about half as long
+that way, and the first draw of an effect still finds its shaders built.
+
+An effect that is first needed while playing is not validated; its first draw builds its shaders, in the
+frame where retail would have validated it. Effects with several techniques are searched as in retail.
+
 ## LoadTime.log
 
 The client appends one entry per level load to `LoadTime.log` in its working directory:
 
 ```text
 2026-01-31 20:15:00 Levels/strike_at_karkand/: 9.84 s
-  Start 0.31 | Objects 2.42 | Terrain 0.35 | Templates 1.20 | Sounds 0.90 | Geometries 1.83 | Textures 1.02 | - 1.81
+  Start 0.31 | Objects 2.42 | Terrain 0.35 | Templates 1.20 | Sounds 0.90 | Geometries 1.83 | Textures 1.02 | - 0.76 | Effects 1.05
   Loading screen: 61 repaints in 0.43 s, 1042 left out
   Read ahead: 1480 files, 212 MB, 8 threads; 1391 ready, 77 waited for (0.08 s), 12 not reached
 ```
@@ -75,7 +85,7 @@ The client appends one entry per level load to `LoadTime.log` in its working dir
   entry is written when the next load starts.
 - The second line has the parts of the load in order, in seconds. The names are those of the progress
   events (`ECCore` 4 and `ECHud` 7): `Objects` runs the object scripts, `Geometries` loads the meshes
-  and their effects, and `-` has no name of its own.
+  and creates their effects, `Effects` validates them, and `-` has no name of its own.
 - `Read ahead` appears once per batch: sounds, meshes, textures. `not reached` counts the files that the
   main thread asked for before a worker got to them.
 

@@ -44,6 +44,7 @@ void bufferManagerCollectUnused();
 void textureManagerSweep();
 void textureManagerPreLoadLevelHook();
 void textureManagerRefreshFileSuffix();
+void effectManagerValidateEffects();
 void overGrowthPreLoadResources();
 void overGrowthPostLoadResources();
 void pathToLower(std::string&);
@@ -296,6 +297,9 @@ void ResourceManager::postLoadLevel()
     overGrowthPostLoadResources();
     geom::g_LightManager->loadSimpleShadowMaps();
     bufferManagerCollectUnused();
+    // [CHOSEN, not recovered] docs/loading.md
+    eventManager->postEvent(ECHud, 7, const_cast<char*>("Loading Effects.."), 0.0f);
+    effectManagerValidateEffects();
 #if defined(__APPLE__) && !DEDICATED
     bf2warmup::levelLoaded();   // [CHOSEN, not recovered] +warmupLevel (port addition, Warmup.h)
 #endif
