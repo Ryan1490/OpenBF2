@@ -750,7 +750,9 @@ bool BFObjectEnvironment::collideLineWithWorld(const Vec3& from, const Vec3& to,
     direction.z = to.z - from.z;
     AISeeingPredWrapper wrapper(filter, true);
     world::IObject* hitObject;
-    int hitPart;
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Bots no longer act on unset stack values. The
+    // ray's soldier arm hands this value to predicateSurface without writing it.
+    int hitPart = 0;
     if (world::objectManager->intersectLine(hitObject, hitPoint, normal, hitPart, from, direction,
                                             filter ? &wrapper : 0, true, false, false, true, 0))   // +0x68
         return true;
@@ -1395,7 +1397,9 @@ int BFObjectEnvironment::collideLineWithObjects(const Vec3& from, const Vec3& to
     (void)unused;
     RayCastStopPredicate stop(ignore, seeThroughStops, from);
     world::IObject* hitObject;
-    int hitPart;
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Bots no longer act on unset stack values. The
+    // ray's soldier arm hands this value to predicateSurface without writing it.
+    int hitPart = 0;
     bool result;
     if (useSpheres)
     {
