@@ -2,6 +2,7 @@
 #include "../BF2/Menu/AixMapPick.h"
 #include "../BF2/AI/AIDLL/AI/AIUtils/AixCommandMath.h"
 #include <cstdio>
+#include <string>
 
 using namespace dice::hfe::ai::aixcmd;
 static int g_failures = 0;
@@ -10,6 +11,12 @@ static bool near(float a, float b) { return a - b < 0.001f && b - a < 0.001f; }
 
 int main()
 {
+    check(featureFromName("DefendHold") == FeatureDefendHold && featureFromName("maptargets") == FeatureMapTargets,
+          "feature names, any case");
+    check(featureFromName("Transport") == FeatureTransport && featureFromName("nope") == -1, "planned and unknown features");
+    check(std::string(featureName(FeatureAITargets)) == "AITargets", "feature name back");
+    check(switchValue("1") == 1 && switchValue("On") == 1 && switchValue("0") == 0 && switchValue("off") == 0
+          && switchValue("2") == -1, "switch values");
     {
         // An engineer 10 m east of a target of bounding radius 4 m: it works 2.4 m from the centre
         // (60 % of the radius, at least 1.5 m) and walks first to 3 m beyond that.

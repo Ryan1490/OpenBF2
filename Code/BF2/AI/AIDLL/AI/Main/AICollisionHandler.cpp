@@ -25,6 +25,7 @@
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../AIUtils/AIVectorMath.h"
+#include "../AIUtils/AixCommand.h"   // [CHOSEN, not recovered] AIX: Commander.log attribution
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../AIInterface/BFKnowledge/BFCollisionHandler.h"
@@ -163,6 +164,7 @@ int AICollisionHandler::handleProjectileDamage(IAIObject* shooter, IAIObject* vi
     Bot* const bot = IBotManager::instance->getBot(shooter);                // +0x24
     if (bot && !bot->isDeactivated())                                       // +0xD0
         bot->getSensedObjectFromHandle(victim->getInformation(bot->getSide()));   // +0x94 / +0xB8 / +0xE0
+    aixcmd::noteDamage(shooter, victim);   // [CHOSEN, not recovered] AIX: attribution of orders on an object
     return 0;
 }
 

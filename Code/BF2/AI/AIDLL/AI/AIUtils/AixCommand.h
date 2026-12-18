@@ -36,12 +36,58 @@ inline bool& commanderAdvanced()
     return advanced;
 }
 
-// The command sets both: this module's flag, and the setting the local client's commander map reads
-// (AixMapPick.h) - a client only puts a picked object in an order when its own server runs Advanced.
+// aiSettings.commanderFeature <Name> 0|1: each function of the Advanced commander, on by default.
+inline bool* featureSwitches()
+{
+    static bool switches[FeatureCount];
+    static bool initialised = false;
+    if (!initialised)
+    {
+        for (int feature = 0; feature < FeatureCount; ++feature)
+            switches[feature] = true;
+        initialised = true;
+    }
+    return switches;
+}
+
+inline bool featureOn(Feature feature)
+{
+    return commanderAdvanced() && featureSwitches()[feature];
+}
+
+// Orders on an object: the commander's map pick, or the AI commander's choice.
+inline bool targetsOn()
+{
+    return featureOn(FeatureMapTargets) || featureOn(FeatureAITargets);
+}
+
+// The setting the local client's commander map reads (AixMapPick.h): a client only puts a picked
+// object in an order when its own server runs Advanced with MapTargets on.
+inline void publishMapTargets()
+{
+    settings->boolSet(std::string("AIXCommanderAdvanced"), featureOn(FeatureMapTargets));
+}
+
 inline void setCommanderAdvanced(bool advanced)
 {
     commanderAdvanced() = advanced;
-    settings->boolSet(std::string("AIXCommanderAdvanced"), advanced);
+    publishMapTargets();
+}
+
+// The command's work: an unknown name or value is logged and changes nothing (never an Error).
+inline void setFeature(const std::string& name, const std::string& value)
+{
+    const int feature = featureFromName(name);
+    const int on = switchValue(value);
+    if (feature < 0 || on < 0)
+    {
+        logLine("commanderFeature %s %s: unknown function or value, nothing changes", name.c_str(), value.c_str());
+        return;
+    }
+    featureSwitches()[feature] = on == 1;
+    logLine("commanderFeature %s %s%s", featureName(feature), on ? "on" : "off",
+            feature >= FeatureTransport ? " (not used yet)" : "");
+    publishMapTargets();
 }
 
 // What a squad does beyond the retail mission, by (side 1..2, engine squad 1..9).
@@ -57,12 +103,31 @@ struct SquadState
     OrderAction targetAction;
     Vec3 goal;
     double followedAt;
+    // Attribution, for the log only: hits on the object by this squad and by others, the last
+    // shooter's squad (0: none known) and when; health gained with and without one of the squad's
+    // engineers at work on it (the auto-regeneration and repair stations heal too).
+    int hitsBySquad;
+    int hitsByOthers;
+    int lastHitKey;
+    double lastHitAt;
+    float lastHealth;
+    float gainWithEngineer;
+    float gainWithout;
 
     SquadState() : action(ActionNone), since(0.0), orientedAt(-1000.0), targetInfo(0), targetAction(ActionNone),
                    followedAt(0.0)
     {
+        resetAttribution();
         position.x = position.y = position.z = 0.0f;
         goal.x = goal.y = goal.z = 0.0f;
+    }
+
+    void resetAttribution()
+    {
+        hitsBySquad = hitsByOthers = lastHitKey = 0;
+        lastHitAt = -1.0;
+        lastHealth = -1.0f;
+        gainWithEngineer = gainWithout = 0.0f;
     }
 };
 
@@ -130,7 +195,7 @@ inline unsigned int targetInformation(world::IObject* object, int side)
 inline bool noteOrderTarget(SquadCoordinator* squad, int side, OrderAction action, world::IObject* object,
                             bool commander, Vec3& position)
 {
-    if (!commanderAdvanced() || !squad)
+    if (!targetsOn() || !squad)
         return false;
     SquadMember* const leader = squad->getSquadLeader();
     if (!commander && leader && leader->isBot())
@@ -150,16 +215,63 @@ inline bool noteOrderTarget(SquadCoordinator* squad, int side, OrderAction actio
     {
         state.goal = position;
         state.followedAt = now();
+        state.resetAttribution();
         squadLine(squad, "order on an object (%s) at %.0f %.0f", actionName(state.targetAction), position.x, position.z);
     }
     return true;
+}
+
+// A hit reached the AI (AICollisionHandler::handleProjectileDamage: weapons with an AI template only).
+// Counted for every order on that object: by the ordered squad or by others. The shooter is the
+// player's current vehicle or soldier; a vehicle gives its own player id, which may be the driver.
+inline void noteDamage(IAIObject* shooter, IAIObject* victim)
+{
+    if (!targetsOn() || !shooter || !victim || !SquadManager::m_instance || squadStates().empty())
+        return;
+    int shooterKey = 0;
+    const int playerId = shooter->getPlayerId();
+    if (playerId >= 0)
+    {
+        SquadCoordinator* squad = 0;
+        SquadManager::m_instance->getSquadFromPlayer(playerId, squad);
+        if (squad)
+            shooterKey = squadKey(squad);
+    }
+    for (std::map<int, SquadState>::iterator it = squadStates().begin(); it != squadStates().end(); ++it)
+    {
+        SquadState& state = it->second;
+        if (!state.targetInfo)
+            continue;
+        Information* const known = informationManager->getInformation(state.targetInfo);
+        if (!known || known->getAIObject() != victim)
+            continue;
+        if (shooterKey && shooterKey == it->first)
+            ++state.hitsBySquad;
+        else
+            ++state.hitsByOthers;
+        state.lastHitKey = shooterKey;
+        state.lastHitAt = now();
+    }
+}
+
+// Whether one of the squad's bots is at work on the object (BBPBridgeRepair's target, cleared when
+// the plan ends).
+inline bool engineerAtWork(SquadCoordinator* squad, unsigned int handle)
+{
+    for (int i = 0; i < squad->getNumberOfSquadMembers(); ++i)
+    {
+        SquadMember* const member = squad->getSquadMember(i);
+        if (member && member->isBot() && member->getBot() && member->getBot()->getBridgeRepairTarget() == handle)
+            return true;
+    }
+    return false;
 }
 
 // Every 2 s, for a squad with an order on an object: the order ends when the object is gone (destroyed,
 // or the side lost it) or, for a repair, back to full health; otherwise the goal follows the object.
 inline void followTarget(SquadCoordinator* squad)
 {
-    if (!commanderAdvanced())
+    if (!targetsOn())
         return;
     std::map<int, SquadState>::iterator it = squadStates().find(squadKey(squad));
     if (it == squadStates().end() || !it->second.targetInfo)
@@ -179,16 +291,35 @@ inline void followTarget(SquadCoordinator* squad)
     IPIPhysical* const physical = known ? known->getPhysical() : 0;
     if (!known || (physical && physical->getHealth() <= 0.0f))
     {
-        // A destroyed object's information goes with it: "gone" is mostly a destruction.
-        squadLine(squad, "order on an object: the object is %s, the order ends",
-                  known ? "destroyed" : "gone (destroyed or forgotten)");
+        // A destroyed object's information goes with it: who hit it last tells a destruction by the
+        // squad from one by others, and no hit for a long time from an object only forgotten.
+        const char* const by = state.lastHitAt < 0.0 ? "no hit seen"
+                              : state.lastHitKey == squadKey(squad) ? "last hit by this squad"
+                              : state.lastHitKey ? "last hit by another squad"
+                                                 : "last hit by a player outside the AI squads";
+        squadLine(squad, "order on an object: the object is %s, the order ends; %s %.0f s before, hits: squad %d, others %d",
+                  known ? "destroyed" : "gone", by, state.lastHitAt < 0.0 ? 0.0 : t - state.lastHitAt,
+                  state.hitsBySquad, state.hitsByOthers);
         state.targetInfo = 0;
         squad->unAssignSquad();
         return;
     }
+    if (state.targetAction == ActionRepair && physical)
+    {
+        const float health = healthFraction(physical->getHealth(), physical->getMaxHealth());
+        if (state.lastHealth >= 0.0f && health > state.lastHealth)
+        {
+            if (engineerAtWork(squad, state.targetInfo))
+                state.gainWithEngineer += health - state.lastHealth;
+            else
+                state.gainWithout += health - state.lastHealth;
+        }
+        state.lastHealth = health;
+    }
     if (state.targetAction == ActionRepair && physical && isRepaired(physical->getHealth(), physical->getMaxHealth()))
     {
-        squadLine(squad, "order on an object: repaired, the order ends");
+        squadLine(squad, "order on an object: repaired, the order ends; +%.0f %% with an engineer at work, +%.0f %% without",
+                  100.0f * state.gainWithEngineer, 100.0f * state.gainWithout);
         state.targetInfo = 0;
         squad->unAssignSquad();
         return;
@@ -207,7 +338,7 @@ inline void followTarget(SquadCoordinator* squad)
 // Whether an accepted mission keeps its own goal instead of the closest area's centre (acceptMission).
 inline bool keepsOwnGoal(SquadCoordinator* squad)
 {
-    if (!commanderAdvanced())
+    if (!targetsOn())
         return false;
     std::map<int, SquadState>::iterator it = squadStates().find(squadKey(squad));
     return it != squadStates().end() && it->second.targetInfo != 0;
@@ -216,7 +347,7 @@ inline bool keepsOwnGoal(SquadCoordinator* squad)
 // BBFire: the object the bot's squad was ordered to destroy, compared through its AI object.
 inline bool isOrderedTarget(Bot* bot, Information* target)
 {
-    if (!commanderAdvanced() || !bot || !target || !bot->getSquadMember() || !bot->getSquadMember()->getSquad())
+    if (!targetsOn() || !bot || !target || !bot->getSquadMember() || !bot->getSquadMember()->getSquad())
         return false;
     std::map<int, SquadState>::iterator it = squadStates().find(squadKey(bot->getSquadMember()->getSquad()));
     if (it == squadStates().end() || !it->second.targetInfo || it->second.targetAction != ActionDestroy)
@@ -228,7 +359,7 @@ inline bool isOrderedTarget(Bot* bot, Information* target)
 // BBBridgeRepair: an engineer of a squad ordered to repair an object, within 100 m of it, repairs it.
 inline bool repairTargetFor(Bot* bot, const Vec3& botPosition, unsigned int& handle, Vec3& stand, Vec3& end)
 {
-    if (!commanderAdvanced() || !bot || !bot->getSquadMember() || !bot->getSquadMember()->getSquad())
+    if (!targetsOn() || !bot || !bot->getSquadMember() || !bot->getSquadMember()->getSquad())
         return false;
     std::map<int, SquadState>::iterator it = squadStates().find(squadKey(bot->getSquadMember()->getSquad()));
     if (it == squadStates().end() || !it->second.targetInfo || it->second.targetAction != ActionRepair)
@@ -255,7 +386,7 @@ inline bool repairTargetFor(Bot* bot, const Vec3& botPosition, unsigned int& han
 // once per member of the squad: the first member's call does the work.
 inline void receiveLostOrder(int playerId, int orderId, bool commander)
 {
-    if (!commanderAdvanced() || !SquadManager::m_instance)
+    if (!featureOn(FeatureLostOrders) || !SquadManager::m_instance)
         return;
     RoutedOrder routed;
     if (!routeLostOrder(orderId, commander, routed))
@@ -298,7 +429,7 @@ inline void receiveLostOrder(int playerId, int orderId, bool commander)
 // that no member has takes it. Returns the kit to spawn with.
 inline int spawnKit(Bot* bot, int side, int retailKit)
 {
-    if (!commanderAdvanced() || !bot || !SquadManager::m_instance)
+    if (!featureOn(FeatureOrderKits) || !bot || !SquadManager::m_instance)
         return retailKit;
     SquadMember* const member = bot->getSquadMember();
     SquadCoordinator* const squad = SquadManager::m_instance->getSquadFromPlayer(bot->getPlayerId(), side);
@@ -332,7 +463,7 @@ inline int spawnKit(Bot* bot, int side, int retailKit)
 inline void commanderTargets(std::vector<SquadCoordinator*>* squadsBySide)
 {
     static double next[2] = {0.0, 0.0};
-    if (!commanderAdvanced() || !IAIMain::m_instance)
+    if (!featureOn(FeatureAITargets) || !IAIMain::m_instance)
         return;
     const double t = now();
     for (int side = 1; side <= 2; ++side)
@@ -401,6 +532,7 @@ inline void commanderTargets(std::vector<SquadCoordinator*>* squadsBySide)
                 SquadState& state = squadStates()[squadKey(squad)];
                 state.targetInfo = bestFriendHandle;
                 state.targetAction = ActionRepair;
+                state.resetAttribution();
                 state.goal = position;
                 state.followedAt = t;
                 squad->requestMission(static_cast<BotSquad::OrderType>(2), position, 0, true);
