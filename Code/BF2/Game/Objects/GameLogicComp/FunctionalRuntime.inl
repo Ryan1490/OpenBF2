@@ -62,7 +62,7 @@ static Runtime* lookup(IObject* object) {
     return it==live.end()?nullptr:&it->second;
 }
 static bool aimedAt(const Rule& rule,IObject* object) {
-    return rule.target.empty() || (object->getTemplate() && sameName(rule.target,object->getTemplate()->getName()));
+    return rule.targets.empty() || (object->getTemplate() && rule.aims(object->getTemplate()->getName()));
 }
 EngineFeedback feedback(IObject* engine) {
     Runtime* r=lookup(engine);
@@ -341,13 +341,17 @@ static void trace(IObject* owner,const Profile& p,const Runtime& r,float ratio) 
             line+=std::string(", engine ")+(engine->runningForRegeneration()?"on ":"off ")+percent(engine->drivePower());
             break;
         }
-    for (int k=Rotation;k<=Elevation;++k) if (!p.rules[k].target.empty())
-        if (IObject* const part=childNamed(owner,p.rules[k].target)) {
-            if (part->getTemplate()->getClassID()!=CID_RotationalBundleTemplate) continue;
-            const Vec3& angle=static_cast<RotationalBundle*>(part)->getCurrentRotation();
-            std::snprintf(text,sizeof text,", %s %.1f at ",systemName(k),k==Rotation?angle.x:angle.y);
-            line+=text+percent(r.factor[k]);
-        }
+    for (int k=Rotation;k<=Elevation;++k) {
+        std::string angles;                          // one per target: a gun and its sight must agree
+        for (const auto& name:p.rules[k].targets)
+            if (IObject* const part=childNamed(owner,name)) {
+                if (part->getTemplate()->getClassID()!=CID_RotationalBundleTemplate) continue;
+                const Vec3& angle=static_cast<RotationalBundle*>(part)->getCurrentRotation();
+                std::snprintf(text,sizeof text,"%s%.1f",angles.empty()?"":"/",k==Rotation?angle.x:angle.y);
+                angles+=text;
+            }
+        if (!angles.empty()) line+=std::string(", ")+systemName(k)+" "+angles+" at "+percent(r.factor[k]);
+    }
     note(owner,p,line);
 }
 // What is hitting the vehicle right now, for the log.

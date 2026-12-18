@@ -73,15 +73,12 @@ void damageCurve(std::string s) {
 }
 void addDamageSystem(std::string name) {
     if (!activeArmor()) return;
-    const int k=damageSystem("addDamageSystem",name);
-    auto& p=editedDamage();
-    p.selected=k>=0?name:"";
-    if(k>=0) p.rules[k].active=true;
+    damageSystem("addDamageSystem",name);            // says why when the name is unknown
+    editedDamage().select(name);
 }
 void damageTarget(std::string name) {
     if (!activeArmor()) return;
-    const int k=functional::systemIndex(damageSettings().selected);
-    if (k>=0) editedDamage().rules[k].target=name;
+    if (functional::systemIndex(damageSettings().selected)>=0) editedDamage().addTarget(name);
     else refused("damageSystemTarget","no addDamageSystem line before it");
 }
 void thresholdsFor(std::string name,float a,float b,float c) {

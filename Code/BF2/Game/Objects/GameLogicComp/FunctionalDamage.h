@@ -41,7 +41,8 @@ struct Rule {
     float damaged=.75f,critical=.4f,off=.1f;
     float medium=.65f,low=.25f,sensitivity=1,repair=1;
     unsigned cycle=0,cut=0;
-    std::string target;
+    std::vector<std::string> targets;                // children this system moves; none = the whole vehicle
+    bool aims(const std::string& name) const { return targets.empty() || contains(targets,name); }
     bool thresholds(float a,float b,float c) {
         if (!(a<=1 && a>b && b>c && c>=0)) return false;
         damaged=a;critical=b;off=c;return true;
@@ -130,6 +131,21 @@ struct Profile {
     std::vector<Alert> alerts;
     std::string selected;
     int part=-1;                                     // the part the part* lines configure
+    // addDamageSystem starts the target list again, so a file run twice changes nothing.
+    bool select(const std::string& name) {
+        const int system=systemIndex(name);
+        selected=system>=0?name:"";
+        if (system<0) return false;
+        rules[system].active=true;
+        rules[system].targets.clear();
+        return true;
+    }
+    bool addTarget(const std::string& name) {
+        const int system=systemIndex(selected);
+        if (system<0) return false;
+        if (!contains(rules[system].targets,name)) rules[system].targets.push_back(name);
+        return true;
+    }
     // A part declared twice starts again from the defaults, so a file run twice changes nothing.
     bool addPart(const std::string& name) {
         part=-1;
@@ -278,7 +294,7 @@ struct Runtime {
     float steady(const Profile& p,int system) const {
         if ((whole>>system)&1) return 0;
         const Rule& r=p.rules[system];
-        if (!p.staged || !r.active || !r.target.empty()) return 1;
+        if (!p.staged || !r.active || !r.targets.empty()) return 1;
         return r.scale(hp[system],stages[system],p.stepped);
     }
     State capture() const {

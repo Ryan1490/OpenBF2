@@ -145,6 +145,19 @@ int main(){
         CHECK(cabinLevel(.5f,0,0)==.5f);
         CHECK(Profile().cabinSound==0);
     }
-    if (!failures) std::puts("Functional damage OK: stages, restart, ramp, critical hits, bursts, repairs, switches, client state, cabin");
+    {   // one system may hold several children: a gun and the camera that aims with it
+        Profile q;
+        CHECK(!q.addTarget("Gun"));                         // no addDamageSystem line before it
+        CHECK(!q.select("Unknown") && q.selected.empty());
+        CHECK(q.select("Elevation") && q.rules[Elevation].active);
+        CHECK(q.rules[Elevation].aims("anything"));         // no target: the whole vehicle
+        CHECK(q.addTarget("Gun") && q.addTarget("Sight") && q.addTarget("gun"));
+        CHECK(q.rules[Elevation].targets.size()==2);
+        CHECK(q.rules[Elevation].aims("GUN") && q.rules[Elevation].aims("sight") && !q.rules[Elevation].aims("Cupola"));
+        CHECK(q.rules[Rotation].targets.empty());
+        CHECK(q.select("Elevation") && q.addTarget("Gun"));   // a file run twice starts the list again
+        CHECK(q.rules[Elevation].targets.size()==1 && !q.rules[Elevation].aims("Sight"));
+    }
+    if (!failures) std::puts("Functional damage OK: stages, restart, ramp, critical hits, bursts, repairs, switches, client state, cabin, targets");
     return failures!=0;
 }
