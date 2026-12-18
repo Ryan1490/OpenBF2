@@ -5,6 +5,7 @@
 
 #include <string>
 #include "NullSound.h"
+#include "ISoundEvaluator.h"             // ScaleEvaluator - the wind's fade
 #include <list>
 #include "../Core/ConsoleObjectMacro.h"    // ConsoleObjectList - bfSoundConsoleObjects() below, both images
 #if !DEDICATED
@@ -283,6 +284,7 @@ public:
 
 private:
     void  updateWind(bool active);
+    void  fadeWind(int steps);              // [CHOSEN, not recovered] the wind's fade out
     void  updateGroups();
     void  loadGameSounds();                                         // the CEPostLoad arm
     void  drawStats();                                              // BF2.exe 0x7E08D0 - DebugTextWriterFixed, see .cpp
@@ -311,6 +313,10 @@ private:
     VolumeGroup                 m_groups[8];            // +0xE0 ctor all 1.0
     bool                        m_muteStates[4];        // +0x140 setMuteState's table (see MuteState)
     bool                        m_forceUpdate;          // +0x144
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "The wind fades out when it is turned off":
+    // the template's envelope times a fade, and whether the fade is going down to a stop.
+    ScaleEvaluator              m_windGain;
+    bool                        m_windLeaving;
 };
 #endif // !DEDICATED
 
