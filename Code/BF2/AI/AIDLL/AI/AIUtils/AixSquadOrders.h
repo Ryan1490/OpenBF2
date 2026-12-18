@@ -42,10 +42,12 @@ struct Order
     Vec3 previousPosition;
     bool previousCommander;
     double loggedAt;                 // riding: the last progress line
+    Vec3 vehicleAt;                  // the vehicle's last known place
 
     Order() : kind(SquadOrderNone), phase(PhaseNone), vehicle(0), vehicleObject(0), hasDrop(false), hadMission(false), previousType(4),
               previousCommander(false), loggedAt(0.0)
     {
+        vehicleAt.x = vehicleAt.y = vehicleAt.z = 0.0f;
         clock = startPhase(0.0);
         drop.x = drop.y = drop.z = 0.0f;
         previousPosition = drop;
@@ -59,6 +61,7 @@ struct Pending
     SquadOrderKind kind;
     float x;
     float z;
+    double after;                    // game time before which the order waits
 };
 
 inline int keyOf(SquadCoordinator* squad) { return (squad->getSide() + 1) * 16 + squad->getSquadId() + 1; }
@@ -328,7 +331,15 @@ inline void start(SquadCoordinator* squad, int side, SquadOrderKind kind, float 
         }
         Information* const vehicle = informationManager->getInformation(order.vehicle);
         order.vehicleObject = vehicle->getAIObject();
+        order.vehicleAt = vehicle->getPosition();
         assignSeats(squad, order, side);
+        if (order.seats.empty())
+        {
+            order.phase = PhaseDone;
+            squadLine(squad, "squad order %s refused: no bot of the squad within %.0f m of %s", squadOrderName(kind),
+                      kBoardRadius, vehicle->getAIObject()->getName().c_str());
+            return;
+        }
         order.phase = PhaseBoarding;
         squadLine(squad, "squad order %s: leader at %.0f %.0f boards %s at %.0f %.0f, %.0f m away, %u seats for its bots%s",
                   squadOrderName(kind), at.x, at.z, vehicle->getAIObject()->getName().c_str(), vehicle->getPosition().x,
@@ -360,6 +371,11 @@ inline void tick(std::vector<SquadCoordinator*>* squadsBySide)
     std::vector<Pending>& queue = pending();
     for (std::size_t i = 0; i < queue.size();)
     {
+        if (t < queue[i].after)
+        {
+            ++i;
+            continue;
+        }
         SquadCoordinator* found = 0;
         std::vector<SquadCoordinator*>& squads = squadsBySide[queue[i].side - 1];
         for (unsigned int s = 0; s < squads.size(); ++s)
@@ -425,11 +441,42 @@ inline void tick(std::vector<SquadCoordinator*>* squadsBySide)
                         seated = member->getBot();
                 }
                 const unsigned int sitting = seated ? vehicleOf(seated, side) : 0;
-                if (sitting && sitting != order.vehicle && informationManager->getInformation(sitting))
+                // Only the same vehicle under new information: close to where it was (a bot that died
+                // and spawned elsewhere sits in another one).
+                if (sitting && sitting != order.vehicle && informationManager->getInformation(sitting)
+                    && distanceXZ(informationManager->getInformation(sitting)->getPosition(), order.vehicleAt) < 40.0f)
                 {
                     order.vehicle = sitting;
                     order.vehicleObject = informationManager->getInformation(sitting)->getAIObject();
                 }
+            }
+            // A seated bot that died loses its seat; the place and the vehicle's health go to the log.
+            for (std::map<unsigned int, unsigned int>::iterator seat = order.seats.begin(); seat != order.seats.end();)
+            {
+                Bot* dead = 0;
+                for (int i = 0; i < squad->getNumberOfSquadMembers() && !dead; ++i)
+                {
+                    SquadMember* const member = squad->getSquadMember(i);
+                    if (member && member->isBot() && member->getBot() && member->getBot()->getBotId() == seat->first
+                        && !botAlive(member->getBot()))
+                        dead = member->getBot();
+                }
+                if (!dead)
+                {
+                    ++seat;
+                    continue;
+                }
+                Information* const vehicle = informationManager->getInformation(order.vehicle);
+                IPIPhysical* const physical = vehicle ? vehicle->getPhysical() : 0;
+                squadLine(squad, "squad order: bot %u died (%s), vehicle last at %.0f %.0f, its health %s %.0f %%", seat->first,
+                          phaseName(order.phase), order.vehicleAt.x, order.vehicleAt.z, vehicle ? "" : "unknown, last",
+                          physical ? 100.0f * healthFraction(physical->getHealth(), physical->getMaxHealth()) : 0.0f);
+                order.seats.erase(seat++);
+            }
+            {
+                Information* const vehicle = informationManager->getInformation(order.vehicle);
+                if (vehicle)
+                    order.vehicleAt = vehicle->getPosition();
             }
             const SquadView v = viewOf(squad, order, side);
             if (v.alive == 0 && order.phase != PhaseDropping)
@@ -534,7 +581,7 @@ inline ChangeDecision changeFor(Bot* bot, int side, unsigned int& handle)
 }
 
 // The test aid's command: queued until the squad has a living bot leader.
-inline void queue(int side, int squad, const std::string& name, float x, float z)
+inline void queue(int side, int squad, const std::string& name, float x, float z, float delay = 0.0f)
 {
     const SquadOrderKind kind = squadOrderFromName(name);
     if (kind == SquadOrderNone || side < 1 || side > 2 || squad < 1 || squad > 9)
@@ -548,7 +595,7 @@ inline void queue(int side, int squad, const std::string& name, float x, float z
                 name.c_str());
         return;
     }
-    Pending order = {side, squad, kind, x, z};
+    Pending order = {side, squad, kind, x, z, now() + (delay > 0.0f ? delay : 0.0f)};
     // A line read again (the config is executed more than once) replaces the squad's queued order.
     for (std::size_t i = 0; i < pending().size(); ++i)
         if (pending()[i].side == side && pending()[i].squad == squad)
@@ -557,7 +604,8 @@ inline void queue(int side, int squad, const std::string& name, float x, float z
             return;
         }
     pending().push_back(order);
-    logLine("squadOrder side %d squad %d: %s %.0f %.0f queued", side, squad, squadOrderName(kind), x, z);
+    logLine("squadOrder side %d squad %d: %s %.0f %.0f queued, in %.0f s", side, squad, squadOrderName(kind), x, z,
+            delay > 0.0f ? delay : 0.0f);
 }
 
 inline void reset()
