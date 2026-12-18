@@ -186,7 +186,7 @@ inline void followTarget(SquadCoordinator* squad)
         squad->unAssignSquad();
         return;
     }
-    if (state.targetAction == ActionRepair && physical && physical->getHealth() >= physical->getMaxHealth())
+    if (state.targetAction == ActionRepair && physical && isRepaired(physical->getHealth(), physical->getMaxHealth()))
     {
         squadLine(squad, "order on an object: repaired, the order ends");
         state.targetInfo = 0;
@@ -235,7 +235,7 @@ inline bool repairTargetFor(Bot* bot, const Vec3& botPosition, unsigned int& han
         return false;
     Information* const known = informationManager->getInformation(it->second.targetInfo);
     IPIPhysical* const physical = known ? known->getPhysical() : 0;
-    if (!physical || physical->getHealth() <= 0.0f || physical->getHealth() >= physical->getMaxHealth())
+    if (!physical || physical->getHealth() <= 0.0f || isRepaired(physical->getHealth(), physical->getMaxHealth()))
         return false;
     const Vec3 target = known->getPosition();
     if (distanceXZ(target, botPosition) > 100.0f)
@@ -375,7 +375,7 @@ inline void commanderTargets(std::vector<SquadCoordinator*>* squadsBySide)
                     bestEnemy = info;
                 }
                 else if (!repairGiven && engineer && info->getSide() == side
-                         && physical->getHealth() < physical->getMaxHealth() * 0.5f && distance < friendDistance)
+                         && needsRepair(physical->getHealth(), physical->getMaxHealth()) && distance < friendDistance)
                 {
                     friendDistance = distance;
                     bestFriend = info;
@@ -393,9 +393,10 @@ inline void commanderTargets(std::vector<SquadCoordinator*>* squadsBySide)
             else if (bestFriend)
             {
                 repairGiven = true;
-                squadLine(squad, "AI commander: repair %s %.0f m away, health %.0f of %.0f",
-                          bestFriend->getAIObject()->getName().c_str(), friendDistance, bestFriend->getPhysical()->getHealth(),
-                          bestFriend->getPhysical()->getMaxHealth());
+                squadLine(squad, "AI commander: repair %s %.0f m away, health %.0f %%",
+                          bestFriend->getAIObject()->getName().c_str(), friendDistance,
+                          100.0f * healthFraction(bestFriend->getPhysical()->getHealth(),
+                                                  bestFriend->getPhysical()->getMaxHealth()));
                 Vec3 position = bestFriend->getPosition();
                 SquadState& state = squadStates()[squadKey(squad)];
                 state.targetInfo = bestFriendHandle;
