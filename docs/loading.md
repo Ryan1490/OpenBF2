@@ -29,6 +29,13 @@ Two queries whose answers nothing needs are left out:
   The heuristic pins the process to one core and sleeps for a second. `VideoSettings` still runs it
   where the result is used.
 
+## Scripts
+
+A level runs several hundred thousand script lines. `OldConsole` builds one string stream per line, for
+its arguments, where retail builds up to three and reads the same first word from each; `firstWord`
+reads that word by the same rules. `ConsoleObjects::findInMultiMap` searches the command table once per
+command instead of twice. The dedicated server gains as much as the client.
+
 ## Compiled effects
 
 Compiled effects are cached per mod, and follow the shader files and the video settings:

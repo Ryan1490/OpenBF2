@@ -94,16 +94,17 @@ const ConsoleObjects::ConsoleObjectList& ConsoleObjects::getConsoleObjects() con
 // ELF 0x083BF1E0: vslot +0x30 filters each equal-range entry before returning it.
 // RendDX9.dll copy PE 0x1007B320 (lower_bound 0x101C0A60, upper_bound 0x1007BA80, vslot +0x2C per
 // entry); unreached there (only its dead caller 0x1007B3B0 refers to it).
+// [CHOSEN, not recovered] Retail searches the map a second time for the range's upper bound. Here the
+// walk stops at the first key after the range: same bindings, one search per command.
 // BF2VoipServer.dll 0x1000D010
 // BF2VoipServer.exe 0x0040E440
 ConsoleObject* ConsoleObjects::findInMultiMap(const std::string& key)
 {
-    std::multimap<std::string, ConsoleObject*, NoCaseStringCompare>::iterator it =
-        m_consoleObjectMap.lower_bound(key);
-    const std::multimap<std::string, ConsoleObject*, NoCaseStringCompare>::iterator end =
-        m_consoleObjectMap.upper_bound(key);
+    const NoCaseStringCompare before = m_consoleObjectMap.key_comp();
 
-    for (; it != end; ++it)
+    for (std::multimap<std::string, ConsoleObject*, NoCaseStringCompare>::iterator it =
+             m_consoleObjectMap.lower_bound(key);
+         it != m_consoleObjectMap.end() && !before(key, it->first); ++it)
     {
         ConsoleObject* object = it->second;
         if (object->isActive())

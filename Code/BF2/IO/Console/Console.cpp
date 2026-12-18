@@ -292,6 +292,25 @@ bool OldConsole::exchangeVarsAndConsts(const std::string& token, std::string& ou
     return false;
 }
 
+namespace {
+
+// [CHOSEN, not recovered] The line's first whitespace-delimited word, by operator>>'s rules in the
+// "C" locale. Retail builds a string stream for every such read, several per script line; a level
+// runs hundreds of thousands of lines, so only a line whose arguments are parsed gets a stream.
+std::string firstWord(const std::string& line)
+{
+    static const char kWhitespace[] = " \t\n\v\f\r";
+
+    const std::string::size_type begin = line.find_first_not_of(kWhitespace);
+    if (begin == std::string::npos)
+        return std::string();
+
+    const std::string::size_type end = line.find_first_of(kWhitespace, begin);
+    return line.substr(begin, end == std::string::npos ? end : end - begin);
+}
+
+}
+
 // executeLine - Structure recovered.
 
 // Takes a whole buffer, not one line: it splits on '\n' internally, so a single call can carry an
@@ -333,10 +352,6 @@ void OldConsole::executeLine(const std::string& command, std::string& out,
         if (m_consoleCompiler)
             m_consoleCompiler->addLine(line);           // compiled-.con capture
 
-        std::istringstream ls(line);
-        std::string firstToken;
-        ls >> firstToken;
-
         AccessType access;
         if (fullAccess)                 access = static_cast<AccessType>(7);
         else if (m_access & 2)          access = static_cast<AccessType>(7);
@@ -364,7 +379,7 @@ void OldConsole::executeLine(const std::string& command, std::string& out,
             break;
 
         case 2:                                          // error, unless the command was `run`
-            if (firstToken != "run" && outputError)
+            if (outputError && firstWord(line) != "run")
                 output("Error: " + result);
             break;
 
@@ -502,9 +517,7 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
     if (line.empty())
         return 1;
 
-    std::istringstream kin(line);
-    std::string kw;
-    kin >> kw;
+    const std::string kw = firstWord(line);
     // BF2.exe 0x69EE91..0x69EE9F; ELF 0x0843EE38..0x0843EE4B:
     // compare the first token without case before returning or recording a block.
     if (compareIgnoreCase(kw, "rem") == 0)
@@ -559,6 +572,9 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
         {
             const bool declaration = compareIgnoreCase(kw, "var") == 0 ||
                 compareIgnoreCase(kw, "const") == 0;
+            std::istringstream kin(line);
+            std::string keyword;
+            kin >> keyword;                             // leaves the stream at the arguments
             count = getArgs(kin, args, raw, 13, result,
                 (declaration ? 1 : 0) + (m_currentLevel->m_unknown18 ? 10 : 0));
             extracted = true;
@@ -784,17 +800,14 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
 
     // Looks up the console binding and invokes it with the parsed arguments.
     {
-        std::istringstream in(line);
-        std::string token;
-
-        if ((in >> token) && !token.empty())
+        if (!kw.empty())
         {
-            const std::string::size_type dot = token.find('.');
+            const std::string::size_type dot = kw.find('.');
             // BF2.exe 0x69FB79 / ELF 0x08440D61 test only for a separator.
             if (dot != std::string::npos)
             {
-                const std::string objectName = token.substr(0, dot);
-                const std::string methodName = token.substr(dot + 1);
+                const std::string objectName = kw.substr(0, dot);
+                const std::string methodName = kw.substr(dot + 1);
 
                 int argc = count;
                 std::string destination;
