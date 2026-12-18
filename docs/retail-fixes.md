@@ -1847,3 +1847,14 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A defending squad is released at once and ordered again (AIX build, Advanced commander)
+
+- **Retail:** `SquadCoordinator::update` (Linux ia-32 `libaidll.so` `0x1A3450`) releases a squad
+  that defends an area its side owns as soon as the enemy owns any takeable control point. The AI
+  commander orders it again at once: a loop of about 1.2 s per squad (series C1: 1 445 orders in
+  10 min for one side at Wake, 3 129 at Berezan, median mission 1 s).
+- **Here:** only under `aiSettings.setCommanderSystem Advanced` (AIX build, off by default), the
+  squad holds the defence 60 s before that release (`AixCommandMath.h`). Series C2: 119 and 118
+  orders, median mission 24 s and 34 s; other measures unchanged.
+
