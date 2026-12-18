@@ -882,28 +882,8 @@ void OpenALSample::update(int steps)
     // [CHOSEN, not recovered] Sound rework: the level of the category and of this template, after the
     // authored one is clamped - OpenAL caps the result at full scale once the distance is in.
     const float boost = t->gainScale() * layer;
-    const float obstructionGain = gain;                                     // [TEMP] SoundGain.log
     gain = clamp01(volume * groupGain) * boost * gain * airFactor * mixGain(kind);
     al_Sourcef(m_source, AL_GAIN, gain);
-    {
-        // [TEMP] BF2_SOUND_LOG: every gain step of the wind and the jeep's own sounds, to find why
-        // they jump in and out while driving (test/aix-son only).
-        static std::FILE* gainLog = std::getenv("BF2_SOUND_LOG") ? std::fopen("SoundGain.log", "w") : 0;
-        if (gainLog && (file->m_name.find("wind") != std::string::npos
-                        || file->m_name.find("hmmwv") != std::string::npos
-                        || file->m_name.find("nanjing") != std::string::npos
-                        || file->m_name.find("toground") != std::string::npos))
-        {
-            ALint state = 0;
-            al_GetSourcei(m_source, AL_SOURCE_STATE, &state);
-            const float param = m_sound->m_volumeParam ? *m_sound->m_volumeParam : -1.0f;
-            std::fprintf(gainLog, "f=%d %s 3d=%d param=%.3f vol=%.3f group=%.3f obst=%.3f air=%.3f boost=%.3f mix=%.3f "
-                         "gain=%.3f play=%d\n", g_soundEngineInstance->m_frame, file->m_name.c_str(), (int) is3D(),
-                         param, volume, groupGain, obstructionGain, airFactor, boost, mixGain(kind), gain,
-                         (int) (state == AL_PLAYING));
-            std::fflush(gainLog);
-        }
-    }
     updateSub(clamp01(gain));
     const float pitch = perShot ? t->getPitch() : m_sound->computePitch(progress, m_pitchSeed);
     al_Sourcef(m_source, AL_PITCH, pitch);
