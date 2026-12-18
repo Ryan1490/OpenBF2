@@ -213,4 +213,136 @@ inline RepairSpot repairSpot(float targetX, float targetZ, float botX, float bot
     return spot;
 }
 
+// ---- Squad orders (step 2 of the commander plan, AixSquadOrders.h): board a vehicle, ride to a drop
+// point, get out, wait, regroup; the squad's previous order comes back after.
+enum SquadOrderKind
+{
+    SquadOrderNone,
+    SquadOrderTransport,   // board the nearest vehicle, ride to the point, get out
+    SquadOrderBoard,       // board the nearest vehicle and stay aboard
+    SquadOrderWait,        // hold where the squad is for a time
+    SquadOrderRegroup,     // gather on the leader
+    SquadOrderCancel
+};
+
+inline SquadOrderKind squadOrderFromName(const std::string& name)
+{
+    const std::string text = lowerCase(name);
+    if (text == "transport")
+        return SquadOrderTransport;
+    if (text == "board")
+        return SquadOrderBoard;
+    if (text == "wait")
+        return SquadOrderWait;
+    if (text == "regroup")
+        return SquadOrderRegroup;
+    if (text == "cancel")
+        return SquadOrderCancel;
+    return SquadOrderNone;
+}
+
+inline const char* squadOrderName(SquadOrderKind kind)
+{
+    static const char* const names[] = {"none", "transport", "board", "wait", "regroup", "cancel"};
+    return kind >= SquadOrderNone && kind <= SquadOrderCancel ? names[kind] : "?";
+}
+
+enum SquadPhase
+{
+    PhaseNone,
+    PhaseBoarding,
+    PhaseRiding,
+    PhaseDropping,
+    PhaseWaiting,
+    PhaseRegrouping,
+    PhaseDone
+};
+
+inline const char* phaseName(SquadPhase phase)
+{
+    static const char* const names[] = {"none", "boarding", "riding", "dropping", "waiting", "regrouping", "done"};
+    return phase >= PhaseNone && phase <= PhaseDone ? names[phase] : "?";
+}
+
+// What the squad looks like now.
+struct SquadView
+{
+    int alive;               // living members
+    int aboard;              // living members in the order's vehicle
+    bool vehicleUsable;      // the vehicle still exists and is not a wreck
+    float distanceToDrop;    // the vehicle's distance to the drop point (XZ)
+    float vehicleSpeed;
+    float spreadFromLeader;  // the farthest living member from the leader (XZ)
+    bool hasDrop;            // a drop point was given (transport), else the squad stays aboard
+};
+
+struct PhaseClock
+{
+    double since;            // the phase's start
+    double until;            // waiting: its end
+    float bestDistance;      // riding: the closest the vehicle came to the drop point
+    double bestAt;
+};
+
+inline PhaseClock startPhase(double now)
+{
+    PhaseClock clock;
+    clock.since = now;
+    clock.until = now;
+    clock.bestDistance = 1.0e9f;
+    clock.bestAt = now;
+    return clock;
+}
+
+const double kBoardingSeconds = 60.0;   // then the squad rides with whoever is aboard
+const float kDropDistance = 25.0f;      // the vehicle stops within this of the point
+const float kDropSpeed = 3.0f;
+const double kStuckSeconds = 60.0;      // no 5 m of progress for this long: get out where it is
+const double kDroppingSeconds = 20.0;
+const float kRegroupDistance = 20.0f;
+const double kRegroupSeconds = 45.0;
+
+// The next phase. Riding keeps its progress in the clock; the caller restarts the clock on a change.
+inline SquadPhase nextPhase(SquadPhase phase, const SquadView& v, double now, PhaseClock& clock)
+{
+    switch (phase)
+    {
+    case PhaseBoarding:
+        if (!v.vehicleUsable)
+            return PhaseDone;
+        if (v.alive > 0 && v.aboard >= v.alive)
+            return PhaseRiding;
+        if (now - clock.since >= kBoardingSeconds)
+            return v.aboard > 0 ? PhaseRiding : PhaseDone;
+        return PhaseBoarding;
+    case PhaseRiding:
+        if (!v.vehicleUsable)
+            return PhaseDropping;
+        if (!v.hasDrop)
+            return PhaseRiding;
+        if (v.distanceToDrop < kDropDistance && v.vehicleSpeed < kDropSpeed)
+            return PhaseDropping;
+        if (v.distanceToDrop < clock.bestDistance - 5.0f)
+        {
+            clock.bestDistance = v.distanceToDrop;
+            clock.bestAt = now;
+        }
+        if (now - clock.bestAt > kStuckSeconds)
+            return PhaseDropping;
+        return PhaseRiding;
+    case PhaseDropping:
+        if (v.aboard == 0 || now - clock.since >= kDroppingSeconds)
+            return PhaseDone;
+        return PhaseDropping;
+    case PhaseWaiting:
+        return now >= clock.until ? PhaseDone : PhaseWaiting;
+    case PhaseRegrouping:
+        if (v.spreadFromLeader < kRegroupDistance || now - clock.since >= kRegroupSeconds)
+            return PhaseDone;
+        return PhaseRegrouping;
+    default:
+        return phase;
+    }
+}
+
 } } } }

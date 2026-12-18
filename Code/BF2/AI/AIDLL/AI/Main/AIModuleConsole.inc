@@ -9655,6 +9655,44 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
 };
 BF2_CC_NAME consoleObjectAixCommanderFeature;
 
+// [CHOSEN, not recovered] AIX build: aiSettings.squadOrder <side 1|2> <squad 1..9> <order> [x z | seconds]:
+// the test aid of the squad orders (AixSquadOrders.h) - transport x z, board, wait seconds, regroup, cancel.
+#undef BF2_CC_NAME
+#define BF2_CC_NAME ConsoleClassAixSquadOrder
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+{
+    BF2_CC_HEAD_NAMED("squadOrder", 0, 3, 5, "void", false)
+            m_argTypes[0] = "std::string";
+            m_argTypes[1] = "std::string";
+            m_argTypes[2] = "std::string";
+            m_argTypes[3] = "std::string";
+            m_argTypes[4] = "std::string";
+    AIMODULE_CC_TAIL(5)
+    virtual bool isObjectActive() const { return true; }
+    virtual void executeObjectMethod()
+    {
+        if (m_argCount >= 3 && m_argCount <= 5)
+        {
+            m_hasReturnValue = false;
+            const float x = m_argCount >= 4 ? static_cast<float>(std::atof(BF2_CC_ARG(std::string, 3).c_str())) : 0.0f;
+            const float z = m_argCount >= 5 ? static_cast<float>(std::atof(BF2_CC_ARG(std::string, 4).c_str())) : 0.0f;
+            ::dice::hfe::ai::aixsquad::queue(std::atoi(BF2_CC_ARG(std::string, 0).c_str()),
+                                             std::atoi(BF2_CC_ARG(std::string, 1).c_str()), BF2_CC_ARG(std::string, 2), x, z);
+        }
+    }
+    virtual void setArgFromString(int index, const std::string& value)
+    {
+        AIMODULE_CC_EXTRACT(std::string, 1)
+        AIMODULE_CC_EXTRACT(std::string, 2)
+        AIMODULE_CC_EXTRACT(std::string, 3)
+        AIMODULE_CC_EXTRACT(std::string, 4)
+        AIMODULE_CC_EXTRACT(std::string, 5)
+    }
+    BF2_CC_NO_RETURN_AS_STRING
+    BF2_CC_COMMON_HOOKS
+};
+BF2_CC_NAME consoleObjectAixSquadOrder;
+
 #undef AIMODULE_CC_TAIL
 #undef AIMODULE_CC_EXTRACT_WITH
 #undef AIMODULE_CC_EXTRACT
