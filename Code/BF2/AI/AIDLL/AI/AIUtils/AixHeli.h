@@ -237,7 +237,11 @@ inline void event(Bot* bot, Information* heli, const char* format, ...)
 // ---------------------------------------------------------------------------------------------
 // The helicopter
 
-// The pilot of a helicopter, with the advanced flight on.
+inline Role roleOf(Information* heli);
+
+// The pilot of an attack helicopter, with the advanced flight on.
+// [CHOSEN, not recovered] AIX (18/12/2026): the transport and scout roles are flown and run by the
+// retail code again (their missions, pick-ups and drops did not work); only the attack flight stays.
 inline Information* pilotedHelicopter(Bot* bot)
 {
     if (!aixsettings::advancedFlight() || !bot)
@@ -245,7 +249,7 @@ inline Information* pilotedHelicopter(Bot* bot)
     Information* const heli = informationManager->getInformation(bot->getCurrentEquipment());
     if (!heli || !heli->isOfType(ITHelicopter) || !heli->getMobile() || !heli->getControlInfo() || !heli->isPrimary())
         return 0;
-    return heli;
+    return roleOf(heli) == RoleAttack ? heli : 0;
 }
 
 inline bool armed(Information* equipment)
@@ -2097,7 +2101,7 @@ inline bool keepAboard(Information* seat, int side)
     if (!seat || seat->isPrimary() || !aixsettings::advancedFlight())
         return false;
     Information* const heli = informationManager->getInformation(seat->getPrimaryObject(side));
-    if (!heli || !heli->isOfType(ITHelicopter) || !heli->getAIObject())
+    if (!heli || !heli->isOfType(ITHelicopter) || !heli->getAIObject() || roleOf(heli) != RoleAttack)
         return false;
     IAIPlayer* const pilot = playerFactory() ? playerFactory()->getPlayerFromId(heli->getAIObject()->getPlayerId()) : 0;
     if (!pilot || !pilot->getIsAIPlayer())
