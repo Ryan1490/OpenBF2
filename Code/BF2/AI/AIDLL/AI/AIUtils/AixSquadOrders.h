@@ -149,7 +149,7 @@ inline bool usable(unsigned int vehicle)
     return physical && healthFraction(physical->getHealth(), physical->getMaxHealth()) > 0.0f;
 }
 
-// The nearest ground vehicle within 150 m of `at` that bots may use, not manned by the enemy, its
+// The nearest ground vehicle within kBoardRadius of `at` that bots may use, not manned by the enemy, its
 // driver's seat free and at least 30 % health; one with a seat for every bot wins over a closer one.
 inline unsigned int chooseVehicle(int side, const Vec3& at, int bots, int key)
 {
@@ -172,7 +172,7 @@ inline unsigned int chooseVehicle(int side, const Vec3& at, int bots, int key)
             || info->getUnit()->isOccupied() || reserved(handles[i], key))
             continue;
         const float distance = distanceXZ(info->getPosition(), at);
-        if (distance > 150.0f)
+        if (distance > kBoardRadius)
             continue;
         int seats = 1;
         int iterator = 0;
@@ -326,7 +326,7 @@ inline void start(SquadCoordinator* squad, int side, SquadOrderKind kind, float 
         if (!order.vehicle)
         {
             order.phase = PhaseDone;
-            squadLine(squad, "squad order %s refused: no usable ground vehicle within 150 m", squadOrderName(kind));
+            squadLine(squad, "squad order %s refused: no usable ground vehicle within %.0f m of the leader", squadOrderName(kind), kBoardRadius);
             return;
         }
         Information* const vehicle = informationManager->getInformation(order.vehicle);
