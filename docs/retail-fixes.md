@@ -708,6 +708,18 @@ Each entry is a heading that names the fix, followed by these fields:
   the wire changes, so retail clients and servers are unaffected.
 - **Source:** `Code/BF2/Core/PredictionReplay.h`, `Code/BF2/Game/GameClient/GameClient.cpp`,
   `Code/BF2/Physics/PhysicsSpring.cpp`
+### The wind fades out when it is turned off
+
+- **Retail:** `BfSound::updateWind` stops the wind with `ISound::stop`. The shipped `S_Wind` has
+  `stopType 1`, so the voice plays its loop to the end, and its volume still follows the listener's
+  speed until then. Entering a vehicle with a `listenerObstruction` above zero turns the wind off:
+  driving away in the next seconds brings the wind up with the speed, then it cuts off where the
+  loop ends.
+- **OpenBF2:** A stop fades the wind out over `sound-wind-fade` seconds (0.3 by default), then
+  stops the voice at once; a start during the fade brings it back up from where it was.
+  `vars.set sound-wind-fade 0` keeps the retail stop.
+- **Applies to:** Client.
+- **Source:** `Code/BF2/Sound/BfSound.cpp`
 
 ## Server
 

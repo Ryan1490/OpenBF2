@@ -230,7 +230,8 @@ BfSound::BfSound()
       m_windParam(0.0f),
       m_windPlaying(false),
       m_windOn(false),
-      m_forceUpdate(false)
+      m_forceUpdate(false),
+      m_windLeaving(false)                                  // [CHOSEN, not recovered]
 {
     m_tinnitus.state   = 0;
     m_tinnitus.attack  = 0.5f;
@@ -463,6 +464,7 @@ void BfSound::update(int steps, const Mat4& listener, const Vec3& velocity, bool
     if (steps > 0 || m_forceUpdate)
     {
         updateWind(windActive);
+        fadeWind(m_forceUpdate ? 1 : steps);                // [CHOSEN, not recovered]
         updateGroups();
         m_listenerVelocity = velocity;
         m_listenerMatrix   = listener;
@@ -479,6 +481,10 @@ void BfSound::update(int steps, const Mat4& listener, const Vec3& velocity, bool
     }
     g_system->restoreFPUExceptions();
 }
+
+// [CHOSEN, not recovered] Seconds the wind takes to fade out when it is turned off; 0 = retail's stop,
+// which lets the loop play to its end.
+namespace { float* s_windFade = Vars::getFloat("sound-wind-fade", 0.3f); }
 
 // The wind parameter is the listener speed over the setup factor, clamped to
 // 0..1 (the sound's volume and pitch evaluators read it). While the listener is in a vehicle the
@@ -502,12 +508,26 @@ void BfSound::updateWind(bool active)
             std::fflush(windLog);
         }
     }
+    // [CHOSEN, not recovered] With sound-wind-fade, a stop fades the wind out (fadeWind) instead of
+    // letting its loop run to the end, still following the speed; a start while it fades brings it
+    // back up. Zero keeps retail's stop.
+    const bool fade = *s_windFade > 0.0f;
     if (active)
     {
         if (m_windOn != m_windPlaying)
         {
             if (m_windOn)
-                m_windSound->play();
+            {
+                if (m_windLeaving)
+                    m_windLeaving = false;
+                else
+                {
+                    m_windGain.m_scale = 1.0f;
+                    m_windSound->play();
+                }
+            }
+            else if (fade)
+                m_windLeaving = true;
             else
                 m_windSound->stop();
             m_windPlaying = m_windOn;
@@ -516,9 +536,42 @@ void BfSound::updateWind(bool active)
     else
     {
         if (m_windPlaying)
-            m_windSound->stop();
+        {
+            if (fade)
+                m_windLeaving = true;
+            else
+                m_windSound->stop();
+        }
         m_windPlaying = false;
     }
+    if (m_windLeaving && !fade)
+    {
+        m_windLeaving = false;
+        m_windGain.m_scale = 1.0f;
+        m_windSound->stop();
+    }
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md, "The wind fades out when it is turned off". The
+// sound updates run at 30 Hz; a fade that reaches zero stops the voice at once.
+void BfSound::fadeWind(int steps)
+{
+    if (!m_windSound || steps <= 0)
+        return;
+    const float seconds = *s_windFade;
+    const float step = seconds > 0.0f ? static_cast<float>(steps) / (30.0f * seconds) : 1.0f;
+    if (m_windLeaving)
+    {
+        m_windGain.m_scale -= step;
+        if (m_windGain.m_scale <= 0.0f)
+        {
+            m_windGain.m_scale = 0.0f;
+            m_windLeaving = false;
+            m_windSound->forceStop();
+        }
+    }
+    else if (m_windGain.m_scale < 1.0f)
+        m_windGain.m_scale = m_windGain.m_scale + step < 1.0f ? m_windGain.m_scale + step : 1.0f;
 }
 
 // The mute-state table sets four group targets: group 0 goes silent under states 1 or 2, to 1/8
@@ -847,7 +900,11 @@ void BfSound::windSetup(const std::string& name, float factor)
     }
     m_windSound = soundTemplate->impl()->createSound();
     m_windParam = 0.0f;
-    m_windSound->setVolumeEvaluator(0, &m_windParam);
+    // [CHOSEN, not recovered] The template's envelope through a fade (scale 1 = retail's volume).
+    m_windGain.m_sound = m_windSound;
+    m_windGain.m_scale = 1.0f;
+    m_windLeaving      = false;
+    m_windSound->setVolumeEvaluator(&m_windGain, &m_windParam);
     m_windSound->setPitchEvaluator(0, &m_windParam);
     m_windFactor  = factor;
     m_windOn      = false;
