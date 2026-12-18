@@ -1899,3 +1899,12 @@ Each entry is a heading that names the fix, followed by these fields:
   group is attached. Retry a failed creation once without replaying siblings.
 - **Compatibility** Local effects only. No change to HP, simulation, packet
   layout, or the behavior of unmodified clients. Test Code/Tests/armor_crossing.cpp.
+
+### A reused vehicle gets its own physics back
+
+- **Cause** Not a retail defect: the object cache keeps the body of a removed vehicle for the next one of its template
+  and drops its armor component. The optional wreck physics (`ObjectTemplate.inertiaModifierForWreck`, `dragForWreck`,
+  ...) forgot the intact values with that component, so a vehicle that came back kept its wreck's inertia and drag:
+  a tank with 10/10/10 turned at 20 degrees per second instead of 45, for every later round.
+- **Change** `ArmorGLComp::destroy` restores the intact values before the component goes.
+- **Compatibility** Only templates that use the `...ForWreck` settings.

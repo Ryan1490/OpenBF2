@@ -336,7 +336,7 @@ static void update(IObject* owner,const void* model,float hp,float maximum,float
     auto& data=db();
     if (data.models.empty() || !owner || !gameLogic) return;
     if (!gameLogic->isServer()) { follow(owner,model,hp);return; }
-    if (!(hp>0 && maximum>0)) { clear(owner);return; }
+    if (!(hp>0 && maximum>0)) { logFor(owner,"destroyed");clear(owner);return; }
     auto i=data.models.find(model);
     if (i==data.models.end() || !i->second.enabled) { clear(owner);return; }
     if (owner->getParent() || !owner->getTemplate() || owner->getTemplate()->getClassID()==CID_SoldierTemplate) return;
