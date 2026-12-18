@@ -37,6 +37,10 @@ public:
     virtual void playEffect(const Vec3& position, int a, int b) = 0;
     virtual void playSoundEffects(double dt) = 0;
     virtual int suicide(IAIPlayer* player) = 0;
+    // [CHOSEN, not recovered] docs/bot-brain.md: runs the ai/Brain files that exist; how many.
+    virtual int runBrainFiles() = 0;
+    // [CHOSEN, not recovered] docs/bot-brain.md: in coop too, this side shoots as well as its level says.
+    virtual void setBotsAimByLevel(int side, bool on) = 0;
 };
 
 class BFGameEffector : public IAIGameEffector
@@ -57,6 +61,8 @@ public:
     virtual void playSoundEffects(double dt);
     virtual int suicide(IAIPlayer* player);
 
+    virtual int runBrainFiles();
+    virtual void setBotsAimByLevel(int side, bool on);
 private:
     // [TEMP] [CHOSEN, not recovered] Only the queue fixture defines this friend;
     // it seeds the recovered consumer without enabling production queue growth.

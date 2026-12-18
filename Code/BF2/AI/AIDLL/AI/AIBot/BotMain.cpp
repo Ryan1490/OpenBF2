@@ -50,6 +50,8 @@
 #include "../../../AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../../AIInterface/BFKnowledge/SoldierPose.h"
 #include "../../../../Core/Debug.h"
+#include "../Brain/BrainObserver.h"   // [CHOSEN, not recovered]
+#include "../Brain/SoldierBrain.h"   // [CHOSEN, not recovered]
 #include <cfloat>       // DBL_MAX - the two 'never happened' timestamps
 
 namespace dice {
@@ -688,6 +690,7 @@ int BotMain::decisionMaking(const double& slice)
         return 0;
     }
 
+    brain::observe(this);                                       // [CHOSEN] measurement, off by default
     const int lastBehaviour = m_memory->m_int0;
     stepMoveInclination();
     stepFireInclination();
@@ -762,6 +765,9 @@ int BotMain::decisionMaking(const double& slice)
     // scaled (unless the plan is invalid or no behaviour was remembered) by
     // BotMemory::modifyBehaviourUrgency(behaviour, game time) and the last behaviour's modifier
     // row entry; the two loops multiply in different orders (kept).
+    // [CHOSEN, not recovered] docs/bot-brain.md: under the brain an urgency only says whether a behaviour can
+    // run, so the mod's modifiers (a row per running behaviour) stay out of it.
+    const bool brained = brain::controls(this);
     unsigned int i = 0;
     bool exhausted = false;
     for (; i < m_behaviourQueues.size() && !exhausted; ++i)
@@ -779,7 +785,7 @@ int BotMain::decisionMaking(const double& slice)
             {
                 const float stored = m_behaviourUrgencies[index];
                 CoordinateScalar urgency = stored;
-                if (!m_planInvalid && lastBehaviour != -1)
+                if (!brained && !m_planInvalid && lastBehaviour != -1)
                 {
                     const CoordinateScalar modifier = m_memory->modifyBehaviourUrgency(behaviour, timer->getGameTime());
                     urgency = modifier * m_behaviours[lastBehaviour]->getModifiers()[index] * stored;
@@ -823,7 +829,7 @@ int BotMain::decisionMaking(const double& slice)
                     continue;
                 }
                 CoordinateScalar urgency;
-                if (!m_planInvalid && lastBehaviour != -1)
+                if (!brained && !m_planInvalid && lastBehaviour != -1)
                 {
                     const CoordinateScalar modifier = m_memory->modifyBehaviourUrgency(behaviour, timer->getGameTime());
                     urgency = modifier * m_behaviourUrgencies[index] * m_behaviours[lastBehaviour]->getModifiers()[index];
@@ -854,10 +860,46 @@ int BotMain::decisionMaking(const double& slice)
     // replaces the active one (the old one is owned back by the bot, deleted, and the controls
     // reset); no plan marks the plan invalid. The refreshed behaviours go to the back of their
     // queue group (BotBehaviour +5).
+    // [CHOSEN, not recovered] docs/bot-brain.md: on foot under botSystem Advanced the brain decides first. It
+    // keeps or asks for a plan of its own, or names the one behaviour that runs.
+    int named = -1;
+    const brain::Verdict verdict =
+        brain::decide(this, m_planInvalid ? 0 : m_activePlan, m_behaviours, mu8NBehaviours, named);
+    if (verdict == brain::VerdictKeep || verdict == brain::VerdictNew)
+    {
+        if (verdict == brain::VerdictNew)
+        {
+            if (m_activePlan)
+            {
+                m_activePlan->mpOwner = this;
+                delete m_activePlan;
+                m_activePlan = 0;
+            }
+            m_sensingAgent->setOverride(false);
+            resetAllControls(true, true, true);
+            m_activePlan = brain::build(this);
+        }
+        m_planInvalid = m_activePlan == 0;
+        m_hasDefaultPlan = false;
+        if (m_activePlan)
+            m_activePlan->mpOwner = this;
+        for (std::list<int>::iterator it = refreshed.begin(); it != refreshed.end(); ++it)
+            m_behaviourQueues[m_behaviours[*it]->getQueueGroup()].push_back(static_cast<unsigned short>(*it));
+        return count;
+    }
     UrgencyGenerator* const merger = m_urgencyMerger;
-    if (m_planInvalid || merger->hasChanged(this, 0.87f, 1.15f))
-        merger->updateActiveUrgency(this);
-    BotBehaviour* const chosen = static_cast<BotBehaviour*>(merger->getChosenGenerator());
+    BotBehaviour* chosen = verdict == brain::VerdictBehaviour ? m_behaviours[named] : 0;
+    if (chosen)
+    {
+        if (m_planInvalid || chosen->hasChanged(this, 0.87f, 1.15f))
+            chosen->updateActiveUrgency(this);
+    }
+    else
+    {
+        if (m_planInvalid || merger->hasChanged(this, 0.87f, 1.15f))
+            merger->updateActiveUrgency(this);
+        chosen = static_cast<BotBehaviour*>(merger->getChosenGenerator());
+    }
     // Shipped defect: the selected behaviour is used without a null check.
     m_memory->m_int0 = chosen->getIndex();
     m_memory->m_double16 = timer->getGameTime();
@@ -2074,6 +2116,7 @@ float BotMain::getFireInclination()
 // the last pose change.
 void BotMain::requestSoldierPose(int pose, bool b)
 {
+    pose = brain::poseFor(this, pose);                          // [CHOSEN, not recovered] docs/bot-brain.md
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     if (pose != m_requestedSoldierPose)
     {

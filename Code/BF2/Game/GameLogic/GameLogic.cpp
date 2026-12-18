@@ -588,6 +588,7 @@ bool GameLogic::load(const std::string& levelPath)
         runScript(std::string("AI/AIDefault.ai"));
         ai::aiInstance()->setFlag14(true);                     // settings-from-menu, literal true
         runScript(std::string("AI/AIBehaviours.ai"));
+        ai::aiInstance()->reloadBrain();                       // [CHOSEN, not recovered] docs/bot-brain.md
     }
 
     // the object sweep and the material settings (0x80CEF28-0x80CF1B0)

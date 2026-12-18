@@ -50,6 +50,7 @@ public:
     virtual const Vec3& botProjectilePostPoint(int id) = 0;
     virtual const Vec3& botProjectileTargetPoint(int id) = 0;
     virtual float botProjectileMaxHeight(int id) = 0;
+    virtual void handleExplosion(const Vec3& at, float radius) = 0;         // [CHOSEN] docs/bot-brain.md
 };
 
 class BFCollisionHandler : public IBFCollisionHandler
@@ -95,6 +96,7 @@ public:
     virtual const Vec3& botProjectilePostPoint(int id);
     virtual const Vec3& botProjectileTargetPoint(int id);
     virtual float botProjectileMaxHeight(int id);
+    virtual void handleExplosion(const Vec3& at, float radius);
 
 private:
     // `operator new(0xC)` in `BFConsole::aiMainInit`.

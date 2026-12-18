@@ -32,6 +32,8 @@
 #include "../../../../Math/Mat4.h"
 
 #include <cmath>
+#include "../Brain/SoldierBrain.h"   // [CHOSEN, not recovered]
+#include "../Brain/BrainObserver.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -234,6 +236,8 @@ int AICollisionHandler::victimUpdate(int victimPlayerId, int, const Vec3& positi
     FireObject* const fire = new FireObject(shooter->getPosition(), position, unit->getBattleStrengths(),
                                             true, bfTimer()->getGameTime(), 1.0f);  // +0xD4
     bot->event_projectile(fire, handle);                                            // +0x16C
+    brain::observeShot(bot, true);
+    brain::shotNear(bot, 0.0f, shooter->getPosition(), true);   // [CHOSEN, not recovered] docs/bot-brain.md
     return 1;
 }
 
@@ -279,6 +283,13 @@ int AICollisionHandler::handleProjectileTimeout(int objectId, int playerId, cons
 // within 5 m, otherwise only when it lies ahead of the bot (positive dot product with the
 // equipment's forward axis, the third matrix row). The warning carries the weapon's firing time
 // and whether it is the flashbang ("nshgr_flashbang"). The weapon name is copied, as compiled.
+// [CHOSEN, not recovered] docs/bot-brain.md: a shell, a bomb or a grenade bursts.
+void AICollisionHandler::handleExplosion(const Vec3& position, float radius)
+{
+    brain::explosion(position, radius);
+    brain::observeBlast(position, radius);
+}
+
 void AICollisionHandler::checkIfGrenade(Bot* bot, IAIObject* projectile, const Vec3& position)
 {
     Information* const projectileInfo =
@@ -366,8 +377,11 @@ void AICollisionHandler::updateBotsOnProjectile(IAIObject* projectile, const Vec
         Information* const equipment = informationManager->getInformation(bot->getCurrentEquipment());
         if (!equipment)
             continue;
-        if (!(objFireLineDist(equipment->getAIObject()->getPosition(), origin, position) < 10.0f))
+        const float miss = objFireLineDist(equipment->getAIObject()->getPosition(), origin, position);
+        if (!(miss < 10.0f))
             continue;
+        brain::observeShot(bot, false);
+        brain::shotNear(bot, miss, origin, false);              // [CHOSEN, not recovered] docs/bot-brain.md
         Information* const info = informationManager->getInformation(
             projectile->forceGetInformation(bot->getSide(), true));                // +0xB4
         info->setTime(bfTimer()->getGameTime());

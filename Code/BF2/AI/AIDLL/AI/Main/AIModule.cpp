@@ -43,6 +43,7 @@
 #include "IAIPathfinding.h"
 #include "IBotManager.h"
 #include "StrategyManager.h"
+#include "../Brain/BrainSettings.h"   // [CHOSEN, not recovered]
 #include "../AIStrategicEntity/UserOrders/UserOrderManager.h"
 
 namespace dice {
