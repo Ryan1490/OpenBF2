@@ -10,6 +10,59 @@ namespace dice { namespace hfe { namespace ai { namespace aixcmd {
 // Retail (SquadCoordinator::update, ELF 0x1A3450) releases a squad defending a flag its side owns
 // as soon as the enemy owns any takeable flag; the AI commander orders it back at once, about every
 // 1.2 s (Commander.log, series C1). Advanced keeps the order this long before that release.
+// The Advanced commander's functions, each switched by `aiSettings.commanderFeature <Name> 0|1` (on by
+// default under Advanced, all off under Legacy). The last four are planned: accepted, not used yet.
+enum Feature
+{
+    FeatureDefendHold,     // a defending squad holds 60 s before the retail release
+    FeatureLostOrders,     // destroy, mines, attack a flag, commander repair reach bot squads
+    FeatureOrderKits,      // a spawning bot takes the kit its squad's order needs
+    FeatureMapTargets,     // orders on an object: map pick, the goal follows it, destroy and repair it
+    FeatureAITargets,      // the AI commander orders destroy and repair on objects
+    FeatureSquadOrders,    // board, drop, wait, regroup inside a squad
+    FeatureTransport,
+    FeatureFireSupport,
+    FeatureLogistics,
+    FeatureRequests,
+    FeatureCount
+};
+
+inline const char* featureName(int feature)
+{
+    static const char* const names[FeatureCount] = {"DefendHold", "LostOrders", "OrderKits", "MapTargets", "AITargets",
+                                                     "SquadOrders", "Transport", "FireSupport", "Logistics", "Requests"};
+    return feature >= 0 && feature < FeatureCount ? names[feature] : "?";
+}
+
+inline std::string lowerCase(std::string text)
+{
+    for (std::size_t i = 0; i < text.size(); ++i)
+        if (text[i] >= 'A' && text[i] <= 'Z')
+            text[i] = static_cast<char>(text[i] - 'A' + 'a');
+    return text;
+}
+
+// -1 for an unknown name.
+inline int featureFromName(const std::string& name)
+{
+    const std::string wanted = lowerCase(name);
+    for (int feature = 0; feature < FeatureCount; ++feature)
+        if (lowerCase(featureName(feature)) == wanted)
+            return feature;
+    return -1;
+}
+
+// 1 (1, on, true), 0 (0, off, false), -1 otherwise.
+inline int switchValue(const std::string& value)
+{
+    const std::string text = lowerCase(value);
+    if (text == "1" || text == "on" || text == "true")
+        return 1;
+    if (text == "0" || text == "off" || text == "false")
+        return 0;
+    return -1;
+}
+
 const double kDefendHoldSeconds = 60.0;
 
 inline bool releaseDefendOnOwned(bool advanced, double missionAge)

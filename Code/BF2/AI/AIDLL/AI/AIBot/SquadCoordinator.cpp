@@ -340,7 +340,7 @@ void SquadCoordinator::update(double time)
             const int otherSide = (m_side == 0) + 1;
             // [CHOSEN, not recovered] AIX: Advanced holds the defence first (AixCommandMath.h, the defend loop).
             if (IAIMain::m_instance->getSAI(m_side + 1)->haveAnyOwnedAndTakeableCps(otherSide)
-                && aixcmd::releaseDefendOnOwned(aixcmd::commanderAdvanced(), m_d124 - m_d48))
+                && aixcmd::releaseDefendOnOwned(aixcmd::featureOn(aixcmd::FeatureDefendHold), m_d124 - m_d48))
                 unAssignSquad();
         }
     }

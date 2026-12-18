@@ -9771,6 +9771,35 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
 };
 BF2_CC_NAME consoleObjectAixCommanderSystem;
 
+// [CHOSEN, not recovered] AIX build: aiSettings.commanderFeature <Name> 0|1 - switches one function of
+// the Advanced commander (AixCommandMath.h, Feature). Unknown names are logged in Commander.log.
+#undef BF2_CC_NAME
+#define BF2_CC_NAME ConsoleClassAixCommanderFeature
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+{
+    BF2_CC_HEAD_NAMED("commanderFeature", 0, 2, 2, "void", false)
+            m_argTypes[0] = "std::string";
+            m_argTypes[1] = "std::string";
+    AIMODULE_CC_TAIL(2)
+    virtual bool isObjectActive() const { return true; }
+    virtual void executeObjectMethod()
+    {
+        if (m_argCount == 2)
+        {
+            m_hasReturnValue = false;
+            ::dice::hfe::ai::aixcmd::setFeature(BF2_CC_ARG(std::string, 0), BF2_CC_ARG(std::string, 1));
+        }
+    }
+    virtual void setArgFromString(int index, const std::string& value)
+    {
+        AIMODULE_CC_EXTRACT(std::string, 1)
+        AIMODULE_CC_EXTRACT(std::string, 2)
+    }
+    BF2_CC_NO_RETURN_AS_STRING
+    BF2_CC_COMMON_HOOKS
+};
+BF2_CC_NAME consoleObjectAixCommanderFeature;
+
 #undef AIMODULE_CC_TAIL
 #undef AIMODULE_CC_EXTRACT_WITH
 #undef AIMODULE_CC_EXTRACT
