@@ -377,6 +377,24 @@ inline void tick(std::vector<SquadCoordinator*>* squadsBySide)
                 order.phase = PhaseDone;
                 continue;
             }
+            // The side's information about a vehicle changes when the side boards it: take it again
+            // from a bot of the squad sitting in a vehicle.
+            if (order.vehicle && !informationManager->getInformation(order.vehicle))
+                for (int i = 0; i < squad->getNumberOfSquadMembers(); ++i)
+                {
+                    SquadMember* const member = squad->getSquadMember(i);
+                    if (member && member->isBot() && botAlive(member->getBot()) && order.seats.count(member->getBot()->getBotId()))
+                    {
+                        const unsigned int now = vehicleOf(member->getBot(), side);
+                        if (now)
+                        {
+                            squadLine(squad, "squad order: the vehicle's information changed, taken again from bot %u",
+                                      member->getBot()->getBotId());
+                            order.vehicle = now;
+                            break;
+                        }
+                    }
+                }
             const SquadView v = viewOf(squad, order, side);
             if (v.alive == 0 && order.phase != PhaseDropping)
                 continue;   // all dead: the order waits for the respawn (boarding keeps its time limit)

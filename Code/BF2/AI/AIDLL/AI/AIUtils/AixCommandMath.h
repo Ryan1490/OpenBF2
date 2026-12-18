@@ -316,7 +316,9 @@ inline PhaseClock startPhase(double now)
 const double kBoardingSeconds = 60.0;   // then the squad rides with whoever is aboard
 const float kDropDistance = 25.0f;      // the vehicle stops within this of the point
 const float kDropSpeed = 3.0f;
-const double kStuckSeconds = 60.0;      // no 5 m of progress for this long: get out where it is
+const double kStuckSeconds = 60.0;      // stopped (below kMovingSpeed) this long: get out where it is
+const double kDetourSeconds = 180.0;    // moving but no 5 m of progress this long (lost on a detour)
+const float kMovingSpeed = 2.0f;
 const double kDroppingSeconds = 20.0;
 const float kRegroupDistance = 20.0f;
 const double kRegroupSeconds = 45.0;
@@ -346,7 +348,9 @@ inline SquadPhase nextPhase(SquadPhase phase, const SquadView& v, double now, Ph
             clock.bestDistance = v.distanceToDrop;
             clock.bestAt = now;
         }
-        if (now - clock.bestAt > kStuckSeconds)
+        if (v.vehicleSpeed >= kMovingSpeed)
+            clock.until = now;            // riding: the last time the vehicle moved
+        if (now - clock.until > kStuckSeconds || now - clock.bestAt > kDetourSeconds)
             return PhaseDropping;
         return PhaseRiding;
     case PhaseDropping:
