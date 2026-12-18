@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] AIX build: the engine half of BF2142's autoControllers. See
-// AutoControllerSeats.cpp and docs (AIX.md). Server only.
+// AutoControllerSeats.cpp and docs (ENHANCED.md). Server only.
 
 #ifndef GAME_GAMESERVER_AUTOCONTROLLERSEATS_H
 #define GAME_GAMESERVER_AUTOCONTROLLERSEATS_H
