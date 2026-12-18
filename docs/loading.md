@@ -16,6 +16,19 @@ start over. Progress, the movie's content and the events themselves are unchange
 spacing the repaints comes from jussimir's [pull request #43](https://github.com/kr4uzi/OpenBF2/pull/43)
 (GPL-3.0). On macOS the host is still serviced on every event ([macOS port](macos-port.md)).
 
+## Start-up
+
+Two queries whose answers nothing needs are left out:
+
+- **DxDiag** (Windows). Retail asks the DxDiag provider for the installed DirectX version, then refuses to
+  start under 9.0c. `Direct3DCreate9` already returns null there, so the provider is asked only to
+  name the version in that refusal. The display memory that retail reads from the same provider comes
+  from `IDirect3DDevice9::GetAvailableTextureMem`, as on the native ports. Both count shared memory, and
+  the only reader compares the figure with 240 MB.
+- **Quality benchmark.** `videoOptionsInitialize` ran the quality heuristic and dropped its result.
+  The heuristic pins the process to one core and sleeps for a second. `VideoSettings` still runs it
+  where the result is used.
+
 ## LoadTime.log
 
 The client appends one entry per level load to `LoadTime.log` in its working directory:
