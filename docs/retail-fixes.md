@@ -1847,3 +1847,14 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### The hosting player's console reaches the bots
+
+- **Retail:** A line typed in the game console runs with end-user access, and every `aiSettings`
+  command asks for more: `BF2.exe` answers "Unauthorised method!", also to the player who hosts the
+  round and whose own process runs the bots.
+- **OpenBF2:** The same line may call `aiSettings` commands while the player hosts the round
+  (`GSIsServer`). Nothing else is opened, and on somebody else's server the original policy stands.
+- **Applies to:** Client; all platforms. The dedicated server is unchanged.
+- **Retail clients:** Nothing changes on the wire; bots are run by the host.
+- **Source:** `Code/BF2/IO/Console/Console.cpp`
