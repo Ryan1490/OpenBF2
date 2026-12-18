@@ -84,6 +84,7 @@ std::map<std::string, double> g_playerLast;
 std::map<std::pair<int, int>, double> g_teamDamageSaid;            // (victim, attacker)
 std::map<int, bool> g_botOutside;
 double g_outsideChecked = 0.0;
+std::map<int, double> g_throws;                                    // thrower id -> time
 unsigned int g_seed = 0x2545F491u;
 
 // AutoVoice.log beside the working directory (as AutoController.log): every setting read and
@@ -414,29 +415,44 @@ void teamDamage(world::IPlayer* victim, world::IPlayer* attacker, float total, f
 
 void grenadeThrown(world::IPlayer* thrower)
 {
-    Vec3 from;
-    if (!thrower || !bodyPosition(thrower, from))
+    if (thrower)
+        g_throws[thrower->getId()] = now();
+}
+
+void projectileContact(world::IPlayer* owner, const Vec3& position)
+{
+    if (g_throws.empty() || !owner)
+        return;
+    std::map<int, double>::iterator throwIt = g_throws.find(owner->getId());
+    if (throwIt == g_throws.end())
+        return;
+    const double time = now();
+    const bool fresh = time >= throwIt->second && time - throwIt->second < 6.0;
+    g_throws.erase(throwIt);                                      // first contact only
+    if (!fresh)
         return;
     static const std::string kIncoming("AUTO_MOODGP_incominggrenade");
     world::IPlayer* nearest = 0;
-    float best = 30.0f;
+    float best = 12.0f;
     const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
     for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
     {
         Vec3 at;
-        if (!*it || (*it)->getTeam() == thrower->getTeam() || !bodyPosition(*it, at))
+        if (!*it || (*it)->getTeam() == owner->getTeam() || !bodyPosition(*it, at))
             continue;
-        const float away = distance(at, from);
+        const float away = distance(at, position);
         if (away <= best)
         {
             best = away;
             nearest = *it;
         }
     }
+    logLine("grenade of %d landed, nearest enemy %s %d at %.1f m", owner->getId(), nameOf(nearest),
+            nearest ? nearest->getId() : -1, nearest ? best : 0.0f);
     if (!nearest)
         return;
     if (nearest->getIsAIPlayer())
-        sayLater(nearest, kIncoming, 1.0f);
+        say(nearest, kIncoming);
     else if (nearest == world::playerManager->getLocalHumanPlayer())
         playerSay(nearest, kIncoming, 0);
     else

@@ -8,8 +8,11 @@
 
 #include <string>
 
+
 namespace dice {
 namespace hfe {
+namespace Math { struct Vec3; }
+using Math::Vec3;
 namespace world { class IPlayer; }
 
 namespace botAutoVoice {
@@ -61,9 +64,11 @@ void occasion(world::IPlayer* who, const std::string& message, world::IPlayer* t
 // maximum and `scoreLimit` the score manager's team-damage per cent. Server only.
 void teamDamage(world::IPlayer* victim, world::IPlayer* attacker, float total, float maxHitPoints,
                 float scoreLimit);
-// A grenade thrown by `thrower`: the nearest enemy within 30 m may say AUTO_MOODGP_incominggrenade
-// a second later. Server only.
+// A frag grenade thrown by `thrower` (its weapon's useMessage). Server only.
 void grenadeThrown(world::IPlayer* thrower);
+// A projectile of `owner` touched something at `position`: if it is his grenade's first contact,
+// the nearest enemy within 12 m may say AUTO_MOODGP_incominggrenade. Server only.
+void projectileContact(world::IPlayer* owner, const Vec3& position);
 
 } // namespace botAutoVoice
 } // namespace hfe

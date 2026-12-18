@@ -5,6 +5,7 @@
 // Specialized client/effect branches retain named [FRONTIER] boundaries.
 
 #include "GenericProjectile.h"
+#include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
 #include "../../../Platform/X87Compat.h"
 #include "../../../Platform/FloatPrecision.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
@@ -1002,6 +1003,9 @@ bool GenericProjectile::handleCollision(IObject* other,
 {
     if (m_byte181)
         return true;
+    // [CHOSEN, not recovered] A thrown grenade's first contact (docs/bot-auto-voices.md).
+    if (gameLogic->isServer())
+        botAutoVoice::projectileContact(getPlayer(), getAbsolutePosition());
 
     if (m_byte1FC)
     {
