@@ -31,7 +31,6 @@ namespace botAutoVoice {
 namespace {
 // The server relay's TCLocalTeam reach: teammates within 100 m, enemies within 15 m. A callout
 // is a shout: it is sent only if a human of either team is within g_settings.hearing.
-// The server relay's TCLocalTeam reach: teammates within 100 m, enemies within 15 m.
 
 struct Voice
 {
