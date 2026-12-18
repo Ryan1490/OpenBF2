@@ -5,6 +5,7 @@
 #include "../../../../Platform/X87Compat.h" // [CHOSEN, not recovered] Native numeric backend policy.
 #endif
 #include "SquadCoordinator.h"
+#include "../AIUtils/AixCommandLog.h" // [CHOSEN, not recovered] AIX: Commander.log
 #include "../AIUtils/EventArithmetic.h"
 #include "../AIUtils/SquadTickArithmetic.h"
 
@@ -460,6 +461,8 @@ void SquadCoordinator::updateNeedOrdersMessage(double time)
                     if (!(time > m_needOrderMessageTimer + 20.0))
 #endif
                         return;
+                    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+                    aixcmd::squadLine(this, "asks the human commander for orders");
                     static_cast<IBFSquad*>(CommonSingletonServer::m_iBFSquad)
                         ->requestNewCommanderOrder(m_squadIndex + 1, leader->getPlayer());
                     // ELF 0x1A3CB6: radio message 14 on channel 4, priority 3, delay 1 s.
@@ -991,6 +994,8 @@ void SquadCoordinator::requestMission(BotSquad::OrderType type, const Vec3& posi
 #endif
         if (same || leader->isBot())
             return;
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+        aixcmd::squadLine(this, "human leader orders %s to %.0f %.0f", aixcmd::orderName(type), position.x, position.z);
         m_b220 = true;
         m_v200 = position;
         updateSquadPaths();
@@ -1001,7 +1006,13 @@ void SquadCoordinator::requestMission(BotSquad::OrderType type, const Vec3& posi
         || m_missionStatus != 0)
     {
         if (!IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander())
+        {
+            // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+            aixcmd::squadLine(this, "refuses %s to %.0f %.0f: %s", aixcmd::orderName(type), position.x, position.z,
+                              m_missionStatus != 0 ? (m_missionStatus == 1 ? "busy, an order is pending" : "busy, on a mission")
+                                                   : "close to a flag it does not own");
             return;
+        }
     }
     m_missionStatus = 1;
 #if DEDICATED && !defined(_MSC_VER)
@@ -1014,6 +1025,8 @@ void SquadCoordinator::requestMission(BotSquad::OrderType type, const Vec3& posi
     m_requestedArea = 0;
     m_requestedObject = object;
     m_b92 = commander;
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::squadLine(this, "takes the commander order %s to %.0f %.0f (status 1)", aixcmd::orderName(type), position.x, position.z);
 }
 
 // ELF 0x1A79C0 (480 bytes). `position` itself when valid, else up to eight random points in the
@@ -1154,7 +1167,14 @@ bool SquadCoordinator::acceptMission(SquadMember* member)
         }
     }
     if (!accepted)
+    {
+        // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+        aixcmd::squadLine(this, "cannot start %s to %.0f %.0f: no valid position", aixcmd::orderName(m_i76), m_v64.x, m_v64.z);
         return false;
+    }
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::squadLine(this, "starts %s to %.0f %.0f, area %d (status 2)", aixcmd::orderName(m_i40), m_v28.x, m_v28.z,
+                      m_strategicAreaAssignment ? m_strategicAreaAssignment->getIndex() : -1);
 
     SquadMember* const leader = getSquadLeader();
     if (!leader->isBot())
@@ -1343,6 +1363,9 @@ bool SquadCoordinator::squadHasPosition()
 // PE inlined at : four stores in this order.
 void SquadCoordinator::unAssignSquad()
 {
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    if (m_missionStatus != 0)
+        aixcmd::squadLine(this, "mission %s ends (was status %d)", aixcmd::orderName(m_missionStatus == 2 ? m_i40 : m_i76), m_missionStatus);
     m_strategicAreaAssignment = 0;
     m_i40 = 4;
     m_i44 = 0;

@@ -2,6 +2,7 @@
 // [RETIRE-WHEN: aidll-02-skeleton] Validate strategy loading and selection at runtime.
 
 #include "SAI.h"
+#include "../AIUtils/AixCommandLog.h" // [CHOSEN, not recovered] AIX: Commander.log
 #include "../../../../Platform/X87Compat.h"
 #include "../AIUtils/TimerArithmetic.h"
 #include "../AIUtils/SquadTickArithmetic.h"
@@ -246,6 +247,8 @@ CommanderInterface::~CommanderInterface()
 // ELF IBFCommander 0x10: (position, squad id + 1, side + 1, no target); side is read first.
 void CommanderInterface::giveAttackOrder(const Vec3& position, SquadCoordinator* squad)
 {
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::squadLine(squad, "AI commander orders attack to %.0f %.0f", position.x, position.z);
     const int side = squad->getSide() + 1;
     const int id = squad->getSquadId() + 1;
     static_cast<IBFCommander*>(CommonSingletonServer::m_iBFCommander)->giveAttackOrder(position, id, side, 0);
@@ -254,6 +257,8 @@ void CommanderInterface::giveAttackOrder(const Vec3& position, SquadCoordinator*
 // ELF IBFCommander 0x14: (position, squad id + 1, side + 1, no target); side is read first.
 void CommanderInterface::giveMoveOrder(const Vec3& position, SquadCoordinator* squad)
 {
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::squadLine(squad, "AI commander orders move to %.0f %.0f", position.x, position.z);
     const int side = squad->getSide() + 1;
     const int id = squad->getSquadId() + 1;
     static_cast<IBFCommander*>(CommonSingletonServer::m_iBFCommander)->giveMoveOrder(position, id, side, 0);
@@ -262,6 +267,8 @@ void CommanderInterface::giveMoveOrder(const Vec3& position, SquadCoordinator* s
 // ELF IBFCommander 0x18: (position, squad id + 1, side + 1, no target); side is read first.
 void CommanderInterface::giveDefendOrder(const Vec3& position, SquadCoordinator* squad)
 {
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::squadLine(squad, "AI commander orders defend to %.0f %.0f", position.x, position.z);
     const int side = squad->getSide() + 1;
     const int id = squad->getSquadId() + 1;
     static_cast<IBFCommander*>(CommonSingletonServer::m_iBFCommander)->giveDefendOrder(position, id, side, 0);
@@ -271,6 +278,8 @@ void CommanderInterface::giveDefendOrder(const Vec3& position, SquadCoordinator*
 // here, unlike the squad overloads; the squad is read first.
 void CommanderInterface::giveAttackOrder(const Vec3& position, Bot* bot)
 {
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::logLine("bot %d: AI commander orders attack to %.0f %.0f", bot->getBotId(), position.x, position.z);
     BotSquad* const squad = bot->getBotSquad();
     const int side = bot->getSide();
     static_cast<IBFCommander*>(CommonSingletonServer::m_iBFCommander)->giveAttackOrder(position, squad->getSquadId(), side, 0);
@@ -280,6 +289,8 @@ void CommanderInterface::giveAttackOrder(const Vec3& position, Bot* bot)
 // here, unlike the squad overloads; the squad is read first.
 void CommanderInterface::giveMoveOrder(const Vec3& position, Bot* bot)
 {
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::logLine("bot %d: AI commander orders move to %.0f %.0f", bot->getBotId(), position.x, position.z);
     BotSquad* const squad = bot->getBotSquad();
     const int side = bot->getSide();
     static_cast<IBFCommander*>(CommonSingletonServer::m_iBFCommander)->giveMoveOrder(position, squad->getSquadId(), side, 0);
@@ -289,6 +300,8 @@ void CommanderInterface::giveMoveOrder(const Vec3& position, Bot* bot)
 // here, unlike the squad overloads; the squad is read first.
 void CommanderInterface::giveDefendOrder(const Vec3& position, Bot* bot)
 {
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::logLine("bot %d: AI commander orders defend to %.0f %.0f", bot->getBotId(), position.x, position.z);
     BotSquad* const squad = bot->getBotSquad();
     const int side = bot->getSide();
     static_cast<IBFCommander*>(CommonSingletonServer::m_iBFCommander)->giveDefendOrder(position, squad->getSquadId(), side, 0);
@@ -850,6 +863,9 @@ const std::map<int, std::pair<int, int> >& SAI::getDeadBots() const
 // squads and restarts the commander timers: +0x68/+0x70/+0x78 = now + 60, +0x80 = now + 10.
 void SAI::setPlayerIsCommander(bool isCommander)
 {
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    if (isCommander != m_flag1D1)
+        aixcmd::logLine("side %d: commander becomes %s", m_side, isCommander ? "human" : "AI");
     if (!isCommander && m_flag1D1)
     {
         SquadManager::m_instance->unAssignSquads(m_side);
@@ -885,6 +901,8 @@ bool SAI::isPlayerCommander()
 // last call left); the courier passes it on and the engine ignores it. This build answers false.
 bool SAI::playerRequestsArtillery(int playerId, Vec3 position)
 {
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::logLine("side %d: player %d asks the %s commander for artillery at %.0f %.0f", m_side, playerId, m_flag1D1 ? "human" : "AI", position.x, position.z);
     if (m_flag1D1)
         return false;
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
@@ -925,6 +943,8 @@ bool SAI::playerRequestsArtillery(int playerId, Vec3 position)
 // [CHOSEN, not recovered] no shipped return value; see playerRequestsArtillery.
 bool SAI::playerRequestsUav(int playerId, Vec3 position)
 {
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::logLine("side %d: player %d asks the %s commander for a UAV at %.0f %.0f", m_side, playerId, m_flag1D1 ? "human" : "AI", position.x, position.z);
     if (m_flag1D1)
         return false;
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
@@ -951,6 +971,8 @@ bool SAI::playerRequestsUav(int playerId, Vec3 position)
 // denial type 0. [CHOSEN, not recovered] no shipped return value; see playerRequestsArtillery.
 bool SAI::playerRequestsSupply(int playerId, Vec3 position)
 {
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::logLine("side %d: player %d asks the %s commander for supplies at %.0f %.0f", m_side, playerId, m_flag1D1 ? "human" : "AI", position.x, position.z);
     if (m_flag1D1)
         return false;
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
@@ -977,6 +999,8 @@ bool SAI::playerRequestsSupply(int playerId, Vec3 position)
 // and denial type 4. [CHOSEN, not recovered] no shipped return value; see playerRequestsArtillery.
 bool SAI::playerRequestsVehicleDrop(int playerId, Vec3 position)
 {
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::logLine("side %d: player %d asks the %s commander for a vehicle drop at %.0f %.0f", m_side, playerId, m_flag1D1 ? "human" : "AI", position.x, position.z);
     if (m_flag1D1)
         return false;
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
@@ -1093,6 +1117,7 @@ void SAI::checkCommanderUseArtillery()
             if (!squads->friendliesCloseTo(target, safe, m_side))
             {
                 m_time68 = now + 60.0f;
+                aixcmd::logLine("side %d: AI commander fires artillery at %.0f %.0f (flag being taken)", m_side, position.x, position.y); // [CHOSEN, not recovered] AIX
                 commander->fireArtillery(m_side, -1, position);
                 squads->incomingArtillery(target, m_side);
                 return;
@@ -1107,6 +1132,7 @@ void SAI::checkCommanderUseArtillery()
     target.y = terrain->getTerrainAltitude(position.x, position.y);
     target.z = position.y;
     m_time68 = now + 60.0f;
+    aixcmd::logLine("side %d: AI commander fires artillery at %.0f %.0f (camping players)", m_side, position.x, position.y); // [CHOSEN, not recovered] AIX
     commander->fireArtillery(m_side, -1, position);
     squads->incomingArtillery(target, m_side);
 }
@@ -1973,6 +1999,8 @@ void SAI::changeStrategy(std::vector<StrategyContainer>::iterator& it)
     if (m_activeStrategy == &*it)
         return;
     m_activeStrategy = &*it;
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::logLine("side %d: AI commander strategy %s", m_side, it->strategy ? it->strategy->getName().c_str() : "?");
     const std::vector<AIStrategicObject*>& objects =
         AIStrategicObjectManager::getInstance()->getStrategicObjects();
     std::set<int>::iterator unit;

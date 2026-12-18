@@ -2,6 +2,7 @@
 // [RETIRE-WHEN: aidll-02-skeleton] Complete and validate the remaining SquadManager operations.
 
 #include "SquadManager.h"
+#include "../AIUtils/AixCommandLog.h" // [CHOSEN, not recovered] AIX: Commander.log
 #include "../AIUtils/SquadTickArithmetic.h"
 #include "../AIKnowledge/IPIArmament.h"
 #include "../AIKnowledge/WeaponInfo.h"
@@ -70,6 +71,8 @@ SquadManager* SquadManager::m_instance = 0;
 // index or null guard exists. The size-minus-one comparison is unsigned, including underflow.
 void SquadManager::update(double time)
 {
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::snapshot(m_Squads);
     updateArtilleryStatus(time);
     updateCommanderMessages();
     m_sideCursor = m_sideCursor == 0;
@@ -440,6 +443,10 @@ void SquadManager::setSquadReceivedOrder(BotSquad::OrderType type, int playerId,
         engine->getCommanderOrder(side, squad->getSquadId() + 1, position, 0);
     else
         engine->getSquadOrder(side, squad->getSquadId() + 1, position, 0);
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::squadLine(squad, "receives %s from the %s at %.0f %.0f (status %d)", aixcmd::orderName(type),
+                      commander ? (aixcmd::humanCommands(side) ? "human commander" : "AI commander") : "squad leader",
+                      position.x, position.z, squad->getMissionStatus());
     if (type == 3)
         squad->requestRepair(position);
     else
@@ -460,6 +467,8 @@ void SquadManager::repeatOrder(int side, int squadId)
     const SquadCoordinator::MissionRequest request = squad->getMissionRequest();
     if (!request.m_commander)
         return;
+    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
+    aixcmd::squadLine(squad, "AI commander repeats %s to %.0f %.0f", aixcmd::orderName(request.m_type), request.m_position.x, request.m_position.z);
     if (request.m_type == 0)
     {
         sai->getCommanderInterface()->giveAttackOrder(request.m_position, squad);
