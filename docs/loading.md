@@ -54,6 +54,14 @@ opening them one by one.
   in a dedicated server, and loads as before. A retail `BF2Audio.dll` answers no names and loads as
   before.
 
+## Sound rework
+
+The sound rework gives the heavy sounds a low end, and explosions a low layer, when their files load
+([Sound rework](retail-fixes.md#sound-rework-aix-build-featsound-impact)). `SoundFile::load` has three steps for it: `read` and `finish` belong to
+the main thread, and `shape` computes on the PCM of its own file. `BfSoundEngine::loadAllFiles` takes the
+files 128 at a time and shares their `shape` out between at most eight threads, its own included. OpenAL
+gets the same samples, in the same order, as from one thread.
+
 ## Compiled effects
 
 Compiled effects are cached per mod, and follow the shader files and the video settings:

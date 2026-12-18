@@ -85,7 +85,7 @@ SoundFile::SoundFile(const std::string& name)
       m_type(0), m_numSamples(0), m_blockAlign(0), m_loopStart(0), m_loopEnd(-1), m_loadedBytes(0),
       m_bufferIntro(0), m_bufferLoop(0), m_bufferOutro(0), m_qualityMask(0), m_flags2(0),
       m_category(soundmix::classify(name)), m_roles(0), m_plainNoted(false), m_loopUser(false), m_bufferSub(0),
-      m_pcmDecoder(0), m_pcmWhole(false), m_pcmUsed(0)
+      m_subRate(0), m_pcmDecoder(0), m_pcmWhole(false), m_pcmUsed(0)
 {
     m_format.formatTag = 0; m_format.data = 0; m_format.dataBytes = 0; m_format.samplesPerSecond = 0;
     m_format.bitsPerSample = 0; m_format.channels = 0; m_format.numSamples = 0; m_format.blockAlign = 0;
@@ -169,20 +169,32 @@ void SoundFile::destroyMemoryFile(OggVorbis_File* vf)
 bool SoundFile::load(int sampleRate, int bits)
 {
     (void) sampleRate; (void) bits;
+    bool result = false;
+    if (!read(&result))
+        return result;
+    shape();
+    return finish();
+}
+
+bool SoundFile::read(bool* result)
+{
+    *result = false;
     if (!g_soundEngineInstance->isInitialized())
         return false;
     const int quality = g_soundEngineInstance->getQualityLevel();
     if (!((1u << quality) & m_qualityMask))
     {
         m_failCount = 0;
-        return quality != 0;
+        *result = quality != 0;
+        return false;
     }
     const bool unused = g_soundProperties->get(SoundProperties::SoundfileUseUsageRefcount) <= 0.0f
                       ? m_refCount <= 1 : m_usageCount <= 0;
     if (unused || m_loaded)
     {
         m_failCount = 0;
-        return !unused;
+        *result = !unused;
+        return false;
     }
     int loopStart = 0;
     int loopEnd   = 0;
@@ -204,7 +216,8 @@ bool SoundFile::load(int sampleRate, int bits)
                 ++m_failCount;
             }
         }
-        return ok;
+        *result = ok;
+        return false;
     }
     m_blockAlign = m_format.blockAlign;
     m_numSamples = m_format.numSamples;
@@ -224,8 +237,13 @@ bool SoundFile::load(int sampleRate, int bits)
                             kFile, 353);
         return false;
     }
+    return true;
+}
+
+bool SoundFile::finish()
+{
     ++g_loadedFileCount;
-    ok = upload();
+    const bool ok = upload();
     if (ok)
         m_loaded = true;
     m_failCount = 0;
@@ -382,15 +400,11 @@ bool SoundFile::loadOgg(int* loopStart, int* loopEnd)
     return ok;
 }
 
-// A streaming file has nothing to upload. Otherwise the loop block always gets
-// a buffer; the intro and outro blocks get theirs unless the quality level is LOW and the file has
-// an intro, in which case only a file whose loop runs to the end keeps them (the intro/outro of a
-// three-block file are dropped at low quality). The PCM is freed once OpenAL has it.
-bool SoundFile::upload()
+void SoundFile::shape()
 {
     if (m_type == 2)
     {
-        // [CHOSEN, not recovered] The low layer of a streamed explosion: decode its first second once.
+        // The low layer of a streamed explosion: decode its first second once.
         if (plays(soundmix::Explosion) && soundmix::bass(soundmix::Explosion) > 0.0f)
         {
             MemoryFile* mem = createMemoryFile();
@@ -415,6 +429,46 @@ bool SoundFile::upload()
             }
             destroyMemoryFile(&mem->vf);
         }
+        return;
+    }
+    // The low end of the heavy categories. A recording made to be heard from far away keeps its own, as
+    // for the explosions' low layer (buildSubLayer).
+    const int   bpf  = m_blockAlign;
+    const int   rate = m_format.samplesPerSecond;
+    char* const data = m_format.data;
+    if (bpf != 2 && bpf != 4)
+        return;
+    float bass = 0.0f;
+    std::string lower = m_name;
+    for (std::string::size_type i = 0; i < lower.size(); ++i)
+        lower[i] = (char) std::tolower((unsigned char) lower[i]);
+    const bool distant = soundmix::has(lower, "distant") || soundmix::has(lower, "_far");
+    for (int c = 0; c < soundmix::CategoryCount && !distant; ++c)
+        if (c != soundmix::Explosion && plays(c) && soundmix::bass(c) > bass)
+            bass = soundmix::bass(c);
+    if (bass > 0.0f)
+    {
+        const int  loopEnd = bpf * m_loopEnd;
+        const bool whole   = m_loopStart == 0 && m_loopUser;
+        const int  first   = whole ? m_loopEnd : m_format.dataBytes / bpf;
+        soundmix::addBass(reinterpret_cast<short*>(data), first, bpf / 2, rate, bass, whole);
+        if (whole && loopEnd < m_format.dataBytes)
+            soundmix::addBass(reinterpret_cast<short*>(data + loopEnd), (m_format.dataBytes - loopEnd) / bpf,
+                              bpf / 2, rate, bass, false);
+    }
+    if (plays(soundmix::Explosion) && soundmix::bass(soundmix::Explosion) > 0.0f)
+        buildSubLayer(reinterpret_cast<const short*>(data), m_format.numSamples);
+}
+
+// A streaming file has nothing to upload. Otherwise the loop block always gets
+// a buffer; the intro and outro blocks get theirs unless the quality level is LOW and the file has
+// an intro, in which case only a file whose loop runs to the end keeps them (the intro/outro of a
+// three-block file are dropped at low quality). The PCM is freed once OpenAL has it.
+bool SoundFile::upload()
+{
+    if (m_type == 2)
+    {
+        uploadSubLayer();
         return true;
     }
     const int   rate     = m_format.samplesPerSecond;
@@ -439,25 +493,6 @@ bool SoundFile::upload()
             genBuffersAutomatic(1, &m_bufferOutro);
             ++g_alBufferCount;
         }
-    }
-    // [CHOSEN, not recovered] Sound rework: the low end of the heavy categories. A recording made to
-    // be heard from far away keeps its own, as for the explosions' low layer (buildSubLayer).
-    float bass = 0.0f;
-    std::string lower = m_name;
-    for (std::string::size_type i = 0; i < lower.size(); ++i)
-        lower[i] = (char) std::tolower((unsigned char) lower[i]);
-    const bool distant = soundmix::has(lower, "distant") || soundmix::has(lower, "_far");
-    for (int c = 0; c < soundmix::CategoryCount && !distant; ++c)
-        if (c != soundmix::Explosion && plays(c) && soundmix::bass(c) > bass)
-            bass = soundmix::bass(c);
-    if (bass > 0.0f && (bpf == 2 || bpf == 4))
-    {
-        const bool whole = introEnd == 0 && m_loopUser;
-        const int  first = whole ? m_loopEnd : m_format.dataBytes / bpf;
-        soundmix::addBass(reinterpret_cast<short*>(data), first, bpf / 2, rate, bass, whole);
-        if (whole && loopEnd < m_format.dataBytes)
-            soundmix::addBass(reinterpret_cast<short*>(data + loopEnd), (m_format.dataBytes - loopEnd) / bpf,
-                              bpf / 2, rate, bass, false);
     }
     m_loadedBytes = 0;
     const ALenum format = (bpf == 2) ? AL_FORMAT_MONO16 : AL_FORMAT_STEREO16;
@@ -489,8 +524,7 @@ bool SoundFile::upload()
         && (bpf == 2 || bpf == 4))
         m_loopPcm.assign(reinterpret_cast<const short*>(data),
                          reinterpret_cast<const short*>(data) + m_loopEnd * (bpf / 2));
-    if (plays(soundmix::Explosion) && soundmix::bass(soundmix::Explosion) > 0.0f && (bpf == 2 || bpf == 4))
-        buildSubLayer(reinterpret_cast<const short*>(data), m_format.numSamples);
+    uploadSubLayer();
     renddx9abi::engineFree(m_format.data);
     m_format.data = 0;
     return true;
@@ -501,15 +535,19 @@ void SoundFile::buildSubLayer(const short* pcm, int frames)
 {
     if (m_bufferSub || frames <= 0 || soundmix::has(m_name, "distant") || soundmix::has(m_name, "_far"))
         return;
-    std::vector<short> low;
-    int rate = 0;
-    soundmix::buildSub(pcm, frames, m_format.channels, m_format.samplesPerSecond, low, rate);
-    if (low.empty())
+    soundmix::buildSub(pcm, frames, m_format.channels, m_format.samplesPerSecond, m_subPcm, m_subRate);
+}
+
+void SoundFile::uploadSubLayer()
+{
+    if (m_subPcm.empty())
         return;
     genBuffersAutomatic(1, &m_bufferSub);
     ++g_alBufferCount;
-    al_BufferData(m_bufferSub, AL_FORMAT_MONO16, &low[0], (ALsizei) (low.size() * sizeof(short)), rate);
+    al_BufferData(m_bufferSub, AL_FORMAT_MONO16, &m_subPcm[0], (ALsizei) (m_subPcm.size() * sizeof(short)),
+                  m_subRate);
     checkOpenALError(m_name.c_str());
+    std::vector<short>().swap(m_subPcm);
 }
 
 // [CHOSEN, not recovered] docs/retail-fixes.md: streamed recordings are decoded once.

@@ -24,6 +24,7 @@
 #include "../../Platform/X87Compat.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cfloat>
 #include <cmath>
@@ -31,6 +32,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <system_error>
+#include <thread>
 
 namespace dice {
 namespace hfe {
@@ -1029,6 +1032,34 @@ void BfSoundEngine::updateVoiceLimit(int voices)
     g_maxSources = limit;
 }
 
+namespace {
+// [CHOSEN, not recovered] Runs SoundFile::shape on every file and returns when all are done.
+void shapeFiles(const std::vector<SoundFile*>& files)
+{
+    std::atomic<unsigned int> next(0);
+    const auto work = [&files, &next]
+    {
+        for (unsigned int i = next++; i < files.size(); i = next++)
+            files[i]->shape();
+    };
+    const std::size_t wanted = std::min<std::size_t>(
+        files.size(), std::min<unsigned int>(std::thread::hardware_concurrency(), 8u));
+    std::vector<std::thread> threads;
+    try
+    {
+        while (threads.size() + 1 < wanted)                                 // this thread works too
+            threads.push_back(std::thread(work));
+    }
+    catch (const std::system_error&)
+    {
+        // No thread left: the others, this one included, do the rest.
+    }
+    work();
+    for (unsigned int i = 0; i < threads.size(); ++i)
+        threads[i].join();
+}
+}
+
 // Interactive mode loads nothing here - files load on use.
 // BF2Audio.dll 0x10006DC0.
 void BfSoundEngine::loadAllFiles()
@@ -1036,8 +1067,21 @@ void BfSoundEngine::loadAllFiles()
     if (getInteractiveMode())
         return;
     std::sort(m_soundFiles.begin(), m_soundFiles.end(), soundFileNameLess);
+    // [CHOSEN, not recovered] docs/loading.md: load(), with the sound rework's computations shared out
+    // between threads, a group of files at a time.
+    std::vector<SoundFile*> group;
     for (unsigned int i = 0; i < m_soundFiles.size(); ++i)
-        m_soundFiles[i]->load(m_sampleRate, m_bits);
+    {
+        bool result;
+        if (m_soundFiles[i]->read(&result))
+            group.push_back(m_soundFiles[i]);
+        if (group.size() < 128 && i + 1 < m_soundFiles.size())
+            continue;
+        shapeFiles(group);
+        for (unsigned int n = 0; n < group.size(); ++n)
+            group[n]->finish();
+        group.clear();
+    }
 }
 
 // BF2Audio.dll 0x10005840.

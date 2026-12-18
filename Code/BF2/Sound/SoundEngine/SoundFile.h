@@ -81,8 +81,17 @@ public:
     ALuint       m_bufferOutro;     // +0x84
     unsigned int m_qualityMask;     // +0x88 bit q: quality level q wants this file
     unsigned char m_flags2;         // +0x8A bit 0: never below 22 kHz (the template had flags)
+    // [CHOSEN, not recovered] load() in three steps, for loadAllFiles (docs/loading.md). read() and
+    // finish() are for the main thread. shape() is the sound rework's work on the PCM; it touches this
+    // file alone, so that any thread can do it.
+    // read() answers whether the other two have to follow; if not, `result` is load()'s answer.
+    bool read(bool* result);
+    void shape();
+    bool finish();
+
     // [CHOSEN, not recovered] Sound rework (docs/retail-fixes.md), behind the recovered layout.
-    void buildSubLayer(const short* pcm, int frames);
+    void buildSubLayer(const short* pcm, int frames);   // into m_subPcm
+    void uploadSubLayer();                              // m_subPcm into m_bufferSub
     int                m_category;  // SoundCategory.h, from the path
     unsigned int       m_roles;     // categories of the templates that use it, one bit each
     bool               plays(int category) const
@@ -91,6 +100,8 @@ public:
     bool               m_loopUser;  // a looping template uses this file: keep short loop blocks
     std::vector<short> m_loopPcm;   // the loop block, for the per-shot variation
     ALuint             m_bufferSub; // the generated low layer of an explosion
+    std::vector<short> m_subPcm;    // that layer, between shape() and upload()
+    int                m_subRate;
 
     // [CHOSEN, not recovered] docs/retail-fixes.md, "streamed recordings are decoded once": the part
     // of a streamed file that some voice has reached already, shared by all of them.
