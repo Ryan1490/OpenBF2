@@ -302,11 +302,13 @@ bool sayChecked(world::IPlayer* bot, const std::string& message, world::IPlayer*
     { why = inZone >= g_settings.zoneCount ? "zone full" : "map rate"; return false; }
 
     // The bot's own spam counter is left alone: these pauses replace it.
+    // radioMessageFromPlayer, as the AI's own radio: it relays a bot under its own id, where
+    // radioMessage relays it as the server (-1), which the relay reads as the local human player.
+    const unsigned int botId = static_cast<unsigned int>(bot->getId());
     const bool sent = target
-        ? game->radioMessage(TCPlayer, message, bot, static_cast<unsigned int>(target->getId()),
-                             false, true)
-        : game->radioMessage(TCLocalTeam, message, bot, static_cast<unsigned int>(bot->getId()),
-                             false, true);
+        ? game->radioMessageFromPlayer(TCPlayer, message, botId,
+                                       static_cast<unsigned int>(target->getId()), false, true)
+        : game->radioMessageFromPlayer(TCLocalTeam, message, botId, botId, false, true);
     if (!sent)
     { why = "radioMessage refused"; return false; }
 
