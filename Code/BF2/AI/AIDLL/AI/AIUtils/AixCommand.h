@@ -113,7 +113,8 @@ inline unsigned int targetInformation(world::IObject* object, int side)
 {
     if (!object)
         return 0;
-    IAIObject* const aiObject = static_cast<IAIObject*>(object->queryInterface(IID_IAIObject));
+    // The engine's own idiom (AIObjectPrimaryReal): the AI object is the world object's AI component.
+    IAIObject* const aiObject = static_cast<IAIObject*>(object->getAIComponent());
     if (!aiObject)
         return 0;
     unsigned int handle = aiObject->getInformation(side);
@@ -135,6 +136,8 @@ inline bool noteOrderTarget(SquadCoordinator* squad, int side, OrderAction actio
     if (!commander && leader && leader->isBot())
         return false;
     SquadState& state = squadStates()[squadKey(squad)];
+    const unsigned int previous = state.targetInfo;
+    const OrderAction previousAction = state.targetAction;
     state.targetInfo = targetInformation(object, side);
     if (!state.targetInfo)
         return false;
@@ -142,9 +145,13 @@ inline bool noteOrderTarget(SquadCoordinator* squad, int side, OrderAction actio
     // An attack on a vehicle or an object is an order to destroy it.
     state.targetAction = action == ActionAttack ? ActionDestroy : action;
     position = known->getPosition();
-    state.goal = position;
-    state.followedAt = now();
-    squadLine(squad, "order on an object (%s) at %.0f %.0f", actionName(state.targetAction), position.x, position.z);
+    // The same order reaches every member: the first one logs it.
+    if (previous != state.targetInfo || previousAction != state.targetAction)
+    {
+        state.goal = position;
+        state.followedAt = now();
+        squadLine(squad, "order on an object (%s) at %.0f %.0f", actionName(state.targetAction), position.x, position.z);
+    }
     return true;
 }
 
@@ -347,6 +354,7 @@ inline void commanderTargets(std::vector<SquadCoordinator*>* squadsBySide)
             const bool engineer = squad->hasMemberWithKit(static_cast<KitType>(KitEngineer));
             Information* bestEnemy = 0;
             Information* bestFriend = 0;
+            unsigned int bestFriendHandle = 0;
             float enemyDistance = 250.0f;
             float friendDistance = 200.0f;
             for (unsigned int h = 0; h < handles.size(); ++h)
@@ -369,6 +377,7 @@ inline void commanderTargets(std::vector<SquadCoordinator*>* squadsBySide)
                 {
                     friendDistance = distance;
                     bestFriend = info;
+                    bestFriendHandle = handles[h];
                 }
             }
             if (bestEnemy)
@@ -384,7 +393,7 @@ inline void commanderTargets(std::vector<SquadCoordinator*>* squadsBySide)
                 squadLine(squad, "AI commander: repair the %s %.0f m away", "friendly object", friendDistance);
                 Vec3 position = bestFriend->getPosition();
                 SquadState& state = squadStates()[squadKey(squad)];
-                state.targetInfo = bestFriend->getAIObject()->getInformation(side);
+                state.targetInfo = bestFriendHandle;
                 state.targetAction = ActionRepair;
                 state.goal = position;
                 state.followedAt = t;

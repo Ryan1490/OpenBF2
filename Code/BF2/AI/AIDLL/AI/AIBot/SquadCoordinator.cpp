@@ -1005,8 +1005,10 @@ void SquadCoordinator::requestMission(BotSquad::OrderType type, const Vec3& posi
         m_formation->leaveSquadLeader();
         return;
     }
-    if ((!IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander() && isSquadCloseToNonOwnedTarget())
-        || m_missionStatus != 0)
+    // [CHOSEN, not recovered] AIX: an order on an object (AixCommand.h) replaces the squad's mission.
+    if (!aixcmd::keepsOwnGoal(this)
+        && ((!IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander() && isSquadCloseToNonOwnedTarget())
+            || m_missionStatus != 0))
     {
         if (!IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander())
         {
