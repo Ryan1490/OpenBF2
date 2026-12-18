@@ -165,6 +165,8 @@ private:
     float m_vehicleEngineHealth, m_vehicleRotationHealth, m_vehicleElevationHealth;
     int m_vehicleEngineState, m_vehicleRotationState, m_vehicleElevationState;
     bool m_vehicleFunctionalDamage;
+    enum { VehiclePartCount = 8 };
+    bool m_vehiclePartBroken[VehiclePartCount];      // in the order of the model's addPart lines
     static char s_emptyString; // PE A1DF82, BSS zero byte, address sentinel
     static wchar_t s_emptyWideString; // PE A1DF80, BSS zero word
 };

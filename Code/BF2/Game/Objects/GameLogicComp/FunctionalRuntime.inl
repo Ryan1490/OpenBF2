@@ -130,6 +130,10 @@ int stage(IObject* object,int system) {
     for (int s:r->stages) if (s>worst) worst=s;
     return worst;
 }
+bool partDown(IObject* object,int index) {
+    const Runtime* r=lookup(object);
+    return r && index>=0 && static_cast<std::size_t>(index)<r->parts.size() && r->parts[index].broken;
+}
 bool partsNeedRepair(IObject* object) {
     const Runtime* r=lookup(object);
     return r && r->anyBroken();

@@ -314,6 +314,7 @@ float factor(IObject*,int);
 void failedAttempt(IObject*,int);
 float health(IObject*,int);
 int stage(IObject*,int);
+bool partDown(IObject*,int index);               // index: order of the addPart lines, from 0
 inline float drive(IObject* o) { return factor(o,Motor)*factor(o,Transmission); }
 
 // Weapons out of order. weaponDown only answers; refuseShot also tells the local player.

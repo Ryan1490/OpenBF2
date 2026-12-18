@@ -564,6 +564,7 @@ HudVehicleInformation::HudVehicleInformation()
         m_occupantShow[i] = false;
         for (float& component : m_occupantColors[i]) component = 0.0f;
     }
+    for (bool& broken : m_vehiclePartBroken) broken = false;
     for (float& component : m_playerHealthColor) component = 1.0f;
     for (float& component : m_vehicleArmorColor) component = 1.0f;
 }
@@ -629,6 +630,8 @@ bool HudVehicleInformation::init() // 789480; every registration result is disca
     VEHICLE_BIND(Float, "VehicleElevationHealth", &m_vehicleElevationHealth);
     VEHICLE_BIND(Int, "VehicleElevationState", &m_vehicleElevationState);
     VEHICLE_BIND(Bool, "VehicleFunctionalDamage", &m_vehicleFunctionalDamage);
+    for (int i = 0; i != VehiclePartCount; ++i)
+        VEHICLE_BIND(Bool, formatString("VehiclePart%iBroken", i + 1), &m_vehiclePartBroken[i]);
     VEHICLE_BIND(String, "PlayerHealthString", const_cast<const char**>(&m_playerHealthString));
     VEHICLE_BIND(String, "VehicleArmorString", const_cast<const char**>(&m_vehicleArmorString));
     VEHICLE_BIND(Float, "VehicleAngle", &m_vehicleAngle);
@@ -877,6 +880,7 @@ void HudVehicleInformation::reset(bool keepKilledState)
         m_vehicleElevationHealth = 0.0f;
         m_vehicleElevationState = 0;
         m_vehicleFunctionalDamage = false;
+        for (bool& broken : m_vehiclePartBroken) broken = false;
     }
     m_guiIndex = 0;
     m_field0a4 = 0;

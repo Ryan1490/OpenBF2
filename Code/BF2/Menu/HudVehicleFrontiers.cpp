@@ -388,6 +388,8 @@ void HudVehicleInformation::updateVehicleArmor(world::IObject* vehicle)
         m_vehicleElevationHealth = world::functional::health(vehicle, world::functional::Elevation);
         m_vehicleElevationState = world::functional::stage(vehicle, world::functional::Elevation);
         m_vehicleFunctionalDamage = world::functional::stage(vehicle, -1) > 0;
+        for (int i = 0; i != VehiclePartCount; ++i)
+            m_vehiclePartBroken[i] = world::functional::partDown(vehicle, i);
 
         if (m_vehicleArmorShow && vehicle->m_armorComponent)            // +0x250 / +0x3C
         {

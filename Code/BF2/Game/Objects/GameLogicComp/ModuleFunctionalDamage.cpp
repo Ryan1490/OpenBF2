@@ -12,6 +12,11 @@
 #include "../../Main/Game.h"                              // isDedicated
 #include "ArmorGLCompTemplate.h"
 #include "FunctionalLog.h"
+#if !DEDICATED
+#include "../../Main/BF2ClientSeams.h"                   // hudManager
+#include "../../../Menu/BF2HudManager.h"
+#include "../../../Menu/Bf2HudBuilder.h"
+#endif
 #include <cmath>
 #include <sstream>
 #include <string>
@@ -249,6 +254,13 @@ BF2_CONSOLE_METHOD_3(armor.partCriticalBurst, partCriticalBurst, activeArmor()!=
 BF2_CONSOLE_METHOD_1(armor.partSelfRepair, partSelfRepair, float, kTag)
 BF2_CONSOLE_METHOD_1(armor.partRepairShare, partRepairShare, float, kTag)
 BF2_CONSOLE_METHOD_1(armor.partSplashDamage, partSplashDamage, bool, kTag)
+
+#if !DEDICATED
+// Asked by the HUD files that show these states: see Bf2HudBuilder::hasVariable.
+namespace { bool hudHasVariable(std::string name) { return hudManager->getBuilder()->hasVariable(name); } }
+BF2_CONSOLE_OBJECT("hudBuilder", 2, 0)
+BF2_CONSOLE_METHOD_1_VALUE_RET_ACTIVE(hasVariable, hudHasVariable, bool, hudManager && hudManager->getBuilder(), std::string, kTag)
+#endif
 
 } // namespace world
 } // namespace hfe

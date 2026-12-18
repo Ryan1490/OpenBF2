@@ -588,6 +588,20 @@ bool Bf2HudBuilder::setCompassNodeTextureSize(int width, int height)
     return false;
 }
 
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#4. An unknown variable in a node command is a fatal error.
+// A HUD file that uses a variable of a newer engine asks first, and still loads on the others:
+//     var v_known = 0
+//     hudBuilder.hasVariable VehicleEngineState -> v_known
+//     if v_known == 1
+// An engine without this command reports it as unknown and leaves the variable alone.
+bool Bf2HudBuilder::hasVariable(std::string name)
+{
+    auto* const layer = static_cast<HudInformationLayer*>(g_hudInformationLayer);
+    return layer && (layer->getBoolByName(name) || layer->getIntByName(name)
+        || layer->getFloatByName(name) || layer->getStringByName(name)
+        || layer->getWideStringByName(name));
+}
+
 // PE79A440..79A69A. Resolve the HUD variable before checking System. The
 // lookup uses formatted C text, whereas allocation concatenates the full name.
 // BF2.exe 0x0079A440

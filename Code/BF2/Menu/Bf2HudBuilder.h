@@ -53,6 +53,7 @@ public:
     bool setTextNodeOutLine(std::string font);                            // 798760
     bool setTextNodeOutLineOffset(float x, float y);
     bool setTextNodeStringVariable(std::string variable);
+    bool hasVariable(std::string name);              // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
     bool setNodeShowVariable(std::string name);
     bool setNodeLogicShowVariable(std::string operation, std::string variable, int value);
     bool setNodeColor(float r, float g, float b, float a);
