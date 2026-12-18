@@ -31,16 +31,16 @@ states on clients. `OpenBF2Channel` carries the messages.
 
 ## Tasks
 
-- [ ] **1. Rules.** `FunctionalDamage.h`: `Part`, `PartState`, `Runtime::hit/mend/advance`,
+- [x] **1. Rules.** `FunctionalDamage.h`: `Part`, `PartState`, `Runtime::hit/mend/advance`,
   `rampUp(elapsed, delay, ramp)`. Tests first in `Code/Tests/functional_damage.cpp`: hit threshold and
   chance, burst window and expiry, self repair against mandatory repair, each switch, restart after a part failure.
-- [ ] **2. Wire format.** `FunctionalNet.h`: `State`, `encode`, `decode`, `modelHash`. Test
+- [x] **2. Wire format.** `FunctionalNet.h`: `State`, `encode`, `decode`, `modelHash`. Test
   `Code/Tests/functional_net.cpp`: round trip, every truncated or altered header refused, stage/factor consistency.
-- [ ] **3. Channel and runtime.** Port `OpenBF2Channel`; server publishes, client applies, pending
+- [x] **3. Channel and runtime.** Port `OpenBF2Channel`; server publishes, client applies, pending
   states wait for their object; full state after a hello; reset on disconnect.
-- [ ] **4. Tank.** Stop sequence, power delay and ramp, first alert, 2D interior alerts, `damageSound`,
+- [x] **4. Tank.** Stop sequence, power delay and ramp, first alert, 2D interior alerts, `damageSound`,
   Linux rotor and propeller branches, one log line per refused value.
-- [ ] **5. Critical hits.** Impact scope in both collision paths and the explosion queue; weapon refusal
+- [x] **5. Critical hits.** Impact scope in both collision paths and the explosion queue; weapon refusal
   in `GenericFireArm`; part repair through `heal`.
-- [ ] **6. Bots.** `WeaponObject::getAmmo`, partial mobility, Linux bridge.
+- [x] **6. Bots.** `WeaponObject::getAmmo`, partial mobility, Linux bridge.
 - [ ] **7. Proof.** Tests, client and dedicated builds, syntax list, documentation.

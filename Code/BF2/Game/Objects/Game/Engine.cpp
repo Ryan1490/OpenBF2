@@ -267,8 +267,9 @@ void Engine::handleUpdate(float dt, unsigned int flags)
         xRotationRatio = m_currentRotation.x / m_template->m_maxRotation.x;
 #endif
 
-    const float engineOutput=functional::drive(this);
-    if (engineOutput==0 && std::fabs(m_rotationInput.z)>.01f)
+    updatePower(dt);
+    const float engineOutput=drivePower();
+    if (functional::drive(this)==0 && std::fabs(m_rotationInput.z)>.01f)
         functional::failedAttempt(this,functional::factor(this,functional::Motor)==0?functional::Motor:functional::Transmission);
     xRotationRatio *= functional::factor(this,functional::Steering)*engineOutput;
     if ((flags & 4u) == 0 && m_soundInput > 0.0f)
@@ -561,7 +562,7 @@ void Engine::updatePhysics(float dt)
             skipPropulsion = true;
         }
 
-        const float output=functional::drive(this);
+        const float output=drivePower();
         if (!skipPropulsion && output>0)
         {
             if ((engineType & 0x20) != 0)

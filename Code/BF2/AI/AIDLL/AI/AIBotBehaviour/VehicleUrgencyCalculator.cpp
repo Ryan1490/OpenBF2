@@ -690,7 +690,10 @@ float calculateVehicleUrgency(Bot* bot, Information* vehicle, const float* stren
                                   && mobilityPhysical->isInAir();
     if (!airborneAircraft && fire+move>0.01f && (control<1 || mobility>=0)) {
         // Preserve the use of a mobile chassis when only its controls fail.
-        const float travel=mobility>=0 && mobilityTimeout==0?mobility:1.f;
+        // A slower vehicle counts at once. A stopped one waits for its repair until the timeout;
+        // a negative timeout means the settings never let damage decide.
+        const bool counts=mobility>=0 && (mobilityTimeout==0 || (mobility>0 && mobilityTimeout>0));
+        const float travel=counts?mobility:1.f;
         const float weighted=(move*travel+fire*control)/(fire+move);
         if (weighted<1) urgency*=weighted>0?weighted:0.f;
     }

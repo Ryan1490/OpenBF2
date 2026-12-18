@@ -20,6 +20,7 @@
 #include "../Objects/Game/TriggerManager.h"
 #include "../Objects/Game/DestroyableWindowsBundle.h"
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
+#include "../Objects/GameLogicComp/FunctionalDamage.h"   // [CHOSEN, not recovered]
 #include "../Objects/Projectiles/GenericProjectile.h"
 #include "../Objects/Fx/PersistentExplosionEffectManager.h"
 #include "../Python/PythonHost.h"
@@ -997,6 +998,7 @@ void GameLogicExplosion::serverUpdateExplosionDamage()
         delta.y = here.y - position.y;
         delta.z = here.z - position.z;
 
+        const functional::Strike strike(target, 0, -1);   // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
         gameLogic->giveDamage(target,                                                // IGameLogic +0xE4
                               m_explosionDamage[buffer][i],
                               m_explosionPlayer[buffer][i].get(),

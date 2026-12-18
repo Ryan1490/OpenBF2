@@ -96,6 +96,13 @@ protected:
     /* 0x204 */ int   m_dword204;
     /* 0x208 */ bool  m_byte208;
     /* 0x20C */ float m_runningTimer;
+    float m_powerTime = 0.0f;                 // [CHOSEN, not recovered] #4: seconds since the engine (re)started
+
+public:
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Share of the engine force left by damage and by the
+    // rise after a start; 1 without any setting. updatePower runs once per simulation step.
+    void updatePower(float dt);
+    float drivePower() const;
 };
 
 } // namespace world

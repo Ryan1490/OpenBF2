@@ -181,12 +181,18 @@ void EngineSound::setIsRunning(bool running, bool forceStop, bool notLocal)
 
 // [CHOSEN, not recovered] #4. Stop/start once per transition. The driver's
 // engine request is retained separately, so a vacant tank never restarts itself.
+// A failure plays the same stop sequence as a driver leaving; only destruction cuts (message 24).
 void EngineSound::syncMotor(bool stalled,bool requested)
 {
     if (m_motorOff==stalled) return;
     m_motorOff=stalled;
     m_preserveTrack=true;
-    if (stalled || requested) setIsRunning(!stalled,true,m_notLocal);
+    if (stalled) setIsRunning(false,false,m_notLocal);
+    else if (requested) {
+        // A stop still ringing would make the start below return at once.
+        setIsRunning(false,true,m_notLocal);
+        setIsRunning(true,true,m_notLocal);
+    }
     m_preserveTrack=false;
 }
 

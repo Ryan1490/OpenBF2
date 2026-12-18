@@ -669,6 +669,8 @@ cl %FLAGS% "%~dp0..\BF2\Game\GameLogic\ScoreSystem\ModuleScoreSystem.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\GameLogicComp\ModuleGameLogicComp.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\GameLogicComp\ModuleFunctionalDamage.cpp"
+if errorlevel 1 set /a RC+=1
 if errorlevel 1 set /a RC+=1
 
 @rem The Windows half of the filesystem pair - the FIRST class recovered from the PE rather than the

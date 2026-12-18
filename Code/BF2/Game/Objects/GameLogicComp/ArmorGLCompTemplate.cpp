@@ -81,7 +81,7 @@ ArmorGLCompTemplate::ArmorGLCompTemplate()
 // Null values are allowed; member containers tear down afterward.
 ArmorGLCompTemplate::~ArmorGLCompTemplate()
 {
-    functional::db().models.erase(this);
+    functional::forgetModel(this);
     regen::registry().models.erase(this); // [CHOSEN, not recovered] Ryan1490/OpenBF2#2
     for (std::map<int, DamageEffects*>::iterator it = m_damageEffects.begin();
          it != m_damageEffects.end(); ++it)

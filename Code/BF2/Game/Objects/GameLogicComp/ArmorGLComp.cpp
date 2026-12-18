@@ -1292,6 +1292,7 @@ void ArmorGLComp::damage(float amount, IPlayer* perpetrator)
     }
 
     _setHitPoints(m_hitPoints - amount);
+    functional::struck(m_object, hitPoints - m_hitPoints);   // [CHOSEN, not recovered] #4: critical hits
     m_healAccumulated = 0;
     bool spectacular = false;
     if (perpetrator)
@@ -2271,6 +2272,7 @@ void ArmorGLComp::heal(float amount)
         m_damageFromPlayers.clear();                                     // +0x220
         m_healAccumulated = 0.0f;
     }
+    functional::mendParts(m_object, amount / 100.0f);   // [CHOSEN, not recovered] #4: a part, even at full health
     _setHitPoints(hp + m_hitPoints);
 }
 

@@ -1,46 +1,135 @@
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
 #include "../BF2/Game/Objects/GameLogicComp/FunctionalDamage.h"
-#include <cassert>
 #include <cstdio>
+#include <cmath>
+#include <string>
 using namespace dice::hfe::world::functional;
+static int failures=0;
+#define CHECK(x) do { if (!(x)) { std::printf("line %d: %s\n",__LINE__,#x);++failures; } } while(0)
 int main(){
     Profile p; Runtime r;
     auto& e=p.rules[Motor]; e.active=true;
-    assert(!e.thresholds(.4f,.6f,0));
-    assert(!e.thresholds(1,.5f,-1));
-    assert(e.thresholds(.75f,.4f,.1f));
+    CHECK(!e.thresholds(.4f,.6f,0));
+    CHECK(!e.thresholds(1,.5f,-1));
+    CHECK(e.thresholds(.75f,.4f,.1f));
     r.advance(p,.5f,0,false);
-    assert(r.stages[Motor]==1 && r.factor[Motor]>.65f && r.factor[Elevation]==1);
+    CHECK(r.stages[Motor]==1 && r.factor[Motor]>.65f && r.factor[Elevation]==1);
     p.margin=.02f;
-    r.advance(p,.08f,2,false);assert(r.factor[Motor]==0 && r.disabledTime==2);
-    r.advance(p,.11f,1,false);assert(r.stages[Motor]==3);
-    r.advance(p,.14f,1,false);assert(r.stages[Motor]==2 && !r.disabledTime);
-    r.advance(p,1,1,false);assert(r.factor[Motor]==1);
+    r.advance(p,.08f,2,false);CHECK(r.factor[Motor]==0 && r.disabledTime==2);
+    r.advance(p,.11f,1,false);CHECK(r.stages[Motor]==3);
+    r.advance(p,.14f,1,false);CHECK(r.stages[Motor]==2 && !r.disabledTime);
+    r.advance(p,1,1,false);CHECK(r.factor[Motor]==1);
     p.independent=true;e.sensitivity=2;
-    r.advance(p,.5f,1,false);assert(r.hp[Motor]==0);
-    r.advance(p,.6f,1,true);assert(r.hp[Motor]==0);
-    r.advance(p,.9f,1,false);assert(r.hp[Motor]>.29f);
+    r.advance(p,.5f,1,false);CHECK(r.hp[Motor]==0);
+    r.advance(p,.6f,1,true);CHECK(r.hp[Motor]==0);
+    r.advance(p,.9f,1,false);CHECK(r.hp[Motor]>.29f);
     p.automatic=true;p.delay=5;
-    r.advance(p,.9f,3,false);assert(r.hp[Motor]>.35f);
+    r.advance(p,.9f,3,false);CHECK(r.hp[Motor]>.35f);
     p.automatic=false;p.independent=false;e.cycle=60;e.cut=10;
     r.advance(p,.2f,1,false,3);
-    assert(r.stages[Motor]==2 && r.factor[Motor]==0 && r.disabledTime==0);
+    CHECK(r.stages[Motor]==2 && r.factor[Motor]==0 && r.disabledTime==0);
     r.advance(p,.2f,1,false,15);
-    assert(r.factor[Motor]>0 && r.disabledTime==0);
+    CHECK(r.factor[Motor]>0 && r.disabledTime==0);
     // A real stall requires sustained recovery. Intermittent loss never latches.
     e.cycle=e.cut=0;p.restartHealth=.3f;p.restartDelay=2;
-    r.advance(p,.08f,0,false);assert(r.stages[Motor]==3);
-    r.advance(p,.29f,5,false);assert(r.factor[Motor]==0);
-    r.advance(p,.30f,1,false);assert(r.stages[Motor]==3);
+    r.advance(p,.08f,0,false);CHECK(r.stages[Motor]==3);
+    r.advance(p,.29f,5,false);CHECK(r.factor[Motor]==0);
+    r.advance(p,.30f,1,false);CHECK(r.stages[Motor]==3);
     r.advance(p,.29f,0,false);
-    r.advance(p,.31f,1.5f,false);assert(r.factor[Motor]==0);
-    r.advance(p,.31f,.5f,false);assert(r.stages[Motor]==2 && r.factor[Motor]>0 && r.disabledTime==0);
-    r.advance(p,.08f,0,false);r.advance(p,1,1,false);assert(r.factor[Motor]==0);
-    r.advance(p,1,1,false);assert(r.factor[Motor]==1);
+    r.advance(p,.31f,1.5f,false);CHECK(r.factor[Motor]==0);
+    r.advance(p,.31f,.5f,false);CHECK(r.stages[Motor]==2 && r.factor[Motor]>0 && r.disabledTime==0);
+    r.advance(p,.08f,0,false);r.advance(p,1,1,false);CHECK(r.factor[Motor]==0);
+    r.advance(p,1,1,false);CHECK(r.factor[Motor]==1);
     p.restartHealth=0;p.restartDelay=0;
-    r.advance(p,.07f,0,false);r.advance(p,.15f,0,false);assert(r.stages[Motor]==2);
-    assert(trackLevel(0,0,.06f)==0 && trackLevel(0.01f,0,.06f)==0);
-    assert(trackLevel(3,4,.06f)==trackLevel(-3,-4,.06f));
-    assert(trackLevel(20,0,.06f)==1 && trackLevel(3,4,.06f)>.29f);
-    std::puts("Functional damage OK: restart, tracks, thresholds, interpolation, hysteresis, timeout, repair, independent health");
+    r.advance(p,.07f,0,false);r.advance(p,.15f,0,false);CHECK(r.stages[Motor]==2);
+    CHECK(trackLevel(0,0,.06f)==0 && trackLevel(0.01f,0,.06f)==0);
+    CHECK(trackLevel(3,4,.06f)==trackLevel(-3,-4,.06f));
+    CHECK(trackLevel(20,0,.06f)==1 && trackLevel(3,4,.06f)>.29f);
+    // ---- Critical hits (parts). Every draw is fixed, so nothing here depends on luck.
+    auto yes=[]{return 0.f;}; auto no=[]{return .99f;};
+    auto any=[](const Part&){return true;}; auto none=[](const Part&){return false;};
+    {
+        Profile q;
+        CHECK(!q.addPart("") && !q.addPart("Engine") && q.part==-1);
+        CHECK(q.addPart("Canon") && q.part==0);
+        q.parts[0].hitDamage=100;q.parts[0].hitChance=.2f;q.parts[0].weapons.push_back("Barrel");
+        CHECK(q.addPart("Moteur") && q.part==1);
+        q.parts[1].hitDamage=50;q.parts[1].hitChance=.5f;q.parts[1].systems=1u<<Motor;q.parts[1].selfRepair=20;
+        CHECK(q.source("Engine")==Motor && q.source("canon")==Count && q.source("moteur")==Count+1 && q.source("x")==-1);
+        Runtime v;v.advance(q,1,0,false);
+        CHECK(!v.hit(q,99,false,0,[](const Part& a){return a.name=="Canon";},yes));   // below the least damage
+        CHECK(!v.hit(q,500,false,0,any,no));                                          // the draw fails
+        CHECK(!v.hit(q,500,false,0,none,yes));                                        // struck elsewhere
+        CHECK(!v.hit(q,500,true,0,any,yes));                                          // explosions ignored by default
+        CHECK(v.hit(q,100,false,0,any,yes)==3 && v.anyBroken());
+        CHECK(!v.hit(q,100,false,0,any,yes));                                         // already out of order
+        v.advance(q,1,0,false);
+        CHECK(v.factor[Motor]==0 && v.stages[Motor]==3 && v.factor[Rotation]==1 && v.steady(q,Motor)==0);
+        // The engine comes back alone, the gun waits for a repair.
+        v.advance(q,1,19.9f,false);CHECK(v.broken()==3);
+        v.advance(q,1,.2f,false);CHECK(v.broken()==1 && v.factor[Motor]==1 && v.steady(q,Motor)==1);
+        v.advance(q,1,1000,true);CHECK(v.broken()==1);
+        CHECK(v.mend(q,.1f) && v.broken()==1);
+        CHECK(v.mend(q,.1f) && !v.anyBroken() && !v.mend(q,.1f));
+        // Switches.
+        q.hits=false;CHECK(!v.hit(q,500,false,0,any,yes));q.hits=true;
+        q.selfRepair=false;CHECK(v.hit(q,500,false,0,any,yes)==3);
+        v.advance(q,1,1000,false);CHECK(v.broken()==3);
+        CHECK(v.mend(q,1) && !v.anyBroken());
+        q.parts[0].splash=true;CHECK(v.hit(q,500,true,0,none,yes)==1);
+        CHECK(!v.hit(q,0,false,0,any,yes) && !v.hit(q,-5,false,0,any,yes) && !v.hit(q,NAN,false,0,any,yes));
+        // A file run twice starts the part again instead of adding to it.
+        CHECK(q.addPart("canon") && q.part==0 && q.parts.size()==2 && q.parts[0].weapons.empty() && !q.parts[0].splash);
+        for (int i=2;i<MaxParts;++i) CHECK(q.addPart("p"+std::to_string(i)));
+        CHECK(!q.addPart("one too many") && q.parts.size()==MaxParts && q.part==-1);
+    }
+    {   // Total damage within a short time.
+        Profile q;q.addPart("Tourelle");
+        Part& a=q.parts[0];a.burstDamage=300;a.burstTime=3;a.burstChance=.5f;a.systems=1u<<Rotation;
+        Runtime v;
+        CHECK(!v.hit(q,100,false,0,any,yes) && !v.hit(q,100,false,2,any,yes));
+        CHECK(!v.hit(q,100,false,3.5,any,yes));              // the first one is too old
+        CHECK(v.hit(q,100,false,4,any,yes)==1);              // 2, 3.5 and 4 s
+        v.mend(q,1);
+        CHECK(!v.hit(q,299,false,10,any,yes) && !v.hit(q,1,false,10,any,no));   // one draw for the burst
+        CHECK(!v.hit(q,299,false,10,any,yes));               // then the count starts again
+        CHECK(v.hit(q,1,false,10,any,yes)==1);
+        v.mend(q,1);q.bursts=false;CHECK(!v.hit(q,1000,false,20,any,yes));q.bursts=true;
+        a.burstDamage=1.e9f;a.burstTime=MaxBurstSeconds;
+        for (int t=0;t<100000;++t) v.hit(q,1,false,t/30.,any,yes);
+        CHECK(v.parts[0].recent.size()<=MaxBurstSeconds*30+1);
+    }
+    {   // A hit stops an engine whose health is below the restart health: the repair restarts it.
+        Profile q;q.rules[Motor].active=true;q.restartHealth=.5f;q.restartDelay=2;
+        q.addPart("Moteur");q.parts[0].hitChance=1;q.parts[0].systems=1u<<Motor;q.parts[0].selfRepair=5;
+        Runtime v;v.advance(q,.3f,0,false);CHECK(v.stages[Motor]==2 && v.factor[Motor]>0);
+        v.hit(q,1,false,0,any,yes);v.advance(q,.3f,0,false);CHECK(v.stages[Motor]==3);
+        v.advance(q,.3f,5,false);CHECK(!v.anyBroken());
+        v.advance(q,.3f,1,false);CHECK(v.stages[Motor]==2 && v.factor[Motor]>0);
+        // Stopped by health, the restart health still applies.
+        v.advance(q,.05f,0,false);v.advance(q,.3f,10,false);CHECK(v.stages[Motor]==3);
+        v.advance(q,.5f,2,false);CHECK(v.stages[Motor]==1 || v.stages[Motor]==2);
+        // Health stages off: only the parts count.
+        q.staged=false;v.advance(q,.05f,0,false);v.advance(q,.05f,2,false);
+        CHECK(v.factor[Motor]==1 && v.stages[Motor]==0);
+    }
+    {   // The clients rebuild the same state.
+        Profile q;q.rules[Motor].active=q.rules[Rotation].active=true;q.addPart("Canon");q.parts[0].hitChance=1;
+        Runtime v;v.hit(q,1,false,0,any,yes);v.advance(q,.5f,0,false);
+        Runtime c;c.restore(q,v.capture());
+        CHECK(c.broken()==1 && c.stages[Motor]==v.stages[Motor] && c.factor[Motor]==v.factor[Motor] && c.factor[Rotation]==v.factor[Rotation]);
+        CHECK(c.capture().same(v.capture()));
+        Runtime fresh;CHECK(fresh.capture().neutral());
+    }
+    CHECK(rampUp(0,0,0)==1 && rampUp(0,1,0)==0 && rampUp(1,1,0)==1 && rampUp(.5f,0,2)==.25f && rampUp(2,1,2)==.5f && rampUp(9,1,2)==1);
+    CHECK(alertRank("OnDisabled")>alertRank("OnCritical") && alertRank("CriticalLoop")==-1);
+    // Alerts: a repair only says that a function is back, or that nothing is damaged any more.
+    {
+        const auto says=[](int previous,int next) { const char* e=alertEvent(previous,next);return std::string(e?e:""); };
+        CHECK(says(0,1)=="OnDamaged" && says(0,3)=="OnDisabled" && says(1,2)=="OnCritical");
+        CHECK(says(3,2)=="OnRecovered" && says(3,1)=="OnRecovered" && says(1,0)=="OnRecovered" && says(3,0)=="OnRecovered");
+        CHECK(says(2,1).empty() && says(2,2).empty());
+    }
+    if (!failures) std::puts("Functional damage OK: stages, restart, ramp, critical hits, bursts, repairs, switches, client state");
+    return failures!=0;
 }

@@ -18,6 +18,7 @@
 #include "../Objects/ObjectLayoutAccess.h"           // heal / replenishAmmo walk +0x3C / +0x28
 #include "../Objects/GameLogicComp/IArmorGLComp.h"    // heal's hit-point tests
 #include "../Objects/GameLogicComp/ArmorGLCompTemplate.h"   // getCanBeRepairedWhenWreck (+0x100)
+#include "../Objects/GameLogicComp/FunctionalDamage.h"   // [CHOSEN, not recovered]
 #include "../Objects/IWeaponObject.h"                 // reloadAmmoPercent (+0x80)
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // getPcos / getWeapons / getAmmoStatus
 #include "../../Physics/MaterialManager.h"             // getDamageMod (+0x58); getMaterialPtr (+0x24)
@@ -3460,7 +3461,8 @@ bool GameLogic::heal(world::IObject* object, float amount, world::IPlayer* playe
     if (!armorTemplate)
         return false;
     if (armor->getHitPoints() > 0.0f || armorTemplate->getCanBeRepairedWhenWreck())   // +0x3C / +0x100
-        return armor->getMaxHitPoints() > armor->getHitPoints();             // +0x84 / +0x3C
+        return armor->getMaxHitPoints() > armor->getHitPoints()              // +0x84 / +0x3C
+            || world::functional::partsNeedRepair(armor->getObject());       // [CHOSEN, not recovered] #4
     return false;
 }
 

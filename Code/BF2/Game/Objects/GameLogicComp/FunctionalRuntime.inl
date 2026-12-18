@@ -1,18 +1,32 @@
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Included in ArmorGLComp.cpp.
+// The server runs the rules and publishes each vehicle's state. A client only applies what it
+// receives, so a repeated or missed local hit can never make it disagree with the server.
 #include "FunctionalDamage.h"
 #include "FunctionalAudio.inl"
+#include "../../Common/OpenBF2Channel.h"
+#include "../../../Core/ContentError.h"
+#include "../../../IO/Network/INetworkable.h"
+#include "../../../Physics/Material.h"
+#include "../../../Physics/MaterialManager.h"
 #include <mutex>
 #include <atomic>
-namespace dice { namespace hfe { namespace world { namespace functional {
+#include <random>
+namespace dice { namespace hfe { namespace world {
+extern IBase* materialManager;   // Core/Globals.cpp
+namespace functional {
 static thread_local const void* regenerating=nullptr;
+static thread_local Strike* currentStrike=nullptr;
+
+// ---- Read by the bots, whose thread must not touch the registry.
 struct Mobility { float value,remaining,control; };
 static std::mutex aiLock;
-static std::atomic<bool> anyMobility{false};
+static std::atomic<bool> anyMobility{false},anyDown{false};
 static std::unordered_map<unsigned,Mobility> mobility;
+static std::unordered_map<const IObject*,std::vector<std::string>> down;   // root -> weapons out of order
 #if defined(_WIN32)
 extern "C" __declspec(dllexport)
 #else
-extern "C"
+extern "C" __attribute__((visibility("default"),used))
 #endif
 float bf2FunctionalMobility(int id,float* remaining,float* control) {
     if (!anyMobility.load(std::memory_order_relaxed)) return -1;
@@ -23,34 +37,71 @@ float bf2FunctionalMobility(int id,float* remaining,float* control) {
     if (control) *control=it->second.control;
     return it->second.value;
 }
+bool weaponDown(IObject* weapon) {
+    if (!anyDown.load(std::memory_order_relaxed) || !weapon || !weapon->getTemplate()) return false;
+    const IObject* const root=getRootParent(weapon);
+    std::lock_guard<std::mutex> guard(aiLock);
+    const auto it=down.find(root);
+    return it!=down.end() && contains(it->second,weapon->getTemplate()->getName());
+}
+static void listWeapons(IObject* owner,const Profile* p,const Runtime* r) {
+    std::vector<std::string> names;
+    if (p && r) for (std::size_t i=0;i<r->parts.size() && i<p->parts.size();++i)
+        if (r->parts[i].broken) names.insert(names.end(),p->parts[i].weapons.begin(),p->parts[i].weapons.end());
+    if (names.empty() && !anyDown.load(std::memory_order_relaxed)) return;
+    std::lock_guard<std::mutex> guard(aiLock);
+    if (names.empty()) down.erase(owner); else down[owner].swap(names);
+    anyDown.store(!down.empty(),std::memory_order_relaxed);
+}
+
+// ---- Queries of the simulation and the HUD.
 static Runtime* lookup(IObject* object) {
     auto& live=db().live;
     if (live.empty() || !object) return nullptr;
     auto it=live.find(getRootParent(object));
     return it==live.end()?nullptr:&it->second;
 }
+static bool aimedAt(const Rule& rule,IObject* object) {
+    return rule.target.empty() || (object->getTemplate() && sameName(rule.target,object->getTemplate()->getName()));
+}
 EngineFeedback feedback(IObject* engine) {
     Runtime* r=lookup(engine);
-    if (!r || !r->profile->rules[Motor].active) return {};
+    if (!r) return {};
     const Profile& p=*r->profile;
-    const auto& target=p.rules[Motor].target;
-    if (!target.empty() && target!=engine->getTemplate()->getName()) return {};
-    return {p.engineSound,p.engineEffects,r->factor[Motor],r->stages[Motor]==3};
+    const unsigned bit=1u<<Motor;
+    bool concerned=(r->whole&bit) || (p.rules[Motor].active && aimedAt(p.rules[Motor],engine));
+    for (const auto& part:p.parts) if (part.systems&bit) concerned=true;
+    if (!concerned) return {};
+    return {p.engineSound,p.engineEffects,factor(engine,Motor),r->stages[Motor]==3};
 }
 float factor(IObject* object,int system) {
     Runtime* r=lookup(object);
     if (!r || r->factor[system]==1) return 1;
-    const auto& target=r->profile->rules[system].target;
-    if (!target.empty() && target!=object->getTemplate()->getName()) return 1;
+    if (!((r->whole>>system)&1) && !aimedAt(r->profile->rules[system],object)) return 1;
     return r->factor[system];
 }
 void failedAttempt(IObject* object,int system) {
-    Runtime* r=lookup(object);
-    if (!r || r->profile->cues.empty()) return;
-    unsigned tick=WorldPref::getTickCount();
-    if (r->nextAttempt[system] && int(tick-r->nextAttempt[system])<0) return;
-    r->nextAttempt[system]=tick+30;
-    playEvents(getRootParent(object),*r->profile,*r,system,"FailureAttempt");
+    if (Runtime* r=lookup(object)) denied(getRootParent(object),*r,system);
+}
+void logFor(IObject* object,const std::string& text) {
+    if (Runtime* r=lookup(object)) note(getRootParent(object),*r->profile,text);
+}
+bool refuseShot(IObject* weapon) {
+    if (!weaponDown(weapon)) return false;
+    if (Runtime* r=lookup(weapon)) {
+        const unsigned tick=static_cast<unsigned>(WorldPref::getTickCount());
+        if (int(tick-r->nextNote)>=0) {
+            r->nextNote=tick+30;
+            note(getRootParent(weapon),*r->profile,"shot refused: "+weapon->getTemplate()->getName());
+        }
+        const auto& parts=r->profile->parts;
+        for (std::size_t i=0;i<parts.size() && i<r->parts.size();++i)
+            if (r->parts[i].broken && contains(parts[i].weapons,weapon->getTemplate()->getName())) {
+                denied(getRootParent(weapon),*r,Count+static_cast<int>(i));
+                break;
+            }
+    }
+    return true;
 }
 float health(IObject* object,int system) {
     Runtime* r=lookup(object);
@@ -60,86 +111,255 @@ int stage(IObject* object,int system) {
     Runtime* r=lookup(object);
     if (!r) return 0;
     if (system>=0) return r->stages[system];
+    if (r->anyBroken()) return 3;
     int worst=0;
     for (int s:r->stages) if (s>worst) worst=s;
     return worst;
 }
-static void clear(IObject* object) {
-    auto& live=db().live;
-    if (live.empty()) return;
-    auto it=live.find(object);
-    if (it==live.end()) return;
-    Runtime& r=it->second;
-    { std::lock_guard<std::mutex> guard(aiLock); mobility.erase(r.id); anyMobility.store(!mobility.empty(),std::memory_order_relaxed); }
-    stopPresentation(object,r);
-    live.erase(it);
+bool partsNeedRepair(IObject* object) {
+    const Runtime* r=lookup(object);
+    return r && r->anyBroken();
 }
-static void update(IObject* owner,const void* model,float hp,float maximum,float dt,bool regen=false) {
+
+// ---- Network.
+static bool identify(IObject* owner,State& s) {
+    const io::INetworkable* const net=owner->getNetworkable();
+    if (!net || !owner->getTemplate()) return false;
+    s.object=net->m_networkableId;
+    s.model=modelHash(owner->getTemplate()->getName());
+    return true;
+}
+static void publish(IObject* owner,Runtime& r) {
+    State s=r.capture();
+    r.pending=false;
+    if (r.told?s.same(r.sent):s.neutral()) return;
+    const unsigned tick=static_cast<unsigned>(WorldPref::getTickCount());
+    // Output that only drifts with health goes out five times a second at most.
+    if (r.told && !s.urgent(r.sent) && int(tick-r.toldTick)<6) { r.pending=true;return; }
+    if (!identify(owner,s)) return;
+    r.sent=s;r.told=true;r.toldTick=tick;
+    unsigned char wire[StateSize];
+    encode(s,wire);
+    openbf2_channel::serverSendFunctional(-1,wire,StateSize);
+}
+void sendAll(int connectionId) {
+    for (auto& entry:db().live) {
+        State s=entry.second.capture();
+        if (s.neutral() || !identify(entry.first,s)) continue;
+        s.baseline=true;
+        unsigned char wire[StateSize];
+        encode(s,wire);
+        openbf2_channel::serverSendFunctional(connectionId,wire,StateSize);
+    }
+}
+static void follow(IObject* owner,const void* model,float hp);
+void receive(const void* payload) {
+    if (!gameLogic || gameLogic->isServer()) return;
+    State s;
+    if (!decode(static_cast<const unsigned char*>(payload),StateSize,s)) return;
+    Received& slot=db().received[s.object];
+    slot.state=s;slot.applied=false;
+    // A vehicle that does not exist here yet takes the state on its first armor update.
+    IObject* const object=game?game->getObjectFromNetworkableId(s.object):nullptr;
+    IObject* const root=object?getRootParent(object):nullptr;
+    if (!root || !root->getTemplate()) return;
+    const ArmorGLCompTemplate* const model=static_cast<ArmorGLCompTemplate*>(
+        root->getTemplate()->getComponentFromClassID(CID_ArmorGLCompTemplate));
+    IArmorGLComp* const armor=static_cast<IArmorGLComp*>(object_detail::LayoutAccess::armorComponent(root));
+    if (model && armor) follow(root,model,armor->getHitPoints());
+}
+void forgetServer() { db().received.clear(); }
+static bool serving() { return gameLogic && gameLogic->isServer(); }
+
+static void clear(IObject* object) {
     auto& data=db();
-    if (data.models.empty() || !owner) return;
-    if (!(hp>0 && maximum>0)) { clear(owner); return; }
+    if (data.live.empty()) return;
+    auto it=data.live.find(object);
+    if (it==data.live.end()) return;
+    Runtime& r=it->second;
+    {
+        std::lock_guard<std::mutex> guard(aiLock);
+        mobility.erase(r.id);anyMobility.store(!mobility.empty(),std::memory_order_relaxed);
+        down.erase(object);anyDown.store(!down.empty(),std::memory_order_relaxed);
+    }
+    stopPresentation(object,r);
+    if (r.told) {
+        if (serving()) {
+            State s;s.object=r.sent.object;s.model=r.sent.model;s.cleared=true;
+            unsigned char wire[StateSize];
+            encode(s,wire);
+            openbf2_channel::serverSendFunctional(-1,wire,StateSize);
+        } else {
+            auto slot=data.received.find(r.sent.object);
+            if (slot!=data.received.end()) slot->second.applied=false;
+        }
+    }
+    data.live.erase(it);
+}
+void forgetModel(const void* model) {
+    auto& models=db().models;
+    auto it=models.find(model);
+    if (it==models.end()) return;
+    if (voice().profile==&it->second) silence();
+    for (auto& alert:it->second.alerts) if (alert.sample) static_cast<ISoundTemplate*>(alert.sample)->release();
+    models.erase(it);
+}
+
+// Client: takes over the state the server last sent for this vehicle.
+static void follow(IObject* owner,const void* model,float hp) {
+    auto& data=db();
+    if (data.received.empty()) return;
+    if (!(hp>0)) { clear(owner);return; }
+    const io::INetworkable* const net=owner->getNetworkable();
+    if (!net || !owner->getTemplate() || owner->getParent()) return;
+    auto slot=data.received.find(net->m_networkableId);
+    if (slot==data.received.end() || slot->second.applied) return;
+    const State s=slot->second.state;
     auto i=data.models.find(model);
-    if (i==data.models.end() || !i->second.enabled) { clear(owner); return; }
-    if (owner->getParent() || !owner->getTemplate() || owner->getTemplate()->getClassID()==CID_SoldierTemplate) return;
+    const bool same=s.model==modelHash(owner->getTemplate()->getName());   // else a vehicle that had this id
+    const bool set=i!=data.models.end() && i->second.enabled;
+    if (same && !set) reportContentError("Game/Objects/GameLogicComp/FunctionalRuntime.inl",__LINE__,
+        "The server runs functional damage for "+owner->getTemplate()->getName()+", this copy of the mod does not");
+    if (!same || !set) {
+        data.received.erase(slot);
+        return;
+    }
+    if (s.cleared) { clear(owner);data.received.erase(s.object);return; }
+    slot->second.applied=true;
     const Profile& p=i->second;
     Runtime& r=data.live[owner];
-    const bool fresh=!r.profile;
-    r.profile=&p;
-    const float ratio=clamp(hp/maximum);
-    const bool changed=ratio!=r.previous;
-    const float oldTime=r.disabledTime;
-    const bool idChanged=r.id!=owner->getObjectId();
-    if (!fresh && !changed && !idChanged && !p.automatic && !r.cycling && r.factor[Motor]*r.factor[Transmission]>0) return;
+    r.profile=&p;r.id=owner->getObjectId();
     int before[Count];
     for(int k=0;k<Count;++k) before[k]=r.stages[k];
+    const unsigned broken=r.broken();
+    r.restore(p,s);
+    r.sent=s;r.told=true;
+    if (broken!=r.broken()) listWeapons(owner,&p,&r);
+    noteChanges(owner,p,r,before,broken);
+    announce(owner,p,r,before,broken,s.baseline);
+}
+
+// ---- Server.
+static void step(IObject* owner,const Profile& p,Runtime& r,float ratio,float dt,bool regen,bool fresh) {
+    const bool changed=ratio!=r.previous;
+    const float oldTime=r.disabledTime;
     const unsigned priorId=r.id;
     r.id=owner->getObjectId();
-    r.advance(p,ratio,dt,regen,WorldPref::getTickCount());
-    // A named child or a temporary outage cannot establish loss of all propulsion.
-    float power=1;
-    for(int k:{int(Motor),int(Transmission)}) {
-        const Rule& rule=p.rules[k];
-        if (rule.active && rule.target.empty())
-            power*=rule.scale(r.hp[k],r.stages[k],p.stepped);
-    }
+    const bool idChanged=!fresh && r.id!=priorId;
+    int before[Count];
+    for(int k=0;k<Count;++k) before[k]=r.stages[k];
+    r.advance(p,ratio,dt,regen,static_cast<unsigned>(WorldPref::getTickCount()));
+    const unsigned now=r.broken();
+    bool transition=r.shownBroken!=now;
+    for(int k=0;k<Count;++k) if (before[k]!=r.stages[k]) transition=true;
     const float limit=p.wait?p.timeout:0;
     const bool due=oldTime<limit && r.disabledTime>=limit;
-    if (p.ai && (fresh || changed || idChanged || due || p.automatic || before[Motor]!=r.stages[Motor] ||
+    if (p.ai && (fresh || changed || idChanged || due || transition || p.automatic ||
         int(oldTime/p.interval)!=int(r.disabledTime/p.interval))) {
         const float left=p.abandon?(limit>r.disabledTime?limit-r.disabledTime:0):-1;
+        const float power=r.steady(p,Motor)*r.steady(p,Transmission);
+        const float turn=r.steady(p,Rotation),raise=r.steady(p,Elevation);
+        const float control=turn<raise?turn:raise;
         std::lock_guard<std::mutex> guard(aiLock);
         if (idChanged) mobility.erase(priorId);
-        r.id=owner->getObjectId();
-        float control=1;
-        for (int k:{int(Rotation),int(Elevation)}) {
-            const auto& rule=p.rules[k];
-            if (rule.active && rule.target.empty()) {
-                const float f=rule.scale(r.hp[k],r.stages[k],p.stepped);
-                if (f<control) control=f;
-            }
-        }
         if ((power<1 || control<1) && r.id) mobility[r.id]={power<1?power:-1.f,left,control};
         else mobility.erase(r.id);
         anyMobility.store(!mobility.empty(),std::memory_order_relaxed);
     }
-    bool transition=false;
-    for(int k=0;k<Count;++k) if (before[k]!=r.stages[k]) transition=true;
-    if (transition && !p.cues.empty()) present(owner,p,r);
+    if (transition) {
+        if (r.shownBroken!=now) listWeapons(owner,&p,&r);
+        noteChanges(owner,p,r,before,r.shownBroken);
+        // Found damaged at its first update: nothing just happened. A first update caused by a hit
+        // (dt 0) is a real loss and is announced.
+        announce(owner,p,r,before,r.shownBroken,fresh && dt>0);
+        r.shownBroken=now;
+    }
+    publish(owner,r);
 #ifdef OPENBF2_INSTRUMENTATION
     if (obf2diag::armorEnabled() && (fresh || changed || transition || due)) {
-        for(int k=0;k<Count;++k) if (p.rules[k].active) {
+        for(int k=0;k<Count;++k) if (p.rules[k].active || ((r.whole>>k)&1) || before[k]!=r.stages[k]) {
             obf2diag::Visibility sample={};
             float* d=sample.data;
             d[0]=ratio;d[1]=r.hp[k];d[2]=static_cast<float>(before[k]);
             d[3]=static_cast<float>(r.stages[k]);d[4]=r.factor[k];d[5]=r.disabledTime;
             d[6]=static_cast<float>(WorldPref::getTickCount());d[7]=p.ai?1.f:0.f;
             d[8]=p.abandon?(limit>r.disabledTime?limit-r.disabledTime:0):-1;
-            for (unsigned j=0;j<p.cues.size() && j<r.activeSounds.size();++j)
-                if (p.cues[j].system==k && r.activeSounds[j]) d[9]+=1;
-            d[10]=static_cast<float>(r.effectsBySystem[k].size());
+            d[9]=speaking()?1.f:0.f;
+            d[10]=k<static_cast<int>(r.effects.size())?static_cast<float>(r.effects[k].size()):0;
             obf2diag::functionalDamage(r.id,k,sample);
         }
     }
 #endif
+}
+static void update(IObject* owner,const void* model,float hp,float maximum,float dt,bool regen=false) {
+    auto& data=db();
+    if (data.models.empty() || !owner || !gameLogic) return;
+    if (!gameLogic->isServer()) { follow(owner,model,hp);return; }
+    if (!(hp>0 && maximum>0)) { clear(owner);return; }
+    auto i=data.models.find(model);
+    if (i==data.models.end() || !i->second.enabled) { clear(owner);return; }
+    if (owner->getParent() || !owner->getTemplate() || owner->getTemplate()->getClassID()==CID_SoldierTemplate) return;
+    const Profile& p=i->second;
+    Runtime& r=data.live[owner];
+    const bool fresh=!r.profile;
+    r.profile=&p;
+    const float ratio=clamp(hp/maximum);
+    if (!fresh && ratio==r.previous && r.id==owner->getObjectId() && !p.automatic && !r.cycling && !r.pending &&
+        !r.anyBroken() && r.factor[Motor]*r.factor[Transmission]>0) return;
+    step(owner,p,r,ratio,dt,regen,fresh);
+}
+
+Strike::Strike(IObject* victim,IObject* struckObject,int material)
+    : m_root(victim && !db().models.empty()?getRootParent(victim):nullptr),m_struck(struckObject),
+      m_material(material),m_outer(currentStrike) { currentStrike=this; }
+Strike::~Strike() { currentStrike=m_outer; }
+
+// The engine's shared random sequence stays untouched: retail results depend on it.
+static float draw() {
+    static std::minstd_rand sequence(std::random_device{}());
+    return std::uniform_real_distribution<float>(0,1)(sequence);
+}
+void struck(IObject* owner,float loss) {
+    const Strike* const strike=currentStrike;
+    if (!strike || !owner || strike->m_root!=owner) return;
+    auto it=db().live.find(owner);
+    if (it==db().live.end()) return;
+    Runtime& r=it->second;
+    const Profile& p=*r.profile;
+    IObject* const object=strike->m_struck;
+    auto* const materials=static_cast<MaterialManager*>(materialManager);
+    if (p.log && loss>0) {
+        std::string text="hit -"+std::to_string(int(loss+.5f));
+        if (!object) text+=", explosion";
+        else if (object->getTemplate()) text+=", object "+object->getTemplate()->getName();
+        if (strike->m_material>=0 && materials) {
+            const auto& all=materials->getMaterialMap();
+            const auto found=all.find(static_cast<unsigned>(strike->m_material));
+            if (found!=all.end() && found->second) text+=", material "+found->second->getName();
+        }
+        note(owner,p,text);
+    }
+    if (p.parts.empty() || (!p.hits && !p.bursts)) return;
+    const auto matches=[&](const Part& part) {
+        if (part.objects.empty() && part.materials.empty()) return true;
+        if (object && object->getTemplate() && contains(part.objects,object->getTemplate()->getName())) return true;
+        if (strike->m_material<0 || !materials) return false;
+        for (const auto& name:part.materials) {
+            const Material* const known=materials->getMaterialByName(name);
+            if (!known) continue;
+            const auto& all=materials->getMaterialMap();
+            const auto hit=all.find(static_cast<unsigned>(strike->m_material));
+            if (hit!=all.end() && hit->second==known) return true;
+        }
+        return false;
+    };
+    if (r.hit(p,loss,!object,WorldPref::getTickCount()/30.,matches,draw))
+        step(owner,p,r,r.previous,0,false,false);
+}
+bool mendParts(IObject* owner,float share) {
+    auto it=db().live.find(owner);
+    if (it==db().live.end() || !it->second.mend(*it->second.profile,share)) return false;
+    step(owner,*it->second.profile,it->second,it->second.previous,0,false,false);
+    return true;
 }
 } } } }

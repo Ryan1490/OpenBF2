@@ -20,6 +20,7 @@
 #include "../../Core/IBase.h"
 #include "../Utility/Vars.h"
 #include "../IGameLogic.h"                                // gameLogic->giveDamage (+0xE4)
+#include "../Objects/GameLogicComp/FunctionalDamage.h"   // [CHOSEN, not recovered]
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
@@ -960,6 +961,8 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
                 std::list<WeakPtr<IPlayer> >* assists = gp->getAssistPlayers();          // +0x5C
                 IPlayer* const owner      = gp->getPlayer();                             // +0x54
 
+                // [CHOSEN, not recovered] Ryan1490/OpenBF2#4: which part was struck.
+                const functional::Strike strike(armor->getObject(), hitObject, materialB);
                 damaged = gameLogic->giveDamage(armor->getObject(), damage, owner, assists,
                                                 projectile, team, launcherWeapon, launcherVehicle,
                                                 startPos, unitVelocity, materialB,

@@ -12,6 +12,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <dlfcn.h>
 #endif
 
 namespace dice {
@@ -43,7 +45,10 @@ inline QueryFunction resolve()
     }();
     return query;
 #else
-    return 0;
+    // The Linux server exports this one symbol from its executable (CMakeLists.txt).
+    static const QueryFunction query =
+        reinterpret_cast<QueryFunction>(::dlsym(RTLD_DEFAULT, "bf2FunctionalMobility"));
+    return query;
 #endif
 }
 

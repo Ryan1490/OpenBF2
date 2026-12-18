@@ -9,7 +9,6 @@
 #include "../../../Scene/Object/ObjectTemplateUtil.h"     // world::getActiveTemplateComponent
 #include "../../../Math/Vec3.h"
 #include "ArmorGLCompTemplate.h"
-#include "FunctionalDamage.h"
 #include "ArmorRegen.h"
 #include "../AbilityGLCompTemplate.h"
 #include "../RadioGLCompTemplate.h"
@@ -207,107 +206,6 @@ void set_regenMaxHealth(float v) { if (v>=0 && v<=1) regen::registry().models[ac
 void set_regenDelayAfterRevive(float v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenDelayAfterRevive=v; }
 void set_regenDamageThreshold(float v) { if (regen::valid(v)) regen::registry().models[activeArmor()].regenDamageThreshold=v; }
 }
-// [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Properties of the active armor template.
-namespace {
-functional::Profile& editedDamage() { return functional::db().models[activeArmor()]; }
-const functional::Profile& damageSettings() {
-    static const functional::Profile defaults;
-    const auto& models=functional::db().models;
-    auto it=models.find(activeArmor());
-    return it==models.end()?defaults:it->second;
-}
-void damageMode(std::string s) {
-    if (activeArmor() && (s=="HealthBased" || s=="Independent")) editedDamage().independent=s=="Independent";
-}
-void damageCurve(std::string s) {
-    if (activeArmor() && (s=="Progressive" || s=="Steps")) editedDamage().stepped=s=="Steps";
-}
-void addDamageSystem(std::string name) {
-    const int k=functional::systemIndex(name);
-    if (!activeArmor()) return;
-    auto& p=editedDamage();
-    p.selected=k>=0?name:"";
-    if(k>=0) p.rules[k].active=true;
-}
-void damageTarget(std::string name) {
-    if (!activeArmor()) return;
-    auto& p=editedDamage();
-    const int k=functional::systemIndex(p.selected);
-    if (k>=0) p.rules[k].target=name;
-}
-void thresholdsFor(std::string name,float a,float b,float c) {
-    const int k=functional::systemIndex(name);
-    if(k>=0) editedDamage().rules[k].thresholds(a,b,c);
-}
-void outputFor(std::string name,float medium,float low) {
-    const int k=functional::systemIndex(name);
-    if(k>=0 && functional::unit(medium) && low>0 && low<=medium) {
-        auto& r=editedDamage().rules[k];r.medium=medium;r.low=low;
-    }
-}
-void sensitivityFor(std::string name,float loss,float repair) {
-    const int k=functional::systemIndex(name);
-    if(k>=0 && loss>=0 && repair>=0 && std::isfinite(loss) && std::isfinite(repair)) {
-        auto& r=editedDamage().rules[k];r.sensitivity=loss;r.repair=repair;
-    }
-}
-void damageCycle(std::string name,int cycle,int cut) {
-    int k=functional::systemIndex(name);
-    if(k>=0 && cycle>=0 && cut>=0 && (cut<cycle || (!cycle && !cut))) {
-        auto& rule=editedDamage().rules[k];
-        rule.cycle=static_cast<unsigned>(cycle);rule.cut=static_cast<unsigned>(cut);
-    }
-}
-void addCue(std::string name,std::string event,std::string asset,bool effect) {
-    int k=functional::systemIndex(name);
-    if(k<0 || asset.empty()) return;
-    auto& v=editedDamage().cues;
-    for(const auto& c:v) if(c.system==k && c.event==event && c.name==asset && c.effect==effect) return;
-    v.push_back({k,event,asset,effect});
-}
-void soundFor(std::string n,std::string e,std::string a){addCue(n,e,a,false);}
-void effectFor(std::string n,std::string e,std::string a){addCue(n,e,a,true);}
-void setFD_enabled(bool v) { editedDamage().enabled=v; }
-void setFD_ai(bool v) { editedDamage().ai=v; }
-void setFD_repair(bool v) { editedDamage().repair=v; }
-void setFD_automatic(bool v) { editedDamage().automatic=v; }
-void setFD_abandon(bool v) { editedDamage().abandon=v; }
-void setFD_wait(bool v) { editedDamage().wait=v; }
-void setFD_engineSound(bool v) { editedDamage().engineSound=v; }
-void setFD_engineEffects(bool v) { editedDamage().engineEffects=v; }
-void setFD_restartHealth(float v) { if (functional::unit(v)) editedDamage().restartHealth=v; }
-void setFD_restartDelay(float v) { if (std::isfinite(v) && v>=0) editedDamage().restartDelay=v; }
-void setFD_timeout(float v) { if (std::isfinite(v) && v>=0) editedDamage().timeout=v; }
-void setFD_interval(float v) { if (std::isfinite(v) && v>=.1f) editedDamage().interval=v; }
-void setFD_delay(float v) { if (std::isfinite(v) && v>=0) editedDamage().delay=v; }
-void setFD_rate(float v) { if (std::isfinite(v) && v>=0 && v<=1) editedDamage().rate=v; }
-void setFD_margin(float v) { if (std::isfinite(v) && v>=0 && v<=1) editedDamage().margin=v; }
-}
-BF2_CONSOLE_PROPERTY_FN(armor.damageEngineSound, bool, activeArmor()!=0, damageSettings().engineSound, setFD_engineSound, kGameLogicCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(armor.damageEngineEffects, bool, activeArmor()!=0, damageSettings().engineEffects, setFD_engineEffects, kGameLogicCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(armor.damageEngineRestartHealth, float, activeArmor()!=0, damageSettings().restartHealth, setFD_restartHealth, kGameLogicCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(armor.damageEngineRestartDelay, float, activeArmor()!=0, damageSettings().restartDelay, setFD_restartDelay, kGameLogicCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(armor.enableFunctionalDamage, bool, activeArmor()!=0, damageSettings().enabled, setFD_enabled, kGameLogicCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(armor.functionalDamageAI, bool, activeArmor()!=0, damageSettings().ai, setFD_ai, kGameLogicCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(armor.functionalDamageRepair, bool, activeArmor()!=0, damageSettings().repair, setFD_repair, kGameLogicCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(armor.functionalDamageAutoRepair, bool, activeArmor()!=0, damageSettings().automatic, setFD_automatic, kGameLogicCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(armor.aiAllowVehicleAbandon, bool, activeArmor()!=0, damageSettings().abandon, setFD_abandon, kGameLogicCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(armor.aiWaitForRepair, bool, activeArmor()!=0, damageSettings().wait, setFD_wait, kGameLogicCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(armor.aiDisabledVehicleTimeout, float, activeArmor()!=0, damageSettings().timeout, setFD_timeout, kGameLogicCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(armor.aiDamageReevaluationDelay, float, activeArmor()!=0, damageSettings().interval, setFD_interval, kGameLogicCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(armor.functionalDamageRepairDelay, float, activeArmor()!=0, damageSettings().delay, setFD_delay, kGameLogicCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(armor.functionalDamageRepairRate, float, activeArmor()!=0, damageSettings().rate, setFD_rate, kGameLogicCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(armor.functionalDamageHysteresis, float, activeArmor()!=0, damageSettings().margin, setFD_margin, kGameLogicCompConsoleTag)
-BF2_CONSOLE_METHOD_1(armor.functionalDamageMode, damageMode, std::string, kGameLogicCompConsoleTag)
-BF2_CONSOLE_METHOD_1(armor.functionalDamageCurve, damageCurve, std::string, kGameLogicCompConsoleTag)
-BF2_CONSOLE_METHOD_1(armor.addDamageSystem, addDamageSystem, std::string, kGameLogicCompConsoleTag)
-BF2_CONSOLE_METHOD_1(armor.damageSystemTarget, damageTarget, std::string, kGameLogicCompConsoleTag)
-BF2_CONSOLE_METHOD_4(armor.damageThresholds, thresholdsFor, activeArmor()!=0, std::string, float, float, float, kGameLogicCompConsoleTag)
-BF2_CONSOLE_METHOD_3(armor.damageIntermittent, damageCycle, activeArmor()!=0, std::string, int, int, kGameLogicCompConsoleTag)
-BF2_CONSOLE_METHOD_3(armor.damageOutput, outputFor, activeArmor()!=0, std::string, float, float, kGameLogicCompConsoleTag)
-BF2_CONSOLE_METHOD_3(armor.damageSensitivity, sensitivityFor, activeArmor()!=0, std::string, float, float, kGameLogicCompConsoleTag)
-BF2_CONSOLE_METHOD_3(armor.addDamageSound, soundFor, activeArmor()!=0, std::string, std::string, std::string, kGameLogicCompConsoleTag)
-BF2_CONSOLE_METHOD_3(armor.addDamageEffect, effectFor, activeArmor()!=0, std::string, std::string, std::string, kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(armor.regenEnabled, bool, activeArmor()!=0, currentRegen().regenEnabled, set_regenEnabled, kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(armor.regenForAI, bool, activeArmor()!=0, currentRegen().regenForAI, set_regenForAI, kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(armor.regenForPlayers, bool, activeArmor()!=0, currentRegen().regenForPlayers, set_regenForPlayers, kGameLogicCompConsoleTag)

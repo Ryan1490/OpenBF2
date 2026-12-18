@@ -17,7 +17,8 @@
         if (!greater(water,wide(position.y))) {
             if ((m_template->getEngineType()&8)!=0 && std::fabs(m_input)>0.02f) { m_input=1; skip=true; }
         } else if ((m_template->getEngineType()&8)==0) { m_input=0; skip=true; }
-        if (!skip) {
+        const float output=drivePower(); // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
+        if (!skip && output>0) {
             if ((m_template->getEngineType()&0x20)!=0) {
                 const Mat4& t=getAbsoluteTransformation();
                 Vec3 forward{t.m[8],t.m[9],t.m[10]};
@@ -49,6 +50,7 @@
                     if (m_template->m_spinWhenNoEngineInAir>FLT_EPSILON && std::fabs(store(sideways))>3)
                         force=store(add(mul(sideways,wide(m_template->m_spinWhenNoEngineInAir)),wide(force)));
                 }
+                if (output<1) force*=output;
                 if (m_template->getPureRotational()) {
                     const Real half=mul(wide(force),wide(0.5f));
                     force=store(half);
@@ -110,6 +112,7 @@
                 Vec3 acceleration=stored(times(load(forward),amount));
                 IPlayerControlObject* const pco=findParentPlayerControlObject(this);
                 if (pco && pco->getIsSprinting()) acceleration=stored(times(load(acceleration),wide(pco->getSprintFactor())));
+                if (output<1) acceleration=stored(times(load(acceleration),wide(output)));
                 physicsNode->addAccelerationAtAbsolutePosition(position,acceleration);
             }
         }

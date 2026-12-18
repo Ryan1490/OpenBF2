@@ -1,5 +1,5 @@
-// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake). See
-// OpenBF2Channel.h.
+// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake and vehicle functional damage).
+// See OpenBF2Channel.h.
 
 #include "OpenBF2Channel.h"
 
@@ -7,6 +7,7 @@
 #include "../IGame.h"
 #include "../../Core/EventManager.h"
 #include "../../Core/System.h"                         // the welcome timeout clock
+#include "../Objects/GameLogicComp/FunctionalDamage.h"  // sendAll / receive / forgetServer
 
 #include <cstdio>
 #include <cstring>
@@ -74,6 +75,7 @@ void serverHandleHello(int connectionId, const void* payload)
     peer.announcedCapabilities = serverCapabilities();
     peers()[connectionId] = peer;
     sendHandshake(static_cast<unsigned int>(connectionId), MSG_WELCOME, peer.announcedCapabilities, false);
+    world::functional::sendAll(connectionId);         // the vehicles already damaged when it joins
 }
 
 // The server's category 7 listener. Only MSG_HELLO is meant for it; everything else is ignored.
@@ -127,6 +129,8 @@ public:
             return;
         if (id == MSG_WELCOME)
             clientHandleWelcome(userData);
+        else if (id == MSG_FUNCTIONAL)
+            world::functional::receive(userData);
     }
 };
 
@@ -167,8 +171,23 @@ unsigned int serverClientCapabilities(int connectionId)
 
 unsigned int serverCapabilities()
 {
-    unsigned int caps = 0;
-    return caps;
+    return CAP_FUNCTIONAL;
+}
+
+void serverSendFunctional(int connectionId, const void* state, unsigned int size)
+{
+    if (!game || !state || size > sizeof(PostRemoteEvent().m_payload))
+        return;
+    unsigned char copy[sizeof(PostRemoteEvent().m_payload)];   // PostRemoteEvent takes a non-const payload
+    std::memcpy(copy, state, size);
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+    {
+        if ((connectionId >= 0 && it->first != connectionId) || !(it->second.capabilities & CAP_FUNCTIONAL))
+            continue;
+        PostRemoteEvent* const event = new PostRemoteEvent(kCategory, static_cast<unsigned int>(MSG_FUNCTIONAL),
+                                                           false, copy, size, 0.0f);
+        game->sendGameEventIfConnected(static_cast<unsigned int>(it->first), event);
+    }
 }
 
 void serverCapabilitiesChanged()
@@ -206,7 +225,8 @@ void clientSendHello()
     c.serverProtocol = 0;
     c.serverCaps     = 0;
     // The client can use every message this build knows.
-    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_NONE, true);
+    world::functional::forgetServer();
+    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_FUNCTIONAL, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -222,6 +242,7 @@ void clientHandleWelcome(const void* payload)
 
 void clientReset()
 {
+    world::functional::forgetServer();
     ClientState& c = client();
     c.state          = CLIENT_NOT_CONNECTED;
     c.helloTime      = 0.0;

@@ -66,6 +66,7 @@
 #include "../Objects/SpawnPoint.h"                   // ISpawnPoint - spawnPlayer's spawn transform
 #include "../../Physics/IPhysicsNode.h"              // getTangentSpeed - a moving spawn platform
 #include "../Objects/GameLogicComp/IArmorGLComp.h"   // setLastCollisionHeight
+#include "../Objects/GameLogicComp/FunctionalDamage.h"   // [CHOSEN, not recovered]
 #include "../../Core/SettingsRepostitory.h"          // settings->boolGet("UseAI")
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"   // getTemplate by name
 #include "ScoreSystem/TeamScore.h"                   // m_tickets - the spawn gate
@@ -3918,13 +3919,15 @@ bool ServerGameLogic::heal(world::IObject* object, float amount, world::IPlayer*
         eventManager->postEvent(ECAI, 23, &occupantId, 0.0f);               // +0x14
     }
 
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#4: repairing a part counts as work at full health.
+    const bool partWork = world::functional::partsNeedRepair(armor->getObject());
     const float before = armor->getHitPoints();                              // +0x3C - armor unchecked
     armor->heal(healAmount);                                                 // +0x44
     const float healed  = armor->getHitPoints() - before;
     const float percent = healed * 100.0f / armor->getMaxHitPoints();       // +0x84
 
     if (!(std::fabs(healed) > 0.0f))
-        return false;
+        return partWork;
     if (!player)
         return true;
 

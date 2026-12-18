@@ -1,15 +1,14 @@
-// [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Client presentation for functional damage cues.
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#4. What the local player sees and hears of a failure.
 
-#include "FunctionalDamage.h"
-#include "../Base/SimpleObjectTemplate.h"
+#include "FunctionalLog.h"
 #include "../IObjectTemplate.h"
 #include "../IObject.h"
+#include "../IPlayer.h"
 #include "../Fx/EffectBundle.h"
-#include "../../../Game/Main/Game.h"
 #include "../../../Core/Ids.h"
+#include "../../../Scene/Object/PlayerManager.h"
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../../Sound/BfSound.h"
-#include "../../../Sound/ObjectSoundNode.h"
 #include "../../../Math/Mat4.h"
 
 namespace dice {
@@ -18,11 +17,9 @@ namespace world {
 namespace functional {
 namespace {
 
-// Cue.event uses OnDamaged/OnCritical/OnDisabled/OnRecovered for transitions and
-// DamagedLoop/CriticalLoop for state loops. Sound names resolve to vehicle Sound children;
-// effect names resolve to EffectBundle templates.
-
-const char* transitionEvent(int previous, int next)
+// The effects of the stage just entered, also when a repair leads there. DamagedLoop/CriticalLoop
+// keep an effect as long as the stage lasts.
+const char* stageEvent(int previous, int next)
 {
     if (next == 0 && previous > 0) return "OnRecovered";
     if (next == 1) return "OnDamaged";
@@ -31,84 +28,92 @@ const char* transitionEvent(int previous, int next)
     return 0;
 }
 
-void releaseVoice(Runtime& state, int cueIndex)
+// The single alert voice. 2D, so it needs no place in the world.
+struct Voice { ISound* sound; int rank; const void* profile; };
+Voice& voice() { static Voice value = { 0, -1, 0 }; return value; }
+
+bool speaking() { return voice().sound && voice().sound->isPlaying(); }
+
+void silence()
 {
-    if (cueIndex < 0 || cueIndex >= static_cast<int>(state.activeSounds.size()))
+    Voice& v = voice();
+    if (v.sound)
+    {
+        v.sound->stop();
+        v.sound->release();
+    }
+    v.sound = 0;
+    v.rank = -1;
+    v.profile = 0;
+}
+
+// Same condition as the retail interior ambience (PlayerControlObject::setListenerEnvironment):
+// the local player, aboard, in interior view.
+bool localCrew(IObject* root)
+{
+#if !DEDICATED
+    if (!root || isDedicated() || !playerManager)
+        return false;
+    IPlayer* const local = playerManager->getLocalHumanPlayer();
+    IObject* const seat = local ? local->getVehicle() : 0;
+    return seat && getRootParent(seat) == root && local->hasFirstPersonView();
+#else
+    (void)root;
+    return false;
+#endif
+}
+
+void consider(const Profile& profile, int source, const char* event, const Alert*& best)
+{
+    if (!event)
         return;
-
-    ISound* const sound = static_cast<ISound*>(state.activeSounds[cueIndex]);
-    if (sound)
-    {
-        ObjectSoundNode* const node = static_cast<ObjectSoundNode*>(state.soundNodes[cueIndex]);
-        state.soundNodes[cueIndex]=nullptr;
-        sound->stop();
-        sound->setParent(0);
-        sound->release();
-        delete node;
-        state.activeSounds[cueIndex] = 0;
-    }
-    if (cueIndex < static_cast<int>(state.voices.size()))
-        state.voices[cueIndex] = 0;
+    for (const Alert& alert : profile.alerts)
+        if (alert.source == source && alert.event == event && alert.sample
+            && (!best || alertRank(alert.event) > alertRank(best->event)))
+            best = &alert;
 }
 
-void releaseAllVoices(Runtime& state)
+// A running alert is only replaced by a more serious one.
+void speak(IObject* root, const Profile& profile, const Alert* alert)
 {
-    for (int i = 0; i < static_cast<int>(state.activeSounds.size()); ++i)
-        releaseVoice(state, i);
-    state.activeSounds.clear();
-    state.voices.clear();
+    if (!alert || !profile.sounds || !localCrew(root))
+        return;
+    const int rank = alertRank(alert->event);
+    if (speaking() && rank <= voice().rank)
+        return;
+    silence();
+    ISound* const sound = static_cast<ISoundTemplate*>(alert->sample)->createSound();
+    if (!sound)
+        return;
+    voice().sound = sound;
+    voice().rank = rank;
+    voice().profile = &profile;
+    sound->play();
+    note(root, profile, "alert " + alert->event + " " + alert->file + (sound->isPlaying() ? "" : " (no voice)"));
 }
 
-void stopLoopsForSystem(const Profile& profile, Runtime& state, int system)
+void removeEffects(IObject* root, Runtime& state, int source)
 {
-    const unsigned int count = static_cast<unsigned int>(profile.cues.size());
-    for (unsigned int i = 0; i < count && i < state.activeSounds.size(); ++i)
-    {
-        const Cue& cue = profile.cues[i];
-        if (cue.system == system &&
-            (cue.event == "DamagedLoop" || cue.event == "CriticalLoop"))
-            releaseVoice(state, static_cast<int>(i));
-    }
-}
-
-void removeEffectsForSystem(IObject* root, Runtime& state, int system)
-{
-    std::vector<unsigned>& ids = state.effectsBySystem[system];
-    if (root)
-    {
-        for (std::vector<unsigned>::const_iterator id = ids.begin(); id != ids.end(); ++id)
-        {
-            IObject* found = 0;
-            if (*id == 0)
-                continue;
-            for (IObject* child = root->getChild(); child; child = child->getSibling())
+    if (source >= static_cast<int>(state.effects.size()))
+        return;
+    std::vector<unsigned>& ids = state.effects[source];
+    for (std::size_t i = 0; root && i < ids.size(); ++i)
+        for (IObject* child = root->getChild(); child; child = child->getSibling())
+            if (child->getObjectId() == ids[i])
             {
-                if (child->getObjectId() == *id)
-                {
-                    found = child;
-                    break;
-                }
+                child->destroy(true);
+                break;
             }
-            if (found)
-                found->destroy(true);
-        }
-    }
     ids.clear();
 }
 
-void removeAllEffects(IObject* root, Runtime& state)
-{
-    for (int system = 0; system < Count; ++system)
-        removeEffectsForSystem(root, state, system);
-}
-
-void playEffect(IObject* root, const Cue& cue, Runtime& state)
+void playEffect(IObject* root, const Effect& wanted, Runtime& state)
 {
 #if !DEDICATED
     if (!root || isDedicated() || !objectTemplateManager)
         return;
 
-    const IObjectTemplate* const effectTemplate = objectTemplateManager->getTemplate(cue.name);
+    const IObjectTemplate* const effectTemplate = objectTemplateManager->getTemplate(wanted.name);
     if (!effectTemplate || effectTemplate->getClassID() != CID_EffectBundleTemplate)
         return;
 
@@ -124,130 +129,83 @@ void playEffect(IObject* root, const Cue& cue, Runtime& state)
     effect->handleMessage(static_cast<TemplateMessage>(0), 0, false);
     const unsigned int id = effect->getObjectId();
     if (id != 0)
-        state.effectsBySystem[cue.system].push_back(id);
-#else
-    (void)root;
-    (void)cue;
-    (void)state;
-#endif
-}
-
-void playVoice(IObject* root, const Cue& cue, Runtime& state, int cueIndex)
-{
-#if !DEDICATED
-    if (!root || isDedicated())
-        return;
-
-    const IObjectTemplate* const objectTemplate = root->getTemplate();
-    if (!objectTemplate)
-        return;
-
-    const SimpleObjectTemplate* const simpleTemplate =
-        static_cast<const SimpleObjectTemplate*>(objectTemplate);
-    ISound* const sound = static_cast<ISound*>(
-        simpleTemplate->createSoundFromTemplate(cue.name, root));
-    if (!sound)
-        return;
-
-    if (cueIndex >= static_cast<int>(state.activeSounds.size()))
-        state.activeSounds.resize(cueIndex + 1, 0);
-    if (cueIndex >= static_cast<int>(state.voices.size()))
-        state.voices.resize(cueIndex + 1, 0);
-    releaseVoice(state, cueIndex);
-
-    ObjectSoundNode* const node = new ObjectSoundNode(root);
-    if (state.soundNodes.size()<=static_cast<unsigned>(cueIndex)) state.soundNodes.resize(cueIndex+1,nullptr);
-    state.soundNodes[cueIndex]=node;
-    sound->setParent(node);
-    sound->play();
-    state.activeSounds[cueIndex] = sound;
-    state.voices[cueIndex] = static_cast<unsigned>(cueIndex + 1);
-#else
-    (void)root;
-    (void)cue;
-    (void)state;
-    (void)cueIndex;
-#endif
-}
-
-void playEvents(IObject* root, const Profile& profile, Runtime& state,
-                int system, const char* event)
-{
-    if (!event)
-        return;
-    for (unsigned int i = 0; i < profile.cues.size(); ++i)
     {
-        const Cue& cue = profile.cues[i];
-        if (cue.system != system || cue.event != event || cue.name.empty())
-            continue;
-        if (cue.effect)
-            playEffect(root, cue, state);
-        else
-            playVoice(root, cue, state, static_cast<int>(i));
+        if (static_cast<int>(state.effects.size()) <= wanted.source)
+            state.effects.resize(wanted.source + 1);
+        state.effects[wanted.source].push_back(id);
     }
+#else
+    (void)root;
+    (void)wanted;
+    (void)state;
+#endif
 }
+
+void playEffects(IObject* root, const Profile& profile, Runtime& state, int source, const char* event)
+{
+    if (!event || !profile.visuals)
+        return;
+    for (const Effect& effect : profile.effects)
+        if (effect.source == source && effect.event == event)
+            playEffect(root, effect, state);
+}
+
+int partStage(unsigned broken, int part) { return ((broken >> part) & 1) ? 3 : 0; }
 
 } // namespace
 
-void stopPresentation(IObject* root, Runtime& state);
-
-/// Plays configured cues once per stage transition. The first call seeds the stage baseline.
-void present(IObject* root, const Profile& profile, Runtime& state)
+// Shows every system or part whose stage changed. A baseline (a vehicle found already damaged)
+// starts its lasting effects without announcing anything.
+void announce(IObject* root, const Profile& profile, Runtime& state, const int* before,
+              unsigned brokenBefore, bool baseline)
 {
-    if (!root)
+    if (!root || isDedicated() || (profile.effects.empty() && profile.alerts.empty()))
         return;
-    if (!profile.enabled || isDedicated())
+    const Alert* best = 0;
+    const unsigned broken = state.broken();
+    const int count = Count + static_cast<int>(profile.parts.size());
+    for (int source = 0; source < count; ++source)
     {
-        stopPresentation(root, state);
-        return;
-    }
-
-    if (state.activeSounds.size() != profile.cues.size())
-    {
-        releaseAllVoices(state);
-        state.activeSounds.resize(profile.cues.size(), 0);
-        state.voices.resize(profile.cues.size(), 0);
-        for (int i = 0; i < Count; ++i)
-            state.presented[i] = 0;
-    }
-    else if (state.voices.size() != profile.cues.size())
-        state.voices.resize(profile.cues.size(), 0);
-
-    for (int system = 0; system < Count; ++system)
-    {
-        const int next = state.stages[system];
-        if (next < 0 || next > 3)
+        const bool system = source < Count;
+        const int previous = system ? before[source] : partStage(brokenBefore, source - Count);
+        const int next = system ? state.stages[source] : partStage(broken, source - Count);
+        if (previous == next)
             continue;
-
-        const int marker = next + 1; // zero is reserved for the uninitialized baseline.
-        if (state.presented[system] == 0)
+        removeEffects(root, state, source);
+        if (!baseline)
         {
-            state.presented[system] = marker;
-            continue; // An initially healthy vehicle is not a recovery transition.
+            playEffects(root, profile, state, source, stageEvent(previous, next));
+            consider(profile, source, alertEvent(previous, next), best);
         }
-        if (state.presented[system] == marker)
-            continue;
-
-        const int previous = state.presented[system] - 1;
-        stopLoopsForSystem(profile, state, system);
-        removeEffectsForSystem(root, state, system);
-        state.presented[system] = marker;
-
-        playEvents(root, profile, state, system, transitionEvent(previous, next));
         if (next == 1)
-            playEvents(root, profile, state, system, "DamagedLoop");
+            playEffects(root, profile, state, source, "DamagedLoop");
         else if (next == 2)
-            playEvents(root, profile, state, system, "CriticalLoop");
+            playEffects(root, profile, state, source, "CriticalLoop");
     }
+    speak(root, profile, best);
 }
 
-/// Stops owned voices and removes tracked effects. Pass null if root is no longer valid.
+// The player asked for something that is out of order: at most once a second.
+void denied(IObject* root, Runtime& state, int source)
+{
+    const Profile& profile = *state.profile;
+    if (isDedicated() || (profile.effects.empty() && profile.alerts.empty()))
+        return;
+    const unsigned tick = static_cast<unsigned>(WorldPref::getTickCount());
+    if (state.nextAttempt && static_cast<int>(tick - state.nextAttempt) < 0)
+        return;
+    state.nextAttempt = tick + 30;
+    playEffects(root, profile, state, source, "FailureAttempt");
+    const Alert* best = 0;
+    consider(profile, source, "FailureAttempt", best);
+    speak(root, profile, best);
+}
+
+// root may be null when the vehicle is no longer valid.
 void stopPresentation(IObject* root, Runtime& state)
 {
-    releaseAllVoices(state);
-    removeAllEffects(root, state);
-    for (int system = 0; system < Count; ++system)
-        state.presented[system] = 0;
+    for (int source = 0; source < static_cast<int>(state.effects.size()); ++source)
+        removeEffects(root, state, source);
 }
 
 } // namespace functional

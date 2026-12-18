@@ -5,6 +5,9 @@
 // the numbers below are taken, so builds with different feature sets stay wire compatible:
 //   message ids  1, 6 and capability bits 0, 1, 5, 6: hit registration (server-confirmed hits)
 //   message ids  2, 4, 5, 7 and capability bits 2, 3, 4, 7: kill feed details
+//   message id   8 and capability bit 8: suppression
+//   message id  32 and capability bit 24: vehicle functional damage (Ryan1490/OpenBF2#4)
+// Taken from AndreasLauvhjell/OpenBF2CE c35fc40b (GPL-3.0).
 //
 // Carrier: a PostRemoteEvent in event category 7, in both directions. No retail 1.50 image (BF2.exe,
 // bf2_w32ded.exe, the Linux bf2) registers a category 7 handler, and EventManager::postEvent releases
@@ -35,14 +38,16 @@ const EventCategory kCategory = static_cast<EventCategory>(7);
 enum MessageType
 {
     MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
-    MSG_WELCOME       = 3    // server -> client, the answer to MSG_HELLO: Handshake
+    MSG_WELCOME       = 3,   // server -> client, the answer to MSG_HELLO: Handshake
+    MSG_FUNCTIONAL    = 32   // server -> CAP_FUNCTIONAL clients: GameLogicComp/FunctionalNet.h, on change
 };
 
 // Capability bits, announced in MSG_HELLO (what the client can use) and MSG_WELCOME (what the server
 // sends now). The features define them (see the list at the top of this file).
 enum Capability
 {
-    CAP_NONE = 0
+    CAP_NONE = 0,
+    CAP_FUNCTIONAL    = 1u << 24   // MSG_FUNCTIONAL
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -78,6 +83,10 @@ unsigned int serverClientCapabilities(int connectionId);
 
 // The capabilities the server announces now (from the features' server settings).
 unsigned int serverCapabilities();
+
+// Sends one encoded vehicle state to a connection that announced CAP_FUNCTIONAL, or to all of them
+// when connectionId is -1.
+void serverSendFunctional(int connectionId, const void* state, unsigned int size);
 
 // Sends a new welcome to every handshaked connection whose announced capabilities no longer match.
 void serverCapabilitiesChanged();

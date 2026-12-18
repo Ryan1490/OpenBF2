@@ -50,7 +50,8 @@ ObjectTemplate.armor.partSplashDamage 0                      1 = nearby explosio
 
 One line per alert in the `.tweak`; no `create Sound` in the `.con`:
 `ObjectTemplate.armor.damageSound <system or part> <event> "<file>" <volume>`.
-Events: `OnDamaged`, `OnCritical`, `OnDisabled`, `OnRecovered`, `FailureAttempt`.
+Events: `OnDamaged`, `OnCritical`, `OnDisabled`, `OnRecovered`, `FailureAttempt`. A repair only
+says `OnRecovered`: when a stopped function works again, and when no damage is left.
 2D, for the local occupant in interior view only, one voice at a time, the most serious first.
 Engine failure plays the engine's own stop sequence; destruction cuts at once; tracks stay audible
 while coasting. Engine, tracks, stop and restart are heard inside and outside.

@@ -2,6 +2,7 @@
 // [CHOSEN, not recovered] Macros replace generated property classes while preserving their public behavior.
 #include "../../../Core/ConsoleObjectMacro.h"
 #include "../../../Core/ConsoleVectorCopy.h"
+#include "../../../Core/ContentError.h"                // [CHOSEN, not recovered] refused engine power values
 #include "../../../Core/StringUtil.h"
 #include "../../../Scene/Object/ObjectTemplateUtil.h"     // world::getActiveTemplate
 #include "../EngineTemplate.h"
@@ -324,6 +325,23 @@ void objTemplSetGearDown(float value)
 {
     VehicleTemplateConsoleAccess::setGearDown(activeEngine(), value);
 }
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Refused values keep the previous one.
+void setEnginePowerSeconds(float& field, const char* name, float value)
+{
+    if (value >= 0.0f && value <= 60.0f)
+        field = value;
+    else
+        reportContentError("Game/Objects/Vehicle/ModuleWorldObjTemplVehicle.cpp", __LINE__, std::string("ObjectTemplate.")
+            + name + " ignored for " + activeEngine()->getName() + ": needs 0 to 60 seconds");
+}
+void objTemplSetEnginePowerDelay(float value)
+{
+    setEnginePowerSeconds(activeEngine()->m_powerDelay, "enginePowerDelay", value);
+}
+void objTemplSetEnginePowerRampUp(float value)
+{
+    setEnginePowerSeconds(activeEngine()->m_powerRampUp, "enginePowerRampUp", value);
+}
 float objTemplGetGearChangeTime()
 {
     return VehicleTemplateConsoleAccess::getGearChangeTime(activeEngine());
@@ -580,6 +598,11 @@ BF2_CONSOLE_PROPERTY_FN(gearDown, float, activeEngine() != 0,
 BF2_CONSOLE_PROPERTY_FN(gearChangeTime, float, activeEngine() != 0,
                         objTemplGetGearChangeTime(), objTemplSetGearChangeTime,
                         kObjTemplVehicleConsoleTag)
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#4.
+BF2_CONSOLE_PROPERTY_FN(enginePowerDelay, float, activeEngine() != 0,
+                        activeEngine()->m_powerDelay, objTemplSetEnginePowerDelay, kObjTemplVehicleConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(enginePowerRampUp, float, activeEngine() != 0,
+                        activeEngine()->m_powerRampUp, objTemplSetEnginePowerRampUp, kObjTemplVehicleConsoleTag)
 // executor PE 0x51D350: five float arguments.
 BF2_CONSOLE_METHOD_5(setGearRatios, activeEngine()->setGearRatios, activeEngine() != 0,
                      float, float, float, float, float, kObjTemplVehicleConsoleTag)

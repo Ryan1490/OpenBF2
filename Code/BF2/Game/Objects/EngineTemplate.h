@@ -187,6 +187,12 @@ protected:
 
     // The ctor's last act constructs this in place - it is the class's tail.
     /* 0x670 */ EngineSoundTemplate m_engineSound;
+
+public:
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Seconds without power after the engine starts, then
+    // seconds to reach full power. 0 = retail: full power at once.
+    float m_powerDelay = 0.0f;
+    float m_powerRampUp = 0.0f;
 };
 
 } // namespace world

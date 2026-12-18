@@ -1,20 +1,41 @@
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Simulation state outside retail layouts.
+// Rules only: no engine type is used here, so Code/Tests/functional_damage.cpp runs them alone.
+// The server owns the state; clients receive it (FunctionalNet.h, FunctionalRuntime.inl).
 #pragma once
+#include <cctype>
 #include <cmath>
 #include <string>
+#include <utility>
 #include <vector>
 #include <unordered_map>
+#include "FunctionalNet.h"
 namespace dice { namespace hfe { namespace world {
 class IObject;
 namespace functional {
 enum System { Motor, Rotation, Elevation, Steering, Transmission, Aero, Electric, Count };
+static_assert(Count==StateSystems,"the wire format carries every system");
+// Parts are numbered in the order of their addPart lines; the wire carries one bit each.
+enum { MaxParts=16 };
+inline const char* systemName(int system) {
+    static const char* const names[]={"Engine","Rotation","Elevation","Steering","Transmission","Aero","Electric"};
+    return names[system];
+}
 inline int systemIndex(const std::string& name) {
-    static const char* names[]={"Engine","Rotation","Elevation","Steering","Transmission","Aero","Electric"};
-    for (int i=0;i<Count;++i) if (name==names[i]) return i;
+    for (int i=0;i<Count;++i) if (name==systemName(i)) return i;
     return -1;
 }
 inline bool unit(float v) { return v>=0 && v<=1; }
 inline float clamp(float v) { return v<0?0:v>1?1:v; }
+inline bool sameName(const std::string& a,const std::string& b) {
+    if (a.size()!=b.size()) return false;
+    for (std::size_t i=0;i<a.size();++i)
+        if (std::tolower(static_cast<unsigned char>(a[i]))!=std::tolower(static_cast<unsigned char>(b[i]))) return false;
+    return true;
+}
+inline bool contains(const std::vector<std::string>& names,const std::string& name) {
+    for (const auto& n:names) if (sameName(n,name)) return true;
+    return false;
+}
 struct Rule {
     bool active=false;
     float damaged=.75f,critical=.4f,off=.1f;
@@ -40,77 +61,245 @@ struct Rule {
         return low+(medium-low)*clamp((hp-off)/(critical-off));
     }
 };
-struct Cue { int system; std::string event,name; bool effect; };
+// A named part that a critical hit puts out of order: weapons that stop firing, systems that stop.
+struct Part {
+    std::string name;
+    std::vector<std::string> objects,materials,weapons;
+    unsigned systems=0;                              // one bit per System
+    float hitDamage=0,hitChance=0;                   // one hit: least damage, chance (0 = off)
+    float burstDamage=0,burstTime=0,burstChance=0;   // total damage within a time, chance (0 = off)
+    float selfRepair=0;                              // seconds; 0 = it must be repaired
+    float repair=.2f;                                // share of full health a repair must bring
+    bool splash=false;                               // nearby explosions count too
+};
+struct PartState {
+    bool broken=false;
+    float time=0,mended=0;
+    std::vector<std::pair<double,float>> recent;     // damage inside the burst time
+};
+enum { MaxBurstSeconds=60 };
+// Alerts and effects name a system or a part: 0..Count-1, then Count + the part's number.
+struct Effect { int source; std::string event,name; };
+struct Alert { int source; std::string event,file; float volume; void* sample; };
+// Which alert wins the single voice: the higher rank.
+inline int alertRank(const std::string& event) {
+    static const char* order[]={"FailureAttempt","OnRecovered","OnDamaged","OnCritical","OnDisabled"};
+    for (int i=0;i<5;++i) if (event==order[i]) return i;
+    return -1;
+}
+// What the crew hears when a stage changes. A repair never sounds like new damage: it only says that
+// a stopped function works again, or that nothing is damaged any more.
+inline const char* alertEvent(int previous,int next) {
+    if (next<previous) return next==0 || previous==3?"OnRecovered":nullptr;
+    if (next==previous) return nullptr;
+    return next==1?"OnDamaged":next==2?"OnCritical":"OnDisabled";
+}
 // Horizontal motion only. Ignore resting jitter and saturate the sound envelope.
 inline float trackLevel(float vx,float vz,float rate) {
     const float squared=vx*vx+vz*vz;
     if (!(squared>.01f) || !std::isfinite(squared)) return 0;
     return clamp(std::sqrt(squared)*rate);
 }
+// Power after an engine start: nothing for delay seconds, then a linear rise over ramp seconds.
+inline float rampUp(float elapsed,float delay,float ramp) {
+    if (elapsed<delay) return 0;
+    return ramp>0?clamp((elapsed-delay)/ramp):1;
+}
 struct EngineFeedback { bool sound=false,effects=false;float power=1;bool stalled=false; };
 EngineFeedback feedback(IObject* engine);
 struct Profile {
+    // Switches. Nothing happens until enabled is written; the others only cut a function whose
+    // own lines are present.
+    bool enabled=false,staged=true,hits=true,bursts=true,selfRepair=true,sounds=true,visuals=true;
     bool engineSound=false,engineEffects=false;
+    bool log=false;                                  // FunctionalLog.h
     float restartDelay=0,restartHealth=0;
-    bool enabled=false,ai=true,abandon=true,wait=true,repair=true,independent=false,stepped=false,automatic=false;
+    bool ai=true,abandon=true,wait=true,repair=true,independent=false,stepped=false,automatic=false;
     float timeout=15,margin=0,delay=5,rate=.02f,interval=1;
     Rule rules[Count];
-    std::vector<Cue> cues;
+    std::vector<Part> parts;
+    std::vector<Effect> effects;
+    std::vector<Alert> alerts;
     std::string selected;
+    int part=-1;                                     // the part the part* lines configure
+    // A part declared twice starts again from the defaults, so a file run twice changes nothing.
+    bool addPart(const std::string& name) {
+        part=-1;
+        if (name.empty() || systemIndex(name)>=0) return false;
+        for (std::size_t i=0;i<parts.size();++i)
+            if (sameName(parts[i].name,name)) { part=static_cast<int>(i);parts[i]=Part();parts[i].name=name;return true; }
+        if (parts.size()>=MaxParts) return false;
+        parts.push_back(Part());parts.back().name=name;
+        part=static_cast<int>(parts.size())-1;
+        return true;
+    }
+    int source(const std::string& name) const {
+        const int system=systemIndex(name);
+        if (system>=0) return system;
+        for (std::size_t i=0;i<parts.size();++i) if (sameName(parts[i].name,name)) return Count+static_cast<int>(i);
+        return -1;
+    }
 };
 struct Runtime {
     const Profile* profile=nullptr;
     unsigned id=0;
-    int stages[Count]={},presented[Count]={};
+    int stages[Count]={};
+    int own[Count]={};                               // the stage health alone gives
+    unsigned whole=0;                                // systems a part stopped, named child or not
     float hp[Count]={},factor[Count]={};
+    std::vector<PartState> parts;
     float previous=1,disabledTime=0,quiet=0;
     float restartTime=0;
-    bool cycling=false;
-    unsigned nextAttempt[Count]={};
-    std::vector<unsigned> voices,effects;
-    std::vector<void*> activeSounds,soundNodes;
-    std::vector<unsigned> effectsBySystem[Count];
+    bool cycling=false,weak=false;
+    unsigned nextAttempt=0,nextNote=0;
+    unsigned shownBroken=0;                          // server: the parts last announced
+    std::vector<std::vector<unsigned>> effects;      // live effect ids per source
+    // Server: what the clients were last told.
+    State sent;
+    bool told=false,pending=false;
+    unsigned toldTick=0;
     Runtime() { for(int i=0;i<Count;++i) hp[i]=factor[i]=1; }
+
+    bool anyBroken() const { for (const auto& s:parts) if (s.broken) return true; return false; }
+    unsigned broken() const {
+        unsigned bits=0;
+        for (std::size_t i=0;i<parts.size() && i<MaxParts;++i) if (parts[i].broken) bits|=1u<<i;
+        return bits;
+    }
+    unsigned stopped(const Profile& p) const {
+        unsigned bits=0;
+        for (std::size_t i=0;i<parts.size() && i<p.parts.size();++i) if (parts[i].broken) bits|=p.parts[i].systems;
+        return bits;
+    }
+    // Health the vehicle really lost. matches(part) tells whether a direct hit struck that part.
+    // draw() returns [0,1). Returns the parts that just broke, one bit each.
+    template<class Match,class Draw>
+    unsigned hit(const Profile& p,float loss,bool splash,double now,Match matches,Draw draw) {
+        if (!(loss>0) || !std::isfinite(loss)) return 0;
+        parts.resize(p.parts.size());
+        unsigned fresh=0;
+        for (std::size_t i=0;i<p.parts.size() && i<MaxParts;++i) {
+            const Part& part=p.parts[i];
+            PartState& s=parts[i];
+            if (s.broken || (splash?!part.splash:!matches(part))) continue;
+            bool failed=p.hits && part.hitChance>0 && loss>=part.hitDamage && draw()<part.hitChance;
+            if (!failed && p.bursts && part.burstChance>0 && part.burstDamage>0 && part.burstTime>0) {
+                if (!s.recent.empty() && s.recent.back().first==now) s.recent.back().second+=loss;
+                else s.recent.push_back(std::make_pair(now,loss));
+                std::size_t old=0;
+                while (old<s.recent.size() && s.recent[old].first<now-part.burstTime) ++old;
+                s.recent.erase(s.recent.begin(),s.recent.begin()+old);
+                float total=0;
+                for (const auto& r:s.recent) total+=r.second;
+                if (total>=part.burstDamage) { s.recent.clear();failed=draw()<part.burstChance; }
+            }
+            if (failed) { s=PartState();s.broken=true;fresh|=1u<<i; }
+        }
+        return fresh;
+    }
+    // A wrench or a depot brought this share of full health. True when a part was waiting for it.
+    bool mend(const Profile& p,float share) {
+        if (!(share>0)) return false;
+        bool work=false;
+        for (std::size_t i=0;i<parts.size() && i<p.parts.size();++i) {
+            PartState& s=parts[i];
+            if (!s.broken) continue;
+            work=true;
+            s.mended+=share;
+            if (s.mended+1.e-5f>=p.parts[i].repair) s=PartState();
+        }
+        return work;
+    }
     void advance(const Profile& p,float ratio,float dt,bool regen,unsigned tick=0) {
+        parts.resize(p.parts.size());
+        for (std::size_t i=0;i<parts.size();++i) {
+            PartState& s=parts[i];
+            if (!s.broken) continue;
+            s.time+=dt;
+            if (p.selfRepair && p.parts[i].selfRepair>0 && s.time+1.e-4f>=p.parts[i].selfRepair) s=PartState();
+        }
+        const unsigned forced=stopped(p);
         cycling=false;
         const float delta=ratio-previous;
         if (delta<0) quiet=0;
         else quiet+=dt;
         for(int i=0;i<Count;++i) {
             const Rule& r=p.rules[i];
-            if (!r.active) continue;
-            if (!p.independent) hp[i]=ratio;
-            else {
-                if (delta<0) hp[i]=clamp(hp[i]+delta*r.sensitivity);
-                else if (p.repair && !regen) hp[i]=clamp(hp[i]+delta*r.repair);
-                if (p.automatic && quiet>=p.delay) hp[i]=clamp(hp[i]+dt*p.rate);
-            }
-            int next=r.classify(hp[i],stages[i],p.margin);
-            if (i==Motor && stages[i]==3) {
-                if (next==3 || hp[i]<p.restartHealth) {
-                    restartTime=0;
-                    next=3;
-                } else {
-                    restartTime+=dt;
-                    if (restartTime+1.e-6f<p.restartDelay) next=3;
-                    else restartTime=0;
+            const bool staged=r.active && p.staged;
+            const bool cut=((forced>>i)&1)!=0;
+            if (staged) {
+                if (!p.independent) hp[i]=ratio;
+                else {
+                    if (delta<0) hp[i]=clamp(hp[i]+delta*r.sensitivity);
+                    else if (p.repair && !regen) hp[i]=clamp(hp[i]+delta*r.repair);
+                    if (p.automatic && quiet>=p.delay) hp[i]=clamp(hp[i]+dt*p.rate);
+                }
+                own[i]=r.classify(hp[i],own[i],p.margin);
+            } else { hp[i]=1;own[i]=0; }
+            int next=cut?3:own[i];
+            if (i==Motor) {
+                // The restart health only holds back an engine that health stopped.
+                if (own[i]==3) weak=true;
+                if (stages[i]==3) {
+                    if (next==3 || (weak && hp[i]<p.restartHealth)) {
+                        restartTime=0;
+                        next=3;
+                    } else {
+                        restartTime+=dt;
+                        if (restartTime+1.e-6f<p.restartDelay) next=3;
+                        else { restartTime=0;weak=false; }
+                    }
                 }
             }
+            if (cut) whole|=1u<<i;
+            else if (next!=3) whole&=~(1u<<i);
             stages[i]=next;
-            factor[i]=r.scale(hp[i],stages[i],p.stepped);
-            if (r.cycle && stages[i]==2) {
+            float f=next==3?0:staged?r.scale(hp[i],next,p.stepped):1;
+            if (staged && r.cycle && next==2) {
                 cycling=true;
-                if ((tick+id+unsigned(i))%r.cycle<r.cut) factor[i]=0;
+                if ((tick+id+unsigned(i))%r.cycle<r.cut) f=0;
             }
+            // The exact value the clients receive, so both sides drive with the same power.
+            factor[i]=fromByte(toByte(f));
         }
         previous=ratio;
         if (stages[Motor]!=3 && stages[Transmission]!=3) disabledTime=0;
         else disabledTime+=dt;
     }
+    // Lasting output for the bots: a short misfire or a failure limited to one named child is not a loss.
+    float steady(const Profile& p,int system) const {
+        if ((whole>>system)&1) return 0;
+        const Rule& r=p.rules[system];
+        if (!p.staged || !r.active || !r.target.empty()) return 1;
+        return r.scale(hp[system],stages[system],p.stepped);
+    }
+    State capture() const {
+        State s;
+        s.broken=static_cast<unsigned short>(broken());
+        s.whole=static_cast<unsigned char>(whole);
+        for (int i=0;i<Count;++i) {
+            s.stages[i]=static_cast<unsigned char>(stages[i]);
+            s.hp[i]=toByte(hp[i]);
+            s.factor[i]=toByte(factor[i]);
+        }
+        return s;
+    }
+    void restore(const Profile& p,const State& s) {
+        parts.resize(p.parts.size());
+        for (std::size_t i=0;i<parts.size() && i<MaxParts;++i) parts[i].broken=((s.broken>>i)&1)!=0;
+        whole=s.whole;
+        for (int i=0;i<Count;++i) {
+            stages[i]=s.stages[i];
+            hp[i]=fromByte(s.hp[i]);
+            factor[i]=fromByte(s.factor[i]);
+        }
+    }
 };
+struct Received { State state;bool applied=false; };
 struct Registry {
     std::unordered_map<const void*,Profile> models;
     std::unordered_map<IObject*,Runtime> live;
+    std::unordered_map<unsigned,Received> received;  // client: by network id
 };
 inline Registry& db() { static Registry instance; return instance; }
 float factor(IObject*,int);
@@ -118,5 +307,36 @@ void failedAttempt(IObject*,int);
 float health(IObject*,int);
 int stage(IObject*,int);
 inline float drive(IObject* o) { return factor(o,Motor)*factor(o,Transmission); }
+
+// Weapons out of order. weaponDown only answers; refuseShot also tells the local player.
+bool weaponDown(IObject* weapon);
+bool refuseShot(IObject* weapon);
+// One line in the optional log, for the vehicle that carries this object.
+void logFor(IObject* object,const std::string& text);
+
+// Server. The strike being applied to one vehicle, for the damage it causes meanwhile.
+// struck and material describe a direct hit; a null struck is a nearby explosion.
+class Strike {
+public:
+    Strike(IObject* victim,IObject* struck,int material);
+    ~Strike();
+private:
+    Strike(const Strike&);
+    Strike& operator=(const Strike&);
+    IObject* m_root;IObject* m_struck;int m_material;
+    Strike* m_outer;
+    friend void struck(IObject*,float);
+};
+void struck(IObject* owner,float loss);
+// Server: a wrench or depot repair. mendParts returns whether a part was waiting for it.
+bool mendParts(IObject* owner,float share);
+bool partsNeedRepair(IObject* object);
+
+// Network (Game/Common/OpenBF2Channel.cpp calls them).
+void sendAll(int connectionId);
+void receive(const void* payload);
+void forgetServer();
+// Settings of a destroyed armor template.
+void forgetModel(const void* model);
 }
 } } }

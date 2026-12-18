@@ -20,6 +20,7 @@
 #include "../Game/Soldier.h"
 #include "../TemplateLeaves.h"
 #include "../GameLogicComp/IRadioGLComp.h"
+#include "../GameLogicComp/FunctionalDamage.h"   // [CHOSEN, not recovered]
 #include "../IItemContainerObject.h"
 #include "../IObject.h"
 #include "../IWeaponHudComp.h"                 // disableWeapon's +0x40 setLockState on the HUD comp
@@ -618,7 +619,7 @@ void GenericFireArm::handleUpdate(float deltaTime, unsigned int flags)
 
         if (m_fireComp->getSignalFire() && !busy(false))
         {
-            if (m_ammoComp && m_ammoComp->requestFire(false, false))
+            if (m_ammoComp && !functional::weaponDown(this) && m_ammoComp->requestFire(false, false))
                 doFire(fireState, true);
             else
                 m_fireComp->outOfAmmo(true);
@@ -1218,6 +1219,13 @@ void GenericFireArm::internalHandleMessage(TemplateMessage message, IPlayer* pla
 // otherwise evaluation resumes at Fire with the result still true.
 bool GenericFireArm::requestFire(bool continuing, bool alternate)
 {
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#4: a weapon out of order fires for nobody.
+    if (functional::refuseShot(this))
+    {
+        if (m_fireComp)
+            fireStop(alternate ? m_fireComp->getAltFireInput() : m_fireComp->getFireInput());
+        return false;
+    }
     bool accepted = true;
     if (m_ammoComp && !m_ammoComp->requestFire(continuing, alternate))
     {

@@ -412,6 +412,27 @@ void EngineBase::handleMessage(TemplateMessage message, IPlayer* player, bool fl
     }
 }
 
+// [CHOSEN, not recovered] #4.
+void EngineBase::updatePower(float dt)
+{
+    const float before = m_powerTime;
+    if (!m_engineRunning || functional::feedback(this).stalled)
+        m_powerTime = 0.0f;
+    else if (m_powerTime < 1000.0f)
+        m_powerTime += dt;
+    const float full = m_template->m_powerDelay + m_template->m_powerRampUp;
+    if (full > 0.0f && (before > 0.0f) != (m_powerTime > 0.0f))
+        functional::logFor(this, m_powerTime > 0.0f ? "engine started, power rises" : "engine stopped, no power");
+    else if (before < full && m_powerTime >= full)
+        functional::logFor(this, "engine at full power");
+}
+
+float EngineBase::drivePower() const
+{
+    return functional::drive(const_cast<EngineBase*>(this))
+         * functional::rampUp(m_powerTime, m_template->m_powerDelay, m_template->m_powerRampUp);
+}
+
 // [CHOSEN, not recovered] #4. The running request survives a functional outage.
 bool EngineBase::runningForRegeneration() const
 {

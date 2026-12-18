@@ -18,6 +18,7 @@
 #include "../../../Game/IGameLogic.h"                         // gameLogic->getTargetObject
 #include "../../../Game/Objects/Base/SimpleObjectTemplate.h"
 #include "../../../Game/Objects/CompTemplateBases.h"          // world::TargetSystem
+#include "../../../Game/Objects/GameLogicComp/FunctionalDamage.h"
 #include "../../../Game/Objects/IItemObject.h"
 #include "../../../Game/Objects/IObject.h"
 #include "../../../Game/Objects/IObjectTemplate.h"
@@ -335,7 +336,13 @@ float WeaponObject::getExplosionRadius() const       { return m_template->m_expl
 bool WeaponObject::getIsThrown() const               { return m_template->getIsThrown(); }
 bool WeaponObject::useAimerOnly() const              { return m_template->m_useAimerOnly; }
 int WeaponObject::getFireRate() const                { return m_template->m_fireRate; }
-int WeaponObject::getAmmo() const                    { return m_weaponObject->getTotalAmmo(); }
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#4: a weapon out of order has nothing to fire.
+int WeaponObject::getAmmo() const
+{
+    if (world::functional::weaponDown(static_cast<world::IObject*>(m_weaponObject->queryInterface(world::IID_IObject))))
+        return 0;
+    return m_weaponObject->getTotalAmmo();
+}
 int WeaponObject::getAmmoInMag(int mag) const
 {
     return m_weaponObject->getAmmoInMag(static_cast<unsigned int>(mag));

@@ -50,6 +50,7 @@ if(hitObject)
             IPlayer* const owner=gp->getPlayer();
             IObject* const target=armor->getObject();
             IGameLogic* const logic=gameLogic;
+            const functional::Strike strike(target,hitObject,materialB); // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
             damaged=logic->giveDamage(target,damage,owner,assists,projectile,team,
                 launcherWeapon,launcherVehicle,startPos,damageDirection,materialB,true,canTK,false);
         }

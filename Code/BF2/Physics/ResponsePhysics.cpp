@@ -2618,7 +2618,7 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
                 force.y = bf2x87::store(bf2x87::mul(bf2x87::mul(forward.y, rpm), k));
                 force.z = bf2x87::store(bf2x87::mul(k, bf2x87::mul(rpm, forward.z)));
 #endif
-                const float driveFactorFD=functional::drive(engine);
+                const float driveFactorFD=engine->drivePower();
                 force.x*=driveFactorFD; force.y*=driveFactorFD; force.z*=driveFactorFD;
             }
             Vec3 alongForward;
@@ -2950,7 +2950,7 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
         const float driveFactor = store(mul(mul(3.5f, engineTemplate->m_differential), gearRatio));
         float driveTorque = store(mul(mul(bf2x87::engineRegister(engine->getCurrentTorque()), driveFactor), 0.5f));
 #endif
-        driveTorque*=functional::drive(engine);
+        driveTorque*=engine->drivePower();
         const float spin = wheel->m_wheelSpin;                            // +0x250
         float slopeMod = engineTemplate->m_newCar2SlopeTorqueMod;         // +0x644
         if (engine->m_gear == 1)
