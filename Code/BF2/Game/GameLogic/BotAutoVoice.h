@@ -13,7 +13,7 @@ namespace dice {
 namespace hfe {
 namespace Math { struct Vec3; }
 using Math::Vec3;
-namespace world { class IPlayer; }
+namespace world { class IPlayer; class IObject; }
 
 namespace botAutoVoice {
 
@@ -74,14 +74,13 @@ void teamDamage(world::IPlayer* victim, world::IPlayer* attacker, float total, f
 void grenadeThrown(world::IPlayer* thrower);
 // A projectile of `owner` launched: the first after a throw is the grenade, watched with its
 // detonation.detectionRadius as warning radius (default: autoVoiceGrenadeRadius; 0: none).
-void projectileLaunched(world::IPlayer* owner, const void* projectile, const char* name, float detection);
-// A grenade is being watched (cheap test for the per-tick hooks below).
+void projectileLaunched(world::IPlayer* owner, world::IObject* projectile, const char* name, float detection);
+// A grenade is being watched (cheap test for the projectile hooks).
 bool watchingGrenades();
-// A projectile moved this tick: a watched grenade, falling or slower than 5 m/s, warns the nearest
-// soldier within its radius (an enemy, or a team-mate when sv.soldierSplashFriendlyFire is on),
-// who may say AUTO_MOODGP_incominggrenade. Server only.
-void projectileMoved(world::IPlayer* owner, const void* projectile, const Vec3& position,
-                     float speed, float verticalSpeed);
+// update() reads each watched grenade's place every server tick (a grenade gets no update of its
+// own): falling or slower than 5 m/s, 0.3 s after its launch, it warns the nearest soldier within its
+// radius (an enemy, or a team-mate when sv.soldierSplashFriendlyFire is on), who may say
+// AUTO_MOODGP_incominggrenade.
 // A projectile detonated or was removed: it is no longer watched (objects are recycled).
 void projectileGone(const void* projectile);
 
