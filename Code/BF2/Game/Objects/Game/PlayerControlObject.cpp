@@ -64,6 +64,8 @@
 #include "../../../Animation/BoneAnimation/AnimationSystem.h" // typed +0x218 runtime system
 #include "../../../Core/SettingsRepostitory.h"     // GSDeveloper - exit camera restoration
 #include "../../../Sound/BfSound.h"                // listener environment / wind controls
+#include "../../../Sound/ISoundEvaluator.h"        // [CHOSEN] updateCabinSound
+#include "../GameLogicComp/FunctionalDamage.h"     // [CHOSEN] updateCabinSound
 #include "../../Utility/Vars.h"                    // pco-exitpos-testlod
 #include "../../../Core/Random.h"                  // shared retail unmanned-input RNG
 #include "../../../Core/System.h"                  // unsigned unmanned-input tick gate
@@ -246,6 +248,13 @@ PlayerControlObject::PlayerControlObject(const PlayerControlObjectTemplate* obje
 PlayerControlObject::~PlayerControlObject()
 {
     delete m_activeAnimationSystem;
+    if (m_cabinScale)                           // the ambience may outlive this seat while it fades
+    {
+        ISound* const ambience = static_cast<ISound*>(m_ambientSoundFromTemplate);
+        if (ambience->getVolumeEvaluator() == m_cabinScale)
+            ambience->setVolumeEvaluator(0, 0);
+        delete m_cabinScale;
+    }
     if (m_ambientSoundFromTemplate)
         static_cast<ISound*>(m_ambientSoundFromTemplate)->release();
     if (m_ambientDamagedSoundFromTemplate)
@@ -1369,6 +1378,8 @@ bool PlayerControlObject::setListenerEnvironment(bool enabled)
     {
         obstruction = m_template->getListenerObstruction();
         ambientSound = m_ambientSoundFromTemplate2;
+        if (g_bfSound->engine()->getTrigger() != ambientSound)
+            updateCabinSound(-1.0f);            // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
 #if DEDICATED && !defined(_MSC_VER)
         // ELF 0819BE4F..0819BE76: positive or unordered obstruction skips the wind call.
         if (bf2x87::greaterEqual(bf2x87::wide(FLT_EPSILON),bf2x87::abs(bf2x87::wide(obstruction))))
@@ -1421,6 +1432,43 @@ void PlayerControlObject::updateAmbientSound()
     {
         m_ambientSoundFromTemplate2 = selected;
         setListenerEnvironment(true);
+    }
+}
+
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Retail loops the ambience as long as someone is aboard.
+// The evaluator is only installed while the engine is dead: without it the sound engine keeps its own
+// fades when the player enters or leaves. The damage alarm (AmbientDamaged) is never touched.
+void PlayerControlObject::updateCabinSound(float dt)
+{
+    ISound* const sound = static_cast<ISound*>(m_ambientSoundFromTemplate);
+    if (!sound)
+        return;
+    const float target = functional::cabinTarget(this);
+    if (!m_cabinScale)
+    {
+        if (target >= 1.0f)
+            return;
+        m_cabinScale = new ScaleEvaluator;
+        m_cabinScale->m_sound = sound;
+    }
+    const float before = m_cabinScale->m_scale;
+    const float level = dt < 0.0f ? target : functional::cabinLevel(before, target, dt);
+    m_cabinScale->m_scale = level;
+    const bool installed = sound->getVolumeEvaluator() == m_cabinScale;
+    if (level < 1.0f)
+    {
+        if (!installed)
+            sound->setVolumeEvaluator(m_cabinScale, 0);
+        if (before >= 1.0f)
+            functional::logFor(this, "cabin ambience fades to " + std::to_string(static_cast<int>(target * 100.0f + 0.5f)) + "%");
+        // A silent voice is the first one given away when the engine runs out of them.
+        if (level > before && !sound->isPlaying() && g_bfSound->engine()->getTrigger() == sound)
+            sound->play();
+    }
+    else if (installed)
+    {
+        sound->setVolumeEvaluator(0, 0);
+        functional::logFor(this, "cabin ambience back");
     }
 }
 
@@ -1563,6 +1611,7 @@ void PlayerControlObject::handleUpdate(float deltaTime, unsigned int flags)
             }
             if (m_ambientSoundFromTemplate || m_ambientDamagedSoundFromTemplate)
                 updateAmbientSound();
+            updateCabinSound(deltaTime);        // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
             // BF2.exe 0x5FAC8C..0x5FBCDB (ledger N2 17b) feeds the Falcon's "CraftPhysics" forces here;
             // they need a device (archived, Code/Archive/NovintFalcon).
         }

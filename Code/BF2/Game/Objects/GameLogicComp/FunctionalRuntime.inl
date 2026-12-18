@@ -74,6 +74,20 @@ EngineFeedback feedback(IObject* engine) {
     if (!concerned) return {};
     return {p.engineSound,p.engineEffects,factor(engine,Motor),r->stages[Motor]==3};
 }
+static void countEngines(IObject* object,int& dead,int& alive) {
+    for (;object;object=object->getSibling()) {
+        if (object->getTemplate() && object->getTemplate()->getClassID()==CID_EngineTemplate)
+            ++(feedback(object).stalled?dead:alive);
+        countEngines(object->getChild(),dead,alive);
+    }
+}
+float cabinTarget(IObject* seat) {
+    const Runtime* const r=lookup(seat);
+    if (!r || !r->profile || !r->profile->engineSound || r->stages[Motor]!=3) return 1;
+    int dead=0,alive=0;
+    countEngines(getRootParent(seat)->getChild(),dead,alive);
+    return dead && !alive?r->profile->cabinSound:1;
+}
 float factor(IObject* object,int system) {
     Runtime* r=lookup(object);
     if (!r || r->factor[system]==1) return 1;

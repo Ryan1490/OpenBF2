@@ -100,6 +100,11 @@ inline float trackLevel(float vx,float vz,float rate) {
     if (!(squared>.01f) || !std::isfinite(squared)) return 0;
     return clamp(std::sqrt(squared)*rate);
 }
+// The cabin ambience is the engine heard from inside: 1.5 s to leave with it, 1 s to come back.
+inline float cabinLevel(float level,float target,float dt) {
+    if (level>target) return std::max(target,level-dt/1.5f);
+    return std::min(target,level+dt);
+}
 // Power after an engine start: nothing for delay seconds, then a linear rise over ramp seconds.
 inline float rampUp(float elapsed,float delay,float ramp) {
     if (elapsed<delay) return 0;
@@ -107,6 +112,8 @@ inline float rampUp(float elapsed,float delay,float ramp) {
 }
 struct EngineFeedback { bool sound=false,effects=false;float power=1;bool stalled=false; };
 EngineFeedback feedback(IObject* engine);
+// Level of the cabin ambience in this seat: 1 unless every engine of the vehicle is dead.
+float cabinTarget(IObject* seat);
 struct Profile {
     // Switches. Nothing happens until enabled is written; the others only cut a function whose
     // own lines are present.
@@ -114,6 +121,7 @@ struct Profile {
     bool engineSound=false,engineEffects=false;
     bool log=false;                                  // FunctionalLog.h
     float restartDelay=0,restartHealth=0;
+    float cabinSound=0;                             // with engineSound: what is left of the ambience
     bool ai=true,abandon=true,wait=true,repair=true,independent=false,stepped=false,automatic=false;
     float timeout=15,margin=0,delay=5,rate=.02f,interval=1;
     Rule rules[Count];

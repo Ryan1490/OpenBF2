@@ -130,6 +130,21 @@ int main(){
         CHECK(says(3,2)=="OnRecovered" && says(3,1)=="OnRecovered" && says(1,0)=="OnRecovered" && says(3,0)=="OnRecovered");
         CHECK(says(2,1).empty() && says(2,2).empty());
     }
-    if (!failures) std::puts("Functional damage OK: stages, restart, ramp, critical hits, bursts, repairs, switches, client state");
+    {   // the cabin ambience leaves with the engine and comes back with it
+        float level=1;
+        level=cabinLevel(level,0,.5f);
+        CHECK(level>.6f && level<.7f);
+        for (int tick=0;tick<60;++tick) level=cabinLevel(level,0,1/30.f);
+        CHECK(level==0);
+        for (int tick=0;tick<15;++tick) level=cabinLevel(level,1,1/30.f);
+        CHECK(level>.45f && level<.55f);
+        for (int tick=0;tick<30;++tick) level=cabinLevel(level,1,1/30.f);
+        CHECK(level==1);
+        CHECK(cabinLevel(1,.2f,10)==.2f);                  // stops at the chosen level
+        CHECK(cabinLevel(.2f,.2f,1)==.2f);
+        CHECK(cabinLevel(.5f,0,0)==.5f);
+        CHECK(Profile().cabinSound==0);
+    }
+    if (!failures) std::puts("Functional damage OK: stages, restart, ramp, critical hits, bursts, repairs, switches, client state, cabin");
     return failures!=0;
 }
