@@ -22,6 +22,9 @@
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/SettingsRepostitory.h"
 #include "../../../../Game/Objects/IObject.h"
+#include "../AIStrategicEntity/AIStrategicObjectManager.h"
+#include "../../../../Game/Objects/GameLogicComp/ArmorGLCompTemplate.h"
+#include "../../../../Game/Objects/IObjectTemplate.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotSquad.h"
 #include "../../../AIInterface/BFKnowledge/BFSquad.h"
@@ -163,6 +166,34 @@ inline unsigned int targetInformation(world::IObject* object, int side)
     return informationManager->getInformation(handle) ? handle : 0;
 }
 
+// A destroyed bridge segment the strategic manager knows (its retail repair plan takes it).
+inline bool isDestroyedBridge(Information* info, int side)
+{
+    AIStrategicObjectManager* const manager = AIStrategicObjectManager::getInstance();
+    if (!manager || !info || !info->getAIObject())
+        return false;
+    Vec3 position = {0.0f, 0.0f, 0.0f};
+    float distance = 0.0f;
+    return manager->getClosestDestroyedBridgeSegment(info->getPosition(), true, side, position, distance)
+           == info->getAIObject();
+}
+
+// A wreck an engineer can bring back: ObjectTemplate.armor.canBeRepairedWhenWreck 1, or a destroyed
+// bridge segment.
+inline bool wreckRepairable(Information* info, int side)
+{
+    if (!info || !info->getAIObject())
+        return false;
+    if (isDestroyedBridge(info, side))
+        return true;
+    world::IObject* const object = info->getAIObject()->getObject();
+    const world::IObjectTemplate* const objectTemplate = object ? object->getTemplate() : 0;
+    world::ArmorGLCompTemplate* const armor = objectTemplate
+        ? static_cast<world::ArmorGLCompTemplate*>(objectTemplate->getComponentFromClassID(world::CID_ArmorGLCompTemplate))
+        : 0;
+    return armor && armor->getCanBeRepairedWhenWreck();
+}
+
 // A destroy or repair order without an object: the side's information about the nearest object it
 // can take within kSnapDistance of the point (snapCandidate), soldiers and seats excepted; 0: none.
 inline unsigned int nearestOrderObject(int side, OrderAction action, const Vec3& point)
@@ -182,9 +213,10 @@ inline unsigned int nearestOrderObject(int side, OrderAction action, const Vec3&
         IPIPhysical* const physical = info->getPhysical();
         if (!physical)
             continue;
-        const float distance = snapCandidate(action == ActionDestroy, side, info->getSide(),
-                                             healthFraction(physical->getHealth(), physical->getMaxHealth()),
-                                             distanceXZ(info->getPosition(), point));
+        const float fraction = healthFraction(physical->getHealth(), physical->getMaxHealth());
+        const float distance = snapCandidate(action == ActionDestroy, side, info->getSide(), fraction,
+                                             distanceXZ(info->getPosition(), point),
+                                             fraction <= 0.0f && action == ActionRepair && wreckRepairable(info, side));
         if (distance >= 0.0f && distance < bestDistance)
         {
             bestDistance = distance;
@@ -297,7 +329,8 @@ inline void followTarget(SquadCoordinator* squad)
     }
     Information* const known = informationManager->getInformation(state.targetInfo);
     IPIPhysical* const physical = known ? known->getPhysical() : 0;
-    if (!known || (physical && physical->getHealth() <= 0.0f))
+    if (!known || (physical && physical->getHealth() <= 0.0f
+                   && !(state.targetAction == ActionRepair && wreckRepairable(known, squad->getSide() + 1))))
     {
         // A destroyed object's information goes with it: who hit it last tells a destruction by the
         // squad from one by others, and no hit for a long time from an object only forgotten.
@@ -376,8 +409,12 @@ inline bool repairTargetFor(Bot* bot, const Vec3& botPosition, unsigned int& han
         return false;
     Information* const known = informationManager->getInformation(it->second.targetInfo);
     IPIPhysical* const physical = known ? known->getPhysical() : 0;
-    if (!physical || physical->getHealth() <= 0.0f || isRepaired(physical->getHealth(), physical->getMaxHealth()))
+    if (!physical || isRepaired(physical->getHealth(), physical->getMaxHealth()))
         return false;
+    if (physical->getHealth() <= 0.0f && !wreckRepairable(known, bot->getSide()))
+        return false;
+    if (isDestroyedBridge(known, bot->getSide()))
+        return false;   // the retail bridge plan repairs it (the order's requestRepair sends the engineers)
     const Vec3 target = known->getPosition();
     if (distanceXZ(target, botPosition) > 100.0f)
         return false;
@@ -506,17 +543,21 @@ inline void commanderTargets(std::vector<SquadCoordinator*>* squadsBySide)
                 if (!info || !info->getUnit() || info->isOfType(ITSoldier) || !info->getAIObject())
                     continue;
                 IPIPhysical* const physical = info->getPhysical();
-                if (!physical || physical->getHealth() <= 0.0f)
+                if (!physical)
+                    continue;
+                const bool wreck = physical->getHealth() <= 0.0f;
+                if (wreck && (repairGiven || !engineer || (info->getSide() != side && info->getSide() != 0)
+                              || !wreckRepairable(info, side)))
                     continue;
                 const float distance = distanceXZ(info->getPosition(), at);
-                if (!destroyGiven && info->getSide() != side && info->getSide() != 0 && info->isOfType(ITGround)
+                if (!destroyGiven && !wreck && info->getSide() != side && info->getSide() != 0 && info->isOfType(ITGround)
                     && distance < enemyDistance)
                 {
                     enemyDistance = distance;
                     bestEnemy = info;
                 }
-                else if (!repairGiven && engineer && info->getSide() == side
-                         && needsRepair(physical->getHealth(), physical->getMaxHealth()) && distance < friendDistance)
+                else if (!repairGiven && engineer && (info->getSide() == side || wreck)
+                         && (wreck || needsRepair(physical->getHealth(), physical->getMaxHealth())) && distance < friendDistance)
                 {
                     friendDistance = distance;
                     bestFriend = info;

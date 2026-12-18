@@ -20,6 +20,9 @@ int main()
         check(snapCandidate(false, 1, 0, 0.4f, 8.0f) == 8.0f, "repair: an empty damaged vehicle");
         check(snapCandidate(false, 1, 1, 0.995f, 8.0f) < 0.0f, "repair: not an intact one");
         check(snapCandidate(false, 1, 2, 0.4f, 8.0f) < 0.0f, "repair: never the enemy's");
+        check(snapCandidate(false, 1, 0, 0.0f, 8.0f, true) == 8.0f, "repair: a wreck that can be repaired");
+        check(snapCandidate(false, 1, 0, 0.0f, 8.0f, false) < 0.0f, "repair: not a plain wreck");
+        check(snapCandidate(true, 1, 2, 0.0f, 8.0f, true) < 0.0f, "destroy: never a wreck");
         check(featureFromName("objecttargets") == FeatureObjectTargets, "feature ObjectTargets");
     }
     {
