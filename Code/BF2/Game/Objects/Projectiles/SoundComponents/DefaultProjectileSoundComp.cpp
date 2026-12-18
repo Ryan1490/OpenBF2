@@ -151,6 +151,8 @@ void DefaultProjectileSoundComp::updateComponent(float dt, unsigned int)
             if (!m_decided && m_untilImpact < 0.0f)
                 ++m_trace.misses;
         }
+        if (!m_decided && m_untilImpact >= 0.0f && !heard)
+            ++m_trace.deaf;                                                     // [TEMP]
         if (!m_decided && m_untilImpact >= 0.0f && heard)
         {
             // A listener that flies along is at the impact when the shell is.
@@ -161,6 +163,12 @@ void DefaultProjectileSoundComp::updateComponent(float dt, unsigned int)
                                                   soundDelay(distance));
             if (m_trace.closest <= 0.0f || distance < m_trace.closest)
                 m_trace.closest = distance;
+            if (!m_trace.inside && distance <= timing.incomingRadius)          // [TEMP]
+            {
+                m_trace.inside     = true;
+                m_trace.insideWait = wait;
+                m_trace.insideAge  = m_trace.age;
+            }
             // Asked again until the impact: the listener may come close in the meantime, or the sound
             // engine have no voice for it at first.
             if (distance <= timing.incomingRadius && approach::startsNow(wait, timing.incomingPeak))
@@ -234,11 +242,13 @@ void DefaultProjectileSoundComp::writeTrace() const
         return;
     const DefaultProjectileSoundCompTemplate::Timing& timing = m_template->timing;
     std::fprintf(log, "%s flight=%.1f predictions=%d misses=%d closest=%.0f/%.0f rides=%d incoming=%s at=%.0fm "
-                 "skip=%.1f refused=%d heard=%.1fs loop=%s\n",
+                 "skip=%.1f refused=%d heard=%.1fs loop=%s inside=%s wait=%.2f age=%.1f deaf=%d peak=%.2f\n",
                  m_initObject->getTemplate()->getName().c_str(), m_trace.age, m_trace.predictions, m_trace.misses,
                  m_trace.closest, timing.incomingRadius, m_listenerRides ? 1 : 0, m_decided ? "started" : "no",
                  m_trace.startDistance, -m_trace.startWait, m_trace.refused, m_trace.heard,
-                 !m_sound ? "none" : m_trace.loopHeard ? "played" : m_loopStarted ? "refused" : "no");
+                 !m_sound ? "none" : m_trace.loopHeard ? "played" : m_loopStarted ? "refused" : "no",
+                 m_trace.inside ? "yes" : "no", m_trace.insideWait, m_trace.insideAge, m_trace.deaf,
+                 timing.incomingPeak);
     std::fflush(log);
 }
 #endif

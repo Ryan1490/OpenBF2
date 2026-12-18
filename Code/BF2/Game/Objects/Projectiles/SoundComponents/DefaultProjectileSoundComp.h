@@ -68,6 +68,11 @@ private:
         float age, closest, startDistance, startWait, heard;
         int   predictions, misses, refused;
         bool  loopHeard;
+        // [TEMP] Why a shell inside the radius stays silent: the wait when it first came inside,
+        // the flight time then, and the ticks the listener was unknown before the decision.
+        bool  inside;
+        float insideWait, insideAge;
+        int   deaf;
     };
     Trace          m_trace;
     void writeTrace() const;
