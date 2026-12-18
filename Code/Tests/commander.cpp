@@ -11,6 +11,65 @@ static bool near(float a, float b) { return a - b < 0.001f && b - a < 0.001f; }
 
 int main()
 {
+    {
+        // Squad orders: board, ride to the drop point, get out, then back to the previous order.
+        PhaseClock clock = startPhase(0.0);
+        SquadView v = {4, 2, true, 500.0f, 0.0f, 50.0f, true};
+        check(nextPhase(PhaseBoarding, v, 10.0, clock) == PhaseBoarding, "boarding: two still on foot");
+        v.aboard = 4;
+        check(nextPhase(PhaseBoarding, v, 12.0, clock) == PhaseRiding, "all aboard: ride");
+        clock = startPhase(12.0);
+        v.distanceToDrop = 400.0f;
+        check(nextPhase(PhaseRiding, v, 20.0, clock) == PhaseRiding, "riding, getting closer");
+        v.distanceToDrop = 20.0f;
+        v.vehicleSpeed = 8.0f;
+        check(nextPhase(PhaseRiding, v, 60.0, clock) == PhaseRiding, "at the drop point but still driving");
+        v.vehicleSpeed = 1.0f;
+        check(nextPhase(PhaseRiding, v, 62.0, clock) == PhaseDropping, "stopped at the drop point: get out");
+        clock = startPhase(62.0);
+        check(nextPhase(PhaseDropping, v, 64.0, clock) == PhaseDropping, "getting out");
+        v.aboard = 0;
+        check(nextPhase(PhaseDropping, v, 66.0, clock) == PhaseDone, "all out: done");
+
+        clock = startPhase(0.0);
+        v.aboard = 1;
+        v.alive = 4;
+        check(nextPhase(PhaseBoarding, v, 61.0, clock) == PhaseRiding, "boarding times out: ride with who is aboard");
+        v.aboard = 0;
+        clock = startPhase(0.0);
+        check(nextPhase(PhaseBoarding, v, 61.0, clock) == PhaseDone, "nobody aboard after 60 s: give up");
+        v.vehicleUsable = false;
+        clock = startPhase(0.0);
+        check(nextPhase(PhaseBoarding, v, 1.0, clock) == PhaseDone, "vehicle lost while boarding: give up");
+
+        clock = startPhase(0.0);
+        v = SquadView{4, 4, true, 300.0f, 6.0f, 0.0f, true};
+        nextPhase(PhaseRiding, v, 1.0, clock);
+        v.distanceToDrop = 298.0f;
+        check(nextPhase(PhaseRiding, v, 70.0, clock) == PhaseDropping, "no progress for 60 s: get out where it is");
+        v.vehicleUsable = false;
+        clock = startPhase(0.0);
+        check(nextPhase(PhaseRiding, v, 1.0, clock) == PhaseDropping, "vehicle lost while riding: get out");
+
+        v = SquadView{4, 4, true, 300.0f, 0.0f, 0.0f, false};
+        clock = startPhase(0.0);
+        check(nextPhase(PhaseBoarding, v, 1.0, clock) == PhaseRiding && nextPhase(PhaseRiding, v, 500.0, clock) == PhaseRiding,
+              "board without a drop point: stay aboard");
+
+        clock = startPhase(0.0);
+        clock.until = 30.0;
+        check(nextPhase(PhaseWaiting, v, 29.0, clock) == PhaseWaiting && nextPhase(PhaseWaiting, v, 30.0, clock) == PhaseDone,
+              "wait until the time");
+        v.spreadFromLeader = 35.0f;
+        clock = startPhase(0.0);
+        check(nextPhase(PhaseRegrouping, v, 10.0, clock) == PhaseRegrouping, "regrouping");
+        v.spreadFromLeader = 15.0f;
+        check(nextPhase(PhaseRegrouping, v, 11.0, clock) == PhaseDone, "regrouped within 20 m");
+        v.spreadFromLeader = 35.0f;
+        check(nextPhase(PhaseRegrouping, v, 46.0, clock) == PhaseDone, "regroup gives up after 45 s");
+        check(squadOrderFromName("transport") == SquadOrderTransport && squadOrderFromName("Regroup") == SquadOrderRegroup
+              && squadOrderFromName("x") == SquadOrderNone, "squad order names");
+    }
     check(featureFromName("DefendHold") == FeatureDefendHold && featureFromName("maptargets") == FeatureMapTargets,
           "feature names, any case");
     check(featureFromName("Transport") == FeatureTransport && featureFromName("nope") == -1, "planned and unknown features");

@@ -9,6 +9,8 @@
 #include "AixCommandLog.h"
 #include "AixCommandMath.h"
 #include "AixMinesOrder.h"
+#include "AixCommandFeatures.h"
+#include "AixSquadOrders.h"
 #include "../AIKnowledge/Information.h"
 #include "../AIKnowledge/IPIPhysical.h"
 #include "../AIKnowledge/BFInformationEnvironment.h"
@@ -27,33 +29,6 @@
 #include "../../../AIInterface/BFKnowledge/KitTemplateManager.h"
 
 namespace dice { namespace hfe { namespace ai { namespace aixcmd {
-
-// aiSettings.setCommanderSystem Legacy|Advanced. Legacy (false) by default: a mod without the line
-// keeps the retail commander.
-inline bool& commanderAdvanced()
-{
-    static bool advanced = false;
-    return advanced;
-}
-
-// aiSettings.commanderFeature <Name> 0|1: each function of the Advanced commander, on by default.
-inline bool* featureSwitches()
-{
-    static bool switches[FeatureCount];
-    static bool initialised = false;
-    if (!initialised)
-    {
-        for (int feature = 0; feature < FeatureCount; ++feature)
-            switches[feature] = true;
-        initialised = true;
-    }
-    return switches;
-}
-
-inline bool featureOn(Feature feature)
-{
-    return commanderAdvanced() && featureSwitches()[feature];
-}
 
 // Orders on an object: the commander's map pick, or the AI commander's choice.
 inline bool targetsOn()
@@ -338,6 +313,8 @@ inline void followTarget(SquadCoordinator* squad)
 // Whether an accepted mission keeps its own goal instead of the closest area's centre (acceptMission).
 inline bool keepsOwnGoal(SquadCoordinator* squad)
 {
+    if (aixsquad::ownsGoal(squad))
+        return true;   // a squad order's waypoint (AixSquadOrders.h)
     if (!targetsOn())
         return false;
     std::map<int, SquadState>::iterator it = squadStates().find(squadKey(squad));

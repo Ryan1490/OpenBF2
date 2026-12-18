@@ -74,6 +74,7 @@ void SquadManager::update(double time)
     // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
     aixcmd::snapshot(m_Squads);
     aixcmd::commanderTargets(m_Squads);   // [CHOSEN, not recovered] AIX: AI commander orders on objects
+    aixsquad::tick(m_Squads);             // [CHOSEN, not recovered] AIX: squad orders (AixSquadOrders.h)
     updateArtilleryStatus(time);
     updateCommanderMessages();
     m_sideCursor = m_sideCursor == 0;
@@ -555,6 +556,7 @@ SquadManager::~SquadManager()
 void SquadManager::reset()
 {
     aixcmd::reset();    // [CHOSEN, not recovered] AIX: Advanced commander state
+    aixsquad::reset();
     unAssignSquads(1);
     unAssignSquads(2);
     clearCommanderMessages();
