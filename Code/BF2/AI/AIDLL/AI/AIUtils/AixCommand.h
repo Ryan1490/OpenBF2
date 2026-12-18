@@ -179,7 +179,9 @@ inline void followTarget(SquadCoordinator* squad)
     IPIPhysical* const physical = known ? known->getPhysical() : 0;
     if (!known || (physical && physical->getHealth() <= 0.0f))
     {
-        squadLine(squad, "order on an object: the object is %s, the order ends", known ? "destroyed" : "lost");
+        // A destroyed object's information goes with it: "gone" is mostly a destruction.
+        squadLine(squad, "order on an object: the object is %s, the order ends",
+                  known ? "destroyed" : "gone (destroyed or forgotten)");
         state.targetInfo = 0;
         squad->unAssignSquad();
         return;
@@ -383,14 +385,17 @@ inline void commanderTargets(std::vector<SquadCoordinator*>* squadsBySide)
             if (bestEnemy)
             {
                 destroyGiven = true;
-                squadLine(squad, "AI commander: destroy the enemy vehicle %.0f m away", enemyDistance);
+                squadLine(squad, "AI commander: destroy %s %.0f m away", bestEnemy->getAIObject()->getName().c_str(),
+                          enemyDistance);
                 static_cast<IBFCommander*>(CommonSingletonServer::m_iBFCommander)
                     ->giveAttackOrder(bestEnemy->getPosition(), squad->getSquadId() + 1, side, bestEnemy->getAIObject());
             }
             else if (bestFriend)
             {
                 repairGiven = true;
-                squadLine(squad, "AI commander: repair the %s %.0f m away", "friendly object", friendDistance);
+                squadLine(squad, "AI commander: repair %s %.0f m away, health %.0f of %.0f",
+                          bestFriend->getAIObject()->getName().c_str(), friendDistance, bestFriend->getPhysical()->getHealth(),
+                          bestFriend->getPhysical()->getMaxHealth());
                 Vec3 position = bestFriend->getPosition();
                 SquadState& state = squadStates()[squadKey(squad)];
                 state.targetInfo = bestFriendHandle;
