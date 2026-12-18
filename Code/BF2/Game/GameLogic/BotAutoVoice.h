@@ -66,6 +66,10 @@ void teamDamage(world::IPlayer* victim, world::IPlayer* attacker, float total, f
                 float scoreLimit);
 // A frag grenade thrown by `thrower` (its weapon's useMessage). Server only.
 void grenadeThrown(world::IPlayer* thrower);
+// What the local client did with a received voice, for AutoVoice.log: the nearby voice and the
+// radio as sample ids (-1 = not played), and the sender's distance to the camera.
+void notePlayback(int senderId, bool senderIsAI, int messageId, int voiceId, int nearId,
+                  int radioId, bool enemyRadio, bool sealed, float distance);
 // A projectile of `owner` touched something at `position`: if it is his grenade's first contact,
 // the nearest enemy within 12 m may say AUTO_MOODGP_incominggrenade. Server only.
 void projectileContact(world::IPlayer* owner, const Vec3& position);

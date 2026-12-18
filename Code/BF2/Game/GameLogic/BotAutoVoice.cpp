@@ -179,6 +179,14 @@ bool someoneHears(int team, const Vec3& position, world::IPlayer* target)
 
 } // namespace
 
+void notePlayback(int senderId, bool senderIsAI, int messageId, int voiceId, int nearId,
+                  int radioId, bool enemyRadio, bool sealed, float distance)
+{
+    logLine("heard %s %d msg %d voice %d at %.0f m: near %d radio %d%s%s", senderIsAI ? "bot" : "player",
+            senderId, messageId, voiceId, distance, nearId, radioId, enemyRadio ? " enemy" : "",
+            sealed ? " sealed" : "");
+}
+
 void setEnabled(bool enabled)          { g_settings.enabled = enabled; logLine("autoVoiceEnabled %d", enabled ? 1 : 0); }
 void setBotCooldown(float seconds)     { g_settings.botCooldown = std::max(0.0f, seconds); }
 void setMaxPerSecond(float count)      { g_settings.maxPerSecond = std::max(0.0f, count); }
