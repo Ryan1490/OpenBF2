@@ -2636,3 +2636,14 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   against a retail client.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIGuardLog.h`, `AIGuardLog.cpp` and the files that use
   `BF2_AI_GUARD`; `Code/Tests/aidll/material_query_runtime.cpp`
+
+### A defending squad is released at once and ordered again (AIX build, Advanced commander)
+
+- **Retail:** `SquadCoordinator::update` (Linux ia-32 `libaidll.so` `0x1A3450`) releases a squad
+  that defends an area its side owns as soon as the enemy owns any takeable control point. The AI
+  commander orders it again at once: a loop of about 1.2 s per squad (series C1: 1 445 orders in
+  10 min for one side at Wake, 3 129 at Berezan, median mission 1 s).
+- **Here:** only under `aiSettings.setCommanderSystem Advanced` (AIX build, off by default), the
+  squad holds the defence 60 s before that release (`AixCommandMath.h`). Series C2: 119 and 118
+  orders, median mission 24 s and 34 s; other measures unchanged.
+
