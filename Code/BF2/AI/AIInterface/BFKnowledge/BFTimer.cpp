@@ -5,6 +5,7 @@
 #include "../../AIDLL/AI/Main/CommonSingletonServer.h"
 #include "../../../Core/ClassManager.h"
 #include "../../../Core/System.h"   // namespace WorldPref
+#include "../../../Core/SimulatedClock.h"   // [CHOSEN] BF2_SIM_CLOCK, server measurements only
 #if defined(_WIN32)
 #include <windows.h>                // GetSystemTimeAsFileTime - the chosen Win32 arm of bfTimerNow
 #else
@@ -147,6 +148,14 @@ namespace ai {
 
 void bfTimerNow(BFTimerWallClock* out)
 {
+    // [CHOSEN, not recovered] BF2_SIM_CLOCK=1: the AI budgets are cut at the same place on every run.
+    if (simclock::running())
+    {
+        const long long now = simclock::readAI();
+        out->tv_sec = static_cast<long>(now / 1000000);
+        out->tv_usec = static_cast<long>(now % 1000000);
+        return;
+    }
 #if defined(_WIN32)
     FILETIME ft;
     ::GetSystemTimeAsFileTime(&ft);
