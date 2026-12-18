@@ -159,7 +159,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             m_targetChanged[botId] = m_targets[botId] != aixHandle;
             m_targets[botId] = aixHandle;
             static_cast<BBPChange*>(m_pattern)->init(aixHandle, false, false, bot);
-            m_urgency[botId] = scale * 4.0f;
+            // Getting out outranks driving: at the retail 4x the driver kept its seat (Commander.log E5).
+            const bool aixGetOut = aixHandle == bot->getPlayer()->getSoldier()->getInformation(side);
+            m_urgency[botId] = scale * (aixGetOut ? 40.0f : 4.0f);
             return m_urgency[botId];
         }
     }
