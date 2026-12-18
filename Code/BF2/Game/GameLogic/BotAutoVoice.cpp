@@ -444,9 +444,10 @@ void grenadeThrown(world::IPlayer* thrower)
     // The throw and the projectile's launch come in the same frame, in either order.
     Throw entry = { time, 0 };
     std::map<int, std::pair<const void*, double> >::const_iterator launch = g_lastLaunch.find(thrower->getId());
-    if (launch != g_lastLaunch.end() && time >= launch->second.second && time - launch->second.second < 0.25)
+    if (launch != g_lastLaunch.end() && time >= launch->second.second && time - launch->second.second < 1.0)
         entry.projectile = launch->second.first;
     g_throws[thrower->getId()] = entry;
+    logLine("grenade of %d thrown, %s", thrower->getId(), entry.projectile ? "launched before" : "waiting for launch");
 }
 
 void projectileLaunched(world::IPlayer* owner, const void* projectile)
@@ -456,9 +457,13 @@ void projectileLaunched(world::IPlayer* owner, const void* projectile)
     const double time = now();
     g_lastLaunch[owner->getId()] = std::make_pair(projectile, time);
     std::map<int, Throw>::iterator throwIt = g_throws.find(owner->getId());
+    // The throw animation may run a few seconds; the soldier fires nothing else meanwhile.
     if (throwIt != g_throws.end() && !throwIt->second.projectile
-        && time >= throwIt->second.time && time - throwIt->second.time < 1.0)
+        && time >= throwIt->second.time && time - throwIt->second.time < 4.0)
+    {
         throwIt->second.projectile = projectile;
+        logLine("grenade of %d launched %.2f s after the throw", owner->getId(), time - throwIt->second.time);
+    }
 }
 
 void projectileContact(world::IPlayer* owner, const void* projectile, const Vec3& position)
