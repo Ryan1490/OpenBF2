@@ -242,6 +242,13 @@ inline bool noteOrderTarget(SquadCoordinator* squad, int side, OrderAction actio
     const unsigned int previous = state.targetInfo;
     const OrderAction previousAction = state.targetAction;
     state.targetInfo = targetInformation(object, side);
+    if (!state.targetInfo && object && previous == 0)
+    {
+        // A world object without an AI component (no ObjectTemplate.aiTemplate): the bots cannot see it.
+        const std::string name = object->getTemplate() ? object->getTemplate()->getName() : std::string("?");
+        squadLine(squad, "order on %s: the object has no aiTemplate, the AI cannot take it (add one in the mod)",
+                  name.c_str());
+    }
     if (!state.targetInfo && !object)
         state.targetInfo = nearestOrderObject(side, action, position);
     if (!state.targetInfo)
@@ -462,13 +469,17 @@ inline void receiveLostOrder(int playerId, int orderId, bool commander)
     squadLine(squad, "receives %s (engine order %d) from the %s at %.0f %.0f", actionName(routed.action), orderId,
               commander ? (humanCommands(side) ? "human commander" : "AI commander") : "squad leader", position.x, position.z);
     // An order on an object: the squad goes to it (a repair too: to the object, then BBBridgeRepair).
-    if (noteOrderTarget(squad, side, routed.action, object, commander, position) && routed.botOrder == 3)
+    // A repair, on an object or not: the squad goes to the point (a move mission), and its engineers
+    // repair there (requestRepair: bridges, the ordered object). Retail only set the request, and the
+    // squad stayed on its mission.
+    const bool targeted = noteOrderTarget(squad, side, routed.action, object, commander, position);
+    if (routed.botOrder == 3)
     {
+        if (!targeted)
+            squadLine(squad, "repair order without an object at %.0f %.0f: the squad goes there", position.x, position.z);
         squad->requestMission(static_cast<BotSquad::OrderType>(2), position, 0, commander);
         squad->requestRepair(position);
     }
-    else if (routed.botOrder == 3)
-        squad->requestRepair(position);
     else
         squad->requestMission(static_cast<BotSquad::OrderType>(routed.botOrder), position, 0, commander);
     if (routed.action == ActionMines && !aixmines::onMinesOrder(squad, position))
