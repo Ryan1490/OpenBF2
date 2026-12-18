@@ -1218,7 +1218,13 @@ void QuadTree::initializeDestroyableMapPart(int pathfindingMapId, bool initially
     if (useDoubles)
         getPolygonsWithinBoundaryDoubles(minimum, maximum, transformation, part->m_polygons);
     else
+    {
         getPolygonsWithinBoundary(minimum, maximum, transformation, part->m_polygons);
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A destroyed bridge closes the infantry
+        // navigation mesh": also the polygons that overlap a walkable part's footprint.
+        if (initiallyWalkable)
+            getPolygonsCoveringBoundary(minimum, maximum, transformation, part->m_polygons);
+    }
 
     if (translationIsZero || part->m_polygons.empty())
     {
@@ -1296,6 +1302,7 @@ void QuadTree::restoreMapPart(int pathfindingMapId, ClusterGraph* graph)
                     = static_cast<unsigned char>(part->m_initiallyWalkable);
             }
             part->m_destroyed = false;
+            closeDestroyedWalkableMapParts(graph);   // [CHOSEN, not recovered] see the definition
         }
     }
 }
@@ -1318,7 +1325,146 @@ void QuadTree::resetOriginalMaterialOfDestroyableMapPart(int pathfindingMapId, C
                     = static_cast<unsigned char>(part->m_initiallyWalkable);
             }
             part->m_destroyed = false;
+            closeDestroyedWalkableMapParts(graph);   // [CHOSEN, not recovered] see the definition
         }
+    }
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A destroyed bridge closes the infantry navigation
+// mesh". Retail selects a polygon only when one of its corners lies inside the part's box
+// (getPolygonsWithinBoundary, AIDLL_w32ded.dll 0x1016C1C0). Where the navigation mesh crosses
+// the object with a few large polygons, as the infantry mesh does over the wooden bridges of
+// Wake Island (two triangles run the whole 40 m deck), no corner lies inside a segment's box, the
+// part is empty and destroying the segment closes nothing: bots walk onto the missing deck and
+// fall. This adds every polygon that overlaps the box's footprint, shrunk by a tenth of its size
+// on each side so that a neighbour which only touches the box's edge stays out, at a height that
+// meets the box's: the polygon, clipped to the footprint in the XZ plane, keeps an area and spans
+// a height inside [minimum.y, maximum.y]. restoreMapPart writes the part's single original material
+// back on every polygon, so only polygons of that material are added: the one retail's own
+// selection gives when it is not empty, otherwise the material of the polygon that covers the
+// most of the footprint (the deck). m_originalMaterial is therefore the same as with retail's
+// selection alone, and repairing never changes the material of an added polygon. The list stays
+// in ascending polygon order, as retail's.
+void QuadTree::getPolygonsCoveringBoundary(const Vec3& minimum, const Vec3& maximum,
+                                           const Mat4& transformation,
+                                           std::vector<unsigned int>& polygons) const
+{
+    Mat4 inverse;
+    fullInvert(transformation, inverse);
+
+    const float marginX = (maximum.x - minimum.x) * 0.1f;
+    const float marginZ = (maximum.z - minimum.z) * 0.1f;
+    const float lowX = minimum.x + marginX;
+    const float highX = maximum.x - marginX;
+    const float lowZ = minimum.z + marginZ;
+    const float highZ = maximum.z - marginZ;
+    if (!(lowX < highX) || !(lowZ < highZ))
+        return;
+
+    std::vector<Vec3> clipped;
+    std::vector<Vec3> next;
+    std::vector<unsigned int> candidates;
+    unsigned char material = 0;
+    float largestArea = 0.0f;
+    const std::size_t retail = polygons.size();
+    for (std::size_t i = 0; i < retail && !material; ++i)     // initializeDestroyableMapPart's rule
+        material = m_polygons[polygons[i]].m_material;
+    for (unsigned int polygonId = 0; polygonId < m_numberOfPolygons; ++polygonId)
+    {
+        const Polygon& polygon = m_polygons[polygonId];
+        if (polygon.vertexCount < 3)
+            continue;
+
+        clipped.resize(polygon.vertexCount);
+        for (unsigned int corner = 0; corner < polygon.vertexCount; ++corner)
+        {
+            const Vec3& vertex = m_vertices[m_vertexIndices[polygon.vertexOffset + corner]];
+            Vec3& point = clipped[corner];
+            point.x = inverse.m[0] * vertex.x + inverse.m[4] * vertex.y
+                    + inverse.m[8] * vertex.z + inverse.m[12];
+            point.y = inverse.m[1] * vertex.x + inverse.m[5] * vertex.y
+                    + inverse.m[9] * vertex.z + inverse.m[13];
+            point.z = inverse.m[2] * vertex.x + inverse.m[6] * vertex.y
+                    + inverse.m[10] * vertex.z + inverse.m[14];
+        }
+
+        // Sutherland-Hodgman against the four sides of the footprint. A side keeps the points
+        // with sign * (coordinate - limit) >= 0; y is carried along each cut edge.
+        for (unsigned int side = 0; side < 4 && clipped.size() >= 3; ++side)
+        {
+            const bool alongX = side < 2;
+            const float limit = side == 0 ? lowX : side == 1 ? highX : side == 2 ? lowZ : highZ;
+            const float sign = (side & 1) ? -1.0f : 1.0f;
+            next.resize(0);
+            for (std::size_t i = 0; i < clipped.size(); ++i)
+            {
+                const Vec3& from = clipped[i];
+                const Vec3& to = clipped[(i + 1) % clipped.size()];
+                const float dFrom = sign * ((alongX ? from.x : from.z) - limit);
+                const float dTo = sign * ((alongX ? to.x : to.z) - limit);
+                if (dFrom >= 0.0f)
+                    next.push_back(from);
+                if ((dFrom >= 0.0f) != (dTo >= 0.0f))
+                {
+                    const float t = dFrom / (dFrom - dTo);
+                    Vec3 cut;
+                    cut.x = from.x + (to.x - from.x) * t;
+                    cut.y = from.y + (to.y - from.y) * t;
+                    cut.z = from.z + (to.z - from.z) * t;
+                    next.push_back(cut);
+                }
+            }
+            clipped.swap(next);
+        }
+        if (clipped.size() < 3)
+            continue;
+
+        float area = 0.0f;
+        float lowY = clipped[0].y;
+        float highY = clipped[0].y;
+        for (std::size_t i = 0; i < clipped.size(); ++i)
+        {
+            const Vec3& a = clipped[i];
+            const Vec3& b = clipped[(i + 1) % clipped.size()];
+            area += a.x * b.z - b.x * a.z;
+            if (a.y < lowY) lowY = a.y;
+            if (a.y > highY) highY = a.y;
+        }
+        if (area == 0.0f || highY < minimum.y || lowY > maximum.y)
+            continue;
+        if (std::find(polygons.begin(), polygons.begin() + retail, polygonId) != polygons.begin() + retail)
+            continue;
+        candidates.push_back(polygonId);
+        area = std::fabs(area);
+        if (!retail && polygon.m_material && area > largestArea)
+        {
+            largestArea = area;
+            material = polygon.m_material;
+        }
+    }
+    if (!material)
+        return;
+    for (std::size_t i = 0; i < candidates.size(); ++i)
+        if (m_polygons[candidates[i]].m_material == material)
+            polygons.push_back(candidates[i]);
+    if (polygons.size() != retail)
+        std::sort(polygons.begin(), polygons.end());
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A destroyed bridge closes the infantry navigation
+// mesh". Neighbouring segments can share a large polygon. Restoring one segment reopens it, so
+// every destroyed walkable part closes its polygons again, exactly as destroyMapPart does.
+void QuadTree::closeDestroyedWalkableMapParts(ClusterGraph* graph)
+{
+    for (unsigned int mapPartId = 0; mapPartId < m_destroyableMapParts.size(); ++mapPartId)
+    {
+        DestroyableMapPart* const part = m_destroyableMapParts[mapPartId];
+        if (!part || !part->m_destroyed || !part->m_initiallyWalkable)
+            continue;
+        for (unsigned int i = 0; i < part->m_polygons.size(); ++i)
+            m_polygons[part->m_polygons[i]].m_material = 0;
+        if (graph && !part->m_polygons.empty())
+            graph->m_clusters[m_polygons[part->m_polygons[0]].cluster].m_walkable = 0;
     }
 }
 

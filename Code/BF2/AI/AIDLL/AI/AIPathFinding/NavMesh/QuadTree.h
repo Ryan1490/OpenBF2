@@ -42,7 +42,9 @@ public:
 typedef char PolygonIsTheFileRecord[sizeof(Polygon) == 20 ? 1 : -1];
 
 // DestroyableMapPart - one per process-wide map-part id and per island. The vector holds every
-// polygon with at least one vertex inside the part's object-local boundary. The three trailing
+// polygon with at least one vertex inside the part's object-local boundary and, for an initially
+// walkable part, the polygons of the same material that overlap its footprint ([CHOSEN, not recovered], see
+// QuadTree::getPolygonsCoveringBoundary). The three trailing
 // bytes are paired-layout evidence: ELF +0x0C/+0x0D/+0x0E and PE +0x10/+0x11/+0x12, after the
 // ports' different vector layouts. Names are [INFERRED]; behavior is recovered below.
 class DestroyableMapPart
@@ -160,6 +162,11 @@ private:
                                    std::vector<unsigned int>&) const;
     void getPolygonsWithinBoundaryDoubles(const Vec3&, const Vec3&, const Mat4&,
                                           std::vector<unsigned int>&) const;
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A destroyed bridge closes the infantry
+    // navigation mesh". See the definitions.
+    void getPolygonsCoveringBoundary(const Vec3&, const Vec3&, const Mat4&,
+                                     std::vector<unsigned int>&) const;
+    void closeDestroyedWalkableMapParts(ClusterGraph*);
 
     // Left-hand offsets are the ELF's (sizeof 196; `operator new(0xC4)` in loadQuadTrees).
     // [UNRESOLVED] roles of the scratch vectors except m_vector18, which accumulates leaf

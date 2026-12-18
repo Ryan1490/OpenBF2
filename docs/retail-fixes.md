@@ -657,6 +657,33 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/BF2/Game/Main/CommandLineJoin.h`,
   `Code/Tests/command_line_join_runtime.cpp`
 
+### A destroyed bridge closes the infantry navigation mesh
+
+- **Retail:** An object with `ObjectTemplate.usedByAi 1` gets a destroyable part in every
+  navigation map (`AIPathfinding::initializeDestroyableMapPart`, `AIDLL_w32ded.dll` `0x100A4DC0`).
+  The part holds only the polygons that have a corner inside the object's box
+  (`QuadTree::getPolygonsWithinBoundary`, `0x1016C1C0`, called from `0x1016DB40`). Destroying the
+  object (ECAI event 17, posted by `ArmorGLComp`, `bf2_w32ded.exe` `0x63057C`) closes those
+  polygons. Where the mesh crosses the object with a few large polygons, no corner is inside the
+  box and the part is empty. On Wake Island the infantry mesh covers the 40 m wooden bridge with
+  two triangles, so all six `wooden_bridge_segment` parts are empty on the Infantry map (the
+  Vehicle map closes 55 to 110 polygons per segment): a destroyed segment closes nothing for
+  infantry, and bots walk onto the missing deck and fall. Measured on the OpenBF2 dedicated
+  server, which follows the same selection.
+- **OpenBF2:** For an object that is initially walkable, the part also takes every polygon that
+  overlaps the box's footprint, shrunk by a tenth of its size on each side, at a height inside
+  the box, provided it has the material the part restores on repair: the material of retail's own
+  selection, or, when that is empty, the material of the polygon that covers most of the
+  footprint. Repair therefore never changes an added polygon's material, and the part's original
+  material is unchanged. Neighbouring segments can share a polygon: restoring one part closes
+  again the polygons of every walkable part that is still destroyed. Objects that are not
+  initially walkable, and the double-precision selection, are unchanged.
+- **Applies to:** Server: AI navigation, all platforms.
+- **Retail clients:** The navigation mesh lives only in the server's AI. Nothing on the wire
+  changes.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTree.cpp`, `QuadTree.h`,
+  `Code/Tests/aidll/destroyable_map_part_runtime.cpp`
+
 ## Client and server
 
 ### Unset rope awake time is zero

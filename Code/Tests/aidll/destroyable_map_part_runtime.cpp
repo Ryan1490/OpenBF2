@@ -33,7 +33,7 @@ using dice::hfe::Vec3;
 using dice::hfe::ai::Cluster;
 using dice::hfe::ai::ClusterGraph;
 using dice::hfe::ai::DestroyableMapPart;
-using dice::hfe::ai::DoubleVec3;
+using dice::hfe::DoubleVec3;
 using dice::hfe::ai::QuadTree;
 using dice::hfe::ai::QuadTreeManager;
 typedef dice::hfe::ai::Polygon NavPolygon;
@@ -253,12 +253,13 @@ struct GraphFixture
     {
         for (unsigned int i = 0; i < count; ++i)
         {
-            for (unsigned int byte = 0; byte < sizeof(clusters[i].m_unread00); ++byte)
-                clusters[i].m_unread00[byte] = 0;
+            clusters[i].m_firstPolygon = 0;
+            clusters[i].m_numberOfPolygons = 0;
             clusters[i].m_firstPortal = 0;
             clusters[i].m_numberOfPortals = 0;
-            for (unsigned int byte = 0; byte < sizeof(clusters[i].m_unread0C); ++byte)
-                clusters[i].m_unread0C[byte] = 0;
+            clusters[i].m_firstPortalCost = 0;
+            clusters[i].m_walkable = 0;
+            clusters[i].m_unread0F = 0;
         }
         graph->*access(GraphClustersTag()) = clusters.empty() ? 0 : &clusters[0];
         graph->*access(GraphClusterCountTag()) = static_cast<unsigned int>(clusters.size());
@@ -266,7 +267,7 @@ struct GraphFixture
 
     unsigned char& state(unsigned int cluster)
     {
-        return clusters[cluster].m_unread0C[2];
+        return clusters[cluster].m_walkable;
     }
 
     void fill(unsigned char value)
@@ -443,6 +444,88 @@ void testInitializerBranchesAndMaterials()
     CHECK(part(doubleInit.tree, 0)->m_originalMaterial == 5);
     CHECK(doubleInit.polygons[0].m_material == 5);
     CHECK(doubleGraph.state(0) == 0x73);
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A destroyed bridge closes the infantry
+// navigation mesh". A deck polygon larger than the part's box has no corner inside it.
+void testCoveringPolygonsOfWalkableParts()
+{
+    beginCase();
+    const Vec3 minimum = {-5.0f, -1.0f, -2.0f};
+    const Vec3 maximum = {5.0f, 1.0f, 2.0f};
+    const Mat4 transform = translation(100.0f, 50.0f, 0.0f);
+
+    TreeFixture fixture;
+    // 0: the deck, one triangle over the whole bridge (z -8..32), no corner in the box.
+    fixture.addPolygon(1, 3, {{95.2f, 49.8f, 32.0f}, {104.8f, 49.8f, 32.0f}, {104.8f, 49.8f, -8.0f}});
+    // 1: the deck's other half.
+    fixture.addPolygon(1, 3, {{95.2f, 49.8f, 32.0f}, {104.8f, 49.8f, -8.0f}, {95.2f, 49.8f, -8.0f}});
+    // 2: a road under the bridge, below the box.
+    fixture.addPolygon(2, 4, {{80.0f, 45.0f, -20.0f}, {120.0f, 45.0f, -20.0f}, {120.0f, 45.0f, 20.0f}, {80.0f, 45.0f, 20.0f}});
+    // 3: a slope under the deck, just below the box.
+    fixture.addPolygon(2, 4, {{90.0f, 48.7f, -10.0f}, {110.0f, 48.7f, -10.0f}, {100.0f, 48.7f, 10.0f}});
+    // 4: a bank polygon that only touches the box's x = +5 side.
+    fixture.addPolygon(2, 5, {{105.0f, 50.0f, -3.0f}, {115.0f, 50.0f, -3.0f}, {105.0f, 50.0f, 3.0f}});
+    // 5: a smaller polygon of another material over the footprint: repairing would rewrite it.
+    fixture.addPolygon(6, 5, {{98.0f, 50.3f, -3.0f}, {102.0f, 50.3f, -3.0f}, {100.0f, 50.3f, 3.0f}});
+    fixture.publish();
+
+    GraphFixture graph(6);
+    graph.fill(1);
+    fixture.tree->initializeDestroyableMapPart(0, true, minimum, maximum, transform, graph.graph, false);
+    CHECK(part(fixture.tree, 0)->m_polygons == ids({0, 1}));
+    CHECK(part(fixture.tree, 0)->m_originalMaterial == 1);
+
+    // A part that is not initially walkable keeps retail's corner rule.
+    fixture.tree->initializeDestroyableMapPart(1, false, minimum, maximum, transform, graph.graph, false);
+    CHECK(part(fixture.tree, 1)->m_polygons.empty());
+
+    fixture.tree->destroyMapPart(0, graph.graph);
+    CHECK(fixture.polygons[0].m_material == 0 && fixture.polygons[1].m_material == 0);
+    CHECK(fixture.polygons[2].m_material == 2 && fixture.polygons[3].m_material == 2);
+    CHECK(fixture.polygons[4].m_material == 2 && fixture.polygons[5].m_material == 6);
+    CHECK(graph.state(3) == 0 && graph.state(4) == 1 && graph.state(5) == 1);
+
+    fixture.tree->restoreMapPart(0, graph.graph);
+    CHECK(fixture.polygons[0].m_material == 1 && fixture.polygons[1].m_material == 1);
+    CHECK(graph.state(3) == 1);
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A destroyed bridge closes the infantry
+// navigation mesh". Two segments share the deck polygon: repairing one keeps it closed while the
+// other is destroyed.
+void testSharedPolygonStaysClosedUntilEveryPartIsRepaired()
+{
+    beginCase();
+    const Vec3 minimum = {-5.0f, -1.0f, -2.0f};
+    const Vec3 maximum = {5.0f, 1.0f, 2.0f};
+
+    TreeFixture fixture;
+    fixture.addPolygon(1, 2, {{-5.0f, 0.0f, -8.0f}, {5.0f, 0.0f, -8.0f}, {5.0f, 0.0f, 32.0f}, {-5.0f, 0.0f, 32.0f}});
+    fixture.publish();
+    GraphFixture graph(3);
+    graph.fill(1);
+    fixture.tree->initializeDestroyableMapPart(0, true, minimum, maximum, translation(0.0f, 0.0f, 0.5f), graph.graph, false);
+    fixture.tree->initializeDestroyableMapPart(1, true, minimum, maximum, translation(0.0f, 0.0f, 12.0f), graph.graph, false);
+    CHECK(part(fixture.tree, 0)->m_polygons == ids({0}));
+    CHECK(part(fixture.tree, 1)->m_polygons == ids({0}));
+
+    fixture.tree->destroyMapPart(0, graph.graph);
+    fixture.tree->destroyMapPart(1, graph.graph);
+    CHECK(fixture.polygons[0].m_material == 0 && graph.state(2) == 0);
+
+    fixture.tree->restoreMapPart(0, graph.graph);
+    CHECK(fixture.polygons[0].m_material == 0 && graph.state(2) == 0);
+    fixture.tree->resetOriginalMaterialOfDestroyableMapPart(0, graph.graph);
+    CHECK(fixture.polygons[0].m_material == 0 && graph.state(2) == 0);
+
+    fixture.tree->restoreMapPart(1, graph.graph);
+    CHECK(fixture.polygons[0].m_material == 1 && graph.state(2) == 1);
+
+    fixture.tree->destroyMapPart(0, graph.graph);
+    fixture.tree->destroyMapPart(1, graph.graph);
+    fixture.tree->resetDestroyableMapParts(graph.graph);
+    CHECK(fixture.polygons[0].m_material == 1 && graph.state(2) == 1);
 }
 
 void testWalkableTransitionsAndClusterSelection()
@@ -749,6 +832,8 @@ int main()
     testDoubleBoundarySelection();
     testInitializerBranchesAndMaterials();
     testWalkableTransitionsAndClusterSelection();
+    testCoveringPolygonsOfWalkableParts();
+    testSharedPolygonStaysClosedUntilEveryPartIsRepaired();
     testEmptyNullAndResetOrder();
     testManagerPairingAndForwarders();
     testManagerAscendingOrder();
