@@ -40,9 +40,10 @@ struct Order
     int previousType;
     Vec3 previousPosition;
     bool previousCommander;
+    double loggedAt;                 // riding: the last progress line
 
     Order() : kind(SquadOrderNone), phase(PhaseNone), vehicle(0), hasDrop(false), hadMission(false), previousType(4),
-              previousCommander(false)
+              previousCommander(false), loggedAt(0.0)
     {
         clock = startPhase(0.0);
         drop.x = drop.y = drop.z = 0.0f;
@@ -380,8 +381,20 @@ inline void tick(std::vector<SquadCoordinator*>* squadsBySide)
             if (v.alive == 0 && order.phase != PhaseDropping)
                 continue;   // all dead: the order waits for the respawn (boarding keeps its time limit)
             const SquadPhase next = nextPhase(order.phase, v, t, order.clock);
+            if (next == order.phase && order.phase == PhaseRiding && t - order.loggedAt >= 20.0)
+            {
+                order.loggedAt = t;
+                squadLine(squad, "squad order %s: riding, %d of %d aboard, %.0f m from the drop point, %.1f m/s",
+                          squadOrderName(order.kind), v.aboard, v.alive, v.distanceToDrop, v.vehicleSpeed);
+            }
             if (next == order.phase)
                 continue;
+            if (order.vehicle && !v.vehicleUsable)
+            {
+                Information* const lost = informationManager->getInformation(order.vehicle);
+                squadLine(squad, "squad order: the vehicle is %s", !lost ? "no longer known to the side (information gone)"
+                                                                   : "a wreck");
+            }
             squadLine(squad, "squad order %s: %s -> %s (%d of %d aboard, %.0f m from the drop point)", squadOrderName(order.kind),
                       phaseName(order.phase), phaseName(next), v.aboard, v.alive, v.distanceToDrop);
             if (next == PhaseDone && order.phase == PhaseDropping && v.aboard > 0)
@@ -397,6 +410,13 @@ inline void tick(std::vector<SquadCoordinator*>* squadsBySide)
             order.clock = startPhase(t);
             if (next == PhaseRiding && order.hasDrop)
                 sendSquad(squad, order.drop);
+            else if (next == PhaseDropping && v.vehicleUsable)
+            {
+                // The driver stops where the vehicle is: a goal ahead keeps the leader driving.
+                Information* const vehicle = informationManager->getInformation(order.vehicle);
+                if (vehicle)
+                    sendSquad(squad, vehicle->getPosition());
+            }
             else if (next == PhaseDone)
                 finish(squad, order, order.vehicle && !v.vehicleUsable ? "vehicle lost" : "done");
         }
