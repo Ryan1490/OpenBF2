@@ -2805,6 +2805,8 @@ BF2_CONSOLE_FIELD(canFireGuiIndex,     int,   activeFireArm(), m_canFireGuiIndex
 BF2_CONSOLE_FIELD(cannotFireGuiIndex,  int,   activeFireArm(), m_cannotFireGuiIndex,  kWeaponConsoleTag)
 BF2_CONSOLE_FIELD(cannotFireTimer,     float, activeFireArm(), m_cannotFireTimer,     kWeaponConsoleTag)
 BF2_CONSOLE_FIELD(crosshairFireTime,   float, activeFireArm(), m_crosshairFireTime,   kWeaponConsoleTag)
+// [CHOSEN, not recovered] Not a Battlefield 2 property: docs/radio-emotes.md.
+BF2_CONSOLE_FIELD(allowEmoteAnimation, bool,  activeFireArm(), m_allowEmoteAnimation, kWeaponConsoleTag)
 // Common fire-component template surface.  The PE generated executors are 0x48BA40..0x48D040;
 // all gate through getActiveTemplateComponent(50417, 38100).  `addFireRate` is exactly an `int`
 // method argument in the generated constructor (0x48C7E0), not an unresolved FireRate parser.

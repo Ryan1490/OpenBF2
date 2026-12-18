@@ -46,6 +46,10 @@ public:
                        int voFlags);
     int  addRadioFilter(const std::string& name, const std::string& sample);
     int  addHelpMessage(const std::string& name, const std::string& sample);
+    // [CHOSEN, not recovered] gamelogic.messages.addEmoteTrigger (docs/radio-emotes.md): names the
+    // third-person animation trigger the speaker plays with the last added message. A second call
+    // for the same message replaces the first; without a message yet the call is ignored.
+    void addEmoteTrigger(const std::string& emote);
 
     // Builds every sound from the sample lists and then empties the lists (bar the local VO pairs).
     bool finalize(ISoundEngine* engine);
@@ -72,6 +76,9 @@ public:
     int  playHelpMessage(const std::string&); // BF2.exe 0x4F8110; shared with both dedicated images.
     bool isHelpVOPlaying() const;
     int  getFreeVOSoundIndex(const Vec3&, world::Soldier*);
+    // [CHOSEN, not recovered] Has the speaker's soldier play the message's gesture. Nothing happens
+    // for a message without one. soldier must be a Soldier; playerId is only logged.
+    void playEmote(int message, world::IObject* soldier, int playerId);
 
     // One (message, voice) cell of the speech table: the first speech id and how many follow it.
     // `cmp word ptr [ebx+84h], 0` / `movsx edx, word ptr [ecx+2]` in addRadioVoice (0x8121874 /
@@ -106,6 +113,8 @@ private:
     ISound*     m_localVOSound[2][2];                       // +0x20AC .. +0x20B8
     WeakPtr<world::IObject> m_voSpeaker[2];                 // +0x20BC, +0x20C0
     float       m_voRange;                                  // +0x20C4
+    // [CHOSEN, not recovered] message id to gesture; after the retail members, whose offsets stay.
+    std::map<int, std::string> m_emotes;
 };
 
 } // namespace hfe

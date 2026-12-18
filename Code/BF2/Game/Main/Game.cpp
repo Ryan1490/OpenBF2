@@ -687,6 +687,12 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
             voice = "grunt";
     }
 
+    // [CHOSEN, not recovered] The speaker gestures whoever hears the message and however far, as in
+    // Battlefield 2142 (BF2142.exe 0x42E370). Only messages a mod gave a gesture do anything:
+    // docs/radio-emotes.md.
+    if (senderIsSoldier)
+        messages->playEmote(messageId, sender->getVehicle(), senderId);
+
     const bool senderIsLocal = world::playerManager->getLocalHumanPlayer() == sender;
     if (senderIsLocal)
     {
