@@ -7,6 +7,7 @@
 #include "SoundObjectTemplate.h"
 #include "SoundClassifier.h"
 #include "../Core/FrameClock.h"
+#include "../Core/PredictionReplay.h"            // [TEMP] SoundVelocity.log
 #include "../Core/ConsoleObjectMacro.h"
 #include "../Game/Utility/Vars.h"
 #include "../Scene/Object/ObjectTemplateUtil.h"      // world::getActiveTemplate - the rows' gate
@@ -393,6 +394,22 @@ void BfSound::runUpdate(int steps)
                 {
                     velocity   = node->getPositionalSpeed();
                     windActive = true;
+                    // [TEMP] BF2_SOUND_LOG: the vehicle speed the wind and the cockpit sound read, against
+                    // the distance the vehicle really moved, every update (test/aix-son only).
+                    static std::FILE* log = std::getenv("BF2_SOUND_LOG") ? std::fopen("SoundVelocity.log", "w") : 0;
+                    static Vec3 last = vec3(0.0f, 0.0f, 0.0f);
+                    static unsigned tick = 0;
+                    const Vec3 at = root->getAbsolutePosition();
+                    if (log)
+                    {
+                        const Vec3& a = node->getAbsolutePositionalSpeed();
+                        const float moved = length(vec3(at.x - last.x, at.y - last.y, at.z - last.z));
+                        std::fprintf(log, "v t=%u steps=%d pos=%.2f abs=%.2f moved=%.3f replayed=%d\n", ++tick, steps,
+                                     length(velocity), length(a), moved, prediction_replay::replayedTicks());
+                        std::fflush(log);
+                    }
+                    prediction_replay::replayedTicks() = 0;
+                    last = at;
                 }
                 m_ignoreObject = world::getRootParent(vehicle)->getWeakPtr();
             }

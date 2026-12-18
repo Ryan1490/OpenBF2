@@ -16,6 +16,13 @@ inline bool& active()
     return value;
 }
 
+/// [TEMP] Ticks re-simulated since the sound log last read it (SoundVelocity.log, test/aix-son only).
+inline int& replayedTicks()
+{
+    static int value = 0;
+    return value;
+}
+
 } // namespace prediction_replay
 } // namespace hfe
 } // namespace dice

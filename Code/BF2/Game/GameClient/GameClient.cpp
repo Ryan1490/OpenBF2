@@ -1633,6 +1633,7 @@ bool GameClient::handleControlObjectState(io::BitStream*, unsigned short network
         for (std::list<ActionBufferEntry>::const_iterator it = buffer->m_entries.begin();
              it != buffer->m_entries.end(); ++it)
         {
+            ++prediction_replay::replayedTicks();                   // [TEMP] SoundVelocity.log
             const int status = gameLogic->getGameStatus();          // +0x158
             if (status == 1)
             {
