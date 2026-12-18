@@ -410,6 +410,27 @@ inline void tick(std::vector<SquadCoordinator*>* squadsBySide)
                     }
                 }
             }
+            // Once aboard, the vehicle is the one the squad's seated bots sit in, the leader first: the
+            // side's information chosen at the start can freeze and vanish (Commander.log E7, E8).
+            if (order.vehicle && (order.phase == PhaseRiding || order.phase == PhaseDropping))
+            {
+                SquadMember* const leader = squad->getSquadLeader();
+                Bot* seated = leader && leader->isBot() && botAlive(leader->getBot())
+                                      && order.seats.count(leader->getBot()->getBotId()) ? leader->getBot() : 0;
+                for (int i = 0; !seated && i < squad->getNumberOfSquadMembers(); ++i)
+                {
+                    SquadMember* const member = squad->getSquadMember(i);
+                    if (member && member->isBot() && botAlive(member->getBot()) && order.seats.count(member->getBot()->getBotId())
+                        && vehicleOf(member->getBot(), side))
+                        seated = member->getBot();
+                }
+                const unsigned int sitting = seated ? vehicleOf(seated, side) : 0;
+                if (sitting && sitting != order.vehicle && informationManager->getInformation(sitting))
+                {
+                    order.vehicle = sitting;
+                    order.vehicleObject = informationManager->getInformation(sitting)->getAIObject();
+                }
+            }
             const SquadView v = viewOf(squad, order, side);
             if (v.alive == 0 && order.phase != PhaseDropping)
                 continue;   // all dead: the order waits for the respawn (boarding keeps its time limit)
