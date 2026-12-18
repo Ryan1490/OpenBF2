@@ -75,6 +75,13 @@ std::map<std::pair<int, std::string>, double> g_teamMessageLast;   // (team, mes
 std::deque<Said> g_said;                                           // recent bot messages
 std::deque<Said> g_humanSaid;                                      // recent human messages
 std::list<Pending> g_pending;
+float g_botFriendlyFire = 0.0f;
+float g_playerFriendlyFire = 0.0f;
+std::map<std::string, Voice> g_playerVoices;                       // chance, -, cooldown
+std::map<std::string, double> g_playerLast;
+std::map<std::pair<int, int>, double> g_teamDamageSaid;            // (victim, attacker)
+std::map<int, bool> g_botOutside;
+double g_outsideChecked = 0.0;
 unsigned int g_seed = 0x2545F491u;
 
 double now()
@@ -171,6 +178,19 @@ void addVoice(const std::string& message, float chance, float botCooldown, float
     voice.botCooldown = std::max(0.0f, botCooldown);
     voice.teamCooldown = std::max(0.0f, teamCooldown);
     g_voices[message] = voice;
+}
+
+void setBotFriendlyFireDamage(float percent)    { g_botFriendlyFire = std::max(0.0f, percent); }
+void setPlayerFriendlyFireDamage(float percent) { g_playerFriendlyFire = std::max(0.0f, percent); }
+float playerFriendlyFireDamage()                { return g_playerFriendlyFire; }
+
+void addPlayerVoice(const std::string& message, float chance, float cooldown)
+{
+    Voice voice;
+    voice.chance = std::min(100.0f, std::max(0.0f, chance));
+    voice.botCooldown = 0.0f;
+    voice.teamCooldown = std::max(0.0f, cooldown);
+    g_playerVoices[message] = voice;
 }
 
 bool handles(const std::string& message)
@@ -270,11 +290,138 @@ void noteHumanRadio(world::IPlayer* human)
     g_humanSaid.push_back(said);
 }
 
-void update()
+
+namespace {
+// The local human says a declared message himself: he hears it (localPlayback) and the server
+// relays it as for any of his radio messages, spam filter included.
+bool playerSay(world::IPlayer* human, const std::string& message, world::IPlayer* target)
 {
-    if (g_pending.empty())
+    std::map<std::string, Voice>::const_iterator it = g_playerVoices.find(message);
+    if (it == g_playerVoices.end() || !human || !game)
+        return false;
+    Vec3 position;
+    if (!bodyPosition(human, position))
+        return false;
+    const double time = now();
+    std::map<std::string, double>::const_iterator last = g_playerLast.find(message);
+    if (last != g_playerLast.end() && time >= last->second && time - last->second < it->second.teamCooldown)
+        return false;
+    if (roll() >= it->second.chance)
+        return false;
+    const bool sent = target
+        ? game->radioMessage(TCPlayer, message, human, static_cast<unsigned int>(target->getId()), true, false)
+        : game->radioMessage(TCLocalTeam, message, human, static_cast<unsigned int>(human->getId()), true, false);
+    if (sent)
+        g_playerLast[message] = time;
+    return sent;
+}
+
+// A remote human on a server: his message goes out without local playback.
+bool remoteSay(world::IPlayer* human, const std::string& message, world::IPlayer* target)
+{
+    if (g_playerVoices.find(message) == g_playerVoices.end() || !human || !game)
+        return false;
+    world::IPlayer* const to = target ? target : human;
+    return game->radioMessage(TCPlayer, message, human, static_cast<unsigned int>(to->getId()), false, true);
+}
+} // namespace
+
+void occasion(world::IPlayer* who, const std::string& message, world::IPlayer* target)
+{
+    if (!who)
+        return;
+    if (who->getIsAIPlayer())
+    {
+        if (gameLogic && gameLogic->isServer())
+            say(who, message, target);
+        return;
+    }
+    if (who == world::playerManager->getLocalHumanPlayer())
+        playerSay(who, message, target);
+}
+
+void teamDamage(world::IPlayer* victim, world::IPlayer* attacker, float total, float maxHitPoints,
+                float scoreLimit)
+{
+    if (!victim || !attacker || victim == attacker || victim->getTeam() != attacker->getTeam())
+        return;
+    static const std::string kFriendlyFire("AUTO_MOODGP_friendlyfire");
+    const float setting = victim->getIsAIPlayer() ? g_botFriendlyFire : g_playerFriendlyFire;
+    if (!victim->getIsAIPlayer() && setting <= 0.0f)
+        return;                                                   // retail: the HUD says it
+    const float percent = setting > 0.0f ? setting : scoreLimit;
+    if (total < maxHitPoints * percent / 100.0f)
         return;
     const double time = now();
+    const std::pair<int, int> pair(victim->getId(), attacker->getId());
+    std::map<std::pair<int, int>, double>::const_iterator last = g_teamDamageSaid.find(pair);
+    if (last != g_teamDamageSaid.end() && time >= last->second && time - last->second < 10.0)
+        return;
+    g_teamDamageSaid[pair] = time;
+
+    if (victim->getIsAIPlayer())
+        say(victim, kFriendlyFire, attacker);
+    else if (victim == world::playerManager->getLocalHumanPlayer())
+        playerSay(victim, kFriendlyFire, attacker->getIsAIPlayer() ? 0 : attacker);
+    else
+        remoteSay(victim, kFriendlyFire, attacker->getIsAIPlayer() ? 0 : attacker);
+    if (attacker->getIsAIPlayer())
+        sayLater(attacker, "PLAYER_CONFIRM_sorry", 1.5f);
+}
+
+void grenadeThrown(world::IPlayer* thrower)
+{
+    Vec3 from;
+    if (!thrower || !bodyPosition(thrower, from))
+        return;
+    static const std::string kIncoming("AUTO_MOODGP_incominggrenade");
+    world::IPlayer* nearest = 0;
+    float best = 30.0f;
+    const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
+    for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+    {
+        Vec3 at;
+        if (!*it || (*it)->getTeam() == thrower->getTeam() || !bodyPosition(*it, at))
+            continue;
+        const float away = distance(at, from);
+        if (away <= best)
+        {
+            best = away;
+            nearest = *it;
+        }
+    }
+    if (!nearest)
+        return;
+    if (nearest->getIsAIPlayer())
+        sayLater(nearest, kIncoming, 1.0f);
+    else if (nearest == world::playerManager->getLocalHumanPlayer())
+        playerSay(nearest, kIncoming, 0);
+    else
+        remoteSay(nearest, kIncoming, 0);
+}
+
+void update()
+{
+    const double time = now();
+    // Bots that have just left the combat area, checked once a second.
+    if (handles("AUTO_MOODGP_leavingcombatarea") && (time - g_outsideChecked >= 1.0 || time < g_outsideChecked))
+    {
+        g_outsideChecked = time;
+        const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
+        for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+        {
+            world::IPlayer* const bot = *it;
+            if (!bot || !bot->getIsAIPlayer())
+                continue;
+            const bool outside = bot->getIsAlive() && bot->getTimeOutSideWorld() > 0.0f;
+            bool& was = g_botOutside[bot->getId()];
+            if (outside && !was)
+                say(bot, "AUTO_MOODGP_leavingcombatarea");
+            was = outside;
+        }
+    }
+    if (g_pending.empty())
+        return;
     for (std::list<Pending>::iterator it = g_pending.begin(); it != g_pending.end();)
     {
         if (it->time - time > 60.0)

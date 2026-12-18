@@ -3,6 +3,7 @@
 // ELF console helpers belong to ModuleGameLogic.cpp; current filename [INFERRED].
 // create/active select the area modified by subsequent properties; registration order is retained.
 #include "../../Core/BuildConfig.h"
+#include "BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Math/Vec3.h"                 // Vec2 and its stream operators
@@ -967,6 +968,18 @@ namespace { ConsoleClassPlayRadioMessage s_consolePlayRadioMessage; }
 // BF2.exe 0x439EB2 / 0x439F31: same gate, one string argument and int result.
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(messages.playHelpMessage, messagesPlayHelpMessage, int,
                                 getVoiceMessages() != 0, std::string, kGameLogicConsoleTag)
+// [CHOSEN, not recovered] Our soldier's automatic voices (docs/bot-auto-voices.md).
+namespace {
+void messagesAddAutoVoice(std::string message, float chance, float cooldown)
+{
+    botAutoVoice::addPlayerVoice(message, chance, cooldown);
+}
+void messagesFriendlyFireVoiceDamage(float percent) { botAutoVoice::setPlayerFriendlyFireDamage(percent); }
+}
+BF2_CONSOLE_METHOD_3_STATIC_ACTIVE(messages.addAutoVoice, messagesAddAutoVoice, true, std::string, float, float,
+                                   kGameLogicConsoleTag)
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(messages.friendlyFireVoiceDamage, messagesFriendlyFireVoiceDamage, true, float,
+                                   kGameLogicConsoleTag)
 namespace { ConsoleClassSetKit s_consoleSetKit; }
 // ELF ConsoleClass181 0x0853D310 / BF2.exe 0x43A2C4.
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(teleport, serverGameLogic()->moveLocalHumanPlayerToCamera,

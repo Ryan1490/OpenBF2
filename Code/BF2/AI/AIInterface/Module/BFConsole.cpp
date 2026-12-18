@@ -773,6 +773,9 @@ BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(autoVoiceMaxPerSecond, consoleAutoVoiceMaxPer
     kKitTemplateConsoleTag)
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(autoVoiceHumanPriority, consoleAutoVoiceHumanPriority, true, float,
     kKitTemplateConsoleTag)
+namespace { void consoleAutoVoiceFriendlyFireDamage(float p) { botAutoVoice::setBotFriendlyFireDamage(p); } }
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(autoVoiceFriendlyFireDamage, consoleAutoVoiceFriendlyFireDamage, true, float,
+    kKitTemplateConsoleTag)
 BF2_CONSOLE_METHOD_4_STATIC_ACTIVE(addAIAutoVoice, consoleAddAIAutoVoice, true,
     std::string, float, float, float, kKitTemplateConsoleTag)
 

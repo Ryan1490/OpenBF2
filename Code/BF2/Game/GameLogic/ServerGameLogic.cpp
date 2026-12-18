@@ -3231,10 +3231,6 @@ bool ServerGameLogic::giveDamage(world::IObject* object, float damage, world::IP
                 PostRemoteEvent* toVictim = new PostRemoteEvent(static_cast<EventCategory>(0), 11,
                                                                 victim->getId(), payload, 12, 0.0f);
                 game->sendGameEventIfPlaying(victim->getId(), toVictim);
-                // [CHOSEN, not recovered] A bot hit by a teammate tells him; a bot that hit one
-                // says sorry (docs/bot-auto-voices.md). Nothing unless declared.
-                botAutoVoice::say(victim, "AUTO_MOODGP_friendlyfire", player);
-                botAutoVoice::sayLater(player, "PLAYER_CONFIRM_sorry", 1.5f);
                 teamDamage->erase(it);
                 std::list<world::DamageFromPlayer>* ledger = armor->getDamageFromPlayers();   // +0xF4
                 for (std::list<world::DamageFromPlayer>::iterator r = ledger->begin(); r != ledger->end();)

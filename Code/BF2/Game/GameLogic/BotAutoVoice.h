@@ -37,8 +37,33 @@ void sayLater(world::IPlayer* bot, const std::string& message, float delay);
 // A human's radio message: bots near him hold their own for the human-priority time.
 void noteHumanRadio(world::IPlayer* human);
 
-// Sends the delayed messages that are due. Called from the server's update.
+// Sends the delayed messages that are due and watches bots leaving the combat area. Called from
+// the server's update.
 void update();
+
+// aiComm.autoVoiceFriendlyFireDamage: per cent of a soldier's hit points a teammate must have done
+// before a bot victim says AUTO_MOODGP_friendlyfire. 0 keeps the score limit. Default 0.
+void setBotFriendlyFireDamage(float percent);
+
+// --- Our own soldier (gamelogic.messages.*, Sound/VoiceMessages_AutomaticallyTriggered.con) ---
+// gamelogic.messages.addAutoVoice <message> <chance 0-100> <cooldown s>: the local player says
+// `message` himself at the occasions below. Only declared messages are said.
+void addPlayerVoice(const std::string& message, float chance, float cooldown);
+// gamelogic.messages.friendlyFireVoiceDamage: as setBotFriendlyFireDamage for a human victim.
+// 0 keeps retail (the HUD voice at the score limit). Default 0.
+void setPlayerFriendlyFireDamage(float percent);
+float playerFriendlyFireDamage();
+
+// The occasions. `who` may be a bot (server) or the local human (his own client); anyone else is
+// ignored. They do nothing unless the message is declared for that kind of player.
+void occasion(world::IPlayer* who, const std::string& message, world::IPlayer* target = 0);
+// A teammate's hit on a soldier: `total` is all the damage he has done it, `maxHitPoints` its
+// maximum and `scoreLimit` the score manager's team-damage per cent. Server only.
+void teamDamage(world::IPlayer* victim, world::IPlayer* attacker, float total, float maxHitPoints,
+                float scoreLimit);
+// A grenade thrown by `thrower`: the nearest enemy within 30 m may say AUTO_MOODGP_incominggrenade
+// a second later. Server only.
+void grenadeThrown(world::IPlayer* thrower);
 
 } // namespace botAutoVoice
 } // namespace hfe

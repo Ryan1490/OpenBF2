@@ -169,6 +169,11 @@ void RadioGLComp::playUseMessage(bool warn)
                     {
                         const bool bypassSpamCheck =
                             message.find("AUTO_", 0, std::strlen("AUTO_")) != std::string::npos;
+                        // [CHOSEN, not recovered] A frag grenade thrown: the nearest enemy may
+                        // call it (docs/bot-auto-voices.md).
+                        if (gameLogic->isServer()
+                            && message.find("throwingfraggrenade") != std::string::npos)
+                            botAutoVoice::grenadeThrown(player);
                         // [CHOSEN, not recovered] As in playFailMessage.
                         if (player->getIsAIPlayer() && botAutoVoice::handles(message))
                             botAutoVoice::say(player, message);

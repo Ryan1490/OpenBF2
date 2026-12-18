@@ -2,6 +2,7 @@
 // [INFERRED] member/helper names. Bodies read from the client PE; no HUD ELF body.
 #include "HudInformationLayer.h"
 #include "IGameClient.h"
+#include "GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
 #if !DEDICATED
 #include "../Core/Debug.h"
 #include "../Core/ClassManager.h"
@@ -771,6 +772,8 @@ void HudInformationLayer::update(float dt)
                 if (!m_state.SpawnInfoShow && !player->getIsAIPlayer()) {
                     const std::string message("leaving_the_combat_area");
                     game->localRadioMessage(static_cast<TargetChannel>(2), message);
+                    // [CHOSEN, not recovered] Our soldier may say it himself.
+                    botAutoVoice::occasion(player, "AUTO_MOODGP_leavingcombatarea");
                 }
                 m_state.SpawnInfoShow = hudManager->getMode() != 12 && hudManager->getMode() != 11;
             } else m_state.SpawnInfoShow = false;

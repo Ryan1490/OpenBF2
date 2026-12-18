@@ -13,6 +13,7 @@
 #include "../../IObject.h"
 #include "../../IObjectTemplate.h"
 #include "../../IPlayer.h"
+#include "../../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
 #include "../../Projectiles/GenericProjectile.h"
 #include "../../../IGame.h"
 #include "../../../IGameLogic.h"
@@ -206,6 +207,7 @@ void MultiFireArmTargetComp::updateComponent(float, unsigned int)
     {
         setTargetObject(current, true, getRootParent(current));
         m_acquiredFeedbackPending = true;
+        botAutoVoice::occasion(player, "AUTO_MOODGP_gotlock");   // [CHOSEN, not recovered]
     }
 }
 
