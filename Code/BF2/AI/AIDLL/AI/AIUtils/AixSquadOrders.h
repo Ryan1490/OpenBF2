@@ -31,6 +31,7 @@ struct Order
     SquadPhase phase;
     PhaseClock clock;
     unsigned int vehicle;            // the side's information about the vehicle (its primary seat)
+    const IAIObject* vehicleObject;  // its AI object: compared only, never read (it may be gone)
     Vec3 drop;
     bool hasDrop;
     std::map<unsigned int, unsigned int> seats;   // bot id -> seat handle
@@ -42,7 +43,7 @@ struct Order
     bool previousCommander;
     double loggedAt;                 // riding: the last progress line
 
-    Order() : kind(SquadOrderNone), phase(PhaseNone), vehicle(0), hasDrop(false), hadMission(false), previousType(4),
+    Order() : kind(SquadOrderNone), phase(PhaseNone), vehicle(0), vehicleObject(0), hasDrop(false), hadMission(false), previousType(4),
               previousCommander(false), loggedAt(0.0)
     {
         clock = startPhase(0.0);
@@ -124,6 +125,18 @@ inline unsigned int vehicleOf(Bot* bot, int side)
         return 0;
     Information* const seat = informationManager->getInformation(equipment);
     return seat ? seat->getPrimaryObject(side) : 0;
+}
+
+// Whether the bot sits in the order's vehicle: same information, or the same AI object behind another.
+inline bool inOrderVehicle(Bot* bot, int side, const Order& order)
+{
+    const unsigned int vehicle = vehicleOf(bot, side);
+    if (!vehicle)
+        return false;
+    if (vehicle == order.vehicle)
+        return true;
+    Information* const info = informationManager->getInformation(vehicle);
+    return info && order.vehicleObject && info->getAIObject() == order.vehicleObject;
 }
 
 inline bool usable(unsigned int vehicle)
@@ -229,7 +242,7 @@ inline SquadView viewOf(SquadCoordinator* squad, Order& order, int side)
         if (!member || !member->isBot() || !botAlive(member->getBot()))
             continue;
         Bot* const bot = member->getBot();
-        if (order.vehicle && vehicleOf(bot, side) == order.vehicle)
+        if (order.vehicle && inOrderVehicle(bot, side, order))
             ++v.aboard;
         // Boarding waits only for the bots that have a seat.
         if (order.kind != SquadOrderTransport && order.kind != SquadOrderBoard)
@@ -293,6 +306,7 @@ inline void start(SquadCoordinator* squad, int side, SquadOrderKind kind, float 
     order.drop.z = z;
     order.drop.y = 0.0f;
     order.vehicle = 0;
+    order.vehicleObject = 0;
     order.seats.clear();
     order.told.clear();
     const double t = now();
@@ -312,9 +326,10 @@ inline void start(SquadCoordinator* squad, int side, SquadOrderKind kind, float 
             squadLine(squad, "squad order %s refused: no usable ground vehicle within 150 m", squadOrderName(kind));
             return;
         }
+        Information* const vehicle = informationManager->getInformation(order.vehicle);
+        order.vehicleObject = vehicle->getAIObject();
         assignSeats(squad, order, side);
         order.phase = PhaseBoarding;
-        Information* const vehicle = informationManager->getInformation(order.vehicle);
         squadLine(squad, "squad order %s: leader at %.0f %.0f boards %s at %.0f %.0f, %.0f m away, %u seats for its bots%s",
                   squadOrderName(kind), at.x, at.z, vehicle->getAIObject()->getName().c_str(), vehicle->getPosition().x,
                   vehicle->getPosition().z, distanceXZ(vehicle->getPosition(), at),
@@ -377,24 +392,24 @@ inline void tick(std::vector<SquadCoordinator*>* squadsBySide)
                 order.phase = PhaseDone;
                 continue;
             }
-            // The side's information about a vehicle changes when the side boards it: take it again
-            // from a bot of the squad sitting in a vehicle.
-            if (order.vehicle && !informationManager->getInformation(order.vehicle))
-                for (int i = 0; i < squad->getNumberOfSquadMembers(); ++i)
+            // The side's information about a vehicle is replaced at times (the side boards it, it ages
+            // out): find the one whose AI object is the vehicle's, by comparison only.
+            if (order.vehicle && order.vehicleObject && !informationManager->getInformation(order.vehicle))
+            {
+                std::vector<unsigned int> handles;
+                static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)
+                    ->getAllInformation(handles, side, true, 0, 0);
+                for (unsigned int h = 0; h < handles.size(); ++h)
                 {
-                    SquadMember* const member = squad->getSquadMember(i);
-                    if (member && member->isBot() && botAlive(member->getBot()) && order.seats.count(member->getBot()->getBotId()))
+                    Information* const info = informationManager->getInformation(handles[h]);
+                    if (info && info->isPrimary() && info->getAIObject() == order.vehicleObject)
                     {
-                        const unsigned int now = vehicleOf(member->getBot(), side);
-                        if (now)
-                        {
-                            squadLine(squad, "squad order: the vehicle's information changed, taken again from bot %u",
-                                      member->getBot()->getBotId());
-                            order.vehicle = now;
-                            break;
-                        }
+                        squadLine(squad, "squad order: the vehicle's information was replaced, found again");
+                        order.vehicle = handles[h];
+                        break;
                     }
                 }
+            }
             const SquadView v = viewOf(squad, order, side);
             if (v.alive == 0 && order.phase != PhaseDropping)
                 continue;   // all dead: the order waits for the respawn (boarding keeps its time limit)
@@ -420,7 +435,7 @@ inline void tick(std::vector<SquadCoordinator*>* squadsBySide)
                 {
                     SquadMember* const member = squad->getSquadMember(i);
                     if (member && member->isBot() && botAlive(member->getBot())
-                        && vehicleOf(member->getBot(), side) == order.vehicle)
+                        && inOrderVehicle(member->getBot(), side, order))
                         squadLine(squad, "squad order: bot %u still aboard after the drop (%s)", member->getBot()->getBotId(),
                                   member->isSquadLeader() ? "leader" : "member");
                 }
@@ -457,7 +472,7 @@ inline ChangeDecision changeFor(Bot* bot, int side, unsigned int& handle)
     if (it == orders().end() || !active(it->second) || !it->second.vehicle)
         return ChangeFree;
     Order& order = it->second;
-    const bool aboard = vehicleOf(bot, side) == order.vehicle;
+    const bool aboard = inOrderVehicle(bot, side, order);
     switch (order.phase)
     {
     case PhaseBoarding:
