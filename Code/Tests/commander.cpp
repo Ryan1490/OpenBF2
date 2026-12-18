@@ -72,8 +72,16 @@ int main()
         clock = startPhase(0.0);
         v = SquadView{4, 4, true, 300.0f, 6.0f, 0.0f, true};
         nextPhase(PhaseRiding, v, 1.0, clock);
-        v.distanceToDrop = 298.0f;
-        check(nextPhase(PhaseRiding, v, 70.0, clock) == PhaseDropping, "no progress for 60 s: get out where it is");
+        v.distanceToDrop = 340.0f;
+        check(nextPhase(PhaseRiding, v, 70.0, clock) == PhaseRiding, "moving on a detour, farther: keeps riding");
+        v.vehicleSpeed = 0.5f;
+        check(nextPhase(PhaseRiding, v, 100.0, clock) == PhaseRiding, "stopped 30 s: still waits");
+        check(nextPhase(PhaseRiding, v, 131.0, clock) == PhaseDropping, "stopped 60 s: get out where it is");
+        clock = startPhase(0.0);
+        v.vehicleSpeed = 6.0f;
+        v.distanceToDrop = 300.0f;
+        nextPhase(PhaseRiding, v, 1.0, clock);
+        check(nextPhase(PhaseRiding, v, 182.0, clock) == PhaseDropping, "moving 3 min without progress: get out");
         v.vehicleUsable = false;
         clock = startPhase(0.0);
         check(nextPhase(PhaseRiding, v, 1.0, clock) == PhaseDropping, "vehicle lost while riding: get out");
