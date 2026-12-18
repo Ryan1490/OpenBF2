@@ -106,6 +106,7 @@
 #include "../Main/IBotManager.h"
 #include "../AIBot/GadgetUse.h"   // [CHOSEN, not recovered]
 #include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
+#include "../Brain/SoldierBrain.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -1175,7 +1176,8 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
     const int antiAircraft = armament->isAntiAircraft();
     const bool targetFlag10 = targetInfo->isOfType(ITAir);
     const bool noMove = targetFlag10 && antiAircraft == 1;                     // -0x246
-    bool fireFromHere = (targetFlag10 && antiAircraft == 2) || !pathFound;     // -0x247
+    const bool holds = brain::holdsPosition(bot);               // [CHOSEN, not recovered] docs/bot-brain.md
+    bool fireFromHere = holds || (targetFlag10 && antiAircraft == 2) || !pathFound;     // -0x247
     if (weaponInfo->getMaxRange() < 10.0f)
         fireFromHere = false;
 
@@ -1390,7 +1392,7 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
         {
             if (movement)
                 engage->addStatement(movement);
-            else if (fireFromHere && squadPositionValid && !isZero(squadPosition))
+            else if (fireFromHere && !holds && squadPositionValid && !isZero(squadPosition))
             {
                 static_cast<BotMain*>(bot)->setIsGoingForFlag(true);   // 0x267A42
                 engage->addStatement(checkPointer(new BAPAMoveToFinding(
@@ -1677,7 +1679,7 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
         }
         else if (movement)
             engage->addStatement(movement);
-        else if (fireFromHere && squadPositionValid && !isZero(squadPosition))
+        else if (fireFromHere && !holds && squadPositionValid && !isZero(squadPosition))
         {
             static_cast<BotMain*>(bot)->setIsGoingForFlag(true);   // 0x2730D8
             engage->addStatement(checkPointer(new BAPAMoveToFinding(

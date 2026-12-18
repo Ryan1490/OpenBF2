@@ -35,6 +35,12 @@ AI/AIDLL/AI/AIBot/SensingAgentSoldierPattern.cpp
 AI/AIDLL/AI/AIBot/SensingAgentTurretPattern.cpp
 AI/AIDLL/AI/AIBot/CommunicationAgent.cpp
 AI/AIDLL/AI/AIBot/GadgetUse.cpp
+AI/AIDLL/AI/Brain/BrainObserver.cpp
+AI/AIDLL/AI/Brain/BrainSettings.cpp
+AI/AIDLL/AI/Brain/BrainWorld.cpp
+AI/AIDLL/AI/Brain/CoverMap.cpp
+AI/AIDLL/AI/Brain/SoldierBrain.cpp
+AI/AIDLL/AI/Brain/SquadBrain.cpp
 AI/AIDLL/AI/AIBotActionPlan/Aimer.cpp
 AI/AIDLL/AI/AIPlanInterpreter/BAPContext.cpp
 AI/AIDLL/AI/AIPlanInterpreter/PrettyPrinter.cpp

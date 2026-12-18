@@ -40,6 +40,7 @@
 #include "../AIUtils/DebugRendering/AIRenderUtil.h"
 #include "../Main/IBotManager.h"
 #include "../../../AIInterface/AutoControllerTemplate.h"   // [CHOSEN] AIX autoControllers
+#include "../Brain/SoldierBrain.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -554,6 +555,12 @@ void BotSenses::see(const double& slice)
             const float dy = own.y - targetPosition.y;
             const float dz = own.z - targetPosition.z;
             const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+            // [CHOSEN, not recovered] docs/bot-brain.md: what hides well is noticed later.
+            if (!brain::notices(m_bot, handle, target, distance))
+            {
+                ++m_seeIndex;
+                continue;
+            }
             // The image converts with fistp: 1e14 (and any value past INT_MAX) becomes INT_MIN,
             // i.e. one sample after the clamp. [CHOSEN] spelled out for a native conversion.
             const double ratio = 0.0f < distance

@@ -25,6 +25,9 @@
 #include "IAIObject.h"
 #include "../../../Game/Objects/GameLogicComp/IArmorGLComp.h"   // [CHOSEN] AIX flipOutAtHealth
 #include "BFTimer.h"
+#include "../../../IO/Console/Console.h"                   // [CHOSEN] ai\Brain files
+#include "../../../IO/File/FileManager.h"
+#include "../../../Game/Objects/Weapons/DeviationComponents/DeviationComp.h"
 
 namespace dice {
 namespace hfe {
@@ -340,6 +343,33 @@ const world::AutoControllerTemplate* BFGameEffector::getAutoControllerTemplate(c
 void BFGameEffector::autoControllerLog(const std::string& line)
 {
     world::autoControllerLog("%s", line.c_str());
+}
+
+void BFGameEffector::setBotsAimByLevel(int side, bool on)
+{
+    world::setBotsAimByLevel(side, on);
+}
+
+int BFGameEffector::runBrainFiles()
+{
+    static const char* const names[] = {"Difficulte", "Personnalites", "Postures", "Armes", "Escouade", "Vehicules",
+                                        "Commandant", "Kits"};
+    std::vector<std::string> files;
+    for (std::size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+        files.push_back(std::string("AI/Brain/") + names[i] + ".ai");
+    // A map may have its own, read last.
+    files.push_back(settings->stringGet(std::string("GLGameLevelPath"), std::string()) + "/AI/Brain.ai");
+    int count = 0;
+    for (std::size_t i = 0; i < files.size(); ++i)
+    {
+        if (!io::fileManager->fileExists(files[i]))
+            continue;
+        const std::string none;
+        std::string out;
+        io::mainConsole->run(files[i], none, none, none, none, none, none, none, none, out);
+        ++count;
+    }
+    return count;
 }
 
 bool BFGameEffector::smokeHides(const Vec3& from, const Vec3& to)

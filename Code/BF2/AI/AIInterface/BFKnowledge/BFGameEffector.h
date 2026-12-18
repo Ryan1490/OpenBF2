@@ -63,6 +63,10 @@ public:
     // [CHOSEN, not recovered] bot fire log (BF2_FIRE_LOG): the object the bot now fires at, null for
     // none. Appended last.
     virtual void setBotFireTarget(IAIPlayer* player, world::IObject* target) = 0;
+    // [CHOSEN, not recovered] docs/bot-brain.md: runs the ai/Brain files that exist; how many.
+    virtual int runBrainFiles() = 0;
+    // [CHOSEN, not recovered] docs/bot-brain.md: in coop too, this side shoots as well as its level says.
+    virtual void setBotsAimByLevel(int side, bool on) = 0;
 };
 
 class BFGameEffector : public IAIGameEffector
@@ -92,6 +96,8 @@ public:
     virtual int  setAutoControllerSiren(IAIPlayer* player, const std::string& sirenTemplate, bool on);
     virtual bool smokeHides(const Vec3& from, const Vec3& to);
     virtual void setBotFireTarget(IAIPlayer* player, world::IObject* target);
+    virtual int runBrainFiles();
+    virtual void setBotsAimByLevel(int side, bool on);
 
 private:
     // [TEMP] [CHOSEN, not recovered] Only the queue fixture defines this friend;

@@ -38,6 +38,7 @@
 #include "../../../../IO/Input/PlayerInput.h"
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
+#include "../Brain/SoldierBrain.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -158,7 +159,9 @@ void infanteryControlThrottle(Bot* bot, io::PlayerInput* input, IPIControlInfo*,
         bot->requestSoldierPose(SPCrouching, true);
         return;
     }
-    const float squadSpeed = bot->getSquadMember() ? bot->getSquadMember()->getMaxSpeed() : 0.0f;   // 0x2CB5D1   // [CHOSEN] AIX: autoController, no squad member
+    // [CHOSEN, not recovered] docs/bot-brain.md: on his way to a place he does not keep to the squad's pace.
+    const bool hurries = brain::drives(bot, sprint);
+    const float squadSpeed = hurries ? maxSpeed : bot->getSquadMember() ? bot->getSquadMember()->getMaxSpeed() : 0.0f;   // 0x2CB5D1   // [CHOSEN] AIX: autoController, no squad member
     if (sprint)
     {
 #if !defined(_MSC_VER)

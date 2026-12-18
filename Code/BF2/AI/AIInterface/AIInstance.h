@@ -24,6 +24,7 @@ public:
     virtual int  update(double dt)             = 0;   // ELF +0x18 / PE +0x14; dt is discarded
     virtual bool isInitialized() const         = 0;   // ELF +0x1C / PE +0x18
     virtual bool isShuttingDown() const        = 0;   // ELF +0x20 / PE +0x1C
+    virtual void reloadBrain()                 = 0;   // [CHOSEN, not recovered] docs/bot-brain.md
 
     // Compatibility aliases used by existing engine callers.
     // [RETIRE-WHEN: ai-instance-names] Remove after callers use the interface method names directly.

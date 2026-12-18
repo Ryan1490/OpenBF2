@@ -35,6 +35,7 @@ public:
     virtual int victimUpdate(int, int, const Vec3&, IAIObject *, IAIObject *) = 0;
     virtual int shooterUpdate(int, int, world::IObject *, IAIObject *, const Vec3&) = 0;
     virtual int handleProjectileTimeout(int, int, const Vec3&, bool) = 0;
+    virtual void handleExplosion(const Vec3& position, float radius) = 0;   // [CHOSEN] docs/bot-brain.md
 };
 
 // AICollisionHandler - sizeof == 4, from BF2AI::init step 10.
@@ -53,6 +54,7 @@ public:
     virtual int victimUpdate(int, int, const Vec3&, IAIObject *, IAIObject *);
     virtual int shooterUpdate(int, int, world::IObject *, IAIObject *, const Vec3&);
     virtual int handleProjectileTimeout(int, int, const Vec3&, bool);
+    virtual void handleExplosion(const Vec3& position, float radius);
 
     // Non-virtual helpers (mangled names in libaidll.so; [INFERRED] access and return spelling:
     // checkIfGrenade and updateBotsOnProjectile set no return value, isC4 materialises a bool).

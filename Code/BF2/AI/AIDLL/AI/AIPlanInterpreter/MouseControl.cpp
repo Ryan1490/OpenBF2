@@ -27,6 +27,7 @@
 #include "../AIKnowledge/IPIArmament.h"     // [CHOSEN] AIX indirect weapons' elevation
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
+#include "../Brain/SoldierBrain.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -140,7 +141,8 @@ std::acos
     float maxY = 4.0f;
     float maxX;
     Information* info = informationManager->getInformation(bot->getCurrentEquipment());
-    const float skill = static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getBotSkill();
+    const float skill = brain::turnSkill(        // [CHOSEN, not recovered] docs/bot-brain.md
+        bot, static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getBotSkill());
     if (info == 0 || !info->isOfType(ITSoldier))
     {
         static float maxXInputNew = 1.0f;        // ELF 0x4BDD10

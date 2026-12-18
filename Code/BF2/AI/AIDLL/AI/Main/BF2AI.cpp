@@ -44,6 +44,7 @@
 #include "AISettingsInterfaces.h"   // IAISettings / IAISettingsModifier
 #include "../../../AIInterface/BFKnowledge/BFGame.h"   // IAIGame::getAISettingsFromGame
 #include "CommonSingletonServer.h"                   // + AISingletonServerUpdater, step 3
+#include "../Brain/BrainSettings.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -458,6 +459,11 @@ bool BF2AI::isInitialized() const
 bool BF2AI::isShuttingDown() const
 {
     return m_shuttingDown;
+}
+
+void BF2AI::reloadBrain()
+{
+    brain::reload();
 }
 
 } // namespace ai
