@@ -405,6 +405,8 @@ void teamDamage(world::IPlayer* victim, world::IPlayer* attacker, float total, f
     if (!victim->getIsAIPlayer() && setting <= 0.0f)
         return;                                                   // retail: the HUD says it
     const float percent = setting > 0.0f ? setting : scoreLimit;
+    logLine("team damage %s %d -> %s %d: %.1f of %.0f (needs %.0f%%)", nameOf(attacker), attacker->getId(),
+            nameOf(victim), victim->getId(), total, maxHitPoints, percent);
     if (total < maxHitPoints * percent / 100.0f)
         return;
     const double time = now();
