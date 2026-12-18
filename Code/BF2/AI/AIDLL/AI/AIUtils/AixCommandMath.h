@@ -105,6 +105,23 @@ inline bool followMoves(float goalX, float goalZ, float targetX, float targetZ)
     return dx * dx + dz * dz > kFollowDistance * kFollowDistance;
 }
 
+// The AI's health (IPIPhysical::getHealth) is a fraction of the maximum, which is in points (measured:
+// "1 of 800" for an intact vehicle, series C5). A value above 1 is taken as points.
+inline float healthFraction(float health, float maxHealth)
+{
+    return health > 1.0f && maxHealth > 0.0f ? health / maxHealth : health;
+}
+// The AI commander sends an engineer below half health; a wreck (0) is past repair.
+inline bool needsRepair(float health, float maxHealth)
+{
+    const float fraction = healthFraction(health, maxHealth);
+    return fraction > 0.0f && fraction < 0.5f;
+}
+inline bool isRepaired(float health, float maxHealth)
+{
+    return healthFraction(health, maxHealth) >= 0.99f;
+}
+
 // The ordered target weighs 3 times more in a squad member's choice of target (BBFire).
 inline float targetScoreFactor(bool orderedTarget)
 {

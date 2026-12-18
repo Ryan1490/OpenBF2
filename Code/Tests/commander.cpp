@@ -19,6 +19,10 @@ int main()
         spot = repairSpot(5.0f, 5.0f, 5.0f, 5.0f, 1.0f);
         check(near(spot.endX, 6.5f) && near(spot.endZ, 5.0f), "engineer on the target: east, at least 1.5 m");
         check(followMoves(0.0f, 0.0f, 9.0f, 0.0f) == false && followMoves(0.0f, 0.0f, 0.0f, 11.0f), "the goal follows past 10 m");
+        check(near(healthFraction(1.0f, 800.0f), 1.0f) && near(healthFraction(0.25f, 800.0f), 0.25f), "AI health is a fraction");
+        check(near(healthFraction(400.0f, 800.0f), 0.5f), "points are turned into a fraction");
+        check(needsRepair(0.4f, 800.0f) && !needsRepair(0.6f, 800.0f) && !needsRepair(0.0f, 800.0f), "repair below half, not a wreck");
+        check(isRepaired(0.995f, 800.0f) && !isRepaired(0.9f, 800.0f), "repaired at 99 %");
         check(targetScoreFactor(true) == 3.0f && targetScoreFactor(false) == 1.0f, "the ordered target scores 3x");
     }
     {
