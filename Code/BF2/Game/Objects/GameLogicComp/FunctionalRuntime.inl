@@ -332,11 +332,32 @@ static void trace(IObject* owner,const Profile& p,const Runtime& r,float ratio) 
         }
     note(owner,p,line);
 }
+// What is hitting the vehicle right now, for the log.
+std::string blow(IObject* owner) {
+    const Strike* const strike=currentStrike;
+    if (!strike || strike->m_root!=owner) return ", no hit";
+    std::string text;
+    if (!strike->m_struck) text=", explosion";
+    else if (strike->m_struck->getTemplate()) text=", object "+strike->m_struck->getTemplate()->getName();
+    auto* const materials=static_cast<MaterialManager*>(materialManager);
+    if (strike->m_material>=0 && materials) {
+        const auto& all=materials->getMaterialMap();
+        const auto found=all.find(static_cast<unsigned>(strike->m_material));
+        if (found!=all.end() && found->second) text+=", material "+found->second->getName();
+    }
+    return text;
+}
 static void update(IObject* owner,const void* model,float hp,float maximum,float dt,bool regen=false) {
     auto& data=db();
     if (data.models.empty() || !owner || !gameLogic) return;
     if (!gameLogic->isServer()) { follow(owner,model,hp);return; }
-    if (!(hp>0 && maximum>0)) { logFor(owner,"destroyed");clear(owner);return; }
+    if (!(hp>0 && maximum>0)) {
+        const auto gone=data.live.find(owner);      // not lookup(): a destroyed part is not its vehicle
+        if (gone!=data.live.end() && gone->second.profile)
+            note(owner,*gone->second.profile,"destroyed, health was "+percent(gone->second.previous)+blow(owner));
+        clear(owner);
+        return;
+    }
     auto i=data.models.find(model);
     if (i==data.models.end() || !i->second.enabled) { clear(owner);return; }
     if (owner->getParent() || !owner->getTemplate() || owner->getTemplate()->getClassID()==CID_SoldierTemplate) return;
@@ -371,15 +392,7 @@ void struck(IObject* owner,float loss) {
     IObject* const object=strike->m_struck;
     auto* const materials=static_cast<MaterialManager*>(materialManager);
     if (p.log && loss>=.5f) {                         // rifle bullets would flood it
-        std::string text="hit -"+std::to_string(int(loss+.5f));
-        if (!object) text+=", explosion";
-        else if (object->getTemplate()) text+=", object "+object->getTemplate()->getName();
-        if (strike->m_material>=0 && materials) {
-            const auto& all=materials->getMaterialMap();
-            const auto found=all.find(static_cast<unsigned>(strike->m_material));
-            if (found!=all.end() && found->second) text+=", material "+found->second->getName();
-        }
-        note(owner,p,text);
+        note(owner,p,"hit -"+std::to_string(int(loss+.5f))+blow(owner));
     }
     if (p.parts.empty() || (!p.hits && !p.bursts)) return;
     const auto matches=[&](const Part& part) {

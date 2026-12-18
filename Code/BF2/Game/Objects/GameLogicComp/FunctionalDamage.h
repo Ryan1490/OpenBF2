@@ -326,6 +326,7 @@ private:
     IObject* m_root;IObject* m_struck;int m_material;
     Strike* m_outer;
     friend void struck(IObject*,float);
+    friend std::string blow(IObject*);
 };
 void struck(IObject* owner,float loss);
 // Server: a wrench or depot repair. mendParts returns whether a part was waiting for it.
