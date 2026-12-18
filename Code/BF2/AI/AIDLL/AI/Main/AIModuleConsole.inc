@@ -9595,6 +9595,8 @@ BF2_CC_NAME consoleObject576;
 
 // [CHOSEN, not recovered] AIX build: aiSettings.setCommanderSystem Legacy|Advanced (AixCommand.h).
 // Legacy, the default, keeps the retail commander.
+// Placed after AIRandom: its own defaults put it under aiSettings.
+SetConsoleClassDefaults aixCommanderSettingsConsoleClassDefaults("aiSettings", 2, 0);
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClassAixCommanderSystem
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
