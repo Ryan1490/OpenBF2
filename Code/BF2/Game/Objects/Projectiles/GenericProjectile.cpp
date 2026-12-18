@@ -1527,7 +1527,7 @@ void GenericProjectile::initOnLaunch()
 {
     m_startPos = getAbsolutePosition();
     if (gameLogic->isServer())                                    // [CHOSEN, not recovered] auto voices
-        botAutoVoice::projectileLaunched(getPlayer(), this);
+        botAutoVoice::projectileLaunched(getPlayer(), this, m_template ? m_template->getName().c_str() : 0);
     if (getPlayer() && gameLogic->isServer() && getNetworkable())
     {
         sendMissileInitEvent();

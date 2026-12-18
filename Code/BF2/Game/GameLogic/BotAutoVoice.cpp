@@ -88,7 +88,7 @@ std::map<std::string, double> g_playerLast;
 std::map<std::pair<int, int>, double> g_teamDamageSaid;            // (victim, attacker)
 std::map<int, bool> g_botOutside;
 double g_outsideChecked = 0.0;
-struct Throw { double time; const void* projectile; };          // projectile 0: not launched yet
+struct Throw { double time; const void* projectile; bool otherSeen; };   // projectile 0: not launched yet
 std::map<int, Throw> g_throws;                                     // thrower id
 std::map<int, std::pair<const void*, double> > g_lastLaunch;        // owner id -> projectile, time
 unsigned int g_seed = 0x2545F491u;
@@ -442,7 +442,7 @@ void grenadeThrown(world::IPlayer* thrower)
         return;
     const double time = now();
     // The throw and the projectile's launch come in the same frame, in either order.
-    Throw entry = { time, 0 };
+    Throw entry = { time, 0, false };
     std::map<int, std::pair<const void*, double> >::const_iterator launch = g_lastLaunch.find(thrower->getId());
     if (launch != g_lastLaunch.end() && time >= launch->second.second && time - launch->second.second < 1.0)
         entry.projectile = launch->second.first;
@@ -450,7 +450,7 @@ void grenadeThrown(world::IPlayer* thrower)
     logLine("grenade of %d thrown, %s", thrower->getId(), entry.projectile ? "launched before" : "waiting for launch");
 }
 
-void projectileLaunched(world::IPlayer* owner, const void* projectile)
+void projectileLaunched(world::IPlayer* owner, const void* projectile, const char* name)
 {
     if (!owner || !projectile || !active())
         return;
@@ -462,7 +462,8 @@ void projectileLaunched(world::IPlayer* owner, const void* projectile)
         && time >= throwIt->second.time && time - throwIt->second.time < 4.0)
     {
         throwIt->second.projectile = projectile;
-        logLine("grenade of %d launched %.2f s after the throw", owner->getId(), time - throwIt->second.time);
+        logLine("grenade of %d launched %.2f s after the throw: %s", owner->getId(),
+                time - throwIt->second.time, name ? name : "?");
     }
 }
 
@@ -471,13 +472,25 @@ void projectileContact(world::IPlayer* owner, const void* projectile, const Vec3
     if (g_throws.empty() || !owner)
         return;
     std::map<int, Throw>::iterator throwIt = g_throws.find(owner->getId());
-    if (throwIt == g_throws.end() || throwIt->second.projectile != projectile)
+    if (throwIt == g_throws.end())
+        return;
+    if (throwIt->second.projectile != projectile)
+    {
+        if (throwIt->second.projectile && !throwIt->second.otherSeen)
+        {
+            throwIt->second.otherSeen = true;
+            logLine("grenade of %d: another of his projectiles touched first", owner->getId());
+        }
         return;                                                   // not the thrown grenade
+    }
     const double time = now();
     const bool fresh = time >= throwIt->second.time && time - throwIt->second.time < 6.0;
     g_throws.erase(throwIt);                                      // first contact only
     if (!fresh)
+    {
+        logLine("grenade of %d touched too late", owner->getId());
         return;
+    }
     static const std::string kIncoming("AUTO_MOODGP_incominggrenade");
     // A team-mate warns of a friendly grenade only when it can hurt him (sv.soldierSplashFriendlyFire).
     const bool friendlyHurts = serverSettings && serverSettings->m_soldierSplashFriendlyFire > 0;

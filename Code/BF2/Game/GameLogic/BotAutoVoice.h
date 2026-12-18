@@ -77,7 +77,7 @@ void grenadeThrown(world::IPlayer* thrower);
 // sv.soldierSplashFriendlyFire is on) may say AUTO_MOODGP_incominggrenade. Server only.
 void projectileContact(world::IPlayer* owner, const void* projectile, const Vec3& position);
 // A projectile of `owner` launched: binds it to his frag-grenade throw (server only).
-void projectileLaunched(world::IPlayer* owner, const void* projectile);
+void projectileLaunched(world::IPlayer* owner, const void* projectile, const char* name);
 
 } // namespace botAutoVoice
 } // namespace hfe
