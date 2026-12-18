@@ -226,9 +226,11 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             m_targetChanged[botId] = m_targets[botId] != aixHandle;
             m_targets[botId] = aixHandle;
             static_cast<BBPChange*>(m_pattern)->init(aixHandle, false, false, bot);
-            // Getting out outranks driving: at the retail 4x the driver kept its seat (Commander.log E5).
+            // An ordered seat change ignores the vehicle profile's Change modifier (`scale`): AIBehaviours.ai
+            // gives Tank, Armed Car and TransHeli 0.01 so that bots stay aboard on their own, which kept
+            // the driver in its seat at the drop (Commander.log E4, E5). Without an order, `scale` rules.
             const bool aixGetOut = aixHandle == bot->getPlayer()->getSoldier()->getInformation(side);
-            m_urgency[botId] = scale * (aixGetOut ? 40.0f : 4.0f);
+            m_urgency[botId] = aixGetOut ? 40.0f : 4.0f;
             return m_urgency[botId];
         }
     }
