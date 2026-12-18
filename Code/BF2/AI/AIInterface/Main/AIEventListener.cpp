@@ -315,6 +315,8 @@ void AIEventListener::handleEvent(EventCategory category,
                     eventCourier()->event_recievedDefendCommanderOrder(p[0]);
                 else if (p[1] == 4)
                     eventCourier()->event_recievedMoveCommanderOrder(p[0]);
+                else    // [CHOSEN, not recovered] AIX: retail drops the others (AixCommand.h)
+                    eventCourier()->event_aixReceivedOrder(p[0], p[1], true);
             }
             return;
 
@@ -330,6 +332,8 @@ void AIEventListener::handleEvent(EventCategory category,
                     eventCourier()->event_receivedRepairSquadOrder(p[0]);
                 else if (p[1] == 4)
                     eventCourier()->event_recievedMoveSquadOrder(p[0]);
+                else    // [CHOSEN, not recovered] AIX: retail drops the others (AixCommand.h)
+                    eventCourier()->event_aixReceivedOrder(p[0], p[1], false);
             }
             return;
 

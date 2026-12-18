@@ -78,6 +78,9 @@ public:
     virtual void event_levelLoaded() = 0;
     virtual void event_botSwitchSides(int) = 0;
     virtual void event_playerSwitchSides(int, int) = 0;
+    // [CHOSEN, not recovered] AIX: an order the retail listener drops (ECAI 8/9 payload: player,
+    // engine order id; commander or squad leader). Appended last: retail slots keep their places.
+    virtual void event_aixReceivedOrder(int, int, bool) = 0;
 };
 
 // AIEventCourier - sizeof == 4, from BF2AI::init step 11.
@@ -144,6 +147,7 @@ public:
     virtual void event_levelLoaded();
     virtual void event_botSwitchSides(int);
     virtual void event_playerSwitchSides(int, int);
+    virtual void event_aixReceivedOrder(int, int, bool);
 
 };
 

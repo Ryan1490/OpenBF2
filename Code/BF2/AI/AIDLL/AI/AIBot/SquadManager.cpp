@@ -2,7 +2,7 @@
 // [RETIRE-WHEN: aidll-02-skeleton] Complete and validate the remaining SquadManager operations.
 
 #include "SquadManager.h"
-#include "../AIUtils/AixCommandLog.h" // [CHOSEN, not recovered] AIX: Commander.log
+#include "../AIUtils/AixCommand.h" // [CHOSEN, not recovered] AIX: Commander.log, Advanced commander
 #include "../AIUtils/SquadTickArithmetic.h"
 #include "../AIKnowledge/IPIArmament.h"
 #include "../AIKnowledge/WeaponInfo.h"
@@ -545,6 +545,7 @@ SquadManager::~SquadManager()
 
 void SquadManager::reset()
 {
+    aixcmd::reset();    // [CHOSEN, not recovered] AIX: Advanced commander state
     unAssignSquads(1);
     unAssignSquads(2);
     clearCommanderMessages();

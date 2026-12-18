@@ -43,6 +43,7 @@
 #include "IAIPathfinding.h"
 #include "IBotManager.h"
 #include "StrategyManager.h"
+#include "../AIUtils/AixCommand.h" // [CHOSEN, not recovered] AIX: aiSettings.setCommanderSystem
 #include "../AIStrategicEntity/UserOrders/UserOrderManager.h"
 
 namespace dice {
