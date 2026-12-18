@@ -25,6 +25,8 @@ world::Soldier* iobjectToSoldier(world::IObject* object)
 }
 } // anonymous namespace
 
+bool g_closedVehicleRadio = false;   // [CHOSEN, not recovered] see VoiceMessages.h
+
 // BF2.exe 0x004F7560; ELF 0x081231B0. Tests the existing sound without changing ownership.
 bool VoiceMessages::isHelpVOPlaying() const
 {

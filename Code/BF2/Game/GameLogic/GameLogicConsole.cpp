@@ -981,6 +981,10 @@ namespace { ConsoleClassPlayRadioMessage s_consolePlayRadioMessage; }
 // BF2.exe 0x439EB2 / 0x439F31: same gate, one string argument and int result.
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(messages.playHelpMessage, messagesPlayHelpMessage, int,
                                 getVoiceMessages() != 0, std::string, kGameLogicConsoleTag)
+// [CHOSEN, not recovered] docs/closed-vehicle-radio.md.
+namespace { void messagesClosedVehicleRadio(bool on) { g_closedVehicleRadio = on; } }
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(messages.closedVehicleRadio, messagesClosedVehicleRadio, true, bool,
+                                   kGameLogicConsoleTag)
 namespace { ConsoleClassSetKit s_consoleSetKit; }
 // ELF ConsoleClass181 0x0853D310 / BF2.exe 0x43A2C4.
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(teleport, serverGameLogic()->moveLocalHumanPlayerToCamera,
