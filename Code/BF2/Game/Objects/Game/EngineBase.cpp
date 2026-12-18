@@ -162,6 +162,7 @@ void EngineBase::reset()
     m_wrecked = false;
     m_byte1DC = false;
     m_byte208 = false;
+    m_powerTime = 0.0f;   // [CHOSEN, not recovered] #4: a recycled vehicle starts its engine from cold
     m_engineSound->syncMotor(false,false);
     m_engineSound->changeExhaust(false);
     m_engineSound->setIsRunning(false, true, false);

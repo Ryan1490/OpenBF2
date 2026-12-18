@@ -291,6 +291,47 @@ static void step(IObject* owner,const Profile& p,Runtime& r,float ratio,float dt
     }
 #endif
 }
+// Optional log: one line a second for a vehicle somebody drives, so that a report of odd behaviour
+// comes with what the simulation did.
+static IObject* childNamed(IObject* object,const std::string& name) {
+    for (IObject* child=object?object->getChild():nullptr;child;child=child->getSibling()) {
+        if (child->getTemplate() && sameName(name,child->getTemplate()->getName())) return child;
+        if (IObject* const found=childNamed(child,name)) return found;
+    }
+    return nullptr;
+}
+static void trace(IObject* owner,const Profile& p,const Runtime& r,float ratio) {
+    if (!p.log || WorldPref::getTickCount()%30) return;
+    auto* const seat=static_cast<IPlayerControlObject*>(owner->queryInterface(IID_IPlayerControlObject));
+    IPlayer* const driver=seat?seat->getOccupingPlayer():nullptr;
+    if (!driver) return;
+    const Vec3& at=owner->getAbsolutePosition();
+    const Mat4& pose=owner->getAbsoluteTransformation();
+    float speed=0;
+    if (auto* const node=static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(owner))) {
+        const Vec3 v=node->getTangentSpeed(at);
+        speed=v.x*pose.m[8]+v.y*pose.m[9]+v.z*pose.m[10];
+    }
+    char text[256];
+    std::snprintf(text,sizeof text,"driver %d%s, health %d%%, at %.0f/%.1f/%.0f, heading %.0f, up %.2f, speed %.1f",
+        driver->getId(),driver->getIsAIPlayer()?" (bot)":"",int(ratio*100+.5f),at.x,at.y,at.z,
+        std::atan2(pose.m[8],pose.m[10])*57.29578f,pose.m[5],speed);
+    std::string line=text;
+    for (IObject* child=owner->getChild();child;child=child->getSibling())
+        if (child->getTemplate() && child->getTemplate()->getClassID()==CID_EngineTemplate) {
+            auto* const engine=static_cast<EngineBase*>(child);
+            line+=std::string(", engine ")+(engine->runningForRegeneration()?"on ":"off ")+percent(engine->drivePower());
+            break;
+        }
+    for (int k=Rotation;k<=Elevation;++k) if (!p.rules[k].target.empty())
+        if (IObject* const part=childNamed(owner,p.rules[k].target)) {
+            if (part->getTemplate()->getClassID()!=CID_RotationalBundleTemplate) continue;
+            const Vec3& angle=static_cast<RotationalBundle*>(part)->getCurrentRotation();
+            std::snprintf(text,sizeof text,", %s %.1f at ",systemName(k),k==Rotation?angle.x:angle.y);
+            line+=text+percent(r.factor[k]);
+        }
+    note(owner,p,line);
+}
 static void update(IObject* owner,const void* model,float hp,float maximum,float dt,bool regen=false) {
     auto& data=db();
     if (data.models.empty() || !owner || !gameLogic) return;
@@ -304,6 +345,7 @@ static void update(IObject* owner,const void* model,float hp,float maximum,float
     const bool fresh=!r.profile;
     r.profile=&p;
     const float ratio=clamp(hp/maximum);
+    if (dt>0) trace(owner,p,r,ratio);
     if (!fresh && ratio==r.previous && r.id==owner->getObjectId() && !p.automatic && !r.cycling && !r.pending &&
         !r.anyBroken() && r.factor[Motor]*r.factor[Transmission]>0) return;
     step(owner,p,r,ratio,dt,regen,fresh);
