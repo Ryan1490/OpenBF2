@@ -2702,3 +2702,14 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   against a retail client.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIGuardLog.h`, `AIGuardLog.cpp` and the files that use
   `BF2_AI_GUARD`; `Code/Tests/aidll/material_query_runtime.cpp`
+
+### The hosting player's console reaches the bots
+
+- **Retail:** A line typed in the game console runs with end-user access, and every `aiSettings`
+  command asks for more: `BF2.exe` answers "Unauthorised method!", also to the player who hosts the
+  round and whose own process runs the bots.
+- **OpenBF2:** The same line may call `aiSettings` commands while the player hosts the round
+  (`GSIsServer`). Nothing else is opened, and on somebody else's server the original policy stands.
+- **Applies to:** Client; all platforms. The dedicated server is unchanged.
+- **Retail clients:** Nothing changes on the wire; bots are run by the host.
+- **Source:** `Code/BF2/IO/Console/Console.cpp`

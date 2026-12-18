@@ -13,6 +13,7 @@
                                              // the 3-arg overload addConstantToAllConsoles uses
 #include "../../Core/EventManager.h"         // eventManager - executeLine's "rcon " post
 #include "../../Core/Debug.h"
+#include "../../Core/SettingsRepostitory.h"  // [CHOSEN] GSIsServer - the hosting player's AI settings
 
 #include <cstring>
 #include <cstdio>                            // sprintf - autoCompletion pastes the argument match
@@ -49,6 +50,8 @@ namespace {
 // [RETIRE-WHEN: client-console-testing] Remove after developer-console policy
 // is settled and its interactive and remote authorization checks are validated.
 thread_local OldConsole* s_unlockedInteractiveConsole = nullptr;
+// [CHOSEN, not recovered] The console whose typed line is being executed; see mayTuneBots.
+thread_local OldConsole* s_typedConsole = nullptr;
 
 bool interactiveFullAccessEnabled()
 {
@@ -65,14 +68,20 @@ class InteractiveAccessScope
 {
 public:
     explicit InteractiveAccessScope(OldConsole* console)
-        : m_previous(s_unlockedInteractiveConsole)
+        : m_previous(s_unlockedInteractiveConsole), m_previousTyped(s_typedConsole)
     {
+        s_typedConsole = console;
         if (interactiveFullAccessEnabled())
             s_unlockedInteractiveConsole = console;
     }
-    ~InteractiveAccessScope() { s_unlockedInteractiveConsole = m_previous; }
+    ~InteractiveAccessScope()
+    {
+        s_unlockedInteractiveConsole = m_previous;
+        s_typedConsole = m_previousTyped;
+    }
 private:
     OldConsole* m_previous;
+    OldConsole* m_previousTyped;
 };
 #endif
 
@@ -82,6 +91,22 @@ bool isUnlockedInteractiveConsole(const OldConsole* console)
     return s_unlockedInteractiveConsole == console;
 #else
     (void)console;
+    return false;
+#endif
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md: The hosting player's console reaches the bots.
+// A line typed in the game has end-user access, which the AI settings refuse. The player who hosts
+// the round runs the bots in this very process and may tune them; on somebody else's server the
+// original policy stands. Only aiSettings, nothing that shows or changes the rest of the game.
+bool mayTuneBots(const OldConsole* console, const std::string& objectName)
+{
+#if !DEDICATED
+    return s_typedConsole == console && compareIgnoreCase(objectName, std::string("aiSettings")) == 0
+        && settings && settings->boolGet("GSIsServer", false);
+#else
+    (void)console;
+    (void)objectName;
     return false;
 #endif
 }
@@ -820,7 +845,7 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
 
                 // Bindings carrying access bit 4 use the archive-specific policy; others require an intersecting caller access mask.
                 const int methodAccess = binding->getAccess();          // vtbl +0x18
-                if (isUnlockedInteractiveConsole(this))
+                if (isUnlockedInteractiveConsole(this) || mayTuneBots(this, objectName))
                 {
                     // The local testing scope bypasses access only, not activity or argument checks.
                 }
