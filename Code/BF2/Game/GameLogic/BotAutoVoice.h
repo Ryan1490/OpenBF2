@@ -23,6 +23,7 @@ void setBotCooldown(float seconds);                      // aiComm.autoVoiceBotC
 void setZone(int count, float radius, float seconds);    // aiComm.autoVoiceZone, default 1 30 4
 void setNoRepeat(float radius, float seconds);           // aiComm.autoVoiceNoRepeat, default 50 10
 void setMaxPerSecond(float count);                       // aiComm.autoVoiceMaxPerSecond, default 2
+void setHearing(float metres);                            // aiComm.autoVoiceHearing, default 25
 void setHumanPriority(float seconds);                    // aiComm.autoVoiceHumanPriority, default 3
 // aiComm.addAIAutoVoice <message> <chance 0-100> <bot cooldown s> <team cooldown s>. Only a
 // message declared here is ever said by a bot.

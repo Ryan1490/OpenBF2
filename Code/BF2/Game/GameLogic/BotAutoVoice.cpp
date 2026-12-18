@@ -31,7 +31,6 @@ namespace botAutoVoice {
 namespace {
 
 // The server relay's TCLocalTeam reach: teammates within 100 m, enemies within 15 m.
-const float kTeamHearing = 100.0f;
 const float kEnemyHearing = 15.0f;
 
 struct Voice
@@ -67,6 +66,7 @@ struct Settings
     float noRepeatSeconds = 10.0f;
     float maxPerSecond = 2.0f;
     float humanPriority = 3.0f;
+    float hearing = 25.0f;              // a team-mate this close hears a callout
 };
 
 Settings g_settings;
@@ -170,7 +170,7 @@ bool someoneHears(int team, const Vec3& position, world::IPlayer* target)
         Vec3 at;
         if (!bodyPosition(player, at))
             continue;
-        const float reach = player->getTeam() == team ? kTeamHearing : kEnemyHearing;
+        const float reach = player->getTeam() == team ? g_settings.hearing : kEnemyHearing;
         if (distance(at, position) <= reach)
             return true;
     }
@@ -190,6 +190,7 @@ void notePlayback(int senderId, bool senderIsAI, int messageId, int voiceId, int
 void setEnabled(bool enabled)          { g_settings.enabled = enabled; logLine("autoVoiceEnabled %d", enabled ? 1 : 0); }
 void setBotCooldown(float seconds)     { g_settings.botCooldown = std::max(0.0f, seconds); }
 void setMaxPerSecond(float count)      { g_settings.maxPerSecond = std::max(0.0f, count); }
+void setHearing(float metres)          { g_settings.hearing = std::max(0.0f, metres); logLine("autoVoiceHearing %.0f", g_settings.hearing); }
 void setHumanPriority(float seconds)   { g_settings.humanPriority = std::max(0.0f, seconds); }
 
 void setZone(int count, float radius, float seconds)
