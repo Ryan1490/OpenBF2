@@ -56,6 +56,9 @@ messages.
 Bots speak through `radioMessageFromPlayer`, as their own radio does, so the relay treats the bot
 as the sender. Once a voice is declared or the feature is on, `AutoVoice.log` (working directory)
 records each occasion and why a line was or was not said.
+For a grenade: `thrown`, `launched … warning radius`, then `near <soldier> at <m>` (the warning) or
+`gone … closest soldier` / `watch over` (no soldier came within its radius). A thrown grenade gets no
+`GenericProjectile::handleUpdate`: the watch reads its place each server tick in `botAutoVoice::update`.
 
 Limits: on a dedicated server a remote human's use message never reaches the server (retail), so his grenades are not watched; the distance ignores walls and floors.
 
