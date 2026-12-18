@@ -683,7 +683,9 @@ if errorlevel 1 set /a RC+=1
 @rem over stock minizip 1.01e. The whole TU is Debug-site attested as IO/File/ZipArchive.cpp.
 cl %FLAGS% %ZIPINC% "%~dp0..\BF2\IO\File\ZipArchive.cpp"
 if errorlevel 1 set /a RC+=1
-@rem [CHOSEN, not recovered] docs/loading.md. A client file: /UDEDICATED reopens it.
+@rem [CHOSEN, not recovered] docs/loading.md. Both are client files: /UDEDICATED reopens them.
+cl %FLAGS% %ZIPINC% /UDEDICATED /DDEDICATED=0 "%~dp0..\BF2\IO\File\ArchiveReadAhead.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% /UDEDICATED /DDEDICATED=0 "%~dp0..\BF2\Core\LoadTimeline.cpp"
 if errorlevel 1 set /a RC+=1
 @rem The zlib stream pair (2026-09-08): ZUtil.cpp is Debug-site attested; ZStream is its ELF-named

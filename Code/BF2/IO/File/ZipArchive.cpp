@@ -10,6 +10,7 @@
                                     // getEmptyString
 #include "../Stream/MemStream.h"    // IMemStream - the small-file open target
 
+#include <cstdlib>                  // free
 #include <cstring>                  // memset, memcpy
 #if defined(BF2_LINUX_CLIENT) && !DEDICATED
 #include "../../Platform/Linux/ClientFilePaths.h"
@@ -18,6 +19,36 @@
 namespace dice {
 namespace hfe {
 namespace io {
+
+namespace {
+
+// [CHOSEN, not recovered] The contents of an entry that was read ahead, or null. The caller frees them
+// with std::free.
+char* takeReadAhead(const ZipArchive::Entry* entry)
+{
+#if !DEDICATED
+    return ArchiveReadAhead::current() ? ArchiveReadAhead::current()->take(entry) : 0;
+#else
+    (void)entry;
+    return 0;
+#endif
+}
+
+// The archive's name for minizip, which opens it outside the file system.
+std::string physicalName(const std::string& archiveName)
+{
+#if defined(BF2_LINUX_CLIENT) && !DEDICATED
+    // [CHOSEN, not recovered] This minizip open bypasses UnixFileSystem. Resolve only the disk
+    // spelling; archive keys, entry lookup and FileManager's mount order stay unchanged.
+    std::string name = archiveName;
+    linuxclient::resolveClientPath(name);
+    return name;
+#else
+    return archiveName;
+#endif
+}
+
+} // namespace
 
 // Starts with one reference, retains handler and enables content checking.
 ZipArchive::ZipArchive(ZipArchiveHandler& handler)
@@ -84,15 +115,7 @@ ZipArchive::FileHandle::~FileHandle()
 // name; only on success is the 64 KB staging buffer allocated.
 bool ZipArchive::FileHandle::init(const std::string& archiveName)
 {
-#if defined(BF2_LINUX_CLIENT) && !DEDICATED
-    // [CHOSEN, not recovered] This minizip open bypasses UnixFileSystem. Resolve only the disk
-    // spelling; archive keys, entry lookup and FileManager's mount order stay unchanged.
-    std::string physicalName = archiveName;
-    linuxclient::resolveClientPath(physicalName);
-    fileHandle = unzOpen(physicalName.c_str());
-#else
-    fileHandle = unzOpen(archiveName.c_str());
-#endif
+    fileHandle = unzOpen(physicalName(archiveName).c_str());
     if (!fileHandle)
         return false;
 
@@ -233,6 +256,20 @@ ZipArchive::Entry* ZipArchive::findEntry(const std::string& fixedPath)
     return &it->second;
 }
 
+#if !DEDICATED
+bool ZipArchive::describeEntry(const std::string& name, ArchiveReadAhead::Entry& out)
+{
+    std::string fixed(name);
+    const Entry* const entry = checkAndFixPathToFitZip(fixed) ? findEntry(fixed) : 0;
+    if (!entry)
+        return false;
+    out.key      = entry;
+    out.archive  = physicalName(m_filename);
+    out.position = entry->pos;
+    out.size     = static_cast<unsigned int>(entry->info.uncompressed_size);
+    return true;
+}
+#endif
 
 bool ZipArchive::fileExists(const std::string& name)
 {
@@ -262,11 +299,23 @@ IStream* ZipArchive::open(const std::string& name, FileMode mode, FileAccess acc
         return 0;
 
     const unsigned int uncompressed = entry->info.uncompressed_size;
+    char* const contents = takeReadAhead(entry);
 
     if (uncompressed <= 0xFFFF)
     {
         // Small entry: inflate the whole thing now into a MemStream. No null check after
         // create - a missing CID_MemStream registration crashes here in the original too.
+        if (contents)
+        {
+            SmartItf<IMemStream, &IID_IMemStream> memStream;
+            memStream.create(CID_MemStream);
+            memStream->setSize(uncompressed);
+            memcpy(memStream->getPtr(), contents, uncompressed);
+            std::free(contents);
+            IMemStream* result = memStream;
+            return result;
+        }
+
         FileHandle* handle = openFileHandle();
         if (!handle || unzGoToFilePos(handle->fileHandle, &entry->pos) != UNZ_OK)
             return 0;
@@ -295,7 +344,7 @@ IStream* ZipArchive::open(const std::string& name, FileMode mode, FileAccess acc
     }
 
     // Large entry: a streaming reader over a pooled handle.
-    return new ZipReadStream(*this, *entry);
+    return new ZipReadStream(*this, *entry, contents);
 }
 
 // Whole-entry read / fake write
@@ -316,6 +365,14 @@ bool ZipArchive::readFile(const std::string& name, void* buffer, unsigned int si
 
     if (entry->info.uncompressed_size > size)
         return false;
+
+    if (char* const contents = takeReadAhead(entry))
+    {
+        bytesRead = static_cast<unsigned int>(entry->info.uncompressed_size);
+        memcpy(buffer, contents, bytesRead);
+        std::free(contents);
+        return true;
+    }
 
     FileHandle* handle = openFileHandle();              // not null-checked - the original derefs
     if (unzGoToFilePos(handle->fileHandle, &entry->pos) != UNZ_OK)
@@ -433,7 +490,7 @@ bool               ZipArchive::getContentCheck()             { return m_contentC
 
 // refcount, backrefs, addref the archive, then init() - construction opens a handle
 // and the entry immediately.
-ZipReadStream::ZipReadStream(ZipArchive& archive, ZipArchive::Entry& entry)
+ZipReadStream::ZipReadStream(ZipArchive& archive, ZipArchive::Entry& entry, char* contents)
     : m_refCount(1)
     , m_archive(&archive)
     , m_entry(&entry)
@@ -441,9 +498,11 @@ ZipReadStream::ZipReadStream(ZipArchive& archive, ZipArchive::Entry& entry)
     , m_position(0)
     , m_buffered(0)
     , m_bufferPos(0)
+    , m_contents(contents)
 {
     m_archive->addRef();
-    init();
+    if (!m_contents)
+        init();
 }
 
 // Opens the same archive entry as a fresh stream at position zero; does not copy the cursor.
@@ -455,6 +514,7 @@ ZipReadStream::ZipReadStream(const ZipReadStream& other)
     , m_position(0)
     , m_buffered(0)
     , m_bufferPos(0)
+    , m_contents(0)
 {
     m_archive->addRef();
     init();
@@ -465,6 +525,7 @@ ZipReadStream::~ZipReadStream()
 {
     m_archive->closeFileHandle(m_handle);
     m_archive->release();
+    std::free(m_contents);
 }
 
 // borrow a handle, teleport to the entry, open it. no null check on the borrowed
@@ -514,6 +575,16 @@ unsigned int ZipReadStream::read(void* dest, unsigned int n)
 
     if (!n)
         return 0;
+
+    if (m_contents)
+    {
+        const unsigned int available = static_cast<unsigned int>(getAvailableBytes());
+        if (n > available)
+            n = available;
+        memcpy(dest, m_contents + m_position, n);
+        m_position += n;
+        return n;
+    }
 
     char* out = static_cast<char*>(dest);
     unsigned int copied = 0;
@@ -616,9 +687,12 @@ int ZipReadStream::seek(SeekOrigin origin, int offset)
         m_bufferPos = 0;
         m_buffered = 0;
         m_position = 0;
-        unzCloseCurrentFile(m_handle->fileHandle);
-        unzGoToFilePos(m_handle->fileHandle, &m_entry->pos);
-        unzOpenCurrentFile(m_handle->fileHandle);
+        if (!m_contents)
+        {
+            unzCloseCurrentFile(m_handle->fileHandle);
+            unzGoToFilePos(m_handle->fileHandle, &m_entry->pos);
+            unzOpenCurrentFile(m_handle->fileHandle);
+        }
         return skip(target);
     }
 

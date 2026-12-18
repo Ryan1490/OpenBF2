@@ -36,6 +36,24 @@ its arguments, where retail builds up to three and reads the same first word fro
 reads that word by the same rules. `ConsoleObjects::findInMultiMap` searches the command table once per
 command instead of twice. The dedicated server gains as much as the client.
 
+## Reading ahead
+
+Three parts of a load know their files in advance: the sounds (`BfSound`), the meshes
+(`GeometryTemplateManager::loadUsedTemplates`) and the textures (`textureManagerSweep`). They announce
+them through `io::IFileReadAhead` (`FileManager::queryInterface`, `IID_IFileReadAhead`), and
+`IO/File/ArchiveReadAhead` reads and decompresses them on other threads while the main thread goes on
+opening them one by one.
+
+- **Same bytes.** `ZipArchive::open` and `readFile` use an entry that was read ahead when its size and
+  checksum are right. In every other case (not announced, not reached yet, damaged) they read it
+  themselves, as before. Names resolve through the mounted archives in the same order.
+- **Threads.** The processor's threads less two, at most eight. The workers open the archives on their
+  own and touch no engine object, so nothing else has to be thread-safe.
+- **Memory.** At most 256 MB wait to be used (64 MB in a 32-bit build), or one larger file.
+- **Optional.** A caller gets null from `queryInterface` when the file manager has no read-ahead, as
+  in a dedicated server, and loads as before. A retail `BF2Audio.dll` answers no names and loads as
+  before.
+
 ## Compiled effects
 
 Compiled effects are cached per mod, and follow the shader files and the video settings:
@@ -50,6 +68,7 @@ The client appends one entry per level load to `LoadTime.log` in its working dir
 2026-01-31 20:15:00 Levels/strike_at_karkand/: 9.84 s
   Start 0.31 | Objects 2.42 | Terrain 0.35 | Templates 1.20 | Sounds 0.90 | Geometries 1.83 | Textures 1.02 | - 1.81
   Loading screen: 61 repaints in 0.43 s, 1042 left out
+  Read ahead: 1480 files, 212 MB, 8 threads; 1391 ready, 77 waited for (0.08 s), 12 not reached
 ```
 
 - The first line has the level and the whole time, or `interrupted` for a load that was abandoned; that
@@ -57,7 +76,11 @@ The client appends one entry per level load to `LoadTime.log` in its working dir
 - The second line has the parts of the load in order, in seconds. The names are those of the progress
   events (`ECCore` 4 and `ECHud` 7): `Objects` runs the object scripts, `Geometries` loads the meshes
   and their effects, and `-` has no name of its own.
+- `Read ahead` appears once per batch: sounds, meshes, textures. `not reached` counts the files that the
+  main thread asked for before a worker got to them.
 
 ## Checks
 
-`bf2_loading_repaint_check` and `bf2_effect_sources_check` need no game file.
+`bf2_loading_repaint_check`, `bf2_effect_sources_check`, `bf2_archive_read_ahead_check` and
+`bf2_zip_archive_read_ahead_check` need no game file. `bf2_archive_read_ahead_check <archive>...`
+compares every entry of the given archives with a plain read and prints the time of both.

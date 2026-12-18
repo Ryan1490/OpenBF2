@@ -162,7 +162,7 @@ public:
     virtual void  setReverb(const char*) = 0;                                // +0x88
     virtual void  setSoundFileIO(ISoundFileIO*) = 0;                         // +0x8C
     virtual void  setSoundTrace(ISoundTrace*) = 0;                           // +0x90
-    virtual void* getSoundFiles(int*) = 0;                                   // +0x94 [UNRESOLVED ret]
+    virtual void* getSoundFiles(int*) = 0;                                   // +0x94 [UNRESOLVED ret]; null or const char* const*
     virtual void* get3dProviders(int*) = 0;                                  // +0x98 [UNRESOLVED ret]
     virtual void* getStats() = 0;                                            // +0x9C [UNRESOLVED ret]
     virtual void  playAmbient(ISound*, float) = 0;                           // +0xA0

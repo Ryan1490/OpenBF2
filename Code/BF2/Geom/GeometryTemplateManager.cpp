@@ -28,6 +28,7 @@
 
 #include "../Core/ConsoleObjectMacro.h"
 #include "../Core/ConsoleObjects.h"
+#include "../IO/File/IFileSystem.h"
 
 namespace dice {
 namespace hfe {
@@ -445,6 +446,24 @@ int GeometryTemplateManager::getUsedTemplateCount()
     return count;
 }
 
+namespace {
+
+// [CHOSEN, not recovered] The file that a template's load() opens, or an empty name.
+std::string meshFileName(const GeometryTemplate& value)
+{
+    const char* extension = 0;
+    switch (value.getClassId())
+    {
+    case 0x870CA651u: extension = ".bundledMesh"; break;
+    case 0x870CA652u: extension = ".skinnedMesh"; break;
+    case 0x870CA653u: extension = ".staticMesh";  break;
+    default:          return std::string();
+    }
+    return value.getPath() + "Meshes/" + value.getName() + extension;
+}
+
+} // anonymous namespace
+
 // PE 0x1015D9C0. Source-level map erase preserves the PE's advance-before-release order.
 void GeometryTemplateManager::loadUsedTemplates()
 {
@@ -480,6 +499,26 @@ void GeometryTemplateManager::loadUsedTemplates()
         ::renddx9abi::logf("GeometryTemplateManager.cpp:309: Do not keep geom templates");
     }
 
+    // [CHOSEN, not recovered] docs/loading.md: the templates find their files read ahead by other threads.
+    std::vector<std::string> files;
+    for (GeometryTemplateRegistry::iterator node = m_templates.begin();
+         node != m_templates.end(); ++node)
+    {
+        const GeometryTemplate* const value = reinterpret_cast<GeometryTemplate*>(node->second);
+        const std::string file = value->m_keepData && !value->isLoaded() ? meshFileName(*value) : std::string();
+        if (!file.empty())
+            files.push_back(file);
+    }
+    io::IFileReadAhead* const readAhead = files.empty() ? 0 : static_cast<io::IFileReadAhead*>(
+        ::dice::hfe::fileManager->queryInterface(io::IID_IFileReadAhead));
+    if (readAhead)
+    {
+        std::vector<const char*> names;
+        for (std::size_t i = 0; i < files.size(); ++i)
+            names.push_back(files[i].c_str());
+        readAhead->beginReadAhead(names.data(), static_cast<unsigned int>(names.size()));
+    }
+
     for (GeometryTemplateRegistry::iterator node = m_templates.begin();
          node != m_templates.end(); ++node)
     {
@@ -488,6 +527,9 @@ void GeometryTemplateManager::loadUsedTemplates()
             value->load();
         value->m_keepData = 0;
     }
+
+    if (readAhead)
+        readAhead->endReadAhead();
 }
 
 
