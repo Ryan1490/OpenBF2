@@ -1,5 +1,4 @@
-| `feat/auto-controllers` | Feature | BF2142 autoControllers: `autoControllerTemplate.create <name>` plus its properties (BF2142 names, so its `AutoControllers.ai` loads as is) and `ObjectTemplate.setAutoControllerTemplateName <name>` on a PlayerControlObject. An unoccupied seat then scans, acquires the nearest visible enemy, aims through its own rotational bundles and fires. `operatesAlone 1` = standalone turret; `operatesAlone 0` = helper weapon that works only while someone occupies another seat. Siren, warnings, cloak and flip-out are accepted but not acted on yet. |
-# OpenBF2 — AIX build
+# OpenBF2Enhanced
 
 This fork follows [kr4uzi/OpenBF2](https://github.com/kr4uzi/OpenBF2) and adds the changes needed to play the
 AIX_Extended mod (with bots) on the native x64 client, plus a few deliberate gameplay and presentation changes.
@@ -12,9 +11,10 @@ Everything else is upstream unchanged; read [README.md](README.md) and [docs/bui
 | `main` | Mirror of `upstream/main`. Never modified here. |
 | `fix/<topic>` | A correction of a reconstruction difference from retail BF2 1.50, based on `upstream/main`, with PE evidence. Candidate for an upstream pull request. |
 | `feat/<topic>` | A deliberate non-retail change, marked `[CHOSEN, not recovered]` in the source. Not proposed upstream without an issue discussion. |
-| `aix` | The playable build: `upstream/main` plus every `fix/` and `feat/` branch, merged without fast-forward. |
+| `OpenBF2Enhanced` | The playable build: `upstream/main` plus every `fix/` and `feat/` branch, merged without fast-forward. |
+| `OpenBF2Enhanced-test` | `OpenBF2Enhanced` plus the changes still being play-tested. |
 
-Release packages are tagged `aix-<n>` on `aix`. Each lists its changes and SHA-256 sums; the tagged commit is the
+Release packages are tagged `enhanced-<n>` on `OpenBF2Enhanced`. Each lists its changes and SHA-256 sums; the tagged commit is the
 corresponding source. No game content (EA) and no mod content is stored in this repository.
 
 ## Changes from upstream
