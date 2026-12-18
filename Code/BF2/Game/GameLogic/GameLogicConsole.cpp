@@ -508,6 +508,11 @@ int messagesAddHelpMessage(const std::string& name, const std::string& sample)
     return getVoiceMessages()->addHelpMessage(name, sample);
 }
 
+void messagesAddEmoteTrigger(const std::string& emote)   // [CHOSEN, not recovered]
+{
+    getVoiceMessages()->addEmoteTrigger(emote);
+}
+
 int messagesPlayRadioMessage(int team, const std::string& message,
                              const std::string& voice, const std::string& filter)
 {
@@ -963,6 +968,9 @@ BF2_CONSOLE_METHOD_2_RET_ACTIVE(messages.addRadioFilter, messagesAddRadioFilter,
 BF2_CONSOLE_METHOD_2_RET_ACTIVE(messages.addHelpMessage, messagesAddHelpMessage, int,
                                 getVoiceMessages() != 0, std::string, std::string,
                                 kGameLogicConsoleTag)
+// [CHOSEN, not recovered] Not a Battlefield 2 command: docs/radio-emotes.md.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(messages.addEmoteTrigger, messagesAddEmoteTrigger,
+                                   getVoiceMessages() != 0, std::string, kGameLogicConsoleTag)
 namespace { ConsoleClassPlayRadioMessage s_consolePlayRadioMessage; }
 // BF2.exe 0x439EB2 / 0x439F31: same gate, one string argument and int result.
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(messages.playHelpMessage, messagesPlayHelpMessage, int,
