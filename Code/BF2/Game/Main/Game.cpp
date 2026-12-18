@@ -700,9 +700,27 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
     messages->namesToIds(0, &voiceId, &filterId, empty, voice, filter);
 
     int speechId = -1;
-    if (world::playerManager->getLocalHumanPlayer() && sender && !senderIsLocal && senderIsSoldier)
+    // [CHOSEN, not recovered] Retail leaves out the nearby speech for the local sender
+    // (BF2.exe 0x4441D0) and plays him the radio sample, whose file is the radio-processed take
+    // (VoiceMessages_PlayerTriggered.con: "grunt/filter/..."), so he hears himself over the radio
+    // although the filter was just cleared for him. He now hears his own nearby take, like anyone
+    // standing beside him. See docs/retail-fixes.md, "The local player hears his own voice
+    // without the radio".
+    if (world::playerManager->getLocalHumanPlayer() && sender && senderIsSoldier)
     {
-        if (g_bfSound->engine()->getQualityLevel() != 2)
+        // [CHOSEN, not recovered] closedVehicleRadio: a listener sealed in a vehicle seat that has
+        // a soundFilter gets the radio, not the voice of a soldier outside (VoiceMessages.h).
+        bool listenerSealed = false;
+        if (g_closedVehicleRadio && !senderIsLocal)
+        {
+            world::IObject* const seat = world::playerManager->getLocalHumanPlayer()->getVehicle();
+            if (seat && seat->getTemplate()->getClassID() != world::CID_SoldierTemplate)
+            {
+                world::IPlayerControlObject* const seatPco = findPlayerControlObject(seat);
+                listenerSealed = seatPco && !seatPco->getSoundFilter().empty();
+            }
+        }
+        if (!listenerSealed && g_bfSound->engine()->getQualityLevel() != 2)
         {
             world::IObject* const soldier = sender->getVehicle();
             Mat4 camera = Mat4::getIdentity();
@@ -714,7 +732,14 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
         }
     }
 
-    if (speechId < 0)
+    // [CHOSEN, not recovered] Retail plays the radio sample whatever the listener's team and tests
+    // the team only before the text (BF2.exe 0x4443BA..0x4443DC, then 0x44441F), so the enemy's
+    // radio is heard. The radio is now played to the sender's team only; nearby speech above is
+    // unchanged. See docs/retail-fixes.md, "The enemy's radio messages are no longer heard".
+    world::IPlayer* const listener = world::playerManager->getLocalHumanPlayer();
+    const bool enemyRadio = sender && listener && listener->getTeam() != sender->getTeam();
+
+    if (speechId < 0 && !enemyRadio)
     {
         if (useDefaultFilter)
             filterId = messages->getDefaultFilter();

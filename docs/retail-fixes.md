@@ -708,6 +708,7 @@ Each entry is a heading that names the fix, followed by these fields:
   the wire changes, so retail clients and servers are unaffected.
 - **Source:** `Code/BF2/Core/PredictionReplay.h`, `Code/BF2/Game/GameClient/GameClient.cpp`,
   `Code/BF2/Physics/PhysicsSpring.cpp`
+
 ### The wind fades out when it is turned off
 
 - **Retail:** `BfSound::updateWind` stops the wind with `ISound::stop`. The shipped `S_Wind` has
@@ -720,6 +721,32 @@ Each entry is a heading that names the fix, followed by these fields:
   `vars.set sound-wind-fade 0` keeps the retail stop.
 - **Applies to:** Client.
 - **Source:** `Code/BF2/Sound/BfSound.cpp`
+
+### The enemy's radio messages are no longer heard
+
+- **Retail:** `Game::playbackRadioMessage` (`BF2.exe` `0x4441D0`) plays the sender's nearby speech
+  when it can; otherwise it plays the radio sample with `VoiceMessages::playRadioMessage`
+  (`0x4F76B0`, called at `0x4443DC`) without testing the listener's team. The team comparison at
+  `0x44441F` gates only the chat text. A message that the server relays to an enemy, such as a
+  `TCLocalTeam` callout within 15 m or a `TCTeamAndLocalEnemies` message, is therefore heard by
+  the enemy over his own team's radio, with no text. BF2142 does not play it (its client handler
+  `0x0042e0c0`).
+- **OpenBF2:** When the sender is a player of another team than the local player, the radio
+  sample is not played. Nearby speech, the sender's own team and messages without a sender are
+  unchanged.
+
+### The local player hears his own voice without the radio
+
+- **Retail:** In `Game::playbackRadioMessage` (`BF2.exe` `0x4441D0`) the local sender's radio filter
+  is cleared, but his own message never takes the nearby-speech path and is played from the radio
+  sample. The stock voice scripts point that sample at the radio-processed take and the nearby
+  sample at the clean one (`VoiceMessages_PlayerTriggered.con`: `grunt/filter/...` and
+  `grunt/No_filter/...`), so a player who calls for orders or a medic hears his own voice over the
+  radio. BF2142 does the same (client handler `0x0042e0c0`).
+- **OpenBF2:** A local sender on foot hears his own nearby take, as a player beside him does. In a
+  vehicle, or when there is no nearby take, the radio sample plays without a filter as before.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Game/Main/Game.cpp`
 
 ## Server
 

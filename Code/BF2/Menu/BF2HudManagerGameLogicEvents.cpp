@@ -1,6 +1,7 @@
 // [INFERRED] split of the attested Menu/BF2HudManager.cpp.
 // BF2.exe 753DE0, all 5845 bytes read.
 #include "BF2HudManager.h"
+#include "../Game/GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
 #if !DEDICATED
 #include "HudKitSelection.h"
 #include "HudQuestionManager.h"
@@ -237,6 +238,9 @@ void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data
             const int targetId = eventValue<int>(data, 4);
             const int third = eventValue<int>(data, 8);
             if (targetId == local->getId()) {
+                // [CHOSEN, not recovered] With friendlyFireVoiceDamage set, the server-side voice
+                // has already spoken at its own threshold (docs/bot-auto-voices.md).
+                if (botAutoVoice::playerFriendlyFireDamage() > 0.0f) return;
                 const std::string message("AUTO_MOODGP_friendlyfire");
                 game->radioMessage(static_cast<TargetChannel>(14), message, local, third, true, true);
                 return;

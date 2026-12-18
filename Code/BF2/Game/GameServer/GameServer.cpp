@@ -7,6 +7,7 @@
 #endif
 #include "GameServer.h"
 #include "../../Core/FrameClock.h"
+#include "../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
 #include "VoipServerConnection.h"
 #include "ClientInfo.h"                    // handleDataBlock parses a block-id-1 payload into one
 #include "../Persistence/AntiHacks.h"      // handleClientInfo's ranked name-hash record
@@ -1562,6 +1563,10 @@ bool GameServer::radioMessage(TargetChannel channel, const std::string& message,
             showRadioSpamNotice(this, player);
         return true;
     }
+
+    // [CHOSEN, not recovered] A human's own words hush nearby bots; his automatic callouts do not.
+    if (message.compare(0, 5, "AUTO_") != 0)
+        botAutoVoice::noteHumanRadio(player);
 
     EventNode* node = createRadioMessageReceivedEvent(
         -1,

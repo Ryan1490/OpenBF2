@@ -5,6 +5,7 @@
 
 
 #include "Soldier.h"
+#include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
 #include "../../../Platform/X87Compat.h"
 #include "../../../Physics/SoldierArithmetic.h"
 #include "../../../Physics/SoldierAnimationArithmetic.h"
@@ -3564,6 +3565,9 @@ void Soldier::handleMessage(TemplateMessage message, IPlayer* player, bool remot
             {
                 startManDownEffect();
                 occupant->setIsManDown(true);
+                // [CHOSEN, not recovered] A downed bot calls out (docs/bot-auto-voices.md).
+                if (!remote && gameLogic->isServer())
+                    botAutoVoice::say(occupant, "AUTO_MOODGP_mandownscream");
 #if DEDICATED && !defined(_MSC_VER)
                 const int delay=soldier_input_arithmetic::manDownDelay(serverSettings->getManDownTime());
                 const unsigned tick=WorldPref::getTickCount();

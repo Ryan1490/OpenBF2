@@ -41,6 +41,7 @@
 #include "../../Common/GameEvent.h"                     // revive: ECGameLogic 14 replication
 #include "../Fx/ParticleTemplate.h"                     // Rand - UpdateInWaterStatus' jitter
 #include "../IObject.h"
+#include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
 #include "../IStrategicObjectComp.h"           // ResetStrategicObject's component
 #include "../StrategicObjectComp.h"            // ... and the holder it looks up
 #include "../IObjectTemplate.h"
@@ -1311,6 +1312,23 @@ void ArmorGLComp::damageCheckPerputrator(IPlayer* player, float amount)
 
     if (m_object->getTemplate()->getClassID() == CID_SoldierTemplate)
     {
+        // [CHOSEN, not recovered] The friendly-fire voice has its own threshold
+        // (docs/bot-auto-voices.md); the score bookkeeping below is unchanged.
+        if (gameLogic->isServer())
+        {
+            IPlayerControlObject* const victimPco = findPco(m_object);
+            IPlayer* const victim = victimPco ? victimPco->getOccupingPlayer() : 0;
+            if (victim && victim != player && victim->getTeam() == player->getTeam())
+            {
+                float total = 0.0f;
+                for (std::list<DamageFromPlayer>::iterator r = m_damageFromPlayers.begin();
+                     r != m_damageFromPlayers.end(); ++r)
+                    if (r->player.get() == player)
+                        total += r->amount;
+                botAutoVoice::teamDamage(victim, player, total, getMaxHitPoints(),
+                    reinterpret_cast<ScoreManager*>(scoreManager)->getTeamDamageLimit());
+            }
+        }
         for (std::list<WeakPtr<IPlayer> >::iterator it = m_teamDamagePlayers.begin();
              it != m_teamDamagePlayers.end(); ++it)
         {

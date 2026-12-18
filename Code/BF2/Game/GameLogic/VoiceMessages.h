@@ -21,6 +21,11 @@ namespace world { class Soldier; class IObject; }
 class ISoundEngine;
 class ISound;
 
+// [CHOSEN, not recovered] gamelogic.messages.closedVehicleRadio: a listener aboard a vehicle whose
+// seat has a soundFilter hears nearby soldiers over the radio instead of in person. Off by default
+// (retail). See docs/closed-vehicle-radio.md.
+extern bool g_closedVehicleRadio;
+
 class VoiceMessages
 {
     // [INFERRED] source-level access mechanism; the shipped GameLogic body reads m_helpSound
