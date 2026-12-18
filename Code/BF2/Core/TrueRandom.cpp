@@ -1,5 +1,7 @@
 #include "TrueRandom.h"
 
+#include "SimulatedClock.h"   // [CHOSEN] BF2_SIM_CLOCK, server measurements only
+
 #include <cstdlib>
 #include <ctime>
 
@@ -11,7 +13,7 @@ static bool trueRandom_initialized = false;
 // ELF 0x083AF610.
 void TrueRandom::init()
 {
-    std::srand(static_cast<unsigned int>(std::time(0)));
+    std::srand(simclock::running() ? simclock::state().seed + 1u : static_cast<unsigned int>(std::time(0)));
     trueRandom_initialized = true;
 }
 

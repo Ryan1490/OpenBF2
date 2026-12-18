@@ -6,6 +6,7 @@
 
 #include "System.h"
 #include "SystemInfo.h"
+#include "SimulatedClock.h"   // [CHOSEN] BF2_SIM_CLOCK, server measurements only
 #include "StringUtil.h"
 #include "../Math/EventValueArithmetic.h"
 #include "../Platform/ObjectTickLibrary.h"
@@ -62,6 +63,8 @@ inline unsigned long long rdtsc()
 // [CHOSEN] Signed 64-bit return type.
 long long getCurrentTime()
 {
+    if (simclock::running())
+        return simclock::read();
 #if defined(_WIN32)
     // [PLATFORM] PE uses the monotonic performance counter, paired with the frequency captured by
     // resetExactTime. The bool result is ignored in retail.
@@ -256,12 +259,28 @@ void System::resetExactTime()
         getWallClockTime();                                 // 0x83D215C, result dropped (fstp st)
         m_cpuTicksPerSecond -= rdtsc() - callStart;         // 0x83D2161-0x83D2176 sub/sbb in place
     }
+
+    // [CHOSEN, not recovered] BF2_SIM_CLOCK=1: the simulated clock takes over once the processor
+    // rate is measured against the real one.
+    if (simclock::start())
+    {
+        g_frequency = static_cast<unsigned long long>(simclock::kFrequency);
+        g_oldTime = getCurrentTime();
+        g_startTime = g_oldTime - simclock::seedOffset();
+    }
 }
 
 // Called once per frame by BF2Engine::mainLoop (0x81379EF), non-virtually.
 void System::advanceExactTime()
 {
     long long currentTime = getCurrentTime();
+    // [CHOSEN, not recovered] Simulated clock: a frame lasts 1/30 s whatever was read meanwhile.
+    if (simclock::running())
+    {
+        simclock::nextFrame();
+        currentTime = getCurrentTime();
+        g_oldTime = static_cast<unsigned long long>(currentTime - simclock::kFrame);
+    }
     unsigned long long timeDelta =
         (unsigned long long)currentTime - g_oldTime;        // 0x83D2198 sub / 0x83D21A3 sbb
     g_oldTime = (unsigned long long)currentTime;
@@ -329,6 +348,12 @@ bf2x87::BF2_X87_LIBRARY_RESULT System::getWallClockTimeExtended()
 // BF2VoipServer.exe 0x004044F0
 void System::sleep(int milliSeconds)
 {
+    // [CHOSEN, not recovered] Simulated clock: waiting only moves the clock.
+    if (simclock::running() && simclock::onOwnerThread())
+    {
+        simclock::advance(static_cast<long long>(milliSeconds > 0 ? milliSeconds : 0) * 1000);
+        return;
+    }
 #if defined(_WIN32)
     // [PLATFORM] [CHOSEN, not recovered] equivalent.
     Sleep(milliSeconds);
