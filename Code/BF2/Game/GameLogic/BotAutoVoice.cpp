@@ -31,7 +31,6 @@ namespace botAutoVoice {
 namespace {
 
 // The server relay's TCLocalTeam reach: teammates within 100 m, enemies within 15 m.
-const float kEnemyHearing = 15.0f;
 
 struct Voice
 {
@@ -170,8 +169,7 @@ bool someoneHears(int team, const Vec3& position, world::IPlayer* target)
         Vec3 at;
         if (!bodyPosition(player, at))
             continue;
-        const float reach = player->getTeam() == team ? g_settings.hearing : kEnemyHearing;
-        if (distance(at, position) <= reach)
+        if (distance(at, position) <= g_settings.hearing)          // a shout: either team
             return true;
     }
     return false;
