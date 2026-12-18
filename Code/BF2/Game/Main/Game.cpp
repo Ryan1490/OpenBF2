@@ -700,7 +700,13 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
     messages->namesToIds(0, &voiceId, &filterId, empty, voice, filter);
 
     int speechId = -1;
-    if (world::playerManager->getLocalHumanPlayer() && sender && !senderIsLocal && senderIsSoldier)
+    // [CHOSEN, not recovered] Retail leaves out the nearby speech for the local sender
+    // (BF2.exe 0x4441D0) and plays him the radio sample, whose file is the radio-processed take
+    // (VoiceMessages_PlayerTriggered.con: "grunt/filter/..."), so he hears himself over the radio
+    // although the filter was just cleared for him. He now hears his own nearby take, like anyone
+    // standing beside him. See docs/retail-fixes.md, "The local player hears his own voice
+    // without the radio".
+    if (world::playerManager->getLocalHumanPlayer() && sender && senderIsSoldier)
     {
         if (g_bfSound->engine()->getQualityLevel() != 2)
         {
