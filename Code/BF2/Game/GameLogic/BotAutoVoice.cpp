@@ -29,7 +29,8 @@ namespace hfe {
 namespace botAutoVoice {
 
 namespace {
-
+// The server relay's TCLocalTeam reach: teammates within 100 m, enemies within 15 m. A callout
+// is a shout: it is sent only if a human of either team is within g_settings.hearing.
 // The server relay's TCLocalTeam reach: teammates within 100 m, enemies within 15 m.
 
 struct Voice
@@ -462,8 +463,10 @@ void projectileContact(world::IPlayer* owner, const Vec3& position)
             nearest ? nearest->getId() : -1, nearest ? best : 0.0f);
     if (!nearest)
         return;
+    // The relay gives TCLocalTeam to enemies within 15 m only: a bot answering a human's
+    // grenade speaks to him (TCPlayer), its own team still hears the bot's other callouts.
     if (nearest->getIsAIPlayer())
-        say(nearest, kIncoming);
+        say(nearest, kIncoming, owner->getIsAIPlayer() ? 0 : owner);
     else if (nearest == world::playerManager->getLocalHumanPlayer())
         playerSay(nearest, kIncoming, 0);
     else
