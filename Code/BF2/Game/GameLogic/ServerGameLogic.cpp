@@ -1,6 +1,7 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
 #include "../../Platform/NumericPolicyCheck.h"
 #endif
+#include "BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
 
 // Server rules: round state, tickets, spawning and authoritative gameplay events.
 // Path attested by __FILE__; recovery uses the symbolized dedicated ELF.
@@ -467,6 +468,7 @@ void ServerGameLogic::update(float deltaTime)
     if (world::uavVehicleManager)
         world::uavVehicleManager->update(deltaTime);
     world::supplyDropManager->update();
+    botAutoVoice::update();                                   // [CHOSEN, not recovered]
 
     int status = m_gameStatus;                                                 // +0x34
     if (status == GameStatus_EndGame || status == GameStatus_Restart)          // 2 or 5
@@ -4152,6 +4154,10 @@ bool ServerGameLogic::resurrect(world::IProjectileObject* projectile, world::IOb
         // BF2.exe 0x4E1269 / ELF 0x08103249: the remote HUD payload ends with its channel.
         const TargetChannel channel = TCLocal;
         std::memcpy(voiceMessage + 32, &channel, sizeof channel);
+
+        // [CHOSEN, not recovered] A revived bot says it is good to go (docs/bot-auto-voices.md).
+        if (occupant)
+            botAutoVoice::sayLater(occupant, "AUTO_MOODGP_goodtogo", botAutoVoice::goodToGoDelay());
 
         if (player->getIsAIPlayer())
         {

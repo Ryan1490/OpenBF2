@@ -5,6 +5,7 @@
 // Specialized client/effect branches retain named [FRONTIER] boundaries.
 
 #include "GenericProjectile.h"
+#include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
 #include "../../../Platform/X87Compat.h"
 #include "../../../Platform/FloatPrecision.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
@@ -468,6 +469,8 @@ void GenericProjectile::initNetworkableComp()
 // slots when they hold something other than the live geometry, then SimpleObject::destroy.
 void GenericProjectile::destroy(bool force)
 {
+    if (botAutoVoice::watchingGrenades())                         // [CHOSEN, not recovered]
+        botAutoVoice::projectileGone(static_cast<IObject*>(this));
     typedef object_detail::LayoutAccess L;
 
     if (grenade_trace::selected(this))
@@ -495,6 +498,8 @@ void GenericProjectile::destroy(bool force)
 // tracer-capable round drops its geometry, and the seven comp pointers are zeroed.
 void GenericProjectile::disableCachedObject()
 {
+    if (botAutoVoice::watchingGrenades())                         // [CHOSEN, not recovered]
+        botAutoVoice::projectileGone(static_cast<IObject*>(this));
     resetProjectile(false);
     SimpleObject::disableCachedObject();
 
@@ -1101,6 +1106,8 @@ bool GenericProjectile::handleCollision(IObject* other,
 // Networkable presence controls impact/position/destruction handling; it is not a local-player ownership test.
 void GenericProjectile::detonate(bool forced)
 {
+    if (botAutoVoice::watchingGrenades())                         // [CHOSEN, not recovered]
+        botAutoVoice::projectileGone(static_cast<IObject*>(this));
     // [TEMP] [RETIRE-WHEN: fx-explosion-diagnosed] - the three BF2_FX_TRACE lines, FxTrace.h
     BF2_FX_TRACE("projectile detonate: %s forced=%d networked=%d server=%d tracer=%d",
                  m_template->getName().c_str(), forced ? 1 : 0,
@@ -1522,6 +1529,9 @@ void GenericProjectile::handleVisualUpdate(float deltaTime, float interpolation)
 void GenericProjectile::initOnLaunch()
 {
     m_startPos = getAbsolutePosition();
+    if (gameLogic->isServer())                                    // [CHOSEN, not recovered] auto voices
+        botAutoVoice::projectileLaunched(getPlayer(), static_cast<IObject*>(this), m_template ? m_template->getName().c_str() : 0,
+                                         m_detonationComp ? m_detonationComp->getDetectionRadius() : 1.5f);
     if (getPlayer() && gameLogic->isServer() && getNetworkable())
     {
         sendMissileInitEvent();
