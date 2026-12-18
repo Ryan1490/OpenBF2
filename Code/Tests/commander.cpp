@@ -12,6 +12,19 @@ static bool near(float a, float b) { return a - b < 0.001f && b - a < 0.001f; }
 int main()
 {
     {
+        using namespace dice::hfe::aixpick;
+        check(outlineVisible(0, 1, false) && outlineVisible(1, 1, false), "outline: own team and team 0 always");
+        check(!outlineVisible(2, 1, false) && outlineVisible(2, 1, true), "outline: an enemy only while marked");
+        check(outlineCandidate(false, false) && !outlineCandidate(true, false) && outlineCandidate(true, true),
+              "outline: a wreck only when repairable");
+        float c[4][2];
+        outlineCorners(100.0f, 50.0f, 1.0f, 0.0f, 0.0f, 1.0f, -2.0f, 2.0f, -4.0f, 4.0f, c);
+        check(c[0][0] == 97.5f && c[0][1] == 46.0f && c[2][0] == 102.5f && c[2][1] == 54.0f,
+              "outline: axis-aligned box, small width grown to 5 m");
+        outlineCorners(0.0f, 0.0f, 0.0f, -1.0f, 1.0f, 0.0f, -3.0f, 3.0f, -5.0f, 5.0f, c);
+        check(c[1][0] == -5.0f && c[1][1] == -3.0f, "outline: turned a quarter");
+    }
+    {
         check(snapCandidate(true, 1, 0, 1.0f, 12.0f) == 12.0f, "destroy: an empty vehicle");
         check(snapCandidate(true, 1, 2, 0.5f, 5.0f) == 5.0f, "destroy: an enemy asset");
         check(snapCandidate(true, 1, 1, 1.0f, 5.0f) < 0.0f, "destroy: never the own side");

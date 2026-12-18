@@ -1858,3 +1858,12 @@ Each entry is a heading that names the fix, followed by these fields:
   squad holds the defence 60 s before that release (`AixCommandMath.h`). Series C2: 119 and 118
   orders, median mission 24 s and 34 s; other measures unchanged.
 
+### An order on an enemy vehicle shows where it is after the team lost sight of it
+
+- **Retail:** `Bf2MenuMapNode::completeLineRecord` (BF2.exe `0x00774240`) draws an order line to its
+  target networkable's live position every frame. An enemy vehicle ordered while a spot or UAV marked
+  it keeps being tracked on the map once the marker expired: the commander sees it through walls.
+- **Here:** the line to an enemy-team object follows it only while a spot, UAV or satellite marker
+  is active; otherwise it stays on the last place seen (`Bf2MenuMapNode::networkIdToMap`). The AIX
+  build's AI squads ordered on an enemy object likewise follow it only while their side has contact.
+- **Retail clients:** client-side drawing only; nothing on the wire changes.

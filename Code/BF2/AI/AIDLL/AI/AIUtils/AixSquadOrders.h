@@ -23,6 +23,8 @@ namespace dice { namespace hfe { namespace ai { namespace aixsquad {
 
 using namespace aixcmd;
 
+const float kBoardRadius = 80.0f;   // a bot farther from the vehicle gets no seat
+
 struct Order
 {
     SquadOrderKind kind;
@@ -194,6 +196,10 @@ inline void assignSeats(SquadCoordinator* squad, Order& order, int side)
         SquadMember* const member = squad->getSquadMember(i);
         if (member && member->isBot() && botAlive(member->getBot()))
         {
+            // Only the bots near the vehicle board: a member that spawned elsewhere keeps its way.
+            Information* const self = informationManager->getInformation(member->getBot()->getCurrentEquipment());
+            if (!self || distanceXZ(self->getPosition(), vehicle->getPosition()) > kBoardRadius)
+                continue;
             if (member->isSquadLeader())
                 bots.insert(bots.begin(), member->getBot());
             else
@@ -378,6 +384,15 @@ inline void tick(std::vector<SquadCoordinator*>* squadsBySide)
                 continue;
             squadLine(squad, "squad order %s: %s -> %s (%d of %d aboard, %.0f m from the drop point)", squadOrderName(order.kind),
                       phaseName(order.phase), phaseName(next), v.aboard, v.alive, v.distanceToDrop);
+            if (next == PhaseDone && order.phase == PhaseDropping && v.aboard > 0)
+                for (int i = 0; i < squad->getNumberOfSquadMembers(); ++i)
+                {
+                    SquadMember* const member = squad->getSquadMember(i);
+                    if (member && member->isBot() && botAlive(member->getBot())
+                        && vehicleOf(member->getBot(), side) == order.vehicle)
+                        squadLine(squad, "squad order: bot %u still aboard after the drop (%s)", member->getBot()->getBotId(),
+                                  member->isSquadLeader() ? "leader" : "member");
+                }
             order.phase = next;
             order.clock = startPhase(t);
             if (next == PhaseRiding && order.hasDrop)
@@ -433,6 +448,11 @@ inline ChangeDecision changeFor(Bot* bot, int side, unsigned int& handle)
         if (!aboard)
             return ChangeFree;
         handle = bot->getPlayer()->getSoldier()->getInformation(side);
+        if (!order.told[bot->getBotId() | 0x80000000u])
+        {
+            order.told[bot->getBotId() | 0x80000000u] = true;
+            squadLine(bot->getSquadMember()->getSquad(), "squad order: bot %u gets out", bot->getBotId());
+        }
         return ChangeGoTo;
     default:
         return ChangeFree;
