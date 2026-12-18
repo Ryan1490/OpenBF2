@@ -1,6 +1,5 @@
 #include "../AIUtils/AixSettings.h"   // [CHOSEN] AIX
 #include "BotSpawner.h"
-#include "../AIUtils/AixCommand.h" // [CHOSEN, not recovered] AIX: kit for the squad's order
 #include <cfloat>
 #include <cmath>
 // <iostream>'s ios_base::Init object, m_kitWeightVector and m_pointWeightVector, in that order, are
@@ -175,9 +174,8 @@ bool BotSpawner::findSuitableSpawnGroup(float* enemyStrengths, float* enemyCount
     else
         group = findSuitableSpawnGroup(side, object, bot);
 
-    // [CHOSEN, not recovered] AIX: Advanced may give one bot the kit its squad's order needs.
-    const int kit = aixcmd::spawnKit(bot, side, findSuitableKit(enemyStrengths, enemyCounts, friendlyStrengths,
-        friendlyCounts, object, side, bot));
+    const int kit = findSuitableKit(enemyStrengths, enemyCounts, friendlyStrengths,
+        friendlyCounts, object, side, bot);
     if (object)
         bot->setSpawnTarget(object->getIndex(), group, kit);
     else
@@ -239,9 +237,8 @@ bool BotSpawner::findSuitableSpawnGroup(const Vec3& position, Bot* bot)
 
     AIStrategicObject* const object =
         AIStrategicObjectManager::getInstance()->getClosestObject(spawnPosition, side);
-    // [CHOSEN, not recovered] AIX: Advanced may give one bot the kit its squad's order needs.
-    const int kit = aixcmd::spawnKit(bot, side, findSuitableKit(enemyStrengths, enemyCounts, friendlyStrengths,
-        friendlyCounts, object, side, bot));
+    const int kit = findSuitableKit(enemyStrengths, enemyCounts, friendlyStrengths,
+        friendlyCounts, object, side, bot);
     if (object)
         bot->setSpawnTarget(object->getIndex(), group, kit);
     else

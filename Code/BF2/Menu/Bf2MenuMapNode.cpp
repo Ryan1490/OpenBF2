@@ -1,7 +1,6 @@
 // HUD map rendering, interaction and event handling.
 #include "Bf2MenuMapNode.h"
 #include "HudWidescreen.h"
-#include "AixMapPick.h"   // [CHOSEN, not recovered] AIX: commander target picking
 #include <list>
 #if !DEDICATED
 #include "../Game/IGameLogic.h"
@@ -38,9 +37,6 @@
 #include "../Scene/Object/ObjectUtil.h"
 #include "../IO/Network/INetworkable.h"
 #include "../IO/Network/NetworkManager.h"
-#include "../Math/LocalBoundingBox.h"                 // [CHOSEN] AIX: object outlines
-#include "../Game/Objects/GameLogicComp/ArmorGLCompTemplate.h"   // [CHOSEN] AIX: canBeRepairedWhenWreck
-#include "../Core/Ids.h"
 #include "../Sound/BfSound.h"
 #include "../Math/Mat4.h"
 #include "../Game/Objects/ICameraObject.h"
@@ -84,68 +80,6 @@ namespace hfe { extern IBase* spawnManager; }
 // mapPointerToMapCoordinates' overhead arm reaches this: ds:0xA07E28 in BF2.exe, ELF ds:0x8ABAF24,
 // defined in Core/Globals.cpp - declared here the way Bf2ObjectMarkerNode.cpp declares it.
 namespace hfe { namespace world { extern IBase* heightmapCluster; } }
-// [CHOSEN, not recovered] AIX build: the commander map lights the vehicle or object under the
-// pointer and an order given on it carries it (AixMapPick.h). Each map node keeps the objects it drew.
-namespace hfe { namespace aixpick {
-namespace {
-std::map<const void*, std::vector<PickPoint> >& drawnPoints()
-{
-    static std::map<const void*, std::vector<PickPoint> > points;
-    return points;
-}
-struct DrawnIcon
-{
-    unsigned short id;
-    unsigned int type;
-    meme::MapIconRecord icon;
-};
-// An object that may take an order, with its ground outline (AixMapPick.h, outlineCorners).
-struct Outline
-{
-    unsigned short id;
-    bool enemy;
-    hfe::Vec3 corners[4];
-    PickPoint pick;
-};
-std::map<const void*, std::vector<Outline> >& outlines()
-{
-    static std::map<const void*, std::vector<Outline> > all;
-    return all;
-}
-std::map<const void*, int>& outlineAge()
-{
-    static std::map<const void*, int> age;
-    return age;
-}
-std::map<const void*, std::vector<DrawnIcon> >& drawnIcons()
-{
-    static std::map<const void*, std::vector<DrawnIcon> > icons;
-    return icons;
-}
-unsigned short& pickedAtClick()
-{
-    static unsigned short picked = 0;
-    return picked;
-}
-bool& orderTargeted()
-{
-    static bool targeted = false;
-    return targeted;
-}
-} // namespace
-bool targetingEnabled()
-{
-    const bool fallback = false;
-    const bool value = settings->boolGet(std::string("AIXCommanderAdvanced"), fallback);
-    return value;
-}
-bool takeOrderTargeted()
-{
-    const bool targeted = orderTargeted();
-    orderTargeted() = false;
-    return targeted;
-}
-} }
 namespace meme {
 // BF2.exe 0x00772900
 void Bf2MenuMapNode::setMinimapTexture(std::string name)
@@ -481,22 +415,6 @@ void Bf2MenuMapNode::updateCommanderZoom()
 // BF2.exe 0x00777D20
 void Bf2MenuMapNode::prepareOrder(int type)
 {
-    // [CHOSEN, not recovered] AIX: an order given on a picked object carries it, and its place is the
-    // object's (AixMapPick.h). Without a pick, or off the Advanced commander: retail below.
-    hfe::aixpick::orderTargeted() = false;
-    const unsigned short picked = hfe::aixpick::pickedAtClick();
-    hfe::world::IPlayer* const commander = hfe::world::playerManager->getLocalHumanPlayer();
-    if (picked && commander && commander->getIsCommander() && hfe::aixpick::orderTakesTarget(type)
-            && hfe::aixpick::targetingEnabled()) {
-        hfe::world::IObject* const object = hfe::io::networkManager->getObject(picked);
-        if (object && !object->isObjectDestroyed()) {
-            const hfe::Vec3& world = object->getAbsolutePosition();
-            m_commanderPosition = hfe::Vec2{world.x * m_worldToMapScale, -world.z * m_worldToMapScale};
-            hfe::aixpick::orderTargeted() = true;
-            updateOrder(m_order, type, m_worldToMapScale, m_commanderPosition, picked);
-            return;
-        }
-    }
     if (type >= 4 && type <= 9 && m_zoomLevel < 2) {
         const float scaleY = getZoomScale(false).y;
         const float distance = static_cast<float>(static_cast<double>(std::numeric_limits<float>::max()) / (scaleY * 10.0));
@@ -2324,45 +2242,6 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             if (it->active) collectVehicleDropIcon(&*it);
     }
 
-    // [CHOSEN, not recovered] AIX: on the commander screen, the object under the pointer is lit: a
-    // larger amber copy of its icon, with the icon drawn again on top (AixMapPick.h).
-    if (!m_overheadZoomActive && local->getIsCommander() && hfe::hudManager->isCommanderShown()
-            && hfe::aixpick::targetingEnabled()) {
-        const hfe::Vec2 pointer = getPointerMapPosition(system);
-        const unsigned short lit = hfe::aixpick::nearest(hfe::aixpick::drawnPoints()[this], pointer.x, pointer.y,
-                                                         m_fieldb5c.width, m_fieldb5c.height, 4.0f);
-        // The outline round the object: its ground box, red for an enemy, green for the rest.
-        const std::vector<hfe::aixpick::Outline>& outlined = hfe::aixpick::outlines()[this];
-        for (std::size_t i = 0; lit && i < outlined.size(); ++i) {
-            if (outlined[i].id != lit)
-                continue;
-            for (int edge = 0; edge < 4; ++edge) {
-                MapIconRecord side;
-                side.position = hfe::Vec2{0.0f, 0.0f};
-                side.size = hfe::Vec2{3.0f, 0.0f};
-                side.rotation = 0.0f;
-                side.clampToVisibleMap = false;
-                makeWorldSupplyLineRecord(side, bounds, outlined[i].corners[edge], outlined[i].corners[(edge + 1) % 4]);
-                side.size.x = 3.0f;
-                side.texture = m_field8a8[0];
-                side.color = outlined[i].enemy ? Color{1.0f, 0.25f, 0.2f, 1.0f} : Color{0.3f, 1.0f, 0.35f, 1.0f};
-                m_icons[4].push_back(side);   // the layer of makeWorldSupplyLineRecord's lines
-            }
-            break;
-        }
-        const std::vector<hfe::aixpick::DrawnIcon>& drawn = hfe::aixpick::drawnIcons()[this];
-        for (std::size_t i = 0; lit && i < drawn.size(); ++i) {
-            if (drawn[i].id != lit || drawn[i].type >= 43)
-                continue;
-            MapIconRecord glow(drawn[i].icon);
-            glow.size.x *= 1.6f;
-            glow.size.y *= 1.6f;
-            glow.color = Color{1.0f, 0.75f, 0.1f, 1.0f};
-            m_icons[drawn[i].type].push_back(glow);
-            m_icons[drawn[i].type].push_back(drawn[i].icon);
-            break;
-        }
-    }
     paintMapIcons(system, &m_fieldb5c, bounds, context);
     if (m_satelliteActive) drawSatellite(system, bounds, context);
     if (isMapFilterEnabled(41)
@@ -3269,70 +3148,6 @@ void Bf2MenuMapNode::collectIconFamily783F90()
     hfe::world::IPlayer* const local =
         hfe::world::playerManager->getLocalHumanPlayer();
 
-    // [CHOSEN, not recovered] AIX: the objects this node draws, for the commander's pick.
-    const bool aixPicking = hfe::aixpick::targetingEnabled();
-    hfe::aixpick::drawnPoints()[this].clear();
-    hfe::aixpick::drawnIcons()[this].clear();
-    // [CHOSEN, not recovered] AIX: every object with an armour component the commander may see, with
-    // its outline - read again every 30 frames (AixMapPick.h, outlineVisible / outlineCorners).
-    if (aixPicking && local && hfe::io::networkManager && ++hfe::aixpick::outlineAge()[this] >= 30) {
-        hfe::aixpick::outlineAge()[this] = 0;
-        std::vector<hfe::aixpick::Outline>& found = hfe::aixpick::outlines()[this];
-        found.clear();
-        std::map<unsigned short, hfe::world::IObject*>& networked = hfe::io::networkManager->getObjectMap();
-        for (std::map<unsigned short, hfe::world::IObject*>::iterator it = networked.begin(); it != networked.end(); ++it) {
-            hfe::world::IObject* const object = it->second;
-            if (!it->first || !object || object->getParent() || object->queryInterface(hfe::world::IID_ISoldier))
-                continue;
-            hfe::world::IArmorGLComp* const armor = static_cast<hfe::world::IArmorGLComp*>(
-                hfe::world::object_detail::LayoutAccess::armorComponent(object));
-            if (!armor)
-                continue;
-            const hfe::world::IObjectTemplate* const objectTemplate = object->getTemplate();
-            hfe::world::ArmorGLCompTemplate* const armorTemplate = objectTemplate
-                ? static_cast<hfe::world::ArmorGLCompTemplate*>(
-                      objectTemplate->getComponentFromClassID(hfe::world::CID_ArmorGLCompTemplate))
-                : nullptr;
-            if (!hfe::aixpick::outlineCandidate(armor->isDestroyed() || object->isObjectDestroyed(),
-                                                armorTemplate && armorTemplate->getCanBeRepairedWhenWreck()))
-                continue;
-            const int team = static_cast<hfe::world::SimpleObject*>(object)->getReplicationState();
-            const bool enemy = team != 0 && team != local->getTeam();
-            if (!hfe::aixpick::outlineVisible(team, local->getTeam(),
-                                              enemy && resolveTimedMarker(it->first, nullptr, nullptr, nullptr, nullptr, nullptr)))
-                continue;
-            const hfe::Mat4& transform = object->getAbsoluteTransformation();
-            float minX = -hfe::aixpick::kOutlineMinHalf, maxX = hfe::aixpick::kOutlineMinHalf;
-            float minZ = -hfe::aixpick::kOutlineMinHalf, maxZ = hfe::aixpick::kOutlineMinHalf;
-            if (const hfe::LocalBoundingBox* const box = object->getFullBoundingBox()) {
-                minX = box->m_min.x; maxX = box->m_max.x; minZ = box->m_min.z; maxZ = box->m_max.z;
-            }
-            float corners[4][2];
-            hfe::aixpick::outlineCorners(transform.m[12], transform.m[14], transform.m[0], transform.m[2], transform.m[8],
-                                         transform.m[10], minX, maxX, minZ, maxZ, corners);
-            hfe::aixpick::Outline outline;
-            outline.id = it->first;
-            outline.enemy = enemy;
-            float radius = 0.0f;
-            for (int i = 0; i < 4; ++i) {
-                outline.corners[i] = hfe::Vec3{corners[i][0], transform.m[13], corners[i][1]};
-                const float dx = corners[i][0] - transform.m[12];
-                const float dz = corners[i][1] - transform.m[14];
-                radius = std::max(radius, std::sqrt(dx * dx + dz * dz));
-            }
-            // The pick's size in pixels: map units (world * m_worldToMapScale) times the viewport.
-            const float pixels = 2.0f * radius * m_worldToMapScale * std::max(m_fieldb5c.width, m_fieldb5c.height);
-            const hfe::aixpick::PickPoint pick = {it->first, transform.m[12] * m_worldToMapScale,
-                                                  -transform.m[14] * m_worldToMapScale, pixels, pixels};
-            outline.pick = pick;
-            found.push_back(outline);
-        }
-    }
-    if (aixPicking) {
-        const std::vector<hfe::aixpick::Outline>& found = hfe::aixpick::outlines()[this];
-        for (std::size_t i = 0; i < found.size(); ++i)
-            hfe::aixpick::drawnPoints()[this].push_back(found[i].pick);
-    }
     for (std::map<unsigned int, hfe::world::IObject*>::iterator objectIt =
              objects->begin(); objectIt != objects->end(); ++objectIt) {
         hfe::world::IObject* const object = objectIt->second;
@@ -3601,19 +3416,6 @@ void Bf2MenuMapNode::collectIconFamily783F90()
             }
         }
         addMapIcon(static_cast<unsigned int>(type), icon);
-        // [CHOSEN, not recovered] AIX: a drawn vehicle or object (not a soldier) can be picked.
-        if (aixPicking && isMapFilterEnabled(static_cast<unsigned int>(type))
-                && !object->queryInterface(hfe::world::IID_ISoldier)) {
-            hfe::io::INetworkable* const pickable = object->getNetworkable();
-            if (pickable && pickable->m_networkableId) {
-                const hfe::Vec3& world = object->getAbsolutePosition();
-                const hfe::aixpick::PickPoint point = {pickable->m_networkableId,
-                    world.x * m_worldToMapScale, -world.z * m_worldToMapScale, icon.size.x, icon.size.y};
-                hfe::aixpick::drawnPoints()[this].push_back(point);
-                hfe::aixpick::DrawnIcon drawn = {pickable->m_networkableId, static_cast<unsigned int>(type), icon};
-                hfe::aixpick::drawnIcons()[this].push_back(drawn);
-            }
-        }
     }
 }
 // Both passes use the typed GameLogic control-point map and typed
@@ -3882,21 +3684,6 @@ hfe::Vec2 Bf2MenuMapNode::networkIdToMap(int networkId, float scale)
     if (!object)
         return out;
     const hfe::Mat4& transform = object->getAbsoluteTransformation();                 // PE +80
-    // [CHOSEN, not recovered] docs/retail-fixes.md: an order line on an enemy object follows it only
-    // while the team sees it (a spot, UAV or satellite marker); otherwise it stays on the last place seen.
-    static std::map<int, hfe::Vec2> lastSeen;
-    hfe::world::IPlayer* const local = hfe::world::playerManager->getLocalHumanPlayer();
-    const unsigned char team = static_cast<hfe::world::SimpleObject*>(object)->getReplicationState();
-    if (local && team && team != local->getTeam()
-            && !resolveTimedMarker(networkId, nullptr, nullptr, nullptr, nullptr, nullptr)) {
-        std::map<int, hfe::Vec2>::const_iterator seen = lastSeen.find(networkId);
-        if (seen != lastSeen.end()) {
-            out.x = seen->second.x * scale;
-            out.y = seen->second.y * scale;
-            return out;
-        }
-    }
-    lastSeen[networkId] = hfe::Vec2{transform.m[12], -transform.m[14]};
     out.x = transform.m[12] * scale;
     out.y = -transform.m[14] * scale;
     return out;
@@ -5513,11 +5300,6 @@ bool Bf2MenuMapNode::onEvent1(System* system, const Rect*, const NodeState*,
 
         if (first == 21) {
             if (hfe::hudManager->isCommanderShown() && !hfe::hudManager->isScoreboardMode()) {
-                // [CHOSEN, not recovered] AIX: the object under the click, for the order chosen next.
-                hfe::aixpick::pickedAtClick() = !m_overheadZoomActive && hfe::aixpick::targetingEnabled()
-                    ? hfe::aixpick::nearest(hfe::aixpick::drawnPoints()[this], m_commanderPosition.x,
-                                            m_commanderPosition.y, m_fieldb5c.width, m_fieldb5c.height, 4.0f)
-                    : 0;
                 // Applies the commander's pointer-release action.
                 const float requestDistance =
                     3.4028235e38f / (getZoomScale(false).y * 10.0f);

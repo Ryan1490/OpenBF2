@@ -2,7 +2,6 @@
 // [RETIRE-WHEN: aidll-02-skeleton] Complete and validate the remaining SquadManager operations.
 
 #include "SquadManager.h"
-#include "../AIUtils/AixCommand.h" // [CHOSEN, not recovered] AIX: Commander.log, Advanced commander
 #include "../AIUtils/SquadTickArithmetic.h"
 #include "../AIKnowledge/IPIArmament.h"
 #include "../AIKnowledge/WeaponInfo.h"
@@ -71,10 +70,6 @@ SquadManager* SquadManager::m_instance = 0;
 // index or null guard exists. The size-minus-one comparison is unsigned, including underflow.
 void SquadManager::update(double time)
 {
-    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
-    aixcmd::snapshot(m_Squads);
-    aixcmd::commanderTargets(m_Squads);   // [CHOSEN, not recovered] AIX: AI commander orders on objects
-    aixsquad::tick(m_Squads);             // [CHOSEN, not recovered] AIX: squad orders (AixSquadOrders.h)
     updateArtilleryStatus(time);
     updateCommanderMessages();
     m_sideCursor = m_sideCursor == 0;
@@ -441,23 +436,11 @@ void SquadManager::setSquadReceivedOrder(BotSquad::OrderType type, int playerId,
     position.y = 0.0f;
     position.z = 0.0f;
     IBFSquad* const engine = static_cast<IBFSquad*>(CommonSingletonServer::m_iBFSquad);
-    world::IObject* const object = commander ? engine->getCommanderOrder(side, squad->getSquadId() + 1, position, 0)
-                                             : engine->getSquadOrder(side, squad->getSquadId() + 1, position, 0);
-    // [CHOSEN, not recovered] AIX: Advanced - an order on an object (the commander picked it on the map)
-    // sends the squad to the object and follows it (AixCommand.h). The retail order carries no place then.
-    const aixcmd::OrderAction aixAction = type == 0 ? aixcmd::ActionAttack : type == 1 ? aixcmd::ActionDefend
-                                        : type == 2 ? aixcmd::ActionMove : aixcmd::ActionRepair;
-    const bool aixTargeted = aixcmd::noteOrderTarget(squad, side, aixAction, object, commander, position);
-    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
-    aixcmd::squadLine(squad, "receives %s from the %s at %.0f %.0f (status %d)", aixcmd::orderName(type),
-                      commander ? (aixcmd::humanCommands(side) ? "human commander" : "AI commander") : "squad leader",
-                      position.x, position.z, squad->getMissionStatus());
-    if (type == 3 && aixTargeted)
-    {
-        squad->requestMission(static_cast<BotSquad::OrderType>(2), position, 0, commander);   // AIX: go to it first
-        squad->requestRepair(position);
-    }
-    else if (type == 3)
+    if (commander)
+        engine->getCommanderOrder(side, squad->getSquadId() + 1, position, 0);
+    else
+        engine->getSquadOrder(side, squad->getSquadId() + 1, position, 0);
+    if (type == 3)
         squad->requestRepair(position);
     else
         squad->requestMission(type, position, 0, commander);
@@ -477,8 +460,6 @@ void SquadManager::repeatOrder(int side, int squadId)
     const SquadCoordinator::MissionRequest request = squad->getMissionRequest();
     if (!request.m_commander)
         return;
-    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
-    aixcmd::squadLine(squad, "AI commander repeats %s to %.0f %.0f", aixcmd::orderName(request.m_type), request.m_position.x, request.m_position.z);
     if (request.m_type == 0)
     {
         sai->getCommanderInterface()->giveAttackOrder(request.m_position, squad);
@@ -555,8 +536,6 @@ SquadManager::~SquadManager()
 
 void SquadManager::reset()
 {
-    aixcmd::reset();    // [CHOSEN, not recovered] AIX: Advanced commander state
-    aixsquad::reset();
     unAssignSquads(1);
     unAssignSquads(2);
     clearCommanderMessages();

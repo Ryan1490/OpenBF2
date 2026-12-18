@@ -2636,23 +2636,3 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   against a retail client.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIGuardLog.h`, `AIGuardLog.cpp` and the files that use
   `BF2_AI_GUARD`; `Code/Tests/aidll/material_query_runtime.cpp`
-
-### A defending squad is released at once and ordered again (AIX build, Advanced commander)
-
-- **Retail:** `SquadCoordinator::update` (Linux ia-32 `libaidll.so` `0x1A3450`) releases a squad
-  that defends an area its side owns as soon as the enemy owns any takeable control point. The AI
-  commander orders it again at once: a loop of about 1.2 s per squad (series C1: 1 445 orders in
-  10 min for one side at Wake, 3 129 at Berezan, median mission 1 s).
-- **Here:** only under `aiSettings.setCommanderSystem Advanced` (AIX build, off by default), the
-  squad holds the defence 60 s before that release (`AixCommandMath.h`). Series C2: 119 and 118
-  orders, median mission 24 s and 34 s; other measures unchanged.
-
-### An order on an enemy vehicle shows where it is after the team lost sight of it
-
-- **Retail:** `Bf2MenuMapNode::completeLineRecord` (BF2.exe `0x00774240`) draws an order line to its
-  target networkable's live position every frame. An enemy vehicle ordered while a spot or UAV marked
-  it keeps being tracked on the map once the marker expired: the commander sees it through walls.
-- **Here:** the line to an enemy-team object follows it only while a spot, UAV or satellite marker
-  is active; otherwise it stays on the last place seen (`Bf2MenuMapNode::networkIdToMap`). The AIX
-  build's AI squads ordered on an enemy object likewise follow it only while their side has contact.
-- **Retail clients:** client-side drawing only; nothing on the wire changes.

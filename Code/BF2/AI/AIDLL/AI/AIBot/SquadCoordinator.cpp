@@ -5,7 +5,6 @@
 #include "../../../../Platform/X87Compat.h" // [CHOSEN, not recovered] Native numeric backend policy.
 #endif
 #include "SquadCoordinator.h"
-#include "../AIUtils/AixCommand.h" // [CHOSEN, not recovered] AIX: Commander.log, Advanced commander
 #include "../AIUtils/EventArithmetic.h"
 #include "../AIUtils/SquadTickArithmetic.h"
 
@@ -309,7 +308,6 @@ static bool insideControlPointRadius(const Vec3& controlPoint, const Vec3& posit
 void SquadCoordinator::update(double time)
 {
     m_d124 = time;
-    aixcmd::followTarget(this);   // [CHOSEN, not recovered] AIX: an order on an object follows it
     if (m_missionStatus == 2 && !IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander())
     {
         if (m_i40 == 0)
@@ -338,9 +336,7 @@ void SquadCoordinator::update(double time)
             // Opposite one-based side is captured before getSAI; it is not reloaded
             // after that callback, unlike the ownAllTakeableCps argument above.
             const int otherSide = (m_side == 0) + 1;
-            // [CHOSEN, not recovered] AIX: Advanced holds the defence first (AixCommandMath.h, the defend loop).
-            if (IAIMain::m_instance->getSAI(m_side + 1)->haveAnyOwnedAndTakeableCps(otherSide)
-                && aixcmd::releaseDefendOnOwned(aixcmd::featureOn(aixcmd::FeatureDefendHold), m_d124 - m_d48))
+            if (IAIMain::m_instance->getSAI(m_side + 1)->haveAnyOwnedAndTakeableCps(otherSide))
                 unAssignSquad();
         }
     }
@@ -464,8 +460,6 @@ void SquadCoordinator::updateNeedOrdersMessage(double time)
                     if (!(time > m_needOrderMessageTimer + 20.0))
 #endif
                         return;
-                    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
-                    aixcmd::squadLine(this, "asks the human commander for orders");
                     static_cast<IBFSquad*>(CommonSingletonServer::m_iBFSquad)
                         ->requestNewCommanderOrder(m_squadIndex + 1, leader->getPlayer());
                     // ELF 0x1A3CB6: radio message 14 on channel 4, priority 3, delay 1 s.
@@ -997,27 +991,17 @@ void SquadCoordinator::requestMission(BotSquad::OrderType type, const Vec3& posi
 #endif
         if (same || leader->isBot())
             return;
-    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
-        aixcmd::squadLine(this, "human leader orders %s to %.0f %.0f", aixcmd::orderName(type), position.x, position.z);
         m_b220 = true;
         m_v200 = position;
         updateSquadPaths();
         m_formation->leaveSquadLeader();
         return;
     }
-    // [CHOSEN, not recovered] AIX: an order on an object (AixCommand.h) replaces the squad's mission.
-    if (!aixcmd::keepsOwnGoal(this)
-        && ((!IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander() && isSquadCloseToNonOwnedTarget())
-            || m_missionStatus != 0))
+    if ((!IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander() && isSquadCloseToNonOwnedTarget())
+        || m_missionStatus != 0)
     {
         if (!IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander())
-        {
-            // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
-            aixcmd::squadLine(this, "refuses %s to %.0f %.0f: %s", aixcmd::orderName(type), position.x, position.z,
-                              m_missionStatus != 0 ? (m_missionStatus == 1 ? "busy, an order is pending" : "busy, on a mission")
-                                                   : "close to a flag it does not own");
             return;
-        }
     }
     m_missionStatus = 1;
 #if DEDICATED && !defined(_MSC_VER)
@@ -1030,8 +1014,6 @@ void SquadCoordinator::requestMission(BotSquad::OrderType type, const Vec3& posi
     m_requestedArea = 0;
     m_requestedObject = object;
     m_b92 = commander;
-    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
-    aixcmd::squadLine(this, "takes the commander order %s to %.0f %.0f (status 1)", aixcmd::orderName(type), position.x, position.z);
 }
 
 // ELF 0x1A79C0 (480 bytes). `position` itself when valid, else up to eight random points in the
@@ -1095,10 +1077,7 @@ bool SquadCoordinator::acceptMission(SquadMember* member)
     m_strategicAreaAssignment = 0;
     AIStrategicArea* const closest = static_cast<AIStrategicArea*>(
         AIStrategicObjectManager::getInstance()->getClosestObject(m_v64, m_side + 1));
-    // [CHOSEN, not recovered] AIX: an order on an object keeps the object's place, never the closest
-    // area's (AixCommand.h). Retail otherwise.
-    const bool aixOwnGoal = aixcmd::keepsOwnGoal(this);
-    if (!aixOwnGoal && !IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander() && closest && m_i76 == 0
+    if (!IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander() && closest && m_i76 == 0
         && closest->m_status[m_side] == 0)
     {
         unAssignSquad();
@@ -1108,7 +1087,7 @@ bool SquadCoordinator::acceptMission(SquadMember* member)
         && m_strategicAreaAssignment == closest)
         return true;
 
-    if (closest && !aixOwnGoal)
+    if (closest)
     {
         const Vec2& centre2 = closest->getPosition(m_side + 1);
         const float cx = centre2.x;
@@ -1175,14 +1154,7 @@ bool SquadCoordinator::acceptMission(SquadMember* member)
         }
     }
     if (!accepted)
-    {
-        // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
-        aixcmd::squadLine(this, "cannot start %s to %.0f %.0f: no valid position", aixcmd::orderName(m_i76), m_v64.x, m_v64.z);
         return false;
-    }
-    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
-    aixcmd::squadLine(this, "starts %s to %.0f %.0f, area %d (status 2)", aixcmd::orderName(m_i40), m_v28.x, m_v28.z,
-                      m_strategicAreaAssignment ? m_strategicAreaAssignment->getIndex() : -1);
 
     SquadMember* const leader = getSquadLeader();
     if (!leader->isBot())
@@ -1242,16 +1214,6 @@ bool SquadCoordinator::isPosOnWater(SquadMember* member, Vec3& position)
     unsigned char material;
     IAIPathfinding::instance->getMaterial(position, info->getMobile()->getVehicleNumber(), equipment, material);
     return material == 4;
-}
-
-// [CHOSEN, not recovered] AIX: moves the accepted mission's goal (an order that follows its object,
-// AixCommand.h); every member looks for a new path.
-void SquadCoordinator::aixMoveGoal(const Vec3& position)
-{
-    m_v64 = position;
-    m_v28 = position;
-    for (unsigned int i = 0; i < m_squadMembers.size(); ++i)
-        m_squadMembers[i]->setHavePath(false);
 }
 
 // ELF 0x1A6B20: the accepted mission's goal (+28), only for a mission without a target object.
@@ -1381,9 +1343,6 @@ bool SquadCoordinator::squadHasPosition()
 // PE inlined at : four stores in this order.
 void SquadCoordinator::unAssignSquad()
 {
-    // [CHOSEN, not recovered] AIX: Commander.log (AixCommandLog.h), observation only.
-    if (m_missionStatus != 0)
-        aixcmd::squadLine(this, "mission %s ends (was status %d)", aixcmd::orderName(m_missionStatus == 2 ? m_i40 : m_i76), m_missionStatus);
     m_strategicAreaAssignment = 0;
     m_i40 = 4;
     m_i44 = 0;

@@ -31,7 +31,6 @@
 #include "../../../../Math/Vec3.h"
 
 #include <vector>
-#include "../AIUtils/AixCommand.h"   // [CHOSEN, not recovered] AIX: orders on an object
 
 namespace dice {
 namespace hfe {
@@ -178,23 +177,6 @@ float BBBridgeRepair::calculateUrgency(Bot* bot, bool update, float urgencyScale
 
         SquadMember* const member = bot->getSquadMember();   // Bot +0x140
         SquadCoordinator* const squad = member->getSquad();
-        // [CHOSEN, not recovered] AIX: an engineer of a squad ordered to repair an object repairs it with
-        // the bridge plan: walk to the stand position, then to the object, wrench on it (AixCommand.h).
-        {
-            unsigned int aixTarget = 0;
-            Vec3 aixStand = {0.0f, 0.0f, 0.0f};
-            Vec3 aixEnd = {0.0f, 0.0f, 0.0f};
-            if (weaponIndex != -1 && aixcmd::repairTargetFor(bot, botPosition, aixTarget, aixStand, aixEnd))
-            {
-                const Vec3 aixDirection = {aixEnd.x - aixStand.x, 0.0f, aixEnd.z - aixStand.z};
-                m_urgency[botId] = urgencyScale * 40.0f;
-                m_targetChanged[botId] = segmentHandles[botId] != aixTarget;
-                segmentHandles[botId] = aixTarget;
-                static_cast<BBPBridgeRepair*>(pattern)->init(aixTarget, weaponIndex, aixDirection, bot, false, aixStand,
-                                                             aixEnd);
-                return m_urgency[botId];
-            }
-        }
         const bool repairRequested = squadIsRepairRequested(squad);
         Vec3 direction = {0.0f, 0.0f, 0.0f};
         bool nearRequest = false;

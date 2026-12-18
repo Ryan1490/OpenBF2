@@ -57,7 +57,6 @@
 #include "../AIUtils/AixHeli.h"   // [CHOSEN] AIX: passengers dropped by a bot helicopter
 
 #include <cmath>
-#include "../AIUtils/AixSquadOrders.h"   // [CHOSEN, not recovered] AIX: squad orders
 #include <list>
 #include <vector>
 
@@ -210,30 +209,6 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
     float moveShare = 0.0f;   // -0x1B8
     int side = bot->getSide();                     // -0x1A4 (passed by reference to isMannedByEnemy)
     const unsigned int botId = bot->getBotId();    // -0x1BC
-
-    // [CHOSEN, not recovered] AIX: a squad order (board, ride, get out: AixSquadOrders.h) chooses the
-    // seat, at the behaviour's full urgency, or keeps the bot where it is.
-    {
-        unsigned int aixHandle = 0xFFFFFFFFu;
-        const aixsquad::ChangeDecision aixDecision = aixsquad::changeFor(bot, side, aixHandle);
-        if (aixDecision == aixsquad::ChangeStay)
-        {
-            m_urgency[botId] = 0.0f;
-            return 0.0f;
-        }
-        if (aixDecision == aixsquad::ChangeGoTo)
-        {
-            m_targetChanged[botId] = m_targets[botId] != aixHandle;
-            m_targets[botId] = aixHandle;
-            static_cast<BBPChange*>(m_pattern)->init(aixHandle, false, false, bot);
-            // An ordered seat change ignores the vehicle profile's Change modifier (`scale`): AIBehaviours.ai
-            // gives Tank, Armed Car and TransHeli 0.01 so that bots stay aboard on their own, which kept
-            // the driver in its seat at the drop (Commander.log E4, E5). Without an order, `scale` rules.
-            const bool aixGetOut = aixHandle == bot->getPlayer()->getSoldier()->getInformation(side);
-            m_urgency[botId] = aixGetOut ? 40.0f : 4.0f;
-            return m_urgency[botId];
-        }
-    }
     bot->getSquadMember();                         // ELF 0x2007DC: result unused
     const float fire = bot->getFireInclination();
     const float move = bot->getMoveInclination();

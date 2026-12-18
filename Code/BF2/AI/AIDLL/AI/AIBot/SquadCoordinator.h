@@ -113,9 +113,6 @@ public:
     bool isPosOnWater(SquadMember* member, Vec3& position);     // ELF 0x1A4DC0
     bool getSquadMissionTargetPos(Vec3& position);              // ELF 0x1A6B20
     bool getRandomValidPosition(SquadMember* member, Vec3& position, float radius);   // ELF 0x1A79C0
-    // [CHOSEN, not recovered] AIX: moves the accepted mission's goal (an order that follows its object,
-    // AixCommand.h); every member looks for a new path.
-    void aixMoveGoal(const Vec3& position);
     void requestMission(BotSquad::OrderType type, const Vec3& position, IAIObject* object, bool commander);   // ELF 0x1A6F30
     // ELF 0x1A69C0: the accepted order (+40 type, +44 object, +28 position within FLT_EPSILON per axis).
     bool isSameMission(BotSquad::OrderType type, const Vec3& position, IAIObject* object);
