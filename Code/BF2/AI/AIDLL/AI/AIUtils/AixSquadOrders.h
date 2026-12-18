@@ -32,6 +32,7 @@ struct Order
     Vec3 drop;
     bool hasDrop;
     std::map<unsigned int, unsigned int> seats;   // bot id -> seat handle
+    std::map<unsigned int, bool> told;            // bot id -> its seat order logged
     // The order to come back to.
     bool hadMission;
     int previousType;
@@ -72,6 +73,32 @@ inline std::vector<Pending>& pending()
 
 inline bool active(const Order& order) { return order.phase != PhaseNone && order.phase != PhaseDone; }
 
+// Another squad's active order already took this vehicle.
+inline bool reserved(unsigned int vehicle, int key)
+{
+    for (std::map<int, Order>::iterator it = orders().begin(); it != orders().end(); ++it)
+        if (it->first != key && active(it->second) && it->second.vehicle == vehicle)
+            return true;
+    return false;
+}
+
+// Where the squad is: its living leader's position (getSquadPosition lags behind a fresh spawn).
+inline bool squadWhere(SquadCoordinator* squad, Vec3& at)
+{
+    SquadMember* const leader = squad->getSquadLeader();
+    if (leader && leader->isBot() && leader->getBot())
+    {
+        Information* const self = informationManager->getInformation(leader->getBot()->getCurrentEquipment());
+        if (self)
+        {
+            at = self->getPosition();
+            return true;
+        }
+    }
+    squad->getSquadPosition(at);
+    return false;
+}
+
 // Whether the squad's goal is the squad order's (acceptMission keeps it, requestMission takes it).
 inline bool ownsGoal(SquadCoordinator* squad)
 {
@@ -105,7 +132,7 @@ inline bool usable(unsigned int vehicle)
 
 // The nearest ground vehicle within 150 m of `at` that bots may use, not manned by the enemy, its
 // driver's seat free and at least 30 % health; one with a seat for every bot wins over a closer one.
-inline unsigned int chooseVehicle(int side, const Vec3& at, int bots)
+inline unsigned int chooseVehicle(int side, const Vec3& at, int bots, int key)
 {
     std::vector<unsigned int> handles;
     static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)
@@ -123,7 +150,7 @@ inline unsigned int chooseVehicle(int side, const Vec3& at, int bots)
             continue;
         IPIPhysical* const physical = info->getPhysical();
         if (!physical || healthFraction(physical->getHealth(), physical->getMaxHealth()) < 0.3f
-            || info->getUnit()->isOccupied())
+            || info->getUnit()->isOccupied() || reserved(handles[i], key))
             continue;
         const float distance = distanceXZ(info->getPosition(), at);
         if (distance > 150.0f)
@@ -188,7 +215,7 @@ inline SquadView viewOf(SquadCoordinator* squad, Order& order, int side)
             v.vehicleSpeed = vehicle->getMobile()->getSpeedMagnitude();
     }
     Vec3 leader;
-    squad->getSquadPosition(leader);
+    squadWhere(squad, leader);
     for (int i = 0; i < squad->getNumberOfSquadMembers(); ++i)
     {
         SquadMember* const member = squad->getSquadMember(i);
@@ -260,17 +287,18 @@ inline void start(SquadCoordinator* squad, int side, SquadOrderKind kind, float 
     order.drop.y = 0.0f;
     order.vehicle = 0;
     order.seats.clear();
+    order.told.clear();
     const double t = now();
     order.clock = startPhase(t);
     Vec3 at;
-    squad->getSquadPosition(at);
+    squadWhere(squad, at);
     if (kind == SquadOrderTransport || kind == SquadOrderBoard)
     {
         int bots = 0;
         for (int i = 0; i < squad->getNumberOfSquadMembers(); ++i)
             if (squad->getSquadMember(i) && squad->getSquadMember(i)->isBot() && botAlive(squad->getSquadMember(i)->getBot()))
                 ++bots;
-        order.vehicle = chooseVehicle(side, at, bots);
+        order.vehicle = chooseVehicle(side, at, bots, keyOf(squad));
         if (!order.vehicle)
         {
             order.phase = PhaseDone;
@@ -280,8 +308,9 @@ inline void start(SquadCoordinator* squad, int side, SquadOrderKind kind, float 
         assignSeats(squad, order, side);
         order.phase = PhaseBoarding;
         Information* const vehicle = informationManager->getInformation(order.vehicle);
-        squadLine(squad, "squad order %s: boards %s %.0f m away, %u seats for its bots%s", squadOrderName(kind),
-                  vehicle->getAIObject()->getName().c_str(), distanceXZ(vehicle->getPosition(), at),
+        squadLine(squad, "squad order %s: leader at %.0f %.0f boards %s at %.0f %.0f, %.0f m away, %u seats for its bots%s",
+                  squadOrderName(kind), at.x, at.z, vehicle->getAIObject()->getName().c_str(), vehicle->getPosition().x,
+                  vehicle->getPosition().z, distanceXZ(vehicle->getPosition(), at),
                   static_cast<unsigned int>(order.seats.size()), order.hasDrop ? ", then the drop point" : "");
         sendSquad(squad, vehicle->getPosition());
     }
@@ -389,6 +418,13 @@ inline ChangeDecision changeFor(Bot* bot, int side, unsigned int& handle)
         if (!info || !info->getUnit() || info->getUnit()->isOccupied())
             return ChangeFree;
         handle = seat->second;
+        if (!order.told[bot->getBotId()])
+        {
+            order.told[bot->getBotId()] = true;
+            Information* const self = informationManager->getInformation(bot->getCurrentEquipment());
+            squadLine(bot->getSquadMember()->getSquad(), "squad order: bot %u heads for its seat, %.0f m", bot->getBotId(),
+                      self ? distanceXZ(self->getPosition(), info->getPosition()) : -1.0f);
+        }
         return ChangeGoTo;
     }
     case PhaseRiding:

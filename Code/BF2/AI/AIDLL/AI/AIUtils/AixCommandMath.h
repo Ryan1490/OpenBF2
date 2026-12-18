@@ -222,10 +222,12 @@ const float kSnapDistance = 30.0f;   // the commander's click on the map is not 
 
 // Candidate's distance to the order's point, or -1 when it cannot take the order: destroy wants
 // anything not of the squad's side and not a wreck (side 0: an empty vehicle or a neutral asset);
-// repair wants the squad's side or side 0, damaged and not a wreck.
-inline float snapCandidate(bool destroy, int squadSide, int objectSide, float healthFraction, float distance)
+// repair wants the squad's side or side 0, damaged and not a wreck - unless the wreck can be repaired
+// (ObjectTemplate.armor.canBeRepairedWhenWreck, a destroyed bridge segment).
+inline float snapCandidate(bool destroy, int squadSide, int objectSide, float healthFraction, float distance,
+                           bool repairableWreck = false)
 {
-    if (distance > kSnapDistance || healthFraction <= 0.0f)
+    if (distance > kSnapDistance || (healthFraction <= 0.0f && (destroy || !repairableWreck)))
         return -1.0f;
     if (destroy)
         return objectSide != squadSide ? distance : -1.0f;
