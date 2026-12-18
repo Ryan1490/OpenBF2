@@ -2,6 +2,7 @@
 #include "BF2HudManager.h"
 #if !DEDICATED
 #include "Bf2MenuMapNode.h"
+#include "AixMapPick.h"   // [CHOSEN, not recovered] AIX: an order may carry the picked object
 #include "HudCommander.h"
 #include "../Core/EventManager.h"
 #include "../Core/StringUtil.h"
@@ -282,7 +283,9 @@ void BF2HudManager::sendOrder(int type, bool useMap)
         m_order.flag2C = false;
     } else if (!useMap) m_order.orderId = type;
     if (isInvalidOrderPosition(m_order.points[0])) return;
-    m_order.targetNetId = 0;
+    // [CHOSEN, not recovered] AIX: keeps the object prepareOrder put in this order (AixMapPick.h).
+    if (!(useMap && type <= 9 && hfe::aixpick::takeOrderTargeted()))
+        m_order.targetNetId = 0;
     if (player->getIsCommander() && m_field13c) {
         bool sent = false;
         // The event payload reuses the comparison vector's stack storage. Its

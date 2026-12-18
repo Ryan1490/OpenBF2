@@ -44,6 +44,7 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include "../AIUtils/AixCommand.h"   // [CHOSEN, not recovered] AIX: orders on an object
 
 namespace dice {
 namespace hfe {
@@ -525,7 +526,8 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
         }
 
         // 0x209461: the strength of the object and its secondary objects (seats).
-        if (!info->getUnit() || !vehicleOccupied(object->m_handle, side))
+        // [CHOSEN, not recovered] AIX: the object the squad was ordered to destroy counts even empty.
+        if (!info->getUnit() || (!vehicleOccupied(object->m_handle, side) && !aixcmd::isOrderedTarget(bot, info)))
             continue;
         float strengthSum = 0.0f;   // -0x278
         float score = 0.0f;         // -0x194
@@ -600,6 +602,8 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             score = score * 0.33f;
         if (!info->getUnit())
             continue;
+        // [CHOSEN, not recovered] AIX: the object the squad was ordered to destroy comes first (AixCommandMath.h).
+        score = score * aixcmd::targetScoreFactor(aixcmd::isOrderedTarget(bot, info));
         if (currentTarget == it->first)
         {
             currentTargetScore = score;

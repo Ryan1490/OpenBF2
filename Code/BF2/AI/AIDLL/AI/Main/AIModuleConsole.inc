@@ -9613,7 +9613,7 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
             std::string name = BF2_CC_ARG(std::string, 0);
             for (std::size_t i = 0; i < name.size(); ++i)
                 if (name[i] >= 'A' && name[i] <= 'Z') name[i] = static_cast<char>(name[i] - 'A' + 'a');
-            ::dice::hfe::ai::aixcmd::commanderAdvanced() = (name == "advanced" || name == "1");
+            ::dice::hfe::ai::aixcmd::setCommanderAdvanced(name == "advanced" || name == "1");
             ::dice::hfe::ai::aixcmd::logLine("commander system %s", ::dice::hfe::ai::aixcmd::commanderAdvanced() ? "Advanced" : "Legacy");
         }
     }

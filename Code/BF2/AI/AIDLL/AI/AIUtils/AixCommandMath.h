@@ -1,6 +1,7 @@
 #pragma once
 // [CHOSEN, not recovered] AIX build: the decisions of the Advanced commander that do not touch the
 // game, kept apart so that Code/Tests/commander.cpp can test them.
+#include <cmath>
 #include <string>
 
 namespace dice { namespace hfe { namespace ai { namespace aixcmd {
@@ -66,9 +67,13 @@ inline int kitForAction(OrderAction action, bool armour)
 }
 
 // Only one bot of the squad is oriented: never its leader, not when a living member or a bot
-// waiting to spawn already has the kit, and only for a kit this side has.
-inline bool orientThisBot(int wanted, bool isLeader, int membersWithKit, bool kitAvailable)
+// waiting to spawn already has the kit, only for a kit this side has, and never the bot retail
+// made the squad's medic (BotSpawner::findSuitableKit gives a medic to a squad that has none).
+inline bool orientThisBot(int wanted, int retailKit, bool isLeader, int membersWithKit, bool kitAvailable,
+                          bool squadHasMedic)
 {
+    if (retailKit == KitMedic && !squadHasMedic)
+        return false;
     return wanted != KitNone && !isLeader && membersWithKit == 0 && kitAvailable;
 }
 
@@ -88,6 +93,54 @@ inline KitChoice kitChoiceForSlot(int slot)
     choice.slot = slot;
     choice.pickUp = false;
     return choice;
+}
+
+// An order on an object (the commander picked it on the map): the squad's goal follows it once it
+// moved more than 10 m from the last goal (checked every 2 s, AixCommand.h).
+const float kFollowDistance = 10.0f;
+inline bool followMoves(float goalX, float goalZ, float targetX, float targetZ)
+{
+    const float dx = targetX - goalX;
+    const float dz = targetZ - goalZ;
+    return dx * dx + dz * dz > kFollowDistance * kFollowDistance;
+}
+
+// The ordered target weighs 3 times more in a squad member's choice of target (BBFire).
+inline float targetScoreFactor(bool orderedTarget)
+{
+    return orderedTarget ? 3.0f : 1.0f;
+}
+
+// Where an engineer repairs an object: on its side of the target, 60 % of the bounding radius from
+// the centre (at least 1.5 m, the wrench's reach), after walking to 3 m beyond (BBPBridgeRepair's
+// stand position and end). An engineer on the target works from the east.
+struct RepairSpot
+{
+    float standX, standZ;
+    float endX, endZ;
+};
+inline RepairSpot repairSpot(float targetX, float targetZ, float botX, float botZ, float radius)
+{
+    float dx = botX - targetX;
+    float dz = botZ - targetZ;
+    const float length = std::sqrt(dx * dx + dz * dz);
+    if (length < 0.01f)
+    {
+        dx = 1.0f;
+        dz = 0.0f;
+    }
+    else
+    {
+        dx /= length;
+        dz /= length;
+    }
+    const float reach = radius * 0.6f > 1.5f ? radius * 0.6f : 1.5f;
+    RepairSpot spot;
+    spot.endX = targetX + dx * reach;
+    spot.endZ = targetZ + dz * reach;
+    spot.standX = spot.endX + dx * 3.0f;
+    spot.standZ = spot.endZ + dz * 3.0f;
+    return spot;
 }
 
 } } } }

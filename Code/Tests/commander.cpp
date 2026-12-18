@@ -1,13 +1,42 @@
 // [CHOSEN, not recovered] Tests of AixCommandMath.h. Build: cl /EHsc /W4 /std:c++17 commander.cpp
+#include "../BF2/Menu/AixMapPick.h"
 #include "../BF2/AI/AIDLL/AI/AIUtils/AixCommandMath.h"
 #include <cstdio>
 
 using namespace dice::hfe::ai::aixcmd;
 static int g_failures = 0;
 static void check(bool ok, const char* what) { if (!ok) { std::printf("FAIL: %s\n", what); ++g_failures; } }
+static bool near(float a, float b) { return a - b < 0.001f && b - a < 0.001f; }
 
 int main()
 {
+    {
+        // An engineer 10 m east of a target of bounding radius 4 m: it works 2.4 m from the centre
+        // (60 % of the radius, at least 1.5 m) and walks first to 3 m beyond that.
+        RepairSpot spot = repairSpot(0.0f, 0.0f, 10.0f, 0.0f, 4.0f);
+        check(near(spot.endX, 2.4f) && near(spot.endZ, 0.0f), "repair end on the engineer's side");
+        check(near(spot.standX, 5.4f) && near(spot.standZ, 0.0f), "repair stand 3 m beyond");
+        spot = repairSpot(5.0f, 5.0f, 5.0f, 5.0f, 1.0f);
+        check(near(spot.endX, 6.5f) && near(spot.endZ, 5.0f), "engineer on the target: east, at least 1.5 m");
+        check(followMoves(0.0f, 0.0f, 9.0f, 0.0f) == false && followMoves(0.0f, 0.0f, 0.0f, 11.0f), "the goal follows past 10 m");
+        check(targetScoreFactor(true) == 3.0f && targetScoreFactor(false) == 1.0f, "the ordered target scores 3x");
+    }
+    {
+        using namespace dice::hfe::aixpick;
+        std::vector<PickPoint> points;
+        PickPoint a = {11, 0.10f, 0.10f, 16.0f, 16.0f};
+        PickPoint b = {22, 0.12f, 0.10f, 32.0f, 32.0f};
+        points.push_back(a);
+        points.push_back(b);
+        // 1000 px viewport: a at (100,100) px, b at (120,100) px.
+        check(nearest(points, 0.101f, 0.10f, 1000.0f, 1000.0f, 4.0f) == 11, "pointer on a");
+        check(nearest(points, 0.119f, 0.10f, 1000.0f, 1000.0f, 4.0f) == 22, "pointer on b");
+        check(nearest(points, 0.30f, 0.30f, 1000.0f, 1000.0f, 4.0f) == 0, "pointer far from both");
+        check(nearest(points, 0.1135f, 0.10f, 1000.0f, 1000.0f, 4.0f) == 22, "between: the nearest wins");
+        check(nearest(points, 0.1135f, 0.10f, 1000.0f, 1000.0f, 0.0f) == 22, "b's larger icon still holds it");
+        check(nearest(std::vector<PickPoint>(), 0.1f, 0.1f, 1000.0f, 1000.0f, 4.0f) == 0, "nothing on the map");
+        check(!orderTakesTarget(9) && !orderTakesTarget(3) && orderTakesTarget(8) && orderTakesTarget(4), "order types with a target");
+    }
     // The defend loop: Legacy releases at once (retail); Advanced holds the order first.
     check(releaseDefendOnOwned(false, 0.0), "legacy: released at once");
     check(!releaseDefendOnOwned(true, 0.5), "advanced: held after 0.5 s");
@@ -38,11 +67,13 @@ int main()
     check(kitForAction(ActionNone, true) == KitNone, "no order: retail choice");
 
     // One bot of the squad is oriented, never the leader, and not when the kit is already there.
-    check(orientThisBot(KitAT, false, 0, true), "first wanted kit");
-    check(!orientThisBot(KitAT, true, 0, true), "never the leader");
-    check(!orientThisBot(KitAT, false, 1, true), "kit already in the squad");
-    check(!orientThisBot(KitAT, false, 0, false), "kit not available on this side");
-    check(!orientThisBot(KitNone, false, 0, true), "nothing wanted");
+    check(orientThisBot(KitAT, KitAssault, false, 0, true, true), "first wanted kit");
+    check(!orientThisBot(KitAT, KitAssault, true, 0, true, true), "never the leader");
+    check(!orientThisBot(KitAT, KitAssault, false, 1, true, true), "kit already in the squad");
+    check(!orientThisBot(KitAT, KitAssault, false, 0, false, true), "kit not available on this side");
+    check(!orientThisBot(KitNone, KitAssault, false, 0, true, true), "nothing wanted");
+    check(!orientThisBot(KitAT, KitMedic, false, 0, true, false), "not the squad's only medic (retail guarantee)");
+    check(orientThisBot(KitAT, KitMedic, false, 0, true, true), "a medic when the squad has another");
 
     // The reserved kit choice: a spawn slot today, a template or a pick-up later.
     const KitChoice slot = kitChoiceForSlot(KitEngineer);
