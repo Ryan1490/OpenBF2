@@ -35,6 +35,7 @@ client opens directly keep the exact names shown below.
 | --- | --- | --- | --- |
 | `Client.lock` | every start | yes | Empty file holding the single-instance lock (an advisory `flock`). The lock is released when the client exits or dies. The file is never removed. Starting a second client in the same generation fails unless `+multi 1` is passed. Do not delete it while a client runs. |
 | `RendDX9Rebuilt.log` | every start, rewritten | yes | Renderer diagnostic log, always on. Useful for bug reports. |
+| `LoadTime.log` | every level load, appended | yes | How long the load took, part by part ([Level loading](loading.md#loadtimelog)). |
 | `mods/<mod>/settings/*.con` (e.g. `usersettings.con`) | when settings are saved | partly | Game settings saved by the engine with relative paths, as retail does. Deleting them resets those settings to the shipped defaults. |
 | `ragdollconstraints.inc` | only via the debug console command `ragDoll.save` | yes | Developer tool output. |
 | `timedemo_report.txt` | only when a timedemo runs | yes | Benchmark output. |

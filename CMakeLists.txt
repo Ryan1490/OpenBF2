@@ -2953,6 +2953,17 @@ if(BUILD_TESTING)
     add_test(NAME bf2_glyph_pixel_snap_check COMMAND bf2_glyph_pixel_snap_check)
 endif()
 
+# [TEMP] [CHOSEN, not recovered] Level loading (docs/loading.md): the loading screen's pace.
+add_executable(bf2_loading_repaint_check EXCLUDE_FROM_ALL Code/Tests/loading_repaint.cpp)
+foreach(bf2_check bf2_loading_repaint_check)
+    bf2_configure_cpp_target(${bf2_check})
+    bf2_set_platform_compat(${bf2_check})
+    bf2_set_image(${bf2_check} 0)
+    if(BUILD_TESTING)
+        add_test(NAME ${bf2_check} COMMAND ${bf2_check})
+    endif()
+endforeach()
+
 # [TEMP] [CHOSEN, not recovered] Metadata-only selection of the Windows x64 D3DX workaround.
 add_executable(bf2_swiff_texture_load_policy_check EXCLUDE_FROM_ALL Code/Tests/swiff_texture_load_policy.cpp)
 bf2_configure_cpp_target(bf2_swiff_texture_load_policy_check)

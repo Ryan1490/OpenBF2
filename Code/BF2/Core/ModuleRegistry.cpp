@@ -13,6 +13,10 @@
 #if defined(__APPLE__) && !DEDICATED && !(defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR)
 #include "../Platform/Host/ClientHost.h"           // [CHOSEN] the loading screen's busy service
 #endif
+#if !DEDICATED
+#include "LoadingRepaint.h"                        // [CHOSEN] the loading screen's pacing
+#include "LoadTimeline.h"
+#endif
 
 namespace dice { namespace hfe {
 class ConsoleObject;                                        // Core/ConsoleObject.h
@@ -1018,6 +1022,11 @@ bool ModuleGame::init()
     return true;
 }
 
+#if !DEDICATED
+// [CHOSEN, not recovered] docs/loading.md, https://github.com/kr4uzi/OpenBF2/issues/41
+static LoadingRepaint s_loadingRepaint;
+#endif
+
 // Handles client loading and progress events. The dedicated image has no menu behavior.
 // Client progress updates use a literal 1.0 delta and require the application to be active.
 void ModuleGame::handleEvent(EventCategory category, unsigned int id, EventNode*, void* data)
@@ -1036,7 +1045,10 @@ void ModuleGame::handleEvent(EventCategory category, unsigned int id, EventNode*
     if (category == ECCore)
     {
         if (id == 15)                                       // CEActivateApp
+        {
             m_appActive = *static_cast<bool*>(data);
+            s_loadingRepaint.restart();
+        }
         return;
     }
 
@@ -1045,6 +1057,7 @@ void ModuleGame::handleEvent(EventCategory category, unsigned int id, EventNode*
         switch (id)
         {
         case 3:                                             // ECMenuMenuEvent_InitLoadingScreen
+            s_loadingRepaint.restart();
             if (menuLogic)
             {
                 menuLogic->release();
@@ -1072,11 +1085,23 @@ void ModuleGame::handleEvent(EventCategory category, unsigned int id, EventNode*
 #endif
             if (menuLogic && m_appActive)
             {
+                // [CHOSEN, not recovered] Retail repaints on every event, one per effect loaded. The
+                // event's data is the progress in percent.
+                const bool   complete = data && *static_cast<const float*>(data) >= 100.0f;
+                const double begun    = g_system->getWallClockTime();
+                if (!s_loadingRepaint.due(begun, complete))
+                {
+                    loadtimeline::repaintSkipped();
+                    return;
+                }
                 menuLogic->update(1.0);                     // +0x28, the literal 1.0
                 if (menuLogic->beginFrame())                // +0x2C
                 {
                     menuLogic->display();                   // +0x30
                     menuLogic->endFrame();                  // +0x34
+                    const double ended = g_system->getWallClockTime();
+                    s_loadingRepaint.painted(ended, complete);
+                    loadtimeline::repainted(ended - begun);
                 }
             }
             return;
