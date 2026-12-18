@@ -88,9 +88,9 @@ std::map<std::string, double> g_playerLast;
 std::map<std::pair<int, int>, double> g_teamDamageSaid;            // (victim, attacker)
 std::map<int, bool> g_botOutside;
 double g_outsideChecked = 0.0;
-struct Throw { double time; const void* projectile; bool otherSeen; };   // projectile 0: not launched yet
+// A frag-grenade throw: its time, then the projectile bound to it, its launch time and warning radius.
+struct Throw { double time; const void* projectile; double launched; float radius; };
 std::map<int, Throw> g_throws;                                     // thrower id
-std::map<int, std::pair<const void*, double> > g_lastLaunch;        // owner id -> projectile, time
 unsigned int g_seed = 0x2545F491u;
 
 // AutoVoice.log beside the working directory (as AutoController.log): every setting read and
@@ -436,66 +436,96 @@ void teamDamage(world::IPlayer* victim, world::IPlayer* attacker, float total, f
         sayLater(attacker, "PLAYER_CONFIRM_sorry", g_settings.sorryDelay);
 }
 
+namespace {
+const double kGrenadeWatch = 6.0;      // s after the throw: a fuse is shorter
+const double kGrenadeArming = 0.3;     // s after the launch before anyone reacts
+const float kDefaultDetection = 1.5f;  // detonation.detectionRadius when a template leaves it
+
+// The warning radius of a grenade: its detonation.detectionRadius when the tweak sets it (0: no
+// warning), else aiComm.autoVoiceGrenadeRadius. Only the vehicle mine icon reads detectionRadius
+// in retail, and only on a projectile with showMineIndicationIcon, which a grenade has not.
+float warningRadius(float detection)
+{
+    return detection == kDefaultDetection ? g_settings.grenadeRadius : detection;
+}
+
+void bind(Throw& entry, const void* projectile, double launched, float detection)
+{
+    entry.projectile = projectile;
+    entry.launched = launched;
+    entry.radius = warningRadius(detection);
+}
+} // namespace
+
 void grenadeThrown(world::IPlayer* thrower)
 {
     if (!thrower || !active())
         return;
     const double time = now();
-    // The throw and the projectile's launch come in the same frame, in either order.
-    Throw entry = { time, 0, false };
-    std::map<int, std::pair<const void*, double> >::const_iterator launch = g_lastLaunch.find(thrower->getId());
-    if (launch != g_lastLaunch.end() && time >= launch->second.second && time - launch->second.second < 1.0)
-        entry.projectile = launch->second.first;
+    Throw entry = { time, 0, 0.0, 0.0f };
     g_throws[thrower->getId()] = entry;
-    logLine("grenade of %d thrown, %s", thrower->getId(), entry.projectile ? "launched before" : "waiting for launch");
+    logLine("grenade of %d thrown", thrower->getId());
 }
 
-void projectileLaunched(world::IPlayer* owner, const void* projectile, const char* name)
+void projectileLaunched(world::IPlayer* owner, const void* projectile, const char* name, float detection)
 {
-    if (!owner || !projectile || !active())
+    if (!owner || !projectile || g_throws.empty())
+        return;
+    std::map<int, Throw>::iterator throwIt = g_throws.find(owner->getId());
+    if (throwIt == g_throws.end() || throwIt->second.projectile)
         return;
     const double time = now();
-    g_lastLaunch[owner->getId()] = std::make_pair(projectile, time);
-    std::map<int, Throw>::iterator throwIt = g_throws.find(owner->getId());
-    // The throw animation may run a few seconds; the soldier fires nothing else meanwhile.
-    if (throwIt != g_throws.end() && !throwIt->second.projectile
-        && time >= throwIt->second.time && time - throwIt->second.time < 4.0)
+    // The throw animation runs 1.3-2.4 s before the grenade leaves the hand; the soldier fires
+    // nothing else meanwhile, so his first projectile after the throw is the grenade.
+    if (time < throwIt->second.time || time - throwIt->second.time >= 4.0)
     {
-        throwIt->second.projectile = projectile;
-        logLine("grenade of %d launched %.2f s after the throw: %s", owner->getId(),
-                time - throwIt->second.time, name ? name : "?");
+        g_throws.erase(throwIt);
+        return;
     }
+    bind(throwIt->second, projectile, time, detection);
+    logLine("grenade of %d launched %.2f s after the throw: %s, warning radius %.1f m", owner->getId(),
+            time - throwIt->second.time, name ? name : "?", throwIt->second.radius);
+    if (throwIt->second.radius <= 0.0f)
+        g_throws.erase(throwIt);                                  // the tweak wants no warning
 }
 
-void projectileContact(world::IPlayer* owner, const void* projectile, const Vec3& position)
+bool watchingGrenades()
+{
+    return !g_throws.empty();
+}
+
+void projectileGone(const void* projectile)
+{
+    for (std::map<int, Throw>::iterator it = g_throws.begin(); it != g_throws.end(); ++it)
+        if (it->second.projectile == projectile)
+        {
+            g_throws.erase(it);
+            return;
+        }
+}
+
+void projectileMoved(world::IPlayer* owner, const void* projectile, const Vec3& position,
+                     float speed, float verticalSpeed)
 {
     if (g_throws.empty() || !owner)
         return;
     std::map<int, Throw>::iterator throwIt = g_throws.find(owner->getId());
-    if (throwIt == g_throws.end())
+    if (throwIt == g_throws.end() || throwIt->second.projectile != projectile)
         return;
-    if (throwIt->second.projectile != projectile)
-    {
-        if (throwIt->second.projectile && !throwIt->second.otherSeen)
-        {
-            throwIt->second.otherSeen = true;
-            logLine("grenade of %d: another of his projectiles touched first", owner->getId());
-        }
-        return;                                                   // not the thrown grenade
-    }
     const double time = now();
-    const bool fresh = time >= throwIt->second.time && time - throwIt->second.time < 6.0;
-    g_throws.erase(throwIt);                                      // first contact only
-    if (!fresh)
+    if (time < throwIt->second.time || time - throwIt->second.time >= kGrenadeWatch)
     {
-        logLine("grenade of %d touched too late", owner->getId());
+        g_throws.erase(throwIt);
         return;
     }
-    static const std::string kIncoming("AUTO_MOODGP_incominggrenade");
+    // Still rising, fast: it is flying over the heads near the thrower, not coming at them.
+    if (time - throwIt->second.launched < kGrenadeArming || (verticalSpeed >= 0.0f && speed >= 5.0f))
+        return;
+
     // A team-mate warns of a friendly grenade only when it can hurt him (sv.soldierSplashFriendlyFire).
     const bool friendlyHurts = serverSettings && serverSettings->m_soldierSplashFriendlyFire > 0;
     world::IPlayer* nearest = 0;
-    float best = g_settings.grenadeRadius;
+    float best = throwIt->second.radius;
     const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
     for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
     {
@@ -511,10 +541,12 @@ void projectileContact(world::IPlayer* owner, const void* projectile, const Vec3
             nearest = *it;
         }
     }
-    logLine("grenade of %d landed, nearest soldier %s %d at %.1f m", owner->getId(), nameOf(nearest),
-            nearest ? nearest->getId() : -1, nearest ? best : 0.0f);
     if (!nearest)
         return;
+    g_throws.erase(throwIt);                                      // one warning per grenade
+    logLine("grenade of %d near %s %d at %.1f m (%.1f m/s)", owner->getId(), nameOf(nearest),
+            nearest->getId(), best, speed);
+    static const std::string kIncoming("AUTO_MOODGP_incominggrenade");
     // The relay gives TCLocalTeam to enemies within 15 m only: a bot answering a human's
     // grenade speaks to him (TCPlayer), its own team still hears the bot's other callouts.
     if (nearest->getIsAIPlayer())

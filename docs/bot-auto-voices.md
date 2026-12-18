@@ -23,7 +23,7 @@ All commands belong in `AI/AIRadioMessages.ai`, beside `aiComm.addAIRadioMessage
 | `aiComm.autoVoiceFriendlyFireRepeat <seconds>` | Pause between two `friendlyfire` of one victim for one attacker. | `10` |
 | `aiComm.autoVoiceSorryDelay <seconds>` | Delay before the attacking bot's `sorry`. | `1.5` |
 | `aiComm.autoVoiceGoodToGoDelay <seconds>` | Delay before a revived bot's `goodtogo`. | `2` |
-| `aiComm.autoVoiceGrenadeRadius <metres>` | Radius around a thrown grenade's first contact for `incominggrenade`. | `12` |
+| `aiComm.autoVoiceGrenadeRadius <metres>` | Warning radius of a thrown grenade whose template leaves `detonation.detectionRadius` at its default (1.5). | `12` |
 
 The local player's own callouts for the same occasions go in `Sound/VoiceMessages_AutomaticallyTriggered.con`:
 
@@ -50,12 +50,14 @@ messages.
 | `AUTO_MOODGP_goodtogo` | the bot is revived, `autoVoiceGoodToGoDelay` later | `TCLocalTeam` |
 | `AUTO_MOODGP_reloading` | every reload, not only a dry trigger pull | `TCLocalTeam` |
 | `AUTO_MOODGP_gotlock` | a lock-on weapon locks | `TCLocalTeam` |
-| `AUTO_MOODGP_incominggrenade` | a frag grenade's first contact: the nearest soldier within `autoVoiceGrenadeRadius`, an enemy, or a teammate when `sv.soldierSplashFriendlyFire` is above 0 | `TCPlayer` to a human thrower's enemy, else `TCLocalTeam` |
+| `AUTO_MOODGP_incominggrenade` | a thrown frag grenade (the first projectile after the `throwingfraggrenade` use message), falling or slower than 5 m/s and 0.3 s after its launch, within its warning radius of a soldier: the nearest, an enemy, or a teammate when `sv.soldierSplashFriendlyFire` is above 0. The radius is the projectile's `ObjectTemplate.detonation.detectionRadius` (0: no warning; the default 1.5: `autoVoiceGrenadeRadius`); retail reads that value only for the vehicle mine icon of projectiles with `showMineIndicationIcon`. | `TCPlayer` to a human thrower's enemy, else `TCLocalTeam` |
 | `AUTO_MOODGP_leavingcombatarea` | the bot leaves the combat area | `TCLocalTeam` |
 
 Bots speak through `radioMessageFromPlayer`, as their own radio does, so the relay treats the bot
 as the sender. Once a voice is declared or the feature is on, `AutoVoice.log` (working directory)
 records each occasion and why a line was or was not said.
+
+Limits: on a dedicated server a remote human's use message never reaches the server (retail), so his grenades are not watched; the distance ignores walls and floors.
 
 An undeclared weapon message keeps the retail path. The game picks the voice (grunt, squad leader,
 commander) and the sample as it does for a human.

@@ -72,12 +72,18 @@ void teamDamage(world::IPlayer* victim, world::IPlayer* attacker, float total, f
                 float scoreLimit);
 // A frag grenade thrown by `thrower` (its weapon's useMessage). Server only.
 void grenadeThrown(world::IPlayer* thrower);
-// A projectile of `owner` touched something at `position`: if it is his grenade's first contact,
-// the nearest soldier within autoVoiceGrenadeRadius (an enemy, or a team-mate when
-// sv.soldierSplashFriendlyFire is on) may say AUTO_MOODGP_incominggrenade. Server only.
-void projectileContact(world::IPlayer* owner, const void* projectile, const Vec3& position);
-// A projectile of `owner` launched: binds it to his frag-grenade throw (server only).
-void projectileLaunched(world::IPlayer* owner, const void* projectile, const char* name);
+// A projectile of `owner` launched: the first after a throw is the grenade, watched with its
+// detonation.detectionRadius as warning radius (default: autoVoiceGrenadeRadius; 0: none).
+void projectileLaunched(world::IPlayer* owner, const void* projectile, const char* name, float detection);
+// A grenade is being watched (cheap test for the per-tick hooks below).
+bool watchingGrenades();
+// A projectile moved this tick: a watched grenade, falling or slower than 5 m/s, warns the nearest
+// soldier within its radius (an enemy, or a team-mate when sv.soldierSplashFriendlyFire is on),
+// who may say AUTO_MOODGP_incominggrenade. Server only.
+void projectileMoved(world::IPlayer* owner, const void* projectile, const Vec3& position,
+                     float speed, float verticalSpeed);
+// A projectile detonated or was removed: it is no longer watched (objects are recycled).
+void projectileGone(const void* projectile);
 
 } // namespace botAutoVoice
 } // namespace hfe

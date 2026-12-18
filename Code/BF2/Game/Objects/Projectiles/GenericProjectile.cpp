@@ -469,6 +469,8 @@ void GenericProjectile::initNetworkableComp()
 // slots when they hold something other than the live geometry, then SimpleObject::destroy.
 void GenericProjectile::destroy(bool force)
 {
+    if (botAutoVoice::watchingGrenades())                         // [CHOSEN, not recovered]
+        botAutoVoice::projectileGone(this);
     typedef object_detail::LayoutAccess L;
 
     if (grenade_trace::selected(this))
@@ -496,6 +498,8 @@ void GenericProjectile::destroy(bool force)
 // tracer-capable round drops its geometry, and the seven comp pointers are zeroed.
 void GenericProjectile::disableCachedObject()
 {
+    if (botAutoVoice::watchingGrenades())                         // [CHOSEN, not recovered]
+        botAutoVoice::projectileGone(this);
     resetProjectile(false);
     SimpleObject::disableCachedObject();
 
@@ -658,6 +662,14 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
         }
     }
 
+    // [CHOSEN, not recovered] A watched grenade near a soldier (docs/bot-auto-voices.md).
+    if (dt > 0.0f && botAutoVoice::watchingGrenades() && gameLogic->isServer())
+    {
+        const Vec3& here = getAbsolutePosition();
+        const float mx = here.x - m_vec210.x, my = here.y - m_vec210.y, mz = here.z - m_vec210.z;
+        botAutoVoice::projectileMoved(getPlayer(), this, here,
+                                      std::sqrt(mx * mx + my * my + mz * mz) / dt, my / dt);
+    }
     m_vec210 = getAbsolutePosition();
     if (m_trailEffectObject)
         m_trailEffectObject->setAbsolutePosition(getAbsolutePosition());
@@ -1003,9 +1015,6 @@ bool GenericProjectile::handleCollision(IObject* other,
 {
     if (m_byte181)
         return true;
-    // [CHOSEN, not recovered] A thrown grenade's first contact (docs/bot-auto-voices.md).
-    if (gameLogic->isServer())
-        botAutoVoice::projectileContact(getPlayer(), this, getAbsolutePosition());
 
     if (m_byte1FC)
     {
@@ -1105,6 +1114,8 @@ bool GenericProjectile::handleCollision(IObject* other,
 // Networkable presence controls impact/position/destruction handling; it is not a local-player ownership test.
 void GenericProjectile::detonate(bool forced)
 {
+    if (botAutoVoice::watchingGrenades())                         // [CHOSEN, not recovered]
+        botAutoVoice::projectileGone(this);
     // [TEMP] [RETIRE-WHEN: fx-explosion-diagnosed] - the three BF2_FX_TRACE lines, FxTrace.h
     BF2_FX_TRACE("projectile detonate: %s forced=%d networked=%d server=%d tracer=%d",
                  m_template->getName().c_str(), forced ? 1 : 0,
@@ -1527,7 +1538,8 @@ void GenericProjectile::initOnLaunch()
 {
     m_startPos = getAbsolutePosition();
     if (gameLogic->isServer())                                    // [CHOSEN, not recovered] auto voices
-        botAutoVoice::projectileLaunched(getPlayer(), this, m_template ? m_template->getName().c_str() : 0);
+        botAutoVoice::projectileLaunched(getPlayer(), this, m_template ? m_template->getName().c_str() : 0,
+                                         m_detonationComp ? m_detonationComp->getDetectionRadius() : 1.5f);
     if (getPlayer() && gameLogic->isServer() && getNetworkable())
     {
         sendMissileInitEvent();
