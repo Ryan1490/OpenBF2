@@ -1,7 +1,7 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
 #include "../../Platform/NumericPolicyCheck.h"
-#include "BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
 #endif
+#include "BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
 
 // Server rules: round state, tickets, spawning and authoritative gameplay events.
 // Path attested by __FILE__; recovery uses the symbolized dedicated ELF.

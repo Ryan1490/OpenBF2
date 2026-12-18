@@ -1005,7 +1005,7 @@ bool GenericProjectile::handleCollision(IObject* other,
         return true;
     // [CHOSEN, not recovered] A thrown grenade's first contact (docs/bot-auto-voices.md).
     if (gameLogic->isServer())
-        botAutoVoice::projectileContact(getPlayer(), getAbsolutePosition());
+        botAutoVoice::projectileContact(getPlayer(), this, getAbsolutePosition());
 
     if (m_byte1FC)
     {
@@ -1526,6 +1526,8 @@ void GenericProjectile::handleVisualUpdate(float deltaTime, float interpolation)
 void GenericProjectile::initOnLaunch()
 {
     m_startPos = getAbsolutePosition();
+    if (gameLogic->isServer())                                    // [CHOSEN, not recovered] auto voices
+        botAutoVoice::projectileLaunched(getPlayer(), this);
     if (getPlayer() && gameLogic->isServer() && getNetworkable())
     {
         sendMissileInitEvent();

@@ -88,13 +88,20 @@ std::map<std::string, double> g_playerLast;
 std::map<std::pair<int, int>, double> g_teamDamageSaid;            // (victim, attacker)
 std::map<int, bool> g_botOutside;
 double g_outsideChecked = 0.0;
-std::map<int, double> g_throws;                                    // thrower id -> time
+struct Throw { double time; const void* projectile; };          // projectile 0: not launched yet
+std::map<int, Throw> g_throws;                                     // thrower id
+std::map<int, std::pair<const void*, double> > g_lastLaunch;        // owner id -> projectile, time
 unsigned int g_seed = 0x2545F491u;
 
 // AutoVoice.log beside the working directory (as AutoController.log): every setting read and
 // every occasion with what became of it.
+bool active() { return g_settings.enabled || !g_voices.empty() || !g_playerVoices.empty(); }
+
+// AutoVoice.log is written only once a mod declares an automatic voice or enables the bots'.
 void logLine(const char* format, ...)
 {
+    if (!active())
+        return;
     static std::FILE* file = 0;
     if (!file)
         file = std::fopen("AutoVoice.log", "w");
@@ -181,14 +188,6 @@ bool someoneHears(int team, const Vec3& position, world::IPlayer* target)
 }
 
 } // namespace
-
-void notePlayback(int senderId, bool senderIsAI, int messageId, int voiceId, int nearId,
-                  int radioId, bool enemyRadio, bool sealed, float distance)
-{
-    logLine("heard %s %d msg %d voice %d at %.0f m: near %d radio %d%s%s", senderIsAI ? "bot" : "player",
-            senderId, messageId, voiceId, distance, nearId, radioId, enemyRadio ? " enemy" : "",
-            sealed ? " sealed" : "");
-}
 
 void setEnabled(bool enabled)          { g_settings.enabled = enabled; logLine("autoVoiceEnabled %d", enabled ? 1 : 0); }
 void setBotCooldown(float seconds)     { g_settings.botCooldown = std::max(0.0f, seconds); }
@@ -390,7 +389,10 @@ bool remoteSay(world::IPlayer* human, const std::string& message, world::IPlayer
 
 void occasion(world::IPlayer* who, const std::string& message, world::IPlayer* target)
 {
-    if (!who)
+    if (!who || !active())
+        return;
+    const bool ai = who->getIsAIPlayer();
+    if (ai ? !handles(message) : g_playerVoices.find(message) == g_playerVoices.end())
         return;
     logLine("occasion %s %d %s", nameOf(who), who->getId(), message.c_str());
     if (who->getIsAIPlayer())
@@ -436,19 +438,38 @@ void teamDamage(world::IPlayer* victim, world::IPlayer* attacker, float total, f
 
 void grenadeThrown(world::IPlayer* thrower)
 {
-    if (thrower)
-        g_throws[thrower->getId()] = now();
+    if (!thrower || !active())
+        return;
+    const double time = now();
+    // The throw and the projectile's launch come in the same frame, in either order.
+    Throw entry = { time, 0 };
+    std::map<int, std::pair<const void*, double> >::const_iterator launch = g_lastLaunch.find(thrower->getId());
+    if (launch != g_lastLaunch.end() && time >= launch->second.second && time - launch->second.second < 0.25)
+        entry.projectile = launch->second.first;
+    g_throws[thrower->getId()] = entry;
 }
 
-void projectileContact(world::IPlayer* owner, const Vec3& position)
+void projectileLaunched(world::IPlayer* owner, const void* projectile)
+{
+    if (!owner || !projectile || !active())
+        return;
+    const double time = now();
+    g_lastLaunch[owner->getId()] = std::make_pair(projectile, time);
+    std::map<int, Throw>::iterator throwIt = g_throws.find(owner->getId());
+    if (throwIt != g_throws.end() && !throwIt->second.projectile
+        && time >= throwIt->second.time && time - throwIt->second.time < 1.0)
+        throwIt->second.projectile = projectile;
+}
+
+void projectileContact(world::IPlayer* owner, const void* projectile, const Vec3& position)
 {
     if (g_throws.empty() || !owner)
         return;
-    std::map<int, double>::iterator throwIt = g_throws.find(owner->getId());
-    if (throwIt == g_throws.end())
-        return;
+    std::map<int, Throw>::iterator throwIt = g_throws.find(owner->getId());
+    if (throwIt == g_throws.end() || throwIt->second.projectile != projectile)
+        return;                                                   // not the thrown grenade
     const double time = now();
-    const bool fresh = time >= throwIt->second && time - throwIt->second < 6.0;
+    const bool fresh = time >= throwIt->second.time && time - throwIt->second.time < 6.0;
     g_throws.erase(throwIt);                                      // first contact only
     if (!fresh)
         return;
@@ -491,7 +512,10 @@ void update()
 {
     const double time = now();
     // Bots that have just left the combat area, checked once a second.
-    if (handles("AUTO_MOODGP_leavingcombatarea") && (time - g_outsideChecked >= 1.0 || time < g_outsideChecked))
+    if (!g_settings.enabled)
+        return;
+    static const std::string kLeaving("AUTO_MOODGP_leavingcombatarea");
+    if (handles(kLeaving) && (time - g_outsideChecked >= 1.0 || time < g_outsideChecked))
     {
         g_outsideChecked = time;
         const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();

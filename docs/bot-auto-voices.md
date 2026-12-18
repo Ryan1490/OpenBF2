@@ -17,11 +17,24 @@ All commands belong in `AI/AIRadioMessages.ai`, beside `aiComm.addAIRadioMessage
 | `aiComm.autoVoiceZone <count> <radius> <seconds>` | At most `count` bot messages within `radius` metres in `seconds`. | `1 30 4` |
 | `aiComm.autoVoiceNoRepeat <radius> <seconds>` | The same message is not said again within `radius` metres for `seconds`. | `50 10` |
 | `aiComm.autoVoiceMaxPerSecond <count>` | Bot messages per second over the whole map. | `2` |
-| `aiComm.autoVoiceHumanPriority <seconds>` | After a human's radio message, bots within the zone radius keep quiet this long. | `3` |
+| `aiComm.autoVoiceHumanPriority <seconds>` | After a human's radio message (not his `AUTO_` callouts), bots within the zone radius keep quiet this long. | `3` |
+| `aiComm.autoVoiceHearing <metres>` | A bot speaks only if a human of either team is this close: the line is played as the bot's 3D voice. | `25` |
+| `aiComm.autoVoiceFriendlyFireDamage <percent>` | A bot says `friendlyfire` once one teammate has done this share of its hit points; `0` uses the score manager's team-damage limit. | `0` |
+| `aiComm.autoVoiceFriendlyFireRepeat <seconds>` | Pause between two `friendlyfire` of one victim for one attacker. | `10` |
+| `aiComm.autoVoiceSorryDelay <seconds>` | Delay before the attacking bot's `sorry`. | `1.5` |
+| `aiComm.autoVoiceGoodToGoDelay <seconds>` | Delay before a revived bot's `goodtogo`. | `2` |
+| `aiComm.autoVoiceGrenadeRadius <metres>` | Radius around a thrown grenade's first contact for `incominggrenade`. | `12` |
+
+The local player's own callouts for the same occasions go in `Sound/VoiceMessages_AutomaticallyTriggered.con`:
+
+| Command | Effect | Default |
+|---|---|---|
+| `gamelogic.messages.addAutoVoice <message> <chance> <cooldown>` | The human says `message` at its occasion (`friendlyfire`, `gotlock`, `incominggrenade`, `leavingcombatarea`). | none |
+| `gamelogic.messages.friendlyFireVoiceDamage <percent>` | The human's `friendlyfire` threshold, as above; above `0` the retail HUD line is replaced by this one, so the server must declare the voice too. | `0` |
 
 A message is dropped at the first guard that refuses it, in this order: the feature and the
 declaration, the message in the mod's voices, a living bot with a body, a living human who would
-hear it (a teammate within `aiComm.autoVoiceHearing` metres, default 25, an enemy within the same distance, or the human it is addressed to; `aiComm.autoVoiceGrenadeRadius` 12, `autoVoiceFriendlyFireRepeat` 10, `autoVoiceSorryDelay` 1.5, `autoVoiceGoodToGoDelay` 2. A grenade warns the nearest enemy, or team-mate when `sv.soldierSplashFriendlyFire` is above 0), human
+hear it (within `autoVoiceHearing`, or the human it is addressed to), human
 priority, chance, the bot's pause, the bot's and the team's pause for that message, the same
 message nearby, the zone and the map-wide rate. The human radio spam filter does not count these
 messages.
@@ -32,9 +45,17 @@ messages.
 |---|---|---|
 | a weapon's `Radio.failMessage` / `Radio.useMessage` | as for a human | `TCLocalTeam` |
 | `AUTO_MOODGP_friendlyfire` | a teammate hurts the bot | `TCPlayer` to a human attacker, else `TCLocalTeam` |
-| `PLAYER_CONFIRM_sorry` | the bot hurt a teammate, 1.5 s later | `TCLocalTeam` |
+| `PLAYER_CONFIRM_sorry` | the bot hurt a teammate, `autoVoiceSorryDelay` later | `TCLocalTeam` |
 | `AUTO_MOODGP_mandownscream` | the bot goes down | `TCLocalTeam` |
-| `AUTO_MOODGP_goodtogo` | the bot is revived, 2 s later | `TCLocalTeam` |
+| `AUTO_MOODGP_goodtogo` | the bot is revived, `autoVoiceGoodToGoDelay` later | `TCLocalTeam` |
+| `AUTO_MOODGP_reloading` | every reload, not only a dry trigger pull | `TCLocalTeam` |
+| `AUTO_MOODGP_gotlock` | a lock-on weapon locks | `TCLocalTeam` |
+| `AUTO_MOODGP_incominggrenade` | a frag grenade's first contact: the nearest soldier within `autoVoiceGrenadeRadius`, an enemy, or a teammate when `sv.soldierSplashFriendlyFire` is above 0 | `TCPlayer` to a human thrower's enemy, else `TCLocalTeam` |
+| `AUTO_MOODGP_leavingcombatarea` | the bot leaves the combat area | `TCLocalTeam` |
+
+Bots speak through `radioMessageFromPlayer`, as their own radio does, so the relay treats the bot
+as the sender. Once a voice is declared or the feature is on, `AutoVoice.log` (working directory)
+records each occasion and why a line was or was not said.
 
 An undeclared weapon message keeps the retail path. The game picks the voice (grunt, squad leader,
 commander) and the sample as it does for a human.
