@@ -26,6 +26,10 @@ struct RenderQueueEntry;
 void* effectManagerGetEffect(const std::string& path);
 void  effectManagerResetEffects();
 
+// [CHOSEN, not recovered] docs/loading.md. The technique of an effect that has only one, else null.
+// An effect from effectManagerGetEffect has a valid technique, so this one needs no validation.
+D3DXHANDLE effectOnlyTechnique(ID3DXEffect* effect);
+
 // Returns StateManager's current pixel shader for shader-model inspection.
 void* stateManagerCurrentPixelShader();
 

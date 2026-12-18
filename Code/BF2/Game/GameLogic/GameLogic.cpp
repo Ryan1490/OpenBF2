@@ -70,6 +70,7 @@
 #include "../../Core/EventManager.h"           // eventManager - postEvent(cat, id, void*, float)
 #include "../../Core/StringUtil.h"             // getLowerCase, compareIgnoreCase, formatString
 #include "../../Core/LoadStat.h"               // loadStat - beginLoadStats resets it
+#include "../../Core/LoadTimeline.h"           // [CHOSEN] LoadTime.log
 #include "../SingletonServer.h"                // m_iNametagManager - the CEPostLoad arm
 #include "../../IO/Network/NetworkManager.h"   // getObject / regressNetworkableIds
 #include "../../IO/Network/NetworkableInfo.h"  // unload -> deleteAllInfos
@@ -391,6 +392,7 @@ void GameLogic::beginLoadStats(const std::string& levelPath)
     stat->m_unknown1C = now;                               // +0x1C - the load start time
 
 #if !DEDICATED
+    loadtimeline::begin(levelPath);
     // BF2.exe 0x4EC051-0x4EC08C publishes the loading state before the menu events
     // below can construct endOfRound.swf. The SwiffHost lookup and result are both unguarded in
     // retail. Without this write the movie sees getIsLoading()==false on its first frame and skips
@@ -2545,6 +2547,9 @@ int GameLogic::getTeamFromName(const std::string& name)
 void GameLogic::endLoadStats()
 {
     loadStat->unregisterLoadCallback();
+#if !DEDICATED
+    loadtimeline::end();
+#endif
     eventManager->postEvent(ECHud, 8, 0, 0.0f);                         // +0x14
 }
 

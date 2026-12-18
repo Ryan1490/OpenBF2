@@ -748,6 +748,28 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Game/Main/Game.cpp`
 
+### Compiled effects follow the shaders and the video settings in use
+
+- **Retail:** The renderer keeps compiled effects in
+  `@HOME@/mods/bf2/cache/<adapter GUID>_3153_<filter quality>/<effect>.cfx` (`RendDX9.dll`
+  `0x10034F60`, path from `0x10035054`), one directory for every mod but Special Forces. It uses a
+  cached effect when the file is newer than the effect's source. The generated effects (`RaShader…`)
+  have no source file, and a file in an archive has no date, so nearly every cached effect is used
+  whatever it was compiled from:
+  - a mod with its own shaders gets effects compiled from another mod's, and the other way round;
+  - an updated shader archive has no effect until the player deletes the cache;
+  - a change of the lighting quality or the antialiasing, which the effects are compiled for, keeps
+    the old ones.
+- **OpenBF2:** The cache is in `@HOME@/mods/<mod>/cache/OpenBF2_<key>/`, with a key over the adapter,
+  the compiler flags, the generated defines (filter quality, lighting, antialiasing) and a version
+  number for the code that generates and compiles effects. A cached effect starts with a hash of its
+  source, of everything the source includes, and of its bytecode. One that does not match is compiled
+  again, and so is one that D3DX refuses. Nothing is cached while debug defines are set. Retail's
+  directory is neither read nor changed, so both clients can be used in turn.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/RendDX9/Ra/EffectSources.h`, `Code/BF2/RendDX9/Ra/EffectManager.cpp`,
+  `Code/Tests/effect_sources.cpp`
+
 ## Server
 
 ### AI radio messages consume one allowance
