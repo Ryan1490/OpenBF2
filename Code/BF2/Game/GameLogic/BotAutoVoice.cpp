@@ -89,7 +89,7 @@ std::map<std::pair<int, int>, double> g_teamDamageSaid;            // (victim, a
 std::map<int, bool> g_botOutside;
 double g_outsideChecked = 0.0;
 // A frag-grenade throw: its time, then the projectile bound to it, its launch time and warning radius.
-struct Throw { double time; const void* projectile; double launched; float radius; };
+struct Throw { double time; const void* projectile; double launched; float radius; int moves; float closest; };
 std::map<int, Throw> g_throws;                                     // thrower id
 unsigned int g_seed = 0x2545F491u;
 
@@ -462,7 +462,7 @@ void grenadeThrown(world::IPlayer* thrower)
     if (!thrower || !active())
         return;
     const double time = now();
-    Throw entry = { time, 0, 0.0, 0.0f };
+    Throw entry = { time, 0, 0.0, 0.0f, 0, 1.0e9f };
     g_throws[thrower->getId()] = entry;
     logLine("grenade of %d thrown", thrower->getId());
 }
@@ -499,6 +499,8 @@ void projectileGone(const void* projectile)
     for (std::map<int, Throw>::iterator it = g_throws.begin(); it != g_throws.end(); ++it)
         if (it->second.projectile == projectile)
         {
+            logLine("grenade of %d gone %.2f s after launch: %d moves, closest soldier %.1f m", it->first,
+                    now() - it->second.launched, it->second.moves, it->second.closest);
             g_throws.erase(it);
             return;
         }
@@ -515,9 +517,12 @@ void projectileMoved(world::IPlayer* owner, const void* projectile, const Vec3& 
     const double time = now();
     if (time < throwIt->second.time || time - throwIt->second.time >= kGrenadeWatch)
     {
+        logLine("grenade of %d watch over: %d moves, closest soldier %.1f m", owner->getId(),
+                throwIt->second.moves, throwIt->second.closest);
         g_throws.erase(throwIt);
         return;
     }
+    ++throwIt->second.moves;
     // Still rising, fast: it is flying over the heads near the thrower, not coming at them.
     if (time - throwIt->second.launched < kGrenadeArming || (verticalSpeed >= 0.0f && speed >= 5.0f))
         return;
@@ -535,6 +540,8 @@ void projectileMoved(world::IPlayer* owner, const void* projectile, const Vec3& 
         if ((*it)->getTeam() == owner->getTeam() && !friendlyHurts)
             continue;
         const float away = distance(at, position);
+        if (away < throwIt->second.closest)
+            throwIt->second.closest = away;
         if (away <= best)
         {
             best = away;
