@@ -29,6 +29,12 @@ Two queries whose answers nothing needs are left out:
   The heuristic pins the process to one core and sleeps for a second. `VideoSettings` still runs it
   where the result is used.
 
+## Compiled effects
+
+Compiled effects are cached per mod, and follow the shader files and the video settings:
+[Compiled effects follow the shaders and the video settings in use](retail-fixes.md#compiled-effects-follow-the-shaders-and-the-video-settings-in-use).
+The first load with another combination compiles the effects it needs once.
+
 ## LoadTime.log
 
 The client appends one entry per level load to `LoadTime.log` in its working directory:
@@ -47,4 +53,4 @@ The client appends one entry per level load to `LoadTime.log` in its working dir
 
 ## Checks
 
-`bf2_loading_repaint_check` needs no game file.
+`bf2_loading_repaint_check` and `bf2_effect_sources_check` need no game file.
