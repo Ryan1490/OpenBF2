@@ -21,6 +21,7 @@
 #include "../IGameLogic.h"
 #include "../Objects/IObject.h"
 #include "../Objects/IPlayer.h"
+#include "../GameServer/ServerSettings.h"
 #include "../../Core/System.h"
 #include "../../Scene/Object/PlayerManager.h"
 
@@ -66,6 +67,10 @@ struct Settings
     float maxPerSecond = 2.0f;
     float humanPriority = 3.0f;
     float hearing = 25.0f;              // a team-mate this close hears a callout
+    float grenadeRadius = 12.0f;        // a soldier this close to a grenade's first contact
+    float friendlyFireRepeat = 10.0f;   // per (victim, attacker)
+    float sorryDelay = 1.5f;
+    float goodToGoDelay = 2.0f;
 };
 
 Settings g_settings;
@@ -189,6 +194,11 @@ void setEnabled(bool enabled)          { g_settings.enabled = enabled; logLine("
 void setBotCooldown(float seconds)     { g_settings.botCooldown = std::max(0.0f, seconds); }
 void setMaxPerSecond(float count)      { g_settings.maxPerSecond = std::max(0.0f, count); }
 void setHearing(float metres)          { g_settings.hearing = std::max(0.0f, metres); logLine("autoVoiceHearing %.0f", g_settings.hearing); }
+void setGrenadeRadius(float metres)    { g_settings.grenadeRadius = std::max(0.0f, metres); logLine("autoVoiceGrenadeRadius %.0f", g_settings.grenadeRadius); }
+void setFriendlyFireRepeat(float s)    { g_settings.friendlyFireRepeat = std::max(0.0f, s); }
+void setSorryDelay(float seconds)      { g_settings.sorryDelay = std::max(0.0f, seconds); }
+void setGoodToGoDelay(float seconds)   { g_settings.goodToGoDelay = std::max(0.0f, seconds); }
+float goodToGoDelay()                  { return g_settings.goodToGoDelay; }
 void setHumanPriority(float seconds)   { g_settings.humanPriority = std::max(0.0f, seconds); }
 
 void setZone(int count, float radius, float seconds)
@@ -410,7 +420,7 @@ void teamDamage(world::IPlayer* victim, world::IPlayer* attacker, float total, f
     const double time = now();
     const std::pair<int, int> pair(victim->getId(), attacker->getId());
     std::map<std::pair<int, int>, double>::const_iterator last = g_teamDamageSaid.find(pair);
-    if (last != g_teamDamageSaid.end() && time >= last->second && time - last->second < 10.0)
+    if (last != g_teamDamageSaid.end() && time >= last->second && time - last->second < g_settings.friendlyFireRepeat)
         return;
     g_teamDamageSaid[pair] = time;
 
@@ -421,7 +431,7 @@ void teamDamage(world::IPlayer* victim, world::IPlayer* attacker, float total, f
     else
         remoteSay(victim, kFriendlyFire, attacker->getIsAIPlayer() ? 0 : attacker);
     if (attacker->getIsAIPlayer())
-        sayLater(attacker, "PLAYER_CONFIRM_sorry", 1.5f);
+        sayLater(attacker, "PLAYER_CONFIRM_sorry", g_settings.sorryDelay);
 }
 
 void grenadeThrown(world::IPlayer* thrower)
@@ -443,13 +453,17 @@ void projectileContact(world::IPlayer* owner, const Vec3& position)
     if (!fresh)
         return;
     static const std::string kIncoming("AUTO_MOODGP_incominggrenade");
+    // A team-mate warns of a friendly grenade only when it can hurt him (sv.soldierSplashFriendlyFire).
+    const bool friendlyHurts = serverSettings && serverSettings->m_soldierSplashFriendlyFire > 0;
     world::IPlayer* nearest = 0;
-    float best = 12.0f;
+    float best = g_settings.grenadeRadius;
     const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
     for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
     {
         Vec3 at;
-        if (!*it || (*it)->getTeam() == owner->getTeam() || !bodyPosition(*it, at))
+        if (!*it || *it == owner || !bodyPosition(*it, at))
+            continue;
+        if ((*it)->getTeam() == owner->getTeam() && !friendlyHurts)
             continue;
         const float away = distance(at, position);
         if (away <= best)
@@ -458,14 +472,15 @@ void projectileContact(world::IPlayer* owner, const Vec3& position)
             nearest = *it;
         }
     }
-    logLine("grenade of %d landed, nearest enemy %s %d at %.1f m", owner->getId(), nameOf(nearest),
+    logLine("grenade of %d landed, nearest soldier %s %d at %.1f m", owner->getId(), nameOf(nearest),
             nearest ? nearest->getId() : -1, nearest ? best : 0.0f);
     if (!nearest)
         return;
     // The relay gives TCLocalTeam to enemies within 15 m only: a bot answering a human's
     // grenade speaks to him (TCPlayer), its own team still hears the bot's other callouts.
     if (nearest->getIsAIPlayer())
-        say(nearest, kIncoming, owner->getIsAIPlayer() ? 0 : owner);
+        say(nearest, kIncoming,
+            owner->getIsAIPlayer() || nearest->getTeam() == owner->getTeam() ? 0 : owner);
     else if (nearest == world::playerManager->getLocalHumanPlayer())
         playerSay(nearest, kIncoming, 0);
     else

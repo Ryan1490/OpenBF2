@@ -21,7 +21,7 @@ All commands belong in `AI/AIRadioMessages.ai`, beside `aiComm.addAIRadioMessage
 
 A message is dropped at the first guard that refuses it, in this order: the feature and the
 declaration, the message in the mod's voices, a living bot with a body, a living human who would
-hear it (a teammate within `aiComm.autoVoiceHearing` metres, default 25, an enemy within the same distance, or the human it is addressed to), human
+hear it (a teammate within `aiComm.autoVoiceHearing` metres, default 25, an enemy within the same distance, or the human it is addressed to; `aiComm.autoVoiceGrenadeRadius` 12, `autoVoiceFriendlyFireRepeat` 10, `autoVoiceSorryDelay` 1.5, `autoVoiceGoodToGoDelay` 2. A grenade warns the nearest enemy, or team-mate when `sv.soldierSplashFriendlyFire` is above 0), human
 priority, chance, the bot's pause, the bot's and the team's pause for that message, the same
 message nearby, the zone and the map-wide rate. The human radio spam filter does not count these
 messages.

@@ -773,6 +773,20 @@ BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(autoVoiceMaxPerSecond, consoleAutoVoiceMaxPer
     kKitTemplateConsoleTag)
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(autoVoiceHumanPriority, consoleAutoVoiceHumanPriority, true, float,
     kKitTemplateConsoleTag)
+namespace {
+void consoleAutoVoiceGrenadeRadius(float m)    { botAutoVoice::setGrenadeRadius(m); }
+void consoleAutoVoiceFriendlyFireRepeat(float s) { botAutoVoice::setFriendlyFireRepeat(s); }
+void consoleAutoVoiceSorryDelay(float s)       { botAutoVoice::setSorryDelay(s); }
+void consoleAutoVoiceGoodToGoDelay(float s)    { botAutoVoice::setGoodToGoDelay(s); }
+}
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(autoVoiceGrenadeRadius, consoleAutoVoiceGrenadeRadius, true, float,
+    kKitTemplateConsoleTag)
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(autoVoiceFriendlyFireRepeat, consoleAutoVoiceFriendlyFireRepeat, true, float,
+    kKitTemplateConsoleTag)
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(autoVoiceSorryDelay, consoleAutoVoiceSorryDelay, true, float,
+    kKitTemplateConsoleTag)
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(autoVoiceGoodToGoDelay, consoleAutoVoiceGoodToGoDelay, true, float,
+    kKitTemplateConsoleTag)
 namespace { void consoleAutoVoiceHearing(float m) { botAutoVoice::setHearing(m); } }
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(autoVoiceHearing, consoleAutoVoiceHearing, true, float,
     kKitTemplateConsoleTag)

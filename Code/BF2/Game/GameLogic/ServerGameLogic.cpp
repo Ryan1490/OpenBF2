@@ -4157,7 +4157,7 @@ bool ServerGameLogic::resurrect(world::IProjectileObject* projectile, world::IOb
 
         // [CHOSEN, not recovered] A revived bot says it is good to go (docs/bot-auto-voices.md).
         if (occupant)
-            botAutoVoice::sayLater(occupant, "AUTO_MOODGP_goodtogo", 2.0f);
+            botAutoVoice::sayLater(occupant, "AUTO_MOODGP_goodtogo", botAutoVoice::goodToGoDelay());
 
         if (player->getIsAIPlayer())
         {

@@ -24,6 +24,11 @@ void setZone(int count, float radius, float seconds);    // aiComm.autoVoiceZone
 void setNoRepeat(float radius, float seconds);           // aiComm.autoVoiceNoRepeat, default 50 10
 void setMaxPerSecond(float count);                       // aiComm.autoVoiceMaxPerSecond, default 2
 void setHearing(float metres);                            // aiComm.autoVoiceHearing, default 25
+void setGrenadeRadius(float metres);                      // aiComm.autoVoiceGrenadeRadius, default 12
+void setFriendlyFireRepeat(float seconds);                 // aiComm.autoVoiceFriendlyFireRepeat, default 10
+void setSorryDelay(float seconds);                         // aiComm.autoVoiceSorryDelay, default 1.5
+void setGoodToGoDelay(float seconds);                      // aiComm.autoVoiceGoodToGoDelay, default 2
+float goodToGoDelay();
 void setHumanPriority(float seconds);                    // aiComm.autoVoiceHumanPriority, default 3
 // aiComm.addAIAutoVoice <message> <chance 0-100> <bot cooldown s> <team cooldown s>. Only a
 // message declared here is ever said by a bot.
@@ -72,7 +77,8 @@ void grenadeThrown(world::IPlayer* thrower);
 void notePlayback(int senderId, bool senderIsAI, int messageId, int voiceId, int nearId,
                   int radioId, bool enemyRadio, bool sealed, float distance);
 // A projectile of `owner` touched something at `position`: if it is his grenade's first contact,
-// the nearest enemy within 12 m may say AUTO_MOODGP_incominggrenade. Server only.
+// the nearest soldier within autoVoiceGrenadeRadius (an enemy, or a team-mate when
+// sv.soldierSplashFriendlyFire is on) may say AUTO_MOODGP_incominggrenade. Server only.
 void projectileContact(world::IPlayer* owner, const Vec3& position);
 
 } // namespace botAutoVoice
