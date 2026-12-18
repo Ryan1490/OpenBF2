@@ -43,4 +43,4 @@ states on clients. `OpenBF2Channel` carries the messages.
 - [x] **5. Critical hits.** Impact scope in both collision paths and the explosion queue; weapon refusal
   in `GenericFireArm`; part repair through `heal`.
 - [x] **6. Bots.** `WeaponObject::getAmmo`, partial mobility, Linux bridge.
-- [ ] **7. Proof.** Tests, client and dedicated builds, syntax list, documentation.
+- [x] **7. Proof.** Tests, client and dedicated builds, syntax list, documentation.

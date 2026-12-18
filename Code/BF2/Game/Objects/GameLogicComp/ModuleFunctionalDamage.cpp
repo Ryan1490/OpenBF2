@@ -11,7 +11,7 @@
 #include "../../../Sound/SoundObjectTemplate.h"
 #include "../../Main/Game.h"                              // isDedicated
 #include "ArmorGLCompTemplate.h"
-#include "FunctionalDamage.h"
+#include "FunctionalLog.h"
 #include <cmath>
 #include <sstream>
 #include <string>
@@ -33,8 +33,10 @@ const functional::Profile& damageSettings() {
 }
 void refused(const char* command,const std::string& why) {
     IObjectTemplate* const active=objectTemplateManager?objectTemplateManager->getActiveObjectTemplate():0;
-    reportContentError("Game/Objects/GameLogicComp/ModuleFunctionalDamage.cpp",__LINE__,
-        "ObjectTemplate.armor."+std::string(command)+" ignored for "+(active?active->getName():std::string("no template"))+": "+why);
+    const std::string text="ObjectTemplate.armor."+std::string(command)+" ignored for "+
+        (active?active->getName():std::string("no template"))+": "+why;
+    reportContentError("Game/Objects/GameLogicComp/ModuleFunctionalDamage.cpp",__LINE__,text);
+    if (functional::refusals().size()<100) functional::refusals().push_back(text);
 }
 bool accept(bool valid,const char* command,float value) {
     if (!valid) { std::ostringstream text;text << "value " << value << " out of range";refused(command,text.str()); }

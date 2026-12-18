@@ -328,7 +328,7 @@ void struck(IObject* owner,float loss) {
     const Profile& p=*r.profile;
     IObject* const object=strike->m_struck;
     auto* const materials=static_cast<MaterialManager*>(materialManager);
-    if (p.log && loss>0) {
+    if (p.log && loss>=.5f) {                         // rifle bullets would flood it
         std::string text="hit -"+std::to_string(int(loss+.5f));
         if (!object) text+=", explosion";
         else if (object->getTemplate()) text+=", object "+object->getTemplate()->getName();
