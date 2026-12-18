@@ -20,6 +20,8 @@ enum Feature
     FeatureMapTargets,     // orders on an object: map pick, the goal follows it, destroy and repair it
     FeatureAITargets,      // the AI commander orders destroy and repair on objects
     FeatureSquadOrders,    // board, drop, wait, regroup inside a squad
+    FeatureObjectTargets,  // a destroy or repair order without an object takes the nearest one: empty
+                           // vehicles and commander assets included; bots fire at it even empty
     FeatureTransport,
     FeatureFireSupport,
     FeatureLogistics,
@@ -30,7 +32,7 @@ enum Feature
 inline const char* featureName(int feature)
 {
     static const char* const names[FeatureCount] = {"DefendHold", "LostOrders", "OrderKits", "MapTargets", "AITargets",
-                                                     "SquadOrders", "Transport", "FireSupport", "Logistics", "Requests"};
+                                                     "SquadOrders", "ObjectTargets", "Transport", "FireSupport", "Logistics", "Requests"};
     return feature >= 0 && feature < FeatureCount ? names[feature] : "?";
 }
 
@@ -215,6 +217,21 @@ inline RepairSpot repairSpot(float targetX, float targetZ, float botX, float bot
 
 // ---- Squad orders (step 2 of the commander plan, AixSquadOrders.h): board a vehicle, ride to a drop
 // point, get out, wait, regroup; the squad's previous order comes back after.
+// ---- The object an order without one lands on (FeatureObjectTargets).
+const float kSnapDistance = 30.0f;   // the commander's click on the map is not precise
+
+// Candidate's distance to the order's point, or -1 when it cannot take the order: destroy wants
+// anything not of the squad's side and not a wreck (side 0: an empty vehicle or a neutral asset);
+// repair wants the squad's side or side 0, damaged and not a wreck.
+inline float snapCandidate(bool destroy, int squadSide, int objectSide, float healthFraction, float distance)
+{
+    if (distance > kSnapDistance || healthFraction <= 0.0f)
+        return -1.0f;
+    if (destroy)
+        return objectSide != squadSide ? distance : -1.0f;
+    return (objectSide == squadSide || objectSide == 0) && healthFraction < 0.99f ? distance : -1.0f;
+}
+
 enum SquadOrderKind
 {
     SquadOrderNone,

@@ -163,6 +163,37 @@ inline unsigned int targetInformation(world::IObject* object, int side)
     return informationManager->getInformation(handle) ? handle : 0;
 }
 
+// A destroy or repair order without an object: the side's information about the nearest object it
+// can take within kSnapDistance of the point (snapCandidate), soldiers and seats excepted; 0: none.
+inline unsigned int nearestOrderObject(int side, OrderAction action, const Vec3& point)
+{
+    if (!featureOn(FeatureObjectTargets) || (action != ActionDestroy && action != ActionRepair))
+        return 0;
+    std::vector<unsigned int> handles;
+    static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)
+        ->getAllInformation(handles, side, true, 0, 0);
+    unsigned int best = 0;
+    float bestDistance = 1.0e9f;
+    for (unsigned int i = 0; i < handles.size(); ++i)
+    {
+        Information* const info = informationManager->getInformation(handles[i]);
+        if (!info || !info->isPrimary() || info->isOfType(ITSoldier) || !info->getAIObject())
+            continue;
+        IPIPhysical* const physical = info->getPhysical();
+        if (!physical)
+            continue;
+        const float distance = snapCandidate(action == ActionDestroy, side, info->getSide(),
+                                             healthFraction(physical->getHealth(), physical->getMaxHealth()),
+                                             distanceXZ(info->getPosition(), point));
+        if (distance >= 0.0f && distance < bestDistance)
+        {
+            bestDistance = distance;
+            best = handles[i];
+        }
+    }
+    return best;
+}
+
 // A squad's order arrived (retail path or ours) with `object` (0: none). Advanced: an order on an object
 // records it and sends the squad to the object; any other order from the commander or a human
 // leader drops the last one. A bot leader echoing the order to its squad changes nothing.
@@ -179,6 +210,8 @@ inline bool noteOrderTarget(SquadCoordinator* squad, int side, OrderAction actio
     const unsigned int previous = state.targetInfo;
     const OrderAction previousAction = state.targetAction;
     state.targetInfo = targetInformation(object, side);
+    if (!state.targetInfo && !object)
+        state.targetInfo = nearestOrderObject(side, action, position);
     if (!state.targetInfo)
         return false;
     Information* const known = informationManager->getInformation(state.targetInfo);
