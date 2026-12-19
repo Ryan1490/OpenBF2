@@ -20,7 +20,8 @@ const char* const kPointerConsoleTag = "openbf2.pointer.console";
 // Access 1, so the typed in-game console can use them.
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 
-// openbf2.hud.pointer.perFrame 0/1: move the HUD pointer every frame (1) or once per tick (0, retail).
+// openbf2.hud.pointer.perFrame 0/1: move the HUD pointer every frame (1) or once per tick (0, retail,
+// the default). speed and screenPixels apply while it is 1.
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.pointer.perFrame", bool, true, hud_pointer::settings().perFrame,
                               hud_pointer::setPerFrame, kPointerConsoleTag)
 // openbf2.hud.pointer.speed <factor>: pointer travel per mouse count.

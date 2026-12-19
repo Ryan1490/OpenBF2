@@ -16,6 +16,7 @@
 #include "../IO/Input/Input.h"
 #include "../IO/Input/MouseFrameCounts.h"      // [CHOSEN, not recovered]
 #include "HudPointerSettings.h"
+#include <chrono>
 namespace dice { namespace hfe { namespace io { extern IBase* inputDeviceManager; extern IBase* controlMapManager; } } }
 namespace dice { namespace hfe { namespace hud {
 namespace {
@@ -166,6 +167,18 @@ bool frameOwnsPointer()
 {
     return hud_pointer::settings().perFrame && io::mouseframe::hasSource() && !absolutePointerDevice();
 }
+
+// [CHOSEN, not recovered] The tick input does not say which device moved the look axes. It is taken
+// to be the mouse while mouse counts wait for this frame or arrived shortly before. Otherwise it is
+// another mapping (game controller, keys), which the tick keeps applying.
+std::chrono::steady_clock::time_point lastMouseCounts;
+
+bool tickMovementIsMouse()
+{
+    const io::mouseframe::State& frame = io::mouseframe::state();
+    return frame.x != 0 || frame.y != 0
+        || std::chrono::steady_clock::now() - lastMouseCounts < std::chrono::milliseconds(250);
+}
 }
 
 // BF2.exe 0x00752B00
@@ -177,8 +190,9 @@ void BF2HudManager::handleGameInput(float /*delta*/, io::GameInput& input)
     if (!m_field258) return;
     float y = (input.mappingFlags & 0x200000u) ? input.inputs[21] : 0.0f;
     float x = (input.mappingFlags & 0x100000u) ? input.inputs[20] : 0.0f;
-    // [CHOSEN, not recovered] The tick still clamps and publishes the pointer, without moving it.
-    if (frameOwnsPointer()) {
+    // [CHOSEN, not recovered] The tick still clamps and publishes the pointer, without applying the
+    // mouse a second time.
+    if (frameOwnsPointer() && tickMovementIsMouse()) {
         x = 0.0f;
         y = 0.0f;
     }
@@ -193,6 +207,8 @@ void BF2HudManager::movePointerForFrame(bool inputOpen)
 {
     long countX = 0, countY = 0;
     io::mouseframe::take(countX, countY);          // always taken, so nothing piles up while closed
+    if (countX != 0 || countY != 0)
+        lastMouseCounts = std::chrono::steady_clock::now();
     if (!inputOpen || !ref2System || !m_field258 || !frameOwnsPointer()) return;
     if (countX == 0 && countY == 0) return;
     io::IControlMapManager* const maps = static_cast<io::IControlMapManager*>(io::controlMapManager);
@@ -216,6 +232,8 @@ void BF2HudManager::movePointerForFrame(bool inputOpen)
     if (game->getInvertMouse()) y = -y;
     if (!game->axisExists(io::GIMouseLookX)) x = 0.0f;
     if (!game->axisExists(io::GIMouseLookY)) y = 0.0f;
+    x *= hud_pointer::settings().speed;            // openbf2.hud.pointer.speed
+    y *= hud_pointer::settings().speed;
     movePointer(x, y);
 }
 
@@ -243,11 +261,6 @@ void BF2HudManager::movePointer(float x, float y)
     }
     float* position = ref2System->getPointerPosition();
     const bool absolute = absolutePointerDevice();
-    if (!absolute) {
-        // [CHOSEN, not recovered] openbf2.hud.pointer.speed; 1.0 leaves the values unchanged.
-        x *= hud_pointer::settings().speed;
-        y *= hud_pointer::settings().speed;
-    }
     moveInputPointer(position, x, y, sensitivity, absolute, bounds.width, bounds.height);
     clampInputCoordinate(position[0], bounds.x, bounds.width);
     clampInputCoordinate(position[1], bounds.y, bounds.height);
