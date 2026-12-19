@@ -1668,6 +1668,16 @@ RaShader* findOrCreateShader(RaShaderTable* table, const std::string& name, bool
 }
 
 
+// The effect names are those of RaShader::loadEffect.
+void announceShaders(const std::vector<std::string>& names)
+{
+    std::vector<std::string> effects;
+    for (std::size_t i = 0; i < names.size(); ++i)
+        effects.push_back("shaders/rashader" + getLowerCase(names[i]) + ".fx");
+    effectManagerAnnounceEffects(effects);
+}
+
+
 // sub_10041F20, the outer entry.
 
 RaShader* getShader(RaShaderTable* table, const std::string& name, bool skipFileCheck)

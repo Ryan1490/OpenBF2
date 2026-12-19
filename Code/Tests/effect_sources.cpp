@@ -85,6 +85,19 @@ int main()
     check(hashOf(sources, "shaders/one.fx") != one, "and is seen afterwards");
     check(sources.exists("shaders/one.fx") && !sources.exists("shaders/none.fx"), "exists");
 
+    {
+        reads = 0;
+        EffectFiles read;
+        read["shaders/types.fx"] = "read before";
+        std::vector<std::string> roots(1, "Shaders/One.fx");
+        roots.push_back("shaders/none.fx");
+        sources.read(roots, read);
+        check(read.size() == 3 && read["shaders/one.fx"] == files["shaders/one.fx"]
+              && read["shaders/common.fx"] == files["shaders/common.fx"],
+              "the text of a file and of all it includes, without the missing one");
+        check(read["shaders/types.fx"] == "read before" && reads == 3, "what was read is not read again");
+    }
+
     check(sourceHash("a", 1) == 0xAF63DC4C8601EC8Cull, "the published FNV-1a value for \"a\"");
 
     std::printf("%u checks, %u failures\n", checks, failures);

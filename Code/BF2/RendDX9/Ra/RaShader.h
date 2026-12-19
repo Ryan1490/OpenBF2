@@ -24,6 +24,7 @@ struct RenderQueueEntry;
 
 // Returns a cached/compiled D3DX effect for the normalized path, or null.
 void* effectManagerGetEffect(const std::string& path);
+void effectManagerAnnounceEffects(const std::vector<std::string>& names);
 void  effectManagerResetEffects();
 
 // [CHOSEN, not recovered] docs/loading.md. The technique of an effect that has only one, else null.
@@ -202,6 +203,10 @@ struct RaShaderTable
 
 // sub_10041F20, the outer entry every Ra technique lookup goes through.
 RaShader* getShader(RaShaderTable* table, const std::string& name, bool skipFileCheck);
+
+// [CHOSEN, not recovered] docs/loading.md. Names the shaders that getShader is about to be asked for, in
+// that order, so that effects missing from the cache are compiled on several threads. An empty list ends it.
+void announceShaders(const std::vector<std::string>& names);
 
 // sub_10041C70, find-or-create.  `skipFileCheck` true means "build it even if
 // shaders/rashader<name>.fx is not on disk".

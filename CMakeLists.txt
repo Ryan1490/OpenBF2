@@ -3022,9 +3022,11 @@ if(BUILD_TESTING)
 endif()
 
 # [TEMP] [CHOSEN, not recovered] Level loading (docs/loading.md): the loading screen's pace, the key of
-# a compiled effect, the archive read-ahead, and ZipArchive with and without it. No game file is read.
+# a compiled effect, effects compiled on other threads, the archive read-ahead, and ZipArchive with and
+# without it. No game file is read.
 add_executable(bf2_loading_repaint_check EXCLUDE_FROM_ALL Code/Tests/loading_repaint.cpp)
 add_executable(bf2_effect_sources_check EXCLUDE_FROM_ALL Code/Tests/effect_sources.cpp)
+add_executable(bf2_effect_compile_ahead_check EXCLUDE_FROM_ALL Code/Tests/effect_compile_ahead.cpp)
 add_library(bf2_test_minizip_writer OBJECT EXCLUDE_FROM_ALL
     "${BF2_EXTERNAL_ROOT}/zlib-1.2.3/contrib/minizip/zip.c")
 bf2_set_image(bf2_test_minizip_writer 0)
@@ -3045,6 +3047,7 @@ add_executable(bf2_zip_archive_read_ahead_check EXCLUDE_FROM_ALL
     "${BF2_ROOT}/Core/StringUtil.cpp")
 if(NOT WIN32)
     find_package(Threads REQUIRED)
+    target_link_libraries(bf2_effect_compile_ahead_check PRIVATE Threads::Threads)
 endif()
 foreach(bf2_check bf2_archive_read_ahead_check bf2_zip_archive_read_ahead_check)
     target_include_directories(${bf2_check} PRIVATE
@@ -3054,7 +3057,7 @@ foreach(bf2_check bf2_archive_read_ahead_check bf2_zip_archive_read_ahead_check)
         target_link_libraries(${bf2_check} PRIVATE Threads::Threads)
     endif()
 endforeach()
-foreach(bf2_check bf2_loading_repaint_check bf2_effect_sources_check
+foreach(bf2_check bf2_loading_repaint_check bf2_effect_sources_check bf2_effect_compile_ahead_check
         bf2_archive_read_ahead_check bf2_zip_archive_read_ahead_check)
     bf2_configure_cpp_target(${bf2_check})
     bf2_set_platform_compat(${bf2_check})

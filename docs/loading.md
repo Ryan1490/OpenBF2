@@ -78,6 +78,37 @@ that way, and the first draw of an effect still finds its shaders built.
 An effect that is first needed while playing is not validated; its first draw builds its shaders, in the
 frame where retail would have validated it. Effects with several techniques are searched as in retail.
 
+### Compiling on several threads
+
+On Windows, the effects of the meshes that are not in the cache are compiled on several threads. A level
+needs about a thousand of them after the first start or a change of the video settings.
+`staticMeshBuildTechniqueMasks` names the shaders of a mesh type (`Ra::announceShaders`) before it asks
+for them one by one. From the first missing one on, `Ra/EffectCompileAhead.h` compiles the missing ones
+in that order, while the main thread creates and validates the finished ones.
+
+- **Same bytecode.** The workers make the same D3DX calls as `compileEffect`, with the same macros,
+  flags and sources, and try the shader models in the same order. The main thread still tries an effect
+  on the adapter before it is cached, and takes the next shader model when there is no valid technique.
+  It compiles an effect itself, as before, when a worker had no clear answer (a lack of memory, a
+  missing file).
+- **A compiler for each thread.** D3DX compiles under one lock for each loaded library, so threads that
+  share `d3dx9_24.dll` take turns. Each worker loads a copy of the file from the temporary folder and
+  deletes it at the end (`Ra/EffectCompilerCopy.h`). Copies that stay because the game was ended while
+  it compiled are deleted by the next batch. A game that runs as administrator makes no copies, because
+  the user's other programs can write to that folder; it compiles on the main thread.
+- **Threads.** The processor's threads less one, at most 15, or four in a 32-bit build. Each takes about
+  10 MB.
+- **Device resets.** A result is used only under the key it was compiled for, which covers the settings
+  and the sources. A batch outlives a reset that changes neither, such as minimizing the game.
+
+`RendDX9Rebuilt.log` has one line for each batch:
+
+```text
+EffectManager: 769 effects compiled ahead by 15 compilers; 746 ready, 23 waited for (2.85 s), 0 left
+```
+
+`left` counts the effects that no worker had started when the main thread had to compile them.
+
 ## LoadTime.log
 
 The client appends one entry per level load to `LoadTime.log` in its working directory:
@@ -99,6 +130,7 @@ The client appends one entry per level load to `LoadTime.log` in its working dir
 
 ## Checks
 
-`bf2_loading_repaint_check`, `bf2_effect_sources_check`, `bf2_archive_read_ahead_check` and
-`bf2_zip_archive_read_ahead_check` need no game file. `bf2_archive_read_ahead_check <archive>...`
-compares every entry of the given archives with a plain read and prints the time of both.
+`bf2_loading_repaint_check`, `bf2_effect_sources_check`, `bf2_effect_compile_ahead_check`,
+`bf2_archive_read_ahead_check` and `bf2_zip_archive_read_ahead_check` need no game file.
+`bf2_archive_read_ahead_check <archive>...` compares every entry of the given archives with a plain read
+and prints the time of both.
