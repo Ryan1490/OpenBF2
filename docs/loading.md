@@ -121,7 +121,7 @@ The client appends one entry per level load to `LoadTime.log` in its working dir
 ```
 
 - The first line has the level and the whole time, or `interrupted` for a load that was abandoned; that
-  entry is written when the next load starts.
+  entry is written when the next load starts or the game closes.
 - The second line has the parts of the load in order, in seconds. The names are those of the progress
   events (`ECCore` 4 and `ECHud` 7): `Objects` runs the object scripts, `Geometries` loads the meshes
   and creates their effects, `Effects` validates them, and `-` has no name of its own.

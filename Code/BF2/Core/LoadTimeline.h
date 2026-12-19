@@ -25,6 +25,10 @@ void note(const std::string& text);
 // Writes the entry.
 void end();
 
+// Writes an entry that is still open as interrupted and stops listening. The event manager ends the
+// program with a fatal message when a listener outlives the engine, so the engine's shutdown calls this.
+void shutdown();
+
 } // namespace loadtimeline
 } // namespace hfe
 } // namespace dice
