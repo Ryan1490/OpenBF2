@@ -9,6 +9,7 @@
 #include <cmath>
 #include <string>
 
+#include "BfSound.h"                                     // [CHOSEN, not recovered] #4: g_bfSound
 #include "NullSound.h"                                   // ISound / ISoundTemplate
 #include "SoundObjectTemplate.h"                         // initTemplates' addSoundTemplate product
 #include "../Game/Objects/EngineTemplate.h"              // createSoundFromTemplate, +0x670 sound template
@@ -107,6 +108,7 @@ EngineSound::~EngineSound()
     for (int i = 0; i <= 3; ++i)
         if (m_sounds[i])
             m_sounds[i]->release();                                                   // +0x04
+    if (m_starter) m_starter->release();
 }
 
 const Mat4& EngineSound::getTransform()          { return m_root->getAbsoluteTransformation(); }   // IObject +0x84
@@ -194,6 +196,40 @@ void EngineSound::syncMotor(bool stalled,bool requested)
         setIsRunning(true,true,m_notLocal);
     }
     m_preserveTrack=false;
+}
+
+// [CHOSEN, not recovered] #4. The starter of an engine being restarted: a clip of the mod, 3D, placed and
+// carried like this engine's idle sound, so everybody around hears it. A successful start leaves it ring
+// out over the first moments of the idle clip, which holds the engine's own start.
+void EngineSound::syncStarter(ISoundTemplate* clip,bool silent)
+{
+#if !DEDICATED
+    const bool begins=clip && !m_cranking;
+    m_cranking=clip!=nullptr;
+    if (!clip && silent && m_starter && m_starter->isPlaying()) m_starter->forceStop();
+    if (!begins || !m_sounds[0] || !g_bfSound) return;
+    if (m_starter && m_starter->getTemplate()!=clip) {
+        m_starter->forceStop();
+        m_starter->release();
+        m_starter=nullptr;
+    }
+    if (!m_starter) {
+        const ISoundTemplate* const idle=m_sounds[0]->getTemplate();
+        clip->setPosition(idle->getPosition());
+        clip->setMinDistance(idle->getMinDistance());
+        clip->setHalfVolumeDistance(idle->getHalfVolumeDistance());
+        clip->setReverbLevel(idle->getReverbLevel());
+        clip->setVolumeGroup(idle->getVolumeGroup());
+        m_starter=g_bfSound->createSound(clip,m_engine);
+        if (!m_starter) return;
+        m_starter->setParent(this);
+    }
+    m_starter->play();
+    world::functional::logFor(m_engine,m_starter->isPlaying()?"starter heard from the engine":"starter silent: no voice");
+#else
+    (void)clip;
+    (void)silent;
+#endif
 }
 
 void EngineSound::updateTracks(bool enabled)

@@ -382,7 +382,8 @@ void HudVehicleInformation::updateVehicleArmor(world::IObject* vehicle)
     {
         // [CHOSEN, not recovered] Ryan1490/OpenBF2#4 exposes the runtime subsystem state to the HUD.
         m_vehicleEngineHealth = world::functional::health(vehicle, world::functional::Motor);
-        m_vehicleEngineState = world::functional::stage(vehicle, world::functional::Motor);
+        m_vehicleEngineState = world::functional::starting(vehicle) ? 4      // the starter is turning
+            : world::functional::stage(vehicle, world::functional::Motor);
         m_vehicleRotationHealth = world::functional::health(vehicle, world::functional::Rotation);
         m_vehicleRotationState = world::functional::stage(vehicle, world::functional::Rotation);
         m_vehicleElevationHealth = world::functional::health(vehicle, world::functional::Elevation);

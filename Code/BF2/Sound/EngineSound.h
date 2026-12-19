@@ -15,6 +15,7 @@ namespace dice {
 namespace hfe {
 
 class ISound;
+class ISoundTemplate;
 class EngineSoundTemplate;
 namespace world { class EngineTemplate; class EngineBase; class IObject; }
 
@@ -38,6 +39,8 @@ public:
     void  setVelocity(const Vec3& velocity);
     // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Preserve rolling audio across a stall.
     void syncMotor(bool stalled,bool requested);
+    // clip: the starter while it turns, else null. silent: no engine start follows, cut it.
+    void syncStarter(ISoundTemplate* clip,bool silent);
     void updateTracks(bool enabled);
     bool changeExhaust(bool off) {
         if (m_exhaustOff==off) return false;
@@ -77,6 +80,8 @@ private:
     /* 0x90 */ int            m_lastGear;
     /* 0x94 */ float          m_audioVelocity;
     // Private to the engine sound instance, allocated by EngineBase::initSound.
+    ISound* m_starter=nullptr;
+    bool m_cranking=false;
     int m_trackChannel=-1;
     bool m_motorOff=false,m_exhaustOff=false,m_preserveTrack=false,m_trackControlled=false,m_notLocal=false;
 };

@@ -88,6 +88,8 @@ inline int alertRank(const std::string& event) {
     for (int i=0;i<5;++i) if (event==order[i]) return i;
     return -1;
 }
+// Not an alert: the engine's own starter, heard by everybody around the vehicle (EngineSound::syncStarter).
+const char* const StarterEvent="OnRestarting";
 // What the crew hears when a stage changes. A repair never sounds like new damage: it only says that
 // a stopped function works again, or that nothing is damaged any more.
 inline const char* alertEvent(int previous,int next) {
@@ -111,7 +113,8 @@ inline float rampUp(float elapsed,float delay,float ramp) {
     if (elapsed<delay) return 0;
     return ramp>0?clamp((elapsed-delay)/ramp):1;
 }
-struct EngineFeedback { bool sound=false,effects=false;float power=1;bool stalled=false; };
+// starter: the sound of an engine being cranked right now, else null.
+struct EngineFeedback { bool sound=false,effects=false;float power=1;bool stalled=false;void* starter=nullptr; };
 EngineFeedback feedback(IObject* engine);
 // Level of the cabin ambience in this seat: 1 unless every engine of the vehicle is dead.
 float cabinTarget(IObject* seat);
@@ -174,6 +177,8 @@ struct Runtime {
     std::vector<PartState> parts;
     float previous=1,disabledTime=0,quiet=0;
     float restartTime=0;
+    bool ready=false;                                // server: repaired enough, only the start is missing
+    bool cranking=false;                             // ready, and a driver is on the starter
     bool cycling=false,weak=false;
     unsigned nextAttempt=0,nextNote=0;
     unsigned shownBroken=0;                          // server: the parts last announced
@@ -184,6 +189,7 @@ struct Runtime {
     unsigned toldTick=0;
     Runtime() { for(int i=0;i<Count;++i) hp[i]=factor[i]=1; }
 
+    int starter() const { return cranking?2:ready?1:0; }
     bool anyBroken() const { for (const auto& s:parts) if (s.broken) return true; return false; }
     unsigned broken() const {
         unsigned bits=0;
@@ -234,7 +240,8 @@ struct Runtime {
         }
         return work;
     }
-    void advance(const Profile& p,float ratio,float dt,bool regen,unsigned tick=0) {
+    // manned: somebody asks for the engine. An empty vehicle waits, ready, for its next driver.
+    void advance(const Profile& p,float ratio,float dt,bool regen,unsigned tick=0,bool manned=true) {
         parts.resize(p.parts.size());
         for (std::size_t i=0;i<parts.size();++i) {
             PartState& s=parts[i];
@@ -243,7 +250,7 @@ struct Runtime {
             if (p.selfRepair && p.parts[i].selfRepair>0 && s.time+1.e-4f>=p.parts[i].selfRepair) s=PartState();
         }
         const unsigned forced=stopped(p);
-        cycling=false;
+        cycling=ready=cranking=false;
         const float delta=ratio-previous;
         if (delta<0) quiet=0;
         else quiet+=dt;
@@ -269,9 +276,10 @@ struct Runtime {
                         restartTime=0;
                         next=3;
                     } else {
-                        restartTime+=dt;
-                        if (restartTime+1.e-6f<p.restartDelay) next=3;
-                        else { restartTime=0;weak=false; }
+                        ready=p.restartDelay>0;
+                        restartTime=ready && !manned?0:restartTime+dt;
+                        if (restartTime+1.e-6f<p.restartDelay) { next=3;cranking=manned; }
+                        else { restartTime=0;weak=ready=false; }
                     }
                 }
             }
@@ -287,20 +295,23 @@ struct Runtime {
             factor[i]=fromByte(toByte(f));
         }
         previous=ratio;
-        if (stages[Motor]!=3 && stages[Transmission]!=3) disabledTime=0;
+        if ((stages[Motor]!=3 || ready) && stages[Transmission]!=3) disabledTime=0;
         else disabledTime+=dt;
     }
     // Lasting output for the bots: a short misfire or a failure limited to one named child is not a loss.
+    // Neither is an engine that only waits for its starter.
     float steady(const Profile& p,int system) const {
-        if ((whole>>system)&1) return 0;
+        const bool starts=system==Motor && ready;
+        if (!starts && ((whole>>system)&1)) return 0;
         const Rule& r=p.rules[system];
         if (!p.staged || !r.active || !r.targets.empty()) return 1;
-        return r.scale(hp[system],stages[system],p.stepped);
+        return r.scale(hp[system],starts?own[system]:stages[system],p.stepped);
     }
     State capture() const {
         State s;
         s.broken=static_cast<unsigned short>(broken());
         s.whole=static_cast<unsigned char>(whole);
+        s.cranking=cranking;
         for (int i=0;i<Count;++i) {
             s.stages[i]=static_cast<unsigned char>(stages[i]);
             s.hp[i]=toByte(hp[i]);
@@ -312,6 +323,7 @@ struct Runtime {
         parts.resize(p.parts.size());
         for (std::size_t i=0;i<parts.size() && i<MaxParts;++i) parts[i].broken=((s.broken>>i)&1)!=0;
         whole=s.whole;
+        cranking=s.cranking;
         for (int i=0;i<Count;++i) {
             stages[i]=s.stages[i];
             hp[i]=fromByte(s.hp[i]);
@@ -330,6 +342,7 @@ float factor(IObject*,int);
 void failedAttempt(IObject*,int);
 float health(IObject*,int);
 int stage(IObject*,int);
+bool starting(IObject*);                         // the starter is turning
 bool partDown(IObject*,int index);               // index: order of the addPart lines, from 0
 inline float drive(IObject* o) { return factor(o,Motor)*factor(o,Transmission); }
 

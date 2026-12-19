@@ -36,5 +36,13 @@ inline void noteChanges(IObject* owner,const Profile& p,const Runtime& r,const i
     for (std::size_t i=0;i<p.parts.size();++i) if (((now^brokenBefore)>>i)&1)
         note(owner,p,"part "+p.parts[i].name+(((now>>i)&1)?" broken":" working again"));
 }
+inline void noteStart(IObject* owner,const Profile& p,const Runtime& r,int before) {
+    const int now=r.starter();
+    if (!p.log || now==before) return;
+    char text[64];
+    std::snprintf(text,sizeof text,"starter turns, %.1f s to go",p.restartDelay-r.restartTime);
+    if (now || r.stages[Motor]==3)
+        note(owner,p,now==2?text:now==1?"engine repaired, waits for a driver to start it":"start interrupted");
+}
 } } } }
 #endif

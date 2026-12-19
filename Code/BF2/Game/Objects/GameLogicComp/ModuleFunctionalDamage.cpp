@@ -151,10 +151,12 @@ void effectFor(std::string name,std::string event,std::string effect) {
     v.push_back({source,event,effect});
 }
 // The sound needs no template in the .con: one 2D clip, played once, for the crew's interior view.
+// "Engine OnRestarting" is the exception: the starter, in 3D at the engine (EngineSound::syncStarter).
 void soundFor(std::string name,std::string event,std::string file,float volume) {
     if (!activeArmor()) return;
     const int source=damageSettings().source(name);
-    if (source<0 || functional::alertRank(event)<0 || file.empty() || !functional::unit(volume)) {
+    const bool starter=source==functional::Motor && event==functional::StarterEvent;
+    if (source<0 || (functional::alertRank(event)<0 && !starter) || file.empty() || !functional::unit(volume)) {
         refused("damageSound","unknown system, part or event, or volume outside 0 to 1: "+name+" "+event);
         return;
     }
@@ -164,7 +166,7 @@ void soundFor(std::string name,std::string event,std::string file,float volume) 
         if (ISoundTemplate* const t=g_bfSound->engine()->createTemplate()) {
             setTemplateFilenames(t,file);
             t->setVolume(volume);
-            t->setIs3dSound(false);
+            t->setIs3dSound(starter);
             t->setLoopCount(1);
             t->setStopType(0);
             t->setIsUsed();

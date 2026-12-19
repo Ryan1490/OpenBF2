@@ -23,7 +23,7 @@ int main() {
     // Refused payloads leave the receiver's state alone.
     State kept;kept.object=7;
     CHECK(!decode(nullptr,52,kept) && !decode(wire,StateSize-1,kept));
-    const struct { int at;int value; } bad[]={{0,0},{0,2},{0,0xFF},{1,4},{1,0x80},{9,0xC0},{10,0x81},{10,2},{18,1}};
+    const struct { int at;int value; } bad[]={{0,0},{0,2},{0,0xFF},{1,4},{1,0x80},{9,0x80},{9,0xC0},{10,0x81},{10,2},{18,1}};
     for (const auto& b:bad) {
         unsigned char copy[52];std::memcpy(copy,wire,sizeof(copy));
         copy[b.at]=static_cast<unsigned char>(b.value);
@@ -47,6 +47,15 @@ int main() {
     for (int i=0;i<256;++i) CHECK(toByte(fromByte(static_cast<unsigned char>(i)))==i);
     CHECK(toByte(.0001f)==1 && toByte(.9999f)==254 && toByte(-1)==0 && toByte(2)==255);
     CHECK(modelHash("CH_tnk_Type98")==modelHash("ch_tnk_type98") && modelHash("ch_tnk_type98")!=modelHash("ustnk_m1a2"));
+    {   // the starter travels with a stopped engine only
+        State start=s;start.cranking=true;
+        CHECK(start.urgent(s) && !start.same(s));
+        unsigned char turn[StateSize];encode(start,turn);
+        State back;CHECK(decode(turn,StateSize,back) && back.cranking && back.same(start));
+        CHECK(decode(wire,sizeof(wire),back) && !back.cranking);
+        start.stages[0]=2;start.factor[0]=90;start.whole=0;encode(start,turn);
+        CHECK(!decode(turn,StateSize,back));
+    }
     State a,b;b.hp[0]=200;b.factor[0]=200;
     CHECK(!a.urgent(b) && !a.same(b));
     b.factor[0]=0;CHECK(a.urgent(b));

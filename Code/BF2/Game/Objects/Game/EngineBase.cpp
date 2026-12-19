@@ -410,6 +410,7 @@ void EngineBase::handleMessage(TemplateMessage message, IPlayer* player, bool fl
         const auto fd=functional::feedback(this);
         if (fd.sound && fd.stalled) m_engineSound->syncMotor(true,false);
         m_engineSound->setIsRunning(m_engineRunning, force, notLocal);
+        if (!requested()) m_engineSound->syncStarter(nullptr,true);
     }
 }
 
@@ -473,6 +474,7 @@ void EngineBase::updateEngineSound()
     const auto fd=functional::feedback(this);
     const bool stalled=fd.sound && fd.stalled;
     m_engineSound->syncMotor(stalled,m_engineRunning && !m_wrecked);
+    m_engineSound->syncStarter(stalled && requested()?static_cast<ISoundTemplate*>(fd.starter):nullptr,stalled || !requested());
     if (m_engineSound->changeExhaust(fd.effects && fd.stalled) && m_engineRunning && !m_wrecked) {
         // Only engine start/stop bundles. Never broadcast to gameplay or damage children.
         for (IObject* child=getChild();child;) {

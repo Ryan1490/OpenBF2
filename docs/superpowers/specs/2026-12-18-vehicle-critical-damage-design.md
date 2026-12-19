@@ -61,6 +61,19 @@ while coasting. Engine, tracks, stop and restart are heard inside and outside.
 `enginePowerDelay` seconds without power after the engine starts, then a linear rise over
 `enginePowerRampUp` seconds. Applies to a normal start as well as a restart.
 
+### Starter
+
+`damageEngineRestartDelay` is the time a driver spends on the starter. An empty vehicle whose engine was
+repaired stays ready and waits for its next driver; bots see it as usable. Without an engine object, or with a
+delay of 0, nothing waits.
+
+`damageSound Engine OnRestarting "<mono file>" <volume>` is played for that time, in 3D at the engine, with the
+position, distances and volume group of its `Idle` sound, for everybody around. It is cut when the engine fails
+again, the driver leaves or the vehicle is destroyed. A successful start lets it ring out: retail
+`*_start_idle_stop` clips open with a short starter of their own, which the end of this one covers.
+
+On the wire: bit 6 of byte 9, valid only with a stopped engine. HUD: `VehicleEngineState` 4.
+
 ## Network
 
 OpenBF2 extension channel, event category 7, taken from AndreasLauvhjell/OpenBF2CE c35fc40b (GPL-3.0).

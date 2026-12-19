@@ -72,7 +72,27 @@ EngineFeedback feedback(IObject* engine) {
     bool concerned=(r->whole&bit) || (p.rules[Motor].active && aimedAt(p.rules[Motor],engine));
     for (const auto& part:p.parts) if (part.systems&bit) concerned=true;
     if (!concerned) return {};
-    return {p.engineSound,p.engineEffects,factor(engine,Motor),r->stages[Motor]==3};
+    EngineFeedback result={p.engineSound,p.engineEffects,factor(engine,Motor),r->stages[Motor]==3};
+    if (r->cranking && p.sounds)
+        for (const Alert& alert:p.alerts)
+            if (alert.source==Motor && alert.event==StarterEvent) result.starter=alert.sample;
+    return result;
+}
+// The driver's request, which survives a failure. A vehicle without an engine object has nobody to wait for.
+static void countRequests(IObject* object,int& engines,int& requested) {
+    for (;object;object=object->getSibling()) {
+        if (object->getTemplate() && object->getTemplate()->getClassID()==CID_EngineTemplate) {
+            ++engines;
+            if (static_cast<EngineBase*>(object)->requested()) ++requested;
+        }
+        countRequests(object->getChild(),engines,requested);
+    }
+}
+static bool manned(IObject* owner,const Profile& p,const Runtime& r) {
+    if (!(p.restartDelay>0) || r.stages[Motor]!=3) return true;
+    int engines=0,requested=0;
+    countRequests(owner->getChild(),engines,requested);
+    return !engines || requested;
 }
 static void countEngines(IObject* object,int& dead,int& alive) {
     for (;object;object=object->getSibling()) {
@@ -95,7 +115,8 @@ float factor(IObject* object,int system) {
     return r->factor[system];
 }
 void failedAttempt(IObject* object,int system) {
-    if (Runtime* r=lookup(object)) denied(getRootParent(object),*r,system);
+    Runtime* const r=lookup(object);
+    if (r && !(system==Motor && r->cranking)) denied(getRootParent(object),*r,system);
 }
 void logFor(IObject* object,const std::string& text) {
     if (Runtime* r=lookup(object)) note(getRootParent(object),*r->profile,text);
@@ -129,6 +150,10 @@ int stage(IObject* object,int system) {
     int worst=0;
     for (int s:r->stages) if (s>worst) worst=s;
     return worst;
+}
+bool starting(IObject* object) {
+    const Runtime* r=lookup(object);
+    return r && r->cranking;
 }
 bool partDown(IObject* object,int index) {
     const Runtime* r=lookup(object);
@@ -250,7 +275,9 @@ static void follow(IObject* owner,const void* model,float hp) {
     int before[Count];
     for(int k=0;k<Count;++k) before[k]=r.stages[k];
     const unsigned broken=r.broken();
+    const int starter=r.starter();
     r.restore(p,s);
+    noteStart(owner,p,r,starter);
     r.sent=s;r.told=true;
     if (broken!=r.broken()) listWeapons(owner,&p,&r);
     noteChanges(owner,p,r,before,broken);
@@ -266,13 +293,15 @@ static void step(IObject* owner,const Profile& p,Runtime& r,float ratio,float dt
     const bool idChanged=!fresh && r.id!=priorId;
     int before[Count];
     for(int k=0;k<Count;++k) before[k]=r.stages[k];
-    r.advance(p,ratio,dt,regen,static_cast<unsigned>(WorldPref::getTickCount()));
+    const int starter=r.starter();
+    r.advance(p,ratio,dt,regen,static_cast<unsigned>(WorldPref::getTickCount()),manned(owner,p,r));
+    noteStart(owner,p,r,starter);
     const unsigned now=r.broken();
     bool transition=r.shownBroken!=now;
     for(int k=0;k<Count;++k) if (before[k]!=r.stages[k]) transition=true;
     const float limit=p.wait?p.timeout:0;
     const bool due=oldTime<limit && r.disabledTime>=limit;
-    if (p.ai && (fresh || changed || idChanged || due || transition || p.automatic ||
+    if (p.ai && (fresh || changed || idChanged || due || transition || p.automatic || (starter!=0)!=r.ready ||
         int(oldTime/p.interval)!=int(r.disabledTime/p.interval))) {
         const float left=p.abandon?(limit>r.disabledTime?limit-r.disabledTime:0):-1;
         const float power=r.steady(p,Motor)*r.steady(p,Transmission);

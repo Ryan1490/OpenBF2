@@ -158,6 +158,38 @@ int main(){
         CHECK(q.select("Elevation") && q.addTarget("Gun"));   // a file run twice starts the list again
         CHECK(q.rules[Elevation].targets.size()==1 && !q.rules[Elevation].aims("Sight"));
     }
-    if (!failures) std::puts("Functional damage OK: stages, restart, ramp, critical hits, bursts, repairs, switches, client state, cabin, targets");
+    {   // the restart delay is the time a driver spends on the starter
+        Profile q;q.rules[Motor].active=true;q.restartHealth=.3f;q.restartDelay=2;
+        Runtime v;
+        const auto tick=[&](float ratio,float dt,bool manned) { v.advance(q,ratio,dt,false,0,manned); };
+        tick(.05f,0,true);CHECK(v.stages[Motor]==3 && !v.ready && !v.cranking && v.steady(q,Motor)==0);
+        tick(.2f,1,true);CHECK(!v.ready && !v.cranking && v.disabledTime>0);      // still below the restart health
+        // Repaired while empty: nothing turns, however long, and the bots may come back to it.
+        tick(.5f,60,false);tick(.5f,60,false);
+        CHECK(v.stages[Motor]==3 && v.factor[Motor]==0 && v.ready && !v.cranking);
+        CHECK(v.steady(q,Motor)>0 && v.disabledTime==0);
+        // A driver: the starter runs for the whole delay.
+        tick(.5f,1,true);CHECK(v.cranking && v.stages[Motor]==3 && v.factor[Motor]==0 && v.disabledTime==0);
+        State wire=v.capture();CHECK(wire.cranking);
+        Runtime c;c.restore(q,wire);CHECK(c.cranking && c.stages[Motor]==3);
+        tick(.5f,.5f,false);CHECK(!v.cranking && v.ready);                         // gone: starts again from zero
+        tick(.5f,1.5f,true);CHECK(v.cranking && v.stages[Motor]==3);
+        tick(.1f,0,true);CHECK(!v.cranking && !v.ready && v.stages[Motor]==3);      // a blow puts it out again
+        tick(.5f,1.5f,true);CHECK(v.cranking);
+        tick(.5f,.5f,true);CHECK(!v.cranking && !v.ready && v.stages[Motor]!=3 && v.factor[Motor]>0);
+        c.restore(q,v.capture());CHECK(!c.cranking);
+        // Without a delay nothing waits for anybody.
+        q.restartDelay=0;
+        tick(.05f,0,false);CHECK(v.stages[Motor]==3);
+        tick(.5f,.1f,false);CHECK(v.stages[Motor]!=3 && !v.ready && !v.cranking);
+        // Stopped by a part: the same starter.
+        q.restartDelay=2;q.addPart("Moteur");q.parts[0].hitChance=1;q.parts[0].systems=1u<<Motor;q.parts[0].selfRepair=5;
+        v.hit(q,1,false,0,any,yes);tick(1,0,true);CHECK(v.stages[Motor]==3 && !v.cranking);
+        tick(1,5,false);CHECK(!v.anyBroken() && v.ready && v.steady(q,Motor)==1);
+        tick(1,1,true);CHECK(v.cranking);
+        tick(1,1,true);CHECK(v.stages[Motor]==0 && v.factor[Motor]==1);
+    }
+    CHECK(alertRank("OnRestarting")==-1);               // the starter never takes the crew's alert voice
+    if (!failures) std::puts("Functional damage OK: stages, restart, ramp, critical hits, bursts, repairs, switches, client state, cabin, targets, starter");
     return failures!=0;
 }

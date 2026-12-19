@@ -48,6 +48,7 @@ public:
     float getEngineIntensity();
     // [CHOSEN, not recovered] Ryan1490/OpenBF2#2. Read-only, no new virtual slot.
     bool runningForRegeneration() const;
+    bool requested() const { return m_engineRunning && !m_wrecked; }   // [CHOSEN, not recovered] #4: by its driver
     float mapInputToWantedAngle(float, float, float);
     LiveScalar mapWantedAngleToAngle(float, float, float, float);
     void  accumulate(IPlayer*, Vec3&, float);

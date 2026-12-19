@@ -20,6 +20,7 @@ struct State {
     unsigned char whole=0;          // systems a part stopped
     bool baseline=false;            // the state a joining client finds: shown, not announced
     bool cleared=false;             // nothing left to show for this vehicle
+    bool cranking=false;            // the starter of a stopped engine is turning
     unsigned char stages[StateSystems],hp[StateSystems],factor[StateSystems];
     State() { for (int i=0;i<StateSystems;++i) { stages[i]=0;hp[i]=factor[i]=255; } }
     bool neutral() const {
@@ -29,7 +30,7 @@ struct State {
     }
     // What a player must feel at once. Small output changes may wait for the next slot.
     bool urgent(const State& o) const {
-        if (broken!=o.broken || whole!=o.whole) return true;
+        if (broken!=o.broken || whole!=o.whole || cranking!=o.cranking) return true;
         for (int i=0;i<StateSystems;++i)
             if (stages[i]!=o.stages[i] || (factor[i]==0)!=(o.factor[i]==0)) return true;
         return false;
@@ -53,19 +54,19 @@ inline void encode(const State& s,unsigned char* out) {
     for (int i=0;i<3;++i) { out[2+2*i]=static_cast<unsigned char>(words[i]);out[3+2*i]=static_cast<unsigned char>(words[i]>>8); }
     unsigned packed=0;
     for (int i=0;i<StateSystems;++i) packed|=unsigned(s.stages[i]&3)<<(2*i);
-    out[8]=static_cast<unsigned char>(packed);out[9]=static_cast<unsigned char>(packed>>8);
+    out[8]=static_cast<unsigned char>(packed);out[9]=static_cast<unsigned char>((packed>>8)|(s.cranking?0x40:0));
     out[10]=s.whole;
     for (int i=0;i<StateSystems;++i) { out[11+i]=s.hp[i];out[18+i]=s.factor[i]; }
 }
 // False for anything encode() cannot have written; out is then unchanged.
 inline bool decode(const unsigned char* in,std::size_t size,State& out) {
-    if (!in || size<StateSize || in[0]!=StateVersion || (in[1]&~3) || (in[9]&0xC0) || (in[10]&0x80)) return false;
+    if (!in || size<StateSize || in[0]!=StateVersion || (in[1]&~3) || (in[9]&0x80) || (in[10]&0x80)) return false;
     State s;
     s.baseline=(in[1]&1)!=0;s.cleared=(in[1]&2)!=0;
     s.object=static_cast<unsigned short>(in[2]|(in[3]<<8));
     s.model=static_cast<unsigned short>(in[4]|(in[5]<<8));
     s.broken=static_cast<unsigned short>(in[6]|(in[7]<<8));
-    s.whole=in[10];
+    s.whole=in[10];s.cranking=(in[9]&0x40)!=0;
     const unsigned packed=in[8]|(unsigned(in[9])<<8);
     for (int i=0;i<StateSystems;++i) {
         s.stages[i]=static_cast<unsigned char>((packed>>(2*i))&3);
@@ -73,6 +74,7 @@ inline bool decode(const unsigned char* in,std::size_t size,State& out) {
         if (s.stages[i]==3 && s.factor[i]!=0) return false;
         if (((s.whole>>i)&1) && s.stages[i]!=3) return false;
     }
+    if (s.cranking && s.stages[0]!=3) return false;       // 0 is the engine, FunctionalDamage.h
     out=s;
     return true;
 }
