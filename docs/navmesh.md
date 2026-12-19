@@ -56,9 +56,11 @@ for were there for the sake of stairs of 42, and would open banks he slides back
 **Posture.** Each polygon says how much room there is above it: upright, crouched, prone.
 
 **Drops.** Half a metre beside a drop is marked as well: the edge of a roof, a bank nobody stands on, whatever goes down by
-0.9 m a metre further on, with neither a wall nor a rail before it. Who runs there slides off at the first turn. Ways, short
-cuts and places to stand keep off it where there is room beside it; a board with a drop on both sides is gone over all the
-same.
+0.9 m a metre further on, with neither a wall nor a rail before it; and ground that goes down by 0.65 m for each metre and
+does so for two, a bank just too steep for him, on which he would slide to its foot. Who runs there slides off at the first
+turn. Bare steel that slopes by more than 14 degrees is marked too, as the foot of a heap of sandbags is: it holds him and
+carries him aside. Ways, short cuts and places to stand keep off all that where there is room beside it; a board with a drop
+on both sides is gone over all the same.
 
 **Bodies.** Soldier, jeep, armour, tank and boat each have a mesh of their own, cut to their width and height. The soldier
 has cells of 12.5 cm, the others of 30 cm. 25 cm would close doors, 15 cm closes the head of some ladders.
@@ -86,7 +88,7 @@ A search goes over the rooms first, which says which squares the way goes throug
 Searches run on `SearchThreads` threads. Whoever asks is answered two frames later, never sooner: the same game played
 again with the same seed stays the same game. `SearchesPerFrame` bounds what one frame hands out.
 
-Costs: a metre crouched counts for two, one along a drop for three, one swum for four; a ladder is climbed at a quarter of his
+Costs: a metre crouched counts for two, one along a drop or on slippery ground for three, one swum for four; a ladder is climbed at a quarter of his
 pace. Ways keep 25 cm wider round corners where there is room.
 
 He swims only where no dry way leads to within 2 m of the place, or from the water he is in already; and to a boat, or to

@@ -40,7 +40,7 @@ enum Posture
     PostureStand,
     PostureCrouch,
     PostureProne,
-    PostureEdge                     // upright, along a drop: there is no room farther from it
+    PostureEdge                     // upright, along a drop or where his feet slip: there is no other way
 };
 
 // What a point is fixed to: the world, or the number of the object that carries it.

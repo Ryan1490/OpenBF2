@@ -25,7 +25,7 @@ class NavmeshScene;
 struct NavmeshAdditions;
 
 // Changes with anything that makes the same scene give another mesh.
-const unsigned int kNavmeshVersion = 7;
+const unsigned int kNavmeshVersion = 8;
 
 // The area of a polygon.
 enum NavmeshArea
@@ -35,7 +35,7 @@ enum NavmeshArea
     AreaCrouch,
     AreaLie,
     AreaSwim,
-    AreaBrink,                      // upright, with a drop or a slope that holds nobody a step aside
+    AreaBrink,                      // upright, with a drop or a slope that holds nobody a step aside, or where his feet slip
     AreaJoin                        // the first of the ways added over what cannot be walked, one to each Crossing
 };
 
@@ -98,7 +98,8 @@ private:
     void addSolids(rcContext& context, int layer, const NavmeshAdditions* additions, const Cells& cells,
                    rcHeightfield& field) const;
     void setPostures(const Cells& cells, rcCompactHeightfield& open) const;
-    void setBrinks(const Cells& cells, const rcHeightfield& field, rcCompactHeightfield& open) const;
+    void setBrinks(const Cells& cells, const rcHeightfield& field, const std::vector<unsigned char>& unsure,
+                   rcCompactHeightfield& open) const;
     bool cut(int body, const NavmeshAdditions* additions, const Cells& cells, rcCompactHeightfield& open, NavmeshTile& out,
              std::string& error) const;
 
