@@ -438,7 +438,7 @@ bool packAtlas(const std::vector<AtlasTexture>& textures, const std::string& fol
         {
             const PackedTexture& texture = *sheets[p].textures[t];
             char where[160];
-            std::snprintf(where, sizeof(where), "LightmapAtlas%u.dds, %u, %.10g, %.10g, %.10g, %.10g\n",
+            std::snprintf(where, sizeof(where), "LightmapAtlas%u.dds, %u, %.10g, %.10g, %.10g, %.10g\r\n",
                           static_cast<unsigned>(p), static_cast<unsigned>(p), texture.x / width, texture.y / height,
                           texture.width / width, texture.height / height);
             index += folder + texture.source->name + "\t\t" + folder + where;

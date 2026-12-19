@@ -3933,6 +3933,14 @@ void checkLightmapAtlas()
         std::vector<std::string> sheets;
         CHECK(packAtlas(lightmaps, "levels/x/lightmaps/objects/", index, sheets, error) && sheets.size() == 2);
         CHECK(parseAtlasIndex(index, entries, error) && entries.size() == lightmaps.size());
+        // The stock indexes end every line with CR LF.
+        CHECK(std::count(index.begin(), index.end(), '\n') == 14 + static_cast<int>(lightmaps.size()));
+        for (size_t end = index.find('\n'); end != std::string::npos; end = index.find('\n', end + 1))
+            if (end == 0 || index[end - 1] != '\r')
+            {
+                CHECK(!"a line of the packed index ends with LF alone");
+                break;
+            }
         std::vector<std::string> covered(sheets.size(), std::string(512 * 512, '\0'));
         size_t whole = 0;
         bool apart = true;
