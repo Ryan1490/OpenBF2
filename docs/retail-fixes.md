@@ -480,6 +480,27 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Menu/Bf2MenuMapNode.cpp`, `Code/BF2/Menu/Bf2MiniMenuMapNode.cpp`; from pull
   request [B2BF/OpenBF2 #36](https://github.com/B2BF/OpenBF2/pull/36)
 
+### A show variable no longer overwrites a logical show condition
+
+- **Retail:** `hudBuilder.setNodeShowVariable` (`BF2.exe` `0x79A440`) rebinds the condition of a
+  node that already has one. It checks only that the condition is some `dice::meme::Data`
+  (`0x79A4FF`) and calls virtual slot `+0x70` with the HUD system and the variable (`0x79A514`). In
+  a plain condition that slot binds the variable (`0x94B168` to `0x82DEA0`); in one made by
+  `hudBuilder.setNodeLogicShowVariable` it stores the two operands (`0x932848` and `0x932A28` to
+  `0x794D50`). A logical condition followed by a show variable therefore gets the `Ref2System` and
+  a `bool*` as operands. `NotData::getFloat` (`0x82E990`) then calls
+  `Ref2System::createInputStream` (`0x935410` `+0x5C`, `0x7AD510`) and tests whatever that leaves
+  in the floating-point register, so chance decides whether the node shows. When the HUD closes
+  (`0x82A660`), the deletion walk destroys the `Ref2System` it runs in, because that object has no
+  name (`0x80D430`, tested at `0x83BCC8`). Read from the code, not run on retail. The rebuilt
+  client ended with an access violation at every quit through the menu with AIX, whose
+  `CPInterfaceItemsV2` and `Su25LaserArmed` use that order. The stock HUD never does.
+- **OpenBF2:** The variable becomes a condition of its own around the first one, and the node shows
+  when both hold. The function already does that when the existing node holds no condition, and
+  `NOT` and `EQUAL` always do. Two plain show variables in a row still replace each other.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Menu/Bf2HudBuilder.cpp`. Test `Code/Tests/hud_logic_cull_runtime.cpp`.
+
 ### HudChat::addPlayerMessage drops a chat message that has no player
 
 - **Retail:** `HudChat::addPlayerMessage` (`BF2.exe` `0x79F3E0`) tests the player for null only
