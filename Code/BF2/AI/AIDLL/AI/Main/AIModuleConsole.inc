@@ -9891,6 +9891,8 @@ private:
 };
 BF2_CC_NAME consoleObject576;
 
+#include "../Navmesh/NavmeshConsole.inc"                      // [CHOSEN, not recovered] docs/navmesh.md
+
 #undef AIMODULE_CC_TAIL
 #undef AIMODULE_CC_EXTRACT_WITH
 #undef AIMODULE_CC_EXTRACT

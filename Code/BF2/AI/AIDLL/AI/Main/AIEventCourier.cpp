@@ -3,6 +3,7 @@
 
 #include "AIEventCourier.h"
 #include "../AIBot/AutoControllerLog.h"   // [CHOSEN] AIX diagnostics
+#include "../Navmesh/NavmeshSystem.h"
 
 #include <string>
 
@@ -153,6 +154,7 @@ void AIEventCourier::eventDrawDebug()
     IAIGame* const game = static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame);
     if (game && game->isPlaying())
         IAIMain::m_instance->draw();
+    NavmeshSystem::instance().draw();                         // [CHOSEN, not recovered] docs/navmesh.md
 }
 
 // ELF 0x398950. Starts bot spawning without producing a scalar result.
@@ -495,7 +497,7 @@ void AIEventCourier::event_levelLoaded()
 {
     AIStrategicObjectManager::getInstance()->postLoadInitAreas();
     IAIPathfindingSetup::instance->initMaps();
-
+    NavmeshSystem::instance().levelLoaded();                  // [CHOSEN, not recovered] docs/navmesh.md
 }
 
 // ELF 0x399850: IAIMain +0x28 switchSides(int), unguarded.

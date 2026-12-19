@@ -1352,6 +1352,10 @@ foreach(bf2_aidll_line IN LISTS bf2_aidll_manifest_lines)
     endif()
 endforeach()
 add_library(bf2_aidll SHARED EXCLUDE_FROM_ALL ${bf2_aidll_sources})
+# Recast and Detour (External/recastnavigation) include each other by bare name.
+target_include_directories(bf2_aidll PRIVATE
+    "${BF2_EXTERNAL_ROOT}/recastnavigation/Recast/Include"
+    "${BF2_EXTERNAL_ROOT}/recastnavigation/Detour/Include")
 if(BF2_BUILD_POSIX)
     # [CHOSEN, not recovered] Native POSIX AI image (Linux libaidll.so, macOS libaidll.dylib; a
     # native-port design, not retail); same host toolchain and STL ABI as bf2. Never substitute the

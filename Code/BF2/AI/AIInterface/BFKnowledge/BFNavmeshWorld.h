@@ -1,0 +1,142 @@
+// [CHOSEN, not recovered] docs/navmesh.md. The level as the bots' navigation mesh needs it: what stops a soldier and what
+// stops a vehicle, by the engine's own collision rules. The engine owns all of it, so this half lives in the executable and
+// hands plain data to the AI library. Main thread only.
+
+#ifndef AI_AIINTERFACE_BFKNOWLEDGE_BFNAVMESHWORLD_H
+#define AI_AIINTERFACE_BFKNOWLEDGE_BFNAVMESHWORLD_H
+
+#include <map>
+#include <string>
+#include <vector>
+
+#include "../../../Math/Vec3.h"
+
+namespace dice {
+namespace hfe {
+namespace ai {
+
+// Triangles in an object's own frame. A face a, b, c looks along (c - b) x (b - a) and stops what comes from that side.
+struct NavmeshShape
+{
+    std::vector<Vec3> points;
+    std::vector<unsigned short> corners;        // three to a face
+    std::vector<unsigned short> materials;      // one to a face
+};
+
+// One solid part of an object, where it stands.
+struct NavmeshSolid
+{
+    unsigned int object;                        // its root's number
+    unsigned int part;                          // rank within the object
+    int soldier, vehicle;                       // the shapes that stop each, -1 for none
+    float place[16];                            // rows: x, y, z axes, then the position
+    std::string name;                           // the root's template
+};
+
+struct NavmeshLadder
+{
+    Vec3 foot, top;
+    Vec3 facing;
+};
+
+struct NavmeshGround
+{
+    int width, depth;                           // samples along x and z
+    float step;                                 // metres between them
+    float originX, originZ;                     // of the first one
+    std::vector<float> heights;                 // width * depth, rows along x
+    std::vector<unsigned short> materials;      // (width - 1) * (depth - 1) squares
+    std::vector<float> water;                   // the same squares, or one value for all of them
+
+    NavmeshGround() : width(0), depth(0), step(1.0f), originX(0.0f), originZ(0.0f) {}
+};
+
+struct NavmeshLevel
+{
+    std::string map;                            // folder name, lower case
+    NavmeshGround ground;
+    std::vector<NavmeshShape> shapes;
+    std::vector<NavmeshSolid> solids;
+    std::vector<NavmeshLadder> ladders;
+    std::vector<float> friction;                // by material
+};
+
+// A place of the running layer that bots must reach or come from.
+struct NavmeshMark
+{
+    enum Kind { Flag, Spawn, Vehicle };         // a vehicle that drives on land, the others are left out
+    Kind kind;
+    std::string name;
+    Vec3 at;
+    int group;                                  // a flag's own number, the flag of a spawn point or of a vehicle
+    // Flags only: the sphere they are taken from, its upper half alone, on foot alone.
+    float radius;
+    bool above, onFoot;
+};
+
+// A combat area of the running layer.
+struct NavmeshLimit
+{
+    std::vector<Vec2> corners;
+    bool excludes;
+    bool ground;                                // applies to soldiers and land vehicles of both teams
+};
+
+class INavmeshWorld
+{
+public:
+    virtual ~INavmeshWorld() {}
+    // The level itself: its ground, its scenery and trees. Remembers them, so that posed() leaves them out.
+    virtual void level(NavmeshLevel& out) = 0;
+    // What the running layer adds and leaves in place: flag poles, weapons on the ground, what can be destroyed. `shapes` is
+    // the list of the call before; new ones go at its end.
+    virtual void posed(std::vector<NavmeshShape>& shapes, std::vector<NavmeshSolid>& out) = 0;
+    virtual void marks(std::vector<NavmeshMark>& out) = 0;
+    virtual void limits(std::vector<NavmeshLimit>& out) = 0;
+    // Files of this mod's cache. `folder` empty: @HOME@/mods/<mod>/cache/navmesh.
+    virtual bool readFile(const std::string& folder, const std::string& name, std::vector<unsigned char>& out) = 0;
+    virtual bool writeFile(const std::string& folder, const std::string& name, const void* data, unsigned int size) = 0;
+    // Runs the level's AI/Navmesh.ai. False without one.
+    virtual bool runLevelFile() = 0;
+    // Keeps the connected clients and the loading screen alive while the main thread waits.
+    virtual void breathe() = 0;
+    // Loads each level of the server's rotation in turn, so that every mesh is on disk before anybody plays. The AI library
+    // goes with each level: it is this side that remembers. `goOn` once a level is ready, says whether there is another.
+    virtual int prepareRotation() = 0;                      // how many levels
+    virtual bool isPreparing() const = 0;
+    virtual bool goOn() = 0;
+};
+
+class BFNavmeshWorld : public INavmeshWorld
+{
+public:
+    BFNavmeshWorld() : m_seen(0), m_preparing(false), m_endDelay(0), m_endOfRoundDelay(0) {}
+    virtual void level(NavmeshLevel& out);
+    virtual void posed(std::vector<NavmeshShape>& shapes, std::vector<NavmeshSolid>& out);
+    virtual void marks(std::vector<NavmeshMark>& out);
+    virtual void limits(std::vector<NavmeshLimit>& out);
+    virtual bool readFile(const std::string& folder, const std::string& name, std::vector<unsigned char>& out);
+    virtual bool writeFile(const std::string& folder, const std::string& name, const void* data, unsigned int size);
+    virtual bool runLevelFile();
+    virtual void breathe();
+    virtual int prepareRotation();
+    virtual bool isPreparing() const { return m_preparing; }
+    virtual bool goOn();
+
+private:
+    typedef std::map<const void*, int> Shapes;  // by the engine's face array
+
+    std::vector<unsigned int> m_scenery;        // numbers of the level's own objects, sorted
+    std::vector<unsigned int> m_others;         // of those that came with the layer or since
+    unsigned int m_seen;                        // the last number looked at
+    Shapes m_shapes;                            // of what posed() gave
+    bool m_preparing;
+    std::vector<int> m_left;                    // places in the rotation
+    int m_endDelay, m_endOfRoundDelay;          // the server's own, put back afterwards
+};
+
+} // namespace ai
+} // namespace hfe
+} // namespace dice
+
+#endif

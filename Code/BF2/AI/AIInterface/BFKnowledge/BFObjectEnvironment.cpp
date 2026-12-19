@@ -39,6 +39,7 @@
 #include <cmath>
 #include "IWeapon.h"                                                   // hasIndirectLineOfFire's weapon reads
 #include "BFPhysics.h"                                                 // IAIPhysics::getGravity
+#include "BFNavmeshWorld.h"
 #include "../../../Core/Random.h"                                      // Rand (ELF dice::hfe::Rand)
 #include "../../../Game/Objects/Game/Soldier.h"                        // Soldier::getCameras
 #include "../../../Game/Objects/ICameraObject.h"
@@ -1628,6 +1629,13 @@ void BFObjectEnvironment::getProjectileThreats(std::vector<ProjectileThreatData>
             || object->queryComponent(world::IID_IProjectileFollowComp, world::IID_IProjectileFollowComp) != 0;
         out.push_back(threat);
     }
+}
+
+// [CHOSEN, not recovered] docs/navmesh.md.
+INavmeshWorld* BFObjectEnvironment::getNavmeshWorld() const
+{
+    static BFNavmeshWorld world;
+    return &world;
 }
 
 namespace {

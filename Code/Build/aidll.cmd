@@ -67,6 +67,8 @@ rem The CPython 2.3.4 and zlib include roots, identical to build.cmd's. Harmless
 rem include neither, and required by whatever engine TU the DLL manifest grows into.
 set PYINC=/I"%ROOT%\External\python-embedded\py-src-2.3.4\Include" /I"%ROOT%\External\python-embedded\py-src-2.3.4\PC"
 set ZIPINC=/I"%ROOT%\External\zlib-1.2.3" /I"%ROOT%\External\zlib-1.2.3\contrib\minizip"
+rem Recast and Detour include each other by bare name (External\recastnavigation).
+set NAVINC=/I"%ROOT%\External\recastnavigation\Recast\Include" /I"%ROOT%\External\recastnavigation\Detour\Include"
 
 rem /DDEDICATED=1 + /FI Core\BuildConfig.h - THE IMAGE DEFINE. AIDLL_w32ded.dll is a SERVER-side
 rem image: it is loaded by bf2_w32ded.exe and never by BF2.exe (the client's bot DLL is the separate
@@ -79,7 +81,7 @@ rem line say which of the three server-side images it is building.
 rem
 rem The rest of the flag set is build.cmd's, verbatim, because these objects must be
 rem interchangeable with the engine's: same /MD, same /std:c++14, same /permissive, same /EHsc.
-set FLAGS=/nologo /c /MD /std:c++14 /permissive /EHsc /W3 /wd4996 /Zi /FS /Fd"%OUT%\AIDLL_w32ded.pdb" %PYINC% %ZIPINC% /DDEDICATED=1 /DBF2_IMAGE_AIDLL /FI"%ROOT%\Core\BuildConfig.h"
+set FLAGS=/nologo /c /MD /std:c++14 /permissive /EHsc /W3 /wd4996 /Zi /FS /Fd"%OUT%\AIDLL_w32ded.pdb" %PYINC% %ZIPINC% %NAVINC% /DDEDICATED=1 /DBF2_IMAGE_AIDLL /FI"%ROOT%\Core\BuildConfig.h"
 
 if not exist "%OUT%" mkdir "%OUT%"
 if not exist "%BIN%" mkdir "%BIN%"

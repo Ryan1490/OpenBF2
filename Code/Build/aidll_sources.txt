@@ -489,3 +489,32 @@ Math/Plane3.cpp
 IO/Input/InputMapStream.cpp
 # 0x18F020   - setInput(float), the plan executor
 IO/Input/PlayerInput.cpp
+# [CHOSEN, not recovered] the navigation mesh the engine makes (docs/navmesh.md), and the two libraries under it
+AI/AIDLL/AI/Navmesh/NavmeshBuilder.cpp
+AI/AIDLL/AI/Navmesh/NavmeshFile.cpp
+AI/AIDLL/AI/Navmesh/NavmeshJobs.cpp
+AI/AIDLL/AI/Navmesh/NavmeshMemory.cpp
+AI/AIDLL/AI/Navmesh/NavmeshScene.cpp
+AI/AIDLL/AI/Navmesh/NavmeshSettings.cpp
+AI/AIDLL/AI/Navmesh/NavmeshStore.cpp
+AI/AIDLL/AI/Navmesh/NavmeshSystem.cpp
+AI/AIDLL/AI/Navmesh/NavmeshView.cpp
+AI/AIDLL/AI/Navmesh/NavmeshWays.cpp
+External/recastnavigation/Recast/Source/Recast.cpp
+External/recastnavigation/Recast/Source/RecastAlloc.cpp
+External/recastnavigation/Recast/Source/RecastArea.cpp
+External/recastnavigation/Recast/Source/RecastAssert.cpp
+External/recastnavigation/Recast/Source/RecastContour.cpp
+External/recastnavigation/Recast/Source/RecastFilter.cpp
+External/recastnavigation/Recast/Source/RecastLayers.cpp
+External/recastnavigation/Recast/Source/RecastMesh.cpp
+External/recastnavigation/Recast/Source/RecastMeshDetail.cpp
+External/recastnavigation/Recast/Source/RecastRasterization.cpp
+External/recastnavigation/Recast/Source/RecastRegion.cpp
+External/recastnavigation/Detour/Source/DetourAlloc.cpp
+External/recastnavigation/Detour/Source/DetourAssert.cpp
+External/recastnavigation/Detour/Source/DetourCommon.cpp
+External/recastnavigation/Detour/Source/DetourNavMesh.cpp
+External/recastnavigation/Detour/Source/DetourNavMeshBuilder.cpp
+External/recastnavigation/Detour/Source/DetourNavMeshQuery.cpp
+External/recastnavigation/Detour/Source/DetourNode.cpp
