@@ -13,6 +13,7 @@
 #include "BrainSettings.h"
 #include "BrainWorld.h"
 #include "CoverMap.h"
+#include "Detour.h"
 #include "SoldierBrain.h"
 #include "SquadBrain.h"
 #include "../AIBot/BotMain.h"
@@ -84,17 +85,28 @@ struct Totals
     int armourRuns = 0;
     double armourLongest = 0.0;
     double noGun = 0.0, noAmmo = 0.0;       // something else in his hands; nothing left in it
+    int stops[2] = {0, 0}, longStops[2] = {0, 0};       // he pushes on, or waits, and does not get on: 2 s, 5 s
+    double stopped[2] = {0.0, 0.0}, longestStop = 0.0;
     std::map<std::string, double> doing, lostDoing, armourDoing, hands, orders;
 };
 
-// His last steps, to see him turn back: 0.6 s one way, then, within 1.3 s, the other.
+const int kSteps = 11;
+
+// His last 2 s. To see him turn back: 0.6 s one way, then, within 1.3 s, the other. To see him held: he wants to walk,
+// and stays within a metre.
 struct Steps
 {
     double time = -1000.0;
-    Vec3 at[4];
+    Vec3 at[kSteps];
     int known = 0;
     double wentAt = -1000.0;
     float wentX = 0.0f, wentZ = 0.0f;
+    int wanted = 0;                         // looks in a row at which he wanted to walk
+    bool held = false;
+    int heldLooks = 0, heldPushes = 0, heldWell = 0;        // looks while he was held: at a key, with a good reason
+    Vec3 heldAt = {0.0f, 0.0f, 0.0f};
+    double heldSince = 0.0, wantedAt = 0.0;
+    std::string heldDoing, heldBy;
 };
 std::map<unsigned int, Steps> steps;
 
@@ -172,12 +184,13 @@ void writePace(int side)
     const double moving = s.slow + s.jog + s.sprint;
     say(LogStats, "pace %d: foot=%.0f aboard=%.0f still=%.1f slow=%.1f jog=%.1f sprint=%.1f sideways=%.1f speed=%.2f gain=%.3f "
                   "lost=%.1f prone=%.1f crouched=%.1f nogun=%.1f noammo=%.1f seen=%.1f target=%.1f deaths=%d longruns=%d runs=%d "
-                  "turns=%.2f",
+                  "turns=%.2f pushes=%d longpushes=%d pushing=%.0f waits=%d longwaits=%d waiting=%.0f longeststop=%.1f",
         side, s.seconds, s.aboard, share(s.still, s.seconds), share(s.slow, s.seconds), share(s.jog, s.seconds),
         share(s.sprint, s.seconds), share(s.sideways, moving), s.metres / s.seconds,
         s.gainTime > 0.0 ? s.gain / s.gainTime : 0.0, share(s.lost, s.seconds), share(s.prone, s.seconds),
         share(s.crouched, s.seconds), share(s.noGun, s.seconds), share(s.noAmmo, s.seconds), share(s.seen, s.seconds),
-        share(s.target, s.seconds), s.deaths, s.longRuns, s.runs, s.turns * 60.0 / s.seconds);
+        share(s.target, s.seconds), s.deaths, s.longRuns, s.runs, s.turns * 60.0 / s.seconds, s.stops[0], s.longStops[0],
+        s.stopped[0], s.stops[1], s.longStops[1], s.stopped[1], s.longestStop);
     say(LogStats, "armour %d: seconds=%.0f share=%.1f prone=%.1f still=%.1f runs=%d average=%.1f longest=%.0f | %s", side,
         s.armour, share(s.armour, s.seconds), share(s.armourProne, s.armour), share(s.armourStill, s.armour), s.armourRuns,
         s.armourRuns ? s.armour / s.armourRuns : 0.0, s.armourLongest, shares(s.armourDoing, s.armour, 8).c_str());
@@ -259,6 +272,63 @@ void writeDoing(int side)
             share(s.seenShooting, s.seen), text.str().c_str(), s.hits + s.misses, share(s.hits, s.hits + s.misses));
 }
 
+// He gets on again, or wants something else.
+void endHeld(BotMain* bot, Steps& one, double until)
+{
+    if (!one.held)
+        return;
+    one.held = false;
+    const std::string by = one.heldBy.empty() ? std::string() : ", against " + one.heldBy;
+    const double seconds = until - one.heldSince;
+    if (one.heldWell * 2 > one.heldLooks)
+        return;                             // before a barrage, or standing there to shoot
+    const int kind = one.heldPushes * 2 > one.heldLooks ? 0 : 1;
+    Totals& s = of(bot->getSide());
+    ++s.stops[kind];
+    s.longStops[kind] += seconds > 5.0 ? 1 : 0;
+    s.stopped[kind] += seconds;
+    s.longestStop = std::max(s.longestStop, seconds);
+    say(LogStats, "%s: team %d bot %u, %.1f s at %.1f/%.1f/%.1f, %s%s", kind ? "waits on his way" : "pushes and does not move",
+        bot->getSide(), bot->getBotId(), seconds, one.heldAt.x, one.heldAt.y, one.heldAt.z, one.heldDoing.c_str(), by.c_str());
+}
+
+void seeHeld(BotMain* bot, Steps& one, double time)
+{
+    const io::PlayerInput* const keys = bot->getInput();
+    const bool pushes = keys && (std::fabs(keys->inputs[io::PIThrottle]) > 0.1f || std::fabs(keys->inputs[io::PIYaw]) > 0.1f);
+    Vec3 to;
+    const bool wants = pushes || walksTo(bot, to);
+    one.wanted = wants ? one.wanted + 1 : 0;
+    if (wants)
+        one.wantedAt = time;
+    const bool well = awaitsShells(bot) || (!pushes && bot->isFiring());
+    if (one.held)
+    {
+        const std::string by = whatHolds(bot->getBotId());
+        one.heldBy = by.empty() ? one.heldBy : by;
+        ++one.heldLooks;
+        one.heldPushes += pushes ? 1 : 0;
+        one.heldWell += well ? 1 : 0;
+        if (flat(one.at[0], one.heldAt) > 2.0f || time - one.wantedAt > 1.0)
+            endHeld(bot, one, wants ? time : one.wantedAt);
+        return;
+    }
+    if (one.known < kSteps || one.wanted < kSteps)
+        return;
+    for (int i = 1; i < kSteps; ++i)
+        if (flat(one.at[i], one.at[0]) > 1.0f)
+            return;
+    one.held = true;
+    one.heldBy = whatHolds(bot->getBotId());
+    one.heldLooks = 1;
+    one.heldPushes = pushes ? 1 : 0;
+    one.heldWell = well ? 1 : 0;
+    one.heldAt = one.at[0];
+    one.heldSince = time - 2.0;
+    const char* const what = doing(bot);
+    one.heldDoing = what ? what : "the original";
+}
+
 } // namespace
 
 void observeShot(Bot* bot, bool hit)
@@ -296,14 +366,18 @@ void observeWay(BotMain* bot)
     Information* const own = selfOf(bot);
     const bool goes = isOnFoot(own) && !bot->isAutoController();
     if (!goes || time - one.time > 0.5 || time < one.time)
-        one.known = 0;                      // a new life, or a pause in the measure
+    {
+        endHeld(bot, one, one.time);
+        one.known = one.wanted = 0;         // a new life, or a pause in the measure
+    }
     one.time = time;
     if (!goes)
         return;
-    for (int i = 3; i > 0; --i)
+    for (int i = kSteps - 1; i > 0; --i)
         one.at[i] = one.at[i - 1];
     one.at[0] = standsAt(own);
-    one.known = std::min(one.known + 1, 4);
+    one.known = std::min(one.known + 1, kSteps);
+    seeHeld(bot, one, time);
     const float x = one.at[0].x - one.at[3].x, z = one.at[0].z - one.at[3].z, metres = std::sqrt(x * x + z * z);
     if (one.known < 4)
         one.wentAt = -1000.0;
@@ -342,6 +416,13 @@ void observe(BotMain* bot, BotBehaviour* const* behaviours, int count)
             say(LogStats, "brain: %.1f ms for the last %.0f s of the round, %.2f ms in the worst frame",
                 thinkStats().microseconds / 1000.0, time - reported, thinkStats().worst / 1000.0);
         thinkStats() = ThinkStats();
+        const DetourStats& round = detourStats();
+        if (round.looks > 0)
+            say(LogStats, "legs: %.1f ms for the last %.0f s, %.2f ms at worst; %d looks ahead, %d searches, %d ways found, %d times "
+                          "none, %d jumps (%d in vain), %d hung, %d turned back, %d questions", round.microseconds / 1000.0,
+                time - reported, round.worst / 1000.0, round.looks, round.searches, round.found, round.shut, round.hops,
+                round.missed, round.hung, round.turned, round.questions);
+        detourStats() = DetourStats();
         reported = time;
         for (int side = 1; side <= 2; ++side)
         {

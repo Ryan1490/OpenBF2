@@ -6,6 +6,7 @@
 #include "BAPAMoveTo.h"
 
 #include "BAPActionInline.h"
+#include "../Brain/Detour.h"
 #include "../AIBot/BotMain.h"
 #include "../AIKnowledge/Information.h"
 #include "../AIPlanInterpreter/InfanteryControl.h"
@@ -216,6 +217,9 @@ bool BAPAMoveTo::getTargetDir(Bot* bot, Vec2 target, Vec2& dir, Information* tar
     using bf2x87::Real;
     namespace arithmetic = move_direction_arithmetic;
 #endif
+    // [CHOSEN, not recovered] docs/bot-brain.md: a soldier of the brain goes round what really stands there.
+    if (brain::steer(bot, target, m_coordinate, getObject(), dir))
+        return false;
     const double now = bapinline::gameTime();
     if (now < m_nextDirTime) {
         dir = m_cachedDir;

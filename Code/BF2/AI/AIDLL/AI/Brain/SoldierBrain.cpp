@@ -11,6 +11,7 @@
 #include "BrainLog.h"
 #include "BrainSettings.h"
 #include "CoverMap.h"
+#include "Detour.h"
 #include "SquadBrain.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotNavigation.h"
@@ -83,6 +84,8 @@ struct Prey
     double seen = -1000.0, shot = -1000.0;  // when he last saw him, and when the weapon last fired
 };
 
+struct Refused { Vec3 at; double until; };
+
 struct Mind
 {
     unsigned int soldier = kNobody;         // a new one after each spawn
@@ -105,9 +108,8 @@ struct Mind
     double nextSearch = 0.0;
     float placeBest = 0.0f;                 // metres left: the least so far
     double placeBestAt = 0.0;
-    Vec3 heldAt = {0.0f, 0.0f, 0.0f};       // where something held him, and how often there
-    unsigned int held = 0;
-    bool freeing = false;                   // his place is a few steps aside, to get away from it
+    double barrageAt = -1000.0;             // when shells last kept him from going on
+    std::vector<Refused> refusedPlaces;     // those he found no way to
 
     bool walks = false;                     // the legs go to `to`, whatever the hands do
     Vec3 to = {0.0f, 0.0f, 0.0f};
@@ -301,7 +303,7 @@ void take(Mind& mind, Information* own, int task, const char* why, double time)
 {
     const float way = flat(standsAt(own), mind.place.at);
     mind.hasPlace = true;
-    mind.refuge = mind.freeing = false;
+    mind.refuge = false;
     mind.arrived = way < tuning().Cover_there;
     mind.placeTask = task;
     mind.placeWhy = why;
@@ -333,6 +335,9 @@ CoverQuery askFor(BotMain* bot, Information* own, const Mind& mind, float radius
     query.own = own;
     query.threats = &mind.threats;
     query.radius = radius;
+    for (std::size_t i = 0; i < mind.refusedPlaces.size(); ++i)
+        if (now() < mind.refusedPlaces[i].until)
+            query.refused.push_back(mind.refusedPlaces[i].at);
     const Vec3 speed = own->getMobile()->getSpeed();
     query.going.x = speed.x;
     query.going.y = speed.z;
@@ -507,55 +512,17 @@ bool seekRefuge(BotMain* bot, Information* own, Mind& mind, double time)
     return true;
 }
 
-// Something the mesh does not know holds him: a few steps another way, each time another one.
-bool stepFree(BotMain* bot, Information* own, Mind& mind, double time)
-{
-    const Vec3 at = standsAt(own);
-    mind.held = flat(at, mind.heldAt) < 2.5f ? mind.held + 1 : 1;
-    mind.heldAt = at;
-    if (mind.held < 2)
-        return false;                       // another place, or another way there, may do
-    FootNavigator feet(own);
-    const float ahead = std::atan2(mind.place.at.z - at.z, mind.place.at.x - at.x);
-    Vec3 to = at;
-    float best = 2.0f;
-    for (unsigned int i = 0; i < 7; ++i)
-    {
-        const float angle = ahead + ((i + mind.held + bot->getBotId()) % 7 + 1) * kPi * 0.25f;     // not straight on
-        const Vec3 wanted = {at.x + std::cos(angle) * 8.0f, at.y, at.z + std::sin(angle) * 8.0f};
-        Vec3 end = at;
-        feet.straight(at, wanted, end);
-        if (flat(at, end) > best + 1.5f)
-        {
-            best = flat(at, end);
-            to = end;
-        }
-    }
-    if (best <= 2.0f)
-        return false;
-    goTo(mind, own, mind.placeTask, to, "steps away from what holds him", time);
-    mind.freeing = true;
-    say(LogBot, "bot %u: held at %.0f/%.0f, %u times now: %.0f m aside first", bot->getBotId(), at.x, at.z, mind.held, best);
-    return true;
-}
-
 // How the way to his place goes on.
 void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double time)
 {
     if (!mind.hasPlace || mind.arrived)
         return;
     const float left = flat(standsAt(own), mind.place.at);
-    const bool busy = !mind.walks;          // he shoots, he lies flat: that is no delay
+    const bool busy = !mind.walks || time - mind.barrageAt < 0.5;       // he shoots, he lies flat, he waits: no delay
     if (left < mind.placeBest - 0.5f || busy)
     {
         mind.placeBest = std::min(left, mind.placeBest);
         mind.placeBestAt = time;
-    }
-    if (mind.freeing && (left < 1.5f || time - mind.placeBestAt > 1.5))
-    {
-        drop(mind, bot->getBotId());        // now where was he going
-        mind.nextSearch = time;
-        return;
     }
     if (left < tuning().Cover_there || (left < 2.5f && !busy && time - mind.stillSince > 0.7))
     {
@@ -567,13 +534,16 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
         return;
     }
     // A way round takes him further off at first: as long as he moves he gets somewhere.
-    const bool stuck = time - mind.stillSince > 2.0 && time - mind.placeBestAt > 2.0;
-    if (!stuck && time - mind.placeBestAt < 8.0 + left * 0.15)
-        return;
-    if (stuck && !mind.freeing && stepFree(bot, own, mind, time))
+    const bool shut = isShut(bot->getBotId()), stuck = time - mind.stillSince > 2.0 && time - mind.placeBestAt > 2.0;
+    if (!shut && !stuck && time - mind.placeBestAt < 8.0 + left * 0.15)
         return;
     say(LogBot, "bot %u: gives up the place %.0f/%.0f, %.0f m left: %s", bot->getBotId(), mind.place.at.x, mind.place.at.z,
-        left, stuck ? "does not get on" : "gets no nearer");
+        left, shut ? "no way there" : stuck ? "does not get on" : "gets no nearer");
+    forsake(bot->getSide(), mind.place.at, bot->getBotId());
+    while (!mind.refusedPlaces.empty() && mind.refusedPlaces.front().until < time)
+        mind.refusedPlaces.erase(mind.refusedPlaces.begin());
+    const Refused refused = {mind.place.at, time + 30.0};
+    mind.refusedPlaces.push_back(refused);
     if (mind.placeTask == task.id)
         report(bot, task.id, ReportFailed, "no way");
     stay(mind, own, mind.placeTask, "stays where he got", time);
@@ -676,7 +646,7 @@ void choosePosture(BotMain* bot, Information* own, Mind& mind, float pressure, d
     in.hiddenProne = mind.hidden.prone;
     in.pressure = pressure;
     in.still = static_cast<float>(time - mind.stillSince);
-    in.moving = mind.walks;
+    in.moving = mind.walks && time - mind.barrageAt > 0.5;
     in.toGo = mind.hasPlace ? flat(at, mind.place.at) : 0.0f;
     in.hiding = mind.act == ActDuck || (mind.act == ActWatch && !mind.threats.empty() && pressure > 0.3f);
     for (std::size_t i = 0; i < mind.threats.size(); ++i)
@@ -927,13 +897,13 @@ void followVehicle(BotMain* bot, Information* own, Mind& mind, BotBehaviour* con
         mind.vehicleBest = away;
         mind.vehicleBestAt = time;
     }
-    else if (vehicle && time - mind.vehicleBestAt > 6.0)
+    else if (vehicle && (time - mind.vehicleBestAt > 6.0 || isShut(bot->getBotId())))
     {
         mind.vehicleNot = handle;
         mind.vehicleNotUntil = time + 30.0;
         mind.vehicle = kNobody;
-        say(LogBot, "bot %u: gives up the vehicle %s, %.0f m away: gets no nearer", bot->getBotId(),
-            vehicle->getName().c_str(), away);
+        say(LogBot, "bot %u: gives up the vehicle %s, %.0f m away: %s", bot->getBotId(), vehicle->getName().c_str(), away,
+            isShut(bot->getBotId()) ? "no way there" : "gets no nearer");
     }
 }
 
@@ -1010,6 +980,7 @@ ThinkStats& thinkStats()
 Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, int count, int& behaviour)
 {
     const Stopwatch watch;
+    restLegs(bot);
     const double time = now();
     const unsigned int id = bot->getBotId();
     behaviour = -1;
@@ -1019,6 +990,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     {
         minds.clear();                      // the next map
         forgetCover();
+        forgetDetours();
         forgetWorld();
         forgetSquads();
     }
@@ -1236,7 +1208,12 @@ void refused(BotMain* bot, int behaviour)
 int poseFor(BotMain* bot, int pose)
 {
     const Mind* const mind = active(bot);
-    if (!mind || mind->lent || mind->pose < 0 || pose == SPSwimming)
+    if (!mind || mind->lent || pose == SPSwimming)
+        return pose;
+    const int wanted = poseForWay(bot->getBotId());             // something holds him, whatever he was doing
+    if (wanted >= 0)
+        return static_cast<SoldierPose>(wanted);
+    if (mind->pose < 0)
         return pose;
     return mind->pose == Prone ? SPLying : mind->pose == Crouching ? SPCrouching : SPStanding;
 }
@@ -1294,6 +1271,19 @@ bool walksTo(Bot* bot, Vec3& to)
     return true;
 }
 
+void shelledAhead(Bot* bot)
+{
+    Mind* const mind = active(bot);
+    if (mind)
+        mind->barrageAt = now();
+}
+
+bool awaitsShells(Bot* bot)
+{
+    const Mind* const mind = active(bot);
+    return mind && now() - mind->barrageAt < 0.5;
+}
+
 bool drives(Bot* bot, bool& sprint)
 {
     Mind* const mind = active(bot);
@@ -1310,7 +1300,8 @@ bool drives(Bot* bot, bool& sprint)
     rules.fresh = tuning().Pace_fresh;
     const Vec3 at = standsAt(own);
     mind->running = may && hurries(flat(at, to), own->getMobile()->getSprintStamina(), mind->running, pressed, rules);
-    sprint = mind->running && !bot->getBotNavigation()->turnsSoon(at, own->getMobile()->getSpeed(), tuning().Pace_turns);
+    sprint = mind->running && !turnsOnDetour(bot->getBotId(), at)
+             && !bot->getBotNavigation()->turnsSoon(at, own->getMobile()->getSpeed(), tuning().Pace_turns);
     if (sprint)
     {
         // The walk stops running 4 m before this point.

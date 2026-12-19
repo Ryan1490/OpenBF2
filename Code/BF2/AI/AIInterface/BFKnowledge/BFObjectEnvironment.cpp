@@ -46,6 +46,7 @@
 #include "../../../Physics/ICollisionMesh.h"                           // the sense mesh's faces and vertices
 #include "../../../Physics/MaterialManager.h"                          // RayCastStopPredicate::predicateSurface
 #include "../../../Physics/IPhysicsNode.h"                             // isAsleep
+#include "../../../Physics/IResponsePhysics.h"                         // bodyMeets
 #include "../../../Physics/Material.h"
 #include "../../../Scene/Object/ObjectPredicator.h"
 #include <cfloat>
@@ -1627,6 +1628,215 @@ void BFObjectEnvironment::getProjectileThreats(std::vector<ProjectileThreatData>
             || object->queryComponent(world::IID_IProjectileFollowComp, world::IID_IProjectileFollowComp) != 0;
         out.push_back(threat);
     }
+}
+
+namespace {
+
+// [CHOSEN, not recovered] docs/bot-brain.md.
+const world::ISoldier* bodyOf(IAIObject* soldier)
+{
+    world::IObject* const man = soldier ? soldier->getObject() : 0;
+    return man && world::object_detail::LayoutAccess::responsePhysics(man)
+               ? static_cast<const world::ISoldier*>(man->queryInterface(world::IID_ISoldier)) : 0;
+}
+
+bool isNear(const BodyGround::Part& part, const Vec3& middle, float reach)
+{
+    const float x = part.middle.x - middle.x, y = part.middle.y - middle.y, z = part.middle.z - middle.z;
+    const float most = part.radius + reach;
+    return x * x + y * y + z * z < most * most;
+}
+
+// What one swept sphere meets.
+struct BodySweep
+{
+    std::vector<Vec3> normals, positions;
+    std::vector<float> depths, along;       // `along`: what is left of the way, negative
+    std::vector<int> materials;
+
+    bool meets(world::IObject* part, const Vec3& from, const Vec3& by, float radius)
+    {
+        normals.clear();
+        positions.clear();
+        depths.clear();
+        along.clear();
+        materials.clear();
+        return static_cast<const world::ICollisionMesh*>(world::object_detail::LayoutAccess::collisionMesh(part))
+            ->getDistanceToSphere(2, false, part->getAbsoluteTransformation(), part->getInvAbsoluteTransformation(), from, by,
+                                  radius, normals, positions, depths, along, &materials);
+    }
+};
+
+// His soles and what is under them, together as SoldierResponsePhysics::internalImpulseOn takes them. Stairs have a
+// material that holds far better than their slope would let him go up.
+class Soles
+{
+public:
+    explicit Soles(IAIObject* soldier)
+        : m_material(static_cast<world::ICollisionMesh*>(world::object_detail::LayoutAccess::collisionMesh(
+                         soldier->getObject()))->getMaterialForVertex(1, 0) & 0xFFFF) {}
+    float gripOn(float up, int material) const
+    {
+        world::MaterialManager* const materials = static_cast<world::MaterialManager*>(world::materialManager);
+        const float friction = material == 7001 ? 0.0f
+            : (materials->getFrictionForMaterial(material) + materials->getFrictionForMaterial(m_material)) * 0.5f;
+        return soleGrip(friction, up);
+    }
+
+private:
+    int m_material;
+};
+
+} // namespace
+
+// [CHOSEN, not recovered] docs/bot-brain.md. The objects SoldierResponsePhysics::solveImpulse takes, and of these the
+// meshes checkSoldierVsMesh tests.
+void BFObjectEnvironment::bodyGround(IAIObject* soldier, const Vec3& middle, float radius, BodyGround& ground) const
+{
+    ground.parts.clear();
+    if (!bodyOf(soldier))
+        return;
+    std::vector<world::IObject*> objects;
+    world::ObjectIgnoreInterfacePredicator predicator(0x1000100u, world::IID_IProjectileObject);
+    world::objectManager->getObjectsFromGrid(middle, radius, objects, &predicator);
+    const unsigned int groups = static_cast<world::IResponsePhysics*>(
+        world::object_detail::LayoutAccess::responsePhysics(soldier->getObject()))->getCollisionGroups();
+    for (std::size_t i = 0; i < objects.size(); ++i)
+    {
+        const unsigned int type = objects[i]->getTemplate()->getClassID();
+        if (world::getRootParent(objects[i]) == soldier->getObject() || type == world::CID_ZiplineTemplate
+            || type == world::CID_ZiplineRopeTemplate)
+            continue;
+        for (world::IResponsePhysics* part = static_cast<world::IResponsePhysics*>(
+                 world::object_detail::LayoutAccess::responsePhysics(objects[i])); part; part = part->getNextToCheck())
+        {
+            const unsigned int cid = part->getClassID();
+            world::IObject* const object = part->getObject();
+            if (!object->hasCollisionLod(2) || (cid != world::CID_ResponsePhysics && cid != world::CID_StaticResponsePhysics)
+                || (part->getCollisionGroups() & (groups | 0x10u)))
+                continue;
+            const BodyGround::Part one = {object, object->getAbsolutePosition(), object->getPhysicBoundingRadius() + 0.5f};
+            ground.parts.push_back(one);
+        }
+    }
+}
+
+// [CHOSEN, not recovered] docs/bot-brain.md. The tests of his own collision, without moving him: the five spheres of
+// SoldierResponsePhysics::checkSoldierVsMesh. The lowest one walks up what his soles hold on.
+bool BFObjectEnvironment::bodyMeets(IAIObject* soldier, const Vec3& feet, const Vec3& by, float margin, const BodyGround& ground,
+                                    BodyHit& first) const
+{
+    first.object = 0;
+    first.name = "";
+    first.normal.x = first.normal.y = first.normal.z = 0.0f;
+    first.at = feet;
+    first.moves = false;
+    const float length = std::sqrt(by.x * by.x + by.y * by.y + by.z * by.z);
+    first.metres = length;
+    const world::ISoldier* const body = bodyOf(soldier);
+    if (!body || length < 0.01f)
+        return false;
+    const float radius = body->getSoldierRadius(), height = body->getStandingHeight();
+    const float step = (height - 2.0f * radius) / 4.0f, behind = 0.15f;         // he may touch it already
+    const Vec3 way = {by.x / length, by.y / length, by.z / length};
+    const Vec3 whole = {by.x + way.x * behind, by.y + way.y * behind, by.z + way.z * behind};
+    const Vec3 middle = {feet.x + by.x * 0.5f, feet.y + by.y * 0.5f + height * 0.5f, feet.z + by.z * 0.5f};
+    const float reach = length * 0.5f + behind + height * 0.5f + margin;
+    const Soles soles(soldier);
+    BodySweep sweep;
+    world::IObject* met = 0;
+    for (std::size_t i = 0; i < ground.parts.size(); ++i)
+        for (int sphere = 0; sphere < 5 && (sphere || isNear(ground.parts[i], middle, reach)); ++sphere)
+        {
+            const Vec3 start = {feet.x - way.x * behind, feet.y - way.y * behind + radius + sphere * step,
+                                feet.z - way.z * behind};
+            // The lowest one keeps no distance: it would meet the ground.
+            if (!sweep.meets(ground.parts[i].object, start, whole, sphere ? radius + margin : radius + std::min(margin, 0.0f)))
+                continue;
+            for (std::size_t hit = 0; hit < sweep.along.size(); ++hit)
+            {
+                const float metres = length + sweep.along[hit], up = sweep.normals[hit].y;
+                if (metres >= first.metres || up > (sphere ? 0.7f : 0.95f)
+                    || (!sphere && up > 0.5f && soles.gripOn(up, sweep.materials[hit]) >= ground.grip))
+                    continue;               // a floor
+                met = ground.parts[i].object;
+                first.metres = metres < 0.0f ? 0.0f : metres;
+                first.normal = sweep.normals[hit];
+                first.at = sweep.positions[hit];
+            }
+        }
+    if (!met)
+        return false;
+    world::IObject* const root = world::getRootParent(met);
+    const world::IPhysicsNode* const node =
+        static_cast<const world::IPhysicsNode*>(world::object_detail::LayoutAccess::physicsNode(root));
+    first.object = getIAIObject(root);
+    first.name = root->getTemplate()->getName().c_str();
+    first.moves = node && node->getIsMobile();
+    return true;
+}
+
+// [CHOSEN, not recovered] docs/bot-brain.md. The lowest sphere, let down; a side it brushes past is no floor.
+bool BFObjectEnvironment::bodyRests(IAIObject* soldier, const Vec3& from, float down, const BodyGround& ground,
+                                    BodyFloor& floor) const
+{
+    floor.height = from.y - down;
+    floor.up = 1.0f;
+    floor.grip = floor.edge = 0.0f;
+    const world::ISoldier* const body = bodyOf(soldier);
+    if (!body)
+        return false;
+    const float radius = body->getSoldierRadius();
+    const Vec3 start = {from.x, from.y + radius, from.z}, whole = {0.0f, -down, 0.0f};
+    const Vec3 middle = {from.x, from.y + radius - down * 0.5f, from.z};
+    // Under the water as well: getTerrainAltitude gives its surface.
+    Vec3 normal = {0.0f, 1.0f, 0.0f};
+    unsigned char earthen = 0;
+    const float earth = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain)->getHeightAndNormal(
+        from.x, from.z, normal, earthen);
+    int material = earthen;
+    const bool isEarth = earth <= from.y && earth >= floor.height;
+    bool rests = isEarth;
+    if (isEarth)
+    {
+        floor.height = earth;
+        floor.up = normal.y;
+    }
+    BodySweep sweep;
+    for (std::size_t i = 0; i < ground.parts.size(); ++i)
+    {
+        if (!isNear(ground.parts[i], middle, down * 0.5f + radius)
+            || !sweep.meets(ground.parts[i].object, start, whole, radius))
+            continue;
+        for (std::size_t hit = 0; hit < sweep.along.size(); ++hit)
+        {
+            const float at = from.y - (down + sweep.along[hit]);
+            if (sweep.normals[hit].y < 0.5f || at <= floor.height)
+                continue;
+            floor.height = at;
+            floor.up = sweep.normals[hit].y;
+            material = sweep.materials[hit];
+            rests = true;
+        }
+    }
+    if (!rests)
+        return false;
+    floor.grip = Soles(soldier).gripOn(floor.up, material);
+    // A moving sphere that meets a face says nothing of the edges (getDistanceToSphere), one at rest does.
+    const Vec3 sole = {from.x, floor.height + radius, from.z}, still = {0.0f, 0.0f, 0.0f};
+    for (std::size_t i = 0; floor.up < 0.95f && i < ground.parts.size(); ++i)
+    {
+        if (!isNear(ground.parts[i], sole, radius) || !sweep.meets(ground.parts[i].object, sole, still, radius))
+            continue;
+        for (std::size_t hit = 0; hit < sweep.along.size(); ++hit)
+        {
+            const Vec3& at = sweep.positions[hit];
+            const float x = at.x - sole.x, z = at.z - sole.z, over = radius * radius - x * x - z * z;
+            if (at.y < sole.y - 0.005f && over > 0.0f)          // or it is a wall
+                floor.edge = std::max(floor.edge, at.y + std::sqrt(over) - sole.y);
+        }
+    }
+    return true;
 }
 
 } // namespace ai

@@ -61,6 +61,14 @@ public:
     // [CHOSEN, not recovered] docs/bot-brain.md: how many clusters one polygon search spans; 2 in the image. A path made
     // of short searches runs through the middle of the portals between them, which may lie off the way: hairpins.
     void setSearchSpan(int clusters) { m_searchSpan = clusters; }
+    // [CHOSEN, not recovered] docs/bot-brain.md: adds the points he still has to go by; and on from where he is now, when
+    // he has gone round something.
+    void pathAhead(std::vector<Vec3>& points) const;
+    void rejoin(const Vec3& at);
+    // Whether two polygons are one floor under that place. A straight line to it ends as well in the next one to its own.
+    bool isSameFloor(int polygon, int other, const Vec3& at) const;
+    // The jump key, held as checkProgress holds it: pressed behind its back, it would be let go at once.
+    void holdJump(bool down);
 
     bool stillOnPath();
     bool hasIllegalPath();

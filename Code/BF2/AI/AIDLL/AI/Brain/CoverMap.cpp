@@ -7,6 +7,7 @@
 #include <map>
 
 #include "BrainSettings.h"
+#include "Detour.h"
 #include "../AIKnowledge/Information.h"
 
 namespace dice {
@@ -233,7 +234,9 @@ bool findCover(const CoverQuery& query, float worst, Place& out)
         candidate.at = points[i];
         if (query.bounded && flat(candidate.at, query.centre) > query.within)
             continue;
-        bool twice = false;
+        bool twice = isForsaken(query.side, candidate.at);
+        for (std::size_t j = 0; j < query.refused.size() && !twice; ++j)
+            twice = flat(query.refused[j], candidate.at) < 2.5f;
         for (std::size_t j = 0; j < candidates.size() && !twice; ++j)
             twice = flat(candidates[j].at, candidate.at) < 1.2f;
         if (twice)
