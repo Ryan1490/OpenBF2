@@ -24,8 +24,11 @@ const int kSquare = 128;                // cells a side
 const int kOutside = 32;                // added to the area of a cell outside the combat area, until the polygons are made
 const int kSill = 63;                   // the area of a cell that crossSills() has opened, until cutSills() is done
 const int kSlick = 61;                  // of a floor whose edges give his feet no hold, until cutSlickKerbs() is done
+const int kAslant = 62;                 // of one that is not level either: it holds him, and carries him aside all the same
+const float kLevel = 0.97f;             // how far the normal of a level one rises at least: 14 degrees
 const float kSlickKerb = 0.1f;          // metres he gets up such an edge all the same (measured: 0.12 at once, 0.16 hardly)
 const float kBrink = 0.5f, kDrop = 0.9f;        // metres he keeps from a drop, and what makes one: so far down a metre on
+const float kBank = 2.0f, kSteep = 0.65f;       // or ground that far down for each metre, and for two: he would slide to its foot
 const int kMaxCells = 65535;
 
 struct Deleter
@@ -180,8 +183,8 @@ void cutSills(const rcHeightfield& field, const NavmeshSills& sills, int step, r
             open.areas[i] = AreaStand;
 }
 
-// What lifts him over a kerb is the grip of his soles on its edge. Steel and ice have none.
-void cutSlickKerbs(rcCompactHeightfield& open, int most)
+// What lifts him over a kerb is the grip of his soles on its edge. Steel and ice have none. `unsure`: where they slip.
+void cutSlickKerbs(rcCompactHeightfield& open, int most, std::vector<unsigned char>& unsure)
 {
     for (int z = 0; z < open.height; ++z)
         for (int x = 0; x < open.width; ++x)
@@ -195,20 +198,25 @@ void cutSlickKerbs(rcCompactHeightfield& open, int most)
                         continue;
                     const unsigned int other =
                         open.cells[x + rcGetDirOffsetX(way) + (z + rcGetDirOffsetY(way)) * open.width].index + link;
-                    if (open.areas[other] != kSlick || static_cast<int>(open.spans[other].y) - static_cast<int>(open.spans[i].y) <= most)
+                    if ((open.areas[other] != kSlick && open.areas[other] != kAslant)
+                        || static_cast<int>(open.spans[other].y) - static_cast<int>(open.spans[i].y) <= most)
                         continue;
                     rcSetCon(open.spans[i], way, RC_NOT_CONNECTED);
                     rcSetCon(open.spans[other], (way + 2) & 3, RC_NOT_CONNECTED);
                 }
         }
     for (int i = 0; i < open.spanCount; ++i)
-        if (open.areas[i] == kSlick)
+    {
+        if (open.areas[i] == kAslant)
+            unsure[i] = 1;
+        if (open.areas[i] == kSlick || open.areas[i] == kAslant)
             open.areas[i] = AreaStand;
+    }
 }
 
 // Whether the ground goes away from under him that way: an edge, or a slope too steep to stand on. Not where a wall or a rail
 // comes first.
-bool falls(const rcHeightfield& field, int x, int z, int floor, int wayX, int wayZ, int step, int chest)
+bool falls(const rcHeightfield& field, int x, int z, int floor, int wayX, int wayZ, int step, int chest, float drop)
 {
     const float length = field.cs * (wayX && wayZ ? 1.42f : 1.0f);
     const int most = cellsIn(1.0f, length);
@@ -229,7 +237,48 @@ bool falls(const rcHeightfield& field, int x, int z, int floor, int wayX, int wa
         lowest = std::min(lowest, ground);
         ++far;
     }
-    return far * length >= 0.5f && (floor - lowest) * field.ch > kDrop * far * length;
+    return far * length >= 0.5f && (floor - lowest) * field.ch > drop * far * length;
+}
+
+struct Place
+{
+    unsigned int span;
+    int x, z;
+    std::size_t from;                   // where that began
+};
+
+// Marks what one walks to from these places within `wide` cells, and the places.
+void warnAround(rcCompactHeightfield& open, std::vector<Place>& places, int wide)
+{
+    if (places.empty())
+        return;
+    std::vector<int> nearest(open.spanCount, wide * wide + 1);
+    for (std::size_t i = 0; i < places.size(); ++i)
+    {
+        places[i].from = i;
+        nearest[places[i].span] = 0;
+    }
+    for (std::size_t i = 0; i < places.size(); ++i)
+    {
+        const Place from = places[i];
+        for (int way = 0; way < 4; ++way)
+        {
+            const int link = rcGetCon(open.spans[from.span], way);
+            if (link == RC_NOT_CONNECTED)
+                continue;
+            const int x = from.x + rcGetDirOffsetX(way), z = from.z + rcGetDirOffsetY(way);
+            const unsigned int span = open.cells[x + z * open.width].index + link;
+            const int acrossX = x - places[from.from].x, acrossZ = z - places[from.from].z, away = acrossX * acrossX + acrossZ * acrossZ;
+            if (away > wide * wide || away >= nearest[span])
+                continue;
+            nearest[span] = away;
+            const Place place = {span, x, z, from.from};
+            places.push_back(place);
+        }
+    }
+    for (std::size_t i = 0; i < places.size(); ++i)
+        if (open.areas[places[i].span] == AreaStand)
+            open.areas[places[i].span] = AreaBrink;
 }
 
 // A floor that ends in a drop he cannot step down is closed at its edge. Slopes were judged by their normals.
@@ -428,7 +477,8 @@ void NavmeshBuilder::addSolids(rcContext& context, int layer, const NavmeshAddit
             const unsigned short material = shape.materials[j];
             const float holds = layer != LayerSoldier ? vehicleHolds : material < m_holds.size() ? m_holds[material] : 0.8f;
             const bool slick = layer == LayerSoldier && material < m_slick.size() && m_slick[material];
-            const unsigned char area = n.y / length < holds || layer == LayerBoat ? AreaClosed : slick ? kSlick : AreaStand;
+            const unsigned char area = n.y / length < holds || layer == LayerBoat ? AreaClosed
+                                       : !slick ? AreaStand : n.y / length < kLevel ? kAslant : kSlick;
             rcRasterizeTriangle(&context, &a.x, &b.x, &c.x, area, field, 1);
         }
     }
@@ -602,9 +652,10 @@ bool NavmeshBuilder::build(int layer, int x, int z, const NavmeshAdditions* addi
         cutSills(*field, sills, step, *open);
         if (layer == LayerSoldier)
         {
-            cutSlickKerbs(*open, static_cast<int>(kSlickKerb / cells.height + 0.01f));
+            std::vector<unsigned char> unsure(open->spanCount);
+            cutSlickKerbs(*open, static_cast<int>(kSlickKerb / cells.height + 0.01f), unsure);
             setPostures(cells, *open);
-            setBrinks(cells, *field, *open);
+            setBrinks(cells, *field, unsure, *open);
         }
         if (!cut(body, additions, cells, *open, out[body], error))
             return false;
@@ -618,14 +669,20 @@ bool NavmeshBuilder::build(int layer, int x, int z, const NavmeshAdditions* addi
     return true;
 }
 
-// What lies near a drop. He is not so sure of his feet that he should run there.
-void NavmeshBuilder::setBrinks(const Cells& cells, const rcHeightfield& field, rcCompactHeightfield& open) const
+// What lies near a drop, or where his feet slip. He is not so sure of them that he should run there.
+void NavmeshBuilder::setBrinks(const Cells& cells, const rcHeightfield& field, const std::vector<unsigned char>& unsure,
+                               rcCompactHeightfield& open) const
 {
-    struct Place { unsigned int span; int x, z, edge; };
     static const int kX[4] = {-1, 0, 1, 0}, kZ[4] = {0, 1, 0, -1};
     const int step = stepOf(m_settings, LayerSoldier, cells.height), chest = cellsIn(1.2f, cells.height);
-    const int wide = cellsIn(m_settings.SoldierRadius + kBrink, cells.cell);
-    std::vector<Place> places;                  // of an edge first, then outwards from them
+    std::vector<Place> edges, slips;
+    const auto isBank = [&](int x, int z, int floor, int wayX, int wayZ)
+    {
+        const float metres = wayX && wayZ ? kBank * 0.7071f : kBank, height = cells.low[1] + floor * cells.height;
+        const float atX = cells.low[0] + (x + 0.5f) * cells.cell, atZ = cells.low[2] + (z + 0.5f) * cells.cell;
+        return height - m_scene.groundAt(atX, atZ) < 0.2f
+            && height - m_scene.groundAt(atX + wayX * metres, atZ + wayZ * metres) > kSteep * kBank;
+    };
     for (int z = 0; z < open.height; ++z)
         for (int x = 0; x < open.width; ++x)
         {
@@ -633,41 +690,21 @@ void NavmeshBuilder::setBrinks(const Cells& cells, const rcHeightfield& field, r
             for (unsigned int i = column.index; i < column.index + column.count; ++i)
             {
                 bool edge = false;
+                const Place place = {i, x, z, 0};
+                if (unsure[i])
+                    slips.push_back(place);
                 for (int way = 0; way < 4 && !edge; ++way)
                     for (int turn = -1; turn < 2 && !edge && rcGetCon(open.spans[i], way) == RC_NOT_CONNECTED; ++turn)
-                        edge = falls(field, x, z, open.spans[i].y, kX[way] ? kX[way] : turn, kZ[way] ? kZ[way] : turn, step, chest);
-                if (!edge)
-                    continue;
-                const Place place = {i, x, z, static_cast<int>(places.size())};
-                places.push_back(place);
+                    {
+                        const int wayX = kX[way] ? kX[way] : turn, wayZ = kZ[way] ? kZ[way] : turn, floor = open.spans[i].y;
+                        edge = falls(field, x, z, floor, wayX, wayZ, step, chest, isBank(x, z, floor, wayX, wayZ) ? kSteep : kDrop);
+                    }
+                if (edge)
+                    edges.push_back(place);
             }
         }
-    if (places.empty())
-        return;
-    std::vector<int> nearest(open.spanCount, wide * wide + 1);
-    for (std::size_t i = 0; i < places.size(); ++i)
-        nearest[places[i].span] = 0;
-    for (std::size_t i = 0; i < places.size(); ++i)
-    {
-        const Place from = places[i];
-        for (int way = 0; way < 4; ++way)
-        {
-            const int link = rcGetCon(open.spans[from.span], way);
-            if (link == RC_NOT_CONNECTED)
-                continue;
-            const int x = from.x + rcGetDirOffsetX(way), z = from.z + rcGetDirOffsetY(way);
-            const unsigned int span = open.cells[x + z * open.width].index + link;
-            const int acrossX = x - places[from.edge].x, acrossZ = z - places[from.edge].z, away = acrossX * acrossX + acrossZ * acrossZ;
-            if (away > wide * wide || away >= nearest[span])
-                continue;
-            nearest[span] = away;
-            const Place place = {span, x, z, from.edge};
-            places.push_back(place);
-        }
-    }
-    for (std::size_t i = 0; i < places.size(); ++i)
-        if (open.areas[places[i].span] == AreaStand)
-            open.areas[places[i].span] = AreaBrink;
+    warnAround(open, edges, cellsIn(m_settings.SoldierRadius + kBrink, cells.cell));
+    warnAround(open, slips, cellsIn(m_settings.SoldierRadius, cells.cell));
 }
 
 // How he goes there, from the headroom around him.
