@@ -326,6 +326,20 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Geom/NametagManager.cpp`
 
+### Two icon sets may use one nametag texture
+
+- **Retail:** `nametags.setTexture` takes a reference to its texture and creates one vertex buffer
+  for all the icons of the call. `NameTagRenderer`'s destructor releases them once per distinct
+  texture (`RendDX9.dll` `0x101B3699` to `0x101B36F6` in the 1.50 image with MD5
+  `f22344f3e13fd2370de2cfd528b04650`), so a second call that names the same texture keeps its
+  reference and its vertex buffer. The stock script names each icon texture once; AIX uses
+  `playerMedic` for `ICMedic` and `ICRank`. What is left over keeps the Direct3D device alive when
+  the renderer closes. Read from the code, not run on retail; the rebuilt client ended with the
+  fatal message "Direct3DDevice release unsuccessful".
+- **OpenBF2:** The destructor releases once per vertex buffer, which is once per call.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Geom/NameTagRenderer.cpp`
+
 ### The Swiff line-strip draw is bounded to its scratch array
 
 - **Retail:** The Swiff line-strip draw transforms `count` vertices of 12 bytes each into a static
