@@ -17,6 +17,7 @@
 #include "../AIKnowledge/InformationFactory.h"       // step 8
 #include "InformationManager.h"       // step 1, and clear's table teardown
 #include "../AIUtils/WeaponInfoManager.h"        // step 2
+#include "../Navmesh/NavmeshSystem.h"
 #include "../AIStrategicMap/BFStrategicEnvironment.h"  // step 6
 #include "../DrawPrimitives/DPManager.h"             // step 7
 #include "../AIUtils/checkPointer.h"
@@ -260,6 +261,7 @@ bool BF2AI::clear()
     // lowered first, and lowered again at the very end - two stores to the same byte with the
     // whole teardown between them. Reproduced.
     m_initialized = false;
+    NavmeshSystem::instance().stop();                         // [CHOSEN, not recovered] docs/navmesh.md
 
     // The AI's own singleton-server updater, destroyed by name. Note it is registered as
     // "AISingletonServerUpdater" but AISingletonServer::updateStaticMethods kicks
@@ -413,6 +415,7 @@ bool BF2AI::shutdown()
 // ELF 0x3EE290
 int BF2AI::update(double /*dt*/)
 {
+    NavmeshSystem::instance().update();                       // [CHOSEN, not recovered] docs/navmesh.md
     return IAIMain::m_instance->action();       // IAIMain vtable +0x34
 }
 
