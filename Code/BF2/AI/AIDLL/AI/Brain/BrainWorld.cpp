@@ -11,12 +11,15 @@
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIBot/SquadMember.h"
 #include "../AIBotActionPlan/BAPActionInline.h"
+#include "../AIKnowledge/IPIArmament.h"
 #include "../AIKnowledge/IPIControlInfo.h"
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/IPIPhysical.h"
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/Information.h"
+#include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/IgnoreListPredicate.h"
+#include "../AIUtils/WeaponInfoManager.h"
 #include "../Main/AIPathfindingSearchTypes.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
@@ -26,6 +29,7 @@
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
+#include "../../../AIInterface/BFKnowledge/IAIObjectPlugIn.h"
 
 namespace dice {
 namespace hfe {
@@ -39,6 +43,8 @@ double now()
 }
 
 Information* selfOf(Bot* bot) { return informationManager->getInformation(bot->getCurrentEquipment()); }
+
+Vec3 standsAt(Information* info) { return above(info->getPosition(), info->isOfType(ITSoldier) ? -kOrigin : 0.0f); }
 
 bool isOnFoot(Information* info)
 {
@@ -97,6 +103,14 @@ std::map<int, Book> books;                      // by squad
 double lastTime = 0.0;
 
 const unsigned int kFireKey = 0x80000000u;
+const int kHeavy = 2;                           // CombatStrengthType
+
+// What a seat's weapons are worth against men: 60 for a tank or a carrier, 10 for a machine gun, 0 without a weapon.
+float gunsOf(Information* info)
+{
+    IPIUnit* const unit = info->getUnit();
+    return unit && unit->getBattleStrengths() ? unit->getBattleStrengths()[0] : 0.0f;
+}
 
 void freshen()
 {
@@ -108,14 +122,18 @@ void freshen()
 
 bool hostile(Bot* bot, Information* info)
 {
-    return info && info->getPhysical() && info->getSide() != 0 && info->getSide() != bot->getSide()
-           && !info->getPhysical()->getManDown() && info->getPhysical()->getHealth() > 0.0f
+    return info && info->getSide() != 0 && info->getSide() != bot->getSide() && !isGone(info)
            && (info->isOfType(ITSoldier) || (info->getUnit() && info->getUnit()->isOccupied()));
 }
 
 } // namespace
 
-void forgetWorld() { books.clear(); }
+bool isGone(Information* info)
+{
+    IAIObject* const object = info ? info->getAIObject() : 0;
+    IAIObjectPhysical* const physical = object ? object->getPhysical() : 0;
+    return !physical || physical->getManDown() || !(physical->getHealth() > 0.0f);
+}
 
 IAIObject* objectOf(const Contact& contact)
 {
@@ -140,21 +158,32 @@ void noteSeen(Bot* bot)
         Information* const info = informationManager->getInformation(object->m_handle);
         if (!hostile(bot, info) || info->isOfType(ITAir))
             continue;
+        const bool soldier = info->isOfType(ITSoldier);
+        if (!soldier && !(gunsOf(info) > 0.0f))
+            continue;                           // a car without a gunner threatens nobody
         Known& known = book[object->m_handle];
         if (known.contact.time > object->m_lastSeenTime)
             continue;
         known.contact.handle = object->m_handle;
-        known.contact.place = object->m_lastSeenPosition;
+        known.contact.soldier = soldier;
+        known.contact.place = above(object->m_lastSeenPosition, known.contact.soldier ? -kOrigin : 0.0f);
         known.contact.time = object->m_lastSeenTime;
-        known.contact.soldier = info->isOfType(ITSoldier);
-        known.contact.armoured = !known.contact.soldier && info->isOfType(ITGround);
+        known.contact.armoured = !soldier && info->getPhysical()->getStrengthType() == kHeavy && !info->isOfType(ITFixed);
         known.contact.sure = true;
         known.by = own->getPosition();
     }
     for (Book::iterator it = book.begin(); it != book.end();)
     {
-        Information* const info = it->first & kFireKey ? 0 : informationManager->getInformation(it->second.contact.handle);
-        if (time - it->second.contact.time > 60.0 || (!(it->first & kFireKey) && !hostile(bot, info)))
+        Contact& contact = it->second.contact;
+        if (contact.handle != kNobody && !hostile(bot, informationManager->getInformation(contact.handle)))
+        {
+            // Dead: where he came from others may come from. Nothing comes out of a wreck.
+            contact.sure = false;
+            if (!contact.soldier)
+                contact.time = -1000.0;
+            contact.handle = kNobody;
+        }
+        if (time - contact.time > 60.0)
             it = book.erase(it);
         else
             ++it;
@@ -178,7 +207,7 @@ void noteFire(Bot* bot, const Vec3& from)
     Known& known = book[kFireKey | ((static_cast<unsigned int>(x) & 0x7FFFu) << 15) | (static_cast<unsigned int>(z) & 0x7FFFu)];
     known.contact.handle = kNobody;
     known.contact.place.x = x * 12.0f + 6.0f;
-    known.contact.place.y = from.y;
+    known.contact.place.y = from.y - kOrigin;
     known.contact.place.z = z * 12.0f + 6.0f;
     known.contact.time = time;
     known.contact.sure = false;
@@ -201,11 +230,13 @@ void contactsOf(Bot* bot, const Vec3& place, std::vector<Contact>& out, double a
         {
             const Contact& contact = it->second.contact;
             if (time - contact.time > age || flat(contact.place, place) > range
-                || (!squad && flat(it->second.by, place) > voice))
+                || (!squad && flat(it->second.by, place) > voice)
+                || (contact.handle != kNobody && isGone(informationManager->getInformation(contact.handle))))
                 continue;
             bool known = false;
             for (std::size_t i = 0; i < out.size() && !known; ++i)
-                if (contact.handle != kNobody && out[i].handle == contact.handle)
+                if (out[i].handle == contact.handle
+                    && (contact.handle != kNobody || flat(out[i].place, contact.place) < 4.0f))
                 {
                     known = true;
                     if (contact.time > out[i].time)
@@ -221,7 +252,8 @@ void contactsOf(Bot* bot, const Vec3& place, std::vector<Contact>& out, double a
         double time;
         float of(const Contact& c) const
         {
-            return flat(c.place, place) + static_cast<float>(time - c.time) * 6.0f + (c.sure ? 0.0f : 25.0f);
+            return flat(c.place, place) * (c.armoured ? 0.5f : 1.0f) + static_cast<float>(time - c.time) * 6.0f
+                   + (c.sure ? 0.0f : 25.0f);
         }
         bool operator()(const Contact& a, const Contact& b) const
         {
@@ -232,6 +264,36 @@ void contactsOf(Bot* bot, const Vec3& place, std::vector<Contact>& out, double a
     std::sort(out.begin(), out.end(), press);
     if (out.size() > most)
         out.resize(most);
+}
+
+bool aimsAt(Information* vehicle, const Vec3& at, float degrees)
+{
+    if (isGone(vehicle))
+        return false;
+    IPIArmament* const armament = vehicle->getArmament();
+    WeaponInfo* const gun = !armament || armament->getWeapons().empty()
+                                ? 0 : WeaponInfoManager::m_instance->getInformation(armament->getWeapon(0));
+    if (!gun)
+        return true;
+    const Mat4& points = gun->getAbsoluteTransformation();
+    const float x = at.x - points.m[12], z = at.z - points.m[14];
+    const float away = std::sqrt(x * x + z * z), ahead = std::sqrt(points.m[8] * points.m[8] + points.m[10] * points.m[10]);
+    if (away < 0.1f || ahead < 0.1f)
+        return true;
+    return (points.m[8] * x + points.m[10] * z) / (away * ahead) > std::cos(degrees * kPi / 180.0f);
+}
+
+float answerTo(Information* own, int strengthType)
+{
+    IPIArmament* const armament = own->getArmament();
+    float best = 0.0f;
+    for (std::size_t i = 0; armament && i < armament->getWeapons().size(); ++i)
+    {
+        WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(armament->getWeapon(static_cast<int>(i)));
+        if (weapon && weapon->getWeaponType() == 0 && !weapon->getIsThrown() && weapon->getAmmo() != 0)
+            best = std::max(best, static_cast<float>(weapon->getStrength(strengthType)));
+    }
+    return best;
 }
 
 bool seesNow(Bot* bot, unsigned int handle, double within)
@@ -274,41 +336,73 @@ struct Search
     unsigned int resource = 0xFFFFFFFFu;
     ClusterNodePath path;
     Vec3 to = {0.0f, 0.0f, 0.0f};
-    double since = 0.0;
+    double since = 0.0, asked = 0.0;
 };
-std::map<int, Search*> searches;
+std::map<int, Search> searches;
 
 int owner(int who) { return 4000 + who; }       // bots use their own ids, the debug tool 2000
 
+void letGo(Search& search, int who)
+{
+    if (search.resource != 0xFFFFFFFFu && IAIPathfinding::instance)
+        IAIPathfinding::instance->releaseClusterResource(search.resource, owner(who));
+    search.resource = 0xFFFFFFFFu;
+}
+
 } // namespace
 
-FootNavigator::FootNavigator(Information* own)
-    : m_map(own->getMobile()->getVehicleNumber()), m_unit(own->getUnit()->getEquipmentType())
+void forgetWorld()
 {
+    books.clear();
+    for (std::map<int, Search>::iterator it = searches.begin(); it != searches.end(); ++it)
+        letGo(it->second, it->first);
+    searches.clear();
+}
+
+void tidyWorld()
+{
+    const double time = now();
+    for (std::map<int, Search>::iterator it = searches.begin(); it != searches.end(); ++it)
+        if (time - it->second.asked > 1.5 || time < it->second.asked)
+            letGo(it->second, it->first);
+}
+
+FootNavigator::FootNavigator(Information* own)
+    : m_mobile(own->getMobile()), m_map(own->getMobile()->getVehicleNumber()), m_unit(own->getUnit()->getEquipmentType())
+{
+}
+
+// Where he stands, the engine keeps for his own navigation, and it knows the floor he is on; any other place is looked up.
+bool FootNavigator::locate(const Vec3& at, unsigned int& polygon, unsigned int& island, Vec3& on)
+{
+    const IPIMobile::ValidPos& last = m_mobile->getLastValidInfantryPos();
+    if (last.polygon != 0xFFFFFFFFu && last.island != 0xFFFFFFFFu && flat(last.position, at) < 4.0f
+        && std::fabs(last.position.y - kOrigin - at.y) < 3.0f)
+    {
+        polygon = last.polygon;
+        island = last.island;
+        on = last.position;
+        return true;
+    }
+    on = at;
+    return IAIPathfinding::instance->getPolygon(at, m_map, polygon, island, m_unit);
 }
 
 bool FootNavigator::route(int who, const Vec3& from, const Vec3& to, std::vector<Vec3>& way, bool& failed)
 {
     failed = false;
     IAIPathfinding* const pathfinding = IAIPathfinding::instance;
-    Search*& slot = searches[who];
-    if (!slot)
-        slot = new Search();
-    Search& search = *slot;
+    Search& search = searches[who];
     const double time = now();
-    const bool running = search.resource != 0xFFFFFFFFu;
-    if (running && (flat(search.to, to) > 1.0f || time - search.since > 10.0 || time < search.since))
+    search.asked = time;
+    if (flat(search.to, to) > 1.0f || time - search.since > 10.0 || time < search.since)
+        letGo(search, who);
+    unsigned int startPolygon = 0xFFFFFFFFu, goalPolygon = 0xFFFFFFFFu, startIsland = 0xFFFFFFFFu;
+    Vec3 start = from;
+    if (!locate(from, startPolygon, startIsland, start)
+        || !pathfinding->getPolygonFromIsland(to, m_map, goalPolygon, startIsland, m_unit))
     {
-        pathfinding->releaseClusterResource(search.resource, owner(who));
-        search.resource = 0xFFFFFFFFu;
-    }
-    unsigned int startPolygon = 0xFFFFFFFFu, goalPolygon = 0xFFFFFFFFu, startIsland = 0xFFFFFFFFu, goalIsland = 0xFFFFFFFFu;
-    if (!pathfinding->getPolygon(from, m_map, startPolygon, startIsland, m_unit)
-        || !pathfinding->getPolygon(to, m_map, goalPolygon, goalIsland, m_unit) || startIsland != goalIsland)
-    {
-        if (search.resource != 0xFFFFFFFFu)
-            pathfinding->releaseClusterResource(search.resource, owner(who));
-        search.resource = 0xFFFFFFFFu;
+        letGo(search, who);
         failed = true;
         return false;
     }
@@ -320,15 +414,14 @@ bool FootNavigator::route(int who, const Vec3& from, const Vec3& to, std::vector
         search.to = to;
         search.since = time;
     }
-    const int state = pathfinding->clusterSearch(static_cast<int>(search.resource), m_map, startIsland, startPolygon, from,
+    const int state = pathfinding->clusterSearch(static_cast<int>(search.resource), m_map, startIsland, startPolygon, start,
                                                  goalPolygon, to, m_unit, &search.path);
     if (state == 1)
         return false;
     if (state == 2 && search.path.m_nodes.empty())      // found at once: the path comes with the next call
-        pathfinding->clusterSearch(static_cast<int>(search.resource), m_map, startIsland, startPolygon, from, goalPolygon,
+        pathfinding->clusterSearch(static_cast<int>(search.resource), m_map, startIsland, startPolygon, start, goalPolygon,
                                    to, m_unit, &search.path);
-    pathfinding->releaseClusterResource(search.resource, owner(who));
-    search.resource = 0xFFFFFFFFu;
+    letGo(search, who);
     if (state != 2)
     {
         failed = true;
@@ -366,9 +459,12 @@ bool FootNavigator::stands(const Vec3& at)
 
 bool FootNavigator::reaches(const Vec3& from, const Vec3& to)
 {
-    unsigned int polygon = 0xFFFFFFFFu, here = 0xFFFFFFFFu, there = 0xFFFFFFFFu;
-    return IAIPathfinding::instance->getPolygon(to, m_map, polygon, there, m_unit)
-           && (!IAIPathfinding::instance->getPolygon(from, m_map, polygon, here, m_unit) || here == there);
+    unsigned int here = 0xFFFFFFFFu, island = 0xFFFFFFFFu;
+    unsigned int there = 0xFFFFFFFFu;       // left as it is when nothing is found
+    Vec3 on = from;
+    return locate(from, here, island, on)
+               ? IAIPathfinding::instance->getPolygonFromIsland(to, m_map, there, island, m_unit)
+               : IAIPathfinding::instance->getPolygon(to, m_map, there, island, m_unit);
 }
 
 bool FootNavigator::settle(const Vec3& from, Vec3& at)

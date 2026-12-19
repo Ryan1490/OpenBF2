@@ -10,11 +10,13 @@ namespace hfe {
 namespace ai {
 
 class Bot;
+class BotBehaviour;
 class BotMain;
 
 namespace brain {
 
-void observe(BotMain* bot);                 // at each decision of a bot
+void observe(BotMain* bot, BotBehaviour* const* behaviours, int count);      // at each decision of a bot
+void observeWay(BotMain* bot);               // every frame: how often he turns back
 void observeShot(Bot* bot, bool hit);        // a bullet that hit him, or passed within 10 m
 void observeBlast(const Vec3& at, float radius);
 

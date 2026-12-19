@@ -31,6 +31,9 @@ public:
     virtual int getImplementationType();   // 0x244FC0, slot +0x20: 0
 
     void setUrgencyGenerator(BotBehaviour* behaviour);   // 0x244F00
+    // [CHOSEN, not recovered] docs/bot-brain.md: what the chosen plan would shoot at, and with what.
+    unsigned int targetOf(unsigned int bot) const { return m_targets[bot]; }
+    int weaponOf(unsigned int bot) const { return m_weapons[bot]; }
 
 protected:
     // Per bot slot (IAISettings::getMaxNBots), allocated by the constructor and not initialised there.

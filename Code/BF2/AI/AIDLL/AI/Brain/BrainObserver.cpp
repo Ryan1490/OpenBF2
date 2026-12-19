@@ -6,6 +6,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <typeinfo>
 #include <vector>
 
 #include "BrainLog.h"
@@ -13,14 +14,23 @@
 #include "BrainWorld.h"
 #include "CoverMap.h"
 #include "SoldierBrain.h"
+#include "SquadBrain.h"
 #include "../AIBot/BotMain.h"
+#include "../AIBot/BotMemory.h"
+#include "../AIBotBehaviour/BotBehaviour.h"
 #include "../../../../IO/Input/PlayerInput.h"
+#include "../AIKnowledge/IPIArmament.h"
+#include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/IPIPhysical.h"
+#include "../AIKnowledge/IPIUnit.h"
+#include "../AIKnowledge/WeaponInfo.h"
+#include "../AIUtils/WeaponInfoManager.h"
 #include "../AIKnowledge/Information.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/InformationManager.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
+#include "../../../AIInterface/BFKnowledge/IWeapon.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 
 namespace dice {
@@ -42,6 +52,14 @@ struct Watched
     unsigned int bot = kNobody;
     bool blastDue = false;                  // a blast was close: does he go flat?
     double blastTime = 0.0;
+    bool hasGoal = false;
+    Vec3 goal = {0.0f, 0.0f, 0.0f};         // of his squad
+    float toGoal = 0.0f;
+    float armourRun = 0.0f;                 // seconds in the line of an enemy tank without a break
+    double barehanded = -1000.0;            // when that was last written
+    std::map<int, double> fired;            // by weapon: when it last did
+    float stillRun = 0.0f;                  // seconds without a step, unseen and without a shot
+    std::map<std::string, float> stillDoing;
 };
 
 struct Totals
@@ -52,13 +70,39 @@ struct Totals
     int blasts = 0, flat = 0, deaths = 0;
     int hits = 0, misses = 0;               // bullets that came at them
     double seenShooting = 0.0;              // of the time in an enemy's sight
+    double seenKnown = 0.0, movedKnown = 0.0, movedUnknown = 0.0;   // the nearest who sees him: did he know of him?
+    int fired[4] = {0, 0, 0, 0};            // looks at him with a shot since the last: gun, launcher, thrown, charge
+    int launchers = 0, looks = 0;           // looks at one who carries a launcher; all looks
+    int turns = 0;                          // how often he turned back
     std::map<std::string, double> seenDoing;
+    // The pace: seconds by speed, walking sideways or backwards, metres won towards the squad's objective.
+    double still = 0.0, slow = 0.0, jog = 0.0, sprint = 0.0, sideways = 0.0, gain = 0.0, gainTime = 0.0;
+    double lost = 0.0;                      // still, nobody sees him and he does not shoot
+    double target = 0.0;                    // still and not shooting in an enemy's sight
+    double aboard = 0.0;                    // seconds in a vehicle
+    double armour = 0.0, armourProne = 0.0, armourStill = 0.0;      // in the line of an enemy tank within 100 m
+    int armourRuns = 0;
+    double armourLongest = 0.0;
+    double noGun = 0.0, noAmmo = 0.0;       // something else in his hands; nothing left in it
+    std::map<std::string, double> doing, lostDoing, armourDoing, hands, orders;
 };
+
+// His last steps, to see him turn back: 0.6 s one way, then, within 1.3 s, the other.
+struct Steps
+{
+    double time = -1000.0;
+    Vec3 at[4];
+    int known = 0;
+    double wentAt = -1000.0;
+    float wentX = 0.0f, wentZ = 0.0f;
+};
+std::map<unsigned int, Steps> steps;
 
 struct Foe
 {
     float away;
     IAIObject* object;
+    Vec3 eyes;
     bool operator<(const Foe& other) const { return away < other.away; }
 };
 
@@ -101,9 +145,104 @@ void write(int side)
         share(s.crouched, s.seconds), share(s.prone, s.seconds), s.metres, share(s.metresSeen, s.metres),
         s.contact > 0.0 ? s.metresContact / s.contact : 0.0);
     say(LogStats, "team %d: stretches in sight: %d, %.1f m on average, %d longer than 25 m; blasts within 30 m: %d, flat within 2.5 s: "
-                  "%.0f%%; deaths on foot %d, one per %.0f s; searches for cover %d, found %d, %d lines",
+                  "%.0f%%; deaths on foot %d, one per %.0f s; searches for cover %d, found %d, %d lines, %.0f microseconds each",
         side, s.runs, s.runs ? s.runMetres / s.runs : 0.0, s.longRuns, s.blasts, share(s.flat, s.blasts), s.deaths,
-        s.deaths ? s.seconds / s.deaths : 0.0, coverStats().searches, coverStats().found, coverStats().rays);
+        s.deaths ? s.seconds / s.deaths : 0.0, coverStats().searches, coverStats().found, coverStats().rays,
+        coverStats().searches ? coverStats().microseconds / coverStats().searches : 0.0);
+}
+
+std::string shares(const std::map<std::string, double>& parts, double all, std::size_t most)
+{
+    std::vector<std::pair<double, std::string> > sorted;
+    for (std::map<std::string, double>::const_iterator it = parts.begin(); it != parts.end(); ++it)
+        sorted.push_back(std::make_pair(-it->second, it->first));
+    std::sort(sorted.begin(), sorted.end());
+    std::ostringstream text;
+    for (std::size_t i = 0; i < sorted.size() && i < most; ++i)
+        text << (i ? ", " : "") << sorted[i].second << " " << static_cast<int>(share(-sorted[i].first, all) + 0.5) << "%";
+    return text.str();
+}
+
+// One line of `name=value`, so that a script can read it whatever is added.
+void writePace(int side)
+{
+    const Totals& s = totals[side];
+    if (!(s.seconds > 0.0))
+        return;
+    const double moving = s.slow + s.jog + s.sprint;
+    say(LogStats, "pace %d: foot=%.0f aboard=%.0f still=%.1f slow=%.1f jog=%.1f sprint=%.1f sideways=%.1f speed=%.2f gain=%.3f "
+                  "lost=%.1f prone=%.1f crouched=%.1f nogun=%.1f noammo=%.1f seen=%.1f target=%.1f deaths=%d longruns=%d runs=%d "
+                  "turns=%.2f",
+        side, s.seconds, s.aboard, share(s.still, s.seconds), share(s.slow, s.seconds), share(s.jog, s.seconds),
+        share(s.sprint, s.seconds), share(s.sideways, moving), s.metres / s.seconds,
+        s.gainTime > 0.0 ? s.gain / s.gainTime : 0.0, share(s.lost, s.seconds), share(s.prone, s.seconds),
+        share(s.crouched, s.seconds), share(s.noGun, s.seconds), share(s.noAmmo, s.seconds), share(s.seen, s.seconds),
+        share(s.target, s.seconds), s.deaths, s.longRuns, s.runs, s.turns * 60.0 / s.seconds);
+    say(LogStats, "armour %d: seconds=%.0f share=%.1f prone=%.1f still=%.1f runs=%d average=%.1f longest=%.0f | %s", side,
+        s.armour, share(s.armour, s.seconds), share(s.armourProne, s.armour), share(s.armourStill, s.armour), s.armourRuns,
+        s.armourRuns ? s.armour / s.armourRuns : 0.0, s.armourLongest, shares(s.armourDoing, s.armour, 8).c_str());
+    say(LogStats, "fired %d: gun=%d launcher=%d thrown=%d charge=%d carriers=%d looks=%d", side, s.fired[0], s.fired[1],
+        s.fired[2], s.fired[3], s.launchers, s.looks);
+    const HeldStats& held = heldStats(side);
+    if (held.all > 0)
+        say(LogStats, "held %d: %d decisions with an enemy soldier in sight: shoots %.0f%%, no target %.0f%%, reaction %.0f%%, "
+                      "target out of sight %.0f%%, out of reach %.0f%%, pause %.0f%%, something else %.0f%% (dive %d, evade %d, "
+                      "refuge %d, duck %d, go %d, help %d, board %d, watch %d)",
+            side, held.all, share(held.why[HeldNot], held.all), share(held.why[HeldNoTarget], held.all),
+            share(held.why[HeldReaction], held.all), share(held.why[HeldSight], held.all), share(held.why[HeldRange], held.all),
+            share(held.why[HeldPause], held.all), share(held.why[HeldOther], held.all), held.instead[1], held.instead[2],
+            held.instead[3], held.instead[4], held.instead[7], held.instead[8], held.instead[9], held.instead[10]);
+    say(LogStats, "doing %d: %s", side, shares(s.doing, s.seconds, 14).c_str());
+    say(LogStats, "lost %d: %s", side, shares(s.lostDoing, s.lost, 10).c_str());
+    say(LogStats, "hands %d: %s", side, shares(s.hands, s.seconds, 12).c_str());
+    say(LogStats, "orders %d: %s", side, shares(s.orders, s.seconds, 6).c_str());
+}
+
+// What he does: the brain's word, or the original behaviour that runs.
+std::string actionOf(BotMain* bot, BotBehaviour* const* behaviours, int count)
+{
+    const char* const ours = doing(bot);
+    if (ours && std::string(ours) != "original" && std::string(ours) != "help")
+        return doingWhat(bot);
+    const int index = bot->getMemory()->m_int0;
+    if (index < 0 || index >= count || !behaviours[index])
+        return ours ? ours : "nothing";
+    const std::string name = typeid(*behaviours[index]).name();
+    const std::size_t at = name.rfind(':');
+    return (ours ? std::string(ours) + " " : std::string()) + (at == std::string::npos ? name : name.substr(at + 1));
+}
+
+WeaponInfo* inHands(Information* own)
+{
+    IPIArmament* const armament = own->getArmament();
+    const int active = armament ? armament->getActiveWeapon() : -1;
+    return active < 0 || active >= static_cast<int>(armament->getWeapons().size())
+               ? 0 : WeaponInfoManager::m_instance->getInformation(armament->getWeapon(active));
+}
+
+// Someone planted there: what for?
+void endStill(Watched& one)
+{
+    if (one.stillRun > 5.0f)
+    {
+        std::ostringstream text;
+        for (std::map<std::string, float>::const_iterator it = one.stillDoing.begin(); it != one.stillDoing.end(); ++it)
+            text << ", " << it->first << " " << static_cast<int>(it->second * 10.0f + 0.5f) / 10.0f;
+        say(LogStats, "planted: team %d bot %u, %.0f s at %.0f/%.0f%s", one.side, one.bot, one.stillRun, one.at.x, one.at.z,
+            text.str().c_str());
+    }
+    one.stillRun = 0.0f;
+    one.stillDoing.clear();
+}
+
+void endArmour(Watched& one, Totals& s)
+{
+    if (one.armourRun > 0.0f)
+    {
+        ++s.armourRuns;
+        s.armourLongest = std::max(s.armourLongest, static_cast<double>(one.armourRun));
+    }
+    one.armourRun = 0.0f;
 }
 
 void writeDoing(int side)
@@ -112,6 +251,9 @@ void writeDoing(int side)
     std::ostringstream text;
     for (std::map<std::string, double>::const_iterator it = s.seenDoing.begin(); it != s.seenDoing.end(); ++it)
         text << ", " << it->first << " " << static_cast<int>(share(it->second, s.seen) + 0.5) << "%";
+    if (s.seen > 0.0)
+        say(LogStats, "seers %d: known %.0f%% of the time, %.0f m walked before one he knows, %.0f m before one he does not", side,
+            share(s.seenKnown, s.seen), s.movedKnown, s.movedUnknown);
     if (s.seen > 0.0)
         say(LogStats, "team %d, in sight: shooting %.0f%%%s; bullets at them: %d, %.0f%% hit", side,
             share(s.seenShooting, s.seen), text.str().c_str(), s.hits + s.misses, share(s.hits, s.hits + s.misses));
@@ -143,7 +285,45 @@ void observeBlast(const Vec3& at, float radius)
     }
 }
 
-void observe(BotMain* bot)
+void observeWay(BotMain* bot)
+{
+    if (!(tuning().Observer_active > 0.0f))
+        return;
+    const double time = now();
+    Steps& one = steps[bot->getBotId()];
+    if (time - one.time < 0.199 && time >= one.time)
+        return;
+    Information* const own = selfOf(bot);
+    const bool goes = isOnFoot(own);
+    if (!goes || time - one.time > 0.5 || time < one.time)
+        one.known = 0;                      // a new life, or a pause in the measure
+    one.time = time;
+    if (!goes)
+        return;
+    for (int i = 3; i > 0; --i)
+        one.at[i] = one.at[i - 1];
+    one.at[0] = standsAt(own);
+    one.known = std::min(one.known + 1, 4);
+    const float x = one.at[0].x - one.at[3].x, z = one.at[0].z - one.at[3].z, metres = std::sqrt(x * x + z * z);
+    if (one.known < 4)
+        one.wentAt = -1000.0;
+    if (one.known < 4 || metres < 1.2f)
+        return;
+    if (time - one.wentAt < 1.3 && (x * one.wentX + z * one.wentZ) / metres < -0.5f)
+    {
+        ++of(bot->getSide()).turns;
+        const char* const what = doing(bot);
+        say(LogStats, "turned back: team %d bot %u at %.0f/%.0f/%.0f, %s", bot->getSide(), bot->getBotId(), one.at[0].x,
+            one.at[0].y, one.at[0].z, what ? what : "the original");
+    }
+    else if (time - one.wentAt < 0.6)
+        return;                             // the way he went 0.6 s ago is what counts
+    one.wentAt = time;
+    one.wentX = x / metres;
+    one.wentZ = z / metres;
+}
+
+void observe(BotMain* bot, BotBehaviour* const* behaviours, int count)
 {
     if (!(tuning().Observer_active > 0.0f))
         return;
@@ -151,17 +331,23 @@ void observe(BotMain* bot)
     if (time < lastTime - 1.0)
     {
         watched.clear();                    // the next map
+        steps.clear();
         totals[0] = totals[1] = totals[2] = Totals();
         reported = time;
     }
     lastTime = time;
-    if (time - reported > 60.0)
+    if (time - reported > 30.0)
     {
+        if (advanced(LayerBot) && thinkStats().microseconds > 0.0)
+            say(LogStats, "brain: %.1f ms for the last %.0f s of the round, %.2f ms in the worst frame",
+                thinkStats().microseconds / 1000.0, time - reported, thinkStats().worst / 1000.0);
+        thinkStats() = ThinkStats();
         reported = time;
         for (int side = 1; side <= 2; ++side)
         {
             write(side);
             writeDoing(side);
+            writePace(side);
         }
     }
     Watched& one = watched[bot->getBotId()];
@@ -171,16 +357,20 @@ void observe(BotMain* bot)
         const bool down = bot->isDead() || bot->getManDown()
                           || (own && own->getPhysical() && own->getPhysical()->getManDown());
         of(bot->getSide()).deaths += one.soldier != kNobody && down ? 1 : 0;
+        of(bot->getSide()).aboard += !down && own && !own->isOfType(ITSoldier) && time - one.time < 5.0 ? time - one.time : 0.0;
         endRun(one, of(bot->getSide()));
+        endArmour(one, of(bot->getSide()));
         one = Watched();
+        one.time = time;
         return;
     }
     if (time - one.time < 0.5)
         return;
-    const Vec3 at = own->getPosition();
+    const Vec3 at = standsAt(own);
     if (one.soldier != bot->getCurrentEquipment() || time - one.time > 5.0)
     {
         endRun(one, of(bot->getSide()));
+        endArmour(one, of(bot->getSide()));
         one = Watched();
         one.side = bot->getSide();
         one.bot = bot->getBotId();
@@ -194,8 +384,10 @@ void observe(BotMain* bot)
     one.time = time;
     one.at = at;
 
-    // The three nearest enemies on foot: does one of them have him in a clear line?
-    std::vector<Foe> foes;
+    // The three nearest enemies on foot: does one of them have him in a clear line? And a tank?
+    const int pose = own->getSoldierPose();
+    const float body = pose == SPLying ? 0.3f : pose == SPCrouching ? 0.7f : 1.1f;       // the middle of what he shows
+    std::vector<Foe> foes, tanks;
     const std::vector<IAIPlayer*>& players =
         static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)->getAllPlayers();
     for (std::size_t i = 0; i < players.size(); ++i)
@@ -204,19 +396,34 @@ void observe(BotMain* bot)
         if (!player || player->getSide() == bot->getSide() || player->getSide() == 0 || !player->getIsAlive())
             continue;
         IAIObject* const object = player->getCurrentVehicle();
-        Information* const info = object ? informationManager->getInformation(object->getInformation(bot->getSide())) : 0;
+        if (!object)
+            continue;
+        Information* const info = informationManager->getInformation(object->getInformation(bot->getSide()));
+        const int his = info ? info->getSoldierPose() : SPStanding;
+        const Vec3 eyes = !info || !info->isOfType(ITSoldier) ? above(object->getPosition(), kTurret)
+                          : above(object->getPosition(), (his == SPLying ? kFlatEyes : his == SPCrouching ? kKneeEyes : kEyes) - kOrigin);
+        const Foe foe = {flat(object->getPosition(), at), object, eyes};
+        if (info && info->isOfType(ITGround) && !info->isOfType(ITFixed) && foe.away < 100.0f && info->getPhysical()
+            && info->getPhysical()->getStrengthType() == 2 && info->getUnit() && info->getUnit()->getBattleStrengths()
+            && info->getUnit()->getBattleStrengths()[0] >= 8.0f)
+            tanks.push_back(foe);
         if (!info || !info->isOfType(ITSoldier) || !info->getPhysical() || info->getPhysical()->getManDown())
             continue;
-        const Foe foe = {flat(object->getPosition(), at), object};
         if (foe.away < 120.0f)
             foes.push_back(foe);
     }
     std::sort(foes.begin(), foes.end());
     bool seen = false;
+    unsigned int by = kNobody;
     for (std::size_t i = 0; i < foes.size() && i < 3 && !seen; ++i)
-        seen = clearLine(above(foes[i].object->getPosition(), kEyes), above(at, kChest), foes[i].object, own->getAIObject());
-    const int pose = own->getSoldierPose();
+    {
+        seen = clearLine(foes[i].eyes, above(at, body), foes[i].object, own->getAIObject());
+        by = seen ? foes[i].object->getInformation(bot->getSide()) : kNobody;
+    }
     Totals& s = of(bot->getSide());
+    s.seenKnown += seen && knows(bot, by) ? passed : 0.0;
+    if (seen && moved > 0.4f)
+        (knows(bot, by) ? s.movedKnown : s.movedUnknown) += moved;
     s.seconds += passed;
     s.metres += moved;
     s.contact += foes.empty() ? 0.0 : passed;
@@ -238,11 +445,95 @@ void observe(BotMain* bot)
         if (one.openRun == 0.0f)
             one.runFrom = at;
         one.openRun += moved;
-        if (const char* const what = doing(bot))
-            one.runDoing[what] += moved;
+        if (doing(bot))
+            one.runDoing[doingWhat(bot) + (knowsThreat(bot) ? "" : " (knows of nobody)")] += moved;
     }
     else
         endRun(one, s);
+    const IPIMobile* const mobile = own->getMobile();
+    const Vec3 velocity = mobile ? own->getMobile()->getSpeed() : Vec3();
+    const float speed = std::sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
+    const io::PlayerInput* const keys = bot->getInput();
+    const bool shoots = keys && keys->inputs[io::PIFire] > 0.0f;
+    const std::string what = actionOf(bot, behaviours, count);
+    s.doing[what] += passed;
+    s.orders[orderOf(bot)] += passed;
+    (speed < 0.4f ? s.still : speed < 2.6f ? s.slow : speed < 5.0f ? s.jog : s.sprint) += passed;
+    if (speed >= 0.4f)
+    {
+        const Mat4& stands = own->getTransformation();
+        const float ahead = std::sqrt(stands.m[8] * stands.m[8] + stands.m[10] * stands.m[10]);
+        const float cosine = ahead > 0.01f ? (stands.m[8] * velocity.x + stands.m[10] * velocity.z) / (ahead * speed) : 1.0f;
+        s.sideways += cosine < 0.64f ? passed : 0.0;        // more than 50 degrees off the way he faces
+    }
+    else if (seen && !shoots)
+        s.target += passed;
+    else if (!seen && !shoots)
+    {
+        s.lost += passed;
+        s.lostDoing[what] += passed;
+    }
+    if (speed < 0.4f && !shoots)
+    {
+        one.stillRun += static_cast<float>(passed);
+        one.stillDoing[what] += static_cast<float>(passed);
+    }
+    else
+        endStill(one);
+    Vec3 goal = {0.0f, 0.0f, 0.0f};
+    const bool sent = missionPlace(bot, own, goal);
+    const float toGoal = flat(at, goal);
+    if (sent && one.hasGoal && flat(goal, one.goal) < 0.5f && one.toGoal > 25.0f)
+    {
+        s.gain += one.toGoal - toGoal;
+        s.gainTime += passed;
+    }
+    one.hasGoal = sent;
+    one.goal = goal;
+    one.toGoal = toGoal;
+    std::sort(tanks.begin(), tanks.end());
+    bool aimedAt = false;
+    for (std::size_t i = 0; i < tanks.size() && i < 2 && !aimedAt; ++i)
+        aimedAt = clearLine(tanks[i].eyes, above(at, body), tanks[i].object, own->getAIObject());
+    if (aimedAt)
+    {
+        s.armour += passed;
+        s.armourProne += pose == SPLying ? passed : 0.0;
+        s.armourStill += speed < 0.4f ? passed : 0.0;
+        s.armourDoing[what] += passed;
+        one.armourRun += static_cast<float>(passed);
+    }
+    else
+        endArmour(one, s);
+    bool launcher = false;
+    for (int i = 0; own->getArmament() && i < static_cast<int>(own->getArmament()->getWeapons().size()); ++i)
+    {
+        WeaponInfo* const one_ = WeaponInfoManager::m_instance->getInformation(own->getArmament()->getWeapon(i));
+        if (!one_ || (one_->getWeaponType() != 0 && one_->getWeaponType() != 4))
+            continue;
+        const bool heavy = one_->getWeaponType() == 0 && !one_->getIsThrown() && one_->getStrength(2) > one_->getStrength(0);
+        launcher = launcher || heavy;
+        const double shot = one_->getWeapon()->getTimeOfFiring();
+        double& last = one.fired[i];
+        if (shot > last && last != 0.0)
+            ++s.fired[one_->getWeaponType() == 4 ? 3 : one_->getIsThrown() ? 2 : heavy ? 1 : 0];
+        last = shot == 0.0 ? -1.0 : shot;
+    }
+    s.launchers += launcher ? 1 : 0;
+    ++s.looks;
+    WeaponInfo* const weapon = inHands(own);
+    const bool gun = weapon && weapon->getWeaponType() == 0 && !weapon->getIsThrown() && weapon->getMaxRange() > 15.0f;
+    s.noGun += gun ? 0.0 : passed;
+    s.noAmmo += weapon && weapon->getAmmo() == 0 ? passed : 0.0;
+    if (!gun)
+        s.hands[weapon ? weapon->getName() : "nothing"] += passed;
+    if (!gun && aimedAt && time - one.barehanded > 2.0)
+    {
+        one.barehanded = time;
+        say(LogStats, "barehanded: team %d bot %u, %s (type %d, %d left), %s, tank %.0f m away, %.1f m/s, posture %d", one.side,
+            one.bot, weapon ? weapon->getName().c_str() : "nothing", weapon ? weapon->getWeaponType() : -1,
+            weapon ? weapon->getAmmo() : 0, what.c_str(), tanks[0].away, speed, pose);
+    }
     if (one.blastDue && pose == SPLying)
     {
         ++s.flat;

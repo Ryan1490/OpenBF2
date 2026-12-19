@@ -102,6 +102,7 @@
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
 #include "../Main/IBotManager.h"
+#include "../Brain/BrainBody.h"
 #include "../Brain/SoldierBrain.h"   // [CHOSEN, not recovered]
 
 namespace dice {
@@ -1163,8 +1164,10 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
     const int antiAircraft = armament->isAntiAircraft();
     const bool targetFlag10 = targetInfo->isOfType(ITAir);
     const bool noMove = targetFlag10 && antiAircraft == 1;                     // -0x246
-    const bool holds = brain::holdsPosition(bot);               // [CHOSEN, not recovered] docs/bot-brain.md
-    bool fireFromHere = holds || (targetFlag10 && antiAircraft == 2) || !pathFound;     // -0x247
+    // [CHOSEN, not recovered] docs/bot-brain.md: the brain says where the soldier walks while he shoots; a knife
+    // or a charge is the plan's own business.
+    const bool told = selfMobile && !placedExplosive && weaponInfo->getMaxRange() >= 10.0f && brain::leadsLegs(bot);
+    bool fireFromHere = told || (targetFlag10 && antiAircraft == 2) || !pathFound;     // -0x247
     if (weaponInfo->getMaxRange() < 10.0f)
         fireFromHere = false;
 
@@ -1379,7 +1382,9 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
         {
             if (movement)
                 engage->addStatement(movement);
-            else if (fireFromHere && !holds && squadPositionValid && !isZero(squadPosition))
+            else if (told)
+                engage->addStatement(brain::walkAsTold(bot, m_patternId));
+            else if (fireFromHere && squadPositionValid && !isZero(squadPosition))
             {
                 static_cast<BotMain*>(bot)->setIsGoingForFlag(true);   // 0x267A42
                 engage->addStatement(checkPointer(new BAPAMoveToFinding(
@@ -1666,7 +1671,9 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
         }
         else if (movement)
             engage->addStatement(movement);
-        else if (fireFromHere && !holds && squadPositionValid && !isZero(squadPosition))
+        else if (told)
+            engage->addStatement(brain::walkAsTold(bot, m_patternId));
+        else if (fireFromHere && squadPositionValid && !isZero(squadPosition))
         {
             static_cast<BotMain*>(bot)->setIsGoingForFlag(true);   // 0x2730D8
             engage->addStatement(checkPointer(new BAPAMoveToFinding(
@@ -1939,6 +1946,11 @@ BotScript* BBPFireInfantery::createGuidedPlanInternalInfantry(Bot* bot, bool tar
             bot, controlPoint, selfMobile->getMaxSpeed(), selfMobile->getMaxSpeed() * 0.75f, 0,
             controlInfo->getDriveControls(), m_patternId, 0.0f, 0.0f));
         movement = checkPointer(new BAPFlowCIf(controlPointCondition, toControlPoint, movement, m_patternId, false, false));
+    }
+    if (brain::leadsLegs(bot))        // [CHOSEN, not recovered] docs/bot-brain.md
+    {
+        delete movement;
+        movement = brain::walkAsTold(bot, m_patternId);
     }
     engage->addStatement(movement);   // null is ignored
     engage->addStatement(fireOrLook);

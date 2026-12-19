@@ -2,11 +2,15 @@
 // [CHOSEN, not recovered] docs/bot-brain.md: what a squad does with its mission, and what each of its soldiers on
 // foot has to do for it.
 //
-//   Travel   nothing around: the original formation and paths
-//   Bounds   contact, or close to a place that is not ours: one element runs from cover to cover, the other watches
+//   Travel   nothing around: everyone on the way to the objective, a few metres abreast, without a stop
+//   Bounds   contact, or close to a place that is not ours: from cover to cover; pressed, one half goes while the
+//            other shoots
 //   Capture  in the flag's radius: everyone behind something, each with his side to watch
 //   Hold     our place: the same, further apart
-//   Free     led by a player, or without a mission: each for himself
+//   Free     led by a player, or nowhere to go: each for himself
+//
+// The order comes from the strategy. Without one, or sent to a flag that never changes hands, the squad goes for the
+// nearest flag that is not ours by itself, or holds the nearest of ours when there is none.
 //
 // Under squadSystem Legacy every soldier is a squad of one.
 
@@ -26,12 +30,15 @@ struct SquadPlan
     double since = 0.0;
     bool hasObjective = false, owned = false;
     Vec3 objective = {0.0f, 0.0f, 0.0f};
-    float radius = 10.0f;                   // to be in to take it
+    bool flag = false;                      // a flag that can be taken: its pole, and how close one has to be, in space
+    Vec3 pole = {0.0f, 0.0f, 0.0f};
+    float radius = 10.0f;
     std::vector<Vec3> route;                // from the squad to the objective
     float length = 0.0f;
     Vec3 forward = {1.0f, 0.0f, 0.0f};      // the way the squad looks without a contact
     std::vector<Contact> threats;           // of the squad, the most pressing first
     int members = 0;
+    bool pressed = false;                   // one of them is shot at, or has an enemy close by
 };
 
 // Brings the plan of his squad up to date (at most every 0.4 s) and returns it.
@@ -39,6 +46,11 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own);
 // What he has to do; kind TaskNone when the squad does not know him yet.
 const Task& taskOf(BotMain* bot);
 void report(BotMain* bot, int task, ReportState state, const char* why);
+
+// Where his squad is sent, under either system; false without a mission. For the observer.
+bool missionPlace(BotMain* bot, Information* own, Vec3& place);
+// The kind of order his squad has from the strategy, under either system, in a word or two. For the observer.
+const char* orderOf(BotMain* bot);
 
 void forgetSquads();                        // a new map
 
