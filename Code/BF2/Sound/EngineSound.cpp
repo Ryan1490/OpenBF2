@@ -198,15 +198,19 @@ void EngineSound::syncMotor(bool stalled,bool requested)
     m_preserveTrack=false;
 }
 
+// [CHOSEN, not recovered] #4.
+const ISoundTemplate* EngineSound::idleClip() const { return m_sounds[0]?m_sounds[0]->getTemplate():nullptr; }
+
 // [CHOSEN, not recovered] #4. The starter of an engine being restarted: a clip of the mod, 3D, placed and
 // carried like this engine's idle sound, so everybody around hears it. A successful start leaves it ring
 // out over the first moments of the idle clip, which holds the engine's own start.
-void EngineSound::syncStarter(ISoundTemplate* clip,bool silent)
+void EngineSound::syncStarter(ISoundTemplate* clip,bool silent,bool placed)
 {
 #if !DEDICATED
     const bool begins=clip && !m_cranking;
     m_cranking=clip!=nullptr;
-    if (!clip && silent && m_starter && m_starter->isPlaying()) m_starter->forceStop();
+    // A looping starter has no end of its own.
+    if (!clip && m_starter && m_starter->isPlaying() && (silent || !m_starter->getTemplate()->getLoopCount())) m_starter->forceStop();
     if (!begins || !m_sounds[0] || !g_bfSound) return;
     if (m_starter && m_starter->getTemplate()!=clip) {
         m_starter->forceStop();
@@ -216,8 +220,10 @@ void EngineSound::syncStarter(ISoundTemplate* clip,bool silent)
     if (!m_starter) {
         const ISoundTemplate* const idle=m_sounds[0]->getTemplate();
         clip->setPosition(idle->getPosition());
-        clip->setMinDistance(idle->getMinDistance());
-        clip->setHalfVolumeDistance(idle->getHalfVolumeDistance());
+        if (!placed) {
+            clip->setMinDistance(idle->getMinDistance());
+            clip->setHalfVolumeDistance(idle->getHalfVolumeDistance());
+        }
         clip->setReverbLevel(idle->getReverbLevel());
         clip->setVolumeGroup(idle->getVolumeGroup());
         m_starter=g_bfSound->createSound(clip,m_engine);
@@ -225,10 +231,12 @@ void EngineSound::syncStarter(ISoundTemplate* clip,bool silent)
         m_starter->setParent(this);
     }
     m_starter->play();
-    world::functional::logFor(m_engine,m_starter->isPlaying()?"starter heard from the engine":"starter silent: no voice");
+    world::functional::logFor(m_engine,!m_starter->isPlaying()?"starter silent: no voice":
+        clip->getIs3dSound()?"starter heard from the engine":"starter heard in the cabin");
 #else
     (void)clip;
     (void)silent;
+    (void)placed;
 #endif
 }
 

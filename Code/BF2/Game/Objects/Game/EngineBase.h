@@ -12,6 +12,7 @@
 namespace dice {
 namespace hfe {
 class EngineSound;
+class ISoundTemplate;
 class EngineNetworkable;                    // the wire's typed field reads
 namespace world {
 
@@ -49,6 +50,7 @@ public:
     // [CHOSEN, not recovered] Ryan1490/OpenBF2#2. Read-only, no new virtual slot.
     bool runningForRegeneration() const;
     bool requested() const { return m_engineRunning && !m_wrecked; }   // [CHOSEN, not recovered] #4: by its driver
+    const ISoundTemplate* idleClip() const;                            // [CHOSEN, not recovered] #4: null without one
     float mapInputToWantedAngle(float, float, float);
     LiveScalar mapWantedAngleToAngle(float, float, float, float);
     void  accumulate(IPlayer*, Vec3&, float);

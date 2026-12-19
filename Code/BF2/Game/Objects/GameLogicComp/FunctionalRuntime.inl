@@ -2,6 +2,8 @@
 // The server runs the rules and publishes each vehicle's state. A client only applies what it
 // receives, so a repeated or missed local hit can never make it disagree with the server.
 #include "FunctionalDamage.h"
+#include "../../../Sound/BfSound.h"
+#include "../../../Sound/ObjectSoundNode.h"
 #include "FunctionalAudio.inl"
 #include "../../Common/OpenBF2Channel.h"
 #include "../../../Core/ContentError.h"
@@ -75,7 +77,10 @@ EngineFeedback feedback(IObject* engine) {
     EngineFeedback result={p.engineSound,p.engineEffects,factor(engine,Motor),r->stages[Motor]==3};
     if (r->cranking && p.sounds)
         for (const Alert& alert:p.alerts)
-            if (alert.source==Motor && alert.event==StarterEvent) result.starter=alert.sample;
+            if (alert.source==Motor && alert.event==StarterEvent && (alert.outside || localCrew(getRootParent(engine)))) {
+                result.starter=alert.sample;
+                result.placed=alert.half>0;
+            }
     return result;
 }
 // The driver's request, which survives a failure. A vehicle without an engine object has nobody to wait for.
@@ -244,6 +249,8 @@ void forgetModel(const void* model) {
     auto it=models.find(model);
     if (it==models.end()) return;
     if (voice().profile==&it->second) silence();
+    if (cabin().profile==&it->second) stopCabin();
+    for (auto& entry:db().live) if (entry.second.profile==&it->second) muteAll(entry.second);
     for (auto& alert:it->second.alerts) if (alert.sample) static_cast<ISoundTemplate*>(alert.sample)->release();
     models.erase(it);
 }
@@ -401,6 +408,12 @@ std::string blow(IObject* owner) {
 static void update(IObject* owner,const void* model,float hp,float maximum,float dt,bool regen=false) {
     auto& data=db();
     if (data.models.empty() || !owner || !gameLogic) return;
+    if (dt>0 && !data.live.empty()) {
+        const auto known=data.live.find(owner);
+        const auto own=data.models.find(model);
+        if (known!=data.live.end() && own!=data.models.end() && known->second.profile==&own->second)
+            sustain(owner,own->second,known->second);
+    }
     if (!gameLogic->isServer()) { follow(owner,model,hp);return; }
     if (!(hp>0 && maximum>0)) {
         const auto gone=data.live.find(owner);      // not lookup(): a destroyed part is not its vehicle

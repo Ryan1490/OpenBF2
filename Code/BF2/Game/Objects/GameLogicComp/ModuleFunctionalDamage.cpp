@@ -5,6 +5,8 @@
 #include "../../../Core/ConsoleObjectMacro.h"
 #include "../../../Core/ContentError.h"
 #include "../../../Core/Ids.h"
+#include "../../../IO/File/FileManager.h"
+#include "../../../IO/Stream/IStream.h"
 #include "../../../Scene/Object/ObjectTemplateUtil.h"
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../../Sound/BfSound.h"
@@ -20,6 +22,7 @@
 #include <cmath>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace dice {
 namespace hfe {
@@ -150,37 +153,69 @@ void effectFor(std::string name,std::string event,std::string effect) {
     for (const auto& e:v) if (e.source==source && e.event==event && e.name==effect) return;
     v.push_back({source,event,effect});
 }
-// The sound needs no template in the .con: one 2D clip, played once, for the crew's interior view.
-// "Engine OnRestarting" is the exception: the starter, in 3D at the engine (EngineSound::syncStarter).
-void soundFor(std::string name,std::string event,std::string file,float volume) {
+#if !DEDICATED
+// The first stereo clip of a comma-separated list, else nothing.
+std::string stereoClip(const std::string& files) {
+    std::istringstream list(files);
+    for (std::string file;std::getline(list,file,',');) {
+        const std::size_t first=file.find_first_not_of(" \"");
+        if (first==std::string::npos) continue;
+        file=file.substr(first,file.find_last_not_of(" \"")+1-first);
+        io::IStream* const stream=io::fileManager?io::fileManager->open(file,io::IFileSystem::FILEMODE_READ,
+            static_cast<io::IFileSystem::FileAccess>(0),0):0;
+        if (!stream) continue;
+        unsigned char head[512];
+        const unsigned size=stream->read(head,sizeof head);
+        stream->release();
+        if (functional::clipChannels(head,size<sizeof head?size:sizeof head)>1) return file;
+    }
+    return std::string();
+}
+#endif
+// damageSound <system or part> <event> "<file>" <volume>, or <outside> <volume> <loop> [<min>/<half>].
+// The sound needs no template in the .con. One line for the crew and one outside can share an event.
+void soundFor(const std::string& name,const std::string& event,const std::string& file,const std::vector<std::string>& numbers) {
     if (!activeArmor()) return;
     const int source=damageSettings().source(name);
     const bool starter=source==functional::Motor && event==functional::StarterEvent;
-    if (source<0 || (functional::alertRank(event)<0 && !starter) || file.empty() || !functional::unit(volume)) {
-        refused("damageSound","unknown system, part or event, or volume outside 0 to 1: "+name+" "+event);
+    if (source<0 || (functional::alertRank(event)<0 && !starter) || file.empty()) {
+        refused("damageSound","unknown system, part or event: "+name+" "+event);
+        return;
+    }
+    functional::SoundNumbers s;
+    if (!functional::parseSound(numbers,starter,s)) {
+        refused("damageSound",name+" "+event+" needs a volume, or outside (0/1) volume (0 to 1) loop (0/1) and maybe min/half distances");
         return;
     }
     void* sample=0;
 #if !DEDICATED
     if (!isDedicated() && g_bfSound && g_bfSound->engine()) {
+        const std::string stereo=s.outside?stereoClip(file):std::string();
+        if (!stereo.empty()) {
+            refused("damageSound",name+" "+event+": "+stereo+" is stereo, only a mono file can be heard outside");
+            return;
+        }
         if (ISoundTemplate* const t=g_bfSound->engine()->createTemplate()) {
             setTemplateFilenames(t,file);
-            t->setVolume(volume);
-            t->setIs3dSound(starter);
-            t->setLoopCount(1);
+            t->setVolume(s.volume);
+            t->setIs3dSound(s.outside);
+            if (s.half>0) { t->setMinDistance(s.least);t->setHalfVolumeDistance(s.half); }
+            t->setLoopCount(s.loop && (starter || functional::alertStage(event))?0:1);
             t->setStopType(0);
             t->setIsUsed();
             sample=t;
         }
     }
 #endif
+    functional::Alert alert={source,event,file,s.volume,sample};
+    alert.outside=s.outside;alert.loop=s.loop;alert.least=s.least;alert.half=s.half;
     auto& v=editedDamage().alerts;
-    for (auto& a:v) if (a.source==source && a.event==event) {
+    for (auto& a:v) if (a.source==source && a.event==event && (starter || a.outside==s.outside)) {
         if (a.sample) static_cast<ISoundTemplate*>(a.sample)->release();
-        a.file=file;a.volume=volume;a.sample=sample;
+        a=alert;
         return;
     }
-    v.push_back({source,event,file,volume,sample});
+    v.push_back(alert);
 }
 
 // ---- Switches and values
@@ -241,7 +276,32 @@ BF2_CONSOLE_METHOD_4(armor.damageThresholds, thresholdsFor, activeArmor()!=0, st
 BF2_CONSOLE_METHOD_3(armor.damageIntermittent, damageCycle, activeArmor()!=0, std::string, int, int, kTag)
 BF2_CONSOLE_METHOD_3(armor.damageOutput, outputFor, activeArmor()!=0, std::string, float, float, kTag)
 BF2_CONSOLE_METHOD_3(armor.damageSensitivity, sensitivityFor, activeArmor()!=0, std::string, float, float, kTag)
-BF2_CONSOLE_METHOD_4(armor.damageSound, soundFor, activeArmor()!=0, std::string, std::string, std::string, float, kTag)
+// Four to seven raw arguments; parseSound reads the numbers. A macro, as the class is named after its line.
+#define DAMAGE_SOUND_COMMAND \
+namespace {                                                                                                                 \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                                               \
+{                                                                                                                           \
+    BF2_CC_HEAD(armor.damageSound, 0, 4, 7, "void", false)                                                                  \
+        for (int i=0;i<7;++i) m_argTypes[i]="std::string";                                                                  \
+    BF2_CC_TAIL(7, kTag)                                                                                                    \
+    bool isObjectActive() const { return activeArmor()!=0; }                                                                \
+    void executeObjectMethod()                                                                                              \
+    {                                                                                                                       \
+        if (m_argCount<4 || m_argCount>7) return;                                                                           \
+        const std::string name=BF2_CC_ARG(std::string, 0),event=BF2_CC_ARG(std::string, 1),file=BF2_CC_ARG(std::string, 2); \
+        std::vector<std::string> numbers;                                                                                   \
+        for (int i=3;i<m_argCount;++i) numbers.push_back(BF2_CC_ARG(std::string, i));                                       \
+        m_hasReturnValue=false;                                                                                             \
+        soundFor(name,event,file,numbers);                                                                                  \
+    }                                                                                                                       \
+    void setArgFromString(int, const std::string&) {}                                                                       \
+    BF2_CC_NO_RETURN_AS_STRING                                                                                              \
+    BF2_CC_COMMON_HOOKS                                                                                                     \
+};                                                                                                                          \
+static BF2_CC_NAME BF2_CC_INSTANCE;                                                                                         \
+}
+DAMAGE_SOUND_COMMAND
+#undef DAMAGE_SOUND_COMMAND
 BF2_CONSOLE_METHOD_3(armor.addDamageEffect, effectFor, activeArmor()!=0, std::string, std::string, std::string, kTag)
 BF2_CONSOLE_METHOD_1(armor.addPart, addPart, std::string, kTag)
 BF2_CONSOLE_METHOD_1(armor.partHitObject, partHitObject, std::string, kTag)

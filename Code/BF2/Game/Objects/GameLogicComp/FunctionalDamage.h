@@ -4,6 +4,9 @@
 #pragma once
 #include <cctype>
 #include <cmath>
+#include <cstddef>
+#include <locale>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -81,15 +84,64 @@ struct PartState {
 enum { MaxBurstSeconds=60 };
 // Alerts and effects name a system or a part: 0..Count-1, then Count + the part's number.
 struct Effect { int source; std::string event,name; };
-struct Alert { int source; std::string event,file; float volume; void* sample; };
+struct Alert {
+    int source; std::string event,file; float volume; void* sample;
+    bool outside=false;                              // in 3D at the vehicle, for everybody; else the crew, interior view
+    bool loop=false;                                 // as long as the stage lasts
+    float least=0,half=0;                            // outside: distances in metres; 0 = those of the engine's idle sound
+};
 // Which alert wins the single voice: the higher rank.
 inline int alertRank(const std::string& event) {
     static const char* order[]={"FailureAttempt","OnRecovered","OnDamaged","OnCritical","OnDisabled"};
     for (int i=0;i<5;++i) if (event==order[i]) return i;
     return -1;
 }
-// Not an alert: the engine's own starter, heard by everybody around the vehicle (EngineSound::syncStarter).
+// Not an alert: the engine's own starter (EngineSound::syncStarter), heard outside unless its line says otherwise.
 const char* const StarterEvent="OnRestarting";
+// The stage an alert can last with. The other events are over as soon as they happen: they never loop.
+inline int alertStage(const std::string& event) {
+    return event=="OnDamaged"?1:event=="OnCritical"?2:event=="OnDisabled"?3:0;
+}
+inline bool sustained(const Alert& a) { return a.loop && alertStage(a.event)!=0; }
+// What follows the file in damageSound: a lone volume, or outside (0/1), volume, loop (0/1) and
+// optionally "min/half" distances. A refused line changes nothing.
+struct SoundNumbers { bool outside=false,loop=false;float volume=1,least=0,half=0; };
+inline bool parseNumber(const std::string& text,float& value) {
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    float v=0;char more=0;
+    if (!(in >> v) || (in >> more) || !std::isfinite(v)) return false;
+    value=v;return true;
+}
+inline bool parseSound(const std::vector<std::string>& n,bool starter,SoundNumbers& result) {
+    SoundNumbers s;
+    if (n.size()==1) {
+        s.outside=starter;
+        if (!parseNumber(n[0],s.volume) || !unit(s.volume)) return false;
+        result=s;return true;
+    }
+    if (n.size()!=3 && n.size()!=4) return false;
+    float outside=0,loop=0;
+    if (!parseNumber(n[0],outside) || !parseNumber(n[1],s.volume) || !parseNumber(n[2],loop)) return false;
+    if ((outside!=0 && outside!=1) || (loop!=0 && loop!=1) || !unit(s.volume)) return false;
+    s.outside=outside==1;s.loop=loop==1;
+    if (n.size()==4) {
+        const std::size_t slash=n[3].find('/');
+        if (slash==std::string::npos || !parseNumber(n[3].substr(0,slash),s.least) || !parseNumber(n[3].substr(slash+1),s.half)) return false;
+        if (!(s.least>0) || !(s.half>s.least+.01f)) return false;   // closer than that, the sound engine drops the second one
+    }
+    result=s;return true;
+}
+// Channels of a .wav or .ogg from its first bytes, 0 when unknown. OpenAL never places a stereo sound:
+// it would be heard at full volume all over the map.
+inline int clipChannels(const unsigned char* head,std::size_t size) {
+    const std::string text(reinterpret_cast<const char*>(head),size);
+    const std::size_t wave=text.compare(0,4,"RIFF")==0?text.find("fmt "):std::string::npos;
+    if (wave!=std::string::npos && wave+11<size) return head[wave+10]|(head[wave+11]<<8);
+    const std::size_t ogg=text.compare(0,4,"OggS")==0?text.find("\x01vorbis"):std::string::npos;
+    if (ogg!=std::string::npos && ogg+11<size) return head[ogg+11];
+    return 0;
+}
 // What the crew hears when a stage changes. A repair never sounds like new damage: it only says that
 // a stopped function works again, or that nothing is damaged any more.
 inline const char* alertEvent(int previous,int next) {
@@ -113,8 +165,8 @@ inline float rampUp(float elapsed,float delay,float ramp) {
     if (elapsed<delay) return 0;
     return ramp>0?clamp((elapsed-delay)/ramp):1;
 }
-// starter: the sound of an engine being cranked right now, else null.
-struct EngineFeedback { bool sound=false,effects=false;float power=1;bool stalled=false;void* starter=nullptr; };
+// starter: the sound of an engine being cranked right now, else null. placed: it has its own distances.
+struct EngineFeedback { bool sound=false,effects=false;float power=1;bool stalled=false;void* starter=nullptr;bool placed=false; };
 EngineFeedback feedback(IObject* engine);
 // Level of the cabin ambience in this seat: 1 unless every engine of the vehicle is dead.
 float cabinTarget(IObject* seat);
@@ -183,6 +235,8 @@ struct Runtime {
     unsigned nextAttempt=0,nextNote=0;
     unsigned shownBroken=0;                          // server: the parts last announced
     std::vector<std::vector<unsigned>> effects;      // live effect ids per source
+    struct Emission { std::size_t alert;void* sound;void* node; };
+    std::vector<Emission> heard;                     // the sounds this vehicle makes outside (FunctionalAudio.inl)
     // Server: what the clients were last told.
     State sent;
     bool told=false,pending=false;
@@ -190,6 +244,22 @@ struct Runtime {
     Runtime() { for(int i=0;i<Count;++i) hp[i]=factor[i]=1; }
 
     int starter() const { return cranking?2:ready?1:0; }
+    int stageOf(int source) const {                  // of a system or a part, as alerts number them
+        if (source<Count) return stages[source];
+        const std::size_t part=static_cast<std::size_t>(source-Count);
+        return part<parts.size() && parts[part].broken?3:0;
+    }
+    // A looping alert lasts as long as its stage. The starter takes over from the sound of a dead engine.
+    bool lasts(const Alert& a) const {
+        return sustained(a) && stageOf(a.source)==alertStage(a.event) && !(a.source==Motor && cranking);
+    }
+    // The crew hears one loop at a time: the most serious stage, the first line when two are equal.
+    const Alert* cabinLoop(const Profile& p) const {
+        const Alert* best=nullptr;
+        for (const Alert& a:p.alerts)
+            if (!a.outside && lasts(a) && (!best || alertStage(a.event)>alertStage(best->event))) best=&a;
+        return best;
+    }
     bool anyBroken() const { for (const auto& s:parts) if (s.broken) return true; return false; }
     unsigned broken() const {
         unsigned bits=0;

@@ -48,11 +48,22 @@ ObjectTemplate.armor.partSplashDamage 0                      1 = nearby explosio
 
 ## Sounds
 
-One line per alert in the `.tweak`; no `create Sound` in the `.con`:
-`ObjectTemplate.armor.damageSound <system or part> <event> "<file>" <volume>`.
+One line per sound in the `.tweak`; no `create Sound` in the `.con`:
+`ObjectTemplate.armor.damageSound <system or part> <event> "<file>" <outside 0/1> <volume> <loop 0/1> [<min>/<half>]`.
+A lone number is the volume (first form: crew only, once; outside for the starter).
 Events: `OnDamaged`, `OnCritical`, `OnDisabled`, `OnRecovered`, `FailureAttempt`. A repair only
 says `OnRecovered`: when a stopped function works again, and when no damage is left.
-2D, for the local occupant in interior view only, one voice at a time, the most serious first.
+
+- Outside 0: 2D, for the local occupant in interior view only, one alert and one loop at a time, the most
+  serious first. Outside 1: 3D, for everybody around, at the engine for `Engine`, else at the vehicle's origin.
+  One line of each kind can share an event.
+- Loop: `OnDamaged`, `OnCritical`, `OnDisabled` last as long as the stage, `OnRestarting` as long as the
+  starter. The other events play once whatever the number. Loops follow the state on every tick, not its
+  changes: a player who joins, climbs in or changes view hears what is true now. The starter silences the
+  engine's loop.
+- Distances: those of the engine's `Idle` sound unless the line gives them.
+- A stereo file is refused outside: OpenAL does not place it, it would be heard all over the map.
+
 Engine failure plays the engine's own stop sequence; destruction cuts at once; tracks stay audible
 while coasting. Engine, tracks, stop and restart are heard inside and outside.
 
@@ -67,7 +78,7 @@ while coasting. Engine, tracks, stop and restart are heard inside and outside.
 repaired stays ready and waits for its next driver; bots see it as usable. Without an engine object, or with a
 delay of 0, nothing waits.
 
-`damageSound Engine OnRestarting "<mono file>" <volume>` is played for that time, in 3D at the engine, with the
+`damageSound Engine OnRestarting "<mono file>" 1 <volume> 0` is played for that time, in 3D at the engine, with the
 position, distances and volume group of its `Idle` sound, for everybody around. It is cut when the engine fails
 again, the driver leaves or the vehicle is destroyed. A successful start lets it ring out: retail
 `*_start_idle_stop` clips open with a short starter of their own, which the end of this one covers.

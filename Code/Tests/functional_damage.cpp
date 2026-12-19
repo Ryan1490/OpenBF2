@@ -190,6 +190,50 @@ int main(){
         tick(1,1,true);CHECK(v.stages[Motor]==0 && v.factor[Motor]==1);
     }
     CHECK(alertRank("OnRestarting")==-1);               // the starter never takes the crew's alert voice
-    if (!failures) std::puts("Functional damage OK: stages, restart, ramp, critical hits, bursts, repairs, switches, client state, cabin, targets, starter");
+    {   // damageSound: a lone volume, or outside, volume, loop and the two distances
+        SoundNumbers s;
+        CHECK(parseSound({"0.6"},false,s) && !s.outside && !s.loop && s.volume==.6f && s.half==0);
+        CHECK(parseSound({"1"},true,s) && s.outside && !s.loop && s.volume==1);       // the starter is heard outside
+        CHECK(parseSound({"0","0.5","1"},false,s) && !s.outside && s.loop && s.volume==.5f);
+        CHECK(parseSound({"1","0.8","1","12/25"},false,s) && s.outside && s.loop && s.least==12 && s.half==25);
+        CHECK(parseSound({"1","0.8","0"},true,s) && s.outside && !s.loop && s.least==0 && s.half==0);
+        CHECK(parseSound({"0","1","0"},true,s) && !s.outside);                        // a starter for the crew alone
+        CHECK(parseSound({"0","1","0","12/25"},false,s) && !s.outside);               // unused, not an error
+        s=SoundNumbers();s.volume=.3f;
+        CHECK(!parseSound({},false,s) && !parseSound({"0","1"},false,s) && !parseSound({"0","1","0","1/2","3"},false,s));
+        CHECK(!parseSound({"2","1","0"},false,s) && !parseSound({"1","1.5","0"},false,s) && !parseSound({"1","1","0.5"},false,s));
+        CHECK(!parseSound({"1","x","0"},false,s) && !parseSound({"1","0.5x","0"},false,s) && !parseSound({"-0.1"},false,s));
+        CHECK(!parseSound({"1","1","1","12"},false,s) && !parseSound({"1","1","1","25/12"},false,s));
+        CHECK(!parseSound({"1","1","1","12/12"},false,s) && !parseSound({"1","1","1","0/5"},false,s) && !parseSound({"1","1","1","5/10/20"},false,s));
+        CHECK(s.volume==.3f);                                                         // a refused line changes nothing
+        const auto channels=[](const std::string& head) { return clipChannels(reinterpret_cast<const unsigned char*>(head.data()),head.size()); };
+        const std::string wav=std::string("RIFF\0\0\0\0WAVE",12),fmt=std::string("fmt \x10\0\0\0\x01\0",10);
+        CHECK(channels(wav+fmt+std::string("\x01\0",2))==1 && channels(wav+fmt+std::string("\x02\0",2))==2);
+        CHECK(channels(wav+std::string("LIST\x02\0\0\0ab",10)+fmt+std::string("\x02\0",2))==2);
+        const std::string ogg="OggS"+std::string(24,'\0')+"\x01vorbis"+std::string(4,'\0');
+        CHECK(channels(ogg+"\x01")==1 && channels(ogg+"\x02")==2);
+        CHECK(channels("")==0 && channels(ogg)==0 && channels(wav+fmt)==0 && channels("fmt ........")==0);
+    }
+    {   // a looping alert lasts exactly as long as its stage
+        Profile q;q.rules[Motor].active=q.rules[Rotation].active=true;q.addPart("Gun");
+        const auto add=[&](int source,const char* event,bool outside,bool loop) {
+            Alert a={source,event,"f",1,nullptr};a.outside=outside;a.loop=loop;q.alerts.push_back(a); };
+        add(Motor,"OnDamaged",false,true);add(Rotation,"OnDamaged",false,true);add(Motor,"OnDisabled",false,true);
+        add(Count,"OnDisabled",false,true);add(Motor,"OnDisabled",true,true);add(Motor,"OnCritical",false,false);
+        add(Motor,"OnRecovered",false,true);add(Motor,"FailureAttempt",false,true);
+        CHECK(alertStage("OnDamaged")==1 && alertStage("OnCritical")==2 && alertStage("OnDisabled")==3);
+        CHECK(alertStage("OnRecovered")==0 && alertStage("FailureAttempt")==0 && alertStage(StarterEvent)==0);
+        CHECK(sustained(q.alerts[0]) && !sustained(q.alerts[5]) && !sustained(q.alerts[6]) && !sustained(q.alerts[7]));
+        Runtime v;CHECK(!v.cabinLoop(q) && !v.lasts(q.alerts[3]));                    // before the first update: no part yet
+        v.parts.resize(1);
+        v.stages[Motor]=1;CHECK(v.cabinLoop(q)==&q.alerts[0] && v.lasts(q.alerts[0]) && !v.lasts(q.alerts[2]));
+        v.stages[Rotation]=1;CHECK(v.cabinLoop(q)==&q.alerts[0]);                     // a tie: the first line, always
+        v.stages[Motor]=2;CHECK(v.cabinLoop(q)==&q.alerts[1]);                        // no loop for that stage of the engine
+        v.stages[Motor]=3;CHECK(v.cabinLoop(q)==&q.alerts[2] && v.lasts(q.alerts[4]));// the cabin loop, never the outside one
+        v.cranking=true;CHECK(v.cabinLoop(q)==&q.alerts[1] && !v.lasts(q.alerts[4])); // the starter takes over
+        v.parts[0].broken=true;CHECK(v.cabinLoop(q)==&q.alerts[3]);
+        v.parts[0].broken=false;v.cranking=false;v.stages[Motor]=v.stages[Rotation]=0;CHECK(!v.cabinLoop(q));
+    }
+    if (!failures) std::puts("Functional damage OK: stages, restart, ramp, critical hits, bursts, repairs, switches, client state, cabin, targets, starter, sounds");
     return failures!=0;
 }

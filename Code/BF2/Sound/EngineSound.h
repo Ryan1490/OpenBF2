@@ -40,7 +40,9 @@ public:
     // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Preserve rolling audio across a stall.
     void syncMotor(bool stalled,bool requested);
     // clip: the starter while it turns, else null. silent: no engine start follows, cut it.
-    void syncStarter(ISoundTemplate* clip,bool silent);
+    // placed: the clip has its own distances, else it takes those of the idle sound.
+    void syncStarter(ISoundTemplate* clip,bool silent,bool placed=false);
+    const ISoundTemplate* idleClip() const;          // null without an idle sound
     void updateTracks(bool enabled);
     bool changeExhaust(bool off) {
         if (m_exhaustOff==off) return false;
