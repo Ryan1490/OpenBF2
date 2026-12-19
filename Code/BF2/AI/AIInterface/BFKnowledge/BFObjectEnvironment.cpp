@@ -39,6 +39,7 @@
 #include <cmath>
 #include "IWeapon.h"                                                   // hasIndirectLineOfFire's weapon reads
 #include "BFPhysics.h"                                                 // IAIPhysics::getGravity
+#include "BFNavmeshWorld.h"
 #include "../../../Core/Random.h"                                      // Rand (ELF dice::hfe::Rand)
 #include "../../../Game/Objects/Game/Soldier.h"                        // Soldier::getCameras
 #include "../../../Game/Objects/ICameraObject.h"
@@ -1575,6 +1576,13 @@ bool BFObjectEnvironment::hasOnlyInfantryCollMesh(world::IObject* object) const
     if (!collision || object->hasCollisionLod(1) || !object->hasCollisionLod(2))
         return false;
     return !collision->sameInstance(0, 2, 0, 3);
+}
+
+// [CHOSEN, not recovered] docs/navmesh.md.
+INavmeshWorld* BFObjectEnvironment::getNavmeshWorld() const
+{
+    static BFNavmeshWorld world;
+    return &world;
 }
 
 } // namespace ai

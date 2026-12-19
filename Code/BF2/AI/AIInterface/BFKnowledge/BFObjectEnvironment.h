@@ -36,6 +36,8 @@ public:
     IAIObject* object;      // x86 +0x08
 };
 
+class INavmeshWorld;                         // BFNavmeshWorld.h
+
 class IAIObjectEnvironment
 {
 public:
@@ -105,6 +107,8 @@ public:
     virtual void getAICombatArea(std::list<Vec2>& out) const = 0;
     virtual void damageSeverelyDamagedVehicles() = 0;
     virtual int collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit) = 0;
+    // [CHOSEN, not recovered] docs/navmesh.md, appended after the shipped slots: the level, for the mesh the engine makes.
+    virtual INavmeshWorld* getNavmeshWorld() const = 0;
 };
 
 class BFObjectEnvironment : public IAIObjectEnvironment
@@ -148,6 +152,7 @@ public:
     virtual void getAICombatArea(std::list<Vec2>& out) const;
     virtual void damageSeverelyDamagedVehicles();
     virtual int collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit);
+    virtual INavmeshWorld* getNavmeshWorld() const;
 
 private:
     void createMeshFromObject(world::ICollisionMesh* collision, int lod, const Mat4& transform, Mesh& mesh) const;

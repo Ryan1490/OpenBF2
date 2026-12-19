@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "../Navmesh/NavmeshSystem.h"                           // [CHOSEN, not recovered] docs/navmesh.md
 #include "../../../../Core/ClassManager.h"
 #include "../../../../Core/ConsoleObjects.h"
 #include "../../../../Core/DllModule.h"

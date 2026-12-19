@@ -1,0 +1,161 @@
+// [CHOSEN, not recovered] docs/navmesh.md. The mesh of one body: its squares in Detour, and above them the rooms they hold
+// and the doors between, which say at once what is joined to what and which way round.
+
+#ifndef AI_AIDLL_AI_NAVMESH_NAVMESHSTORE_H
+#define AI_AIDLL_AI_NAVMESH_NAVMESHSTORE_H
+
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "../../../../External/recastnavigation/Detour/Include/DetourNavMesh.h"
+#include "../../../../External/recastnavigation/Detour/Include/DetourNavMeshQuery.h"
+#include "../../../AIInterface/BFKnowledge/BFNavmeshWorld.h"
+#include "NavmeshBuilder.h"
+
+namespace dice {
+namespace hfe {
+namespace ai {
+
+// The polygons of one square that touch each other.
+struct NavmeshRoom
+{
+    struct Door
+    {
+        unsigned int room;
+        Vec3 at, to;                    // where he leaves this one, where he comes out in the other
+        float cost;                     // of what lies between, in metres walked
+        bool wet;                       // it leads into the water
+        bool back, walkedBack;          // another leads back, and one without a ladder or a jump
+    };
+    Vec3 middle;
+    float area;                         // square metres
+    float pace;                         // what a metre costs there, against one walked upright
+    int zone;                           // rooms joined both ways share it, the widest zone first; -1 in the water
+    int floor;                          // the same for who keeps to his feet: no ladder, no jump
+    int coast;                          // the same for who swims as well
+    bool wet;                           // it is water
+    std::vector<Door> doors;
+};
+
+const unsigned int kNoRoom = 0xFFFFFFFFu;
+const float kSwum = 4.0f;               // what a metre costs swum, at 1.8 m/s and with no hand free
+
+// How he gets from one room of a group to the others.
+enum NavmeshGroup
+{
+    GroupZone,                          // on foot and by ladders
+    GroupFloor,                         // on foot alone
+    GroupCoast                          // on foot, by ladders, and swimming
+};
+
+// A way over what cannot be walked. Its ends are where it is wanted: the store looks for the mesh there.
+struct NavmeshJoin
+{
+    Vec3 from, to;                      // a ladder goes up
+    unsigned char crossing;             // Crossing
+    bool bothWays;
+    short ladder;                       // its number in the level, -1 for none
+    float fall;                         // how far below `to` its floor may be, when that is more than a metre
+};
+
+// The ladder as a way: from where the engine puts who leaves it at its foot to where it puts who leaves it at its top.
+NavmeshJoin joinOf(const NavmeshScene& scene, int ladder);
+
+// What such a way costs, in metres walked: he climbs at a quarter of his pace, and everyone can see him.
+float crossingCost(int crossing, const Vec3& from, const Vec3& to);
+
+// A place on the mesh.
+struct NavmeshSpot
+{
+    dtPolyRef polygon;
+    Vec3 at;
+};
+
+class NavmeshStore
+{
+public:
+    NavmeshStore();
+    ~NavmeshStore();
+
+    bool open(const NavmeshGrid& grid, float climb);
+    void close();
+    bool isOpen() const { return m_mesh != 0; }
+    // Puts a square in place of the one that was there. An empty tile takes it away.
+    bool put(int x, int z, const NavmeshTile& tile);
+    // The bytes of a square, with the ways that start there. Empty without one.
+    void get(int x, int z, NavmeshTile& out) const;
+    // From the next join() on.
+    void setJoins(const std::vector<NavmeshJoin>& joins);
+    const std::vector<NavmeshJoin>& joins() const { return m_joins; }
+    // How a way lies: 0 not at all, 1 from its start alone, 2 both ways.
+    int laid(std::size_t join) const { return m_laid[join].ways; }
+    // Lays the ways over the squares that changed, makes their rooms and those of their neighbours, then the zones.
+    void join();
+    // Marks every polygon of a square as outside the combat area, or as inside.
+    void setOutside(int x, int z, bool outside);
+
+    const dtNavMesh* mesh() const { return m_mesh; }
+    const NavmeshGrid& grid() const { return m_grid; }
+    int tiles() const { return m_tiles; }
+    int polygons() const;
+    unsigned int roomOf(dtPolyRef polygon) const;       // kNoRoom outside the combat area
+    const NavmeshRoom* room(unsigned int number) const;
+    int roomsOf(int square) const { return static_cast<int>(m_squares[square].rooms.size()); }
+    int zoneOf(dtPolyRef polygon) const;                // -1 for none
+    int floorOf(dtPolyRef polygon) const;
+    int coastOf(dtPolyRef polygon) const;               // of the water as well
+    // The nearest place in use, never one in the water: `reach` metres around, `up` above and `down` under, in this zone (or
+    // floor, or coast), or in any (-1). A metre up or down counts for half a metre aside. `sure`: not along a drop.
+    bool find(const Vec3& at, float reach, float up, float down, int number, NavmeshSpot& out, NavmeshGroup group = GroupZone,
+              bool sure = false) const;
+    // The nearest water: on this coast, or on any (-1).
+    bool findWater(const Vec3& at, float reach, float up, float down, int coast, NavmeshSpot& out) const;
+    float areaOfZone(int zone) const;
+    int zones() const { return static_cast<int>(m_zones.size()); }
+
+private:
+    NavmeshStore(const NavmeshStore&);
+    NavmeshStore& operator=(const NavmeshStore&);
+
+    struct Square
+    {
+        std::vector<unsigned short> roomOf;             // by polygon
+        std::vector<NavmeshRoom> rooms;
+    };
+    struct Laid
+    {
+        int ways;
+        Vec3 from, to;                                  // on the mesh
+    };
+    const dtMeshTile* tileAt(int square) const;
+    int squareAt(const Vec3& at) const;                 // -1 beyond the map
+    void touch(int x, int z);
+    Laid place(const NavmeshJoin& join) const;
+    void layJoins();
+    void lay(int square);
+    void findRooms(int square);
+    void findDoors(int square);
+    void findWaysBack(int square);
+    bool isAsBefore(const std::vector<unsigned int>& squares, const std::vector<std::vector<NavmeshRoom> >& before);
+    void findGroups();
+    std::vector<float> findGroups(NavmeshGroup group);
+
+    dtNavMesh* m_mesh;
+    dtNavMeshQuery m_query;                             // for places, not for ways
+    NavmeshGrid m_grid;
+    int m_tiles;
+    std::vector<Square> m_squares;
+    std::vector<unsigned int> m_changed;
+    std::vector<NavmeshJoin> m_joins;
+    std::vector<Laid> m_laid;                           // one to a join
+    std::vector<int> m_old;                             // squares that still have ways of the joins before
+    std::vector<float> m_zones;                         // their areas
+};
+
+} // namespace ai
+} // namespace hfe
+} // namespace dice
+
+#endif
