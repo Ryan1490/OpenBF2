@@ -352,6 +352,14 @@ bool staticMeshBuildTechniqueMasks(const std::string& mfxPath,
 
     if (fx->buildPermutationBits(techniqueList, bitNames))
     {
+        // [CHOSEN, not recovered] docs/loading.md: the shaders that the walk below asks for.
+        std::vector<std::string> techniqueNames;
+        for (std::map<unsigned int, std::string>::const_iterator it = techniqueList.begin();
+             it != techniqueList.end(); ++it)
+            if ((mask & it->first) == it->first)
+                techniqueNames.push_back(techniquePrefix + it->second);
+        ::dice::hfe::dx9rend::Ra::announceShaders(techniqueNames);
+
         // the ordinary in-order walk from _Myhead->_Left to _Myhead.
         for (std::map<unsigned int, std::string>::const_iterator it = techniqueList.begin();
              it != techniqueList.end(); ++it)
@@ -383,6 +391,8 @@ bool staticMeshBuildTechniqueMasks(const std::string& mfxPath,
                 techniqueMap.insert(std::make_pair(bits, shader));
             }
         }
+
+        ::dice::hfe::dx9rend::Ra::announceShaders(std::vector<std::string>());
 
         // sub_1003C960 with ecx = fx. Drops every generated .fx from the effect
         // manager's in-memory file store now that the shaders that wanted them are built.

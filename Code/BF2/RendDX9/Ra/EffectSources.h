@@ -19,6 +19,9 @@ namespace Ra {
 
 typedef unsigned long long SourceHash;
 
+// The text of shader files, by lower-case name.
+typedef std::map<std::string, std::string> EffectFiles;
+
 // FNV-1a, 64 bits. `hash` continues an earlier result.
 inline SourceHash sourceHash(const void* data, std::size_t size, SourceHash hash = 0xCBF29CE484222325ull)
 {
@@ -95,6 +98,24 @@ public:
             pending.insert(pending.end(), f.includes.rbegin(), f.includes.rend());
         }
         return result;
+    }
+
+    // Adds the text of `roots`, and of all that they include, to `files`. What is there already is not
+    // read again, and a missing file is left out.
+    void read(const std::vector<std::string>& roots, EffectFiles& files) const
+    {
+        std::vector<std::string> pending(roots);
+        while (!pending.empty())
+        {
+            const std::string name = loweredName(pending.back());
+            pending.pop_back();
+            std::string text;
+            if (files.count(name) || !m_reader(name, text))
+                continue;
+            const std::vector<std::string> includes = includedFiles(text);
+            pending.insert(pending.end(), includes.begin(), includes.end());
+            files[name].swap(text);
+        }
     }
 
 private:
