@@ -40,6 +40,8 @@ int poseFor(BotMain* bot, int pose);        // a SoldierPose instead of the one 
 // Whether the brain says where he walks, also while a fire plan of the original runs; and where to, false = he stands.
 bool leadsLegs(Bot* bot);
 bool walksTo(Bot* bot, Vec3& to);
+void shelledAhead(Bot* bot);                // a barrage lies on his way: he waits for its end
+bool awaitsShells(Bot* bot);
 bool drives(Bot* bot, bool& sprint);        // true: full speed, and whether to run
 bool gaze(Bot* bot, Vec3& direction);       // where he looks while no plan of his aims; false = the original decides
 int gunToHold(Bot* bot);                    // the weapon to take in his hands, -1 = leave them alone

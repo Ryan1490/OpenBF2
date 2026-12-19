@@ -315,6 +315,8 @@ void reload()
     resetSettings();
     IAIGameEffector* const effector = static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector);
     const int files = effector ? effector->runBrainFiles() : 0;
+    if (std::getenv("BF2_BOT_STATS"))
+        tuning().Observer_active = 1.0f;    // a game to measure, without a line in the mod
     applyAim();
     const bool used = advanced(LayerBot) || advanced(LayerSquad) || advanced(LayerCommander);
     if (used)

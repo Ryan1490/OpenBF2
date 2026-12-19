@@ -51,6 +51,17 @@ namespace brain {
     X(Pace, corners, 22, 0, 60)             /* metres of his path he looks ahead for a straight line; 0 = retail */  \
     X(Pace, turns, 3, 0, 10)                /* metres before a sharp turn from which he does not run */               \
     X(Pace, span, 8, 2, 20)                 /* pieces of the map one search of the path spans; 2 = retail */         \
+    X(Detour, active, 1, 0, 1)              /* 0: the original's wide circle round the middle of a vehicle */        \
+    X(Detour, ahead, 4, 0.5f, 15)           /* metres of his way he asks his own collision about */                  \
+    X(Detour, every, 0.2f, 0.03f, 5)        /* seconds between two such looks */                                     \
+    X(Detour, stalled, 0.5f, 0.1f, 10)      /* seconds without getting on before he looks for another way */         \
+    X(Detour, circling, 3, 1, 60)           /* seconds within the same few metres until he turns back */             \
+    X(Detour, trapped, 4, 1, 60)              /* seconds within one metre until he jumps and pushes every way */     \
+    X(Detour, margin, 0.12f, 0, 1)          /* metres he keeps off what he goes round, where there is room */        \
+    X(Detour, radius, 14, 3, 40)            /* metres around him that he looks at first */                           \
+    X(Detour, furthest, 30, 5, 80)          /* and when there is no way within that */                               \
+    X(Detour, perFrame, 480, 20, 5000)      /* questions to the collision a frame, all soldiers together */          \
+    X(Detour, steepest, 0.8f, 0.2f, 3)      /* metres up per metre on, over open ground: no soldier climbs more */   \
     X(Eyes, aside, 40, 0, 90)               /* degrees off his way at most, walking */                               \
     X(Eyes, every, 3.5f, 0.5f, 60)          /* seconds between two looks aside */                                    \
     X(Board, furthest, 110, 0, 400)         /* metres to a vehicle worth the walk */                                 \

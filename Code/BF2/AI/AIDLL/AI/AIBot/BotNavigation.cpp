@@ -8,6 +8,8 @@
 #include <iostream>
 
 #include "BotMain.h"                       // getBotId / getCurrentEquipment - vtable +0xE8, +0xD8
+#include "../Brain/BrainRules.h"
+#include "../Brain/SoldierBrain.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"   // IBFTimer::getGameTime
 #include "../Main/InformationManager.h"
@@ -648,6 +650,24 @@ void BotNavigation::retrace()
 }
 
 // [CHOSEN, not recovered] docs/bot-brain.md
+bool BotNavigation::isSameFloor(int polygon, int other, const Vec3& at) const
+{
+    if (polygon == other)
+        return true;
+    const int both[2] = {polygon, other};
+    float heights[2] = {0.0f, 0.0f};
+    for (int i = 0; i < 2; ++i)
+    {
+        std::vector<const Vec3*> corners;
+        if (both[i] < 0 || !m_pathfinding->getPolygon(corners, m_mapIndex, static_cast<unsigned int>(both[i]),
+                                                      static_cast<unsigned int>(m_island))
+            || !brain::floorAt(corners, at, heights[i]))
+            return false;
+    }
+    return std::fabs(heights[0] - heights[1]) < 1.0f;
+}
+
+// [CHOSEN, not recovered] docs/bot-brain.md
 void BotNavigation::cutCorners(float within)
 {
     const unsigned int count = static_cast<unsigned int>(m_navigationPoints.size());
@@ -678,8 +698,8 @@ void BotNavigation::cutCorners(float within)
             break;
         // A point lies on the edge between its polygon and the one before.
         if (m_pathfinding->trace(this, false, to, hit, polygon, m_equipmentType, -1, 0.5f, 5, 0)
-            && (static_cast<int>(polygon) == m_navigationPoints[i].m_polygon
-                || static_cast<int>(polygon) == m_navigationPoints[i - 1].m_polygon))
+            && (static_cast<int>(polygon) == m_navigationPoints[i - 1].m_polygon
+                || isSameFloor(static_cast<int>(polygon), m_navigationPoints[i].m_polygon, to)))
         {
             furthest = i;
             m_flag194 = false;              // no need to search again
@@ -713,6 +733,52 @@ bool BotNavigation::turnsSoon(const Vec3& at, const Vec3& speed, float within) c
     return false;
 }
 
+// [CHOSEN, not recovered] docs/bot-brain.md
+void BotNavigation::pathAhead(std::vector<Vec3>& points) const
+{
+    if (m_useClusterSearch || m_flag195)
+        return;
+    for (std::size_t i = m_currentPoint; i < m_navigationPoints.size(); ++i)
+        points.push_back(m_navigationPoints[i].m_position);
+}
+
+// [CHOSEN, not recovered] docs/bot-brain.md
+void BotNavigation::holdJump(bool down)
+{
+    m_bot->getInput()->setInput(io::PIAction, down ? 1.0f : 0.0f);
+    if (down)
+        m_double168 = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+}
+
+void BotNavigation::rejoin(const Vec3& at)
+{
+    const unsigned int count = static_cast<unsigned int>(m_navigationPoints.size());
+    if (m_useClusterSearch || m_flag195 || m_currentPoint + 1 >= count)
+        return;
+    unsigned int nearest = m_currentPoint;
+    float least = 1.0e6f, way = 0.0f;
+    for (unsigned int i = m_currentPoint + 1; i < count && way < 60.0f; ++i)
+    {
+        const Vec3& a = m_navigationPoints[i - 1].m_position;
+        const Vec3& b = m_navigationPoints[i].m_position;
+        const float x = b.x - a.x, z = b.z - a.z, length = x * x + z * z;
+        float share = length > 0.0f ? ((at.x - a.x) * x + (at.z - a.z) * z) / length : 1.0f;
+        share = share < 0.0f ? 0.0f : share > 1.0f ? 1.0f : share;
+        const float offX = at.x - a.x - x * share, offZ = at.z - a.z - z * share;
+        const float up = std::fabs(at.y - a.y - (b.y - a.y) * share), off = std::sqrt(offX * offX + offZ * offZ) + up;
+        way += std::sqrt(length);
+        if (off < least && share > 0.0f && up < 1.5f)       // not on the stairs below
+        {
+            least = off;
+            nearest = i;
+        }
+    }
+    if (least > 3.0f)
+        return;
+    m_currentPoint = nearest;
+    m_flag194 = false;
+}
+
 // ELF 0x190DA0 (800 bytes). A goal within 200 m (minDistSqr 40000) that a straight trace reaches
 // becomes a one-point path.
 void BotNavigation::testDirectPath()
@@ -733,6 +799,9 @@ void BotNavigation::testDirectPath()
     if (!m_pathfinding->trace(static_cast<unsigned int>(m_startPolygon), static_cast<unsigned int>(m_island),
                               m_mapIndex, m_startPosition, m_goal, hit, polygon, m_equipmentType, -1, 0.0f, 5,
                               &material))                                           // slot +0x8C
+        return;
+    // [CHOSEN, not recovered] docs/bot-brain.md: the trace is flat, and ends as well on the floor above the goal.
+    if (brain::controls(static_cast<BotMain*>(m_bot)) && !isSameFloor(static_cast<int>(polygon), m_goalPolygon, m_goal))
         return;
     const unsigned int index = static_cast<unsigned int>(m_navigationPoints.size());
     m_navigationPoints.resize(index + 1, NavigationPoint());
@@ -1274,6 +1343,9 @@ void BotNavigation::updateNavPoints()
     bool advanced = false;
     const float clearance = soldier ? minClearanceSoldier : minClearanceVehicle;
     unsigned int polygon;
+    // [CHOSEN, not recovered] docs/bot-brain.md: these traces are flat. In a staircase they reach the points of the stairs
+    // below his own, and he turns on the spot over them.
+    const bool byFloor = soldier && brain::controls(static_cast<BotMain*>(m_bot));
     if (m_skipTraceCount == 0)
     {
         const Vec3& current = m_navigationPoints[m_currentPoint].m_position;
@@ -1290,7 +1362,9 @@ void BotNavigation::updateNavPoints()
             {
                 if (m_navigationPoints.size() - 1 <= m_currentPoint
                     || !m_pathfinding->trace(this, false, m_navigationPoints[m_currentPoint + 1].m_position, hit, polygon,
-                                             m_equipmentType, steps, clearance, 5, 0))
+                                             m_equipmentType, steps, clearance, 5, 0)
+                    || (byFloor && !isSameFloor(static_cast<int>(polygon), m_navigationPoints[m_currentPoint + 1].m_polygon,
+                                                m_navigationPoints[m_currentPoint + 1].m_position)))
                     break;
                 ++m_currentPoint;
                 advanced = true;
@@ -1299,8 +1373,10 @@ void BotNavigation::updateNavPoints()
                 return;
         }
     }
+    const Vec3 feet = {position.x, position.y - 1.0f, position.z};
     if (!m_pathfinding->trace(this, false, m_navigationPoints[m_currentPoint].m_position, hit, polygon, m_equipmentType, -1,
-                              0.0f, 0, 0))
+                              0.0f, 0, 0)
+        || (byFloor && brain::isOtherFloor(feet, m_navigationPoints[m_currentPoint].m_position)))
         m_flag194 = true;
 }
 

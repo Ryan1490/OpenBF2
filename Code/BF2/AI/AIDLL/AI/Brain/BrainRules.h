@@ -188,6 +188,40 @@ struct PaceRules
     float fresh = 0.65f;                    // and from which he runs again
 };
 
+// Whether a point of his path is on the floor above or below him: no stairs are that steep.
+inline bool isOtherFloor(const Vec3& feet, const Vec3& point)
+{
+    return std::fabs(point.y - feet.y) > 2.2f && flat(point, feet) < 2.5f;
+}
+
+// How high a polygon of the mesh lies at a place on it or beside it. Never beyond its corners: the plane of the front of
+// a step is on other floors a hand's breadth further on.
+inline bool floorAt(const std::vector<const Vec3*>& corners, const Vec3& at, float& height)
+{
+    if (corners.empty())
+        return false;
+    float least = corners[0]->y, most = corners[0]->y;
+    for (std::size_t i = 1; i < corners.size(); ++i)
+    {
+        least = corners[i]->y < least ? corners[i]->y : least;
+        most = corners[i]->y > most ? corners[i]->y : most;
+    }
+    height = (least + most) * 0.5f;
+    for (std::size_t i = 2; i < corners.size(); ++i)
+    {
+        const Vec3 &a = *corners[0], &b = *corners[i - 1], &c = *corners[i];
+        const float x = (b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y);
+        const float y = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z);
+        const float z = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        if (std::fabs(y) < 0.001f)
+            continue;                       // these three lie in one line, or upright
+        height = a.y - ((at.x - a.x) * x + (at.z - a.z) * z) / y;
+        break;
+    }
+    height = height < least ? least : height > most ? most : height;
+    return true;
+}
+
 // Whether to run; `breath` 0..1, `runs` = he does already.
 inline bool hurries(float toGo, float breath, bool runs, bool pressed, const PaceRules& rules)
 {

@@ -29,6 +29,7 @@ competition knows that a soldier is under fire in the open, so he walks on, upri
 | Soldier | `SoldierBrain` | an arbiter with levels: survive > task > opportunity > rest |
 | Body | `BrainBody` | the statements that walk, look and hold the gun as the soldier layer says |
 | Shared | `BrainWorld`, `CoverMap` | contacts told by voice, danger of fire, places that hide from known threats |
+| Way | `Detour`, `WaySearch.h` | round what really stands there, over it, or back out of it |
 | Rules | `BrainRules.h`, `BrainContracts.h` | pure functions and the contracts; tested by `Code/Tests/bot_brain_rules.cpp` |
 | Settings | `BrainSettings` | `aiSettings.setBrain`, difficulty, personalities, logs |
 | Measures | `BrainObserver` | `BotStats.log`, the same figures under either system |
@@ -51,17 +52,68 @@ A soldier in a vehicle is left to the shipped system for now.
 - **Running**: `drives(bot)` says when (`Pace.*`), never while he shoots, and puts the shipped sprint focus on the
   end of his way; the shipped one is the next corner of the path, 4 m before which he stops running. From
   `Pace.turns` metres before a turn of more than 45 degrees he does not run: he would go round the point and round it.
+  Nor on a way round something, unless its next corner is 1 m further off than that.
 - **Path**: the shipped path is searched two clusters of the mesh at a time, each time to the middle of a portal that
   may lie off the way, so it has hairpins. One search spans `Pace.span` clusters for the brain's bots, and
   `BotNavigation::cutCorners` drops the points he can reach past in a straight walk, up to `Pace.corners` metres
-  ahead. The trace is flat: the polygon it ends in has to be the point's, or a floor below counts as reached. While
+  ahead. The trace is flat: the polygon it ends in has to be on the point's floor, or one below counts as reached. While
   the path is searched he sets out straight towards his goal if that is free, else goes on as he went.
 - **Start of the path**: the polygon the engine keeps for the soldier (`getLastValidInfantryPos`), not one looked up
   by his position: under a roof or a bridge the lookup may answer with another floor, and then there is no way.
-- **Held**: what the mesh does not know (a wreck, a fence, a comrade) can hold him. Twice at the same spot, and he goes
-  a few steps another way before he asks for a place again.
 - **Thinking**: `BotMain::decisionMaking` takes the bots in turns, about once a second each with 32 of them.
   `BotMain::brainThinks` runs every frame and the brain decides every `Arbiter.interval` seconds.
+
+### What stands in the way
+
+The mesh knows neither vehicles nor wrecks, and leads through some of its own pipes, walls and slopes. The shipped walk
+(`BAPAMoveTo::getTargetDir`) takes a wide circle round the middle of a vehicle, and stops whoever is beside it.
+`brain::steer` takes its place for the brain's soldiers and asks their own collision.
+
+- **Questions**: `IAIObjectEnvironment::bodyMeets`, `bodyRests` and `bodyGround` sweep the five spheres of
+  `SoldierResponsePhysics::checkSoldierVsMesh` without moving him. `bodyRests` also says how steep the floor is, how well
+  his soles hold on it (`soleGrip`: the friction of `addFriction` against what pulls him down) and how far an edge beside
+  him would lift him there. They are appended after the shipped slots, so the executable and the AI image have to come
+  from the same build.
+- **Ahead**: every `Detour.every` seconds, the next `Detour.ahead` metres. A vehicle, a wreck, what he can neither walk
+  up nor jump over, or open ground steeper than `Detour.steepest` (measured: he climbs 0.8, not 0.9) starts a search.
+- **Floors**: he walks up whatever holds him as well as open ground of that steepness does. The stuff of staircases rubs
+  five times as much, so stairs are no wall; a smooth pipe is one. On the level a kerb of 0.25 m does not stop him, but
+  from a ramp 0.12 m does: there the first edge that lifts his feet off it sends him back down.
+- **Search**: A* to any point of the path behind the thing, with what a body does: up a kerb, a jump onto 0.9 m, 2.2 m
+  down, a swim. At half a metre within `Detour.radius`, then at one metre within `Detour.furthest`, then with leaps of up
+  to 6.5 m down. All soldiers share `Detour.perFrame` questions a frame.
+- **Corners**: he leaves a corner for the next only once he is there, or when the straight line to that next one is free.
+  Slid or fallen off his way (0.8 m below it, 1.5 m beside it), he drops it and looks afresh.
+- **Jump**: 6 m/s up is 1.2 m high, and he steers with 2 m/s in the air, or not at all from a floor steeper than 0.75.
+  He keeps to where he means to come down, and once there looks afresh: the way he had before may lead back over the
+  same wall.
+- **Off the ground**: on a slope his feet leave it for an instant in one frame out of ten, and `BAPAMoveToFinding` lets go
+  of every key in each of them. The brain's walk (`WalkAsTold`) holds them.
+- **Turning round**: as long as he turns to run another way, his feet already go there at a walk
+  (`BAPAMergeSoldierInputs`). Shipped, he ran a bend, into the wall beside him.
+- **Upstairs**: all traces along the mesh are flat. `BotNavigation::updateNavPoints` steps on to the next point of the path
+  when one reaches it, which in a staircase is as well a point of the stairs below: he turns on the spot over it. The
+  brain's soldiers step on along their own floor, and search again when their point lies above or below them.
+  `BotNavigation::testDirectPath` takes a straight line that ends under the place for one that ends at it.
+  For the brain's soldiers it has to end on the same floor (`isSameFloor`: the heights of both polygons there, kept
+  between those of their corners). Not on the same polygon: one line in twenty ends in the next one to it.
+- **Held**: no metre gained in `Detour.stalled` seconds, and he tries another way and keeps off that spot for half a
+  minute. Held again by nothing that he sees, he jumps. After `Detour.circling` seconds within the same few metres he
+  goes back the way he came, and the brain takes another place. Time that he spends standing to shoot counts for neither,
+  and he is given three times as long when he crawls or wades.
+- **Hung up**: the edge of a floor or a bonnet between two of his spheres carries him, his feet touch nothing and no key
+  moves him. He lies down for a moment: 0.8 m of him instead of 1.7.
+- **Trapped**: not a single step is free, or for `Detour.trapped` seconds nothing has brought him a metre on, as behind a
+  hedge at the foot of a bank that he slid down. He jumps and pushes every way in turn, keeps to one as long as it gets
+  him on, and lies down after a whole round, for flat he may slide where he cannot get up again, or after two when he
+  does not even stir. Never up the bank, nor off a roof.
+- **Another soldier**: two men who meet in a doorway push each other to a standstill (`checkSoldierVsSoldier`). Each bears
+  to his right. Nobody remembers that spot as a bad one.
+- **Banks**: where the ground is too steep to stay on and no way is found, he goes down to the foot of it.
+- **The team's memory**: a spot that has held two men costs more for all of them, and a place that two gave up is none
+  any more, until the next round.
+
+`Detour.active 0` gives the shipped walk back.
 
 ### Places
 
@@ -145,9 +197,9 @@ level works without the brain too).
 
 | File | Content |
 |---|---|
-| `BotBrain.log` | each choice of a soldier with its level, score and reason; places taken; refusals; settings |
+| `BotBrain.log` | each choice of a soldier with its level, score and reason; places taken; refusals; what stands in his way and how he gets past it; settings |
 | `Squad.log` | tactics of each squad, bounds, flags secured, flags chosen without an order |
-| `BotStats.log` | `Observer.active 1`: per team, pace, time in sight, postures, stretches in the open, time before a tank, who stands still and why, where they turn back, shots by kind of weapon, what keeps them from shooting, what orders their squads have, what the brain costs |
+| `BotStats.log` | `Observer.active 1`, or the environment variable `BF2_BOT_STATS`: per team, pace, time in sight, postures, stretches in the open, time before a tank, who stands still and why, where they turn back, who pushes and does not move, shots by kind of weapon, what keeps them from shooting, what orders their squads have, what the brain costs |
 | `Vehicle.log`, `Commander.log` | declared skills; nothing runs them yet |
 
 `Log.every 0` keeps only tasks and refusals; `Log.follow <bot>` writes every decision of one bot.

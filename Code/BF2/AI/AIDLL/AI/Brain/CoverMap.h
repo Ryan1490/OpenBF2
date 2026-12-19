@@ -21,6 +21,7 @@ struct CoverQuery
     Purpose purpose = PurposeRefuge;
     Vec2 going = {0.0f, 0.0f};              // m/s: what lies behind a running man costs him more
     std::vector<Vec3> anchors;              // places to look around
+    std::vector<Vec3> refused;              // and places he found no way to
     float radius = 12.0f;                   // around each
     const std::vector<Vec3>* route = 0;     // PurposeBound: the way to go
     float from = 0.0f, wanted = 0.0f;       // metres along it: where he is, how many more he wants

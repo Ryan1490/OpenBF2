@@ -16,6 +16,7 @@
 #include "../AIKnowledge/IPIArmament.h"
 #include "../AIKnowledge/IPIControlInfo.h"
 #include "../AIKnowledge/IPIMobile.h"
+#include "../AIKnowledge/IPIPhysical.h"
 #include "../AIKnowledge/Information.h"
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
@@ -97,6 +98,16 @@ int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
     }
     if (there)
         return 1;
+    // His feet leave the ground for an instant on every bump of a slope. The shipped statement lets go of every key
+    // there, and he slides back as much as he climbed: he holds them instead.
+    if (waits && own->getPhysical()->isInAir() && (m_way.x != 0.0f || m_way.y != 0.0f))
+    {
+        point.x = at.x + m_way.x * 4.0f;
+        point.y = at.z + m_way.y * 4.0f;
+        return 1;
+    }
+    const Vec3 point3 = {next.x, at.y, next.y};
+    const bool barrage = waits && shelledThere(at, point3, m_who->getSide());
     // Shipped defect: after a retrace updatePath answers with the first point of the path it has just emptied.
     waits = waits || !m_who->getBotNavigation()->hasPath();
     if (!waits)
@@ -124,6 +135,8 @@ int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
         point.y = ahead.z;
         return 1;
     }
+    if (barrage)
+        shelledAhead(m_who);
     stop = true;
     return 1;
 }

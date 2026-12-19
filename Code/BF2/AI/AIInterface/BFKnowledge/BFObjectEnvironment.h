@@ -4,6 +4,8 @@
 #ifndef AI_AIINTERFACE_BFKNOWLEDGE_BFOBJECTENVIRONMENT_H
 #define AI_AIINTERFACE_BFKNOWLEDGE_BFOBJECTENVIRONMENT_H
 
+#include <algorithm>
+#include <cmath>
 #include <list>
 #include <map>
 #include <string>
@@ -35,6 +37,48 @@ public:
     const Vec3& position;   // x86 +0x04
     IAIObject* object;      // x86 +0x08
 };
+
+// [CHOSEN, not recovered] docs/bot-brain.md: the first thing a soldier's body would run into.
+struct BodyHit
+{
+    IAIObject* object;     // what it belongs to; null = scenery the AI has no record of
+    const char* name;      // of its template
+    float metres;          // he gets this far
+    Vec3 normal;           // of the side he meets
+    Vec3 at;               // of it, where he touches it
+    bool moves;            // a vehicle or a wreck, not scenery
+};
+
+// [CHOSEN, not recovered] docs/bot-brain.md: what a soldier can run into around a place, gathered once for the many
+// questions of one moment. Not to be kept: the objects may be gone a frame later.
+struct BodyGround
+{
+    struct Part
+    {
+        world::IObject* object;
+        Vec3 middle;
+        float radius;
+    };
+    std::vector<Part> parts;
+    float grip = 0.0f;     // the least of a floor that he still walks up
+};
+
+// [CHOSEN, not recovered] docs/bot-brain.md: what a soldier's feet come to rest on.
+struct BodyFloor
+{
+    float height;
+    float up;              // of its normal: 1 is level
+    float grip;            // soleGrip() there
+    float edge;            // on a slope: how far something beside him would lift him there
+};
+
+// [CHOSEN, not recovered] docs/bot-brain.md: how well his soles hold him on a floor, against what pulls him down it, as
+// SoldierResponsePhysics::addFriction reckons once he slips. Only to compare: one floor with another.
+inline float soleGrip(float friction, float up)
+{
+    const float steep = std::sqrt(std::max(0.0f, 1.0f - up * up));
+    return friction * up * up * up * up * up / std::max(steep, 0.001f);
+}
 
 class IAIObjectEnvironment
 {
@@ -105,6 +149,14 @@ public:
     virtual void getAICombatArea(std::list<Vec2>& out) const = 0;
     virtual void damageSeverelyDamagedVehicles() = 0;
     virtual int collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit) = 0;
+    // [CHOSEN, not recovered] docs/bot-brain.md, appended after the shipped slots: a soldier whose feet are at `feet`
+    // goes `by`, standing. True when something is in his way, as his own collision tests it, or within `margin` metres
+    // of it. Other soldiers left out. `ground`: what bodyGround() gathered around there.
+    virtual bool bodyMeets(IAIObject* soldier, const Vec3& feet, const Vec3& by, float margin, const BodyGround& ground,
+                           BodyHit& first) const = 0;
+    // And what his feet come to rest on, let down from `from` by no more than `down` metres. False: on nothing.
+    virtual bool bodyRests(IAIObject* soldier, const Vec3& from, float down, const BodyGround& ground, BodyFloor& floor) const = 0;
+    virtual void bodyGround(IAIObject* soldier, const Vec3& middle, float radius, BodyGround& ground) const = 0;
 };
 
 class BFObjectEnvironment : public IAIObjectEnvironment
@@ -148,6 +200,10 @@ public:
     virtual void getAICombatArea(std::list<Vec2>& out) const;
     virtual void damageSeverelyDamagedVehicles();
     virtual int collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit);
+    virtual bool bodyMeets(IAIObject* soldier, const Vec3& feet, const Vec3& by, float margin, const BodyGround& ground,
+                           BodyHit& first) const;
+    virtual bool bodyRests(IAIObject* soldier, const Vec3& from, float down, const BodyGround& ground, BodyFloor& floor) const;
+    virtual void bodyGround(IAIObject* soldier, const Vec3& middle, float radius, BodyGround& ground) const;
 
 private:
     void createMeshFromObject(world::ICollisionMesh* collision, int lod, const Mat4& transform, Mesh& mesh) const;
