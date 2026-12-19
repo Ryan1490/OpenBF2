@@ -414,9 +414,10 @@ class PackageReleaseTests(unittest.TestCase):
                         elif role == "client":
                             self.assertIn("cannot join servers that require PunkBuster", readme)
                             self.assertIn("ships the x86 client", readme)
-                            self.assertIn("not include 64-bit d3dx9_25.dll", readme)
-                            self.assertIn("client will not start without it", readme)
-                            for entry in ("64-bit d3dx9_25.dll", "bundled 64-bit BF2OpenAL.dll", "OpenAL-Soft-NOTICE.txt",
+                            self.assertIn("not include 64-bit d3dx9_24.dll and d3dx9_25.dll", readme)
+                            self.assertIn("client will not\n   start without them", readme)
+                            self.assertIn("installer supplies only\n   d3dx9_25.dll", readme)
+                            for entry in ("bundled 64-bit BF2OpenAL.dll", "OpenAL-Soft-NOTICE.txt",
                                           "Checked against the code",
                                           "not runtime-tested here"):
                                 self.assertIn(entry, readme)
@@ -827,9 +828,9 @@ class ReleasePackageTests(unittest.TestCase):
             "The UCRT (api-ms-win-crt-*.dll) is part of\n  Windows 10/11",
             "licenses\\Microsoft-VC-Runtime.txt", "Microsoft Visual C++ runtime DLLs in every folder",
             "not code-signed", "Only the x64 client ships; it cannot join servers that require PunkBuster",
-            "This ZIP does not include 64-bit d3dx9_25.dll: the client will not start",
-            "The OpenBF2 installer supplies it",
-            "64-bit d3dx9_25.dll", "%LOCALAPPDATA%\\OpenBF2\\Registry.dat", "docs/registry-file.md",
+            "This ZIP does not include 64-bit d3dx9_24.dll and d3dx9_25.dll: the client\n  will not start",
+            "the OpenBF2 installer supplies only\n  d3dx9_25.dll",
+            "%LOCALAPPDATA%\\OpenBF2\\Registry.dat", "docs/registry-file.md",
             "other than 16567", "do not establish loading, joining or gameplay",
             'cd /d "C:\\Games\\Battlefield 2"', 'cd /d "C:\\Games\\Battlefield 2 Server"',
             'x64 client:\n      "C:\\OpenBF2\\openbf2-windows\\x64\\BF2.exe" +modPath mods/bf2 +fullscreen 0',

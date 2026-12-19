@@ -175,7 +175,8 @@ which is mandatory with `SETUP_ISCC`. The six DirectX files are `DXSETUP.exe`, `
 Microsoft's redistribution terms require. This toolchain directory is not cached in the
 workflow; the pinned fetcher refreshes an older folder missing `dxdllreg_x86.cab`.
 The installer shows Microsoft's DirectX runtime licence and extracts the cab's 64-bit
-`d3dx9_25.dll` into `x64\` without administrator rights. It does not run DXSETUP or
+`d3dx9_25.dll` into `x64\` without administrator rights. It does not supply the 64-bit
+`d3dx9_24.dll`, which the client needs as well. It does not run DXSETUP or
 extract the DLL from the disc. It removes an older installation's `x86\` client folder.
 Release runs need the x64 client; other runs without it skip the installer with a notice. Release runs sign the installer
 and everything in it when signing is configured ([Windows signing](#windows-signing)).
