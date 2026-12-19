@@ -13,6 +13,7 @@
 #include "Framework/NewLevel.h"
 #include "App/StagingFolder.h"
 #include "Framework/LightmapAtlas.h"
+#include "Geom/LightmapGeneration/LightmapChanges.h"
 
 #include "Core/SettingsRepostitory.h"
 #include "Core/SmartItf.h"
@@ -22,9 +23,11 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <map>
+#include <set>
 #include <vector>
 
 namespace bf2editor
@@ -224,7 +227,7 @@ bool EditSession::generateLightmaps(int quality, const std::string& parts, const
         return false;
     }
     const bool terrain = primary || surrounding;
-    bool nearest = false, resume = false;
+    bool nearest = false, resume = false, changed = false;
     for (size_t start = 0; options != "-" && start <= options.size();)
     {
         size_t end = options.find('+', start);
@@ -235,12 +238,19 @@ bool EditSession::generateLightmaps(int quality, const std::string& parts, const
             nearest = true;
         else if (option == "resume")
             resume = true;
+        else if (option == "changed")
+            changed = true;
         else
         {
-            result = "the options are - or nearest, resume, nearest+resume";
+            result = "the options are - or nearest, resume, nearest+resume, changed";
             return false;
         }
         start = end + 1;
+    }
+    if (changed && (nearest || resume || selected || runConsoleLine("lightmapGeneration.fastTrace").output != "1"))
+    {
+        result = "changed is the fast trace's (lightmapGeneration.fastTrace 1), of all objects, without nearest or resume";
+        return false;
     }
     if (terrain && !m_editableTerrain.active())
     {
@@ -278,7 +288,8 @@ bool EditSession::generateLightmaps(int quality, const std::string& parts, const
         }
     }
     std::string summary;
-    if (terrain && !traceTerrainLightmaps(quality, primary, surrounding, nearest, resume, levelDir, levelPath, summary))
+    if (terrain && !traceTerrainLightmaps(quality, primary, surrounding, nearest, resume, changed, levelDir, levelPath,
+                                          summary))
     {
         result = summary;
         return false;
@@ -286,7 +297,7 @@ bool EditSession::generateLightmaps(int quality, const std::string& parts, const
     if (objects || selected)
     {
         std::string objectSummary;
-        if (!traceObjectLightmaps(quality, selected, objectSummary))
+        if (!traceObjectLightmaps(quality, selected, changed, objectSummary))
         {
             result = (summary.empty() ? std::string() : summary + "; ") + objectSummary;
             return false;
@@ -298,8 +309,79 @@ bool EditSession::generateLightmaps(int quality, const std::string& parts, const
     return true;
 }
 
+namespace
+{
+
+// The scene files of one fast trace (FastLightmapTrace.h): the trace writes its scene beside the staged lightmaps and,
+// for the changed option, reads the level's. A trace without them leaves no file.
+class TraceScenes
+{
+public:
+    // `name` is the level's file under Editor/.
+    TraceScenes(const std::string& levelDir, const char* name, bool record, bool changedOnly)
+        : m_level(levelDir + "Editor/" + name), m_relative(std::string("Editor/") + name), m_partial(false)
+    {
+        char directory[MAX_PATH] = "", file[MAX_PATH] = "";
+        GetTempPathA(MAX_PATH, directory);
+        if (record && GetTempFileNameA(directory, "bf2", 0, file))
+        {
+            DeleteFileA(file);
+            m_staged = file;
+        }
+        m_partial = changedOnly && fileThere(m_level);
+        runConsoleLine("lightmapGeneration.fastTraceSceneAfter \"" + m_staged + "\"");
+        runConsoleLine("lightmapGeneration.fastTraceSceneBefore \"" + (m_partial ? m_level : std::string()) + "\"");
+    }
+    ~TraceScenes()
+    {
+        runConsoleLine("lightmapGeneration.fastTraceSceneAfter \"\"");
+        runConsoleLine("lightmapGeneration.fastTraceSceneBefore \"\"");
+        if (!m_staged.empty())
+            DeleteFileA(m_staged.c_str());
+    }
+    bool partial() const { return m_partial; }
+    // The lightmaps of objects the level had at its last trace and has no more.
+    dice::hfe::geom::LightmapsGone gone() const
+    {
+        dice::hfe::geom::LightmapScene before, after;
+        std::string text, error;
+        if (m_staged.empty() || !ObjectLibrary::readTextFile(m_staged, text, error) || !readLightmapScene(text, after)
+            || !ObjectLibrary::readTextFile(m_level, text, error) || !readLightmapScene(text, before))
+            before.objects.clear();
+        return dice::hfe::geom::LightmapsGone(before, after);
+    }
+    // The written scene, for the level.
+    void addTo(std::vector<std::pair<std::string, std::string> >& files) const
+    {
+        if (!m_staged.empty() && fileThere(m_staged))
+            files.push_back(std::make_pair(m_staged, m_relative));
+    }
+
+private:
+    TraceScenes(const TraceScenes&);
+    TraceScenes& operator=(const TraceScenes&);
+
+    std::string m_level, m_relative, m_staged;
+    bool        m_partial;
+};
+
+// What the summary says of the fast trace: nothing when it ran on everything.
+std::string fastTraceNote(const TraceScenes& scenes, bool changedOnly)
+{
+    const ConsoleLineResult r = runConsoleLine("lightmapGeneration.fastTraceReport");
+    if (!r.failed && r.output.compare(0, 14, "fast trace not") == 0)
+        return "; " + r.output;
+    if (changedOnly && r.output.find("everything is traced") != std::string::npos)
+        return "; all of it: the lights, the terrain or the settings changed since the last trace";
+    return !changedOnly ? "" : scenes.partial() ? "; only what moved, came or went since the last trace"
+                             : "; all of it: the level keeps no scene of an earlier trace";
+}
+
+} // namespace
+
 bool EditSession::traceTerrainLightmaps(int quality, bool primary, bool surrounding, bool nearest, bool resume,
-                                        const std::string& levelDir, const std::string& levelPath, std::string& result)
+                                        bool changedOnly, const std::string& levelDir, const std::string& levelPath,
+                                        std::string& result)
 {
     static const float kModifiers[4] = { 0.25f, 0.5f, 1.0f, 2.0f };
     std::vector<std::string> lines;
@@ -329,12 +411,16 @@ bool EditSession::traceTerrainLightmaps(int quality, bool primary, bool surround
     std::vector<std::pair<std::string, std::string> > files;
     std::string error;
     const DWORD start = GetTickCount();
-    if (!m_editableTerrain.traceLightmaps(primary, surrounding, files, error))
+    // A trace of one of the two kinds of patch leaves the scene alone: the other kind is still lit by it.
+    const TraceScenes scenes(levelDir, "LightmapSceneTerrain.txt", primary && surrounding, changedOnly);
+    if (!m_editableTerrain.traceLightmaps(primary, surrounding, scenes.partial(), files, error))
     {
-        result = "terrain lightmaps NOT generated: " + error;
+        result = "terrain lightmaps NOT generated: " + error + fastTraceNote(scenes, changedOnly);
         return false;
     }
     const unsigned long seconds = static_cast<unsigned long>((GetTickCount() - start) / 1000);
+    const size_t traced = files.size();
+    scenes.addTo(files);
     int written = 0;
     if (!copyStagedFiles(files, written, error))
     {
@@ -345,13 +431,69 @@ bool EditSession::traceTerrainLightmaps(int quality, bool primary, bool surround
     std::snprintf(text, sizeof(text), "traced the terrain's lightmaps (%s patches, resolution %g%s%s) in %lu s: %u "
                   "file%s, %d written into the level", primary && surrounding ? "primary and ring" : primary ? "primary"
                   : "ring", static_cast<double>(kModifiers[quality]), nearest ? ", only the nearest block" : "",
-                  resume ? ", resumed" : "", seconds, static_cast<unsigned>(files.size()), files.size() == 1 ? "" : "s",
-                  written);
-    result = std::string(text) + "; lit with " + preset;
+                  resume ? ", resumed" : "", seconds, static_cast<unsigned>(traced), traced == 1 ? "" : "s", written);
+    result = std::string(text) + fastTraceNote(scenes, changedOnly) + "; lit with " + preset;
     return true;
 }
 
-bool EditSession::traceObjectLightmaps(int quality, bool selectedOnly, std::string& result)
+namespace
+{
+
+// Whether the file at `path` was written after `time`.
+bool writtenSince(const std::string& path, const FILETIME& time)
+{
+    WIN32_FILE_ATTRIBUTE_DATA info;
+    return GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &info)
+        && CompareFileTime(&info.ftLastWriteTime, &time) > 0;
+}
+
+std::string lowerName(std::string name)
+{
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return name;
+}
+
+// The single lightmaps in `folder` (on disk, with its slash), by their names in lower case.
+std::map<std::string, std::string> singleLightmaps(const std::string& folder)
+{
+    std::vector<std::string> names;
+    listFolderFiles(folder.substr(0, folder.size() - 1), std::string(), names);
+    std::map<std::string, std::string> found;
+    for (size_t i = 0; i < names.size(); ++i)
+    {
+        const std::string low = lowerName(names[i]);
+        if (low.size() > 4 && low.compare(low.size() - 4, 4, ".dds") == 0 && low.compare(0, 13, "lightmapatlas") != 0
+            && low.find('/') == std::string::npos)
+            found[low] = folder + names[i];
+    }
+    return found;
+}
+
+// Packs `lightmaps` into LightmapAtlas.tai and its pages in `staged`; `folder` is that folder as the engine names it.
+bool packObjectLightmaps(const std::map<std::string, std::string>& lightmaps, const std::string& staged,
+                         const std::string& folder, std::string& error)
+{
+    std::vector<AtlasTexture> textures;
+    for (std::map<std::string, std::string>::const_iterator it = lightmaps.begin(); it != lightmaps.end(); ++it)
+    {
+        textures.push_back(AtlasTexture());
+        textures.back().name = it->first;                       // lower case, as in the stock indices
+        if (!ObjectLibrary::readTextFile(it->second, textures.back().data, error))
+            return false;
+    }
+    std::string index;
+    std::vector<std::string> pages;
+    if (textures.empty() || !packAtlas(textures, folder, index, pages, error))
+        return false;
+    for (size_t p = 0; p < pages.size(); ++p)
+        if (!ObjectLibrary::writeTextFile(staged + "LightmapAtlas" + std::to_string(p) + ".dds", pages[p], error))
+            return false;
+    return ObjectLibrary::writeTextFile(staged + "LightmapAtlas.tai", index, error);
+}
+
+} // namespace
+
+bool EditSession::traceObjectLightmaps(int quality, bool selectedOnly, bool changedOnly, std::string& result)
 {
     std::string levelDir, levelPath;
     if (!lightingLevel(levelDir, levelPath, result))
@@ -386,8 +528,9 @@ bool EditSession::traceObjectLightmaps(int quality, bool selectedOnly, std::stri
     }
     // The samplers write <Editor_LevelSavePath>/<level path>/Lightmaps/Objects/<template>=<geom>=<position>.dds; the atlas
     // reads that folder through the file manager and writes LightmapAtlas.tai and its pages beside the lightmaps. The
-    // folder starts with every object lightmap the level has - its atlas unpacked (a stock level has nothing else), then
-    // its own single lightmaps over them - so the atlas keeps the objects this trace does not reach.
+    // folder starts with the object lightmaps the level has in its atlas alone (a stock level has no other); with the
+    // level's single ones, which stay where they are, the atlas keeps the objects this trace does not reach.
+    const DWORD start = GetTickCount();
     std::string root, error;
     if (!makeStagingFolder("lightmaps", root, error))
     {
@@ -400,8 +543,11 @@ bool EditSession::traceObjectLightmaps(int quality, bool selectedOnly, std::stri
     CreateDirectoryA((root + "/" + levelPath).c_str(), 0);
     CreateDirectoryA((root + "/" + levelPath + "/Lightmaps").c_str(), 0);
     CreateDirectoryA((root + "/" + folder).c_str(), 0);
-    int unpacked = 0, kept = 0;
-    std::string index;
+    const std::string ownFolder = levelDir + "Editor/Lightmaps/Objects/";
+    const std::map<std::string, std::string> own = singleLightmaps(ownFolder);
+    int unpacked = 0;
+    FILETIME before = { 0, 0 };                                 // the newest unpacked lightmap's time: the system clock's
+    std::string index;                                          // steps are coarser than the file system's
     if (ObjectLibrary::readTextFile(levelDir + "Lightmaps/Objects/LightmapAtlas.tai", index, error))
     {
         std::vector<AtlasEntry> entries;
@@ -413,6 +559,8 @@ bool EditSession::traceObjectLightmaps(int quality, bool selectedOnly, std::stri
         std::map<std::string, std::string> pages;
         for (size_t i = 0; i < entries.size(); ++i)
         {
+            if (own.count(lowerName(atlasFileName(entries[i].texture))))
+                continue;
             const std::string pageName = atlasFileName(entries[i].atlasFile);
             std::map<std::string, std::string>::iterator page = pages.find(pageName);
             if (page == pages.end())
@@ -422,28 +570,24 @@ bool EditSession::traceObjectLightmaps(int quality, bool selectedOnly, std::stri
                 page = pages.insert(std::make_pair(pageName, bytes)).first;
             }
             std::string texture;
+            const std::string single = staged + atlasFileName(entries[i].texture);
+            WIN32_FILE_ATTRIBUTE_DATA info;
             if (cutAtlasTexture(page->second, entries[i], texture, error)
-                && ObjectLibrary::writeTextFile(staged + atlasFileName(entries[i].texture), texture, error))
+                && ObjectLibrary::writeTextFile(single, texture, error))
                 ++unpacked;
+            if (GetFileAttributesExA(single.c_str(), GetFileExInfoStandard, &info)
+                && CompareFileTime(&info.ftLastWriteTime, &before) > 0)
+                before = info.ftLastWriteTime;
         }
     }
-    std::vector<std::string> own;
-    listFolderFiles(levelDir + "Editor/Lightmaps/Objects", std::string(), own);
-    for (size_t i = 0; i < own.size(); ++i)
-    {
-        std::string data;
-        if (own[i].find('/') == std::string::npos
-            && ObjectLibrary::readTextFile(levelDir + "Editor/Lightmaps/Objects/" + own[i], data, error)
-            && ObjectLibrary::writeTextFile(staged + own[i], data, error))
-            ++kept;
-    }
-    FILETIME before;
-    GetSystemTimeAsFileTime(&before);
-    const DWORD start = GetTickCount();
+    const TraceScenes scenes(levelDir, "LightmapSceneObjects.txt", !selectedOnly, changedOnly);
     int traced = 0;
     std::string atlas;
+    bool packs = true;
+    std::map<std::string, std::string> goneOwn;
     {
         StagingRedirect redirect(root);
+        runConsoleLine("lightmapGeneration.fastTraceOldLightmaps \"" + ownFolder + "\"");
         if (selectedOnly)
         {
             dice::hfe::world::IObject* const active =
@@ -469,48 +613,77 @@ bool EditSession::traceObjectLightmaps(int quality, bool selectedOnly, std::stri
             const ConsoleLineResult r = runConsoleLine("lightmapGeneration.traceAllObjects");
             if (r.failed || r.output != "1")
             {
-                result = "object lightmaps NOT generated: lightmapGeneration.traceAllObjects answered '" + r.output + "'";
+                result = "object lightmaps NOT generated: lightmapGeneration.traceAllObjects answered '" + r.output + "'"
+                       + fastTraceNote(scenes, changedOnly);
                 return false;
             }
         }
-        // The atlas the game reads, packed from every lightmap in the folder.
-        const ConsoleLineResult r = runConsoleLine("StaticMeshRenderer.loadAllLightMapFilesDLL " + folder + "/ .dds");
-        if (r.failed || r.output != "1")
-            atlas = "the atlas NOT packed ('" + r.output + "')";
+        // The atlas the game reads, packed from every lightmap in the folder; by the engine's builder when one of them
+        // is not DXT1.
+        std::string why;
+        std::map<std::string, std::string> lightmaps = singleLightmaps(staged);
+        packs = !scenes.partial();
+        for (std::map<std::string, std::string>::const_iterator it = lightmaps.begin(); it != lightmaps.end() && !packs; ++it)
+            packs = writtenSince(it->second, before);
+        lightmaps.insert(own.begin(), own.end());               // those the trace wrote stay
+        const dice::hfe::geom::LightmapsGone gone = scenes.gone();
+        for (std::map<std::string, std::string>::iterator it = lightmaps.begin(); it != lightmaps.end();)
+        {
+            if (!gone.has(it->first))
+            {
+                ++it;
+                continue;
+            }
+            if (own.count(it->first))
+                goneOwn.insert(*it);
+            it = lightmaps.erase(it);
+            packs = true;
+        }
+        if (packs && !packObjectLightmaps(lightmaps, staged, lowerName(folder) + "/", why))
+        {
+            logLine(LogLevel::Info, "lighting: %s: the engine's builder packs the atlas", why.c_str());
+            for (std::map<std::string, std::string>::const_iterator it = lightmaps.begin(); it != lightmaps.end(); ++it)
+                CopyFileA(it->second.c_str(), (staged + atlasFileName(it->second)).c_str(), TRUE);
+            const ConsoleLineResult r = runConsoleLine("StaticMeshRenderer.loadAllLightMapFilesDLL " + folder + "/ .dds");
+            if (r.failed || r.output != "1")
+                atlas = "the atlas NOT packed ('" + r.output + "')";
+        }
+        runConsoleLine("lightmapGeneration.fastTraceOldLightmaps \"\"");
     }
-    const unsigned long seconds = static_cast<unsigned long>((GetTickCount() - start) / 1000);
     // The level gets the atlas (Lightmaps/Objects) and the lightmaps this trace wrote (Editor/Lightmaps/Objects: the
     // packer leaves the Editor folder out of the game's archives).
-    std::vector<std::string> names;
-    listFolderFiles(root + "/" + folder, std::string(), names);
+    std::vector<std::string> results;
+    listFolderFiles(root + "/" + folder, std::string(), results);
     std::vector<std::pair<std::string, std::string> > files;
     int lightmaps = 0, pages = 0;
-    for (size_t i = 0; i < names.size(); ++i)
+    for (size_t i = 0; i < results.size(); ++i)
     {
-        const std::string path = staged + names[i];
-        std::string low = names[i];
+        const std::string path = staged + results[i];
+        std::string low = results[i];
         for (size_t k = 0; k < low.size(); ++k)
             low[k] = static_cast<char>(std::tolower(static_cast<unsigned char>(low[k])));
         if (low.compare(0, 13, "lightmapatlas") == 0)
         {
-            files.push_back(std::make_pair(path, "Lightmaps/Objects/" + names[i]));
+            files.push_back(std::make_pair(path, "Lightmaps/Objects/" + results[i]));
             pages += low.size() > 4 && low.compare(low.size() - 4, 4, ".dds") == 0 ? 1 : 0;
             continue;
         }
-        WIN32_FILE_ATTRIBUTE_DATA info;
-        if (GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &info)
-            && CompareFileTime(&info.ftLastWriteTime, &before) >= 0)
+        if (writtenSince(path, before))
         {
-            files.push_back(std::make_pair(path, "Editor/Lightmaps/Objects/" + names[i]));
+            files.push_back(std::make_pair(path, "Editor/Lightmaps/Objects/" + results[i]));
             ++lightmaps;
         }
     }
-    if (lightmaps == 0)
+    if (lightmaps == 0 && !scenes.partial())
     {
         result = "object lightmaps NOT generated: the trace wrote none (each mesh's .samples file: the editor mounts "
-                 "bf2editor/LightmapSamples*.zip at Objects, or a mod's loose Objects folder holds them)";
+                 "bf2editor/LightmapSamples*.zip at Objects, or a mod's loose Objects folder holds them)"
+               + fastTraceNote(scenes, changedOnly);
         return false;
     }
+    scenes.addTo(files);
+    if (!packs)
+        atlas = "the atlas left as it is";
     if (atlas.empty() && pages == 0)
         atlas = "the atlas NOT packed (no page written)";
     if (atlas.empty())
@@ -524,6 +697,14 @@ bool EditSession::traceObjectLightmaps(int quality, bool selectedOnly, std::stri
     {
         result = "the object lightmaps were traced, but not copied into the level: " + error;
         return false;
+    }
+    // The level's lightmaps of objects that went go aside, so that the next trace does not pack them again.
+    int aside = 0;
+    for (std::map<std::string, std::string>::const_iterator it = goneOwn.begin(); it != goneOwn.end(); ++it)
+    {
+        CreateDirectoryA((ownFolder + "Unused").c_str(), 0);
+        aside += MoveFileExA(it->second.c_str(), (ownFolder + "Unused/" + atlasFileName(it->second)).c_str(),
+                             MOVEFILE_REPLACE_EXISTING) ? 1 : 0;
     }
     // A smaller atlas leaves the old one's last pages in the folder, named by no entry now; the folder clean (L2)
     // moves them aside.
@@ -540,12 +721,15 @@ bool EditSession::traceObjectLightmaps(int quality, bool selectedOnly, std::stri
                 present.push_back(listed[i]);
         stale = unnamedAtlasPages(packed, present).size();
     }
+    const unsigned long seconds = static_cast<unsigned long>((GetTickCount() - start + 500) / 1000);
     char text[400];
     std::snprintf(text, sizeof(text), "traced %s in %lu s: %d lightmaps written (%d unpacked from the level's atlas, %d of "
                   "its own kept), %s; %d files written into the level",
                   selectedOnly ? "the selected objects' lightmaps" : "the objects' lightmaps", seconds, lightmaps,
-                  unpacked, kept, atlas.c_str(), written);
-    result = std::string(text) + "; lit with " + preset;
+                  unpacked, static_cast<int>(own.size()), atlas.c_str(), written);
+    result = std::string(text) + fastTraceNote(scenes, changedOnly) + "; lit with " + preset;
+    if (aside)
+        result += "; " + std::to_string(aside) + " lightmaps of objects that went moved into Editor/Lightmaps/Objects/Unused";
     if (stale)
     {
         std::snprintf(text, sizeof(text), "; %u pages of the old atlas are named by no entry now (EditorLighting.cleanLightmaps "

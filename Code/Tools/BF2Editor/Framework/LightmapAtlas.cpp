@@ -1,6 +1,7 @@
 // Code/Tools/BF2Editor/Framework/LightmapAtlas.cpp - see LightmapAtlas.h. Editor-only code (D3).
 #include "Framework/EditorConfig.h"
 #include "Framework/LightmapAtlas.h"
+#include "Geom/LightmapGeneration/LightmapImage.h"
 
 #include <algorithm>
 #include <cmath>
@@ -188,6 +189,261 @@ bool cutAtlasTexture(const std::string& page, const AtlasEntry& entry, std::stri
     writeU32(texture, 8, mips > 1 ? (readU32(texture, 8) | kMipMapCountFlag) : (readU32(texture, 8) & ~kMipMapCountFlag));
     const unsigned kComplexMipmap = 0x8u | 0x400000u;                       // DDSCAPS_COMPLEX | DDSCAPS_MIPMAP
     writeU32(texture, 108, mips > 1 ? (readU32(texture, 108) | kComplexMipmap) : (readU32(texture, 108) & ~kComplexMipmap));
+    return true;
+}
+
+namespace
+{
+
+const unsigned kAtlasSide = 2048;               // the retail tool's -maxres
+const size_t   kBlock = 8;                      // DXT1
+
+struct AtlasSpace
+{
+    unsigned x, y, width, height;
+};
+
+struct PackedTexture
+{
+    const AtlasTexture* source;
+    unsigned            width, height, mips;
+    size_t              page;
+    unsigned            x, y;
+};
+
+struct PackedPage
+{
+    std::vector<AtlasSpace>    free;            // sides a power of two, each at a multiple of its own sides
+    std::vector<const PackedTexture*> textures;
+    unsigned                   width, height;   // what the textures reach
+};
+
+// The smallest free space that holds the texture, halved down to its size.
+bool placeTexture(PackedPage& page, PackedTexture& texture)
+{
+    size_t best = page.free.size();
+    for (size_t i = 0; i < page.free.size(); ++i)
+        if (page.free[i].width >= texture.width && page.free[i].height >= texture.height
+            && (best == page.free.size()
+                || page.free[i].width * page.free[i].height < page.free[best].width * page.free[best].height))
+            best = i;
+    if (best == page.free.size())
+        return false;
+    AtlasSpace space = page.free[best];
+    page.free.erase(page.free.begin() + static_cast<std::ptrdiff_t>(best));
+    while (space.width > texture.width || space.height > texture.height)
+    {
+        // The longer side first, so what is left over stays as square as it can.
+        AtlasSpace other = space;
+        if (space.width > texture.width && (space.width >= space.height || space.height == texture.height))
+        {
+            space.width /= 2;
+            other.width = space.width;
+            other.x += space.width;
+        }
+        else
+        {
+            space.height /= 2;
+            other.height = space.height;
+            other.y += space.height;
+        }
+        page.free.push_back(other);
+    }
+    texture.x = space.x;
+    texture.y = space.y;
+    page.width = std::max(page.width, space.x + texture.width);
+    page.height = std::max(page.height, space.y + texture.height);
+    return true;
+}
+
+size_t levelBytes(unsigned width, unsigned height, unsigned level)
+{
+    return static_cast<size_t>(blocksAcross(std::max(1u, width >> level))) * blocksAcross(std::max(1u, height >> level)) * kBlock;
+}
+
+// Colour sums of the texels several textures share a block of.
+struct TexelSum
+{
+    unsigned colour[3];
+    unsigned count;
+};
+
+std::string writePage(const PackedPage& page)
+{
+    unsigned width = 4, height = 4;
+    while (width < page.width)
+        width *= 2;
+    while (height < page.height)
+        height *= 2;
+    unsigned mips = 1;                          // down to a side of 2, as the shipped pages go
+    while ((std::max(width, height) >> mips) > 1)
+        ++mips;
+    std::string out(kHeaderSize, '\0');
+    out.replace(0, 4, "DDS ");
+    writeU32(out, 4, 124);
+    writeU32(out, 8, 0x21007);
+    writeU32(out, 12, height);
+    writeU32(out, 16, width);
+    writeU32(out, 28, mips);
+    writeU32(out, 76, 32);
+    writeU32(out, 80, 4);
+    out.replace(84, 4, "DXT1");
+    writeU32(out, 108, 0x401008);
+    for (unsigned m = 0; m < mips; ++m)
+    {
+        const size_t level = out.size();
+        const unsigned across = blocksAcross(std::max(1u, width >> m)), down = blocksAcross(std::max(1u, height >> m));
+        out.append(levelBytes(width, height, m), '\0');
+        std::vector<TexelSum> shared;
+        for (size_t t = 0; t < page.textures.size(); ++t)
+        {
+            const PackedTexture& texture = *page.textures[t];
+            // The level itself, or the last one the texture has.
+            const unsigned own = std::min(m, texture.mips - 1);
+            size_t at = kHeaderSize;
+            for (unsigned k = 0; k < own; ++k)
+                at += levelBytes(texture.width, texture.height, k);
+            const char* const blocks = texture.source->data.data() + at;
+            if (own == m && (texture.width >> m) >= 4 && (texture.height >> m) >= 4)
+            {
+                const unsigned row = (texture.width >> m) / 4;
+                for (unsigned y = 0; y < (texture.height >> m) / 4; ++y)
+                    std::memcpy(&out[level + ((static_cast<size_t>(texture.y >> m) / 4 + y) * across + (texture.x >> m) / 4) * kBlock],
+                                blocks + static_cast<size_t>(y) * row * kBlock, row * kBlock);
+                continue;
+            }
+            if (shared.empty())
+                shared.resize(static_cast<size_t>(across) * down * 16);
+            const unsigned ownWidth = std::max(1u, texture.width >> own), ownHeight = std::max(1u, texture.height >> own);
+            for (unsigned y = 0; y < ownHeight; ++y)
+                for (unsigned x = 0; x < ownWidth; ++x)
+                {
+                    unsigned texels[16];
+                    dice::hfe::geom::decodeDxt1Block(reinterpret_cast<const unsigned char*>(blocks)
+                                                         + (static_cast<size_t>(y / 4) * blocksAcross(ownWidth) + x / 4) * kBlock, texels);
+                    const unsigned texel = texels[(y % 4) * 4 + x % 4];
+                    const unsigned px = (texture.x >> m) + (x >> (m - own)), py = (texture.y >> m) + (y >> (m - own));
+                    TexelSum& sum = shared[(static_cast<size_t>(py / 4) * across + px / 4) * 16 + (py % 4) * 4 + px % 4];
+                    for (int c = 0; c < 3; ++c)
+                        sum.colour[c] += (texel >> (8 * c)) & 255u;
+                    ++sum.count;
+                }
+        }
+        for (size_t b = 0; b < shared.size() / 16; ++b)
+        {
+            TexelSum whole = {};
+            for (size_t i = 0; i < 16; ++i)
+                for (int c = 0; c < 3 && shared[b * 16 + i].count; ++c)
+                {
+                    whole.colour[c] += shared[b * 16 + i].colour[c] / shared[b * 16 + i].count;
+                    whole.count += c == 0 ? 1 : 0;
+                }
+            if (!whole.count)
+                continue;
+            unsigned texels[16];
+            for (size_t i = 0; i < 16; ++i)
+            {
+                // A texel no texture covers takes the others' average, not black.
+                const TexelSum& sum = shared[b * 16 + i].count ? shared[b * 16 + i] : whole;
+                texels[i] = 0xFF000000u | sum.colour[0] / sum.count | (sum.colour[1] / sum.count) << 8
+                          | (sum.colour[2] / sum.count) << 16;
+            }
+            dice::hfe::geom::compressDxt1Block(texels, reinterpret_cast<unsigned char*>(&out[level + b * kBlock]));
+        }
+    }
+    return out;
+}
+
+bool powerOfTwo(unsigned value)
+{
+    return value && !(value & (value - 1));
+}
+
+} // namespace
+
+bool packAtlas(const std::vector<AtlasTexture>& textures, const std::string& folder, std::string& index,
+               std::vector<std::string>& pages, std::string& error)
+{
+    index.clear();
+    pages.clear();
+    std::vector<PackedTexture> packed(textures.size());
+    for (size_t i = 0; i < textures.size(); ++i)
+    {
+        PackedTexture& texture = packed[i];
+        const std::string& data = textures[i].data;
+        texture.source = &textures[i];
+        if (data.size() < kHeaderSize || data.compare(0, 4, "DDS ") != 0 || data.compare(84, 4, "DXT1") != 0)
+        {
+            error = textures[i].name + " is not a DXT1 DDS";
+            return false;
+        }
+        texture.height = readU32(data, 12);
+        texture.width = readU32(data, 16);
+        texture.mips = (readU32(data, 8) & kMipMapCountFlag) ? std::max(1u, readU32(data, 28)) : 1u;
+        if (!powerOfTwo(texture.width) || !powerOfTwo(texture.height) || std::min(texture.width, texture.height) < 4
+            || std::max(texture.width, texture.height) > kAtlasSide)
+        {
+            error = textures[i].name + "'s sides are not powers of two from 4 to 2048";
+            return false;
+        }
+        size_t bytes = kHeaderSize;
+        for (unsigned m = 0; m < texture.mips && m < 12; ++m)
+            bytes += levelBytes(texture.width, texture.height, m);
+        if (texture.mips > 12 || data.size() < bytes)
+        {
+            error = textures[i].name + " is cut short";
+            return false;
+        }
+    }
+    // The largest first: what is left of a page then always fits the smaller ones.
+    std::vector<size_t> order(packed.size());
+    for (size_t i = 0; i < order.size(); ++i)
+        order[i] = i;
+    std::sort(order.begin(), order.end(), [&packed](size_t a, size_t b) {
+        const PackedTexture& p = packed[a];
+        const PackedTexture& q = packed[b];
+        if (p.width * p.height != q.width * q.height)
+            return p.width * p.height > q.width * q.height;
+        return p.width != q.width ? p.width > q.width : p.source->name < q.source->name;
+    });
+    std::vector<PackedPage> sheets;
+    for (size_t i = 0; i < order.size(); ++i)
+    {
+        PackedTexture& texture = packed[order[i]];
+        for (texture.page = 0; texture.page < sheets.size(); ++texture.page)
+            if (placeTexture(sheets[texture.page], texture))
+                break;
+        if (texture.page == sheets.size())
+        {
+            const AtlasSpace whole = { 0, 0, kAtlasSide, kAtlasSide };
+            sheets.push_back(PackedPage());
+            sheets.back().width = sheets.back().height = 0;
+            sheets.back().free.push_back(whole);
+            placeTexture(sheets.back(), texture);
+        }
+        sheets[texture.page].textures.push_back(&texture);
+    }
+    index = "# " + folder + "LightmapAtlas.tai\r\n# \r\n# \r\n"
+            "# <filename>\t\t<atlas filename>, <atlas idx>, <woffset>, <hoffset>, <width>, <height>\r\n# \r\n"
+            "# Texture <filename> can be found in texture atlas <atlas filename>, i.e.,\r\n"
+            "# <group><idx>.dds with texture coordinates boundary given by:\r\n"
+            "#   A = ( <woffset>, <hoffset> )\r\n#   B = ( <woffset> + <width>, <hoffset> + <height> )\r\n# \r\n"
+            "# where coordinates (0,0) and (1,1) of the original texture map correspond\r\n"
+            "# to coordinates A and B, respectively, in the texture atlas.\r\n\r\n\r\n";
+    for (size_t p = 0; p < sheets.size(); ++p)
+    {
+        pages.push_back(writePage(sheets[p]));
+        const double width = readU32(pages.back(), 16), height = readU32(pages.back(), 12);
+        for (size_t t = 0; t < sheets[p].textures.size(); ++t)
+        {
+            const PackedTexture& texture = *sheets[p].textures[t];
+            char where[160];
+            std::snprintf(where, sizeof(where), "LightmapAtlas%u.dds, %u, %.10g, %.10g, %.10g, %.10g\n",
+                          static_cast<unsigned>(p), static_cast<unsigned>(p), texture.x / width, texture.y / height,
+                          texture.width / width, texture.height / height);
+            index += folder + texture.source->name + "\t\t" + folder + where;
+        }
+    }
     return true;
 }
 

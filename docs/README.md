@@ -17,6 +17,7 @@ contribution workflow and validation requirements.
 | Native client arithmetic, Windows library differences and numeric checks | [Native client numerics](native-client-numerics.md) |
 | Deliberate differences from the original, with their reasons | [Reconstruction choices](reconstruction-choices.md) |
 | Editor console commands and script undo | [Editor console guide](editor-console.md) |
+| The editor's fast lightmap trace: method, use, differences from retail | [Editor lightmaps](editor-lightmaps.md) |
 | macOS port status, port rules and the client/Metal frontier | [macOS port](macos-port.md) |
 | CD keys without the registry: `Registry.con` and the Windows `Registry.dat` contract | [Client registry file](registry-file.md) |
 

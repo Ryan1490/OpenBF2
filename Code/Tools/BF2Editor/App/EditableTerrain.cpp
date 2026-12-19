@@ -1402,7 +1402,7 @@ bool EditableTerrain::saveOvergrowth(std::vector<std::pair<std::string, std::str
     return true;
 }
 
-bool EditableTerrain::traceLightmaps(bool primary, bool surrounding,
+bool EditableTerrain::traceLightmaps(bool primary, bool surrounding, bool changedOnly,
                                      std::vector<std::pair<std::string, std::string> >& files, std::string& result)
 {
     using namespace dice::hfe;
@@ -1461,7 +1461,7 @@ bool EditableTerrain::traceLightmaps(bool primary, bool surrounding,
                                                folders[i].substr(levelPrefix.size()) + it->first));
         }
     }
-    if (files.empty())
+    if (files.empty() && !changedOnly)
     {
         result = "lightmapGeneration.traceTerrain wrote no lightmap";
         return false;

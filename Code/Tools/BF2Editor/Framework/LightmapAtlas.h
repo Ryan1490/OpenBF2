@@ -39,6 +39,22 @@ std::vector<std::string> unnamedAtlasPages(const std::vector<AtlasEntry>& entrie
 // is not on the page's 4-texel blocks.
 bool cutAtlasTexture(const std::string& page, const AtlasEntry& entry, std::string& texture, std::string& error);
 
+// A lightmap to pack: its file name and its DDS bytes (DXT1, sides a power of two from 4 to 2048).
+struct AtlasTexture
+{
+    std::string name;
+    std::string data;
+};
+
+// [CHOSEN] The whole atlas of `textures`: "LightmapAtlas<n>.dds" pages of up to 2048 x 2048 with their mip levels and the
+// index text, each texture named `folder` + its name (the folder with its last slash, as the engine looks them up). The
+// textures' blocks are copied as they are, every level, so packing costs no quality and a lightmap nobody traced again
+// stays what it was; only the last levels, where several textures meet in one block, are compressed again. (The engine's
+// own builder, StaticMeshRenderer.loadAllLightMapFilesDLL, decompresses and compresses every texture through D3DX.)
+// False with `error` naming a texture it does not pack.
+bool packAtlas(const std::vector<AtlasTexture>& textures, const std::string& folder, std::string& index,
+               std::vector<std::string>& pages, std::string& error);
+
 } // namespace bf2editor
 
 #endif // BF2EDITOR_FRAMEWORK_LIGHTMAPATLAS_H

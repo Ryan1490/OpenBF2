@@ -557,16 +557,14 @@ EditorLight.presets | apply <preset> | save <name> | resetToLevel | sunFromCamer
 EditorLighting.groundHemi <resolution> <x/y/z> <size> | minimap <resolution> | envMaps  (the
                 ground hemi map, the editor's minimap picture, the environment maps; written at once)
 
-EditorLighting.lightmaps <quality 0..3> <parts> <-|nearest|resume|nearest+resume>
+EditorLighting.lightmaps <quality 0..3> <parts> <-|nearest|resume|nearest+resume|changed>
                 (lightmaps as the retail Compile > Generate Lightmaps traced them, with the renderer's
                 lightmap generator at resolution 0.25, 0.5, 1 or 2. <parts> joins with +: primary,
                 secondary or both - the terrain's, lit by the level's Editor/TerrainLight.con run with
                 BF2Editor (the retail editor's terrain preset) or, for a level without one, the preset
                 the retail editor writes for a new level; the primary patches into Lightmaps/, the ring
                 patches into Editor/Lightmaps/; needs +editableTerrain 1 - and objects or selected - the
-                static objects', every one or the selected ones, traced from each mesh's
-                Meshes/<mesh>.samples (the editor mounts bf2editor/LightmapSamples*.zip at Objects, as
-                the retail editor did; no game archive holds them), lit by Editor/ObjectLight.con or the
+                static objects', every one or the selected ones, lit by Editor/ObjectLight.con or the
                 same new-level preset, High tracing objects at 1 as retail did. The level's atlas is cut
                 back into single lightmaps first, its own single lightmaps from Editor/Lightmaps/Objects
                 over them, so the objects a trace does not reach keep theirs; the atlas the game reads is
@@ -575,7 +573,12 @@ EditorLighting.lightmaps <quality 0..3> <parts> <-|nearest|resume|nearest+resume
                 Editor/Lightmaps/Objects/. Pages of the old atlas the new index no longer names are
                 reported. Resume keeps Logs/LightmapGeneration.log. Needs the editor's renderer, which
                 binds the 2006 editor's lightmapGeneration object and terrain.drawPrimaryLightmaps /
-                drawSurroundingLightmaps. Written at once, not undoable)
+                drawSurroundingLightmaps. Written at once, not undoable. Traced on Direct3D 11 in seconds
+                (editor-lightmaps.md): lightmapGeneration.fastTrace 0, nearest, or a computer without
+                Direct3D 11 runs the reconstructed generator, which takes hours and traces objects from each
+                mesh's Meshes/<mesh>.samples (the editor mounts bf2editor/LightmapSamples*.zip at Objects, as
+                the retail editor did; no game archive holds them). changed: only what objects moved, added or
+                taken away since the last trace can shade; lightmapGeneration.fastTraceReport says what ran)
 
 EditorLighting.cleanLightmaps <0|1>  (the object lightmaps in Lightmaps/Objects no object uses, matched by
                 template and truncated position, and the atlas pages LightmapAtlas.tai no longer names;

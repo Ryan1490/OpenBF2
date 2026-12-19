@@ -2008,6 +2008,10 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/NametagManagerConsole.cpp Geom/Overgrowth/OverGrowthConsole.cpp
             Geom/UndergrowthSystemConsole.cpp Geom/DecalSystem/DecalManagerConsole.cpp
             Geom/ObjectGeometryConsole.cpp Geom/LightmapGeneration/LightmapGenerationConsole.cpp
+            # The editor flavour's fast lightmap trace, empty without BF2_IMAGE_EDITOR.
+            Geom/LightmapGeneration/FastLightmapTrace.cpp Geom/LightmapGeneration/DirectionTracer.cpp
+            Geom/LightmapGeneration/LightmapMesh.cpp Geom/LightmapGeneration/LightmapImage.cpp
+            Geom/LightmapGeneration/LightmapLamp.cpp Geom/LightmapGeneration/LightmapChanges.cpp
             Geom/StaticMeshRendererConsole.cpp Geom/WeatherManagerConsole.cpp
             Geom/HeightmapEventNode.cpp)
         list(APPEND BF2_RENDDX9_STATIC_SOURCES "${BF2_ROOT}/${rel}")
@@ -2970,6 +2974,31 @@ bf2_set_platform_compat(bf2_swiff_queued_mouse_check)
 bf2_set_image(bf2_swiff_queued_mouse_check 0)
 if(BUILD_TESTING)
     add_test(NAME bf2_swiff_queued_mouse_check COMMAND bf2_swiff_queued_mouse_check)
+endif()
+
+if(WIN32)
+    # [CHOSEN, not recovered] Content-free checks of the editor's fast lightmap trace
+    # (Geom/LightmapGeneration): the Direct3D 11 visibility on small scenes against their exact
+    # answers (argument "software": the software device), and the mesh, sample and image files.
+    add_executable(bf2_lightmap_direction_tracer_check EXCLUDE_FROM_ALL
+        Code/Tests/lightmap_direction_tracer.cpp
+        Code/BF2/Geom/LightmapGeneration/DirectionTracer.cpp
+        Code/BF2/Geom/LightmapGeneration/LightmapLamp.cpp)
+    add_executable(bf2_lightmap_files_check EXCLUDE_FROM_ALL
+        Code/Tests/lightmap_files.cpp
+        Code/BF2/Geom/LightmapGeneration/LightmapMesh.cpp
+        Code/BF2/Geom/LightmapGeneration/LightmapChanges.cpp
+        Code/BF2/Geom/LightmapGeneration/LightmapImage.cpp)
+    foreach(lightmap_check bf2_lightmap_direction_tracer_check bf2_lightmap_files_check)
+        bf2_configure_cpp_target(${lightmap_check})
+        bf2_set_platform_compat(${lightmap_check})
+        bf2_set_image(${lightmap_check} 0)
+        target_compile_definitions(${lightmap_check} PRIVATE BF2_LIGHTMAP_CHECK _CRT_SECURE_NO_WARNINGS)
+    endforeach()
+    if(BUILD_TESTING)
+        add_test(NAME bf2_lightmap_direction_tracer_check COMMAND bf2_lightmap_direction_tracer_check software)
+        add_test(NAME bf2_lightmap_files_check COMMAND bf2_lightmap_files_check)
+    endif()
 endif()
 
 if(BF2_BUILD_MACOS AND TARGET bf2_swiffplayer_static)

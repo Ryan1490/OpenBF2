@@ -959,6 +959,20 @@ void staticMeshLightmapDirectory(std::string& out)
 
 } // anonymous namespace
 
+#if defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR
+// [CHOSEN, not recovered] For the editor's fast lightmap trace (LightmapGeneration/FastLightmapTrace.cpp): the name of
+// the selected lod's lightmap of `mesh` at `placed`. An object not drawn yet has no transform in its mesh.
+std::string staticMeshLightmapFile(StaticMesh* mesh, const Mat4& placed)
+{
+    const Mat4* const own = mesh->m_transform;
+    mesh->m_transform = &placed;
+    std::string name;
+    staticMeshLightmapName(mesh, name);
+    mesh->m_transform = own;
+    return name;
+}
+#endif
+
 
 // Initializes the geometry instance and installs its final interface tables.
 

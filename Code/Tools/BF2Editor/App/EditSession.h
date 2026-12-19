@@ -936,9 +936,9 @@ public:
     // The terrain part of generateLightmaps (the generator already set up): the level's terrain preset, the trace and
     // the copy into the level; and the object part: every static object (or the selected ones) traced from its mesh's
     // samples into a staging folder, the atlas packed, both copied into the level's Lightmaps/Objects.
-    bool traceTerrainLightmaps(int quality, bool primary, bool surrounding, bool nearest, bool resume,
+    bool traceTerrainLightmaps(int quality, bool primary, bool surrounding, bool nearest, bool resume, bool changedOnly,
                                const std::string& levelDir, const std::string& levelPath, std::string& result);
-    bool traceObjectLightmaps(int quality, bool selectedOnly, std::string& result);
+    bool traceObjectLightmaps(int quality, bool selectedOnly, bool changedOnly, std::string& result);
     // Roads and splines (App/EditSessionRoads.cpp, App/RoadNetwork.h): opened once the level loaded; the retail rows
     // (`object` SplineManager, Road, RoadTemplate or RoadTemplateTexture) and the editor's own (`object` EditorRoad:
     // docs/editor-console.md), whose edits are undoable; saved with the level when they changed. The batch part

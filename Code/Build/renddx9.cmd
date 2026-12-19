@@ -321,6 +321,9 @@ set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\ObjectGeometryConsole.cpp"
 rem The 2006 editor's `lightmapGeneration` rows - native console ABI; the TU is empty unless
 rem BF2_IMAGE_EDITOR (the BF2_RENDDX9_EDITOR=1 flavour) is set.
 set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\LightmapGeneration\LightmapGenerationConsole.cpp"
+rem [CHOSEN, not recovered] The editor flavour's fast lightmap trace: empty in the game image, and optimized in
+rem every build, as its loops run over tens of millions of samples.
+set LIGHTMAP_SOURCES="%BF2%\Geom\LightmapGeneration\FastLightmapTrace.cpp" "%BF2%\Geom\LightmapGeneration\DirectionTracer.cpp" "%BF2%\Geom\LightmapGeneration\LightmapMesh.cpp" "%BF2%\Geom\LightmapGeneration\LightmapLamp.cpp" "%BF2%\Geom\LightmapGeneration\LightmapChanges.cpp" "%BF2%\Geom\LightmapGeneration\LightmapImage.cpp"
 rem The StaticMeshRenderer atlas rows (loadAllLightMapFiles / loadAllLightMapFilesDLL) - native console ABI.
 set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\StaticMeshRendererConsole.cpp"
 set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\TerrainCullerConsole.cpp"
@@ -375,6 +378,17 @@ rem Second loop continues the same OBJN so object numbering stays unique across 
 for %%F in (%CONSOLE_SOURCES%) do (
     set /a OBJN+=1
     cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
+    if errorlevel 1 (
+        set /a BAD+=1
+        echo   COMPILE FAIL %%~nxF
+        type "%OUT%\cl_%%~nF.log"
+    ) else (
+        set /a OK+=1
+    )
+)
+for %%F in (%LIGHTMAP_SOURCES%) do (
+    set /a OBJN+=1
+    cl %FLAGS% /O2 /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
     if errorlevel 1 (
         set /a BAD+=1
         echo   COMPILE FAIL %%~nxF

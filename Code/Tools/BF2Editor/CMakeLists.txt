@@ -351,8 +351,16 @@ function(bf2_editor_output target)
     )
 endfunction()
 
+# The engine TUs the editor uses: the DXT1 blocks Framework/LightmapAtlas.cpp shares out, and the scenes of two traces.
+# Empty in the client objects, which are built without BF2_IMAGE_EDITOR.
+set(bf2_editor_lightmap_sources
+    "${BF2_ROOT}/Geom/LightmapGeneration/LightmapImage.cpp"
+    "${BF2_ROOT}/Geom/LightmapGeneration/LightmapChanges.cpp"
+)
+
 add_library(bf2_editor_objects OBJECT EXCLUDE_FROM_ALL
     ${bf2_editor_framework_sources}
+    ${bf2_editor_lightmap_sources}
     ${bf2_editor_engine_framework_sources}
     ${bf2_editor_app_sources}
 )
@@ -498,6 +506,7 @@ target_link_options(bf2_editor_linkcheck PRIVATE
 # ---- Engine-free checks -------------------------------------------------------------------------
 add_executable(bf2_editor_checks EXCLUDE_FROM_ALL
     ${bf2_editor_framework_sources}
+    ${bf2_editor_lightmap_sources}
     "${BF2_EDITOR_ROOT}/Tests/EditorChecks.cpp"
     $<TARGET_OBJECTS:bf2_zlib_objects>
 )
