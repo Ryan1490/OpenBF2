@@ -3,6 +3,7 @@
 #include "CoverMap.h"
 
 #include <algorithm>
+#include <chrono>
 #include <map>
 
 #include "BrainSettings.h"
@@ -18,15 +19,14 @@ namespace {
 struct Taken { Vec3 at; int side; double time; };
 std::map<unsigned int, Taken> taken;        // by bot
 
-// Whether something stands within a step of a place, on one of eight sides. Asked once per place and side.
-struct Cell { unsigned char known, solid; double time; };
+// What stands around a place, by metre: whether something is within a step of it, on one of eight sides; the height of
+// the ground. Asked once.
+struct Cell { unsigned char known, solid, level; float ground; double time; };
 std::map<unsigned long long, Cell> cells;
 const double kCellAge = 90.0;               // things get destroyed
 
 double frameTime = -1.0;
 int frameSearches = 0;
-
-const float kPi = 3.14159265f;
 
 unsigned long long cellKey(const Vec3& at)
 {
@@ -36,19 +36,25 @@ unsigned long long cellKey(const Vec3& at)
            | static_cast<unsigned long long>(y & 0xFFFF);
 }
 
-bool solidTowards(const Vec3& at, const Vec3& threat)
+Cell& cellAt(const Vec3& at)
 {
-    const float angle = std::atan2(threat.z - at.z, threat.x - at.x);
-    const int side = static_cast<int>(std::floor(angle / (kPi / 4.0f) + 0.5f)) & 7;
     const double time = now();
-    if (cells.size() > 20000)
+    if (cells.size() > 40000)
         cells.clear();
     Cell& cell = cells[cellKey(at)];
     if (cell.time == 0.0 || time - cell.time > kCellAge || time < cell.time)
     {
-        cell.known = cell.solid = 0;
+        cell.known = cell.solid = cell.level = 0;
         cell.time = time + 0.001;
     }
+    return cell;
+}
+
+bool solidTowards(const Vec3& at, const Vec3& threat)
+{
+    const float angle = std::atan2(threat.z - at.z, threat.x - at.x);
+    const int side = static_cast<int>(std::floor(angle / (kPi / 4.0f) + 0.5f)) & 7;
+    Cell& cell = cellAt(at);
     if (!(cell.known & (1 << side)))
     {
         cell.known |= static_cast<unsigned char>(1 << side);
@@ -59,6 +65,18 @@ bool solidTowards(const Vec3& at, const Vec3& threat)
             cell.solid |= static_cast<unsigned char>(1 << side);
     }
     return (cell.solid & (1 << side)) != 0;
+}
+
+float groundAt(FootNavigator& feet, const Vec3& at)
+{
+    Cell& cell = cellAt(at);
+    if (!cell.level)
+    {
+        cell.level = 1;
+        ++coverStats().rays;
+        cell.ground = feet.ground(at.x, at.z, at.y);
+    }
+    return cell.ground;
 }
 
 bool hides(const Contact& threat, const Vec3& at, float height, IAIObject* own)
@@ -79,6 +97,10 @@ void measure(const CoverQuery& query, const std::vector<Contact>& threats, const
 {
     Spot& spot = candidate.spot;
     spot.way = flat(own, candidate.at) * 1.15f;
+    const float speed = std::sqrt(query.going.x * query.going.x + query.going.y * query.going.y);
+    if (speed > 2.0f && spot.way > 1.0f)
+        spot.turn = 0.5f - 0.5f * ((candidate.at.x - own.x) * query.going.x + (candidate.at.z - own.z) * query.going.y)
+                               / (speed * flat(own, candidate.at));
     if (query.route)
         spot.advance = routeProgress(*query.route, candidate.at) - query.from;
     spot.wanted = query.wanted;
@@ -88,7 +110,7 @@ void measure(const CoverQuery& query, const std::vector<Contact>& threats, const
         if (threats[i].handle != kNobody || threats[i].sure)
             spot.threat = std::min(spot.threat, flat(threats[i].place, candidate.at));
     spot.height = candidate.at.y - main.place.y;
-    spot.solid = solidTowards(candidate.at, main.place);
+    spot.solid = true;                      // looked at later
     const double time = now();
     for (std::map<unsigned int, Taken>::const_iterator it = taken.begin(); it != taken.end(); ++it)
         if (it->first != query.bot && it->second.side == query.side && time - it->second.time < 60.0)
@@ -99,7 +121,7 @@ void measure(const CoverQuery& query, const std::vector<Contact>& threats, const
 
 CoverStats& coverStats()
 {
-    static CoverStats stats = {0, 0, 0, 0};
+    static CoverStats stats = {0, 0, 0, 0, 0.0};
     return stats;
 }
 
@@ -125,18 +147,20 @@ void forgetCover()
 
 Hidden hiddenAt(const Vec3& at, IAIObject* own, const std::vector<Contact>& threats)
 {
-    Hidden hidden = {!threats.empty(), !threats.empty(), !threats.empty()};
-    for (std::size_t i = 0; i < threats.size() && hidden.prone; ++i)
+    Hidden hidden = {!threats.empty(), !threats.empty(), !threats.empty(), 1.0f};
+    float each[8];
+    const int count = static_cast<int>(std::min<std::size_t>(threats.size(), 8));
+    for (int i = 0; i < count; ++i)
     {
-        if (hidden.standing)
-            hidden.standing = hides(threats[i], at, kEyes, own);
-        if (hidden.standing)
-            continue;                       // then the lower ones are too
-        if (hidden.crouched)
-            hidden.crouched = hides(threats[i], at, kChest, own);
-        if (!hidden.crouched)
-            hidden.prone = hides(threats[i], at, kFlat, own);
+        const bool standing = hides(threats[i], at, kHead, own);
+        const bool crouched = standing || hides(threats[i], at, kKneeHead, own);
+        const bool prone = crouched || hides(threats[i], at, kFlatHead, own);
+        each[i] = crouched ? 1.0f : prone ? 0.5f : 0.0f;
+        hidden.standing = hidden.standing && standing;
+        hidden.crouched = hidden.crouched && crouched;
+        hidden.prone = hidden.prone && prone;
     }
+    hidden.cover = coverFrom(each, count);
     return hidden;
 }
 
@@ -146,6 +170,7 @@ bool findCover(const CoverQuery& query, float worst, Place& out)
     ++frameSearches;
     CoverStats& stats = coverStats();
     ++stats.searches;
+    const std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
 
     std::vector<Contact> threats;
     if (query.threats)
@@ -157,13 +182,15 @@ bool findCover(const CoverQuery& query, float worst, Place& out)
         guess.sure = false;
         threats.push_back(guess);
     }
-    const Vec3 own = query.own->getPosition();
+    IAIObject* const self = query.own->getAIObject();
+    const Vec3 own = standsAt(query.own);
     FootNavigator feet(query.own);
 
-    // Where the walks end, and half way.
+    // Where one can stand: where straight walks from the anchors end, and a loose grid around each, which also finds
+    // the far side of what is in the way.
     std::vector<Vec3> points;
-    points.reserve(query.anchors.size() * 24);
-    const unsigned int turn = query.bot * 7u;       // two bots do not try the same directions
+    points.reserve(query.anchors.size() * 60);
+    const unsigned int turn = query.bot * 7u;       // two bots do not try the same spots
     for (std::size_t a = 0; a < query.anchors.size(); ++a)
     {
         const Vec3& anchor = query.anchors[a];
@@ -178,21 +205,26 @@ bool findCover(const CoverQuery& query, float worst, Place& out)
             const Vec3 to = {anchor.x + x * query.radius, anchor.y, anchor.z + z * query.radius};
             Vec3 end = anchor;
             const bool through = feet.straight(anchor, to, end);
-            const float metres = flat(anchor, end);
-            if (metres > 1.5f)
+            if (flat(anchor, end) > 1.5f)
             {
                 const float back = through ? 0.0f : 0.35f;      // not into the wall
                 const Vec3 stop = {end.x - x * back, end.y, end.z - z * back};
                 points.push_back(stop);
             }
-            if (metres > 6.0f)
-            {
-                const Vec3 half = {anchor.x + x * metres * 0.5f, (anchor.y + end.y) * 0.5f, anchor.z + z * metres * 0.5f};
-                points.push_back(half);
-            }
         }
+        const float step = query.radius > 16.0f ? 4.0f : 3.0f;
+        const int most = tuning().Cover_grid > 0.0f ? static_cast<int>(query.radius / step) : -1;
+        const float shiftX = (turn % 4u) * 0.25f * step, shiftZ = (turn % 3u) * 0.33f * step;
+        for (int i = -most; i <= most; ++i)
+            for (int j = -most; j <= most; ++j)
+            {
+                const Vec3 on = {anchor.x + i * step + shiftX, anchor.y, anchor.z + j * step + shiftZ};
+                if (flat(on, anchor) <= query.radius)
+                    points.push_back(on);
+            }
     }
 
+    // How good each could be at best, then those that could be good are looked at from the main threat.
     std::vector<Candidate> candidates;
     candidates.reserve(points.size());
     for (std::size_t i = 0; i < points.size(); ++i)
@@ -206,61 +238,107 @@ bool findCover(const CoverQuery& query, float worst, Place& out)
             twice = flat(candidates[j].at, candidate.at) < 1.2f;
         if (twice)
             continue;
+        measure(query, threats, own, candidate);
+        Spot guess = candidate.spot;
+        guess.hidesCrouched = guess.hidesProne = guess.view = true;
+        candidate.rough = spotScore(guess, query.purpose);
+        if (candidate.rough >= worst)
+            candidates.push_back(candidate);
+    }
+    std::sort(candidates.begin(), candidates.end());
+    std::vector<Candidate> hiding;
+    hiding.reserve(90);
+    const std::size_t looked = std::min<std::size_t>(candidates.size(), 90);
+    int good = 0;
+    for (std::size_t i = 0; i < looked && good < 20; ++i)
+    {
+        Candidate& candidate = candidates[i];
+        if (!feet.stands(candidate.at))
+            continue;
         const float mesh = candidate.at.y;
-        candidate.at.y = feet.ground(candidate.at.x, candidate.at.z, mesh);
+        candidate.at.y = groundAt(feet, candidate.at);
         if (!feet.reaches(own, candidate.at))
         {
             candidate.at.y = mesh;          // the top of something: nobody walks there
             if (!feet.reaches(own, candidate.at))
                 continue;
         }
-        measure(query, threats, own, candidate);
-        // Before any long line: as if what stands there hid him.
-        Spot guess = candidate.spot;
-        guess.hidesCrouched = guess.hidesProne = guess.solid;
-        guess.view = true;
-        candidate.rough = spotScore(guess, query.purpose);
-        if (!candidate.spot.solid && candidate.rough == 0.0f)
+        if (query.bounded && query.inSpace)
         {
-            guess.hidesProne = true;        // a fold in the ground, a far corner
-            candidate.rough = spotScore(guess, query.purpose) * 0.6f;
+            const float away = flat(candidate.at, query.centre), up = candidate.at.y + kOrigin - query.centre.y;
+            if (away * away + up * up > query.within * query.within * 1.21f)
+                continue;
         }
+        ++stats.candidates;
+        Spot& spot = candidate.spot;
+        spot.solid = solidTowards(candidate.at, threats[0].place);
+        spot.height = candidate.at.y - threats[0].place.y;
+        spot.hidesCrouched = hides(threats[0], candidate.at, kKneeHead, self);
+        spot.hidesProne = spot.hidesCrouched || hides(threats[0], candidate.at, kFlatHead, self);
+        spot.view = true;
+        candidate.rough = spotScore(spot, query.purpose);
+        good += candidate.rough >= worst ? 1 : 0;
         if (candidate.rough > 0.0f)
-            candidates.push_back(candidate);
+            hiding.push_back(candidate);
     }
-    stats.candidates += static_cast<int>(candidates.size());
-    std::sort(candidates.begin(), candidates.end());
+    std::sort(hiding.begin(), hiding.end());
 
     bool found = false;
-    const std::size_t most = std::min<std::size_t>(candidates.size(), 12);
+    out = Place();
+    const std::size_t most = std::min<std::size_t>(hiding.size(), 12);
     for (std::size_t i = 0; i < most; ++i)
     {
-        Candidate& candidate = candidates[i];
+        Candidate& candidate = hiding[i];
         Spot& spot = candidate.spot;
-        const Hidden hidden = hiddenAt(candidate.at, query.own->getAIObject(), threats);
+        if (candidate.rough <= out.score)
+            break;                          // nothing further down can be better
+        Hidden hidden = hiddenAt(candidate.at, self, threats);
+        // He does not stop on the centimetre: a step to either side has to do as well.
+        if (hidden.crouched || hidden.prone)
+        {
+            const float away = std::max(flat(threats[0].place, candidate.at), 0.1f);
+            const float x = -(threats[0].place.z - candidate.at.z) / away * 0.35f;
+            const float z = (threats[0].place.x - candidate.at.x) / away * 0.35f;
+            for (int side = -1; side <= 1 && (hidden.crouched || hidden.prone); side += 2)
+            {
+                const Vec3 beside = {candidate.at.x + x * side, candidate.at.y, candidate.at.z + z * side};
+                if (hidden.crouched && !hides(threats[0], beside, kKneeHead, self))
+                    hidden.crouched = false;
+                if (!hidden.crouched && !hides(threats[0], beside, kFlatHead, self))
+                    hidden.prone = false;
+            }
+            if (!hidden.crouched)
+                hidden.cover = std::min(hidden.cover, hidden.prone ? 0.5f : 0.3f);
+        }
+        spot.cover = hidden.cover;
         spot.hidesCrouched = hidden.crouched;
         spot.hidesProne = hidden.prone;
         spot.view = !hidden.standing;
-        Spot best = spot;
-        if (spotScore(best, query.purpose) <= out.score && found)
+        if (spotScore(spot, query.purpose) <= out.score)
             continue;                       // the way there cannot make it better
-        if (spot.way > 6.0f)
+        if (spot.way > 5.0f)
         {
+            Vec3 end = own;
+            if (!feet.straight(own, candidate.at, end))
+                spot.way *= 1.25f;          // around something
             int seen = 0;
-            const int steps = spot.way > 14.0f ? 4 : 2;
+            const int steps = spot.way > 14.0f ? 5 : 3;
             for (int k = 1; k <= steps; ++k)
             {
                 const float share = k / (steps + 1.0f);
                 const Vec3 on = {own.x + (candidate.at.x - own.x) * share, own.y + (candidate.at.y - own.y) * share,
                                  own.z + (candidate.at.z - own.z) * share};
-                seen += hides(threats[0], on, kChest, query.own->getAIObject()) ? 0 : 1;
+                bool shows = !hides(threats[0], on, 1.2f, self);
+                if (!shows && threats.size() > 1)
+                    shows = !hides(threats[1], on, 1.2f, self);
+                seen += shows ? 1 : 0;
             }
             spot.exposedWay = seen / static_cast<float>(steps);
         }
         const float score = spotScore(spot, query.purpose);
-        if (score >= worst && (!found || score > out.score))
+        if (score > out.score)
         {
-            found = true;
+            found = score >= worst;
             out.at = candidate.at;
             out.spot = spot;
             out.score = score;
@@ -272,6 +350,7 @@ bool findCover(const CoverQuery& query, float worst, Place& out)
         const Taken mine = {out.at, query.side, now()};
         taken[query.bot] = mine;
     }
+    stats.microseconds += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - began).count();
     return found;
 }
 

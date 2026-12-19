@@ -119,6 +119,12 @@ inline float diveTime(float away, float blastRadius, float range, float longest)
     return longest * (0.45f + 0.55f * curve(away, reach, 0.0f));
 }
 
+// One shell some way off makes nobody stop running; a second one within a few seconds, or a burst close by, does.
+inline bool throwsDown(float away, float blastRadius, bool another)
+{
+    return another || away < (blastRadius > 8.0f ? blastRadius : 8.0f) * 1.2f;
+}
+
 // ---- postures
 
 enum Posture { Standing, Crouching, Prone };
@@ -130,11 +136,11 @@ inline const char* postureName(int posture)
 
 struct PostureRules
 {
-    float dangerRange = 150.0f;             // a threat further away does not change how one walks
-    float crawlMetres = 7.0f;               // crawls the last metres at most
-    float crawlPressure = 0.55f;
-    float proneRange = 35.0f;               // lies down in the open when the threat is further than this
-    float watchCrouchAfter = 1.5f;          // seconds still before crouching with no threat around
+    float dangerRange = 150.0f;             // a threat further away does not change how one stands
+    float crouchFrom = 22.0f;               // metres to his target from which he kneels to shoot
+    float lieFrom = 70.0f;                  // and from which he lies down
+    float sneakMetres = 10.0f;              // behind something low he walks bent for the last metres at most
+    float watchCrouchAfter = 2.0f;          // seconds still before crouching with no threat around
 };
 
 struct PostureInput
@@ -145,6 +151,7 @@ struct PostureInput
     bool hiddenProne = false;
     bool hiddenStanding = false;
     bool hiding = false;                    // wants to be out of sight rather than to look
+    bool armour = false;                    // a vehicle that can kill him is about: nobody lies down before it
     float pressure = 0.0f;
     float toGo = 0.0f;                      // metres left
     float still = 0.0f;                     // seconds without moving
@@ -153,92 +160,74 @@ struct PostureInput
 inline Posture posture(const PostureInput& in, const PostureRules& rules)
 {
     const bool threatened = in.threat >= 0.0f && in.threat < rules.dangerRange;
-    if (in.moving)
-    {
-        if (!threatened || in.hiddenStanding)
-            return Standing;
-        if (in.pressure > rules.crawlPressure && in.toGo < rules.crawlMetres && in.threat > 15.0f
-            && (in.hiddenProne || !in.hiddenCrouched))
-            return Prone;
-        if (in.hiddenCrouched && in.toGo < 25.0f)
-            return Crouching;
-        return Standing;                    // in the open: cross it fast
-    }
+    if (in.moving)                          // speed is what protects him
+        return threatened && in.hiddenCrouched && !in.hiddenStanding && in.toGo < rules.sneakMetres ? Crouching : Standing;
     if (!threatened)
         return in.still > rules.watchCrouchAfter ? Crouching : Standing;
-    if (in.hiding)
-        return in.hiddenCrouched && in.pressure < 0.85f ? Crouching : Prone;
-    if (!in.hiddenCrouched && in.threat > rules.proneRange && (in.pressure > 0.25f || in.still > 4.0f))
-        return Prone;                       // nothing to hide behind
-    return Crouching;
+    if (in.hiddenCrouched || in.armour)
+        return in.hiding && in.hiddenProne && !in.armour && in.pressure > 0.85f ? Prone : Crouching;
+    if (in.hiding && in.hiddenProne)
+        return Prone;
+    return in.threat > rules.lieFrom && in.pressure > 0.25f && in.still > 1.0f ? Prone : Crouching;
 }
 
-// Whether to run: in the open under threat, or a long way with nothing around.
-inline bool sprints(const PostureInput& in, const PostureRules& rules, Posture chosen)
+// The posture he wants to shoot from; the caller goes up from there until his target is in a clear line.
+inline Posture firingPosture(float away, bool inCover, bool steady, bool armour, float still, const PostureRules& rules)
 {
-    if (!in.moving || chosen != Standing)
-        return false;
-    const bool threatened = in.threat >= 0.0f && in.threat < rules.dangerRange;
-    return threatened ? !in.hiddenStanding || in.pressure > 0.2f : in.toGo > 40.0f;
+    if (!armour && still > 1.2f && away > rules.lieFrom * (steady ? 0.6f : 1.0f))
+        return Prone;
+    return away < rules.crouchFrom && !inCover ? Standing : Crouching;
 }
 
-// ---- tactical points
+// ---- pace
 
-enum Purpose { PurposeRefuge, PurposeBound, PurposeHold, PurposeFire };
-
-struct Spot
+struct PaceRules
 {
-    float way = 0.0f;                       // metres to walk there
-    float advance = 0.0f;                   // metres gained towards the objective (negative: lost)
-    float wanted = 0.0f;                    // metres one wanted to gain
-    bool hidesCrouched = false;             // from every threat that matters
-    bool hidesProne = false;
-    bool view = false;                      // standing up there, the threat (or the sector) is in sight
-    bool solid = false;                     // something stands within a step on the threat's side
-    float threat = 60.0f;                   // metres to the nearest threat
-    float mate = 100.0f;                    // metres to the nearest place a comrade has taken
-    float exposedWay = 0.0f;                // 0..1 of the way in the threats' sight
-    float height = 0.0f;                    // metres above the threat
+    float least = 6.0f;                     // metres to go from which he starts to run
+    float reserve = 0.3f;                   // the breath he keeps when nothing presses
+    float fresh = 0.65f;                    // and from which he runs again
 };
 
-// How good a place is for a purpose, 0..1; 0 = useless.
-inline float spotScore(const Spot& spot, Purpose purpose)
+// Whether to run; `breath` 0..1, `runs` = he does already.
+inline bool hurries(float toGo, float breath, bool runs, bool pressed, const PaceRules& rules)
 {
-    if (spot.mate < 2.0f || spot.threat < 6.0f)
-        return 0.0f;
-    const float hides = spot.hidesCrouched ? 1.0f : spot.hidesProne ? 0.55f : 0.12f;
-    const float spacing = 0.6f + 0.4f * curve(spot.mate, 2.0f, 6.0f);
-    // What counts is the metres in sight: ten are a dash, thirty are a death.
-    const float open = spot.way * clamp01(spot.exposedWay);
-    const float covered = (1.0f - 0.5f * clamp01(spot.exposedWay)) * (0.1f + 0.9f * curve(open, 26.0f, 9.0f));
-    const float solid = spot.solid ? 1.0f : 0.75f;
-    if (purpose == PurposeRefuge)
-    {
-        if (!spot.hidesProne && !spot.hidesCrouched)
-            return 0.0f;
-        const float near = curve(spot.way, 35.0f, 2.0f);
-        const float s[] = {hides, near, spacing, covered, solid};
-        return together(s);
-    }
-    if (purpose == PurposeBound)
-    {
-        const float wanted = spot.wanted > 4.0f ? spot.wanted : 4.0f;
-        if (spot.advance < wanted * 0.25f)
-            return 0.0f;
-        const float gain = spot.advance <= wanted ? 0.4f + 0.6f * curve(spot.advance, 0.0f, wanted)
-                                                  : 1.0f - 0.5f * curve(spot.advance, wanted, wanted * 2.0f);
-        const float detour = curve(spot.way, wanted * 3.0f + 10.0f, wanted);
-        const float s[] = {hides, gain, 0.3f + 0.7f * detour, spacing, covered, solid, spot.view ? 1.0f : 0.8f};
-        return together(s);
-    }
-    // To hold or to shoot from: it must see, and the closer the better.
-    const float near = 0.35f + 0.65f * curve(spot.way, purpose == PurposeFire ? 30.0f : 45.0f, 3.0f);
-    const float high = 0.8f + 0.2f * curve(spot.height, 0.0f, 6.0f);
-    const float s[] = {hides, spot.view ? 1.0f : 0.25f, near, spacing, high, solid};
-    return together(s);
+    if (toGo < (runs ? 2.5f : rules.least))
+        return false;
+    return breath > (pressed ? (runs ? 0.02f : 0.12f) : runs ? rules.reserve : rules.fresh);
 }
 
-// ---- noticing: an enemy in a clear line is seen sooner or later, and the less he shows the later
+// Whether to set out for a vehicle `away` metres off: not under fire, nor past the nearest threat, nor with an enemy seen
+// a moment ago (`seen` seconds, < 0 = never). Who is on his way takes more to turn back than to start.
+inline bool mayBoard(float away, float pressure, float seen, float threat, bool onHisWay)
+{
+    if (pressure > (onHisWay ? 0.6f : 0.35f))
+        return false;
+    if (away <= 12.0f)
+        return true;
+    if (seen >= 0.0f && seen < (onHisWay ? 25.0f : 40.0f))
+        return false;
+    return threat >= away * (onHisWay ? 0.4f : 1.0f);
+}
+
+// ---- eyes
+
+const float kPi = 3.14159265f;
+
+inline float wrapped(float angle)           // -pi .. pi
+{
+    while (angle > kPi)
+        angle -= 2.0f * kPi;
+    while (angle < -kPi)
+        angle += 2.0f * kPi;
+    return angle;
+}
+
+// Towards `wanted`, but no more than `most` off the way he goes: nobody walks sideways for long.
+inline float turnedTo(float way, float wanted, float most)
+{
+    const float off = wrapped(wanted - way);
+    return way + (off < -most ? -most : off > most ? most : off);
+}
 
 // A number in 0..1 that stays the same for the same arguments: chances one can replay.
 inline float chance(unsigned int a, unsigned int b, unsigned int c)
@@ -249,6 +238,98 @@ inline float chance(unsigned int a, unsigned int b, unsigned int c)
     h ^= h >> 13;
     return (h % 10000u) / 10000.0f;
 }
+
+// A short look aside every `every` seconds: radians off the way, 0 most of the time.
+inline float glance(unsigned int who, double time, float every, float lasts, float wide)
+{
+    const double turn = time / every + chance(who, 1, 2);
+    const unsigned int count = static_cast<unsigned int>(turn);
+    if ((turn - count) * every > lasts)
+        return 0.0f;
+    const float where = chance(who, count, 17);
+    return (where < 0.5f ? -1.0f : 1.0f) * wide * (0.6f + 0.8f * std::fabs(where - 0.5f));
+}
+
+// On watch the eyes wander over a sector, `wide` radians to each side.
+inline float sweep(unsigned int who, double time, float every, float wide)
+{
+    return wide * (2.0f * chance(who, static_cast<unsigned int>(time / every + chance(who, 3, 5)), 23) - 1.0f);
+}
+
+// ---- tactical points
+
+enum Purpose { PurposeRefuge, PurposeBound, PurposeHold, PurposeFire };
+
+struct Spot
+{
+    float way = 0.0f;                       // metres to walk there
+    float turn = 0.0f;                      // 0 = straight on as he runs now .. 1 = back where he came from
+    float advance = 0.0f;                   // metres gained towards the objective (negative: lost)
+    float wanted = 0.0f;                    // metres one wanted to gain
+    bool hidesCrouched = false;             // from every threat that matters
+    bool hidesProne = false;
+    float cover = -1.0f;                    // 0..1, how much of what threatens him it hides him from; < 0 = as above
+    bool view = false;                      // standing up there, the threat (or the sector) is in sight
+    bool solid = false;                     // something stands within a step on the threat's side
+    float threat = 60.0f;                   // metres to the nearest threat
+    float mate = 100.0f;                    // metres to the nearest place a comrade has taken
+    float exposedWay = 0.0f;                // 0..1 of the way in the threats' sight
+    float height = 0.0f;                    // metres above the threat
+};
+
+// Hidden from each of the threats, crouched 1, lying 0.5, not at all 0, the most pressing first: the second counts for
+// half of the first, the third for a quarter.
+inline float coverFrom(const float* hides, int count)
+{
+    float sum = 0.0f, all = 0.0f, weight = 1.0f;
+    for (int i = 0; i < count; ++i, weight *= 0.5f)
+    {
+        sum += weight * hides[i];
+        all += weight;
+    }
+    return all > 0.0f ? sum / all : 1.0f;
+}
+
+// How good a place is for a purpose, 0..1; 0 = useless.
+inline float spotScore(const Spot& spot, Purpose purpose)
+{
+    if (spot.mate < 2.0f || spot.threat < 6.0f)
+        return 0.0f;
+    const float cover = spot.cover >= 0.0f ? spot.cover : spot.hidesCrouched ? 1.0f : spot.hidesProne ? 0.5f : 0.0f;
+    const float hides = 0.12f + 0.88f * clamp01(cover);
+    const float spacing = 0.6f + 0.4f * curve(spot.mate, 2.0f, 6.0f);
+    const float way = spot.way + 9.0f * clamp01(spot.turn);     // to stop, turn round and run again costs him that
+    // What counts is the metres in sight: ten are a dash, thirty are a death.
+    const float open = spot.way * clamp01(spot.exposedWay);
+    const float covered = (1.0f - 0.5f * clamp01(spot.exposedWay)) * (0.1f + 0.9f * curve(open, 26.0f, 9.0f));
+    const float solid = spot.solid ? 1.0f : 0.75f;
+    if (purpose == PurposeRefuge)
+    {
+        if (cover < 0.4f)
+            return 0.0f;
+        const float near = curve(way, 35.0f, 2.0f);
+        const float s[] = {hides, near, spacing, covered, solid};
+        return together(s);
+    }
+    if (purpose == PurposeBound)
+    {
+        const float wanted = spot.wanted > 4.0f ? spot.wanted : 4.0f;
+        if (spot.advance < wanted * 0.25f)
+            return 0.0f;
+        const float gain = spot.advance <= wanted ? 0.4f + 0.6f * curve(spot.advance, 0.0f, wanted)
+                                                  : 1.0f - 0.5f * curve(spot.advance, wanted, wanted * 2.0f);
+        const float detour = curve(way, wanted * 3.0f + 10.0f, wanted);
+        const float s[] = {hides, gain, 0.3f + 0.7f * detour, spacing, covered, solid, spot.view ? 1.0f : 0.8f};
+        return together(s);
+    }
+    // To hold or to shoot from: it must see, and the closer the better.
+    const float near = 0.35f + 0.65f * curve(way, purpose == PurposeFire ? 30.0f : 45.0f, 3.0f);
+    const float high = 0.8f + 0.2f * curve(spot.height, 0.0f, 6.0f);
+    const float s[] = {hides, spot.view ? 1.0f : 0.25f, near, spacing, high, solid};
+    return together(s);
+}
+
+// ---- noticing: an enemy in a clear line is seen sooner or later, and the less he shows the later
 
 // Chance to notice him during one look, `range` being where that becomes hard.
 inline float noticeChance(float distance, float range)
@@ -281,8 +362,7 @@ inline float sectorAngle(int rank, int count, float threatAngle, bool around)
 {
     if (rank <= 0 || count < 2)
         return threatAngle;
-    const float pi = 3.14159265f;
-    const float step = around ? 2.0f * pi / count : (count > 5 ? pi * 0.8f : pi * 0.5f) / count;
+    const float step = around ? 2.0f * kPi / count : (count > 5 ? kPi * 0.8f : kPi * 0.5f) / count;
     const int turns = (rank + 1) / 2;
     return threatAngle + (rank & 1 ? 1.0f : -1.0f) * step * turns;
 }

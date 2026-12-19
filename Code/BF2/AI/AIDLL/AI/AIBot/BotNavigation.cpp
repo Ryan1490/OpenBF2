@@ -647,6 +647,72 @@ void BotNavigation::retrace()
     reset();
 }
 
+// [CHOSEN, not recovered] docs/bot-brain.md
+void BotNavigation::cutCorners(float within)
+{
+    const unsigned int count = static_cast<unsigned int>(m_navigationPoints.size());
+    if (!m_pathfinding || m_useClusterSearch || m_flag195)
+        return;
+    const Vec3& own = informationManager->getInformation(m_bot->getCurrentEquipment())->getPosition();
+    while (m_currentPoint + 1 < count)
+    {
+        const Vec3& at = m_navigationPoints[m_currentPoint].m_position;
+        if (std::fabs(at.y - own.y) > 3.0f
+            || (at.x - own.x) * (at.x - own.x) + (at.z - own.z) * (at.z - own.z) > 0.64f)
+            break;
+        ++m_currentPoint;
+    }
+    if (m_currentPoint + 1 >= count)
+        return;
+    Vec3 hit;
+    hit.x = hit.y = hit.z = 0.0f;
+    unsigned int polygon;
+    unsigned int furthest = m_currentPoint;
+    float way = 0.0f;
+    for (unsigned int i = m_currentPoint + 1; i < count; ++i)
+    {
+        const Vec3& from = m_navigationPoints[i - 1].m_position;
+        const Vec3& to = m_navigationPoints[i].m_position;
+        way += std::sqrt((to.x - from.x) * (to.x - from.x) + (to.z - from.z) * (to.z - from.z));
+        if (way > within)
+            break;
+        // A point lies on the edge between its polygon and the one before.
+        if (m_pathfinding->trace(this, false, to, hit, polygon, m_equipmentType, -1, 0.5f, 5, 0)
+            && (static_cast<int>(polygon) == m_navigationPoints[i].m_polygon
+                || static_cast<int>(polygon) == m_navigationPoints[i - 1].m_polygon))
+        {
+            furthest = i;
+            m_flag194 = false;              // no need to search again
+        }
+    }
+    const int skipped = static_cast<int>(furthest - m_currentPoint);
+    m_skipTraceCount = m_skipTraceCount > skipped ? m_skipTraceCount - skipped : 0;
+    m_currentPoint = furthest;
+}
+
+// [CHOSEN, not recovered] docs/bot-brain.md
+bool BotNavigation::turnsSoon(const Vec3& at, const Vec3& speed, float within) const
+{
+    const unsigned int count = static_cast<unsigned int>(m_navigationPoints.size());
+    if (m_useClusterSearch || m_flag195 || m_currentPoint >= count)
+        return false;
+    const Vec3& corner = m_navigationPoints[m_currentPoint].m_position;
+    const float x = corner.x - at.x, z = corner.z - at.z, away = std::sqrt(x * x + z * z);
+    if (away > within || away < 0.1f)
+        return false;
+    const float moves = std::sqrt(speed.x * speed.x + speed.z * speed.z);
+    if (moves > 2.0f && x * speed.x + z * speed.z < 0.7f * away * moves)
+        return true;
+    for (unsigned int i = m_currentPoint + 1; i < count; ++i)
+    {
+        const Vec3& next = m_navigationPoints[i].m_position;
+        const float toX = next.x - corner.x, toZ = next.z - corner.z, metres = std::sqrt(toX * toX + toZ * toZ);
+        if (metres > 1.0f)
+            return x * toX + z * toZ < 0.7f * away * metres;
+    }
+    return false;
+}
+
 // ELF 0x190DA0 (800 bytes). A goal within 200 m (minDistSqr 40000) that a straight trace reaches
 // becomes a one-point path.
 void BotNavigation::testDirectPath()
@@ -899,13 +965,14 @@ bool BotNavigation::doPolygonSearch(bool& finished, bool* blocked)
         m_set132.clear();
         m_set132.insert(m_quadTree->getPolygon(m_searchStartPolygon)->cluster);
         m_searchGoalIsFinal = false;
-        if (!m_clusterPath->getPoint(m_searchGoal, m_searchGoalPolygon, static_cast<unsigned int>(m_clusterPath->m_i0 + 2)))
+        if (!m_clusterPath->getPoint(m_searchGoal, m_searchGoalPolygon,
+                                     static_cast<unsigned int>(m_clusterPath->m_i0 + m_searchSpan)))
         {
             m_searchGoal = m_goal;
             m_searchGoalIsFinal = true;
             m_searchGoalPolygon = static_cast<unsigned int>(m_goalPolygon);
         }
-        for (int k = 0; k < 3; ++k)
+        for (int k = 0; k < m_searchSpan + 1; ++k)
         {
             const unsigned int index = static_cast<unsigned int>(k + m_clusterPath->m_i0);
             const unsigned int nodes = static_cast<unsigned int>(m_clusterPath->m_nodes.size());

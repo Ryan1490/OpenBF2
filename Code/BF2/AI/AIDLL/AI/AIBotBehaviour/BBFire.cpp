@@ -11,6 +11,7 @@
 #include "../../../AIInterface/AutoControllerTemplate.h"   // [CHOSEN] AIX autoControllers
 #include "../AIBotBehaviourPattern/BBPFire.h"
 #include "../AIBot/BotMemory.h"
+#include "../Brain/SoldierBrain.h"
 #include "../AIBot/SensedObject.h"
 #include "../AIKnowledge/Information.h"
 #include "../Main/InformationManager.h"
@@ -333,7 +334,9 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
 
         // 0x208B63: recent fire feedback on this object needs some movement to engage again.
         BBPFeedback* const feedback = getBBPFeedback(object->m_handle);
-        if (now - feedback->m_time < 20.0)
+        // [CHOSEN, not recovered] docs/bot-brain.md: the brain gives up a target it gets no shot at by itself.
+        const float brainFactor = brain::targetFactor(bot, object);
+        if (now - feedback->m_time < 20.0 && brainFactor < 0.0f)
         {
             CoordinateScalar speed = 0.0f;
             if (mobile)
@@ -508,6 +511,11 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(weapons[i]);
             const int weaponType = weapon->getWeaponType();
             if (weaponType != 0 && weaponType != 4 && weaponType != 3)
+            {
+                weaponScores[i] = 0.0f;
+                continue;
+            }
+            if (weaponType == 4 && !brain::plants(bot, info))       // [CHOSEN, not recovered] docs/bot-brain.md
             {
                 weaponScores[i] = 0.0f;
                 continue;
@@ -743,6 +751,8 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             score = score * 0.33f;
         score = score * autoControllerTargetFactor(info, side);   // [CHOSEN] AIX, BF2142 0x10074ef0
         score = score * gadget::targetFactor(bestWeaponInfo, info);   // [CHOSEN, not recovered]
+        if (brainFactor >= 0.0f)
+            score = score * brainFactor;
         if (!info->getUnit())
             continue;
         if (currentTarget == it->first)
@@ -1011,6 +1021,8 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
         {
             // 0x20B520: C4 once, and not against a target moving across the bot's facing.
             if (bot->isC4Placed() && !allowMultipleC4)
+                continue;
+            if (!brain::plants(bot, targetInfo))        // [CHOSEN, not recovered] docs/bot-brain.md
                 continue;
             if (targetMobile)
             {

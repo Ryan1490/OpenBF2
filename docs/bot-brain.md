@@ -27,17 +27,87 @@ competition knows that a soldier is under fire in the open, so he walks on, upri
 |---|---|---|
 | Squad | `SquadBrain` | turns the strategic order into tasks: travel, bounds, capture, hold |
 | Soldier | `SoldierBrain` | an arbiter with levels: survive > task > opportunity > rest |
+| Body | `BrainBody` | the statements that walk, look and hold the gun as the soldier layer says |
 | Shared | `BrainWorld`, `CoverMap` | contacts told by voice, danger of fire, places that hide from known threats |
 | Rules | `BrainRules.h`, `BrainContracts.h` | pure functions and the contracts; tested by `Code/Tests/bot_brain_rules.cpp` |
 | Settings | `BrainSettings` | `aiSettings.setBrain`, difficulty, personalities, logs |
 | Measures | `BrainObserver` | `BotStats.log`, the same figures under either system |
 
 The arbiter takes the highest level that has an option worth doing, then the best score in that level; what runs
-already gets a bonus (`Arbiter.inertia`). Where a shipped behaviour does the job (firing, healing, capturing,
-boarding), the choice names it and it builds its own plan. Cover, dive, bounds and hold are plans of the brain,
-made of the shipped plan statements.
+already gets a bonus (`Arbiter.inertia`). Where a shipped behaviour does the job (firing, healing, boarding), the
+choice names it and it builds its own plan. Everything else is one plan of the brain that runs as long as the
+brain has the bot.
 
 A soldier in a vehicle is left to the shipped system for now.
+
+### Legs, eyes and hands
+
+- **Legs**: `WalkAsTold` is the shipped walk along the mesh, but it asks `walksTo(bot)` every frame and never ends,
+  so a new decision does not stop him. The shipped fire plans get the same statement: he shoots on the way to his
+  place (`Fight.walking`), or stops for a few shots (`Fight.stop`, `Fight.burst`).
+- **Eyes**: without a plan that aims, `SensingAgent` asks `gaze(bot)`. The shipped input merger splits the walk into
+  forward and sideways by where the body faces, so a bot that looks at a threat beside him walks like a crab. The
+  gaze stays within `Eyes.aside` degrees of the way.
+- **Running**: `drives(bot)` says when (`Pace.*`), never while he shoots, and puts the shipped sprint focus on the
+  end of his way; the shipped one is the next corner of the path, 4 m before which he stops running. From
+  `Pace.turns` metres before a turn of more than 45 degrees he does not run: he would go round the point and round it.
+- **Path**: the shipped path is searched two clusters of the mesh at a time, each time to the middle of a portal that
+  may lie off the way, so it has hairpins. One search spans `Pace.span` clusters for the brain's bots, and
+  `BotNavigation::cutCorners` drops the points he can reach past in a straight walk, up to `Pace.corners` metres
+  ahead. The trace is flat: the polygon it ends in has to be the point's, or a floor below counts as reached. While
+  the path is searched he sets out straight towards his goal if that is free, else goes on as he went.
+- **Start of the path**: the polygon the engine keeps for the soldier (`getLastValidInfantryPos`), not one looked up
+  by his position: under a roof or a bridge the lookup may answer with another floor, and then there is no way.
+- **Held**: what the mesh does not know (a wreck, a fence, a comrade) can hold him. Twice at the same spot, and he goes
+  a few steps another way before he asks for a place again.
+- **Thinking**: `BotMain::decisionMaking` takes the bots in turns, about once a second each with 32 of them.
+  `BotMain::brainThinks` runs every frame and the brain decides every `Arbiter.interval` seconds.
+
+### Places
+
+`CoverMap` looks around a few points ahead: where straight walks on the mesh end, and a loose grid, which finds the
+far side of what is in the way. A place is worth what it hides him from (`coverFrom`: the second threat counts for
+half of the first), what it gains, the way to it and the metres of that way in sight; a place behind him counts 9 m
+more. When nothing hides him he takes the way on which he shows himself least.
+
+What the engine calls a soldier's position is 1 m above the ground in every posture. All lines are counted from the
+ground (`standsAt`); the eyes are at 1.47, 0.96 and 0.37 m.
+
+### Targets
+
+`BBFire` still weighs the targets, but for the brain's bots an enemy he sees now counts twenty times as much as one
+he only knows of (`targetFactor`); the shipped choice can stay with a man behind a wall. Aiming without a shot for
+`Fight.noShot` seconds sends him on to another target. The shipped pause of 20 s after such a failure is left out.
+
+### Armour
+
+A vehicle with a gun that rifles do nothing to, and that has him in a clear line, makes him run out of it; he never
+lies down before it. A launcher is fired from cover, from more than 45 m, or when the gun points elsewhere. A charge is for a vehicle
+within `Armour.charge` metres that looks away; `BBFire` leaves the charge out of its choice of target otherwise.
+
+### Vehicles
+
+`BBChange` still picks the vehicle. `mayBoard` says whether he sets out for it: not under fire, not past the nearest
+threat, not just after he saw an enemy; on his way it takes more to turn him back.
+
+On his way to one and not a metre nearer for 6 s: it stands where he cannot go, or nobody lets him in. He leaves it
+alone for 30 s.
+
+### Squads without an order
+
+The shipped strategy orders an attack only on an area next to one the side holds. A side whose only base has no
+neighbour in the level's data gets no order at all until it has taken a flag; on some levels its squads stood there for
+half the round. Without an order for 8 s a squad chooses for itself: the nearest flag that is not ours, 60 m further
+for each other squad that goes there, and another one for 90 s when there is no way. It keeps to its choice until
+the flag changes hands. An order to attack a base that cannot be taken counts as none, unless a player commands. Between
+two orders the last one stands.
+
+With every flag theirs the shipped strategy sends everyone into the enemy's base. Here two squads of three wait for the
+enemy on his way out, `Squad.siege` metres short of the base on the path from their nearest flag; the third holds.
+`Squad.siege 0` makes all of them hold.
+
+The zone that takes a flag is a sphere round its pole: the places for a capture are looked for in it in all three
+directions, or the squad waits one floor too low.
 
 ## What the bots know
 
@@ -45,6 +115,10 @@ Nothing the team does not: an enemy counts once the shipped senses saw or heard 
 seconds, at the place where he was last noticed. Comrades learn it within `Danger.voice` metres, the squad always.
 An enemy in a clear line of sight is noticed after a while, depending on distance, posture and movement
 (`Sight.*`); this can only delay what the shipped senses would have reported.
+
+What a side knows of an enemy keeps the health it last saw: a wreck or a dead man stays as good as new. `isGone` asks
+the object itself, so nobody fears, shoots at or mines a wreck. Where a man fell, others may come from: the place stays
+a possible threat for `Danger.contactAge` seconds, the man does not.
 
 ## Difficulty
 
@@ -62,7 +136,9 @@ then `<level>\ai\Brain.ai`. All files are optional. Every value has a default an
 `BrainSettings.h`); an unknown name or a bad value is written to `BotBrain.log` and ignored.
 `aiSettings.reloadBrain` reads the files again during a round.
 
-`Arbiter.active 0` runs the layers but lets them decide nothing: a round is then identical to `Legacy`.
+`Arbiter.active 0` runs the layers but lets them decide nothing: a round is then identical to `Legacy`, as long as it
+is set in a file (the console comes after the first decisions) and no `aiSettings.botDifficulty` is given (a chosen
+level works without the brain too).
 `Arbiter.side 1|2` gives the brain to one team only, to compare.
 
 ## Logs
@@ -70,8 +146,8 @@ then `<level>\ai\Brain.ai`. All files are optional. Every value has a default an
 | File | Content |
 |---|---|
 | `BotBrain.log` | each choice of a soldier with its level, score and reason; places taken; refusals; settings |
-| `Squad.log` | tactics of each squad, bounds, flags secured |
-| `BotStats.log` | `Observer.active 1`: per team, time in sight, postures, stretches in the open, reaction to shells |
+| `Squad.log` | tactics of each squad, bounds, flags secured, flags chosen without an order |
+| `BotStats.log` | `Observer.active 1`: per team, pace, time in sight, postures, stretches in the open, time before a tank, who stands still and why, where they turn back, shots by kind of weapon, what keeps them from shooting, what orders their squads have, what the brain costs |
 | `Vehicle.log`, `Commander.log` | declared skills; nothing runs them yet |
 
 `Log.every 0` keeps only tasks and refusals; `Log.follow <bot>` writes every decision of one bot.

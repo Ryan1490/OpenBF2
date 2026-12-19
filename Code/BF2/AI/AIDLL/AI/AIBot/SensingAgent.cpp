@@ -11,6 +11,8 @@
 
 #include <cstring>
 
+#include "../Brain/BrainBody.h"
+#include "../Brain/SoldierBrain.h"
 #include "BotSenses.h"
 #include "../AIPlanInterpreter/BAPContext.h"
 #include "../AIBotActionPlan/BAPStatement.h"
@@ -465,6 +467,20 @@ void SensingAgent::update()
         if (now - m_double124 > waitTime)
 #endif
             m_flag122 = false;
+        return;
+    }
+    // [CHOSEN, not recovered] docs/bot-brain.md: on foot under botSystem Advanced the brain says where he looks.
+    Vec3 told;
+    if (brain::gaze(m_bot, told))
+    {
+        if (!m_plan || static_cast<BAPStatement*>(m_plan)->getPatternId() != brain::kLookPattern)
+        {
+            deletePlan();
+            m_plan = brain::lookAsTold(m_bot);
+            if (m_plan)
+                m_plan->mpOwner = this;
+        }
+        m_flag140 = false;
         return;
     }
     if (now < m_double112)

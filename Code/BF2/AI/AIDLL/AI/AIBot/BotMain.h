@@ -667,6 +667,13 @@ private:
     int  holdAutoControllerSiren(bool on);      // [CHOSEN] AIX sirenInput / sirenTemplate       // line of fire, scan, flip-out, reload delay
     double m_autoControllerNoFireUntil = 0.0;  // BF2142 Bot +0x2B8 (reloadOnTeamChange delay)
     bool   m_autoControllerSirenSwapped = false;
+    // [CHOSEN, not recovered] docs/bot-brain.md: the brain thinks in its own time. decisionMaking takes the bots in
+    // turns, with 32 of them about once a second each.
+    void brainThinks();
+    void runBehaviour(BotBehaviour* chosen, int lastBehaviour);     // the end of decisionMaking
+    int    m_planOf = -1;                   // the behaviour whose plan runs; -1: a plan of the brain's, or none
+    unsigned int m_planAt = 0xFFFFFFFFu;    // whom that plan shoots at
+    double m_cornersAt = 0.0;
     float  m_autoControllerHealth = 1.0f;   // [CHOSEN] AIX: the seat's armour share, from the manager   // [CHOSEN] AIX sirenTemplate: slot lent to the siren
     double m_autoControllerSirenUntil = 0.0;   // useSiren: PIAltFire held until then (0x100d8090)
     double m_autoControllerReportAt = 0.0;     // reportEnemiesToTeam: next spot (0x100d7fa0, 5 s)

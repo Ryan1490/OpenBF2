@@ -356,26 +356,75 @@ void logSettings()
 
 // ---- logs
 
+namespace {
+
+const long kLogBytes = 48L << 20;           // a file does not grow beyond this
+
+// The library is loaded again for each map: the files start anew with the game, the later maps go to their end.
+bool isFirstLoad()
+{
+    static const char* const name = "OPENBF2_BRAIN_LOG";
+    if (std::getenv(name))
+        return false;
+#if defined(_WIN32)
+    _putenv_s(name, "1");
+#else
+    setenv(name, "1", 1);
+#endif
+    return true;
+}
+
+struct Logs
+{
+    std::FILE* files[kLogs];
+    bool opened[kLogs];
+    const bool first;
+    Logs() : first(isFirstLoad())
+    {
+        for (int i = 0; i < kLogs; ++i)
+        {
+            files[i] = 0;
+            opened[i] = false;
+        }
+    }
+    ~Logs()
+    {
+        for (int i = 0; i < kLogs; ++i)
+            if (files[i])
+                std::fclose(files[i]);
+    }
+};
+
+} // namespace
+
 void say(LogFile file, const char* format, ...)
 {
     static const char* const names[kLogs] = {"BotBrain.log", "Squad.log", "Commander.log", "Vehicle.log", "BotStats.log"};
-    static std::FILE* files[kLogs] = {0, 0, 0, 0, 0};
-    static bool opened[kLogs] = {false, false, false, false, false};
-    if (!opened[file])
+    static Logs logs;
+    std::FILE*& out = logs.files[file];
+    if (!logs.opened[file])
     {
-        opened[file] = true;
-        files[file] = std::fopen(names[file], "w");
+        logs.opened[file] = true;
+        out = std::fopen(names[file], logs.first ? "w" : "a");
+        if (out && !logs.first)
+            std::fputs("==== next map or round\n", out);
     }
-    if (!files[file])
+    if (!out)
         return;
     const IBFTimer* const timer = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer);
-    std::fprintf(files[file], "[%8.2f] ", timer ? timer->getGameTime() : 0.0);
+    std::fprintf(out, "[%8.2f] ", timer ? timer->getGameTime() : 0.0);
     va_list args;
     va_start(args, format);
-    std::vfprintf(files[file], format, args);
+    std::vfprintf(out, format, args);
     va_end(args);
-    std::fputc('\n', files[file]);
-    std::fflush(files[file]);
+    std::fputc('\n', out);
+    std::fflush(out);
+    if (std::ftell(out) > kLogBytes)
+    {
+        std::fputs("==== this file is full\n", out);
+        std::fclose(out);
+        out = 0;
+    }
 }
 
 bool sayDue(unsigned int key, double period)

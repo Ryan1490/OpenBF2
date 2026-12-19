@@ -71,6 +71,7 @@ namespace obf2diag { bool wantsBehaviour() noexcept; void observeBehaviour(int p
 #include <cstdio>   // [CHOSEN] AIX diagnostics
 #include "../AIBotActionPlan/BAPStatement.h"
 #include "../Brain/BrainObserver.h"   // [CHOSEN, not recovered]
+#include "../Brain/BrainSettings.h"   // [CHOSEN, not recovered]
 #include "../Brain/SoldierBrain.h"   // [CHOSEN, not recovered]
 #include <map>      // [CHOSEN] AIX diagnostics
 #include <string>
@@ -595,6 +596,8 @@ void BotMain::planExecution(const double& slice)
         collision->removeBotProjectile(m_botId);
     }
 
+    brainThinks();                          // [CHOSEN, not recovered] docs/bot-brain.md
+    brain::observeWay(this);
     Information* const equipment = informationManager->getInformation(getCurrentEquipment());
     bool invalid;
     bool havePlan = false;
@@ -982,7 +985,7 @@ int BotMain::decisionMaking(const double& slice)
         return 0;
     }
 
-    brain::observe(this);                                       // [CHOSEN] measurement, off by default
+    brain::observe(this, m_behaviours, mu8NBehaviours);         // [CHOSEN] measurement, off by default
     const int lastBehaviour = m_memory->m_int0;
 #ifdef OPENBF2_BOT_MONITOR
     if (m_player && ::obf2diag::wantsBehaviour()) ::obf2diag::observeBehaviour(m_player->getId(),lastBehaviour);
@@ -1187,6 +1190,7 @@ int BotMain::decisionMaking(const double& slice)
             m_sensingAgent->setOverride(false);
             resetAllControls(true, true, true);
             m_activePlan = byGadget ? gadget::build(this) : brain::build(this);
+            m_planOf = -1;
         }
         m_planInvalid = m_activePlan == 0;
         m_hasDefaultPlan = false;
@@ -1209,12 +1213,24 @@ int BotMain::decisionMaking(const double& slice)
             merger->updateActiveUrgency(this);
         chosen = static_cast<BotBehaviour*>(merger->getChosenGenerator());
     }
+    runBehaviour(chosen, lastBehaviour);
+    for (std::list<int>::iterator it = refreshed.begin(); it != refreshed.end(); ++it)
+    {
+        std::list<unsigned short>& queue = m_behaviourQueues[m_behaviours[*it]->getQueueGroup()];
+        queue.insert(queue.end(), static_cast<unsigned short>(*it));
+    }
+    return count;
+}
+
+// The end of decisionMaking, in a function of its own for the brain.
+void BotMain::runBehaviour(BotBehaviour* chosen, int lastBehaviour)
+{
     // Shipped defect: the selected behaviour is used without a null check.
     m_memory->m_int0 = chosen->getIndex();
 #ifdef OPENBF2_BOT_MONITOR
     if (m_player && ::obf2diag::wantsBehaviour()) ::obf2diag::observeBehaviour(m_player->getId(),m_memory->m_int0);
 #endif
-    m_memory->m_double16 = timer->getGameTime();
+    m_memory->m_double16 = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     if (m_activePlan)
     {
         if (!m_planInvalid)
@@ -1253,12 +1269,50 @@ int BotMain::decisionMaking(const double& slice)
         m_hasDefaultPlan = false;
         plan->mpOwner = this;
     }
-    for (std::list<int>::iterator it = refreshed.begin(); it != refreshed.end(); ++it)
+    m_planOf = plan ? static_cast<int>(chosen->getIndex()) : -1;
+}
+
+// [CHOSEN, not recovered] docs/bot-brain.md
+void BotMain::brainThinks()
+{
+    const bool ours = brain::controls(this);
+    getBotNavigation()->setSearchSpan(ours ? static_cast<int>(brain::tuning().Pace_span) : 2);
+    if (m_deactivated || m_checkVehicle || m_vehicleChanged || !ours || brain::isLent(this))
+        return;
+    int named = -1;
+    const brain::Verdict verdict = brain::decide(this, m_planInvalid ? 0 : m_activePlan, m_behaviours, mu8NBehaviours, named);
+    if (verdict == brain::VerdictNew)
     {
-        std::list<unsigned short>& queue = m_behaviourQueues[m_behaviours[*it]->getQueueGroup()];
-        queue.insert(queue.end(), static_cast<unsigned short>(*it));
+        if (m_activePlan)
+        {
+            m_activePlan->mpOwner = this;
+            delete m_activePlan;
+            m_activePlan = 0;
+        }
+        m_sensingAgent->setOverride(false);
+        resetAllControls(true, true, true);
+        m_activePlan = brain::build(this);
+        m_planInvalid = m_activePlan == 0;
+        m_hasDefaultPlan = false;
+        m_planOf = -1;
+        if (m_activePlan)
+            m_activePlan->mpOwner = this;
     }
-    return count;
+    else if (verdict == brain::VerdictBehaviour
+             && (m_planOf != named || !m_activePlan || m_planInvalid || m_planAt != brain::aimedAt(this)))
+    {
+        m_planAt = brain::aimedAt(this);
+        m_behaviours[named]->updateActiveUrgency(this);
+        runBehaviour(m_behaviours[named], m_memory->m_int0);
+        if (!m_activePlan)
+            brain::refused(this, named);
+    }
+    const double time = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
+    if (brain::tuning().Pace_corners > 0.0f && (time >= m_cornersAt || time < m_cornersAt - 1.0))
+    {
+        m_cornersAt = time + 0.15;
+        getBotNavigation()->cutCorners(brain::tuning().Pace_corners);
+    }
 }
 
 // ELF 0x18C850: decays below 0.01 to zero, else by 0.8; the accumulated delta enters at 0.2.

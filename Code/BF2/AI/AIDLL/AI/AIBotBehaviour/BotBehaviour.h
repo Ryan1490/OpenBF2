@@ -51,6 +51,8 @@ public:
     PlanGenerator* getPattern() const { return m_pattern; }
     // [INFERRED] inline reader of +0x20 for BotMemory::modifyBehaviourUrgency (ELF 0x18F2F8 reads it inline).
     UrgeCurve* getUrgeCurve() const { return m_urgeCurve; }
+    // [CHOSEN, not recovered] docs/bot-brain.md: the object it is about (a vehicle to board), or none.
+    unsigned int targetOf(unsigned int bot) const { return m_targets ? m_targets[bot] : 0xFFFFFFFFu; }
 
 protected:
     // BotBehaviour(float*, UrgeCurve*, int count) 0x225250: +8 = +0xC = 0, the three arrays of

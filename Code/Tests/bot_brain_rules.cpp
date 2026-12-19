@@ -66,6 +66,8 @@ static void shells()
     CHECK(diveTime(5.0f, 8.0f, 30.0f, 5.0f) > diveTime(25.0f, 8.0f, 30.0f, 5.0f));
     CHECK(diveTime(25.0f, 8.0f, 30.0f, 5.0f) > 2.0f && diveTime(0.0f, 8.0f, 30.0f, 5.0f) <= 5.01f);
     CHECK(diveTime(35.0f, 20.0f, 30.0f, 5.0f) > 0.0f);                  // a big shell reaches further
+    CHECK(throwsDown(8.0f, 6.0f, false) && !throwsDown(20.0f, 8.0f, false) && throwsDown(20.0f, 8.0f, true));
+    CHECK(throwsDown(22.0f, 20.0f, false));
 }
 
 static void postures()
@@ -77,33 +79,86 @@ static void postures()
     CHECK(posture(in, rules) == Crouching);
     in.moving = true;
     in.toGo = 60.0f;
-    CHECK(posture(in, rules) == Standing && sprints(in, rules, Standing));
-    in.threat = 60.0f;                                                  // in the open under threat: run
-    in.toGo = 20.0f;
-    CHECK(posture(in, rules) == Standing && sprints(in, rules, Standing));
-    in.hiddenCrouched = true;                                           // behind a low wall: bent
-    CHECK(posture(in, rules) == Crouching && !sprints(in, rules, Crouching));
-    in.hiddenCrouched = false;
-    in.pressure = 0.8f;
-    in.toGo = 5.0f;
-    in.hiddenProne = true;                                              // the last metres under fire: crawl
-    CHECK(posture(in, rules) == Prone);
-    in.threat = 10.0f;                                                  // too close to crawl
+    CHECK(posture(in, rules) == Standing);
+    in.threat = 60.0f;                                                  // in the open under threat: upright, he runs
+    in.toGo = 8.0f;
+    in.pressure = 0.9f;
+    CHECK(posture(in, rules) == Standing);
+    in.hiddenCrouched = true;                                           // the last metres behind a low wall: bent
+    CHECK(posture(in, rules) == Crouching);
+    in.toGo = 30.0f;                                                    // a long way behind it: he runs all the same
     CHECK(posture(in, rules) == Standing);
     in.moving = false;
     in.threat = 80.0f;
     in.hiding = true;
-    in.hiddenCrouched = true;
+    in.hiddenProne = true;
     in.pressure = 0.3f;
     CHECK(posture(in, rules) == Crouching);
     in.pressure = 0.95f;
     CHECK(posture(in, rules) == Prone);
-    in.hiding = false;
-    in.hiddenCrouched = false;
+    in.armour = true;                                                   // nobody lies down before a tank
+    CHECK(posture(in, rules) == Crouching);
+    in.armour = in.hiding = in.hiddenCrouched = in.hiddenProne = false;
     in.pressure = 0.5f;
-    CHECK(posture(in, rules) == Prone);                                 // nothing to hide behind
+    CHECK(posture(in, rules) == Prone);                                 // nothing to hide behind, far away
+    in.armour = true;
+    CHECK(posture(in, rules) == Crouching);
+    in.armour = false;
     in.threat = 20.0f;
     CHECK(posture(in, rules) == Crouching);
+
+    CHECK(firingPosture(12.0f, false, false, false, 3.0f, rules) == Standing);
+    CHECK(firingPosture(12.0f, true, false, false, 3.0f, rules) == Crouching);
+    CHECK(firingPosture(50.0f, false, false, false, 3.0f, rules) == Crouching);
+    CHECK(firingPosture(50.0f, false, true, false, 3.0f, rules) == Prone);          // a machine gun lies down sooner
+    CHECK(firingPosture(90.0f, false, false, false, 3.0f, rules) == Prone);
+    CHECK(firingPosture(90.0f, false, false, true, 3.0f, rules) == Crouching);      // not before a tank
+    CHECK(firingPosture(90.0f, false, false, false, 0.2f, rules) == Crouching);     // not while he still runs
+}
+
+static void pace()
+{
+    const PaceRules rules;
+    CHECK(hurries(20.0f, 1.0f, false, false, rules) && !hurries(4.0f, 1.0f, false, false, rules));
+    CHECK(hurries(4.0f, 1.0f, true, false, rules) && !hurries(2.0f, 1.0f, true, true, rules));
+    CHECK(hurries(20.0f, 0.5f, true, false, rules) && !hurries(20.0f, 0.5f, false, false, rules));      // no hopping
+    CHECK(!hurries(20.0f, 0.2f, true, false, rules) && hurries(20.0f, 0.2f, true, true, rules));        // his last breath
+    CHECK(!hurries(20.0f, 0.0f, true, true, rules));
+}
+
+static void eyes()
+{
+    CHECK(close(wrapped(3.5f * kPi), -0.5f * kPi) && close(wrapped(-3.5f * kPi), 0.5f * kPi));
+    CHECK(close(turnedTo(0.0f, 2.0f, 0.7f), 0.7f) && close(turnedTo(0.0f, -2.0f, 0.7f), -0.7f));
+    CHECK(close(turnedTo(1.0f, 1.2f, 0.7f), 1.2f) && close(turnedTo(3.0f, -3.0f, 0.7f), 2.0f * kPi - 3.0f));
+    int aside = 0, left = 0;
+    for (int i = 0; i < 4000; ++i)
+    {
+        const float angle = glance(7, i * 0.1, 3.5f, 0.7f, 0.7f);
+        CHECK(std::fabs(angle) <= 0.71f);
+        aside += angle != 0.0f ? 1 : 0;
+        left += angle < 0.0f ? 1 : 0;
+        CHECK(std::fabs(sweep(7, i * 0.1, 2.0f, 0.9f)) <= 0.9f);
+    }
+    CHECK(aside > 4000 * 0.15f && aside < 4000 * 0.25f);                // one fifth of the time, to both sides
+    CHECK(left > aside * 0.25f && left < aside * 0.75f);
+    CHECK(glance(7, 0.0, 3.5f, 0.0f, 0.7f) == 0.0f);
+}
+
+static void cover()
+{
+    const float all[] = {1.0f, 1.0f, 1.0f}, first[] = {1.0f, 0.0f, 0.0f}, last[] = {0.0f, 0.0f, 1.0f};
+    CHECK(coverFrom(all, 3) == 1.0f && coverFrom(all, 0) == 1.0f);
+    CHECK(coverFrom(first, 3) > 0.5f && coverFrom(last, 3) < 0.2f);     // the most pressing counts most
+    Spot spot;
+    spot.way = 8.0f; spot.advance = 12.0f; spot.wanted = 15.0f; spot.view = spot.solid = true;
+    Spot hidden = spot, partly = spot, open = spot;
+    hidden.hidesCrouched = hidden.hidesProne = true;
+    partly.cover = coverFrom(first, 3);
+    open.cover = 0.0f;
+    CHECK(spotScore(hidden, PurposeBound) > spotScore(partly, PurposeBound));
+    CHECK(spotScore(partly, PurposeBound) > 1.5f * spotScore(open, PurposeBound) && spotScore(open, PurposeBound) > 0.0f);
+    CHECK(spotScore(partly, PurposeRefuge) > 0.0f && spotScore(open, PurposeRefuge) == 0.0f);
 }
 
 static void spots()
@@ -123,6 +178,10 @@ static void spots()
     far.way = 60.0f;                                                    // a long way round
     CHECK(spotScore(far, PurposeBound) < spotScore(good, PurposeBound));
     CHECK(spotScore(open, PurposeRefuge) == 0.0f);
+    Spot behind = good;
+    behind.turn = 1.0f;                     // he would have to turn round for it
+    CHECK(spotScore(behind, PurposeBound) < spotScore(good, PurposeBound));
+    CHECK(spotScore(behind, PurposeRefuge) < spotScore(good, PurposeRefuge) && spotScore(behind, PurposeRefuge) > 0.0f);
     Spot taken = good;
     taken.mate = 1.0f;
     CHECK(spotScore(taken, PurposeHold) == 0.0f);
@@ -247,6 +306,16 @@ static void vehicles()
     CHECK(!fuel.used && fuel.metres > 1e6f);
 }
 
+static void boarding()
+{
+    CHECK(mayBoard(60.0f, 0.0f, -1.0f, 1000.0f, false));
+    CHECK(!mayBoard(60.0f, 0.5f, -1.0f, 1000.0f, false) && mayBoard(60.0f, 0.5f, -1.0f, 1000.0f, true));
+    CHECK(!mayBoard(60.0f, 0.0f, 30.0f, 1000.0f, false) && mayBoard(60.0f, 0.0f, 30.0f, 1000.0f, true));
+    CHECK(!mayBoard(60.0f, 0.0f, -1.0f, 40.0f, false) && mayBoard(60.0f, 0.0f, -1.0f, 40.0f, true));
+    CHECK(!mayBoard(60.0f, 0.0f, 10.0f, 1000.0f, true) && mayBoard(8.0f, 0.0f, 10.0f, 5.0f, false));
+    CHECK(!mayBoard(8.0f, 0.7f, -1.0f, 1000.0f, true));
+}
+
 int main()
 {
     scores();
@@ -254,13 +323,17 @@ int main()
     pressure();
     shells();
     postures();
+    pace();
+    eyes();
     spots();
+    cover();
     squad();
     openGround();
     levels();
     noticing();
     weapons();
     vehicles();
+    boarding();
     std::printf("bot_brain_rules: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }
