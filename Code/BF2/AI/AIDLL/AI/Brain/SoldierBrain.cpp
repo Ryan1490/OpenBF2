@@ -484,7 +484,11 @@ bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const Sq
     else if (open && task.kind != TaskBound && feet.settle(at, centre))
         goTo(mind, own, task.id, centre, "the middle, no cover found", time);
     else
+    {
+        if (open)                           // come down by parachute on a roof, say
+            bot->getBotNavigation()->noWayOut();
         stay(mind, own, task.id, "no cover found", time);
+    }
     if (t.Log_every > 0.0f)
         say(LogBot, "bot %u: %s: %s", query.bot, taskName(task.kind), mind.placeWhy);
     return true;

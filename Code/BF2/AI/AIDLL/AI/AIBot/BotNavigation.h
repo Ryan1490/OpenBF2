@@ -88,6 +88,7 @@ public:
     // Fallen onto a ledge or into a pool that nothing leads out of, for a while already. BotManager has him start again, as
     // the shipped one does with who is stuck.
     bool isTrapped();
+    void noWayOut();                            // nothing he should go to can be walked to from here, nobody asks for a way
 
     bool stillOnPath();
     bool hasIllegalPath();

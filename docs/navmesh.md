@@ -127,8 +127,8 @@ that kind. `Legacy` searches as it always did.
 - **Others**: he sees them in time and keeps to the side he has room on, both to their right when they meet face to face.
   A crowd on some stairs is not remembered as a trap.
 - **Traps**: a ledge half way down a cliff, a roof he came down on by parachute, a pool between rocks. Where neither a flag
-  nor a spawn point lies on the same coast, no step down leads to one of theirs and no way has been found, he starts again
-  after 20 s, as the shipped `BotManager` has those start again who are stuck.
+  nor a spawn point lies on the same coast, no step down leads to one of theirs and no way leads to where he should go, he
+  starts again after 20 s, as the shipped `BotManager` has those start again who are stuck.
 
 ## Commands
 
