@@ -52,10 +52,30 @@ bool isOnFoot(Information* info)
            && info->getPhysical()->getHealth() > 0.0f && info->getSoldierPose() != SPSwimming;
 }
 
+bool swims(Information* info)
+{
+    return info && info->isOfType(ITSoldier) && info->getPhysical() && !info->getPhysical()->getManDown()
+           && info->getPhysical()->getHealth() > 0.0f && info->getSoldierPose() == SPSwimming;
+}
+
+bool isWet(const Vec3& at, float deep)
+{
+    const IAITerrain* const terrain = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+    const float level = terrain->getWaterLevel(at.x, at.z);
+    // Where nobody can stand the mesh lies on the surface. getTerrainAltitude would be the water there, not the ground.
+    return level > at.y + deep || (level > at.y - 0.2f && level > terrain->getHeight(at.x, at.z) + deep);
+}
+
+bool isLand(const Vec3& at)
+{
+    const IAITerrain* const terrain = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+    return terrain->getHeight(at.x, at.z) > terrain->getWaterLevel(at.x, at.z) - kWades;
+}
+
 bool isFree(BotMain* bot, Information* own)
 {
     IAIPlayer* const player = bot->getPlayer();
-    return isOnFoot(own) && own->getArmament() && own->getMobile() && own->getControlInfo() && own->getUnit() && player
+    return (isOnFoot(own) || swims(own)) && own->getArmament() && own->getMobile() && own->getControlInfo() && own->getUnit() && player
            && !bot->isDead() && !bot->getManDown() && !bot->isJustSpawned()
            && !player->isClimbingLadder() && !player->isParachuting();
 }

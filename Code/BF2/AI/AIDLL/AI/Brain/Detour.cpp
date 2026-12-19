@@ -49,6 +49,12 @@ const float kSpring = 0.8f;
 IAIObjectEnvironment* engine() { return static_cast<IAIObjectEnvironment*>(CommonSingletonServer::m_iaiObjectEnvironment); }
 const IAITerrain* terrain() { return static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain); }
 
+// What carries him there: the ground, or the water that he swims in, with his feet a metre under it.
+float carries(const Vec3& at)
+{
+    return std::max(terrain()->getHeight(at.x, at.z), terrain()->getWaterLevel(at.x, at.z) - 1.0f);
+}
+
 bool drivesOff(IAIObject* object)
 {
     IAIObjectMobile* const mobile = object ? object->getMobile() : 0;
@@ -117,6 +123,8 @@ public:
     }
 
     void leaps() { m_drop = kLeap; }
+    void crawls() { m_crawls = true; m_rise = kStep; }          // flat where he cannot stand; nobody jumps from there
+    void floats() { m_swim = 1.0f; }        // he is in the water already
     bool meets(const Vec3& from, const Vec3& by, BodyHit& hit, float margin = 0.0f) const
     {
         return engine()->bodyMeets(m_self, from, by, margin, m_ground, hit);
@@ -143,10 +151,10 @@ public:
 
     virtual bool stands(Vec3& at, float from, float& cost)
     {
-        const Vec3 over = {at.x, from + kHop, at.z};
+        const Vec3 over = {at.x, from + m_rise, at.z};
         const float afloat = terrain()->getWaterLevel(at.x, at.z) - 1.0f;       // where his feet are when he swims
         BodyFloor floor;
-        const bool grounded = rests(over, kHop + m_drop, floor);
+        const bool grounded = rests(over, m_rise + m_drop, floor);
         if (!grounded && (afloat < from - m_drop || terrain()->getHeight(at.x, at.z) > afloat))
             return false;                   // on nothing, or inside a bank: the water goes on under it
         const bool swims = !grounded || floor.height < afloat;
@@ -154,8 +162,10 @@ public:
             return false;                   // on stairs, against the edge of the floor beside them
         at.y = swims ? std::min(afloat, from + kHop) : floor.height;
         m_slides = !swims && floor.up < 0.95f && floor.grip < m_ground.grip;
-        // He swims, or jumps down, when there is no other way.
-        cost = !swims && at.y < from - kDrop ? 30.0f : swims || at.y < from - 1.0f ? 8.0f : 1.0f;
+        // He goes into the water, or jumps down, when there is no other way. There with his feet on a steep bank he makes
+        // 0.5 m/s, and 1.8 as soon as he swims (measured).
+        cost = swims ? isEarth(at, 0.25f) && gradeAt(at) > 1.0f ? 6.0f : m_swim : at.y < from - kDrop ? 30.0f
+               : at.y < from - 1.0f ? 8.0f : 1.0f;
         return true;
     }
     virtual bool passes(const Vec3& from, const Vec3& to, float& cost)
@@ -166,18 +176,31 @@ public:
             cost = std::max(cost, 8.0f);
         const float rise = to.y - from.y, run = flat(from, to);
         const bool starts = flat(from, m_start) < 0.01f;        // on a slope his feet are a little above the middle of it
-        if (rise > -0.1f * run && isEarth(from, starts ? 0.35f : 0.1f) && isEarth(to, 0.1f))
+        if (rise > 0.05f && isWet(from, 0.8f) && isEarth(to, 0.1f) && !getsOut(from, to))
+            return false;
+        if (isEarth(from, starts ? 0.35f : 0.1f) && isEarth(to, 0.1f))
         {
             const float grade = std::max(gradeAt(between(from, to, 0.5f)), gradeAt(to)), most = tuning().Detour_steepest;
-            if (grade > (rise > 0.1f * run ? most : most + 0.2f))
-                return false;
-            cost = grade > most ? std::max(cost, 3.0f) : cost;  // along it, and slipping
+            if (grade > (rise > 0.1f * run ? most : most + 0.2f) && rise > -0.7f * grade * run)
+                return false;               // aslant down it he ends straight below
+            if (grade > most && rise > -0.1f * run)
+                cost = std::max(cost, 3.0f);        // along it, and slipping
         }
         const Vec3 by = {to.x - from.x, rise < -1.0f ? 0.0f : rise, to.z - from.z};
         BodyHit hit, other;
         // He may lean on something where he stands.
         if (!meets(from, by, hit, m_margin) || drivesOff(hit.object) || (starts && !meets(from, by, hit, -0.03f)))
             return rise <= kClimb * std::max(run, kPace) && (!m_slides || rise < 0.3f * run || isEarth(to, 0.1f));     // a roof, a smooth ramp
+        if (isWet(from, 0.9f))
+            return false;                   // nobody jumps while he swims
+        if (m_crawls)
+        {
+            cost = std::max(cost, hit.moves ? 12.0f : 4.0f);    // slow, and nobody likes it under a tank
+            m_ground.flat = true;
+            const bool free = !meets(from, by, other) || (starts && !meets(from, by, other, -0.03f));
+            m_ground.flat = false;
+            return free && rise < 0.6f * run;
+        }
         if (rise <= kStep && !meets(above(from, kStep), by, other) && walksUp(from, to, hit))
         {
             cost = std::max(cost, 2.0f);
@@ -211,6 +234,17 @@ public:
         return leads(from, corner, 1.0f) && std::fabs(m_end.y - corner.y) < 0.5f;
     }
 
+    // Out of the water: nowhere too steep from where his feet touch the bank.
+    static bool getsOut(const Vec3& from, const Vec3& to)
+    {
+        for (int i = 1; i <= 4; ++i)
+        {
+            const Vec3 at = between(from, to, 0.25f * i);
+            if (terrain()->getHeight(at.x, at.z) > from.y - 0.05f && gradeAt(at) > tuning().Detour_steepest)
+                return false;
+        }
+        return true;
+    }
     static bool isEarth(const Vec3& at, float within)
     {
         return std::fabs(terrain()->getHeight(at.x, at.z) - at.y) < within;
@@ -236,8 +270,10 @@ public:
 
 private:
     IAIObject* m_self;
+    float m_swim = 8.0f;
     Vec3 m_start, m_end = {0.0f, 0.0f, 0.0f};       // where he stands, and where leads() has brought him
-    float m_margin, m_drop;
+    float m_margin, m_drop, m_rise = kHop;
+    bool m_crawls = false;
     bool m_slides = false;                  // off the place asked about last
     const Bars* m_bars;
     const Traps* m_traps;
@@ -275,7 +311,7 @@ struct Legs
     double flatAt = -1000.0;                // when he last lay
     Obstacle met;
     std::unique_ptr<WaySearch> search;
-    int effort = 0;                         // 1: he looks again, further around; 2: and down from where he is
+    int effort = 0;                         // 1: he looks again, further around; 2: and down from where he is; 3: crawling
     bool blind = false;                     // he knows no path there: he makes for the place itself
     double began = 0.0;
     int questions = 0;
@@ -284,6 +320,8 @@ struct Legs
     Vec3 legFrom = {0.0f, 0.0f, 0.0f};      // where the leg to its next corner begins
     float room = 0.0f, nearest = 1000.0f;   // it keeps that far off things; how close he has come to that corner
     double cornerLook = 0.0;
+    bool low = false, lies = false;         // there are places on it where he cannot stand; here is one
+    double lowLook = 0.0, lieSince = 0.0;
     Bars held = Bars(0.4f, 30.0), bars = Bars(0.4f, 30.0);      // where he stood when it did, and what he keeps off now
     Trail trail;
     bool back = false;                      // he goes back the way he came
@@ -292,8 +330,10 @@ struct Legs
     double shutAt = 0.0;
     int wanted = -1;                        // the pose his way asks for
     double wantedUntil = -1000.0;
-    Vec3 rest = {0.0f, 0.0f, 0.0f};         // where he has been since `restAt`
-    double restAt = 0.0, restLook = 0.0;
+    Rest rest;
+    double restLook = 0.0, floorLook = 0.0;
+    double groundAt = 0.0;                  // when he last stood on something, or swam
+    float patience = 0.0f;                  // seconds for 0.4 m, where he is slow
     bool wedged = false;                    // he lies there to get free
     bool walked = true;                     // his feet went, the last time: not while he stands to shoot
     Vec3 pit = {0.0f, 0.0f, 0.0f};          // where he has been since `pitSince`, for all he tried
@@ -327,7 +367,8 @@ struct Legs
     {
         way = corners;
         room = margin;
-        cornerLook = 0.0;
+        cornerLook = lowLook = 0.0;
+        low = lies = false;
         head(0, at);
     }
     void head(std::size_t corner, const Vec3& at)
@@ -336,6 +377,7 @@ struct Legs
         legFrom = at;
         nearest = 1000.0f;
     }
+    bool crawls() const { return lies && !way.empty(); }
     void want(SoldierPose which, double until)
     {
         wanted = which;
@@ -427,9 +469,7 @@ void getDown(Bot* bot, Legs& legs, const Vec3& at, double time, const std::strin
     ++detourStats().hung;
     say(LogBot, "bot %u: %s at %.1f/%.1f/%.1f, down to get free", bot->getBotId(), why.c_str(), at.x, at.y, at.z);
     legs.wedged = true;
-    legs.rest = at;
-    legs.restAt = time;
-    legs.restLook = time + 4.0;
+    legs.restLook = time + 5.5;             // and if that does not help, once more: up he has pushed every way in between
     legs.want(SPLying, time + 3.0);
 }
 
@@ -468,8 +508,12 @@ void lookFor(BotMain* bot, Information* own, Legs& legs, const Vec3& at, const V
         float height;                       // the path runs a little over or under the ground
         if (ground.rests(above(goal, 1.0f), 3.0f, height))
             goal.y = height;
+        const bool deep = isWet(goal, 1.0f);
+        if (deep)
+            goal.y = carries(goal);
         // Not before what he met, nor on top of it.
-        if (last || (flat(goal, at) > 1.3f && (Footing::isEarth(goal, 0.1f) || std::fabs(goal.y - goals[i].y) < 0.5f)))
+        if (last || (flat(goal, at) > 1.3f
+                     && (deep || Footing::isEarth(goal, 0.1f) || std::fabs(goal.y - goals[i].y) < 0.5f)))
             useful.push_back(goal);
     }
     legs.search.reset(new WaySearch());
@@ -524,6 +568,10 @@ void think(BotMain* bot, Information* own, Legs& legs, const Vec3& at, const Vec
     Footing ground(own->getAIObject(), at, radius, margin, &legs.bars, &trapsOf(bot->getSide()));
     if (legs.effort == 2)
         ground.leaps();
+    else if (legs.effort == 3)
+        ground.crawls();
+    if (legs.pose == SPSwimming || isWet(at, 0.8f))
+        ground.floats();
     const SearchState state = legs.search->run(ground, most);
     left -= most;
     legs.questions += most;
@@ -535,6 +583,7 @@ void think(BotMain* bot, Information* own, Legs& legs, const Vec3& at, const Vec
     {
         ++detourStats().found;
         legs.take(way, margin, at);
+        legs.low = legs.effort == 3;
         // He has walked on meanwhile.
         for (std::size_t i = std::min<std::size_t>(way.size() - 1, 2); i > 0 && !legs.step; --i)
             if (ground.reaches(at, way[i]))
@@ -547,7 +596,8 @@ void think(BotMain* bot, Information* own, Legs& legs, const Vec3& at, const Vec
         if (!legs.back)
             say(LogBot, "bot %u: %s in his way at %.1f/%.1f: round it, %.0f m, %d corners (%.2f s, %d questions%s)",
                 bot->getBotId(), legs.met.text().c_str(), at.x, at.z, metres, static_cast<int>(legs.way.size() - legs.step),
-                time - legs.began, legs.questions, legs.effort == 2 ? ", with a leap down" : legs.effort ? ", far around" : "");
+                time - legs.began, legs.questions,
+                legs.effort == 3 ? ", flat on the ground" : legs.effort == 2 ? ", with a leap down" : legs.effort ? ", far around" : "");
         legs.search.reset();
         return;
     }
@@ -560,9 +610,9 @@ void think(BotMain* bot, Information* own, Legs& legs, const Vec3& at, const Vec
         return;
     }
     const bool pinned = legs.search->places() < 2;
-    if (legs.effort < 2 && !legs.blind)
+    if (legs.effort < 3 && (!legs.blind || pinned))
     {
-        ++legs.effort;
+        legs.effort = legs.blind ? 3 : legs.effort + 1;
         lookFor(bot, own, legs, at, next, time);
         return;
     }
@@ -595,6 +645,8 @@ bool meets(BotMain* bot, Information* own, Legs& legs, const Vec3& at, const Vec
     const Vec3 ahead = between(at, next, metres / away);
     const Vec3 by = {ahead.x - at.x, std::max(-metres, std::min(ahead.y - at.y, metres)), ahead.z - at.z};
     Footing ground(own->getAIObject(), between(at, ahead, 0.5f), metres * 0.5f + 1.0f);
+    if (legs.pose == SPSwimming)
+        ground.floats();
     BodyHit hit;
     if (ground.meets(at, by, hit))
     {
@@ -625,16 +677,23 @@ bool meets(BotMain* bot, Information* own, Legs& legs, const Vec3& at, const Vec
     // Stairs and ramps look like walls from afar, what is low he jumps over, and no slope meets the body.
     if (met.kind == HinderScenery && !ground.leads(at, between(at, next, std::min(1.0f, (met.metres + 0.6f) / away)), 6.0f))
         return true;
+    const bool afloat = legs.pose == SPSwimming;
+    const float most = own->getPhysical()->isInWater() ? 0.4f : 1.0f;
     float climbs = 0.0f, foot = 0.0f;       // metres up where it is too steep, and how far that is
+    float slips = 0.0f;                     // metres along a bank that he would slide down
     for (float on = 0.0f; on + kPace <= metres; on += kPace)
     {
         const Vec3 a = between(at, next, on / away), b = between(at, next, (on + kPace) / away);
-        const float rise = terrain()->getHeight(b.x, b.z) - terrain()->getHeight(a.x, a.z);
-        const bool steep = rise > 0.1f * kPace && gradeAt(between(a, b, 0.5f)) > tuning().Detour_steepest;
-        foot = !steep || climbs > 0.0f ? foot : on;
+        const float rise = afloat ? carries(b) - carries(a) : terrain()->getHeight(b.x, b.z) - terrain()->getHeight(a.x, a.z);
+        const float grade = gradeAt(between(a, b, 0.5f));
+        const bool steep = rise > 0.1f * kPace && grade > tuning().Detour_steepest;
+        const bool slides = !steep && rise > -0.7f * grade * kPace && grade > tuning().Detour_steepest + 0.2f
+                            && terrain()->getHeight(b.x, b.z) > carries(b) - 0.05f;
+        foot = !(steep || slides) || climbs + slips > 0.0f ? foot : on;
         climbs = steep ? climbs + rise : 0.0f;
-        if (climbs < 1.0f || ground.leads(at, b, 6.0f))
-            continue;                       // less than that his run takes him up
+        slips = slides ? slips + kPace : 0.0f;
+        if ((climbs < most && slips < 0.9f) || ground.leads(at, b, 6.0f))
+            continue;                       // less than that his run takes him up; nobody runs in the water
         met = Obstacle();
         met.kind = HinderSlope;
         met.metres = foot;
@@ -750,32 +809,45 @@ void judge(BotMain* bot, Information* own, Legs& legs, const Vec3& at, double ti
     legs.way.clear();
 }
 
-// The edge of a floor or a bonnet between his spheres: his feet find no ground, or something presses on him from above.
-// No path starts there either.
+// The edge of a floor or a bonnet between his spheres: his feet find no ground, or something presses on him from above,
+// and whatever he moves to the collision takes back. No path starts there either. Or it is something else, and no key
+// stirs him.
 void freeBody(Bot* bot, Information* own, Legs& legs, double time)
 {
     const Vec3 at = standsAt(own);
-    if (flat(at, legs.rest) > (legs.wedged ? 0.6f : 0.15f) || std::fabs(at.y - legs.rest.y) > 0.3f || time < legs.restAt)
+    if (time > legs.floorLook && time > legs.restLook && (legs.pose == SPStanding || legs.pose == SPCrouching))
     {
-        legs.rest = at;
-        legs.restAt = time;
-        if (legs.wedged)
+        legs.floorLook = time + 0.4;
+        const Footing ground(own->getAIObject(), at, 1.0f);
+        float height;
+        if (ground.rests(above(at, kHop), kHop - 0.15f, height) && height > at.y + 0.15f)
+        {
+            getDown(bot, legs, at, time, "stands in a floor");  // as after a spawn next to his leader by a porch
+            return;
+        }
+    }
+    if (legs.rest.stirs(at, time, legs.walked, legs.wedged ? 0.6f : 0.15f))
+    {
+        if (legs.wedged && !legs.crawls())
             legs.wantedUntil = time;
         legs.wedged = false;
         return;
     }
     const int pose = own->getSoldierPose();
-    if (legs.wedged || time - legs.restAt < 0.7 || time < legs.restLook || pose == SPLying || pose == SPSwimming)
+    if (legs.rest.seconds() < 0.7f || time < legs.restLook || pose == SPLying || pose == SPSwimming)
         return;
+    legs.wedged = false;
     legs.restLook = time + 0.5;
     const Footing ground(own->getAIObject(), at, 1.0f);
     const Vec3 up = {0.0f, 0.1f, 0.0f};
     BodyHit hit;
     float height;
     const bool hangs = !ground.rests(above(at, 0.05f), 0.45f, height);
-    if (!hangs && !(ground.meets(at, up, hit, -0.03f) && hit.normal.y < -0.3f && hit.metres < 0.06f))
-        return;
-    getDown(bot, legs, at, time, hangs ? "hangs on something, his feet on nothing," : std::string("wedged in ") + hit.name);
+    const bool pressed = !hangs && ground.meets(at, up, hit, -0.03f) && hit.normal.y < -0.3f && hit.metres < 0.06f;
+    if (hangs || pressed)
+        getDown(bot, legs, at, time, hangs ? "hangs on something, his feet on nothing," : std::string("wedged in ") + hit.name);
+    else if (legs.rest.pushed() > 1.5f && !onBank(at))      // there he would slide where he cannot get up any more
+        getDown(bot, legs, at, time, "does not stir");
 }
 
 // The next corner of the detour; false when he is through. He leaves none out unless he gets straight to the one behind:
@@ -805,6 +877,9 @@ bool goesOn(BotMain* bot, Information* own, Legs& legs, const Vec3& at, double t
     }
     return false;
 }
+
+// How long he may take for the next step.
+double patienceOf(const Legs& legs) { return std::max(legs.patience, tuning().Detour_stalled); }
 
 void towards(const Vec3& at, const Vec3& to, Vec2& direction)
 {
@@ -842,6 +917,9 @@ bool struggles(BotMain* bot, Information* own, Legs& legs, const Vec3& at, doubl
         legs.pitSince = std::min(time, legs.pitSince + passed);
     if (time - legs.pitSince < tuning().Detour_trapped || legs.pose == SPSwimming || (direction.x == 0.0f && direction.y == 0.0f))
         return false;
+    // Nor as long as a way that he has found gets him on.
+    if (!legs.struggles && !legs.way.empty() && time - legs.since < patienceOf(legs))
+        return false;
     const Vec2 wanted = direction;
     const Footing ground(own->getAIObject(), at, 2.0f);
     if (legs.struggles)
@@ -877,6 +955,46 @@ bool struggles(BotMain* bot, Information* own, Legs& legs, const Vec3& at, doubl
     const Vec3 way = {direction.x, 0.0f, direction.y}, lands = {at.x + way.x * 1.5f, at.y, at.z + way.z * 1.5f};
     if (!legs.key && !(legs.wedged && time < legs.wantedUntil))
         jump(bot, own, legs, at, way, 0.0f, lands, "what holds him", ground, time);
+    return true;
+}
+
+// Flat on the ground as long as the next metres of his way leave no room to stand.
+bool crawls(Information* own, Legs& legs, const Vec3& at, double time, Vec2& direction)
+{
+    if (legs.low && time >= legs.lowLook)
+    {
+        legs.lowLook = time + 0.2;
+        Footing ground(own->getAIObject(), at, 3.0f);
+        const bool lay = legs.lies;
+        Vec3 from = at;
+        float metres = 0.0f;
+        legs.lies = false;
+        for (std::size_t i = legs.step; i < legs.way.size() && metres < 1.5f && !legs.lies; ++i)
+        {
+            legs.lies = !ground.reaches(from, legs.way[i]);
+            metres += flat(from, legs.way[i]);
+            from = legs.way[i];
+        }
+        if (!lay)
+            legs.lieSince = time;
+    }
+    if (legs.pose == SPLying)
+        legs.lieSince = time;
+    if (!legs.lies)
+        return false;
+    legs.want(SPLying, time + 0.5);
+    if (legs.pose != SPLying)
+    {
+        const Vec2 waits = {0.0f, 0.0f};
+        direction = waits;
+        if (time - legs.lieSince > 2.5)     // he cannot even do that
+        {
+            legs.way.clear();
+            legs.lies = false;
+            legs.shut = true;
+            legs.shutAt = time;
+        }
+    }
     return true;
 }
 
@@ -918,13 +1036,13 @@ void walk(BotMain* bot, Information* own, Legs& legs, const Vec3& at, const Vec3
         legs.back = false;
         legs.look = time;
     }
-    const double patience = legs.slow ? std::max(1.6f, tuning().Detour_stalled) : tuning().Detour_stalled;
-    const bool stalled = time - legs.since > patience;
+    const bool stalled = time - legs.since > patienceOf(legs);
     const bool leads = !legs.way.empty() && goesOn(bot, own, legs, at, time);
     if (leads && !stalled)
     {
         towards(at, legs.way[legs.step], direction);
-        hop(bot, own, legs, at, legs.way[legs.step], true, object, time);
+        if (!crawls(own, legs, at, time, direction))
+            hop(bot, own, legs, at, legs.way[legs.step], true, object, time);
         return;
     }
     if (legs.back && !legs.search)
@@ -1000,7 +1118,10 @@ bool steer(Bot* bot, const Vec2& next, const Vec3& goal, unsigned int object, Ve
         legs.soldier = bot->getCurrentEquipment();
     }
     const int pose = own->getSoldierPose();
-    legs.slow = pose == SPLying || own->getPhysical()->isInWater();
+    const bool wades = own->getPhysical()->isInWater();
+    legs.slow = pose == SPLying || wades;
+    // Crawling; up to the chest in water, where he makes 0.6 m/s (measured; 1 at 0.7 m, 2.4 at half a metre).
+    legs.patience = pose == SPLying ? 1.6f : wades && isWet(at, 0.6f) ? 1.0f : 0.0f;
     legs.trail.walk(at, time, !legs.walked ? 0.0f : legs.slow ? 0.4f : 1.0f, legs.judged);
     if (flat(at, goal) < 0.8f)
         legs.trail.rest();
@@ -1027,7 +1148,15 @@ bool steer(Bot* bot, const Vec2& next, const Vec3& goal, unsigned int object, Ve
         to.y = goal.y;
     else if (!path.empty() && flat(path[0], to) < 0.3f)
         to.y = path[0].y;
-    walk(self, own, legs, at, to, object, time, direction);
+    if (legs.judged && time - legs.groundAt > 0.4)
+    {
+        towards(at, to, direction);         // he falls: what there is in his way he sees once he is down
+        legs.begin(goal);
+        legs.from = legs.pit = at;
+        legs.since = legs.pitSince = time;
+    }
+    else
+        walk(self, own, legs, at, to, object, time, direction);
     if (legs.judged)
         giveWay(own, legs, at, time, direction);
     legs.pushed = direction;
@@ -1055,16 +1184,25 @@ int poseForWay(unsigned int bot)
 
 void restLegs(Bot* bot)
 {
+    Information* const own = selfOf(bot);
+    const bool ours = tuning().Detour_active > 0.0f && controls(static_cast<BotMain*>(bot));
     const std::map<unsigned int, Legs>::iterator it = all.find(bot->getBotId());
-    Information* const own = it == all.end() ? 0 : selfOf(bot);
-    if (!own || it->second.soldier != bot->getCurrentEquipment())
+    const bool same = it != all.end() && it->second.soldier == bot->getCurrentEquipment();
+    if (!own || (!same && !ours))
         return;
-    Legs& legs = it->second;
+    Legs& legs = all[bot->getBotId()];
+    if (!same)
+    {
+        legs = Legs();                      // he may come down on something that holds him before he takes a step
+        legs.soldier = bot->getCurrentEquipment();
+    }
     const double time = now();
     // The keys as he left them: by the time he walks they are let go.
     const io::PlayerInput* const keys = bot->getInput();
     legs.walked = std::fabs(keys->inputs[io::PIThrottle]) + std::fabs(keys->inputs[io::PIYaw]) > 0.05f;
-    if (tuning().Detour_active > 0.0f && controls(static_cast<BotMain*>(bot)))
+    if (!own->getPhysical()->isInAir() || own->getPhysical()->isInWater() || own->getMobile()->getSpeed().y > -1.0f)
+        legs.groundAt = time;
+    if (ours)
         freeBody(bot, own, legs, time);
     if (legs.judged)
         return;

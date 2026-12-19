@@ -61,6 +61,7 @@ struct BodyGround
     };
     std::vector<Part> parts;
     float grip = 0.0f;     // the least of a floor that he still walks up
+    bool flat = false;     // he crawls: the lowest of his spheres alone
 };
 
 // [CHOSEN, not recovered] docs/bot-brain.md: what a soldier's feet come to rest on.
@@ -150,7 +151,7 @@ public:
     virtual void damageSeverelyDamagedVehicles() = 0;
     virtual int collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit) = 0;
     // [CHOSEN, not recovered] docs/bot-brain.md, appended after the shipped slots: a soldier whose feet are at `feet`
-    // goes `by`, standing. True when something is in his way, as his own collision tests it, or within `margin` metres
+    // goes `by`, standing or flat. True when something is in his way, as his own collision tests it, or within `margin` metres
     // of it. Other soldiers left out. `ground`: what bodyGround() gathered around there.
     virtual bool bodyMeets(IAIObject* soldier, const Vec3& feet, const Vec3& by, float margin, const BodyGround& ground,
                            BodyHit& first) const = 0;

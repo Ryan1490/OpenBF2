@@ -454,6 +454,21 @@ inline float routeProgress(const std::vector<Vec3>& route, const Vec3& at)
     return best;
 }
 
+// How far along the route one first stands on dry ground from `along` on; < 0 without any within `furthest` metres.
+template <typename Dry>
+float ashore(const std::vector<Vec3>& route, float along, float furthest, const Dry& dry)
+{
+    const float end = std::min(routeLength(route), along + furthest);
+    for (float on = std::min(along, end); !route.empty(); on = std::min(on + 2.0f, end))
+    {
+        if (dry(routeAt(route, on)))
+            return on;
+        if (on >= end)
+            break;
+    }
+    return -1.0f;
+}
+
 } // namespace brain
 } // namespace ai
 } // namespace hfe

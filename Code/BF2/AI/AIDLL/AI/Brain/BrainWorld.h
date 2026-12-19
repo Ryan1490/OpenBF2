@@ -24,6 +24,10 @@ namespace brain {
 double now();
 Information* selfOf(Bot* bot);
 bool isOnFoot(Information* info);           // a soldier, alive, not swimming
+bool swims(Information* info);
+bool isWet(const Vec3& at, float deep);     // one stands deeper than that in water there
+const float kWades = 0.6f;                  // and deeper than that nobody stays
+bool isLand(const Vec3& at);                // the ground there is out of the water, whatever lies on it or over it
 bool isFree(BotMain* bot, Information* own);        // the brain may move him
 SquadCoordinator* squadOf(Bot* bot);
 int squadKey(Bot* bot);                     // the same for all the bots of a squad

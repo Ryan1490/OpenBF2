@@ -110,6 +110,7 @@ struct Mind
     double placeBestAt = 0.0;
     double barrageAt = -1000.0;             // when shells last kept him from going on
     std::vector<Refused> refusedPlaces;     // those he found no way to
+    bool wasHeld = false;                   // his legs asked for a posture of their own
 
     bool walks = false;                     // the legs go to `to`, whatever the hands do
     Vec3 to = {0.0f, 0.0f, 0.0f};
@@ -344,6 +345,53 @@ CoverQuery askFor(BotMain* bot, Information* own, const Mind& mind, float radius
     return query;
 }
 
+bool isRefused(const Mind& mind, int side, const Vec3& at)
+{
+    for (std::size_t i = 0; i < mind.refusedPlaces.size(); ++i)
+        if (now() < mind.refusedPlaces[i].until && flat(mind.refusedPlaces[i].at, at) < 2.5f)
+            return true;
+    return isForsaken(side, at);
+}
+
+void refuse(Mind& mind, double time)
+{
+    while (!mind.refusedPlaces.empty() && mind.refusedPlaces.front().until < time)
+        mind.refusedPlaces.erase(mind.refusedPlaces.begin());
+    const Refused refused = {mind.place.at, time + 30.0};
+    mind.refusedPlaces.push_back(refused);
+}
+
+// Out of the water: where his squad goes, or the nearest place, or at least on.
+bool seekBank(BotMain* bot, Information* own, const Mind& mind, const SquadPlan& plan, Vec3& to)
+{
+    const Vec3 at = standsAt(own);
+    const int side = bot->getSide();
+    FootNavigator feet(own);
+    // Not a boat that passes, nor the bridge over his head.
+    const auto dry = [&](const Vec3& place) { return isLand(place) && !isRefused(mind, side, place); };
+    if (plan.hasObjective && plan.route.size() > 1)
+    {
+        const float along = routeProgress(plan.route, at), there = ashore(plan.route, along, 150.0f, dry);
+        to = routeAt(plan.route, there < 0.0f ? along + 30.0f : there + 2.0f);
+        // Where no mesh leads up the bank, settle() takes him to the water before it.
+        if (feet.settle(at, to) && (there < 0.0f || dry(to)) && flat(at, to) > 2.0f)
+            return true;
+    }
+    for (float away = 4.0f; away < 60.0f; away *= 1.5f)
+        for (int i = 0; i < 12; ++i)
+        {
+            const float angle = 2.0f * kPi * i / 12.0f;
+            Vec3 place = {at.x + std::cos(angle) * away, at.y + 1.0f, at.z + std::sin(angle) * away};
+            place.y = feet.ground(place.x, place.z, place.y);
+            if (dry(place) && feet.reaches(at, place))
+            {
+                to = place;
+                return true;
+            }
+        }
+    return false;
+}
+
 // Looks for the place a task asks for. True when that is settled, one way or another.
 bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const SquadPlan& plan, double time)
 {
@@ -352,6 +400,15 @@ bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const Sq
     if (task.kind == TaskTravel)
     {
         goTo(mind, own, task.id, task.place, "travel", time);
+        return true;
+    }
+    // Nobody waits in the water, whatever the others do.
+    const bool afloat = swims(own);
+    Vec3 bank = at;
+    if (afloat && (task.kind == TaskCover || mind.placeTask == task.id) && seekBank(bot, own, mind, plan, bank))
+    {
+        goTo(mind, own, task.id, bank, "out of the water", time);
+        mind.nextSearch = time + 1.0;
         return true;
     }
     if (task.kind == TaskCover && (mind.threats.empty() || mind.hidden.crouched || mind.hidden.prone))
@@ -420,7 +477,9 @@ bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const Sq
     FootNavigator feet(own);
     Vec3 point = task.place, centre = plan.objective;
     const bool open = task.kind == TaskBound || task.kind == TaskHold || task.kind == TaskCapture;
-    if (open && feet.settle(at, point))
+    if (open && isWet(point, kWades) && seekBank(bot, own, mind, plan, bank))
+        goTo(mind, own, task.id, bank, "across the water, no cover found", time);
+    else if (open && feet.settle(at, point))
         goTo(mind, own, task.id, point, task.kind == TaskBound ? "straight on, no cover found" : "its side, no cover found", time);
     else if (open && task.kind != TaskBound && feet.settle(at, centre))
         goTo(mind, own, task.id, centre, "the middle, no cover found", time);
@@ -493,7 +552,7 @@ bool seekRefuge(BotMain* bot, Information* own, Mind& mind, double time)
         {
             const float side = i == 0 ? left : -left;
             Vec3 to = {at.x + x * 14.0f - z * side * 20.0f, at.y, at.z + z * 14.0f + x * side * 20.0f};
-            any = feet.settle(at, to) && flat(at, to) > 10.0f;
+            any = feet.settle(at, to) && flat(at, to) > 10.0f && !isWet(to, kWades);
             found = Place();
             found.at = to;
             found.spot.way = flat(at, to);
@@ -527,6 +586,8 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
     if (left < tuning().Cover_there || (left < 2.5f && !busy && time - mind.stillSince > 0.7))
     {
         mind.arrived = true;
+        if (swims(own))
+            refuse(mind, time);             // and he still swims: nobody gets out there
         mind.looked = -1000.0;              // what hides him here?
         mind.judged = false;
         if (mind.placeTask == task.id)
@@ -540,10 +601,7 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
     say(LogBot, "bot %u: gives up the place %.0f/%.0f, %.0f m left: %s", bot->getBotId(), mind.place.at.x, mind.place.at.z,
         left, shut ? "no way there" : stuck ? "does not get on" : "gets no nearer");
     forsake(bot->getSide(), mind.place.at, bot->getBotId());
-    while (!mind.refusedPlaces.empty() && mind.refusedPlaces.front().until < time)
-        mind.refusedPlaces.erase(mind.refusedPlaces.begin());
-    const Refused refused = {mind.place.at, time + 30.0};
-    mind.refusedPlaces.push_back(refused);
+    refuse(mind, time);
     if (mind.placeTask == task.id)
         report(bot, task.id, ReportFailed, "no way");
     stay(mind, own, mind.placeTask, "stays where he got", time);
@@ -631,6 +689,12 @@ int seeingPosture(Information* own, const Prey& prey, int wanted)
 
 void choosePosture(BotMain* bot, Information* own, Mind& mind, float pressure, double time)
 {
+    if (swims(own))
+    {
+        mind.pose = -1;
+        mind.wasHeld = false;
+        return;
+    }
     const Tuning& t = tuning();
     PostureRules rules;
     rules.dangerRange = t.Posture_dangerRange;
@@ -675,8 +739,11 @@ void choosePosture(BotMain* bot, Information* own, Mind& mind, float pressure, d
         mind.pose = wanted;
         mind.poseAt = time;
     }
-    if (mind.pose >= 0)
-        bot->requestSoldierPose(SPStanding, atOnce);        // poseFor turns it into his own
+    // What holds him comes before any plan, also one of the original; and he has to get up again after it.
+    const bool held = poseForWay(bot->getBotId()) >= 0;
+    if (mind.pose >= 0 || held || mind.wasHeld)
+        bot->requestSoldierPose(SPStanding, atOnce || held);        // poseFor turns it into his own
+    mind.wasHeld = held;
 }
 
 // ---- options
@@ -850,6 +917,13 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
     if (trap >= 0 && task.kind == TaskHold && !contact)
         choices.add(ActAssist, LevelTask, 0.5f, "a trap for whoever comes", trap);
     choices.add(ActWatch, LevelRest, 0.3f, "nothing to do");
+    // No weapon in the water and no cover, and nobody stays there: only what takes him on.
+    for (std::size_t i = 0; swims(own) && i < choices.options.size(); ++i)
+    {
+        const int act = choices.options[i].action;
+        if (act != ActGo && act != ActRefuge && act != ActBoard && act != ActOriginal && choices.options[i].level != LevelRest)
+            choices.options[i].score = 0.0f;
+    }
     // A poor judge takes the second best at times. To save his skin he needs no judgement.
     const float doubt = (1.0f - difficultyOf(bot->getSide()).judgement) * 0.3f;
     for (std::size_t i = 0; i < choices.options.size(); ++i)
@@ -1051,7 +1125,8 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
         const bool shown = mind.arrived && task.kind != TaskBound && task.kind != TaskTravel && !mind.threats.empty()
                            && !mind.hidden.crouched && !mind.hidden.prone && mind.act != ActFire
                            && time > mind.nextSearch + t.Cover_pause;
-        if ((mind.placeTask != task.id || shown) && seek(bot, own, mind, task, squad, time) && mind.arrived)
+        const bool floats = swims(own) && (!mind.hasPlace || mind.arrived) && time > mind.nextSearch;
+        if ((mind.placeTask != task.id || shown || floats) && seek(bot, own, mind, task, squad, time) && mind.arrived)
             report(bot, task.id, ReportDone, mind.placeWhy);
     }
 
@@ -1425,7 +1500,8 @@ int gunToHold(Bot* bot)
 {
     const Mind* const mind = active(bot);
     Information* const own = selfOf(bot);
-    const bool may = mind && own && !mind->lent && !ledByPlan(*mind) && mind->act != ActFire && tuning().Fight_keepGun > 0.0f;
+    const bool may = mind && own && !mind->lent && !ledByPlan(*mind) && mind->act != ActFire && !swims(own)
+                     && tuning().Fight_keepGun > 0.0f;
     IPIArmament* const armament = may ? own->getArmament() : 0;
     if (!armament)
         return -1;

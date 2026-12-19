@@ -489,6 +489,18 @@ static void trail()
     for (int i = 0; i < 5000; ++i)
         way.walk(at(200.0f + i * 0.5f, 0.0f), time + 60.0 + i * 0.1);
     CHECK(way.size() <= 32);
+    // Up the stairs and down again he can go back; down from a tower he cannot.
+    Trail tower;
+    time = 0.0;
+    for (float x = 0.0f; x <= 12.0f; x += 0.13f, time += tick)
+        tower.walk({x, 0.7f * x, 0.0f}, time);
+    CHECK(tower.back({12.0f, 8.4f, 0.0f}, 3.0f).size() > 2);
+    for (float x = 12.0f; x <= 24.0f; x += 0.13f, time += tick)
+        tower.walk({x, 16.8f - 0.7f * x, 0.0f}, time);
+    CHECK(tower.back({24.0f, 0.0f, 0.0f}, 3.0f).size() > 2);
+    for (float y = 0.0f; y >= -20.0f; y -= 0.33f, time += tick)
+        tower.walk({24.1f, y, 0.0f}, time);
+    CHECK(tower.back({24.1f, -20.0f, 0.0f}, 3.0f).empty() && tower.back({24.1f, -20.0f, 0.0f}, 0.0f).size() < 2);
 }
 
 static void detours()
@@ -620,8 +632,39 @@ static void freshGround()
     CHECK(way.circling() > 3.0f);
 }
 
-// Off a leg of his way: down the bank, off the roof, or pushed aside.
-// Two men in a doorway: each keeps to his right, so they get past each other.
+void shores()
+{
+    const std::vector<Vec3> route = {at(0.0f, 0.0f), at(60.0f, 0.0f), at(60.0f, 60.0f)};
+    const auto river = [](const Vec3& point) { return point.x < 20.0f || point.z > 5.0f; };         // 45 m of it
+    CHECK(close(ashore(route, 10.0f, 150.0f, river), 10.0f));                   // he stands on dry ground
+    const float there = ashore(route, 30.0f, 150.0f, river);
+    CHECK(there > 65.0f && there <= 67.0f);                                     // the far bank, not the near one
+    CHECK(ashore(route, 30.0f, 20.0f, river) < 0.0f);                           // too far
+    CHECK(close(ashore(route, 119.5f, 150.0f, river), 119.5f) && close(ashore(route, 500.0f, 150.0f, river), 120.0f));
+    CHECK(ashore(route, 0.0f, 500.0f, [](const Vec3&) { return false; }) < 0.0f);       // the open sea
+    CHECK(ashore(std::vector<Vec3>(), 0.0f, 50.0f, river) < 0.0f);
+}
+
+void rests()
+{
+    Rest rest;
+    Vec3 at = {1.0f, 2.0f, 3.0f};
+    CHECK(rest.stirs(at, 10.0, true, 0.15f));                                   // he has just come
+    for (int i = 1; i <= 20; ++i)
+        CHECK(!rest.stirs(at, 10.0 + 0.1 * i, true, 0.15f));
+    CHECK(close(rest.seconds(), 2.0f) && close(rest.pushed(), 2.0f));
+    at.x += 0.1f;
+    CHECK(!rest.stirs(at, 12.1, false, 0.15f));                                 // less than a hand's breadth, without a key
+    CHECK(close(rest.seconds(), 2.1f) && close(rest.pushed(), 2.0f));
+    at.x += 0.1f;
+    CHECK(rest.stirs(at, 12.2, true, 0.15f) && close(rest.seconds(), 0.0f) && close(rest.pushed(), 0.0f));
+    CHECK(!rest.stirs(at, 12.3, true, 0.15f));
+    at.y -= 0.4f;
+    CHECK(rest.stirs(at, 12.4, true, 0.15f));                                   // he falls
+    CHECK(rest.stirs(at, 14.0, true, 0.15f));                                   // he drove, swam, or lay wounded meanwhile
+    CHECK(rest.stirs(at, 0.0, true, 0.15f));                                    // the next round
+}
+
 // How high a polygon of the mesh lies at a place.
 static void floors()
 {
@@ -657,6 +700,7 @@ static void floors()
     CHECK(!isOtherFloor(feet, knoll));                                          // the mesh is not that close to the ground
 }
 
+// Two men in a doorway: each keeps to his right, so they get past each other.
 static void givingWay()
 {
     const Vec3 here = {0.0f, 5.0f, 0.0f}, ahead = {0.1f, 5.5f, 0.5f}, behind = {0.0f, 5.0f, -0.5f};
@@ -695,6 +739,7 @@ static void struggling()
     CHECK(std::fabs(struggleWay(on, 8).y - ways[0].y) < 0.01f);     // and over again
 }
 
+// Off a leg of his way: down the bank, off the roof, or pushed aside.
 static void straying()
 {
     Vec3 from = at(0.0f, 0.0f), to = at(4.0f, 0.0f), here = at(2.0f, 0.5f);
@@ -736,6 +781,8 @@ int main()
     trail();
     freshGround();
     straying();
+    shores();
+    rests();
     floors();
     givingWay();
     struggling();

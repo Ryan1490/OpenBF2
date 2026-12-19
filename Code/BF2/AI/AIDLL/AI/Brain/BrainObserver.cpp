@@ -364,7 +364,8 @@ void observeWay(BotMain* bot)
     if (time - one.time < 0.199 && time >= one.time)
         return;
     Information* const own = selfOf(bot);
-    const bool goes = isOnFoot(own);
+    IAIPlayer* const player = bot->getPlayer();
+    const bool goes = (isOnFoot(own) || swims(own)) && player && !player->isClimbingLadder();
     if (!goes || time - one.time > 0.5 || time < one.time)
     {
         endHeld(bot, one, one.time);

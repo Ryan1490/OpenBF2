@@ -99,11 +99,13 @@ int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
     if (there)
         return 1;
     // His feet leave the ground for an instant on every bump of a slope. The shipped statement lets go of every key
-    // there, and he slides back as much as he climbed: he holds them instead.
-    if (waits && own->getPhysical()->isInAir() && (m_way.x != 0.0f || m_way.y != 0.0f))
+    // there, and he slides back as much as he climbed: he holds them instead. Nor does it look for a path: who has come
+    // down on something that keeps his feet off the ground would wait there for good.
+    if (waits && own->getPhysical()->isInAir() && !own->getPhysical()->isInWater())
     {
-        point.x = at.x + m_way.x * 4.0f;
-        point.y = at.z + m_way.y * 4.0f;
+        const bool walked = m_way.x != 0.0f || m_way.y != 0.0f;
+        point.x = walked ? at.x + m_way.x * 4.0f : to.x;
+        point.y = walked ? at.z + m_way.y * 4.0f : to.z;
         return 1;
     }
     const Vec3 point3 = {next.x, at.y, next.y};
