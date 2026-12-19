@@ -739,6 +739,22 @@ void brinks()
             good = good && world.area(BodySoldier, -0.5f, 6.0f, z) == cases[i].area && world.area(BodySoldier, -1.5f, 6.0f, z) == AreaStand;
         check(good, cases[i].what);
     }
+    const struct { float slope, drop; int area; const char* what; } banks[] = {
+        {0.85f, 8.0f, AreaBrink, "above ground that is only just too steep he would slide all the way down"},
+        {0.75f, 8.0f, AreaStand, "he walks down where it holds him"},
+        {0.85f, 1.0f, AreaStand, "and is soon at the foot of a low bank"}};
+    for (std::size_t i = 0; i < sizeof(banks) / sizeof(banks[0]); ++i)
+    {
+        World world;
+        for (int z = 0; z < kSide; ++z)
+            for (int x = 0; x < kSide; ++x)
+                world.scene.level.ground.heights[z * kSide + x] = 10.0f - std::min(banks[i].drop, std::max(0.0f, (x - 16) * 2.0f * banks[i].slope));
+        world.build();
+        bool good = true;
+        for (float z = -15.0f; z < 16.0f; z += 0.5f)
+            good = good && world.area(BodySoldier, -0.5f, 10.0f, z) == banks[i].area && world.area(BodySoldier, -1.5f, 10.0f, z) == AreaStand;
+        check(good, banks[i].what);
+    }
     {
         World world;
         NavmeshShape roof;                              // with a pit in it, and a board to the next one
@@ -772,6 +788,45 @@ void brinks()
               "he takes no short cut along an edge");
         check(ways.straight(from, {-2.4f, 6.0f, 2.0f}, false, end), "though he could");
     }
+}
+
+// Steel and ice that slope hold him, and carry him aside all the same: the foot of a heap of sandbags is like that.
+void slickSlopes()
+{
+    const struct { float slope; unsigned short material; int area; const char* what; } cases[] = {
+        {0.37f, 1, AreaStand, "a plate that slopes is ground like any other"},
+        {0.37f, 2, AreaBrink, "one of steel is not"},
+        {0.0f, 2, AreaStand, "unless it is level"},
+    };
+    for (std::size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
+    {
+        World world;
+        NavmeshShape plate;
+        slab(plate, -4.0f, -4.0f, 4.0f, 4.0f, 6.0f, 6.0f + 8.0f * cases[i].slope, true, cases[i].material);
+        add(world.scene, plate);
+        world.build();
+        check(world.area(BodySoldier, 0.0f, 6.0f + 4.0f * cases[i].slope, 0.0f) == cases[i].area, cases[i].what);
+    }
+    World world;
+    NavmeshShape heap;
+    box(heap, -40.0f, -1.0f, -2.0f, 0.0f, 1.1f, 2.0f);
+    slab(heap, 0.0f, -2.0f, 0.6f, 2.0f, 0.22f, 0.0f, true, 2);
+    add(world.scene, heap);
+    world.build();
+    check(world.joined(BodySoldier, {-6.0f, 0.0f, -4.0f}, {0.45f, 0.06f, 0.0f}), "he gets onto the foot of a heap of sandbags");
+    NavmeshWays ways;
+    ways.open(world.stores[BodySoldier], 0, 16);
+    std::vector<WayPoint> way;
+    check(goes(ways, {-6.0f, 0.0f, -4.0f}, {-6.0f, 0.0f, 4.0f}, way) && isWalked(ways, way), "he goes round the heap");
+    float least = 100.0f;
+    for (std::size_t i = 1; i < way.size(); ++i)
+        for (int part = 0; part <= 50; ++part)
+        {
+            const float share = part / 50.0f, x = way[i - 1].at.x + (way[i].at.x - way[i - 1].at.x) * share,
+                        z = way[i - 1].at.z + (way[i].at.z - way[i - 1].at.z) * share;
+            least = std::fabs(z) < 2.0f ? std::min(least, x) : least;
+        }
+    check(least > 0.7f, "and round its foot");
 }
 
 void ways()
@@ -1160,6 +1215,7 @@ int main()
     banks();
     banksOnSlopes();
     brinks();
+    slickSlopes();
     water();
     swimming();
     combatArea();
