@@ -151,6 +151,18 @@ void end()
     write(true);
 }
 
+void shutdown()
+{
+    if (s_open)
+        write(false);
+    if (s_listening && eventManager)
+    {
+        eventManager->unregisterEventHandler(ECCore, &s_listener);
+        eventManager->unregisterEventHandler(ECHud, &s_listener);
+    }
+    s_listening = false;
+}
+
 } // namespace loadtimeline
 } // namespace hfe
 } // namespace dice

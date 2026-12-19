@@ -46,6 +46,7 @@
 #include "../Objects/IObject.h"             // world::Object
 #include "StatusMonitor.h"                  // [INFERRED] path
 #include "../../Core/LoadStat.h"
+#include "../../Core/LoadTimeline.h"
 #include "../GameServer/ServerSettings.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Scene/Object/ObjectManager.h"        // world::ObjectManager + the objectManager global
@@ -1049,6 +1050,9 @@ bool BF2Engine::shutdown()
     eventManager->unregisterEventHandler((EventCategory)10, this);
     frameEventManager->unregisterEventHandler((EventCategory)10, this);
     eventManager->unregisterEventHandler((EventCategory)11, this);
+#if !DEDICATED
+    loadtimeline::shutdown();           // [CHOSEN, not recovered] docs/loading.md
+#endif
 
     shutdownGame(true);                 // the bool argument is 1 (0x8131d2c-0x8131d31)
 
