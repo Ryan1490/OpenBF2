@@ -345,6 +345,7 @@ AI/AIDLL/AI/AIPathFinding/NavMesh/QTSearchNode.cpp
 AI/AIDLL/AI/AIPathFinding/NavMesh/QTSearchNodeManager.cpp
 AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTree.cpp
 AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTreeManager.cpp
+AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTreeManagerCombatArea.cpp
 AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTreeNode.cpp
 AI/AIDLL/AI/AIPathFinding/AerialHeightMap/AerialHeightMap.cpp
 AI/AIDLL/AI/AIPathFinding/Cluster/Cluster.cpp

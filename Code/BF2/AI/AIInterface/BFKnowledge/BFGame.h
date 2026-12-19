@@ -59,6 +59,11 @@ public:
     virtual void enemySpottedByAI(world::IPlayer* player, world::IObject* object) const = 0;
     // [CHOSEN, not recovered] AIX, appended: a dynamic spawn group created by a vehicle.
     virtual bool isVehicleSpawnGroup(int groupId) const = 0;
+    // [CHOSEN, not recovered] "Bots' navigation mesh ends at the combat area" in docs/retail-fixes.md,
+    // appended after the shipped slots: 1 inside the running layer's ground combat area, 0 outside,
+    // -1 when the layer has none. Counts the areas of both teams (CombatArea.team 0) for soldiers and
+    // land vehicles (CombatArea.vehicles 0 or 4), as CombatAreaManager tests a player.
+    virtual int isInsideGroundCombatArea(const Vec3& position) const = 0;
 };
 
 class BFGame : public IAIGame
@@ -94,6 +99,7 @@ public:
     virtual bool getIsPrecaching() const;
     virtual void enemySpottedByAI(world::IPlayer* player, world::IObject* object) const;
     virtual bool isVehicleSpawnGroup(int groupId) const;
+    virtual int isInsideGroundCombatArea(const Vec3& position) const;
 
 private:
     /* +0x00 */ // vptr

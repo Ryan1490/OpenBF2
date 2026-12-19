@@ -58,6 +58,9 @@ public:
     void loadQuadTrees(const std::string&);
     bool loadGTSData(const std::string&, int, int, int, float);
     void recalculatePortalCosts(int);
+    // [CHOSEN, not recovered] "Bots' navigation mesh ends at the combat area" in docs/retail-fixes.md:
+    // once a level, when the objects of its layer exist.
+    void blockPolygonsOutsideCombatArea(int map, const std::string& name);
     void draw() const;
     void undraw() const;
     void drawCluster();

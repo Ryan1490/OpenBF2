@@ -24,6 +24,8 @@
 #include "../../../Game/Objects/IObject.h"                  // getAbsolutePosition, getTemplate
 #include "../../../Game/Objects/ControlPointTemplate.h"     // getRadius, getUnableToChangeTeam
 #include "../../../Game/Objects/Game/ControlPoint.h"        // getTeam, getTakeOverCounter
+#include "../../../Game/GameLogic/CombatArea.h"              // isInsideGroundCombatArea
+#include "../../../Game/GameLogic/CombatAreaManager.h"
 #include "../../../Game/GameLogic/ScoreSystem/ScoreManager.h" // scoreManager, TeamScore::m_tickets
 #include "../../../Game/GameLogic/SpawnSystem/SpawnManager.h"
 #include "../../../Game/GameLogic/SpawnSystem/SpawnGroup.h"
@@ -546,6 +548,28 @@ void BFGame::enemySpottedByAI(world::IPlayer* player, world::IObject* object) co
     const unsigned int playerId = static_cast<unsigned int>(player->getId());            // +0x54
     const std::string message = game->getSpottedMessage(networkableId);                  // +0xCC
     game->radioMessageFromPlayer(TCTeam, message, playerId, 0, false, false);            // +0x58
+}
+
+// [CHOSEN, not recovered] "Bots' navigation mesh ends at the combat area" in docs/retail-fixes.md.
+// From AverageAlien's fork (github.com/AverageAlien/OpenBF2, 57780727).
+int BFGame::isInsideGroundCombatArea(const Vec3& position) const
+{
+    const CombatAreaManager* const manager = CombatAreaManager::getInstance();
+    if (!manager || !manager->m_useCombatAreas)
+        return -1;
+    bool any = false, inside = false;
+    for (int exclusions = 0; exclusions < 2; ++exclusions)      // an exclusion always wins
+        for (std::size_t i = 0; i < manager->m_areas.size(); ++i)
+        {
+            const CombatArea* const area = manager->m_areas[i];
+            if (area->m_isExclusion != (exclusions == 1) || area->m_team != 0
+                || (area->m_vehicleCategory != 0 && area->m_vehicleCategory != 4))
+                continue;
+            any = any || !exclusions;
+            if (area->m_isPolygon ? area->checkPositionPolygon(position) : area->checkPositionRect(position))
+                inside = !exclusions;
+        }
+    return !any ? -1 : inside ? 1 : 0;
 }
 
 } // namespace ai

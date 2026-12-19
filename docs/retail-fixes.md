@@ -2039,6 +2039,27 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/CarControl.cpp`, `TankControl.cpp`;
   `Code/BF2/AI/AIInterface/BFKnowledge/BFObjectEnvironment.cpp`
 
+### Bots' navigation mesh ends at the combat area
+
+- **Retail:** a level ships one set of bot navigation meshes (`AIPathFinding/Infantry.qtr` and `Vehicle.qtr`, with their
+  clusters), while combat areas belong to a game mode and size. `AIPathfinding::initMaps` (ELF `libaidll.so` `0x3A40D0`)
+  only runs each map's own setup and nothing compares the mesh with the running layer's areas, so a mesh made for a larger
+  layer stays open outside the area. Bots path through it, leave the area and are killed by its timer. To see it, play a
+  level whose mesh covers more than the layer: measured on community levels at their 16 and 32 layers, 54 to 90 percent of
+  the infantry mesh's polygons lie outside. The meshes of the shipped levels already end at their 16 layer's area.
+- **OpenBF2:** once the level is loaded, `QuadTreeManager::blockPolygonsOutsideCombatArea` closes every polygon whose
+  centre lies outside the areas that apply to ground units of both teams (material 0, the value the shipped generator gives
+  to what lies outside) and recomputes the cost of crossing the clusters that lost one. A level without such an area, or
+  with `CombatAreaManager.use 0`, is left alone. The standard error stream gets one line per mesh with the number closed.
+  A bot pushed outside keeps its last valid polygon, which lies inside, and walks back to it.
+- **Applies to:** servers and local games, on all platforms. The environment variable `OPENBF2_NAVMESH_COMBATAREA=0` keeps
+  the shipped behavior.
+- **Retail clients:** unaffected; the meshes live in the AI library, which runs on the server only, and nothing about them
+  is sent.
+- **Source:** `AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTreeManagerCombatArea.cpp`, `AI/AIDLL/AI/Main/AIPathfinding.cpp`,
+  `AI/AIInterface/BFKnowledge/BFGame.cpp` (`isInsideGroundCombatArea`). Written by AverageAlien
+  ([github.com/AverageAlien/OpenBF2](https://github.com/AverageAlien/OpenBF2), `57780727`).
+
 ### AI control-point queries reject missing IDs
 
 - **Retail:** `BFGame::getOwnerOfControlPoint`, `getControlPointTakeOverCounter` and
