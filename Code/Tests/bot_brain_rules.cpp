@@ -720,6 +720,24 @@ static void givingWay()
     CHECK(left.x < -0.8f && left.y > 0.4f);
 }
 
+// On narrow stairs men see each other in time, and both keep to the same hand (docs/navmesh.md).
+static void meetings()
+{
+    const Vec3 me = {0.0f, 5.0f, 0.0f};
+    const Vec2 on = {0.0f, 1.0f}, back = {0.0f, -1.0f}, comes = {0.0f, -3.5f}, stands = {0.0f, 0.0f}, runs = {0.0f, 3.5f};
+    const Vec3 before = {0.0f, 5.0f, 2.0f}, left = {-0.3f, 5.0f, 2.0f}, right = {0.3f, 5.0f, 2.0f}, clear = {0.7f, 5.0f, 2.0f};
+    CHECK(passes(me, on, 3.5f, before, comes).side == 1 && passes(before, back, 3.5f, me, runs).side == 1);
+    CHECK(close(passes(me, on, 3.5f, before, comes).metres, 0.6f));
+    CHECK(passes(me, on, 3.5f, left, comes).side == 1 && close(passes(me, on, 3.5f, left, comes).metres, 0.3f));
+    CHECK(passes(me, on, 3.5f, right, comes).side == -1 && passes(right, back, 3.5f, me, runs).side == -1);
+    CHECK(passes(me, on, 3.5f, clear, comes).side == 0);                        // he is past him already
+    CHECK(passes(me, on, 3.5f, before, runs).side == 0);                        // he runs before him
+    CHECK(passes(me, on, 0.0f, before, stands).side == 1);                      // he wants past who stands there
+    const Vec3 behind = {0.0f, 5.0f, -0.5f}, far = {0.0f, 5.0f, 6.0f}, upstairs = {0.0f, 8.3f, 0.5f}, above = {0.0f, 6.8f, 2.0f};
+    CHECK(passes(me, on, 3.5f, behind, runs).side == 0 && passes(me, on, 3.5f, far, comes).side == 0);
+    CHECK(passes(me, on, 3.5f, upstairs, comes).side == 0 && passes(me, on, 3.5f, above, comes).side == 1);
+}
+
 // Trapped, he tries one way after the other: the one he wants first, then further and further to either side.
 static void struggling()
 {
@@ -785,6 +803,7 @@ int main()
     rests();
     floors();
     givingWay();
+    meetings();
     struggling();
     std::printf("bot_brain_rules: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;

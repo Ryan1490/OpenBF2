@@ -17,6 +17,7 @@
 #include "../AIKnowledge/IPIPhysical.h"
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
+#include "../Brain/BrainWorld.h"
 #include "../Main/AIDllFrontier.h"
 #include "../Main/IAIPathfinding.h"
 #include "../Main/IBotManager.h"
@@ -129,13 +130,19 @@ int BAPAMoveToObjectFinding::update(Vec2& point, bool& reached, bool& done, floa
         return 0;
     }
     IPIMobile* mobile = self->getMobile();
-    const IPIMobile::ValidPos& own = mobile->getLastValidPosition(mobile->getVehicleNumber());
+    IPIMobile::ValidPos own = mobile->getLastValidPosition(mobile->getVehicleNumber());
     Information* primary = bapinline::info(target->getPrimaryObject(self->getSide()));
     if (!primary || !primary->getMobile()) {
         m_pathValid2 = false;
         return 0;
     }
-    const IPIMobile::ValidPos& goal = primary->getMobile()->getLastValidPosition(mobile->getVehicleNumber());
+    IPIMobile::ValidPos goal = primary->getMobile()->getLastValidPosition(mobile->getVehicleNumber());
+    if (bot->getBotNavigation()->meshServes())  // [CHOSEN, not recovered] docs/navmesh.md: where they are, not where the shipped mesh is
+    {
+        own.polygon = own.island = goal.polygon = goal.island = 0;
+        own.position = brain::standsAt(self);
+        goal.position = brain::standsAt(primary);
+    }
     if (own.polygon == 0xFFFFFFFFu) {
         bot->getBotNavigation()->setIsStuck(true);
         m_pathValid2 = false;

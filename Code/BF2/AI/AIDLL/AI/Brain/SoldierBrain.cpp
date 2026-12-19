@@ -302,7 +302,7 @@ void drop(Mind& mind, unsigned int bot)
 
 void take(Mind& mind, Information* own, int task, const char* why, double time)
 {
-    const float way = flat(standsAt(own), mind.place.at);
+    const float way = metresTo(standsAt(own), mind.place.at);
     mind.hasPlace = true;
     mind.refuge = false;
     mind.arrived = way < tuning().Cover_there;
@@ -576,7 +576,7 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
 {
     if (!mind.hasPlace || mind.arrived)
         return;
-    const float left = flat(standsAt(own), mind.place.at);
+    const float left = metresTo(standsAt(own), mind.place.at);
     const bool busy = !mind.walks || time - mind.barrageAt < 0.5;       // he shoots, he lies flat, he waits: no delay
     if (left < mind.placeBest - 0.5f || busy)
     {
@@ -1288,6 +1288,9 @@ int poseFor(BotMain* bot, int pose)
     const int wanted = poseForWay(bot->getBotId());             // something holds him, whatever he was doing
     if (wanted >= 0)
         return static_cast<SoldierPose>(wanted);
+    const int room = bot->getBotNavigation()->poseOnWay();      // a low roof, or a ladder
+    if (room >= 0 && !(room == SPCrouching && mind->pose == Prone))
+        return room;
     if (mind->pose < 0)
         return pose;
     return mind->pose == Prone ? SPLying : mind->pose == Crouching ? SPCrouching : SPStanding;
@@ -1375,7 +1378,7 @@ bool drives(Bot* bot, bool& sprint)
     rules.fresh = tuning().Pace_fresh;
     const Vec3 at = standsAt(own);
     mind->running = may && hurries(flat(at, to), own->getMobile()->getSprintStamina(), mind->running, pressed, rules);
-    sprint = mind->running && !turnsOnDetour(bot->getBotId(), at)
+    sprint = mind->running && bot->getBotNavigation()->poseOnWay() < 0 && !turnsOnDetour(bot->getBotId(), at)
              && !bot->getBotNavigation()->turnsSoon(at, own->getMobile()->getSpeed(), tuning().Pace_turns);
     if (sprint)
     {
@@ -1391,6 +1394,8 @@ bool gaze(Bot* bot, Vec3& direction)
     const Mind* const mind = active(bot);
     if (!mind || mind->lent || mind->act == ActEvade)
         return false;
+    if (bot->getBotNavigation()->looksAlongLadder(direction))
+        return true;
     Information* const own = selfOf(bot);
     const Tuning& t = tuning();
     const double time = now();

@@ -8,6 +8,7 @@
 
 #include "BAPActionInline.h"
 #include "../AIBot/BotMain.h"
+#include "../AIBot/BotNavigation.h"
 #include "../AIBot/SensingAgent.h"
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/Information.h"
@@ -164,6 +165,9 @@ std::sin
     } else {
         Vec3 dir = bapinline::vec3(0.0f, 0.0f, 0.0f);
         vec2ToVec3XZ(move, dir);
+        // [CHOSEN, not recovered] docs/navmesh.md: the engine takes him onto a ladder when he looks up.
+        if (bot->getBotNavigation()->takesLadder())
+            dir.y = 0.35f;
         const Mat4& camera = *static_cast<const Mat4*>(bot->getPlayer()->getCameraTransformation());
         mouseControlLookAtDirection(bot, dir, camera, pitchError, m_lastPitchError, yawError, m_lastYawError, 0.0f,
                                     controlInfo, input, 0.0f, 0.0f, 0.0f);

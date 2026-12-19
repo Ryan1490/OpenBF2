@@ -78,7 +78,7 @@ int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
         return 1;
     const Vec3 at = standsAt(own);
     const float left = flat(at, to);
-    if (left < kThere)
+    if ((left < kThere && metresTo(at, to) < 1.5f) || m_who->getBotNavigation()->isTrapped())
         return 1;
     point.x = to.x;
     point.y = to.z;
@@ -96,6 +96,12 @@ int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
         m_refused = time;                   // no way known: straight on; the brain sees whether he gets anywhere
         return 1;
     }
+    if (m_who->getBotNavigation()->takesLadder())       // docs/navmesh.md
+    {
+        point = next;
+        stop = waits;
+        return 1;
+    }
     if (there)
         return 1;
     // His feet leave the ground for an instant on every bump of a slope. The shipped statement lets go of every key
@@ -106,6 +112,16 @@ int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
         const bool walked = m_way.x != 0.0f || m_way.y != 0.0f;
         point.x = walked ? at.x + m_way.x * 4.0f : to.x;
         point.y = walked ? at.z + m_way.y * 4.0f : to.z;
+        // docs/navmesh.md: the head of some stairs lifts him too, and straight on there is a wall.
+        std::vector<Vec3> path;
+        if (MeshNavigator::serves() && flat(m_who->getBotNavigation()->getGoal(), to) < 0.1f)
+            m_who->getBotNavigation()->pathAhead(path);
+        for (std::size_t i = 0; i < path.size(); ++i)
+            if (flat(at, path[i]) > 0.5f || i + 1 == path.size())
+            {
+                vec3ToVec2XZ(path[i], point);
+                break;
+            }
         return 1;
     }
     const Vec3 point3 = {next.x, at.y, next.y};

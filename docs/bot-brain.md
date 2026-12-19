@@ -30,6 +30,7 @@ competition knows that a soldier is under fire in the open, so he walks on, upri
 | Body | `BrainBody` | the statements that walk, look and hold the gun as the soldier layer says |
 | Shared | `BrainWorld`, `CoverMap` | contacts told by voice, danger of fire, places that hide from known threats |
 | Way | `Detour`, `WaySearch.h` | round what really stands there, over it, or back out of it |
+| Mesh | `MeshNavigator` | routes, places and straight lines over the engine's own mesh, when there is one ([navmesh.md](navmesh.md)) |
 | Rules | `BrainRules.h`, `BrainContracts.h` | pure functions and the contracts; tested by `Code/Tests/bot_brain_rules.cpp` |
 | Settings | `BrainSettings` | `aiSettings.setBrain`, difficulty, personalities, logs |
 | Measures | `BrainObserver` | `BotStats.log`, the same figures under either system |
