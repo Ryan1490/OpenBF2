@@ -1939,7 +1939,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
     # Code/Build/renddx9.cmd, STEP 2: SOURCES minus the kit, DllMain.cpp and the shared Math TUs,
     # then CONSOLE_SOURCES minus Core/ConsoleObjectBase.cpp.
     foreach(rel
-            RendDX9/BF2Render.cpp RendDX9/PostProductionFrameWork.cpp RendDX9/RendDX9Init.cpp
+            RendDX9/BF2Render.cpp RendDX9/FrameMeasure.cpp RendDX9/PostProductionFrameWork.cpp RendDX9/RendDX9Init.cpp
             RendDX9/BufferManager.cpp RendDX9/QueryManager.cpp RendDX9/RendDX9Types.cpp
             RendDX9/Texture.cpp RendDX9/TextureManager.cpp RendDX9/TextureAtlas/TextureAtlas.cpp
             RendDX9/ResourceManager.cpp RendDX9/ResourceTracer.cpp RendDX9/VideoOptions.cpp

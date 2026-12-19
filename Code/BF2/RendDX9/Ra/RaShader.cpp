@@ -8,6 +8,7 @@
 #include "../../../RendDX9Abi/ThunkAbi.h"
 #include "RaShader.h"
 #include "../../Core/StringUtil.h"           // getLowerCase (sub_10074E80)
+#include "../FrameMeasure.h"               // [CHOSEN] BF2_MEASURE, off by default
 #include "../Texture.h"                    // EngineTexture - the engine-texture holder apply
 #include "../../Geom/MeshTemplate.h"       // geom::RaMaterialParameters - the constructor's temporary
 
@@ -1343,6 +1344,8 @@ void RaShader::draw(RenderQueueEntry* entry)
                                    static_cast<UINT>(minIndex), static_cast<UINT>(numVertices),
                                    static_cast<UINT>(startIndex),
                                    static_cast<UINT>(primitiveCount));   // device +0x148
+    if (measure::g_enabled)                                  // [CHOSEN, not recovered] docs/render-measure.md
+        measure::countDraw(static_cast<unsigned int>(primitiveCount));
 }
 
 // sub_1004AFD0, read in full. GetParameterByName(0, "ShaderVersion") is D3DX slot +0x24 and GetInt

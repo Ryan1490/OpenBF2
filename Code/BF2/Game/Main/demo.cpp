@@ -16,6 +16,14 @@
 #include "../../Scene/Object/PlayerManager.h"  // the real PlayerManager - replaces the local shim
 #include "../../IO/File/FileManager.h"      // io::fileManager (0x8AC8C80), open(...); IFileSystem enums
 #include "../../Core/IProfilerClient.h"     // profilerClient (ELF 0x8ABBCA8 / PE 0x9A5C6C) +0x2C pauseVTune
+#if !DEDICATED
+#include "../IGameLogic.h"
+#include "../../Core/ClassManager.h"
+#include "../../Core/SettingsRepostitory.h"
+#include "../../Core/SmartItf.h"            // classManager
+#include "../../Menu/ISwiffHost.h"          // the loaded-map screen and MenuEvent
+#include <cstdlib>
+#endif
 #include <sstream>                          // proven: __ioinit for this TU at 0x8AACC3D
 #include <list>
 #include <string>
@@ -57,6 +65,35 @@ namespace {
 // Plain file-static (its local symbol was stripped; the anonymous-namespace one above survived
 // because those are global symbols). [INFERRED name].  never cleared - see the file header.
 static bool g_hudFrameSeen = false;                                     // byte @ 0x8AACC3C
+
+#if !DEDICATED
+namespace {
+
+// [CHOSEN, not recovered] BF2_MEASURE, the per-frame render measurements (docs/render-measure.md).
+bool renderMeasured()
+{
+    static const char* const path = std::getenv("BF2_MEASURE");
+    return path && *path;
+}
+
+// Presses the loaded-map screen's JOIN GAME button, which otherwise waits for the user. The button
+// pushes the same empty type-15 event (SwiffPlayer.dll 0x1004DE90, as_logic_readyToPlay).
+void joinMeasuredPlayback()
+{
+    static bool joined = false;
+    if (joined || !gameLogic || !gameLogic->isLevelLoaded())
+        return;
+    ui::ISwiffHost* const host = static_cast<ui::ISwiffHost*>(classManager->getSingleton("SwiffHost"));
+    if (!host || host->getFlag7B8() || host->getFlagEA8())
+        return;
+    MenuEvent event;
+    event.type = 15;
+    host->pushEvent(event);
+    joined = true;
+}
+
+} // namespace
+#endif
 
 
 Demo::Demo()
@@ -164,6 +201,10 @@ void Demo::beginMainLoop(BF2Render* render, BF2Console* console)
 {
     if (!demoRecorder)
         return;
+#if !DEDICATED
+    if (isPlayback && renderMeasured())
+        joinMeasuredPlayback();
+#endif
     if (demoRecorder->startRenderMovie())
     {
         // [UNRESOLVED] Movie-target start/stop interface remains omitted here; the two
@@ -291,6 +332,10 @@ bool Demo::endMainLoop(BF2Render* render, bool quit)        // return [CHOSEN bo
 
 void Demo::visualUpdate(float a, float b, float c, int useSlomo)
 {
+#if !DEDICATED
+    if (renderMeasured())                                   // labels the frame the renderer is about to draw
+        settings->intSet("GSMeasureTick", WorldPref::getTickCount());
+#endif
     if (demoRecorder
         && (demoRecorder->isRenderingToFile()
             || (demoRecorder && demoRecorder->isOpenForPlayback())))    // duplicate test is in the binary

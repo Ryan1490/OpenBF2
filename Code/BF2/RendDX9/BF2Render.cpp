@@ -77,6 +77,7 @@
 #include "../Game/Objects/ObjectLayoutAccess.h"
 #include "../Game/Objects/IObjectTemplate.h"  // the performance-analysis row names
 #include "RendDX9Base.h"
+#include "FrameMeasure.h"                   // [CHOSEN] BF2_MEASURE, off by default
 #include "Texture.h"
 #include "QueueProfiler.h"
 #include "ResourceTracker.h"
@@ -1696,6 +1697,8 @@ bool Renderer::initialize()
                            ::renddx9abi::addr(slot[4]));
     }
 
+    measure::start();                                        // [CHOSEN, not recovered] docs/render-measure.md
+
     // PE 0x1002CCE8..0x1002CCFD: while base flag +0x102 is set ([UNRESOLVED] role), load every
     // Ra shader file up front - sub_10042150 on the render-queue table with flags 1. The base
     // global is read without a null test.
@@ -2328,6 +2331,8 @@ namespace { void raConstantsSetSunColor(const Vec3& colour); }   // sub_100387E0
 // notes). While a panorama movie is recorded (base +0x3F4) the body runs once per slice.
 bool Renderer::renderFrame(double time, float deltaTime)
 {
+    const measure::Frame measured;                           // [CHOSEN, not recovered] docs/render-measure.md
+
     float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
 
     // BF2Render.cpp:991 - the state-manager sanity check.
@@ -3011,7 +3016,11 @@ bool Renderer::renderFrame(double time, float deltaTime)
         }
 
         if (presentGate != 0.0)
-            present(2);
+        {
+            const unsigned int mode = measure::submit();     // [CHOSEN, not recovered] retail passes 2
+            const measure::Wait wait(measure::WaitPresent);
+            present(mode);
+        }
     }
 
     if (movie)
@@ -3025,6 +3034,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         {
             queryIssueEnd(m_frameFences[m_fenceCursor % count]);
             const unsigned int cursor = ++m_fenceCursor;
+            const measure::Wait wait(measure::WaitFence);    // [CHOSEN, not recovered]
             queryWaitDone(m_frameFences[(cursor - count) % count]);
         }
     }
@@ -6643,6 +6653,7 @@ bool Renderer::getDesktopMode(unsigned int& width, unsigned int& height, unsigne
 
 void Renderer::shutdown()
 {
+    measure::finish();                                       // [CHOSEN, not recovered] while the device lives
     ::dice::hfe::eventManager->unregisterEventHandler(
         ECCore, reinterpret_cast<IEventListener*>(&m_evHandlerVptr));             // +0x30
     if (m_consoleFont)                                                            // +0x5CC
