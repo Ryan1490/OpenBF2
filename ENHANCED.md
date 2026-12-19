@@ -40,8 +40,8 @@ Build the x64 client as described in [docs/building.md](docs/building.md#native-
 BF2.exe +modPath mods/Aix_Extended +fullscreen 0
 ```
 
-The client needs the 64-bit `d3dx9_25.dll` (DirectX End-User Runtime) and a 64-bit `BF2OpenAL.dll` for sound,
-as documented upstream.
+The client needs the 64-bit `d3dx9_24.dll` and `d3dx9_25.dll` (DirectX End-User Runtime) and a 64-bit
+`BF2OpenAL.dll` for sound.
 
 ## Licence
 
