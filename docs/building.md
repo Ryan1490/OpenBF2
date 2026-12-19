@@ -33,8 +33,9 @@ Paths below are relative to the selected CMake build directory.
 
 The Windows release package, `openbf2-windows.zip`, ships the x64 client (`x64\`),
 the x86 dedicated server (`server\`) and the x86 editor (`editor\`). The ZIP does not
-include 64-bit `d3dx9_25.dll`: the client needs it beside `BF2.exe` or in `System32`
-to start. The Windows installer supplies it without administrator rights.
+include 64-bit `d3dx9_24.dll` and `d3dx9_25.dll`: the client needs both beside `BF2.exe` or in
+`System32` to start. Microsoft's DirectX End-User Runtime installs them. The Windows installer
+supplies `d3dx9_25.dll` only, without administrator rights.
 The shipped client cannot join PunkBuster servers. An x64 editor package is a future goal.
 
 `[CHOSEN, not recovered]` Owner decision 2026-12-01: CI defaults the x86 client off,
@@ -428,8 +429,8 @@ do not depend on `Memory.dll`, `msvcr71.dll`, or `msvcp71.dll`.
 `memory.cmd` builds the recovered `Memory.dll` (`Code/BF2/Memory`) into
 `bin_memory_native` (`bin_memory_x64` for x64); no game image links it.
 The renderer and atlas DLLs compile and link against the installed DirectX SDK described
-below, and at run time need the matching `d3dx9_25.dll`. Client runtime dependencies also
-include the game's Bink component, TextureAtlasBuilder, and an OpenAL provider for audio.
+below, and at run time need the matching `d3dx9_25.dll`; the renderer needs `d3dx9_24.dll` as
+well. Client runtime dependencies also include the game's Bink component, TextureAtlasBuilder, and an OpenAL provider for audio.
 The audio build always compiles the vendored Ogg/Vorbis decoder in, as the shipped DLL links its own.
 
 The CMake client target stages all four rebuilt DLLs above. It also stages Python
@@ -477,18 +478,22 @@ build tree, and can be mixed only with each other.
   select the **System OpenAL** provider with a 64-bit `OpenAL32.dll` installed. An existing
   build tree with a library staged before the current patches fails
   `bf2_openal_eax_stereo_check` (and packaging) until `build_openal_soft.py` runs again.
-- **D3DX.** The x64 renderer and atlas DLLs import the 64-bit `d3dx9_25.dll`, which the DirectX
-  End-User Runtime installs in `System32`. The copy in the game directory is 32-bit.
-  The plain Windows ZIP does not include it and cannot start the client without it.
+- **D3DX.** The x64 renderer and atlas DLLs import the 64-bit `d3dx9_25.dll`, and the renderer
+  compiles effects with the 64-bit `d3dx9_24.dll`, as retail does with its 32-bit one (`RendDX9.dll`
+  `0x1003C610`). The DirectX End-User Runtime installs both in `System32`. The copies in the game
+  directory are 32-bit. The plain Windows ZIP does not include them and cannot start the client
+  without them.
   The OpenBF2 installer shows Microsoft's runtime licence and extracts the 64-bit DLL
   from the June 2010 redist's `Apr2005_d3dx9_25_x64.cab` into `x64\`, without
-  administrator rights; it does not run DXSETUP or extract the DLL from the disc.
-  `[CHOSEN, not recovered]` On Windows (x86 and x64), both DLLs delay-load it (`/DELAYLOAD`
-  in `renddx9.cmd` and `textureatlasbuilder.cmd`). `BF2Render::init` loads it before the
-  window and the renderer. If it is missing, the client shows one message box ("The DirectX 9
-  runtime (d3dx9_25.dll, 64-bit) is missing; run the OpenBF2 installer or the Microsoft
-  DirectX End-User Runtime") and exits with code 1, instead of failing to load
-  `RendDX9.dll` with a system error.
+  administrator rights; it does not run DXSETUP or extract the DLL from the disc. It does not
+  supply `d3dx9_24.dll`.
+  `[CHOSEN, not recovered]` On Windows (x86 and x64), both DLLs delay-load `d3dx9_25.dll`
+  (`/DELAYLOAD` in `renddx9.cmd` and `textureatlasbuilder.cmd`). `BF2Render::init` loads
+  `d3dx9_24.dll` and `d3dx9_25.dll` before the window and the renderer. If one is missing, the
+  client shows one message box ("The DirectX 9 runtime (d3dx9_24.dll, 64-bit) is missing; run the
+  Microsoft DirectX End-User Runtime") and exits with code 1, instead of failing to load
+  `RendDX9.dll` with a system error, or crashing when the renderer reads its first `.mfx` file,
+  which it does whether or not the effect cache is filled.
   `[CHOSEN, not recovered]` With real D3DX on Windows x64, Swiff menu pictures identified
   successfully as DXT1 with at most one stored level and an extent larger than 1x1 request
   A8R8G8B8 and a full mip chain. This avoids the x64 library's DXT1 encoder fault while

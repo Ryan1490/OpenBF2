@@ -8,9 +8,10 @@ This is an independent reconstruction in progress. Parts of the engine remain in
 successful compilation or a diagnostic executable does not establish a playable game.
 
 Windows packages ship the x64 client only, so they cannot join PunkBuster servers.
-The plain `openbf2-windows.zip` also contains the x86 server and editor, but omits
-64-bit `d3dx9_25.dll`, which the client needs to start. Use the Windows installer
-to supply it, or provide the DLL separately. See [packages and setup](docs/ci-releases.md#release-assets).
+The plain `openbf2-windows.zip` also contains the x86 server and editor, but omits the
+64-bit `d3dx9_24.dll` and `d3dx9_25.dll`, which the client needs to start. Microsoft's DirectX
+End-User Runtime installs both; the Windows installer supplies only `d3dx9_25.dll`.
+See [packages and setup](docs/ci-releases.md#release-assets).
 
 ## Change of approach (December 2026)
 

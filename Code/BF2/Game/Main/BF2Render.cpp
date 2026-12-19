@@ -71,20 +71,28 @@ namespace {
 // (Code/Build/renddx9.cmd, textureatlasbuilder.cmd), so a missing or wrong-bitness D3DX runtime no
 // longer stops the loader with a system error before the game can say anything. This loads it the
 // way the delay-load helper will (the same name and search order) and keeps it loaded, so the
-// plugins bind this module. Without it the renderer cannot start: one message box, then the process
-// ends with code 1.
+// plugins bind this module. RendDX9.dll also loads d3dx9_24.dll, by name, to read the mesh shaders'
+// .mfx files, whether or not the effect cache is filled, and crashes when it is missing
+// (Ra/RaShaderPermutator.cpp, MetaFx::generate). If either is missing: one message box, then the
+// process ends with code 1.
 void requireD3dxRuntime()
 {
-    if (::LoadLibraryA("d3dx9_25.dll"))
+    const bool has24 = ::LoadLibraryA("d3dx9_24.dll") != 0;
+    const bool has25 = ::LoadLibraryA("d3dx9_25.dll") != 0;
+    if (has24 && has25)
         return;
-    ::MessageBoxA(0,
+
+    std::string text("The DirectX 9 runtime (");
+    text += has25 ? "d3dx9_24.dll" : has24 ? "d3dx9_25.dll" : "d3dx9_24.dll and d3dx9_25.dll";
 #if defined(_WIN64)
-                  "The DirectX 9 runtime (d3dx9_25.dll, 64-bit) is missing; run the OpenBF2 installer "
+    text += ", 64-bit) is missing; run the ";
 #else
-                  "The DirectX 9 runtime (d3dx9_25.dll, 32-bit) is missing; run the OpenBF2 installer "
+    text += ", 32-bit) is missing; run the ";
 #endif
-                  "or the Microsoft DirectX End-User Runtime.",
-                  "OpenBF2", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+    if (has24)                                        // the installer has d3dx9_25.dll only
+        text += "OpenBF2 installer or the ";
+    text += "Microsoft DirectX End-User Runtime.";
+    ::MessageBoxA(0, text.c_str(), "OpenBF2", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
     ::ExitProcess(1);
 }
 } // namespace
