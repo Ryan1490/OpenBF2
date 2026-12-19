@@ -255,6 +255,20 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/RendDX9/TextureAtlas/TextureAtlas.cpp`
 
+### A repeated atlas name releases the page it replaces
+
+- **Retail:** The `.tai` loader of `RendDX9.dll` takes a reference to the page texture of every line
+  and stores it in the entry of the line's name. A name that occurs twice overwrites the entry
+  without releasing the page it held: `0x10015F49` (lookup) to `0x10015F65` (store) in the 1.50
+  image with MD5 `f22344f3e13fd2370de2cfd528b04650`. The stock indexes never repeat a name. AIX's
+  `MemeAtlas.tai` repeats 20, and three others comment lines out with `rem`, which the loader takes
+  for a name because only `#` starts a comment. The textures left over keep the Direct3D device
+  alive when the renderer closes. Read from the code, not run on retail; the rebuilt client ended
+  with the fatal message "Direct3DDevice release unsuccessful".
+- **OpenBF2:** The loader releases the page that the new line replaces. The last line still wins.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/RendDX9/TextureAtlas/TextureAtlas.cpp`
+
 ### 3D water animates continuously instead of jumping at every cycle
 
 - **Retail:** For 3D water `Terrain::updateWaterConstants` writes

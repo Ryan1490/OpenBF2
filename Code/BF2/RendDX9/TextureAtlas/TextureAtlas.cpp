@@ -133,6 +133,16 @@ struct LineScanner
     }
 };
 
+// Drops one entry's reference to its atlas page.
+void releasePage(EngineTexture* page)
+{
+    if (--page->refCount == 0)
+    {
+        textureDtor(page);
+        ::renddx9abi::engineFree(page);
+    }
+}
+
 } // anonymous namespace
 
 
@@ -316,11 +326,16 @@ bool textureAtlasLoadTAI(TextureAtlas* atlas, const std::string& path)
 
             // operator[]: a repeated name overwrites the existing entry.
             TextureAtlasEntry& rec = atlas->entries[key];
+            EngineTexture* const replaced = rec.page;      // null in a new entry
             rec.width   = width;                           // the shipped re-ordering
             rec.height  = height;
             rec.uOffset = uOffset;
             rec.vOffset = vOffset;
             rec.page    = page;
+            // [CHOSEN, not recovered] docs/retail-fixes.md: A repeated atlas name releases the page
+            // it replaces. Retail drops that reference, and the device outlives the renderer.
+            if (replaced)
+                releasePage(replaced);
             ++entries;
         }
 
@@ -350,14 +365,7 @@ void textureAtlasReleaseAll(TextureAtlas* atlas)
 {
     for (TextureAtlasEntryMap::iterator it = atlas->entries.begin();
          it != atlas->entries.end(); ++it)
-    {
-        EngineTexture* const page = it->second.page;
-        if (--page->refCount == 0)                                             // unguarded
-        {
-            textureDtor(page);
-            ::renddx9abi::engineFree(page);
-        }
-    }
+        releasePage(it->second.page);                                          // unguarded
 
     // sub_10016D80 over the root, then the head relinked to itself and the size zeroed.
     atlas->entries.clear();
