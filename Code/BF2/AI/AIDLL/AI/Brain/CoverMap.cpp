@@ -260,6 +260,8 @@ bool findCover(const CoverQuery& query, float worst, Place& out)
             continue;
         const float mesh = candidate.at.y;
         candidate.at.y = groundAt(feet, candidate.at);
+        if (isWet(candidate.at, kWades))
+            continue;                       // the bed of a river hides a man well
         if (!feet.reaches(own, candidate.at))
         {
             candidate.at.y = mesh;          // the top of something: nobody walks there

@@ -114,6 +114,30 @@ private:
     std::vector<Bar> m_bars;                // the oldest first
 };
 
+// Whether he stirs at all, and for how long he has pushed in vain.
+class Rest
+{
+public:
+    // False as long as he stays within `reach` of where he was. `pushes`: he is at the keys.
+    bool stirs(const Vec3& at, double time, bool pushes, float reach)
+    {
+        const double passed = time - m_last;
+        m_last = time;
+        const bool same = passed >= 0.0 && passed < 0.5 && flat(at, m_at) <= reach && std::fabs(at.y - m_at.y) <= 0.3f;
+        m_at = same ? m_at : at;
+        m_seconds = same ? m_seconds + static_cast<float>(passed) : 0.0f;
+        m_pushed = !same ? 0.0f : pushes ? m_pushed + static_cast<float>(passed) : m_pushed;
+        return !same;
+    }
+    float seconds() const { return m_seconds; }     // there
+    float pushed() const { return m_pushed; }       // of them, at the keys
+
+private:
+    Vec3 m_at = {0.0f, 0.0f, 0.0f};
+    double m_last = -1000.0;
+    float m_seconds = 0.0f, m_pushed = 0.0f;
+};
+
 // Where a man has walked lately, and whether he still gets anywhere.
 class Trail
 {
@@ -170,8 +194,9 @@ inline void Trail::walk(const Vec3& at, double time, float share, bool ground)
             m_steps.resize(i + 1);          // he has been here: round in a circle is no way back
             return;
         }
-    if (!m_steps.empty() && flat(m_steps.back(), at) > 8.0f)
-        m_steps.clear();                    // he drove
+    const float away = m_steps.empty() ? 0.0f : flat(m_steps.back(), at);
+    if (away > 8.0f || (!m_steps.empty() && m_steps.back().y - at.y > 0.5f + 0.7f * away))
+        m_steps.clear();                    // he drove, or fell down where nobody climbs up again
     if (m_steps.size() >= 32)
         m_steps.erase(m_steps.begin());
     m_steps.push_back(at);

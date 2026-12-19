@@ -75,13 +75,19 @@ The mesh knows neither vehicles nor wrecks, and leads through some of its own pi
   him would lift him there. They are appended after the shipped slots, so the executable and the AI image have to come
   from the same build.
 - **Ahead**: every `Detour.every` seconds, the next `Detour.ahead` metres. A vehicle, a wreck, what he can neither walk
-  up nor jump over, or open ground steeper than `Detour.steepest` (measured: he climbs 0.8, not 0.9) starts a search.
+  up nor jump over, or open ground steeper than `Detour.steepest` (measured: he climbs 0.8, not 0.9) starts a search. His
+  run takes him up a metre of that, in the water not even half of it. So does a bank that he would slide down while he
+  walks along it: nobody goes aslant over one, only straight down.
 - **Floors**: he walks up whatever holds him as well as open ground of that steepness does. The stuff of staircases rubs
   five times as much, so stairs are no wall; a smooth pipe is one. On the level a kerb of 0.25 m does not stop him, but
   from a ramp 0.12 m does: there the first edge that lifts his feet off it sends him back down.
 - **Search**: A* to any point of the path behind the thing, with what a body does: up a kerb, a jump onto 0.9 m, 2.2 m
   down, a swim. At half a metre within `Detour.radius`, then at one metre within `Detour.furthest`, then with leaps of up
-  to 6.5 m down. All soldiers share `Detour.perFrame` questions a frame.
+  to 6.5 m down, at last flat on the ground wherever he cannot stand. All soldiers share `Detour.perFrame` questions a
+  frame. A slope that he gets up costs nothing more: with a price on it he goes up in a zigzag, slides and stops, where he
+  gets up straight.
+- **Crawling**: a soldier who lies is the lowest of the five spheres alone, 0.6 m high. He lies down where the next metre
+  and a half of such a way leave no room to stand, as under a porch, and gets up as soon as they do.
 - **Corners**: he leaves a corner for the next only once he is there, or when the straight line to that next one is free.
   Slid or fallen off his way (0.8 m below it, 1.5 m beside it), he drops it and looks afresh.
 - **Jump**: 6 m/s up is 1.2 m high, and he steers with 2 m/s in the air, or not at all from a floor steeper than 0.75.
@@ -100,9 +106,19 @@ The mesh knows neither vehicles nor wrecks, and leads through some of its own pi
 - **Held**: no metre gained in `Detour.stalled` seconds, and he tries another way and keeps off that spot for half a
   minute. Held again by nothing that he sees, he jumps. After `Detour.circling` seconds within the same few metres he
   goes back the way he came, and the brain takes another place. Time that he spends standing to shoot counts for neither,
-  and he is given three times as long when he crawls or wades.
+  and he is given longer where he is slow: 1.6 s when he crawls, 1 s with water up to his chest. Where he fell down he does
+  not go back up.
 - **Hung up**: the edge of a floor or a bonnet between two of his spheres carries him, his feet touch nothing and no key
-  moves him. He lies down for a moment: 0.8 m of him instead of 1.7.
+  moves him. He lies down for a moment, 0.8 m of him instead of 1.7, and again if that does not help. So does whoever has
+  pushed for a second and a half and does not stir at all. `restLegs` looks after everyone, also after a soldier who has
+  come to life on such an edge and has not taken a step: the shipped statement waits for ever for ground under his feet.
+  One who has come to life in the floor of a porch, next to his leader, lies down as well: he drops under it and crawls out.
+- **Falling**: from 0.4 s in the air on he looks for nothing. What stands in his way he sees once he is down.
+- **Water**: a swimmer's feet are 1 m under the surface, and the mesh lies on it where nobody can stand. He makes 1.8 m/s
+  there, 3.2 with water up to the knee, 2 with water to the chest, and with his feet on a steep bank 0.5 (all measured): he
+  swims clear of such a bank. He gets out only where he can walk all the way up from the first place that his feet touch
+  (`getsOut`), and does not jump as long as he swims. A bank is ground out of the water (`isLand`): not the deck of a boat
+  that passes, nor the bridge above him. One that he gets to and still swims is none, and he looks for another.
 - **Trapped**: not a single step is free, or for `Detour.trapped` seconds nothing has brought him a metre on, as behind a
   hedge at the foot of a bank that he slid down. He jumps and pushes every way in turn, keeps to one as long as it gets
   him on, and lies down after a whole round, for flat he may slide where he cannot get up again, or after two when he
@@ -120,7 +136,13 @@ The mesh knows neither vehicles nor wrecks, and leads through some of its own pi
 `CoverMap` looks around a few points ahead: where straight walks on the mesh end, and a loose grid, which finds the
 far side of what is in the way. A place is worth what it hides him from (`coverFrom`: the second threat counts for
 half of the first), what it gains, the way to it and the metres of that way in sight; a place behind him counts 9 m
-more. When nothing hides him he takes the way on which he shows himself least.
+more. When nothing hides him he takes the way on which he shows himself least. A place more than 0.6 m under water
+(`isWet`) is none, though the bed of a river hides a man well.
+
+The brain keeps a soldier who swims. Shipped, the water belongs to the original, and at a bank the two took him from each
+other every time his feet touched the ground. There he has no posture and no weapon, only the options that take him on,
+and without a place of his own he heads for the first dry point on the way of his squad, or else for the nearest bank
+(`seekBank`).
 
 What the engine calls a soldier's position is 1 m above the ground in every posture. All lines are counted from the
 ground (`standsAt`); the eyes are at 1.47, 0.96 and 0.37 m.
@@ -199,7 +221,7 @@ level works without the brain too).
 |---|---|
 | `BotBrain.log` | each choice of a soldier with its level, score and reason; places taken; refusals; what stands in his way and how he gets past it; settings |
 | `Squad.log` | tactics of each squad, bounds, flags secured, flags chosen without an order |
-| `BotStats.log` | `Observer.active 1`, or the environment variable `BF2_BOT_STATS`: per team, pace, time in sight, postures, stretches in the open, time before a tank, who stands still and why, where they turn back, who pushes and does not move, shots by kind of weapon, what keeps them from shooting, what orders their squads have, what the brain costs |
+| `BotStats.log` | `Observer.active 1`, or the environment variable `BF2_BOT_STATS`: per team, pace, time in sight, postures, stretches in the open, time before a tank, who stands still and why, where they turn back, who pushes and does not move (swimmers too), shots by kind of weapon, what keeps them from shooting, what orders their squads have, what the brain costs |
 | `Vehicle.log`, `Commander.log` | declared skills; nothing runs them yet |
 
 `Log.every 0` keeps only tasks and refusals; `Log.follow <bot>` writes every decision of one bot.

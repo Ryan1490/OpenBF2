@@ -1722,7 +1722,7 @@ void BFObjectEnvironment::bodyGround(IAIObject* soldier, const Vec3& middle, flo
 }
 
 // [CHOSEN, not recovered] docs/bot-brain.md. The tests of his own collision, without moving him: the five spheres of
-// SoldierResponsePhysics::checkSoldierVsMesh. The lowest one walks up what his soles hold on.
+// SoldierResponsePhysics::checkSoldierVsMesh, one when he lies. The lowest one walks up what his soles hold on.
 bool BFObjectEnvironment::bodyMeets(IAIObject* soldier, const Vec3& feet, const Vec3& by, float margin, const BodyGround& ground,
                                     BodyHit& first) const
 {
@@ -1746,7 +1746,7 @@ bool BFObjectEnvironment::bodyMeets(IAIObject* soldier, const Vec3& feet, const 
     BodySweep sweep;
     world::IObject* met = 0;
     for (std::size_t i = 0; i < ground.parts.size(); ++i)
-        for (int sphere = 0; sphere < 5 && (sphere || isNear(ground.parts[i], middle, reach)); ++sphere)
+        for (int sphere = 0; sphere < (ground.flat ? 1 : 5) && (sphere || isNear(ground.parts[i], middle, reach)); ++sphere)
         {
             const Vec3 start = {feet.x - way.x * behind, feet.y - way.y * behind + radius + sphere * step,
                                 feet.z - way.z * behind};
