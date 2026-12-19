@@ -206,7 +206,7 @@ struct Harness
 
 static HudInformationLayer* information;
 static int guiIndex;
-static bool showFlag;
+static bool showFlag, secondFlag;
 
 // Scaffolding: model a hidden HUD with one second of its five-second fade left.
 struct DamageFadeProbe : Bf2CullNode {
@@ -355,6 +355,42 @@ static void commandCases()
         guiIndex = 9;
         CHECK(data && data->getFloat(nullptr) == 1.0f);
     }
+    {   // Two show variables in a row: the second one takes the place of the first.
+        Harness harness;
+        showFlag = true;
+        secondFlag = false;
+        CHECK(harness.builder.setNodeShowVariable("FixtureShowFlag"));
+        Bf2CullNode* cull = harness.cullNode();
+        CHECK(cull && cull->getDataForHud()->getFloat(nullptr) == 1.0f);
+        CHECK(harness.builder.setNodeShowVariable("FixtureSecondFlag"));
+        CHECK(harness.selected.m_links[1] == cull); // no second node
+        CHECK(cull && cull->getDataForHud()->getFloat(nullptr) == 0.0f);
+    }
+    {   // [CHOSEN, not recovered] docs/retail-fixes.md: a show variable after a logical condition
+        // is a condition of its own. Retail overwrites the operands of the first one.
+        Harness harness;
+        showFlag = false;
+        secondFlag = false;
+        CHECK(harness.builder.setNodeLogicShowVariable("NOT", "FixtureShowFlag", 1));
+        Bf2CullNode* inner = harness.cullNode();
+        CHECK(harness.builder.setNodeShowVariable("FixtureSecondFlag"));
+        Bf2CullNode* outer = dice::hfe::hud::builderCast<Bf2CullNode>(harness.selected.m_links[1]);
+        CHECK(outer && outer != inner && outer->getChild(0) == inner);
+        if (outer != inner) { // a reverted fix fails above instead of calling an overwritten operand
+            CHECK(inner->getDataForHud()->getFloat(nullptr) == 1.0f);
+            CHECK(outer->getDataForHud()->getFloat(nullptr) == 0.0f);
+            secondFlag = true;
+            CHECK(outer->getDataForHud()->getFloat(nullptr) == 1.0f);
+            showFlag = true;
+            CHECK(inner->getDataForHud()->getFloat(nullptr) == 0.0f);
+            // A later AND still extends the first condition and leaves the added one alone.
+            showFlag = false;
+            CHECK(harness.builder.setNodeLogicShowVariable("AND", "FixtureSecondFlag", 0));
+            CHECK(harness.selected.m_links[1] == outer);
+            CHECK(inner->getDataForHud()->getFloat(nullptr) == 0.0f);
+            CHECK(outer->getDataForHud()->getFloat(nullptr) == 1.0f);
+        }
+    }
     {   // Unknown operation: line2034, no node change, no registration.
         Harness harness;
         CHECK(!harness.builder.setNodeLogicShowVariable("XOR", "FixtureShowFlag", 1));
@@ -388,6 +424,7 @@ static void createInformationLayer()
     g_hudInformationLayer = information;
     information->registerInt("FixtureGuiIndex", &guiIndex);
     information->registerBool("FixtureShowFlag", &showFlag);
+    information->registerBool("FixtureSecondFlag", &secondFlag);
 }
 
 int main(int argc, char** argv)

@@ -606,7 +606,9 @@ bool Bf2HudBuilder::setNodeShowVariable(std::string name)
             meme::Bf2CullNode* cull = builderCast<meme::Bf2CullNode>(existing);
             if (cull) {
                 meme::Data* data = builderCast<meme::Data>(cull->getDataForHud());
-                if (data) {
+                // [CHOSEN, not recovered] docs/retail-fixes.md: A show variable no longer overwrites a
+                // logical show condition. Slot +70 of LogicalData is setData, not BoolRefData's bind.
+                if (data && !builderCast<meme::LogicalData>(data)) {
                     // The construction path supplies BoolRefData; bind through its typed callback after the ancestry check.
                     static_cast<meme::BoolRefData*>(data)->bind(m_system, value);
                     cull->bindDamageFade(damageOwner);

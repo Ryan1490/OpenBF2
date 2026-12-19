@@ -180,7 +180,7 @@ NameTagRenderer::NameTagRenderer()
 
 
 // Releases this renderer's resources, then unregisters its render-path listener.
-// The final instance releases shared icon/bar resources once per distinct texture;
+// The final instance releases shared icon resources once per setTexture call and every bar's;
 // shared maps retain their entries until process teardown. The member trees are destroyed after
 // the body, m_set20 first, then m_slotMap, then m_freeSlots (0x101B55A0, sub_1008A450,
 // sub_10131B00).
@@ -217,18 +217,20 @@ NameTagRenderer::~NameTagRenderer()
         s_font->release();                     // Font::Ported vslot +0x08
 
     {
-        std::set<dx9rend::EngineTexture*> released;
+        // [CHOSEN, not recovered] docs/retail-fixes.md: Two icon sets may use one nametag texture.
+        // The keys of one setTexture call share a vertex buffer and one texture reference. Retail
+        // keeps this set by texture and skips a second call that names the same one.
+        std::set<void*> released;
         if (--s_instanceCount == 0)
         {
             for (IconMap::iterator it = s_icons.begin(); it != s_icons.end(); ++it)
             {
-                if (released.find(it->second.texture) == released.end())
+                if (released.insert(it->second.vertexBuffer).second)
                 {
                     if (it->second.vertexBuffer)
                         dx9rend::vertexBufferRelease(it->second.vertexBuffer);
                     if (it->second.texture)
                         releaseTexture(it->second.texture);
-                    released.insert(it->second.texture);
                 }
             }
             for (BarMap::iterator it = s_bars.begin(); it != s_bars.end(); ++it)
