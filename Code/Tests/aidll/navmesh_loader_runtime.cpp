@@ -179,6 +179,7 @@ public:
     void setIsPrecaching(bool) override { unexpected("setIsPrecaching"); }
     bool getIsPrecaching() const override { unexpected("getIsPrecaching"); }
     void enemySpottedByAI(world::IPlayer*, world::IObject*) const override { unexpected("enemySpottedByAI"); }
+    int isInsideGroundCombatArea(const Vec3&) const override { unexpected("isInsideGroundCombatArea"); }
 };
 
 class CountingDPManager : public IDPManager
