@@ -2679,6 +2679,10 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIStrategicEntity\UserOrders\UserOrderManager.cpp"
 if errorlevel 1 set /a RC+=1
 @rem [CHOSEN, not recovered] docs/navmesh.md.
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIBot\BotNavigationMesh.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Brain\MeshNavigator.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshBuilder.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshFile.cpp"

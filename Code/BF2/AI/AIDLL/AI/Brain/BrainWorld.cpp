@@ -388,8 +388,15 @@ void tidyWorld()
 }
 
 FootNavigator::FootNavigator(Information* own)
-    : m_mobile(own->getMobile()), m_map(own->getMobile()->getVehicleNumber()), m_unit(own->getUnit()->getEquipmentType())
+    : m_mobile(own->getMobile()), m_map(own->getMobile()->getVehicleNumber()), m_unit(own->getUnit()->getEquipmentType()),
+      m_ours(MeshNavigator::serves())
 {
+}
+
+float metresTo(const Vec3& a, const Vec3& b)
+{
+    const float up = std::fabs(a.y - b.y);
+    return flat(a, b) + (up > 1.5f && MeshNavigator::serves() ? 2.0f * up : 0.0f);
 }
 
 // Where he stands, the engine keeps for his own navigation, and it knows the floor he is on; any other place is looked up.
@@ -410,6 +417,8 @@ bool FootNavigator::locate(const Vec3& at, unsigned int& polygon, unsigned int& 
 
 bool FootNavigator::route(int who, const Vec3& from, const Vec3& to, std::vector<Vec3>& way, bool& failed)
 {
+    if (m_ours)
+        return m_mesh.route(who, from, to, way, failed);
     failed = false;
     IAIPathfinding* const pathfinding = IAIPathfinding::instance;
     Search& search = searches[who];
@@ -463,6 +472,8 @@ bool FootNavigator::route(int who, const Vec3& from, const Vec3& to, std::vector
 
 bool FootNavigator::straight(const Vec3& from, const Vec3& to, Vec3& end)
 {
+    if (m_ours)
+        return m_mesh.straight(from, to, end);
     unsigned int polygon = 0xFFFFFFFFu;
     end = from;
     const bool through =
@@ -474,11 +485,15 @@ bool FootNavigator::straight(const Vec3& from, const Vec3& to, Vec3& end)
 
 bool FootNavigator::stands(const Vec3& at)
 {
+    if (m_ours)
+        return m_mesh.stands(at);
     return IAIPathfinding::instance->isValidPosition(m_map, m_unit, at, false);
 }
 
 bool FootNavigator::reaches(const Vec3& from, const Vec3& to)
 {
+    if (m_ours)
+        return m_mesh.reaches(from, to);
     unsigned int here = 0xFFFFFFFFu, island = 0xFFFFFFFFu;
     unsigned int there = 0xFFFFFFFFu;       // left as it is when nothing is found
     Vec3 on = from;
@@ -489,6 +504,8 @@ bool FootNavigator::reaches(const Vec3& from, const Vec3& to)
 
 bool FootNavigator::settle(const Vec3& from, Vec3& at)
 {
+    if (m_ours)
+        return m_mesh.settle(from, at);
     if (reaches(from, at))
         return true;
     static const float rings[] = {0.7f, 1.5f, 2.5f, 4.0f, 6.0f};
@@ -508,6 +525,8 @@ bool FootNavigator::settle(const Vec3& from, Vec3& at)
 
 float FootNavigator::ground(float x, float z, float near)
 {
+    if (m_ours)
+        near = m_mesh.ground(x, z, near);
     // The mesh is coarse: the height comes from the terrain, or from what lies on it.
     const float terrain =
         static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain)->getTerrainAltitude(x, z);
@@ -516,7 +535,7 @@ float FootNavigator::ground(float x, float z, float near)
     IgnoreListPredicate predicate(none);
     if (static_cast<IAIObjectEnvironment*>(CommonSingletonServer::m_iaiObjectEnvironment)
             ->collideLineWithWorld(from, to, &predicate, &hit))
-        return hit.y;
+        return m_ours && terrain < from.y ? std::max(hit.y, terrain) : hit.y;       // not the rock buried under his feet
     return std::fabs(terrain - near) < 6.0f ? terrain : near;
 }
 

@@ -12,6 +12,7 @@
 #include "BrainLog.h"
 #include "BrainSettings.h"
 #include "BrainWorld.h"
+#include "MeshNavigator.h"
 #include "SoldierBrain.h"
 #include "WaySearch.h"
 #include "../AIBot/BotMain.h"
@@ -412,9 +413,28 @@ int& questionsLeft(double time)
 
 bool onBank(const Vec3& at) { return Footing::isEarth(at, 0.35f) && gradeAt(at) > tuning().Detour_steepest; }
 
+// Another man on foot that near, whichever side of him.
+bool isCrowded(Information* own, const Vec3& at, float within)
+{
+    const std::vector<IAIPlayer*>& players =
+        static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)->getAllPlayers();
+    for (std::size_t i = 0; i < players.size(); ++i)
+    {
+        IAIObject* const object = players[i] && players[i]->getIsAlive() ? players[i]->getCurrentVehicle() : 0;
+        if (!object || object == own->getAIObject() || !object->isOfType(ITSoldier))
+            continue;
+        const Vec3 there = object->getPosition();
+        if (flat(there, at) < within && std::fabs(there.y - 1.0f - at.y) < 1.8f)
+            return true;
+    }
+    return false;
+}
+
 // What holds him there is not to be seen: he keeps off it for a while, and the team once it has held another man.
 void bar(BotMain* bot, Legs& legs, const Vec3& at, double time)
 {
+    if (MeshNavigator::serves() && isCrowded(selfOf(bot), standsAt(selfOf(bot)), 2.0f))
+        return;                             // docs/navmesh.md: a crowd on some stairs is no trap
     legs.bars.add(at, time);
     if (trapsOf(bot->getSide()).note(at, bot->getBotId()))
         say(LogBot, "bot %u: the place %.1f/%.1f has held two of us: the team keeps off it", bot->getBotId(), at.x, at.z);
@@ -454,6 +474,50 @@ void giveWay(Information* own, Legs& legs, const Vec3& at, double time, Vec2& di
         legs.asideUntil = time + 0.4;
     }
     direction = bearsAside(direction, legs.left);
+}
+
+// docs/navmesh.md: the mesh tells him how much room he has on either side. So he keeps off another man in time; with a wall
+// on that side he goes on along it when the other gives way, and round him on the other side when he stands there.
+void getBy(Information* own, const Vec3& at, Vec2& direction)
+{
+    if (direction.x == 0.0f && direction.y == 0.0f)
+        return;
+    const float speed = static_cast<float>(own->getMobile()->getSpeedMagnitude());
+    const std::vector<IAIPlayer*>& players =
+        static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)->getAllPlayers();
+    Passing next = {0, 0.0f, 1000.0f, false};
+    for (std::size_t i = 0; i < players.size(); ++i)
+    {
+        IAIObject* const object = players[i] && players[i]->getIsAlive() ? players[i]->getCurrentVehicle() : 0;
+        if (!object || object == own->getAIObject() || !object->isOfType(ITSoldier))
+            continue;
+        IAIObjectMobile* const mobile = object->getMobile();
+        const Vec3 pace3 = mobile ? mobile->getSpeed() : Vec3();
+        const Vec2 pace = {pace3.x, pace3.z};
+        const Passing passing = passes(at, direction, speed, above(object->getPosition(), -1.0f), pace);
+        if (passing.side && passing.ahead < next.ahead)
+            next = passing;
+    }
+    if (!next.side)
+        return;
+    float side = static_cast<float>(next.side), metres = next.metres;
+    const Vec2 right = {direction.y, -direction.x};
+    Vec2 way = {right.x * side, right.y * side};
+    float room = MeshNavigator::room(at, way, metres);
+    if (room < 0.1f && !next.comes)
+    {
+        side = -side;
+        metres = 1.2f - metres;
+        way.x = -way.x;
+        way.y = -way.y;
+        room = MeshNavigator::room(at, way, metres);
+    }
+    if (room < 0.1f)
+        return;
+    const float off = std::min(1.2f, std::min(metres, room) / std::max(next.ahead - 0.4f, 0.4f));
+    const float length = std::sqrt(1.0f + off * off);
+    direction.x = (direction.x + way.x * off) / length;
+    direction.y = (direction.y + way.y * off) / length;
 }
 
 // Whether that is the very thing he wants to reach.
@@ -656,6 +720,19 @@ bool meets(BotMain* bot, Information* own, Legs& legs, const Vec3& at, const Vec
         met.name = hit.name;
         met.metres = hit.metres;
     }
+    if (stalled && (met.kind == HinderNone || met.kind == HinderScenery) && MeshNavigator::isOpen(at, ahead))
+    {
+        // docs/navmesh.md: nothing that stays stands there. Others crowd round him, and let each other by; or he brushed
+        // against something, and is over it.
+        const bool crowd = isCrowded(own, at, 1.2f);
+        legs.held.add(at, time);
+        if (legs.held.count(at, 1.0f, time) <= (crowd ? 4 : 1))
+        {
+            legs.from = at;
+            legs.since = time - 0.25;
+            return false;
+        }
+    }
     if (stalled)
     {
         const bool seen = met.kind != HinderNone && met.metres < 0.6f;
@@ -674,14 +751,16 @@ bool meets(BotMain* bot, Information* own, Legs& legs, const Vec3& at, const Vec
         return false;
     if (met.kind == HinderVehicle || met.kind == HinderWreck)
         return true;
+    // docs/navmesh.md: where the mesh leads straight on, no scenery and no slope stands in his way.
+    const bool open = MeshNavigator::isOpen(at, ahead);
     // Stairs and ramps look like walls from afar, what is low he jumps over, and no slope meets the body.
-    if (met.kind == HinderScenery && !ground.leads(at, between(at, next, std::min(1.0f, (met.metres + 0.6f) / away)), 6.0f))
-        return true;
+    if (!open && met.kind == HinderScenery && !ground.leads(at, between(at, next, std::min(1.0f, (met.metres + 0.6f) / away)), 6.0f))
+        return !bot->getBotNavigation()->findsAnew(at, next);
     const bool afloat = legs.pose == SPSwimming;
     const float most = own->getPhysical()->isInWater() ? 0.4f : 1.0f;
     float climbs = 0.0f, foot = 0.0f;       // metres up where it is too steep, and how far that is
     float slips = 0.0f;                     // metres along a bank that he would slide down
-    for (float on = 0.0f; on + kPace <= metres; on += kPace)
+    for (float on = 0.0f; !open && on + kPace <= metres; on += kPace)
     {
         const Vec3 a = between(at, next, on / away), b = between(at, next, (on + kPace) / away);
         const float rise = afloat ? carries(b) - carries(a) : terrain()->getHeight(b.x, b.z) - terrain()->getHeight(a.x, a.z);
@@ -697,7 +776,7 @@ bool meets(BotMain* bot, Information* own, Legs& legs, const Vec3& at, const Vec
         met = Obstacle();
         met.kind = HinderSlope;
         met.metres = foot;
-        return true;
+        return !bot->getBotNavigation()->findsAnew(at, next);
     }
     const bool barred = legs.bars.shuts(at, ahead, time);
     if (!barred && !trapsOf(bot->getSide()).lies(at, ahead))
@@ -751,7 +830,8 @@ void hop(Bot* bot, Information* own, Legs& legs, const Vec3& at, const Vec3& nex
     const Vec3 by = {way.x * reach, std::max(-0.3f * reach, std::min(rise, reach)), way.z * reach};
     BodyHit hit, other;
     if (!ground.meets(at, by, hit) || drivesOff(hit.object) || isGoal(hit.object, object)
-        || (speed > 1.2f && !ground.meets(above(at, kerb), by, other)))         // he walks up a kerb
+        || (!hit.moves && MeshNavigator::isOpen(at, {ahead.x, at.y, ahead.z}))      // docs/navmesh.md: he walks up that
+        || (speed > 1.2f && !ground.meets(above(at, kerb), by, other)))             // he walks up a kerb
         return;
     const float across = hit.metres + 0.6f;
     const Vec3 level = {way.x * across, 0.0f, way.z * across};
@@ -1021,6 +1101,8 @@ void walk(BotMain* bot, Information* own, Legs& legs, const Vec3& at, const Vec3
             legs.begin(legs.goal);          // it has none
         return;
     }
+    if (legs.trail.circling() > tuning().Detour_circling && MeshNavigator::serves() && isCrowded(own, at, 1.5f))
+        legs.trail.rest();                  // docs/navmesh.md: the others push him about; who stands still there holds them all up
     if (legs.trail.circling() > tuning().Detour_circling)
     {
         turnBack(bot, legs, at, time, "gets nowhere");
@@ -1061,7 +1143,9 @@ void walk(BotMain* bot, Information* own, Legs& legs, const Vec3& at, const Vec3
         legs.way.clear();
         legs.look = time;
     }
-    if (!legs.search && flat(at, to) > 0.3f && (time >= legs.look || stalled))
+    // docs/navmesh.md: with his feet off the ground he heads for what need not be his way.
+    const bool flies = MeshNavigator::serves() && own->getPhysical()->isInAir() && !own->getPhysical()->isInWater();
+    if (!legs.search && flat(at, to) > 0.3f && ((time >= legs.look && !flies) || stalled))
     {
         legs.look = time + tuning().Detour_every;
         const Vec2 pushed = legs.pushed;
@@ -1142,6 +1226,13 @@ bool steer(Bot* bot, const Vec2& next, const Vec3& goal, unsigned int object, Ve
     legs.asked = time;
 
     Vec3 to = {next.x, at.y, next.y};
+    if (self->getBotNavigation()->takesLadder())
+    {
+        legs.begin(goal);                   // into it: what he meets there is what he wants
+        towards(at, to, direction);
+        legs.pushed = direction;
+        return true;
+    }
     std::vector<Vec3> path;
     self->getBotNavigation()->pathAhead(path);
     if (flat(goal, to) < 0.3f)
@@ -1157,8 +1248,15 @@ bool steer(Bot* bot, const Vec2& next, const Vec3& goal, unsigned int object, Ve
     }
     else
         walk(self, own, legs, at, to, object, time, direction);
-    if (legs.judged)
+    if (legs.judged && MeshNavigator::serves())
+        getBy(own, at, direction);
+    else if (legs.judged)
         giveWay(own, legs, at, time, direction);
+    if (MeshNavigator::serves() && direction.x * legs.pushed.x + direction.y * legs.pushed.y < -0.3f)
+    {
+        legs.from = at;                     // he turns round: that takes him a while (docs/navmesh.md)
+        legs.since = time;
+    }
     legs.pushed = direction;
     const float left = flat(at, goal);
     if (legs.judged && legs.way.empty() && left < 1.0f && flat(goal, to) < 0.3f)

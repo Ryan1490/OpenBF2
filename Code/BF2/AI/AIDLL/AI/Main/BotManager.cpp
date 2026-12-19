@@ -32,6 +32,7 @@
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"    // IBFTimer::getUpdateTime - action's clock
 #include "../../../AIInterface/BFKnowledge/BFGameEffector.h"   // IAIGameEffector::giveDamage
 #include "../AIBot/BotNavigation.h"          // actionComAgent / actionUpdateNavPoints
+#include "../Navmesh/NavmeshSystem.h"        // [CHOSEN, not recovered] docs/navmesh.md
 #include "../AIBot/CommunicationAgent.h"     // actionComAgent
 #include "../AIKnowledge/Information.h"      // updateDamages
 #include "InformationManager.h"
@@ -300,7 +301,9 @@ void BotManager::actionExecutePlan(const double& slice)
 
         // [CHOSEN] AIX: an autoController never moves, so it is never "stuck" (BF2142 skips the
         // navigation for it).
-        if (!bot->isAutoController() && bot->getBotNavigation()->isPathSearchPending())
+        // [CHOSEN, not recovered] docs/navmesh.md: nor does anything lead out of a trap.
+        const bool trapped = !bot->isAutoController() && bot->getBotNavigation()->isTrapped();
+        if (!bot->isAutoController() && (trapped || bot->getBotNavigation()->isPathSearchPending()))
         {
             if (bot->getPlayer() && bot->getPlayer()->getCurrentVehicle())
             {
@@ -321,6 +324,8 @@ void BotManager::actionExecutePlan(const double& slice)
                 || (speedSquaredAtMost(mobile->getSpeed(), 0.25f) && onFoot)
                 || (!information->getPhysical()->isInAir() && information->getPhysical()->isInWater()))
             {
+                if (trapped)
+                    NavmeshSystem::instance().trapped(bot->getBotId(), information->getPosition());
                 static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)
                     ->respawnBot(bot->getPlayer());
                 ++processed;
@@ -356,7 +361,8 @@ void BotManager::actionExecutePlan(const double& slice)
 #endif
             ++info->m_word36;
             executed = true;
-            if (bot->getPlayer()->isClimbingLadder())
+            // [CHOSEN, not recovered] docs/navmesh.md: with the navigation mesh he also climbs down.
+            if (bot->getPlayer()->isClimbingLadder() && !bot->getBotNavigation()->climbs())
             {
                 // Both are the float overload; the ELF inlines the first, the PE both.
                 bot->m_playerInput->setInput(io::PIThrottle, 1.0f);

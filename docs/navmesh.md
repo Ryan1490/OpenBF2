@@ -7,10 +7,13 @@ written, no thread is started, and the shipped meshes serve as they always did.
 ```text
 rem ai\AIDefault.ai
 aiSettings.navigationSystem Advanced
+aiSettings.squadSystem Advanced
+aiSettings.botSystem Advanced
 ```
 
-It is made, kept, checked and shown; no bot goes by it yet, they all use the shipped meshes. Only the server loads the AI; a
-client knows nothing of all this, and a shipped client can join.
+Soldiers go by it when `navigationSystem` and `botSystem` (docs/bot-brain.md) are both `Advanced`. Vehicles and the shipped
+bots still use the shipped meshes. Only the server loads the AI; a client knows nothing of all this, and a shipped client
+can join.
 
 ## Why
 
@@ -97,6 +100,34 @@ Somebody who stands outside the combat area or on something that leads nowhere (
 Who is refused a way and asks for the same again within two seconds, from where he stood, gets the same answer without a
 search.
 
+**Vehicles** still go by the shipped search. One that finds no way has gone through every cluster of the level, and the shipped
+plans ask again on the next frame: six tanks ordered to the other side of the sea took a third of the AI's time on Dalian
+Plant. With `navigationSystem Advanced` a refusal from one cluster to another holds for three seconds, for every vehicle of
+that kind. `Legacy` searches as it always did.
+
+### Soldiers
+
+`BotNavigationMesh.cpp` fills the same points as the shipped search, so whoever reads a bot's way sees no difference.
+`MeshNavigator` is the brain's `INavigator` over it: the squad's route, cover, straight lines, places to stand.
+
+- **His way**: up to 60 m he goes straight if the mesh is open between. Every 0.3 s he looks whether he still sees the next
+  corner, cuts those he need not go round, and asks again when he has been off his way for 0.6 s, or when the mesh has
+  changed on the next 80 m.
+- **Ladders**: the two ends of one are floors of the mesh where the engine lets go of him; at the top that is the first thing
+  under him there, so that a ladder onto a post or a valve leads nowhere. He walks to the side one gets on from, looks along
+  it, up or 35 degrees down, and walks into it; who shoots at somebody stands in front of it until he is done. On it he is
+  steered until the engine lets him off. Who brushed against a ladder gets off again. A ladder nobody gets onto four times
+  running leaves the ways, with a line in the log. One whose foot is in the water leads out of it, and into it. Those a
+  level has put down by themselves count like those of its buildings, those it has switched off (`Object.disableChildren`)
+  do not.
+- **Legs** (docs/bot-brain.md, "What stands in the way"): where the mesh leads straight on, neither scenery nor slope is
+  held against the way. With his feet off the ground at the head of some stairs he goes on towards his next corner.
+- **Others**: he sees them in time and keeps to the side he has room on, both to their right when they meet face to face.
+  A crowd on some stairs is not remembered as a trap.
+- **Traps**: a ledge half way down a cliff, a roof he came down on by parachute, a pool between rocks. Where neither a flag
+  nor a spawn point lies on the same coast, no step down leads to one of theirs and no way has been found, he starts again
+  after 20 s, as the shipped `BotManager` has those start again who are stuck.
+
 ## Commands
 
 All of them are `aiSettings` commands for the `.ai` files of a mod, or for the console.
@@ -142,7 +173,7 @@ is made at each loading.
 
 ## Not done yet
 
-- No bot goes by the mesh. The class of a vehicle is not read from its collision.
+- Vehicles do not use their meshes; their class is not read from their collision yet.
 - Jumps, falls off ledges (off a quay into the water too), lifts and doors as parts of a way; ladders that begin above his
   head (the tank lorries of Road Rage).
 - What the danger of a place adds to its cost.
