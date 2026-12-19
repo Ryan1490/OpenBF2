@@ -422,7 +422,19 @@ void rendererCaptureScreen(RendDX9Base* b)
                                            captureFormat, D3DPOOL_SCRATCH, &capture, 0);   // +0x90
     IDirect3DSurface9* backBuffer = 0;
     b->swapChains[0]->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &backBuffer);               // +0x14
-    D3DXLoadSurfaceFromSurface(capture, 0, 0, backBuffer, 0, 0, D3DX_FILTER_NONE, 0);
+    // [CHOSEN, not recovered] Retail hands the multisampled back buffer to D3DX. With DXVK's d3d9.dll
+    // that saves its upper left quarter, enlarged, so the samples are resolved first.
+    IDirect3DSurface9* resolved = 0;
+    D3DSURFACE_DESC desc;
+    if (backBuffer->GetDesc(&desc) >= 0 && desc.MultiSampleType != D3DMULTISAMPLE_NONE
+        && b->device->CreateRenderTarget(desc.Width, desc.Height, desc.Format, D3DMULTISAMPLE_NONE, 0, FALSE,
+                                         &resolved, 0) >= 0
+        && b->device->StretchRect(backBuffer, 0, resolved, 0, D3DTEXF_NONE) >= 0)
+        D3DXLoadSurfaceFromSurface(capture, 0, 0, resolved, 0, 0, D3DX_FILTER_NONE, 0);
+    else
+        D3DXLoadSurfaceFromSurface(capture, 0, 0, backBuffer, 0, 0, D3DX_FILTER_NONE, 0);
+    if (resolved)
+        resolved->Release();
 
     std::string pngName;
     std::string jpgName;
