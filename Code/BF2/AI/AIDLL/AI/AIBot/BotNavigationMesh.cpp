@@ -306,6 +306,11 @@ bool BotNavigation::giveUp()
     return false;
 }
 
+void BotNavigation::noWayOut()
+{
+    m_trap.refused = gameTime();
+}
+
 bool BotNavigation::isTrapped()
 {
     const double time = gameTime();
