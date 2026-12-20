@@ -83,9 +83,9 @@ public:
     int poseOnWay() const;                      // the SoldierPose there is room for where he goes, -1 for any
     // The floor he gets over straight on from where he is: where it ends, and whether that is `to`.
     bool meshTrace(const Vec3& to, Vec3& end) const;
-    // He is at a ladder of his way: he stands until he looks along it, then walks into it. Or near it, behind others.
+    // He is at a ladder of his way: he stands until he looks along it, then walks into it.
     bool takesLadder() const;
-    bool nearsLadder() const;
+    bool nearsLadder() const;                   // at it, or behind others who are
     bool looksAlongLadder(Vec3& direction);
     bool climbs();                              // on a ladder: presses the keys. False without the mesh
     // Fallen onto a ledge or into a pool that nothing leads out of, for a while already. BotManager has him start again, as
