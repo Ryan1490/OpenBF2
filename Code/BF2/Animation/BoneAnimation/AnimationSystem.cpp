@@ -1,5 +1,6 @@
 
 #include "AnimationSystem.h"
+#include "AnimationProfile.h"
 
 #include <cmath>                          // fabsf - getPlayingAnimationLength's backward arm
 #include <cstring>                        // strlen - create()
@@ -693,6 +694,7 @@ bool AnimationSystem::playPostTrigger(const std::string& name, bool exclusive)
 
 void AnimationSystem::update(hfe::world::IObject* object, float dt)
 {
+    BF2_ANIM_SCOPE(Controller, 1);
     if (m_needsInit)
         init();
 
@@ -712,6 +714,7 @@ void AnimationSystem::update(hfe::world::IObject* object, float dt)
     bool messagesChanged = false;
     if (!m_locked)
     {
+        BF2_ANIM_SCOPE(Triggers, 1);
         Trigger* active = m_activeTrigger;
         if (!active && !m_playing)
         {

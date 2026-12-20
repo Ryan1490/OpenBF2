@@ -23,6 +23,7 @@
 #include "../RendDX9/RendDX9Base.h"           // rendererFrameOrdinal, the render view
 #include "../RendDX9/ShaderParameter.h"      // the shadow-state parameters' release
 #include "../RendDX9/QueueProfiler.h"
+#include "../Animation/BoneAnimation/AnimationProfile.h"
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../Platform/X87Compat.h"
 #endif
@@ -1184,6 +1185,7 @@ void SkinnedMesh::updateBonePalettes()
     m_paletteFrameStamp = frame;
 
     const unsigned int count = static_cast<unsigned int>(m_lodMaterials->size());
+    BF2_ANIM_SCOPE(Palette, count);
     if (!count)
         return;
 

@@ -3,6 +3,7 @@
 
 
 #include <cctype>        // tolower - the .ske parser lowercases every bone name
+#include "AnimationProfile.h"
 #include <cmath>        // fabsf - the parser's epsilon scrub
 #include <cfloat>       // FLT_EPSILON - collision-normal normalisation
 #include <cstdio>
@@ -826,6 +827,7 @@ void Skeleton::transformUsedBones(const hfe::Mat4* parent, const std::vector<int
 // Change rotation only, while root overrides may also translate.
 void Skeleton::transform(const hfe::Mat4* parent, int maxDepth)
 {
+    BF2_ANIM_SCOPE(Hierarchy, m_boneCount);
     executeAnimations();
 
     // Preserve the accumulated overrides even though this path never consumes the result.
@@ -1127,6 +1129,7 @@ void Skeleton::buildApplyAnimationData(bool clearQueue)
 
 void Skeleton::executeAnimations()
 {
+    BF2_ANIM_SCOPE(Blend, m_pendingStages.size());
     buildApplyAnimationData(true);                   // fans the queue into the table
 
     for (int boneIndex = 0; boneIndex < m_boneCount; ++boneIndex)
@@ -1342,6 +1345,7 @@ void rebuildIkTranslation(hfe::Mat4& absolute,
 
 int Skeleton::applyIkSolver(const IkHandle& handle)
 {
+    BF2_ANIM_SCOPE(Ik, 1);
 #if DEDICATED && !defined(_MSC_VER)
 #include "SkeletonIk.inl"
 #else

@@ -1,6 +1,7 @@
 // Bone-animation loading, frame storage, and pose sampling.
 
 #include "BoneAnimation.h"
+#include "AnimationProfile.h"
 #include "AnimationSampleArithmetic.h"
 #include "AnimationManager.h"
 #include "Skeleton.h"
@@ -383,6 +384,7 @@ void BoneAnimation::updateFrameCache(float time)
 // ELF 0x083391C0 shares the frame-cache calculation with getValue and always interpolates translation.
 bool BoneAnimation::getBonePose(int bone, float time, hfe::Quat& rotation, hfe::Vec3& position)
 {
+    BF2_ANIM_SAMPLE();
 #if DEDICATED && !defined(_MSC_VER)
     time=sample_arithmetic::load(time); // ELF 083391DE precedes the unloaded return
 #endif
@@ -421,6 +423,7 @@ bool BoneAnimation::getBonePose(int bone, float time, hfe::Quat& rotation, hfe::
 void BoneAnimation::getValue(int bone, float time, hfe::Quat& rotation, hfe::Vec3& position,
                              float jitter)
 {
+    BF2_ANIM_SAMPLE();
 #if DEDICATED && !defined(_MSC_VER)
     time=sample_arithmetic::load(time); // ELF 0833947F precedes the unloaded return
 #endif
