@@ -82,7 +82,8 @@ public:
     NavmeshGrid gridOf(int layer) const;
     float radiusOf(int body) const;
     float heightOf(int body) const;
-    // Fills the tiles of the layer's bodies, leaves the others alone. `error` says what Recast refused, if it did.
+    // Fills the tiles of the layer's bodies, leaves the others alone. `error` says what Recast refused, or that there is no
+    // memory left.
     bool build(int layer, int x, int z, const NavmeshAdditions* additions, NavmeshTile (&out)[kNavmeshBodies],
                std::string& error) const;
     // The square alone, for what reaches beyond one: its border, in metres.
@@ -92,6 +93,8 @@ public:
 
 private:
     struct Cells;
+    bool make(int layer, int x, int z, const NavmeshAdditions* additions, NavmeshTile (&out)[kNavmeshBodies],
+              std::string& error) const;
     bool fill(int layer, const NavmeshAdditions* additions, const Cells& cells, rcHeightfield& field, NavmeshSills& sills,
               std::string& error) const;
     void addGround(rcContext& context, int layer, const Cells& cells, rcHeightfield& field) const;

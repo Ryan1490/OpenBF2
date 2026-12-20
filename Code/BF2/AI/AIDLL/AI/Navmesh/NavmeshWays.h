@@ -56,6 +56,8 @@ public:
 
     // The floor somebody stands on whose feet are at `at`.
     bool under(const Vec3& at, NavmeshSpot& out) const;
+    // The coast of that floor, or of the water he swims in: -1 for none. `outside`: of the combat area.
+    int coastUnder(const Vec3& at, bool& outside) const;
     // Straight on along the floors from a place on the mesh: where that ends, and whether it is `to`. `upright`: not where he
     // would have to duck, nor along a drop.
     bool straight(const NavmeshSpot& from, const Vec3& to, bool upright, NavmeshSpot& end) const;

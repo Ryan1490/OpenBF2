@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <set>
 
@@ -274,17 +275,17 @@ bool NavmeshStore::put(int x, int z, const NavmeshTile& tile)
 {
     if (!m_mesh || x < 0 || z < 0 || x >= m_grid.across || z >= m_grid.along)
         return false;
+    unsigned char* const data = tile.empty() ? 0 : static_cast<unsigned char*>(dtAlloc(tile.size(), DT_ALLOC_PERM));
+    if (!data && !tile.empty())
+        return false;                                   // the old one stays
     touch(x, z);
     if (const dtTileRef old = m_mesh->getTileRefAt(x, z, 0))
     {
         m_mesh->removeTile(old, 0, 0);                  // it frees what addTile was given
         --m_tiles;
     }
-    if (tile.empty())
-        return true;
-    unsigned char* const data = static_cast<unsigned char*>(dtAlloc(tile.size(), DT_ALLOC_PERM));
     if (!data)
-        return false;
+        return true;
     std::memcpy(data, &tile[0], tile.size());
     if (dtStatusFailed(m_mesh->addTile(data, static_cast<int>(tile.size()), DT_TILE_FREE_DATA, 0, 0)))
     {
@@ -323,6 +324,14 @@ int NavmeshStore::squareAt(const Vec3& at) const
     const int x = static_cast<int>(std::floor((at.x - m_grid.originX) / m_grid.size));
     const int z = static_cast<int>(std::floor((at.z - m_grid.originZ) / m_grid.size));
     return x < 0 || z < 0 || x >= m_grid.across || z >= m_grid.along ? -1 : z * m_grid.across + x;
+}
+
+// Detour joins a square to the eight around it.
+bool NavmeshStore::areNeighbours(const Vec3& a, const Vec3& b) const
+{
+    const int from = squareAt(a), to = squareAt(b);
+    return from >= 0 && to >= 0 && std::abs(from % m_grid.across - to % m_grid.across) < 2
+        && std::abs(from / m_grid.across - to / m_grid.across) < 2;
 }
 
 bool NavmeshStore::find(const Vec3& at, float reach, float up, float down, int number, NavmeshSpot& out, NavmeshGroup group,
@@ -378,6 +387,43 @@ void NavmeshStore::setJoins(const std::vector<NavmeshJoin>& joins)
     m_laid.assign(m_joins.size(), none);
 }
 
+bool NavmeshLadderTries::tried(int ladder, bool up, bool good, double time)
+{
+    const int kMost = 4;
+    const double kOut = 60.0, kLongest = 480.0;
+    Way& way = m_ways[std::make_pair(ladder, up)];
+    if (good)
+    {
+        const bool out = way.back > 0.0;
+        way = Way();
+        return out;
+    }
+    if (way.back > 0.0 || ++way.failed < kMost)
+        return false;
+    way.failed = 0;
+    way.wait = std::min(kLongest, way.wait > 0.0 ? way.wait * 2.0 : kOut);
+    way.back = time + way.wait;
+    return true;
+}
+
+bool NavmeshLadderTries::update(double time)
+{
+    bool some = false;
+    for (std::map<std::pair<int, bool>, Way>::iterator it = m_ways.begin(); it != m_ways.end(); ++it)
+        if (it->second.back > 0.0 && time >= it->second.back)
+        {
+            it->second.back = 0.0;
+            some = true;
+        }
+    return some;
+}
+
+bool NavmeshLadderTries::isOut(int ladder, bool up) const
+{
+    const std::map<std::pair<int, bool>, Way>::const_iterator it = m_ways.find(std::make_pair(ladder, up));
+    return it != m_ways.end() && it->second.back > 0.0;
+}
+
 // The engine catches who touches a ladder from its foot up to a metre under it, and at its top from 1.2 m under it. It lets go
 // of him 0.75 m from it, whatever is under his feet there.
 NavmeshStore::Laid NavmeshStore::place(const NavmeshJoin& join) const
@@ -386,7 +432,7 @@ NavmeshStore::Laid NavmeshStore::place(const NavmeshJoin& join) const
     Laid laid = Laid();
     NavmeshSpot from, to;
     const bool stands = find(join.from, 0.8f, 0.6f, 1.0f, -1, from), swims = !stands && ladder && findWater(join.from, 0.8f, 0.6f, 1.0f, -1, from);
-    if ((!stands && !swims) || !find(join.to, 0.8f, 0.6f, std::max(1.0f, join.fall), -1, to))
+    if ((!stands && !swims) || !find(join.to, 0.8f, 0.6f, std::max(1.0f, join.fall), -1, to) || !areNeighbours(from.at, to.at))
         return laid;
     laid.from = from.at;
     laid.to = to.at;

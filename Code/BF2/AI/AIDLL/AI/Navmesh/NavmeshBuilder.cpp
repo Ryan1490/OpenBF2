@@ -6,6 +6,7 @@
 #include <cmath>
 #include <map>
 #include <memory>
+#include <new>
 #include <vector>
 
 #include "../../../../External/recastnavigation/Detour/Include/DetourAlloc.h"
@@ -495,6 +496,11 @@ bool NavmeshBuilder::fill(int layer, const NavmeshAdditions* additions, const Ce
     }
     addGround(context, layer, cells, field);
     addSolids(context, layer, additions, cells, field);
+    if (!context.error.empty())
+    {
+        error = context.error;
+        return false;
+    }
     const int step = stepOf(m_settings, layer, cells.height);
     const int height = cellsIn(layer == LayerSoldier ? m_settings.SoldierLying : layer == LayerBoat ? m_settings.BoatHeight
                                : std::min(m_settings.JeepHeight, std::min(m_settings.ArmourHeight, m_settings.TankHeight)), cells.height);
@@ -596,6 +602,20 @@ bool NavmeshBuilder::cut(int body, const NavmeshAdditions* additions, const Cell
 
 bool NavmeshBuilder::build(int layer, int x, int z, const NavmeshAdditions* additions, NavmeshTile (&out)[kNavmeshBodies],
                            std::string& error) const
+{
+    try
+    {
+        return make(layer, x, z, additions, out, error);
+    }
+    catch (const std::bad_alloc&)
+    {
+        error = "no memory left";
+        return false;
+    }
+}
+
+bool NavmeshBuilder::make(int layer, int x, int z, const NavmeshAdditions* additions, NavmeshTile (&out)[kNavmeshBodies],
+                          std::string& error) const
 {
     const NavmeshGrid grid = gridOf(layer);
     Cells cells;

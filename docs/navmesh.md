@@ -76,8 +76,9 @@ may be the reason. Zones that water joins share a coast: the report says where t
    stays where it is, and the combat area. The squares they touch are made again at each loading. Outside the combat area
    the mesh stays, marked: no way leads there, but whoever is there finds back in. Areas for aircraft alone do not count.
 3. **The running game**: once a second the world is looked at. What has been destroyed, has come back or has been left
-   standing has its squares made again on a thread of its own, and put in place between two frames. The zones are worked out
-   again only when that parts something or joins it: a car parked in the open does neither.
+   standing has its squares made again on a thread of its own, and put in place between two frames: the first one 0.3 s later,
+   then one every 20 ms, on the clock of the game and not when the thread happens to be done, so that a game played again stays
+   the same. The zones are worked out again only when that parts something or joins it: a car parked in the open does neither.
 4. **Moving frames**: each point of a way says what carries it (`WayPoint::frame`) and how it is reached
    (`WayPoint::crossing`: walk, jump, fall, ladder, swim, door, lift, board, rope, zipline). Today the world is the only
    frame, and walk, fall, ladder and swim are the only crossings there are.
@@ -88,8 +89,11 @@ A search goes over the rooms first, which says which squares the way goes throug
 Searches run on `SearchThreads` threads. Whoever asks is answered two frames later, never sooner: the same game played
 again with the same seed stays the same game. `SearchesPerFrame` bounds what one frame hands out.
 
-Costs: a metre crouched counts for two, one along a drop or on slippery ground for three, one swum for four; a ladder is climbed at a quarter of his
-pace. Ways keep 25 cm wider round corners where there is room.
+Costs: a metre crouched counts for two, one along a drop or on slippery ground for three, one swum for four; a ladder is
+climbed at a quarter of his pace. Ways keep 25 cm wider round corners where there is room.
+
+An end of a ladder that nobody gets onto four times running is left out for a minute, the next time for two, up to eight:
+what stands in the way may be gone by then.
 
 He swims only where no dry way leads to within 2 m of the place, or from the water he is in already; and to a boat, or to
 whatever else floats where he wants to go. The shipped meshes led soldiers across water too.
@@ -110,9 +114,10 @@ All of them are `aiSettings` commands for the `.ai` files of a mod, or for the c
 | `prepareNavmeshes` | the server loads each level of its rotation in turn and leaves its mesh on disk, then starts the first one |
 | `showNavmesh <metres> [<body>]` | draws the mesh around the player of this machine, 0 to stop: `soldier`, `jeep`, `armour`, `tank`, `boat`. Listen server or single player |
 | `closeNavmesh <x/y/z> <radius>` | closes a place |
-| `joinNavmesh <x/y/z> <x/y/z> [<walk\|jump\|fall>] [<0\|1>]` | lays a way between two places, both ways with 1 |
+| `joinNavmesh <x/y/z> <x/y/z> [<walk\|jump\|fall>] [<0\|1>]` | lays a way between two places, both ways with 1, up to 16 m long: Detour joins a square to the eight around it alone |
 
-The last two belong in the level's own file, `AI/Navmesh.ai`, which is run at each loading when there is one.
+The last two belong in the level's own file, `AI/Navmesh.ai`, which is run at each loading when there is one. `Navmesh.log`
+names each way added that leads nowhere, and why.
 
 | Setting | Default | |
 |---|---|---|
@@ -137,10 +142,14 @@ The last two belong in the level's own file, `AI/Navmesh.ai`, which is run at ea
 
 ## The file
 
-`@HOME@/mods/<mod>/cache/navmesh/<level>_<key>.navmesh`, 15 to 55 MB. The key is made from the scene, the
+`@HOME@/mods/<mod>/cache/navmesh/<level>_<key>.navmesh`, 18 to 69 MB. The key is made from the scene, the
 settings and the version of the format (`kNavmeshVersion`: to be raised whenever the builder makes something else out of the
 same scene). A file that is cut short, damaged or of another version is made again. Where nothing can be written the mesh
 is made at each loading.
+
+A square that could not be made is tried once more when all the others are done. If one is still missing the mesh serves that
+game, and is not kept. A square that finds no memory left fails by itself, which a 32-bit server may come to see; where there
+is not enough for the mesh itself the level goes on with the shipped one, and `Navmesh.log` says so.
 
 ## Not done yet
 
@@ -157,4 +166,4 @@ DetourTileCache is not used: a square is made again from the scene in a few mill
 
 `Code/Tests/navmesh_checks.cmd [x64]` builds the files above without the engine and checks them on small scenes: slopes and
 grip, doors, kerbs, sills, banks, drops, floors above each other, postures, the combat area, what comes and goes, ladders,
-water, the file, the ways, and that two makings of a scene give the same bytes.
+water, the file, the ways, the threads and their memory, and that two makings of a scene give the same bytes.

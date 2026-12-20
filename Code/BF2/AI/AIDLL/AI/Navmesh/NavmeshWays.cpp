@@ -6,6 +6,8 @@
 #include <cfloat>
 #include <chrono>
 #include <cmath>
+#include <exception>
+#include <new>
 
 #include "../../../../External/recastnavigation/Detour/Include/DetourCommon.h"
 #include "../../../../External/recastnavigation/Detour/Include/DetourNode.h"
@@ -143,6 +145,16 @@ private:
     const Vec3 m_at;
     float m_cost;
 };
+
+// What he stands on or swims in, whether he should be there or not.
+dtPolyRef beneath(const dtNavMeshQuery& query, const Vec3& at)
+{
+    Under under(query, at);
+    const dtQueryFilter all;
+    const float around[3] = {0.6f, 1.5f, 0.6f};
+    query.queryPolygons(&at.x, around, &all, &under);
+    return under.best;
+}
 
 } // namespace
 
@@ -535,23 +547,20 @@ bool NavmeshWays::Walker::walk(const Vec3& from, const Vec3& to, const std::vect
     }
     else
     {
-        Under under(m_query, from);
-        const dtQueryFilter all;
-        const float around[3] = {0.6f, 1.5f, 0.6f};
-        m_query.queryPolygons(&from.x, around, &all, &under);
-        const int coast = m_store->coastOf(under.best);
-        if (coast >= 0 && findGoal(to, m_store->zoneOf(under.best), coast, goal, m_ground.swims)
-            && !dtStatusFailed(m_query.closestPointOnPoly(under.best, &from.x, &start.at.x, 0)))
-            start.polygon = under.best;
+        const dtPolyRef under = beneath(m_query, from);
+        const int coast = m_store->coastOf(under);
+        if (coast >= 0 && findGoal(to, m_store->zoneOf(under), coast, goal, m_ground.swims)
+            && !dtStatusFailed(m_query.closestPointOnPoly(under, &from.x, &start.at.x, 0)))
+            start.polygon = under;
         else
         {
             m_ground.swims = false;
             const int zone = findGoal(to, -1, goal) ? m_store->zoneOf(goal.polygon) : -1;
             if (zone < 0)
                 return false;
-            if (under.best ? !leave(from, under.best, zone, start) : !m_store->find(from, kOff, 1.0f, kLeap, zone, start))
+            if (under ? !leave(from, under, zone, start) : !m_store->find(from, kOff, 1.0f, kLeap, zone, start))
                 return false;
-            steps = !under.best;
+            steps = !under;
         }
     }
     const bool limited = corridor(start, goal, first, rooms);
@@ -595,8 +604,13 @@ void NavmeshWays::open(const NavmeshStore& store, int threads, int perFrame)
     m_store = &store;
     m_perFrame = std::max(1, perFrame);
     changed();
-    for (int i = 0; i < threads; ++i)
-        m_threads.push_back(std::thread([this] { run(); }));
+    m_threads.reserve(std::max(0, threads));
+    try
+    {
+        for (int i = 0; i < threads; ++i)
+            m_threads.push_back(std::thread([this] { run(); }));
+    }
+    catch (const std::exception&) {}                 // those there are do it, or the calling one
 }
 
 void NavmeshWays::close()
@@ -633,7 +647,14 @@ void NavmeshWays::changed()
 void NavmeshWays::solve(Walker& walker, Search& search) const
 {
     const Clock::time_point start = Clock::now();
-    search.found = walker.walk(search.from, search.to, m_first, m_rooms, search.way);
+    try
+    {
+        search.found = walker.walk(search.from, search.to, m_first, m_rooms, search.way);
+    }
+    catch (const std::bad_alloc&)
+    {
+        search.found = false;
+    }
     search.polygons = walker.polygons();
     search.microseconds = std::chrono::duration<double, std::micro>(Clock::now() - start).count();
 }
@@ -790,6 +811,18 @@ void NavmeshWays::update()
 bool NavmeshWays::under(const Vec3& at, NavmeshSpot& out) const
 {
     return m_store && m_store->find(at, 0.6f, 0.6f, 1.5f, -1, out);
+}
+
+int NavmeshWays::coastUnder(const Vec3& at, bool& outside) const
+{
+    outside = false;
+    NavmeshSpot spot;
+    if (under(at, spot))
+        return m_store->coastOf(spot.polygon);
+    const dtPolyRef polygon = m_own ? beneath(m_own->query(), at) : 0;
+    unsigned short flags = 0;
+    outside = polygon && !dtStatusFailed(m_store->mesh()->getPolyFlags(polygon, &flags)) && (flags & FlagOutside);
+    return m_store ? m_store->coastOf(polygon) : -1;
 }
 
 bool NavmeshWays::steps(const Vec3& from, int zone) const
