@@ -51,5 +51,13 @@ int TickCalculator::compute(double currentTime)
     return numTicks;
 }
 
+int TickCalculator::takeNext()
+{
+    prevTickTime = nextTickTime;
+    time += tickLength;
+    nextTickTime = time + tickLength;
+    return 1;
+}
+
 } // namespace hfe
 } // namespace dice

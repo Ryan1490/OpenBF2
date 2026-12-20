@@ -22,6 +22,10 @@ public:
     // int return attested by USE at both call sites (stored to int, signed compares throughout).
     int compute(double currentTime);
 
+    // [CHOSEN, not recovered] docs/split-step.md. Takes the next tick now, ahead of its hour, and
+    // dates it from that hour: compute returns the one after it at its own hour. Returns one.
+    int takeNext();
+
     // Layout is load-bearing; see the block comment above. All names [INFERRED].
     /* +0x00 */ float  tickLength;          // the fixed timestep, 1/30 s in every live instance
     /* +0x04 */ int    maxTicksPerFrame;    // catch-up cap, 10 in every live instance

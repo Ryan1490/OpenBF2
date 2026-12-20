@@ -128,6 +128,7 @@
 #include "../../Scene/Object/PlayerManager.h"   // playerManager - the local human player, the player list
 #include "../../Physics/PhysicsNodeManager.h"   // physicsNodeManager->update / postFrameUpdate
 #include "../../Physics/ResponsePhysicsManager.h"   // responsePhysicsManager - the frame protocol
+#include "../../Physics/SoldierResponse.h"          // [CHOSEN, not recovered] docs/split-step.md: footing
 #include "../../IO/Network/ProtocolLayer/NetServer.h" // real io::NetServer + io::INetServer -
                                                       //   retires the NetServerSlots raw-slot shim
 
@@ -1422,6 +1423,11 @@ bool GameServer::load()
 
 bool GameServer::unload()
 {
+    // [CHOSEN, not recovered] docs/split-step.md: no step is under way once the world is gone.
+    completeStep(1.0f / 30.0f);
+    if (!m_stepRunning)
+        m_stepPart = StepComplete;
+
     eventManager->postEvent(ECHud, 3, 0, 0.0f);
     autocontroller::resetSeats();   // [CHOSEN, not recovered] AIX autoControllers
     firelog::reset();               // [CHOSEN, not recovered] bot fire log
@@ -2034,6 +2040,11 @@ GameServer::GameServer()
     m_statsMonitor = new StatsMonitor;
     m_pythonValid[0] = false;                                // +0x168
     m_pythonValid[1] = false;                                // +0x169
+    m_stepPart = StepComplete;                               // [CHOSEN, not recovered] docs/split-step.md
+    m_stepRunning = false;
+    m_stepMoved = false;
+    m_stepTick = 0;
+    m_stepLastTick = 0;
 }
 
 GameServer::~GameServer()
@@ -2537,18 +2548,33 @@ bool GameServer::update(int steps, float dt)
     if (steps > 1)
         m_numberOvershotFrames += steps - 1;
 
+    // [CHOSEN, not recovered] docs/split-step.md: a local game may have run the rules of the first step already.
+    completeStep(dt);
     processLocalPlayersInputs(steps);
-    processReceivedPackets();
+    const bool rulesDone = steps > 0 && areRulesDone();
     if (steps > 0)
-        processEnqueuedRadioMessages();
-    autocontroller::flushPendingSeats();   // [CHOSEN, not recovered] AIX autoControllers
-    firelog::update();                     // [CHOSEN, not recovered] bot fire log (off by default)
+        m_stepPart = StepComplete;
+    if (rulesDone)
+        WorldPref::resetTickCount(m_stepTick);
+    else
+    {
+        processReceivedPackets();
+        if (steps > 0)
+            processEnqueuedRadioMessages();
+        autocontroller::flushPendingSeats();   // [CHOSEN, not recovered] AIX autoControllers
+        firelog::update();                     // [CHOSEN, not recovered] bot fire log (off by default)
+    }
 
     for (int i = 0; i < steps; ++i)
     {
-        ++bf2Engine->dword54;                                   // BF2Engine +0x54 - the engine's frame counter
-        world::responsePhysicsManager->startFrame();            // +0x2C
-        simulateFrame(dt);                                      // the parameter, not getDeltaTime()
+        if (i == 0 && rulesDone)
+            simulateCollisions(dt, simulateWorld(dt));
+        else
+        {
+            ++bf2Engine->dword54;                               // BF2Engine +0x54 - the engine's frame counter
+            world::responsePhysicsManager->startFrame();        // +0x2C
+            simulateFrame(dt);                                  // the parameter, not getDeltaTime()
+        }
         world::responsePhysicsManager->stopFrame();             // +0x30
         if (isRecordingDemo())                                  // an extra send per iteration while recording
         {
@@ -2568,6 +2594,12 @@ bool GameServer::update(int steps, float dt)
     // [PLATFORM] NOT  - BF2.exe 0x4D1162..0x4D1173: `if (isLightmapRenderingNode())`
     // (0x440530) ds:0x987350 vslot +0x28() - a lightmap-farm tool arm the dedicated ELF folded away.
     // Its identity remains unread.
+    updateUpkeep(steps, dt);
+    return true;
+}
+
+void GameServer::updateUpkeep(int steps, float dt)
+{
     if (!isRecordingDemo())
     {
         frameclock::Scope clock(frameclock::Network);           // [CHOSEN] measurement
@@ -2659,6 +2691,136 @@ bool GameServer::update(int steps, float dt)
         m_networkableStats->update();                            // typed ABI: ELF +0x08 / PE +0x04
     if (m_autoRecorder)
         m_autoRecorder->update();
+}
+
+// [CHOSEN, not recovered] docs/split-step.md. The four parts of update(1, dt), for the main loop of a local game. The input
+// of the step is taken after the rules, which do not read it. The rules count the new tick; the frames drawn before the world
+// moves, and the stamp of that input, still read the last one.
+namespace {
+struct StepPartScope
+{
+    explicit StepPartScope(bool& running) : m_running(running) { m_running = true; }
+    ~StepPartScope() { m_running = false; }
+    bool& m_running;
+};
+}
+
+void GameServer::updateRules(float dt)
+{
+    StepPartScope scope(m_stepRunning);
+    m_stepLastTick = WorldPref::getTickCount();
+    processReceivedPackets();
+    processEnqueuedRadioMessages();
+    autocontroller::flushPendingSeats();       // [CHOSEN, not recovered] AIX autoControllers
+    firelog::update();                         // [CHOSEN, not recovered] bot fire log (off by default)
+    ++bf2Engine->dword54;
+    world::responsePhysicsManager->startFrame();
+    simulateRules(dt);
+    m_stepTick = WorldPref::getTickCount();
+    WorldPref::resetTickCount(m_stepLastTick);
+    m_stepPart = StepRulesDone;
+}
+
+bool GameServer::areRulesDone() const
+{
+    return m_stepPart == StepRulesDone && WorldPref::getTickCount() == m_stepLastTick;
+}
+
+void GameServer::updateWorld(float dt)
+{
+    StepPartScope scope(m_stepRunning);
+    processLocalPlayersInputs(1);
+    WorldPref::resetTickCount(m_stepTick);
+    rememberFooting();
+    m_stepMoved = simulateWorld(dt);
+    showLastFooting();
+    m_stepPart = StepMoved;
+}
+
+void GameServer::updateCollisions(float dt)
+{
+    StepPartScope scope(m_stepRunning);
+    restoreFooting();
+    simulateCollisions(dt, m_stepMoved);
+    world::responsePhysicsManager->stopFrame();
+#if !DEDICATED
+    g_bfSound->update(1);
+#endif
+    m_stepPart = StepCollided;
+}
+
+void GameServer::updateServices(float dt)
+{
+    StepPartScope scope(m_stepRunning);
+    if (isRecordingDemo())
+    {
+        updateStateMasks();
+        const float elapsed = getDeltaTime();
+        updateConnections(elapsed);
+        processGameStateAndSendPackets(elapsed);
+    }
+    updateUpkeep(1, dt);
+    m_stepPart = StepComplete;
+}
+
+void GameServer::completeStep(float dt)
+{
+    if (m_stepRunning)
+        return;
+    if (m_stepPart == StepMoved)
+        updateCollisions(dt);
+    if (m_stepPart == StepCollided)
+        updateServices(dt);
+}
+
+namespace {
+world::SoldierResponsePhysics* footingOf(world::IObject* object)
+{
+    if (!object || object->getTemplate()->getClassID() != world::CID_SoldierTemplate)
+        return 0;
+    return static_cast<world::SoldierResponsePhysics*>(static_cast<world::IResponsePhysics*>(
+        world::object_detail::LayoutAccess::responsePhysics(object)));
+}
+}
+
+void GameServer::rememberFooting()
+{
+    m_stepFooting.clear();
+    const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
+    for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+    {
+        world::IObject* const soldier = (*it)->getVehicle();
+        if (const world::SoldierResponsePhysics* const response = footingOf(soldier))
+        {
+            StepFooting footing = { soldier->getWeakPtr(), response->getHasFooting(), false };
+            m_stepFooting.push_back(footing);
+        }
+    }
+}
+
+void GameServer::showLastFooting()
+{
+    for (std::size_t i = 0; i < m_stepFooting.size(); ++i)
+        if (world::SoldierResponsePhysics* const response = footingOf(m_stepFooting[i].soldier.get()))
+        {
+            m_stepFooting[i].moved = response->getHasFooting();
+            response->setHasFooting(m_stepFooting[i].last);
+        }
+}
+
+void GameServer::restoreFooting()
+{
+    for (std::size_t i = 0; i < m_stepFooting.size(); ++i)
+        if (world::SoldierResponsePhysics* const response = footingOf(m_stepFooting[i].soldier.get()))
+            response->setHasFooting(m_stepFooting[i].moved);
+    m_stepFooting.clear();
+}
+
+bool GameServer::isPlayedAlone() const
+{
+    for (std::map<unsigned char, IClientConnection*>::const_iterator it = m_connections.begin(); it != m_connections.end(); ++it)
+        if (it->first != 129)                                   // the demo pseudo-connection
+            return false;
     return true;
 }
 
@@ -2688,6 +2850,13 @@ int vtxSum=0;
 
 bool GameServer::simulateFrame(float dt)
 {
+    simulateRules(dt);
+    simulateCollisions(dt, simulateWorld(dt));
+    return true;
+}
+
+void GameServer::simulateRules(float dt)
+{
     { frameclock::Scope clock(frameclock::Logic);               // [CHOSEN] measurement, off by default
     gameLogic->update(dt);                                      // +0x20
     }
@@ -2703,6 +2872,10 @@ bool GameServer::simulateFrame(float dt)
             ai::aiInstance()->update(static_cast<double>(dt));
 #endif
     }
+}
+
+bool GameServer::simulateWorld(float dt)
+{
 #if !DEDICATED
     // BF2.exe 0x4CF4BF..0x4CF4D1: the simulation HUD step precedes event processing.
     if (!isDedicated())
@@ -2725,6 +2898,15 @@ bool GameServer::simulateFrame(float dt)
         simulatePlayersPhysics(dt);
         world::physicsNodeManager->update(dt, 0, 0);
         }
+        return true;
+    }
+    return false;
+}
+
+void GameServer::simulateCollisions(float dt, bool moved)
+{
+    if (moved)
+    {
         world::responsePhysicsManager->resetCachedCollisionObjects();
         { frameclock::Scope clock(frameclock::Collision);       // [CHOSEN] measurement
         updateWorldCollision(dt);
@@ -2747,7 +2929,6 @@ bool GameServer::simulateFrame(float dt)
         g_collisionDumpFlag = 0;
 #endif
     }
-    return true;
 }
 
 // Queues exactly steps local actions, using zero input after the sample queue empties.

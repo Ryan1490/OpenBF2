@@ -149,6 +149,7 @@ public:
     friend class AutoRecorder;
     friend class HealthMonitor; // Reads frameTime directly, as in the original sampler.
     friend class BF2FrameInterpolator;
+    friend class SplitStep;             // [CHOSEN, not recovered] docs/split-step.md
     // [TEMP] Client startup fixture installs setup without running init.
     friend struct BF2EngineFixture;
     friend class BF2Render;

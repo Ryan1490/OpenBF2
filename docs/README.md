@@ -18,6 +18,7 @@ contribution workflow and validation requirements.
 | Deliberate differences from the original, with their reasons | [Reconstruction choices](reconstruction-choices.md) |
 | Level loading: loading screen, reading ahead, `LoadTime.log` | [Level loading](loading.md) |
 | Work shared out over the processor's cores, soldier poses, `BF2_JOBS` | [Jobs](jobs.md) |
+| The simulation step of a local game spread over several frames, `game.splitStep` | [Split step](split-step.md) |
 | Editor console commands and script undo | [Editor console guide](editor-console.md) |
 | Per-frame processor and graphics card times, draws and captures during a demo | [Render measurements](render-measure.md) |
 | macOS port status, port rules and the client/Metal frontier | [macOS port](macos-port.md) |

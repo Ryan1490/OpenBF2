@@ -51,6 +51,9 @@
 #include "../RotationalBundleTemplate.h"
 #include "RotationalBundle.h"                                  // getCurrentRotation
 #include "Kit.h"                                               // reviveAnimations' geometry gate
+#if !DEDICATED
+#include "../../Main/SplitStep.h"                              // [CHOSEN, not recovered] docs/split-step.md
+#endif
 #include "../../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 
 namespace dice {
@@ -738,9 +741,15 @@ void Soldier::applyAnimationsOnSkeleton(float dt, bool updateGeometry)
     int mode = m_characterMode;                                              // +0x284
     if (mode == 1)
     {
+#if !DEDICATED
+        // [CHOSEN, not recovered] docs/split-step.md: getCollisionSkeleton takes these two for the pose of the step.
+        if (!updateGeometry || !SplitStep::isDrawingBeforeCollisions())
+#endif
+        {
         m_dword26C = WorldPref::getTickCount();                              // +0x26C
-        mode = m_characterMode;
         m_dword270 = m_pose;                                                 // +0x270
+        }
+        mode = m_characterMode;
     }
     anim::Skeleton* const skeleton = characterSkeleton(this, mode, m_animSkeleton, m_collisionSkeleton);
     void* const geometry = L::geometry(this);                                // +0x38

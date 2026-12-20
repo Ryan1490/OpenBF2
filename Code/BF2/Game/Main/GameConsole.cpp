@@ -12,6 +12,9 @@
 #include "../Utility/Vars.h"    // vars.set's receiver - Vars::set(std::string, std::string)
 #include "../../Scene/Object/PlayerManager.h"   // game.radioMessage's sender - the local human
 #include "BF2ClientSeams.h"     // BF2Render::toggleFullscreen - game.toggleFullscreen's target
+#if !DEDICATED
+#include "SplitStep.h"          // game.splitStep
+#endif
 #include <string>
 #include <utility>
 
@@ -137,6 +140,12 @@ BF2_CONSOLE_PROPERTY(lockFps, int, ::dice::hfe::bf2Engine, setLockFPS, getLockFP
 // ELF 0x08574850, client PE 0x00434FD2 and dedicated PE 0x004115D0 store/read one bool.
 BF2_CONSOLE_PROPERTY(allowToggleFullscreen, bool, ::dice::hfe::bf2Engine, setAllowToggleFullscreen,
                      getAllowToggleFullscreen, kGameConsoleTag)
+
+#if !DEDICATED
+// [CHOSEN, not recovered] docs/split-step.md: game.splitStep 0|1, open to the line typed in the game, like game.lockFps.
+BF2_CONSOLE_PROPERTY_FN(splitStep, bool, true, ::dice::hfe::SplitStep::isEnabled(), ::dice::hfe::SplitStep::setEnabled,
+                        kGameConsoleTag)
+#endif
 
 // game.toggleFullscreen - PE ctor 0x435015: type 0, argc 0, "void", static. isObjectActive 0x435067
 // `bf2Engine->bf2Render != 0` - bf2Engine itself NOT tested; executor 0x435076: argc must be 0,

@@ -10,6 +10,7 @@
 #include <map>
 #include <list>
 #include <set>
+#include <vector>
 
 #include "ServerSettings.h"
 #include "../Main/Game.h"
@@ -19,6 +20,7 @@
 #include "../MapList.h"
 #include "../MapInfo.h"
 #include "../../Core/Debug.h"
+#include "../../Core/WeakPtr.h"
 #include "../../IO/Input/PlayerInput.h"
 namespace dice {
 namespace hfe {
@@ -294,6 +296,41 @@ public:
     // explained; see the bodies.
     void simulatePlayerCollisions(world::IPlayer* player, float dt);  // written
     void updatePortals(float dt);                             // written
+
+    // [CHOSEN, not recovered] docs/split-step.md. One simulation step in four parts, in retail's order. update() runs
+    // them one after the other; the main loop of a local game may run them at the head of different frames.
+    enum StepPart
+    {
+        StepComplete,      // nothing under way
+        StepRulesDone,     // game rules and bots have run; the rest waits for the hour of the step
+        StepMoved,         // players, objects and physics have moved; collisions remain
+        StepCollided       // the world is done; recording, network and upkeep remain
+    };
+    void updateRules(float dt);                               // StepComplete  -> StepRulesDone
+    void updateWorld(float dt);                               // StepRulesDone -> StepMoved
+    void updateCollisions(float dt);                          // StepMoved     -> StepCollided
+    void updateServices(float dt);                            // StepCollided  -> StepComplete
+    // Runs what is left of a step that has moved. Does nothing from inside a part.
+    void completeStep(float dt);
+    // True while the step can go on from its rules. A command that starts the round over counts the ticks anew: the rules
+    // done for the last round must not serve the new one.
+    bool areRulesDone() const;
+    // True while no player plays from another machine.
+    bool isPlayedAlone() const;
+    // The movement of a soldier on foot forgets the ground under his feet, and the collisions find it again. The frames
+    // drawn in between would take him for falling: they see the footing of the last step.
+    struct StepFooting
+    {
+        WeakPtr<world::IObject> soldier;
+        bool last, moved;
+    };
+    void rememberFooting();
+    void showLastFooting();
+    void restoreFooting();
+    void simulateRules(float dt);
+    bool simulateWorld(float dt);                             // false when the game is paused: nothing moves
+    void simulateCollisions(float dt, bool moved);
+    void updateUpkeep(int steps, float dt);                   // what update() does once after its steps
     // recovered logical field order
     // Offsets are the retail ELF layout. Native STL sizes make rebuilt MSVC offsets different;
     // source code must use these members, never hard-code the comments as offsets.
@@ -353,6 +390,13 @@ public:
     unsigned int m_clientAckedEndOfRoundGuard;                // +0x160 = 0
     IPlayerUnlockInfo* m_playerUnlockInfo;                    // +0x164 = 0
     bool    m_pythonValid[2];                                 // +0x168/+0x169 = false
+    // [CHOSEN, not recovered] docs/split-step.md
+    StepPart m_stepPart;                                      // the last part done
+    bool    m_stepRunning;                                    // inside a part
+    bool    m_stepMoved;                                      // what simulateWorld answered
+    int     m_stepTick;                                       // tick count of the step, put away until the world moves
+    int     m_stepLastTick;                                   // the one shown meanwhile
+    std::vector<StepFooting> m_stepFooting;
 };
 
 } // namespace hfe

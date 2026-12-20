@@ -35,6 +35,9 @@
 #include "../../Python/PythonHost.h"       // buildArgs + handleEvent(PlayerChangeWeapon)
 #include "../../Python/PyRef.h"
 #include "../../Utility/Vars.h"            // the tuning farm - the _0ii_172 var registrations
+#if !DEDICATED
+#include "../../Main/SplitStep.h"            // [CHOSEN, not recovered] docs/split-step.md
+#endif
 #include "../../../Sound/SoldierSound.h"   // the ctor makes one
 #include "../../../Sound/NullSound.h"
 #include "../../../Animation/BoneAnimation/Skeleton.h"   // initAnimation makes two
@@ -2035,6 +2038,9 @@ void Soldier::handleFrameUpdate(float deltaTime)
         transformation.m[12] = m_ragDoll->m_position.x;
         transformation.m[13] = m_ragDoll->m_position.y;
         transformation.m[14] = m_ragDoll->m_position.z;
+#if !DEDICATED
+        SplitStep::keepPlace(*this);                                      // [CHOSEN, not recovered] docs/split-step.md
+#endif
         setAbsoluteTransformation(transformation);
 
         // The binary writes null directly; it does not delete the interpolation matrix here.
