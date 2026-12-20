@@ -18,6 +18,14 @@ namespace dice {
 namespace hfe {
 namespace world {
 
+namespace {
+
+// [CHOSEN, not recovered] A cell's key is a * 10000 + b: over retail's 10000 buckets every cell of one defending material
+// shares a chain. A prime count spreads them.
+const unsigned int kCellBuckets = 16381;
+
+} // namespace
+
 // The IBase quartet - 0x8110DB0 / 0x8110DC0 / 0x8110DD0 / 0x8110E10. all , and
 // release saves the decremented count across virtual deletion: ELF 0x8110DD0 keeps
 // it in EBX (return at 0x8110E00), PE 0x5EE000 in ESI (return at 0x5EE016).
@@ -58,7 +66,8 @@ void* MaterialManager::queryInterface(unsigned int iid) const
     return 0;
 }
 
-// Starts with no selected attacker/defender material (sentinel 10001) and a 10000-bucket cell table.
+// Starts with no selected attacker/defender material (sentinel 10001). Retail asks for 10000 cell buckets (ELF 0x0810E480).
+// [CHOSEN, not recovered] docs/reconstruction-choices.md "Buckets of the material cell table".
 // [CHOSEN, not recovered] Retail fix "The material manager's unwritten word starts at zero".
 // ELF 0x0810E480 / 0x0810E540 leave +0x10 unwritten; no reader is identified.
 MaterialManager::MaterialManager()
@@ -68,7 +77,7 @@ MaterialManager::MaterialManager()
     , m_defMaterial(10001)
     , m_speedDamage(0.1f)
     , m_defaultDamage(1.0f)
-    , m_cells(10000)            // not the 3011 default - see above
+    , m_cells(kCellBuckets)
 {
     // m_materials is empty-constructed, which is what the binary's allocate(24) self-linked header
     // amounts to.

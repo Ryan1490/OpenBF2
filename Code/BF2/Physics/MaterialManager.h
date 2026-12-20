@@ -120,8 +120,7 @@ private:
     /* +0x1C */ float m_speedDamage;           // ctor 0.1f  (0x3DCCCCCD). get: fld [eax+1Ch]
     /* +0x20 */ float m_defaultDamage;         // ctor 1.0f  (0x3F800000). get: fld [eax+20h]
 
-    // Material-pair cells use 10000 hash buckets; preserve that explicit size rather than
-    // the engine hash default of 3011.
+    // Retail: 10000 buckets, not the engine hash default of 3011. MaterialManager.cpp picks another count.
     Hash<unsigned int, IMMCell*, UIntHashFunc> m_cells;
 };
 
