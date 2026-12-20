@@ -75,6 +75,14 @@ unsigned long long navmeshHash(const void* data, std::size_t size, unsigned long
 void writeNavmesh(unsigned long long key, const std::vector<NavmeshPiece>& pieces, std::vector<unsigned char>& out)
 {
     out.clear();
+    std::size_t size = 64;
+    for (std::size_t i = 0; i < pieces.size(); ++i)
+    {
+        size += 64 + pieces[i].frame.size() + pieces[i].tiles.size() * sizeof(unsigned int);
+        for (std::size_t j = 0; j < pieces[i].tiles.size(); ++j)
+            size += pieces[i].tiles[j].size();
+    }
+    out.reserve(size);                              // tens of megabytes: growing into them would take three times as much
     put(out, kMagic);
     put(out, kNavmeshVersion);
     put(out, key);

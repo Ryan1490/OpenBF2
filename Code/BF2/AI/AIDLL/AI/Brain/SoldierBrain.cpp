@@ -581,7 +581,9 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
     if (!mind.hasPlace || mind.arrived)
         return;
     const float left = metresTo(standsAt(own), mind.place.at);
-    const bool busy = !mind.walks || time - mind.barrageAt < 0.5;       // he shoots, he lies flat, he waits: no delay
+    const BotNavigation& feet = *bot->getBotNavigation();
+    // He shoots, he lies flat, he waits, he gets onto a ladder: no delay.
+    const bool busy = !mind.walks || time - mind.barrageAt < 0.5 || feet.takesLadder();
     if (left < mind.placeBest - 0.5f || busy)
     {
         mind.placeBest = std::min(left, mind.placeBest);
@@ -599,7 +601,9 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
         return;
     }
     // A way round takes him further off at first: as long as he moves he gets somewhere.
-    const bool shut = isShut(bot->getBotId()), stuck = time - mind.stillSince > 2.0 && time - mind.placeBestAt > 2.0;
+    const double patience = feet.nearsLadder() ? 8.0 : 2.0;             // somebody else may be on it
+    const bool shut = isShut(bot->getBotId());
+    const bool stuck = time - mind.stillSince > patience && time - mind.placeBestAt > patience;
     if (!shut && !stuck && time - mind.placeBestAt < 8.0 + left * 0.15)
         return;
     say(LogBot, "bot %u: gives up the place %.0f/%.0f, %.0f m left: %s", bot->getBotId(), mind.place.at.x, mind.place.at.z,
@@ -1012,12 +1016,13 @@ void noteHeld(int side, const Mind& mind, const Choices& choices, double time)
 
 } // namespace
 
-bool controls(BotMain* bot)
+bool leads(Bot* bot)
 {
     const int side = static_cast<int>(tuning().Arbiter_side);
-    return advanced(LayerBot) && tuning().Arbiter_active > 0.0f && (side == 0 || side == bot->getSide())
-           && isFree(bot, selfOf(bot));
+    return advanced(LayerBot) && tuning().Arbiter_active > 0.0f && (side == 0 || side == bot->getSide());
 }
+
+bool controls(BotMain* bot) { return leads(bot) && isFree(bot, selfOf(bot)); }
 
 namespace {
 
@@ -1396,10 +1401,10 @@ bool drives(Bot* bot, bool& sprint)
 bool gaze(Bot* bot, Vec3& direction)
 {
     const Mind* const mind = active(bot);
+    if (mind && bot->getBotNavigation()->looksAlongLadder(direction))
+        return true;                        // whatever he is about: without his eyes on it he never gets onto it
     if (!mind || mind->lent || mind->act == ActEvade)
         return false;
-    if (bot->getBotNavigation()->looksAlongLadder(direction))
-        return true;
     Information* const own = selfOf(bot);
     const Tuning& t = tuning();
     const double time = now();

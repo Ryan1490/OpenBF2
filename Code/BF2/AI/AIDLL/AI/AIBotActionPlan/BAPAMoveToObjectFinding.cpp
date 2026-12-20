@@ -403,6 +403,7 @@ void BAPAMoveToObjectFinding::initObjectFinding(float distance, const Vec3&, con
     if (IPIPhysical* physical = target->getPhysical())
         arrive = physical->getRadius() * 1.1f;     // fmuls by the float constant 0x3F8CCCCD
     const int equipmentType = self->getUnit()->getEquipmentType();
+    const bool byMesh = m_bot->getBotNavigation()->meshServes();    // [CHOSEN, not recovered] docs/navmesh.md
 
     if (!(m_minDistance > distance) || fresh) {     // 0x1DB496 jbe
         m_movingAway = false;
@@ -456,13 +457,14 @@ void BAPAMoveToObjectFinding::initObjectFinding(float distance, const Vec3&, con
         unsigned int bestPolygon = 0xFFFFFFFFu;
         Vec3 end = bapinline::vec3(0.0f, 0.0f, 0.0f);
         Vec3 best = bapinline::vec3(0.0f, 0.0f, 0.0f);
-        unsigned int endPolygon;
+        unsigned int endPolygon = 0xFFFFFFFFu;
         bool clear;
         int i = 0;
         do {
             const Vec3 candidate = bapinline::add(offsets[i], goal);
-            clear = IAIPathfinding::instance->trace(navigation, false, candidate, end, endPolygon, equipmentType, -1,
-                                                    0.0f, 0, 0);
+            clear = byMesh ? navigation->meshTrace(candidate, end)
+                           : IAIPathfinding::instance->trace(navigation, false, candidate, end, endPolygon, equipmentType, -1,
+                                                             0.0f, 0, 0);
             if (!clear) {
                 const Vec3 back = bapinline::sub(goal, end);
                 const float distSqr = back.x * back.x + back.y * back.y + back.z * back.z;
@@ -488,7 +490,7 @@ void BAPAMoveToObjectFinding::initObjectFinding(float distance, const Vec3&, con
 
     m_previousSpeed = 0.0f;
     m_flagEA = false;
-    if (m_movingAway)
+    if (m_movingAway && !byMesh)                    // on a floor the ground may be far below him
         m_coordinate.y = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain)
                              ->getTerrainAltitude(m_coordinate.x, m_coordinate.z);
     m_pathValid2 = m_bot->getBotNavigation()->initPathfinding(quadTree, polygon, m_coordinate, arrive, m_distance);

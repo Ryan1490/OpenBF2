@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
+#include <new>
 #include <set>
 
 #include "../../../../External/recastnavigation/Detour/Include/DetourNavMeshQuery.h"
@@ -29,6 +31,7 @@ namespace {
 const char* const kBodies[kNavmeshBodies] = {"soldier", "jeep", "armour", "tank", "boat"};
 const double kLookEvery = 1.0;          // seconds between two looks at what stands on the map
 const double kNoteEvery = 30.0;
+const double kFirstSquare = 0.3, kNextSquare = 0.02;   // seconds from a change to the first square made again, and from one to the next
 
 typedef std::chrono::steady_clock Clock;
 
@@ -158,8 +161,8 @@ NavmeshSystem& NavmeshSystem::instance()
 
 NavmeshSystem::NavmeshSystem()
     : m_advanced(false), m_ready(false), m_tried(false), m_goesOn(false), m_world(0), m_version(0), m_nextLook(0.0),
-      m_nextNote(0.0), m_shown(0.0f), m_shownBody(BodySoldier), m_waiting(0), m_climbed(0), m_missed(0), m_brushed(0), m_trapped(0),
-      m_refused(), m_saidRefused(-1000.0), m_looks(0), m_changes(0), m_remade(0), m_lookTime(0.0), m_longestLook(0.0), m_log(0)
+      m_nextNote(0.0), m_shown(0.0f), m_shownBody(BodySoldier), m_climbed(0), m_missed(0), m_brushed(0), m_trapped(0), m_refused(),
+      m_saidRefused(-1000.0), m_looks(0), m_changes(0), m_remade(0), m_lookTime(0.0), m_longestLook(0.0), m_waited(0.0), m_log(0)
 {
     std::fill(m_main, m_main + kNavmeshBodies, -1);
 }
@@ -248,6 +251,7 @@ void NavmeshSystem::say(const char* format, ...)
 void NavmeshSystem::stop()
 {
     m_worker.stop();
+    m_orders.clear();
     if (m_ready)
         note();
     m_ready = false;
@@ -257,7 +261,7 @@ void NavmeshSystem::stop()
     m_log = 0;
 }
 
-bool NavmeshSystem::make(std::vector<NavmeshPiece>& pieces, int threads)
+bool NavmeshSystem::make(std::vector<NavmeshPiece>& pieces, int threads, bool& whole)
 {
     pieces.clear();
     struct Task { int layer, x, z; };
@@ -281,27 +285,38 @@ bool NavmeshSystem::make(std::vector<NavmeshPiece>& pieces, int threads)
     }
     std::mutex lock;
     std::string refused;
-    int failed = 0;
-    shareOut(static_cast<int>(tasks.size()), threads, [&](int i)
+    std::vector<int> left;
+    left.reserve(tasks.size());
+    const std::function<void(int)> one = [&](int i)
     {
         const Task& task = tasks[i];
         NavmeshTile tiles[kNavmeshBodies];
         std::string error;
-        const bool good = m_builder->build(task.layer, task.x, task.z, 0, tiles, error);
-        if (!good || !error.empty())
+        if (!m_builder->build(task.layer, task.x, task.z, 0, tiles, error))
         {
             const std::lock_guard<std::mutex> hold(lock);
+            left.push_back(i);
             refused = error;
-            ++failed;
+            return;
         }
-        for (int body = 0; good && body < kNavmeshBodies; ++body)
+        for (int body = 0; body < kNavmeshBodies; ++body)
             if (NavmeshBuilder::layerOf(body) == task.layer)
                 pieces[body].tiles[task.z * pieces[body].grid.across + task.x].swap(tiles[body]);
-    }, [this] { m_world->breathe(); });
+    };
+    shareOut(static_cast<int>(tasks.size()), threads, one, [this] { m_world->breathe(); });
     m_builder->rest();
-    if (failed)
-        say("%d squares were not made: %s", failed, refused.c_str());
-    return failed * 20 < static_cast<int>(tasks.size());
+    if (left.size() * 20 < tasks.size())
+    {
+        const std::vector<int> again = left;
+        left.clear();
+        for (std::size_t i = 0; i < again.size(); ++i)
+            one(again[i]);                              // by itself, now that the others are done: it may have been the memory
+        m_builder->rest();
+    }
+    whole = left.empty();
+    if (!whole)
+        say("%u squares were not made: %s", static_cast<unsigned int>(left.size()), refused.c_str());
+    return left.size() * 20 < tasks.size();
 }
 
 // Squares wholly outside the combat area are marked, those on its limit have to be cut again along it.
@@ -485,40 +500,49 @@ void NavmeshSystem::take(const Squares& squares)
     ++m_version;
 }
 
+// The ways over what cannot be walked: those of the level's file, and the ladders but for the ends nobody gets onto.
+void NavmeshSystem::setWays()
+{
+    std::vector<NavmeshJoin> joins = m_joins;
+    for (int i = 0; i < static_cast<int>(m_scene->level.ladders.size()); ++i)
+    {
+        if (m_tries.isOut(i, true))
+            continue;
+        NavmeshJoin join = joinOf(*m_scene, i);
+        join.bothWays = !m_tries.isOut(i, false);
+        joins.push_back(join);
+    }
+    m_stores[BodySoldier].setJoins(joins);
+}
+
+// The same while the game goes on.
+void NavmeshSystem::layWays()
+{
+    m_ways.rest();
+    setWays();
+    m_stores[BodySoldier].join();
+    m_ways.changed();
+    ++m_version;
+}
+
 void NavmeshSystem::climbs(int ladder, bool up, bool good)
 {
-    const int kTries = 4;
     if (!m_ready)
         return;
     ++(ladder < 0 ? m_brushed : good ? m_climbed : m_missed);
     if (ladder < 0)
         return;
-    Tries& tries = m_tries[ladder];
-    int& one = up ? tries.up : tries.down;
-    one = good ? -1 : one < 0 ? one : one + 1;
+    const bool changes = m_tries.tried(ladder, up, good, gameTime());
     const NavmeshLadder& there = m_scene->level.ladders[ladder];
     if (settings.Log >= 2.0f)
         say("ladder %d at %.1f/%.1f: somebody %s it %s", ladder, there.foot.x, there.foot.z, good ? "gets onto" : "cannot get onto",
             up ? "upwards" : "downwards");
-    if (one < kTries)
+    if (!changes)
         return;
-    NavmeshStore& store = m_stores[BodySoldier];
-    std::vector<NavmeshJoin> joins;
-    for (std::size_t i = 0; i < store.joins().size(); ++i)
-    {
-        NavmeshJoin join = store.joins()[i];
-        join.bothWays = join.bothWays && join.ladder != ladder;
-        if (join.ladder != ladder || !up)
-            joins.push_back(join);
-    }
-    m_ways.rest();
-    store.setJoins(joins);
-    store.join();
-    m_ways.changed();
-    ++m_version;
-    one = 0;
-    say("ladder %d at %.1f/%.1f, from %.1f to %.1f: nobody gets onto it %s, left out", ladder, there.foot.x, there.foot.z, there.foot.y,
-        there.top.y, up ? "from its foot" : "from its top");
+    layWays();
+    if (!good)
+        say("ladder %d at %.1f/%.1f, from %.1f to %.1f: nobody gets onto it %s, left out for a while", ladder, there.foot.x, there.foot.z,
+            there.foot.y, there.top.y, up ? "from its foot" : "from its top");
 }
 
 void NavmeshSystem::noWay(unsigned int who, const Vec3& from, const Vec3& to)
@@ -536,8 +560,10 @@ void NavmeshSystem::noWay(unsigned int who, const Vec3& from, const Vec3& to)
 bool NavmeshSystem::isTrap(const Vec3& at) const
 {
     const NavmeshStore& store = m_stores[BodySoldier];
-    NavmeshSpot here;
-    const int coast = m_ways.under(at, here) ? store.coastOf(here.polygon) : -1;
+    bool outside = false;
+    const int coast = m_ways.coastUnder(at, outside);
+    if (outside)
+        return false;                   // he finds back by himself, and the engine does not wait for long
     std::vector<int> others;
     for (std::size_t i = 0; i < m_homes.size(); ++i)
     {
@@ -574,6 +600,24 @@ void NavmeshSystem::levelLoaded()
     m_goesOn = m_world->isPreparing();
     if (!m_advanced && !m_goesOn)
         return;
+    try
+    {
+        load();
+    }
+    catch (const std::bad_alloc&)
+    {
+        m_ways.close();
+        for (int body = 0; body < kNavmeshBodies; ++body)
+            m_stores[body].close();
+        m_builder.reset();
+        m_scene.reset();
+        m_ready = false;
+        say("no memory left for the navigation mesh: the level goes on with the shipped one");
+    }
+}
+
+void NavmeshSystem::load()
+{
     const int threads = navmeshThreads(static_cast<int>(settings.Threads));
     Clock::time_point start = Clock::now();
     m_scene.reset(new NavmeshScene);
@@ -620,14 +664,22 @@ void NavmeshSystem::levelLoaded()
         say("%s: %.1f MB, read in %.2f s", file.c_str(), bytes.size() / 1048576.0, secondsSince(start));
     else
     {
-        if (!make(pieces, threads))
+        bool whole = true;
+        if (!make(pieces, threads, whole))
             return;
         say("made in %.2f s on %d threads", secondsSince(start), threads);
-        if (settings.Keep >= 1.0f)
+        if (settings.Keep >= 1.0f && !whole)
+            say("%s: not kept, the next loading makes it again", file.c_str());
+        else if (settings.Keep >= 1.0f)
         {
             start = Clock::now();
-            writeNavmesh(key, pieces, bytes);
-            const bool kept = m_world->writeFile(settings.folder, file, &bytes[0], static_cast<unsigned int>(bytes.size()));
+            bool kept = false;
+            try
+            {
+                writeNavmesh(key, pieces, bytes);
+                kept = m_world->writeFile(settings.folder, file, &bytes[0], static_cast<unsigned int>(bytes.size()));
+            }
+            catch (const std::bad_alloc&) {}            // the level has its mesh all the same
             say("%s: %.1f MB, %s in %.2f s", file.c_str(), bytes.size() / 1048576.0, kept ? "written" : "NOT written", secondsSince(start));
         }
     }
@@ -673,10 +725,8 @@ void NavmeshSystem::levelLoaded()
     for (std::size_t i = 0; i < squares.size(); ++i)
         squares[i]->additions = m_additions;
     shareOut(static_cast<int>(squares.size()), threads, [&](int i) { build(*squares[i]); }, [this] { m_world->breathe(); });
-    std::vector<NavmeshJoin> joins = m_joins;
-    for (std::size_t i = 0; i < level.ladders.size(); ++i)
-        joins.push_back(joinOf(*m_scene, static_cast<int>(i)));
-    m_stores[BodySoldier].setJoins(joins);
+    m_builder->rest();
+    setWays();
     for (int body = 0; body < kNavmeshBodies; ++body)
         m_stores[body].join();
     take(squares);
@@ -697,28 +747,35 @@ void NavmeshSystem::update()
     }
     if (!m_ready)
         return;
-    m_ways.update();
-    Squares done;
-    {
-        const std::lock_guard<std::mutex> hold(m_lock);
-        done.swap(m_done);
-    }
-    if (!done.empty())
-    {
-        m_waiting -= static_cast<int>(done.size());
-        const Clock::time_point start = Clock::now();
-        take(done);
-        if (settings.Log >= 2.0f)
-            say("%u squares placed in %.2f ms, %d to come", static_cast<unsigned int>(done.size()), secondsSince(start) * 1000.0, m_waiting);
-    }
     const double now = gameTime();
-    if (!m_waiting && now >= m_nextNote)
+    m_ways.update();
+    if (m_tries.update(now))
+        layWays();
+    Squares due;
+    for (; !m_orders.empty() && (now >= m_orders.front().due || now < m_orders.front().asked); m_orders.pop_front())
+    {
+        const Clock::time_point start = Clock::now();
+        m_worker.wait(m_orders.front().job);            // done long since, unless the processor has too much to do
+        m_waited += secondsSince(start) * 1000.0;
+        due.push_back(m_orders.front().square);
+    }
+    if (!due.empty())
+    {
+        const Clock::time_point start = Clock::now();
+        take(due);
+        if (m_orders.empty())
+            m_builder->rest();
+        if (settings.Log >= 2.0f)
+            say("%u squares placed in %.2f ms, %u to come", static_cast<unsigned int>(due.size()), secondsSince(start) * 1000.0,
+                static_cast<unsigned int>(m_orders.size()));
+    }
+    if (m_orders.empty() && now >= m_nextNote)
     {
         if (m_nextNote > 0.0)
             note();
         m_nextNote = now + kNoteEvery;
     }
-    if (m_waiting || settings.Follow < 1.0f || (now < m_nextLook && now > m_nextLook - 10.0 * kLookEvery))
+    if (!m_orders.empty() || settings.Follow < 1.0f || (now < m_nextLook && now > m_nextLook - 10.0 * kLookEvery))
         return;
     m_nextLook = now + kLookEvery;
     std::vector<NavmeshBox> changes;
@@ -733,20 +790,16 @@ void NavmeshSystem::update()
     ++m_changes;
     Squares squares;
     touch(changes, squares);
-    m_waiting = static_cast<int>(squares.size());
-    m_remade += m_waiting;
+    m_remade += static_cast<int>(squares.size());
     if (settings.Log >= 2.0f)
-        say("%u things of the layer now; %d squares to make again", static_cast<unsigned int>(m_things.size()), m_waiting);
+        say("%u things of the layer now; %u squares to make again", static_cast<unsigned int>(m_things.size()),
+            static_cast<unsigned int>(squares.size()));
     for (std::size_t i = 0; i < squares.size(); ++i)
     {
         const std::shared_ptr<Square> square = squares[i];
         square->additions = m_additions;
-        m_worker.post([this, square]
-        {
-            build(*square);
-            const std::lock_guard<std::mutex> hold(m_lock);
-            m_done.push_back(square);
-        });
+        const Order order = {square, m_worker.post([this, square] { build(*square); }), now, now + kFirstSquare + i * kNextSquare};
+        m_orders.push_back(order);
     }
 }
 
@@ -768,12 +821,12 @@ void NavmeshSystem::note()
         say("%d times somebody started again: nothing led out of where he was", m_trapped);
     m_climbed = m_missed = m_brushed = m_trapped = 0;
     if (m_looks && settings.Log >= 2.0f)
-        say("%d looks at what stands on the map: %.2f ms each, %.2f at worst; %d changes, %d squares made again", m_looks,
-            m_lookTime / m_looks, m_longestLook, m_changes, m_remade);
+        say("%d looks at what stands on the map: %.2f ms each, %.2f at worst; %d changes, %d squares made again, which the game "
+            "waited %.2f ms for", m_looks, m_lookTime / m_looks, m_longestLook, m_changes, m_remade, m_waited);
     if (settings.Dump >= 1.0f)
         dump();
     m_looks = m_changes = m_remade = 0;
-    m_lookTime = m_longestLook = 0.0;
+    m_lookTime = m_longestLook = m_waited = 0.0;
 }
 
 // The mesh as it stands, for a look at it outside the game.
@@ -912,10 +965,14 @@ void NavmeshSystem::report()
         for (std::size_t i = 0; i < store.joins().size(); ++i)
         {
             const NavmeshJoin& join = store.joins()[i];
+            NavmeshSpot end;
+            if (join.ladder < 0 && !store.laid(i))
+                say("  the way added from %.1f/%.1f/%.1f to %.1f/%.1f/%.1f leads nowhere: %s", join.from.x, join.from.y, join.from.z,
+                    join.to.x, join.to.y, join.to.z, !store.find(join.from, 0.8f, 0.6f, 1.0f, -1, end) ? "no floor where it starts"
+                    : !store.find(join.to, 0.8f, 0.6f, 1.0f, -1, end) ? "no floor where it ends" : "it is longer than a square");
             if (join.ladder < 0)
                 continue;
             ++laid[store.laid(i)];
-            NavmeshSpot end;
             if (settings.Log >= 2.0f && store.laid(i) < 2)
                 say("  ladder at %.1f/%.1f, from %.1f to %.1f: %s", m_scene->level.ladders[join.ladder].foot.x,
                     m_scene->level.ladders[join.ladder].foot.z, join.from.y, join.to.y, store.laid(i) ? "upwards alone"

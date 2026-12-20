@@ -132,6 +132,8 @@ void BotNavigation::resetAll()
     m_lastAngleDiffTest = -1.0;
 
     clearProgress();
+    m_climb = Climb();                      // [CHOSEN, not recovered] docs/navmesh.md
+    m_trap = Trap();
 }
 
 // ELF 0x190A70. Releases both search slots, empties the paths and points, and re-reads the

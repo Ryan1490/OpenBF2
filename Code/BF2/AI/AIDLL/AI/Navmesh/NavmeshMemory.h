@@ -23,6 +23,7 @@ public:
 
     void* take(std::size_t size);       // null when there is no memory left
     void give(void* block);
+    bool isEmpty() const { return !m_slab && (m_slabs.empty() || !m_slabs[0].last); }
 
 private:
     NavmeshArena(const NavmeshArena&);
@@ -49,7 +50,8 @@ class NavmeshMemory
 public:
     NavmeshMemory();
 
-    // While one lives, whatever Recast asks for on its thread comes from an arena. Nothing taken may outlive it.
+    // While one lives, whatever Recast asks for on its thread comes from an arena, or std::bad_alloc does: its own lists do
+    // not look whether they got any. Nothing taken may outlive it.
     class Use
     {
     public:
@@ -62,7 +64,7 @@ public:
 
         NavmeshMemory& m_memory;
         std::unique_ptr<NavmeshArena> m_arena;
-        NavmeshArena* const m_before;
+        NavmeshArena* m_before;
     };
 
     // Gives back what no thread is using.
@@ -71,6 +73,7 @@ public:
 private:
     std::mutex m_lock;
     std::vector<std::unique_ptr<NavmeshArena> > m_idle;
+    std::size_t m_used;
 };
 
 } // namespace ai
