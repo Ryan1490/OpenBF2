@@ -6,6 +6,7 @@
 #define AI_AIINTERFACE_BFKNOWLEDGE_BFNAVMESHWORLD_H
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -100,9 +101,10 @@ public:
     virtual bool runLevelFile() = 0;
     // Keeps the connected clients and the loading screen alive while the main thread waits.
     virtual void breathe() = 0;
-    // Loads each level of the server's rotation in turn, so that every mesh is on disk before anybody plays. The AI library
-    // goes with each level: it is this side that remembers. `goOn` once a level is ready, says whether there is another.
-    virtual int prepareRotation() = 0;                      // how many levels
+    // Loads each level of the server's rotation in turn, so that every mesh is on disk before anybody plays, then the first.
+    // The AI library goes with each level: it is this side that remembers. `goOn` once a level is ready, says whether there
+    // is another. How many levels: those this server has not loaded yet, -1 when the rotation has none for co-operative play.
+    virtual int prepareRotation() = 0;
     virtual bool isPreparing() const = 0;
     virtual bool goOn() = 0;
 };
@@ -130,6 +132,7 @@ private:
     std::vector<unsigned int> m_others;         // of those that came with the layer or since
     unsigned int m_seen;                        // the last number looked at
     Shapes m_shapes;                            // of what posed() gave
+    std::set<std::string> m_loaded;             // the levels whose meshes have been asked for since the server runs
     bool m_preparing;
     std::vector<int> m_left;                    // places in the rotation
     int m_endDelay, m_endOfRoundDelay, m_roundsPerMap;      // the server's own, put back afterwards

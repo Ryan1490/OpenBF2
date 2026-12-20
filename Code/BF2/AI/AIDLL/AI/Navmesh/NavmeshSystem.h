@@ -105,7 +105,7 @@ private:
     void dump();
     void say(const char* format, ...);
 
-    bool m_advanced, m_ready, m_tried, m_goesOn;
+    bool m_advanced, m_ready, m_tried, m_goesOn, m_prepares;
     INavmeshWorld* m_world;
     std::unique_ptr<NavmeshScene> m_scene;
     std::unique_ptr<NavmeshBuilder> m_builder;
