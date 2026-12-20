@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
+#include <functional>
 #include <new>
 #include <thread>
 
@@ -27,13 +28,21 @@ struct Desk
 
     Desk() : who(std::thread::id()), arena(0) {}
 };
-Desk s_desks[96];
+const std::size_t kDesks = 96;
+Desk s_desks[kDesks];
+
+// Each thread begins to look at a place of its own, and has its desk there unless somebody else does.
+std::size_t placeOf(std::thread::id who) { return std::hash<std::thread::id>()(who) % kDesks; }
 
 Desk* deskOf(std::thread::id who)
 {
-    for (std::size_t i = 0; i < sizeof(s_desks) / sizeof(s_desks[0]); ++i)
-        if (s_desks[i].who.load(std::memory_order_relaxed) == who)
-            return &s_desks[i];
+    const std::size_t first = placeOf(who);
+    for (std::size_t i = 0; i < kDesks; ++i)
+    {
+        Desk& desk = s_desks[(first + i) % kDesks];
+        if (desk.who.load(std::memory_order_relaxed) == who)
+            return &desk;
+    }
     return 0;
 }
 
@@ -48,11 +57,13 @@ NavmeshArena* sitDown(NavmeshArena* arena)
 {
     const std::thread::id nobody, me = std::this_thread::get_id();
     Desk* desk = deskOf(me);
-    for (std::size_t i = 0; !desk && arena && i < sizeof(s_desks) / sizeof(s_desks[0]); ++i)
+    const std::size_t first = placeOf(me);
+    for (std::size_t i = 0; !desk && arena && i < kDesks; ++i)
     {
         std::thread::id free = nobody;
-        if (s_desks[i].who.compare_exchange_strong(free, me))
-            desk = &s_desks[i];
+        Desk& other = s_desks[(first + i) % kDesks];
+        if (other.who.compare_exchange_strong(free, me))
+            desk = &other;
     }
     if (!desk)
         return 0;
@@ -102,15 +113,15 @@ void* NavmeshArena::take(std::size_t size)
         ++m_slab;
     if (m_slab == m_slabs.size())
     {
+        m_slab = m_slabs.empty() ? 0 : m_slabs.size() - 1;      // as long as there is no other one
+        m_slabs.reserve(m_slabs.size() + 1);
         Slab slab = {0, std::max(kSlab, whole + kAlign), 0, 0};
         slab.data = static_cast<char*>(std::malloc(slab.size));
         if (!slab.data)
-        {
-            m_slab = m_slabs.empty() ? 0 : m_slabs.size() - 1;
             return 0;
-        }
         slab.used = aligned(reinterpret_cast<std::size_t>(slab.data)) - reinterpret_cast<std::size_t>(slab.data);
         m_slabs.push_back(slab);
+        m_slab = m_slabs.size() - 1;
     }
     Slab& slab = m_slabs[m_slab];
     Head* const own = reinterpret_cast<Head*>(slab.data + slab.used);

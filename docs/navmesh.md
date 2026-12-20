@@ -178,9 +178,9 @@ settings and the version of the format (`kNavmeshVersion`: to be raised whenever
 same scene). A file that is cut short, damaged or of another version is made again. Where nothing can be written the mesh
 is made at each loading.
 
-A square that could not be made is tried once more when all the others are done. If one is still missing the mesh serves that
-game, and is not kept. A square that finds no memory left fails by itself, which a 32-bit server may come to see; where there
-is not enough for the mesh itself the level goes on with the shipped one, and `Navmesh.log` says so.
+A square that could not be made is tried once more when all the others are done, one after the other. If one is still missing
+the mesh serves that game, and is not kept; with one in twenty missing the level goes on with the shipped one. A square that
+finds no memory left fails by itself, which a 32-bit server may come to see. `Navmesh.log` says all that.
 
 ## Not done yet
 

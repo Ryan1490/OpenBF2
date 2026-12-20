@@ -7,7 +7,7 @@ Archive `recastnavigation-1.6.0.zip` as served by GitHub, SHA-256
 
 Used by the bots' navigation mesh ([docs/navmesh.md](../../../../docs/navmesh.md)), compiled into the AI library only.
 
-Three things differ from the release, each marked `OpenBF2` in the source:
+Four things differ from the release, each marked `OpenBF2` in the source:
 
 - `DT_POLYREF64` is defined in `Detour/Include/DetourNavMesh.h`, the place upstream gives for it: a soldier's mesh of a 4 km
   level has more tiles and polygons than a 32-bit reference holds.
@@ -16,5 +16,7 @@ Three things differ from the release, each marked `OpenBF2` in the source:
 - `addSpan` in `Recast/Source/RecastRasterization.cpp`: when two spans merge, the area is that of the higher top. The
   release compares the tops after it has made one of them, so whatever comes in under a higher top counts as level with it,
   and the better area of both wins: a floor buried in a steep bank made the bank walkable.
+- `rcBuildContours` in `Recast/Source/RecastContour.cpp`: a contour counts before it has its two lists, and the set frees both.
+  They are null until then, for our allocator throws when there is no memory left.
 
 Left out: the CMake files, DebugUtils, DetourCrowd, DetourTileCache, the demo and the tests.

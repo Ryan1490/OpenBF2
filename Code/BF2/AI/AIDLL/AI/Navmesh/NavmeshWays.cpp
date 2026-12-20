@@ -9,6 +9,7 @@
 #include <exception>
 #include <new>
 
+#include "../../../../External/recastnavigation/Detour/Include/DetourAlloc.h"
 #include "../../../../External/recastnavigation/Detour/Include/DetourCommon.h"
 #include "../../../../External/recastnavigation/Detour/Include/DetourNode.h"
 
@@ -168,6 +169,10 @@ public:
     {
         m_store = &store;
         m_ground.across = store.grid().across;
+        void* const room = dtAlloc(1u << 20, DT_ALLOC_TEMP);        // three times what it takes; it does not look whether it got it
+        if (!room)
+            return false;
+        dtFree(room);
         return !dtStatusFailed(m_query.init(store.mesh(), nodes));
     }
     const dtNavMeshQuery& query() const { return m_query; }
@@ -663,7 +668,8 @@ void NavmeshWays::solve(Walker& walker, Search& search) const
 void NavmeshWays::run()
 {
     Walker walker;
-    const bool good = walker.open(*m_store, kNodes);
+    if (!walker.open(*m_store, kNodes))
+        return;                                         // the others do it, or the calling thread
     std::unique_lock<std::mutex> hold(m_lock);
     for (;;)
     {
@@ -674,8 +680,7 @@ void NavmeshWays::run()
         m_jobs.pop_front();
         ++m_busy;
         hold.unlock();
-        if (good)
-            solve(walker, *search);
+        solve(walker, *search);
         hold.lock();
         search->done = true;
         --m_busy;

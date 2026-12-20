@@ -296,12 +296,12 @@ bool NavmeshSystem::make(std::vector<NavmeshPiece>& pieces, int threads, bool& w
     };
     shareOut(static_cast<int>(tasks.size()), threads, one, [this] { m_world->breathe(); });
     m_builder->rest();
-    if (left.size() * 20 < tasks.size())
+    if (!left.empty())
     {
+        // One after the other: it may have been the memory that so many threads take at once.
         const std::vector<int> again = left;
         left.clear();
-        for (std::size_t i = 0; i < again.size(); ++i)
-            one(again[i]);                              // by itself, now that the others are done: it may have been the memory
+        shareOut(static_cast<int>(again.size()), 1, [&](int i) { one(again[i]); }, [this] { m_world->breathe(); });
         m_builder->rest();
     }
     whole = left.empty();
@@ -457,7 +457,8 @@ void NavmeshSystem::touch(const std::vector<NavmeshBox>& changes, Squares& out) 
 void NavmeshSystem::build(Square& square) const
 {
     std::string error;
-    square.good = m_builder->build(square.layer, square.x, square.z, square.additions.get(), square.tiles, error);
+    for (int round = 0; round < 2 && !square.good; ++round)
+        square.good = m_builder->build(square.layer, square.x, square.z, square.additions.get(), square.tiles, error);
 }
 
 void NavmeshSystem::take(const Squares& squares)
@@ -468,7 +469,10 @@ void NavmeshSystem::take(const Squares& squares)
     {
         const Square& square = *squares[i];
         if (!square.good)
-            continue;                   // the old one is better than a hole
+        {
+            say("square %d/%d was not made again: it stays what it was", square.x, square.z);
+            continue;                   // better than a hole
+        }
         const NavmeshGrid grid = m_builder->gridOf(square.layer);
         const float middleX = grid.originX + (square.x + 0.5f) * grid.size, middleZ = grid.originZ + (square.z + 0.5f) * grid.size;
         const float half = grid.size * 0.5f + m_builder->border(square.layer);
@@ -657,7 +661,10 @@ void NavmeshSystem::load()
     {
         bool whole = true;
         if (!make(pieces, threads, whole))
+        {
+            say("no navigation mesh: the level goes on with the shipped one");
             return;
+        }
         say("made in %.2f s on %d threads", secondsSince(start), threads);
         if (settings.Keep >= 1.0f && !whole)
             say("%s: not kept, the next loading makes it again", file.c_str());
