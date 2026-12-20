@@ -308,6 +308,7 @@ void BFNavmeshWorld::level(NavmeshLevel& out)
     std::string map = setting("GSLoadLevel");
     map.erase(map.find_last_not_of("/\\") + 1);
     out.map = lower(map.substr(map.find_last_of("/\\") + 1));
+    m_loaded.insert(out.map);
 
     world::IHeightmapCluster* const cluster = static_cast<world::IHeightmapCluster*>(world::heightmapCluster);
     if (!cluster || !cluster->getPrimaryHeightmap())
@@ -496,19 +497,22 @@ int BFNavmeshWorld::prepareRotation()
     if (m_preparing || !gameLogic || !gameLogic->isServer())
         return 0;
     m_left.clear();
-    std::set<std::string> known;
+    int first = -1;
+    std::set<std::string> known = m_loaded;
     for (int i = 0; i < mapList->getMapCount(); ++i)
     {
         const MapList::Entry* const entry = mapList->getEntry(i);
-        // Bots play co-operative only, and a level has one mesh for all its sizes.
-        if (entry && lower(entry->gameMode) == "gpm_coop" && known.insert(lower(entry->name)).second)
-            m_left.push_back(i);
+        if (!entry || lower(entry->gameMode) != "gpm_coop")
+            continue;                           // bots play nothing else
+        first = first < 0 ? i : first;
+        if (known.insert(lower(entry->name)).second)
+            m_left.push_back(i);                // a level has one mesh for all its sizes
     }
     if (m_left.empty())
-        return 0;
+        return first < 0 ? -1 : 0;
     const int count = static_cast<int>(m_left.size());
-    if (count > 1)
-        m_left.push_back(m_left.front());       // and there the game begins
+    if (m_left.back() != first)
+        m_left.push_back(first);                // and there the game begins
     std::reverse(m_left.begin(), m_left.end());
     m_preparing = true;
     m_endDelay = serverSettings->m_endDelay;

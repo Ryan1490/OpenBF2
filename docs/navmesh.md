@@ -111,7 +111,7 @@ All of them are `aiSettings` commands for the `.ai` files of a mod, or for the c
 |---|---|
 | `navigationSystem Legacy\|Advanced` | `Legacy` is the default. Said in the middle of a level, `Advanced` begins with the next one |
 | `setNavmesh <name> <value>` | one of the settings below |
-| `prepareNavmeshes` | the server loads each level of its rotation in turn and leaves its mesh on disk, then starts the first one |
+| `prepareNavmeshes` | the server loads each level of its rotation that it has not loaded yet, which leaves their meshes on disk, then starts the first one. In an `.ai` file of the mod it does so once, after the first level |
 | `showNavmesh <metres> [<body>]` | draws the mesh around the player of this machine, 0 to stop: `soldier`, `jeep`, `armour`, `tank`, `boat`. Listen server or single player |
 | `closeNavmesh <x/y/z> <radius>` | closes a place |
 | `joinNavmesh <x/y/z> <x/y/z> [<walk\|jump\|fall>] [<0\|1>]` | lays a way between two places, both ways with 1, up to 16 m long: Detour joins a square to the eight around it alone |
