@@ -226,3 +226,16 @@ Its initializer at `0x0085D650` creates an unnamed mutex for global `0x009FDCAC`
 excluding that block also omits this mutex. The interface constructor/destructor
 at `0x0068BD40` / `0x0068BD50` and module-registry static destructor at
 `0x0068D508` are game code, classified as generated rather than excluded library code.
+
+## Buckets of the material cell table
+
+`[CHOSEN, not recovered]` `MaterialManager` keeps one cell per pair of attacking and defending materials
+in a chained hash table. The key is `a * 10000 + b` (`getMaterialHashKey`) and retail gives the table
+10000 buckets (ELF `0x0810E480`), so the bucket of a pair is `b`: all the cells of one defending material
+hang from one chain. The stock `materialManagerSettings.con` creates 5054 cells and a lookup compares
+36 keys on average, 134 at most; a large mod's 8471 cells make that 47 and 161. Every damage test against
+a material goes through it, several times per examined part of an object.
+
+The table has 16381 buckets, a prime, instead. The same files then give 1.1 comparisons on average and 3 at
+most. A pair keeps its cell: keys are unique, the lookup compares the whole key, and the only walk over the
+buckets, `removeAll`, destroys every cell whatever the order. No layout, file or packet changes.
