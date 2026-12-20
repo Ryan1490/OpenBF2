@@ -14,6 +14,7 @@
 #include "../AIPathFinding/NavMesh/QuadTree.h"
 #include "../Brain/BrainSettings.h"
 #include "../Brain/BrainWorld.h"
+#include "../Brain/SoldierBrain.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
 #include "../Main/InformationManager.h"
@@ -34,8 +35,10 @@ const float kDirect = 60.0f;            // metres a straight line is tried over 
 const float kRoom = 1.5f;               // metres before a corner at which he may cut it
 const double kLook = 0.3;               // seconds between two looks whether he is still on his way
 const double kMount = 4.0;              // seconds he tries to get onto a ladder
+const double kEyes = 12.0;              // seconds he waits at it for his eyes
 const float kLooksDown = 0.573f;        // the sine of the engine's ladder-down-angle-limit, 35 degrees
 const double kTrapped = 20.0;           // seconds in a trap before he starts again
+const double kShut = 30.0;              // how long a refused way counts for that: longer, or who asks seldom never gets there
 const double kRefused = 3.0;            // seconds a refused search of the shipped kind holds
 
 double gameTime() { return static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime(); }
@@ -63,10 +66,22 @@ Vec3 forwardOf(Bot* bot)                // of his eyes
 bool BotNavigation::meshServes() const
 {
     const NavmeshSystem& mesh = NavmeshSystem::instance();
-    if (!mesh.isAdvanced() || !mesh.isReady() || !brain::advanced(brain::LayerBot))
+    if (!mesh.isAdvanced() || !mesh.isReady() || !brain::leads(m_bot))      // nobody else looks along a ladder
         return false;
     Information* const own = informationManager->getInformation(m_bot->getCurrentEquipment());
     return own && own->isOfType(ITSoldier) && own->getMobile() && own->getUnit();
+}
+
+bool BotNavigation::meshTrace(const Vec3& to, Vec3& end) const
+{
+    const NavmeshWays& ways = NavmeshSystem::instance().ways();
+    end = brain::standsAt(informationManager->getInformation(m_bot->getCurrentEquipment()));
+    NavmeshSpot here, there;
+    if (!ways.under(end, here))
+        return false;
+    const bool all = ways.straight(here, to, true, there);
+    end = there.at;
+    return all;
 }
 
 void BotNavigation::leaveMesh()
@@ -324,7 +339,7 @@ bool BotNavigation::isTrapped()
     if (time - m_trap.looked > 2.0 || time < m_trap.looked || aside(at, m_trap.at) > 4.0f)
     {
         // Who holds a roof with his squad leader finds his ways there: it is no trap to him.
-        const bool shut = time >= m_trap.refused && time - m_trap.refused < kTrapped && NavmeshSystem::instance().isTrap(at);
+        const bool shut = time >= m_trap.refused && time - m_trap.refused < kShut && NavmeshSystem::instance().isTrap(at);
         m_trap.looked = time;
         m_trap.at = at;
         if (!shut || m_trap.since > time)
@@ -353,7 +368,7 @@ BotNavigation::Refusal BotNavigation::searched() const
 
 bool BotNavigation::wasRefused() const
 {
-    if (!NavmeshSystem::instance().isAdvanced())
+    if (!NavmeshSystem::instance().isAdvanced() || !brain::advanced(brain::LayerBot))
         return false;
     const Refusal search = searched();
     for (std::size_t i = 0; i < s_refusals.size() && search.map >= 0; ++i)
@@ -368,8 +383,10 @@ bool BotNavigation::wasRefused() const
 
 void BotNavigation::rememberRefusal() const
 {
+    if (!NavmeshSystem::instance().isAdvanced() || !brain::advanced(brain::LayerBot))
+        return;
     const Refusal search = searched();
-    if (!NavmeshSystem::instance().isAdvanced() || search.map < 0)
+    if (search.map < 0)
         return;
     std::size_t kept = 0;
     for (std::size_t i = 0; i < s_refusals.size(); ++i)
@@ -415,7 +432,7 @@ bool BotNavigation::mount(const Vec3& at, const WayPoint& next, Vec2& point, boo
         m_climb = Climb();
         m_climb.ladder = next.by;
         m_climb.up = next.at.y > at.y;
-        m_climb.began = m_climb.looked = time;
+        m_climb.came = m_climb.began = m_climb.looked = time;
         m_climb.from = at;
     }
     m_climb.asked = time;
@@ -432,9 +449,11 @@ bool BotNavigation::mount(const Vec3& at, const WayPoint& next, Vec2& point, boo
     if (!minds)
         m_climb.began = time;
     const double spent = time - m_climb.began;
-    if (spent > kMount || std::fabs(at.y - m_climb.from.y) > 1.5f)
+    const bool vain = spent > kMount || std::fabs(at.y - m_climb.from.y) > 1.5f;
+    if (vain || time - m_climb.came > kEyes)
     {
-        mesh.climbs(next.by, m_climb.up, false);
+        if (vain)                                           // else it is not the ladder's fault
+            mesh.climbs(next.by, m_climb.up, false);
         m_climb = Climb();
         return giveUp();
     }
@@ -453,6 +472,17 @@ bool BotNavigation::takesLadder() const
     return m_climb.ladder >= 0 && !m_climb.on && since < 0.3 && since >= 0.0;
 }
 
+bool BotNavigation::nearsLadder() const
+{
+    const std::size_t next = walkedUntil();
+    if (!m_byMesh || next >= m_mesh.points.size() || next > m_currentPoint + 1 || m_mesh.points[next].by < 0)
+        return false;
+    const NavmeshLadder& ladder = NavmeshSystem::instance().scene().level.ladders[m_mesh.points[next].by];
+    const Vec3 at = brain::standsAt(informationManager->getInformation(m_bot->getCurrentEquipment()));
+    const Vec3& end = m_mesh.points[next].at.y > at.y ? ladder.foot : ladder.top;
+    return aside(at, end) < 2.5f && std::fabs(at.y - end.y) < 2.5f;
+}
+
 bool BotNavigation::looksAlongLadder(Vec3& direction)
 {
     if (!takesLadder())
@@ -467,7 +497,7 @@ bool BotNavigation::climbs()
 {
     NavmeshSystem& mesh = NavmeshSystem::instance();
     IAIObject* const holds = m_bot->getPlayer()->getCurrentVehicle();
-    if (!holds || !mesh.isAdvanced() || !mesh.isReady() || !brain::advanced(brain::LayerBot))
+    if (!holds || !mesh.isAdvanced() || !mesh.isReady() || !brain::leads(m_bot))
         return false;
     const double time = gameTime();
     const Vec3 at = holds->getPosition();

@@ -81,8 +81,11 @@ public:
     // once that has helped nothing.
     bool findsAnew(const Vec3& at, const Vec3& next);
     int poseOnWay() const;                      // the SoldierPose there is room for where he goes, -1 for any
-    // He is at a ladder of his way: he stands until he looks along it, then walks into it.
+    // The floor he gets over straight on from where he is: where it ends, and whether that is `to`.
+    bool meshTrace(const Vec3& to, Vec3& end) const;
+    // He is at a ladder of his way: he stands until he looks along it, then walks into it. Or near it, behind others.
     bool takesLadder() const;
+    bool nearsLadder() const;
     bool looksAlongLadder(Vec3& direction);
     bool climbs();                              // on a ladder: presses the keys. False without the mesh
     // Fallen onto a ledge or into a pool that nothing leads out of, for a while already. BotManager has him start again, as
@@ -297,7 +300,8 @@ private:
     {
         int ladder = -1;                        // its number in the level
         bool up = true, on = false;             // on it already
-        double began = 0.0, asked = -1000.0, looked = 0.0;      // tries since, last asked for, last looked along it
+        double came = 0.0, began = 0.0;         // when he got to it, since when he tries
+        double asked = -1000.0, looked = 0.0;   // last asked for, last looked along it
         Vec3 from = {0.0f, 0.0f, 0.0f}, along = {0.0f, 0.0f, 0.0f};
     };
     // The shipped search, for vehicles: whether this one has been refused a moment ago, to him or to somebody else.
