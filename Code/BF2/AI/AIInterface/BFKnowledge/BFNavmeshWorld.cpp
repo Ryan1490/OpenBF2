@@ -228,7 +228,7 @@ void groundOf(world::IHeightmap* map, NavmeshGround& out)
         for (int i = 0; i < out.width - 1; ++i)
         {
             const std::size_t square = static_cast<std::size_t>(j) * (out.width - 1) + i;
-            out.materials[square] = map->getMaterialFromGrid(i - halfX, j - halfZ);
+            out.materials[square] = static_cast<const world::Heightmap*>(map)->getPaintedMaterial(i - halfX, j - halfZ);
             out.water[square] = map->getWaterLevelInWorldCoords(out.originX + (i + 0.5f) * scale.x,
                                                                 out.originZ + (j + 0.5f) * scale.z);
             flat = flat && out.water[square] == out.water[0];
@@ -327,26 +327,16 @@ void BFNavmeshWorld::level(NavmeshLevel& out)
     std::sort(out.solids.begin(), out.solids.end(), comesFirst);
     numberShapes(out);
 
+    // Every material there is, not those of the scenery alone: what the layer puts on the ground comes later, with its own.
     world::MaterialManager* const materials = static_cast<world::MaterialManager*>(world::materialManager);
-    std::vector<bool> used;
+    const std::map<unsigned int, world::Material*>& all = materials->getMaterialMap();
+    unsigned int count = std::max(256u, all.empty() ? 0u : std::min(all.rbegin()->first, 0xFFFFu) + 1u);
     for (std::size_t i = 0; i < out.shapes.size(); ++i)
         for (std::size_t j = 0; j < out.shapes[i].materials.size(); ++j)
-        {
-            const unsigned short material = out.shapes[i].materials[j];
-            if (used.size() <= material)
-                used.resize(material + 1u);
-            used[material] = true;
-        }
-    for (std::size_t i = 0; i < out.ground.materials.size(); ++i)
-    {
-        if (used.size() <= out.ground.materials[i])
-            used.resize(out.ground.materials[i] + 1u);
-        used[out.ground.materials[i]] = true;
-    }
-    out.friction.assign(used.size(), 1.0f);
-    for (std::size_t i = 0; i < used.size(); ++i)
-        if (used[i])
-            out.friction[i] = materials->getFrictionForMaterial(static_cast<unsigned int>(i));
+            count = std::max(count, out.shapes[i].materials[j] + 1u);
+    out.friction.resize(count);
+    for (unsigned int i = 0; i < count; ++i)
+        out.friction[i] = materials->getFrictionForMaterial(i);
 }
 
 void BFNavmeshWorld::posed(std::vector<NavmeshShape>& shapes, std::vector<NavmeshSolid>& out)
@@ -516,12 +506,16 @@ int BFNavmeshWorld::prepareRotation()
     }
     if (m_left.empty())
         return 0;
+    const int count = static_cast<int>(m_left.size());
+    if (count > 1)
+        m_left.push_back(m_left.front());       // and there the game begins
     std::reverse(m_left.begin(), m_left.end());
     m_preparing = true;
     m_endDelay = serverSettings->m_endDelay;
     m_endOfRoundDelay = serverSettings->m_endOfRoundDelay;
+    m_roundsPerMap = serverSettings->m_roundsPerMap;
     serverSettings->m_endDelay = serverSettings->m_endOfRoundDelay = 0;
-    const int count = static_cast<int>(m_left.size());
+    serverSettings->m_roundsPerMap = 1;         // with -1 the server would stay on the level it is on
     goOn();
     return count;
 }
@@ -535,6 +529,7 @@ bool BFNavmeshWorld::goOn()
         m_preparing = false;
         serverSettings->m_endDelay = m_endDelay;
         serverSettings->m_endOfRoundDelay = m_endOfRoundDelay;
+        serverSettings->m_roundsPerMap = m_roundsPerMap;
         return false;
     }
     gameLogic->setNextLevel(m_left.back());

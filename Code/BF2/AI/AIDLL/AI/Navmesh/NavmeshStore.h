@@ -66,6 +66,28 @@ NavmeshJoin joinOf(const NavmeshScene& scene, int ladder);
 // What such a way costs, in metres walked: he climbs at a quarter of his pace, and everyone can see him.
 float crossingCost(int crossing, const Vec3& from, const Vec3& to);
 
+// Which ladders nobody gets onto. Four times running in vain, from the foot or from the top, and that end is left out for a
+// minute, the next time for two: whatever stands in the way may be gone by then.
+class NavmeshLadderTries
+{
+public:
+    // Somebody got onto it, or did not. True when that changes whether it is left out.
+    bool tried(int ladder, bool up, bool good, double time);
+    // True when one of those left out is to be tried again.
+    bool update(double time);
+    bool isOut(int ladder, bool up) const;
+
+private:
+    struct Way
+    {
+        int failed;
+        double wait, back;                              // how long it was left out last; until when it is now, else 0
+
+        Way() : failed(0), wait(0.0), back(0.0) {}
+    };
+    std::map<std::pair<int, bool>, Way> m_ways;
+};
+
 // A place on the mesh.
 struct NavmeshSpot
 {
@@ -89,7 +111,8 @@ public:
     // From the next join() on.
     void setJoins(const std::vector<NavmeshJoin>& joins);
     const std::vector<NavmeshJoin>& joins() const { return m_joins; }
-    // How a way lies: 0 not at all, 1 from its start alone, 2 both ways.
+    // How a way lies: 0 not at all (no floor at one of its ends, or they are more than a square apart), 1 from its start
+    // alone, 2 both ways.
     int laid(std::size_t join) const { return m_laid[join].ways; }
     // Lays the ways over the squares that changed, makes their rooms and those of their neighbours, then the zones.
     void join();
@@ -131,6 +154,7 @@ private:
     };
     const dtMeshTile* tileAt(int square) const;
     int squareAt(const Vec3& at) const;                 // -1 beyond the map
+    bool areNeighbours(const Vec3& a, const Vec3& b) const;
     void touch(int x, int z);
     Laid place(const NavmeshJoin& join) const;
     void layJoins();

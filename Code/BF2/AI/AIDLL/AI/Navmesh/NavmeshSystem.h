@@ -4,9 +4,9 @@
 #ifndef AI_AIDLL_AI_NAVMESH_NAVMESHSYSTEM_H
 #define AI_AIDLL_AI_NAVMESH_NAVMESHSYSTEM_H
 
+#include <deque>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <vector>
 
@@ -71,7 +71,6 @@ private:
     NavmeshSystem(const NavmeshSystem&);
     NavmeshSystem& operator=(const NavmeshSystem&);
 
-    struct Tries { int up, down; };     // in vain so far; below zero once somebody got on
     typedef std::shared_ptr<const NavmeshAdditions> Additions;
     struct Square
     {
@@ -79,16 +78,28 @@ private:
         Additions additions;
         NavmeshTile tiles[kNavmeshBodies];
         bool good;
+
+        Square() : layer(0), x(0), z(0), good(false) {}
     };
     typedef std::vector<std::shared_ptr<Square> > Squares;
+    struct Order                        // a square that is made again while the game goes on
+    {
+        std::shared_ptr<Square> square;
+        unsigned int job;
+        double asked, due;              // it takes its place then, in every replay of the game: no sooner and no later
+    };
 
-    bool make(std::vector<NavmeshPiece>& pieces, int threads);
+    void load();
+    // `whole`: not one square is missing.
+    bool make(std::vector<NavmeshPiece>& pieces, int threads, bool& whole);
     void limit(Squares& cut);
     // What stands there now. True when it changed; `low` and `high` bound each change.
     bool look(std::vector<NavmeshBox>& changes);
     void touch(const std::vector<NavmeshBox>& changes, Squares& out) const;
     void build(Square& square) const;
     void take(const Squares& squares);
+    void setWays();
+    void layWays();
     void report();
     void note();
     void dump();
@@ -126,16 +137,14 @@ private:
     int m_shownBody;
 
     NavmeshWorker m_worker;
-    std::mutex m_lock;
-    Squares m_done;
-    int m_waiting;
-    std::map<int, Tries> m_tries;               // by ladder
+    std::deque<Order> m_orders;
+    NavmeshLadderTries m_tries;
     int m_climbed, m_missed, m_brushed, m_trapped;
     std::vector<Vec3> m_homes;                  // the flags and the spawn points of the running layer
     Vec3 m_refused;                             // the last place nobody gets to, and when it was said
     double m_saidRefused;
     int m_looks, m_changes, m_remade;
-    double m_lookTime, m_longestLook;           // milliseconds
+    double m_lookTime, m_longestLook, m_waited; // milliseconds; the last for squares that were due
     void* m_log;
 };
 

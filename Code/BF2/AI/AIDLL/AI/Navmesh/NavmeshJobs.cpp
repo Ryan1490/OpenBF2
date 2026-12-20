@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <exception>
+#include <new>
+#include <utility>
 #include <vector>
 
 namespace dice {
@@ -17,23 +20,45 @@ int navmeshThreads(int wanted)
     return std::max(1, std::min(64, wanted > 0 ? wanted : cores));
 }
 
-void shareOut(int count, int threads, const std::function<void(int)>& work, const std::function<void()>& wait)
+int shareOut(int count, int threads, const std::function<void(int)>& work, const std::function<void()>& wait)
 {
-    std::atomic<int> next(0);
-    int busy = std::max(1, std::min(threads, count));
+    std::atomic<int> next(0), failed(0);
+    const int wanted = std::max(1, std::min(threads, count));
+    int busy = wanted;
     std::mutex lock;
     std::condition_variable done;
     const auto run = [&]
     {
         for (int i = next++; i < count; i = next++)
-            work(i);
+            try
+            {
+                work(i);
+            }
+            catch (const std::bad_alloc&)
+            {
+                ++failed;
+            }
         const std::lock_guard<std::mutex> hold(lock);
         --busy;
         done.notify_one();
     };
     std::vector<std::thread> all;
-    for (int i = busy; i > 0; --i)
-        all.push_back(std::thread(run));
+    all.reserve(wanted);
+    try
+    {
+        for (int i = 0; i < wanted; ++i)
+            all.push_back(std::thread(run));
+    }
+    catch (const std::exception&)                    // the system gives no more of them: those there are do it
+    {
+        const std::lock_guard<std::mutex> hold(lock);
+        busy -= wanted - static_cast<int>(all.size());
+    }
+    if (all.empty())
+    {
+        busy = 1;
+        run();
+    }
     for (bool ended = false; !ended;)
     {
         {
@@ -45,19 +70,40 @@ void shareOut(int count, int threads, const std::function<void(int)>& work, cons
     }
     for (std::size_t i = 0; i < all.size(); ++i)
         all[i].join();
+    return failed;
 }
 
-NavmeshWorker::NavmeshWorker() : m_thread(0), m_ends(false) {}
+NavmeshWorker::NavmeshWorker() : m_posted(0), m_done(0), m_ends(false) {}
 
 NavmeshWorker::~NavmeshWorker() { stop(); }
 
-void NavmeshWorker::post(const std::function<void()>& job)
+unsigned int NavmeshWorker::post(const std::function<void()>& job)
 {
     const std::lock_guard<std::mutex> hold(m_lock);
     m_jobs.push_back(job);
-    if (!m_thread)
-        m_thread = new std::thread([this] { run(); });
+    if (!m_thread.joinable())
+        try
+        {
+            m_thread = std::thread([this] { run(); });
+        }
+        catch (const std::exception&) {}             // who waits for it does it
     m_wake.notify_one();
+    return ++m_posted;
+}
+
+void NavmeshWorker::doNext(std::unique_lock<std::mutex>& hold)
+{
+    const std::function<void()> job = std::move(m_jobs.front());
+    m_jobs.pop_front();
+    hold.unlock();
+    try
+    {
+        job();
+    }
+    catch (const std::bad_alloc&) {}
+    hold.lock();
+    ++m_done;
+    m_did.notify_all();
 }
 
 void NavmeshWorker::run()
@@ -68,28 +114,30 @@ void NavmeshWorker::run()
         m_wake.wait(hold, [this] { return m_ends || !m_jobs.empty(); });
         if (m_ends)
             return;
-        const std::function<void()> job = m_jobs.front();
-        m_jobs.pop_front();
-        hold.unlock();
-        job();
-        hold.lock();
+        doNext(hold);
     }
+}
+
+void NavmeshWorker::wait(unsigned int job)
+{
+    std::unique_lock<std::mutex> hold(m_lock);
+    while (!m_thread.joinable() && m_done < job && !m_jobs.empty())
+        doNext(hold);
+    m_did.wait(hold, [this, job] { return m_done >= job; });
 }
 
 void NavmeshWorker::stop()
 {
     {
         const std::lock_guard<std::mutex> hold(m_lock);
-        if (!m_thread)
-            return;
         m_ends = true;
         m_jobs.clear();
         m_wake.notify_one();
     }
-    m_thread->join();
-    delete m_thread;
-    m_thread = 0;
+    if (m_thread.joinable())
+        m_thread.join();
     m_ends = false;
+    m_done = m_posted;
 }
 
 } // namespace ai

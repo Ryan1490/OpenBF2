@@ -2,20 +2,26 @@
 // Needs no game data: Code\Tests\navmesh_checks.cmd.
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <new>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshBuilder.h"
 #include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshFile.h"
 #include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshJobs.h"
+#include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshMemory.h"
 #include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshScene.h"
 #include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshStore.h"
 #include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshWays.h"
 #include "../BF2/External/recastnavigation/Detour/Include/DetourNavMeshQuery.h"
+#include "../BF2/External/recastnavigation/Recast/Include/RecastAlloc.h"
 
 using namespace dice::hfe;
 using namespace dice::hfe::ai;
@@ -558,6 +564,14 @@ void addedWays()
         check(world.joined(BodySoldier, kWest, {20.0f, 1.0f, 3.0f}) == (both != 0), "a jump both ways joins two floors, one way does not");
         check(world.stores[BodySoldier].laid(0) == (both ? 2 : 1), "and it is laid the way it was asked for");
     }
+    // Detour joins a square to the eight around it alone.
+    World world;
+    const NavmeshJoin near = {{-20.0f, 0.0f, 3.0f}, {-5.0f, 0.0f, 3.0f}, CrossJump, true, -1, 0.0f},
+                      far = {{-20.0f, 0.0f, 3.0f}, {20.0f, 0.0f, 3.0f}, CrossJump, true, -1, 0.0f};
+    world.joins.push_back(near);
+    world.joins.push_back(far);
+    world.build();
+    check(world.stores[BodySoldier].laid(0) == 2 && world.stores[BodySoldier].laid(1) == 0, "a way longer than a square is not laid");
 }
 
 // A platform 6 m up that nothing but a ladder leads to. The ladder stands against its west side and looks east.
@@ -660,6 +674,104 @@ void ladders()
         same = same && (!tile || !tile->header || !tile->header->offMeshConCount);
     }
     check(same && store.polygons() == polygons - 1 && !world.joined(BodySoldier, kGround, kUp), "without its ladder a square is what it was");
+}
+
+void tries()
+{
+    NavmeshLadderTries tries;
+    const auto vain = [&](int times, double time)
+    {
+        bool out = false;
+        for (int i = 0; i < times; ++i)
+            out = tries.tried(2, true, false, time);
+        return out;
+    };
+    check(!vain(3, 10.0) && !tries.isOut(2, true), "three times in vain is nothing");
+    check(vain(1, 13.0) && tries.isOut(2, true), "after the fourth a ladder is left out");
+    check(!tries.isOut(2, false) && !tries.isOut(3, true), "from that end, and no other ladder");
+    check(!tries.update(72.0) && tries.isOut(2, true) && tries.update(74.0) && !tries.isOut(2, true) && !tries.update(75.0),
+          "a minute later it is tried again");
+    check(vain(4, 80.0) && !tries.update(190.0) && tries.update(201.0), "and left out twice as long");
+    check(!vain(3, 210.0) && !tries.tried(2, true, true, 211.0) && !vain(3, 212.0), "who gets onto it begins the count anew");
+    check(vain(1, 213.0) && tries.update(274.0), "that somebody got onto it once does not keep it for good");
+    check(vain(4, 280.0) && tries.tried(2, true, true, 281.0) && !tries.isOut(2, true) && !tries.update(900.0),
+          "who was on his way gets onto it after all: it is back at once");
+}
+
+// Work that finds no memory left fails by itself: the rest is done, and the game goes on.
+void jobs()
+{
+    std::vector<int> did(100, 0);
+    const int failed = shareOut(100, 4, [&](int i)
+    {
+        if (i % 10 == 3)
+            throw std::bad_alloc();
+        did[i] = 1;
+    }, std::function<void()>());
+    check(failed == 10 && std::count(did.begin(), did.end(), 1) == 90, "what finds no memory fails by itself");
+    check(shareOut(0, 4, [](int) {}, std::function<void()>()) == 0, "nothing to do is done");
+
+    NavmeshWorker worker;
+    std::vector<int> order;
+    unsigned int last = 0;
+    for (int i = 0; i < 20; ++i)
+        last = worker.post([&order, i]
+        {
+            if (i == 5)
+                throw std::bad_alloc();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            order.push_back(i);
+        });
+    worker.wait(last);
+    check(order.size() == 19 && order.back() == 19 && std::is_sorted(order.begin(), order.end()),
+          "who waits for a job finds it done, and those before it");
+    worker.wait(1);
+    const unsigned int dropped = worker.post([] { std::this_thread::sleep_for(std::chrono::milliseconds(5)); });
+    worker.stop();
+    worker.wait(dropped);
+    worker.wait(worker.post([&order] { order.push_back(20); }));
+    check(order.back() == 20, "one that was stopped waits for nothing, and starts again");
+}
+
+// Threads that make squares at once each have their memory, and it is used again. Elsewhere Recast goes on with the heap.
+void arenas()
+{
+    NavmeshMemory memory;
+    std::atomic<int> wrong(0);
+    shareOut(200, 16, [&](int i)
+    {
+        const NavmeshMemory::Use use(memory);
+        unsigned char* blocks[40];
+        for (int j = 0; j < 40; ++j)
+        {
+            blocks[j] = static_cast<unsigned char*>(rcAlloc(1000 + j * 700, RC_ALLOC_TEMP));
+            std::memset(blocks[j], i + j, 1000 + j * 700);
+        }
+        {
+            const NavmeshMemory::Use inner(memory);
+            void* const other = rcAlloc(5000, RC_ALLOC_TEMP);
+            std::memset(other, 0xFF, 5000);
+            rcFree(other);
+        }
+        for (int j = 39; j >= 0; --j)
+        {
+            for (int k = 0; k < 1000 + j * 700; ++k)
+                wrong += blocks[j][k] != static_cast<unsigned char>(i + j);
+            rcFree(blocks[j]);
+        }
+    }, std::function<void()>());
+    check(!wrong, "no thread writes into the memory of another");
+    memory.rest();
+    void* const block = rcAlloc(100, RC_ALLOC_PERM);
+    std::memset(block, 1, 100);
+    rcFree(block);
+    NavmeshArena arena;
+    void *const first = arena.take(100), *const second = arena.take(8u << 20);
+    check(first && second && !arena.isEmpty(), "a block larger than a slab has its own");
+    arena.give(first);
+    check(!arena.isEmpty(), "as long as one is out it is not empty");
+    arena.give(second);
+    check(arena.isEmpty() && arena.take(100) == first, "then it is, and begins again");
 }
 
 // Asks, frame after frame, until there is an answer.
@@ -1105,6 +1217,10 @@ void swimming()
         check(!store.find(middleOf, 3.0f, 2.0f, 2.0f, -1, spot), "nobody is given a place in the water");
         check(!store.find(east, 1.0f, 1.0f, 1.0f, store.zoneOf(here), spot) && store.find(east, 1.0f, 1.0f, 1.0f, store.coastOf(here), spot, GroupCoast),
               "a place on the other bank is one he swims to");
+        bool outside = true;
+        check(ways.coastUnder(middleOf, outside) == store.coastOf(here) && !outside, "who swims is on the coast of either bank");
+        check(ways.coastUnder(west, outside) == store.coastOf(here) && !outside, "as who stands on one");
+        check(ways.coastUnder(gull, outside) < 0 && !outside, "high above it nobody is");
     }
     {
         World world;
@@ -1155,6 +1271,9 @@ void swimming()
         NavmeshWays ways;
         ways.open(world.stores[BodySoldier], 0, 16);
         check(!goes(ways, west, east, way), "not through water outside the combat area");
+        const Vec3 middleOf = {1.0f, -1.0f, 3.0f};
+        bool outside = false;
+        check(ways.coastUnder(middleOf, outside) < 0 && outside, "and who swims there is told so");
     }
 }
 
@@ -1222,6 +1341,9 @@ int main()
     whatTheLayerAdds();
     addedWays();
     ladders();
+    tries();
+    jobs();
+    arenas();
     ways();
     sameBytes();
     std::printf("%d of %d checks passed\n", g_checks - g_failures, g_checks);

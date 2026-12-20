@@ -110,7 +110,7 @@ public:
 class BFNavmeshWorld : public INavmeshWorld
 {
 public:
-    BFNavmeshWorld() : m_seen(0), m_preparing(false), m_endDelay(0), m_endOfRoundDelay(0) {}
+    BFNavmeshWorld() : m_seen(0), m_preparing(false), m_endDelay(0), m_endOfRoundDelay(0), m_roundsPerMap(0) {}
     virtual void level(NavmeshLevel& out);
     virtual void posed(std::vector<NavmeshShape>& shapes, std::vector<NavmeshSolid>& out);
     virtual void marks(std::vector<NavmeshMark>& out);
@@ -132,7 +132,7 @@ private:
     Shapes m_shapes;                            // of what posed() gave
     bool m_preparing;
     std::vector<int> m_left;                    // places in the rotation
-    int m_endDelay, m_endOfRoundDelay;          // the server's own, put back afterwards
+    int m_endDelay, m_endOfRoundDelay, m_roundsPerMap;      // the server's own, put back afterwards
 };
 
 } // namespace ai

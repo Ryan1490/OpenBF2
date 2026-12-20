@@ -270,6 +270,14 @@ unsigned char Heightmap::getMaterialFromGrid(int x, int z) const
     return 0;
 }
 
+unsigned char Heightmap::getPaintedMaterial(int x, int z) const
+{
+    const int gx = m_halfSizeX + x, gz = m_halfSizeZ + z;
+    if (!m_materialData || gx < 0 || gz < 0 || gx >= m_sizeX || gz >= m_sizeZ)
+        return 0;
+    return m_materialData[m_materialScale * gz * m_materialScale * m_sizeX + m_materialScale * gx];
+}
+
 // ELF 0x8384710 / PE 0x6A9070: truncation toward zero, not the floor used by height queries.
 unsigned char Heightmap::getMaterialInWorldCoords(float x, float z) const
 {
