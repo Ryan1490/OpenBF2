@@ -226,3 +226,14 @@ Its initializer at `0x0085D650` creates an unnamed mutex for global `0x009FDCAC`
 excluding that block also omits this mutex. The interface constructor/destructor
 at `0x0068BD40` / `0x0068BD50` and module-registry static destructor at
 `0x0068D508` are game code, classified as generated rather than excluded library code.
+
+## Destroyable parts look at the polygons around them
+
+`[CHOSEN, not recovered]` When a destroyable object appears, `QuadTree::initializeDestroyableMapPart` (ELF
+`0x308860`) looks for the navigation polygons under it among all the polygons of every map: 2,000 to 17,000
+a map on the `bf2` levels, 63,000 on an `aix` one, each one transformed into the object's space. The objects
+of a level appear together in the first step of a round, which took 190 ms on that level.
+
+`getPolygonsNearBoundary` keeps a box for each polygon and one for each run of 64, worked out once, and both
+searches look at the polygons whose box meets the object's, half a metre wider on each side. They apply the
+same tests as before to these, in the same order, so a part gets the same list of polygons.

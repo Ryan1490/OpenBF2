@@ -8,6 +8,7 @@
 // 0x309940, __tcf_0 0x3099A0, _GLOBAL__I 0x3099D0).
 #include <iostream>
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <sstream>                                      // drawPolygonIds
 
@@ -228,6 +229,7 @@ DoublePolygon* QuadTree::getPolygonDouble(unsigned int polygon) const
 void QuadTree::buildQuadTreeMeshFromOptMesh(GTSDataOptimiser* optimiser)
 {
     m_numberOfPolygons = static_cast<unsigned int>(optimiser->m_polygons.size());
+    m_polygonBoxes.clear();                            // [CHOSEN] see getPolygonsNearBoundary
     m_vertexCount = optimiser->getNumberOfVertices();
     m_vertexIndexCount = m_vertexCount;
     m_numberOfNeighbours = m_vertexCount;
@@ -305,6 +307,7 @@ void QuadTree::removeDuplicateVerticesFromOptMesh()
     delete[] m_vertices;
     m_vertices = vertices;
     m_vertexCount = count;
+    m_polygonBoxes.clear();                            // [CHOSEN] see getPolygonsNearBoundary
 }
 
 // ELF 0x305360.
@@ -476,6 +479,7 @@ void QuadTree::clean()
     delete[] m_vertexIndices;
     delete[] m_neighbours;
 
+    m_polygonBoxes.clear();                            // [CHOSEN] see getPolygonsNearBoundary
     m_numberOfNodes = 0;
     m_numberOfPolygons = 0;
     m_numberOfNodePolygons = 0;
@@ -1134,6 +1138,85 @@ bool QuadTree::getLineIntersectionOnEdgeInPolygon(Vec3& intersection, unsigned i
     return true;
 }
 
+namespace {
+
+const unsigned int kPolygonsPerRun = 64;               // neighbours in the file are neighbours on the map
+
+bool boxesMeet(const Vec3& minimum, const Vec3& maximum, const Vec3& otherMinimum, const Vec3& otherMaximum)
+{
+    return minimum.x <= otherMaximum.x && maximum.x >= otherMinimum.x
+        && minimum.z <= otherMaximum.z && maximum.z >= otherMinimum.z
+        && minimum.y <= otherMaximum.y && maximum.y >= otherMinimum.y;
+}
+
+void growBox(Vec3& minimum, Vec3& maximum, const Vec3& point)
+{
+    if (point.x < minimum.x) minimum.x = point.x;
+    if (point.y < minimum.y) minimum.y = point.y;
+    if (point.z < minimum.z) minimum.z = point.z;
+    if (point.x > maximum.x) maximum.x = point.x;
+    if (point.y > maximum.y) maximum.y = point.y;
+    if (point.z > maximum.z) maximum.z = point.z;
+}
+
+} // anonymous namespace
+
+// [CHOSEN, not recovered] docs/reconstruction-choices.md. Every part of every bridge used to look at every polygon of every map.
+void QuadTree::getPolygonsNearBoundary(const Vec3& minimum, const Vec3& maximum, const Mat4& transformation,
+                                       std::vector<unsigned int>& polygons) const
+{
+    const unsigned int runs = (m_numberOfPolygons + kPolygonsPerRun - 1) / kPolygonsPerRun;
+    if (m_polygonBoxes.size() != m_numberOfPolygons + runs)
+    {
+        const PolygonBox nothing = { { FLT_MAX, FLT_MAX, FLT_MAX }, { -FLT_MAX, -FLT_MAX, -FLT_MAX } };
+        m_polygonBoxes.assign(m_numberOfPolygons + runs, nothing);
+        for (unsigned int polygonId = 0; polygonId < m_numberOfPolygons; ++polygonId)
+        {
+            const Polygon& polygon = m_polygons[polygonId];
+            PolygonBox& box = m_polygonBoxes[polygonId];
+            PolygonBox& run = m_polygonBoxes[m_numberOfPolygons + polygonId / kPolygonsPerRun];
+            for (unsigned int corner = 0; corner < polygon.vertexCount; ++corner)
+            {
+                const Vec3& vertex = m_vertices[m_vertexIndices[polygon.vertexOffset + corner]];
+                growBox(box.minimum, box.maximum, vertex);
+                growBox(run.minimum, run.maximum, vertex);
+            }
+        }
+    }
+
+    // Wider than the rounding of the exact tests, which work in the part's space through an inverted matrix.
+    const float margin = 0.5f;
+    PolygonBox part = { { FLT_MAX, FLT_MAX, FLT_MAX }, { -FLT_MAX, -FLT_MAX, -FLT_MAX } };
+    for (unsigned int corner = 0; corner < 8; ++corner)
+    {
+        const float x = (corner & 1) ? maximum.x : minimum.x;
+        const float y = (corner & 2) ? maximum.y : minimum.y;
+        const float z = (corner & 4) ? maximum.z : minimum.z;
+        const Vec3 world = {
+            transformation.m[0] * x + transformation.m[4] * y + transformation.m[8] * z + transformation.m[12],
+            transformation.m[1] * x + transformation.m[5] * y + transformation.m[9] * z + transformation.m[13],
+            transformation.m[2] * x + transformation.m[6] * y + transformation.m[10] * z + transformation.m[14]
+        };
+        growBox(part.minimum, part.maximum, world);
+    }
+    part.minimum.x -= margin; part.minimum.y -= margin; part.minimum.z -= margin;
+    part.maximum.x += margin; part.maximum.y += margin; part.maximum.z += margin;
+
+    for (unsigned int run = 0; run < runs; ++run)
+    {
+        const PolygonBox& box = m_polygonBoxes[m_numberOfPolygons + run];
+        if (!boxesMeet(box.minimum, box.maximum, part.minimum, part.maximum))
+            continue;
+        const unsigned int end = (std::min)((run + 1) * kPolygonsPerRun, m_numberOfPolygons);
+        for (unsigned int polygonId = run * kPolygonsPerRun; polygonId < end; ++polygonId)
+        {
+            const PolygonBox& polygon = m_polygonBoxes[polygonId];
+            if (boxesMeet(polygon.minimum, polygon.maximum, part.minimum, part.maximum))
+                polygons.push_back(polygonId);
+        }
+    }
+}
+
 // Tracks polygons affected by destroyable map parts and restores their original materials.
 
 // ELF 0x308EE0.
@@ -1144,8 +1227,11 @@ void QuadTree::getPolygonsWithinBoundary(const Vec3& minimum, const Vec3& maximu
     Mat4 inverse;
     fullInvert(transformation, inverse);
 
-    for (unsigned int polygonId = 0; polygonId < m_numberOfPolygons; ++polygonId)
+    std::vector<unsigned int> nearby;                    // [CHOSEN, not recovered] instead of every polygon
+    getPolygonsNearBoundary(minimum, maximum, transformation, nearby);
+    for (std::size_t candidate = 0; candidate < nearby.size(); ++candidate)
     {
+        const unsigned int polygonId = nearby[candidate];
         const Polygon& polygon = m_polygons[polygonId];
         for (unsigned int corner = 0; corner < polygon.vertexCount; ++corner)
         {
@@ -1369,8 +1455,11 @@ void QuadTree::getPolygonsCoveringBoundary(const Vec3& minimum, const Vec3& maxi
     const std::size_t retail = polygons.size();
     for (std::size_t i = 0; i < retail && !material; ++i)     // initializeDestroyableMapPart's rule
         material = m_polygons[polygons[i]].m_material;
-    for (unsigned int polygonId = 0; polygonId < m_numberOfPolygons; ++polygonId)
+    std::vector<unsigned int> nearby;
+    getPolygonsNearBoundary(minimum, maximum, transformation, nearby);
+    for (std::size_t candidate = 0; candidate < nearby.size(); ++candidate)
     {
+        const unsigned int polygonId = nearby[candidate];
         const Polygon& polygon = m_polygons[polygonId];
         if (polygon.vertexCount < 3)
             continue;
