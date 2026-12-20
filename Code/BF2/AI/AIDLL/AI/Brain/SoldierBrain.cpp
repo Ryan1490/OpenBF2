@@ -582,14 +582,13 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
         return;
     const float left = metresTo(standsAt(own), mind.place.at);
     const BotNavigation& feet = *bot->getBotNavigation();
-    // He shoots, he lies flat, he waits, he gets onto a ladder: no delay.
-    const bool busy = !mind.walks || time - mind.barrageAt < 0.5 || feet.takesLadder();
+    const bool busy = !mind.walks || time - mind.barrageAt < 0.5;       // he shoots, he lies flat, he waits: no delay
     if (left < mind.placeBest - 0.5f || busy)
     {
         mind.placeBest = std::min(left, mind.placeBest);
         mind.placeBestAt = time;
     }
-    if (left < tuning().Cover_there || (left < 2.5f && !busy && time - mind.stillSince > 0.7))
+    if (left < tuning().Cover_there || (left < 2.5f && !busy && !feet.nearsLadder() && time - mind.stillSince > 0.7))
     {
         mind.arrived = true;
         if (swims(own))
@@ -601,7 +600,7 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
         return;
     }
     // A way round takes him further off at first: as long as he moves he gets somewhere.
-    const double patience = feet.nearsLadder() ? 8.0 : 2.0;             // somebody else may be on it
+    const double patience = feet.nearsLadder() ? 8.0 : 2.0;             // he gets onto it, or somebody else is on it
     const bool shut = isShut(bot->getBotId());
     const bool stuck = time - mind.stillSince > patience && time - mind.placeBestAt > patience;
     if (!shut && !stuck && time - mind.placeBestAt < 8.0 + left * 0.15)

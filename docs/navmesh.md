@@ -121,10 +121,10 @@ vehicle of that kind. `Legacy`, of either, searches as it always did.
   changed on the next 80 m. Who steps back from a target measures the room behind him on the mesh as well.
 - **Ladders**: the two ends of one are floors of the mesh where the engine lets go of him; at the top that is the first thing
   under him there, so that a ladder onto a post or a valve leads nowhere. He walks to the side one gets on from, looks along
-  it, up or 35 degrees down, and walks into it; who shoots at somebody stands in front of it until he is done, for 12 s at
-  most. Who comes behind others waits his turn for 8 s. On it he is steered until the engine lets him off. Who brushed against
-  a ladder gets off again. One whose foot is in the water leads out of it, and into it. Those a level has put down by
-  themselves count like those of its buildings, those it has switched off (`Object.disableChildren`) do not.
+  it, up or 35 degrees down, and walks into it; who stops to shoot at somebody does so in front of it. After 8 s there, behind
+  others or with his eyes on something else, he takes another place. On it he is steered until the engine lets him off. Who
+  brushed against a ladder gets off again. One whose foot is in the water leads out of it, and into it. Those a level has put
+  down by themselves count like those of its buildings, those it has switched off (`Object.disableChildren`) do not.
 - **Legs** (docs/bot-brain.md, "What stands in the way"): where the mesh leads straight on, neither scenery nor slope is
   held against the way. With his feet off the ground at the head of some stairs he goes on towards his next corner.
 - **Others**: he sees them in time and keeps to the side he has room on, both to their right when they meet face to face.
@@ -178,9 +178,9 @@ settings and the version of the format (`kNavmeshVersion`: to be raised whenever
 same scene). A file that is cut short, damaged or of another version is made again. Where nothing can be written the mesh
 is made at each loading.
 
-A square that could not be made is tried once more when all the others are done. If one is still missing the mesh serves that
-game, and is not kept. A square that finds no memory left fails by itself, which a 32-bit server may come to see; where there
-is not enough for the mesh itself the level goes on with the shipped one, and `Navmesh.log` says so.
+A square that could not be made is tried once more when all the others are done, one after the other. If one is still missing
+the mesh serves that game, and is not kept; with one in twenty missing the level goes on with the shipped one. A square that
+finds no memory left fails by itself, which a 32-bit server may come to see. `Navmesh.log` says all that.
 
 ## Not done yet
 

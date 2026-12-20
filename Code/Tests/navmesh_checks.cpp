@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <new>
@@ -774,6 +775,47 @@ void arenas()
     check(arena.isEmpty() && arena.take(100) == first, "then it is, and begins again");
 }
 
+int s_left;                                     // blocks until there is no memory left, below zero for any number
+
+void* scarce(std::size_t size, rcAllocHint)
+{
+    if (!s_left--)
+        throw std::bad_alloc();
+    void* const block = std::malloc(size);
+    std::memset(block, 0xCD, size);
+    return block;
+}
+
+void giveBack(void* block) { std::free(block); }
+
+// Whatever Recast is about when the memory runs out, that square fails by itself.
+void noMemory()
+{
+    World world;
+    wall(world, 1.2f);
+    world.build();
+    const NavmeshGrid grid = world.builder->gridOf(LayerSoldier);
+    const int x = static_cast<int>(-grid.originX / grid.size), z = static_cast<int>((3.0f - grid.originZ) / grid.size);
+    NavmeshTile out[kNavmeshBodies];
+    std::string error;
+    rcAllocSetCustom(&scarce, &giveBack);
+    s_left = -1;
+    check(world.builder->build(LayerSoldier, x, z, 0, out, error), "a square with a door in it");
+    const int taken = -1 - s_left;
+    int failed = 0;
+    for (int i = 0; i < taken; ++i)
+    {
+        s_left = i;
+        error.clear();
+        failed += !world.builder->build(LayerSoldier, x, z, 0, out, error) && error == "no memory left";
+    }
+    check(taken > 50 && failed == taken, "no memory left, at whatever moment: the square is not made, and nothing else happens");
+    s_left = -1;
+    check(world.builder->build(LayerSoldier, x, z, 0, out, error) && out[BodySoldier] == world.tiles[BodySoldier][z * grid.across + x],
+          "with memory again it is what it was");
+    rcAllocSetCustom(0, 0);
+}
+
 // Asks, frame after frame, until there is an answer.
 bool goes(NavmeshWays& ways, const Vec3& from, const Vec3& to, std::vector<WayPoint>& way, int* frames = 0)
 {
@@ -1344,6 +1386,7 @@ int main()
     tries();
     jobs();
     arenas();
+    noMemory();
     ways();
     sameBytes();
     std::printf("%d of %d checks passed\n", g_checks - g_failures, g_checks);
