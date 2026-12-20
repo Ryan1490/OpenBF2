@@ -111,6 +111,33 @@ public:
     /* +0x4C */ int m_memoryUsed;              // ctor 0
 };
 
+#if !DEDICATED
+// [CHOSEN, not recovered] docs/jobs.md. While one lives, BoneAnimation::getValue on this thread keeps the frames it works out here
+// and leaves alone the animation's own cache, which every thread shares. The frames are the same either way.
+class LocalFrameCache
+{
+public:
+    LocalFrameCache();
+    ~LocalFrameCache();
+
+    struct Entry
+    {
+        const BoneAnimation* animation;
+        float time;
+        int   frameA;
+        float frameFraction;
+        int   frameB;
+    };
+    Entry m_entries[8];
+
+private:
+    LocalFrameCache(const LocalFrameCache&);
+    LocalFrameCache& operator=(const LocalFrameCache&);
+
+    LocalFrameCache* m_outer;
+};
+#endif
+
 } // namespace anim
 } // namespace dice
 

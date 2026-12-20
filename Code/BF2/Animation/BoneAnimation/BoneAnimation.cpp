@@ -10,6 +10,7 @@
 #include "../../IO/File/File.h"
 #include "../../IO/Stream/IStream.h"
 
+#include <cstddef>                    // size_t - LocalFrameCache
 #include <cstring>                    // memcpy - the whole reader is one
 #include <cmath>                      // modff / fabsf - the frame cache and getValue
 #include <cfloat>                     // FLT_EPSILON - getValue's translation test
@@ -326,6 +327,73 @@ void BoneAnimation::applyOnSkeletonBone(Skeleton& skeleton, int bone,
 
 // Updates the shared frame cache for the requested sample time.
 
+#if !(DEDICATED && !defined(_MSC_VER))
+namespace {
+// [CHOSEN, not recovered] updateFrameCache's arithmetic with its three results by reference: LocalFrameCache fills its own
+// (docs/jobs.md).
+void framesAt(float time, float invLength, int frameCount, bool loops,
+              int& frameA, float& frameFraction, int& frameB)
+{
+    const float normalised = time * invLength;
+    int span = frameCount;
+    frameA = -1;
+    if (!loops)
+    {
+        span = frameCount - 1;
+        if (normalised < 1.0f)
+        {
+            if (normalised <= 0.0f)
+            {
+                frameFraction = 0.0f;
+                frameA = 0;
+                frameB = 1;
+            }
+        }
+        else
+        {
+            frameFraction = 1.0f;
+            frameA = frameCount - 2;
+            frameB = frameCount - 1;
+        }
+    }
+    if (frameA == -1)
+    {
+        float integral;
+        float fraction = modff(normalised, &integral);
+        if (fraction < 0.0f)
+            fraction = fraction + 1.0f;
+        const float scaled = fraction * static_cast<float>(span);
+        frameFraction = modff(scaled, &integral);
+        frameA = static_cast<int>(integral);                      // cvttss2si - truncation
+        if (frameA >= frameCount)
+            frameA = 0;
+        frameB = frameA + 1;
+        if (frameB >= frameCount)
+            frameB = 0;
+    }
+}
+} // namespace
+#endif
+
+#if !DEDICATED
+namespace {
+thread_local LocalFrameCache* t_localFrames = 0;
+}
+
+LocalFrameCache::LocalFrameCache()
+    : m_outer(t_localFrames)
+{
+    for (int i = 0; i < 8; ++i)
+        m_entries[i].animation = 0;
+    t_localFrames = this;
+}
+
+LocalFrameCache::~LocalFrameCache()
+{
+    t_localFrames = m_outer;
+}
+#endif
+
 void BoneAnimation::updateFrameCache(float time)
 {
 #if DEDICATED && !defined(_MSC_VER)
@@ -336,46 +404,8 @@ void BoneAnimation::updateFrameCache(float time)
     if (time == m_lastTime)
         return;
 
-    const int frameCount = m_compressed.frameCount;
-    const bool loops = looping;
     m_lastTime = time;
-    const float normalised = time * m_invLength;
-    int span = frameCount;
-    m_frameA = -1;
-    if (!loops)
-    {
-        span = frameCount - 1;
-        if (normalised < 1.0f)
-        {
-            if (normalised <= 0.0f)
-            {
-                m_frameFraction = 0.0f;
-                m_frameA = 0;
-                m_frameB = 1;
-            }
-        }
-        else
-        {
-            m_frameFraction = 1.0f;
-            m_frameA = frameCount - 2;
-            m_frameB = frameCount - 1;
-        }
-    }
-    if (m_frameA == -1)
-    {
-        float integral;
-        float fraction = modff(normalised, &integral);
-        if (fraction < 0.0f)
-            fraction = fraction + 1.0f;
-        const float scaled = fraction * static_cast<float>(span);
-        m_frameFraction = modff(scaled, &integral);
-        m_frameA = static_cast<int>(integral);                    // cvttss2si - truncation
-        if (m_frameA >= frameCount)
-            m_frameA = 0;
-        m_frameB = m_frameA + 1;
-        if (m_frameB >= frameCount)
-            m_frameB = 0;
-    }
+    framesAt(time, m_invLength, m_compressed.frameCount, looping, m_frameA, m_frameFraction, m_frameB);
 #endif
 }
 
@@ -426,7 +456,33 @@ void BoneAnimation::getValue(int bone, float time, hfe::Quat& rotation, hfe::Vec
 #endif
     if (!m_loaded)
         return;
-    updateFrameCache(time);
+    // [CHOSEN, not recovered] docs/jobs.md: under a LocalFrameCache the frames come from it, and the shared cache is left alone.
+    int frameA;
+    int frameB;
+    float frameFraction;
+#if !DEDICATED
+    if (LocalFrameCache* const local = t_localFrames)
+    {
+        LocalFrameCache::Entry& entry = local->m_entries[(reinterpret_cast<std::size_t>(this) >> 6) & 7];
+        if (entry.animation != this || !(entry.time == time))
+        {
+            framesAt(time, m_invLength, m_compressed.frameCount, looping,
+                     entry.frameA, entry.frameFraction, entry.frameB);
+            entry.animation = this;
+            entry.time = time;
+        }
+        frameA = entry.frameA;
+        frameB = entry.frameB;
+        frameFraction = entry.frameFraction;
+    }
+    else
+#endif
+    {
+        updateFrameCache(time);
+        frameA = m_frameA;
+        frameB = m_frameB;
+        frameFraction = m_frameFraction;
+    }
 
     if (bone > m_maxBoneId || m_boneIdToIndex[bone] == 0xFFFF)
     {
@@ -445,16 +501,16 @@ void BoneAnimation::getValue(int bone, float time, hfe::Quat& rotation, hfe::Vec
     a.x = 0.0f; a.y = 0.0f; a.z = 0.0f; a.w = 1.0f;
     hfe::Quat b;
     b.x = 0.0f; b.y = 0.0f; b.z = 0.0f; b.w = 1.0f;
-    m_compressed.GetQuat(index, m_frameA, a);
-    m_compressed.GetQuat(index, m_frameB, b);
-    rotation.slerp(a, b, m_frameFraction);
+    m_compressed.GetQuat(index, frameA, a);
+    m_compressed.GetQuat(index, frameB, b);
+    rotation.slerp(a, b, frameFraction);
 
     hfe::Vec3 ta;
     ta.x = 0.0f; ta.y = 0.0f; ta.z = 0.0f;
     hfe::Vec3 tb;
     tb.x = 0.0f; tb.y = 0.0f; tb.z = 0.0f;
-    m_compressed.GetTrans(index, m_frameA, ta);
-    m_compressed.GetTrans(index, m_frameB, tb);
+    m_compressed.GetTrans(index, frameA, ta);
+    m_compressed.GetTrans(index, frameB, tb);
 
 #if DEDICATED && !defined(_MSC_VER)
     const bool same=sample_arithmetic::same(ta,tb);
@@ -465,7 +521,7 @@ void BoneAnimation::getValue(int bone, float time, hfe::Quat& rotation, hfe::Vec
 #endif
     if (!same)
     {
-        const float fraction = m_frameFraction;
+        const float fraction = frameFraction;
 #if DEDICATED && !defined(_MSC_VER)
         sample_arithmetic::interpolate(position,ta,tb,fraction);
 #else

@@ -260,6 +260,9 @@ public:
     void  updateFirstPersonAnimations(float);                 // / client PE 0x61D8A0, SoldierAnimation.cpp
     void  updateAnimationSystems(float);                      // SoldierAnimation.cpp
     void  applyAnimationsOnSkeleton(float, bool);             // SoldierAnimation.cpp
+    // [CHOSEN, not recovered] The end of applyAnimationsOnSkeleton as a function of its own: SoldierPoseBatch calls it once the
+    // skeleton is transformed (docs/jobs.md).
+    void  publishItemBones(anim::Skeleton* skeleton, void* geometry, IObject* item, bool updateGeometry);
     void  getPlayingAnimationInfo(float&, float&);
     // Finds and caches the ridden vehicle's IK attachment, returning its template component or null.
     // Requires a live used vehicle. The Kinamatic spelling is part of the original symbol name.

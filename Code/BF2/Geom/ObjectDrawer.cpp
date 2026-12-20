@@ -20,6 +20,8 @@
 
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
+#include "../../RendDX9Abi/PluginEntry.h"     // dice::hfe::classManager
+#include "../Core/ClassManager.h"
 #include "../Core/EventManager.h"
 #include "../Core/Ids.h"
 #include "../Game/Objects/IObject.h"
@@ -36,6 +38,7 @@
 #endif
 #include "../Scene/Object/ObjectPredicator.h"
 #include "../Scene/Object/ObjectManager.h"
+#include "../Scene/Object/VisualUpdateBatch.h"   // [CHOSEN, not recovered] docs/jobs.md
 #if !defined(_WIN32)
 #include "../Math/Frustum.h"
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
@@ -261,6 +264,14 @@ void objectDrawerVisualDistanceUpdate(ObjectDrawer* self, ObjectDrawerSet& set, 
 
     dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(self->m_renderView);
 
+    // [CHOSEN, not recovered] docs/jobs.md. A host may gather work the objects hand over; none registered, nothing changes.
+    const world::VisualUpdateBatch* const batch = ::dice::hfe::classManager
+        ? static_cast<const world::VisualUpdateBatch*>(::dice::hfe::classManager->getSimpleSingleton(
+              renddx9abi::HostString(world::kVisualUpdateBatchName)))
+        : 0;
+    if (batch)
+        batch->begin();
+
     for (world::IObject** cursor = objectDrawerSetBegin(set);
          cursor != objectDrawerSetEnd(set); ++cursor)
     {
@@ -269,6 +280,8 @@ void objectDrawerVisualDistanceUpdate(ObjectDrawer* self, ObjectDrawerSet& set, 
         // *(object + 5) & 0x10 - bit 12 of m_flags, read as a byte.  The enum does not name it.
         if ((object->getFlags() & 0x00001000u) == 0)
             continue;
+        if (batch)
+            batch->before(object);
 
         // The camera is the view matrix translation row; the object's is its visual transform.
         const Mat4* const viewMatrix = view->getViewMatrixPtr();          // +0x64
@@ -290,6 +303,8 @@ void objectDrawerVisualDistanceUpdate(ObjectDrawer* self, ObjectDrawerSet& set, 
 
         object->handleVisualUpdate(time, distance);                        // PE +0xA4
     }
+    if (batch)
+        batch->end();
 
     g_objectDrawerVisualTick = self->m_byte0C ? 0u : 1u;
 }

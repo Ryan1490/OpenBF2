@@ -30,6 +30,43 @@ or the work stays on the caller.
 | `1` | the caller alone: every piece runs in order, as before jobs existed |
 | `2` to `16` | that many |
 
+## Soldier poses
+
+The visual update of a third-person soldier ends with the transform of its skeleton
+(`Skeleton::transformUsedBones`), then copies the item and weapon bones out of it. The transform
+reads and writes that skeleton only, and is most of the cost of the update.
+
+`Game/Objects/Game/SoldierPoseBatch.h` keeps the transforms of the soldiers that follow one another
+in `ObjectDrawer`'s visual update, shares them out, then does what follows each one in the order of
+the set. Each soldier ends up with the same bones as one by one:
+
+- An object that is not a soldier ends the run before it is read, so nothing sees a pose that still
+  waits. So do a soldier in first person or in rag doll, a soldier met a second time, and any other
+  transform of a skeleton that waits.
+- A pose whose animations shake the root bone (`animationManager.noiceFreq`) draws random numbers:
+  it is computed in place, and the sequence of draws is unchanged.
+- In a piece, `BoneAnimation::getValue` works out its two frames into a `LocalFrameCache` and leaves
+  the animation's shared frame cache alone. The staging table of `Skeleton` is one per thread.
+- Fewer than four poses are computed on the caller.
+
+`ObjectDrawer` reaches the batch through the simple singleton `VisualUpdateBatch`
+(`Scene/Object/VisualUpdateBatch.h`). A host that registers none (the editor, a retail executable)
+runs the visual update as shipped. With `BF2_JOBS=1` no pose waits.
+
+A pose waits only when the soldier's own visual update asks for it. A pose asked for from anywhere
+else (a collision skeleton, a rag doll) is computed where it is asked, after the poses that wait.
+
+`BF2_POSE_LOG=<file>` appends a `run` line when the game starts, then one line for each visual update
+that posed soldiers: poses, poses that waited, runs shared out, the sum of a hash of each skeleton's
+bones, and the milliseconds spent in the soldiers' visual updates.
+
+`BF2_POSE_CHECK=1` computes every run that is shared out a second time, one pose after another as
+without jobs, and compares the two bit for bit: local and absolute bone transforms, IK handles, the
+number of stages left. The log lines then end with the poses compared and those that differed since
+the start. Two launches cannot be compared instead: a demo under `demo.timedemo 1` does not replay
+to the same bits twice, with one thread either. `BF2_POSE_CHECK=2` flips one bit of each run's first
+pose before comparing, to show that a difference is reported.
+
 ## Checks
 
 `bf2_jobs_check` needs no game file. It shares out counts and grains from 0 to 4,097 indices over 1
