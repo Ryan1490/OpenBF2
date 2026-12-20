@@ -46,6 +46,7 @@
 #include "../Objects/IObject.h"             // world::Object
 #include "StatusMonitor.h"                  // [INFERRED] path
 #include "../../Core/LoadStat.h"
+#include "../../Core/Jobs.h"
 #include "../GameServer/ServerSettings.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Scene/Object/ObjectManager.h"        // world::ObjectManager + the objectManager global
@@ -1099,6 +1100,7 @@ bool BF2Engine::shutdown()
 
     shutdownSettingsRepostitory();      // mirrors init()'s initSettingsRepostitory()
     shutdownEngine();
+    jobs::shutdown();                   // [CHOSEN, not recovered] docs/jobs.md
 
     return true;
 }

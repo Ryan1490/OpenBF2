@@ -2953,6 +2953,20 @@ if(BUILD_TESTING)
     add_test(NAME bf2_glyph_pixel_snap_check COMMAND bf2_glyph_pixel_snap_check)
 endif()
 
+# [TEMP] [CHOSEN, not recovered] Jobs (docs/jobs.md): every index once, the calls that stay on the caller,
+# two callers at once, the floating-point control, threads ended and started again. No game file is read.
+add_executable(bf2_jobs_check EXCLUDE_FROM_ALL Code/Tests/job_sharing.cpp "${BF2_ROOT}/Core/Jobs.cpp")
+bf2_configure_cpp_target(bf2_jobs_check)
+bf2_set_platform_compat(bf2_jobs_check)
+bf2_set_image(bf2_jobs_check 0)
+if(NOT WIN32)
+    find_package(Threads REQUIRED)
+    target_link_libraries(bf2_jobs_check PRIVATE Threads::Threads)
+endif()
+if(BUILD_TESTING)
+    add_test(NAME bf2_jobs_check COMMAND bf2_jobs_check)
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Metadata-only selection of the Windows x64 D3DX workaround.
 add_executable(bf2_swiff_texture_load_policy_check EXCLUDE_FROM_ALL Code/Tests/swiff_texture_load_policy.cpp)
 bf2_configure_cpp_target(bf2_swiff_texture_load_policy_check)
