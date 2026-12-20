@@ -160,7 +160,7 @@ NavmeshSystem& NavmeshSystem::instance()
 }
 
 NavmeshSystem::NavmeshSystem()
-    : m_advanced(false), m_ready(false), m_tried(false), m_goesOn(false), m_world(0), m_version(0), m_nextLook(0.0),
+    : m_advanced(false), m_ready(false), m_tried(false), m_goesOn(false), m_prepares(false), m_world(0), m_version(0), m_nextLook(0.0),
       m_nextNote(0.0), m_shown(0.0f), m_shownBody(BodySoldier), m_climbed(0), m_missed(0), m_brushed(0), m_trapped(0), m_refused(),
       m_saidRefused(-1000.0), m_looks(0), m_changes(0), m_remade(0), m_lookTime(0.0), m_longestLook(0.0), m_waited(0.0), m_log(0)
 {
@@ -199,17 +199,8 @@ void NavmeshSystem::draw()
         m_view.draw(m_stores[m_shownBody], m_version, eye, m_shown);
 }
 
-void NavmeshSystem::prepareRotation()
-{
-    const IAIObjectEnvironment* const environment =
-        static_cast<const IAIObjectEnvironment*>(CommonSingletonServer::m_iaiObjectEnvironment);
-    INavmeshWorld* const world = environment ? environment->getNavmeshWorld() : 0;
-    const int levels = world ? world->prepareRotation() : 0;
-    if (levels)
-        say("preparing the rotation: %d levels", levels);
-    else
-        say(world && world->isPreparing() ? "the rotation is being prepared" : "the rotation has no level for co-operative play");
-}
+// Not at once: an .ai file is run while its level is still being loaded.
+void NavmeshSystem::prepareRotation() { m_prepares = true; }
 
 void NavmeshSystem::select(const std::string& name)
 {
@@ -744,6 +735,15 @@ void NavmeshSystem::update()
         m_goesOn = false;
         if (!m_world->goOn())
             say("the rotation is ready");
+    }
+    if (m_prepares && m_world)
+    {
+        m_prepares = false;
+        const int levels = m_world->prepareRotation();
+        if (levels > 0)
+            say("preparing the rotation: %d levels", levels);
+        else if (!m_world->isPreparing())
+            say(levels < 0 ? "the rotation has no level for co-operative play" : "the rotation is ready");
     }
     if (!m_ready)
         return;
