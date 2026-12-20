@@ -194,13 +194,29 @@ bool checkFaceAndSphereCollision(const Vec3*, const Vec3*, const Vec3*, const Ve
     return false;
 }
 
+namespace { thread_local bool t_collisionChecksAreCounted = true; }     // [CHOSEN, not recovered] docs/jobs.md
+
+bool collisionChecksAreCounted() { return t_collisionChecksAreCounted; }
+UncountedCollisionChecks::UncountedCollisionChecks() : m_counted(t_collisionChecksAreCounted)
+{
+    t_collisionChecksAreCounted = false;
+}
+UncountedCollisionChecks::~UncountedCollisionChecks() { t_collisionChecksAreCounted = m_counted; }
+
 // checkFaceAndEdgeCollision - 0x83A9C40, 1,364 B.
 bool checkFaceAndEdgeCollision(const Vec3& v0, const Vec3& v1, const Vec3& v2, const Vec3& normal,
                                const Vec3& p0, const Vec3& p1, Vec3& outHit, float& outPlaneDist,
                                float& outAlong, bool twoSided, float /*unusedTolerance*/)
 {
     ++collisionStatsData->faceAndEdgeChecks;                            // inc [edx+28h]
+    return faceAndEdgeCollision(v0, v1, v2, normal, p0, p1, outHit, outPlaneDist, outAlong, twoSided);
+}
 
+// The body of the function above, after its count.
+bool faceAndEdgeCollision(const Vec3& v0, const Vec3& v1, const Vec3& v2, const Vec3& normal,
+                          const Vec3& p0, const Vec3& p1, Vec3& outHit, float& outPlaneDist,
+                          float& outAlong, bool twoSided)
+{
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 083A9C40..083AA193: endpoint distance and direction XY sum spill;
     // start distance stays live. Projected second hit lane is live for edges 1/2.

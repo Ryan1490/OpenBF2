@@ -49,6 +49,8 @@ public:
                                   std::vector<IObject*>& out,
                                   ObjectPredicator* predicator);
     virtual ~QuadTreeCuller();
+    virtual bool readObjects(const Vec3& from, const Vec3& direction,
+                             LineScratch& scratch) const;    // [CHOSEN, not recovered] docs/jobs.md
 
 private:
     struct ObjectHolder;
@@ -91,6 +93,8 @@ private:
     void getPosAndRadiusObjects(Node* node);
     void getBoxObjects(Node* node);
     void getDirectionObjects(Node* node);
+    struct LineWalk;                          // [CHOSEN, not recovered] docs/jobs.md
+    static void readDirectionObjects(const Node* node, const LineWalk& walk);
     // The frustum walk - all names attested, all four .
     // The third one the old note called "still unplaced" is at : it is the
     // predicator-free twin of getAllObjects(Node*), reached only from getFrustumVisibleObjects.

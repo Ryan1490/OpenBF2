@@ -9,6 +9,8 @@
 
 #include "../../Core/Ids.h"
 #include "../../Game/Objects/IObject.h"
+#include "../../Game/Objects/Object.h"
+#include "LineReader.h"                          // [CHOSEN, not recovered] docs/jobs.md
 #include "ObjectPredicator.h"
 
 namespace dice {
@@ -517,6 +519,172 @@ void QuadTreeCuller::getObjects(const Vec3& from, const Vec3& direction,
 }
 
 // PE 0x0072B6C0; ELF 0x0831EF10.
+// [CHOSEN, not recovered] docs/jobs.md. The two bodies above with their members as arguments: same tests in the same order. An object
+// held by several cells is told by its place among the candidates instead of by a stamp: a second look gives the same result.
+struct QuadTreeCuller::LineWalk
+{
+    Vec3 start;
+    Vec3 end;
+    Vec3 directionNormalized;
+    Vec3 horizontalDirectionNormalized;
+    Vec3 horizontalCentre;
+    float horizontalHalfLength;
+    std::size_t first;              // of this query among the candidates
+    LineScratch* scratch;
+};
+
+void QuadTreeCuller::readDirectionObjects(const Node* node, const LineWalk& walk)
+{
+    const float horizontalX = node->position.x - walk.horizontalCentre.x;
+    const float horizontalZ = node->position.z - walk.horizontalCentre.z;
+    const float broadRadius = node->radius + walk.horizontalHalfLength;
+    if (horizontalX * horizontalX + horizontalZ * horizontalZ > broadRadius * broadRadius)
+        return;
+
+    const float radiusSquared = node->radius * node->radius;
+    const float fromStartX = node->position.x - walk.start.x;
+    const float fromStartZ = node->position.z - walk.start.z;
+    const float horizontalProjection =
+        fromStartX * walk.horizontalDirectionNormalized.x
+      + fromStartZ * walk.horizontalDirectionNormalized.z;
+
+    const float closestX = walk.start.x
+                         + walk.horizontalDirectionNormalized.x * horizontalProjection;
+    const float closestZ = walk.start.z
+                         + walk.horizontalDirectionNormalized.z * horizontalProjection;
+    const float closestDx = closestX - node->position.x;
+    const float closestDy = -node->position.y;
+    const float closestDz = closestZ - node->position.z;
+    if (closestDx * closestDx + closestDy * closestDy + closestDz * closestDz > radiusSquared)
+        return;
+
+    if (horizontalProjection < 0.0f)
+    {
+        if (fromStartX * fromStartX + fromStartZ * fromStartZ > radiusSquared)
+            return;
+    }
+    else if (horizontalProjection > walk.horizontalHalfLength + walk.horizontalHalfLength)
+    {
+        const float fromEndX = node->position.x - walk.end.x;
+        const float fromEndZ = node->position.z - walk.end.z;
+        if (fromEndX * fromEndX + fromEndZ * fromEndZ > radiusSquared)
+            return;
+    }
+
+    std::vector<IObject*>& candidates = walk.scratch->candidates;
+    for (std::list<ObjectHolder*>::const_iterator it = node->objects.begin();
+         it != node->objects.end(); ++it)
+    {
+        const ObjectHolder* const holder = *it;
+        IObject* const object = holder->object;
+        Mat4 storage;
+        const Mat4& transform = static_cast<const Object*>(object)->readAbsoluteTransformation(storage);
+        if (&transform == &storage || readingMarks(object))
+        {
+            const StaleRead stale = { object, StaleRead::kTransform };
+            walk.scratch->stale.push_back(stale);
+        }
+        const Vec3 objectPosition = matrixPosition(transform);
+        const float objectRadiusSquared = holder->radius * holder->radius;
+        const Vec3 objectFromStart = {
+            objectPosition.x - walk.start.x,
+            objectPosition.y - walk.start.y,
+            objectPosition.z - walk.start.z
+        };
+
+        bool intersects = objectRadiusSquared >
+            objectFromStart.x * objectFromStart.x
+          + objectFromStart.y * objectFromStart.y
+          + objectFromStart.z * objectFromStart.z;
+        if (!intersects)
+        {
+            const Vec3 objectFromEnd = {
+                objectPosition.x - walk.end.x,
+                objectPosition.y - walk.end.y,
+                objectPosition.z - walk.end.z
+            };
+            intersects = objectRadiusSquared >
+                objectFromEnd.x * objectFromEnd.x
+              + objectFromEnd.y * objectFromEnd.y
+              + objectFromEnd.z * objectFromEnd.z;
+
+            const float projection = objectFromStart.x * walk.directionNormalized.x
+                                   + objectFromStart.y * walk.directionNormalized.y
+                                   + objectFromStart.z * walk.directionNormalized.z;
+            if (!intersects && projection >= 0.0f)
+            {
+                const Vec3 closest = {
+                    walk.start.x + walk.directionNormalized.x * projection,
+                    walk.start.y + walk.directionNormalized.y * projection,
+                    walk.start.z + walk.directionNormalized.z * projection
+                };
+                intersects = distanceSquared3(closest, objectPosition) < objectRadiusSquared;
+            }
+        }
+
+        if (intersects
+            && std::find(candidates.begin() + walk.first, candidates.end(), object) == candidates.end())
+            candidates.push_back(object);
+    }
+
+    if (node->children[0])
+    {
+        for (unsigned int i = 0; i != 4; ++i)
+        {
+            if (node->children[i]->count)
+                readDirectionObjects(node->children[i], walk);
+        }
+    }
+}
+
+bool QuadTreeCuller::readObjects(const Vec3& from, const Vec3& direction, LineScratch& scratch) const
+{
+    if (!m_root)
+        return true;
+
+    LineWalk walk;
+    walk.scratch = &scratch;
+    walk.first = scratch.candidates.size();
+    walk.start = from;
+    walk.end.x = from.x + direction.x;
+    walk.end.y = from.y + direction.y;
+    walk.end.z = from.z + direction.z;
+    walk.directionNormalized = direction;
+
+    const float length = std::sqrt(direction.x * direction.x
+                                 + direction.y * direction.y
+                                 + direction.z * direction.z);
+    if (!(length >= 0.001f))
+        return true;
+
+    const float inverseLength = 1.0f / length;
+    walk.directionNormalized.x *= inverseLength;
+    walk.directionNormalized.y *= inverseLength;
+    walk.directionNormalized.z *= inverseLength;
+
+    walk.horizontalDirectionNormalized.x = direction.x;
+    walk.horizontalDirectionNormalized.y = 0.0f;
+    walk.horizontalDirectionNormalized.z = direction.z;
+    const float horizontalLength = std::sqrt(direction.x * direction.x
+                                           + direction.z * direction.z);
+    float adjustedHorizontalLength = 0.1f;
+    if (horizontalLength >= 0.1f)
+        adjustedHorizontalLength = horizontalLength;
+    walk.horizontalHalfLength = adjustedHorizontalLength * 0.5f;
+    const float inverseHorizontalLength = 1.0f / adjustedHorizontalLength;
+    walk.horizontalDirectionNormalized.x *= inverseHorizontalLength;
+    walk.horizontalDirectionNormalized.z *= inverseHorizontalLength;
+
+    walk.horizontalCentre.x = from.x
+                            + walk.horizontalDirectionNormalized.x * walk.horizontalHalfLength;
+    walk.horizontalCentre.y = 0.0f;
+    walk.horizontalCentre.z = from.z
+                            + walk.horizontalDirectionNormalized.z * walk.horizontalHalfLength;
+
+    readDirectionObjects(m_root, walk);
+    return true;
+}
+
 void QuadTreeCuller::getObjects(const Vec3& minimum, const Vec3& maximum,
                                 std::vector<IObject*>& out, ObjectPredicator* predicator)
 {

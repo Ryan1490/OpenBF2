@@ -67,6 +67,40 @@ the start. Two launches cannot be compared instead: a demo under `demo.timedemo 
 to the same bits twice, with one thread either. `BF2_POSE_CHECK=2` flips one bit of each run's first
 pose before comparing, to show that a difference is reported.
 
+## Lines of the drawing
+
+Meshes trace lines through the world as they are drawn: soldiers, weapons and vehicles look for the ground
+below, for what throws shade on them and for a roof (`updateHeightOverTerrain`), a lamp for what hides its
+glow, and every mesh for what stands between it and each light around. In a battle that is 200 to 250 lines
+a frame, one after another.
+
+`ObjectDrawer`'s geometry pass first goes over what it is about to draw and asks for these lines
+(`Geom/MeshLines.h`), shares them out, then draws as shipped. Where a mesh traces a line, it gets the
+answer of the one that was asked for with the same arguments, bit for bit; a line that nobody foresaw is
+traced there.
+
+`ObjectManager::intersectLine` writes as it reads: the cullers mark what they visited, and objects keep the
+transforms, radii and root parents that they work out when asked. `ObjectManager::readLine` finds the same
+objects in the same order and works those values out without keeping them. It only reads, so any number of
+threads can run it while nothing moves. Afterwards the main thread asks the objects for the values that were
+missing, so that they end up stored as the shipped query would have left them.
+
+- A line that only the shipped query can answer is left to it, where the mesh traces it: one that comes near
+  a soldier, whose collision pose may have to be computed, or a collision mesh that is still to be loaded.
+- The terrain is tested when the answer is used, on the main thread, with the code that `intersectLine` uses.
+- Fewer than 24 lines are traced one by one.
+
+`ObjectDrawer` reaches the batch through the simple singleton `LineBatch` (`Scene/Object/LineBatch.h`). A
+host that registers none traces every line where it is needed, as does `BF2_LINE_JOBS=0` or `BF2_JOBS=1`.
+
+`BF2_LINE_LOG=<file>` appends one line for every two seconds: the lines asked for, shared out, left to the
+shipped query and traced in place by each pass, and the milliseconds of each part. `BF2_LINE_JOBS=2` turns the batch on and
+off every two seconds, to compare both in the same battle.
+
+`BF2_LINE_CHECK=1` traces every answered line a second time with the shipped query and compares the object,
+the point and the normal bit for bit; the log then ends with the lines compared and those that differed.
+`BF2_LINE_CHECK=2` flips one bit of an answer now and then, to show that a difference is reported.
+
 ## Checks
 
 `bf2_jobs_check` needs no game file. It shares out counts and grains from 0 to 4,097 indices over 1

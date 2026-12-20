@@ -156,6 +156,15 @@ public:
     virtual void analyseNetworkableObject();                         // +0x17C empty
 
     static void internalDestroyObject(IObject*);
+
+    // [CHOSEN, not recovered] docs/jobs.md. What getAbsoluteTransformation, getInvAbsoluteTransformation and getPhysicBoundingRadius
+    // answer, without storing it: for any thread, as long as no thread writes. A matrix the object does not hold yet is worked out
+    // into `storage`, which is then what is returned.
+    const Mat4& readAbsoluteTransformation(Mat4& storage) const;
+    const Mat4& readInvAbsoluteTransformation(Mat4& storage) const;
+    float readPhysicBoundingRadius() const;
+    // True when getPhysicBoundingRadius would change the object.
+    bool physicBoundingRadiusIsStale() const;
     static ObjectManager* mObjectManager;
 
 protected:

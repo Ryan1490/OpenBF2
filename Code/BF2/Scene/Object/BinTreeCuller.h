@@ -61,6 +61,8 @@ public:
                                   std::vector<IObject*>& out,
                                   ObjectPredicator* predicator);
     virtual ~BinTreeCuller();
+    virtual bool readObjects(const Vec3& from, const Vec3& direction,
+                             LineScratch& scratch) const;    // [CHOSEN, not recovered] docs/jobs.md
 
     // The dedicated ELF acknowledges these operations without reading or writing a file.
     // [INFERRED] int return type: only constant eax=1 is observable; no callers in the ELF.
@@ -105,6 +107,8 @@ private:
     void getObjectsByOriginAndRadius(Node* node);
     void getObjectsInBoxByStartAndEndPos(Node* node);
     void getDirectionObjects(Node* node);
+    struct LineWalk;                          // [CHOSEN, not recovered] docs/jobs.md
+    static void readDirectionObjects(const Node* node, const LineWalk& walk);
     // The frustum walk. Names attested from the symbolised ELF's own symbol table -
     // dice's own `NonPred` suffix confirms the predicator really is specialised out of the hot
     // path rather than tested per node.

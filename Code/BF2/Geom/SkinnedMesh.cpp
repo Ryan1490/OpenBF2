@@ -29,6 +29,7 @@
 #include "../../RendDX9Abi/D3dx9Sdk.h"        // ID3DXEffect - the shadow draw's commit
 #include "XpLightManager.h"                   // g_LightManager - the shadow lod
 #include "HemiMapManager/HemiMapManager.h"    // g_HemiMapManager - the base hemi map
+#include "MeshLines.h"                        // [CHOSEN, not recovered] docs/jobs.md
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "SkinnedMeshTemplate.h"
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0, shared
@@ -1554,18 +1555,16 @@ void SkinnedMesh::updateHeightOverTerrain()
     rootFilter.root = root();
     float& height = *reinterpret_cast<float*>(&m_dword48);
     float& sunHeight = *reinterpret_cast<float*>(&m_dword4C);
-    if (reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(
-            hitObject, hitPoint, hitNormal, hitPart, position(), down,
-            &rootFilter, true, false, true, true, 0))
+    if (traceMeshLine(heightLine(position(), down.y, rootFilter.root), &rootFilter, true, true,
+                      hitObject, hitPoint, hitNormal, hitPart))
         height = position().y - hitPoint.y;
     else
         height = root()->getVisualBoundingRadius() * 4.0f;
 
     const Vec2& fadeRange = g_LightManager->getShadowSunHeightOverFade();
     down.y = -fadeRange.y;
-    if (reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(
-            hitObject, hitPoint, hitNormal, hitPart, position(), down,
-            &skinnedHeightFlags, false, false, true, true, 0))
+    if (traceMeshLine(sunHeightLine(position(), down.y), &skinnedHeightFlags, true, true,
+                      hitObject, hitPoint, hitNormal, hitPart))
         sunHeight = position().y - hitPoint.y;
     else
         sunHeight = fadeRange.y;
@@ -1578,9 +1577,23 @@ void SkinnedMesh::updateHeightOverTerrain()
     if (radius < 2.0f)
         radius = 2.0f;
     height /= radius;
-    m_byte50 = reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(
-        hitObject, hitPoint, hitNormal, hitPart, position(), up,
-        &rootFilter, false, false, false, false, 0);
+    m_byte50 = traceMeshLine(roofLine(position(), up.y, rootFilter.root), &rootFilter, false, false,
+                             hitObject, hitPoint, hitNormal, hitPart);
+}
+
+// [CHOSEN, not recovered] docs/jobs.md. The lines of the function above, when draw is about to call it.
+void skinnedMeshAskLines(SkinnedMesh& mesh, bool lights, const world::LineBatch& batch)
+{
+    if (!rendererFlagAt(0x6A3) || mesh.m_objectParameters.transparency.value < 0.0000099999997f)
+        return;
+    if (lights && mesh.m_template->m_loaded && mesh.m_objectParameters.transparency.value >= 1.0f)
+        askLightLines(&mesh, !rendererFlagAt(0x6AB) ? 0x1B09u : mesh.m_float354 == 0.0f ? 0x8B09u : 0x8B01u,
+                      g_LightManager->getMaxLightsPerSkinnedMesh(), batch);
+    if (!mesh.m_heightmapCluster || !mesh.m_ownerObject || !mesh.m_template->m_loaded)
+        return;
+    typedef world::IObject* (__thiscall* RootFunction)(void*);
+    world::IObject* const root = reinterpret_cast<RootFunction>(mesh.m_vptr[0xA4 / 4])(&mesh);
+    askHeightLines(batch, *reinterpret_cast<const Vec3*>(&mesh.m_transform->m[12]), root->getVisualBoundingRadius(), root);
 }
 
 

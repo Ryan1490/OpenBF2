@@ -9,6 +9,7 @@
 
 #include "../../Core/Ids.h"
 #include "../../Game/Objects/IObject.h"
+#include "LineReader.h"                          // [CHOSEN, not recovered] docs/jobs.md
 #include "ObjectPredicator.h"
 
 namespace dice {
@@ -593,6 +594,103 @@ void BinTreeCuller::getObjects(const Vec3& from, const Vec3& direction,
 }
 
 // PE 0x0072CA60; ELF 0x08305230. The shipped box query requires a nonempty tree.
+// [CHOSEN, not recovered] docs/jobs.md. The two bodies above with their members as arguments: same tests in the same order.
+struct BinTreeCuller::LineWalk
+{
+    Vec3 start;
+    Vec3 end;
+    Vec3 midpoint;
+    Vec3 direction;
+    Vec3 directionOverLengthSquared;
+    float radius;
+    std::vector<IObject*>* out;
+};
+
+void BinTreeCuller::readDirectionObjects(const Node* node, const LineWalk& walk)
+{
+    const float broadRadius = node->radius + walk.radius;
+    if (distanceSquared(node->position, walk.midpoint) > broadRadius * broadRadius)
+        return;
+
+    const float radiusSquared = node->radius * node->radius;
+    const Vec3 fromStart = {
+        node->position.x - walk.start.x,
+        node->position.y - walk.start.y,
+        node->position.z - walk.start.z
+    };
+    bool intersects = radiusSquared >
+        fromStart.x * fromStart.x + fromStart.y * fromStart.y + fromStart.z * fromStart.z;
+    if (!intersects)
+    {
+        const Vec3 fromEnd = {
+            node->position.x - walk.end.x,
+            node->position.y - walk.end.y,
+            node->position.z - walk.end.z
+        };
+        intersects = radiusSquared >
+            fromEnd.x * fromEnd.x + fromEnd.y * fromEnd.y + fromEnd.z * fromEnd.z;
+    }
+    if (!intersects)
+    {
+        const float projection = fromStart.x * walk.direction.x
+                               + fromStart.y * walk.direction.y
+                               + fromStart.z * walk.direction.z;
+        if (!(projection >= 0.0f))
+            return;
+        const Vec3 closest = {
+            walk.start.x + walk.directionOverLengthSquared.x * projection,
+            walk.start.y + walk.directionOverLengthSquared.y * projection,
+            walk.start.z + walk.directionOverLengthSquared.z * projection
+        };
+        if (!(distanceSquared(closest, node->position) <= radiusSquared))
+            return;
+    }
+
+    if (node->isInternal())
+    {
+        readDirectionObjects(node->left, walk);
+        readDirectionObjects(node->right, walk);
+        return;
+    }
+
+    walk.out->push_back(node->payload.object);
+}
+
+bool BinTreeCuller::readObjects(const Vec3& from, const Vec3& direction, LineScratch& scratch) const
+{
+    if (!m_root)
+        return true;
+
+    LineWalk walk;
+    walk.out = &scratch.candidates;
+    walk.midpoint.x = from.x + direction.x * 0.5f;
+    walk.midpoint.y = from.y + direction.y * 0.5f;
+    walk.midpoint.z = from.z + direction.z * 0.5f;
+
+    const float halfX = direction.x * 0.5f;
+    const float halfY = direction.y * 0.5f;
+    const float halfZ = direction.z * 0.5f;
+    walk.radius = std::sqrt(halfX * halfX + halfY * halfY + halfZ * halfZ);
+    if (!(walk.radius >= 0.001f))
+        return true;
+
+    walk.start = from;
+    walk.end.x = from.x + direction.x;
+    walk.end.y = from.y + direction.y;
+    walk.end.z = from.z + direction.z;
+    walk.direction = direction;
+
+    const float lengthSquared = direction.x * direction.x
+                              + direction.y * direction.y
+                              + direction.z * direction.z;
+    const float inverseLengthSquared = 1.0f / lengthSquared;
+    walk.directionOverLengthSquared.x = direction.x * inverseLengthSquared;
+    walk.directionOverLengthSquared.y = direction.y * inverseLengthSquared;
+    walk.directionOverLengthSquared.z = direction.z * inverseLengthSquared;
+    readDirectionObjects(m_root, walk);
+    return true;
+}
+
 void BinTreeCuller::getObjects(const Vec3& minimum, const Vec3& maximum,
                                std::vector<IObject*>& out, ObjectPredicator* predicator)
 {

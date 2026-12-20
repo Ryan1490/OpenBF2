@@ -78,6 +78,8 @@ public:
     virtual bool getBoundingBoxMinMax(Vec3& outMin, Vec3& outMax) const;
     virtual bool sameInstance(int, int, int, int) const;     // 55 B - self-recursive, see .cpp
 
+    virtual LodState readLod(int lod) const;                 // [CHOSEN, not recovered] docs/jobs.md
+
     // Non-virtual (appears in no vtable): the template's geom-vector size, 32-byte elements.
     int getGeometryCount() const;
 

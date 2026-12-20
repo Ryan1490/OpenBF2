@@ -43,6 +43,9 @@ class CullerObject;          // an object's slot in the culler; IObject holds on
 class IObjectTemplate;
 class ObjectCache;           // Scene/Object/ObjectCache.h - the cached-destroy pool (declaration only)
 class ObjectPredicator;      // the query filter every grid/raycast overload takes
+struct LineQuery;            // [CHOSEN, not recovered] docs/jobs.md, with the next two
+struct LineScratch;
+struct LineStop;
 class ICuller;               // implemented by BinTreeCuller (_ZTV @ 0x88C8DE0) and QuadTreeCuller
                              // (@ 0x88CA300); optimize() is its vtable +0x28
 class ObjectGrid;            // [UNRESOLVED] - getObjectGrid's 7-byte body just returns a field
@@ -172,6 +175,12 @@ public:
                                 int& hitPart, const Vec3& from, const Vec3& direction,
                                 ObjectPredicator* pred, bool b1, bool b2, bool b3,
                                 bool b4, unsigned int u);                       // +0x68
+    // [CHOSEN, not recovered] docs/jobs.md. intersectLine in two halves. The objects' half stores nothing: any thread may call it as
+    // long as no thread writes to the world. The terrain's half answers true when the terrain is met before `hitObject`, whose values
+    // it then replaces; it belongs to the main thread.
+    void readLine(const LineQuery& query, LineScratch& scratch, LineStop& stop) const;
+    static bool terrainStopsLine(const Vec3& from, const Vec3& direction, bool terrainTwoSided,
+                                 IObject*& hitObject, Vec3& hitPoint, Vec3& hitNormal);
     // Sweeps a sphere along a direction delta; returns whether candidates existed.
     virtual bool  intersectPill(std::vector<Vec3>& hitPoints, std::vector<Vec3>& hitNormals,
                                 const Vec3& from, const Vec3& direction, float radius,

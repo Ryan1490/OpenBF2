@@ -34,6 +34,23 @@ bool checkFaceAndEdgeCollision(const Vec3& v0, const Vec3& v1, const Vec3& v2, c
                                const Vec3& p0, const Vec3& p1, Vec3& outHit, float& outPlaneDist,
                                float& outAlong, bool twoSided, float unusedTolerance);
 
+// [CHOSEN, not recovered] docs/jobs.md. The same test without the shared count of checks, and whether the calling thread counts them:
+// the pieces of a job do not, because the count is one word for every thread.
+bool faceAndEdgeCollision(const Vec3& v0, const Vec3& v1, const Vec3& v2, const Vec3& normal,
+                          const Vec3& p0, const Vec3& p1, Vec3& outHit, float& outPlaneDist,
+                          float& outAlong, bool twoSided);
+bool collisionChecksAreCounted();
+class UncountedCollisionChecks
+{
+public:
+    UncountedCollisionChecks();
+    ~UncountedCollisionChecks();
+private:
+    UncountedCollisionChecks(const UncountedCollisionChecks&);
+    UncountedCollisionChecks& operator=(const UncountedCollisionChecks&);
+    bool m_counted;
+};
+
 // checkFaceAndEdgeCollision(..., true, 0.0f).
 bool checkFaceAndEdgeCollisionDoubleSided(const Vec3& v0, const Vec3& v1, const Vec3& v2,
                                           const Vec3& normal, const Vec3& p0, const Vec3& p1,

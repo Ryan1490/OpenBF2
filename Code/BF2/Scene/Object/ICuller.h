@@ -21,6 +21,7 @@ namespace world {
 class IObject;
 class ObjectPredicator;
 class CullerObject;
+struct LineScratch;                 // [CHOSEN, not recovered] docs/jobs.md
 
 class ICuller : public IBase
 {
@@ -81,6 +82,10 @@ public:
     // Last in both images.  Itanium emits the ordinary/deleting pair at +0x4C/+0x50; MSVC emits
     // its scalar-deleting entry at +0x4C.
     virtual ~ICuller() {}
+
+    // [CHOSEN, not recovered] docs/jobs.md. Appends to scratch.candidates what getObjects finds along a line, in its order, without
+    // storing anything: for any thread, as long as no thread writes. False: not offered by this culler.
+    virtual bool readObjects(const Vec3&, const Vec3&, LineScratch&) const { return false; }
 };
 
 // ELF vtable off_88C8E48 and the PE counterpart are four slots with no destructor:

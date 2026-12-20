@@ -126,6 +126,15 @@ bool CollisionMesh::hasLod(int lod)
     return m_template->isLodValid(m_geometry, lod);
 }
 
+ICollisionMesh::LodState CollisionMesh::readLod(int lod) const
+{
+    if (!m_template->m_loaded)
+        return kLodAbsent;
+    if (m_geometrySelectionPending == 1)
+        return kLodUnsettled;
+    return m_template->isLodValid(m_geometry, lod) ? kLodPresent : kLodAbsent;
+}
+
 bool CollisionMesh::hasWreckGeom() const
 {
     return getGeometryCount() > 1;
