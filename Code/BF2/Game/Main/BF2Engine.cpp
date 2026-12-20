@@ -69,6 +69,7 @@
 #include "Demo.h"                           // [INFERRED] header path; demo.cpp itself is attested
 #include "../../Scene/Object/PlayerManager.h" // the real PlayerManager - replaces the local shim
 #include "../Objects/IPlayer.h"              // per-player handleFrameUpdate loop
+#include "../GameLogic/GasCloudScan.h"       // [CHOSEN, not recovered]
 #include "../Objects/IObjectTemplate.h"     // [TEMP] BF2_PLAY_TRACE: the vehicle template name
 #include "../Objects/ICameraObject.h"       // mainLoop's held camera: getCamera / setInterpolatedMode
 #if !DEDICATED
@@ -2504,6 +2505,7 @@ bool BF2Engine::mainLoop()
 
         // ..0x81378D2. Both types and slots are now recovered: this is the live
         // PlayerManager list (not a copy), and IPlayer +0x34 is handleFrameUpdate(float).
+        const world::SharedGasCloudScan<geom::IParticleSystemInstance> gasClouds;   // [CHOSEN, not recovered]
         const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
         for (std::list<world::IPlayer*>::const_iterator it = players.begin();
              it != players.end(); ++it)

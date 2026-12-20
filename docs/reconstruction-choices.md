@@ -239,3 +239,18 @@ a material goes through it, several times per examined part of an object.
 The table has 16381 buckets, a prime, instead. The same files then give 1.1 comparisons on average and 3 at
 most. A pair keeps its cell: keys are unique, the lookup compares the whole key, and the only walk over the
 buckets, `removeAll`, destroys every cell whatever the order. No layout, file or packet changes.
+
+## One gas cloud scan a frame
+
+`[CHOSEN, not recovered]` Every frame retail's `Player::handleGasClouds` (`BF2.exe`, ELF and dedicated PE alike) looks
+the particle system manager up by name and walks every particle system to find the gas clouds, once for
+each player. With 64 players and the few hundred systems of a battle that is tens of thousands of virtual
+calls a frame, nearly always to find no gas.
+
+The players of one frame share the walk (`Game/GameLogic/GasCloudScan.h`): the loop of `BF2Engine::mainLoop`
+opens a scan, the first player that needs it looks at the systems, and the others go straight to the gas
+clouds. Systems are added to the manager's list at any time but leave it only in its own update
+(`psm_update`) and when a level is unloaded, so during that loop the list can only grow; the scan reads its
+size again at each step, as retail does, and looks at what was added. Each player meets the same clouds in
+the same order.
+`bf2_gas_cloud_scan_check` compares both walks on random lists that grow meanwhile.
