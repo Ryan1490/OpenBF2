@@ -48,6 +48,8 @@
 #include "StatusMonitor.h"                  // [INFERRED] path
 #include "../../Core/LoadStat.h"
 #include "../../Core/LoadTimeline.h"
+#include "../../Core/Jobs.h"
+#include "../Objects/Game/SoldierPoseBatch.h"
 #include "../GameServer/ServerSettings.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Scene/Object/ObjectManager.h"        // world::ObjectManager + the objectManager global
@@ -902,6 +904,9 @@ bool BF2Engine::init(const std::string& commandLine)
     eventManager->registerEventHandler((EventCategory)10, this, 0);
     frameEventManager->registerEventHandler((EventCategory)10, this, 0);
     eventManager->registerEventHandler((EventCategory)11, this, 0);
+#if !DEDICATED
+    world::posebatch::registerHost();   // [CHOSEN, not recovered] docs/jobs.md
+#endif
 
     // ECHud == category 2. The demo recorder listens so it can capture HUD events.
     if (!demo || !eventManager || !eventManager->registerEventHandler((EventCategory)2, demo, 100))
@@ -1053,6 +1058,7 @@ bool BF2Engine::shutdown()
     eventManager->unregisterEventHandler((EventCategory)11, this);
 #if !DEDICATED
     loadtimeline::shutdown();           // [CHOSEN, not recovered] docs/loading.md
+    world::posebatch::unregisterHost(); // [CHOSEN, not recovered] docs/jobs.md
 #endif
 
     shutdownGame(true);                 // the bool argument is 1 (0x8131d2c-0x8131d31)
@@ -1104,6 +1110,7 @@ bool BF2Engine::shutdown()
 
     shutdownSettingsRepostitory();      // mirrors init()'s initSettingsRepostitory()
     shutdownEngine();
+    jobs::shutdown();                   // [CHOSEN, not recovered] docs/jobs.md
 
     return true;
 }

@@ -104,6 +104,10 @@ public:
     // Transforms only the listed bones using parent as the starting transform.
     void transformUsedBones(const hfe::Mat4* parent, const std::vector<int>& usedBones);
 
+    // [CHOSEN, not recovered] docs/jobs.md. True when the next transform() would draw random numbers: BoneAnimation::getValue
+    // shakes bone 0 of an animation that has a jitter chance.
+    bool pendingStagesDrawRandom() const;
+
     // Converts absolute poses to local bone transforms, applying transformation to each root.
     void calculateRelativeTransforms(const hfe::Mat4& transformation);
 
@@ -205,6 +209,12 @@ public:
     /* +0x30 */ std::vector<ApplyStage> m_pendingStages;
     /* +0x3C */ bool  m_byte3C;                                // [UNRESOLVED]
 };
+
+#if !DEDICATED
+// [CHOSEN, not recovered] docs/jobs.md. Set while poses wait to be computed together: transform() calls it first, so a skeleton
+// among them is brought up to date before it is posed again.
+extern void (*g_beforeSkeletonTransform)(Skeleton* skeleton);
+#endif
 
 } // namespace anim
 } // namespace dice

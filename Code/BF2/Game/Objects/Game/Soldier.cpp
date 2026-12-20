@@ -6,6 +6,7 @@
 
 #include "Soldier.h"
 #include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
+#include "SoldierPoseBatch.h"                                      // [CHOSEN, not recovered] docs/jobs.md
 #include "../../../Platform/X87Compat.h"
 #include "../../../Physics/SoldierArithmetic.h"
 #include "../../../Physics/SoldierAnimationArithmetic.h"
@@ -2009,6 +2010,9 @@ void Soldier::releaseAnimation()
 // The incoming distance argument is unused.
 void Soldier::handleVisualUpdate(float deltaTime, float)
 {
+#if !DEDICATED
+    posebatch::VisualUpdate visual(this);                                 // [CHOSEN, not recovered] docs/jobs.md
+#endif
     if (m_ragDoll)                                                        // +0x220
     {
         // aiConnectionIsUp() is exactly the shipped first arm: the null test AND slot +0x1C.

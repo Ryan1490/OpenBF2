@@ -792,6 +792,22 @@ bool Skeleton::checkRayVsSkeleton(hfe::Vec3* hitPosition, hfe::Vec3* hitNormal,
 }
 
 
+#if !DEDICATED
+void (*g_beforeSkeletonTransform)(Skeleton* skeleton) = 0;
+#endif
+
+bool Skeleton::pendingStagesDrawRandom() const
+{
+    for (std::size_t i = 0; i < m_pendingStages.size(); ++i)
+    {
+        const ApplyStage& stage = m_pendingStages[i];
+        if ((stage.m_animA && stage.m_animA->m_jitterChance != 0)
+            || (stage.m_animB && stage.m_animB->m_jitterChance != 0))
+            return true;
+    }
+    return false;
+}
+
 // Evaluates a pose for usedBones and their ancestors under the optional parent transform.
 // Indices must be valid and parents must precede children in the bone array.
 // Re-enables every bone after evaluation; previous enable flags are not restored.
@@ -826,6 +842,10 @@ void Skeleton::transformUsedBones(const hfe::Mat4* parent, const std::vector<int
 // Change rotation only, while root overrides may also translate.
 void Skeleton::transform(const hfe::Mat4* parent, int maxDepth)
 {
+#if !DEDICATED
+    if (g_beforeSkeletonTransform)                   // [CHOSEN, not recovered] docs/jobs.md
+        g_beforeSkeletonTransform(this);
+#endif
     executeAnimations();
 
     // Preserve the accumulated overrides even though this path never consumes the result.
@@ -975,6 +995,11 @@ struct BoneStaging
     int                  m_count;
 };
 
+// [CHOSEN, not recovered] One table a thread in the client, where jobs pose skeletons side by side (docs/jobs.md). A pose leaves
+// every count at zero, so nothing is carried from one pose to the next.
+#if !DEDICATED
+thread_local
+#endif
 BoneStaging g_boneStaging[kStagingTableBones];
 
 // [TEMP] [CHOSEN, not recovered] Preserve the existing invalid-index stop while

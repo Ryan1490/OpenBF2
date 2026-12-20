@@ -2,6 +2,7 @@
 // The third-person rig also provides server collision poses; geometry updates are client-side.
 
 #include "Soldier.h"
+#include "SoldierPoseBatch.h"                                     // [CHOSEN, not recovered] docs/jobs.md
 #include "SoldierTemplate.h"
 #include "../../../Physics/SoldierArithmetic.h"
 #include "../../../Physics/SoldierAnimationArithmetic.h"
@@ -730,6 +731,10 @@ void Soldier::updateAnimationSystems(float dt)
 // When updateGeometry is true, also publishes character mode, field of view and bone transforms.
 void Soldier::applyAnimationsOnSkeleton(float dt, bool updateGeometry)
 {
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/jobs.md: only third-person soldiers of the visual update pose side by side.
+    posebatch::beforeApply(this, updateGeometry && !m_ragDoll && m_characterMode == 1);
+#endif
     int mode = m_characterMode;                                              // +0x284
     if (mode == 1)
     {
@@ -817,7 +822,22 @@ void Soldier::applyAnimationsOnSkeleton(float dt, bool updateGeometry)
     {
         updateFirstPersonAnimations(dt);
     }
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/jobs.md: the pose waits, and what reads it waits with it.
+    if (posebatch::deferred(this))
+    {
+        posebatch::setTail(geometry, item);
+        return;
+    }
+#endif
+    publishItemBones(skeleton, geometry, item, updateGeometry);
+}
 
+void Soldier::publishItemBones(anim::Skeleton* skeleton, void* geometry, IObject* item, bool updateGeometry)
+{
+#if !DEDICATED
+    posebatch::posed(skeleton);                                              // BF2_POSE_LOG
+#endif
     // Geometry alone gates this block; updateGeometry controls only the inner update.
     if (geometry)
     {
@@ -1163,6 +1183,10 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
                 }
             }
 
+#if !DEDICATED
+            // [CHOSEN, not recovered] docs/jobs.md: computed with the poses of the soldiers that follow, or here.
+            if (!posebatch::defer(this, skeleton, root, usedBones))
+#endif
             skeleton->transformUsedBones(&root, usedBones);
         }
         else
