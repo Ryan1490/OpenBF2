@@ -50,6 +50,9 @@ public:
 
     // Non-virtual.
     void checkIfCrushedByVehicle();
+    // [CHOSEN, not recovered] docs/split-step.md: whether the last collisions found ground under the feet.
+    bool getHasFooting() const { return m_byteFA; }
+    void setHasFooting(bool on) { m_byteFA = on; }
     // Returns the pose's collision height and writes sample count and step size.
     float getSoldierHeight(int* countOut, float* stepOut);
     // static. Itanium does not mark static-ness in the mangling, so this read as a member with a

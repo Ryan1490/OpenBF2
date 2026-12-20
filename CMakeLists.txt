@@ -244,6 +244,8 @@ set(bf2_client_only_sources
     "${BF2_ROOT}/Game/GameLogic/PlayerVOHelp.cpp" # BF2.exe client tutorial owner; placement inferred
     "${BF2_ROOT}/Math/Mat4Inverse.cpp" # client PE inverse; explicitly reused by x86 bf2_aidll below
     "${BF2_ROOT}/Game/Main/BF2Render.cpp"    # attested client-only renderer host; bootstrap recovered 2026-09-04
+    "${BF2_ROOT}/Game/Main/SplitStep.cpp"    # [CHOSEN, not recovered] docs/split-step.md
+    "${BF2_ROOT}/Game/Main/SplitStepTrace.cpp"
     "${BF2_ROOT}/Menu/BetweenRoundsLogic.cpp" # attested client-only loading-screen menu logic
     "${BF2_ROOT}/Menu/EndOfRoundLogic.cpp"
     "${BF2_ROOT}/Menu/LoadGameLogic.cpp"
@@ -2951,6 +2953,16 @@ bf2_set_platform_compat(bf2_glyph_pixel_snap_check)
 bf2_set_image(bf2_glyph_pixel_snap_check 0)
 if(BUILD_TESTING)
     add_test(NAME bf2_glyph_pixel_snap_check COMMAND bf2_glyph_pixel_snap_check)
+endif()
+
+# [TEMP] [CHOSEN, not recovered] The order and the hour of the parts of a step in a local game (Game/Main/StepSchedule.h),
+# on made-up frames. No game file is read.
+add_executable(bf2_step_schedule_check EXCLUDE_FROM_ALL Code/Tests/step_schedule.cpp)
+bf2_configure_cpp_target(bf2_step_schedule_check)
+bf2_set_platform_compat(bf2_step_schedule_check)
+bf2_set_image(bf2_step_schedule_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_step_schedule_check COMMAND bf2_step_schedule_check)
 endif()
 
 # [TEMP] [CHOSEN, not recovered] Metadata-only selection of the Windows x64 D3DX workaround.

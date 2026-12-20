@@ -68,6 +68,9 @@
 #include "../Objects/IObjectTemplate.h"     // [TEMP] BF2_PLAY_TRACE: the vehicle template name
 #include "../Objects/ICameraObject.h"       // mainLoop's held camera: getCamera / setInterpolatedMode
 #if !DEDICATED
+#include "SplitStep.h"                      // [CHOSEN, not recovered] docs/split-step.md
+#endif
+#if !DEDICATED
 #include "../VoipClient/BF2VoipClient.h"     // the "Bf2VoipClient" singleton (ds:0x9A4DA0)
 #include "../../Menu/HudWidescreen.h"
 #endif
@@ -1584,6 +1587,10 @@ void BF2Engine::shutdownGame(bool activateMenuAfter)   // bool from BF2.exe 0x40
     if (!game)                                  // /0x8138017 -> straight to the epilogue
         return;
 
+#if !DEDICATED
+    SplitStep::finish();                        // [CHOSEN, not recovered] docs/split-step.md
+#endif
+
     if (performanceLogging)                     // field 116, tested at 0x813801d
     {
         // ~PerformanceLogging is inlined: the vptr is stored (0x8138259) and then operator delete is
@@ -2221,6 +2228,12 @@ bool BF2Engine::mainLoop()
     }
 
 
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/split-step.md: what a step left to the frames that follow it, before the clock is read.
+    SplitStep& splitStep = SplitStep::instance();
+    splitStep.beforeFrame(*tickCalculator, g_system->getWallClockTime() - s_prevWallClockTime);
+#endif
+
     // : begin this frame's demo work. Args this->bf2Render (+0x18), this->bf2Console (+0x14).
     demo->beginMainLoop(bf2Render, bf2Console);
 
@@ -2288,6 +2301,9 @@ bool BF2Engine::mainLoop()
 
     // THE fixed-timestep decision (0x81374DD). The argument is the engine's simulation clock.
     int   ticks       = tickCalculator->compute(g_system->getExactTime());
+#if !DEDICATED
+    ticks = splitStep.stepsDue(ticks, *tickCalculator);             // [CHOSEN, not recovered]
+#endif
     int   renderTicks = ticks;                                      // var_170 - input/render count
     float renderDt    = tickCalculator->tickLength;                 // var_16C = calculator's +0x00
     // note: this->dword6C(+0x6C) receives tickLength's RAW bits each frame (0x81374F9, a plain mov -
@@ -2429,7 +2445,11 @@ bool BF2Engine::mainLoop()
         if (!simRateZero)
         {
             g_system->restoreFPUExceptions();                       //  (vtbl+0x30) - a 1-byte ret in every image
+#if !DEDICATED
+            if (!splitStep.update(ticks, 1.0f / 30.0f))             // [CHOSEN, not recovered] game->update, or a part of it
+#else
             if (!game->update(ticks, 1.0f / 30.0f))                 // dt = 0x3D088889
+#endif
                 shutdownGame(true);                                //  on a failed update
         }
     }
@@ -2437,7 +2457,11 @@ bool BF2Engine::mainLoop()
     // Python updates require render ticks and an initialized host, independent of
     // game presence and simulation rate.
     BF2_FRAME_MARK(Update);                                         // [TEMP] BF2_FRAME_TRACE
+#if !DEDICATED
+    if (renderTicks > 0 && !splitStep.isUnderWay())                 // [CHOSEN, not recovered] else once the step ends
+#else
     if (renderTicks > 0)
+#endif
     {
         if (python::pythonHost()->isInitialized())
             python::pythonHost()->update();
@@ -2518,6 +2542,7 @@ bool BF2Engine::mainLoop()
             // : both arguments are narrowed to float before the push - getExactTime()'s
             // double through `fstp dword ptr`, and the calculator's `qword ptr [ecx+10h]` the same
             // way. 0x45C190 itself is `retn 8` and reads both with `fld`/`fsub dword ptr`.
+            splitStep.beforeDrawing();                              // [CHOSEN, not recovered]
             frameInterpolator->interpolate(static_cast<float>(g_system->getExactTime()),
                                            static_cast<float>(tickCalculator->prevTickTime));
             demo->visualUpdate(frameTime, static_cast<float>(lockFPS),
@@ -2533,6 +2558,7 @@ bool BF2Engine::mainLoop()
         bf2Render->render(frameTime, demo->recorder());             // vslot +0x18, 0x453270 [FRONTIER] body
         if (game)
             frameInterpolator->postRender();
+        splitStep.afterDrawing(frameInterpolator->getInterpolationFraction());   // [CHOSEN, not recovered]
         if (heldCamera)
             heldCamera->setInterpolatedMode(false);                 // +0x14
     }

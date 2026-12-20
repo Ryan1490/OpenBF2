@@ -199,6 +199,8 @@ for /r "%ROOT%" %%F in (*.cpp) do (
             rem The Linux server contains BF2FrameInterpolator; bf2_w32ded.exe does not carry its diagnostic text.
             if /i "%%~fF"=="%ROOT%\Game\Main\BF2FrameInterpolator.cpp" set "ENGINE_OBJECT=0"
             if /i "%%~fF"=="%ROOT%\Game\Main\BF2Render.cpp" set "ENGINE_OBJECT=0"
+            if /i "%%~fF"=="%ROOT%\Game\Main\SplitStep.cpp" set "ENGINE_OBJECT=0"
+            if /i "%%~fF"=="%ROOT%\Game\Main\SplitStepTrace.cpp" set "ENGINE_OBJECT=0"
             if /i "%%~fF"=="%ROOT%\Sound\BfSound\MusicPlayer.cpp" set "ENGINE_OBJECT=0"
             if /i "%%~fF"=="%ROOT%\Menu\MenuTeamManager.cpp" set "ENGINE_OBJECT=0"
             if /i "%%~fF"=="%ROOT%\Menu\MenuTeamManagerData.cpp" set "ENGINE_OBJECT=0"

@@ -27,6 +27,7 @@
 #include "../Core/EventManager.h"
 #include "../Game/HudInformationLayer.h"
 #include "../Game/Main/BF2ClientSeams.h"
+#include "../Game/Main/SplitStep.h"
 #include "../Game/ControlSettings.h"
 #include "../Game/LocalProfileManager.h"
 #include "../Game/IGame.h"
@@ -612,6 +613,7 @@ void BF2HudManager::queueConsoleCommand(const std::string& command)
 void BF2HudManager::executeQueuedConsoleCommands()
 {
     if (!m_field2e0.empty()) {
+        SplitStep::finish();                // [CHOSEN, not recovered] docs/split-step.md: a command may change the world
         // Iterate the live list: a callback's append runs in this same pass.
         // Erasing the active iterator from a callback remains unsafe, as retail.
         for (auto it = m_field2e0.begin(); it != m_field2e0.end(); ++it)

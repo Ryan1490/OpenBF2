@@ -13,10 +13,13 @@
 #include "../BF2/Menu/BF2HudManager.h"
 #include "../BF2/Menu/HudBlinker.h"
 #undef private
+#include "../BF2/Game/Main/SplitStep.h"
 #include "../BF2/IO/Console/Console.h"
 
 using namespace dice::hfe;
 using hud::BF2HudManager;
+// The queue ends the step of a local game before its commands run (docs/split-step.md). No game runs here.
+void SplitStep::finish() {}
 static unsigned checks, failures;
 static void check(bool ok, const char* label) {
     ++checks;
