@@ -78,6 +78,7 @@
 #include "../Objects/GameLogicComp/IArmorGLComp.h"   // getDefaultMaterial
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "ActionBuffer.h"                         // sizeof 0x2C - ditto
+#include "GasCloudScan.h"                         // [CHOSEN, not recovered]
 #include "../Objects/Game/ObjectSpawner.h"  // getEngineFromChildsAndSiblings - playerInHelicopter
 #include "../Objects/Game/EngineBase.h"     // getEngineType - playerInHelicopter
 #if !DEDICATED
@@ -2200,22 +2201,24 @@ void Player::handleGasClouds(float deltaTime)
     if (hasGasCloudImmunity())
         return;
 
-    geom::IParticleSystemManager* const particleSystemManager =
-        geom::asParticleSystemManager(
-            classManager->getSingleton(std::string("ParticleSystemManager")));
-    if (!particleSystemManager)
-        return;
-
-    // The renderer's active-instance vector, shared by reference (issue #7).
-    const geom::ParticleSystemInstanceList* const systems = particleSystemManager->getInstances();
-    // The PE re-reads the vector's size on every iteration; retain that rather than snapshotting
-    // a container that instance calls may mutate.
-    for (unsigned int i = 0; i < static_cast<unsigned int>(systems->size()); ++i)
+    // [CHOSEN, not recovered] Retail looks the manager up and walks every particle system for every player. The players
+    // of one frame share the walk (docs/reconstruction-choices.md "One gas cloud scan a frame").
+    typedef world::GasCloudScan<geom::IParticleSystemInstance> Scan;
+    Scan own;
+    Scan& scan = Scan::shared() ? *Scan::shared() : own;
+    if (!scan.isOpen())
     {
-        geom::IParticleSystemInstance* const system = (*systems)[i];
-        if (!system->getTemplate()->getGasCloudType())
-            continue;
+        geom::IParticleSystemManager* const particleSystemManager =
+            geom::asParticleSystemManager(
+                classManager->getSingleton(std::string("ParticleSystemManager")));
+        // The renderer's active-instance vector, shared by reference (issue #7).
+        scan.open(particleSystemManager ? particleSystemManager->getInstances() : 0);
+    }
 
+    // The PE re-reads the vector's size on every iteration; the scan retains that rather than
+    // snapshotting a container that instance calls may mutate.
+    for (unsigned int i = 0; geom::IParticleSystemInstance* system = scan.cloud(i); ++i)
+    {
         // return, not continue: a player with no default vehicle abandons the whole scan
         // mid-loop rather than skipping this system. Shipped on both ports.
         unsigned char* const defaultBlock = static_cast<unsigned char*>(m_defaultVehicleWeak);

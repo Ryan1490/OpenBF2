@@ -2953,6 +2953,16 @@ if(BUILD_TESTING)
     add_test(NAME bf2_glyph_pixel_snap_check COMMAND bf2_glyph_pixel_snap_check)
 endif()
 
+# [TEMP] [CHOSEN, not recovered] The gas cloud walk the players of a frame share (Game/GameLogic/GasCloudScan.h) against
+# retail's walk for each player, on made-up systems. No game file is read.
+add_executable(bf2_gas_cloud_scan_check EXCLUDE_FROM_ALL Code/Tests/gas_cloud_scan.cpp)
+bf2_configure_cpp_target(bf2_gas_cloud_scan_check)
+bf2_set_platform_compat(bf2_gas_cloud_scan_check)
+bf2_set_image(bf2_gas_cloud_scan_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_gas_cloud_scan_check COMMAND bf2_gas_cloud_scan_check)
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Metadata-only selection of the Windows x64 D3DX workaround.
 add_executable(bf2_swiff_texture_load_policy_check EXCLUDE_FROM_ALL Code/Tests/swiff_texture_load_policy.cpp)
 bf2_configure_cpp_target(bf2_swiff_texture_load_policy_check)
