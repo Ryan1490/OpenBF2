@@ -55,6 +55,7 @@ void detailChanged(const void* mesh, int geometry, int leaving, int entering);
 // belong to this level. Answers the level that is still fading out and must be queued too, or -1.
 int  detailQueueing(const void* mesh, int geometry, int lod);
 void detailQueued();
+bool detailFading(const void* mesh);        // both levels of detail of the mesh are being drawn
 
 // The samples of the entries queued now; ~0 for all.
 unsigned int queuedSamples();

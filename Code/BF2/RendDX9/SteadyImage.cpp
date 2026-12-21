@@ -228,6 +228,11 @@ int detailQueueing(const void* mesh, int geometry, int lod)
     return -1;
 }
 
+bool detailFading(const void* mesh)
+{
+    return g_fades.find(mesh) != g_fades.end();
+}
+
 void detailQueued()
 {
     g_samples = 0xFFFFFFFFu;
