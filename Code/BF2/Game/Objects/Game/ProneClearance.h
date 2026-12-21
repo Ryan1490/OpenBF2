@@ -142,9 +142,12 @@ Result resolve(Body body,float oldYaw,float yaw,bool entering,Ray ray) {
         const float s=std::sin(yaw*.01745329252f),c=std::cos(yaw*.01745329252f);
         for (int j=-1;j<=1;++j) {
             const float offset=.88f*body.radius*j;
+            // End each chord on the capsule. Extending lateral probes by
+            // the full radius tests a box corner outside the turn envelope.
+            const float cap=std::sqrt(body.radius*body.radius-offset*offset);
             const Point start{v.x+offset*c,.30f,v.z-offset*s};
-            if (ray(start,{s*(body.head+body.radius),0,c*(body.head+body.radius)},hit) ||
-                ray(start,{-s*(body.feet+body.radius),0,-c*(body.feet+body.radius)},hit))
+            if (ray(start,{s*(body.head+cap),0,c*(body.head+cap)},hit) ||
+                ray(start,{-s*(body.feet+cap),0,-c*(body.feet+cap)},hit))
                 return false;
         }
         return true;

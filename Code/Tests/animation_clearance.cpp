@@ -53,5 +53,14 @@ int main()
     const auto voidFloor=[](Point,Point,Hit&){return false;};
     assert(!resolve(body,0,0,true,voidFloor).ok);
     assert(queries<150);
+    // At an oblique angle the two outside rays must end on the rounded
+    // capsule, or the sweep rejects even a valid small wall correction.
+    const auto pivot=resolve(body,74,70,false,world);
+    assert(pivot.ok && pivot.move.z>.06f && pivot.move.z<.07f);
+    const Body soldier{.53f,.83f,.40f};
+    assert(resolve(soldier,90,90,true,world).ok);
+    const auto oblique=resolve(soldier,86,82,false,world);
+    assert(oblique.ok && oblique.move.z>.05f && oblique.move.z<.06f);
+    assert(!resolve(soldier,90,0,false,world).ok);
     std::puts("back front corner narrow invalid cap sweep rotation ceiling authority arc wrap rays OK");
 }
