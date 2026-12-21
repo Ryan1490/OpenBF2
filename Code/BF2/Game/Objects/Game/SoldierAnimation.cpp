@@ -738,10 +738,10 @@ void Soldier::updateAnimationSystems(float dt)
         if ((value & locomotion::local) && m_pose < 2 && !m_byte27D &&
             horizontalSpeed < .12f && std::fabs(verticalSpeed) < .20f &&
             objectManager && heightmapCluster && m_collisionSkeleton->m_boneCount == 80 &&
-            m_collisionSkeleton->m_bones && (BF2_AnimGraphStateV2(bones)>>32) > 2) {
+            m_collisionSkeleton->m_boneTemplates && (BF2_AnimGraphStateV2(bones)>>32) > 2) {
             bool compatible = true;
             for (int i=1;i<=10;++i)
-                compatible &= m_collisionSkeleton->m_bones[i].m_parentIndex == (i==6 ? 0 : i-1);
+                compatible &= m_collisionSkeleton->m_boneTemplates[i].m_parentIndex == (i==6 ? 0 : i-1);
             if (compatible) {
                 const auto base = ground::pos(getAbsoluteTransformation());
                 FloorSample probe{};
