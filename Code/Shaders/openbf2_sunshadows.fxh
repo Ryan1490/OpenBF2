@@ -109,35 +109,46 @@ float SunMapped(float3 sun, out float known)
 	return lit;
 }
 
-#define GROUND_GATE 1.6         // how fast the lightmap of the ground gives way at the edge of its shadows
+#define LIGHTMAP_GATE 1.6       // how fast a lightmap mixed with the maps gives way at the edge of its shadows
 #define SUN_AROUND_LEVEL 3.0    // the lightmap's level that tells whether a whole area is dark: eight texels
 
-// For a surface with a lightmap: `baked` is the sun it holds, `around` the same at SUN_AROUND_LEVEL. Beyond the
-// maps the lightmap decides, and where a whole area of it is dark, inside a house say, it holds the sun back at
-// any distance. The edges it draws are too coarse to be mixed with those of the maps.
-float SunVisibility(float3 sun, float baked, float around)
+// What a lightmap leaves of the maps' answer. Seen from near, the edges it draws are too coarse to be mixed with
+// theirs: it holds the sun back only where a whole area of it is dark, inside a house say (`around`, the lightmap
+// at SUN_AROUND_LEVEL).
+float SunHeldNear(float around)
+{
+	return saturate(around * SunData[7].x + SunData[7].y);
+}
+
+// Seen from afar, and on the ground, it is fine enough, and it alone knows some of the shadows.
+float SunHeldFar(float baked)
+{
+	return saturate(baked * LIGHTMAP_GATE + SunData[7].y);
+}
+
+// For a surface with a lightmap: `baked` is the sun it holds, `held` one of the two above. Beyond the maps the
+// lightmap decides.
+float SunVisibility(float3 sun, float baked, float held)
 {
 	float result = baked;
 	if (SunData[3].w > 0.0)
 	{
 		float known;
-		float lit = SunCurved(SunMapped(sun, known)) * saturate(around * SunData[7].x + SunData[7].y);
+		float lit = SunCurved(SunMapped(sun, known)) * held;
 		result = lerp(baked, lit, known);
 	}
 	return result;
 }
 
 // For the ground, whose lightmap holds the sun's share already lessened by its angle: `cosine` is the cosine
-// of that angle, and the answer is lessened by it too. That lightmap is fine enough to be mixed with the maps,
-// and it alone knows the shadow of a bank or a hill.
+// of that angle, and the answer is lessened by it too. The lightmap alone knows the shadow of a bank or a hill.
 float SunOnGround(float3 sun, float baked, float cosine)
 {
 	float result = baked;
 	if (SunData[3].w > 0.0)
 	{
 		float known;
-		float reached = saturate(baked / max(cosine, 0.05) * GROUND_GATE + SunData[7].y);
-		float lit = SunCurved(SunMapped(sun, known)) * reached;
+		float lit = SunCurved(SunMapped(sun, known)) * SunHeldFar(baked / max(cosine, 0.05));
 		result = lerp(baked, lit * cosine, known);
 	}
 	return result;

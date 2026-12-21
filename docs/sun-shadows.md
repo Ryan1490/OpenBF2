@@ -41,7 +41,13 @@ does not use them.
 - Every effect with a `SunData` parameter gets the placement of the maps once per frame
   (`sunshadows::applyTo`). The maps are on samplers 13 to 15.
 - A surface with a lightmap takes the sun from the maps and falls back to the lightmap beyond them.
-  Sky and lamps still come from the lightmap. The lightmap of the ground holds the sun already
+  Sky and lamps still come from the lightmap.
+- The maps hold every static mesh at its finest level of detail. A coarser one lies partly inside it, so
+  it is compared a quarter of its radius nearer to the sun (1 to 12 metres), and its lightmap, mixed in,
+  gives the shadows this hides.
+- In first person the player's own soldier or vehicle casts nothing, as in the retail game: what it shows
+  is arms and a weapon alone.
+- The lightmap of the ground holds the sun already
   lessened by the slope, so the ground goes through `SunOnGround`; it is fine enough to be mixed with
   the maps, which keeps the shadow of a bank.
 - Shaders written for the shipped map read the near one in its place. They take 0.003 off the depth,
@@ -55,5 +61,5 @@ does not use them.
 // pixel shader:  float sun = SunVisibility(input.sun);            anything
 //                a surface with a lightmap, whose third argument is the lightmap around the point:
 //                float around = tex2Dlod(LightmapSampler, float4(uv, 0.0, SUN_AROUND_LEVEL)).g;
-//                float sun = SunVisibility(input.sun, lightmap.g, around);
+//                float sun = SunVisibility(input.sun, lightmap.g, SunHeldNear(around));
 ```
