@@ -7,6 +7,7 @@
 #include "Camera.h"
 #if defined(BF2_CHASE_CLEARANCE) && BF2_CHASE_CLEARANCE && !DEDICATED
 #include "ChaseClearance.h"
+#include "../Game/Soldier.h"
 #include <chrono>
 #include <cstdio>
 #endif
@@ -1274,26 +1275,35 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
     // [CHOSEN, not recovered] Ryan1490/OpenBF2#12. Resolve after the
     // terrain and water lifts, or the final segment could cross the quay.
     IPlayer* const local=playerManager?playerManager->getLocalHumanPlayer():nullptr;
-    if (local && local->getCamera()==static_cast<ICameraObject*>(this) &&
-        root->getTemplate()->getClassID()==CID_SoldierTemplate &&
-        local->getVehicle() && local->getVehicle()==local->getDefaultVehicle() &&
+    IObject* const seat=local && local->getCamera()==static_cast<ICameraObject*>(this)
+        ? local->getVehicle() : nullptr;
+    const bool mounted=seat && seat!=local->getDefaultVehicle();
+    if (seat && getRootParent(seat)==root && root->getTemplate() &&
+        root->getTemplate()->getClassID()==(mounted?CID_PlayerControlObjectTemplate:CID_SoldierTemplate) &&
         objectManager && heightmap) {
+        const bool prone=!mounted && static_cast<Soldier*>(root)->getPose()==SoldierPose_Prone;
         using Clock=std::chrono::steady_clock;
         struct Follow {
             const Camera* owner;
+            const IObject* subject;
+            const IObject* seat;
             bool front;
             Clock::time_point stamp;
             chaseclear::State state;
         };
         static thread_local Follow follow{};
         const auto now=Clock::now();
-        if (follow.owner!=this || follow.front!=frontChase ||
+        if (follow.owner!=this || follow.subject!=root || follow.seat!=seat || follow.front!=frontChase ||
             now-follow.stamp>std::chrono::milliseconds(200))
-            follow={this,frontChase,now,{}};
+            follow={this,root,seat,frontChase,now,{}};
         follow.stamp=now;
-        ObjectFlagPredicator scenery(0x100u);
+        // Include spawned vehicles, but never the followed hull, turret,
+        // wheels or child seats. Keep the existing soldier exclusion.
+        RootObjectIgnorePredicator scenery(0x100u,root);
         const int lod=objectManager->getOverrideLineTestLod();
         objectManager->setOverrideLineTestLod(0);
+        float nearest=1.f;
+        bool vehicleHit=false;
         const auto ray=[&](chaseclear::Point p,chaseclear::Point d) {
             const Vec3 from={target.x+p.x,target.y+p.y,target.z+p.z};
             const Vec3 delta={d.x,d.y,d.z};
@@ -1301,21 +1311,31 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
             Vec3 point{},normal{};
             int part=0;
             if (!objectManager->intersectLine(hit,point,normal,part,from,delta,&scenery,
-                                              false,false,true,false,CID_SoldierTemplate))
+                                              true,false,true,false,CID_SoldierTemplate))
                 return 1.f;
-            return ((point.x-from.x)*d.x+(point.y-from.y)*d.y+(point.z-from.z)*d.z)/
-                   (d.x*d.x+d.y*d.y+d.z*d.z);
+            const float t=((point.x-from.x)*d.x+(point.y-from.y)*d.y+(point.z-from.z)*d.z)/
+                          (d.x*d.x+d.y*d.y+d.z*d.z);
+            if (t>=0 && t<nearest) {
+                nearest=t;
+                const auto* obstacle=hit?getRootParent(hit):nullptr;
+                vehicleHit=obstacle && obstacle->getTemplate() &&
+                    obstacle->getTemplate()->getClassID()==CID_PlayerControlObjectTemplate;
+            }
+            return t;
         };
         const chaseclear::Point d={eye.x-target.x,eye.y-target.y,eye.z-target.z};
-        const float fraction=follow.state.limit(d,deltaTime,ray);
+        const float fraction=follow.state.limit(d,deltaTime,ray,prone,mounted);
         objectManager->setOverrideLineTestLod(lod);
         eye={target.x+d.x*fraction,target.y+d.y*fraction,target.z+d.z*fraction};
         static thread_local unsigned seen=0;
-        const unsigned bit=1u<<(unsigned(frontChase)*2+unsigned(fraction<.99f));
+        const unsigned mode=mounted?2u:(prone?1u:0u);
+        const unsigned event=vehicleHit?3u:(nearest<1.f?2u:(follow.state.hold>0?1u:0u));
+        const unsigned bit=1u<<((mode*2+unsigned(frontChase))*4+event);
         if (!(seen&bit)) {
             seen|=bit;
-            std::fprintf(stderr,"BF2_CHASE front=%d fraction=%.3f distance=%.3f\n",
-                int(frontChase),fraction,follow.state.distance);
+            std::fprintf(stderr,"BF2_CHASE front=%d fraction=%.3f distance=%.3f vehicle=%d prone=%d vehicleHit=%d hold=%.3f\n",
+                int(frontChase),fraction,follow.state.distance,int(mounted),int(prone),
+                int(vehicleHit),follow.state.hold);
             std::fflush(stderr);
         }
     }

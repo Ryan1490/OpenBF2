@@ -31,6 +31,54 @@ inline V mul(V a,float k) { return {a.x*k,a.y*k,a.z*k}; }
 inline float dot(V a,V b) { return a.x*b.x+a.y*b.y+a.z*b.z; }
 inline V cross(V a,V b) { return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x}; }
 inline float length(V a) { return std::sqrt(dot(a,a)); }
+// Predict in world space so a turn in place also sweeps the leading boot.
+// The extra ray can request clearance, never declare a new foothold.
+struct Predictor {
+    V previous{};
+    bool ready=false;
+    bool advance(V foot,float dt,V& predicted) {
+        V d=sub(foot,previous);
+        d.y=0;
+        const bool valid=ready && dt>.001f && dt<=.10f;
+        previous=foot;
+        ready=std::isfinite(dot(foot,foot));
+        const float sq=dot(d,d);
+        if (!valid || !ready || !(sq>.04f*dt*dt && sq<.09f)) return false;
+        const float scale=.085f/dt;
+        predicted=add(foot,mul(d,sq*scale*scale>.04f?.20f/std::sqrt(sq):scale));
+        return true;
+    }
+};
+inline float anticipation(Contact current,Contact next) {
+    if (!usable(current) || !usable(next) || current.y<.90f || next.y<.90f) return 0;
+    const float rise=next.height-current.height;
+    if (!(rise>.045f && rise<=.24f)) return 0;
+    return rise>.125f ? .075f : .6f*rise;
+}
+// Reject a one-sample switch at a riser, without averaging treads.
+struct Tread {
+    Contact current{};
+    float candidate=0,age=0;
+    bool waiting=false;
+    Contact filter(Contact c,float dt) {
+        if (usable(c) && usable(current) && std::fabs(c.height-current.height)>.045f) {
+            if (!waiting || std::fabs(c.height-candidate)>.025f) {
+                waiting=true; candidate=c.height; age=0;
+                return current;
+            }
+            age+=dt;
+            if (age<.018f) return current;
+        }
+        waiting=false;
+        current=c;
+        return c;
+    }
+};
+inline float stepCurve(float t) {
+    // Zero velocity and acceleration at both ends.
+    const float q=t*t*t*(10.f+t*(6.f*t-15.f));
+    return q>1.f?1.f:q;
+}
 // Fit heel and toe only on a continuous surface. A riser must never
 // become an artificial slope connecting two horizontal treads.
 inline Contact sole(Contact heel,Contact mid,Contact toe,V axis) {
@@ -75,6 +123,14 @@ inline float supportWeight(float footY,float otherY,bool moving) {
 inline Contact weighted(Contact c,float w) {
     if (!(c.y>=.70f && c.y<=1.01f && std::fabs(c.height)<=.24f && w>0)) return {};
     return {c.height*w,c.x*w,1.f+(c.y-1.f)*w,c.z*w};
+}
+inline Contact walkingTarget(Contact c,float clearance,float weight) {
+    Contact target=weighted(c,weight);
+    if (usable(target) && clearance>0) {
+        target.height+=clearance*4*weight*(1-weight);
+        if (target.height>.24f) target.height=.24f;
+    }
+    return target;
 }
 struct Rotation {
     V axis;
@@ -160,10 +216,13 @@ inline float requiredDrop(const Mat4* leg,Contact c,V offset={}) {
 // their original targets, attenuate the drop towards the untouched torso.
 inline unsigned place(Mat4* pose,Contact left,Contact right,float& drop,
                       V aOffset={},V bOffset={},float aYaw=0,float bYaw=0,
-                      float previous=0,float blend=1) {
+                      float previous=0,float blend=1,V shift={}) {
     drop=0;
+    // Move hips and spine toward the loaded leg. Subtract that same
+    // displacement from both IK offsets to preserve the sole targets.
+    const V leftGoal=sub(aOffset,shift), rightGoal=sub(bOffset,shift);
     if (usable(left) && usable(right)) {
-        const float l=requiredDrop(pose+1,left,aOffset), r=requiredDrop(pose+6,right,bOffset);
+        const float l=requiredDrop(pose+1,left,leftGoal), r=requiredDrop(pose+6,right,rightGoal);
         drop=l>r ? l : r;
         // Never delay the minimum drop required to keep the stance leg
         // in reach. Damp the return as the knee bends again.
@@ -171,16 +230,19 @@ inline unsigned place(Mat4* pose,Contact left,Contact right,float& drop,
         const float maxFlex=.32f-(left.height>right.height?left.height:right.height);
         if (drop>maxFlex) drop=maxFlex;
     }
-    if (drop>.0005f) {
+    if (drop>.0005f || dot(shift,shift)>1.e-9f) {
         Mat4 trial[13];
         for (int i=0;i<13;++i) {
             trial[i]=pose[i];
-            trial[i].m[13]-=drop*(i==11?.60f:i==12?.25f:1.f);
+            const float w=i==11?.60f:i==12?.25f:1.f;
+            trial[i].m[12]+=shift.x*w;
+            trial[i].m[13]-=drop*w;
+            trial[i].m[14]+=shift.z*w;
         }
         Contact l=left,r=right;
         l.height+=drop; r.height+=drop;
         const auto placeLeg=[&](int index,Contact target) {
-            const auto o=index==1?aOffset:bOffset;
+            const auto o=index==1?leftGoal:rightGoal;
             const float twist=index==1?aYaw:bYaw;
             if (dot(o,o)<1.e-9f && std::fabs(twist)<.0001f &&
                 std::fabs(target.height)<.0005f && std::fabs(target.x)+std::fabs(target.z)<.02f)
@@ -253,6 +315,9 @@ struct PlantState {
     float heading[2]{}, pelvis=0, phase=0, height[2]{}, settled=0, missing[2]{};
     bool locked[2]{},valid[2]{};
     FootCorrection correction[2]{};
+    Tread tread[2]{};
+    V transfer{};
+    float pending[2]{},swingLift=0,swingTime=.125f;
     Support support[2]{};
     int swing=-1;
     double time=0;
@@ -270,7 +335,7 @@ struct PlantState {
         return dot(travel,travel)>.00000001f && dot(relative,relative)<tolerance*tolerance;
     }
     unsigned apply(Mat4* pose,const Mat4& root,const Contact* feet,bool moving,
-                   double now,float& drop,const Support* supports=nullptr) {
+                   double now,float& drop,const Support* supports=nullptr,const float* ahead=nullptr) {
         const V p=pos(root);
         const float dt=float(now-time);
         const bool reset=!(dt>0 && dt<=.10f && dot(sub(p,origin),sub(p,origin))<.09f);
@@ -301,6 +366,7 @@ struct PlantState {
             if (usable(c)) {
                 const Support next=supports ? supports[i] : Support{};
                 const Support old=support[i];
+                if (old.id!=next.id) tread[i]={};
                 support[i]=next;
                 if (locked[i] || swing==i) {
                     bool release=old.id!=next.id;
@@ -320,6 +386,9 @@ struct PlantState {
                     }
                 }
             }
+            // A moving foot is already weighted by its authored stride.
+            if (!moving) c=tread[i].filter(c,dt);
+            else tread[i]={};
             // Bridge a short seam between treads only for the existing
             // stance foot. Never bridge flight, two misses or a new step.
             if (usable(c)) missing[i]=0;
@@ -329,6 +398,7 @@ struct PlantState {
                 c={anchor[i].y-base[i].y,n.x,n.y,n.z};
             }
             if (!usable(c)) {
+                pending[i]=0;
                 valid[i]=locked[i]=false;
                 if (swing==i) swing=-1;
                 continue;
@@ -338,32 +408,48 @@ struct PlantState {
             targets[i]=c;
             goal[i]=add(base[i],{0,c.height,0});
             if (!pin) {
-                locked[i]=false; swing=-1;
+                pending[i]=0; locked[i]=false; swing=-1;
                 targets[i].height=height[i];
                 continue;
             }
-            if (!locked[i] && swing!=i) continue; // Landing still follows the sampled tread.
+            // A physically unreachable target must not stall the other
+            // leg indefinitely. Let that foot keep its free correction.
+            if (locked[i]) pending[i]=0;
+            else if (swing!=i || phase>=1) {
+                pending[i]+=dt;
+                if (pending[i]>.18f && swing==i) swing=-1;
+            }
+            if (!locked[i] && swing!=i) continue;
             const V d=sub(anchor[i],base[i]);
             twist[i]=std::remainder(heading[i]-yaw[i],6.283185307f);
             score[i]=(d.x*d.x+d.z*d.z)/.0144f+twist[i]*twist[i]/.25f;
         }
         if (pin && swing<0 && (locked[0] || locked[1]) &&
-            (!valid[0] || locked[0]) && (!valid[1] || locked[1])) {
+            (!valid[0] || locked[0] || pending[0]>.18f) &&
+            (!valid[1] || locked[1] || pending[1]>.18f)) {
             const int step=score[1]>score[0]?1:0;
-            if (score[step]>1) { swing=step; locked[step]=false; phase=0; }
+            if (score[step]>1) {
+                swing=step; locked[step]=false; phase=0; pending[step]=0;
+                const float rise=std::fabs(goal[step].y-anchor[step].y);
+                swingTime=.125f+(rise>.16f?.055f:.34f*rise);
+                swingLift=ahead ? ahead[step] : 0;
+            }
         }
         if (swing>=0) {
-            phase+=dt*8.f;
+            phase+=dt/swingTime;
             if (phase>1) phase=1;
         }
         for (int i=0;i<2 && pin;++i) {
             if (!valid[i] || (!locked[i] && swing!=i)) continue;
             auto& c=targets[i];
-            const float t=swing==i?phase*phase*(3-2*phase):0;
+            const float t=swing==i?stepCurve(phase):0;
             const V from=local(sub(anchor[i],base[i]));
             delta[i]=mul({from.x,0,from.z},1-t);
             twist[i]*=1-t;
-            const float h=from.y+(c.height-from.y)*t+.12f*t*(1-t);
+            const float arc=swing==i ? 4*phase*(1-phase) : 0;
+            const float lift=.030f+swingLift;
+            const float path=from.y+(c.height-from.y)*t+lift*arc*arc;
+            const float h=path>.24f && from.y<=.24f ? .24f : path;
             // Release before a discontinuity can twist or stretch a leg.
             if (dot(delta[i],delta[i])>.0625f || std::fabs(twist[i])>.94f ||
                 !(std::fabs(h)<=.24f)) {
@@ -378,16 +464,27 @@ struct PlantState {
         // free leg still participates in pelvis compensation during decay.
         for (int i=0;i<2;++i)
             correction[i].update(targets[i],delta[i],twist[i],dt,smooth,reset);
-        if (!valid[0] && !valid[1] && pelvis<.0005f &&
+        if (!valid[0] && !valid[1] && pelvis<.0005f && dot(transfer,transfer)<1.e-9f &&
             dot(correction[0].offset,correction[0].offset)<1.e-9f &&
             dot(correction[1].offset,correction[1].offset)<1.e-9f &&
             std::fabs(twist[0])+std::fabs(twist[1])<.0001f &&
             correction[0].up.y>.9999f && correction[1].up.y>.9999f) {
+            transfer={};
             drop=pelvis=0;
             return 0;
         }
+        V shift{};
+        if (pin && swing>=0 && locked[1-swing]) {
+            const V across=local(sub(anchor[1-swing],base[swing]));
+            const float width=std::sqrt(across.x*across.x+across.z*across.z);
+            if (width>.08f) {
+                const float pressure=4*phase*(1-phase);
+                shift=mul({across.x,0,across.z},.031f*pressure/width);
+            }
+        }
+        transfer=add(transfer,mul(sub(shift,transfer),smooth));
         const unsigned mask=place(pose,targets[0],targets[1],drop,delta[0],delta[1],
-                                  twist[0],twist[1],pelvis,smooth);
+                                  twist[0],twist[1],pelvis,smooth,transfer);
         // Nominal swing time can expire before the sole reaches a new
         // tread. Keep following the live target and defer the opposite
         // step until the actual solved ankle can carry weight.
@@ -404,7 +501,7 @@ struct PlantState {
             const V error=sub(ankle,goal[i]);
             if (dot(error,error)>.001f*.001f || std::fabs(twist[i])>.01f) continue;
             anchor[i]=goal[i]; heading[i]=yaw[i]; locked[i]=true;
-            const auto c=feet[i];
+            const auto c=tread[i].current;
             normal[i]=rotate({c.x,c.y,c.z});
             if (swing==i) swing=-1;
         }
