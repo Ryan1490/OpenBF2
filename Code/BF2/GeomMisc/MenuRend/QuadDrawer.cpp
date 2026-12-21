@@ -17,6 +17,8 @@
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/ShaderParameter.h"
 #include "../../RendDX9/QueueProfiler.h"
+#include "HudScreenFit.h"                     // [CHOSEN, not recovered] docs/widescreen-hud.md
+#include "../../../RendDX9Abi/D3dx9Sdk.h"
 #include "../Debug.h"                         // renddx9abi::Debug, PE 0x10074300 / 0x10074690
 #include "../../RendMisc/IRenderView.h"
 #if !defined(_MSC_VER)
@@ -30,6 +32,7 @@
 namespace dice {
 namespace hfe {
 namespace dx9rend {
+extern void* g_rendererBase;                        // RendDX9Init.cpp
 extern void* g_shaderManager;                       // dword_1023B97C
 void* shaderManagerGetEffect(void*, const char*);   // sub_10022EF0
 void  effectBeginTechniqueStates(void*, const std::string&);
@@ -57,6 +60,7 @@ bool  effectSetTechniqueByName(void* effect, const std::string& name);
 unsigned int effectBegin(void* effect);              // sub_1001D780
 void  effectBeginPass(void* effect, unsigned int index);   // sub_1001DBB0
 void  effectEnd(void* effect);                       // sub_1001D7E0
+void* effectD3dxHandle(void* effect);                // Effect.cpp - the wrapper's +0x08 ID3DXEffect*
 }
 namespace geom {
 
@@ -477,8 +481,11 @@ void QuadDrawer::handleECCoreEvent(int category, unsigned int id, unsigned char*
 
 // +14/+1C (1008AED0/1008AF10): the lookup belongs to the member Effect's
 // technique map, not ShaderManager's effect cache. No null-effect guard exists.
+namespace { void readScreen(void* effect); }    // [CHOSEN, not recovered] below, with submit
+
 void QuadDrawer::beginFrame()
 {
+    readScreen(m_effect);                       // [CHOSEN, not recovered] docs/widescreen-hud.md
     ::dice::hfe::dx9rend::effectBeginTechniqueStates(m_effect, std::string("Menu"));
     m_basePos = 0;
 }
@@ -560,12 +567,78 @@ void QuadDrawer::cacheState(MemeTexture* tex, QuadDrawRequest* req)
 }
 
 
+namespace {
+
+// [CHOSEN, not recovered] docs/widescreen-hud.md. The factor of the mod's menu shader, read from the effect in use, which a
+// level load may replace; 0 when the shader has none.
+struct ShaderFactor
+{
+    ID3DXEffect*   effect;
+    D3DXHANDLE     handle;
+    float          made;
+    screenfit::Fit fit;
+};
+ShaderFactor g_factor = { 0, 0, 0.0f, screenfit::Fit() };
+
+void readScreen(void* effect)
+{
+    ID3DXEffect* const raw = effect ? static_cast<ID3DXEffect*>(dx9rend::effectD3dxHandle(effect)) : 0;
+    if (raw != g_factor.effect)
+    {
+        g_factor.effect = raw;
+        g_factor.handle = raw ? raw->GetParameterByName(0, "fAspectComp") : 0;
+        g_factor.made = 0.0f;
+        if (g_factor.handle)
+            raw->GetFloat(g_factor.handle, &g_factor.made);
+    }
+    D3DVIEWPORT9 screen;
+    IDirect3DDevice9* const device = static_cast<dx9rend::RendDX9Base*>(dx9rend::g_rendererBase)->device;
+    float shape = 0.0f;
+    if (screenfit::wanted() && device && SUCCEEDED(device->GetViewport(&screen)) && screen.Height > 0)
+        shape = static_cast<float>(screen.Width) / static_cast<float>(screen.Height);
+    g_factor.fit.set(g_factor.made, shape);
+}
+
+void fitToScreen(QuadDrawRequest& request, float (&clip)[4])
+{
+    const screenfit::Fit& fit = g_factor.fit;
+    if (g_factor.made <= 0.0f || fit.idle() || request.corner[0].a == screenfit::kMarker)
+        return;
+    float low = request.corner[0].x, high = low;
+    for (int c = 1; c < 4; ++c)
+    {
+        low = request.corner[c].x < low ? request.corner[c].x : low;
+        high = request.corner[c].x > high ? request.corner[c].x : high;
+    }
+    for (int c = 0; c < 4; ++c)
+        request.corner[c].x = fit.place(request.corner[c].x, low, high);
+    if (!request.clipRect)
+        return;
+    const float left = fit.place(request.clipRect[0], low, high);
+    clip[0] = left;
+    clip[1] = request.clipRect[1];
+    clip[2] = fit.place(request.clipRect[0] + request.clipRect[2], low, high) - left;
+    clip[3] = request.clipRect[3];
+    request.clipRect = clip;
+}
+
+} // anonymous namespace
+
 // Submits a quad, subtracting half a pixel from the request's corner coordinates in place.
 // Flushes on state changes or capacity limits unless capturing, then clips and triangulates the geometry.
 
 void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
                         float u0, float v0, float u1, float v1)
 {
+    float fittedClip[4];
+    float* const askedClip = req->clipRect;
+    fitToScreen(*req, fittedClip);                          // [CHOSEN, not recovered]
+    struct ClipBack                                         // the request is the caller's
+    {
+        QuadDrawRequest* request;
+        float* clip;
+        ~ClipBack() { request->clipRect = clip; }
+    } const clipBack = { req, askedClip };
     for (int c = 0; c < 4; ++c)
     {
         req->corner[c].x -= 0.5f;
@@ -896,6 +969,8 @@ void QuadDrawer::uploadStateParams()
     paramSetValue(m_params[1], kIdentity, 0);                           // matVIEW
     float* const projMatrix = view->getProjectionMatrixPtr()->m;
     paramSetValue(m_params[2], projMatrix, 0);                          // matPROJ
+    if (g_factor.handle)                                                // [CHOSEN, not recovered] docs/widescreen-hud.md
+        g_factor.effect->SetFloat(g_factor.handle, screenfit::wanted() ? g_factor.fit.factor() : g_factor.made);
 }
 
 

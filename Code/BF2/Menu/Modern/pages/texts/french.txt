@@ -1,14 +1,13 @@
-# Textes de la page de réglages graphiques, en UTF-8. Une ligne par texte : « nom | texte ».
+# Textes de la page des réglages, en UTF-8. Une ligne par texte : « nom | texte ».
 # Pour un réglage : « nom | libellé | explication ». Une valeur : « nom=valeur | texte ». Une unité : « nom.unit | # m »,
 # où # est la valeur et %% la même en pour cent. Un texte absent est pris dans english.txt.
 
-ui.title | RÉGLAGES GRAPHIQUES
-ui.hint | Flèches ou souris. Chaque changement se voit tout de suite, sauf mention contraire.
-ui.back | TOUT PAR DÉFAUT
-ui.close | FERMER (#)
-ui.corner | GRAPHISMES
+ui.title | Options
+ui.back | Tout par défaut
+ui.close | Fermer (#)
+ui.corner | RÉGLAGES
 ui.rate | # i/s
-ui.memoryUsed | Carte graphique : # Mo
+ui.memoryUsed | Mémoire graphique : # Mo
 ui.cpu | Processeur
 ui.gpu | Carte graphique
 ui.memory | Mémoire graphique
@@ -16,20 +15,20 @@ ui.decimal | ,
 ui.atOnce | Agit tout de suite.
 ui.nextLevel | Agit au prochain chargement de carte.
 ui.atMenu | Agit au retour au menu principal.
-ui.waits | EN ATTENTE
+ui.waits | en attente
 ui.lightened | Allégé en ce moment, à cause de la taille de la carte ou de la cadence visée.
-ui.pressKey | Appuyez sur une touche…
-ui.question | Gardez-vous cette résolution ?
-ui.keep | GARDER (# s)
-ui.revert | REVENIR À L'ANCIENNE
+ui.pressKey | Appuyez…
+ui.question | Garder cet affichage ?
+ui.keep | Garder (# s)
+ui.revert | Revenir à l'ancien
 
-preset.Automatic | AUTO (#)
-preset.Origin | ORIGINE
-preset.Low | BAS
-preset.Medium | MOYEN
-preset.High | ÉLEVÉ
-preset.Ultra | ULTRA
-preset.Custom | PERSONNALISÉ
+preset.Automatic | Auto (#)
+preset.Origin | Origine
+preset.Low | Bas
+preset.Medium | Moyen
+preset.High | Élevé
+preset.Ultra | Ultra
+preset.Custom | Personnalisé
 
 group.shadows | OMBRES DU SOLEIL
 group.image | IMAGE
@@ -103,6 +102,13 @@ video.effects=1 | Bas
 video.effects=2 | Moyen
 video.effects=3 | Élevé
 
+screen.mode | Affichage | Plein écran fenêtré : une fenêtre sans bord, à la taille de l'écran. Alt+Tab est immédiat. Plein écran : la carte graphique affiche le jeu seul, avec la résolution choisie. Sans confirmation au bout de 15 secondes, l'ancien mode revient.
+screen.mode=window | Fenêtre
+screen.mode=borderless | Plein écran fenêtré
+screen.mode=fullscreen | Plein écran
+screen.format | Format | Formats proposés dans la liste des résolutions.
+screen.format=native | Celui de l'écran
+screen.format=all | Tous
 video.resolution | Résolution | Sans confirmation au bout de 15 secondes, l'ancienne revient.
 video.antialiasing | Anticrénelage | Adoucit les bords en escalier. Le fondu entre modèles et les grillages lissés en ont besoin.
 video.antialiasing=Off | Non
@@ -110,6 +116,9 @@ video.antialiasing=2Samples | 2×
 video.antialiasing=4Samples | 4×
 video.antialiasing=8Samples | 8×
 video.antialiasing=16Samples | 16×
+screen.fitHud | Interface au format de l'écran | Pour un mod dont l'interface en jeu est faite pour un seul format, comme AIX en 21:9 : elle garde ses proportions et reste aux bords en 16:9, 16:10 ou 32:9.
+screen.fitHud=0 | Non
+screen.fitHud=1 | Oui
 screen.wantedRate | Cadence visée | Sous cette cadence, le jeu réduit de lui-même la portée des ombres, leur mise à jour au loin et la distance des modèles détaillés, puis les remonte. Jamais la distance de vue ni l'herbe.
 screen.wantedRate=0 | Aucune
 screen.wantedRate.unit | # i/s
@@ -125,3 +134,167 @@ page.language | Langue de cette page | Celle du jeu, ou l'une des deux.
 page.language=game | Celle du jeu
 page.language=english | English
 page.language=french | Français
+
+ui.nextStart | Agit au prochain démarrage du jeu.
+ui.firstKey | PRINCIPALE
+ui.secondKey | SECONDAIRE
+ui.bindHelp | Cliquez sur une case, puis appuyez sur la touche ou le bouton voulu. Échap : ne rien changer. Suppr : vider la case.
+tab.graphics | Graphismes
+tab.sound | Son
+tab.controls | Commandes
+map.InfantryPlayerInputControlMap | À pied
+map.LandPlayerInputControlMap | Véhicules
+map.AirPlayerInputControlMap | Avions
+map.HelicopterPlayerInputControlMap | Hélicoptères
+map.SeaPlayerInputControlMap | Bateaux
+notice.taken | Cette touche servait à : #. Cette action n'a plus de touche ici.
+notice.sound | Le périphérique de son refuse ce choix. L'ancien est gardé.
+group.volume | VOLUMES
+group.device | MATÉRIEL
+group.voip | DISCUSSION VOCALE
+group.mouse | SOURIS
+group.movement | DÉPLACEMENT
+group.weapon | ARMES
+group.talk | COMMUNICATION
+group.game | JEU ET CARTES
+group.seats | PLACES
+group.camera | CAMÉRAS
+
+sound.effects | Effets | Tirs, explosions, véhicules, pas et ambiance.
+sound.music | Musique | Celle des menus et des chargements.
+sound.voices | Voix du jeu | Annonces du commandant et messages radio.
+sound.englishVoices | Voix en anglais seulement | Chaque armée parle anglais au lieu de sa propre langue.
+sound.provider | Moteur audio | Matériel : OpenAL place chaque son dans l'espace. Logiciel : ancien mélange, plus simple. Creative : cartes X-Fi seulement.
+sound.quality | Qualité | Nombre de sons joués en même temps et finesse des échantillons.
+sound.eax | Effets EAX | Écho et réverbération selon le lieu.
+sound.voip | Discussion vocale | Parler avec son escouade au micro.
+sound.voipPush | Parler en tenant une touche | Non : le micro s'ouvre dès que la voix dépasse le seuil.
+sound.voipBoost | Amplifier le micro | Pour un micro trop faible.
+sound.voipReceive | Volume reçu | Volume des autres joueurs.
+sound.voipSend | Volume du micro | Volume auquel les autres vous entendent.
+sound.voipThreshold | Seuil du micro | En dessous, rien n'est envoyé. Sert quand aucune touche n'est à tenir.
+controls.mouse | Sensibilité de la souris | Pour ce qui est choisi en haut : à pied, ou un type de véhicule.
+controls.yaw | Facteur horizontal | Multiplie la sensibilité de gauche à droite.
+controls.pitch | Facteur vertical | Multiplie la sensibilité de haut en bas.
+controls.invert | Souris inversée | Pousser la souris fait regarder vers le bas.
+
+sound.effects.unit | %%
+sound.music.unit | %%
+sound.voices.unit | %%
+sound.voipReceive.unit | %%
+sound.voipSend.unit | %%
+sound.voipThreshold.unit | %%
+controls.mouse.unit | #
+controls.yaw.unit | #
+controls.pitch.unit | #
+sound.provider=software | Logiciel
+sound.provider=hardware | Matériel
+sound.provider=creative | Creative X-Fi
+sound.quality=Low | Basse
+sound.quality=Medium | Moyenne
+sound.quality=High | Haute
+sound.quality=UltraHigh | Très haute
+action.forward | Avancer
+action.backward | Reculer
+action.strafeLeft | Pas à gauche
+action.strafeRight | Pas à droite
+action.jump | Sauter
+action.crouch | S'accroupir
+action.prone | Se coucher
+action.sprint | Courir
+action.use | Monter, descendre, utiliser
+action.parachute | Parachute
+action.fire | Tirer
+action.altFire | Tir secondaire, viser
+action.reload | Recharger
+action.nextWeapon | Arme suivante
+action.pickKit | Ramasser un kit
+action.weapon1 | Arme 1
+action.weapon2 | Arme 2
+action.weapon3 | Arme 3
+action.weapon4 | Arme 4
+action.weapon5 | Arme 5
+action.weapon6 | Arme 6
+action.weapon7 | Arme 7
+action.weapon8 | Arme 8
+action.weapon9 | Arme 9
+action.sayAll | Écrire à tous
+action.sayTeam | Écrire à l'équipe
+action.saySquad | Écrire à l'escouade
+action.radio | Menu radio
+action.radio2 | Menu radio secondaire
+action.pushToTalk | Parler
+action.leaderChannel | Canal des chefs
+action.squadScreen | Écran d'escouade
+action.createSquad | Créer une escouade
+action.map | Carte
+action.mapSize | Zoom de la petite carte
+action.map3d | Repères en 3D
+action.scores | Scores
+action.yes | Voter oui
+action.no | Voter non
+action.nextCamera | Caméra suivante
+action.screenshot | Capture d'écran
+action.pause | Pause
+action.seat1 | Place 1
+action.seat2 | Place 2
+action.seat3 | Place 3
+action.seat4 | Place 4
+action.seat5 | Place 5
+action.seat6 | Place 6
+action.seat7 | Place 7
+action.seat8 | Place 8
+action.faster | Accélérer
+action.slower | Freiner, reculer
+action.left | Gauche
+action.right | Droite
+action.boost | Turbo
+action.smoke | Fumigènes
+action.pitchDown | Piquer
+action.pitchUp | Cabrer
+action.rollLeft | Roulis à gauche
+action.rollRight | Roulis à droite
+action.afterburner | Postcombustion
+action.flares | Leurres
+action.mouseLook | Regarder à la souris
+action.openRamp | Ouvrir la rampe
+action.closeRamp | Fermer la rampe
+action.camera1 | Vue de l'intérieur
+action.camera2 | Vue de derrière
+action.camera3 | Vue de devant
+action.camera4 | Vue de passage
+mouse.button.0 | Clic gauche
+mouse.button.1 | Clic droit
+mouse.button.2 | Clic molette
+mouse.button.3 | Souris 4
+mouse.button.4 | Souris 5
+mouse.button.5 | Souris 6
+mouse.button.6 | Souris 7
+mouse.button.7 | Souris 8
+mouse.axis.0 | Souris ↔
+mouse.axis.1 | Souris ↕
+mouse.axis.2 | Molette
+stick.button.0 | Manette 1
+stick.button.1 | Manette 2
+stick.button.2 | Manette 3
+stick.button.3 | Manette 4
+stick.button.4 | Manette 5
+stick.button.5 | Manette 6
+stick.button.6 | Manette 7
+stick.button.7 | Manette 8
+stick.button.8 | Manette 9
+stick.button.9 | Manette 10
+stick.button.10 | Manette 11
+stick.button.11 | Manette 12
+stick.button.12 | Manette 13
+stick.button.13 | Manette 14
+stick.button.14 | Manette 15
+stick.button.15 | Manette 16
+stick.axis.0 | Axe 1
+stick.axis.1 | Axe 2
+stick.axis.2 | Axe 3
+stick.axis.3 | Axe 4
+stick.axis.4 | Axe 5
+stick.axis.5 | Axe 6
+stick.axis.6 | Axe 7
+stick.axis.7 | Axe 8

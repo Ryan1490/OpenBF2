@@ -18,8 +18,12 @@ namespace graphics {
 
 // ---- what the engine reports ----
 
+// What the player chose for the next start, before there is a window: "window", "borderless", "fullscreen" or nothing.
+std::string screenModeAtStart();
+
 void started();                             // the renderer runs and the Default profile's video settings are read
 void profileLoaded(const std::string& directory);   // below the profiles' folder, "0001"
+bool profileChosen();                       // false on the login page, where only Default is in use
 void writeNow();                            // what is still to be written; else a second after the last change
 void stopping();
 
@@ -49,7 +53,7 @@ void   forgetAll();                         // back to Automatic and the mod's v
 Preset preset();                            // Custom as soon as a value differs from the chosen one
 Preset automaticPreset();                   // what Automatic stands for on this machine
 
-// A new resolution goes back by itself unless it is confirmed.
+// A new resolution or screen mode goes back by itself unless it is confirmed.
 bool  confirming(float& secondsLeft);
 void  confirm(bool keep);
 

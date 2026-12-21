@@ -14,7 +14,7 @@ contribution workflow and validation requirements.
 | Recovery prerequisites, contribution rules and validation | [Development guide](development.md) |
 | Function inventories and client review coverage | [Reconstruction progress](progress.md) |
 | Fixes of incorrect retail behavior, and the rule for adding one | [Retail fixes](retail-fixes.md) |
-| Graphics settings: the list, the presets, the player's file and the page | [Graphics settings](graphics-settings.md) |
+| Graphics settings: the list, the presets, the player's file, and the options page with sound and controls | [Graphics settings](graphics-settings.md) |
 | The pointer of the spawn screen and maps, moved once per frame | [HUD pointer](hud-pointer.md) |
 | Texture levels, soft fences and leaves, fades between levels of detail | [Steady image](steady-image.md) |
 | The shaders the engine brings, and what they share with a mod's | [Engine shaders](engine-shaders.md) |

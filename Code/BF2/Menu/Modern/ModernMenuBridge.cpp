@@ -4,6 +4,7 @@
 #if !DEDICATED && defined(_WIN32) && !(defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR)
 
 #include "ModernMenuBridge.h"
+#include "ModernMenuPlayer.h"
 #include "ModernMenuUi.h"
 
 #include "../BF2HudManager.h"
@@ -22,6 +23,7 @@
 #include "../../RendMisc/OverlayFrame.h"
 
 #include <cctype>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -120,7 +122,7 @@ public:
     bool inMainMenu() const
     {
         return menuLogic && menuLogic->getClassId() == CID_MainMenuLogic && (!game || m_worldSeen)
-            && !graphics::levelLoading();
+            && !graphics::levelLoading() && graphics::profileChosen();
     }
 
     void draw(const OverlayFrame& frame)
@@ -142,6 +144,7 @@ public:
         {
             releaseMouse();
             pointer(true);
+            player::frame();
         }
         m_width = frame.width;
         m_height = frame.height;
@@ -180,13 +183,15 @@ public:
         case WM_LBUTTONDOWN:
         case WM_LBUTTONDBLCLK:
         case WM_LBUTTONUP:
+            if (shown && player::capturing())
+                return true;
             if (!shown && !(m_cornerShown && m_ui && m_ui->pointerOnPage()))
                 return false;
             if (m_ui)
                 m_ui->mouseButton(message != WM_LBUTTONUP);
             return true;
         case WM_MOUSEWHEEL:
-            if (shown && m_ui)
+            if (shown && m_ui && !player::capturing())
                 m_ui->mouseWheel(static_cast<float>(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA);
             return shown;
         case WM_ACTIVATEAPP:
@@ -227,21 +232,31 @@ public:
         return wanted.find_first_not_of("abcdefghijklmnopqrstuvwxyz") == std::string::npos ? wanted : "english";
     }
 
-    std::vector<modernmenu::SettingRow> settings() override
+    std::vector<modernmenu::SettingRow> settings(const std::string& tab) override
     {
         std::vector<modernmenu::SettingRow> rows;
+        if (tab == "sound")
+            return player::sound();
+        const bool controls = tab == "controls";
+        if (controls)
+            rows = player::controls();
         for (int i = 0; i < graphics::settingCount(); ++i)
         {
             const graphics::Setting& one = graphics::setting(i);
-            if (!graphics::available(i))
+            const std::string group = one.group;
+            if (!graphics::available(i) || controls != (group == "pointer" || group == "page"))
                 continue;
             modernmenu::SettingRow row;
             row.name = one.name;
-            row.group = one.group;
+            row.group = group;
             row.value = graphics::value(i);
             const std::vector<std::string> places = graphics::offered(i);
             row.places = static_cast<int>(places.size());
             row.place = nearest(places, row.value);
+            row.fraction = row.places > 1 ? static_cast<float>(row.place) / (row.places - 1) : 0.0f;
+            row.kind = places.empty() ? modernmenu::Kind::Button
+                     : isSwitch(one.name, places) ? modernmenu::Kind::Switch
+                     : isSlider(one.name) ? modernmenu::Kind::Slider : modernmenu::Kind::Choice;
             row.when = one.when == graphics::AtOnce ? modernmenu::AtOnce
                      : one.when == graphics::NextLevel ? modernmenu::NextLevel : modernmenu::AtMenu;
             row.cpu = one.cpu;
@@ -254,11 +269,46 @@ public:
         return rows;
     }
 
+    static bool isSwitch(const std::string& name, const std::vector<std::string>& places)
+    {
+        return places.size() == 2 && places[0] == "0" && places[1] == "1" && name != "shadows.level";
+    }
+
+    // Distances and speeds; the others have a name for each of their few values.
+    static bool isSlider(const std::string& name)
+    {
+        for (const char* one : { "shadows.farRange", "shadows.farInterval", "shadows.nearRange", "shadows.soldierRange",
+                                 "image.detailDistance", "video.viewDistance", "pointer.speed" })
+            if (name == one)
+                return true;
+        return false;
+    }
+
+    void slide(const std::string& name, float fraction, bool done) override
+    {
+        const int index = graphics::settingNamed(name);
+        if (index < 0)
+            return player::slide(name, fraction, done);
+        const std::vector<std::string> places = graphics::offered(index);
+        const int last = static_cast<int>(places.size()) - 1;
+        const int place = (std::min)(last, (std::max)(0, static_cast<int>(fraction * last + 0.5f)));
+        if (last > 0 && place != nearest(places, graphics::value(index)))
+            graphics::choose(index, places[place]);
+    }
+
+    std::vector<std::string> maps() override { return player::maps(); }
+    std::string map() override { return player::map(); }
+    void chooseMap(const std::string& name) override { player::chooseMap(name); }
+    std::vector<modernmenu::BindingRow> bindings() override { return player::bindings(); }
+    void bind(const std::string& name, bool second) override { player::bind(name, second); }
+    void clear(const std::string& name, bool second) override { player::clear(name, second); }
+    std::string notice(std::string& about) override { return player::notice(about); }
+
     void step(const std::string& name, int direction) override
     {
         const int index = graphics::settingNamed(name);
         if (index < 0)
-            return;
+            return player::step(name, direction);
         const std::vector<std::string> places = graphics::offered(index);
         if (places.empty())
             return;
@@ -281,7 +331,13 @@ public:
     std::string preset() override { return graphics::presetName(graphics::preset()); }
     std::string automaticPreset() override { return graphics::presetName(graphics::automaticPreset()); }
     void choosePreset(const std::string& name) override { graphics::choosePreset(graphics::presetNamed(name)); }
-    void forgetAll() override { graphics::forgetAll(); }
+    void forgetAll(const std::string& tab) override
+    {
+        if (tab == "graphics")
+            graphics::forgetAll();
+        else
+            player::reset(tab);
+    }
 
     modernmenu::Status status() override
     {
@@ -311,6 +367,7 @@ public:
         }
         shown = true;
         m_waitsForKey = false;
+        player::begin();
         releaseMouse();
     }
 
@@ -328,6 +385,7 @@ public:
             static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFMouse)->activate();
         m_mouseReleased = false;
         graphics::writeNow();
+        player::end();
     }
 
 private:
@@ -339,7 +397,7 @@ private:
         static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFMouse)->deActivate();
         m_mouseReleased = true;
         RECT area;
-        if (!m_window || !GetClientRect(m_window, &area))
+        if (!m_window || GetForegroundWindow() != m_window || !GetClientRect(m_window, &area))
             return;
         POINT middle = { area.right / 4, area.bottom / 3 };
         ClientToScreen(m_window, &middle);
@@ -382,6 +440,11 @@ private:
     {
         if (!started || !graphics::active())
             return false;
+        if (shown && player::capturing())           // DirectInput answers (player::frame)
+        {
+            hold(key);
+            return true;
+        }
         if (shown && m_waitsForKey)
         {
             if (repeated)
@@ -424,7 +487,12 @@ private:
         case VK_RIGHT:  m_ui ? m_ui->key(modernmenu::Key::Right) : void(); break;
         case VK_PRIOR:  m_ui ? m_ui->key(modernmenu::Key::PageUp) : void(); break;
         case VK_NEXT:   m_ui ? m_ui->key(modernmenu::Key::PageDown) : void(); break;
-        case VK_RETURN: m_ui ? m_ui->key(modernmenu::Key::Accept) : void(); break;
+        case VK_RETURN: m_ui && !repeated ? m_ui->key(modernmenu::Key::Accept) : void(); break;
+        case VK_DELETE: m_ui && !repeated ? m_ui->key(modernmenu::Key::Clear) : void(); break;
+        case VK_TAB:
+            if (m_ui)
+                m_ui->key(GetKeyState(VK_SHIFT) & 0x8000 ? modernmenu::Key::PreviousTab : modernmenu::Key::NextTab);
+            break;
         default: break;
         }
         return true;

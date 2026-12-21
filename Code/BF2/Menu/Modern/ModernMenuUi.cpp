@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <list>
 #include <map>
 #include <memory>
 
@@ -104,14 +105,17 @@ unsigned long long newestWriteTime(const std::vector<std::string>& folders)
 struct ShownRow
 {
     Rml::String name, heading, label, value, help, when;
-    int  fill = 0;                          // of the bar under the value, in percent
+    Rml::String kind;                       // "choice", "switch", "slider", "button" or "keys"
+    Rml::String first, second;              // the two keys of an action
+    int  fill = 0;                          // of the bar under the value or of the slider, in percent
     int  cpu = 0, gpu = 0, memory = 0;
-    bool first = false, last = false;       // nothing further to the left or the right
-    bool list = true;                       // stepped through; otherwise the value is a button
+    bool atStart = false, atEnd = false;    // nothing further to the left or the right
+    bool on = false;
     bool waits = false, lightened = false;
+    int  waitsFor = 0;                      // 1 or 2: the key that is waited for
 };
 
-struct ShownPreset
+struct ShownName
 {
     Rml::String name, label;
     bool chosen = false;
@@ -119,20 +123,33 @@ struct ShownPreset
 
 struct Shown
 {
-    std::vector<ShownRow>    rows;
-    std::vector<ShownPreset> presets;
-    ShownRow                 selected;
-    Rml::String              title, hint, custom, rate, memory, back, close, corner, question, keep, revert;
-    Rml::String              costCpu, costGpu, costMemory, lightened, waits;
-    bool                     confirming = false;
+    std::vector<ShownRow>  rows;
+    std::vector<ShownName> tabs, chips;
+    ShownRow               selected;
+    Rml::String            title, rate, memory, back, close, corner, question, keep, revert, notice;
+    Rml::String            costCpu, costGpu, costMemory, lightened, waits, firstKey, secondKey;
+    bool                   confirming = false, costs = false;
 };
 
 bool same(const ShownRow& a, const ShownRow& b)
 {
     return a.name == b.name && a.heading == b.heading && a.label == b.label && a.value == b.value && a.help == b.help
-        && a.when == b.when && a.fill == b.fill && a.first == b.first && a.last == b.last && a.list == b.list
-        && a.waits == b.waits && a.lightened == b.lightened && a.cpu == b.cpu && a.gpu == b.gpu && a.memory == b.memory;
+        && a.when == b.when && a.kind == b.kind && a.first == b.first && a.second == b.second && a.fill == b.fill
+        && a.atStart == b.atStart && a.atEnd == b.atEnd && a.on == b.on && a.waits == b.waits && a.lightened == b.lightened
+        && a.waitsFor == b.waitsFor && a.cpu == b.cpu && a.gpu == b.gpu && a.memory == b.memory;
 }
+
+bool same(const ShownName& a, const ShownName& b) { return a.name == b.name && a.label == b.label && a.chosen == b.chosen; }
+
+template <class T> bool same(const std::vector<T>& a, const std::vector<T>& b)
+{
+    bool all = a.size() == b.size();
+    for (size_t i = 0; all && i < a.size(); ++i)
+        all = same(a[i], b[i]);
+    return all;
+}
+
+const char* const kTabs[] = { "graphics", "sound", "controls" };
 
 class UiImpl : public Ui
 {
@@ -201,7 +218,13 @@ public:
         return true;
     }
 
-    void mouseMove(int x, int y) override { m_context->ProcessMouseMove(x, y, 0); }
+    void mouseMove(int x, int y) override
+    {
+        m_byMouse = m_byMouse || x != m_mouseX || y != m_mouseY;
+        m_mouseX = x;
+        m_mouseY = y;
+        m_context->ProcessMouseMove(x, y, 0);
+    }
     void mouseButton(bool down) override
     {
         if (down)
@@ -214,6 +237,17 @@ public:
 
     void key(Key key) override
     {
+        m_byMouse = false;
+        if (key == Key::NextTab || key == Key::PreviousTab)
+        {
+            const int count = static_cast<int>(sizeof(kTabs) / sizeof(kTabs[0]));
+            int place = 0;
+            while (place < count - 1 && m_tab != kTabs[place])
+                ++place;
+            return chooseTab(kTabs[(place + (key == Key::NextTab ? 1 : count - 1)) % count]);
+        }
+        if (key == Key::Accept && m_shown.confirming)
+            return m_backend.confirm(true);
         if (m_shown.rows.empty())
             return;
         int place = 0;
@@ -221,21 +255,35 @@ public:
             if (m_shown.rows[i].name == m_selected)
                 place = static_cast<int>(i);
         const int last = static_cast<int>(m_shown.rows.size()) - 1;
+        const std::string name = m_shown.rows[place].name;
+        const bool keys = m_shown.rows[place].kind == "keys";
         switch (key)
         {
         case Key::Up:       select(m_shown.rows[std::max(0, place - 1)].name, true); break;
         case Key::Down:     select(m_shown.rows[std::min(last, place + 1)].name, true); break;
         case Key::PageUp:   select(m_shown.rows[std::max(0, place - 8)].name, true); break;
         case Key::PageDown: select(m_shown.rows[std::min(last, place + 8)].name, true); break;
-        case Key::Left:     step(m_shown.rows[place].name, -1); break;
-        case Key::Right:    step(m_shown.rows[place].name, 1); break;
-        case Key::Accept:
-            if (m_shown.confirming)
-                m_backend.confirm(true);
+        case Key::Left:
+        case Key::Right:
+            if (keys)
+                put(m_second, key == Key::Right, "aimsSecond");
             else
-                step(m_shown.rows[place].name, 0);
+                step(name, key == Key::Left ? -1 : 1);
+            break;
+        case Key::Accept:
+            if (keys)
+                m_backend.bind(name, m_second);
+            else
+                step(name, 0);
+            break;
+        case Key::Clear:
+            if (keys)
+                m_backend.clear(name, m_second);
+            break;
+        default:
             break;
         }
+        m_nextRefresh = 0;
     }
 
 private:
@@ -249,8 +297,6 @@ private:
         if (m_language != "english")
             readTexts("texts/" + m_language + ".txt");
         m_shown.title = text("ui.title");
-        m_shown.hint = text("ui.hint");
-        m_shown.custom = text("preset.Custom");
         m_shown.back = text("ui.back");
         m_shown.corner = text("ui.corner");
         m_shown.question = text("ui.question");
@@ -260,6 +306,8 @@ private:
         m_shown.costMemory = text("ui.memory");
         m_shown.lightened = text("ui.lightened");
         m_shown.waits = text("ui.waits");
+        m_shown.firstKey = text("ui.firstKey");
+        m_shown.secondKey = text("ui.secondKey");
         m_model.DirtyAllVariables();
         m_nextRefresh = 0;
     }
@@ -308,6 +356,9 @@ private:
     {
         if (row.name == "page.key")
             return m_backend.waitsForKey() ? text("ui.pressKey") : m_backend.keyLabel();
+        int width = 0, height = 0, rate = 0;
+        if (row.name == "video.resolution" && std::sscanf(row.value.c_str(), "%dx%d@%d", &width, &height, &rate) == 3)
+            return std::to_string(width) + " \xC3\x97 " + std::to_string(height) + ", " + std::to_string(rate) + " Hz";
         const auto own = m_texts.find(row.name + "=" + row.value);
         if (own != m_texts.end())
             return own->second;
@@ -317,6 +368,11 @@ private:
         if (unit->second.find("%%") != std::string::npos)
             return replaced(unit->second, "%%", std::to_string(static_cast<int>(std::atof(row.value.c_str()) * 100.0 + 0.5)) + " %");
         return replaced(unit->second, "#", replaced(row.value, ".", text("ui.decimal")));
+    }
+
+    std::string shownKey(const std::string& key, bool waited) const
+    {
+        return waited ? text("ui.pressKey") : !key.empty() && key[0] == '@' ? text(key.substr(1)) : key;
     }
 
     // ---- the model ----
@@ -332,31 +388,39 @@ private:
             row.RegisterMember("value", &ShownRow::value);
             row.RegisterMember("help", &ShownRow::help);
             row.RegisterMember("when", &ShownRow::when);
+            row.RegisterMember("kind", &ShownRow::kind);
+            row.RegisterMember("firstKey", &ShownRow::first);
+            row.RegisterMember("secondKey", &ShownRow::second);
             row.RegisterMember("fill", &ShownRow::fill);
             row.RegisterMember("cpu", &ShownRow::cpu);
             row.RegisterMember("gpu", &ShownRow::gpu);
             row.RegisterMember("memory", &ShownRow::memory);
-            row.RegisterMember("first", &ShownRow::first);
-            row.RegisterMember("last", &ShownRow::last);
-            row.RegisterMember("list", &ShownRow::list);
+            row.RegisterMember("atStart", &ShownRow::atStart);
+            row.RegisterMember("atEnd", &ShownRow::atEnd);
+            row.RegisterMember("on", &ShownRow::on);
             row.RegisterMember("waits", &ShownRow::waits);
             row.RegisterMember("lightened", &ShownRow::lightened);
+            row.RegisterMember("waitsFor", &ShownRow::waitsFor);
         }
         model.RegisterArray<std::vector<ShownRow>>();
-        if (auto preset = model.RegisterStruct<ShownPreset>())
+        if (auto name = model.RegisterStruct<ShownName>())
         {
-            preset.RegisterMember("name", &ShownPreset::name);
-            preset.RegisterMember("label", &ShownPreset::label);
-            preset.RegisterMember("chosen", &ShownPreset::chosen);
+            name.RegisterMember("name", &ShownName::name);
+            name.RegisterMember("label", &ShownName::label);
+            name.RegisterMember("chosen", &ShownName::chosen);
         }
-        model.RegisterArray<std::vector<ShownPreset>>();
+        model.RegisterArray<std::vector<ShownName>>();
         model.Bind("rows", &m_shown.rows);
-        model.Bind("presets", &m_shown.presets);
+        model.Bind("tabs", &m_shown.tabs);
+        model.Bind("chips", &m_shown.chips);
         model.Bind("selected", &m_shown.selected);
         model.Bind("title", &m_shown.title);
-        model.Bind("hint", &m_shown.hint);
-        model.Bind("custom", &m_shown.custom);
-        model.Bind("isCustom", &m_isCustom);
+        model.Bind("tab", &m_tab);
+        model.Bind("aimsSecond", &m_second);
+        model.Bind("notice", &m_shown.notice);
+        model.Bind("costs", &m_shown.costs);
+        model.Bind("firstKey", &m_shown.firstKey);
+        model.Bind("secondKey", &m_shown.secondKey);
         model.Bind("rate", &m_shown.rate);
         model.Bind("memory", &m_shown.memory);
         model.Bind("back", &m_shown.back);
@@ -377,10 +441,34 @@ private:
                 m_nextRefresh = 0;                  // the answer in this very frame
             });
         };
-        on("select", [this](const Rml::VariantList& with) { select(word(with, 0), false); });
+        on("select", [this](const Rml::VariantList& with) {
+            if (m_byMouse)                          // not a row that the keyboard scrolled below a mouse at rest
+                select(word(with, 0), false);
+        });
         on("step", [this](const Rml::VariantList& with) { step(word(with, 0), std::atoi(word(with, 1).c_str())); });
-        on("choose", [this](const Rml::VariantList& with) { m_backend.choosePreset(word(with, 0)); });
-        on("forget", [this](const Rml::VariantList&) { m_backend.forgetAll(); });
+        on("turnTo", [this](const Rml::VariantList& with) { chooseTab(word(with, 0)); });
+        on("choose", [this](const Rml::VariantList& with) {
+            if (m_tab == "graphics")
+                m_backend.choosePreset(word(with, 0));
+            else
+                m_backend.chooseMap(word(with, 0));
+        });
+        on("bind", [this](const Rml::VariantList& with) {
+            select(word(with, 0), false);
+            put(m_second, word(with, 1) == "1", "aimsSecond");
+            m_backend.bind(word(with, 0), m_second);
+        });
+        on("forget", [this](const Rml::VariantList&) { m_backend.forgetAll(m_tab); });
+        // The rail of a slider: where the mouse stands on it. "1" when the button is up again.
+        model.BindEventCallback("slide", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& with) {
+            Rml::Element* const rail = event.GetCurrentElement();
+            const float width = rail ? rail->GetBox().GetSize().x : 0.0f;
+            if (width <= 0.0f)
+                return;
+            const float x = event.GetParameter<float>("mouse_x", 0.0f) - rail->GetAbsoluteOffset(Rml::BoxArea::Content).x;
+            m_backend.slide(word(with, 0), std::max(0.0f, std::min(1.0f, x / width)), word(with, 1) == "1");
+            m_nextRefresh = 0;
+        });
         on("confirm", [this](const Rml::VariantList& with) { m_backend.confirm(word(with, 0) == "1"); });
         on("open", [this](const Rml::VariantList&) { m_backend.open(); });
         on("shut", [this](const Rml::VariantList&) { m_backend.close(); });
@@ -390,6 +478,18 @@ private:
     static std::string word(const Rml::VariantList& with, size_t place)
     {
         return place < with.size() ? with[place].Get<Rml::String>() : std::string();
+    }
+
+    void chooseTab(const std::string& name)
+    {
+        if (name == m_tab)
+            return;
+        m_tab = name;
+        m_model.DirtyVariable("tab");
+        m_selected.clear();
+        m_nextRefresh = 0;
+        if (Rml::Element* const list = m_document ? m_document->GetElementById("list") : nullptr)
+            list->SetScrollTop(0.0f);
     }
 
     void step(const std::string& name, int direction)
@@ -425,6 +525,14 @@ private:
         m_model.DirtyVariable(name);
     }
 
+    template <class T> void putAll(std::vector<T>& where, std::vector<T>& value, const char* name)
+    {
+        if (same(where, value))
+            return;
+        where.swap(value);
+        m_model.DirtyVariable(name);
+    }
+
     // Asks the game and hands over what differs. A few times a second, and at once after the player did something.
     void refresh()
     {
@@ -437,20 +545,28 @@ private:
 
         std::vector<ShownRow> rows;
         std::string group;
-        for (const SettingRow& setting : m_backend.settings())
+        const auto heading = [&](const std::string& of) {
+            const bool first = of != group;
+            group = of;
+            return first ? text("group." + of) : std::string();
+        };
+        for (const SettingRow& setting : m_backend.settings(m_tab))
         {
             ShownRow row;
             row.name = setting.name;
-            row.heading = setting.group == group ? std::string() : text("group." + setting.group);
-            group = setting.group;
+            row.heading = heading(setting.group);
             row.label = text(setting.name);
             row.help = text(setting.name + ".help");
             row.value = shownValue(setting);
-            row.when = setting.when == NextLevel ? text("ui.nextLevel") : setting.when == AtMenu ? text("ui.atMenu") : text("ui.atOnce");
-            row.list = setting.places > 0;
-            row.first = setting.place <= 0;
-            row.last = setting.place >= setting.places - 1;
-            row.fill = setting.places > 1 ? std::max(0, setting.place) * 100 / (setting.places - 1) : 0;
+            row.when = text(setting.when == NextLevel ? "ui.nextLevel" : setting.when == AtMenu ? "ui.atMenu"
+                            : setting.when == NextStart ? "ui.nextStart" : "ui.atOnce");
+            row.kind = setting.kind == Kind::Switch ? "switch" : setting.kind == Kind::Slider ? "slider"
+                     : setting.kind == Kind::Button ? "button" : "choice";
+            row.on = setting.value != "0";
+            row.atStart = setting.place <= 0;
+            row.atEnd = setting.place >= setting.places - 1;
+            row.fill = setting.kind == Kind::Slider ? static_cast<int>(setting.fraction * 100.0f + 0.5f)
+                     : setting.places > 1 ? std::max(0, setting.place) * 100 / (setting.places - 1) : 0;
             row.cpu = setting.cpu;
             row.gpu = setting.gpu;
             row.memory = setting.memory;
@@ -458,51 +574,68 @@ private:
             row.lightened = setting.lightened;
             rows.push_back(row);
         }
-        if (m_selected.empty() && !rows.empty())
-            m_selected = rows[0].name;
-        for (const ShownRow& row : rows)
-            if (row.name == m_selected && !same(row, m_shown.selected))
+        if (m_tab == "controls")
+            for (const BindingRow& binding : m_backend.bindings())
             {
-                m_shown.selected = row;
-                m_model.DirtyVariable("selected");
+                ShownRow row;
+                row.name = binding.name;
+                row.kind = "keys";
+                row.heading = heading(binding.group);
+                row.label = text(binding.action);
+                row.help = text("ui.bindHelp");
+                row.first = shownKey(binding.first, binding.waits == 1);
+                row.second = shownKey(binding.second, binding.waits == 2);
+                row.waitsFor = binding.waits;
+                rows.push_back(row);
             }
-        bool differ = rows.size() != m_shown.rows.size();
-        for (size_t i = 0; !differ && i < rows.size(); ++i)
-            differ = !same(rows[i], m_shown.rows[i]);
-        if (differ)
+        const ShownRow* selected = nullptr;
+        for (const ShownRow& row : rows)
+            if (row.name == m_selected)
+                selected = &row;
+        if (!selected && !rows.empty())
         {
-            m_shown.rows.swap(rows);
-            m_model.DirtyVariable("rows");
+            selected = &rows[0];
+            m_selected = selected->name;
         }
+        if (selected && !same(*selected, m_shown.selected))
+        {
+            m_shown.selected = *selected;
+            m_model.DirtyVariable("selected");
+        }
+        if (selected)
+            put(m_shown.costs, selected->cpu + selected->gpu + selected->memory > 0, "costs");
+        putAll(m_shown.rows, rows, "rows");
 
-        const std::string chosen = m_backend.preset();
-        std::vector<ShownPreset> presets;
-        differ = false;
-        for (const std::string& name : m_backend.presets())
+        std::vector<ShownName> tabs, chips;
+        for (const char* name : kTabs)
+            tabs.push_back({ name, text(std::string("tab.") + name), m_tab == name });
+        putAll(m_shown.tabs, tabs, "tabs");
+        if (m_tab == "graphics")
         {
-            ShownPreset preset;
-            preset.name = name;
-            preset.label = text("preset." + name);
-            if (name == "Automatic")
-                preset.label = replaced(preset.label, "#", text("preset." + m_backend.automaticPreset()));
-            preset.chosen = name == chosen;
-            const size_t place = presets.size();
-            differ = differ || place >= m_shown.presets.size() || m_shown.presets[place].label != preset.label
-                  || m_shown.presets[place].chosen != preset.chosen;
-            presets.push_back(preset);
+            const std::string chosen = m_backend.preset();
+            for (const std::string& name : m_backend.presets())
+            {
+                const std::string label = text("preset." + name);
+                chips.push_back({ name, name == "Automatic" ? replaced(label, "#", text("preset." + m_backend.automaticPreset())) : label,
+                                  name == chosen });
+            }
+            if (chosen == "Custom")
+                chips.push_back({ chosen, text("preset.Custom"), true });
         }
-        if (differ)
-        {
-            m_shown.presets.swap(presets);
-            m_model.DirtyVariable("presets");
-        }
-        put(m_isCustom, chosen == "Custom", "isCustom");
+        else if (m_tab == "controls")
+            for (const std::string& name : m_backend.maps())
+                chips.push_back({ name, text("map." + name), name == m_backend.map() });
+        putAll(m_shown.chips, chips, "chips");
+
+        std::string about;
+        const std::string notice = m_backend.notice(about);
+        put(m_shown.notice, notice.empty() ? notice : replaced(text(notice), "#", text(about)), "notice");
 
         const Status status = m_backend.status();
         char line[96] = "";
         if (status.framesPerSecond > 0.0f)
             std::snprintf(line, sizeof(line), "%.0f", status.framesPerSecond);
-        put(m_shown.rate, replaced(text("ui.rate"), "#", line), "rate");
+        put(m_shown.rate, *line ? replaced(text("ui.rate"), "#", line) : std::string(), "rate");
         std::snprintf(line, sizeof(line), status.videoMegabytesUsed ? "%u / %u" : "- / %u",
                       status.videoMegabytesUsed ? status.videoMegabytesUsed : status.videoMegabytes, status.videoMegabytes);
         put(m_shown.memory, status.videoMegabytes ? replaced(text("ui.memoryUsed"), "#", line) : std::string(), "memory");
@@ -534,13 +667,13 @@ private:
         return m_document;
     }
 
-    // In the bar at the bottom of the original menu, which keeps its 4:3 shape on every screen.
+    // Between the name of the profile and PLAY NOW, in the bar of the original menu, which keeps its 4:3 shape on every screen.
     void placeCorner(Rml::ElementDocument* document, int width, int height)
     {
         const auto view = dice::hfe::ui::MenuViewport::fit(width, height);
         const float unit = view.height / 600.0f;
         const auto pixels = [](float value) { return Rml::Property(value, Rml::Unit::PX); };
-        document->SetProperty(Rml::PropertyId::Left, pixels(view.x + 534.0f * unit));
+        document->SetProperty(Rml::PropertyId::Left, pixels(view.x + 506.0f * unit));
         document->SetProperty(Rml::PropertyId::Top, pixels(view.y + 572.0f * unit));
         document->SetProperty(Rml::PropertyId::Width, pixels(128.0f * unit));
         document->SetProperty(Rml::PropertyId::Height, pixels(26.0f * unit));
@@ -567,36 +700,33 @@ private:
         loadTexts();
     }
 
+    // One family, "Interface": Segoe UI as Windows has it, else the free font that comes with the pages. Windows' font is
+    // read where it is, never copied.
     bool loadFonts()
     {
-        // The free ones that come with the pages, else those of Windows.
-        bool any = false;
-        for (const std::string& folder : m_folders)
-        {
-            WIN32_FIND_DATAA found;
-            const HANDLE search = FindFirstFileA((folder + "/fonts/*.ttf").c_str(), &found);
-            if (search == INVALID_HANDLE_VALUE)
-                continue;
-            do
-                any |= Rml::LoadFontFace(std::string("page:/fonts/") + found.cFileName, true);
-            while (FindNextFileA(search, &found));
-            FindClose(search);
-        }
-        if (any)
-            return true;
         char windows[MAX_PATH] = "";
         GetWindowsDirectoryA(windows, MAX_PATH);
+        const std::string system = std::string(windows) + "/Fonts/";
+        if (loadFont(system + "segoeui.ttf", Rml::Style::FontWeight::Normal)
+            && loadFont(system + "seguisb.ttf", Rml::Style::FontWeight::Bold))
+            return true;
+        return loadFont(m_files.find("fonts/RobotoCondensed-Regular.ttf"), Rml::Style::FontWeight::Normal)
+            && loadFont(m_files.find("fonts/RobotoCondensed-SemiBold.ttf"), Rml::Style::FontWeight::Bold);
+    }
+
+    bool loadFont(const std::string& path, Rml::Style::FontWeight weight)
+    {
         FILE* file = nullptr;
-        if (fopen_s(&file, (std::string(windows) + "/Fonts/segoeui.ttf").c_str(), "rb") != 0
-            && fopen_s(&file, (std::string(windows) + "/Fonts/arial.ttf").c_str(), "rb") != 0)
+        if (path.empty() || fopen_s(&file, path.c_str(), "rb") != 0)
             return false;
+        m_fonts.emplace_back();
+        std::vector<char>& font = m_fonts.back();
         char piece[65536];
         for (size_t got; (got = std::fread(piece, 1, sizeof(piece), file)) != 0;)
-            m_font.insert(m_font.end(), piece, piece + got);
+            font.insert(font.end(), piece, piece + got);
         std::fclose(file);
-        m_backend.log("no font beside the pages: one of Windows is used");
-        return Rml::LoadFontFace(Rml::Span<const Rml::byte>(reinterpret_cast<const Rml::byte*>(m_font.data()), m_font.size()),
-                                 "Roboto Condensed", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Auto, true);
+        return Rml::LoadFontFace(Rml::Span<const Rml::byte>(reinterpret_cast<const Rml::byte*>(font.data()), font.size()),
+                                 "Interface", Rml::Style::FontStyle::Normal, weight, true);
     }
 
     Backend&                           m_backend;
@@ -604,7 +734,7 @@ private:
     PageFiles                          m_files;
     SystemInterface                    m_system;
     RendererD3D9                       m_renderer;
-    std::vector<char>                  m_font;                  // RmlUi reads it until it stops
+    std::list<std::vector<char>>       m_fonts;                 // RmlUi reads them until it stops
     bool                               m_started = false;
     Rml::Context*                      m_context = nullptr;
     Rml::ElementDocument*              m_document = nullptr;
@@ -612,8 +742,11 @@ private:
     bool                               m_missing = false;
     Rml::DataModelHandle               m_model;
     Shown                              m_shown;
-    bool                               m_isCustom = false;
+    Rml::String                        m_tab = kTabs[0];
+    bool                               m_second = false;        // which of an action's two keys the keyboard aims at
     std::string                        m_selected, m_language;
+    bool                               m_byMouse = false;
+    int                                m_mouseX = -1, m_mouseY = -1;
     std::map<std::string, std::string> m_texts;
     ULONGLONG                          m_nextRefresh = 0, m_lastLook = 0;
     unsigned long long                 m_written = 0;

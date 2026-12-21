@@ -13,18 +13,32 @@
 
 namespace modernmenu {
 
-enum When { AtOnce, NextLevel, AtMenu };
+enum When { AtOnce, NextLevel, AtMenu, NextStart };
+
+enum class Kind { Choice, Switch, Slider, Button };     // a Switch has the values 0 and 1
 
 struct SettingRow
 {
     std::string name;                       // "shadows.size", also the name of its texts
     std::string group;
     std::string value;
-    int         place = 0, places = 0;      // where the value stands among those offered; places 0: no list
+    Kind        kind = Kind::Choice;
+    int         place = 0, places = 0;      // where the value stands among those offered
+    float       fraction = 0.0f;            // of a Slider, 0 to 1
     When        when = AtOnce;
     int         cpu = 0, gpu = 0, memory = 0;   // 0 to 3
     bool        waits = false;              // chosen, not in force yet
     bool        lightened = false;          // by the level or the wanted frame rate
+};
+
+// An action and its two keys. A key is written as the keyboard calls it, or is the name of a text after "@".
+struct BindingRow
+{
+    std::string name;
+    std::string group;
+    std::string action;                     // the name of its text
+    std::string first, second;
+    int         waits = 0;                  // 1 or 2: the key that is waited for
 };
 
 struct Status
@@ -41,13 +55,24 @@ public:
     virtual void log(const std::string& line) = 0;
     virtual std::string language() = 0;                         // the name of a file in pages/texts
 
-    virtual std::vector<SettingRow> settings() = 0;             // those that exist, in order
-    virtual void step(const std::string& name, int direction) = 0;
+    // The pages are "graphics", "sound" and "controls".
+    virtual std::vector<SettingRow> settings(const std::string& tab) = 0;       // those that exist, in order
+    virtual void step(const std::string& name, int direction) = 0;              // 0: the value itself was clicked
+    virtual void slide(const std::string& name, float fraction, bool done) = 0;
+    virtual void forgetAll(const std::string& tab) = 0;
+
+    virtual std::vector<std::string> maps() = 0;                // on foot, in an aircraft: each has its own keys
+    virtual std::string map() = 0;
+    virtual void chooseMap(const std::string& name) = 0;
+    virtual std::vector<BindingRow> bindings() = 0;
+    virtual void bind(const std::string& name, bool second) = 0;    // the next key that is pressed
+    virtual void clear(const std::string& name, bool second) = 0;
+    virtual std::string notice(std::string& about) = 0;         // the names of a text and of what "#" in it stands for
+
     virtual std::vector<std::string> presets() = 0;
     virtual std::string preset() = 0;                           // one of them, or "Custom"
     virtual std::string automaticPreset() = 0;
     virtual void choosePreset(const std::string& name) = 0;
-    virtual void forgetAll() = 0;
     virtual Status status() = 0;
 
     virtual bool confirming(float& secondsLeft) = 0;            // a new resolution
@@ -63,7 +88,7 @@ public:
 
 enum class Page { Settings, Corner };       // the page itself, or the button in the main menu that opens it
 
-enum class Key { Up, Down, Left, Right, PageUp, PageDown, Accept };
+enum class Key { Up, Down, Left, Right, PageUp, PageDown, Accept, Clear, NextTab, PreviousTab };
 
 class Ui
 {

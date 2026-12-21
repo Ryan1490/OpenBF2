@@ -81,10 +81,6 @@
 #include "../../Menu/HudWidescreen.h"
 #include "../../Menu/Modern/ModernMenuBridge.h"   // [CHOSEN, not recovered] docs/graphics-settings.md
 #include "../GraphicsSettingsEngine.h"            // [CHOSEN, not recovered]
-#include "../../Menu/Modern/ModernMenuBridge.h"   // [CHOSEN, not recovered] docs/graphics-settings.md
-#include "../GraphicsSettingsEngine.h"            // [CHOSEN, not recovered]
-#include "../../Menu/Modern/ModernMenuBridge.h"   // [CHOSEN, not recovered] docs/graphics-settings.md
-#include "../GraphicsSettingsEngine.h"            // [CHOSEN, not recovered]
 #endif
 
 #include <list>
@@ -1070,10 +1066,6 @@ bool BF2Engine::shutdown()
     eventManager->unregisterEventHandler((EventCategory)11, this);
 #if !DEDICATED
     loadtimeline::shutdown();           // [CHOSEN, not recovered] docs/loading.md
-    modern::stop();                     // [CHOSEN, not recovered] docs/graphics-settings.md
-    graphics::stopping();
-    modern::stop();                     // [CHOSEN, not recovered] docs/graphics-settings.md
-    graphics::stopping();
     modern::stop();                     // [CHOSEN, not recovered] docs/graphics-settings.md
     graphics::stopping();
     world::linebatch::unregisterHost(); // [CHOSEN, not recovered] docs/jobs.md
@@ -2079,10 +2071,6 @@ bool BF2Engine::initEngine()
                 classManager->getSingleton("LocalProfileManager")))->applyFirstStartVideoDefaults();
             graphics::started();        // [CHOSEN, not recovered] docs/graphics-settings.md
             modern::start();
-            graphics::started();        // [CHOSEN, not recovered] docs/graphics-settings.md
-            modern::start();
-            graphics::started();        // [CHOSEN, not recovered] docs/graphics-settings.md
-            modern::start();
 #endif
             if (!static_cast<io::IInputManager*>(io::inputManager)->init(1087))   // vslot +0x10, device mask 1087
                 return false;
@@ -2854,16 +2842,6 @@ bool BF2Engine::filterPlayerInput(io::PlayerInput& input)
 #if !DEDICATED
     if (menuLogic)                                          // BF2.exe 0x403C00: the menu swallows everything
         return false;
-    if (modern::holdsInput())                               // [CHOSEN, not recovered] as the console below
-    {
-        std::memset(&input, 0, 64 * sizeof(unsigned int));
-        return false;
-    }
-    if (modern::holdsInput())                               // [CHOSEN, not recovered] as the console below
-    {
-        std::memset(&input, 0, 64 * sizeof(unsigned int));
-        return false;
-    }
     if (modern::holdsInput())                               // [CHOSEN, not recovered] as the console below
     {
         std::memset(&input, 0, 64 * sizeof(unsigned int));

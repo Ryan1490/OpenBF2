@@ -395,6 +395,8 @@ void AudioSettings::reportError(const std::string& message)
     if (host) static_cast<ui::ISwiffHost*>(host)->postMessage(SwiffHostMessage(3, message, 3));   // +0x1E4
 }
 
+bool audioKeepsDevice = false;              // [CHOSEN, not recovered] Menu/Modern/ModernMenuPlayer.cpp
+
 // Applies volumes and downgrades UltraHigh in place unless the provider is creative.
 // Further device changes are deferred while a game exists.
 // BF2.exe 0x004B1420.
@@ -406,6 +408,11 @@ bool AudioSettings::applyRecord(AudioSettingsData& data, bool reportErrors)
     g_bfSound->setVolumeForGroup(1, data.musicVolume);
     g_bfSound->setVolumeForGroup(2, data.helpVoiceVolume);
     if (game) return true;
+    // [CHOSEN, not recovered] docs/graphics-settings.md: a volume that is dragged does not start the device again.
+    if (audioKeepsDevice && data.provider == m_current.provider && data.soundQuality == m_current.soundQuality
+        && data.enableEAX == m_current.enableEAX && data.alwaysAllowSystemOpenAL == m_current.alwaysAllowSystemOpenAL
+        && data.forceNumberOfVoices == m_current.forceNumberOfVoices)
+        return true;
 
     // 1 for an unknown provider name is still a valid index once EAX adds one:
     // "unknown" + EAX selects code 6 exactly as retail does. The upper bound is the

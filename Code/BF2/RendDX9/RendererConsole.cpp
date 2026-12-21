@@ -21,6 +21,7 @@
 #include "../Geom/Terrain.h"              // the water properties' target, geom::terrain() (dword_1024B930)
 #include "../Geom/BundledMeshStateManager.h"
 #include "../GeomMisc/FSQuadDrawer.h"
+#include "../GeomMisc/MenuRend/HudScreenFit.h"  // [CHOSEN, not recovered] docs/widescreen-hud.md
 #include "SteadyImage.h"                 // [CHOSEN, not recovered] docs/steady-image.md
 #include <algorithm>
 #include <cstdlib>
@@ -1386,6 +1387,7 @@ BF2_CONSOLE_PROPERTY_FN(roadLodDistMod, float, consoleRoadCompiledRenderer() != 
 
 
 // [CHOSEN, not recovered] docs/steady-image.md. Access 1, so the typed in-game console can use them.
+void setHudFitScreen(bool value)  { geom::screenfit::wanted() = value; }
 void setTextureMips(bool value)   { steady::settings().textureMips = value; }
 void setSoftCutouts(bool value)   { steady::settings().softCutouts = value; }
 void setDetailFade(float seconds) { steady::settings().detailFade = seconds >= 0.0f && seconds <= 5.0f ? seconds : 0.0f; }
@@ -1396,6 +1398,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("image.textureMips", bool, true, steady::settings(
                               kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("image.softCutouts", bool, true, steady::settings().softCutouts, setSoftCutouts,
                               kRendererConsoleTag)
+// docs/widescreen-hud.md: a HUD that its mod laid out for one shape of screen follows the one in use.
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.fitScreen", bool, true, geom::screenfit::wanted(), setHudFitScreen, kRendererConsoleTag)
 // Multiplies the distances at which every mesh changes its level of detail, 0.25 to 4.
 BF2_CONSOLE_PROPERTY_FN_NAMED("image.detailDistance", float, true, steady::settings().detailDistance,
                               steady::setDetailDistance, kRendererConsoleTag)

@@ -23,6 +23,13 @@ const int  kFormat = 1;                     // raise it when a line of the file 
 const Setting kSettings[] =
 {
 //    name                    group       place            target                              values                               presets                               when       cpu gpu mem grows
+    { "screen.mode",          "screen",   OwnValue,        "",                                 "window borderless fullscreen",      "-",                                  AtMenu,     0, 0, 0, false },
+    { "screen.format",        "screen",   OwnValue,        "",                                 "native 4:3 16:10 16:9 21:9 32:9 all", "-",                                AtOnce,     0, 0, 0, false },
+    { "video.resolution",     "screen",   VideoRecord,     "resolution",                       "",                                  "-",                                  AtMenu,     0, 3, 2, false },
+    { "video.antialiasing",   "screen",   VideoRecord,     "antialiasing",                     "",                                  "- Off 2Samples 4Samples 8Samples",   AtMenu,     0, 2, 2, false },
+    { "screen.fitHud",        "screen",   ConsoleProperty, "openbf2.hud.fitScreen",            "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "screen.wantedRate",    "screen",   OwnValue,        "",                                 "0 60 120 144 165",                  "-",                                  AtOnce,     0, 0, 0, false },
+
     { "shadows.level",        "shadows",  ConsoleProperty, "openbf2.sunShadows.enabled",       "0 1",                               "0 1 1 1 1",                          AtOnce,     2, 2, 2, false },
     { "shadows.size",         "shadows",  ConsoleProperty, "openbf2.sunShadows.size",          "1024 2048 4096 8192",               "1024 1024 2048 4096 8192",           AtOnce,     0, 2, 3, false },
     { "shadows.farRange",     "shadows",  ConsoleProperty, "openbf2.sunShadows.farRange",      "100 150 200 300 400 600 800 1000",  "100 100 200 300 600",                AtOnce,     2, 2, 0, true  },
@@ -44,10 +51,6 @@ const Setting kSettings[] =
     { "video.lights",         "original", VideoRecord,     "lights",                           "0 1 2 3",                           "3 1 2 3 3",                          NextLevel,  2, 1, 0, false },
     { "video.shadows",        "original", VideoRecord,     "shadows",                          "0 3",                               "3 3 3 3 3",                          NextLevel,  1, 1, 0, false },
     { "video.effects",        "original", VideoRecord,     "effects",                          "1 2 3",                             "3 1 2 3 3",                          NextLevel,  1, 2, 0, false },
-
-    { "video.resolution",     "screen",   VideoRecord,     "resolution",                       "",                                  "-",                                  AtMenu,     0, 3, 2, false },
-    { "video.antialiasing",   "screen",   VideoRecord,     "antialiasing",                     "",                                  "- Off 2Samples 4Samples 8Samples",   AtMenu,     0, 2, 2, false },
-    { "screen.wantedRate",    "screen",   OwnValue,        "",                                 "0 60 120 144 165",                  "-",                                  AtOnce,     0, 0, 0, false },
 
     { "pointer.perFrame",     "pointer",  ConsoleProperty, "openbf2.hud.pointer.perFrame",     "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "pointer.speed",        "pointer",  ConsoleProperty, "openbf2.hud.pointer.speed",        "0.5 0.75 1 1.25 1.5 2 3",           "-",                                  AtOnce,     0, 0, 0, false },
@@ -166,7 +169,7 @@ bool validValue(const Setting& setting, const std::string& value)
     if (value.empty() || value.size() > 64)
         return false;
     for (std::size_t i = 0; i < value.size(); ++i)
-        if (!std::isalnum(static_cast<unsigned char>(value[i])) && !std::strchr("@._+-", value[i]))
+        if (!std::isalnum(static_cast<unsigned char>(value[i])) && !std::strchr("@._+-:", value[i]))
             return false;
     const std::vector<std::string> places = words(setting.values);
     if (places.empty())                             // the renderer's list, or a key: checked where it is used
@@ -182,6 +185,14 @@ bool validValue(const Setting& setting, const std::string& value)
     if (places.size() == 2)                         // a switch
         return false;
     return number >= low - 1.0e-4 && number <= high + 1.0e-4;
+}
+
+std::string screenFormat(int width, int height)
+{
+    if (width <= 0 || height <= 0)
+        return std::string();
+    const double ratio = static_cast<double>(width) / height;
+    return ratio < 1.45 ? "4:3" : ratio < 1.69 ? "16:10" : ratio < 2.0 ? "16:9" : ratio < 2.9 ? "21:9" : "32:9";
 }
 
 std::string presetValue(const Setting& setting, Preset preset)

@@ -28,12 +28,50 @@ public:
 
     void log(const std::string& line) override { std::printf("page: %s\n", line.c_str()); ++complaints; }
     std::string language() override { return m_language; }
-    std::vector<modernmenu::SettingRow> settings() override
+    std::vector<modernmenu::SettingRow> settings(const std::string& tab) override
     {
         std::vector<modernmenu::SettingRow> rows;
+        const auto add = [&](const char* name, const char* group, modernmenu::Kind kind, const char* value, float fraction) {
+            modernmenu::SettingRow row;
+            row.name = name;
+            row.group = group;
+            row.kind = kind;
+            row.value = value;
+            row.fraction = fraction;
+            row.places = 3;
+            rows.push_back(row);
+        };
+        using modernmenu::Kind;
+        if (tab == "sound")
+        {
+            add("sound.effects", "volume", Kind::Slider, "0.85", 0.85f);
+            add("sound.music", "volume", Kind::Slider, "0.30", 0.30f);
+            add("sound.voices", "volume", Kind::Slider, "1.00", 1.0f);
+            add("sound.englishVoices", "volume", Kind::Switch, "0", 0.0f);
+            add("sound.provider", "device", Kind::Choice, "hardware", 0.0f);
+            add("sound.quality", "device", Kind::Choice, "High", 0.0f);
+            add("sound.eax", "device", Kind::Switch, "1", 0.0f);
+            add("sound.voip", "voip", Kind::Switch, "1", 0.0f);
+            add("sound.voipPush", "voip", Kind::Switch, "1", 0.0f);
+            add("sound.voipBoost", "voip", Kind::Switch, "0", 0.0f);
+            add("sound.voipReceive", "voip", Kind::Slider, "1.00", 1.0f);
+            add("sound.voipSend", "voip", Kind::Slider, "0.50", 0.5f);
+            add("sound.voipThreshold", "voip", Kind::Slider, "0.10", 0.1f);
+            return rows;
+        }
+        if (tab == "controls")
+        {
+            add("controls.mouse", "mouse", Kind::Slider, "1.25", 0.25f);
+            add("controls.yaw", "mouse", Kind::Slider, "1.00", 0.33f);
+            add("controls.pitch", "mouse", Kind::Slider, "0.80", 0.27f);
+            add("controls.invert", "mouse", Kind::Switch, "0", 0.0f);
+        }
         for (int i = 0; i < graphics::settingCount(); ++i)
         {
             const graphics::Setting& one = graphics::setting(i);
+            const std::string group = one.group;
+            if ((tab == "controls") != (group == "pointer" || group == "page"))
+                continue;
             modernmenu::SettingRow row;
             row.name = one.name;
             row.group = one.group;
@@ -43,6 +81,11 @@ public:
             for (int k = 0; k < row.places; ++k)
                 if (graphics::sameValue(places[k], row.value))
                     row.place = k;
+            const std::string name = one.name;
+            row.fraction = row.places > 1 ? static_cast<float>(row.place) / (row.places - 1) : 0.0f;
+            row.kind = places.empty() ? Kind::Button : places.size() == 2 && places[1] == "1" && name != "shadows.level" ? Kind::Switch
+                     : name.find("Range") != std::string::npos || name.find("istance") != std::string::npos || name == "pointer.speed"
+                     ? Kind::Slider : Kind::Choice;
             row.when = static_cast<modernmenu::When>(one.when);
             row.cpu = one.cpu;
             row.gpu = one.gpu;
@@ -75,7 +118,54 @@ public:
         choices.forgetPresetValues();
         choices.setPreset(graphics::presetNamed(name));
     }
-    void forgetAll() override { choices = graphics::Choices(); }
+    void forgetAll(const std::string&) override { choices = graphics::Choices(); }
+    void slide(const std::string& name, float fraction, bool) override
+    {
+        const int index = graphics::settingNamed(name);
+        const std::vector<std::string> places = index < 0 ? std::vector<std::string>() : offered(index);
+        if (places.size() > 1)
+            choices.setValue(index, places[static_cast<size_t>(fraction * (places.size() - 1) + 0.5f)]);
+        slid = fraction;
+    }
+    std::vector<std::string> maps() override
+    {
+        return { "InfantryPlayerInputControlMap", "LandPlayerInputControlMap", "AirPlayerInputControlMap",
+                 "HelicopterPlayerInputControlMap", "SeaPlayerInputControlMap" };
+    }
+    std::string map() override { return chosenMap; }
+    void chooseMap(const std::string& name) override { chosenMap = name; }
+    std::vector<modernmenu::BindingRow> bindings() override
+    {
+        static const char* const lines[][4] = {
+            { "movement", "forward", "Z", "HAUT" }, { "movement", "backward", "S", "BAS" }, { "movement", "strafeLeft", "Q", "" },
+            { "movement", "strafeRight", "D", "" }, { "movement", "jump", "ESPACE", "" }, { "movement", "crouch", "CTRL", "" },
+            { "movement", "prone", "W", "" }, { "movement", "sprint", "MAJ", "" }, { "movement", "use", "E", "@mouse.button.3" },
+            { "weapon", "fire", "@mouse.button.0", "" }, { "weapon", "altFire", "@mouse.button.1", "" }, { "weapon", "reload", "R", "" },
+            { "weapon", "nextWeapon", "@mouse.axis.2", "" }, { "weapon", "pickKit", "G", "" }, { "talk", "sayAll", "J", "" },
+            { "talk", "sayTeam", "K", "" }, { "talk", "saySquad", "L", "" }, { "game", "map", "M", "" }, { "game", "scores", "TAB", "" } };
+        std::vector<modernmenu::BindingRow> rows;
+        for (const auto& line : lines)
+        {
+            modernmenu::BindingRow row;
+            row.name = "bind:" + std::to_string(rows.size());
+            row.group = line[0];
+            row.action = std::string("action.") + line[1];
+            row.first = line[2];
+            row.second = line[3];
+            row.waits = row.name == asked ? 2 : 0;
+            rows.push_back(row);
+        }
+        return rows;
+    }
+    void bind(const std::string& name, bool) override { asked = name; }
+    void clear(const std::string&, bool) override {}
+    std::string notice(std::string& about) override
+    {
+        about = "action.jump";
+        return asked.empty() ? std::string() : "notice.taken";
+    }
+    std::string chosenMap = "InfantryPlayerInputControlMap", asked;
+    float slid = -1.0f;
     modernmenu::Status status() override
     {
         modernmenu::Status status;
@@ -232,9 +322,19 @@ int main(int argc, char** argv)
         else if (action.compare(0, 7, "preset=") == 0) game.choosePreset(with);
         else if (action.compare(0, 5, "move=") == 0) ui->mouseMove(x, y);
         else if (action.compare(0, 6, "click=") == 0) { ui->mouseMove(x, y); draw(1); ui->mouseButton(true); ui->mouseButton(false); }
-        else if (action.compare(0, 6, "wheel=") == 0) ui->mouseWheel(static_cast<float>(std::atof(with.c_str())));
+        else if (action.compare(0, 6, "wheel=") == 0) { ui->mouseWheel(static_cast<float>(std::atof(with.c_str()))); for (int i = 0; i < 60; ++i) { draw(1); Sleep(10); } }
         else if (action == "down") ui->key(modernmenu::Key::Down);
         else if (action == "right") ui->key(modernmenu::Key::Right);
+        else if (action == "tab") ui->key(modernmenu::Key::NextTab);
+        else if (action == "accept") ui->key(modernmenu::Key::Accept);
+        else if (action.compare(0, 5, "drag=") == 0)      // from the last place of the mouse
+        {
+            ui->mouseButton(true);
+            ui->mouseMove(x - 9, y);
+            ui->mouseMove(x, y);
+            ui->mouseButton(false);
+            std::printf("slid to %.2f\n", game.slid);
+        }
         else if (action == "twenty")
             for (int i = 0; i < 40; ++i)
             {

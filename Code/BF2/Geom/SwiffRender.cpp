@@ -95,8 +95,6 @@ bool  rendererBeginScene(const unsigned int* clearRgb, bool doClear);    // Rend
 bool  rendererEndScene();
 bool  rendererPresent(unsigned int mode);
 void  rendererOfferOverlay(bool world);    // [CHOSEN, not recovered] RendMisc/OverlayFrame.h
-void  rendererOfferOverlay(bool world);    // [CHOSEN, not recovered] RendMisc/OverlayFrame.h
-void  rendererOfferOverlay(bool world);    // [CHOSEN, not recovered] RendMisc/OverlayFrame.h
 } // namespace dx9rend
 
 namespace geom {
