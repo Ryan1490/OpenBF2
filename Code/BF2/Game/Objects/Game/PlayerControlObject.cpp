@@ -37,6 +37,12 @@
 #include "Kit.h"
 #include "GroundContactSound.h"
 #include "../../Main/Game.h"
+#if !DEDICATED
+#include "../../Main/BF2ClientSeams.h"
+#include "../../../Menu/BF2HudManager.h"
+#include "../../../Menu/Bf2MenuMapNode.h"
+#include "../GameLogicComp/IAbilityGLComp.h"
+#endif
 #include "../GameLogicComp/IArmorGLComp.h"
 #include "../WarningHudCompTemplate.h"
 #include "../../../Physics/MaterialManager.h"
@@ -1888,6 +1894,75 @@ void PlayerControlObject::setTimeToLiveUnused(float timeToLive)
     m_timeToLiveUnusedReset = timeToLive;                                                    // +0x1F0
 }
 
+#if !DEDICATED
+// [CHOSEN, not recovered] docs/retail-fixes.md, Vehicle radar follows occupied seats.
+// The soldier callbacks run before the seat accepts or releases its occupant.
+static bool hasVehicleRadar(IObject* source)
+{
+    if (!source)
+        return false;
+    IAbilityGLComp* ability = static_cast<IAbilityGLComp*>(
+        object_detail::LayoutAccess::abilityGLComponent(source));
+    const AbilityGLInfo* info = ability ? ability->getGLInfo() : nullptr;
+    return info && info->radarRadius > 0;
+}
+
+static bool hasFriendlyRadarCrew(IPlayerControlObject* seat, int team)
+{
+    IPlayer* player = seat ? seat->getOccupingPlayer() : nullptr;
+    if (!player || player->getTeam() != team)
+        return false;
+    IObject* body = seat->getOccupingObject();
+    return body && body->queryInterface(IID_ISoldier)
+        && findOwningPlayerControlObject(player->getVehicle()) == seat;
+}
+
+static bool otherRadarSeatOccupied(IObject* root, IPlayerControlObject* changed, int team)
+{
+    IPlayerControlObject* owner = findOwningPlayerControlObject(root);
+    const auto* seats = owner ? owner->getPcos() : nullptr;
+    if (!seats)
+        return false;
+    for (const auto& entry : *seats)
+        if (entry.second != changed && hasFriendlyRadarCrew(entry.second, team))
+            return true;
+    return false;
+}
+
+// The root uses the entire crew. A radar on a child seat belongs to that seat alone.
+static void refreshVehicleRadars(PlayerControlObject* changed)
+{
+    if (isDedicated() || !hudManager || !playerManager)
+        return;
+    IObject* root = getRootParent(changed);
+    const bool rootRadar = hasVehicleRadar(root);
+    const bool seatRadar = changed != root && hasVehicleRadar(changed);
+    if (!rootRadar && !seatRadar)
+        return;
+
+    auto* map = hudManager->getMap();
+    if (!map)
+        return;
+    IPlayer* local = playerManager->getLocalHumanPlayer();
+    const int team = local ? local->getTeam() : 0;
+    const bool occupied = local && hasFriendlyRadarCrew(changed, team);
+    if (seatRadar)
+    {
+        if (occupied)
+            map->addVehicleRadar(changed);
+        else
+            map->removeVehicleRadar(changed);
+    }
+    if (rootRadar)
+    {
+        if (occupied || (local && otherRadarSeatOccupied(root, changed, team)))
+            map->addVehicleRadar(root);
+        else
+            map->removeVehicleRadar(root);
+    }
+}
+#endif
+
 // updateTeam - 0x819D390, 378 B. Server only, and only when this object's root is a
 // PlayerControlObject-templated object: walk the root's pco map (ipco +0x60 getPcos, on the root
 // pco - the +0x1CC vcall is the root's primary-table getPcos); every occupied seat's player must
@@ -2686,6 +2761,9 @@ bool PlayerControlObject::enter(IPlayer* player)
 
     // 12/13.
     updateTeam();
+#if !DEDICATED
+    refreshVehicleRadars(this);
+#endif
     m_timeToLiveUnused = m_timeToLiveUnusedReset;                        // +0x1EC <- +0x1F0
     if (isChildSoldierActive())                                          // primary s172
     {
@@ -2951,6 +3029,9 @@ void PlayerControlObject::internalExit(bool byPlayer)
         ::operator delete(m_occupyingPlayer);
     m_occupyingPlayer = 0;
 
+#if !DEDICATED
+    refreshVehicleRadars(this);
+#endif
     enableSpawnPoints(true);
     const PlayerControlObjectTemplate* const rawPcoTemplate =
         static_cast<const PlayerControlObjectTemplate*>(objectTemplate);

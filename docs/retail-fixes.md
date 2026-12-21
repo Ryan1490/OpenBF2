@@ -96,6 +96,23 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Game/AudioSettings.cpp`, `Code/Tests/audio_settings_runtime.cpp`
 
+### Vehicle radar follows occupied seats
+
+- **Retail:** BF2.exe at 0x5ACADE..0x5ACB58 checks the entered object's Ability
+  and passes that object to 0x77BFE0. At 0x5AB4E4..0x5AB52F it checks the used
+  seat but passes the root to 0x77C060 for removal. Switching from the driver
+  to a gunner seat without Ability loses the vehicle's radar. A passenger
+  leaving a seat with its own radar can also remove the wrong source.
+- **OpenBF2:** Refresh the two affected sources after seat assignment or
+  release. A friendly soldier in any seat keeps the root radar active. A
+  separate radar on a child seat follows just that seat. Both require positive
+  range. The existing map still keys each source by its own object ID.
+- **Applies to:** Client HUD on all client builds, including a local host.
+- **Retail clients:** No dedicated server code, seat replication, packet,
+  template or object layout changes.
+- **Source:** `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp` and
+  `Code/BF2/Game/Objects/Game/Soldier.cpp`.
+
 ### Unsupported stored video mode falls back to the closest supported one
 
 - **Retail:** `VideoOptions::setDynamicOption` accepts only entries of the enumerated resolution and
