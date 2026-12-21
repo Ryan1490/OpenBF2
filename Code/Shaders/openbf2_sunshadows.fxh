@@ -109,6 +109,7 @@ float SunMapped(float3 sun, out float known)
 	return lit;
 }
 
+#define GROUND_GATE 1.6         // how fast the lightmap of the ground gives way at the edge of its shadows
 #define SUN_AROUND_LEVEL 3.0    // the lightmap's level that tells whether a whole area is dark: eight texels
 
 // For a surface with a lightmap: `baked` is the sun it holds, `around` the same at SUN_AROUND_LEVEL. Beyond the
@@ -127,15 +128,16 @@ float SunVisibility(float3 sun, float baked, float around)
 }
 
 // For the ground, whose lightmap holds the sun's share already lessened by its angle: `cosine` is the cosine
-// of that angle, and the answer is lessened by it too.
-float SunOnGround(float3 sun, float baked, float around, float cosine)
+// of that angle, and the answer is lessened by it too. That lightmap is fine enough to be mixed with the maps,
+// and it alone knows the shadow of a bank or a hill.
+float SunOnGround(float3 sun, float baked, float cosine)
 {
 	float result = baked;
 	if (SunData[3].w > 0.0)
 	{
 		float known;
-		float reached = around / max(cosine, 0.05);
-		float lit = SunCurved(SunMapped(sun, known)) * saturate(reached * SunData[7].x + SunData[7].y);
+		float reached = saturate(baked / max(cosine, 0.05) * GROUND_GATE + SunData[7].y);
+		float lit = SunCurved(SunMapped(sun, known)) * reached;
 		result = lerp(baked, lit * cosine, known);
 	}
 	return result;
