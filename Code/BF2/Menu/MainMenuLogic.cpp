@@ -16,6 +16,7 @@
 #include "../Core/SmartItf.h"               // classManager
 #include "../Core/Ids.h"
 #include "../Core/EventManager.h"
+#include "../Core/System.h"                 // g_system - the wall clock of onEscape
 #include "../Game/ControlSettings.h"
 #include "../Game/GlobalSettings.h"
 #include "../Game/IGame.h"
@@ -78,7 +79,8 @@ void runMenuScript(const char* file)
 MainMenuLogic::MainMenuLogic()
     : m_refCount(1), m_swiffActive(false), m_frameActive(false), m_player(0), m_host(0), m_render(0),
       m_console(0), m_mouseX(0), m_mouseY(0), m_scaleX(0.0f), m_scaleY(0.0f), m_mouseButtonState(0),
-      m_activatedAt(0)
+      m_activatedAt(0),
+      m_activatedClock(0.0)
 {
 }
 
@@ -188,6 +190,7 @@ bool MainMenuLogic::init()
         s_firstInitDone = true;
     }
     time(&m_activatedAt);
+    m_activatedClock = g_system->getWallClockTime();
     // 0x4A3490..0x4A3535 zeroes the Falcon's force effects; none exists without the archived device
     // (Code/Archive/NovintFalcon).
     return true;
@@ -421,14 +424,13 @@ void MainMenuLogic::onResize(unsigned int width, unsigned int height)
 }
 
 // Closes the menu when a game is active, loading is not being aborted, and the menu has been open
-// for more than three seconds. Does nothing while capturing a key binding.
+// for more than three seconds in retail. Does nothing while capturing a key binding.
 // BF2.exe 0x004A3720.
 void MainMenuLogic::onEscape()
 {
-    time_t now;
-    time(&now);
-    const double elapsed = difftime(now, m_activatedAt);
-    if (game && !game->getAbortLoadLevel() && elapsed > 3.0)
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "The menu of a running game opens at once": half a second.
+    const double elapsed = g_system->getWallClockTime() - m_activatedClock;
+    if (game && !game->getAbortLoadLevel() && elapsed > 0.5)
     {
         IBase* controls = classManager->getSingleton(std::string("ControlSettings"));
         if (!static_cast<IControlSettings*>(controls)->isMappingInput())      // +0x88

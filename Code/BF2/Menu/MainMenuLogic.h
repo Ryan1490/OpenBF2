@@ -61,7 +61,8 @@ private:
     float             m_scaleX;              // +0x40  movie width / viewport width
     float             m_scaleY;              // +0x44  movie height / viewport height
     int               m_mouseButtonState;    // +0x48  0 up, 1 down, 2 double
-    time_t            m_activatedAt;         // +0x4C  onEscape's three-second guard
+    time_t            m_activatedAt;         // +0x4C  onEscape's three-second guard in retail
+    double            m_activatedClock;      // [CHOSEN, not recovered] the same moment on the wall clock
 };
 
 } }
