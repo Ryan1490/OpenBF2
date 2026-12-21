@@ -307,6 +307,41 @@ void clearDefines(ShaderManager* sm)
 // value instead - then appends the A2M pair, the two shader-model forcing flags, the filter and mip
 // block from VideoOptions, and the terrain pair.
 
+// [CHOSEN, not recovered] Project Reality and the mods derived from it say in shaders/SettingsDefines.fxh
+// whether their depth is logarithmic, "#define LOG_DEPTH" in the older ones and "#define PR_LOG_DEPTH 1" in
+// the newer, and tell a thermal sight by the fog in shaders/RealityGraphics.fxh's family of shaders.
+const ModShaderRules& modShaderRules()
+{
+    static ModShaderRules rules = { false, false };
+    static bool read = false;
+    if (read || !::dice::hfe::fileManager)
+        return rules;
+    read = true;
+    ::renddx9abi::EngineFileData file = ::renddx9abi::readEngineFile("shaders/settingsdefines.fxh");
+    if (file.ok())
+    {
+        deobfuscateShader(file.data, file.size);
+        const std::string text(reinterpret_cast<const char*>(file.data), file.size);
+        for (size_t at = 0; at < text.size();)
+        {
+            size_t end = text.find('\n', at);
+            if (end == std::string::npos)
+                end = text.size();
+            const std::string line = text.substr(at, end - at);
+            at = end + 1;
+            char name[64] = "", value[16] = "";
+            if (std::sscanf(line.c_str(), " # define %63s %15s", name, value) >= 1
+                && (std::strcmp(name, "LOG_DEPTH") == 0 || std::strcmp(name, "PR_LOG_DEPTH") == 0))
+                rules.logDepth = std::strcmp(value, "0") != 0;
+        }
+    }
+    ::renddx9abi::freeEngineFile(file);
+    rules.thermal = ::renddx9abi::engineFileExists("shaders/realitygraphics.fxh");
+    ::renddx9abi::logf("Shaders of the mod: %s depth, %s", rules.logDepth ? "logarithmic" : "plain",
+                       rules.thermal ? "thermal sights" : "no thermal sights");
+    return rules;
+}
+
 void updateShaderDefines(void* shaderManager, void* base)
 {
     ShaderManager* sm = static_cast<ShaderManager*>(shaderManager);
@@ -404,6 +439,10 @@ void updateShaderDefines(void* shaderManager, void* base)
     pushDefine(sm, force14 ? "1" : "0");
     pushDefine(sm, "_FORCE_1_3_SHADERS_");
     pushDefine(sm, "0");
+    pushDefine(sm, "OPENBF2_LOG_DEPTH");                            // [CHOSEN, not recovered]
+    pushDefine(sm, modShaderRules().logDepth ? "1" : "0");
+    pushDefine(sm, "OPENBF2_THERMAL");
+    pushDefine(sm, modShaderRules().thermal ? "1" : "0");
 
     // the texture filter block, from VideoOptions::getQuality(7)
     const int filterQuality = vo->quality[7];

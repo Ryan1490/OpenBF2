@@ -10,6 +10,15 @@
 
 namespace dice { namespace hfe { namespace dx9rend {
 
+// [CHOSEN, not recovered] docs/engine-shaders.md: what the engine's own shaders must know about the mod's,
+// with which they share a depth buffer and a fog. Read once from the mod's shader files.
+struct ModShaderRules
+{
+    bool logDepth;              // writes a logarithmic depth
+    bool thermal;               // a fog without red means a thermal sight
+};
+const ModShaderRules& modShaderRules();     // ShaderManager.cpp
+
 // PE 0x10022310; also inlined at 0x10035836..0x10035891.
 inline float shaderLoadingPercent(LoadStat* stat)
 {

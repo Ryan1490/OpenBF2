@@ -1880,6 +1880,21 @@ add_custom_target(bf2_client_plugins
 # point where it hurts, which is a live debugging session.
 add_dependencies(bf2_client_plugins bf2_textureatlas_native bf2_renddx9_native bf2_swiffplayer_native bf2_bf2audio_native)
 add_dependencies(bf2_client bf2_client_plugins)
+# [CHOSEN, not recovered] docs/engine-shaders.md: the engine's own shaders, one archive beside BF2.exe.
+set(BF2_ENGINE_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Code/Shaders")
+file(GLOB BF2_ENGINE_SHADERS CONFIGURE_DEPENDS RELATIVE "${BF2_ENGINE_SHADER_DIR}"
+    "${BF2_ENGINE_SHADER_DIR}/*.fx" "${BF2_ENGINE_SHADER_DIR}/*.fxh")
+list(TRANSFORM BF2_ENGINE_SHADERS PREPEND "${BF2_ENGINE_SHADER_DIR}/" OUTPUT_VARIABLE BF2_ENGINE_SHADER_FILES)
+set(BF2_ENGINE_SHADER_ARCHIVE "${BF2_CLIENT_OUTPUT_DIR}/openbf2_shaders.zip")
+add_custom_command(OUTPUT "${BF2_ENGINE_SHADER_ARCHIVE}"
+    COMMAND "${CMAKE_COMMAND}" -E tar cf "${BF2_ENGINE_SHADER_ARCHIVE}" --format=zip -- ${BF2_ENGINE_SHADERS}
+    DEPENDS ${BF2_ENGINE_SHADER_FILES}
+    WORKING_DIRECTORY "${BF2_ENGINE_SHADER_DIR}"
+    COMMENT "Packing the engine's shaders"
+    VERBATIM
+)
+add_custom_target(bf2_engine_shaders DEPENDS "${BF2_ENGINE_SHADER_ARCHIVE}")
+add_dependencies(bf2_client_plugins bf2_engine_shaders)
 # The subsystem version that keeps the classic (pre-6.0) window frame; see the link options below.
 # x64: 5.02, the lowest version link.exe accepts for an x64 image, on the same side of 6.0.
 if(BF2_BUILD_X64)
@@ -2013,7 +2028,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/SurroundingPatchEditable.cpp Geom/TerrainLightSampling.cpp
             Geom/LightmapGeneration/LightmapGeneration.cpp
             Geom/LightmapGeneration/MeshLightSampling.cpp Geom/ObjectDrawer.cpp
-            Geom/XpLightManager.cpp Geom/LightMerger.cpp Geom/LightGeometry.cpp Geom/MeshOptimizer.cpp
+            Geom/XpLightManager.cpp Geom/SunShadows.cpp Geom/LightMerger.cpp Geom/LightGeometry.cpp Geom/MeshOptimizer.cpp
             Geom/BundledMeshOptimizer.cpp Geom/StaticMeshOptimizer.cpp Geom/NametagManager.cpp Geom/NameTagRenderer.cpp
             Geom/Overgrowth/OverGrowth.cpp Geom/Overgrowth/OverGrowthLoad.cpp
             Geom/Overgrowth/OverGrowthCells.cpp Geom/Overgrowth/OverGrowthCellRender.cpp
@@ -2050,7 +2065,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             GeomMisc/MenuRend/MemeTexture.cpp GeomMisc/MenuRend/FSMoviePlayer.cpp
             GeomMisc/MenuRend/Video.cpp GeomMisc/MenuRend/QuadDrawer.cpp
             GeomMisc/MenuRend/QuadOutputCache.cpp
-            Geom/LightManagerConsole.cpp Geom/HemiMapManager/HemiMapManagerConsole.cpp
+            Geom/LightManagerConsole.cpp Geom/SunShadowsConsole.cpp Geom/HemiMapManager/HemiMapManagerConsole.cpp
             Geom/SkyDomeConsole.cpp Geom/TerrainConsole.cpp RendDX9/RendererConsole.cpp
             Geom/TerrainCullerConsole.cpp
             Geom/NametagManagerConsole.cpp Geom/Overgrowth/OverGrowthConsole.cpp

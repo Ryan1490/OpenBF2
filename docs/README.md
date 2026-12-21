@@ -16,6 +16,8 @@ contribution workflow and validation requirements.
 | Fixes of incorrect retail behavior, and the rule for adding one | [Retail fixes](retail-fixes.md) |
 | The pointer of the spawn screen and maps, moved once per frame | [HUD pointer](hud-pointer.md) |
 | Texture levels, soft fences and leaves, fades between levels of detail | [Steady image](steady-image.md) |
+| The shaders the engine brings, and what they share with a mod's | [Engine shaders](engine-shaders.md) |
+| The sun's shadows in three maps | [Sun shadows](sun-shadows.md) |
 | Native client arithmetic, Windows library differences and numeric checks | [Native client numerics](native-client-numerics.md) |
 | Deliberate differences from the original, with their reasons | [Reconstruction choices](reconstruction-choices.md) |
 | Level loading: loading screen, reading ahead, `LoadTime.log` | [Level loading](loading.md) |

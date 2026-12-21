@@ -1,0 +1,151 @@
+# [TEMP] Compiles the engine's shaders (Code/Shaders) with the D3DX the client uses, over the combinations the
+# game's permutation files ask for. Needs a 64-bit Python and d3dx9_25.dll on Windows; draws nothing.
+#   python Code/Tests/engine_shaders.py [name.fx ...]
+import concurrent.futures
+import ctypes as C
+import itertools
+import os
+import sys
+
+FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Shaders')
+d3dx = C.WinDLL('d3dx9_25.dll')
+PARTIAL_PRECISION = 1 << 10
+
+OPEN = C.WINFUNCTYPE(C.c_long, C.c_void_p, C.c_int, C.c_char_p, C.c_void_p, C.POINTER(C.c_void_p), C.POINTER(C.c_uint))
+CLOSE = C.WINFUNCTYPE(C.c_long, C.c_void_p, C.c_void_p)
+kept = {}
+
+
+def open_include(this, kind, name, parent, data, size):
+    path = os.path.join(FOLDER, os.path.basename(name.decode()))
+    if not os.path.exists(path):
+        print('missing include', name)
+        return -2147467259
+    buffer = C.create_string_buffer(open(path, 'rb').read())
+    kept[C.addressof(buffer)] = buffer
+    data[0] = C.addressof(buffer)
+    size[0] = len(buffer) - 1
+    return 0
+
+
+def close_include(this, data):
+    kept.pop(data, None)
+    return 0
+
+
+class Table(C.Structure):
+    _fields_ = [('open', OPEN), ('close', CLOSE)]
+
+
+class Include(C.Structure):
+    _fields_ = [('table', C.POINTER(Table))]
+
+
+class Macro(C.Structure):
+    _fields_ = [('name', C.c_char_p), ('value', C.c_char_p)]
+
+
+table = Table(OPEN(open_include), CLOSE(close_include))
+include = Include(C.pointer(table))
+
+
+def method(this, index, *types):
+    slots = C.cast(C.cast(this, C.POINTER(C.c_void_p))[0], C.POINTER(C.c_void_p))
+    return C.WINFUNCTYPE(C.c_long, C.c_void_p, *types)(slots[index])
+
+
+def text(buffer):
+    if not buffer:
+        return ''
+    pointer = C.WINFUNCTYPE(C.c_void_p, C.c_void_p)(C.cast(C.cast(buffer, C.POINTER(C.c_void_p))[0], C.POINTER(C.c_void_p))[3])
+    return C.string_at(pointer(buffer)).decode('latin-1')
+
+
+def compile_effect(source, defines):
+    macros = (Macro * (len(defines) + 1))()
+    for i, (name, value) in enumerate(defines.items()):
+        macros[i] = Macro(name.encode(), str(value).encode())
+    data = source.encode()
+    compiler, errors = C.c_void_p(), C.c_void_p()
+    code = d3dx.D3DXCreateEffectCompiler(data, len(data), macros, C.byref(include), PARTIAL_PRECISION,
+                                         C.byref(compiler), C.byref(errors))
+    message = text(errors)
+    if code >= 0:
+        blob, errors = C.c_void_p(), C.c_void_p()
+        # ID3DXEffectCompiler::CompileEffect follows ID3DXBaseEffect's 57 methods, SetLiteral and GetLiteral.
+        code = method(compiler, 57 + 2, C.c_uint, C.POINTER(C.c_void_p), C.POINTER(C.c_void_p))(
+            compiler, PARTIAL_PRECISION, C.byref(blob), C.byref(errors))
+        message += text(errors)
+    return code >= 0, message
+
+
+COMMON = {'NVIDIA': 1, 'ATI': 0, 'SM30': 1, 'SM20': 1, 'RAPATH': 0, 'IS_NV4X': 0,
+          'FILTER_STM_DIFF_MIN': 'ANISOTROPIC', 'FILTER_STM_DIFF_MAG': 'LINEAR', 'FILTER_STM_NORM_MIP': 'LINEAR',
+          'FILTER_BM_DIFF_MIN': 'ANISOTROPIC', 'FILTER_BM_DIFF_MAG': 'LINEAR', 'FILTER_BM_NORM_MIP': 'LINEAR',
+          'FILTER_TRN_DIFF_MIN': 'ANISOTROPIC', 'FILTER_TRN_DIFF_MAG': 'LINEAR', 'FILTER_TRN_MIP': 'LINEAR'}
+
+
+def switches(base, extras):
+    for flags in base:
+        for more in extras:
+            yield dict((name, 1) for name in flags.split() + more.split())
+
+
+def static_meshes():
+    base = ['_BASE_', '_BASE_ _NBASE_', '_BASE_ _DETAIL_', '_BASE_ _DETAIL_ _NDETAIL_', '_BASE_ _DETAIL_ _DIRT_ _NDETAIL_',
+            '_BASE_ _DETAIL_ _DIRT_ _CRACK_ _NDETAIL_ _NCRACK_', '_BASE_ _DETAIL_ _CRACK_', '_BASE_ _PARALLAXDETAIL_',
+            '_BASE_ _DETAIL_ _DIRT_ _CRACK_ _NDETAIL_ _NCRACK_ _PARALLAXDETAIL_']
+    extras = ['', '_ALPHATEST_', '_LIGHTMAP_', '_SHADOW_', '_POINTLIGHT_', '_LIGHTMAP_ _SHADOW_',
+              '_ALPHATEST_ _LIGHTMAP_ _SHADOW_', '_ALPHATEST_ _POINTLIGHT_']
+    for flags in switches(base, extras):
+        sets = 0
+        for switch, name in (('_BASE_', 'TexBasePackedInd'), ('_DETAIL_', 'TexDetailPackedInd'),
+                             ('_DIRT_', 'TexDirtPackedInd'), ('_CRACK_', 'TexCrackPackedInd'),
+                             ('_LIGHTMAP_', 'TexLightMapPackedInd')):
+            if switch in flags or (switch == '_DETAIL_' and ('_PARALLAXDETAIL_' in flags or '_NDETAIL_' in flags)):
+                flags[name] = sets
+                sets += 1
+        flags.update(NUM_TEXSETS=max(sets, 1), NUM_LIGHTS=1)
+        yield flags
+
+
+def bundled_meshes():
+    base = [' '.join(c) for n in range(4) for c in itertools.combinations(
+        ['_HASNORMALMAP_', '_HASGIMAP_', '_HASENVMAP_', '_USEHEMIMAP_'], n)]
+    return switches(base, ['', '_HASUVANIMATION_', '_HASCOLORMAPGLOSS_', '_HASSTATICGLOSS_ _HASDOT3ALPHATEST_',
+                           '_HASCOCKPIT_', '_POINTLIGHT_', '_HASCOLORMAPGLOSS_ _POINTLIGHT_', '_HASSHADOW_ _HASSHADOWOCCLUSION_'])
+
+
+def skinned_meshes():
+    base = ['', '_HASNORMALMAP_', '_HASNORMALMAP_ _OBJSPACENORMALMAP_']
+    return switches(base, ['', '_USEHEMIMAP_', '_USEHEMIMAP_ _HASENVMAP_', '_POINTLIGHT_', '_USEHEMIMAP_ _HASSHADOW_'])
+
+
+SETS = {'rashaderstm.fx': static_meshes, 'rashaderbm.fx': bundled_meshes, 'rashadersm.fx': skinned_meshes,
+        'terrainshader.fx': lambda: [{'HIGHTERRAIN': 1, 'MIDTERRAIN': 0}, {'HIGHTERRAIN': 0, 'MIDTERRAIN': 1},
+                                     {'HIGHTERRAIN': 0, 'MIDTERRAIN': 0}]}
+
+
+def check(job):
+    name, flags, reality = job
+    source = open(os.path.join(FOLDER, name), encoding='utf-8').read()
+    defines = dict(COMMON, OPENBF2_LOG_DEPTH=reality, OPENBF2_THERMAL=reality)
+    defines.update(flags)
+    return job, compile_effect(source, defines)
+
+
+if __name__ == '__main__':
+    names = sys.argv[1:] or sorted(f for f in os.listdir(FOLDER) if f.endswith('.fx'))
+    jobs = [(name, flags, reality) for name in names for flags in SETS.get(name, lambda: [{}])() for reality in (0, 1)]
+    failed = dict.fromkeys(names, 0)
+    with concurrent.futures.ProcessPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
+        for (name, flags, reality), (ok, message) in pool.map(check, jobs, chunksize=4):
+            if ok:
+                continue
+            failed[name] += 1
+            if failed[name] <= 3:
+                print(name, sorted(k for k in flags if k.startswith('_')), 'reality', reality)
+                print('   ' + '\n   '.join(message.strip().split('\n')[:12]))
+    for name in names:
+        print('%s: %d combinations, %d failed' % (name, sum(job[0] == name for job in jobs), failed[name]))
+    sys.exit(1 if any(failed.values()) else 0)

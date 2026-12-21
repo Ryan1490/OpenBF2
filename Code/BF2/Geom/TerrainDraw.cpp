@@ -41,6 +41,7 @@
 #include <new>
 #include <cstdint>
 #include "../GeomMisc/FSQuadDrawer.h"   // textureHalfTexelSize, PE 0x100846A0
+#include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
 
 namespace dice {
 namespace hfe {
@@ -882,6 +883,7 @@ void Terrain::drawMain()
     m_shadowRanges.clear();                                               // sub_100E2430(0, ...)
 
     if (terrainShadowRecordCount() != 0u                                  // the LightManager's +0x79C records
+        && !sunshadows::active()                  // [CHOSEN, not recovered] pass 0 reads the sun maps
         && g_LightManager->getShadowUpdatesEnabled()                      // +0x128
         && m_shadowGatherThreshold > 0.1f
         && m_indexBufferCount > 1000u)

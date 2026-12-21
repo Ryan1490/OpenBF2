@@ -20,6 +20,7 @@
 #include "../../../RendDX9Abi/PluginAbi.h"
 #include "../../../RendDX9Abi/PluginEntry.h"
 #include "../SteadyImage.h"                   // [CHOSEN, not recovered] docs/steady-image.md
+#include "../../Geom/SunShadows.h"            // [CHOSEN, not recovered] docs/sun-shadows.md
 
 #include <new>
 #include <stdarg.h>
@@ -1234,6 +1235,7 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
         m_softens = steady::softens(m_name);                     // [CHOSEN, not recovered] docs/steady-image.md
         if (m_softens)
             stateManagerSetTransparencyAA(true);
+        geom::sunshadows::applyTo(m_effect);                     // [CHOSEN, not recovered]
     }
 
     return passes;
