@@ -2881,15 +2881,16 @@ bool BF2Engine::filterGameInput(io::GameInput& input)
         }
         if (showMenu)
         {
+            // [CHOSEN, not recovered] docs/retail-fixes.md, "The menu of a running game opens at once". Retail shows
+            // HUD_MENU_HELP_MENU_IS_LOADING for five seconds here and posts the event with a delay of two.
             hudManager->setMenuLoading(true);
-            hudManager->showWideHelp(
-                hudManager->getLocalizedString("HUD_MENU_HELP_MENU_IS_LOADING"), 5.0f);
             if (hudManager->isCommanderShown())
                 hudManager->setMode(15, true);
             hudManager->setMode(0, true);
             g_system->setSimulationRate(100);
             if (!menuLogic)
-                eventManager->postEvent(static_cast<EventCategory>(10), 11, 0, 2.0f);   // ActivateMainMenu in 2 s
+                // ActivateMainMenu, at the next update: not from inside the reading of the input.
+                eventManager->postEvent(static_cast<EventCategory>(10), 11, 0, 0.001f);
             return false;
         }
 #else

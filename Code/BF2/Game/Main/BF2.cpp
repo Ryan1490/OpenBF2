@@ -821,7 +821,12 @@ static int bf2MessageHandler(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
         {
             // No Ctrl, or Ctrl+Alt (AltGr): ESC goes to the menu, anything else to its key ring.
             if (static_cast<unsigned char>(wParam) == 27) // BF2.exe 401604/401685: BL only
-                menuLogic->onEscape();              // +0x48
+            {
+                // [CHOSEN, not recovered] docs/retail-fixes.md, "The menu of a running game opens at once":
+                // the key that opened the menu, still held, repeats and must not close it.
+                if (!(lParam & (1 << 30)))
+                    menuLogic->onEscape();          // +0x48
+            }
             else
                 pushMenuKey(static_cast<char>(wParam));
             return 0;

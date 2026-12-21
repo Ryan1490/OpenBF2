@@ -2330,6 +2330,7 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
 
+<<<<<<< HEAD
 ### A repaired wreck gets its AI object back
 
 - **Retail:** At zero hit points `ArmorGLComp::onDestroyedObjectAI` (`BF2.exe` `0x686C80`) replaces a
@@ -2936,3 +2937,16 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Client; all platforms. The dedicated server is unchanged.
 - **Retail clients:** Nothing changes on the wire; bots are run by the host.
 - **Source:** `Code/BF2/IO/Console/Console.cpp`
+=======
+### The menu of a running game opens at once
+
+- **Retail:** The menu key shows "menu is loading" and posts the event that opens the menu with a delay of two seconds
+  (`BF2.exe` `0x404650`). Escape closes the menu only when it has been open for more than three (`0x4A3720`), counted in
+  whole seconds. Nothing is loaded in the first two seconds, and nothing needs the last three.
+- **OpenBF2:** The event is handled at the next update, without the message. Escape closes the menu after half a second;
+  a key that is still held and repeats does not. Project Reality removes the same two waits from the retail client
+  (`PRBF2.exe` `0x40482E` and the double at `0x8A2890`), and BF2CE and cassius23's fork of OpenBF2 do so too.
+- **Applies to:** Client; all platforms. The dedicated server has no menu.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Main/BF2Engine.cpp`, `Code/BF2/Game/Main/BF2.cpp`, `Code/BF2/Menu/MainMenuLogic.cpp`
+>>>>>>> feat/menu-without-wait
