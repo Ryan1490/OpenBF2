@@ -1,13 +1,16 @@
 #pragma once
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#12. Pure proposal only.
-// No movement authority. Never call this in a pose getter or apply a client
-// correction until client prediction and server validation share the sweep.
+// Authoritative host input applies the result. No client prediction.
 #include <cmath>
 namespace prone {
 struct Offset { float x,z; };
 struct Body { float head, feet, radius; }; // pelvis to capsule endpoints
 struct Wall { float x,z,distance; }; // inward unit normal, signed pelvis clearance
 struct Result { bool ok; Offset move; };
+// No protocol change. A remote client never writes a corrective position.
+inline bool enabled(bool server,bool localHuman,bool seated) {
+    return server && localHuman && !seated;
+}
 inline bool unit(float x,float z) { return std::fabs(x*x+z*z-1.f)<.001f; }
 
 // Minimum translation of a horizontal capsule within a convex set of walls.
@@ -52,5 +55,100 @@ Result search(Body body,Offset facing,const Wall* walls,unsigned count,float lim
     }
     if (!result.ok || !sweep(result.move)) return {};
     return result;
+}
+inline float extent(Body body,float v) { return v>=0 ? v*body.feet : -v*body.head; }
+// Exact support of the rotating capsule against every detected plane.
+// Include intermediate extrema even if both endpoints clear the wall.
+template<class Sweep>
+Result turn(Body body,float startDeg,float endDeg,const Wall* walls,unsigned count,
+            float limit,Sweep sweep) {
+    if (count>8 || (count && !walls) || !std::isfinite(startDeg) || !std::isfinite(endDeg))
+        return {};
+    constexpr float rad=.01745329252f, pi=3.141592654f;
+    const float a=startDeg*rad, b=endDeg*rad;
+    const float arc=std::remainder(b-a,2*pi);
+    const Offset first{std::sin(a),std::cos(a)}, last{std::sin(b),std::cos(b)};
+    Wall envelope[8]{};
+    for (unsigned i=0;i<count;++i) {
+        const auto w=walls[i];
+        const float initial=extent(body,first.x*w.x+first.z*w.z);
+        const float final=extent(body,last.x*w.x+last.z*w.z);
+        float peak=initial>final ? initial : final;
+        const float direction=std::atan2(w.x,w.z);
+        for (int j=0;j<2;++j) {
+            const float edge=std::remainder(direction+j*pi-a,2*pi);
+            if ((arc>=0 && edge>=0 && edge<=arc) || (arc<0 && edge<=0 && edge>=arc)) {
+                const float end=j==0 ? body.feet : body.head;
+                if (end>peak) peak=end;
+            }
+        }
+        envelope[i]={w.x,w.z,w.distance-(peak-final)};
+    }
+    return search(body,last,envelope,count,limit,sweep);
+}
+struct Point { float x,y,z; };
+struct Hit { Point point,normal; };
+// Feet-relative coordinates. Cast against static soldier collision and terrain.
+// Bound the number of rays and reject ambiguous contact sets without moving.
+template<class Ray>
+Result resolve(Body body,float oldYaw,float yaw,bool entering,Ray ray) {
+    Wall walls[8]{};
+    unsigned count=0;
+    constexpr float diag=.70710678f;
+    constexpr Offset fan[]={{0,1},{diag,diag},{1,0},{diag,-diag},
+                            {0,-1},{-diag,-diag},{-1,0},{-diag,diag}};
+    for (int layer=0;layer<2;++layer) {
+        for (auto v:fan) {
+            Hit h{};
+            if (!ray({0,layer?.49f:.24f,0},{v.x*1.55f,0,v.z*1.55f},h)) continue;
+            if (std::fabs(h.normal.y)>.65f) continue;
+            const float size=std::sqrt(h.normal.x*h.normal.x+h.normal.z*h.normal.z);
+            if (!(size>.1f)) return {};
+            const float k=(v.x*h.normal.x+v.z*h.normal.z>0 ? -1.f : 1.f)/size;
+            const float x=h.normal.x*k,z=h.normal.z*k;
+            const float distance=-(x*h.point.x+z*h.point.z)-.02f;
+            if (!(distance>=0)) return {};
+            unsigned i=0;
+            for (;i<count;++i) {
+                if (walls[i].x*x+walls[i].z*z>.999f) {
+                    if (distance<walls[i].distance) walls[i]={x,z,distance};
+                    break;
+                }
+            }
+            if (i==count) {
+                if (count==8) return {};
+                walls[count++]={x,z,distance};
+            }
+        }
+    }
+    // Translation is bounded, never step over a gap, through a jamb or below
+    // a low ceiling. Also check the final spine and two lateral lines.
+    const auto sweep=[&](Offset v) {
+        Hit hit{};
+        const float len=std::sqrt(v.x*v.x+v.z*v.z);
+        const int steps=1+int(len/.12f);
+        for (int i=1;i<=steps;++i) {
+            const float x=v.x*i/steps,z=v.z*i/steps;
+            if (!ray({x,.32f,z},{0,-.64f,0},hit) || !(hit.normal.y>.65f) ||
+                !(std::fabs(hit.point.y)<.16f)) return false;
+            if (ray({x,.15f,z},{0,entering && len>.001f ? 1.55f : .45f,0},hit)) return false;
+        }
+        if (len>.001f) {
+            for (int j=-1;j<=1;++j)
+                for (int layer=0;layer<(entering?4:2);++layer)
+                    if (ray({-.22f*j*v.z/len,.22f+.4f*layer,.22f*j*v.x/len},
+                            {v.x,0,v.z},hit)) return false;
+        }
+        const float s=std::sin(yaw*.01745329252f),c=std::cos(yaw*.01745329252f);
+        for (int j=-1;j<=1;++j) {
+            const float offset=.88f*body.radius*j;
+            const Point start{v.x+offset*c,.30f,v.z-offset*s};
+            if (ray(start,{s*(body.head+body.radius),0,c*(body.head+body.radius)},hit) ||
+                ray(start,{-s*(body.feet+body.radius),0,-c*(body.feet+body.radius)},hit))
+                return false;
+        }
+        return true;
+    };
+    return turn(body,entering?yaw:oldYaw,yaw,walls,count,entering?.85f:.16f,sweep);
 }
 }

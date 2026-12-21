@@ -5,6 +5,21 @@
 #include <initializer_list>
 namespace dice { namespace hfe { namespace ground {
 struct Contact { float height, x, y, z; };
+inline bool usable(Contact c) {
+    return c.y>=.70f && c.y<=1.01f && std::fabs(c.height)<=.24f &&
+           std::isfinite(c.x) && std::isfinite(c.z);
+}
+// Vote on actual treads. Never average two separate steps into a ramp.
+inline Contact selectSupport(Contact heel,Contact mid,Contact toe) {
+    if (usable(mid)) {
+        if (usable(heel) && usable(toe) && std::fabs(heel.height-toe.height)<.025f &&
+            std::fabs(mid.height-heel.height)>.055f) return heel;
+        return mid;
+    }
+    if (usable(heel) && usable(toe) && std::fabs(heel.height-toe.height)<.035f)
+        return heel;
+    return {};
+}
 struct V { float x,y,z; };
 inline V add(V a,V b) { return {a.x+b.x,a.y+b.y,a.z+b.z}; }
 inline V sub(V a,V b) { return {a.x-b.x,a.y-b.y,a.z-b.z}; }
@@ -100,5 +115,47 @@ inline bool solve(Mat4* pose,int index,Contact contact) {
     ankle.orient(leg[3]); ankle.orient(leg[4]);
     put(leg[3],goal); put(leg[4],add(goal,ankle.apply(sub(pos(leg[4]),foot))));
     return true;
+}
+inline float requiredDrop(const Mat4* leg,Contact c) {
+    if (!usable(c) || c.height>=0) return 0;
+    const V hip=pos(leg[0]), knee=pos(leg[1]), foot=pos(leg[3]);
+    const V d=sub(hip,foot);
+    const float reach=length(sub(hip,knee))+length(sub(knee,foot))-.002f;
+    const float vertical=reach*reach-d.x*d.x-d.z*d.z;
+    if (!(vertical>0)) return 0;
+    const float drop=d.y-c.height-std::sqrt(vertical);
+    return drop>0 ? (drop>.12f ? .12f : drop) : 0;
+}
+// Lower only as far as the limiting leg needs. Keep both target soles at
+// their original targets, attenuate the drop towards the untouched torso.
+inline unsigned place(Mat4* pose,Contact left,Contact right,float& drop) {
+    drop=0;
+    if (usable(left) && usable(right)) {
+        const float l=requiredDrop(pose+1,left), r=requiredDrop(pose+6,right);
+        drop=l>r ? l : r;
+        if (left.height+drop>.24f || right.height+drop>.24f) drop=0;
+    }
+    if (drop>.004f) {
+        Mat4 trial[13];
+        for (int i=0;i<13;++i) {
+            trial[i]=pose[i];
+            trial[i].m[13]-=drop*(i==11?.60f:i==12?.25f:1.f);
+        }
+        Contact l=left,r=right;
+        l.height+=drop; r.height+=drop;
+        const auto placeLeg=[&](int index,Contact target) {
+            if (std::fabs(target.height)<.004f && std::fabs(target.x)+std::fabs(target.z)<.02f)
+                return true; // the pelvis adjustment alone reaches this tread
+            return solve(trial,index,target);
+        };
+        if (placeLeg(1,l) && placeLeg(6,r)) {
+            for (int i=0;i<13;++i) pose[i]=trial[i];
+            return 3;
+        }
+    }
+    drop=0;
+    const unsigned a=solve(pose,1,left);
+    const unsigned b=solve(pose,6,right);
+    return a+2*b;
 }
 }}}
