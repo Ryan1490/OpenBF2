@@ -7,6 +7,7 @@
 #include "Soldier.h"
 #include "../IObjectTemplate.h"
 #include "../../../Animation/BoneAnimation/BoneAnimation.h"
+#include "../../../Animation/BoneAnimation/AnimationCompare.h"
 #include "../../../Animation/BoneAnimation/Skeleton.h"
 #include "../../../Core/ClassManager.h"
 #include "../../../Core/Ids.h"
@@ -115,18 +116,6 @@ struct Snapshot
         skeleton.m_pendingStages = stages;
     }
 
-    // Bit for bit. The stages are compared by their number: a pose consumes them.
-    bool same(const Snapshot& other) const
-    {
-        return locals.size() == other.locals.size() && handles.size() == other.handles.size()
-            && stages.size() == other.stages.size()
-            && (locals.empty() || (std::memcmp(&locals[0], &other.locals[0], locals.size() * sizeof(Mat4)) == 0
-                && std::memcmp(&transforms[0], &other.transforms[0], transforms.size() * sizeof(Mat4)) == 0
-                && std::memcmp(&handleIndex[0], &other.handleIndex[0], handleIndex.size()) == 0
-                && std::memcmp(&enabled[0], &other.enabled[0], enabled.size()) == 0))
-            && (handles.empty() || std::memcmp(&handles[0], &other.handles[0],
-                                               handles.size() * sizeof(anim::Skeleton::IkHandle)) == 0);
-    }
 };
 
 bool openLog()
@@ -225,7 +214,7 @@ void shareChecked(std::size_t count)
         shared[i].take(*g_waiting[i].skeleton);
         before[i].put(*g_waiting[i].skeleton);
     }
-    if (checking() == 2)
+    if (checking() == 2 && count && !shared[0].transforms.empty())
         reinterpret_cast<unsigned char*>(&shared[0].transforms[0])[0] ^= 1u;
     Snapshot alone;
     for (std::size_t i = 0; i < count; ++i)
@@ -233,8 +222,15 @@ void shareChecked(std::size_t count)
         g_waiting[i].skeleton->transformUsedBones(&g_waiting[i].root, g_waiting[i].usedBones);
         alone.take(*g_waiting[i].skeleton);
         ++g_log.checked;
-        if (!alone.same(shared[i]))
+        // [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/7
+        const auto diff = anim::compare::pose(alone, shared[i]);
+        if (diff.field != anim::compare::Equal)
+        {
+            if (!g_log.different)
+                std::fprintf(stderr, "BF2_POSE_CHECK pose=%u field=%d index=%zu component=%u\n",
+                             g_log.checked, int(diff.field), diff.index, diff.component);
             ++g_log.different;
+        }
     }
 }
 
