@@ -69,6 +69,8 @@ const int          kConstantCount   = 8;        // openbf2_sunshadows.fxh: SunDa
 const int          kInset           = 3;        // texels around a map that stay lit, as the shipped pass leaves
 const float        kCellSize        = 64.0f;    // metres; the level's triangles are grouped by cell
 const float        kDepthReach      = 3000.0f;  // metres along the light on each side of the world's centre
+const float        kShippedBias     = 0.003f;   // depth every shipped shader takes off before it compares (RaCommon.fx)
+const float        kShippedMargin   = 0.5f;     // metres left of it here, where it would be eighteen
 const float        kTerrainStep     = 4.0f;     // metres between two points of the terrain's stand-in
 const float        kTerrainSink     = 0.4f;     // metres the stand-in lies under the ground, which it never shades itself
 
@@ -1101,6 +1103,7 @@ void fillRecord(LightShadowRecord& record)
     bias.m[12] = bias.m[13] = 0.5f + halfTexel;
     Mat4 receiver = Mat4::getIdentity();
     receiver.fullMult(nearMap.viewProjection, bias);
+    receiver.m[14] += kShippedBias - kShippedMargin * 0.5f / kDepthReach;
     for (int i = 0; i < 3; ++i)
         record.matrices[i] = nearMap.viewProjection;
     for (int i = 3; i < 8; ++i)
