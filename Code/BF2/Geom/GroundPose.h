@@ -10,15 +10,19 @@ inline bool usable(Contact c) {
            std::isfinite(c.x) && std::isfinite(c.z);
 }
 // Vote on actual treads. Never average two separate steps into a ramp.
-inline Contact selectSupport(Contact heel,Contact mid,Contact toe) {
+inline int supportIndex(Contact heel,Contact mid,Contact toe) {
     if (usable(mid)) {
         if (usable(heel) && usable(toe) && std::fabs(heel.height-toe.height)<.025f &&
-            std::fabs(mid.height-heel.height)>.055f) return heel;
-        return mid;
+            std::fabs(mid.height-heel.height)>.055f) return 0;
+        return 1;
     }
     if (usable(heel) && usable(toe) && std::fabs(heel.height-toe.height)<.035f)
-        return heel;
-    return {};
+        return 0;
+    return -1;
+}
+inline Contact selectSupport(Contact heel,Contact mid,Contact toe) {
+    const int index=supportIndex(heel,mid,toe);
+    return index==0 ? heel : index==1 ? mid : Contact{};
 }
 struct V { float x,y,z; };
 inline V add(V a,V b) { return {a.x+b.x,a.y+b.y,a.z+b.z}; }
@@ -131,11 +135,12 @@ inline bool solve(Mat4* pose,int index,Contact contact,V offset={},float twist=0
     Rotation thigh,shin,ankle;
     if (!thigh.set(upper,sub(bend,hip)) || !shin.set(lower,sub(goal,bend)) ||
         !ankle.set({0,1,0},{contact.x,contact.y,contact.z})) return false;
+    // Validate every rotation before mutating the output chain.
+    Rotation yaw;
+    if (!yaw.set({0,0,1},{std::sin(twist),0,std::cos(twist)})) return false;
     thigh.orient(leg[0]);
     shin.orient(leg[1]); shin.orient(leg[2]);
     put(leg[1],bend); put(leg[2],add(bend,shin.apply(sub(pos(leg[2]),knee))));
-    Rotation yaw;
-    if (!yaw.set({0,0,1},{std::sin(twist),0,std::cos(twist)})) return false;
     yaw.orient(leg[3]); yaw.orient(leg[4]);
     ankle.orient(leg[3]); ankle.orient(leg[4]);
     put(leg[3],goal); put(leg[4],add(goal,ankle.apply(yaw.apply(sub(pos(leg[4]),foot)))));
@@ -193,16 +198,77 @@ inline unsigned place(Mat4* pose,Contact left,Contact right,float& drop,
     return a+2*b;
 }
 
+// [CHOSEN, not recovered] #12. Only a value snapshot crosses the thread
+// boundary. The world and terrain share frame zero. No object references.
+struct Support {
+    unsigned id;
+    V origin;
+    float yaw;
+};
+inline V rotateY(V v,float angle) {
+    const float s=std::sin(angle), c=std::cos(angle);
+    return {c*v.x+s*v.z,v.y,c*v.z-s*v.x};
+}
+inline V limitChange(V previous,V target,float distance) {
+    const V d=sub(target,previous);
+    const float d2=dot(d,d);
+    if (d2<=distance*distance) return target;
+    return add(previous,mul(d,distance/std::sqrt(d2)));
+}
+// Keep the correction continuous through support changes, even when
+// neither foot has a valid ray. Never filter the authored stride itself.
+struct FootCorrection {
+    V offset{},up{0,1,0};
+    float turn=0;
+    void update(Contact& c,V& delta,float& yaw,float dt,float blend,bool reset) {
+        const bool active=usable(c);
+        const V target=active ? V{delta.x,c.height,delta.z} : V{};
+        const V normal=active ? V{c.x,c.y,c.z} : V{0,1,0};
+        const float angle=active ? yaw : 0;
+        if (reset) {
+            offset=target; up=normal; turn=angle;
+        } else {
+            const V end=active ? target : add(offset,mul(sub(target,offset),blend));
+            const float dy=end.y-offset.y, rise=1.65f*dt;
+            const float y=offset.y+(dy>rise ? rise : dy < -rise ? -rise : dy);
+            offset=limitChange(offset,{end.x,y,end.z},2.45f*dt);
+            up=add(up,mul(sub(normal,up),blend));
+            const float len=length(up);
+            up=len>.5f ? mul(up,1/len) : V{0,1,0};
+            const float change=angle-turn, step=9.f*dt;
+            turn+=change>step ? step : change < -step ? -step : change;
+        }
+        delta={offset.x,0,offset.z};
+        yaw=turn;
+        c={offset.y,up.x,up.y,up.z};
+    }
+};
+
 // [CHOSEN, not recovered] #12. One state per visible palette, never in the
 // simulation skeleton. An anchor is a world-space ankle and sole direction.
 struct PlantState {
     V anchor[2]{}, normal[2]{}, origin{};
     float heading[2]{}, pelvis=0, phase=0, height[2]{}, settled=0, missing[2]{};
     bool locked[2]{},valid[2]{};
+    FootCorrection correction[2]{};
+    Support support[2]{};
     int swing=-1;
     double time=0;
+    // A carried soldier can have nonzero world velocity without taking a
+    // step. Require actual carrier motion and both soles on that carrier.
+    bool carried(V position,const Support* frames,double now) const {
+        const float dt=float(now-time);
+        if (!frames || !frames[0].id || frames[1].id!=frames[0].id ||
+            support[0].id!=frames[0].id || support[1].id!=frames[0].id ||
+            !(dt>0 && dt<=.1f)) return false;
+        const V next=add(frames[0].origin,rotateY(sub(origin,support[0].origin),
+                                                  frames[0].yaw-support[0].yaw));
+        const V travel=sub(next,origin), relative=sub(next,position);
+        const float tolerance=.001f+.12f*dt;
+        return dot(travel,travel)>.00000001f && dot(relative,relative)<tolerance*tolerance;
+    }
     unsigned apply(Mat4* pose,const Mat4& root,const Contact* feet,bool moving,
-                   double now,float& drop) {
+                   double now,float& drop,const Support* supports=nullptr) {
         const V p=pos(root);
         const float dt=float(now-time);
         const bool reset=!(dt>0 && dt<=.10f && dot(sub(p,origin),sub(p,origin))<.09f);
@@ -228,6 +294,30 @@ struct PlantState {
             const V axis=rotate(sub(pos(pose[k+1]),pos(pose[k])));
             yaw[i]=std::atan2(axis.x,axis.z);
             auto c=feet[i];
+            // Carry a planted foot with the vehicle, including yaw about
+            // its origin. Reacquire on transfer or a discontinuous frame.
+            if (usable(c)) {
+                const Support next=supports ? supports[i] : Support{};
+                const Support old=support[i];
+                support[i]=next;
+                if (locked[i] || swing==i) {
+                    bool release=old.id!=next.id;
+                    if (!release && next.id) {
+                        const float angle=std::remainder(next.yaw-old.yaw,6.283185307f);
+                        const V moved=add(next.origin,rotateY(sub(anchor[i],old.origin),angle));
+                        const V diff=sub(moved,anchor[i]);
+                        if (dot(diff,diff)<.09f && std::fabs(angle)<.5f) {
+                            anchor[i]=moved;
+                            normal[i]=rotateY(normal[i],angle);
+                            heading[i]+=angle;
+                        } else release=true;
+                    }
+                    if (release) {
+                        locked[i]=false;
+                        if (swing==i) swing=-1;
+                    }
+                }
+            }
             // Bridge a short seam between treads only for the existing
             // stance foot. Never bridge flight, two misses or a new step.
             if (usable(c)) missing[i]=0;
@@ -258,7 +348,7 @@ struct PlantState {
             twist[i]=std::remainder(heading[i]-yaw[i],6.283185307f);
             score[i]=(d.x*d.x+d.z*d.z)/.0144f+twist[i]*twist[i]/.25f;
         }
-        if (pin && swing<0 && locked[0] && locked[1]) {
+        if (pin && swing<0 && (locked[0] || locked[1])) {
             const int step=score[1]>score[0]?1:0;
             if (score[step]>1) { swing=step; locked[step]=false; phase=0; }
         }
@@ -289,11 +379,18 @@ struct PlantState {
             const float len=length(n);
             if (len>.5f) c={h,n.x/len,n.y/len,n.z/len};
         }
-        // A missing second surface must not cancel the pelvis correction
-        // required by the stance leg. Preserve the free ankle's authored
-        // height without planting it or fabricating a world-space anchor.
-        if (pin) for (int i=0;i<2;++i)
-            if (locked[i] && !valid[1-i]) targets[1-i]={0,0,1,0};
+        // A released foot decays toward its authored ankle height. The
+        // free leg still participates in pelvis compensation during decay.
+        for (int i=0;i<2;++i)
+            correction[i].update(targets[i],delta[i],twist[i],dt,smooth,reset);
+        if (!valid[0] && !valid[1] && pelvis<.0005f &&
+            dot(correction[0].offset,correction[0].offset)<1.e-9f &&
+            dot(correction[1].offset,correction[1].offset)<1.e-9f &&
+            std::fabs(twist[0])+std::fabs(twist[1])<.0001f &&
+            correction[0].up.y>.9999f && correction[1].up.y>.9999f) {
+            drop=pelvis=0;
+            return 0;
+        }
         const unsigned mask=place(pose,targets[0],targets[1],drop,delta[0],delta[1],
                                   twist[0],twist[1],pelvis,smooth);
         pelvis=drop;

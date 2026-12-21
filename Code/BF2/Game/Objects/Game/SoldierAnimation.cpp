@@ -73,6 +73,7 @@ thread_local Sample samples[512][4]{};
 struct FloorSample {
     const void* key;
     dice::hfe::ground::Contact contact[2];
+    dice::hfe::ground::Support support[2];
 };
 // A renderer can consume on a different thread from simulation. Publish
 // only one local snapshot. All fields are atomic, readers never spin.
@@ -82,6 +83,8 @@ struct LocalDisplay {
     std::atomic<std::uint64_t> graph{0};
     std::atomic<long long> ms{0};
     std::atomic<float> data[8]{};
+    std::atomic<unsigned> surface[2]{};
+    std::atomic<float> frames[8]{};
     std::atomic<bool> floorReady{false};
     static long long timeMs() {
         return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -93,17 +96,31 @@ struct LocalDisplay {
         for (int i=0;i<2;++i) {
             const auto c=floor.contact[i];
             data[i*4]=c.height; data[i*4+1]=c.x; data[i*4+2]=c.y; data[i*4+3]=c.z;
+            const auto& s=floor.support[i];
+            surface[i]=s.id;
+            if (s.id) {
+                frames[i*4]=s.origin.x; frames[i*4+1]=s.origin.y;
+                frames[i*4+2]=s.origin.z; frames[i*4+3]=s.yaw;
+            }
         }
         ++generation;
     }
-    std::uint64_t read(const void* owner,dice::hfe::ground::Contact* out) const {
+    std::uint64_t read(const void* owner,dice::hfe::ground::Contact* out,
+                       dice::hfe::ground::Support* supports=nullptr) const {
         const unsigned seq=generation.load();
         if (!owner || (seq&1) || key.load()!=owner || timeMs()-ms.load()>100) return 0;
         const auto value=graph.load();
         if (out) {
             if (!floorReady.load()) return 0;
-            for (int i=0;i<2;++i)
+            for (int i=0;i<2;++i) {
                 out[i]={data[i*4].load(),data[i*4+1].load(),data[i*4+2].load(),data[i*4+3].load()};
+                if (supports) {
+                    supports[i]={};
+                    const unsigned id=surface[i].load();
+                    if (id) supports[i]={id,{frames[i*4].load(),frames[i*4+1].load(),
+                        frames[i*4+2].load()},frames[i*4+3].load()};
+                }
+            }
         }
         return seq==generation.load() ? value : 0;
     }
@@ -131,6 +148,13 @@ std::uint64_t publishGraph(const void* key, unsigned value)
 extern "C" __declspec(dllexport) bool BF2_FootContactsV1(const void* key, dice::hfe::ground::Contact* out)
 {
     return out && localDisplay.read(key,out)!=0;
+}
+// [CHOSEN, not recovered] #12. Private optional client/renderer snapshot.
+// Keep V1 intact for older preview renderers.
+extern "C" __declspec(dllexport) bool BF2_FootContactsV2(const void* key,
+    dice::hfe::ground::Contact* out,dice::hfe::ground::Support* supports)
+{
+    return out && supports && localDisplay.read(key,out,supports)!=0;
 }
 #endif
 extern "C" __declspec(dllexport) std::uint64_t BF2_AnimGraphStateV2(const void* key)
@@ -799,6 +823,7 @@ void Soldier::updateAnimationSystems(float dt)
                     const float n=ground::length(axis);
                     axis=(n>.025f && n<.35f) ? ground::mul(axis,1/n) : ground::V{0,0,1};
                     ground::Contact samplesAtFoot[3]{};
+                    IObject* objects[3]{};
                     const float offsets[3]={-.065f,.035f,.14f};
                     for (int j=0;j<3;++j) {
                         const auto position=ground::worldPoint(world,ground::add(foot,ground::mul(axis,offsets[j])));
@@ -809,12 +834,26 @@ void Soldier::updateAnimationSystems(float dt)
                         int part = 0;
                         ++rays;
                         if (objectManager->intersectLine(hit,point,normal,part,from,ray,&filter,
-                                                         false,false,true,false,0)) {
+                                                         true,false,true,false,CID_SoldierTemplate)) {
                             samplesAtFoot[j]=ground::localContact(world,point.y,{normal.x,normal.y,normal.z});
+                            objects[j]=hit;
                             ++hits;
                         }
                     }
                     probe.contact[i]=ground::sole(samplesAtFoot[0],samplesAtFoot[1],samplesAtFoot[2],axis);
+                    // Track the vehicle carrying the chosen tread, not an
+                    // unrelated object hit by the toe or a passing soldier.
+                    const int chosen=ground::supportIndex(samplesAtFoot[0],samplesAtFoot[1],samplesAtFoot[2]);
+                    if (chosen>=0 && objects[chosen]) {
+                        const auto* carrier=getRootParent(objects[chosen]);
+                        if (carrier && carrier->getTemplate() &&
+                            carrier->getTemplate()->getClassID()==CID_PlayerControlObjectTemplate) {
+                            const auto& frame=carrier->getAbsoluteTransformation();
+                            const unsigned id=carrier->getObjectId();
+                            probe.support[i]={id ? id : ~0u,ground::pos(frame),
+                                std::atan2(frame.m[8],frame.m[10])};
+                        }
+                    }
                 }
                 objectManager->setOverrideLineTestLod(oldLod);
                 probe.key = bones;
@@ -822,6 +861,17 @@ void Soldier::updateAnimationSystems(float dt)
         }
         if (value & locomotion::local) {
             localDisplay.publish(bones,publication,probe);
+            static unsigned previousVehicle=0;
+            const unsigned vehicle=(probe.support[0].id?1u:0u)|(probe.support[1].id?2u:0u);
+            if (previousVehicle!=vehicle) {
+                static unsigned notices=0;
+                previousVehicle=vehicle;
+                if (notices<16) {
+                    ++notices;
+                    std::fprintf(stderr,"BF2_FOOT_VEHICLE mask=%u col=0 heights=%.3f/%.3f\n",
+                        vehicle,probe.contact[0].height,probe.contact[1].height);
+                }
+            }
             static unsigned seen=0;
             const unsigned bit=1u<<hits;
             if (!(seen&bit)) {
