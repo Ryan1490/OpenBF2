@@ -74,6 +74,7 @@ struct FloorSample {
     const void* key;
     dice::hfe::ground::Contact contact[2];
     dice::hfe::ground::Support support[2];
+    float clearance[2];
 };
 // A renderer can consume on a different thread from simulation. Publish
 // only one local snapshot. All fields are atomic, readers never spin.
@@ -85,6 +86,7 @@ struct LocalDisplay {
     std::atomic<float> data[8]{};
     std::atomic<unsigned> surface[2]{};
     std::atomic<float> frames[8]{};
+    std::atomic<float> ahead[2]{};
     std::atomic<bool> floorReady{false};
     static long long timeMs() {
         return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -97,6 +99,7 @@ struct LocalDisplay {
             const auto c=floor.contact[i];
             data[i*4]=c.height; data[i*4+1]=c.x; data[i*4+2]=c.y; data[i*4+3]=c.z;
             const auto& s=floor.support[i];
+            ahead[i]=floor.clearance[i];
             surface[i]=s.id;
             if (s.id) {
                 frames[i*4]=s.origin.x; frames[i*4+1]=s.origin.y;
@@ -106,7 +109,7 @@ struct LocalDisplay {
         ++generation;
     }
     std::uint64_t read(const void* owner,dice::hfe::ground::Contact* out,
-                       dice::hfe::ground::Support* supports=nullptr) const {
+                       dice::hfe::ground::Support* supports=nullptr,float* clearance=nullptr) const {
         const unsigned seq=generation.load();
         if (!owner || (seq&1) || key.load()!=owner || timeMs()-ms.load()>100) return 0;
         const auto value=graph.load();
@@ -114,6 +117,7 @@ struct LocalDisplay {
             if (!floorReady.load()) return 0;
             for (int i=0;i<2;++i) {
                 out[i]={data[i*4].load(),data[i*4+1].load(),data[i*4+2].load(),data[i*4+3].load()};
+                if (clearance) clearance[i]=ahead[i].load();
                 if (supports) {
                     supports[i]={};
                     const unsigned id=surface[i].load();
@@ -155,6 +159,13 @@ extern "C" __declspec(dllexport) bool BF2_FootContactsV2(const void* key,
     dice::hfe::ground::Contact* out,dice::hfe::ground::Support* supports)
 {
     return out && supports && localDisplay.read(key,out,supports)!=0;
+}
+// [CHOSEN, not recovered] #12. Optional predictive clearance is sampled
+// in the same generation. V1 and V2 keep their original buffer sizes.
+extern "C" __declspec(dllexport) bool BF2_FootContactsV3(const void* key,
+    dice::hfe::ground::Contact* out,dice::hfe::ground::Support* supports,float* clearance)
+{
+    return out && supports && clearance && localDisplay.read(key,out,supports,clearance)!=0;
 }
 #endif
 extern "C" __declspec(dllexport) std::uint64_t BF2_AnimGraphStateV2(const void* key)
@@ -812,12 +823,23 @@ void Soldier::updateAnimationSystems(float dt)
             if (compatible) {
                 const Mat4& world = getAbsoluteTransformation();
                 const float floorY = world.m[13]-1.f;
+                static thread_local ground::Predictor path[2]{};
+                static thread_local const void* previousBones=nullptr;
+                static thread_local unsigned previousSerial=0;
+                const unsigned serial=unsigned(publication>>32);
+                if (previousBones!=bones || serial!=previousSerial+1)
+                    path[0]=path[1]=ground::Predictor{};
+                previousBones=bones;
+                previousSerial=serial;
                 JumpTestPredicator filter;
                 const int oldLod=objectManager->getOverrideLineTestLod();
                 objectManager->setOverrideLineTestLod(0);
                 for (int i=0;i<2;++i) {
                     const auto foot = ground::pos(bones[4+5*i]);
-                    if (!(ground::dot(foot,foot)<3.f && world.m[5]>.98f)) continue;
+                    if (!(ground::dot(foot,foot)<3.f && world.m[5]>.98f)) {
+                        path[i]={};
+                        continue;
+                    }
                     auto axis=ground::sub(ground::pos(bones[5+5*i]),foot);
                     axis.y=0;
                     const float n=ground::length(axis);
@@ -825,21 +847,22 @@ void Soldier::updateAnimationSystems(float dt)
                     ground::Contact samplesAtFoot[3]{};
                     IObject* objects[3]{};
                     const float offsets[3]={-.065f,.035f,.14f};
-                    for (int j=0;j<3;++j) {
-                        const auto position=ground::worldPoint(world,ground::add(foot,ground::mul(axis,offsets[j])));
+                    const auto sample=[&](ground::V position,IObject*& hit) {
                         const Vec3 from = {position.x,floorY+.32f,position.z};
                         const Vec3 ray = {0,-.64f,0};
-                        IObject* hit = nullptr;
                         Vec3 point{}, normal{};
                         int part = 0;
                         ++rays;
                         if (objectManager->intersectLine(hit,point,normal,part,from,ray,&filter,
                                                          true,false,true,false,CID_SoldierTemplate)) {
-                            samplesAtFoot[j]=ground::localContact(world,point.y,{normal.x,normal.y,normal.z});
-                            objects[j]=hit;
                             ++hits;
+                            return ground::localContact(world,point.y,{normal.x,normal.y,normal.z});
                         }
-                    }
+                        return ground::Contact{};
+                    };
+                    for (int j=0;j<3;++j)
+                        samplesAtFoot[j]=sample(ground::worldPoint(world,
+                            ground::add(foot,ground::mul(axis,offsets[j]))),objects[j]);
                     probe.contact[i]=ground::sole(samplesAtFoot[0],samplesAtFoot[1],samplesAtFoot[2],axis);
                     // Track the vehicle carrying the chosen tread, not an
                     // unrelated object hit by the toe or a passing soldier.
@@ -854,6 +877,18 @@ void Soldier::updateAnimationSystems(float dt)
                                 std::atan2(frame.m[8],frame.m[10])};
                         }
                     }
+                    // Prediction is for fixed treads only. A vehicle passing
+                    // under a boot must not become an imaginary stair.
+                    ground::V predicted{};
+                    if (path[i].advance(ground::worldPoint(world,foot),dt,predicted) &&
+                        !probe.support[i].id && ground::usable(probe.contact[i])) {
+                        IObject* other=nullptr;
+                        const auto future=sample(predicted,other);
+                        const auto* carrier=other ? getRootParent(other) : nullptr;
+                        if (!carrier || !carrier->getTemplate() ||
+                            carrier->getTemplate()->getClassID()!=CID_PlayerControlObjectTemplate)
+                            probe.clearance[i]=ground::anticipation(probe.contact[i],future);
+                    }
                 }
                 objectManager->setOverrideLineTestLod(oldLod);
                 probe.key = bones;
@@ -861,6 +896,12 @@ void Soldier::updateAnimationSystems(float dt)
         }
         if (value & locomotion::local) {
             localDisplay.publish(bones,publication,probe);
+            static unsigned previews=0;
+            if ((probe.clearance[0]>0 || probe.clearance[1]>0) && previews<8) {
+                ++previews;
+                std::fprintf(stderr,"BF2_STAIR_PREVIEW rays=%u clearance=%.3f/%.3f\n",
+                    rays,probe.clearance[0],probe.clearance[1]);
+            }
             static unsigned previousVehicle=0;
             const unsigned vehicle=(probe.support[0].id?1u:0u)|(probe.support[1].id?2u:0u);
             if (previousVehicle!=vehicle) {

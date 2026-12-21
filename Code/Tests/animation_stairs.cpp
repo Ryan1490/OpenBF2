@@ -1,0 +1,89 @@
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#12. Tread selection and load transfer.
+#include "../BF2/Geom/GroundPose.h"
+#include <cassert>
+#include <cstdio>
+using namespace dice::hfe;
+using namespace ground;
+
+static void resetRig(Mat4* m) {
+    for (int i=0;i<13;++i) {
+        m[i]={};
+        m[i].m[0]=m[i].m[5]=m[i].m[10]=m[i].m[15]=1;
+    }
+    for (int i:{1,6}) {
+        const float side=i==1 ? -.18f : .18f;
+        put(m[i],{side,.9f,0}); put(m[i+1],{side,.5f,.1f});
+        put(m[i+2],{side,.4f,.075f}); put(m[i+3],{side,.1f,0});
+        put(m[i+4],{side,.05f,.12f});
+    }
+}
+int main() {
+    const Contact flat{0,0,1,0}, up{.15f,0,1,0}, down{-.12f,0,1,0};
+    assert(anticipation(flat,up)>.04f && anticipation(flat,up)<=.075f);
+    assert(!anticipation(up,flat) && !anticipation(flat,{}) &&
+           !anticipation(flat,{.1f,0,.8f,.6f}));
+    assert(walkingTarget(flat,.075f,1).height==0);
+    assert(walkingTarget(flat,.075f,.5f).height>.05f);
+    assert(!usable(walkingTarget({},.075f,.5f)));
+    assert(stepCurve(0)==0 && stepCurve(1)==1 && stepCurve(.02f)<.001f);
+    for (int hz:{30,60,144,165}) {
+        const float dt=1.f/hz;
+        Predictor predictor{};
+        V next{};
+        assert(!predictor.advance({},dt,next));
+        assert(!predictor.advance({},dt,next));
+        assert(predictor.advance({dt,0,0},dt,next));
+        assert(next.x>dt+.07f && next.x<=dt+.20f);
+        assert(!predictor.advance({2,0,0},dt,next)); // teleport
+        assert(!predictor.advance({2.1f,0,0},0,next));
+        Tread tread{};
+        assert(tread.filter(down,dt).height==down.height);
+        assert(tread.filter(up,dt).height==down.height);
+        assert(tread.filter(down,dt).height==down.height);
+        for (int j=0;j<20;++j) tread.filter(up,dt);
+        assert(tread.filter(up,dt).height==up.height);
+        assert(!usable(tread.filter({},dt)));
+        assert(tread.filter(down,dt).height==down.height);
+
+        PlantState plant{};
+        Mat4 root{}, rig[13];
+        root.m[5]=root.m[15]=1;
+        float peak=0,drop=0;
+        int grounded=0;
+        const Contact feet[2]={down,flat};
+        const float look[2]={.055f,0};
+        for (int j=0;j<3*hz;++j) {
+            resetRig(rig);
+            const float t=j*dt;
+            const float a=t<.5f?0:t<1.6f?(t-.5f)*1.5f:1.65f;
+            root.m[0]=root.m[10]=std::cos(a);
+            root.m[8]=std::sin(a); root.m[2]=-root.m[8];
+            plant.apply(rig,root,feet,false,1.+double(j)/hz,drop,nullptr,look);
+            const float side=std::fabs(pos(rig[0]).x);
+            assert(side<.036f);
+            if (side>peak) peak=side;
+            if (plant.locked[0] || plant.locked[1]) ++grounded;
+            for (int i:{1,6}) {
+                assert(std::fabs(length(sub(pos(rig[i]),pos(rig[i+1])))-std::sqrt(.17f))<.0002f);
+                assert(std::fabs(length(sub(pos(rig[i+1]),pos(rig[i+3])))-std::sqrt(.17f))<.0002f);
+            }
+        }
+        assert(peak>.009f && std::fabs(pos(rig[0]).x)<.001f);
+        assert(grounded>2*hz && plant.locked[0] && plant.locked[1]);
+        // A tread beyond extension may not hold the opposite step forever.
+        const Contact unreachable[2]={{-.239f,0,1,0},flat};
+        plant={};
+        bool stepped=false;
+        for (int j=0;j<2*hz;++j) {
+            resetRig(rig);
+            const float a=j*dt;
+            root.m[0]=root.m[10]=std::cos(a);
+            root.m[8]=std::sin(a); root.m[2]=-root.m[8];
+            plant.apply(rig,root,unreachable,false,1.+double(j)/hz,drop);
+            if (plant.swing==1) stepped=true;
+        }
+        assert(stepped);
+        std::printf("stairs %d Hz peak shift=%.2f mm held=%d/%d unreachable OK\n",
+                    hz,peak*1000,grounded,3*hz);
+    }
+}

@@ -1349,10 +1349,15 @@ void SkinnedMesh::updateBonePalettes()
         using Frames = bool (*)(const void*, ground::Contact*, ground::Support*);
         static const auto frames = reinterpret_cast<Frames>(
             GetProcAddress(GetModuleHandleW(nullptr), "BF2_FootContactsV2"));
+        using Forecast = bool (*)(const void*, ground::Contact*, ground::Support*,float*);
+        static const auto forecast = reinterpret_cast<Forecast>(
+            GetProcAddress(GetModuleHandleW(nullptr), "BF2_FootContactsV3"));
+        float ahead[2]{};
         ground::Contact feet[2]{};
         ground::Support supports[2]{};
         if (mode != visual::Stance && state.graph.ready &&
-            (frames ? frames(m_boneTransforms,feet,supports) : contacts && contacts(m_boneTransforms,feet))) {
+            (forecast ? forecast(m_boneTransforms,feet,supports,ahead) :
+             frames ? frames(m_boneTransforms,feet,supports) : contacts && contacts(m_boneTransforms,feet))) {
             const Mat4* base = lower ? lower : m_boneTransforms;
             for (int i=0;i<13;++i) state.grounded[i] = base[i];
             const auto* root=getGeometryTransformation();
@@ -1361,14 +1366,20 @@ void SkinnedMesh::updateBonePalettes()
             const float a = base[4].m[13], b = base[9].m[13];
             float drop=0;
             const ground::Contact weighted[2]={
-                ground::weighted(feet[0],ground::supportWeight(a,b,moving)),
-                ground::weighted(feet[1],ground::supportWeight(b,a,moving))};
+                ground::walkingTarget(feet[0],ahead[0],ground::supportWeight(a,b,moving)),
+                ground::walkingTarget(feet[1],ahead[1],ground::supportWeight(b,a,moving))};
             const bool upright=m_transform && std::fabs(root->m[5]-1)<.02f &&
                 std::fabs(root->m[8]*root->m[8]+root->m[10]*root->m[10]-1)<.02f;
             const unsigned adjusted=upright ?
-                state.plant.apply(state.grounded,*root,weighted,moving,seconds,drop,supports) :
+                state.plant.apply(state.grounded,*root,weighted,moving,seconds,drop,supports,ahead) :
                 ground::place(state.grounded,weighted[0],weighted[1],drop);
             if (!upright) state.plant={};
+            static thread_local unsigned shifts=0;
+            if (upright && shifts<8 && ground::length(state.plant.transfer)>.009f) {
+                ++shifts;
+                std::fprintf(stderr,"BF2_STAIR_TRANSFER swing=%d shift=%.4f drop=%.4f\n",
+                    state.plant.swing,ground::length(state.plant.transfer),drop);
+            }
             // Measure the change in *applied* correction through release,
             // swings and walking. Anchor residual alone misses all three.
             static thread_local unsigned windows=0, spikes=0;
