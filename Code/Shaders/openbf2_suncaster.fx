@@ -21,6 +21,25 @@ struct VertexIn
 	float2 uv : TEXCOORD0;
 };
 
+// A model that stands in many places: the rows of the matrix that puts it at one of them.
+struct InstanceIn
+{
+	float3 position : POSITION;
+	float2 uv : TEXCOORD0;
+	float4 across : TEXCOORD1;
+	float4 up : TEXCOORD2;
+	float4 along : TEXCOORD3;
+};
+
+VertexIn Placed(InstanceIn input)
+{
+	float4 position = float4(input.position, 1.0);
+	VertexIn output;
+	output.position = float3(dot(position, input.across), dot(position, input.up), dot(position, input.along));
+	output.uv = input.uv;
+	return output;
+}
+
 struct Solid
 {
 	float4 position : POSITION;
@@ -40,6 +59,11 @@ Solid SolidVertex(VertexIn input)
 	return output;
 }
 
+Solid SolidInstanceVertex(InstanceIn input)
+{
+	return SolidVertex(Placed(input));
+}
+
 float4 SolidPixel() : COLOR0
 {
 	return 1.0;
@@ -52,6 +76,11 @@ Cutout CutoutVertex(VertexIn input)
 	output.uv = float3(input.uv, output.position.z);
 	output.place = output.position.xy * 0.5 + 0.5;
 	return output;
+}
+
+Cutout CutoutInstanceVertex(InstanceIn input)
+{
+	return CutoutVertex(Placed(input));
 }
 
 float4 CutoutPixel(Cutout input) : COLOR0
@@ -102,6 +131,21 @@ technique SunCaster
 	{
 		CASTER_STATES
 		VertexShader = compile vs_3_0 CutoutVertex();
+		PixelShader = compile ps_3_0 CutoutPixel();
+	}
+
+	// The same two for models drawn by instances.
+	pass SolidInstances
+	{
+		CASTER_STATES
+		VertexShader = compile vs_3_0 SolidInstanceVertex();
+		PixelShader = compile ps_3_0 SolidPixel();
+	}
+
+	pass CutoutInstances
+	{
+		CASTER_STATES
+		VertexShader = compile vs_3_0 CutoutInstanceVertex();
 		PixelShader = compile ps_3_0 CutoutPixel();
 	}
 }

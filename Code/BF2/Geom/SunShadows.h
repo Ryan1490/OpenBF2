@@ -29,13 +29,16 @@ struct Settings
     bool  enabled;              // draw and read the maps
     int   size;                 // side of each map, in texels
     float nearRange;            // metres in front of the camera
-    float farRange;
+    float farRange;             // 0: half the distance at which the fog of the level closes, at least 300
     float soldierRange;         // how far soldiers cast one; other objects reach farRange
     int   farInterval;          // the far map is drawn every n-th frame
     float lightmapGate;         // where a whole area of a lightmap is darker than 1 / gate, it stays dark; 0 ignores lightmaps
     bool  groundCasts;          // the hills cast too, read when a level starts; the lightmaps hold their shadows
 };
 Settings& settings();
+
+// How far the shadows of this frame reach, metres in front of the camera.
+float farRange();
 
 // True while the shaders in use can read the maps, whether or not they are switched on.
 bool supported();

@@ -12,6 +12,7 @@
 #include "XpLightManager.h"
 
 #include "../Core/ClassManager.h"
+#include "../Core/SettingsRepostitory.h"
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/IObjectTemplate.h"
 #include "../Game/Objects/ObjectLayoutAccess.h"
@@ -68,8 +69,18 @@ const unsigned int kFirstSampler    = 13;       // openbf2_sunshadows.fxh: s13, 
 const int          kConstantCount   = 8;        // openbf2_sunshadows.fxh: SunData
 const int          kInset           = 3;        // texels around a map that stay lit, as the shipped pass leaves
 const float        kCellSize        = 64.0f;    // metres; the level's triangles are grouped by cell
-const float        kDepthReach      = 3000.0f;  // metres along the light on each side of the world's centre
-const size_t       kMostTriangles   = 5000000;  // of a level, about 250 MB on the card and as much in memory
+const float        kSkyMargin       = 1000.0f;  // metres over the highest point in which what flies still casts one
+const float        kGroundSlack     = 100.0f;   // metres around the heights found, which are read at some points only
+const float        kLongestRange    = 1000.0f;  // metres farRange can reach
+const float        kShortestAuto    = 300.0f;   // metres farRange has at least when the level's view decides
+const float        kShareOfView     = 0.5f;     // of the distance at which the fog closes: beyond, it hides shadows
+const size_t       kMostCopied      = 48u << 20;    // bytes of objects copied to where they stand, which draws fastest
+const size_t       kMostBytes       = 256u << 20;   // on the card and as much in memory; beyond, a level does with less
+#if defined(_WIN32)
+const bool         kInstances       = true;
+#else
+const bool         kInstances       = false;    // the Metal device refuses stream frequencies
+#endif
 const size_t       kCoarsest        = 0x7FFFFFFF;
 const float        kLeafSpread      = 0.2f;     // metres of a crown's outline: narrower, the teeth of its leaves show
 const float        kLeafSlope       = 4.0f;     // metres along the light per metre across: beyond, a leaf is seen from its edge
@@ -84,6 +95,12 @@ struct Vertex
     float uv[2];
 };
 
+// Where a model stands: the rows of its world matrix.
+struct Instance
+{
+    float rows[3][4];
+};
+
 // A run of triangles drawn with one texture, or with none.
 struct Chunk
 {
@@ -96,7 +113,37 @@ struct Chunk
     float                   lightHigh[2];
     int                     watched;        // index into Level::watched, or -1
     int                     geomIndex;      // the geometry of the watched object it belongs to
-    bool                    leaves;         // of a plant: see kLeafAlpha
+    bool                    leaves;         // of a plant: see kLeafSpread
+    int                     model;          // index into Level::models, whose instances it is drawn with; -1 when it
+                                            // is in its place already, and only then the bounds are used
+};
+
+// One geometry of a mesh that stands in many places and is kept once.
+struct Model
+{
+    unsigned int firstCluster;
+    unsigned int clusterCount;
+    unsigned int firstShown;                // of the map being drawn, in the instance buffer
+    unsigned int shownCount;
+};
+
+// Instances of one model that stand in one cell.
+struct Cluster
+{
+    unsigned int first;                     // index into Level::instances
+    unsigned int count;
+    float        lightLow[2];
+    float        lightHigh[2];
+};
+
+// What decides whether an instance is drawn: a sphere around it, and the object it belongs to.
+struct Placed
+{
+    float centre[3];
+    float radius;
+    float light[2];                         // centre across the light
+    int   watched;                          // index into Level::watched, or -1
+    int   geomIndex;
 };
 
 // An object that can be destroyed. Its geometries are all in the buffers; the one it shows is drawn.
@@ -106,9 +153,22 @@ struct Watched
     int   shown;                            // geometry index, or -1 while the object is hidden or gone
 };
 
+// What a level's shadows can lie in.
+struct Extent
+{
+    Extent() : known(false) { low[0] = low[1] = low[2] = 1.0e30f; high[0] = high[1] = high[2] = -1.0e30f; }
+
+    bool  known;                            // the ground has bounds: what stands outside them does not count
+    float low[3];
+    float high[3];
+};
+
 struct Level
 {
-    Level() : built(false), failed(false), vertexBuffer(0), indexBuffer(0), vertexCount(0) {}
+    Level() : built(false), failed(false), vertexBuffer(0), indexBuffer(0), vertexCount(0), depthLow(0.0f), depthScale(1.0f)
+    {
+        frameLow[0] = frameLow[1] = frameHigh[0] = frameHigh[1] = 0.0f;
+    }
 
     bool                     built;
     bool                     failed;
@@ -116,21 +176,34 @@ struct Level
     IDirect3DIndexBuffer9*   indexBuffer;
     unsigned int             vertexCount;
     std::vector<Chunk>       chunks;        // by texture, then by cell
+    std::vector<Model>       models;
+    std::vector<Cluster>     clusters;      // by model, then by cell
+    std::vector<Instance>    instances;     // by cluster
+    std::vector<Placed>      placed;        // of each instance
     std::vector<Watched>     watched;
     std::unordered_map<world::IObject*, int> watchedIndex;
+    Extent                   extent;
+    float                    depthLow;      // metres along the light where the maps' depth begins
+    float                    depthScale;    // of a metre along the light
+    float                    frameLow[2];   // what the map of the level covers across the light
+    float                    frameHigh[2];
 };
 
 struct MapState
 {
-    MapState() : texture(0), depth(0), valid(false), drawnFrame(0), halfSize(1.0f)
+    MapState() : texture(0), depth(0), valid(false), stale(false), drawnFrame(0), halfSize(1.0f)
     {
         centre[0] = centre[1] = 0.0f;
+        staleLow[0] = staleLow[1] = staleHigh[0] = staleHigh[1] = 0.0f;
         viewProjection = Mat4::getIdentity();
     }
 
     dx9rend::EngineTexture* texture;
     IDirect3DSurface9*      depth;
     bool                    valid;          // holds a drawn map
+    bool                    stale;          // apart from the part below, where something changed
+    float                   staleLow[2];    // across the light, metres
+    float                   staleHigh[2];
     unsigned int            drawnFrame;
     float                   centre[2];      // across the light, metres
     float                   halfSize;
@@ -139,8 +212,9 @@ struct MapState
 
 struct State
 {
-    State() : checked(false), shadersRead(false), deviceAble(false), activeNow(false), frame(0), size(0),
-              colour(0), effect(0), declaration(0), serial(0)
+    State() : checked(false), shadersRead(false), deviceAble(false), activeNow(false), frame(0), size(0), farRange(kShortestAuto),
+              colour(0), effect(0), declaration(0), instanceDeclaration(0), instanceBuffer(0), instanceRoom(0), instanceNext(0),
+              serial(0)
     {
         light = Mat4::getIdentity();
         sun.x = 0.0f;
@@ -156,11 +230,16 @@ struct State
     bool                activeNow;
     unsigned int        frame;
     int                 size;
+    float               farRange;           // metres, of this frame
     MapState            maps[MapCount];
     bool                due[MapCount];
     IDirect3DSurface9*  colour;
     dx9rend::Effect*    effect;
     void*               declaration;
+    void*               instanceDeclaration;
+    IDirect3DVertexBuffer9* instanceBuffer; // the instances of the maps drawn last, one map after the other
+    unsigned int        instanceRoom;       // instances it holds
+    unsigned int        instanceNext;
     Mat4                light;              // world to light axes, metres
     Vec3                sun;
     float               constants[kConstantCount][4];
@@ -235,6 +314,7 @@ struct Pending
     int                       watched;
     int                       geomIndex;
     bool                      leaves;
+    int                       model;
     std::vector<Vertex>       vertices;
     std::vector<unsigned int> indices;
 };
@@ -379,51 +459,154 @@ struct Placement
 
 typedef std::map<StaticMeshTemplate*, std::vector<Placement> > Placements;
 
-void addMesh(StaticMeshTemplate* mesh, const std::vector<Placement>& placements, size_t lodWanted,
-             std::vector<Pending>& pending)
+// Adds one geometry of a mesh at `transform`: its solid triangles in one run, those of a texture with holes by
+// material. `like` holds what the runs have in common.
+void addGeometry(MeshReader& reader, const StaticMeshMaterialList& materials, const Mat4& transform, const Pending& like,
+                 std::vector<Pending>& pending)
 {
-    MeshReader reader(mesh);
+    Pending solid = like;
+    solid.leaves = false;
+    for (size_t m = 0; m < materials.size(); ++m)
+    {
+        const StaticMeshMaterial& material = materials[m];
+        if (material.m_alphaMode == 1u || !material.m_primitiveCount || !material.m_shaderMaterial)
+            continue;                                               // glass and the like cast nothing
+        if (material.m_alphaMode != 2u)
+        {
+            reader.add(material, false, transform, solid);
+            continue;
+        }
+        Pending cut = like;
+        cut.texture = static_cast<dx9rend::EngineTexture*>(
+            material.m_shaderMaterial->textures[reader.usesDetailAlpha(material) ? 2 : 1]);
+        reader.add(material, cut.texture != 0, transform, cut);
+        if (!cut.indices.empty())
+            pending.push_back(std::move(cut));
+    }
+    if (!solid.indices.empty())
+        pending.push_back(std::move(solid));
+}
+
+// How one mesh goes into the buffers.
+struct Share
+{
+    StaticMeshTemplate*           mesh;
+    const std::vector<Placement>* placements;
+    size_t                        lod;
+    size_t                        copied;       // bytes with a copy of it at every place
+    size_t                        once;         // bytes when it is kept once
+    bool                          instanced;    // kept once
+};
+
+inline const StaticMeshMaterialList& lodOf(const Share& share, size_t geom)
+{
+    const std::vector<StaticMeshMaterialList>& lods = share.mesh->m_materials[geom];
+    return lods[std::min(share.lod, lods.size() - 1)];
+}
+
+inline bool uses(const Placement& placement, size_t geom)
+{
+    return placement.geomIndex < 0 || static_cast<size_t>(placement.geomIndex) == geom;
+}
+
+void addCopies(const Share& share, std::vector<Pending>& pending)
+{
+    MeshReader reader(share.mesh);
     if (!reader.ok())
         return;
-    const StaticMeshMaterialTree& geoms = mesh->m_materials;
-    for (size_t p = 0; p < placements.size(); ++p)
+    for (size_t p = 0; p < share.placements->size(); ++p)
     {
-        const Placement& placement = placements[p];
-        for (size_t g = 0; g < geoms.size(); ++g)
+        const Placement& placement = (*share.placements)[p];
+        for (size_t g = 0; g < share.mesh->m_materials.size(); ++g)
         {
-            if (geoms[g].empty() || (placement.geomIndex >= 0 && static_cast<size_t>(placement.geomIndex) != g))
+            if (share.mesh->m_materials[g].empty() || !uses(placement, g))
                 continue;
-            const StaticMeshMaterialList& materials = geoms[g][std::min(lodWanted, geoms[g].size() - 1)];
-            Pending solid;
-            solid.texture = 0;
-            solid.cell = cellOf(placement.transform.m[12], placement.transform.m[14]);
-            solid.watched = placement.watched;
-            solid.geomIndex = static_cast<int>(g);
-            solid.leaves = false;
-            for (size_t m = 0; m < materials.size(); ++m)
-            {
-                const StaticMeshMaterial& material = materials[m];
-                if (material.m_alphaMode == 1u || !material.m_primitiveCount || !material.m_shaderMaterial)
-                    continue;                                       // glass and the like cast nothing
-                if (material.m_alphaMode != 2u)
-                {
-                    reader.add(material, false, placement.transform, solid);
-                    continue;
-                }
-                Pending cut;
-                cut.texture = static_cast<dx9rend::EngineTexture*>(
-                    material.m_shaderMaterial->textures[reader.usesDetailAlpha(material) ? 2 : 1]);
-                cut.cell = solid.cell;
-                cut.watched = solid.watched;
-                cut.geomIndex = solid.geomIndex;
-                cut.leaves = placement.plant;
-                reader.add(material, cut.texture != 0, placement.transform, cut);
-                if (!cut.indices.empty())
-                    pending.push_back(std::move(cut));
-            }
-            if (!solid.indices.empty())
-                pending.push_back(std::move(solid));
+            Pending like;
+            like.texture = 0;
+            like.cell = cellOf(placement.transform.m[12], placement.transform.m[14]);
+            like.watched = placement.watched;
+            like.geomIndex = static_cast<int>(g);
+            like.leaves = placement.plant;
+            like.model = -1;
+            addGeometry(reader, lodOf(share, g), placement.transform, like, pending);
         }
+    }
+}
+
+// Adds the geometries of a mesh once, where they were modelled, and the places they stand at.
+void addInstances(const Share& share, std::vector<Pending>& pending)
+{
+    MeshReader reader(share.mesh);
+    if (!reader.ok())
+        return;
+    for (size_t g = 0; g < share.mesh->m_materials.size(); ++g)
+    {
+        std::vector<std::pair<unsigned int, const Placement*> > places;     // by cell
+        for (size_t p = 0; p < share.placements->size(); ++p)
+        {
+            const Placement& placement = (*share.placements)[p];
+            if (uses(placement, g))
+                places.push_back(std::make_pair(cellOf(placement.transform.m[12], placement.transform.m[14]), &placement));
+        }
+        if (places.empty() || share.mesh->m_materials[g].empty())
+            continue;
+        const size_t firstPending = pending.size();
+        Pending like;
+        like.texture = 0;
+        like.cell = 0;
+        like.watched = -1;
+        like.geomIndex = static_cast<int>(g);
+        like.leaves = places[0].second->plant;
+        like.model = static_cast<int>(g_level.models.size());
+        addGeometry(reader, lodOf(share, g), Mat4::getIdentity(), like, pending);
+        if (pending.size() == firstPending)
+            continue;
+        float low[3] = { 1.0e30f, 1.0e30f, 1.0e30f }, high[3] = { -1.0e30f, -1.0e30f, -1.0e30f };
+        for (size_t i = firstPending; i < pending.size(); ++i)
+            for (size_t v = 0; v < pending[i].vertices.size(); ++v)
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    low[axis] = std::min(low[axis], pending[i].vertices[v].position[axis]);
+                    high[axis] = std::max(high[axis], pending[i].vertices[v].position[axis]);
+                }
+        const float middle[3] = { 0.5f * (low[0] + high[0]), 0.5f * (low[1] + high[1]), 0.5f * (low[2] + high[2]) };
+        const float half[3] = { high[0] - middle[0], high[1] - middle[1], high[2] - middle[2] };
+        const float reach = std::sqrt(half[0] * half[0] + half[1] * half[1] + half[2] * half[2]);
+
+        std::sort(places.begin(), places.end());
+        Model model = { static_cast<unsigned int>(g_level.clusters.size()), 0, 0, 0 };
+        for (size_t i = 0; i < places.size(); ++i)
+        {
+            const Placement& placement = *places[i].second;
+            const float* const m = placement.transform.m;
+            if (!i || places[i].first != places[i - 1].first)
+            {
+                Cluster cluster;
+                std::memset(&cluster, 0, sizeof(cluster));
+                cluster.first = static_cast<unsigned int>(g_level.instances.size());
+                g_level.clusters.push_back(cluster);
+                ++model.clusterCount;
+            }
+            ++g_level.clusters.back().count;
+            Instance instance;
+            float stretch = 0.0f;
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                for (int k = 0; k < 4; ++k)
+                    instance.rows[axis][k] = m[4 * k + axis];
+                stretch = std::max(stretch, m[4 * axis] * m[4 * axis] + m[4 * axis + 1] * m[4 * axis + 1]
+                                                + m[4 * axis + 2] * m[4 * axis + 2]);
+            }
+            g_level.instances.push_back(instance);
+            Placed placed;
+            transformPoint(placement.transform, middle, placed.centre);
+            placed.radius = reach * std::sqrt(stretch) * 1.01f;
+            placed.light[0] = placed.light[1] = 0.0f;
+            placed.watched = placement.watched;
+            placed.geomIndex = static_cast<int>(g);
+            g_level.placed.push_back(placed);
+        }
+        g_level.models.push_back(model);
     }
 }
 
@@ -566,11 +749,54 @@ void gatherPlants(Placements& placements)
     }
 }
 
+inline world::IHeightmapCluster* heightmaps()
+{
+    IBase* const found = ::dice::hfe::classManager->getSingleton(::renddx9abi::HostString("HeightmapCluster"));
+    return static_cast<world::IHeightmapCluster*>(static_cast<void*>(found));
+}
+
+// The ground the level is played on, without the coarse one around it.
+void measureGround(Extent& extent)
+{
+    world::IHeightmapCluster* const cluster = heightmaps();
+    world::IHeightmap* const tile = cluster ? cluster->getHeightmapInSector(0, 0) : 0;
+    if (!tile)
+        return;
+    const float low[2] = { static_cast<float>(tile->getLowBoundaryX()), static_cast<float>(tile->getLowBoundaryZ()) };
+    const float high[2] = { static_cast<float>(tile->getHighBoundaryX()), static_cast<float>(tile->getHighBoundaryZ()) };
+    const Vec3 scale = tile->getScale();
+    if (!(high[0] > low[0]) || !(high[1] > low[1]) || !(scale.x > 0.0f) || !(scale.z > 0.0f))
+        return;
+    int posX, posZ;
+    tile->getPos(posX, posZ);
+    const int points = 257;                         // on each side; what lies between them is left to kGroundSlack
+    for (int z = 0; z < points; ++z)
+        for (int x = 0; x < points; ++x)
+        {
+            const float worldX = low[0] + (high[0] - low[0]) * static_cast<float>(x) / static_cast<float>(points - 1);
+            const float worldZ = low[1] + (high[1] - low[1]) * static_cast<float>(z) / static_cast<float>(points - 1);
+            const float height = scale.y * static_cast<float>(tile->getHeightFromGrid(
+                static_cast<int>(std::floor((worldX - static_cast<float>(posX)) / scale.x + 0.5f)),
+                static_cast<int>(std::floor((worldZ - static_cast<float>(posZ)) / scale.z + 0.5f))));
+            extent.low[1] = std::min(extent.low[1], height);
+            extent.high[1] = std::max(extent.high[1], height);
+        }
+    extent.low[0] = low[0];
+    extent.low[2] = low[1];
+    extent.high[0] = high[0];
+    extent.high[2] = high[1];
+    extent.known = true;
+}
+
+inline bool within(const Extent& extent, float x, float z)
+{
+    return !extent.known || (x >= extent.low[0] && x <= extent.high[0] && z >= extent.low[2] && z <= extent.high[2]);
+}
+
 // A coarse copy of the ground, sunk below it: hills shade what lies behind them, and no ground shades itself.
 void addTerrain(std::vector<Pending>& pending)
 {
-    IBase* const found = ::dice::hfe::classManager->getSingleton(::renddx9abi::HostString("HeightmapCluster"));
-    world::IHeightmapCluster* const cluster = static_cast<world::IHeightmapCluster*>(static_cast<void*>(found));
+    world::IHeightmapCluster* const cluster = heightmaps();
     if (!cluster)
         return;
     for (int sector = 0; sector < 9; ++sector)
@@ -617,6 +843,7 @@ void addTerrain(std::vector<Pending>& pending)
                 const int x1 = std::min(x0 + block, countX), z1 = std::min(z0 + block, countZ);
                 const unsigned int row = static_cast<unsigned int>(x1 - x0 + 1);
                 Pending ground;
+                ground.model = -1;
                 ground.texture = 0;
                 ground.watched = -1;
                 ground.geomIndex = 0;
@@ -637,9 +864,11 @@ void addTerrain(std::vector<Pending>& pending)
     }
 }
 
-// What never changes comes first, in the longest runs.
+// What never changes comes first, in the longest runs; what is drawn by instances comes last.
 bool chunkOrder(const Pending* a, const Pending* b)
 {
+    if ((a->model >= 0) != (b->model >= 0))
+        return b->model >= 0;
     if (a->texture != b->texture)
         return a->texture < b->texture;
     if (a->leaves != b->leaves)
@@ -648,46 +877,168 @@ bool chunkOrder(const Pending* a, const Pending* b)
         return b->watched >= 0;
     if (a->cell != b->cell)
         return a->cell < b->cell;
+    if (a->model != b->model)
+        return a->model < b->model;
     return a->watched < b->watched;
 }
 
-void placeChunksInLight()
+inline void include(float value, float& low, float& high)
 {
-    const float* const m = g_state.light.m;
-    for (size_t i = 0; i < g_level.chunks.size(); ++i)
+    low = std::min(low, value);
+    high = std::max(high, value);
+}
+
+// The least and the most of a box along one of the light's axes.
+void boundsInLight(const float* boxLow, const float* boxHigh, int axis, float& low, float& high)
+{
+    low = high = g_state.light.m[12 + axis];
+    for (int k = 0; k < 3; ++k)
     {
-        Chunk& chunk = g_level.chunks[i];
-        for (int axis = 0; axis < 2; ++axis)
-        {
-            float low = 0.0f, high = 0.0f;
-            for (int k = 0; k < 3; ++k)
-            {
-                const float factor = m[4 * k + axis];
-                low += factor * (factor >= 0.0f ? chunk.low[k] : chunk.high[k]);
-                high += factor * (factor >= 0.0f ? chunk.high[k] : chunk.low[k]);
-            }
-            chunk.lightLow[axis] = low;
-            chunk.lightHigh[axis] = high;
-        }
+        const float factor = g_state.light.m[4 * k + axis];
+        low += factor * (factor >= 0.0f ? boxLow[k] : boxHigh[k]);
+        high += factor * (factor >= 0.0f ? boxHigh[k] : boxLow[k]);
     }
 }
 
-// What addMesh would add for all of them.
-size_t countTriangles(const Placements& placements, size_t lodWanted)
+// What depends on the direction of the light: where everything lies across it, what the map of the level covers, and
+// the depth of the maps. What stands outside the ground takes no part in the last two.
+void placeLevelInLight()
 {
+    Extent box = g_level.extent;
+    if (!box.known)
+        for (int k = 0; k < 3; ++k)
+        {
+            box.low[k] = 1.0e30f;
+            box.high[k] = -1.0e30f;
+        }
+    float (&frameLow)[2] = g_level.frameLow;
+    float (&frameHigh)[2] = g_level.frameHigh;
+    frameLow[0] = frameLow[1] = 1.0e30f;
+    frameHigh[0] = frameHigh[1] = -1.0e30f;
+    for (size_t i = 0; i < g_level.chunks.size(); ++i)
+    {
+        Chunk& chunk = g_level.chunks[i];
+        if (chunk.model >= 0)
+            continue;
+        const bool counts = within(g_level.extent, 0.5f * (chunk.low[0] + chunk.high[0]), 0.5f * (chunk.low[2] + chunk.high[2]));
+        for (int axis = 0; axis < 2; ++axis)
+        {
+            boundsInLight(chunk.low, chunk.high, axis, chunk.lightLow[axis], chunk.lightHigh[axis]);
+            if (counts)
+            {
+                include(chunk.lightLow[axis], frameLow[axis], frameHigh[axis]);
+                include(chunk.lightHigh[axis], frameLow[axis], frameHigh[axis]);
+            }
+        }
+        for (int k = 0; counts && k < 3; ++k)
+            if (k == 1 || !box.known)
+            {
+                include(chunk.low[k], box.low[k], box.high[k]);
+                include(chunk.high[k], box.low[k], box.high[k]);
+            }
+    }
+    for (size_t c = 0; c < g_level.clusters.size(); ++c)
+    {
+        Cluster& cluster = g_level.clusters[c];
+        cluster.lightLow[0] = cluster.lightLow[1] = 1.0e30f;
+        cluster.lightHigh[0] = cluster.lightHigh[1] = -1.0e30f;
+        for (unsigned int i = cluster.first; i < cluster.first + cluster.count; ++i)
+        {
+            Placed& placed = g_level.placed[i];
+            const bool counts = within(g_level.extent, placed.centre[0], placed.centre[2]);
+            float light[3];
+            transformPoint(g_state.light, placed.centre, light);
+            for (int axis = 0; axis < 2; ++axis)
+            {
+                placed.light[axis] = light[axis];
+                include(light[axis] - placed.radius, cluster.lightLow[axis], cluster.lightHigh[axis]);
+                include(light[axis] + placed.radius, cluster.lightLow[axis], cluster.lightHigh[axis]);
+                if (counts)
+                {
+                    include(light[axis] - placed.radius, frameLow[axis], frameHigh[axis]);
+                    include(light[axis] + placed.radius, frameLow[axis], frameHigh[axis]);
+                }
+            }
+            for (int k = 0; counts && k < 3; ++k)
+                if (k == 1 || !box.known)
+                {
+                    include(placed.centre[k] - placed.radius, box.low[k], box.high[k]);
+                    include(placed.centre[k] + placed.radius, box.low[k], box.high[k]);
+                }
+        }
+    }
+    if (!(frameLow[0] <= frameHigh[0]))             // nothing stands on the ground
+        frameLow[0] = frameLow[1] = frameHigh[0] = frameHigh[1] = 0.0f;
+    for (int k = 0; k < 3; ++k)
+        if (!(box.low[k] <= box.high[k]))
+            box.low[k] = box.high[k] = 0.0f;
+
+    // Whoever stands at the edge of the ground still sees shadows as far as farRange.
+    for (int k = 0; k < 3; k += 2)
+    {
+        box.low[k] -= kLongestRange;
+        box.high[k] += kLongestRange;
+    }
+    box.low[1] -= kGroundSlack;
+    box.high[1] += kGroundSlack + kSkyMargin;
+    float depthHigh;
+    boundsInLight(box.low, box.high, 2, g_level.depthLow, depthHigh);
+    g_level.depthScale = 1.0f / (depthHigh - g_level.depthLow);
+}
+
+// Bytes of one geometry in the buffers.
+size_t geometryBytes(const Share& share, size_t geom)
+{
+    if (share.mesh->m_materials[geom].empty())
+        return 0;
+    const StaticMeshMaterialList& materials = lodOf(share, geom);
     size_t result = 0;
+    for (size_t m = 0; m < materials.size(); ++m)
+        if (materials[m].m_alphaMode != 1u)
+            result += materials[m].m_vertexCount * sizeof(Vertex)
+                    + static_cast<size_t>(materials[m].m_primitiveCount) * 3 * sizeof(unsigned int);
+    return result;
+}
+
+void addShares(const Placements& placements, size_t lod, std::vector<Share>& shares)
+{
     for (Placements::const_iterator it = placements.begin(); it != placements.end(); ++it)
     {
-        const StaticMeshMaterialTree& geoms = it->first->m_materials;
-        for (size_t p = 0; p < it->second.size(); ++p)
-            for (size_t g = 0; g < geoms.size(); ++g)
-            {
-                if (geoms[g].empty() || (it->second[p].geomIndex >= 0 && static_cast<size_t>(it->second[p].geomIndex) != g))
-                    continue;
-                const StaticMeshMaterialList& materials = geoms[g][std::min(lodWanted, geoms[g].size() - 1)];
-                for (size_t m = 0; m < materials.size(); ++m)
-                    result += materials[m].m_primitiveCount;
-            }
+        Share share = { it->first, &it->second, lod, 0, 0, false };
+        for (size_t g = 0; g < it->first->m_materials.size(); ++g)
+        {
+            size_t places = 0;
+            for (size_t p = 0; p < it->second.size(); ++p)
+                places += uses(it->second[p], g);
+            const size_t bytes = places ? geometryBytes(share, g) : 0;
+            share.copied += places * bytes;
+            share.once += bytes + places * sizeof(Instance);
+        }
+        shares.push_back(share);
+    }
+}
+
+bool lighter(const Share& a, const Share& b)
+{
+    return a.copied < b.copied;
+}
+
+// Decides what is copied to its places and what is kept once, and answers the bytes of all of it. A copy takes no
+// draw of its own, so the meshes that take the least copied are, up to kMostCopied.
+size_t divide(const Placements& objects, size_t objectLod, const Placements& plants, size_t plantLod, std::vector<Share>& shares)
+{
+    shares.clear();
+    addShares(objects, objectLod, shares);
+    addShares(plants, plantLod, shares);
+    std::stable_sort(shares.begin(), shares.end(), lighter);
+    size_t copied = 0, result = 0;
+    for (size_t i = 0; i < shares.size(); ++i)
+    {
+        Share& share = shares[i];
+        share.instanced = kInstances && share.once < share.copied && copied + share.copied > kMostCopied;
+        if (!share.instanced)
+            copied += share.copied;
+        result += share.instanced ? share.once : share.copied;
     }
     return result;
 }
@@ -708,41 +1059,47 @@ void buildLevel()
     gatherPlants(plants);
     g_level.failed = true;                          // until the buffers are filled
 
-    // Every object is copied, so a large level has to do with less: coarser plants, then none, then coarser objects.
+    // Should a mod bring more meshes than fit, the level has to do with less: coarser plants, then none, then coarser objects.
     size_t objectLod = 0, plantLod = 1;             // a plant's shadow needs no more than its second level of detail
-    const size_t whole = countTriangles(objects, objectLod) + countTriangles(plants, plantLod);
-    if (whole > kMostTriangles)
+    std::vector<Share> shares;
+    size_t bytes = divide(objects, objectLod, plants, plantLod, shares);
+    if (bytes > kMostBytes)
     {
+        const size_t whole = bytes;
         const char* without = "plants cast from their coarsest level of detail";
         plantLod = kCoarsest;
-        if (countTriangles(objects, objectLod) + countTriangles(plants, plantLod) > kMostTriangles)
+        bytes = divide(objects, objectLod, plants, plantLod, shares);
+        if (bytes > kMostBytes)
         {
             without = "plants cast nothing";
             plants.clear();
-            if (countTriangles(objects, objectLod) > kMostTriangles)
+            bytes = divide(objects, objectLod, plants, plantLod, shares);
+            if (bytes > kMostBytes)
             {
                 without = "plants cast nothing, objects cast from their coarsest level of detail";
                 objectLod = kCoarsest;
+                bytes = divide(objects, objectLod, plants, plantLod, shares);
             }
         }
-        const size_t kept = countTriangles(objects, objectLod) + countTriangles(plants, plantLod);
-        ::renddx9abi::logf("SunShadows: %u triangles are more than %u: %s, %u are left%s", static_cast<unsigned int>(whole),
-                           static_cast<unsigned int>(kMostTriangles), without, static_cast<unsigned int>(kept),
-                           kept > 2 * kMostTriangles ? "; the maps stay off" : "");
-        if (kept > 2 * kMostTriangles)
+        ::renddx9abi::logf("SunShadows: %u MB are more than %u: %s, %u MB are left%s", static_cast<unsigned int>(whole >> 20),
+                           static_cast<unsigned int>(kMostBytes >> 20), without, static_cast<unsigned int>(bytes >> 20),
+                           bytes > 2 * kMostBytes ? "; the maps stay off" : "");
+        if (bytes > 2 * kMostBytes)
             return;
     }
 
     std::vector<Pending> pending;
     if (settings().groundCasts)
         addTerrain(pending);
-    for (Placements::const_iterator it = objects.begin(); it != objects.end(); ++it)
-        addMesh(it->first, it->second, objectLod, pending);
     size_t plantCount = 0;
     for (Placements::const_iterator it = plants.begin(); it != plants.end(); ++it)
-    {
-        addMesh(it->first, it->second, plantLod, pending);
         plantCount += it->second.size();
+    for (size_t i = 0; i < shares.size(); ++i)
+    {
+        if (shares[i].instanced)
+            addInstances(shares[i], pending);
+        else
+            addCopies(shares[i], pending);
     }
 
     std::vector<const Pending*> order;
@@ -789,6 +1146,7 @@ void buildLevel()
         chunk.watched = from.watched;
         chunk.geomIndex = from.geomIndex;
         chunk.leaves = from.leaves;
+        chunk.model = from.model;
         for (int axis = 0; axis < 3; ++axis)
         {
             chunk.low[axis] = 1.0e30f;
@@ -812,16 +1170,22 @@ void buildLevel()
     g_level.vertexBuffer->Unlock();
     g_level.indexBuffer->Unlock();
     g_level.vertexCount = firstVertex;
-    placeChunksInLight();
+    measureGround(g_level.extent);
+    placeLevelInLight();
     g_level.failed = false;
     g_level.built = true;
     ::QueryPerformanceCounter(&end);
     ::renddx9abi::logf("SunShadows: the level's geometry took %.0f ms: %u meshes, %u plants, %u objects watched, "
-                       "%u triangles, %u vertices, %u alpha textures, %u chunks",
+                       "%u triangles, %u vertices, %u alpha textures, %u chunks; %u models at %u places are kept once; "
+                       "%.1f MB, %.0f m deep",
                        1000.0 * static_cast<double>(end.QuadPart - start.QuadPart) / static_cast<double>(frequency.QuadPart),
                        static_cast<unsigned int>(objects.size()), static_cast<unsigned int>(plantCount),
                        static_cast<unsigned int>(g_level.watched.size()), firstIndex / 3, firstVertex, textureCount,
-                       static_cast<unsigned int>(g_level.chunks.size()));
+                       static_cast<unsigned int>(g_level.chunks.size()), static_cast<unsigned int>(g_level.models.size()),
+                       static_cast<unsigned int>(g_level.instances.size()),
+                       static_cast<double>(firstVertex * sizeof(Vertex) + firstIndex * sizeof(unsigned int)
+                                           + g_level.instances.size() * sizeof(Instance)) / (1024.0 * 1024.0),
+                       static_cast<double>(1.0f / g_level.depthScale));
 }
 
 // ---- the maps ----------------------------------------------------------------------------------------
@@ -899,11 +1263,35 @@ void placeMap(Map which, const float* world, float halfSize)
 
     Mat4 projection = Mat4::getIdentity();
     projection.m[0] = projection.m[5] = 1.0f / halfSize;
-    projection.m[10] = 0.5f / kDepthReach;
+    projection.m[10] = g_level.depthScale;
     projection.m[12] = -map.centre[0] / halfSize;
     projection.m[13] = -map.centre[1] / halfSize;
-    projection.m[14] = 0.5f;
+    projection.m[14] = -g_level.depthLow * g_level.depthScale;
     map.viewProjection.fullMult(g_state.light, projection);
+}
+
+// Has the part of the level's map around a watched object drawn again.
+void markStale(int watched)
+{
+    MapState& map = g_state.maps[LevelMap];
+    if (!map.stale)
+    {
+        map.staleLow[0] = map.staleLow[1] = 1.0e30f;
+        map.staleHigh[0] = map.staleHigh[1] = -1.0e30f;
+    }
+    map.stale = true;
+    for (size_t i = 0; i < g_level.chunks.size(); ++i)
+        for (int axis = 0; axis < 2 && g_level.chunks[i].model < 0 && g_level.chunks[i].watched == watched; ++axis)
+        {
+            include(g_level.chunks[i].lightLow[axis], map.staleLow[axis], map.staleHigh[axis]);
+            include(g_level.chunks[i].lightHigh[axis], map.staleLow[axis], map.staleHigh[axis]);
+        }
+    for (size_t i = 0; i < g_level.placed.size(); ++i)
+        for (int axis = 0; axis < 2 && g_level.placed[i].watched == watched; ++axis)
+        {
+            include(g_level.placed[i].light[axis] - g_level.placed[i].radius, map.staleLow[axis], map.staleHigh[axis]);
+            include(g_level.placed[i].light[axis] + g_level.placed[i].radius, map.staleLow[axis], map.staleHigh[axis]);
+        }
 }
 
 // Asks which of the watched objects still stand, now and then: an object that is gone must not be read.
@@ -927,15 +1315,118 @@ void updateWatched()
         if (shown[i] != g_level.watched[i].shown)
         {
             g_level.watched[i].shown = shown[i];
-            g_state.maps[LevelMap].valid = false;
+            markStale(static_cast<int>(i));
         }
+}
+
+// How far shadows reach: as asked for, or by how far the level is seen.
+float rangeOf(const Settings& wanted, float nearRange)
+{
+    float range = wanted.farRange;
+    if (!(range > 0.0f))
+    {
+        const Vec4 none = { 0.0f, 0.0f, 0.0f, 0.0f };
+        const float seen = ::dice::hfe::settings->Vec4Get(std::string("GSFogStartEndAndBase"), none).y;
+        range = clamped(50.0f * std::floor(kShareOfView * seen / 50.0f + 0.5f), kShortestAuto, kLongestRange);
+    }
+    return clamped(range, 1.5f * nearRange, kLongestRange);
+}
+
+// Puts the instances that lie between `low` and `high` across the light into the instance buffer, model after model,
+// and answers where the first one is. Without room for them the map goes without.
+unsigned int placeInstances(const float* low, const float* high)
+{
+    std::vector<std::pair<unsigned int, unsigned int> > runs;   // first and count
+    unsigned int total = 0;
+    for (size_t m = 0; m < g_level.models.size(); ++m)
+    {
+        Model& model = g_level.models[m];
+        model.firstShown = total;
+        for (unsigned int c = model.firstCluster; c < model.firstCluster + model.clusterCount; ++c)
+        {
+            const Cluster& cluster = g_level.clusters[c];
+            if (cluster.lightLow[0] >= high[0] || cluster.lightHigh[0] <= low[0]
+                || cluster.lightLow[1] >= high[1] || cluster.lightHigh[1] <= low[1])
+                continue;
+            for (unsigned int i = cluster.first; i < cluster.first + cluster.count; ++i)
+            {
+                const Placed& placed = g_level.placed[i];
+                if (placed.light[0] - placed.radius >= high[0] || placed.light[0] + placed.radius <= low[0]
+                    || placed.light[1] - placed.radius >= high[1] || placed.light[1] + placed.radius <= low[1]
+                    || (placed.watched >= 0 && g_level.watched[placed.watched].shown != placed.geomIndex))
+                    continue;
+                if (!runs.empty() && runs.back().first + runs.back().second == i)
+                    ++runs.back().second;
+                else
+                    runs.push_back(std::make_pair(i, 1u));
+                ++total;
+            }
+        }
+        model.shownCount = total - model.firstShown;
+    }
+    if (!total)
+        return 0;
+    if (g_state.instanceRoom < total)
+    {
+        releaseCom(g_state.instanceBuffer);
+        g_state.instanceNext = 0;
+        g_state.instanceRoom = 2 * static_cast<unsigned int>(g_level.instances.size());
+        if (FAILED(device()->CreateVertexBuffer(g_state.instanceRoom * sizeof(Instance), D3DUSAGE_WRITEONLY | D3DUSAGE_DYNAMIC,
+                                                0, D3DPOOL_DEFAULT, &g_state.instanceBuffer, 0)))
+            g_state.instanceBuffer = 0;
+    }
+    if (g_state.instanceNext + total > g_state.instanceRoom)
+        g_state.instanceNext = 0;
+    const unsigned int first = g_state.instanceNext;
+    void* memory = 0;
+    if (!g_state.instanceBuffer
+        || FAILED(g_state.instanceBuffer->Lock(first * sizeof(Instance), total * sizeof(Instance), &memory,
+                                               first ? D3DLOCK_NOOVERWRITE : D3DLOCK_DISCARD)))
+    {
+        ::renddx9abi::logf("SunShadows: no memory for the places of %u objects; they cast nothing", total);
+        g_state.instanceRoom = 0;
+        for (size_t m = 0; m < g_level.models.size(); ++m)
+            g_level.models[m].shownCount = 0;
+        return 0;
+    }
+    Instance* out = static_cast<Instance*>(memory);
+    for (size_t i = 0; i < runs.size(); ++i)
+    {
+        std::memcpy(out, &g_level.instances[runs[i].first], runs[i].second * sizeof(Instance));
+        out += runs[i].second;
+    }
+    g_state.instanceBuffer->Unlock();
+    g_state.instanceNext = first + total;
+    return first;
+}
+
+// Draws triangles once, or once for each instance shown of the model they belong to.
+void drawRun(unsigned int first, unsigned int count, int model, unsigned int firstInstance)
+{
+    if (model < 0)
+    {
+        dx9rend::rendererDrawIndexedPrimitive(count / 3, D3DPT_TRIANGLELIST, 0, 0, g_level.vertexCount, first);
+        return;
+    }
+    const unsigned int times = g_level.models[model].shownCount;
+    dx9rend::stateManagerSetStreamSource(1, g_state.instanceBuffer,
+                                         (firstInstance + g_level.models[model].firstShown) * sizeof(Instance), sizeof(Instance));
+    device()->SetStreamSourceFreq(0, D3DSTREAMSOURCE_INDEXEDDATA | times);
+    device()->SetStreamSourceFreq(1, D3DSTREAMSOURCE_INSTANCEDATA | 1u);
+    dx9rend::rendererDrawIndexedPrimitive(count / 3, D3DPT_TRIANGLELIST, 0, 0, g_level.vertexCount, first);
+    unsigned char* const stats = static_cast<dx9rend::RendDX9Base*>(dx9rend::g_rendererBase)->renderStats;
+    if (stats[644])                                 // the draw above counted the triangles of one
+    {
+        *reinterpret_cast<unsigned int*>(stats + 456) += (times - 1) * (count / 3);
+        *reinterpret_cast<unsigned int*>(stats + 448) += (times - 1) * (count / 3);
+    }
 }
 
 } // anonymous namespace
 
 Settings& settings()
 {
-    static Settings value = { true, 4096, 80.0f, 300.0f, 100.0f, 3, 8.0f, false };
+    static Settings value = { true, 4096, 80.0f, 0.0f, 100.0f, 3, 8.0f, false };
     return value;
 }
 
@@ -955,6 +1446,11 @@ bool supported()
 bool active()
 {
     return g_state.activeNow;
+}
+
+float farRange()
+{
+    return g_state.farRange;
 }
 
 const Mat4& lightSpace()
@@ -985,7 +1481,7 @@ bool begin(const Mat4& camera, const Vec3& sun)
     if (sun.x != g_state.sun.x || sun.y != g_state.sun.y || sun.z != g_state.sun.z)
     {
         placeLight(sun);
-        placeChunksInLight();
+        placeLevelInLight();
         for (int i = 0; i < MapCount; ++i)
             g_state.maps[i].valid = false;
     }
@@ -1014,8 +1510,16 @@ bool begin(const Mat4& camera, const Vec3& sun)
             D3DDECL_END()
         };
         g_state.declaration = dx9rend::vertexDeclarationCreate(elements);
+        const D3DVERTEXELEMENT9 instanced[] = {
+            elements[0], elements[1],
+            { 1, 0, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 1 },
+            { 1, 16, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 2 },
+            { 1, 32, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 3 },
+            D3DDECL_END()
+        };
+        g_state.instanceDeclaration = dx9rend::vertexDeclarationCreate(instanced);
     }
-    if (!g_state.effect || !g_state.declaration || !dx9rend::effectD3dxHandle(g_state.effect))
+    if (!g_state.effect || !g_state.declaration || !g_state.instanceDeclaration || !dx9rend::effectD3dxHandle(g_state.effect))
         return false;
 
     ++g_state.frame;
@@ -1023,7 +1527,7 @@ bool begin(const Mat4& camera, const Vec3& sun)
 
     // Both maps reach further ahead than behind; the corners they miss belong to the next map.
     const float nearRange = clamped(wanted.nearRange, 20.0f, 200.0f);
-    const float farRange = clamped(wanted.farRange, 1.5f * nearRange, 1000.0f);
+    const float farRange = g_state.farRange = rangeOf(wanted, nearRange);
     const float* const eye = camera.m + 12;
     const float length = std::sqrt(camera.m[8] * camera.m[8] + camera.m[10] * camera.m[10]);
     const float aheadX = length > 1.0e-3f ? camera.m[8] / length : 0.0f;
@@ -1041,16 +1545,12 @@ bool begin(const Mat4& camera, const Vec3& sun)
         placeMap(FarMap, farCentre, 0.65f * farRange);
     }
 
-    g_state.due[LevelMap] = !g_state.maps[LevelMap].valid;
-    if (g_state.due[LevelMap])
+    MapState& levelMap = g_state.maps[LevelMap];
+    g_state.due[LevelMap] = !levelMap.valid || levelMap.stale;
+    if (!levelMap.valid)
     {
-        float low[2] = { 1.0e30f, 1.0e30f }, high[2] = { -1.0e30f, -1.0e30f };
-        for (size_t i = 0; i < g_level.chunks.size(); ++i)
-            for (int axis = 0; axis < 2; ++axis)
-            {
-                low[axis] = std::min(low[axis], g_level.chunks[i].lightLow[axis]);
-                high[axis] = std::max(high[axis], g_level.chunks[i].lightHigh[axis]);
-            }
+        const float* const low = g_level.frameLow;
+        const float* const high = g_level.frameHigh;
         const float middle[2] = { 0.5f * (low[0] + high[0]), 0.5f * (low[1] + high[1]) };
         float world[3];
         for (int k = 0; k < 3; ++k)                 // back from the light's axes to the world's
@@ -1071,15 +1571,43 @@ void drawLevel(Map which)
     MapState& map = g_state.maps[which];
     dx9rend::stateManagerSetRenderTarget(0, g_state.colour);
     dx9rend::stateManagerSetDepthStencilSurface(map.depth);
-    dx9rend::stateManagerClear(D3DCLEAR_ZBUFFER, 0xFFFFFFFFu, 1.0f, 0);
+    const float texel = 2.0f * map.halfSize / static_cast<float>(g_state.size);
+    float low[2] = { map.centre[0] - map.halfSize, map.centre[1] - map.halfSize };
+    float high[2] = { map.centre[0] + map.halfSize, map.centre[1] + map.halfSize };
+    RECT inside = { kInset, kInset, g_state.size - kInset, g_state.size - kInset };
+    if (which == LevelMap && map.valid && map.stale)    // a part of it: whole texels, with some to spare
+    {
+        const float left = (map.staleLow[0] - low[0]) / texel, right = (map.staleHigh[0] - low[0]) / texel;
+        const float top = (high[1] - map.staleHigh[1]) / texel, bottom = (high[1] - map.staleLow[1]) / texel;
+        const float size = static_cast<float>(g_state.size);
+        inside.left = std::max(inside.left, static_cast<LONG>(clamped(left - 4.0f, 0.0f, size)));
+        inside.top = std::max(inside.top, static_cast<LONG>(clamped(top - 4.0f, 0.0f, size)));
+        inside.right = std::min(inside.right, static_cast<LONG>(clamped(right + 4.0f, 0.0f, size)));
+        inside.bottom = std::min(inside.bottom, static_cast<LONG>(clamped(bottom + 4.0f, 0.0f, size)));
+        map.stale = false;
+        if (inside.left >= inside.right || inside.top >= inside.bottom)
+            return;
+        for (int axis = 0; axis < 2; ++axis)
+        {
+            low[axis] = std::max(low[axis], map.staleLow[axis] - 6.0f * texel);
+            high[axis] = std::min(high[axis], map.staleHigh[axis] + 6.0f * texel);
+        }
+        const D3DRECT part = { inside.left, inside.top, inside.right, inside.bottom };
+        dx9rend::stateManagerClear(D3DCLEAR_ZBUFFER, 0xFFFFFFFFu, 1.0f, 0, 1, &part);
+    }
+    else
+    {
+        map.stale = false;
+        dx9rend::stateManagerClear(D3DCLEAR_ZBUFFER, 0xFFFFFFFFu, 1.0f, 0);
+    }
     // The slope term is in units of the depth's change over one texel, so one value suits the three maps.
-    const float bias[2] = { 0.02f * 0.5f / kDepthReach, 2.5f };
+    const float bias[2] = { 0.02f * g_level.depthScale, 2.5f };
     unsigned int bits[2];
     std::memcpy(bits, bias, sizeof(bits));
     dx9rend::stateManagerSetRenderState(D3DRS_DEPTHBIAS, bits[0]);
     dx9rend::stateManagerSetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, bits[1]);
-    const RECT inside = { kInset, kInset, g_state.size - kInset, g_state.size - kInset };
     device()->SetScissorRect(&inside);
+    const unsigned int firstInstance = placeInstances(low, high);
 
     dx9rend::stateManagerPush();
     dx9rend::stateManagerSetStreamSource(0, g_level.vertexBuffer, 0, sizeof(Vertex));
@@ -1093,38 +1621,40 @@ void drawLevel(Map which)
         dx9rend::effectGetShaderParameterBorrowedTyped(g_state.effect, std::string("SunCasterCut"));
     // openbf2_suncaster.fx: the least and the most of a texture that must be solid, first and last; between them
     // the texels to look around and the steepest slope in depth per texel.
-    const float texel = 2.0f * map.halfSize / static_cast<float>(g_state.size);
     const float plain[4] = { 0.5f, 0.0f, 1.0f, 0.5f };
-    const float leaf[4] = { 0.08f, std::max(1.0f, kLeafSpread / texel), kLeafSlope * texel * 0.5f / kDepthReach, 0.5f };
+    const float leaf[4] = { 0.08f, std::max(1.0f, kLeafSpread / texel), kLeafSlope * texel * g_level.depthScale, 0.5f };
     ID3DXEffect* const raw = static_cast<ID3DXEffect*>(dx9rend::effectD3dxHandle(g_state.effect));
     matrix->setValue(&map.viewProjection, 0);
     dx9rend::effectBegin(g_state.effect);
 
-    const float low[2] = { map.centre[0] - map.halfSize, map.centre[1] - map.halfSize };
-    const float high[2] = { map.centre[0] + map.halfSize, map.centre[1] + map.halfSize };
     const dx9rend::EngineTexture* bound = 0;
     bool leaves = false;
-    int pass = -1;
+    int pass = -1, model = -1;
     unsigned int first = 0, count = 0;
     for (size_t i = 0; i <= g_level.chunks.size(); ++i)
     {
         const Chunk* const chunk = i < g_level.chunks.size() ? &g_level.chunks[i] : 0;
-        if (chunk && (chunk->lightLow[0] >= high[0] || chunk->lightHigh[0] <= low[0]
+        if (chunk && chunk->model >= 0 && !g_level.models[chunk->model].shownCount)
+            continue;
+        if (chunk && chunk->model < 0 && (chunk->lightLow[0] >= high[0] || chunk->lightHigh[0] <= low[0]
                       || chunk->lightLow[1] >= high[1] || chunk->lightHigh[1] <= low[1]
                       || (chunk->watched >= 0 && g_level.watched[chunk->watched].shown != chunk->geomIndex)))
             continue;
-        if (chunk && count && chunk->texture == bound && chunk->leaves == leaves && chunk->firstIndex == first + count)
+        if (chunk && count && chunk->texture == bound && chunk->leaves == leaves && chunk->model == model
+            && chunk->firstIndex == first + count)
         {
             count += chunk->indexCount;
             continue;
         }
         if (count)
-            dx9rend::rendererDrawIndexedPrimitive(count / 3, D3DPT_TRIANGLELIST, 0, 0, g_level.vertexCount, first);
+            drawRun(first, count, model, firstInstance);
         if (!chunk)
             break;
+        if (chunk->model >= 0 && model < 0)         // they come last
+            dx9rend::vertexDeclarationBind(g_state.instanceDeclaration);
         first = chunk->firstIndex;
         count = chunk->indexCount;
-        const int needed = chunk->texture ? 1 : 0;
+        const int needed = (chunk->texture ? 1 : 0) + (chunk->model >= 0 ? 2 : 0);
         const bool changed = chunk->texture && (chunk->texture != bound || chunk->leaves != leaves);
         if (changed)
         {
@@ -1140,8 +1670,15 @@ void drawLevel(Map which)
             raw->CommitChanges();
         bound = chunk->texture;
         leaves = chunk->leaves;
+        model = chunk->model;
     }
     dx9rend::effectEnd(g_state.effect);
+    if (model >= 0)
+    {
+        device()->SetStreamSourceFreq(0, 1u);
+        device()->SetStreamSourceFreq(1, 1u);
+        dx9rend::stateManagerSetStreamSource(1, 0, 0, 0);
+    }
     dx9rend::stateManagerPop();
     map.valid = true;
     map.drawnFrame = g_state.frame;
@@ -1176,7 +1713,7 @@ Mat4 receiver(Map map)
     bias.m[12] = bias.m[13] = 0.5f + halfTexel;
     Mat4 result = Mat4::getIdentity();
     result.fullMult(g_state.maps[map].viewProjection, bias);
-    result.m[14] += kShippedBias - kShippedMargin * 0.5f / kDepthReach;
+    result.m[14] += kShippedBias - kShippedMargin * g_level.depthScale;
     return result;
 }
 
@@ -1198,10 +1735,11 @@ void fillRecord(LightShadowRecord& record)
         basis.m[k] = m[4 * k];
         basis.m[4 + k] = m[4 * k + 1];
         basis.m[8 + k] = m[4 * k + 2];
-        basis.m[12 + k] = nearMap.centre[0] * m[4 * k] + nearMap.centre[1] * m[4 * k + 1] - kDepthReach * m[4 * k + 2];
+        basis.m[12 + k] = nearMap.centre[0] * m[4 * k] + nearMap.centre[1] * m[4 * k + 1]
+                        + g_level.depthLow * m[4 * k + 2];
     }
-    rendmath::frustumSetOrtho(record.frustum, 2.0f * nearMap.halfSize, 2.0f * nearMap.halfSize, 0.01f, 2.0f * kDepthReach,
-                              basis);
+    rendmath::frustumSetOrtho(record.frustum, 2.0f * nearMap.halfSize, 2.0f * nearMap.halfSize, 0.01f,
+                              1.0f / g_level.depthScale, basis);
 }
 
 dx9rend::EngineTexture* nearTexture()
@@ -1221,8 +1759,8 @@ void finish()
     for (int axis = 0; axis < 3; ++axis)
         for (int k = 0; k < 4; ++k)
             c[axis][k] = m[4 * k + axis];
-    c[3][0] = 0.5f / kDepthReach;
-    c[3][1] = 0.5f;
+    c[3][0] = g_level.depthScale;
+    c[3][1] = -g_level.depthLow * g_level.depthScale;
     c[3][2] = 1.0f / static_cast<float>(g_state.size);
     c[3][3] = 1.0f;
     const float halfTexel = 0.5f / static_cast<float>(g_state.size);
@@ -1277,7 +1815,9 @@ void forgetLevel()
         }
     g_level = Level();
     for (int i = 0; i < MapCount; ++i)
-        g_state.maps[i].valid = false;
+        g_state.maps[i].valid = g_state.maps[i].stale = false;
+    releaseCom(g_state.instanceBuffer);             // the next level may need less
+    g_state.instanceRoom = 0;
     g_state.activeNow = false;
     g_state.applied.clear();
 }
@@ -1289,8 +1829,13 @@ void releaseDeviceObjects()
         dx9rend::effectRelease(g_state.effect);
     if (g_state.declaration)
         dx9rend::vertexDeclarationRelease(g_state.declaration);
+    if (g_state.instanceDeclaration)
+        dx9rend::vertexDeclarationRelease(g_state.instanceDeclaration);
+    releaseCom(g_state.instanceBuffer);
+    g_state.instanceRoom = 0;
     g_state.effect = 0;
     g_state.declaration = 0;
+    g_state.instanceDeclaration = 0;
     g_state.activeNow = false;
     g_state.applied.clear();
 }

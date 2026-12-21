@@ -5606,7 +5606,7 @@ bool renderSunShadowMaps(void* manager)
     ShadowCasterPredicator predicate;
     constructShadowCasterPredicator(predicate);
     reinterpret_cast<world::ObjectManager*>(objectManager)->getDynamicObjectsFromGridRend(
-        eye, wanted.farRange, objects, &bounds, &predicate, 2, false);
+        eye, sunshadows::farRange(), objects, &bounds, &predicate, 2, false);
     void* const player = localHumanPlayerRaw();
     const bool firstPerson = player && playerHasFirstPersonViewRaw(player);
     world::IObject* const ownVehicle = player ? playerVehicleRaw(player) : 0;
