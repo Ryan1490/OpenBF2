@@ -588,7 +588,8 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
         mind.placeBest = std::min(left, mind.placeBest);
         mind.placeBestAt = time;
     }
-    if (left < tuning().Cover_there || (left < 2.5f && !busy && !feet.nearsLadder() && time - mind.stillSince > 0.7))
+    const bool waits = feet.nearsCrossing() || feet.takesLeap();
+    if (left < tuning().Cover_there || (left < 2.5f && !busy && !waits && time - mind.stillSince > 0.7))
     {
         mind.arrived = true;
         if (swims(own))
@@ -600,7 +601,7 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
         return;
     }
     // A way round takes him further off at first: as long as he moves he gets somewhere.
-    const double patience = feet.nearsLadder() ? 8.0 : 2.0;             // he gets onto it, or somebody else is on it
+    const double patience = waits ? 8.0 : 2.0;                          // he gets onto it, or somebody else is on it
     const bool shut = isShut(bot->getBotId());
     const bool stuck = time - mind.stillSince > patience && time - mind.placeBestAt > patience;
     if (!shut && !stuck && time - mind.placeBestAt < 8.0 + left * 0.15)
@@ -1103,8 +1104,9 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     }
     mind.ours = true;
 
+    // Who has come to the edge of a roof jumps (docs/navmesh.md): that takes him out of their sight sooner than any cover up there.
     const bool ours = plan && static_cast<BAPStatement*>(plan)->getPatternId() == kPattern;
-    if (time < mind.next && mind.act != ActNone)
+    if ((time < mind.next || bot->getBotNavigation()->takesLeap()) && mind.act != ActNone)
     {
         behaviour = mind.behaviour;
         return mind.behaviour >= 0 ? VerdictBehaviour : ours ? VerdictKeep : VerdictNew;
@@ -1400,7 +1402,7 @@ bool drives(Bot* bot, bool& sprint)
 bool gaze(Bot* bot, Vec3& direction)
 {
     const Mind* const mind = active(bot);
-    if (mind && bot->getBotNavigation()->looksAlongLadder(direction))
+    if (mind && bot->getBotNavigation()->looksAlongWay(direction))
         return true;                        // whatever he is about: without his eyes on it he never gets onto it
     if (!mind || mind->lent || mind->act == ActEvade)
         return false;

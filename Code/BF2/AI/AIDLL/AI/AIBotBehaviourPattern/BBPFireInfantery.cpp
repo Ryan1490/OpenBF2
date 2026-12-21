@@ -103,6 +103,7 @@
 #include "../Main/IAIPathfinding.h"
 #include "../Main/IBotManager.h"
 #include "../Brain/BrainBody.h"
+#include "../Brain/DriverBody.h"     // [CHOSEN, not recovered]
 #include "../Brain/SoldierBrain.h"   // [CHOSEN, not recovered]
 
 namespace dice {
@@ -1066,6 +1067,14 @@ float atLeast(float value, float minimum)
     return value <= minimum ? minimum : value;
 }
 
+// [CHOSEN, not recovered] docs/bot-brain.md, docs/navmesh.md
+BAPStatement* moveAsTold(Bot* bot, bool onFoot, unsigned int target, WeaponInfo* weapon, int patternId)
+{
+    if (onFoot)
+        return brain::walkAsTold(bot, patternId);
+    return brain::driveAsTold(bot, target, weapon->getMaxRange() * 0.9f, patternId);
+}
+
 } // namespace
 
 // ELF 0x2650F0 (18,046 instructions). Builds the fire plan for the FiringState createPlan filled:
@@ -1166,7 +1175,9 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
     const bool noMove = targetFlag10 && antiAircraft == 1;                     // -0x246
     // [CHOSEN, not recovered] docs/bot-brain.md: the brain says where the soldier walks while he shoots; a knife
     // or a charge is the plan's own business.
-    const bool told = selfMobile && !placedExplosive && weaponInfo->getMaxRange() >= 10.0f && brain::leadsLegs(bot);
+    // docs/navmesh.md: nor does a driver who has been sent somewhere turn to every target.
+    const bool told = selfMobile && !placedExplosive && weaponInfo->getMaxRange() >= 10.0f
+                      && (brain::leadsLegs(bot) || brain::leadsWheels(bot, targetInfo));
     bool fireFromHere = told || (targetFlag10 && antiAircraft == 2) || !pathFound;     // -0x247
     if (weaponInfo->getMaxRange() < 10.0f)
         fireFromHere = false;
@@ -1383,7 +1394,7 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
             if (movement)
                 engage->addStatement(movement);
             else if (told)
-                engage->addStatement(brain::walkAsTold(bot, m_patternId));
+                engage->addStatement(moveAsTold(bot, selfFlag, target, weaponInfo, m_patternId));
             else if (fireFromHere && squadPositionValid && !isZero(squadPosition))
             {
                 static_cast<BotMain*>(bot)->setIsGoingForFlag(true);   // 0x267A42
@@ -1672,7 +1683,7 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
         else if (movement)
             engage->addStatement(movement);
         else if (told)
-            engage->addStatement(brain::walkAsTold(bot, m_patternId));
+            engage->addStatement(moveAsTold(bot, selfFlag, target, weaponInfo, m_patternId));
         else if (fireFromHere && squadPositionValid && !isZero(squadPosition))
         {
             static_cast<BotMain*>(bot)->setIsGoingForFlag(true);   // 0x2730D8

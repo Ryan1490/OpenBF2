@@ -1226,9 +1226,9 @@ bool steer(Bot* bot, const Vec2& next, const Vec3& goal, unsigned int object, Ve
     legs.asked = time;
 
     Vec3 to = {next.x, at.y, next.y};
-    if (self->getBotNavigation()->takesLadder())
+    if (self->getBotNavigation()->isCommitted())
     {
-        legs.begin(goal);                   // into it: what he meets there is what he wants
+        legs.begin(goal);                   // into it, or off it: what he meets there is what he wants
         towards(at, to, direction);
         legs.pushed = direction;
         return true;

@@ -10,6 +10,7 @@
 
 #include "TankControl.h"
 #include "../AIBot/BotMain.h"
+#include "../AIBot/BotNavigation.h"
 #include "../AIBotActionPlan/BAPAMoveTo.h"
 #include "../AIKnowledge/Information.h"
 #include "../Main/InformationManager.h"
@@ -115,6 +116,9 @@ bool EntryTankMoveTo::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
 #endif
         return true;
     }
+
+    if (bot->getBotNavigation()->drives())     // [CHOSEN, not recovered] docs/navmesh.md
+        return true;
 
     Vec2 position;
     position.x = info->getPosition().x;

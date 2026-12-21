@@ -40,6 +40,8 @@ public:
     // with no widening before `ret 10h` - an int return would need the `movzx` it lacks. (The ELF's
     // `movzx eax, al` is g++ 3.x's habit for every bool return, e.g. InformationFactory's.)
     virtual bool findClosestValidInfantryPolygon(Vec3&, const Vec3&, const Vec3&, unsigned int) const = 0;
+    // [CHOSEN, not recovered] docs/navmesh.md: whether bots leave a spawn point there alone.
+    virtual bool isShutToBots(const Vec3&) const { return false; }
 };
 
 // BFPathfindingCourier - sizeof == 4, from BF2AI::init step 5.
@@ -57,7 +59,7 @@ public:
     virtual Vec3 getLastValidSquadleaderPosition(const Vec3&) const;
     virtual int getVehicleNumberFromName(const std::string&) const;
     virtual bool findClosestValidInfantryPolygon(Vec3&, const Vec3&, const Vec3&, unsigned int) const;
-
+    virtual bool isShutToBots(const Vec3&) const;
 };
 
 } // namespace ai

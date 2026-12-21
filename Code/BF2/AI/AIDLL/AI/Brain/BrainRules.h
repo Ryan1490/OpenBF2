@@ -243,6 +243,46 @@ inline bool mayBoard(float away, float pressure, float seen, float threat, bool 
     return threat >= away * (onHisWay ? 0.4f : 1.0f);
 }
 
+// ---- a driver whose gun has a target (docs/navmesh.md)
+
+struct DriverFacts
+{
+    double time = 0.0;
+    bool sent = false;                      // he has somewhere to go, and is not there yet
+    bool man = true;                        // the target is a soldier
+    bool duels = false;                     // he sees it, and his gun reaches it
+};
+
+struct DriverMind                           // kept from one target to the next: they change every other second
+{
+    double stood = -1000.0;                 // since when he has stood for a duel
+    double passes = -1000.0;                // until when he does not stop for another
+    bool stands = false;                    // for one, now
+};
+
+enum DriverMove { DriverGoesOn, DriverStands };
+
+// Men he shoots at on the way. For a vehicle he stops, since a gun hits best standing; but not for ever, and he does not
+// look for what went out of his sight. Nor does he rock between the two: his target changes every other second.
+inline DriverMove driverMove(const DriverFacts& in, DriverMind& mind)
+{
+    const double kLeast = 3.0, kLongest = 12.0, kOnward = 6.0;
+    if (in.time < mind.stood || in.time < mind.passes - kOnward)
+        mind = DriverMind();                // another game
+    const bool duels = in.duels && !in.man;
+    if (mind.stands && in.time - mind.stood >= (duels ? kLongest : kLeast))
+    {
+        mind.stands = false;
+        mind.passes = in.time + kOnward;
+    }
+    else if (!mind.stands && duels && in.time >= mind.passes)
+    {
+        mind.stands = true;
+        mind.stood = in.time;
+    }
+    return in.sent && !mind.stands ? DriverGoesOn : DriverStands;
+}
+
 // ---- eyes
 
 const float kPi = 3.14159265f;

@@ -88,6 +88,10 @@ void BAPAMoveToFinding::streamSelf(std::ostream& out) const
 int BAPAMoveToFinding::update(Vec2& point, bool& reached, bool& done, float)
 {
     Information* self = bapinline::info(m_bot->getCurrentEquipment());
+    if (m_bot->getBotNavigation()->keepsCourse(point)) {    // [CHOSEN, not recovered] docs/navmesh.md: off a roof, until he is down
+        reached = done = false;
+        return 1;
+    }
     if (static_cast<BotMain*>(m_bot)->getShouldWaitForRepairs()
         || (self->getPhysical()->isInAir() && !self->getPhysical()->isInWater())) {
         reached = false;
@@ -177,7 +181,7 @@ std::cos
         const Vec3 target = bapinline::vec3(point.x, self->getPosition().y, point.y);
         double sinceStart;
         int artillerySide;
-        if (!self->isOfType(ITAir)) {
+        if (!self->isOfType(ITAir) && !m_bot->getBotNavigation()->isCommitted()) {     // [CHOSEN, not recovered] docs/navmesh.md
             const int side = m_bot->getSide();
             if (SquadManager::m_instance->isInArtilleryDangerZone(target, side, sinceStart, artillerySide)
                 && !SquadManager::m_instance->isInArtilleryDangerZone(self->getPosition(), m_bot->getSide(),

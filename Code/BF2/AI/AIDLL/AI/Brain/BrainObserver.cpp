@@ -14,10 +14,12 @@
 #include "BrainWorld.h"
 #include "CoverMap.h"
 #include "Detour.h"
+#include "DriverBody.h"
 #include "SoldierBrain.h"
 #include "SquadBrain.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotMemory.h"
+#include "../AIBot/BotNavigation.h"
 #include "../AIBotBehaviour/BotBehaviour.h"
 #include "../../../../IO/Input/PlayerInput.h"
 #include "../AIKnowledge/IPIArmament.h"
@@ -223,6 +225,28 @@ std::string actionOf(BotMain* bot, BotBehaviour* const* behaviours, int count)
     const std::string name = typeid(*behaviours[index]).name();
     const std::size_t at = name.rfind(':');
     return (ours ? std::string(ours) + " " : std::string()) + (at == std::string::npos ? name : name.substr(at + 1));
+}
+
+// Once a second, what a driver does: the only trace of how the vehicles get on.
+void writeDriver(BotMain* bot, Information* own, BotBehaviour* const* behaviours, int count, double time)
+{
+    static std::map<unsigned int, double> written;
+    double& last = written[bot->getBotId()];
+    if (time >= last && time - last < 0.95)
+        return;
+    last = time;
+    const io::PlayerInput* const keys = bot->getInput();
+    const BotNavigation* const navigation = bot->getBotNavigation();
+    const Vec3& speed = own->getMobile()->getSpeed();
+    const Vec3& at = own->getPosition();
+    float left;
+    int bumps;
+    const char* const state = navigation->roadState(left, bumps);
+    say(LogStats, "VEH %u %s throttle %.2f yaw %.2f speed %.1f path %d stuck %d goal %.0f fire %d at %.1f/%.1f/%.1f order %s doing %s%s by %s left %.0f bumps %d",
+        bot->getBotId(), own->getName().c_str(), keys->inputs[io::PIThrottle], keys->inputs[io::PIYaw],
+        std::sqrt(speed.x * speed.x + speed.z * speed.z), navigation->hasPath() ? 1 : 0, navigation->getIsStuck() ? 1 : 0,
+        flat(at, navigation->getGoal()), keys->inputs[io::PIFire] > 0.0f ? 1 : 0, at.x, at.y, at.z, orderOf(bot),
+        actionOf(bot, behaviours, count).c_str(), drivesHow(bot), state, left, bumps);
 }
 
 WeaponInfo* inHands(Information* own)
@@ -436,6 +460,8 @@ void observe(BotMain* bot, BotBehaviour* const* behaviours, int count)
     Information* const own = selfOf(bot);
     if (!isOnFoot(own))
     {
+        if (own && !own->isOfType(ITSoldier) && own->isPrimary() && own->getMobile())
+            writeDriver(bot, own, behaviours, count, time);
         const bool down = bot->isDead() || bot->getManDown()
                           || (own && own->getPhysical() && own->getPhysical()->getManDown());
         of(bot->getSide()).deaths += one.soldier != kNobody && down ? 1 : 0;

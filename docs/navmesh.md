@@ -11,9 +11,9 @@ aiSettings.squadSystem Advanced
 aiSettings.botSystem Advanced
 ```
 
-Soldiers go by it when `navigationSystem` and `botSystem` (docs/bot-brain.md) are both `Advanced` and the brain leads them
-(`Arbiter.active`, `Arbiter.side`). Vehicles and the shipped bots still use the shipped meshes. Only the server loads the AI; a
-client knows nothing of all this, and a shipped client can join.
+Soldiers, vehicles and boats go by it when `navigationSystem` and `botSystem` (docs/bot-brain.md) are both `Advanced` and the
+brain leads them (`Arbiter.active`, `Arbiter.side`). Aircraft and the shipped bots still use the shipped meshes, and vehicles do
+with `setNavmesh Drive 0`. Only the server loads the AI; a client knows nothing of all this, and a shipped client can join.
 
 ## Why
 
@@ -163,6 +163,64 @@ cluster to another holds for three seconds, for every vehicle of that kind. `Leg
   (`setEnterOnSpawn`, `setAIEnterOnSpawn`). `Navmesh.log` names the others ("on a place apart") and says how many there are;
   that is settled when the level is loaded, and anew when a ladder or an edge is left out for a while. An edge he can jump off opens
   one again, or a way down laid by hand.
+
+### Vehicles
+
+`BotNavigationRoad.cpp` is the glue between the shipped drive plans and the mesh.
+
+- **Whose mesh**: a vehicle's collision is measured once for each template, wheels and all, as it stands: up to 2.4 m wide it goes
+  by the jeep's mesh, up to 3.2 m by the armour's, else by the tank's; a ship by the boat's. Nothing is asked of the mod. Its
+  length, its rear axle and its tightest bend come from the same place.
+- **The way there** is a search over its mesh like any other. A place that its mesh does not reach is approached as near as that
+  goes; it waits there, and whoever is on board gets off.
+- **The next 30 m**, and what it needs to stop on top of that, are driven out beforehand on a search thread (`NavmeshDriver`): a
+  search over poses with the bends that vehicle can drive, forwards and backwards, round the others that stand there, with what is
+  free on both sides as a price. So it swings out for a corner it could not take otherwise, and turns round in three moves where
+  there is no room for one. Tracks turn on the spot. The answer is due 0.12 s later by the clock of the game, whichever thread
+  finds it.
+- **Keeping to it** (`DriveFollower`): speed goes by the bend ahead, by the room beside it, and by what its brakes can do; the
+  lag of its steering is made up for. Off it by 0.7 m, he asks for another one from where he is.
+- **Others** (`NavmeshPilot`): he slows down behind who goes the same way and goes round who stands. Where two would meet within
+  three seconds the one with the higher player number waits. When he presses for 2.2 s in vain, what is in front of him is kept in
+  mind for 12 s as a thing to go round.
+- **Where he does not get through**: the mesh knows the width of a vehicle, not its length, and nothing of a wreck in a lane. A
+  stretch that leads nowhere is looked for again after half a second at first, then less and less often, every 4 s at most: each of
+  those searches goes through all it may, and costs what twenty others do. After 6 s of that he stays clear of the place in front of
+  him for two minutes and asks for another way; when another driver stands there as well the one with the higher number does, the
+  other after 14 s. With no other way he gives up after 26 s, or after a minute when somebody at the wheel is in front of him; and
+  at the fifth such place one soon after the other with nobody there. With 60 m or less left he is there, and gets off; with more
+  the vehicle counts as stuck, which the shipped code answers as ever: he gets out, and no bot takes it again before a player has.
+  Sent somewhere else meanwhile he begins afresh, unless that leads through the same place. After a minute within the same 15 m he
+  gives up whatever he has been told.
+- **Beside the mesh**: up to 12 m beside it, or outside the combat area, he drives the shortest way back; out there any floor will do.
+- **Facing infantry** (`Brain/DriverBody`): the shipped plan turns a driver towards every target of his gun, every few seconds, which
+  is the going back and forth one sees. One who has orders drives on while his gunner shoots, and stops only for what can hurt
+  him: another vehicle, for at least 3 s and no more than 12. Standing there, or where his orders end, he does not count as stuck,
+  however long it takes. `HoldCourse 0` gives the shipped plan back.
+
+#### Changing the engines, or the driving
+
+- **The engines.** All that this code knows of them is one table, `DriveFeel` in `NavmeshDrive.h`, with a row for wheels and one for
+  tracks. Change how an engine, a brake or a steering answers, and these figures have to be measured again: on flat ground, one
+  control at a time, speed and heading written down every tenth of a second.
+
+  | Field | Measured as |
+  |---|---|
+  | `bends`, `holds` | speed squared over the radius of the bend: what is comfortable, and where it begins to slide |
+  | `stops`, `brakes` | speed lost each second with the throttle the other way: gently, and fully |
+  | `shifts` | seconds from rolling forwards at walking pace to rolling backwards |
+  | `pivots` | radians a second on the spot, tracks |
+  | `steers`, `lags` | seconds the wheels take from the middle to one side, and until the vehicle turns as they stand |
+  | `rolls`, `idles`, `gains` | the throttle that holds a speed, the most that takes, and what is added to get faster |
+  | `runs`, `reverses` | the least throttle that turns tracks, and that engages the reverse gear |
+  | `creeps`, `presses` | the speed under which brakes hold it only without throttle; seconds it may take to get under way |
+
+  The vehicles the checks drive with have the same figures in `kMachines` (`Code/Tests/navmesh_checks.cpp`): with new ones there,
+  they say at once which course takes longer or touches something.
+- **The driving.** The mesh of each size, the ways over it and the stretches (`NavmeshBuilder`, `NavmeshWays`, `NavmeshDriver`) know of
+  nothing else. `DriveFollower` (which throttle and which steering keep a vehicle on a stretch), `NavmeshPilot` (when to look for
+  one, who waits for whom) and `DriverBody` (what to do about a target) can each be replaced alone. `BotNavigationRoad.cpp` is the one
+  place where they meet the engine: it says where the vehicle is and presses what they answer. With `Drive 0` nothing of it runs.
 
 ## Changes by hand
 

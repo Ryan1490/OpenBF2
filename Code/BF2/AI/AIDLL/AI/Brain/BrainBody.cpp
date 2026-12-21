@@ -74,6 +74,11 @@ int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
     stop = true;
     Information* const own = selfOf(m_who);
     Vec3 to = {0.0f, 0.0f, 0.0f};
+    if (m_who->getBotNavigation()->keepsCourse(point))      // off a roof, docs/navmesh.md
+    {
+        stop = false;
+        return 1;
+    }
     if (!own || !own->getMobile() || !walksTo(m_who, to))
         return 1;
     const Vec3 at = standsAt(own);
@@ -96,7 +101,7 @@ int WalkAsTold::update(Vec2& point, bool& reached, bool& stop, float slice)
         m_refused = time;                   // no way known: straight on; the brain sees whether he gets anywhere
         return 1;
     }
-    if (m_who->getBotNavigation()->takesLadder())       // docs/navmesh.md
+    if (m_who->getBotNavigation()->isCommitted())       // docs/navmesh.md
     {
         point = next;
         stop = waits;

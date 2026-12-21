@@ -43,6 +43,14 @@ bool aiPathfindingMapContains(const Vec3& position)
         ai::CommonSingletonServer::m_iaiPathfindingCourier)->isValidPosition(position);
 }
 
+// [CHOSEN, not recovered] docs/navmesh.md.
+bool aiLeavesPointAlone(const Vec3& position)
+{
+    const ai::IAIPathfindingCourier* const courier =
+        static_cast<const ai::IAIPathfindingCourier*>(ai::CommonSingletonServer::m_iaiPathfindingCourier);
+    return courier && courier->isShutToBots(position);
+}
+
 
 // Shared deterministic spawn-scatter seed, initialized from constructed spawn points.
 // Scatter results depend on construction order and prior random draws.

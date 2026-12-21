@@ -8,6 +8,7 @@ AI/AIDLL/AI/AIBot/BotMain.cpp
 AI/AIDLL/AI/AIBot/BotMemory.cpp
 AI/AIDLL/AI/AIBot/BotNavigation.cpp
 AI/AIDLL/AI/AIBot/BotNavigationMesh.cpp
+AI/AIDLL/AI/AIBot/BotNavigationRoad.cpp
 AI/AIDLL/AI/AIBot/BotSenses.cpp
 AI/AIDLL/AI/AIBot/BotSquad.cpp
 AI/AIDLL/AI/AIBot/CoverDetection.cpp
@@ -38,6 +39,7 @@ AI/AIDLL/AI/Brain/BrainBody.cpp
 AI/AIDLL/AI/Brain/BrainObserver.cpp
 AI/AIDLL/AI/Brain/BrainSettings.cpp
 AI/AIDLL/AI/Brain/BrainWorld.cpp
+AI/AIDLL/AI/Brain/DriverBody.cpp
 AI/AIDLL/AI/Brain/MeshNavigator.cpp
 AI/AIDLL/AI/Brain/CoverMap.cpp
 AI/AIDLL/AI/Brain/Detour.cpp
