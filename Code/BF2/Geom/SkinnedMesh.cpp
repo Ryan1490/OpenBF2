@@ -33,6 +33,9 @@
 #include "SkinnedMeshTemplate.h"
 #if defined(_WIN32) && !DEDICATED && !defined(BF2_IMAGE_EDITOR) && defined(BF2_ANIM_TRANSITIONS) && BF2_ANIM_TRANSITIONS
 #include "VisualTransitions.h"
+#if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
+#include "LocomotionGraph.h"
+#endif
 #include <chrono>
 #include <cstdio>
 #include <new>
@@ -661,6 +664,9 @@ struct VisualPalette
 {
     Mat4 first;
     visual::History history;
+#if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
+    locomotion::State graph;
+#endif
     const Mat4* source;
 };
 static_assert(offsetof(VisualPalette, first) == 0, "palette allocation base");
@@ -1222,7 +1228,31 @@ void SkinnedMesh::updateBonePalettes()
         if (state.source != m_boneTransforms) state.history.ready = false;
         state.source = m_boneTransforms;
         const auto now = std::chrono::steady_clock::now().time_since_epoch();
+#if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
+        // [CHOSEN, not recovered] Ryan1490/OpenBF2#11
+        using Read = unsigned (*)(const void*);
+        static const auto read = reinterpret_cast<Read>(
+            GetProcAddress(GetModuleHandleW(nullptr), "BF2_AnimGraphStateV1"));
+        if (!state.history.ready) state.graph.ready = false;
+        const unsigned before = state.graph.gait;
+        locomotion::Edge edge{};
+        if (!state.history.ready || state.history.frame != frame)
+            edge = state.graph.advance(read ? read(m_boneTransforms) : 0);
+        if (!state.graph.ready) state.history.ready = false;
+        const auto mode = state.history.step(m_boneTransforms, frame, std::chrono::duration<double>(now).count(),
+            edge.stance ? visual::Stance : visual::Gait, int(edge.ms));
+        if (edge.ms && mode == (edge.stance ? visual::Stance : visual::Gait)) {
+            static thread_local unsigned seen = 0;
+            const unsigned bit = 1u << (edge.stance ? 16 + state.graph.pose : before*4 + state.graph.gait);
+            if (!(seen & bit)) {
+                seen |= bit;
+                std::fprintf(stderr, "BF2_ANIM_GRAPH gait=%u->%u pose=%u ms=%u\n",
+                    before, unsigned(state.graph.gait), state.graph.pose, edge.ms);
+            }
+        }
+#else
         const auto mode = state.history.step(m_boneTransforms, frame, std::chrono::duration<double>(now).count());
+#endif
         if (mode)
         {
             lower = state.history.shown;

@@ -48,12 +48,13 @@ struct History
 {
     Mat4 shown[13], start[13];
     float previous[3], stride[3], height;
-    double stamp, end;
+    double stamp, end, duration;
     unsigned frame;
     bool ready;
     Change active;
 
-    Change step(const Mat4* src, unsigned current, double now)
+    Change step(const Mat4* src, unsigned current, double now,
+                Change request = None, int milliseconds = -1)
     {
         if (ready && frame == current) return active;
         const float* root = src[0].m+12;
@@ -79,7 +80,11 @@ struct History
         // Detect discontinuities in body height and foot separation rather
         // than absolute speed: translating the whole soldier is not a switch.
         Change trigger = None;
-        if (continuous && dh > 0.095f + 2.0f*dt) trigger = Stance;
+        if (milliseconds >= 0) {
+            if (continuous && milliseconds && (active != Stance || request == Stance))
+                trigger = request;
+        }
+        else if (continuous && dh > 0.095f + 2.0f*dt) trigger = Stance;
         else if (continuous && active == None)
         {
             const float threshold = 0.12f + 5.0f * float(dt);
@@ -88,7 +93,8 @@ struct History
         if (trigger != None)
         {
             active = trigger;
-            end = now + (active == Stance ? 0.095 : 0.065);
+            duration = milliseconds > 0 ? milliseconds * .001 : (active == Stance ? 0.095 : 0.065);
+            end = now + duration;
             for (int i = 0; i < 13; ++i)
             {
                 start[i] = shown[i];
@@ -102,7 +108,7 @@ struct History
                 }
             }
         }
-        const float remaining = active == None ? 0 : float((end-now)/(active == Stance ? 0.095 : 0.065));
+        const float remaining = active == None ? 0 : float((end-now)/duration);
         const float weight = remaining*remaining*(3-2*remaining);
         for (int i = 0; i < 13; ++i)
         {

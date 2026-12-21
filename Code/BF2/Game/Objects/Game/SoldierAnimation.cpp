@@ -52,6 +52,42 @@
 #include "Kit.h"                                               // reviveAnimations' geometry gate
 #include "../../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
+#include "../../../Geom/LocomotionGraph.h"
+#include <chrono>
+#include <cstdint>
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#11. No shared ABI fields.
+// Misses (including a different render thread) leave the native palette intact.
+namespace {
+using GraphClock = std::chrono::steady_clock;
+struct Sample { const void* key; unsigned value; GraphClock::time_point stamp; };
+thread_local Sample samples[512][4]{};
+Sample* bucket(const void* key)
+{
+    auto k = reinterpret_cast<std::uintptr_t>(key) >> 4;
+    return samples[(k ^ (k >> 9) ^ (k >> 18)) & 511];
+}
+void publishGraph(const void* key, unsigned value)
+{
+    Sample* first = bucket(key);
+    Sample* slot = first;
+    for (auto* s = first; s != first+4; ++s) {
+        if (s->key == key) { slot = s; break; }
+        if (s->stamp < slot->stamp) slot = s;
+    }
+    *slot = {key, value, GraphClock::now()};
+}
+}
+extern "C" __declspec(dllexport) unsigned BF2_AnimGraphStateV1(const void* key)
+{
+    Sample* first = bucket(key);
+    for (auto* s = first; s != first+4; ++s)
+        if (s->key == key && GraphClock::now()-s->stamp < std::chrono::milliseconds(125))
+            return s->value;
+    return 0;
+}
+#endif
+
 namespace dice {
 namespace hfe {
 extern ClassManager* classManager;
@@ -655,6 +691,11 @@ void Soldier::updateAnimationSystems(float dt)
     {
         return m_characterMode == 0 ? m_animationSystem1P : m_animationSystem3P;
     };
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
+    if (m_characterMode == 1 && m_collisionSkeleton && m_collisionSkeleton->m_transforms)
+        publishGraph(m_collisionSkeleton->m_transforms,
+            locomotion::pack(static_cast<unsigned>(m_pose), m_soldierSpeedIndex, horizontalSpeed));
+#endif
     activeSystem()->setTriggerMovement(movementDt, movement, horizontalSpeed, rotation);   // +0x3C
     activeSystem()->setTriggerPose(static_cast<unsigned int>(m_pose));                     // +0x2C
 
