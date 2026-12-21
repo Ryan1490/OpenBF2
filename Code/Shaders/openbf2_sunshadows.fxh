@@ -108,6 +108,21 @@ float SunVisibility(float3 sun, float baked)
 	return result;
 }
 
+// For the ground, whose lightmap holds the sun's share already lessened by its angle: `cosine` is the cosine
+// of that angle, and the answer is lessened by it too.
+float SunOnGround(float3 sun, float baked, float cosine)
+{
+	float result = baked;
+	if (SunData[3].w > 0.0)
+	{
+		float known;
+		float reached = baked / max(cosine, 0.05);
+		float lit = SunCurved(SunMapped(sun, known)) * saturate(reached * SunData[7].x + SunData[7].y);
+		result = lerp(baked, lit * cosine, known);
+	}
+	return result;
+}
+
 // For anything else: beyond the first two, the map of the level.
 float SunVisibility(float3 sun)
 {

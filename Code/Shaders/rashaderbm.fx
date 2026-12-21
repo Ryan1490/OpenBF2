@@ -3,6 +3,7 @@
 // The engine generates one effect per combination of the switches below (RaShaderBM.mfx) and includes this
 // file from it. Names of parameters, switches and vertex elements are that generator's.
 
+#include "shaders/RaDefines.fx"        // the engine answers with its settings, see openbf2_common.fxh
 #include "shaders/openbf2_common.fxh"
 #include "shaders/openbf2_sunshadows.fxh"
 
