@@ -42,8 +42,10 @@ does not use them.
   (`sunshadows::applyTo`). The maps are on samplers 13 to 15.
 - A surface with a lightmap takes the sun from the maps and falls back to the lightmap beyond them.
   Sky and lamps still come from the lightmap. The lightmap of the ground holds the sun already
-  lessened by the slope, so the ground goes through `SunOnGround`.
-- Shaders written for the shipped map read the near one in its place.
+  lessened by the slope, so the ground goes through `SunOnGround`; it is fine enough to be mixed with
+  the maps, which keeps the shadow of a bank.
+- Shaders written for the shipped map read the near one in its place. They take 0.003 off the depth,
+  so the matrix they get gives it back.
 
 ## In a mod's own shader
 

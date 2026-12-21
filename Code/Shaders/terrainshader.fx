@@ -177,8 +177,7 @@ PixelOut LightPassPixel(LightVertex input)
 	PixelOut output = (PixelOut)0;
 	float3 baked = tex2D(ColorSampler, input.uv.xy).rgb;    // g: sun, b: sky
 	float cosine = saturate(-dot(normalize(input.normal), SunData[2].xyz));
-	float around = tex2Dlod(ColorSampler, float4(input.uv.xy, 0.0, SUN_AROUND_LEVEL)).g;
-	output.color = saturate(float4(GIColor.rgb * baked.b, SunOnGround(input.sun, baked.g, around, cosine)));
+	output.color = saturate(float4(GIColor.rgb * baked.b, SunOnGround(input.sun, baked.g, cosine)));
 	WRITE_DEPTH(output, input.uv.z);
 	return output;
 }
