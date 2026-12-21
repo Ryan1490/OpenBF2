@@ -20,7 +20,7 @@ sampler SunLevelMap : register(s15);
 #define SUN_NEAR_EDGE 0.92      // the part of each map that is read; Geom/SunShadows.cpp relies on the first
 #define SUN_FAR_EDGE 0.97
 #define SUN_BLEND 0.12          // the part over which a map gives way to the next
-#define SUN_CURVE 2.2           // half a shadow, as the eye takes it; 1.0 is the plain share of the light
+#define SUN_CURVE 1.4           // half a shadow, as the eye takes it; 1.0 is the plain share of the light
 
 float3 SunSpace(float3 world)
 {
@@ -63,6 +63,21 @@ float SunFilter(sampler map, float2 uv, float depth)
 	return dot(rows, weightY) / 144.0;
 }
 
+// The same, three texels wide from four taps, for the near map: an arm or a barrel is a few texels across, and
+// a wider one would wash its shadow out.
+float SunFilterNear(sampler map, float2 uv, float depth)
+{
+	float2 texels = uv / SunData[3].z;
+	float2 cell = floor(texels + 0.5);
+	float2 at = texels + 0.5 - cell;
+	cell = (cell - 0.5) * SunData[3].z;
+
+	float4 weight = float4(3.0 - 2.0 * at, 1.0 + 2.0 * at);
+	float4 place = cell.xyxy + float4((2.0 - at) / weight.xy - 1.0, at / weight.zw + 1.0) * SunData[3].z;
+	return (weight.x * weight.y * SunTap(map, place.xy, depth) + weight.z * weight.y * SunTap(map, place.zy, depth)
+	      + weight.x * weight.w * SunTap(map, place.xw, depth) + weight.z * weight.w * SunTap(map, place.zw, depth)) / 16.0;
+}
+
 float SunCurved(float lit)
 {
 	return pow(saturate(lit), 1.0 / SUN_CURVE);
@@ -89,7 +104,7 @@ float SunMapped(float3 sun, out float known)
 	if (nearPart < 1.0 && farPart > 0.0)
 		lit = SunFilter(SunFarMap, farUv, depth);
 	if (nearPart > 0.0)
-		lit = lerp(lit, SunFilter(SunNearMap, nearUv, depth), nearPart);
+		lit = lerp(lit, SunFilterNear(SunNearMap, nearUv, depth), nearPart);
 	known = max(nearPart, farPart);
 	return lit;
 }

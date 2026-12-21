@@ -1271,7 +1271,7 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
         // [CHOSEN, not recovered] Owner request 2026-11-19; replaces the 2026-11-09 +help 0/1
         // override.
         parser.add( 78, "tutorialMessages",       "Show tutorial messages this session (0 or 1; default: profile)");
-        parser.add( 79, "engineShaders",          "Use the engine's own shaders before the mod's (0 or 1; default: 1)");
+        parser.add( 93, "engineShaders",          "Use the engine's own shaders before the mod's (0 or 1; default: 1)");
 #endif
 
         // Only registered parser IDs reach these sparse switch cases.
@@ -1509,7 +1509,7 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
                     }
                     settings->boolSet("GSCommandLineShowTutorialMessages", value == "1");
                     break;
-                case 79: // +engineShaders 0|1 - [CHOSEN, not recovered] docs/engine-shaders.md
+                case 93: // +engineShaders 0|1 - [CHOSEN, not recovered] docs/engine-shaders.md
                     if (value != "0" && value != "1") {
                         std::fprintf(stderr, "+engineShaders: expected 0 or 1\n");
                         std::fflush(stderr);
