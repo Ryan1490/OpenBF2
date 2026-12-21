@@ -2,13 +2,12 @@
 # For a setting: "name | label | help". For a value: "name=value | text". For a unit: "name.unit | # m", where # is
 # the value and %% the same in percent. What a translation leaves out is taken from here.
 
-ui.title | GRAPHICS SETTINGS
-ui.hint | Arrow keys or mouse. Every change shows at once unless it says otherwise.
-ui.back | RESET ALL
-ui.close | CLOSE (#)
-ui.corner | GRAPHICS
+ui.title | Options
+ui.back | Reset all
+ui.close | Close (#)
+ui.corner | SETTINGS
 ui.rate | # fps
-ui.memoryUsed | Graphics card: # MB
+ui.memoryUsed | Graphics memory: # MB
 ui.cpu | Processor
 ui.gpu | Graphics card
 ui.memory | Graphics memory
@@ -16,20 +15,20 @@ ui.decimal | .
 ui.atOnce | Works at once.
 ui.nextLevel | Works from the next map on.
 ui.atMenu | Works once you are back in the main menu.
-ui.waits | WAITING
+ui.waits | waiting
 ui.lightened | Lighter at the moment, because of the size of the map or the wanted frame rate.
 ui.pressKey | Press a key…
-ui.question | Keep this resolution?
-ui.keep | KEEP (# s)
-ui.revert | GO BACK
+ui.question | Keep this display mode?
+ui.keep | Keep (# s)
+ui.revert | Go back
 
-preset.Automatic | AUTO (#)
-preset.Origin | ORIGINAL
-preset.Low | LOW
-preset.Medium | MEDIUM
-preset.High | HIGH
-preset.Ultra | ULTRA
-preset.Custom | CUSTOM
+preset.Automatic | Auto (#)
+preset.Origin | Original
+preset.Low | Low
+preset.Medium | Medium
+preset.High | High
+preset.Ultra | Ultra
+preset.Custom | Custom
 
 group.shadows | SUN SHADOWS
 group.image | IMAGE
@@ -103,6 +102,13 @@ video.effects=1 | Low
 video.effects=2 | Medium
 video.effects=3 | High
 
+screen.mode | Display | Borderless: a window without a frame, as large as the screen. Alt+Tab is instant. Full screen: the graphics card shows the game alone, in the chosen resolution. Without a confirmation within 15 seconds the old mode comes back.
+screen.mode=window | Window
+screen.mode=borderless | Borderless
+screen.mode=fullscreen | Full screen
+screen.format | Format | The formats offered in the list of resolutions.
+screen.format=native | That of the screen
+screen.format=all | All
 video.resolution | Resolution | Without a confirmation within 15 seconds the old one comes back.
 video.antialiasing | Antialiasing | Smooths stepped edges. The fade between models and the smooth fences need it.
 video.antialiasing=Off | No
@@ -110,6 +116,9 @@ video.antialiasing=2Samples | 2×
 video.antialiasing=4Samples | 4×
 video.antialiasing=8Samples | 8×
 video.antialiasing=16Samples | 16×
+screen.fitHud | Interface in the screen's format | For a mod whose in-game interface was made for one format, such as AIX in 21:9: it keeps its proportions and stays at the edges in 16:9, 16:10 or 32:9.
+screen.fitHud=0 | No
+screen.fitHud=1 | Yes
 screen.wantedRate | Wanted frame rate | Below this rate the game itself reduces the range of shadows, their update in the distance and the distance of detailed models, then raises them again. Never the view distance or the grass.
 screen.wantedRate=0 | None
 screen.wantedRate.unit | # fps
@@ -125,3 +134,167 @@ page.language | Language of this page | That of the game, or one of the two.
 page.language=game | That of the game
 page.language=english | English
 page.language=french | Français
+
+ui.nextStart | Works from the next start of the game on.
+ui.firstKey | MAIN
+ui.secondKey | SECOND
+ui.bindHelp | Click a box, then press the key or button. Escape: change nothing. Delete: empty the box.
+tab.graphics | Graphics
+tab.sound | Sound
+tab.controls | Controls
+map.InfantryPlayerInputControlMap | On foot
+map.LandPlayerInputControlMap | Vehicles
+map.AirPlayerInputControlMap | Jets
+map.HelicopterPlayerInputControlMap | Helicopters
+map.SeaPlayerInputControlMap | Boats
+notice.taken | That key was used for: #. That action has lost it.
+notice.sound | The sound device refuses this. The old choice stays.
+group.volume | VOLUME
+group.device | DEVICE
+group.voip | VOICE CHAT
+group.mouse | MOUSE
+group.movement | MOVEMENT
+group.weapon | WEAPONS
+group.talk | COMMUNICATION
+group.game | GAME AND MAPS
+group.seats | SEATS
+group.camera | CAMERAS
+
+sound.effects | Effects | Shots, explosions, vehicles, steps and surroundings.
+sound.music | Music | In the menus and while loading.
+sound.voices | Voices of the game | The commander's announcements and radio messages.
+sound.englishVoices | English voices only | Every army speaks English instead of its own language.
+sound.provider | Sound engine | Hardware: OpenAL places every sound around you. Software: the older, simpler mix. Creative: X-Fi cards only.
+sound.quality | Quality | How many sounds play at once, and how fine they are.
+sound.eax | EAX effects | Echo and reverberation of the place.
+sound.voip | Voice chat | Talk to your squad with a microphone.
+sound.voipPush | Push to talk | No: the microphone opens when your voice is above the threshold.
+sound.voipBoost | Microphone boost | For a microphone that is too quiet.
+sound.voipReceive | Volume of the others | How loud the other players are.
+sound.voipSend | Microphone volume | How loud the others hear you.
+sound.voipThreshold | Microphone threshold | Nothing below it is sent. Used without push to talk.
+controls.mouse | Mouse sensitivity | For what is chosen above: on foot, or a kind of vehicle.
+controls.yaw | Horizontal factor | Multiplies the sensitivity from left to right.
+controls.pitch | Vertical factor | Multiplies the sensitivity up and down.
+controls.invert | Inverted mouse | Pushing the mouse away looks down.
+
+sound.effects.unit | %%
+sound.music.unit | %%
+sound.voices.unit | %%
+sound.voipReceive.unit | %%
+sound.voipSend.unit | %%
+sound.voipThreshold.unit | %%
+controls.mouse.unit | #
+controls.yaw.unit | #
+controls.pitch.unit | #
+sound.provider=software | Software
+sound.provider=hardware | Hardware
+sound.provider=creative | Creative X-Fi
+sound.quality=Low | Low
+sound.quality=Medium | Medium
+sound.quality=High | High
+sound.quality=UltraHigh | Very high
+action.forward | Forward
+action.backward | Backward
+action.strafeLeft | Strafe left
+action.strafeRight | Strafe right
+action.jump | Jump
+action.crouch | Crouch
+action.prone | Prone
+action.sprint | Sprint
+action.use | Enter, leave, use
+action.parachute | Parachute
+action.fire | Fire
+action.altFire | Alternative fire, aim
+action.reload | Reload
+action.nextWeapon | Next weapon
+action.pickKit | Pick up a kit
+action.weapon1 | Weapon 1
+action.weapon2 | Weapon 2
+action.weapon3 | Weapon 3
+action.weapon4 | Weapon 4
+action.weapon5 | Weapon 5
+action.weapon6 | Weapon 6
+action.weapon7 | Weapon 7
+action.weapon8 | Weapon 8
+action.weapon9 | Weapon 9
+action.sayAll | Say to all
+action.sayTeam | Say to the team
+action.saySquad | Say to the squad
+action.radio | Radio menu
+action.radio2 | Second radio menu
+action.pushToTalk | Push to talk
+action.leaderChannel | Leaders' channel
+action.squadScreen | Squad screen
+action.createSquad | Create a squad
+action.map | Map
+action.mapSize | Zoom of the small map
+action.map3d | 3D markers
+action.scores | Scoreboard
+action.yes | Vote yes
+action.no | Vote no
+action.nextCamera | Next camera
+action.screenshot | Screenshot
+action.pause | Pause
+action.seat1 | Seat 1
+action.seat2 | Seat 2
+action.seat3 | Seat 3
+action.seat4 | Seat 4
+action.seat5 | Seat 5
+action.seat6 | Seat 6
+action.seat7 | Seat 7
+action.seat8 | Seat 8
+action.faster | Accelerate
+action.slower | Brake, reverse
+action.left | Left
+action.right | Right
+action.boost | Boost
+action.smoke | Smoke
+action.pitchDown | Pitch down
+action.pitchUp | Pitch up
+action.rollLeft | Roll left
+action.rollRight | Roll right
+action.afterburner | Afterburner
+action.flares | Flares
+action.mouseLook | Look with the mouse
+action.openRamp | Open the ramp
+action.closeRamp | Close the ramp
+action.camera1 | View from inside
+action.camera2 | View from behind
+action.camera3 | View from the front
+action.camera4 | Fly-by view
+mouse.button.0 | Left click
+mouse.button.1 | Right click
+mouse.button.2 | Wheel click
+mouse.button.3 | Mouse 4
+mouse.button.4 | Mouse 5
+mouse.button.5 | Mouse 6
+mouse.button.6 | Mouse 7
+mouse.button.7 | Mouse 8
+mouse.axis.0 | Mouse ↔
+mouse.axis.1 | Mouse ↕
+mouse.axis.2 | Wheel
+stick.button.0 | Button 1
+stick.button.1 | Button 2
+stick.button.2 | Button 3
+stick.button.3 | Button 4
+stick.button.4 | Button 5
+stick.button.5 | Button 6
+stick.button.6 | Button 7
+stick.button.7 | Button 8
+stick.button.8 | Button 9
+stick.button.9 | Button 10
+stick.button.10 | Button 11
+stick.button.11 | Button 12
+stick.button.12 | Button 13
+stick.button.13 | Button 14
+stick.button.14 | Button 15
+stick.button.15 | Button 16
+stick.axis.0 | Axis 1
+stick.axis.1 | Axis 2
+stick.axis.2 | Axis 3
+stick.axis.3 | Axis 4
+stick.axis.4 | Axis 5
+stick.axis.5 | Axis 6
+stick.axis.6 | Axis 7
+stick.axis.7 | Axis 8

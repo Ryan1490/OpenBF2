@@ -1,6 +1,7 @@
-# Graphics settings
+# Graphics settings and the options page
 
-One list of settings in the engine, presets, a file for each player and a page drawn over the game. `[CHOSEN, not
+One list of graphics settings in the engine, presets, a file for each player, and a page drawn over the game that also
+holds the sound and the controls of the profile. `[CHOSEN, not
 recovered]` Client only; the page needs Windows. The original options page and `Video.con` keep working as they did.
 
 | Part | Where |
@@ -8,6 +9,7 @@ recovered]` Client only; the page needs Windows. The original options page and `
 | The list, the presets, the player's file, what decides a value. No engine types, tested alone | `Game/GraphicsSettings.*`, `Code/Tests/graphics_settings.cmd` |
 | Reads and writes the values, follows the profile and the levels | `Game/GraphicsSettingsEngine.*` |
 | The page: RmlUi's side, and the engine's side with the keyboard and the mouse | `Menu/Modern/ModernMenuUi.*`, `ModernMenuBridge.*` |
+| The sound and the controls of the profile, the capture of a key | `Menu/Modern/ModernMenuPlayer.*` |
 | Its look and its texts, copied to `ModernMenu` beside `BF2.exe` | `Menu/Modern/pages` |
 | The moment of a frame when it is drawn | `RendMisc/OverlayFrame.h` |
 
@@ -47,11 +49,44 @@ The levels of the original game, the resolution and the antialiasing stay in `Vi
 while a level is loaded: what is chosen then waits as `later` in our file and is used when the next level loads, or in the
 main menu for the two that reset the device. A new resolution goes back after 15 seconds without a confirmation.
 
+## Screen
+
+`screen.mode` is a window, a window without a frame that covers its monitor ("borderless"), or the full screen. It is
+kept in our file and read before there is a window. `+fullscreen 0` keeps a window for that run, unless the player chose
+borderless or chooses again on the page.
+
+- Borderless is a windowed device whose back buffer is as large as the monitor. Whoever sizes the window, it keeps the
+  monitor's area (`WM_WINDOWPOSCHANGING`, `Game/Main/BF2Window.cpp`), so the resolution has no effect and is not offered.
+- After an exclusive full screen the desktop's size is read from Windows' settings, since the monitor still has the size of
+  that full screen, and the back buffer gets it by name (`windowCoversMonitor`, `RendDX9/VideoOptions.cpp`).
+- `BF2Render::setScreenMode` changes the mode in the main menu. The renderer resets the device by the path of a change of
+  the resolution (`IVideoOptions::setDynamicOption(2)`), which keeps the antialiasing and tells the menus the new size. A
+  mode that is not confirmed within 15 seconds goes back.
+- The process works in real pixels, so a screen with enlarged text gets its full resolution in a window too.
+- `screen.format` holds the list of resolutions to one shape, that of the desktop by default.
+
 `OPENBF2_GRAPHICS_SETTINGS=0` switches all of this off: engine and mod values alone count.
+
+## Sound and controls
+
+These values are the original ones, kept in the profile's `Audio.con` and `Controls.con` by `IAudioSettings` and
+`IControlSettings`; the original options page shows the same. They hold at once, and the profile is written when the page is
+closed. The access to them and the list of the actions come from BF2CE's menu (below).
+
+- A volume is heard while it is dragged. `audioKeepsDevice` (`Game/AudioSettings.cpp`) keeps `apply` from starting the sound
+  device again when only volumes differ. The engine, the quality and EAX work from the next start of the game on when they
+  are changed during a game, as `applyRecord` always had it.
+- The page edits the copies of the control maps (`_` and the map's name), as the original page does. Every change goes to
+  the maps in use with `restoreControlMaps`.
+- `ControlMapManager::mapNextInput` stops the whole game until a key is pressed, ten seconds at most. The page looks at the
+  input devices once per frame instead, so a game goes on. Escape leaves the key as it was and Delete empties it. A key that
+  was used for another action, where the original refuses, is taken from that action, and the page says from which.
+- Keys are shown as the player's keyboard calls them (`GetKeyNameText`): the game stores places on the keyboard.
 
 ## The page
 
-Opened with Pause, or with the button in the bar of the main menu. The key can be changed on the page. While it is open
+Opened with Pause, or with the button in the bar of the main menu, once a profile is chosen. The key can be changed on the
+page. While it is open
 the game gets neither keyboard nor mouse, and goes on. `Escape` closes it.
 
 `settings.rml`, `menu.rcss` and the texts are plain files. They are read again when they change, and a file of the same
@@ -64,8 +99,8 @@ The device's state is saved and restored around the page. It allocates managed t
 and releases them before the renderer stops.
 
 RmlUi, its Direct3D 9 renderer and the division into files come from BF2CE (`AndreasLauvhjell/OpenBF2CE`, branch
-`experimental/ce/feature/menu-rmlgui-rewrite`), whose complete menu can join this page later. The font is Roboto Condensed,
-under the SIL Open Font License.
+`experimental/ce/feature/menu-rmlgui-rewrite`), whose complete menu can join this page later. The letters are Segoe
+UI, read from Windows where it is, else Roboto Condensed, which comes with the pages under the SIL Open Font License.
 
 ## Other players
 
