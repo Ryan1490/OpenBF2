@@ -677,6 +677,10 @@ struct VisualPalette
     ground::PlantState plant;
     float peakError, peakCorrection;
     unsigned heldFrames, swingFrames, samples;
+    ground::V lastOffset[2];
+    float peakDelta, peakVertical;
+    double lastMotion;
+    unsigned motionFrames;
 #endif
 #endif
     const Mat4* source;
@@ -1342,24 +1346,60 @@ void SkinnedMesh::updateBonePalettes()
         using Contacts = bool (*)(const void*, ground::Contact*);
         static const auto contacts = reinterpret_cast<Contacts>(
             GetProcAddress(GetModuleHandleW(nullptr), "BF2_FootContactsV1"));
+        using Frames = bool (*)(const void*, ground::Contact*, ground::Support*);
+        static const auto frames = reinterpret_cast<Frames>(
+            GetProcAddress(GetModuleHandleW(nullptr), "BF2_FootContactsV2"));
         ground::Contact feet[2]{};
+        ground::Support supports[2]{};
         if (mode != visual::Stance && state.graph.ready &&
-            contacts && contacts(m_boneTransforms,feet)) {
+            (frames ? frames(m_boneTransforms,feet,supports) : contacts && contacts(m_boneTransforms,feet))) {
             const Mat4* base = lower ? lower : m_boneTransforms;
             for (int i=0;i<13;++i) state.grounded[i] = base[i];
-            const bool moving = state.graph.gait != locomotion::Idle;
+            const auto* root=getGeometryTransformation();
+            const bool moving = state.graph.gait != locomotion::Idle &&
+                !(m_transform && state.plant.carried(ground::pos(*root),supports,seconds));
             const float a = base[4].m[13], b = base[9].m[13];
             float drop=0;
             const ground::Contact weighted[2]={
                 ground::weighted(feet[0],ground::supportWeight(a,b,moving)),
                 ground::weighted(feet[1],ground::supportWeight(b,a,moving))};
-            const auto* root=getGeometryTransformation();
             const bool upright=m_transform && std::fabs(root->m[5]-1)<.02f &&
                 std::fabs(root->m[8]*root->m[8]+root->m[10]*root->m[10]-1)<.02f;
             const unsigned adjusted=upright ?
-                state.plant.apply(state.grounded,*root,weighted,moving,seconds,drop) :
+                state.plant.apply(state.grounded,*root,weighted,moving,seconds,drop,supports) :
                 ground::place(state.grounded,weighted[0],weighted[1],drop);
             if (!upright) state.plant={};
+            // Measure the change in *applied* correction through release,
+            // swings and walking. Anchor residual alone misses all three.
+            static thread_local unsigned windows=0, spikes=0;
+            if (upright && (windows<100 || spikes<16)) {
+                const double elapsed=seconds-state.lastMotion;
+                const bool adjacent=elapsed>0 && elapsed<.1 && state.lastMotion!=0;
+                for (int i=0;i<2;++i) {
+                    const int k=4+5*i;
+                    const auto offset=ground::sub(ground::pos(state.grounded[k]),ground::pos(base[k]));
+                    if (adjacent) {
+                        const auto d=ground::sub(offset,state.lastOffset[i]);
+                        const float amount=ground::length(d);
+                        if (amount>state.peakDelta) state.peakDelta=amount;
+                        if (std::fabs(d.y)>state.peakVertical) state.peakVertical=std::fabs(d.y);
+                        if (amount>3.5*elapsed+.002 && spikes<16) {
+                            ++spikes;
+                            std::fprintf(stderr,"BF2_FOOT_JUMP frame=%u foot=%d dt=%.4f delta=%.4f y=%.4f mask=%u moving=%d\n",
+                                frame,i,elapsed,amount,d.y,adjusted,int(moving));
+                        }
+                    }
+                    state.lastOffset[i]=offset;
+                }
+                state.lastMotion=seconds;
+                if (windows<100 && ++state.motionFrames==48) {
+                    ++windows;
+                    std::fprintf(stderr,"BF2_FOOT_MOTION frame=%u deltaMax=%.5f verticalMax=%.5f vehicle=%d\n",
+                        frame,state.peakDelta,state.peakVertical,int(supports[0].id || supports[1].id));
+                    state.motionFrames=0;
+                    state.peakDelta=state.peakVertical=0;
+                }
+            }
             // Sparse diagnostic. Measure solved anchor error, not the input
             // offset, so rejected or reach-limited legs remain visible.
             static thread_local unsigned reports=0;
@@ -1396,7 +1436,10 @@ void SkinnedMesh::updateBonePalettes()
                     int(moving),adjusted&1,adjusted>>1,drop,feet[0].height,feet[1].height,feet[0].y,feet[1].y);
                 std::fflush(stderr);
             }
-        } else state.plant={};
+        } else {
+            state.plant={};
+            state.lastMotion=0;
+        }
 #endif
     }
     else state.history.ready = false;

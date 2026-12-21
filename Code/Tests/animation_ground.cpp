@@ -30,6 +30,7 @@ int main()
     Contact flat{0,0,1,0}, step{.16f,0,1,0}, slope{.04f,0,.94f,.342f};
     assert(!solve(rig,1,flat));
     assert(!solve(rig,1,{.6f,0,1,0}) && !solve(rig,1,{0,1,0,0}));
+    assert(!solve(rig,1,step,{},1.4f));
     assert(!std::memcmp(saved,rig,sizeof(rig)));
     const Contact below{-.125f,0,1,0}, above{.125f,0,1,0}, miss{};
     assert(selectSupport(below,flat,above).height==0);
@@ -111,10 +112,53 @@ int main()
         plant.apply(adjusted,root,gap,false,3.49,drop);
         assert(!plant.locked[1]);
         assert(plant.locked[0] && length(sub(worldPoint(root,pos(adjusted[4])),plant.anchor[0]))<.002f);
+        // The released correction must decay rather than disappear on
+        // the first frame after the 65 ms tolerance.
+        const float remaining=pos(adjusted[9]).y-pos(saved[9]).y;
+        assert(remaining>0 && remaining<.02f);
+        for (int j=1;j<=10;++j) {
+            std::memcpy(adjusted,saved,sizeof(saved));
+            plant.apply(adjusted,root,gap,false,3.49+.01*j,drop);
+        }
         assert(std::fabs(pos(adjusted[9]).y-pos(saved[9]).y)<.002f);
-        plant.apply(adjusted,root,steps,true,3.50,drop);
+        std::memcpy(adjusted,saved,sizeof(saved));
+        plant.apply(adjusted,root,steps,true,3.60,drop);
         assert(!plant.locked[0] && !plant.locked[1]);
         const Contact absent[2]{};
+        std::memcpy(adjusted,saved,sizeof(saved));
         assert(!plant.apply(adjusted,root,absent,false,4.,drop));
+
+        PlantState deck{};
+        const V origin={141,8,90};
+        const Support vehicle={73,origin,0};
+        float tracking=0;
+        for (int j=0;j<=hz*2;++j) {
+            const float a=.5f*j/hz;
+            const V shift={.55f*j/hz,.03f*j/hz,.12f*j/hz};
+            const Support frame={vehicle.id,add(origin,shift),a};
+            const Support deckFrames[2]={frame,frame};
+            if (j>0) {
+                assert(deck.carried(frame.origin,deckFrames,5.+double(j)/hz));
+                assert(!deck.carried(add(frame.origin,{.15f,0,0}),deckFrames,5.+double(j)/hz));
+            }
+            root.m[0]=root.m[10]=std::cos(a);
+            root.m[8]=std::sin(a); root.m[2]=-root.m[8];
+            put(root,frame.origin);
+            std::memcpy(adjusted,saved,sizeof(saved));
+            deck.apply(adjusted,root,steps,false,5.+double(j)/hz,drop,deckFrames);
+            if (j>hz/2) for (int i=0;i<2;++i) {
+                assert(deck.locked[i] && deck.swing<0);
+                const V expected=add(pos(saved[4+5*i]),{0,steps[i].height,0});
+                const float deviation=length(sub(pos(adjusted[4+5*i]),expected));
+                if (deviation>tracking) tracking=deviation;
+            }
+        }
+        assert(tracking<.002f);
+        std::fprintf(stderr,"vehicle %d Hz translated and rotated, max error %.5f m\n",hz,tracking);
+        // A despawn or replacement must not move the boots across the map.
+        const Support other[2]={{74,{-91,1,8},1.7f},{}};
+        std::memcpy(adjusted,saved,sizeof(saved));
+        deck.apply(adjusted,root,steps,false,7.02,drop,other);
+        assert(length(sub(pos(adjusted[4]),pos(saved[4])))<.05f);
     }
 }
