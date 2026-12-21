@@ -8,14 +8,14 @@ lightmaps. OpenBF2 draws the sun's shadows of the whole level in three depth map
 |---|---|---|---|
 | Near | `nearRange` ahead of the camera | every frame | the level and moving objects |
 | Far | `farRange` ahead | every `farInterval` frames | the level and moving objects |
-| Level | everything | once, and when something was destroyed | the level |
+| Level | everything that stands on the ground | once; where something was destroyed, that part again | the level |
 
 | Console property | Default | Effect |
 |---|---|---|
 | `openbf2.sunShadows.enabled` | 1 | 0: the lightmaps alone; moving objects cast none |
 | `openbf2.sunShadows.size` | 4096 | Side of each map: 1024, 2048, 4096 or 8192 texels (12, 48, 192 or 768 MB for the three) |
 | `openbf2.sunShadows.nearRange` | 80 | Metres, 20 to 200 |
-| `openbf2.sunShadows.farRange` | 300 | Metres, up to 1000 |
+| `openbf2.sunShadows.farRange` | 0 | Metres, up to 1000. 0: half the distance at which the fog of the level closes, in steps of 50, at least 300 |
 | `openbf2.sunShadows.soldierRange` | 100 | How far soldiers cast one; at most 40 on somebody else's server |
 | `openbf2.sunShadows.farInterval` | 3 | 1 to 10 |
 | `openbf2.sunShadows.lightmapGate` | 8 | Where eight texels around a point of a lightmap are darker than 1 / gate, the inside of a house for example, it stays dark; 0 ignores the sun in lightmaps |
@@ -31,9 +31,18 @@ does not use them.
 ## How it works
 
 - At the first frame of a level its static meshes and plants go into one vertex buffer, sorted by
-  texture and place, so a map takes few draws. Past five million triangles the plants are taken from
-  their coarsest level of detail, then left out, then the objects are taken from theirs;
-  `RendDX9Rebuilt.log` says which.
+  texture and place, so a map takes few draws. That copies a mesh to every place it stands at, which a
+  level of 47,801 plants cannot afford: the meshes that take the least are copied, up to 48 MB, and the
+  others are kept once and drawn by instances (`SetStreamSourceFreq`), from the list of their places. Most
+  levels of the game fit in the 48 MB and have no instances.
+- The places a map holds are found by cells of 64 metres, then one by one, and go into one dynamic buffer.
+- Should the meshes of a mod take more than 256 MB even so, the plants are taken from their coarsest level
+  of detail, then left out, then the objects are taken from theirs; past 512 MB the maps stay off.
+  `RendDX9Rebuilt.log` says which, and what the level takes. Off Windows nothing is drawn by instances, so
+  this comes earlier there.
+- The maps are as deep along the light as the ground, what stands on it, 1000 metres of sky above and
+  1000 metres around it require. What stands outside the ground neither counts for that nor for what the map
+  of the level covers: one object 16 kilometres away would leave nothing of it for the rest.
 - The shadows of the hills come from the lightmaps. A hill can cast one into the maps as well, from a
   coarse copy that lies slightly under the ground so that no ground shades itself, but in some levels
   the ground or the sun was changed after the lightmaps were made, and the edge of such a shadow would
