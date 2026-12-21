@@ -882,7 +882,8 @@ void lookAhead(Ride& ride, const Man& driver, double time)
         ride.wayTo = goal;
         ride.noWay = !nearGoal(ride.body, ride.at, goal, ride.wayEnd);
         ride.asks = !ride.noWay;
-        ride.hasStop = ride.early = false;
+        ride.hasStop = ride.hasStop && ride.lifts >= 0;     // not the one by a human who wants a lift
+        ride.early = false;
         ride.way.clear();
         if (ride.noWay)
         {
@@ -906,7 +907,8 @@ void lookAhead(Ride& ride, const Man& driver, double time)
                 ride.way.push_back(ride.wayEnd);
             ride.length = routeLength(ride.way);
             ride.along = 0.0f;
-            ride.hasStop = ride.early = false;
+            ride.hasStop = ride.hasStop && ride.lifts >= 0;
+            ride.early = false;
             if (ride.before >= 0.0f)
             {
                 char text[160];
@@ -993,11 +995,11 @@ IAIPlayer* callerOf(const Man& driver, int message, float within, Vec3& at, doub
     return 0;
 }
 
-// He has got in, or is gone, or it takes too long.
+// He has got in, or is gone, or it takes too long: fifty metres off can be three hundred by the road.
 void dropsLift(Ride& ride, double time)
 {
     IAIPlayer* const who = ride.lifts < 0 ? 0 : players()->getPlayerFromId(ride.lifts);
-    if (ride.lifts < 0 || (who && who->getIsAlive() && time - ride.liftAt < 40.0))
+    if (ride.lifts < 0 || (who && who->getIsAlive() && time - ride.liftAt < 75.0))
         return;
     ride.lifts = -1;
     ride.liftThere = false;
@@ -1619,6 +1621,7 @@ RideFacts factsOf(Ride& ride, Information* primary, const Man* driver, double ti
     {
         ++facts.awaited;
         facts.coming = true;
+        facts.close = facts.close || human < 8.0f;
     }
     facts.stays = ride.armour && !ride.noWay;
     const Seat* const guard = ride.guard >= 0 ? &ride.seats[ride.guard] : 0;
@@ -1735,7 +1738,7 @@ void update(Ride& ride, double time)
         offer(ride, time);                  // to the last moment
 
     RideFacts facts = factsOf(ride, primary, driver, time);
-    facts.hopes = ride.mind.phase == RideLoad && hasHopes(ride, time);
+    facts.hopes = ride.mind.phase == RideLoad && (ride.lifts < 0 || ride.liftThere) && hasHopes(ride, time);
     RideRules rules;
     rules.wait = t.Crew_wait;
     rules.lonely = comeBack(ride, time) ? std::max(t.Crew_lonely, t.Crew_wait) : t.Crew_lonely;
