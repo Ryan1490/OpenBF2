@@ -57,7 +57,7 @@ float4 ParallaxScaleBias;
 float4 StaticSkyColor;
 float4 StaticSpecularColor;
 float4 SinglePointColor;
-float SpecularPower;
+float SpecularPower = 32.0;                      // the game's own; its permutation file does not list it
 float StaticGloss;
 
 #define SURFACE_MAP(NAME, SOURCE, MIN_FILTER) \
@@ -215,7 +215,7 @@ PixelOut SurfacePixel(Surface input)
 		float3 strength = Lights[0].color.rgb * PointFalloff(toLight, Lights[0].attenuation);
 		float3 color = paint.rgb * saturate(dot(normal, light)) * strength;
 		color += Highlight(normal, normalLength, light, view, SpecularPower) * gloss * strength;
-		output.color = float4(color * AirClarity(length(toEye)), paint.a);
+		output.color = float4(color * AirClarity(AirDepth(toEye, input.position.w)), paint.a);
 	#else
 		float3 light = normalize(mul(frame, -Lights[0].dir));
 		#if _LIGHTMAP_
@@ -225,7 +225,8 @@ PixelOut SurfacePixel(Surface input)
 			float3 baked = float3(0.0, 1.0, 1.0);
 		#endif
 		#if READS_SUN_MAPS && _LIGHTMAP_
-			float sun = SunVisibility(input.sun, baked.g);
+			float around = tex2Dlod(LightmapSampler, float4(input.lightmap, 0.0, SUN_AROUND_LEVEL)).g;
+			float sun = SunVisibility(input.sun, baked.g, around);
 		#elif READS_SUN_MAPS
 			float sun = SunVisibility(input.sun);
 		#else
@@ -243,7 +244,7 @@ PixelOut SurfacePixel(Surface input)
 			* (Highlight(normal, normalLength, light, view, SpecularPower) * gloss * sun);
 
 		float3 color = paint.rgb * 2.0 * arriving + shine;
-		output.color = float4(ThroughAir(color, length(toEye)), paint.a);
+		output.color = float4(ThroughAir(color, AirDepth(toEye, input.position.w)), paint.a);
 	#endif
 
 	WRITE_DEPTH(output, input.position.w);

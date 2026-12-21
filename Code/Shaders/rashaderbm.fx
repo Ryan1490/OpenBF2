@@ -179,7 +179,7 @@ PixelOut SurfacePixel(Surface input)
 		#if SHINES
 			color += strength * (Highlight(normal, normalLength, light, view, SpecularPower) * gloss);
 		#endif
-		color *= AirClarity(length(toEye));
+		color *= AirClarity(AirDepth(toEye, input.position.w));
 	#else
 		#if _HASCOCKPIT_
 			float3 light = normalize(input.sun);    // a closed cockpit has a light of its own, which turns with it
@@ -221,7 +221,7 @@ PixelOut SurfacePixel(Surface input)
 				color = float3(heat, 1.0, 0.0);
 			}
 		#endif
-		color = ThroughAir(color, length(toEye));
+		color = ThroughAir(color, AirDepth(toEye, input.position.w));
 	#endif
 
 	#if _HASDOT3ALPHATEST_

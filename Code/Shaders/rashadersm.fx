@@ -24,7 +24,7 @@ Light Lights[1];                                // in the mesh's own space
 
 float4x4 World;
 float4x4 WorldViewProjection;
-float4 WorldSpaceCamPos;
+float4 ObjectSpaceCamPos;
 float4 Transparency = 1.0;
 bool AlphaTest = false;
 int AlphaTestRef = 0;
@@ -119,7 +119,7 @@ PixelOut SurfacePixel(Surface input)
 {
 	PixelOut output = (PixelOut)0;
 	float3 position = input.position.xyz;
-	float3 toEye = WorldSpaceCamPos.xyz - position;
+	float3 toEye = mul(float4(ObjectSpaceCamPos.xyz, 1.0), World).xyz - position;
 	float3 view = normalize(toEye);
 	float4 paint = tex2D(DiffuseSampler, input.uv);
 
@@ -163,7 +163,7 @@ PixelOut SurfacePixel(Surface input)
 				#endif
 			}
 		#endif
-		color = ThroughAir(color, length(toEye));
+		color = ThroughAir(color, AirDepth(toEye, input.position.w));
 	#endif
 
 	output.color = float4(color, paint.a * Transparency.a);

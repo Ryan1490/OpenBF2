@@ -25,6 +25,7 @@ void setFarRange(float value)      { sunshadows::settings().farRange = value; }
 void setSoldierRange(float value)  { sunshadows::settings().soldierRange = value; }
 void setFarInterval(int value)     { sunshadows::settings().farInterval = value; }
 void setLightmapGate(float value)  { sunshadows::settings().lightmapGate = value; }
+void setGroundCasts(bool value)    { sunshadows::settings().groundCasts = value; }
 
 } // anonymous namespace
 
@@ -48,9 +49,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.soldierRange", float, true, sunshadows
 // The far map is drawn every n-th frame, 1 to 10.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.farInterval", int, true, sunshadows::settings().farInterval,
                               setFarInterval, kSunShadowsConsoleTag)
-// Where a lightmap is darker than 1 / gate, its shadow stays; 0 ignores the lightmaps' sun.
+// Where a whole area of a lightmap is darker than 1 / gate, it stays dark; 0 ignores the lightmaps' sun.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.lightmapGate", float, true, sunshadows::settings().lightmapGate,
                               setLightmapGate, kSunShadowsConsoleTag)
+// 1: the hills cast into the maps too, from the next level on.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.groundCasts", bool, true, sunshadows::settings().groundCasts,
+                              setGroundCasts, kSunShadowsConsoleTag)
 
 bool registerSunShadowsConsoleObjects()
 {

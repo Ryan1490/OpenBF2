@@ -672,7 +672,8 @@ void buildLevel()
     g_level.failed = true;                          // until the buffers are filled
 
     std::vector<Pending> pending;
-    addTerrain(pending);
+    if (settings().groundCasts)
+        addTerrain(pending);
     for (Placements::const_iterator it = objects.begin(); it != objects.end(); ++it)
         addMesh(it->first, it->second, 0, pending);
     size_t plantCount = 0;
@@ -871,7 +872,7 @@ void updateWatched()
 
 Settings& settings()
 {
-    static Settings value = { true, 4096, 80.0f, 300.0f, 100.0f, 3, 4.0f };
+    static Settings value = { true, 4096, 80.0f, 300.0f, 100.0f, 3, 8.0f, false };
     return value;
 }
 
