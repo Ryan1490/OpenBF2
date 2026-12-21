@@ -1745,6 +1745,17 @@ Each entry is a heading that names the fix, followed by these fields:
   `Code/Tests/aidll/control_point_lookup_runtime.cpp`, `control_point_area_runtime.cpp` (headless regression check,
   `bf2_control_point_lookup_check`).
 
+### Release the input buffer on rejected BAF versions
+
+- **Retail:** The version check in `BoneAnimation::load` returns before releasing the file buffer
+  for versions other than 4 (loader locations below).
+- **OpenBF2:** [CHOSEN, not recovered] [Issue 8](https://github.com/Ryan1490/OpenBF2/issues/8).
+  `BF2_ANIM_BAF_CLEANUP=1` scopes the buffer to the load, rejects an incomplete version word
+  or a short read, and clears both shared cursors. Loading still requires serialization.
+  This does not validate the rest of a malformed version-4 file.
+- **Applies to:** Windows client only, off by default. No change to valid data or the protocol.
+- **Source:** `Code/BF2/Animation/BoneAnimation/BoneAnimation.cpp`
+
 ### BoneAnimation::load keeps channel samples inside the declared sample block
 
 - **Retail:** The `.baf` loader allocates the declared number of 16-bit samples per bone and then,
