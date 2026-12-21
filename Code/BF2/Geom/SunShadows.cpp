@@ -69,6 +69,8 @@ const int          kConstantCount   = 8;        // openbf2_sunshadows.fxh: SunDa
 const int          kInset           = 3;        // texels around a map that stay lit, as the shipped pass leaves
 const float        kCellSize        = 64.0f;    // metres; the level's triangles are grouped by cell
 const float        kDepthReach      = 3000.0f;  // metres along the light on each side of the world's centre
+const size_t       kMostTriangles   = 5000000;  // of a level, about 250 MB on the card and as much in memory
+const size_t       kCoarsest        = 0x7FFFFFFF;
 const float        kLeafSpread      = 0.2f;     // metres of a crown's outline: narrower, the teeth of its leaves show
 const float        kLeafSlope       = 4.0f;     // metres along the light per metre across: beyond, a leaf is seen from its edge
 const float        kShippedBias     = 0.003f;   // depth every shipped shader takes off before it compares (RaCommon.fx)
@@ -670,6 +672,26 @@ void placeChunksInLight()
     }
 }
 
+// What addMesh would add for all of them.
+size_t countTriangles(const Placements& placements, size_t lodWanted)
+{
+    size_t result = 0;
+    for (Placements::const_iterator it = placements.begin(); it != placements.end(); ++it)
+    {
+        const StaticMeshMaterialTree& geoms = it->first->m_materials;
+        for (size_t p = 0; p < it->second.size(); ++p)
+            for (size_t g = 0; g < geoms.size(); ++g)
+            {
+                if (geoms[g].empty() || (it->second[p].geomIndex >= 0 && static_cast<size_t>(it->second[p].geomIndex) != g))
+                    continue;
+                const StaticMeshMaterialList& materials = geoms[g][std::min(lodWanted, geoms[g].size() - 1)];
+                for (size_t m = 0; m < materials.size(); ++m)
+                    result += materials[m].m_primitiveCount;
+            }
+    }
+    return result;
+}
+
 void buildLevel()
 {
     LARGE_INTEGER frequency, start, end;
@@ -686,15 +708,40 @@ void buildLevel()
     gatherPlants(plants);
     g_level.failed = true;                          // until the buffers are filled
 
+    // Every object is copied, so a large level has to do with less: coarser plants, then none, then coarser objects.
+    size_t objectLod = 0, plantLod = 1;             // a plant's shadow needs no more than its second level of detail
+    const size_t whole = countTriangles(objects, objectLod) + countTriangles(plants, plantLod);
+    if (whole > kMostTriangles)
+    {
+        const char* without = "plants cast from their coarsest level of detail";
+        plantLod = kCoarsest;
+        if (countTriangles(objects, objectLod) + countTriangles(plants, plantLod) > kMostTriangles)
+        {
+            without = "plants cast nothing";
+            plants.clear();
+            if (countTriangles(objects, objectLod) > kMostTriangles)
+            {
+                without = "plants cast nothing, objects cast from their coarsest level of detail";
+                objectLod = kCoarsest;
+            }
+        }
+        const size_t kept = countTriangles(objects, objectLod) + countTriangles(plants, plantLod);
+        ::renddx9abi::logf("SunShadows: %u triangles are more than %u: %s, %u are left%s", static_cast<unsigned int>(whole),
+                           static_cast<unsigned int>(kMostTriangles), without, static_cast<unsigned int>(kept),
+                           kept > 2 * kMostTriangles ? "; the maps stay off" : "");
+        if (kept > 2 * kMostTriangles)
+            return;
+    }
+
     std::vector<Pending> pending;
     if (settings().groundCasts)
         addTerrain(pending);
     for (Placements::const_iterator it = objects.begin(); it != objects.end(); ++it)
-        addMesh(it->first, it->second, 0, pending);
+        addMesh(it->first, it->second, objectLod, pending);
     size_t plantCount = 0;
     for (Placements::const_iterator it = plants.begin(); it != plants.end(); ++it)
     {
-        addMesh(it->first, it->second, 1, pending); // a plant's shadow needs no more than its second level of detail
+        addMesh(it->first, it->second, plantLod, pending);
         plantCount += it->second.size();
     }
 
@@ -862,7 +909,7 @@ void placeMap(Map which, const float* world, float halfSize)
 // Asks which of the watched objects still stand, now and then: an object that is gone must not be read.
 void updateWatched()
 {
-    if (g_level.watched.empty() || g_state.frame % 8u != 0u)
+    if (g_level.watched.empty() || g_state.frame % 32u != 0u)
         return;
     std::vector<world::IObject*> objects;
     gatherDestroyables(objects);

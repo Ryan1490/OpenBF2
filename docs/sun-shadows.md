@@ -31,7 +31,9 @@ does not use them.
 ## How it works
 
 - At the first frame of a level its static meshes and plants go into one vertex buffer, sorted by
-  texture and place, so a map takes few draws.
+  texture and place, so a map takes few draws. Past five million triangles the plants are taken from
+  their coarsest level of detail, then left out, then the objects are taken from theirs;
+  `RendDX9Rebuilt.log` says which.
 - The shadows of the hills come from the lightmaps. A hill can cast one into the maps as well, from a
   coarse copy that lies slightly under the ground so that no ground shades itself, but in some levels
   the ground or the sun was changed after the lightmaps were made, and the edge of such a shadow would
