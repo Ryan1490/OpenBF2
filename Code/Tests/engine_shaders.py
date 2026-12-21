@@ -10,7 +10,7 @@ import sys
 
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Shaders')
 d3dx = C.WinDLL('d3dx9_25.dll')
-PARTIAL_PRECISION = 1 << 10
+PARTIAL_PRECISION = 0x120       # with no preshader, as ShaderManager asks for
 
 OPEN = C.WINFUNCTYPE(C.c_long, C.c_void_p, C.c_int, C.c_char_p, C.c_void_p, C.POINTER(C.c_void_p), C.POINTER(C.c_uint))
 CLOSE = C.WINFUNCTYPE(C.c_long, C.c_void_p, C.c_void_p)

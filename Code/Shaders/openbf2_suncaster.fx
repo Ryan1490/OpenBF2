@@ -30,6 +30,7 @@ struct Cutout
 {
 	float4 position : POSITION;
 	float3 uv : TEXCOORD0;                  // z: depth
+	float2 place : TEXCOORD1;               // on the map, 0 to 1
 };
 
 Solid SolidVertex(VertexIn input)
@@ -49,10 +50,11 @@ Cutout CutoutVertex(VertexIn input)
 	Cutout output;
 	output.position = mul(float4(input.position, 1.0), SunCasterMatrix);
 	output.uv = float3(input.uv, output.position.z);
+	output.place = output.position.xy * 0.5 + 0.5;
 	return output;
 }
 
-float4 CutoutPixel(Cutout input, float2 place : VPOS) : COLOR0
+float4 CutoutPixel(Cutout input) : COLOR0
 {
 	float slope = max(abs(ddx(input.uv.z)), abs(ddy(input.uv.z)));
 	clip(SunCasterCut.z - slope);
@@ -67,7 +69,8 @@ float4 CutoutPixel(Cutout input, float2 place : VPOS) : COLOR0
 
 	// Four texels in a square ask for four different shares. The filter that reads the map is a whole number of
 	// such squares wide: it sees a soft edge and none of the pattern.
-	float2 cell = fmod(floor(place), 2.0);
+	float2 texel = floor(input.place / abs(float2(ddx(input.place.x), ddy(input.place.y))) + 0.5);
+	float2 cell = fmod(texel, 2.0);
 	float turn = cell.x == cell.y ? cell.x : 2.0 + cell.y;
 	solid = SunCasterCut.y > 0.0 ? solid / 16.0 : tex2D(CutoutMap, input.uv.xy).a;
 	clip(solid - lerp(SunCasterCut.x, SunCasterCut.w, (turn + 0.5) / 4.0));
