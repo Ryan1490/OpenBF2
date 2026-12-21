@@ -2222,7 +2222,12 @@ bool keepsAboard(Bot* bot, Information* aircraft)
     const int zone = lands ? store.zoneOf(below.polygon) : -1, flags = mesh.zoneOfFlags(BodySoldier);
     const double time = now();
     const std::map<unsigned int, Over>::iterator known = over.find(bot->getBotId());
-    if (lands && zone == flags)
+    SquadPlan plan;
+    int goal = -1;
+    // No better place to come down than where the flag he is sent for is taken, be it a roof or a deck.
+    const bool takes = lands && zone != flags && aircraft->getMobile() && goalOf(static_cast<BotMain*>(bot), aircraft, plan, goal) && plan.flag
+                       && flat(below.at, plan.pole) < plan.radius && std::fabs(below.at.y + 1.0f - plan.pole.y) < plan.radius;
+    if (lands && (zone == flags || takes))
     {
         if (known != over.end())
         {

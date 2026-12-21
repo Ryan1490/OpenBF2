@@ -110,7 +110,8 @@ are picked as shipped, and so is everything with a human aboard or for a squad t
   line with its health and his limit; a type without a `setVehicleBehaviour` line for `Change` keeps everybody in, as ever, and `BotBrain.log` says so. Aircraft ignore it for now.
 - **What a human says**: of the drivers a human on foot looks towards when he asks for a lift, the nearest one within 70 m who has a free seat says "roger", goes to him and
   waits; when none has, the nearest says "negative". "Go go go" sends off whoever waits within 40 m.
-- **In the air**: nobody jumps out of a helicopter while what lies below leads to no flag, a roof or a yard without a way out (`keepsAboard`), unless a human says "bail out".
+- **In the air**: nobody jumps out of a helicopter while what lies below leads to no flag, a roof or a yard without a way out (`keepsAboard`), unless the flag he is sent for is
+  taken from there or a human says "bail out".
   Over a roof with a way off it he waits ten seconds at most; where nothing leads away, the one who flies it gives up after thirty. Whoever has jumped does not get back in
   for twenty seconds, unless he is called, and nobody boards an unarmed helicopter so near a flag to take that its pilot would get straight out again (`refusesVehicle`).
 - **On his way to a vehicle** he gives up after six seconds without getting nearer; as long as he walks and it stands there, a second more for each three metres, thirty at
