@@ -674,6 +674,7 @@ struct VisualPalette
     Mat4 lastLeg;
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
     Mat4 grounded[13];
+    ground::PlantState plant;
 #endif
 #endif
     const Mat4* source;
@@ -1252,6 +1253,9 @@ void SkinnedMesh::updateBonePalettes()
     if (m_boneTransforms && m_boneTransformCount == 80 && eligible)
     {
         if (state.source != m_boneTransforms) state.history.ready = false;
+#if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_GROUND_IK) && BF2_GROUND_IK
+        if (!state.history.ready) state.plant={};
+#endif
         state.source = m_boneTransforms;
         const auto now = std::chrono::steady_clock::now().time_since_epoch();
 #if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
@@ -1344,9 +1348,37 @@ void SkinnedMesh::updateBonePalettes()
             const bool moving = state.graph.gait != locomotion::Idle;
             const float a = base[4].m[13], b = base[9].m[13];
             float drop=0;
-            const unsigned adjusted=ground::place(state.grounded,
+            const ground::Contact weighted[2]={
                 ground::weighted(feet[0],ground::supportWeight(a,b,moving)),
-                ground::weighted(feet[1],ground::supportWeight(b,a,moving)),drop);
+                ground::weighted(feet[1],ground::supportWeight(b,a,moving))};
+            const auto* root=getGeometryTransformation();
+            const bool upright=m_transform && std::fabs(root->m[5]-1)<.02f &&
+                std::fabs(root->m[8]*root->m[8]+root->m[10]*root->m[10]-1)<.02f;
+            const unsigned adjusted=upright ?
+                state.plant.apply(state.grounded,*root,weighted,moving,seconds,drop) :
+                ground::place(state.grounded,weighted[0],weighted[1],drop);
+            if (!upright) state.plant={};
+            // Sparse diagnostic. Measure solved anchor error, not the input
+            // offset, so rejected or reach-limited legs remain visible.
+            static thread_local unsigned reports=0;
+            if (!moving && reports<12) {
+                float residual=0,correction=0;
+                for (int i=0;i<2;++i) if (state.plant.locked[i]) {
+                    const auto w=ground::worldPoint(*root,ground::pos(state.grounded[4+5*i]));
+                    const float error=ground::length(ground::sub(w,state.plant.anchor[i]));
+                    if (error>residual) residual=error;
+                    const auto offset=ground::sub(ground::pos(state.grounded[4+5*i]),ground::pos(base[4+5*i]));
+                    const float d=std::sqrt(offset.x*offset.x+offset.z*offset.z);
+                    if (d>correction) correction=d;
+                }
+                if (!reports || correction>.015f*reports || (state.plant.swing>=0 && reports<4)) {
+                    ++reports;
+                    std::fprintf(stderr,"BF2_PLANT root=%d heading=%.2f/%.2f held=%d/%d swing=%d xz=%.4f residual=%.5f\n",
+                        int(upright),root->m[8],root->m[10],int(state.plant.locked[0]),
+                        int(state.plant.locked[1]),state.plant.swing,correction,residual);
+                    std::fflush(stderr);
+                }
+            }
             if (adjusted) lower = state.grounded;
             static thread_local unsigned seenGround = 0;
             const unsigned bit = 1u << (adjusted+4*unsigned(moving)+8*unsigned(drop>0));
@@ -1356,7 +1388,7 @@ void SkinnedMesh::updateBonePalettes()
                     int(moving),adjusted&1,adjusted>>1,drop,feet[0].height,feet[1].height,feet[0].y,feet[1].y);
                 std::fflush(stderr);
             }
-        }
+        } else state.plant={};
 #endif
     }
     else state.history.ready = false;
