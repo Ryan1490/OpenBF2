@@ -3,6 +3,10 @@
 
 
 #include "BundlePlayer.h"
+#include "BundleDispatch.h"
+#if BF2_CHECK_DISPATCH
+#include <cstdio>
+#endif
 
 #include "Bundle.h"
 #include "Trigger.h"
@@ -16,6 +20,38 @@ namespace dice {
 namespace anim {
 
 namespace {
+#if BF2_CHECK_DISPATCH
+// [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/7
+// Report each thread independently. No I/O during dispatch.
+struct EventChecks
+{
+    unsigned long long updates = 0, messages = 0, different = 0, overflow = 0;
+    compare::Difference first{};
+
+    void add(const compare::Events& events)
+    {
+        ++updates;
+        messages += events.published();
+        const auto diff = events.finish();
+        if (diff.field != compare::Equal)
+        {
+            if (first.field == compare::Equal)
+                first = diff;
+            if (diff.field == compare::Overflow)
+                ++overflow;
+            else
+                ++different;
+        }
+    }
+
+    ~EventChecks()
+    {
+        std::fprintf(stderr, "BF2_ANIM_COMPARE updates=%llu messages=%llu different=%llu "
+                     "overflow=%llu first=%d index=%zu\n", updates, messages, different,
+                     overflow, int(first.field), first.index);
+    }
+};
+#endif
 // Backward-cycle offset as a fraction of the first animation's length.
 float* const anim_offsetBackwardTime = hfe::Vars::getFloat("anim_offsetBackwardTime", 0.5f);
 }
@@ -146,24 +182,16 @@ bool BundlePlayer::isFadingOut() const
 
 bool BundlePlayer::update(hfe::world::IObject* object, float dt)
 {
-    Bundle* bundle = m_bundle;
-
     // 1. events
-    for (Bundle::EventList::iterator it = m_eventIt; it != bundle->m_events.end(); it = m_eventIt)
-    {
-        if (it->first > m_time)
-            break;
-        if (object)
-        {
-            const Bundle::BundleEvent& event = it->second;
-            if (event.m_type == 1)
-                object->handleMessage(static_cast<hfe::world::TemplateMessage>(event.m_id + 54), 0, false);
-            else if (event.m_type == 2)
-                object->handleMessage(static_cast<hfe::world::TemplateMessage>(event.m_id + 44), 0, false);
-            bundle = m_bundle;
-        }
-        ++m_eventIt;
-    }
+#if BF2_CHECK_DISPATCH
+    compare::Event buffer[64];
+    compare::Events events(buffer, 64);
+    Bundle* bundle = dispatchEvents(*this, object, events);
+    static thread_local EventChecks checks;
+    checks.add(events);
+#else
+    Bundle* bundle = dispatchEvents(*this, object);
+#endif
 
     // 2. time
     bool pastEndHandled = false;                 // the LABEL_58 entry - see below
