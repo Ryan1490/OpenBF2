@@ -1,10 +1,10 @@
 // [CHOSEN, not recovered] Client settings of the in-game HUD pointer (spawn screen, commander map,
 // radio menus, TV missile cross).
-//   openbf2.hud.pointer.perFrame 0/1  default 0 = retail: the pointer moves once per simulation tick
-//                                     and the two settings below have no effect. 1 = the mouse moves
-//                                     the pointer every rendered frame. The environment variable
-//                                     OPENBF2_HUD_POINTER=1 starts the client with 1.
-//   openbf2.hud.pointer.screenPixels 0/1  default 1. Applies while perFrame is 1.
+//   openbf2.hud.pointer.perFrame 0/1  default 1 = the mouse moves the pointer every rendered frame.
+//                                     0 = retail: once per simulation tick, and the two settings
+//                                     below have no effect. The environment variable
+//                                     OPENBF2_HUD_POINTER=0 starts the client with 0.
+//   openbf2.hud.pointer.screenPixels 0/1  default 0. Applies while perFrame is 1.
 //                                     1 = speed 1.0 moves the pointer one screen pixel per mouse
 //                                     count at any resolution; 0 = speed 1.0 is retail travel, which
 //                                     is a fixed share of the HUD and grows in pixels with resolution.
@@ -36,12 +36,12 @@ struct Settings
 inline bool perFrameAtStart()
 {
     const char* const text = std::getenv("OPENBF2_HUD_POINTER");
-    return text && std::strcmp(text, "1") == 0;
+    return !text || std::strcmp(text, "0") != 0;
 }
 
 inline Settings& settings()
 {
-    static Settings value = { perFrameAtStart(), 1.0f, true };
+    static Settings value = { perFrameAtStart(), 1.0f, false };
     return value;
 }
 
