@@ -66,7 +66,16 @@ world::IObject* AIPlayerCourier::getRepairTarget(int playerId) const
     Bot* const bot = IBotManager::instance->getBotFromPlayerId(playerId);
     if (!bot)
         return 0;
-    Information* const information = informationManager->getInformation(bot->getBridgeRepairTarget());
+    // [CHOSEN, not recovered] A fixed weapon too thin for the ray of the wrench (docs/retail-fixes.md); not a vehicle, nor a seat of one.
+    Information* information = informationManager->getInformation(bot->getRepairTarget());
+    if (information)
+    {
+        Information* const whole = informationManager->getInformation(information->getPrimaryObject(bot->getSide()));
+        if (!whole || whole->getMobile())
+            information = 0;
+    }
+    if (!information)
+        information = informationManager->getInformation(bot->getBridgeRepairTarget());
     if (!information)
         return 0;
     return information->getAIObject()->getObject();

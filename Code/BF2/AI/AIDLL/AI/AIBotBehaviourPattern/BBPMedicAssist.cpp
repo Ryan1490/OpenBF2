@@ -160,7 +160,7 @@ float distance(const Vec3& a, const Vec3& b)
 //   other: serial { [radio 6/6/2 when the requester confirms], reset controls,
 //     while (target exists && health <= 0.99 / 0.75 (ammo <= 0.95 / 0.75 for support; the higher
 //     value when a human occupies the target)) parallel { reset controls, override sensing,
-//       move (to the own unit's entry position when the target cannot be reached by pathfinding,
+//       move (to the entry position when the target cannot be reached by pathfinding,
 //       else to the target), look at target, pose, if (within half the replenish radius plus both
 //       radii) treat, merge soldier inputs } }
 //   treat: parallel { trigger(activate key), while (true) { override sensing, look at target,
@@ -279,7 +279,7 @@ BotScript* BBPMedicAssist::createPlan(Bot* bot)
         const bool targetIsSoldier = targetPhysical->getStrengthType() == 0;   // -0x1C9
         const float reach = weapon->getReplenishRadius() * 0.5f + radii;       // -0x1D0
         IPIUnit* const targetUnit = target->getUnit();
-        // -0x1D1: approach the own unit's entry position instead of the target.
+        // -0x1D1: approach the target's entry position instead of the target.
         bool toEntry = true;
         if (targetUnit)
         {
@@ -324,8 +324,11 @@ BotScript* BBPMedicAssist::createPlan(Bot* bot)
         parallel->addStatement(checkPointer(new BAPAOverrideSensingAgent()));
         if (toEntry)
         {
-            // 0x2952B1
-            const Vec3 entry = equipment->getUnit()->getEntryPositionOfNonMobile();
+            // 0x2952B1. Retail asks the bot's own unit, which never has such a position: 0/0/0 (docs/retail-fixes.md). That of
+            // the target may lie up to 13 m behind it, where his tool does not reach.
+            Vec3 entry = target->getPosition();
+            if (targetUnit && distance(targetUnit->getEntryPositionOfNonMobile(), entry) < reach)
+                entry = targetUnit->getEntryPositionOfNonMobile();
             parallel->addStatement(checkPointer(new BAPAMoveToFinding(bot, entry, mobile->getMaxSpeed(), mobile->getMaxSpeed(),
                                                                       0, controlInfo->getDriveControls(), m_id, 0.5f,
                                                                       0.0f)));

@@ -2027,6 +2027,26 @@ Each entry is a heading that names the fix, followed by these fields:
   data changes.
 - **Source:** `Code/BF2/AI/AIDLL/AI/AIStrategic/SAI.cpp`
 
+### A bot who repairs or resupplies a fixed weapon goes to that weapon
+
+- **Retail:** For a weapon that cannot move, `BBPMedicAssist::createPlan` sends the bot to the entry position, the spot
+  bots also board it from. It asks the bot's own unit for that spot, not the weapon's (Linux ia-32 `libaidll.so`
+  `0x2952B1`; `AIDLL_w32ded.dll` `0x100FFDFE` takes the bot's information at `[ebp-0Ch]`, the target's is at
+  `[ebp-18h]`). A soldier never has one: `AIObjectUnit::init` finds it for objects that cannot move and leaves the
+  constructor's zeros otherwise. So the engineer or support soldier heads for 0/0/0, the middle of the map, or stands
+  where he is when no way leads there, for as long as the weapon stays damaged or short of ammunition. Measured on a map
+  with many fixed weapons: five minutes of bots' time in a game of ten, one of them standing for 527 s on end.
+  Beside the weapon he may still hold the wrench for minutes without effect: it works on what a ray from his eyes hits
+  within its radius, and the legs of a machine gun's bipod are too thin for that. The engine then asks the AI what the
+  bot repairs, but `AIPlayerCourier::getRepairTarget` (`libaidll.so` `0x3B2F20`, `AIDLL_w32ded.dll` `0x100BF140`) only
+  knows parts of bridges.
+- **OpenBF2:** Asks the weapon's unit, and takes the weapon's own place when that spot is farther from it than the tool
+  reaches (it is looked for up to 13 m behind the weapon). `getRepairTarget` names the weapon the bot repairs when
+  neither it nor what it is a seat of can move, and the part of a bridge otherwise. For vehicles nothing changes.
+- **Applies to:** Servers and local games, wherever bots run; all platforms.
+- **Retail clients:** Bot decisions inside the hosting process. No message, protocol or file format changes.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotBehaviourPattern/BBPMedicAssist.cpp`, `Code/BF2/AI/AIDLL/AI/Main/AIPlayerCourier.cpp`
+
 ### The ClusterNodeManager destructor reads the chain link before deleting the record
 
 - **Retail:** The destructor walks the hashed path-finding records, deletes each record and then
