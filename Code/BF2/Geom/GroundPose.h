@@ -1,0 +1,79 @@
+#pragma once
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#12. World-space display copy only.
+#include "../Math/Mat4.h"
+#include <cmath>
+#include <initializer_list>
+namespace dice { namespace hfe { namespace ground {
+struct Contact { float height, x, y, z; };
+struct V { float x,y,z; };
+inline V add(V a,V b) { return {a.x+b.x,a.y+b.y,a.z+b.z}; }
+inline V sub(V a,V b) { return {a.x-b.x,a.y-b.y,a.z-b.z}; }
+inline V mul(V a,float k) { return {a.x*k,a.y*k,a.z*k}; }
+inline float dot(V a,V b) { return a.x*b.x+a.y*b.y+a.z*b.z; }
+inline V cross(V a,V b) { return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x}; }
+inline float length(V a) { return std::sqrt(dot(a,a)); }
+inline V pos(const Mat4& m) { return {m.m[12],m.m[13],m.m[14]}; }
+inline void put(Mat4& m,V p) { m.m[12]=p.x; m.m[13]=p.y; m.m[14]=p.z; }
+struct Rotation {
+    V axis;
+    float factor;
+    bool set(V a,V b) {
+        const float na=length(a), nb=length(b);
+        if (!(na>.001f && nb>.001f)) return false;
+        a=mul(a,1/na); b=mul(b,1/nb);
+        const float c=dot(a,b);
+        if (!(c>.5f && c<1.001f)) return false;
+        axis=cross(a,b); factor=1/(1+c);
+        return true;
+    }
+    V apply(V p) const {
+        const V v=cross(axis,p);
+        return add(add(p,v),mul(cross(axis,v),factor));
+    }
+    void orient(Mat4& m) const {
+        for (int i=0;i<12;i+=4) {
+            const V v=apply({m.m[i],m.m[i+1],m.m[i+2]});
+            m.m[i]=v.x; m.m[i+1]=v.y; m.m[i+2]=v.z;
+        }
+    }
+};
+// AIX chain: upper leg, knee, lower leg, foot, ball. Preserve the bend
+// plane and move the intermediate lower-leg joint rigidly with the shin.
+inline bool solve(Mat4* pose,int index,Contact contact) {
+    if (!(std::fabs(contact.height)<=.24f && contact.y>=.82f && contact.y<=1.01f))
+        return false;
+    if (std::fabs(contact.height)<.004f && std::fabs(contact.x)+std::fabs(contact.z)<.02f)
+        return false;
+    Mat4* leg=pose+index;
+    const V hip=pos(leg[0]), knee=pos(leg[1]), foot=pos(leg[3]);
+    const V upper=sub(knee,hip), lower=sub(foot,knee);
+    const float a=length(upper), b=length(lower);
+    if (!(a>.20f && a<.65f && b>.20f && b<.65f)) return false;
+    V goal=add(foot,{0,contact.height,0});
+    const V reach=sub(goal,hip);
+    float d=length(reach);
+    if (!(d>std::fabs(a-b)+.02f && d<1.6f)) return false;
+    const V dir=mul(reach,1/d);
+    if (d>a+b-.001f) { d=a+b-.001f; goal=add(hip,mul(dir,d)); }
+    const V old=sub(foot,hip);
+    const float oldSq=dot(old,old);
+    if (!(oldSq>.01f)) return false;
+    V pole=sub(upper,mul(old,dot(upper,old)/oldSq));
+    pole=sub(pole,mul(dir,dot(pole,dir)));
+    const float n=length(pole);
+    if (!(n>.001f)) return false;
+    const float along=(a*a-b*b+d*d)/(2*d);
+    const float h2=a*a-along*along;
+    if (!(h2>=0)) return false;
+    const V bend=add(add(hip,mul(dir,along)),mul(pole,std::sqrt(h2)/n));
+    Rotation thigh,shin,ankle;
+    if (!thigh.set(upper,sub(bend,hip)) || !shin.set(lower,sub(goal,bend)) ||
+        !ankle.set({0,1,0},{contact.x,contact.y,contact.z})) return false;
+    thigh.orient(leg[0]);
+    shin.orient(leg[1]); shin.orient(leg[2]);
+    put(leg[1],bend); put(leg[2],add(bend,shin.apply(sub(pos(leg[2]),knee))));
+    ankle.orient(leg[3]); ankle.orient(leg[4]);
+    put(leg[3],goal); put(leg[4],add(goal,ankle.apply(sub(pos(leg[4]),foot))));
+    return true;
+}
+}}}
