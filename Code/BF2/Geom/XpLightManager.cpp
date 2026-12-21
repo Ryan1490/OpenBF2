@@ -5573,13 +5573,13 @@ bool renderSunShadowMaps(void* manager)
     const bool active = sunshadows::begin(camera, sun->getDirection());
     if (active || wasActive)
     {
-        // Shaders written for one map and its occluders read the near map as both.
-        dx9rend::EngineTexture* const near1 = active ? sunshadows::nearTexture() : d.shadowMap;
-        dx9rend::EngineTexture* const near2 = active ? sunshadows::nearTexture() : d.shadowMap2;
-        if (near1 && near2)
+        // Of the shaders written for one map and its occluders the water alone is left to read these.
+        dx9rend::EngineTexture* const first = active ? sunshadows::farTexture() : d.shadowMap;
+        dx9rend::EngineTexture* const second = active ? sunshadows::farTexture() : d.shadowMap2;
+        if (first && second)
         {
-            dx9rend::raShaderConstantsSetTexture(0x268, near1->baseTexture);
-            dx9rend::raShaderConstantsSetTexture(0x270, near2->baseTexture);
+            dx9rend::raShaderConstantsSetTexture(0x268, first->baseTexture);
+            dx9rend::raShaderConstantsSetTexture(0x270, second->baseTexture);
         }
     }
     d.shadowCandidates.clear();

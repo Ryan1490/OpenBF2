@@ -3,6 +3,7 @@
 // The engine finds the parameters of an effect that has no permutation file by their semantics.
 float4x4 SunCasterMatrix : SunCasterMatrix;
 texture SunCasterTexture : SunCasterTexture;
+float4 SunCasterCut : SunCasterCut;     // how solid a texel must be, levels to skip, the steepest slope
 
 sampler CutoutMap = sampler_state
 {
@@ -28,7 +29,7 @@ struct Solid
 struct Cutout
 {
 	float4 position : POSITION;
-	float2 uv : TEXCOORD0;
+	float3 uv : TEXCOORD0;                  // z: depth
 };
 
 Solid SolidVertex(VertexIn input)
@@ -47,13 +48,15 @@ Cutout CutoutVertex(VertexIn input)
 {
 	Cutout output;
 	output.position = mul(float4(input.position, 1.0), SunCasterMatrix);
-	output.uv = input.uv;
+	output.uv = float3(input.uv, output.position.z);
 	return output;
 }
 
 float4 CutoutPixel(Cutout input) : COLOR0
 {
-	clip(tex2D(CutoutMap, input.uv).a - 0.5);
+	float slope = max(abs(ddx(input.uv.z)), abs(ddy(input.uv.z)));
+	clip(SunCasterCut.z - slope);
+	clip(tex2Dbias(CutoutMap, float4(input.uv.xy, 0.0, SunCasterCut.y)).a - SunCasterCut.x);
 	return 1.0;
 }
 

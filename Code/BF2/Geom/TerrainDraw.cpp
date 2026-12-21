@@ -343,6 +343,12 @@ void Terrain::updateWaterConstants()
                 {
                     ::memcpy(op.shadowProjMat.value, &records[0].matrices[4], 64);   // +0x2F8
                     ::memcpy(op.shadowTrapMat.value, &records[0].matrices[7], 64);   // +0x3B8
+                    if (sunshadows::active())       // [CHOSEN, not recovered] the water reads the far map
+                    {
+                        const Mat4 far1 = sunshadows::receiver(sunshadows::FarMap);
+                        ::memcpy(op.shadowProjMat.value, far1.m, 64);
+                        ::memcpy(op.shadowTrapMat.value, far1.m, 64);
+                    }
                 }
             }
         }
@@ -1816,6 +1822,12 @@ void Terrain::drawWaterCell(float x0, float z0, float x1, float z1, void* lightm
         {
             ::memcpy(op.shadowProjMat.value, &records[0].matrices[4], 64);   // +0x2F8
             ::memcpy(op.shadowTrapMat.value, &records[0].matrices[7], 64);   // +0x3B8
+            if (sunshadows::active())               // [CHOSEN, not recovered] the water reads the far map
+            {
+                const Mat4 far1 = sunshadows::receiver(sunshadows::FarMap);
+                ::memcpy(op.shadowProjMat.value, far1.m, 64);
+                ::memcpy(op.shadowTrapMat.value, far1.m, 64);
+            }
         }
     }
     entry->objectParameters = &op;
