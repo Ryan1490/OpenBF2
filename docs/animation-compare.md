@@ -21,3 +21,5 @@ Le périmètre se limite aux intentions à la frontière de `handleMessage`. Il 
 ## Essais
 
 Compiler `Code\Tests\animation_compare.cpp` en C++14 sans `NDEBUG`. Pour exercer le lecteur, ajouter `BF2_COMPARE_TEST_PLAYER` et lier les objets du client avec une entrée console. Tester `BF2_ANIM_COMPARE` à 0 puis à 1. Le récepteur de test vérifie les messages publiés, leur nombre, les instants égaux, l'absence de destinataire, le dépassement et la conservation du prochain tirage aléatoire.
+
+Le test appelle directement `BundlePlayer::update` avec un objet synthétique conservé jusqu'à la fin du processus, sans gestionnaire de scène. Il franchit une fin de boucle et répète deux mises à jour de durée nulle. Avec les sondes, les deux scénarios cumulés doivent donner `updates=15 messages=72 different=0 overflow=1 first=11 index=64`. Ce dépassement unique est injecté par le test. Un dépassement en partie invalide toujours le relevé.

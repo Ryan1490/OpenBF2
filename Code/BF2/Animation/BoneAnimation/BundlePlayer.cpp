@@ -3,9 +3,12 @@
 
 
 #include "BundlePlayer.h"
+#if !DEDICATED && defined(BF2_ANIM_COMPARE) && BF2_ANIM_COMPARE
+#define BF2_CHECK_DISPATCH 1
 #include "BundleDispatch.h"
-#if BF2_CHECK_DISPATCH
 #include <cstdio>
+#else
+#define BF2_CHECK_DISPATCH 0
 #endif
 
 #include "Bundle.h"
@@ -182,15 +185,43 @@ bool BundlePlayer::isFadingOut() const
 
 bool BundlePlayer::update(hfe::world::IObject* object, float dt)
 {
-    // 1. events
+    Bundle* bundle = m_bundle;
+
 #if BF2_CHECK_DISPATCH
     compare::Event buffer[64];
     compare::Events events(buffer, 64);
-    Bundle* bundle = dispatchEvents(*this, object, events);
+    if (object)
+        referenceEvents(*this, events);
+#endif
+
+    // 1. events
+    for (Bundle::EventList::iterator it = m_eventIt; it != bundle->m_events.end(); it = m_eventIt)
+    {
+        if (it->first > m_time)
+            break;
+        if (object)
+        {
+            const Bundle::BundleEvent& event = it->second;
+#if BF2_CHECK_DISPATCH
+            if (event.m_type == 1 || event.m_type == 2)
+            {
+                const int message = event.m_id + (event.m_type == 1 ? 54 : 44);
+                events.observe({it->first, event.m_type, event.m_id, unsigned(message)});
+                object->handleMessage(static_cast<hfe::world::TemplateMessage>(message), 0, false);
+            }
+#else
+            if (event.m_type == 1)
+                object->handleMessage(static_cast<hfe::world::TemplateMessage>(event.m_id + 54), 0, false);
+            else if (event.m_type == 2)
+                object->handleMessage(static_cast<hfe::world::TemplateMessage>(event.m_id + 44), 0, false);
+#endif
+            bundle = m_bundle;
+        }
+        ++m_eventIt;
+    }
+#if BF2_CHECK_DISPATCH
     static thread_local EventChecks checks;
     checks.add(events);
-#else
-    Bundle* bundle = dispatchEvents(*this, object);
 #endif
 
     // 2. time

@@ -9,8 +9,10 @@ using namespace dice;
 using namespace dice::anim::compare;
 
 #ifdef BF2_COMPARE_TEST_PLAYER
-#include "../BF2/Animation/BoneAnimation/BundleDispatch.h"
+#include "../BF2/Animation/BoneAnimation/BundlePlayer.h"
+#include "../BF2/Game/Objects/IObjectComponent.h"
 #include "../BF2/Animation/BoneAnimation/Trigger.h"
+#include "../BF2/Game/Objects/Object.h"
 
 struct Receiver
 {
@@ -23,6 +25,51 @@ struct Receiver
     }
 };
 
+struct TestObject : hfe::world::Object
+{
+    TestObject() : Object(nullptr) {}
+    Receiver received;
+    void handleMessage(hfe::world::TemplateMessage message, hfe::world::IPlayer* sender, bool flag) override
+    {
+        received.handleMessage(message, sender, flag);
+    }
+};
+
+static void checkUpdate()
+{
+    // As in client_object_position_alias_runtime: no scene manager exists in this
+    // process. Keep the synthetic object alive until exit instead of unregistering it.
+    static TestObject* const object = new TestObject;
+    anim::Trigger trigger;
+    anim::Bundle bundle(nullptr);
+    bundle.length = 1.0f;
+    bundle.m_events.emplace_back(0.0f, anim::Bundle::BundleEvent("sound:3"));
+    bundle.m_events.emplace_back(0.5f, anim::Bundle::BundleEvent("effect:2"));
+    bundle.m_events.emplace_back(1.0f, anim::Bundle::BundleEvent("sound:4"));
+    anim::BundlePlayer player(bundle, trigger);
+    player.setIsPlaying(true);
+    std::srand(127);
+    const int next = std::rand();
+    std::srand(127);
+    const auto& received = object->received;
+    for (int i = 0; i < 5; ++i)
+    {
+        const bool active = player.update(object, 0.25f);
+        assert(active && received.count == unsigned(i / 2 + 1));
+    }
+    assert(player.m_time == 0.25f);
+    player.update(object, 0.0f);
+    player.update(object, 0.0f);
+    assert(received.count == 4 && received.messages[0] == 57 && received.messages[1] == 46 &&
+           received.messages[2] == 58 && received.messages[3] == 57);
+    player.resetTime();
+    player.setIsPlaying(true);
+    player.update(nullptr, 0.0f);
+    player.update(object, 0.0f);
+    assert(received.count == 4 && std::rand() == next);
+    std::puts("OK BundlePlayer::update / loop boundary / zero dt / null target / RNG");
+}
+
 static void checkDispatch()
 {
     anim::Trigger trigger;
@@ -32,41 +79,31 @@ static void checkDispatch()
     bundle.m_events.emplace_back(0.0f, anim::Bundle::BundleEvent("effect:2"));
     bundle.m_events.emplace_back(0.5f, anim::Bundle::BundleEvent("sound:3"));
     anim::BundlePlayer player(bundle, trigger);
-    Receiver receiver;
-    auto run = [&](Receiver* target, bool overflow) {
-#if BF2_CHECK_DISPATCH
-        Event buffer[64];
-        Events trace(buffer, 64);
-        anim::Bundle* result = anim::dispatchEvents(player, target, trace);
-        assert(trace.finish().field == (overflow ? Overflow : Equal));
-        if (overflow)
-            assert(trace.published() == 65);
-#else
-        (void)overflow;
-        anim::Bundle* result = anim::dispatchEvents(player, target);
-#endif
-        assert(result == &bundle);
-    };
+    static TestObject* const object = new TestObject;
+    const auto& receiver = object->received;
+    player.setIsPlaying(true);
     std::srand(783);
     const int next = std::rand();
     std::srand(783);
-    run(&receiver, false);
+    player.update(object, 0.0f);
     assert(receiver.count == 2 && receiver.messages[0] == 57 && receiver.messages[1] == 46);
-    run(&receiver, false);
+    player.update(object, 0.0f);
     assert(receiver.count == 2);
     player.m_time = 0.5f;
-    run(&receiver, false);
+    player.update(object, 0.0f);
     assert(receiver.count == 3 && receiver.messages[2] == 57);
     assert(player.m_eventIt == bundle.m_events.end());
     player.resetTime();
-    run(nullptr, false);
-    run(&receiver, false);
+    player.setIsPlaying(true);
+    player.update(nullptr, 0.0f);
+    player.update(object, 0.0f);
     assert(receiver.count == 3);
     bundle.m_events.clear();
     for (int i = 0; i < 65; ++i)
         bundle.m_events.emplace_back(0.0f, anim::Bundle::BundleEvent("effect:1"));
     player.resetTime();
-    run(&receiver, true);
+    player.setIsPlaying(true);
+    player.update(object, 0.0f);
     assert(receiver.count == 68 && player.m_eventIt == bundle.m_events.end());
     for (int i = 3; i < 68; ++i)
         assert(receiver.messages[i] == 45);
@@ -135,5 +172,6 @@ int main()
     std::puts("OK pose / IK / event order, omission, duplication, overflow");
 #ifdef BF2_COMPARE_TEST_PLAYER
     checkDispatch();
+    checkUpdate();
 #endif
 }
