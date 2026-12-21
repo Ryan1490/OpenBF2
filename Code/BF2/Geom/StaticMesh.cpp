@@ -40,6 +40,7 @@
 #include "LightmapGeneration/ILightSampleable.h"  // the +0x30 table's interface (ILightSampling)
 #include "LightmapGeneration/MeshLightSampling.h" // the sampler createLightSampler makes
 #include "BoxCorners.h"                       // the eight-corner material box test
+#include "MeshLines.h"                        // [CHOSEN, not recovered] docs/jobs.md
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "StaticMeshRenderer.h"               // the singleton's flags, counters and atlases
 #include "StaticMeshTemplate.h"               // the tail gate reads MeshTemplate::m_loaded
@@ -2456,6 +2457,16 @@ void StaticMesh::drawVanilla()
 
     // 8. the frame stamp
     m_dword20 = dx9rend::rendererFrameOrdinal();                              // +0x54
+}
+
+// [CHOSEN, not recovered] docs/jobs.md. The lines of the point-light gather above.
+void staticMeshAskLines(StaticMesh& mesh, const world::LineBatch& batch)
+{
+    const StaticMeshTemplate* const t = static_cast<const StaticMeshTemplate*>(mesh.m_template);
+    if (dx9rend::rendererIsExpansionPack() || !t->m_vertexStream || mesh.objectParameters().transparency.value < 1.0f
+        || (!staticMeshRenderer()->m_enabled && !t->m_isRoad))
+        return;
+    askLightLines(&mesh, mesh.m_dword26C ? 0x11B09u : 0x1B09u, g_LightManager->getMaxLightsPerStaticMesh(), batch);
 }
 
 

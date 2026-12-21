@@ -27,6 +27,7 @@
 #include "ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Core/StringUtil.h"
 #include "ICuller.h"
+#include "LineReader.h"          // [CHOSEN, not recovered] docs/jobs.md
 #include "ObjectPredicator.h"
 #include "../../Core/ClassManager.h"  // classManager - the ctor builds its cullers through it
 #include "../../Core/Ids.h"           // CID_BinTreeCuller / CID_QuadTreeCuller / IID_ICuller
@@ -1998,49 +1999,242 @@ bool ObjectManager::intersectLine(IObject*& hitObject, Vec3& hitPoint, Vec3& hit
         hitNormal = nearestNormal;
     }
 
-    if (includeTerrain)
+    if (includeTerrain && terrainStopsLine(from, direction, terrainTwoSided, hitObject, hitPoint, hitNormal))
     {
-        const Vec3 end = {
-            from.x + direction.x,
-            from.y + direction.y,
-            from.z + direction.z
-        };
-        Vec3 terrainPoint;
-        Vec3 terrainNormal;
-        float terrainFraction;
-        unsigned char terrainMaterial;
-        IHeightmapCluster* cluster = static_cast<IHeightmapCluster*>(heightmapCluster);
-        if (cluster->intersectRayInWorldCoords(from, end, terrainPoint, terrainFraction,
-                                               terrainNormal, terrainMaterial, terrainTwoSided))
-        {
-            const float terrainX = terrainPoint.x - from.x;
-            const float terrainY = terrainPoint.y - from.y;
-            const float terrainZ = terrainPoint.z - from.z;
-            const float terrainDistanceSquared = terrainX * terrainX
-                                               + terrainY * terrainY
-                                               + terrainZ * terrainZ;
-            bool terrainIsNearer = !hitObject;
-            if (hitObject)
-            {
-                const float objectX = hitPoint.x - from.x;
-                const float objectY = hitPoint.y - from.y;
-                const float objectZ = hitPoint.z - from.z;
-                terrainIsNearer = objectX * objectX + objectY * objectY + objectZ * objectZ
-                                > terrainDistanceSquared;
-            }
-            if (terrainIsNearer)
-            {
-                hitObject = 0;
-                hitPoint = terrainPoint;
-                hitNormal = terrainNormal;
-                m_lineCandidates.resize(0);
-                return true;
-            }
-        }
+        m_lineCandidates.resize(0);
+        return true;
     }
 
     m_lineCandidates.resize(0);
     return nearestObject != 0;
+}
+
+// The terrain's part of intersectLine, kept as a function so that readLine's callers finish a line the same way.
+bool ObjectManager::terrainStopsLine(const Vec3& from, const Vec3& direction, bool terrainTwoSided,
+                                     IObject*& hitObject, Vec3& hitPoint, Vec3& hitNormal)
+{
+    const Vec3 end = {
+        from.x + direction.x,
+        from.y + direction.y,
+        from.z + direction.z
+    };
+    Vec3 terrainPoint;
+    Vec3 terrainNormal;
+    float terrainFraction;
+    unsigned char terrainMaterial;
+    IHeightmapCluster* cluster = static_cast<IHeightmapCluster*>(heightmapCluster);
+    if (!cluster->intersectRayInWorldCoords(from, end, terrainPoint, terrainFraction,
+                                            terrainNormal, terrainMaterial, terrainTwoSided))
+        return false;
+
+    const float terrainX = terrainPoint.x - from.x;
+    const float terrainY = terrainPoint.y - from.y;
+    const float terrainZ = terrainPoint.z - from.z;
+    const float terrainDistanceSquared = terrainX * terrainX
+                                       + terrainY * terrainY
+                                       + terrainZ * terrainZ;
+    bool terrainIsNearer = !hitObject;
+    if (hitObject)
+    {
+        const float objectX = hitPoint.x - from.x;
+        const float objectY = hitPoint.y - from.y;
+        const float objectZ = hitPoint.z - from.z;
+        terrainIsNearer = objectX * objectX + objectY * objectY + objectZ * objectZ
+                        > terrainDistanceSquared;
+    }
+    if (!terrainIsNearer)
+        return false;
+    hitObject = 0;
+    hitPoint = terrainPoint;
+    hitNormal = terrainNormal;
+    return true;
+}
+
+bool readingMarks(IObject* object)
+{
+    return (object->getFlags() & 0x00200000u) != 0 && object->getTemplate()
+        && object->getTemplate()->getClassID() == CID_LightSourceTemplate;
+}
+
+// [CHOSEN, not recovered] docs/jobs.md. intersectLineWithObject over the candidates of intersectLine, in their order and with the same
+// arithmetic, from what the objects hold or would hold.
+void ObjectManager::readLine(const LineQuery& query, LineScratch& scratch, LineStop& stop) const
+{
+    using object_detail::LayoutAccess;
+
+    stop.settled = false;
+    stop.met = false;
+    stop.object = 0;
+
+    const Vec3& rayStart = query.from;
+    const float length = std::sqrt(query.direction.x * query.direction.x
+                                 + query.direction.y * query.direction.y
+                                 + query.direction.z * query.direction.z);
+    if (length == 0.0f)
+        return;
+    const float inverseLength = 1.0f / length;
+    const Vec3 direction = {
+        query.direction.x * inverseLength,
+        query.direction.y * inverseLength,
+        query.direction.z * inverseLength
+    };
+
+    scratch.candidates.resize(0);
+    if (!m_gridCuller->readObjects(query.from, query.direction, scratch))
+        return;
+    if (query.includeDynamic && !m_quadTreeCuller->readObjects(query.from, query.direction, scratch))
+        return;
+
+    stop.met = !scratch.candidates.empty();
+    std::vector<IObject*>& objects = scratch.objects;
+    objects.resize(0);
+    const bool expandChildren = (query.flags & 0x01000000u) == 0;
+    for (std::size_t i = 0; i < scratch.candidates.size(); ++i)
+    {
+        IObject* const object = scratch.candidates[i];
+        if (!object)
+            continue;
+        objects.push_back(object);
+        if (expandChildren)
+            _getChildren(object, query.flags, objects);
+    }
+
+    const int lod = m_overrideLineTestLod == -1 ? 0 : m_overrideLineTestLod;
+    float nearestDistance = FLT_MAX;
+    for (std::size_t i = 0; i < objects.size(); ++i)
+    {
+        IObject* const object = objects[i];
+        const Object* const held = static_cast<const Object*>(object);
+
+        // getRootParent without its cache.
+        IObject* root = object;
+        while (root && (LayoutAccess::flags(root) & 0x01000000u) == 0)
+        {
+            if (LayoutAccess::cachedRootParent(root))
+            {
+                root = LayoutAccess::cachedRootParent(root);
+                break;
+            }
+            root = LayoutAccess::parent(root);
+        }
+        if (!root || !root->getTemplate() || !object->getTemplate())
+            return;                                              // intersectLine answers false, whatever it met before
+
+        Mat4 absoluteStorage;
+        const Mat4& absolute = held->readAbsoluteTransformation(absoluteStorage);
+        StaleRead stale = { object, 0u };
+        if ((object->getFlags() & 0x00080000u) != 0)
+            stale.reads |= StaleRead::kPosition;
+        if (readingMarks(object))
+            stale.reads |= StaleRead::kTransform;
+        if (held->physicBoundingRadiusIsStale())
+            stale.reads |= StaleRead::kRadius;
+        if (!LayoutAccess::cachedRootParent(object))
+            stale.reads |= StaleRead::kRoot;
+        if (stale.reads)
+            scratch.stale.push_back(stale);
+
+        const Vec3 startFromObject = {
+            rayStart.x - absolute.m[12],
+            rayStart.y - absolute.m[13],
+            rayStart.z - absolute.m[14]
+        };
+        const float projectedStart = startFromObject.x * direction.x
+                                   + startFromObject.y * direction.y
+                                   + startFromObject.z * direction.z;
+        const float radius = held->readPhysicBoundingRadius();
+        if (projectedStart - radius > length)
+            continue;
+        ICollisionMesh* const collisionMesh =
+            static_cast<ICollisionMesh*>(LayoutAccess::collisionMesh(object));
+        const bool isSoldier = object->getTemplate()->getClassID() == CID_SoldierTemplate;
+        if (!collisionMesh && !isSoldier)
+            continue;
+        if (query.accepts && !query.accepts(query, object, root))
+            continue;
+        const ICollisionMesh::LodState state =
+            collisionMesh ? collisionMesh->readLod(lod) : ICollisionMesh::kLodAbsent;
+        if (state == ICollisionMesh::kLodUnsettled)
+            return;
+        if (state == ICollisionMesh::kLodAbsent && !isSoldier)
+            continue;
+
+        const float doubledProjection = projectedStart + projectedStart;
+        const float discriminant = doubledProjection * doubledProjection
+            - 4.0f * (startFromObject.x * startFromObject.x
+                    + startFromObject.y * startFromObject.y
+                    + startFromObject.z * startFromObject.z
+                    - radius * radius);
+        if (discriminant <= 0.0f)
+            continue;
+
+        const float sphereRoot = std::sqrt(discriminant);
+        float farDistance = (sphereRoot - doubledProjection) * 0.5f;
+        if (farDistance <= 0.0f)
+            continue;
+        float nearDistance = (-doubledProjection - sphereRoot) * 0.5f;
+        if (nearDistance >= length || farDistance <= 0.0f)
+            continue;
+        if (nearDistance < 0.0f)
+            nearDistance = 0.0f;
+        if (farDistance > length)
+            farDistance = length;
+        if (nearDistance == farDistance)
+            continue;
+        if (isSoldier)
+            return;                                              // his skeleton may have to be posed, with a random number
+
+        Vec3 clippedStart;
+        if (nearDistance <= 0.0f)
+        {
+            clippedStart = rayStart;
+        }
+        else
+        {
+            clippedStart.x = rayStart.x + direction.x * nearDistance;
+            clippedStart.y = rayStart.y + direction.y * nearDistance;
+            clippedStart.z = rayStart.z + direction.z * nearDistance;
+        }
+        const Vec3 clippedEnd = {
+            rayStart.x + direction.x * farDistance,
+            rayStart.y + direction.y * farDistance,
+            rayStart.z + direction.z * farDistance
+        };
+        const Vec3 clippedDelta = {
+            clippedEnd.x - clippedStart.x,
+            clippedEnd.y - clippedStart.y,
+            clippedEnd.z - clippedStart.z
+        };
+
+        Mat4 inverseStorage;
+        const Mat4& inverse = held->readInvAbsoluteTransformation(inverseStorage);
+        if (&inverse == &inverseStorage)
+        {
+            const StaleRead staleInverse = { object, StaleRead::kInverse };
+            scratch.stale.push_back(staleInverse);
+        }
+        Vec3 point = { 0.0f, 0.0f, 0.0f };
+        Vec3 normal = { 0.0f, 0.0f, 0.0f };
+        float planeDistance = 0.0f;
+        float along = 0.0f;
+        int part = 0;
+        if (!collisionMesh->getDistance(lod, false, absolute, inverse, clippedStart, clippedDelta, normal, point,
+                                        planeDistance, along, &part, 0, true, query.firstHit))
+            continue;
+
+        const float hitX = point.x - rayStart.x;
+        const float hitY = point.y - rayStart.y;
+        const float hitZ = point.z - rayStart.z;
+        const float distance = std::sqrt(hitX * hitX + hitY * hitY + hitZ * hitZ);
+        if (distance < nearestDistance)
+        {
+            nearestDistance = distance;
+            stop.object = object;
+            stop.point = point;
+            stop.normal = normal;
+        }
+    }
+    stop.settled = true;
 }
 
 void getChilds(IObject* object, std::vector<IObject*>& out, ObjectPredicator* include,

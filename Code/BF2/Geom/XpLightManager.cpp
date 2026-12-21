@@ -25,6 +25,7 @@
 #include "LightMerger.h"
 #include "Terrain.h"
 #include "HemiMapManager/HemiMapManager.h"
+#include "MeshLines.h"                        // [CHOSEN, not recovered] docs/jobs.md
 #include "MeshTemplate.h"                     // the geometry template's isWater (+0x50)
 #include "StaticMesh.h"                       // staticMeshRootParent - RendDX9's getRootParent
 #include "SkinnedMesh.h"                      // shared skinned shadow effect
@@ -6206,6 +6207,25 @@ inline world::ObjectPredicator* lightOcclusionPredicatorPointer(LightOcclusionPr
     return &p;
 }
 
+// [CHOSEN, not recovered] docs/jobs.md. The same test and the same line as a query.
+bool stopsLight(const world::LineQuery&, const world::IObject* object, const world::IObject*)
+{
+    return (object->getFlags() & 0x102u) == 0x102u;
+}
+
+world::LineQuery lightLine(const Vec3& light, const Vec3& toObject)
+{
+    world::LineQuery query;
+    query.from = light;
+    query.direction = toObject;
+    query.accepts = &stopsLight;
+    query.subject[0] = query.subject[1] = query.subject[2] = 0;
+    query.flags = 0x102u;
+    query.includeDynamic = true;
+    query.firstHit = true;
+    return query;
+}
+
 
 // Appends nearest eligible lights until out reaches maxLights.
 // Candidates must strictly overlap the query sphere and pass both masks. Optional
@@ -6246,7 +6266,6 @@ void RD9_THUNK lm_gatherLights(void* self RD9_THUNK_EDX, const Vec3* position, f
     std::sort(candidates.begin(), candidates.end());
 
     const float radiusSq = radius * radius;
-    world::ObjectManager* const manager = reinterpret_cast<world::ObjectManager*>(objectManager);
     for (std::vector<std::pair<float, world::LightSource*> >::iterator c = candidates.begin();
          c != candidates.end(); ++c)
     {
@@ -6262,9 +6281,8 @@ void RD9_THUNK lm_gatherLights(void* self RD9_THUNK_EDX, const Vec3* position, f
             Vec3 hitPoint  = { 0.0f, 0.0f, 0.0f };
             Vec3 hitNormal = { 0.0f, 0.0f, 0.0f };
             int  hitPart;
-            if (manager->intersectLine(hitObject, hitPoint, hitNormal, hitPart, p, delta,
-                                       lightOcclusionPredicatorPointer(predicate),
-                                       true, true, true, false, 0u))            // ObjectManager +0x68
+            if (traceMeshLine(lightLine(p, delta), lightOcclusionPredicatorPointer(predicate), true, false,
+                              hitObject, hitPoint, hitNormal, hitPart))         // ObjectManager +0x68
             {
                 const float hx = hitPoint.x - position->x;
                 const float hy = hitPoint.y - position->y;
@@ -6949,6 +6967,82 @@ std::vector<const void*> lightManagerEmptyList(const void* receiver, int argumen
 }
 
 } // anonymous namespace
+
+// [CHOSEN, not recovered] docs/jobs.md. The lights of this frame as the geometry pass begins, with the `required` masks they match, and
+// the lines that gatherLightsForGeometry is about to trace from the nearest of them.
+namespace {
+
+const unsigned int kGatherMasks[] = { 0x1B09u, 0x11B09u, 0x8B01u, 0x8B09u };
+
+struct PassLight
+{
+    Vec3         position;
+    float        radius;
+    unsigned int masks;             // one bit per entry of kGatherMasks
+};
+
+std::vector<PassLight>                             g_passLights;
+std::vector<std::pair<float, const PassLight*> >   g_nearLights;
+
+} // anonymous namespace
+
+bool lightLinesAreNeeded()
+{
+    g_passLights.clear();
+    const std::vector<world::LightSource*>& lights = lm(g_LightManager).visibleLights;
+    for (std::size_t i = 0; i < lights.size(); ++i)
+    {
+        PassLight light;
+        light.masks = 0u;
+        for (unsigned int m = 0; m < 4; ++m)
+            if (lightMatchesMask(lights[i], kGatherMasks[m], 0u))
+                light.masks |= 1u << m;
+        if (!light.masks)
+            continue;
+        light.position = lights[i]->getAbsolutePosition();
+        light.radius = lights[i]->getVisualBoundingRadius();
+        g_passLights.push_back(light);
+    }
+    return !g_passLights.empty();
+}
+
+void askLightLines(void* geometry, unsigned int required, int maxLights, const world::LineBatch& batch)
+{
+    typedef const Mat4* (__thiscall* TransformationFn)(void*);
+    typedef float (__thiscall* BoundingRadiusFn)(void*);
+
+    unsigned int mask = 0u;
+    for (unsigned int m = 0; m < 4; ++m)
+        if (kGatherMasks[m] == required)
+            mask = 1u << m;
+    void** const vtbl = *reinterpret_cast<void***>(geometry);
+    const Mat4* const transform = reinterpret_cast<TransformationFn>(vtbl[0x48 / 4])(geometry);
+    const float radius = reinterpret_cast<BoundingRadiusFn>(vtbl[0x44 / 4])(geometry);
+    const Vec3 position = matrixTranslation(*transform);
+
+    g_nearLights.clear();
+    for (std::size_t i = 0; i < g_passLights.size(); ++i)
+    {
+        const PassLight& light = g_passLights[i];
+        if (!(light.masks & mask))
+            continue;
+        const float reach = light.radius + radius;
+        const float dx = position.x - light.position.x;
+        const float dy = position.y - light.position.y;
+        const float dz = position.z - light.position.z;
+        const float distanceSq = dz * dz + dy * dy + dx * dx;
+        if (distanceSq < reach * reach)
+            g_nearLights.push_back(std::make_pair(distanceSq, &light));
+    }
+    if (g_nearLights.size() > static_cast<std::size_t>(maxLights))
+        std::sort(g_nearLights.begin(), g_nearLights.end());
+    for (std::size_t i = 0; i < g_nearLights.size() && i < static_cast<std::size_t>(maxLights); ++i)
+    {
+        const Vec3& from = g_nearLights[i].second->position;
+        const Vec3 delta = { position.x - from.x, position.y - from.y, position.z - from.z };
+        batch.ask(lightLine(from, delta));
+    }
+}
 
 // The typed LightManager reads XpLightManager.h publishes (issue #7).
 // PE 0x1015C550: answers the address of the +0x79C vector.

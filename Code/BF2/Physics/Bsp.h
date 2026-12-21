@@ -197,6 +197,8 @@ public:
         Vec3  closestPoint;                      // +0x34   | caller pre-sets closestT = FLT_MAX
         float closestT;                          // +0x40   | (checkFaceAndEdgeCollision's along-
         float closestPlaneDist;                  // +0x44  /  segment value: |d| * (t - 1) <= 0)
+        bool  counted = true;                    // [CHOSEN, not recovered] docs/jobs.md: findClosestFace
+                                                 //        counts its checks in collisionStatsData
     };
 
     BspV8();

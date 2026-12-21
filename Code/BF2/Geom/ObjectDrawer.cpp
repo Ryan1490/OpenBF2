@@ -13,6 +13,7 @@
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "ObjectDrawer.h"
 #include "GeometryInstanceData.h"             // the opacity pair and slot of a geometry instance
+#include "MeshLines.h"                        // [CHOSEN, not recovered] docs/jobs.md
 #include "MeshTemplate.h"                     // meshBoundsFinalize (sub_101C5EB0) - slot +0x3C
 #include "StaticMesh.h"                       // StaticMeshOccluderRecord - slot +0xEC's records
 #include "StaticMeshTemplate.h"               // StaticMeshOccluderEdge
@@ -748,6 +749,12 @@ void ObjectDrawer::slot_0x18(float /*time*/)
 
     m_updateVisibleHasRun = 0;
     m_byte0E = 0;
+
+    // [CHOSEN, not recovered] docs/jobs.md. The lines of the meshes below, answered side by side before the first one is drawn.
+    MeshLinePass lines;
+    lines.ask(objectDrawerSetBegin(m_visibleSet), objectDrawerSetEnd(m_visibleSet));
+    lines.ask(objectDrawerSetBegin(m_drawSet), objectDrawerSetEnd(m_drawSet));
+    lines.run();
 
     for (world::IObject** cursor = objectDrawerSetBegin(m_visibleSet);
          cursor != objectDrawerSetEnd(m_visibleSet); ++cursor)

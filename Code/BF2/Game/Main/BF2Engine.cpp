@@ -50,6 +50,7 @@
 #include "../../Core/LoadTimeline.h"
 #include "../../Core/Jobs.h"
 #include "../Objects/Game/SoldierPoseBatch.h"
+#include "../../Scene/Object/LineBatch.h"
 #include "../GameServer/ServerSettings.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Scene/Object/ObjectManager.h"        // world::ObjectManager + the objectManager global
@@ -910,6 +911,7 @@ bool BF2Engine::init(const std::string& commandLine)
     eventManager->registerEventHandler((EventCategory)11, this, 0);
 #if !DEDICATED
     world::posebatch::registerHost();   // [CHOSEN, not recovered] docs/jobs.md
+    world::linebatch::registerHost();   // [CHOSEN, not recovered] docs/jobs.md
 #endif
 
     // ECHud == category 2. The demo recorder listens so it can capture HUD events.
@@ -1062,6 +1064,7 @@ bool BF2Engine::shutdown()
     eventManager->unregisterEventHandler((EventCategory)11, this);
 #if !DEDICATED
     loadtimeline::shutdown();           // [CHOSEN, not recovered] docs/loading.md
+    world::linebatch::unregisterHost(); // [CHOSEN, not recovered] docs/jobs.md
     world::posebatch::unregisterHost(); // [CHOSEN, not recovered] docs/jobs.md
 #endif
 

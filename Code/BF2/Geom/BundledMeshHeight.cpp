@@ -4,11 +4,15 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "BundledMesh.h"
 #include "BundledMeshTemplate.h"
+#include "BundledMeshStateManager.h"
+#include "MeshLines.h"                        // [CHOSEN, not recovered] docs/jobs.md
 #include "StaticMesh.h"
 #include "XpLightManager.h"
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/IPlayer.h"
 #include "../Game/Objects/ObjectLayoutAccess.h"
+#include "../RendDX9/RendDX9Base.h"
+#include "../RendMisc/IRenderView.h"
 #include "../Scene/Object/ObjectManager.h"
 #include "../Scene/Object/ObjectPredicator.h"
 #include "../Scene/Object/PlayerManager.h"
@@ -122,16 +126,16 @@ void BundledMesh::updateHeightOverTerrain()
     static int hitPart;
     static BundledRootIgnorePredicator rootFilter;
     rootFilter.root = meshRoot(this);
-    if (reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(hitObject, hitPoint, hitNormal, hitPart,
-            meshPosition(this), down, &rootFilter, true, false, true, true, 0))
+    if (traceMeshLine(heightLine(meshPosition(this), down.y, rootFilter.root), &rootFilter, true, true,
+                      hitObject, hitPoint, hitNormal, hitPart))
         m_heightOverTerrain = meshPosition(this).y - hitPoint.y;
     else
         m_heightOverTerrain = meshRoot(this)->getVisualBoundingRadius() * 4.0f;
 
     const Vec2& fadeRange = g_LightManager->getShadowSunHeightOverFade();
     down.y = -fadeRange.y;
-    if (reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(hitObject, hitPoint, hitNormal, hitPart,
-            meshPosition(this), down, &heightFlags, false, false, true, true, 0))
+    if (traceMeshLine(sunHeightLine(meshPosition(this), down.y), &heightFlags, true, true,
+                      hitObject, hitPoint, hitNormal, hitPart))
         m_shadowSunHeight = meshPosition(this).y - hitPoint.y;
     else
         m_shadowSunHeight = fadeRange.y;
@@ -143,8 +147,69 @@ void BundledMesh::updateHeightOverTerrain()
     if (radius < 2.0f)
         radius = 2.0f;
     m_heightOverTerrain /= radius;
-    m_underRoof = reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(hitObject, hitPoint, hitNormal, hitPart,
-        meshPosition(this), up, &rootFilter, false, false, false, false, 0);
+    m_underRoof = traceMeshLine(roofLine(meshPosition(this), up.y, rootFilter.root), &rootFilter, false, false,
+                                hitObject, hitPoint, hitNormal, hitPart);
+}
+
+// [CHOSEN, not recovered] docs/jobs.md. BundledAdditivePredicator::predicate over values read once: subject[0] is the mesh,
+// subject[1] its owner, subject[2] what the local player looks out of, or 0.
+static bool acceptsAroundGlow(const world::LineQuery& query, const world::IObject* object, const world::IObject* root)
+{
+    if (query.subject[1] == object)
+        return false;
+    if (query.subject[2] && root == query.subject[2])
+        return false;
+    void* const geometry = world::object_detail::LayoutAccess::geometry(const_cast<world::IObject*>(object));
+    if (geometry && geometry != query.subject[0])
+    {
+        typedef MeshTemplate* (__thiscall* GetTemplate)(void*);
+        MeshTemplate* const objectTemplate = reinterpret_cast<GetTemplate>(
+            (*static_cast<void***>(geometry))[0x38 / 4])(geometry);
+        if (objectTemplate->getClassId() == 0x870CA651u &&
+            static_cast<BundledMeshTemplate*>(objectTemplate)->m_hasEnvironmentMap)
+            return false;
+    }
+    return true;
+}
+
+static world::LineQuery glowLine(const BundledMesh* mesh, const Vec3& origin, const Vec3& direction)
+{
+    world::IPlayer* const player =
+        reinterpret_cast<world::PlayerManager*>(playerManager)->getLocalHumanPlayer();
+    world::LineQuery query;
+    query.from = origin;
+    query.direction = direction;
+    query.accepts = &acceptsAroundGlow;
+    query.subject[0] = mesh;
+    query.subject[1] = mesh->m_ownerObject;
+    query.subject[2] = player && player->hasFirstPersonView() ? player->getVehicle() : 0;
+    query.flags = 0u;
+    query.includeDynamic = true;
+    query.firstHit = false;
+    return query;
+}
+
+// The lines that the draw is about to trace: the heights every other frame, the glow's when the last frame traced it.
+void bundledMeshAskLines(BundledMesh& mesh, bool lights, const world::LineBatch& batch)
+{
+    if (!g_bundledMeshStateManager->getEnabled() || !mesh.m_template->m_loaded || !mesh.m_partTransforms
+        || mesh.m_parameters.transparency.value < 1.0e-5f)
+        return;
+    const unsigned int frame = dx9rend::rendererFrameOrdinal();
+    if (frame - mesh.m_heightFrame >= 2 && mesh.m_heightmapCluster && mesh.m_ownerObject)
+    {
+        world::IObject* const root = meshRoot(&mesh);
+        askHeightLines(batch, meshPosition(&mesh), root->getVisualBoundingRadius(), root);
+    }
+    if (lights && mesh.m_parameters.transparency.value >= 1.0f)
+        askLightLines(&mesh, mesh.m_shadowFade == 0.0f ? 0x8B09u : 0x8B01u, g_LightManager->getMaxLightsPerBundledMesh(), batch);
+    if (mesh.m_additiveLineFrame + 1 >= frame)
+    {
+        const Vec3& origin = *reinterpret_cast<const Vec3*>(&dx9rend::rendererGetRenderView()->getViewMatrixPtr()->m[12]);
+        const Vec3& position = *reinterpret_cast<const Vec3*>(&mesh.getGeometryTransformation()->m[12]);
+        const Vec3 direction = { position.x - origin.x, position.y - origin.y, position.z - origin.z };
+        batch.ask(glowLine(&mesh, origin, direction));
+    }
 }
 
 bool bundledMeshTraceAdditive(BundledMesh* mesh, const Vec3& origin,
@@ -159,9 +224,9 @@ bool bundledMeshTraceAdditive(BundledMesh* mesh, const Vec3& origin,
     static BundledAdditivePredicator filter;
     filter.mesh = mesh;
     filter.owner = mesh->m_ownerObject;
-    const bool hit = reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(
-        hitObject, hitPoint, hitNormal, hitPart, origin, direction,
-        &filter, true, false, true, true, 0);
+    mesh->m_additiveLineFrame = dx9rend::rendererFrameOrdinal();
+    const bool hit = traceMeshLine(glowLine(mesh, origin, direction), &filter, true, true,
+                                   hitObject, hitPoint, hitNormal, hitPart);
     resultObject = hitObject;
     return hit;
 }

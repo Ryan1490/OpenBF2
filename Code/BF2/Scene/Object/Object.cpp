@@ -1376,6 +1376,60 @@ float Object::getPhysicBoundingRadius() const
 #endif
 }
 
+// [CHOSEN, not recovered] docs/jobs.md. The reading halves of the three accessors above: same arithmetic on the same values.
+const Mat4& Object::readAbsoluteTransformation(Mat4& storage) const
+{
+    if ((m_flags & 0x00088000u) != 0x00080000u)
+        return m_absoluteTransformation;
+    Mat4 parentStorage;
+    const Mat4& parent = static_cast<const Object*>(m_parent)->readAbsoluteTransformation(parentStorage);
+    storage = m_absoluteTransformation;                          // mult leaves the fourth column alone
+    storage.mult(*m_relativeTransformation, parent);
+    return storage;
+}
+
+const Mat4& Object::readInvAbsoluteTransformation(Mat4& storage) const
+{
+    const bool stale = (m_flags & 0x10000000u) != 0;
+    if (m_invertedAbsoluteTransformation && !stale)
+        return *m_invertedAbsoluteTransformation;
+    storage = m_invertedAbsoluteTransformation ? *m_invertedAbsoluteTransformation : Mat4::getIdentity();
+    if (stale)
+    {
+        Mat4 absoluteStorage;
+        storage.setInverse(readAbsoluteTransformation(absoluteStorage));
+    }
+    return storage;
+}
+
+float Object::readPhysicBoundingRadius() const
+{
+    if ((m_flags & 1u) != 0)
+        return 0.0f;
+    if ((m_flags & 0x20000000u) == 0)
+        return m_physicBoundingRadius;
+
+    float candidate = m_collisionMesh
+        ? static_cast<ICollisionMesh*>(m_collisionMesh)->getMaxBoundingRadius() : 0.0f;
+    candidate += getBoundingRadiusModifier();
+    for (IObject* child = getChild(); child;
+         child = object_detail::LayoutAccess::sibling(child))
+    {
+        const float childRadius = static_cast<const Object*>(child)->readPhysicBoundingRadius();
+        if (childRadius > 0.0f)
+            candidate = std::max(candidate,
+                                 vectorLength(child->getRelativePosition()) + childRadius);
+    }
+    return std::fabs(candidate - m_physicBoundingRadius) > 0.0001f ? candidate : m_physicBoundingRadius;
+}
+
+bool Object::physicBoundingRadiusIsStale() const
+{
+    if ((m_flags & 1u) != 0)
+        return (m_flags & 0x20000000u) == 0 || m_physicBoundingRadius != 0.0f;
+    return (m_flags & 0x20000000u) != 0;
+}
+
 float Object::getBoundingRadiusModifier() const { return 0.0f; }
 
 LocalBoundingBox* Object::getFullBoundingBox()

@@ -220,6 +220,7 @@ bool BspV8::getCollidingFaces(std::vector<const BspNode::Face*>& out, const Vec3
         ctx.closestPoint.x = ctx.closestPoint.y = ctx.closestPoint.z = 0.0f;
         ctx.closestT = 0.0f;
         ctx.closestPlaneDist = 0.0f;
+        ctx.counted = true;
 
 #if DEDICATED && !defined(_MSC_VER)
         // ELF 08394F81..08394FF7: direction copies spill, norm and root remain live.
@@ -465,6 +466,7 @@ const BspNode::Face* BspV8::getClosestFace(Vec3* outPoint, float* outT, float* o
     ctx.closestPoint.x = ctx.closestPoint.y = ctx.closestPoint.z = 0.0f;
     ctx.closestT = FLT_MAX;
     ctx.closestPlaneDist = 0.0f;
+    ctx.counted = collisionChecksAreCounted();
 
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 08395173..083951E7: live norm, ordered point refusal, stored epsilon.
@@ -550,9 +552,13 @@ bool BspV8::findClosestFace(const Node& node, unsigned int side, SearchContext* 
         if (ctx->backFaces) { n.x = -n.x; n.y = -n.y; n.z = -n.z; }
 
         float along = 0.0f, planeDist = 0.0f;
-        result = checkFaceAndEdgeCollision(verts[f.v0], verts[f.v1], verts[f.v2], n,
+        result = ctx->counted
+               ? checkFaceAndEdgeCollision(verts[f.v0], verts[f.v1], verts[f.v2], n,
                                            ctx->origin, end, hit, planeDist, along,
-                                           ctx->noFacingFilter, 0.0f);
+                                           ctx->noFacingFilter, 0.0f)
+               : faceAndEdgeCollision(verts[f.v0], verts[f.v1], verts[f.v2], n,
+                                      ctx->origin, end, hit, planeDist, along,
+                                      ctx->noFacingFilter);
         if (!result)
             continue;
         if (!(ctx->closestT > along))

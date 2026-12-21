@@ -116,6 +116,11 @@ public:
     virtual bool sameInstance(int, int, int, int) const                     = 0;   // slot 32 - see
                                                          //   the concrete body's recursion note
 
+    // [CHOSEN, not recovered] docs/jobs.md. hasLod for any thread, as long as no thread writes: it changes nothing.
+    // kLodUnsettled: hasLod would first apply a geometry that was asked for, or the mesh does not say.
+    enum LodState { kLodAbsent, kLodPresent, kLodUnsettled };
+    virtual LodState readLod(int) const { return kLodUnsettled; }
+
 protected:
     // +0x04. The one-word weak-handle control block (Core/WeakPtr.h). Zeroed by the ctor; cleared
     // and released by the dtor; created lazily by getWeakPtr. sizeof(ICollisionMesh) == 8.

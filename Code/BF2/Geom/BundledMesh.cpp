@@ -135,6 +135,7 @@ BundledMesh::BundledMesh(BundledMeshTemplate* objectTemplate)
     // m_lights and m_lightRecords are default-constructed empty
     m_shadowFadeTime=0; m_castsShadow=0; m_animationExplicit=0; m_lodExplicit=0;
     m_lodFrame=0; m_heightFrame=0; m_shadowFade=1; m_inverseTransform=0;
+    m_additiveLineFrame=0;
     if (m_template->m_loaded) initializeFromTemplate();
     m_heightmapCluster=classManager->getSingleton(renddx9abi::HostString("HeightmapCluster"));
 }
