@@ -54,6 +54,8 @@ public:
     void workOnVehicles();                           // applies the template's typed
                                                      // vehicle-category filter
     void healAndReload(IObject* object);             // workOnSoldiers' per-player payload
+    float getSupplyRadius() const;                   // [CHOSEN, not recovered] for the bots, with the next one
+    int  getSupplyTeam() const { return m_team; }
     int  updateTeamFromClosestCP();                  // gated on teamFromClosestCP.
                                                      // Returns the team stored by update().
 

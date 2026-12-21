@@ -44,6 +44,7 @@ public:
     void setMissileLockStatus(int status);
     bool mustBorrowArmament() const;
     const Vec3& getEntryPositionOfNonMobile() const;
+    float getBailOutHealth() const;     // [CHOSEN, not recovered] docs/bot-brain.md
 
     // [INFERRED] accessor name; both SAI::updateStrengths bodies inline this +8 load and
     // index six float entries. The constructor allocates getNBattleStrengths floats here.

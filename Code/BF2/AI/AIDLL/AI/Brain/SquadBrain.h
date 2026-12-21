@@ -5,6 +5,7 @@
 //   Travel   nothing around: everyone on the way to the objective, a few metres abreast, without a stop
 //   Bounds   contact, or close to a place that is not ours: from cover to cover; pressed, one half goes while the
 //            other shoots
+//   Gather   at the place they start from, for a moment: the others are on their way there (TacticRules.h)
 //   Capture  in the flag's radius: everyone behind something, each with his side to watch
 //   Hold     our place: the same, further apart
 //   Free     led by a player, or nowhere to go: each for himself
@@ -21,7 +22,7 @@ namespace hfe {
 namespace ai {
 namespace brain {
 
-enum SquadMode { SquadFree, SquadTravel, SquadBounds, SquadCapture, SquadHold, kSquadModes };
+enum SquadMode { SquadFree, SquadTravel, SquadBounds, SquadCapture, SquadHold, SquadGather, kSquadModes };
 const char* squadModeName(int mode);
 
 struct SquadPlan

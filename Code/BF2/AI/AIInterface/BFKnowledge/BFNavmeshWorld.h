@@ -68,6 +68,18 @@ struct NavmeshVehicle
     bool byHand;                                // and no bot
     std::string name;                           // its template
     std::string navmesh;                        // aiTemplatePlugIn.navmesh in its .ai file, empty for nothing said
+    float mass;                                 // kilograms
+};
+
+// Something that gives ammunition, or heals.
+struct NavmeshSupply
+{
+    unsigned int object;
+    std::string name;                           // of what it belongs to
+    Vec3 at;
+    float radius, speed;                        // metres; metres a second
+    int side;                                   // 0 for both
+    bool ammo, heal, soldiers;                  // it still has some; it works for men on foot
 };
 
 struct NavmeshLadder
@@ -150,6 +162,12 @@ public:
     virtual int prepareRotation() = 0;
     virtual bool isPreparing() const = 0;
     virtual bool goOn() = 0;
+    // What supplies soldiers, as vehicles().
+    virtual const std::vector<NavmeshSupply>& supplies()
+    {
+        static const std::vector<NavmeshSupply> none;
+        return none;
+    }
 };
 
 class BFNavmeshWorld : public INavmeshWorld
@@ -161,6 +179,7 @@ public:
     virtual void level(NavmeshLevel& out);
     virtual void posed(std::vector<NavmeshShape>& shapes, std::vector<NavmeshSolid>& out);
     virtual const std::vector<NavmeshVehicle>& vehicles();
+    virtual const std::vector<NavmeshSupply>& supplies();
     virtual void marks(std::vector<NavmeshMark>& out);
     virtual void limits(std::vector<NavmeshLimit>& out);
     virtual bool readFile(const std::string& folder, const std::string& name, std::vector<unsigned char>& out);
@@ -183,6 +202,8 @@ private:
     std::vector<unsigned int> m_others;         // of those that came with the layer or since
     unsigned int m_seen;                        // the last number looked at
     std::vector<NavmeshVehicle> m_vehicles;
+    std::vector<unsigned int> m_suppliers;      // numbers
+    std::vector<NavmeshSupply> m_supplies;
     Shapes m_shapes;                            // of what posed() gave
     std::set<std::string> m_loaded;             // the levels whose meshes have been asked for since the server runs
     bool m_preparing;

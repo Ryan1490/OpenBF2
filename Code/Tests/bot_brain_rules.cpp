@@ -6,6 +6,7 @@
 
 #include "../BF2/AI/AIDLL/AI/Brain/BrainContracts.h"
 #include "../BF2/AI/AIDLL/AI/Brain/CrewRules.h"
+#include "../BF2/AI/AIDLL/AI/Brain/TacticRules.h"
 #include "../BF2/AI/AIDLL/AI/Brain/WaySearch.h"
 
 using namespace dice::hfe;
@@ -239,6 +240,117 @@ static void weaponSays()
     CHECK(spotScore(spot, PurposeHold) < good && spotScore(spot, PurposeHold) > good * 0.6f);
 }
 
+static void leader()
+{
+    TacticFacts facts;
+    facts.members = 5;
+    facts.left = 200.0f;
+    CHECK(tacticFor(facts) == TacticStraight);                          // nobody there
+    facts.defended = true;
+    CHECK(tacticFor(facts) == TacticSupport);
+    facts.members = 3;
+    CHECK(tacticFor(facts) == TacticGather);
+    facts.members = 1;
+    CHECK(tacticFor(facts) == TacticStraight);
+    facts.members = 5;
+    facts.left = 30.0f;
+    CHECK(tacticFor(facts) == TacticStraight);                          // already there
+
+    CHECK(close(apartBy(3.0f, -3.0f), 0.2832f) && close(apartBy(0.5f, 0.5f), 0.0f) && close(apartBy(0.0f, 3.1416f), 3.1416f));
+    DoorFacts door;
+    door.straight = door.metres = 200.0f;
+    const float straight = doorCost(door);
+    CHECK(straight == 0.0f);
+    door.seen = true;
+    const float seen = doorCost(door);
+    door.seen = false;
+    door.metres = 230.0f;
+    CHECK(doorCost(door) < seen);                                       // a little further, and out of their sight
+    door.repelled = 0.3f;
+    CHECK(doorCost(door) > seen);                                       // where the last ones died
+    door.repelled = 4.0f;
+    door.metres = 360.0f;
+    CHECK(doorCost(door) >= 1e6f);                                      // too far round
+
+    StartFacts start;
+    StartRules rules;
+    start.members = 5;
+    CHECK(!starts(start, rules));
+    start.there = 2;
+    start.waited = 5.0f;
+    CHECK(!starts(start, rules));
+    start.there = 4;
+    CHECK(starts(start, rules));
+    start.armour = 8.0f;
+    CHECK(!starts(start, rules));                                       // the tank is not there yet
+    start.armour = 0.0f;
+    CHECK(starts(start, rules));
+    start.there = 2;
+    start.waited = 13.0f;
+    CHECK(starts(start, rules));                                        // the others do not come
+    start.waited = 3.0f;
+    start.pressed = true;
+    CHECK(starts(start, rules));                                        // nobody waits under fire
+
+    Orders orders;
+    CHECK(!orders.top(10.0));
+    orders.push(OrderGather, 10.0, 30.0);
+    orders.push(OrderSecure, 12.0, 6.0);
+    CHECK(orders.top(13.0) && orders.top(13.0)->kind == OrderSecure);
+    CHECK(orders.top(19.0) && orders.top(19.0)->kind == OrderGather);   // back to what came before
+    orders.push(OrderGather, 20.0, 5.0);
+    CHECK(orders.top(24.0) && !orders.top(26.0) && !orders.has(OrderGather));
+
+    // Something to fetch.
+    SupplyNeed need;
+    CHECK(!worthSupply(need, true, true, 0.0f));                        // he has enough
+    need.ammo = 0.2f;
+    CHECK(worthSupply(need, true, false, 50.0f) && !worthSupply(need, true, false, 100.0f) && !worthSupply(need, false, true, 5.0f));
+    need.ammo = 0.0f;
+    CHECK(worthSupply(need, true, false, 100.0f));                      // nothing left at all
+    need.ammo = 1.0f;
+    need.health = 0.1f;
+    CHECK(worthSupply(need, false, true, 60.0f) && !worthSupply(need, true, false, 5.0f));
+
+    // Out of what has taken too much: the original's shares without a line, its own line before the driver's, 0 for never.
+    CHECK(close(getsOutBelow(-1.0f, -1.0f, true, 0.3f, 0.02f), 0.09f) && close(getsOutBelow(-1.0f, -1.0f, false, 0.3f, 0.02f), 0.3f));
+    CHECK(close(getsOutBelow(-1.0f, 0.2f, false, 0.3f, 0.02f), 0.22f) && close(getsOutBelow(0.3f, 0.2f, false, 0.3f, 0.0f), 0.3f));
+    CHECK(getsOutBelow(0.0f, 0.0f, true, 0.3f, 0.02f) == 0.0f && getsOutBelow(0.01f, 0.01f, true, 0.3f, -0.02f) > 0.0f);
+    CHECK(close(getsInAbove(-1.0f, -1.0f, 0.3f), 0.4f) && close(getsInAbove(-1.0f, 0.15f, 0.3f), 0.4f) && close(getsInAbove(0.6f, 0.2f, 0.3f), 0.69f));
+    CHECK(getsInAbove(1.0f, 1.0f, 0.3f) < 1.0f);                        // never one that nobody may get into
+    for (int i = 1; i <= 20; ++i)                                       // whoever has just got in does not get out again for that
+        for (int nerve = -1; nerve <= 1; ++nerve)
+            CHECK(getsOutBelow(i * 0.05f, -1.0f, false, 0.3f, nerve * kNerves) + 0.04f < getsInAbove(i * 0.05f, -1.0f, 0.3f));
+
+    // What stands in a passage.
+    ClearFacts block;
+    block.wreck = false;
+    CHECK(clearsBy(block) == ClearMoves);
+    block.wreck = true;
+    block.mass = 1800.0f;
+    block.own = 25000.0f;
+    CHECK(clearsBy(block) == ClearPushes);
+    block.vain = 5.0f;
+    CHECK(clearsBy(block) == ClearYields);
+    block.cannon = true;
+    CHECK(clearsBy(block) == ClearShoots);
+    block.friends = true;
+    CHECK(clearsBy(block) == ClearWaits);
+    block.vain = 0.0f;
+    block.friends = false;
+    block.mass = 25000.0f;
+    CHECK(clearsBy(block) == ClearShoots);                              // tank against tank
+    ClearFacts parked;                                                  // whole, and none of ours may get in: never shot at
+    parked.wreck = parked.ours = false;
+    parked.mass = 1800.0f;
+    parked.own = 5000.0f;
+    parked.cannon = true;
+    CHECK(clearsBy(parked) == ClearPushes);
+    parked.vain = 10.0f;
+    CHECK(clearsBy(parked) == ClearYields);
+    CHECK(savesBy(-1.0f, 0.0f, 100.0f, 0.0f) > 800.0f && savesBy(150.0f, 0.0f, 120.0f, 0.0f) == 30.0f);
+}
+
 static void rides()
 {
     const RideRules rules;
@@ -369,6 +481,29 @@ static void rides()
     CHECK(advance(in, rules, mind) && mind.phase == RideRoll);
     in.pressed = in.coming = false;
     in.awaited = 0;
+
+    // To what stops the way up, and on again once that is gone.
+    enterPhase(mind, RideRoll, 60.0, "");
+    in = RideFacts();
+    in.driver = in.hasStop = in.there = in.clears = true;
+    in.time = 70.0;
+    CHECK(advance(in, rules, mind) && mind.phase == RideClear);
+    in.time = 80.0;
+    CHECK(!advance(in, rules, mind));
+    in.clears = false;
+    CHECK(advance(in, rules, mind) && mind.phase == RideLoad);
+
+    // A human who wants a lift: it waits where he is; and it goes when it is told to, whoever is still on his way.
+    enterPhase(mind, RideRoll, 60.0, "");
+    in.lifts = true;
+    CHECK(advance(in, rules, mind) && mind.phase == RideLoad);
+    in.awaited = 1;
+    in.coming = true;
+    in.due = 100.0;
+    in.time = 82.0;
+    CHECK(!advance(in, rules, mind));
+    in.told = true;
+    CHECK(advance(in, rules, mind) && mind.phase == RideRoll);
 
     // The driver is dead: a few seconds for somebody else to take the wheel.
     enterPhase(mind, RideRoll, 40.0, "");
@@ -1081,6 +1216,7 @@ int main()
     objectives();
     weaponSays();
     rides();
+    leader();
     ridesWorth();
     ridesStop();
     spawning();

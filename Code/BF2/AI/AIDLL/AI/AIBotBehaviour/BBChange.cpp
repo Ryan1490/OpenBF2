@@ -178,7 +178,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
     // A human who calls "bail out" is heard first.
     const std::list<AIRadioMessageInfo>& bailOut = comm->getReceivedMessages(static_cast<AIRadioMessageType>(0));
     unsigned int told = 0xFFFFFFFFu;
-    const brain::SeatWord word = !bailOut.empty() && liveHumanSender(bailOut) ? brain::SeatOriginal : brain::seatFor(bot, told);
+    brain::SeatWord word = !bailOut.empty() && liveHumanSender(bailOut) ? brain::SeatOriginal : brain::seatFor(bot, told);
+    if (word == brain::SeatOriginal && brain::bailsOut(bot))
+        word = brain::SeatLeave;                    // aiTemplatePlugIn.bailOutHealth decides alone, whatever the modifiers
     if (word == brain::SeatKeep)
     {
         m_targetChanged[botId] = pattern->isInitiated(bot);
@@ -198,10 +200,13 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             && !wanted->isOfType(ITSoldier))
             entry = wanted->getUnit()->getEntryPositionOfNonMobile();       // as below
         m_targetChanged[botId] = targets[botId] != handle;
+        Information* const left = word == brain::SeatLeave ? informationManager->getInformation(bot->getCurrentEquipment()) : 0;
+        if (left && m_targetChanged[botId] && left->getPhysical() && !(left->getPhysical()->getHealth() > brain::boardsAbove(left, side)))
+            comm->sendImmediately(static_cast<AIRadioMessageType>(0), static_cast<AIRadioChannelType>(7), 10, 0);      // as below
         targets[botId] = handle;
         static_cast<BBPChange*>(m_pattern)->init(handle, entry, !onFoot && word == brain::SeatTake, false, bot);
-        // A constant: under the mod's modifiers (Change 0.01) a bot stays in his seat, whatever he is told.
-        m_urgency[botId] = onFoot ? 4.0f : 40.0f;
+        // Constants: under the mod's modifiers (Change 0.01) a bot stays in his seat, whatever he is told.
+        m_urgency[botId] = onFoot ? 4.0f : left && brain::bailsOut(bot) ? 4000.0f : 40.0f;
         return m_urgency[botId];
     }
 
@@ -223,7 +228,7 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             const float getOut = calculateVehicleUrgency(bot, informationManager->getInformation(soldier),
                                                                   enemyStrengths, enemyTypes, false, equipmentInfo,
                                                                   fireShare, moveShare, side) * 0.2f;
-            if (current > getOut)
+            if (current > getOut || brain::keepsAboard(bot, informationManager->getInformation(equipmentInfo->getPrimaryObject(side))))
             {
                 // ELF 0x200A27: keep the current target while it is free and the pattern runs.
                 Information* target = informationManager->getInformation(targets[botId]);
@@ -425,7 +430,14 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
     bool requestValid = false;   // -0x225
     if (!requests.empty() && liveHumanSender(requests))
         requestValid = true;
-    if (soldier != equipment)
+    // [CHOSEN, not recovered] docs/bot-brain.md: not onto a roof or into a yard without a way out.
+    const bool aboard = !isAir && !requestValid && brain::keepsAboard(bot, primaryInfo);
+    if (aboard && !(best > 0.0f))
+    {
+        bestHandle = equipment;                     // no seat is worth anything: keep this one
+        bestInfo = equipmentInfo;
+    }
+    if (soldier != equipment && !aboard)
     {
         Information* soldierInfo = informationManager->getInformation(soldier);   // -0x22C
         candidate = calculateVehicleUrgency(bot, soldierInfo, enemyStrengths, enemyTypes, false,
@@ -489,7 +501,7 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
     }
 
     unsigned int callingHandle = 0xFFFFFFFFu;   // -0x238: the last scanned vehicle's caller state (retail)
-    if (!chooseSoldier && (requests.empty() || !requestValid) && !equipmentInfo->isOfType(ITAir)
+    if (!chooseSoldier && !aboard && (requests.empty() || !requestValid) && !equipmentInfo->isOfType(ITAir)
         && !inArtillery && !bot->getSquadMember()->isCloseToNonOwnedTarget())
     {
         // ---- ELF 0x201AF9: every vehicle around.

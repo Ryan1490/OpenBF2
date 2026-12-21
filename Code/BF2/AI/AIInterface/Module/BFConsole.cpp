@@ -535,6 +535,7 @@ BF2_CONSOLE_PROPERTY_FN(coverSearchRadius, float, getActiveTemplatePlugInIfMatch
 BF2_AI_PLUGIN_FIELD(avoidCollisionLookAhead, float, AITemplateMobile, 3, m_avoidCollisionLookAhead)
 BF2_AI_PLUGIN_FIELD(isTurnable, bool, AITemplateMobile, 3, m_isTurnable)
 BF2_AI_PLUGIN_FIELD(navmesh, std::string, AITemplateMobile, 3, m_navmesh)      // [CHOSEN, not recovered] docs/navmesh.md
+BF2_AI_PLUGIN_FIELD(bailOutHealth, float, AITemplateUnit, 5, m_bailOutHealth)   // [CHOSEN, not recovered] docs/bot-brain.md
 BF2_CONSOLE_METHOD_2_STATIC_ACTIVE(setSoundSphereRadius, consolePlugInSetSoundSphereRadius,
     getActiveTemplatePlugInIfMatch<AITemplateMobile>::get(3) != 0, float, float, kKitTemplateConsoleTag)
 BF2_CONSOLE_METHOD_2_STATIC_ACTIVE(setHearingProbability, consolePlugInSetHearingProbability,

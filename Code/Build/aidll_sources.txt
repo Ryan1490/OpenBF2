@@ -40,6 +40,8 @@ AI/AIDLL/AI/Brain/BrainObserver.cpp
 AI/AIDLL/AI/Brain/BrainSettings.cpp
 AI/AIDLL/AI/Brain/BrainWorld.cpp
 AI/AIDLL/AI/Brain/CrewBrain.cpp
+AI/AIDLL/AI/Brain/WayBlocks.cpp
+AI/AIDLL/AI/Brain/Supplies.cpp
 AI/AIDLL/AI/Brain/DriverBody.cpp
 AI/AIDLL/AI/Brain/MeshNavigator.cpp
 AI/AIDLL/AI/Brain/CoverMap.cpp

@@ -12,6 +12,8 @@
 #include "CrewRules.h"
 #include "Objectives.h"
 #include "SoldierBrain.h"
+#include "Supplies.h"
+#include "TacticRules.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIBot/SquadMember.h"
@@ -19,6 +21,7 @@
 #include "../AIKnowledge/Information.h"
 #include "../AIStrategic/SAI.h"
 #include "../Main/AIMain.h"
+#include "../Main/IBotManager.h"
 
 namespace dice {
 namespace hfe {
@@ -54,6 +57,26 @@ struct Squad
     int active = 0, bounds = 0;
     bool turns = false;                     // the halves take turns
     double pressedUntil = -1000.0;
+    // how its leader goes about the mission
+    int goal = -1;                          // the objective he has thought about
+    Tactic tactic = TacticStraight;
+    bool hasDoor = false, through = false;  // they start from a place; they have started
+    Vec3 door = {0.0f, 0.0f, 0.0f};
+    float doorAngle = 0.0f, doorRest = 0.0f;                        // seen from the objective; metres on from there
+    Vec3 plannedAt = {0.0f, 0.0f, 0.0f};    // where they were when he thought
+    int beyond = -1;                        // the objective he has thought about again, since they would have gone past it
+    double goalAt = -1000.0, doorSince = -1.0, assault = -1000.0;
+    int plannedFor = 0;                     // men
+    std::vector<unsigned int> crew;         // who started
+    Orders orders;                          // on top of the mission
+};
+
+// Where a squad has been beaten back lately: the next one comes from elsewhere.
+struct Repulse
+{
+    int side, objective;
+    float angle;                            // seen from there
+    double until;
 };
 
 // Who is with the squad: the largest group. A man who came back to life far behind goes on his own until he is
@@ -78,6 +101,7 @@ struct Choice
     double missionSince = 0.0;
 };
 
+const float kRunsAtMost = 7.0f;             // metres a second
 const double kNextOrder = 8.0;              // seconds: the strategy mostly has the next order by then
 
 // Where a side waits for those who come out of their base: on the way there from its nearest flag.
@@ -93,6 +117,7 @@ std::map<int, Squad> squads;
 std::map<int, Choice> choices;              // by squadKey: those of the squad who are far off go there too
 std::map<int, Siege> sieges;                // by their base
 std::map<int, Group> groups;
+std::vector<Repulse> repulses;
 std::set<unsigned int> apart;               // bots
 int lastTask = 0;
 double lastTime = 0.0;
@@ -256,7 +281,11 @@ int missionOf(BotMain* bot, Choice& mine, int goal, double time)
     const int side = bot->getSide(), before = mine.mission.kept;
     const Objective* const on = objective(before);
     const bool stands = on && isOpen(*on) && isOurs(*on, side) == mine.missionOurs && !isCommanded(side);
-    if (turnsTo(mine.mission, goal, stands, time, tuning().Squad_settles))
+    // On their way to where they start from, or in the attack: not for every whim.
+    const std::map<int, Squad>::const_iterator squad = squads.find(squadKey(bot));
+    const bool busy = squad != squads.end() && squad->second.hasDoor && squad->second.goal == before
+                      && (!squad->second.through || time - squad->second.assault < 60.0);
+    if (turnsTo(mine.mission, goal, stands, time, tuning().Squad_settles * (busy ? 4.0f : 1.0f)))
     {
         const Objective* const next = objective(goal);
         say(LogSquad, "squad %d: mission: %s%s, after %.0f s on %s", squadKey(bot), !next ? "a place" : isOurs(*next, side) ? "holds "
@@ -449,12 +478,15 @@ void nextBound(Squad& squad, int key, double time, const char* why)
         squad.active, movers, count - movers, plan.length - front, why);
 }
 
+bool supports(const Squad& squad, int rank, double time);
+void shootsFromDoor(Squad& squad, Member& member, double time);
+
 void runBounds(Squad& squad, int key, double time, float coordination)
 {
     const Tuning& t = tuning();
     SquadPlan& plan = squad.plan;
     const int count = static_cast<int>(squad.members.size());
-    const bool turns = plan.pressed && count > 2;
+    const bool turns = plan.pressed && count > 2 && !supports(squad, 1, time);
     if (turns != squad.turns)
     {
         squad.turns = turns;
@@ -465,9 +497,15 @@ void runBounds(Squad& squad, int key, double time, float coordination)
     if (!turns)
     {
         // Each for himself, from cover to cover, with a look around at each.
-        for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it)
+        int rank = 0;
+        for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it, ++rank)
         {
             Member& member = it->second;
+            if (supports(squad, rank, time))
+            {
+                shootsFromDoor(squad, member, time);
+                continue;
+            }
             const bool bound = member.task.kind == TaskBound;
             if (bound && !member.arrived && time < member.task.until)
                 continue;
@@ -509,6 +547,11 @@ void travel(Squad& squad, double time)
     for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it, ++rank)
     {
         Member& member = it->second;
+        if (supports(squad, rank, time))
+        {
+            shootsFromDoor(squad, member, time);
+            continue;
+        }
         const bool going = member.task.kind == TaskTravel && !member.arrived;
         const bool last = flat(member.task.place, plan.objective) < 1.0f;
         if (going && (last || flat(member.at, member.task.place) > 13.0f))
@@ -567,7 +610,8 @@ void spread(Squad& squad, int key, double time, TaskKind kind, float within)
 void updateRoute(Squad& squad, int key, const Member& lead, Information* own, double time)
 {
     SquadPlan& plan = squad.plan;
-    const bool moved = flat(squad.routeTo, plan.objective) > 4.0f;
+    const Vec3& to = squad.hasDoor && !squad.through ? squad.door : plan.objective;
+    const bool moved = flat(squad.routeTo, to) > 4.0f;
     const bool off = (squad.routed || !MeshNavigator::serves()) && !plan.route.empty()
                      && flat(routeAt(plan.route, routeProgress(plan.route, lead.at)), lead.at) > 30.0f;
     if (!plan.route.empty() && !moved && !(off && time - squad.routeTime > 5.0) && time - squad.routeTime < 60.0)
@@ -577,21 +621,26 @@ void updateRoute(Squad& squad, int key, const Member& lead, Information* own, do
         // The straight line until the search is done.
         plan.route.clear();
         plan.route.push_back(lead.at);
-        plan.route.push_back(plan.objective);
+        plan.route.push_back(to);
         squad.routeTime = -1000.0;
         squad.routed = false;
     }
-    squad.routeTo = plan.objective;
+    squad.routeTo = to;
     std::vector<Vec3> way;
     bool failed = false;
     FootNavigator feet(own);
-    if (feet.route(key, lead.at, plan.objective, way, failed))
+    if (feet.route(key, lead.at, to, way, failed))
     {
         plan.route.swap(way);
         squad.routeTime = time;
         squad.routed = true;
         say(LogSquad, "squad %d: route of %.0f m in %d legs", key, routeLength(plan.route),
             static_cast<int>(plan.route.size()) - 1);
+    }
+    else if (failed && squad.hasDoor && !squad.through)
+    {
+        squad.through = true;               // no way to there: straight on, then
+        plan.route.clear();
     }
     else if (failed)
     {
@@ -608,11 +657,194 @@ void updateRoute(Squad& squad, int key, const Member& lead, Information* own, do
     }
 }
 
+// ---- the leader
+
+bool isDefended(BotMain* bot, const Objective& aim, int& seen)
+{
+    std::vector<Contact> known;
+    contactsOf(bot, aim.place, known, 20.0, 60.0f, 4);
+    seen = static_cast<int>(known.size());
+    return seen > 0 || isOurs(aim, 3 - bot->getSide());
+}
+
+// How to take it: once for each mission, and again when they have been beaten back or come from somewhere else.
+void plans(Squad& squad, int key, const Member& lead, Information* own, int goal, double time)
+{
+    const Tuning& t = tuning();
+    SquadPlan& plan = squad.plan;
+    // Set down somewhere else by a vehicle; more of them by now; or nobody was there when he last thought about it.
+    const bool still = goal == squad.goal && squad.tactic == TacticStraight && !squad.through;
+    const float since = static_cast<float>(time - squad.goalAt);
+    float moved = 1e9f;
+    for (std::map<unsigned int, Member>::const_iterator it = squad.members.begin(); it != squad.members.end(); ++it)
+        moved = std::min(moved, flat(it->second.at, squad.plannedAt));
+    const bool beyond = squad.hasDoor && squad.beyond != goal && since > 10.0f
+                        && flat(lead.at, squad.door) > flat(lead.at, plan.objective) + 15.0f;       // once for each mission
+    const bool again = !squad.through && since > 4.0f
+                       && (beyond || (own && own->isOfType(ITSoldier) && moved > 60.0f + kRunsAtMost * since)       // no man runs that far
+                           || (still && plan.length > 90.0f && (plan.members > squad.plannedFor + 1 || time - squad.goalAt > 10.0)));
+    if (goal == squad.goal && !again)
+        return;
+    const Objective* const aim = objective(goal);
+    squad.beyond = beyond ? goal : goal == squad.goal ? squad.beyond : -1;
+    squad.plannedFor = plan.members;
+    squad.goal = goal;
+    squad.goalAt = time;
+    squad.plannedAt = lead.at;
+    squad.tactic = TacticStraight;
+    squad.hasDoor = squad.through = false;
+    squad.doorSince = -1.0;
+    squad.crew.clear();
+    squad.orders.drop(OrderGather);
+    if (!aim || !plan.flag || plan.owned || !(t.Squad_tactics > 0.0f) || !MeshNavigator::serves() || plan.members < 2)
+        return;
+    int seen = 0;
+    TacticFacts facts;
+    facts.members = plan.members;
+    facts.defended = isDefended(lead.bot, *aim, seen);
+    facts.left = plan.length;
+    squad.tactic = tacticFor(facts);
+    if (squad.tactic == TacticStraight)
+    {
+        if (facts.left > 40.0f && !still)
+            say(LogCommander, "squad %d: %s, %.0f m, %d on foot, %s: %s", key, aim->name.c_str(), facts.left, facts.members,
+                facts.defended ? "defended" : "nobody there", tacticName(squad.tactic));
+        return;
+    }
+    // Eight places round it, and the one on the straight way.
+    const Vec3 to = plan.objective;
+    const int side = lead.bot->getSide();
+    const float ring = std::min(t.Squad_door, plan.length * 0.7f);
+    FootNavigator feet(own);
+    float least = 1e6f;
+    bool hidden = false;
+    for (int i = -1; i < 8; ++i)
+    {
+        Vec3 at = i < 0 ? routeAt(plan.route, std::max(0.0f, plan.length - ring)) : towardsAngle(to, 0.7853982f * i, ring);
+        if (i >= 0 && (!feet.settle(lead.at, at) || std::fabs(flat(at, to) - ring) > 20.0f))
+            continue;
+        DoorFacts door;
+        const float angle = std::atan2(at.z - to.z, at.x - to.x);
+        door.straight = plan.length;
+        door.metres = i < 0 ? plan.length : (flat(lead.at, at) + flat(at, to)) * 1.25f;
+        door.seen = clearLine(above(plan.flag ? plan.pole : to, kEyes), above(at, kKneeHead));
+        for (std::size_t j = 0; j < plan.threats.size() && !door.seen; ++j)
+            door.seen = clearLine(eyesOf(plan.threats[j]), above(at, kKneeHead));
+        for (std::size_t j = 0; j < repulses.size(); ++j)
+            if (repulses[j].side == side && repulses[j].objective == goal && time < repulses[j].until)
+                door.repelled = std::min(door.repelled, apartBy(angle, repulses[j].angle));
+        for (std::map<int, Squad>::const_iterator it = squads.begin(); it != squads.end(); ++it)
+            if (it->first != key && it->first / 1000 == side && it->second.goal == goal && it->second.hasDoor && it->second.plan.members)
+                door.others = std::min(door.others, apartBy(angle, it->second.doorAngle));
+        const float cost = doorCost(door);
+        if (cost >= least)
+            continue;
+        least = cost;
+        squad.door = at;
+        squad.doorAngle = angle;
+        squad.doorRest = flat(at, to) * 1.2f;
+        hidden = !door.seen;
+    }
+    if (least >= 1e6f)
+    {
+        squad.tactic = TacticStraight;
+        return;
+    }
+    squad.hasDoor = true;
+    plan.route.clear();
+    say(LogCommander, "squad %d: %s, %.0f m, %d on foot, %s, %d of them seen there: %s, from %.0f/%.0f, %.0f m before it, %s, %.0f s dearer", key,
+        aim->name.c_str(), facts.left, facts.members, isOurs(*aim, 3 - side) ? "theirs" : "nobody's", seen, tacticName(squad.tactic),
+        squad.door.x, squad.door.z, flat(squad.door, to), hidden ? "out of their sight" : "in their sight", least);
+}
+
+// Whether they have what it takes to start, and what came of it.
+void leadsOn(Squad& squad, int key, int side, double time)
+{
+    SquadPlan& plan = squad.plan;
+    if (squad.hasDoor && !squad.through)
+    {
+        StartFacts facts;
+        facts.members = plan.members;
+        for (std::map<unsigned int, Member>::const_iterator it = squad.members.begin(); it != squad.members.end(); ++it)
+            facts.there += flat(it->second.at, squad.door) < 14.0f ? 1 : 0;
+        if (facts.there && squad.doorSince < 0.0)
+        {
+            squad.doorSince = time;
+            squad.orders.push(OrderGather, time, 40.0);
+        }
+        facts.waited = squad.doorSince < 0.0 ? 0.0f : static_cast<float>(time - squad.doorSince);
+        facts.pressed = plan.pressed;
+        facts.armour = armourComing(side, plan.flag ? plan.pole : plan.objective);
+        StartRules rules;
+        rules.longest = tuning().Squad_gather;
+        if (!starts(facts, rules) && time - squad.goalAt < 150.0)
+            return;
+        squad.through = true;
+        squad.assault = time;
+        squad.orders.drop(OrderGather);
+        squad.crew.clear();
+        for (std::map<unsigned int, Member>::const_iterator it = squad.members.begin(); it != squad.members.end(); ++it)
+            squad.crew.push_back(it->first);
+        say(LogCommander, "squad %d: goes, %d of %d are there after %.0f s%s%s", key, facts.there, facts.members, facts.waited,
+            facts.pressed ? ", shot at" : "", facts.armour >= 0.0f ? ", with armour" : "");
+        return;
+    }
+    if (squad.crew.size() < 3 || time - squad.assault > 90.0 || squad.goal < 0)
+        return;
+    int lost = 0;
+    for (std::size_t i = 0; i < squad.crew.size(); ++i)
+    {
+        Bot* const bot = IBotManager::instance->getBotFromId(squad.crew[i]);
+        lost += !bot || bot->isDead() ? 1 : 0;
+    }
+    if (lost * 2 < static_cast<int>(squad.crew.size()) + 1)
+        return;
+    const Repulse one = {side, squad.goal, squad.doorAngle, time + 150.0};
+    repulses.push_back(one);
+    if (repulses.size() > 40)
+        repulses.erase(repulses.begin());
+    const Objective* const aim = objective(squad.goal);
+    say(LogCommander, "squad %d: beaten back from %s after %.0f s, %d of %d lost: from elsewhere next time", key, aim ? aim->name.c_str() : "?",
+        time - squad.assault, lost, static_cast<int>(squad.crew.size()));
+    squad.crew.clear();
+    squad.goal = -1;                        // he thinks again
+}
+
+// One half stays where they started from and shoots, for a while.
+bool supports(const Squad& squad, int rank, double time)
+{
+    return squad.tactic == TacticSupport && squad.through && (rank & 1) && time - squad.assault < tuning().Squad_support
+           && squad.plan.members >= 3;
+}
+
+void shootsFromDoor(Squad& squad, Member& member, double time)
+{
+    if (member.task.kind != TaskCover || flat(member.task.place, squad.door) > 1.0f)
+        give(member, TaskCover, squad.door, 12.0f, squad.plan.objective, time, 30.0);
+    member.moves = false;
+}
+
+// Those who are there wait behind something, the others come.
+void gather(Squad& squad, double time)
+{
+    int rank = 0;
+    for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it, ++rank)
+    {
+        Member& member = it->second;
+        const bool there = flat(member.at, squad.door) < 14.0f;
+        const TaskKind kind = there ? TaskCover : TaskTravel;
+        if (member.task.kind == kind && flat(member.task.place, squad.door) < 6.0f && time < member.task.until && (there || !member.arrived))
+            continue;
+        give(member, kind, there ? squad.door : towardsAngle(squad.door, 1.3f * rank, 3.0f), there ? 10.0f : 3.0f, squad.plan.objective, time, 60.0);
+        member.moves = !there;
+    }
+}
+
 } // namespace
 
 const char* squadModeName(int mode)
 {
-    static const char* const names[kSquadModes] = {"free", "travel", "bounds", "capture", "hold"};
+    static const char* const names[kSquadModes] = {"free", "travel", "bounds", "capture", "hold", "gather"};
     return mode >= 0 && mode < kSquadModes ? names[mode] : "?";
 }
 
@@ -623,6 +855,8 @@ void forgetSquads()
     choices.clear();
     sieges.clear();
     groups.clear();
+    repulses.clear();
+    forgetSupplies();
     apart.clear();
 }
 
@@ -667,7 +901,14 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
     {
         squad.taking = -1;
         squad.secureUntil = time + t.Squad_secure;
+        squad.orders.push(OrderSecure, time, t.Squad_secure);
         say(LogSquad, "squad %d: the flag is ours, secures it for %.0f s", key, t.Squad_secure);
+        if (!squad.crew.empty())
+            say(LogCommander, "squad %d: has %s after %.0f s, %s", key, taken->name.c_str(), time - squad.assault, tacticName(squad.tactic));
+        squad.crew.clear();
+        squad.goal = -1;
+        squad.hasDoor = false;
+        squad.tactic = TacticStraight;
     }
     const bool secures = time < squad.secureUntil;
     if (secures)
@@ -696,7 +937,17 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
     if (plan.hasObjective)
     {
         updateRoute(squad, key, lead, leadInfo ? leadInfo : own, time);
-        plan.length = routeLength(plan.route);
+        plan.length = routeLength(plan.route) + (squad.hasDoor && !squad.through ? squad.doorRest : 0.0f);
+        if (!secures)
+        {
+            plans(squad, key, lead, leadInfo ? leadInfo : own, goal, time);
+            leadsOn(squad, key, bot->getSide(), time);
+            if (plan.route.empty())         // to where they start from now, or on from there
+            {
+                updateRoute(squad, key, lead, leadInfo ? leadInfo : own, time);
+                plan.length = routeLength(plan.route) + (squad.hasDoor && !squad.through ? squad.doorRest : 0.0f);
+            }
+        }
         for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it)
         {
             it->second.along = routeProgress(plan.route, it->second.at);
@@ -733,6 +984,11 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
             mode = SquadCapture;
             why = "in the flag's radius";
         }
+        else if (squad.orders.has(OrderGather) && squad.hasDoor && !squad.through)
+        {
+            mode = SquadGather;
+            why = "waits for the others where they start from";
+        }
         else if (contact || (wasNear && time - squad.contactTime < 3.0))
         {
             mode = SquadBounds;
@@ -768,6 +1024,8 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
         spread(squad, key, time, TaskHold, t.Squad_holdRadius);
     else if (mode == SquadTravel)
         travel(squad, time);
+    else if (mode == SquadGather)
+        gather(squad, time);
     else
         for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it)
             if (it->second.task.kind != TaskNone || it->second.task.id == 0)
@@ -828,6 +1086,9 @@ const Task& taskOf(BotMain* bot)
     const std::map<int, Squad>::const_iterator squad = squads.find(key);
     if (squad == squads.end())
         return none;
+    const SquadPlan& plan = squad->second.plan;
+    if (supplyTask(bot, plan.objective, plan.hasObjective, plan.mode == SquadCapture, board))
+        return board;
     const std::map<unsigned int, Member>::const_iterator member = squad->second.members.find(bot->getBotId());
     return member == squad->second.members.end() ? none : member->second.task;
 }

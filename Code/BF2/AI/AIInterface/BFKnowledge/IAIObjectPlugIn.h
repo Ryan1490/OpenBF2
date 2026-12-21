@@ -266,6 +266,7 @@ public:
     virtual void setMissileLockStatus(int status) = 0;                          // +0x78
     virtual int getMissileLockStatus() const = 0;                               // +0x7C
     virtual const Vec3& getEntryPositionOfNonMobile() const = 0;                // +0x80
+    virtual float getBailOutHealth() const { return -1.0f; }     // [CHOSEN, not recovered] docs/bot-brain.md, appended
 
 protected:
     /* +0x04 */ IAIObject* m_object;

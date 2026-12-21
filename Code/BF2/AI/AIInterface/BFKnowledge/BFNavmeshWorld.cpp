@@ -22,6 +22,7 @@
 #include "../../../Game/IGameLogic.h"
 #include "../../../Game/MapList.h"
 #include "../../../Game/Objects/Base/SimpleObjectTemplate.h"
+#include "../../../Game/Objects/Game/SupplyObject.h"
 #include "../../../Game/Objects/GameLogicComp/IArmorGLComp.h"
 #include "../../../Game/Objects/EngineTemplate.h"
 #include "../../../Game/Objects/IControlPointTemplate.h"
@@ -433,6 +434,8 @@ void BFNavmeshWorld::level(NavmeshLevel& out)
     m_scenery.clear();
     m_others.clear();
     m_vehicles.clear();
+    m_suppliers.clear();
+    m_supplies.clear();
     m_seen = 0;
     m_shapes.clear();
     Shapes known;
@@ -480,6 +483,8 @@ void BFNavmeshWorld::newcomers()
     for (Objects::const_iterator it = objects.upper_bound(m_seen); it != objects.end(); ++it)
     {
         m_seen = it->first;
+        if (it->second->getTemplate() && it->second->getTemplate()->getClassID() == world::CID_SupplyObjectTemplate)
+            m_suppliers.push_back(it->first);
         if (!mayBeSolid(it->second) || std::binary_search(m_scenery.begin(), m_scenery.end(), it->first))
             continue;
         m_others.push_back(it->first);
@@ -522,6 +527,7 @@ const std::vector<NavmeshVehicle>& BFNavmeshWorld::vehicles()
         one.at = *reinterpret_cast<const Vec3*>(&place.m[12]);
         one.speed = node->getLinearIntegrationVelocity();
         one.yaw = node->getRotationalSpeed().y;
+        one.mass = node->getMass();
         world::IArmorGLComp* const armour = armourOf(it->second);
         one.wreck = armour && armour->getStatus() > 0;
         const world::IPlayerControlObject* const seat =
@@ -532,6 +538,43 @@ const std::vector<NavmeshVehicle>& BFNavmeshWorld::vehicles()
     }
     m_vehicles.resize(kept);
     return m_vehicles;
+}
+
+const std::vector<NavmeshSupply>& BFNavmeshWorld::supplies()
+{
+    newcomers();
+    const Objects& objects = world::objectManager->getAllRegisteredObjects();
+    m_supplies.clear();
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < m_suppliers.size(); ++i)
+    {
+        const Objects::const_iterator it = objects.find(m_suppliers[i]);
+        if (it == objects.end() || it->second->getTemplate()->getClassID() != world::CID_SupplyObjectTemplate)
+            continue;
+        m_suppliers[kept++] = m_suppliers[i];
+        world::SupplyObject* const one = static_cast<world::SupplyObject*>(it->second);
+        world::IObject* root = it->second;
+        while (Layout::parent(root))
+            root = Layout::parent(root);
+        const world::IPhysicsNode* const node = static_cast<const world::IPhysicsNode*>(Layout::physicsNode(root));
+        const Vec3 speed = node ? node->getLinearIntegrationVelocity() : Vec3();
+        world::IArmorGLComp* const armour = armourOf(root);
+        if (armour && armour->getStatus() > 0)
+            continue;                           // a wreck gives nothing
+        NavmeshSupply supply;
+        supply.object = it->first;
+        supply.name = root->getTemplate()->getName();
+        supply.at = it->second->getAbsolutePosition();
+        supply.radius = one->getSupplyRadius();
+        supply.speed = std::sqrt(speed.x * speed.x + speed.y * speed.y + speed.z * speed.z);
+        supply.side = one->getSupplyTeam();
+        supply.ammo = one->hasAmmoAbility() && !one->hasEmptyAmmoStorage();
+        supply.heal = one->hasHealAbility() && !one->hasEmptyHealStorage();
+        supply.soldiers = one->getWorkOnSoldiers();
+        m_supplies.push_back(supply);
+    }
+    m_suppliers.resize(kept);
+    return m_supplies;
 }
 
 void BFNavmeshWorld::posed(std::vector<NavmeshShape>& shapes, std::vector<NavmeshSolid>& out)

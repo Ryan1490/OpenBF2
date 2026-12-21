@@ -4,6 +4,7 @@
 // (getBattleStrengths), indexed by the IPIPhysical strength type (vtable +0x44).
 
 // static init: ELF 0x228E60 (__tcf_0 0x228EC0, _GLOBAL__I 0x228EF0): <iostream>'s Init object only.
+#include "../Brain/CrewBrain.h"   // [CHOSEN, not recovered] docs/bot-brain.md
 #include <iostream>
 
 #include "VehicleUrgencyCalculator.h"
@@ -666,9 +667,19 @@ float calculateVehicleUrgency(Bot* bot, Information* vehicle, const float* stren
     if (!vehicle->isOfType(ITSoldier) && vehicle->isPrimary()
         && vehicle->getHandle() == current->getHandle())
         bail = bail * 0.3f;
+    bool his = false;                               // [CHOSEN, not recovered] docs/bot-brain.md: aiTemplatePlugIn.bailOutHealth
+    if (!vehicle->isOfType(ITSoldier))
+    {
+        const float below = brain::bailsOutBelow(bot->getBotId(), vehicle, side);
+        his = below >= 0.0f && current && !current->isOfType(ITSoldier)
+              && current->getPrimaryObject(side) == vehicle->getPrimaryObject(side);
+        if (below >= 0.0f)
+            bail = his ? below : brain::boardsAbove(vehicle, side);
+    }
     if (!(bail <= health) && !vehicle->isOfType(ITSoldier))
         return 0.0f;
-    urgency = urgency * health;
+    if (!his)                                       // above his limit its health does not drive him out
+        urgency = urgency * health;
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     if (vehicle->getSide() == side)
     {

@@ -100,6 +100,14 @@ namespace brain {
     X(Squad, holdTime, 40, 5, 600)          /* seconds at a place before another one is looked for */                \
     X(Squad, settles, 10, 0, 120)           /* seconds another order has to stand before the squad turns round for it */ \
     X(Squad, together, 1, 0, 1)             /* 0: each comes back to life where the original sends him */            \
+    X(Squad, tactics, 1, 0, 1)              /* 0: straight on, each for himself */                                   \
+    X(Squad, door, 55, 20, 150)             /* metres from a defended place where they gather before they go */      \
+    X(Squad, gather, 12, 0, 60)             /* seconds the first ones wait there for the others */                   \
+    X(Squad, support, 25, 0, 120)           /* seconds one half shoots from there while the other goes */            \
+    X(Supply, active, 1, 0, 1)              /* who runs short goes to a crate, a bag or a vehicle that has some */   \
+    X(Supply, ammo, 0.25, 0, 1)             /* below that part of what his gun can have */                           \
+    X(Supply, health, 0.4, 0, 1)            /* or below that health */                                               \
+    X(Supply, range, 90, 0, 400)            /* metres to it at most */                                               \
     X(Squad, secure, 6, 0, 600)             /* seconds at a flag just taken before the next order */                 \
     X(Crew, active, 1, 0, 1)                /* 0: each picks a vehicle and a seat for himself, as in retail */       \
     X(Crew, reach, 60, 0, 200)              /* metres to a vehicle of the squad from which one gets a seat in it */  \
@@ -109,6 +117,7 @@ namespace brain {
     X(Crew, alone, 250, 0, 2000)            /* metres to go from which one takes a car without anybody else */       \
     X(Crew, dismount, 60, 10, 200)          /* metres before a flag to take where they get off */                    \
     X(Crew, room, 12, 0, 40)                /* metres from wall to wall where a vehicle may be left: less is a passage */ \
+    X(Crew, detour, 200, 0, 2000)           /* metres the way round may be longer before it clears what stops a passage up */ \
     X(Crew, danger, 60, 0, 200)             /* metres from the way at which an enemy in sight stops a car */         \
     X(Crew, daring, 150, 0, 2000)           /* metres to go from which it drives past him all the same */            \
     X(Crew, patrol, 60, 10, 900)            /* seconds armour stays at a post while there is nothing to take */      \

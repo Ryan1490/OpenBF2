@@ -509,6 +509,7 @@ void SupplyObject::setSuppliesLanded(bool landed)
 // the template reads - friend access, offsets in the header
 bool SupplyObject::getWorkOnVehicles() { return m_template->workOnVehicles; }
 bool SupplyObject::getWorkOnSoldiers() { return m_template->workOnSoldiers; }
+float SupplyObject::getSupplyRadius() const { return m_template->radius; }      // [CHOSEN, not recovered]
 bool SupplyObject::hasHealAbility()    { return m_template->healSpeed > 0.0f; }
 bool SupplyObject::hasAmmoAbility()    { return m_template->refillAmmoSpeed > 0.0f; }
 

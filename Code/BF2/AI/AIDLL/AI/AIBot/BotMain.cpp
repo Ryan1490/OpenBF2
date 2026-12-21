@@ -52,6 +52,7 @@
 #include "../../../../Core/Debug.h"
 #include "../Brain/BrainObserver.h"   // [CHOSEN, not recovered]
 #include "../Brain/BrainSettings.h"   // [CHOSEN, not recovered]
+#include "../Brain/CrewBrain.h"   // [CHOSEN, not recovered]
 #include "../Brain/SoldierBrain.h"   // [CHOSEN, not recovered]
 #include <cfloat>       // DBL_MAX - the two 'never happened' timestamps
 
@@ -650,6 +651,10 @@ void BotMain::planExecution(const double& slice)
             m_sensingAgent->disallowOverride(false);
         }
     }
+
+    if (!invalid)
+        brain::worksAtBlock(this, m_playerInput);       // [CHOSEN, not recovered] docs/bot-brain.md
+    brain::watchesHealth(this);
 
     // No null guard: the ELF reads the flag word of whatever the handle resolves to.
     Information* const current = informationManager->getInformation(m_currentEquipment);
