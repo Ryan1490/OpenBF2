@@ -548,6 +548,12 @@ const std::vector<NavmeshVehicle>& NavmeshSystem::vehicles()
     return m_vehicles ? *m_vehicles : none;
 }
 
+const std::vector<NavmeshSupply>& NavmeshSystem::supplies()
+{
+    static const std::vector<NavmeshSupply> none;
+    return m_world ? m_world->supplies() : none;
+}
+
 const NavmeshVehicle* NavmeshSystem::vehicle(unsigned int object)
 {
     const std::vector<NavmeshVehicle>& all = vehicles();

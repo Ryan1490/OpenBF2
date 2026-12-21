@@ -29,6 +29,7 @@
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../../Math/Mat4.h"
 #include "../AIUtils/AixHeli.h"   // [CHOSEN, not recovered] AIX helicopters
+#include "../Brain/CrewBrain.h"   // [CHOSEN, not recovered] docs/bot-brain.md
 
 #include <list>
 
@@ -250,6 +251,8 @@ void BBIdle::waitForPickup(Bot* bot, unsigned int equipment, Information* equipm
     // in AixHeli.h (it flies to the soldier); retail said "negative" beyond 50 m or moving.
     if (aixheli::pilotedHelicopter(bot))
         return;
+    if (brain::answersCalls(bot))
+        return;                                     // [CHOSEN, not recovered] docs/bot-brain.md
     const std::list<AIRadioMessageInfo>& messages =
         bot->getCommunicationAgent()->getReceivedMessages(static_cast<AIRadioMessageType>(2));
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();

@@ -998,6 +998,16 @@ void change(BotMain* bot, Mind& mind, const Option& option, int behaviour, const
     mind.behaviour = behaviour;
 }
 
+// Seconds he may get no nearer to a vehicle before he gives it up. The way round a building leads away from it at first, the further
+// the longer: while he walks and it stands there, he is on his way.
+double patienceOf(BotMain* bot, const Mind& mind, Information* vehicle, double time)
+{
+    if (!crewsServe() || time - mind.stillSince >= 3.0)
+        return 6.0;
+    const bool stands = !vehicle->getMobile() || vehicle->getMobile()->getSpeedMagnitude() < 2.0f;
+    return hasSeat(bot) ? 30.0 : stands ? std::min(6.0 + mind.vehicleBest / 3.0, 30.0) : 6.0;
+}
+
 // On his way to a vehicle and no nearer for a while: it stands where he cannot go, or nobody lets him in.
 void followVehicle(BotMain* bot, Information* own, Mind& mind, BotBehaviour* const* behaviours, double time)
 {
@@ -1014,7 +1024,7 @@ void followVehicle(BotMain* bot, Information* own, Mind& mind, BotBehaviour* con
         mind.vehicleBest = away;
         mind.vehicleBestAt = time;
     }
-    else if (vehicle && (time - mind.vehicleBestAt > (hasSeat(bot) && time - mind.stillSince < 3.0 ? 30.0 : 6.0) || isShut(bot->getBotId())))
+    else if (vehicle && (time - mind.vehicleBestAt > patienceOf(bot, mind, vehicle, time) || isShut(bot->getBotId())))
     {
         mind.vehicleNot = handle;
         mind.vehicleNotUntil = time + 30.0;

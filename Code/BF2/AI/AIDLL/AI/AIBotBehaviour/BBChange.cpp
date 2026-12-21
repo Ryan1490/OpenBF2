@@ -130,18 +130,6 @@ private:
     const unsigned int     m_before;
 };
 
-// [CHOSEN, not recovered] helper: the image inlines this check at five sites (radio message types 0
-// and 1): the sender of the list's first message, if that player exists, is human (IAIPlayer slot
-// +0x88 false), alive (+0x24) and not man-down (+0x2C).
-IAIPlayer* liveHumanSender(const std::list<AIRadioMessageInfo>& messages)
-{
-    IAIPlayer* player = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)
-                            ->getPlayerFromId(messages.front().m_senderPlayerId);
-    if (!player || player->getIsAIPlayer() || !player->getIsAlive() || player->isManDown())
-        return 0;
-    return player;
-}
-
 // [CHOSEN, not recovered] Null-safe forms of the caller's `getCurrentVehicle()->getPrimaryObject()
 // ->getInformation(side)` and `getCurrentVehicle()->getInformation(side)` chains, which retail reads
 // unchecked. A missing vehicle or primary object answers 0xFFFFFFFF (no handle), which never
@@ -164,6 +152,18 @@ unsigned int callerVehicleHandle(IAIPlayer* caller, int side)
 }
 
 } // namespace
+
+// [CHOSEN, not recovered] helper: the image inlines this check at five sites (radio message types 0
+// and 1): the sender of the list's first message, if that player exists, is human (IAIPlayer slot
+// +0x88 false), alive (+0x24) and not man-down (+0x2C).
+IAIPlayer* liveHumanSender(const std::list<AIRadioMessageInfo>& messages)
+{
+    IAIPlayer* player = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)
+                            ->getPlayerFromId(messages.front().m_senderPlayerId);
+    if (!player || player->getIsAIPlayer() || !player->getIsAlive() || player->isManDown())
+        return 0;
+    return player;
+}
 
 // ELF 0x200000 (C2) / 0x200240 (C1). The base gets getMaxNBots (IAISettings slot 0); +0x24/+0x30 empty
 // vectors, +0x3C/+0x40 = 0; then index, queue, pattern; +0x08 = checkPointer(new unsigned int[getMaxNBots])
@@ -268,7 +268,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
     // A human who calls "bail out" is heard first.
     const std::list<AIRadioMessageInfo>& bailOut = comm->getReceivedMessages(static_cast<AIRadioMessageType>(0));
     unsigned int told = 0xFFFFFFFFu;
-    const brain::SeatWord word = !bailOut.empty() && liveHumanSender(bailOut) ? brain::SeatOriginal : brain::seatFor(bot, told);
+    brain::SeatWord word = !bailOut.empty() && liveHumanSender(bailOut) ? brain::SeatOriginal : brain::seatFor(bot, told);
+    if (word == brain::SeatOriginal && brain::bailsOut(bot))
+        word = brain::SeatLeave;                    // aiTemplatePlugIn.bailOutHealth decides alone, whatever the modifiers
     if (word == brain::SeatKeep)
     {
         m_targetChanged[botId] = pattern->isInitiated(bot);
@@ -288,10 +290,13 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             && !wanted->isOfType(ITSoldier))
             entry = wanted->getUnit()->getEntryPositionOfNonMobile();       // as below
         m_targetChanged[botId] = targets[botId] != handle;
+        Information* const left = word == brain::SeatLeave ? informationManager->getInformation(bot->getCurrentEquipment()) : 0;
+        if (left && m_targetChanged[botId] && left->getPhysical() && !(left->getPhysical()->getHealth() > brain::boardsAbove(left, side)))
+            comm->sendImmediately(static_cast<AIRadioMessageType>(0), static_cast<AIRadioChannelType>(7), 10, 0);      // as below
         targets[botId] = handle;
         static_cast<BBPChange*>(m_pattern)->init(handle, entry, !onFoot && word == brain::SeatTake, false, bot);
-        // A constant: under the mod's modifiers (Change 0.01) a bot stays in his seat, whatever he is told.
-        m_urgency[botId] = onFoot ? 4.0f : 40.0f;
+        // Constants: under the mod's modifiers (Change 0.01) a bot stays in his seat, whatever he is told.
+        m_urgency[botId] = onFoot ? 4.0f : left && brain::bailsOut(bot) ? 4000.0f : 40.0f;
         return m_urgency[botId];
     }
 
@@ -354,6 +359,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
         {
             // ELF 0x200CC0
             Information* target = informationManager->getInformation(targets[botId]);
+            // [CHOSEN, not recovered] docs/bot-brain.md: chosen before he got in; whoever is called back goes.
+            if (onFoot && target && comm->getReceivedMessages(static_cast<AIRadioMessageType>(1)).empty() && brain::leftJustNow(bot, target))
+                target = 0;
             if (onFoot && target)
             {
                 if (target->getUnit() && !target->getUnit()->isOccupied() && pattern->isInitiated(bot))
@@ -680,7 +688,7 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                     continue;
                 }
                 if (vehicle->getPhysical() && !(vehicle->getPhysical()->getHealth()
-                                                > IBotManager::instance->getVehicleBailValue() + 0.1f))
+                                                > brain::boardsAbove(vehicle, side)))
                 {
                     boatRefusal = "about to explode";   // the bot would leave it at once
                     continue;
@@ -1047,7 +1055,9 @@ bool BBChange::isUpsideDown(Information* vehicle, IAITerrain*, float) const
 // [CHOSEN, not recovered] docs/retail-fixes.md: Bots keep out of the water.
 bool BBChange::staysAboard(Information* primary, unsigned int botId) const
 {
-    if (!primary || primary->isOfType(ITAir) || primary->isOfType(ITSoldier) || !primary->getMobile())
+    if (primary && primary->isOfType(ITAir))        // docs/bot-brain.md: not onto a roof or into a yard without a way out
+        return brain::keepsAboard(IBotManager::instance->getBotFromId(botId), primary);
+    if (!primary || primary->isOfType(ITSoldier) || !primary->getMobile())
         return false;
     IPIPhysical* const physical = primary->getPhysical();
     if (!physical || !physical->isInWater() || isUpsideDown(primary, 0, 0.0f))
@@ -1058,8 +1068,9 @@ bool BBChange::staysAboard(Information* primary, unsigned int botId) const
         return false;
     const IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
     const Vec3& at = primary->getPosition();
+    const float below = brain::bailsOutBelow(botId, primary, primary->getSide());
     return water::stayAboard(terrain->getWaterLevel(at.x, at.z), terrain->getHeight(at.x, at.z), at.y,
-                             physical->getHealth(), IBotManager::instance->getVehicleBailValue() + 0.1f);
+                             physical->getHealth(), below >= 0.0f ? below : IBotManager::instance->getVehicleBailValue() + 0.1f);
 }
 
 // [CHOSEN, not recovered] docs/retail-fixes.md: Bots keep out of the water. Not back to a vehicle that
@@ -1068,7 +1079,7 @@ bool BBChange::worthSwimmingTo(Information* vehicle, unsigned int botId) const
 {
     IPIPhysical* const physical = vehicle->getPhysical();
     if (!physical || isUpsideDown(vehicle, 0, 0.0f)
-        || !(physical->getHealth() > IBotManager::instance->getVehicleBailValue() + 0.1f))
+        || !(physical->getHealth() > brain::boardsAbove(vehicle, vehicle->getSide())))
         return false;
     const IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
     const Vec3& at = vehicle->getPosition();

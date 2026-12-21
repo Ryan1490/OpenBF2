@@ -18,10 +18,14 @@ namespace ai {
 struct AIRadioMessageInfo;
 class Bot;
 class CommunicationAgent;
+class IAIPlayer;
 class IAITerrain;
 class Information;
 class PlanGenerator;
 class UrgeCurve;
+
+// [CHOSEN, not recovered] who sent the first of these messages, if that is a human who lives; the list is not empty.
+IAIPlayer* liveHumanSender(const std::list<AIRadioMessageInfo>& messages);
 
 // ELF: vtable 0x4BA860 (13 words), operator new 0x44, package F-infantry.
 class BBChange : public BotBehaviour

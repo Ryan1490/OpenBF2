@@ -179,6 +179,13 @@ bool IPIUnit::isOccupied()
     return m_information->getAIObject()->getUnit()->isOccupied();
 }
 
+// [CHOSEN, not recovered] docs/bot-brain.md
+float IPIUnit::getBailOutHealth() const
+{
+    IAIObject* const object = m_information->getAIObject();
+    return object && object->getUnit() ? object->getUnit()->getBailOutHealth() : -1.0f;
+}
+
 bool IPIUnit::useNoPathfindingToGetToObject() const
 {
     return m_information->getAIObject()->getUnit()->useNoPathfindingToGetToObject();

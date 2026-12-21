@@ -72,6 +72,7 @@ namespace obf2diag { bool wantsBehaviour() noexcept; void observeBehaviour(int p
 #include "../AIBotActionPlan/BAPStatement.h"
 #include "../Brain/BrainObserver.h"   // [CHOSEN, not recovered]
 #include "../Brain/BrainSettings.h"   // [CHOSEN, not recovered]
+#include "../Brain/CrewBrain.h"   // [CHOSEN, not recovered]
 #include "../Brain/SoldierBrain.h"   // [CHOSEN, not recovered]
 #include <map>      // [CHOSEN] AIX diagnostics
 #include <string>
@@ -678,6 +679,9 @@ void BotMain::planExecution(const double& slice)
     if (m_isAutoController && m_autoControllerTemplate)
         updateAutoControllerControls();
 
+    if (!invalid)
+        brain::worksAtBlock(this, m_playerInput);       // [CHOSEN, not recovered] docs/bot-brain.md
+    brain::watchesHealth(this);
     // [CHOSEN, not recovered] AIX: afterburner and gun-with-bombs for jet pilots (AixAttackRun.h).
     {
         Information* const jet = informationManager->getInformation(m_currentEquipment);

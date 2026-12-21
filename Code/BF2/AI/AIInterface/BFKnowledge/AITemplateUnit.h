@@ -45,6 +45,9 @@ public:
     /* +0x18 */ float m_cullDistance;
     /* +0x1C */ float m_cullDistanceSquared;
     /* +0x20 */ io::PlayerInputMap m_selectKey;
+    // [CHOSEN, not recovered] docs/bot-brain.md, appended: aiTemplatePlugIn.bailOutHealth, the share of the vehicle's health below
+    // which a bot gets out; 0 never, below 0 the original rule.
+    float m_bailOutHealth = -1.0f;
 };
 
 } // namespace ai

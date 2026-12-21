@@ -277,6 +277,8 @@ int AIObjectUnit::getEquipmentType() const
     return m_template->m_equipmentType;
 }
 
+float AIObjectUnit::getBailOutHealth() const { return m_template->m_bailOutHealth; }     // [CHOSEN, not recovered]
+
 bool AIObjectUnit::useNoPathfindingToGetToObject() const
 {
     return m_template->m_useNoPathfindingToGetToObject;

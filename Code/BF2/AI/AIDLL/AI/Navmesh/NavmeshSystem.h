@@ -47,6 +47,7 @@ public:
     // Every vehicle there is, as it is in this frame; one of them by its object's number, 0 without it.
     const std::vector<NavmeshVehicle>& vehicles();
     const NavmeshVehicle* vehicle(unsigned int object);
+    const std::vector<NavmeshSupply>& supplies();
     // Whose mesh it goes by, after its width: -1 for what neither rolls nor sails.
     int bodyOf(const NavmeshVehicle& vehicle) const;
     // Somebody gets onto that ladder (-1: it was not meant), or cannot. One that nobody gets onto leaves the ways.

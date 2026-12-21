@@ -21,13 +21,14 @@ enum RidePhase
     RideRoll,
     RideUnload,                             // it stands, whoever gets off here gets off
     RidePost,                               // armour that stays where it stands
+    RideClear,                              // it gets something out of its way
     RideOver,
     kRidePhases
 };
 
 inline const char* ridePhaseName(int phase)
 {
-    static const char* const names[kRidePhases] = {"gather", "load", "roll", "unload", "post", "over"};
+    static const char* const names[kRidePhases] = {"gather", "load", "roll", "unload", "post", "clear", "over"};
     return phase >= 0 && phase < kRidePhases ? names[phase] : "?";
 }
 
@@ -48,6 +49,9 @@ struct RideFacts
     bool guard = false;                     // one stays at the gun of a car while the others take the flag
     bool idle = false;                      // and there is nobody left whom he covers
     bool onward = false;                    // it has somewhere else to be by now
+    bool clears = false;                    // it goes to what stops the way up, or is at it
+    bool lifts = false;                     // it goes to a human who has asked to be picked up
+    bool told = false;                      // a human tells it to go
 };
 
 struct RideRules
@@ -108,6 +112,11 @@ inline bool advance(const RideFacts& in, const RideRules& rules, RideMind& mind)
             mind.came = in.time;
         if (!in.pressed)
             mind.calm = in.time;
+        if (in.told)
+        {
+            enterPhase(mind, RideRoll, in.time, "told to go");
+            return true;
+        }
         if (!in.awaited && in.hopes && !in.pressed && lasts < rules.lonely)
             return false;
         if (!in.awaited)
@@ -126,7 +135,12 @@ inline bool advance(const RideFacts& in, const RideRules& rules, RideMind& mind)
     case RideRoll:
         if (!in.hasStop || !in.there)
             return false;
-        enterPhase(mind, RideUnload, in.time, "it is there");
+        enterPhase(mind, in.clears ? RideClear : in.lifts ? RideLoad : RideUnload, in.time, in.lifts ? "somebody wants a lift" : "it is there");
+        return true;
+    case RideClear:
+        if (in.clears)
+            return false;
+        enterPhase(mind, RideLoad, in.time, "goes on");
         return true;
     case RideUnload:
         if (in.leaving && lasts < rules.longest)
@@ -153,6 +167,75 @@ inline bool advance(const RideFacts& in, const RideRules& rules, RideMind& mind)
     default:
         return false;
     }
+}
+
+// ---- when it has taken too much
+
+// The share of a vehicle's health below which he gets out (a rule of the workshop, 21 December 2026): the line of his seat in the
+// mod's files, else that of the driver's, 0 for never; without either the original's, for the one at the wheel and for the others.
+// `nerve`: a little earlier or later than the next man, so that they do not all jump at once.
+inline float getsOutBelow(float seat, float wheel, bool atWheel, float original, float nerve)
+{
+    const float line = seat >= 0.0f ? seat : wheel;
+    if (line < 0.0f)
+        return atWheel ? original * 0.3f : original;
+    return line > 0.0f ? std::max(0.01f, std::min(line, 0.9f) + nerve) : 0.0f;
+}
+
+const float kNerves = 0.04f;                // the most that comes to
+
+// And above which he takes that seat, or he would be out again at once.
+inline float getsInAbove(float seat, float wheel, float original)
+{
+    return std::max(original + 0.1f, std::min(seat >= 0.0f ? seat : wheel, 0.9f) + kNerves + 0.05f);
+}
+
+// ---- what stands in its way
+
+// How it gets something out of a passage (a rule of the workshop, 21 December 2026): a man gets in and moves what is whole and
+// empty; a lighter wreck is pushed, until that has been in vain for some seconds; any other is shot to pieces, not with friends in
+// reach of the blast; without a cannon it leaves the place to one who has it.
+enum ClearWay
+{
+    ClearNone,
+    ClearMoves,
+    ClearPushes,
+    ClearShoots,
+    ClearWaits,                             // to shoot
+    ClearYields
+};
+
+inline const char* clearWayName(int way)
+{
+    static const char* const names[] = {"nothing", "somebody moves it", "pushes it", "shoots it", "waits to shoot it", "leaves it to a cannon"};
+    return way >= 0 && way <= ClearYields ? names[way] : "?";
+}
+
+struct ClearFacts
+{
+    bool wreck = true;                      // else it is whole, and nobody sits in it
+    bool ours = true;                       // and one of ours may get in
+    float mass = 0.0f, own = 0.0f;          // kilograms: what stands there, and what wants through
+    bool cannon = false;                    // its gun breaks a wreck
+    bool friends = false;                   // somebody of its side is in reach of the blast
+    float vain = 0.0f;                      // seconds it has pushed, and it has not moved
+};
+
+inline ClearWay clearsBy(const ClearFacts& in, float patience = 4.0f)
+{
+    if (!in.wreck && in.ours)
+        return ClearMoves;
+    if (in.mass < in.own && in.vain < patience)
+        return ClearPushes;
+    if (!in.cannon || !in.wreck)            // nothing that is whole is shot at: it may be a human's
+        return ClearYields;
+    return in.friends ? ClearWaits : ClearShoots;
+}
+
+// Metres the way through it saves, a metre on foot being worth `walks` on wheels. `rest`: of the way there is, < 0 for none.
+inline float savesBy(float rest, float onFoot, float through, float onFootThen, float walks = 2.5f)
+{
+    return (rest < 0.0f ? 1000.0f : rest) + onFoot * walks - through - onFootThen * walks;
 }
 
 // ---- what it goes for
@@ -220,7 +303,12 @@ struct SeatOffer
 {
     bool wheel = false;
     float gun = 0.0f;                       // what its weapons are worth, 0 = a seat
+    float arc = 0.0f;                       // radians they turn through, 0 = all round
 };
+
+// Who stays in armour that covers the others: at the wheel or in a turret. A firing port looks out on one side only, and a man on
+// foot takes a flag.
+inline bool keepsSeat(const SeatOffer& offer) { return offer.wheel || (offer.gun > 0.0f && !(offer.arc > 0.0f && offer.arc < 2.0f)); }
 
 // The order in which seats are filled: the wheel, the guns, the rest. Ranks of `seats`.
 inline std::vector<int> seatOrder(const std::vector<SeatOffer>& seats)

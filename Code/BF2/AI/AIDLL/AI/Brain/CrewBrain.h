@@ -21,6 +21,9 @@ class Bot;
 class BotMain;
 class Information;
 
+} // namespace ai
+namespace io { class PlayerInput; }
+namespace ai {
 namespace brain {
 
 bool crewsServe();                          // the layer is on
@@ -42,6 +45,10 @@ bool refusesVehicle(Bot* bot, Information* vehicle);
 // He has set out for something else than a ride, a gun, a boat, an aircraft: he does not change his mind every second.
 void setsOutFor(BotMain* bot, unsigned int handle, double until);
 void hasLeft(Bot* bot, unsigned int primary);       // as BF2CE's re-enter delay (their commit 3d6396a95) does it
+// He got out of it less than twenty seconds ago: it is nothing to go back to.
+bool leftJustNow(Bot* bot, Information* vehicle);
+// In a helicopter in the air, whoever flies it and his passengers: what lies below leads to no flag, he does not jump yet.
+bool keepsAboard(Bot* bot, Information* aircraft);
 
 // ---- asked by BotSpawner
 
@@ -52,10 +59,19 @@ int spawnsAt(BotMain* bot);
 
 bool wheelsTo(Bot* bot, Vec3& to, float& near);     // where he drives; false = he has no ride, or not the wheel
 bool holdsWheels(Bot* bot);                 // he stands, whatever the way
+void worksAtBlock(BotMain* bot, io::PlayerInput* input);    // after his plan: against what stops the way up
 
 // ---- asked by the squad and the soldier
 
 bool hasSeat(Bot* bot);                     // promised or taken
+bool answersCalls(Bot* bot);                // for a lift: his squad does, not the original
+// aiTemplatePlugIn.bailOutHealth, whichever brain he has: the share of health below which he gets out of that seat, < 0 when the
+// mod's files say nothing about it; whether that is so now; and the share above which one gets into a vehicle.
+float bailsOutBelow(unsigned int bot, Information* seat, int side);
+bool bailsOut(Bot* bot);
+void watchesHealth(Bot* bot);               // says so when he does not get out all the same
+float boardsAbove(Information* seat, int side);
+float armourComing(int side, const Vec3& place);    // seconds until armour of that side covers it, < 0: none is on its way
 bool seatTask(BotMain* bot, Task& task);    // for one on foot who has a seat
 void missesSeat(BotMain* bot, const char* why);     // he does not get to it
 

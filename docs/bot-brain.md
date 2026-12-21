@@ -85,7 +85,8 @@ are picked as shipped, and so is everything with a human aboard or for a squad t
   promised by name, guns first, to his squad and to whoever goes the same way (`refusal` says why not, and the same words are in `Squad.log`). Each has to get there in
   time by the way he really walks: the straight line leads through walls.
 - **Stages** (`advance` in `CrewRules.h`, tested): *gather* until the driver is in, *load* while somebody with a seat is under way, *roll*, *unload*, and *post* for what
-  has a gun at the wheel: it lets its passengers off, goes on to cover the place, and makes the round of our flags when there is nothing to take.
+  has a gun at the wheel: it lets its passengers off, whoever sits at a firing port too, a gun that turns through less than 115 degrees (`keepsSeat`), goes on to cover the place, and makes the round of our flags when there is
+  nothing to take.
 - **Where it stops** is settled before it starts (`stopAlong`, `parks`): `Crew.dismount` metres before a flag to take, beside the way, where it is `Crew.room` metres wide from
   wall to wall there and seven metres before and after; else wherever a tank still gets past. The goal is the nearest place the vehicle's mesh reaches: a flag may be on
   a wall. An enemy in sight near the way stops what has no armour in front of him.
@@ -97,6 +98,23 @@ are picked as shipped, and so is everything with a human aboard or for a squad t
   bot in his seat whatever he is told. `refusesVehicle` keeps those on foot from picking a vehicle by themselves, and from the one they left less than 20 s ago (the idea is
   BF2CE's, commit 3d6396a95 of their repository). `setsOutFor` keeps a bot to the gun, the boat or the aircraft he has set out for: shipped, he changes his mind at each look.
 - **Driving** is not decided here. `SquadMember::update` takes the driver's waypoint from `wheelsTo`, and `BotNavigation::drives` stands still while `holdsWheels` says so.
+- **What stops a passage up** (`WayBlocks.cpp`): a wreck or an empty vehicle that stands still is looked at once. It stops the way up for a body of the mesh when the ground
+  beside it falls into parts and no short way leads from one to the other. A ride on its way there takes another way, inside the combat area as all of the mesh; it
+  gets that thing out of the way only when there is none, or one longer by more than `Crew.detour` metres (`clearsBy`, the rule of the workshop): somebody gets in and drives off what is whole and empty; a lighter wreck is pushed, and shot at once four seconds of pushing have moved nothing;
+  a heavier one is shot, not with a friend on foot within 14 m; without a cannon the ride goes round, or on foot. In practice a wreck burns until it is gone, ten to
+  fourteen seconds later as a rule; those of tanks last (`armor.hpLostWhileCriticalDamage 0`).
+- **What it has taken**: below `aiTemplatePlugIn.bailOutHealth` of the vehicle's health he gets out, whichever brain he has. It is a line of the `Unit` plug-in in the mod's
+  `Objects.ai`, 0 to 1, 0 for never. The driver's holds for every seat, one of another seat for that one only, a little earlier or later from man to man. The behaviour
+  modifiers (`Change 0.01`) do not touch it. Without it the original's 9 % at the wheel and 30 % elsewhere stand. Nobody takes a seat of a vehicle that has less than
+  40 % left, or less than that line and nine points more. Above his limit its health makes no difference. Each time somebody gets out for it the log has a
+  line with its health and his limit; a type without a `setVehicleBehaviour` line for `Change` keeps everybody in, as ever, and `BotBrain.log` says so. Aircraft ignore it for now.
+- **What a human says**: of the drivers a human on foot looks towards when he asks for a lift, the nearest one within 70 m who has a free seat says "roger", goes to him and
+  waits; when none has, the nearest says "negative". "Go go go" sends off whoever waits within 40 m.
+- **In the air**: nobody jumps out of a helicopter while what lies below leads to no flag, a roof or a yard without a way out (`keepsAboard`), unless a human says "bail out".
+  Over a roof with a way off it he waits ten seconds at most; where nothing leads away, the one who flies it gives up after thirty. Whoever has jumped does not get back in
+  for twenty seconds, unless he is called, and nobody boards an unarmed helicopter so near a flag to take that its pilot would get straight out again (`refusesVehicle`).
+- **On his way to a vehicle** he gives up after six seconds without getting nearer; as long as he walks and it stands there, a second more for each three metres, thirty at
+  most: the way round a building leads away from it at first (`patienceOf`).
 - **Coming back to life**: `BotSpawner` asks `spawnsAt` for the group of spawn points where he is of use the soonest with his squad (`spawnCost`): near those of it who are on
   foot or come to life there too, near a free vehicle when the goal is far, away from an enemy. `Squad.together 0` leaves the choice to the original.
 - **Missions**: the strategy sends a squad to another flag every few seconds at times. `missionOf` in `SquadBrain.cpp` keeps the one it is on until that is done, lost, or
@@ -206,6 +224,23 @@ threat, not just after he saw an enemy; on his way it takes more to turn him bac
 On his way to one and not a metre nearer for 6 s: it stands where he cannot go, or nobody lets him in. He leaves it
 alone for 30 s.
 
+### Who leads
+
+`TacticRules.h` has the rules, `plans` and `leadsOn` in `SquadBrain.cpp` use them. A squad that is told to take a place thinks about it once: nobody there, straight on. It is
+theirs, or some of them have been seen there: they gather first, `Squad.door` metres before it, and go when most of them are there, or `Squad.gather` seconds after the first
+one; for a tank that is on its way they wait up to twenty. Four and more: one half shoots from there for `Squad.support` seconds while the other goes.
+
+Where they start from is the cheapest of nine places round it, in seconds: the way there, ten more when it can be seen from the place or by an enemy who is known, eight more
+where another squad of ours starts from, twenty-five more where one was beaten back in the last 150 s. Half of them dead within 90 s is being beaten back: the leader thinks
+again. `Commander.log` has each of these decisions and what came of it.
+
+While they gather or attack, another order has to stand four times as long as `Squad.settles` before they turn to it.
+
+What is on top of the mission (`Orders`): securing a flag that was just taken, gathering. Each ends by itself, and the mission goes on.
+
+Who has less than `Supply.ammo` of the rounds his gun can have, or less than `Supply.health` of his health, goes to a crate, a bag or a vehicle that has some (`Supplies.cpp`), further
+the worse off he is, never in a fight nor while his squad takes a flag.
+
 ### Squads without an order
 
 The shipped strategy orders an attack only on an area next to one the side holds. A side whose only base has no
@@ -262,7 +297,7 @@ level works without the brain too).
 | `Squad.log` | tactics of each squad, bounds, flags secured, flags chosen without an order |
 | `BotStats.log` | `Observer.active 1`, or the environment variable `BF2_BOT_STATS`: per team, pace, time in sight, postures, stretches in the open, time before a tank, who stands still and why, where they turn back, who pushes and does not move (swimmers too), shots by kind of weapon, what keeps them from shooting, what orders their squads have, what the brain costs |
 | `Vehicle.log` | every other second, each driver: his vehicle, its speed, the stage of his ride, who is aboard, the order, where it stops, the state of the road |
-| `Commander.log` | declared skills; nothing runs them yet |
+| `Commander.log` | how each squad takes a defended place: from where, with how many, in what time, and where it was beaten back |
 
 `Log.every 0` keeps only tasks and refusals; `Log.follow <bot>` writes every decision of one bot.
 

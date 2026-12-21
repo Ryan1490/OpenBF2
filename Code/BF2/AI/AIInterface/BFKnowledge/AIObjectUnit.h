@@ -52,6 +52,7 @@ public:
     virtual void setMissileLockStatus(int status);              // +0x78
     virtual int getMissileLockStatus() const;                   // +0x7C
     virtual const Vec3& getEntryPositionOfNonMobile() const;    // +0x80
+    virtual float getBailOutHealth() const;                     // [CHOSEN, not recovered] appended
 
 private:
     // AITemplateUnit::initFromObject writes a secondary's position key through +0x08 directly
