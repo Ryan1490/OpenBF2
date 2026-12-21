@@ -35,6 +35,9 @@
 #include "VisualTransitions.h"
 #if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
 #include "LocomotionGraph.h"
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+#include "GroundPose.h"
+#endif
 #endif
 #include <chrono>
 #include <cstdio>
@@ -669,6 +672,9 @@ struct VisualPalette
     locomotion::Cadence cadence;
     unsigned frames, updates, blends, sameLeg;
     Mat4 lastLeg;
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+    Mat4 grounded[13];
+#endif
 #endif
     const Mat4* source;
 };
@@ -1311,6 +1317,29 @@ void SkinnedMesh::updateBonePalettes()
                 reported[mode] = true;
             }
         }
+#if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_GROUND_IK) && BF2_GROUND_IK
+        // [CHOSEN, not recovered] #12. Never feed display IK into native
+        // matrices or into the next locomotion transition.
+        using Contacts = bool (*)(const void*, ground::Contact*);
+        static const auto contacts = reinterpret_cast<Contacts>(
+            GetProcAddress(GetModuleHandleW(nullptr), "BF2_FootContactsV1"));
+        ground::Contact feet[2]{};
+        if (!mode && state.graph.ready && state.graph.gait == locomotion::Idle &&
+            contacts && contacts(m_boneTransforms,feet)) {
+            for (int i=0;i<13;++i) state.grounded[i] = m_boneTransforms[i];
+            const bool left = ground::solve(state.grounded,1,feet[0]);
+            const bool right = ground::solve(state.grounded,6,feet[1]);
+            if (left || right) lower = state.grounded;
+            static thread_local unsigned seenGround = 0;
+            const unsigned bit = 1u << (unsigned(left)+2*unsigned(right));
+            if (!(seenGround & bit)) {
+                seenGround |= bit;
+                std::fprintf(stderr,"BF2_GROUND left=%d right=%d heights=%.3f/%.3f normals=%.2f/%.2f\n",
+                    int(left),int(right),feet[0].height,feet[1].height,feet[0].y,feet[1].y);
+                std::fflush(stderr);
+            }
+        }
+#endif
     }
     else state.history.ready = false;
 #endif

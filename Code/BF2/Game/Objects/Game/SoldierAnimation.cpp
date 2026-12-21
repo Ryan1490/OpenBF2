@@ -54,6 +54,9 @@
 
 #if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
 #include "../../../Geom/LocomotionGraph.h"
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+#include "../../../Geom/GroundPose.h"
+#endif
 #include "../../../Scene/Object/PlayerManager.h"
 #include <chrono>
 #include <cstdint>
@@ -63,6 +66,15 @@ namespace {
 using GraphClock = std::chrono::steady_clock;
 struct Sample { const void* key; unsigned value, serial; GraphClock::time_point stamp; };
 thread_local Sample samples[512][4]{};
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#12. Single local human.
+struct FloorSample {
+    const void* key;
+    dice::hfe::ground::Contact contact[2];
+    GraphClock::time_point stamp;
+};
+thread_local FloorSample floorSample{};
+#endif
 Sample* bucket(const void* key)
 {
     auto k = reinterpret_cast<std::uintptr_t>(key) >> 4;
@@ -79,6 +91,16 @@ void publishGraph(const void* key, unsigned value)
     *slot = {key, value, slot->key == key ? slot->serial+1 : 1, GraphClock::now()};
 }
 }
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+extern "C" __declspec(dllexport) bool BF2_FootContactsV1(const void* key, dice::hfe::ground::Contact* out)
+{
+    if (!key || key != floorSample.key ||
+        GraphClock::now()-floorSample.stamp > std::chrono::milliseconds(100)) return false;
+    out[0] = floorSample.contact[0];
+    out[1] = floorSample.contact[1];
+    return true;
+}
+#endif
 extern "C" __declspec(dllexport) std::uint64_t BF2_AnimGraphStateV2(const void* key)
 {
     Sample* first = bucket(key);
@@ -93,6 +115,9 @@ namespace dice {
 namespace hfe {
 extern ClassManager* classManager;
 namespace world {
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_GROUND_IK) && BF2_GROUND_IK
+extern IBase* heightmapCluster;
+#endif
 
 // ELF 0x081B7340: default bone 6 and no secondary bone; only these indices remap.
 void getRagDollBoneIndex(int bone, int& primary, int& secondary)
@@ -705,6 +730,41 @@ void Soldier::updateAnimationSystems(float dt)
                 value |= locomotion::local;
         }
         publishGraph(m_collisionSkeleton->m_transforms, value);
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+        // [CHOSEN, not recovered] #12. Probe only on the simulation thread,
+        // before pose jobs. Last completed world pose provides X/Z only.
+        const auto* bones = m_collisionSkeleton->m_transforms;
+        if (floorSample.key == bones) floorSample.key = nullptr;
+        if ((value & locomotion::local) && m_pose < 2 && !m_byte27D &&
+            horizontalSpeed < .12f && std::fabs(verticalSpeed) < .20f &&
+            objectManager && heightmapCluster && m_collisionSkeleton->m_boneCount == 80 &&
+            m_collisionSkeleton->m_bones && (BF2_AnimGraphStateV2(bones)>>32) > 2) {
+            bool compatible = true;
+            for (int i=1;i<=10;++i)
+                compatible &= m_collisionSkeleton->m_bones[i].m_parentIndex == (i==6 ? 0 : i-1);
+            if (compatible) {
+                const auto base = ground::pos(getAbsoluteTransformation());
+                FloorSample probe{};
+                JumpTestPredicator filter;
+                for (int i=0;i<2;++i) {
+                    const auto foot = ground::pos(bones[4+5*i]);
+                    const auto delta = ground::sub(foot,base);
+                    if (!(ground::dot(delta,delta) < 1.f)) continue;
+                    const Vec3 from = {foot.x,base.y+.30f,foot.z};
+                    const Vec3 ray = {0,-.60f,0};
+                    IObject* hit = nullptr;
+                    Vec3 point{}, normal{};
+                    int part = 0;
+                    if (objectManager->intersectLine(hit,point,normal,part,from,ray,&filter,
+                                                     false,false,true,false,0))
+                        probe.contact[i] = {point.y-base.y,normal.x,normal.y,normal.z};
+                }
+                probe.key = bones;
+                probe.stamp = GraphClock::now();
+                floorSample = probe;
+            }
+        }
+#endif
     }
 #endif
     activeSystem()->setTriggerMovement(movementDt, movement, horizontalSpeed, rotation);   // +0x3C
