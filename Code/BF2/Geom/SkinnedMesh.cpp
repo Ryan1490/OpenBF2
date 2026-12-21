@@ -1948,6 +1948,12 @@ void SkinnedMesh::draw(void*, void*, void*)
                 std::memcpy(ra.shadowOccProjMat.value, &caster->matrices[5], sizeof(Mat4)); // +0x47C
             }
         }
+        // [CHOSEN, not recovered] docs/sun-shadows.md: 1 for what is seen in first person.
+        if (sunshadows::active())
+        {
+            const float marked = firstPerson ? 1.0f : 0.0f;
+            std::memcpy(ra.shadowTrapMat.value, &marked, sizeof(marked));
+        }
 
         // +0x560 = the sky colour -> HemiMapSkyColor. The ambient scale is applied only on the
         // expansion-pack path; the other arm copies the colour through untouched.

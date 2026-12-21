@@ -27,6 +27,7 @@ Light Lights[1];                                // world space
 
 float4x4 ViewProjection;
 float4 WorldSpaceCamPos;
+float4x4 ShadowTrapMat;                         // its first number is 1 in first person
 float4 Transparency = 1.0;
 bool AlphaTest = false;
 int AlphaTestRef = 0;
@@ -186,7 +187,11 @@ PixelOut SurfacePixel(Surface input)
 			float sun = 1.0;
 		#else
 			float3 light = normalize(-Lights[0].dir);
-			float sun = SunVisibility(input.sun);
+			float sun;
+			if (ShadowTrapMat[0][0] > 0.5)
+				sun = SunAround(SunSpace(WorldSpaceCamPos.xyz));
+			else
+				sun = SunVisibility(input.sun);
 		#endif
 		#if HAS_HEMI
 			float3 around = Surroundings(position, normal);
