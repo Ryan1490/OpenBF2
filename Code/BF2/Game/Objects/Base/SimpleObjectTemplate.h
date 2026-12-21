@@ -14,7 +14,7 @@
 
 namespace dice {
 namespace hfe {
-namespace ai { class AIObjectUnit; class WeaponObject; class BFCollisionHandler; class BFObjectEnvironment; }   // field readers, friended below
+namespace ai { class AIObjectUnit; class WeaponObject; class BFCollisionHandler; class BFObjectEnvironment; class BFNavmeshWorld; }   // field readers, friended below
 namespace world {
 
 class ArtilleryHandler;
@@ -173,6 +173,7 @@ protected:
     friend class SimpleObject;
     friend class DestroyableWindowsBundle;        // secondary geometry uses the authored mesh name
     friend class ai::BFObjectEnvironment;        // the spawner query reads m_aiTemplate directly
+    friend class ai::BFNavmeshWorld;             // [CHOSEN] m_aiTemplate - aiTemplatePlugIn.navmesh (docs/navmesh.md)
     friend class ai::AIObjectUnit;               // m_aiTemplate (+296) of a soldier's KIT - the
                                                 // AIObjectUnit reads the kit template directly.
     friend class ai::BFCollisionHandler;         // m_aiTemplate (+296) - handleProjectileDamage's

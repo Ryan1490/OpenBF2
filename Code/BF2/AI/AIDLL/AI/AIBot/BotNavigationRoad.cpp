@@ -13,6 +13,7 @@
 #include "../AIKnowledge/IPIPhysical.h"
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/Information.h"
+#include "../Brain/CrewBrain.h"
 #include "../Brain/SoldierBrain.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
@@ -272,7 +273,10 @@ bool BotNavigation::drives()
     }
 
     float throttle = 0.0f, turn = 0.0f;
-    const bool waits = mesh.goesRound(vehicle->object) && time - m_road.began < kPullsOut && time >= m_road.began;
+    const bool holds = brain::holdsWheels(m_bot);           // docs/bot-brain.md: somebody gets in, or off
+    const bool waits = holds || (mesh.goesRound(vehicle->object) && time - m_road.began < kPullsOut && time >= m_road.began);
+    if (holds && !getIsStuck())
+        clearProgress();
     NavmeshPilot::Answer answer = NavmeshPilot::Waits;
     if (!waits)
         answer = m_road.pilot->drive(mesh.ways(m_body), m_bot->getBotId(), view, throttle, turn);

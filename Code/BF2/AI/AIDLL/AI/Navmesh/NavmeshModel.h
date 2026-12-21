@@ -52,6 +52,7 @@ public:
     const std::vector<NavmeshProblem>& problems() const { return m_problems; }
 
     static const char* nameOf(int body);
+    static int bodyNamed(const std::string& name);      // of a vehicle or a boat, -1 for none of them
 
 protected:
     typedef std::shared_ptr<const NavmeshAdditions> Additions;

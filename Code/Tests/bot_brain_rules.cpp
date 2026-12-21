@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "../BF2/AI/AIDLL/AI/Brain/BrainContracts.h"
+#include "../BF2/AI/AIDLL/AI/Brain/CrewRules.h"
 #include "../BF2/AI/AIDLL/AI/Brain/WaySearch.h"
 
 using namespace dice::hfe;
@@ -215,6 +216,259 @@ static void squad()
     CHECK(close(routeAt(route, 15.0f).x, 10.0f) && close(routeAt(route, 15.0f).z, 5.0f));
     CHECK(close(routeAt(route, 99.0f).z, 20.0f) && close(routeAt(route, -3.0f).x, 0.0f));
     CHECK(close(routeProgress(route, at(12.0f, 6.0f)), 16.0f) && close(routeProgress(route, at(4.0f, -3.0f)), 4.0f));
+}
+
+static void weaponSays()
+{
+    const PostureRules rules;
+    CHECK(firingPosture(15.0f, false, false, false, 3.0f, rules) == Standing);
+    CHECK(firingPosture(15.0f, false, false, false, 3.0f, firedFrom(rules, Standing)) == Standing);
+    CHECK(firingPosture(15.0f, false, false, false, 3.0f, firedFrom(rules, Crouching)) == Crouching);
+    CHECK(firingPosture(80.0f, false, false, false, 3.0f, rules) == Prone);
+    CHECK(firingPosture(80.0f, false, false, false, 3.0f, firedFrom(rules, Crouching)) == Crouching);
+    CHECK(firingPosture(55.0f, false, false, false, 3.0f, rules) == Crouching);
+    CHECK(firingPosture(55.0f, false, false, false, 3.0f, firedFrom(rules, Prone)) == Prone);
+    CHECK(close(bestRange(5.0f, 105.0f, 60.0f), 65.0f) && bestRange(0.0f, 100.0f, 0.35f) == 0.0f && close(bestRange(0.0f, 50.0f, 300.0f), 50.0f));
+    CHECK(close(stopsWithin(90.0f, 20.0f), 24.0f) && stopsWithin(90.0f, 0.0f) == 90.0f && stopsWithin(90.0f, 200.0f) == 90.0f);
+    CHECK(rangeSuits(30.0f, 0.0f) == 1.0f && rangeSuits(40.0f, 50.0f) == 1.0f && rangeSuits(100.0f, 50.0f) == 0.0f && rangeSuits(5.0f, 100.0f) < 0.05f);
+    Spot spot;
+    spot.hidesCrouched = spot.view = spot.solid = true;
+    spot.way = 5.0f;
+    const float good = spotScore(spot, PurposeHold);
+    spot.suits = 0.0f;
+    CHECK(spotScore(spot, PurposeHold) < good && spotScore(spot, PurposeHold) > good * 0.6f);
+}
+
+static void rides()
+{
+    const RideRules rules;
+    RideMind mind;
+    RideFacts in;
+    enterPhase(mind, RideGather, 0.0, "");
+    in.time = 5.0;
+    CHECK(!advance(in, rules, mind) && mind.phase == RideGather);
+    in.time = 19.0;
+    in.coming = true;
+    CHECK(!advance(in, rules, mind));
+    in.time = 21.0;
+    in.coming = false;
+    CHECK(!advance(in, rules, mind));                                   // he has been running until a moment ago
+    in.time = 23.0;
+    CHECK(advance(in, rules, mind) && mind.phase == RideOver);          // nobody has got to its wheel
+    CHECK(!advance(in, rules, mind));
+
+    // He waits for one who is under way, and no longer than that.
+    enterPhase(mind, RideGather, 0.0, "");
+    in.time = 1.0;
+    in.driver = in.coming = true;
+    in.awaited = 1;
+    in.due = 20.0;
+    CHECK(advance(in, rules, mind) && mind.phase == RideLoad);
+    in.time = 5.5;
+    CHECK(!advance(in, rules, mind));
+    in.time = 10.0;
+    in.coming = false;
+    CHECK(advance(in, rules, mind) && mind.phase == RideRoll);
+    in.coming = true;
+    enterPhase(mind, RideLoad, 0.0, "");
+    in.time = 12.5;
+    CHECK(!advance(in, rules, mind));                                   // he should be there any moment
+    in.time = 20.5;
+    CHECK(advance(in, rules, mind) && mind.phase == RideRoll);
+    enterPhase(mind, RideLoad, 0.0, "");
+    in.due = 100.0;
+    in.time = 25.0;
+    CHECK(advance(in, rules, mind) && mind.phase == RideRoll);          // not for ever
+    enterPhase(mind, RideLoad, 0.0, "");
+    in.time = 1.0;
+    in.pressed = true;
+    CHECK(advance(in, rules, mind) && mind.phase == RideRoll);          // nor under fire
+    in.pressed = false;
+    in.awaited = 0;
+    in.hopes = true;
+    enterPhase(mind, RideLoad, 0.0, "");
+    in.time = 9.0;
+    CHECK(!advance(in, rules, mind));                                   // he is alone: a little longer
+    in.time = 10.5;
+    CHECK(advance(in, rules, mind) && mind.phase == RideRoll);
+    in.hopes = false;
+    in.time = 1.0;
+    enterPhase(mind, RideLoad, 0.0, "");
+    CHECK(advance(in, rules, mind) && mind.phase == RideRoll);          // nor for nobody
+
+    // It stops, whoever is told to gets off, and what has no armour is left there.
+    in.time = 30.0;
+    in.there = true;
+    CHECK(!advance(in, rules, mind));                                   // nobody knows yet where it goes
+    in.hasStop = true;
+    CHECK(advance(in, rules, mind) && mind.phase == RideUnload);
+    in.leaving = 2;
+    in.time = 34.0;
+    CHECK(!advance(in, rules, mind));
+    in.leaving = 0;
+    CHECK(advance(in, rules, mind) && mind.phase == RideOver);
+    enterPhase(mind, RideUnload, 30.0, "");
+    in.leaving = 1;
+    in.time = 39.0;
+    CHECK(advance(in, rules, mind) && mind.phase == RideOver);          // one who does not get off holds nobody up
+    enterPhase(mind, RideUnload, 30.0, "");
+    in.leaving = 0;
+    in.stays = true;
+    CHECK(advance(in, rules, mind) && mind.phase == RidePost);
+    CHECK(!advance(in, rules, mind));
+    in.onward = true;
+    CHECK(advance(in, rules, mind) && mind.phase == RideLoad);          // and takes along whoever is there
+
+    // A car whose gunner covers those who take the flag: nobody at the wheel, and he does not take it before it goes on.
+    enterPhase(mind, RideUnload, 30.0, "");
+    in.stays = in.driver = in.onward = false;
+    in.guard = true;
+    in.leaving = 2;
+    in.time = 32.0;
+    CHECK(!advance(in, rules, mind));
+    in.leaving = 0;
+    CHECK(advance(in, rules, mind) && mind.phase == RidePost);
+    in.time = 80.0;
+    CHECK(!advance(in, rules, mind));
+    in.onward = true;
+    CHECK(advance(in, rules, mind) && mind.phase == RideGather);
+    in.guard = in.onward = false;
+    enterPhase(mind, RidePost, 80.0, "");
+    in.time = 84.0;
+    CHECK(advance(in, rules, mind) && mind.phase == RideGather);        // he is dead, or gone
+
+    // Nobody left to cover: he gets off, and does not take the wheel.
+    enterPhase(mind, RidePost, 80.0, "");
+    in.guard = in.idle = true;
+    in.time = 80.4;
+    CHECK(advance(in, rules, mind) && mind.phase == RideUnload);
+    in.guard = in.idle = false;
+    in.leaving = 0;
+    CHECK(advance(in, rules, mind) && mind.phase == RideOver);
+
+    // The driver was to move over to the gun and is still at the wheel: he does not stand there for good.
+    enterPhase(mind, RidePost, 80.0, "");
+    in.driver = true;
+    in.time = 82.0;
+    CHECK(!advance(in, rules, mind));
+    in.time = 84.0;
+    CHECK(advance(in, rules, mind) && mind.phase == RideUnload);
+
+    // Under fire it waits for one who is a few steps from it, for a moment.
+    enterPhase(mind, RideLoad, 90.0, "");
+    in.driver = in.pressed = in.close = in.coming = true;
+    in.awaited = 1;
+    in.due = 92.0;
+    in.time = 91.0;
+    CHECK(!advance(in, rules, mind));
+    in.time = 94.5;
+    CHECK(advance(in, rules, mind) && mind.phase == RideRoll);
+    enterPhase(mind, RideLoad, 90.0, "");
+    in.close = false;
+    in.time = 90.4;
+    CHECK(advance(in, rules, mind) && mind.phase == RideRoll);
+    in.pressed = in.coming = false;
+    in.awaited = 0;
+
+    // The driver is dead: a few seconds for somebody else to take the wheel.
+    enterPhase(mind, RideRoll, 40.0, "");
+    in.driver = false;
+    in.time = 41.0;
+    CHECK(!advance(in, rules, mind));
+    in.time = 44.0;
+    CHECK(advance(in, rules, mind) && mind.phase == RideGather);
+}
+
+static void ridesWorth()
+{
+    CHECK(rideGain(400.0f, 10.0f, 480.0f, 60.0f) > 25.0f);
+    CHECK(rideGain(100.0f, 10.0f, 120.0f, 60.0f) < 0.0f);               // a hundred metres are walked
+    CHECK(rideGain(400.0f, 200.0f, 480.0f, 60.0f) < 0.0f);              // and nobody walks half the way back for it
+    std::vector<SeatOffer> seats(4);
+    seats[0].wheel = true;
+    seats[2].gun = 10.0f;
+    seats[3].gun = 60.0f;
+    const std::vector<int> order = seatOrder(seats);
+    CHECK(order[0] == 0 && order[1] == 3 && order[2] == 2 && order[3] == 1);
+}
+
+static void spawning()
+{
+    SpawnFacts front, base;
+    front.away = 80.0f;
+    base.away = 400.0f;
+    base.seats = 5;
+    CHECK(spawnCost(front) < spawnCost(base));
+    base.mates = 3;
+    front.hot = true;
+    CHECK(spawnCost(base) < spawnCost(front));                          // with the others, and they have a car
+    base.seats = 0;
+    CHECK(spawnCost(front) < spawnCost(base));                          // four hundred metres on foot are too far even so
+    SpawnFacts many = base;
+    many.mates = 6;
+    CHECK(spawnCost(many) == spawnCost(base));
+}
+
+static void ridesStop()
+{
+    CHECK(close(stopAlong(200.0f, 60.0f, 0.0f, 80.0f, [](float) { return true; }), 140.0f));
+    CHECK(close(stopAlong(200.0f, 60.0f, 0.0f, 80.0f, [](float on) { return on < 130.0f || on > 150.0f; }), 128.0f));  // before it
+    CHECK(close(stopAlong(200.0f, 60.0f, 138.0f, 80.0f, [](float on) { return on > 150.0f; }), 152.0f));               // or past it
+    CHECK(stopAlong(200.0f, 60.0f, 0.0f, 80.0f, [](float) { return false; }) < 0.0f);
+    CHECK(close(stopAlong(40.0f, 60.0f, 6.0f, 80.0f, [](float) { return true; }), 6.0f));       // it is nearer than that already
+    float aside = 0.0f;
+    CHECK(besideWay(9.0f, 9.0f, 1.2f, 1.2f, 4.4f, 0.0f, 5.0f, aside) && close(aside, 5.0f));   // open ground
+    CHECK(!besideWay(0.5f, 0.5f, 1.2f, 1.2f, 4.4f, 0.0f, 5.0f, aside));                        // an arch
+    CHECK(besideWay(9.0f, 0.0f, 1.2f, 1.2f, 4.4f, 0.0f, 5.0f, aside) && close(aside, -5.0f));  // a wall on the right
+    CHECK(besideWay(2.8f, 2.8f, 1.2f, 1.2f, 4.4f, 0.0f, 5.0f, aside) && close(aside, 2.8f));   // a street of eight metres
+    CHECK(!besideWay(2.0f, 2.0f, 1.2f, 1.2f, 4.4f, 0.0f, 5.0f, aside));                        // one of six and a half
+    CHECK(!besideWay(2.7f, 2.7f, 1.2f, 1.2f, 4.4f, 12.0f, 5.0f, aside));                       // the arch of GreatWall: 7.8 m
+    CHECK(besideWay(6.0f, 6.0f, 1.2f, 1.2f, 4.4f, 12.0f, 5.0f, aside));
+    CHECK(close(stopAlong(200.0f, 60.0f, 0.0f, 40.0f, [](float on) { return on < 90.0f; }), -1.0f));     // too far back
+
+    Purposeful mind;
+    CHECK(turnsTo(mind, 3, false, 0.0, 10.0) && mind.kept == 3);
+    CHECK(!turnsTo(mind, 4, true, 1.0, 10.0) && !turnsTo(mind, 4, true, 10.0, 10.0) && mind.kept == 3);
+    CHECK(!turnsTo(mind, 3, true, 10.5, 10.0) && !turnsTo(mind, 4, true, 12.0, 10.0));       // told otherwise in between: anew
+    CHECK(!turnsTo(mind, 5, true, 20.0, 10.0) && !turnsTo(mind, 5, true, 29.0, 10.0) && turnsTo(mind, 5, true, 30.5, 10.0));
+    CHECK(turnsTo(mind, 4, false, 31.0, 10.0) && mind.kept == 4);                            // it is ours by now
+    CHECK(turnsTo(mind, -1, true, 32.0, 10.0) && turnsTo(mind, 2, true, 33.0, 10.0));
+}
+
+static Objective flagAt(int id, float x, bool ours)
+{
+    Objective one;
+    one.id = id;
+    one.action = ObjectiveTake;
+    one.state = ObjectiveOpen;
+    one.place = at(x, 0.0f);
+    one.ours[0] = ours;
+    one.ours[1] = !ours;
+    return one;
+}
+
+static void objectives()
+{
+    std::vector<Objective> all;
+    all.push_back(flagAt(0, 10.0f, true));
+    all.push_back(flagAt(1, 200.0f, false));
+    all.push_back(flagAt(2, 150.0f, false));
+    std::vector<float> none(3, 0.0f), taken(3, 0.0f);
+    CHECK(nearestFor(all, 1, at(0.0f, 0.0f), none) == 2);               // what is not ours first, however near ours is
+    CHECK(nearestFor(all, 2, at(0.0f, 0.0f), none) == 0);
+    taken[2] = 60.0f;
+    CHECK(nearestFor(all, 1, at(0.0f, 0.0f), taken) == 1);              // others go for that one
+    all[1].state = ObjectiveLocked;
+    CHECK(nearestFor(all, 1, at(0.0f, 0.0f), taken) == 2);
+    all[2].role[0] = RoleDefend;                                        // a side that only defends keeps what it has
+    CHECK(nearestFor(all, 1, at(0.0f, 0.0f), none) == 0 && !isFor(all[2], 1) && isFor(all[2], 2));
+    all[0].role[0] = RoleAttack;                                        // one that only attacks does not stay
+    CHECK(nearestFor(all, 1, at(0.0f, 0.0f), none) == -1);
+    CHECK(!isOurs(all[0], 0) && !isFor(all[0], 0));
+    all[0].state = ObjectiveArmed;
+    CHECK(isOpen(all[0]));
+    all[0].state = ObjectiveOver;
+    CHECK(!isOpen(all[0]) && !isFor(all[0], 2));
 }
 
 static void levels()
@@ -824,6 +1078,12 @@ int main()
     cover();
     squad();
     openGround();
+    objectives();
+    weaponSays();
+    rides();
+    ridesWorth();
+    ridesStop();
+    spawning();
     levels();
     noticing();
     weapons();

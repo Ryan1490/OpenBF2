@@ -6,6 +6,7 @@
 
 #include <deque>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -113,6 +114,7 @@ private:
     int m_looks, m_changes, m_remade;
     double m_lookTime, m_longestLook, m_waited; // milliseconds; the last for squares that were due
     void* m_log;
+    std::set<std::string> m_said;               // vehicles whose .ai file names a mesh: said once
 };
 
 } // namespace ai

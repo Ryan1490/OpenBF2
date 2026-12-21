@@ -171,6 +171,35 @@ inline Posture posture(const PostureInput& in, const PostureRules& rules)
     return in.threat > rules.lieFrom && in.pressure > 0.25f && in.still > 1.0f ? Prone : Crouching;
 }
 
+// What a weapon is best fired from, as the mod says (weaponTemplate.setFiringPose): from the knee he kneels sooner and lies
+// down later, lying he does both sooner. Standing says nothing, it is also what a weapon without that line has.
+inline PostureRules firedFrom(PostureRules rules, Posture likes)
+{
+    if (likes != Standing)
+        rules.crouchFrom *= 0.5f;
+    if (likes != Standing)
+        rules.lieFrom *= likes == Prone ? 0.7f : 1.5f;
+    return rules;
+}
+
+// How far from its target a weapon is at its best (weaponTemplate.optimalRangePercentage); 0 = the mod does not say.
+inline float bestRange(float least, float most, float percentage)
+{
+    return percentage >= 1.0f && most > least ? least + (most - least) * (percentage < 100.0f ? percentage : 100.0f) * 0.01f : 0.0f;
+}
+
+// From how far he stops on his way for a few shots: `most`, less with a weapon that is no good from there.
+inline float stopsWithin(float most, float best) { return best > 0.0f && best * 1.2f < most ? best * 1.2f : most; }
+
+// 0..1: how well the distance of a place from the enemy suits his weapon.
+inline float rangeSuits(float distance, float best)
+{
+    if (!(best > 1.0f))
+        return 1.0f;
+    const float ratio = distance / best;
+    return ratio > 1.0f ? curve(ratio, 2.0f, 1.0f) : curve(ratio, 0.05f, 0.35f);
+}
+
 // The posture he wants to shoot from; the caller goes up from there until his target is in a clear line.
 inline Posture firingPosture(float away, bool inCover, bool steady, bool armour, float still, const PostureRules& rules)
 {
@@ -349,6 +378,7 @@ struct Spot
     float mate = 100.0f;                    // metres to the nearest place a comrade has taken
     float exposedWay = 0.0f;                // 0..1 of the way in the threats' sight
     float height = 0.0f;                    // metres above the threat
+    float suits = 1.0f;                     // 0..1: whether his weapon is good from there, rangeSuits
 };
 
 // Hidden from each of the threats, crouched 1, lying 0.5, not at all 0, the most pressing first: the second counts for
@@ -400,7 +430,7 @@ inline float spotScore(const Spot& spot, Purpose purpose)
     const float near = 0.35f + 0.65f * curve(way, purpose == PurposeFire ? 30.0f : 45.0f, 3.0f);
     const float high = 0.8f + 0.2f * curve(spot.height, 0.0f, 6.0f);
     const float s[] = {hides, spot.view ? 1.0f : 0.25f, near, spacing, high, solid};
-    return together(s);
+    return together(s) * (0.7f + 0.3f * clamp01(spot.suits));
 }
 
 // ---- noticing: an enemy in a clear line is seen sooner or later, and the less he shows the later

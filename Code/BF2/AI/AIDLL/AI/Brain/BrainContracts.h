@@ -64,6 +64,76 @@ struct Task
     double since = 0.0, until = 0.0;        // `until` bounds every task
 };
 
+// ---- what the round is about
+//
+// The mode says what there is to do, and no layer of the brain asks which mode it is. Conquest: every flag, for both sides.
+
+enum ObjectiveAction
+{
+    ObjectiveReach,                         // a place with nothing to take: to be there
+    ObjectiveTake,                          // a zone, taken and kept by those who stand in it
+    ObjectiveDestroy                        // `object`: armed or shot at
+};
+enum ObjectiveState
+{
+    ObjectiveLocked,                        // nobody can change it: a base, or not yet its turn
+    ObjectiveOpen,
+    ObjectiveArmed,                         // it goes off in `left` seconds unless somebody disarms it
+    ObjectiveOver
+};
+enum Role { RoleNone = 0, RoleAttack = 1, RoleDefend = 2, RoleBoth = 3 };
+
+struct Objective
+{
+    int id = -1;
+    std::string name;
+    ObjectiveAction action = ObjectiveReach;
+    ObjectiveState state = ObjectiveLocked;
+    Vec3 place = {0.0f, 0.0f, 0.0f};        // the middle of the zone: `radius` counts in space
+    float radius = 10.0f;
+    unsigned int object = kNobody;
+    int sector = 0;                         // only the running one is open
+    int role[2] = {RoleBoth, RoleBoth};     // of side 1 and side 2
+    bool ours[2] = {false, false};          // as each side knows it now
+    float left = 0.0f;
+};
+
+// What each side can still lose.
+struct Stake
+{
+    int lives[2] = {0, 0};                  // tickets
+    float left = 0.0f;                      // seconds of the round, 0 = no limit
+    int attempts[2] = {1, 1};               // rounds the attackers have for it, this one included
+};
+
+inline bool isOurs(const Objective& objective, int side) { return (side == 1 || side == 2) && objective.ours[side - 1]; }
+inline bool isOpen(const Objective& objective) { return objective.state == ObjectiveOpen || objective.state == ObjectiveArmed; }
+// There is something to do for that side: get what is not ours, or keep what is.
+inline bool isFor(const Objective& objective, int side)
+{
+    return (side == 1 || side == 2) && isOpen(objective)
+           && (objective.role[side - 1] & (isOurs(objective, side) ? RoleDefend : RoleAttack)) != 0;
+}
+
+// The nearest one to get; the nearest of ours when there is none. `dearer`: metres on top, for each. -1 without any.
+inline int nearestFor(const std::vector<Objective>& all, int side, const Vec3& at, const std::vector<float>& dearer)
+{
+    int best = -1;
+    float least = 1e9f;
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        if (!isFor(all[i], side))
+            continue;
+        const float cost = flat(all[i].place, at) + (isOurs(all[i], side) ? 10000.0f : 0.0f) + dearer[i];
+        if (cost < least)
+        {
+            least = cost;
+            best = static_cast<int>(i);
+        }
+    }
+    return best;
+}
+
 enum ReportState { ReportUnderway, ReportDone, ReportFailed, ReportRefused };
 
 struct Report

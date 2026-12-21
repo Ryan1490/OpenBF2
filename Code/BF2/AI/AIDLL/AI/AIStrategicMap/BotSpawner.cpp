@@ -1,4 +1,5 @@
 #include "BotSpawner.h"
+#include "../Brain/CrewBrain.h"
 #include <cfloat>
 #include <cmath>
 // <iostream>'s ios_base::Init object, m_kitWeightVector and m_pointWeightVector, in that order, are
@@ -103,6 +104,19 @@ bool BotSpawner::findSuitableSpawnGroup(float* enemyStrengths, float* enemyCount
     IAIGame* const game = static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame);
     if (bot->getPlayer()->getSpawnGroup() > 0)
         return true;
+
+    // [CHOSEN, not recovered] docs/bot-brain.md: a squad comes back together. The kit is picked as below.
+    if (const int together = brain::spawnsAt(static_cast<BotMain*>(bot)))
+    {
+        IAIMain::m_instance->getSAI(side)->addSpawnToPoint(together);
+        object = AIStrategicObjectManager::getInstance()->getClosestObject(game->getSpawnPointPosition(together), side);
+        const int kit = findSuitableKit(enemyStrengths, enemyCounts, friendlyStrengths, friendlyCounts, object, side, bot);
+        if (object)
+            bot->setSpawnTarget(object->getIndex(), together, kit);
+        else
+            bot->setSpawnTarget(together, kit);
+        return true;
+    }
 
     static_cast<IKitTemplateManager*>(CommonSingletonServer::m_iKitTemplateManager)->getAllTemplates();
     SAI* const sai = IAIMain::m_instance->getSAI(side);

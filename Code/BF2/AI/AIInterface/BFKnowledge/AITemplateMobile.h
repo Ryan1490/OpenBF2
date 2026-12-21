@@ -41,6 +41,9 @@ public:
     /* +0x28 */ float m_hearingProbability1;            // setHearingProbability's first; ctor 0.01
     /* +0x2C */ float m_avoidCollisionLookAhead;        // avoidCollisionLookAhead; ctor 2
     /* +0x30 */ bool  m_isTurnable;                     // isTurnable; ctor false
+    // [CHOSEN, not recovered] docs/navmesh.md, appended: aiTemplatePlugIn.navmesh Jeep, Armour, Tank or Boat, whose
+    // navigation mesh the vehicle goes by. Empty: its width decides.
+    std::string m_navmesh;
 };
 
 } // namespace ai
