@@ -1,7 +1,7 @@
 // [CHOSEN, not recovered] See ModernMenuBridge.h and docs/graphics-settings.md.
 
 #include "../../Core/BuildConfig.h"
-#if !DEDICATED && defined(_WIN32) && !(defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR)
+#if !DEDICATED && defined(_WIN32)
 
 #include "ModernMenuBridge.h"
 #include "ModernMenuGame.h"
@@ -779,7 +779,7 @@ Overlay& overlay()
 
 void start()
 {
-    if (overlay().started || !graphics::active())
+    if (!uiFactory || overlay().started || !graphics::active())            // the editor has no pages
         return;
     overlay().started = eventManager->registerEventHandler(static_cast<EventCategory>(11), &overlay(), 0);
 }

@@ -14,7 +14,7 @@ namespace dice {
 namespace hfe {
 namespace modern {
 
-#if defined(_WIN32) && !(defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR)
+#if defined(_WIN32)
 
 void start();                               // the renderer runs
 void stop();                                // while the Direct3D device still lives
