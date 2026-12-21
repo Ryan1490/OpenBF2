@@ -280,9 +280,10 @@ inline V limitChange(V previous,V target,float distance) {
 // Keep the correction continuous through support changes, even when
 // neither foot has a valid ray. Never filter the authored stride itself.
 struct FootCorrection {
-    V offset{},up{0,1,0};
+    V offset{},up{0,1,0},velocity{};
     float turn=0;
-    void update(Contact& c,V& delta,float& yaw,float dt,float blend,bool reset) {
+    void update(Contact& c,V& delta,float& yaw,float dt,float blend,bool reset,
+                bool planted,bool stepping,float decay) {
         const bool active=usable(c);
         const V target=active ? V{delta.x,c.height,delta.z} : V{};
         const V normal=active ? V{c.x,c.y,c.z} : V{0,1,0};
@@ -290,12 +291,36 @@ struct FootCorrection {
         if (reset) {
             // Return from a stance fade or an invisible interval on the
             // authored pose. The first valid ray must not teleport a foot.
-            offset={}; up={0,1,0}; turn=0;
+            offset={}; up={0,1,0}; turn=0; velocity={};
         } else {
-            const V end=active ? target : add(offset,mul(sub(target,offset),blend));
-            const float dy=end.y-offset.y, rise=1.30f*dt;
+            // [CHOSEN, not recovered] #12. Exact critically damped step
+            // for a constant goal. Bound the error driving acceleration
+            // when a late riser sample reverses the requested correction.
+            // A stance foot tracks its world anchor without spring lag.
+            V end=target;
+            if (!planted) {
+                constexpr float rate=37.f;
+                const V error=limitChange({},sub(target,offset),.087f);
+                const V impulse=mul(sub(velocity,mul(error,rate)),dt);
+                end=add(offset,add(mul(error,1-decay),mul(impulse,decay)));
+                velocity=mul(sub(velocity,mul(impulse,rate)),decay);
+                velocity=limitChange({},velocity,1.65f);
+                if (velocity.y>1.10f) velocity.y=1.10f;
+                if (velocity.y< -1.10f) velocity.y=-1.10f;
+                // The horizontal swing already uses a quintic curve.
+                // A second filter here would drag the boot around a turn.
+                if (stepping) {
+                    end.x=target.x; end.z=target.z;
+                    velocity.x=velocity.z=0;
+                }
+            } else velocity={};
+            const float dy=end.y-offset.y, rise=(planted?1.30f:1.10f)*dt;
             const float y=offset.y+(dy>rise ? rise : dy < -rise ? -rise : dy);
-            offset=limitChange(offset,{end.x,y,end.z},1.90f*dt);
+            offset=limitChange(offset,{end.x,y,end.z},(planted?1.90f:1.65f)*dt);
+            if (offset.y>.24f || offset.y<-.24f) {
+                offset.y=offset.y>0?.24f:-.24f;
+                velocity.y=0;
+            }
             up=add(up,mul(sub(normal,up),blend));
             const float len=length(up);
             up=len>.5f ? mul(up,1/len) : V{0,1,0};
@@ -320,7 +345,12 @@ struct PlantState {
     float pending[2]{},swingLift=0,swingTime=.125f;
     Support support[2]{};
     int swing=-1;
-    double time=0;
+    double time=0,lastContact=0;
+    // Continue only the decay of the preceding display correction. Never
+    // reuse an old surface after a missing publication or a stance change.
+    bool releasing(double now) const {
+        return lastContact>0 && now>time && now-time<=.10 && now-lastContact<=.30;
+    }
     // A carried soldier can have nonzero world velocity without taking a
     // step. Require actual carrier motion and both soles on that carrier.
     bool carried(V position,const Support* frames,double now) const {
@@ -341,6 +371,7 @@ struct PlantState {
         const bool reset=!(dt>0 && dt<=.10f && dot(sub(p,origin),sub(p,origin))<.09f);
         if (reset) *this=PlantState{};
         origin=p; time=now;
+        if (usable(feet[0]) || usable(feet[1])) lastContact=now;
         // A camera/stance switch initially supplies the outgoing pose.
         // Do not pin that pose to the first tread for the whole transition.
         settled=moving || reset?0.f:(settled<.15f?settled+dt:settled);
@@ -462,14 +493,17 @@ struct PlantState {
         }
         // A released foot decays toward its authored ankle height. The
         // free leg still participates in pelvis compensation during decay.
+        const float decay=reset?0.f:std::exp(-37.f*dt);
         for (int i=0;i<2;++i)
-            correction[i].update(targets[i],delta[i],twist[i],dt,smooth,reset);
+            correction[i].update(targets[i],delta[i],twist[i],dt,smooth,reset,
+                                 locked[i],swing==i,decay);
         if (!valid[0] && !valid[1] && pelvis<.0005f && dot(transfer,transfer)<1.e-9f &&
             dot(correction[0].offset,correction[0].offset)<1.e-9f &&
             dot(correction[1].offset,correction[1].offset)<1.e-9f &&
             std::fabs(twist[0])+std::fabs(twist[1])<.0001f &&
             correction[0].up.y>.9999f && correction[1].up.y>.9999f) {
             transfer={};
+            lastContact=0;
             drop=pelvis=0;
             return 0;
         }

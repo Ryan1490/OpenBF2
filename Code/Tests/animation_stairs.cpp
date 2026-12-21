@@ -70,6 +70,20 @@ int main() {
         }
         assert(peak>.009f && std::fabs(pos(rig[0]).x)<.001f);
         assert(grounded>2*hz && plant.locked[0] && plant.locked[1]);
+        // A temporary missing contact snapshot or a stance fade must not
+        // drop the entire correction on a single render frame.
+        const Contact missing[2]{};
+        const V planted=pos(rig[4]);
+        assert(plant.releasing(4.));
+        assert(!plant.releasing(4.5));
+        for (int j=0;j<hz/2;++j) {
+            resetRig(rig);
+            plant.apply(rig,root,missing,false,4.+double(j)/hz,drop);
+            assert(!plant.locked[0] && !plant.locked[1]);
+            if (!j) assert(length(sub(pos(rig[4]),planted)) < 1.15f/hz);
+        }
+        assert(!plant.releasing(4.5));
+        assert(std::fabs(pos(rig[4]).y-.1f)<.0006f && drop<.0006f);
         // A tread beyond extension may not hold the opposite step forever.
         const Contact unreachable[2]={{-.239f,0,1,0},flat};
         plant={};
