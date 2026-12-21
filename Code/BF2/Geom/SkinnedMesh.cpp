@@ -1324,18 +1324,23 @@ void SkinnedMesh::updateBonePalettes()
         static const auto contacts = reinterpret_cast<Contacts>(
             GetProcAddress(GetModuleHandleW(nullptr), "BF2_FootContactsV1"));
         ground::Contact feet[2]{};
-        if (!mode && state.graph.ready && state.graph.gait == locomotion::Idle &&
+        if (mode != visual::Stance && state.graph.ready &&
             contacts && contacts(m_boneTransforms,feet)) {
-            for (int i=0;i<13;++i) state.grounded[i] = m_boneTransforms[i];
-            const bool left = ground::solve(state.grounded,1,feet[0]);
-            const bool right = ground::solve(state.grounded,6,feet[1]);
+            const Mat4* base = lower ? lower : m_boneTransforms;
+            for (int i=0;i<13;++i) state.grounded[i] = base[i];
+            const bool moving = state.graph.gait != locomotion::Idle;
+            const float a = base[4].m[13], b = base[9].m[13];
+            const bool left = ground::solve(state.grounded,1,
+                ground::weighted(feet[0],ground::supportWeight(a,b,moving)));
+            const bool right = ground::solve(state.grounded,6,
+                ground::weighted(feet[1],ground::supportWeight(b,a,moving)));
             if (left || right) lower = state.grounded;
             static thread_local unsigned seenGround = 0;
-            const unsigned bit = 1u << (unsigned(left)+2*unsigned(right));
+            const unsigned bit = 1u << (unsigned(left)+2*unsigned(right)+4*unsigned(moving));
             if (!(seenGround & bit)) {
                 seenGround |= bit;
-                std::fprintf(stderr,"BF2_GROUND left=%d right=%d heights=%.3f/%.3f normals=%.2f/%.2f\n",
-                    int(left),int(right),feet[0].height,feet[1].height,feet[0].y,feet[1].y);
+                std::fprintf(stderr,"BF2_GROUND moving=%d left=%d right=%d heights=%.3f/%.3f normals=%.2f/%.2f\n",
+                    int(moving),int(left),int(right),feet[0].height,feet[1].height,feet[0].y,feet[1].y);
                 std::fflush(stderr);
             }
         }

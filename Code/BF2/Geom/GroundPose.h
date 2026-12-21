@@ -1,5 +1,5 @@
 #pragma once
-// [CHOSEN, not recovered] Ryan1490/OpenBF2#12. World-space display copy only.
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#12. Soldier-local display copy only.
 #include "../Math/Mat4.h"
 #include <cmath>
 #include <initializer_list>
@@ -14,6 +14,31 @@ inline V cross(V a,V b) { return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.
 inline float length(V a) { return std::sqrt(dot(a,a)); }
 inline V pos(const Mat4& m) { return {m.m[12],m.m[13],m.m[14]}; }
 inline void put(Mat4& m,V p) { m.m[12]=p.x; m.m[13]=p.y; m.m[14]=p.z; }
+inline V worldPoint(const Mat4& world,V p) {
+    V out=pos(world);
+    for (int i=0;i<3;++i) {
+        const float* a=world.m+4*i;
+        out=add(out,mul({a[0],a[1],a[2]},i==0?p.x:i==1?p.y:p.z));
+    }
+    return out;
+}
+inline Contact localContact(const Mat4& world,float surface,V normal) {
+    // The on-foot root is levelled each tick. The native landing probe
+    // and the 3P skeleton both use an origin 1 m below the soldier.
+    const auto axis=[&](int i) {
+        return dot(normal,{world.m[i],world.m[i+1],world.m[i+2]});
+    };
+    return {surface-(world.m[13]-1.f),axis(0),axis(4),axis(8)};
+}
+inline float supportWeight(float footY,float otherY,bool moving) {
+    if (!moving) return 1;
+    const float t=(footY-otherY-.025f)/.12f;
+    return t<=0 ? 1.f : t>=1 ? 0.f : 1.f-t*t*(3-2*t);
+}
+inline Contact weighted(Contact c,float w) {
+    if (!(c.y>=.70f && c.y<=1.01f && std::fabs(c.height)<=.24f && w>0)) return {};
+    return {c.height*w,c.x*w,1.f+(c.y-1.f)*w,c.z*w};
+}
 struct Rotation {
     V axis;
     float factor;
@@ -40,7 +65,7 @@ struct Rotation {
 // AIX chain: upper leg, knee, lower leg, foot, ball. Preserve the bend
 // plane and move the intermediate lower-leg joint rigidly with the shin.
 inline bool solve(Mat4* pose,int index,Contact contact) {
-    if (!(std::fabs(contact.height)<=.24f && contact.y>=.82f && contact.y<=1.01f))
+    if (!(std::fabs(contact.height)<=.24f && contact.y>=.70f && contact.y<=1.01f))
         return false;
     if (std::fabs(contact.height)<.004f && std::fabs(contact.x)+std::fabs(contact.z)<.02f)
         return false;
