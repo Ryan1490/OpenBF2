@@ -1111,7 +1111,11 @@ void Skeleton::buildApplyAnimationData(bool clearQueue)
 
     if (clearQueue)
     {
-#if defined(_WIN32)
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_REUSE_STAGES) && BF2_ANIM_REUSE_STAGES
+        // [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/8
+        // Staging has copied all contributions. Retain the storage for this rig only.
+        m_pendingStages.clear();
+#elif defined(_WIN32)
         // [PLATFORM] Both PEs release the backing allocation and zero all three pointers;
         // the ELF instead calls vector::erase and keeps capacity.
         std::vector<ApplyStage>().swap(m_pendingStages);
