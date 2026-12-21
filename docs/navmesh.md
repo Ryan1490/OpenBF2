@@ -27,9 +27,12 @@ carriers of the shipped levels, most ladders, the combat area. A jeep and a tank
 | Squares | `NavmeshBuilder` | one square from the scene to the bytes of Detour, with Recast |
 | Threads | `NavmeshJobs`, `NavmeshMemory` | all squares of a level on every core; the squares of a game on one thread of its own |
 | Store | `NavmeshStore` | one Detour mesh for each body, the rooms and zones above it, the ways between (ladders) |
-| File | `NavmeshFile` | what is kept on disk |
-| Level | `NavmeshSystem` | settings, loading, the running layer, what changes, the report |
+| File | `NavmeshFile`, `NavmeshOwn` | what is kept on disk; what a level brings along |
+| Changes | `NavmeshEdits` | the lines of a level's `AI/Navmesh.ai` |
+| Level | `NavmeshModel` | settings, the scene, making it, changes by hand, what comes and goes, the report: the game's and the editor's |
+| Game | `NavmeshSystem` | loading, the running layer, `Navmesh.log`, the view |
 | Ways | `NavmeshWays` | the searches, on threads |
+| Driving | `NavmeshDrive`, `NavmeshPilot` | how a vehicle gets along its way, and who sits at its wheel |
 
 **What counts.** The collision rules of the engine: a soldier meets lod 2 of an object, or lod 1 without one, a vehicle
 lod 1; never lod 0 and never lod 3. The shape is geometry 0, else geometry 1. A face stops what comes from its front side
@@ -71,17 +74,18 @@ may be the reason. Zones that water joins share a coast: the report says where t
 
 ### The four layers
 
-1. **The level**: ground, scenery, trees, ladders. Made once, kept on disk.
+1. **The level**: ground, scenery, trees, ladders, and the changes by hand. Made once, kept on disk.
 2. **The running layer**: flag poles, artillery, guns and everything else that was put down by `GamePlayObjects.con` and
    stays where it is, and the combat area. The squares they touch are made again at each loading. Outside the combat area
    the mesh stays, marked: no way leads there, but whoever is there finds back in. Areas for aircraft alone do not count.
-3. **The running game**: once a second the world is looked at. What has been destroyed, has come back or has been left
-   standing has its squares made again on a thread of its own, and put in place between two frames: the first one 0.3 s later,
-   then one every 20 ms, on the clock of the game and not when the thread happens to be done, so that a game played again stays
-   the same. The zones are worked out again only when that parts something or joins it: a car parked in the open does neither.
+3. **The running game**: once a second (`LookEvery`) the world is looked at. What has been destroyed, has come back or has been
+   left standing has its squares made again on a thread of its own, and put in place between two frames: the first one 0.3 s
+   later, then one every 20 ms, on the clock of the game and not when the thread happens to be done, so that a game played again
+   stays the same. The zones are worked out again only when that parts something or joins it: a car parked in the open does
+   neither. Each kind of thing has a setting of its own: `Flags`, `Guns`, `Destructibles`, `Things`, `Parked`, `Wrecks`.
 4. **Moving frames**: each point of a way says what carries it (`WayPoint::frame`) and how it is reached
-   (`WayPoint::crossing`: walk, jump, fall, ladder, swim, door, lift, board, rope, zipline). Today the world is the only
-   frame, and walk, fall, ladder and swim are the only crossings there are.
+   (`WayPoint::crossing`: walk, jump, fall, ladder, swim, door, lift, board, rope, zipline, leap). Today the world is the only
+   frame, and walk, fall, ladder, swim and leap are the only crossings there are; and jump, where a line by hand says so.
 
 ## Ways
 
@@ -103,6 +107,56 @@ Somebody who stands outside the combat area or on something that leads nowhere (
 Who is refused a way and asks for the same again within two seconds, from where he stood, gets the same answer without a
 search.
 
+With `Drive 0`, and for whatever has no mesh of its size, **vehicles** go by the shipped search. One that finds no way has gone
+through every cluster of the level, and the shipped plans ask again on the next frame: six tanks ordered to the other side of
+the sea took a third of the AI's time on Dalian Plant. With `navigationSystem` and `botSystem Advanced` a refusal from one
+cluster to another holds for three seconds, for every vehicle of that kind. `Legacy`, of either, searches as it always did.
+
+## Changes by hand
+
+A level can correct its mesh in `AI/Navmesh.ai`, beside its `AI.ai`. The lines are run at each loading, before anything is made; the
+editor writes them (docs/editor-console.md, "Navigation mesh"), and they can be typed as well.
+
+| Line | |
+|---|---|
+| `aiSettings.closeNavmesh <x/y/z> <radius> [<bodies>]` | nobody goes there |
+| `aiSettings.openNavmesh <x/y/z> <radius> [<bodies>]` | they may: on what is too steep, and under what a line before has closed |
+| `aiSettings.avoidNavmesh <x/y/z> <radius> [<2\|4\|8>] [<bodies>]` | a metre there counts for that many |
+| `aiSettings.layNavmesh <x/y/z> <x/y/z> [<width>] [<bodies>]` | a floor from here to there, 2 m wide, 0.6 at least, no steeper than 45 degrees. Where a little of the ground sticks out of it that is as good. It is on the mesh alone: nobody stands on it where the game has nothing to stand on |
+| `aiSettings.joinNavmesh <x/y/z> <x/y/z> [<walk\|jump\|fall>] [<0\|1>] [<bodies>]` | a way between two places, both ways with 1, up to 16 m long: Detour joins a square to the eight around it alone. For soldiers when nothing is said. A jump or a fall one way round, down more than 6.5 m, is a leap with the parachute |
+| `aiSettings.ignoreNavmesh <template> [<bodies>]` | no object of that template stops them. What is left out for one kind of vehicle is for all three |
+
+`<bodies>` is `soldier`, `jeep`, `armour`, `tank`, `boat`, `vehicles` (the three on land), `all`, or several as in `jeep+armour`.
+Centimetres count, less does not; 20000 lines at most.
+A line that is wrong is left out, and `Navmesh.log` says which and why; it also names each way added that leads nowhere.
+Where two dabs overlap the later one counts. What is closed, opened or laid for one kind of vehicle changes nothing for the others.
+The file kept on disk is made without them: at each loading the squares they touch are made again, as those of the running layer
+are, so a line can come and go without the level being made anew.
+
+**A level's own mesh.** `AI/Navmesh.bin` holds a finished mesh, the changes by hand that are in it, the settings that shape it,
+and what the level looked like. When a level has one the game makes no other: it looks what has been moved, added or taken away
+since, and which lines of `AI/Navmesh.ai` are not in it yet, and makes those squares again, in memory. It never writes to either
+file, whatever it finds. `Navmesh.log` says which mesh serves:
+
+```text
+the level's own mesh, AI/Navmesh.bin: 41.2 MB, 3 changes by hand in it
+2 objects and pieces of ground are not what they were when it was saved: the squares around them are made again
+```
+
+What counts as changed: an object that has moved by 5 cm, is new, is gone or has another collision mesh; ground that is 3 cm higher
+or lower, holds better or worse, or has another water level over it.
+
+That file comes from whoever made the level. Every square of it is checked before anything goes over it, it has to lie on the
+ground there is, and one that is wrong in any way is left out, which the log says as well: the level then has the mesh kept on
+disk, or a new one. A square may have 8192 polygons at most and 32768 of each of their parts, over twenty times what the fullest
+squares of real levels have, and joining them all may take no more than 300 million looks from one edge to another, a hundred times
+what those levels take: no file can hold up a loading.
+
+**Without making anything.** With `aiSettings.setNavmesh Generate 0` the game takes the level's own mesh as it is, moved objects or
+not, else the one kept on disk for the level as it is now, else the shipped ones, and says which. Squares are still made again, in
+memory, where the combat area of the running layer ends, for the lines of `AI/Navmesh.ai` that are not in that mesh yet, and for
+what comes and goes; `Follow 0` ends the last of these.
+
 ## Commands
 
 All of them are `aiSettings` commands for the `.ai` files of a mod, or for the console.
@@ -113,11 +167,7 @@ All of them are `aiSettings` commands for the `.ai` files of a mod, or for the c
 | `setNavmesh <name> <value>` | one of the settings below |
 | `prepareNavmeshes` | the server loads each level of its rotation that it has not loaded yet, which leaves their meshes on disk, then starts the first one. In an `.ai` file of the mod it does so once, after the first level |
 | `showNavmesh <metres> [<body>]` | draws the mesh around the player of this machine, 0 to stop: `soldier`, `jeep`, `armour`, `tank`, `boat`. Listen server or single player |
-| `closeNavmesh <x/y/z> <radius>` | closes a place |
-| `joinNavmesh <x/y/z> <x/y/z> [<walk\|jump\|fall>] [<0\|1>]` | lays a way between two places, both ways with 1, up to 16 m long: Detour joins a square to the eight around it alone |
-
-The last two belong in the level's own file, `AI/Navmesh.ai`, which is run at each loading when there is one. `Navmesh.log`
-names each way added that leads nowhere, and why.
+| `closeNavmesh`, `openNavmesh` ... | "Changes by hand" above |
 
 | Setting | Default | |
 |---|---|---|
@@ -132,10 +182,23 @@ names each way added that leads nowhere, and why.
 | `ArmourRadius`, `ArmourHeight` | 1.6, 2.6 | |
 | `TankRadius`, `TankHeight` | 2.0, 3.0 | |
 | `BoatRadius`, `BoatHeight`, `BoatDepth` | 1.5, 2.5, 1.0 | |
+| `Generate` | 1 | 0: the engine makes no mesh ("Changes by hand") |
+| `Drive` | 1 | 0: vehicles and boats keep to the shipped mesh and its driver |
+| `HoldCourse` | 1 | 0: a driver turns to every target of his gun, as shipped |
+| `Leaps` | 1 | 0: nobody jumps off the edge of a place nothing else leads away from |
+| `ShutSpawns` | 1 | 0: bots also come up where nothing leads away from, no edge either, as shipped |
 | `Threads` | 0 | to make it; 0: as many as the processor runs |
 | `SearchThreads`, `SearchesPerFrame` | 2, 16 | 0 threads: the game searches itself |
 | `Keep` | 1 | keeps the mesh of a level on disk |
-| `Follow` | 1 | goes round what the layer adds and what changes |
+| `Follow` | 1 | goes round what the layer adds and what changes: 0 switches off all six below, also in the middle of a game |
+| `Flags` | 2 | flag poles. For each of these, 0: as if it were not there, 1: as it stood when the game began, 2: kept in step |
+| `Guns` | 2 | artillery, radar, anti-aircraft and machine guns that stay where they are |
+| `Destructibles` | 2 | what can be destroyed and repaired: bridges, barrels, fences |
+| `Things` | 2 | whatever else the running layer puts there |
+| `Parked` | 2 | vehicles with nobody at the wheel, 0 or 2 |
+| `Wrecks` | 2 | 0 or 2 |
+| `StillFor` | 6 | seconds a vehicle or a wreck keeps its place before it counts |
+| `LookEvery` | 1 | seconds between two looks at what stands there |
 | `Log` | 1 | `Navmesh.log`: 0 nothing, 1 each loading and a summary, 2 every change |
 | `Dump` | 0 | also writes the scene and the running mesh, for a look at them outside the game |
 | `Folder` | | of the files, in place of the mod's cache |
@@ -151,14 +214,33 @@ A square that could not be made is tried once more when all the others are done,
 the mesh serves that game, and is not kept; with one in twenty missing the level goes on with the shipped one. A square that
 finds no memory left fails by itself, which a 32-bit server may come to see. `Navmesh.log` says all that.
 
+What the running layer puts down comes in the first seconds of a game. The log counts it when the level is loaded, and once more
+when all of it is there:
+
+```text
+put there by the running layer: 4 flags, 0 weapons, 0 destructibles, 12 vehicles, 0 wrecks, 3 other things
+put there by the running layer, now that all of it is there: 4 flags, 17 weapons, 39 destructibles, 12 vehicles, 0 wrecks, 3 other things
+```
+
+Every 30 seconds it says what drivers have asked for. Many stretches that lead nowhere, time after time, are a vehicle in front of a
+place its mesh takes it through and its length does not:
+
+```text
+stretches driven by the tanks: 61 looked for, 2 of them lead nowhere; 1.42 ms each, 18.30 at worst
+```
+
 ## Not done yet
 
-- No bot goes by the mesh. The class of a vehicle is not read from its collision.
-- Jumps, falls off ledges (off a quay into the water too), lifts and doors as parts of a way; ladders that begin above his
-  head (the tank lorries of Road Rage).
+- Jumps, falls off ledges where another way leads down as well, edges over water (a quay, a rig), lifts and doors as parts of a
+  way; ladders that begin above his head (the tank lorries of Road Rage).
 - What the danger of a place adds to its cost.
 - Meshes carried by something that moves.
 - Ropes and ziplines: they have their place in the format, nobody goes there.
+- Getting a vehicle out that stands across a lane hardly wider than itself: to the mesh a steep bank is as good as a wall, and it
+  finds no move that does not stick deeper into it. It is left after some twenty seconds (seven times in 102 games of ten minutes).
+- A vehicle that stands in the only lane wide enough for another size cuts the mesh of that size in two. Navmesh.log says "no way to",
+  the shipped driver has the wheel for 20 s and pushes through or not; if not, the vehicle is left (twice in those games).
+  `Parked 0` keeps vehicles that stand somewhere out of the mesh.
 
 DetourTileCache is not used: a square is made again from the scene in a few milliseconds.
 
@@ -166,4 +248,6 @@ DetourTileCache is not used: a square is made again from the scene in a few mill
 
 `Code/Tests/navmesh_checks.cmd [x64]` builds the files above without the engine and checks them on small scenes: slopes and
 grip, doors, kerbs, sills, banks, drops, floors above each other, postures, the combat area, what comes and goes, ladders,
-water, the file, the ways, the threads and their memory, and that two makings of a scene give the same bytes.
+edges to jump off, water, the file, the level's own file and its lines, squares somebody has tampered with, the ways, the threads and their memory,
+and that two makings of a scene give the same bytes. It also drives: vehicles with the engine's throttle, brakes and lag of the steering through streets, gates,
+turns and each other, at several sizes.

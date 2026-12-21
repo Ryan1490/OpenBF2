@@ -478,9 +478,16 @@ IO/Input/InputMapStream.cpp
 IO/Input/PlayerInput.cpp
 # [CHOSEN, not recovered] the navigation mesh the engine makes (docs/navmesh.md), and the two libraries under it
 AI/AIDLL/AI/Navmesh/NavmeshBuilder.cpp
+AI/AIDLL/AI/Navmesh/NavmeshDrive.cpp
+AI/AIDLL/AI/Navmesh/NavmeshEdits.cpp
 AI/AIDLL/AI/Navmesh/NavmeshFile.cpp
 AI/AIDLL/AI/Navmesh/NavmeshJobs.cpp
+AI/AIDLL/AI/Navmesh/NavmeshLeaps.cpp
 AI/AIDLL/AI/Navmesh/NavmeshMemory.cpp
+AI/AIDLL/AI/Navmesh/NavmeshModel.cpp
+AI/AIDLL/AI/Navmesh/NavmeshOwn.cpp
+AI/AIDLL/AI/Navmesh/NavmeshPaint.cpp
+AI/AIDLL/AI/Navmesh/NavmeshPilot.cpp
 AI/AIDLL/AI/Navmesh/NavmeshScene.cpp
 AI/AIDLL/AI/Navmesh/NavmeshSettings.cpp
 AI/AIDLL/AI/Navmesh/NavmeshStore.cpp

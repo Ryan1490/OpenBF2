@@ -5,16 +5,13 @@
 #define AI_AIDLL_AI_NAVMESH_NAVMESHSYSTEM_H
 
 #include <deque>
-#include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
-#include "NavmeshBuilder.h"
+#include "NavmeshEdits.h"
 #include "NavmeshJobs.h"
-#include "NavmeshScene.h"
-#include "NavmeshSettings.h"
-#include "NavmeshStore.h"
+#include "NavmeshModel.h"
 #include "NavmeshView.h"
 #include "NavmeshWays.h"
 
@@ -22,24 +19,19 @@ namespace dice {
 namespace hfe {
 namespace ai {
 
-struct NavmeshPiece;
-
-class NavmeshSystem
+class NavmeshSystem : public NavmeshModel
 {
 public:
     // The engine loads the AI library with each level, and this with it.
     static NavmeshSystem& instance();
 
-    // Set by the mod's and the level's AI files, before the level is loaded.
-    NavmeshSettings settings;
+    // Set by the mod's and the level's AI files, before the level is loaded; a change by hand also while it runs.
     void select(const std::string& name);           // Legacy or Advanced
     bool isAdvanced() const { return m_advanced; }
     void set(const std::string& name, const std::string& value);
-    void shut(const Vec3& at, float radius);
-    void addWay(const Vec3& from, const Vec3& to, const std::string& crossing, bool bothWays);
+    void edit(const std::string& command, const std::vector<std::string>& values);
     // Has the server go through its rotation to make the mesh of every level.
     void prepareRotation();
-
     // Shows the mesh of one body this far around the player of this machine, 0 to stop.
     void show(float distance, const std::string& body);
     void draw();
@@ -50,38 +42,35 @@ public:
     void stop();
 
     bool isReady() const { return m_ready; }
-    const NavmeshStore& store(int body) const { return m_stores[body]; }
-    const NavmeshScene& scene() const { return *m_scene; }
-    // Those of the soldiers.
-    NavmeshWays& ways() { return m_ways; }
+    NavmeshWays& ways(int body = BodySoldier) { return m_ways[body]; }
+    // Every vehicle there is, as it is in this frame; one of them by its object's number, 0 without it.
+    const std::vector<NavmeshVehicle>& vehicles();
+    const NavmeshVehicle* vehicle(unsigned int object);
+    // Whose mesh it goes by, after its width: -1 for what neither rolls nor sails.
+    int bodyOf(const NavmeshVehicle& vehicle) const;
     // Somebody gets onto that ladder (-1: it was not meant), or cannot. One that nobody gets onto leaves the ways.
     void climbs(int ladder, bool up, bool good);
+    // Somebody jumps off the edge there that brings him down here, or does not get off it. One that holds two running leaves the
+    // ways for a while.
+    void leaps(const Vec3& from, const Vec3& down, bool good);
+    // What he has to jump over on that way off a roof, NavmeshLeaps.h.
+    float leapsOver(const Vec3& at, const Vec3& along, float& metres) const;
     // Somebody asked for a way that does not exist. Who wants something there asks again and again: it is said once in a while.
     void noWay(unsigned int who, const Vec3& from, const Vec3& to);
     // A ledge, a roof, a pool nothing leads out of. Somebody has been in one too long.
     bool isTrap(const Vec3& at) const;
     void trapped(unsigned int who, const Vec3& at);
-    // Goes up whenever a square changes.
-    unsigned int version() const { return m_version; }
-    // The zone of the level's own business: the one most flags touch. -1 for none.
-    int mainZone(int body) const { return m_main[body]; }
+    // A spawn point in such a place, whose flag has others: bots leave it to humans.
+    bool isShut(const Vec3& spawnPoint) const;
+
+protected:
+    virtual void write(const std::string& line);
+    virtual void pause();
+    virtual void resume();
 
 private:
     NavmeshSystem();
-    NavmeshSystem(const NavmeshSystem&);
-    NavmeshSystem& operator=(const NavmeshSystem&);
 
-    typedef std::shared_ptr<const NavmeshAdditions> Additions;
-    struct Square
-    {
-        int layer, x, z;
-        Additions additions;
-        NavmeshTile tiles[kNavmeshBodies];
-        bool good;
-
-        Square() : layer(0), x(0), z(0), good(false) {}
-    };
-    typedef std::vector<std::shared_ptr<Square> > Squares;
     struct Order                        // a square that is made again while the game goes on
     {
         std::shared_ptr<Square> square;
@@ -90,57 +79,35 @@ private:
     };
 
     void load();
-    // `whole`: not one square is missing.
-    bool make(std::vector<NavmeshPiece>& pieces, int threads, bool& whole);
-    void limit(Squares& cut);
-    // What stands there now. True when it changed; `low` and `high` bound each change.
-    bool look(std::vector<NavmeshBox>& changes);
-    void touch(const std::vector<NavmeshBox>& changes, Squares& out) const;
-    void build(Square& square) const;
-    void take(const Squares& squares);
-    void setWays();
+    void step();                        // of each frame
+    bool readOwnMesh(float slope, NavmeshOwn& own, double& size);
+    void close();
+    void put(const std::string& line);
+    void sayThings(const char* when);
+    void order(const std::vector<NavmeshBox>& changes, double now);
     void layWays();
-    void report();
+    void shutSpawns();
+    int threadsFor(int body) const;     // to look for its ways
     void note();
     void dump();
-    void say(const char* format, ...);
 
     bool m_advanced, m_ready, m_tried, m_goesOn, m_prepares;
-    INavmeshWorld* m_world;
-    std::unique_ptr<NavmeshScene> m_scene;
-    std::unique_ptr<NavmeshBuilder> m_builder;
-    NavmeshStore m_stores[kNavmeshBodies];
-    NavmeshWays m_ways;
-    int m_main[kNavmeshBodies];
-    unsigned int m_version;
-
-    // What the running layer adds.
-    std::vector<NavmeshClosure> m_closures;
-    std::vector<NavmeshJoin> m_joins;
-    std::vector<NavmeshLimit> m_limits;
-    std::vector<NavmeshShape> m_shapes;
-    std::vector<std::shared_ptr<const NavmeshShape> > m_shared;
-    struct Thing
-    {
-        std::vector<NavmeshSolid> solids;
-        NavmeshBox box;
-        bool boxed;
-
-        Thing() : boxed(false) {}
-    };
-    std::map<unsigned int, Thing> m_things;
-    Additions m_additions;
+    bool m_talks;                               // to the log: who keeps the shipped mesh has none
+    std::vector<std::string> m_early;           // what there was to say before that is known
+    NavmeshEdits m_lines;                       // of the level's file, and of the console since
+    bool m_edited;
+    NavmeshWays m_ways[kNavmeshBodies];
+    const std::vector<NavmeshVehicle>* m_vehicles;          // of this frame, once somebody has asked
     double m_nextLook, m_nextNote;
-
+    bool m_saidThings;                          // all that the running layer has put there
     NavmeshView m_view;
     float m_shown;                              // metres, 0 for not at all
     int m_shownBody;
-
     NavmeshWorker m_worker;
     std::deque<Order> m_orders;
-    NavmeshLadderTries m_tries;
-    int m_climbed, m_missed, m_brushed, m_trapped;
-    std::vector<Vec3> m_homes;                  // the flags and the spawn points of the running layer
+    NavmeshTries m_tries, m_edges;              // ladders by their number, leaps by their place in m_leaps
+    int m_climbed, m_missed, m_brushed, m_trapped, m_leapt, m_held;
+    std::vector<Vec3> m_shut;                   // of m_apart, what no edge leads down from either
     Vec3 m_refused;                             // the last place nobody gets to, and when it was said
     double m_saidRefused;
     int m_looks, m_changes, m_remade;

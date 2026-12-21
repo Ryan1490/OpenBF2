@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -15,12 +16,19 @@
 #include <vector>
 
 #include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshBuilder.h"
+#include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshEdits.h"
 #include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshFile.h"
 #include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshJobs.h"
+#include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshLeaps.h"
 #include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshMemory.h"
+#include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshModel.h"
+#include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshOwn.h"
+#include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshPilot.h"
 #include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshScene.h"
 #include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshStore.h"
 #include "../BF2/AI/AIDLL/AI/Navmesh/NavmeshWays.h"
+#include "../BF2/External/recastnavigation/Detour/Include/DetourAlloc.h"
+#include "../BF2/External/recastnavigation/Detour/Include/DetourNavMeshBuilder.h"
 #include "../BF2/External/recastnavigation/Detour/Include/DetourNavMeshQuery.h"
 #include "../BF2/External/recastnavigation/Recast/Include/RecastAlloc.h"
 
@@ -117,6 +125,19 @@ void add(NavmeshScene& scene, const NavmeshShape& shape)
     scene.level.solids.push_back(at(static_cast<int>(scene.level.shapes.size()) - 1));
 }
 
+std::vector<std::string> words(const std::string& line)
+{
+    std::vector<std::string> out;
+    for (std::size_t from = 0; from < line.size();)
+    {
+        const std::size_t to = std::min(line.find(' ', from), line.size());
+        if (to > from)
+            out.push_back(line.substr(from, to - from));
+        from = to + 1;
+    }
+    return out;
+}
+
 struct World
 {
     NavmeshScene scene;
@@ -128,6 +149,15 @@ struct World
     NavmeshStore stores[kNavmeshBodies];
 
     World() { flat(scene); }
+
+    // One more line of the level's file.
+    void edit(const char* command, const std::string& line)
+    {
+        NavmeshEdits edits = additions.edits ? *additions.edits : NavmeshEdits();
+        std::string wrong;
+        check(edits.add(command, words(line), wrong), wrong.c_str());
+        additions.edits.reset(new NavmeshEdits(edits));
+    }
 
     void build(int threads = 4)
     {
@@ -542,8 +572,7 @@ void whatTheLayerAdds()
         changed += before[i] != world.tiles[BodySoldier][i];
     check(changed >= 1 && changed <= 4, "only the squares it stands in change");
     world.additions = NavmeshAdditions();
-    const NavmeshClosure closure = {{-10.0f, 0.0f, -10.0f}, 3.0f};
-    world.additions.closures.push_back(closure);
+    world.edit("closeNavmesh", "-10/0/-10 3");
     world.build();
     check(!world.walks(BodySoldier, -10.0f, 0.0f, -10.0f) && world.walks(BodySoldier, -14.0f, 0.0f, -10.0f), "a place is shut by hand");
     world.additions = NavmeshAdditions();
@@ -679,7 +708,7 @@ void ladders()
 
 void tries()
 {
-    NavmeshLadderTries tries;
+    NavmeshTries tries(4), few(2);
     const auto vain = [&](int times, double time)
     {
         bool out = false;
@@ -697,6 +726,10 @@ void tries()
     check(vain(1, 213.0) && tries.update(274.0), "that somebody got onto it once does not keep it for good");
     check(vain(4, 280.0) && tries.tried(2, true, true, 281.0) && !tries.isOut(2, true) && !tries.update(900.0),
           "who was on his way gets onto it after all: it is back at once");
+    check(!few.tried(0, false, false, 1.0) && !few.tried(1, false, false, 2.0) && !few.tried(0, false, true, 3.0) && !few.tried(0, false, false, 4.0),
+          "an edge that held somebody once, and somebody else after another got off it");
+    check(few.tried(0, false, false, 5.0) && few.isOut(0, false) && !few.isOut(1, false) && few.update(66.0) && !few.isOut(0, false),
+          "two running, and it is left out for a minute");
 }
 
 // Work that finds no memory left fails by itself: the rest is done, and the game goes on.
@@ -814,15 +847,54 @@ void noMemory()
     check(world.builder->build(LayerSoldier, x, z, 0, out, error) && out[BodySoldier] == world.tiles[BodySoldier][z * grid.across + x],
           "with memory again it is what it was");
     rcAllocSetCustom(0, 0);
+
+    // Detour does not always look whether it got any.
+    bool throws = false;
+    try
+    {
+        dtFree(dtAlloc(~static_cast<std::size_t>(0) / 2, DT_ALLOC_TEMP));
+    }
+    catch (const std::bad_alloc&)
+    {
+        throws = true;
+    }
+    check(throws, "its allocator says so itself");
+    dtAllocSetCustom([](std::size_t size, dtAllocHint) -> void*
+    {
+        if (!s_left--)
+            throw std::bad_alloc();
+        return std::malloc(size);
+    }, &giveBack);
+    int opened = 0, searches = 0;
+    for (int i = 0; i < 30; ++i)
+    {
+        NavmeshStore store;
+        NavmeshWays ways;
+        std::vector<WayPoint> way;
+        s_left = i;
+        try
+        {
+            opened += store.open(world.stores[BodySoldier].grid(), 0.5f);
+            ways.open(world.stores[BodySoldier], BodySoldier, world.builder->radiusOf(BodySoldier), 0, 16);
+            ++searches;
+        }
+        catch (const std::bad_alloc&) {}
+        s_left = -1;
+        check(store.open(world.stores[BodySoldier].grid(), 0.5f) && store.put(x, z, out[BodySoldier]), "with memory again a mesh opens");
+        ways.open(world.stores[BodySoldier], BodySoldier, world.builder->radiusOf(BodySoldier), 0, 16);
+        ways.ask(1, {0.0f, 0.0f, 3.0f}, {0.0f, 0.0f, -3.0f}, way);
+    }
+    check(opened > searches && searches > 0 && opened < 30, "less and less of it: nothing happens but that");
+    dtAllocSetCustom(0, 0);
 }
 
 // Asks, frame after frame, until there is an answer.
-bool goes(NavmeshWays& ways, const Vec3& from, const Vec3& to, std::vector<WayPoint>& way, int* frames = 0)
+bool goes(NavmeshWays& ways, const Vec3& from, const Vec3& to, std::vector<WayPoint>& way, int* frames = 0, unsigned int who = 7)
 {
     way.clear();
     for (int i = 0; i < 100; ++i, ways.update())
     {
-        const NavmeshWays::Answer answer = ways.ask(7, from, to, way);
+        const NavmeshWays::Answer answer = ways.ask(who, from, to, way);
         if (answer == NavmeshWays::Searching)
             continue;
         if (frames)
@@ -920,7 +992,7 @@ void brinks()
         add(world.scene, roof);
         world.build();
         NavmeshWays ways;
-        ways.open(world.stores[BodySoldier], 0, 16);
+        ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
         std::vector<WayPoint> way;
         check(goes(ways, {-6.0f, 6.0f, 2.0f}, {6.0f, 6.0f, 2.0f}, way) && isWalked(ways, way), "he goes round a pit");
         float least = 100.0f;
@@ -969,7 +1041,7 @@ void slickSlopes()
     world.build();
     check(world.joined(BodySoldier, {-6.0f, 0.0f, -4.0f}, {0.45f, 0.06f, 0.0f}), "he gets onto the foot of a heap of sandbags");
     NavmeshWays ways;
-    ways.open(world.stores[BodySoldier], 0, 16);
+    ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
     std::vector<WayPoint> way;
     check(goes(ways, {-6.0f, 0.0f, -4.0f}, {-6.0f, 0.0f, 4.0f}, way) && isWalked(ways, way), "he goes round the heap");
     float least = 100.0f;
@@ -990,7 +1062,7 @@ void ways()
         World world;
         world.build();
         NavmeshWays ways;
-        ways.open(world.stores[BodySoldier], 0, 16);
+        ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
         int frames = 0;
         check(goes(ways, kWest, kEast, way, &frames) && way.size() == 2 && away(way[0].at, kWest) < 0.1f && away(way[1].at, kEast) < 0.1f,
               "over open ground he goes straight there");
@@ -1006,7 +1078,7 @@ void ways()
         add(world.scene, crate);
         world.build();
         NavmeshWays ways;
-        ways.open(world.stores[BodySoldier], 0, 16);
+        ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
         check(goes(ways, kWest, kEast, way) && way.size() > 2 && isWalked(ways, way), "round a crate by its corners");
         check(length(way) < 41.5f, "by the short way");
         float least = 100.0f, widest = 0.0f;
@@ -1028,7 +1100,7 @@ void ways()
         wall(world, 1.0f);
         world.build();
         NavmeshWays ways;
-        ways.open(world.stores[BodySoldier], 0, 16);
+        ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
         const Vec3 from = {-6.0f, 0.0f, 20.0f}, to = {6.0f, 0.0f, 20.0f};
         check(goes(ways, from, to, way) && isWalked(ways, way), "through the door");
         bool through = false;
@@ -1043,7 +1115,7 @@ void ways()
         add(world.scene, low);
         world.build();
         NavmeshWays ways;
-        ways.open(world.stores[BodySoldier], 0, 16);
+        ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
         bool ducks = false, rises = false;
         check(goes(ways, kWest, kEast, way) && isWalked(ways, way), "under a low roof");
         for (std::size_t i = 1; i < way.size(); ++i)
@@ -1061,7 +1133,7 @@ void ways()
         platform(world);
         world.build();
         NavmeshWays ways;
-        ways.open(world.stores[BodySoldier], 0, 16);
+        ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
         for (int down = 0; down < 2; ++down)
         {
             int climbs = 0;
@@ -1089,7 +1161,7 @@ void ways()
         world.joins.push_back(on);
         world.build();
         NavmeshWays ways;
-        ways.open(world.stores[BodySoldier], 0, 16);
+        ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
         const Vec3 foot = {-0.85f, 0.0f, 0.0f}, top = {0.65f, 6.0f, 0.0f}, roof = {8.0f, 12.0f, 3.0f};
         check(goes(ways, foot, top, way) && climbed(way) == "0", "from right under a ladder he climbs it");
         check(goes(ways, top, foot, way) && climbed(way) == "0", "from right over it he climbs down, and does not step off");
@@ -1104,7 +1176,7 @@ void ways()
         world.build();
         check(world.stores[BodySoldier].laid(0) == 2, "a ladder out of the water is climbed both ways");
         NavmeshWays ways;
-        ways.open(world.stores[BodySoldier], 0, 16);
+        ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
         const Vec3 afloat = {-10.0f, 1.0f, 3.0f};
         check(goes(ways, afloat, kUp, way) && climbed(way) == "0", "who fell in gets out by it");
         check(goes(ways, kUp, afloat, way) && climbed(way) == "0" && way.back().crossing == CrossSwim, "who wants to a boat gets in by it");
@@ -1128,7 +1200,7 @@ void ways()
         }
         world.stores[BodySoldier].join();
         NavmeshWays ways;
-        ways.open(world.stores[BodySoldier], 0, 16);
+        ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
         check(goes(ways, kWest, kEast, way) && length(way) < 42.0f, "from outside the combat area he finds back");
         check(!goes(ways, kEast, kWest, way), "and nobody is led out of it");
     }
@@ -1146,7 +1218,7 @@ void ways()
         {
             // Who is refused asks again at once, and gets the same answer for nothing; from somewhere else, or after a change, not.
             NavmeshWays ways;
-            ways.open(world.stores[BodySoldier], 0, 8);
+            ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 8);
             const Vec3 nowhere = {0.0f, 30.0f, 0.0f};
             int frames[2] = {-1, -2};
             ways.stats = NavmeshWaysStats();
@@ -1170,7 +1242,7 @@ void ways()
         for (int run = 0; run < 3; ++run)
         {
             NavmeshWays ways;
-            ways.open(world.stores[BodySoldier], threads[run], 8);
+            ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, threads[run], 8);
             answers[run].resize(100);
             when[run].assign(100, -1);
             int left = 100;
@@ -1240,7 +1312,7 @@ void swimming()
         check(store.coastOf(here) >= 0 && store.coastOf(here) == store.coastOf(there) && store.coastOf(here) == store.coastOf(middle),
               "not those who swim");
         NavmeshWays ways;
-        ways.open(store, 0, 16);
+        ways.open(store, BodySoldier, 0.3f, 0, 16);
         check(goes(ways, west, east, way) && swum(way) && length(way) < 55.0f && isWalked(ways, way), "without a bridge he swims across");
         bool afloat = true, ashore = way.back().crossing == CrossWalk;
         for (std::size_t i = 0; i < way.size(); ++i)
@@ -1272,7 +1344,7 @@ void swimming()
         add(world.scene, bridge);
         world.build();
         NavmeshWays ways;
-        ways.open(world.stores[BodySoldier], 0, 16);
+        ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
         check(goes(ways, west, east, way) && !swum(way) && length(way) > 60.0f, "over a bridge he walks, be it the longer way");
     }
     {
@@ -1280,7 +1352,7 @@ void swimming()
         river(world, true);
         world.build();
         NavmeshWays ways;
-        ways.open(world.stores[BodySoldier], 0, 16);
+        ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
         check(!goes(ways, west, east, way), "nobody climbs a quay");
     }
     {
@@ -1292,7 +1364,7 @@ void swimming()
         world.joins.push_back(join);
         world.build();
         NavmeshWays ways;
-        ways.open(world.stores[BodySoldier], 0, 16);
+        ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
         check(goes(ways, west, east, way) && swum(way) && climbed(way) == "0", "where a ladder hangs on it he swims there and climbs");
         check(goes(ways, east, west, way) && swum(way) && climbed(way) == "0", "and back: down it, into the water");
     }
@@ -1311,12 +1383,24 @@ void swimming()
         }
         world.build();
         NavmeshWays ways;
-        ways.open(world.stores[BodySoldier], 0, 16);
+        ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
         check(!goes(ways, west, east, way), "not through water outside the combat area");
         const Vec3 middleOf = {1.0f, -1.0f, 3.0f};
         bool outside = false;
         check(ways.coastUnder(middleOf, outside) < 0 && outside, "and who swims there is told so");
     }
+}
+
+void slopes()
+{
+    bool same = true;
+    for (int degrees = 1; degrees < 80; ++degrees)
+    {
+        const float radians = 0.017453292f * degrees, cosine = std::cos(radians);
+        same = same && navmeshSlope(radians) == navmeshSlope(std::acos(cosine)) && std::fabs(navmeshSlope(radians) - std::tan(radians)) < 0.0006f;
+    }
+    check(same, "the game and the editor come to the same slope");
+    check(navmeshSlope(0.0f) == 0.0f && navmeshSlope(-1.0f) == 0.0f && navmeshSlope(1.6f) == 0.0f, "and to none when there is none");
 }
 
 void sameBytes()
@@ -1350,6 +1434,9 @@ void sameBytes()
     bad.resize(bad.size() - 100);
     check(!readNavmesh(42, bad, again), "not cut short");
     check(!readNavmesh(42, std::vector<unsigned char>(), again), "not empty");
+    pieces[0].tiles[3].swap(pieces[0].tiles[4]);
+    writeNavmesh(42, pieces, file);
+    check(!readNavmesh(42, file, again), "nor with its squares in each other's place");
 
     std::vector<unsigned char> first, second;
     one.scene.pack(first);
@@ -1360,10 +1447,1942 @@ void sameBytes()
     check(navmeshHash(&first[0], first.size(), 0) != navmeshHash(&second[0], second.size(), 0), "another level, another key");
 }
 
+// Squares that somebody has tampered with. What passes for sound is used as the game uses it: nothing may look beyond its bytes,
+// and everything has to come to an end.
+
+unsigned int dice(unsigned int& seed)
+{
+    seed = seed * 1664525u + 1013904223u;
+    return seed >> 8;
+}
+
+void useSquares(const World& world, const NavmeshTile& bad, int square)
+{
+    const NavmeshGrid& grid = world.stores[BodySoldier].grid();
+    NavmeshStore store;
+    store.open(grid, 0.5f);
+    for (int i = 0; i < grid.count(); ++i)
+        store.put(i % grid.across, i / grid.across, i == square ? bad : world.tiles[BodySoldier][i]);
+    NavmeshJoin join;
+    join.from = kWest;
+    join.to = kEast;
+    join.crossing = CrossJump;
+    join.ladder = -1;
+    join.bothWays = true;
+    store.setJoins(std::vector<NavmeshJoin>(1, join));
+    store.join();
+    NavmeshWays ways;
+    ways.open(store, BodySoldier, 0.3f, 0, 16);
+    std::vector<WayPoint> way;
+    const float x = grid.originX + square % grid.across * grid.size, z = grid.originZ + square / grid.across * grid.size;
+    for (int i = 0; i < 6; ++i)
+    {
+        const Vec3 from = {x + grid.size * (i % 3 + 0.5f) / 3.0f, 0.0f, z + grid.size * (i / 3 + 0.5f) / 2.0f};
+        const Vec3 to = {x + grid.size * (2.4f - i % 3) / 3.0f, 0.0f, z + grid.size * (1.4f - i / 3) / 2.0f};
+        NavmeshSpot spot, end;
+        if (store.find(from, 3.0f, 3.0f, 3.0f, -1, spot))
+            ways.straight(spot, to, true, end);
+        goes(ways, from, i % 2 ? to : kEast, way);
+    }
+}
+
+void tampered()
+{
+    World world;
+    wall(world, 1.2f);
+    NavmeshShape crates;
+    for (int i = 0; i < 12; ++i)
+        box(crates, -24.0f + i * 1.7f, -1.0f, -22.0f + i % 4 * 4.0f, -23.0f + i * 1.7f, 1.5f, -21.0f + i % 4 * 4.0f);
+    add(world.scene, crates);
+    for (int z = 0; z < kSide; ++z)
+        for (int x = 0; x < kSide; ++x)
+            world.scene.level.ground.heights[z * kSide + x] = std::sin(x * 0.7f) * 0.5f;
+    world.build();
+    int chosen = -1;
+    for (int body = 0; body < kNavmeshBodies; ++body)
+    {
+        const NavmeshGrid& grid = world.stores[body].grid();
+        for (int i = 0; i < grid.count(); ++i)
+        {
+            const NavmeshTile& tile = world.tiles[body][i];
+            check(tile.empty() || isSound(tile, grid, i % grid.across, i / grid.across), "what we make is sound");
+            if (body == BodySoldier && !tile.empty() && reinterpret_cast<const dtMeshHeader*>(&tile[0])->polyCount > 8
+                && (chosen < 0 || tile.size() < world.tiles[body][chosen].size()))
+                chosen = i;
+        }
+    }
+    const NavmeshGrid& grid = world.stores[BodySoldier].grid();
+    const NavmeshTile good = chosen < 0 ? NavmeshTile() : world.tiles[BodySoldier][chosen];
+    const auto passes = [&](const NavmeshTile& tile) { return isSound(tile, grid, chosen % grid.across, chosen / grid.across); };
+    check(!good.empty() && passes(good), "a square with something in it");
+    if (good.empty())
+        return;
+    check(!isSound(good, grid, (chosen + 1) % grid.across, chosen / grid.across), "it is sound in its own place alone");
+    check(!passes(NavmeshTile(good.begin(), good.end() - 4)) && !passes(NavmeshTile(good.begin(), good.begin() + 50)), "and whole");
+    NavmeshTile longer = good;
+    longer.insert(longer.end(), 4, 0);
+    check(!passes(longer), "with nothing behind it");
+
+    const dtMeshHeader* const header = reinterpret_cast<const dtMeshHeader*>(&good[0]);
+    const std::size_t points = sizeof(dtMeshHeader), polygons = points + header->vertCount * 12, links = polygons + header->polyCount * sizeof(dtPoly);
+    const std::size_t details = links + header->maxLinkCount * sizeof(dtLink), detailPoints = details + header->detailMeshCount * sizeof(dtPolyDetail);
+    const std::size_t triangles = detailPoints + header->detailVertCount * 12, nodes = triangles + header->detailTriCount * 4;
+    const unsigned int big = 0x7FFFFFFF, below = 0x80000000u, none = 0x7FC00000u, far = 0x7F000000u;
+    const unsigned short wide = 0xFFFF, odd = 0x8001;
+    const unsigned char full = 0xFF;
+    const struct { std::size_t at; const void* value; std::size_t size; const char* what; } wrong[] = {
+        {offsetof(dtMeshHeader, polyCount), &big, 4, "more polygons than there are"},
+        {offsetof(dtMeshHeader, vertCount), &below, 4, "fewer points than none"},
+        {offsetof(dtMeshHeader, maxLinkCount), &big, 4, "links without end"},
+        {offsetof(dtMeshHeader, detailTriCount), &big, 4, "triangles without end"},
+        {offsetof(dtMeshHeader, bvNodeCount), &below, 4, "fewer boxes than none"},
+        {offsetof(dtMeshHeader, offMeshConCount), &big, 4, "ways nobody can walk"},
+        {offsetof(dtMeshHeader, offMeshBase), &below, 4, "ways that begin before the first polygon"},
+        {offsetof(dtMeshHeader, bvQuantFactor), &far, 4, "boxes beyond counting"},
+        {offsetof(dtMeshHeader, bmin), &none, 4, "a corner that is no number"},
+        {points + 4, &none, 4, "a point that is no number"},
+        {points, &far, 4, "a point at the end of the world"},
+        {polygons + offsetof(dtPoly, verts), &wide, 2, "a corner that is no point"},
+        {polygons + offsetof(dtPoly, neis), &wide, 2, "a neighbour on no side"},
+        {polygons + offsetof(dtPoly, neis), &odd, 2, "or between two of them"},
+        {polygons + offsetof(dtPoly, vertCount), &full, 1, "a polygon with too many corners"},
+        {polygons + offsetof(dtPoly, areaAndtype), &full, 1, "one that is no floor"},
+        {details + offsetof(dtPolyDetail, triBase), &big, 4, "triangles of another square"},
+        {details + offsetof(dtPolyDetail, vertBase), &below, 4, "points of another square"},
+        {details + offsetof(dtPolyDetail, triCount), &full, 1, "more triangles than are left"},
+        {detailPoints, &none, 4, "a detail that is no number"},
+        {triangles, &full, 1, "a triangle without a corner"},
+        {nodes + offsetof(dtBVNode, i), &big, 4, "a box around nothing"},
+        {nodes + offsetof(dtBVNode, i), &below, 4, "a leap out of the square"}};
+    for (std::size_t i = 0; i < sizeof(wrong) / sizeof(wrong[0]); ++i)
+    {
+        NavmeshTile bad = good;
+        if (wrong[i].at + wrong[i].size <= bad.size())
+            std::memcpy(&bad[wrong[i].at], wrong[i].value, wrong[i].size);
+        check(!passes(bad), wrong[i].what);
+    }
+
+    // Whatever else somebody may think of.
+    unsigned int seed = 5, taken = 0, refused = 0;
+    const int rounds = std::getenv("TAMPERS") ? std::atoi(std::getenv("TAMPERS")) : 3000;
+    for (int round = 0; round < rounds; ++round)
+    {
+        NavmeshTile bad = good;
+        for (int left = 1 + dice(seed) % 4; left > 0; --left)
+        {
+            const std::size_t size = std::size_t(1) << dice(seed) % 3, at = dice(seed) % (bad.size() / size) * size;
+            const unsigned int other = dice(seed) % (bad.size() / size) * static_cast<unsigned int>(size);
+            static const unsigned int kValues[] = {0, 1, 2, 5, 0x7F, 0xFF, 0x8000, 0x8002, 0x8004, 0xFFFF, 0x7FFFFFFF, 0x80000000u, 0xFFFFFFFFu, 0x3F800000};
+            unsigned int value = kValues[dice(seed) % (sizeof(kValues) / sizeof(kValues[0]))];
+            if (dice(seed) % 2)
+                std::memcpy(&value, &good[other], size);            // one that belongs elsewhere looks right more often
+            std::memcpy(&bad[at], &value, size);
+        }
+        const bool sound = passes(bad);
+        ++(sound ? taken : refused);
+        if (sound)
+            useSquares(world, bad, chosen);
+    }
+    check(taken > 100u && refused > 100u, "some of it passes, some does not, and all of it comes to an end");
+    if (std::getenv("TAMPERS"))
+        std::printf("tampered: %u taken, %u refused\n", taken, refused);
+}
+
+// A square that is nothing but the same floor many times over, with all its edges on the sides of the square.
+NavmeshTile crowd(int polygons, const NavmeshGrid& grid, int x, int z)
+{
+    dtMeshHeader header;
+    std::memset(&header, 0, sizeof(header));
+    header.magic = DT_NAVMESH_MAGIC;
+    header.version = DT_NAVMESH_VERSION;
+    header.x = x;
+    header.y = z;
+    header.polyCount = header.detailMeshCount = header.offMeshBase = header.maxLinkCount = polygons;
+    header.vertCount = 4;
+    header.detailTriCount = 2;
+    header.walkableHeight = header.walkableRadius = header.walkableClimb = header.bvQuantFactor = 1.0f;
+    header.bmin[0] = grid.originX + x * grid.size;
+    header.bmin[2] = grid.originZ + z * grid.size;
+    header.bmax[0] = header.bmin[0] + grid.size;
+    header.bmax[1] = 1.0f;
+    header.bmax[2] = header.bmin[2] + grid.size;
+    const float points[4][3] = {{header.bmin[0], 0.0f, header.bmin[2]}, {header.bmin[0], 0.0f, header.bmax[2]},
+                                {header.bmax[0], 0.0f, header.bmax[2]}, {header.bmax[0], 0.0f, header.bmin[2]}};
+    const unsigned char triangles[2][4] = {{0, 1, 2, 0x15}, {0, 2, 3, 0x15}};
+    dtPoly polygon;
+    std::memset(&polygon, 0, sizeof(polygon));
+    polygon.vertCount = 4;
+    polygon.flags = FlagOpen;
+    polygon.setArea(AreaStand);
+    static const unsigned short kSides[4] = {4, 2, 0, 6};
+    for (unsigned short i = 0; i < 4; ++i)
+    {
+        polygon.verts[i] = i;
+        polygon.neis[i] = static_cast<unsigned short>(DT_EXT_LINK | kSides[i]);
+    }
+    dtPolyDetail detail;
+    std::memset(&detail, 0, sizeof(detail));
+    detail.triCount = 2;
+    const dtLink link = dtLink();
+    NavmeshTile tile;
+    const auto put = [&tile](const void* from, std::size_t size)
+    {
+        tile.insert(tile.end(), static_cast<const unsigned char*>(from), static_cast<const unsigned char*>(from) + size);
+    };
+    put(&header, sizeof(header));
+    put(points, sizeof(points));
+    for (int i = 0; i < polygons; ++i)
+        put(&polygon, sizeof(polygon));
+    for (int i = 0; i < polygons; ++i)
+        put(&link, sizeof(link));
+    for (int i = 0; i < polygons; ++i)
+        put(&detail, sizeof(detail));
+    put(triangles, sizeof(triangles));
+    return tile;
+}
+
+void crowded()
+{
+    const struct { int polygons; bool sound, taken; const char* what; } cases[] = {
+        {100, true, true, "the same floor a hundred times over is odd, and goes in"},
+        {8000, true, false, "eight thousand times in each of many squares: joining them would take for ever"},
+        {20000, false, false, "nor is one square taken that has more than any level needs"}};
+    for (std::size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
+    {
+        std::vector<NavmeshPiece> pieces(1), back;
+        NavmeshPiece& piece = pieces[0];
+        piece.body = BodySoldier;
+        const NavmeshGrid grid = {0.0f, 0.0f, 20.0f, 2, 2};
+        piece.grid = grid;
+        for (int j = 0; j < grid.count(); ++j)
+            piece.tiles.push_back(crowd(cases[i].polygons, grid, j % 2, j / 2));
+        check(isSound(piece.tiles[3], grid, 1, 1) == cases[i].sound, cases[i].what);
+        std::vector<unsigned char> bytes;
+        writeNavmesh(5, pieces, bytes);
+        check(readNavmesh(5, bytes, back) == cases[i].taken, cases[i].what);
+        if (!cases[i].taken)
+            continue;
+        NavmeshStore store;
+        check(store.open(grid, 0.5f), "a store opens");
+        for (int j = 0; j < grid.count(); ++j)
+            check(store.put(j % 2, j / 2, back[0].tiles[j]), "an odd square is taken");
+        store.join();
+        check(store.zones() > 0, "and looked through");
+    }
+}
+
+// Two polygons without any area, side by side on one line. Recast leaves a few such pairs in most levels, and a ray across them
+// leaves each into the other.
+void folded()
+{
+    const unsigned short cells[] = {20, 0, 20, 60, 0, 20, 40, 0, 20};
+    const unsigned short none = 0xFFFF;
+    const unsigned short polygons[] = {
+        0, 1, 2, none, none, none, 1, 1, none, none, none, none,
+        1, 0, 2, none, none, none, 0, none, 0, none, none, none};
+    const unsigned char areas[2] = {AreaStand, AreaStand};
+    const unsigned short flags[2] = {FlagOpen, FlagOpen};
+    dtNavMeshCreateParams params;
+    std::memset(&params, 0, sizeof(params));
+    params.verts = cells;
+    params.vertCount = 3;
+    params.polys = polygons;
+    params.polyAreas = areas;
+    params.polyFlags = flags;
+    params.polyCount = 2;
+    params.nvp = 6;
+    params.walkableHeight = 1.0f;
+    params.walkableRadius = 0.3f;
+    params.walkableClimb = 0.5f;
+    params.bmax[0] = params.bmax[2] = 24.0f;
+    params.bmax[1] = 1.0f;
+    params.cs = 0.15f;
+    params.ch = 0.1f;
+    params.buildBvTree = true;
+    unsigned char* data = 0;
+    int size = 0;
+    if (!dtCreateNavMeshData(&params, &data, &size))
+    {
+        check(false, "a square is made");
+        return;
+    }
+    const NavmeshTile tile(data, data + size);
+    dtFree(data);
+    const NavmeshGrid grid = {0.0f, 0.0f, 24.0f, 1, 1};
+    check(isSound(tile, grid, 0, 0), "it is sound all the same");
+    NavmeshStore store;
+    check(store.open(grid, 0.5f) && store.put(0, 0, tile), "and goes in");
+    store.join();
+    dtNavMeshQuery query;
+    query.init(store.mesh(), 64);
+    const dtQueryFilter filter;
+    int round = 0;
+    for (unsigned int i = 0; i < 2; ++i)
+        for (int aside = -20; aside <= 20; ++aside)
+            for (int way = -1; way < 2; way += 2)
+            {
+                const float from[3] = {5.25f, 0.0f, 3.0f - way * 1.5f}, to[3] = {5.25f + aside * 0.1f, 0.0f, 3.0f + way * 6.0f};
+                dtPolyRef passed[100];
+                dtRaycastHit hit;
+                hit.path = passed;
+                hit.maxPath = 100;
+                const dtStatus status = query.raycast(store.mesh()->getPolyRefBase(store.mesh()->getTileAt(0, 0, 0)) | i, from, to, &filter, 0, &hit);
+                round += (status & DT_BUFFER_TOO_SMALL) != 0;
+            }
+    check(round > 0, "it goes round there until its list is full, and no longer");
+}
+
+// ---- what is changed by hand
+
+void editLines()
+{
+    NavmeshEdits edits;
+    std::string wrong;
+    const char* const good[][2] = {
+        {"closeNavmesh", "-10/0.5/20 3"}, {"closeNavmesh", "1/2/3 4.5 tank"}, {"openNavmesh", "1/2/3 2 vehicles"},
+        {"avoidNavmesh", "1/2/3 40 4 jeep+armour"}, {"avoidNavmesh", "1/2/3 40"}, {"layNavmesh", "0/0/0 4/1/0"},
+        {"layNavmesh", "0/0/0 4/1/0 6 vehicles"}, {"joinNavmesh", "0/0/0 4/2/0"}, {"joinNavmesh", "0/0/0 4/2/0 fall 0"},
+        {"joinNavmesh", "0/0/0 4/2/0 walk 1 all"}, {"ignoreNavmesh", "Some_Gate"}, {"ignoreNavmesh", "fence_01 soldier"}};
+    for (std::size_t i = 0; i < sizeof(good) / sizeof(good[0]); ++i)
+        check(edits.add(good[i][0], words(good[i][1]), wrong), (std::string(good[i][0]) + " " + good[i][1] + ": " + wrong).c_str());
+    check(edits.dabs.size() == 5 && edits.planks.size() == 2 && edits.ways.size() == 3 && edits.ignored.size() == 2, "every line is one change");
+    check(edits.dabs[0].bodies == kAllBodies && edits.dabs[1].bodies == 1 << BodyTank && edits.dabs[2].bodies == kAllVehicles
+              && edits.dabs[3].bodies == (1 << BodyJeep | 1 << BodyArmour) && edits.dabs[3].times == 4.0f && edits.dabs[4].times > 1.0f,
+          "for whom, and how much");
+    check(edits.ways[0].bodies == 1 << BodySoldier && edits.ways[2].bothWays && !edits.ways[1].bothWays, "a way is the soldier's unless it says so");
+    check(edits.ignores("some_gate", 1 << BodyTank) && edits.ignores("fence_01", 1 << BodySoldier) && !edits.ignores("fence_01", 1 << BodyTank),
+          "objects that stop nobody");
+
+    const std::size_t before = edits.size();
+    const char* const bad[][2] = {
+        {"closeNavmesh", ""}, {"closeNavmesh", "1/2/3"}, {"closeNavmesh", "1/2 3"}, {"closeNavmesh", "1/2/3 0"}, {"closeNavmesh", "1/2/3 -4"},
+        {"closeNavmesh", "1/2/3 1e9"}, {"closeNavmesh", "1/2/3 nan"}, {"closeNavmesh", "nan/2/3 4"}, {"closeNavmesh", "1/2/3 4 plane"},
+        {"closeNavmesh", "1/2/3 4 tank more"}, {"openNavmesh", "a/b/c 4"}, {"avoidNavmesh", "1/2/3 4 3"}, {"avoidNavmesh", "1/2/3 4 0"},
+        {"layNavmesh", "0/0/0"}, {"layNavmesh", "0/0/0 0/0/0"}, {"layNavmesh", "0/0/0 1/9/0"}, {"layNavmesh", "0/0/0 5000/0/0"},
+        {"layNavmesh", "0/0/0 4/0/0 0"}, {"layNavmesh", "0/0/0 4/0/0 0.4"}, {"layNavmesh", "0/0/0 4/5/0"}, {"layNavmesh", "0/0/0 4/0/0 2 boat"},
+        {"joinNavmesh", "0/0/0"}, {"joinNavmesh", "0/0/0 4/2/0 jump tank"}, {"joinNavmesh", "0/0/0 1/1/1 fly"}, {"joinNavmesh", "0/0/0 1e30/0/0"},
+        {"ignoreNavmesh", ""}, {"flyNavmesh", "1/2/3 4"}};
+    for (std::size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i)
+    {
+        wrong.clear();
+        check(!edits.add(bad[i][0], words(bad[i][1]), wrong) && !wrong.empty(), (std::string("refused: ") + bad[i][0] + " " + bad[i][1]).c_str());
+    }
+    check(edits.size() == before, "a wrong line changes nothing");
+
+    NavmeshEdits again;
+    std::vector<std::string> left;
+    again.read(edits.text(), left);
+    check(left.empty() && again.text() == edits.text() && again.size() == edits.size(), "their text gives them back");
+    NavmeshEdits fine, coarse;
+    check(fine.add("layNavmesh", words("-1.2349/0.0051/7 4.4449/1/7 2.0049"), wrong) && coarse.add("layNavmesh", words("-1.23/0.01/7 4.44/1/7 2"), wrong),
+          "more figures than count");
+    {
+        std::vector<NavmeshBox> boxes;
+        std::vector<std::string> names;
+        fine.changes(coarse, boxes, names);
+        check(boxes.empty() && fine.text() == coarse.text(), "less than a centimetre is no change");
+    }
+
+    const std::string file = "rem mine\r\naiSettings.setNavmesh VehicleSlope 0.5\r\naiSettings.closeNavmesh 1/2/3 4\r\n"
+                             "  AISETTINGS.CLOSENAVMESH 5/6/7 8 rem not this one\r\naiSettings.closeNavmesh 1/2 4\r\nbeginrem\r\n"
+                             "aiSettings.closeNavmesh 9/9/9 9\r\nendrem\r\n";
+    NavmeshEdits read;
+    left.clear();
+    read.read(file, left);
+    check(read.dabs.size() == 1 && left.size() == 2 && left[0].find("line 4:") == 0 && left[1].find("line 5:") == 0,
+          "a whole file: the line that counts, and the wrong ones by their number");
+    const std::string written = edits.rewrite(file);
+    check(written.find("rem mine") != std::string::npos && written.find("setNavmesh VehicleSlope 0.5") != std::string::npos,
+          "what is not a change by hand stays in the file");
+    NavmeshEdits back;
+    left.clear();
+    back.read(written, left);
+    check(left.empty() && back.text() == edits.text(), "and the changes take the place of the old ones");
+    check(edits.rewrite(written) == written, "writing it once more changes nothing");
+    check(NavmeshEdits().rewrite(written).find("closeNavmesh 1/2/3") == std::string::npos, "none any more");
+    check(written.find("rem aiSettings.closeNavmesh 1/2 4") != std::string::npos && written.find("\naiSettings.closeNavmesh 1/2 4") == std::string::npos,
+          "a line somebody has mistyped is still there for him to see");
+
+    std::vector<NavmeshBox> boxes;
+    std::vector<std::string> names;
+    edits.changes(again, boxes, names);
+    check(boxes.empty() && names.empty(), "the same changes change nothing");
+    again.dabs.erase(again.dabs.begin() + 1);
+    again.ignored.pop_back();
+    edits.changes(again, boxes, names);
+    check(boxes.size() == 1 && boxes[0].low.x == 1.0f - 4.5f && names.size() == 1 && names[0] == "fence_01", "the one that is new");
+}
+
+void byHand()
+{
+    World world;
+    wall(world, 0.0f);                              // from side to side at x 0, without a door
+    NavmeshShape crate;
+    box(crate, 10.0f, -1.0f, 10.0f, 11.0f, 2.0f, 11.0f);     // one that is wide enough has a floor of its own inside
+    add(world.scene, crate);
+    world.scene.level.solids.back().name = "Big_Crate";
+    world.build();
+    const std::vector<NavmeshTile> before[2] = {world.tiles[BodySoldier], world.tiles[BodyTank]};
+    check(!world.joined(BodySoldier, kWest, kEast) && !world.walks(BodySoldier, 10.5f, 0.0f, 10.5f), "a wall and a crate");
+
+    // Each one for whom it is meant alone.
+    world.edit("closeNavmesh", "-20/0/-20 4 tank");
+    world.build();
+    check(before[0] == world.tiles[BodySoldier] && world.walks(BodyArmour, -20.0f, 0.0f, -20.0f) && !world.walks(BodyTank, -20.0f, 0.0f, -20.0f)
+              && world.walks(BodyTank, -25.0f, 0.0f, -20.0f), "closed to tanks alone");
+    world.additions = NavmeshAdditions();
+
+    world.edit("ignoreNavmesh", "big_crate vehicles");
+    world.build();
+    check(world.walks(BodyTank, 10.5f, 0.0f, 10.5f) && !world.walks(BodySoldier, 10.5f, 0.0f, 10.5f) && before[0] == world.tiles[BodySoldier],
+          "a crate that stops no vehicle");
+    world.additions = NavmeshAdditions();
+
+    world.edit("layNavmesh", "-6/0/3 0/3/3 2 soldier");
+    world.edit("layNavmesh", "0/3/3 6/0/3 2 soldier");
+    world.build();
+    check(world.joined(BodySoldier, kWest, kEast) && before[1] == world.tiles[BodyTank], "a ramp over the wall, for soldiers");
+    world.edit("layNavmesh", "-8/0/-9 0/3/-9 7 tank");
+    world.edit("layNavmesh", "0/3/-9 8/0/-9 7 tank");
+    world.build();
+    check(world.joined(BodyTank, {-20.0f, 0.0f, -9.0f}, {20.0f, 0.0f, -9.0f}), "one for tanks");
+    world.additions = NavmeshAdditions();
+
+    // Avoided: it costs more, and nothing else.
+    world.edit("avoidNavmesh", "-20/0/-20 4 8 soldier");
+    world.edit("avoidNavmesh", "-20/0/-20 1.5 2 soldier");
+    world.build();
+    unsigned short flags = 0;
+    world.stores[BodySoldier].mesh()->getPolyFlags(world.polygon(BodySoldier, -20.0f, 0.0f, -17.5f), &flags);
+    check(navmeshPrice(flags) == 8.0f && world.area(BodySoldier, -20.0f, 0.0f, -17.5f) == AreaStand, "eight times as dear");
+    world.stores[BodySoldier].mesh()->getPolyFlags(world.polygon(BodySoldier, -20.0f, 0.0f, -20.0f), &flags);
+    check(navmeshPrice(flags) == 2.0f, "the later one counts");
+    world.stores[BodySoldier].mesh()->getPolyFlags(world.polygon(BodySoldier, -10.0f, 0.0f, -20.0f), &flags);
+    check(navmeshPrice(flags) == 1.0f && before[1] == world.tiles[BodyTank], "nobody else pays");
+    {
+        NavmeshWays ways;
+        ways.open(world.stores[BodySoldier], BodySoldier, 0.3f, 0, 16);
+        NavmeshSpot here, end;
+        bool dear = false;
+        const Vec3 west = {-28.0f, 0.0f, -20.0f}, east = {-10.0f, 0.0f, -20.0f}, aside = {-28.0f, 0.0f, -10.0f};
+        check(ways.under(west, here) && ways.straight(here, east, true, end, &dear) && dear, "a straight line through it is dear");
+        check(ways.straight(here, aside, true, end, &dear) && !dear, "one beside it is not");
+        std::vector<WayPoint> way;
+        check(goes(ways, west, east, way), "a way round it");
+        float off = 100.0f;
+        for (std::size_t i = 1; i < way.size(); ++i)
+            for (int j = 0; j <= 20; ++j)
+            {
+                const float x = way[i - 1].at.x + (way[i].at.x - way[i - 1].at.x) * j / 20.0f;
+                const float z = way[i - 1].at.z + (way[i].at.z - way[i - 1].at.z) * j / 20.0f;
+                off = std::min(off, std::sqrt((x + 20.0f) * (x + 20.0f) + (z + 20.0f) * (z + 20.0f)));
+            }
+        check(off > 3.0f, "keeps out of it");
+    }
+    world.additions = NavmeshAdditions();
+    world.build();
+    check(before[0] == world.tiles[BodySoldier] && before[1] == world.tiles[BodyTank], "and all is as before without them");
+
+    // What is opened or laid for one of them leaves the others what they have: a sill in a gate, and its width.
+    World gate;
+    wall(gate, 8.0f);
+    NavmeshShape sill;
+    slab(sill, -0.3f, -40.0f, -0.05f, 40.0f, 0.0f, 0.4f, true);
+    slab(sill, -0.05f, -40.0f, 0.05f, 40.0f, 0.4f, 0.4f, true);
+    slab(sill, 0.05f, -40.0f, 0.3f, 40.0f, 0.4f, 0.0f, true);
+    add(gate.scene, sill);
+    gate.build();
+    const std::vector<NavmeshTile> others[3] = {gate.tiles[BodyArmour], gate.tiles[BodyTank], gate.tiles[BodyJeep]};
+    check(gate.joined(BodyTank, kWest, kEast) && gate.joined(BodyJeep, kWest, kEast), "a steep sill lower than a step stops no vehicle");
+    gate.edit("openNavmesh", "0/0.4/3 6 jeep");
+    gate.build();
+    check(gate.tiles[BodyTank] == others[1] && gate.tiles[BodyArmour] == others[0] && gate.joined(BodyJeep, kWest, kEast),
+          "opened for jeeps, it is to the others what it was");
+    gate.additions = NavmeshAdditions();
+    gate.edit("layNavmesh", "-4/0/3 4/1.5/3 2 jeep");
+    gate.build();
+    check(gate.tiles[BodyTank] == others[1] && gate.tiles[BodyArmour] == others[0] && gate.tiles[BodyJeep] != others[2],
+          "a ramp for jeeps in the middle of it stands in nobody else's way");
+    gate.additions = NavmeshAdditions();
+    gate.edit("openNavmesh", "0/0.4/3 6 vehicles");
+    gate.edit("closeNavmesh", "0/0.4/3 7 tank");
+    gate.build();
+    check(!gate.joined(BodyTank, kWest, kEast) && gate.joined(BodyArmour, kWest, kEast), "opened for all, and closed to tanks by a later line");
+
+    // Opened: what the engine would close, for being steep or too near to something.
+    World hill;
+    for (int z = 0; z < kSide; ++z)
+        for (int x = 0; x < kSide; ++x)
+            hill.scene.level.ground.heights[z * kSide + x] = x < 16 ? 0.0f : std::min(x - 15, 2) * 3.0f;      // 56 degrees for 4 m
+    hill.build();
+    const Vec3 foot = {-10.0f, 0.0f, 3.0f}, top = {10.0f, 6.0f, 3.0f};
+    check(!hill.joined(BodySoldier, foot, top), "a slope nobody climbs");
+    hill.edit("openNavmesh", "0/3/3 6 soldier");
+    hill.build();
+    check(hill.joined(BodySoldier, foot, top) && !hill.joined(BodyJeep, foot, top), "opened for soldiers");
+    hill.edit("closeNavmesh", "0/3/3 8 soldier");
+    hill.build();
+    check(!hill.joined(BodySoldier, foot, top), "and closed again by a later line");
+    hill.additions = NavmeshAdditions();
+    hill.edit("openNavmesh", "0/3/3 8 vehicles");
+    hill.edit("closeNavmesh", "0/3/3 9 tank");
+    hill.build();
+    check(hill.joined(BodyJeep, foot, top) && hill.joined(BodyArmour, foot, top) && !hill.joined(BodyTank, foot, top),
+          "opened for all vehicles but one");
+
+    // Over a ravine so wide that a square of the mesh has nothing else near it.
+    World ravine;
+    for (int z = 0; z < kSide; ++z)
+        for (int x = 0; x < kSide; ++x)
+            ravine.scene.level.ground.heights[z * kSide + x] = x < 3 || x > kSide - 4 ? 0.0f : -40.0f;
+    const Vec3 near = {-30.0f, 0.0f, 3.0f}, far = {30.0f, 0.0f, 3.0f};
+    ravine.build();
+    check(!ravine.joined(BodySoldier, near, far), "a ravine");
+    ravine.edit("layNavmesh", "-29.5/0/3 29.5/0/3 8");
+    ravine.build();
+    check(ravine.walks(BodySoldier, 0.0f, 0.0f, 3.0f) && ravine.joined(BodySoldier, near, far), "a floor laid over it, from end to end");
+    check(ravine.joined(BodyTank, {-27.0f, 0.0f, 3.0f}, {27.0f, 0.0f, 3.0f}), "wide enough for a tank");
+
+    // The narrowest and the steepest one that is taken.
+    World step;
+    for (int z = 0; z < kSide; ++z)
+        for (int x = 0; x < kSide; ++x)
+            step.scene.level.ground.heights[z * kSide + x] = x < 17 ? 0.0f : 3.0f;
+    step.build();
+    const Vec3 above = {10.0f, 3.0f, 3.0f};
+    check(!step.joined(BodySoldier, foot, above), "a step as high as a house");
+    for (int i = 0; i < 12; ++i)
+    {
+        char line[64];
+        const float at = 3.0f + i * 0.04f, wide = i % 3 == 0 ? 0.6f : i % 3 == 1 ? 1.5f : 4.0f, run = i % 2 ? 3.0f : 4.5f;
+        std::sprintf(line, "%.2f/0/%.2f 2.2/3/%.2f %.2f", 2.2f - run, at, at, wide);
+        step.additions = NavmeshAdditions();
+        step.edit("layNavmesh", line);
+        step.build();
+        check(step.joined(BodySoldier, foot, above) && step.joined(BodyJeep, foot, above) && step.joined(BodyTank, foot, above), line);
+    }
+    step.additions = NavmeshAdditions();
+    step.edit("layNavmesh", "-0.8/0/3 2.2/3/3 1.5 jeep");
+    step.build();
+    check(step.joined(BodyJeep, foot, above) && !step.joined(BodyTank, foot, above) && !step.joined(BodySoldier, foot, above),
+          "one laid for jeeps is too narrow for tanks, and no soldier knows of it");
+}
+
+// ---- the whole of it, as the game and the editor have it
+
+class Level : public INavmeshWorld
+{
+public:
+    Level() : files(0) {}
+    NavmeshLevel own;
+    std::vector<NavmeshShape> things;
+    std::vector<NavmeshSolid> there;
+    std::vector<NavmeshVehicle> about;
+    std::vector<NavmeshMark> places;
+    int files;
+
+    virtual void level(NavmeshLevel& out) { out = own; }
+    virtual const std::vector<NavmeshVehicle>& vehicles() { return about; }
+    virtual void posed(std::vector<NavmeshShape>& shapes, std::vector<NavmeshSolid>& out)
+    {
+        shapes = things;
+        out = there;
+    }
+    virtual void marks(std::vector<NavmeshMark>& out) { out = places; }
+    virtual void limits(std::vector<NavmeshLimit>&) {}
+    virtual bool readFile(const std::string&, const std::string&, std::vector<unsigned char>&) { return false; }
+    virtual bool writeFile(const std::string&, const std::string&, const void*, unsigned int) { return false; }
+    virtual bool runLevelFile() { return false; }
+    virtual bool readLevelMesh(std::vector<unsigned char>&) { return false; }
+    virtual void breathe() {}
+    virtual int prepareRotation() { return 0; }
+    virtual bool isPreparing() const { return false; }
+    virtual bool goOn() { return false; }
+
+    void put(unsigned int object, NavmeshKind kind, float x, float z, bool driven = false)
+    {
+        NavmeshSolid solid = at(0, x, 0.0f, z);
+        solid.object = object;
+        solid.kind = static_cast<unsigned char>(kind);
+        solid.driven = driven;
+        there.push_back(solid);
+    }
+    void mark(NavmeshMark::Kind kind, int group, float x, float y, float z)
+    {
+        const Vec3 at = {x, y, z};
+        const NavmeshMark mark = {kind, "", at, group, kind == NavmeshMark::Flag ? 10.0f : 0.0f, false, false, false, false};
+        places.push_back(mark);
+    }
+};
+
+class Model : public NavmeshModel
+{
+public:
+    std::vector<std::string> log;
+
+    virtual void write(const std::string& line) { log.push_back(line); }
+    virtual bool keepsPieces() const { return true; }
+
+    bool load(Level& level, std::vector<NavmeshPiece>& pieces)
+    {
+        bool whole = false;
+        if (!readLevel(level))
+            return false;
+        prepare(0.0f);
+        return make(pieces, 4, [](int, int) { return true; }, whole) && whole && place(pieces);
+    }
+    // One look, and the squares it changes. How many.
+    int step(double time)
+    {
+        std::vector<NavmeshBox> changes;
+        if (!look(time, changes))
+            return 0;
+        return again(changes);
+    }
+    int again(const std::vector<NavmeshBox>& changes)
+    {
+        Squares squares;
+        touch(changes, squares);
+        for (std::size_t i = 0; i < squares.size(); ++i)
+        {
+            squares[i]->additions = m_additions;
+            build(*squares[i]);
+        }
+        take(squares);
+        return static_cast<int>(squares.size());
+    }
+    int edit(const NavmeshEdits& edits)
+    {
+        std::vector<NavmeshBox> changes;
+        setEdits(edits, changes);
+        return again(changes);
+    }
+    // How many ways the report says lead nowhere.
+    int idle(const NavmeshEdits& edits)
+    {
+        edit(edits);
+        setWays([](int, bool) { return false; });
+        join();
+        log.clear();
+        report(false);
+        int lines = 0;
+        for (std::size_t i = 0; i < log.size(); ++i)
+            lines += log[i].find("leads nowhere") != std::string::npos;
+        return lines;
+    }
+    bool walks(int body, float x, float z) const
+    {
+        NavmeshSpot spot;
+        const Vec3 at = {x, 0.0f, z};
+        return store(body).find(at, 0.05f, 0.5f, 0.5f, -1, spot);
+    }
+    unsigned long long mark() const { return key(); }
+    bool shuts(float x, float y, float z) const
+    {
+        for (std::size_t i = 0; i < m_apart.size(); ++i)
+            if (m_apart[i].x == x && m_apart[i].y == y && m_apart[i].z == z)
+                return true;
+        return false;
+    }
+    bool isHome(float x, float y, float z) const
+    {
+        for (std::size_t i = 0; i < m_homes.size(); ++i)
+            if (m_homes[i].at.x == x && m_homes[i].at.y == y && m_homes[i].at.z == z)
+                return true;
+        return false;
+    }
+    using NavmeshModel::readLevel;
+    using NavmeshModel::prepare;
+    using NavmeshModel::fits;
+    using NavmeshModel::hasThings;
+    using NavmeshModel::make;
+    using NavmeshModel::servedBy;
+    using NavmeshModel::report;
+    using NavmeshModel::setWays;
+    using NavmeshModel::join;
+    using NavmeshModel::m_counts;
+    using NavmeshModel::m_homes;
+    using NavmeshModel::m_apart;
+    using NavmeshModel::m_leaps;
+    using NavmeshModel::m_scene;
+    using NavmeshModel::m_additions;
+
+    // As the game does it once a level is made.
+    void open()
+    {
+        setWays([](int, bool) { return false; });
+        join();
+        report(false);
+        leapOff(2, [] {});
+    }
+    int zoneAt(float x, float y, float z) const
+    {
+        NavmeshSpot spot;
+        const Vec3 at = {x, y, z};
+        return store(BodySoldier).find(at, 0.5f, 0.5f, 0.5f, -1, spot) ? store(BodySoldier).zoneOf(spot.polygon) : -1;
+    }
+    // How many edges he jumps off on his way, -1 for no way.
+    int leapsTo(const Vec3& from, const Vec3& to, std::vector<WayPoint>& way) const
+    {
+        NavmeshWays ways;
+        ways.open(store(BodySoldier), BodySoldier, 0.3f, 0, 16);
+        if (!goes(ways, from, to, way))
+            return -1;
+        int leaps = 0;
+        for (std::size_t i = 0; i < way.size(); ++i)
+            leaps += way[i].crossing == CrossLeap;
+        return leaps;
+    }
+};
+
+// Spawn points on a roof nothing leads down from.
+void whereTheyComeUp()
+{
+    Level level;
+    {
+        NavmeshScene scene;
+        NavmeshShape block;
+        flat(scene);
+        box(block, 8.0f, 0.0f, -4.0f, 16.0f, 8.0f, 4.0f);
+        add(scene, block);
+        level.own = scene.level;
+    }
+    level.mark(NavmeshMark::Flag, 1, -20.0f, 0.0f, 0.0f);
+    level.mark(NavmeshMark::Spawn, 1, -20.0f, 0.0f, 6.0f);
+    level.mark(NavmeshMark::Spawn, 1, 12.0f, 8.0f, 0.0f);
+    level.mark(NavmeshMark::Vehicle, 1, -20.0f, 0.0f, -6.0f);
+    Model model;
+    std::vector<NavmeshPiece> pieces;
+    check(model.load(level, pieces), "a level is made");
+    model.setWays([](int, bool) { return false; });
+    model.join();
+    model.report(false);
+    check(model.m_apart.size() == 1 && model.shuts(12.0f, 8.0f, 0.0f), "a roof is left to humans");
+    check(model.m_homes.size() == 2 && model.isHome(-20.0f, 0.0f, 0.0f) && model.isHome(-20.0f, 0.0f, 6.0f),
+          "it is nobody's home, nor is the place of a car");
+    level.mark(NavmeshMark::Spawn, 2, 14.0f, 8.0f, 0.0f);
+    model.report(false);
+    check(model.m_apart.size() == 1 && model.isHome(14.0f, 8.0f, 0.0f), "a flag that has no other place keeps it");
+    level.places.back().kind = NavmeshMark::Craft;
+    model.report(false);
+    check(model.m_apart.size() == 1 && model.isHome(14.0f, 8.0f, 0.0f), "who finds a helicopter there gets away");
+    level.places.pop_back();
+    NavmeshMark &below = level.places[1], &roof = level.places[2];
+    roof.forBots = true;
+    model.report(false);
+    check(model.m_apart.empty() && model.isHome(12.0f, 8.0f, 0.0f), "the level keeps it for bots: it knows why");
+    roof.forBots = false;
+    roof.boards = true;
+    model.report(false);
+    check(model.m_apart.empty(), "who comes up at a gun or in a vehicle need not walk");
+    roof.boards = false;
+    below.boards = true;
+    model.report(false);
+    check(model.m_apart.empty(), "and is no other way in for the rest: that place is open only while the vehicle is there");
+    below.boards = false;
+    level.mark(NavmeshMark::Spawn, 1, 12.0f, 20.0f, 0.0f);
+    model.report(false);
+    check(model.m_apart.size() == 1 && model.isHome(12.0f, 20.0f, 0.0f), "nor is anything said against one with no floor");
+    level.places.pop_back();
+    const char* const ways[] = {"6/0/0 12/8/0 jump 0", "12/8/0 6/0/0 fall 0"};
+    for (int down = 0; down < 2; ++down)
+    {
+        NavmeshEdits edits;
+        std::string wrong;
+        check(edits.add("joinNavmesh", words(ways[down]), wrong), "a way laid by hand");
+        model.edit(edits);
+        model.setWays([](int, bool) { return false; });
+        model.join();
+        int back = 0;
+        check(model.servedBy(0, back) == 1 << BodySoldier && !back, "it lies, one way round");
+        model.report(false);
+        check(model.m_apart.size() == (down ? 0u : 1u) && model.m_homes.size() == (down ? 3u : 2u),
+              down ? "one down from the roof makes it a place like the others" : "one up to it does not");
+    }
+}
+
+// A wall around the top of a block, `thick` metres of it within.
+void parapet(NavmeshScene& scene, float side, float top, float high, float thick)
+{
+    const float in = side - thick;
+    const float walls[4][4] = {{-side, -side, side, -in}, {-side, in, side, side}, {-side, -in, -in, in}, {in, -in, side, in}};
+    for (int i = 0; i < 4; ++i)
+    {
+        NavmeshShape wall;
+        box(wall, walls[i][0], top - 0.5f, walls[i][1], walls[i][2], top + high, walls[i][3]);
+        add(scene, wall);
+    }
+}
+
+// Down from a place nothing leads away from.
+void offTheRoof()
+{
+    struct Roof
+    {
+        const char* what;
+        float side, high, wall;         // half its width; metres; and of the wall around it
+        bool yard;                      // walls as high as houses three metres away
+        bool leaps;
+    };
+    static const Roof kRoofs[] = {
+        {"off a high roof", 5.0f, 20.0f, 0.0f, false, true},
+        {"over a low wall around it", 5.0f, 20.0f, 0.8f, false, true},
+        {"over a kerb that may hold his feet", 5.0f, 20.0f, 0.21f, false, true},
+        {"not over one as high as he is", 5.0f, 20.0f, 1.5f, false, false},
+        {"not where the parachute has no room", 5.0f, 20.0f, 0.0f, true, false},
+        {"a roof of two storeys", 5.0f, 8.0f, 0.0f, false, true},
+        {"a wide one, too low for the parachute", 7.0f, 5.0f, 0.0f, false, true},
+        {"he steps off a small one where he likes", 2.0f, 5.0f, 0.0f, false, false},
+        {"the same, higher", 2.0f, 12.0f, 0.0f, false, true}};
+    for (std::size_t i = 0; i < sizeof(kRoofs) / sizeof(kRoofs[0]); ++i)
+        for (int allowed = 1; allowed >= 0; --allowed)
+        {
+            const Roof& roof = kRoofs[i];
+            Level level;
+            {
+                NavmeshScene scene;
+                NavmeshShape block;
+                flat(scene);
+                box(block, -roof.side, 0.0f, -roof.side, roof.side, roof.high, roof.side);
+                add(scene, block);
+                if (roof.wall > 0.0f)
+                    parapet(scene, roof.side, roof.high, roof.wall, 0.2f);
+                for (int j = 0; roof.yard && j < 4; ++j)
+                {
+                    NavmeshShape house;
+                    const float near = j & 1 ? 8.0f : -9.0f;
+                    if (j & 2)
+                        box(house, near, 0.0f, -6.0f, near + 1.0f, 30.0f, 6.0f);
+                    else
+                        box(house, -6.0f, 0.0f, near, 6.0f, 30.0f, near + 1.0f);
+                    add(scene, house);
+                }
+                level.own = scene.level;
+            }
+            level.mark(NavmeshMark::Flag, 1, -25.0f, 0.0f, 0.0f);
+            level.mark(NavmeshMark::Spawn, 1, -25.0f, 0.0f, 6.0f);
+            level.mark(NavmeshMark::Spawn, 1, 0.0f, roof.high, 0.0f);
+            Model model;
+            std::vector<NavmeshPiece> pieces;
+            check(model.settings.set("Leaps", static_cast<float>(allowed)) && model.load(level, pieces), "a level is made");
+            model.open();
+            const Vec3 top = {0.0f, roof.high, 0.0f}, flag = {-25.0f, 0.0f, 0.0f};
+            const int above = model.zoneAt(0.0f, roof.high, 0.0f), below = model.zoneAt(-25.0f, 0.0f, 0.0f);
+            const bool leaps = roof.leaps && allowed;
+            check(above >= 0 && below >= 0 && above != below, "two places");
+            check(model.store(BodySoldier).leads(above, below) == leaps && !model.store(BodySoldier).leads(below, above),
+                  "it leads down, and nobody comes back");
+            std::vector<WayPoint> way;
+            const int count = model.leapsTo(top, flag, way);
+            check(leaps ? count == 1 : roof.side < 3.0f && roof.high < 6.0f ? count == 0 : count == -1, "the way takes it, or there is none");
+            check(model.leapsTo(flag, top, way) == -1, "and none leads up");
+            int own = 0;
+            for (std::size_t j = 0; j < model.m_leaps.size(); ++j)
+            {
+                const NavmeshJoin& leap = model.m_leaps[j];
+                if (model.zoneAt(leap.from.x, leap.from.y, leap.from.z) != above)
+                    continue;                                       // from the top of a wall next to it
+                ++own;
+                const float far = away(leap.from, leap.to);
+                const Vec3 along = {(leap.to.x - leap.from.x) / far, 0.0f, (leap.to.z - leap.from.z) / far};
+                const float reach = leap.from.x * along.x + leap.from.z * along.z, lands = leap.to.x * along.x + leap.to.z * along.z;
+                check(leap.crossing == CrossLeap && !leap.bothWays && reach < roof.side && std::fabs(leap.from.y - roof.high) < 0.3f, "from the roof");
+                check(lands > roof.side + 1.0f && std::fabs(leap.to.y) < 0.3f, "to the ground, clear of the wall");
+                float metres = -1.0f;
+                // As somebody sees it who has run up to a metre from the edge.
+                const float on = roof.side - reach - (roof.wall > 0.0f ? 1.2f : 0.3f);
+                const Vec3 at = {leap.from.x + along.x * on, leap.from.y, leap.from.z + along.z * on};
+                const float over = leapsOver(*model.m_scene, *model.m_additions, at, along, metres);
+                check(roof.wall > 0.0f ? over >= roof.wall && metres > 0.3f && metres < 1.2f : over == 0.0f, "what he has to jump over");
+            }
+            check((own > 0) == leaps, roof.what);
+        }
+
+    // With a ledge a metre further down around it: he flies over a narrow one, and has to go on from a wide one.
+    for (int wide = 0; wide < 2; ++wide)
+    {
+        Level level;
+        {
+            NavmeshScene scene;
+            NavmeshShape block, ledge;
+            const float side = wide ? 6.6f : 5.4f;
+            flat(scene);
+            box(block, -5.0f, 0.0f, -5.0f, 5.0f, 20.0f, 5.0f);
+            box(ledge, -side, 0.0f, -side, side, 19.0f, side);
+            add(scene, block);
+            add(scene, ledge);
+            level.own = scene.level;
+        }
+        level.mark(NavmeshMark::Flag, 1, -25.0f, 0.0f, 0.0f);
+        Model model;
+        std::vector<NavmeshPiece> pieces;
+        check(model.load(level, pieces), "a level is made");
+        model.open();
+        const int roof = model.zoneAt(0.0f, 20.0f, 0.0f), ground = model.zoneAt(-25.0f, 0.0f, 0.0f);
+        int own = 0;
+        for (std::size_t j = 0; j < model.m_leaps.size(); ++j)
+            own += model.zoneAt(model.m_leaps[j].from.x, model.m_leaps[j].from.y, model.m_leaps[j].from.z) == roof;
+        check(roof >= 0 && (own > 0) == !wide, wide ? "nobody leaps onto the ledge" : "nor does a narrow one stop him");
+        const Vec3 top = {0.0f, 20.0f, 0.0f}, flag = {-25.0f, 0.0f, 0.0f}, near = {4.0f, 20.0f, 0.0f};
+        std::vector<WayPoint> way;
+        check(wide || model.leapsTo(top, flag, way) == 1, "off the roof");
+        check(model.leapsTo(near, flag, way) == 1 && (!wide || std::fabs(way[1].at.y - 19.0f) < 0.3f), "and off the ledge once he is on it");
+        // What nobody gets off is laid no more.
+        model.setWays([](int, bool) { return false; }, [](int) { return true; });
+        model.join();
+        check(ground >= 0 && !model.store(BodySoldier).leads(roof, model.zoneAt(-25.0f, 0.0f, 0.0f)), "edges left out");
+        model.setWays([](int, bool) { return false; }, [](int edge) { return edge != 0; });
+        model.join();
+        int laid = 0;
+        for (std::size_t j = 0; j < model.store(BodySoldier).joins().size(); ++j)
+            laid += model.store(BodySoldier).laid(j) != 0;
+        check(laid == 1 && model.leapsTo(near, flag, way) == 1, "one of them back, and the way goes by it");
+        model.setWays([](int, bool) { return false; });
+        model.join();
+        Model fresh;
+        check(fresh.load(level, pieces), "a level is made");
+        fresh.open();
+        bool same = fresh.m_leaps.size() == model.m_leaps.size() && fresh.store(BodySoldier).zones() == model.store(BodySoldier).zones();
+        for (std::size_t j = 0; same && j < model.m_leaps.size(); ++j)
+            same = fresh.store(BodySoldier).laid(j) == model.store(BodySoldier).laid(j);
+        check(same, "all of them back: as if none had ever been out");
+    }
+
+    // From what stands on a roof: down onto the roof first, wherever he likes.
+    {
+        Level level;
+        NavmeshScene scene;
+        NavmeshShape block, hut;
+        flat(scene);
+        box(block, -6.0f, 0.0f, -6.0f, 6.0f, 15.0f, 6.0f);
+        box(hut, -1.5f, 15.0f, -1.5f, 1.5f, 17.5f, 1.5f);
+        add(scene, block);
+        add(scene, hut);
+        level.own = scene.level;
+        level.mark(NavmeshMark::Flag, 1, -25.0f, 0.0f, 0.0f);
+        Model model;
+        std::vector<NavmeshPiece> pieces;
+        check(model.load(level, pieces), "a level is made");
+        model.open();
+        const Vec3 top = {0.0f, 17.5f, 0.0f}, flag = {-25.0f, 0.0f, 0.0f};
+        const int hutAt = model.zoneAt(0.0f, 17.5f, 0.0f), roof = model.zoneAt(4.0f, 15.0f, 0.0f), ground = model.zoneAt(-25.0f, 0.0f, 0.0f);
+        const NavmeshStore& store = model.store(BodySoldier);
+        check(hutAt >= 0 && roof >= 0 && hutAt != roof && store.leads(roof, ground) && !store.leads(hutAt, ground), "a hut on a roof");
+        std::vector<WayPoint> way;
+        check(model.leapsTo(top, flag, way) == 1 && way.size() > 2 && way[1].crossing == CrossFall && std::fabs(way[1].at.y - 15.0f) < 0.3f,
+              "off the hut, then off the roof");
+        NavmeshWays ways;
+        ways.open(store, BodySoldier, 0.3f, 0, 16);
+        check(ways.steps(top, ground), "it is no trap");
+        NavmeshSpot spot;
+        check(!store.findLeading(flag, 6.0f, 1.0f, 6.5f, ground, ground, spot), "on the ground there is nothing to step off to");
+        const std::vector<int> off = ways.stepsTo(top);
+        check(off.size() == 2 && off[0] == roof && off[1] == ground && ways.stepsTo(flag).empty(), "the roof first, then where it leads to");
+        model.settings.set("Leaps", 0.0f);
+        ways.rest();
+        model.open();
+        ways.changed();
+        check(model.leapsTo(top, flag, way) == -1 && !ways.steps(top, ground), "without the edges it is one");
+    }
+
+    // From one roof to the next one below, which leads nowhere else itself.
+    Level level;
+    {
+        NavmeshScene scene;
+        NavmeshShape low, high;
+        flat(scene);
+        box(low, -14.0f, 0.0f, -14.0f, 14.0f, 9.0f, 14.0f);
+        box(high, -3.0f, 9.0f, -3.0f, 3.0f, 21.0f, 3.0f);
+        add(scene, low);
+        add(scene, high);
+        level.own = scene.level;
+    }
+    level.mark(NavmeshMark::Flag, 1, -25.0f, 0.0f, 0.0f);
+    Model model;
+    std::vector<NavmeshPiece> pieces;
+    check(model.load(level, pieces), "a level is made");
+    model.open();
+    const Vec3 top = {0.0f, 21.0f, 0.0f}, flag = {-25.0f, 0.0f, 0.0f};
+    std::vector<WayPoint> way;
+    check(model.leapsTo(top, flag, way) == 2, "two, one after the other");
+    const std::size_t found = model.m_leaps.size();
+    model.open();
+    check(found > 0 && model.m_leaps.size() == found && model.leapsTo(top, flag, way) == 2, "looked for once more, as the editor does, they are the same");
+    check(!model.load(level, pieces) || model.m_leaps.empty(), "the next level begins without them");
+
+    // Ways laid by hand: the parachute is for those as deep as that.
+    NavmeshEdits edits;
+    std::string wrong;
+    check(edits.add("joinNavmesh", words("13/9/0 18/0/0 fall 0"), wrong) && edits.add("joinNavmesh", words("2/21/0 6/9/0 jump 0"), wrong)
+          && edits.add("joinNavmesh", words("-13/9/5 -13/9/9 jump 0"), wrong), "ways laid by hand");
+    model.settings.set("Leaps", 0.0f);
+    model.edit(edits);
+    model.open();
+    const std::vector<NavmeshJoin>& joins = model.store(BodySoldier).joins();
+    check(joins.size() == 3 && joins[0].crossing == CrossLeap && joins[1].crossing == CrossLeap && joins[2].crossing == CrossJump,
+          "a leap where it is deep, and what they say where it is not");
+    check(model.leapsTo(top, flag, way) == 2, "they serve who leaves a roof by them");
+}
+
+void whatStandsThere()
+{
+    Level level;
+    {
+        NavmeshScene scene;
+        flat(scene);
+        level.own = scene.level;
+    }
+    level.things.resize(1);
+    box(level.things[0], -0.3f, -1.0f, -0.3f, 0.3f, 3.0f, 0.3f);
+    const float places[kNavmeshKinds] = {0.0f, -20.0f, -12.0f, -4.0f, 4.0f, 12.0f, 20.0f};
+    for (int mode = 0; mode < 3; ++mode)
+    {
+        Model model;
+        std::vector<NavmeshPiece> pieces;
+        const char* const names[kNavmeshKinds] = {"", "Flags", "Guns", "Destructibles", "Things", "Parked", "Wrecks"};
+        for (int kind = KindFlag; kind < kNavmeshKinds; ++kind)
+            check(model.settings.set(names[kind], static_cast<float>(mode)), "a setting for each kind");
+        level.there.clear();
+        for (int kind = KindFlag; kind < kNavmeshKinds; ++kind)
+            level.put(kind, static_cast<NavmeshKind>(kind), places[kind], 0.0f);
+        check(model.load(level, pieces), "a level is made");
+        model.step(0.0);
+        for (int kind = KindFlag; kind < kNavmeshKinds; ++kind)
+        {
+            check(model.walks(BodySoldier, places[kind], 0.0f) == (mode == 0), "0: nothing of it. 1 and 2: it is gone round");
+            check(model.m_counts[kind].there == (mode ? 1 : 0), "and counted");
+        }
+        // All of them go: what is followed leaves the mesh.
+        level.there.clear();
+        model.step(20.0);
+        for (int kind = KindFlag; kind < kNavmeshKinds; ++kind)
+            check(model.walks(BodySoldier, places[kind], 0.0f) == (mode != 1 || kind == KindVehicle || kind == KindWreck),
+                  "1: it stays what it was when the game began, but for vehicles and wrecks");
+        // Something new of each, away from the old places.
+        for (int kind = KindFlag; kind < kNavmeshKinds; ++kind)
+            level.put(100 + kind, static_cast<NavmeshKind>(kind), places[kind], 20.0f);
+        model.step(21.0);
+        for (int kind = KindFlag; kind < kNavmeshKinds; ++kind)
+            check(model.walks(BodySoldier, places[kind], 20.0f) == (mode != 2 || kind == KindVehicle || kind == KindWreck),
+                  "2: what comes is gone round, vehicles and wrecks not yet");
+        model.step(28.0);
+        check(model.walks(BodySoldier, places[KindVehicle], 20.0f) == (mode == 0) && model.walks(BodySoldier, places[KindWreck], 20.0f) == (mode == 0),
+              "they are once they have stood still for long");
+    }
+
+    // Some of it only comes in the first seconds of the game.
+    {
+        Model model;
+        std::vector<NavmeshPiece> pieces;
+        model.settings.set("Guns", 1.0f);
+        level.there.clear();
+        check(model.load(level, pieces), "a level is made");
+        model.step(0.0);
+        level.put(1, KindGun, 0.0f, 0.0f);
+        check(model.step(3.0) > 0 && !model.walks(BodySoldier, 0.0f, 0.0f), "what comes as the game begins is there for good");
+        level.there.clear();
+        check(model.step(30.0) == 0 && !model.walks(BodySoldier, 0.0f, 0.0f), "even once it is gone");
+        check(model.hasThings() && model.settings.set("Follow", 0.0f) && model.step(31.0) > 0 && model.walks(BodySoldier, 0.0f, 0.0f)
+                  && !model.hasThings(), "nothing of it is left once nothing is followed any more");
+    }
+
+    // A vehicle that goes about leaves no hole behind, and one that somebody drives makes none.
+    Model model;
+    std::vector<NavmeshPiece> pieces;
+    level.there.clear();
+    level.put(1, KindVehicle, 0.0f, 0.0f);
+    check(model.load(level, pieces), "a level is made");
+    model.step(0.0);
+    check(!model.walks(BodyTank, 2.0f, 0.0f) && !model.walks(BodySoldier, 0.0f, 0.0f), "a parked vehicle is in the way");
+    level.there.clear();
+    level.put(1, KindVehicle, 0.0f, 0.0f, true);
+    check(model.step(1.0) > 0 && model.walks(BodyTank, 2.0f, 0.0f), "not with somebody at the wheel");
+    level.there.clear();
+    level.put(1, KindVehicle, 10.0f, 0.0f);
+    check(model.step(2.0) == 0 && model.step(7.0) == 0 && model.step(8.5) > 0 && !model.walks(BodyTank, 10.0f, 0.0f), "nor before it stands still");
+    level.there[0].place[12] += 0.01f;
+    check(model.step(9.0) == 0, "a centimetre is no move");
+    const unsigned int version = model.version();
+    check(model.step(10.0) == 0 && model.version() == version, "nothing new, nothing made");
+}
+
+void editedModel()
+{
+    Level level;
+    {
+        NavmeshScene scene;
+        flat(scene);
+        NavmeshShape crate;
+        box(crate, 10.0f, -1.0f, 10.0f, 11.0f, 2.0f, 11.0f);
+        add(scene, crate);
+        scene.level.solids.back().name = "Big_Crate";
+        level.own = scene.level;
+    }
+    Model model;
+    std::vector<NavmeshPiece> pieces;
+    check(model.load(level, pieces) && model.walks(BodySoldier, -10.0f, -10.0f) && !model.walks(BodySoldier, 10.5f, 10.5f), "a level is made");
+    const unsigned long long key = model.mark();
+    NavmeshEdits edits;
+    std::string wrong;
+    edits.add("closeNavmesh", words("-10/0/-10 3"), wrong);
+    check(model.edit(edits) > 0 && !model.walks(BodySoldier, -10.0f, -10.0f), "a change by hand while it is there");
+    check(model.mark() == key, "does not make the kept file another one");
+    edits.add("ignoreNavmesh", words("big_crate"), wrong);
+    check(model.edit(edits) > 0 && model.walks(BodySoldier, 10.5f, 10.5f), "an object left out");
+    check(model.edit(NavmeshEdits()) > 0 && model.walks(BodySoldier, -10.0f, -10.0f) && !model.walks(BodySoldier, 10.5f, 10.5f), "and all of it undone");
+    // Whom an added way serves: there is no water here, and no tank stands that close to the crate.
+    {
+        NavmeshEdits ways;
+        check(ways.add("joinNavmesh", words("-6/0/-10 -6/0/-4 walk 1 all"), wrong) && ways.add("joinNavmesh", words("-2/0/-10 -2/30/-4 jump 0 all"), wrong)
+                  && ways.add("joinNavmesh", words("9.2/0/10.5 4/0/10.5 walk 1 tank+soldier"), wrong)
+                  && ways.add("joinNavmesh", words("2/0/-10 2/0/-4 jump 0 tank"), wrong), "four ways are added");
+        const int nowhere = model.idle(ways);
+        const int land = kAllBodies & ~(1 << BodyBoat), expected[4][2] = {{land, land}, {0, 0}, {1 << BodySoldier, 1 << BodySoldier}, {1 << BodyTank, 0}};
+        for (std::size_t i = 0; i < 4; ++i)
+        {
+            int back = 0;
+            const int there = model.servedBy(i, back);
+            check(there == expected[i][0] && back == expected[i][1], "each serves those who find a floor at both its ends");
+        }
+        check(nowhere == 1, "and the log names the one that serves nobody");
+        check(model.idle(NavmeshEdits()) == 0, "they are gone");
+    }
+    std::vector<NavmeshPiece> fresh;
+    check(model.edit(edits) > 0, "once more");
+
+    // The level's own file.
+    NavmeshOwn own, back;
+    own.shape = model.settings.shape();
+    own.edits = edits.text();
+    own.traces.take(model.scene());
+    own.pieces = pieces;
+    std::vector<unsigned char> file;
+    writeOwn(own, file);
+    check(readOwn(file, back) && back.shape == own.shape && back.edits == own.edits && back.pieces.size() == pieces.size()
+              && back.pieces[BodyTank].tiles == pieces[BodyTank].tiles, "the level's own file gives back what was written");
+    std::vector<NavmeshBox> changes;
+    check(back.traces.compare(model.scene(), changes) == 0 && changes.empty(), "nothing has changed since");
+    for (std::size_t i = 0; i < file.size(); i += 97)
+    {
+        std::vector<unsigned char> bad = file;
+        bad[i] ^= 4;
+        if (readOwn(bad, back))
+            check(false, "a damaged file is refused");
+    }
+    check(!readOwn(std::vector<unsigned char>(file.begin(), file.begin() + 40), back) && !readOwn(std::vector<unsigned char>(), back), "or one cut short");
+    NavmeshSettings other;
+    other.set("VehicleCell", 0.4f);
+    other.read(own.shape);
+    check(other.VehicleCell == model.settings.VehicleCell, "its settings come with it");
+    other.read(own.shape + "Generate 0\nFollow 0\nSearchThreads 0\nnothing\n");
+    check(other.Generate == 1.0f && other.Follow == 1.0f && other.SearchThreads == model.settings.SearchThreads, "and none that shapes no mesh");
+    {
+        // Bodies in each other's place, or one missing; one made for another ground.
+        NavmeshOwn bad = own;
+        std::swap(bad.pieces[BodyJeep], bad.pieces[BodyTank]);
+        writeOwn(bad, file);
+        check(!readOwn(file, back), "one body's mesh in place of another's is refused");
+        bad = own;
+        bad.pieces.pop_back();
+        writeOwn(bad, file);
+        check(!readOwn(file, back), "and so is one without a boat's");
+        Level wider = level;
+        wider.own.ground.width -= 8;
+        std::vector<float> heights;
+        for (int z = 0; z < kSide; ++z)
+            heights.insert(heights.end(), level.own.ground.heights.begin() + z * kSide, level.own.ground.heights.begin() + z * kSide + kSide - 8);
+        wider.own.ground.heights = heights;
+        wider.own.ground.materials.resize((kSide - 9) * (kSide - 1));
+        wider.own.ground.water.resize(1);
+        Model elsewhere;
+        elsewhere.settings.set("VehicleCell", 0.4f);
+        check(elsewhere.readLevel(wider) && !elsewhere.prepare(0.0f, own) && elsewhere.settings.VehicleCell == 0.4f, "another ground, and its own settings back");
+        elsewhere.prepare(0.0f);
+        check(!elsewhere.fits(own.pieces) && model.fits(own.pieces), "the squares lie elsewhere");
+        writeOwn(own, file);
+    }
+
+    // The level has been changed since: one object moved, one new, a piece of ground raised.
+    level.own.solids[0].place[12] += 0.5f;
+    level.own.solids.push_back(at(0, -20.0f, 0.0f, -20.0f));
+    level.own.ground.heights[5 * kSide + 30] += 3.0f;
+    Model since;
+    check(since.readLevel(level), "the same level, later");
+    since.prepare(0.0f);
+    changes.clear();
+    check(readOwn(file, back) && back.traces.compare(since.scene(), changes) == 4, "two places of the one, the new one, the ground");
+    bool covers[3] = {false, false, false};
+    const float where[3][2] = {{10.5f, 10.5f}, {-9.5f, -9.5f}, {28.0f, -22.0f}};
+    for (std::size_t i = 0; i < changes.size(); ++i)
+        for (int j = 0; j < 3; ++j)
+            covers[j] = covers[j] || (changes[i].low.x <= where[j][0] && changes[i].high.x >= where[j][0] && changes[i].low.z <= where[j][1]
+                                      && changes[i].high.z >= where[j][1]);
+    check(covers[0] && covers[1] && covers[2], "and where that is");
+    {
+        // What lies in the same place and no longer is the same: the water, how well the ground holds, what an object is made of.
+        Level other = level;
+        Model before, after;
+        NavmeshTraces was;
+        before.readLevel(other);
+        was.take(before.scene());
+        const auto changed = [&]() { after.readLevel(other); changes.clear(); return was.compare(after.scene(), changes); };
+        check(changed() == 0, "as it was");
+        other.own.ground.heights[7 * kSide + 7] += 0.02f;
+        check(changed() == 0, "two centimetres are no change");
+        other.own.ground.heights[7 * kSide + 7] += 0.1f;
+        check(changed() == 1, "a decimetre is one");
+        other = level;
+        other.own.ground.materials[10 * (kSide - 1) + 10] = 2;
+        check(changed() == 1, "a patch of ice");
+        other = level;
+        other.own.ground.water.assign(1, 4.0f);
+        check(changed() == ((kSide - 1 + 7) / 8) * ((kSide - 1 + 7) / 8), "the water over all of it");
+        other = level;
+        other.own.shapes[0].points[0].y += 1.0f;
+        check(changed() == 4, "two objects of another shape, before and after");
+    }
+
+    // It can be stopped.
+    Model stopped;
+    std::vector<NavmeshPiece> none;
+    bool whole = true;
+    stopped.readLevel(level);
+    stopped.prepare(0.0f);
+    check(!stopped.make(none, 2, [](int, int) { return false; }, whole) && !whole, "making it can be given up");
+}
+
+// ---- at the wheel
+
+struct Block { float lowX, lowZ, highX, highZ; };
+
+// As they answer to their controls in the game, measured there: radius of the bend with the wheels hard over, seconds until most of
+// it is there, what the whole throttle gives, and what they lose with their speed and in any case, in metres per square second.
+struct Machine
+{
+    const char* name;
+    int body;
+    DriveHull hull;
+    float radius, steers, pulls, drags, holds;
+    float lags;                         // seconds before it pulls the other way
+};
+const Machine kMachines[] = {
+    {"jeep", BodyJeep, {4.1f, 0.9f, 0.97f, 6.0f, false}, 5.5f, 0.65f, 7.5f, 0.3f, 0.3f, 0.0f},
+    {"light armour", BodyArmour, {5.2f, 1.2f, 1.26f, 7.4f, false}, 7.2f, 0.65f, 5.2f, 0.36f, 0.3f, 0.0f},
+    {"armour", BodyArmour, {5.4f, 1.3f, 1.43f, 12.4f, false}, 11.5f, 0.7f, 6.5f, 0.38f, 0.3f, 0.0f},
+    {"tank", BodyTank, {3.8f, 4.1f, 1.75f, 5.0f, true}, 0.0f, 0.6f, 7.0f, 0.04f, 4.5f, 0.5f},
+};
+
+struct Driven
+{
+    const Machine* machine;
+    DriveState state;
+    float steer, pulls, lags;           // which way it pulls, and the seconds until it does
+    NavmeshPilot pilot;
+    Vec3 goal;
+    unsigned int number;
+    bool arrived;
+    int touches, backs;
+    float seconds, least;               // until it was there; the nearest it came to a block
+    float east;                         // the farthest its middle has been that way
+    int anew;                           // how often it has looked for a way round a place it did not get through
+    float lost;                         // when it gave up, 0 before
+    float follows;                      // seconds between two ways to a goal on the move, 0 for one that stands
+};
+
+void corners(const DriveHull& hull, const DrivePose& pose, float (&x)[4], float (&z)[4])
+{
+    const float along[4] = {hull.front, hull.front, -hull.rear, -hull.rear}, side[4] = {-hull.half, hull.half, hull.half, -hull.half};
+    for (int i = 0; i < 4; ++i)
+    {
+        x[i] = pose.at.x + pose.x * along[i] + pose.z * side[i];
+        z[i] = pose.at.z + pose.z * along[i] - pose.x * side[i];
+    }
+}
+
+// How far apart two four-sided shapes are along the best of their sides, below zero when they overlap.
+float gap(const float (&ax)[4], const float (&az)[4], const float (&bx)[4], const float (&bz)[4])
+{
+    float best = -1e9f;
+    for (int side = 0; side < 4; ++side)
+    {
+        const float* const x = side < 2 ? ax : bx; const float* const z = side < 2 ? az : bz;
+        const int i = side % 2;
+        const float dx = x[i + 1] - x[i], dz = z[i + 1] - z[i], length = std::sqrt(dx * dx + dz * dz), nx = dz / length, nz = -dx / length;
+        float lowA = 1e9f, highA = -1e9f, lowB = 1e9f, highB = -1e9f;
+        for (int j = 0; j < 4; ++j)
+        {
+            const float a = ax[j] * nx + az[j] * nz, b = bx[j] * nx + bz[j] * nz;
+            lowA = std::min(lowA, a); highA = std::max(highA, a); lowB = std::min(lowB, b); highB = std::max(highB, b);
+        }
+        best = std::max(best, std::max(lowA - highB, lowB - highA));
+    }
+    return best;
+}
+
+float clear(const DriveHull& hull, const DrivePose& pose, const std::vector<Block>& blocks)
+{
+    float ax[4], az[4], least = 1e9f;
+    corners(hull, pose, ax, az);
+    for (std::size_t i = 0; i < blocks.size(); ++i)
+    {
+        const Block& b = blocks[i];
+        const float bx[4] = {b.lowX, b.highX, b.highX, b.lowX}, bz[4] = {b.lowZ, b.lowZ, b.highZ, b.highZ};
+        least = std::min(least, gap(ax, az, bx, bz));
+    }
+    return least;
+}
+
+float toward(float from, float to, float most) { return from + std::max(-most, std::min(most, to - from)); }
+
+// A thirtieth of a second further.
+void roll(Driven& one, float throttle, float turn, const std::vector<Block>& blocks)
+{
+    const float frame = 1.0f / 30.0f;
+    const Machine& machine = *one.machine;
+    DriveState& state = one.state;
+    const float pulls = throttle > 0.05f ? 1.0f : throttle < -0.05f ? -1.0f : 0.0f;
+    if (pulls != 0.0f && pulls != one.pulls)
+    {
+        one.pulls = pulls;
+        one.lags = machine.lags;
+    }
+    one.lags -= frame;
+    if (one.lags > 0.0f)
+        throttle = turn = 0.0f;
+    const bool creeps = std::fabs(state.speed) < 1.0f, brakes = creeps && std::fabs(throttle) < 0.05f;
+    if (std::fabs(throttle) < 0.5f && std::fabs(state.speed) < 0.1f)
+        throttle = 0.0f;                                        // that little does not get it off the place
+    if (!machine.hull.tracked && creeps && throttle < 0.0f && throttle >= -0.5f && state.speed > -0.1f)
+        throttle = 0.0f;                                        // nor into its reverse gear, and it rolls on
+    const float turns = machine.hull.tracked ? 1.0f - 0.4f * std::min(1.0f, std::fabs(state.yaw)) : 1.0f;
+    state.speed += (throttle * machine.pulls * turns - machine.drags * state.speed) * frame;
+    state.speed = toward(state.speed, 0.0f, (brakes ? 5.0f : machine.holds) * frame);
+    if (machine.hull.tracked)
+    {
+        const float way = throttle > 0.15f ? 1.0f : throttle < -0.15f ? -1.0f : 0.0f;
+        state.yaw += (turn * way - state.yaw) * frame / machine.steers;
+    }
+    else
+    {
+        one.steer += (turn - one.steer) * frame / machine.steers;
+        state.yaw = state.speed * one.steer / machine.radius;
+        const float most = 7.0f / std::max(1.0f, std::fabs(state.speed));
+        state.yaw = std::max(-most, std::min(most, state.yaw));
+    }
+    DrivePose next = state.pose;
+    const float angle = std::atan2(next.x, next.z) + state.yaw * frame;
+    next.x = std::sin(angle);
+    next.z = std::cos(angle);
+    next.at.x += next.x * state.speed * frame;
+    next.at.z += next.z * state.speed * frame;
+    const float room = clear(machine.hull, next, blocks);
+    one.least = std::min(one.least, room);
+    if (room < 0.0f && room < clear(machine.hull, state.pose, blocks))
+    {
+        ++one.touches;
+        state.speed = one.touches % 2 ? 0.5f : -0.4f;           // who presses against a wall shakes
+        state.yaw = one.touches % 2 ? 0.3f : -0.3f;
+        return;
+    }
+    state.pose = next;
+}
+
+struct Road
+{
+    World world;
+    std::vector<Block> blocks;          // on the mesh, and where they stop him
+    NavmeshWays ways[kNavmeshBodies];
+    std::vector<Driven> all;
+    std::vector<DriveOther> parked;
+    double time;
+
+    Road() : time(0.0) {}
+
+    void wall(float lowX, float lowZ, float highX, float highZ)
+    {
+        const Block block = {lowX, lowZ, highX, highZ};
+        blocks.push_back(block);
+        NavmeshShape shape;
+        box(shape, lowX, -1.0f, lowZ, highX, 3.0f, highZ);
+        add(world.scene, shape);
+    }
+    void build(int threads = 0)
+    {
+        world.build();
+        for (int body = BodyJeep; body <= BodyTank; ++body)
+            ways[body].open(world.stores[body], body, world.builder->radiusOf(body), threads, 16);
+    }
+    // `angle`: 0 along z, to the right from there.
+    bool put(int machine, float x, float z, float angle, float toX, float toZ, float speed = 0.0f)
+    {
+        Driven one;
+        one.machine = &kMachines[machine];
+        const DrivePose pose = {{x, 0.0f, z}, std::sin(angle), std::cos(angle)};
+        one.state.pose = pose;
+        one.state.speed = speed;
+        one.state.yaw = one.steer = one.seconds = one.pulls = one.lags = 0.0f;
+        one.goal = {toX, 0.0f, toZ};
+        one.number = static_cast<unsigned int>(all.size()) + 1;
+        one.arrived = false;
+        one.touches = one.backs = 0;
+        one.least = 1e9f;
+        one.east = x;
+        one.anew = 0;
+        one.lost = one.follows = 0.0f;
+        std::vector<WayPoint> way;
+        const bool found = goes(ways[one.machine->body], pose.at, one.goal, way);
+        one.pilot.take(way);
+        all.push_back(one);
+        return found;
+    }
+    // Until all are there, or that many seconds.
+    void run(float seconds)
+    {
+        for (int frame = 0; frame < seconds * 30.0f; ++frame, time += 1.0 / 30.0)
+        {
+            bool done = true;
+            for (int body = BodyJeep; body <= BodyTank; ++body)
+                ways[body].update(time);
+            for (std::size_t i = 0; i < all.size(); ++i)
+            {
+                Driven& one = all[i];
+                PilotView view;
+                view.who = one.number;
+                view.hull = one.machine->hull;
+                view.state = one.state;
+                view.fastest = 10.0f;
+                view.near = 3.0f;
+                view.time = time;
+                view.others = parked;
+                std::vector<Block> solid = blocks;
+                for (std::size_t j = 0; j < all.size(); ++j)
+                {
+                    if (j == i)
+                        continue;
+                    const DriveState& state = all[j].state;
+                    const DriveHull& hull = all[j].machine->hull;
+                    const DriveOther other = {{state.pose, hull.front, hull.rear, hull.half}, state.pose.x * state.speed, state.pose.z * state.speed, all[j].number};
+                    view.others.push_back(other);
+                }
+                float throttle, turn;
+                const int gear = one.pilot.follower().gear();
+                if (one.lost > 0.0f)
+                    continue;
+                const NavmeshPilot::Answer answer = one.pilot.drive(ways[one.machine->body], one.number, view, throttle, turn);
+                one.arrived = answer == NavmeshPilot::Arrived;
+                one.anew += answer == NavmeshPilot::Elsewhere;
+                one.lost = answer == NavmeshPilot::Lost ? one.seconds : 0.0f;
+                std::vector<WayPoint> other;
+                if ((answer == NavmeshPilot::Elsewhere || (one.follows > 0.0f && std::fmod(one.seconds, one.follows) < 1.0f / 30.0f))
+                    && goes(ways[one.machine->body], one.state.pose.at, one.goal, other, 0, one.number))
+                    one.pilot.take(other);
+                one.backs += gear > 0 && one.pilot.follower().gear() < 0;
+                one.seconds += one.arrived ? 0.0f : 1.0f / 30.0f;
+                done = done && one.arrived && std::fabs(one.state.speed) < 0.5f;
+                roll(one, throttle, turn, solid);
+                one.east = std::max(one.east, one.state.pose.at.x);
+                if (std::getenv("DRIVE"))
+                {
+                    const std::vector<DriveStep>& steps = one.pilot.follower().plan().steps;
+                    static float shown = 0.0f;
+                    if (!steps.empty() && shown != steps[0].pose.at.x + steps.back().pose.at.z + steps.size())
+                    {
+                        shown = steps[0].pose.at.x + steps.back().pose.at.z + steps.size();
+                        std::printf("PLAN;%d;%.2f;%d", one.number, view.time, one.pilot.follower().plan().whole ? 1 : 0);
+                        for (std::size_t j = 0; j < steps.size(); ++j)
+                            std::printf(";%.1f,%.1f,%d,%.2f", steps[j].pose.at.x, steps[j].pose.at.z, steps[j].gear, steps[j].bend);
+                        std::printf("\n");
+                    }
+                    std::printf("%d;%.2f;%.2f;%.2f;%.3f;%.2f;%.2f;%.2f;%.2f;%d\n", one.number, view.time, one.state.pose.at.x, one.state.pose.at.z, std::atan2(one.state.pose.x, one.state.pose.z), one.state.speed, one.state.yaw, throttle, turn, one.pilot.follower().gear());
+                }
+            }
+            if (done)
+                break;
+        }
+        for (int body = BodyJeep; std::getenv("TELL") && seconds > 1.0f && body <= BodyTank; ++body)
+            if (const int count = ways[body].stats.drives)
+                std::printf("    %d searches, %d in vain, %d poses each, %.0f us each, %.0f at worst\n", count, ways[body].stats.stuck,
+                            ways[body].stats.polygons / count, ways[body].stats.microseconds / count, ways[body].stats.worst);
+    }
+};
+
+void told(const char* where, const Driven& one, float seconds, bool touches = false)
+{
+    if (std::getenv("TELL"))
+        std::printf("  (%d bumps) ", one.pilot.bumps());
+    char text[200];
+    if (std::getenv("DRIVE"))
+        std::printf("END;%s;%s\n", where, one.machine->name);
+    std::snprintf(text, sizeof(text), "%s, the %s: %s after %.1f s at %.1f/%.1f, %d touches, backed up %d times, nearest %.2f", where, one.machine->name,
+                  one.arrived ? "there" : "not there", one.seconds, one.state.pose.at.x, one.state.pose.at.z, one.touches, one.backs, one.least);
+    if (std::getenv("TELL"))
+        std::printf("%s\n", text);
+    check(one.arrived && one.seconds < seconds && (touches || !one.touches), text);
+}
+
+// The combat area ends at x = 5.
+void limitOf(World& world)
+{
+    NavmeshLimit limit;
+    const Vec2 corners[] = {{-40.0f, -40.0f}, {5.0f, -40.0f}, {5.0f, 40.0f}, {-40.0f, 40.0f}};
+    limit.corners.assign(corners, corners + 4);
+    limit.excludes = false;
+    limit.ground = true;
+    world.additions.limits.push_back(limit);
+}
+
+// One drive, told by where it was in each frame.
+std::vector<float> courseOf(int machine, int threads)
+{
+    Road road;
+    limitOf(road.world);
+    road.wall(-12.0f, -2.0f, -8.0f, 2.0f);
+    road.build(threads);
+    road.put(machine, 16.0f, 1.0f, 1.57f, -24.0f, 1.0f);
+    std::vector<float> course;
+    for (int i = 0; i < 40 * 30 && !road.all[0].arrived; ++i)
+    {
+        road.run(1.0f / 30.0f);
+        course.push_back(road.all[0].state.pose.at.x);
+        course.push_back(road.all[0].state.pose.at.z);
+    }
+    return course;
+}
+
+void drivesOutside()
+{
+    for (int machine = 0; machine < 4; ++machine)
+    {
+        {
+            Road road;
+            limitOf(road.world);
+            road.build();
+            check(road.put(machine, 18.0f, 0.0f, 1.57f, -20.0f, 0.0f), "there is a way back into the combat area");
+            road.run(40.0f);
+            told("back into the combat area", road.all[0], 16.0f);
+            road.all.clear();
+            road.put(machine, -2.0f, -20.0f, 1.57f, -2.0f, 20.0f, 3.0f);
+            road.run(40.0f);
+            told("along its limit", road.all[0], 16.0f);
+            char text[100];
+            std::snprintf(text, sizeof(text), "the %s stays within: %.2f at most", road.all[0].machine->name, road.all[0].east);
+            check(road.all[0].east < 5.0f, text);
+        }
+        {
+            // What the game's own thread is asked does not depend on which searches it has helped with before.
+            const std::vector<float> first = courseOf(machine, 0);
+            for (int i = 0; i < 3; ++i)
+                check(courseOf(machine, i) == first, "the same drive, whoever looks for the way");
+        }
+        {
+            // Pushed off the mesh, with another one in its way.
+            Road road;
+            road.world.edit("closeNavmesh", "0/0/-24 3");
+            road.build();
+            const DriveOther wreck = {{{{0.0f, 0.0f, -6.0f}, 1.0f, 0.0f}, 2.5f, 2.5f, 1.2f}, 0.0f, 0.0f, 0};
+            const Block solid = {-2.5f, -7.2f, 2.5f, -4.8f};
+            road.parked.push_back(wreck);
+            check(road.put(machine, 0.0f, -23.0f, 0.0f, 0.0f, 20.0f), "there is a way back onto the mesh");
+            road.blocks.push_back(solid);
+            road.run(40.0f);
+            told("from beside the mesh round one that stands there", road.all[0], 20.0f);
+        }
+    }
+
+    // Told to wait, it waits: a tank as well, whose tracks turn it only when they run.
+    Road road;
+    road.build();
+    NavmeshWays& ways = road.ways[BodyTank];
+    for (int behind = 0; behind < 2; ++behind)
+    {
+        DriveAsk ask;
+        ask.hull = kMachines[3].hull;
+        const DrivePose from = {{0.0f, 0.0f, 0.0f}, 0.0f, 1.0f};
+        ask.from = from;
+        ask.speed = 0.0f;
+        ask.gear = 0;
+        ask.way.push_back(from.at);
+        ask.way.push_back(behind ? Vec3{0.0f, 0.0f, -20.0f} : Vec3{8.0f, 0.0f, 20.0f});
+        ask.ends = true;
+        ask.near = 2.0f;
+        DrivePlan plan;
+        ways.drive(1, ask);
+        ways.update(road.time += 1.0);
+        check(ways.driven(1, plan) == NavmeshWays::Found && plan.whole && plan.ends && !plan.outside, "a tank's way");
+        DriveFollower follower;
+        follower.take(plan);
+        const DriveState state = {{{0.0f, 0.0f, 0.0f}, behind ? 0.0f : -0.6f, behind ? 1.0f : 0.8f}, 0.0f, 0.0f};
+        float throttle, turn;
+        check(follower.follow(ask.hull, state, 0.0f, 0.033f, throttle, turn) && std::fabs(throttle) < 0.01f, "a tank that is to wait stands still");
+        check(follower.follow(ask.hull, state, 8.0f, 0.033f, throttle, turn) && std::fabs(throttle) > 0.5f, "and goes when it may");
+    }
+
+    // Who takes the wheel asks for himself: what the one before him was looking for does not count.
+    DriveAsk ask;
+    ask.hull = kMachines[0].hull;
+    ask.speed = 0.0f;
+    ask.gear = 0;
+    ask.ends = true;
+    ask.near = 2.0f;
+    DrivePlan plan;
+    NavmeshWays& jeeps = road.ways[BodyJeep];
+    for (int i = 0; i < 2; ++i)
+    {
+        const DrivePose from = {{i ? -20.0f : 20.0f, 0.0f, 0.0f}, 0.0f, 1.0f};
+        ask.from = from;
+        ask.way.assign(1, from.at);
+        ask.way.push_back(Vec3{from.at.x, 0.0f, 20.0f});
+        jeeps.drive(5, ask);
+    }
+    check(jeeps.driven(5, plan) == NavmeshWays::Searching, "no answer before its time");
+    jeeps.update(road.time += 1.0);
+    check(jeeps.driven(5, plan) == NavmeshWays::Found && plan.steps[0].pose.at.x < 0.0f, "the last question is the one that is answered");
+    check(jeeps.driven(5, plan) == NavmeshWays::None, "once");
+    jeeps.drive(5, ask);
+    jeeps.forgetDrive(5);
+    jeeps.update(road.time += 1.0);
+    check(jeeps.driven(5, plan) == NavmeshWays::None, "and not when it has been forgotten");
+
+    // He has pressed for a second without getting anywhere, then somebody else has the wheel for a while.
+    NavmeshPilot pilot;
+    std::vector<WayPoint> way;
+    const DriveState stands = {{{-10.0f, 0.0f, -10.0f}, 0.0f, 1.0f}, 0.0f, 0.0f};
+    check(goes(jeeps, stands.pose.at, {-10.0f, 0.0f, 20.0f}, way), "a way");
+    pilot.take(way);
+    PilotView view;
+    view.who = 1;
+    view.hull = kMachines[0].hull;
+    view.state = stands;
+    view.fastest = 10.0f;
+    view.near = 3.0f;
+    float throttle = 0.0f, turn;
+    for (int i = 0; i < 300; ++i)
+    {
+        view.time = road.time += 1.0 / 30.0;
+        jeeps.update(view.time);
+        if (i < 45 || i > 285)
+            pilot.drive(jeeps, 9, view, throttle, turn);
+    }
+    check(throttle > 0.3f && pilot.bumps() == 0, "he has run into nothing while another one had the wheel");
+    for (int i = 0; i < 90; ++i)
+    {
+        view.time = road.time += 1.0 / 30.0;
+        jeeps.update(view.time);
+        pilot.drive(jeeps, 9, view, throttle, turn);
+    }
+    check(pilot.bumps() > 0, "pressing on in vain he has");
+}
+
+// Where he does not get through, whatever the mesh says.
+void drivesInVain()
+{
+    char text[200];
+    {
+        NavmeshWays ways;
+        World world;
+        world.build();
+        ways.open(world.stores[BodyJeep], BodyJeep, world.builder->radiusOf(BodyJeep), 0, 16);
+        ways.update(100.0);
+        check(ways.shun(1, {0.0f, 0.0f, 0.0f}, 120.0) && !ways.shun(1, {1.0f, 0.0f, 1.0f}, 120.0) && ways.shun(1, {4.0f, 0.0f, 0.0f}, 120.0)
+              && ways.shun(2, {0.0f, 0.0f, 0.0f}, 120.0), "the same place twice is no news, for the same one");
+        ways.update(221.0);
+        check(ways.shun(1, {0.0f, 0.0f, 0.0f}, 120.0), "after two minutes it is");
+        ways.update(1.0);
+        check(ways.shun(1, {0.0f, 0.0f, 0.0f}, 120.0), "and in another round");
+    }
+    for (int machine = 0; machine < 4; ++machine)
+    {
+        for (int back = 0; back < 2; ++back)
+        {
+            // In front of something the mesh does not know he is sent back, or on to another place behind it.
+            Road road;
+            road.wall(-5.5f, -30.0f, -4.5f, 30.0f);
+            road.wall(4.5f, -30.0f, 5.5f, 30.0f);
+            road.build();
+            road.put(machine, 0.0f, -12.0f, 0.0f, 0.0f, 24.0f);
+            const Block solid = {-4.5f, 4.0f, 4.5f, 5.0f};
+            road.blocks.push_back(solid);
+            road.run(25.0f);
+            Driven& one = road.all[0];
+            const float until = one.seconds;
+            check(one.lost == 0.0f && until > 24.0f, "he has not given up yet");
+            one.goal.z = back ? -26.0f : 12.0f;
+            std::vector<WayPoint> way;
+            check(goes(road.ways[one.machine->body], one.state.pose.at, one.goal, way, 0, one.number), "there is a way to the other place");
+            one.pilot.take(way, true);
+            road.run(60.0f);
+            std::snprintf(text, sizeof(text), "in front of something, sent %s, the %s: %s %.1f s later", back ? "back" : "on", one.machine->name,
+                          one.arrived ? "there" : one.lost > 0.0f ? "gives up" : "neither there nor given up",
+                          (one.lost > 0.0f ? one.lost : one.seconds) - until);
+            if (std::getenv("TELL"))
+                std::printf("%s\n", text);
+            check(back ? one.arrived && one.seconds - until < 45.0f : one.lost > 0.0f && one.lost - until < 15.0f, text);
+        }
+        {
+            // Shut in before and behind by what the mesh does not know, and sent to and fro all the time.
+            Road road;
+            road.wall(-5.5f, -30.0f, -4.5f, 30.0f);
+            road.wall(4.5f, -30.0f, 5.5f, 30.0f);
+            road.build();
+            road.put(machine, 0.0f, 0.0f, 0.0f, 0.0f, 24.0f);
+            const Block front = {-4.5f, 5.0f, 4.5f, 6.0f}, behind = {-4.5f, -6.0f, 4.5f, -5.0f};
+            road.blocks.push_back(front);
+            road.blocks.push_back(behind);
+            Driven& one = road.all[0];
+            for (int i = 0; i < 40 && one.lost == 0.0f; ++i)
+            {
+                road.run(5.0f);
+                one.goal.z = i % 2 ? 24.0f : -24.0f;
+                std::vector<WayPoint> way;
+                if (one.lost == 0.0f && goes(road.ways[one.machine->body], one.state.pose.at, one.goal, way, 0, one.number))
+                    one.pilot.take(way, true);
+            }
+            std::snprintf(text, sizeof(text), "shut in and sent to and fro, the %s: gives up after %.1f s, %d other ways, %d bumps", one.machine->name,
+                          one.lost, one.anew, one.pilot.bumps());
+            if (std::getenv("TELL"))
+                std::printf("%s\n", text);
+            check(one.lost > 20.0f && one.lost < 100.0f, text);
+        }
+        {
+            // Behind somebody at the wheel who does not move on.
+            Road road;
+            road.wall(-31.0f, -2.0f, -3.0f, 12.0f);
+            road.wall(3.0f, -2.0f, 31.0f, 12.0f);
+            road.build();
+            const DriveOther other = {{{{0.0f, 0.0f, 4.0f}, 0.0f, 1.0f}, 3.0f, 3.0f, 1.5f}, 0.0f, 0.0f, 99};
+            road.parked.push_back(other);
+            const Block solid = {-1.5f, 1.0f, 1.5f, 7.0f};
+            road.blocks.push_back(solid);
+            check(road.put(machine, 0.0f, -20.0f, 0.0f, 0.0f, 24.0f), "there is a way through the gate");
+            road.run(100.0f);
+            const Driven& one = road.all[0];
+            std::snprintf(text, sizeof(text), "behind somebody at the wheel, the %s: gives up after %.1f s, %d other ways", one.machine->name, one.lost, one.anew);
+            if (std::getenv("TELL"))
+                std::printf("%s\n", text);
+            check(one.lost > 55.0f && one.lost < 80.0f && one.anew < 4, text);
+        }
+        for (int follows = 0; follows < 2; ++follows)
+        {
+            // A street with something across it that the mesh does not know, and no other way. Then the same after somebody who moves.
+            Road road;
+            road.wall(-5.5f, -30.0f, -4.5f, 30.0f);
+            road.wall(4.5f, -30.0f, 5.5f, 30.0f);
+            road.build();
+            road.put(machine, 0.0f, -20.0f, 0.0f, 0.0f, 24.0f);
+            road.all[0].follows = follows * 1.0f;
+            const Block solid = {-4.5f, 4.0f, 4.5f, 5.0f};
+            road.blocks.push_back(solid);
+            road.run(90.0f);
+            const Driven& one = road.all[0];
+            const int searches = road.ways[one.machine->body].stats.drives;
+            std::snprintf(text, sizeof(text), "a street that is closed%s, the %s: gives up after %.1f s, %d searches, %d other ways, %d bumps",
+                          follows ? " (2)" : "", one.machine->name, one.lost, searches, one.anew, one.pilot.bumps());
+            if (std::getenv("TELL"))
+                std::printf("%s\n", text);
+            // After somebody who moves he looks anew with each of that one's steps, and gets about more.
+            check(one.lost > 20.0f && one.lost < (follows ? 100.0f : 45.0f) && searches < (follows ? 100 : 25) && one.state.pose.at.z < 4.0f, text);
+        }
+        {
+            // Two gates in a wall, both closed in the same manner.
+            Road road;
+            road.wall(-31.0f, 0.0f, -15.0f, 1.0f);
+            road.wall(-7.0f, 0.0f, 7.0f, 1.0f);
+            road.wall(15.0f, 0.0f, 31.0f, 1.0f);
+            road.build();
+            road.put(machine, -3.0f, -20.0f, 0.0f, -3.0f, 24.0f);
+            const Block left = {-15.0f, 0.0f, -7.0f, 1.0f}, right = {7.0f, 0.0f, 15.0f, 1.0f};
+            road.blocks.push_back(left);
+            road.blocks.push_back(right);
+            road.run(240.0f);
+            const Driven& one = road.all[0];
+            std::snprintf(text, sizeof(text), "two gates that are closed, the %s: gives up after %.1f s, %d other ways, %d bumps, as far as %.1f",
+                          one.machine->name, one.lost, one.anew, one.pilot.bumps(), one.east);
+            if (std::getenv("TELL"))
+                std::printf("%s\n", text);
+            check(one.lost > 20.0f && one.lost < 200.0f && one.anew > 1 && one.east > 5.0f, text);
+        }
+        {
+            // One of them closed: through the other one.
+            Road road;
+            road.wall(-31.0f, 0.0f, -15.0f, 1.0f);
+            road.wall(-7.0f, 0.0f, 7.0f, 1.0f);
+            road.wall(15.0f, 0.0f, 31.0f, 1.0f);
+            road.build();
+            road.put(machine, 4.0f, -20.0f, 0.0f, 4.0f, 24.0f);
+            const Block right = {7.0f, 0.0f, 15.0f, 1.0f};
+            road.blocks.push_back(right);
+            road.run(90.0f);
+            told("through the other gate", road.all[0], 60.0f, true);
+        }
+    }
+    {
+        // A lane wide enough for a tank, with a corner too narrow for one so long. The way round it is dear.
+        Road road;
+        road.wall(-31.0f, -12.0f, -22.6f, 30.0f);
+        road.wall(-17.4f, -12.0f, 18.0f, 5.4f);
+        road.wall(-22.6f, 10.6f, 18.0f, 30.0f);
+        road.world.edit("avoidNavmesh", "2/0/-22 9 8 vehicles");
+        road.build();
+        check(road.put(3, -20.0f, -22.0f, 0.0f, 24.0f, 8.0f), "there is a way through the lane");
+        float north = -100.0f;
+        for (int i = 0; i < 120 * 30 && !road.all[0].arrived && road.all[0].lost == 0.0f; ++i)
+        {
+            road.run(1.0f / 30.0f);
+            north = std::max(north, road.all[0].state.pose.at.z);
+        }
+        told("out of a lane too narrow to turn in, and round it", road.all[0], 70.0f);
+        std::snprintf(text, sizeof(text), "it has been in there: as far as %.1f, %d other ways, %d searches", north, road.all[0].anew,
+                      road.ways[BodyTank].stats.drives);
+        if (std::getenv("TELL"))
+            std::printf("%s\n", text);
+        check(north > -5.0f && road.all[0].anew > 0, text);
+    }
+    for (int machine = 0; machine < 4; ++machine)
+        for (int other = 0; other < 2; ++other)
+        {
+            // Two that meet in a lane with no room for both, with another lane beside it and without.
+            Road road;
+            const float wide = machine == 3 ? 2.6f : 2.2f;
+            road.wall(-31.0f, -10.0f, -wide, 10.0f);
+            road.wall(wide, -10.0f, 14.0f, 10.0f);
+            road.wall(other ? 21.0f : 14.0f, -10.0f, 31.0f, 10.0f);
+            road.build();
+            check(road.put(machine, 0.0f, -26.0f, 0.0f, 0.0f, 26.0f) && road.put(machine, 0.0f, 26.0f, 3.14f, 0.0f, -26.0f), "there is a way through");
+            road.run(150.0f);
+            const Driven &one = road.all[0], &two = road.all[1];
+            std::snprintf(text, sizeof(text), "two %ss meet in a lane, %s: there after %.1f and %.1f s, gave up after %.1f and %.1f, %d and %d other ways",
+                          one.machine->name, other ? "with another one beside it" : "the only one", one.seconds, two.seconds, one.lost, two.lost, one.anew, two.anew);
+            if (std::getenv("TELL"))
+                std::printf("%s\n", text);
+            check(other ? one.arrived && two.arrived && one.seconds < 90.0f && two.seconds < 90.0f
+                        : (one.arrived || one.lost > 0.0f) && (two.arrived || two.lost > 0.0f), text);
+        }
+}
+
+void drives()
+{
+    for (int machine = 0; machine < 4; ++machine)
+    {
+        {
+            Road road;
+            road.build();
+            road.put(machine, -20.0f, -20.0f, 0.0f, 20.0f, 20.0f);
+            road.run(40.0f);
+            told("over open ground", road.all[0], 12.0f);
+            road.all.clear();
+            road.put(machine, 0.0f, 10.0f, 0.0f, 0.0f, -20.0f);
+            road.run(40.0f);
+            told("to a place behind it", road.all[0], 16.0f);
+            road.all.clear();
+            road.put(machine, 0.0f, 0.0f, 0.0f, 6.0f, 0.0f);
+            road.run(40.0f);
+            told("to a place beside it", road.all[0], 14.0f);
+            road.all.clear();
+            road.put(machine, -24.0f, 0.0f, 1.57f, 24.0f, 4.0f, 8.0f);
+            road.run(40.0f);
+            told("already under way", road.all[0], 9.0f);
+        }
+        {
+            // A street of seven metres with a corner to the left.
+            Road road;
+            road.wall(-30.0f, -3.5f, 3.5f, -2.5f + 0.0f);
+            road.wall(-30.0f, 4.5f, -3.5f, 5.5f);
+            road.wall(3.5f, -3.5f, 4.5f, 30.0f);
+            road.wall(-4.5f, 5.5f, -3.5f, 30.0f);
+            road.build();
+            check(road.put(machine, -24.0f, 1.0f, 1.57f, 0.0f, 24.0f), "there is a way round the corner");
+            road.run(40.0f);
+            // The long one has no more than a hand's breadth there, and has to back up for it.
+            told("round the corner of a street", road.all[0], machine == 2 ? 30.0f : 12.0f, machine == 2);
+        }
+        {
+            // On a road with a wall to its left, when it is told to turn back.
+            Road road;
+            road.wall(-31.0f, 3.2f, 31.0f, 4.2f);
+            road.wall(-31.0f, -14.0f, 31.0f, -13.0f);
+            road.build();
+            road.put(machine, 24.0f, 0.5f, -1.57f, -24.0f, 0.5f, 9.0f);
+            road.run(2.2f);
+            std::vector<WayPoint> way;
+            Driven& one = road.all[0];
+            one.goal = {24.0f, 0.0f, 0.5f};
+            check(goes(road.ways[one.machine->body], one.state.pose.at, one.goal, way), "there is a way back");
+            one.pilot.take(way);
+            road.run(40.0f);
+            told("told to turn back at full speed", one, 24.0f);
+        }
+        {
+            // A dead end, its nose to the wall.
+            Road road;
+            road.wall(-5.0f, -10.0f, -4.0f, 12.0f);
+            road.wall(4.0f, -10.0f, 5.0f, 12.0f);
+            road.wall(-5.0f, 12.0f, 5.0f, 13.0f);
+            road.build();
+            check(road.put(machine, 0.0f, 4.0f, 0.0f, 0.0f, -24.0f), "there is a way out of the dead end");
+            road.run(60.0f);
+            told("out of a dead end", road.all[0], 30.0f);
+        }
+        {
+            // Another one stands in the street.
+            Road road;
+            road.wall(-5.5f, -30.0f, -4.5f, 30.0f);
+            road.wall(4.5f, -30.0f, 5.5f, 30.0f);
+            road.build();
+            const DriveOther wreck = {{{{-2.4f, 0.0f, 0.0f}, 0.0f, 1.0f}, 2.5f, 2.5f, 1.2f}, 0.0f, 0.0f, 0};
+            road.parked.push_back(wreck);
+            const Block solid = {-3.6f, -2.5f, -1.2f, 2.5f};
+            road.put(machine, -1.0f, -24.0f, 0.0f, -1.0f, 24.0f);
+            road.blocks.push_back(solid);
+            road.run(40.0f);
+            told("round one that stands in the street", road.all[0], 16.0f);
+        }
+        {
+            // Something nobody has told it of.
+            Road road;
+            road.build();
+            const Block solid = {-1.0f, -1.0f, 1.0f, 1.0f};
+            road.put(machine, 0.0f, -20.0f, 0.0f, 0.0f, 20.0f);
+            road.blocks.push_back(solid);
+            road.run(60.0f);
+            told("round something the mesh does not know", road.all[0], 30.0f, true);
+            check(road.all[0].touches > 0 && road.all[0].state.pose.at.z > 15.0f, "it has run into it first");
+        }
+        {
+            // Two that meet.
+            Road road;
+            road.build();
+            road.put(machine, 0.0f, -24.0f, 0.0f, 0.0f, 24.0f);
+            road.put(machine, 0.5f, 24.0f, 3.14f, 0.5f, -24.0f);
+            float least = 1e9f;
+            for (int i = 0; i < 40 * 30 && !(road.all[0].arrived && road.all[1].arrived); ++i)
+            {
+                road.run(1.0f / 30.0f);
+                float ax[4], az[4], bx[4], bz[4];
+                corners(road.all[0].machine->hull, road.all[0].state.pose, ax, az);
+                corners(road.all[1].machine->hull, road.all[1].state.pose, bx, bz);
+                least = std::min(least, gap(ax, az, bx, bz));
+            }
+            told("past one that comes the other way", road.all[0], 25.0f);
+            told("past one that comes the other way (2)", road.all[1], 25.0f);
+            char text[80];
+            std::snprintf(text, sizeof(text), "two %ss keep clear of each other: %.2f", road.all[0].machine->name, least);
+            check(least > 0.0f, text);
+        }
+    }
+}
+
 } // namespace
 
 int main()
 {
+    if (std::getenv("ONLY_DRIVE"))
+    {
+        drivesOutside();
+        drivesInVain();
+        drives();
+        std::printf("%d of %d checks passed\n", g_checks - g_failures, g_checks);
+        return g_failures ? 1 : 0;
+    }
     openGround();
     thingsInTheWay();
     doors();
@@ -1386,9 +3405,22 @@ int main()
     tries();
     jobs();
     arenas();
-    noMemory();
     ways();
+    slopes();
     sameBytes();
+    tampered();
+    folded();
+    crowded();
+    editLines();
+    byHand();
+    whereTheyComeUp();
+    offTheRoof();
+    whatStandsThere();
+    editedModel();
+    drivesOutside();
+    drivesInVain();
+    drives();
+    noMemory();                                 // last: Detour has another allocator after it than in the game
     std::printf("%d of %d checks passed\n", g_checks - g_failures, g_checks);
     return g_failures ? 1 : 0;
 }
