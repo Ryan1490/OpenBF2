@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <set>
 
@@ -18,14 +19,18 @@
 #include "../../../Game/IGameLogic.h"
 #include "../../../Game/MapList.h"
 #include "../../../Game/Objects/Base/SimpleObjectTemplate.h"
+#include "../../../Game/Objects/GameLogicComp/IArmorGLComp.h"
+#include "../../../Game/Objects/EngineTemplate.h"
 #include "../../../Game/Objects/IControlPointTemplate.h"
 #include "../../../Game/Objects/IObject.h"
 #include "../../../Game/Objects/IObjectSpawner.h"
 #include "../../../Game/Objects/IObjectTemplate.h"
+#include "../../../Game/Objects/IPlayer.h"
 #include "../../../Game/Objects/IPlayerControlObjectTemplate.h"
 #include "../../../Game/Objects/ISpawnPoint.h"
 #include "../../../Game/Objects/ObjectLayoutAccess.h"
 #include "../../../Game/Objects/ObjectSpawnerTemplate.h"
+#include "../../../Game/Objects/RotationalBundleTemplate.h"
 #include "../../../IO/Console/Console.h"
 #include "../../../IO/File/FileManager.h"
 #include "../../../IO/File/IFileSystem.h"
@@ -41,6 +46,7 @@
 #include "../../../Physics/MaterialManager.h"
 #include "../../../Scene/Object/ObjectManager.h"
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
+#include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 
 namespace dice {
 namespace hfe {
@@ -148,6 +154,109 @@ bool canMove(world::IObject* object)
 {
     const world::IPhysicsNode* const node = static_cast<const world::IPhysicsNode*>(Layout::physicsNode(object));
     return node && node->getIsMobile();
+}
+
+world::IArmorGLComp* armourOf(world::IObject* object)
+{
+    return static_cast<world::IArmorGLComp*>(object->queryComponent(world::IID_IArmorGLComp, world::IID_IArmorGLComp));
+}
+
+// KindScenery for what moves and is no vehicle: nobody can tell where it will be.
+NavmeshKind kindOf(world::IObject* object, bool& driven)
+{
+    driven = false;
+    if (object->getTemplate()->getClassID() == world::CID_ControlPointTemplate)
+        return KindFlag;
+    const bool moves = canMove(object);
+    const world::IPlayerControlObject* const seat =
+        static_cast<const world::IPlayerControlObject*>(object->queryInterface(world::IID_IPlayerControlObject));
+    if (seat && moves)
+    {
+        driven = seat->isOccupied() && seat->getOccupingPlayer();
+        world::IArmorGLComp* const armour = armourOf(object);
+        return armour && armour->getStatus() > 0 ? KindWreck : KindVehicle;
+    }
+    return moves ? KindScenery : seat ? KindGun : armourOf(object) ? KindDestructible : KindThing;
+}
+
+struct Wheel
+{
+    float x, z;                                 // in the frame of its vehicle
+    float angle;                                // degrees it turns with the steering, 0 for not at all
+};
+
+// The wheels of a vehicle, and the kinds of its engines, one bit field for all of them (EngineType).
+void wheelsOf(world::IObject* object, const Mat4& root, float angle, std::vector<Wheel>& wheels, unsigned int& engines)
+{
+    const unsigned int kind = object->getTemplate()->getClassID();
+    if (kind == world::CID_EngineTemplate)
+        engines |= static_cast<unsigned int>(static_cast<const world::EngineTemplate*>(object->getTemplate())->getEngineType());
+    else if (kind == world::CID_RotationalBundleTemplate)
+    {
+        const world::RotationalBundleTemplate* const bundle = static_cast<const world::RotationalBundleTemplate*>(object->getTemplate());
+        if (bundle->getInputToYaw() == io::PIYaw)
+            angle = std::max(std::fabs(bundle->m_minRotation.x), std::fabs(bundle->m_maxRotation.x));
+    }
+    else if (kind == world::CID_SpringTemplate)
+    {
+        const Vec3& at = object->getAbsolutePosition();
+        const float x = at.x - root.m[12], y = at.y - root.m[13], z = at.z - root.m[14];
+        const Wheel wheel = {x * root.m[0] + y * root.m[1] + z * root.m[2], x * root.m[8] + y * root.m[9] + z * root.m[10], angle};
+        wheels.push_back(wheel);
+    }
+    for (world::IObject* part = object->getChild(); part; part = Layout::sibling(part))
+        wheelsOf(part, root, angle, wheels, engines);
+}
+
+// What stays the same of it. A wheeled one turns about the axle that does not steer; its tyres slip, so that its tightest bend
+// is a fifth wider than its wheels alone would have it (measured on ten of them, docs/navmesh.md).
+bool buildOf(world::IObject* object, NavmeshVehicle& out)
+{
+    world::ICollisionMesh* const mesh = static_cast<world::ICollisionMesh*>(Layout::collisionMesh(object));
+    const LocalBoundingBox* const box = mesh && object->hasCollisionLod(kVehicleLod) ? mesh->getBoundingBox(kVehicleLod) : 0;
+    if (!box)
+        return false;
+    out = NavmeshVehicle();
+    out.object = object->getObjectId();
+    out.low = box->m_min;
+    out.high = box->m_max;
+    std::vector<Wheel> wheels;
+    unsigned int engines = 0;
+    wheelsOf(object, object->getAbsoluteTransformation(), 0.0f, wheels, engines);
+    out.tracked = !wheels.empty() && (engines & 6u) == 6u;
+    out.wheels = !wheels.empty() && !out.tracked && (engines & 2u);
+    out.sails = !out.tracked && !out.wheels && (engines & 8u);
+    if (out.tracked)
+    {
+        for (std::size_t i = 0; i < wheels.size(); ++i)
+            out.axle += wheels[i].z / wheels.size();
+        return true;
+    }
+    float steers = 0.0f, stays = 0.0f, angle = 0.0f;
+    int steering = 0;
+    for (std::size_t i = 0; i < wheels.size(); ++i)
+    {
+        steering += wheels[i].angle != 0.0f;
+        (wheels[i].angle != 0.0f ? steers : stays) += wheels[i].z;
+        angle = std::max(angle, wheels[i].angle);
+    }
+    const int fixed = static_cast<int>(wheels.size()) - steering;
+    if (!out.wheels || !steering || !fixed)
+        return true;
+    const bool byFront = steers / steering > stays / fixed;
+    float far = 0.0f, near = 0.0f;                          // the outermost axle that steers, and the outermost that does not
+    bool any[2] = {false, false};
+    for (std::size_t i = 0; i < wheels.size(); ++i)
+    {
+        const bool turns = wheels[i].angle != 0.0f;
+        float& axle = turns ? far : near;
+        const bool outer = (wheels[i].z > axle) == (turns == byFront);
+        axle = !any[turns] || outer ? wheels[i].z : axle;
+        any[turns] = true;
+    }
+    out.axle = near;
+    out.turn = 1.2f * std::fabs(far - near) / std::tan(std::max(5.0f, std::min(angle, 80.0f)) * 0.0174533f);
+    return true;
 }
 
 // Those a map has taken away with Object.disableChildren are still there, switched off: nobody sees or touches them.
@@ -268,21 +377,39 @@ void numberShapes(NavmeshLevel& level)
     level.shapes.swap(shapes);
 }
 
-bool drivesOnLand(const std::string& name)
+// 0 on land, above that at sea or in the air, -1 for what stays where it is.
+int travels(const std::string& name)
 {
     world::IObjectTemplate* const vehicle = world::objectTemplateManager->getTemplate(name);
     if (!vehicle)
-        return false;
+        return -1;
     const world::IPlayerControlObjectTemplate* const driven = static_cast<const world::IPlayerControlObjectTemplate*>(
         vehicle->queryInterface(world::IID_IPlayerControlObjectTemplate));
     const world::ISimpleObjectTemplate* const body = static_cast<const world::ISimpleObjectTemplate*>(
         vehicle->queryInterface(world::IID_ISimpleObjectTemplate));
-    return driven && driven->getVehicleCategory() == 0 && body && body->getHasMobilePhysics();
+    return driven && body && body->getHasMobilePhysics() ? static_cast<int>(driven->getVehicleCategory()) : -1;
 }
 
 std::string setting(const char* name)
 {
     return settings->stringGet(std::string(name), std::string());
+}
+
+std::string ofLevel(const char* name)
+{
+    std::string path = setting("GLGameLevelPath");
+    path.erase(path.find_last_not_of("/\\") + 1);
+    return path + "/AI/" + name;
+}
+
+bool readWhole(const std::string& path, std::vector<unsigned char>& out)
+{
+    io::FileInfo info;
+    if (!io::fileManager->fileExists(path) || !io::fileManager->getFileInfo(path, info) || !info.size || info.size > 1u << 29)
+        return false;                               // an archive may claim any size
+    out.resize(info.size);
+    unsigned int read = 0;
+    return io::fileManager->readFile(path, &out[0], info.size, read) && read == info.size;
 }
 
 std::string pathOf(const std::string& folder, const std::string& name)
@@ -302,6 +429,7 @@ void BFNavmeshWorld::level(NavmeshLevel& out)
     out = NavmeshLevel();
     m_scenery.clear();
     m_others.clear();
+    m_vehicles.clear();
     m_seen = 0;
     m_shapes.clear();
     Shapes known;
@@ -318,6 +446,8 @@ void BFNavmeshWorld::level(NavmeshLevel& out)
     groundOf(cluster->getPrimaryHeightmap(), out.ground);
     for (Objects::const_iterator it = objects.begin(); it != objects.end(); ++it)
     {
+        if (without && it->first == without)
+            continue;
         laddersOf(it->second, out.ladders);
         if (!isSolid(it->second) || canMove(it->second)
             || it->second->getTemplate()->getClassID() == world::CID_ControlPointTemplate)
@@ -340,17 +470,59 @@ void BFNavmeshWorld::level(NavmeshLevel& out)
         out.friction[i] = materials->getFrictionForMaterial(i);
 }
 
-void BFNavmeshWorld::posed(std::vector<NavmeshShape>& shapes, std::vector<NavmeshSolid>& out)
+// Numbers only go up: what is new since the last call comes after the last one seen.
+void BFNavmeshWorld::newcomers()
 {
-    out.clear();
-    // Numbers only go up: what is new since the last call comes after the last one seen.
     const Objects& objects = world::objectManager->getAllRegisteredObjects();
     for (Objects::const_iterator it = objects.upper_bound(m_seen); it != objects.end(); ++it)
     {
         m_seen = it->first;
-        if (mayBeSolid(it->second) && !std::binary_search(m_scenery.begin(), m_scenery.end(), it->first))
-            m_others.push_back(it->first);
+        if (!mayBeSolid(it->second) || std::binary_search(m_scenery.begin(), m_scenery.end(), it->first))
+            continue;
+        m_others.push_back(it->first);
+        NavmeshVehicle vehicle;
+        if (!Layout::parent(it->second) && canMove(it->second) && it->second->queryInterface(world::IID_IPlayerControlObject)
+            && buildOf(it->second, vehicle))
+            m_vehicles.push_back(vehicle);
     }
+}
+
+const std::vector<NavmeshVehicle>& BFNavmeshWorld::vehicles()
+{
+    newcomers();
+    const Objects& objects = world::objectManager->getAllRegisteredObjects();
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < m_vehicles.size(); ++i)
+    {
+        const Objects::const_iterator it = objects.find(m_vehicles[i].object);
+        const world::IPhysicsNode* const node =
+            it == objects.end() ? 0 : static_cast<const world::IPhysicsNode*>(Layout::physicsNode(it->second));
+        if (!node)
+            continue;
+        NavmeshVehicle& one = m_vehicles[kept++] = m_vehicles[i];
+        const Mat4& place = it->second->getAbsoluteTransformation();
+        one.right = *reinterpret_cast<const Vec3*>(&place.m[0]);
+        one.forward = *reinterpret_cast<const Vec3*>(&place.m[8]);
+        one.at = *reinterpret_cast<const Vec3*>(&place.m[12]);
+        one.speed = node->getLinearIntegrationVelocity();
+        one.yaw = node->getRotationalSpeed().y;
+        world::IArmorGLComp* const armour = armourOf(it->second);
+        one.wreck = armour && armour->getStatus() > 0;
+        const world::IPlayerControlObject* const seat =
+            static_cast<const world::IPlayerControlObject*>(it->second->queryInterface(world::IID_IPlayerControlObject));
+        const world::IPlayer* const player = seat && seat->isOccupied() ? seat->getOccupingPlayer() : 0;
+        one.driver = player ? player->getId() : -1;
+        one.byHand = player && !player->getIsAIPlayer();
+    }
+    m_vehicles.resize(kept);
+    return m_vehicles;
+}
+
+void BFNavmeshWorld::posed(std::vector<NavmeshShape>& shapes, std::vector<NavmeshSolid>& out)
+{
+    out.clear();
+    newcomers();
+    const Objects& objects = world::objectManager->getAllRegisteredObjects();
     std::size_t kept = 0;
     for (std::size_t i = 0; i < m_others.size(); ++i)
     {
@@ -358,8 +530,18 @@ void BFNavmeshWorld::posed(std::vector<NavmeshShape>& shapes, std::vector<Navmes
         if (it == objects.end() || Layout::parent(it->second))          // gone, or a part of another
             continue;
         m_others[kept++] = m_others[i];
-        if ((Layout::flags(it->second) & 0x400u) && isSolid(it->second) && !canMove(it->second))
+        if (!(Layout::flags(it->second) & 0x400u) || !isSolid(it->second))
+            continue;
+        bool driven;
+        const NavmeshKind kind = kindOf(it->second, driven);
+        const std::size_t first = out.size();
+        if (kind != KindScenery)
             partsOf(it->second, it->first, shapes, m_shapes, out);
+        for (std::size_t j = first; j < out.size(); ++j)
+        {
+            out[j].kind = static_cast<unsigned char>(kind);
+            out[j].driven = driven;
+        }
     }
     m_others.resize(kept);
 }
@@ -380,7 +562,7 @@ void BFNavmeshWorld::marks(std::vector<NavmeshMark>& out)
         mark.at = it->second->getAbsolutePosition();
         mark.group = static_cast<int>(it->first);
         mark.radius = 10.0f;
-        mark.above = mark.onFoot = false;
+        mark.above = mark.onFoot = mark.forBots = mark.boards = false;
         if (kind)
         {
             const Vec3 offset = kind->getRadiusOffset();
@@ -402,37 +584,62 @@ void BFNavmeshWorld::marks(std::vector<NavmeshMark>& out)
         for (std::size_t i = 0; i < points.size(); ++i)
         {
             const world::IObject* const object = static_cast<const world::IObject*>(points[i]->queryInterface(world::IID_IObject));
-            if (!object || points[i]->getOnlyForHuman())
+            if (!object || points[i]->getOnlyForHuman() || it->second->getOnlyForHuman())
                 continue;
             mark.kind = NavmeshMark::Spawn;
             mark.name = object->getTemplate()->getName().c_str();
             mark.at = object->getAbsolutePosition();
             mark.group = static_cast<int>(it->second->getControlPointId());
+            mark.forBots = points[i]->getOnlyForAI();
+            mark.boards = points[i]->getAIEnterOnSpawn() || points[i]->getEnterOnSpawn();
             out.push_back(mark);
         }
     }
+    const bool isGrouped = !out.empty() && out.back().kind == NavmeshMark::Spawn;
     const Objects& objects = world::objectManager->getAllObjectsFromGrid();
     for (Objects::const_iterator it = objects.begin(); it != objects.end(); ++it)
     {
+        // The editor's spawn points stand in the level, but no round has put them in their groups.
+        ISpawnPoint* const point = isGrouped ? 0 : static_cast<ISpawnPoint*>(it->second->queryInterface(IID_ISpawnPoint));
+        if (point && !point->getOnlyForHuman())
+        {
+            mark.kind = NavmeshMark::Spawn;
+            mark.name = it->second->getTemplate()->getName().c_str();
+            mark.at = it->second->getAbsolutePosition();
+            mark.group = point->getSpawnGroupId();
+            mark.forBots = point->getOnlyForAI();
+            mark.boards = point->getAIEnterOnSpawn() || point->getEnterOnSpawn();
+            out.push_back(mark);
+        }
         if (it->second->getTemplate()->getClassID() != world::CID_ObjectSpawnerTemplate)
             continue;
         const world::ObjectSpawnerTemplate* const kind =
             static_cast<const world::ObjectSpawnerTemplate*>(it->second->getTemplate());
         mark.name.clear();
+        std::string craft;
         for (unsigned int slot = 0; slot < 3; ++slot)
         {
             const std::string name = kind->getObjectTemplate(slot);
-            if (drivesOnLand(name))
+            const int where = travels(name);
+            if (where == 0)
                 mark.name += (mark.name.empty() ? "" : " or ") + name;
+            else if (where > 0)
+                craft = name;
         }
-        if (mark.name.empty())
+        if (mark.name.empty() && craft.empty())
             continue;
-        mark.kind = NavmeshMark::Vehicle;
+        mark.forBots = mark.boards = false;
         mark.at = it->second->getAbsolutePosition();
         world::IObjectSpawner* const spawner =
             static_cast<world::IObjectSpawner*>(it->second->queryInterface(world::IID_IObjectSpawner));
         mark.group = spawner ? spawner->getControlPointId() : 0;
-        out.push_back(mark);
+        mark.kind = NavmeshMark::Vehicle;
+        if (!mark.name.empty())
+            out.push_back(mark);
+        mark.kind = NavmeshMark::Craft;
+        mark.name = craft;
+        if (!craft.empty())
+            out.push_back(mark);
     }
 }
 
@@ -462,13 +669,7 @@ void BFNavmeshWorld::limits(std::vector<NavmeshLimit>& out)
 
 bool BFNavmeshWorld::readFile(const std::string& folder, const std::string& name, std::vector<unsigned char>& out)
 {
-    const std::string path = pathOf(folder, name);
-    io::FileInfo info;
-    if (!io::fileManager->fileExists(path) || !io::fileManager->getFileInfo(path, info) || !info.size)
-        return false;
-    out.resize(info.size);
-    unsigned int read = 0;
-    return io::fileManager->readFile(path, &out[0], info.size, read) && read == info.size;
+    return readWhole(pathOf(folder, name), out);
 }
 
 bool BFNavmeshWorld::writeFile(const std::string& folder, const std::string& name, const void* data, unsigned int size)
@@ -478,11 +679,21 @@ bool BFNavmeshWorld::writeFile(const std::string& folder, const std::string& nam
 
 bool BFNavmeshWorld::runLevelFile()
 {
-    const std::string file = setting("GLGameLevelPath") + "/AI/Navmesh.ai", none;
+    const std::string file = ofLevel("Navmesh.ai"), none;
     if (!io::fileManager->fileExists(file))
         return false;
     std::string out;
     io::mainConsole->run(file, none, none, none, none, none, none, none, none, out);
+    return true;
+}
+
+bool BFNavmeshWorld::readLevelMesh(std::vector<unsigned char>& out)
+{
+    const std::string file = ofLevel("Navmesh.bin");
+    if (!io::fileManager->fileExists(file))
+        return false;
+    if (!readWhole(file, out))
+        out.clear();
     return true;
 }
 

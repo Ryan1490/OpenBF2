@@ -16,13 +16,12 @@ class NavmeshStore;
 class NavmeshView
 {
 public:
-    NavmeshView() : m_version(0), m_distance(0.0f), m_store(0) {}
+    NavmeshView() : m_main(0), m_version(0), m_distance(0.0f), m_store(0) {}
 
-    void draw(const NavmeshStore& store, unsigned int version, const Vec3& eye, float distance);
+    void draw(const NavmeshStore& store, int main, unsigned int version, const Vec3& eye, float distance);
 
 private:
-    void gather(const NavmeshStore& store, const Vec3& eye, float distance);
-
+    int m_main;
     unsigned int m_version;
     float m_distance;
     const NavmeshStore* m_store;

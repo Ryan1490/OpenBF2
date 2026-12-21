@@ -3,6 +3,7 @@
 #include "NavmeshBuilder.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <map>
 #include <memory>
@@ -23,6 +24,8 @@ namespace {
 
 const int kSquare = 128;                // cells a side
 const int kOutside = 32;                // added to the area of a cell outside the combat area, until the polygons are made
+const int kDear = 8, kDearer = 16;      // the same for what costs two or four times as much there
+const int kAreas = 7;                   // what is left of it then: a NavmeshArea
 const int kSill = 63;                   // the area of a cell that crossSills() has opened, until cutSills() is done
 const int kSlick = 61;                  // of a floor whose edges give his feet no hold, until cutSlickKerbs() is done
 const int kAslant = 62;                 // of one that is not level either: it holds him, and carries him aside all the same
@@ -73,6 +76,117 @@ int stepOf(const NavmeshSettings& settings, int layer, float cell)
 int cellsIn(float metres, float cell)
 {
     return static_cast<int>(std::ceil(metres / cell - 0.001f));
+}
+
+unsigned char bodiesOf(int layer)
+{
+    return layer == LayerSoldier ? 1 << BodySoldier : layer == LayerBoat ? 1 << BodyBoat : kAllVehicles;
+}
+
+// What was changed by hand within one square, for some bodies.
+class ByHand
+{
+public:
+    struct Word
+    {
+        bool closed, opened;
+        float times;                    // what a metre costs
+    };
+
+    ByHand(const NavmeshAdditions* additions, const float* low, const float* high, unsigned char bodies) : m_opens(false), m_parts(false)
+    {
+        const NavmeshEdits* const edits = additions ? additions->edits.get() : 0;
+        for (std::size_t i = edits ? edits->dabs.size() : 0; i-- > 0;)
+        {
+            const NavmeshDab& one = edits->dabs[i];
+            if (!(one.bodies & bodies) || one.at.x + one.radius < low[0] || one.at.x - one.radius > high[0]
+                || one.at.z + one.radius < low[2] || one.at.z - one.radius > high[2])
+                continue;
+            m_dabs.push_back(&one);
+            m_opens = m_opens || one.kind == NavmeshDab::Open;
+            m_parts = m_parts || (one.kind != NavmeshDab::Avoid && (one.bodies & bodies) != bodies);
+        }
+        for (std::size_t i = 0; edits && i < edits->planks.size(); ++i)
+        {
+            const NavmeshPlank& one = edits->planks[i];
+            const float wide = one.width * 0.5f;
+            if (!(one.bodies & bodies) || std::max(one.from.x, one.to.x) + wide < low[0] || std::min(one.from.x, one.to.x) - wide > high[0]
+                || std::max(one.from.z, one.to.z) + wide < low[2] || std::min(one.from.z, one.to.z) - wide > high[2])
+                continue;
+            m_planks.push_back(&one);
+            m_parts = m_parts || (one.bodies & bodies) != bodies;
+        }
+    }
+    bool hasDabs() const { return !m_dabs.empty(); }
+    bool keeps() const { return m_opens || !m_planks.empty(); }         // some of it whatever stands beside it
+    bool parts() const { return keeps() && m_parts; }                   // and not the same of it for each of those bodies
+
+    // The later ones count, and come first here.
+    Word on(float x, float y, float z) const
+    {
+        Word word = {false, false, 1.0f};
+        bool judged = false, priced = false;
+        for (std::size_t i = 0; i < m_dabs.size() && !(judged && priced); ++i)
+        {
+            const NavmeshDab& one = *m_dabs[i];
+            if (!one.covers(x, y, z))
+                continue;
+            if (one.kind == NavmeshDab::Avoid)
+            {
+                word.times = priced ? word.times : one.times;
+                priced = true;
+                continue;
+            }
+            if (!judged)
+            {
+                word.closed = one.kind == NavmeshDab::Close;
+                word.opened = !word.closed;
+                if (word.closed)
+                    break;
+            }
+            judged = true;
+            priced = priced || one.kind == NavmeshDab::Open;
+        }
+        return word;
+    }
+    // `beyond`: also that far past its ends.
+    bool onPlank(float x, float y, float z, float beyond = 0.0f) const
+    {
+        for (std::size_t i = 0; i < m_planks.size(); ++i)
+        {
+            const NavmeshPlank& one = *m_planks[i];
+            const float alongX = one.to.x - one.from.x, alongZ = one.to.z - one.from.z, offX = x - one.from.x, offZ = z - one.from.z;
+            const float length = std::sqrt(alongX * alongX + alongZ * alongZ);
+            const float far = (offX * alongX + offZ * alongZ) / length, aside = (offX * alongZ - offZ * alongX) / length;
+            const float share = std::max(0.0f, std::min(1.0f, far / length));
+            if (far >= -beyond && far <= length + beyond && std::fabs(aside) <= one.width * 0.5f
+                && std::fabs(one.from.y + (one.to.y - one.from.y) * share - y) < 0.5f)
+                return true;
+        }
+        return false;
+    }
+
+private:
+    std::vector<const NavmeshDab*> m_dabs;
+    std::vector<const NavmeshPlank*> m_planks;
+    bool m_opens, m_parts;
+};
+
+// The corners of a floor laid by hand. False when it lies beside that square.
+bool reaches(const NavmeshPlank& plank, const float* low, const float* high, Vec3 (&p)[4])
+{
+    plank.corners(p);
+    return std::max(std::max(p[0].x, p[1].x), std::max(p[2].x, p[3].x)) >= low[0]
+        && std::min(std::min(p[0].x, p[1].x), std::min(p[2].x, p[3].x)) <= high[0]
+        && std::max(std::max(p[0].z, p[1].z), std::max(p[2].z, p[3].z)) >= low[2]
+        && std::min(std::min(p[0].z, p[1].z), std::min(p[2].z, p[3].z)) <= high[2];
+}
+
+std::string lower(std::string text)
+{
+    for (std::size_t i = 0; i < text.size(); ++i)
+        text[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(text[i])));
+    return text;
 }
 
 // What keeps his soles on a slope whose normal rises by `up`, as SoldierResponsePhysics::addFriction reckons it.
@@ -440,6 +554,7 @@ void NavmeshBuilder::addSolids(rcContext& context, int layer, const NavmeshAddit
     std::vector<unsigned int> near;
     m_scene.solidsIn(cells.low[0], cells.low[2], cells.high[0], cells.high[2], near);
     const std::size_t own = near.size();
+    const NavmeshEdits* const edits = additions && additions->edits && !additions->edits->ignored.empty() ? additions->edits.get() : 0;
     for (unsigned int i = 0; additions && i < additions->solids.size(); ++i)
     {
         const NavmeshBox& box = additions->boxes[i];
@@ -451,7 +566,7 @@ void NavmeshBuilder::addSolids(rcContext& context, int layer, const NavmeshAddit
     {
         const NavmeshSolid& solid = i < own ? level.solids[near[i]] : additions->solids[near[i]];
         const int rank = layer == LayerSoldier ? solid.soldier : solid.vehicle;
-        if (rank < 0)
+        if (rank < 0 || (edits && edits->ignores(lower(solid.name), bodiesOf(layer))))
             continue;
         const NavmeshShape& shape = i < own ? level.shapes[rank] : *additions->shapes[rank];
         const float* const m = solid.place;
@@ -485,7 +600,20 @@ void NavmeshBuilder::addSolids(rcContext& context, int layer, const NavmeshAddit
     }
 }
 
-bool NavmeshBuilder::fill(int layer, const NavmeshAdditions* additions, const Cells& cells, rcHeightfield& field,
+void NavmeshBuilder::addPlanks(rcContext& context, unsigned char bodies, const NavmeshEdits& edits, const Cells& cells, rcHeightfield& field) const
+{
+    for (std::size_t i = 0; i < edits.planks.size(); ++i)
+    {
+        Vec3 p[4];
+        if (!(edits.planks[i].bodies & bodies) || !reaches(edits.planks[i], cells.low, cells.high, p))
+            continue;
+        rcRasterizeTriangle(&context, &p[0].x, &p[1].x, &p[2].x, AreaStand, field, 1);
+        rcRasterizeTriangle(&context, &p[0].x, &p[2].x, &p[3].x, AreaStand, field, 1);
+    }
+}
+
+// `bodies`: for whom, all of that layer or one of them.
+bool NavmeshBuilder::fill(int layer, unsigned char bodies, const NavmeshAdditions* additions, const Cells& cells, rcHeightfield& field,
                           NavmeshSills& sills, std::string& error) const
 {
     Context context;
@@ -496,6 +624,8 @@ bool NavmeshBuilder::fill(int layer, const NavmeshAdditions* additions, const Ce
     }
     addGround(context, layer, cells, field);
     addSolids(context, layer, additions, cells, field);
+    if (additions && additions->edits && layer != LayerBoat)
+        addPlanks(context, bodies, *additions->edits, cells, field);
     if (!context.error.empty())
     {
         error = context.error;
@@ -504,9 +634,29 @@ bool NavmeshBuilder::fill(int layer, const NavmeshAdditions* additions, const Ce
     const int step = stepOf(m_settings, layer, cells.height);
     const int height = cellsIn(layer == LayerSoldier ? m_settings.SoldierLying : layer == LayerBoat ? m_settings.BoatHeight
                                : std::min(m_settings.JeepHeight, std::min(m_settings.ArmourHeight, m_settings.TankHeight)), cells.height);
+    const ByHand hand(additions, cells.low, cells.high, bodies);
+    const auto open = [&]
+    {
+        for (int z = 0; z < field.height; ++z)
+            for (int x = 0; x < field.width; ++x)
+                for (rcSpan* span = field.spans[x + z * field.width]; span; span = span->next)
+                {
+                    if (span->area != RC_NULL_AREA)
+                        continue;
+                    const float atX = cells.low[0] + (x + 0.5f) * cells.cell, atZ = cells.low[2] + (z + 0.5f) * cells.cell;
+                    const float atY = cells.low[1] + span->smax * cells.height;
+                    // A floor that was laid holds up to its sides, and where a little of the ground sticks out of it.
+                    if ((layer != LayerBoat && hand.onPlank(atX, atY, atZ)) || hand.on(atX, atY, atZ).opened)
+                        span->area = AreaStand;
+                }
+    };
+    if (hand.keeps())
+        open();                                         // a floor like another: no sill to step over
     if (layer != LayerBoat)
         crossSills(field, height, step, cellsIn(m_settings.SillWidth * 0.5f, cells.cell), sills);
     closeEdges(field, height, step);
+    if (hand.keeps())
+        open();                                         // along a drop as well
     rcFilterWalkableLowHeightSpans(&context, height, field);
     return true;
 }
@@ -516,13 +666,17 @@ bool NavmeshBuilder::cut(int body, const NavmeshAdditions* additions, const Cell
 {
     Context context;
     const int radius = cellsIn(radiusOf(body), cells.cell);
+    const ByHand hand(additions, cells.low, cells.high, static_cast<unsigned char>(1 << body));
+    std::vector<unsigned char> before;
+    if (hand.keeps())
+        before.assign(open.areas, open.areas + open.spanCount);
     if (!rcErodeWalkableArea(&context, radius, open))
     {
         error = context.error;
         return false;
     }
     const bool limited = additions && additions->crosses(cells.low[0], cells.low[2], cells.high[0], cells.high[2]);
-    if (additions && (limited || !additions->closures.empty()))
+    if (limited || hand.hasDabs() || hand.keeps())
         for (int z = 0; z < open.height; ++z)
             for (int x = 0; x < open.width; ++x)
             {
@@ -533,12 +687,16 @@ bool NavmeshBuilder::cut(int body, const NavmeshAdditions* additions, const Cell
                 const bool outside = limited && additions->inside(atX, atZ) == 0;
                 for (unsigned int i = column.index; i < column.index + column.count; ++i)
                 {
-                    if (open.areas[i] == RC_NULL_AREA)
-                        continue;
-                    if (additions->isShut(atX, cells.low[1] + open.spans[i].y * cells.height, atZ))
+                    const float atY = cells.low[1] + open.spans[i].y * cells.height;
+                    const ByHand::Word word = hand.on(atX, atY, atZ);
+                    // The sides of a narrow floor are too near to its ends as well.
+                    if (open.areas[i] == RC_NULL_AREA && !before.empty() && (word.opened || hand.onPlank(atX, atY, atZ, (radius + 1) * cells.cell)))
+                        open.areas[i] = before[i];
+                    if (open.areas[i] == RC_NULL_AREA || word.closed)
                         open.areas[i] = RC_NULL_AREA;
-                    else if (outside)
-                        open.areas[i] = static_cast<unsigned char>(open.areas[i] | kOutside);
+                    else
+                        open.areas[i] = static_cast<unsigned char>(open.areas[i] | (outside ? kOutside : 0)
+                            | (word.times == 2.0f ? kDear : word.times == 4.0f ? kDearer : word.times == 8.0f ? kDear | kDearer : 0));
                 }
             }
 
@@ -563,8 +721,10 @@ bool NavmeshBuilder::cut(int body, const NavmeshAdditions* additions, const Cell
     }
     for (int i = 0; i < mesh->npolys; ++i)
     {
-        mesh->flags[i] = static_cast<unsigned short>(FlagOpen | (mesh->areas[i] & kOutside ? FlagOutside : 0));
-        mesh->areas[i] = static_cast<unsigned char>(mesh->areas[i] & (kOutside - 1));
+        const int area = mesh->areas[i];
+        mesh->flags[i] = static_cast<unsigned short>(FlagOpen | (area & kOutside ? FlagOutside : 0) | (area & kDear ? FlagDear : 0)
+                                                     | (area & kDearer ? FlagDearer : 0));
+        mesh->areas[i] = static_cast<unsigned char>(area & kAreas);
     }
 
     dtNavMeshCreateParams params = dtNavMeshCreateParams();
@@ -595,8 +755,8 @@ bool NavmeshBuilder::cut(int body, const NavmeshAdditions* additions, const Cell
         error = "Detour refused the polygons of a square";
         return false;
     }
+    const std::unique_ptr<unsigned char, void (*)(void*)> made(data, &dtFree);
     out.assign(data, data + size);
-    dtFree(data);
     return true;
 }
 
@@ -649,19 +809,39 @@ bool NavmeshBuilder::make(int layer, int x, int z, const NavmeshAdditions* addit
             most = std::max(most, box.high.y);
     }
     cells.low[1] = (std::floor(least / cells.height) - 4.0f) * cells.height;
-    cells.high[1] = std::min(most + 5.0f, cells.low[1] + (RC_SPAN_MAX_HEIGHT - 2) * cells.height);
+    const auto cover = [&](unsigned char bodies)
+    {
+        const NavmeshEdits* const edits = additions ? additions->edits.get() : 0;
+        float highest = most;
+        for (std::size_t i = 0; edits && i < edits->planks.size(); ++i)
+        {
+            Vec3 p[4];
+            if ((edits->planks[i].bodies & bodies) && reaches(edits->planks[i], cells.low, cells.high, p))
+                highest = std::max(highest, std::max(p[0].y, p[2].y));      // over a ravine there may be nothing else as high
+        }
+        cells.high[1] = std::min(highest + 5.0f, cells.low[1] + (RC_SPAN_MAX_HEIGHT - 2) * cells.height);
+    };
 
     const NavmeshMemory::Use memory(m_memory);
-    Field field(rcAllocHeightfield());
+    Field field;
     NavmeshSills sills;
-    if (!field || !fill(layer, additions, cells, *field, sills, error))
-        return false;
+    // What is open or laid for some of them alone changes what lies around it: then each has a field of its own.
+    const bool parts = ByHand(additions, cells.low, cells.high, bodiesOf(layer)).parts();
     const int step = stepOf(m_settings, layer, cells.height);
     for (int body = 0; body < kNavmeshBodies; ++body)
     {
         if (layerOf(body) != layer)
             continue;
         out[body].clear();
+        if (!field || parts)
+        {
+            const unsigned char bodies = parts ? static_cast<unsigned char>(1 << body) : bodiesOf(layer);
+            sills.clear();
+            field.reset(rcAllocHeightfield());
+            cover(bodies);
+            if (!field || !fill(layer, bodies, additions, cells, *field, sills, error))
+                return false;
+        }
         Context context;
         Open open(rcAllocCompactHeightfield());
         if (!open || !rcBuildCompactHeightfield(&context, cellsIn(heightOf(body), cells.height), step, *field, *open))

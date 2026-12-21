@@ -27,6 +27,12 @@ void writeNavmesh(unsigned long long key, const std::vector<NavmeshPiece>& piece
 // False when the file is not for this key, or is not whole.
 bool readNavmesh(unsigned long long key, const std::vector<unsigned char>& file, std::vector<NavmeshPiece>& pieces);
 
+// Whether Detour can take that square of the grid and walk over it without ever looking beyond its bytes: not whether it makes
+// sense as a floor. Levels come from anywhere, and with them whatever bytes somebody has made. Both files are read through this.
+bool isSound(const NavmeshTile& tile, const NavmeshGrid& grid, int x, int z);
+// And whether joining all its squares, sound as they are, takes no more than a few seconds.
+bool isSoonTogether(const NavmeshPiece& piece);
+
 } // namespace ai
 } // namespace hfe
 } // namespace dice

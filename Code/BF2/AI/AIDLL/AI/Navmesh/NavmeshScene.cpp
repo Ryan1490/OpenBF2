@@ -93,18 +93,6 @@ bool NavmeshAdditions::crosses(float lowX, float lowZ, float highX, float highZ)
     return false;
 }
 
-bool NavmeshAdditions::isShut(float x, float y, float z) const
-{
-    for (std::size_t i = 0; i < closures.size(); ++i)
-    {
-        const NavmeshClosure& one = closures[i];
-        const float dx = x - one.at.x, dz = z - one.at.z;
-        if (dx * dx + dz * dz <= one.radius * one.radius && std::fabs(y - one.at.y) < one.radius + 3.0f)
-            return true;
-    }
-    return false;
-}
-
 NavmeshBox boxOf(const NavmeshShape& shape, const NavmeshSolid& solid)
 {
     NavmeshBox box = {{1e9f, 1e9f, 1e9f}, {-1e9f, -1e9f, -1e9f}};
