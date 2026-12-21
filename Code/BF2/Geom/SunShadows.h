@@ -26,7 +26,7 @@ enum Map { NearMap, FarMap, LevelMap, MapCount };
 // are used.
 struct Settings
 {
-    bool  enabled;              // draw and read the maps
+    bool  enabled;              // 1: of the whole level; 0: of moving objects alone, as the shipped pass draws them
     int   size;                 // side of each map, in texels
     float nearRange;            // metres in front of the camera
     float farRange;             // 0: half the distance at which the fog of the level closes, at least 300
@@ -47,9 +47,16 @@ bool supported();
 // before the maps of a frame are drawn depends on it.
 bool active();
 
-// Places the maps for this frame. False when they are switched off or cannot be drawn.
-// `camera` is the camera's world matrix, `sun` the direction the light travels.
-bool begin(const Mat4& camera, const Vec3& sun);
+// True while the maps hold the level too. Otherwise the near one alone is drawn, with the moving objects, and
+// everything the lightmaps and the hemisphere maps know of the level's shadows still counts.
+bool holdLevel();
+
+// Places the maps for this frame. False when they cannot be drawn. `camera` is the camera's world matrix, `sun` the
+// direction the light travels, `shippedRange` how far the shipped pass reaches in this level.
+bool begin(const Mat4& camera, const Vec3& sun, float shippedRange);
+
+// Makes what the first frame of a level needs, behind the loading screen.
+void prepareLevel();
 
 // Whether `map` is drawn this frame.
 bool due(Map map);
@@ -69,8 +76,9 @@ bool casts(Map map, const Vec3& centre, float radius);
 void fillRecord(LightShadowRecord& record);
 dx9rend::EngineTexture* nearTexture();
 
-// The same for the water, which is seen from further away: the far map and the matrix it is read with.
-dx9rend::EngineTexture* farTexture();
+// The same for the water, which is seen from further away: the far map while there is one.
+Map waterMap();
+dx9rend::EngineTexture* waterTexture();
 Mat4 receiver(Map map);
 
 // Hands the maps to the device for the rest of the frame.

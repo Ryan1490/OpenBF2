@@ -175,6 +175,8 @@ std::string& RD9_THUNK smr_setName(void* self RD9_THUNK_EDX, const std::string& 
 // PE 0x10121A50
 void RD9_THUNK smr_handleEvent(void* self RD9_THUNK_EDX, int category, unsigned int id, void*, void*)
 {
+    if (category == 5 && id == 7)                                      // ECCore / CEResourcesLoaded
+        sunshadows::prepareLevel();                                    // [CHOSEN, not recovered] docs/sun-shadows.md
     if (category != 5 || id != 13)                                     // ECCore / CEUnloadLevel
         return;
 

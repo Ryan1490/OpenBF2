@@ -8,7 +8,8 @@
 #define OPENBF2_SUNSHADOWS_FXH
 
 // [0..2] world position to the sun's own axes, in metres: across, up, along
-// [3]    metres along the sun to depth: scale, offset; the side of a texel; 1 while the maps are drawn
+// [3]    metres along the sun to depth: scale, offset; the side of a texel; 1 while the maps are drawn, 2 while
+//        there is the near one alone and moving objects alone are in it, as in the retail game
 // [4..6] metres across the sun to the coordinates of the near, the far and the level map: scale, offset
 // [7]    how a lightmap holds the sun back: scale, offset
 float4 SunData[8];
@@ -78,6 +79,8 @@ float SunFilterNear(sampler map, float2 uv, float depth)
 	      + weight.x * weight.w * SunTap(map, place.xw, depth) + weight.z * weight.w * SunTap(map, place.zw, depth)) / 16.0;
 }
 
+#define SUN_LEVEL_DRAWN (SunData[3].w < 1.5)
+
 float SunCurved(float lit)
 {
 	return pow(saturate(lit), 1.0 / SUN_CURVE);
@@ -107,6 +110,17 @@ float SunMapped(float3 sun, out float known)
 		lit = lerp(lit, SunFilterNear(SunNearMap, nearUv, depth), nearPart);
 	known = max(nearPart, farPart);
 	return lit;
+}
+
+// What the shadows of moving objects leave of the sun while they are the only ones in the maps.
+float SunBesideMovers(float3 sun)
+{
+	float2 uv = sun.xy * SunData[4].xy + SunData[4].zw;
+	float part = saturate((SUN_NEAR_EDGE - SunReach(uv)) / SUN_BLEND);
+	float lit = 1.0;
+	if (part > 0.0)
+		lit = lerp(1.0, SunFilterNear(SunNearMap, uv, saturate(sun.z * SunData[3].x + SunData[3].y)), part);
+	return SunCurved(lit);
 }
 
 #define LIGHTMAP_GATE 1.6       // how fast a lightmap mixed with the maps gives way at the edge of its shadows
@@ -152,9 +166,14 @@ float SunVisibility(float3 sun, float baked, float held)
 	float result = baked;
 	if (SunData[3].w > 0.0)
 	{
-		float known;
-		float lit = SunCurved(SunMapped(sun, known)) * held;
-		result = lerp(baked, lit, known);
+		if (SUN_LEVEL_DRAWN)
+		{
+			float known;
+			float lit = SunCurved(SunMapped(sun, known)) * held;
+			result = lerp(baked, lit, known);
+		}
+		else
+			result = baked * SunBesideMovers(sun);
 	}
 	return result;
 }
@@ -166,9 +185,14 @@ float SunOnGround(float3 sun, float baked, float cosine)
 	float result = baked;
 	if (SunData[3].w > 0.0)
 	{
-		float known;
-		float lit = SunCurved(SunMapped(sun, known)) * SunHeldFar(baked / max(cosine, 0.05));
-		result = lerp(baked, lit * cosine, known);
+		if (SUN_LEVEL_DRAWN)
+		{
+			float known;
+			float lit = SunCurved(SunMapped(sun, known)) * SunHeldFar(baked / max(cosine, 0.05));
+			result = lerp(baked, lit * cosine, known);
+		}
+		else
+			result = baked * SunBesideMovers(sun);
 	}
 	return result;
 }
@@ -179,17 +203,23 @@ float SunVisibility(float3 sun)
 	float result = 1.0;
 	if (SunData[3].w > 0.0)
 	{
-		float known;
-		result = SunMapped(sun, known);
-			if (known < 1.0)
+		if (SUN_LEVEL_DRAWN)
 		{
-			float2 uv = sun.xy * SunData[6].xy + SunData[6].zw;
-			float depth = saturate(sun.z * SunData[3].x + SunData[3].y);
-			float level = SunReach(uv) < 1.0 ? SunFilter(SunLevelMap, uv, depth) : 1.0;
-			result = lerp(level, result, known);
+			float known;
+			result = SunMapped(sun, known);
+			if (known < 1.0)
+			{
+				float2 uv = sun.xy * SunData[6].xy + SunData[6].zw;
+				float depth = saturate(sun.z * SunData[3].x + SunData[3].y);
+				float level = SunReach(uv) < 1.0 ? SunFilter(SunLevelMap, uv, depth) : 1.0;
+				result = lerp(level, result, known);
+			}
+			result = SunCurved(result);
 		}
+		else
+			result = SunBesideMovers(sun);
 	}
-	return SunCurved(result);
+	return result;
 }
 
 #endif

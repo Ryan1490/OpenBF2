@@ -12,7 +12,7 @@ lightmaps. OpenBF2 draws the sun's shadows of the whole level in three depth map
 
 | Console property | Default | Effect |
 |---|---|---|
-| `openbf2.sunShadows.enabled` | 1 | 0: the lightmaps alone; moving objects cast none |
+| `openbf2.sunShadows.enabled` | 1 | 0: the shadows of the retail game, moving objects alone up to the level's own range (40 m), in the near map; everything else from the lightmaps |
 | `openbf2.sunShadows.size` | 4096 | Side of each map: 1024, 2048, 4096 or 8192 texels (12, 48, 192 or 768 MB for the three) |
 | `openbf2.sunShadows.nearRange` | 80 | Metres, 20 to 200 |
 | `openbf2.sunShadows.farRange` | 0 | Metres, up to 1000. 0: half the distance at which the fog of the level closes, in steps of 50, at least 300 |
@@ -30,8 +30,8 @@ does not use them.
 
 ## How it works
 
-- At the first frame of a level its static meshes and plants go into one vertex buffer, sorted by
-  texture and place, so a map takes few draws. That copies a mesh to every place it stands at, which a
+- Behind the loading screen (`prepareLevel`, at `CEResourcesLoaded`) the maps are made, and the static meshes and
+  plants of the level go into one vertex buffer, sorted by texture and place, so a map takes few draws. That copies a mesh to every place it stands at, which a
   level of 47,801 plants cannot afford: the meshes that take the least are copied, up to 48 MB, and the
   others are kept once and drawn by instances (`SetStreamSourceFreq`), from the list of their places. Most
   levels of the game fit in the 48 MB and have no instances.
@@ -43,6 +43,9 @@ does not use them.
 - The maps are as deep along the light as the ground, what stands on it, 1000 metres of sky above and
   1000 metres around it require. What stands outside the ground neither counts for that nor for what the map
   of the level covers: one object 16 kilometres away would leave nothing of it for the rest.
+- A card without room for three maps of the wanted size gets them half as large, down to 1024, until the next level.
+- With `enabled 0` the shaders multiply the lightmap by the near map (`SunData[3].w` is 2), and the hemisphere maps
+  darken vehicles and soldiers in the shade of buildings again.
 - The shadows of the hills come from the lightmaps. A hill can cast one into the maps as well, from a
   coarse copy that lies slightly under the ground so that no ground shades itself, but in some levels
   the ground or the sun was changed after the lightmaps were made, and the edge of such a shadow would

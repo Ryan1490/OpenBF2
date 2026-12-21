@@ -26,12 +26,13 @@ void setSoldierRange(float value)  { sunshadows::settings().soldierRange = value
 void setFarInterval(int value)     { sunshadows::settings().farInterval = value; }
 void setLightmapGate(float value)  { sunshadows::settings().lightmapGate = value; }
 void setGroundCasts(bool value)    { sunshadows::settings().groundCasts = value; }
+void ignoreSupported(bool)         {}
 
 } // anonymous namespace
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 
-// 1: the sun's shadows come from the maps; 0: from the lightmaps alone.
+// 1: the whole level casts shadows; 0: moving objects alone, as in the retail game, and the lightmaps.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.enabled", bool, true, sunshadows::settings().enabled, setEnabled,
                               kSunShadowsConsoleTag)
 // Side of each map in texels: 1024, 2048, 4096 or 8192.
@@ -55,6 +56,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.lightmapGate", float, true, sunshadows
 // 1: the hills cast into the maps too, from the next level on.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.groundCasts", bool, true, sunshadows::settings().groundCasts,
                               setGroundCasts, kSunShadowsConsoleTag)
+
+// Whether the shaders in use read the maps and the card can draw them; without that nothing here has an effect.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.supported", bool, true, sunshadows::supported(), ignoreSupported,
+                              kSunShadowsConsoleTag)
 
 bool registerSunShadowsConsoleObjects()
 {
