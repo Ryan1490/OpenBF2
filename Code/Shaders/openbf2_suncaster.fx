@@ -1,7 +1,8 @@
 // OpenBF2 engine shaders: draws the level into the sun's depth maps. docs/sun-shadows.md
 
-float4x4 SunCasterMatrix;
-texture SunCasterTexture;
+// The engine finds the parameters of an effect that has no permutation file by their semantics.
+float4x4 SunCasterMatrix : SunCasterMatrix;
+texture SunCasterTexture : SunCasterTexture;
 
 sampler CutoutMap = sampler_state
 {

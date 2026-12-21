@@ -18,7 +18,8 @@ lightmaps. OpenBF2 draws the sun's shadows of the whole level in three depth map
 | `openbf2.sunShadows.farRange` | 300 | Metres, up to 1000 |
 | `openbf2.sunShadows.soldierRange` | 100 | How far soldiers cast one; at most 40 on somebody else's server |
 | `openbf2.sunShadows.farInterval` | 3 | 1 to 10 |
-| `openbf2.sunShadows.lightmapGate` | 4 | A lightmap darker than 1 / gate keeps its shadow; 0 ignores the sun in lightmaps |
+| `openbf2.sunShadows.lightmapGate` | 8 | Where eight texels around a point of a lightmap are darker than 1 / gate, the inside of a house for example, it stays dark; 0 ignores the sun in lightmaps |
+| `openbf2.sunShadows.groundCasts` | 0 | 1: the hills cast a shadow too, read when a level starts |
 
 ## Conditions
 
@@ -29,15 +30,19 @@ does not use them.
 
 ## How it works
 
-- At the first frame of a level its static meshes, plants and a coarse copy of the ground go into one
-  vertex buffer, sorted by texture and place, so a map takes few draws. The copy lies slightly under
-  the ground: hills shade what is behind them and no ground shades itself.
+- At the first frame of a level its static meshes and plants go into one vertex buffer, sorted by
+  texture and place, so a map takes few draws.
+- The shadows of the hills come from the lightmaps. A hill can cast one into the maps as well, from a
+  coarse copy that lies slightly under the ground so that no ground shades itself, but in some levels
+  the ground or the sun was changed after the lightmaps were made, and the edge of such a shadow would
+  then move as the camera comes near.
 - Destroyable objects are in the buffers with all their geometries; the one shown is drawn.
 - A map's centre moves by whole texels, so the edges of shadows stand still while the camera moves.
 - Every effect with a `SunData` parameter gets the placement of the maps once per frame
   (`sunshadows::applyTo`). The maps are on samplers 13 to 15.
 - A surface with a lightmap takes the sun from the maps and falls back to the lightmap beyond them.
-  Sky and lamps still come from the lightmap.
+  Sky and lamps still come from the lightmap. The lightmap of the ground holds the sun already
+  lessened by the slope, so the ground goes through `SunOnGround`.
 - Shaders written for the shipped map read the near one in its place.
 
 ## In a mod's own shader
@@ -46,5 +51,7 @@ does not use them.
 #include "shaders/openbf2_sunshadows.fxh"
 // vertex shader: output.sun = SunSpace(worldPosition);
 // pixel shader:  float sun = SunVisibility(input.sun);            anything
-//                float sun = SunVisibility(input.sun, lightmap.g); a surface with a lightmap
+//                a surface with a lightmap, whose third argument is the lightmap around the point:
+//                float around = tex2Dlod(LightmapSampler, float4(uv, 0.0, SUN_AROUND_LEVEL)).g;
+//                float sun = SunVisibility(input.sun, lightmap.g, around);
 ```

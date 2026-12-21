@@ -2,7 +2,8 @@
 //
 // The surfaces drawn here share a depth buffer and a fog with those the mod's own shaders draw, so they
 // follow the mod's rules. The engine reads two of them from the mod's shaders and defines:
-//   OPENBF2_LOG_DEPTH  the mod writes a logarithmic depth
+//   OPENBF2_LOG_DEPTH  the mod writes a logarithmic depth; its fog then goes by the distance to the eye, and
+//                      its surfaces are lit as LIGHT_CURVE says
 //   OPENBF2_THERMAL    a fog without red means a thermal sight
 // Both come from Project Reality and the mods derived from it. Effects made from a permutation file get them,
 // and the filters the player chose, by including shaders/RaDefines.fx first; the others get them as macros.
@@ -51,6 +52,17 @@ bool ThermalSight()
 	#endif
 }
 
+// The way through the air to the eye: the game goes by the depth, `clipW` less the one added for the
+// logarithmic depth.
+float AirDepth(float3 toEye, float clipW)
+{
+	#if OPENBF2_LOG_DEPTH
+		return length(toEye);
+	#else
+		return clipW - 1.0;
+	#endif
+}
+
 // How much of a surface is seen through the air at this distance.
 float AirClarity(float distance)
 {
@@ -72,8 +84,13 @@ float3 ThroughAir(float3 color, float distance)
 
 // Battlefield 2 adds its lights as they are displayed, not as they are emitted. A surface turned halfway
 // from the sun then gets a fifth of the light it should. This bends the angle's share alone, so that lit
-// and shaded surfaces keep the brightness the level was made for. 1.0 is the plain cosine.
-#define LIGHT_CURVE 2.2
+// and shaded surfaces keep the brightness the level was made for. 1.0 is the plain cosine, which the
+// levels of the game itself are made for.
+#if OPENBF2_LOG_DEPTH
+	#define LIGHT_CURVE 2.2
+#else
+	#define LIGHT_CURVE 1.0
+#endif
 
 float FacingLight(float cosine)
 {

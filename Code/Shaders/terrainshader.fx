@@ -177,7 +177,8 @@ PixelOut LightPassPixel(LightVertex input)
 	PixelOut output = (PixelOut)0;
 	float3 baked = tex2D(ColorSampler, input.uv.xy).rgb;    // g: sun, b: sky
 	float cosine = saturate(-dot(normalize(input.normal), SunData[2].xyz));
-	output.color = saturate(float4(GIColor.rgb * baked.b, SunOnGround(input.sun, baked.g, cosine)));
+	float around = tex2Dlod(ColorSampler, float4(input.uv.xy, 0.0, SUN_AROUND_LEVEL)).g;
+	output.color = saturate(float4(GIColor.rgb * baked.b, SunOnGround(input.sun, baked.g, around, cosine)));
 	WRITE_DEPTH(output, input.uv.z);
 	return output;
 }
@@ -285,7 +286,7 @@ PixelOut FarPassPixel(FarVertex input)
 	float grain = FarGrain(Facing(normalize(input.normal)), input.top, input.sides, amount.rb);
 	float3 color = GroundColor(input.uv.xy) * GroundLight(input.light) * (grain * 2.0);
 	color = lerp(color, TerrainWaterColor.rgb, UnderWater(input.position.y));
-	output.color = float4(ThroughAir(color, distance(input.position.xyz, CameraPos.xyz)), 1.0);
+	output.color = float4(ThroughAir(color, AirDepth(input.position.xyz - CameraPos.xyz, input.position.w)), 1.0);
 	WRITE_DEPTH(output, input.position.w);
 	return output;
 }
@@ -346,7 +347,7 @@ PixelOut NearPass(NearVertex input, uniform bool steep, uniform bool mirror)
 		float3 ray = reflect(normalize(fromEye), float3(0.0, 1.0, 0.0));
 		color = lerp(color, texCUBE(MirrorSampler, ray).rgb, top.a * (1.0 - faded));
 	}
-	output.color = float4(ThroughAir(color, length(fromEye)) * share, share);
+	output.color = float4(ThroughAir(color, AirDepth(fromEye, input.position.w)) * share, share);
 	WRITE_DEPTH(output, input.position.w);
 	return output;
 }
@@ -375,7 +376,7 @@ WaterVertex WaterPassVertex(VertexIn input)
 PixelOut WaterPassPixel(WaterVertex input)
 {
 	PixelOut output = (PixelOut)0;
-	output.color = float4(ThroughAir(TerrainWaterColor.rgb, distance(input.position.xyz, CameraPos.xyz)),
+	output.color = float4(ThroughAir(TerrainWaterColor.rgb, AirDepth(input.position.xyz - CameraPos.xyz, input.position.w)),
 	                      UnderWater(input.position.y));
 	WRITE_DEPTH(output, input.position.w);
 	return output;
@@ -428,7 +429,7 @@ PixelOut AroundPassPixel(AroundVertex input)
 		if (GIColor.r < 0.01)
 			color.rb = 0.0;                     // night vision
 	#endif
-	output.color = float4(ThroughAir(color, distance(input.position.xyz, CameraPos.xyz)), 1.0);
+	output.color = float4(ThroughAir(color, AirDepth(input.position.xyz - CameraPos.xyz, input.position.w)), 1.0);
 	WRITE_DEPTH(output, input.position.w);
 	return output;
 }

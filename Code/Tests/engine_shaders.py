@@ -5,6 +5,7 @@ import concurrent.futures
 import ctypes as C
 import itertools
 import os
+import re
 import sys
 
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Shaders')
@@ -131,6 +132,30 @@ SETS = {'rashaderstm.fx': static_meshes, 'rashaderbm.fx': bundled_meshes, 'rasha
                                      {'HIGHTERRAIN': 0, 'MIDTERRAIN': 0}]}
 
 
+# The parameters the game's permutation files list. The engine fills no other: a shader that needs one more
+# gives it a value of its own, which a mod that lists it can replace.
+LISTED = {
+    'rashaderstm.fx': 'FogColor FogRange ShadowMap SinglePointColor StaticGloss StaticSkyColor StaticSpecularColor AlphaTest '
+                      'LightMap LightMapOffset Lights ObjectSpaceCamPos ShadowProjMat ShadowTrapMat Transparency '
+                      'WorldViewProjection CrackMap CrackNormalMap DetailMap DiffuseMap DirtMap NormalMap NormalUnpack '
+                      'ParallaxScaleBias PosUnpack TexUnpack',
+    'rashaderbm.fx': 'FogColor FogRange HemiMap HemiMapConstants ShadowMap ShadowOccluderMap SpecularPower ViewProjection '
+                     'WorldSpaceCamPos AlphaBlendEnable AlphaTest AlphaTestRef DepthWrite GeomBones HeightOverTerrain '
+                     'HemiMapSkyColor Lights ShadowOccProjMat ShadowProjMat ShadowTrapMat Transparency UserData CubeMap '
+                     'DiffuseMap GIMap InvHemiHeightScale NormalMap NormalUnpack PosUnpack StaticGloss TexUnpack',
+    'rashadersm.fx': 'FogColor FogRange HemiMap HemiMapConstants ShadowMap ShadowOccluderMap SpecularPower AlphaBlendEnable '
+                     'AlphaTest AlphaTestRef DepthWrite HeightOverTerrain HemiMapSkyColor Lights MatBones ObjectSpaceCamPos '
+                     'ShadowOccProjMat ShadowProjMat ShadowTrapMat Transparency World WorldViewProjection CubeMap DiffuseMap '
+                     'NormalMap Reflectivity StaticGloss'}
+
+
+def unlisted(name):
+    source = open(os.path.join(FOLDER, name), encoding='utf-8').read()
+    declared = re.findall(r'^(?:float|bool|int|Light|texture)[0-9x]*\s+(\w+)(?:\[\d+\])?\s*;', source, re.M)
+    declared += re.findall(r'^SURFACE_MAP\(\w+,\s*(\w+)', source, re.M)
+    return [item for item in declared if name in LISTED and item not in LISTED[name].split()]
+
+
 def check(job):
     name, flags, reality = job
     source = open(os.path.join(FOLDER, name), encoding='utf-8').read()
@@ -157,5 +182,8 @@ if __name__ == '__main__':
                 print(name, sorted(k for k in flags if k.startswith('_')), 'reality', reality)
                 print('   ' + '\n   '.join(message.strip().split('\n')[:12]))
     for name in names:
+        for item in unlisted(name):
+            failed[name] += 1
+            print(name, 'the engine never fills', item)
         print('%s: %d combinations, %d failed' % (name, sum(job[0] == name for job in jobs), failed[name]))
     sys.exit(1 if any(failed.values()) else 0)

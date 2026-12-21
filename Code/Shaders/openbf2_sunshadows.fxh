@@ -94,15 +94,18 @@ float SunMapped(float3 sun, out float known)
 	return lit;
 }
 
-// For a surface with a lightmap: `baked` is the sun it holds. Beyond the maps the lightmap decides, and where
-// it is dark through and through, inside a house say, it holds the sun back at any distance.
-float SunVisibility(float3 sun, float baked)
+#define SUN_AROUND_LEVEL 3.0    // the lightmap's level that tells whether a whole area is dark: eight texels
+
+// For a surface with a lightmap: `baked` is the sun it holds, `around` the same at SUN_AROUND_LEVEL. Beyond the
+// maps the lightmap decides, and where a whole area of it is dark, inside a house say, it holds the sun back at
+// any distance. The edges it draws are too coarse to be mixed with those of the maps.
+float SunVisibility(float3 sun, float baked, float around)
 {
 	float result = baked;
 	if (SunData[3].w > 0.0)
 	{
 		float known;
-		float lit = SunCurved(SunMapped(sun, known)) * saturate(baked * SunData[7].x + SunData[7].y);
+		float lit = SunCurved(SunMapped(sun, known)) * saturate(around * SunData[7].x + SunData[7].y);
 		result = lerp(baked, lit, known);
 	}
 	return result;
@@ -110,13 +113,13 @@ float SunVisibility(float3 sun, float baked)
 
 // For the ground, whose lightmap holds the sun's share already lessened by its angle: `cosine` is the cosine
 // of that angle, and the answer is lessened by it too.
-float SunOnGround(float3 sun, float baked, float cosine)
+float SunOnGround(float3 sun, float baked, float around, float cosine)
 {
 	float result = baked;
 	if (SunData[3].w > 0.0)
 	{
 		float known;
-		float reached = baked / max(cosine, 0.05);
+		float reached = around / max(cosine, 0.05);
 		float lit = SunCurved(SunMapped(sun, known)) * saturate(reached * SunData[7].x + SunData[7].y);
 		result = lerp(baked, lit * cosine, known);
 	}
