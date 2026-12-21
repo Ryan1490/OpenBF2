@@ -82,6 +82,7 @@ const bool         kInstances       = false;    // the Metal device refuses stre
 #endif
 const size_t       kCoarsest        = 0x7FFFFFFF;
 const float        kLeafSpread      = 0.2f;     // metres of a crown's outline: narrower, the teeth of its leaves show
+const unsigned int kOutlineSide     = 256;      // texels of the largest level outlineOf makes; kLeafSpread takes several
 const float        kLeafSlope       = 4.0f;     // metres along the light per metre across: beyond, a leaf is seen from its edge
 const float        kShippedBias     = 0.003f;   // depth every shipped shader takes off before it compares (RaCommon.fx)
 const float        kShippedMargin   = 0.5f;     // metres left of it here, where it would be eighteen
@@ -865,6 +866,76 @@ void addTerrain(std::vector<Pending>& pending)
     }
 }
 
+// A plant's texture with nothing but its alpha, whose smaller levels hold the share of it that is solid. Those the
+// texture came with may not: some mods' are all or nothing at every size, and a crown drawn by them has teeth.
+// Null when it cannot be made; the caller owns it.
+dx9rend::EngineTexture* outlineOf(dx9rend::EngineTexture* texture)
+{
+    IDirect3DDevice9* const d3d = device();
+    IDirect3DSurface9* const source = dx9rend::textureGetLevelSurface(texture, 0, 0x7FFFFFFFu);
+    IDirect3DSurface9* plain = 0;
+    D3DSURFACE_DESC size;
+    D3DLOCKED_RECT locked;
+    dx9rend::EngineTexture* result = 0;
+    if (source && SUCCEEDED(source->GetDesc(&size))
+        && SUCCEEDED(d3d->CreateOffscreenPlainSurface(size.Width, size.Height, D3DFMT_A8R8G8B8, D3DPOOL_SCRATCH, &plain, 0))
+        && SUCCEEDED(D3DXLoadSurfaceFromSurface(plain, 0, 0, source, 0, 0, D3DX_FILTER_NONE, 0))
+        && SUCCEEDED(plain->LockRect(&locked, 0, D3DLOCK_READONLY)))
+    {
+        unsigned int width = size.Width, height = size.Height;
+        std::vector<float> alpha(static_cast<size_t>(width) * height);
+        for (unsigned int y = 0; y < height; ++y)
+        {
+            const unsigned char* const row = static_cast<const unsigned char*>(locked.pBits) + static_cast<ptrdiff_t>(locked.Pitch) * y;
+            for (unsigned int x = 0; x < width; ++x)
+                alpha[static_cast<size_t>(y) * width + x] = row[4 * x + 3];
+        }
+        plain->UnlockRect();
+        unsigned int shrink = 1;
+        while (std::max(width, height) / shrink > kOutlineSide)
+            shrink *= 2;
+        const int managed = dx9rend::textureManagerSwapManaged(1);
+        result = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(
+            std::max(1u, width / shrink), std::max(1u, height / shrink), D3DFMT_A8, 0, 0, 0));
+        dx9rend::textureManagerSwapManaged(managed);
+        IDirect3DTexture9* const levels = result ? static_cast<IDirect3DTexture9*>(result->baseTexture) : 0;
+        for (DWORD level = 0; levels && level < levels->GetLevelCount(); ++level)
+        {
+            if (FAILED(levels->GetLevelDesc(level, &size)) || FAILED(levels->LockRect(level, &locked, 0, 0)))
+            {
+                dx9rend::textureReleaseRef(result);
+                result = 0;
+                break;
+            }
+            std::vector<float> smaller(static_cast<size_t>(size.Width) * size.Height);
+            for (unsigned int y = 0; y < size.Height; ++y)
+            {
+                const unsigned int top = y * height / size.Height, bottom = std::max(top + 1, (y + 1) * height / size.Height);
+                for (unsigned int x = 0; x < size.Width; ++x)
+                {
+                    const unsigned int left = x * width / size.Width, right = std::max(left + 1, (x + 1) * width / size.Width);
+                    float sum = 0.0f;
+                    for (unsigned int v = top; v < bottom; ++v)
+                        for (unsigned int u = left; u < right; ++u)
+                            sum += alpha[static_cast<size_t>(v) * width + u];
+                    const float mean = sum / static_cast<float>((bottom - top) * (right - left));
+                    smaller[static_cast<size_t>(y) * size.Width + x] = mean;
+                    (static_cast<unsigned char*>(locked.pBits) + static_cast<ptrdiff_t>(locked.Pitch) * y)[x] =
+                        static_cast<unsigned char>(mean + 0.5f);
+                }
+            }
+            levels->UnlockRect(level);
+            alpha.swap(smaller);
+            width = size.Width;
+            height = size.Height;
+        }
+    }
+    releaseCom(plain);
+    if (source)
+        source->Release();
+    return result;
+}
+
 // What never changes comes first, in the longest runs; what is drawn by instances comes last.
 bool chunkOrder(const Pending* a, const Pending* b)
 {
@@ -1136,6 +1207,7 @@ void buildLevel()
     unsigned int* const indexOut = static_cast<unsigned int*>(indices);
     unsigned int firstVertex = 0, firstIndex = 0, textureCount = 0;
     const dx9rend::EngineTexture* last = 0;
+    std::map<dx9rend::EngineTexture*, dx9rend::EngineTexture*> outlines;    // of the plants' textures
     for (size_t i = 0; i < order.size(); ++i)
     {
         const Pending& from = *order[i];
@@ -1145,6 +1217,13 @@ void buildLevel()
         Chunk chunk;
         std::memset(&chunk, 0, sizeof(chunk));
         chunk.texture = from.texture;
+        if (from.leaves && from.texture)
+        {
+            if (!outlines.count(from.texture))
+                outlines[from.texture] = outlineOf(from.texture);
+            if (outlines[from.texture])
+                chunk.texture = outlines[from.texture];
+        }
         chunk.firstIndex = firstIndex;
         chunk.indexCount = static_cast<unsigned int>(from.indices.size());
         chunk.watched = from.watched;
@@ -1173,6 +1252,9 @@ void buildLevel()
     }
     g_level.vertexBuffer->Unlock();
     g_level.indexBuffer->Unlock();
+    for (std::map<dx9rend::EngineTexture*, dx9rend::EngineTexture*>::iterator it = outlines.begin(); it != outlines.end(); ++it)
+        if (it->second)
+            dx9rend::textureReleaseRef(it->second);     // the chunks hold it now
     g_level.vertexCount = firstVertex;
     measureGround(g_level.extent);
     placeLevelInLight();

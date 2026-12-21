@@ -88,9 +88,10 @@ float4 CutoutPixel(Cutout input) : COLOR0
 	float slope = max(abs(ddx(input.uv.z)), abs(ddy(input.uv.z)));
 	clip(SunCasterCut.z - slope);
 
-	// The share of solid texels around: a crown gets an outline instead of the teeth of its leaves. The smaller
-	// levels of the texture hold it, at the price of one read; a forest covers the map many times over.
-	float around = max(SunCasterCut.y, 1.0);
+	// The share of solid texels around: a crown gets an outline instead of the teeth of its leaves. The engine makes
+	// a copy of a plant's texture whose smaller levels hold it (outlineOf), so that one read answers: a forest covers
+	// the map many times over. The read mixes texels, which widens what it sees; 0.6 takes that off.
+	float around = max(SunCasterCut.y * 0.6, 1.0);
 	float solid = tex2Dgrad(CutoutMap, input.uv.xy, ddx(input.uv.xy) * around, ddy(input.uv.xy) * around).a;
 
 	// Four texels in a square ask for four different shares. The filter that reads the map is a whole number of
