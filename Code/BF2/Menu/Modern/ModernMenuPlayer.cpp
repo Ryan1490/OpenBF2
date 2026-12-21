@@ -469,6 +469,42 @@ void endCapture()
     settings()->setMappingInput(false);
 }
 
+// Takes the first input that the devices report. `any`: one is held, perhaps still the click that asked.
+bool answered(bool& any)
+{
+    State& s = state();
+    const Action& action = kActions[s.waits];
+    std::map<io::InputDeviceFlags, io::IInputDevice*>& all = *static_cast<std::map<io::InputDeviceFlags, io::IInputDevice*>*>(
+        static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getAllDevices());
+    for (std::map<io::InputDeviceFlags, io::IInputDevice*>::iterator it = all.begin(); it != all.end(); ++it)
+    {
+        io::InputDeviceAxes axis = io::IDAxis_None;
+        io::InputDeviceButtons button = static_cast<io::InputDeviceButtons>(0);
+        io::InputDeviceKeys key = static_cast<io::InputDeviceKeys>(0);
+        bool inverted = false;
+        if (!it->second->getNextInput(axis, button, key, inverted))
+            continue;
+        const bool moves = key == 0 && button == 0;
+        // A mouse that is nudged is not an answer, but an aircraft can be flown with it.
+        if (moves && (!isAxis(action)
+                      || (it->first == io::IDFMouse && action.input != io::PIPitch && action.input != io::PIRoll)))
+            continue;
+        any = true;
+        if (!s.released)
+            continue;
+        const bool second = s.second;
+        endCapture();
+        if (key == io::IDKey_Escape)        // nothing changes
+            return true;
+        if (key == io::IDKey_Delete)
+            empty(action, second);
+        else
+            assign(action, second, it->first, axis, button, key, inverted);
+        return true;
+    }
+    return false;
+}
+
 } // anonymous namespace
 
 void begin()
@@ -676,40 +712,15 @@ void frame()
         return;
     if (GetTickCount64() > s.until)
         return endCapture();
-    const Action& action = kActions[s.waits];
+    // A mouse button counts as pressed until the next update only, and the game's own loop may have made that one.
+    bool any = false;
+    if (answered(any))
+        return;
     io::IInputDeviceManager* const devices = static_cast<io::IInputDeviceManager*>(io::inputDeviceManager);
     devices->update(0.1f);                  // as mapNextInput, once per frame of the game
     devices->update(-1.0f);
-    std::map<io::InputDeviceFlags, io::IInputDevice*>& all =
-        *static_cast<std::map<io::InputDeviceFlags, io::IInputDevice*>*>(devices->getAllDevices());
-    bool any = false;
-    for (std::map<io::InputDeviceFlags, io::IInputDevice*>::iterator it = all.begin(); it != all.end(); ++it)
-    {
-        io::InputDeviceAxes axis = io::IDAxis_None;
-        io::InputDeviceButtons button = static_cast<io::InputDeviceButtons>(0);
-        io::InputDeviceKeys key = static_cast<io::InputDeviceKeys>(0);
-        bool inverted = false;
-        if (!it->second->getNextInput(axis, button, key, inverted))
-            continue;
-        const bool moves = key == 0 && button == 0;
-        // A mouse that is nudged is not an answer, but an aircraft can be flown with it.
-        if (moves && (!isAxis(action)
-                      || (it->first == io::IDFMouse && action.input != io::PIPitch && action.input != io::PIRoll)))
-            continue;
-        any = true;
-        if (!s.released)
-            continue;
-        const bool second = s.second;
-        endCapture();
-        if (key == io::IDKey_Escape)        // nothing changes
-            return;
-        if (key == io::IDKey_Delete)
-            empty(action, second);
-        else
-            assign(action, second, it->first, axis, button, key, inverted);
-        return;
-    }
-    s.released = s.released || !any;
+    if (!answered(any))
+        s.released = s.released || !any;
 }
 
 std::string notice(std::string& about)
