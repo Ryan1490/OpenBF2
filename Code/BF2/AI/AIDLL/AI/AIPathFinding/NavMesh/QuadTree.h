@@ -170,6 +170,9 @@ private:
     void getPolygonsCoveringBoundary(const Vec3&, const Vec3&, const Mat4&,
                                      std::vector<unsigned int>&) const;
     void closeDestroyedWalkableMapParts(ClusterGraph*);
+    // [CHOSEN, not recovered] docs/reconstruction-choices.md. The polygons that the two searches above can keep, in ascending
+    // order: those whose box meets the part's box, both in the world.
+    void getPolygonsNearBoundary(const Vec3&, const Vec3&, const Mat4&, std::vector<unsigned int>&) const;
 
     // Left-hand offsets are the ELF's (sizeof 196; `operator new(0xC4)` in loadQuadTrees).
     // [UNRESOLVED] roles of the scratch vectors except m_vector18, which accumulates leaf
@@ -208,6 +211,8 @@ private:
     /* +0xAC */ double         m_doubleAC;            // GTS-computed maximum X/Z extent; ctor skips it
     /* +0xB4 */ std::vector<DestroyableMapPart*> m_destroyableMapParts;
     mutable std::vector<unsigned int> m_walkAreas;     // [CHOSEN] empty until asked for
+    struct PolygonBox { Vec3 minimum, maximum; };
+    mutable std::vector<PolygonBox> m_polygonBoxes;    // [CHOSEN] each polygon's, then each run's; empty until asked for
     // [CHOSEN] mutable: the ELF's undraw is const (`_ZNK`) and still hands this to
     // IDPManager::deleteMesh by reference, which nulls it.
     /* +0xC0 */ mutable DrawPrimitive* m_debugMesh;

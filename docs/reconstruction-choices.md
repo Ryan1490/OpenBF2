@@ -254,3 +254,14 @@ clouds. Systems are added to the manager's list at any time but leave it only in
 size again at each step, as retail does, and looks at what was added. Each player meets the same clouds in
 the same order.
 `bf2_gas_cloud_scan_check` compares both walks on random lists that grow meanwhile.
+
+## Destroyable parts look at the polygons around them
+
+`[CHOSEN, not recovered]` When a destroyable object appears, `QuadTree::initializeDestroyableMapPart` (ELF
+`0x308860`) looks for the navigation polygons under it among all the polygons of every map: 2,000 to 17,000
+a map on the `bf2` levels, 63,000 on an `aix` one, each one transformed into the object's space. The objects
+of a level appear together in the first step of a round, which took 190 ms on that level.
+
+`getPolygonsNearBoundary` keeps a box for each polygon and one for each run of 64, worked out once, and both
+searches look at the polygons whose box meets the object's, half a metre wider on each side. They apply the
+same tests as before to these, in the same order, so a part gets the same list of polygons.
