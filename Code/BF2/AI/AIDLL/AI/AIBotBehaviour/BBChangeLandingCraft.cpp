@@ -3,6 +3,7 @@
 // static init: ELF 0x204EA0 (__tcf_0 0x204F00, _GLOBAL__I 0x204F30): <iostream>'s Init object only.
 #include <iostream>
 
+#include "BBChange.h"
 #include "BBChangeLandingCraft.h"
 
 #include "../AIUtils/CustomCurve.h"
@@ -30,6 +31,7 @@
 
 #include <string>
 #include <list>
+#include "../Brain/CrewBrain.h"   // [CHOSEN, not recovered] docs/bot-brain.md
 
 namespace dice {
 namespace hfe {
@@ -205,10 +207,18 @@ float BBChangeLandingCraft::calculateUrgency(Bot* bot, bool evaluate, float)
     const std::list<AIRadioMessageInfo>& messages = bot->getCommunicationAgent()->getReceivedMessages(static_cast<AIRadioMessageType>(0));
     if (air && !messages.empty())
         disembark = true;
-    if (current->getPhysical())
+    // [CHOSEN, not recovered] docs/bot-brain.md: not onto a roof or into a yard without a way out, unless a human says so.
+    if (disembark && air && (messages.empty() || !liveHumanSender(messages)) && brain::keepsAboard(bot, primary))
+        disembark = false;
+    // [CHOSEN, not recovered] docs/bot-brain.md: where aiTemplatePlugIn.bailOutHealth stands, it decides alone.
+    const bool written = brain::bailsOutBelow(bot->getBotId(), current, side) >= 0.0f;
+    const bool wrecked = written && brain::bailsOut(bot);
+    if (wrecked)
+        disembark = true;
+    if (current->getPhysical() && (!written || wrecked))
     {
         const float health = current->getPhysical()->getHealth();
-        if (IBotManager::instance->getVehicleBailValue() + 0.1f >= health)
+        if (wrecked || IBotManager::instance->getVehicleBailValue() + 0.1f >= health)
         {
             disembark = true;
             bot->getCommunicationAgent()->sendImmediately(static_cast<AIRadioMessageType>(0),
@@ -223,12 +233,15 @@ float BBChangeLandingCraft::calculateUrgency(Bot* bot, bool evaluate, float)
         m_targetChanged[botId] = m_targets[bot->getBotId()] != 0xFFFFFFFFu;
         m_targets[bot->getBotId()] = 0xFFFFFFFFu;
         if (air)
+        {
+            brain::hasLeft(bot, primary->getHandle());                          // [CHOSEN, not recovered] not straight back in, in mid-air
             static_cast<BBPChange*>(m_pattern)->init(bestHandle, false, false, bot);
+        }
         else
             static_cast<BBPChangeLandingCraft*>(m_pattern)->init(bestHandle, false, bot);
         primary->getAIObject()->getPhysical(); // ELF 0x2044FC: result discarded.
         static_cast<BotMain*>(bot)->resetAllControls(true, true, true);
-        m_urgency[bot->getBotId()] = 4.0f;
+        m_urgency[bot->getBotId()] = wrecked ? 4000.0f : 4.0f;
     }
     else if (bestHandle == bot->getCurrentEquipment())
     {

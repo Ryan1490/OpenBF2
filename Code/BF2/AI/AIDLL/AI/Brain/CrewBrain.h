@@ -45,7 +45,9 @@ bool refusesVehicle(Bot* bot, Information* vehicle);
 // He has set out for something else than a ride, a gun, a boat, an aircraft: he does not change his mind every second.
 void setsOutFor(BotMain* bot, unsigned int handle, double until);
 void hasLeft(Bot* bot, unsigned int primary);       // as BF2CE's re-enter delay (their commit 3d6396a95) does it
-// A passenger in the air: what lies below leads to no flag, he does not jump yet.
+// He got out of it less than twenty seconds ago: it is nothing to go back to.
+bool leftJustNow(Bot* bot, Information* vehicle);
+// In a helicopter in the air, whoever flies it and his passengers: what lies below leads to no flag, he does not jump yet.
 bool keepsAboard(Bot* bot, Information* aircraft);
 
 // ---- asked by BotSpawner

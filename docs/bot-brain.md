@@ -85,7 +85,8 @@ are picked as shipped, and so is everything with a human aboard or for a squad t
   promised by name, guns first, to his squad and to whoever goes the same way (`refusal` says why not, and the same words are in `Squad.log`). Each has to get there in
   time by the way he really walks: the straight line leads through walls.
 - **Stages** (`advance` in `CrewRules.h`, tested): *gather* until the driver is in, *load* while somebody with a seat is under way, *roll*, *unload*, and *post* for what
-  has a gun at the wheel: it lets its passengers off, goes on to cover the place, and makes the round of our flags when there is nothing to take.
+  has a gun at the wheel: it lets its passengers off, whoever sits at a firing port too, a gun that turns through less than 115 degrees (`keepsSeat`), goes on to cover the place, and makes the round of our flags when there is
+  nothing to take.
 - **Where it stops** is settled before it starts (`stopAlong`, `parks`): `Crew.dismount` metres before a flag to take, beside the way, where it is `Crew.room` metres wide from
   wall to wall there and seven metres before and after; else wherever a tank still gets past. The goal is the nearest place the vehicle's mesh reaches: a flag may be on
   a wall. An enemy in sight near the way stops what has no armour in front of him.
@@ -109,7 +110,11 @@ are picked as shipped, and so is everything with a human aboard or for a squad t
   line with its health and his limit; a type without a `setVehicleBehaviour` line for `Change` keeps everybody in, as ever, and `BotBrain.log` says so. Aircraft ignore it for now.
 - **What a human says**: of the drivers a human on foot looks towards when he asks for a lift, the nearest one within 70 m who has a free seat says "roger", goes to him and
   waits; when none has, the nearest says "negative". "Go go go" sends off whoever waits within 40 m.
-- **In the air**: a passenger does not jump while what lies below leads to no flag, a roof or a yard without a way out (`keepsAboard`).
+- **In the air**: nobody jumps out of a helicopter while what lies below leads to no flag, a roof or a yard without a way out (`keepsAboard`), unless a human says "bail out".
+  Over a roof with a way off it he waits ten seconds at most; where nothing leads away, the one who flies it gives up after thirty. Whoever has jumped does not get back in
+  for twenty seconds, unless he is called, and nobody boards an unarmed helicopter so near a flag to take that its pilot would get straight out again (`refusesVehicle`).
+- **On his way to a vehicle** he gives up after six seconds without getting nearer; as long as he walks and it stands there, a second more for each three metres, thirty at
+  most: the way round a building leads away from it at first (`patienceOf`).
 - **Coming back to life**: `BotSpawner` asks `spawnsAt` for the group of spawn points where he is of use the soonest with his squad (`spawnCost`): near those of it who are on
   foot or come to life there too, near a free vehicle when the goal is far, away from an enemy. `Squad.together 0` leaves the choice to the original.
 - **Missions**: the strategy sends a squad to another flag every few seconds at times. `missionOf` in `SquadBrain.cpp` keeps the one it is on until that is done, lost, or

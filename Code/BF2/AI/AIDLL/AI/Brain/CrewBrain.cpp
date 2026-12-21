@@ -232,6 +232,12 @@ float gunOf(Information* seat)
     return best;
 }
 
+float arcOf(Information* seat)
+{
+    const IPIControlInfo* const control = seat->getControlInfo();
+    return control ? control->getCameraRelativeMaxRotation().x - control->getCameraRelativeMinRotation().x : 0.0f;
+}
+
 const Man* manOf(unsigned int bot)
 {
     for (std::size_t i = 0; i < men.size(); ++i)
@@ -493,6 +499,7 @@ Ride& begin(Information* primary, const NavmeshVehicle& vehicle, const Man& man,
         SeatOffer offer;
         offer.wheel = i == 0;
         offer.gun = gunOf(infoOf(handles[i]));
+        offer.arc = arcOf(infoOf(handles[i]));
         offers.push_back(offer);
     }
     ride.armour = offers[0].gun > 0.0f;
@@ -937,7 +944,7 @@ void lookAhead(Ride& ride, const Man& driver, double time)
     }
     bool passengers = false;
     for (std::size_t i = 1; i < ride.seats.size(); ++i)
-        passengers = passengers || (ride.seats[i].bot != kNobody && !(ride.seats[i].offer.gun > 0.0f));
+        passengers = passengers || (ride.seats[i].bot != kNobody && !keepsSeat(ride.seats[i].offer));
     if (!ride.hasStop && ride.mind.phase != RideUnload && ride.mind.phase != RidePost)
     {
         const float off = std::max(t.Crew_dismount, ride.radius + 20.0f);
@@ -1165,7 +1172,7 @@ void sendsOne(Ride& ride, double time)
             return;
     int which = -1;
     for (std::size_t i = 0; i < ride.seats.size(); ++i)
-        if (ride.seats[i].taken && (which < 1 || !(ride.seats[i].offer.gun > 0.0f)))
+        if (ride.seats[i].taken && (which < 1 || !(ride.armour ? keepsSeat(ride.seats[i].offer) : ride.seats[i].offer.gun > 0.0f)))
             which = static_cast<int>(i);
     if (which < 0)
         return;
@@ -1807,7 +1814,7 @@ void update(Ride& ride, double time)
         ride.idle = false;
         for (std::size_t i = 0; i < ride.seats.size(); ++i)
             ride.seats[i].leaves = ride.seats[i].taken && static_cast<int>(i) != ride.guard
-                                   && (!ride.armour || ride.noWay || (ride.letsOff && !(ride.seats[i].offer.gun > 0.0f)));
+                                   && (!ride.armour || ride.noWay || (ride.letsOff && !keepsSeat(ride.seats[i].offer)));
     }
     else if (ride.mind.phase == RidePost && ride.letsOff && ride.armour)
     {
@@ -2123,6 +2130,10 @@ bool refusesVehicle(Bot* bot, Information* vehicle)
     const std::map<unsigned int, double>::const_iterator call = calls.find(bot->getBotId());
     if (call != calls.end() && now() < call->second)
         return true;
+    // Whoever flies a transport helicopter alone gets out this near a flag to take (BBChangeLandingCraft): he does not get in there.
+    const SquadMember* const member = bot->getSquadMember();
+    if (vehicle->isOfType(ITHelicopter) && !vehicle->hasArmament() && member && member->isCloseToNonOwnedTarget(625.0f, 10000.0f))
+        return true;
     return hasJustLeft(bot->getBotId(), vehicle->getHandle(), now())
            || (!ledByPlayer(bot) && wheelsOf(vehicle) && !isOthers(vehicle, bot->getSide()));
 }
@@ -2185,13 +2196,20 @@ int spawnsAt(BotMain* bot)
 
 void hasLeft(Bot* bot, unsigned int primary)
 {
-    if (crewsServe())
-        lefts[bot->getBotId()] = Left(primary, now());
+    if (!crewsServe())
+        return;
+    lefts[bot->getBotId()] = Left(primary, now());
+    wishes.erase(bot->getBotId());          // what he set out for is behind him
+}
+
+bool leftJustNow(Bot* bot, Information* vehicle)
+{
+    return crewsServe() && vehicle && hasJustLeft(bot->getBotId(), vehicle->isPrimary() ? vehicle->getHandle() : vehicle->getPrimaryObject(bot->getSide()), now());
 }
 
 bool keepsAboard(Bot* bot, Information* aircraft)
 {
-    if (!crewsServe() || !bot || !aircraft || !aircraft->isOfType(ITAir) || bot->getCurrentEquipment() == aircraft->getHandle() || !leads(bot) || !aircraft->getPhysical()
+    if (!crewsServe() || !bot || !aircraft || !aircraft->isOfType(ITHelicopter) || !leads(bot) || !aircraft->getPhysical()
         || !(healthOf(aircraft) > bail() + 0.1f) || isUpset(aircraft))
         return false;
     const NavmeshSystem& mesh = NavmeshSystem::instance();
@@ -2225,7 +2243,9 @@ bool keepsAboard(Bot* bot, Information* aircraft)
         say(LogBot, "bot %u: stays in %s at %.0f/%.0f, %.0f m up: %s", bot->getBotId(), aircraft->getName().c_str(), at.x, at.z,
             lands ? at.y - below.at.y : 0.0f, leaves ? "a roof below" : lands ? "no way leads away from below" : "nothing to stand on below");
     }
-    return !leaves || time - mine.since < 10.0;
+    // The one who flies it does not circle over a ship for good.
+    const bool flies = bot->getCurrentEquipment() == aircraft->getHandle();
+    return leaves ? time - mine.since < 10.0 : !flies || time - mine.since < 30.0;
 }
 
 bool wheelsTo(Bot* bot, Vec3& to, float& near)

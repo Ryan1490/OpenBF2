@@ -525,6 +525,12 @@ static void ridesWorth()
     seats[3].gun = 60.0f;
     const std::vector<int> order = seatOrder(seats);
     CHECK(order[0] == 0 && order[1] == 3 && order[2] == 2 && order[3] == 1);
+    seats[3].arc = 1.4f;                                                // a firing port
+    CHECK(keepsSeat(seats[0]) && !keepsSeat(seats[1]) && keepsSeat(seats[2]) && !keepsSeat(seats[3]));
+    seats[3].arc = 6.28f;                                               // a turret that says so
+    CHECK(keepsSeat(seats[3]));
+    seats[0].arc = 1.4f;
+    CHECK(keepsSeat(seats[0]));
 }
 
 static void spawning()

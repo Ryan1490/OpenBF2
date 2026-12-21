@@ -86,6 +86,8 @@ private:
     /* +0x08 */ Information* m_other;
 };
 
+} // namespace
+
 // [CHOSEN, not recovered] helper: the image inlines this check at five sites (radio message types 0
 // and 1): the sender of the list's first message, if that player exists, is human (IAIPlayer slot
 // +0x88 false), alive (+0x24) and not man-down (+0x2C).
@@ -97,8 +99,6 @@ IAIPlayer* liveHumanSender(const std::list<AIRadioMessageInfo>& messages)
         return 0;
     return player;
 }
-
-} // namespace
 
 // ELF 0x200000 (C2) / 0x200240 (C1). The base gets getMaxNBots (IAISettings slot 0); +0x24/+0x30 empty
 // vectors, +0x3C/+0x40 = 0; then index, queue, pattern; +0x08 = checkPointer(new unsigned int[getMaxNBots])
@@ -263,6 +263,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
         {
             // ELF 0x200CC0
             Information* target = informationManager->getInformation(targets[botId]);
+            // [CHOSEN, not recovered] docs/bot-brain.md: chosen before he got in; whoever is called back goes.
+            if (onFoot && target && comm->getReceivedMessages(static_cast<AIRadioMessageType>(1)).empty() && brain::leftJustNow(bot, target))
+                target = 0;
             if (onFoot && target)
             {
                 if (target->getUnit() && !target->getUnit()->isOccupied() && pattern->isInitiated(bot))

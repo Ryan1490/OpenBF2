@@ -303,7 +303,12 @@ struct SeatOffer
 {
     bool wheel = false;
     float gun = 0.0f;                       // what its weapons are worth, 0 = a seat
+    float arc = 0.0f;                       // radians they turn through, 0 = all round
 };
+
+// Who stays in armour that covers the others: at the wheel or in a turret. A firing port looks out on one side only, and a man on
+// foot takes a flag.
+inline bool keepsSeat(const SeatOffer& offer) { return offer.wheel || (offer.gun > 0.0f && !(offer.arc > 0.0f && offer.arc < 2.0f)); }
 
 // The order in which seats are filled: the wheel, the guns, the rest. Ranks of `seats`.
 inline std::vector<int> seatOrder(const std::vector<SeatOffer>& seats)
