@@ -1296,6 +1296,29 @@ void stateManagerSetDepthStencilSurface(IDirect3DSurface9* surface)
     smSetDepthStencilSurface(sm(), surface);
 }
 
+// [CHOSEN, not recovered] docs/sun-shadows.md. Takes a texture off every sampler before its surface is drawn
+// into, as flushRenderTargets does for the colour target: a depth map left bound makes the card wait at every
+// draw.
+void stateManagerUnbindTexture(void* texture)
+{
+    StateManager* const self = sm();
+    const StateValue value = reinterpret_cast<StateValue>(texture);
+    for (unsigned int stage = 0; texture && stage < 16; ++stage)
+    {
+        StateCell& cell = self->textures.cells[stage];
+        if ((cell.flags & 4u) == 0)
+            continue;
+        if ((cell.flags & 2u) != 0 && cell.f2Wanted == value)
+            cell.f2Wanted = 0;
+        if (cell.f0Device == value)
+        {
+            reinterpret_cast<IUnknown*>(cell.f0Device)->Release();
+            cell.f0Device = 0;
+            self->device->SetTexture(stage, 0);
+        }
+    }
+}
+
 // PE 0x10025A70, a non-virtual member: the desired render target at `index`, without an AddRef.
 // Like smSetRenderTarget it addresses `this + 0x1E90 + 4 * index`; only index 0 has storage, and
 // every shipped caller passes 0. Indexed from the named member, as the setter is.

@@ -4,16 +4,14 @@
 // follow the mod's rules. The engine reads two of them from the mod's shaders and defines:
 //   OPENBF2_LOG_DEPTH  the mod writes a logarithmic depth
 //   OPENBF2_THERMAL    a fog without red means a thermal sight
-// Both come from Project Reality and the mods derived from it.
+// Both come from Project Reality and the mods derived from it. Effects made from a permutation file get them,
+// and the filters the player chose, by including shaders/RaDefines.fx first; the others get them as macros.
 
 #if !defined(OPENBF2_COMMON_FXH)
 #define OPENBF2_COMMON_FXH
 
-#if !defined(OPENBF2_LOG_DEPTH)
-	#define OPENBF2_LOG_DEPTH 0
-#endif
-#if !defined(OPENBF2_THERMAL)
-	#define OPENBF2_THERMAL 0
+#if !defined(OPENBF2_LOG_DEPTH) || !defined(OPENBF2_THERMAL)
+	#error the engine's settings are missing: include shaders/RaDefines.fx before this file
 #endif
 
 // ---- depth --------------------------------------------------------------------------------------------

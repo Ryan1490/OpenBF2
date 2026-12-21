@@ -641,6 +641,7 @@ IDirect3DSurface9* stateManagerGetRenderTarget(unsigned int index);
 DeviceLostResetListener* stateManagerDeviceLostListener();
 void stateManagerSetDepthStencilSurface(IDirect3DSurface9* surface);
 void stateManagerSetIndices(IDirect3DIndexBuffer9* indices);
+void stateManagerUnbindTexture(void* texture);       // IDirect3DBaseTexture9*
 void stateManagerSetStreamSource(unsigned int stream, IDirect3DVertexBuffer9* vertexBuffer,
                                  unsigned int offset, unsigned int stride);
 void stateManagerSetVertexDeclaration(IDirect3DVertexDeclaration9* declaration);

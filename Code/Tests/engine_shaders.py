@@ -14,14 +14,19 @@ PARTIAL_PRECISION = 1 << 10
 OPEN = C.WINFUNCTYPE(C.c_long, C.c_void_p, C.c_int, C.c_char_p, C.c_void_p, C.POINTER(C.c_void_p), C.POINTER(C.c_uint))
 CLOSE = C.WINFUNCTYPE(C.c_long, C.c_void_p, C.c_void_p)
 kept = {}
+settings = {}                   # what RaDefines.fx answers
 
 
 def open_include(this, kind, name, parent, data, size):
     path = os.path.join(FOLDER, os.path.basename(name.decode()))
-    if not os.path.exists(path):
+    if os.path.basename(path).lower() == 'radefines.fx':
+        # The effects made from a permutation file get the engine's settings this way and no other.
+        buffer = C.create_string_buffer(''.join('#define %s %s\n' % item for item in settings.items()).encode())
+    elif os.path.exists(path):
+        buffer = C.create_string_buffer(open(path, 'rb').read())
+    else:
         print('missing include', name)
         return -2147467259
-    buffer = C.create_string_buffer(open(path, 'rb').read())
     kept[C.addressof(buffer)] = buffer
     data[0] = C.addressof(buffer)
     size[0] = len(buffer) - 1
@@ -130,6 +135,11 @@ def check(job):
     name, flags, reality = job
     source = open(os.path.join(FOLDER, name), encoding='utf-8').read()
     defines = dict(COMMON, OPENBF2_LOG_DEPTH=reality, OPENBF2_THERMAL=reality)
+    if name.startswith('rashader'):
+        settings.clear()
+        settings.update(defines)
+        source = ''.join('#define %s %s\n' % item for item in flags.items()) + source
+        return job, compile_effect(source, {})
     defines.update(flags)
     return job, compile_effect(source, defines)
 

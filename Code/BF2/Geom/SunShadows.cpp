@@ -993,6 +993,11 @@ bool begin(const Mat4& camera, const Vec3& sun)
             world[k] = middle[0] * g_state.light.m[4 * k] + middle[1] * g_state.light.m[4 * k + 1];
         placeMap(LevelMap, world, 0.5f * std::max(high[0] - low[0], high[1] - low[1]) + 8.0f);
     }
+    for (unsigned int i = 0; i < MapCount; ++i)
+    {
+        device()->SetTexture(kFirstSampler + i, 0);
+        dx9rend::stateManagerUnbindTexture(g_state.maps[i].texture->baseTexture);
+    }
     g_state.activeNow = true;
     return true;
 }

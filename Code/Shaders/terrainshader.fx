@@ -158,6 +158,7 @@ struct LightVertex
 	float4 clip : POSITION;
 	float3 uv : TEXCOORD0;                      // z: depth
 	float3 sun : TEXCOORD1;
+	float3 normal : TEXCOORD2;
 };
 
 LightVertex LightPassVertex(VertexIn input)
@@ -167,6 +168,7 @@ LightVertex LightPassVertex(VertexIn input)
 	output.clip = ground.clip;
 	output.uv = float3(PatchUv(input.place.xy), ground.clip.w + 1.0);
 	output.sun = SunSpace(ground.position);
+	output.normal = input.normal * 2.0 - 1.0;
 	return output;
 }
 
@@ -174,7 +176,8 @@ PixelOut LightPassPixel(LightVertex input)
 {
 	PixelOut output = (PixelOut)0;
 	float3 baked = tex2D(ColorSampler, input.uv.xy).rgb;    // g: sun, b: sky
-	output.color = saturate(float4(GIColor.rgb * baked.b, SunVisibility(input.sun, baked.g)));
+	float cosine = saturate(-dot(normalize(input.normal), SunData[2].xyz));
+	output.color = saturate(float4(GIColor.rgb * baked.b, SunOnGround(input.sun, baked.g, cosine)));
 	WRITE_DEPTH(output, input.uv.z);
 	return output;
 }
