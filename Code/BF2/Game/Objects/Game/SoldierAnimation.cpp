@@ -54,13 +54,14 @@
 
 #if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
 #include "../../../Geom/LocomotionGraph.h"
+#include "../../../Scene/Object/PlayerManager.h"
 #include <chrono>
 #include <cstdint>
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#11. No shared ABI fields.
 // Misses (including a different render thread) leave the native palette intact.
 namespace {
 using GraphClock = std::chrono::steady_clock;
-struct Sample { const void* key; unsigned value; GraphClock::time_point stamp; };
+struct Sample { const void* key; unsigned value, serial; GraphClock::time_point stamp; };
 thread_local Sample samples[512][4]{};
 Sample* bucket(const void* key)
 {
@@ -75,15 +76,15 @@ void publishGraph(const void* key, unsigned value)
         if (s->key == key) { slot = s; break; }
         if (s->stamp < slot->stamp) slot = s;
     }
-    *slot = {key, value, GraphClock::now()};
+    *slot = {key, value, slot->key == key ? slot->serial+1 : 1, GraphClock::now()};
 }
 }
-extern "C" __declspec(dllexport) unsigned BF2_AnimGraphStateV1(const void* key)
+extern "C" __declspec(dllexport) std::uint64_t BF2_AnimGraphStateV2(const void* key)
 {
     Sample* first = bucket(key);
     for (auto* s = first; s != first+4; ++s)
         if (s->key == key && GraphClock::now()-s->stamp < std::chrono::milliseconds(125))
-            return s->value;
+            return (std::uint64_t(s->serial)<<32) | s->value;
     return 0;
 }
 #endif
@@ -573,6 +574,9 @@ void Soldier::updateAnimationSystems(float dt)
         movement.x = 0.0f;
     }
 
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
+    const unsigned graphDirection = locomotion::direction(movement.x, movement.z);
+#endif
     const float verticalSpeed = speed.y;
     movement.y = speed.y;
 
@@ -692,9 +696,16 @@ void Soldier::updateAnimationSystems(float dt)
         return m_characterMode == 0 ? m_animationSystem1P : m_animationSystem3P;
     };
 #if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
-    if (m_characterMode == 1 && m_collisionSkeleton && m_collisionSkeleton->m_transforms)
-        publishGraph(m_collisionSkeleton->m_transforms,
-            locomotion::pack(static_cast<unsigned>(m_pose), m_soldierSpeedIndex, horizontalSpeed));
+    if (m_characterMode == 1 && !m_byte27F[1] && m_collisionSkeleton && m_collisionSkeleton->m_transforms) {
+        unsigned value = L::parent(this) || m_ragDoll ? 0 :
+            locomotion::pack(static_cast<unsigned>(m_pose), m_soldierSpeedIndex, horizontalSpeed);
+        if (value) {
+            value |= graphDirection;
+            if (playerManager && getOccupingPlayer() && playerManager->getLocalHumanPlayer() == getOccupingPlayer())
+                value |= locomotion::local;
+        }
+        publishGraph(m_collisionSkeleton->m_transforms, value);
+    }
 #endif
     activeSystem()->setTriggerMovement(movementDt, movement, horizontalSpeed, rotation);   // +0x3C
     activeSystem()->setTriggerPose(static_cast<unsigned int>(m_pose));                     // +0x2C

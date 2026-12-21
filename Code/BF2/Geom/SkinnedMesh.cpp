@@ -666,6 +666,9 @@ struct VisualPalette
     visual::History history;
 #if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
     locomotion::State graph;
+    locomotion::Cadence cadence;
+    unsigned frames, updates, blends, sameLeg;
+    Mat4 lastLeg;
 #endif
     const Mat4* source;
 };
@@ -1230,9 +1233,9 @@ void SkinnedMesh::updateBonePalettes()
         const auto now = std::chrono::steady_clock::now().time_since_epoch();
 #if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
         // [CHOSEN, not recovered] Ryan1490/OpenBF2#11
-        using Read = unsigned (*)(const void*);
+        using Read = std::uint64_t (*)(const void*);
         static const auto read = reinterpret_cast<Read>(
-            GetProcAddress(GetModuleHandleW(nullptr), "BF2_AnimGraphStateV1"));
+            GetProcAddress(GetModuleHandleW(nullptr), "BF2_AnimGraphStateV2"));
         if (!state.history.ready) state.graph.ready = false;
         const unsigned before = state.graph.gait;
         // Opt-in diagnostic. Count consecutive visible palette pairs only.
@@ -1248,8 +1251,40 @@ void SkinnedMesh::updateBonePalettes()
             }
         }
         locomotion::Edge edge{};
-        if (!state.history.ready || state.history.frame != frame)
-            edge = state.graph.advance(read ? read(m_boneTransforms) : 0);
+        const double seconds = std::chrono::duration<double>(now).count();
+        if (!state.history.ready || state.history.frame != frame) {
+            const auto snapshot = read ? read(m_boneTransforms) : 0;
+            const unsigned input = unsigned(snapshot);
+            edge = state.graph.advance(input);
+            const bool moving = state.graph.ready && state.graph.gait != locomotion::Idle;
+            if (!state.history.ready || frame-state.history.frame != 1 || !moving ||
+                !(input & locomotion::local)) {
+                state.cadence.ready = false;
+            } else {
+                const unsigned key = unsigned(snapshot>>32);
+                const bool valid = state.cadence.ready;
+                const bool changed = valid && key != state.cadence.key;
+                const unsigned ms = state.cadence.step(key, seconds);
+                const bool same = valid && std::memcmp(state.lastLeg.m, m_boneTransforms[4].m,
+                                                       sizeof(state.lastLeg.m)) == 0;
+                state.lastLeg = m_boneTransforms[4];
+                // Never cut an ongoing gameplay transition short.
+                if (changed && ms && !same && !edge.ms &&
+                    (seconds >= state.history.end || state.history.duration <= .0341)) {
+                    edge.ms = ms;
+                    ++state.blends;
+                }
+                if (valid) {
+                    state.updates += changed;
+                    state.sameLeg += same;
+                    if (++state.frames == 240) {
+                        std::fprintf(stderr, "BF2_ANIM_LOCAL moving=240 publications=%u sameFoot=%u interpolations=%u\n",
+                            state.updates, state.sameLeg, state.blends);
+                        state.frames = state.updates = state.sameLeg = state.blends = 0;
+                    }
+                }
+            }
+        }
         if (!state.graph.ready) state.history.ready = false;
         const auto mode = state.history.step(m_boneTransforms, frame, std::chrono::duration<double>(now).count(),
             edge.stance ? visual::Stance : visual::Gait, int(edge.ms));
