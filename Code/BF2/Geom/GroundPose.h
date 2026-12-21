@@ -97,8 +97,11 @@ struct Rotation {
 };
 // AIX chain: upper leg, knee, lower leg, foot, ball. Preserve the bend
 // plane and move the intermediate lower-leg joint rigidly with the shin.
-inline bool solve(Mat4* pose,int index,Contact contact,V offset={},float twist=0) {
-    if (!(std::fabs(contact.height)<=.24f && contact.y>=.70f && contact.y<=1.01f))
+inline bool solve(Mat4* pose,int index,Contact contact,V offset={},float twist=0,float lowered=0) {
+    // The limit describes the original surface, not the additional knee
+    // flexion needed after lowering the pelvis.
+    if (!(std::fabs(contact.height-lowered)<=.24001f && contact.height<=.32f &&
+          contact.y>=.70f && contact.y<=1.01f))
         return false;
     if (std::fabs(contact.height)<.004f && std::fabs(contact.x)+std::fabs(contact.z)<.02f &&
         dot(offset,offset)<1.e-9f && std::fabs(twist)<.0001f)
@@ -146,7 +149,7 @@ inline float requiredDrop(const Mat4* leg,Contact c,V offset={}) {
     const float vertical=reach*reach-d.x*d.x-d.z*d.z;
     if (!(vertical>0)) return 0;
     const float drop=d.y-c.height-std::sqrt(vertical);
-    return drop>0 ? (drop>.12f ? .12f : drop) : 0;
+    return drop>0 ? (drop>.16f ? .16f : drop) : 0;
 }
 // Lower only as far as the limiting leg needs. Keep both target soles at
 // their original targets, attenuate the drop towards the untouched torso.
@@ -160,7 +163,8 @@ inline unsigned place(Mat4* pose,Contact left,Contact right,float& drop,
         // Never delay the minimum drop required to keep the stance leg
         // in reach. Damp the return as the knee bends again.
         if (previous>drop) drop=previous+(drop-previous)*blend;
-        if (left.height+drop>.24f || right.height+drop>.24f) drop=0;
+        const float maxFlex=.32f-(left.height>right.height?left.height:right.height);
+        if (drop>maxFlex) drop=maxFlex;
     }
     if (drop>.004f) {
         Mat4 trial[13];
@@ -176,7 +180,7 @@ inline unsigned place(Mat4* pose,Contact left,Contact right,float& drop,
             if (dot(o,o)<1.e-9f && std::fabs(twist)<.0001f &&
                 std::fabs(target.height)<.004f && std::fabs(target.x)+std::fabs(target.z)<.02f)
                 return true; // the pelvis adjustment alone reaches this tread
-            return solve(trial,index,target,o,twist);
+            return solve(trial,index,target,o,twist,drop);
         };
         if (placeLeg(1,l) && placeLeg(6,r)) {
             for (int i=0;i<13;++i) pose[i]=trial[i];
@@ -193,7 +197,7 @@ inline unsigned place(Mat4* pose,Contact left,Contact right,float& drop,
 // simulation skeleton. An anchor is a world-space ankle and sole direction.
 struct PlantState {
     V anchor[2]{}, normal[2]{}, origin{};
-    float heading[2]{}, pelvis=0, phase=0, height[2]{}, settled=0;
+    float heading[2]{}, pelvis=0, phase=0, height[2]{}, settled=0, missing[2]{};
     bool locked[2]{},valid[2]{};
     int swing=-1;
     double time=0;
@@ -223,7 +227,15 @@ struct PlantState {
             base[i]=worldPoint(root,pos(pose[k]));
             const V axis=rotate(sub(pos(pose[k+1]),pos(pose[k])));
             yaw[i]=std::atan2(axis.x,axis.z);
-            const auto c=feet[i];
+            auto c=feet[i];
+            // Bridge a short seam between treads only for the existing
+            // stance foot. Never bridge flight, two misses or a new step.
+            if (usable(c)) missing[i]=0;
+            else if (pin && locked[i] && usable(feet[1-i]) &&
+                     (missing[i]+=dt)<=.065f) {
+                const V n=local(normal[i]);
+                c={anchor[i].y-base[i].y,n.x,n.y,n.z};
+            }
             if (!usable(c)) {
                 valid[i]=locked[i]=false;
                 if (swing==i) swing=-1;
