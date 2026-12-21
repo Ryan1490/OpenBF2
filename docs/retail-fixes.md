@@ -819,6 +819,22 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/RendDX9/Ra/EffectSources.h`, `Code/BF2/RendDX9/Ra/EffectManager.cpp`,
   `Code/Tests/effect_sources.cpp`
 
+### Grass is lit by the lights that reach it
+
+- **Retail:** A cell of undergrowth asks for the lights around it (`RendDX9.dll` `0x1014A65B`..`0x1014A695`) with the field
+  at `+0x18` of its box, the distance from the centre of the level to its farthest corner (stored at `0x101C65D4`), where
+  the radius of the box is meant (`+0x1C`, `0x101C6669`). A few hundred metres from the centre, every light in view passes.
+  Each muzzle flash, however far, traces a line through the world for every visible cell and is accepted whatever the line
+  meets, then all the grass in view is drawn with a light that adds nothing to it.
+- **OpenBF2:** The same lights are chosen, then a cell leaves out those whose range ends 4 m or more before it, farther than the
+  blades reach. `gatherLights` traces no line for a light that is inside the sphere, where no hit can reject it. The picture is
+  the same. On Daqing_Dawn (AIX) with 64 bots, both ways in turn every 32 frames of the same game (800x600, Ryzen 7 5800X3D,
+  RTX 4070 Ti), a frame takes 0.32 ms less of processor time and 0.32 ms less of graphics card time with one such light in
+  view, 0.58 and 0.61 ms less with two or more.
+- **Applies to:** Client, all platforms.
+- **Source:** `Code/BF2/Geom/UndergrowthSystemRender.cpp` (`keepLightsInReach`), `Code/BF2/Geom/XpLightManager.cpp`
+  (`lm_gatherLights`).
+
 ## Server
 
 ### AI radio messages consume one allowance
