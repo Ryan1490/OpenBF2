@@ -204,6 +204,7 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 .mark.on { background-color: #4da3ff; }
 
 #notice {
+	display: flex; align-items: center;
 	position: absolute; left: 28dp; right: 28dp; bottom: 78dp;
 	padding: 8dp 16dp;
 	border-radius: 10dp;

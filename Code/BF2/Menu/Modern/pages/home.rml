@@ -1,0 +1,169 @@
+<rml>
+<head>
+	<title>OpenBF2 main menu</title>
+	<link type="text/rcss" href="menu.rcss"/>
+	<link type="text/rcss" href="home.rcss"/>
+</head>
+<body class="page home" data-model="menu">
+	<div id="shadow"></div>
+
+	<!-- who plays -->
+	<div id="login" data-if="view == 'login'">
+		<div class="mod">{{title}}</div>
+		<div class="big">{{ 'menu.whoPlays' | t }}</div>
+		<div id="profiles">
+			<div class="cell" data-for="one : profiles">
+				<div class="profile" data-class-chosen="one.chosen" data-event-click="pickProfile(one.name)" data-event-dblclick="login()">
+					<div class="who">{{one.label}}</div>
+					<div class="note">{{one.note}}</div>
+				</div>
+			</div>
+		</div>
+		<div class="field" data-if="creating">
+			<div class="caption">{{ 'menu.newName' | t }}</div>
+			<input type="text" id="draft" maxlength="23" data-value="draft"/>
+		</div>
+		<div class="field" data-if="online &amp;&amp; !creating &amp;&amp; !deleting">
+			<div class="caption">{{ 'menu.password' | t }}</div>
+			<input type="password" id="secret" maxlength="30" data-value="secret"/>
+			<div class="caption" data-if="remembered">{{ 'menu.passwordKept' | t }}</div>
+		</div>
+		<div class="caption warn" data-if="deleting">{{ 'menu.deleteAsk' | t }}</div>
+		<div class="buttons">
+			<div class="button strong" data-if="!creating &amp;&amp; !deleting" data-event-click="login()">{{ 'menu.enter' | t }}</div>
+			<div class="button strong" data-if="creating" data-event-click="login()">{{ 'menu.create' | t }}</div>
+			<div class="button danger" data-if="deleting" data-event-click="removeNow()">{{ 'menu.delete' | t }}</div>
+			<div class="button" data-if="creating || deleting" data-event-click="cancel()">{{ 'menu.cancel' | t }}</div>
+			<div class="button" data-if="!creating &amp;&amp; !deleting" data-event-click="create()">{{ 'menu.newProfile' | t }}</div>
+			<div class="button" data-if="!creating &amp;&amp; !deleting" data-event-click="remove()">{{ 'menu.delete' | t }}</div>
+		</div>
+		<div class="buttons quiet">
+			<div class="link" data-event-click="act('original')">{{ 'menu.original' | t }}</div>
+			<div class="link" data-event-click="act('quit')">{{ 'menu.quit' | t }}</div>
+		</div>
+	</div>
+
+	<!-- the entries -->
+	<div id="entries" data-if="view == 'home'">
+		<div class="mod">{{title}}</div>
+		<button class="entry" data-if="running" data-event-click="act('resume')">{{ 'menu.resume' | t }}</button>
+		<button class="entry" data-if="running" data-event-click="act('leave')">{{ 'menu.leave' | t }}</button>
+		<button class="entry" data-if="!running &amp;&amp; again != ''" data-event-click="act('again')">{{ 'menu.again' | t }}<span class="note">{{again}}</span></button>
+		<button class="entry" data-if="!running" data-event-click="go('play')">{{ 'menu.play' | t }}</button>
+		<button class="entry" data-if="!running" data-event-click="go('servers')">{{ 'menu.servers' | t }}</button>
+		<button class="entry" data-event-click="act('options')">{{ 'menu.options' | t }}</button>
+		<button class="entry small" data-event-click="act('original')">{{ 'menu.original' | t }}</button>
+		<button class="entry small" data-event-click="act('quit')">{{ 'menu.quit' | t }}</button>
+	</div>
+	<div id="me" data-if="view == 'home'">
+		<div class="who">{{player}}</div>
+		<div class="link" data-event-click="act('logout')">{{ 'menu.otherProfile' | t }}</div>
+	</div>
+	<div id="version" data-if="view == 'home' || view == 'login'">{{version}}</div>
+
+	<!-- a game on this computer -->
+	<div class="sheet" data-if="view == 'play'">
+		<div class="top">
+			<div class="round" data-event-click="go('home')">‹</div>
+			<div class="name">{{ 'menu.play' | t }}</div>
+		</div>
+		<div class="columns">
+			<div class="list" id="maps">
+				<div data-for="one : maps">
+					<div class="pick" data-class-chosen="one.chosen" data-event-click="pickMap(one.name)">
+						<div class="who">{{one.label}}</div>
+						<div class="note">{{one.note}}</div>
+					</div>
+				</div>
+			</div>
+			<div id="map">
+				<div id="picture" data-style-decorator="picture"></div>
+				<div class="big">{{mapName}}</div>
+				<div id="mapText">{{mapText}}</div>
+			</div>
+			<div id="setup">
+				<div class="caption">{{ 'menu.mode' | t }}</div>
+				<div class="chips"><div class="cell" data-for="one : modes"><div class="chip" data-class-chosen="one.chosen" data-event-click="mode(one.name)">{{one.label}}</div></div></div>
+				<div class="caption">{{ 'menu.against' | t }}</div>
+				<div class="chips">
+					<div class="cell"><div class="chip" data-class-chosen="bots" data-event-click="against('1')">{{ 'menu.bots' | t }}</div></div>
+					<div class="cell"><div class="chip" data-class-chosen="!bots" data-event-click="against('0')">{{ 'menu.network' | t }}</div></div>
+				</div>
+				<div class="caption">{{ 'menu.size' | t }}</div>
+				<div class="chips"><div class="cell" data-for="one : sizes"><div class="chip" data-class-chosen="one.chosen" data-event-click="players(one.name)">{{one.label}}</div></div></div>
+				<div data-if="bots">
+					<div class="caption">{{ 'menu.botCount' | t }}</div>
+					<div class="slider">
+						<div class="arrow" data-event-click="fewer()">‹</div>
+						<div class="rail" data-event-mousedown="botRail()" data-event-drag="botRail()">
+							<div class="line"><div class="fill" data-style-width="(100 * botCount / botMost) + '%'"></div></div>
+							<div class="thumb" data-style-left="(100 * botCount / botMost) + '%'"></div>
+						</div>
+						<div class="arrow" data-event-click="more()">›</div>
+						<div class="number">{{botCount}}</div>
+					</div>
+					<div class="caption">{{ 'menu.skill' | t }}</div>
+					<div class="chips"><div class="cell" data-for="one : skills"><div class="chip" data-class-chosen="one.chosen" data-event-click="skill(one.name)">{{one.label}}</div></div></div>
+				</div>
+				<div class="caption">{{ 'menu.minutes' | t }}</div>
+				<div class="chips"><div class="cell" data-for="one : minutes"><div class="chip" data-class-chosen="one.chosen" data-event-click="minute(one.name)">{{one.label}}</div></div></div>
+				<div class="caption">{{ 'menu.tickets' | t }}</div>
+				<div class="chips"><div class="cell" data-for="one : tickets"><div class="chip" data-class-chosen="one.chosen" data-event-click="ticket(one.name)">{{one.label}}</div></div></div>
+				<div class="choiceLine">
+					<div class="grow">{{ 'menu.friendly' | t }}</div>
+					<div class="switch" data-class-on="friendly" data-event-click="friendlyFire()"><div class="knob"></div></div>
+				</div>
+				<div class="grow"></div>
+				<div class="button strong wide" data-event-click="start()">{{ 'menu.start' | t }}</div>
+			</div>
+		</div>
+	</div>
+
+	<!-- servers -->
+	<div class="sheet" data-if="view == 'servers'">
+		<div class="top">
+			<div class="round" data-event-click="go('home')">‹</div>
+			<div class="name">{{ 'menu.servers' | t }}</div>
+			<div class="chips wideChips"><div class="cell" data-for="one : sources"><div class="chip" data-class-chosen="one.chosen" data-event-click="source(one.name)">{{one.label}}</div></div></div>
+			<div class="button" data-event-click="again()">{{ 'menu.refresh' | t }}</div>
+		</div>
+		<div class="filters">
+			<div class="caption">{{ 'menu.search' | t }}</div>
+			<input type="text" id="search" data-value="search"/>
+			<div class="caption">{{ 'menu.hideEmpty' | t }}</div>
+			<div class="switch" data-class-on="hideEmpty" data-event-click="empty()"><div class="knob"></div></div>
+			<div class="caption">{{ 'menu.hideFull' | t }}</div>
+			<div class="switch" data-class-on="hideFull" data-event-click="full()"><div class="knob"></div></div>
+			<div class="grow"></div>
+			<div class="caption">{{serverState}}</div>
+		</div>
+		<div class="server headline">
+			<div class="star"></div><div class="serverName">{{ 'menu.server' | t }}</div><div class="serverMap">{{ 'menu.map' | t }}</div>
+			<div class="serverMode">{{ 'menu.mode' | t }}</div><div class="serverPlayers">{{ 'menu.players' | t }}</div><div class="serverPing">{{ 'menu.ping' | t }}</div>
+		</div>
+		<div class="list" id="servers">
+			<div data-for="row : servers">
+				<div class="server" data-class-chosen="row.chosen" data-class-foreign="!row.playable" data-event-click="pickServer(row.place)" data-event-dblclick="join()">
+					<div class="star" data-class-on="row.favourite" data-event-click="favourite(row.place)">★</div>
+					<div class="serverName">{{row.name}}<span class="lock" data-if="row.locked">{{ 'menu.locked' | t }}</span></div>
+					<div class="serverMap">{{row.map}}</div>
+					<div class="serverMode">{{row.mode}}</div>
+					<div class="serverPlayers">{{row.players}}</div>
+					<div class="serverPing">{{row.ping}}</div>
+				</div>
+			</div>
+		</div>
+		<div class="filters bottom">
+			<div class="caption">{{ 'menu.address' | t }}</div>
+			<input type="text" id="address" data-value="address"/>
+			<div class="caption">{{ 'menu.password' | t }}</div>
+			<input type="password" id="password" data-class-asked="asksPassword" data-value="password"/>
+			<div class="button" data-event-click="connect()">{{ 'menu.connect' | t }}</div>
+			<div class="grow"></div>
+			<div class="button strong" data-class-off="!serverChosen" data-event-click="join()">{{ 'menu.join' | t }}</div>
+		</div>
+	</div>
+
+	<div id="message" data-if="message != ''">{{message}}</div>
+</body>
+</rml>

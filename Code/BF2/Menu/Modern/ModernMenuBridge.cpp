@@ -4,6 +4,8 @@
 #if !DEDICATED && defined(_WIN32) && !(defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR)
 
 #include "ModernMenuBridge.h"
+#include "ModernMenuGame.h"
+#include "ModernMenuGameEngine.h"
 #include "ModernMenuPlayer.h"
 #include "ModernMenuUi.h"
 
@@ -108,7 +110,8 @@ class Overlay final : public IEventListener, public modernmenu::Backend
 {
 public:
     bool  started = false;
-    bool  shown = false;                    // the page; the button of the main menu comes and goes with that menu
+    bool  shown = false;                    // the options; the button of the main menu comes and goes with that menu
+    bool  paused = false;                   // the pause page over a running game
 
     void handleEvent(EventCategory, unsigned int id, EventNode*, void* data) override
     {
@@ -126,36 +129,126 @@ public:
             && !graphics::levelLoading() && graphics::profileChosen();
     }
 
+    // docs/modern-menu.md: this menu in place of the original one.
+    bool replacesMenu() const
+    {
+        return started && !m_failed && graphics::active() && graphics::value(graphics::settingNamed("page.menu")) != "original";
+    }
+
+    bool onOwnPage() const { return !shown && m_page >= static_cast<int>(modernmenu::Page::Home); }
+
+    // The page that has the screen in this frame, or -1.
+    int pageOf(const OverlayFrame& frame)
+    {
+        using modernmenu::Page;
+        if (shown)
+            return static_cast<int>(Page::Settings);
+        if (frame.world)
+            return paused ? static_cast<int>(Page::Pause) : -1;
+        if (menuLogic && replacesMenu())
+        {
+            if (menuLogic->getClassId() == CID_BetweenRoundsLogic)
+                return static_cast<int>(roundIsOver() ? Page::Round : Page::Loading);
+            if (menuLogic->getClassId() == CID_MainMenuLogic)
+                return static_cast<int>(Page::Home);
+        }
+        return inMainMenu() ? static_cast<int>(Page::Corner) : -1;
+    }
+
+    // One menu serves the loading of a level and the end of a round. A load raises its flag before the menu opens; the end of
+    // a round has the names of the teams instead.
+    bool roundIsOver()
+    {
+        ui::ISwiffHost* const host = menuLogic->getSwiffHost();
+        if (m_rounds != menuLogic)
+        {
+            const SwiffEndOfRoundInfo* const info = host ? host->getEndOfRoundInfo() : 0;
+            m_roundOver = info && !host->getFlag7B8() && !info->teams[0].name.empty();
+            m_rounds = menuLogic;
+        }
+        if (host && host->getFlag7B8())
+            m_roundOver = false;
+        return m_roundOver;
+    }
+
     void draw(const OverlayFrame& frame)
     {
         m_inWorld = frame.world;
+        if (!menuLogic)
+            m_rounds = 0;
         if (frame.world)
             m_worldSeen = true;
         else if (!game || graphics::levelLoading())
             m_worldSeen = false;
-        const bool corner = !shown && !frame.world && inMainMenu();
         if (shown && !frame.world && !inMainMenu())
             close();                                // a level is being loaded, or the round is over
+        if (paused && !frame.world)
+            paused = false;                         // the game ended below it
         m_cornerShown = false;
-        if (!shown && !corner)
+        const int page = pageOf(frame);
+        m_page = -1;
+        if (page < 0)
             return;
         if (!ui(frame.device))
+        {
+            closePause();
             return;
-        if (shown)
+        }
+        if (shown || paused)
         {
             releaseMouse();
             pointer(true);
-            player::frame();
-            soften(frame);
         }
+        if (shown)
+            player::frame();
+        const bool overFilm = !frame.world && replacesMenu() && page <= static_cast<int>(modernmenu::Page::Home);
+        if (overFilm && frame.film)
+            frame.film();
+        if (shown || paused)
+            soften(frame);
         m_width = frame.width;
         m_height = frame.height;
-        if (!m_ui->draw(shown ? modernmenu::Page::Settings : modernmenu::Page::Corner, frame.device, frame.width, frame.height))
+        if (!m_ui->draw(static_cast<modernmenu::Page>(page), frame.device, frame.width, frame.height))
         {
             close();                                // the keyboard must not stay with a page nobody sees
+            closePause();
+            m_failed = m_failed || page >= static_cast<int>(modernmenu::Page::Home);     // the original menu then
             return;
         }
-        m_cornerShown = corner;
+        m_page = page;
+        m_cornerShown = page == static_cast<int>(modernmenu::Page::Corner);
+    }
+
+    // The menu key in a running game. False when the original menu is to answer it.
+    bool openPause()
+    {
+        if (paused || !replacesMenu() || menuLogic)
+            return paused;
+        paused = true;
+        m_pausedAt = GetTickCount64();
+        m_softness = 0.0f;
+        m_sharpUntil = 0;
+        m_softenedAt = m_pausedAt;
+        releaseMouse();
+        return true;
+    }
+
+    void closePause()
+    {
+        if (!paused)
+            return;
+        paused = false;
+        if (!shown)
+            giveBack();
+    }
+
+    // The mouse, to the game.
+    void giveBack()
+    {
+        pointer(false);
+        if (m_mouseReleased && !menuLogic)
+            static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFMouse)->activate();
+        m_mouseReleased = false;
     }
 
     // The game behind the page is out of focus, except for a moment after a graphics setting was changed: that is what
@@ -167,13 +260,18 @@ public:
         m_softenedAt = now;
         const bool sharp = frame.world && now < m_sharpUntil;
         m_softness = sharp ? (std::max)(0.0f, m_softness - step) : (std::min)(1.0f, m_softness + step);
-        if (frame.soften && m_softness > 0.0f)
-            frame.soften(m_softness);
+        float sheet[4];                             // below the letters it stays as it is
+        const bool there = m_ui && shown && m_ui->sheet(sheet);
+        const std::string blur = graphics::value(graphics::settingNamed("style.blur"));
+        const float most = blur == "none" ? 0.0f : blur == "light" ? 0.5f : 1.0f;
+        if (frame.soften && most > 0.0f && (there || m_softness > 0.0f))
+            frame.soften(m_softness * most, there ? sheet : 0);
     }
 
     void stop()
     {
         close();
+        paused = false;
         delete m_ui;
         m_ui = 0;
     }
@@ -189,26 +287,35 @@ public:
         case WM_SYSKEYDOWN:
             return keyDown(wParam, (lParam & (1 << 30)) != 0);
         case WM_CHAR:
+            if (onOwnPage() && m_ui)
+            {
+                wchar_t wide = static_cast<wchar_t>(wParam);
+                const char narrow = static_cast<char>(wParam);
+                if (IsWindowUnicode(window) || MultiByteToWideChar(CP_ACP, 0, &narrow, 1, &wide, 1) == 1)
+                    m_ui->character(wide);
+                return true;
+            }
+            return shown || held();
         case WM_SYSCHAR:
             return shown || held();
         case WM_MOUSEMOVE:
-            if (shown || m_cornerShown)
+            if (shown || m_cornerShown || onOwnPage())
                 movePointer(window, static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam)));
-            return shown;
+            return shown || onOwnPage();
         case WM_LBUTTONDOWN:
         case WM_LBUTTONDBLCLK:
         case WM_LBUTTONUP:
             if (shown && player::capturing())
                 return true;
-            if (!shown && !(m_cornerShown && m_ui && m_ui->pointerOnPage()))
+            if (!shown && !onOwnPage() && !(m_cornerShown && m_ui && m_ui->pointerOnPage()))
                 return false;
             if (m_ui)
                 m_ui->mouseButton(message != WM_LBUTTONUP);
             return true;
         case WM_MOUSEWHEEL:
-            if (shown && m_ui && !player::capturing())
+            if ((shown || onOwnPage()) && m_ui && !player::capturing())
                 m_ui->mouseWheel(static_cast<float>(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA);
-            return shown;
+            return shown || onOwnPage();
         case WM_ACTIVATEAPP:
             if (!wParam)
                 m_waitsForKey = false;
@@ -252,14 +359,15 @@ public:
         std::vector<modernmenu::SettingRow> rows;
         if (tab == "sound")
             return player::sound();
-        const bool controls = tab == "controls";
-        if (controls)
+        if (tab == "game")
+            return player::play();
+        if (tab == "controls")
             rows = player::controls();
         for (int i = 0; i < graphics::settingCount(); ++i)
         {
             const graphics::Setting& one = graphics::setting(i);
             const std::string group = one.group;
-            if (!graphics::available(i) || controls != (group == "pointer" || group == "page"))
+            if (tabOf(one) != tab || !graphics::available(i))
                 continue;
             modernmenu::SettingRow row;
             row.name = one.name;
@@ -284,16 +392,30 @@ public:
         return rows;
     }
 
+    // The tab that shows a setting. What a soldier's keys do on foot is with the other keys of the soldier.
+    static std::string tabOf(const graphics::Setting& one)
+    {
+        const std::string group = one.group;
+        if (graphics::ofPicture(one))
+            return "graphics";
+        if (group == "mouse" || (group == "feet" && player::map() == "InfantryPlayerInputControlMap"))
+            return "controls";
+        return group == "style" || group == "page" || group == "pointer" ? "menu" : "";
+    }
+
     static bool isSwitch(const std::string& name, const std::vector<std::string>& places)
     {
-        return places.size() == 2 && places[0] == "0" && places[1] == "1" && name != "shadows.level";
+        for (const char* one : { "shadows.level", "feet.holdToAim", "feet.crouchToggle", "feet.sprintToggle" })
+            if (name == one)
+                return false;                   // two ways, each with its name
+        return places.size() == 2 && places[0] == "0" && places[1] == "1";
     }
 
     // Distances and speeds; the others have a name for each of their few values.
     static bool isSlider(const std::string& name)
     {
-        for (const char* one : { "shadows.farRange", "shadows.farInterval", "shadows.nearRange", "shadows.soldierRange",
-                                 "image.detailDistance", "video.viewDistance", "pointer.speed" })
+        for (const char* one : { "shadows.farRange", "shadows.nearRange", "shadows.soldierRange",
+                                 "image.detailDistance", "video.viewDistance", "pointer.speed", "feet.aimSpeed" })
             if (name == one)
                 return true;
         return false;
@@ -319,11 +441,24 @@ public:
     void bind(const std::string& name, bool second) override { player::bind(name, second); }
     void clear(const std::string& name, bool second) override { player::clear(name, second); }
     std::string notice(std::string& about) override { return player::notice(about); }
+    bool canExchange() override { return player::canExchange(); }
+    void exchange() override { player::exchange(); }
+
+    modernmenu::Look look() override
+    {
+        const auto chosen = [](const char* name) { return graphics::value(graphics::settingNamed(name)); };
+        modernmenu::Look look;
+        look.accent = chosen("style.accent");
+        const std::string panel = chosen("style.panel"), text = chosen("style.text");
+        look.panel = panel == "clear" ? 0.62f : panel == "solid" ? 1.0f : 0.87f;
+        look.text = text == "small" ? 0.88f : text == "large" ? 1.12f : text == "larger" ? 1.25f : 1.0f;
+        look.still = chosen("style.still") == "1";
+        return look;
+    }
 
     void showGame(int setting = -1)
     {
-        const std::string group = setting < 0 ? std::string() : graphics::setting(setting).group;
-        if (group != "pointer" && group != "page")
+        if (setting < 0 || graphics::ofPicture(graphics::setting(setting)))
             m_sharpUntil = GetTickCount64() + 3000;
     }
 
@@ -367,7 +502,14 @@ public:
             graphics::forgetAll();
         }
         else
+        {
+            std::vector<int> own;
+            for (int i = 0; i < graphics::settingCount(); ++i)
+                if (tabOf(graphics::setting(i)) == tab && std::strcmp(graphics::setting(i).name, "page.key") != 0)
+                    own.push_back(i);           // the way back here stays the same
+            graphics::forget(own);
             player::reset(tab);
+        }
     }
 
     modernmenu::Status status() override
@@ -414,10 +556,8 @@ public:
             return;                                 // that question comes first
         shown = false;
         m_waitsForKey = false;
-        pointer(false);
-        if (m_mouseReleased && !menuLogic)
-            static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFMouse)->activate();
-        m_mouseReleased = false;
+        if (!paused)
+            giveBack();
         graphics::writeNow();
         player::end();
     }
@@ -501,6 +641,8 @@ private:
             shown ? close() : open();
             return true;
         }
+        if (onOwnPage())
+            return ownKey(key, repeated);
         if (!shown)
             return held();
         float left;
@@ -529,6 +671,23 @@ private:
             break;
         default: break;
         }
+        return true;
+    }
+
+    bool ownKey(WPARAM key, bool repeated)
+    {
+        if (!m_ui || (GetKeyState(VK_MENU) & 0x8000))
+            return false;                           // Alt+F4 and the like are not for the page
+        if (key == VK_ESCAPE)
+        {
+            // The press that opened the pause page may still be on its way here.
+            if (repeated || (paused && GetTickCount64() - m_pausedAt < 250))
+                return true;
+            hold(key);
+            paused ? closePause() : static_cast<void>(m_ui->back());
+            return true;
+        }
+        m_ui->keyDown(static_cast<int>(key), (GetKeyState(VK_SHIFT) & 0x8000) != 0, (GetKeyState(VK_CONTROL) & 0x8000) != 0);
         return true;
     }
 
@@ -581,7 +740,7 @@ private:
         std::vector<std::string> folders;
         folders.push_back(hfe::settings->stringGet("GSModDirectory", "mods/bf2") + "/ModernMenu");
         folders.push_back(beside + "/ModernMenu");
-        m_ui = uiFactory ? uiFactory(*this, device, folders) : 0;
+        m_ui = uiFactory ? uiFactory(*this, engineGame(), device, folders) : 0;
         m_failed = !m_ui;
         QueryPerformanceCounter(&ended);
         modern::log(m_ui ? "ready after " + std::to_string((ended.QuadPart - begun.QuadPart) * 1000 / second.QuadPart) + " ms"
@@ -595,6 +754,10 @@ private:
     bool            m_failed = false;
     bool            m_inWorld = false, m_worldSeen = false;
     bool            m_cornerShown = false;
+    int             m_page = -1;                // that of the last frame
+    const void*     m_rounds = 0;               // the menu that m_roundOver was read for
+    bool            m_roundOver = false;
+    ULONGLONG       m_pausedAt = 0;
     bool            m_waitsForKey = false;
     bool            m_mouseReleased = false;
     int             m_raised = 0;
@@ -637,8 +800,12 @@ bool windowMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 
 bool holdsInput()
 {
-    return overlay().started && (overlay().shown || overlay().held());
+    return overlay().started && (overlay().shown || overlay().paused || overlay().held());
 }
+
+bool replacesMenu() { return overlay().replacesMenu(); }
+bool openPause() { return overlay().openPause(); }
+void closePause() { overlay().closePause(); }
 
 } // namespace modern
 } // namespace hfe

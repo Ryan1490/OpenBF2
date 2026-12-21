@@ -1,0 +1,41 @@
+# Keys and mouse of the local player
+
+What a key means on foot, and where the mouse is read. `[CHOSEN, not recovered]` Windows client only. Every option has the
+retail behaviour one step away; the options page ([Graphics settings](graphics-settings.md)) shows them under Controls, and
+a mod or the console can set them.
+
+| Command | Default | Meaning |
+|---|---|---|
+| `openbf2.controls.parachuteOnJump 0/1` | 1 | in a fall the jump key opens the parachute; 0 is retail |
+| `openbf2.controls.holdToAim 0/1` | 0 | aiming lasts as long as the key is held; 0 is retail, each press changes it |
+| `openbf2.controls.crouchToggle 0/1` | 0 | one press crouches until the next one, a jump or lying down |
+| `openbf2.controls.sprintToggle 0/1` | 0 | one press sprints until the soldier stops, lies down, crouches, fires or aims |
+| `openbf2.controls.aimSpeed <0.1..5>` | 1 | speed of the mouse while aiming, on top of the weapon's own `zoom.mouseSpeedMod` |
+| `openbf2.controls.rawMouse 0/1` | 0 | Windows' raw input in place of DirectInput; can change in a game |
+
+## How the keys work
+
+`GameClient::sampleLocalInput` takes one tick of input, predicts it and sends it; in a game of this computer
+`GameServer::processLocalPlayersInputs` does so. `Game/GameClient/InputComfort.cpp` rewrites that tick first, so prediction and server see the same keys, and only keys that a hand could press. An original
+server needs nothing.
+
+- **Parachute.** The parachute is the weapon of slot 9 in every kit (`ParachuteLauncher`). The jump key also presses that
+  slot's key while the launcher itself says that a parachute may open: a fall of at least 10 m/s, two metres of air below
+  (`SpawnObjectFireComp::isSelectable`). The press that began the jump does not count. A mod with another weapon in slot 9 is
+  left alone: the projectile must be a `Parachute`.
+- **Aiming.** The game changes the aim at each press of the key, on both sides of the network. With `holdToAim` the client
+  sends a press when the key goes down and another when it comes up, and one more after a reload that ended the aim. The state
+  is read back from the weapon, never assumed. Weapons with two magnifications (6 of the 203 in AIX that zoom) keep one press for each.
+- **Mouse.** `aimSpeed` multiplies the counts before they are sent.
+
+## Raw mouse
+
+Retail reads the mouse through a DirectInput buffer of 128 events and drops a whole poll when it overflows, which a mouse of
+1000 Hz and more can do in one slow frame. `IO/Input/RawMouse.cpp` turns `WM_INPUT` reports into the same events, so sensitivity,
+inversion and the control maps are untouched. If Windows refuses, the player stays on DirectInput. While
+`BF2_INPUT_SCRIPT` runs, the script is the mouse.
+
+## Origin
+
+The toggle of the crouch key (`1fe1f0f72`) and the raw mouse (`0b8434853`) come from BF2CE (`AndreasLauvhjell/OpenBF2CE`, GPL-3.0).
+Its `+rawMouse 1` is `openbf2.controls.rawMouse 1` here, since the option can change in a game.

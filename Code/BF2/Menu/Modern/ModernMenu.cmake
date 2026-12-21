@@ -27,6 +27,7 @@ file(GLOB bf2_rmlui_sources
 add_library(bf2_modernmenu_ui STATIC EXCLUDE_FROM_ALL
     ${bf2_rmlui_sources}
     "${BF2_MODERN_MENU_DIR}/ModernMenuRenderer.cpp"
+    "${BF2_MODERN_MENU_DIR}/ModernMenuHome.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuUi.cpp")
 target_include_directories(bf2_modernmenu_ui PRIVATE "${BF2_RMLUI_DIR}/Include")
 target_compile_features(bf2_modernmenu_ui PRIVATE cxx_std_17)

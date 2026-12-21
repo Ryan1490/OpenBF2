@@ -3,6 +3,7 @@
 #include "MouseDevice.h"
 #if !DEDICATED
 #include "MouseFrameCounts.h"          // [CHOSEN, not recovered] per-frame counts
+#include "RawMouse.h"                  // [CHOSEN, not recovered] raw input instead of DirectInput
 #include "../../Core/Debug.h"
 #include "../../Core/Ids.h"
 #include "../../Game/Main/BF2ClientSeams.h"
@@ -75,6 +76,7 @@ MouseDevice::MouseDevice()
 // BF2.exe 0x006D80E0
 MouseDevice::~MouseDevice()
 {
+    raw_mouse::end();                                   // [CHOSEN, not recovered]
     if (m_device) {
         m_device->Unacquire();
         m_device->Release();
@@ -115,6 +117,7 @@ bool MouseDevice::setCooperativeMode(InputDeviceMode mode)
     if (m_device->SetCooperativeLevel(GetFocus(), flags) != DI_OK)
         return setCooperativeModeForWindow(g_bf2Render->getWindow()->getHwnd(), mode);
     m_mode = mode;
+    raw_mouse::setExclusive(mode == 0);                 // [CHOSEN, not recovered]
     return true;
 }
 
@@ -134,6 +137,12 @@ bool MouseDevice::activate()
 {
     if (!m_device)
         return false;
+    // [CHOSEN, not recovered] Raw input takes the place of the acquisition. A script of keys has neither.
+    if (!m_active && raw_mouse::usable() && !inputscript::winInputScriptActive()
+        && (raw_mouse::active() || raw_mouse::begin(m_mode == 0))) {
+        m_active = true;
+        return true;
+    }
     if (!m_active) {
         m_active = m_device->Acquire() == DI_OK;
         // [TEMP] [CHOSEN, not recovered] BF2_INPUT_SCRIPT (Platform/Windows/WinInputScript.h): the
@@ -152,6 +161,7 @@ bool MouseDevice::deActivate()
     if (!m_device)
         return false;
     if (m_active) {
+        raw_mouse::end();                               // [CHOSEN, not recovered]
         m_device->Unacquire();
         m_active = false;
         m_samples.clear();                              // peak queue is retained
@@ -328,6 +338,26 @@ void MouseDevice::update(float deltaTime)
     if (m_samples.size() > 256) {
         m_samples.clear();
         m_peakSamples.clear();
+    }
+    // [CHOSEN, not recovered] The player may change the source in a game.
+    if (raw_mouse::usable() != raw_mouse::active() && !inputscript::winInputScriptActive()) {
+        deActivate();
+        activate();
+    }
+    if (raw_mouse::active()) {
+        std::list<DIDEVICEOBJECTDATA> events;
+        unsigned long polled = 0;
+        if (!raw_mouse::take(events, polled)) {         // as DIERR_INPUTLOST below
+            m_samples.clear();
+            m_peakSamples.clear();
+            m_buttons = m_previousButtons = 0;
+            m_axes[0] = m_axes[1] = m_axes[2] = m_axes[3] = 0.0f;
+        }
+        m_sampleTime = m_pollTime;
+        m_pollTime = polled;
+        m_samples.insert(m_samples.end(), events.begin(), events.end());
+        m_peakSamples.insert(m_peakSamples.end(), events.begin(), events.end());
+        return;
     }
     DWORD count;
     HRESULT result;

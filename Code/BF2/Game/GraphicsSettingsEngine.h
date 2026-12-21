@@ -49,7 +49,8 @@ std::vector<std::string> offered(int setting);
 
 void   choose(int setting, const std::string& value);
 void   choosePreset(Preset preset);
-void   forgetAll();                         // back to Automatic and the mod's values
+void   forgetAll();                         // back to Automatic and the mod's values, for what draws the picture
+void   forget(const std::vector<int>& which);       // each back to the value of the mod or of the game
 Preset preset();                            // Custom as soon as a value differs from the chosen one
 Preset automaticPreset();                   // what Automatic stands for on this machine
 

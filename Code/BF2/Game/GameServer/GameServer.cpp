@@ -38,6 +38,7 @@
 #include "../Python/PythonHost.h"              // pythonHost() / initializeGameMode
 #include "../Python/PyRef.h"                   // the buildArgs result
 #include "../Common/PlayerAction.h"             // processLocalPlayersInputs
+#include "../GameClient/InputComfort.h"         // [CHOSEN, not recovered] processLocalPlayersInputs
 #include "../GameLogic/ActionBuffer.h"          // ditto - pushBack
 #include "../../Core/System.h"                  // WorldPref::getTickCount
 #include "../GameEvents/CreatePlayerEvent.h"   // createPlayer's broadcast
@@ -2952,6 +2953,9 @@ void GameServer::processLocalPlayersInputs(int steps)
 
     for (int pushed = 0; pushed < steps; ++pushed)
     {
+#if !DEDICATED
+        const bool sampled = node != m_playerInputs.end();       // [CHOSEN, not recovered]
+#endif
         if (node == m_playerInputs.end())
         {
             // only the analogue values - see the header block
@@ -2965,6 +2969,9 @@ void GameServer::processLocalPlayersInputs(int steps)
                 localPlayer->getAutoInput(input, false);         // the head only
             ++node;
         }
+#if !DEDICATED
+        input_comfort::apply(localPlayer, input, sampled);       // [CHOSEN, not recovered] as GameClient::sampleLocalInput
+#endif
 
         PlayerAction action;
         action.set(input);

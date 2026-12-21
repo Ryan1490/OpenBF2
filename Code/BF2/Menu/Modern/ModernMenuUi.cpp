@@ -7,6 +7,8 @@
 #include <windows.h>
 
 #include "ModernMenuUi.h"
+#include "ModernMenuGame.h"
+#include "ModernMenuHome.h"
 #include "ModernMenuRenderer.h"
 #include "../MenuViewport.h"
 
@@ -14,6 +16,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <list>
 #include <map>
 #include <memory>
@@ -31,6 +34,45 @@ public:
         static const ULONGLONG start = GetTickCount64();
         return static_cast<double>(GetTickCount64() - start) / 1000.0;
     }
+    void JoinPath(Rml::String& translated, const Rml::String& document, const Rml::String& path) override
+    {
+        if (path.compare(0, 5, "game:") == 0)
+            translated = path;                      // a file of the game, not one beside the page
+        else
+            Rml::SystemInterface::JoinPath(translated, document, path);
+    }
+    void SetClipboardText(const Rml::String& text) override
+    {
+        const std::wstring wide = widened(text);
+        if (!OpenClipboard(nullptr))
+            return;
+        EmptyClipboard();
+        if (const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, (wide.size() + 1) * sizeof(wchar_t)))
+        {
+            std::memcpy(GlobalLock(memory), wide.c_str(), (wide.size() + 1) * sizeof(wchar_t));
+            GlobalUnlock(memory);
+            SetClipboardData(CF_UNICODETEXT, memory);
+        }
+        CloseClipboard();
+    }
+    void GetClipboardText(Rml::String& text) override
+    {
+        text.clear();
+        if (!OpenClipboard(nullptr))
+            return;
+        const HANDLE memory = GetClipboardData(CF_UNICODETEXT);
+        if (const wchar_t* const wide = memory ? static_cast<const wchar_t*>(GlobalLock(memory)) : nullptr)
+        {
+            const int size = WideCharToMultiByte(CP_UTF8, 0, wide, -1, nullptr, 0, nullptr, nullptr);
+            text.resize(size > 0 ? size : 0);
+            if (size > 0)
+                WideCharToMultiByte(CP_UTF8, 0, wide, -1, &text[0], size, nullptr, nullptr);
+            while (!text.empty() && text.back() == '\0')
+                text.pop_back();
+            GlobalUnlock(memory);
+        }
+        CloseClipboard();
+    }
     bool LogMessage(Rml::Log::Type type, const Rml::String& message) override
     {
         if (type == Rml::Log::LT_ERROR || type == Rml::Log::LT_WARNING || type == Rml::Log::LT_ASSERT)
@@ -39,14 +81,23 @@ public:
     }
 
 private:
+    static std::wstring widened(const std::string& text)
+    {
+        const int size = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0);
+        std::wstring wide(size > 0 ? size : 0, L'\0');
+        if (size > 0)
+            MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), &wide[0], size);
+        return wide;
+    }
+
     Backend& m_backend;
 };
 
-// "page:/<name>" in the first folder that has it.
+// "page:/<name>" in the first folder that has it, "game:<path>" a file of the game or its archives.
 class PageFiles : public Rml::FileInterface
 {
 public:
-    explicit PageFiles(const std::vector<std::string>& folders) : m_folders(folders) {}
+    PageFiles(const std::vector<std::string>& folders, Game& game) : m_folders(folders), m_game(game) {}
 
     std::string find(const std::string& name) const
     {
@@ -57,28 +108,86 @@ public:
     }
     Rml::FileHandle Open(const Rml::String& path) override
     {
+        std::unique_ptr<Opened> opened(new Opened());
+        if (path.compare(0, 5, "game:") == 0)
+            return m_game.readFile(path.substr(5), opened->data) ? reinterpret_cast<Rml::FileHandle>(opened.release()) : 0;
         const std::string found = find(path.compare(0, 6, "page:/") == 0 ? path.substr(6) : path);
         FILE* file = nullptr;
         if (found.empty() || fopen_s(&file, found.c_str(), "rb") != 0)
             return 0;
-        return reinterpret_cast<Rml::FileHandle>(file);
+        char piece[65536];
+        for (size_t got; (got = std::fread(piece, 1, sizeof(piece), file)) != 0;)
+            opened->data.append(piece, got);
+        std::fclose(file);
+        if (found.size() > 5 && found.compare(found.size() - 5, 5, ".rcss") == 0)
+            dress(opened->data);
+        return reinterpret_cast<Rml::FileHandle>(opened.release());
     }
-    void Close(Rml::FileHandle file) override { std::fclose(reinterpret_cast<FILE*>(file)); }
+    void Close(Rml::FileHandle file) override { delete reinterpret_cast<Opened*>(file); }
     size_t Read(void* buffer, size_t size, Rml::FileHandle file) override
     {
-        return std::fread(buffer, 1, size, reinterpret_cast<FILE*>(file));
+        Opened& opened = *reinterpret_cast<Opened*>(file);
+        size = std::min(size, opened.data.size() - opened.at);
+        std::memcpy(buffer, opened.data.data() + opened.at, size);
+        opened.at += size;
+        return size;
     }
     bool Seek(Rml::FileHandle file, long offset, int origin) override
     {
-        return std::fseek(reinterpret_cast<FILE*>(file), offset, origin) == 0;
+        Opened& opened = *reinterpret_cast<Opened*>(file);
+        const long long from = origin == SEEK_SET ? 0 : static_cast<long long>(origin == SEEK_CUR ? opened.at : opened.data.size());
+        if (from + offset < 0 || from + offset > static_cast<long long>(opened.data.size()))
+            return false;
+        opened.at = static_cast<size_t>(from + offset);
+        return true;
     }
-    size_t Tell(Rml::FileHandle file) override
-    {
-        return static_cast<size_t>(std::ftell(reinterpret_cast<FILE*>(file)));
-    }
+    size_t Tell(Rml::FileHandle file) override { return reinterpret_cast<Opened*>(file)->at; }
+
+    void setLook(const Look& look) { m_look = look; }
 
 private:
+    // The sheets are written for the usual look; the player's is put in as they are read.
+    void dress(std::string& sheet) const
+    {
+        static const struct { const char* name; int red, green, blue; } kAccents[] = {
+            { "green", 0x5f, 0xd3, 0x8a }, { "orange", 0xff, 0xa0, 0x45 }, { "red", 0xff, 0x74, 0x6b },
+            { "violet", 0xb4, 0x92, 0xff }, { "white", 0xdf, 0xe6, 0xee } };
+        for (const auto& accent : kAccents)
+            if (m_look.accent == accent.name)
+                // Every blue of the sheets, and how far it is from the accent: towards white, or towards black.
+                for (const auto& shade : { std::make_pair("#4da3ff", 0.0f), std::make_pair("#7fbcff", 0.28f), std::make_pair("#9bcbff", 0.44f),
+                                           std::make_pair("#bfe0ff", 0.65f), std::make_pair("#2f6fb8", -0.32f) })
+                {
+                    const auto mixed = [&](int part) {
+                        return static_cast<int>(shade.second >= 0.0f ? part + (255 - part) * shade.second : part * (1.0f + shade.second));
+                    };
+                    char text[16];
+                    std::snprintf(text, sizeof(text), "#%02x%02x%02x", mixed(accent.red), mixed(accent.green), mixed(accent.blue));
+                    exchange(sheet, shade.first, text);
+                }
+        char panel[16];
+        std::snprintf(panel, sizeof(panel), "#0c1016%02x", static_cast<int>(m_look.panel * 255.0f + 0.5f));
+        exchange(sheet, "#0c1016e4", panel);
+        exchange(sheet, "#0c1016d8", panel);
+        if (m_look.still)
+            for (const char* moving : { "animation:", "transition:" })
+                for (size_t at = 0; (at = sheet.find(moving, at)) != std::string::npos;)
+                    sheet.erase(at, sheet.find(';', at) == std::string::npos ? std::string::npos : sheet.find(';', at) + 1 - at);
+    }
+    static void exchange(std::string& text, const std::string& what, const std::string& with)
+    {
+        for (size_t at = 0; (at = text.find(what, at)) != std::string::npos; at += with.size())
+            text.replace(at, what.size(), with);
+    }
+
+    Look m_look;
+    struct Opened
+    {
+        std::string data;
+        size_t      at = 0;
+    };
     std::vector<std::string> m_folders;
+    Game&                    m_game;
 };
 
 // The newest write time below the folders, for reading the pages again while they are edited.
@@ -126,9 +235,9 @@ struct Shown
     std::vector<ShownRow>  rows;
     std::vector<ShownName> tabs, chips;
     ShownRow               selected;
-    Rml::String            title, rate, memory, back, close, corner, question, keep, revert, notice;
+    Rml::String            title, rate, memory, back, close, corner, question, keep, revert, notice, exchangeText;
     Rml::String            costCpu, costGpu, costMemory, lightened, waits, firstKey, secondKey;
-    bool                   confirming = false, costs = false;
+    bool                   confirming = false, costs = false, exchange = false;
 };
 
 bool same(const ShownRow& a, const ShownRow& b)
@@ -149,13 +258,13 @@ template <class T> bool same(const std::vector<T>& a, const std::vector<T>& b)
     return all;
 }
 
-const char* const kTabs[] = { "graphics", "sound", "controls" };
+const char* const kTabs[] = { "graphics", "sound", "controls", "game", "menu" };
 
 class UiImpl : public Ui
 {
 public:
-    UiImpl(Backend& backend, IDirect3DDevice9* device, const std::vector<std::string>& folders)
-        : m_backend(backend), m_folders(folders), m_files(folders), m_system(backend), m_renderer(device)
+    UiImpl(Backend& backend, Game& game, IDirect3DDevice9* device, const std::vector<std::string>& folders)
+        : m_backend(backend), m_game(game), m_folders(folders), m_files(folders, game), m_system(backend), m_renderer(device)
     {
     }
 
@@ -190,6 +299,8 @@ public:
         bindModel();
         m_written = newestWriteTime(m_folders);
         loadTexts();
+        m_home.reset(new Home(*m_context, m_game, [this](const std::string& name) { return text(name); },
+                              [this] { m_backend.open(); }));
         return true;
     }
 
@@ -202,14 +313,18 @@ public:
         if (size != m_context->GetDimensions())
             m_context->SetDimensions(size);
         // The pages are written for a screen 1080 high; on a small window letters stop getting smaller.
-        m_context->SetDensityIndependentPixelRatio(std::max(0.64f, std::min(height / 1080.0f, width / 1400.0f)));
+        m_context->SetDensityIndependentPixelRatio(std::max(0.64f, std::min(height / 1080.0f, width / 1400.0f) * m_look.text));
         readAgain();
+        wearLook();
         Rml::ElementDocument* const document = show(page);
         if (!document)
             return false;
         if (page == Page::Corner)
             placeCorner(document, width, height);
-        refresh();
+        if (page == Page::Settings || page == Page::Corner)
+            refresh();
+        else
+            m_home->refresh(page);
         m_context->Update();
         if (!m_renderer.beginFrame(0, 0, width, height, width, height, false))
             return false;
@@ -234,6 +349,19 @@ public:
     }
     void mouseWheel(float notches) override { m_context->ProcessMouseWheel(Rml::Vector2f(0.0f, -notches), 0); }
     bool pointerOnPage() override { return m_context->IsMouseInteracting(); }
+    bool sheet(float* area) override
+    {
+        Rml::Element* const panel = m_document && m_page == Page::Settings ? m_document->GetElementById("panel") : nullptr;
+        if (!panel)
+            return false;
+        const Rml::Vector2f at = panel->GetAbsoluteOffset(Rml::BoxArea::Border), size = panel->GetBox().GetSize(Rml::BoxArea::Border);
+        const float inside = 5.0f * m_context->GetDensityIndependentPixelRatio();      // of its round corners
+        area[0] = at.x + inside;
+        area[1] = at.y + inside;
+        area[2] = at.x + size.x - inside;
+        area[3] = at.y + size.y - inside;
+        return true;
+    }
 
     void key(Key key) override
     {
@@ -286,6 +414,36 @@ public:
         m_nextRefresh = 0;
     }
 
+    bool keyDown(int virtualKey, bool shift, bool control) override
+    {
+        static const struct { int key; Rml::Input::KeyIdentifier name; } kKeys[] = {
+            { VK_UP, Rml::Input::KI_UP }, { VK_DOWN, Rml::Input::KI_DOWN }, { VK_LEFT, Rml::Input::KI_LEFT },
+            { VK_RIGHT, Rml::Input::KI_RIGHT }, { VK_HOME, Rml::Input::KI_HOME }, { VK_END, Rml::Input::KI_END },
+            { VK_PRIOR, Rml::Input::KI_PRIOR }, { VK_NEXT, Rml::Input::KI_NEXT }, { VK_BACK, Rml::Input::KI_BACK },
+            { VK_DELETE, Rml::Input::KI_DELETE }, { VK_TAB, Rml::Input::KI_TAB }, { VK_RETURN, Rml::Input::KI_RETURN },
+            { 'A', Rml::Input::KI_A }, { 'C', Rml::Input::KI_C }, { 'V', Rml::Input::KI_V }, { 'X', Rml::Input::KI_X } };
+        const int modifiers = (shift ? Rml::Input::KM_SHIFT : 0) | (control ? Rml::Input::KM_CTRL : 0);
+        for (const auto& one : kKeys)
+        {
+            if (one.key != virtualKey || (virtualKey >= 'A' && virtualKey <= 'Z' && !control))
+                continue;
+            // Enter in a field is meant for the page; on a button RmlUi clicks it.
+            Rml::Element* const focus = m_context->GetFocusElement();
+            const bool field = focus && focus->GetTagName() == "input";
+            const bool unused = m_context->ProcessKeyDown(one.name, modifiers);
+            if (virtualKey == VK_RETURN && (field || unused))
+                m_home->accept();
+            return true;
+        }
+        return false;
+    }
+    void character(unsigned int unicode) override
+    {
+        if (unicode >= 32 && unicode != 127)
+            m_context->ProcessTextInput(static_cast<Rml::Character>(unicode));
+    }
+    bool back() override { return m_home->back(); }
+
 private:
     // ---- texts ----
 
@@ -301,6 +459,7 @@ private:
         m_shown.corner = text("ui.corner");
         m_shown.question = text("ui.question");
         m_shown.revert = text("ui.revert");
+        m_shown.exchangeText = text("ui.exchange");
         m_shown.costCpu = text("ui.cpu");
         m_shown.costGpu = text("ui.gpu");
         m_shown.costMemory = text("ui.memory");
@@ -418,6 +577,8 @@ private:
         model.Bind("tab", &m_tab);
         model.Bind("aimsSecond", &m_second);
         model.Bind("notice", &m_shown.notice);
+        model.Bind("exchangeable", &m_shown.exchange);
+        model.Bind("exchangeText", &m_shown.exchangeText);
         model.Bind("costs", &m_shown.costs);
         model.Bind("firstKey", &m_shown.firstKey);
         model.Bind("secondKey", &m_shown.secondKey);
@@ -469,6 +630,7 @@ private:
             m_backend.slide(word(with, 0), std::max(0.0f, std::min(1.0f, x / width)), word(with, 1) == "1");
             m_nextRefresh = 0;
         });
+        on("exchange", [this](const Rml::VariantList&) { m_backend.exchange(); });
         on("confirm", [this](const Rml::VariantList& with) { m_backend.confirm(word(with, 0) == "1"); });
         on("open", [this](const Rml::VariantList&) { m_backend.open(); });
         on("shut", [this](const Rml::VariantList&) { m_backend.close(); });
@@ -630,6 +792,7 @@ private:
         std::string about;
         const std::string notice = m_backend.notice(about);
         put(m_shown.notice, notice.empty() ? notice : replaced(text(notice), "#", text(about)), "notice");
+        put(m_shown.exchange, m_backend.canExchange(), "exchangeable");
 
         const Status status = m_backend.status();
         char line[96] = "";
@@ -657,11 +820,18 @@ private:
             m_context->Update();
         }
         m_page = page;
-        m_document = m_context->LoadDocument(page == Page::Corner ? "page:/corner.rml" : "page:/settings.rml");
+        static const char* const kFiles[] = { "settings.rml", "corner.rml", "home.rml", "pause.rml", "loading.rml", "round.rml" };
+        const std::string file = kFiles[static_cast<int>(page)];
+        if (m_backend.language() != m_language)
+            loadTexts();
+        m_document = m_context->LoadDocument("page:/" + file);
         if (m_document)
+        {
             m_document->Show();
+            m_home->opened(page);
+        }
         else if (!m_missing)
-            m_backend.log(page == Page::Corner ? "corner.rml cannot be read" : "settings.rml cannot be read");
+            m_backend.log(file + " cannot be read");
         m_missing = !m_document;
         m_nextRefresh = 0;
         return m_document;
@@ -679,6 +849,18 @@ private:
         document->SetProperty(Rml::PropertyId::Height, pixels(26.0f * unit));
         document->SetProperty(Rml::PropertyId::FontSize, pixels(11.0f * unit));
         document->SetProperty(Rml::PropertyId::LineHeight, pixels(24.0f * unit));
+    }
+
+    void wearLook()
+    {
+        const Look wanted = m_backend.look();
+        if (wanted == m_look)
+            return;
+        m_look = wanted;
+        m_files.setLook(wanted);
+        Rml::Factory::ClearStyleSheetCache();
+        if (m_document)
+            m_document->ReloadStyleSheet();     // the page stays where it was scrolled to
     }
 
     void readAgain()
@@ -707,6 +889,7 @@ private:
         char windows[MAX_PATH] = "";
         GetWindowsDirectoryA(windows, MAX_PATH);
         const std::string system = std::string(windows) + "/Fonts/";
+        loadFont(system + "seguisym.ttf", Rml::Style::FontWeight::Normal, "Symbols");      // the star of a favourite
         if (loadFont(system + "segoeui.ttf", Rml::Style::FontWeight::Normal)
             && loadFont(system + "seguisb.ttf", Rml::Style::FontWeight::Bold))
             return true;
@@ -714,7 +897,7 @@ private:
             && loadFont(m_files.find("fonts/RobotoCondensed-SemiBold.ttf"), Rml::Style::FontWeight::Bold);
     }
 
-    bool loadFont(const std::string& path, Rml::Style::FontWeight weight)
+    bool loadFont(const std::string& path, Rml::Style::FontWeight weight, const char* family = "Interface")
     {
         FILE* file = nullptr;
         if (path.empty() || fopen_s(&file, path.c_str(), "rb") != 0)
@@ -726,12 +909,14 @@ private:
             font.insert(font.end(), piece, piece + got);
         std::fclose(file);
         return Rml::LoadFontFace(Rml::Span<const Rml::byte>(reinterpret_cast<const Rml::byte*>(font.data()), font.size()),
-                                 "Interface", Rml::Style::FontStyle::Normal, weight, true);
+                                 family, Rml::Style::FontStyle::Normal, weight, true);
     }
 
     Backend&                           m_backend;
+    Game&                              m_game;
     std::vector<std::string>           m_folders;
     PageFiles                          m_files;
+    Look                               m_look;
     SystemInterface                    m_system;
     RendererD3D9                       m_renderer;
     std::list<std::vector<char>>       m_fonts;                 // RmlUi reads them until it stops
@@ -741,6 +926,7 @@ private:
     Page                               m_page = Page::Settings;
     bool                               m_missing = false;
     Rml::DataModelHandle               m_model;
+    std::unique_ptr<Home>              m_home;
     Shown                              m_shown;
     Rml::String                        m_tab = kTabs[0];
     bool                               m_second = false;        // which of an action's two keys the keyboard aims at
@@ -754,9 +940,9 @@ private:
 
 } // anonymous namespace
 
-Ui* createUi(Backend& backend, void* device, const std::vector<std::string>& folders)
+Ui* createUi(Backend& backend, Game& game, void* device, const std::vector<std::string>& folders)
 {
-    std::unique_ptr<UiImpl> ui(new UiImpl(backend, static_cast<IDirect3DDevice9*>(device), folders));
+    std::unique_ptr<UiImpl> ui(new UiImpl(backend, game, static_cast<IDirect3DDevice9*>(device), folders));
     return ui->start() ? ui.release() : nullptr;
 }
 

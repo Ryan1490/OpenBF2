@@ -11,9 +11,10 @@ namespace hfe {
 namespace dx9rend {
 namespace soft {
 
-// Lays the softened picture of `target` over it, `strength` 0 to 1. Between BeginScene and EndScene; leaves the
-// device's state as it was. False, and nothing is drawn, when the device cannot.
-bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength);
+// Lays the softened picture of `target` over it, `strength` 0 to 1, and wholly inside `sheet` (left, top, right, bottom in
+// pixels) if there is one. Between BeginScene and EndScene; leaves the device's state as it was. False, and nothing is
+// drawn, when the device cannot.
+bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength, const float* sheet);
 
 // Before every reset, before the device goes, and as soon as no page is open: the copies are in the default pool.
 void release();

@@ -771,10 +771,22 @@ void forgetAll()
     State& s = state();
     if (!s.active)
         return;
-    const int key = settingNamed("page.key");
-    const std::string chosenKey = s.choices.value(key);
+    const Choices before = s.choices;
     s.choices = Choices();
-    s.choices.setValue(key, chosenKey);         // the way back here stays the same
+    for (int i = 0; i < settingCount(); ++i)
+        if (!ofPicture(setting(i)) && !before.value(i).empty())
+            s.choices.setValue(i, before.value(i));
+    applyProperties();
+    changed();
+}
+
+void forget(const std::vector<int>& which)
+{
+    State& s = state();
+    if (!s.active)
+        return;
+    for (std::size_t i = 0; i < which.size(); ++i)
+        s.choices.forget(which[i]);
     applyProperties();
     changed();
 }

@@ -13,7 +13,7 @@
 			<div id="cross" data-event-click="shut()">×</div>
 		</div>
 
-		<div id="chips" data-if="tab != 'sound'">
+		<div id="chips" data-if="tab == 'graphics' || tab == 'controls'">
 			<div class="cell" data-for="one : chips">
 				<div class="chip" data-class-chosen="one.chosen" data-event-click="choose(one.name)">{{one.label}}</div>
 			</div>
@@ -81,7 +81,10 @@
 			</div>
 		</div>
 
-		<div id="notice" data-if="notice != ''">{{notice}}</div>
+		<div id="notice" data-if="notice != ''">
+			<div class="grow">{{notice}}</div>
+			<div class="button strong" data-if="exchangeable" data-event-click="exchange()">{{exchangeText}}</div>
+		</div>
 
 		<div id="foot">
 			<div id="rate">{{rate}}</div>

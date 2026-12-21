@@ -8,8 +8,10 @@
 
 #include "../../BF2/RendDX9/SoftBackground.h"
 #include "../../BF2/Game/GraphicsSettings.h"
+#include "../../BF2/Menu/Modern/ModernMenuGame.h"
 #include "../../BF2/Menu/Modern/ModernMenuUi.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -60,6 +62,21 @@ public:
             add("sound.voipThreshold", "voip", Kind::Slider, "0.10", 0.1f);
             return rows;
         }
+        if (tab == "game")
+        {
+            add("game.autoReload", "play", Kind::Switch, "1", 0.0f);
+            add("game.reverseWheel", "play", Kind::Switch, "1", 0.0f);
+            add("game.tutorial", "play", Kind::Switch, "0", 0.0f);
+            add("game.outOfVoting", "play", Kind::Switch, "1", 0.0f);
+            add("game.intro", "play", Kind::Switch, "1", 0.0f);
+            add("game.crosshairColour", "sight", Kind::Choice, "green", 0.0f);
+            add("game.crosshairAlpha", "sight", Kind::Slider, "0.80", 0.8f);
+            add("game.mapRotates", "map", Kind::Switch, "1", 0.0f);
+            add("game.minimapAlpha", "map", Kind::Slider, "0.80", 0.8f);
+            add("game.iconAlpha", "map", Kind::Slider, "0.85", 0.85f);
+            add("game.hudAlpha", "map", Kind::Slider, "0.60", 0.6f);
+            return rows;
+        }
         if (tab == "controls")
         {
             add("controls.mouse", "mouse", Kind::Slider, "1.25", 0.25f);
@@ -71,7 +88,9 @@ public:
         {
             const graphics::Setting& one = graphics::setting(i);
             const std::string group = one.group;
-            if ((tab == "controls") != (group == "pointer" || group == "page"))
+            const std::string its = graphics::ofPicture(one) ? "graphics" : group == "mouse" || group == "feet" ? "controls"
+                                  : group == "hidden" ? "" : "menu";
+            if (its != tab)
                 continue;
             modernmenu::SettingRow row;
             row.name = one.name;
@@ -84,8 +103,9 @@ public:
                     row.place = k;
             const std::string name = one.name;
             row.fraction = row.places > 1 ? static_cast<float>(row.place) / (row.places - 1) : 0.0f;
-            row.kind = places.empty() ? Kind::Button : places.size() == 2 && places[1] == "1" && name != "shadows.level" ? Kind::Switch
-                     : name.find("Range") != std::string::npos || name.find("istance") != std::string::npos || name == "pointer.speed"
+            row.kind = places.empty() ? Kind::Button : places.size() == 2 && places[1] == "1" && name != "shadows.level"
+                          && name != "feet.holdToAim" && name != "feet.crouchToggle" && name != "feet.sprintToggle" ? Kind::Switch
+                     : name.find("Range") != std::string::npos || name.find("istance") != std::string::npos || name == "pointer.speed" || name == "feet.aimSpeed"
                      ? Kind::Slider : Kind::Choice;
             row.when = static_cast<modernmenu::When>(one.when);
             row.cpu = one.cpu;
@@ -160,6 +180,18 @@ public:
     }
     void bind(const std::string& name, bool) override { asked = name; }
     void clear(const std::string&, bool) override {}
+    bool canExchange() override { return !asked.empty(); }
+    void exchange() override { asked.clear(); }
+    modernmenu::Look look() override
+    {
+        modernmenu::Look look;
+        look.accent = value(graphics::settingNamed("style.accent"));
+        const std::string panel = value(graphics::settingNamed("style.panel")), text = value(graphics::settingNamed("style.text"));
+        look.panel = panel == "clear" ? 0.62f : panel == "solid" ? 1.0f : 0.87f;
+        look.text = text == "small" ? 0.88f : text == "large" ? 1.12f : text == "larger" ? 1.25f : 1.0f;
+        look.still = value(graphics::settingNamed("style.still")) == "1";
+        return look;
+    }
     std::string notice(std::string& about) override
     {
         about = "action.jump";
@@ -203,6 +235,159 @@ private:
         return value.empty() ? "Pause" : value;
     }
     std::string m_language;
+};
+
+// A game with a few profiles, maps and servers. `files` is the folder of a mod, for the pictures of its maps.
+class InventedGame : public modernmenu::Game
+{
+public:
+    std::string who = "Player", files, last;
+    bool        runs = false;
+    float       progress = 0.62f;
+
+    std::string player() override { return who; }
+    std::vector<modernmenu::ProfileRow> profiles() override
+    {
+        std::vector<modernmenu::ProfileRow> rows(3);
+        rows[0].name = "Player";
+        rows[1].index = 1; rows[1].name = "Soldat en ligne"; rows[1].online = rows[1].remembered = true;
+        rows[2].index = 2; rows[2].name = "Essai";
+        return rows;
+    }
+    std::string login(int index, const std::string&, bool) override { who = profiles()[index].name; return ""; }
+    std::string createProfile(const std::string& name) override { last = "create " + name; return name.empty() ? "menu.badName" : ""; }
+    std::string deleteProfile(int index) override { last = "delete " + std::to_string(index); return ""; }
+    void logOut() override { who.clear(); }
+    bool running() override { return runs; }
+    void resume() override { last = "resume"; }
+    void leave() override { last = "leave"; }
+    void quit() override { last = "quit"; }
+    void originalMenu() override { last = "original"; }
+    std::vector<modernmenu::MapChoice> maps() override
+    {
+        std::vector<modernmenu::MapChoice> rows;
+        for (const char* path : { "Dalian_plant", "Daqing_oilfields", "Dragon_valley", "FuShe_Pass", "Gulf_of_Oman", "Kubra_dam",
+                                  "Mashtuur_City", "Operation_Clean_Sweep", "Sharqi_peninsula", "Songhua_Stalemate",
+                                  "Strike_at_Karkand", "Wake_Island_2007", "Zatar_Wetlands" })
+            for (const char* mode : { "gpm_cq", "gpm_coop" })
+            {
+                modernmenu::MapChoice row;
+                row.path = row.name = path;
+                std::replace(row.name.begin(), row.name.end(), '_', ' ');
+                row.mode = mode;
+                row.description = "Les forces de l'USMC tentent de prendre la centrale nucl\xC3\xA9" "aire, dont les tours dominent toute la "
+                                  "c\xC3\xB4te. L'arm\xC3\xA9" "e chinoise tient le port, l'a\xC3\xA9rodrome et les acc\xC3\xA8s de la presqu'\xC3\xAEle.";
+                row.picture = "game:Levels/" + row.path + "/Info/loadmap.png";
+                row.sizes = { 16, 32, 64 };
+                if (std::string(mode) == "gpm_coop")
+                    row.botSizes = { 16, 32, 64 };
+                else if (row.path[0] == 'D')
+                    row.botSizes = { 16 };
+                rows.push_back(row);
+            }
+        return rows;
+    }
+    modernmenu::GameSetup setup() override { return modernmenu::GameSetup(); }
+    bool lastMatch(modernmenu::GameSetup& setup) override
+    {
+        const std::vector<modernmenu::MapChoice> all = maps();
+        if (all.empty() || all[0].botSizes.empty())
+            return false;
+        setup.map = all[0].path;
+        setup.mode = all[0].mode;
+        setup.size = all[0].botSizes.back();
+        setup.botCount = 48;
+        return true;
+    }
+    std::string create(const modernmenu::GameSetup& setup) override
+    {
+        last = "start " + setup.map + " " + setup.mode + " " + std::to_string(setup.size) + " bots " + std::to_string(setup.bots ? setup.botCount : 0);
+        return "";
+    }
+    void browse(const std::string& source) override { last = "browse " + source; }
+    bool browsing() override { return false; }
+    bool servers(std::vector<modernmenu::ServerRow>& rows, long long& revision) override
+    {
+        if (revision == 1)
+            return false;
+        revision = 1;
+        static const char* const names[] = { "=PG= 64 Karkand 24/7 | 300 % tickets", "Hackerspace AIX 2 coop", "Alpha Project - Air Maps",
+                                             "TBF serveur fran\xC3\xA7" "ais", "NAW Infantry Only", "Escadron du dimanche" };
+        for (int i = 0; i < 24; ++i)
+        {
+            modernmenu::ServerRow row;
+            row.name = names[i % 6];
+            row.map = i % 2 ? "Strike at Karkand 64" : "Dalian Plant 32";
+            row.mode = i % 3 ? "mode.gpm_cq" : "mode.gpm_coop";
+            row.address = "10.0.0." + std::to_string(i + 1);
+            row.players = i > 20 ? 0 : 64 - i * 3;
+            row.places = 64;
+            row.ping = 18 + i * 7;
+            row.queryPort = 29900;
+            row.hostPort = 16567;
+            row.locked = i % 5 == 3;
+            row.favourite = i == 1;
+            row.playable = i % 4 != 2;
+            rows.push_back(row);
+        }
+        return true;
+    }
+    std::string join(const std::string& address, int port, int, const std::string&) override
+    {
+        last = "join " + address + ":" + std::to_string(port);
+        return "";
+    }
+    void setFavourite(const modernmenu::ServerRow&, bool) override {}
+    modernmenu::Loading loading() override
+    {
+        modernmenu::Loading now;
+        const modernmenu::MapChoice map = maps()[1];
+        now.map = map.name;
+        now.mode = "mode.gpm_coop";
+        now.description = map.description;
+        now.picture = map.picture;
+        now.progress = progress;
+        now.ready = progress >= 1.0f;
+        return now;
+    }
+    void enter() override { last = "enter"; }
+    modernmenu::Round round() override
+    {
+        modernmenu::Round round;
+        round.map = "Dalian Plant";
+        round.team[0] = "USMC";
+        round.team[1] = "PLA";
+        round.winner = 1;
+        for (int t = 0; t < 2; ++t)
+            for (int i = 0; i < 16; ++i)
+            {
+                modernmenu::RoundPlayer one;
+                one.name = i == 2 && t == 0 ? "Player" : "Bot " + std::to_string(t * 16 + i);
+                one.score = 90 - i * 5;
+                one.teamScore = 30 - i;
+                one.kills = 28 - i;
+                one.deaths = 4 + i;
+                one.local = i == 2 && t == 0;
+                round.players[t].push_back(one);
+            }
+        return round;
+    }
+    bool message(std::string&) override { return false; }
+    std::string gameText(const std::string&, const std::string& otherwise) override { return otherwise; }
+    std::string title() override { return "AIX EXTENDED"; }
+    std::string version() override { return "1.5.3153-802.0"; }
+    void sound(const std::string&) override {}
+    bool readFile(const std::string& path, std::string& data) override
+    {
+        FILE* file = std::fopen((files + "/" + path).c_str(), "rb");
+        if (!file)
+            return false;
+        char piece[65536];
+        for (size_t got; (got = std::fread(piece, 1, sizeof(piece), file)) != 0;)
+            data.append(piece, got);
+        std::fclose(file);
+        return true;
+    }
 };
 
 bool writeBitmap(IDirect3DDevice9* device, const char* path, int width, int height)
@@ -274,10 +459,13 @@ int main(int argc, char** argv)
     bool pictured = argc > 6 && argv[6][0] && load && SUCCEEDED(load(background, nullptr, nullptr, argv[6], nullptr, 5, 0, nullptr));
 
     modernmenu::Page page = modernmenu::Page::Settings;
+    InventedGame around;
+    if (const char* const files = std::getenv("PAGE_GAME_FILES"))
+        around.files = files;
     LARGE_INTEGER before, after, second;
     QueryPerformanceFrequency(&second);
     QueryPerformanceCounter(&before);
-    modernmenu::Ui* ui = modernmenu::createUi(game, device, { argv[1] });
+    modernmenu::Ui* ui = modernmenu::createUi(game, around, device, { argv[1] });
     QueryPerformanceCounter(&after);
     if (!ui)
         return 1;
@@ -298,8 +486,10 @@ int main(int argc, char** argv)
             else
                 device->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF5A6A58, 1.0f, 0);
             QueryPerformanceCounter(&before);
-            if (page == modernmenu::Page::Settings && soft > 0.0f)
-                drawn = dice::hfe::dx9rend::soft::draw(device, back, soft) && drawn;
+            float sheet[4];
+            const bool there = page == modernmenu::Page::Settings && ui->sheet(sheet);
+            if (there || page == modernmenu::Page::Pause)
+                drawn = dice::hfe::dx9rend::soft::draw(device, back, soft, there ? sheet : nullptr) && drawn;
             back->Release();
             drawn = ui->draw(page, device, width, height) && drawn;
             QueryPerformanceCounter(&after);
@@ -320,7 +510,17 @@ int main(int argc, char** argv)
         at = end + 1;
         int x = 0, y = 0;
         std::sscanf(with.c_str(), "%d:%d", &x, &y);
-        if (action == "corner") page = modernmenu::Page::Corner;
+        if (action == "home") page = modernmenu::Page::Home;
+        else if (action == "pause") page = modernmenu::Page::Pause;
+        else if (action == "loading") page = modernmenu::Page::Loading;
+        else if (action == "round") page = modernmenu::Page::Round;
+        else if (action == "loaded") around.progress = 1.0f;
+        else if (action == "out") around.who.clear();
+        else if (action == "back") std::printf("back: %d\n", ui->back() ? 1 : 0);
+        else if (action == "enter") ui->keyDown(VK_RETURN, false, false);
+        else if (action == "nextkey") ui->keyDown(VK_DOWN, false, false);
+        else if (action.compare(0, 5, "type=") == 0) for (const char c : with) ui->character(static_cast<unsigned char>(c));
+        else if (action == "corner") page = modernmenu::Page::Corner;
         else if (action == "confirm") game.asking = true;
         else if (action == "waits") game.everythingWaits = true;
         else if (action == "sharp") soft = 0.0f;
@@ -342,6 +542,12 @@ int main(int argc, char** argv)
         else if (action.compare(0, 6, "wheel=") == 0) { ui->mouseWheel(static_cast<float>(std::atof(with.c_str()))); for (int i = 0; i < 60; ++i) { draw(1); Sleep(10); } }
         else if (action == "down") ui->key(modernmenu::Key::Down);
         else if (action == "right") ui->key(modernmenu::Key::Right);
+        else if (action.compare(0, 4, "set=") == 0)
+        {
+            const int index = graphics::settingNamed(with.substr(0, with.find(':')));
+            if (index >= 0)
+                game.choices.setValue(index, with.substr(with.find(':') + 1));
+        }
         else if (action == "tab") ui->key(modernmenu::Key::NextTab);
         else if (action == "accept") ui->key(modernmenu::Key::Accept);
         else if (action.compare(0, 5, "drag=") == 0)      // from the last place of the mouse
@@ -368,6 +574,8 @@ int main(int argc, char** argv)
     std::printf("%s, %.3f ms per frame, longest %.1f ms; preset %s%s%s%s\n", written && drawn ? "drawn" : "NOT DRAWN", spent / frames,
                 longest, game.preset().c_str(), game.opened ? ", opened" : "", game.closed ? ", closed" : "",
                 ui->pointerOnPage() ? ", pointer on the page" : "");
+    if (!around.last.empty())
+        std::printf("asked: %s\n", around.last.c_str());
     delete ui;
     dice::hfe::dx9rend::soft::release();
     if (background)

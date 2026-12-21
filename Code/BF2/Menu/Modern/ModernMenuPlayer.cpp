@@ -11,6 +11,7 @@
 #include "../../Core/ClassManager.h"
 #include "../../Game/AudioSettings.h"
 #include "../../Game/ControlSettings.h"
+#include "../../Game/GeneralSettings.h"
 #include "../../Game/IGame.h"
 #include "../../Game/LocalProfileManager.h"
 #include "../../Game/Main/BF2ClientSeams.h"
@@ -44,6 +45,7 @@ using modernmenu::Kind;
 using modernmenu::SettingRow;
 
 IAudioSettings*         audio()    { return static_cast<IAudioSettings*>(g_audioSettings); }
+GeneralSettings*        general()  { return static_cast<GeneralSettings*>(static_cast<IGeneralSettings*>(g_generalSettings)); }
 IControlSettings*       settings() { return static_cast<IControlSettings*>(g_controlSettings); }
 io::ControlMapManager*  managed()
 {
@@ -60,6 +62,12 @@ struct State
     ULONGLONG   until = 0, quiet = 0;
     std::string notice, about;
     ULONGLONG   noticeUntil = 0;
+    // The action that lost its key to another one, and the key which that one had: they can be exchanged.
+    int                     robbed = -1;
+    bool                    robbedSecond = false;
+    io::InputDeviceFlags    device = io::IDFKeyboard;
+    io::InputDeviceButtons  button = static_cast<io::InputDeviceButtons>(0);
+    io::InputDeviceKeys     key = static_cast<io::InputDeviceKeys>(0);
 };
 
 State& state()
@@ -77,7 +85,7 @@ void tell(const std::string& what, const std::string& about = std::string())
 
 // ---- the values ----
 
-const char kSound[] = "sound.", kControls[] = "controls.";
+const char kSound[] = "sound.", kControls[] = "controls.", kGame[] = "game.";
 
 struct Amount
 {
@@ -97,6 +105,7 @@ struct Choice
 };
 
 #define BF2_OF(Type, object, Name) [] { return static_cast<Type>(object()->get##Name()); }, [](Type v) { object()->set##Name(v); }
+#define BF2_OF_255(Name) [] { return general()->get##Name() / 255.0f; }, [](float v) { general()->set##Name(v * 255.0f); }
 const Amount kAmounts[] = {
     { "sound.effects",       "volume",  0.0f, 1.0f, 0.05f, BF2_OF(float, audio, EffectsVolume) },
     { "sound.music",         "volume",  0.0f, 1.0f, 0.05f, BF2_OF(float, audio, MusicVolume) },
@@ -107,6 +116,12 @@ const Amount kAmounts[] = {
     { "controls.mouse",      "mouse",   0.0f, 5.0f, 0.05f, BF2_OF(float, settings, MouseSensitivity) },
     { "controls.yaw",        "mouse",   0.0f, 3.0f, 0.05f, BF2_OF(float, settings, YawFactor) },
     { "controls.pitch",      "mouse",   0.0f, 3.0f, 0.05f, BF2_OF(float, settings, PitchFactor) },
+    { "game.crosshairAlpha", "sight",   0.0f, 1.0f, 0.05f, [] { return general()->getCrosshairColor().alpha / 255.0f; },
+      [](float v) { const GeneralSettingsRgba now = general()->getCrosshairColor();
+                    general()->setCrosshairColor(now.red, now.green, now.blue, static_cast<int>(v * 255.0f + 0.5f)); } },
+    { "game.minimapAlpha",   "map",     0.0f, 1.0f, 0.05f, BF2_OF_255(MinimapTransparency) },
+    { "game.iconAlpha",      "map",     0.0f, 1.0f, 0.05f, BF2_OF_255(MapIconAlphaTransparency) },
+    { "game.hudAlpha",       "map",     0.0f, 1.0f, 0.05f, BF2_OF_255(HUDTransparency) },
 };
 const Choice kChoices[] = {
     { "sound.englishVoices", "volume",  BF2_OF(bool, audio, EnglishOnlyVoices) },
@@ -115,7 +130,14 @@ const Choice kChoices[] = {
     { "sound.voipPush",      "voip",    BF2_OF(bool, audio, VoipUsePushToTalk) },
     { "sound.voipBoost",     "voip",    BF2_OF(bool, audio, VoipBoostEnabled) },
     { "controls.invert",     "mouse",   BF2_OF(bool, settings, InvertMouse) },
+    { "game.autoReload",     "play",    BF2_OF(bool, general, AutoReload) },
+    { "game.reverseWheel",   "play",    BF2_OF(bool, general, ItemSelectionReverseItems) },
+    { "game.tutorial",       "play",    BF2_OF(bool, general, ShowTutorialMessages) },
+    { "game.outOfVoting",    "play",    BF2_OF(bool, general, OutOfVoting) },
+    { "game.intro",          "play",    BF2_OF(bool, general, ViewIntroMovie) },
+    { "game.mapRotates",     "map",     BF2_OF(bool, general, MinimapRotate) },
 };
+#undef BF2_OF_255
 #undef BF2_OF
 
 const Amount* amountNamed(const std::string& name)
@@ -209,11 +231,12 @@ SettingRow rowOf(const Choice& one)
     return row;
 }
 
-SettingRow rowOf(const std::string& name, const std::vector<std::string>& names, int count, const std::string& value)
+SettingRow rowOf(const std::string& name, const std::vector<std::string>& names, int count, const std::string& value,
+                 const char* group = "device")
 {
     SettingRow row;
     row.name = name;
-    row.group = "device";
+    row.group = group;
     row.value = value;
     row.places = (std::min)(count, static_cast<int>(names.size()));
     for (int i = 0; i < row.places; ++i)
@@ -228,6 +251,89 @@ void setAmount(const Amount& one, float value)
     value = (std::min)(one.high, (std::max)(one.low, value));
     if (std::fabs(value - one.get()) > 0.001f)
         one.set(value);
+}
+
+// ---- the game: General.con ----
+
+const char kCrosshair[] = "game.crosshairColour";
+const struct { const char* name; int red, green, blue; } kColours[] = {
+    { "white", 255, 255, 255 }, { "green", 90, 255, 90 }, { "yellow", 255, 255, 0 }, { "orange", 255, 150, 40 },
+    { "red", 255, 70, 60 }, { "cyan", 70, 230, 255 }, { "pink", 255, 110, 220 } };
+
+std::vector<std::string> sightColours()
+{
+    std::vector<std::string> names;
+    for (const auto& one : kColours)
+        names.push_back(one.name);
+    return names;
+}
+
+// The nearest of the offered ones: the original menu has three free amounts.
+std::string sightColour()
+{
+    const GeneralSettingsRgba now = general()->getCrosshairColor();
+    const char* best = kColours[0].name;
+    int least = 1 << 30;
+    for (const auto& one : kColours)
+    {
+        const int away = std::abs(now.red - one.red) + std::abs(now.green - one.green) + std::abs(now.blue - one.blue);
+        if (away < least)
+        {
+            least = away;
+            best = one.name;
+        }
+    }
+    return best;
+}
+
+void useGame()
+{
+    general()->apply();                     // the HUD takes its colours and transparencies from it
+    state().changed = true;
+}
+
+void stepGame(const std::string& name, int direction)
+{
+    if (!general())
+        return;
+    if (const Amount* const amount = amountNamed(name))
+        setAmount(*amount, amount->get() + amount->step * (direction ? direction : 1));
+    else if (const Choice* const choice = choiceNamed(name))
+    {
+        const bool now = choice->get();
+        if (direction && now == (direction > 0))
+            return;
+        choice->set(!now);
+    }
+    else if (name == kCrosshair)
+    {
+        const std::vector<std::string> names = sightColours();
+        const int count = static_cast<int>(names.size());
+        int place = static_cast<int>(std::find(names.begin(), names.end(), sightColour()) - names.begin()) + (direction ? direction : 1);
+        if (direction == 0 && place >= count)
+            place = 0;
+        if (place < 0 || place >= count)
+            return;
+        general()->setCrosshairColor(kColours[place].red, kColours[place].green, kColours[place].blue,
+                                     general()->getCrosshairColor().alpha);
+    }
+    useGame();
+}
+
+// Only what this page shows, with the values of GeneralSettings::setDefaults: that one empties the list of servers too.
+void resetGame()
+{
+    general()->setAutoReload(true);
+    general()->setItemSelectionReverseItems(true);
+    general()->setShowTutorialMessages(true);
+    general()->setOutOfVoting(false);
+    general()->setViewIntroMovie(true);
+    general()->setMinimapRotate(false);
+    general()->setCrosshairColor(255, 255, 0, 204);
+    general()->setMinimapTransparency(204.0f);
+    general()->setMapIconAlphaTransparency(255.0f);
+    general()->setHUDTransparency(204.0f);
+    useGame();
 }
 
 // ---- the keys ----
@@ -380,6 +486,37 @@ std::string bound(const Action& action, bool second)
     return std::string();
 }
 
+// The key or button of a binding, to give it to another action. False for an axis and for none.
+bool heldBy(const Action& action, bool second, io::InputDeviceFlags& device, io::InputDeviceButtons& button,
+            io::InputDeviceKeys& key)
+{
+    std::string name;
+    std::wstring unused;
+    button = static_cast<io::InputDeviceButtons>(0);
+    key = static_cast<io::InputDeviceKeys>(0);
+    if (!settings()->getBindingDescription(0, action.input, second, action.negative, ofGame(action), name, unused)
+        || name.find("_None") != std::string::npos)
+        return false;
+    const std::size_t ofKey = name.find("IDKey_"), ofButton = name.find("IDButton_");
+    for (int code = 1; ofKey != std::string::npos && code < 255; ++code)
+        if (spelled(static_cast<io::InputDeviceKeys>(code)) == name.substr(ofKey))
+        {
+            device = io::IDFKeyboard;
+            key = static_cast<io::InputDeviceKeys>(code);
+            return true;
+        }
+    if (name.find("IDFMouse") == std::string::npos)
+        return false;
+    for (unsigned int bit = 0; ofButton != std::string::npos && bit < 8; ++bit)
+        if (spelled(static_cast<io::InputDeviceButtons>(1u << bit)) == name.substr(ofButton))
+        {
+            device = io::IDFMouse;
+            button = static_cast<io::InputDeviceButtons>(1u << bit);
+            return true;
+        }
+    return false;
+}
+
 // Takes one input away from every action that must not share it. The name of the text of the first of them.
 std::string freed(io::IControlMap* map, const Action& wanted, bool second, io::InputDeviceFlags device,
                   io::InputDeviceAxes axis, io::InputDeviceButtons button, io::InputDeviceKeys key)
@@ -407,7 +544,11 @@ std::string freed(io::IControlMap* map, const Action& wanted, bool second, io::I
             other->reset(same.ids[i], !negative, negative, alternate);
             for (int k = 0; first.empty() && k < kActionCount; ++k)
                 if (kActions[k].input == same.ids[i] && kActions[k].negative == negative && std::string(kActions[k].map) == name)
+                {
                     first = std::string("action.") + kActions[k].text;
+                    state().robbed = k;
+                    state().robbedSecond = alternate;
+                }
         }
     }
     return first;
@@ -419,7 +560,12 @@ void assign(const Action& action, bool second, io::InputDeviceFlags device, io::
     io::IControlMap* const map = managed()->getControlMap(std::string("_") + action.map);
     if (!map)
         return;
+    State& s = state();
+    s.robbed = -1;
+    const bool had = heldBy(action, second, s.device, s.button, s.key);
     const std::string taken = freed(map, action, second, device, axis, button, key);
+    if (!had || s.robbed < 0 || isAxis(kActions[s.robbed]) != isAxis(action))
+        s.robbed = -1;
     const float rate = managed()->getRepeatRate(action.input, !ofGame(action));
     const bool negative = action.negative;
     if (isAxis(action))                     // the calls of ControlMapManager::mapNextInput
@@ -570,8 +716,29 @@ std::vector<SettingRow> controls()
     return rows;
 }
 
+std::vector<SettingRow> play()
+{
+    std::vector<SettingRow> rows;
+    if (!general())
+        return rows;
+    for (const char* group : { "play", "sight", "map" })
+    {
+        for (const Choice& one : kChoices)
+            if (std::string(one.group) == group)
+                rows.push_back(rowOf(one));
+        if (std::string(group) == "sight")
+            rows.push_back(rowOf(kCrosshair, sightColours(), static_cast<int>(sightColours().size()), sightColour(), group));
+        for (const Amount& one : kAmounts)
+            if (std::string(one.group) == group)
+                rows.push_back(rowOf(one));
+    }
+    return rows;
+}
+
 void step(const std::string& name, int direction)
 {
+    if (begins(name, kGame))
+        return stepGame(name, direction);
     const bool ofSound = begins(name, kSound);
     if (ofSound ? !audio() : !begins(name, kControls))
         return;
@@ -614,6 +781,13 @@ void slide(const std::string& name, float fraction, bool done)
     const bool ofSound = begins(name, kSound);
     if (!amount || (ofSound && !audio()))
         return;
+    if (begins(name, kGame))
+    {
+        if (!general())
+            return;
+        setAmount(*amount, amount->low + (amount->high - amount->low) * fraction);
+        return useGame();
+    }
     {
         const Edited edited(state().map);
         if (!ofSound && !edited.valid())
@@ -633,6 +807,8 @@ void reset(const std::string& tab)
         audio()->setDefaults();
         useSound();
     }
+    else if (tab == "game" && general())
+        resetGame();
     else if (tab == "controls" && settings() && io::controlMapManager)
     {
         endCapture();
@@ -701,6 +877,17 @@ void clear(const std::string& name, bool second)
 {
     if (const Action* const action = actionNamed(name))
         empty(*action, second);
+}
+
+bool canExchange() { return state().robbed >= 0 && GetTickCount64() <= state().noticeUntil; }
+
+void exchange()
+{
+    if (!canExchange())
+        return;
+    const State s = state();                // assign() writes a new one
+    assign(kActions[s.robbed], s.robbedSecond, s.device, io::IDAxis_None, s.button, s.key, false);
+    state().robbed = -1;
 }
 
 bool capturing() { return state().waits >= 0 || GetTickCount64() < state().quiet; }

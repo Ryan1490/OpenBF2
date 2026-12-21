@@ -78,6 +78,8 @@ void theTexts(const char* directory)
         check(!text.empty(), path + " can be read");
         for (int i = 0; i < settingCount(); ++i)
         {
+            if (std::string(setting(i).group) == "hidden")      // on no page
+                continue;
             const std::string start = std::string("\n") + setting(i).name + " | ";
             const std::size_t at = text.find(start);
             check(at != std::string::npos, path + " names " + setting(i).name);

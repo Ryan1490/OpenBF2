@@ -48,6 +48,7 @@ int settingNamed(const std::string& name);                  // -1 when unknown
 std::vector<std::string> words(const std::string& text);
 bool sameValue(const std::string& a, const std::string& b); // 1 and 1.0 are the same
 bool validValue(const Setting& setting, const std::string& value);
+bool ofPicture(const Setting& setting);                     // not of the keys, the mouse or the pages themselves
 std::string screenFormat(int width, int height);            // "4:3", "16:10", "16:9", "21:9" or "32:9", the nearest
 std::string presetValue(const Setting& setting, Preset preset);     // empty when the preset leaves it alone
 

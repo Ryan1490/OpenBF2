@@ -781,6 +781,12 @@ bool  videoPathEquals(void* video, const std::string& name)
 {
     return static_cast<Video*>(video)->path() == name;
 }
+// [CHOSEN, not recovered] RendDX9/MenuFilm.cpp
+void  videoSize(void* video, unsigned int* width, unsigned int* height)
+{
+    *width = static_cast<Video*>(video)->width();
+    *height = static_cast<Video*>(video)->height();
+}
 void* videoFrameD3DTexture(void* video)
 {
     if (!video) return 0;

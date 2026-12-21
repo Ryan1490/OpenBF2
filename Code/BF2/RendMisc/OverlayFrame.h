@@ -15,7 +15,10 @@ struct OverlayFrame
     void* device;                           // IDirect3DDevice9; the back buffer is its render target
     int   width, height;
     bool  world;                            // a frame of the game; false for one of the menus
-    void (*soften)(float strength);         // lays the picture so far over itself, out of focus and pale; 0 to 1
+    // Lays the picture so far over itself, out of focus and pale: `strength` 0 to 1, and wholly inside `sheet` (left, top,
+    // right, bottom in pixels; may be null).
+    void (*soften)(float strength, const float* sheet);
+    void (*film)();                         // the film of the main menu over everything (RendDX9/MenuFilm.h)
     bool  open;                             // only while the event is handed out: a listener reached later draws nothing
 };
 

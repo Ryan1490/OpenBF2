@@ -42,6 +42,7 @@
 #include "../GameLogic/ActionBuffer.h"           // connectionWatchdog: the buffer size gate
 #include "../Common/PlayerActionManager.h"        // queueLocalAction: the send array
 #include "../Common/PlayerAction.h"               // sampleLocalInput: the set/get round trip
+#include "InputComfort.h"                          // [CHOSEN, not recovered] sampleLocalInput
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"  // preHandlePlayerInput
 #include "../GameLogic/SquadManager/ISquadManager.h"
 #include "../Objects/IPlayer.h"
@@ -582,6 +583,9 @@ bool GameClient::sampleLocalInput(float dt)
         input = m_playerInputs.front();                                // 0x46 dwords = 0x118 B
 
     local->getAutoInput(input, false);                                 // PE +0x40 = ELF +0x44
+
+    // [CHOSEN, not recovered] Here, so that the prediction below and the action sent to the server carry the same keys.
+    input_comfort::apply(local, input, !noQueuedInput);
 
     if (local->getVehicle())                                           // PE +0x44 = ELF +0x48
     {

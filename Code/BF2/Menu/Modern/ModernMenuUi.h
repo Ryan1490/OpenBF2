@@ -13,6 +13,8 @@
 
 namespace modernmenu {
 
+class Game;                                 // ModernMenuGame.h
+
 enum When { AtOnce, NextLevel, AtMenu, NextStart };
 
 enum class Kind { Choice, Switch, Slider, Button };     // a Switch has the values 0 and 1
@@ -47,6 +49,20 @@ struct Status
     unsigned int videoMegabytesUsed = 0, videoMegabytes = 0;    // 0 unknown
 };
 
+// How the player wants all pages to look.
+struct Look
+{
+    std::string accent = "blue";
+    float       panel = 0.87f;              // how much of what is behind a panel it covers
+    float       text = 1.0f;                // of the usual size, letters and all
+    bool        still = false;              // nothing moves or fades
+
+    bool operator==(const Look& other) const
+    {
+        return accent == other.accent && panel == other.panel && text == other.text && still == other.still;
+    }
+};
+
 // What the pages ask of the game.
 class Backend
 {
@@ -68,6 +84,9 @@ public:
     virtual void bind(const std::string& name, bool second) = 0;    // the next key that is pressed
     virtual void clear(const std::string& name, bool second) = 0;
     virtual std::string notice(std::string& about) = 0;         // the names of a text and of what "#" in it stands for
+    virtual bool canExchange() = 0;                             // two actions can change keys after that notice
+    virtual void exchange() = 0;
+    virtual Look look() = 0;
 
     virtual std::vector<std::string> presets() = 0;
     virtual std::string preset() = 0;                           // one of them, or "Custom"
@@ -86,7 +105,8 @@ public:
     virtual void close() = 0;
 };
 
-enum class Page { Settings, Corner };       // the page itself, or the button in the main menu that opens it
+// The options, the button in the original main menu that opens them, and the pages of docs/modern-menu.md.
+enum class Page { Settings, Corner, Home, Pause, Loading, Round };
 
 enum class Key { Up, Down, Left, Right, PageUp, PageDown, Accept, Clear, NextTab, PreviousTab };
 
@@ -99,14 +119,19 @@ public:
     virtual void mouseMove(int x, int y) = 0;                   // pixels of the render target
     virtual void mouseButton(bool down) = 0;
     virtual void mouseWheel(float notches) = 0;                 // away from the player is positive
-    virtual void key(Key key) = 0;
+    virtual void key(Key key) = 0;                              // on the options
+    // On the other pages: a key of Windows, and what it writes. False when the page has no use for the key.
+    virtual bool keyDown(int virtualKey, bool shift, bool control) = 0;
+    virtual void character(unsigned int unicode) = 0;
+    virtual bool back() = 0;                                    // Escape; false when there is nothing to go back from
     virtual bool pointerOnPage() = 0;                           // over something that is drawn
+    virtual bool sheet(float* area) = 0;                        // left, top, right, bottom in pixels, a little inside its edge
 };
 
 // `folders` are searched in order for the pages, their style sheets, texts and fonts. Null when the pages or a font
 // are missing or RmlUi does not start; the reason goes to the log.
-Ui* createUi(Backend& backend, void* device, const std::vector<std::string>& folders);
-typedef Ui* (*UiFactory)(Backend& backend, void* device, const std::vector<std::string>& folders);
+Ui* createUi(Backend& backend, Game& game, void* device, const std::vector<std::string>& folders);
+typedef Ui* (*UiFactory)(Backend& backend, Game& game, void* device, const std::vector<std::string>& folders);
 
 } // namespace modernmenu
 
