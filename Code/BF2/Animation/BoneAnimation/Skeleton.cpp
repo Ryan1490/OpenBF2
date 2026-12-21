@@ -11,6 +11,7 @@
 #include <new>          // placement new - operator= constructs the bone array
 
 #include "Skeleton.h"
+#include "AnimationMemory.h"
 #include "IkProjectionArithmetic.h"
 #include "BoneTickArithmetic.h"
 #include "BoneManager.h"    // bone names are interned, not stored
@@ -62,6 +63,7 @@ void deleteSkeletonArray(T* values)
     for (int i = count - 1; i >= 0; --i)
         values[i].~T();
     operator delete[](first - skeletonArrayPrefix<T>());
+    BF2_ANIM_RECORD(Release, 0, 0, 1, 0, 0);
 }
 
 static_assert(sizeof(int) == 4, "Skeleton array count is four bytes");
@@ -386,6 +388,8 @@ Skeleton::Skeleton(const std::string& name, bool* loaded, hfe::io::IStream* stre
 
     // One identity transform per bone, written twice, exactly as operator= does
     m_transforms = static_cast<hfe::Mat4*>(operator new[](boneCount * 64));
+    BF2_ANIM_RECORD(Load, 1, 3, 0, skeletonArrayPrefix<Bone>() + skeletonArrayPrefix<BoneTemplate>() +
+                    (sizeof(Bone) + sizeof(BoneTemplate) + 64) * boneCount, 0);
     for (int i = 0; i < boneCount; ++i)
     {
         hfe::Mat4& t = m_transforms[i];
@@ -510,6 +514,7 @@ Skeleton::Bone::~Bone()
 
 Skeleton::~Skeleton()
 {
+    BF2_ANIM_RECORD(Queue, 0, 0, m_pendingStages.capacity() != 0, 0, m_pendingStages.capacity());
     if (m_hasLoadedArrays)
     {
         if (m_boneTemplates)
@@ -519,7 +524,10 @@ Skeleton::~Skeleton()
     }
 
     if (m_transforms)
+    {
         operator delete[](m_transforms);
+        BF2_ANIM_RECORD(Release, 0, 0, 1, 0, 0);
+    }
 
     if (m_bones)
     {
@@ -547,7 +555,10 @@ Skeleton& Skeleton::operator=(Skeleton& other)
     m_bones = 0;
 
     if (m_transforms)
+    {
         operator delete[](m_transforms);
+        BF2_ANIM_RECORD(Release, 0, 0, 1, 0, 0);
+    }
     m_transforms = 0;
 
     // The new bone array, count cookie first, elements constructed forwards
@@ -559,6 +570,7 @@ Skeleton& Skeleton::operator=(Skeleton& other)
 
     // One transform per bone, identity
     m_transforms = static_cast<hfe::Mat4*>(operator new[](count * 64));
+    BF2_ANIM_RECORD(Create, 1, 2, 0, skeletonArrayPrefix<Bone>() + (sizeof(Bone) + 64) * count, 0);
     for (int i = 0; i < count; ++i)
     {
         hfe::Mat4& t = m_transforms[i];
@@ -1111,6 +1123,7 @@ void Skeleton::buildApplyAnimationData(bool clearQueue)
 
     if (clearQueue)
     {
+        BF2_ANIM_WATCH(m_pendingStages);
 #if defined(_WIN32)
         // [PLATFORM] Both PEs release the backing allocation and zero all three pointers;
         // the ELF instead calls vector::erase and keeps capacity.
@@ -1127,6 +1140,7 @@ void Skeleton::buildApplyAnimationData(bool clearQueue)
 
 void Skeleton::executeAnimations()
 {
+    BF2_ANIM_RECORD(Pose, 1, 0, 0, 0, 0);
     buildApplyAnimationData(true);                   // fans the queue into the table
 
     for (int boneIndex = 0; boneIndex < m_boneCount; ++boneIndex)
@@ -1461,6 +1475,7 @@ void Skeleton::applyAnimation(BoneAnimation* animation, float time, float weight
         stage.m_weightFactor = weightFactor;
         stage.m_blend        = 0.0f;                     // unread for a single stage - see above
         stage.m_timeB        = 0.0f;
+        BF2_ANIM_WATCH(m_pendingStages);
         m_pendingStages.push_back(stage);
     }
 }
@@ -1479,6 +1494,7 @@ void Skeleton::applyAnimations(BoneAnimation* animationA, BoneAnimation* animati
         stage.m_weight       = (weight >= 1.0f) ? 1.0f : weight;
         stage.m_blend        = blend;
         stage.m_weightFactor = weightFactor;
+        BF2_ANIM_WATCH(m_pendingStages);
         m_pendingStages.push_back(stage);
     }
 }

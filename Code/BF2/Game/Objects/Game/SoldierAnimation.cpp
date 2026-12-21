@@ -23,6 +23,7 @@
 #include "../../../Animation/BoneAnimation/AnimationSystem.h"  // IAnimationSystem
 #include "../../../Animation/BoneAnimation/CameraSpring.h"
 #include "../../../Animation/BoneAnimation/Skeleton.h"
+#include "../../../Animation/BoneAnimation/AnimationMemory.h"
 #include "../../../Physics/PointPhysicsNode.h"
 #include "../../../Physics/SoldierPhysicsNode.h"
 #include "../../../Physics/SoldierResponse.h"
@@ -1131,6 +1132,8 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
             // Transform only bones used by the soldier, kit, and active weapon.
             std::vector<int> usedBones;
             usedBones.reserve(static_cast<std::size_t>(skeleton->m_boneCount));   // Skeleton +0x14
+            BF2_ANIM_RECORD(UsedBones, 1, usedBones.capacity() != 0, 0,
+                            usedBones.capacity() * sizeof(int), usedBones.capacity());
 
             geometryGatherUsedBones(geometry, &usedBones);                        // +0x5C PE +0x58
 
@@ -1164,6 +1167,7 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
             }
 
             skeleton->transformUsedBones(&root, usedBones);
+            BF2_ANIM_RECORD(UsedBones, 0, 0, usedBones.capacity() != 0, 0, usedBones.capacity());
         }
         else
         {
