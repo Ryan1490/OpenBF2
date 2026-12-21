@@ -2399,7 +2399,8 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                 ID3DXBuffer* blob = 0;
                 if (const std::string* const bytecode = ahead.bytecodeFor(vsIndex, psIndex))
                     blob = raCreateBuffer(*bytecode);
-                if (!blob && !ahead.wasRefused(vsIndex, psIndex))
+                // The last pair is asked again: the other threads keep no message to log.
+                if (!blob && (!ahead.wasRefused(vsIndex, psIndex) || (vsIndex == 1 && psIndex == 4)))
                     blob = compileEffectSource(
                         reinterpret_cast<const char*>(source), sourceLen, defines, &passFlags, &errors);
                 if (!blob)
