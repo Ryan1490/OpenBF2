@@ -5,6 +5,11 @@
 // Keep request/force position paths and the separate general/near-vehicle shake behavior.
 
 #include "Camera.h"
+#if defined(BF2_CHASE_CLEARANCE) && BF2_CHASE_CLEARANCE && !DEDICATED
+#include "ChaseClearance.h"
+#include <chrono>
+#include <cstdio>
+#endif
 #include "../../ObjectPhaseArithmetic.h"
 #include "../../../Platform/X87Compat.h"
 #include "CameraShakeArithmetic.h"
@@ -1265,6 +1270,56 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
     if (minimumHeight > eye.y)
         eye.y = minimumHeight;
 
+#if defined(BF2_CHASE_CLEARANCE) && BF2_CHASE_CLEARANCE && !DEDICATED
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#12. Resolve after the
+    // terrain and water lifts, or the final segment could cross the quay.
+    IPlayer* const local=playerManager?playerManager->getLocalHumanPlayer():nullptr;
+    if (local && local->getCamera()==static_cast<ICameraObject*>(this) &&
+        root->getTemplate()->getClassID()==CID_SoldierTemplate &&
+        local->getVehicle() && local->getVehicle()==local->getDefaultVehicle() &&
+        objectManager && heightmap) {
+        using Clock=std::chrono::steady_clock;
+        struct Follow {
+            const Camera* owner;
+            bool front;
+            Clock::time_point stamp;
+            chaseclear::State state;
+        };
+        static thread_local Follow follow{};
+        const auto now=Clock::now();
+        if (follow.owner!=this || follow.front!=frontChase ||
+            now-follow.stamp>std::chrono::milliseconds(200))
+            follow={this,frontChase,now,{}};
+        follow.stamp=now;
+        ObjectFlagPredicator scenery(0x100u);
+        const int lod=objectManager->getOverrideLineTestLod();
+        objectManager->setOverrideLineTestLod(0);
+        const auto ray=[&](chaseclear::Point p,chaseclear::Point d) {
+            const Vec3 from={target.x+p.x,target.y+p.y,target.z+p.z};
+            const Vec3 delta={d.x,d.y,d.z};
+            IObject* hit=nullptr;
+            Vec3 point{},normal{};
+            int part=0;
+            if (!objectManager->intersectLine(hit,point,normal,part,from,delta,&scenery,
+                                              false,false,true,false,CID_SoldierTemplate))
+                return 1.f;
+            return ((point.x-from.x)*d.x+(point.y-from.y)*d.y+(point.z-from.z)*d.z)/
+                   (d.x*d.x+d.y*d.y+d.z*d.z);
+        };
+        const chaseclear::Point d={eye.x-target.x,eye.y-target.y,eye.z-target.z};
+        const float fraction=follow.state.limit(d,deltaTime,ray);
+        objectManager->setOverrideLineTestLod(lod);
+        eye={target.x+d.x*fraction,target.y+d.y*fraction,target.z+d.z*fraction};
+        static thread_local unsigned seen=0;
+        const unsigned bit=1u<<(unsigned(frontChase)*2+unsigned(fraction<.99f));
+        if (!(seen&bit)) {
+            seen|=bit;
+            std::fprintf(stderr,"BF2_CHASE front=%d fraction=%.3f distance=%.3f\n",
+                int(frontChase),fraction,follow.state.distance);
+            std::fflush(stderr);
+        }
+    }
+#endif
     const Vec3 up = {0.0f, 1.0f, 0.0f};
     calcLookAtMatrix(m_defaultTransformation, eye, target, up);
     return m_defaultTransformation;
