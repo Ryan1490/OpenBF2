@@ -266,6 +266,9 @@ extern void* g_rendererBase;
 bool rendererBeginScene(const unsigned int* clearRgb, bool doClear);
 bool rendererEndScene();
 bool rendererPresent(unsigned int mode);
+void rendererOfferOverlay(bool world);  // RendDX9Draw.cpp - [CHOSEN, not recovered] RendMisc/OverlayFrame.h
+void rendererOfferOverlay(bool world);  // RendDX9Draw.cpp - [CHOSEN, not recovered] RendMisc/OverlayFrame.h
+void rendererOfferOverlay(bool world);  // RendDX9Draw.cpp - [CHOSEN, not recovered] RendMisc/OverlayFrame.h
 unsigned char statsSwapEnabled(unsigned char value);
 // StateManager.cpp - the render-target flush before a manual Clear; and this file's own
 // getRenderView seam, defined below the class but used by helpers above it.
@@ -3012,6 +3015,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (g_renderEntryPool)
                 *static_cast<unsigned int*>(g_renderEntryPool) = 0;
 
+            rendererOfferOverlay(true);                                           // [CHOSEN, not recovered]
             endScene();
 
             // PE 0x10030B29..0x10030B30: the movie frame is captured only after a scene that

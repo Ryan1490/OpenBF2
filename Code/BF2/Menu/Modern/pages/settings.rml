@@ -1,0 +1,68 @@
+<rml>
+<head>
+	<title>OpenBF2 graphics settings</title>
+	<link type="text/rcss" href="menu.rcss"/>
+</head>
+<body class="page" data-model="settings">
+	<div id="panel">
+		<div id="head">
+			<div id="title">{{title}}</div>
+			<div id="hint">{{hint}}</div>
+		</div>
+		<div id="presets">
+			<button data-for="preset : presets" data-class-chosen="preset.chosen" data-event-click="choose(preset.name)">{{preset.label}}</button>
+			<div id="custom" data-class-chosen="isCustom">{{custom}}</div>
+		</div>
+		<div id="list">
+			<div data-for="row : rows">
+				<div class="heading" data-if="row.heading != ''">{{row.heading}}</div>
+				<div class="row" data-attr-name="row.name" data-class-selected="row.name == selected.name" data-event-mouseover="select(row.name)">
+					<div class="label">{{row.label}}</div>
+					<div class="badge" data-if="row.waits">{{waits}}</div>
+					<div class="control">
+						<button class="arrow" data-if="row.list" data-class-end="row.first" data-event-click="step(row.name, -1)">‹</button>
+						<div class="value" data-class-alone="!row.list" data-event-click="step(row.name, 0)">
+							<span>{{row.value}}</span>
+							<div class="track" data-if="row.list"><div class="fill" data-style-width="row.fill + '%'"></div></div>
+						</div>
+						<button class="arrow" data-if="row.list" data-class-end="row.last" data-event-click="step(row.name, 1)">›</button>
+					</div>
+				</div>
+			</div>
+		</div>
+		<div id="foot">
+			<div id="rate">{{rate}}</div>
+			<div id="memory">{{memory}}</div>
+			<button data-event-click="forget()">{{back}}</button>
+			<button data-event-click="shut()">{{close}}</button>
+		</div>
+	</div>
+
+	<div id="detail" data-if="selected.name != ''">
+		<div id="detailTitle">{{selected.label}}</div>
+		<div id="help">{{selected.help}}</div>
+		<div class="cost">
+			<div class="what">{{costCpu}}</div>
+			<div class="mark" data-class-on="selected.cpu > 0"></div><div class="mark" data-class-on="selected.cpu > 1"></div><div class="mark" data-class-on="selected.cpu > 2"></div>
+		</div>
+		<div class="cost">
+			<div class="what">{{costGpu}}</div>
+			<div class="mark" data-class-on="selected.gpu > 0"></div><div class="mark" data-class-on="selected.gpu > 1"></div><div class="mark" data-class-on="selected.gpu > 2"></div>
+		</div>
+		<div class="cost">
+			<div class="what">{{costMemory}}</div>
+			<div class="mark" data-class-on="selected.memory > 0"></div><div class="mark" data-class-on="selected.memory > 1"></div><div class="mark" data-class-on="selected.memory > 2"></div>
+		</div>
+		<div id="when" data-class-waits="selected.waits">{{selected.when}}</div>
+		<div id="lightened" data-if="selected.lightened">{{lightened}}</div>
+	</div>
+
+	<div id="shade" data-if="confirming">
+		<div id="question">
+			<div id="ask">{{question}}</div>
+			<button class="wide" data-event-click="confirm('1')">{{keep}}</button>
+			<button class="wide" data-event-click="confirm('0')">{{revert}}</button>
+		</div>
+	</div>
+</body>
+</rml>

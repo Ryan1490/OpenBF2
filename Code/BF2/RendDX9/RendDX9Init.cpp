@@ -31,6 +31,7 @@
 #include <windows.h>
 #include <d3d9.h>
 #include "../../RendDX9Abi/D3dx9Sdk.h"
+#include "../RendMisc/OverlayFrame.h"   // [CHOSEN, not recovered]
 #if defined(_WIN32)
 #include <dxerr9.h>
 #include <dxdiag.h>
@@ -2451,6 +2452,12 @@ void constructD3DHalf(void* renderer)
                                 std::string("ECRendererREChangeResolution"));
     eventManager->registerEvent(static_cast<EventCategory>(11), 3,
                                 std::string("ECRendererREPreChangeResolution"));
+    eventManager->registerEvent(static_cast<EventCategory>(11), kOverlayFrameEvent,
+                                std::string("OpenBF2OverlayFrame"));    // [CHOSEN, not recovered] RendMisc/OverlayFrame.h
+    eventManager->registerEvent(static_cast<EventCategory>(11), kOverlayFrameEvent,
+                                std::string("OpenBF2OverlayFrame"));    // [CHOSEN, not recovered] RendMisc/OverlayFrame.h
+    eventManager->registerEvent(static_cast<EventCategory>(11), kOverlayFrameEvent,
+                                std::string("OpenBF2OverlayFrame"));    // [CHOSEN, not recovered] RendMisc/OverlayFrame.h
 
     // dword_1023B970 = this, at the instruction immediately before Direct3DCreate9,
     // and the first thing this constructor does. DX9RendModule::getSingletonList writes the same

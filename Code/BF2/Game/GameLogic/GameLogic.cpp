@@ -8,6 +8,10 @@
 #if !DEDICATED
 #include "../VoipClient/BF2VoipClient.h"   // bf2VoipClient (ds:0x9A4DA0)
 #include "../AudioSettings.h"              // loadVoiceMessages' englishOnlyVoices read (+0x90)
+#include "../GraphicsSettingsEngine.h"     // [CHOSEN, not recovered] docs/graphics-settings.md
+#include "../GraphicsSettingsEngine.h"     // [CHOSEN, not recovered] docs/graphics-settings.md
+#include "../GraphicsSettingsEngine.h"     // [CHOSEN, not recovered] docs/graphics-settings.md
+#include "../GraphicsSettingsEngine.h"     // [CHOSEN, not recovered] docs/graphics-settings.md
 #include "../Main/BF2ClientSeams.h"        // g_audioSettings (ds:0x987384)
 #include "../Main/BF2.h"                   // loading-time message pump
 #include "../../Menu/IMenuLogic.h"
@@ -2470,9 +2474,15 @@ void GameLogic::handleEvent(EventCategory category, unsigned int id, EventNode* 
                 // the console's sandbox, the same exemption /ServerArchives.con gets.
                 const std::string empty;
                 std::string out;
+#if !DEDICATED
+                graphics::modScriptsBegin();                    // [CHOSEN, not recovered] docs/graphics-settings.md
+#endif
                 io::mainConsole->runFullAccess(std::string("GameLogicInit.con"),
                                                empty, empty, empty, empty,
                                                empty, empty, empty, empty, out);
+#if !DEDICATED
+                graphics::modScriptsEnd();
+#endif
             }
             break;
 
@@ -2493,6 +2503,10 @@ void GameLogic::handleEvent(EventCategory category, unsigned int id, EventNode* 
         case 7:     // CEResourcesLoaded
             endLoadStats();
 #if !DEDICATED
+            graphics::levelLoaded();                            // [CHOSEN, not recovered] docs/graphics-settings.md
+            graphics::levelLoaded();                            // [CHOSEN, not recovered] docs/graphics-settings.md
+            graphics::levelLoaded();                            // [CHOSEN, not recovered] docs/graphics-settings.md
+            graphics::levelLoaded();                            // [CHOSEN, not recovered] docs/graphics-settings.md
             // [PLATFORM] BF2.exe 0x4F12FD-0x4F1340. This is the normal load-complete transition:
             // the movie has already reached its "validating client data" frame from progress, and
             // clearing the flag lets it advance to the interactive join controls. No host guard.

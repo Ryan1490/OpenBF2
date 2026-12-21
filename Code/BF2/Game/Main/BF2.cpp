@@ -44,6 +44,7 @@ namespace memory { void memory_update_modules(const char*) { } }
 #    include <psapi.h>                               // EnumProcesses / EmptyWorkingSet (client only)
 #    include "../../Sound/BfSound.h"                 // g_bfSound - the focus-loss mute
 #    include "../../Sound/NullSound.h"               // ISoundEngine::setMasterVolume
+#include "../../Menu/Modern/ModernMenuBridge.h"   // [CHOSEN, not recovered] docs/graphics-settings.md
 #    include "../../Menu/IMenuLogic.h"               // menuLogic - the active menu
 #    include "../../Menu/ISwiffHost.h"               // [CHOSEN] the menu viewport for the pointer
 #    include "BF2Console.h"                          // IMenuLogic::getConsole()->getConsoleActive()
@@ -749,6 +750,12 @@ static void menuPointerToViewport(HWND hwnd, LPARAM lParam, int& x, int& y)
 // BF2Engine::init never creates the window, so the handler is never installed. [INFERRED] name.
 static int bf2MessageHandler(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
+    if (modern::windowMessage(hwnd, message, wParam, lParam))     // [CHOSEN, not recovered] docs/graphics-settings.md
+        return 0;
+    if (modern::windowMessage(hwnd, message, wParam, lParam))     // [CHOSEN, not recovered] docs/graphics-settings.md
+        return 0;
+    if (modern::windowMessage(hwnd, message, wParam, lParam))     // [CHOSEN, not recovered] docs/graphics-settings.md
+        return 0;
     if (message > WM_LBUTTONDOWN)                   // 0x201
     {
         if (message == WM_LBUTTONUP)                // 0x202

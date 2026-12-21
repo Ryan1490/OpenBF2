@@ -1880,6 +1880,8 @@ add_custom_target(bf2_client_plugins
 # point where it hurts, which is a live debugging session.
 add_dependencies(bf2_client_plugins bf2_textureatlas_native bf2_renddx9_native bf2_swiffplayer_native bf2_bf2audio_native)
 add_dependencies(bf2_client bf2_client_plugins)
+# [CHOSEN, not recovered] docs/graphics-settings.md: the page of graphics settings, drawn with RmlUi.
+include("${BF2_ROOT}/Menu/Modern/ModernMenu.cmake")
 # [CHOSEN, not recovered] docs/engine-shaders.md: the engine's own shaders, one archive beside BF2.exe.
 set(BF2_ENGINE_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Code/Shaders")
 file(GLOB BF2_ENGINE_SHADERS CONFIGURE_DEPENDS RELATIVE "${BF2_ENGINE_SHADER_DIR}"

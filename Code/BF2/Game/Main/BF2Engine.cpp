@@ -79,6 +79,12 @@
 #if !DEDICATED
 #include "../VoipClient/BF2VoipClient.h"     // the "Bf2VoipClient" singleton (ds:0x9A4DA0)
 #include "../../Menu/HudWidescreen.h"
+#include "../../Menu/Modern/ModernMenuBridge.h"   // [CHOSEN, not recovered] docs/graphics-settings.md
+#include "../GraphicsSettingsEngine.h"            // [CHOSEN, not recovered]
+#include "../../Menu/Modern/ModernMenuBridge.h"   // [CHOSEN, not recovered] docs/graphics-settings.md
+#include "../GraphicsSettingsEngine.h"            // [CHOSEN, not recovered]
+#include "../../Menu/Modern/ModernMenuBridge.h"   // [CHOSEN, not recovered] docs/graphics-settings.md
+#include "../GraphicsSettingsEngine.h"            // [CHOSEN, not recovered]
 #endif
 
 #include <list>
@@ -1064,6 +1070,12 @@ bool BF2Engine::shutdown()
     eventManager->unregisterEventHandler((EventCategory)11, this);
 #if !DEDICATED
     loadtimeline::shutdown();           // [CHOSEN, not recovered] docs/loading.md
+    modern::stop();                     // [CHOSEN, not recovered] docs/graphics-settings.md
+    graphics::stopping();
+    modern::stop();                     // [CHOSEN, not recovered] docs/graphics-settings.md
+    graphics::stopping();
+    modern::stop();                     // [CHOSEN, not recovered] docs/graphics-settings.md
+    graphics::stopping();
     world::linebatch::unregisterHost(); // [CHOSEN, not recovered] docs/jobs.md
     world::posebatch::unregisterHost(); // [CHOSEN, not recovered] docs/jobs.md
 #endif
@@ -2065,6 +2077,12 @@ bool BF2Engine::initEngine()
             // renderer-aware video defaults and the session switches to them.
             static_cast<LocalProfileManager*>(static_cast<ILocalProfileManager*>(
                 classManager->getSingleton("LocalProfileManager")))->applyFirstStartVideoDefaults();
+            graphics::started();        // [CHOSEN, not recovered] docs/graphics-settings.md
+            modern::start();
+            graphics::started();        // [CHOSEN, not recovered] docs/graphics-settings.md
+            modern::start();
+            graphics::started();        // [CHOSEN, not recovered] docs/graphics-settings.md
+            modern::start();
 #endif
             if (!static_cast<io::IInputManager*>(io::inputManager)->init(1087))   // vslot +0x10, device mask 1087
                 return false;
@@ -2384,7 +2402,7 @@ bool BF2Engine::mainLoop()
     // [CHOSEN, not recovered] The HUD pointer moves once per frame (Menu/BF2HudManagerInput.cpp). The
     // gate follows the path to filterGameInput's handleGameInput call.
     if (hudManager)
-        hudManager->movePointerForFrame(game && !isMoviePlaying() && !getMenuActive() && !menuLogic
+        hudManager->movePointerForFrame(game && !isMoviePlaying() && !getMenuActive() && !menuLogic && !modern::holdsInput()
                                         && !bf2Console->getConsoleActive());
 #endif
     if (!isMoviePlaying())
@@ -2467,6 +2485,10 @@ bool BF2Engine::mainLoop()
     }
 
 #if !DEDICATED
+    // [CHOSEN, not recovered] docs/graphics-settings.md
+    if (!isDedicated())
+        graphics::frame(static_cast<float>(wallDelta), game && !menuLogic && !moviePlayer,
+                        !game && menuLogic && menuLogic->getClassId() == CID_MainMenuLogic);
     // BF2.exe 0x40CFF9..0x40D017: the voice client's frame (+0x9C) on a client with a game.
     if (!isDedicated() && bf2VoipClient && game)
         bf2VoipClient->updateClient();
@@ -2832,6 +2854,21 @@ bool BF2Engine::filterPlayerInput(io::PlayerInput& input)
 #if !DEDICATED
     if (menuLogic)                                          // BF2.exe 0x403C00: the menu swallows everything
         return false;
+    if (modern::holdsInput())                               // [CHOSEN, not recovered] as the console below
+    {
+        std::memset(&input, 0, 64 * sizeof(unsigned int));
+        return false;
+    }
+    if (modern::holdsInput())                               // [CHOSEN, not recovered] as the console below
+    {
+        std::memset(&input, 0, 64 * sizeof(unsigned int));
+        return false;
+    }
+    if (modern::holdsInput())                               // [CHOSEN, not recovered] as the console below
+    {
+        std::memset(&input, 0, 64 * sizeof(unsigned int));
+        return false;
+    }
 #endif
     if (*reinterpret_cast<const bool*>(bf2Console))         // BF2Console +0x00
     {
@@ -2854,6 +2891,8 @@ bool BF2Engine::filterGameInput(io::GameInput& input)
     const unsigned int  maskB = masks[0x12C / 4];
 
 #if !DEDICATED
+    if (modern::holdsInput())                               // [CHOSEN, not recovered] docs/graphics-settings.md
+        return false;
     if (menuLogic)                                          // : the menu takes the input
     {
         menuLogic->handleInput(input);                      // IMenuLogic +0x38

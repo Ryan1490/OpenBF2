@@ -1,0 +1,412 @@
+// [CHOSEN, not recovered] See GraphicsSettings.h and docs/graphics-settings.md.
+
+#include "GraphicsSettings.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace dice {
+namespace hfe {
+namespace graphics {
+
+namespace {
+
+const char kFirstWords[] = "OpenBF2 graphics";
+const int  kFormat = 1;                     // raise it when a line of the file changes its meaning
+
+// A new setting is one line here, a value for each preset included, and one line in each file of
+// Menu/Modern/pages/texts. `values` goes from the lightest to the heaviest.
+const Setting kSettings[] =
+{
+//    name                    group       place            target                              values                               presets                               when       cpu gpu mem grows
+    { "shadows.level",        "shadows",  ConsoleProperty, "openbf2.sunShadows.enabled",       "0 1",                               "0 1 1 1 1",                          AtOnce,     2, 2, 2, false },
+    { "shadows.size",         "shadows",  ConsoleProperty, "openbf2.sunShadows.size",          "1024 2048 4096 8192",               "1024 1024 2048 4096 8192",           AtOnce,     0, 2, 3, false },
+    { "shadows.farRange",     "shadows",  ConsoleProperty, "openbf2.sunShadows.farRange",      "100 150 200 300 400 600 800 1000",  "100 100 200 300 600",                AtOnce,     2, 2, 0, true  },
+    { "shadows.farInterval",  "shadows",  ConsoleProperty, "openbf2.sunShadows.farInterval",   "6 5 4 3 2 1",                       "4 4 3 3 2",                          AtOnce,     2, 1, 0, true  },
+    { "shadows.nearRange",    "shadows",  ConsoleProperty, "openbf2.sunShadows.nearRange",     "40 60 80 100 150 200",              "40 60 60 80 100",                    AtOnce,     1, 1, 0, false },
+    { "shadows.soldierRange", "shadows",  ConsoleProperty, "openbf2.sunShadows.soldierRange",  "40 60 80 100 150 200",              "40 40 80 100 150",                   AtOnce,     1, 1, 0, false },
+
+    { "image.detailDistance", "image",    ConsoleProperty, "openbf2.image.detailDistance",     "0.5 0.75 1 1.25 1.5 2",             "1 0.75 1 1.25 1.5",                  AtOnce,     2, 2, 0, true  },
+    { "video.viewDistance",   "image",    VideoRecord,     "viewDistance",                     "0.5 0.6 0.75 0.9 1",                "1 0.75 0.9 1 1",                     AtOnce,     3, 2, 0, false },
+    { "image.detailFade",     "image",    ConsoleProperty, "openbf2.image.detailFade",         "0 0.25 0.5",                        "0 0 0.25 0.25 0.25",                 AtOnce,     1, 1, 0, false },
+    { "image.softCutouts",    "image",    ConsoleProperty, "openbf2.image.softCutouts",        "0 1",                               "0 0 1 1 1",                          AtOnce,     0, 1, 0, false },
+    { "image.textureMips",    "image",    ConsoleProperty, "openbf2.image.textureMips",        "0 1",                               "0 1 1 1 1",                          NextLevel,  0, 0, 1, false },
+
+    { "video.textures",       "original", VideoRecord,     "textures",                         "1 2 3",                             "3 1 2 3 3",                          NextLevel,  0, 1, 3, false },
+    { "video.filtering",      "original", VideoRecord,     "filtering",                        "1 2 3",                             "3 1 2 3 3",                          NextLevel,  0, 1, 0, false },
+    { "video.geometry",       "original", VideoRecord,     "geometry",                         "1 2 3",                             "3 2 2 3 3",                          NextLevel,  2, 2, 0, false },
+    { "video.terrain",        "original", VideoRecord,     "terrain",                          "1 2 3",                             "3 1 2 3 3",                          NextLevel,  1, 2, 0, false },
+    { "video.lighting",       "original", VideoRecord,     "lighting",                         "1 2 3",                             "3 2 2 3 3",                          NextLevel,  0, 2, 0, false },
+    { "video.lights",         "original", VideoRecord,     "lights",                           "0 1 2 3",                           "3 1 2 3 3",                          NextLevel,  2, 1, 0, false },
+    { "video.shadows",        "original", VideoRecord,     "shadows",                          "0 3",                               "3 3 3 3 3",                          NextLevel,  1, 1, 0, false },
+    { "video.effects",        "original", VideoRecord,     "effects",                          "1 2 3",                             "3 1 2 3 3",                          NextLevel,  1, 2, 0, false },
+
+    { "video.resolution",     "screen",   VideoRecord,     "resolution",                       "",                                  "-",                                  AtMenu,     0, 3, 2, false },
+    { "video.antialiasing",   "screen",   VideoRecord,     "antialiasing",                     "",                                  "- Off 2Samples 4Samples 8Samples",   AtMenu,     0, 2, 2, false },
+    { "screen.wantedRate",    "screen",   OwnValue,        "",                                 "0 60 120 144 165",                  "-",                                  AtOnce,     0, 0, 0, false },
+
+    { "pointer.perFrame",     "pointer",  ConsoleProperty, "openbf2.hud.pointer.perFrame",     "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "pointer.speed",        "pointer",  ConsoleProperty, "openbf2.hud.pointer.speed",        "0.5 0.75 1 1.25 1.5 2 3",           "-",                                  AtOnce,     0, 0, 0, false },
+
+    { "page.key",             "page",     OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "page.language",        "page",     OwnValue,        "",                                 "game english french",               "-",                                  AtOnce,     0, 0, 0, false },
+};
+const int kSettingCount = sizeof(kSettings) / sizeof(kSettings[0]);
+
+const char* const kPresetNames[PresetCount] =
+{
+    "None", "Automatic", "Origin", "Low", "Medium", "High", "Ultra", "Custom"
+};
+
+bool sameWord(const std::string& a, const std::string& b)
+{
+    if (a.size() != b.size())
+        return false;
+    for (std::size_t i = 0; i < a.size(); ++i)
+        if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
+            return false;
+    return true;
+}
+
+bool asNumber(const std::string& text, double& number)
+{
+    if (text.empty())
+        return false;
+    char* end = 0;
+    number = std::strtod(text.c_str(), &end);
+    return *end == 0 && std::isfinite(number);
+}
+
+// The place of `value` in the list; between two places, the lighter one. -1 when it is lighter than the first,
+// or no number.
+int placeOf(const std::vector<std::string>& places, const std::string& value)
+{
+    double wanted = 0.0, first = 0.0, last = 0.0;
+    for (std::size_t i = 0; i < places.size(); ++i)
+        if (sameValue(places[i], value))
+            return static_cast<int>(i);
+    if (places.empty() || !asNumber(value, wanted) || !asNumber(places.front(), first) || !asNumber(places.back(), last))
+        return -1;
+    const bool rising = last >= first;
+    int place = -1;
+    for (std::size_t i = 0; i < places.size(); ++i)
+    {
+        double here = 0.0;
+        if (asNumber(places[i], here) && (rising ? here <= wanted : here >= wanted))
+            place = static_cast<int>(i);
+    }
+    return place;
+}
+
+} // anonymous namespace
+
+const char* presetName(Preset preset)
+{
+    return preset >= 0 && preset < PresetCount ? kPresetNames[preset] : kPresetNames[NoPreset];
+}
+
+Preset presetNamed(const std::string& name)
+{
+    for (int i = Automatic; i < PresetCount; ++i)
+        if (sameWord(name, kPresetNames[i]))
+            return static_cast<Preset>(i);
+    return NoPreset;
+}
+
+int settingCount()
+{
+    return kSettingCount;
+}
+
+const Setting& setting(int index)
+{
+    return kSettings[index];
+}
+
+int settingNamed(const std::string& name)
+{
+    for (int i = 0; i < kSettingCount; ++i)
+        if (sameWord(name, kSettings[i].name))
+            return i;
+    return -1;
+}
+
+std::vector<std::string> words(const std::string& text)
+{
+    std::vector<std::string> result;
+    std::string word;
+    for (std::size_t i = 0; i <= text.size(); ++i)
+    {
+        if (i < text.size() && !std::isspace(static_cast<unsigned char>(text[i])))
+        {
+            word += text[i];
+            continue;
+        }
+        if (!word.empty())
+            result.push_back(word);
+        word.clear();
+    }
+    return result;
+}
+
+bool sameValue(const std::string& a, const std::string& b)
+{
+    double left = 0.0, right = 0.0;
+    if (asNumber(a, left) && asNumber(b, right))
+        return std::fabs(left - right) <= 1.0e-4 * std::max(1.0, std::max(std::fabs(left), std::fabs(right)));
+    return sameWord(a, b);
+}
+
+bool validValue(const Setting& setting, const std::string& value)
+{
+    if (value.empty() || value.size() > 64)
+        return false;
+    for (std::size_t i = 0; i < value.size(); ++i)
+        if (!std::isalnum(static_cast<unsigned char>(value[i])) && !std::strchr("@._+-", value[i]))
+            return false;
+    const std::vector<std::string> places = words(setting.values);
+    if (places.empty())                             // the renderer's list, or a key: checked where it is used
+        return true;
+    for (std::size_t i = 0; i < places.size(); ++i)
+        if (sameValue(places[i], value))
+            return true;
+    double number = 0.0, low = 0.0, high = 0.0;
+    if (!asNumber(value, number) || !asNumber(places.front(), low) || !asNumber(places.back(), high))
+        return false;
+    if (low > high)
+        std::swap(low, high);
+    if (places.size() == 2)                         // a switch
+        return false;
+    return number >= low - 1.0e-4 && number <= high + 1.0e-4;
+}
+
+std::string presetValue(const Setting& setting, Preset preset)
+{
+    if (preset < Origin || preset > Ultra)
+        return std::string();
+    const std::vector<std::string> values = words(setting.presets);
+    const std::size_t column = static_cast<std::size_t>(preset - Origin);
+    return column < values.size() && values[column] != "-" ? values[column] : std::string();
+}
+
+std::string lightened(const Setting& setting, const std::string& value, int steps)
+{
+    if (steps <= 0)
+        return value;
+    const std::vector<std::string> places = words(setting.values);
+    const int place = placeOf(places, value);
+    if (place <= 0)                                 // at the light end already, or not in the list
+        return value;
+    return places[static_cast<std::size_t>(std::max(0, place - steps))];
+}
+
+std::string lighter(const Setting& setting, const std::string& a, const std::string& b)
+{
+    const std::vector<std::string> places = words(setting.values);
+    double left = 0.0, right = 0.0, first = 0.0, last = 0.0;
+    if (places.empty() || !asNumber(a, left) || !asNumber(b, right) || !asNumber(places.front(), first)
+        || !asNumber(places.back(), last))
+        return placeOf(places, b) < placeOf(places, a) ? b : a;
+    return (last >= first ? right < left : right > left) ? b : a;
+}
+
+// ---- choices -------------------------------------------------------------------------------------------
+
+std::string Choices::value(int setting) const
+{
+    const std::map<int, std::string>::const_iterator found = m_values.find(setting);
+    return found == m_values.end() ? std::string() : found->second;
+}
+
+void Choices::setValue(int setting, const std::string& value)
+{
+    if (setting >= 0 && setting < kSettingCount && validValue(kSettings[setting], value))
+        m_values[setting] = value;
+}
+
+void Choices::forgetPresetValues()
+{
+    for (int i = 0; i < kSettingCount; ++i)
+        if (!presetValue(kSettings[i], High).empty())
+            m_values.erase(i);
+}
+
+std::string Choices::write() const
+{
+    std::string text = std::string(kFirstWords) + " " + std::to_string(kFormat) + "\n";
+    if (m_preset != NoPreset)
+        text += std::string("preset ") + presetName(m_preset) + "\n";
+    for (std::map<int, std::string>::const_iterator it = m_values.begin(); it != m_values.end(); ++it)
+        text += std::string(kSettings[it->first].name) + " " + it->second + "\n";
+    for (std::map<int, std::string>::const_iterator it = m_waiting.begin(); it != m_waiting.end(); ++it)
+        text += std::string("later ") + kSettings[it->first].name + " " + it->second + "\n";
+    return text + "end\n";
+}
+
+bool Choices::read(const std::string& text, std::string& complaint)
+{
+    *this = Choices();
+    complaint.clear();
+    std::vector<std::vector<std::string> > lines;
+    std::string line;
+    for (std::size_t i = 0; i <= text.size(); ++i)
+    {
+        if (i < text.size() && text[i] != '\n')
+        {
+            line += text[i];
+            continue;
+        }
+        const std::vector<std::string> parts = words(line);
+        if (!parts.empty() && parts[0][0] != '#')
+            lines.push_back(parts);
+        line.clear();
+    }
+    if (lines.empty() || lines[0].size() != 3 || lines[0][0] + " " + lines[0][1] != kFirstWords)
+    {
+        complaint = "not a file of graphics settings";
+        return false;
+    }
+    if (lines[0][2] != std::to_string(kFormat))
+    {
+        complaint = "written by another version, whose format this one does not read";
+        return false;
+    }
+    if (lines.back().size() != 1 || lines.back()[0] != "end")
+    {
+        complaint = "the end of the file is missing";
+        return false;
+    }
+    int refused = 0;
+    std::string first;
+    for (std::size_t i = 1; i + 1 < lines.size(); ++i)
+    {
+        const std::vector<std::string>& parts = lines[i];
+        bool taken = false;
+        if (parts.size() == 2 && parts[0] == "preset")
+        {
+            m_preset = presetNamed(parts[1]);
+            taken = m_preset != NoPreset;
+        }
+        else if (parts.size() == 2 || (parts.size() == 3 && parts[0] == "later"))
+        {
+            const bool later = parts.size() == 3;
+            const int index = settingNamed(parts[parts.size() - 2]);
+            const std::string& value = parts.back();
+            taken = index >= 0 && validValue(kSettings[index], value)
+                 && later == (kSettings[index].place == VideoRecord);
+            if (taken)
+                (later ? m_waiting : m_values)[index] = value;
+        }
+        if (taken)
+            continue;
+        if (!refused++)
+            for (std::size_t k = 0; k < parts[0].size() && k < 40; ++k)
+                first += std::isgraph(static_cast<unsigned char>(parts[0][k])) ? parts[0][k] : '?';
+    }
+    if (refused)
+        complaint = std::to_string(refused) + " line(s) not understood, the first one at \"" + first + "\"";
+    return true;
+}
+
+// ---- the machine and the level -------------------------------------------------------------------------
+
+Preset machinePreset(const Machine& machine)
+{
+    // Families whose cards are slower than their memory says.
+    static const char* const kOldCards[] =
+    {
+        "geforce 8", "geforce 9", "geforce gt ", "geforce gts", "geforce gtx 2", "geforce gtx 4", "geforce gtx 5",
+        "geforce gtx 6", "geforce gtx 7", "geforce mx", "radeon hd", "radeon r5", "radeon r7", "radeon x",
+        "intel(r) hd", "intel(r) uhd"
+    };
+    int level = machine.videoMegabytes == 0 ? Medium
+              : machine.videoMegabytes < 1500 ? Low
+              : machine.videoMegabytes < 3500 ? Medium
+              : machine.videoMegabytes < 7500 ? High : Ultra;
+    if (machine.sharedMemory)
+        level = std::min<int>(level, Low);
+    std::string card = machine.card;
+    for (std::size_t i = 0; i < card.size(); ++i)
+        card[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(card[i])));
+    for (std::size_t i = 0; i < sizeof(kOldCards) / sizeof(kOldCards[0]); ++i)
+        if (card.find(kOldCards[i]) != std::string::npos)
+            level = std::min<int>(level, Medium);
+    if (machine.threads != 0)
+        level = std::min<int>(level, machine.threads <= 2 ? Low : machine.threads <= 4 ? Medium
+                                   : machine.threads < 12 ? High : Ultra);
+    return static_cast<Preset>(level);
+}
+
+int levelSteps(const Level& level)
+{
+    // docs/graphics-settings.md, "Large levels": the levels of the game itself stay under the first line.
+    int steps = 0;
+    if (level.objects > 8000 || level.trees > 20000 || level.viewDistance > 1200.0f)
+        steps = 1;
+    if (level.objects > 25000 || level.trees > 45000)
+        steps = 2;
+    return steps;
+}
+
+std::string resolved(const Setting& setting, int index, const Choices& choices, const std::string& base, bool fromMod,
+                     const Conditions& conditions)
+{
+    const Preset chosen = choices.preset() == NoPreset ? Automatic : choices.preset();
+    std::string value = choices.value(index);
+    int steps = 0;
+    if (value.empty())
+    {
+        value = base;
+        const std::string preset = presetValue(setting, chosen == Automatic ? conditions.machine : chosen);
+        if (!preset.empty())
+            value = chosen == Automatic && fromMod ? lighter(setting, base, preset) : preset;
+        if (chosen == Automatic)
+            steps += conditions.levelSteps;
+    }
+    return setting.grows ? lightened(setting, value, steps + conditions.rateSteps) : value;
+}
+
+// ---- the wanted frame rate -----------------------------------------------------------------------------
+
+bool RateKeeper::frame(float seconds, int wantedRate)
+{
+    if (wantedRate <= 0)
+    {
+        const bool changed = m_steps != 0;
+        reset();
+        return changed;
+    }
+    if (!(seconds > 0.0f) || seconds > 0.25f)       // a level that starts, a window that was away
+        return false;
+    if (m_pause > 0.0f)
+    {
+        m_pause -= seconds;
+        return false;
+    }
+    // Averages over about a second: the simulation makes some frames long, and those alone say nothing.
+    m_time += seconds;
+    ++m_frames;
+    if (m_time < 1.0f)
+        return false;
+    const float mean = m_time / static_cast<float>(m_frames);
+    const float wanted = 1.0f / static_cast<float>(wantedRate);
+    m_below = mean > wanted * 1.05f ? m_below + 1 : 0;
+    m_above = mean < wanted * 0.80f ? m_above + 1 : 0;
+    m_time = 0.0f;
+    m_frames = 0;
+    const int change = m_below >= 2 && m_steps < kMostSteps ? 1 : m_above >= 10 && m_steps > 0 ? -1 : 0;
+    if (!change)
+        return false;
+    m_steps += change;
+    m_below = m_above = 0;
+    m_pause = 1.0f;
+    return true;
+}
+
+} // namespace graphics
+} // namespace hfe
+} // namespace dice

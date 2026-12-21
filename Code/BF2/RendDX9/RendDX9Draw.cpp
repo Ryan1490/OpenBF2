@@ -15,6 +15,9 @@
 #if defined(BF2_LINUX_CLIENT)
 #include "../Platform/Linux/FrameCapture.h"
 #endif
+#include "../Core/EventManager.h"
+#include "../Game/IEventListener.h"      // EventCategory
+#include "../RendMisc/OverlayFrame.h"   // [CHOSEN, not recovered]
 #include "../Core/LoadStat.h"           // loadStat - rendererPresent's level-load present policy
 #if defined(_WIN32)
 #include <dxerr9.h>
@@ -474,6 +477,36 @@ void rendererCaptureScreen(RendDX9Base* b)
 
 } // anonymous namespace
 
+
+// [CHOSEN, not recovered] RendMisc/OverlayFrame.h: the frame is drawn, the interface included, and not presented yet.
+// Hands it to the listeners of the client, with the back buffer as the render target.
+void rendererOfferOverlay(bool world)
+{
+    static OverlayFrame frame;
+    RendDX9Base* const b = base();
+    IDirect3DDevice9* const d3d = device();
+    IDirect3DSurface9* back = 0;
+    IDirect3DSurface9* target = 0;
+    if (!b->inScene || !::dice::hfe::eventManager || FAILED(d3d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)))
+        return;
+    D3DSURFACE_DESC desc;
+    if (SUCCEEDED(back->GetDesc(&desc)) && SUCCEEDED(d3d->GetRenderTarget(0, &target)))
+    {
+        if (target != back)
+            d3d->SetRenderTarget(0, back);
+        frame.device = d3d;
+        frame.width = static_cast<int>(desc.Width);
+        frame.height = static_cast<int>(desc.Height);
+        frame.world = world;
+        frame.open = true;
+        ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kOverlayFrameEvent, &frame, 0.0f);
+        frame.open = false;
+        if (target != back)
+            d3d->SetRenderTarget(0, target);
+        target->Release();
+    }
+    back->Release();
+}
 
 // Ends the scene, clears frame flags and handles pending screenshot capture.
 // PE 0x10005640.

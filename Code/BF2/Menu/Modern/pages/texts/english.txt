@@ -1,0 +1,127 @@
+# Texts of the graphics settings page, in UTF-8. One text per line: "name | text".
+# For a setting: "name | label | help". For a value: "name=value | text". For a unit: "name.unit | # m", where # is
+# the value and %% the same in percent. What a translation leaves out is taken from here.
+
+ui.title | GRAPHICS SETTINGS
+ui.hint | Arrow keys or mouse. Every change shows at once unless it says otherwise.
+ui.back | RESET ALL
+ui.close | CLOSE (#)
+ui.corner | GRAPHICS
+ui.rate | # fps
+ui.memoryUsed | Graphics card: # MB
+ui.cpu | Processor
+ui.gpu | Graphics card
+ui.memory | Graphics memory
+ui.decimal | .
+ui.atOnce | Works at once.
+ui.nextLevel | Works from the next map on.
+ui.atMenu | Works once you are back in the main menu.
+ui.waits | WAITING
+ui.lightened | Lighter at the moment, because of the size of the map or the wanted frame rate.
+ui.pressKey | Press a key…
+ui.question | Keep this resolution?
+ui.keep | KEEP (# s)
+ui.revert | GO BACK
+
+preset.Automatic | AUTO (#)
+preset.Origin | ORIGINAL
+preset.Low | LOW
+preset.Medium | MEDIUM
+preset.High | HIGH
+preset.Ultra | ULTRA
+preset.Custom | CUSTOM
+
+group.shadows | SUN SHADOWS
+group.image | IMAGE
+group.original | LEVELS OF THE ORIGINAL GAME
+group.screen | SCREEN
+group.pointer | POINTER OF THE IN-GAME MENUS
+group.page | THIS PAGE
+
+shadows.level | Shadows | Of 2005: only soldiers and vehicles have a computed shadow, up to 40 m; those of the scenery are painted beforehand. Complete: everything that stands casts a real one.
+shadows.level=0 | Of 2005
+shadows.level=1 | Complete
+shadows.size | Sharpness | How sharp the edges of shadows are. Each step takes four times the graphics memory: 12, 48, 192, then 768 MB.
+shadows.size=1024 | Low
+shadows.size=2048 | Medium
+shadows.size=4096 | High
+shadows.size=8192 | Very high
+shadows.farRange | Range | How far shadows are computed. Beyond it are those painted beforehand.
+shadows.farRange.unit | # m
+shadows.farInterval | Update in the distance | Distant shadows are drawn again every few frames. With every frame, the shadow of a distant vehicle follows it without delay.
+shadows.farInterval=1 | Every frame
+shadows.farInterval.unit | One frame in #
+shadows.nearRange | Range of the finest | How far shadows keep their best sharpness. The longer it is, the less sharp they are up close.
+shadows.nearRange.unit | # m
+shadows.soldierRange | Range for soldiers | How far a soldier has a shadow. On somebody else's server it stays at 40 m, as in the original game.
+shadows.soldierRange.unit | # m
+
+image.detailDistance | Detailed models | The distance at which buildings, vehicles and soldiers change to a simpler model. 100 %: the one the map was made for.
+image.detailDistance.unit | %%
+image.detailFade | Fade between models | One model gives way to the next smoothly instead of all at once. Needs antialiasing.
+image.detailFade=0 | No
+image.detailFade.unit | # s
+image.softCutouts | Smooth fences and leaves | Softens the edges of fences, barbed wire and leaves. Needs antialiasing.
+image.softCutouts=0 | No
+image.softCutouts=1 | Yes
+image.textureMips | Calm textures in the distance | Makes the smaller versions that some textures lack: ground and walls no longer shimmer in the distance.
+image.textureMips=0 | No
+image.textureMips=1 | Yes
+video.viewDistance | View distance | Share of the distance the map was made for. Lower it last: beyond it nothing can be seen, enemies included.
+video.viewDistance.unit | %%
+
+video.textures | Textures | Size of the textures in memory.
+video.textures=1 | Low
+video.textures=2 | Medium
+video.textures=3 | High
+video.filtering | Texture filtering | Sharpness of surfaces seen at an angle, roads and ground above all.
+video.filtering=1 | Low
+video.filtering=2 | Medium
+video.filtering=3 | High
+video.geometry | Objects and plants | Distance of the simpler models and of trees.
+video.geometry=1 | Low
+video.geometry=2 | Medium
+video.geometry=3 | High
+video.terrain | Ground, grass, water and roads | Detail of the relief and range of the grass.
+video.terrain=1 | Low
+video.terrain=2 | Medium
+video.terrain=3 | High
+video.lighting | Lighting | Relief of surfaces and highlights. At the low level there are no computed shadows at all.
+video.lighting=1 | Low
+video.lighting=2 | Medium
+video.lighting=3 | High
+video.lights | Moving lights | Number and range of the lights of shots, explosions and headlights.
+video.lights=0 | None
+video.lights=1 | 50 m
+video.lights=2 | 100 m
+video.lights=3 | 200 m
+video.shadows | Computed shadows | No: no computed shadow, neither those of 2005 nor the complete ones.
+video.shadows=0 | No
+video.shadows=3 | Yes
+video.effects | Effects | Number of particles: smoke, dust, splinters. At the low level, no marks of impacts on walls.
+video.effects=1 | Low
+video.effects=2 | Medium
+video.effects=3 | High
+
+video.resolution | Resolution | Without a confirmation within 15 seconds the old one comes back.
+video.antialiasing | Antialiasing | Smooths stepped edges. The fade between models and the smooth fences need it.
+video.antialiasing=Off | No
+video.antialiasing=2Samples | 2×
+video.antialiasing=4Samples | 4×
+video.antialiasing=8Samples | 8×
+video.antialiasing=16Samples | 16×
+screen.wantedRate | Wanted frame rate | Below this rate the game itself reduces the range of shadows, their update in the distance and the distance of detailed models, then raises them again. Never the view distance or the grass.
+screen.wantedRate=0 | None
+screen.wantedRate.unit | # fps
+
+pointer.perFrame | Smooth pointer | The pointer of the spawn menu and the map moves with every frame instead of 30 times a second.
+pointer.perFrame=0 | No
+pointer.perFrame=1 | Yes
+pointer.speed | Pointer speed | In the spawn menu, the map and the radio menus.
+pointer.speed.unit | %%
+
+page.key | Key that opens this page | Choose one the game does not use. Escape cancels.
+page.language | Language of this page | That of the game, or one of the two.
+page.language=game | That of the game
+page.language=english | English
+page.language=french | Français

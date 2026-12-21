@@ -32,6 +32,10 @@ std::list<ConsoleObject*>& combatAreaConsoleObjects();      // Game/GameLogic/Ga
 std::list<ConsoleObject*>& bf2RenderConsoleObjects();       // Game/Module.cpp, renderer.*
 #if !DEDICATED
 std::list<ConsoleObject*>& openBf2PointerConsoleObjects();  // Game/Main/OpenBF2PointerConsole.cpp [CHOSEN, not recovered]
+namespace graphics { std::list<ConsoleObject*>& consoleObjects(); }  // Game/GraphicsSettingsEngine.cpp [CHOSEN, not recovered]
+namespace graphics { std::list<ConsoleObject*>& consoleObjects(); }  // Game/GraphicsSettingsEngine.cpp [CHOSEN, not recovered]
+namespace graphics { std::list<ConsoleObject*>& consoleObjects(); }  // Game/GraphicsSettingsEngine.cpp [CHOSEN, not recovered]
+namespace graphics { std::list<ConsoleObject*>& consoleObjects(); }  // Game/GraphicsSettingsEngine.cpp [CHOSEN, not recovered]
 #endif
 #if !DEDICATED
 std::list<ConsoleObject*>& menuTeamConsoleObjects();        // client PE ModuleGame list 0x98913C
@@ -993,6 +997,10 @@ bool ModuleBF2::init()
 {
 #if !DEDICATED
     consoleObjects()->registerConsoleObjects(openBf2PointerConsoleObjects());   // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(graphics::consoleObjects());       // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(graphics::consoleObjects());       // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(graphics::consoleObjects());       // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(graphics::consoleObjects());       // [CHOSEN, not recovered]
 #endif
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
@@ -1008,6 +1016,10 @@ bool ModuleBF2::close()
 {
 #if !DEDICATED
     consoleObjects()->unregisterConsoleObjects(openBf2PointerConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(graphics::consoleObjects());
+    consoleObjects()->unregisterConsoleObjects(graphics::consoleObjects());
+    consoleObjects()->unregisterConsoleObjects(graphics::consoleObjects());
+    consoleObjects()->unregisterConsoleObjects(graphics::consoleObjects());
 #endif
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());

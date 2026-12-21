@@ -148,6 +148,9 @@ public:
     std::vector<std::string> getVideoOptionSchemeNames() override;
     void readOptions(IVideoOptions* unused) override;
     bool optionsSlot0x38() override;
+    // [CHOSEN, not recovered] docs/graphics-settings.md: takes the values the renderer has now as the applied
+    // record, without applying anything. For a value that was given to the renderer directly.
+    void adoptOptions() { readOptions(0); m_current = m_pending; }
 private:
     friend struct VideoSettingsFixture;
     // (63 B), non-virtual: apply's arm when the renderer hands back no options. Fetches the

@@ -1,0 +1,41 @@
+// [CHOSEN, not recovered] docs/graphics-settings.md. The engine side of the pages drawn with RmlUi: when they are shown,
+// what the keyboard and the mouse do meanwhile, and their way to the settings. Windows client only; elsewhere, and
+// without the files of the pages, the functions do nothing.
+#ifndef MENU_MODERN_BRIDGE_H
+#define MENU_MODERN_BRIDGE_H
+
+#if !DEDICATED
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
+namespace dice {
+namespace hfe {
+namespace modern {
+
+#if defined(_WIN32) && !(defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR)
+
+void start();                               // the renderer runs
+void stop();                                // while the Direct3D device still lives
+
+// Every message of the game window, before the game looks at it. True when the page took it.
+bool windowMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
+
+// True while the page has the keyboard and the mouse, and until the key that closed it is up again.
+bool holdsInput();
+
+#else
+
+inline void start() {}
+inline void stop() {}
+inline bool holdsInput() { return false; }
+
+#endif
+
+} // namespace modern
+} // namespace hfe
+} // namespace dice
+
+#endif // !DEDICATED
+#endif // MENU_MODERN_BRIDGE_H
