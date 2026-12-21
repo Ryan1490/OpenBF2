@@ -167,9 +167,9 @@ private:
         std::string rejected;
     };
     soundtrace::Channel* m_trace = soundtrace::channel();
-    int m_catalogSize = 0;
+    int m_catalogSize = 0, m_textBytes = 0;
     std::map<IObjectTemplate*, Evidence> m_evidence;
-    std::map<IObjectTemplate*, soundtrace::Entry*> m_catalog;
+    std::map<IObjectTemplate*, soundtrace::Record*> m_catalog;
     std::set<std::string> m_guns, m_missing;
     void alternative(IObjectTemplate*, const Claim&, int, const std::string&);
     void finishCatalog();
@@ -189,7 +189,7 @@ void Classifier::alternative(IObjectTemplate* t, const Claim& held, int category
         if (weight(held.category) == weight(category))
             e.flags |= soundtrace::SameRank;
     }
-    if (e.rejected.size() < 96) {
+    if (e.rejected.size() < 256) {
         if (!e.rejected.empty()) e.rejected += " | ";
         e.rejected += (lost ? owner : held.owner) + "=" +
             (other < 0 ? "unknown" : soundmix::categoryName(other));
@@ -205,10 +205,11 @@ void Classifier::finishCatalog()
         for (const auto& group : layer.second)
             for (auto* peer : group) {
                 const auto second = m_catalog.find(peer);
-                if (second != m_catalog.end() && std::strcmp(first->second->family, second->second->family))
+                if (second != m_catalog.end() && first->second->category != second->second->category)
                     first->second->flags |= soundtrace::LayerMismatch;
             }
     }
+    m_trace->textBytes = m_textBytes;
     m_trace->count = m_catalogSize;
     InterlockedIncrement(&m_trace->generation);
 }
@@ -587,7 +588,13 @@ int Classifier::applyLayers(IObjectTemplate* t, bool wanted)
     }
     const int count = (int) curves.size() / 3;
 #if defined(_WIN64)
-    if (m_trace && m_catalog.count(t)) m_catalog[t]->layer = count ? own : -1;
+    if (m_trace) {
+        const auto record = m_catalog.find(t);
+        if (record != m_catalog.end()) {
+            record->second->layer = count ? own : -1;
+            record->second->layers = count;
+        }
+    }
 #endif
     impl->setDistanceLayers(count ? &curves[0] : 0, count, own);
     return count;
@@ -652,11 +659,11 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
     float gain = 1.0f, range = 1.0f;
     bool layered = true;
 #if defined(_WIN64)
+    soundtrace::Entry scratch;
     soundtrace::Entry* entry = 0;
     unsigned matchedRules = 0;
-    if (m_trace && m_catalogSize < 8192) {
-        entry = &m_trace->entries[m_catalogSize++];
-        m_catalog[t] = entry;
+    if (m_trace && m_catalogSize < soundtrace::MaxModels) {
+        entry = &scratch;
         *entry = soundtrace::Entry();
         entry->key = impl;
         entry->halfDistance = impl->getHalfVolumeDistance();
@@ -743,15 +750,18 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
                    | (unsigned int) (category + 1) << soundmix::ClassShift
                    | soundmix::packFactor(gain) << soundmix::GainShift
                    | soundmix::packFactor(range) << soundmix::RangeShift);
-    const int layers = applyLayers(t, layered);
 #if defined(_WIN64)
     if (entry) {
         entry->gain = gain;
         entry->range = range;
-        entry->layers = layers;
+        entry->category = category;
         soundtrace::copy(entry->family, soundmix::categoryName(category));
+        if (auto* record = soundtrace::publish(m_trace, *entry, m_catalogSize, m_textBytes))
+            m_catalog[t] = record;
+        else ++m_trace->omitted;
     }
 #endif
+    const int layers = applyLayers(t, layered);
     if (report)
     {
         std::string carried;

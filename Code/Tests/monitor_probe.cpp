@@ -3,6 +3,7 @@
 #include "../Instrumentation/Motion.h"
 #include "../Instrumentation/HudWatch.h"
 #include "../Instrumentation/QuadTrace.h"
+#include "../Instrumentation/SoundTrace.h"
 #include <windows.h>
 #include <cstring>
 
@@ -11,6 +12,30 @@ int main(int argc, char** argv)
     if (argc == 2 && !std::strcmp(argv[1], "burst")) {
         for (int i = 0; i < 20000; ++i) OBF2_FRAME(true);
         return 0;
+    }
+    // [CHOSEN, not recovered] Test both filters and the distinction between
+    // allocation and a positive source level without a device or any game data.
+    if (auto* audio = soundtrace::channel()) {
+        InterlockedIncrement(&audio->generation);
+        int count = 0, used = 0;
+        for (int i = 0; i < 3; ++i) {
+            soundtrace::Entry e{};
+            e.key = &audio->entries[i];
+            soundtrace::copy(e.name, i == 0 ? "Test_Fire1P" : i == 1 ? "Test_Fire3P" : "Unrelated");
+            soundtrace::copy(e.family, i == 1 ? "weapon" : "heavy");
+            soundtrace::copy(e.automatic, "weapon");
+            soundtrace::copy(e.role, "shot");
+            e.flags = soundtrace::Path;
+            if (!soundtrace::publish(audio, e, count, used)) return 4;
+        }
+        audio->count = count;
+        audio->textBytes = used;
+        InterlockedIncrement(&audio->generation);
+        for (auto* e : {&audio->entries[0], &audio->entries[1], &audio->entries[2]}) {
+            for (auto stage : {soundtrace::Request, soundtrace::NoVoice, soundtrace::Request,
+                               soundtrace::Voice, soundtrace::Level})
+                soundtrace::emit(stage, 10, e, nullptr, 0, "test/shot.wav", 2, 25, 0.4f, 0.7f);
+        }
     }
     obf2diag::Visibility sample={};
     std::memcpy(sample.name,"demo_vehicle",12);

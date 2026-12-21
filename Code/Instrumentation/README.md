@@ -41,7 +41,8 @@ The archive contains SoundClasses.csv (loaded templates, choices, alternatives, 
 SoundEvents.csv (requests, scheduling, culling, allocation and sampled source levels)
 and SoundWarnings.log (conflicts and review hints by cause). Positive levels are before
 device output. A hint alone is insufficient to reclassify a sound. The channel holds
-8,192 templates and 8,192 event slots. The monitor retains up to 32,768 matching events
+up to 24,576 templates (subject to a shared 4.56 MiB string pool) and 8,192 event
+slots. The monitor retains up to 32,768 matching events
 in the configured history, scoped to the latest classification. Check the header of
 SoundWarnings.log for omissions, losses and generation changes before interpreting silence.
 Keep the console open while collecting. Stop by closing the game normally. Closing only the collector

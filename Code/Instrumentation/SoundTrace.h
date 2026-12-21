@@ -22,14 +22,20 @@ enum Stage {
     Limited, Voice, NoVoice, Empty, Stolen, Level, Expired, Cancelled
 };
 
-struct Entry {
+constexpr int MaxModels = 24576;
+struct Record {
     const void* key;
     unsigned flags;
     int layers;
     float gain, range, halfDistance;
     int layer;
-    char name[96], owner[96], family[16], automatic[16], role[32], origin[32];
-    char rules[96], rejected[96], files[192];
+    int category, offset;
+};
+// Scratch storage for just one template. FH2 loads over 15,000 templates, but
+// most of their names and paths are short. Only publish the bytes in use.
+struct Entry : Record {
+    char name[128], owner[256], family[16], automatic[16], role[32], origin[32];
+    char rules[192], rejected[256], files[1024];
 };
 struct Event {
     volatile LONG64 sequence;
@@ -45,12 +51,32 @@ struct Channel {
     volatile LONG generation, count, omitted, busy;
     volatile LONG64 head;
     volatile LONG writing;
-    LONG reserved[7];
-    Entry entries[8192];
+    LONG textBytes, reserved[6];
+    Record entries[MaxModels];
+    char text[8192*704-MaxModels*sizeof(Record)];
     Event events[8192];
 };
-static_assert(sizeof(Entry)==704 && sizeof(Event)==192 && sizeof(Channel)==64+8192*896,
+static_assert(sizeof(Record)==40 && sizeof(Event)==192 && sizeof(Channel)==64+8192*896,
               "Sound.cs and SoundTrace.h must agree");
+
+// Keep both cursors private to the producer, never read them from shared memory.
+inline Record* publish(Channel* c, const Entry& entry, int& count, int& used) {
+    if (count >= MaxModels) return nullptr;
+    int at = used;
+    const char* fields[] = {entry.name, entry.owner, entry.family, entry.automatic, entry.role,
+                            entry.origin, entry.rules, entry.rejected, entry.files};
+    for (const char* field : fields) {
+        const size_t size = std::strlen(field) + 1;
+        if (size > sizeof(c->text)-at) return nullptr;
+        std::memcpy(c->text + at, field, size);
+        at += static_cast<int>(size);
+    }
+    Record& out = c->entries[count++];
+    out = entry;
+    out.offset = used;
+    used = at;
+    return &out;
+}
 
 class Connection {
 public:
@@ -65,7 +91,7 @@ public:
             return;
         view = static_cast<Channel*>(MapViewOfFile(file, FILE_MAP_WRITE, 0, 0, sizeof(Channel)));
         CloseHandle(file);
-        if (view && (view->magic != 0x31444E53 || view->version != 1)) {
+        if (view && (view->magic != 0x31444E53 || view->version != 2)) {
             UnmapViewOfFile(view);
             view = 0;
         }

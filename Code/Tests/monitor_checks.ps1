@@ -14,6 +14,9 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
     $conf=Join-Path $dir Diagnostics.con
     @("diagnostics.enabled $enabled","diagnostics.hud $hud","diagnostics.hotkey 0","diagnostics.historySeconds 5","diagnostics.afterSeconds 0") | Set-Content $conf -Encoding ASCII
     if ($mode -eq 'video') { Add-Content $conf 'diagnostics.video.enabled 1' -Encoding ASCII }
+    if ($mode -eq 'marker') {
+        Add-Content $conf @('diagnostics.sound 1','diagnostics.soundObject test','diagnostics.soundFamily heavy') -Encoding ASCII
+    }
     if ($mode -in 'visibility','video') { Add-Content $conf @('diagnostics.visibility 1','diagnostics.terrain 1','diagnostics.control 1','diagnostics.camera 1') -Encoding ASCII }
     if ($mode -eq 'bots') {
         Add-Content $conf @('diagnostics.bots 1','diagnostics.bots.behaviour 1','diagnostics.frames 0','diagnostics.process 0','diagnostics.focus 0') -Encoding ASCII
@@ -43,7 +46,17 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
         [IO.Compression.ZipFile]::ExtractToDirectory(($files | Sort-Object Name)[0].FullName,$marked)
         $rows=@(Get-Content (Join-Path $marked 'events.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
         Assert-MonitorResult (@($rows | Where-Object e -eq 'marker').Count -eq 1) 'single marker'
-        if ($mode -eq 'marker') { return }
+        if ($mode -eq 'marker') {
+            $catalog=@(Import-Csv (Join-Path $marked 'SoundClasses.csv'))
+            $sounds=@(Import-Csv (Join-Path $marked 'SoundEvents.csv'))
+            $warnings=Get-Content (Join-Path $marked 'SoundWarnings.log') -Raw -Encoding UTF8
+            $manifest=Get-Content (Join-Path $marked 'manifest.json') -Raw | ConvertFrom-Json
+            Assert-MonitorResult ($manifest.sound -and $manifest.soundRows -eq $sounds.Count) 'sound manifest'
+            Assert-MonitorResult ($catalog.Count -eq 1 -and $catalog[0].template -eq 'Test_Fire1P' -and $warnings.Contains('1P et 3P')) 'sound filters retain sibling evidence'
+            Assert-MonitorResult ($catalog[0].requests -eq 2 -and $catalog[0].voices -eq 1 -and $catalog[0].positive_levels -eq 1) 'sound counts'
+            Assert-MonitorResult (($sounds.stage -join ',') -eq 'request,no_voice,request,voice,level' -and $sounds[4].distance_m -eq 25) 'sound voice refusal and measured level'
+            return
+        }
         $incident=Get-Content (Join-Path $marked 'manifest.json') -Raw | ConvertFrom-Json
         Assert-MonitorResult ($incident.videoFrames -gt 0 -and $incident.reason -eq 'marker') 'video on marker'
         Assert-MonitorResult ($incident.visibilityRows -gt 0 -and (Test-Path (Join-Path $marked 'visibility.csv'))) 'visibility and video together on marker'
@@ -53,6 +66,7 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
     $out=Join-Path $dir 'read'
     [IO.Compression.ZipFile]::ExtractToDirectory($files[0].FullName,$out)
     $info=Get-Content (Join-Path $out 'manifest.json') -Raw | ConvertFrom-Json
+    Assert-MonitorResult (!(Test-Path (Join-Path $out 'Sound*.csv')) -and !(Test-Path (Join-Path $out 'SoundWarnings.log'))) 'sound disabled by default'
     if ($name -eq 'watch') {
         $catalog=@(Import-Csv (Join-Path $out 'variables.csv'))
         $values=@(Import-Csv (Join-Path $out 'watch.csv'))
@@ -69,7 +83,7 @@ function Invoke-MonitorCase($name,$enabled,$hud,$mode) {
         $edge=@(Import-Csv (Join-Path $out 'frustum.csv'))
         Assert-MonitorResult ($edge[0].dirty -eq 1 -and $edge[0].a -eq 4 -and $edge[0].b -eq 5 -and $edge[0].far -eq 500) 'source edge and dirty flag'
         $tracked=@(Import-Csv (Join-Path $out 'tracked.csv'))
-        Assert-MonitorResult ($info.monitorVersion -eq '5.0' -and $tree.Count -eq 1 -and $tree[0].pruned -eq 2 -and $tree[0].registered -eq 17) 'tree totals'
+        Assert-MonitorResult ($info.monitorVersion -eq '5.1.1' -and $tree.Count -eq 1 -and $tree[0].pruned -eq 2 -and $tree[0].registered -eq 17) 'tree totals'
         Assert-MonitorResult ($planes.Count -eq 1 -and $planes[0].d -eq -50 -and $planes[0].pruned -eq 2) 'projection and rejection plane'
         Assert-MonitorResult ($tracked[0].object_id -eq 43 -and $tracked[0].state -eq 'pruned' -and $tracked[0].margin -eq 12 -and $tracked[0].node_x -eq 70 -and $tracked[0].pass -eq 2) 'vehicle branch and margin'
         if ($mode -eq 'quad') {

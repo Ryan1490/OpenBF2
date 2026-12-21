@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 using System.Threading;
 
 sealed class SoundCapture : IDisposable {
-    const int Capacity=8192, EntrySize=704, EventSize=192, Header=64;
-    const int Events=Header+Capacity*EntrySize;
+    const int Capacity=8192, MaxModels=24576, EntrySize=40, EventSize=192, Header=64;
+    const int Strings=Header+MaxModels*EntrySize, Events=Header+5767168;
     const int Limit=32768;
     static readonly string[] Stages={"request","missing_file","culled","other_layer","no_sample",
         "scheduled","late","limited","voice","no_voice","empty","stolen","level","expired","cancelled"};
@@ -23,6 +23,11 @@ sealed class SoundCapture : IDisposable {
     readonly Queue<Reading> rows=new Queue<Reading>();
     long next=1, overwritten, skipped, trimmed, prior, busy;
     int generation, omitted;
+    public int Exported { get; private set; }
+    public string Status {
+        get { return generation==0 ? "son en attente de la carte" :
+            "son · "+models.Count+" modèles · "+rows.Count+" événements retenus"; }
+    }
 
     sealed class Model {
         public string Name, Owner, Family, Automatic, Role, Origin, Rules, Others, Files;
@@ -44,7 +49,7 @@ sealed class SoundCapture : IDisposable {
         file=MemoryMappedFile.CreateNew(name,Events+Capacity*EventSize,MemoryMappedFileAccess.ReadWrite);
         view=file.CreateViewAccessor();
         view.Write(0,0x31444E53);
-        view.Write(4,1);
+        view.Write(4,2);
         start.EnvironmentVariables["OBF2_SOUND_MONITOR"]=name;
     }
     public void Dispose() { view.Dispose(); file.Dispose(); }
@@ -92,7 +97,7 @@ sealed class SoundCapture : IDisposable {
             if((m.Flags&128)!=0) m.Alerts.Add("Doute · couches du même tir de familles différentes");
             if(m.Family=="other") m.Alerts.Add("Doute · famille inconnue");
             if(m.Others!="" && (m.Flags&4)==0) m.Alerts.Add("Information · propriétaires concurrents");
-            if(m.Role=="shot" && Regex.IsMatch(m.Name,@"(?i)_fire[13]p(_|$)"))
+            if((m.Role=="shot" || m.Role=="unknown") && Regex.IsMatch(m.Name,@"(?i)_fire[13]p(_|$)"))
                 Add(pairs,Regex.Replace(m.Name,@"(?i)_fire[13]p(?=_|$)","_fire"),m);
             // A naming resemblance is only a lead. Ignore handling/rotation/casing siblings.
             if(Regex.IsMatch(m.Name,@"(?i)^s_e_muzz_.+_start$") &&
@@ -116,10 +121,13 @@ sealed class SoundCapture : IDisposable {
 
     bool ReadCatalog(int stamp) {
         int count=view.ReadInt32(12);
-        if(count<0 || count>Capacity) return false;
+        int used=view.ReadInt32(36);
+        if(count<0 || count>MaxModels || used<0 || used>Events-Strings) return false;
         int lost=view.ReadInt32(16);
         byte[] buffer=new byte[count*EntrySize];
         if(count!=0) view.ReadArray(Header,buffer,0,buffer.Length);
+        byte[] text=new byte[used];
+        if(used!=0) view.ReadArray(Strings,text,0,used);
         Thread.MemoryBarrier();
         if(view.ReadInt32(8)!=stamp) return false;
         // Never attach an old observation to a template at a recycled address.
@@ -128,14 +136,23 @@ sealed class SoundCapture : IDisposable {
         omitted=lost;
         models.Clear();
         for(int p=0;p<buffer.Length;p+=EntrySize) {
+            int at=BitConverter.ToInt32(buffer,p+36);
+            int end=p+EntrySize==buffer.Length ? used : BitConverter.ToInt32(buffer,p+EntrySize+36);
+            if(at<0 || end>used || end<=at) { omitted++; continue; }
+            string[] fields=new string[9];
+            for(int i=0;i<fields.Length;i++) {
+                int zero=Array.IndexOf(text,(byte)0,at,end-at);
+                if(zero<0) break;
+                fields[i]=Text(text,at,zero-at);
+                at=zero+1;
+            }
+            if(fields[8]==null || at!=end) { omitted++; continue; }
             var m=new Model {
                 Flags=BitConverter.ToInt32(buffer,p+8), Layers=BitConverter.ToInt32(buffer,p+12),
                 Gain=BitConverter.ToSingle(buffer,p+16), Range=BitConverter.ToSingle(buffer,p+20),
                 Half=BitConverter.ToSingle(buffer,p+24), Layer=BitConverter.ToInt32(buffer,p+28),
-                Name=Text(buffer,p+32,96), Owner=Text(buffer,p+128,96),
-                Family=Text(buffer,p+224,16), Automatic=Text(buffer,p+240,16),
-                Role=Text(buffer,p+256,32), Origin=Text(buffer,p+288,32),
-                Rules=Text(buffer,p+320,96), Others=Text(buffer,p+416,96), Files=Text(buffer,p+512,192)
+                Name=fields[0], Owner=fields[1], Family=fields[2], Automatic=fields[3],
+                Role=fields[4], Origin=fields[5], Rules=fields[6], Others=fields[7], Files=fields[8]
             };
             m.Selected=(config.SoundFamily=="" || String.Equals(m.Family,config.SoundFamily,StringComparison.OrdinalIgnoreCase))
                 && (Contains(m.Name,config.SoundObject) || Contains(m.Owner,config.SoundObject)
@@ -235,11 +252,13 @@ sealed class SoundCapture : IDisposable {
             foreach(var pair in groups) {
                 w.WriteLine();
                 w.WriteLine("[{0}] {1}",pair.Key,pair.Value.Count);
-                pair.Value.Sort((a,b)=>a.Name.CompareTo(b.Name));
+                pair.Value.Sort((a,b)=>a.Voices!=b.Voices ? b.Voices.CompareTo(a.Voices) :
+                    a.Requests!=b.Requests ? b.Requests.CompareTo(a.Requests) : String.CompareOrdinal(a.Name,b.Name));
                 foreach(Model m in pair.Value)
                     w.WriteLine("{0} | {1} | {2} -> {3} | {4} | demandes {5} | voix {6} | niveaux positifs {7} | couches écartées {8}",
                         m.Name,m.Owner,m.Automatic,m.Family,m.Origin,m.Requests,m.Voices,m.Positive,m.Excluded);
             }
         }
+        Exported=total;
     }
 }

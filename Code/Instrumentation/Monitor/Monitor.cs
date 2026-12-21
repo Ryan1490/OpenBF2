@@ -328,6 +328,7 @@ sealed class History {
             Write(z,"manifest.json","{\"schema\":3,\"visibilityRows\":"+visibilityRows+",\"visibilityOmitted\":"+omitted+",\"source\":\""+source+"\",\"reason\":\""+reason+"\",\"utc\":\""+utc+"\",\"build\":\""+build+"\",\"exitCode\":"+(reason=="exit"?code.ToString():"null")+
                 ",\"monitorVersion\":\"5.1.1\",\"watchHz\":"+Config.Hz+",\"changesOnly\":"+Flag(Config.Changes)+",\"engineMask\":"+Config.Mask+",\"motionRows\":"+motionRows+",\"armorRows\":"+armorRows+",\"botRows\":"+botRows+",\"stageRows\":"+stageRows+",\"rejectionRows\":"+rejectionRows+
                 ",\"quadRows\":"+quadRows+",\"planeRows\":"+planeRows+",\"trackedRows\":"+trackedRows+",\"quadClipped\":"+quadClipped+
+                ",\"sound\":"+Flag(Audio!=null)+",\"soundRows\":"+(Audio==null?0:Audio.Exported)+
                 ",\"video\":\""+videoState+"\",\"videoFrames\":"+pictures+
                 ",\"activeIntervals\":"+intervals+",\"activeMs\":"+Number(activeMs)+",\"maxActiveMs\":"+(intervals==0?"null":Number(slowest))+",\"activeFps\":"+(intervals==0?"null":fps)+
                 ",\"start\":"+Number(Math.Max(0,since))+",\"end\":"+Number(end)+",\"frames\":"+count+",\"hudEvents\":"+changes+",\"received\":"+Received+",\"overwritten\":"+overwritten+",\"busyDrops\":"+busy+",\"invalid\":"+invalid+",\"capacityDrops\":"+trimmed+"}");
@@ -363,8 +364,8 @@ sealed class History {
                 "\n- Visibilité "+visibilityRows+" lignes, "+omitted+" omissions par limite de collecte"+
                 "\n- Mémoire résidente maximale échantillonnée "+Number(peak)+" Mio\n- Pertes de session "+(overwritten+busy+invalid+trimmed)+
                 "\n\nTemps en secondes depuis le démarrage du collecteur. Les numéros d’image comptent les rendus réussis. Les journaux sont datés à la lecture.\n"+
-                (Audio!=null?"\n- Diagnostic sonore dans SoundWarnings.log, SoundClasses.csv et SoundEvents.csv\n":"")+
-                (Received==0?"\nAucun événement du canal principal. Vérifier la compilation et les catégories activées.\n":""));
+                (Audio!=null?"\n- "+Audio.Exported+" événements sonores. Voir SoundWarnings.log, SoundClasses.csv et SoundEvents.csv\n":"")+
+                (Received==0 && Audio==null?"\nAucun événement du canal principal. Vérifier la compilation et les catégories activées.\n":""));
         }
         File.Move(dest+".part",dest);
         Console.WriteLine("Archive : "+dest);
@@ -501,7 +502,8 @@ static class MonitorApp {
                         lastSample=now;
                     }
                     if(now-status>=5) {
-                        Console.WriteLine("{0:F0} s · {1} événements moteur reçus",now,history.Received);
+                        Console.WriteLine("{0:F0} s · {1} événements du canal principal{2}",now,history.Received,
+                            audio==null?"":" · "+audio.Status);
                         status=now;
                     }
                     bool down=probe ? (mode=="marker" && now>=0.3) || (mode=="video" && now>=0.9)
