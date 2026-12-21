@@ -20,8 +20,14 @@ struct Settings
     bool  textureMips;          // read when a texture is loaded
     bool  softCutouts;
     float detailFade;           // seconds; 0 switches at once
+    float detailDistance;       // the distances of all levels of detail are multiplied by it, 0.25 to 4
 };
 Settings& settings();
+
+// The renderer's own factor for the distances of every mesh (Renderer +0x84C) is the one of the player's quality
+// level times detailDistance. Either changes it.
+void setQualityDetailDistance(float factor);
+void setDetailDistance(float factor);
 
 // ---- textures ----
 

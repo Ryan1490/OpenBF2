@@ -27,13 +27,39 @@ namespace dx9rend {
 
 extern void* g_rendererBase;                    // RendDX9Init.cpp
 double rendererPostTime();                      // BF2Render.cpp
+extern IBase* g_Renderer;                       // BF2Render.cpp
+float& rendererTailFloat(unsigned int offset);  // BF2Render.cpp, by the retail offset
 
 namespace steady {
 
 Settings& settings()
 {
-    static Settings value = { true, true, 0.25f };
+    static Settings value = { true, true, 0.25f, 1.0f };
     return value;
+}
+
+namespace {
+
+float g_qualityDistance = 1.0f;
+
+void updateDetailDistance()
+{
+    if (g_Renderer)
+        rendererTailFloat(0x84C) = g_qualityDistance * settings().detailDistance;
+}
+
+} // anonymous namespace
+
+void setQualityDetailDistance(float factor)
+{
+    g_qualityDistance = factor;
+    updateDetailDistance();
+}
+
+void setDetailDistance(float factor)
+{
+    settings().detailDistance = !(factor >= 0.25f) ? 0.25f : factor > 4.0f ? 4.0f : factor;
+    updateDetailDistance();
 }
 
 // ---- textures ------------------------------------------------------------------------------------------
