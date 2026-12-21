@@ -381,7 +381,7 @@ float getSoldierYPosOffset()
 }
 
 // Writes the spawn position, using the authored offset or up to five scatter attempts.
-// checkAI additionally requires a pathfinding-valid candidate. Failed scatter leaves the accumulated base position in out.
+// checkAI additionally requires a pathfinding-valid candidate. Failed scatter leaves the point's own position in out.
 // Attempts rotate cumulatively; enter-on-spawn disables scattering.
 bool SpawnPoint::getSpawnPosition(Vec3& out, bool checkAI)
 {
@@ -401,6 +401,7 @@ bool SpawnPoint::getSpawnPosition(Vec3& out, bool checkAI)
 
     // the scattered search
     world::IObject* root = world::getRootParent(this);
+    const float standsAt = out.y;
     if (root->queryInterface(world::IID_ISoldier))
         out.y -= getSoldierYPosOffset();                            // 0.875
 
@@ -460,7 +461,11 @@ bool SpawnPoint::getSpawnPosition(Vec3& out, bool checkAI)
         }
 
         if (attempt >= 4)                                           // five tries, then give up
+        {
+            // [CHOSEN, not recovered] "A squad spawn without room nearby is at the leader's height" in docs/retail-fixes.md.
+            out.y = standsAt;
             return false;
+        }
     }
 }
 

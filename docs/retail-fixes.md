@@ -1863,6 +1863,21 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/GameLogic/ServerGameLogic.cpp`; from [B2BF/OpenBF2
   #9](https://github.com/B2BF/OpenBF2/issues/9)
 
+### A squad spawn without room nearby is at the leader's height
+
+- **Retail:** A spawn on a squad leader looks for a free place around him, up to five times. The
+  search starts at his feet, his height less 0.875 m (`SpawnPoint::getSpawnPosition`,
+  `bf2_w32ded.exe` `0x58107A`). When all five fail, it returns false with that lowered position
+  still in its result (`0x58121B` to `0x58122F`), and `ServerGameLogic::spawnPlayer` spawns the
+  soldier there whatever it returns. A soldier's own position lies that far above his feet, so he
+  appears with his feet 0.875 m below the leader's: in the thickness of a floor or a terrace, where
+  he hangs or falls through to the storey below. Seen with bots; not reproduced on a retail server.
+- **OpenBF2:** Without a free place the soldier appears where the leader stands, at the leader's
+  height. A spawn that finds a place is unchanged.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Nothing on the wire changes, only the height the server chooses for that spawn.
+- **Source:** `Code/BF2/Game/Objects/SpawnPoint.cpp`
+
 ### The server refuses a team outside 0 to 2
 
 - **Retail:** `GameServer::handleNetworkEvent` passes the 32-bit team a client requests (Linux ia-32
