@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <d3d9.h>
 
+#include "../../BF2/RendDX9/SoftBackground.h"
 #include "../../BF2/Game/GraphicsSettings.h"
 #include "../../BF2/Menu/Modern/ModernMenuUi.h"
 
@@ -270,7 +271,7 @@ int main(int argc, char** argv)
     const Load load = d3dx ? reinterpret_cast<Load>(GetProcAddress(d3dx, "D3DXLoadSurfaceFromFileA")) : nullptr;
     IDirect3DSurface9* background = nullptr;
     device->CreateOffscreenPlainSurface(width, height, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &background, nullptr);
-    const bool pictured = argc > 6 && argv[6][0] && load && SUCCEEDED(load(background, nullptr, nullptr, argv[6], nullptr, 5, 0, nullptr));
+    bool pictured = argc > 6 && argv[6][0] && load && SUCCEEDED(load(background, nullptr, nullptr, argv[6], nullptr, 5, 0, nullptr));
 
     modernmenu::Page page = modernmenu::Page::Settings;
     LARGE_INTEGER before, after, second;
@@ -285,6 +286,7 @@ int main(int argc, char** argv)
     double spent = 0.0, longest = 0.0;
     int frames = 0;
     bool drawn = true;
+    float soft = 1.0f;                              // the game behind the page, out of focus
     const auto draw = [&](int times) {
         for (int i = 0; i < times; ++i)
         {
@@ -295,8 +297,10 @@ int main(int argc, char** argv)
                 device->StretchRect(background, nullptr, back, nullptr, D3DTEXF_NONE);
             else
                 device->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF5A6A58, 1.0f, 0);
-            back->Release();
             QueryPerformanceCounter(&before);
+            if (page == modernmenu::Page::Settings && soft > 0.0f)
+                drawn = dice::hfe::dx9rend::soft::draw(device, back, soft) && drawn;
+            back->Release();
             drawn = ui->draw(page, device, width, height) && drawn;
             QueryPerformanceCounter(&after);
             const double ms = 1000.0 * (after.QuadPart - before.QuadPart) / second.QuadPart;
@@ -319,6 +323,19 @@ int main(int argc, char** argv)
         if (action == "corner") page = modernmenu::Page::Corner;
         else if (action == "confirm") game.asking = true;
         else if (action == "waits") game.everythingWaits = true;
+        else if (action == "sharp") soft = 0.0f;
+        else if (action == "half") soft = 0.5f;
+        else if (action == "reset")                 // as the game does it: the copies are gone before
+        {
+            dice::hfe::dx9rend::soft::release();
+            background ? background->Release() : 0;
+            background = nullptr;
+            const HRESULT reset = device->Reset(&present);
+            std::printf("reset 0x%08lX\n", static_cast<unsigned long>(reset));
+            drawn = drawn && SUCCEEDED(reset);
+            device->CreateOffscreenPlainSurface(width, height, D3DFMT_X8R8G8B8, D3DPOOL_DEFAULT, &background, nullptr);
+            pictured = pictured && SUCCEEDED(load(background, nullptr, nullptr, argv[6], nullptr, 5, 0, nullptr));
+        }
         else if (action.compare(0, 7, "preset=") == 0) game.choosePreset(with);
         else if (action.compare(0, 5, "move=") == 0) ui->mouseMove(x, y);
         else if (action.compare(0, 6, "click=") == 0) { ui->mouseMove(x, y); draw(1); ui->mouseButton(true); ui->mouseButton(false); }
@@ -352,6 +369,7 @@ int main(int argc, char** argv)
                 longest, game.preset().c_str(), game.opened ? ", opened" : "", game.closed ? ", closed" : "",
                 ui->pointerOnPage() ? ", pointer on the page" : "");
     delete ui;
+    dice::hfe::dx9rend::soft::release();
     if (background)
         background->Release();
     const ULONG left = device->Release();

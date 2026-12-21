@@ -21,7 +21,7 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 	width: 860dp;
 	display: flex;
 	flex-direction: column;
-	background-color: #0c1016ee;
+	background-color: #0c1016d8;
 	border: 1dp #ffffff1c;
 	border-radius: 16dp;
 	animation: 0.18s cubic-out 1 arrive;

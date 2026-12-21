@@ -11,7 +11,7 @@ recovered]` Client only; the page needs Windows. The original options page and `
 | The page: RmlUi's side, and the engine's side with the keyboard and the mouse | `Menu/Modern/ModernMenuUi.*`, `ModernMenuBridge.*` |
 | The sound and the controls of the profile, the capture of a key | `Menu/Modern/ModernMenuPlayer.*` |
 | Its look and its texts, copied to `ModernMenu` beside `BF2.exe` | `Menu/Modern/pages` |
-| The moment of a frame when it is drawn | `RendMisc/OverlayFrame.h` |
+| The moment of a frame when it is drawn, and the picture behind it | `RendMisc/OverlayFrame.h`, `RendDX9/SoftBackground.*` |
 
 ## Adding a setting
 
@@ -95,8 +95,12 @@ Without the files, or in an image without the RmlUi library, the settings work a
 
 `Code/Tests/ModernMenu` draws the page without the game, with a click or a key if asked, and writes a picture.
 
-The device's state is saved and restored around the page. It allocates managed textures alone, so a reset costs nothing,
-and releases them before the renderer stops.
+The game behind the page is out of focus, pale and darker (`RendDX9/SoftBackground.*`), so that the page is easy to read.
+For three seconds after a graphics setting was changed it is sharp again, since that is what the player wants to see.
+
+The device's state is saved and restored around the page. RmlUi's side allocates managed textures alone, so a reset costs
+nothing. The copies for the picture behind it are in the default pool: `resetDevice` releases them before every reset, and
+they go as soon as the page is closed.
 
 RmlUi, its Direct3D 9 renderer and the division into files come from BF2CE (`AndreasLauvhjell/OpenBF2CE`, branch
 `experimental/ce/feature/menu-rmlgui-rewrite`), whose complete menu can join this page later. The letters are Segoe
