@@ -6,6 +6,10 @@
 #ifdef BF2_MEMORY_TEST_SKELETON
 #include "../BF2/Animation/BoneAnimation/Skeleton.h"
 #include "../BF2/Animation/BoneAnimation/BoneAnimation.h"
+#include "../BF2/Animation/BoneAnimation/AnimationSystem.h"
+#include "../BF2/Animation/BoneAnimation/Bundle.h"
+#include "../BF2/Animation/BoneAnimation/BundlePlayer.h"
+#include "../BF2/Animation/BoneAnimation/Trigger.h"
 #endif
 
 #if BF2_ANIM_MEMORY_ENABLED
@@ -90,6 +94,29 @@ int main()
 #endif
     });
     engine.join();
+    std::thread playback([] {
+        using namespace dice::anim;
+        {
+            AnimationSystemTemplate definition;
+            Bundle bundle(nullptr);
+            Trigger trigger;
+            trigger.addBundle(&bundle);
+            AnimationSystem system(definition);
+            system.setTriggerPose(1);
+            system.setTriggerPose(1);
+            system.setTriggerPose(0);
+            trigger.applyAnimations(system);
+            trigger.applyAnimations(system);
+        }
+#if BF2_ANIM_MEMORY_ENABLED
+        const auto& sites = memory::counters()->sites;
+        assert(sites[memory::Transition].calls == 2);
+        assert(sites[memory::PlayRequest].calls == 2);
+        const auto& players = sites[memory::Player];
+        assert(players.allocations == 1 && players.frees == 1 && players.bytes == sizeof(BundlePlayer));
+#endif
+    });
+    playback.join();
 #endif
     return queue.empty() && capacity >= 8 ? 0 : 1;
 }
