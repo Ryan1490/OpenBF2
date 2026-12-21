@@ -45,6 +45,7 @@
 #include "StaticMeshTemplate.h"               // the tail gate reads MeshTemplate::m_loaded
 #include "Terrain.h"                          // the water arm's techniques and envmap
 #include "XpLightManager.h"                   // the light gather and the five colour getters
+#include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
 
 #include <cmath>
 #include <cstdio>
@@ -1842,7 +1843,15 @@ void StaticMesh::updateObjectParameters()
     }
     m_byte355 = casterThisFrame ? 1 : 0;
 
-    if (casterThisFrame)
+    // [CHOSEN, not recovered] docs/sun-shadows.md: every mesh reads the sun maps, from its place in the
+    // light's own axes. The maps of this frame are placed later, by constants all meshes share.
+    if (sunshadows::active())
+    {
+        m_byte355 = 1;
+        reinterpret_cast<Mat4*>(op.shadowProjMat.value)->fullMult(*m_transform, sunshadows::lightSpace());
+        std::memcpy(op.shadowTrapMat.value, op.shadowProjMat.value, sizeof(op.shadowTrapMat.value));
+    }
+    else if (casterThisFrame)
     {
         const LightShadowRecord* const caster = reinterpret_cast<const LightShadowRecord*>(m_dword34C);
         Mat4 projection = Mat4::getIdentity();

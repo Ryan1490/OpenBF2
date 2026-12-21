@@ -17,6 +17,7 @@
 #include "ShaderParameter.h"
 #include "../RendMisc/IRenderer.h"
 #include "../GeomMisc/Debug.h"
+#include "../Geom/SunShadows.h"               // [CHOSEN, not recovered] docs/sun-shadows.md
 
 #include <new>
 #include <map>
@@ -893,6 +894,7 @@ unsigned int Effect::begin()
     }
 #endif
     m_d3dxEffect->Begin(&passes, smDisabled ? 0u : 7u);
+    geom::sunshadows::applyTo(m_d3dxEffect);        // [CHOSEN, not recovered]
 
     if (m_currentTechnique)
     {

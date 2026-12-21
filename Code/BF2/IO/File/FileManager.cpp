@@ -507,6 +507,19 @@ IArchive* FileManager::mountArchive(const std::string& archiveName,
     return arc;
 }
 
+// [CHOSEN, not recovered] See FileManager.h.
+IArchive* FileManager::mountArchiveFile(const std::string& file, const std::string& mountPath)
+{
+    IArchive* const arc = openArchive(file, 0, true);
+    if (!arc)
+        return 0;
+    const std::string key = getFixPath(getLowerCase(mountPath), '/');
+    static_cast<ZipArchive*>(arc)->setContentCheck(false);
+    static_cast<ZipArchive*>(arc)->setPath(key);
+    m_archives[key].push_back(arc);
+    return arc;
+}
+
 // Opens a virtual file. Reads search archives before loose files; writes go directly to the current write path.
 IStream* FileManager::open(const std::string& name, IFileSystem::FileMode mode,
                          IFileSystem::FileAccess access, unsigned int a6)

@@ -17,6 +17,7 @@
 #include "../../../RendDX9Abi/HfeAbi.h"
 #include "../../../RendDX9Abi/PluginAbi.h"
 #include "../../../RendDX9Abi/PluginEntry.h"
+#include "../../Geom/SunShadows.h"            // [CHOSEN, not recovered] docs/sun-shadows.md
 
 #include <new>
 #include <stdarg.h>
@@ -1227,6 +1228,7 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
             ::renddx9abi::d3dxHandle(m_activeTechnique));
         static_cast<ID3DXEffect*>(m_effect)->Begin(&passes, 7u);
         applyParameterSet(m_globalParameters, entry);            // sub_1004B210(this + 0x58)
+        geom::sunshadows::applyTo(m_effect);                     // [CHOSEN, not recovered]
     }
 
     return passes;

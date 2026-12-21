@@ -28,6 +28,7 @@
 #include "../RendDX9/Texture.h"
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
 #include "BoxCorners.h"                    // worldHeight's eight-corner box
+#include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
 #include <cmath>
 #include <cstring>
 #include <new>
@@ -227,6 +228,8 @@ void BundledMesh::draw(void*,void*,void*)
         hemiFactor=static_cast<float>(std::pow(static_cast<double>(factor),
                      static_cast<double>(g_LightManager->getShadowSunScalePower())));
     }
+    // [CHOSEN, not recovered] docs/sun-shadows.md: the sun maps shade the mesh pixel by pixel.
+    if(sunshadows::active()){hemiFactor=1.0f;fadeTarget=1.0f;}
     void* const timer=dx9rend::rendererFrameTimer();                          // +0x5DC
     // The timer is a raw 48-byte block of integers and doubles (BF2Render.cpp), so its total time
     // sits at +0x20 on every target.

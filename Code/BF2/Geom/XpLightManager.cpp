@@ -19,6 +19,7 @@
 
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "XpLightManager.h"
+#include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
 #include "../Math/PortableX87.h"
 #include <cstdint>
 #include <cstdio>
@@ -751,6 +752,7 @@ void releaseSurface(IDirect3DSurface9*& surface)
 // PE 0x100F2120.
 bool releaseShadowResources(void* self, bool result)
 {
+    sunshadows::releaseDeviceObjects();             // [CHOSEN, not recovered]
     dx9rend::textureReleaseRef(lm(self).shadowMap);
     dx9rend::textureReleaseRef(lm(self).shadowMap2);
     dx9rend::textureReleaseRef(lm(self).shadowDepthTexture);
@@ -5557,6 +5559,118 @@ void renderDirectionalShadowMaps(void* manager)
     renderHighQualityShadowMap(manager, casterFrustum, casterViewProjection, shadowQuality);
 }
 
+// [CHOSEN, not recovered] docs/sun-shadows.md. Draws the sun maps in place of the directional pass. False
+// when the shaders in use cannot read them; the caller then runs the shipped pass, which those that can do
+// not read.
+bool renderSunShadowMaps(void* manager)
+{
+    if (!sunshadows::supported())
+        return false;
+    LightManagerData& d = lm(manager);
+    const bool wasActive = sunshadows::active();
+    const Mat4& camera = *d.renderView->getViewMatrixPtr();
+    world::LightSource* const sun = d.sunLight ? d.sunLight : d.skyLight;
+    const bool active = sunshadows::begin(camera, sun->getDirection());
+    if (active || wasActive)
+    {
+        // Shaders written for one map and its occluders read the near map as both.
+        dx9rend::EngineTexture* const near1 = active ? sunshadows::nearTexture() : d.shadowMap;
+        dx9rend::EngineTexture* const near2 = active ? sunshadows::nearTexture() : d.shadowMap2;
+        if (near1 && near2)
+        {
+            dx9rend::raShaderConstantsSetTexture(0x268, near1->baseTexture);
+            dx9rend::raShaderConstantsSetTexture(0x270, near2->baseTexture);
+        }
+    }
+    d.shadowCandidates.clear();
+    d.directionalGeometry.clear();
+    d.staticShadowCasters.clear();
+    d.unresolvedGeometry944.clear();
+    d.overGrowthGeometry.clear();
+    clearShadowRecordVector(d.directionalRecords);
+    if (!active)
+        return true;
+    d.directionalRecords.push_back(LightShadowRecord());
+    LightShadowRecord& record = d.directionalRecords.back();
+    record.geometry = 0;
+    record.source = d.skyLight;
+    sunshadows::fillRecord(record);
+
+    // The moving objects, with what decides the maps they are drawn into.
+    struct Mover { void* geometry; Vec3 centre; float radius; };
+    std::vector<Mover> movers;
+    const sunshadows::Settings& wanted = sunshadows::settings();
+    const Vec3 eye = { camera.m[12], camera.m[13], camera.m[14] };
+    std::vector<world::IObject*> objects;
+    LocalBoundingBox bounds;
+    ShadowCasterPredicator predicate;
+    constructShadowCasterPredicator(predicate);
+    reinterpret_cast<world::ObjectManager*>(objectManager)->getDynamicObjectsFromGridRend(
+        eye, wanted.farRange, objects, &bounds, &predicate, 2, false);
+    void* const player = localHumanPlayerRaw();
+    const bool firstPerson = player && playerHasFirstPersonViewRaw(player);
+    world::IObject* const ownVehicle = player ? playerVehicleRaw(player) : 0;
+    void* const control = firstPerson ? findPlayerControlObject(ownVehicle) : 0;
+    // On somebody else's server soldiers keep the range they have in the retail game.
+    const bool local = settings->boolGet(std::string("GSIsServer"), false);
+    const float soldierRange = local ? wanted.soldierRange : (std::min)(wanted.soldierRange, 40.0f);
+    for (std::vector<world::IObject*>::const_iterator it = objects.begin(); it != objects.end(); ++it)
+    {
+        world::IObject* const object = *it;
+        void* const root = objectGeometry(object);
+        if (!root)
+            continue;
+        const Vec3& centre = objectAbsolutePosition(object);
+        const float radius = objectVisualRadius(object);
+        const float distance = shadowCornerDistance(centre, eye);
+        const bool soldier = geometryReflectionType(root) == kSkinnedMeshReflectionType;
+        if (radius < 0.005f * distance || (soldier && distance > soldierRange))
+            continue;
+        if (firstPerson && ownVehicle == object && !d.firstPersonShadows)
+            continue;
+        LocalBoundingBox box;
+        collectDirectionalChildren(manager, object, box);
+        for (std::vector<world::IObject*>::const_iterator child = d.directionalChildren.begin();
+             child != d.directionalChildren.end(); ++child)
+        {
+            void* const geometry = objectGeometry(*child);
+            if (!geometry || !supportedShadowGeometry(geometryReflectionType(geometry)))
+                continue;
+            if (firstPerson)
+            {
+                world::IObject* const owner = geometryObject(geometry);
+                if (owner && (ownVehicle == objectParent(owner)
+                              || (control && controlChildSoldierActive(control)
+                                  && controlOccupyingObject(control) == owner)))
+                    continue;
+            }
+            geometryAttachShadowRecord(geometry, &record);
+            geometryPrepareShadow(geometry, rendererShadowToken());
+            const Mover mover = { geometry, centre, radius };
+            movers.push_back(mover);
+        }
+    }
+
+    for (int i = 0; i < sunshadows::MapCount; ++i)
+    {
+        const sunshadows::Map map = static_cast<sunshadows::Map>(i);
+        if (!sunshadows::due(map))
+            continue;
+        sunshadows::drawLevel(map);
+        if (map == sunshadows::LevelMap)
+            continue;
+        d.directionalGeometry.clear();
+        for (std::vector<Mover>::const_iterator mover = movers.begin(); mover != movers.end(); ++mover)
+            if (sunshadows::casts(map, mover->centre, mover->radius))
+                d.directionalGeometry.push_back(mover->geometry);
+        record.matrices[0] = record.matrices[1] = record.matrices[2] = sunshadows::viewProjection(map);
+        submitDirectionalGeometry(manager);
+    }
+    record.matrices[0] = record.matrices[1] = record.matrices[2] = sunshadows::viewProjection(sunshadows::NearMap);
+    sunshadows::finish();
+    return true;
+}
+
 Mat4 shadowClipBias()
 {
     Mat4 result = Mat4::getIdentity();
@@ -5588,6 +5702,8 @@ void finalizeShadowRecords(void* manager)
     for (unsigned int i = 0; i < count; ++i)
     {
         LightShadowRecord& record = records[i];
+        if (!record.geometry)                       // [CHOSEN, not recovered] the sun maps' record is complete
+            continue;
         rebuildRecordAtlasMatrix(record);
         record.matrices[4] = multiplyShadowMatrices(record.matrices[1], bias);
         record.matrices[5] = multiplyShadowMatrices(record.matrices[0], bias);
@@ -6748,7 +6864,7 @@ void RD9_THUNK lm_renderShadowMaps(void* self RD9_THUNK_EDX)
     dx9rend::stateManagerPush();
     dx9rend::stateManagerSetRenderState(161, 0);
     // ONE call, the candidate half now runs inside it (G3).
-    if (!dx9rend::rendererPerformanceFlag(20))
+    if (!dx9rend::rendererPerformanceFlag(20) && !renderSunShadowMaps(self))   // [CHOSEN, not recovered] the sun maps
         renderDirectionalShadowMaps(self);
     g_shadowRecordOrdinal = 0;
 
@@ -6986,6 +7102,8 @@ float lightManagerShadowPullbackDistance(const LightManager* manager)
 
 dx9rend::EngineTexture* lightManagerShadowMapTexture(const LightManager* manager)
 {
+    if (dx9rend::EngineTexture* const near1 = sunshadows::nearTexture())   // [CHOSEN, not recovered]
+        return near1;
     return lm(manager).shadowMap;
 }
 

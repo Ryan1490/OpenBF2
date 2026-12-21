@@ -1,0 +1,69 @@
+// [CHOSEN, not recovered] Client console properties openbf2.sunShadows.* (docs/sun-shadows.md). Access 1, so
+// the typed in-game console can use them. They change what is drawn on this machine only.
+
+#ifdef BF2_IMAGE_RENDDX9
+
+#include "../../RendDX9Abi/PluginAbi.h"
+
+#include "../Core/ConsoleObjectMacro.h"
+#include "../Core/ConsoleObjects.h"
+#include "../../RendDX9Abi/PluginEntry.h"
+#include "SunShadows.h"
+
+namespace dice {
+namespace hfe {
+namespace geom {
+
+namespace {
+
+const char kSunShadowsConsoleTag[] = "geom.sunShadows";
+
+void setEnabled(bool value)        { sunshadows::settings().enabled = value; }
+void setSize(int value)            { sunshadows::settings().size = value; }
+void setNearRange(float value)     { sunshadows::settings().nearRange = value; }
+void setFarRange(float value)      { sunshadows::settings().farRange = value; }
+void setSoldierRange(float value)  { sunshadows::settings().soldierRange = value; }
+void setFarInterval(int value)     { sunshadows::settings().farInterval = value; }
+void setLightmapGate(float value)  { sunshadows::settings().lightmapGate = value; }
+
+} // anonymous namespace
+
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+
+// 1: the sun's shadows come from the maps; 0: from the lightmaps alone.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.enabled", bool, true, sunshadows::settings().enabled, setEnabled,
+                              kSunShadowsConsoleTag)
+// Side of each map in texels: 1024, 2048, 4096 or 8192.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.size", int, true, sunshadows::settings().size, setSize,
+                              kSunShadowsConsoleTag)
+// Metres ahead of the camera the near map reaches, 20 to 200.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.nearRange", float, true, sunshadows::settings().nearRange, setNearRange,
+                              kSunShadowsConsoleTag)
+// Metres ahead of the camera the far map reaches, up to 1000.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.farRange", float, true, sunshadows::settings().farRange, setFarRange,
+                              kSunShadowsConsoleTag)
+// Metres up to which soldiers cast one; at most 40 on somebody else's server.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.soldierRange", float, true, sunshadows::settings().soldierRange,
+                              setSoldierRange, kSunShadowsConsoleTag)
+// The far map is drawn every n-th frame, 1 to 10.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.farInterval", int, true, sunshadows::settings().farInterval,
+                              setFarInterval, kSunShadowsConsoleTag)
+// Where a lightmap is darker than 1 / gate, its shadow stays; 0 ignores the lightmaps' sun.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.lightmapGate", float, true, sunshadows::settings().lightmapGate,
+                              setLightmapGate, kSunShadowsConsoleTag)
+
+bool registerSunShadowsConsoleObjects()
+{
+    return mainConsoleObjects->registerConsoleObjects(consoleBindingList(kSunShadowsConsoleTag));
+}
+
+bool unregisterSunShadowsConsoleObjects()
+{
+    return mainConsoleObjects->unregisterConsoleObjects(consoleBindingList(kSunShadowsConsoleTag));
+}
+
+} // namespace geom
+} // namespace hfe
+} // namespace dice
+
+#endif // BF2_IMAGE_RENDDX9

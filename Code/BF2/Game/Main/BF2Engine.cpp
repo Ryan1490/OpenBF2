@@ -1252,6 +1252,7 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
         // [CHOSEN, not recovered] Owner request 2026-11-19; replaces the 2026-11-09 +help 0/1
         // override.
         parser.add( 78, "tutorialMessages",       "Show tutorial messages this session (0 or 1; default: profile)");
+        parser.add( 79, "engineShaders",          "Use the engine's own shaders before the mod's (0 or 1; default: 1)");
 #endif
 
         // Only registered parser IDs reach these sparse switch cases.
@@ -1488,6 +1489,14 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
                         return false;
                     }
                     settings->boolSet("GSCommandLineShowTutorialMessages", value == "1");
+                    break;
+                case 79: // +engineShaders 0|1 - [CHOSEN, not recovered] docs/engine-shaders.md
+                    if (value != "0" && value != "1") {
+                        std::fprintf(stderr, "+engineShaders: expected 0 or 1\n");
+                        std::fflush(stderr);
+                        return false;
+                    }
+                    settings->boolSet("GSEngineShaders", value == "1");
                     break;
 #endif
                 // 6 (+checkForAvailablePatch), 7 (+checkForPatch) and 10 (+lowPriority) are
@@ -1923,6 +1932,29 @@ bool BF2Engine::hostServer(const std::string& level,
     return ok;
 }
 
+#if !DEDICATED
+// [CHOSEN, not recovered] docs/engine-shaders.md. Mounts openbf2_shaders.zip, which is built and
+// staged beside the executable. Without the file, or with +engineShaders 0 or OPENBF2_SHADERS=0, every
+// shader comes from the mod.
+static void mountEngineShaders()
+{
+    const char* const variable = std::getenv("OPENBF2_SHADERS");
+    if (!settings->boolGet("GSEngineShaders", !variable || std::strcmp(variable, "0") != 0))
+        return;
+#if defined(_WIN32)
+    char file[MAX_PATH];
+    const DWORD length = GetModuleFileNameA(0, file, MAX_PATH);
+    if (!length || length >= MAX_PATH)
+        return;
+    std::string path(file, length);
+    path.resize(path.find_last_of("\\/") + 1);
+    path += "openbf2_shaders.zip";
+    if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES)
+        static_cast<io::FileManager*>(io::fileManager)->mountArchiveFile(path, "shaders");
+#endif
+}
+#endif
+
 // Initializes services after module registration, in dependency order: logging, file
 // system/search paths, archives, localization/settings, status monitor, mod metadata,
 // renderer, console, and networking. Each failing stage stops initialization.
@@ -1955,6 +1987,12 @@ bool BF2Engine::initEngine()
     // literal, built into var_68 at 0x8138CD3-0x8138CDF; `this` is the field at +0x58.
     if (!bf2Log->initLogFiles(""))
         return false;
+
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/engine-shaders.md: mounted first, so its files come before the mod's.
+    if (!isDedicated())
+        mountEngineShaders();
+#endif
 
     // Archive mounting is only permitted for the duration of this one script.
     io::fileManager->permitMountArchives(true);         // FileManager vptr+0x78

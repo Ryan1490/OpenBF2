@@ -1,0 +1,90 @@
+// [CHOSEN, not recovered] docs/sun-shadows.md. The sun's shadows of the whole level, in three depth maps:
+// one near the camera, one to a few hundred metres, one for the level. The two around the camera hold the
+// level's own geometry and the moving objects; the third holds the level and is drawn again only when
+// something in it changed.
+//
+// The maps replace the directional pass of the LightManager while the shaders in use can read them, which
+// is the case with the engine's own (docs/engine-shaders.md). A mod's shaders keep the shipped pass.
+#ifndef BF2_GEOM_SUNSHADOWS_H
+#define BF2_GEOM_SUNSHADOWS_H
+
+#include "../Math/Mat4.h"
+#include "../Math/Vec3.h"
+
+namespace dice {
+namespace hfe {
+namespace dx9rend { struct EngineTexture; }
+namespace geom {
+
+struct LightShadowRecord;
+
+namespace sunshadows {
+
+enum Map { NearMap, FarMap, LevelMap, MapCount };
+
+// openbf2.sunShadows.* (SunShadowsConsole.cpp). Values outside a sensible range are clamped where they
+// are used.
+struct Settings
+{
+    bool  enabled;              // draw and read the maps
+    int   size;                 // side of each map, in texels
+    float nearRange;            // metres in front of the camera
+    float farRange;
+    float soldierRange;         // how far soldiers cast one; other objects reach farRange
+    int   farInterval;          // the far map is drawn every n-th frame
+    float lightmapGate;         // a lightmap darker than 1 / gate keeps its shadow; 0 ignores lightmaps
+};
+Settings& settings();
+
+// True while the shaders in use can read the maps, whether or not they are switched on.
+bool supported();
+
+// True when this frame's maps are drawn, or the last frame's were: what the game hands to the shaders
+// before the maps of a frame are drawn depends on it.
+bool active();
+
+// Places the maps for this frame. False when they are switched off or cannot be drawn.
+// `camera` is the camera's world matrix, `sun` the direction the light travels.
+bool begin(const Mat4& camera, const Vec3& sun);
+
+// Whether `map` is drawn this frame.
+bool due(Map map);
+
+// Binds and clears `map`, then draws the level's geometry into it.
+void drawLevel(Map map);
+
+// The world to clip matrix of `map`, for the moving objects drawn after drawLevel.
+const Mat4& viewProjection(Map map);
+
+// Whether an object of this size casts a shadow that `map` is read for. The far map leaves out what lies
+// wholly inside the near one.
+bool casts(Map map, const Vec3& centre, float radius);
+
+// Fills the record that shaders written for one directional shadow map read, and the map it stands for:
+// the near one. nearTexture answers null while the maps are not active.
+void fillRecord(LightShadowRecord& record);
+dx9rend::EngineTexture* nearTexture();
+
+// Hands the maps to the device for the rest of the frame.
+void finish();
+
+// The light's own axes: world position to (across, up, along) in metres. Constant while the sun stands
+// still, so what is computed before the maps are placed stays right.
+const Mat4& lightSpace();
+
+// Gives an ID3DXEffect the placement of this frame's maps, once per frame and effect. Effects without the
+// SunData parameter are left alone.
+void applyTo(void* d3dxEffect);
+
+// Forgets the level's geometry, at its unloading.
+void forgetLevel();
+
+// Releases what a device reset requires.
+void releaseDeviceObjects();
+
+} // namespace sunshadows
+} // namespace geom
+} // namespace hfe
+} // namespace dice
+
+#endif // BF2_GEOM_SUNSHADOWS_H

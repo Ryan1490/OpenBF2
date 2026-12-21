@@ -43,6 +43,7 @@
 #include "../Scene/Object/ObjectManager.h"
 #include "../Scene/Object/ObjectPredicator.h"
 #include "../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // the first-person pair
+#include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
 
 #include <cmath>
 #include <map>
@@ -1712,6 +1713,13 @@ void SkinnedMesh::draw(void*, void*, void*)
         }
         hemiFactor = static_cast<float>(std::pow(factor,
                                                  static_cast<double>(g_LightManager->getShadowSunScalePower())));
+    }
+
+    // [CHOSEN, not recovered] docs/sun-shadows.md: the sun maps shade the mesh pixel by pixel.
+    if (sunshadows::active())
+    {
+        hemiFactor = 1.0f;
+        easeTarget = 1.0f;
     }
 
     // -- 7. ease +0x354 toward the target, over real time

@@ -1,0 +1,130 @@
+// OpenBF2 engine shaders: the sun's shadows. docs/sun-shadows.md
+//
+// The engine draws three depth maps along the sun: around the camera, to a few hundred metres, and over the
+// whole level. It draws them while this file is among the shaders in use, and hands their placement to
+// every effect that declares SunData. A mod's own shader can include this file and call SunVisibility.
+
+#if !defined(OPENBF2_SUNSHADOWS_FXH)
+#define OPENBF2_SUNSHADOWS_FXH
+
+// [0..2] world position to the sun's own axes, in metres: across, up, along
+// [3]    metres along the sun to depth: scale, offset; the side of a texel; 1 while the maps are drawn
+// [4..6] metres across the sun to the coordinates of the near, the far and the level map: scale, offset
+// [7]    how a lightmap holds the sun back: scale, offset
+float4 SunData[8];
+
+sampler SunNearMap : register(s13);
+sampler SunFarMap : register(s14);
+sampler SunLevelMap : register(s15);
+
+#define SUN_NEAR_EDGE 0.92      // the part of each map that is read; Geom/SunShadows.cpp relies on the first
+#define SUN_FAR_EDGE 0.97
+#define SUN_BLEND 0.12          // the part over which a map gives way to the next
+#define SUN_CURVE 2.2           // half a shadow, as the eye takes it; 1.0 is the plain share of the light
+
+float3 SunSpace(float3 world)
+{
+	float4 position = float4(world, 1.0);
+	return float3(dot(position, SunData[0]), dot(position, SunData[1]), dot(position, SunData[2]));
+}
+
+// The card compares four texels with the depth and mixes the answers. No derivatives, so it works in a branch.
+float SunTap(sampler map, float2 uv, float depth)
+{
+	return tex2Dlod(map, float4(uv, depth, 0.0)).r;
+}
+
+// A tent five texels wide from nine taps, each placed so that the card's own mixing gives it its share
+// (after I. Castano, "Shadow Mapping Summary"). Nothing in it moves with the camera.
+float SunFilter(sampler map, float2 uv, float depth)
+{
+	float2 texels = uv / SunData[3].z;
+	float2 cell = floor(texels + 0.5);
+	float2 at = texels + 0.5 - cell;
+	cell = (cell - 0.5) * SunData[3].z;
+
+	float3 weightX = float3(4.0 - 3.0 * at.x, 7.0, 1.0 + 3.0 * at.x);
+	float3 weightY = float3(4.0 - 3.0 * at.y, 7.0, 1.0 + 3.0 * at.y);
+	float3 placeX = float3((3.0 - 2.0 * at.x) / weightX.x - 2.0, (3.0 + at.x) / 7.0, at.x / weightX.z + 2.0);
+	float3 placeY = float3((3.0 - 2.0 * at.y) / weightY.x - 2.0, (3.0 + at.y) / 7.0, at.y / weightY.z + 2.0);
+	placeX = cell.x + placeX * SunData[3].z;
+	placeY = cell.y + placeY * SunData[3].z;
+
+	float3 rows;
+	rows.x = dot(weightX, float3(SunTap(map, float2(placeX.x, placeY.x), depth),
+	                             SunTap(map, float2(placeX.y, placeY.x), depth),
+	                             SunTap(map, float2(placeX.z, placeY.x), depth)));
+	rows.y = dot(weightX, float3(SunTap(map, float2(placeX.x, placeY.y), depth),
+	                             SunTap(map, float2(placeX.y, placeY.y), depth),
+	                             SunTap(map, float2(placeX.z, placeY.y), depth)));
+	rows.z = dot(weightX, float3(SunTap(map, float2(placeX.x, placeY.z), depth),
+	                             SunTap(map, float2(placeX.y, placeY.z), depth),
+	                             SunTap(map, float2(placeX.z, placeY.z), depth)));
+	return dot(rows, weightY) / 144.0;
+}
+
+float SunCurved(float lit)
+{
+	return pow(saturate(lit), 1.0 / SUN_CURVE);
+}
+
+// 0 at the centre of a map, 1 at its edge.
+float SunReach(float2 uv)
+{
+	float2 away = abs(uv - 0.5) * 2.0;
+	return max(away.x, away.y);
+}
+
+// The near and the far map: how much sun reaches `sun` (SunSpace). `known` says how far the answer goes,
+// from 1 inside them to 0 beyond.
+float SunMapped(float3 sun, out float known)
+{
+	float depth = saturate(sun.z * SunData[3].x + SunData[3].y);
+	float2 nearUv = sun.xy * SunData[4].xy + SunData[4].zw;
+	float2 farUv = sun.xy * SunData[5].xy + SunData[5].zw;
+	float nearPart = saturate((SUN_NEAR_EDGE - SunReach(nearUv)) / SUN_BLEND);
+	float farPart = saturate((SUN_FAR_EDGE - SunReach(farUv)) / SUN_BLEND);
+	float lit = 1.0;
+
+	if (nearPart < 1.0 && farPart > 0.0)
+		lit = SunFilter(SunFarMap, farUv, depth);
+	if (nearPart > 0.0)
+		lit = lerp(lit, SunFilter(SunNearMap, nearUv, depth), nearPart);
+	known = max(nearPart, farPart);
+	return lit;
+}
+
+// For a surface with a lightmap: `baked` is the sun it holds. Beyond the maps the lightmap decides, and where
+// it is dark through and through, inside a house say, it holds the sun back at any distance.
+float SunVisibility(float3 sun, float baked)
+{
+	float result = baked;
+	if (SunData[3].w > 0.0)
+	{
+		float known;
+		float lit = SunCurved(SunMapped(sun, known)) * saturate(baked * SunData[7].x + SunData[7].y);
+		result = lerp(baked, lit, known);
+	}
+	return result;
+}
+
+// For anything else: beyond the first two, the map of the level.
+float SunVisibility(float3 sun)
+{
+	float result = 1.0;
+	if (SunData[3].w > 0.0)
+	{
+		float known;
+		result = SunMapped(sun, known);
+			if (known < 1.0)
+		{
+			float2 uv = sun.xy * SunData[6].xy + SunData[6].zw;
+			float depth = saturate(sun.z * SunData[3].x + SunData[3].y);
+			float level = SunReach(uv) < 1.0 ? SunFilter(SunLevelMap, uv, depth) : 1.0;
+			result = lerp(level, result, known);
+		}
+	}
+	return SunCurved(result);
+}
+
+#endif
