@@ -23,8 +23,8 @@ static float maximum(float a,float b) { return a>b?a:b; }
 int main() {
     bool ok=true;
     for (int hz : {30,60,144,165}) {
-        float worst[5]{};
-        for (int scene=0;scene<5;++scene) {
+        float worst[6]{}, lockError=0;
+        for (int scene=0;scene<6;++scene) {
             PlantState plant{};
             Mat4 root{};
             root.m[5]=root.m[15]=1;
@@ -40,6 +40,7 @@ int main() {
                 if (scene==2) angle*=4.5f;
                 else if (scene==3) angle=angle>.34f?.34f:angle;
                 else if (scene==4) angle*=1.6f;
+                else if (scene==5) angle=t<.8f?0.f:1.55f;
                 else angle=0;
                 root.m[0]=root.m[10]=std::cos(angle);
                 root.m[8]=std::sin(angle); root.m[2]=-root.m[8];
@@ -49,10 +50,14 @@ int main() {
                     if (scene==1) feet[1]={};
                 }
                 if (scene==4 && t>.5f) feet[0].height=(int(t*9)%2)?.08f:-.13f;
+                if (scene==5 && t>=.5f && t<.80f) feet[0]={};
                 float drop=0;
                 plant.apply(rig,root,feet,scene==3 && t>=.92f,1.+double(j)/hz,drop);
                 for (int i=0;i<2;++i) {
                     const V ankle=pos(rig[4+5*i]);
+                    if (plant.locked[i])
+                        lockError=maximum(lockError,length(sub(worldPoint(root,ankle),plant.anchor[i])));
+                    if (scene==5 && j==2*hz) assert(plant.locked[i]);
                     assert(std::isfinite(length(ankle)));
                     worst[scene]=maximum(worst[scene],length(sub(ankle,previous[i])));
                     previous[i]=ankle;
@@ -64,6 +69,8 @@ int main() {
         }
         std::printf("%d Hz max mm/frame: single=%.2f both=%.2f fast=%.2f walk=%.2f riser=%.2f\n",
             hz,1000*worst[0],1000*worst[1],1000*worst[2],1000*worst[3],1000*worst[4]);
+        std::printf("replant max %.2f mm/frame, locked residual %.3f mm\n",worst[5]*1000,lockError*1000);
+        if (lockError>.002f) ok=false;
         for (float d:worst) if (d>2.1f/hz+.001f) ok=false;
     }
     return ok?0:1;
