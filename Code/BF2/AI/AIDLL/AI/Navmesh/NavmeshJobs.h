@@ -34,6 +34,8 @@ public:
     void wait(unsigned int job);
     // Drops what has not begun and waits for what has.
     void stop();
+    // False when there was no thread to be had: then only wait() gets it done.
+    bool isRunning() const { return m_thread.joinable(); }
 
 private:
     NavmeshWorker(const NavmeshWorker&);

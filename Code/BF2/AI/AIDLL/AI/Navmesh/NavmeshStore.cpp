@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <new>
 #include <set>
 
 #include "../../../../External/recastnavigation/Detour/Include/DetourAlloc.h"
@@ -20,12 +21,25 @@ namespace {
 
 const unsigned short kNowhere = 0xFFFF;
 
-// What a room is made of: a place the bots use, within the combat area.
-bool isUsed(const dtPoly& polygon)
+// Detour does not always look whether it got the memory it has asked for.
+void* takeMemory(std::size_t size, dtAllocHint)
 {
-    return polygon.getType() == DT_POLYTYPE_GROUND && (polygon.flags & FlagOpen) && !(polygon.flags & FlagOutside)
+    void* const block = std::malloc(std::max<std::size_t>(size, 1));
+    if (!block)
+        throw std::bad_alloc();
+    return block;
+}
+
+void giveMemory(void* block) { std::free(block); }
+
+bool isFloor(const dtPoly& polygon)
+{
+    return polygon.getType() == DT_POLYTYPE_GROUND && (polygon.flags & FlagOpen)
         && (polygon.getArea() == AreaStand || polygon.getArea() == AreaCrouch || polygon.getArea() == AreaBrink);
 }
+
+// What a room is made of: a place the bots use, within the combat area.
+bool isUsed(const dtPoly& polygon) { return isFloor(polygon) && !(polygon.flags & FlagOutside); }
 
 bool isWater(const dtPoly& polygon)
 {
@@ -54,19 +68,29 @@ float areaOf(const dtMeshTile& tile, const dtPoly& polygon, Vec3& middle)
     return std::fabs(twice) * 0.5f;
 }
 
-// Goes through the polygons of a box for the nearest place in use, or the nearest one to swim in.
+// Goes through the polygons of a box for the nearest place of a kind: in use, to swim in, or any floor.
 class Nearest : public dtPolyQuery
 {
 public:
     Nearest(const NavmeshStore& store, const dtNavMeshQuery& query, const Vec3& at, float reach, float up, float down, int number,
-            NavmeshGroup group, bool sure, bool inWater = false)
+            NavmeshGroup group, bool sure, bool (*takes)(const dtPoly&))
         : m_store(store), m_query(query), m_at(at), m_reach(reach), m_up(up), m_down(down), m_number(number), m_group(group),
-          m_sure(sure), m_inWater(inWater), m_cost(1e9f)
+          m_sure(sure), m_takes(takes), m_cost(1e9f), among(0), zones(0)
     {
         best.polygon = 0;
         best.at = at;
     }
-    NavmeshSpot best;
+
+    // Whether there is one.
+    bool look(NavmeshSpot& out)
+    {
+        const dtQueryFilter all;
+        const float centre[3] = {m_at.x, m_at.y + (m_up - m_down) * 0.5f, m_at.z}, extents[3] = {m_reach, (m_up + m_down) * 0.5f, m_reach};
+        m_query.queryPolygons(centre, extents, &all, this);
+        if (best.polygon)
+            out = best;
+        return best.polygon != 0;
+    }
 
     virtual void process(const dtMeshTile*, dtPoly** polygons, dtPolyRef* refs, int count)
     {
@@ -74,13 +98,20 @@ public:
         {
             Vec3 on;
             bool over = false;
-            if (!(m_inWater ? isWater(*polygons[i]) : isUsed(*polygons[i])) || (m_sure && polygons[i]->getArea() == AreaBrink)
-                || (m_number >= 0 && numberOf(refs[i]) != m_number)
+            if (!m_takes(*polygons[i]) || (m_sure && polygons[i]->getArea() == AreaBrink)
+                || (m_number >= 0 && numberOf(refs[i]) != m_number) || (among && !isAmong(m_store.zoneOf(refs[i])))
                 || dtStatusFailed(m_query.closestPointOnPoly(refs[i], &m_at.x, &on.x, &over)))
                 continue;
             const float x = on.x - m_at.x, z = on.z - m_at.z, rise = on.y - m_at.y;
             const float aside = over ? 0.0f : std::sqrt(x * x + z * z), cost = aside + std::fabs(rise) * 0.5f;
-            if (aside > m_reach || rise > m_up || rise < -m_down || cost >= m_cost)
+            if (aside > m_reach || rise > m_up || rise < -m_down)
+                continue;
+            if (zones)
+            {
+                float& least = zones->insert(std::make_pair(m_store.zoneOf(refs[i]), cost)).first->second;
+                least = std::min(least, cost);
+            }
+            if (cost >= m_cost)
                 continue;
             m_cost = cost;
             best.polygon = refs[i];
@@ -90,6 +121,7 @@ public:
 
 private:
     Nearest& operator=(const Nearest&);
+    bool isAmong(int zone) const { return zone >= 0 && zone < static_cast<int>(among->size()) && (*among)[zone]; }
     int numberOf(dtPolyRef polygon) const
     {
         return m_group == GroupFloor ? m_store.floorOf(polygon) : m_group == GroupCoast ? m_store.coastOf(polygon) : m_store.zoneOf(polygon);
@@ -101,8 +133,14 @@ private:
     const float m_reach, m_up, m_down;
     const int m_number;
     const NavmeshGroup m_group;
-    const bool m_sure, m_inWater;
+    const bool m_sure;
+    bool (*const m_takes)(const dtPoly&);
     float m_cost;
+    NavmeshSpot best;
+
+public:
+    const std::vector<char>* among;             // by zone: on those alone
+    std::map<int, float>* zones;                // how near each of them comes
 };
 
 // ---- the ways over what cannot be walked, put into the bytes of a square
@@ -114,6 +152,12 @@ struct Way
     bool bothWays;
     unsigned int number;                // of the join
 };
+
+bool isSame(const NavmeshJoin& a, const NavmeshJoin& b)
+{
+    return dtVdistSqr(&a.from.x, &b.from.x) < 1e-8f && dtVdistSqr(&a.to.x, &b.to.x) < 1e-8f && a.crossing == b.crossing
+           && a.bothWays == b.bothWays && a.ladder == b.ladder && a.fall == b.fall && a.out == b.out;
+}
 
 int edgesOf(const dtMeshTile& tile)
 {
@@ -220,7 +264,11 @@ float crossingCost(int crossing, const Vec3& from, const Vec3& to)
     return crossing == CrossLadder ? 15.0f + 4.0f * std::fabs(y) : crossing == CrossWalk ? metres : 4.0f + metres;
 }
 
-NavmeshStore::NavmeshStore() : m_mesh(0), m_tiles(0) {}
+NavmeshStore::NavmeshStore() : m_mesh(0), m_grid(), m_tiles(0)
+{
+    static const bool isSet = (dtAllocSetCustom(&takeMemory, &giveMemory), true);
+    (void)isSet;
+}
 
 NavmeshStore::~NavmeshStore() { close(); }
 
@@ -235,11 +283,15 @@ void NavmeshStore::close()
     m_laid.clear();
     m_old.clear();
     m_zones.clear();
+    m_coasts.clear();
+    m_down.clear();
 }
 
 bool NavmeshStore::open(const NavmeshGrid& grid, float)
 {
     close();
+    if (grid.count() < 0 || grid.count() > static_cast<int>(kNoRoom >> 12))
+        return false;                                   // a room's number has twenty bits for its square
     m_grid = grid;
     m_mesh = dtAllocNavMesh();
     dtNavMeshParams params = dtNavMeshParams();
@@ -275,10 +327,16 @@ bool NavmeshStore::put(int x, int z, const NavmeshTile& tile)
 {
     if (!m_mesh || x < 0 || z < 0 || x >= m_grid.across || z >= m_grid.along)
         return false;
-    unsigned char* const data = tile.empty() ? 0 : static_cast<unsigned char*>(dtAlloc(tile.size(), DT_ALLOC_PERM));
-    if (!data && !tile.empty())
+    unsigned char* data = 0;
+    try
+    {
+        touch(x, z);
+        data = tile.empty() ? 0 : static_cast<unsigned char*>(dtAlloc(tile.size(), DT_ALLOC_PERM));
+    }
+    catch (const std::bad_alloc&)
+    {
         return false;                                   // the old one stays
-    touch(x, z);
+    }
     if (const dtTileRef old = m_mesh->getTileRefAt(x, z, 0))
     {
         m_mesh->removeTile(old, 0, 0);                  // it frees what addTile was given
@@ -339,66 +397,101 @@ bool NavmeshStore::find(const Vec3& at, float reach, float up, float down, int n
 {
     if (!m_mesh)
         return false;
-    const dtQueryFilter all;
-    const float centre[3] = {at.x, at.y + (up - down) * 0.5f, at.z}, extents[3] = {reach, (up + down) * 0.5f, reach};
-    Nearest nearest(*this, m_query, at, reach, up, down, number, group, sure);
-    m_query.queryPolygons(centre, extents, &all, &nearest);
-    if (!nearest.best.polygon)
+    return Nearest(*this, m_query, at, reach, up, down, number, group, sure, isUsed).look(out);
+}
+
+std::vector<int> NavmeshStore::around(const Vec3& at, float reach, float up, float down) const
+{
+    std::vector<int> all;
+    if (!m_mesh)
+        return all;
+    std::map<int, float> zones;
+    Nearest nearest(*this, m_query, at, reach, up, down, -1, GroupZone, false, isUsed);
+    nearest.zones = &zones;
+    NavmeshSpot spot;
+    nearest.look(spot);
+    std::vector<std::pair<float, int> > sorted;
+    for (std::map<int, float>::const_iterator it = zones.begin(); it != zones.end(); ++it)
+        if (it->first >= 0)
+            sorted.push_back(std::make_pair(it->second, it->first));
+    std::sort(sorted.begin(), sorted.end());
+    for (std::size_t i = 0; i < sorted.size(); ++i)
+        all.push_back(sorted[i].second);
+    return all;
+}
+
+bool NavmeshStore::findLeading(const Vec3& at, float reach, float up, float down, int to, int but, NavmeshSpot& out) const
+{
+    if (!m_mesh || to < 0 || to >= zones() || m_down.empty())
         return false;
-    out = nearest.best;
-    return true;
+    std::vector<char> leading(m_zones.size(), 0);
+    leading[to] = 1;
+    for (bool more = true; more;)
+    {
+        more = false;
+        for (std::size_t i = 0; i < m_down.size(); ++i)
+            if (leading[m_down[i].second] && !leading[m_down[i].first])
+                leading[m_down[i].first] = more = true;
+    }
+    leading[to] = 0;
+    if (but >= 0 && but < zones())
+        leading[but] = 0;
+    Nearest nearest(*this, m_query, at, reach, up, down, -1, GroupZone, false, isUsed);
+    nearest.among = &leading;
+    return nearest.look(out);
+}
+
+bool NavmeshStore::findFloor(const Vec3& at, float reach, float up, float down, NavmeshSpot& out) const
+{
+    if (!m_mesh)
+        return false;
+    return Nearest(*this, m_query, at, reach, up, down, -1, GroupZone, false, isFloor).look(out);
 }
 
 bool NavmeshStore::findWater(const Vec3& at, float reach, float up, float down, int coast, NavmeshSpot& out) const
 {
     if (!m_mesh)
         return false;
-    const dtQueryFilter all;
-    const float centre[3] = {at.x, at.y + (up - down) * 0.5f, at.z}, extents[3] = {reach, (up + down) * 0.5f, reach};
-    Nearest nearest(*this, m_query, at, reach, up, down, coast, GroupCoast, false, true);
-    m_query.queryPolygons(centre, extents, &all, &nearest);
-    if (!nearest.best.polygon)
-        return false;
-    out = nearest.best;
-    return true;
+    return Nearest(*this, m_query, at, reach, up, down, coast, GroupCoast, false, isWater).look(out);
 }
 
+// Those that have changed alone: each has eighteen squares looked at again.
 void NavmeshStore::setJoins(const std::vector<NavmeshJoin>& joins)
 {
-    for (int pass = 0; pass < 2; ++pass)                // those that go, then those that come
+    const Laid none = Laid();
+    for (std::size_t i = 0; i < std::max(m_joins.size(), joins.size()); ++i)
     {
-        for (std::size_t i = 0; i < m_joins.size(); ++i)
-            for (int end = 0; end < 2; ++end)
-            {
-                const int square = squareAt(end ? m_joins[i].to : m_joins[i].from);
-                if (square >= 0)
-                    touch(square % m_grid.across, square / m_grid.across);
-            }
-        if (!pass)
-            m_joins = joins;
-    }
-    for (std::size_t i = 0; i < m_laid.size(); ++i)
-        if (m_laid[i].ways)
+        if (i < m_joins.size() && i < joins.size() && isSame(m_joins[i], joins[i]))
+            continue;
+        for (int end = 0; end < 4; ++end)
+        {
+            const std::vector<NavmeshJoin>& all = end < 2 ? m_joins : joins;
+            const int square = i < all.size() ? squareAt(end & 1 ? all[i].to : all[i].from) : -1;
+            if (square >= 0)
+                touch(square % m_grid.across, square / m_grid.across);
+        }
+        if (i < m_laid.size() && m_laid[i].ways)
         {
             m_old.push_back(squareAt(m_laid[i].from));
             m_old.push_back(squareAt(m_laid[i].to));
+            m_laid[i] = none;
         }
-    const Laid none = Laid();
-    m_laid.assign(m_joins.size(), none);
+    }
+    m_joins = joins;
+    m_laid.resize(joins.size(), none);
 }
 
-bool NavmeshLadderTries::tried(int ladder, bool up, bool good, double time)
+bool NavmeshTries::tried(int number, bool up, bool good, double time)
 {
-    const int kMost = 4;
     const double kOut = 60.0, kLongest = 480.0;
-    Way& way = m_ways[std::make_pair(ladder, up)];
+    Way& way = m_ways[std::make_pair(number, up)];
     if (good)
     {
         const bool out = way.back > 0.0;
         way = Way();
         return out;
     }
-    if (way.back > 0.0 || ++way.failed < kMost)
+    if (way.back > 0.0 || ++way.failed < m_most)
         return false;
     way.failed = 0;
     way.wait = std::min(kLongest, way.wait > 0.0 ? way.wait * 2.0 : kOut);
@@ -406,7 +499,7 @@ bool NavmeshLadderTries::tried(int ladder, bool up, bool good, double time)
     return true;
 }
 
-bool NavmeshLadderTries::update(double time)
+bool NavmeshTries::update(double time)
 {
     bool some = false;
     for (std::map<std::pair<int, bool>, Way>::iterator it = m_ways.begin(); it != m_ways.end(); ++it)
@@ -418,9 +511,9 @@ bool NavmeshLadderTries::update(double time)
     return some;
 }
 
-bool NavmeshLadderTries::isOut(int ladder, bool up) const
+bool NavmeshTries::isOut(int number, bool up) const
 {
-    const std::map<std::pair<int, bool>, Way>::const_iterator it = m_ways.find(std::make_pair(ladder, up));
+    const std::map<std::pair<int, bool>, Way>::const_iterator it = m_ways.find(std::make_pair(number, up));
     return it != m_ways.end() && it->second.back > 0.0;
 }
 
@@ -430,6 +523,8 @@ NavmeshStore::Laid NavmeshStore::place(const NavmeshJoin& join) const
 {
     const bool ladder = join.ladder >= 0;
     Laid laid = Laid();
+    if (join.out)
+        return laid;
     NavmeshSpot from, to;
     const bool stands = find(join.from, 0.8f, 0.6f, 1.0f, -1, from), swims = !stands && ladder && findWater(join.from, 0.8f, 0.6f, 1.0f, -1, from);
     if ((!stands && !swims) || !find(join.to, 0.8f, 0.6f, std::max(1.0f, join.fall), -1, to) || !areNeighbours(from.at, to.at))
@@ -535,6 +630,8 @@ void NavmeshStore::findRooms(int square)
         const bool wet = isSwum(tile->polys[i]);
         if (here.roomOf[i] != kNowhere || (!wet && !isUsed(tile->polys[i])))
             continue;
+        if (here.rooms.size() > 0xFFF)
+            return;                                     // and twelve for itself
         const unsigned short number = static_cast<unsigned short>(here.rooms.size());
         NavmeshRoom room;
         room.area = room.pace = 0.0f;
@@ -550,7 +647,7 @@ void NavmeshStore::findRooms(int square)
             Vec3 middle;
             const float area = areaOf(*tile, polygon, middle);
             room.area += area;
-            room.pace += area * (wet ? kSwum : polygon.getArea() == AreaCrouch ? 2.0f : 1.0f);
+            room.pace += area * (wet ? kSwum : polygon.getArea() == AreaCrouch ? 2.0f : 1.0f) * navmeshPrice(polygon.flags);
             room.middle.x += middle.x * area;
             room.middle.y += middle.y * area;
             room.middle.z += middle.z * area;
@@ -757,6 +854,24 @@ void NavmeshStore::findGroups()
         findGroups(GroupFloor);
     if (wet)
         findGroups(GroupCoast);
+    m_coasts.assign(m_zones.size(), 0);
+    m_down.clear();
+    for (std::size_t i = 0; i < m_squares.size(); ++i)
+        for (std::size_t j = 0; j < m_squares[i].rooms.size(); ++j)
+        {
+            const NavmeshRoom& here = m_squares[i].rooms[j];
+            if (here.zone < 0)
+                continue;
+            m_coasts[here.zone] = here.coast;
+            for (std::size_t k = 0; k < here.doors.size(); ++k)
+            {
+                const int to = room(here.doors[k].room)->zone;
+                if (to >= 0 && to != here.zone)
+                    m_down.push_back(std::make_pair(here.zone, to));
+            }
+        }
+    std::sort(m_down.begin(), m_down.end());
+    m_down.erase(std::unique(m_down.begin(), m_down.end()), m_down.end());
 }
 
 // Numbers the groups of rooms joined both ways, the widest first, and gives their areas.
@@ -848,6 +963,47 @@ int NavmeshStore::coastOf(dtPolyRef polygon) const
 {
     const NavmeshRoom* const here = room(roomOf(polygon));
     return here ? here->coast : -1;
+}
+
+std::vector<int> NavmeshStore::beyond(int zone) const
+{
+    std::vector<int> all(1, zone);
+    for (std::size_t i = 0; i < all.size(); ++i)
+        for (std::vector<std::pair<int, int> >::const_iterator it = std::lower_bound(m_down.begin(), m_down.end(), std::make_pair(all[i], -1));
+             it != m_down.end() && it->first == all[i]; ++it)
+            if (std::find(all.begin(), all.end(), it->second) == all.end())
+                all.push_back(it->second);
+    all.erase(all.begin());
+    return all;
+}
+
+bool NavmeshStore::leads(int zone, int to) const
+{
+    if (zone < 0 || to < 0 || zone == to)
+        return zone >= 0 && zone == to;
+    const std::vector<int> all = beyond(zone);
+    return std::find(all.begin(), all.end(), to) != all.end();
+}
+
+void NavmeshStore::spread(std::vector<char>& marked) const
+{
+    marked.resize(m_zones.size(), 0);
+    if (m_zones.empty())
+        return;
+    const int most = *std::max_element(m_coasts.begin(), m_coasts.end());
+    for (bool more = true; more;)
+    {
+        more = false;
+        std::vector<char> shores(most + 1, 0);
+        for (std::size_t i = 0; i < marked.size(); ++i)
+            shores[m_coasts[i]] |= marked[i];
+        for (std::size_t i = 0; i < marked.size(); ++i)
+            if (!marked[i] && shores[m_coasts[i]])
+                marked[i] = more = true;
+        for (std::size_t i = 0; i < m_down.size(); ++i)
+            if (marked[m_down[i].second] && !marked[m_down[i].first])
+                marked[m_down[i].first] = more = true;
+    }
 }
 
 float NavmeshStore::areaOfZone(int zone) const

@@ -137,6 +137,15 @@ bool MeshNavigator::settle(const Vec3& from, Vec3& at)
                 && (stand.zone >= 0 || isWide(spot));
     for (std::size_t i = 0; i < count && !found && stand.coast >= 0; ++i)       // and swims when there is nothing else
         found = store.find(at, kReaches[i].around, kReaches[i].up, kReaches[i].down, stand.coast, spot, GroupCoast, kReaches[i].sure);
+    if (!found)                                             // or jumps off a roof, or steps off a crate
+    {
+        std::vector<int> further = store.beyond(stand.zone);
+        const std::vector<int> off = NavmeshSystem::instance().ways().stepsTo(from);
+        further.insert(further.end(), off.begin(), off.end());
+        for (std::size_t i = 0; i < count && !found; ++i)
+            for (std::size_t j = 0; j < further.size() && !found; ++j)
+                found = store.find(at, kReaches[i].around, kReaches[i].up, kReaches[i].down, further[j], spot, GroupZone, kReaches[i].sure);
+    }
     if (found)
         at = spot.at;
     return found;

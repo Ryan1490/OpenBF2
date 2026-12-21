@@ -51,61 +51,52 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
 };
 BF2_CC_NAME consoleObjectSetNavmesh;
 
-// aiSettings.closeNavmesh <x/y/z> <radius>
-#undef BF2_CC_NAME
-#define BF2_CC_NAME ConsoleClassCloseNavmesh
-class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+// The changes by hand, the lines of a level's AI/Navmesh.ai (NavmeshEdits.h):
+//   aiSettings.closeNavmesh <x/y/z> <radius> [<bodies>]
+//   aiSettings.openNavmesh <x/y/z> <radius> [<bodies>]
+//   aiSettings.avoidNavmesh <x/y/z> <radius> [<2|4|8>] [<bodies>]
+//   aiSettings.layNavmesh <x/y/z> <x/y/z> [<width>] [<bodies>]
+//   aiSettings.joinNavmesh <x/y/z> <x/y/z> [<walk|jump|fall>] [<0|1: both ways>] [<bodies>]
+//   aiSettings.ignoreNavmesh <template> [<bodies>]
+// <bodies>: soldier, jeep, armour, tank, boat, vehicles, all, or several as in jeep+armour.
+// Any number of words goes through, as they stand: NavmeshEdits says what is wrong with a line and leaves it out.
+class ConsoleClassEditNavmesh : public ::dice::hfe::ConsoleObjectBaseImpl
 {
-    BF2_CC_HEAD_NAMED("closeNavmesh", 0, 2, 2, "void", false)
-            m_argTypes[0] = "hfe::Vec3";
-            m_argTypes[1] = "float";
-    AIMODULE_CC_TAIL(2)
+public:
+    explicit ConsoleClassEditNavmesh(const char* name)
+    {
+        m_objectName     = ::dice::hfe::consoleDefaultName();
+        m_access         = ::dice::hfe::consoleDefaultAccess();
+        m_category       = ::dice::hfe::consoleDefaultCategory();
+        m_functionName   = name;
+        m_type           = 0;
+        m_minNoArgs      = 0;
+        m_maxNoArgs      = 10;
+        m_returnType     = "void";
+        m_hasReturnValue = false;
+        m_isDynamic      = false;
+        for (int i = 0; i < 10; ++i)
+            m_argTypes[i] = "std::string";
+    AIMODULE_CC_TAIL(10)
     virtual bool isObjectActive() const { return true; }
     virtual void executeObjectMethod()
     {
         m_hasReturnValue = false;
-        ::dice::hfe::ai::NavmeshSystem::instance().shut(BF2_CC_ARG(::dice::hfe::Vec3, 0), BF2_CC_ARG(float, 1));
+        std::vector<std::string> values;
+        for (int i = 0; i < m_argCount && i < 10; ++i)
+            values.push_back(BF2_CC_ARG(std::string, i));
+        ::dice::hfe::ai::NavmeshSystem::instance().edit(m_functionName, values);
     }
-    virtual void setArgFromString(int index, const std::string& value)
-    {
-        AIMODULE_CC_EXTRACT(::dice::hfe::Vec3, 1)
-        AIMODULE_CC_EXTRACT(float, 2)
-    }
+    virtual void setArgFromString(int, const std::string&) {}       // none of them is anything but text
     BF2_CC_NO_RETURN_AS_STRING
     BF2_CC_COMMON_HOOKS
 };
-BF2_CC_NAME consoleObjectCloseNavmesh;
-
-// aiSettings.joinNavmesh <x/y/z> <x/y/z> [<walk|jump|fall>] [<0|1: both ways>]
-#undef BF2_CC_NAME
-#define BF2_CC_NAME ConsoleClassJoinNavmesh
-class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
-{
-    BF2_CC_HEAD_NAMED("joinNavmesh", 0, 2, 4, "void", false)
-            m_argTypes[0] = "hfe::Vec3";
-            m_argTypes[1] = "hfe::Vec3";
-            m_argTypes[2] = "std::string";
-            m_argTypes[3] = "int";
-    AIMODULE_CC_TAIL(4)
-    virtual bool isObjectActive() const { return true; }
-    virtual void executeObjectMethod()
-    {
-        m_hasReturnValue = false;
-        ::dice::hfe::ai::NavmeshSystem::instance().addWay(BF2_CC_ARG(::dice::hfe::Vec3, 0), BF2_CC_ARG(::dice::hfe::Vec3, 1),
-                                                          m_argCount > 2 ? BF2_CC_ARG(std::string, 2) : std::string("jump"),
-                                                          m_argCount > 3 && BF2_CC_ARG(int, 3) != 0);
-    }
-    virtual void setArgFromString(int index, const std::string& value)
-    {
-        AIMODULE_CC_EXTRACT(::dice::hfe::Vec3, 1)
-        AIMODULE_CC_EXTRACT(::dice::hfe::Vec3, 2)
-        AIMODULE_CC_EXTRACT(std::string, 3)
-        AIMODULE_CC_EXTRACT(int, 4)
-    }
-    BF2_CC_NO_RETURN_AS_STRING
-    BF2_CC_COMMON_HOOKS
-};
-BF2_CC_NAME consoleObjectJoinNavmesh;
+ConsoleClassEditNavmesh consoleObjectCloseNavmesh("closeNavmesh");
+ConsoleClassEditNavmesh consoleObjectOpenNavmesh("openNavmesh");
+ConsoleClassEditNavmesh consoleObjectAvoidNavmesh("avoidNavmesh");
+ConsoleClassEditNavmesh consoleObjectLayNavmesh("layNavmesh");
+ConsoleClassEditNavmesh consoleObjectJoinNavmesh("joinNavmesh");
+ConsoleClassEditNavmesh consoleObjectIgnoreNavmesh("ignoreNavmesh");
 
 // aiSettings.prepareNavmeshes
 #undef BF2_CC_NAME

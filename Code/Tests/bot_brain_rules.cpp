@@ -307,6 +307,42 @@ static void vehicles()
     CHECK(!fuel.used && fuel.metres > 1e6f);
 }
 
+static void driving()
+{
+    DriverMind mind;
+    DriverFacts facts;
+    facts.time = 100.0;
+    CHECK(driverMove(facts, mind) == DriverStands);             // nowhere to go
+    facts.sent = true;
+    CHECK(driverMove(facts, mind) == DriverGoesOn);
+    facts.duels = true;
+    CHECK(driverMove(facts, mind) == DriverGoesOn);             // a man: on the way
+    facts.man = false;
+    CHECK(driverMove(facts, mind) == DriverStands);             // a vehicle he sees
+    facts.time += 1.0;
+    facts.man = true;
+    CHECK(driverMove(facts, mind) == DriverStands);             // a man comes between: he does not set off for that
+    facts.man = false;
+    facts.time += 4.0;
+    facts.duels = false;
+    CHECK(driverMove(facts, mind) == DriverGoesOn);             // and lost
+    facts.time += 1.0;
+    facts.duels = true;
+    CHECK(driverMove(facts, mind) == DriverGoesOn);             // another duel: not at once
+    facts.time += 5.0;
+    CHECK(driverMove(facts, mind) == DriverStands);
+    facts.time += 11.0;
+    CHECK(driverMove(facts, mind) == DriverStands);
+    facts.time += 2.0;
+    CHECK(driverMove(facts, mind) == DriverGoesOn);             // it lasts too long
+    facts.time += 3.0;
+    CHECK(driverMove(facts, mind) == DriverGoesOn);
+    facts.time += 4.0;
+    CHECK(driverMove(facts, mind) == DriverStands);
+    facts.time = 1.0;                                           // another game
+    CHECK(driverMove(facts, mind) == DriverStands && mind.stood == 1.0);
+}
+
 static void boarding()
 {
     CHECK(mayBoard(60.0f, 0.0f, -1.0f, 1000.0f, false));
@@ -792,6 +828,7 @@ int main()
     noticing();
     weapons();
     vehicles();
+    driving();
     boarding();
     detours();
     traps();

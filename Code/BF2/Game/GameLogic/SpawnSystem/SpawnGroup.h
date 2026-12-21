@@ -127,6 +127,10 @@ protected:
     /* 0x80 */ BaseLine* m_baselines;                // ctor 0 - init() news [4]; the dtor delete[]s it
 };
 
+// [CHOSEN, not recovered] docs/navmesh.md. Whether bots leave the group to humans: nothing leads away from any point of it that is
+// open to them now.
+bool aiLeavesGroupAlone(ISpawnGroup& group);
+
 } // namespace hfe
 } // namespace dice
 

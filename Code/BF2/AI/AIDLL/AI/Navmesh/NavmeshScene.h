@@ -9,37 +9,25 @@
 
 #include "../../../AIInterface/BFKnowledge/BFNavmeshWorld.h"
 #include "NavmeshContract.h"
+#include "NavmeshEdits.h"
 
 namespace dice {
 namespace hfe {
 namespace ai {
 
-struct NavmeshBox
-{
-    Vec3 low, high;
-};
-
-// A place nobody goes to, from the level's own file.
-struct NavmeshClosure
-{
-    Vec3 at;
-    float radius;
-};
-
-// What the running layer adds to the level. Never changed once handed out: a build in progress keeps the one it began with.
+// What the running layer adds to the level, and what was changed by hand. Never changed once handed out: a build in progress keeps the one it began with.
 struct NavmeshAdditions
 {
     std::vector<std::shared_ptr<const NavmeshShape> > shapes;
     std::vector<NavmeshSolid> solids;
     std::vector<NavmeshBox> boxes;              // one to a solid
     std::vector<NavmeshLimit> limits;           // those for the ground
-    std::vector<NavmeshClosure> closures;
+    std::shared_ptr<const NavmeshEdits> edits;  // none for none
 
     // 1 inside the combat area, 0 outside, -1 without one.
     int inside(float x, float z) const;
     // Whether the limit of the combat area passes through this rectangle.
     bool crosses(float lowX, float lowZ, float highX, float highZ) const;
-    bool isShut(float x, float y, float z) const;
 };
 
 NavmeshBox boxOf(const NavmeshShape& shape, const NavmeshSolid& solid);

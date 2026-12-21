@@ -32,7 +32,8 @@ enum Crossing
     CrossLift,
     CrossBoard,
     CrossRope,                      // of a grappling hook, upwards; somebody has thrown it during the game, like the next one
-    CrossZipline
+    CrossZipline,
+    CrossLeap                       // off an edge, by parachute
 };
 
 enum Posture

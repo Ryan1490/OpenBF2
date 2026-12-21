@@ -23,6 +23,7 @@ namespace ai {
 
 class NavmeshScene;
 struct NavmeshAdditions;
+struct NavmeshEdits;
 
 // Changes with anything that makes the same scene give another mesh.
 const unsigned int kNavmeshVersion = 8;
@@ -43,8 +44,16 @@ enum NavmeshArea
 enum NavmeshFlag
 {
     FlagOpen = 1,
-    FlagOutside = 2                 // of the combat area
+    FlagOutside = 2,                // of the combat area
+    FlagDear = 4,                   // a metre costs twice as much there
+    FlagDearer = 8                  // four times; both: eight times
 };
+
+// What a metre costs on a polygon by its flags, against one that nobody has marked.
+inline float navmeshPrice(unsigned short flags)
+{
+    return (flags & FlagDear ? 2.0f : 1.0f) * (flags & FlagDearer ? 4.0f : 1.0f);
+}
 
 // Bodies made from the same cells.
 enum NavmeshLayer
@@ -95,7 +104,7 @@ private:
     struct Cells;
     bool make(int layer, int x, int z, const NavmeshAdditions* additions, NavmeshTile (&out)[kNavmeshBodies],
               std::string& error) const;
-    bool fill(int layer, const NavmeshAdditions* additions, const Cells& cells, rcHeightfield& field, NavmeshSills& sills,
+    bool fill(int layer, unsigned char bodies, const NavmeshAdditions* additions, const Cells& cells, rcHeightfield& field, NavmeshSills& sills,
               std::string& error) const;
     void addGround(rcContext& context, int layer, const Cells& cells, rcHeightfield& field) const;
     void addSolids(rcContext& context, int layer, const NavmeshAdditions* additions, const Cells& cells,
@@ -103,6 +112,7 @@ private:
     void setPostures(const Cells& cells, rcCompactHeightfield& open) const;
     void setBrinks(const Cells& cells, const rcHeightfield& field, const std::vector<unsigned char>& unsure,
                    rcCompactHeightfield& open) const;
+    void addPlanks(rcContext& context, unsigned char bodies, const NavmeshEdits& edits, const Cells& cells, rcHeightfield& field) const;
     bool cut(int body, const NavmeshAdditions* additions, const Cells& cells, rcCompactHeightfield& open, NavmeshTile& out,
              std::string& error) const;
 

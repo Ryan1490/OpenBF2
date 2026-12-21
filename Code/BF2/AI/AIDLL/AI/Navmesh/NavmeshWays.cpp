@@ -20,20 +20,32 @@ namespace ai {
 namespace {
 
 const unsigned int kFrames = 2;         // from the question to the answer
+const double kDriven = 0.12;            // seconds, for how to drive there: that may take half as long, and nobody is to wait for it
+const double kInVain = 0.4;             // for who has found nothing just before: it takes the longest then
+const double kApart = 0.02;             // between the answers to two of them, when many ask at once
+const float kShunned = 3.0f, kRound = 400.0f;   // metres around a place somebody did not get through, and what passing there costs
+const std::size_t kPlaces = 4;          // he remembers
 const unsigned int kForgotten = 60;     // frames nobody asks for it any more
 const unsigned int kRefused = 60;       // frames a refusal holds for who asks the same again from where he was
 const int kNodes = 8192;
 const int kMostPolygons = 2048, kMostCorners = 512;
 const float kSmall = 250.0f;            // square metres: a crate, a lorry, a ledge. Nobody stays there
 const float kDuck = 2.0f, kCare = 3.0f, kAway = 8.0f;   // what a metre costs crouched, along a drop, and where he should not be
-const float kOff = 6.0f, kLeap = 6.5f;  // metres aside and down to get off something that leads nowhere; deeper kills
-const float kRound = 0.25f;             // metres he keeps off the corners when there is room
+const float kAfloat = 1.0f;             // metres a boat's own place lies above the water at most, or under it
 typedef std::chrono::steady_clock Clock;
 
 struct Reach { float around, up, down; };
-// Where he wants to go: there, or the nearest place to it.
-const Reach kGoals[] = {{0.6f, 2.0f, 3.0f}, {2.0f, 2.5f, 3.0f}, {6.0f, 3.0f, 4.0f}};
-const float kAfloat = 1.0f;             // metres a boat's own place lies above the water at most, or under it
+struct Habits
+{
+    Reach on;                           // where he is: of a vehicle that is a metre above its wheels
+    Reach goals[4];                     // where he wants to go: there, or the nearest place to it
+    Reach off;                          // to get off something that leads nowhere, or back onto the mesh
+    float round;                        // metres he keeps off the corners when there is room
+};
+// He drops no deeper than he lives through. Who drives comes as near to a flag within walls as he can, and walks on from there.
+const Habits kOnFoot = {{0.6f, 0.6f, 1.5f}, {{0.6f, 2.0f, 3.0f}, {2.0f, 2.5f, 3.0f}, {6.0f, 3.0f, 4.0f}, {0.0f, 0.0f, 0.0f}}, {6.0f, 1.0f, 6.5f}, 0.25f};
+const Habits kDriving = {{0.6f, 1.0f, 3.0f}, {{2.0f, 3.0f, 4.0f}, {8.0f, 4.0f, 6.0f}, {20.0f, 8.0f, 12.0f}, {45.0f, 15.0f, 25.0f}},
+                         {kDriveReach, 2.5f, 4.0f}, 1.0f};
 
 float flat(const Vec3& a, const Vec3& b)
 {
@@ -63,10 +75,12 @@ bool isSwum(const dtPoly& polygon)
 class Ground : public dtQueryFilter
 {
 public:
-    Ground() : upright(false), sure(false), swims(false), abroad(false), allowed(0), stamp(0), across(0) {}
+    Ground() : upright(false), sure(false), swims(false), abroad(false), wide(false), allowed(0), stamp(0), across(0) {}
     bool upright;                       // not where he would have to duck, nor along a drop
     bool sure, swims;                   // not along a drop; also through the water
     bool abroad;                        // also outside the combat area and in the water: to get out of there
+    bool wide;                          // no polygon that comes near those either
+    std::vector<Vec3> shunned;          // where he did not get through
     const std::vector<unsigned int>* allowed;           // by square: those marked with `stamp`, all without it
     unsigned int stamp;
     int across;
@@ -81,7 +95,7 @@ public:
         return !allowed || (*allowed)[tile->header->y * across + tile->header->x] == stamp;
     }
     virtual float getCost(const float* from, const float* to, const dtPolyRef, const dtMeshTile*, const dtPoly*, const dtPolyRef,
-                          const dtMeshTile*, const dtPoly* polygon, const dtPolyRef, const dtMeshTile*, const dtPoly*) const
+                          const dtMeshTile* tile, const dtPoly* polygon, const dtPolyRef, const dtMeshTile*, const dtPoly*) const
     {
         if (isWay(*polygon))
         {
@@ -89,8 +103,29 @@ public:
             return crossingCost(polygon->getArea() - AreaJoin, a, b);
         }
         const unsigned char area = polygon->getArea();
-        return dtVdist(from, to) * (swims && area == AreaSwim ? kSwum : !isHome(*polygon) ? kAway : area == AreaBrink ? kCare
-                                    : area == AreaCrouch ? kDuck : 1.0f);
+        return (shuns(from, to, *tile, *polygon) ? kRound : 0.0f) + dtVdist(from, to) * navmeshPrice(polygon->flags)
+            * (swims && area == AreaSwim ? kSwum : !isHome(*polygon) ? kAway : area == AreaBrink ? kCare : area == AreaCrouch ? kDuck : 1.0f);
+    }
+
+private:
+    bool shuns(const float* from, const float* to, const dtMeshTile& tile, const dtPoly& polygon) const
+    {
+        for (std::size_t i = 0; i < shunned.size(); ++i)
+        {
+            float share;
+            if (std::fabs(from[1] - shunned[i].y) < 6.0f && (dtDistancePtSegSqr2D(&shunned[i].x, from, to, share) < kShunned * kShunned
+                                                             || (wide && comesNear(shunned[i], tile, polygon))))
+                return true;
+        }
+        return false;
+    }
+    static bool comesNear(const Vec3& at, const dtMeshTile& tile, const dtPoly& polygon)
+    {
+        float corners[DT_VERTS_PER_POLYGON * 3], away[DT_VERTS_PER_POLYGON], along[DT_VERTS_PER_POLYGON];
+        for (int i = 0; i < polygon.vertCount; ++i)
+            dtVcopy(&corners[i * 3], &tile.verts[polygon.verts[i] * 3]);
+        return dtDistancePtPolyEdgesSqr(&at.x, corners, polygon.vertCount, away, along)
+            || *std::min_element(away, away + polygon.vertCount) < kShunned * kShunned;
     }
 };
 
@@ -148,11 +183,11 @@ private:
 };
 
 // What he stands on or swims in, whether he should be there or not.
-dtPolyRef beneath(const dtNavMeshQuery& query, const Vec3& at)
+dtPolyRef beneath(const dtNavMeshQuery& query, const Vec3& at, const Reach& reach)
 {
     Under under(query, at);
     const dtQueryFilter all;
-    const float around[3] = {0.6f, 1.5f, 0.6f};
+    const float around[3] = {reach.around, reach.down, reach.around};
     query.queryPolygons(&at.x, around, &all, &under);
     return under.best;
 }
@@ -163,35 +198,47 @@ dtPolyRef beneath(const dtNavMeshQuery& query, const Vec3& at)
 class NavmeshWays::Walker
 {
 public:
-    Walker() : m_store(0), m_stamp(0) {}
+    explicit Walker(int body) : m_habits(body == BodySoldier ? kOnFoot : kDriving), m_store(0), m_stamp(0) {}
 
-    bool open(const NavmeshStore& store, int nodes)
+    bool open(const NavmeshStore& store, int body, float radius, int nodes)
     {
         m_store = &store;
+        if (body != BodySoldier)
+            m_driver.reset(new NavmeshDriver(store, m_query, radius));
         m_ground.across = store.grid().across;
-        void* const room = dtAlloc(1u << 20, DT_ALLOC_TEMP);        // three times what it takes; it does not look whether it got it
-        if (!room)
-            return false;
-        dtFree(room);
         return !dtStatusFailed(m_query.init(store.mesh(), nodes));
     }
     const dtNavMeshQuery& query() const { return m_query; }
 
     // False when there is no way.
-    bool walk(const Vec3& from, const Vec3& to, const std::vector<unsigned int>& first, unsigned int rooms,
-              std::vector<WayPoint>& way);
+    bool walk(const Vec3& from, const Vec3& to, const std::vector<Vec3>& shunned, const std::vector<unsigned int>& first,
+              unsigned int rooms, std::vector<WayPoint>& way);
     int polygons() const { return m_query.getNodePool()->getNodeCount(); }
 
-    bool straight(const NavmeshSpot& from, const Vec3& to, bool upright, NavmeshSpot& end) const;
+    bool straight(const NavmeshSpot& from, const Vec3& to, bool upright, NavmeshSpot& end, bool* dear = 0) const;
+    const Reach& on() const { return m_habits.on; }
+    const Reach& off() const { return m_habits.off; }
+    // Down onto that zone, or onto one that leads there: from what stands on a roof onto the roof.
+    bool findOff(const Vec3& from, int zone, int own, NavmeshSpot& start) const
+    {
+        const Reach& off = m_habits.off;
+        return m_store->find(from, off.around, off.up, off.down, zone, start)
+               || m_store->findLeading(from, off.around, off.up, off.down, zone, own, start);
+    }
+    NavmeshDriver* driver() const { return m_driver.get(); }        // of vehicles alone
 
 private:
-    bool ray(const NavmeshSpot& from, const Vec3& to, const Ground& ground, NavmeshSpot& end) const;
+    Walker& operator=(const Walker&);
+
+    bool ray(const NavmeshSpot& from, const Vec3& to, const Ground& ground, NavmeshSpot& end, bool* dear) const;
     bool findGoal(const Vec3& to, int zone, NavmeshSpot& goal) const;
     bool findGoal(const Vec3& to, int zone, int coast, NavmeshSpot& goal, bool& swims) const;
+    bool findBeyond(const Vec3& to, int zone, NavmeshSpot& goal, bool& swims) const;
     bool leave(const Vec3& from, dtPolyRef polygon, int zone, NavmeshSpot& start);
     bool corridor(const NavmeshSpot& from, const NavmeshSpot& to, const std::vector<unsigned int>& first, unsigned int rooms);
     bool cross(const NavmeshSpot& from, const NavmeshSpot& to, bool limited);
     bool point(const NavmeshSpot& from, const NavmeshSpot& to, std::vector<WayPoint>& way);
+    bool isClear(const std::vector<WayPoint>& way) const;
     bool stretch(const Vec3& from, const Vec3& to, std::size_t first, std::size_t last, std::vector<WayPoint>& way);
     void keepOff(std::vector<WayPoint>& way);
     void round(std::vector<WayPoint>& way);
@@ -204,8 +251,10 @@ private:
         bool closed;
     };
 
+    const Habits& m_habits;
     const NavmeshStore* m_store;
     dtNavMeshQuery m_query;
+    std::unique_ptr<NavmeshDriver> m_driver;
     Ground m_ground;
     unsigned int m_stamp;
     std::vector<Node> m_nodes;                  // by the rank of the room
@@ -216,8 +265,8 @@ private:
 
 bool NavmeshWays::Walker::findGoal(const Vec3& to, int zone, NavmeshSpot& goal) const
 {
-    for (std::size_t i = 0; i < sizeof(kGoals) / sizeof(kGoals[0]); ++i)
-        if (m_store->find(to, kGoals[i].around, kGoals[i].up, kGoals[i].down, zone, goal))
+    for (int i = 0; i < 4 && m_habits.goals[i].around > 0.0f; ++i)
+        if (m_store->find(to, m_habits.goals[i].around, m_habits.goals[i].up, m_habits.goals[i].down, zone, goal))
             return true;
     return false;
 }
@@ -228,18 +277,33 @@ bool NavmeshWays::Walker::findGoal(const Vec3& to, int zone, int coast, NavmeshS
 {
     enum How { Walks, Swims, Afloat };
     static const struct Try { int reach; How how; } kTries[] = {
-        {0, Walks}, {1, Walks}, {0, Swims}, {1, Swims}, {1, Afloat}, {2, Walks}, {2, Swims}, {2, Afloat}};
+        {0, Walks}, {1, Walks}, {0, Swims}, {1, Swims}, {1, Afloat}, {2, Walks}, {2, Swims}, {2, Afloat}, {3, Walks}};
     for (std::size_t i = 0; i < sizeof(kTries) / sizeof(kTries[0]); ++i)
     {
-        const Reach& reach = kGoals[kTries[i].reach];
+        const Reach& reach = m_habits.goals[kTries[i].reach];
         const How how = kTries[i].how;
         swims = how != Walks;
-        if ((swims ? coast : zone) < 0)
+        if ((swims ? coast : zone) < 0 || reach.around <= 0.0f)
             continue;
         if (how == Afloat ? m_store->findWater(to, reach.around, kAfloat, kAfloat + 1.0f, coast, goal)
                           : m_store->find(to, reach.around, reach.up, reach.down, swims ? coast : zone, goal, swims ? GroupCoast : GroupZone))
             return true;
     }
+    return false;
+}
+
+// The same where he gets to by a way he does not come back: off the edge of a roof, down a ladder nobody gets onto below.
+bool NavmeshWays::Walker::findBeyond(const Vec3& to, int zone, NavmeshSpot& goal, bool& swims) const
+{
+    const std::vector<int> all = m_store->beyond(zone);
+    swims = false;
+    for (int i = 0; i < 4 && m_habits.goals[i].around > 0.0f && !all.empty(); ++i)
+        for (std::size_t j = 0; j < all.size(); ++j)
+            if (m_store->find(to, m_habits.goals[i].around, m_habits.goals[i].up, m_habits.goals[i].down, all[j], goal))
+                return true;
+    for (std::size_t i = 0; i < all.size(); ++i)
+        if (findGoal(to, -1, m_store->coastOfZone(all[i]), goal, swims))
+            return true;
     return false;
 }
 
@@ -388,6 +452,21 @@ bool NavmeshWays::Walker::point(const NavmeshSpot& from, const NavmeshSpot& to, 
     return !m_path.empty();
 }
 
+// Of all where he did not get through.
+bool NavmeshWays::Walker::isClear(const std::vector<WayPoint>& way) const
+{
+    const float least = kShunned * 0.8f;
+    for (std::size_t i = 1; i < way.size(); ++i)
+        for (std::size_t j = 0; j < m_ground.shunned.size(); ++j)
+        {
+            const Vec3 &at = m_ground.shunned[j], &a = way[i - 1].at, &b = way[i].at;
+            float share;
+            if (std::fabs(a.y - at.y) < 6.0f && dtDistancePtSegSqr2D(&at.x, &a.x, &b.x, share) < least * least)
+                return false;
+        }
+    return true;
+}
+
 // From the last point on.
 bool NavmeshWays::Walker::stretch(const Vec3& from, const Vec3& to, std::size_t first, std::size_t last, std::vector<WayPoint>& way)
 {
@@ -465,9 +544,10 @@ void NavmeshWays::Walker::round(std::vector<WayPoint>& way)
         NavmeshSpot here, wide, end;
         if (!m_store->find(at, 0.05f, 0.3f, 0.3f, -1, here))
             continue;
-        const Vec3 to = {at.x + away.x / bend * kRound * 2.0f, at.y, at.z + away.z / bend * kRound * 2.0f};
+        const float off = std::min(m_habits.round, std::min(in, out) * 0.5f);
+        const Vec3 to = {at.x + away.x / bend * off * 2.0f, at.y, at.z + away.z / bend * off * 2.0f};
         straight(here, to, false, wide);
-        const float room = flat(at, wide.at), share = room > 0.05f ? std::min(0.5f, kRound / room) : 0.0f;
+        const float room = flat(at, wide.at), share = room > 0.05f ? std::min(0.5f, off / room) : 0.0f;
         if (share <= 0.0f)
             continue;
         const Vec3 moved = {at.x + (wide.at.x - at.x) * share, at.y + (wide.at.y - at.y) * share, at.z + (wide.at.z - at.z) * share};
@@ -480,11 +560,11 @@ void NavmeshWays::Walker::round(std::vector<WayPoint>& way)
     }
 }
 
-bool NavmeshWays::Walker::straight(const NavmeshSpot& from, const Vec3& to, bool upright, NavmeshSpot& end) const
+bool NavmeshWays::Walker::straight(const NavmeshSpot& from, const Vec3& to, bool upright, NavmeshSpot& end, bool* dear) const
 {
     Ground ground;
     ground.upright = upright;
-    if (ray(from, to, ground, end))
+    if (ray(from, to, ground, end, dear))
         return true;
     if (flat(from.at, end.at) > 0.05f)
         return false;
@@ -497,7 +577,7 @@ bool NavmeshWays::Walker::straight(const NavmeshSpot& from, const Vec3& to, bool
     {
         const NavmeshSpot other = {around.found[i], from.at};
         NavmeshSpot there;
-        const bool good = other.polygon != from.polygon && ray(other, to, ground, there);
+        const bool good = other.polygon != from.polygon && ray(other, to, ground, there, dear);
         if (good || (other.polygon != from.polygon && flat(from.at, there.at) > flat(from.at, end.at)))
             end = there;
         if (good)
@@ -506,7 +586,7 @@ bool NavmeshWays::Walker::straight(const NavmeshSpot& from, const Vec3& to, bool
     return false;
 }
 
-bool NavmeshWays::Walker::ray(const NavmeshSpot& from, const Vec3& to, const Ground& ground, NavmeshSpot& end) const
+bool NavmeshWays::Walker::ray(const NavmeshSpot& from, const Vec3& to, const Ground& ground, NavmeshSpot& end, bool* dear) const
 {
     dtPolyRef passed[256];
     dtRaycastHit hit;
@@ -515,6 +595,18 @@ bool NavmeshWays::Walker::ray(const NavmeshSpot& from, const Vec3& to, const Gro
     end = from;
     if (dtStatusFailed(m_query.raycast(from.polygon, &from.at.x, &to.x, &ground, 0, &hit)) || !hit.pathCount)
         return false;
+    if (dear)
+    {
+        float first = 1.0f, most = 1.0f;
+        for (int i = 0; i < hit.pathCount; ++i)
+        {
+            unsigned short flags = 0;
+            m_store->mesh()->getPolyFlags(passed[i], &flags);
+            most = std::max(most, navmeshPrice(flags));
+            first = i ? first : most;
+        }
+        *dear = most > first;
+    }
     const float share = std::min(hit.t, 1.0f), left = flat(from.at, to) * (1.0f - share);
     end.polygon = passed[hit.pathCount - 1];
     const Vec3 at = {from.at.x + (to.x - from.at.x) * share, from.at.y, from.at.z + (to.z - from.at.z) * share};
@@ -524,16 +616,17 @@ bool NavmeshWays::Walker::ray(const NavmeshSpot& from, const Vec3& to, const Gro
     return left < 0.05f && std::fabs(end.at.y - to.y) < 2.0f;
 }
 
-bool NavmeshWays::Walker::walk(const Vec3& from, const Vec3& to, const std::vector<unsigned int>& first, unsigned int rooms,
-                               std::vector<WayPoint>& way)
+bool NavmeshWays::Walker::walk(const Vec3& from, const Vec3& to, const std::vector<Vec3>& shunned, const std::vector<unsigned int>& first,
+                               unsigned int rooms, std::vector<WayPoint>& way)
 {
     way.clear();
+    m_ground.shunned = shunned;
     m_lead.clear();
     m_query.getNodePool()->clear();
-    m_ground.swims = false;
+    m_ground.swims = m_ground.abroad = m_ground.sure = m_ground.wide = false;       // whatever has cut the last search short
     NavmeshSpot start, goal;
     bool steps = false;                         // off something that leads nowhere, or back onto the mesh
-    const bool on = m_store->find(from, 0.6f, 0.6f, 1.5f, -1, start);
+    const bool on = m_store->find(from, m_habits.on.around, m_habits.on.up, m_habits.on.down, -1, start);
     if (on)
     {
         const int own = m_store->zoneOf(start.polygon);
@@ -541,18 +634,22 @@ bool NavmeshWays::Walker::walk(const Vec3& from, const Vec3& to, const std::vect
         if (!there || m_ground.swims)
         {
             NavmeshSpot below;
-            steps = findGoal(to, -1, below) && m_store->areaOfZone(m_store->zoneOf(below.polygon)) > m_store->areaOfZone(own)
-                    && m_store->find(from, kOff, 1.0f, kLeap, m_store->zoneOf(below.polygon), start);
-            if (!steps && !there)
+            bool swims = false;
+            const bool leaps = findBeyond(to, own, below, swims) && !(there && swims);
+            steps = !leaps && findGoal(to, -1, below) && m_store->areaOfZone(m_store->zoneOf(below.polygon)) > m_store->areaOfZone(own)
+                    && findOff(from, m_store->zoneOf(below.polygon), own, start);
+            if (!there && !leaps && !steps)
                 return false;
-            if (steps)
+            if (leaps || steps)
+            {
                 goal = below;
-            m_ground.swims = !steps;
+                m_ground.swims = leaps && swims;
+            }
         }
     }
     else
     {
-        const dtPolyRef under = beneath(m_query, from);
+        const dtPolyRef under = beneath(m_query, from, m_habits.on);
         const int coast = m_store->coastOf(under);
         if (coast >= 0 && findGoal(to, m_store->zoneOf(under), coast, goal, m_ground.swims)
             && !dtStatusFailed(m_query.closestPointOnPoly(under, &from.x, &start.at.x, 0)))
@@ -563,14 +660,28 @@ bool NavmeshWays::Walker::walk(const Vec3& from, const Vec3& to, const std::vect
             const int zone = findGoal(to, -1, goal) ? m_store->zoneOf(goal.polygon) : -1;
             if (zone < 0)
                 return false;
-            if (under ? !leave(from, under, zone, start) : !m_store->find(from, kOff, 1.0f, kLeap, zone, start))
+            if (under ? !leave(from, under, zone, start) : !findOff(from, zone, -1, start))
                 return false;
             steps = !under;
         }
     }
-    const bool limited = corridor(start, goal, first, rooms);
-    if (!limited || (!cross(start, goal, true) && !cross(start, goal, false)))
+    // The rooms know nothing of where he did not get through: round there the polygons are all looked at first.
+    const bool joined = corridor(start, goal, first, rooms), limited = shunned.empty();
+    if (!joined || (!cross(start, goal, limited) && !cross(start, goal, !limited)))
         return false;
+    if (!limited)
+    {
+        // Where the polygons are large the middles of their edges keep off such a place, and the way between its corners does not.
+        std::vector<WayPoint> near, clear;
+        std::vector<dtPolyRef> path = m_path;
+        if (point(start, goal, near) && !isClear(near))
+        {
+            m_ground.wide = true;
+            if (!cross(start, goal, false) || !point(start, goal, clear) || !isClear(clear))
+                m_path.swap(path);              // there is nothing better
+            m_ground.wide = false;
+        }
+    }
     const WayPoint here = {from, kWorldFrame, CrossWalk, PostureStand, -1};
     if (steps)
         way.push_back(here);
@@ -593,15 +704,21 @@ bool NavmeshWays::Walker::walk(const Vec3& from, const Vec3& to, const std::vect
 
 // ---- who asks, and when he is answered
 
-NavmeshWays::NavmeshWays() : stats(), m_store(0), m_rooms(0), m_frame(1), m_perFrame(16), m_handed(0), m_busy(0), m_ends(false) {}
+NavmeshWays::NavmeshWays()
+    : stats(), m_store(0), m_body(BodySoldier), m_radius(0.0f), m_rooms(0), m_frame(1), m_time(0.0), m_last(0.0), m_perFrame(16),
+      m_handed(0), m_busy(0), m_ends(false)
+{
+}
 
 NavmeshWays::~NavmeshWays() { close(); }
 
-void NavmeshWays::open(const NavmeshStore& store, int threads, int perFrame)
+void NavmeshWays::open(const NavmeshStore& store, int body, float radius, int threads, int perFrame)
 {
     close();
-    m_own.reset(new Walker);
-    if (!store.isOpen() || !m_own->open(store, kNodes))
+    m_body = body;
+    m_radius = radius;
+    m_own.reset(new Walker(body));
+    if (!store.isOpen() || !m_own->open(store, body, radius, kNodes))
     {
         m_own.reset();
         return;
@@ -631,7 +748,9 @@ void NavmeshWays::close()
     m_threads.clear();
     m_ends = false;
     m_searches.clear();
+    m_drives.clear();
     m_refusals.clear();
+    m_shunned.clear();
     m_waiting.clear();
     m_own.reset();
     m_store = 0;
@@ -654,22 +773,31 @@ void NavmeshWays::solve(Walker& walker, Search& search) const
     const Clock::time_point start = Clock::now();
     try
     {
-        search.found = walker.walk(search.from, search.to, m_first, m_rooms, search.way);
+        search.found = search.stretch ? walker.driver() && walker.driver()->plan(*search.stretch, search.plan)
+                                      : walker.walk(search.from, search.to, search.shunned, m_first, m_rooms, search.way);
     }
     catch (const std::bad_alloc&)
     {
         search.found = false;
     }
-    search.polygons = walker.polygons();
+    search.polygons = search.stretch ? walker.driver() ? walker.driver()->looked() : 0 : walker.polygons();
     search.microseconds = std::chrono::duration<double, std::micro>(Clock::now() - start).count();
 }
 
 // One thread of the search. The store is only read while m_busy or m_jobs say that somebody is at it.
 void NavmeshWays::run()
 {
-    Walker walker;
-    if (!walker.open(*m_store, kNodes))
-        return;                                         // the others do it, or the calling thread
+    std::unique_ptr<Walker> walker;
+    try
+    {
+        walker.reset(new Walker(m_body));
+        if (!walker->open(*m_store, m_body, m_radius, kNodes))
+            return;                                     // the others do it, or the calling thread
+    }
+    catch (const std::bad_alloc&)
+    {
+        return;
+    }
     std::unique_lock<std::mutex> hold(m_lock);
     for (;;)
     {
@@ -680,7 +808,7 @@ void NavmeshWays::run()
         m_jobs.pop_front();
         ++m_busy;
         hold.unlock();
-        solve(walker, *search);
+        solve(*walker, *search);
         hold.lock();
         search->done = true;
         --m_busy;
@@ -737,6 +865,15 @@ void NavmeshWays::hand(const Task& search)
 {
     ++m_handed;
     search->due = m_frame + kFrames;
+    if (search->stretch)
+    {
+        // Many ask at once when a round begins, and there is one thread for all of a size.
+        search->posted = m_time;
+        search->ready = m_time + (search->stretch->waits ? kInVain : kDriven);
+        if (m_last > m_time && m_last < m_time + 2.0)
+            search->ready = std::max(search->ready, m_last + kApart);
+        m_last = search->ready;
+    }
     if (m_threads.empty())
     {
         solve(*m_own, *search);
@@ -758,6 +895,14 @@ NavmeshWays::Answer NavmeshWays::ask(unsigned int who, const Vec3& from, const V
         known.reset(new Search());
         known->from = from;
         known->to = to;
+        std::vector<std::pair<Vec3, double> >& places = m_shunned[who];
+        for (std::size_t i = places.size(); i-- > 0;)
+            if (places[i].second <= m_time)
+                places.erase(places.begin() + i);
+            else
+                known->shunned.push_back(places[i].first);
+        if (places.empty())
+            m_shunned.erase(who);
         ++stats.asked;
         const std::map<unsigned int, Refusal>::const_iterator old = m_refusals.find(who);
         if (old != m_refusals.end() && m_frame - old->second.frame < kRefused && metres(old->second.to, to) < 1.0f
@@ -795,15 +940,72 @@ NavmeshWays::Answer NavmeshWays::ask(unsigned int who, const Vec3& from, const V
 
 void NavmeshWays::forget(unsigned int who) { m_searches.erase(who); }
 
+bool NavmeshWays::shun(unsigned int who, const Vec3& at, double seconds)
+{
+    std::vector<std::pair<Vec3, double> >& places = m_shunned[who];
+    for (std::size_t i = 0; i < places.size(); ++i)
+        if (places[i].second > m_time && metres(places[i].first, at) < kShunned * 0.5f)        // farther beside it there may be room
+        {
+            places[i].second = m_time + seconds;
+            return false;
+        }
+    if (places.size() >= kPlaces)
+        places.erase(places.begin());
+    places.push_back(std::make_pair(at, m_time + seconds));
+    return true;
+}
+
+void NavmeshWays::drive(unsigned int who, const DriveAsk& ask)
+{
+    if (!m_store)
+        return;
+    const Task search(new Search());
+    search->stretch.reset(new DriveAsk(ask));
+    search->asked = m_frame;
+    m_drives[who] = search;
+    ++stats.drives;
+    hand(search);
+}
+
+NavmeshWays::Answer NavmeshWays::driven(unsigned int who, DrivePlan& plan)
+{
+    const std::map<unsigned int, Task>::iterator known = m_drives.find(who);
+    if (known == m_drives.end())
+        return None;
+    const Task search = known->second;
+    search->asked = m_frame;
+    if (m_time < search->ready && m_time >= search->posted)
+        return Searching;
+    wait(*search);
+    m_drives.erase(known);
+    stats.driving += search->microseconds;
+    stats.worstDriving = std::max(stats.worstDriving, search->microseconds);
+    stats.stuck += !search->found || !search->plan.whole;
+    std::swap(plan, search->plan);
+    return search->found ? Found : None;
+}
+
+void NavmeshWays::update(double time)
+{
+    if (time < m_time)                          // another round
+        m_shunned.clear();
+    m_time = time;
+    update();
+}
+
 void NavmeshWays::update()
 {
     ++m_frame;
     m_handed = 0;
-    for (std::map<unsigned int, Task>::iterator it = m_searches.begin(); it != m_searches.end();)
-        if (m_frame - it->second->asked > kForgotten)
-            m_searches.erase(it++);
-        else
-            ++it;
+    for (int kind = 0; kind < 2; ++kind)
+    {
+        std::map<unsigned int, Task>& searches = kind ? m_drives : m_searches;
+        for (std::map<unsigned int, Task>::iterator it = searches.begin(); it != searches.end();)
+            if (m_frame - it->second->asked > kForgotten)
+                searches.erase(it++);
+            else
+                ++it;
+    }
     while (!m_waiting.empty() && m_handed < m_perFrame)
     {
         const Task search = m_waiting.front();
@@ -815,7 +1017,7 @@ void NavmeshWays::update()
 
 bool NavmeshWays::under(const Vec3& at, NavmeshSpot& out) const
 {
-    return m_store && m_store->find(at, 0.6f, 0.6f, 1.5f, -1, out);
+    return m_own && m_store->find(at, m_own->on().around, m_own->on().up, m_own->on().down, -1, out);
 }
 
 int NavmeshWays::coastUnder(const Vec3& at, bool& outside) const
@@ -824,21 +1026,50 @@ int NavmeshWays::coastUnder(const Vec3& at, bool& outside) const
     NavmeshSpot spot;
     if (under(at, spot))
         return m_store->coastOf(spot.polygon);
-    const dtPolyRef polygon = m_own ? beneath(m_own->query(), at) : 0;
+    const dtPolyRef polygon = m_own ? beneath(m_own->query(), at, m_own->on()) : 0;
     unsigned short flags = 0;
     outside = polygon && !dtStatusFailed(m_store->mesh()->getPolyFlags(polygon, &flags)) && (flags & FlagOutside);
     return m_store ? m_store->coastOf(polygon) : -1;
 }
 
-bool NavmeshWays::steps(const Vec3& from, int zone) const
+bool NavmeshWays::fits(const DriveHull& hull, const DrivePose& pose, const std::vector<DriveThing>& things, bool outside, float& excess) const
 {
-    NavmeshSpot spot;
-    return m_store && m_store->find(from, kOff, 1.0f, kLeap, zone, spot);
+    return m_own && m_own->driver() && m_own->driver()->fits(hull, pose, things, outside, &excess);
 }
 
-bool NavmeshWays::straight(const NavmeshSpot& from, const Vec3& to, bool upright, NavmeshSpot& end) const
+bool NavmeshWays::isOutside(const Vec3& at) const { return m_own && m_own->driver() && m_own->driver()->isOutside(at); }
+
+std::vector<int> NavmeshWays::stepsTo(const Vec3& from) const
 {
-    return m_own && m_own->straight(from, to, upright, end);
+    std::vector<int> all;
+    if (!m_own)
+        return all;
+    NavmeshSpot here;
+    const int own = under(from, here) ? m_store->zoneOf(here.polygon) : -1;
+    const std::vector<int> near = m_store->around(from, m_own->off().around, m_own->off().up, m_own->off().down);
+    for (std::size_t i = 0; i < near.size(); ++i)
+    {
+        std::vector<int> some = m_store->beyond(near[i]);
+        some.insert(some.begin(), near[i]);
+        for (std::size_t j = 0; j < some.size() && near[i] != own; ++j)
+            if (some[j] != own && m_store->areaOfZone(some[j]) > m_store->areaOfZone(own)
+                && std::find(all.begin(), all.end(), some[j]) == all.end())
+                all.push_back(some[j]);
+    }
+    return all;
+}
+
+bool NavmeshWays::steps(const Vec3& from, int zone) const
+{
+    const std::vector<int> all = stepsTo(from);
+    return std::find(all.begin(), all.end(), zone) != all.end();
+}
+
+bool NavmeshWays::straight(const NavmeshSpot& from, const Vec3& to, bool upright, NavmeshSpot& end, bool* dear) const
+{
+    if (dear)
+        *dear = false;
+    return m_own && m_own->straight(from, to, upright, end, dear);
 }
 
 } // namespace ai

@@ -2538,10 +2538,13 @@ dtStatus dtNavMeshQuery::raycast(dtPolyRef startRef, const float* startPos, cons
 			hit->t = tmax;
 		
 		// Store visited polygons.
-		if (n < hit->maxPath)
-			hit->path[n++] = curRef;
-		else
-			status |= DT_BUFFER_TOO_SMALL;
+		// OpenBF2 (../../README.md): the release goes on without storing them, and where polygons fold over one another without end.
+		if (n == hit->maxPath)
+		{
+			hit->pathCount = n;
+			return status | DT_BUFFER_TOO_SMALL;
+		}
+		hit->path[n++] = curRef;
 
 		// Ray end is completely inside the polygon.
 		if (segMax == -1)

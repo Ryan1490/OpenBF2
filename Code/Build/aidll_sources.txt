@@ -9,6 +9,7 @@ AI/AIDLL/AI/AIBot/BotProjectileDefense.cpp
 AI/AIDLL/AI/AIBot/BotMemory.cpp
 AI/AIDLL/AI/AIBot/BotNavigation.cpp
 AI/AIDLL/AI/AIBot/BotNavigationMesh.cpp
+AI/AIDLL/AI/AIBot/BotNavigationRoad.cpp
 AI/AIDLL/AI/AIBot/BotSenses.cpp
 AI/AIDLL/AI/AIBot/BotSquad.cpp
 AI/AIDLL/AI/AIBot/CoverDetection.cpp
@@ -40,6 +41,7 @@ AI/AIDLL/AI/Brain/BrainBody.cpp
 AI/AIDLL/AI/Brain/BrainObserver.cpp
 AI/AIDLL/AI/Brain/BrainSettings.cpp
 AI/AIDLL/AI/Brain/BrainWorld.cpp
+AI/AIDLL/AI/Brain/DriverBody.cpp
 AI/AIDLL/AI/Brain/MeshNavigator.cpp
 AI/AIDLL/AI/Brain/CoverMap.cpp
 AI/AIDLL/AI/Brain/Detour.cpp
@@ -493,9 +495,16 @@ IO/Input/InputMapStream.cpp
 IO/Input/PlayerInput.cpp
 # [CHOSEN, not recovered] the navigation mesh the engine makes (docs/navmesh.md), and the two libraries under it
 AI/AIDLL/AI/Navmesh/NavmeshBuilder.cpp
+AI/AIDLL/AI/Navmesh/NavmeshDrive.cpp
+AI/AIDLL/AI/Navmesh/NavmeshEdits.cpp
 AI/AIDLL/AI/Navmesh/NavmeshFile.cpp
 AI/AIDLL/AI/Navmesh/NavmeshJobs.cpp
+AI/AIDLL/AI/Navmesh/NavmeshLeaps.cpp
 AI/AIDLL/AI/Navmesh/NavmeshMemory.cpp
+AI/AIDLL/AI/Navmesh/NavmeshModel.cpp
+AI/AIDLL/AI/Navmesh/NavmeshOwn.cpp
+AI/AIDLL/AI/Navmesh/NavmeshPaint.cpp
+AI/AIDLL/AI/Navmesh/NavmeshPilot.cpp
 AI/AIDLL/AI/Navmesh/NavmeshScene.cpp
 AI/AIDLL/AI/Navmesh/NavmeshSettings.cpp
 AI/AIDLL/AI/Navmesh/NavmeshStore.cpp

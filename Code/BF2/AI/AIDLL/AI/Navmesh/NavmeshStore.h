@@ -58,6 +58,7 @@ struct NavmeshJoin
     bool bothWays;
     short ladder;                       // its number in the level, -1 for none
     float fall;                         // how far below `to` its floor may be, when that is more than a metre
+    bool out = false;                   // not laid: nobody gets over it for now. The others keep their numbers
 };
 
 // The ladder as a way: from where the engine puts who leaves it at its foot to where it puts who leaves it at its top.
@@ -66,16 +67,18 @@ NavmeshJoin joinOf(const NavmeshScene& scene, int ladder);
 // What such a way costs, in metres walked: he climbs at a quarter of his pace, and everyone can see him.
 float crossingCost(int crossing, const Vec3& from, const Vec3& to);
 
-// Which ladders nobody gets onto. Four times running in vain, from the foot or from the top, and that end is left out for a
-// minute, the next time for two: whatever stands in the way may be gone by then.
-class NavmeshLadderTries
+// Which ladders nobody gets onto, which edges nobody gets off. So many times running in vain, from the foot or from the top, and
+// that end is left out for a minute, the next time for two: whatever stands in the way may be gone by then.
+class NavmeshTries
 {
 public:
+    explicit NavmeshTries(int most) : m_most(most) {}
+
     // Somebody got onto it, or did not. True when that changes whether it is left out.
-    bool tried(int ladder, bool up, bool good, double time);
+    bool tried(int number, bool up, bool good, double time);
     // True when one of those left out is to be tried again.
     bool update(double time);
-    bool isOut(int ladder, bool up) const;
+    bool isOut(int number, bool up) const;
 
 private:
     struct Way
@@ -86,6 +89,7 @@ private:
         Way() : failed(0), wait(0.0), back(0.0) {}
     };
     std::map<std::pair<int, bool>, Way> m_ways;
+    int m_most;
 };
 
 // A place on the mesh.
@@ -114,6 +118,8 @@ public:
     // How a way lies: 0 not at all (no floor at one of its ends, or they are more than a square apart), 1 from its start
     // alone, 2 both ways.
     int laid(std::size_t join) const { return m_laid[join].ways; }
+    // Whether they lie in the same square or in two side by side: no way is longer.
+    bool areNeighbours(const Vec3& a, const Vec3& b) const;
     // Lays the ways over the squares that changed, makes their rooms and those of their neighbours, then the zones.
     void join();
     // Marks every polygon of a square as outside the combat area, or as inside.
@@ -133,8 +139,20 @@ public:
     // floor, or coast), or in any (-1). A metre up or down counts for half a metre aside. `sure`: not along a drop.
     bool find(const Vec3& at, float reach, float up, float down, int number, NavmeshSpot& out, NavmeshGroup group = GroupZone,
               bool sure = false) const;
+    // The same with what lies outside the combat area, for who is out there.
+    bool findFloor(const Vec3& at, float reach, float up, float down, NavmeshSpot& out) const;
     // The nearest water: on this coast, or on any (-1).
     bool findWater(const Vec3& at, float reach, float up, float down, int coast, NavmeshSpot& out) const;
+    // The zones somebody gets to from that one by ways nobody comes back, never through the water.
+    std::vector<int> beyond(int zone) const;
+    // The zones within reach of a place, the nearest first.
+    std::vector<int> around(const Vec3& at, float reach, float up, float down) const;
+    // The nearest place on a zone that leads to that one. Not on `but`, where he stands.
+    bool findLeading(const Vec3& at, float reach, float up, float down, int to, int but, NavmeshSpot& out) const;
+    bool leads(int zone, int to) const;                 // the same for one of them, or for itself
+    int coastOfZone(int zone) const { return zone < 0 || zone >= static_cast<int>(m_coasts.size()) ? -1 : m_coasts[zone]; }
+    // By zone: marks every one that leads to one already marked, swimming too.
+    void spread(std::vector<char>& marked) const;
     float areaOfZone(int zone) const;
     int zones() const { return static_cast<int>(m_zones.size()); }
 
@@ -154,7 +172,6 @@ private:
     };
     const dtMeshTile* tileAt(int square) const;
     int squareAt(const Vec3& at) const;                 // -1 beyond the map
-    bool areNeighbours(const Vec3& a, const Vec3& b) const;
     void touch(int x, int z);
     Laid place(const NavmeshJoin& join) const;
     void layJoins();
@@ -176,6 +193,8 @@ private:
     std::vector<Laid> m_laid;                           // one to a join
     std::vector<int> m_old;                             // squares that still have ways of the joins before
     std::vector<float> m_zones;                         // their areas
+    std::vector<int> m_coasts;                          // and which coast each lies on
+    std::vector<std::pair<int, int> > m_down;           // from which zone to which nobody comes back, sorted
 };
 
 } // namespace ai

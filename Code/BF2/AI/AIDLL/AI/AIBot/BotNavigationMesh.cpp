@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] docs/navmesh.md. A soldier on his way over the navigation mesh: what BotNavigation does for him in
-// place of the shipped searches. His way fills the same points, so whoever reads them sees no difference.
+// place of the shipped searches. His way fills the same points, so whoever reads them sees no difference. At the wheel it is
+// BotNavigationRoad.cpp.
 
 #include "BotNavigation.h"
 
@@ -18,6 +19,7 @@
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
 #include "../Main/InformationManager.h"
+#include "../Navmesh/NavmeshPilot.h"
 #include "../Navmesh/NavmeshSystem.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
@@ -38,6 +40,8 @@ const double kMount = 4.0;              // seconds he tries to get onto a ladder
 const double kEyes = 12.0;              // seconds he waits at it for his eyes
 const float kLooksDown = 0.573f;        // the sine of the engine's ladder-down-angle-limit, 35 degrees
 const double kTrapped = 20.0;           // seconds in a trap before he starts again
+const double kTurns = 2.0, kRuns = 3.0; // seconds he turns to where he jumps, at most, and runs before he gives it up
+const double kFalls = 6.0;              // seconds from there until he is down, or under his parachute
 const double kShut = 30.0;              // how long a refused way counts for that: longer, or who asks seldom never gets there
 const double kRefused = 3.0;            // seconds a refused search of the shipped kind holds
 
@@ -54,6 +58,8 @@ bool isLow(dtPolyRef polygon)
     return !dtStatusFailed(NavmeshSystem::instance().store(BodySoldier).mesh()->getPolyArea(polygon, &area)) && area == AreaCrouch;
 }
 
+bool isWalked(const WayPoint& point) { return point.crossing != CrossLadder && point.crossing != CrossLeap; }
+
 Vec3 forwardOf(Bot* bot)                // of his eyes
 {
     const float* const m = static_cast<const Mat4*>(bot->getPlayer()->getCameraTransformation())->m;
@@ -63,18 +69,22 @@ Vec3 forwardOf(Bot* bot)                // of his eyes
 
 } // namespace
 
-bool BotNavigation::meshServes() const
+int BotNavigation::meshBody() const
 {
     const NavmeshSystem& mesh = NavmeshSystem::instance();
-    if (!mesh.isAdvanced() || !mesh.isReady() || !brain::leads(m_bot))      // nobody else looks along a ladder
-        return false;
+    if (!mesh.isAdvanced() || !mesh.isReady())
+        return -1;
     Information* const own = informationManager->getInformation(m_bot->getCurrentEquipment());
-    return own && own->isOfType(ITSoldier) && own->getMobile() && own->getUnit();
+    if (!own || !own->getMobile() || !own->getUnit())
+        return -1;
+    if (!own->isOfType(ITSoldier))
+        return roadBody(own);
+    return brain::leads(m_bot) ? BodySoldier : -1;          // nobody else looks along a ladder
 }
 
 bool BotNavigation::meshTrace(const Vec3& to, Vec3& end) const
 {
-    const NavmeshWays& ways = NavmeshSystem::instance().ways();
+    const NavmeshWays& ways = NavmeshSystem::instance().ways(std::max(0, meshBody()));
     end = brain::standsAt(informationManager->getInformation(m_bot->getCurrentEquipment()));
     NavmeshSpot here, there;
     if (!ways.under(end, here))
@@ -87,14 +97,23 @@ bool BotNavigation::meshTrace(const Vec3& to, Vec3& end) const
 void BotNavigation::leaveMesh()
 {
     if (m_mesh.asked)
-        NavmeshSystem::instance().ways().forget(m_bot->getBotId());
+        NavmeshSystem::instance().ways(m_body).forget(m_bot->getBotId());
+    if (m_byMesh && m_body != BodySoldier)
+    {
+        NavmeshSystem::instance().ways(m_body).forgetDrive(m_bot->getBotId());
+        m_road = Road();
+    }
     m_byMesh = false;
+    m_body = BodySoldier;
     m_mesh = MeshWay();
 }
 
-bool BotNavigation::askMesh(const Vec3& to)
+bool BotNavigation::askMesh(const Vec3& to, float arriveDistance)
 {
-    if (m_byMesh && m_flag193 && std::fabs(to.x - m_goal.x) + std::fabs(to.y - m_goal.y) + std::fabs(to.z - m_goal.z) < 1e-5f)
+    const int body = meshBody();
+    if (body != BodySoldier)
+        return askRoad(body, to, arriveDistance);
+    if (m_byMesh && m_body == BodySoldier && m_flag193 && std::fabs(to.x - m_goal.x) + std::fabs(to.y - m_goal.y) + std::fabs(to.z - m_goal.z) < 1e-5f)
         return true;
     Information* const own = informationManager->getInformation(m_bot->getCurrentEquipment());
     if (aside(to, m_goal) > 0.01f || std::fabs(to.y - m_goal.y) > 0.01f)
@@ -113,7 +132,8 @@ bool BotNavigation::askMesh(const Vec3& to)
     const Vec3 at = brain::standsAt(own);
     NavmeshWays& ways = NavmeshSystem::instance().ways();
     NavmeshSpot here, end;
-    if (aside(at, to) < kDirect && ways.under(at, here) && ways.straight(here, to, true, end))
+    bool dear = false;
+    if (aside(at, to) < kDirect && ways.under(at, here) && ways.straight(here, to, true, end, &dear) && !dear)
     {
         const WayPoint there = {{to.x, end.at.y, to.z}, kWorldFrame, CrossWalk, PostureStand, -1};
         takeWay(std::vector<WayPoint>(1, there));
@@ -126,7 +146,7 @@ bool BotNavigation::askMesh(const Vec3& to)
 // He goes on by what he has until there is an answer.
 void BotNavigation::askAgain(const Vec3& at)
 {
-    NavmeshWays& ways = NavmeshSystem::instance().ways();
+    NavmeshWays& ways = NavmeshSystem::instance().ways(m_body);
     std::vector<WayPoint> way;
     ways.forget(m_bot->getBotId());
     ways.ask(m_bot->getBotId(), at, m_mesh.to, way);
@@ -162,12 +182,12 @@ void BotNavigation::takeWay(const std::vector<WayPoint>& way)
     m_int56 = 2;
 }
 
-// The points he walks to, one after the other: a ladder ends them.
+// The points he walks to, one after the other: a ladder ends them, or the edge of a roof.
 unsigned int BotNavigation::walkedUntil() const
 {
     const unsigned int count = static_cast<unsigned int>(m_navigationPoints.size());
     unsigned int i = m_byMesh ? m_currentPoint : count;
-    while (i < count && m_mesh.points[i].crossing != CrossLadder)
+    while (i < count && isWalked(m_mesh.points[i]))
         ++i;
     return i;
 }
@@ -178,15 +198,16 @@ void BotNavigation::passCorners(const Vec3& at, bool on, const NavmeshSpot& here
     const NavmeshWays& ways = NavmeshSystem::instance().ways();
     const std::vector<WayPoint>& points = m_mesh.points;
     NavmeshSpot end;
-    while (m_currentPoint + 1 < points.size() && points[m_currentPoint].crossing != CrossLadder)
+    bool dear = false;
+    while (m_currentPoint + 1 < points.size() && isWalked(points[m_currentPoint]))
     {
         const WayPoint &corner = points[m_currentPoint], &next = points[m_currentPoint + 1];
         const float away = aside(at, corner.at);
-        const float near = next.crossing == CrossLadder ? 0.35f : next.crossing == CrossWalk ? 0.2f : 0.5f;
+        const float near = !isWalked(next) ? 0.35f : next.crossing == CrossWalk ? 0.2f : 0.5f;
         const bool afloat = corner.crossing == CrossSwim && next.crossing == CrossSwim;     // he turns in wide bends
         const bool there = away < (afloat ? 0.6f : near) && std::fabs(at.y - corner.at.y) < 1.2f;
         const bool cuts = !there && on && away < kRoom && corner.crossing == CrossWalk && next.crossing == CrossWalk
-                          && ways.straight(here, next.at, next.posture == PostureStand, end);
+                          && ways.straight(here, next.at, next.posture == PostureStand, end, &dear) && !dear;
         if (!there && !cuts)
             return;
         ++m_currentPoint;
@@ -226,9 +247,10 @@ void BotNavigation::lookAlong(const Vec3& at, bool on, const NavmeshSpot& here, 
         if (points[i].crossing != CrossWalk)
             break;
         upright = upright && points[i].posture == PostureStand;
-        if (ways.straight(here, points[i].at, upright, end))
+        bool dear = false;
+        if (ways.straight(here, points[i].at, upright, end, &dear))
         {
-            furthest = i;
+            furthest = dear ? furthest : i;
             sees = true;
         }
         if (i + 1 < until)
@@ -283,6 +305,8 @@ bool BotNavigation::followMesh(Vec2& point, bool& arrived, bool& direct)
     const WayPoint next = m_mesh.points[m_currentPoint];
     if (next.crossing == CrossLadder && next.by >= 0)
         return mount(at, next, point, direct, time);
+    if (next.crossing == CrossLeap)
+        return leap(at, next, point, direct, time);
     const bool last = m_currentPoint + 1 == m_mesh.points.size();
     const float away = aside(at, next.at);
     m_sentinel188 = away;
@@ -329,7 +353,7 @@ void BotNavigation::noWayOut()
 bool BotNavigation::isTrapped()
 {
     const double time = gameTime();
-    Information* const own = meshServes() ? informationManager->getInformation(m_bot->getCurrentEquipment()) : 0;
+    Information* const own = meshBody() == BodySoldier ? informationManager->getInformation(m_bot->getCurrentEquipment()) : 0;
     if (!own || m_bot->getPlayer()->isParachuting())
     {
         m_trap = Trap();
@@ -348,6 +372,136 @@ bool BotNavigation::isTrapped()
             m_trap.since = time;
     }
     return m_trap.since > 0.0 && time - m_trap.since > kTrapped;
+}
+
+// ---- off a roof. His parachute opens by itself once he falls at 10 m/s (BotMain::planExecution presses the key), 2.8 m wide on
+// either side of him, and carries him where he looks: he turns first, and he must run, or he falls along the wall and it never opens.
+
+bool BotNavigation::leap(const Vec3& at, const WayPoint& next, Vec2& point, bool& direct, double time)
+{
+    NavmeshSystem& mesh = NavmeshSystem::instance();
+    if (!m_leap.on || aside(m_leap.to, next.at) > 0.5f)
+    {
+        const Vec3& start = m_currentPoint ? m_mesh.points[m_currentPoint - 1].at : at;     // he asked from there
+        const float away = std::max(aside(at, next.at), 0.01f);
+        dropLeap();
+        NavmeshSpot here;
+        if (aside(at, start) > 2.0f || std::fabs(at.y - start.y) > 1.5f || !mesh.ways().under(at, here))
+        {
+            if (!m_mesh.asked)
+                askAgain(at);                               // he is not there any more
+            direct = true;
+            return true;
+        }
+        m_leap.on = true;
+        m_leap.came = time;
+        m_leap.zone = mesh.store(BodySoldier).zoneOf(here.polygon);
+        m_leap.from = at;
+        m_leap.to = next.at;
+        m_leap.along.x = (next.at.x - at.x) / away;
+        m_leap.along.z = (next.at.z - at.z) / away;
+    }
+    m_leap.asked = time;
+    const Vec3 eyes = forwardOf(m_bot);
+    const float level = std::sqrt(eyes.x * eyes.x + eyes.z * eyes.z);
+    if (!m_leap.runs && (eyes.x * m_leap.along.x + eyes.z * m_leap.along.z > 0.97f * level || time - m_leap.came > kTurns))
+    {
+        m_leap.runs = true;
+        m_leap.ran = time;
+    }
+    direct = !m_leap.runs;
+    point.x = at.x + m_leap.along.x * 8.0f;
+    point.y = at.z + m_leap.along.z * 8.0f;
+    if (!m_leap.runs)
+        return true;
+    if (time - m_leap.ran > kRuns)
+    {
+        mesh.leaps(m_leap.from, m_leap.to, false);
+        dropLeap();
+        return giveUp();
+    }
+    // Over the wall around it: highest when he is right above it, 0.4 s after he has jumped. Over whatever else holds him, too.
+    float metres = 0.0f;
+    const float speed = static_cast<float>(informationManager->getInformation(m_bot->getCurrentEquipment())->getMobile()->getSpeedMagnitude());
+    if (!m_leap.air && time - m_leap.jumped > 1.0
+        && ((speed < 1.0f && time - std::max(m_leap.ran, m_leap.jumped + 0.5) > 0.7)
+            || (mesh.leapsOver(at, m_leap.along, metres) > 0.0f && metres + 0.45f < 0.47f * speed)))
+        m_leap.jumped = time;
+    holdJump(time - m_leap.jumped < 0.3);
+    return true;
+}
+
+// The key as well: checkProgress() lets go of it a second later only.
+void BotNavigation::dropLeap()
+{
+    if (m_leap.on && gameTime() - m_leap.jumped < 1.0)
+        holdJump(false);
+    m_leap = Leap();
+}
+
+// Nobody asks for his way while he is in the air (BAPAMoveToFinding::update). Down without the parachute he looks for it anew.
+// Under it he sits in a vehicle of its own, which nobody steers: it goes on the way he looked. Where that lands him
+// BotMain::updateBotVehicle has him begin again by itself.
+void BotNavigation::watchLeap()
+{
+    if (!m_leap.on)
+        return;
+    NavmeshSystem& mesh = NavmeshSystem::instance();
+    const double time = gameTime();
+    Information* const own = informationManager->getInformation(m_bot->getCurrentEquipment());
+    if (!mesh.isReady() || !own || !own->isOfType(ITSoldier) || !own->getPhysical() || m_bot->getPlayer()->isParachuting()
+        || time - m_leap.asked > 0.5 || time < m_leap.asked)
+    {
+        dropLeap();                                         // he hangs under it, he is dead, or about something else
+        return;
+    }
+    if (!m_leap.runs)
+        return;
+    const Vec3 at = brain::standsAt(own);
+    IPIPhysical* const body = own->getPhysical();
+    m_leap.air = body->isInAir() && !body->isInWater();
+    if (m_leap.air)
+    {
+        m_leap.asked = time;
+        holdJump(time - m_leap.jumped < 0.3);
+    }
+    const bool late = time - m_leap.ran > kFalls;           // something keeps his feet off the ground
+    if (!m_leap.off)
+    {
+        // A sloping roof leads down as well; and above and below may be one zone, where some other way leads up again.
+        NavmeshSpot here;
+        m_leap.off = m_leap.from.y - at.y > 0.5f
+                     && (at.y < 0.5f * (m_leap.from.y + m_leap.to.y)
+                         || !(mesh.ways().under(at, here) && mesh.store(BodySoldier).zoneOf(here.polygon) == m_leap.zone));
+        if (!m_leap.off && !late)
+            return;
+        mesh.leaps(m_leap.from, m_leap.to, m_leap.off);
+    }
+    if (m_leap.air && !late)
+        return;
+    dropLeap();
+    if (!m_byMesh || !m_flag193 || m_body != BodySoldier)
+        return;
+    m_navigationPoints.resize(0);
+    m_mesh.points.clear();
+    m_currentPoint = 0;
+    askAgain(at);
+}
+
+bool BotNavigation::keepsCourse(Vec2& point) const
+{
+    if (!takesLeap() || !m_leap.air)
+        return false;
+    const Vec3 at = brain::standsAt(informationManager->getInformation(m_bot->getCurrentEquipment()));
+    point.x = at.x + m_leap.along.x * 8.0f;
+    point.y = at.z + m_leap.along.z * 8.0f;
+    return true;
+}
+
+bool BotNavigation::takesLeap() const
+{
+    const double since = gameTime() - m_leap.asked;
+    return m_leap.on && since < 0.3 && since >= 0.0;
 }
 
 // ---- vehicles, which still go by the shipped searches. One that finds no way has gone through every cluster of the level, and
@@ -400,7 +554,7 @@ int BotNavigation::poseOnWay() const
 {
     if (!m_byMesh || gameTime() - m_double244 > 0.5)
         return -1;
-    return takesLadder() ? static_cast<int>(SPStanding) : m_mesh.pose;
+    return isCommitted() ? static_cast<int>(SPStanding) : m_mesh.pose;
 }
 
 // ---- ladders. The engine takes onto one who touches it, faces it, and looks up; at its head, down by 35 degrees or more.
@@ -472,19 +626,28 @@ bool BotNavigation::takesLadder() const
     return m_climb.ladder >= 0 && !m_climb.on && since < 0.3 && since >= 0.0;
 }
 
-bool BotNavigation::nearsLadder() const
+bool BotNavigation::nearsCrossing() const
 {
     const std::size_t next = walkedUntil();
-    if (!m_byMesh || next >= m_mesh.points.size() || next > m_currentPoint + 1 || m_mesh.points[next].by < 0)
+    if (!m_byMesh || !NavmeshSystem::instance().isReady() || next >= m_mesh.points.size() || next > m_currentPoint + 1)
         return false;
-    const NavmeshLadder& ladder = NavmeshSystem::instance().scene().level.ladders[m_mesh.points[next].by];
     const Vec3 at = brain::standsAt(informationManager->getInformation(m_bot->getCurrentEquipment()));
-    const Vec3& end = m_mesh.points[next].at.y > at.y ? ladder.foot : ladder.top;
+    Vec3 end = next ? m_mesh.points[next - 1].at : at;
+    if (m_mesh.points[next].by >= 0)
+    {
+        const NavmeshLadder& ladder = NavmeshSystem::instance().scene().level.ladders[m_mesh.points[next].by];
+        end = m_mesh.points[next].at.y > at.y ? ladder.foot : ladder.top;
+    }
     return aside(at, end) < 2.5f && std::fabs(at.y - end.y) < 2.5f;
 }
 
-bool BotNavigation::looksAlongLadder(Vec3& direction)
+bool BotNavigation::looksAlongWay(Vec3& direction)
 {
+    if (takesLeap())
+    {
+        direction = m_leap.along;
+        return true;
+    }
     if (!takesLadder())
         return false;
     m_climb.looked = gameTime();

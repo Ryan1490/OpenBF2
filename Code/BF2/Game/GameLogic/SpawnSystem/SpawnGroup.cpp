@@ -2,6 +2,7 @@
 
 #include "SpawnGroup.h"
 
+#include <algorithm>
 #include <cstdio>     // [TEMP] BF2_SPAWNGROUP_TRACE
 #include <cstdlib>
 
@@ -11,6 +12,7 @@
 #include "../../IGame.h"                            // game->queryInterface(IID_IGameServer)
 #include "../../Objects/ISpawnPoint.h"
 #include "../../Objects/IObject.h"
+#include "../../Objects/SpawnPoint.h"               // aiLeavesPointAlone
 #include "../../../IO/BitStream.h"                  // the wire - getNetUpdate
 #include "../../../IO/Network/NetworkStats.h"       // the TU's RegistredNetworkStats (0x8AAC75C)
 #include "../../../Math/Mat4.h"
@@ -137,6 +139,28 @@ void SpawnGroup::setOnlyForHuman(bool only) { m_onlyForHuman = only; }
 bool SpawnGroup::getOnlyForHuman() const    { return m_onlyForHuman; }
 std::vector<ISpawnPoint*>& SpawnGroup::getSpawnPoints() { return m_spawnPoints; }
 
+namespace {
+
+// [CHOSEN, not recovered] docs/navmesh.md, "Spawn points in a trap".
+bool isLeftToHumans(ISpawnPoint* point)
+{
+    const world::IObject* const object = static_cast<const world::IObject*>(point->queryInterface(world::IID_IObject));
+    return object && aiLeavesPointAlone(object->getAbsolutePosition());
+}
+
+} // namespace
+
+bool aiLeavesGroupAlone(ISpawnGroup& group)
+{
+    const std::vector<ISpawnPoint*>& points = group.getSpawnPoints();
+    if (std::find_if(points.begin(), points.end(), isLeftToHumans) == points.end())
+        return false;
+    for (std::vector<ISpawnPoint*>::const_iterator it = points.begin(); it != points.end(); ++it)
+        if (!isLeftToHumans(*it) && (*it)->getActive(true, group.getTeam()))
+            return false;
+    return true;
+}
+
 // getSpawnPoint(isAI) - 0x81116C0, 218 B: gather every point whose getActive(isAI, m_team) == 1
 // into a local vector and return one at rand() % n; null when none. (The team is passed - the
 // decompiler dropped it; the local it spills at [ebp-50h] is m_team.)
@@ -148,6 +172,12 @@ ISpawnPoint* SpawnGroup::getSpawnPoint(bool isAI) const
     {
         if ((*it)->getActive(isAI, m_team))
             candidates.push_back(*it);
+    }
+    if (isAI)       // [CHOSEN, not recovered] docs/navmesh.md: one of the others, if there is one
+    {
+        const std::vector<ISpawnPoint*>::iterator others = std::stable_partition(candidates.begin(), candidates.end(), isLeftToHumans);
+        if (others != candidates.end())
+            candidates.erase(candidates.begin(), others);
     }
     ISpawnPoint* picked = 0;
     if (!candidates.empty())

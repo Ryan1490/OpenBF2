@@ -418,7 +418,7 @@ bool BFGame::isEligibleSpawnpoint(int team, int groupId) const
         return false;
     if (group->getOnlyForHuman())
         return false;
-    return active;
+    return active && !aiLeavesGroupAlone(*group);   // [CHOSEN, not recovered] docs/navmesh.md
 }
 
 // bf2 0x83FF530. Group 0 or an unknown group is false; otherwise the group's AI spawn point

@@ -20,6 +20,7 @@
 #include "../AIUtils/checkPointer.h"
 #include "../Main/AIDllFrontier.h"
 #include "../Main/IAIPathfinding.h"
+#include "../Navmesh/NavmeshPilot.h"
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/IPIPhysical.h"
@@ -133,7 +134,9 @@ void BotNavigation::resetAll()
 
     clearProgress();
     m_climb = Climb();                      // [CHOSEN, not recovered] docs/navmesh.md
+    dropLeap();
     m_trap = Trap();
+    m_roadRefused = -1000.0;
 }
 
 // ELF 0x190A70. Releases both search slots, empties the paths and points, and re-reads the
@@ -271,7 +274,8 @@ void BotNavigation::updateOccationally()
     {
         if (m_int56 == 2 && !checkProgress())
             m_flag192 = true;
-        updateSpaceLeftAndRight();
+        if (m_updateSpaceLeftAndRight)
+            updateSpaceLeftAndRight();
         return;
     }
     updateNavPoints();
@@ -325,7 +329,7 @@ bool BotNavigation::update(bool& a, bool* b)
 bool BotNavigation::initPathfinding(const Vec3& to, float arriveDistance, float b)
 {
     if (meshServes())                      // [CHOSEN, not recovered] docs/navmesh.md
-        return askMesh(to);
+        return askMesh(to, arriveDistance);
     Information* const info = informationManager->getInformation(m_bot->getCurrentEquipment());
     if (info)
     {
@@ -347,7 +351,7 @@ bool BotNavigation::initPathfinding(unsigned int island, unsigned int goalPolygo
                                     float arriveDistance, float b)
 {
     if (meshServes())                      // [CHOSEN, not recovered] docs/navmesh.md
-        return askMesh(to);
+        return askMesh(to, arriveDistance);
     Information* const info = informationManager->getInformation(m_bot->getCurrentEquipment());
     if (!info)
     {
@@ -449,6 +453,11 @@ void BotNavigation::updateLastPoint(Information* info)
     if (m_byMesh)                          // [CHOSEN, not recovered] docs/navmesh.md
     {
         const Vec3 at = brain::standsAt(info);
+        if (m_body != BodySoldier)
+        {
+            follows(at);
+            return;
+        }
         if (m_mesh.asked || m_navigationPoints.empty() || m_mesh.points.back().crossing != CrossWalk)
             return;
         m_mesh.to = m_mesh.points.back().at = m_navigationPoints.back().m_position = at;
@@ -484,7 +493,7 @@ bool BotNavigation::updatePath(Vec2& point, bool& arrived, bool& direct, float d
     if (m_flag192)
         return false;
     if (m_byMesh)                          // [CHOSEN, not recovered] docs/navmesh.md
-        return followMesh(point, arrived, direct);
+        return m_body == BodySoldier ? followMesh(point, arrived, direct) : followRoad(point, arrived, direct);
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     m_double244 = now;
     if (!m_flag193)

@@ -199,9 +199,11 @@ int CarControl::controlTowardsDirection(Information* info, IPIControlInfo* contr
 // `forwardSpeed`: the speed is clamped to +-maxThrottle (a function static, 0.7), negated, and
 // within 0.05 of zero the throttle is released; otherwise it is the sign times at least 0.4.
 // Look releases inputs 4 and 5; trigger releases 8, 31, 14..30, 38, 37, 10 and 32. Returns 1.
-int CarControl::resetControls(Bot*, io::PlayerInput* input, bool move, bool look, bool trigger, float forwardSpeed)
+int CarControl::resetControls(Bot* bot, io::PlayerInput* input, bool move, bool look, bool trigger, float forwardSpeed)
 {
     static float maxThrottle = 0.7f;
+    if (move && bot && bot->getBotNavigation()->brakes(forwardSpeed))      // [CHOSEN, not recovered] docs/navmesh.md
+        move = false;
     if (move)
     {
         input->setInput(static_cast<io::PlayerInputMap>(0), 0.0f);

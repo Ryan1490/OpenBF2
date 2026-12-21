@@ -119,6 +119,10 @@ int BAPAMoveToObjectFinding::update(Vec2& point, bool& reached, bool& done, floa
         m_pathValid2 = false;
         return 0;
     }
+    if (bot->getBotNavigation()->keepsCourse(point)) {      // [CHOSEN, not recovered] docs/navmesh.md: off a roof, until he is down
+        reached = done = false;
+        return 1;
+    }
     if (bot->getShouldWaitForRepairs() || (self->getPhysical()->isInAir() && !self->getPhysical()->isInWater())) {
         reached = false;
         done = true;
@@ -234,7 +238,7 @@ int BAPAMoveToObjectFinding::update(Vec2& point, bool& reached, bool& done, floa
     if (got) {
         point = m_currentPoint;
         reached = m_pathDone;
-        if (!self->isOfType(ITAir)
+        if (!self->isOfType(ITAir) && !bot->getBotNavigation()->isCommitted()      // [CHOSEN, not recovered] docs/navmesh.md
             && SquadManager::m_instance->isInArtilleryDangerZone(target3, bot->getSide(), sinceStart, artillerySide)
             && !SquadManager::m_instance->isInArtilleryDangerZone(self->getPosition(), bot->getSide(), sinceStart,
                                                                   artillerySide)) {

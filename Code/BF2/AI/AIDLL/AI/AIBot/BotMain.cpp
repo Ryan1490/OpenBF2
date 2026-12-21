@@ -1275,6 +1275,7 @@ void BotMain::runBehaviour(BotBehaviour* chosen, int lastBehaviour)
 // [CHOSEN, not recovered] docs/bot-brain.md
 void BotMain::brainThinks()
 {
+    getBotNavigation()->watchLeap();        // docs/navmesh.md
     const bool ours = brain::controls(this);
     getBotNavigation()->setSearchSpan(ours ? static_cast<int>(brain::tuning().Pace_span) : 2);
     if (m_deactivated || m_checkVehicle || m_vehicleChanged || !ours || brain::isLent(this))
