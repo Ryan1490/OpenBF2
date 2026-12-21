@@ -71,9 +71,8 @@ const int          kInset           = 3;        // texels around a map that stay
 const float        kCellSize        = 64.0f;    // metres; the level's triangles are grouped by cell
 const float        kSkyMargin       = 1000.0f;  // metres over the highest point in which what flies still casts one
 const float        kGroundSlack     = 100.0f;   // metres around the heights found, which are read at some points only
-const float        kLongestRange    = 1000.0f;  // metres farRange can reach
-const float        kShortestAuto    = 300.0f;   // metres farRange has at least when the level's view decides
-const float        kShareOfView     = 0.5f;     // of the distance at which the fog closes: beyond, it hides shadows
+const float        kLongestRange    = 1000.0f;  // metres the shadows can reach
+const float        kUsualView       = 600.0f;   // metres to where the fog of a level closes: farRange is meant for that
 const size_t       kMostCopied      = 48u << 20;    // bytes of objects copied to where they stand, which draws fastest
 const size_t       kMostBytes       = 256u << 20;   // on the card and as much in memory; beyond, a level does with less
 #if defined(_WIN32)
@@ -213,7 +212,7 @@ struct MapState
 struct State
 {
     State() : checked(false), shadersRead(false), deviceAble(false), activeNow(false), levelNow(false), frame(0), size(0), mostSize(8192),
-              farRange(kShortestAuto), colour(0), effect(0), declaration(0), instanceDeclaration(0), instanceBuffer(0),
+              farRange(300.0f), colour(0), effect(0), declaration(0), instanceDeclaration(0), instanceBuffer(0),
               instanceRoom(0), instanceNext(0), serial(0)
     {
         light = Mat4::getIdentity();
@@ -1324,17 +1323,17 @@ void updateWatched()
         }
 }
 
-// How far shadows reach: as asked for, or by how far the level is seen.
+// How far shadows reach: as asked for, and further where the level is seen further, in steps of a quarter.
 float rangeOf(const Settings& wanted, float nearRange)
 {
-    float range = wanted.farRange;
-    if (!(range > 0.0f))
+    float grown = 1.0f;
+    if (wanted.growsWithView)
     {
         const Vec4 none = { 0.0f, 0.0f, 0.0f, 0.0f };
         const float seen = ::dice::hfe::settings->Vec4Get(std::string("GSFogStartEndAndBase"), none).y;
-        range = clamped(50.0f * std::floor(kShareOfView * seen / 50.0f + 0.5f), kShortestAuto, kLongestRange);
+        grown = clamped(0.25f * std::floor(4.0f * seen / kUsualView + 0.5f), 1.0f, 10.0f);
     }
-    return clamped(range, 1.5f * nearRange, kLongestRange);
+    return clamped(wanted.farRange * grown, 1.5f * nearRange, kLongestRange);
 }
 
 // Puts the instances that lie between `low` and `high` across the light into the instance buffer, model after model,
@@ -1431,7 +1430,7 @@ void drawRun(unsigned int first, unsigned int count, int model, unsigned int fir
 
 Settings& settings()
 {
-    static Settings value = { true, 4096, 80.0f, 0.0f, 100.0f, 3, 8.0f, false };
+    static Settings value = { true, 4096, 80.0f, 300.0f, 100.0f, 3, 8.0f, false, true };
     return value;
 }
 

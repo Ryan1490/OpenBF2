@@ -29,11 +29,12 @@ struct Settings
     bool  enabled;              // 1: of the whole level; 0: of moving objects alone, as the shipped pass draws them
     int   size;                 // side of each map, in texels
     float nearRange;            // metres in front of the camera
-    float farRange;             // 0: half the distance at which the fog of the level closes, at least 300
+    float farRange;             // of a level seen to 600 metres
     float soldierRange;         // how far soldiers cast one; other objects reach farRange
     int   farInterval;          // the far map is drawn every n-th frame
     float lightmapGate;         // where a whole area of a lightmap is darker than 1 / gate, it stays dark; 0 ignores lightmaps
     bool  groundCasts;          // the hills cast too, read when a level starts; the lightmaps hold their shadows
+    bool  growsWithView;        // farRange grows with the distance at which the fog of the level closes
 };
 Settings& settings();
 
