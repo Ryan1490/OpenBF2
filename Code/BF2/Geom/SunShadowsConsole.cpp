@@ -26,6 +26,7 @@ void setSoldierRange(float value)  { sunshadows::settings().soldierRange = value
 void setFarInterval(int value)     { sunshadows::settings().farInterval = value; }
 void setLightmapGate(float value)  { sunshadows::settings().lightmapGate = value; }
 void setGroundCasts(bool value)    { sunshadows::settings().groundCasts = value; }
+void setGrowsWithView(bool value)  { sunshadows::settings().growsWithView = value; }
 void ignoreSupported(bool)         {}
 
 } // anonymous namespace
@@ -41,7 +42,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.size", int, true, sunshadows::settings
 // Metres ahead of the camera the near map reaches, 20 to 200.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.nearRange", float, true, sunshadows::settings().nearRange, setNearRange,
                               kSunShadowsConsoleTag)
-// Metres ahead of the camera the far map reaches, up to 1000.
+// Metres ahead of the camera the far map reaches in a level seen to 600 metres, up to 1000.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.farRange", float, true, sunshadows::settings().farRange, setFarRange,
                               kSunShadowsConsoleTag)
 // Metres up to which soldiers cast one; at most 40 on somebody else's server.
@@ -56,6 +57,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.lightmapGate", float, true, sunshadows
 // 1: the hills cast into the maps too, from the next level on.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.groundCasts", bool, true, sunshadows::settings().groundCasts,
                               setGroundCasts, kSunShadowsConsoleTag)
+// 1: farRange grows in a level that is seen further than 600 metres.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.growsWithView", bool, true, sunshadows::settings().growsWithView,
+                              setGrowsWithView, kSunShadowsConsoleTag)
 
 // Whether the shaders in use read the maps and the card can draw them; without that nothing here has an effect.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.supported", bool, true, sunshadows::supported(), ignoreSupported,

@@ -5602,7 +5602,7 @@ bool renderSunShadowMaps(void* manager)
     std::vector<Mover> movers;
     const sunshadows::Settings& wanted = sunshadows::settings();
     const bool level = sunshadows::holdLevel();
-    const float range = level ? wanted.farRange : d.shadowDistance;
+    const float range = level ? sunshadows::farRange() : d.shadowDistance;
     const Vec3 eye = { camera.m[12], camera.m[13], camera.m[14] };
     std::vector<world::IObject*> objects;
     LocalBoundingBox bounds;
