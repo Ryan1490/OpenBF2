@@ -7868,6 +7868,32 @@ int LightManager::getShadowOverrideQuality() const
     return lm(this).shadowOverrideQuality;
 }
 
+namespace {
+struct RememberedShadowSettings { bool held; float distance; int size; };
+RememberedShadowSettings g_rememberedShadowSettings = { false, 0.0f, 0 };
+}
+
+// [CHOSEN, not recovered] See XpLightManager.h. In a hosted game the server and the client both announce the
+// level; the first one counts.
+void lightManagerRememberShadowSettings()
+{
+    if (!g_LightManager || g_rememberedShadowSettings.held)
+        return;
+    g_rememberedShadowSettings.held = true;
+    g_rememberedShadowSettings.distance = g_LightManager->getShadowDistance();
+    g_rememberedShadowSettings.size = g_LightManager->getShadowMapSize();
+}
+
+void lightManagerRestoreShadowSettings()
+{
+    if (!g_LightManager || !g_rememberedShadowSettings.held)
+        return;
+    g_rememberedShadowSettings.held = false;
+    g_LightManager->setShadowDistance(g_rememberedShadowSettings.distance);
+    if (g_LightManager->getShadowMapSize() != g_rememberedShadowSettings.size)
+        g_LightManager->setShadowMapSize(g_rememberedShadowSettings.size);
+}
+
 // PE 0x1015C110.
 void LightManager::setShadowDistance(float distance)
 {

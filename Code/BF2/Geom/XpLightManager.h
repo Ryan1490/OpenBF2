@@ -371,6 +371,11 @@ std::vector<LightShadowRecord>& lightManagerShadowRecords(LightManager* manager)
 std::vector<LightShadowRecord>& lightManagerPointShadowRecords(LightManager* manager);
 // A frustum's near plane pulled back over the box (minimum, maximum); the terrain culler's shadow gather.
 void fitShadowFrustumNearPlaneToBounds(Frustum& frustum, const Vec3& boxMin, const Vec3& boxMax);
+// [CHOSEN, not recovered] Retail fix "A level's shadow settings end with the level" (docs/retail-fixes.md).
+// Remembers the reach and the size of the shadow map before a level's scripts run, and puts them back when it
+// is unloaded.
+void lightManagerRememberShadowSettings();
+void lightManagerRestoreShadowSettings();
 // +0x278 - the light-space frustum the directional pass fits over the camera frustum.
 const Frustum& lightManagerShadowFrustum(const LightManager* manager);
 // +0x16C - the distance the directional pass pulls a frustum back toward the light (200).
