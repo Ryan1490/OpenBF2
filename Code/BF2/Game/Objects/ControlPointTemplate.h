@@ -10,6 +10,7 @@
 
 #include "Base/BundleTemplate.h"
 #include "IControlPointTemplate.h"
+#include "Game/CaptureZone.h"
 #include "../../Math/Vec3.h"
 
 namespace dice {
@@ -138,6 +139,19 @@ public:
     void setMinimapNameOffsetValue(const Vec2& value);
 #endif
 
+    // [CHOSEN, not recovered] docs/capture-zones.md
+    const CaptureZones& getCaptureZones() const { return m_zones; }
+    void  setRadiusVehicle(float metres) { m_zones.radiusVehicle = CaptureZones::metres(metres, -1.0f); }
+    float getRadiusVehicle() const { return m_zones.radiusVehicle; }
+    void  setRadiusBot(float metres) { m_zones.radiusBot = CaptureZones::metres(metres, -1.0f); }
+    float getRadiusBot() const { return m_zones.radiusBot; }
+    void  setCaptureBox(const Vec3& size) { m_zones.box = CaptureZones::metres(size, 0.0f); }
+    Vec3  getCaptureBox() const { return m_zones.box; }
+    void  setCaptureBoxVehicle(const Vec3& size) { m_zones.boxVehicle = CaptureZones::metres(size, 0.0f); }
+    Vec3  getCaptureBoxVehicle() const { return m_zones.boxVehicle; }
+    void  setCaptureOffsetVehicle(const Vec3& offset) { m_zones.offsetVehicle = CaptureZones::metres(offset, -1000.0f); m_zones.moves = true; }
+    Vec3  getCaptureOffsetVehicle() const { return m_zones.offsetVehicle; }
+
 protected:
     // [CHOSEN] access mechanism: ControlPoint reads this template's fields RAW in the ELF
     // (startTeam +0x188 and unableToChangeTeam +0x1A0 in its ctor, the flag-template array +0x1F0,
@@ -201,6 +215,7 @@ protected:
     /* 0x215 */ bool  hasGreyCapturingState;         // ctor false
     /* 0x216 */ char  _pad216[2];
     /* 0x218 */ Vec2  minimapNameOffset;             // ctor (0, 0)
+    CaptureZones m_zones;                            // [CHOSEN, not recovered] docs/capture-zones.md
 };
 
 

@@ -315,6 +315,18 @@ bool BFGame::getControlPointInfo(unsigned int index, Vec3& position, float& radi
 
     active = !controlPointTemplate->getUnableToChangeTeam();
 
+    // [CHOSEN, not recovered] docs/capture-zones.md: a level may give bots a zone of their own, or a box, or none.
+    const world::CaptureZones& zones = controlPointTemplate->getCaptureZones();
+    if (zones.areOwn())
+    {
+        const Vec3 offset = const_cast<world::ControlPointTemplate*>(controlPointTemplate)->getRadiusOffset();
+        position.x += offset.x;
+        position.y += offset.y;
+        position.z += offset.z;
+        radius = world::captureRadiusForBots(zones, radius);
+        active = active && radius > 0.0f;
+    }
+
     return true;
 }
 

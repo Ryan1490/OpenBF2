@@ -11,6 +11,7 @@
 #include "../AIBotActionPlan/BAPCondition.h"
 #include "../AIBotActionPlan/BAPFlowCWhile.h"
 #include "../AIBotBehaviour/DepartureRules.h"
+#include "../Brain/CrewBrain.h"
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/Information.h"
@@ -109,6 +110,10 @@ inline bool waitsForPassengers(Bot* bot)
     Information* const vehicle = informationManager->getInformation(bot->getCurrentEquipment());
     if (!vehicle || !vehicle->isPrimary() || vehicle->isOfType(ITSoldier) || !vehicle->getMobile())
         return false;
+    Vec3 to;
+    float near = 0.0f;
+    if (brain::wheelsTo(bot, to, near))
+        return false;                       // docs/bot-brain.md: his ride knows whom he waits for
     const int side = bot->getSide();
     Surroundings seen;
     seen.moving = bot->isAirBorn() || vehicle->getMobile()->getSpeedMagnitude() > 3.0f;

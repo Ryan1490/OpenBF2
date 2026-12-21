@@ -2629,6 +2629,58 @@ bool PCOPredicator::predicate(world::IObject* object)
 unsigned int PCOPredicator::getFlags() const          { return 0; }
 bool PCOPredicator::performCulling(world::IObject*)   { return true; }
 
+// ---- [CHOSEN, not recovered] docs/capture-zones.md: a control point whose level gives vehicles or bots a zone of their own, or
+// boxes.
+
+const world::ControlPointTemplate* zonedTemplateOf(world::IObject* source, bool onlyPlayers)
+{
+    const world::IObjectTemplate* const its = source->getTemplate();
+    if (!onlyPlayers || !its || its->getClassID() != world::CID_ControlPointTemplate)
+        return 0;
+    const world::ControlPointTemplate* const point = static_cast<const world::ControlPointTemplate*>(its);
+    return point->getCaptureZones().areOwn() ? point : 0;
+}
+
+world::CaptureKind captureKindOf(world::IObject* object)
+{
+    if (object->getTemplate()->getClassID() != world::CID_SoldierTemplate)
+        return world::CaptureVehicle;
+    world::IPlayerControlObject* const body = static_cast<world::IPlayerControlObject*>(object->queryInterface(world::IID_IPlayerControlObject));
+    world::IPlayer* const player = body ? body->getOccupingPlayer() : 0;
+    return player && player->getIsAIPlayer() ? world::CaptureBot : world::CaptureSoldier;
+}
+
+world::CaptureZone captureZoneAt(const world::ControlPointTemplate& point, const Mat4& flag, world::CaptureKind kind, float radius, bool half)
+{
+    const Vec3 foot = {flag.m[12], flag.m[13], flag.m[14]};
+    return world::captureZoneOf(point.getCaptureZones(), kind, foot, radius, const_cast<world::ControlPointTemplate&>(point).getRadiusOffset(), half);
+}
+
+bool holds(const world::CaptureZone& zone, const Mat4& flag, const Vec3& at)
+{
+    const Vec3 across = {flag.m[0], flag.m[1], flag.m[2]}, up = {flag.m[4], flag.m[5], flag.m[6]}, along = {flag.m[8], flag.m[9], flag.m[10]};
+    return world::isInCaptureZone(zone, at, across, up, along);
+}
+
+// One query for each kind: those without a zone of their own are found as shipped.
+void findInCaptureZones(const world::ControlPointTemplate& point, const Mat4& flag, float radius, bool half,
+                        world::ObjectPredicator& players, std::vector<world::IObject*>& out)
+{
+    std::vector<world::IObject*> found;
+    out.clear();
+    for (int i = 0; i < world::kCaptureKinds; ++i)
+    {
+        const world::CaptureKind kind = static_cast<world::CaptureKind>(i);
+        const world::CaptureZone zone = captureZoneAt(point, flag, kind, radius, half);
+        found.clear();
+        if (zone.radius > 0.0f)
+            world::objectManager->getObjectsFromGrid(zone.centre, zone.radius, found, &players);
+        for (std::size_t j = 0; j < found.size(); ++j)
+            if (captureKindOf(found[j]) == kind && holds(zone, flag, found[j]->getAbsolutePosition()))
+                out.push_back(found[j]);
+    }
+}
+
 void PythonHost::updateTriggers()
 {
     std::list<RadiusTrigger>& triggers = m_data->m_triggers;
@@ -2683,6 +2735,8 @@ void PythonHost::updateTriggers()
         Mat4 xform  = source->getAbsoluteTransformation();   // vcall +0x84, all 16 floats copied
 
         bool soldiersOnly = false;
+        const world::ControlPointTemplate* zoned = 0;        // [CHOSEN, not recovered] docs/capture-zones.md
+        const Mat4 flag = xform;
 
         const world::IObjectTemplate* objectTemplate = source->getTemplate();
         if (objectTemplate->getClassID() == world::CID_ControlPointTemplate)
@@ -2707,17 +2761,22 @@ void PythonHost::updateTriggers()
                 xform.m[12] += offsetAgain.x;
                 xform.m[13] += offsetAgain.y;
                 xform.m[14] += offsetAgain.z;
+
+                zoned = zonedTemplateOf(source, trigger.m_onlyPCO);
             }
         }
 
         objects.clear();
+        if (zoned)
+            findInCaptureZones(*zoned, flag, trigger.m_radius, trigger.m_cullBehind != 0, pcoPredicator, objects);
+        else
         // Use the collision-radius query so trigger checks include soldiers and vehicles.
         world::objectManager->getObjectsFromGrid(
             centre, trigger.m_radius, objects,
             trigger.m_onlyPCO ? static_cast<world::ObjectPredicator*>(&pcoPredicator)
                               : static_cast<world::ObjectPredicator*>(&templatePredicator));
 
-        if (trigger.m_cullBehind)
+        if (trigger.m_cullBehind && !zoned)
         {
             // A half-space test, not a second radius: anything on the negative side of the source's
             // second transform axis is dropped, which turns the sphere into a hemisphere. The axis is
@@ -2809,6 +2868,23 @@ void PythonHost::updateTriggersFromObject(world::IObject* object)
         world::IObject* const source = trigger.m_source.get();
         if (!source)
             continue;
+
+        // [CHOSEN, not recovered] docs/capture-zones.md: by what the object is now, he has just got off something.
+        if (const world::ControlPointTemplate* const zoned = zonedTemplateOf(source, trigger.m_onlyPCO))
+        {
+            const Mat4 flag = source->getAbsoluteTransformation();
+            const world::CaptureZone zone = captureZoneAt(*zoned, flag, captureKindOf(object), trigger.m_radius, trigger.m_cullBehind != 0);
+            const bool in = world::isInCaptureBall(zone, objectPosition) && holds(zone, flag, objectPosition);
+            const std::set<WeakPtr<world::IObject> >::iterator was = trigger.m_inside.find(object->getWeakPtr());
+            if (in == (was != trigger.m_inside.end()))
+                continue;
+            if (in)
+                trigger.m_inside.insert(object->getWeakPtr());
+            else
+                trigger.m_inside.erase(was);
+            fireTriggerEvent(trigger, static_cast<TriggerMode>(in ? 0 : 1), object);
+            continue;
+        }
 
         const Vec3& sourcePosition = source->getAbsolutePosition();
         const float dx = objectPosition.x - sourcePosition.x;

@@ -1527,7 +1527,7 @@ int spawnsAt(BotMain* bot)
     SpawnFacts why;
     for (std::list<int>::const_iterator it = groups.begin(); it != groups.end(); ++it)
     {
-        if (*it <= 0 || !game->isEligibleSpawnpoint(side, *it))
+        if (*it <= 0 || !game->isEligibleSpawnpoint(side, *it) || (*it > 191 && game->isVehicleSpawnGroup(*it)))
             continue;
         const Vec3 at = game->getSpawnPointPosition(*it);
         SpawnFacts facts;
