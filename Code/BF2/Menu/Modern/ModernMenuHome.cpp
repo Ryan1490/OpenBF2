@@ -119,6 +119,7 @@ void Home::bind()
     model.Bind("online", &m_online);
     model.Bind("remembered", &m_remembered);
     model.Bind("creating", &m_creating);
+    model.Bind("again", &m_again);
     model.Bind("deleting", &m_deleting);
     model.Bind("remember", &m_remember);
     model.Bind("draft", &m_draft);
@@ -260,7 +261,34 @@ void Home::opened(Page page)
     m_next = 0.0;
     m_all.clear();                              // the mod may have changed
     if (page == Page::Home)
+    {
         put(m_view, Rml::String("home"), "view");
+        m_againRead = false;
+    }
+}
+
+// Only a map that this mod still has, with bots or players in that size.
+void Home::readLastMatch()
+{
+    m_againRead = true;
+    GameSetup last;
+    Rml::String again;
+    if (m_game.lastMatch(last))
+    {
+        if (m_all.empty())
+            m_all = m_game.maps();
+        for (const MapChoice& map : m_all)
+        {
+            const std::vector<int>& sizes = last.bots ? map.botSizes : map.sizes;
+            if (lower(map.path) != lower(last.map) || map.mode != last.mode
+                || std::find(sizes.begin(), sizes.end(), last.size) == sizes.end())
+                continue;
+            again = map.name + (last.bots ? ", " + std::to_string(last.botCount) + " " + m_text("menu.botsShort") : std::string());
+            m_last = last;
+            break;
+        }
+    }
+    put(m_again, again, "again");
 }
 
 void Home::go(const std::string& view)
@@ -278,6 +306,8 @@ void Home::act(const std::string& what)
 {
     if (what == "options")
         m_options();
+    else if (what == "again" && !m_again.empty())
+        say(m_game.create(m_last));
     else if (what == "original")
         m_game.originalMenu();
     else if (what == "quit")
@@ -385,6 +415,8 @@ void Home::refresh(Page page)
         put(m_view, Rml::String("login"), "view");
     else if (m_view == "login")
         put(m_view, Rml::String("home"), "view");
+    if (m_view == "home" && !m_againRead && !m_running)
+        readLastMatch();
     if (m_view == "login")
         refreshLogin();
     else if (m_view == "play")
@@ -480,6 +512,13 @@ void Home::refreshPlay()
         m_setup.bots = true;
         m_model.DirtyVariable("bots");
         m_model.DirtyVariable("friendly");
+    }
+    GameSetup last;
+    if (m_setup.map.empty() && m_game.lastMatch(last))
+    {
+        m_setup.map = last.map;                 // the page opens on it
+        m_setup.mode = last.mode;
+        m_setup.size = last.size;
     }
     if (shownMap() < 0 && !m_all.empty())
     {

@@ -89,6 +89,7 @@ public:
 
     virtual std::vector<MapChoice> maps() = 0;
     virtual GameSetup setup() = 0;                              // as it was the last time
+    virtual bool lastMatch(GameSetup& setup) = 0;       // what create() was last given; false: nothing yet
     virtual std::string create(const GameSetup& setup) = 0;
 
     virtual void browse(const std::string& source) = 0;         // "inet", "lan", "favourites" or "history"

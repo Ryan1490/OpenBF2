@@ -56,6 +56,7 @@ private:
     void refreshRound();
     void loginNow();
     void startGame();
+    void readLastMatch();
     void joinNow();
     void connectNow();
     int  shownMap() const;                  // its place in m_maps
@@ -81,6 +82,9 @@ private:
     void type(const char* field) { m_typeIn = field; }
     void giveKeyboard();
 
+    bool        m_againRead = false;
+    GameSetup   m_last;
+    Rml::String m_again;                    // its map and bots, for the main menu; empty: none
     std::string m_typeIn;                   // the field that takes the keyboard once the page shows it
     Rml::String m_view = "home", m_player, m_title, m_version, m_message;
     bool        m_running = false;

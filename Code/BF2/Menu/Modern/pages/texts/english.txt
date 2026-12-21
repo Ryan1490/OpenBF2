@@ -387,3 +387,76 @@ mode.gpm_insurgency | Insurgency
 mode.gpm_skirmish | Skirmish
 mode.gpm_cnc | Command and control
 mode.gpm_vehicles | Vehicles
+
+tab.game | Game
+tab.menu | Interface
+group.feet | ON FOOT
+group.play | PLAYING
+group.sight | CROSSHAIR
+group.map | MAP AND HUD
+group.style | LOOK OF THE PAGES
+ui.exchange | Exchange the two keys
+mouse.raw | Raw mouse | Reads the mouse directly: no acceleration by Windows, nothing lost with a fast mouse.
+mouse.raw=0 | No
+mouse.raw=1 | Yes
+feet.holdToAim | Aiming | Hold: aiming lasts as long as the key is down. Scopes with several magnifications keep one press for each.
+feet.holdToAim=0 | Toggle
+feet.holdToAim=1 | Hold
+feet.aimSpeed | Mouse speed while aiming | On top of the weapon's own. 100 %: as in the original game.
+feet.aimSpeed.unit | %%
+feet.parachuteOnJump | Parachute with the jump key | In a fall the jump key opens the parachute. A mere jump does not, and its usual key still works.
+feet.parachuteOnJump=0 | No
+feet.parachuteOnJump=1 | Yes
+feet.crouchToggle | Crouching | Toggle: one press to crouch, another to stand up.
+feet.crouchToggle=0 | Hold
+feet.crouchToggle=1 | Toggle
+feet.sprintToggle | Sprinting | Toggle: one press lasts until you stop, fire or aim.
+feet.sprintToggle=0 | Hold
+feet.sprintToggle=1 | Toggle
+style.accent | Colour | Of the buttons and of what is chosen, on every page.
+style.accent=blue | Blue
+style.accent=green | Green
+style.accent=orange | Orange
+style.accent=red | Red
+style.accent=violet | Violet
+style.accent=white | White
+style.panel | Panels | How much of the game shows through.
+style.panel=normal | Normal
+style.panel=clear | Clear
+style.panel=solid | Solid
+style.blur | Blur of the game behind | Behind the panels and the options page, in a match.
+style.blur=normal | Strong
+style.blur=light | Light
+style.blur=none | None
+style.text | Size of the text | The buttons grow with it.
+style.text=normal | Normal
+style.text=small | Small
+style.text=large | Large
+style.text=larger | Larger
+style.still | No animations | Nothing slides or fades.
+style.still=0 | No
+style.still=1 | Yes
+game.autoReload | Automatic reload | Reloads as soon as the magazine is empty.
+game.reverseWheel | Reversed wheel | Direction of the wheel in the list of weapons.
+game.tutorial | Help messages | The spoken and written advice for a beginner.
+game.outOfVoting | Ignore votes | The votes of a server are no longer shown.
+game.intro | Films at the start
+game.mapRotates | The minimap turns | Yes: the top is always in front of you. No: it is always north.
+game.crosshairColour | Colour of the crosshair
+game.crosshairColour=white | White
+game.crosshairColour=green | Green
+game.crosshairColour=yellow | Yellow
+game.crosshairColour=orange | Orange
+game.crosshairColour=red | Red
+game.crosshairColour=cyan | Cyan
+game.crosshairColour=pink | Pink
+game.crosshairAlpha | Opacity of the crosshair
+game.crosshairAlpha.unit | %%
+game.minimapAlpha | Opacity of the minimap
+game.minimapAlpha.unit | %%
+game.iconAlpha | Opacity of the icons on the map
+game.iconAlpha.unit | %%
+game.hudAlpha | Opacity of the HUD's backgrounds
+game.hudAlpha.unit | %%
+menu.again | Play again
+menu.botsShort | bots

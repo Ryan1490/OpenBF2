@@ -52,12 +52,27 @@ const Setting kSettings[] =
     { "video.shadows",        "original", VideoRecord,     "shadows",                          "0 3",                               "3 3 3 3 3",                          NextLevel,  1, 1, 0, false },
     { "video.effects",        "original", VideoRecord,     "effects",                          "1 2 3",                             "3 1 2 3 3",                          NextLevel,  1, 2, 0, false },
 
+    { "mouse.raw",            "mouse",    ConsoleProperty, "openbf2.controls.rawMouse",        "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "feet.holdToAim",       "feet",     ConsoleProperty, "openbf2.controls.holdToAim",       "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "feet.aimSpeed",        "feet",     ConsoleProperty, "openbf2.controls.aimSpeed",        "0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1 1.1 1.25 1.5 2","-",                                  AtOnce,     0, 0, 0, false },
+    { "feet.parachuteOnJump", "feet",     ConsoleProperty, "openbf2.controls.parachuteOnJump", "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "feet.crouchToggle",    "feet",     ConsoleProperty, "openbf2.controls.crouchToggle",    "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "feet.sprintToggle",    "feet",     ConsoleProperty, "openbf2.controls.sprintToggle",    "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+
     { "pointer.perFrame",     "pointer",  ConsoleProperty, "openbf2.hud.pointer.perFrame",     "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "pointer.speed",        "pointer",  ConsoleProperty, "openbf2.hud.pointer.speed",        "0.5 0.75 1 1.25 1.5 2 3",           "-",                                  AtOnce,     0, 0, 0, false },
 
     { "page.key",             "page",     OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "page.language",        "page",     OwnValue,        "",                                 "game english french",               "-",                                  AtOnce,     0, 0, 0, false },
     { "page.menu",            "page",     OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
+
+    // Of OpenBF2's own pages (Menu/Modern). The first value is the default.
+    { "style.accent",         "style",    OwnValue,        "",                                 "blue green orange red violet white","-",                                  AtOnce,     0, 0, 0, false },
+    { "style.panel",          "style",    OwnValue,        "",                                 "normal clear solid",                "-",                                  AtOnce,     0, 0, 0, false },
+    { "style.blur",           "style",    OwnValue,        "",                                 "normal light none",                 "-",                                  AtOnce,     0, 0, 0, false },
+    { "style.text",           "style",    OwnValue,        "",                                 "normal small large larger",         "-",                                  AtOnce,     0, 0, 0, false },
+    { "style.still",          "style",    OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "last.match",           "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
 };
 const int kSettingCount = sizeof(kSettings) / sizeof(kSettings[0]);
 
@@ -163,6 +178,14 @@ bool sameValue(const std::string& a, const std::string& b)
     if (asNumber(a, left) && asNumber(b, right))
         return std::fabs(left - right) <= 1.0e-4 * std::max(1.0, std::max(std::fabs(left), std::fabs(right)));
     return sameWord(a, b);
+}
+
+bool ofPicture(const Setting& setting)
+{
+    for (const char* group : { "mouse", "feet", "pointer", "page", "style", "hidden" })
+        if (std::strcmp(setting.group, group) == 0)
+            return false;
+    return true;
 }
 
 bool validValue(const Setting& setting, const std::string& value)

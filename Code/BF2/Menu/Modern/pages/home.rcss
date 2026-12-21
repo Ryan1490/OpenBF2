@@ -66,6 +66,7 @@ input selection { background-color: #4da3ff80; }
 	nav: vertical;
 	transition: color padding-left background-color 0.13s cubic-out;
 }
+.entry .note { font-size: 18dp; font-weight: normal; color: #a4b0c0; margin-left: 16dp; }
 .entry.small { font-size: 24dp; line-height: 32dp; color: #a4b0c0; }
 .entry:hover, .entry:focus-visible { padding-left: 20dp; color: #ffffff; background-color: #4da3ff38; }
 

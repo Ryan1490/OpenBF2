@@ -211,6 +211,7 @@ public:
     virtual bool  getDisableOnFire();
     virtual float getVelocity() const;
     virtual IObjectTemplate* getProjectileTemplate() const;
+    const IWeaponZoomComp* zoomComponent() const { return m_zoomComp; }     // [CHOSEN, not recovered] InputComfort.cpp
     virtual void  addNetworkableParts();
     virtual void  removeNetworkableParts();
 

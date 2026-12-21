@@ -262,8 +262,10 @@ public:
         m_softness = sharp ? (std::max)(0.0f, m_softness - step) : (std::min)(1.0f, m_softness + step);
         float sheet[4];                             // below the letters it stays as it is
         const bool there = m_ui && shown && m_ui->sheet(sheet);
-        if (frame.soften && (there || m_softness > 0.0f))
-            frame.soften(m_softness, there ? sheet : 0);
+        const std::string blur = graphics::value(graphics::settingNamed("style.blur"));
+        const float most = blur == "none" ? 0.0f : blur == "light" ? 0.5f : 1.0f;
+        if (frame.soften && most > 0.0f && (there || m_softness > 0.0f))
+            frame.soften(m_softness * most, there ? sheet : 0);
     }
 
     void stop()
@@ -357,14 +359,15 @@ public:
         std::vector<modernmenu::SettingRow> rows;
         if (tab == "sound")
             return player::sound();
-        const bool controls = tab == "controls";
-        if (controls)
+        if (tab == "game")
+            return player::play();
+        if (tab == "controls")
             rows = player::controls();
         for (int i = 0; i < graphics::settingCount(); ++i)
         {
             const graphics::Setting& one = graphics::setting(i);
             const std::string group = one.group;
-            if (!graphics::available(i) || controls != (group == "pointer" || group == "page"))
+            if (tabOf(one) != tab || !graphics::available(i))
                 continue;
             modernmenu::SettingRow row;
             row.name = one.name;
@@ -389,16 +392,30 @@ public:
         return rows;
     }
 
+    // The tab that shows a setting. What a soldier's keys do on foot is with the other keys of the soldier.
+    static std::string tabOf(const graphics::Setting& one)
+    {
+        const std::string group = one.group;
+        if (graphics::ofPicture(one))
+            return "graphics";
+        if (group == "mouse" || (group == "feet" && player::map() == "InfantryPlayerInputControlMap"))
+            return "controls";
+        return group == "style" || group == "page" || group == "pointer" ? "menu" : "";
+    }
+
     static bool isSwitch(const std::string& name, const std::vector<std::string>& places)
     {
-        return places.size() == 2 && places[0] == "0" && places[1] == "1" && name != "shadows.level";
+        for (const char* one : { "shadows.level", "feet.holdToAim", "feet.crouchToggle", "feet.sprintToggle" })
+            if (name == one)
+                return false;                   // two ways, each with its name
+        return places.size() == 2 && places[0] == "0" && places[1] == "1";
     }
 
     // Distances and speeds; the others have a name for each of their few values.
     static bool isSlider(const std::string& name)
     {
         for (const char* one : { "shadows.farRange", "shadows.nearRange", "shadows.soldierRange",
-                                 "image.detailDistance", "video.viewDistance", "pointer.speed" })
+                                 "image.detailDistance", "video.viewDistance", "pointer.speed", "feet.aimSpeed" })
             if (name == one)
                 return true;
         return false;
@@ -424,11 +441,24 @@ public:
     void bind(const std::string& name, bool second) override { player::bind(name, second); }
     void clear(const std::string& name, bool second) override { player::clear(name, second); }
     std::string notice(std::string& about) override { return player::notice(about); }
+    bool canExchange() override { return player::canExchange(); }
+    void exchange() override { player::exchange(); }
+
+    modernmenu::Look look() override
+    {
+        const auto chosen = [](const char* name) { return graphics::value(graphics::settingNamed(name)); };
+        modernmenu::Look look;
+        look.accent = chosen("style.accent");
+        const std::string panel = chosen("style.panel"), text = chosen("style.text");
+        look.panel = panel == "clear" ? 0.62f : panel == "solid" ? 1.0f : 0.87f;
+        look.text = text == "small" ? 0.88f : text == "large" ? 1.12f : text == "larger" ? 1.25f : 1.0f;
+        look.still = chosen("style.still") == "1";
+        return look;
+    }
 
     void showGame(int setting = -1)
     {
-        const std::string group = setting < 0 ? std::string() : graphics::setting(setting).group;
-        if (group != "pointer" && group != "page")
+        if (setting < 0 || graphics::ofPicture(graphics::setting(setting)))
             m_sharpUntil = GetTickCount64() + 3000;
     }
 
@@ -472,7 +502,14 @@ public:
             graphics::forgetAll();
         }
         else
+        {
+            std::vector<int> own;
+            for (int i = 0; i < graphics::settingCount(); ++i)
+                if (tabOf(graphics::setting(i)) == tab && std::strcmp(graphics::setting(i).name, "page.key") != 0)
+                    own.push_back(i);           // the way back here stays the same
+            graphics::forget(own);
             player::reset(tab);
+        }
     }
 
     modernmenu::Status status() override

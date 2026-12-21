@@ -387,3 +387,76 @@ mode.gpm_insurgency | Insurrection
 mode.gpm_skirmish | Escarmouche
 mode.gpm_cnc | Commandement
 mode.gpm_vehicles | Véhicules
+
+tab.game | Jeu
+tab.menu | Interface
+group.feet | À PIED
+group.play | PARTIE
+group.sight | RÉTICULE
+group.map | CARTE ET AFFICHAGE
+group.style | STYLE DES PAGES
+ui.exchange | Échanger les deux touches
+mouse.raw | Souris brute | Lit la souris directement, sans l'accélération de Windows ni perte avec une souris rapide.
+mouse.raw=0 | Non
+mouse.raw=1 | Oui
+feet.holdToAim | Viser | Maintenir : la visée dure tant que la touche est enfoncée. Les lunettes à plusieurs grossissements gardent un appui par cran.
+feet.holdToAim=0 | Basculer
+feet.holdToAim=1 | Maintenir
+feet.aimSpeed | Sensibilité en visée | S'ajoute à celle de l'arme. 100 % : comme le jeu d'origine.
+feet.aimSpeed.unit | %%
+feet.parachuteOnJump | Parachute avec la touche Sauter | Pendant une chute, la touche Sauter ouvre le parachute. Un simple saut ne l'ouvre pas, et sa touche habituelle marche toujours.
+feet.parachuteOnJump=0 | Non
+feet.parachuteOnJump=1 | Oui
+feet.crouchToggle | S'accroupir | Basculer : un appui pour s'accroupir, un autre pour se relever.
+feet.crouchToggle=0 | Maintenir
+feet.crouchToggle=1 | Basculer
+feet.sprintToggle | Sprinter | Basculer : un appui suffit, jusqu'à l'arrêt, un tir ou une visée.
+feet.sprintToggle=0 | Maintenir
+feet.sprintToggle=1 | Basculer
+style.accent | Couleur | Celle des boutons et de ce qui est choisi, sur toutes les pages.
+style.accent=blue | Bleu
+style.accent=green | Vert
+style.accent=orange | Orange
+style.accent=red | Rouge
+style.accent=violet | Violet
+style.accent=white | Blanc
+style.panel | Fond des panneaux | Ce que les panneaux laissent voir du jeu derrière eux.
+style.panel=normal | Normal
+style.panel=clear | Transparent
+style.panel=solid | Opaque
+style.blur | Flou du jeu derrière | Derrière les panneaux et la page d'options, en partie.
+style.blur=normal | Fort
+style.blur=light | Léger
+style.blur=none | Aucun
+style.text | Taille du texte | Agrandit aussi les boutons.
+style.text=normal | Normale
+style.text=small | Petite
+style.text=large | Grande
+style.text=larger | Très grande
+style.still | Sans animations | Rien ne glisse ni ne s'estompe.
+style.still=0 | Non
+style.still=1 | Oui
+game.autoReload | Rechargement automatique | Recharge dès que le chargeur est vide.
+game.reverseWheel | Molette inversée | Sens de la molette dans le choix des armes.
+game.tutorial | Messages d'aide | Les conseils parlés et écrits du débutant.
+game.outOfVoting | Ignorer les votes | Les votes des serveurs ne s'affichent plus.
+game.intro | Vidéos au lancement
+game.mapRotates | La minicarte tourne | Oui : le haut de la carte est toujours devant vous. Non : c'est toujours le nord.
+game.crosshairColour | Couleur du réticule
+game.crosshairColour=white | Blanc
+game.crosshairColour=green | Vert
+game.crosshairColour=yellow | Jaune
+game.crosshairColour=orange | Orange
+game.crosshairColour=red | Rouge
+game.crosshairColour=cyan | Cyan
+game.crosshairColour=pink | Rose
+game.crosshairAlpha | Opacité du réticule
+game.crosshairAlpha.unit | %%
+game.minimapAlpha | Opacité de la minicarte
+game.minimapAlpha.unit | %%
+game.iconAlpha | Opacité des icônes de la carte
+game.iconAlpha.unit | %%
+game.hudAlpha | Opacité des fonds du HUD
+game.hudAlpha.unit | %%
+menu.again | Rejouer
+menu.botsShort | bots

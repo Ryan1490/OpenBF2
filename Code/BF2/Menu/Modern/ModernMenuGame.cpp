@@ -313,6 +313,28 @@ public:
         return setup;
     }
 
+    bool lastMatch(modernmenu::GameSetup& setup) override
+    {
+        std::vector<std::string> parts(1);
+        for (const char letter : graphics::value(graphics::settingNamed("last.match")))
+            if (letter == ':')
+                parts.push_back(std::string());
+            else
+                parts.back() += letter;
+        if (parts.size() != 9)
+            return false;
+        setup.map = parts[0];
+        setup.mode = parts[1];
+        setup.size = std::atoi(parts[2].c_str());
+        setup.bots = parts[3] == "1";
+        setup.botCount = (std::min)(255, (std::max)(0, std::atoi(parts[4].c_str())));
+        setup.botSkill = (std::min)(100, (std::max)(0, std::atoi(parts[5].c_str()))) / 100.0f;
+        setup.minutes = (std::max)(0, std::atoi(parts[6].c_str()));
+        setup.tickets = (std::max)(1, std::atoi(parts[7].c_str()));
+        setup.friendlyFire = parts[8] == "1";
+        return true;
+    }
+
     std::string create(const modernmenu::GameSetup& setup) override
     {
         ui::ISwiffHost* const h = host();
@@ -355,7 +377,16 @@ public:
             return "menu.notReady";
         h->setSelectedServer("127.0.0.1", queryPort, port);
         h->setFlagEC4(false);                       // a resize leaves it set, and hosting refuses then
-        return h->hostServer() ? "" : "menu.notStarted";
+        if (!h->hostServer())
+            return "menu.notStarted";
+        char text[160];
+        std::snprintf(text, sizeof(text), "%s:%s:%d:%d:%d:%d:%d:%d:%d", setup.map.c_str(), setup.mode.c_str(), setup.size,
+                      setup.bots ? 1 : 0, setup.botCount, static_cast<int>(setup.botSkill * 100.0f + 0.5f), setup.minutes,
+                      setup.tickets, setup.friendlyFire ? 1 : 0);
+        const int last = graphics::settingNamed("last.match");
+        if (graphics::validValue(graphics::setting(last), text))    // a map with a strange name is not remembered
+            graphics::choose(last, text);
+        return std::string();
     }
 
     // ---- servers ----

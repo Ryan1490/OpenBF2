@@ -62,6 +62,21 @@ public:
             add("sound.voipThreshold", "voip", Kind::Slider, "0.10", 0.1f);
             return rows;
         }
+        if (tab == "game")
+        {
+            add("game.autoReload", "play", Kind::Switch, "1", 0.0f);
+            add("game.reverseWheel", "play", Kind::Switch, "1", 0.0f);
+            add("game.tutorial", "play", Kind::Switch, "0", 0.0f);
+            add("game.outOfVoting", "play", Kind::Switch, "1", 0.0f);
+            add("game.intro", "play", Kind::Switch, "1", 0.0f);
+            add("game.crosshairColour", "sight", Kind::Choice, "green", 0.0f);
+            add("game.crosshairAlpha", "sight", Kind::Slider, "0.80", 0.8f);
+            add("game.mapRotates", "map", Kind::Switch, "1", 0.0f);
+            add("game.minimapAlpha", "map", Kind::Slider, "0.80", 0.8f);
+            add("game.iconAlpha", "map", Kind::Slider, "0.85", 0.85f);
+            add("game.hudAlpha", "map", Kind::Slider, "0.60", 0.6f);
+            return rows;
+        }
         if (tab == "controls")
         {
             add("controls.mouse", "mouse", Kind::Slider, "1.25", 0.25f);
@@ -73,7 +88,9 @@ public:
         {
             const graphics::Setting& one = graphics::setting(i);
             const std::string group = one.group;
-            if ((tab == "controls") != (group == "pointer" || group == "page"))
+            const std::string its = graphics::ofPicture(one) ? "graphics" : group == "mouse" || group == "feet" ? "controls"
+                                  : group == "hidden" ? "" : "menu";
+            if (its != tab)
                 continue;
             modernmenu::SettingRow row;
             row.name = one.name;
@@ -86,8 +103,9 @@ public:
                     row.place = k;
             const std::string name = one.name;
             row.fraction = row.places > 1 ? static_cast<float>(row.place) / (row.places - 1) : 0.0f;
-            row.kind = places.empty() ? Kind::Button : places.size() == 2 && places[1] == "1" && name != "shadows.level" ? Kind::Switch
-                     : name.find("Range") != std::string::npos || name.find("istance") != std::string::npos || name == "pointer.speed"
+            row.kind = places.empty() ? Kind::Button : places.size() == 2 && places[1] == "1" && name != "shadows.level"
+                          && name != "feet.holdToAim" && name != "feet.crouchToggle" && name != "feet.sprintToggle" ? Kind::Switch
+                     : name.find("Range") != std::string::npos || name.find("istance") != std::string::npos || name == "pointer.speed" || name == "feet.aimSpeed"
                      ? Kind::Slider : Kind::Choice;
             row.when = static_cast<modernmenu::When>(one.when);
             row.cpu = one.cpu;
@@ -162,6 +180,18 @@ public:
     }
     void bind(const std::string& name, bool) override { asked = name; }
     void clear(const std::string&, bool) override {}
+    bool canExchange() override { return !asked.empty(); }
+    void exchange() override { asked.clear(); }
+    modernmenu::Look look() override
+    {
+        modernmenu::Look look;
+        look.accent = value(graphics::settingNamed("style.accent"));
+        const std::string panel = value(graphics::settingNamed("style.panel")), text = value(graphics::settingNamed("style.text"));
+        look.panel = panel == "clear" ? 0.62f : panel == "solid" ? 1.0f : 0.87f;
+        look.text = text == "small" ? 0.88f : text == "large" ? 1.12f : text == "larger" ? 1.25f : 1.0f;
+        look.still = value(graphics::settingNamed("style.still")) == "1";
+        return look;
+    }
     std::string notice(std::string& about) override
     {
         about = "action.jump";
@@ -258,6 +288,17 @@ public:
         return rows;
     }
     modernmenu::GameSetup setup() override { return modernmenu::GameSetup(); }
+    bool lastMatch(modernmenu::GameSetup& setup) override
+    {
+        const std::vector<modernmenu::MapChoice> all = maps();
+        if (all.empty() || all[0].botSizes.empty())
+            return false;
+        setup.map = all[0].path;
+        setup.mode = all[0].mode;
+        setup.size = all[0].botSizes.back();
+        setup.botCount = 48;
+        return true;
+    }
     std::string create(const modernmenu::GameSetup& setup) override
     {
         last = "start " + setup.map + " " + setup.mode + " " + std::to_string(setup.size) + " bots " + std::to_string(setup.bots ? setup.botCount : 0);
@@ -501,6 +542,12 @@ int main(int argc, char** argv)
         else if (action.compare(0, 6, "wheel=") == 0) { ui->mouseWheel(static_cast<float>(std::atof(with.c_str()))); for (int i = 0; i < 60; ++i) { draw(1); Sleep(10); } }
         else if (action == "down") ui->key(modernmenu::Key::Down);
         else if (action == "right") ui->key(modernmenu::Key::Right);
+        else if (action.compare(0, 4, "set=") == 0)
+        {
+            const int index = graphics::settingNamed(with.substr(0, with.find(':')));
+            if (index >= 0)
+                game.choices.setValue(index, with.substr(with.find(':') + 1));
+        }
         else if (action == "tab") ui->key(modernmenu::Key::NextTab);
         else if (action == "accept") ui->key(modernmenu::Key::Accept);
         else if (action.compare(0, 5, "drag=") == 0)      // from the last place of the mouse

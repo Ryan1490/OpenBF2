@@ -15,6 +15,7 @@ void end();                                 // it closes: the profile is written
 void frame();                               // while it is shown: looks for the key that is waited for
 
 std::vector<modernmenu::SettingRow> sound();
+std::vector<modernmenu::SettingRow> play();      // General.con
 std::vector<modernmenu::SettingRow> controls();             // of the chosen control map
 void step(const std::string& name, int direction);
 void slide(const std::string& name, float fraction, bool done);
@@ -27,6 +28,8 @@ std::vector<modernmenu::BindingRow> bindings();
 void bind(const std::string& name, bool second);            // the next key, button or stick is taken
 void clear(const std::string& name, bool second);
 bool capturing();                           // the keyboard and the mouse belong to the capture
+bool canExchange();                         // the action that lost its key can have the one its thief had
+void exchange();
 std::string notice(std::string& about);     // the name of a text, and of the action it is about
 
 } // namespace player

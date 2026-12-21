@@ -48,6 +48,7 @@
 		<div class="mod">{{title}}</div>
 		<button class="entry" data-if="running" data-event-click="act('resume')">{{ 'menu.resume' | t }}</button>
 		<button class="entry" data-if="running" data-event-click="act('leave')">{{ 'menu.leave' | t }}</button>
+		<button class="entry" data-if="!running &amp;&amp; again != ''" data-event-click="act('again')">{{ 'menu.again' | t }}<span class="note">{{again}}</span></button>
 		<button class="entry" data-if="!running" data-event-click="go('play')">{{ 'menu.play' | t }}</button>
 		<button class="entry" data-if="!running" data-event-click="go('servers')">{{ 'menu.servers' | t }}</button>
 		<button class="entry" data-event-click="act('options')">{{ 'menu.options' | t }}</button>

@@ -27,6 +27,7 @@ std::list<ConsoleObject*>& gameLogicConsoleObjects();       // Game/GameLogic/Ga
 std::list<ConsoleObject*>& combatAreaConsoleObjects();      // Game/GameLogic/GameLogicConsole.cpp
 std::list<ConsoleObject*>& bf2RenderConsoleObjects();       // Game/Module.cpp, renderer.*
 #if !DEDICATED
+std::list<ConsoleObject*>& openBf2ControlsConsoleObjects(); // Game/Main/OpenBF2ControlsConsole.cpp [CHOSEN, not recovered]
 namespace graphics { std::list<ConsoleObject*>& consoleObjects(); }  // Game/GraphicsSettingsEngine.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& menuTeamConsoleObjects();        // client PE ModuleGame list 0x98913C
 std::list<ConsoleObject*>& swiffHostConsoleObjects();       // client gameModes.con binding
@@ -986,6 +987,7 @@ inline ConsoleObjectList& listAt(unsigned int addr)
 bool ModuleBF2::init()
 {
 #if !DEDICATED
+    consoleObjects()->registerConsoleObjects(openBf2ControlsConsoleObjects());  // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(graphics::consoleObjects());       // [CHOSEN, not recovered]
 #endif
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
@@ -1001,6 +1003,7 @@ bool ModuleBF2::init()
 bool ModuleBF2::close()
 {
 #if !DEDICATED
+    consoleObjects()->unregisterConsoleObjects(openBf2ControlsConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(graphics::consoleObjects());
 #endif
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));

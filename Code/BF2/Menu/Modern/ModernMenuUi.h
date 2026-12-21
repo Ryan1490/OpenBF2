@@ -49,6 +49,20 @@ struct Status
     unsigned int videoMegabytesUsed = 0, videoMegabytes = 0;    // 0 unknown
 };
 
+// How the player wants all pages to look.
+struct Look
+{
+    std::string accent = "blue";
+    float       panel = 0.87f;              // how much of what is behind a panel it covers
+    float       text = 1.0f;                // of the usual size, letters and all
+    bool        still = false;              // nothing moves or fades
+
+    bool operator==(const Look& other) const
+    {
+        return accent == other.accent && panel == other.panel && text == other.text && still == other.still;
+    }
+};
+
 // What the pages ask of the game.
 class Backend
 {
@@ -70,6 +84,9 @@ public:
     virtual void bind(const std::string& name, bool second) = 0;    // the next key that is pressed
     virtual void clear(const std::string& name, bool second) = 0;
     virtual std::string notice(std::string& about) = 0;         // the names of a text and of what "#" in it stands for
+    virtual bool canExchange() = 0;                             // two actions can change keys after that notice
+    virtual void exchange() = 0;
+    virtual Look look() = 0;
 
     virtual std::vector<std::string> presets() = 0;
     virtual std::string preset() = 0;                           // one of them, or "Custom"
