@@ -3,6 +3,7 @@
 // The engine finds the parameters of an effect that has no permutation file by their semantics.
 float4x4 SunCasterMatrix : SunCasterMatrix;
 texture SunCasterTexture : SunCasterTexture;
+float4 SunCasterCut : SunCasterCut;     // least and most solid (xw), texels to look around, the steepest slope
 
 sampler CutoutMap = sampler_state
 {
@@ -28,7 +29,8 @@ struct Solid
 struct Cutout
 {
 	float4 position : POSITION;
-	float2 uv : TEXCOORD0;
+	float3 uv : TEXCOORD0;                  // z: depth
+	float2 place : TEXCOORD1;               // on the map, 0 to 1
 };
 
 Solid SolidVertex(VertexIn input)
@@ -47,13 +49,31 @@ Cutout CutoutVertex(VertexIn input)
 {
 	Cutout output;
 	output.position = mul(float4(input.position, 1.0), SunCasterMatrix);
-	output.uv = input.uv;
+	output.uv = float3(input.uv, output.position.z);
+	output.place = output.position.xy * 0.5 + 0.5;
 	return output;
 }
 
 float4 CutoutPixel(Cutout input) : COLOR0
 {
-	clip(tex2D(CutoutMap, input.uv).a - 0.5);
+	float slope = max(abs(ddx(input.uv.z)), abs(ddy(input.uv.z)));
+	clip(SunCasterCut.z - slope);
+
+	// The share of solid texels around: a crown gets an outline instead of the teeth of its leaves.
+	float2 across = ddx(input.uv.xy) * (SunCasterCut.y / 3.0);
+	float2 up = ddy(input.uv.xy) * (SunCasterCut.y / 3.0);
+	float solid = 0.0;
+	for (int y = 0; y < 4; y++)
+		for (int x = 0; x < 4; x++)
+			solid += tex2Dlod(CutoutMap, float4(input.uv.xy + across * (x - 1.5) + up * (y - 1.5), 0.0, 0.0)).a;
+
+	// Four texels in a square ask for four different shares. The filter that reads the map is a whole number of
+	// such squares wide: it sees a soft edge and none of the pattern.
+	float2 texel = floor(input.place / abs(float2(ddx(input.place.x), ddy(input.place.y))) + 0.5);
+	float2 cell = fmod(texel, 2.0);
+	float turn = cell.x == cell.y ? cell.x : 2.0 + cell.y;
+	solid = SunCasterCut.y > 0.0 ? solid / 16.0 : tex2D(CutoutMap, input.uv.xy).a;
+	clip(solid - lerp(SunCasterCut.x, SunCasterCut.w, (turn + 0.5) / 4.0));
 	return 1.0;
 }
 

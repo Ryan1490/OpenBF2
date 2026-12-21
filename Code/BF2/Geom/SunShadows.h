@@ -66,6 +66,10 @@ bool casts(Map map, const Vec3& centre, float radius);
 void fillRecord(LightShadowRecord& record);
 dx9rend::EngineTexture* nearTexture();
 
+// The same for the water, which is seen from further away: the far map and the matrix it is read with.
+dx9rend::EngineTexture* farTexture();
+Mat4 receiver(Map map);
+
 // Hands the maps to the device for the rest of the frame.
 void finish();
 

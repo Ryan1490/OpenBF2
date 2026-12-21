@@ -69,6 +69,10 @@ const int          kConstantCount   = 8;        // openbf2_sunshadows.fxh: SunDa
 const int          kInset           = 3;        // texels around a map that stay lit, as the shipped pass leaves
 const float        kCellSize        = 64.0f;    // metres; the level's triangles are grouped by cell
 const float        kDepthReach      = 3000.0f;  // metres along the light on each side of the world's centre
+const size_t       kMostTriangles   = 5000000;  // of a level, about 250 MB on the card and as much in memory
+const size_t       kCoarsest        = 0x7FFFFFFF;
+const float        kLeafSpread      = 0.2f;     // metres of a crown's outline: narrower, the teeth of its leaves show
+const float        kLeafSlope       = 4.0f;     // metres along the light per metre across: beyond, a leaf is seen from its edge
 const float        kShippedBias     = 0.003f;   // depth every shipped shader takes off before it compares (RaCommon.fx)
 const float        kShippedMargin   = 0.5f;     // metres left of it here, where it would be eighteen
 const float        kTerrainStep     = 4.0f;     // metres between two points of the terrain's stand-in
@@ -92,6 +96,7 @@ struct Chunk
     float                   lightHigh[2];
     int                     watched;        // index into Level::watched, or -1
     int                     geomIndex;      // the geometry of the watched object it belongs to
+    bool                    leaves;         // of a plant: see kLeafAlpha
 };
 
 // An object that can be destroyed. Its geometries are all in the buffers; the one it shows is drawn.
@@ -229,6 +234,7 @@ struct Pending
     unsigned int              cell;
     int                       watched;
     int                       geomIndex;
+    bool                      leaves;
     std::vector<Vertex>       vertices;
     std::vector<unsigned int> indices;
 };
@@ -368,6 +374,7 @@ struct Placement
     Mat4 transform;
     int  watched;           // index into Level::watched, or -1
     int  geomIndex;         // the geometry to add; -1 for all of a watched object's
+    bool plant;
 };
 
 typedef std::map<StaticMeshTemplate*, std::vector<Placement> > Placements;
@@ -392,6 +399,7 @@ void addMesh(StaticMeshTemplate* mesh, const std::vector<Placement>& placements,
             solid.cell = cellOf(placement.transform.m[12], placement.transform.m[14]);
             solid.watched = placement.watched;
             solid.geomIndex = static_cast<int>(g);
+            solid.leaves = false;
             for (size_t m = 0; m < materials.size(); ++m)
             {
                 const StaticMeshMaterial& material = materials[m];
@@ -408,6 +416,7 @@ void addMesh(StaticMeshTemplate* mesh, const std::vector<Placement>& placements,
                 cut.cell = solid.cell;
                 cut.watched = solid.watched;
                 cut.geomIndex = solid.geomIndex;
+                cut.leaves = placement.plant;
                 reader.add(material, cut.texture != 0, placement.transform, cut);
                 if (!cut.indices.empty())
                     pending.push_back(std::move(cut));
@@ -482,6 +491,7 @@ void gatherObjects(Placements& placements)
         placement.transform = objects[i]->getAbsoluteTransformation();
         placement.watched = -1;
         placement.geomIndex = static_cast<int>(geometry->m_dword314);
+        placement.plant = false;
         placements[mesh].push_back(placement);
     }
     objects.clear();
@@ -502,6 +512,7 @@ void gatherObjects(Placements& placements)
         placement.transform = objects[i]->getAbsoluteTransformation();
         placement.watched = static_cast<int>(g_level.watched.size());
         placement.geomIndex = -1;
+        placement.plant = false;
         g_level.watched.push_back(watched);
         placements[mesh].push_back(placement);
     }
@@ -550,6 +561,7 @@ void gatherPlants(Placements& placements)
             continue;
         placement.watched = -1;
         placement.geomIndex = 0;
+        placement.plant = true;
         placements[plant].push_back(placement);
     }
 }
@@ -608,6 +620,7 @@ void addTerrain(std::vector<Pending>& pending)
                 ground.texture = 0;
                 ground.watched = -1;
                 ground.geomIndex = 0;
+                ground.leaves = false;
                 for (int z = z0; z <= z1; ++z)
                     for (int x = x0; x <= x1; ++x)
                         ground.vertices.push_back(points[static_cast<size_t>(z) * width + x]);
@@ -629,6 +642,8 @@ bool chunkOrder(const Pending* a, const Pending* b)
 {
     if (a->texture != b->texture)
         return a->texture < b->texture;
+    if (a->leaves != b->leaves)
+        return b->leaves;
     if ((a->watched >= 0) != (b->watched >= 0))
         return b->watched >= 0;
     if (a->cell != b->cell)
@@ -657,6 +672,26 @@ void placeChunksInLight()
     }
 }
 
+// What addMesh would add for all of them.
+size_t countTriangles(const Placements& placements, size_t lodWanted)
+{
+    size_t result = 0;
+    for (Placements::const_iterator it = placements.begin(); it != placements.end(); ++it)
+    {
+        const StaticMeshMaterialTree& geoms = it->first->m_materials;
+        for (size_t p = 0; p < it->second.size(); ++p)
+            for (size_t g = 0; g < geoms.size(); ++g)
+            {
+                if (geoms[g].empty() || (it->second[p].geomIndex >= 0 && static_cast<size_t>(it->second[p].geomIndex) != g))
+                    continue;
+                const StaticMeshMaterialList& materials = geoms[g][std::min(lodWanted, geoms[g].size() - 1)];
+                for (size_t m = 0; m < materials.size(); ++m)
+                    result += materials[m].m_primitiveCount;
+            }
+    }
+    return result;
+}
+
 void buildLevel()
 {
     LARGE_INTEGER frequency, start, end;
@@ -673,15 +708,40 @@ void buildLevel()
     gatherPlants(plants);
     g_level.failed = true;                          // until the buffers are filled
 
+    // Every object is copied, so a large level has to do with less: coarser plants, then none, then coarser objects.
+    size_t objectLod = 0, plantLod = 1;             // a plant's shadow needs no more than its second level of detail
+    const size_t whole = countTriangles(objects, objectLod) + countTriangles(plants, plantLod);
+    if (whole > kMostTriangles)
+    {
+        const char* without = "plants cast from their coarsest level of detail";
+        plantLod = kCoarsest;
+        if (countTriangles(objects, objectLod) + countTriangles(plants, plantLod) > kMostTriangles)
+        {
+            without = "plants cast nothing";
+            plants.clear();
+            if (countTriangles(objects, objectLod) > kMostTriangles)
+            {
+                without = "plants cast nothing, objects cast from their coarsest level of detail";
+                objectLod = kCoarsest;
+            }
+        }
+        const size_t kept = countTriangles(objects, objectLod) + countTriangles(plants, plantLod);
+        ::renddx9abi::logf("SunShadows: %u triangles are more than %u: %s, %u are left%s", static_cast<unsigned int>(whole),
+                           static_cast<unsigned int>(kMostTriangles), without, static_cast<unsigned int>(kept),
+                           kept > 2 * kMostTriangles ? "; the maps stay off" : "");
+        if (kept > 2 * kMostTriangles)
+            return;
+    }
+
     std::vector<Pending> pending;
     if (settings().groundCasts)
         addTerrain(pending);
     for (Placements::const_iterator it = objects.begin(); it != objects.end(); ++it)
-        addMesh(it->first, it->second, 0, pending);
+        addMesh(it->first, it->second, objectLod, pending);
     size_t plantCount = 0;
     for (Placements::const_iterator it = plants.begin(); it != plants.end(); ++it)
     {
-        addMesh(it->first, it->second, 1, pending); // a plant's shadow needs no more than its second level of detail
+        addMesh(it->first, it->second, plantLod, pending);
         plantCount += it->second.size();
     }
 
@@ -728,6 +788,7 @@ void buildLevel()
         chunk.indexCount = static_cast<unsigned int>(from.indices.size());
         chunk.watched = from.watched;
         chunk.geomIndex = from.geomIndex;
+        chunk.leaves = from.leaves;
         for (int axis = 0; axis < 3; ++axis)
         {
             chunk.low[axis] = 1.0e30f;
@@ -825,16 +886,16 @@ bool createMaps(int size)
 }
 
 // Centres a map on a point, moved to a whole number of texels so that the edges of the shadows stand still
-// while the camera moves.
+// while the camera moves; two at a time, for the squares openbf2_suncaster.fx draws leaves by.
 void placeMap(Map which, const float* world, float halfSize)
 {
     MapState& map = g_state.maps[which];
     float light[3];
     transformPoint(g_state.light, world, light);
-    const float texel = 2.0f * halfSize / static_cast<float>(g_state.size);
+    const float step = 2.0f * 2.0f * halfSize / static_cast<float>(g_state.size);
     map.halfSize = halfSize;
     for (int axis = 0; axis < 2; ++axis)
-        map.centre[axis] = std::floor(light[axis] / texel + 0.5f) * texel;
+        map.centre[axis] = std::floor(light[axis] / step + 0.5f) * step;
 
     Mat4 projection = Mat4::getIdentity();
     projection.m[0] = projection.m[5] = 1.0f / halfSize;
@@ -848,7 +909,7 @@ void placeMap(Map which, const float* world, float halfSize)
 // Asks which of the watched objects still stand, now and then: an object that is gone must not be read.
 void updateWatched()
 {
-    if (g_level.watched.empty() || g_state.frame % 8u != 0u)
+    if (g_level.watched.empty() || g_state.frame % 32u != 0u)
         return;
     std::vector<world::IObject*> objects;
     gatherDestroyables(objects);
@@ -1028,6 +1089,13 @@ void drawLevel(Map which)
         dx9rend::effectGetShaderParameterBorrowedTyped(g_state.effect, std::string("SunCasterMatrix"));
     dx9rend::ShaderParameter* const texture =
         dx9rend::effectGetShaderParameterBorrowedTyped(g_state.effect, std::string("SunCasterTexture"));
+    dx9rend::ShaderParameter* const cut =
+        dx9rend::effectGetShaderParameterBorrowedTyped(g_state.effect, std::string("SunCasterCut"));
+    // openbf2_suncaster.fx: the least and the most of a texture that must be solid, first and last; between them
+    // the texels to look around and the steepest slope in depth per texel.
+    const float texel = 2.0f * map.halfSize / static_cast<float>(g_state.size);
+    const float plain[4] = { 0.5f, 0.0f, 1.0f, 0.5f };
+    const float leaf[4] = { 0.08f, std::max(1.0f, kLeafSpread / texel), kLeafSlope * texel * 0.5f / kDepthReach, 0.5f };
     ID3DXEffect* const raw = static_cast<ID3DXEffect*>(dx9rend::effectD3dxHandle(g_state.effect));
     matrix->setValue(&map.viewProjection, 0);
     dx9rend::effectBegin(g_state.effect);
@@ -1035,6 +1103,7 @@ void drawLevel(Map which)
     const float low[2] = { map.centre[0] - map.halfSize, map.centre[1] - map.halfSize };
     const float high[2] = { map.centre[0] + map.halfSize, map.centre[1] + map.halfSize };
     const dx9rend::EngineTexture* bound = 0;
+    bool leaves = false;
     int pass = -1;
     unsigned int first = 0, count = 0;
     for (size_t i = 0; i <= g_level.chunks.size(); ++i)
@@ -1044,7 +1113,7 @@ void drawLevel(Map which)
                       || chunk->lightLow[1] >= high[1] || chunk->lightHigh[1] <= low[1]
                       || (chunk->watched >= 0 && g_level.watched[chunk->watched].shown != chunk->geomIndex)))
             continue;
-        if (chunk && count && chunk->texture == bound && chunk->firstIndex == first + count)
+        if (chunk && count && chunk->texture == bound && chunk->leaves == leaves && chunk->firstIndex == first + count)
         {
             count += chunk->indexCount;
             continue;
@@ -1056,9 +1125,12 @@ void drawLevel(Map which)
         first = chunk->firstIndex;
         count = chunk->indexCount;
         const int needed = chunk->texture ? 1 : 0;
-        const bool changed = chunk->texture && chunk->texture != bound;
+        const bool changed = chunk->texture && (chunk->texture != bound || chunk->leaves != leaves);
         if (changed)
+        {
             texture->setValue(chunk->texture, 0);
+            cut->setValue(chunk->leaves ? leaf : plain, 0);
+        }
         if (needed != pass)
         {
             pass = needed;
@@ -1067,6 +1139,7 @@ void drawLevel(Map which)
         else if (changed)
             raw->CommitChanges();
         bound = chunk->texture;
+        leaves = chunk->leaves;
     }
     dx9rend::effectEnd(g_state.effect);
     dx9rend::stateManagerPop();
@@ -1093,21 +1166,27 @@ bool casts(Map which, const Vec3& centre, float radius)
     return false;
 }
 
-void fillRecord(LightShadowRecord& record)
+// The matrix a shader written for the shipped map reads this one with: world position to coordinates and depth.
+Mat4 receiver(Map map)
 {
-    const MapState& nearMap = g_state.maps[NearMap];
     const float halfTexel = 0.5f / static_cast<float>(g_state.size);
     Mat4 bias = Mat4::getIdentity();
     bias.m[0] = 0.5f;
     bias.m[5] = -0.5f;
     bias.m[12] = bias.m[13] = 0.5f + halfTexel;
-    Mat4 receiver = Mat4::getIdentity();
-    receiver.fullMult(nearMap.viewProjection, bias);
-    receiver.m[14] += kShippedBias - kShippedMargin * 0.5f / kDepthReach;
+    Mat4 result = Mat4::getIdentity();
+    result.fullMult(g_state.maps[map].viewProjection, bias);
+    result.m[14] += kShippedBias - kShippedMargin * 0.5f / kDepthReach;
+    return result;
+}
+
+void fillRecord(LightShadowRecord& record)
+{
+    const MapState& nearMap = g_state.maps[NearMap];
     for (int i = 0; i < 3; ++i)
         record.matrices[i] = nearMap.viewProjection;
     for (int i = 3; i < 8; ++i)
-        record.matrices[i] = receiver;
+        record.matrices[i] = receiver(NearMap);
     record.matrices[8] = Mat4::getIdentity();
     record.atlasBounds[0] = record.atlasBounds[1] = 0.0f;
     record.atlasBounds[2] = record.atlasBounds[3] = 1.0f;
@@ -1128,6 +1207,11 @@ void fillRecord(LightShadowRecord& record)
 dx9rend::EngineTexture* nearTexture()
 {
     return g_state.activeNow ? g_state.maps[NearMap].texture : 0;
+}
+
+dx9rend::EngineTexture* farTexture()
+{
+    return g_state.activeNow ? g_state.maps[FarMap].texture : 0;
 }
 
 void finish()

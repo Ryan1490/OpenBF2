@@ -31,7 +31,9 @@ does not use them.
 ## How it works
 
 - At the first frame of a level its static meshes and plants go into one vertex buffer, sorted by
-  texture and place, so a map takes few draws.
+  texture and place, so a map takes few draws. Past five million triangles the plants are taken from
+  their coarsest level of detail, then left out, then the objects are taken from theirs;
+  `RendDX9Rebuilt.log` says which.
 - The shadows of the hills come from the lightmaps. A hill can cast one into the maps as well, from a
   coarse copy that lies slightly under the ground so that no ground shades itself, but in some levels
   the ground or the sun was changed after the lightmaps were made, and the edge of such a shadow would
@@ -51,7 +53,9 @@ does not use them.
 - The lightmap of the ground holds the sun already
   lessened by the slope, so the ground goes through `SunOnGround`; it is fine enough to be mixed with
   the maps, which keeps the shadow of a bank.
-- Shaders written for the shipped map read the near one in its place. They take 0.003 off the depth,
+- The leaves of a plant are drawn by the share of their texture that is solid around each texel, so that a
+  crown has a soft outline instead of teeth; one seen from its edge casts nothing.
+- Grass reads the near map in place of the shipped one, and water the far one. Their shaders take 0.003 off the depth,
   so the matrix they get gives it back.
 
 ## In a mod's own shader
