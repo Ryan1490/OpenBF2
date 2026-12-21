@@ -10,7 +10,7 @@
 #include <vector>
 
 namespace dice { namespace anim { namespace memory {
-enum Site { Load, Create, Release, Queue, Pose, Player, PlayRequest, UsedBones, Transition, Count };
+enum Site { Load, Create, Release, Queue, Pose, Player, PlayRequest, UsedBones, Transition, Deferred, Count };
 using Value = std::uint64_t;
 using Total = std::atomic<Value>;
 
@@ -56,7 +56,7 @@ struct Registry
             return;
         }
         const char* names[] = {"load", "create", "release", "queue", "pose", "player",
-                               "play_request", "used_bones", "pose_transition"};
+                               "play_request", "used_bones", "pose_transition", "deferred"};
         static_assert(sizeof(names) / sizeof(*names) == Count, "missing memory site");
         std::fprintf(out, "slot;site;calls;allocations;frees;bytes;peak_capacity;overflow\n");
         const unsigned n = issued.load();
