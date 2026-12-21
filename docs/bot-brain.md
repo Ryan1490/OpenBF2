@@ -26,6 +26,8 @@ competition knows that a soldier is under fire in the open, so he walks on, upri
 | Layer | Files (`Code/BF2/AI/AIDLL/AI/Brain`) | Job |
 |---|---|---|
 | Squad | `SquadBrain` | turns the strategic order into tasks: travel, bounds, capture, hold |
+| Objectives | `Objectives` | what there is to do, whatever the mode |
+| Crews | `CrewBrain`, `CrewRules.h` | who rides in what on the ground, whom the driver waits for, where it stops |
 | Soldier | `SoldierBrain` | an arbiter with levels: survive > task > opportunity > rest |
 | Body | `BrainBody` | the statements that walk, look and hold the gun as the soldier layer says |
 | Shared | `BrainWorld`, `CoverMap` | contacts told by voice, danger of fire, places that hide from known threats |
@@ -35,18 +37,28 @@ competition knows that a soldier is under fire in the open, so he walks on, upri
 | Settings | `BrainSettings` | `aiSettings.setBrain`, difficulty, personalities, logs |
 | Measures | `BrainObserver` | `BotStats.log`, the same figures under either system |
 
+### What the round is about
+
+A squad reads a list of objectives (`Objective` in `BrainContracts.h`): what to do there, where, for which side, whether it
+is locked, open, armed or over, in which sector. No layer of the brain asks which mode is played. `Objectives.cpp` is the
+one place that fills the list. Today that is every flag of conquest, for both sides; a mode without a word of its own gets
+the same. `ObjectiveDestroy`, sectors, roles and `Stake` are there for modes that need them, and nothing sets them yet.
+
 The arbiter takes the highest level that has an option worth doing, then the best score in that level; what runs
 already gets a bonus (`Arbiter.inertia`). Where a shipped behaviour does the job (firing, healing, boarding), the
 choice names it and it builds its own plan. Everything else is one plan of the brain that runs as long as the
 brain has the bot.
 
-A soldier in a vehicle is left to the shipped system for now.
+A soldier in a vehicle is left to the shipped system, but for who sits where and where it goes: see *Crews*.
 
 ### Legs, eyes and hands
 
 - **Legs**: `WalkAsTold` is the shipped walk along the mesh, but it asks `walksTo(bot)` every frame and never ends,
   so a new decision does not stop him. The shipped fire plans get the same statement: he shoots on the way to his
   place (`Fight.walking`), or stops for a few shots (`Fight.stop`, `Fight.burst`).
+- **What the mod says of a weapon** (over the engine's own mesh): `weaponTemplate.setFiringPose` `Crouching` makes him kneel from half as far and lie down later, `Lying` both
+  sooner; `Standing` says nothing, being the default. `weaponTemplate.optimalRangePercentage` is how far from an enemy he likes to be: on his way he stops for a few shots only within 1.2 times
+  that, and of two places to hold or to shoot from the better one is at that distance.
 - **Eyes**: without a plan that aims, `SensingAgent` asks `gaze(bot)`. The shipped input merger splits the walk into
   forward and sideways by where the body faces, so a bot that looks at a threat beside him walks like a crab. The
   gaze stays within `Eyes.aside` degrees of the way.
@@ -63,6 +75,32 @@ A soldier in a vehicle is left to the shipped system for now.
   by his position: under a roof or a bridge the lookup may answer with another floor, and then there is no way.
 - **Thinking**: `BotMain::decisionMaking` takes the bots in turns, about once a second each with 32 of them.
   `BotMain::brainThinks` runs every frame and the brain decides every `Arbiter.interval` seconds.
+
+### Crews
+
+Only over the engine's own mesh ([navmesh.md](navmesh.md)) and with both layers on; `Crew.active 0` turns it off. Aircraft, boats and mounted guns
+are picked as shipped, and so is everything with a human aboard or for a squad that a human leads.
+
+- **A ride belongs to a vehicle.** `CrewBrain.cpp` looks at all of them every 0.4 s. A free vehicle goes to the man it serves best (`worth`); the seats are
+  promised by name, guns first, to his squad and to whoever goes the same way (`refusal` says why not, and the same words are in `Squad.log`). Each has to get there in
+  time by the way he really walks: the straight line leads through walls.
+- **Stages** (`advance` in `CrewRules.h`, tested): *gather* until the driver is in, *load* while somebody with a seat is under way, *roll*, *unload*, and *post* for what
+  has a gun at the wheel: it lets its passengers off, goes on to cover the place, and makes the round of our flags when there is nothing to take.
+- **Where it stops** is settled before it starts (`stopAlong`, `parks`): `Crew.dismount` metres before a flag to take, beside the way, where it is `Crew.room` metres wide from
+  wall to wall there and seven metres before and after; else wherever a tank still gets past. The goal is the nearest place the vehicle's mesh reaches: a flag may be on
+  a wall. An enemy in sight near the way stops what has no armour in front of him.
+- **Who stays at the gun**: what has no gun at the wheel but one elsewhere stops where that gun has the flag in sight (`viewsGoal`), if there is such a place. Whoever sits
+  at it covers the others (`guardOf`, `cover`); alone in it, with others of his side there already, the driver moves over to the gun. The ride keeps the goal of those it
+  brought. When that is done it calls them back from up to 90 m (`isCalled`, `comeBack`): one of them takes the wheel and the gunner stays where he is; after `Crew.wait`
+  seconds, or when nobody can come, he drives on by himself. He gets off once he has covered nobody for 15 s.
+- **Getting in and off** go through the shipped `BBChange`, which asks `seatFor` first and then does as told at a fixed urgency: the mod's modifiers (`Change 0.01`) keep a
+  bot in his seat whatever he is told. `refusesVehicle` keeps those on foot from picking a vehicle by themselves, and from the one they left less than 20 s ago (the idea is
+  BF2CE's, commit 3d6396a95 of their repository). `setsOutFor` keeps a bot to the gun, the boat or the aircraft he has set out for: shipped, he changes his mind at each look.
+- **Driving** is not decided here. `SquadMember::update` takes the driver's waypoint from `wheelsTo`, and `BotNavigation::drives` stands still while `holdsWheels` says so.
+- **Coming back to life**: `BotSpawner` asks `spawnsAt` for the group of spawn points where he is of use the soonest with his squad (`spawnCost`): near those of it who are on
+  foot or come to life there too, near a free vehicle when the goal is far, away from an enemy. `Squad.together 0` leaves the choice to the original.
+- **Missions**: the strategy sends a squad to another flag every few seconds at times. `missionOf` in `SquadBrain.cpp` keeps the one it is on until that is done, lost, or
+  another has stood for `Squad.settles` seconds.
 
 ### What stands in the way
 
@@ -223,11 +261,12 @@ level works without the brain too).
 | `BotBrain.log` | each choice of a soldier with its level, score and reason; places taken; refusals; what stands in his way and how he gets past it; settings |
 | `Squad.log` | tactics of each squad, bounds, flags secured, flags chosen without an order |
 | `BotStats.log` | `Observer.active 1`, or the environment variable `BF2_BOT_STATS`: per team, pace, time in sight, postures, stretches in the open, time before a tank, who stands still and why, where they turn back, who pushes and does not move (swimmers too), shots by kind of weapon, what keeps them from shooting, what orders their squads have, what the brain costs |
-| `Vehicle.log`, `Commander.log` | declared skills; nothing runs them yet |
+| `Vehicle.log` | every other second, each driver: his vehicle, its speed, the stage of his ride, who is aboard, the order, where it stops, the state of the road |
+| `Commander.log` | declared skills; nothing runs them yet |
 
 `Log.every 0` keeps only tasks and refusals; `Log.follow <bot>` writes every decision of one bot.
 
 ## Not done yet
 
-Vehicles, the commander, suppressive fire, choice of weapon by situation, regrouping of soldiers who spawn far
-from their squad. The contracts (`VehicleSkill`, `WeaponProfile`, `Fuel`, `INavigator`) are in place for them.
+The commander, suppressive fire, choice of weapon by situation, aircraft and boats. The contracts (`VehicleSkill`,
+`WeaponProfile`, `Fuel`, `INavigator`) are in place for them.

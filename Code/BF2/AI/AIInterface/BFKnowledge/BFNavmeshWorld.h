@@ -14,6 +14,7 @@
 
 namespace dice {
 namespace hfe {
+namespace world { class IObject; }
 namespace ai {
 
 // Triangles in an object's own frame. A face a, b, c looks along (c - b) x (b - a) and stops what comes from that side.
@@ -65,6 +66,8 @@ struct NavmeshVehicle
     bool wreck;
     int driver;                                 // the number of the player at its wheel, -1 for nobody
     bool byHand;                                // and no bot
+    std::string name;                           // its template
+    std::string navmesh;                        // aiTemplatePlugIn.navmesh in its .ai file, empty for nothing said
 };
 
 struct NavmeshLadder
@@ -173,6 +176,8 @@ private:
     typedef std::map<const void*, int> Shapes;  // by the engine's face array
 
     void newcomers();
+    // What the .ai file of a vehicle says about its mesh.
+    static std::string saidOf(world::IObject* object);
 
     std::vector<unsigned int> m_scenery;        // numbers of the level's own objects, sorted
     std::vector<unsigned int> m_others;         // of those that came with the layer or since

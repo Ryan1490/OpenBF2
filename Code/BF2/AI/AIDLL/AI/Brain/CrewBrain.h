@@ -1,0 +1,65 @@
+#pragma once
+// [CHOSEN, not recovered] docs/bot-brain.md: who rides in which vehicle on the ground, for how long, and where it stops.
+//
+// A ride belongs to a vehicle: seats promised to men by name, a goal (that of its driver's squad), a place to stop at. The
+// driver waits for those who have a seat; what has no armour lets everyone off before the enemy's fire and is left there,
+// beside the way and never in a narrow passage; armour lets its passengers off and stays. The way it is driven is not
+// decided here (docs/navmesh.md).
+//
+// Only with squadSystem and botSystem Advanced over the engine's own mesh; aircraft, boats and mounted guns are left to the
+// original choice, and so is everyone whose squad a player leads.
+
+#include <string>
+
+#include "BrainContracts.h"
+
+namespace dice {
+namespace hfe {
+namespace ai {
+
+class Bot;
+class BotMain;
+class Information;
+
+namespace brain {
+
+bool crewsServe();                          // the layer is on
+void thinkCrews();                          // once a frame at most; does something twice a second
+void forgetCrews();                         // a new map
+
+// ---- asked by BBChange
+
+enum SeatWord
+{
+    SeatOriginal,                           // the original decides
+    SeatKeep,                               // he stays where he is
+    SeatTake,                               // into `seat`
+    SeatLeave                               // out
+};
+SeatWord seatFor(Bot* bot, unsigned int& seat);
+// Not a vehicle for him to pick by himself: rides are the squad's business, and he has just left this one.
+bool refusesVehicle(Bot* bot, Information* vehicle);
+// He has set out for something else than a ride, a gun, a boat, an aircraft: he does not change his mind every second.
+void setsOutFor(BotMain* bot, unsigned int handle, double until);
+void hasLeft(Bot* bot, unsigned int primary);       // as BF2CE's re-enter delay (their commit 3d6396a95) does it
+
+// ---- asked by BotSpawner
+
+// The group of spawn points he comes back at, so that a squad fights together; 0 = the original decides.
+int spawnsAt(BotMain* bot);
+
+// ---- asked by the body
+
+bool wheelsTo(Bot* bot, Vec3& to, float& near);     // where he drives; false = he has no ride, or not the wheel
+bool holdsWheels(Bot* bot);                 // he stands, whatever the way
+
+// ---- asked by the squad and the soldier
+
+bool hasSeat(Bot* bot);                     // promised or taken
+bool seatTask(BotMain* bot, Task& task);    // for one on foot who has a seat
+void missesSeat(BotMain* bot, const char* why);     // he does not get to it
+
+} // namespace brain
+} // namespace ai
+} // namespace hfe
+} // namespace dice

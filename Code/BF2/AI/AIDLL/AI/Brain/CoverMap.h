@@ -31,6 +31,7 @@ struct CoverQuery
     float within = 0.0f;
     Vec3 watch = {0.0f, 0.0f, 0.0f};        // without a threat: where one might come from
     const std::vector<Contact>* threats = 0;
+    float best = 0.0f;                      // metres from which his weapon is at its best, 0 = any
 };
 
 struct Place

@@ -98,7 +98,20 @@ namespace brain {
     X(Squad, holdRadius, 22, 5, 80)                                                                                  \
     X(Squad, siege, 70, 0, 300)             /* metres from a base nobody can take, when every flag is ours; 0 = hold */ \
     X(Squad, holdTime, 40, 5, 600)          /* seconds at a place before another one is looked for */                \
+    X(Squad, settles, 10, 0, 120)           /* seconds another order has to stand before the squad turns round for it */ \
+    X(Squad, together, 1, 0, 1)             /* 0: each comes back to life where the original sends him */            \
     X(Squad, secure, 6, 0, 600)             /* seconds at a flag just taken before the next order */                 \
+    X(Crew, active, 1, 0, 1)                /* 0: each picks a vehicle and a seat for himself, as in retail */       \
+    X(Crew, reach, 60, 0, 200)              /* metres to a vehicle of the squad from which one gets a seat in it */  \
+    X(Crew, wait, 12, 0, 60)                /* seconds the driver waits for those who have one */                    \
+    X(Crew, lonely, 10, 0, 120)             /* and for somebody to come along when he is alone in it */              \
+    X(Crew, gain, 8, 0, 120)                /* seconds a ride has to save to be worth it */                          \
+    X(Crew, alone, 250, 0, 2000)            /* metres to go from which one takes a car without anybody else */       \
+    X(Crew, dismount, 60, 10, 200)          /* metres before a flag to take where they get off */                    \
+    X(Crew, room, 12, 0, 40)                /* metres from wall to wall where a vehicle may be left: less is a passage */ \
+    X(Crew, danger, 60, 0, 200)             /* metres from the way at which an enemy in sight stops a car */         \
+    X(Crew, daring, 150, 0, 2000)           /* metres to go from which it drives past him all the same */            \
+    X(Crew, patrol, 60, 10, 900)            /* seconds armour stays at a post while there is nothing to take */      \
     X(Log, every, 1, 0, 1)                  /* 1: each choice in BotBrain.log; 0: only tasks and refusals */         \
     X(Log, follow, -1, -1, 1000)            /* a bot whose every decision is written; 1000: all, -1: nobody */       \
     X(Observer, active, 0, 0, 1)            /* BotStats.log: how bots behave, under either system */

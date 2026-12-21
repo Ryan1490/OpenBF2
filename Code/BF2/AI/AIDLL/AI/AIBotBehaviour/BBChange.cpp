@@ -13,6 +13,7 @@
 #include "VehicleUrgencyCalculator.h"
 #include "WaterRules.h"
 #include "BoatUse.h"
+#include "../Brain/CrewBrain.h"
 #include "../AIBotBehaviourPattern/DepartureWait.h"   // [CHOSEN, not recovered] docs/retail-fixes.md: Drivers wait for passengers
 #include "../AIBot/AutoControllerLog.h"   // [CHOSEN] boat diagnostics
 
@@ -263,6 +264,37 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
         }
     }
 
+    // [CHOSEN, not recovered] docs/bot-brain.md: his squad says who rides in what, and when he gets off.
+    // A human who calls "bail out" is heard first.
+    const std::list<AIRadioMessageInfo>& bailOut = comm->getReceivedMessages(static_cast<AIRadioMessageType>(0));
+    unsigned int told = 0xFFFFFFFFu;
+    const brain::SeatWord word = !bailOut.empty() && liveHumanSender(bailOut) ? brain::SeatOriginal : brain::seatFor(bot, told);
+    if (word == brain::SeatKeep)
+    {
+        m_targetChanged[botId] = pattern->isInitiated(bot);
+        targets[botId] = 0xFFFFFFFFu;
+        pattern->unInit(bot);
+        m_urgency[botId] = 0.0f;
+        return 0.0f;
+    }
+    if (word != brain::SeatOriginal)
+    {
+        const unsigned int soldier = bot->getPlayer()->getSoldier()->getInformation(side);
+        const bool onFoot = soldier == bot->getCurrentEquipment();
+        const unsigned int handle = word == brain::SeatLeave ? soldier : told;
+        Vec3 entry = {-666.0f, -666.0f, -666.0f};
+        Information* const wanted = informationManager->getInformation(handle);
+        if (wanted && wanted->getUnit() && (wanted->getUnit()->useNoPathfindingToGetToObject() || !wanted->getMobile())
+            && !wanted->isOfType(ITSoldier))
+            entry = wanted->getUnit()->getEntryPositionOfNonMobile();       // as below
+        m_targetChanged[botId] = targets[botId] != handle;
+        targets[botId] = handle;
+        static_cast<BBPChange*>(m_pattern)->init(handle, entry, !onFoot && word == brain::SeatTake, false, bot);
+        // A constant: under the mod's modifiers (Change 0.01) a bot stays in his seat, whatever he is told.
+        m_urgency[botId] = onFoot ? 4.0f : 40.0f;
+        return m_urgency[botId];
+    }
+
     if (!evaluate)
     {
         // ---- ELF 0x200889: only re-check the bot's current choice.
@@ -311,6 +343,7 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                 m_targetChanged[botId] = targets[botId] != soldier;
                 targets[botId] = soldier;
                 static_cast<BBPChange*>(m_pattern)->init(soldier, false, false, bot);
+                brain::hasLeft(bot, equipmentInfo->getPrimaryObject(side));     // [CHOSEN, not recovered] docs/bot-brain.md
                 const float ratio = current != 0.0f ? getOut * 0.5f / current : getOut * 0.5f;
                 m_urgency[botId] = DecleiningSlopeCurve::calculate(ratio) * (scale * 4.0f);
                 m_urgency[botId] = checkBookings(bot);
@@ -626,6 +659,8 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                 continue;
             if (requestedByHuman && handle != requestedPrimary)
                 continue;
+            if (isAir && !requestedByHuman && callingHandle == 0xFFFFFFFFu && brain::refusesVehicle(bot, vehicle))
+                continue;                           // [CHOSEN, not recovered] docs/bot-brain.md
             if (swims && !worthSwimmingTo(vehicle, botId))
                 continue;                           // [CHOSEN, not recovered]
             // [CHOSEN, not recovered] docs/retail-fixes.md: Bots use boats to cross water.
@@ -846,6 +881,8 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
         return 0.0f;
     }
 
+    if (chooseSoldier && !isAir)                    // [CHOSEN, not recovered] docs/bot-brain.md
+        brain::hasLeft(bot, equipmentInfo->getPrimaryObject(side));
     const bool samePrimary = bestInfo->getPrimaryObject(side) == equipmentInfo->getPrimaryObject(side);   // -0x25D
     m_targetChanged[botId] = targets[botId] != bestHandle;
     targets[botId] = bestHandle;

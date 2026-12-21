@@ -80,6 +80,8 @@ float turnSkill(Bot* bot, float skill);     // 0..1, for the speed at which he t
 // ---- asked by his squad
 
 float pressureOn(Bot* bot);                 // 0 calm .. 1 pinned down
+// Why he may not leave what he is at for a vehicle so far off; 0 = he may. `called`: back to the one that has brought him.
+const char* busyFor(BotMain* bot, float away, bool called = false);
 float enemyInSight(Bot* bot);               // metres to the nearest enemy soldier he sees; < 0 without one
 
 // ---- what happens to him

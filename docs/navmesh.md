@@ -171,6 +171,8 @@ cluster to another holds for three seconds, for every vehicle of that kind. `Leg
 - **Whose mesh**: a vehicle's collision is measured once for each template, wheels and all, as it stands: up to 2.4 m wide it goes
   by the jeep's mesh, up to 3.2 m by the armour's, else by the tank's; a ship by the boat's. Nothing is asked of the mod. Its
   length, its rear axle and its tightest bend come from the same place.
+- **Said by the mod**: `aiTemplatePlugIn.navmesh Jeep|Armour|Tank|Boat` under the `Mobile` plug-in of a vehicle's `.ai` file puts it on that mesh whatever its
+  width (`NavmeshSystem::bodyOf`). It is driven at its own size all the same. `Navmesh.log` says so, or that there is no such mesh.
 - **The way there** is a search over its mesh like any other. A place that its mesh does not reach is approached as near as that
   goes; it waits there, and whoever is on board gets off.
 - **The next 30 m**, and what it needs to stop on top of that, are driven out beforehand on a search thread (`NavmeshDriver`): a

@@ -110,6 +110,18 @@ float awayFromLimit(const std::vector<NavmeshLimit>& limits, float x, float z)
 
 const char* NavmeshModel::nameOf(int body) { return kBodies[body]; }
 
+int NavmeshModel::bodyNamed(const std::string& name)
+{
+    static const char* const names[] = {"jeep", "armour", "tank", "boat"};
+    std::string low(name);
+    for (std::size_t i = 0; i < low.size(); ++i)
+        low[i] = low[i] >= 'A' && low[i] <= 'Z' ? static_cast<char>(low[i] + 32) : low[i];
+    for (int i = 0; i < 4; ++i)
+        if (low == names[i])
+            return BodyJeep + i;
+    return -1;
+}
+
 NavmeshModel::NavmeshModel()
     : m_world(0), m_version(0), m_key(0), m_edits(new NavmeshEdits), m_counts(), m_looked(false), m_began(0.0)
 {

@@ -11,6 +11,7 @@
 #include "BrainLog.h"
 #include "BrainSettings.h"
 #include "CoverMap.h"
+#include "CrewBrain.h"
 #include "Detour.h"
 #include "SquadBrain.h"
 #include "../AIBot/BotMain.h"
@@ -81,6 +82,8 @@ struct Prey
     bool charge = false;
     bool loaded = true, thrown = false;
     float force = 0.0f;                     // of the weapon against him
+    float best = 0.0f;                      // metres from which the weapon is at its best, 0 = the mod does not say
+    Posture likes = Standing;               // what it is best fired from, the same
     double seen = -1000.0, shot = -1000.0;  // when he last saw him, and when the weapon last fired
 };
 
@@ -220,6 +223,12 @@ Prey preyOf(BotMain* bot, Information* own, BotBehaviour* fire)
     prey.loaded = weapon->getWeapon()->getCurrentAmmo() != 0;
     prey.shot = weapon->getWeapon()->getTimeOfFiring();
     prey.force = info->getPhysical() ? static_cast<float>(weapon->getStrength(info->getPhysical()->getStrengthType())) : 0.0f;
+    if (MeshNavigator::serves())
+    {
+        prey.best = bestRange(weapon->getMinRange(), prey.reach, weapon->getOptimalRangePercentage());
+        const SoldierPose pose = weapon->getFiringPose();
+        prey.likes = pose == SPLying ? Prone : pose == SPCrouching ? Crouching : Standing;
+    }
     prey.charge = weapon->getWeaponType() == 4;
     prey.thrown = weapon->getIsThrown();
     prey.byHand = prey.charge || prey.reach < 10.0f;
@@ -266,7 +275,7 @@ void look(BotMain* bot, Information* own, Mind& mind, double time)
             mind.answer = answerTo(own, 2);
             mind.waitUntil = time + t.Armour_wait * (0.6f + 0.8f * personalityOf(bot->getBotId()).patience);
         }
-        if (!mind.judged && mind.hasPlace)
+        if (!mind.judged && mind.hasPlace && mind.arrived)
         {
             mind.judged = true;
             const Spot& spot = mind.place.spot;
@@ -328,6 +337,16 @@ void goTo(Mind& mind, Information* own, int task, const Vec3& at, const char* wh
     take(mind, own, task, why, time);
 }
 
+// Metres from which the gun in his hands is at its best, 0 = any.
+float gunRange(Information* own)
+{
+    const int active = own->getArmament()->getActiveWeapon();
+    WeaponInfo* const held = active < 0 || active >= static_cast<int>(own->getArmament()->getWeapons().size())
+                                 ? 0 : WeaponInfoManager::m_instance->getInformation(own->getArmament()->getWeapon(active));
+    return held && held->getWeaponType() == 0 && !held->getIsThrown() && held->getMaxRange() > 25.0f
+               ? bestRange(held->getMinRange(), held->getMaxRange(), held->getOptimalRangePercentage()) : 0.0f;
+}
+
 CoverQuery askFor(BotMain* bot, Information* own, const Mind& mind, float radius)
 {
     CoverQuery query;
@@ -336,6 +355,7 @@ CoverQuery askFor(BotMain* bot, Information* own, const Mind& mind, float radius
     query.own = own;
     query.threats = &mind.threats;
     query.radius = radius;
+    query.best = MeshNavigator::serves() ? gunRange(own) : 0.0f;
     for (std::size_t i = 0; i < mind.refusedPlaces.size(); ++i)
         if (now() < mind.refusedPlaces[i].until)
             query.refused.push_back(mind.refusedPlaces[i].at);
@@ -629,7 +649,8 @@ void stepAside(BotMain* bot, Information* own, Mind& mind, double time)
     const float x = (mind.prey.place.x - at.x) / away, z = (mind.prey.place.z - at.z) / away;
     const float left = chance(id, mind.steps, 31) < 0.5f ? -1.0f : 1.0f;
     const float metres = 1.6f + 2.2f * chance(id, mind.steps, 37);
-    const float on = away < 7.0f ? -0.8f : 1.2f * personalityOf(id).courage;
+    // Closer with what is no good from here.
+    const float on = away < 7.0f ? -0.8f : mind.prey.best > 0.0f && away > mind.prey.best ? 1.5f : 1.2f * personalityOf(id).courage;
     FootNavigator feet(own);
     mind.step = at;
     for (int i = 0; i < 2; ++i)
@@ -735,8 +756,8 @@ void choosePosture(BotMain* bot, Information* own, Mind& mind, float pressure, d
     {
         // Nobody lies down for a few shots on his way.
         const float still = mind.hasPlace && !mind.arrived ? 0.0f : in.still;
-        wanted = seeingPosture(own, mind.prey,
-                               firingPosture(mind.prey.away, mind.hidden.crouched, mind.prey.steady, in.armour, still, rules));
+        wanted = seeingPosture(own, mind.prey, firingPosture(mind.prey.away, mind.hidden.crouched, mind.prey.steady, in.armour, still,
+                                                             firedFrom(rules, mind.prey.likes)));
     }
     else if (mind.act == ActGo || mind.act == ActRefuge || mind.act == ActDuck || mind.act == ActWatch)
         wanted = posture(in, rules);
@@ -782,6 +803,11 @@ float boarding(BotMain* bot, Information* own, const Mind& mind, BotBehaviour* b
     const float threat = mind.threats.empty() ? 1000.0f : flat(mind.threats[0].place, standsAt(own));
     if (!mayBoard(away, pressure, mind.sawAt, threat, mind.act == ActBoard))
         return 0.0f;
+    // A gun that stands there is for whoever stays, or for one beside it with an enemy about; against aircraft, for anyone.
+    Information* const whole = vehicle->isPrimary() ? vehicle : informationManager->getInformation(vehicle->getPrimaryObject(bot->getSide()));
+    if (crewsServe() && whole && !whole->getMobile() && !(vehicle->getArmament() && vehicle->getArmament()->isAntiAircraft() == 1)
+        && (plan.mode == SquadHold ? away > 25.0f : away > 10.0f || mind.threats.empty()))
+        return 0.0f;
     const float left = plan.hasObjective ? plan.length - routeProgress(plan.route, standsAt(own)) : 200.0f;
     const float furthest = std::max(std::min(left * 0.6f, tuning().Board_furthest), 12.0f);
     return 0.88f * curve(away, furthest * 1.4f, furthest);
@@ -809,6 +835,9 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
             mind.fireAsked = time;
             behaviours[i]->calculateUrgency(bot, true, 1.0f);
         }
+        // A seat was promised to him: nor does he for that.
+        if (skill == SkillBoard && task.kind == TaskBoard && (!available(behaviours[i], bot) || behaviours[i]->targetOf(bot->getBotId()) != task.object))
+            behaviours[i]->calculateUrgency(bot, true, 1.0f);
         if (!available(behaviours[i], bot))
             continue;
         const float urgency = behaviours[i]->getUrgency(bot);
@@ -903,11 +932,13 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         choices.add(strikes ? ActFire : ActDuck, LevelTask, 0.85f, strikes ? "a launcher for the tank" : "a tank is about",
                     strikes ? fire : -1);
     // On his way: a few shots at whoever shows himself, unless he is under heavy fire, then on.
-    const bool stops = canFire && going && prey.away < t.Fight_stop && pressure < nerve + 0.2f;
+    const bool stops = canFire && going && prey.away < stopsWithin(t.Fight_stop, prey.soldier ? prey.best : 0.0f) && pressure < nerve + 0.2f;
     if (canFire)
         choices.add(ActFire, LevelTask, stops ? 0.86f : 0.68f + 0.04f * person.drive,
                     stops ? "a few shots on the way" : "an enemy in sight", fire);
-    if (board >= 0)
+    if (board >= 0 && task.kind == TaskBoard)
+        choices.add(ActBoard, LevelTask, 0.9f, "his seat", board);
+    else if (board >= 0)
         choices.add(ActBoard, LevelTask, boarding(bot, own, mind, behaviours[board], plan, pressure, time), "a vehicle", board);
     if (isPlaced(task))
     {
@@ -975,17 +1006,23 @@ void followVehicle(BotMain* bot, Information* own, Mind& mind, BotBehaviour* con
     const float away = vehicle ? flat(vehicle->getPosition(), standsAt(own)) : 0.0f;
     if (handle != mind.vehicle || away < mind.vehicleBest - 1.0f)
     {
+        if (vehicle && handle != mind.vehicle && tuning().Log_every > 0.0f)
+            say(LogBot, "bot %u: goes to %s, %.0f m away", bot->getBotId(), vehicle->getName().c_str(), away);
+        if (vehicle && handle != mind.vehicle)
+            setsOutFor(bot, handle, time + std::min(4.0f + away / 2.0f, 40.0f));
         mind.vehicle = handle;
         mind.vehicleBest = away;
         mind.vehicleBestAt = time;
     }
-    else if (vehicle && (time - mind.vehicleBestAt > 6.0 || isShut(bot->getBotId())))
+    else if (vehicle && (time - mind.vehicleBestAt > (hasSeat(bot) && time - mind.stillSince < 3.0 ? 30.0 : 6.0) || isShut(bot->getBotId())))
     {
         mind.vehicleNot = handle;
         mind.vehicleNotUntil = time + 30.0;
         mind.vehicle = kNobody;
         say(LogBot, "bot %u: gives up the vehicle %s, %.0f m away: %s", bot->getBotId(), vehicle->getName().c_str(), away,
             isShut(bot->getBotId()) ? "no way there" : "gets no nearer");
+        missesSeat(bot, "does not get to it");
+        setsOutFor(bot, kNobody, 0.0);
     }
 }
 
@@ -1069,6 +1106,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     behaviour = -1;
     if (!advanced(LayerBot))
         return VerdictLegacy;
+    thinkCrews();
     if (time < lastTime - 1.0)
     {
         minds.clear();                      // the next map
@@ -1551,6 +1589,27 @@ void shotNear(Bot* bot, float miss, const Vec3& from, bool hit)
         return;
     minds[bot->getBotId()].pressure.add(shotPressure(miss, hit), now(), tuning().Danger_halfLife);
     noteFire(bot, from);
+}
+
+const char* busyFor(BotMain* bot, float away, bool called)
+{
+    const Mind* const mind = active(bot);
+    if (!mind || mind->lent)
+        return "not himself";
+    if (swims(selfOf(bot)))
+        return "swims";
+    if (mind->refuge || mind->act == ActDive || mind->act == ActDuck || mind->act == ActRefuge || mind->act == ActEvade || mind->hunter != kNobody)
+        return "hides";
+    if (mind->act == ActFire || mind->act == ActCharge)
+        return "fights";
+    if (mind->act == ActAssist)
+        return "helps somebody";
+    if (mind->act == ActBoard && !called)
+        return "goes to something else";
+    if (taskOf(bot).kind == TaskCapture && !called)
+        return "takes the flag";
+    const float threat = mind->threats.empty() ? 1000.0f : flat(mind->threats[0].place, mind->last);
+    return mayBoard(away, mind->pressure.at(now(), tuning().Danger_halfLife), mind->sawAt, threat, called) ? 0 : "an enemy is about";
 }
 
 float pressureOn(Bot* bot)

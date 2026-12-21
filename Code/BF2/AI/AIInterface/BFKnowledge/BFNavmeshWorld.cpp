@@ -1,6 +1,9 @@
 // [CHOSEN, not recovered] docs/navmesh.md.
 
 #include "BFNavmeshWorld.h"
+#include "AITemplate.h"
+#include "AITemplateManager.h"
+#include "AITemplateMobile.h"
 
 #include <algorithm>
 #include <cctype>
@@ -483,8 +486,21 @@ void BFNavmeshWorld::newcomers()
         NavmeshVehicle vehicle;
         if (!Layout::parent(it->second) && canMove(it->second) && it->second->queryInterface(world::IID_IPlayerControlObject)
             && buildOf(it->second, vehicle))
+        {
+            vehicle.name = it->second->getTemplate()->getName();
+            vehicle.navmesh = saidOf(it->second);
             m_vehicles.push_back(vehicle);
+        }
     }
+}
+
+std::string BFNavmeshWorld::saidOf(world::IObject* object)
+{
+    const world::SimpleObjectTemplate* const simple = static_cast<const world::SimpleObjectTemplate*>(
+        const_cast<world::IObjectTemplate*>(object->getTemplate())->queryImplementation(world::CID_SimpleObjectTemplate));
+    AITemplate* const said = simple && !simple->m_aiTemplate.empty() && AITemplateManager::m_instance
+                                 ? AITemplateManager::m_instance->getTemplate(simple->m_aiTemplate) : 0;
+    return said && said->isMobile() ? static_cast<const AITemplateMobile*>(said->m_plugIns[3])->m_navmesh : std::string();
 }
 
 const std::vector<NavmeshVehicle>& BFNavmeshWorld::vehicles()

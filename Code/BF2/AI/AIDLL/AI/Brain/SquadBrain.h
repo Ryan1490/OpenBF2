@@ -52,6 +52,13 @@ bool missionPlace(BotMain* bot, Information* own, Vec3& place);
 // The kind of order his squad has from the strategy, under either system, in a word or two. For the observer.
 const char* orderOf(BotMain* bot);
 
+// What one of his squad is sent for, whatever he sits in: `plan` gets the objective, where and how wide it is, and whose;
+// `goal` its number, -1 for a mere place. False without anything to do.
+bool goalOf(BotMain* bot, Information* own, SquadPlan& plan, int& goal);
+// The plan he goes by on foot, as it was last made; 0 without one.
+const SquadPlan* knownPlan(BotMain* bot);
+const SquadPlan* missionPlan(int key);      // of a squad, by squadKey, with something to do; also while he is dead
+
 void forgetSquads();                        // a new map
 
 } // namespace brain

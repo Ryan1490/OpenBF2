@@ -8,6 +8,9 @@
 
 #include "BrainLog.h"
 #include "BrainSettings.h"
+#include "CrewBrain.h"
+#include "CrewRules.h"
+#include "Objectives.h"
 #include "SoldierBrain.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/SquadCoordinator.h"
@@ -15,11 +18,7 @@
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/Information.h"
 #include "../AIStrategic/SAI.h"
-#include "../AIStrategicEntity/AIStrategicArea.h"
-#include "../AIStrategicEntity/AIStrategicObjectManager.h"
 #include "../Main/AIMain.h"
-#include "../Main/CommonSingletonServer.h"
-#include "../../../AIInterface/BFKnowledge/BFGame.h"
 
 namespace dice {
 namespace hfe {
@@ -47,7 +46,7 @@ struct Squad
     double next = 0.0, routeTime = -1000.0, boundSince = 0.0, contactTime = -1000.0, holdSince = 0.0;
     Vec3 routeTo = {0.0f, 0.0f, 0.0f};
     bool routed = false;                    // its route has been found; else it is the straight line there
-    AIStrategicArea* taking = 0;            // the area whose flag the squad is at
+    int taking = -1;                        // the objective the squad is taking
     Vec3 takenAt = {0.0f, 0.0f, 0.0f};
     float takenRadius = 10.0f;
     double secureUntil = -1000.0;
@@ -65,15 +64,18 @@ struct Group
     unsigned int lead = kNobody;
 };
 
-// The flag a squad goes for without an order.
+// The objective a squad goes for without an order.
 struct Choice
 {
-    AIStrategicArea* last = 0;              // of the last order, and when it still stood
+    int last = -1;                          // of the last order, and when it still stood
     double lastAt = -1000.0;
-    AIStrategicArea* area = 0;
+    int objective = -1;
     bool ours = false;                      // when it was chosen
     double since = 0.0, asked = -1000.0;
-    std::map<AIStrategicArea*, double> blocked;     // no way there: until when
+    std::map<int, double> blocked;          // no way there: until when
+    Purposeful mission;                     // what the squad is on, and what it is told by now
+    bool missionOurs = false;               // when it began
+    double missionSince = 0.0;
 };
 
 const double kNextOrder = 8.0;              // seconds: the strategy mostly has the next order by then
@@ -82,14 +84,14 @@ const double kNextOrder = 8.0;              // seconds: the strategy mostly has 
 struct Siege
 {
     Vec3 at = {0.0f, 0.0f, 0.0f};
-    AIStrategicArea* from = 0;              // that flag
+    int from = -1;                          // that flag
     bool known = false;
     double next = -1000.0;
 };
 
 std::map<int, Squad> squads;
 std::map<int, Choice> choices;              // by squadKey: those of the squad who are far off go there too
-std::map<AIStrategicArea*, Siege> sieges;   // by their base
+std::map<int, Siege> sieges;                // by their base
 std::map<int, Group> groups;
 std::set<unsigned int> apart;               // bots
 int lastTask = 0;
@@ -97,8 +99,8 @@ double lastTime = 0.0;
 
 int keyOf(BotMain* bot)
 {
-    return advanced(LayerSquad) && !apart.count(bot->getBotId()) ? squadKey(bot)
-                                                                : 200000 + static_cast<int>(bot->getBotId());
+    return advanced(LayerSquad) && !apart.count(bot->getBotId()) && !hasSeat(bot) ? squadKey(bot)
+                                                                                  : 200000 + static_cast<int>(bot->getBotId());
 }
 
 void sortOut(BotMain* bot, double time)
@@ -118,7 +120,7 @@ void sortOut(BotMain* bot, double time)
         SquadMember* const member = all->getSquadMember(i);
         BotMain* const other = member && member->isBot() ? static_cast<BotMain*>(member->getBot()) : 0;
         Information* const info = other ? selfOf(other) : 0;
-        if (!info || !isFree(other, info) || other->isDeactivated())
+        if (!info || !isFree(other, info) || other->isDeactivated() || hasSeat(other))
             continue;
         bots.push_back(other);
         places.push_back(standsAt(info));
@@ -155,112 +157,82 @@ void sortOut(BotMain* bot, double time)
     }
 }
 
-// As the side knows it now; AIStrategicObject::getSide answers with who had it at first.
-bool isOurs(const AIStrategicArea* area, int side)
-{
-    return (side == 1 || side == 2) && area->m_status[side - 1] == StatusMap::Owned;
-}
-
-// The flag of an area; false if it has none, or one that never changes hands.
-bool flagOf(const AIStrategicArea* area, Vec3& centre, float& radius)
-{
-    bool active = false;
-    return area->m_controlPointId != 0xFFFFFFFFu
-           && static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame)
-                  ->getControlPointInfo(area->m_controlPointId, centre, radius, active)
-           && active && radius > 2.0f;
-}
-
 bool isCommanded(int side)                  // by a player
 {
     ISAI* const strategy = (side == 1 || side == 2) && IAIMain::m_instance ? IAIMain::m_instance->getSAI(side) : 0;
     return strategy && strategy->isPlayerCommander();
 }
 
-// The nearest flag that is not ours, further away for those others go for already; ours when there is no other. He stays
+// The nearest one that is not ours, further away for those others go for already; ours when there is no other. He stays
 // with it until it changes hands.
-AIStrategicArea* ownChoice(BotMain* bot, const Vec3& at)
+int ownChoice(BotMain* bot, const Vec3& at)
 {
     const int side = bot->getSide(), key = squadKey(bot);
     const double time = now();
     Choice& mine = choices[key];
     const bool fresh = time - mine.asked < 10.0;
     mine.asked = time;
-    if (mine.area && fresh && mine.ours == isOurs(mine.area, side) && time - mine.since < (mine.ours ? 60.0 : 180.0))
-        return mine.area;
-    const std::vector<AIStrategicObject*>& objects = AIStrategicObjectManager::getInstance()->getStrategicObjects();
-    AIStrategicArea* best = 0;
-    float least = 1e9f;
-    for (std::size_t i = 0; i < objects.size(); ++i)
-    {
-        AIStrategicArea* const area = dynamic_cast<AIStrategicArea*>(objects[i]);
-        Vec3 pole = {0.0f, 0.0f, 0.0f};
-        float radius = 0.0f;
-        if (!area || !flagOf(area, pole, radius))
-            continue;
-        const std::map<AIStrategicArea*, double>::const_iterator blocked = mine.blocked.find(area);
-        float cost = flat(pole, at) + (isOurs(area, side) ? 10000.0f : 0.0f)
-                     + (blocked != mine.blocked.end() && time < blocked->second ? 1000.0f : 0.0f);
-        for (std::map<int, Choice>::const_iterator it = choices.begin(); it != choices.end(); ++it)
-            if (it->first != key && it->first < 100000 && it->first / 1000 == side && it->second.area == area
-                && time - it->second.asked < 10.0)
-                cost += 60.0f;
-        if (cost < least)
-        {
-            least = cost;
-            best = area;
-        }
-    }
-    if (best && best != mine.area)
+    const std::vector<Objective>& all = objectives();
+    const int known = static_cast<int>(all.size());
+    if (mine.objective >= known)
+        mine.objective = -1;
+    if (mine.objective >= 0 && fresh && mine.ours == isOurs(all[mine.objective], side)
+        && time - mine.since < (mine.ours ? 60.0 : 180.0))
+        return mine.objective;
+    std::vector<float> dearer(all.size(), 0.0f);
+    for (std::map<int, double>::const_iterator it = mine.blocked.begin(); it != mine.blocked.end(); ++it)
+        if (time < it->second && it->first >= 0 && it->first < known)
+            dearer[it->first] += 1000.0f;
+    for (std::map<int, Choice>::const_iterator it = choices.begin(); it != choices.end(); ++it)
+        if (it->first != key && it->first < 100000 && it->first / 1000 == side && it->second.objective >= 0
+            && it->second.objective < known && time - it->second.asked < 10.0)
+            dearer[it->second.objective] += 60.0f;
+    const int best = nearestFor(all, side, at, dearer);
+    if (best >= 0 && best != mine.objective)
         say(LogSquad, "squad %d: no order, %s by itself: %s, %.0f m away", key,
-            isOurs(best, side) ? "holds our flag" : "goes for a flag", best->m_name.c_str(),
-            flat(best->getOrderPos(-1, side), at));
-    mine.area = best;
-    mine.ours = best && isOurs(best, side);
+            isOurs(all[best], side) ? "holds our flag" : "goes for a flag", all[best].name.c_str(),
+            flat(orderPlace(all[best], 0, side), at));
+    mine.objective = best;
+    mine.ours = best >= 0 && isOurs(all[best], side);
     mine.since = time;
     return best;
 }
 
-// Every flag is ours and the order is to go for their base, which nobody can take: most squads wait for them on the way
+// Everything is ours and the order is to go for their base, which nobody can take: most squads wait for them on the way
 // out, out of the spawn points' reach; the others hold. Marching in there is what the original does.
-bool siegeOf(BotMain* bot, Information* own, AIStrategicArea* theirs, Vec3& at)
+bool siegeOf(BotMain* bot, Information* own, const Objective& theirs, Vec3& at)
 {
     const float keep = tuning().Squad_siege;
     const int side = bot->getSide(), key = squadKey(bot);
     if (!(keep > 0.0f) || isOurs(theirs, side) || (key < 100000 && key % 3 == 2))
         return false;
-    const Vec3 base = theirs->getOrderPos(own->getMobile()->getVehicleNumber(), side);
-    const std::vector<AIStrategicObject*>& objects = AIStrategicObjectManager::getInstance()->getStrategicObjects();
-    AIStrategicArea* nearest = 0;
-    Vec3 pole = base;
+    const Vec3 base = orderPlace(theirs, own, side);
+    const std::vector<Objective>& all = objectives();
+    int nearest = -1;
     float least = 1e9f;
-    for (std::size_t i = 0; i < objects.size(); ++i)
+    for (std::size_t i = 0; i < all.size(); ++i)
     {
-        AIStrategicArea* const area = dynamic_cast<AIStrategicArea*>(objects[i]);
-        Vec3 centre = {0.0f, 0.0f, 0.0f};
-        float radius = 0.0f;
-        if (!area || !flagOf(area, centre, radius))
+        if (!isOpen(all[i]))
             continue;
-        if (!isOurs(area, side))
+        if (!isOurs(all[i], side))
             return false;                       // there is one to take
-        if (flat(centre, base) < least)
+        if (flat(all[i].place, base) < least)
         {
-            least = flat(centre, base);
-            nearest = area;
-            pole = centre;
+            least = flat(all[i].place, base);
+            nearest = static_cast<int>(i);
         }
     }
-    if (!nearest)
+    if (nearest < 0)
         return false;
     const double time = now();
-    Siege& siege = sieges[theirs];
+    Siege& siege = sieges[theirs.id];
     if (siege.from != nearest)
         siege = Siege();
     siege.from = nearest;
     if (!siege.known && time >= siege.next)
     {
         FootNavigator feet(own);
-        Vec3 start = pole, end = base;
+        Vec3 start = all[nearest].place, end = base;
         std::vector<Vec3> way;
         bool failed = !feet.settle(standsAt(own), start) || !feet.settle(standsAt(own), end);
         if (!failed && feet.route(300000 + side, start, end, way, failed))
@@ -269,7 +241,7 @@ bool siegeOf(BotMain* bot, Information* own, AIStrategicArea* theirs, Vec3& at)
             siege.at = routeAt(way, std::max(length - keep, length * 0.5f));
             siege.known = true;
             say(LogSquad, "side %d: every flag is ours, waits for them at %.0f/%.0f, %.0f m from %s", side, siege.at.x,
-                siege.at.z, flat(siege.at, base), theirs->m_name.c_str());
+                siege.at.z, flat(siege.at, base), theirs.name.c_str());
         }
         else if (failed)
             siege.next = time + 60.0;
@@ -278,7 +250,25 @@ bool siegeOf(BotMain* bot, Information* own, AIStrategicArea* theirs, Vec3& at)
     return siege.known;
 }
 
-bool objectiveOf(BotMain* bot, Information* own, SquadPlan& plan, AIStrategicArea*& area)
+// The one the squad stays with, whatever it is told every few seconds; a player's word counts at once.
+int missionOf(BotMain* bot, Choice& mine, int goal, double time)
+{
+    const int side = bot->getSide(), before = mine.mission.kept;
+    const Objective* const on = objective(before);
+    const bool stands = on && isOpen(*on) && isOurs(*on, side) == mine.missionOurs && !isCommanded(side);
+    if (turnsTo(mine.mission, goal, stands, time, tuning().Squad_settles))
+    {
+        const Objective* const next = objective(goal);
+        say(LogSquad, "squad %d: mission: %s%s, after %.0f s on %s", squadKey(bot), !next ? "a place" : isOurs(*next, side) ? "holds "
+            : isOpen(*next) ? "takes " : "goes for ", next ? next->name.c_str() : "", time - mine.missionSince,
+            !on ? "none" : on->name.c_str());
+        mine.missionOurs = next && isOurs(*next, side);
+        mine.missionSince = time;
+    }
+    return mine.mission.kept;
+}
+
+bool objectiveOf(BotMain* bot, Information* own, SquadPlan& plan, int& goal)
 {
     SquadCoordinator* const squad = squadOf(bot);
     const bool sent = squad && squad->squadHasMission();
@@ -286,35 +276,40 @@ bool objectiveOf(BotMain* bot, Information* own, SquadPlan& plan, AIStrategicAre
     Choice& mine = choices[squadKey(bot)];
     if (mine.lastAt < 0.0)
         mine.lastAt = time;                 // the round has begun: an order may be on its way
-    float radius = 0.0f;
-    area = sent ? squad->getSquadStrategicAreaAssignment() : 0;
-    const bool base = area && area->m_controlPointId != 0xFFFFFFFFu && !flagOf(area, plan.pole, radius);
-    if (base && !isCommanded(bot->getSide()) && siegeOf(bot, own, area, plan.objective))
+    goal = orderedObjective(bot);
+    const Objective* aim = objective(goal);
+    const bool base = aim && aim->action == ObjectiveTake && !isOpen(*aim);
+    if (base && !isCommanded(bot->getSide()) && siegeOf(bot, own, *aim, plan.objective))
     {
-        area = 0;
+        goal = -1;
         plan.flag = false;
         plan.owned = true;                  // to be there, not to take it
         plan.radius = 10.0f;
         return true;
     }
     if (!sent || (base && !isCommanded(bot->getSide())))
-        area = time - mine.lastAt < kNextOrder ? mine.last : ownChoice(bot, standsAt(own));
+        goal = time - mine.lastAt < kNextOrder ? mine.last : ownChoice(bot, standsAt(own));
     else
     {
-        mine.last = area;
+        mine.last = goal;
         mine.lastAt = time;
     }
+    if (crewsServe())
+        goal = missionOf(bot, mine, goal, time);
     plan.flag = false;
     plan.radius = 10.0f;
-    if (area)
+    aim = objective(goal);
+    if (aim)
     {
-        plan.objective = area->getOrderPos(own->getMobile()->getVehicleNumber(), bot->getSide());
-        plan.owned = isOurs(area, bot->getSide());
-        plan.flag = flagOf(area, plan.pole, radius);
+        plan.objective = orderPlace(*aim, own, bot->getSide());
+        plan.owned = isOurs(*aim, bot->getSide());
+        plan.flag = aim->action == ObjectiveTake && isOpen(*aim);
         if (plan.flag)
         {
-            plan.radius = radius;
-            if (flat(plan.pole, plan.objective) > radius * 0.5f || std::fabs(plan.pole.y - plan.objective.y) > radius * 0.5f)
+            plan.pole = aim->place;
+            plan.radius = aim->radius;
+            if (flat(plan.pole, plan.objective) > plan.radius * 0.5f
+                || std::fabs(plan.pole.y - plan.objective.y) > plan.radius * 0.5f)
                 plan.objective = plan.pole;         // the order's place would not take the flag
         }
         return true;
@@ -337,7 +332,7 @@ float toFlag(const SquadPlan& plan, const Vec3& at)
 
 void collect(BotMain* bot, Information* own, Squad& squad, double time)
 {
-    SquadCoordinator* const all = advanced(LayerSquad) && !apart.count(bot->getBotId()) ? squadOf(bot) : 0;
+    SquadCoordinator* const all = advanced(LayerSquad) && !apart.count(bot->getBotId()) && !hasSeat(bot) ? squadOf(bot) : 0;
     Member& me = squad.members[bot->getBotId()];
     me.bot = bot;
     me.at = standsAt(own);
@@ -347,7 +342,7 @@ void collect(BotMain* bot, Information* own, Squad& squad, double time)
         SquadMember* const member = all->getSquadMember(i);
         BotMain* const other = member && member->isBot() ? static_cast<BotMain*>(member->getBot()) : 0;
         Information* const info = other && other != bot ? selfOf(other) : 0;
-        if (!info || apart.count(other->getBotId()) || !isFree(other, info) || other->isDeactivated())
+        if (!info || apart.count(other->getBotId()) || hasSeat(other) || !isFree(other, info) || other->isDeactivated())
             continue;
         Member& entry = squad.members[other->getBotId()];
         entry.bot = other;
@@ -604,7 +599,8 @@ void updateRoute(Squad& squad, int key, const Member& lead, Information* own, do
         const std::map<int, Choice>::iterator mine = choices.find(squadKey(lead.bot));
         if (mine != choices.end() && time - mine->second.asked < 1.0 && !apart.count(lead.bot->getBotId()))
         {
-            mine->second.blocked[mine->second.area] = time + 90.0;
+            if (mine->second.objective >= 0)
+                mine->second.blocked[mine->second.objective] = time + 90.0;
             mine->second.since = -1000.0;           // another one, if there is
         }
         if (sayDue(0x51000000u + key, 20.0))
@@ -622,6 +618,7 @@ const char* squadModeName(int mode)
 
 void forgetSquads()
 {
+    forgetObjectives();
     squads.clear();
     choices.clear();
     sieges.clear();
@@ -662,12 +659,13 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
 
     const Vec3 before = plan.objective;
     const bool had = plan.hasObjective;
-    AIStrategicArea* area = 0;
-    plan.hasObjective = objectiveOf(lead.bot, leadInfo ? leadInfo : own, plan, area);
+    int goal = -1;
+    plan.hasObjective = objectiveOf(lead.bot, leadInfo ? leadInfo : own, plan, goal);
     // A flag just taken is secured first; the next order waits.
-    if (squad.taking && isOurs(squad.taking, bot->getSide()))
+    const Objective* const taken = objective(squad.taking);
+    if (taken && isOurs(*taken, bot->getSide()))
     {
-        squad.taking = 0;
+        squad.taking = -1;
         squad.secureUntil = time + t.Squad_secure;
         say(LogSquad, "squad %d: the flag is ours, secures it for %.0f s", key, t.Squad_secure);
     }
@@ -751,14 +749,14 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
             why = "nothing around";
         }
     }
-    if (mode == SquadCapture && area)
+    if (mode == SquadCapture && goal >= 0)
     {
-        squad.taking = area;
+        squad.taking = goal;
         squad.takenAt = plan.objective;
         squad.takenRadius = plan.radius;
     }
     else if (mode != SquadCapture && mode != SquadBounds)
-        squad.taking = 0;                   // someone else's work, or too far by now
+        squad.taking = -1;                  // someone else's work, or too far by now
     if (mode != plan.mode)
         enter(squad, key, mode, time, why);
 
@@ -785,15 +783,12 @@ bool missionPlace(BotMain* bot, Information* own, Vec3& place)
         place = planned->second.plan.objective;
         return planned->second.plan.hasObjective;
     }
-    SquadCoordinator* const squad = squadOf(bot);
-    AIStrategicArea* const area = squad && squad->squadHasMission() ? squad->getSquadStrategicAreaAssignment() : 0;
-    if (!area || !own || !own->getMobile())
+    const Objective* const aim = objective(orderedObjective(bot));
+    if (!aim || !own || !own->getMobile())
         return false;
-    place = area->getOrderPos(own->getMobile()->getVehicleNumber(), bot->getSide());
-    Vec3 pole = place;
-    float radius = 0.0f;
-    if (flagOf(area, pole, radius) && flat(pole, place) > radius)
-        place = pole;
+    place = orderPlace(*aim, own, bot->getSide());
+    if (aim->action == ObjectiveTake && isOpen(*aim) && flat(aim->place, place) > aim->radius)
+        place = aim->place;
     return true;
 }
 
@@ -802,18 +797,33 @@ const char* orderOf(BotMain* bot)
     SquadCoordinator* const squad = squadOf(bot);
     if (!squad || !squad->squadHasMission())
         return "none";
-    const AIStrategicArea* const area = squad->getSquadStrategicAreaAssignment();
-    if (!area)
+    const Objective* const aim = objective(orderedObjective(bot));
+    if (!aim)
         return "a place";
-    Vec3 centre = {0.0f, 0.0f, 0.0f};
-    float radius = 0.0f;
-    const bool ours = isOurs(area, bot->getSide());
-    return flagOf(area, centre, radius) ? (ours ? "our flag" : "a flag to take") : ours ? "our base" : "their base";
+    const bool ours = isOurs(*aim, bot->getSide());
+    return aim->action == ObjectiveTake && isOpen(*aim) ? (ours ? "our flag" : "a flag to take") : ours ? "our base" : "their base";
+}
+
+bool goalOf(BotMain* bot, Information* own, SquadPlan& plan, int& goal) { return objectiveOf(bot, own, plan, goal); }
+
+const SquadPlan* knownPlan(BotMain* bot)
+{
+    const std::map<int, Squad>::const_iterator squad = squads.find(keyOf(bot));
+    return squad == squads.end() ? 0 : &squad->second.plan;
+}
+
+const SquadPlan* missionPlan(int key)
+{
+    const std::map<int, Squad>::const_iterator squad = squads.find(key);
+    return squad == squads.end() || !squad->second.plan.hasObjective ? 0 : &squad->second.plan;
 }
 
 const Task& taskOf(BotMain* bot)
 {
     static const Task none;
+    static Task board;
+    if (seatTask(bot, board))
+        return board;
     const int key = keyOf(bot);
     const std::map<int, Squad>::const_iterator squad = squads.find(key);
     if (squad == squads.end())

@@ -110,6 +110,7 @@ void measure(const CoverQuery& query, const std::vector<Contact>& threats, const
     for (std::size_t i = 0; i < threats.size(); ++i)
         if (threats[i].handle != kNobody || threats[i].sure)
             spot.threat = std::min(spot.threat, flat(threats[i].place, candidate.at));
+    spot.suits = spot.threat < 999.0f ? rangeSuits(spot.threat, query.best) : 1.0f;
     spot.height = candidate.at.y - main.place.y;
     spot.solid = true;                      // looked at later
     const double time = now();

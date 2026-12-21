@@ -309,6 +309,7 @@ void NavmeshSystem::close()
     }
     m_builder.reset();
     m_scene.reset();
+    m_said.clear();
     m_ready = false;
 }
 
@@ -530,7 +531,20 @@ const std::vector<NavmeshVehicle>& NavmeshSystem::vehicles()
 {
     static const std::vector<NavmeshVehicle> none;
     if (!m_vehicles && m_world)
+    {
         m_vehicles = &m_world->vehicles();
+        for (std::size_t i = 0; i < m_vehicles->size(); ++i)
+        {
+            const NavmeshVehicle& one = (*m_vehicles)[i];
+            if (one.navmesh.empty() || !m_said.insert(one.name).second)
+                continue;
+            if (bodyNamed(one.navmesh) < 0)
+                say("%s: aiTemplatePlugIn.navmesh %s: no such mesh (Jeep, Armour, Tank or Boat), its width decides", one.name.c_str(),
+                    one.navmesh.c_str());
+            else
+                say("%s goes by the mesh of the %s, as its .ai file says", one.name.c_str(), nameOf(bodyNamed(one.navmesh)));
+        }
+    }
     return m_vehicles ? *m_vehicles : none;
 }
 
@@ -545,6 +559,9 @@ const NavmeshVehicle* NavmeshSystem::vehicle(unsigned int object)
 
 int NavmeshSystem::bodyOf(const NavmeshVehicle& vehicle) const
 {
+    const int said = vehicle.navmesh.empty() ? -1 : bodyNamed(vehicle.navmesh);
+    if (said >= 0 && (vehicle.sails || vehicle.wheels || vehicle.tracked))
+        return said;                                    // aiTemplatePlugIn.navmesh in its .ai file
     if (vehicle.sails)
         return BodyBoat;
     if (!vehicle.wheels && !vehicle.tracked)

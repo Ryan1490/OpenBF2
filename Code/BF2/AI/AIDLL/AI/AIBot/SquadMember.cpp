@@ -5,6 +5,7 @@
 #include "../../../../Platform/X87Compat.h" // [CHOSEN, not recovered]
 #endif
 #include "SquadMember.h"
+#include "../Brain/CrewBrain.h"
 #include <cmath>
 #include <iostream>
 // static init: ELF 0x1B56E0, 0x1B5740, 0x1B5770: iostream Init only.
@@ -365,6 +366,31 @@ void SquadMember::update(double time)
             else
                 engine->declineSquadOrder(m_squadIndex + 1, m_player);
         }
+    }
+
+    // [CHOSEN, not recovered] docs/bot-brain.md: a driver goes where his ride goes, whatever the formation.
+    Vec3 ride = {0.0f, 0.0f, 0.0f};
+    float near = 0.0f;
+    if (m_bot && m_player && m_player->getIsAlive() && brain::wheelsTo(m_bot, ride, near))
+    {
+        m_assistMember = 0;
+        m_flag30 = false;
+        WaypointList* const before = m_bot->getWaypoints();
+        Information* const own = informationManager->getInformation(m_bot->getCurrentEquipment());
+        const Vec3 at = own ? own->getPosition() : ride;
+        Vec3 goal = ride;
+        const bool sent = before && before->getId() == 1 && before->getGoalPoint(goal);
+        const float off = (goal.x - ride.x) * (goal.x - ride.x) + (goal.z - ride.z) * (goal.z - ride.z);
+        const float left = (at.x - ride.x) * (at.x - ride.x) + (at.z - ride.z) * (at.z - ride.z);
+        if (sent ? off > 4.0f : left > near * near * 4.0f)
+        {
+            WPMoveTo::GoalList goals;
+            goals.push_back(std::make_pair(ride, -1));
+            m_bot->setWaypoints(new WPMoveTo(near, 60.0f, 2, goals));
+        }
+        m_vector60 = ride;
+        m_havePath = true;
+        return;
     }
 
     // Formation remains the entry capture; member index is fresh after callbacks.
