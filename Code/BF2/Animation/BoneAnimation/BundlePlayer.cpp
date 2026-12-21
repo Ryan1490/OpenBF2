@@ -67,12 +67,17 @@ void BundlePlayer::resetTime()
 void BundlePlayer::setBlendAnimations(float blend, int indexA, int indexB)
 {
     Bundle* const bundle = m_bundle;
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_BLEND_WALK) && BF2_ANIM_BLEND_WALK
+    if (bundle->m_animations.size() <= 1)
+        return;
+#else
     int count = 0;
     for (Bundle::AnimationList::const_iterator it = bundle->m_animations.begin();
          it != bundle->m_animations.end(); ++it)
         ++count;
     if (count <= 1)
         return;
+#endif
 
     m_blendFactor = blend;
     const int previous = m_blendIndexA;
@@ -401,26 +406,44 @@ void BundlePlayer::applyAnimations(Skeleton* skeleton)
     }
 
     Bundle* const bundle = m_bundle;
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_BLEND_WALK) && BF2_ANIM_BLEND_WALK
+    // [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/8
+    // The pair is ordered by the blend, not by position in the list.
+    const int indexB = m_blendIndexB;
+    const auto count = bundle->m_animations.size();
+    if (indexB < 0 || static_cast<std::size_t>(indexA) >= count ||
+        static_cast<std::size_t>(indexB) >= count)
+        return;
+    auto it = bundle->m_animations.begin();
+    const int first = indexA < indexB ? indexA : indexB;
+    const int last = indexA < indexB ? indexB : indexA;
+    for (int i = 0; i < first; ++i)
+        ++it;
+    BoneAnimation* const earlier = it->second;
+    for (int i = first; i < last; ++i)
+        ++it;
+    BoneAnimation* const animationA = indexA == first ? earlier : it->second;
+    BoneAnimation* const animationB = indexB == first ? earlier : it->second;
+#else
     int count = 0;
     for (Bundle::AnimationList::const_iterator it = bundle->m_animations.begin();
          it != bundle->m_animations.end(); ++it)
         ++count;
-    if (indexA < count && m_blendIndexB >= 0)
-    {
-        int count2 = 0;
-        for (Bundle::AnimationList::const_iterator it = bundle->m_animations.begin();
-             it != bundle->m_animations.end(); ++it)
-            ++count2;
-        if (m_blendIndexB < count2)
-        {
-            BoneAnimation* const animationA = bundle->getAnimation(indexA);
-            BoneAnimation* const animationB = m_bundle->getAnimation(m_blendIndexB);
-            float offset = 0.0f;
-            if (!m_bundle->useSpeedAsTime && m_blendIndexB == 1)
-                offset = *anim_offsetBackwardTime * animationA->length;
-            applyAnimationsOnSkeleton(skeleton, animationA, animationB, m_blendFactor, offset);
-        }
-    }
+    if (indexA >= count || m_blendIndexB < 0)
+        return;
+    int count2 = 0;
+    for (Bundle::AnimationList::const_iterator it = bundle->m_animations.begin();
+         it != bundle->m_animations.end(); ++it)
+        ++count2;
+    if (m_blendIndexB >= count2)
+        return;
+    BoneAnimation* const animationA = bundle->getAnimation(indexA);
+    BoneAnimation* const animationB = m_bundle->getAnimation(m_blendIndexB);
+#endif
+    float offset = 0.0f;
+    if (!m_bundle->useSpeedAsTime && m_blendIndexB == 1)
+        offset = *anim_offsetBackwardTime * animationA->length;
+    applyAnimationsOnSkeleton(skeleton, animationA, animationB, m_blendFactor, offset);
 }
 
 
