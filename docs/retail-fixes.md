@@ -589,6 +589,19 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/ModRestartPolicy.h`, `Code/BF2/Game/Main/BF2Engine.cpp`,
   `Code/Tests/mod_restart_policy.cpp`
 
+### The wait for the graphics card has a limit
+
+- **Retail:** Each frame waits for the graphics card to finish an earlier one. The loop asks the
+  event query until it stops answering `S_FALSE` (`RendDX9.dll` `0x100040F0`) and has no other way
+  out. When the query never completes, which was seen as Windows woke a sleeping display, the game
+  hangs for good.
+- **OpenBF2:** After 20 ms the loop sleeps between two questions; after one second it gives up,
+  writes the state of the device to `RendDX9Rebuilt.log`, and the frame goes on. The following waits
+  last 50 ms at most until the card answers again.
+- **Applies to:** Client and editor; Windows and the Direct3D 9 ports.
+- **Source:** `Code/BF2/RendDX9/QueryManager.cpp`. The idea is from `AndreasLauvhjell/OpenBF2CE`,
+  commit `729cc967`.
+
 ## Server
 
 ### AI radio messages consume one allowance

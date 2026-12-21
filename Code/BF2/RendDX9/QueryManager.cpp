@@ -401,6 +401,32 @@ void queryIssueEnd(void* query)
     }
 }
 
+// [CHOSEN, not recovered] Retail fix "The wait for the graphics card has a limit"
+// (docs/retail-fixes.md). Answers whether the wait begun at `start` milliseconds is over. After a
+// wait that ran out, the following ones are short until the card answers again.
+static bool g_graphicsCardSilent = false;
+
+static bool graphicsWaitOver(unsigned long long start)
+{
+    const unsigned long long waited = ::GetTickCount64() - start;
+    if (waited > 20u)
+        ::Sleep(1);
+    if (waited < (g_graphicsCardSilent ? 50u : 1000u))
+        return false;
+
+    static unsigned int s_count = 0;
+    ++s_count;
+    if (s_count <= 5u || s_count % 200u == 0u)
+    {
+        IDirect3DDevice9* const device = static_cast<RendDX9Base*>(g_rendererBase)->device;
+        ::renddx9abi::logf("queryWaitDone: no answer from the graphics card for %llu ms (time %u), "
+                           "device state %08lx", waited, s_count,
+                           device ? static_cast<unsigned long>(device->TestCooperativeLevel()) : 0ul);
+    }
+    g_graphicsCardSilent = true;
+    return true;
+}
+
 // PE 0x100040F0
 void queryWaitDone(void* query)
 {
@@ -408,9 +434,20 @@ void queryWaitDone(void* query)
     unsigned char* issued = &q->issued();                  // +0x19
     if (*issued)
     {
+        unsigned long long start = 0;
+        bool answered = true;
         while (q->d3dQuery()->GetData(0, 0, D3DGETDATA_FLUSH) == S_FALSE)
         {
+            if (!start)
+                start = ::GetTickCount64();
+            else if (graphicsWaitOver(start))
+            {
+                answered = false;
+                break;
+            }
         }
+        if (answered)
+            g_graphicsCardSilent = false;
         *issued = 0;
     }
 }
