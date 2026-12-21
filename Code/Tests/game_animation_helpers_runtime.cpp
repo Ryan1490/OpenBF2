@@ -205,12 +205,12 @@ void stagingQueueCapacity()
     skeleton.buildApplyAnimationData(false);
     check(skeleton.m_pendingStages.capacity() == capacity, "staging without clear retains queue allocation");
     skeleton.buildApplyAnimationData(true);
-#if defined(_WIN32)
+#if defined(_WIN32) && (DEDICATED || !defined(BF2_ANIM_REUSE_STAGES) || !BF2_ANIM_REUSE_STAGES)
     check(skeleton.m_pendingStages.empty() && skeleton.m_pendingStages.capacity() == 0,
           "PE staging clear releases queue allocation");
 #else
     check(skeleton.m_pendingStages.empty() && skeleton.m_pendingStages.capacity() == capacity,
-          "ELF staging clear retains queue allocation");
+          "staging clear retains queue allocation");
 #endif
 }
 

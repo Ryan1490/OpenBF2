@@ -80,7 +80,9 @@ int main()
             assert(rig.m_pendingStages.size() == 2);
             rig.executeAnimations();
             assert(rig.m_pendingStages.empty());
-#ifdef _WIN32
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_REUSE_STAGES) && BF2_ANIM_REUSE_STAGES
+            assert(rig.m_pendingStages.capacity() >= 2);
+#elif defined(_WIN32)
             assert(rig.m_pendingStages.capacity() == 0);
 #endif
         }
