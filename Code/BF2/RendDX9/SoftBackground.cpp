@@ -122,13 +122,20 @@ bool ready(IDirect3DDevice9* device, const D3DSURFACE_DESC& target)
     return !s.failed;
 }
 
-// The whole of `from` over the whole render target.
-void pass(IDirect3DDevice9* device, IDirect3DPixelShader9* shader, const Copy& from, UINT width, UINT height, const float* constant)
+// `from` over the render target, which it covers; of both only the part `area` (left, top, right, bottom in pixels).
+void pass(IDirect3DDevice9* device, IDirect3DPixelShader9* shader, const Copy& from, UINT width, UINT height,
+          const float* constant, const float* area = 0)
 {
     struct Corner { float x, y, z, w, u, v; };
-    const float right = static_cast<float>(width) - 0.5f, bottom = static_cast<float>(height) - 0.5f;
-    const Corner corners[4] = { { -0.5f, -0.5f, 0.0f, 1.0f, 0.0f, 0.0f }, { right, -0.5f, 0.0f, 1.0f, 1.0f, 0.0f },
-                                { -0.5f, bottom, 0.0f, 1.0f, 0.0f, 1.0f }, { right, bottom, 0.0f, 1.0f, 1.0f, 1.0f } };
+    const float whole[4] = { 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height) };
+    const float* const at = area ? area : whole;
+    Corner corners[4];
+    for (int i = 0; i < 4; ++i)
+    {
+        const float x = at[i & 1 ? 2 : 0], y = at[i & 2 ? 3 : 1];
+        const Corner corner = { x - 0.5f, y - 0.5f, 0.0f, 1.0f, x / whole[2], y / whole[3] };
+        corners[i] = corner;
+    }
     device->SetTexture(0, from.texture);
     device->SetPixelShader(shader);
     device->SetPixelShaderConstantF(0, constant, 1);
@@ -137,12 +144,12 @@ void pass(IDirect3DDevice9* device, IDirect3DPixelShader9* shader, const Copy& f
 
 } // anonymous namespace
 
-bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength)
+bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength, const float* sheet)
 {
     State& s = g_state;
     D3DSURFACE_DESC desc;
     IDirect3DStateBlock9* before = 0;
-    if (!device || !target || strength <= 0.0f || FAILED(target->GetDesc(&desc)) || !ready(device, desc)
+    if (!device || !target || (strength <= 0.0f && !sheet) || FAILED(target->GetDesc(&desc)) || !ready(device, desc)
         || FAILED(device->CreateStateBlock(D3DSBT_ALL, &before)))
         return false;
     IDirect3DSurface9* source = target;
@@ -186,8 +193,12 @@ bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength)
         device->SetTexture(0, 0);
         device->SetRenderTarget(0, target);
         device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
-        const float look[4] = { kGrey, kLight, strength < 1.0f ? strength : 1.0f, 0.0f };
-        pass(device, s.look, a, desc.Width, desc.Height, look);
+        float look[4] = { kGrey, kLight, strength < 1.0f ? strength : 1.0f, 0.0f };
+        if (strength > 0.0f)
+            pass(device, s.look, a, desc.Width, desc.Height, look);
+        look[2] = 1.0f;
+        if (sheet && strength < 1.0f)
+            pass(device, s.look, a, desc.Width, desc.Height, look, sheet);
         device->SetTexture(0, 0);
         device->SetDepthStencilSurface(depth);
         drop(depth);

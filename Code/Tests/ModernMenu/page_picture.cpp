@@ -298,8 +298,10 @@ int main(int argc, char** argv)
             else
                 device->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF5A6A58, 1.0f, 0);
             QueryPerformanceCounter(&before);
-            if (page == modernmenu::Page::Settings && soft > 0.0f)
-                drawn = dice::hfe::dx9rend::soft::draw(device, back, soft) && drawn;
+            float sheet[4];
+            const bool there = page == modernmenu::Page::Settings && ui->sheet(sheet);
+            if (there)
+                drawn = dice::hfe::dx9rend::soft::draw(device, back, soft, sheet) && drawn;
             back->Release();
             drawn = ui->draw(page, device, width, height) && drawn;
             QueryPerformanceCounter(&after);

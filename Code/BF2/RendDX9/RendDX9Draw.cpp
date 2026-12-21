@@ -468,9 +468,9 @@ void rendererCaptureScreen(RendDX9Base* b)
 static IDirect3DSurface9* s_offered = 0;        // the target of the frame that is being offered
 static bool s_softened = false;
 
-static void softenOffered(float strength)
+static void softenOffered(float strength, const float* sheet)
 {
-    if (s_offered && soft::draw(device(), s_offered, strength))
+    if (s_offered && soft::draw(device(), s_offered, strength, sheet))
         s_softened = true;
 }
 

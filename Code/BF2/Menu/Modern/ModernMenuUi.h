@@ -101,6 +101,7 @@ public:
     virtual void mouseWheel(float notches) = 0;                 // away from the player is positive
     virtual void key(Key key) = 0;
     virtual bool pointerOnPage() = 0;                           // over something that is drawn
+    virtual bool sheet(float* area) = 0;                        // left, top, right, bottom in pixels, a little inside its edge
 };
 
 // `folders` are searched in order for the pages, their style sheets, texts and fonts. Null when the pages or a font

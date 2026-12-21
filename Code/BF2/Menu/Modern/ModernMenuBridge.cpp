@@ -167,8 +167,10 @@ public:
         m_softenedAt = now;
         const bool sharp = frame.world && now < m_sharpUntil;
         m_softness = sharp ? (std::max)(0.0f, m_softness - step) : (std::min)(1.0f, m_softness + step);
-        if (frame.soften && m_softness > 0.0f)
-            frame.soften(m_softness);
+        float sheet[4];                             // below the letters it stays as it is
+        const bool there = m_ui && m_ui->sheet(sheet);
+        if (frame.soften && (there || m_softness > 0.0f))
+            frame.soften(m_softness, there ? sheet : 0);
     }
 
     void stop()
@@ -292,7 +294,7 @@ public:
     // Distances and speeds; the others have a name for each of their few values.
     static bool isSlider(const std::string& name)
     {
-        for (const char* one : { "shadows.farRange", "shadows.farInterval", "shadows.nearRange", "shadows.soldierRange",
+        for (const char* one : { "shadows.farRange", "shadows.nearRange", "shadows.soldierRange",
                                  "image.detailDistance", "video.viewDistance", "pointer.speed" })
             if (name == one)
                 return true;

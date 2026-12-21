@@ -234,6 +234,19 @@ public:
     }
     void mouseWheel(float notches) override { m_context->ProcessMouseWheel(Rml::Vector2f(0.0f, -notches), 0); }
     bool pointerOnPage() override { return m_context->IsMouseInteracting(); }
+    bool sheet(float* area) override
+    {
+        Rml::Element* const panel = m_document && m_page == Page::Settings ? m_document->GetElementById("panel") : nullptr;
+        if (!panel)
+            return false;
+        const Rml::Vector2f at = panel->GetAbsoluteOffset(Rml::BoxArea::Border), size = panel->GetBox().GetSize(Rml::BoxArea::Border);
+        const float inside = 5.0f * m_context->GetDensityIndependentPixelRatio();      // of its round corners
+        area[0] = at.x + inside;
+        area[1] = at.y + inside;
+        area[2] = at.x + size.x - inside;
+        area[3] = at.y + size.y - inside;
+        return true;
+    }
 
     void key(Key key) override
     {
