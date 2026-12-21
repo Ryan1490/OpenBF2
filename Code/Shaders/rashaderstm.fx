@@ -43,7 +43,7 @@ Light Lights[NUM_LIGHTS];                       // in the mesh's own space
 
 float4x4 WorldViewProjection;
 float4x4 ShadowProjMat : ShadowProjMatrix;      // the mesh's place in the sun's axes
-float4x4 ShadowTrapMat : ShadowTrapMatrix;
+float4x4 ShadowTrapMat : ShadowTrapMatrix;       // its first number is 1 for a coarse level of detail
 float4 ObjectSpaceCamPos;
 float4 Transparency = 1.0;
 bool AlphaTest = false;
@@ -226,7 +226,8 @@ PixelOut SurfacePixel(Surface input)
 		#endif
 		#if READS_SUN_MAPS && _LIGHTMAP_
 			float around = tex2Dlod(LightmapSampler, float4(input.lightmap, 0.0, SUN_AROUND_LEVEL)).g;
-			float sun = SunVisibility(input.sun, baked.g, around);
+			float held = lerp(SunHeldNear(around), SunHeldFar(baked.g), ShadowTrapMat[0][0]);
+			float sun = SunVisibility(input.sun, baked.g, held);
 		#elif READS_SUN_MAPS
 			float sun = SunVisibility(input.sun);
 		#else

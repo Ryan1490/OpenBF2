@@ -5626,7 +5626,8 @@ bool renderSunShadowMaps(void* manager)
         const bool soldier = geometryReflectionType(root) == kSkinnedMeshReflectionType;
         if (radius < 0.005f * distance || (soldier && distance > soldierRange))
             continue;
-        if (firstPerson && ownVehicle == object && !d.firstPersonShadows)
+        // As in buildDirectionalRecord: in first person the player's own object shows arms and a weapon alone.
+        if (firstPerson && ownVehicle == object)
             continue;
         LocalBoundingBox box;
         collectDirectionalChildren(manager, object, box);
