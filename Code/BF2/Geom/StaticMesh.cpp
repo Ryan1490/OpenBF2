@@ -1853,7 +1853,8 @@ void StaticMesh::updateObjectParameters()
         reinterpret_cast<Mat4*>(op.shadowProjMat.value)->fullMult(*m_transform, sunshadows::lightSpace());
         // The maps hold the finest level of detail. A coarser one lies partly inside it and would be in its
         // own shadow: it is taken for nearer to the sun, and the shader asks its lightmap for what that hides.
-        const bool coarse = m_dword318 > 0u;
+        // While two levels fade into each other they share these parameters.
+        const bool coarse = m_dword318 > 0u || dx9rend::steady::detailFading(this);
         if (coarse)
             reinterpret_cast<Mat4*>(op.shadowProjMat.value)->m[14] -= (std::min)(12.0f, (std::max)(1.0f, 0.25f * getBoundingRadius()));
         std::memcpy(op.shadowTrapMat.value, op.shadowProjMat.value, sizeof(op.shadowTrapMat.value));
