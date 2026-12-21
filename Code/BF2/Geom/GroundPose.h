@@ -193,7 +193,7 @@ inline unsigned place(Mat4* pose,Contact left,Contact right,float& drop,
 // simulation skeleton. An anchor is a world-space ankle and sole direction.
 struct PlantState {
     V anchor[2]{}, normal[2]{}, origin{};
-    float heading[2]{}, pelvis=0, phase=0, height[2]{};
+    float heading[2]{}, pelvis=0, phase=0, height[2]{}, settled=0;
     bool locked[2]{},valid[2]{};
     int swing=-1;
     double time=0;
@@ -204,6 +204,10 @@ struct PlantState {
         const bool reset=!(dt>0 && dt<=.10f && dot(sub(p,origin),sub(p,origin))<.09f);
         if (reset) *this=PlantState{};
         origin=p; time=now;
+        // A camera/stance switch initially supplies the outgoing pose.
+        // Do not pin that pose to the first tread for the whole transition.
+        settled=moving || reset?0.f:(settled<.15f?settled+dt:settled);
+        const bool pin=!moving && settled>=.14f;
         const float smooth=reset?1.f:1.f-std::exp(-dt*24.f);
         const auto local=[&](V v) {
             return V{root.m[0]*v.x+root.m[2]*v.z,v.y,root.m[8]*v.x+root.m[10]*v.z};
@@ -229,7 +233,7 @@ struct PlantState {
             valid[i]=true;
             targets[i]=c;
             goal[i]=add(base[i],{0,c.height,0});
-            if (moving) {
+            if (!pin) {
                 locked[i]=false; swing=-1;
                 targets[i].height=height[i];
                 continue;
@@ -242,7 +246,7 @@ struct PlantState {
             twist[i]=std::remainder(heading[i]-yaw[i],6.283185307f);
             score[i]=(d.x*d.x+d.z*d.z)/.0144f+twist[i]*twist[i]/.25f;
         }
-        if (!moving && swing<0 && locked[0] && locked[1]) {
+        if (pin && swing<0 && locked[0] && locked[1]) {
             const int step=score[1]>score[0]?1:0;
             if (score[step]>1) { swing=step; locked[step]=false; phase=0; }
         }
@@ -255,7 +259,7 @@ struct PlantState {
                 locked[swing]=true; twist[swing]=0; swing=-1;
             }
         }
-        for (int i=0;i<2 && !moving;++i) {
+        for (int i=0;i<2 && pin;++i) {
             if (!valid[i]) continue;
             auto& c=targets[i];
             const float t=swing==i?phase*phase*(3-2*phase):0;
