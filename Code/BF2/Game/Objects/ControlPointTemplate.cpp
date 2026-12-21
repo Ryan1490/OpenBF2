@@ -324,6 +324,15 @@ bool ControlPointTemplate::makeScript(io::IStream* stream)
     const float eps = 1.19209290e-7f;
     if (!(std::fabs(radiusOffset.x) <= eps && std::fabs(radiusOffset.y) <= eps && std::fabs(radiusOffset.z) <= eps))
         out << "ObjectTemplate.radiusOffset " << radiusOffset.x << '/' << radiusOffset.y << '/' << radiusOffset.z << std::endl;
+    // [CHOSEN, not recovered] docs/capture-zones.md: only what the level has written down.
+    if (m_zones.radiusVehicle >= 0.0f) out << "ObjectTemplate.radiusVehicle " << m_zones.radiusVehicle << std::endl;
+    if (m_zones.radiusBot >= 0.0f) out << "ObjectTemplate.radiusBot " << m_zones.radiusBot << std::endl;
+    if (CaptureZones::isBox(m_zones.box))
+        out << "ObjectTemplate.captureBox " << m_zones.box.x << '/' << m_zones.box.y << '/' << m_zones.box.z << std::endl;
+    if (CaptureZones::isBox(m_zones.boxVehicle))
+        out << "ObjectTemplate.captureBoxVehicle " << m_zones.boxVehicle.x << '/' << m_zones.boxVehicle.y << '/' << m_zones.boxVehicle.z << std::endl;
+    if (m_zones.moves)
+        out << "ObjectTemplate.captureOffsetVehicle " << m_zones.offsetVehicle.x << '/' << m_zones.offsetVehicle.y << '/' << m_zones.offsetVehicle.z << std::endl;
     if (startTeam) out << "ObjectTemplate.team " << startTeam << std::endl;
     if (controlPointId != -1) out << "ObjectTemplate.controlPointId " << controlPointId << std::endl;
     if (areaValueTeam1) out << "ObjectTemplate.areaValueTeam1 " << areaValueTeam1 << std::endl;

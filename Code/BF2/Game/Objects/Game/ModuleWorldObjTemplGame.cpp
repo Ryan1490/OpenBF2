@@ -4060,6 +4060,12 @@ BF2_CONSOLE_PROPERTY(isHemisphere, bool, activeCP(), setIsHemisphere, getIsHemis
 BF2_CONSOLE_PROPERTY(ForSoldierOnly, bool, activeCP(), setForSoldierOnly, getForSoldierOnly, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY(HasGreyCapturingState, bool, activeCP(), setHasGreyCapturingState, getHasGreyCapturingState, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY(radiusOffset, Vec3, activeCP(), setRadiusOffset, getRadiusOffset, kObjTemplGameConsoleTag)
+// [CHOSEN, not recovered] docs/capture-zones.md
+BF2_CONSOLE_PROPERTY(radiusVehicle, float, activeCP(), setRadiusVehicle, getRadiusVehicle, kObjTemplGameConsoleTag)
+BF2_CONSOLE_PROPERTY(radiusBot, float, activeCP(), setRadiusBot, getRadiusBot, kObjTemplGameConsoleTag)
+BF2_CONSOLE_PROPERTY(captureBox, Vec3, activeCP(), setCaptureBox, getCaptureBox, kObjTemplGameConsoleTag)
+BF2_CONSOLE_PROPERTY(captureBoxVehicle, Vec3, activeCP(), setCaptureBoxVehicle, getCaptureBoxVehicle, kObjTemplGameConsoleTag)
+BF2_CONSOLE_PROPERTY(captureOffsetVehicle, Vec3, activeCP(), setCaptureOffsetVehicle, getCaptureOffsetVehicle, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(minimapNameOffset, Vec2, activeCP() != nullptr,
     getCPMinimapNameOffset(),
     setCPMinimapNameOffset, kObjTemplGameConsoleTag)
