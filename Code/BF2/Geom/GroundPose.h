@@ -342,29 +342,22 @@ struct PlantState {
                 targets[i].height=height[i];
                 continue;
             }
-            if (!locked[i] && swing!=i) {
-                anchor[i]=goal[i]; heading[i]=yaw[i]; locked[i]=true;
-                normal[i]=rotate({c.x,c.y,c.z});
-            }
+            if (!locked[i] && swing!=i) continue; // Landing still follows the sampled tread.
             const V d=sub(anchor[i],base[i]);
             twist[i]=std::remainder(heading[i]-yaw[i],6.283185307f);
             score[i]=(d.x*d.x+d.z*d.z)/.0144f+twist[i]*twist[i]/.25f;
         }
-        if (pin && swing<0 && (locked[0] || locked[1])) {
+        if (pin && swing<0 && (locked[0] || locked[1]) &&
+            (!valid[0] || locked[0]) && (!valid[1] || locked[1])) {
             const int step=score[1]>score[0]?1:0;
             if (score[step]>1) { swing=step; locked[step]=false; phase=0; }
         }
         if (swing>=0) {
             phase+=dt*8.f;
-            if (phase>=1) {
-                anchor[swing]=goal[swing]; heading[swing]=yaw[swing];
-                const auto c=feet[swing];
-                normal[swing]=rotate({c.x,c.y,c.z});
-                locked[swing]=true; twist[swing]=0; swing=-1;
-            }
+            if (phase>1) phase=1;
         }
         for (int i=0;i<2 && pin;++i) {
-            if (!valid[i]) continue;
+            if (!valid[i] || (!locked[i] && swing!=i)) continue;
             auto& c=targets[i];
             const float t=swing==i?phase*phase*(3-2*phase):0;
             const V from=local(sub(anchor[i],base[i]));
@@ -395,6 +388,26 @@ struct PlantState {
         }
         const unsigned mask=place(pose,targets[0],targets[1],drop,delta[0],delta[1],
                                   twist[0],twist[1],pelvis,smooth);
+        // Nominal swing time can expire before the sole reaches a new
+        // tread. Keep following the live target and defer the opposite
+        // step until the actual solved ankle can carry weight.
+        for (int i=0;i<2 && pin;++i) {
+            if (!valid[i] || (swing==i && phase<1)) continue;
+            const V ankle=worldPoint(root,pos(pose[4+5*i]));
+            if (locked[i]) {
+                // A discontinuous yaw can outrun the correction budget.
+                // Do not pull back toward a stale foothold next frame.
+                const V error=sub(ankle,anchor[i]);
+                if (dot(error,error)>.002f*.002f) locked[i]=false;
+                continue;
+            }
+            const V error=sub(ankle,goal[i]);
+            if (dot(error,error)>.001f*.001f || std::fabs(twist[i])>.01f) continue;
+            anchor[i]=goal[i]; heading[i]=yaw[i]; locked[i]=true;
+            const auto c=feet[i];
+            normal[i]=rotate({c.x,c.y,c.z});
+            if (swing==i) swing=-1;
+        }
         pelvis=drop;
         return mask;
     }
