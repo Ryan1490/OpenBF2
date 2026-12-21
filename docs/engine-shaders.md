@@ -1,0 +1,25 @@
+# Engine shaders
+
+OpenBF2 brings its own shaders for buildings, vehicles and weapons, soldiers and the ground. They are
+written from scratch for this engine, in `Code/Shaders`, and packed at build time into
+`openbf2_shaders.zip` beside `BF2.exe`. `[CHOSEN, not recovered]` Client only.
+
+The archive is mounted at `shaders` before the archives of the mod, so a file in it takes the place of
+the mod's file of the same name. Everything else still comes from the mod. Start with
+`+engineShaders 0`, set `OPENBF2_SHADERS=0`, or remove the archive, to use the mod's shaders alone.
+
+## What a shader here may rely on
+
+- **Names.** Parameters, semantics, vertex elements, pass numbers and the switches of the
+  permutation files (`RaShaderSTM.mfx` and so on, still the mod's) are the engine's interface.
+- **`OPENBF2_LOG_DEPTH`** is 1 when the mod's shaders write a logarithmic depth, and
+  **`OPENBF2_THERMAL`** when a fog without red means a thermal sight. The engine reads both from the
+  mod's files (`modShaderRules`, `RendDX9/ShaderManager.cpp`). Surfaces drawn here share a depth
+  buffer and a fog with the mod's own, so they must follow its rules: use `PixelOut`, `WRITE_DEPTH`
+  and `ThroughAir` of `openbf2_common.fxh`.
+- **The compiler** is the client's `d3dx9_25.dll`: no attributes on branches, no newer intrinsics.
+  `python Code/Tests/engine_shaders.py` compiles every combination with it.
+
+Colours come from the level (`Sky.con`, lightmaps, textures) and stay as the level was made for.
+
+See [Sun shadows](sun-shadows.md) for the light they add.
