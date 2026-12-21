@@ -879,6 +879,18 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/RendDX9/QueryManager.cpp`. The idea is from `AndreasLauvhjell/OpenBF2CE`,
   commit `729cc967`.
 
+### A level's shadow settings end with the level
+
+- **Retail:** `shadowManager.shadowMapDepthDistance` and `shadowManager.shadowMapSize` in a level's
+  scripts write the light manager's fields (`RendDX9.dll` `0x1015C110`, `0x1015BFC0`), which get
+  their defaults of 40 metres and 1024 texels only when the renderer starts (`0x100F4770`). A level
+  that sets them leaves its values to every level played after it: after one that asks for 300
+  metres, the next draws its shadows as far and as coarse.
+- **OpenBF2:** The two values are remembered when a level's loading is announced, before its scripts
+  run, and put back when it is unloaded. Values a mod sets outside its levels stay.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Geom/XpLightManager.cpp`, `Code/BF2/RendDX9/BF2Render.cpp`
+
 ## Server
 
 ### AI radio messages consume one allowance
