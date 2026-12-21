@@ -677,8 +677,9 @@ struct VisualPalette
     ground::PlantState plant;
     float peakError, peakCorrection;
     unsigned heldFrames, swingFrames, samples;
-    ground::V lastOffset[2];
-    float peakDelta, peakVertical;
+    ground::V lastOffset[2],lastSpeed[2];
+    float peakDelta, peakVertical, peakSpeedChange;
+    bool comparableSpeed;
     double lastMotion;
     unsigned motionFrames;
 #endif
@@ -1260,7 +1261,11 @@ void SkinnedMesh::updateBonePalettes()
     {
         if (state.source != m_boneTransforms) state.history.ready = false;
 #if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_GROUND_IK) && BF2_GROUND_IK
-        if (!state.history.ready) state.plant={};
+        if (!state.history.ready) {
+            state.plant={};
+            state.lastMotion=0;
+            state.comparableSpeed=false;
+        }
 #endif
         state.source = m_boneTransforms;
         const auto now = std::chrono::steady_clock::now().time_since_epoch();
@@ -1355,9 +1360,19 @@ void SkinnedMesh::updateBonePalettes()
         float ahead[2]{};
         ground::Contact feet[2]{};
         ground::Support supports[2]{};
-        if (mode != visual::Stance && state.graph.ready &&
+        const bool current=mode != visual::Stance && state.graph.ready &&
             (forecast ? forecast(m_boneTransforms,feet,supports,ahead) :
-             frames ? frames(m_boneTransforms,feet,supports) : contacts && contacts(m_boneTransforms,feet))) {
+             frames ? frames(m_boneTransforms,feet,supports) : contacts && contacts(m_boneTransforms,feet));
+        const bool release=!current && state.graph.ready && (unsigned(snapshot)&locomotion::local) &&
+            state.plant.releasing(seconds);
+        if (current || release) {
+            if (release) {
+                // A failed atomic read may have filled part of the output.
+                // Empty contacts let the old correction fade without a lock.
+                feet[0]=feet[1]={};
+                supports[0]=supports[1]={};
+                ahead[0]=ahead[1]=0;
+            }
             const Mat4* base = lower ? lower : m_boneTransforms;
             for (int i=0;i<13;++i) state.grounded[i] = base[i];
             const auto* root=getGeometryTransformation();
@@ -1385,12 +1400,18 @@ void SkinnedMesh::updateBonePalettes()
             static thread_local unsigned windows=0, spikes=0;
             if (upright && (windows<100 || spikes<16)) {
                 const double elapsed=seconds-state.lastMotion;
-                const bool adjacent=elapsed>0 && elapsed<.1 && state.lastMotion!=0;
+                const bool adjacent=elapsed>.0001 && elapsed<.1 && state.lastMotion!=0;
                 for (int i=0;i<2;++i) {
                     const int k=4+5*i;
                     const auto offset=ground::sub(ground::pos(state.grounded[k]),ground::pos(base[k]));
                     if (adjacent) {
                         const auto d=ground::sub(offset,state.lastOffset[i]);
+                        const auto speed=ground::mul(d,1.f/float(elapsed));
+                        if (state.comparableSpeed) {
+                            const float change=ground::length(ground::sub(speed,state.lastSpeed[i]));
+                            if (change>state.peakSpeedChange) state.peakSpeedChange=change;
+                        }
+                        state.lastSpeed[i]=speed;
                         const float amount=ground::length(d);
                         if (amount>state.peakDelta) state.peakDelta=amount;
                         if (std::fabs(d.y)>state.peakVertical) state.peakVertical=std::fabs(d.y);
@@ -1402,13 +1423,14 @@ void SkinnedMesh::updateBonePalettes()
                     }
                     state.lastOffset[i]=offset;
                 }
+                state.comparableSpeed=adjacent;
                 state.lastMotion=seconds;
                 if (windows<100 && ++state.motionFrames==48) {
                     ++windows;
-                    std::fprintf(stderr,"BF2_FOOT_MOTION frame=%u deltaMax=%.5f verticalMax=%.5f vehicle=%d\n",
-                        frame,state.peakDelta,state.peakVertical,int(supports[0].id || supports[1].id));
+                    std::fprintf(stderr,"BF2_FOOT_MOTION frame=%u deltaMax=%.5f verticalMax=%.5f vehicle=%d deltaV=%.4f\n",
+                        frame,state.peakDelta,state.peakVertical,int(supports[0].id || supports[1].id),state.peakSpeedChange);
                     state.motionFrames=0;
-                    state.peakDelta=state.peakVertical=0;
+                    state.peakDelta=state.peakVertical=state.peakSpeedChange=0;
                 }
             }
             // Sparse diagnostic. Measure solved anchor error, not the input
@@ -1450,6 +1472,7 @@ void SkinnedMesh::updateBonePalettes()
         } else {
             state.plant={};
             state.lastMotion=0;
+            state.comparableSpeed=false;
         }
 #endif
     }

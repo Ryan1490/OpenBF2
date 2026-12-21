@@ -3,9 +3,69 @@
 #include <cassert>
 #include <cstdio>
 #include <initializer_list>
+
+// [TEMP] Local chase, same geometry as the close wall and vehicle replays.
+static void closeViews(int hz) {
+    using namespace chaseclear;
+    const float dt=1.f/hz;
+    for (bool mounted : {false,true}) for (float sign : {-1.f,1.f}) {
+        State s{};
+        int calls=0;
+        const Point boom={0,0,sign*(mounted?15.f:6.f)};
+        float wall=30, ceiling=20;
+        bool canopy=false;
+        const auto ray=[&](Point p,Point d) {
+            ++calls;
+            float t=1;
+            if (sign*d.z>0) t=(wall-sign*p.z)/(sign*d.z);
+            if (d.y>0) {
+                const float roof=(ceiling-p.y)/d.y;
+                if (roof<t) t=roof;
+                if (canopy && d.z!=0 && d.x>.06f) t=.4f;
+            }
+            return t>1 ? 1.f : t;
+        };
+        auto view=[&](bool prone=false) {
+            calls=0;
+            const float f=s.limit(boom,dt,ray,prone,mounted);
+            Point eye=s.frame(boom,f,dt,ray,prone,mounted);
+            assert(calls<=(mounted?17:14));
+            assert(eye.z*sign>0 && eye.z*sign<wall && eye.y<ceiling);
+            assert(std::fabs(eye.x)<.001f);
+            return eye;
+        };
+        assert(view().z==boom.z && calls==(mounted?9:5));
+        wall=mounted?1.4f:.643f;
+        const Point close=view();
+        assert(close.y>(mounted?3.f:1.75f));
+        assert(std::fabs(close.z-sign*(wall-(mounted?.22f:.12f)))<.001f);
+        for (int j=0;j<hz;++j) {
+            wall=(j%(hz/10)==0) ? (mounted?1.4f:.643f) : 30;
+            const Point held=view();
+            assert(std::fabs(held.y-close.y)<.001f && std::fabs(held.z-close.z)<.001f);
+        }
+        ceiling=.78f;
+        wall=mounted?1.4f:.643f;
+        const Point low=view();
+        assert(low.y>0 && low.y<.7f);
+        ceiling=20;
+        canopy=true;
+        assert(view().y==0); // near-plane corner blocked, keep original safe segment
+        canopy=false;
+        const Point rising=view();
+        assert(rising.y>0 && rising.y<close.y);
+        for (int i=0;i<hz;++i) view(!mounted);
+        assert(view(!mounted).y>1.3f);
+        wall=30;
+        for (int i=0;i<2*hz;++i) view();
+        const Point clear=view();
+        assert(clear.z==boom.z && clear.y==0);
+    }
+}
 int main() {
     using namespace chaseclear;
     for (int hz : {30,60,144,165}) {
+        closeViews(hz);
         State s{};
         int calls=0;
         const auto free=[](Point,Point){return 1.f;};
@@ -54,5 +114,5 @@ int main() {
         for (int i=0;i<hz;++i) driver.limit({0,0,-12},dt,free,false,true);
         assert(driver.distance>11.99f);
     }
-    std::puts("3P chase wall rail gaps prone vehicle corners reverse and recovery 30/60/144/165 OK");
+    std::puts("3P chase wall rail gaps prone vehicle corners reverse overhead ceiling return 30/60/144/165 OK");
 }

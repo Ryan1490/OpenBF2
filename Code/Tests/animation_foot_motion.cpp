@@ -1,6 +1,10 @@
 // [TEMP] Ryan1490/OpenBF2#12. Measure the rendered ankle, including
 // unpinned frames and contact changes, not just error against a valid lock.
+#if defined(BF2_GROUND_REFERENCE)
+#include "ground_reference.h"
+#else
 #include "../BF2/Geom/GroundPose.h"
+#endif
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -20,9 +24,50 @@ static void setup(Mat4* pose) {
     }
 }
 static float maximum(float a,float b) { return a>b?a:b; }
+
+// [TEMP] #12. A late tread, a missed sole and an interrupted step.
+// Measure *changes* of velocity in addition to the peak distance.
+static bool brakeTest(int hz) {
+    PlantState plant{};
+    Mat4 root{};
+    root.m[0]=root.m[5]=root.m[10]=root.m[15]=1;
+    put(root,{3880,120,-3950});
+    V last={-.19f,.1f,0}, velocity{};
+    float peak=0, change=0, first=0, drift=0;
+    for (int j=0;j<=hz*3;++j) {
+        Mat4 pose[13];
+        setup(pose);
+        Contact feet[2]={{-.13f,0,1,0},{.08f,0,1,0}};
+        if (j>=hz && j<hz+hz/4) feet[0]={};
+        const float t=float(j)/hz;
+        const float a=t>1.6f && t<2.1f ? (t-1.6f)*2.1f : (t>=2.1f?1.05f:0.f);
+        root.m[0]=root.m[10]=std::cos(a);
+        root.m[2]=-std::sin(a); root.m[8]=-root.m[2];
+        float drop=0;
+        plant.apply(pose,root,feet,false,1.+double(j)/hz,drop);
+        const V foot=pos(pose[4]);
+        const V next=mul(sub(foot,last),float(hz));
+        if (t<1.6f) {
+            peak=maximum(peak,length(next));
+            change=maximum(change,length(sub(next,velocity)));
+        }
+        if (j==1) first=length(next);
+        if (plant.locked[0])
+            drift=maximum(drift,length(sub(worldPoint(root,foot),plant.anchor[0])));
+        velocity=next; last=foot;
+    }
+    std::printf("brake %d Hz first=%.3f peak=%.3f deltaV=%.3f m/s drift=%.3f mm\n",
+                hz,first,peak,change,drift*1000);
+    if (!(drift<.002f && plant.locked[0] && plant.locked[1] && std::fabs(last.y+.03f)<.002f)) return false;
+#if !defined(BF2_GROUND_REFERENCE)
+    if (!(peak<1.18f && first<1.1f && change<1.18f && (hz<120 || change<.74f))) return false;
+#endif
+    return true;
+}
 int main() {
     bool ok=true;
     for (int hz : {30,60,144,165}) {
+        if (!brakeTest(hz)) ok=false;
         float worst[6]{}, lockError=0;
         for (int scene=0;scene<6;++scene) {
             PlantState plant{};

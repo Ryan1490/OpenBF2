@@ -1304,7 +1304,10 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
         objectManager->setOverrideLineTestLod(0);
         float nearest=1.f;
         bool vehicleHit=false;
+        bool probingBoom=true;
+        unsigned rays=0;
         const auto ray=[&](chaseclear::Point p,chaseclear::Point d) {
+            ++rays;
             const Vec3 from={target.x+p.x,target.y+p.y,target.z+p.z};
             const Vec3 delta={d.x,d.y,d.z};
             IObject* hit=nullptr;
@@ -1315,7 +1318,7 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
                 return 1.f;
             const float t=((point.x-from.x)*d.x+(point.y-from.y)*d.y+(point.z-from.z)*d.z)/
                           (d.x*d.x+d.y*d.y+d.z*d.z);
-            if (t>=0 && t<nearest) {
+            if (probingBoom && t>=0 && t<nearest) {
                 nearest=t;
                 const auto* obstacle=hit?getRootParent(hit):nullptr;
                 vehicleHit=obstacle && obstacle->getTemplate() &&
@@ -1325,18 +1328,27 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
         };
         const chaseclear::Point d={eye.x-target.x,eye.y-target.y,eye.z-target.z};
         const float fraction=follow.state.limit(d,deltaTime,ray,prone,mounted);
+        probingBoom=false;
+        const auto view=follow.state.frame(d,fraction,deltaTime,ray,prone,mounted);
         objectManager->setOverrideLineTestLod(lod);
-        eye={target.x+d.x*fraction,target.y+d.y*fraction,target.z+d.z*fraction};
+        eye={target.x+view.x,target.y+view.y,target.z+view.z};
         static thread_local unsigned seen=0;
         const unsigned mode=mounted?2u:(prone?1u:0u);
         const unsigned event=vehicleHit?3u:(nearest<1.f?2u:(follow.state.hold>0?1u:0u));
         const unsigned bit=1u<<((mode*2+unsigned(frontChase))*4+event);
         if (!(seen&bit)) {
             seen|=bit;
-            std::fprintf(stderr,"BF2_CHASE front=%d fraction=%.3f distance=%.3f vehicle=%d prone=%d vehicleHit=%d hold=%.3f\n",
+            std::fprintf(stderr,"BF2_CHASE front=%d fraction=%.3f distance=%.3f vehicle=%d prone=%d vehicleHit=%d hold=%.3f lift=%.3f rays=%u\n",
                 int(frontChase),fraction,follow.state.distance,int(mounted),int(prone),
-                int(vehicleHit),follow.state.hold);
+                int(vehicleHit),follow.state.hold,follow.state.lift,rays);
             std::fflush(stderr);
+        }
+        static thread_local unsigned framing=0;
+        const unsigned status=1u<<(mode*4+unsigned(frontChase)*2+unsigned(follow.state.overheadBlocked));
+        if ((follow.state.lift>.12f || follow.state.overheadBlocked) && !(framing&status)) {
+            framing|=status;
+            std::fprintf(stderr,"BF2_CHASE_FRAME vehicle=%d prone=%d front=%d lift=%.3f overhead=%d rays=%u\n",
+                int(mounted),int(prone),int(frontChase),follow.state.lift,int(follow.state.overheadBlocked),rays);
         }
     }
 #endif
