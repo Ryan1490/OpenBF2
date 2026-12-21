@@ -109,6 +109,26 @@ EffectManager: 769 effects compiled ahead by 15 compilers; 746 ready, 23 waited 
 
 `left` counts the effects that no worker had started when the main thread had to compile them.
 
+## First use
+
+The first draw with a managed texture or buffer sends it to the video memory, and the main thread waits for
+the driver, 7 to 12 ms each time. The first draw that asks an effect for another technique than its default
+one validates them all, which builds their shaders (`RaShader::selectTechnique`). Retail sends some geometry
+ahead, 25 m around the view (`Renderer::geometryStreamTick`): of weapons and vehicles their outside view
+only, of soldiers, arms and the level's trees nothing. The frames that show a new place waited for all the
+rest, most of all the player's first one on the ground.
+
+`ResourceManager::postLoadLevel` now ends with that work, behind the loading screen: `Ra::findTechniques`,
+then `PreLoad` for every managed buffer and texture of the level, as long as they fit in half of the memory
+that the adapter reports (256 MB at most in a 32-bit process, because the driver's copies take address
+space). The buffers come from the resource tracker, which has those of the trees too; the textures of the HUD
+that are read while playing still wait for their first draw. `RendDX9Rebuilt.log` has the count and the time.
+What is drawn does not change. `BF2_PRELOAD=0` leaves it all to the first draw.
+
+A reset of the device drops its copies of the managed resources (coming back to a full screen game, changing a video
+setting), so the buffers and textures are sent again after the next frame. The reset itself only notes it: while the window
+is not active, `Renderer::waitWhileAppInactive` resets the device every 100 ms.
+
 ## LoadTime.log
 
 The client appends one entry per level load to `LoadTime.log` in its working directory:

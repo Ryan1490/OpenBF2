@@ -12,6 +12,7 @@
 #include "../../RendDX9Abi/Frontier.h"
 #include "RendDX9Base.h"
 #include "Texture.h"
+#include "Ra/RaShader.h"
 #include "../Core/EventManager.h"
 #include "../Core/System.h"
 #include "../Geom/GeometryTemplateManager.h"
@@ -26,6 +27,8 @@
 #endif
 
 #include <new>
+#include <chrono>
+#include <cstdlib>
 #include <list>
 #include <string>
 #include <cstring>
@@ -45,6 +48,9 @@ void textureManagerSweep();
 void textureManagerPreLoadLevelHook();
 void textureManagerRefreshFileSuffix();
 void effectManagerValidateEffects();
+unsigned int bufferManagerPreload(unsigned long long& room, bool loading);
+unsigned int textureManagerPreload(unsigned long long& room, bool loading);
+extern void* g_renderQueues;
 void overGrowthPreLoadResources();
 void overGrowthPostLoadResources();
 void pathToLower(std::string&);
@@ -272,6 +278,55 @@ void ResourceManager::preLoadLevel()
         static_cast<geom::IParticleSystemManager*>(geom::g_ParticleSystemManager));
 }
 
+// [CHOSEN, not recovered] docs/loading.md, "First use". The first draw with a texture, a buffer or a shader
+// waits for the driver to send or to build it. This does it behind the loading screen, instead of in the
+// frames where the player comes to see them. BF2_PRELOAD=0 leaves it to the first draw.
+static void prepareFirstUse(bool loading)
+{
+    IDirect3DDevice9* const device = static_cast<RendDX9Base*>(g_rendererBase)->device;
+    if (!device)
+        return;
+
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    const unsigned int shaders =
+        loading ? Ra::findTechniques(static_cast<Ra::RaShaderTable*>(g_renderQueues)) : 0u;
+
+    // The driver's copies take address space, which a 32-bit process is short of.
+    unsigned long long room = device->GetAvailableTextureMem() / 2;
+    if (sizeof(void*) == 4 && room > 256u << 20)
+        room = 256u << 20;
+    const unsigned long long whole = room;
+    const unsigned int buffers = bufferManagerPreload(room, loading);
+    const unsigned int textures = textureManagerPreload(room, loading);
+    ::renddx9abi::logf("ResourceManager: first use of %u shaders, %u buffers and %u textures (%u of %u MB) in %.3f s",
+                       shaders, buffers, textures, static_cast<unsigned int>((whole - room) >> 20),
+                       static_cast<unsigned int>(whole >> 20),
+                       std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+}
+
+// The reset of the device drops its copies of the managed resources: the game that comes back to the full screen would wait for
+// each of them again. They are sent after the next frame, not here: the window that is not active resets its device ten times a
+// second (Renderer::waitWhileAppInactive).
+static bool s_sendAgain = false;
+
+class FirstUseListener : public DeviceLostResetListener
+{
+public:
+    void onDeviceLost() override {}
+    void onDeviceReset() override { s_sendAgain = true; }
+    void onDeviceDestroy() override {}
+};
+
+static FirstUseListener s_firstUseListener;
+
+void resourceManagerSendAgain()
+{
+    if (!s_sendAgain)
+        return;
+    s_sendAgain = false;
+    prepareFirstUse(false);
+}
+
 void ResourceManager::postLoadLevel()
 {
     overGrowthPreLoadResources();
@@ -300,6 +355,14 @@ void ResourceManager::postLoadLevel()
     // [CHOSEN, not recovered] docs/loading.md
     eventManager->postEvent(ECHud, 7, const_cast<char*>("Loading Effects.."), 0.0f);
     effectManagerValidateEffects();
+    const char* const preload = std::getenv("BF2_PRELOAD");
+    if (!preload || preload[0] != '0')
+    {
+        unregisterDeviceLostResetListener(&s_firstUseListener);
+        registerDeviceLostResetListener(&s_firstUseListener, 1);
+        s_sendAgain = false;
+        prepareFirstUse(true);
+    }
 #if defined(__APPLE__) && !DEDICATED
     bf2warmup::levelLoaded();   // [CHOSEN, not recovered] +warmupLevel (port addition, Warmup.h)
 #endif

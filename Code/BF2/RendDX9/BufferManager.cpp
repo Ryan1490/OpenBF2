@@ -10,6 +10,7 @@
 #include "ResourceTracker.h"
 #include "../RendMisc/IRenderer.h"
 #include "../Geom/Terrain.h"        // TerrainRawReader, the report writer
+#include "../Core/EventManager.h"
 #include "../Core/StringUtil.h"     // formatString
 
 #define WIN32_LEAN_AND_MEAN
@@ -1082,6 +1083,33 @@ void BufferManager::dumpMemoryReport(std::string path)
         "=========================================\nTotal = %0.9d\n"
         "=========================================\n", total));
     file.close();
+}
+
+// [CHOSEN, not recovered] docs/loading.md, "First use". The same for the vertex and index buffers, from the tracker: the trees of
+// a level and the streams of the Ra shaders have theirs from the device, not from the BufferManager. PreLoad leaves a buffer
+// that is not managed alone.
+unsigned int bufferManagerPreload(unsigned long long& room, bool loading)
+{
+    unsigned int sent = 0;
+    for (unsigned int kind = 1; kind <= 2; ++kind)
+    {
+        const ResourceMap& buffers = resourceMaps[kind];
+        void* buffer = 0;
+        for (ResourceMap::const_iterator node = buffers.upper_bound(buffer); node != buffers.end();
+             node = buffers.upper_bound(buffer))
+        {
+            buffer = node->first;
+            if (node->second.bytes <= room)
+            {
+                static_cast<IDirect3DResource9*>(buffer)->PreLoad();
+                room -= node->second.bytes;
+                ++sent;
+            }
+            if (loading)
+                eventManager->postEvent(ECHud, 7, const_cast<char*>("Loading Effects.."), 0.0f);
+        }
+    }
+    return sent;
 }
 
 // PE 0x10011B00, with removals 0x100119A0/0x10011A50. Release before erasing,

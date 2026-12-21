@@ -245,6 +245,7 @@ namespace dx9rend {
 // TextureManager.cpp / ResourceManager.cpp - the two calls Renderer::initialize step 16 makes.
 void textureManagerSweep();
 void resourceManagerSetReady(unsigned char value);
+void resourceManagerSendAgain();                                             // [CHOSEN, not recovered] every frame
 
 // ShaderManager.cpp - what vtable slot +0xC4 tail-calls into.
 extern void* g_shaderManager;
@@ -3039,6 +3040,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         }
     }
 
+    resourceManagerSendAgain();          // [CHOSEN, not recovered] docs/loading.md, "First use"
     geometryStreamTick();
 
     // host System vslot +0x2C: frame end; then the frame's wall time from its clock (+0x18,
