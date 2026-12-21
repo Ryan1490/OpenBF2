@@ -110,6 +110,8 @@ int main()
         std::memcpy(adjusted,saved,sizeof(saved));
         plant.apply(adjusted,root,gap,false,3.49,drop);
         assert(!plant.locked[1]);
+        assert(plant.locked[0] && length(sub(worldPoint(root,pos(adjusted[4])),plant.anchor[0]))<.002f);
+        assert(std::fabs(pos(adjusted[9]).y-pos(saved[9]).y)<.002f);
         plant.apply(adjusted,root,steps,true,3.50,drop);
         assert(!plant.locked[0] && !plant.locked[1]);
         const Contact absent[2]{};

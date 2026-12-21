@@ -103,7 +103,7 @@ inline bool solve(Mat4* pose,int index,Contact contact,V offset={},float twist=0
     if (!(std::fabs(contact.height-lowered)<=.24001f && contact.height<=.32f &&
           contact.y>=.70f && contact.y<=1.01f))
         return false;
-    if (std::fabs(contact.height)<.004f && std::fabs(contact.x)+std::fabs(contact.z)<.02f &&
+    if (std::fabs(contact.height)<.0005f && std::fabs(contact.x)+std::fabs(contact.z)<.02f &&
         dot(offset,offset)<1.e-9f && std::fabs(twist)<.0001f)
         return false;
     Mat4* leg=pose+index;
@@ -166,7 +166,7 @@ inline unsigned place(Mat4* pose,Contact left,Contact right,float& drop,
         const float maxFlex=.32f-(left.height>right.height?left.height:right.height);
         if (drop>maxFlex) drop=maxFlex;
     }
-    if (drop>.004f) {
+    if (drop>.0005f) {
         Mat4 trial[13];
         for (int i=0;i<13;++i) {
             trial[i]=pose[i];
@@ -178,7 +178,7 @@ inline unsigned place(Mat4* pose,Contact left,Contact right,float& drop,
             const auto o=index==1?aOffset:bOffset;
             const float twist=index==1?aYaw:bYaw;
             if (dot(o,o)<1.e-9f && std::fabs(twist)<.0001f &&
-                std::fabs(target.height)<.004f && std::fabs(target.x)+std::fabs(target.z)<.02f)
+                std::fabs(target.height)<.0005f && std::fabs(target.x)+std::fabs(target.z)<.02f)
                 return true; // the pelvis adjustment alone reaches this tread
             return solve(trial,index,target,o,twist,drop);
         };
@@ -289,6 +289,11 @@ struct PlantState {
             const float len=length(n);
             if (len>.5f) c={h,n.x/len,n.y/len,n.z/len};
         }
+        // A missing second surface must not cancel the pelvis correction
+        // required by the stance leg. Preserve the free ankle's authored
+        // height without planting it or fabricating a world-space anchor.
+        if (pin) for (int i=0;i<2;++i)
+            if (locked[i] && !valid[1-i]) targets[1-i]={0,0,1,0};
         const unsigned mask=place(pose,targets[0],targets[1],drop,delta[0],delta[1],
                                   twist[0],twist[1],pelvis,smooth);
         pelvis=drop;
