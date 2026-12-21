@@ -300,7 +300,11 @@ struct FootCorrection {
             V end=target;
             if (!planted) {
                 constexpr float rate=37.f;
-                const V error=limitChange({},sub(target,offset),.087f);
+                // A lateral offset left by a pivot must not delay the
+                // vertical release of a missing tread.
+                const V residual=sub(target,offset);
+                V error=limitChange({},{residual.x,0,residual.z},.087f);
+                error.y=residual.y>.087f?.087f:(residual.y<-.087f?-.087f:residual.y);
                 const V impulse=mul(sub(velocity,mul(error,rate)),dt);
                 end=add(offset,add(mul(error,1-decay),mul(impulse,decay)));
                 velocity=mul(sub(velocity,mul(impulse,rate)),decay);
