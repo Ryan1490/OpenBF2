@@ -45,6 +45,7 @@
 #include "StaticMeshTemplate.h"               // the tail gate reads MeshTemplate::m_loaded
 #include "Terrain.h"                          // the water arm's techniques and envmap
 #include "XpLightManager.h"                   // the light gather and the five colour getters
+#include "../RendDX9/SteadyImage.h"           // [CHOSEN, not recovered] docs/steady-image.md
 
 #include <cmath>
 #include <cstdio>
@@ -2031,7 +2032,20 @@ void StaticMesh::draw(void* renderView, void* occluder, int flag)
     if (dx9rend::rendererIsExpansionPack())                                   // +0xAC
         staticMeshDrawExpansion(this);
     else
-        drawVanilla();
+    {
+        // [CHOSEN, not recovered] docs/steady-image.md: the level of detail the mesh is leaving is queued
+        // too, for the samples of each pixel the new one does not have yet.
+        const int leaving = drawVanilla();
+        if (leaving >= 0)
+        {
+            const int entering = static_cast<int>(m_dword318);
+            setLod(leaving);
+            drawVanilla();
+            setLod(entering);
+            m_byte357 = 0;
+        }
+        dx9rend::steady::detailQueued();
+    }
 }
 
 
@@ -2039,26 +2053,26 @@ void StaticMesh::draw(void* renderView, void* occluder, int flag)
 // Requires initialized template, renderer, lighting and material tables.
 // Initial visibility/enable checks skip the frame stamp; later exits retain it.
 
-void StaticMesh::drawVanilla()
+int StaticMesh::drawVanilla()
 {
     dx9rend::Ra::RaObjectParameters& op = objectParameters();
 
     // 1. the early outs
     if (op.transparency.value < 0.0000099999997f)                         // ds:1021B0E8
-        return;
+        return -1;
     StaticMeshTemplate* const t = static_cast<StaticMeshTemplate*>(m_template);
     if (!t->m_vertexStream)                                               // template +0x154
-        return;
+        return -1;
     StaticMeshRenderer* const smr = staticMeshRenderer();
     if (!smr->m_enabled && !t->m_isRoad)
-        return;
+        return -1;
     if (t->m_isRoad && !rendererByte(0x6A4))
-        return;
+        return -1;
     if (!rendererByte(0x6A7))
     {
         world::IObject* const owner = static_cast<world::IObject*>(m_dword330);
         if (owner && owner->getIsOvergrowth())                            // IObject PE +0x12C
-            return;
+            return -1;
     }
 
     // 2. the camera distance
@@ -2120,6 +2134,9 @@ void StaticMesh::drawVanilla()
 
         if (selected != static_cast<int>(m_dword318))
         {
+            // [CHOSEN, not recovered] docs/steady-image.md: a mesh that was on screen just now fades.
+            if (dx9rend::rendererFrameOrdinal() - m_dword20 <= 2u && !(op.transparency.value < 1.0f))
+                dx9rend::steady::detailChanged(this, static_cast<int>(m_dword314), static_cast<int>(m_dword318), selected);
             typedef void (__thiscall* SetLodFn)(void*, int);
             reinterpret_cast<SetLodFn>(m_vptr[0x78 / 4])(this, selected);
             m_byte357 = 0;
@@ -2131,6 +2148,10 @@ void StaticMesh::drawVanilla()
         reinterpret_cast<SetLodFn>(m_vptr[0x78 / 4])(this, 0);
         m_byte357 = 0;
     }
+
+    // [CHOSEN, not recovered] docs/steady-image.md
+    const int leaving = dx9rend::steady::detailQueueing(this, static_cast<int>(m_dword314),
+                                                       static_cast<int>(m_dword318));
 
     // 4. the lightmap, the view, the parameters
     if (!m_dword26C && !m_byte35A)
@@ -2456,6 +2477,7 @@ void StaticMesh::drawVanilla()
 
     // 8. the frame stamp
     m_dword20 = dx9rend::rendererFrameOrdinal();                              // +0x54
+    return leaving;
 }
 
 

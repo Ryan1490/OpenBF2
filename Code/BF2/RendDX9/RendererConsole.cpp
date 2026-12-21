@@ -21,6 +21,7 @@
 #include "../Geom/Terrain.h"              // the water properties' target, geom::terrain() (dword_1024B930)
 #include "../Geom/BundledMeshStateManager.h"
 #include "../GeomMisc/FSQuadDrawer.h"
+#include "SteadyImage.h"                 // [CHOSEN, not recovered] docs/steady-image.md
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -1383,6 +1384,20 @@ BF2_CONSOLE_PROPERTY_FN(roadSlopeScaleDepthBias, float, consoleRoadCompiledRende
 BF2_CONSOLE_PROPERTY_FN(roadLodDistMod, float, consoleRoadCompiledRenderer() != 0,
                         getRoadLodDistanceModifier(), setRoadLodDistanceModifier, kRendererConsoleTag)
 
+
+// [CHOSEN, not recovered] docs/steady-image.md. Access 1, so the typed in-game console can use them.
+void setTextureMips(bool value)   { steady::settings().textureMips = value; }
+void setSoftCutouts(bool value)   { steady::settings().softCutouts = value; }
+void setDetailFade(float seconds) { steady::settings().detailFade = seconds >= 0.0f && seconds <= 5.0f ? seconds : 0.0f; }
+
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+
+BF2_CONSOLE_PROPERTY_FN_NAMED("image.textureMips", bool, true, steady::settings().textureMips, setTextureMips,
+                              kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("image.softCutouts", bool, true, steady::settings().softCutouts, setSoftCutouts,
+                              kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("image.detailFade", float, true, steady::settings().detailFade, setDetailFade,
+                              kRendererConsoleTag)
 
 } // anonymous namespace
 

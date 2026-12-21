@@ -20,6 +20,7 @@
 #include "../GeomMisc/DebugMeshCommon.h"   // geom::debugmesh::equalVector, PE 0x10037DC0
 #include "../Platform/X87Compat.h"         // [CHOSEN, not recovered] x87 conversion results
 #include "../Core/StringUtil.h"             // formatString (PE 0x10074AB0), the profiler reports
+#include "SteadyImage.h"                    // [CHOSEN, not recovered] docs/steady-image.md
 
 #include <algorithm>
 #include <cmath>
@@ -2249,6 +2250,7 @@ RenderQueueEntry* renderEntryPoolAcquire()
     RenderQueueEntry* const entry = entries[pool->next];
     entry->lighting.tail10C = 0;
     entry->techniqueKey     = 0;
+    entry->sampleMask       = steady::queuedSamples();     // [CHOSEN, not recovered]
     ++pool->next;
     return entries[pool->next - 1];
 }
@@ -2417,9 +2419,13 @@ void RenderQueueTable::flushWorldPass()
     }
 }
 
+bool shouldToggleTransparencyAA();      // BF2Render.cpp
+
 void renderQueuesFlushWorldPass()
 {
+    steady::beginWorldPass(shouldToggleTransparencyAA());  // [CHOSEN, not recovered] docs/steady-image.md
     static_cast<RenderQueueTable*>(g_renderQueues)->flushWorldPass();
+    steady::endWorldPass();
 }
 
 namespace {

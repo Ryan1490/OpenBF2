@@ -96,6 +96,7 @@
 #include "MovieRenderer.h"                  // base +0x3F4, the demo movie recorder
 #include "../GeomMisc/DebugRenderer.h"    // geom::g_DebugRenderer, flushed by renderFrame
 #include "../AI/AIDLL/AI/Main/BF2AI.h"    // ai::IAI - the "AI" singleton's isInitialized
+#include "SteadyImage.h"                  // [CHOSEN, not recovered] docs/steady-image.md
 
 #include <cstdlib>
 #include <algorithm>
@@ -2519,6 +2520,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
         if (beginScene(0, 0))
         {
+            steady::finishMipLevels();                     // [CHOSEN, not recovered] docs/steady-image.md
             // PE 0x1002FE52 passes XpLightManager.cpp's coordinator at 0x10259B20, not the
             // LightManager singleton.  The old guard/frontier conflated those two objects.
             geom::prepareLightFrame(time);

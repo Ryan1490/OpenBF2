@@ -181,7 +181,8 @@ public:
     // sub_100FC7D0, 3,494 B - the vanilla BF2 1.50 arm.  Camera distance, lod selection, the
     // lightmap, the per-instance parameter refresh, the point-light gather, then one render entry
     // per material (plus one per gathered light) into the Ra render queues.
-    void  drawVanilla();
+    // [CHOSEN, not recovered] docs/steady-image.md: answers the level of detail to queue as well, or -1.
+    int   drawVanilla();
 
     // sub_100FB3B0 - the per-draw view prelude: the +0x308 fov override pushed through the
     // current render view, and the pending world-inverse refresh.  [INFERRED] name.

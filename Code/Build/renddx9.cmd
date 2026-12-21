@@ -176,6 +176,8 @@ set SOURCES=^
  "%BF2%\RendDX9\RendDX9Types.cpp" ^
  "%BF2%\RendDX9\Texture.cpp" ^
  "%BF2%\RendDX9\TextureManager.cpp" ^
+ "%BF2%\RendDX9\TextureMips.cpp" ^
+ "%BF2%\RendDX9\SteadyImage.cpp" ^
  "%BF2%\RendDX9\TextureAtlas\TextureAtlas.cpp" ^
  "%BF2%\RendDX9\ResourceManager.cpp" ^
  "%BF2%\RendDX9\ResourceTracer.cpp" ^
