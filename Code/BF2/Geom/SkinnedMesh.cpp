@@ -35,6 +35,9 @@
 #include "VisualTransitions.h"
 #if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
 #include "LocomotionGraph.h"
+#if defined(BF2_ANIM_PROGRAM) && BF2_ANIM_PROGRAM
+#include "LocomotionProgram.h"
+#endif
 #endif
 #include <chrono>
 #include <cstdio>
@@ -1251,11 +1254,19 @@ void SkinnedMesh::updateBonePalettes()
             }
         }
         locomotion::Edge edge{};
+        const auto* graphPose = m_boneTransforms;
         const double seconds = std::chrono::duration<double>(now).count();
         if (!state.history.ready || state.history.frame != frame) {
             const auto snapshot = read ? read(m_boneTransforms) : 0;
             const unsigned input = unsigned(snapshot);
+#if defined(BF2_ANIM_PROGRAM) && BF2_ANIM_PROGRAM
+            const auto decision = locomotion::evaluate(locomotion::preview, state.graph, input,
+                                                       m_boneTransforms, m_boneTransformCount);
+            graphPose = decision.pose;
+            edge = decision.edge;
+#else
             edge = state.graph.advance(input);
+#endif
             const bool moving = state.graph.ready && state.graph.gait != locomotion::Idle;
             if (!state.history.ready || frame-state.history.frame != 1 || !moving ||
                 !(input & locomotion::local)) {
@@ -1286,7 +1297,7 @@ void SkinnedMesh::updateBonePalettes()
             }
         }
         if (!state.graph.ready) state.history.ready = false;
-        const auto mode = state.history.step(m_boneTransforms, frame, std::chrono::duration<double>(now).count(),
+        const auto mode = state.history.step(graphPose, frame, std::chrono::duration<double>(now).count(),
             edge.stance ? visual::Stance : visual::Gait, int(edge.ms));
         if (edge.ms && mode == (edge.stance ? visual::Stance : visual::Gait)) {
             static thread_local unsigned seen = 0;
