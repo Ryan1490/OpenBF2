@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <vector>
 #define private public
 #define protected public
@@ -89,6 +90,25 @@ extern "C" int bf2ClientCheckMain(int, char**)
         CHECK(near(segments[0].to.x, 1024.0f) && near(segments[0].to.z, 1109.6f));
         CHECK(near(segments[1].to.x, 810.0f) && near(segments[1].to.z, 1024.0f));
         CHECK(near(segments[2].to.x, 500.0f) && near(segments[2].to.z, 900.0f));
+    }
+
+    // The edges belong to the cluster; beyond them, and for a coordinate that is not a number, the queries
+    // answer without asking a tile (BF2.exe 0x6E2110, bf2_w32ded.exe 0x696E90, ELF 0x8386990).
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    cluster->setSeaWaterLevel(60.0f);
+    CHECK(cluster->isInsideHeightmapCluster(3072.0f, -3072.0f));
+    CHECK(!cluster->isInsideHeightmapCluster(3072.5f, 0.0f) && !cluster->isInsideHeightmapCluster(0.0f, -3072.5f));
+    CHECK(cluster->getWaterLevelInWorldCoords(-1500.0f, 1300.0f) == 60.0f);
+    CHECK(cluster->getWaterLevelInWorldCoords(5000.0f, 0.0f) == 0.0f);
+    const bool refused = !cluster->isInsideHeightmapCluster(nan, 0.0f) && !cluster->isInsideHeightmapCluster(0.0f, nan);
+    CHECK(refused);
+    if (refused)                                 // these tiles hold no samples to read
+    {
+        CHECK(cluster->getWaterLevelInWorldCoords(nan, nan) == 0.0f);
+        CHECK(cluster->getHeightInWorldCoords(nan, 0.0f) == 0.0f);
+        CHECK(cluster->getMaterialInWorldCoords(0.0f, nan) == 0);
+        cluster->getNormalInWorldCoords(nan, nan, normal);
+        CHECK(normal.x == 0.0f && normal.y == 1.0f && normal.z == 0.0f);
     }
 
     std::printf("%d checks, %d failures\n", checks, failures);
