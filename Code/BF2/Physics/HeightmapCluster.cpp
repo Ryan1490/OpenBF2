@@ -862,9 +862,12 @@ bool HeightmapCluster::isInsideHeightmapCluster(float x, float z) const
 #else
     const float half = 0.5f * m_heightmapSize * std::fabs(static_cast<float>(m_clusterSize));
 
-    if (half < std::fabs(x))
+    // BF2.exe 0x006E211F..0x006E2145, bf2_w32ded.exe 0x00696E9F..0x00696EC5: TEST AH,0x41 / JP refuses an
+    // unordered coordinate like one beyond the edge. The queries above rely on it: the tile would turn a
+    // NaN into a cell index, which on x64 reaches far outside its grids.
+    if (!(std::fabs(x) <= half))
         return false;
-    if (half < std::fabs(z))
+    if (!(std::fabs(z) <= half))
         return false;
     return true;
 #endif
