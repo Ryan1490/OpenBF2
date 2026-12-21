@@ -21,7 +21,7 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 	width: 860dp;
 	display: flex;
 	flex-direction: column;
-	background-color: #0c1016ee;
+	background-color: #0c1016d8;
 	border: 1dp #ffffff1c;
 	border-radius: 16dp;
 	animation: 0.18s cubic-out 1 arrive;
@@ -204,11 +204,11 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 .mark.on { background-color: #4da3ff; }
 
 #notice {
-	margin: 0 28dp 10dp 28dp;
+	position: absolute; left: 28dp; right: 28dp; bottom: 78dp;
 	padding: 8dp 16dp;
 	border-radius: 10dp;
 	color: #ffb454;
-	background-color: #ffb45422;
+	background-color: #33291c;
 }
 
 #foot { display: flex; align-items: center; gap: 10dp; height: 68dp; padding: 0 28dp; color: #8c99ab; font-size: 15dp; border-top: 1dp #ffffff14; }

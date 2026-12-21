@@ -18,6 +18,7 @@
 #include "../Core/EventManager.h"
 #include "../Game/IEventListener.h"      // EventCategory
 #include "../RendMisc/OverlayFrame.h"   // [CHOSEN, not recovered]
+#include "SoftBackground.h"             // [CHOSEN, not recovered]
 #include "../Core/LoadStat.h"           // loadStat - rendererPresent's level-load present policy
 #if defined(_WIN32)
 #include <dxerr9.h>
@@ -480,6 +481,15 @@ void rendererCaptureScreen(RendDX9Base* b)
 
 // [CHOSEN, not recovered] RendMisc/OverlayFrame.h: the frame is drawn, the interface included, and not presented yet.
 // Hands it to the listeners of the client, with the back buffer as the render target.
+static IDirect3DSurface9* s_offered = 0;        // the target of the frame that is being offered
+static bool s_softened = false;
+
+static void softenOffered(float strength)
+{
+    if (s_offered && soft::draw(device(), s_offered, strength))
+        s_softened = true;
+}
+
 void rendererOfferOverlay(bool world)
 {
     static OverlayFrame frame;
@@ -498,9 +508,15 @@ void rendererOfferOverlay(bool world)
         frame.width = static_cast<int>(desc.Width);
         frame.height = static_cast<int>(desc.Height);
         frame.world = world;
+        frame.soften = &softenOffered;
         frame.open = true;
+        s_offered = back;
+        s_softened = false;
         ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kOverlayFrameEvent, &frame, 0.0f);
         frame.open = false;
+        s_offered = 0;
+        if (!s_softened)
+            soft::release();                    // no page is open: its copies go
         if (target != back)
             d3d->SetRenderTarget(0, target);
         target->Release();

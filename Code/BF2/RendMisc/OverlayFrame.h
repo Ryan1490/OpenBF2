@@ -15,6 +15,7 @@ struct OverlayFrame
     void* device;                           // IDirect3DDevice9; the back buffer is its render target
     int   width, height;
     bool  world;                            // a frame of the game; false for one of the menus
+    void (*soften)(float strength);         // lays the picture so far over itself, out of focus and pale; 0 to 1
     bool  open;                             // only while the event is handed out: a listener reached later draws nothing
 };
 

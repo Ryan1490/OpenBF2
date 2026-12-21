@@ -40,6 +40,7 @@ modernmenu::UiFactory uiFactory = 0;        // ModernMenuFactory.cpp, in an imag
 
 namespace {
 
+const float kSoftSeconds = 0.2f;            // until the game behind the page is out of focus
 const char kDefaultKey[] = "Pause";         // the game and AIX use every F key, and letters are for the chat
 
 void log(const std::string& line)
@@ -145,6 +146,7 @@ public:
             releaseMouse();
             pointer(true);
             player::frame();
+            soften(frame);
         }
         m_width = frame.width;
         m_height = frame.height;
@@ -154,6 +156,19 @@ public:
             return;
         }
         m_cornerShown = corner;
+    }
+
+    // The game behind the page is out of focus, except for a moment after a graphics setting was changed: that is what
+    // the player wants to see then.
+    void soften(const OverlayFrame& frame)
+    {
+        const ULONGLONG now = GetTickCount64();
+        const float step = (std::min)(0.1f, (now - m_softenedAt) / 1000.0f) / kSoftSeconds;
+        m_softenedAt = now;
+        const bool sharp = frame.world && now < m_sharpUntil;
+        m_softness = sharp ? (std::max)(0.0f, m_softness - step) : (std::min)(1.0f, m_softness + step);
+        if (frame.soften && m_softness > 0.0f)
+            frame.soften(m_softness);
     }
 
     void stop()
@@ -292,6 +307,7 @@ public:
         const std::vector<std::string> places = graphics::offered(index);
         const int last = static_cast<int>(places.size()) - 1;
         const int place = (std::min)(last, (std::max)(0, static_cast<int>(fraction * last + 0.5f)));
+        showGame(index);
         if (last > 0 && place != nearest(places, graphics::value(index)))
             graphics::choose(index, places[place]);
     }
@@ -304,11 +320,19 @@ public:
     void clear(const std::string& name, bool second) override { player::clear(name, second); }
     std::string notice(std::string& about) override { return player::notice(about); }
 
+    void showGame(int setting = -1)
+    {
+        const std::string group = setting < 0 ? std::string() : graphics::setting(setting).group;
+        if (group != "pointer" && group != "page")
+            m_sharpUntil = GetTickCount64() + 3000;
+    }
+
     void step(const std::string& name, int direction) override
     {
         const int index = graphics::settingNamed(name);
         if (index < 0)
             return player::step(name, direction);
+        showGame(index);
         const std::vector<std::string> places = graphics::offered(index);
         if (places.empty())
             return;
@@ -330,11 +354,18 @@ public:
     }
     std::string preset() override { return graphics::presetName(graphics::preset()); }
     std::string automaticPreset() override { return graphics::presetName(graphics::automaticPreset()); }
-    void choosePreset(const std::string& name) override { graphics::choosePreset(graphics::presetNamed(name)); }
+    void choosePreset(const std::string& name) override
+    {
+        showGame();
+        graphics::choosePreset(graphics::presetNamed(name));
+    }
     void forgetAll(const std::string& tab) override
     {
         if (tab == "graphics")
+        {
+            showGame();
             graphics::forgetAll();
+        }
         else
             player::reset(tab);
     }
@@ -367,6 +398,9 @@ public:
         }
         shown = true;
         m_waitsForKey = false;
+        m_softness = 0.0f;
+        m_sharpUntil = 0;
+        m_softenedAt = GetTickCount64();
         player::begin();
         releaseMouse();
     }
@@ -564,6 +598,8 @@ private:
     bool            m_waitsForKey = false;
     bool            m_mouseReleased = false;
     int             m_raised = 0;
+    float           m_softness = 0.0f;          // of the game behind the page
+    ULONGLONG       m_softenedAt = 0, m_sharpUntil = 0;
     int             m_width = 1, m_height = 1;
     HWND            m_window = 0;
     WPARAM          m_heldKey = 0;
