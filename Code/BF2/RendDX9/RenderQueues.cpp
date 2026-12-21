@@ -2419,11 +2419,11 @@ void RenderQueueTable::flushWorldPass()
     }
 }
 
-bool shouldToggleTransparencyAA();      // BF2Render.cpp
+bool rendererCanSoftenCutouts();        // BF2Render.cpp
 
 void renderQueuesFlushWorldPass()
 {
-    steady::beginWorldPass(shouldToggleTransparencyAA());  // [CHOSEN, not recovered] docs/steady-image.md
+    steady::beginWorldPass(rendererCanSoftenCutouts());  // [CHOSEN, not recovered] docs/steady-image.md
     static_cast<RenderQueueTable*>(g_renderQueues)->flushWorldPass();
     steady::endWorldPass();
 }
