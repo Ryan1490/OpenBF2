@@ -31,6 +31,13 @@
 #include "HemiMapManager/HemiMapManager.h"    // g_HemiMapManager - the base hemi map
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "SkinnedMeshTemplate.h"
+#if defined(_WIN32) && !DEDICATED && !defined(BF2_IMAGE_EDITOR) && defined(BF2_ANIM_DISPLAY_TEST) && BF2_ANIM_DISPLAY_TEST
+#include "../Animation/BoneAnimation/DisplayPose.h"
+#include <cstdio>
+#define BF2_PREVIEW_ARM 1
+#else
+#define BF2_PREVIEW_ARM 0
+#endif
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0, shared
 // Host interfaces preserve virtual order. Field and container access selects the host ABI;
 // only the common IObject layout prefix is shared directly.
@@ -1187,6 +1194,23 @@ void SkinnedMesh::updateBonePalettes()
     if (!count)
         return;
 
+    const Mat4* transforms = m_boneTransforms;
+#if BF2_PREVIEW_ARM
+    // [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/9
+    // Both draw paths copy into renderer-owned matrices below. Do not write
+    // into the soldier or keep a pointer to this scratch pose across draws.
+    dice::anim::DisplayPose<80> preview;
+    if (preview.previewLeftArm(transforms, m_boneTransformCount, m_lodRecord->humanSkin != 0))
+    {
+        transforms = preview.data();
+        static thread_local bool reported = false;
+        if (!reported)
+        {
+            std::fprintf(stderr, "BF2_ANIM_DISPLAY_TEST bones=80 left=15..29 dy=0.125\n");
+            reported = true;
+        }
+    }
+#endif
     for (unsigned int geom = 0; geom < count; ++geom)
     {
         m_boneCounts[geom] = 0;
@@ -1200,12 +1224,12 @@ void SkinnedMesh::updateBonePalettes()
             do
             {
                 const int partId = part->partId;
-                if (m_boneTransforms)
+                if (transforms)
                 {
                     if (m_excludedPart != partId)
                     {
                         (*palette)->fullMult(part->transform,
-                                             m_boneTransforms[partId]);   // partId << 6
+                                             transforms[partId]);   // partId << 6
                     }
                     else
                     {

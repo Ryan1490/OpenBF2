@@ -18,6 +18,24 @@ public:
     const hfe::Mat4* data() const { return count ? matrices : nullptr; }
     std::size_t size() const { return count; }
 
+    // [CHOSEN, not recovered] #9. Diagnostic for the stock AIX 3P hierarchy
+    // only. The renderer has ordinals, not SKE names. The display test checks
+    // this range against the complete named subtree. No pointer is retained.
+    bool previewLeftArm(const hfe::Mat4* simulation, std::size_t bones, bool humanSkin)
+    {
+        count = 0;
+        if (!simulation || !humanSkin || bones != 80 || bones > N)
+            return false;
+        for (std::size_t i = 0; i < bones; ++i)
+        {
+            matrices[i] = simulation[i];
+            if (i >= 15 && i <= 29)
+                matrices[i].m[13] += 0.125f;
+        }
+        count = bones;
+        return true;
+    }
+
     // Diagnostic world-space offset, applied once to an entire subtree.
     // Build from simulation every time rather than accumulating differences.
     bool build(const Skeleton& source, const SkeletonDefinition& rig,
