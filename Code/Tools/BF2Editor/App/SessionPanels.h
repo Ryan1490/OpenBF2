@@ -10,6 +10,7 @@
 #include "App/LibraryPanel.h"
 #include "App/ObjectTemplatePanel.h"
 #include "App/TerrainPanel.h"
+#include "App/NavmeshPanel.h"
 #include "App/RoadPanel.h"
 #include "App/AnimationPanel.h"
 #include "App/MaterialPanel.h"
@@ -86,6 +87,8 @@ private:
     TerrainPanel m_terrain;
     bool m_showRoads = false;
     RoadPanel m_roadPanel;
+    bool m_showNavmesh = false;
+    NavmeshPanel m_navmeshPanel;
     bool m_showLibrary;
     LibraryPanel m_library;
     bool m_showObjectTemplates;

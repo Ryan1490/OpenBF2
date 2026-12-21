@@ -7,6 +7,7 @@
 #include "App/ImGuiHost.h"
 #include "App/ResourceBrowser.h"
 #include "App/ShortcutKeys.h"
+#include "App/ViewProjection.h"
 #include "Framework/EditorConsole.h"
 #include "Framework/EditorLog.h"
 #include "Framework/Matrix4.h"
@@ -80,20 +81,6 @@ void splineSegment(const SplineRecord& spline, size_t i, int steps, std::vector<
         catmullRom(p0, p1, p2, p3, static_cast<float>(k) / static_cast<float>(steps), &p[0]);
         out.push_back(p);
     }
-}
-
-// A world point to window pixels through view * projection; false when it lies behind the camera.
-bool project(const float viewProjection[16], const float p[3], float width, float height, ImVec2& out)
-{
-    const float* m = viewProjection;
-    const float x = p[0] * m[0] + p[1] * m[4] + p[2] * m[8] + m[12];
-    const float y = p[0] * m[1] + p[1] * m[5] + p[2] * m[9] + m[13];
-    const float w = p[0] * m[3] + p[1] * m[7] + p[2] * m[11] + m[15];
-    if (w < 0.05f)
-        return false;
-    out.x = (x / w * 0.5f + 0.5f) * width;
-    out.y = (0.5f - y / w * 0.5f) * height;
-    return true;
 }
 
 // The object's local box (collision bounds and children, Object::getFullBoundingBox), or a cube of
@@ -225,6 +212,7 @@ void ViewportTools::draw(EditSession& session, const FreeCamera& camera, dice::h
     drawOutlines(session, viewProjection);
     drawAnchor(session, viewProjection);
     drawMeasure(session, viewProjection);
+    drawNavmesh(session, worldToView, projection->m, viewProjection);
     handleDrop(session, viewProjection);
     if (session.terrainToolActive() || m_terrainStroke)
     {
@@ -249,6 +237,16 @@ void ViewportTools::draw(EditSession& session, const FreeCamera& camera, dice::h
         m_pressed = false;
         handleUndergrowth(session);
         drawUndergrowthCursor(session, viewProjection);
+    }
+    else if (session.navmeshToolActive() || m_navmeshStroke)
+    {
+        if (m_dragging)
+            finishDrag(session);
+        m_areaDrag = false;
+        m_soundDrag = false;
+        m_gizmoShown = false;
+        m_pressed = false;
+        handleNavmesh(session);
     }
     else if (session.brushToolActive() || m_brushStroke)
     {
@@ -1833,6 +1831,8 @@ void ViewportTools::handleShortcuts(EditSession& session, const FreeCamera& came
             session.runCommand("EditorBrush.tool 0", "brush");
         if (session.undergrowthToolActive())
             session.runCommand("EditorUndergrowth.tool 0", "undergrowth");
+        if (session.navmeshToolActive())
+            session.runCommand("EditorNavmesh.tool 0", "navigation mesh");
     }
     if (pressed("terrain.tool"))
         session.runCommand(session.terrainToolActive() ? "EditorTerrain.tool 0" : "EditorTerrain.tool 1", "terrain");
@@ -1887,20 +1887,22 @@ void ViewportTools::drawToolbar(EditSession& session, const ImVec2& viewPos)
     {
         // The gizmo's modes and the two brushes are one choice: picking a mode turns a brush off.
         const bool terrain = session.terrainToolActive() || session.undergrowthToolActive();
-        const bool painting = session.brushToolActive();
+        const bool painting = session.brushToolActive(), navmesh = session.navmeshToolActive();
         const int mode = static_cast<int>(session.gizmoMode());
         const char* const modeLabels[] = { "Select (1)", "Move (2)", "Rotate (3)" };
         for (int i = 0; i < 3; ++i)
         {
             if (i)
                 ImGui::SameLine();
-            if (ImGui::RadioButton(modeLabels[i], !terrain && !painting && mode == i))
+            if (ImGui::RadioButton(modeLabels[i], !terrain && !painting && !navmesh && mode == i))
             {
                 session.setMode(static_cast<GizmoMode>(i));
                 if (terrain)
                     session.runCommand("EditorTerrain.tool 0", "terrain");
                 if (painting)
                     session.runCommand("EditorBrush.tool 0", "brush");
+                if (navmesh)
+                    session.runCommand("EditorNavmesh.tool 0", "navigation mesh");
             }
         }
         ImGui::SameLine();
@@ -1961,6 +1963,8 @@ void ViewportTools::drawToolbar(EditSession& session, const ImVec2& viewPos)
             ImGui::Text("Paint: brush %s, erase radius %.1f m", session.activeBrush().c_str(), session.brushEraseRadius());
             ImGui::TextDisabled("Left paints, middle or Shift+left erases the brush's objects; Ctrl+wheel the erase radius.");
         }
+        else if (navmesh)
+            ImGui::Text("Navigation mesh: %s (Esc leaves the tool).", navmeshToolName(session.navmeshTool().kind));
         else if (!session.armedBundle().empty())
             ImGui::Text("Click the terrain to place the bundle %s (Esc cancels).", session.armedBundle().c_str());
         else if (primary)

@@ -311,6 +311,8 @@ void EditSession::setTerrainToolActive(bool active)
         setBrushToolActive(false);
     if (active && m_undergrowthTool)
         setUndergrowthToolActive(false);
+    if (active)
+        setNavmeshTool(NavmeshTool::None);
     m_terrainTool = active;
 }
 

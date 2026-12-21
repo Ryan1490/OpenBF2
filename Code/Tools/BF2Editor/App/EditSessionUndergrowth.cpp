@@ -240,6 +240,8 @@ void EditSession::setUndergrowthToolActive(bool active)
         setTerrainToolActive(false);
     if (active && m_brushTool)
         setBrushToolActive(false);
+    if (active)
+        setNavmeshTool(NavmeshTool::None);
     m_undergrowthTool = active;
 }
 

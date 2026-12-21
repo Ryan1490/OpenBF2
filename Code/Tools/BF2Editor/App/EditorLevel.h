@@ -6,6 +6,7 @@
 
 #include "Framework/EditorConfig.h"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -48,6 +49,11 @@ public:
     // Object lines run through the engine's console: the
     // objects made; the first line that answered with text in `firstComplaint`.
     int runObjectLines(const std::vector<std::string>& lines, std::string& firstComplaint);
+    // Runs `use` with the objects of Overgrowth/OvergrowthCollision.con in the level, which open() took away: what stops a
+    // soldier or a vehicle in the game where a plant stands. They are gone again afterwards.
+    void withPlants(const std::function<void()>& use);
+    // A text file of the game's file system (the mod's, the level's), archives included.
+    static bool readText(const std::string& path, std::string& text);
     const std::string& gameMode() const { return m_gameMode; }
     int maxPlayers() const { return m_maxPlayers; }
     // The gameplay-object layer the load ran (GameModes/<mode>/<size>/GamePlayObjects.con): GameLogic::load

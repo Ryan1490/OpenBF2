@@ -10,6 +10,7 @@ CommandHistory::CommandHistory(size_t limit)
     , m_limit(limit > 0 ? limit : 1)
     , m_savedPosition(0)
     , m_revision(0)
+    , m_changes(0)
     , m_runner(0)
     , m_context(0)
 {
@@ -51,6 +52,7 @@ void CommandHistory::push(const HistoryEntry& entry)
             m_savedPosition = m_savedPosition == 0 ? -1 : m_savedPosition - 1;
     }
     ++m_revision;
+    ++m_changes;
 }
 
 bool CommandHistory::execute(const HistoryEntry& entry, std::string& error)
@@ -79,6 +81,7 @@ bool CommandHistory::undo(std::string& error)
         return false;
     --m_position;
     ++m_revision;
+    ++m_changes;
     return true;
 }
 
@@ -93,6 +96,7 @@ bool CommandHistory::redo(std::string& error)
         return false;
     ++m_position;
     ++m_revision;
+    ++m_changes;
     return true;
 }
 
@@ -113,6 +117,7 @@ void CommandHistory::clear()
     m_position = 0;
     m_savedPosition = dirty ? -1 : 0;
     ++m_revision;
+    ++m_changes;
 }
 
 bool CommandHistory::isDirty() const

@@ -24,9 +24,11 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -342,11 +344,17 @@ bool EditorLevel::open(const std::string& name, const std::string& gameMode, int
     }
     const std::string levelDirectory = settings->stringGet("GSLevelDirectory", "Levels/");
     const std::string path = levelDirectory + name + "/";
-    if (!io::fileManager->fileExists(path + "Init.con"))
+    // A level delivered in archives: GameLogic::load mounts them, after the two questions below, which the one with its
+    // scripts answers meanwhile. Its objects cannot be saved (LevelDocument::open says so), its navigation mesh can.
+    const std::string archive = path + "server.zip";
+    bool isMounted = false;
+    if (!io::fileManager->fileExists(path + "Init.con") && io::fileManager->fileExists(archive))
     {
-        logLine(LogLevel::Error, "level: %sInit.con not found in the mod", path.c_str());
-        return false;
+        io::fileManager->permitMountArchives(true);
+        isMounted = io::fileManager->mountArchive(archive, levelDirectory + name, true) != 0;
+        io::fileManager->permitMountArchives(false);
     }
+    const bool hasInit = io::fileManager->fileExists(path + "Init.con");
     // GameLogic::load probes GameModes/<mode>/{16,32,64,128}/GamePlayObjects.con and treats "none" as
     // fatal (a severity-6 Debug: exit). The editor asks the same question first and refuses instead.
     static const int kSizes[] = { 16, 32, 64, 128 };
@@ -357,6 +365,13 @@ bool EditorLevel::open(const std::string& name, const std::string& gameMode, int
         std::snprintf(size, sizeof(size), "%d", kSizes[i]);
         if (io::fileManager->fileExists(path + "GameModes/" + gameMode + "/" + size + "/GamePlayObjects.con"))
             layers += (layers.empty() ? "" : ", ") + std::string(size);
+    }
+    if (isMounted)
+        io::fileManager->unmountArchive(archive);
+    if (!hasInit)
+    {
+        logLine(LogLevel::Error, "level: %sInit.con not found in the mod", path.c_str());
+        return false;
     }
     if (layers.empty())
     {
@@ -422,6 +437,69 @@ bool EditorLevel::open(const std::string& name, const std::string& gameMode, int
     logLine(LogLevel::Info, "level: %s open (%.1f s), %s layer %d", name.c_str(),
             static_cast<double>(end.QuadPart - start.QuadPart) / frequency.QuadPart, gameMode.c_str(), m_layerSize);
     return true;
+}
+
+namespace
+{
+
+// Takes away what has come since, whatever happens meanwhile.
+struct PlantsAway
+{
+    std::set<unsigned int> before;
+    world::IObject*        active;
+
+    explicit PlantsAway(world::IObject* object) : active(object)
+    {
+        const std::map<unsigned int, world::IObject*>& roots = world::objectManager->getAllObjectsFromGrid();
+        for (std::map<unsigned int, world::IObject*>::const_iterator it = roots.begin(); it != roots.end(); ++it)
+            before.insert(it->first);
+    }
+    ~PlantsAway()
+    {
+        try
+        {
+            std::vector<world::IObject*> plants;
+            const std::map<unsigned int, world::IObject*>& roots = world::objectManager->getAllObjectsFromGrid();
+            for (std::map<unsigned int, world::IObject*>::const_iterator it = roots.begin(); it != roots.end(); ++it)
+                if (it->second && !before.count(it->first))
+                    plants.push_back(it->second);
+            world::objectManager->setActiveObject(active);
+            for (size_t i = 0; i < plants.size(); ++i)
+                plants[i]->forceDestroy();
+            if (!plants.empty())
+                world::objectManager->destroyObjects();
+        }
+        catch (const std::exception&)
+        {
+            logLine(LogLevel::Error, "level: there is no memory left to take the overgrowth's collision objects away again");
+        }
+    }
+};
+
+} // namespace
+
+void EditorLevel::withPlants(const std::function<void()>& use)
+{
+    std::string text;
+    std::vector<std::string> lines;
+    if (m_open && world::objectManager && io::mainConsole
+        && readEngineText(settings->stringGet("GSLevelDirectory", "Levels/") + m_name + "/Overgrowth/OvergrowthCollision.con", text))
+        for (size_t from = 0; from < text.size();)
+        {
+            const size_t to = std::min(text.find('\n', from), text.size());
+            lines.push_back(text.substr(from, to - from));
+            from = to + 1;
+        }
+    if (lines.empty())
+        return use();
+    const PlantsAway away(world::objectManager->getActiveObject());
+    runEngineLines(lines);
+    use();
+}
+
+bool EditorLevel::readText(const std::string& path, std::string& text)
+{
+    return readEngineText(path, text);
 }
 
 bool EditorLevel::groundHeight(float x, float z, float& height) const

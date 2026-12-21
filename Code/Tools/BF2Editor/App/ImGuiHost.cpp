@@ -83,12 +83,14 @@ bool ImGuiHost::handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM l
     return result != 0;
 }
 
-void ImGuiHost::beginFrame()
+void ImGuiHost::beginFrame(const float* mouse)
 {
     if (!m_up || m_frameOpen)
         return;
     ImGui_ImplDX9_NewFrame();
     ImGui_ImplWin32_NewFrame();
+    if (mouse)
+        ImGui::GetIO().AddMousePosEvent(mouse[0], mouse[1]);
     ImGui::NewFrame();
     m_frameOpen = true;
 }

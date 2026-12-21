@@ -13,6 +13,7 @@
 
 #include "Game/IEventListener.h"
 
+#include <functional>
 #include <string>
 
 struct IDirect3DDevice9;
@@ -37,6 +38,8 @@ public:
     void arm(bool drawUi, const std::string& screenshotPath);
     // This frame's world, as drawn, kept in `frozen` before the UI goes over it (the paused renderer's).
     void setCapture(FrozenFrame* frozen) { m_capture = frozen; }
+    // Draws over the world of every frame, inside its scene and before the UI.
+    void setPainter(const std::function<void(IDirect3DDevice9*)>& painter) { m_painter = painter; }
     // After renderFrame: whether the event arrived (false means renderFrame drew no scene).
     bool fired() const { return m_fired; }
     bool screenshotSaved() const { return m_screenshotSaved; }
@@ -56,6 +59,7 @@ private:
     bool              m_screenshotSaved;
     std::string       m_screenshotPath;
     FrozenFrame*      m_capture;
+    std::function<void(IDirect3DDevice9*)> m_painter;
 };
 
 } // namespace bf2editor

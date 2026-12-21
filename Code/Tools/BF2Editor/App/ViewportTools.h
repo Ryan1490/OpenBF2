@@ -92,6 +92,18 @@ private:
     void drawSplines(EditSession& session, const float viewProjection[16]);
     // The road tool's mouse (EditSession::setRoadTool): true when it took the mouse this frame.
     bool handleSplines(EditSession& session, const float viewProjection[16]);
+    // The bots' navigation mesh (App/ViewportNavmesh.cpp): the mouse of its tools, and over the world the changes by hand, the
+    // way that was tried, the warnings and what the tool would do under the cursor.
+    void handleNavmesh(EditSession& session);
+    void strokeNavmesh(EditSession& session, bool everything);
+    void drawNavmesh(EditSession& session, const float view[16], const float projection[16], const float viewProjection[16]);
+    bool  m_navmeshStroke = false;
+    float m_navmeshMouse[2] = { 0.0f, 0.0f };   // where the stroke has come to on the screen
+    bool  m_navmeshOver = false;        // the cursor is over something to stand on, at m_navmeshAt
+    bool  m_navmeshFirst = false;       // the first of two clicks is made, at m_navmeshFrom
+    int   m_navmeshKind = 0;            // of the tool it was made with
+    float m_navmeshAt[3] = { 0.0f, 0.0f, 0.0f };
+    float m_navmeshFrom[3] = { 0.0f, 0.0f, 0.0f };
     // The template preview's parts (EditSession::previewParts, [added]): a mark and axes for each child, a figure
     // for each seat's exit point, names for seats, cameras, exits and the picked part. A click on a mark picks it;
     // the picked part gets the gizmo (a move, or a turn in the rotate mode, for a child), and letting go writes it

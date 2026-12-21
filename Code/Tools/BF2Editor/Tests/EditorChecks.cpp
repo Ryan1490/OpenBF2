@@ -397,10 +397,11 @@ void checkHistory()
     CHECK(f.execute(bad, error) && !f.undo(error) && f.position() == 1);
 
     // Dirty state follows the saved position, through undo and redo.
+    const unsigned changes = h.changes();
     h.markSaved();
-    CHECK(!h.isDirty());
+    CHECK(!h.isDirty() && h.changes() == changes);
     CHECK(h.undo(error) && h.isDirty());
-    CHECK(h.redo(error) && !h.isDirty());
+    CHECK(h.redo(error) && !h.isDirty() && h.changes() == changes + 2);
 
     // Saving, undoing, then making a different change: the saved state is unreachable for good.
     CHECK(h.undo(error) && h.execute(entry("d"), error) && h.isDirty());

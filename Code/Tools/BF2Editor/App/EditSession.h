@@ -29,11 +29,13 @@
 #include "App/EditableTerrain.h"
 #include "Framework/LevelEditorDefs.h"
 #include "App/MaterialDocuments.h"
+#include "App/NavmeshTool.h"
 #include "App/ObjectWizard.h"
 #include "App/RoadNetwork.h"
 #include "App/TemplateDocuments.h"
 #include "App/TerrainEditing.h"
 
+#include "AI/AIDLL/AI/Navmesh/NavmeshEdits.h"
 #include "Math/Mat4.h"
 #include "Math/Vec3.h"
 
@@ -51,6 +53,9 @@ namespace bf2editor
 class EditorLevel;
 class FreeCamera;
 class LevelDocument;
+class LevelNavmesh;
+struct NavmeshIssue;
+class NavmeshPicture;
 struct ObjectPlacement;
 
 // The per-object properties the level files keep after the layer (Framework/LevelObjectFile), as the
@@ -971,6 +976,29 @@ public:
     // The level's Roads/*.mesh no editable road compiles and CompiledRoads.con does not load (the retail Clean Road
     // Folder's search), reported; with `move`, moved into Roads/Unused - never deleted.
     bool cleanRoadFolder(bool move, std::string& result);
+    // The bots' navigation mesh (App/EditSessionNavmesh.cpp, App/LevelNavmesh.h; EditorNavmesh.*, docs/editor-console.md):
+    // made from the level, changed by hand with undoable edits, saved as the level's AI/Navmesh.ai and AI/Navmesh.bin - also
+    // beside the archives of a packed level, whose objects cannot be saved.
+    void openNavmesh();
+    LevelNavmesh& navmesh() { return *m_navmesh; }
+    NavmeshPicture& navmeshPicture() { return *m_navmeshPicture; }
+    const NavmeshTool& navmeshTool() const { return m_navmeshTool; }
+    bool navmeshToolActive() const { return m_navmeshTool.kind != NavmeshTool::None; }
+    // Turning one on turns the other tools of the view off.
+    void setNavmeshTool(NavmeshTool::Kind kind);
+    bool navmeshCommand(const std::string& method, const std::vector<std::string>& args, std::string& result);
+    // A stroke of its brush or of its eraser over those places: it shows at once, all of it is one edit when it ends.
+    // `everything`: the eraser takes all there is at a place, not the last change laid there alone.
+    bool navmeshStroke(const std::vector<dice::hfe::Vec3>& places, bool everything);
+    void endNavmeshStroke();
+    bool isNavmeshStroking() const { return m_navmeshStroking; }
+    const std::vector<NavmeshIssue>& checkNavmesh();
+    // Something else has been changed since the level was read for it, and reading it takes too long to be done unasked.
+    bool navmeshIsStale() const { return m_navmeshStale; }
+    void planNavmesh(SavePlan& plan, bool force);
+    bool saveNavmesh(std::string& result);
+    // Moves the camera until a sphere fills most of the view.
+    void frameSphere(const float centre[3], float radius);
     unsigned minimapVersion() const { return m_minimapVersion; }
     static bool isEffectTemplate(const std::string& name);
     bool previewEffect(const std::string& templateName, std::string& result);
@@ -1146,6 +1174,8 @@ private:
     std::unique_ptr<SavePlan> m_pendingSave;
     unsigned                  m_pendingRevision = 0;
     std::string               m_pendingState;           // unsavedSummary() when it was planned
+    unsigned                  m_pendingMesh = 0;        // the version of the navigation mesh it holds, 0 for none
+    unsigned                  m_plannedMesh = 0;        // that of the plan made last
     bool                      m_pendingEverything = false;
     int                       m_backupsKept = 10;
     ISavedDocument*           m_hudDocument = 0;
@@ -1486,6 +1516,33 @@ private:
     int                           m_markedSpline = -1;            // EditorRoad.splineMark's spline and point
     int                           m_markedSplinePoint = -1;
     std::string                   m_activeRoadTemplate;           // EditorRoad.activeTemplate
+    // The navigation mesh: an edit is the whole list of changes by hand before and after it.
+    typedef dice::hfe::ai::NavmeshEdits NavmeshEdits;
+    static bool addNavmeshLine(NavmeshEdits& edits, const std::string& line, std::string& wrong);
+    bool recordNavmeshEdit(const NavmeshEdits& before, const NavmeshEdits& after, const std::string& label, std::string& result);
+    bool setNavmeshValue(const std::string& name, const std::string& value, std::string& result);
+    // Objects moved, the ground raised: whether that has happened since the level was read; has it read again; and once a frame,
+    // has it read again by itself when that takes no time to speak of.
+    bool noticeOtherEdits();
+    void freshenNavmesh();
+    void followNavmesh();
+    // Whether something else than the mesh has been changed, and not undone.
+    bool changedMoreThanNavmesh() const;
+    // The level's folder on disk, "" when it has none in this mod.
+    std::string folderOnDisk() const;
+    std::shared_ptr<LevelNavmesh>   m_navmesh;
+    std::shared_ptr<NavmeshPicture> m_navmeshPicture;
+    NavmeshTool                     m_navmeshTool;
+    std::map<int, std::pair<NavmeshEdits, NavmeshEdits> > m_navmeshEdits;
+    int                             m_nextNavmeshEdit = 1;
+    bool                            m_navmeshStroking = false;
+    size_t                          m_navmeshDabs = 0;            // of the stroke under way
+    dice::hfe::Vec3                 m_navmeshLast = {};           // the last of them
+    NavmeshEdits                    m_navmeshBefore;
+    unsigned                        m_navmeshApplied = 0;         // steps of the history that changed the mesh alone
+    unsigned                        m_navmeshOthers = 0;          // the other ones, when the level was last looked at for it
+    bool                            m_navmeshStale = false;
+    unsigned long long              m_navmeshStaleSince = 0;      // milliseconds
 };
 
 } // namespace bf2editor
