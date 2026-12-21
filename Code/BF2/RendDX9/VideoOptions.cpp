@@ -138,6 +138,13 @@ extern void* g_rendererBase;   // RendDX9Init.cpp - dword_1023B970, the base ren
 void* rendererGetModeList(void* base);   // BF2Render.cpp - builds (once) and returns the base's Mode40 list
 int  readIntSetting(const char* name, int defaultValue);
 
+// [CHOSEN, not recovered] docs/graphics-settings.md, "Screen". RendDX9Init.cpp sizes the back buffer by it: after an
+// exclusive full screen the window is still as large as that was.
+bool windowCoversMonitor()
+{
+    return readIntSetting("GSBorderlessX", 0) > 0 && readIntSetting("GSBorderlessY", 0) > 0;
+}
+
 namespace {
 
 struct CapsView { D3DCAPS9 caps; D3DADAPTER_IDENTIFIER9 adapter; };
@@ -268,6 +275,9 @@ static bool alpha2MaskMultisampleOn(const RendDX9Base* b)
     return !b->multiSamples.empty() && b->multiSamples[0].type > 0;
 }
 
+// [CHOSEN, not recovered] What the next change of the display mode makes of the full screen; -1 leaves it alone.
+int s_wantedFullscreen = -1;
+
 // Applies a display mode and selected antialiasing settings. [INFERRED] helper name.
 // Requires initialized renderer services, a depth format and valid selected mode/AA indices.
 // Window size/refresh settings can override the mode. Resize precedes device reset.
@@ -300,6 +310,14 @@ void videoOptionsChangeResolution(VideoOptions* vo, const Mode40* mode)
     {
         b->modeWidth  = static_cast<unsigned short>(vo->windowSizeX);  // `mov cx, word [eax+104h]`
         b->modeHeight = static_cast<unsigned short>(vo->windowSizeY);  // `mov dx, word [eax+108h]`
+    }
+    // [CHOSEN, not recovered] docs/graphics-settings.md, "Screen": a window without a frame covers its monitor, and the back
+    // buffer is as large as the window. Game/Main/BF2Render.cpp says how large that is.
+    const int coveredWidth = readIntSetting("GSBorderlessX", 0), coveredHeight = readIntSetting("GSBorderlessY", 0);
+    if (coveredWidth > 0 && coveredHeight > 0)
+    {
+        b->modeWidth  = static_cast<unsigned short>(coveredWidth);
+        b->modeHeight = static_cast<unsigned short>(coveredHeight);
     }
     if (vo->refreshHz != 0)
         b->modeRefresh = static_cast<unsigned short>(vo->refreshHz);    // `mov ax, word [eax+10Ch]`
@@ -687,6 +705,12 @@ void videoOptionsApplyCore(VideoOptions* vo)
     // indices take the selected ones; the AA arm repeats the call with the same mode.
     if (!vo->gameLoaded && vo->minusOneD4 != vo->minusOneDC)
     {
+        if (s_wantedFullscreen < 0 && readIntSetting("GSFirstFullScreen", 0) == 1)
+            s_wantedFullscreen = 1;         // [CHOSEN, not recovered] docs/retail-fixes.md: the start of the game
+        writeIntSetting("GSFirstFullScreen", 0);
+        if (s_wantedFullscreen >= 0)        // [CHOSEN, not recovered] setDynamicOption(2)
+            static_cast<RendDX9Base*>(g_rendererBase)->fullscreen = static_cast<unsigned int>(s_wantedFullscreen);
+        s_wantedFullscreen = -1;
         videoOptionsChangeResolution(vo, vo->modeCache.data() + vo->minusOneDC);   // 0x10010365
         vo->minusOneD4 = vo->minusOneDC;   // applied resolution = selected
         vo->minusOneD0 = vo->minusOneD8;   // applied AA = selected
@@ -1085,6 +1109,12 @@ static int preferredDynamicOption(VideoOptions* vo)
 bool RD9_THUNK videoOptions_setDynamicOption(void* self RD9_THUNK_EDX, int index, const ::renddx9abi::HostString* value)
 {
     VideoOptions* vo = static_cast<VideoOptions*>(self);
+    if (index == 2 && value)        // [CHOSEN, not recovered] docs/graphics-settings.md, "Screen"
+    {
+        s_wantedFullscreen = _stricmp(value->c_str(), "Fullscreen") == 0 ? 1 : 0;
+        vo->minusOneD4 = -1;        // the next apply sets the display mode, even if it is the same resolution
+        return true;
+    }
     if (index < 0 || index > 1 || !value)
         return false;
 

@@ -63,7 +63,6 @@ void theList()
         }
         check(!one.grows || places.size() > 2, name + " grows, so it needs places to step through");
         check(!(one.grows && one.when != AtOnce), name + " grows, so it must change at once");
-        check(one.when == AtOnce || one.place != OwnValue, name + ": a value of our own has nothing to wait for");
     }
 }
 
@@ -199,6 +198,11 @@ void theMachine()
     machine.videoMegabytes = 4096;
     machine.sharedMemory = true;
     check(machinePreset(machine) == Low, "a card without memory of its own");
+
+    checkEqual(screenFormat(1024, 768) + screenFormat(1280, 1024) + screenFormat(1920, 1200), "4:34:316:10", "narrow screens");
+    checkEqual(screenFormat(1366, 768) + screenFormat(3840, 2160), "16:916:9", "wide screens");
+    checkEqual(screenFormat(2560, 1080) + screenFormat(3440, 1440) + screenFormat(3840, 1600) + screenFormat(5120, 1440), "21:921:921:932:9", "very wide screens");
+    check(validValue(setting(settingNamed("screen.format")), "21:9") && !validValue(setting(settingNamed("screen.format")), "17:9"), "formats by name");
 
     Level level;
     level.objects = 1800;

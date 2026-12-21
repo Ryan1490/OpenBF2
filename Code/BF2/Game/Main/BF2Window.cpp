@@ -186,6 +186,28 @@ void Window::addMessageHandler(MessageHandler handler)      { m_handlers.push_ba
 // BF2.exe 0x0058E490.
 void Window::removeMessageHandler(MessageHandler handler)   { m_handlers.remove(handler); }
 
+// [CHOSEN, not recovered] The renderer and the options size the window as if it had a frame. One without a frame keeps
+// the area of the monitor it is on, unless it is being minimised.
+static RECT monitorArea(HWND hwnd)
+{
+    MONITORINFO info;
+    info.cbSize = sizeof(info);
+    const RECT primary = { 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
+    return GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &info) ? info.rcMonitor : primary;
+}
+
+static void coverMonitor(HWND hwnd, WINDOWPOS& place)
+{
+    if ((place.flags & (SWP_NOSIZE | SWP_NOMOVE)) == (SWP_NOSIZE | SWP_NOMOVE) || IsIconic(hwnd) || place.x <= -32000)
+        return;
+    const RECT area = monitorArea(hwnd);
+    place.x = area.left;
+    place.y = area.top;
+    place.cx = area.right - area.left;
+    place.cy = area.bottom - area.top;
+    place.flags &= ~(SWP_NOSIZE | SWP_NOMOVE);
+}
+
 // . `handled` starts true and is cleared on the fall-through path; only the messages
 // that jump straight to the dispatch keep it. Every registered handler is called regardless of the
 // message, and its return value is ignored (the call at 0x58E098 discards eax).
@@ -213,6 +235,11 @@ LRESULT CALLBACK Window::wndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
         case WM_SYSKEYDOWN:                         // 0x104
             if (wParam == VK_F10)                   // F10 would open the system menu; swallowed
                 goto dispatch;
+            break;
+
+        case WM_WINDOWPOSCHANGING:                  // 0x46 - [CHOSEN, not recovered] docs/graphics-settings.md
+            if (w->m_borderless && !w->m_fullscreen && w->m_hwnd)
+                coverMonitor(hwnd, *reinterpret_cast<WINDOWPOS*>(lParam));
             break;
 
         case WM_COMMAND:                            // 0x111
@@ -338,7 +365,7 @@ void BF2Window::toggleFullscreenStyle()
     if (m_fullscreen)
     {
         SetWindowLongA(m_hwnd, GWL_EXSTYLE, 0);
-        SetWindowLongA(m_hwnd, GWL_STYLE, WS_OVERLAPPEDWINDOW);
+        SetWindowLongA(m_hwnd, GWL_STYLE, m_borderless ? WS_POPUP | WS_VISIBLE : WS_OVERLAPPEDWINDOW);   // [CHOSEN]
     }
     else
     {
@@ -349,6 +376,23 @@ void BF2Window::toggleFullscreenStyle()
     SetForegroundWindow(m_hwnd);
     UpdateWindow(m_hwnd);
     m_fullscreen = !m_fullscreen;
+}
+
+// [CHOSEN, not recovered] See the header. In the full screen only the choice is kept; toggleFullscreenStyle uses it.
+void BF2Window::setBorderless(bool borderless)
+{
+    m_borderless = borderless;
+    m_hideCursor = borderless || m_fullscreen;      // as for the full screen: Windows' arrow is not part of the game
+    if (!m_hwnd || m_fullscreen)
+        return;
+    SetWindowLongA(m_hwnd, GWL_EXSTYLE, 0);
+    SetWindowLongA(m_hwnd, GWL_STYLE, borderless ? WS_POPUP | WS_VISIBLE : WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+    const RECT area = monitorArea(m_hwnd);
+    if (borderless)
+        SetWindowPos(m_hwnd, HWND_TOP, area.left, area.top, area.right - area.left, area.bottom - area.top,
+                     SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    else
+        SetWindowPos(m_hwnd, HWND_NOTOPMOST, area.left + 50, area.top + 50, 0, 0, SWP_NOSIZE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
 }
 
 } // namespace hfe

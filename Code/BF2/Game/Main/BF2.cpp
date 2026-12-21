@@ -233,7 +233,7 @@ void BF2::handleInGameWinMessages()
         deviceMask = static_cast<unsigned int>(-2);                          // every device but bit 0 while a menu is up
     // [TEMP] [CHOSEN, not recovered] One BF2_INPUT_SCRIPT tick per pump; nothing without the variable.
     if (inputscript::winInputScriptActive() && m_engine && m_engine->getWindow())
-        inputscript::winInputScriptPump(m_engine->getWindow()->getHwnd(), menuLogic != 0);
+        inputscript::winInputScriptPump(m_engine->getWindow()->getHwnd(), menuLogic != 0 || modern::holdsInput());
 #  endif
     if (m_engine)
     {
@@ -750,10 +750,6 @@ static void menuPointerToViewport(HWND hwnd, LPARAM lParam, int& x, int& y)
 // BF2Engine::init never creates the window, so the handler is never installed. [INFERRED] name.
 static int bf2MessageHandler(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
-    if (modern::windowMessage(hwnd, message, wParam, lParam))     // [CHOSEN, not recovered] docs/graphics-settings.md
-        return 0;
-    if (modern::windowMessage(hwnd, message, wParam, lParam))     // [CHOSEN, not recovered] docs/graphics-settings.md
-        return 0;
     if (modern::windowMessage(hwnd, message, wParam, lParam))     // [CHOSEN, not recovered] docs/graphics-settings.md
         return 0;
     if (message > WM_LBUTTONDOWN)                   // 0x201

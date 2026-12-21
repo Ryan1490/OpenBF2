@@ -1847,3 +1847,15 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### The full screen starts with one change of the monitor's mode
+
+- **Retail:** The window's own size, 800x600 at 85 Hz unless the command line says otherwise, is also the display mode the
+  Direct3D device is created with (`BF2.exe` `0x454370`). At the end of the renderer's start the player's options are used for
+  the first time and reset the device to their resolution (`RendDX9.dll` `0x10010365`). The monitor goes black twice, and the
+  windows of other programs are moved into 800x600.
+- **OpenBF2:** The device begins in the window that already covers the desktop. The first use of the options is what asks for
+  the full screen, in the player's resolution.
+- **Applies to:** Windows client.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Main/BF2Render.cpp`

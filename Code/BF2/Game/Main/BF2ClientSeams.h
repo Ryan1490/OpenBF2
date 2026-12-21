@@ -54,6 +54,11 @@ public:
     // (PE 4B1DB0..4B2810: `mov eax, g_bf2Render; mov ecx, [eax+10h]`).
     dx9rend::IRenderer* getRenderer() const { return m_renderer; }
 
+    // [CHOSEN, not recovered] docs/graphics-settings.md, "Screen". Resets the device: for the main menu.
+    enum ScreenMode { ScreenWindow, ScreenBorderless, ScreenFull };
+    ScreenMode getScreenMode() const;
+    void setScreenMode(ScreenMode mode);
+
 private:
     void shutdown();
 

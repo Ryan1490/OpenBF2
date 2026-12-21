@@ -5,6 +5,7 @@
 
 #include "GraphicsSettingsEngine.h"
 
+#include "../Core/ClassManager.h"
 #include "../Core/ConsoleObject.h"
 #include "../Core/ConsoleObjectMacro.h"
 #include "../Core/ConsoleObjects.h"
@@ -16,6 +17,7 @@
 #include "IGame.h"
 #include "LocalProfileManager.h"
 #include "Main/BF2ClientSeams.h"
+#include "Main/BF2Window.h"
 #include "Main/Game.h"
 #include "Main/IVideoOptions.h"
 #include "Objects/IObject.h"
@@ -32,6 +34,8 @@
 
 namespace dice {
 namespace hfe {
+extern ClassManager* classManager;
+
 namespace graphics {
 
 namespace {
@@ -43,7 +47,7 @@ const float kWriteDelay = 1.0f;             // so that a value stepped through i
 
 struct State
 {
-    State() : active(false), inScripts(false), loading(false), unwritten(0.0f), refused(false), confirmLeft(0.0f) {}
+    State() : active(false), inScripts(false), loading(false), unwritten(0.0f), refused(false), keepWindow(false), confirmLeft(0.0f) {}
 
     bool                     active;
     bool                     inScripts, loading;
@@ -58,6 +62,8 @@ struct State
     float                    unwritten;     // seconds until the file is written, 0 when it is
     bool                     refused;       // the file on disk could not be read: keep it aside when writing
     std::string              confirmBack;   // the resolution to go back to
+    std::string              confirmMode;   // and the screen mode, when it changed
+    bool                     keepWindow;    // started with +fullscreen 0: the file's full screen waits until it is chosen again
     float                    confirmLeft;
 };
 
@@ -177,38 +183,39 @@ std::string profilesPath()
                                  : std::string();
 }
 
-bool readFile(const std::string& path, std::string& text)
+// All through the game's own file manager: the profiles' folder is written "@HOME@/Profiles/".
+bool readWhole(const std::string& path, std::string& text)
 {
     text.clear();
-    FILE* const file = std::fopen(path.c_str(), "rb");
+    io::IStream* const file = io::fileManager->fileExists(path)
+        ? io::fileManager->open(path, io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0) : 0;
     if (!file)
         return false;
     char piece[4096];
-    std::size_t got;
-    while ((got = std::fread(piece, 1, sizeof(piece), file)) > 0 && text.size() < 1024 * 1024)
+    unsigned int got;
+    while (text.size() < 1024 * 1024 && (got = file->read(piece, sizeof(piece))) > 0 && got <= sizeof(piece))
         text.append(piece, got);
-    std::fclose(file);
+    file->release();
     return true;
+}
+
+// A game that ends while it writes leaves the old file, or the new one under its first name.
+bool readFile(const std::string& path, std::string& text)
+{
+    return readWhole(path, text) || readWhole(path + ".new", text);
 }
 
 bool putInPlace(const std::string& from, const std::string& to)
 {
-#if defined(_WIN32)
-    return MoveFileExA(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
-#else
-    return std::rename(from.c_str(), to.c_str()) == 0;
-#endif
+    if (io::fileManager->fileExists(to))
+        io::fileManager->deleteFile(to);
+    return io::fileManager->moveFile(from, to);
 }
 
-// The whole file or none of it: a game that ends in the middle leaves the old one.
 bool writeFile(const std::string& path, const std::string& text)
 {
-    const std::string temporary = path + ".new";
-    FILE* const file = std::fopen(temporary.c_str(), "wb");
-    if (!file)
-        return false;
-    const bool written = std::fwrite(text.data(), 1, text.size(), file) == text.size();
-    return (std::fclose(file) == 0) && written && putInPlace(temporary, path);
+    return io::fileManager->writeFile(path + ".new", text.data(), static_cast<unsigned int>(text.size()), true)
+        && putInPlace(path + ".new", path);
 }
 
 // The profile in use, and Default, whose settings the next start shows before anybody logs in: as Video.con is kept.
@@ -233,7 +240,7 @@ void writeChoices()
     for (std::size_t i = 0; i < places.size(); ++i)
     {
         const std::string path = root + places[i] + "/" + kFileName;
-        if (s.refused && i == 0)
+        if (s.refused && i == 0 && io::fileManager->fileExists(path))
             putInPlace(path, path + ".old");
         if (!writeFile(path, text))
             log("cannot write " + places[i] + "/" + kFileName + "; the settings last until the game is closed");
@@ -343,11 +350,69 @@ void useWaiting(bool atMenu)
     if (atMenu && !sameValue(readVideo("resolution"), resolution) && s.confirmLeft <= 0.0f)
     {
         s.confirmBack = resolution;             // the file is written when the player says it can be seen
+        s.confirmMode.clear();
         s.confirmLeft = kConfirmSeconds;
     }
     else
         writeVideoFile();
     changed();
+}
+
+// ---- the screen ----------------------------------------------------------------------------------------
+
+#if defined(_WIN32)
+const char* const kScreenModes[] = { "window", "borderless", "fullscreen" };       // BF2Render::ScreenMode
+
+std::string screenMode()
+{
+    return g_bf2Render && g_bf2Render->getWindow() ? kScreenModes[g_bf2Render->getScreenMode()] : "";
+}
+
+void setScreenMode(const std::string& wanted)
+{
+    for (int i = 0; i < 3; ++i)
+        if (wanted == kScreenModes[i])
+            g_bf2Render->setScreenMode(static_cast<BF2Render::ScreenMode>(i));
+    videoSettings()->adoptOptions();
+}
+#else
+std::string screenMode() { return ""; }             // the native hosts keep the retail switch
+void setScreenMode(const std::string&) {}
+#endif
+
+std::string wantedScreenMode()
+{
+    const State& s = state();
+    const std::string chosen = s.choices.value(settingNamed("screen.mode"));
+    return chosen.empty() || (s.keepWindow && chosen == "fullscreen") ? screenMode() : chosen;
+}
+
+void useScreenMode()
+{
+    State& s = state();
+    const std::string before = screenMode(), wanted = wantedScreenMode();
+    if (wanted == before)
+        return;
+    setScreenMode(wanted);
+    if (screenMode() != before && s.confirmLeft <= 0.0f)
+    {
+        s.confirmMode = before;
+        s.confirmBack.clear();
+        s.confirmLeft = kConfirmSeconds;
+    }
+}
+
+// The formats the page's list of resolutions is held to.
+bool inFormat(const std::string& resolution)
+{
+    std::string wanted = value(settingNamed("screen.format"));
+    unsigned int width = 0, height = 0, rate = 0;
+    if (wanted == "all")
+        return true;
+    if (wanted == "native")
+        wanted = g_bf2Render->getRenderer()->getDesktopMode(width, height, rate) ? screenFormat(width, height) : "";
+    int w = 0, h = 0;
+    return wanted.empty() || std::sscanf(resolution.c_str(), "%dx%d", &w, &h) != 2 || screenFormat(w, h) == wanted;
 }
 
 // ---- the machine ---------------------------------------------------------------------------------------
@@ -407,17 +472,9 @@ unsigned int countTrees()
     // The level's own list of them, one line each; Geom/SunShadows.cpp reads the same file.
     const std::string path = settings->stringGet("GSLevelDirectory", "") + settings->stringGet("GSLoadLevel", "")
                            + "/Overgrowth/OvergrowthCollision.con";
-    if (!io::fileManager->fileExists(path))
-        return 0;
-    io::IStream* const file = io::fileManager->open(path, io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0);
-    if (!file)
-        return 0;
     std::string text;
-    char piece[4096];
-    unsigned int got;
-    while ((got = file->read(piece, sizeof(piece))) > 0 && got <= sizeof(piece))
-        text.append(piece, got);
-    file->release();
+    if (!readWhole(path, text))
+        return 0;
     unsigned int lines = 0;
     for (std::size_t at = 0; at < text.size(); ++at)
     {
@@ -458,6 +515,19 @@ bool levelLoading()
     return state().loading;
 }
 
+std::string screenModeAtStart()
+{
+    const char* const off = std::getenv("OPENBF2_GRAPHICS_SETTINGS");
+    Choices choices;
+    std::string text, complaint;
+    if ((off && std::strcmp(off, "0") == 0) || !readFile(profilesPath() + kDefaultProfile + "/" + kFileName, text)
+        || !choices.read(text, complaint))
+        return std::string();
+    const std::string chosen = choices.value(settingNamed("screen.mode"));
+    state().keepWindow = chosen == "fullscreen" && !settings->boolGet("GSFullScreen", false);
+    return state().keepWindow ? std::string() : chosen;
+}
+
 void started()
 {
     State& s = state();
@@ -494,6 +564,14 @@ void profileLoaded(const std::string& directory)
             log(directory + "/" + kFileName + ": " + complaint + (s.refused ? "; the defaults are used" : ""));
     }
     applyProperties();
+}
+
+bool profileChosen()
+{
+    ILocalProfileManager* const profiles = static_cast<ILocalProfileManager*>(
+        classManager->getSingleton(std::string("LocalProfileManager")));
+    const LocalProfile* const profile = profiles ? profiles->getCurrentProfile() : 0;
+    return profile && !sameValue(profile->name, kDefaultProfile);
 }
 
 void writeNow()
@@ -563,7 +641,10 @@ void frame(float seconds, bool playing, bool atMenu)
     if (!s.active)
         return;
     if (atMenu)
+    {
         useWaiting(true);
+        useScreenMode();
+    }
     if (s.confirmLeft > 0.0f && (s.confirmLeft -= seconds) <= 0.0f)
         confirm(false);
     const int wantedRate = std::atoi(value(settingNamed("screen.wantedRate")).c_str());
@@ -589,18 +670,26 @@ std::string value(int index)
         const std::map<int, std::string>::const_iterator waiting = s.choices.waiting().find(index);
         return waiting != s.choices.waiting().end() ? waiting->second : readVideo(one.target);
     }
+    if (std::strcmp(one.name, "screen.mode") == 0)
+        return wantedScreenMode();
     const std::string own = s.choices.value(index);
     return own.empty() && *one.values ? words(one.values).front() : own;
 }
 
 bool waits(int index)
 {
+    if (std::strcmp(setting(index).name, "screen.mode") == 0)
+        return wantedScreenMode() != screenMode();
     return state().choices.waiting().count(index) != 0;
 }
 
 bool available(int index)
 {
     const Setting& one = setting(index);
+    if (std::strcmp(one.name, "screen.mode") == 0)
+        return !screenMode().empty();
+    if (std::strcmp(one.name, "video.resolution") == 0 || std::strcmp(one.name, "screen.format") == 0)
+        return wantedScreenMode() != "borderless";  // which has the size of the screen
     if (one.place != ConsoleProperty)
         return true;
     if (state().defaults[index].empty())
@@ -626,8 +715,14 @@ std::vector<std::string> offered(int index)
     IVideoOptions* const options = videoOptions();
     if (!options || one.place != VideoRecord)
         return std::vector<std::string>();
-    const std::vector<std::string>& list = options->getDynamicOptionList(std::strcmp(one.target, "resolution") == 0 ? 1 : 0);
-    return std::vector<std::string>(list.begin(), list.end());
+    const bool resolutions = std::strcmp(one.target, "resolution") == 0;
+    const std::vector<std::string>& list = options->getDynamicOptionList(resolutions ? 1 : 0);
+    std::vector<std::string> result;
+    const std::string now = resolutions ? value(index) : std::string();
+    for (std::size_t i = 0; i < list.size(); ++i)
+        if (!resolutions || sameValue(list[i], now) || inFormat(list[i]))
+            result.push_back(list[i]);
+    return result;
 }
 
 void choose(int index, const std::string& wanted)
@@ -646,6 +741,8 @@ void choose(int index, const std::string& wanted)
                 s.choices.setValue(i, wantedValue(i, conditions));
         s.choices.setPreset(Custom);
     }
+    if (std::strcmp(one.name, "screen.mode") == 0)
+        s.keepWindow = false;
     if (one.place == VideoRecord)
         chooseVideo(index, wanted);
     else
@@ -717,7 +814,13 @@ void confirm(bool keep)
     if (s.confirmLeft <= 0.0f)
         return;
     s.confirmLeft = 0.0f;
-    if (!keep && videoSettings() && !game)
+    if (!keep && videoSettings() && !game && !s.confirmMode.empty())
+    {
+        s.choices.setValue(settingNamed("screen.mode"), s.confirmMode);
+        setScreenMode(s.confirmMode);
+        changed();
+    }
+    else if (!keep && videoSettings() && !game)
     {
         videoSettings()->setResolution(s.confirmBack);
         videoSettings()->apply();

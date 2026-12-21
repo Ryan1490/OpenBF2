@@ -69,6 +69,7 @@ protected:
     bool        m_hasFocus;                  // +0x39
     bool        m_visible;                   // +0x3A
     bool        m_hideCursor;                // +0x3B
+    bool        m_borderless = false;        // [CHOSEN, not recovered] in the byte's padding
 };
 
 #if DEDICATED
@@ -93,6 +94,12 @@ public:
 class BF2Window : public Window
 {
 public:
+#if defined(_WIN32)
+    // [CHOSEN, not recovered] docs/graphics-settings.md, "Screen": without the full screen, a window that has no frame
+    // and covers its monitor, whatever size it is asked for.
+    void setBorderless(bool borderless);
+    bool getBorderless() const { return m_borderless; }
+#endif
     BF2Window();                             // Window() then the vptr
     virtual ~BF2Window();                    // +0x38   - deleting destructor: vptr, Window::~Window, free
 

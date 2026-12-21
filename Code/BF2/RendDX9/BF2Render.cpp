@@ -264,8 +264,6 @@ bool rendererBeginScene(const unsigned int* clearRgb, bool doClear);
 bool rendererEndScene();
 bool rendererPresent(unsigned int mode);
 void rendererOfferOverlay(bool world);  // RendDX9Draw.cpp - [CHOSEN, not recovered] RendMisc/OverlayFrame.h
-void rendererOfferOverlay(bool world);  // RendDX9Draw.cpp - [CHOSEN, not recovered] RendMisc/OverlayFrame.h
-void rendererOfferOverlay(bool world);  // RendDX9Draw.cpp - [CHOSEN, not recovered] RendMisc/OverlayFrame.h
 unsigned char statsSwapEnabled(unsigned char value);
 // StateManager.cpp - the render-target flush before a manual Clear; and this file's own
 // getRenderView seam, defined below the class but used by helpers above it.

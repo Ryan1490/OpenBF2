@@ -863,6 +863,8 @@ static D3DFORMAT firstDepthCandidate(RendDX9Base* b)
     return static_cast<D3DFORMAT>(b->depthFormats[0]);
 }
 
+bool windowCoversMonitor();                     // VideoOptions.cpp
+
 // PE 0x1000A500. Builds D3D presentation parameters. The depth-candidate vector must contain an entry;
 // the multisample vector may be empty and is checked separately.
 void buildPresentParameters(void* renderer)
@@ -908,6 +910,11 @@ void buildPresentParameters(void* renderer)
     {
         // Zero dimensions let D3D size the windowed back buffer from the window.
         b->pp.BackBufferFormat = backBufferFormat;
+        if (windowCoversMonitor())              // [CHOSEN, not recovered] VideoOptions.cpp
+        {
+            b->pp.BackBufferWidth  = b->modeWidth;
+            b->pp.BackBufferHeight = b->modeHeight;
+        }
         b->pp.Windowed         = TRUE;
     }
     else
@@ -2452,10 +2459,6 @@ void constructD3DHalf(void* renderer)
                                 std::string("ECRendererREPreChangeResolution"));
     eventManager->registerEvent(static_cast<EventCategory>(11), kOverlayFrameEvent,
                                 std::string("OpenBF2OverlayFrame"));    // [CHOSEN, not recovered] RendMisc/OverlayFrame.h
-    eventManager->registerEvent(static_cast<EventCategory>(11), kOverlayFrameEvent,
-                                std::string("OpenBF2OverlayFrame"));    // [CHOSEN, not recovered] RendMisc/OverlayFrame.h
-    eventManager->registerEvent(static_cast<EventCategory>(11), kOverlayFrameEvent,
-                                std::string("OpenBF2OverlayFrame"));    // [CHOSEN, not recovered] RendMisc/OverlayFrame.h
 
     // dword_1023B970 = this, at the instruction immediately before Direct3DCreate9,
     // and the first thing this constructor does. DX9RendModule::getSingletonList writes the same
@@ -2543,6 +2546,7 @@ void destructD3DHalf(void* renderer)
     eventManager->unregisterEvent(static_cast<EventCategory>(11), 1);
     eventManager->unregisterEvent(static_cast<EventCategory>(11), 2);
     eventManager->unregisterEvent(static_cast<EventCategory>(11), 3);
+    eventManager->unregisterEvent(static_cast<EventCategory>(11), kOverlayFrameEvent);     // [CHOSEN, not recovered]
     if (b->renderView2)                                 // +0xFC
         static_cast<IBase*>(b->renderView2)->release();
 

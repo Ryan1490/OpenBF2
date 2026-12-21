@@ -8,6 +8,7 @@
 #include "BF2ClientSeams.h"
 #include "BF2Engine.h"
 #include "BF2Window.h"
+#include "../GraphicsSettingsEngine.h"      // [CHOSEN, not recovered] docs/graphics-settings.md
 #include "IVideoOptions.h"
 
 #include "../../Core/ClassManager.h"
@@ -195,6 +196,47 @@ IBase* BF2Render::getRenderView()
     return m_renderer->getRenderView();
 }
 
+#if defined(_WIN32)
+namespace {
+
+// [CHOSEN, not recovered] Without this Windows gives a window on a screen with enlarged text a smaller area and stretches
+// the image. Before any window exists; only Windows 10 1703 and later know the call.
+void useRealPixels()
+{
+    typedef BOOL (WINAPI *SetContext)(HANDLE);
+    const HMODULE user = GetModuleHandleA("user32.dll");
+    const SetContext set = user ? reinterpret_cast<SetContext>(GetProcAddress(user, "SetProcessDpiAwarenessContext")) : 0;
+    if (set)
+        set(reinterpret_cast<HANDLE>(static_cast<LONG_PTR>(-4)));       // per monitor, version 2
+}
+
+// [CHOSEN, not recovered] The renderer (RendDX9/VideoOptions.cpp) takes this size in place of the chosen resolution while
+// the window covers its monitor.
+void publishCoveredArea(const BF2Window& window, bool leavesFullScreen)
+{
+    RECT area = { 0, 0, 0, 0 };
+    if (window.getBorderless() && !window.getFullscreen())
+        GetClientRect(window.getHwnd(), &area);
+    // The monitor still has the resolution of the full screen; it gets the desktop's back from the reset to come.
+    MONITORINFOEXA monitor;
+    monitor.cbSize = sizeof(monitor);
+    DEVMODEA desktop;
+    desktop.dmSize = sizeof(desktop);
+    desktop.dmDriverExtra = 0;
+    if (area.right > 0 && leavesFullScreen
+        && GetMonitorInfoA(MonitorFromWindow(window.getHwnd(), MONITOR_DEFAULTTOPRIMARY), &monitor)
+        && EnumDisplaySettingsA(monitor.szDevice, ENUM_REGISTRY_SETTINGS, &desktop) && desktop.dmPelsWidth > 0)
+    {
+        area.right = static_cast<LONG>(desktop.dmPelsWidth);
+        area.bottom = static_cast<LONG>(desktop.dmPelsHeight);
+    }
+    settings->intSet("GSBorderlessX", static_cast<int>(area.right));
+    settings->intSet("GSBorderlessY", static_cast<int>(area.bottom));
+}
+
+} // anonymous namespace
+#endif
+
 // BF2.exe 0x00454370.
 bool BF2Render::init()
 {
@@ -216,9 +258,25 @@ bool BF2Render::init()
           << ", pid: " << static_cast<unsigned long>(::getpid()) << ")";
 #endif
 
-    const bool fullscreen = settings->boolGet("GSFullScreen", false);
-    const int width        = settings->intGet("GSWindowSizeX", 800);
-    const int height       = settings->intGet("GSWindowSizeY", 600);
+    bool fullscreen = settings->boolGet("GSFullScreen", false);
+    int width       = settings->intGet("GSWindowSizeX", 800);
+    int height      = settings->intGet("GSWindowSizeY", 600);
+#if defined(_WIN32)
+    // [CHOSEN, not recovered] docs/graphics-settings.md, "Screen": the player's own choice comes before +fullscreen 1.
+    useRealPixels();
+    const std::string screen = graphics::screenModeAtStart();
+    const bool borderless = screen == "borderless";
+    if (!screen.empty())
+    {
+        fullscreen = screen == "fullscreen";
+        settings->boolSet("GSFullScreen", fullscreen);
+    }
+    if (borderless || fullscreen)
+    {
+        width  = GetSystemMetrics(SM_CXSCREEN);
+        height = GetSystemMetrics(SM_CYSCREEN);
+    }
+#endif
 
     if (!m_window->isCreated()
         && !m_window->open(title.str(), width, height,
@@ -226,9 +284,24 @@ bool BF2Render::init()
         return false;
 
     assert(m_window->getHwnd() && "window not created"); // BF2Render.cpp:188
+#if defined(_WIN32)
+    if (borderless)                                     // [CHOSEN, not recovered]
+    {
+        m_window->setBorderless(true);
+        publishCoveredArea(*m_window, false);
+    }
+#endif
 
     m_displayModeCarrier = new renddx9abi::HostDisplayMode();
+#if defined(_WIN32)
+    // [CHOSEN, not recovered] docs/retail-fixes.md: the monitor changes its mode once. BF2.exe creates the device in a full
+    // screen of 800x600, and the first use of the player's options sets their resolution a moment later. Here the device
+    // begins in the window that covers the desktop, and those options are the first to ask for the full screen.
+    m_displayModeCarrier->fullscreen = 0;
+    settings->intSet("GSFirstFullScreen", fullscreen ? 1 : 0);      // RendDX9/VideoOptions.cpp
+#else
     m_displayModeCarrier->fullscreen = fullscreen ? 1 : 0;
+#endif
     m_displayModeCarrier->mode.width       = static_cast<unsigned short>(width);
     m_displayModeCarrier->mode.height      = static_cast<unsigned short>(height);
     m_displayModeCarrier->mode.refresh   = static_cast<unsigned short>(
@@ -265,6 +338,9 @@ bool BF2Render::init()
 
     // Unchecked in BF2.exe: a successfully initialized plugin is required to publish Renderer.
     m_renderer->initialize();
+#if defined(_WIN32)
+    m_displayModeCarrier->fullscreen = fullscreen ? 1 : 0;
+#endif
 
     m_postProductionFrameWork = classManager->getSingleton("PostProductionFrameWork");
     classManager->unregisterSingleton("hWndBf2TempSlt");
@@ -388,6 +464,32 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
 
     return result;
 }
+
+#if defined(_WIN32)
+BF2Render::ScreenMode BF2Render::getScreenMode() const
+{
+    return m_window->getFullscreen() ? ScreenFull : m_window->getBorderless() ? ScreenBorderless : ScreenWindow;
+}
+
+// The renderer does the reset itself, by the same path as a change of the resolution, which keeps the antialiasing and
+// tells the menus the new size.
+void BF2Render::setScreenMode(ScreenMode mode)
+{
+    const bool fullscreen = mode == ScreenFull;
+    const bool leavesFullScreen = m_window->getFullscreen() && !fullscreen;
+    m_window->setBorderless(mode == ScreenBorderless);
+    if (m_window->getFullscreen() != fullscreen)
+        m_window->toggleFullscreenStyle();
+    publishCoveredArea(*m_window, leavesFullScreen);
+    m_displayModeCarrier->fullscreen = fullscreen ? 1 : 0;
+    settings->boolSet("GSFullScreen", fullscreen);
+    IVideoOptions* const options = m_renderer->getVideoOptions();
+    options->setDynamicOption(2, fullscreen ? "Fullscreen" : "Window");
+    options->apply();
+    if (leavesFullScreen && mode == ScreenBorderless)
+        m_window->setBorderless(true);              // the monitor is as large as the desktop again
+}
+#endif
 
 // Intentionally empty virtual slot; its original name remains [UNRESOLVED].
 void BF2Render::slot0x10()
