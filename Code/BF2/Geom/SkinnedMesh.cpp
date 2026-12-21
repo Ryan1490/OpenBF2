@@ -31,6 +31,15 @@
 #include "HemiMapManager/HemiMapManager.h"    // g_HemiMapManager - the base hemi map
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "SkinnedMeshTemplate.h"
+#if defined(_WIN32) && !DEDICATED && !defined(BF2_IMAGE_EDITOR) && defined(BF2_ANIM_TRANSITIONS) && BF2_ANIM_TRANSITIONS
+#include "VisualTransitions.h"
+#include <chrono>
+#include <cstdio>
+#include <new>
+#define BF2_VISUAL_BLEND 1
+#else
+#define BF2_VISUAL_BLEND 0
+#endif
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0, shared
 // Host interfaces preserve virtual order. Field and container access selects the host ABI;
 // only the common IObject layout prefix is shared directly.
@@ -644,6 +653,19 @@ float rendererLodScaleAt(unsigned int byteOffset)
 // Initializes mesh state, selects loaded template data, then allocates the palette.
 // Fields +0x160, +0x348, and +0x594 remain untouched.
 
+#if BF2_VISUAL_BLEND
+// [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/10
+// The first palette matrix stays at offset zero. The same allocation owns
+// the history until mesh destruction. No change to the shared object layout.
+struct VisualPalette
+{
+    Mat4 first;
+    visual::History history;
+    const Mat4* source;
+};
+static_assert(offsetof(VisualPalette, first) == 0, "palette allocation base");
+#endif
+
 SkinnedMesh::SkinnedMesh(void* objectTemplate)
     : GeometryInstanceData(g_skinnedMeshVtable)
 {
@@ -706,6 +728,11 @@ SkinnedMesh::SkinnedMesh(void* objectTemplate)
         for (int bone = 0; bone < kSkinnedMeshBonesPerPalette; ++bone)
         {
             Mat4* const matrix =
+#if BF2_VISUAL_BLEND
+                palette == 0 && bone == 0
+                    ? &((new (::renddx9abi::engineAlloc(sizeof(VisualPalette))) VisualPalette{})->first)
+                    :
+#endif
                 static_cast<Mat4*>(::renddx9abi::engineAlloc(sizeof(Mat4)));
             if (matrix)
                 *matrix = Mat4::getIdentity();
@@ -1187,6 +1214,29 @@ void SkinnedMesh::updateBonePalettes()
     if (!count)
         return;
 
+#if BF2_VISUAL_BLEND
+    VisualPalette& state = *reinterpret_cast<VisualPalette*>(m_bonePalettes[0][0]);
+    const Mat4* lower = nullptr;
+    if (m_boneTransforms && m_boneTransformCount == 80 && m_lodRecord->humanSkin)
+    {
+        if (state.source != m_boneTransforms) state.history.ready = false;
+        state.source = m_boneTransforms;
+        const auto now = std::chrono::steady_clock::now().time_since_epoch();
+        const auto mode = state.history.step(m_boneTransforms, frame, std::chrono::duration<double>(now).count());
+        if (mode)
+        {
+            lower = state.history.shown;
+            static thread_local bool reported[3]{};
+            if (!reported[mode])
+            {
+                std::fprintf(stderr, "BF2_ANIM_TRANSITIONS %s frame=%u\n",
+                             mode == visual::Stance ? "stance" : "gait", frame);
+                reported[mode] = true;
+            }
+        }
+    }
+    else state.history.ready = false;
+#endif
     for (unsigned int geom = 0; geom < count; ++geom)
     {
         m_boneCounts[geom] = 0;
@@ -1205,6 +1255,9 @@ void SkinnedMesh::updateBonePalettes()
                     if (m_excludedPart != partId)
                     {
                         (*palette)->fullMult(part->transform,
+#if BF2_VISUAL_BLEND
+                                             lower && static_cast<unsigned>(partId) < 13 ? lower[partId] :
+#endif
                                              m_boneTransforms[partId]);   // partId << 6
                     }
                     else
