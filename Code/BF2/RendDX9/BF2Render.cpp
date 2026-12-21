@@ -4876,6 +4876,12 @@ void terrainSetLowQualityB(geom::Terrain* terrain, unsigned char value)
 // The Renderer seams PostProductionFrameWork.cpp's passes use (PostProductionFrameWork.h). All of
 // them require the published Renderer.
 
+// [CHOSEN, not recovered] docs/steady-image.md: the shipped condition for alpha to coverage.
+bool rendererCanSoftenCutouts()
+{
+    return shouldToggleTransparencyAA();
+}
+
 bool rendererPostMultisampleActive()
 {
     return isMultisampleActive();                                        // sub_1000A6B0
