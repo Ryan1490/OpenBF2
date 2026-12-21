@@ -5571,12 +5571,12 @@ bool renderSunShadowMaps(void* manager)
     const bool wasActive = sunshadows::active();
     const Mat4& camera = *d.renderView->getViewMatrixPtr();
     world::LightSource* const sun = d.sunLight ? d.sunLight : d.skyLight;
-    const bool active = sunshadows::begin(camera, sun->getDirection());
+    const bool active = sunshadows::begin(camera, sun->getDirection(), d.shadowDistance);
     if (active || wasActive)
     {
         // Of the shaders written for one map and its occluders the water alone is left to read these.
-        dx9rend::EngineTexture* const first = active ? sunshadows::farTexture() : d.shadowMap;
-        dx9rend::EngineTexture* const second = active ? sunshadows::farTexture() : d.shadowMap2;
+        dx9rend::EngineTexture* const first = active ? sunshadows::waterTexture() : d.shadowMap;
+        dx9rend::EngineTexture* const second = active ? sunshadows::waterTexture() : d.shadowMap2;
         if (first && second)
         {
             dx9rend::raShaderConstantsSetTexture(0x268, first->baseTexture);
@@ -5601,20 +5601,22 @@ bool renderSunShadowMaps(void* manager)
     struct Mover { void* geometry; Vec3 centre; float radius; };
     std::vector<Mover> movers;
     const sunshadows::Settings& wanted = sunshadows::settings();
+    const bool level = sunshadows::holdLevel();
+    const float range = level ? wanted.farRange : d.shadowDistance;
     const Vec3 eye = { camera.m[12], camera.m[13], camera.m[14] };
     std::vector<world::IObject*> objects;
     LocalBoundingBox bounds;
     ShadowCasterPredicator predicate;
     constructShadowCasterPredicator(predicate);
     reinterpret_cast<world::ObjectManager*>(objectManager)->getDynamicObjectsFromGridRend(
-        eye, wanted.farRange, objects, &bounds, &predicate, 2, false);
+        eye, range, objects, &bounds, &predicate, 2, false);
     void* const player = localHumanPlayerRaw();
     const bool firstPerson = player && playerHasFirstPersonViewRaw(player);
     world::IObject* const ownVehicle = player ? playerVehicleRaw(player) : 0;
     void* const control = firstPerson ? findPlayerControlObject(ownVehicle) : 0;
     // On somebody else's server soldiers keep the range they have in the retail game.
     const bool local = settings->boolGet(std::string("GSIsServer"), false);
-    const float soldierRange = local ? wanted.soldierRange : (std::min)(wanted.soldierRange, 40.0f);
+    const float soldierRange = !level ? range : local ? wanted.soldierRange : (std::min)(wanted.soldierRange, 40.0f);
     for (std::vector<world::IObject*>::const_iterator it = objects.begin(); it != objects.end(); ++it)
     {
         world::IObject* const object = *it;

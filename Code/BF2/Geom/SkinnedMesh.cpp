@@ -1729,7 +1729,7 @@ void SkinnedMesh::draw(void*, void*, void*)
     }
 
     // [CHOSEN, not recovered] docs/sun-shadows.md: the sun maps shade the mesh pixel by pixel.
-    if (sunshadows::active())
+    if (sunshadows::holdLevel())
     {
         hemiFactor = 1.0f;
         easeTarget = 1.0f;

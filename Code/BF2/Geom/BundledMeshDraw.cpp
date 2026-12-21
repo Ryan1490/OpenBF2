@@ -235,7 +235,7 @@ void BundledMesh::draw(void*,void*,void*)
                      static_cast<double>(g_LightManager->getShadowSunScalePower())));
     }
     // [CHOSEN, not recovered] docs/sun-shadows.md: the sun maps shade the mesh pixel by pixel.
-    if(sunshadows::active()){hemiFactor=1.0f;fadeTarget=1.0f;}
+    if(sunshadows::holdLevel()){hemiFactor=1.0f;fadeTarget=1.0f;}
     void* const timer=dx9rend::rendererFrameTimer();                          // +0x5DC
     // The timer is a raw 48-byte block of integers and doubles (BF2Render.cpp), so its total time
     // sits at +0x20 on every target.
