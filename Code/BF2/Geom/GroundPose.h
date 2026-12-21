@@ -226,12 +226,14 @@ struct FootCorrection {
         const V normal=active ? V{c.x,c.y,c.z} : V{0,1,0};
         const float angle=active ? yaw : 0;
         if (reset) {
-            offset=target; up=normal; turn=angle;
+            // Return from a stance fade or an invisible interval on the
+            // authored pose. The first valid ray must not teleport a foot.
+            offset={}; up={0,1,0}; turn=0;
         } else {
             const V end=active ? target : add(offset,mul(sub(target,offset),blend));
-            const float dy=end.y-offset.y, rise=1.65f*dt;
+            const float dy=end.y-offset.y, rise=1.30f*dt;
             const float y=offset.y+(dy>rise ? rise : dy < -rise ? -rise : dy);
-            offset=limitChange(offset,{end.x,y,end.z},2.45f*dt);
+            offset=limitChange(offset,{end.x,y,end.z},1.90f*dt);
             up=add(up,mul(sub(normal,up),blend));
             const float len=length(up);
             up=len>.5f ? mul(up,1/len) : V{0,1,0};
