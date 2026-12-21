@@ -143,6 +143,17 @@ Each entry is a heading that names the fix, followed by these fields:
   [#36](https://github.com/kr4uzi/OpenBF2/issues/36)).
 - **Source:** `Code/BF2/RendDX9/RendDX9Draw.cpp`
 
+### A display that goes to sleep does not stop a windowed game
+
+- **Retail:** `rendererPresent` (`RendDX9.dll` `0x10005AE0`) reports every result of `Present` that is
+  not `D3D_OK` and not one of the six errors it knows as "Present returned unknown error", which ends
+  the game (the report at `0x10005B11`, the next try at `0x10005BAC`). Windows 11 answers plain
+  Direct3D 9 in a window with `S_PRESENT_OCCLUDED` (`0x08760878`), a success, as soon as the display
+  is off. So a game left alone in a window ends when the display goes to sleep.
+- **OpenBF2:** A success is a success: the frame counts as presented.
+- **Applies to:** Client and editor. No error is handled differently.
+- **Source:** `Code/BF2/RendDX9/RendDX9Draw.cpp`
+
 ### Terrain colour passes no longer leave black patches in the middle distance
 
 - **Retail:** `Terrain::drawMain` writes the terrain's depth in pass 0 (`ZFillLightmap`, ZFUNC LESS)
