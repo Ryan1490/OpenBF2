@@ -38,6 +38,19 @@ Two renderer changes apply in all mods:
   writing beyond the buffer. Excess cells remain undrawn, so water can be missing
   when the limit is reached. `drawWaterGrid` still resets the cursor each pass.
 
+## Mods that lay their HUD out for one screen
+
+`[CHOSEN, not recovered]` A mod can place its HUD beside the 800 units of the retail one and squeeze it in its menu shader
+by the shape of one screen. Aix_Extended does so with `fAspectComp` in `portedmenushader.fx`, made for 3440x1440; on a
+16:9 screen its HUD is then a quarter too narrow.
+
+While a mod's menu shader has a parameter of that name, `QuadDrawer` gives it the shape of the screen in use, so a unit is
+as wide as it is high. What stands beside the 800 units moves with the edge of the screen, and what covers the whole
+screen still covers a wider one (`GeomMisc/MenuRend/HudScreenFit.h`). On the screen the HUD was made for nothing changes,
+and neither do mods without the parameter. AIX's markers, which its shader leaves alone, are left alone here as well.
+
+`openbf2.hud.fitScreen 0` keeps the mod's own factor.
+
 ## Implementation contracts
 
 - `HudWidescreen.cpp` owns the per-System policy, vanilla node lists and

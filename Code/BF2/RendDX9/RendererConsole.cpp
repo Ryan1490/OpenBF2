@@ -21,6 +21,7 @@
 #include "../Geom/Terrain.h"              // the water properties' target, geom::terrain() (dword_1024B930)
 #include "../Geom/BundledMeshStateManager.h"
 #include "../GeomMisc/FSQuadDrawer.h"
+#include "../GeomMisc/MenuRend/HudScreenFit.h"  // [CHOSEN, not recovered] docs/widescreen-hud.md
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -1382,6 +1383,13 @@ BF2_CONSOLE_PROPERTY_FN(roadSlopeScaleDepthBias, float, consoleRoadCompiledRende
 // PE 0x100B2231, 0x100B22A2
 BF2_CONSOLE_PROPERTY_FN(roadLodDistMod, float, consoleRoadCompiledRenderer() != 0,
                         getRoadLodDistanceModifier(), setRoadLodDistanceModifier, kRendererConsoleTag)
+
+// [CHOSEN, not recovered] docs/widescreen-hud.md: a HUD that its mod laid out for one shape of screen follows the one in use.
+void setHudFitScreen(bool value) { geom::screenfit::wanted() = value; }
+
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.fitScreen", bool, true, geom::screenfit::wanted(), setHudFitScreen, kRendererConsoleTag)
 
 
 } // anonymous namespace
