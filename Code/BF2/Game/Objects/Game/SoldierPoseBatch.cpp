@@ -8,6 +8,7 @@
 #include "../IObjectTemplate.h"
 #include "../../../Animation/BoneAnimation/BoneAnimation.h"
 #include "../../../Animation/BoneAnimation/AnimationCompare.h"
+#include "../../../Animation/BoneAnimation/AnimationMemory.h"
 #include "../../../Animation/BoneAnimation/Skeleton.h"
 #include "../../../Core/ClassManager.h"
 #include "../../../Core/Ids.h"
@@ -314,6 +315,8 @@ bool defer(Soldier* soldier, anim::Skeleton* skeleton, const Mat4& root, std::ve
     waiting.skeleton = skeleton;
     waiting.root = root;
     waiting.usedBones.swap(usedBones);
+    // [CHOSEN, not recovered] #6: ownership transfer, not a new allocation.
+    BF2_ANIM_RECORD(Deferred, 1, 0, 0, 0, waiting.usedBones.capacity());
     waiting.geometry = 0;
     waiting.item = 0;
     waiting.hasTail = false;

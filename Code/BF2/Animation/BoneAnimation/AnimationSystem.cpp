@@ -1,5 +1,6 @@
 
 #include "AnimationSystem.h"
+#include "AnimationMemory.h"
 
 #include <cmath>                          // fabsf - getPlayingAnimationLength's backward arm
 #include <cstring>                        // strlen - create()
@@ -534,14 +535,19 @@ void AnimationSystem::disable(bool disable_)
 // ELF 0x08336960 creates the player; playBundle (0x08337780) inserts it into m_players.
 BundlePlayer* AnimationSystem::createBundlePlayer(Bundle* bundle, Trigger* trigger)
 {
-    return new BundlePlayer(*bundle, *trigger);
+    BundlePlayer* player = new BundlePlayer(*bundle, *trigger);
+    BF2_ANIM_PLAYER(true, sizeof(BundlePlayer));
+    return player;
 }
 
 // A member that ignores `this` entirely - it is a destroy helper, not a pool.
 void AnimationSystem::releaseBundlePlayer(BundlePlayer* player)
 {
     if (player)
+    {
         delete player;
+        BF2_ANIM_PLAYER(false, sizeof(BundlePlayer));
+    }
 }
 
 // Release every player, then clear the list. The destructor is this plus the
@@ -835,6 +841,8 @@ BundlePlayer* AnimationSystem::playBundle(Trigger* trigger, Bundle* bundle, int 
     if (prio > 9000)
         stopAllPlaying();
 
+    BF2_ANIM_RECORD(PlayRequest, 1, 0, 0, 0, 0);
+
     BundlePlayer* player = 0;
     std::list<BundlePlayer*>::iterator insertAt = m_players.end();
     for (std::list<BundlePlayer*>::iterator it = m_players.begin(); it != m_players.end(); ++it)
@@ -887,6 +895,7 @@ void AnimationSystem::setTriggerPose(unsigned int pose)
     if (pose == current)
         return;
 
+    BF2_ANIM_TRANSITION();
     Trigger* trigger = 0;
     if (pose == 2)
     {
