@@ -1,5 +1,7 @@
-# [TEMP] Compiles the engine's shaders (Code/Shaders) with the D3DX the client uses, over the combinations the
-# game's permutation files ask for. Needs a 64-bit Python and d3dx9_25.dll on Windows; draws nothing.
+# [TEMP] Compiles the engine's shaders (Code/Shaders) as the client does, over the combinations the game's
+# permutation files ask for: those effects with d3dx9_24.dll, the others with d3dx9_25.dll, each with its flags.
+# Another pair can refuse what the game accepts, accept what it refuses, or take all the memory there is.
+# Needs a 64-bit Python on Windows; draws nothing.
 #   python Code/Tests/engine_shaders.py [name.fx ...]
 import concurrent.futures
 import ctypes as C
@@ -9,8 +11,25 @@ import re
 import sys
 
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Shaders')
-d3dx = C.WinDLL('d3dx9_25.dll')
-PARTIAL_PRECISION = 0x120       # with no preshader, as ShaderManager asks for
+PERMUTED = 'd3dx9_24.dll', 0x100        # Ra/EffectManager.cpp: no preshader
+OTHERS = 'd3dx9_25.dll', 0x120          # ShaderManager.cpp: no preshader, partial precision
+MOST_MEMORY = 4 << 30                   # for the test and all its processes
+
+
+class Limits(C.Structure):              # JOBOBJECT_EXTENDED_LIMIT_INFORMATION, 64 bits
+    _fields_ = [('times', C.c_int64 * 2), ('flags', C.c_uint32), ('sets', C.c_size_t * 2), ('processes', C.c_uint32),
+                ('affinity', C.c_size_t), ('priority', C.c_uint32 * 2), ('io', C.c_uint64 * 6), ('process', C.c_size_t),
+                ('job', C.c_size_t), ('peaks', C.c_size_t * 2)]
+
+
+def limit_memory():
+    kernel = C.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateJobObjectW.restype = kernel.GetCurrentProcess.restype = C.c_void_p
+    job = C.c_void_p(kernel.CreateJobObjectW(None, None))
+    limits = Limits(flags=0x200 | 0x2000, job=MOST_MEMORY)      # memory of the job; its end ends its processes
+    if not (kernel.SetInformationJobObject(job, 9, C.byref(limits), C.sizeof(limits))
+            and kernel.AssignProcessToJobObject(job, C.c_void_p(kernel.GetCurrentProcess()))):
+        sys.exit('no memory limit: %s' % C.WinError(C.get_last_error()))
 
 OPEN = C.WINFUNCTYPE(C.c_long, C.c_void_p, C.c_int, C.c_char_p, C.c_void_p, C.POINTER(C.c_void_p), C.POINTER(C.c_uint))
 CLOSE = C.WINFUNCTYPE(C.c_long, C.c_void_p, C.c_void_p)
@@ -67,20 +86,21 @@ def text(buffer):
     return C.string_at(pointer(buffer)).decode('latin-1')
 
 
-def compile_effect(source, defines):
+def compile_effect(source, defines, library, compile_flags):
+    d3dx = C.WinDLL(library)
     macros = (Macro * (len(defines) + 1))()
     for i, (name, value) in enumerate(defines.items()):
         macros[i] = Macro(name.encode(), str(value).encode())
     data = source.encode()
     compiler, errors = C.c_void_p(), C.c_void_p()
-    code = d3dx.D3DXCreateEffectCompiler(data, len(data), macros, C.byref(include), PARTIAL_PRECISION,
+    code = d3dx.D3DXCreateEffectCompiler(data, len(data), macros, C.byref(include), compile_flags,
                                          C.byref(compiler), C.byref(errors))
     message = text(errors)
     if code >= 0:
         blob, errors = C.c_void_p(), C.c_void_p()
         # ID3DXEffectCompiler::CompileEffect follows ID3DXBaseEffect's 57 methods, SetLiteral and GetLiteral.
         code = method(compiler, 57 + 2, C.c_uint, C.POINTER(C.c_void_p), C.POINTER(C.c_void_p))(
-            compiler, PARTIAL_PRECISION, C.byref(blob), C.byref(errors))
+            compiler, compile_flags, C.byref(blob), C.byref(errors))
         message += text(errors)
     return code >= 0, message
 
@@ -164,12 +184,13 @@ def check(job):
         settings.clear()
         settings.update(defines)
         source = ''.join('#define %s %s\n' % item for item in flags.items()) + source
-        return job, compile_effect(source, {})
+        return job, compile_effect(source, {}, *PERMUTED)
     defines.update(flags)
-    return job, compile_effect(source, defines)
+    return job, compile_effect(source, defines, *OTHERS)
 
 
 if __name__ == '__main__':
+    limit_memory()
     names = sys.argv[1:] or sorted(f for f in os.listdir(FOLDER) if f.endswith('.fx'))
     jobs = [(name, flags, reality) for name in names for flags in SETS.get(name, lambda: [{}])() for reality in (0, 1)]
     failed = dict.fromkeys(names, 0)

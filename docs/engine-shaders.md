@@ -22,8 +22,9 @@ the mod's file of the same name. Everything else still comes from the mod. Start
   texture filters the player chose, by `#include "shaders/RaDefines.fx"` alone: the engine answers
   that name itself. The other effects get them as macros. An effect that does not compile is not
   drawn, and `RendDX9Rebuilt.log` says why.
-- **The compiler** is the client's `d3dx9_25.dll`: no attributes on branches, no newer intrinsics.
-  `python Code/Tests/engine_shaders.py` compiles every combination with it.
+- **The compiler** is the client's: `d3dx9_24.dll` for the effects made from a permutation file,
+  `d3dx9_25.dll` for the others. No attributes on branches, no newer intrinsics, no `VPOS`.
+  `python Code/Tests/engine_shaders.py` compiles every combination as the client does.
 
 Colours come from the level (`Sky.con`, lightmaps, textures) and stay as the level was made for.
 
