@@ -28,6 +28,15 @@ int main() {
     assert(stepCurve(0)==0 && stepCurve(1)==1 && stepCurve(.02f)<.001f);
     for (int hz:{30,60,144,165}) {
         const float dt=1.f/hz;
+        // After a pivot, a disappearing step releases in height even
+        // when there is still horizontal travel to unwind.
+        FootCorrection diagonal{};
+        diagonal.offset={.075f,.084f,.028f};
+        V shift{};
+        Contact miss{};
+        float twist=0;
+        diagonal.update(miss,shift,twist,.08f,.85f,false,false,false,std::exp(-37.f*.08f));
+        assert(miss.height>0 && miss.height<.02f);
         Predictor predictor{};
         V next{};
         assert(!predictor.advance({},dt,next));
