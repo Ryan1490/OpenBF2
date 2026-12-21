@@ -298,3 +298,92 @@ stick.axis.4 | Axe 5
 stick.axis.5 | Axe 6
 stick.axis.6 | Axe 7
 stick.axis.7 | Axe 8
+
+page.menu | Menu principal | Moderne, ou celui du jeu d'origine. Le changement se voit au retour au menu.
+page.menu=modern | Moderne
+page.menu=original | D'origine
+menu.whoPlays | Qui joue ?
+menu.localProfile | Profil sur ce PC
+menu.onlineProfile | Compte en ligne
+menu.newName | Nom du joueur
+menu.password | Mot de passe
+menu.passwordKept | Mot de passe enregistré : laissez vide pour l'utiliser.
+menu.deleteAsk | Supprimer ce profil ? Ses réglages et ses touches seront perdus.
+menu.enter | Entrer
+menu.create | Créer
+menu.delete | Supprimer
+menu.cancel | Annuler
+menu.newProfile | Nouveau profil
+menu.otherProfile | Changer de profil
+menu.original | Menu d'origine
+menu.quit | Quitter le jeu
+menu.resume | Reprendre
+menu.leave | Quitter la partie
+menu.play | Créer une partie
+menu.servers | Multijoueur
+menu.options | Options
+menu.mode | MODE
+menu.against | ADVERSAIRES
+menu.bots | Bots
+menu.network | Réseau local
+menu.size | TAILLE DE LA CARTE
+menu.botCount | NOMBRE DE BOTS
+menu.skill | DIFFICULTÉ
+menu.skill0 | Facile
+menu.skill50 | Moyenne
+menu.skill100 | Difficile
+menu.minutes | DURÉE
+menu.noLimit | Sans limite
+menu.tickets | TICKETS
+menu.friendly | Tirs alliés
+menu.start | Lancer la partie
+menu.withBots | avec bots
+menu.noBots | sans bots
+menu.noBotsHere | Les bots ne connaissent pas cette carte. Choisissez-en une autre, ou « Réseau local ».
+menu.inet | Internet
+menu.lan | Réseau local
+menu.favourites | Favoris
+menu.history | Historique
+menu.refresh | Actualiser
+menu.search | Rechercher
+menu.hideEmpty | Masquer les vides
+menu.hideFull | Masquer les pleins
+menu.server | SERVEUR
+menu.map | CARTE
+menu.players | JOUEURS
+menu.ping | PING
+menu.locked | mot de passe
+menu.searching | Recherche… # serveurs
+menu.noServer | Aucun serveur
+menu.serverCount | # serveurs
+menu.address | Adresse IP
+menu.connect | Se connecter
+menu.join | Rejoindre
+menu.enterGame | Entrer dans la partie
+menu.winner | Victoire : #
+menu.draw | Égalité
+menu.player | JOUEUR
+menu.score | SCORE
+menu.teamwork | ÉQUIPE
+menu.kills | TUÉS
+menu.deaths | MORTS
+menu.loginFailed | Ce profil ne s'ouvre pas.
+menu.onlineFailed | La connexion au compte a échoué : mot de passe faux ou service absent.
+menu.badName | Ce nom ne convient pas.
+menu.nameTaken | Ce nom existe déjà.
+menu.deleteFailed | Ce profil n'a pas pu être supprimé.
+menu.notReady | Le jeu n'est pas prêt, réessayez.
+menu.chooseMap | Choisissez une carte.
+menu.leaveFirst | Quittez d'abord la partie en cours.
+menu.notStarted | La partie n'a pas pu démarrer.
+menu.badAddress | Cette adresse ne convient pas. Exemple : 192.168.1.10:16567
+menu.disconnected | La partie est terminée.
+mode.gpm_cq | Conquête
+mode.gpm_coop | Coopération
+mode.gpm_ti | Titan
+mode.gpm_ctf | Capture du drapeau
+mode.gpm_rush | Ruée
+mode.gpm_insurgency | Insurrection
+mode.gpm_skirmish | Escarmouche
+mode.gpm_cnc | Commandement
+mode.gpm_vehicles | Véhicules

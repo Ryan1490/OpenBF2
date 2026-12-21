@@ -25,11 +25,21 @@ bool windowMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 // True while the page has the keyboard and the mouse, and until the key that closed it is up again.
 bool holdsInput();
 
+// docs/modern-menu.md. The original main menu, its loading screen and its end of a round are neither drawn nor run.
+bool replacesMenu();
+bool openPause();                           // the menu key in a game; false when the original menu is to answer it
+void closePause();
+void runCommandLine();                      // once per frame of the main menu (ModernMenuGame.cpp)
+
 #else
 
 inline void start() {}
 inline void stop() {}
 inline bool holdsInput() { return false; }
+inline bool replacesMenu() { return false; }
+inline bool openPause() { return false; }
+inline void closePause() {}
+inline void runCommandLine() {}
 
 #endif
 

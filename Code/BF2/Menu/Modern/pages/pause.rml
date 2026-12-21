@@ -1,0 +1,17 @@
+<rml>
+<head>
+	<title>OpenBF2 pause</title>
+	<link type="text/rcss" href="menu.rcss"/>
+	<link type="text/rcss" href="home.rcss"/>
+</head>
+<body class="page home" data-model="menu">
+	<div id="pause">
+		<div class="mod">{{title}}</div>
+		<button class="entry" data-event-click="act('resume')">{{ 'menu.resume' | t }}</button>
+		<button class="entry" data-event-click="act('options')">{{ 'menu.options' | t }}</button>
+		<button class="entry" data-event-click="act('leave')">{{ 'menu.leave' | t }}</button>
+		<button class="entry small" data-event-click="act('quit')">{{ 'menu.quit' | t }}</button>
+	</div>
+	<div id="message" data-if="message != ''">{{message}}</div>
+</body>
+</rml>

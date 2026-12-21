@@ -57,6 +57,7 @@ const Setting kSettings[] =
 
     { "page.key",             "page",     OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "page.language",        "page",     OwnValue,        "",                                 "game english french",               "-",                                  AtOnce,     0, 0, 0, false },
+    { "page.menu",            "page",     OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
 };
 const int kSettingCount = sizeof(kSettings) / sizeof(kSettings[0]);
 

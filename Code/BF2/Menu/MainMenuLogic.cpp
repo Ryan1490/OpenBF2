@@ -7,6 +7,7 @@
 #include "../Platform/Host/ClientHost.h"   // [CHOSEN, not recovered] cursor, modifiers, clipboard
 #endif
 #include "MainMenuLogic.h"
+#include "Modern/ModernMenuBridge.h"        // [CHOSEN, not recovered] docs/modern-menu.md
 #include "MenuViewport.h"
 #include "IMenuTeamManager.h"
 #include "ISwiffHost.h"
@@ -225,6 +226,12 @@ ui::ISwiffRender* MainMenuLogic::getSwiffRender() const { return m_render; }
 // BF2.exe 0x004A4050.
 void MainMenuLogic::update(double wallDelta)
 {
+    if (modern::replacesMenu())                                               // [CHOSEN, not recovered] docs/modern-menu.md
+    {
+        m_host->update();                                                     // the player's update does this
+        modern::runCommandLine();
+        return;
+    }
     m_player->update(static_cast<float>(wallDelta));                          // +0x18
 }
 
@@ -246,7 +253,11 @@ bool MainMenuLogic::beginFrame()
     return true;
 }
 // BF2.exe 0x004A2C50.
-void MainMenuLogic::display() { m_player->display(); }                        // +0x1C
+void MainMenuLogic::display()
+{
+    if (!modern::replacesMenu())                                              // [CHOSEN, not recovered] docs/modern-menu.md
+        m_player->display();                                                  // +0x1C
+}
 // BF2.exe 0x004A4530.
 void MainMenuLogic::endFrame()
 {

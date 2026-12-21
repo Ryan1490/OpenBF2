@@ -2805,6 +2805,8 @@ bool BF2Engine::filterGameInput(io::GameInput& input)
             if (settings->boolGet("GSMenu", false) == true && heldLongEnough)   // vptr+0x50
                 showMenu = true;
         }
+        if (showMenu && modern::openPause())                // [CHOSEN, not recovered] docs/modern-menu.md
+            return false;
         if (showMenu)
         {
             hudManager->setMenuLoading(true);

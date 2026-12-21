@@ -298,3 +298,92 @@ stick.axis.4 | Axis 5
 stick.axis.5 | Axis 6
 stick.axis.6 | Axis 7
 stick.axis.7 | Axis 8
+
+page.menu | Main menu | The modern one, or that of the original game. The change shows back in the menu.
+page.menu=modern | Modern
+page.menu=original | Original
+menu.whoPlays | Who is playing?
+menu.localProfile | Profile on this computer
+menu.onlineProfile | Online account
+menu.newName | Name of the player
+menu.password | Password
+menu.passwordKept | The password is saved: leave this empty to use it.
+menu.deleteAsk | Delete this profile? Its settings and keys will be lost.
+menu.enter | Enter
+menu.create | Create
+menu.delete | Delete
+menu.cancel | Cancel
+menu.newProfile | New profile
+menu.otherProfile | Change profile
+menu.original | Original menu
+menu.quit | Quit the game
+menu.resume | Resume
+menu.leave | Leave the match
+menu.play | Create a match
+menu.servers | Multiplayer
+menu.options | Options
+menu.mode | MODE
+menu.against | OPPONENTS
+menu.bots | Bots
+menu.network | Local network
+menu.size | SIZE OF THE MAP
+menu.botCount | NUMBER OF BOTS
+menu.skill | DIFFICULTY
+menu.skill0 | Easy
+menu.skill50 | Medium
+menu.skill100 | Hard
+menu.minutes | TIME LIMIT
+menu.noLimit | No limit
+menu.tickets | TICKETS
+menu.friendly | Friendly fire
+menu.start | Start the match
+menu.withBots | with bots
+menu.noBots | without bots
+menu.noBotsHere | Bots do not know this map. Choose another one, or "Local network".
+menu.inet | Internet
+menu.lan | Local network
+menu.favourites | Favourites
+menu.history | History
+menu.refresh | Refresh
+menu.search | Search
+menu.hideEmpty | Hide empty
+menu.hideFull | Hide full
+menu.server | SERVER
+menu.map | MAP
+menu.players | PLAYERS
+menu.ping | PING
+menu.locked | password
+menu.searching | Searching… # servers
+menu.noServer | No server
+menu.serverCount | # servers
+menu.address | IP address
+menu.connect | Connect
+menu.join | Join
+menu.enterGame | Enter the match
+menu.winner | # wins
+menu.draw | Draw
+menu.player | PLAYER
+menu.score | SCORE
+menu.teamwork | TEAM
+menu.kills | KILLS
+menu.deaths | DEATHS
+menu.loginFailed | This profile cannot be opened.
+menu.onlineFailed | The login failed: wrong password, or the service is not there.
+menu.badName | This name cannot be used.
+menu.nameTaken | This name is taken.
+menu.deleteFailed | This profile could not be deleted.
+menu.notReady | The game is not ready, try again.
+menu.chooseMap | Choose a map.
+menu.leaveFirst | Leave the running match first.
+menu.notStarted | The match could not be started.
+menu.badAddress | This address cannot be used. Example: 192.168.1.10:16567
+menu.disconnected | The match has ended.
+mode.gpm_cq | Conquest
+mode.gpm_coop | Cooperative
+mode.gpm_ti | Titan
+mode.gpm_ctf | Capture the flag
+mode.gpm_rush | Rush
+mode.gpm_insurgency | Insurgency
+mode.gpm_skirmish | Skirmish
+mode.gpm_cnc | Command and control
+mode.gpm_vehicles | Vehicles

@@ -1,0 +1,29 @@
+<rml>
+<head>
+	<title>OpenBF2 end of a round</title>
+	<link type="text/rcss" href="menu.rcss"/>
+	<link type="text/rcss" href="home.rcss"/>
+</head>
+<body class="page roundEnd" data-model="menu">
+	<div id="result">
+		<div class="mod">{{roundMap}}</div>
+		<div class="big">{{winner}}</div>
+	</div>
+	<div id="sides">
+		<div class="side">
+			<div class="sideName">{{team0}}</div>
+			<div class="player headline"><div class="grow">{{ 'menu.player' | t }}</div><div class="value">{{ 'menu.score' | t }}</div><div class="value">{{ 'menu.teamwork' | t }}</div><div class="value">{{ 'menu.kills' | t }}</div><div class="value">{{ 'menu.deaths' | t }}</div></div>
+			<div data-for="one : side0">
+				<div class="player" data-class-local="one.local"><div class="grow">{{one.name}}</div><div class="value">{{one.score}}</div><div class="value">{{one.team}}</div><div class="value">{{one.kills}}</div><div class="value">{{one.deaths}}</div></div>
+			</div>
+		</div>
+		<div class="side">
+			<div class="sideName">{{team1}}</div>
+			<div class="player headline"><div class="grow">{{ 'menu.player' | t }}</div><div class="value">{{ 'menu.score' | t }}</div><div class="value">{{ 'menu.teamwork' | t }}</div><div class="value">{{ 'menu.kills' | t }}</div><div class="value">{{ 'menu.deaths' | t }}</div></div>
+			<div data-for="one : side1">
+				<div class="player" data-class-local="one.local"><div class="grow">{{one.name}}</div><div class="value">{{one.score}}</div><div class="value">{{one.team}}</div><div class="value">{{one.kills}}</div><div class="value">{{one.deaths}}</div></div>
+			</div>
+		</div>
+	</div>
+</body>
+</rml>

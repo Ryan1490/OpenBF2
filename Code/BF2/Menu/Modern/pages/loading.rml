@@ -1,0 +1,18 @@
+<rml>
+<head>
+	<title>OpenBF2 loading</title>
+	<link type="text/rcss" href="menu.rcss"/>
+	<link type="text/rcss" href="home.rcss"/>
+</head>
+<body class="page loading" data-model="menu">
+	<div id="wall" data-style-decorator="loadPicture"></div>
+	<div id="veil"></div>
+	<div id="about">
+		<div class="mod">{{loadMode}}</div>
+		<div class="big">{{loadMap}}</div>
+		<div class="text">{{loadText}}</div>
+		<div id="bar" data-if="!ready"><div class="fill" data-style-width="percent + '%'"></div></div>
+		<div id="ready" class="button strong wide" data-if="ready" data-event-click="enter()">{{ 'menu.enterGame' | t }}</div>
+	</div>
+</body>
+</rml>

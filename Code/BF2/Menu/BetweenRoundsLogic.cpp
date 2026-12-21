@@ -7,6 +7,7 @@
 #include "../Platform/Host/ClientHost.h"   // [CHOSEN, not recovered] cursor and key characters
 #endif
 #include "BetweenRoundsLogic.h"
+#include "Modern/ModernMenuBridge.h"        // [CHOSEN, not recovered] docs/modern-menu.md
 #include "MenuViewport.h"
 #include "IMenuTeamManager.h"
 #include "ISwiffHost.h"
@@ -224,7 +225,11 @@ bool BetweenRoundsLogic::beginFrame()
 }
 
 // BF2.exe 0x004A2C50.
-void BetweenRoundsLogic::display() { m_player->display(); }                   // +0x1C
+void BetweenRoundsLogic::display()
+{
+    if (!modern::replacesMenu())                                              // [CHOSEN, not recovered] docs/modern-menu.md
+        m_player->display();                                                  // +0x1C
+}
 // BF2.exe 0x004A4530.
 void BetweenRoundsLogic::endFrame()
 {
