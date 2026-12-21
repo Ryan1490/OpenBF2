@@ -31,6 +31,7 @@ int main() {
             put(root,{141,8,90});
             V previous[2]{};
             float previousDrop=0;
+            previous[0]={-.19f,.1f,0}; previous[1]={.19f,.1f,0};
             for (int j=0;j<=2*hz;++j) {
                 Mat4 rig[13];
                 setup(rig);
@@ -53,17 +54,17 @@ int main() {
                 for (int i=0;i<2;++i) {
                     const V ankle=pos(rig[4+5*i]);
                     assert(std::isfinite(length(ankle)));
-                    if (j>1) worst[scene]=maximum(worst[scene],length(sub(ankle,previous[i])));
+                    worst[scene]=maximum(worst[scene],length(sub(ankle,previous[i])));
                     previous[i]=ankle;
                 }
-                if (j>1) worst[scene]=maximum(worst[scene],std::fabs(drop-previousDrop));
+                worst[scene]=maximum(worst[scene],std::fabs(drop-previousDrop));
                 previousDrop=drop;
                 if (scene<2 && j==2*hz) assert(std::fabs(previous[0].y+.03f)<.002f);
             }
         }
         std::printf("%d Hz max mm/frame: single=%.2f both=%.2f fast=%.2f walk=%.2f riser=%.2f\n",
             hz,1000*worst[0],1000*worst[1],1000*worst[2],1000*worst[3],1000*worst[4]);
-        for (float d:worst) if (d>3.5f/hz+.001f) ok=false;
+        for (float d:worst) if (d>2.1f/hz+.001f) ok=false;
     }
     return ok?0:1;
 }
