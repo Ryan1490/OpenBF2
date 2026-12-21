@@ -101,11 +101,16 @@ void PhysicsFloatingBundle::updatePhysics(float)                                
 #else
     const float fraction = (here.y - hull - water + m_float238) / hull;
 
+    // BF2.exe 0x00683259..0x00683293, bf2_w32ded.exe 0x0062CC95..0x0062CCCB: TEST AH,5 / JP takes the
+    // upper bound on an unordered comparison too. Without a hull height, blend is 0 * infinity under water.
     float blend = -(hull * fraction - m_floaterValue);
-    if (blend >= 1.0f) blend = 1.0f;
-    if (!(blend >= 0.0f)) blend = 0.0f;
+    if (!(blend < 1.0f)) blend = 1.0f;
+    else if (blend < 0.0f) blend = 0.0f;
 
-    if (fraction >= 0.0f)                                                            // dry - nothing to do
+    // BF2.exe 0x00683297..0x006832A6, bf2_w32ded.exe 0x0062CCCE..0x0062CCDC: the same test also leaves on an
+    // unordered fraction. A float without a hull height that rests exactly on the water is 0 / 0; going on
+    // would give the root a force, a speed and then a position that are not numbers.
+    if (!(fraction < 0.0f))                                                          // dry - nothing to do
         return;
 
     float depth = fraction;
