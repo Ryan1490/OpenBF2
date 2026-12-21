@@ -4346,7 +4346,9 @@ prone::Result proneRoom(const Vec3& pos,float previous,float next,bool entering)
         hit={{point.x-pos.x,point.y-floorY,point.z-pos.z},{normal.x,normal.y,normal.z}};
         return true;
     };
-    return prone::resolve({.68f,.98f,.23f},previous,next,entering,ray);
+    // Include the spread of the prone boots when lying parallel to a wall.
+    // Keep approximately the same fore/aft reach as the original trial.
+    return prone::resolve({.53f,.83f,.40f},previous,next,entering,ray);
 }
 }
 #endif
