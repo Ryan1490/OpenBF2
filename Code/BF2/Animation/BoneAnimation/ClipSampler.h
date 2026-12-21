@@ -11,7 +11,12 @@ class ClipSampler
 {
 public:
     using Sample = bool (*)(void*, float, PoseBuffer);
-    ClipSampler(void* clip, Sample sample) : source(clip), evaluate(sample) {}
+    // Unknown formats stay on the caller. Opt in only when all mutable
+    // sampling state is private to the current job or its output.
+    enum Policy { CallerOnly, WorkerLocal };
+    ClipSampler(void* clip, Sample sample, Policy access = CallerOnly)
+        : source(clip), evaluate(sample), policy(access) {}
+    bool workerLocal() const { return policy == WorkerLocal; }
     bool sample(float seconds, PoseBuffer output) const
     {
         output.clear();
@@ -25,6 +30,7 @@ public:
 private:
     void* source;
     Sample evaluate;
+    Policy policy;
 };
 
 }}

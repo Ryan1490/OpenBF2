@@ -35,7 +35,7 @@ inline ClipSampler bafSampler(BoneAnimation& clip)
                 return false;
         }
         return true;
-    });
+    }, clip.m_jitterChance ? ClipSampler::CallerOnly : ClipSampler::WorkerLocal);
 }
 
 }}
