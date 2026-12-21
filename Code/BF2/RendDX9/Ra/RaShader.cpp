@@ -7,6 +7,7 @@
 
 #include "../../../RendDX9Abi/ThunkAbi.h"
 #include "RaShader.h"
+#include "../../Core/EventManager.h"
 #include "../../Core/StringUtil.h"           // getLowerCase (sub_10074E80)
 #include "../Texture.h"                    // EngineTexture - the engine-texture holder apply
 #include "../../Geom/MeshTemplate.h"       // geom::RaMaterialParameters - the constructor's temporary
@@ -1675,6 +1676,27 @@ void announceShaders(const std::vector<std::string>& names)
     for (std::size_t i = 0; i < names.size(); ++i)
         effects.push_back("shaders/rashader" + getLowerCase(names[i]) + ".fx");
     effectManagerAnnounceEffects(effects);
+}
+
+
+// The event runs the load callback, which can reset the device, so the next shader is looked up by name.
+unsigned int findTechniques(RaShaderTable* table)
+{
+    unsigned int found = 0;
+    std::string name;
+    for (std::map<std::string, RaShader*>::const_iterator node = table->shaders.begin();
+         node != table->shaders.end(); node = table->shaders.upper_bound(name))
+    {
+        name = node->first;
+        RaShader* const shader = node->second;
+        if (shader && shader->m_built && shader->m_effect && shader->m_techniques.empty())
+        {
+            shader->fillTechniqueMap();
+            ++found;
+        }
+        eventManager->postEvent(ECHud, 7, const_cast<char*>("Loading Effects.."), 0.0f);
+    }
+    return found;
 }
 
 

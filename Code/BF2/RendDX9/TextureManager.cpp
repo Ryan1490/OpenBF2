@@ -201,6 +201,9 @@ public:
     // [CHOSEN, not recovered] The files that sweepPass2 is going to load, in its order.
     void     listSweepFiles(std::vector<std::string>& files);
 
+    // [CHOSEN, not recovered] See the definition.
+    unsigned int preload(unsigned long long& room, bool loading);
+
     // sub_10018C50 - re-upload one texture (or, with tex null, look it up by name first).
     bool reupload(const std::string& name, EngineTexture* tex);
 
@@ -1127,6 +1130,36 @@ void TextureManager::sweepPass2()
     }
 }
 
+
+// [CHOSEN, not recovered] docs/loading.md, "First use". Sends the managed textures to the video memory, as
+// long as they fit in the room left, and returns their number. The event runs the load callback, which can
+// reset the device, so the next texture is looked up by name.
+unsigned int TextureManager::preload(unsigned long long& room, bool loading)
+{
+    unsigned int sent = 0;
+    std::string name;
+    for (TextureCache::const_iterator node = m_textures.begin(); node != m_textures.end();
+         node = m_textures.upper_bound(name))
+    {
+        name = node->first;
+        EngineTexture* const tex = node->second;
+        if (tex && tex->baseTexture && tex->pool == D3DPOOL_MANAGED && tex->totalBytes <= room)
+        {
+            tex->baseTexture->PreLoad();
+            room -= tex->totalBytes;
+            ++sent;
+        }
+        if (loading)
+            eventManager->postEvent(ECHud, 7, const_cast<char*>("Loading Effects.."), 0.0f);
+    }
+    return sent;
+}
+
+unsigned int textureManagerPreload(unsigned long long& room, bool loading)
+{
+    TextureManager* const manager = static_cast<TextureManager*>(g_textureManager);
+    return manager ? manager->preload(room, loading) : 0;
+}
 
 // Reloads a supplied texture or resolves its normalized name in the cache.
 // Cache lookup can retry without the mod prefix; absolute-path misses fail.

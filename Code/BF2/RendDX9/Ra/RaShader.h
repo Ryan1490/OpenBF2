@@ -208,6 +208,9 @@ RaShader* getShader(RaShaderTable* table, const std::string& name, bool skipFile
 // that order, so that effects missing from the cache are compiled on several threads. An empty list ends it.
 void announceShaders(const std::vector<std::string>& names);
 
+// [CHOSEN, not recovered] docs/loading.md, "First use". Looks up the techniques of every built shader.
+unsigned int findTechniques(RaShaderTable* table);
+
 // sub_10041C70, find-or-create.  `skipFileCheck` true means "build it even if
 // shaders/rashader<name>.fx is not on disk".
 RaShader* findOrCreateShader(RaShaderTable* table, const std::string& name, bool skipFileCheck);
