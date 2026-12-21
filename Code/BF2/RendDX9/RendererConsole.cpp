@@ -1396,6 +1396,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("image.textureMips", bool, true, steady::settings(
                               kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("image.softCutouts", bool, true, steady::settings().softCutouts, setSoftCutouts,
                               kRendererConsoleTag)
+// Multiplies the distances at which every mesh changes its level of detail, 0.25 to 4.
+BF2_CONSOLE_PROPERTY_FN_NAMED("image.detailDistance", float, true, steady::settings().detailDistance,
+                              steady::setDetailDistance, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("image.detailFade", float, true, steady::settings().detailFade, setDetailFade,
                               kRendererConsoleTag)
 

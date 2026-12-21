@@ -33,6 +33,7 @@
 #include "../RendMisc/IRenderView.h"   //   (+0x10 setDisplayMode, +0x48 / +0x50 and the views' +0x40 / +0x10)
 #include "../RendMisc/DisplayModePolicy.h"   // [CHOSEN] the native hosts' default-size choice
 #include "../RendMisc/AntialiasingPolicy.h"   // [CHOSEN] issue #60: what a switch leaves to reload
+#include "SteadyImage.h"               // [CHOSEN, not recovered] docs/steady-image.md
 #include "../Core/EventManager.h"      // sub_1000F8D0's two ECRenderer posts
 #include "../GeomMisc/Debug.h"          // initialize's registration-failure report
 #include <algorithm>    // std::find - buildResolutionList
@@ -572,7 +573,7 @@ void videoOptionsApplyCore(VideoOptions* vo)
             writeRendererFloat(renderer, 1728, 6.0f);
             writeRendererFloat(renderer, 1732, 6.0f);
             writeRendererFloat(renderer, 1736, 40.0f);
-            writeRendererFloat(renderer, 2124, 0.5f);
+            ::dice::hfe::dx9rend::steady::setQualityDetailDistance(0.5f);      // +2124; [CHOSEN, not recovered] docs/steady-image.md
             writeRendererFloat(renderer, 2224, 2.0f);
             writeRendererInt  (renderer, 2020, 1);
             writeRendererInt  (renderer, 2028, 0);
@@ -587,7 +588,7 @@ void videoOptionsApplyCore(VideoOptions* vo)
             writeRendererFloat(renderer, 1728, 7.0f);
             writeRendererFloat(renderer, 1732, 8.0f);
             writeRendererFloat(renderer, 1736, 60.0f);
-            writeRendererFloat(renderer, 2124, 0.8f);
+            ::dice::hfe::dx9rend::steady::setQualityDetailDistance(0.8f);      // +2124; [CHOSEN, not recovered] docs/steady-image.md
             writeRendererFloat(renderer, 2224, 1.0f);
             writeRendererInt  (renderer, 2020, 0);
             writeRendererInt  (renderer, 2028, 0);
@@ -601,7 +602,7 @@ void videoOptionsApplyCore(VideoOptions* vo)
             writeRendererFloat(renderer, 1728, 8.0f);
             writeRendererFloat(renderer, 1732, 10.0f);
             writeRendererFloat(renderer, 1736, 80.0f);
-            writeRendererFloat(renderer, 2124, 1.0f);
+            ::dice::hfe::dx9rend::steady::setQualityDetailDistance(1.0f);      // +2124; [CHOSEN, not recovered] docs/steady-image.md
             writeRendererFloat(renderer, 2224, 1.0f);
             writeRendererInt  (renderer, 2020, 0);
             writeRendererInt  (renderer, 2028, -1);

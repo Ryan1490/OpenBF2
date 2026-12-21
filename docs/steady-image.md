@@ -8,6 +8,7 @@ Three things keep the image from shimmering and jumping while the camera moves.
 | `openbf2.image.textureMips` | 1 | Makes the smaller levels of a texture whose file holds one. Read when a texture is loaded |
 | `openbf2.image.softCutouts` | 1 | Soft edges on fences and leaves of static meshes. Needs anti-aliasing |
 | `openbf2.image.detailFade` | 0.25 | Seconds a mesh takes to change its level of detail; 0 changes at once. Needs anti-aliasing |
+| `openbf2.image.detailDistance` | 1 | Multiplies the distances at which every mesh changes its level of detail, 0.25 to 4, on top of the player's quality level |
 
 ## Smaller texture levels
 
