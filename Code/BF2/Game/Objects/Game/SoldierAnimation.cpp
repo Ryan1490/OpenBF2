@@ -23,6 +23,7 @@
 #include "../../../Animation/BoneAnimation/AnimationSystem.h"  // IAnimationSystem
 #include "../../../Animation/BoneAnimation/CameraSpring.h"
 #include "../../../Animation/BoneAnimation/Skeleton.h"
+#include "../../../Animation/BoneAnimation/UsedBoneBuffer.h"
 #include "../../../Physics/PointPhysicsNode.h"
 #include "../../../Physics/SoldierPhysicsNode.h"
 #include "../../../Physics/SoldierResponse.h"
@@ -1129,7 +1130,8 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
         if (void* const geometry = L::geometry(this))
         {
             // Transform only bones used by the soldier, kit, and active weapon.
-            std::vector<int> usedBones;
+            dice::anim::UsedBoneBuffer buffer;
+            auto& usedBones = buffer.bones;
             usedBones.reserve(static_cast<std::size_t>(skeleton->m_boneCount));   // Skeleton +0x14
 
             geometryGatherUsedBones(geometry, &usedBones);                        // +0x5C PE +0x58
