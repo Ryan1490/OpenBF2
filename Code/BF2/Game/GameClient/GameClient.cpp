@@ -1,4 +1,5 @@
 // Client-only game loop and network session.
+#include "../Objects/GameLogicComp/AbilityRadar.h"
 #include "GameClient.h"
 #include "../PunkBuster/PbGlue.h"
 #if !DEDICATED
@@ -286,6 +287,7 @@ void GameClient::requestDisconnect(int reason)
 // BF2.exe 0x004D2D60.
 int GameClient::disconnect()
 {
+    world::radar::resetView();
     m_isRunning = false;
     if (world::IPlayer* local = world::playerManager->getLocalHumanPlayer())
     {
@@ -2456,6 +2458,13 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
     const unsigned char* bytes = block->m_data;                    // PE +0x34
     const unsigned int   size  = block->m_size;                    // PE +0x30
 
+    if (type == world::radar::blockId)
+    {
+        world::radar::Block reply;
+        if (m_connection && world::radar::receive(bytes, size, reply))
+            m_connection->getDataBlockManager()->enqueueDataBlock(type, reply.bytes, reply.size);
+        return;
+    }
     switch (type)
     {
     case 0:                                                        // ServerInfo
@@ -2509,6 +2518,7 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
     }
     case 2:                                                        // MapInfo
     {
+        world::radar::resetView();
         m_mapInfo.setFromDataBlock(bytes, size);
         m_checksumContext->setChallengeOrdinal(m_mapInfo.getChallengeOrdinal());   // : +0x150's +0
         if (m_mapInfo.getMapName().empty())                        // the string's size, then LABEL_24

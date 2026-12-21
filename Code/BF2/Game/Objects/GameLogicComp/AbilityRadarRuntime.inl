@@ -1,0 +1,490 @@
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#13. Included by AbilityGLComp.cpp.
+#include "AbilityRadarPolicy.h"
+#include "IArmorGLComp.h"
+#include "../AbilityGLCompTemplate.h"
+#include "../IPlayer.h"
+#include "../ISoldier.h"
+#include "../ObjectLayoutAccess.h"
+#include "../PlayerControlObjectTemplate.h"
+#include "../../IGameLogic.h"
+#include "../../../Core/Ids.h"
+#include "../../../Core/System.h"
+#include "../../../IO/Network/INetworkable.h"
+#include "../../../Physics/IPhysicsNode.h"
+#include "../../../Physics/HeightmapCluster.h"
+#include "../../../Scene/Object/PlayerManager.h"
+#include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
+#include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include <cstdio>
+#include <cstring>
+#include <set>
+
+namespace dice { namespace hfe { namespace world {
+extern IBase* heightmapCluster;
+namespace radar {
+namespace {
+using Layout = object_detail::LayoutAccess;
+struct Settings
+{
+    Policy policy;
+    std::string text;
+    bool valid = true;
+    bool resolved = false;
+    std::map<const IObjectTemplate*, bool> matches;
+};
+
+struct Sample
+{
+    Point position;
+    double time, until;
+    unsigned key;
+};
+
+struct Source
+{
+    AbilityGLCompTemplate* model = nullptr;
+    unsigned generation = 0;
+    bool sticky = false, launched = false, deployed = false, ended = false;
+    int owner = -1, camp = 0;
+    double still = -1;
+    Cycle cycle;
+    std::map<unsigned, Sample> contacts;
+};
+
+struct Viewer
+{
+    IPlayer* player;
+    IObject* root;
+    IPlayerControlObject* seat;
+    bool driver;
+};
+
+struct Target
+{
+    IObject* root;
+    unsigned key;
+    const IObjectTemplate* model;
+    Kind kind;
+    int team;
+    bool prone;
+    double velocity, altitude;
+};
+
+using Tracks = std::map<unsigned, Sample>;
+using Cell = std::pair<int, int>;
+using Grid = std::map<Cell, std::vector<Target>>;
+struct Registry
+{
+    struct Identity { const IObject* root; int team; unsigned key; };
+    std::map<unsigned, Identity> identities;
+    BotReader reader = nullptr;
+    std::map<AbilityGLCompTemplate*, Settings> settings;
+    std::map<const IObjectTemplate*, int> hud;
+    std::map<AbilityGLComp*, IObject*> components;
+    std::map<IObject*, Source> sources;
+    unsigned generation = 0;
+    double last = -1;
+};
+Registry& registry() { static Registry state; return state; }
+
+IPlayerControlObject* control(IObject* object)
+{
+    return object ? static_cast<IPlayerControlObject*>(object->queryInterface(IID_IPlayerControlObject)) : nullptr;
+}
+
+bool destroyed(IObject* object)
+{
+    auto* armor = static_cast<IArmorGLComp*>(Layout::armorComponent(object));
+    return object->getObjectInDestroyList() || (armor && (armor->isDestroyed() || armor->getStatus() == 1));
+}
+
+bool live(IPlayer* player)
+{
+    if (!player || player->getTeam() <= 0 || !player->getIsAlive() || player->getIsManDown()) return false;
+    IObject* body = player->getDefaultVehicle();
+    IObject* seat = player->getVehicle();
+    return body && body->queryInterface(IID_ISoldier) && seat && seat != player->getFreeCamera() &&
+        !body->getObjectInDestroyList() && !seat->getObjectInDestroyList();
+}
+
+double velocity(IObject* o, bool foot)
+{
+    auto* node = static_cast<IPhysicsNode*>(Layout::physicsNode(o));
+    if (!node) return 0;
+    const Vec3& v = node->getAbsolutePositionalSpeed();
+    return std::sqrt(v.x*v.x + v.z*v.z + (foot ? 0.f : v.y*v.y));
+}
+
+double altitude(const Vec3& p)
+{
+    auto* terrain = reinterpret_cast<IHeightmapCluster*>(heightmapCluster);
+    if (!terrain || !terrain->getHeightmapInWorldCoords(p.x, p.z)) return NAN;
+    const double ground = static_cast<double>(terrain->getHeightInWorldCoords(p));
+    const double water = terrain->getWaterLevelInWorldCoords(p);
+    return p.y - (std::max)(ground, water);
+}
+
+Kind vehicleKind(const IObjectTemplate* model)
+{
+    auto* type = static_cast<PlayerControlObjectTemplate*>(
+        const_cast<IObjectTemplate*>(model)->queryImplementation(CID_PlayerControlObjectTemplate));
+    const auto hud = registry().hud.find(model);
+    return classify(hud == registry().hud.end() ? -1 : hud->second,
+                    type ? type->getVehicleType() : -1, type ? type->getVehicleCategory() : -1);
+}
+
+int cell(float n) { return static_cast<int>(std::floor(n / 256.f)); }
+bool usable(const Vec3& p)
+{
+    return std::abs(p.x) < 1000000 && std::abs(p.z) < 1000000 && std::isfinite(p.y);
+}
+
+void scan(Source& s, Settings& cfg, IObject* antenna, const Grid& grid, double now)
+{
+    const Policy& p = cfg.policy;
+    const double elapsed = now - s.cycle.since - p.startup;
+    const double before = s.cycle.previous;
+    s.cycle.previous = elapsed;
+    const Vec3& pos = antenna->getAbsolutePosition();
+    if (!usable(pos)) return;
+    const auto& m = antenna->getAbsoluteTransformation().m;
+    const double radius = s.model->getRadarRadius();
+    for (const auto& bin : grid)
+    {
+        if (std::abs(bin.first.first - cell(pos.x)) > 1 + radius / 256 ||
+            std::abs(bin.first.second - cell(pos.z)) > 1 + radius / 256) continue;
+        for (const Target& t : bin.second)
+        {
+            if (t.team == s.cycle.team || !p.motion(t.kind, t.prone, t.velocity, t.altitude)) continue;
+            const Vec3& q = t.root->getAbsolutePosition();
+            const double x = q.x - pos.x, y = q.y - pos.y, z = q.z - pos.z;
+            if (x*x + z*z > radius*radius) continue;
+            auto match = cfg.matches.find(t.model);
+            if (match == cfg.matches.end())
+                match = cfg.matches.emplace(t.model, p.accepts(t.kind, lower(t.model->getName()))).first;
+            if (!match->second) continue;
+            const double right = x*m[0] + y*m[1] + z*m[2];
+            const double up = x*m[4] + y*m[5] + z*m[6];
+            const double front = x*m[8] + y*m[9] + z*m[10];
+            constexpr double deg = 57.29577951308232;
+            if (!p.beam(std::atan2(right, front)*deg, std::atan2(up, std::hypot(right, front))*deg, elapsed, before)) continue;
+            s.contacts[t.root->getObjectId()] = {{q.x, q.y, q.z}, now, now + p.memory, t.key};
+        }
+    }
+}
+
+} // anonymous
+
+void configure(AbilityGLCompTemplate* model, const char* key, const std::string& value)
+{
+    if (!model) return;
+    Settings& cfg = registry().settings[model];
+    cfg.matches.clear();
+    cfg.resolved = false;
+    if (!cfg.valid) return;
+    if (!cfg.policy.configure(key, value))
+    {
+        std::fprintf(stderr, "Ability.%s invalid, radar disabled\n", key);
+        cfg.valid = false;
+        // Never save invalid input as executable console text or silently restore legacy scanning.
+        cfg.text = "ObjectTemplate.Ability.radarShare None\n";
+        return;
+    }
+    cfg.text += std::string("ObjectTemplate.Ability.") + key + " \"" + value + "\"\n";
+}
+
+std::string script(AbilityGLCompTemplate* model)
+{
+    auto it = registry().settings.find(model);
+    return it == registry().settings.end() ? std::string() : it->second.text;
+}
+void forget(AbilityGLCompTemplate* model) { registry().settings.erase(model); }
+void setBotReader(BotReader reader) { registry().reader = reader; }
+void vehicleType(IObjectTemplate* model, int type) { if (model) registry().hud[model] = type; }
+
+void detach(AbilityGLComp* component)
+{
+    Registry& r = registry();
+    auto old = r.components.find(component);
+    if (old == r.components.end()) return;
+    r.sources.erase(old->second);
+    r.components.erase(old);
+}
+
+void attach(AbilityGLComp* component, AbilityGLCompTemplate* model, IObject* object)
+{
+    Registry& r = registry();
+    detach(component);
+    if (!object || !r.settings.count(model)) return;
+    r.components[component] = object;
+    Source& s = r.sources[object];
+    s = Source();
+    s.model = model;
+    s.generation = ++r.generation;
+}
+
+bool configured(IObject* o) { return o && registry().sources.count(o); }
+
+void signal(IObject* o, Signal event, IPlayer* owner)
+{
+    auto it = registry().sources.find(o);
+    if (it == registry().sources.end()) return;
+    Source& s = it->second;
+    if (event == End) { s.ended = true; s.contacts.clear(); return; }
+    if (s.ended) return;
+    if (event == HasSticky) { s.sticky = true; return; }
+    auto cfg = registry().settings.find(s.model);
+    if (cfg == registry().settings.end()) return;
+    Trigger deploy = cfg->second.policy.deploy;
+    if (deploy == Auto) deploy = s.sticky ? Sticky : Launch;
+    if (event == Fired && owner && !s.launched)
+    {
+        s.owner = owner->getId();
+        s.camp = owner->getTeam();
+        s.launched = true;
+        s.deployed = deploy == Launch;
+        if (deploy == Sticky && !s.sticky) s.ended = true;
+        unsigned count = 0;
+        Source* oldest = &s;
+        for (auto& item : registry().sources)
+        {
+            Source& other = item.second;
+            if (other.owner != s.owner || other.model != s.model || other.ended) continue;
+            if (other.generation < oldest->generation) oldest = &other;
+            ++count;
+        }
+        if (count > 8) { oldest->ended = true; oldest->contacts.clear(); }
+    }
+    if (event == Hit) s.still = -1;
+    if (s.launched && ((event == Hit && deploy == Impact) || (event == Stuck && deploy == Sticky)))
+        s.deployed = true;
+}
+
+#include "AbilityRadarLink.inl"
+
+void lostPlayer(IPlayer* player)
+{
+    if (!player) return;
+    peers().erase(player->getId());
+    for (auto& entry : registry().sources)
+        if (entry.second.owner == player->getId()) entry.second.owner = -1;
+}
+
+void shutdown()
+{
+    Registry& r = registry();
+    r.sources.clear();
+    r.identities.clear();
+    r.reader = nullptr;
+    r.components.clear();
+    r.hud.clear();
+    for (auto& cfg : r.settings)
+    {
+        cfg.second.matches.clear();
+        cfg.second.resolved = false;
+    }
+    r.last = -1;
+    peers().clear();
+    resetView();
+}
+
+void simulate()
+{
+    Registry& r = registry();
+    if (!playerManager || (r.sources.empty() && peers().empty() && view().points.empty() && !r.reader)) return;
+    if (r.sources.empty())
+    {
+        r.identities.clear();
+        if (r.reader)
+            for (auto* player : playerManager->getPlayers())
+                if (player && player->getIsAIPlayer()) r.reader(player, nullptr, 0);
+        view().clear();
+        for (auto& entry : peers()) queue(entry.second, nullptr, nullptr, WorldPref::getWorldTime());
+        return;
+    }
+    const double now = WorldPref::getWorldTime();
+    if (now < r.last)
+    {
+        for (auto& item : r.sources) { item.second.cycle = Cycle(); item.second.contacts.clear(); }
+        peers().clear();
+        resetView();
+    }
+    const bool measure = r.last < 0 || now < r.last || now - r.last >= .09999;
+    if (measure) r.last = now;
+    Grid grid;
+    std::map<int, Viewer> viewers;
+    std::set<const IObject*> roots;
+    auto& alive = r.identities;
+    bool height = false;
+    for (auto& item : r.settings)
+    {
+        Settings& cfg = item.second;
+        if (!cfg.resolved && objectTemplateManager)
+        {
+            for (const auto* list : {&cfg.policy.include.names, &cfg.policy.exclude.names})
+                for (const auto& name : *list)
+                    if (!objectTemplateManager->getTemplate(name))
+                        std::fprintf(stderr, "Ability radar unknown model: %s\n", name.c_str());
+            cfg.resolved = true;
+        }
+        height |= !item.second.policy.low.values.empty() || !item.second.policy.high.values.empty();
+    }
+    for (IPlayer* player : playerManager->getPlayers())
+    {
+        if (!live(player)) continue;
+        IObject* seat = player->getVehicle();
+        IObject* root = getRootParent(seat);
+        IPlayerControlObject* pco = findOwningPlayerControlObject(seat);
+        if (!pco || !root || destroyed(root)) continue;
+        const bool foot = seat == player->getDefaultVehicle();
+        if (!foot && (pco->getOccupingPlayer() != player || pco->getOccupingObject() != player->getDefaultVehicle())) continue;
+        viewers.emplace(player->getId(), Viewer{player, root, pco, pco == control(root)});
+        if (!roots.insert(root).second) continue;
+        auto& identity = alive[root->getObjectId()];
+        if (identity.root != root || identity.team != player->getTeam())
+            identity = {root, player->getTeam(), ++r.generation};
+        if (!measure) continue;
+        const Vec3& pos = root->getAbsolutePosition();
+        const auto* model = Layout::objectTemplate(root);
+        if (!model || !usable(pos)) continue;
+        auto* soldier = static_cast<ISoldier*>(root->queryInterface(IID_ISoldier));
+        grid[{cell(pos.x), cell(pos.z)}].push_back({root, identity.key, model, soldier ? Infantry : vehicleKind(model),
+            player->getTeam(), soldier && soldier->getPose() == SoldierPose_Prone, velocity(root, foot),
+            height ? altitude(pos) : 0.});
+    }
+    for (auto it = alive.begin(); it != alive.end(); )
+    {
+        if (!roots.count(it->second.root)) it = alive.erase(it);
+        else ++it;
+    }
+    std::map<int, Tracks> filtered;
+    for (auto& item : r.sources)
+    {
+        IObject* o = item.first;
+        Source& s = item.second;
+        auto cfg = r.settings.find(s.model);
+        if (cfg == r.settings.end() || !cfg->second.valid || s.ended || s.model->getRadarRadius() <= 0 ||
+            destroyed(o)) { s.contacts.clear(); s.cycle = Cycle(); continue; }
+        const Policy& p = cfg->second.policy;
+        const bool projectile = o->queryInterface(IID_IProjectileObject) != nullptr;
+        IObject* root = projectile ? nullptr : getRootParent(o);
+        auto* seat = control(o);
+        auto* driver = control(root);
+        IPlayer* owner = nullptr;
+        bool occupied = false, driving = false, equipped = false;
+        for (const auto& v : viewers)
+        {
+            const Viewer& user = v.second;
+            if (!projectile && !seat && user.seat->getActiveWeapon(0) == o)
+            {
+                equipped = true;
+                owner = user.player;
+                root = user.root;
+                driver = control(root);
+            }
+            if (user.root != root) continue;
+            occupied = true;
+            driving |= user.driver;
+            if (user.seat == seat || user.player->getDefaultVehicle() == o) owner = user.player;
+        }
+        int team = driver ? driver->getTeam() : 0;
+        if (projectile)
+        {
+            if (!s.launched) continue;
+            team = s.camp;
+            auto it = viewers.find(s.owner);
+            if (it != viewers.end() && it->second.player->getTeam() == team) owner = it->second.player;
+            if (!s.deployed && p.deploy == Rest)
+            {
+                if (velocity(o, false) >= .3) s.still = -1;
+                else if (s.still < 0) s.still = now;
+                else if (now - s.still >= .5) s.deployed = true;
+            }
+        }
+        const bool soldier = o->queryInterface(IID_ISoldier) != nullptr;
+        Activation rule = p.activation;
+        if (rule == Automatic)
+            rule = projectile ? Deployed : soldier ? Always : !seat ? Equipped : o == root ? Occupied : SeatOccupied;
+        bool eligible = rule == Always || (rule == Driver && driving) || (rule == Occupied && occupied) ||
+            (rule == SeatOccupied && owner) || (rule == Equipped && equipped) || (rule == Deployed && s.deployed);
+        if (projectile) eligible &= s.deployed;
+        if (soldier) eligible &= owner != nullptr;
+        if (root && destroyed(root)) eligible = false;
+        if (owner && owner->getTeam() != team) owner = nullptr;
+        if (!projectile && !seat && !equipped) eligible = false;
+        if (s.cycle.team != team) s.contacts.clear();
+        if (!s.cycle.active(p, team, eligible, now)) { s.contacts.clear(); continue; }
+
+        for (auto it = s.contacts.begin(); it != s.contacts.end(); )
+        {
+            auto target = alive.find(it->first);
+            if (target == alive.end() || target->second.key != it->second.key || target->second.team == team ||
+                (p.memory ? it->second.until <= now : measure))
+                it = s.contacts.erase(it);
+            else ++it;
+        }
+        if (measure) scan(s, cfg->second, o, grid, now);
+        for (const auto& v : viewers)
+        {
+            const Viewer& user = v.second;
+            IPlayer* player = user.player;
+            if (player->getTeam() != team || (player->getIsAIPlayer() && !r.reader)) continue;
+            if (!p.permits(player == owner, root && user.root == root && !soldier, user.driver,
+                user.seat->getPcoId(), player->getSquadId(), owner ? owner->getSquadId() : 0, player->getIsCommander())) continue;
+            Tracks& result = filtered[v.first];
+            for (const auto& track : s.contacts)
+            {
+                auto old = result.find(track.first);
+                if (old == result.end() || track.second.time > old->second.time) result[track.first] = track.second;
+            }
+        }
+    }
+    if (r.reader)
+    {
+        std::vector<Reading> readings;
+        for (auto* player : playerManager->getPlayers())
+        {
+            if (!player || !player->getIsAIPlayer()) continue;
+            readings.clear();
+            auto row = filtered.find(player->getId());
+            if (row != filtered.end())
+            {
+                for (const auto& track : row->second)
+                {
+                    const Sample& s = track.second;
+                    readings.push_back({s.key, s.position, s.time, s.until});
+                }
+                filtered.erase(row);
+            }
+            r.reader(player, readings.data(), static_cast<unsigned>(readings.size()));
+        }
+    }
+    publish(viewers, filtered, now);
+}
+
+bool simulateFrame(bool playing)
+{
+    if (!playing)
+    {
+        Registry& r = registry();
+        if (r.last >= 0)
+        {
+            for (auto& item : r.sources)
+            {
+                item.second.cycle = Cycle();
+                item.second.contacts.clear();
+                if (item.second.launched) item.second.ended = true;
+            }
+            r.identities.clear();
+            r.last = -1;
+            peers().clear();
+            resetView();
+        }
+        return false;
+    }
+    simulate();
+    return !peers().empty();
+}
+
+} // radar
+}}} // dice::hfe::world

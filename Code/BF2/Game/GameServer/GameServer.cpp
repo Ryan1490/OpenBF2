@@ -2,6 +2,7 @@
 // GameServer owns level loading, client admission, simulation and outgoing game state.
 // Keep the recovered lifecycle and dispatch ordering; method-level exceptions remain at their sites.
 
+#include "../Objects/GameLogicComp/AbilityRadar.h"
 #if defined(__APPLE__) && !DEDICATED
 #include "../../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #endif
@@ -1047,6 +1048,13 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
     const unsigned int blockEventId = block->m_blockEventId;
     const int          connectionId = block->m_connectionId;
 
+    if (blockEventId == world::radar::blockId)
+    {
+        IClientConnection* c = getClient(connectionId);
+        if (c && c->getPlayer())
+            world::radar::confirm(c->getPlayer()->getId(), block->m_data, block->m_size);
+        return;
+    }
     if (blockEventId == 1)                                      // client info -> the join
     {
         ClientInfo clientInfo;
@@ -1431,6 +1439,7 @@ bool GameServer::unload()
         destroyPlayer(*it);
     }
 
+    world::radar::shutdown();
     const bool unloaded = gameLogic->unload();
     if (unloaded)
         m_loadState = 0;
@@ -2702,6 +2711,18 @@ bool GameServer::simulateFrame(float dt)
         world::physicsNodeManager->postFrameUpdate();
         world::responsePhysicsManager->postFrameUpdate();
         updatePortals(dt);
+        // [CHOSEN, not recovered] Authoritative post-physics samples. No broadcast.
+        if (world::radar::simulateFrame(gameLogic->getGameStatus() == GameStatus_Playing))
+        {
+            for (const auto& peer : m_connections)
+            {
+                world::IPlayer* receiver = peer.second->getPlayer();
+                world::radar::Block block;
+                if (receiver && !receiver->getIsAIPlayer() && clientConnectionState(peer.second) > 2 &&
+                    world::radar::outgoing(receiver->getId(), block))
+                    sendDataBlock(peer.first, world::radar::blockId, block.bytes, block.size, true);
+            }
+        }
     }
     ++m_frameCount;                                             // +0x60
     memory::nextPhysicFrame();
@@ -3997,6 +4018,7 @@ int GameServer::IEventWrapper::getTargetId()
 // The optional AI remote-player cleanup is omitted until its entry interface is available.
 void GameServer::destroyPlayer(world::IPlayer* player)
 {
+    world::radar::lostPlayer(player);
     typedef world::object_detail::LayoutAccess L;
 
     if (!player)

@@ -4,6 +4,7 @@
 // Preserve component declaration/slot order and ObjectTemplate access/category defaults.
 // Source path is attested; module lifecycle bodies remain in Core/ModuleRegistry.cpp.
 
+#include "AbilityRadar.h"
 #include "../../../Core/ConsoleObjectMacro.h"
 #include "../../../Core/Ids.h"                            // IID_I{Armor,Ability,Radio}GLCompTemplate
 #include "../../../Scene/Object/ObjectTemplateUtil.h"     // world::getActiveTemplateComponent
@@ -170,6 +171,53 @@ BF2_CONSOLE_PROPERTY(ability.hasHealingAbility,          bool,        activeAbil
 BF2_CONSOLE_PROPERTY(ability.hasRepairingAbility,        bool,        activeAbility(), setHasRepairingAbility, getHasRepairingAbility, kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY(ability.hasAmmoAbility,             bool,        activeAbility(), setHasAmmoAbility,      getHasAmmoAbility,      kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY(ability.radarRadius,                int,         activeAbility(), setRadarRadius,         getRadarRadius,         kGameLogicCompConsoleTag)
+// [CHOSEN, not recovered] Keep optional settings textual until validated. The
+// console has ten argument slots. Quoted lists can contain more than ten names.
+#define RADAR_OPTION(key) \
+namespace { class BF2_CC_NAME : public ConsoleObjectBaseImpl { \
+    BF2_CC_HEAD(ability.key, 0, 0, 10, "void", false) \
+        for (int i = 0; i < 10; ++i) m_argTypes[i] = "std::string"; \
+    BF2_CC_TAIL(10, kGameLogicCompConsoleTag) \
+    bool isObjectActive() const override { return activeAbility() != nullptr; } \
+    void executeObjectMethod() override { \
+        std::string value; \
+        for (int i = 0; i < m_argCount; ++i) { \
+            if (i) value += ' '; \
+            value += BF2_CC_ARG(std::string, i); \
+        } \
+        radar::configure(activeAbility(), #key, value); \
+    } \
+    void setArgFromString(int, const std::string&) override {} \
+    BF2_CC_NO_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+}; static BF2_CC_NAME BF2_CC_INSTANCE; }
+
+RADAR_OPTION(radarTargets)
+RADAR_OPTION(radarExcludeTarget)
+RADAR_OPTION(radarShare)
+RADAR_OPTION(radarSeats)
+RADAR_OPTION(radarActivation)
+RADAR_OPTION(radarDeployOn)
+RADAR_OPTION(radarStartupTime)
+RADAR_OPTION(radarActiveTime)
+RADAR_OPTION(radarMinSpeed)
+RADAR_OPTION(radarDetectProne)
+RADAR_OPTION(radarMinAltitude)
+RADAR_OPTION(radarMaxAltitude)
+RADAR_OPTION(radarMode)
+RADAR_OPTION(radarSweepTime)
+RADAR_OPTION(radarHorizontalAngle)
+RADAR_OPTION(radarVerticalAngle)
+RADAR_OPTION(radarContactTime)
+RADAR_OPTION(radarId)
+#undef RADAR_OPTION
+
+#if DEDICATED
+// HudCompModule isn't installed on dedicated servers.
+static void captureRadarType(int value) { radar::vehicleType(getActiveTemplate(CID_ObjectTemplate), value); }
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(vehicleHud.vehicleType, captureRadarType, getActiveTemplate(CID_ObjectTemplate) != nullptr, int, kGameLogicCompConsoleTag)
+#endif
+
 // the five radio properties (ELF construction order; slots from vtable 0x88B0040). The stock
 // tweaks spell the group `Radio.*` capitalised - the console multimap is case-insensitive
 BF2_CONSOLE_PROPERTY(radio.failMessage,                  std::string, activeRadio(),   setFailMessage,         getFailMessage,         kGameLogicCompConsoleTag)

@@ -1,5 +1,6 @@
 // Latches a collision target, then attaches and broadcasts on the next update.
 
+#include "../../GameLogicComp/AbilityRadar.h"
 #include "StickyCollisionComp.h"
 #include "../../../../Platform/X87Compat.h"
 
@@ -217,6 +218,7 @@ const Mat4& StickyCollisionComp::getStickTransformation() const { return m_stick
 // of live sticky projectiles that map teardown and round end sweep.
 void StickyCollisionComp::activate()
 {
+    radar::signal(m_initObject, radar::HasSticky);
     if (stickyProjectileManager)
         stickyProjectileManager->addStickyProjectile(
             static_cast<GenericProjectile*>(m_initObject));
@@ -246,6 +248,8 @@ void StickyCollisionComp::updateComponent(float, unsigned int)
 
     if (!static_cast<GenericProjectile*>(projectile)->getLocalPredict())
     {
+        // [CHOSEN, not recovered] Only after stick or stickAbsolute succeeded.
+        radar::signal(projectile, radar::Stuck);
         StickyProjectileEvent* const event = new StickyProjectileEvent(
             static_cast<GenericProjectile*>(projectile), host, m_stickTransform);
         game->sendGameEventToAllPlaying(event);

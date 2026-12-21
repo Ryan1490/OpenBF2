@@ -1,4 +1,5 @@
 // HUD map rendering, interaction and event handling.
+#include "../Game/Objects/GameLogicComp/AbilityRadar.h"
 #include "Bf2MenuMapNode.h"
 #include "HudWidescreen.h"
 #include <list>
@@ -178,6 +179,8 @@ void Bf2MenuMapNode::addUavObject(hfe::world::IObject* object)
 // even though its result does not participate in the radar-radius decision.
 void Bf2MenuMapNode::addVehicleRadar(hfe::world::IObject* object)
 {
+    // [CHOSEN, not recovered] Extended sources never enter the live UAV scan.
+    if (hfe::world::radar::configured(object)) return;
     hfe::settings->intGet("GSViewDistance", 500);
     hfe::world::IPlayer* const local = hfe::world::playerManager->getLocalHumanPlayer();
     if (!local || !local->getVehicle() || !object)
@@ -2234,6 +2237,19 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     if (isMapFilterEnabled(31) && m_field708[0] > 0.01) collectSpawnGroupIcons();
     if (isMapFilterEnabled(30)) collectIconFamily7820E0();
     if (isMapFilterEnabled(32)) collectIconFamily77FC30();
+    if (isMapFilterEnabled(24) && m_field9a8[10])
+    {
+        for (const auto& point : hfe::world::radar::visible())
+        {
+            MapIconRecord icon = {};
+            icon.color = hfe::hud::mapObjectColors[1];
+            icon.color.a = m_field6fc;
+            icon.size = hfe::Vec2{12.f, 12.f};
+            icon.texture = m_field9a8[10];
+            projectWorldPosition(hfe::Vec3{point.x, point.y, point.z}, &icon);
+            addMapIcon(24u, icon);
+        }
+    }
     if (isMapFilterEnabled(33) && m_airstrikeActive) collectAirstrikeIcon();
     if (isMapFilterEnabled(34) && m_suppliesActive) collectSuppliesIcon();
     if (isMapFilterEnabled(35)) {

@@ -1,5 +1,6 @@
 // Ability template lifecycle and console serialization. Source placement is [INFERRED].
 
+#include "AbilityRadar.h"
 #include "../AbilityGLCompTemplate.h"
 
 #include "AbilityGLComp.h"
@@ -31,6 +32,7 @@ AbilityGLCompTemplate::AbilityGLCompTemplate()
 // BF2.exe 0x00656950; bf2_w32ded.exe 0x0060F960; ELF 0x08216BB0.
 AbilityGLCompTemplate::~AbilityGLCompTemplate()
 {
+    radar::forget(this);
 }
 
 // IBase - release() dispatches the deleting destructor through the vtable (+0x50, the Itanium D0)
@@ -105,6 +107,7 @@ bool AbilityGLCompTemplate::makeScript(io::IStream* stream)
     if (m_info.hasRepairingAbility) out << "ObjectTemplate.Ability.hasRepairingAbility " << m_info.hasRepairingAbility << std::endl;
     if (m_info.hasAmmoAbility) out << "ObjectTemplate.Ability.hasAmmoAbility " << m_info.hasAmmoAbility << std::endl;
     if (m_info.radarRadius) out << "ObjectTemplate.Ability.radarRadius " << m_info.radarRadius << std::endl;
+    out << radar::script(this);
     const std::string text = out.str();
     return stream->write(text.c_str(), static_cast<unsigned int>(text.size())) == text.size();
 }

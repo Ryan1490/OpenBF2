@@ -4,6 +4,7 @@
 // Preserve authoritative state, prediction and launch provenance across their calls.
 // Specialized client/effect branches retain named [FRONTIER] boundaries.
 
+#include "../GameLogicComp/AbilityRadar.h"
 #include "GenericProjectile.h"
 #include "../../../Platform/X87Compat.h"
 #include "../../../Platform/FloatPrecision.h"
@@ -549,6 +550,7 @@ void GenericProjectile::resetProjectile(bool a2)
             objectManager->destroyObject(target);
     }
 
+    radar::signal(this, radar::End);
     if (!m_isActive)
         return;
 
@@ -905,6 +907,7 @@ void GenericProjectile::handleMessage(TemplateMessage message, IPlayer* player, 
 
     case 24:
     case 29:
+        radar::signal(this, radar::End);
         if (getLocalPredict())
         {
             if (getLocalPredict() && m_byte206)
@@ -972,6 +975,7 @@ void GenericProjectile::handleMessage(TemplateMessage message, IPlayer* player, 
         return;
 
     case 32:
+        radar::signal(this, radar::End);
         if (!m_byte1FC)
         {
             // Clients hide networked rounds; ghost removal owns their destruction.
@@ -1085,6 +1089,7 @@ bool GenericProjectile::handleCollision(IObject* other,
         }
     }
 
+    radar::signal(this, radar::Hit);
     if (!m_collisionComp)
         return false;
 
@@ -1193,6 +1198,7 @@ void GenericProjectile::detonate(bool forced)
 // destroys an associated tracer if present, and stops all child effects.
 void GenericProjectile::hideProjectile()
 {
+    radar::signal(this, radar::End);
     typedef object_detail::LayoutAccess L;
 
     m_byte181 = true;
@@ -1349,6 +1355,9 @@ void GenericProjectile::activate()
 
     if (m_collisionComp)
         m_collisionComp->activate();
+    // [CHOSEN, not recovered] Sticky has now announced its presence.
+    if (!m_localPredict && !m_byte1FC && radar::configured(this) && gameLogic->isServer())
+        radar::signal(this, radar::Fired, getPlayer());
 
     // Chooses the wet/dry trail by projectile depth. Samples the effect distribution even though only
     // the -1 sentinel is used; the draw must advance the shared generator whether a trail is created or not.
