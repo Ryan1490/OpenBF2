@@ -1232,16 +1232,30 @@ void SkinnedMesh::updateBonePalettes()
 #if BF2_VISUAL_BLEND
     VisualPalette& state = *reinterpret_cast<VisualPalette*>(m_bonePalettes[0][0]);
     const Mat4* lower = nullptr;
-    if (m_boneTransforms && m_boneTransformCount == 80 && m_lodRecord->humanSkin)
+    bool eligible=m_lodRecord->humanSkin;
+#if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
+    using Read = std::uint64_t (*)(const void*);
+    static const auto read = reinterpret_cast<Read>(
+        GetProcAddress(GetModuleHandleW(nullptr), "BF2_AnimGraphStateV2"));
+    const auto snapshot = read && m_boneTransforms && m_boneTransformCount==80 ? read(m_boneTransforms) : 0;
+    // Skin shader selection does not identify a skeleton. Permit the
+    // exact local palette even on materials without the human skin flag.
+    if (unsigned(snapshot)&locomotion::local) {
+        static bool once=false;
+        if (!once) {
+            std::fprintf(stderr,"BF2_FOOT_PALETTE bones=80 humanSkin=%d\n",int(eligible));
+            std::fflush(stderr); once=true;
+        }
+        eligible=true;
+    }
+#endif
+    if (m_boneTransforms && m_boneTransformCount == 80 && eligible)
     {
         if (state.source != m_boneTransforms) state.history.ready = false;
         state.source = m_boneTransforms;
         const auto now = std::chrono::steady_clock::now().time_since_epoch();
 #if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
         // [CHOSEN, not recovered] Ryan1490/OpenBF2#11
-        using Read = std::uint64_t (*)(const void*);
-        static const auto read = reinterpret_cast<Read>(
-            GetProcAddress(GetModuleHandleW(nullptr), "BF2_AnimGraphStateV2"));
         if (!state.history.ready) state.graph.ready = false;
         const unsigned before = state.graph.gait;
         // Opt-in diagnostic. Count consecutive visible palette pairs only.
@@ -1259,7 +1273,6 @@ void SkinnedMesh::updateBonePalettes()
         locomotion::Edge edge{};
         const double seconds = std::chrono::duration<double>(now).count();
         if (!state.history.ready || state.history.frame != frame) {
-            const auto snapshot = read ? read(m_boneTransforms) : 0;
             const unsigned input = unsigned(snapshot);
             edge = state.graph.advance(input);
             const bool moving = state.graph.ready && state.graph.gait != locomotion::Idle;
@@ -1330,17 +1343,17 @@ void SkinnedMesh::updateBonePalettes()
             for (int i=0;i<13;++i) state.grounded[i] = base[i];
             const bool moving = state.graph.gait != locomotion::Idle;
             const float a = base[4].m[13], b = base[9].m[13];
-            const bool left = ground::solve(state.grounded,1,
-                ground::weighted(feet[0],ground::supportWeight(a,b,moving)));
-            const bool right = ground::solve(state.grounded,6,
-                ground::weighted(feet[1],ground::supportWeight(b,a,moving)));
-            if (left || right) lower = state.grounded;
+            float drop=0;
+            const unsigned adjusted=ground::place(state.grounded,
+                ground::weighted(feet[0],ground::supportWeight(a,b,moving)),
+                ground::weighted(feet[1],ground::supportWeight(b,a,moving)),drop);
+            if (adjusted) lower = state.grounded;
             static thread_local unsigned seenGround = 0;
-            const unsigned bit = 1u << (unsigned(left)+2*unsigned(right)+4*unsigned(moving));
+            const unsigned bit = 1u << (adjusted+4*unsigned(moving)+8*unsigned(drop>0));
             if (!(seenGround & bit)) {
                 seenGround |= bit;
-                std::fprintf(stderr,"BF2_GROUND moving=%d left=%d right=%d heights=%.3f/%.3f normals=%.2f/%.2f\n",
-                    int(moving),int(left),int(right),feet[0].height,feet[1].height,feet[0].y,feet[1].y);
+                std::fprintf(stderr,"BF2_GROUND moving=%d left=%u right=%u drop=%.3f heights=%.3f/%.3f normals=%.2f/%.2f\n",
+                    int(moving),adjusted&1,adjusted>>1,drop,feet[0].height,feet[1].height,feet[0].y,feet[1].y);
                 std::fflush(stderr);
             }
         }

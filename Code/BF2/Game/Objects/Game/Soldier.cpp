@@ -5,6 +5,10 @@
 
 
 #include "Soldier.h"
+#if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
+#include "ProneClearance.h"
+#include <cstdio>
+#endif
 #if defined(BF2_BODY_TURN) && BF2_BODY_TURN && !DEDICATED
 #include "../../Main/VisualTurn.h"
 #endif
@@ -4308,6 +4312,45 @@ void Soldier::updateCameraTransformation()
 }
 
 
+#if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#12. Called from authoritative
+// on-foot input only. Static scenery, Col2, no collision-skeleton callbacks.
+namespace {
+struct LineLodScope {
+    int saved;
+    LineLodScope() : saved(objectManager->getOverrideLineTestLod()) {
+        objectManager->setOverrideLineTestLod(2);
+    }
+    ~LineLodScope() { objectManager->setOverrideLineTestLod(saved); }
+};
+struct ProneScenery : ObjectFlagPredicator {
+    ProneScenery() : ObjectFlagPredicator(0x100u) {}
+    bool predicate(IObject* object) override {
+        return object->getTemplate()->getClassID()!=CID_SoldierTemplate &&
+               ObjectFlagPredicator::predicate(object);
+    }
+};
+prone::Result proneRoom(const Vec3& pos,float previous,float next,bool entering) {
+    if (!objectManager || !heightmapCluster) return {};
+    LineLodScope scope;
+    ProneScenery filter;
+    const float floorY=pos.y-1.f;
+    const auto ray=[&](prone::Point p,prone::Point d,prone::Hit& hit) {
+        const Vec3 from={pos.x+p.x,floorY+p.y,pos.z+p.z};
+        const Vec3 delta={d.x,d.y,d.z};
+        IObject* object=nullptr;
+        Vec3 point{},normal{};
+        int part=0;
+        if (!objectManager->intersectLine(object,point,normal,part,from,delta,&filter,
+                                          false,false,true,false,0)) return false;
+        hit={{point.x-pos.x,point.y-floorY,point.z-pos.z},{normal.x,normal.y,normal.z}};
+        return true;
+    };
+    return prone::resolve({.68f,.98f,.23f},previous,next,entering,ray);
+}
+}
+#endif
+
 // Processes a copy of input for look, movement, stance and firing without modifying the caller's input.
 // Destroyed bodies retain camera look updates. Active movement paths require camera, armor and physics components.
 void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
@@ -4526,6 +4569,9 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     }
 
     float appliedYaw = yawDelta;
+#if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
+    const float savedFacing=m_facingDegrees, savedLook=m_lookLeftRightAngle;
+#endif
     const float lookLimit = g_lookAngleLimits[0];
 
     // Moving drives the body immediately and transfers an existing stationary side-look into the
@@ -4786,7 +4832,43 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         const bool crouchHeld = (mappedInput(filtered, io::PICrouch) != 0.0f) || proneReady;
         // ELF 081A9772..081A97AA and PEs 005AF488..005AF4B1 /
         // 00551C3C..00551C65 read the mapped prone axis again, without a deadzone.
+#if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
+        const float savedDownTimer=m_poseTimers[2];
+#endif
         updateSoldierPose(mappedInput(filtered,io::PILie)!=0.0f,crouchHeld);
+#if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
+        if (m_requestedPose==SoldierPose_Prone && !m_isSwimming && !m_isSkyDiving &&
+            !m_ragDoll && player && playerManager && !player->getIsAIPlayer() &&
+            prone::enabled(gameLogic && gameLogic->isServer(),
+                player==playerManager->getLocalHumanPlayer() && player==getOccupingPlayer(),parented)) {
+            const bool entering=m_pose!=SoldierPose_Prone;
+            const Vec3 position=getAbsolutePosition();
+            const auto proposed=proneRoom(position,savedFacing,m_facingDegrees,entering);
+            const bool shift=proposed.ok && (proposed.move.x!=0 || proposed.move.z!=0);
+            if (shift) {
+                Vec3 target=position;
+                target.x+=proposed.move.x;
+                target.z+=proposed.move.z;
+                setAbsolutePosition(target);
+            } else if (!proposed.ok && entering) {
+                m_requestedPose=m_pose;
+                m_poseTimers[2]=savedDownTimer;
+            } else if (!proposed.ok && m_facingDegrees!=savedFacing) {
+                m_facingDegrees=savedFacing;
+                m_lookLeftRightAngle=savedLook;
+                m_float214=0;
+                updateCameraTransformation();
+            }
+            static unsigned events=0;
+            const unsigned bit=1u<<(unsigned(entering)*3+(shift?2:unsigned(proposed.ok)));
+            if (!(events&bit)) {
+                events|=bit;
+                std::fprintf(stderr,"BF2_PRONE host=1 entry=%d accepted=%d offset=%.3f/%.3f\n",
+                    int(entering),int(proposed.ok),proposed.move.x,proposed.move.z);
+                std::fflush(stderr);
+            }
+        }
+#endif
     }
 
     // Common to both on-foot and parented paths in ELF 0x81A97AF onward.

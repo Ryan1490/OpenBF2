@@ -31,6 +31,25 @@ int main()
     assert(!solve(rig,1,flat));
     assert(!solve(rig,1,{.6f,0,1,0}) && !solve(rig,1,{0,1,0,0}));
     assert(!std::memcmp(saved,rig,sizeof(rig)));
+    const Contact below{-.125f,0,1,0}, above{.125f,0,1,0}, miss{};
+    assert(selectSupport(below,flat,above).height==0);
+    assert(selectSupport(below,miss,above).y==0);
+    assert(selectSupport(above,below,below).height==below.height);
+    assert(selectSupport(above,above,below).height==above.height);
+    assert(selectSupport(miss,flat,miss).y==1);
+    Mat4 adjusted[13];
+    std::memcpy(adjusted,rig,sizeof(rig));
+    float drop=0;
+    assert(place(adjusted,below,flat,drop)==3);
+    assert(drop>.09f && drop<=.12f);
+    assert(std::fabs(pos(adjusted[4]).y+.025f)<.001f);
+    assert(std::fabs(pos(adjusted[9]).y-.1f)<.001f);
+    assert(pos(adjusted[0]).y<0 && pos(adjusted[12]).y>pos(adjusted[0]).y);
+    std::memcpy(adjusted,rig,sizeof(rig));
+    const Contact tread=selectSupport({-.063f,0,1,0},{-.064f,0,1,0},{.061f,0,1,0});
+    assert(place(adjusted,tread,flat,drop)==3);
+    assert(std::fabs(pos(adjusted[4]).y-.036f)<.001f);
+    std::puts("three samples: lower tread selected, foot error < 1mm on synthetic rig");
     assert(solve(rig,1,step));
     assert(std::fabs(pos(rig[4]).y-.26f)<.0001f);
     for (int i=1;i<=4;++i)

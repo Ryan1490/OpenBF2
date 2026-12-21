@@ -56,6 +56,8 @@
 #include "../../../Geom/LocomotionGraph.h"
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
 #include "../../../Geom/GroundPose.h"
+#include <atomic>
+#include <cstdio>
 #endif
 #include "../../../Scene/Object/PlayerManager.h"
 #include <chrono>
@@ -71,16 +73,49 @@ thread_local Sample samples[512][4]{};
 struct FloorSample {
     const void* key;
     dice::hfe::ground::Contact contact[2];
-    GraphClock::time_point stamp;
 };
-thread_local FloorSample floorSample{};
+// A renderer can consume on a different thread from simulation. Publish
+// only one local snapshot. All fields are atomic, readers never spin.
+struct LocalDisplay {
+    std::atomic<unsigned> generation{0};
+    std::atomic<const void*> key{nullptr};
+    std::atomic<std::uint64_t> graph{0};
+    std::atomic<long long> ms{0};
+    std::atomic<float> data[8]{};
+    std::atomic<bool> floorReady{false};
+    static long long timeMs() {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+            GraphClock::now().time_since_epoch()).count();
+    }
+    void publish(const void* owner,std::uint64_t state,const FloorSample& floor) {
+        ++generation;
+        key=owner; graph=state; ms=timeMs(); floorReady=floor.key==owner;
+        for (int i=0;i<2;++i) {
+            const auto c=floor.contact[i];
+            data[i*4]=c.height; data[i*4+1]=c.x; data[i*4+2]=c.y; data[i*4+3]=c.z;
+        }
+        ++generation;
+    }
+    std::uint64_t read(const void* owner,dice::hfe::ground::Contact* out) const {
+        const unsigned seq=generation.load();
+        if (!owner || (seq&1) || key.load()!=owner || timeMs()-ms.load()>100) return 0;
+        const auto value=graph.load();
+        if (out) {
+            if (!floorReady.load()) return 0;
+            for (int i=0;i<2;++i)
+                out[i]={data[i*4].load(),data[i*4+1].load(),data[i*4+2].load(),data[i*4+3].load()};
+        }
+        return seq==generation.load() ? value : 0;
+    }
+};
+LocalDisplay localDisplay;
 #endif
 Sample* bucket(const void* key)
 {
     auto k = reinterpret_cast<std::uintptr_t>(key) >> 4;
     return samples[(k ^ (k >> 9) ^ (k >> 18)) & 511];
 }
-void publishGraph(const void* key, unsigned value)
+std::uint64_t publishGraph(const void* key, unsigned value)
 {
     Sample* first = bucket(key);
     Sample* slot = first;
@@ -89,20 +124,20 @@ void publishGraph(const void* key, unsigned value)
         if (s->stamp < slot->stamp) slot = s;
     }
     *slot = {key, value, slot->key == key ? slot->serial+1 : 1, GraphClock::now()};
+    return (std::uint64_t(slot->serial)<<32)|value;
 }
 }
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
 extern "C" __declspec(dllexport) bool BF2_FootContactsV1(const void* key, dice::hfe::ground::Contact* out)
 {
-    if (!key || key != floorSample.key ||
-        GraphClock::now()-floorSample.stamp > std::chrono::milliseconds(100)) return false;
-    out[0] = floorSample.contact[0];
-    out[1] = floorSample.contact[1];
-    return true;
+    return out && localDisplay.read(key,out)!=0;
 }
 #endif
 extern "C" __declspec(dllexport) std::uint64_t BF2_AnimGraphStateV2(const void* key)
 {
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+    if (const auto local=localDisplay.read(key,nullptr)) return local;
+#endif
     Sample* first = bucket(key);
     for (auto* s = first; s != first+4; ++s)
         if (s->key == key && GraphClock::now()-s->stamp < std::chrono::milliseconds(125))
@@ -729,42 +764,74 @@ void Soldier::updateAnimationSystems(float dt)
             if (playerManager && getOccupingPlayer() && playerManager->getLocalHumanPlayer() == getOccupingPlayer())
                 value |= locomotion::local;
         }
-        publishGraph(m_collisionSkeleton->m_transforms, value);
+#if defined(BF2_GROUND_REPLAY) && BF2_GROUND_REPLAY
+        // Isolated replay test build only, never enabled in the player package.
+        static const void* replayOwner=nullptr;
+        if (!replayOwner && value && m_pose<2) replayOwner=m_collisionSkeleton->m_transforms;
+        if (value && replayOwner==m_collisionSkeleton->m_transforms) value|=locomotion::local;
+#endif
+        const auto publication=publishGraph(m_collisionSkeleton->m_transforms, value);
+        (void)publication;
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
         // [CHOSEN, not recovered] #12. Probe only on the simulation thread,
         // before pose jobs. Bone matrices are local to the soldier.
         const auto* bones = m_collisionSkeleton->m_transforms;
-        if (floorSample.key == bones) floorSample.key = nullptr;
+        FloorSample probe{};
+        unsigned rays=0,hits=0;
         if ((value & locomotion::local) && m_pose < 2 && !m_byte27D &&
             std::fabs(verticalSpeed) < 3.5f &&
             objectManager && heightmapCluster && m_collisionSkeleton->m_boneCount == 80 &&
-            m_collisionSkeleton->m_boneTemplates && (BF2_AnimGraphStateV2(bones)>>32) > 2) {
+            m_collisionSkeleton->m_boneTemplates && (publication>>32) > 2) {
             bool compatible = true;
             for (int i=1;i<=10;++i)
                 compatible &= m_collisionSkeleton->m_boneTemplates[i].m_parentIndex == (i==6 ? 0 : i-1);
             if (compatible) {
                 const Mat4& world = getAbsoluteTransformation();
                 const float floorY = world.m[13]-1.f;
-                FloorSample probe{};
                 JumpTestPredicator filter;
+                const int oldLod=objectManager->getOverrideLineTestLod();
+                objectManager->setOverrideLineTestLod(0);
                 for (int i=0;i<2;++i) {
                     const auto foot = ground::pos(bones[4+5*i]);
                     if (!(ground::dot(foot,foot)<3.f && world.m[5]>.98f)) continue;
-                    const auto position = ground::worldPoint(world,foot);
-                    const Vec3 from = {position.x,floorY+.30f,position.z};
-                    const Vec3 ray = {0,-.60f,0};
-                    IObject* hit = nullptr;
-                    Vec3 point{}, normal{};
-                    int part = 0;
-                    if (objectManager->intersectLine(hit,point,normal,part,from,ray,&filter,
-                                                     false,false,true,false,0))
-                        probe.contact[i] = ground::localContact(world,point.y,{normal.x,normal.y,normal.z});
+                    auto axis=ground::sub(ground::pos(bones[5+5*i]),foot);
+                    axis.y=0;
+                    const float n=ground::length(axis);
+                    axis=(n>.025f && n<.35f) ? ground::mul(axis,1/n) : ground::V{0,0,1};
+                    ground::Contact samplesAtFoot[3]{};
+                    const float offsets[3]={-.065f,.035f,.14f};
+                    for (int j=0;j<3;++j) {
+                        const auto position=ground::worldPoint(world,ground::add(foot,ground::mul(axis,offsets[j])));
+                        const Vec3 from = {position.x,floorY+.32f,position.z};
+                        const Vec3 ray = {0,-.64f,0};
+                        IObject* hit = nullptr;
+                        Vec3 point{}, normal{};
+                        int part = 0;
+                        ++rays;
+                        if (objectManager->intersectLine(hit,point,normal,part,from,ray,&filter,
+                                                         false,false,true,false,0)) {
+                            samplesAtFoot[j]=ground::localContact(world,point.y,{normal.x,normal.y,normal.z});
+                            ++hits;
+                        }
+                    }
+                    probe.contact[i]=ground::selectSupport(samplesAtFoot[0],samplesAtFoot[1],samplesAtFoot[2]);
                 }
+                objectManager->setOverrideLineTestLod(oldLod);
                 probe.key = bones;
-                probe.stamp = GraphClock::now();
-                floorSample = probe;
             }
         }
+        if (value & locomotion::local) {
+            localDisplay.publish(bones,publication,probe);
+            static unsigned seen=0;
+            const unsigned bit=1u<<hits;
+            if (!(seen&bit)) {
+                seen|=bit;
+                std::fprintf(stderr,"BF2_FOOT_SAMPLE col=0 bones=%d rays=%u hits=%u y=%.3f/%.3f pose=%d air=%d\n",
+                    m_collisionSkeleton->m_boneCount,rays,hits,probe.contact[0].height,probe.contact[1].height,
+                    int(m_pose),int(m_byte27D));
+                std::fflush(stderr);
+            }
+        } else if (localDisplay.key.load()==bones) localDisplay.publish(bones,0,probe);
 #endif
     }
 #endif

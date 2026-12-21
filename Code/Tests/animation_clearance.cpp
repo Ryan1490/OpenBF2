@@ -26,5 +26,32 @@ int main()
     const auto turned=search(body,{1,0},back,1,.3f,pass);
     assert(turned.ok && turned.move.x==0 && turned.move.z==0);
     assert(!search(body,forward,nullptr,0,.3f,[](Offset){return false;}).ok);
-    std::puts("back front corner narrow invalid cap sweep rotation ceiling OK");
+    const auto lose=[](Offset){return false;};
+    assert(!enabled(false,true,false) && !enabled(true,false,false) && !enabled(true,true,true));
+    assert(enabled(true,true,false));
+    const Wall side[]={{1,0,.4f}};
+    const auto arc=turn(body,0.f,180.f,side,1,.85f,pass);
+    assert(arc.ok && arc.move.x>.74f);
+    assert(!turn(body,0.f,180.f,side,1,.5f,pass).ok);
+    assert(!turn(body,0.f,90.f,side,1,.85f,lose).ok);
+    assert(turn(body,359.f,1.f,side,1,.1f,pass).ok);
+    // Real sampling path against the same plane from either side of the
+    // network authority gate. The fake world has a floor and a north wall.
+    unsigned queries=0;
+    auto world=[&](Point a,Point d,Hit& h) {
+        ++queries;
+        if (d.y<0) { h={{a.x,0,a.z},{0,1,0}}; return true; }
+        if (d.z<0 && a.z>=-.48f && a.z+d.z<=-.48f) {
+            h={{a.x,a.y,-.48f},{0,0,1}}; return true;
+        }
+        return false;
+    };
+    const auto enter=resolve(body,0,0,true,world);
+    assert(enter.ok && enter.move.z>.66f && enter.move.z<.71f);
+    const auto blocked=resolve(body,90,0,false,world);
+    assert(!blocked.ok);
+    const auto voidFloor=[](Point,Point,Hit&){return false;};
+    assert(!resolve(body,0,0,true,voidFloor).ok);
+    assert(queries<150);
+    std::puts("back front corner narrow invalid cap sweep rotation ceiling authority arc wrap rays OK");
 }
