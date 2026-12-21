@@ -67,7 +67,8 @@ does not use them.
   lessened by the slope, so the ground goes through `SunOnGround`; it is fine enough to be mixed with
   the maps, which keeps the shadow of a bank.
 - The leaves of a plant are drawn by the share of their texture that is solid around each texel, so that a
-  crown has a soft outline instead of teeth; one seen from its edge casts nothing.
+  crown has a soft outline instead of teeth; one seen from its edge casts nothing. The share is read once, from
+  the smaller levels of the texture: on a level with 48,000 trees, sixteen reads took five times as long.
 - Grass reads the near map in place of the shipped one, and water the far one. Their shaders take 0.003 off the depth,
   so the matrix they get gives it back.
 

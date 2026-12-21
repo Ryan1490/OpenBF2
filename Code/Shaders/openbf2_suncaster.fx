@@ -88,20 +88,16 @@ float4 CutoutPixel(Cutout input) : COLOR0
 	float slope = max(abs(ddx(input.uv.z)), abs(ddy(input.uv.z)));
 	clip(SunCasterCut.z - slope);
 
-	// The share of solid texels around: a crown gets an outline instead of the teeth of its leaves.
-	float2 across = ddx(input.uv.xy) * (SunCasterCut.y / 3.0);
-	float2 up = ddy(input.uv.xy) * (SunCasterCut.y / 3.0);
-	float solid = 0.0;
-	for (int y = 0; y < 4; y++)
-		for (int x = 0; x < 4; x++)
-			solid += tex2Dlod(CutoutMap, float4(input.uv.xy + across * (x - 1.5) + up * (y - 1.5), 0.0, 0.0)).a;
+	// The share of solid texels around: a crown gets an outline instead of the teeth of its leaves. The smaller
+	// levels of the texture hold it, at the price of one read; a forest covers the map many times over.
+	float around = max(SunCasterCut.y, 1.0);
+	float solid = tex2Dgrad(CutoutMap, input.uv.xy, ddx(input.uv.xy) * around, ddy(input.uv.xy) * around).a;
 
 	// Four texels in a square ask for four different shares. The filter that reads the map is a whole number of
 	// such squares wide: it sees a soft edge and none of the pattern.
 	float2 texel = floor(input.place / abs(float2(ddx(input.place.x), ddy(input.place.y))) + 0.5);
 	float2 cell = fmod(texel, 2.0);
 	float turn = cell.x == cell.y ? cell.x : 2.0 + cell.y;
-	solid = SunCasterCut.y > 0.0 ? solid / 16.0 : tex2D(CutoutMap, input.uv.xy).a;
 	clip(solid - lerp(SunCasterCut.x, SunCasterCut.w, (turn + 0.5) / 4.0));
 	return 1.0;
 }
