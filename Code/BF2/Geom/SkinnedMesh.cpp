@@ -1235,6 +1235,18 @@ void SkinnedMesh::updateBonePalettes()
             GetProcAddress(GetModuleHandleW(nullptr), "BF2_AnimGraphStateV1"));
         if (!state.history.ready) state.graph.ready = false;
         const unsigned before = state.graph.gait;
+        // Opt-in diagnostic. Count consecutive visible palette pairs only.
+        // Repeated root axes alone can also mean a stationary soldier.
+        if (state.history.ready && frame-state.history.frame == 1) {
+            static thread_local unsigned pairs = 0, same = 0, fading = 0;
+            if (pairs < 4096) {
+                const auto& h = state.history;
+                if (std::memcmp(h.lastRoot.m, m_boneTransforms[0].m, sizeof(h.lastRoot.m)) == 0) ++same;
+                if (h.active != visual::None) ++fading;
+                if (++pairs == 4096)
+                    std::fprintf(stderr, "BF2_ANIM_CADENCE pairs=%u sameRoot=%u fading=%u\n", pairs, same, fading);
+            }
+        }
         locomotion::Edge edge{};
         if (!state.history.ready || state.history.frame != frame)
             edge = state.graph.advance(read ? read(m_boneTransforms) : 0);

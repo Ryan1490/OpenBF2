@@ -42,11 +42,37 @@ inline void orient(Mat4& dst, const Mat4& from, float weight)
     }
 }
 
+// [CHOSEN, not recovered] #11. Best horizontal rotation across all three
+// axes. No dependency on a particular rig's forward axis or yaw wrapping.
+struct Turn
+{
+    float c = 0, s = 0;
+    bool measure(const Mat4& oldRoot, const Mat4& root)
+    {
+        for (int i = 0; i < 12; i += 4) {
+            c += oldRoot.m[i]*root.m[i] + oldRoot.m[i+2]*root.m[i+2];
+            s += oldRoot.m[i]*root.m[i+2] - oldRoot.m[i+2]*root.m[i];
+        }
+        const float n = c*c+s*s;
+        if (!(n > 1e-6f) || !std::isfinite(n)) return false;
+        const float inv = 1.f/std::sqrt(n);
+        c *= inv; s *= inv;
+        return true;
+    }
+    void rotate(float* v) const
+    {
+        const float x = v[0];
+        v[0] = c*x - s*v[2];
+        v[2] = s*x + c*v[2];
+    }
+};
+
 // AIX 3P only: pelvis, both legs and two lower spine joints. Keep the
 // upper torso, aim, arms, head, weapon and every simulation matrix native.
 struct History
 {
     Mat4 shown[13], start[13];
+    Mat4 lastRoot;
     float previous[3], stride[3], height;
     double stamp, end, duration;
     unsigned frame;
@@ -90,6 +116,23 @@ struct History
             const float threshold = 0.12f + 5.0f * float(dt);
             if (change > threshold*threshold) trigger = Gait;
         }
+        // Transport the outgoing pose into this frame's heading, including
+        // interruptions. During a fade start holds offsets, not positions.
+        if (milliseconds >= 0 && (trigger != None || active != None)) {
+            Turn turn;
+            if (!turn.measure(lastRoot, src[0])) active = trigger = None;
+            else for (int i = 0; i < 13; ++i) {
+                Mat4& m = trigger != None ? shown[i] : start[i];
+                for (int axis = 0; axis < 12; axis += 4) turn.rotate(m.m+axis);
+                float* p = m.m+12;
+                if (trigger != None) {
+                    p[0] -= lastRoot.m[12]; p[2] -= lastRoot.m[14];
+                    turn.rotate(p);
+                    p[0] += lastRoot.m[12]; p[2] += lastRoot.m[14];
+                } else turn.rotate(p);
+            }
+        }
+        lastRoot = src[0];
         if (trigger != None)
         {
             active = trigger;

@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] Test scaffolding for Ryan1490/OpenBF2#10.
 #include "../BF2/Geom/VisualTransitions.h"
 #include <cassert>
+#include <initializer_list>
 #include <cstdio>
 #include <cstring>
 using namespace dice::hfe;
@@ -41,5 +42,33 @@ int main()
     rig[0].m[12] += 5;
     assert(!h.step(rig, 7, 0.19));
     assert(!h.step(rig, 30, 0.4));
-    std::puts("stance=OK interrupt=OK gait=OK rigid=OK teleport=OK shadow=OK source=OK");
+    for (unsigned hz : {30u, 60u, 144u}) {
+        History turn{};
+        for (auto& m : rig) {
+            std::memset(m.m, 0, sizeof(m.m));
+            m.m[0] = m.m[5] = m.m[10] = m.m[15] = 1;
+        }
+        rig[4].m[12] = .25f;
+        turn.step(rig, 0, 0, None, 0);
+        for (unsigned f = 1; f <= hz; ++f) {
+            const float a = f % 2 ? 1.2f : -1.2f;
+            const float c = std::cos(a), s = std::sin(a);
+            for (auto& m : rig) {
+                m.m[0] = m.m[10] = c;
+                m.m[2] = s; m.m[8] = -s;
+            }
+            rig[4].m[12] = .25f*c; rig[4].m[14] = .25f*s;
+            const auto mode = turn.step(rig, f, double(f)/hz, f == 3 ? Stance : Gait,
+                                        f == 1 || f == 3 ? 150 : 0);
+            if (f <= 3) assert(mode == (f == 3 ? Stance : Gait));
+            if (std::fabs(turn.shown[4].m[2]-s) > 1e-5f) {
+                std::printf("FAIL hz=%u frame=%u shown=%f target=%f\n",hz,f,turn.shown[4].m[2],s);
+                return 1;
+            }
+            assert(std::fabs(turn.shown[4].m[12]-.25f*c) < 1e-5f);
+            assert(std::fabs(turn.shown[4].m[14]-.25f*s) < 1e-5f);
+        }
+        assert(turn.active == None);
+    }
+    std::puts("turn 30/60/144=OK stance=OK interrupt=OK gait=OK rigid=OK teleport=OK shadow=OK source=OK");
 }
