@@ -433,6 +433,12 @@ void BundledMesh::draw(void*,void*,void*)
                 std::memcpy(&m_parameters.shadowOccProjMat.value,&record->matrices[5],64);  // +0x338
             }
         }
+        // [CHOSEN, not recovered] docs/sun-shadows.md: 1 for what is seen in first person.
+        if(sunshadows::active())
+        {
+            const float marked=firstPerson?1.0f:0.0f;
+            std::memcpy(&m_parameters.shadowTrapMat.value,&marked,sizeof(marked));
+        }
         if(slot<bool>(dx9rend::g_Renderer,0xAC))
         {
             const Vec3& sky=g_LightManager->getSkyColor();

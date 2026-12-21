@@ -25,6 +25,7 @@ Light Lights[1];                                // in the mesh's own space
 float4x4 World;
 float4x4 WorldViewProjection;
 float4 ObjectSpaceCamPos;
+float4x4 ShadowTrapMat;                         // its first number is 1 in first person
 float4 Transparency = 1.0;
 bool AlphaTest = false;
 int AlphaTestRef = 0;
@@ -119,7 +120,8 @@ PixelOut SurfacePixel(Surface input)
 {
 	PixelOut output = (PixelOut)0;
 	float3 position = input.position.xyz;
-	float3 toEye = mul(float4(ObjectSpaceCamPos.xyz, 1.0), World).xyz - position;
+	float3 eye = mul(float4(ObjectSpaceCamPos.xyz, 1.0), World).xyz;
+	float3 toEye = eye - position;
 	float3 view = normalize(toEye);
 	float4 paint = tex2D(DiffuseSampler, input.uv);
 
@@ -150,7 +152,11 @@ PixelOut SurfacePixel(Surface input)
 			float3 around = Lights[0].color.w;
 		#endif
 		around *= 1.0 + 0.4 * Grazing(smooth, view);    // the sky along the outline
-		float sun = SunVisibility(input.sun);
+		float sun;
+		if (ShadowTrapMat[0][0] > 0.5)
+			sun = SunAround(SunSpace(eye));
+		else
+			sun = SunVisibility(input.sun);
 		color = paint.rgb * (around + Lights[0].color.rgb * (FacingLight(dot(normal, light)) * sun));
 		color += Lights[0].specularColor.rgb * sun * (Highlight(normal, normalLength, light, view, SpecularPower) * gloss);
 		#if OPENBF2_THERMAL

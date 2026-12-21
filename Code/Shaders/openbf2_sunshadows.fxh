@@ -112,6 +112,25 @@ float SunMapped(float3 sun, out float known)
 #define LIGHTMAP_GATE 1.6       // how fast a lightmap mixed with the maps gives way at the edge of its shadows
 #define SUN_AROUND_LEVEL 3.0    // the lightmap's level that tells whether a whole area is dark: eight texels
 
+// For arms, a weapon or a cockpit in first person: one answer for the whole of it, from the metre around the eye
+// (`eye`, SunSpace). Point by point, the shadow of every bar one walks past would sweep over it in a few frames.
+float SunAround(float3 eye)
+{
+	float result = 1.0;
+	if (SunData[3].w > 0.0)
+	{
+		float2 middle = eye.xy * SunData[4].xy + SunData[4].zw;
+		float depth = saturate(eye.z * SunData[3].x + SunData[3].y);
+		float apart = 0.13 * SunData[4].x;      // thirteen centimetres
+		result = 0.0;
+		for (int y = 0; y < 8; y++)
+			for (int x = 0; x < 8; x++)
+				result += SunTap(SunNearMap, middle + (float2(x, y) - 3.5) * apart, depth);
+		result = SunCurved(result / 64.0);
+	}
+	return result;
+}
+
 // What a lightmap leaves of the maps' answer. Seen from near, the edges it draws are too coarse to be mixed with
 // theirs: it holds the sun back only where a whole area of it is dark, inside a house say (`around`, the lightmap
 // at SUN_AROUND_LEVEL).

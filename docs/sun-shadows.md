@@ -46,7 +46,8 @@ does not use them.
   it is compared a quarter of its radius nearer to the sun (1 to 12 metres), and its lightmap, mixed in,
   gives the shadows this hides.
 - In first person the player's own soldier or vehicle casts nothing, as in the retail game: what it shows
-  is arms and a weapon alone.
+  is arms and a weapon alone. Arms, weapon and cockpit take one answer for the whole of them, from the
+  metre around the eye (`SunAround`), so that the shadow of a railing does not sweep over them.
 - The lightmap of the ground holds the sun already
   lessened by the slope, so the ground goes through `SunOnGround`; it is fine enough to be mixed with
   the maps, which keeps the shadow of a bank.
