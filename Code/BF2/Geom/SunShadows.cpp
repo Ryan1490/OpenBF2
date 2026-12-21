@@ -69,7 +69,7 @@ const int          kConstantCount   = 8;        // openbf2_sunshadows.fxh: SunDa
 const int          kInset           = 3;        // texels around a map that stay lit, as the shipped pass leaves
 const float        kCellSize        = 64.0f;    // metres; the level's triangles are grouped by cell
 const float        kDepthReach      = 3000.0f;  // metres along the light on each side of the world's centre
-const float        kLeafAlpha       = 0.25f;    // the game shows a leaf where its texture is this solid (RaShaderLeaf.fx)
+const float        kLeafSpread      = 0.2f;     // metres of a crown's outline: narrower, the teeth of its leaves show
 const float        kLeafSlope       = 4.0f;     // metres along the light per metre across: beyond, a leaf is seen from its edge
 const float        kShippedBias     = 0.003f;   // depth every shipped shader takes off before it compares (RaCommon.fx)
 const float        kShippedMargin   = 0.5f;     // metres left of it here, where it would be eighteen
@@ -839,16 +839,16 @@ bool createMaps(int size)
 }
 
 // Centres a map on a point, moved to a whole number of texels so that the edges of the shadows stand still
-// while the camera moves.
+// while the camera moves; two at a time, for the squares openbf2_suncaster.fx draws leaves by.
 void placeMap(Map which, const float* world, float halfSize)
 {
     MapState& map = g_state.maps[which];
     float light[3];
     transformPoint(g_state.light, world, light);
-    const float texel = 2.0f * halfSize / static_cast<float>(g_state.size);
+    const float step = 2.0f * 2.0f * halfSize / static_cast<float>(g_state.size);
     map.halfSize = halfSize;
     for (int axis = 0; axis < 2; ++axis)
-        map.centre[axis] = std::floor(light[axis] / texel + 0.5f) * texel;
+        map.centre[axis] = std::floor(light[axis] / step + 0.5f) * step;
 
     Mat4 projection = Mat4::getIdentity();
     projection.m[0] = projection.m[5] = 1.0f / halfSize;
@@ -1044,11 +1044,11 @@ void drawLevel(Map which)
         dx9rend::effectGetShaderParameterBorrowedTyped(g_state.effect, std::string("SunCasterTexture"));
     dx9rend::ShaderParameter* const cut =
         dx9rend::effectGetShaderParameterBorrowedTyped(g_state.effect, std::string("SunCasterCut"));
-    // How solid the texture must be, how many of its levels to skip, the steepest slope in depth per texel. A
-    // leaf is a few texels across: its teeth would show, and from far away nothing would be left of it.
-    const float plain[4] = { 0.5f, 0.0f, 1.0f, 0.0f };
-    const float leaf[4] = { which == LevelMap ? 0.6f * kLeafAlpha : kLeafAlpha, which == NearMap ? 1.0f : 0.0f,
-                            kLeafSlope * 2.0f * map.halfSize / static_cast<float>(g_state.size) * 0.5f / kDepthReach, 0.0f };
+    // openbf2_suncaster.fx: the least and the most of a texture that must be solid, first and last; between them
+    // the texels to look around and the steepest slope in depth per texel.
+    const float texel = 2.0f * map.halfSize / static_cast<float>(g_state.size);
+    const float plain[4] = { 0.5f, 0.0f, 1.0f, 0.5f };
+    const float leaf[4] = { 0.08f, std::max(1.0f, kLeafSpread / texel), kLeafSlope * texel * 0.5f / kDepthReach, 0.5f };
     ID3DXEffect* const raw = static_cast<ID3DXEffect*>(dx9rend::effectD3dxHandle(g_state.effect));
     matrix->setValue(&map.viewProjection, 0);
     dx9rend::effectBegin(g_state.effect);
