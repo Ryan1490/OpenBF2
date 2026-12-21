@@ -7,6 +7,16 @@ struct Offset { float x,z; };
 struct Body { float head, feet, radius; }; // pelvis to capsule endpoints
 struct Wall { float x,z,distance; }; // inward unit normal, signed pelvis clearance
 struct Result { bool ok; Offset move; };
+// Only consume a prefix of an already checked entry path. Re-query the
+// scene before each step and keep the upright pose until the final one.
+inline Offset advance(Offset remaining,float dt) {
+    if (!(dt>0 && std::isfinite(dt))) return {};
+    const float distance=std::sqrt(remaining.x*remaining.x+remaining.z*remaining.z);
+    float step=(.85f+4.f*distance)*dt;
+    if (step>.085f) step=.085f;
+    if (distance<=step) return remaining;
+    return {remaining.x*step/distance,remaining.z*step/distance};
+}
 // No protocol change. A remote client never writes a corrective position.
 inline bool enabled(bool server,bool localHuman,bool seated) {
     return server && localHuman && !seated;

@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#12
 #include "../BF2/Game/Objects/Game/ProneClearance.h"
 #include <cassert>
+#include <initializer_list>
 #include <cstdio>
 using namespace prone;
 int main()
@@ -62,5 +63,16 @@ int main()
     const auto oblique=resolve(soldier,86,82,false,world);
     assert(oblique.ok && oblique.move.z>.05f && oblique.move.z<.06f);
     assert(!resolve(soldier,90,0,false,world).ok);
+    for (int hz : {30,60,144,165}) {
+        Offset remaining{.48f,.36f};
+        int i=0;
+        while (++i<hz) {
+            const auto step=advance(remaining,1.f/hz);
+            assert(step.x*step.x+step.z*step.z<=.0073f);
+            remaining.x-=step.x; remaining.z-=step.z;
+            if (remaining.x==0 && remaining.z==0) break;
+        }
+        assert(i<hz && float(i)/hz<.41f);
+    }
     std::puts("back front corner narrow invalid cap sweep rotation ceiling authority arc wrap rays OK");
 }

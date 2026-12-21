@@ -814,7 +814,7 @@ void Soldier::updateAnimationSystems(float dt)
                             ++hits;
                         }
                     }
-                    probe.contact[i]=ground::selectSupport(samplesAtFoot[0],samplesAtFoot[1],samplesAtFoot[2]);
+                    probe.contact[i]=ground::sole(samplesAtFoot[0],samplesAtFoot[1],samplesAtFoot[2],axis);
                 }
                 objectManager->setOverrideLineTestLod(oldLod);
                 probe.key = bones;

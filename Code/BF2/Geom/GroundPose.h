@@ -27,6 +27,24 @@ inline V mul(V a,float k) { return {a.x*k,a.y*k,a.z*k}; }
 inline float dot(V a,V b) { return a.x*b.x+a.y*b.y+a.z*b.z; }
 inline V cross(V a,V b) { return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x}; }
 inline float length(V a) { return std::sqrt(dot(a,a)); }
+// Fit heel and toe only on a continuous surface. A riser must never
+// become an artificial slope connecting two horizontal treads.
+inline Contact sole(Contact heel,Contact mid,Contact toe,V axis) {
+    auto c=selectSupport(heel,mid,toe);
+    if (!usable(c) || !usable(heel) || !usable(mid) || !usable(toe)) return c;
+    const float grade=(toe.height-heel.height)/.205f;
+    const auto agrees=[&](Contact p) {
+        return std::fabs(p.x*axis.x+p.z*axis.z+grade*p.y)<.085f;
+    };
+    if (!agrees(heel) || !agrees(toe) || !agrees(mid) ||
+        std::fabs(heel.height+.100f*grade-mid.height)>.014f) return c;
+    V n={mid.x,mid.y,mid.z};
+    n=sub(n,mul(axis,dot(n,axis)+grade*mid.y));
+    const float len=length(n);
+    if (!(len>.5f)) return c;
+    n=mul(n,1.f/len);
+    return {heel.height+.065f*grade,n.x,n.y,n.z};
+}
 inline V pos(const Mat4& m) { return {m.m[12],m.m[13],m.m[14]}; }
 inline void put(Mat4& m,V p) { m.m[12]=p.x; m.m[13]=p.y; m.m[14]=p.z; }
 inline V worldPoint(const Mat4& world,V p) {
@@ -79,17 +97,18 @@ struct Rotation {
 };
 // AIX chain: upper leg, knee, lower leg, foot, ball. Preserve the bend
 // plane and move the intermediate lower-leg joint rigidly with the shin.
-inline bool solve(Mat4* pose,int index,Contact contact) {
+inline bool solve(Mat4* pose,int index,Contact contact,V offset={},float twist=0) {
     if (!(std::fabs(contact.height)<=.24f && contact.y>=.70f && contact.y<=1.01f))
         return false;
-    if (std::fabs(contact.height)<.004f && std::fabs(contact.x)+std::fabs(contact.z)<.02f)
+    if (std::fabs(contact.height)<.004f && std::fabs(contact.x)+std::fabs(contact.z)<.02f &&
+        dot(offset,offset)<1.e-9f && std::fabs(twist)<.0001f)
         return false;
     Mat4* leg=pose+index;
     const V hip=pos(leg[0]), knee=pos(leg[1]), foot=pos(leg[3]);
     const V upper=sub(knee,hip), lower=sub(foot,knee);
     const float a=length(upper), b=length(lower);
     if (!(a>.20f && a<.65f && b>.20f && b<.65f)) return false;
-    V goal=add(foot,{0,contact.height,0});
+    V goal=add(foot,{offset.x,contact.height,offset.z});
     const V reach=sub(goal,hip);
     float d=length(reach);
     if (!(d>std::fabs(a-b)+.02f && d<1.6f)) return false;
@@ -112,14 +131,17 @@ inline bool solve(Mat4* pose,int index,Contact contact) {
     thigh.orient(leg[0]);
     shin.orient(leg[1]); shin.orient(leg[2]);
     put(leg[1],bend); put(leg[2],add(bend,shin.apply(sub(pos(leg[2]),knee))));
+    Rotation yaw;
+    if (!yaw.set({0,0,1},{std::sin(twist),0,std::cos(twist)})) return false;
+    yaw.orient(leg[3]); yaw.orient(leg[4]);
     ankle.orient(leg[3]); ankle.orient(leg[4]);
-    put(leg[3],goal); put(leg[4],add(goal,ankle.apply(sub(pos(leg[4]),foot))));
+    put(leg[3],goal); put(leg[4],add(goal,ankle.apply(yaw.apply(sub(pos(leg[4]),foot)))));
     return true;
 }
-inline float requiredDrop(const Mat4* leg,Contact c) {
-    if (!usable(c) || c.height>=0) return 0;
+inline float requiredDrop(const Mat4* leg,Contact c,V offset={}) {
+    if (!usable(c)) return 0;
     const V hip=pos(leg[0]), knee=pos(leg[1]), foot=pos(leg[3]);
-    const V d=sub(hip,foot);
+    const V d=sub(sub(hip,foot),offset);
     const float reach=length(sub(hip,knee))+length(sub(knee,foot))-.002f;
     const float vertical=reach*reach-d.x*d.x-d.z*d.z;
     if (!(vertical>0)) return 0;
@@ -128,11 +150,16 @@ inline float requiredDrop(const Mat4* leg,Contact c) {
 }
 // Lower only as far as the limiting leg needs. Keep both target soles at
 // their original targets, attenuate the drop towards the untouched torso.
-inline unsigned place(Mat4* pose,Contact left,Contact right,float& drop) {
+inline unsigned place(Mat4* pose,Contact left,Contact right,float& drop,
+                      V aOffset={},V bOffset={},float aYaw=0,float bYaw=0,
+                      float previous=0,float blend=1) {
     drop=0;
     if (usable(left) && usable(right)) {
-        const float l=requiredDrop(pose+1,left), r=requiredDrop(pose+6,right);
+        const float l=requiredDrop(pose+1,left,aOffset), r=requiredDrop(pose+6,right,bOffset);
         drop=l>r ? l : r;
+        // Never delay the minimum drop required to keep the stance leg
+        // in reach. Damp the return as the knee bends again.
+        if (previous>drop) drop=previous+(drop-previous)*blend;
         if (left.height+drop>.24f || right.height+drop>.24f) drop=0;
     }
     if (drop>.004f) {
@@ -144,9 +171,12 @@ inline unsigned place(Mat4* pose,Contact left,Contact right,float& drop) {
         Contact l=left,r=right;
         l.height+=drop; r.height+=drop;
         const auto placeLeg=[&](int index,Contact target) {
-            if (std::fabs(target.height)<.004f && std::fabs(target.x)+std::fabs(target.z)<.02f)
+            const auto o=index==1?aOffset:bOffset;
+            const float twist=index==1?aYaw:bYaw;
+            if (dot(o,o)<1.e-9f && std::fabs(twist)<.0001f &&
+                std::fabs(target.height)<.004f && std::fabs(target.x)+std::fabs(target.z)<.02f)
                 return true; // the pelvis adjustment alone reaches this tread
-            return solve(trial,index,target);
+            return solve(trial,index,target,o,twist);
         };
         if (placeLeg(1,l) && placeLeg(6,r)) {
             for (int i=0;i<13;++i) pose[i]=trial[i];
@@ -154,8 +184,99 @@ inline unsigned place(Mat4* pose,Contact left,Contact right,float& drop) {
         }
     }
     drop=0;
-    const unsigned a=solve(pose,1,left);
-    const unsigned b=solve(pose,6,right);
+    const unsigned a=solve(pose,1,left,aOffset,aYaw);
+    const unsigned b=solve(pose,6,right,bOffset,bYaw);
     return a+2*b;
 }
+
+// [CHOSEN, not recovered] #12. One state per visible palette, never in the
+// simulation skeleton. An anchor is a world-space ankle and sole direction.
+struct PlantState {
+    V anchor[2]{}, normal[2]{}, origin{};
+    float heading[2]{}, pelvis=0, phase=0, height[2]{};
+    bool locked[2]{},valid[2]{};
+    int swing=-1;
+    double time=0;
+    unsigned apply(Mat4* pose,const Mat4& root,const Contact* feet,bool moving,
+                   double now,float& drop) {
+        const V p=pos(root);
+        const float dt=float(now-time);
+        const bool reset=!(dt>0 && dt<=.10f && dot(sub(p,origin),sub(p,origin))<.09f);
+        if (reset) *this=PlantState{};
+        origin=p; time=now;
+        const float smooth=reset?1.f:1.f-std::exp(-dt*24.f);
+        const auto local=[&](V v) {
+            return V{root.m[0]*v.x+root.m[2]*v.z,v.y,root.m[8]*v.x+root.m[10]*v.z};
+        };
+        const auto rotate=[&](V v) {
+            return V{root.m[0]*v.x+root.m[8]*v.z,v.y,root.m[2]*v.x+root.m[10]*v.z};
+        };
+        V base[2]{},goal[2]{},delta[2]{};
+        Contact targets[2]{};
+        float yaw[2]{},twist[2]{},score[2]{};
+        for (int i=0;i<2;++i) {
+            const int k=4+5*i;
+            base[i]=worldPoint(root,pos(pose[k]));
+            const V axis=rotate(sub(pos(pose[k+1]),pos(pose[k])));
+            yaw[i]=std::atan2(axis.x,axis.z);
+            const auto c=feet[i];
+            if (!usable(c)) {
+                valid[i]=locked[i]=false;
+                if (swing==i) swing=-1;
+                continue;
+            }
+            height[i]=valid[i]?height[i]+smooth*(c.height-height[i]):c.height;
+            valid[i]=true;
+            targets[i]=c;
+            goal[i]=add(base[i],{0,c.height,0});
+            if (moving) {
+                locked[i]=false; swing=-1;
+                targets[i].height=height[i];
+                continue;
+            }
+            if (!locked[i] && swing!=i) {
+                anchor[i]=goal[i]; heading[i]=yaw[i]; locked[i]=true;
+                normal[i]=rotate({c.x,c.y,c.z});
+            }
+            const V d=sub(anchor[i],base[i]);
+            twist[i]=std::remainder(heading[i]-yaw[i],6.283185307f);
+            score[i]=(d.x*d.x+d.z*d.z)/.0144f+twist[i]*twist[i]/.25f;
+        }
+        if (!moving && swing<0 && locked[0] && locked[1]) {
+            const int step=score[1]>score[0]?1:0;
+            if (score[step]>1) { swing=step; locked[step]=false; phase=0; }
+        }
+        if (swing>=0) {
+            phase+=dt*8.f;
+            if (phase>=1) {
+                anchor[swing]=goal[swing]; heading[swing]=yaw[swing];
+                const auto c=feet[swing];
+                normal[swing]=rotate({c.x,c.y,c.z});
+                locked[swing]=true; twist[swing]=0; swing=-1;
+            }
+        }
+        for (int i=0;i<2 && !moving;++i) {
+            if (!valid[i]) continue;
+            auto& c=targets[i];
+            const float t=swing==i?phase*phase*(3-2*phase):0;
+            const V from=local(sub(anchor[i],base[i]));
+            delta[i]=mul({from.x,0,from.z},1-t);
+            twist[i]*=1-t;
+            const float h=from.y+(c.height-from.y)*t+.12f*t*(1-t);
+            // Release before a discontinuity can twist or stretch a leg.
+            if (dot(delta[i],delta[i])>.0625f || std::fabs(twist[i])>.94f ||
+                !(std::fabs(h)<=.24f)) {
+                locked[i]=false; if (swing==i) swing=-1;
+                delta[i]={}; twist[i]=0; continue;
+            }
+            const auto n=add(mul(local(normal[i]),1-t),mul({c.x,c.y,c.z},t));
+            const float len=length(n);
+            if (len>.5f) c={h,n.x/len,n.y/len,n.z/len};
+        }
+        const unsigned mask=place(pose,targets[0],targets[1],drop,delta[0],delta[1],
+                                  twist[0],twist[1],pelvis,smooth);
+        pelvis=drop;
+        return mask;
+    }
+};
 }}}

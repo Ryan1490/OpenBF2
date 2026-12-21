@@ -7,6 +7,7 @@
 #include "Soldier.h"
 #if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
 #include "ProneClearance.h"
+#include <chrono>
 #include <cstdio>
 #endif
 #if defined(BF2_BODY_TURN) && BF2_BODY_TURN && !DEDICATED
@@ -4836,39 +4837,104 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         // 00551C3C..00551C65 read the mapped prone axis again, without a deadzone.
 #if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
         const float savedDownTimer=m_poseTimers[2];
+        const bool pressed=mappedInput(filtered,io::PILie)!=0 && !(m_poseInputLatch&2);
 #endif
         updateSoldierPose(mappedInput(filtered,io::PILie)!=0.0f,crouchHeld);
 #if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
-        if (m_requestedPose==SoldierPose_Prone && !m_isSwimming && !m_isSkyDiving &&
-            !m_ragDoll && player && playerManager && !player->getIsAIPlayer() &&
+        if (player && playerManager && !player->getIsAIPlayer() &&
             prone::enabled(gameLogic && gameLogic->isServer(),
                 player==playerManager->getLocalHumanPlayer() && player==getOccupingPlayer(),parented)) {
+            // [CHOSEN, not recovered] #12. Stage the owner's one-shot
+            // request without exposing a prone pose until there is room.
+            using Clock=std::chrono::steady_clock;
+            struct Pending {
+                Soldier* owner;
+                Clock::time_point last;
+                Vec3 expected;
+                float elapsed,distance;
+                int pose;
+            };
+            static thread_local Pending pending{};
+            const auto now=Clock::now();
             const bool entering=m_pose!=SoldierPose_Prone;
             const Vec3 position=getAbsolutePosition();
-            const auto proposed=proneRoom(position,savedFacing,m_facingDegrees,entering);
-            const bool shift=proposed.ok && (proposed.move.x!=0 || proposed.move.z!=0);
-            if (shift) {
-                Vec3 target=position;
-                target.x+=proposed.move.x;
-                target.z+=proposed.move.z;
-                setAbsolutePosition(target);
-            } else if (!proposed.ok && entering) {
-                m_requestedPose=m_pose;
-                m_poseTimers[2]=savedDownTimer;
-            } else if (!proposed.ok && m_facingDegrees!=savedFacing) {
-                m_facingDegrees=savedFacing;
-                m_lookLeftRightAngle=savedLook;
-                m_float214=0;
-                updateCameraTransformation();
+            const bool valid=!m_isSwimming && !m_isSkyDiving && !m_ragDoll && dt>0 && dt<=.1f;
+            if (pending.owner) {
+                const bool resume=pending.owner==this && valid && entering && !pressed &&
+                    !wantsJump && !crouchHeld && pending.pose==m_pose &&
+                    now-pending.last<std::chrono::milliseconds(180) &&
+                    std::fabs(position.x-pending.expected.x)<.17f &&
+                    std::fabs(position.y-pending.expected.y)<.17f &&
+                    std::fabs(position.z-pending.expected.z)<.17f &&
+                    pending.elapsed<.55f && soldierCanGoProne();
+                if (resume) {
+                    m_requestedPose=SoldierPose_Prone;
+                    if (m_pose==0) m_poseTimers[2]=g_poseDownTimer;
+                } else {
+                    if (pressed) {
+                        m_requestedPose=m_pose;
+                        m_poseTimers[2]=savedDownTimer;
+                    }
+                    pending={};
+                }
             }
-            static unsigned events=0;
-            const unsigned bit=1u<<(unsigned(entering)*3+(shift?2:unsigned(proposed.ok)));
-            if (!(events&bit)) {
-                events|=bit;
-                std::fprintf(stderr,"BF2_PRONE host=1 entry=%d accepted=%d offset=%.3f/%.3f\n",
-                    int(entering),int(proposed.ok),proposed.move.x,proposed.move.z);
-                std::fflush(stderr);
-            }
+            if (m_requestedPose==SoldierPose_Prone && !m_isSwimming && !m_isSkyDiving && !m_ragDoll) {
+                auto proposed=proneRoom(position,savedFacing,m_facingDegrees,entering);
+                const float distance=std::sqrt(proposed.move.x*proposed.move.x+proposed.move.z*proposed.move.z);
+                bool staged=false;
+                if (entering && proposed.ok && distance>0) {
+                    if (!valid || distance+pending.distance>.851f || wantsJump) proposed={};
+                    else {
+                        const auto step=prone::advance(proposed.move,dt);
+                        staged=step.x!=proposed.move.x || step.z!=proposed.move.z;
+                        proposed.move=step;
+                    }
+                } else if (!entering && proposed.ok && valid && distance>1.8f*dt &&
+                           savedFacing!=m_facingDegrees) {
+                    // Reduce yaw and re-test the full new arc. Never truncate a
+                    // translation while allowing the original angle through.
+                    const float arc=std::remainder(m_facingDegrees-savedFacing,360.f);
+                    m_facingDegrees=savedFacing+arc*(1.8f*dt/distance);
+                    proposed=proneRoom(position,savedFacing,m_facingDegrees,false);
+                    if (proposed.ok) {
+                        rotation.y=(m_facingDegrees-savedFacing)/dt;
+                        node->setRotationalSpeed(rotation);
+                        updateCameraTransformation();
+                    }
+                }
+                const bool shift=proposed.ok && (proposed.move.x!=0 || proposed.move.z!=0);
+                if (shift) {
+                    Vec3 target=position;
+                    target.x+=proposed.move.x;
+                    target.z+=proposed.move.z;
+                    setAbsolutePosition(target);
+                    if (staged) {
+                        pending={this,now,target,pending.elapsed+dt,pending.distance+
+                            std::sqrt(proposed.move.x*proposed.move.x+proposed.move.z*proposed.move.z),m_pose};
+                        m_requestedPose=m_pose;
+                        m_poseTimers[2]=savedDownTimer;
+                    }
+                } else if (!proposed.ok && entering) {
+                    m_requestedPose=m_pose;
+                    m_poseTimers[2]=savedDownTimer;
+                } else if (!proposed.ok && m_facingDegrees!=savedFacing) {
+                    m_facingDegrees=savedFacing;
+                    m_lookLeftRightAngle=savedLook;
+                    m_float214=0;
+                    rotation.y=0;
+                    node->setRotationalSpeed(rotation);
+                    updateCameraTransformation();
+                }
+                if (!staged) pending={};
+                static unsigned events=0;
+                const unsigned bit=1u<<(unsigned(entering)*3+(shift?2:unsigned(proposed.ok)));
+                if (!(events&bit)) {
+                    events|=bit;
+                    std::fprintf(stderr,"BF2_PRONE host=1 entry=%d accepted=%d offset=%.3f/%.3f staged=%d\n",
+                        int(entering),int(proposed.ok),proposed.move.x,proposed.move.z,int(staged));
+                    std::fflush(stderr);
+                }
+                } else pending={};
         }
 #endif
     }

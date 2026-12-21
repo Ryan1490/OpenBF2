@@ -59,4 +59,43 @@ int main()
     assert(solve(rig,6,slope) && rig[9].m[6]>.3f);
     assert(!solve(rig,6,{NAN,0,1,0}));
     std::puts("floor step slope rigid-lengths opposite-leg void invalid OK");
+    const V toeAxis{0,0,1};
+    const auto ramp=sole({-.013f,0,.98f,-.196f},{.007f,0,.98f,-.196f},
+                         {.028f,0,.98f,-.196f},toeAxis);
+    assert(std::fabs(ramp.height)<.001f && ramp.z<-.19f);
+    assert(sole(below,below,flat,toeAxis).height==below.height);
+    assert(sole(flat,miss,above,toeAxis).y==0);
+    for (int hz : {30,60,144,165}) {
+        PlantState plant{};
+        Mat4 root{};
+        root.m[0]=root.m[5]=root.m[10]=root.m[15]=1;
+        put(root,{141,8,90});
+        for (int j=1;j<=5;++j) {
+            saved[j].m[12]=-.19f;
+            saved[j+5].m[12]=.19f;
+        }
+        const Contact steps[2]={{-.04f,0,1,0},{.084f,0,1,0}};
+        int swings=0;
+        float error=0;
+        for (int i=0;i<=hz*2;++i) {
+            const float angle=1.5f*i/hz;
+            root.m[0]=root.m[10]=std::cos(angle);
+            root.m[8]=std::sin(angle); root.m[2]=-root.m[8];
+            std::memcpy(adjusted,saved,sizeof(saved));
+            const auto prior=plant;
+            plant.apply(adjusted,root,steps,false,1.+double(i)/hz,drop);
+            if (plant.swing>=0 && plant.swing!=prior.swing) ++swings;
+            for (int k=0;k<2;++k) if (plant.locked[k] && prior.locked[k]) {
+                const auto actual=worldPoint(root,pos(adjusted[4+5*k]));
+                const float d=length(sub(actual,prior.anchor[k]));
+                if (d>error) error=d;
+            }
+        }
+        std::fprintf(stderr,"pivot %d Hz steps=%d max planted drift %.5f m\n",hz,swings,error);
+        assert(swings>=3 && error<.002f);
+        plant.apply(adjusted,root,steps,true,3.01,drop);
+        assert(!plant.locked[0] && !plant.locked[1]);
+        const Contact absent[2]{};
+        assert(!plant.apply(adjusted,root,absent,false,4.,drop));
+    }
 }
