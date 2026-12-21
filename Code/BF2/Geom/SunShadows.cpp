@@ -1198,6 +1198,12 @@ void forgetLevel()
 void releaseDeviceObjects()
 {
     releaseMaps();
+    if (g_state.effect)
+        dx9rend::effectRelease(g_state.effect);
+    if (g_state.declaration)
+        dx9rend::vertexDeclarationRelease(g_state.declaration);
+    g_state.effect = 0;
+    g_state.declaration = 0;
     g_state.activeNow = false;
     g_state.applied.clear();
 }
