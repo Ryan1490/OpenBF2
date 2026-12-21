@@ -65,6 +65,12 @@ int main()
     assert(std::fabs(ramp.height)<.001f && ramp.z<-.19f);
     assert(sole(below,below,flat,toeAxis).height==below.height);
     assert(sole(flat,miss,above,toeAxis).y==0);
+    // Dalian: the lower ankle needs more than 12 cm of pelvis travel.
+    std::memcpy(adjusted,saved,sizeof(saved));
+    const Contact deep{-.166f,0,1,0};
+    assert(place(adjusted,deep,above,drop)==3);
+    assert(drop>.12f && drop<=.16f && std::fabs(pos(adjusted[4]).y+.066f)<.002f);
+    assert(std::fabs(pos(adjusted[9]).y-.225f)<.002f);
     for (int hz : {30,60,144,165}) {
         PlantState plant{};
         Mat4 root{};
@@ -93,7 +99,18 @@ int main()
         }
         std::fprintf(stderr,"pivot %d Hz steps=%d max planted drift %.5f m\n",hz,swings,error);
         assert(swings>=3 && error<.002f);
-        plant.apply(adjusted,root,steps,true,3.01,drop);
+        const Contact gap[2]={steps[0],miss};
+        for (int j=0;j<20;++j) {
+            std::memcpy(adjusted,saved,sizeof(saved));
+            plant.apply(adjusted,root,steps,false,3.01+.02*j,drop);
+        }
+        std::memcpy(adjusted,saved,sizeof(saved));
+        plant.apply(adjusted,root,gap,false,3.41,drop);
+        assert(plant.locked[1]);
+        std::memcpy(adjusted,saved,sizeof(saved));
+        plant.apply(adjusted,root,gap,false,3.49,drop);
+        assert(!plant.locked[1]);
+        plant.apply(adjusted,root,steps,true,3.50,drop);
         assert(!plant.locked[0] && !plant.locked[1]);
         const Contact absent[2]{};
         assert(!plant.apply(adjusted,root,absent,false,4.,drop));
