@@ -14,6 +14,7 @@ contribution workflow and validation requirements.
 | Recovery prerequisites, contribution rules and validation | [Development guide](development.md) |
 | Function inventories and client review coverage | [Reconstruction progress](progress.md) |
 | Fixes of incorrect retail behavior, and the rule for adding one | [Retail fixes](retail-fixes.md) |
+| The pointer of the spawn screen and maps, moved once per frame | [HUD pointer](hud-pointer.md) |
 | Native client arithmetic, Windows library differences and numeric checks | [Native client numerics](native-client-numerics.md) |
 | Deliberate differences from the original, with their reasons | [Reconstruction choices](reconstruction-choices.md) |
 | Level loading: loading screen, reading ahead, `LoadTime.log` | [Level loading](loading.md) |

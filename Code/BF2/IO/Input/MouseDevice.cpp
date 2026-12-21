@@ -2,6 +2,7 @@
 
 #include "MouseDevice.h"
 #if !DEDICATED
+#include "MouseFrameCounts.h"          // [CHOSEN, not recovered] per-frame counts
 #include "../../Core/Debug.h"
 #include "../../Core/Ids.h"
 #include "../../Game/Main/BF2ClientSeams.h"
@@ -17,6 +18,41 @@ extern IBase* controlMapManager;
 namespace {
 // The retail polling scratch buffer is global (0xA054E0), shared by instances.
 DIDEVICEOBJECTDATA mouseEvents[128];
+
+// [CHOSEN, not recovered] Adds the X/Y counts that one poll appended to the sample queue to the
+// per-frame counts (MouseFrameCounts.h). Runs at scope exit, so every poll path is covered. Reports
+// of one poll may share a sequence number, so all are compared with the previous poll's newest.
+class FramePollCollector
+{
+public:
+    explicit FramePollCollector(const std::list<DIDEVICEOBJECTDATA>& samples) : m_samples(samples) {}
+    ~FramePollCollector()
+    {
+        mouseframe::State& frame = mouseframe::state();
+        frame.haveSource = true;
+        const bool first = !frame.haveSequence;
+        const DWORD previous = static_cast<DWORD>(frame.lastSequence);
+        DWORD newest = previous;
+        for (std::list<DIDEVICEOBJECTDATA>::const_iterator it = m_samples.begin();
+             it != m_samples.end(); ++it) {
+            if (!first && static_cast<LONG>(it->dwSequence - previous) <= 0)
+                continue;
+            if (it->dwOfs == offsetof(DIMOUSESTATE, lX))
+                frame.x += static_cast<LONG>(it->dwData);
+            else if (it->dwOfs == offsetof(DIMOUSESTATE, lY))
+                frame.y += static_cast<LONG>(it->dwData);
+            if (!frame.haveSequence || static_cast<LONG>(it->dwSequence - newest) > 0) {
+                newest = it->dwSequence;
+                frame.haveSequence = true;
+            }
+        }
+        frame.lastSequence = newest;
+    }
+private:
+    FramePollCollector(const FramePollCollector&);
+    FramePollCollector& operator=(const FramePollCollector&);
+    const std::list<DIDEVICEOBJECTDATA>& m_samples;
+};
 const char mouseSource[] = "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\IO\\Input\\MouseDevice.cpp";
 }
 
@@ -286,6 +322,7 @@ void MouseDevice::update(float deltaTime)
         updateSamples(deltaTime);
         return;
     }
+    const FramePollCollector frameCounts(m_samples);    // [CHOSEN, not recovered]
     if (m_peakSamples.size() > 256)
         m_peakSamples.clear();
     if (m_samples.size() > 256) {

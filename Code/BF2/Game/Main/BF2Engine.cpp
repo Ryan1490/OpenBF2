@@ -2342,6 +2342,13 @@ bool BF2Engine::mainLoop()
         if (!getMenuActive())
             updateInput(renderTicks, renderDt);                    //  (render counts)
     }
+#if !DEDICATED
+    // [CHOSEN, not recovered] The HUD pointer moves once per frame (Menu/BF2HudManagerInput.cpp). The
+    // gate follows the path to filterGameInput's handleGameInput call.
+    if (hudManager)
+        hudManager->movePointerForFrame(game && !isMoviePlaying() && !getMenuActive() && !menuLogic
+                                        && !bf2Console->getConsoleActive());
+#endif
     if (!isMoviePlaying())
     {
         if (game && !getMenuActive())
