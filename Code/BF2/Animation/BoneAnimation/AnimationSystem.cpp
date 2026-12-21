@@ -57,7 +57,10 @@ struct PlayerCache
             idle.push_back(nullptr);
         for (auto& storage : idle)
             if (!storage)
+            {
                 storage = static_cast<BundlePlayer*>(::operator new(sizeof(BundlePlayer)));
+                BF2_ANIM_PLAYER(true, sizeof(BundlePlayer));
+            }
         currentCache = this;
     }
 
@@ -65,7 +68,10 @@ struct PlayerCache
     {
         currentCache = nullptr;
         for (auto* storage : idle)
+        {
             ::operator delete(storage);
+            BF2_ANIM_PLAYER(false, sizeof(BundlePlayer));
+        }
     }
 };
 
