@@ -33,8 +33,9 @@ public:
     bool handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam, LRESULT& result);
 
     // One frame: beginFrame(), build the UI with ImGui calls, endFrame(); then, inside the device's
-    // BeginScene/EndScene after the scene, renderDrawData().
-    void beginFrame();
+    // BeginScene/EndScene after the scene, renderDrawData(). `mouse`, when a script moves it (EditorTest.*),
+    // stands in for the real one, which ImGui's backend reads each frame while the window has the focus.
+    void beginFrame(const float* mouse = 0);
     void endFrame();
     void renderDrawData();
 

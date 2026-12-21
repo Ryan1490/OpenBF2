@@ -230,6 +230,16 @@ set(bf2_editor_app_sources
     "${BF2_EDITOR_ROOT}/App/SavePreviewPanel.h"
     "${BF2_EDITOR_ROOT}/App/RoadPanel.cpp"
     "${BF2_EDITOR_ROOT}/App/RoadPanel.h"
+    "${BF2_EDITOR_ROOT}/App/LevelNavmesh.cpp"
+    "${BF2_EDITOR_ROOT}/App/LevelNavmesh.h"
+    "${BF2_EDITOR_ROOT}/App/NavmeshTool.h"
+    "${BF2_EDITOR_ROOT}/App/EditSessionNavmesh.cpp"
+    "${BF2_EDITOR_ROOT}/App/NavmeshPanel.cpp"
+    "${BF2_EDITOR_ROOT}/App/NavmeshPanel.h"
+    "${BF2_EDITOR_ROOT}/App/NavmeshPicture.cpp"
+    "${BF2_EDITOR_ROOT}/App/NavmeshPicture.h"
+    "${BF2_EDITOR_ROOT}/App/ViewportNavmesh.cpp"
+    "${BF2_EDITOR_ROOT}/App/ViewProjection.h"
     "${BF2_EDITOR_ROOT}/App/StagingFolder.cpp"
     "${BF2_EDITOR_ROOT}/App/StagingFolder.h"
     "${BF2_EDITOR_ROOT}/App/PropertyPickers.cpp"
@@ -338,6 +348,21 @@ target_compile_definitions(bf2_editor_imgui_objects PRIVATE _ITERATOR_DEBUG_LEVE
 target_include_directories(bf2_editor_imgui_objects PRIVATE ${BF2_EDITOR_IMGUI_INCLUDES})
 set_target_properties(bf2_editor_imgui_objects PROPERTIES FOLDER "BF2Editor")
 
+# The bots' navigation mesh (docs/navmesh.md). The game has this code in its AI library, which the editor does not load: the
+# part that makes and opens a mesh is compiled into the editor from the same sources, with the two libraries under it.
+set(bf2_editor_navmesh_sources)
+foreach(unit Builder Drive Edits File Jobs Leaps Memory Model Own Paint Scene Settings Store Ways)
+    list(APPEND bf2_editor_navmesh_sources "${BF2_ROOT}/AI/AIDLL/AI/Navmesh/Navmesh${unit}.cpp")
+endforeach()
+file(GLOB bf2_editor_recast_sources CONFIGURE_DEPENDS
+    "${BF2_EXTERNAL_ROOT}/recastnavigation/Recast/Source/*.cpp"
+    "${BF2_EXTERNAL_ROOT}/recastnavigation/Detour/Source/*.cpp")
+add_library(bf2_editor_navmesh_objects OBJECT EXCLUDE_FROM_ALL ${bf2_editor_navmesh_sources} ${bf2_editor_recast_sources})
+bf2_editor_configure(bf2_editor_navmesh_objects)
+target_include_directories(bf2_editor_navmesh_objects PRIVATE
+    "${BF2_EXTERNAL_ROOT}/recastnavigation/Recast/Include"
+    "${BF2_EXTERNAL_ROOT}/recastnavigation/Detour/Include")
+
 function(bf2_editor_output target)
     set_target_properties("${target}" PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${BF2_EDITOR_OUTPUT_DIR}"
@@ -368,6 +393,7 @@ source_group(TREE "${BF2_EDITOR_ROOT}" PREFIX "BF2Editor" FILES
 set(bf2_editor_link_objects
     $<TARGET_OBJECTS:bf2_editor_objects>
     $<TARGET_OBJECTS:bf2_editor_imgui_objects>
+    $<TARGET_OBJECTS:bf2_editor_navmesh_objects>
     $<TARGET_OBJECTS:bf2_editor_shared_objects>
     "$<FILTER:$<TARGET_OBJECTS:bf2_client_objects>,EXCLUDE,${bf2_editor_shared_object_regex}>"
     $<TARGET_OBJECTS:bf2_zlib_objects>

@@ -2779,6 +2779,14 @@ drops them: the shipped body releases a dropped vertex buffer a second time on i
 the retail Memory.dll heap absorbed. This is chosen behaviour for the editor; the game images keep the
 shipped body.
 
+The bots' navigation mesh in the editor (`App/LevelNavmesh`, [navmesh](navmesh.md)) is the game's own code. The editor
+does not load the AI library, so the files that make, correct, check, open and read back a mesh (`AI/AIDLL/AI/Navmesh`,
+without `NavmeshSystem`, `NavmeshPilot` and `NavmeshView`) are compiled into it from the same sources. What both sides
+do with a level - its settings, the changes by hand, which squares to make again, the report - is in `NavmeshModel`;
+`NavmeshSystem` is the game's side of it, `App/LevelNavmesh` the editor's. The world is read by the executable's
+`BFNavmeshWorld` in both. The editor takes the collision objects of the overgrowth out of a level it opens; they are put
+back while the world is read (`EditorLevel::withPlants`), or the bots would walk through trees there.
+
 The editor's `App/` layer owns the window, engine host, editing session, and renderer
 integration. `Framework/` supplies command history, selection, settings, file readers and
 writers, and source-control interfaces. Editing tools live with the application. Its framework

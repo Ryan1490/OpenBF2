@@ -66,6 +66,8 @@ public:
 
     // Changes whenever anything above does; the UI compares it to redraw.
     unsigned revision() const { return m_revision; }
+    // Only when the document itself has changed: a save is no change.
+    unsigned changes() const { return m_changes; }
 
 private:
     bool run(const std::string& script, std::string& error);
@@ -76,6 +78,7 @@ private:
     size_t       m_limit;
     long         m_savedPosition;   // -1: the saved state can no longer be reached by undo or redo
     unsigned     m_revision;
+    unsigned     m_changes;
     ScriptRunner m_runner;
     void*        m_context;
 };

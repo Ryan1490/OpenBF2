@@ -466,6 +466,54 @@ sphere); a spline ended without `SetId` takes the next free id. Added: a templat
 `RoadTemplate.SetFadeOffDistance` when its fade-off differs from the default (retail never wrote it,
 so the value reverted on the template's next compile); applying a road to the terrain is undoable.
 
+### Navigation mesh
+
+Where the bots can go, as the game makes it (docs/navmesh.md), changed by hand in the view: the panel View > Navigation mesh, or
+these commands. Not in the 2006 editor, whose mesh came out of a separate tool. The level stays loadable by the retail game, which
+reads neither of the two files a save writes.
+
+```text
+EditorNavmesh.make [again]   (opens the mesh: the level's own AI/Navmesh.bin, else the one the game has kept for this very
+              level, else a new one, made on every core but one while the editor goes on. `again`: a new one in any case;
+              the changes by hand are laid over it)
+EditorNavmesh.cancel | finish   (gives up making it; waits until nothing is left to make, for scripts)
+EditorNavmesh.update   (reads the level again - objects moved, ground raised, overgrowth saved - and makes the squares
+              around what has changed. While the mesh is shown that happens by itself after an edit, as long as reading the
+              level takes less than 0.3 s; check, try and save do it first in any case)
+EditorNavmesh.info
+
+EditorNavmesh.show <soldier|jeep|armour|tank|boat|0>   (whose mesh the view shows)
+EditorNavmesh.tool <close|open|avoid|floor|way|ignore|erase|try|0>
+              (the view's tool. Close, open and avoid paint while the button is down; a floor, a way and a trial take two
+              clicks, Esc forgets the first; ignore takes the object under the cursor; erase takes the last change under it
+              away with a click, all those on its way with a drag)
+EditorNavmesh.set <radius|width|distance> <metres> | times <2|4|8> | bodies <soldier|jeep|armour|tank|boat|vehicles|all> |
+              crossing <walk|jump|fall> | bothWays <0|1>
+              (of the tools; `distance` is how far around the camera the mesh is drawn. Ctrl+wheel sets the radius)
+
+EditorNavmesh.add "<line>"   (one line of AI/Navmesh.ai, with or without its "aiSettings.": closeNavmesh, openNavmesh,
+              avoidNavmesh, layNavmesh, joinNavmesh, ignoreNavmesh)
+EditorNavmesh.edits | remove <number> | clear
+EditorNavmesh.applyEdit <id> <before|after>   (what the undo history runs)
+
+EditorNavmesh.check   (flags and spawn points that are not joined to the rest, for whom, and changes that do nothing: first
+              what was not so when the mesh was opened)
+EditorNavmesh.try <x/y/z> <x/y/z> [<body>]   (the way a bot would take, off the edge of a roof too, drawn in the view, or why there
+              is none)
+EditorNavmesh.save   (AI/Navmesh.ai and AI/Navmesh.bin alone; EditorLevel.save writes them when they changed)
+```
+
+Every change is undoable, and only the squares it touches are made again, in a few hundredths of a second. A save first reads both
+files back with the code the game loads them with, square by square, and refuses when anything comes out otherwise, or while a
+square is missing that there was no memory for. Lines of `AI/Navmesh.ai` that are not changes by hand - remarks, settings - stay as
+they are; a change by hand somebody has mistyped stays as a remark.
+
+A level whose objects are packed in archives opens as well. Its mesh alone can be saved, as two loose files beside the archives -
+not when one of those holds an `AI/Navmesh.ai` or an `AI/Navmesh.bin` already, since the game looks there first.
+
+A level whose files are packed cannot have its objects saved; its mesh can: both files go beside its archives, where the game finds
+them. One that has them inside its archive is refused: the game would go on reading those.
+
 ### Play testing
 
 Soldier mode walks the open level as the local player. The soldier, its kit and any vehicle it

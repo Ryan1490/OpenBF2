@@ -1006,6 +1006,8 @@ bool EditSession::setRoadTool(bool active, std::string& result)
         setBrushToolActive(false);
     if (active && m_undergrowthTool)
         setUndergrowthToolActive(false);
+    if (active)
+        setNavmeshTool(NavmeshTool::None);
     m_roadTool = active;
     result = active ? "the road tool is on: a click on the ground adds a point to the active spline"
                     : "the road tool is off";

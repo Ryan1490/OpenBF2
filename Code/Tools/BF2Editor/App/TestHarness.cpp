@@ -78,6 +78,7 @@ TestHarness::TestHarness(EditSession& session, const FreeCamera& camera)
     : m_session(session)
     , m_camera(camera)
     , m_wait(0)
+    , m_mouseMoved(false)
     , m_dragSeenDown(false)
 {
     m_mouse[0] = m_mouse[1] = 0.0f;
@@ -131,6 +132,7 @@ bool TestHarness::mouseMove(float x, float y, std::string&)
 {
     m_mouse[0] = x;
     m_mouse[1] = y;
+    m_mouseMoved = true;
     ImGui::GetIO().AddMousePosEvent(x, y);
     return true;
 }

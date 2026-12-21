@@ -6,6 +6,7 @@
 
 #include "App/EditorLevel.h"
 #include "App/LevelDocument.h"
+#include "App/LevelNavmesh.h"
 #include "Framework/EditorLog.h"
 #include "Framework/ObjectLibrary.h"
 #include "Framework/SavePlan.h"
@@ -116,9 +117,9 @@ std::string EditSession::backupFolder() const
 {
     // "mods/<mod>/Levels/<level>/" -> bf2editor/Backups/<mod>/<level>.
     std::string mod = "mod", level = "level";
-    if (m_document && !m_document->levelDirectory().empty())
+    std::string folder = folderOnDisk();
+    if (!folder.empty())
     {
-        std::string folder = m_document->levelDirectory();
         while (!folder.empty() && (folder[folder.size() - 1] == '/' || folder[folder.size() - 1] == '\\'))
             folder.erase(folder.size() - 1);
         const size_t slash = folder.find_last_of("/\\");
@@ -200,6 +201,7 @@ bool EditSession::previewSave(bool everything, std::string& result)
     m_pendingEverything = everything;
     m_pendingRevision = m_history.revision();
     m_pendingState = unsavedSummary();
+    m_pendingMesh = m_plannedMesh;
     result = describePlan(*m_pendingSave, backupFolder());
     return true;
 }
@@ -211,7 +213,8 @@ bool EditSession::writePendingSave(std::string& result)
         result = "no save is waiting: preview one first (EditorLevel.preview)";
         return false;
     }
-    if (m_history.revision() != m_pendingRevision || unsavedSummary() != m_pendingState)
+    if (m_history.revision() != m_pendingRevision || (m_pendingMesh && m_navmesh->version() != m_pendingMesh)
+        || unsavedSummary() != m_pendingState)
     {
         dropPendingSave();
         result = "the level changed after the preview: nothing was written; preview the save again";

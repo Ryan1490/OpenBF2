@@ -71,6 +71,8 @@ void SceneOverlay::handleEvent(dice::hfe::EventCategory category, unsigned int i
     if (category != dice::hfe::ECCore || id != kDrawDebugCounters || m_fired)
         return;
     m_fired = true;
+    if (m_painter && m_device && m_drawUi)
+        m_painter(m_device);
     // The paused renderer's frame: the world as drawn, before the UI goes over it.
     if (m_capture)
     {

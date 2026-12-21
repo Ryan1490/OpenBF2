@@ -28,6 +28,8 @@ public:
 
     // Each frame, after ImGui's NewFrame and before the UI: keeps a scripted drag-and-drop alive.
     void beforeUi();
+    // Where the script has put the mouse, or null while it has not moved it.
+    const float* mouse() const { return m_mouseMoved ? m_mouse : 0; }
     // The frames a wait line asked for since the last call, then 0.
     int takeWait();
 
@@ -58,6 +60,7 @@ private:
     const FreeCamera& m_camera;
     int               m_wait;
     float             m_mouse[2];
+    bool              m_mouseMoved;
     std::string       m_dragPath;       // "" when no scripted drag is under way
     bool              m_dragSeenDown;   // the left button was down while the drag was held
 };

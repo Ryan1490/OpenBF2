@@ -11,6 +11,8 @@
 #include "App/HudEditor.h"
 #include "App/ImGuiHost.h"
 #include "App/LevelDocument.h"
+#include "App/LevelNavmesh.h"
+#include "App/NavmeshPicture.h"
 #include "App/PlayTest.h"
 #include "App/SceneOverlay.h"
 #include "App/TestHarness.h"
@@ -383,6 +385,7 @@ int EditorApp::runBatch()
         std::string roads;
         if (!session.openRoads(level.name(), roads))
             logLine(LogLevel::Warning, "%s", roads.c_str());
+        session.openNavmesh();
     }
     else if (m_options.batchSaveParts)
     {
@@ -621,6 +624,9 @@ int EditorApp::runInteractive()
             if (!session.openRoads(level.name(), roads))
                 logLine(LogLevel::Warning, "%s", roads.c_str());
         }
+        // The bots' navigation mesh (App/LevelNavmesh): the changes by hand the level has, drawn in the scene once it is made.
+        session.openNavmesh();
+        overlay.setPainter([&session](IDirect3DDevice9* target) { session.navmeshPicture().draw(target); });
         // Tools > Options: the start-up command, once the level is open (never in a hidden run, which
         // reads no settings).
         if (!shell.options().startupCommand.empty())
@@ -692,7 +698,8 @@ int EditorApp::runInteractive()
             m_window.cancelClose();
             shell.clearQuit();
             // Only when a save would write something: edits undone or cancelled out leave nothing to ask.
-            if (level.isOpen() && session.history().isDirty() && !m_options.windowHidden && session.hasUnsavedChanges())
+            if (level.isOpen() && (session.history().isDirty() || session.navmesh().changedSinceSave()) && !m_options.windowHidden
+                && session.hasUnsavedChanges())
             {
                 askToClose = true;
                 unsavedText = session.unsavedSummary();
@@ -783,7 +790,7 @@ int EditorApp::runInteractive()
             frozen.release();
         const bool oneFrame = level.isOpen() && shell.renderPaused() && shell.takeOneFrame();
         const bool frozenFrame = level.isOpen() && shell.renderPaused() && !oneFrame && frozen.texture() && deviceObjectsLive;
-        imgui.beginFrame();
+        imgui.beginFrame(harness.mouse());
         if (frozenFrame)
             ImGui::GetBackgroundDrawList()->AddImage(
                 ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(frozen.texture()))), ImVec2(0.0f, 0.0f),
@@ -793,7 +800,8 @@ int EditorApp::runInteractive()
         dice::hfe::dx9rend::IRenderView* const view = level.isOpen() ? renderer->getRenderView() : 0;
         if (level.isOpen())
         {
-            camera.setModifiedWheelReserved(session.terrainToolActive() || session.brushToolActive());
+            camera.setModifiedWheelReserved(session.terrainToolActive() || session.brushToolActive()
+                                            || session.navmeshTool().isBrush());
             float farPlane = shell.options().viewDistance;
             std::string levelDistance, ignored;
             if (shell.levelViewDistance() && session.levelSetting("viewDistance", levelDistance, ignored)

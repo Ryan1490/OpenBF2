@@ -5,7 +5,9 @@
 #include "App/EditorLevel.h"
 #include "App/FreeCamera.h"
 #include "App/LevelDocument.h"
+#include "App/LevelNavmesh.h"
 #include "App/LevelSettings.h"
+#include "App/NavmeshPicture.h"
 #include "Framework/EditorLog.h"
 
 #include "Framework/Matrix4.h"
@@ -266,6 +268,8 @@ EditSession::EditSession(EditorLevel& level, FreeCamera& camera)
     , m_clipboardOrigin()
     , m_hasCopiedArea(false)
     , m_objectArchivesMounted(true)
+    , m_navmesh(new LevelNavmesh(level))
+    , m_navmeshPicture(new NavmeshPicture)
 {
     m_history.setRunner(&consoleScriptRunner, 0);
     m_viewCentre[0] = m_viewCentre[1] = 0.0f;
@@ -918,6 +922,13 @@ bool EditSession::planLevelSave(SavePlan& plan, bool everything, std::string& er
 {
     if (!m_document || !m_document->isOpen())
     {
+        // A packed level's objects cannot be saved, its navigation mesh can.
+        planNavmesh(plan, false);
+        if (changedMoreThanNavmesh())
+            plan.part("level").refuse("the objects, the terrain and the rest are NOT saved: the level's object files could not be opened "
+                                      "(is it still packed in its archives? Extract it first)");
+        if (!plan.parts().empty())
+            return true;
         error = "no level document to save: see the log from when the level opened";
         return false;
     }
@@ -981,6 +992,8 @@ bool EditSession::planLevelSave(SavePlan& plan, bool everything, std::string& er
         planOvergrowth(plan, true);
     // The editable roads (their files, the compiled roads and the changed road templates).
     planRoads(plan, false);
+    // The bots' navigation mesh, when it or the changes by hand are not what was saved.
+    planNavmesh(plan, false);
     // The HUD scripts edited with the level (the HUD editor).
     if (m_hudDocument)
         m_hudDocument->planSave(plan);
@@ -1006,7 +1019,9 @@ bool EditSession::writeLevelSave(SavePlan& plan, bool everything, std::string& r
 std::string EditSession::unsavedSummary()
 {
     if (!m_document || !m_document->isOpen())
-        return "The level's object files could not be opened, so nothing can be saved.";
+        return m_navmesh->changedSinceSave()
+                   ? "The navigation mesh has changed; the level's object files could not be opened, so nothing else can be saved."
+                   : "The level's object files could not be opened, so nothing can be saved.";
     const LevelDocument::Report report = m_document->inspect();
     std::string text = m_document->describe(report, false) + ".";
     if (!report.unsaved.empty())
@@ -1023,6 +1038,8 @@ std::string EditSession::unsavedSummary()
         text += " The overgrowth has been painted.";
     if (m_roads.changed())
         text += " The roads changed.";
+    if (m_navmesh->changedSinceSave())
+        text += " The navigation mesh changed.";
     if (m_hudDocument)
         text += m_hudDocument->unsavedText();
     const std::vector<size_t> templates = m_templateDocuments.modified();
@@ -1047,7 +1064,8 @@ bool EditSession::hasUnsavedChanges()
     if (m_terrain.changedSinceSave() || !m_templateDocuments.modified().empty() || undergrowthChanged()
         || m_materials.modified() || m_descriptions.modified() || animationsModified()
         || (m_layerModel.active() && m_layerModel.layersChanged()) || m_editableTerrain.groundChanged()
-        || m_editableTerrain.painted() || m_editableTerrain.overgrowthPainted() || m_roads.changed())
+        || m_editableTerrain.painted() || m_editableTerrain.overgrowthPainted() || m_roads.changed()
+        || m_navmesh->changedSinceSave())
         return true;
     if (!m_document || !m_document->isOpen())
         return m_history.isDirty();
@@ -1329,6 +1347,7 @@ bool EditSession::setSelectionRotation(const Vec3& yawPitchRoll, std::string& er
 
 bool EditSession::undo(std::string& error)
 {
+    endNavmeshStroke();                                 // one under way is a step of its own
     const HistoryEntry* entry = m_history.nextUndo();
     const std::string label = entry ? entry->label : std::string();
     if (!m_history.undo(error))
@@ -1339,6 +1358,7 @@ bool EditSession::undo(std::string& error)
 
 bool EditSession::redo(std::string& error)
 {
+    endNavmeshStroke();
     const HistoryEntry* entry = m_history.nextRedo();
     const std::string label = entry ? entry->label : std::string();
     if (!m_history.redo(error))
@@ -4184,9 +4204,16 @@ const std::vector<EditSession::ClassRow>& EditSession::classRows()
     return m_classRows;
 }
 
+void EditSession::frameSphere(const float centre[3], float radius)
+{
+    m_camera.frame(centre, radius);
+}
+
 void EditSession::update()
 {
     updatePreview();                                // the template preview's turntable
+    followNavmesh();
+    m_navmesh->update();                            // squares made on other threads take their place
     if (m_history.revision() == m_seenHistoryRevision)
         return;
     // An edit, an undo or a redo may have moved objects between layers.

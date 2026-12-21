@@ -2029,6 +2029,42 @@ BF2E_ROAD_ROW_1(roadTextureScale, "RoadTemplateTexture", "SetScale")
 #undef BF2E_ROAD_ROW_0
 #undef BF2E_ROAD_ROW_1
 
+// The navigation mesh (App/EditSessionNavmesh.cpp): one command with its words, the empty optional ones left out.
+std::string navmeshAction(const char* method, const std::string& a = std::string(), const std::string& b = std::string(),
+                          const std::string& c = std::string())
+{
+    std::vector<std::string> args;
+    if (!a.empty())
+        args.push_back(a);
+    if (!b.empty())
+        args.push_back(b);
+    if (!c.empty())
+        args.push_back(c);
+    std::string r;
+    return answered(g_commands->navmeshCommand(method, args, r), r);
+}
+
+// EditorNavmesh.*
+std::string editorNavmeshMake(const std::string& again = std::string()) { return navmeshAction("make", again); }
+std::string editorNavmeshCancel() { return navmeshAction("cancel"); }
+std::string editorNavmeshUpdate() { return navmeshAction("update"); }
+std::string editorNavmeshFinish() { return navmeshAction("finish"); }
+std::string editorNavmeshInfo() { return navmeshAction("info"); }
+std::string editorNavmeshShow(const std::string& body) { return navmeshAction("show", body); }
+std::string editorNavmeshTool(const std::string& name) { return navmeshAction("tool", name); }
+std::string editorNavmeshSet(const std::string& name, const std::string& value) { return navmeshAction("set", name, value); }
+std::string editorNavmeshEdits() { return navmeshAction("edits"); }
+std::string editorNavmeshAdd(const std::string& line) { return navmeshAction("add", line); }
+std::string editorNavmeshRemove(const std::string& number) { return navmeshAction("remove", number); }
+std::string editorNavmeshClear() { return navmeshAction("clear"); }
+std::string editorNavmeshApplyEdit(const std::string& id, const std::string& state) { return navmeshAction("applyEdit", id, state); }
+std::string editorNavmeshCheck() { return navmeshAction("check"); }
+std::string editorNavmeshTry(const std::string& from, const std::string& to, const std::string& body)
+{
+    return navmeshAction("try", from, to, body);
+}
+std::string editorNavmeshSave() { return navmeshAction("save"); }
+
 // EditorRoad.*
 std::string editorRoadInfo() { return roadAction("EditorRoad", "info"); }
 std::string editorRoadSplines() { return roadAction("EditorRoad", "splines"); }
@@ -2587,6 +2623,24 @@ BF2_CONSOLE_METHOD_1_2_RET_ACTIVE(connect, editorRoadConnect, std::string, g_com
 BF2_CONSOLE_METHOD_0_RET_ACTIVE(disconnect, editorRoadDisconnect, std::string, g_commands != 0, kEditorConsoleTag)
 BF2_CONSOLE_METHOD_0_RET_ACTIVE(refresh, editorRoadRefresh, std::string, g_commands != 0, kEditorConsoleTag)
 EDITOR_CONSOLE_METHOD_0_1_RET_ACTIVE(cleanFolder, editorRoadCleanFolder, std::string, g_commands != 0, std::string, kEditorConsoleTag)
+
+BF2_CONSOLE_OBJECT("EditorNavmesh", 2, 0)
+EDITOR_CONSOLE_METHOD_0_1_RET_ACTIVE(make, editorNavmeshMake, std::string, g_commands != 0, std::string, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_0_RET_ACTIVE(cancel, editorNavmeshCancel, std::string, g_commands != 0, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_0_RET_ACTIVE(update, editorNavmeshUpdate, std::string, g_commands != 0, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_0_RET_ACTIVE(finish, editorNavmeshFinish, std::string, g_commands != 0, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_0_RET_ACTIVE(info, editorNavmeshInfo, std::string, g_commands != 0, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_1_RET_ACTIVE(show, editorNavmeshShow, std::string, g_commands != 0, std::string, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_1_RET_ACTIVE(tool, editorNavmeshTool, std::string, g_commands != 0, std::string, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_2_RET_ACTIVE(set, editorNavmeshSet, std::string, g_commands != 0, std::string, std::string, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_0_RET_ACTIVE(edits, editorNavmeshEdits, std::string, g_commands != 0, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_1_RET_ACTIVE(add, editorNavmeshAdd, std::string, g_commands != 0, std::string, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_1_RET_ACTIVE(remove, editorNavmeshRemove, std::string, g_commands != 0, std::string, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_0_RET_ACTIVE(clear, editorNavmeshClear, std::string, g_commands != 0, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_2_RET_ACTIVE(applyEdit, editorNavmeshApplyEdit, std::string, g_commands != 0, std::string, std::string, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_0_RET_ACTIVE(check, editorNavmeshCheck, std::string, g_commands != 0, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_2_3_RET_ACTIVE(try, editorNavmeshTry, std::string, g_commands != 0, std::string, std::string, std::string, "", kEditorConsoleTag)
+BF2_CONSOLE_METHOD_0_RET_ACTIVE(save, editorNavmeshSave, std::string, g_commands != 0, kEditorConsoleTag)
 
 BF2_CONSOLE_OBJECT("EditorEffect", 2, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(preview, effectPreviewLine, std::string, g_commands != 0, std::string, kEditorConsoleTag)
