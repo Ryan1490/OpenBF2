@@ -732,32 +732,33 @@ void Soldier::updateAnimationSystems(float dt)
         publishGraph(m_collisionSkeleton->m_transforms, value);
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
         // [CHOSEN, not recovered] #12. Probe only on the simulation thread,
-        // before pose jobs. Last completed world pose provides X/Z only.
+        // before pose jobs. Bone matrices are local to the soldier.
         const auto* bones = m_collisionSkeleton->m_transforms;
         if (floorSample.key == bones) floorSample.key = nullptr;
         if ((value & locomotion::local) && m_pose < 2 && !m_byte27D &&
-            horizontalSpeed < .12f && std::fabs(verticalSpeed) < .20f &&
+            std::fabs(verticalSpeed) < 3.5f &&
             objectManager && heightmapCluster && m_collisionSkeleton->m_boneCount == 80 &&
             m_collisionSkeleton->m_boneTemplates && (BF2_AnimGraphStateV2(bones)>>32) > 2) {
             bool compatible = true;
             for (int i=1;i<=10;++i)
                 compatible &= m_collisionSkeleton->m_boneTemplates[i].m_parentIndex == (i==6 ? 0 : i-1);
             if (compatible) {
-                const auto base = ground::pos(getAbsoluteTransformation());
+                const Mat4& world = getAbsoluteTransformation();
+                const float floorY = world.m[13]-1.f;
                 FloorSample probe{};
                 JumpTestPredicator filter;
                 for (int i=0;i<2;++i) {
                     const auto foot = ground::pos(bones[4+5*i]);
-                    const auto delta = ground::sub(foot,base);
-                    if (!(ground::dot(delta,delta) < 1.f)) continue;
-                    const Vec3 from = {foot.x,base.y+.30f,foot.z};
+                    if (!(ground::dot(foot,foot)<3.f && world.m[5]>.98f)) continue;
+                    const auto position = ground::worldPoint(world,foot);
+                    const Vec3 from = {position.x,floorY+.30f,position.z};
                     const Vec3 ray = {0,-.60f,0};
                     IObject* hit = nullptr;
                     Vec3 point{}, normal{};
                     int part = 0;
                     if (objectManager->intersectLine(hit,point,normal,part,from,ray,&filter,
                                                      false,false,true,false,0))
-                        probe.contact[i] = {point.y-base.y,normal.x,normal.y,normal.z};
+                        probe.contact[i] = ground::localContact(world,point.y,{normal.x,normal.y,normal.z});
                 }
                 probe.key = bones;
                 probe.stamp = GraphClock::now();

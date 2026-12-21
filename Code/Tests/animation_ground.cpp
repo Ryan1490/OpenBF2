@@ -7,6 +7,18 @@ using namespace dice::hfe;
 using namespace ground;
 int main()
 {
+    // Soldier origin one metre above the sole. Test away from the level
+    // origin and rotated 90 degrees, as in the industrial yard capture.
+    Mat4 world{};
+    world.m[2]=-1; world.m[5]=1; world.m[8]=1;
+    put(world,{410,39,-720});
+    const V w=worldPoint(world,{.2f,-.9f,.3f});
+    assert(std::fabs(w.x-410.3f)<.001f && std::fabs(w.z+720.2f)<.001f);
+    const Contact onStep=localContact(world,38.16f,{.342f,.94f,0});
+    assert(std::fabs(onStep.height-.16f)<.001f && std::fabs(onStep.z-.342f)<.001f);
+    assert(std::fabs(localContact(world,38,{0,1,0}).height)<.0001f);
+    assert(supportWeight(-.9f,-.65f,true)==1 && supportWeight(-.65f,-.9f,true)==0);
+    assert(supportWeight(-.65f,-.9f,false)==1);
     Mat4 rig[13]{}, saved[13];
     for (auto& m : rig) m.m[0]=m.m[5]=m.m[10]=m.m[15]=1;
     for (int i : {1,6}) {
