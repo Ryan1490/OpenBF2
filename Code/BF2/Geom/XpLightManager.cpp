@@ -6253,7 +6253,9 @@ void RD9_THUNK lm_gatherLights(void* self RD9_THUNK_EDX, const Vec3* position, f
         if (out->size() >= maxLights)
             break;
 
-        if (occlusionTest)
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "Grass is lit by the lights that reach it". No hit rejects a light that is
+        // itself inside the sphere: each one lies between the light and the position. At the very edge the line decides.
+        if (occlusionTest && c->first > radiusSq * 0.98f)
         {
             const Vec3& p = c->second->getAbsolutePosition();
             const Vec3 delta = { position->x - p.x, position->y - p.y, position->z - p.z };

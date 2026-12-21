@@ -467,6 +467,33 @@ const world::LightSourceTemplate* lightSourceTemplate(world::LightSource* light)
     return static_cast<const world::LightSourceTemplate*>(light->getTemplate());
 }
 
+// [CHOSEN, not recovered] docs/retail-fixes.md, "Grass is lit by the lights that reach it". Whether a light adds anything to the blades
+// of a cell: past its range, with the scale that the draw below applies, it adds nothing. Only the roots of the blades are in the
+// box. In the levels of bf2 and aix they reach 2.7 m from there at most, and the wind adds 0.5 m.
+bool lightReachesCell(world::LightSource* light, const MeshBounds& bounds)
+{
+    const float kBladeReach = 4.0f;
+    float range = light->getAttenuationRange2();
+    const world::LightSourceTemplate* const lightTemplate = lightSourceTemplate(light);
+    if (lightTemplate && lightTemplate->getIsDynamic())
+        range *= g_LightManager->getDynamicLightRangeScale();
+    range += kBladeReach;
+    const Vec3& position = light->getAbsolutePosition();
+    const float dx = position.x - (std::min)((std::max)(position.x, bounds.min.x), bounds.max.x);
+    const float dy = position.y - (std::min)((std::max)(position.y, bounds.min.y), bounds.max.y);
+    const float dz = position.z - (std::min)((std::max)(position.z, bounds.min.z), bounds.max.z);
+    return dx * dx + dy * dy + dz * dz < range * range;
+}
+
+void keepLightsInReach(std::vector<world::LightSource*>& lights, const MeshBounds& bounds)
+{
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < lights.size(); ++i)
+        if (lightReachesCell(lights[i], bounds))
+            lights[kept++] = lights[i];
+    lights.resize(kept);
+}
+
 // Queries drawer occlusion; dirty bounds may be finalized in place.
 // Requires a live drawer and a compatibility-layout MeshBounds.
 inline bool objectDrawerOccludesBounds(IBase* drawer, MeshBounds* bounds)
@@ -1652,6 +1679,7 @@ void UndergrowthSystem::render(float time)
         if (bounds.dirty)
             meshBoundsFinalize(bounds);
         g_LightManager->gatherLights(bounds.center, gatherRadius, lights, 4u, 0xB09u, 0u, true);  // +0x1C
+        keepLightsInReach(lights, bounds);                                   // [CHOSEN, not recovered]
 
         const unsigned int gathered = static_cast<unsigned int>(lights.size());
         const unsigned int lightCount = gathered >= 4u ? 4u : gathered;      // [ebp-0F4h]
