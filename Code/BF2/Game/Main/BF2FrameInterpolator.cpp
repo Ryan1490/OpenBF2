@@ -1,6 +1,10 @@
 // Client transform snapshots and temporary render interpolation.
 
 #include "BF2FrameInterpolator.h"
+#if defined(BF2_BODY_TURN) && BF2_BODY_TURN && !DEDICATED
+#include "VisualTurn.h"
+#include <cstdio>
+#endif
 
 #include <cmath>                            // std::fabs - the 4.0f teleport guard
 #include <vector>
@@ -176,7 +180,15 @@ void BF2FrameInterpolator::interpolate(float exactTime, float prevTickTime)
         Mat4 transform(relative ? cameraParent->getRelativeTransformation()
                                 : cameraParent->getAbsoluteTransformation());
 
+#if defined(BF2_BODY_TURN) && BF2_BODY_TURN
+        const auto firstEntry = m_entries.size();
+#endif
         interpolateObject(localVehicleRoot, fraction);
+#if defined(BF2_BODY_TURN) && BF2_BODY_TURN
+        const bool restoredAfterDraw = !relative && cameraParent == localVehicleRoot &&
+            firstEntry < m_entries.size() && m_entries[firstEntry].object == cameraParent;
+        const Mat4 interpolated = cameraParent->getAbsoluteTransformation();
+#endif
 
         if (relative)
         {
@@ -213,7 +225,45 @@ void BF2FrameInterpolator::interpolate(float exactTime, float prevTickTime)
             deltaY = 0.0f;
         }
 
+#if defined(BF2_BODY_TURN) && BF2_BODY_TURN
+        visualturn::input() = {};
+#endif
         soldier->increaseSoldierCameraTransformation(deltaX, deltaY);
+#if defined(BF2_BODY_TURN) && BF2_BODY_TURN
+        // [CHOSEN, not recovered] #11. Use the same restore list as every
+        // other interpolated object. Never touch 1P, seats or unattached cameras.
+        const auto input = visualturn::input();
+        if (restoredAfterDraw && input.valid && cameraParent->m_interpolationTransformation &&
+            !localPlayer->hasFirstPersonView() &&
+            cameraObject->getParent() == cameraParent && !localPlayer->getIsManDown()) {
+            const auto* previous = cameraParent->m_interpolationTransformation;
+            const float dx = m_entries[firstEntry].transform.m[12]-previous->m[12];
+            const float dz = m_entries[firstEntry].transform.m[14]-previous->m[14];
+            const bool moving = dx*dx+dz*dz > .000001f;
+            // While moving the body follows yaw immediately at the next tick.
+            // At rest preserve intentional free look and interpolate body yaw only.
+            const float angle = moving ? input.pending*.01745329252f :
+                std::atan2(interpolated.m[8]*transform.m[10]-interpolated.m[10]*transform.m[8],
+                           interpolated.m[8]*transform.m[8]+interpolated.m[10]*transform.m[10]);
+            if (std::fabs(angle)>.00001f && std::fabs(angle)<1.57f && dx*dx+dz*dz<1.f) {
+                Entry saved;
+                saved.object = cameraObject;
+                saved.transform = cameraObject->getRelativeTransformation();
+                m_entries.push_back(saved);
+                Mat4 eye = saved.transform;
+                visualturn::rotate(transform,eye,std::cos(angle),std::sin(angle));
+                cameraParent->setAbsoluteTransformation(transform);
+                cameraObject->setRelativeTransformation(eye);
+                static unsigned reported = 0;
+                const unsigned bit = moving ? 2 : 1;
+                if (!(reported & bit)) {
+                    reported |= bit;
+                    std::fprintf(stderr,"BF2_BODY_TURN moving=%d radians=%.5f\n",int(moving),angle);
+                    std::fflush(stderr);
+                }
+            }
+        }
+#endif
         return;
     }
 

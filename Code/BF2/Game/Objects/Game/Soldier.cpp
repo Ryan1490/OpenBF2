@@ -5,6 +5,9 @@
 
 
 #include "Soldier.h"
+#if defined(BF2_BODY_TURN) && BF2_BODY_TURN && !DEDICATED
+#include "../../Main/VisualTurn.h"
+#endif
 #include "../../../Platform/X87Compat.h"
 #include "../../../Physics/SoldierArithmetic.h"
 #include "../../../Physics/SoldierAnimationArithmetic.h"
@@ -1197,6 +1200,11 @@ void Soldier::increaseSoldierCameraTransformation(float dx, float dy)
 #else
     m_cameraYaw   += dx * mod * g_lookFactorX;
     m_cameraPitch += mod * dy * g_lookFactorY;
+#endif
+#if defined(BF2_BODY_TURN) && BF2_BODY_TURN && !DEDICATED
+    // [CHOSEN, not recovered] #11. Reuse the already scaled, unconsumed
+    // mouse input. Never sample the input device a second time.
+    visualturn::input() = {m_characterMode == 1 && !m_ragDoll && m_pose < 2, m_cameraYaw};
 #endif
     updateCameraTransformation();
 }
