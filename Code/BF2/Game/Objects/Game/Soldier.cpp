@@ -4368,6 +4368,24 @@ void Soldier::updateCameraTransformation()
 }
 
 
+#if !DEDICATED || defined(_MSC_VER)
+namespace {
+// [CHOSEN, not recovered] Retail fix "Turning in place follows the mouse" (docs/retail-fixes.md).
+// True for the local human's own soldier in the process that decides its movement. On somebody
+// else's server the prediction must keep matching that server, and bots keep the retail turn.
+bool turnsInPlaceOnce(Soldier* soldier)
+{
+#if DEDICATED
+    (void)soldier;
+    return false;
+#else
+    IPlayer* const player = soldier->getOccupingPlayer();
+    return player && gameLogic && gameLogic->isServer() && playerManager->getLocalHumanPlayer() == player;
+#endif
+}
+} // anonymous namespace
+#endif
+
 // Processes a copy of input for look, movement, stance and firing without modifying the caller's input.
 // Destroyed bodies retain camera look updates. Active movement paths require camera, armor and physics components.
 void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
@@ -4610,20 +4628,41 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
             else m_float214=bf2x87::store(side);
         } else appliedYaw=0;
 #else
+        // [CHOSEN, not recovered] Retail fix "Turning in place follows the mouse"
+        // (docs/retail-fixes.md): at the side limit this tick's input turns the body once.
+        const bool turnOnce = turnsInPlaceOnce(this);
         m_lookLeftRightAngle += yawDelta;
         if (m_lookLeftRightAngle >= lookLimit)
         {
             if (vehicle)
                 m_lookLeftRightAngle = lookLimit;
             else
+            {
                 m_float214 = m_lookLeftRightAngle;
+                if (turnOnce)
+                {
+                    if (yawDelta > g_maxTurnRatePerTick)
+                        m_lookLeftRightAngle -= yawDelta;
+                    else
+                        appliedYaw = 0.0f;
+                }
+            }
         }
         else if (m_lookLeftRightAngle <= -lookLimit)
         {
             if (vehicle)
                 m_lookLeftRightAngle = -lookLimit;
             else
+            {
                 m_float214 = m_lookLeftRightAngle;
+                if (turnOnce)
+                {
+                    if (-yawDelta > g_maxTurnRatePerTick)
+                        m_lookLeftRightAngle -= yawDelta;
+                    else
+                        appliedYaw = 0.0f;
+                }
+            }
         }
         else
         {

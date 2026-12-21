@@ -846,6 +846,26 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Geom/UndergrowthSystemRender.cpp` (`keepLightsInReach`), `Code/BF2/Geom/XpLightManager.cpp`
   (`lm_gatherLights`).
 
+### Turning in place follows the mouse
+
+- **Retail:** A soldier who stands still first turns only the view, up to `soldier-lookMaxAngle`
+  (40 degrees), then the body. At that limit one tick's input is used twice: it turns the body at
+  once (`appliedYaw`, `BF2.exe` `0x5AE748`) and stays in the side look (`0x5AE7E8`-`0x5AE7F4`),
+  which becomes the pending turn (`0x5AE805`) and is paid out again at `soldier-lookSideRestore`
+  (4 degrees) per tick; `appliedYaw` is cleared only below the limit (`0x5AE839`). Linux ia-32
+  server `081A9B05`-`081A9B7C`, `081A9088`-`081A90DB`. The view advances in steps, and one full
+  turn of the mouse turns the view by 372 to 684 degrees, depending on its speed.
+- **OpenBF2:** At the limit, an input beyond `soldier-lookSideRestore` turns the body at once and
+  leaves the side look; a smaller one waits for the pending turn. The view turns by exactly the
+  input. The formula is Ekiso's fix for Project Reality, from `emilekm/OpenBF2` commit
+  `ded146293`.
+- **Applies to:** Client; all platforms. Only the local player's own soldier, and only when this
+  process decides its movement (a local or hosted game). Bots, other players and the prediction on
+  somebody else's server keep the retail turn.
+- **Retail clients:** A client connected to such a host receives the same yaw values in the same
+  packets as before; only the angle the host's own soldier faces is different.
+- **Source:** `Code/BF2/Game/Objects/Game/Soldier.cpp`
+
 ## Server
 
 ### AI radio messages consume one allowance
