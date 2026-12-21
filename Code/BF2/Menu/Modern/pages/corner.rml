@@ -1,0 +1,7 @@
+<rml>
+<head>
+	<title>OpenBF2 graphics settings, button of the main menu</title>
+	<link type="text/rcss" href="menu.rcss"/>
+</head>
+<body class="corner" data-model="settings" data-event-click="open()">{{corner}}</body>
+</rml>

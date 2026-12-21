@@ -1,0 +1,781 @@
+// [CHOSEN, not recovered] See GraphicsSettingsEngine.h and docs/graphics-settings.md.
+
+#include "../Core/BuildConfig.h"
+#if !DEDICATED
+
+#include "GraphicsSettingsEngine.h"
+
+#include "../Core/ConsoleObject.h"
+#include "../Core/ConsoleObjectMacro.h"
+#include "../Core/ConsoleObjects.h"
+#include "../Core/SettingsRepostitory.h"
+#include "../IO/File/FileManager.h"
+#include "../IO/Stream/IStream.h"
+#include "../RendMisc/IRenderer.h"
+#include "../Scene/Object/ObjectManager.h"
+#include "IGame.h"
+#include "LocalProfileManager.h"
+#include "Main/BF2ClientSeams.h"
+#include "Main/Game.h"
+#include "Main/IVideoOptions.h"
+#include "Objects/IObject.h"
+#include "VideoSettings.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#if defined(_WIN32)
+#include <windows.h>
+#include <dxgi1_4.h>
+#endif
+
+namespace dice {
+namespace hfe {
+namespace graphics {
+
+namespace {
+
+const char  kFileName[] = "OpenBF2Graphics.txt";
+const char  kDefaultProfile[] = "Default";
+const float kConfirmSeconds = 15.0f;
+const float kWriteDelay = 1.0f;             // so that a value stepped through is written once
+
+struct State
+{
+    State() : active(false), inScripts(false), loading(false), unwritten(0.0f), refused(false), confirmLeft(0.0f) {}
+
+    bool                     active;
+    bool                     inScripts, loading;
+    Choices                  choices;
+    std::string              profile;       // directory below the profiles' folder
+    std::vector<std::string> defaults;      // the engine's value of each console property
+    std::vector<std::string> base;          // that, or the mod's
+    std::vector<bool>        fromMod;
+    Conditions               conditions;
+    Machine                  machine;
+    RateKeeper               rate;
+    float                    unwritten;     // seconds until the file is written, 0 when it is
+    bool                     refused;       // the file on disk could not be read: keep it aside when writing
+    std::string              confirmBack;   // the resolution to go back to
+    float                    confirmLeft;
+};
+
+State& state()
+{
+    static State value;
+    return value;
+}
+
+void log(const std::string& line)
+{
+    std::fprintf(stderr, "GraphicsSettings: %s\n", line.c_str());
+    std::fflush(stderr);
+}
+
+// ---- console properties --------------------------------------------------------------------------------
+
+ConsoleObject* property(const char* target)
+{
+    const char* const dot = std::strchr(target, '.');
+    return dot && mainConsoleObjects
+        ? mainConsoleObjects->getConsoleObject(std::string(target, dot), std::string(dot + 1)) : 0;
+}
+
+std::string readProperty(const char* target)
+{
+    ConsoleObject* const object = property(target);
+    return object ? object->execute(0, 0) : std::string();
+}
+
+void writeProperty(const char* target, const std::string& value)
+{
+    ConsoleObject* const object = property(target);
+    if (!object || sameValue(object->execute(0, 0), value))
+        return;
+    std::string argument = value;
+    object->execute(&argument, 1);
+}
+
+// ---- the video record ----------------------------------------------------------------------------------
+
+// The renderer's quality rows, in the order of VideoSettingsData.
+const char* const kQualityNames[] =
+{
+    "terrain", "geometry", "lighting", "lights", "shadows", "effects", "textures", "filtering"
+};
+
+int qualityIndex(const char* target)
+{
+    for (int i = 0; i < 8; ++i)
+        if (std::strcmp(target, kQualityNames[i]) == 0)
+            return i;
+    return -1;
+}
+
+IVideoOptions* videoOptions()
+{
+    dx9rend::IRenderer* const renderer = g_bf2Render ? g_bf2Render->getRenderer() : 0;
+    return renderer ? renderer->getVideoOptions() : 0;
+}
+
+VideoSettings* videoSettings()
+{
+    return static_cast<VideoSettings*>(static_cast<IVideoSettings*>(g_videoSettings));
+}
+
+std::string plain(float value)
+{
+    char text[32];
+    std::snprintf(text, sizeof(text), "%g", value);
+    return text;
+}
+
+std::string readVideo(const char* target)
+{
+    IVideoOptions* const options = videoOptions();
+    if (!options)
+        return std::string();
+    const int quality = qualityIndex(target);
+    if (quality == 4)                           // 1 to 3 are the same to the renderer
+        return options->getQuality(quality) > 0 ? "3" : "0";
+    if (quality >= 0)
+        return std::to_string(options->getQuality(quality));
+    if (std::strcmp(target, "viewDistance") == 0)
+        return plain(options->getViewDistanceScale());
+    return options->getDynamicOption(std::strcmp(target, "resolution") == 0 ? 1 : 0);
+}
+
+void writeVideoRecord(IVideoSettings* video, const char* target, const std::string& value)
+{
+    const int number = std::atoi(value.c_str());
+    switch (qualityIndex(target))
+    {
+    case 0: video->setTerrainQuality(number); return;
+    case 1: video->setGeometryQuality(number); return;
+    case 2: video->setLightingQuality(number); return;
+    case 3: video->setDynamicLightingQuality(number); return;
+    case 4: video->setDynamicShadowsQuality(number); return;
+    case 5: video->setEffectsQuality(number); return;
+    case 6: video->setTextureQuality(number); return;
+    case 7: video->setTextureFilteringQuality(number); return;
+    default: break;
+    }
+    if (std::strcmp(target, "viewDistance") == 0)
+        video->setViewDistanceScale(static_cast<float>(std::atof(value.c_str())));
+    else if (std::strcmp(target, "resolution") == 0)
+        video->setResolution(value);
+    else if (std::strcmp(target, "antialiasing") == 0)
+        video->setAntialiasing(value);
+}
+
+// ---- files ---------------------------------------------------------------------------------------------
+
+std::string profilesPath()
+{
+    return g_localProfileManager ? static_cast<ILocalProfileManager*>(g_localProfileManager)->getProfilesPath()
+                                 : std::string();
+}
+
+bool readFile(const std::string& path, std::string& text)
+{
+    text.clear();
+    FILE* const file = std::fopen(path.c_str(), "rb");
+    if (!file)
+        return false;
+    char piece[4096];
+    std::size_t got;
+    while ((got = std::fread(piece, 1, sizeof(piece), file)) > 0 && text.size() < 1024 * 1024)
+        text.append(piece, got);
+    std::fclose(file);
+    return true;
+}
+
+bool putInPlace(const std::string& from, const std::string& to)
+{
+#if defined(_WIN32)
+    return MoveFileExA(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+    return std::rename(from.c_str(), to.c_str()) == 0;
+#endif
+}
+
+// The whole file or none of it: a game that ends in the middle leaves the old one.
+bool writeFile(const std::string& path, const std::string& text)
+{
+    const std::string temporary = path + ".new";
+    FILE* const file = std::fopen(temporary.c_str(), "wb");
+    if (!file)
+        return false;
+    const bool written = std::fwrite(text.data(), 1, text.size(), file) == text.size();
+    return (std::fclose(file) == 0) && written && putInPlace(temporary, path);
+}
+
+// The profile in use, and Default, whose settings the next start shows before anybody logs in: as Video.con is kept.
+std::vector<std::string> directories()
+{
+    std::vector<std::string> result;
+    if (!state().profile.empty() && state().profile != kDefaultProfile)
+        result.push_back(state().profile);
+    result.push_back(kDefaultProfile);
+    return result;
+}
+
+void writeChoices()
+{
+    State& s = state();
+    s.unwritten = 0.0f;
+    const std::string root = profilesPath();
+    if (root.empty())
+        return;
+    const std::string text = s.choices.write();
+    const std::vector<std::string> places = directories();
+    for (std::size_t i = 0; i < places.size(); ++i)
+    {
+        const std::string path = root + places[i] + "/" + kFileName;
+        if (s.refused && i == 0)
+            putInPlace(path, path + ".old");
+        if (!writeFile(path, text))
+            log("cannot write " + places[i] + "/" + kFileName + "; the settings last until the game is closed");
+    }
+    s.refused = false;
+}
+
+void writeVideoFile()
+{
+    IVideoSettings* const video = videoSettings();
+    const std::string root = profilesPath();
+    if (!video || root.empty())
+        return;
+    const std::string script = video->getSettingsScript();
+    const std::vector<std::string> places = directories();
+    for (std::size_t i = 0; i < places.size(); ++i)
+        io::fileManager->writeFile(root + places[i] + "/" + video->getFileName(), script.c_str(),
+                                   static_cast<unsigned int>(script.size()), true);
+}
+
+void changed()
+{
+    state().unwritten = kWriteDelay;
+}
+
+// ---- values --------------------------------------------------------------------------------------------
+
+std::string wantedValue(int index, const Conditions& conditions)
+{
+    const State& s = state();
+    return resolved(setting(index), index, s.choices, s.base[index], s.fromMod[index], conditions);
+}
+
+void applyProperties()
+{
+    for (int i = 0; i < settingCount(); ++i)
+        if (setting(i).place == ConsoleProperty && !state().base[i].empty())
+            writeProperty(setting(i).target, wantedValue(i, state().conditions));
+}
+
+// The offered value for `value`: itself, or the heaviest one below it when the renderer does not list it.
+std::string possible(int index, const std::string& value)
+{
+    if (*setting(index).values)
+        return value;
+    const std::vector<std::string> list = offered(index);
+    std::string best;
+    for (std::size_t i = 0; i < list.size(); ++i)
+    {
+        if (sameValue(list[i], value))
+            return list[i];
+        if (std::atoi(list[i].c_str()) <= std::atoi(value.c_str()))
+            best = list[i];
+    }
+    return best;
+}
+
+void chooseVideo(int index, const std::string& wanted)
+{
+    State& s = state();
+    const std::string value = possible(index, wanted);
+    if (value.empty())
+        return;
+    s.choices.arrived(index);
+    if (sameValue(readVideo(setting(index).target), value))
+        return;
+    if (setting(index).when != AtOnce)
+    {
+        s.choices.wait(index, value);
+        return;
+    }
+    videoOptions()->setViewDistanceScale(static_cast<float>(std::atof(value.c_str())));
+    videoSettings()->adoptOptions();
+    writeVideoFile();
+}
+
+// The values that waited: all of them in the main menu, where the display mode may change, or those a level
+// needs before it loads.
+void useWaiting(bool atMenu)
+{
+    State& s = state();
+    IVideoOptions* const options = videoOptions();
+    VideoSettings* const video = videoSettings();
+    const std::map<int, std::string> waiting = s.choices.waiting();
+    if (waiting.empty() || !options || !video)
+        return;
+    const std::string resolution = readVideo("resolution");
+    bool used = false;
+    for (std::map<int, std::string>::const_iterator it = waiting.begin(); it != waiting.end(); ++it)
+    {
+        const Setting& one = setting(it->first);
+        if (!atMenu && one.when == AtMenu)
+            continue;
+        if (atMenu)
+            writeVideoRecord(video, one.target, it->second);
+        else if (qualityIndex(one.target) >= 0)
+            options->setQuality(qualityIndex(one.target), std::atoi(it->second.c_str()));
+        s.choices.arrived(it->first);
+        used = true;
+    }
+    if (!used)
+        return;
+    if (atMenu)
+        video->apply();
+    else
+        video->adoptOptions();                  // the renderer applies its rows itself when the level loads
+    if (atMenu && !sameValue(readVideo("resolution"), resolution) && s.confirmLeft <= 0.0f)
+    {
+        s.confirmBack = resolution;             // the file is written when the player says it can be seen
+        s.confirmLeft = kConfirmSeconds;
+    }
+    else
+        writeVideoFile();
+    changed();
+}
+
+// ---- the machine ---------------------------------------------------------------------------------------
+
+#if defined(_WIN32)
+IDXGIAdapter1* graphicsCard()
+{
+    static IDXGIAdapter1* card = 0;
+    static bool asked = false;
+    if (asked)
+        return card;
+    asked = true;
+    // Loaded by hand: the client imports nothing that Direct3D 9 does not need.
+    typedef HRESULT (WINAPI *Create)(REFIID, void**);
+    const HMODULE library = LoadLibraryA("dxgi.dll");
+    const Create create = library ? reinterpret_cast<Create>(GetProcAddress(library, "CreateDXGIFactory1")) : 0;
+    IDXGIFactory1* factory = 0;
+    if (!create || FAILED(create(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory))))
+        return 0;
+    if (FAILED(factory->EnumAdapters1(0, &card)))   // the first screen's, which Direct3D 9 takes too
+        card = 0;
+    factory->Release();
+    return card;
+}
+#endif
+
+Machine askMachine()
+{
+    Machine machine;
+#if defined(_WIN32)
+    SYSTEM_INFO system;
+    GetSystemInfo(&system);
+    DWORD_PTR ours = 0, all = 0;                    // a game held to some of the threads has only those
+    machine.threads = system.dwNumberOfProcessors;
+    if (GetProcessAffinityMask(GetCurrentProcess(), &ours, &all) && ours)
+    {
+        machine.threads = 0;
+        for (; ours; ours &= ours - 1)
+            ++machine.threads;
+    }
+    DXGI_ADAPTER_DESC1 card;
+    IDXGIAdapter1* const adapter = graphicsCard();
+    if (adapter && SUCCEEDED(adapter->GetDesc1(&card)))
+    {
+        machine.videoMegabytes = static_cast<unsigned int>(card.DedicatedVideoMemory >> 20);
+        for (const wchar_t* c = card.Description; *c; ++c)
+            machine.card += *c < 128 ? static_cast<char>(*c) : '?';
+        machine.sharedMemory = machine.videoMegabytes < 600 || machine.card.find("Radeon(TM) Graphics") != std::string::npos
+                            || machine.card.find("Radeon(TM) Vega") != std::string::npos;
+    }
+#endif
+    return machine;
+}
+
+unsigned int countTrees()
+{
+    // The level's own list of them, one line each; Geom/SunShadows.cpp reads the same file.
+    const std::string path = settings->stringGet("GSLevelDirectory", "") + settings->stringGet("GSLoadLevel", "")
+                           + "/Overgrowth/OvergrowthCollision.con";
+    if (!io::fileManager->fileExists(path))
+        return 0;
+    io::IStream* const file = io::fileManager->open(path, io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0);
+    if (!file)
+        return 0;
+    std::string text;
+    char piece[4096];
+    unsigned int got;
+    while ((got = file->read(piece, sizeof(piece))) > 0 && got <= sizeof(piece))
+        text.append(piece, got);
+    file->release();
+    unsigned int lines = 0;
+    for (std::size_t at = 0; at < text.size(); ++at)
+    {
+        const std::size_t end = text.find('\n', at);
+        const std::size_t bracket = text.find('[', at);
+        if (bracket == std::string::npos)
+            break;
+        if (end == std::string::npos || bracket < end)
+            ++lines;
+        if (end == std::string::npos)
+            break;
+        at = end;
+    }
+    return lines;
+}
+
+unsigned int countObjects()
+{
+    unsigned int count = 0;
+    const std::map<unsigned int, world::IObject*>& objects = world::objectManager->getAllRegisteredObjects();
+    for (std::map<unsigned int, world::IObject*>::const_iterator it = objects.begin(); it != objects.end(); ++it)
+        if (it->second && !it->second->getParent())
+            ++count;
+    return count;
+}
+
+} // anonymous namespace
+
+// ---- what the engine reports ---------------------------------------------------------------------------
+
+bool active()
+{
+    return state().active;
+}
+
+bool levelLoading()
+{
+    return state().loading;
+}
+
+void started()
+{
+    State& s = state();
+    const char* const off = std::getenv("OPENBF2_GRAPHICS_SETTINGS");
+    if (s.active || (off && std::strcmp(off, "0") == 0) || !videoOptions() || !videoSettings())
+        return;
+    for (int i = 0; i < settingCount(); ++i)
+        s.defaults.push_back(setting(i).place == ConsoleProperty ? readProperty(setting(i).target) : std::string());
+    s.base = s.defaults;
+    s.fromMod.assign(s.defaults.size(), false);
+    s.machine = askMachine();
+    s.conditions.machine = machinePreset(s.machine);
+    s.active = true;
+    log("\"" + s.machine.card + "\", " + std::to_string(s.machine.videoMegabytes) + " MB, "
+        + std::to_string(s.machine.threads) + " threads: Automatic stands for " + presetName(s.conditions.machine));
+    profileLoaded(kDefaultProfile);
+}
+
+void profileLoaded(const std::string& directory)
+{
+    State& s = state();
+    if (!s.active)
+        return;
+    if (s.unwritten > 0.0f)
+        writeChoices();
+    s.profile = directory;
+    s.refused = false;
+    s.choices = Choices();
+    std::string text, complaint;
+    if (readFile(profilesPath() + directory + "/" + kFileName, text))
+    {
+        s.refused = !s.choices.read(text, complaint);
+        if (!complaint.empty())
+            log(directory + "/" + kFileName + ": " + complaint + (s.refused ? "; the defaults are used" : ""));
+    }
+    applyProperties();
+}
+
+void writeNow()
+{
+    if (state().active && state().unwritten > 0.0f)
+        writeChoices();
+}
+
+void stopping()
+{
+    if (state().confirmLeft > 0.0f)
+        confirm(false);                         // never seen: the next start has the old one
+    writeNow();
+    state().active = false;
+}
+
+void modScriptsBegin()
+{
+    State& s = state();
+    if (!s.active)
+        return;
+    s.inScripts = s.loading = true;
+    for (int i = 0; i < settingCount(); ++i)
+        if (setting(i).place == ConsoleProperty && !s.defaults[i].empty())
+            writeProperty(setting(i).target, s.defaults[i]);
+}
+
+void modScriptsEnd()
+{
+    State& s = state();
+    if (!s.active || !s.inScripts)
+        return;
+    s.inScripts = false;
+    for (int i = 0; i < settingCount(); ++i)
+    {
+        if (setting(i).place != ConsoleProperty || s.defaults[i].empty())
+            continue;
+        s.base[i] = readProperty(setting(i).target);
+        s.fromMod[i] = !sameValue(s.base[i], s.defaults[i]);
+    }
+    s.conditions.levelSteps = s.conditions.rateSteps = 0;
+    s.rate.reset();
+    useWaiting(false);
+    applyProperties();
+}
+
+void levelLoaded()
+{
+    State& s = state();
+    if (!s.active)
+        return;
+    s.loading = false;
+    Level level;
+    level.objects = countObjects();
+    level.trees = countTrees();
+    level.viewDistance = static_cast<float>(settings->intGet("GSViewDistance", 500));
+    s.conditions.levelSteps = levelSteps(level);
+    log(std::to_string(level.objects) + " objects, " + std::to_string(level.trees) + " trees, seen up to "
+        + plain(level.viewDistance) + " m: " + std::to_string(s.conditions.levelSteps) + " step(s) lighter, preset "
+        + presetName(preset()));
+    applyProperties();
+}
+
+void frame(float seconds, bool playing, bool atMenu)
+{
+    State& s = state();
+    if (!s.active)
+        return;
+    if (atMenu)
+        useWaiting(true);
+    if (s.confirmLeft > 0.0f && (s.confirmLeft -= seconds) <= 0.0f)
+        confirm(false);
+    const int wantedRate = std::atoi(value(settingNamed("screen.wantedRate")).c_str());
+    if (playing && !s.loading && s.rate.frame(seconds, wantedRate))
+    {
+        s.conditions.rateSteps = s.rate.steps();
+        applyProperties();
+    }
+    if (s.unwritten > 0.0f && (s.unwritten -= seconds) <= 0.0f)
+        writeChoices();
+}
+
+// ---- what the page asks --------------------------------------------------------------------------------
+
+std::string value(int index)
+{
+    const State& s = state();
+    const Setting& one = setting(index);
+    if (one.place == ConsoleProperty)
+        return readProperty(one.target);
+    if (one.place == VideoRecord)
+    {
+        const std::map<int, std::string>::const_iterator waiting = s.choices.waiting().find(index);
+        return waiting != s.choices.waiting().end() ? waiting->second : readVideo(one.target);
+    }
+    const std::string own = s.choices.value(index);
+    return own.empty() && *one.values ? words(one.values).front() : own;
+}
+
+bool waits(int index)
+{
+    return state().choices.waiting().count(index) != 0;
+}
+
+bool available(int index)
+{
+    const Setting& one = setting(index);
+    if (one.place != ConsoleProperty)
+        return true;
+    if (state().defaults[index].empty())
+        return false;
+    // Without the engine's shaders the maps are not read and none of their settings does anything.
+    return std::strcmp(one.group, "shadows") != 0 || readProperty("openbf2.sunShadows.supported") != "0";
+}
+
+bool lightenedNow(int index)
+{
+    if (!setting(index).grows)
+        return false;
+    Conditions alone = state().conditions;
+    alone.levelSteps = alone.rateSteps = 0;
+    return !sameValue(wantedValue(index, alone), wantedValue(index, state().conditions));
+}
+
+std::vector<std::string> offered(int index)
+{
+    const Setting& one = setting(index);
+    if (*one.values)
+        return words(one.values);
+    IVideoOptions* const options = videoOptions();
+    if (!options || one.place != VideoRecord)
+        return std::vector<std::string>();
+    const std::vector<std::string>& list = options->getDynamicOptionList(std::strcmp(one.target, "resolution") == 0 ? 1 : 0);
+    return std::vector<std::string>(list.begin(), list.end());
+}
+
+void choose(int index, const std::string& wanted)
+{
+    State& s = state();
+    const Setting& one = setting(index);
+    if (!s.active || !validValue(one, wanted) || !available(index))
+        return;
+    if (!presetValue(one, High).empty() && s.choices.preset() != Custom)
+    {
+        // From here on the preset no longer speaks for the others: they keep what they show.
+        Conditions conditions = s.conditions;
+        conditions.rateSteps = 0;
+        for (int i = 0; i < settingCount(); ++i)
+            if (setting(i).place == ConsoleProperty && !presetValue(setting(i), High).empty() && !s.base[i].empty())
+                s.choices.setValue(i, wantedValue(i, conditions));
+        s.choices.setPreset(Custom);
+    }
+    if (one.place == VideoRecord)
+        chooseVideo(index, wanted);
+    else
+        s.choices.setValue(index, wanted);
+    applyProperties();
+    changed();
+}
+
+void choosePreset(Preset wanted)
+{
+    State& s = state();
+    if (!s.active || wanted < Automatic || wanted > Ultra)
+        return;
+    s.choices.forgetPresetValues();
+    s.choices.setPreset(wanted);
+    const Preset column = wanted == Automatic ? s.conditions.machine : wanted;
+    for (int i = 0; i < settingCount(); ++i)
+        if (setting(i).place == VideoRecord && !presetValue(setting(i), column).empty())
+            chooseVideo(i, presetValue(setting(i), column));
+    applyProperties();
+    changed();
+}
+
+void forgetAll()
+{
+    State& s = state();
+    if (!s.active)
+        return;
+    const int key = settingNamed("page.key");
+    const std::string chosenKey = s.choices.value(key);
+    s.choices = Choices();
+    s.choices.setValue(key, chosenKey);         // the way back here stays the same
+    applyProperties();
+    changed();
+}
+
+Preset preset()
+{
+    const State& s = state();
+    const Preset chosen = s.choices.preset();
+    if (chosen == NoPreset)                     // nothing chosen: Video.con is as the player left it
+        return Automatic;
+    if (chosen == Custom)
+        return Custom;
+    const Preset column = chosen == Automatic ? s.conditions.machine : chosen;
+    for (int i = 0; i < settingCount(); ++i)
+    {
+        const std::string expected = presetValue(setting(i), column);
+        if (!expected.empty() && setting(i).place == VideoRecord && !sameValue(value(i), possible(i, expected)))
+            return Custom;                      // changed on the game's own options page
+    }
+    return chosen;
+}
+
+Preset automaticPreset()
+{
+    return state().conditions.machine;
+}
+
+bool confirming(float& secondsLeft)
+{
+    secondsLeft = state().confirmLeft;
+    return secondsLeft > 0.0f;
+}
+
+void confirm(bool keep)
+{
+    State& s = state();
+    if (s.confirmLeft <= 0.0f)
+        return;
+    s.confirmLeft = 0.0f;
+    if (!keep && videoSettings() && !game)
+    {
+        videoSettings()->setResolution(s.confirmBack);
+        videoSettings()->apply();
+    }
+    writeVideoFile();
+}
+
+Status status()
+{
+    Status result = { 0.0f, 0, 0 };
+    if (g_bf2Render && g_bf2Render->getRenderer())
+        result.framesPerSecond = static_cast<float>(g_bf2Render->getRenderer()->getFrameRate());
+#if defined(_WIN32)
+    static IDXGIAdapter3* card = 0;
+    static bool asked = false;
+    if (!asked && graphicsCard())
+        graphicsCard()->QueryInterface(__uuidof(IDXGIAdapter3), reinterpret_cast<void**>(&card));   // Windows 10
+    asked = true;
+    DXGI_QUERY_VIDEO_MEMORY_INFO memory;
+    if (card && SUCCEEDED(card->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &memory)))
+        result.videoMegabytesUsed = static_cast<unsigned int>(memory.CurrentUsage >> 20);
+#endif
+    result.videoMegabytes = state().machine.videoMegabytes;
+    return result;
+}
+
+// ---- console -------------------------------------------------------------------------------------------
+
+namespace {
+
+const char kConsoleTag[] = "openbf2.graphics.console";
+
+std::string consolePreset()
+{
+    return active() ? presetName(preset()) : "None";
+}
+
+// For the player and for tests, never for a mod: what a level's scripts ask is not the player's choice.
+void setConsolePreset(const std::string& name)
+{
+    if (!state().loading)
+        choosePreset(presetNamed(name));
+}
+
+} // anonymous namespace
+
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+
+// openbf2.graphics.preset Automatic|Origin|Low|Medium|High|Ultra: chooses a preset for this player, as the page does.
+BF2_CONSOLE_PROPERTY_FN_NAMED("graphics.preset", std::string, active(), consolePreset(), setConsolePreset, kConsoleTag)
+
+ConsoleObjectList& consoleObjects()
+{
+    return consoleBindingList(kConsoleTag);
+}
+
+} // namespace graphics
+} // namespace hfe
+} // namespace dice
+
+#endif // !DEDICATED

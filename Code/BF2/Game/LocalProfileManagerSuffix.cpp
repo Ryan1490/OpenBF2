@@ -13,6 +13,10 @@
 #include "GlobalSettings.h"
 #include "HapticSettings.h"
 #include "VideoSettings.h"
+#include "GraphicsSettingsEngine.h"
+#include "GraphicsSettingsEngine.h"
+#include "GraphicsSettingsEngine.h"
+#include "GraphicsSettingsEngine.h"
 #include "Main/BF2ClientSeams.h"
 #include "../Core/ClassManager.h"
 #include "../IO/File/FileManager.h"
@@ -41,6 +45,7 @@ bool LocalProfileManager::applySettings(bool audioOnly)
     audio->apply(false);
     static_cast<IVideoSettings*>(g_videoSettings)->apply();           // +1C 4A783E
     static_cast<IHapticSettings*>(g_hapticSettings)->apply();
+    graphics::profileLoaded(m_currentProfile->name);    // [CHOSEN, not recovered] docs/graphics-settings.md
     return true;
 }
 

@@ -1,0 +1,543 @@
+// [CHOSEN, not recovered] See ModernMenuBridge.h and docs/graphics-settings.md.
+
+#include "../../Core/BuildConfig.h"
+#if !DEDICATED && defined(_WIN32) && !(defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR)
+
+#include "ModernMenuBridge.h"
+#include "ModernMenuUi.h"
+
+#include "../BF2HudManager.h"
+#include "../IMenuLogic.h"
+#include "../ISwiffHost.h"
+#include "../../Core/EventManager.h"
+#include "../../Core/Ids.h"
+#include "../../Core/SettingsRepostitory.h"
+#include "../../Game/GraphicsSettingsEngine.h"
+#include "../../Game/IEventListener.h"
+#include "../../Game/Main/BF2ClientSeams.h"
+#include "../../Game/Main/BF2Engine.h"
+#include "../../Game/Main/Game.h"
+#include "../../IO/Console/Console.h"
+#include "../../IO/Input/Input.h"
+#include "../../RendMisc/OverlayFrame.h"
+
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace dice {
+namespace hfe {
+
+namespace io { extern IBase* inputDeviceManager; }   // Core/Globals.cpp
+
+namespace modern {
+
+modernmenu::UiFactory uiFactory = 0;        // ModernMenuFactory.cpp, in an image that has the pages
+
+namespace {
+
+const char kDefaultKey[] = "Pause";         // the game and AIX use every F key, and letters are for the chat
+
+void log(const std::string& line)
+{
+    std::fprintf(stderr, "ModernMenu: %s\n", line.c_str());
+    std::fflush(stderr);
+}
+
+// ---- keys ----
+
+struct NamedKey { const char* name; WPARAM key; };
+const NamedKey kNamedKeys[] =
+{
+    { "Pause", VK_PAUSE }, { "ScrollLock", VK_SCROLL }, { "Insert", VK_INSERT }, { "Delete", VK_DELETE },
+    { "Home", VK_HOME }, { "End", VK_END }, { "PageUp", VK_PRIOR }, { "PageDown", VK_NEXT }, { "Tab", VK_TAB },
+    { "NumpadMultiply", VK_MULTIPLY }, { "NumpadAdd", VK_ADD }, { "NumpadSubtract", VK_SUBTRACT },
+    { "NumpadDecimal", VK_DECIMAL }, { "NumpadDivide", VK_DIVIDE }
+};
+
+// The name in the player's file. Empty for a key that cannot open the page.
+std::string keyName(WPARAM key)
+{
+    if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9'))
+        return std::string(1, static_cast<char>(key));
+    if (key >= VK_F1 && key <= VK_F24)
+        return "F" + std::to_string(key - VK_F1 + 1);
+    if (key >= VK_NUMPAD0 && key <= VK_NUMPAD9)
+        return "Numpad" + std::to_string(key - VK_NUMPAD0);
+    for (std::size_t i = 0; i < sizeof(kNamedKeys) / sizeof(kNamedKeys[0]); ++i)
+        if (kNamedKeys[i].key == key)
+            return kNamedKeys[i].name;
+    return std::string();
+}
+
+WPARAM keyNamed(const std::string& name)
+{
+    for (WPARAM key = 1; key < 255; ++key)
+        if (graphics::sameValue(keyName(key), name))
+            return key;
+    return VK_PAUSE;
+}
+
+// As the keyboard of this machine calls it, in UTF-8.
+std::string keyLabel(WPARAM key)
+{
+    LONG code = static_cast<LONG>(MapVirtualKeyW(static_cast<UINT>(key), MAPVK_VK_TO_VSC)) << 16;
+    switch (key)
+    {
+    case VK_PAUSE: code = 0x45 << 16; break;        // what Windows answers for it is NumLock's
+    case VK_INSERT: case VK_DELETE: case VK_HOME: case VK_END: case VK_PRIOR: case VK_NEXT: case VK_DIVIDE:
+        code |= 1 << 24; break;
+    default: break;
+    }
+    wchar_t wide[64] = L"";
+    char text[192] = "";
+    if (GetKeyNameTextW(code, wide, 64) <= 0
+        || WideCharToMultiByte(CP_UTF8, 0, wide, -1, text, sizeof(text), 0, 0) <= 0)
+        return keyName(key);
+    return text;
+}
+
+// ---- state ----
+
+class Overlay final : public IEventListener, public modernmenu::Backend
+{
+public:
+    bool  started = false;
+    bool  shown = false;                    // the page; the button of the main menu comes and goes with that menu
+
+    void handleEvent(EventCategory, unsigned int id, EventNode*, void* data) override
+    {
+        if (id != kOverlayFrameEvent || !data)
+            return;
+        const OverlayFrame& frame = *static_cast<const OverlayFrame*>(data);
+        if (frame.open)
+            draw(frame);
+    }
+
+    // The main menu, with or without a level behind it, but not its loading screen.
+    bool inMainMenu() const
+    {
+        return menuLogic && menuLogic->getClassId() == CID_MainMenuLogic && (!game || m_worldSeen)
+            && !graphics::levelLoading();
+    }
+
+    void draw(const OverlayFrame& frame)
+    {
+        m_inWorld = frame.world;
+        if (frame.world)
+            m_worldSeen = true;
+        else if (!game || graphics::levelLoading())
+            m_worldSeen = false;
+        const bool corner = !shown && !frame.world && inMainMenu();
+        if (shown && !frame.world && !inMainMenu())
+            close();                                // a level is being loaded, or the round is over
+        m_cornerShown = false;
+        if (!shown && !corner)
+            return;
+        if (!ui(frame.device))
+            return;
+        if (shown)
+        {
+            releaseMouse();
+            pointer(true);
+        }
+        m_width = frame.width;
+        m_height = frame.height;
+        if (!m_ui->draw(shown ? modernmenu::Page::Settings : modernmenu::Page::Corner, frame.device, frame.width, frame.height))
+        {
+            close();                                // the keyboard must not stay with a page nobody sees
+            return;
+        }
+        m_cornerShown = corner;
+    }
+
+    void stop()
+    {
+        close();
+        delete m_ui;
+        m_ui = 0;
+    }
+
+    // ---- input ----
+
+    bool message(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+    {
+        m_window = window;
+        switch (message)
+        {
+        case WM_KEYDOWN:
+        case WM_SYSKEYDOWN:
+            return keyDown(wParam, (lParam & (1 << 30)) != 0);
+        case WM_CHAR:
+        case WM_SYSCHAR:
+            return shown || held();
+        case WM_MOUSEMOVE:
+            if (shown || m_cornerShown)
+                movePointer(window, static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam)));
+            return shown;
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONDBLCLK:
+        case WM_LBUTTONUP:
+            if (!shown && !(m_cornerShown && m_ui && m_ui->pointerOnPage()))
+                return false;
+            if (m_ui)
+                m_ui->mouseButton(message != WM_LBUTTONUP);
+            return true;
+        case WM_MOUSEWHEEL:
+            if (shown && m_ui)
+                m_ui->mouseWheel(static_cast<float>(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA);
+            return shown;
+        case WM_ACTIVATEAPP:
+            if (!wParam)
+                m_waitsForKey = false;
+            return false;
+        default:
+            return false;
+        }
+    }
+
+    bool held()
+    {
+        if (!m_heldKey)
+            return false;
+        if (GetAsyncKeyState(static_cast<int>(m_heldKey)) & 0x8000)
+        {
+            m_heldUntil = GetTickCount64() + 100;   // the game reads the keyboard at its own rate
+            return true;
+        }
+        if (GetTickCount64() < m_heldUntil)
+            return true;
+        m_heldKey = 0;
+        return false;
+    }
+
+    // ---- what the page asks ----
+
+    void log(const std::string& line) override { modern::log(line); }
+
+    std::string language() override
+    {
+        std::string wanted = graphics::value(graphics::settingNamed("page.language"));
+        if (wanted == "game")
+            wanted = hfe::settings->stringGet("GSLanguage", "English");
+        for (std::size_t i = 0; i < wanted.size(); ++i)
+            wanted[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(wanted[i])));
+        return wanted.find_first_not_of("abcdefghijklmnopqrstuvwxyz") == std::string::npos ? wanted : "english";
+    }
+
+    std::vector<modernmenu::SettingRow> settings() override
+    {
+        std::vector<modernmenu::SettingRow> rows;
+        for (int i = 0; i < graphics::settingCount(); ++i)
+        {
+            const graphics::Setting& one = graphics::setting(i);
+            if (!graphics::available(i))
+                continue;
+            modernmenu::SettingRow row;
+            row.name = one.name;
+            row.group = one.group;
+            row.value = graphics::value(i);
+            const std::vector<std::string> places = graphics::offered(i);
+            row.places = static_cast<int>(places.size());
+            row.place = nearest(places, row.value);
+            row.when = one.when == graphics::AtOnce ? modernmenu::AtOnce
+                     : one.when == graphics::NextLevel ? modernmenu::NextLevel : modernmenu::AtMenu;
+            row.cpu = one.cpu;
+            row.gpu = one.gpu;
+            row.memory = one.memory;
+            row.waits = graphics::waits(i);
+            row.lightened = graphics::lightenedNow(i);
+            rows.push_back(row);
+        }
+        return rows;
+    }
+
+    void step(const std::string& name, int direction) override
+    {
+        const int index = graphics::settingNamed(name);
+        if (index < 0)
+            return;
+        const std::vector<std::string> places = graphics::offered(index);
+        if (places.empty())
+            return;
+        const int last = static_cast<int>(places.size()) - 1;
+        const int here = nearest(places, graphics::value(index));
+        int next = here + (direction ? direction : 1);
+        if (direction == 0 && next > last)          // a click on the value itself goes round
+            next = 0;
+        if (next >= 0 && next <= last && next != here)
+            graphics::choose(index, places[next]);
+    }
+
+    std::vector<std::string> presets() override
+    {
+        std::vector<std::string> names;
+        for (int i = graphics::Automatic; i <= graphics::Ultra; ++i)
+            names.push_back(graphics::presetName(static_cast<graphics::Preset>(i)));
+        return names;
+    }
+    std::string preset() override { return graphics::presetName(graphics::preset()); }
+    std::string automaticPreset() override { return graphics::presetName(graphics::automaticPreset()); }
+    void choosePreset(const std::string& name) override { graphics::choosePreset(graphics::presetNamed(name)); }
+    void forgetAll() override { graphics::forgetAll(); }
+
+    modernmenu::Status status() override
+    {
+        const graphics::Status now = graphics::status();
+        modernmenu::Status result;
+        result.framesPerSecond = m_inWorld ? now.framesPerSecond : 0.0f;    // the menu's rate says nothing
+        result.videoMegabytesUsed = now.videoMegabytesUsed;
+        result.videoMegabytes = now.videoMegabytes;
+        return result;
+    }
+    bool confirming(float& secondsLeft) override { return graphics::confirming(secondsLeft); }
+    void confirm(bool keep) override { graphics::confirm(keep); }
+
+    std::string keyLabel() override { return modern::keyLabel(openingKey()); }
+    bool waitsForKey() override { return m_waitsForKey; }
+    void changeKey() override { m_waitsForKey = true; }
+
+    void open() override
+    {
+        if (shown || !started || !graphics::active())
+            return;
+        if (menuLogic && game)
+        {
+            MenuEvent back;                         // from the menu over a running game: the game is to be seen behind
+            back.type = 9;
+            menuLogic->getSwiffHost()->pushEvent(back);
+        }
+        shown = true;
+        m_waitsForKey = false;
+        releaseMouse();
+    }
+
+    void close() override
+    {
+        if (!shown)
+            return;
+        float left;
+        if (graphics::confirming(left))
+            return;                                 // that question comes first
+        shown = false;
+        m_waitsForKey = false;
+        pointer(false);
+        if (m_mouseReleased && !menuLogic)
+            static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFMouse)->activate();
+        m_mouseReleased = false;
+        graphics::writeNow();
+    }
+
+private:
+    // The game reads the mouse through DirectInput. Let go of it, as MainMenuLogic does, and Windows moves the pointer.
+    void releaseMouse()
+    {
+        if (menuLogic || m_mouseReleased)
+            return;
+        static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFMouse)->deActivate();
+        m_mouseReleased = true;
+        RECT area;
+        if (!m_window || !GetClientRect(m_window, &area))
+            return;
+        POINT middle = { area.right / 4, area.bottom / 3 };
+        ClientToScreen(m_window, &middle);
+        SetCursorPos(middle.x, middle.y);
+    }
+
+    static int nearest(const std::vector<std::string>& places, const std::string& value)
+    {
+        int best = 0;
+        double distance = 1.0e30;
+        for (std::size_t i = 0; i < places.size(); ++i)
+        {
+            if (graphics::sameValue(places[i], value))
+                return static_cast<int>(i);
+            const double away = std::fabs(std::atof(places[i].c_str()) - std::atof(value.c_str()));
+            if (away < distance)
+            {
+                distance = away;
+                best = static_cast<int>(i);
+            }
+        }
+        return best;
+    }
+
+    WPARAM openingKey() const
+    {
+        const std::string chosen = graphics::value(graphics::settingNamed("page.key"));
+        return keyNamed(chosen.empty() ? kDefaultKey : chosen);
+    }
+
+    // Where a letter would go if the page did not take it.
+    static bool writing()
+    {
+        return (io::mainConsole && io::mainConsole->getConsoleActive())
+            || (hudManager && !menuLogic && (hudManager->isChatActive() || hudManager->isSquadRenameActive()
+                                             || hudManager->isSquadCreateActive()));
+    }
+
+    bool keyDown(WPARAM key, bool repeated)
+    {
+        if (!started || !graphics::active())
+            return false;
+        if (shown && m_waitsForKey)
+        {
+            if (repeated)
+                return true;
+            const std::string name = keyName(key);
+            if (key == VK_ESCAPE || !name.empty())
+                m_waitsForKey = false;
+            if (!name.empty())
+                graphics::choose(graphics::settingNamed("page.key"), name);
+            return true;
+        }
+        if (key == openingKey() && !repeated)
+        {
+            if (!shown && (writing() || !(m_inWorld ? !menuLogic : inMainMenu())))
+                return false;
+            // In the main menu a letter may be meant for a name that is being written there.
+            if (!shown && menuLogic && ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')))
+                return false;
+            hold(key);
+            shown ? close() : open();
+            return true;
+        }
+        if (!shown)
+            return held();
+        float left;
+        switch (key)
+        {
+        case VK_ESCAPE:
+            if (repeated)
+                break;
+            hold(key);
+            if (graphics::confirming(left))
+                graphics::confirm(false);
+            else
+                close();
+            break;
+        case VK_UP:     m_ui ? m_ui->key(modernmenu::Key::Up) : void(); break;
+        case VK_DOWN:   m_ui ? m_ui->key(modernmenu::Key::Down) : void(); break;
+        case VK_LEFT:   m_ui ? m_ui->key(modernmenu::Key::Left) : void(); break;
+        case VK_RIGHT:  m_ui ? m_ui->key(modernmenu::Key::Right) : void(); break;
+        case VK_PRIOR:  m_ui ? m_ui->key(modernmenu::Key::PageUp) : void(); break;
+        case VK_NEXT:   m_ui ? m_ui->key(modernmenu::Key::PageDown) : void(); break;
+        case VK_RETURN: m_ui ? m_ui->key(modernmenu::Key::Accept) : void(); break;
+        default: break;
+        }
+        return true;
+    }
+
+    void hold(WPARAM key)
+    {
+        m_heldKey = key;
+        m_heldUntil = GetTickCount64() + 100;
+    }
+
+    void movePointer(HWND window, int x, int y)
+    {
+        RECT area;
+        if (m_ui && GetClientRect(window, &area) && area.right > 0 && area.bottom > 0)
+            m_ui->mouseMove(static_cast<int>(static_cast<long long>(x) * m_width / area.right),
+                            static_cast<int>(static_cast<long long>(y) * m_height / area.bottom));
+    }
+
+    // Windows' own arrow. Its counter is brought up as far as needed and given back as it was.
+    void pointer(bool wanted)
+    {
+        if (!wanted)
+        {
+            for (; m_raised > 0; --m_raised)
+                ShowCursor(FALSE);
+            return;
+        }
+        CURSORINFO now;
+        now.cbSize = sizeof(now);
+        if (GetCursorInfo(&now) && !(now.flags & CURSOR_SHOWING) && m_raised < 32)
+        {
+            ++m_raised;
+            while (ShowCursor(TRUE) < 0 && m_raised < 32)
+                ++m_raised;
+        }
+        SetCursor(LoadCursor(0, IDC_ARROW));
+    }
+
+    modernmenu::Ui* ui(void* device)
+    {
+        if (m_ui || m_failed)
+            return m_ui;
+        const LARGE_INTEGER zero = {};
+        LARGE_INTEGER begun = zero, ended = zero, second = zero;
+        QueryPerformanceFrequency(&second);
+        QueryPerformanceCounter(&begun);
+        char program[MAX_PATH] = "";
+        GetModuleFileNameA(0, program, MAX_PATH);
+        std::string beside(program);
+        beside.erase(beside.find_last_of("\\/") == std::string::npos ? 0 : beside.find_last_of("\\/"));
+        std::vector<std::string> folders;
+        folders.push_back(hfe::settings->stringGet("GSModDirectory", "mods/bf2") + "/ModernMenu");
+        folders.push_back(beside + "/ModernMenu");
+        m_ui = uiFactory ? uiFactory(*this, device, folders) : 0;
+        m_failed = !m_ui;
+        QueryPerformanceCounter(&ended);
+        modern::log(m_ui ? "ready after " + std::to_string((ended.QuadPart - begun.QuadPart) * 1000 / second.QuadPart) + " ms"
+                         : std::string("no page of graphics settings; the settings themselves work as before"));
+        if (m_failed)
+            close();
+        return m_ui;
+    }
+
+    modernmenu::Ui* m_ui = 0;
+    bool            m_failed = false;
+    bool            m_inWorld = false, m_worldSeen = false;
+    bool            m_cornerShown = false;
+    bool            m_waitsForKey = false;
+    bool            m_mouseReleased = false;
+    int             m_raised = 0;
+    int             m_width = 1, m_height = 1;
+    HWND            m_window = 0;
+    WPARAM          m_heldKey = 0;
+    ULONGLONG       m_heldUntil = 0;
+};
+
+Overlay& overlay()
+{
+    static Overlay value;
+    return value;
+}
+
+} // anonymous namespace
+
+void start()
+{
+    if (overlay().started || !graphics::active())
+        return;
+    overlay().started = eventManager->registerEventHandler(static_cast<EventCategory>(11), &overlay(), 0);
+}
+
+void stop()
+{
+    if (!overlay().started)
+        return;
+    overlay().stop();
+    eventManager->unregisterEventHandler(static_cast<EventCategory>(11), &overlay());
+    overlay().started = false;
+}
+
+bool windowMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    return overlay().started && overlay().message(window, message, wParam, lParam);
+}
+
+bool holdsInput()
+{
+    return overlay().started && (overlay().shown || overlay().held());
+}
+
+} // namespace modern
+} // namespace hfe
+} // namespace dice
+
+#endif

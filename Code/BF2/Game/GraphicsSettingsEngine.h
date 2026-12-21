@@ -1,0 +1,70 @@
+// [CHOSEN, not recovered] docs/graphics-settings.md. Puts the list of Game/GraphicsSettings.h to work: reads and
+// writes the values in the running game, follows the profile and the levels, and answers the page. Client only.
+#ifndef GAME_GRAPHICSSETTINGSENGINE_H
+#define GAME_GRAPHICSSETTINGSENGINE_H
+
+#if !DEDICATED
+
+#include "GraphicsSettings.h"
+
+#include <list>
+
+namespace dice {
+namespace hfe {
+
+class ConsoleObject;
+
+namespace graphics {
+
+// ---- what the engine reports ----
+
+void started();                             // the renderer runs and the Default profile's video settings are read
+void profileLoaded(const std::string& directory);   // below the profiles' folder, "0001"
+void writeNow();                            // what is still to be written; else a second after the last change
+void stopping();
+
+// Around the mod's GameLogicInit.con, at the start of every level: what it leaves changed is the mod's value.
+void modScriptsBegin();
+void modScriptsEnd();
+void levelLoaded();
+bool levelLoading();                        // between the two
+
+// Once per frame, `seconds` after the last one. `playing` while a level is drawn, `atMenu` in the main menu with
+// no game behind it.
+void frame(float seconds, bool playing, bool atMenu);
+
+// ---- what the page asks ----
+
+bool active();                              // false before started() and with OPENBF2_GRAPHICS_SETTINGS=0
+
+std::string value(int setting);             // as it will be: what waits for the next level included
+bool        waits(int setting);             // chosen, not in force yet
+bool        available(int setting);
+bool        lightenedNow(int setting);      // by the level or the wanted frame rate
+std::vector<std::string> offered(int setting);
+
+void   choose(int setting, const std::string& value);
+void   choosePreset(Preset preset);
+void   forgetAll();                         // back to Automatic and the mod's values
+Preset preset();                            // Custom as soon as a value differs from the chosen one
+Preset automaticPreset();                   // what Automatic stands for on this machine
+
+// A new resolution goes back by itself unless it is confirmed.
+bool  confirming(float& secondsLeft);
+void  confirm(bool keep);
+
+struct Status
+{
+    float        framesPerSecond;
+    unsigned int videoMegabytesUsed, videoMegabytes;    // 0 unknown
+};
+Status status();
+
+std::list<ConsoleObject*>& consoleObjects();     // openbf2.graphics.*, for Core/ModuleRegistry.cpp
+
+} // namespace graphics
+} // namespace hfe
+} // namespace dice
+
+#endif // !DEDICATED
+#endif // GAME_GRAPHICSSETTINGSENGINE_H

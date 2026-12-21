@@ -1833,6 +1833,8 @@ add_custom_target(bf2_client_plugins
 # point where it hurts, which is a live debugging session.
 add_dependencies(bf2_client_plugins bf2_textureatlas_native bf2_renddx9_native bf2_swiffplayer_native bf2_bf2audio_native)
 add_dependencies(bf2_client bf2_client_plugins)
+# [CHOSEN, not recovered] docs/graphics-settings.md: the page of graphics settings, drawn with RmlUi.
+include("${BF2_ROOT}/Menu/Modern/ModernMenu.cmake")
 # The subsystem version that keeps the classic (pre-6.0) window frame; see the link options below.
 # x64: 5.02, the lowest version link.exe accepts for an x64 image, on the same side of 6.0.
 if(BF2_BUILD_X64)

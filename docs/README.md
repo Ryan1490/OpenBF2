@@ -16,6 +16,7 @@ contribution workflow and validation requirements.
 | Fixes of incorrect retail behavior, and the rule for adding one | [Retail fixes](retail-fixes.md) |
 | Native client arithmetic, Windows library differences and numeric checks | [Native client numerics](native-client-numerics.md) |
 | Deliberate differences from the original, with their reasons | [Reconstruction choices](reconstruction-choices.md) |
+| Graphics settings: the list, the presets, the player's file and the page | [Graphics settings](graphics-settings.md) |
 | Editor console commands and script undo | [Editor console guide](editor-console.md) |
 | macOS port status, port rules and the client/Metal frontier | [macOS port](macos-port.md) |
 | CD keys without the registry: `Registry.con` and the Windows `Registry.dat` contract | [Client registry file](registry-file.md) |

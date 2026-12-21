@@ -1,0 +1,127 @@
+# Textes de la page de réglages graphiques, en UTF-8. Une ligne par texte : « nom | texte ».
+# Pour un réglage : « nom | libellé | explication ». Une valeur : « nom=valeur | texte ». Une unité : « nom.unit | # m »,
+# où # est la valeur et %% la même en pour cent. Un texte absent est pris dans english.txt.
+
+ui.title | RÉGLAGES GRAPHIQUES
+ui.hint | Flèches ou souris. Chaque changement se voit tout de suite, sauf mention contraire.
+ui.back | TOUT PAR DÉFAUT
+ui.close | FERMER (#)
+ui.corner | GRAPHISMES
+ui.rate | # i/s
+ui.memoryUsed | Carte graphique : # Mo
+ui.cpu | Processeur
+ui.gpu | Carte graphique
+ui.memory | Mémoire graphique
+ui.decimal | ,
+ui.atOnce | Agit tout de suite.
+ui.nextLevel | Agit au prochain chargement de carte.
+ui.atMenu | Agit au retour au menu principal.
+ui.waits | EN ATTENTE
+ui.lightened | Allégé en ce moment, à cause de la taille de la carte ou de la cadence visée.
+ui.pressKey | Appuyez sur une touche…
+ui.question | Gardez-vous cette résolution ?
+ui.keep | GARDER (# s)
+ui.revert | REVENIR À L'ANCIENNE
+
+preset.Automatic | AUTO (#)
+preset.Origin | ORIGINE
+preset.Low | BAS
+preset.Medium | MOYEN
+preset.High | ÉLEVÉ
+preset.Ultra | ULTRA
+preset.Custom | PERSONNALISÉ
+
+group.shadows | OMBRES DU SOLEIL
+group.image | IMAGE
+group.original | NIVEAUX DU JEU D'ORIGINE
+group.screen | ÉCRAN
+group.pointer | POINTEUR DES MENUS EN JEU
+group.page | CETTE PAGE
+
+shadows.level | Ombres | De 2005 : seuls les soldats et les véhicules ont une ombre calculée, jusqu'à 40 m ; celles du décor sont peintes d'avance. Complètes : tout ce qui est debout projette une vraie ombre.
+shadows.level=0 | De 2005
+shadows.level=1 | Complètes
+shadows.size | Finesse | Netteté du bord des ombres. La mémoire prise sur la carte graphique est multipliée par quatre à chaque cran : 12, 48, 192 puis 768 Mo.
+shadows.size=1024 | Basse
+shadows.size=2048 | Moyenne
+shadows.size=4096 | Haute
+shadows.size=8192 | Très haute
+shadows.farRange | Portée | Distance jusqu'où les ombres sont calculées. Plus loin, ce sont celles peintes d'avance.
+shadows.farRange.unit | # m
+shadows.farInterval | Mise à jour au loin | Les ombres lointaines sont redessinées une image sur plusieurs. À chaque image, un véhicule lointain a une ombre qui le suit sans retard.
+shadows.farInterval=1 | Chaque image
+shadows.farInterval.unit | Une image sur #
+shadows.nearRange | Portée des plus fines | Distance jusqu'où les ombres gardent leur meilleure netteté. Plus elle est longue, moins elles sont nettes de près.
+shadows.nearRange.unit | # m
+shadows.soldierRange | Portée pour les soldats | Distance jusqu'où un soldat a une ombre. Sur le serveur d'un autre, elle reste à 40 m, comme dans le jeu d'origine.
+shadows.soldierRange.unit | # m
+
+image.detailDistance | Modèles détaillés | Distance à laquelle les bâtiments, véhicules et soldats passent à un modèle plus simple. 100 % : celle prévue par la carte.
+image.detailDistance.unit | %%
+image.detailFade | Fondu entre modèles | Le passage d'un modèle à l'autre se fait en douceur au lieu d'un coup. Demande l'anticrénelage.
+image.detailFade=0 | Non
+image.detailFade.unit | # s
+image.softCutouts | Grillages et feuilles lissés | Adoucit le bord des grillages, barbelés et feuillages. Demande l'anticrénelage.
+image.softCutouts=0 | Non
+image.softCutouts=1 | Oui
+image.textureMips | Textures calmes au loin | Fabrique les versions réduites qui manquent à certaines textures : le sol et les murs ne scintillent plus au loin.
+image.textureMips=0 | Non
+image.textureMips=1 | Oui
+video.viewDistance | Distance de vue | Part de la distance prévue par la carte. À réduire en dernier : au-delà, plus rien ne se voit, ennemis compris.
+video.viewDistance.unit | %%
+
+video.textures | Textures | Taille des textures en mémoire.
+video.textures=1 | Bas
+video.textures=2 | Moyen
+video.textures=3 | Élevé
+video.filtering | Filtrage des textures | Netteté des surfaces vues en biais, routes et sols surtout.
+video.filtering=1 | Bas
+video.filtering=2 | Moyen
+video.filtering=3 | Élevé
+video.geometry | Objets et végétation | Distance des modèles simplifiés et des arbres.
+video.geometry=1 | Bas
+video.geometry=2 | Moyen
+video.geometry=3 | Élevé
+video.terrain | Sol, herbe, eau et routes | Finesse du relief et portée de l'herbe.
+video.terrain=1 | Bas
+video.terrain=2 | Moyen
+video.terrain=3 | Élevé
+video.lighting | Éclairage | Relief des surfaces et reflets. Au niveau bas, il n'y a plus aucune ombre calculée.
+video.lighting=1 | Bas
+video.lighting=2 | Moyen
+video.lighting=3 | Élevé
+video.lights | Lumières mobiles | Nombre et portée des lumières des tirs, explosions et phares.
+video.lights=0 | Aucune
+video.lights=1 | 50 m
+video.lights=2 | 100 m
+video.lights=3 | 200 m
+video.shadows | Ombres calculées | Non : aucune ombre calculée, ni celles de 2005, ni les complètes.
+video.shadows=0 | Non
+video.shadows=3 | Oui
+video.effects | Effets | Nombre de particules : fumée, poussière, éclats. Au niveau bas, pas d'impacts sur les murs.
+video.effects=1 | Bas
+video.effects=2 | Moyen
+video.effects=3 | Élevé
+
+video.resolution | Résolution | Sans confirmation au bout de 15 secondes, l'ancienne revient.
+video.antialiasing | Anticrénelage | Adoucit les bords en escalier. Le fondu entre modèles et les grillages lissés en ont besoin.
+video.antialiasing=Off | Non
+video.antialiasing=2Samples | 2×
+video.antialiasing=4Samples | 4×
+video.antialiasing=8Samples | 8×
+video.antialiasing=16Samples | 16×
+screen.wantedRate | Cadence visée | Sous cette cadence, le jeu réduit de lui-même la portée des ombres, leur mise à jour au loin et la distance des modèles détaillés, puis les remonte. Jamais la distance de vue ni l'herbe.
+screen.wantedRate=0 | Aucune
+screen.wantedRate.unit | # i/s
+
+pointer.perFrame | Pointeur fluide | Le pointeur du menu d'apparition et de la carte bouge à chaque image, au lieu de 30 fois par seconde.
+pointer.perFrame=0 | Non
+pointer.perFrame=1 | Oui
+pointer.speed | Vitesse du pointeur | Dans le menu d'apparition, la carte et les menus radio.
+pointer.speed.unit | %%
+
+page.key | Touche qui ouvre cette page | Choisissez-en une que le jeu n'utilise pas. Échap annule.
+page.language | Langue de cette page | Celle du jeu, ou l'une des deux.
+page.language=game | Celle du jeu
+page.language=english | English
+page.language=french | Français

@@ -94,6 +94,9 @@ void  rendererDrawPrimitiveUP(unsigned int primCount, const void* data,
 bool  rendererBeginScene(const unsigned int* clearRgb, bool doClear);    // RendDX9Draw.cpp
 bool  rendererEndScene();
 bool  rendererPresent(unsigned int mode);
+void  rendererOfferOverlay(bool world);    // [CHOSEN, not recovered] RendMisc/OverlayFrame.h
+void  rendererOfferOverlay(bool world);    // [CHOSEN, not recovered] RendMisc/OverlayFrame.h
+void  rendererOfferOverlay(bool world);    // [CHOSEN, not recovered] RendMisc/OverlayFrame.h
 } // namespace dx9rend
 
 namespace geom {
@@ -2356,7 +2359,10 @@ int RD9_THUNK sr_endFrame(void* self RD9_THUNK_EDX)
     using namespace ::dice::hfe::dx9rend;
     SwiffRender* s = static_cast<SwiffRender*>(self);
     if (!s->deviceLost)
+    {
+        rendererOfferOverlay(false);            // [CHOSEN, not recovered]
         rendererEndScene();
+    }
     const bool presented = rendererPresent(2);
     return presented ? 1 : 0;
 }

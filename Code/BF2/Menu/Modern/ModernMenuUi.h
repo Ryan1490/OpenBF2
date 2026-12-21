@@ -1,0 +1,88 @@
+// [CHOSEN, not recovered] docs/graphics-settings.md. The border between the engine and the pages drawn with RmlUi.
+//
+// The engine side (ModernMenuBridge.cpp) is C++14 and knows the game. The other side (ModernMenuUi.cpp,
+// ModernMenuRenderer.cpp) is C++17, which RmlUi needs, and knows only this header. Keep engine types out of it.
+//
+// File names and division are those of BF2CE's menu (github.com/BF2CE, branch ce/feature/menu-rmlgui-rewrite), so
+// that its other pages can join this one.
+#ifndef MENU_MODERN_UI_H
+#define MENU_MODERN_UI_H
+
+#include <string>
+#include <vector>
+
+namespace modernmenu {
+
+enum When { AtOnce, NextLevel, AtMenu };
+
+struct SettingRow
+{
+    std::string name;                       // "shadows.size", also the name of its texts
+    std::string group;
+    std::string value;
+    int         place = 0, places = 0;      // where the value stands among those offered; places 0: no list
+    When        when = AtOnce;
+    int         cpu = 0, gpu = 0, memory = 0;   // 0 to 3
+    bool        waits = false;              // chosen, not in force yet
+    bool        lightened = false;          // by the level or the wanted frame rate
+};
+
+struct Status
+{
+    float        framesPerSecond = 0.0f;
+    unsigned int videoMegabytesUsed = 0, videoMegabytes = 0;    // 0 unknown
+};
+
+// What the pages ask of the game.
+class Backend
+{
+public:
+    virtual ~Backend() {}
+    virtual void log(const std::string& line) = 0;
+    virtual std::string language() = 0;                         // the name of a file in pages/texts
+
+    virtual std::vector<SettingRow> settings() = 0;             // those that exist, in order
+    virtual void step(const std::string& name, int direction) = 0;
+    virtual std::vector<std::string> presets() = 0;
+    virtual std::string preset() = 0;                           // one of them, or "Custom"
+    virtual std::string automaticPreset() = 0;
+    virtual void choosePreset(const std::string& name) = 0;
+    virtual void forgetAll() = 0;
+    virtual Status status() = 0;
+
+    virtual bool confirming(float& secondsLeft) = 0;            // a new resolution
+    virtual void confirm(bool keep) = 0;
+
+    virtual std::string keyLabel() = 0;                         // of the key that opens the page
+    virtual bool waitsForKey() = 0;
+    virtual void changeKey() = 0;
+
+    virtual void open() = 0;
+    virtual void close() = 0;
+};
+
+enum class Page { Settings, Corner };       // the page itself, or the button in the main menu that opens it
+
+enum class Key { Up, Down, Left, Right, PageUp, PageDown, Accept };
+
+class Ui
+{
+public:
+    virtual ~Ui() {}
+    // Draws into the current render target of an IDirect3DDevice9, `width` by `height`. False when it cannot.
+    virtual bool draw(Page page, void* device, int width, int height) = 0;
+    virtual void mouseMove(int x, int y) = 0;                   // pixels of the render target
+    virtual void mouseButton(bool down) = 0;
+    virtual void mouseWheel(float notches) = 0;                 // away from the player is positive
+    virtual void key(Key key) = 0;
+    virtual bool pointerOnPage() = 0;                           // over something that is drawn
+};
+
+// `folders` are searched in order for the pages, their style sheets, texts and fonts. Null when the pages or a font
+// are missing or RmlUi does not start; the reason goes to the log.
+Ui* createUi(Backend& backend, void* device, const std::vector<std::string>& folders);
+typedef Ui* (*UiFactory)(Backend& backend, void* device, const std::vector<std::string>& folders);
+
+} // namespace modernmenu
+
+#endif // MENU_MODERN_UI_H

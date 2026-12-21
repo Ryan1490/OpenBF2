@@ -1,0 +1,323 @@
+// [CHOSEN, not recovered] See ModernMenuRenderer.h.
+#if defined(BF2_MODERN_MENU_UI)              // Menu/Modern/ModernMenu.cmake
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
+#include "ModernMenuRenderer.h"
+
+#include <RmlUi/Core/Core.h>
+#include <RmlUi/Core/FileInterface.h>
+#include <RmlUi/Core/Log.h>
+
+#include <cstring>
+
+namespace modernmenu {
+namespace {
+
+const DWORD kVertexFormat = D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1;
+
+D3DMATRIX identity()
+{
+    D3DMATRIX m = {};
+    m._11 = m._22 = m._33 = m._44 = 1.0f;
+    return m;
+}
+
+// D3DXCreateTextureFromFileInMemoryEx, bound at run time so that no D3DX import is added. It reads
+// png, jpg, tga, bmp and dds.
+typedef HRESULT (WINAPI *CreateTextureFromMemory)(
+    IDirect3DDevice9*, LPCVOID, UINT, UINT, UINT, UINT, DWORD, D3DFORMAT, D3DPOOL, DWORD, DWORD,
+    D3DCOLOR, void*, PALETTEENTRY*, IDirect3DTexture9**);
+
+CreateTextureFromMemory imageLoader()
+{
+    static CreateTextureFromMemory loader = []() -> CreateTextureFromMemory {
+        const char* const libraries[] = { "d3dx9_43.dll", "d3dx9_25.dll" };
+        for (const char* name : libraries)
+        {
+            HMODULE module = LoadLibraryA(name);
+            if (!module)
+                continue;
+            FARPROC proc = GetProcAddress(module, "D3DXCreateTextureFromFileInMemoryEx");
+            if (proc)
+                return reinterpret_cast<CreateTextureFromMemory>(proc);
+        }
+        return nullptr;
+    }();
+    return loader;
+}
+
+} // namespace
+
+RendererD3D9::RendererD3D9(IDirect3DDevice9* device)
+    : m_device(device), m_saved(nullptr), m_transform(identity())
+{
+}
+
+RendererD3D9::~RendererD3D9()
+{
+    if (m_saved)
+        m_saved->Release();
+}
+
+bool RendererD3D9::beginFrame(int x, int y, int width, int height, int screenWidth, int screenHeight,
+                              bool clearOutside)
+{
+    if (!m_device || width <= 0 || height <= 0)
+        return false;
+    if (FAILED(m_device->CreateStateBlock(D3DSBT_ALL, &m_saved)))
+    {
+        m_saved = nullptr;
+        return false;
+    }
+
+    if (clearOutside && (width < screenWidth || height < screenHeight))
+    {
+        D3DVIEWPORT9 whole = { 0, 0, static_cast<DWORD>(screenWidth), static_cast<DWORD>(screenHeight), 0.0f, 1.0f };
+        m_device->SetViewport(&whole);
+        const LONG right = x + width, bottom = y + height;
+        const D3DRECT bars[4] = { { 0, 0, screenWidth, y }, { 0, bottom, screenWidth, screenHeight },
+                                  { 0, y, x, bottom }, { right, y, screenWidth, bottom } };
+        for (const D3DRECT& bar : bars)
+            if (bar.x2 > bar.x1 && bar.y2 > bar.y1)
+                m_device->Clear(1, &bar, D3DCLEAR_TARGET, 0xFF000000, 1.0f, 0);
+    }
+    m_originX = x;
+    m_originY = y;
+    D3DVIEWPORT9 viewport = { static_cast<DWORD>(x), static_cast<DWORD>(y), static_cast<DWORD>(width),
+                              static_cast<DWORD>(height), 0.0f, 1.0f };
+    m_device->SetViewport(&viewport);
+
+    // Pixel units, origin top left. The 0.5 offset puts texel centres on pixel centres in D3D9.
+    D3DMATRIX projection = identity();
+    projection._11 = 2.0f / width;
+    projection._22 = -2.0f / height;
+    projection._33 = 0.0f;
+    projection._43 = 0.5f;
+    projection._41 = -1.0f - 1.0f / width;
+    projection._42 = 1.0f + 1.0f / height;
+    const D3DMATRIX unit = identity();
+    m_device->SetTransform(D3DTS_PROJECTION, &projection);
+    m_device->SetTransform(D3DTS_VIEW, &unit);
+    m_transform = unit;
+
+    m_device->SetVertexShader(nullptr);
+    m_device->SetPixelShader(nullptr);
+    m_device->SetFVF(kVertexFormat);
+
+    m_device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+    m_device->SetRenderState(D3DRS_SHADEMODE, D3DSHADE_GOURAUD);
+    m_device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+    m_device->SetRenderState(D3DRS_LIGHTING, FALSE);
+    m_device->SetRenderState(D3DRS_ZENABLE, FALSE);
+    m_device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+    m_device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+    m_device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+    m_device->SetRenderState(D3DRS_FOGENABLE, FALSE);
+    m_device->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
+    m_device->SetRenderState(D3DRS_CLIPPING, TRUE);
+    m_device->SetRenderState(D3DRS_CLIPPLANEENABLE, 0);
+    m_device->SetRenderState(D3DRS_MULTISAMPLEMASK, 0xFFFFFFFF);
+    m_device->SetRenderState(D3DRS_TEXTUREFACTOR, 0xFFFFFFFF);
+    m_device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+    m_device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x0F);
+    // RmlUi gives premultiplied alpha.
+    m_device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+    m_device->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
+    m_device->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+    m_device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+    m_device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+
+    m_device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+    m_device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+    m_device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+    m_device->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+    m_device->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+    m_device->SetSamplerState(0, D3DSAMP_SRGBTEXTURE, FALSE);
+    m_device->SetSamplerState(0, D3DSAMP_MAXMIPLEVEL, 0);
+
+    m_device->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
+    m_device->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
+    m_device->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+    m_device->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+    return true;
+}
+
+void RendererD3D9::endFrame()
+{
+    if (!m_saved)
+        return;
+    m_saved->Apply();
+    m_saved->Release();
+    m_saved = nullptr;
+}
+
+Rml::CompiledGeometryHandle RendererD3D9::CompileGeometry(Rml::Span<const Rml::Vertex> vertices,
+                                                          Rml::Span<const int> indices)
+{
+    Geometry* geometry = new Geometry;
+    geometry->vertices.reserve(vertices.size());
+    for (const Rml::Vertex& v : vertices)
+    {
+        Vertex out;
+        out.x = v.position.x;
+        out.y = v.position.y;
+        out.z = 0.0f;
+        out.colour = D3DCOLOR_ARGB(v.colour.alpha, v.colour.red, v.colour.green, v.colour.blue);
+        out.u = v.tex_coord.x;
+        out.v = v.tex_coord.y;
+        geometry->vertices.push_back(out);
+    }
+    geometry->indices.assign(indices.begin(), indices.end());
+    return reinterpret_cast<Rml::CompiledGeometryHandle>(geometry);
+}
+
+void RendererD3D9::RenderGeometry(Rml::CompiledGeometryHandle handle, Rml::Vector2f translation,
+                                  Rml::TextureHandle texture)
+{
+    const Geometry* geometry = reinterpret_cast<const Geometry*>(handle);
+    if (!geometry || geometry->vertices.empty() || geometry->indices.empty())
+        return;
+
+    D3DMATRIX translate = identity();
+    translate._41 = translation.x;
+    translate._42 = translation.y;
+    // world = translate * transform (row vectors).
+    D3DMATRIX world = {};
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 4; ++c)
+            for (int k = 0; k < 4; ++k)
+                world.m[r][c] += translate.m[r][k] * m_transform.m[k][c];
+    m_device->SetTransform(D3DTS_WORLD, &world);
+
+    IDirect3DTexture9* d3dTexture = reinterpret_cast<IDirect3DTexture9*>(texture);
+    m_device->SetTexture(0, d3dTexture);
+    const DWORD op = d3dTexture ? D3DTOP_MODULATE : D3DTOP_SELECTARG2;
+    m_device->SetTextureStageState(0, D3DTSS_COLOROP, op);
+    m_device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+    m_device->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+    m_device->SetTextureStageState(0, D3DTSS_ALPHAOP, op);
+    m_device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+    m_device->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+
+    m_device->DrawIndexedPrimitiveUP(
+        D3DPT_TRIANGLELIST, 0, static_cast<UINT>(geometry->vertices.size()),
+        static_cast<UINT>(geometry->indices.size() / 3), geometry->indices.data(), D3DFMT_INDEX32,
+        geometry->vertices.data(), sizeof(Vertex));
+}
+
+void RendererD3D9::ReleaseGeometry(Rml::CompiledGeometryHandle geometry)
+{
+    delete reinterpret_cast<Geometry*>(geometry);
+}
+
+Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rml::String& source)
+{
+    CreateTextureFromMemory load = imageLoader();
+    Rml::FileInterface* files = Rml::GetFileInterface();
+    Rml::String data;
+    const bool found = files && files->LoadFile(source, data);
+    if (!load || !found || data.empty())
+    {
+        Rml::Log::Message(Rml::Log::LT_WARNING, "cannot read image %s", source.c_str());
+        return 0;
+    }
+    IDirect3DTexture9* texture = nullptr;
+    // UINT(-2) = D3DX_DEFAULT_NONPOW2, filter 1 = D3DX_FILTER_NONE, one mip level.
+    if (FAILED(load(m_device, data.data(), static_cast<UINT>(data.size()), UINT(-2), UINT(-2), 1, 0,
+                    D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, 1, 1, 0, nullptr, nullptr, &texture)))
+    {
+        Rml::Log::Message(Rml::Log::LT_WARNING, "cannot decode image %s", source.c_str());
+        return 0;
+    }
+    D3DSURFACE_DESC desc = {};
+    texture->GetLevelDesc(0, &desc);
+    D3DLOCKED_RECT locked = {};
+    if (SUCCEEDED(texture->LockRect(0, &locked, nullptr, 0)))
+    {
+        // Premultiply, as RmlUi expects.
+        for (UINT y = 0; y < desc.Height; ++y)
+        {
+            unsigned char* p = static_cast<unsigned char*>(locked.pBits) + y * locked.Pitch;
+            for (UINT x = 0; x < desc.Width; ++x, p += 4)
+            {
+                const unsigned a = p[3];
+                p[0] = static_cast<unsigned char>(p[0] * a / 255);
+                p[1] = static_cast<unsigned char>(p[1] * a / 255);
+                p[2] = static_cast<unsigned char>(p[2] * a / 255);
+            }
+        }
+        texture->UnlockRect(0);
+    }
+    dimensions.x = static_cast<int>(desc.Width);
+    dimensions.y = static_cast<int>(desc.Height);
+    return reinterpret_cast<Rml::TextureHandle>(texture);
+}
+
+Rml::TextureHandle RendererD3D9::GenerateTexture(Rml::Span<const Rml::byte> source, Rml::Vector2i dimensions)
+{
+    IDirect3DTexture9* texture = nullptr;
+    if (FAILED(m_device->CreateTexture(dimensions.x, dimensions.y, 1, 0, D3DFMT_A8R8G8B8,
+                                       D3DPOOL_MANAGED, &texture, nullptr)))
+    {
+        Rml::Log::Message(Rml::Log::LT_WARNING, "cannot create a %dx%d texture",
+                          dimensions.x, dimensions.y);
+        return 0;
+    }
+    D3DLOCKED_RECT locked = {};
+    if (FAILED(texture->LockRect(0, &locked, nullptr, 0)))
+    {
+        texture->Release();
+        return 0;
+    }
+    for (int y = 0; y < dimensions.y; ++y)
+    {
+        const Rml::byte* in = source.data() + size_t(y) * dimensions.x * 4;
+        unsigned char* out = static_cast<unsigned char*>(locked.pBits) + y * locked.Pitch;
+        for (int x = 0; x < dimensions.x; ++x, in += 4, out += 4)
+        {
+            out[0] = in[2];
+            out[1] = in[1];
+            out[2] = in[0];
+            out[3] = in[3];
+        }
+    }
+    texture->UnlockRect(0);
+    return reinterpret_cast<Rml::TextureHandle>(texture);
+}
+
+void RendererD3D9::ReleaseTexture(Rml::TextureHandle texture)
+{
+    if (texture)
+        reinterpret_cast<IDirect3DTexture9*>(texture)->Release();
+}
+
+void RendererD3D9::EnableScissorRegion(bool enable)
+{
+    m_device->SetRenderState(D3DRS_SCISSORTESTENABLE, enable ? TRUE : FALSE);
+}
+
+void RendererD3D9::SetScissorRegion(Rml::Rectanglei region)
+{
+    const RECT rect = { m_originX + region.Left(), m_originY + region.Top(), m_originX + region.Right(),
+                        m_originY + region.Bottom() };
+    m_device->SetScissorRect(&rect);
+}
+
+void RendererD3D9::SetTransform(const Rml::Matrix4f* transform)
+{
+    if (!transform)
+    {
+        m_transform = identity();
+        return;
+    }
+    // Rml matrices are column-major for column vectors. In memory that is the row-major matrix for
+    // row vectors, which is what D3D9 takes.
+    static_assert(sizeof(D3DMATRIX) == sizeof(Rml::Matrix4f), "4x4 float matrices");
+    std::memcpy(&m_transform, transform->data(), sizeof(m_transform));
+}
+
+} // namespace modernmenu
+
+#endif // BF2_MODERN_MENU_UI
