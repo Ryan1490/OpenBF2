@@ -1832,6 +1832,19 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Core/Mutex.cpp`, `Code/Tests/mutex_runtime.cpp`,
   `Code/Tests/voip_server_shutdown_runtime.cpp`
 
+### An effect that does not compile is tried once
+
+- **Retail:** `EffectManager::getEffect` (`RendDX9.dll` `0x10035900`) keeps only the effects that
+  compiled. `RaShader::begin` (`0x1004B410`) builds a shader that has none before every draw, so an
+  effect the compiler refuses is compiled again, over ten profile pairs, at each draw of each frame.
+  One such file in a mod takes a third of a second per frame, with no message.
+- **OpenBF2:** The effect manager keeps the names it could not compile and answers null for them until
+  it empties its cache or the shader settings change. The compiler's message goes to
+  `RendDX9Rebuilt.log`. A missing file is still looked for each time.
+- **Applies to:** Client and editor.
+- **Retail clients:** Local rendering only; nothing on the wire changes.
+- **Source:** `Code/BF2/RendDX9/Ra/EffectManager.cpp`
+
 ### Win32 crash dumps are written: no doubled separator in the dump name
 
 - **Retail:** The crash handler names the dump `<directory>` + `\bf2_v<build>.dmp` (`BF2.exe`

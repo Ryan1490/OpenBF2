@@ -299,6 +299,7 @@ private:
     // case-sensitive ordering the +0x54 cache uses: sub_10036390 (find) and sub_100372D0
     // (operator[]) both push their two c_str()s straight into MSVCR71's `_stricmp`.
     RaEffectCache    m_effectCache;   // +0x2C
+    std::set<std::string> m_refusedEffects;   // [CHOSEN, not recovered] see compileEffect
     IDirect3DDevice9* m_device;       // +0x38
     // +0x3C is D3DXCreateEffect's pPool. The constructor zeroes it and nothing in the image ever
     // writes it, so every Ra effect is created with a NULL effect pool - which is legal and means
@@ -479,6 +480,7 @@ void EffectManager::rebuildShaderDefines()
     char line[128];
 
     m_shaderDefines = "";
+    m_refusedEffects.clear();                                  // [CHOSEN, not recovered]
 
     m_shaderDefines += isNvidia() ? "#define NVIDIA 1\n" : "#define NVIDIA 0\n";
     m_shaderDefines += isAti()    ? "#define ATI 1\n"    : "#define ATI 0\n";
@@ -763,6 +765,7 @@ void EffectManager::resetEffects()
 
     // sub_100369E0 over the cache's nodes, then the head relinked.
     m_effectCache.clear();
+    m_refusedEffects.clear();                                  // [CHOSEN, not recovered]
 
     // sub_10036A80 over the memory files: each node's mapped string, then its key string.
     m_memoryFiles.clear();
@@ -2100,6 +2103,14 @@ compiled:
             ->addListener(reinterpret_cast<IBase*>(this), name, 4);
 #endif
     }
+    else
+    {
+        // [CHOSEN, not recovered] Retail fix "An effect that does not compile is tried once"
+        // (docs/retail-fixes.md).
+        m_refusedEffects.insert(name);
+        ::renddx9abi::logf("Effect \"%s\" does not compile and is not drawn: %.600s", name.c_str(),
+                           errors ? static_cast<const char*>(errors->GetBufferPointer()) : "no message");
+    }
 
     raRelease(errors);
 
@@ -2128,7 +2139,7 @@ void* EffectManager::getEffect(const std::string& name)
     {
         effect = node->second;
     }
-    else
+    else if (m_refusedEffects.find(key) == m_refusedEffects.end())   // [CHOSEN, not recovered] see compileEffect
     {
         compileEffect(key, 0, &effect);
         if (effect)
