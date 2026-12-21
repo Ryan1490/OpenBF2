@@ -4,6 +4,8 @@ using System.IO;
 using System.Text.RegularExpressions;
 
 sealed class Settings {
+    public bool Sound;
+    public string SoundObject="", SoundFamily="";
     public readonly System.Collections.Generic.List<string> Watch=new System.Collections.Generic.List<string>();
     public bool Armor, AllowArmor=true;
     public bool Catalog, Changes=true, AllowWatch=true;
@@ -36,6 +38,13 @@ sealed class Settings {
                a[0]!="diagnostics.watchHz" && a[0]!="diagnostics.changesOnly" && a[0]!="diagnostics.catalog")
                 throw new FormatException("Option interdite dans un profil : "+a[0]);
             int n;
+            if(a.Length==2 && (a[0]=="diagnostics.soundObject" || a[0]=="diagnostics.soundFamily")) {
+                if(!Regex.IsMatch(a[1],@"\A[A-Za-z0-9_./-]{1,95}\z"))
+                    throw new FormatException("Filtre sonore invalide");
+                if(a[0]=="diagnostics.soundObject") s.SoundObject=a[1];
+                else s.SoundFamily=a[1];
+                continue;
+            }
             if(a.Length==2 && (a[0]=="diagnostics.watchHUD" || a[0]=="diagnostics.watch")) {
                 string key=a[1];
                 if(!Regex.IsMatch(key,@"\A[A-Za-z_][A-Za-z0-9_.]{0,62}\z") ||
@@ -55,6 +64,7 @@ sealed class Settings {
             if(a[0]=="diagnostics.video.kbps" && n>=500 && n<=20000) { s.Kbps=n; continue; }
             if(n!=0 && n!=1) throw new FormatException("Valeur hors limites : "+line);
             switch(a[0]) {
+                case "diagnostics.sound": s.Sound=n==1; break;
                 case "diagnostics.catalog": s.Catalog=n==1; break;
                 case "diagnostics.armor": s.Armor=n==1; break;
                 case "diagnostics.allowArmor": s.AllowArmor=n==1; break;

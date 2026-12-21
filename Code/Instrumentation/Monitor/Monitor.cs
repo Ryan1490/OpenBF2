@@ -21,6 +21,7 @@ struct Row {
 }
 
 sealed class History {
+    public SoundCapture Audio;
     const int Capacity=8192, Limit=200000;
     readonly Queue<Row> rows=new Queue<Row>();
     Row priorHealth, priorHit;
@@ -58,10 +59,12 @@ sealed class History {
         if(row.Kind==3) priorHit=row;
     }
     public void Trim(double since) {
+        if(Audio!=null) Audio.Trim(since);
         while(rows.Count>0 && rows.Peek().T<since) Remember(rows.Dequeue());
     }
 
     public void Drain(MemoryMappedViewAccessor view) {
+        if(Audio!=null) Audio.Drain(origin);
         long end=view.ReadInt64(16);
         Thread.MemoryBarrier();
         busy=view.ReadInt64(24);
@@ -320,6 +323,7 @@ sealed class History {
         using(var fs=new FileStream(dest+".part",FileMode.CreateNew,FileAccess.Write))
         using(var z=new ZipArchive(fs,ZipArchiveMode.Create)) {
             int pictures=video==null?0:video.Export(z,since,end);
+            if(Audio!=null) Audio.Export(z,since,end);
             string videoState=video==null?"disabled":video.State;
             Write(z,"manifest.json","{\"schema\":3,\"visibilityRows\":"+visibilityRows+",\"visibilityOmitted\":"+omitted+",\"source\":\""+source+"\",\"reason\":\""+reason+"\",\"utc\":\""+utc+"\",\"build\":\""+build+"\",\"exitCode\":"+(reason=="exit"?code.ToString():"null")+
                 ",\"monitorVersion\":\"5.1.1\",\"watchHz\":"+Config.Hz+",\"changesOnly\":"+Flag(Config.Changes)+",\"engineMask\":"+Config.Mask+",\"motionRows\":"+motionRows+",\"armorRows\":"+armorRows+",\"botRows\":"+botRows+",\"stageRows\":"+stageRows+",\"rejectionRows\":"+rejectionRows+
@@ -359,7 +363,8 @@ sealed class History {
                 "\n- Visibilité "+visibilityRows+" lignes, "+omitted+" omissions par limite de collecte"+
                 "\n- Mémoire résidente maximale échantillonnée "+Number(peak)+" Mio\n- Pertes de session "+(overwritten+busy+invalid+trimmed)+
                 "\n\nTemps en secondes depuis le démarrage du collecteur. Les numéros d’image comptent les rendus réussis. Les journaux sont datés à la lecture.\n"+
-                (Received==0?"\nAucune donnée moteur reçue. Vérifier la compilation et les catégories activées.\n":""));
+                (Audio!=null?"\n- Diagnostic sonore dans SoundWarnings.log, SoundClasses.csv et SoundEvents.csv\n":"")+
+                (Received==0?"\nAucun événement du canal principal. Vérifier la compilation et les catégories activées.\n":""));
         }
         File.Move(dest+".part",dest);
         Console.WriteLine("Archive : "+dest);
@@ -442,6 +447,7 @@ static class MonitorApp {
         start.UseShellExecute=false;
         start.EnvironmentVariables.Remove("OBF2_MONITOR");
         start.EnvironmentVariables.Remove("OBF2_HUD_WATCH");
+        start.EnvironmentVariables.Remove("OBF2_SOUND_MONITOR");
         if(!cfg.Enabled) {
             Console.WriteLine("Diagnostic désactivé.");
             using(var game=Process.Start(start)) { if(probe) game.WaitForExit(); }
@@ -457,6 +463,7 @@ static class MonitorApp {
         }
         string key=@"Local\OpenBF2Monitor-"+Guid.NewGuid().ToString("N");
         using(var mapping=MemoryMappedFile.CreateNew(key,32+8192*128,MemoryMappedFileAccess.ReadWrite))
+        using(var audio=cfg.Sound ? new SoundCapture(key,cfg,start) : null)
         using(var view=mapping.CreateViewAccessor()) {
             view.Write(0,0x314d424f); view.Write(4,3); view.Write(8,8192);
             view.Write(12,cfg.Mask);
@@ -465,7 +472,7 @@ static class MonitorApp {
             var logs=new List<LogTail>();
             if(cfg.Logs && !probe) foreach(string f in new[]{"OpenBF2Client.log","RendDX9Rebuilt.log"})
                 logs.Add(new LogTail(Path.Combine(data,f)));
-            var history=new History {Config=cfg};
+            var history=new History {Config=cfg,Audio=audio};
             using(var game=Process.Start(start))
             using(var video=new Video(cfg,game.Id,history.Origin,probe)) {
                 Console.WriteLine("Suivi du processus "+game.Id+(cfg.Hotkey?" · F10 pour marquer un incident":""));

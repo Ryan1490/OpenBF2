@@ -34,6 +34,7 @@
 #include <cstring>
 #include <system_error>
 #include <thread>
+#include "../../../Instrumentation/SoundTrace.h"
 
 namespace dice {
 namespace hfe {
@@ -767,6 +768,21 @@ bool BfSoundEngine::stopMusic(float fadeSeconds)
 // What the Sounds and Samples call
 
 
+#if defined(_WIN64)
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Only use the selected file. Re-running
+// the chooser for diagnostics would also advance the game's random sequence.
+static void traceSample(soundtrace::Stage stage, int frame, Sample* s, int delay = -1)
+{
+    if (!soundtrace::channel() || !s || !s->m_sound) return;
+    const SoundFile* file = s->getSoundFile();
+    soundtrace::emit(stage, frame, s->m_sound->getTemplate(), s, s->m_index,
+                     file ? file->m_name.c_str() : 0, delay, -1, -1, -1, -1, -1, -1, -1, s->m_priority);
+}
+#define OBF2_SAMPLE_EVENT(stage, sample) traceSample(soundtrace::stage, m_frame, sample)
+#else
+#define OBF2_SAMPLE_EVENT(stage, sample) ((void)0)
+#endif
+
 // Transfers the provider-created sample to its Sound and queues it for the next update.
 // BF2Audio.dll 0x10006180. Retail tests the full file pointer from template slot +0xCC.
 Sample* BfSoundEngine::playSample(Sound* sound, int index, const Vec3* position)
@@ -776,10 +792,28 @@ Sample* BfSoundEngine::playSample(Sound* sound, int index, const Vec3* position)
     if (!m_activeProvider)
         return 0;
     ISoundTemplate* t = sound->getTemplate();
-    if (!t->checkSampleAvailable(index))
+    const SoundFile* selected = t->checkSampleAvailable(index);
+#if defined(_WIN64)
+    if (soundtrace::channel())
+        soundtrace::emit(selected ? soundtrace::Request : soundtrace::MissingFile,
+                         m_frame, t, 0, index, selected ? selected->m_name.c_str() : 0);
+#endif
+    if (!selected)
         return 0;
     if (shouldCull(sound, position))
+    {
+#if defined(_WIN64)
+        if (soundtrace::channel()) {
+            Vec3 where;
+            const Vec3* p = sound->computePosition(&where, position);
+            const float dx = m_listenerPosition->x - p->x, dy = m_listenerPosition->y - p->y,
+                        dz = m_listenerPosition->z - p->z;
+            soundtrace::emit(soundtrace::Culled, m_frame, t, 0, index, selected->m_name.c_str(),
+                             -1, std::sqrt(dx*dx+dy*dy+dz*dz), -1, -1, sound->getTemplateImpl()->rangeScale());
+        }
+#endif
         return 0;
+    }
     // [CHOSEN, not recovered] Sound rework: a recording made for another distance takes no voice.
     if (t->getIs3dSound() && !(sound->getSoundFlags() & soundmix::OwnShot))
     {
@@ -788,8 +822,14 @@ Sample* BfSoundEngine::playSample(Sound* sound, int index, const Vec3* position)
         const float dx = m_listenerPosition->x - p->x;
         const float dy = m_listenerPosition->y - p->y;
         const float dz = m_listenerPosition->z - p->z;
-        if (sound->getTemplateImpl()->layerGain(std::sqrt(dx * dx + dy * dy + dz * dz)) <= 0.0f)
+        const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (sound->getTemplateImpl()->layerGain(distance) <= 0.0f)
         {
+#if defined(_WIN64)
+            if (soundtrace::channel())
+                soundtrace::emit(soundtrace::OtherLayer, m_frame, t, 0, index,
+                                 selected->m_name.c_str(), -1, distance, 0);
+#endif
             soundmix::count(soundmix::StatLayered);
             return 0;
         }
@@ -801,12 +841,19 @@ Sample* BfSoundEngine::playSample(Sound* sound, int index, const Vec3* position)
     if (holder)
         delete holder;
     if (!sample)
+    {
+#if defined(_WIN64)
+        if (soundtrace::channel())
+            soundtrace::emit(soundtrace::NoSample, m_frame, t, 0, index, selected->m_name.c_str());
+#endif
         return 0;
+    }
     sample->m_sound = sound;
     sound->addPlaying();
     sample->m_index = (short) index;
     if (!sample->getSoundFile()->m_numSamples)
     {
+        OBF2_SAMPLE_EVENT(Empty, sample);
         delete sample;
         return 0;
     }
@@ -1329,6 +1376,9 @@ void BfSoundEngine::schedule(Sample* s)
     }
     s->m_startFrame = bf2x87::lowWord(static_cast<std::int64_t>(m_frame) + delay);
     s->m_readyFrame = s->m_startFrame;
+#if defined(_WIN64)
+    traceSample(soundtrace::Scheduled, m_frame, s, delay);
+#endif
     const int r = bf2crt::rand();
     s->m_pitchSeed  = (unsigned char) r;
     s->m_volumeSeed = (unsigned char) (r >> 8);
@@ -1496,6 +1546,7 @@ bool BfSoundEngine::limitInstances(Sample* s)
     soundmix::count(soundmix::StatLimited);
     if ((*weakest)->m_priority >= s->m_priority)
         return true;
+    OBF2_SAMPLE_EVENT(Limited, *weakest);
     delete *weakest;
     m_playing.erase(weakest);
     return false;
@@ -1649,6 +1700,7 @@ void BfSoundEngine::startDelayed()
     }
     if (!(s->m_index < s->m_sound->getTemplateImpl()->getSampleCount()))
     {
+        OBF2_SAMPLE_EVENT(MissingFile, s);
         delete s;
         return;
     }
@@ -1665,7 +1717,9 @@ void BfSoundEngine::startDelayed()
             m_waiting.push_front(s);
             return;
         }
+        OBF2_SAMPLE_EVENT(Cancelled, s);
     }
+    else OBF2_SAMPLE_EVENT(Expired, s);
     delete s;
 }
 
@@ -1690,6 +1744,7 @@ bool BfSoundEngine::startWaiting()
         if (m_frame - s->m_startFrame > latest && loops)
         {
             soundmix::count(soundmix::StatLate);
+            OBF2_SAMPLE_EVENT(Late, s);
             delete s;
             return true;
         }
@@ -1741,6 +1796,7 @@ bool BfSoundEngine::startWaiting()
         const double at   = elapsed / 30.0 * rate * (double) s->m_sound->computePitch(0.0f, s->m_pitchSeed);
         if (at + rate * 0.2 >= (double) file->m_numSamples)
         {
+            OBF2_SAMPLE_EVENT(Expired, s);
             delete s;
             return true;
         }
@@ -1754,6 +1810,7 @@ bool BfSoundEngine::startWaiting()
         const double at = s->m_skip * (double) (unsigned int) file->m_format.samplesPerSecond;
         if (at >= (double) file->m_numSamples)
         {
+            OBF2_SAMPLE_EVENT(Expired, s);
             delete s;
             return true;
         }
@@ -1762,17 +1819,20 @@ bool BfSoundEngine::startWaiting()
     }
     if (start == file->m_numSamples)
     {
+        OBF2_SAMPLE_EVENT(Expired, s);
         delete s;
         return true;
     }
     if (!s->m_started && loops && s->is3D() && limitInstances(s))
     {
+        OBF2_SAMPLE_EVENT(Limited, s);
         delete s;
         return true;
     }
     const int result = s->start(start, (int) loops);
     if (result == 0)
     {
+        OBF2_SAMPLE_EVENT(Voice, s);
         if (resumed)
             soundmix::count(soundmix::StatResumed);
         if (!s->m_started)
@@ -1785,9 +1845,11 @@ bool BfSoundEngine::startWaiting()
     }
     if (result == 1)
     {
+        OBF2_SAMPLE_EVENT(NoVoice, s);
         m_waiting.push_front(s);
         return false;
     }
+    OBF2_SAMPLE_EVENT(Empty, s);
     delete s;
     return true;
 }
@@ -1799,6 +1861,7 @@ void BfSoundEngine::stealVoice()
 {
     Sample* victim = m_playing.back();
     m_playing.pop_back();
+    OBF2_SAMPLE_EVENT(Stolen, victim);
     victim->releaseSource();
     soundmix::count(soundmix::StatStolen);              // [CHOSEN, not recovered]
     if (victim->m_priority > 0.02f)
@@ -1826,6 +1889,7 @@ void BfSoundEngine::dropStale(std::list<Sample*>& l)
         }
         else
         {
+            OBF2_SAMPLE_EVENT(Expired, s);
             delete s;
             it = l.erase(it);
         }

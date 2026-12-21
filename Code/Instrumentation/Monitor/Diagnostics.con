@@ -2,6 +2,10 @@
 # Local veto for ArmorComponent.con. Set to 0 to disallow vehicle traces.
 diagnostics.allowArmor 1
 diagnostics.armor 0
+# Optional sound reports in the F10 archive. Filters combine, and are local only.
+diagnostics.sound 0
+# diagnostics.soundObject m134
+# diagnostics.soundFamily heavy
 diagnostics.catalog 0
 diagnostics.watchEnabled 1
 diagnostics.watchHz 30

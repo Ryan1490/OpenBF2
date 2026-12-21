@@ -31,6 +31,7 @@
 #include <map>
 #include <set>
 #include <vector>
+#include "../../Instrumentation/SoundTrace.h"
 
 namespace dice {
 namespace hfe {
@@ -159,13 +160,69 @@ private:
     // The recordings of a shot that play together, nearest first: one group for each firearm.
     std::map<IObjectTemplate*, std::vector<std::vector<IObjectTemplate*> > > m_layers;
     std::set<int>                     m_blastMaterials; // materials of exploding projectiles
+#if defined(_WIN64)
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Only built during a sound capture.
+    struct Evidence {
+        unsigned flags = 0;
+        std::string rejected;
+    };
+    soundtrace::Channel* m_trace = soundtrace::channel();
+    int m_catalogSize = 0;
+    std::map<IObjectTemplate*, Evidence> m_evidence;
+    std::map<IObjectTemplate*, soundtrace::Entry*> m_catalog;
+    std::set<std::string> m_guns, m_missing;
+    void alternative(IObjectTemplate*, const Claim&, int, const std::string&);
+    void finishCatalog();
+#endif
 };
+
+#if defined(_WIN64)
+void Classifier::alternative(IObjectTemplate* t, const Claim& held, int category, const std::string& owner)
+{
+    if (held.category == category && held.owner == owner)
+        return;
+    Evidence& e = m_evidence[t];
+    const bool lost = weight(held.category) >= weight(category);
+    const int other = lost ? category : held.category;
+    if (held.category != category) {
+        e.flags |= soundtrace::DifferentOwners;
+        if (weight(held.category) == weight(category))
+            e.flags |= soundtrace::SameRank;
+    }
+    if (e.rejected.size() < 96) {
+        if (!e.rejected.empty()) e.rejected += " | ";
+        e.rejected += (lost ? owner : held.owner) + "=" +
+            (other < 0 ? "unknown" : soundmix::categoryName(other));
+    } else e.flags |= soundtrace::Truncated;
+}
+
+void Classifier::finishCatalog()
+{
+    // Only compare actual groups assembled by readLayers, never a global filename heuristic.
+    for (const auto& layer : m_layers) {
+        const auto first = m_catalog.find(layer.first);
+        if (first == m_catalog.end()) continue;
+        for (const auto& group : layer.second)
+            for (auto* peer : group) {
+                const auto second = m_catalog.find(peer);
+                if (second != m_catalog.end() && std::strcmp(first->second->family, second->second->family))
+                    first->second->flags |= soundtrace::LayerMismatch;
+            }
+    }
+    m_trace->count = m_catalogSize;
+    InterlockedIncrement(&m_trace->generation);
+}
+#endif
 
 void Classifier::claimEffect(IObjectTemplate* effect, int category, const std::string& owner, int depth)
 {
     if (!effect || depth > 8 || !isEffect(effect->getClassID()))
         return;
     std::map<IObjectTemplate*, Claim>::iterator it = m_effects.find(effect);
+#if defined(_WIN64)
+    if (m_trace && it != m_effects.end())
+        alternative(effect, it->second, category, owner);
+#endif
     if (it != m_effects.end() && weight(it->second.category) >= weight(category))
         return;
     Claim& claim = m_effects[effect];
@@ -179,6 +236,10 @@ void Classifier::claimEffect(IObjectTemplate* effect, int category, const std::s
 void Classifier::claimSound(IObjectTemplate* sound, int category, const std::string& owner)
 {
     std::map<IObjectTemplate*, Claim>::iterator it = m_sounds.find(sound);
+#if defined(_WIN64)
+    if (m_trace && it != m_sounds.end())
+        alternative(sound, it->second, category, owner);
+#endif
     if (it != m_sounds.end() && weight(it->second.category) >= weight(category))
         return;
     Claim& claim = m_sounds[sound];
@@ -398,6 +459,14 @@ void Classifier::readChildren(IObjectTemplate* t)
     const std::string& name = t->getName();
     const bool firearm = cid == CID_GenericFireArmTemplate;
     const int  category = firearm ? firearmCategory(static_cast<GenericFireArmTemplate*>(t)) : ownerCategory(t);
+#if defined(_WIN64)
+    if (m_trace && firearm) {
+        m_guns.insert(name);
+        IObjectTemplate* projectile = find(static_cast<GenericFireArmTemplate*>(t)->m_projectileTemplateName);
+        if (!projectile || projectile->getClassID() != CID_GenericProjectileTemplate)
+            m_missing.insert(name);
+    }
+#endif
     // The names DefaultSoundComp gives a firearm's sounds: S_<firearm>_Fire1P, _Reload3P...
     const std::string fire = lowered("S_" + name + "_Fire");
     if (IObjectTemplate* timed = timedSound(t))
@@ -517,6 +586,9 @@ int Classifier::applyLayers(IObjectTemplate* t, bool wanted)
         }
     }
     const int count = (int) curves.size() / 3;
+#if defined(_WIN64)
+    if (m_trace && m_catalog.count(t)) m_catalog[t]->layer = count ? own : -1;
+#endif
     impl->setDistanceLayers(count ? &curves[0] : 0, count, own);
     return count;
 }
@@ -579,9 +651,61 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
     }
     float gain = 1.0f, range = 1.0f;
     bool layered = true;
+#if defined(_WIN64)
+    soundtrace::Entry* entry = 0;
+    unsigned matchedRules = 0;
+    if (m_trace && m_catalogSize < 8192) {
+        entry = &m_trace->entries[m_catalogSize++];
+        m_catalog[t] = entry;
+        *entry = soundtrace::Entry();
+        entry->key = impl;
+        entry->halfDistance = impl->getHalfVolumeDistance();
+        Evidence& e = m_evidence[t];
+        entry->flags = e.flags;
+        const std::string owner = it == m_sounds.end() ? "" : it->second.owner;
+        const std::string parent = owner.substr(0, owner.find(" > "));
+        const bool gun = m_guns.count(parent) != 0;
+        const bool effect = parent != owner;
+        const bool shot = gun && !effect && name.find(lowered("S_" + parent + "_Fire")) == 0;
+        const bool layer = m_layers.count(t) != 0;
+        if (from == "path") entry->flags |= soundtrace::Path;
+        if ((shot || layer) && m_missing.count(parent)) entry->flags |= soundtrace::MissingProjectile;
+        const char* role = layer ? "shot-layer" : shot ? "shot" :
+            gun && !effect ? "handling" : effect ? "effect" :
+            category == soundmix::Other || from == "path" ? "unknown" :
+            isVehicle(category) ? "vehicle-part" : soundmix::categoryName(category);
+        if (!std::strcmp(role, "unknown")) entry->flags |= soundtrace::UnknownRole;
+        const char* source = from == "path" ? "path" : from == "game" ? "game" :
+            parent == "material" ? "material" : (entry->flags & soundtrace::MissingProjectile) ? "no-projectile" :
+            gun && (shot || layer) ? "projectile" : effect ? "effect" : "owner";
+        soundtrace::copy(entry->origin, source);
+        soundtrace::copy(entry->role, role);
+        soundtrace::copy(entry->automatic, soundmix::categoryName(category));
+        bool complete = soundtrace::copy(entry->name, t->getName().c_str());
+        complete &= soundtrace::copy(entry->owner, owner.c_str());
+        complete &= soundtrace::copy(entry->rejected, e.rejected.c_str());
+        complete &= soundtrace::copy(entry->files, files.c_str());
+        if (!complete) entry->flags |= soundtrace::Truncated;
+    } else if (m_trace) ++m_trace->omitted;
+#endif
     std::set<std::string> owners;
-    if (!s_rules.empty() || report)
+    if (!s_rules.empty() || report
+#if defined(_WIN64)
+        || entry
+#endif
+    )
         ownersOf(t, owners);
+#if defined(_WIN64)
+    if (entry && !entry->owner[0] && !owners.empty()) {
+        std::string parents;
+        for (const auto& parent : owners) {
+            if (!parents.empty()) parents += ",";
+            parents += parent;
+            if (parents.size() >= sizeof(entry->owner)) break;
+        }
+        if (!soundtrace::copy(entry->owner, parents.c_str())) entry->flags |= soundtrace::Truncated;
+    }
+#endif
     for (std::size_t i = 0; i < s_rules.size(); ++i)
     {
         const Rule& rule = s_rules[i];
@@ -590,6 +714,19 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
             hit = matches(*o, rule.pattern);
         if (!hit)
             continue;
+#if defined(_WIN64)
+        if (entry) {
+            const unsigned bit = 1u << rule.kind;
+            if (matchedRules & bit) entry->flags |= soundtrace::RuleConflict;
+            const char* field = rule.kind == RuleCategory ? soundmix::categoryName(rule.category) :
+                rule.kind == RuleRange ? "range" : rule.kind == RuleLayers ? "layers" : "gain";
+            std::string rules(entry->rules);
+            if (matchedRules) rules += " | ";
+            rules += std::string(field) + ":" + rule.pattern;
+            if (!soundtrace::copy(entry->rules, rules.c_str())) entry->flags |= soundtrace::Truncated;
+            matchedRules |= bit;
+        }
+#endif
         if (rule.kind == RuleGain)
             gain = rule.value;
         else if (rule.kind == RuleRange)
@@ -607,6 +744,14 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
                    | soundmix::packFactor(gain) << soundmix::GainShift
                    | soundmix::packFactor(range) << soundmix::RangeShift);
     const int layers = applyLayers(t, layered);
+#if defined(_WIN64)
+    if (entry) {
+        entry->gain = gain;
+        entry->range = range;
+        entry->layers = layers;
+        soundtrace::copy(entry->family, soundmix::categoryName(category));
+    }
+#endif
     if (report)
     {
         std::string carried;
@@ -655,15 +800,36 @@ void Classifier::run()
         {
             IObjectTemplate* child = find(b->getTemplate(i));
             if (child && child->getClassID() == kSoundClass)
+            {
+#if defined(_WIN64)
+                if (m_trace && m_evidence.count(e->first)) {
+                    Evidence& dest = m_evidence[child];
+                    const Evidence& src = m_evidence[e->first];
+                    dest.flags |= src.flags;
+                    if (dest.rejected.empty()) dest.rejected = src.rejected;
+                    else if (!src.rejected.empty()) dest.flags |= soundtrace::Truncated;
+                }
+#endif
                 claimSound(child, e->second.category, e->second.owner + " > " + e->first->getName());
+            }
         }
     }
     std::FILE* report = std::getenv("BF2_SOUND_LOG") ? std::fopen("SoundClasses.log", "w") : 0;
+#if defined(_WIN64)
+    if (m_trace) {
+        InterlockedIncrement(&m_trace->generation); // odd while rebuilding
+        m_trace->count = 0;
+        m_trace->omitted = 0;
+    }
+#endif
     for (it = all->begin(); it != all->end(); ++it)
         if (*it && (*it)->getClassID() == kSoundClass)
             apply(*it, report);
     if (report)
         std::fclose(report);
+#if defined(_WIN64)
+    if (m_trace) finishCatalog();
+#endif
 }
 
 } // namespace

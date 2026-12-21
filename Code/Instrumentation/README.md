@@ -1,7 +1,7 @@
 # OpenBF2 Monitor v5
 
 Windows x64, .NET Framework 4.8. [Design discussion](https://github.com/Ryan1490/OpenBF2/issues/1).
-The ordinary build excludes instrumentation. Video is optional. No network service or audio recording.
+The ordinary build excludes general instrumentation. Video is optional. No network service or audio recording.
 Use on a local test game. The monitor only sees the client it launches.
 
 ## Build and run
@@ -26,6 +26,24 @@ out\monitor\Monitor.exe --game out\build\monitor-x64\bin_client\BF2.exe --data "
 
 Use `--config <file>` for another local configuration. Options are read once before launching the client.
 When disabled, the launcher starts the game and exits without creating the channel or writing a session.
+
+### Optional sound diagnostics
+
+The Windows x64 client and BF2Audio.dll also support a separate local sound channel in
+ordinary builds. Use matching binaries and Monitor.exe. Set both `diagnostics.enabled 1`
+and `diagnostics.sound 1` in Diagnostics.con. Launch as above and press F10, or exit.
+No mod changes or sound logging flags are required. The dedicated server has no writer.
+Use `diagnostics.soundObject m134` for a substring of the template, owner or file,
+and/or `diagnostics.soundFamily heavy` for an exact class. Omit both to see everything.
+Set `diagnostics.sound 0` to disable the channel.
+
+The archive contains SoundClasses.csv (loaded templates, choices, alternatives, counts),
+SoundEvents.csv (requests, scheduling, culling, allocation and sampled source levels)
+and SoundWarnings.log (conflicts and review hints by cause). Positive levels are before
+device output. A hint alone is insufficient to reclassify a sound. The channel holds
+8,192 templates and 8,192 event slots. The monitor retains up to 32,768 matching events
+in the configured history, scoped to the latest classification. Check the header of
+SoundWarnings.log for omissions, losses and generation changes before interpreting silence.
 Keep the console open while collecting. Stop by closing the game normally. Closing only the collector
 discards unsaved history. The game never waits for the reader.
 

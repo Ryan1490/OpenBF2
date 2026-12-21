@@ -32,6 +32,7 @@
 #endif
 
 #include <vorbis/vorbisfile.h>
+#include "../../../Instrumentation/SoundTrace.h"
 
 namespace dice {
 namespace hfe {
@@ -835,9 +836,9 @@ void OpenALSample::update(int steps)
     SoundTemplate* t = m_sound->getTemplateImpl();
     float airFactor = 1.0f;
     float layer = 1.0f;                 // [CHOSEN, not recovered] Sound rework
+    float distance = 0.0f;
     if (is3D())
     {
-        float distance = 0.0f;
         placeSource(&distance);
         layer = layerGain(distance);
         if (file->m_numSamples <= 0)
@@ -884,6 +885,14 @@ void OpenALSample::update(int steps)
     const float boost = t->gainScale() * layer;
     gain = clamp01(volume * groupGain) * boost * gain * airFactor * mixGain(kind);
     al_Sourcef(m_source, AL_GAIN, gain);
+#if defined(_WIN64)
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Sample at start and once per
+    // second for long loops. This is the source gain, not the listener's SPL.
+    if (soundtrace::channel() && (!steps || (g_soundEngineInstance->m_frame - m_startFrame) % 30 == 0))
+        soundtrace::emit(soundtrace::Level, g_soundEngineInstance->m_frame, m_sound->getTemplate(), this,
+                         m_index, file->m_name.c_str(), -1, is3D() ? distance : -1, layer, gain,
+                         rangeScale(), soundmix::bass(kind), m_obstruction, t->getReverbLevel(), m_priority);
+#endif
     updateSub(clamp01(gain));
     const float pitch = perShot ? t->getPitch() : m_sound->computePitch(progress, m_pitchSeed);
     al_Sourcef(m_source, AL_PITCH, pitch);
