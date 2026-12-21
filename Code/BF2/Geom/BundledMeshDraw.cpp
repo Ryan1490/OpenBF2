@@ -28,6 +28,7 @@
 #include "../RendDX9/Texture.h"
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
 #include "BoxCorners.h"                    // worldHeight's eight-corner box
+#include "../RendDX9/SteadyImage.h"        // [CHOSEN, not recovered] docs/steady-image.md
 #include <cmath>
 #include <cstring>
 #include <new>
@@ -193,7 +194,12 @@ void BundledMesh::draw(void*,void*,void*)
         difference.z*difference.z+difference.y*difference.y+difference.x*difference.x));
     std::memcpy(&m_parameters.tail220,&m_distanceToCamera,4);
     ++field<unsigned int>(slot<void*>(dx9rend::g_rendererBase,0x6C),0x240);
+    const unsigned int formerLod=m_lodIndex;
     updateLodSelection();
+    // [CHOSEN, not recovered] docs/steady-image.md: a mesh that was on screen just now fades.
+    if(m_lodIndex!=formerLod && frame-m_drawFrame<=2u && !(m_parameters.transparency.value<1.0f))
+        dx9rend::steady::detailChanged(this,static_cast<int>(m_geomIndex),static_cast<int>(formerLod),static_cast<int>(m_lodIndex));
+    const int leaving=dx9rend::steady::detailQueueing(this,static_cast<int>(m_geomIndex),static_cast<int>(m_lodIndex));
     if(m_template->m_maxPartCount>1 && m_partTransforms[1]==&bundledMeshZeroMatrix())
         for(unsigned int i=1;i<m_template->m_maxPartCount;++i)m_partTransforms[i]=m_partTransforms[0];
 
@@ -543,6 +549,21 @@ void BundledMesh::draw(void*,void*,void*)
         }
     }
     m_drawFrame=frameOrdinal();
+
+    // [CHOSEN, not recovered] docs/steady-image.md: the level of detail the mesh is leaving is queued too, for
+    // the samples of each pixel the new one does not have yet. Both read the same bones.
+    if(leaving>=0)
+    {
+        const unsigned int entering=m_lodIndex;
+        const unsigned int bones=static_cast<unsigned int>(m_parameters.geomBones.b);
+        setLodIndex(leaving);
+        draw(0,0,0);
+        m_lodIndex=entering;
+        m_lodExplicit=0;
+        setGeomIndex(static_cast<int>(m_geomIndex));
+        if(m_parameters.geomBones.b<bones)m_parameters.geomBones.b=bones;
+    }
+    dx9rend::steady::detailQueued();
 }
 } } }
 #endif

@@ -170,6 +170,7 @@ public:
     std::vector<const RaVertexElementDesc*> m_requiredVertexElements;   // +0x13C
     IDirect3DDevice9*    m_device;                   // +0x14C
     float                m_float150;                 // +0x150  ctor: 1.0f
+    bool                 m_softens;                  // [CHOSEN, not recovered] docs/steady-image.md
     void*                m_queueProfiler;            // +0x154  ctor: 0; the draw walk stores the
                                                      //         queue's +0x10 bracket here before begin
     // +0x158: technique-name hash (raHashString, unsigned order) -> D3DXHANDLE. The shipped
@@ -384,6 +385,8 @@ struct RenderQueueEntry
     Ra::RaLightArrayParameters lightArray;          // +0x11C .. +0x137  sub_10044F70; lights.value
                                                     //         -> the 0x44 record the ctor allocates
     Ra::RaShader*              shader;              // +0x138  the technique the queue draws with
+    unsigned int               sampleMask;          // [CHOSEN, not recovered] docs/steady-image.md: the
+                                                    //         samples this draw writes, ~0 for all
     unsigned int               techniqueKey;        // +0x13C  zeroed on every acquire; the default
                                                     //         walk stamps the queue's shared key here
                                                     //         (raHashString of "draw_1p") and

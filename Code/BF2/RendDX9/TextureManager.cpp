@@ -27,6 +27,7 @@
 #include <windows.h>
 #include <d3d9.h>
 #include "../../RendDX9Abi/D3dx9Sdk.h"
+#include "SteadyImage.h"               // [CHOSEN, not recovered] docs/steady-image.md
 #include <stddef.h>
 #include <string.h>
 #include <list>
@@ -936,7 +937,11 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
     if (info.ResourceType == D3DRTYPE_TEXTURE)
     {
         const unsigned int fmt = info.Format;
-        result = create2DOrVolumeTexture(info.Width, info.Height, 1, fmt, info.MipLevels, 0, tex);
+        // [CHOSEN, not recovered] docs/steady-image.md: a surface's texture with one level gets the others.
+        const unsigned int levels = info.MipLevels != 1 ? info.MipLevels
+            : steady::wantedMipLevels(tex ? tex->mipClassIndex : m_defaultMipClass, fmt, info.Width, info.Height,
+                                      static_cast<unsigned int>(m_smallestMipSide));
+        result = create2DOrVolumeTexture(info.Width, info.Height, 1, fmt, levels, 0, tex);
         const int bpp = bitsPerPixel(fmt);
         for (unsigned int mip = 0; mip < info.MipLevels; ++mip)
         {
@@ -945,6 +950,16 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
             if (w >= m_smallestMipSide && h >= m_smallestMipSide)
             {
                 TextureLockRecord* rec = textureLock(result, mip, 0x7FFFFFFF);
+                if (levels > info.MipLevels)
+                {
+                    std::vector<unsigned char> bits(static_cast<unsigned int>(bpp * w * h / 8));
+                    stream.read(bits.data(), static_cast<unsigned int>(bits.size()));
+                    ::memcpy(rec->pBits, bits.data(), bits.size());
+                    textureUnlock(result, rec);
+                    steady::startMipLevels(result, fmt, info.Width, info.Height, levels, bits.data(),
+                                           static_cast<unsigned int>(bits.size()));
+                    continue;
+                }
                 stream.read(rec->pBits, static_cast<unsigned int>(bpp * w * h / 8));
                 textureUnlock(result, rec);
             }
@@ -1766,6 +1781,7 @@ void textureManagerSweep()
     }
 
     tm->sweepPass2();
+    steady::finishMipLevels();                             // [CHOSEN, not recovered]
 
     if (readAhead)
         readAhead->endReadAhead();

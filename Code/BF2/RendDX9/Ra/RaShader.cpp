@@ -19,6 +19,7 @@
 #include "../../../RendDX9Abi/HfeAbi.h"
 #include "../../../RendDX9Abi/PluginAbi.h"
 #include "../../../RendDX9Abi/PluginEntry.h"
+#include "../SteadyImage.h"                   // [CHOSEN, not recovered] docs/steady-image.md
 
 #include <new>
 #include <stdarg.h>
@@ -1095,6 +1096,7 @@ RaShader::RaShader(const std::string& shaderName, void* renderQueue)
     m_dword138 = 0;
     m_float150 = 1.0f;
     m_queueProfiler = 0;
+    m_softens = false;                                           // [CHOSEN, not recovered]
 
     // The technique map at +0x158 is constructed empty too (sub_1004CAF0's 24-byte sentinel).
 
@@ -1229,6 +1231,9 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
             ::renddx9abi::d3dxHandle(m_activeTechnique));
         static_cast<ID3DXEffect*>(m_effect)->Begin(&passes, 7u);
         applyParameterSet(m_globalParameters, entry);            // sub_1004B210(this + 0x58)
+        m_softens = steady::softens(m_name);                     // [CHOSEN, not recovered] docs/steady-image.md
+        if (m_softens)
+            stateManagerSetTransparencyAA(true);
     }
 
     return passes;
@@ -1242,6 +1247,9 @@ void RaShader::end()
     static_cast<ID3DXEffect*>(m_effect)->End();
     shaderManagerSetActiveRaEffect(0);
     stateManagerPop();
+    if (m_softens)                                               // [CHOSEN, not recovered]
+        stateManagerSetTransparencyAA(false);
+    m_softens = false;
 }
 
 
@@ -1341,12 +1349,17 @@ void RaShader::draw(RenderQueueEntry* entry)
     const int minIndex    = reinterpret_cast<IntSlotFn>(slots[0x1C / 4])(material);
     const int baseVertex  = reinterpret_cast<IntSlotFn>(slots[0x18 / 4])(material);
     const int type        = reinterpret_cast<IntSlotFn>(slots[0x14 / 4])(material);
+    // [CHOSEN, not recovered] docs/steady-image.md: nothing else sets this state, so it is not mirrored.
+    if (entry->sampleMask != 0xFFFFFFFFu)
+        m_device->SetRenderState(D3DRS_MULTISAMPLEMASK, entry->sampleMask);
     m_device->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), baseVertex,
                                    static_cast<UINT>(minIndex), static_cast<UINT>(numVertices),
                                    static_cast<UINT>(startIndex),
                                    static_cast<UINT>(primitiveCount));   // device +0x148
     if (measure::g_enabled)                                  // [CHOSEN, not recovered] docs/render-measure.md
         measure::countDraw(static_cast<unsigned int>(primitiveCount));
+    if (entry->sampleMask != 0xFFFFFFFFu)
+        m_device->SetRenderState(D3DRS_MULTISAMPLEMASK, 0xFFFFFFFFu);
 }
 
 // sub_1004AFD0, read in full. GetParameterByName(0, "ShaderVersion") is D3DX slot +0x24 and GetInt
