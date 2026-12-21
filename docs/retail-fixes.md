@@ -1745,6 +1745,16 @@ Each entry is a heading that names the fix, followed by these fields:
   `Code/Tests/aidll/control_point_lookup_runtime.cpp`, `control_point_area_runtime.cpp` (headless regression check,
   `bf2_control_point_lookup_check`).
 
+### Report the BAF reload result
+
+- **Retail:** `BoneAnimation::reload` (Linux ia-32 `0x083387D0`) discards the loader result and
+  reports success even when the new version is rejected.
+- **OpenBF2:** [CHOSEN, not recovered] [Issue 8](https://github.com/Ryan1490/OpenBF2/issues/8).
+  `BF2_ANIM_BAF_RELOAD=1` returns the actual loader result. Failed reloads still leave the
+  clip unloaded. A subsequent explicit load can recover it.
+- **Applies to:** Windows client only, off by default. No change to successful loads or the protocol.
+- **Source:** `Code/BF2/Animation/BoneAnimation/BoneAnimation.cpp`
+
 ### BoneAnimation::load keeps channel samples inside the declared sample block
 
 - **Retail:** The `.baf` loader allocates the declared number of 16-bit samples per bone and then,

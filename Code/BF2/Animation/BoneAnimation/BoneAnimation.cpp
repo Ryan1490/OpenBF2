@@ -218,8 +218,13 @@ bool BoneAnimation::reload(const std::string& path)
 
     cleanup();
     m_loaded = false;
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_BAF_RELOAD) && BF2_ANIM_BAF_RELOAD
+    // [CHOSEN, not recovered] docs/retail-fixes.md: BAF reload result (Ryan1490/OpenBF2#8).
+    return load(path);
+#else
     load(path);                            // result discarded
     return true;
+#endif
 }
 
 // seven bytes - empty on this build. The per-bone form below it is the real work.
