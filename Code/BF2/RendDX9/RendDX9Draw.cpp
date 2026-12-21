@@ -274,6 +274,10 @@ bool rendererPresent(unsigned int mode)
     HRESULT hr = chain->Present(0, 0, 0, 0, mode);
     while (hr)
     {
+        // S_PRESENT_OCCLUDED, and any other success: the display sleeps, nobody sees this frame. Retail takes it for an
+        // unknown error and stops (docs/retail-fixes.md).
+        if (hr > 0)
+            break;
         if (hr == static_cast<HRESULT>(0x88760868))            // D3DERR_DEVICELOST
         {
             b->inScene = 0;                                     // 0x10005C55, then falls through
