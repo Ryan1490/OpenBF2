@@ -12,7 +12,7 @@ lightmaps. OpenBF2 draws the sun's shadows of the whole level in three depth map
 
 | Console property | Default | Effect |
 |---|---|---|
-| `openbf2.sunShadows.enabled` | 1 | 0: the lightmaps alone; moving objects cast none |
+| `openbf2.sunShadows.enabled` | 1 | 0: the shadows of the retail game, moving objects alone up to the level's own range (40 m), in the near map; everything else from the lightmaps |
 | `openbf2.sunShadows.size` | 4096 | Side of each map: 1024, 2048, 4096 or 8192 texels (12, 48, 192 or 768 MB for the three) |
 | `openbf2.sunShadows.nearRange` | 80 | Metres, 20 to 200 |
 | `openbf2.sunShadows.farRange` | 300 | Metres, up to 1000 |
@@ -30,10 +30,13 @@ does not use them.
 
 ## How it works
 
-- At the first frame of a level its static meshes and plants go into one vertex buffer, sorted by
-  texture and place, so a map takes few draws. Past five million triangles the plants are taken from
+- Behind the loading screen (`prepareLevel`, at `CEResourcesLoaded`) the static meshes and plants of a level go into
+  one vertex buffer, sorted by texture and place, so a map takes few draws, and the maps are made. Past five million triangles the plants are taken from
   their coarsest level of detail, then left out, then the objects are taken from theirs;
   `RendDX9Rebuilt.log` says which.
+- A card without room for three maps of the wanted size gets them half as large, down to 1024, until the next level.
+- With `enabled 0` the shaders multiply the lightmap by the near map (`SunData[3].w` is 2), and the hemisphere maps
+  darken vehicles and soldiers in the shade of buildings again.
 - The shadows of the hills come from the lightmaps. A hill can cast one into the maps as well, from a
   coarse copy that lies slightly under the ground so that no ground shades itself, but in some levels
   the ground or the sun was changed after the lightmaps were made, and the edge of such a shadow would

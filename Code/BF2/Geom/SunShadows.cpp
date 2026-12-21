@@ -139,7 +139,7 @@ struct MapState
 
 struct State
 {
-    State() : checked(false), shadersRead(false), deviceAble(false), activeNow(false), frame(0), size(0),
+    State() : checked(false), shadersRead(false), deviceAble(false), activeNow(false), levelNow(false), frame(0), size(0), mostSize(8192),
               colour(0), effect(0), declaration(0), serial(0)
     {
         light = Mat4::getIdentity();
@@ -154,8 +154,10 @@ struct State
     bool                shadersRead;
     bool                deviceAble;
     bool                activeNow;
+    bool                levelNow;           // the maps of this frame hold the level
     unsigned int        frame;
     int                 size;
+    int                 mostSize;           // the card had no room for more in this level; 0 for none at all
     MapState            maps[MapCount];
     bool                due[MapCount];
     IDirect3DSurface9*  colour;
@@ -957,6 +959,11 @@ bool active()
     return g_state.activeNow;
 }
 
+bool holdLevel()
+{
+    return g_state.activeNow && g_state.levelNow;
+}
+
 const Mat4& lightSpace()
 {
     return g_state.light;
@@ -972,38 +979,31 @@ bool due(Map map)
     return g_state.due[map];
 }
 
-bool begin(const Mat4& camera, const Vec3& sun)
+namespace {
+
+// The maps in the wanted size, or in the largest the card has room for.
+bool readyMaps()
 {
-    if (!supported())
-        return false;
-    const Settings& wanted = settings();
-    ++g_state.serial;
-    g_state.constants[3][3] = 0.0f;                 // off, until the maps are drawn
-    g_state.activeNow = false;
-    if (!wanted.enabled)
-        return false;
-    if (sun.x != g_state.sun.x || sun.y != g_state.sun.y || sun.z != g_state.sun.z)
-    {
-        placeLight(sun);
-        placeChunksInLight();
-        for (int i = 0; i < MapCount; ++i)
-            g_state.maps[i].valid = false;
-    }
-    if (!g_level.built && !g_level.failed)
-        buildLevel();
-    if (!g_level.built || g_level.failed)
-        return false;
-    const int size = wanted.size >= 6144 ? 8192 : wanted.size >= 3072 ? 4096 : wanted.size >= 1536 ? 2048 : 1024;
-    if (size != g_state.size)
+    const int wanted = settings().size;
+    int size = wanted >= 6144 ? 8192 : wanted >= 3072 ? 4096 : wanted >= 1536 ? 2048 : 1024;
+    size = std::min(size, g_state.mostSize);
+    while (size != g_state.size)
     {
         releaseMaps();
-        if (!createMaps(size))
-        {
-            ::renddx9abi::logf("SunShadows: no memory for three maps of %d texels; the maps stay off", size);
-            g_level.failed = true;
+        if (size < 1024)
             return false;
-        }
+        if (createMaps(size))
+            break;
+        size /= 2;
+        g_state.mostSize = size < 1024 ? 0 : size;
+        ::renddx9abi::logf(size < 1024 ? "SunShadows: no memory for three maps of 1024 texels; there are no shadows"
+                                       : "SunShadows: no memory for three maps of %d texels; half of it is tried", size * 2);
     }
+    return g_state.size != 0;
+}
+
+bool readyEffect()
+{
     if (!g_state.effect)
     {
         g_state.effect = static_cast<dx9rend::Effect*>(
@@ -1015,14 +1015,58 @@ bool begin(const Mat4& camera, const Vec3& sun)
         };
         g_state.declaration = dx9rend::vertexDeclarationCreate(elements);
     }
-    if (!g_state.effect || !g_state.declaration || !dx9rend::effectD3dxHandle(g_state.effect))
+    return g_state.effect && g_state.declaration && dx9rend::effectD3dxHandle(g_state.effect);
+}
+
+bool readyLevel()
+{
+    if (!g_level.built && !g_level.failed)
+        buildLevel();
+    return g_level.built && !g_level.failed;
+}
+
+} // anonymous namespace
+
+void prepareLevel()
+{
+    if (!supported())
+        return;
+    if (settings().enabled)
+        readyLevel();
+    readyMaps();
+    readyEffect();
+}
+
+bool begin(const Mat4& camera, const Vec3& sun, float shippedRange)
+{
+    if (!supported())
+        return false;
+    const Settings& wanted = settings();
+    ++g_state.serial;
+    g_state.constants[3][3] = 0.0f;                 // off, until the maps are drawn
+    g_state.activeNow = false;
+    if (sun.x != g_state.sun.x || sun.y != g_state.sun.y || sun.z != g_state.sun.z)
+    {
+        placeLight(sun);
+        placeChunksInLight();
+        for (int i = 0; i < MapCount; ++i)
+            g_state.maps[i].valid = false;
+    }
+    // Without the level, moving objects keep the shadows of the retail game.
+    const bool levelBefore = g_state.levelNow;
+    g_state.levelNow = wanted.enabled && readyLevel();
+    if (g_state.levelNow != levelBefore)
+        for (int i = 0; i < MapCount; ++i)
+            g_state.maps[i].valid = false;
+    if (!readyMaps() || !readyEffect())
         return false;
 
     ++g_state.frame;
-    updateWatched();
+    if (g_state.levelNow)
+        updateWatched();
 
     // Both maps reach further ahead than behind; the corners they miss belong to the next map.
-    const float nearRange = clamped(wanted.nearRange, 20.0f, 200.0f);
+    const float nearRange = clamped(g_state.levelNow ? wanted.nearRange : shippedRange, 20.0f, 200.0f);
     const float farRange = clamped(wanted.farRange, 1.5f * nearRange, 1000.0f);
     const float* const eye = camera.m + 12;
     const float length = std::sqrt(camera.m[8] * camera.m[8] + camera.m[10] * camera.m[10]);
@@ -1034,14 +1078,14 @@ bool begin(const Mat4& camera, const Vec3& sun)
 
     const MapState& farMap = g_state.maps[FarMap];
     const unsigned int interval = static_cast<unsigned int>(std::max(1, std::min(wanted.farInterval, 10)));
-    g_state.due[FarMap] = !farMap.valid || g_state.frame - farMap.drawnFrame >= interval;
+    g_state.due[FarMap] = g_state.levelNow && (!farMap.valid || g_state.frame - farMap.drawnFrame >= interval);
     if (g_state.due[FarMap])
     {
         const float farCentre[3] = { eye[0] + aheadX * 0.35f * farRange, eye[1], eye[2] + aheadZ * 0.35f * farRange };
         placeMap(FarMap, farCentre, 0.65f * farRange);
     }
 
-    g_state.due[LevelMap] = !g_state.maps[LevelMap].valid;
+    g_state.due[LevelMap] = g_state.levelNow && !g_state.maps[LevelMap].valid;
     if (g_state.due[LevelMap])
     {
         float low[2] = { 1.0e30f, 1.0e30f }, high[2] = { -1.0e30f, -1.0e30f };
@@ -1080,6 +1124,12 @@ void drawLevel(Map which)
     dx9rend::stateManagerSetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, bits[1]);
     const RECT inside = { kInset, kInset, g_state.size - kInset, g_state.size - kInset };
     device()->SetScissorRect(&inside);
+    if (!g_state.levelNow)
+    {
+        map.valid = true;
+        map.drawnFrame = g_state.frame;
+        return;
+    }
 
     dx9rend::stateManagerPush();
     dx9rend::stateManagerSetStreamSource(0, g_level.vertexBuffer, 0, sizeof(Vertex));
@@ -1209,9 +1259,14 @@ dx9rend::EngineTexture* nearTexture()
     return g_state.activeNow ? g_state.maps[NearMap].texture : 0;
 }
 
-dx9rend::EngineTexture* farTexture()
+Map waterMap()
 {
-    return g_state.activeNow ? g_state.maps[FarMap].texture : 0;
+    return g_state.levelNow ? FarMap : NearMap;
+}
+
+dx9rend::EngineTexture* waterTexture()
+{
+    return g_state.activeNow ? g_state.maps[waterMap()].texture : 0;
 }
 
 void finish()
@@ -1224,7 +1279,7 @@ void finish()
     c[3][0] = 0.5f / kDepthReach;
     c[3][1] = 0.5f;
     c[3][2] = 1.0f / static_cast<float>(g_state.size);
-    c[3][3] = 1.0f;
+    c[3][3] = g_state.levelNow ? 1.0f : 2.0f;
     const float halfTexel = 0.5f / static_cast<float>(g_state.size);
     for (int i = 0; i < MapCount; ++i)
     {
@@ -1279,6 +1334,7 @@ void forgetLevel()
     for (int i = 0; i < MapCount; ++i)
         g_state.maps[i].valid = false;
     g_state.activeNow = false;
+    g_state.mostSize = 8192;
     g_state.applied.clear();
 }
 
