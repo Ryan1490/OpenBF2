@@ -38,6 +38,7 @@ aucun fichier du jeu ni du mod n'est stocké ici.
 - Nouveaux menu principal, pause, chargement et fin de manche à la place du Flash ([guide](../docs/modern-menu.md))
 - Règles de partie : nombre et niveau des bots, véhicules, régénération, liste de cartes ([guide](../docs/match-rules.md))
 - Solo et Multijoueur sur des pages séparées, de 1024 × 768 au 32:9 ([commit](https://github.com/Ryan1490/OpenBF2/commit/eb82ce0575))
+- Page d'apparition : composer son kit, voir le lieu ou un coéquipier avant d'entrer ; les bots choisissent aussi leurs armes ([guide](../docs/kits.md))
 - Fiche de carte, photos et minicarte faites par le jeu ([guide](../docs/maps.md))
 - Commandes : viser en maintenant, bascules, souris brute, parachute sur la touche de saut ([guide](../docs/controls.md))
 - Pointeur du HUD affiché à chaque image ([guide](../docs/hud-pointer.md))

@@ -38,6 +38,7 @@ no game or mod file is stored here.
 - New main menu, pause, loading and end-of-round pages in place of Flash ([guide](../docs/modern-menu.md))
 - Match rules: number and level of bots, vehicles, regeneration, list of maps ([guide](../docs/match-rules.md))
 - Solo and Multiplayer on pages of their own, from 1024 x 768 to 32:9 ([commit](https://github.com/Ryan1490/OpenBF2/commit/eb82ce0575))
+- Spawn page: put a kit together, see the place or a squad mate before coming in; bots choose their guns too ([guide](../docs/kits.md))
 - Map card, pictures and minimap made by the game ([guide](../docs/maps.md))
 - Controls: hold to aim, toggles, raw mouse, parachute on the jump key ([guide](../docs/controls.md))
 - HUD pointer drawn at every frame ([guide](../docs/hud-pointer.md))
