@@ -344,7 +344,7 @@ body.loading { background-color: #0a0d12; }
 /* ---- the loading page ---- */
 
 /* no picture at all: the page draws its ground */
-#plain { position: absolute; left: 0; top: 0; right: 0; bottom: 0; decorator: linear-gradient( 135deg, #1b2836 0%, #131c27 45%, #0a0f16 100% ); }
+#plain { position: absolute; left: 0; top: 0; right: 0; bottom: 0; decorator: vertical-gradient( #223244 #0a0f16 ); }
 
 .loading .card { position: absolute; right: 5%; top: 3%; }
 #about { position: absolute; left: 5%; width: 780dp; bottom: 122dp; }
