@@ -46,4 +46,7 @@ A grain that stands still hides the steps of the screen itself. It stays within 
 out as it was. The two textures that the back buffer is copied to have the same 16 bits, as Direct3D asks for that when there are
 samples; they are made again when the setting changes. Where the card has no such surface the picture is drawn as before.
 
+With samples, each of them is squared before they are put together and the root is taken after: drivers smooth the edges of 8 bits in the light
+that they stand for, but not those of other formats, and thin things against the sky would lose a part of themselves.
+
 `Code/Tests/deep_picture.cmd` draws and shows it without the game.

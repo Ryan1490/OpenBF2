@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <vector>
 
 #include "../BF2/RendDX9/DeepPicture.cpp"
@@ -108,6 +109,39 @@ void drawSlope(Bench& bench)
     bench.device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
     bench.device->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
     bench.device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(Corner));
+}
+
+// White over black, with an edge that leans: points of every share of white along it.
+void drawEdge(Bench& bench)
+{
+    struct Corner { float x, y, z, w; DWORD color; };
+    const float low = static_cast<float>(bench.height);
+    const Corner corners[4] = { { 200.0f, 0.0f, 0.5f, 1.0f, 0xFFFFFFFF }, { 600.0f, 0.0f, 0.5f, 1.0f, 0xFFFFFFFF },
+                                { 237.0f, low, 0.5f, 1.0f, 0xFFFFFFFF }, { 637.0f, low, 0.5f, 1.0f, 0xFFFFFFFF } };
+    bench.device->Clear(0, 0, D3DCLEAR_TARGET, 0xFF000000, 1.0f, 0);
+    bench.device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(Corner));
+}
+
+// By how much a point of an edge is darker at most than the driver makes it with 8 bits.
+int darker(const std::vector<unsigned>& eight, const std::vector<unsigned>& fine)
+{
+    std::map<int, std::pair<int, int> > means;
+    int most = 0;
+    for (size_t i = 0; i < eight.size(); ++i)
+    {
+        const int was = eight[i] >> 8 & 255, is = fine[i] >> 8 & 255;
+        most = (std::max)(most, was - is);
+        if (was > 4 && was < 251)
+        {
+            means[was].first += is;
+            ++means[was].second;
+        }
+    }
+    std::printf("     an edge, 8 bits and 16:");
+    for (const auto& one : means)
+        std::printf(" %d %.0f", one.first, static_cast<double>(one.second.first) / one.second.second);
+    std::printf("\n");
+    return most;
 }
 
 // The largest distance, in steps of 8 bits, from the slope to the mean of a block of 32 columns.
@@ -223,6 +257,21 @@ void run(HWND window, int samples)
     const float after = worst(bench, read(bench));
     std::printf("     a slope of four steps: off by %.2f of a step with 8 bits, %.2f with 16\n", before, after);
     check(before > 0.4f && after < 0.1f, "a slope has no steps", samples);
+
+    // Drivers put the samples of 8 bits together in the light that they stand for: half white is 186 of 255 there.
+    device->BeginScene();
+    device->SetRenderTarget(0, bench.back);
+    drawEdge(bench);
+    device->EndScene();
+    const std::vector<unsigned> eight = read(bench);
+    device->BeginScene();
+    device->SetRenderTarget(0, fine);
+    drawEdge(bench);
+    deep::show(device, bench.back);
+    device->EndScene();
+    const int most = darker(eight, read(bench));
+    std::printf("     darker by %d of 255 at most\n", most);
+    check(most <= 12, "an edge is as soft as with 8 bits", samples);
 
     deep::release();
     bench.back->Release();

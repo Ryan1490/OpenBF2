@@ -30,11 +30,30 @@ const DWORD kGrain[] =
     0x0000FFFF
 };
 
+// The same for a texture that holds the squares of the colours: sqrt(tex2D(image, at).rgb).
+const DWORD kRoot[] =
+{
+    0xFFFF0200, 0x05000051, 0xA00F0000, 0x3D897143, 0x3BBF4590, 0x00000000, 0x4253EE82, 0x05000051,
+    0xA00F0001, 0xBF000000, 0x3B5D05FC, 0x3F800000, 0x00000000, 0x0200001F, 0x80000000, 0xB0030000,
+    0x0200001F, 0x80000000, 0xB0030001, 0x0200001F, 0x90000000, 0xA00F0800, 0x03000042, 0x800F0000,
+    0xB0E40000, 0xA0E40800, 0x0400005A, 0x80080000, 0xB0E40001, 0xA0E40000, 0xA0AA0000, 0x02000013,
+    0x80080000, 0x80FF0000, 0x03000005, 0x80080000, 0x80FF0000, 0xA0FF0000, 0x02000013, 0x80080000,
+    0x80FF0000, 0x03000002, 0x80080000, 0x80FF0000, 0xA0000001, 0x02000007, 0x80010000, 0x80000000,
+    0x02000006, 0x80010001, 0x80000000, 0x02000007, 0x80080001, 0x80550000, 0x02000007, 0x80010000,
+    0x80AA0000, 0x02000006, 0x80040001, 0x80000000, 0x02000006, 0x80020001, 0x80FF0001, 0x04000004,
+    0x80070000, 0x80FF0000, 0xA0550001, 0x80E40001, 0x02000001, 0x80080000, 0xA0AA0001, 0x02000001,
+    0x800F0800, 0x80E40000, 0x0000FFFF
+};
+
 struct State
 {
     IDirect3DSurface9*     drawn;       // with the samples of the back buffer
     IDirect3DTexture9*     whole;       // one for each pixel; `drawn` is its surface when the back buffer has no more either
     IDirect3DPixelShader9* grain;
+    // Drivers put the samples of 8 bits together in the light that they stand for: half white and half black is 186 of 255, not 128, or edges
+    // against the sky would eat into what is thin. They do not for other formats. So here every sample is squared before, and the root taken
+    // after.
+    bool                   squares;
     IDirect3DStateBlock9*  before;      // the state that show() finds; one for all pictures, as making it takes longer than the rest
     D3DSURFACE_DESC        made;        // the back buffer that all this is for; with nothing in `drawn`, one that got nothing
 };
@@ -67,7 +86,8 @@ bool mixes(IDirect3DDevice9* device, D3DFORMAT format)
     return answer;
 }
 
-bool draw(IDirect3DDevice9* device, const D3DSURFACE_DESC& back)
+// `square`: every sample of the target by itself, in place of the picture.
+bool draw(IDirect3DDevice9* device, const D3DSURFACE_DESC& back, bool square)
 {
     static const DWORD states[][2] = {
         { D3DRS_ZENABLE, FALSE }, { D3DRS_ZWRITEENABLE, FALSE }, { D3DRS_ALPHATESTENABLE, FALSE },
@@ -77,6 +97,12 @@ bool draw(IDirect3DDevice9* device, const D3DSURFACE_DESC& back)
         { D3DRS_ALPHABLENDENABLE, FALSE } };
     for (const DWORD (&state)[2] : states)
         device->SetRenderState(static_cast<D3DRENDERSTATETYPE>(state[0]), state[1]);
+    static const DWORD squaring[][2] = {
+        { D3DRS_ALPHABLENDENABLE, TRUE }, { D3DRS_BLENDOP, D3DBLENDOP_ADD }, { D3DRS_SEPARATEALPHABLENDENABLE, FALSE },
+        { D3DRS_SRCBLEND, D3DBLEND_ZERO }, { D3DRS_DESTBLEND, D3DBLEND_DESTCOLOR } };
+    if (square)
+        for (const DWORD (&state)[2] : squaring)
+            device->SetRenderState(static_cast<D3DRENDERSTATETYPE>(state[0]), state[1]);
     static const DWORD samplers[][2] = {
         { D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP }, { D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP }, { D3DSAMP_MINFILTER, D3DTEXF_POINT },
         { D3DSAMP_MAGFILTER, D3DTEXF_POINT }, { D3DSAMP_MIPFILTER, D3DTEXF_NONE }, { D3DSAMP_SRGBTEXTURE, FALSE },
@@ -87,7 +113,7 @@ bool draw(IDirect3DDevice9* device, const D3DSURFACE_DESC& back)
     device->SetVertexShader(0);
     device->SetPixelShader(g_state.grain);
     device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX2);
-    device->SetTexture(0, g_state.whole);
+    device->SetTexture(0, square ? 0 : g_state.whole);
 
     struct Corner { float x, y, z, w, u, v, column, row; };
     Corner corners[4];
@@ -114,6 +140,9 @@ IDirect3DSurface9* target(IDirect3DDevice9* device, IDirect3DSurface9* back)
         return s.drawn;
     release();
     s.made = desc;
+    D3DCAPS9 caps;
+    s.squares = desc.MultiSampleType != D3DMULTISAMPLE_NONE && SUCCEEDED(device->GetDeviceCaps(&caps))
+             && (caps.DestBlendCaps & D3DPBLENDCAPS_DESTCOLOR);
     const D3DFORMAT format = D3DFMT_A16B16G16R16;
     if (!mixes(device, format)
         || FAILED(device->CreateTexture(desc.Width, desc.Height, 1, D3DUSAGE_RENDERTARGET, format, D3DPOOL_DEFAULT, &s.whole, 0))
@@ -121,7 +150,7 @@ IDirect3DSurface9* target(IDirect3DDevice9* device, IDirect3DSurface9* back)
                       ? s.whole->GetSurfaceLevel(0, &s.drawn)
                       : device->CreateRenderTarget(desc.Width, desc.Height, format, desc.MultiSampleType, desc.MultiSampleQuality,
                                                    FALSE, &s.drawn, 0))
-        || FAILED(device->CreatePixelShader(kGrain, &s.grain)))
+        || FAILED(device->CreatePixelShader(s.squares ? kRoot : kGrain, &s.grain)))
         giveUp(desc);
     return s.drawn;
 }
@@ -135,11 +164,16 @@ bool show(IDirect3DDevice9* device, IDirect3DSurface9* back)
     if (!device || !back || !s.drawn || FAILED(back->GetDesc(&desc)) || !isFor(desc))
         return false;
     IDirect3DSurface9* level = 0;
-    bool shown = SUCCEEDED(s.whole->GetSurfaceLevel(0, &level))
-              && (level == s.drawn || SUCCEEDED(device->StretchRect(s.drawn, 0, level, 0, D3DTEXF_NONE)))
-              && SUCCEEDED(s.before ? s.before->Capture() : device->CreateStateBlock(D3DSBT_ALL, &s.before));
+    bool shown = SUCCEEDED(s.before ? s.before->Capture() : device->CreateStateBlock(D3DSBT_ALL, &s.before));
+    if (shown && s.squares)
+    {
+        device->SetRenderTarget(0, s.drawn);
+        shown = draw(device, desc, true);
+    }
+    shown = shown && SUCCEEDED(s.whole->GetSurfaceLevel(0, &level))
+         && (level == s.drawn || SUCCEEDED(device->StretchRect(s.drawn, 0, level, 0, D3DTEXF_NONE)));
     device->SetRenderTarget(0, back);
-    shown = shown && draw(device, desc);
+    shown = shown && draw(device, desc, false);
     if (s.before)
         s.before->Apply();
     if (level)
