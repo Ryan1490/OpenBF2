@@ -73,12 +73,13 @@ struct Tread {
     float candidate=0,age=0;
     bool waiting=false;
     unsigned readings=0;
-    Contact filter(Contact c,float dt,bool fixed=true) {
+    Contact filter(Contact c,float dt,bool fixed=true,bool paired=false) {
         const float diff=std::fabs(c.height-current.height);
         // A single simulation tick can disagree with the display by
-        // ~8 mm. Confirm small changes on level static surfaces only.
+        // ~8 mm. On a slope require the same impulse under both soles.
         // Bound the delay in samples too, including at high refresh rates.
-        const bool pulse=fixed && current.y>.999f && c.y>.999f && diff>=.008f && diff<=.025f;
+        const bool pulse=fixed && (paired || (current.y>.999f && c.y>.999f)) &&
+                         diff>=.008f && diff<=.025f;
         if (usable(c) && usable(current) && (pulse || diff>.045f)) {
             if (!waiting || std::fabs(c.height-candidate)>(pulse?.003f:.025f)) {
                 waiting=true; candidate=c.height; age=0; readings=1;
@@ -413,6 +414,18 @@ struct PlantState {
         V base[2]{},goal[2]{},delta[2]{};
         Contact targets[2]{};
         float yaw[2]{},twist[2]{},score[2]{},floorShift[2]{};
+        // [CHOSEN, not recovered] #12. A late snapshot moves both
+        // samples by the same amount on the sloped apron. Reject only
+        // common vertical noise on unchanged, stationary supports.
+        const auto unchanged=[&](int i) {
+            const auto c=feet[i], old=tread[i].current;
+            return !support[i].id && (!supports || !supports[i].id) &&
+                   usable(old) && usable(c) && c.y>.96f && old.y>.96f &&
+                   std::fabs(c.x-old.x)+std::fabs(c.z-old.z)<.01f;
+        };
+        const bool paired=!moving && swing<0 && unchanged(0) && unchanged(1) &&
+            std::fabs((feet[0].height-tread[0].current.height)-
+                      (feet[1].height-tread[1].current.height))<.0005f;
         for (int i=0;i<2;++i) {
             const int k=4+5*i;
             base[i]=worldPoint(root,pos(pose[k]));
@@ -462,7 +475,7 @@ struct PlantState {
                     floorShift[i]=rootShift;
                 } else if (diff<.0005f) floorShift[i]=rootShift;
             }
-            if (!moving) c=tread[i].filter(c,dt,!support[i].id && swing!=i && std::fabs(rootShift)<.0005f);
+            if (!moving) c=tread[i].filter(c,dt,!support[i].id && swing!=i && std::fabs(rootShift)<.0005f,paired);
             else tread[i]={};
             // Bridge a short seam between treads only for the existing
             // stance foot. Never bridge flight, two misses or a new step.

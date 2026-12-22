@@ -102,6 +102,23 @@ int main() {
             }
         }
         std::printf("pulse 8.1 mm %d Hz held both 5/5 phases\n",hz);
+        // The same impulse appears on both boots next to the Humvee
+        // even on a sloped surface, with a stationary display root.
+        {
+            PlantState bank{};
+            Mat4 body=root;
+            body.m[0]=body.m[10]=1;
+            body.m[13]=153.44212f;
+            for (int j=0;j<hz;++j) {
+                resetRig(rig);
+                const float jump=j%5==4?.0081f:0;
+                const Contact pair[]={{.01261f+jump,.14f,.99015f,0},
+                                      {-.00582f+jump,.14f,.99015f,0}};
+                float lower=0;
+                bank.apply(rig,body,pair,false,1.+double(j)/hz,lower);
+                if (j>=hz/2) assert(bank.locked[0] && bank.locked[1]);
+            }
+        }
         // A stationary tread can have oscillating *local* heights when
         // the pawn moves vertically or probes arrive a tick later. The
         // other sole is over an edge.

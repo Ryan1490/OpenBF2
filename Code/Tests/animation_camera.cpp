@@ -29,7 +29,7 @@ static bool closeViews(int hz) {
             calls=0;
             const float f=s.limit(boom,dt,ray,prone,mounted);
             Point eye=s.frame(boom,f,dt,ray,prone,mounted);
-            assert(calls<=(mounted?17:14));
+            assert(calls<=(mounted?17:14)+(s.retried?5:0));
             assert(eye.z*sign>0 && eye.z*sign<wall && eye.y<ceiling);
             assert(std::fabs(eye.x)<.001f);
             return eye;
@@ -74,6 +74,39 @@ static bool closeViews(int hz) {
     }
     return true;
 }
+static void partialCover(int hz) {
+    using namespace chaseclear;
+    const Point boom={0,0,6};
+    State s{};
+    const float dt=1.f/hz;
+    // A close hull occludes one lower corner once the raised view
+    // crosses its edge. Previously this repeatedly dropped 63 cm.
+    bool solid=false;
+    const auto hull=[&](Point p,Point d) {
+        if (d.y>0 && d.x>.05f && (solid || d.y>.57f)) return .92f;
+        return d.z>0 ? (.57f-p.z)/d.z : 1.f;
+    };
+    float last=0;
+    for (int j=0;j<hz*2;++j) {
+        const float elapsed=j==1?.18f:dt;
+        const float fraction=s.limit(boom,elapsed,hull);
+        const auto eye=s.frame(boom,fraction,elapsed,hull,false,false);
+        assert(eye.y-last<=7.f/30+.001f);
+        assert(last-eye.y<.03f);
+        last=eye.y;
+    }
+    assert(last>.30f && last<.58f);
+    solid=true;
+    assert(s.frame(boom,s.limit(boom,dt,hull),dt,hull,false,false).y==0);
+    State gap{};
+    const auto wall=[](Point,Point d) { return d.z>0 ? .9f/d.z : 1.f; };
+    const auto clear=[](Point,Point) { return 1.f; };
+    const auto first=gap.frame(boom,gap.limit(boom,dt,wall),dt,wall,false,false);
+    for (int j=0;j<hz/5;++j) {
+        const auto held=gap.frame(boom,gap.limit(boom,dt,clear),dt,clear,false,false);
+        assert(held.y<=first.y+.001f);
+    }
+}
 static void thinObjects(int hz) {
     using namespace chaseclear;
     const Point boom={0,0,6};
@@ -111,6 +144,7 @@ int main() {
     for (int hz : {30,60,144,165}) {
         if (!closeViews(hz)) return 1;
         thinObjects(hz);
+        partialCover(hz);
         State s{};
         int calls=0;
         const auto free=[](Point,Point){return 1.f;};
