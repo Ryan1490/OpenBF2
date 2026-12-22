@@ -1449,6 +1449,19 @@ void SkinnedMesh::updateBonePalettes()
                 state.heldFrames+=state.plant.locked[0] || state.plant.locked[1];
                 state.swingFrames+=state.plant.swing>=0;
                 state.contactFrames+=ground::usable(feet[0]) || ground::usable(feet[1]);
+                // [TEMP] #12. Distinguish a missing ray, a reach limit and
+                // an unsettled filter in a short failed acquisition.
+                static thread_local unsigned edges=0;
+                if (edges<12 && !state.plant.locked[0] && !state.plant.locked[1] &&
+                    (state.plant.pending[0]>.25f || state.plant.pending[1]>.25f)) {
+                    ++edges;
+                    std::fprintf(stderr,"BF2_FOOT_EDGE frame=%u y=%.5f raw=%.5f/%.5f tread=%.5f/%.5f wanted=%.5f/%.5f solved=%.5f/%.5f pending=%.3f/%.3f\n",
+                        frame,root->m[13],feet[0].height,feet[1].height,
+                        state.plant.tread[0].current.height,state.plant.tread[1].current.height,
+                        state.plant.correction[0].offset.y,state.plant.correction[1].offset.y,
+                        state.grounded[4].m[13]-base[4].m[13],state.grounded[9].m[13]-base[9].m[13],
+                        state.plant.pending[0],state.plant.pending[1]);
+                }
                 if (residual>state.peakError) state.peakError=residual;
                 if (correction>state.peakCorrection) state.peakCorrection=correction;
                 if (++state.samples==48) {

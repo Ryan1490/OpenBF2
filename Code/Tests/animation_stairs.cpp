@@ -58,25 +58,27 @@ int main() {
         Mat4 root{}, rig[13];
         root.m[5]=root.m[15]=1;
         // A stationary tread can have oscillating *local* heights when
-        // the pawn moves vertically. The other sole is over an edge.
-        {
+        // the pawn moves vertically or probes arrive a tick later. The
+        // other sole is over an edge.
+        for (bool delayed : {false,true}) {
             PlantState edge{};
             Mat4 body=root;
             body.m[0]=body.m[10]=1;
             int fixed=0;
             for (int j=0;j<hz;++j) {
                 resetRig(rig);
-                body.m[13]=j%2?.002f:-.005f;
-                Contact one[2]={{-body.m[13],0,1,0},{}};
+                const float surface=j%2?-.002f:.005f;
+                body.m[13]=delayed?0.f:-surface;
+                Contact one[2]={{surface,0,1,0},{}};
                 float lower=0;
                 edge.apply(rig,body,one,false,1.+double(j)/hz,lower);
                 assert(!edge.locked[1]);
                 if (edge.locked[0] && j>=hz/2) {
                     ++fixed;
-                    assert(std::fabs(worldPoint(body,pos(rig[4])).y-.1f)<.001f);
+                    assert(std::fabs(worldPoint(body,pos(rig[4])).y-.1f)<(delayed?.006f:.001f));
                 }
             }
-            std::printf("edge %d Hz held=%d/%d\n",hz,fixed,hz-hz/2);
+            std::printf("edge %d Hz async=%d held=%d/%d\n",hz,int(delayed),fixed,hz-hz/2);
             if (fixed!=hz-hz/2) return 1;
         }
         float peak=0,drop=0;

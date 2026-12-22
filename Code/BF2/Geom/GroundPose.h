@@ -432,9 +432,18 @@ struct PlantState {
             // measurements of the same static tread, never a bridged hit.
             const Contact previous=tread[i].current;
             if (pin && !locked[i] && swing!=i && !support[i].id &&
-                std::fabs(rootShift)<=.010f && usable(previous) && usable(c) &&
-                std::fabs(previous.height+rootShift-c.height)<.0005f)
-                floorShift[i]=rootShift;
+                std::fabs(rootShift)<=.010f && usable(previous) && usable(c)) {
+                const float prior=previous.height+rootShift;
+                const float diff=std::fabs(prior-c.height);
+                // While acquiring a flat static tread the collision and
+                // display samples may disagree by a fraction of a tick.
+                // Keep one measured level, never average across a riser.
+                if (previous.y>.999f && c.y>.999f && diff<.008f &&
+                    std::fabs(prior)<=.24f) {
+                    c.height=prior;
+                    floorShift[i]=rootShift;
+                } else if (diff<.0005f) floorShift[i]=rootShift;
+            }
             if (!moving) c=tread[i].filter(c,dt);
             else tread[i]={};
             // Bridge a short seam between treads only for the existing
