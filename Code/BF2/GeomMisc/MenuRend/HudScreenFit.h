@@ -59,15 +59,16 @@ struct Fit
 // the 800 units would be torn in two there.
 struct Line
 {
-    Line() : picture(0), low(0.0f), high(0.0f), bottom(0.0f), by(0.0f) {}
+    Line() : picture(0), low(0.0f), high(0.0f), bottom(0.0f), by(0.0f), away(0.0f) {}
 
     // How far a quad moves that shows a piece of the picture `of`, from `left` to `right` and from `top` to `foot`.
     float shift(const Fit& fit, const void* of, float left, float right, float top, float foot)
     {
         const float kLetter = 40.0f, kSpace = 12.0f;                        // units: no letter is larger, no space wider
         const bool letter = of && right - left < kLetter && foot - top < kLetter;
-        if (!letter || of != picture || left < low || left > high + kSpace || std::fabs(foot - bottom) >= kSpace)
+        if (!letter || of != picture || left < low || left > high + kSpace || std::fabs(foot - bottom) >= kSpace || away != fit.shownHalf - fit.madeHalf)
             by = fit.shift(left, right);
+        away = fit.shownHalf - fit.madeHalf;
         picture = letter ? of : 0;
         low = left;
         high = right;
@@ -77,7 +78,7 @@ struct Line
 
 private:
     const void* picture;                    // of the letter before
-    float low, high, bottom, by;
+    float low, high, bottom, by, away;
 };
 
 } // namespace screenfit

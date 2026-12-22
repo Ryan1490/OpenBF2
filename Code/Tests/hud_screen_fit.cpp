@@ -63,6 +63,7 @@ void theLines()
     check(line.shift(fit, &other, -399.0f, -392.0f, 112.0f, 122.0f) == 0.0f, "and so is another picture");
     line.shift(fit, &font, -480.0f, -403.0f, 112.0f, 122.0f);
     check(line.shift(fit, &font, -399.0f, -392.0f, 112.0f, 122.0f) == 0.0f, "and what is no letter");
+    check(std::fabs(line.shift(fit, &font, -530.0f, -523.0f, 100.0f, 110.0f) + away) < 0.1f, "a text of one letter");
     fit.set(0.75f, 16.0f / 9.0f);
     check(line.shift(fit, &font, -530.0f, -523.0f, 100.0f, 110.0f) == 0.0f, "nothing moves on the screen it was made for");
 }
