@@ -2184,6 +2184,15 @@ void Renderer::hudManagerFramePrep(float timeF)
 }
 
 
+// [CHOSEN, not recovered] IRenderView.h, kProjectionFromAfar: the eye that the shaders are told of is as far away as that view
+// draws from, so that water looks the same in every square of a map seen from above.
+static void eyeFromAfar(IRenderView* view, const float* matrix, float* eye)
+{
+    if (view->getProjectionMode() == kProjectionFromAfar)
+        for (int i = 0; i < 3; ++i)
+            eye[i] -= matrix[8 + i] * projectionAway(view->getFarPlane());
+}
+
 // Updates road constants and flushes the road queue with depth bias.
 // Requires a road renderer and terrain. Adds frame time again after the main accumulation.
 
@@ -2206,6 +2215,7 @@ void Renderer::roadQueuePass()
         camera[0] = matrix[12];
         camera[1] = matrix[13];
         camera[2] = matrix[14];
+        eyeFromAfar(view, matrix, camera);
     }
 
     Vec3 sun;
@@ -2362,6 +2372,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             dst[i] = src[i];
         float* cam = reinterpret_cast<float*>(raShaderConstantsAt(96));
         cam[0] = src[12]; cam[1] = src[13]; cam[2] = src[14];
+        eyeFromAfar(getRenderViewDup(), src, cam);
     }
     frameTimerTick(m_frameTimer);
 

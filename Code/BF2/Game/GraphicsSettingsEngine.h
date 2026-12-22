@@ -24,6 +24,8 @@ std::string screenModeAtStart();
 void started();                             // the renderer runs and the Default profile's video settings are read
 void profileLoaded(const std::string& directory);   // below the profiles' folder, "0001"
 bool profileChosen();                       // false on the login page, where only Default is in use
+bool profileText(const std::string& file, std::string& text);        // a file beside that of the settings
+void keepProfileText(const std::string& file, const std::string& text);
 void writeNow();                            // what is still to be written; else a second after the last change
 void stopping();
 

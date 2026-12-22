@@ -147,6 +147,8 @@ public:
     virtual int prepareRotation() = 0;
     virtual bool isPreparing() const = 0;
     virtual bool goOn() = 0;
+    // How far the making of a mesh is, for the loading screen; 0 of 0 once it is over.
+    virtual void making(int /*done*/, int /*count*/) {}
 };
 
 class BFNavmeshWorld : public INavmeshWorld
@@ -165,6 +167,7 @@ public:
     virtual bool runLevelFile();
     virtual bool readLevelMesh(std::vector<unsigned char>& out);
     virtual void breathe();
+    virtual void making(int done, int count);
     virtual int prepareRotation();
     virtual bool isPreparing() const { return m_preparing; }
     virtual bool goOn();

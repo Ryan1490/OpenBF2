@@ -29,10 +29,22 @@ class SystemInterface : public Rml::SystemInterface
 public:
     explicit SystemInterface(Backend& backend) : m_backend(backend) {}
 
-    double GetElapsedTime() override
+    // Windows' tick count moves 64 times a second: what follows it jerks on every screen.
+    double GetElapsedTime() override { return m_time; }
+    // Before every picture. One that was long in coming, because files were read for it, takes at most `longest` seconds of
+    // what moves: it goes on where it was, instead of being over before it was seen.
+    void next(double longest)
     {
-        static const ULONGLONG start = GetTickCount64();
-        return static_cast<double>(GetTickCount64() - start) / 1000.0;
+        const double now = seconds();
+        m_time += std::min(now - m_last, longest);
+        m_last = now;
+    }
+    static double seconds()
+    {
+        LARGE_INTEGER count, second;
+        QueryPerformanceCounter(&count);
+        QueryPerformanceFrequency(&second);
+        return static_cast<double>(count.QuadPart) / static_cast<double>(second.QuadPart);
     }
     void JoinPath(Rml::String& translated, const Rml::String& document, const Rml::String& path) override
     {
@@ -91,6 +103,7 @@ private:
     }
 
     Backend& m_backend;
+    double   m_time = 0.0, m_last = seconds();
 };
 
 // "page:/<name>" in the first folder that has it, "game:<path>" a file of the game or its archives.
@@ -308,29 +321,60 @@ public:
     {
         if (width <= 0 || height <= 0)
             return false;
+        const double begun = SystemInterface::seconds();
+        m_system.next(page == Page::Loading ? 60.0 : 0.05);         // a load draws few pictures, and tells real seconds
         m_renderer.setDevice(static_cast<IDirect3DDevice9*>(d3dDevice));
         const Rml::Vector2i size(width, height);
         if (size != m_context->GetDimensions())
             m_context->SetDimensions(size);
         // The pages are written for a screen 1080 high; on a small window letters stop getting smaller.
-        m_context->SetDensityIndependentPixelRatio(std::max(0.64f, std::min(height / 1080.0f, width / 1400.0f) * m_look.text));
+        m_context->SetDensityIndependentPixelRatio(std::max(0.64f, std::min(height / 1080.0f, width / 1400.0f) * (page == Page::Sheet ? 1.0f : m_look.text)));
         readAgain();
         wearLook();
+        Rml::ElementDocument* const before = m_document;
         Rml::ElementDocument* const document = show(page);
         if (!document)
             return false;
+        const bool fresh = document != before;          // there is no picture of it yet
         if (page == Page::Corner)
             placeCorner(document, width, height);
         if (page == Page::Settings || page == Page::Corner)
             refresh();
         else
-            m_home->refresh(page);
-        m_context->Update();
-        if (!m_renderer.beginFrame(0, 0, width, height, width, height, false))
+            m_home->refresh(page, m_look.still);
+        const bool turns = m_home->turns() || m_turns;
+        m_turns = false;
+        m_turned = turns && !fresh && !m_look.still && page != Page::Corner && page != Page::Sheet;
+        const double told = SystemInterface::seconds();
+        if (!m_turned)
+        {
+            Rml::Element* const list = m_toTop ? document->GetElementById("list") : nullptr;
+            m_toTop = false;
+            if (list)
+                list->SetScrollTop(0.0f);
+            m_context->Update();
+        }
+        const double laid = SystemInterface::seconds();
+        const bool drawn = render(width, height);
+        const double ended = SystemInterface::seconds();
+        if (ended - begun > 0.25)
+        {
+            char line[160];
+            std::snprintf(line, sizeof(line), "page %d took %.0f ms: %.0f to read, %.0f to lay out, %.0f to draw", static_cast<int>(page),
+                          1000.0 * (ended - begun), 1000.0 * (told - begun), 1000.0 * (laid - told), 1000.0 * (ended - laid));
+            m_backend.log(line);
+        }
+        return drawn;
+    }
+
+    bool turned() override { return m_turned; }
+
+    bool drawAgain(void* d3dDevice, int width, int height) override
+    {
+        if (!m_document || m_look.still || Rml::Vector2i(width, height) != m_context->GetDimensions())
             return false;
-        m_context->Render();
-        m_renderer.endFrame();
-        return true;
+        m_renderer.setDevice(static_cast<IDirect3DDevice9*>(d3dDevice));
+        return render(width, height);
     }
 
     void mouseMove(int x, int y) override
@@ -342,10 +386,19 @@ public:
     }
     void mouseButton(bool down) override
     {
+        m_home->touched();
+        const bool traced = std::getenv("OPENBF2_MENU_TRACE") != nullptr;
+        const auto called = [](Rml::Element* element) { return element ? element->GetAddress(false, false) : Rml::String("-"); };
+        if (traced)
+            std::fprintf(stderr, "ModernMenu: button %s at %d %d on %s, focus %s\n", down ? "down" : "up", m_mouseX, m_mouseY,
+                         called(m_context->GetHoverElement()).c_str(), called(m_context->GetFocusElement()).c_str());
         if (down)
             m_context->ProcessMouseButtonDown(0, 0);
         else
             m_context->ProcessMouseButtonUp(0, 0);
+        if (traced)
+            std::fprintf(stderr, "ModernMenu: then on %s, focus %s\n", called(m_context->GetHoverElement()).c_str(),
+                         called(m_context->GetFocusElement()).c_str());
     }
     void mouseWheel(float notches) override { m_context->ProcessMouseWheel(Rml::Vector2f(0.0f, -notches), 0); }
     bool pointerOnPage() override { return m_context->IsMouseInteracting(); }
@@ -416,6 +469,7 @@ public:
 
     bool keyDown(int virtualKey, bool shift, bool control) override
     {
+        m_home->touched();
         static const struct { int key; Rml::Input::KeyIdentifier name; } kKeys[] = {
             { VK_UP, Rml::Input::KI_UP }, { VK_DOWN, Rml::Input::KI_DOWN }, { VK_LEFT, Rml::Input::KI_LEFT },
             { VK_RIGHT, Rml::Input::KI_RIGHT }, { VK_HOME, Rml::Input::KI_HOME }, { VK_END, Rml::Input::KI_END },
@@ -442,7 +496,11 @@ public:
         if (unicode >= 32 && unicode != 127)
             m_context->ProcessTextInput(static_cast<Rml::Character>(unicode));
     }
-    bool back() override { return m_home->back(); }
+    bool back() override
+    {
+        m_home->touched();
+        return m_home->back();
+    }
 
 private:
     // ---- texts ----
@@ -609,6 +667,7 @@ private:
         on("step", [this](const Rml::VariantList& with) { step(word(with, 0), std::atoi(word(with, 1).c_str())); });
         on("turnTo", [this](const Rml::VariantList& with) { chooseTab(word(with, 0)); });
         on("choose", [this](const Rml::VariantList& with) {
+            m_turns = true;
             if (m_tab == "graphics")
                 m_backend.choosePreset(word(with, 0));
             else
@@ -619,7 +678,10 @@ private:
             put(m_second, word(with, 1) == "1", "aimsSecond");
             m_backend.bind(word(with, 0), m_second);
         });
-        on("forget", [this](const Rml::VariantList&) { m_backend.forgetAll(m_tab); });
+        on("forget", [this](const Rml::VariantList&) {
+            m_turns = true;
+            m_backend.forgetAll(m_tab);
+        });
         // The rail of a slider: where the mouse stands on it. "1" when the button is up again.
         model.BindEventCallback("slide", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& with) {
             Rml::Element* const rail = event.GetCurrentElement();
@@ -647,11 +709,11 @@ private:
         if (name == m_tab)
             return;
         m_tab = name;
+        m_turns = true;
         m_model.DirtyVariable("tab");
         m_selected.clear();
         m_nextRefresh = 0;
-        if (Rml::Element* const list = m_document ? m_document->GetElementById("list") : nullptr)
-            list->SetScrollTop(0.0f);
+        m_toTop = true;
     }
 
     void step(const std::string& name, int direction)
@@ -791,6 +853,7 @@ private:
 
         std::string about;
         const std::string notice = m_backend.notice(about);
+        m_turns = m_turns || notice.empty() != m_shown.notice.empty();
         put(m_shown.notice, notice.empty() ? notice : replaced(text(notice), "#", text(about)), "notice");
         put(m_shown.exchange, m_backend.canExchange(), "exchangeable");
 
@@ -804,11 +867,22 @@ private:
         put(m_shown.memory, status.videoMegabytes ? replaced(text("ui.memoryUsed"), "#", line) : std::string(), "memory");
         put(m_shown.close, replaced(text("ui.close"), "#", m_backend.keyLabel()), "close");
         float left = 0.0f;
-        put(m_shown.confirming, m_backend.confirming(left), "confirming");
+        const bool asks = m_backend.confirming(left);
+        m_turns = m_turns || asks != m_shown.confirming;
+        put(m_shown.confirming, asks, "confirming");
         put(m_shown.keep, replaced(text("ui.keep"), "#", std::to_string(static_cast<int>(left + 0.99f))), "keep");
     }
 
     // ---- documents ----
+
+    bool render(int width, int height)
+    {
+        if (!m_renderer.beginFrame(0, 0, width, height, width, height, false))
+            return false;
+        m_context->Render();
+        m_renderer.endFrame();
+        return true;
+    }
 
     Rml::ElementDocument* show(Page page)
     {
@@ -820,7 +894,7 @@ private:
             m_context->Update();
         }
         m_page = page;
-        static const char* const kFiles[] = { "settings.rml", "corner.rml", "home.rml", "pause.rml", "loading.rml", "round.rml" };
+        static const char* const kFiles[] = { "settings.rml", "corner.rml", "home.rml", "pause.rml", "loading.rml", "round.rml", "sheet.rml" };
         const std::string file = kFiles[static_cast<int>(page)];
         if (m_backend.language() != m_language)
             loadTexts();
@@ -925,6 +999,8 @@ private:
     Rml::ElementDocument*              m_document = nullptr;
     Page                               m_page = Page::Settings;
     bool                               m_missing = false;
+    bool                               m_turns = false, m_turned = false;      // much of the page changes; the last picture is that before
+    bool                               m_toTop = false;         // the list of the settings goes back to its beginning
     Rml::DataModelHandle               m_model;
     std::unique_ptr<Home>              m_home;
     Shown                              m_shown;

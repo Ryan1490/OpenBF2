@@ -4,8 +4,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 
 namespace modernmenu {
 namespace {
@@ -66,7 +68,8 @@ int nearest(const std::vector<int>& values, int wanted)
 } // anonymous namespace
 
 Home::Home(Rml::Context& context, Game& game, Text text, std::function<void()> options)
-    : m_context(context), m_game(game), m_text(std::move(text)), m_options(std::move(options))
+    : m_context(context), m_game(game), m_text(std::move(text)), m_options(std::move(options)), m_card(game, m_text),
+      m_rules(m_setup, m_matches, m_text)
 {
     bind();
 }
@@ -83,6 +86,12 @@ void Home::bind()
         named.RegisterMember("chosen", &Named::chosen);
     }
     model.RegisterArray<std::vector<Named>>();
+    m_card.bind(model);
+    m_rules.bind(model, [this](bool click) {
+        if (click)
+            m_game.sound("buttonPress");
+        m_next = 0.0;
+    });
     if (auto server = model.RegisterStruct<ShownServer>())
     {
         server.RegisterMember("name", &ShownServer::name);
@@ -127,16 +136,10 @@ void Home::bind()
     model.Bind("maps", &m_maps);
     model.Bind("modes", &m_modes);
     model.Bind("sizes", &m_sizes);
-    model.Bind("skills", &m_skills);
-    model.Bind("minutes", &m_minutes);
-    model.Bind("tickets", &m_tickets);
     model.Bind("bots", &m_setup.bots);
-    model.Bind("friendly", &m_setup.friendlyFire);
     model.Bind("mapName", &m_mapName);
     model.Bind("mapText", &m_mapText);
     model.Bind("picture", &m_picture);
-    model.Bind("botCount", &m_bots);
-    model.Bind("botMost", &m_botsMost);
     model.Bind("sources", &m_sources);
     model.Bind("servers", &m_servers);
     model.Bind("search", &m_search);
@@ -150,9 +153,27 @@ void Home::bind()
     model.Bind("loadMap", &m_loadMap);
     model.Bind("loadMode", &m_loadMode);
     model.Bind("loadText", &m_loadText);
-    model.Bind("loadPicture", &m_loadPicture);
+    model.Bind("loadTeams", &m_loadTeams);
+    model.Bind("loadGoal", &m_loadGoal);
+    model.Bind("loadStep", &m_loadStep);
+    model.Bind("loadLeft", &m_loadLeft);
+    model.Bind("loadItem", &m_loadItem);
+    model.Bind("loadWork", &m_loadWork);
+    model.Bind("workSeen", &m_workSeen);
+    model.Bind("workPart", &m_workPart);
+    model.Bind("loadFirst", &m_loadFirst);
+    model.Bind("percentWhole", &m_percentWhole);
+    model.Bind("walls", &m_walls);
+    model.Bind("facts", &m_facts);
+    model.Bind("list", &m_list);
+    model.Bind("listText", &m_listText);
+    model.Bind("listTab", &m_listTab);
+    model.Bind("listNow", &m_listNow);
+    model.Bind("shuffled", &m_shuffled);
+    model.Bind("tip", &m_tip);
     model.Bind("percent", &m_percent);
     model.Bind("ready", &m_ready);
+    model.Bind("enterIn", &m_enterIn);
     model.Bind("winner", &m_winner);
     model.Bind("roundMap", &m_roundMap);
     model.Bind("team0", &m_team0);
@@ -165,6 +186,7 @@ void Home::bind()
             m_game.sound("buttonPress");
             action(with);
             m_next = 0.0;                       // the answer in this very frame
+            m_turns = true;
         });
     };
     on("go", [this](const Rml::VariantList& with) { go(word(with, 0)); });
@@ -207,23 +229,44 @@ void Home::bind()
     on("mode", [this](const Rml::VariantList& with) { m_setup.mode = word(with, 0); });
     on("players", [this](const Rml::VariantList& with) { m_setup.size = number(with, 0); });
     on("against", [this](const Rml::VariantList& with) { put(m_setup.bots, word(with, 0) == "1", "bots"); });
-    on("skill", [this](const Rml::VariantList& with) { m_setup.botSkill = static_cast<float>(number(with, 0)) / 100.0f; });
-    on("minute", [this](const Rml::VariantList& with) { m_setup.minutes = number(with, 0); });
-    on("ticket", [this](const Rml::VariantList& with) { m_setup.tickets = number(with, 0); });
-    on("friendlyFire", [this](const Rml::VariantList&) { put(m_setup.friendlyFire, !m_setup.friendlyFire, "friendly"); });
-    on("fewer", [this](const Rml::VariantList&) { m_setup.botCount -= 1; });
-    on("more", [this](const Rml::VariantList&) { m_setup.botCount += 1; });
     on("start", [this](const Rml::VariantList&) { startGame(); });
-    model.BindEventCallback("botRail", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
-        Rml::Element* const rail = event.GetCurrentElement();
-        const float width = rail ? rail->GetBox().GetSize().x : 0.0f;
-        if (width <= 0.0f)
-            return;
-        const float x = event.GetParameter<float>("mouse_x", 0.0f) - rail->GetAbsoluteOffset(Rml::BoxArea::Content).x;
-        m_setup.botCount = 1 + static_cast<int>(std::max(0.0f, std::min(1.0f, x / width)) * (m_botsMost - 1) + 0.5f);
-        m_next = 0.0;
+    on("startList", [this](const Rml::VariantList&) { startList(); });
+    on("addMap", [this](const Rml::VariantList& with) {        // the event goes on to pickMap; refreshPlay finds its size
+        m_setup.map = word(with, 0);
+        m_adds = true;
     });
-
+    on("listAdd", [this](const Rml::VariantList&) { m_adds = true; });
+    on("listPick", [this](const Rml::VariantList& with) {
+        const size_t place = static_cast<size_t>(number(with, 0));
+        if (place >= m_matches.list.size())
+            return;
+        const bool bots = m_setup.bots;                         // the same for the whole list
+        m_setup = m_matches.list[place];
+        m_setup.bots = bots;
+        m_matches.edited = static_cast<int>(place);
+        m_layout = layoutOf(m_setup);                           // the bots are its own
+    });
+    on("listEverywhere", [this](const Rml::VariantList&) {
+        rulesForList(m_matches, m_setup);
+        keepSoon();
+    });
+    on("listMove", [this](const Rml::VariantList& with) {
+        moveInList(m_matches, number(with, 0), number(with, 1));
+        keepSoon();
+    });
+    on("listDrop", [this](const Rml::VariantList& with) {
+        dropFromList(m_matches, number(with, 0));
+        keepSoon();
+    });
+    on("listClear", [this](const Rml::VariantList&) {
+        m_matches.list.clear();
+        m_matches.edited = -1;
+        keepSoon();
+    });
+    on("listShuffle", [this](const Rml::VariantList&) {
+        m_matches.shuffled = !m_matches.shuffled;
+        keepSoon();
+    });
     on("source", [this](const Rml::VariantList& with) {
         m_source = word(with, 0);
         m_serversSeen = -1;
@@ -251,6 +294,8 @@ void Home::bind()
     on("connect", [this](const Rml::VariantList&) { connectNow(); });
     on("enter", [this](const Rml::VariantList&) { m_game.enter(); });
     m_model = model.GetModelHandle();
+    m_card.use(m_model);
+    m_rules.use(m_model);
 }
 
 // ---- moving about ----
@@ -258,8 +303,17 @@ void Home::bind()
 void Home::opened(Page page)
 {
     m_page = page;
+    m_turns = false;
+    m_roundTold = false;
+    if (page == Page::Loading)
+    {
+        m_tips.clear();                         // the keys may have changed
+        m_factsOf.clear();
+        m_wasReady = m_touched = m_prepared = false;
+    }
     m_next = 0.0;
     m_all.clear();                              // the mod may have changed
+    m_layout.clear();
     if (page == Page::Home)
     {
         put(m_view, Rml::String("home"), "view");
@@ -267,13 +321,44 @@ void Home::opened(Page page)
     }
 }
 
+void Home::readMatches()
+{
+    keepMatches();                              // of the profile before, if it is another one now
+    m_matches = m_game.matches();
+    m_matches.edited = placeInList(m_matches, m_setup);
+}
+
+void Home::keepMatches()
+{
+    if (m_keepAt > 0.0)
+        m_game.keep(m_matches);
+    m_keepAt = 0.0;
+}
+
+// The card without the vehicles that the rules leave out; the same one while neither changes.
+std::shared_ptr<const MapCard> Home::ruled(const std::shared_ptr<const MapCard>& card, const GameSetup& setup)
+{
+    using namespace dice::hfe::matchrules;
+    if (!card || (setup.rules[Vehicles] == EveryVehicle && setup.rules[VehicleDelay] == 100))
+        return card;
+    if (card != m_plain || setup.rules[Vehicles] != m_ruledFor[0] || setup.rules[VehicleDelay] != m_ruledFor[1])
+    {
+        m_plain = card;
+        m_ruledFor[0] = setup.rules[Vehicles];
+        m_ruledFor[1] = setup.rules[VehicleDelay];
+        m_ruled = std::make_shared<const MapCard>(underRules(*card, setup.rules));
+    }
+    return m_ruled;
+}
+
 // Only a map that this mod still has, with bots or players in that size.
 void Home::readLastMatch()
 {
     m_againRead = true;
-    GameSetup last;
+    readMatches();
+    const GameSetup last = m_matches.last;
     Rml::String again;
-    if (m_game.lastMatch(last))
+    if (!last.map.empty())
     {
         if (m_all.empty())
             m_all = m_game.maps();
@@ -283,9 +368,18 @@ void Home::readLastMatch()
             if (lower(map.path) != lower(last.map) || map.mode != last.mode
                 || std::find(sizes.begin(), sizes.end(), last.size) == sizes.end())
                 continue;
-            again = map.name + (last.bots ? ", " + std::to_string(last.botCount) + " " + m_text("menu.botsShort") : std::string());
-            m_last = last;
+            again = map.name + (last.bots && last.botCount >= 0 ? ", " + std::to_string(last.botCount) + " " + m_text("menu.botsShort") : std::string());
+            m_last.assign(1, last);
             break;
+        }
+    }
+    if (m_matches.listWasLast)
+    {
+        const std::vector<GameSetup> list = playable(matchesOfList(m_matches, last.bots, Rml::Math::RandomInteger(1 << 30)));
+        if (list.size() > 1)
+        {
+            again = listed(static_cast<int>(list.size()));
+            m_last = list;
         }
     }
     put(m_again, again, "again");
@@ -307,7 +401,7 @@ void Home::act(const std::string& what)
     if (what == "options")
         m_options();
     else if (what == "again" && !m_again.empty())
-        say(m_game.create(m_last));
+        startMatches(m_last, m_matches.last);
     else if (what == "original")
         m_game.originalMenu();
     else if (what == "quit")
@@ -323,9 +417,17 @@ void Home::act(const std::string& what)
     }
 }
 
+bool Home::turns()
+{
+    const bool asked[] = { m_turns, m_card.turns(), m_rules.turns() };      // all three, whatever the first says
+    m_turns = false;
+    return asked[0] || asked[1] || asked[2];
+}
+
 bool Home::back()
 {
     m_next = 0.0;
+    m_turns = true;
     if (m_page == Page::Loading || m_page == Page::Round)
         return true;                            // nowhere to go back to
     if (m_creating || m_deleting || m_asksPassword)
@@ -346,6 +448,12 @@ bool Home::back()
         return true;
     }
     return false;
+}
+
+void Home::touched()
+{
+    if (m_page == Page::Loading && m_ready)
+        m_touched = true;
 }
 
 void Home::accept()
@@ -383,12 +491,17 @@ void Home::giveKeyboard()
                 m_typeIn.clear();
 }
 
-void Home::refresh(Page page)
+void Home::refresh(Page page, bool still)
 {
     giveKeyboard();
     const double now = Rml::GetSystemInterface()->GetElapsedTime();
+    m_card.move(still ? 60.0 : now - m_seen);
+    m_seen = now;
     if (page == Page::Loading)
         refreshLoading();                       // few frames are drawn then, and each counts
+    GameSetup setup;
+    if (page == Page::Sheet && m_game.sheet(setup))
+        m_card.show(m_game.card(setup), 100);
     if (now < m_next)
         return;
     m_next = now + 0.15;
@@ -397,7 +510,10 @@ void Home::refresh(Page page)
     put(m_version, Rml::String(m_game.version()), "version");
     put(m_running, m_game.running(), "running");
     if (!m_message.empty() && now > m_messageUntil)
+    {
         put(m_message, Rml::String(), "message");
+        m_turns = true;
+    }
     if (page == Page::Home || page == Page::Pause)
     {
         std::string text;
@@ -411,10 +527,11 @@ void Home::refresh(Page page)
         refreshRound();
     if (page != Page::Home)
         return;
-    if (m_player.empty())
-        put(m_view, Rml::String("login"), "view");
-    else if (m_view == "login")
-        put(m_view, Rml::String("home"), "view");
+    if (m_player.empty() != (m_view == "login"))
+    {
+        put(m_view, Rml::String(m_player.empty() ? "login" : "home"), "view");
+        m_turns = true;
+    }
     if (m_view == "home" && !m_againRead && !m_running)
         readLastMatch();
     if (m_view == "login")
@@ -498,27 +615,23 @@ std::vector<int> Home::sizes() const
     return m_setup.bots ? m_all[place].botSizes : m_all[place].sizes;
 }
 
+std::string Home::layoutOf(const GameSetup& setup) { return setup.map + "/" + setup.mode + "/" + std::to_string(setup.size); }
+
 void Home::refreshPlay()
 {
     if (m_all.empty())
         m_all = m_game.maps();
-    if (!m_setupRead)
+    if (m_setup.map.empty())
     {
-        m_setupRead = true;
-        const std::string map = m_setup.map, mode = m_setup.mode;
-        m_setup = m_game.setup();
-        m_setup.map = map;
-        m_setup.mode = mode;
-        m_setup.bots = true;
+        readMatches();
+        if (!m_matches.last.map.empty())
+        {
+            m_setup = m_matches.last;           // the page opens on it
+            m_matches.edited = placeInList(m_matches, m_setup);
+            if (m_matches.edited >= 0)
+                m_layout = layoutOf(m_setup);
+        }
         m_model.DirtyVariable("bots");
-        m_model.DirtyVariable("friendly");
-    }
-    GameSetup last;
-    if (m_setup.map.empty() && m_game.lastMatch(last))
-    {
-        m_setup.map = last.map;                 // the page opens on it
-        m_setup.mode = last.mode;
-        m_setup.size = last.size;
     }
     if (shownMap() < 0 && !m_all.empty())
     {
@@ -542,11 +655,20 @@ void Home::refreshPlay()
     const std::vector<int> offered = sizes();
     if (!offered.empty() && std::find(offered.begin(), offered.end(), m_setup.size) == offered.end())
         m_setup.size = nearest(offered, m_setup.size);
-    put(m_botsMost, std::max(1, m_setup.mode == "gpm_coop" ? 63 : m_setup.size - 1), "botMost");
-    m_setup.botCount = std::max(1, std::min(m_botsMost, m_setup.botCount));
-    put(m_bots, m_setup.botCount, "botCount");
+    // Each map has bots of its own: Matches::maps.
+    const std::string layout = layoutOf(m_setup);
+    if (layout != m_layout)
+    {
+        m_layout = layout;
+        recallBots(m_matches, m_setup);
+    }
+    const bool changed = editList(m_matches, m_setup);
+    if ((m_adds && !offered.empty() && addToList(m_matches, m_setup)) || changed)
+        keepSoon();
+    m_adds = false;
+    refreshList();
 
-    std::vector<Named> maps, modes, sizeNames, skills, minutes, tickets;
+    std::vector<Named> maps, modes, sizeNames;
     for (const MapChoice& map : m_all)
     {
         if (maps.empty() || maps.back().name != map.path)
@@ -558,23 +680,19 @@ void Home::refreshPlay()
     }
     for (int size : offered)
         sizeNames.push_back({ std::to_string(size), std::to_string(size), "", size == m_setup.size });
-    const int skill = nearest({ 0, 50, 100 }, static_cast<int>(m_setup.botSkill * 100.0f + 0.5f));
-    for (int one : { 0, 50, 100 })
-        skills.push_back({ std::to_string(one), m_text("menu.skill" + std::to_string(one)), "", one == skill });
-    const int minute = nearest({ 0, 20, 40, 60 }, m_setup.minutes);
-    for (int one : { 0, 20, 40, 60 })
-        minutes.push_back({ std::to_string(one), one ? std::to_string(one) + " min" : m_text("menu.noLimit"), "", one == minute });
-    const int ticket = nearest({ 100, 150, 200, 300 }, m_setup.tickets);
-    for (int one : { 100, 150, 200, 300 })
-        tickets.push_back({ std::to_string(one), std::to_string(one) + " %", "", one == ticket });
-    m_setup.minutes = minute;
-    m_setup.tickets = ticket;
+    const std::shared_ptr<const MapCard> card = shownMap() < 0 ? std::shared_ptr<const MapCard>() : m_game.card(m_setup);
+    m_card.show(ruled(card, m_setup), m_setup.tickets);
+    const std::string sides[2] = { card && !card->team[0].empty() ? m_card.teamName(card->team[0]) : std::string(),
+                                   card && !card->team[1].empty() ? m_card.teamName(card->team[1]) : std::string() };
+    m_rules.show(card.get(), sides);
+    const double time = Rml::GetSystemInterface()->GetElapsedTime();
+    if (m_rules.changed())
+        m_keepAt = time + 1.0;
+    else if (m_keepAt > 0.0 && time > m_keepAt)
+        keepMatches();
     if (replace(m_maps, maps)) m_model.DirtyVariable("maps");
     if (replace(m_modes, modes)) m_model.DirtyVariable("modes");
     if (replace(m_sizes, sizeNames)) m_model.DirtyVariable("sizes");
-    if (replace(m_skills, skills)) m_model.DirtyVariable("skills");
-    if (replace(m_minutes, minutes)) m_model.DirtyVariable("minutes");
-    if (replace(m_tickets, tickets)) m_model.DirtyVariable("tickets");
 
     const int place = shownMap();
     put(m_mapName, place < 0 ? Rml::String() : Rml::String(m_all[place].name), "mapName");
@@ -582,11 +700,106 @@ void Home::refreshPlay()
     put(m_picture, picture(place < 0 ? std::string() : m_all[place].picture), "picture");
 }
 
+void Home::keepSoon()
+{
+    m_keepAt = Rml::GetSystemInterface()->GetElapsedTime() + 1.0;
+    m_next = 0.0;
+}
+
+// Those that this mod still has, with bots if there are to be some.
+std::vector<GameSetup> Home::playable(const std::vector<GameSetup>& matches)
+{
+    if (m_all.empty())
+        m_all = m_game.maps();
+    std::vector<GameSetup> fine;
+    for (const GameSetup& one : matches)
+        for (const MapChoice& map : m_all)
+        {
+            const std::vector<int>& sizes = one.bots ? map.botSizes : map.sizes;
+            if (lower(map.path) == lower(one.map) && map.mode == one.mode && std::find(sizes.begin(), sizes.end(), one.size) != sizes.end())
+            {
+                fine.push_back(one);
+                break;
+            }
+        }
+    return fine;
+}
+
+Rml::String Home::listed(int count, const char* one, const char* more) const
+{
+    std::string text = m_text(count == 1 ? one : more);
+    const size_t at = text.find('#');
+    if (at != std::string::npos)
+        text.replace(at, 1, std::to_string(count));
+    return text;
+}
+
+void Home::refreshList()
+{
+    std::vector<Named> rows;
+    int fine = 0;
+    for (size_t i = 0; i < m_matches.list.size(); ++i)
+    {
+        GameSetup one = m_matches.list[i];
+        one.bots = m_setup.bots;
+        std::string name = one.map;
+        for (const MapChoice& map : m_all)
+            if (lower(map.path) == lower(one.map))
+                name = map.name;
+        const bool plays = !playable(std::vector<GameSetup>(1, one)).empty();
+        fine += plays;
+        std::string note = m_text("mode." + one.mode) + ", " + std::to_string(one.size);
+        if (!plays)
+            note += ", " + m_text("list.cannot");
+        else
+        {
+            if (one.bots && one.botCount >= 0)
+                note += ", " + std::to_string(one.botCount) + " " + m_text("menu.botsShort");
+            if (one.tickets != 100)
+                note += ", " + std::to_string(one.tickets) + " % " + m_text("list.tickets");
+            if (one.minutes)
+                note += ", " + std::to_string(one.minutes) + " min";
+            note += ", " + listed(one.rules[dice::hfe::matchrules::Rounds], "list.round", "list.rounds");
+        }
+        rows.push_back({ std::to_string(i), std::to_string(i + 1) + ".  " + name, note, static_cast<int>(i) == m_matches.edited });
+    }
+    if (replace(m_list, rows))
+        m_model.DirtyVariable("list");
+    put(m_listText, fine ? Rml::String(m_text("list.start") + " (" + listed(fine) + ")") : Rml::String(), "listText");
+    put(m_listTab, rows.empty() ? Rml::String(m_text("rule.tab.list")) : Rml::String(m_text("rule.tab.list") + " \xC2\xB7 " + std::to_string(rows.size())),
+        "listTab");
+    put(m_shuffled, m_matches.shuffled, "shuffled");
+    put(m_listNow, m_matches.edited < 0 ? Rml::String() : listed(m_matches.edited + 1, "list.now", "list.now"), "listNow");
+}
+
+// `last` is what the page opens on the next time, and whose rules the list has when it is started again.
+void Home::startMatches(const std::vector<GameSetup>& matches, const GameSetup& last)
+{
+    const std::string refusal = m_game.create(matches);
+    if (refusal.empty())
+    {
+        const GameSetup kept = last;                            // it may be the one that is replaced
+        m_matches.last = kept;
+        m_matches.listWasLast = matches.size() > 1;
+        m_keepAt = 1.0;
+        keepMatches();
+    }
+    say(refusal);
+}
+
 void Home::startGame()
 {
     if (sizes().empty())
         return say(m_setup.bots ? "menu.noBotsHere" : "menu.chooseMap");
-    say(m_game.create(m_setup));
+    startMatches(std::vector<GameSetup>(1, m_setup), m_setup);
+}
+
+void Home::startList()
+{
+    const std::vector<GameSetup> list = playable(matchesOfList(m_matches, m_setup.bots, Rml::Math::RandomInteger(1 << 30)));
+    if (list.empty())
+        return say("list.empty");
+    startMatches(list, list.size() > 1 ? m_setup : list[0]);
 }
 
 // ---- servers ----
@@ -649,6 +862,7 @@ void Home::joinNow()
             return type("password");
         }
         put(m_asksPassword, false, "asksPassword");
+        m_joined = row;
         say(m_game.join(row.address, row.hostPort, row.queryPort, m_password));
         m_password.clear();
         m_model.DirtyVariable("password");
@@ -670,6 +884,7 @@ void Home::connectNow()
     }
     if (address.empty() || port < 1 || port > 65535)
         return say("menu.badAddress");
+    m_joined = ServerRow();
     say(m_game.join(address, port, 29900, m_password));
     m_password.clear();
     m_model.DirtyVariable("password");
@@ -679,13 +894,192 @@ void Home::connectNow()
 
 void Home::refreshLoading()
 {
-    const Loading now = m_game.loading();
+    Loading now = m_game.loading();
+    if (now.ready && !m_prepared)
+    {
+        m_prepared = true;
+        if (m_game.makesPictures())
+            now = m_game.loading();
+    }
     put(m_loadMap, Rml::String(now.map), "loadMap");
     put(m_loadMode, Rml::String(now.mode.empty() ? std::string() : m_text(now.mode)), "loadMode");
     put(m_loadText, Rml::String(now.description.empty() ? now.welcome : now.description), "loadText");
-    put(m_loadPicture, picture(now.picture), "loadPicture");
-    put(m_percent, static_cast<int>(now.progress * 100.0f + 0.5f), "percent");
+    put(m_percent, static_cast<float>(std::floor(now.progress * 5000.0) / 50.0), "percent");
+    put(m_percentWhole, static_cast<int>(now.progress * 100.0), "percentWhole");
     put(m_ready, now.ready, "ready");
+
+    if (now.ready && !m_wasReady)
+    {
+        m_readySince = Rml::GetSystemInterface()->GetElapsedTime();
+        m_nextFacts = 0.0;                          // with the pictures that were made meanwhile
+        m_turns = true;
+        m_game.loaded();
+    }
+    m_wasReady = now.ready;
+    int enterIn = 0;
+    if (now.ready && !m_touched && m_game.entersAlone())
+    {
+        const double left = 3.0 - (Rml::GetSystemInterface()->GetElapsedTime() - m_readySince);
+        enterIn = static_cast<int>(std::ceil(left));
+        if (left <= 0.0)
+        {
+            m_touched = true;                       // asked once
+            m_game.enter();
+        }
+        else if (enterIn != m_enterIn)
+            m_game.countDown();
+    }
+    put(m_enterIn, std::max(0, enterIn), "enterIn");
+
+    // The names of the files run by: ten in a second can be followed, sixty cannot.
+    const double moment = Rml::GetSystemInterface()->GetElapsedTime();
+    if (moment >= m_nextItem)
+    {
+        m_nextItem = moment + 0.1;
+        std::string item = now.item;
+        if (!item.empty() && now.count)
+            item += "   " + std::to_string(now.count) + (now.usual >= now.count ? " / " + std::to_string(now.usual) : std::string());
+        put(m_loadItem, Rml::String(now.ready ? std::string() : item), "loadItem");
+
+        // What is made only once for this map: it says so while it lasts, and that it is there for a moment after.
+        if (!now.work.empty() || !m_workName.empty())
+        {
+            const bool over = now.work.empty();
+            std::string name = lower(over ? m_workName : now.work);
+            put(m_loadWork, Rml::String(m_text("load.work." + name + (over ? ".done" : ""))), "loadWork");
+            put(m_workPart, over ? 100 : static_cast<int>(now.workPart * 100.0), "workPart");
+            m_workName = now.work;
+            m_workUntil = moment + 1.5;
+        }
+        put(m_workSeen, moment < m_workUntil, "workSeen");
+    }
+
+    // The rest changes a few times in a load; the bar alone moves in every frame.
+    const double time = Rml::GetSystemInterface()->GetElapsedTime();
+    if (time < m_nextFacts && now.map == m_factsOf)
+        return;
+    if (now.map != m_factsOf)
+        m_loadOpened = time;
+    m_nextFacts = time + 0.25;
+    m_factsOf = now.map;
+
+    m_card.show(now.own ? ruled(now.card, now.setup) : now.card, now.own ? now.setup.tickets : now.ticketRatio);
+    std::vector<Named> walls, facts;
+    if (now.pictures != m_wallsOf)
+    {
+        m_wallsOf = now.pictures;
+        m_wallsFrom = time;
+    }
+    const double since = time - m_wallsFrom;
+    const size_t seen = now.pictures.empty() ? 0 : static_cast<size_t>(since / 6.0) % now.pictures.size();
+    // Each is read shortly before its turn: four at once held up the first page by half a second and take 80 MB.
+    const size_t read = static_cast<size_t>((since + 1.5) / 6.0) + 1;
+    for (size_t i = 0; i < now.pictures.size() && i < read; ++i)
+        walls.push_back({ picture(now.pictures[i]), "", since > 3.0 ? "moves" : "", i == seen });
+    while (walls.size() < m_walls.size())               // the views of the page ask for each one that was there once
+        walls.push_back({ "none", "", "", false });
+    if (replace(m_walls, walls))
+        m_model.DirtyVariable("walls");
+
+    put(m_loadTeams, Rml::String(now.team[0].empty() || now.team[1].empty() ? std::string()
+                                 : m_card.teamName(now.team[0]) + "  " + m_text("load.against") + "  " + m_card.teamName(now.team[1])), "loadTeams");
+    put(m_loadGoal, Rml::String(now.goal), "loadGoal");
+    const auto fact = [&facts, this](const char* label, const std::string& value) { facts.push_back({ m_text(label), value, "", false }); };
+    if (now.size > 0)
+    {
+        if (now.places > 1)
+            fact("load.list", std::to_string(now.place) + " / " + std::to_string(now.places) + ", " + m_text("load.next") + " " + now.next);
+        fact("load.size", std::to_string(now.size) + " " + m_text("load.players"));
+    }
+    if (now.own)
+    {
+        using namespace dice::hfe::matchrules;
+        const dice::hfe::matchrules::Rules& rules = now.setup.rules;
+        if (now.setup.bots)
+        {
+            fact("load.bots", now.setup.botCount < 0 ? m_text("rule.byMap") : std::to_string(now.setup.botCount));
+            const std::string levels[] = { m_text(rules[LevelOne] < 0 ? "level.mod" : "level." + std::to_string(rules[LevelOne])),
+                                           m_text(rules[LevelTwo] < 0 ? "level.mod" : "level." + std::to_string(rules[LevelTwo])) };
+            fact("load.skill", levels[0] == levels[1] ? levels[0] : levels[0] + " / " + levels[1]);
+        }
+        fact("load.minutes", now.setup.minutes ? std::to_string(now.setup.minutes) + " min" : m_text("menu.noLimit"));
+        const std::string own[] = { now.card ? Card::ticketsOf(*now.card, 0, now.setup.tickets) : std::string(),
+                                    now.card ? Card::ticketsOf(*now.card, 1, now.setup.tickets) : std::string() };
+        if (!own[0].empty() && !own[1].empty())
+            fact("load.tickets", own[0] == own[1] ? own[0] : own[0] + " / " + own[1]);
+        const bool hurts = rules[HurtSoldiers] || rules[HurtVehicles] || rules[BlastSoldiers] || rules[BlastVehicles] || rules[Mines];
+        fact("load.friendly", m_text(hurts ? "load.yes" : "load.no"));
+        if (rules[Vehicles] != EveryVehicle)
+            fact("load.vehicles", m_text("rule.vehicles" + std::to_string(rules[Vehicles])));
+        if (rules[Realistic])
+            fact("load.realistic", m_text("load.yes"));
+    }
+    else
+    {
+        if (!now.welcome.empty() && !now.description.empty())
+            fact("load.server", now.welcome);
+        if (m_joined.places > 0)
+        {
+            fact("load.online", std::to_string(m_joined.players) + " / " + std::to_string(m_joined.places));
+            fact("load.ping", std::to_string(m_joined.ping) + " ms");
+        }
+    }
+    if (const Tally* const tally = tallyOf(m_matches, now.level))
+    {
+        std::string told = m_text("load.tallyOf");
+        for (const int number : { tally->played, tally->won, tally->best })
+            if (told.find('#') != std::string::npos)
+                told.replace(told.find('#'), 1, std::to_string(number));
+        fact("load.tally", told);
+    }
+    if (replace(m_facts, facts))
+        m_model.DirtyVariable("facts");
+
+    const std::string step = now.phase.empty() ? std::string() : m_text("step." + now.phase);
+    const bool fromAbove = now.minimapPart >= 0.0;
+    std::string taken = fromAbove ? m_text("load.minimap") : now.pictureOf ? m_text("load.picture") : std::string();
+    if (taken.find('#') != std::string::npos)
+        taken.replace(taken.find('#'), 1, fromAbove ? std::to_string(static_cast<int>(now.minimapPart * 100.0)) + " %"
+                                                    : std::to_string(now.picture) + " / " + std::to_string(now.pictureOf));
+    put(m_loadStep, Rml::String(!taken.empty() ? taken : now.ready ? m_text("load.ready") : step == "step." + now.phase ? m_text("load.step") : step), "loadStep");
+    const int left = static_cast<int>(std::ceil(now.secondsLeft));
+    std::string text = left > 0 && !now.ready ? m_text("load.left") : std::string();
+    if (text.find('#') != std::string::npos)
+        text.replace(text.find('#'), 1, std::to_string(left));
+    put(m_loadLeft, Rml::String(text), "loadLeft");
+    put(m_loadFirst, Rml::String(now.firstTime && !now.ready ? m_text("load.first") : std::string()), "loadFirst");
+
+    if (m_tips.empty())
+        readTips();
+    if (!m_tips.empty())
+        put(m_tip, m_tips[static_cast<size_t>((time - m_loadOpened) / 8.0) % m_tips.size()], "tip");
+}
+
+// tip.1, tip.2 and so on, "{jump}" being the key of that action. Another one comes first at each load.
+void Home::readTips()
+{
+    for (int i = 1; ; ++i)
+    {
+        const std::string name = "tip." + std::to_string(i);
+        std::string text = m_text(name);
+        if (text == name)
+            break;
+        bool whole = true;
+        for (size_t at; whole && (at = text.find('{')) != std::string::npos;)
+        {
+            const size_t end = text.find('}', at);
+            std::string key = end == std::string::npos ? std::string() : m_game.keyOf(text.substr(at + 1, end - at - 1));
+            if (!key.empty() && key[0] == '@')
+                key = m_text(key.substr(1));
+            whole = !key.empty();                       // no key for it: this tip is not told
+            if (whole)
+                text.replace(at, end + 1 - at, key);
+        }
+        if (whole)
+            m_tips.push_back(text);
+    }
+    if (!m_tips.empty())
+        std::rotate(m_tips.begin(), m_tips.begin() + static_cast<long>(std::time(nullptr) % static_cast<long long>(m_tips.size())), m_tips.end());
 }
 
 void Home::refreshRound()
@@ -714,6 +1108,17 @@ void Home::refreshRound()
             row.commander = one.commander;
             sides[t].push_back(row);
         }
+    if (!m_roundTold && !round.level.empty())
+        for (int t = 0; t < 2; ++t)
+            for (const RoundPlayer& one : round.players[t])
+                if (one.local)
+                {
+                    m_roundTold = true;
+                    m_matches = m_game.matches();       // the profile may be another one than the page has read
+                    addToTally(m_matches, round.level, round.winner == t + 1, one.score);
+                    m_keepAt = 1.0;
+                    keepMatches();
+                }
     if (replace(m_side0, sides[0])) m_model.DirtyVariable("side0");
     if (replace(m_side1, sides[1])) m_model.DirtyVariable("side1");
 }

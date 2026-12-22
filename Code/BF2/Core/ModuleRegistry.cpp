@@ -15,6 +15,9 @@
 #endif
 #if !DEDICATED
 #include "LoadingRepaint.h"                        // [CHOSEN] the loading screen's pacing
+#include "../Menu/Modern/ModernMenuBridge.h"        // [CHOSEN] the loading page that moves
+#include <algorithm>
+#include <thread>
 #include "LoadTimeline.h"
 #endif
 
@@ -32,6 +35,7 @@ std::list<ConsoleObject*>& combatAreaConsoleObjects();      // Game/GameLogic/Ga
 std::list<ConsoleObject*>& bf2RenderConsoleObjects();       // Game/Module.cpp, renderer.*
 #if !DEDICATED
 std::list<ConsoleObject*>& openBf2ControlsConsoleObjects(); // Game/Main/OpenBF2ControlsConsole.cpp [CHOSEN, not recovered]
+std::list<ConsoleObject*>& openBf2MapsConsoleObjects(); // Game/Main/OpenBF2MapsConsole.cpp [CHOSEN, not recovered]
 namespace graphics { std::list<ConsoleObject*>& consoleObjects(); }  // Game/GraphicsSettingsEngine.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& menuTeamConsoleObjects();        // client PE ModuleGame list 0x98913C
 std::list<ConsoleObject*>& swiffHostConsoleObjects();       // client gameModes.con binding
@@ -992,6 +996,7 @@ bool ModuleBF2::init()
 {
 #if !DEDICATED
     consoleObjects()->registerConsoleObjects(openBf2ControlsConsoleObjects());  // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(openBf2MapsConsoleObjects());  // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(graphics::consoleObjects());       // [CHOSEN, not recovered]
 #endif
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
@@ -1008,6 +1013,7 @@ bool ModuleBF2::close()
 {
 #if !DEDICATED
     consoleObjects()->unregisterConsoleObjects(openBf2ControlsConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(openBf2MapsConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(graphics::consoleObjects());
 #endif
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
@@ -1034,7 +1040,55 @@ bool ModuleGame::init()
 
 #if !DEDICATED
 // [CHOSEN, not recovered] docs/loading.md, https://github.com/kr4uzi/OpenBF2/issues/41
-static LoadingRepaint s_loadingRepaint;
+static LoadingRepaint  s_loadingRepaint;
+static std::thread::id s_loadingThread;
+static LoadingBudget   s_loadingBudget;
+static bool            s_loadingPaints = false, s_loadingAppActive = true;
+
+// Our own loading page moves, so it is drawn up to 60 times a second, at the cost of a twelfth of the load's time. Retail's
+// Flash page stands still between two steps; ten times a second is enough there.
+static void repaintLoading(bool complete, bool withMovie)
+{
+    const double begun = g_system->getWallClockTime();
+    const bool moves = modern::replacesMenu();
+    if (!s_loadingRepaint.due(begun, complete, moves ? 1.0 / 60.0 : 0.1) || (moves && !complete && !s_loadingBudget.allows(begun)))
+    {
+        loadtimeline::repaintSkipped();
+        return;
+    }
+    s_loadingPaints = true;
+    if (withMovie)
+        menuLogic->update(1.0);                             // +0x28, the literal 1.0
+    const double updated = g_system->getWallClockTime();
+    if (menuLogic->beginFrame())                            // +0x2C
+    {
+        const double ready = g_system->getWallClockTime();
+        menuLogic->display();                               // +0x30
+        const double shown = g_system->getWallClockTime();
+        menuLogic->endFrame();                              // +0x34
+        const double ended = g_system->getWallClockTime();
+        if (ended - begun > 0.1)
+        {
+            char line[160];
+            std::snprintf(line, sizeof(line), "A repaint of %.2f s: %.2f to update, %.2f to begin, %.2f to draw, %.2f to end", ended - begun,
+                          updated - begun, ready - updated, shown - ready, ended - shown);
+            loadtimeline::note(line);
+        }
+        s_loadingBudget.spent(ended, ended - begun);
+        s_loadingRepaint.painted(ended, complete);
+        loadtimeline::repainted(ended - begun);
+    }
+    s_loadingPaints = false;
+}
+
+// Between the progress events, at every file that the load opens (LoadStat.h). Never inside a repaint, which may itself
+// open the pictures of the page, nor on a thread that reads ahead.
+static void paintLoadingStep()
+{
+    if (!s_loadingPaints && s_loadingAppActive && menuLogic && g_system && std::this_thread::get_id() == s_loadingThread
+        && menuLogic->getClassId() == CID_BetweenRoundsLogic && modern::replacesMenu() && modern::loadingSettled())
+        repaintLoading(false, false);
+}
 #endif
 
 // Handles client loading and progress events. The dedicated image has no menu behavior.
@@ -1057,6 +1111,7 @@ void ModuleGame::handleEvent(EventCategory category, unsigned int id, EventNode*
         if (id == 15)                                       // CEActivateApp
         {
             m_appActive = *static_cast<bool*>(data);
+            s_loadingAppActive = m_appActive;
             s_loadingRepaint.restart();
         }
         return;
@@ -1068,6 +1123,10 @@ void ModuleGame::handleEvent(EventCategory category, unsigned int id, EventNode*
         {
         case 3:                                             // ECMenuMenuEvent_InitLoadingScreen
             s_loadingRepaint.restart();
+            s_loadingThread = std::this_thread::get_id();   // [CHOSEN, not recovered]
+            s_loadingBudget = LoadingBudget();
+            loadtimeline::screenOpened();
+            setLoadPaint(&paintLoadingStep);
             if (menuLogic)
             {
                 menuLogic->release();
@@ -1097,22 +1156,8 @@ void ModuleGame::handleEvent(EventCategory category, unsigned int id, EventNode*
             {
                 // [CHOSEN, not recovered] Retail repaints on every event, one per effect loaded. The
                 // event's data is the progress in percent.
-                const bool   complete = data && *static_cast<const float*>(data) >= 100.0f;
-                const double begun    = g_system->getWallClockTime();
-                if (!s_loadingRepaint.due(begun, complete))
-                {
-                    loadtimeline::repaintSkipped();
-                    return;
-                }
-                menuLogic->update(1.0);                     // +0x28, the literal 1.0
-                if (menuLogic->beginFrame())                // +0x2C
-                {
-                    menuLogic->display();                   // +0x30
-                    menuLogic->endFrame();                  // +0x34
-                    const double ended = g_system->getWallClockTime();
-                    s_loadingRepaint.painted(ended, complete);
-                    loadtimeline::repainted(ended - begun);
-                }
+                if (!s_loadingPaints)
+                    repaintLoading(data && *static_cast<const float*>(data) >= 100.0f, true);
             }
             return;
 

@@ -1265,9 +1265,15 @@ void TextureManager::refreshFileSuffix()
 {
     if (!m_byteD8)
         return;
-    for (TextureCache::iterator node = m_textures.begin(); node != m_textures.end(); ++node)
+    // [CHOSEN, not recovered] docs/loading.md: the loading screen goes on in between. Its event runs the load callback, so
+    // the next texture is looked up by name, as in preload().
+    std::string at;
+    for (TextureCache::iterator node = m_textures.begin(); node != m_textures.end(); node = m_textures.upper_bound(at))
     {
-        EngineTexture* const texture = node->second;
+        at = node->first;
+        eventManager->postEvent(static_cast<EventCategory>(10), 6, const_cast<char*>("Loading Textures.."), 0.0f);
+        node = m_textures.find(at);
+        EngineTexture* const texture = node != m_textures.end() ? node->second : 0;
         if (!texture)
             continue;
         const std::string name(node->first.c_str());

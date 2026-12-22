@@ -1,0 +1,31 @@
+// [CHOSEN, not recovered] The picture that lies over a level seen from above: what is outside the combat area is dark and
+// hatched, red at its edge, as on the infomaps of BF2; and the order of the flags, where a level tells one. docs/maps.md
+//
+// Plain data in, no engine: Code/Tests/map_plan.cpp
+
+#ifndef GAME_MAPHATCHING_H
+#define GAME_MAPHATCHING_H
+
+#include "MapPlan.h"
+
+#include <string>
+#include <vector>
+
+namespace dice {
+namespace hfe {
+namespace mapinfo {
+
+struct Leg                                  // from one flag to the next
+{
+    Place from, to;
+    int   team;                             // who has both; 0: a line of its own
+};
+
+// A square .tga of `pixels`, of the part of the level that Plan::middle and Plan::side tell. Empty: nothing to draw.
+std::string hatchingOf(const Plan& plan, const std::vector<Leg>& legs, int pixels);
+
+} // namespace mapinfo
+} // namespace hfe
+} // namespace dice
+
+#endif // GAME_MAPHATCHING_H

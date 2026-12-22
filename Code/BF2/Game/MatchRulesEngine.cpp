@@ -1,0 +1,261 @@
+// [CHOSEN, not recovered] docs/match-rules.md
+#include "MatchRulesEngine.h"
+
+#include "GameServer/ServerInfo.h"
+#include "GameServer/ServerSettings.h"
+#include "GeneralSettings.h"
+#include "IGameLogic.h"
+#include "MapList.h"
+#include "MapPlan.h"
+#include "Objects/IObjectTemplate.h"
+#include "Objects/VehicleHudCompTemplate.h"
+#include "../Core/ClassManager.h"
+#include "../Core/Ids.h"
+#include "../Core/StringUtil.h"
+#include "../IO/Console/Console.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+namespace dice {
+namespace hfe {
+
+extern ClassManager* classManager;
+
+namespace matchrules {
+
+namespace {
+
+struct Match
+{
+    bool  on = false, bots = false, spoken = false;     // spoken: console lines of it may still be in force
+    int   count = 0;
+    int   leftOut = 0;          // vehicles of this level
+    int   delays = 0;           // that were told
+    Rules rules;
+    std::vector<Planned> maps;
+    int   at = -1;              // in maps
+};
+Match s_match;
+
+// What the server's own file says of the values below, to be put back: a match does not change that file.
+struct Server
+{
+    bool  kept = false;
+    int   startDelay = 0;
+    float downTime = 10.0f;
+    bool  balance = false;
+    bool  freeCamera = true, outside = true, nose = true, hits = true;
+} s_server;
+
+void run(const std::vector<std::string>& lines)
+{
+    if (!io::mainConsole)
+        return;
+    for (const std::string& line : lines)
+    {
+        std::string answer;
+        io::mainConsole->executeLine(line + "\n", answer, false, false, false, false, true);
+        if (!answer.empty())
+            std::fprintf(stderr, "MatchRules: %s: %s\n", line.c_str(), answer.c_str());
+    }
+}
+
+void toServer()
+{
+    if (!serverSettings)
+        return;
+    const bool real = s_match.rules[Realistic] != 0;
+    if (!s_server.kept)
+    {
+        s_server.kept = true;
+        s_server.downTime = serverSettings->m_manDownTime;
+        s_server.balance = serverSettings->m_autoBalanceTeam;
+        s_server.startDelay = serverSettings->m_startDelay;
+        s_server.freeCamera = serverSettings->m_allowFreeCam;
+        s_server.outside = serverSettings->m_allowExternalViews;
+        s_server.nose = serverSettings->m_allowNoseCam;
+        s_server.hits = serverSettings->m_hitIndicator;
+    }
+    if (s_match.rules[StartDelay] >= 0)
+        serverSettings->m_startDelay = s_match.rules[StartDelay];
+    if (s_match.rules[DownTime] >= 0)
+        serverSettings->m_manDownTime = static_cast<float>(s_match.rules[DownTime]);
+    if (s_match.bots && s_match.rules[Share] != 50)
+        serverSettings->m_autoBalanceTeam = false;      // else players are moved to where the bots are fewer
+    if (real)
+    {
+        serverSettings->setAllowFreeCam(false);
+        serverSettings->setAllowExternalViews(false);
+        serverSettings->setAllowNoseCam(false);
+        serverSettings->setHitIndicator(false);
+    }
+}
+
+void putBack()
+{
+    serverSettings->m_startDelay = s_server.startDelay;
+    serverSettings->m_manDownTime = s_server.downTime;
+    serverSettings->m_autoBalanceTeam = s_server.balance;
+    serverSettings->setAllowFreeCam(s_server.freeCamera);
+    serverSettings->setAllowExternalViews(s_server.outside);
+    serverSettings->setAllowNoseCam(s_server.nose);
+    serverSettings->setHitIndicator(s_server.hits);
+}
+
+// What the menu told the server for the first map, for this one. The fields themselves: sv.noVehicles refuses while a server
+// runs, and the level that it would harm is gone.
+void serverFor(const Planned& one)
+{
+    if (!serverSettings)
+        return;
+    const Rules& rules = one.rules;
+    const bool onFoot = rules[Vehicles] == OnFoot;
+    serverSettings->m_ticketRatio = one.tickets;
+    serverSettings->m_timeLimit = one.minutes * 60;
+    serverSettings->m_roundsPerMap = rules[Rounds] ? rules[Rounds] : 99;
+    serverSettings->m_spawnTime = static_cast<float>(rules[SpawnTime]);
+    serverSettings->m_soldierFriendlyFire = rules[HurtSoldiers] ? 100 : 0;
+    serverSettings->m_vehicleFriendlyFire = rules[HurtVehicles] ? 100 : 0;
+    serverSettings->m_soldierSplashFriendlyFire = rules[BlastSoldiers] ? 100 : 0;
+    serverSettings->m_vehicleSplashFriendlyFire = rules[BlastVehicles] ? 100 : 0;
+    serverSettings->m_friendlyFireWithMines = rules[Mines] != 0;
+    serverSettings->m_noVehicles = onFoot;
+    serverSettings->setCoopBotCount(one.count < 0 ? one.size : one.count);
+    if (gameLogic)
+        gameLogic->setNoVehiclesMode(onFoot);
+    if (serverInfo)                             // for the other computers, and the player's own client
+    {
+        serverInfo->m_block.noVehicles = onFoot;
+        serverInfo->setDirty(true);
+    }
+    if (s_server.kept)
+        putBack();
+    toServer();
+}
+
+// The server has gone on to another map of the list, or begins the same one again.
+void nextOfList()
+{
+    const MapList::Entry* const entry = s_match.on && !s_match.maps.empty() && mapList && mapList->validateIndex(mapList->getCurrentMap())
+        ? mapList->getEntry(mapList->getCurrentMap()) : 0;
+    if (!entry)
+        return;
+    const int count = static_cast<int>(s_match.maps.size()), from = (std::max)(0, mapList->getCurrentMap());
+    for (int i = 0; i < count; ++i)             // the same place first: a layout can be in the list twice
+    {
+        const Planned& one = s_match.maps[(from + i) % count];
+        if (compareIgnoreCase(one.level, entry->name) != 0 || compareIgnoreCase(one.mode, entry->gameMode) != 0 || one.size != entry->mapSize)
+            continue;
+        s_match.at = (from + i) % count;
+        s_match.rules = one.rules;
+        s_match.count = one.count;
+        serverFor(one);
+#if !DEDICATED
+        if (IGeneralSettings* const general = static_cast<IGeneralSettings*>(classManager->getSingleton(std::string("GeneralSettings"))))
+        {
+            general->setMaxBots(one.count < 0 ? one.size : one.count);      // where neither the map nor the player says it
+            if (one.rules[LevelOne] >= 0)
+                general->setBotSkill(one.rules[LevelOne] / 4.0f);
+        }
+#endif
+        std::fprintf(stderr, "MatchRules: map %d of %d of the list, %s, tickets %d %%, %d min, %d rounds\n", s_match.at + 1, count,
+                     one.level.c_str(), one.tickets, one.minutes, one.rules[Rounds]);
+        return;
+    }
+}
+
+std::string kindOf(const std::string& vehicle, const world::IObjectTemplate* objectTemplate)
+{
+    int type = -1;
+    if (objectTemplate)
+        if (world::VehicleHudCompTemplate* const hud = static_cast<world::VehicleHudCompTemplate*>(
+                const_cast<world::IObjectTemplate*>(objectTemplate)->queryComponent(world::IID_IVehicleHudCompTemplate)))
+            type = hud->getVehicleType();
+    return mapinfo::kindOf(vehicle, mapinfo::kindOfType(type));
+}
+
+} // anonymous namespace
+
+void choose(const Rules& rules, bool bots, int count)
+{
+    forget();
+    s_match.on = true;
+    s_match.bots = bots;
+    s_match.count = count;
+    s_match.rules = rules;
+    toServer();
+}
+
+void plan(const std::vector<Planned>& maps)
+{
+    s_match.maps = maps;
+    s_match.at = -1;
+}
+
+int planned() { return s_match.on && s_match.maps.size() > 1 ? s_match.at : -1; }
+
+void forget()
+{
+    s_match.on = false;
+    s_match.maps.clear();
+    if (!s_server.kept || !serverSettings)
+        return;
+    s_server.kept = false;
+    putBack();
+}
+
+const Rules* chosen() { return s_match.on ? &s_match.rules : 0; }
+
+void levelBegins(bool server)
+{
+    if (!server)
+        forget();
+    if (s_match.spoken)
+        run(linesToUndo());
+    nextOfList();
+    s_match.spoken = false;
+    s_match.leftOut = s_match.delays = 0;
+}
+
+void levelScriptsRan()
+{
+    if (!s_match.on)
+        return;
+    toServer();
+    const std::vector<std::string> lines = linesOf(s_match.rules, s_match.bots, s_match.count);
+    run(lines);
+    s_match.spoken = true;
+    std::fprintf(stderr, "MatchRules: %d bots, %s, %d lines, %d vehicles left out\n", s_match.bots ? s_match.count : 0,
+                 textOf(s_match.rules).c_str(), static_cast<int>(lines.size()), s_match.leftOut);
+}
+
+void weightSides(float& one, float& two)
+{
+    if (s_match.on)
+        weightsOf(s_match.rules, one, two);
+}
+
+bool leavesOut(const std::string& vehicle, const world::IObjectTemplate* objectTemplate)
+{
+    const bool out = s_match.on && s_match.rules[Vehicles] != EveryVehicle && removes(s_match.rules[Vehicles], kindOf(vehicle, objectTemplate));
+    s_match.leftOut += out;
+    return out;
+}
+
+float rangeShare() { return s_match.on ? s_match.rules[Range] / 100.0f : 1.0f; }
+
+float delayShare(const std::string& vehicle, const world::IObjectTemplate* objectTemplate)
+{
+    if (!s_match.on || s_match.rules[VehicleDelay] == 100 || kindOf(vehicle, objectTemplate).empty())
+        return 1.0f;
+    if (s_match.delays++ < 3)
+        std::fprintf(stderr, "MatchRules: %s is back after %d %% of its time\n", vehicle.c_str(), s_match.rules[VehicleDelay]);
+    return s_match.rules[VehicleDelay] / 100.0f;
+}
+
+} // namespace matchrules
+} // namespace hfe
+} // namespace dice

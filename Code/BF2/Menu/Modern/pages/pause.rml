@@ -10,7 +10,7 @@
 		<button class="entry" data-event-click="act('resume')">{{ 'menu.resume' | t }}</button>
 		<button class="entry" data-event-click="act('options')">{{ 'menu.options' | t }}</button>
 		<button class="entry" data-event-click="act('leave')">{{ 'menu.leave' | t }}</button>
-		<button class="entry small" data-event-click="act('quit')">{{ 'menu.quit' | t }}</button>
+		<button class="entry" data-event-click="act('quit')">{{ 'menu.quit' | t }}</button>
 	</div>
 	<div id="message" data-if="message != ''">{{message}}</div>
 </body>

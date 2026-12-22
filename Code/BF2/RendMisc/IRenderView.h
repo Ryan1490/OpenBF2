@@ -64,5 +64,12 @@ public:
 // Retail x86: 1072 bytes (0x430); x64 adds the wider vptr and its alignment (issue #7).
 const unsigned int kRenderViewObjectBytes = sizeof(void*) == 4 ? 1072u : 1080u;
 
+// [CHOSEN, not recovered] docs/maps.md. A projection mode of ours, the picture of mode 1 for shaders that take the depth of
+// a point from its w: the logarithmic depth of some mods. In mode 1 that is 1 everywhere, and what is drawn last covers
+// all the rest. Here w grows with the distance, as if the eye were projectionAway() metres behind the view: `z` metres in
+// front of it, things are drawn away / (away + z) times as large. Those shaders end at 10 000 metres.
+const unsigned int kProjectionFromAfar = 2u;
+inline float projectionAway(float farPlane) { return farPlane < 8900.0f ? 9900.0f - farPlane : 1000.0f; }
+
 } } }
 #endif

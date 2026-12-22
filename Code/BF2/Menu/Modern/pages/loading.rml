@@ -3,16 +3,46 @@
 	<title>OpenBF2 loading</title>
 	<link type="text/rcss" href="menu.rcss"/>
 	<link type="text/rcss" href="home.rcss"/>
+	<link type="text/template" href="card.rml"/>
 </head>
 <body class="page loading" data-model="menu">
-	<div id="wall" data-style-decorator="loadPicture"></div>
+	<div id="plain" data-if="walls.size == 0"></div>
+	<div class="wall" data-for="one : walls" data-class-seen="one.chosen" data-class-moves="one.note != ''" data-style-decorator="one.name"></div>
 	<div id="veil"></div>
+	<div id="dusk"></div>
+
+	<template src="card"></template>
+
 	<div id="about">
 		<div class="mod">{{loadMode}}</div>
 		<div class="big">{{loadMap}}</div>
+		<div id="teams" data-if="loadTeams != ''">{{loadTeams}}</div>
 		<div class="text">{{loadText}}</div>
-		<div id="bar" data-if="!ready"><div class="fill" data-style-width="percent + '%'"></div></div>
-		<div id="ready" class="button strong wide" data-if="ready" data-event-click="enter()">{{ 'menu.enterGame' | t }}</div>
+		<div class="text goal" data-if="loadGoal != ''">{{loadGoal}}</div>
+		<div id="facts">
+			<div class="fact" data-for="one : facts">
+				<div class="caption">{{one.name}}</div>
+				<div class="factValue">{{one.label}}</div>
+			</div>
+		</div>
+		<div id="tip" data-if="tip != ''"><span class="tipName">{{ 'load.tip' | t }}</span>{{tip}}</div>
+	</div>
+
+	<div id="work" data-class-seen="workSeen">
+		<div class="workName"><div class="grow">{{loadWork}}</div><div class="workPart">{{workPart}} %</div></div>
+		<div class="workBar"><div class="fill" data-style-width="workPart + '%'"></div></div>
+	</div>
+
+	<div id="foot2">
+		<div id="first" data-if="loadFirst != ''">{{loadFirst}}</div>
+		<div id="below">
+			<div id="step">{{loadStep}}</div>
+			<div id="item">{{loadItem}}</div>
+			<div id="left">{{loadLeft}}</div>
+			<div id="percent" data-if="!ready">{{percentWhole}} %</div>
+			<div id="ready" class="button strong wide" data-if="ready" data-event-click="enter()">{{ 'menu.enterGame' | t }}<span data-if="enterIn > 0">  ({{enterIn}})</span></div>
+		</div>
+		<div id="bar"><div class="fill" data-style-width="percent + '%'"></div></div>
 	</div>
 </body>
 </rml>

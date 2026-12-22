@@ -10,6 +10,21 @@ namespace modern {
 
 modernmenu::Game& engineGame();
 
+// openbf2.maps.exportCards: Page::Sheet has the main menu while there are cards left. After each frame of it; `save` is that of
+// RendMisc/OverlayFrame.h.
+bool sheetsWanted();
+void sheetDrawn(bool (*save)(const char* file, int widest), int width);
+
+// The game runs below the loading page, which waits for the player: the pictures of the level are made by then.
+bool pageWaits();
+void stopWaiting();
+
+// A match was asked for: the loading page is there first, then beginNow() starts it. The page stays until the load has a menu
+// of its own (begun()), or until the main menu has a message to tell.
+bool pageBegins();
+void beginNow();
+void begun();
+
 } // namespace modern
 } // namespace hfe
 } // namespace dice

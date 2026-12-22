@@ -18,7 +18,15 @@ struct OverlayFrame
     // Lays the picture so far over itself, out of focus and pale: `strength` 0 to 1, and wholly inside `sheet` (left, top,
     // right, bottom in pixels; may be null).
     void (*soften)(float strength, const float* sheet);
+    // The picture so far, before any page, as a .jpg of at most `widest` pixels. False when the file cannot be written.
+    bool (*save)(const char* file, int widest);
+    // The middle of it, `side` x `side` pixels from the top left, 0xRRGGBB. False when it is smaller than that.
+    bool (*read)(int side, unsigned* points);
     void (*film)();                         // the film of the main menu over everything (RendDX9/MenuFilm.h)
+    // Keeps the picture so far; fade() lays it over those of later frames, `strength` 0 to 1. It is gone after a frame that
+    // asked for neither (RendDX9/PageFade.h).
+    bool (*keep)();
+    void (*fade)(float strength);
     bool  open;                             // only while the event is handed out: a listener reached later draws nothing
 };
 

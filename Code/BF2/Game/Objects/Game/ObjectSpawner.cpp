@@ -33,6 +33,7 @@
 #include "../GameLogicComp/ArmorGLComp.h"            // armorTemplateCanBeDestroyed
 #include "../GameLogicComp/ArmorGLCompTemplate.h"
 #include "EngineBase.h"                              // m_input - the hold arm's engine test
+#include "../../MatchRulesEngine.h"                 // [CHOSEN, not recovered] docs/match-rules.md
 #include <cmath>                                     // sqrtf / fabsf
 
 #include <cstdlib>
@@ -266,6 +267,10 @@ void ObjectSpawner::calcSpawnDelay()
     m_spawnDelay = m_template->m_minSpawnDelay
                  + (m_template->m_maxSpawnDelay - m_template->m_minSpawnDelay) * 0.0f;
 #endif
+    // [CHOSEN, not recovered] docs/match-rules.md
+    const float share = matchrules::delayShare(m_template->m_objectTemplates[m_team].name, m_template->m_objectTemplates[m_team].resolved);
+    if (share != 1.0f && m_spawnDelay > 0.0f)
+        m_spawnDelay *= share;
 }
 
 // getCollisionMesh - 0x818EF90, 307 B: the per-team lazy cache. The int argument is ignored -

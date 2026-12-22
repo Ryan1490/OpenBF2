@@ -1,0 +1,359 @@
+// [CHOSEN, not recovered] See MapPlan.h. The square around the combat area is that of the infomap tool that many mods
+// ship (python/infomap, by worldlife).
+
+#include "MapPlan.h"
+
+#include "MapDescription.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <sstream>
+
+namespace dice {
+namespace hfe {
+namespace mapinfo {
+
+namespace {
+
+const char kBlank[] = " \t\r\n\v\f";
+
+// Calls `use` with the words of each line that is not a remark, the first one in lower case.
+template <class Use> void eachLine(const std::string& text, Use use)
+{
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);)
+    {
+        std::vector<std::string> words;
+        for (std::size_t at = line.find_first_not_of(kBlank); at != std::string::npos; at = line.find_first_not_of(kBlank, at))
+        {
+            const bool quoted = line[at] == '"';                // a text of several words; up to the end where the mark is not closed
+            const std::size_t from = quoted ? at + 1 : at;
+            const std::size_t end = (std::min)(line.size(), quoted ? line.find('"', from) : line.find_first_of(kBlank, from));
+            words.push_back(line.substr(from, end - from));
+            at = quoted && end < line.size() ? end + 1 : end;
+            while (quoted && end == line.size() && !words.back().empty() && std::strchr(kBlank, words.back().back()))
+                words.back().pop_back();
+        }
+        if (words.size() < 2)
+            continue;
+        words[0] = lower(words[0]);
+        if (words[0] != "rem")
+            use(words);
+    }
+}
+
+std::vector<double> numbersOf(const std::string& text)      // "78.808/154.114/-53.510"
+{
+    std::vector<double> numbers;
+    std::istringstream stream(text);
+    for (std::string one; std::getline(stream, one, '/');)
+        numbers.push_back(std::atof(one.c_str()));
+    return numbers;
+}
+
+struct Spawner
+{
+    std::string vehicle[3];
+    double      soonest, latest;
+};
+
+struct PlacedSpawner
+{
+    Spawner of;
+    int     flag;                           // -1: none
+    double  x, z;
+};
+
+double sizeOfArea(const std::vector<Place>& corners)
+{
+    double twice = 0.0;
+    for (std::size_t i = 0; i < corners.size(); ++i)
+    {
+        const Place& a = corners[i];
+        const Place& b = corners[(i + 1) % corners.size()];
+        twice += a.x * b.z - b.x * a.z;
+    }
+    return std::fabs(twice) / 2.0;
+}
+
+} // anonymous namespace
+
+std::string kindOf(const std::string& vehicle)
+{
+    // The usual parts of BF2's names: "ustnk_m1a2", "us_tnk_m1a2", "ch_the_z8", "usair_f18". The first that fits counts.
+    static const char* const kParts[][2] = {
+        { "wasp", "" }, { "tower", "" }, { "radar", "" }, { "crate", "" }, { "aav_", "antiair" }, { "zu232", "antiair" },
+        { "tnk", "tank" }, { "apc", "apc" }, { "ifv", "apc" }, { "lav25", "apc" },
+        { "ahe", "attackHelicopter" }, { "tiger", "attackHelicopter" }, { "ah64", "attackHelicopter" },
+        { "the_", "helicopter" }, { "she_", "helicopter" }, { "che_", "helicopter" }, { "littlebird", "helicopter" },
+        { "artil", "artillery" }, { "art_", "artillery" }, { "ars_", "artillery" }, { "usart", "artillery" },
+        { "jet", "jet" }, { "air_", "jet" }, { "afb_", "jet" }, { "eurofighter", "jet" }, { "fantan", "jet" },
+        { "jep", "jeep" }, { "jeep", "jeep" }, { "_atv", "jeep" }, { "faav", "jeep" }, { "hmmwv", "jeep" }, { "musclecar", "jeep" }, { "civiliancar", "jeep" },
+        { "_semi", "jeep" }, { "boat", "boat" } };
+    const std::string name = lower(vehicle);
+    for (const auto& part : kParts)
+        if (name.find(part[0]) != std::string::npos)
+            return part[1];
+    return std::string();
+}
+
+std::string withRuns(const std::string& path, const std::function<std::string(const std::string&)>& read, int deep)
+{
+    std::string all;
+    std::istringstream lines(read(path));
+    for (std::string line; std::getline(lines, line);)
+    {
+        std::istringstream words(line);
+        std::string what, file;
+        words >> what >> file;
+        std::string folder = path.substr(0, path.rfind('/') == std::string::npos ? 0 : path.rfind('/'));
+        bool inside = lower(what) == "run" && !file.empty() && deep > 0;
+        while (inside && file.compare(0, 3, "../") == 0)
+        {
+            inside = !folder.empty();
+            folder.erase(folder.rfind('/') == std::string::npos ? 0 : folder.rfind('/'));
+            file.erase(0, 3);
+        }
+        const std::string text = inside ? withRuns(folder.empty() ? file : folder + "/" + file, read, deep - 1) : std::string();
+        all += text.empty() ? line + "\n" : text;
+    }
+    return all;
+}
+
+std::string kindOfType(int vehicleHudType)
+{
+    static const char* const kTypes[] = { "tank", "apc", "helicopter", "jeep", "jet", "antiair", "boat" };
+    return vehicleHudType >= 0 && vehicleHudType < 7 ? kTypes[vehicleHudType] : "";
+}
+
+std::string kindOf(const std::string& vehicle, const std::string& byType)
+{
+    const std::string byName = kindOf(vehicle);
+    return byType.empty() || (byType == "helicopter" && byName == "attackHelicopter") ? byName : byType;
+}
+
+Look lookOf(const std::string& tweak)
+{
+    Look look;
+    eachLine(tweak, [&look](const std::vector<std::string>& words) {
+        if (words[0] == "objecttemplate.vehiclehud.hudname" && look.name.empty())
+            look.name = words[1];
+        else if (words[0] == "objecttemplate.vehiclehud.minimapicon" && look.icon.empty())
+            look.icon = words[1];
+        else if (words[0] == "objecttemplate.vehiclehud.vehicletype" && look.kind.empty())
+        {
+            look.kind = kindOfType(std::atoi(words[1].c_str()));
+        }
+    });
+    return look;
+}
+
+// ServerGameLogic::getDefaultNumberOfTickets: the first size that is not smaller than the level's, else the largest.
+int ticketsOf(const std::string& scripts, const std::string& mode, int size, int team)
+{
+    std::map<int, int> bySize;
+    int always = -1;
+    eachLine(scripts, [&](const std::vector<std::string>& words) {
+        if (words[0] == "gamelogic.setdefaultnumberofticketsex" && words.size() > 3 && std::atoi(words[2].c_str()) == team)
+            bySize[std::atoi(words[1].c_str())] = std::atoi(words[3].c_str());
+        else if (words[0] == "gamelogic.setdefaultnumberoftickets" && words.size() > 2 && std::atoi(words[1].c_str()) == team)
+            always = std::atoi(words[2].c_str());
+    });
+    if (bySize.empty())
+        return always;
+    const std::map<int, int>::const_iterator found = bySize.lower_bound(lower(mode) == "gpm_coop" ? 16 : size);
+    return found != bySize.end() ? found->second : bySize.rbegin()->second;
+}
+
+Plan planOf(const std::string& objects, const std::string& terrain, const std::string& init)
+{
+    Plan plan;
+    eachLine(terrain, [&plan](const std::vector<std::string>& words) {
+        if (words[0] == "heightmapcluster.setheightmapsize")
+            plan.size = std::atof(words[1].c_str());
+    });
+    eachLine(init, [&plan](const std::vector<std::string>& words) {
+        const int team = std::atoi(words[1].c_str());
+        if (words[0] == "gamelogic.setteamname" && words.size() > 2 && (team == 1 || team == 2))
+            plan.team[team] = words[2];
+        // AIX: run ../../Objects/faction_init.con 1 "ch"
+        else if (words[0] == "run" && words.size() > 3 && lower(words[1]).find("faction_init") != std::string::npos
+                 && (words[2] == "1" || words[2] == "2"))
+        {
+            std::string side = words[3];
+            for (std::size_t i = 0; i < side.size(); ++i)
+                if (side[i] >= 'a' && side[i] <= 'z')
+                    side[i] = static_cast<char>(side[i] - 'a' + 'A');
+            plan.team[words[2] == "1" ? 1 : 2] = side;
+        }
+    });
+
+    std::map<std::string, Flag> flags;      // templates, by name in lower case
+    std::map<std::string, Spawner> spawners;
+    std::vector<PlacedSpawner> placed;
+    bool ofSpawner = false;                 // the object that is being placed
+    Flag* flag = 0;
+    Spawner* spawner = 0;                   // the template that is being described
+    std::string object;                     // the object that is being placed
+    std::vector<std::vector<Place> > areas;
+    std::vector<int> areaFor;               // CombatArea.vehicles: 0 land, 1 sea, 2 air, 3 helicopters, 4 all, 5 both of the air
+    eachLine(objects, [&](const std::vector<std::string>& words) {
+        const std::string& what = words[0];
+        if (what == "weapontemplate.maxrange" || (what == "run" && lower(words[1]).find("/ranges_") != std::string::npos))
+            plan.ranges = true;                 // the second one is AIX: Objects/mapsettings/ranges_64.con
+        if (what == "objecttemplate.create" && words.size() > 2)
+        {
+            flag = 0;
+            spawner = 0;
+            if (lower(words[1]) == "controlpoint")
+            {
+                const Flag one = { words[2], -1, 0, 0.0, 0.0, false };
+                flag = &(flags[lower(words[2])] = one);
+            }
+            else if (lower(words[1]) == "objectspawner")
+            {
+                Spawner one;
+                one.soonest = one.latest = -1.0;
+                spawner = &(spawners[lower(words[2])] = one);
+            }
+        }
+        else if (flag && what == "objecttemplate.team")
+            flag->team = std::atoi(words[1].c_str());
+        else if (flag && what == "objecttemplate.controlpointid")
+            flag->id = std::atoi(words[1].c_str());
+        else if (flag && what == "objecttemplate.setcontrolpointname")
+            flag->name = words[1];
+        else if (flag && what == "objecttemplate.unabletochangeteam")
+            flag->base = std::atoi(words[1].c_str()) != 0;
+        else if (spawner && what == "objecttemplate.minspawndelay")
+            spawner->soonest = std::atof(words[1].c_str());
+        else if (spawner && what == "objecttemplate.maxspawndelay")
+            spawner->latest = std::atof(words[1].c_str());
+        else if (spawner && what == "objecttemplate.setobjecttemplate" && words.size() > 2)
+        {
+            const int team = std::atoi(words[1].c_str());
+            if (team >= 0 && team <= 2)
+                spawner->vehicle[team] = words[2];
+        }
+        else if (what == "object.create")
+        {
+            object = lower(words[1]);
+            const std::map<std::string, Spawner>::iterator one = spawners.find(object);
+            ofSpawner = one != spawners.end();
+            if (ofSpawner)
+            {
+                const PlacedSpawner here = { one->second, -1, 0.0, 0.0 };
+                placed.push_back(here);
+            }
+        }
+        else if (what == "object.absoluteposition")
+        {
+            const std::vector<double> at = numbersOf(words[1]);
+            if (at.size() == 3 && ofSpawner)
+            {
+                placed.back().x = at[0];
+                placed.back().z = at[2];
+            }
+            const std::map<std::string, Flag>::iterator one = flags.find(object);
+            if (one == flags.end() || at.size() != 3)
+                return;
+            Flag here = one->second;
+            here.x = at[0];
+            here.z = at[2];
+            plan.flags.push_back(here);
+        }
+        else if (what == "object.setcontrolpointid")
+        {
+            if (ofSpawner)
+                placed.back().flag = std::atoi(words[1].c_str());
+        }
+        else if (what == "combatarea.create")
+        {
+            areas.push_back(std::vector<Place>());
+            areaFor.push_back(4);
+        }
+        else if (what == "combatarea.vehicles" && !areas.empty())
+            areaFor.back() = std::atoi(words[1].c_str());
+        else if (what == "combatarea.addareapoint" && !areas.empty())
+        {
+            const std::vector<double> at = numbersOf(words[1]);
+            if (at.size() == 2)
+            {
+                const Place corner = { at[0], at[1] };
+                areas.back().push_back(corner);
+            }
+        }
+    });
+
+    for (std::size_t p = 0; p < placed.size(); ++p)
+    {
+        int team = 0;
+        bool free = false;                      // a flag that is nobody's: whoever takes it has the vehicle
+        for (std::size_t i = 0; i < plan.flags.size(); ++i)
+            if (plan.flags[i].id >= 0 && plan.flags[i].id == placed[p].flag)
+            {
+                team = plan.flags[i].team == 1 || plan.flags[i].team == 2 ? plan.flags[i].team : 0;
+                free = team == 0;
+            }
+        // ObjectSpawner::spawn makes nothing for a side its template names no vehicle for.
+        const std::string* const by = placed[p].of.vehicle;
+        const Placed one = { free ? !by[1].empty() ? by[1] : by[2] : by[team], team, placed[p].x, placed[p].z,
+                             placed[p].of.soonest, (std::max)(placed[p].of.soonest, placed[p].of.latest) };
+        if (!one.vehicle.empty())
+            plan.placed.push_back(one);
+    }
+
+    // The editor has written the corners of some levels twice (Great Wall).
+    for (std::size_t i = 0; i < areas.size(); ++i)
+    {
+        const std::size_t half = areas[i].size() / 2;
+        bool twice = half > 2 && areas[i].size() % 2 == 0;
+        for (std::size_t k = 0; twice && k < half; ++k)
+            twice = areas[i][k].x == areas[i][k + half].x && areas[i][k].z == areas[i][k + half].z;
+        if (twice)
+            areas[i].resize(half);
+    }
+    for (int sky = 0; sky < 2 && plan.area.empty(); ++sky)      // that of planes only when there is no other
+        for (std::size_t i = 0; i < areas.size(); ++i)
+            if (areas[i].size() > 2 && (sky != 0 || areaFor[i] == 4 || areaFor[i] < 2) && sizeOfArea(areas[i]) > sizeOfArea(plan.area))
+                plan.area = areas[i];
+
+    std::vector<Place> around = plan.area;
+    for (std::size_t i = 0; around.empty() && i < plan.flags.size(); ++i)
+        for (std::size_t k = 0; k < plan.flags.size(); ++k)
+        {
+            const Place at = { plan.flags[k].x, plan.flags[k].z };
+            around.push_back(at);
+        }
+    if (around.empty())
+    {
+        plan.side = plan.size;
+        return plan;
+    }
+    Place low = around[0], high = around[0];
+    for (std::size_t i = 0; i < around.size(); ++i)
+    {
+        low.x = (std::min)(low.x, around[i].x);
+        low.z = (std::min)(low.z, around[i].z);
+        high.x = (std::max)(high.x, around[i].x);
+        high.z = (std::max)(high.z, around[i].z);
+    }
+    plan.middle.x = (low.x + high.x) / 2.0;
+    plan.middle.z = (low.z + high.z) / 2.0;
+    plan.side = (std::max)(100.0, 1.15 * (std::max)(high.x - low.x, high.z - low.z));
+    if (plan.size > 0.0)
+    {
+        plan.side = (std::min)(plan.side, plan.size);
+        const double most = (plan.size - plan.side) / 2.0;      // the square stays inside the terrain
+        plan.middle.x = (std::min)(most, (std::max)(-most, plan.middle.x));
+        plan.middle.z = (std::min)(most, (std::max)(-most, plan.middle.z));
+    }
+    return plan;
+}
+
+} // namespace mapinfo
+} // namespace hfe
+} // namespace dice

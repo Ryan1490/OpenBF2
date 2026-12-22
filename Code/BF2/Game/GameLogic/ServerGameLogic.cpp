@@ -57,6 +57,7 @@
 #include "../Objects/Game/ObjectSpawner.h"        // uFirstPreGame's ObjectSpawner::reset()
 #include "../Objects/Game/SupplyDepot.h"          // uFirstPreGame's direct depot reset
 #include "../GameServer/ServerVoteManager.h"      // updateKickPlayers - update's tail
+#include "../MatchRulesEngine.h"   // [CHOSEN, not recovered] docs/match-rules.md
 #include "../GameServer/ServerSettings.h"         // uEndGame / uFirstEndGame: roundsPerMap, endDelay, endOfRoundDelay
 #include "../MapList.h"                           // loadNextLevel / calcNextMapIndex - mapList
 #include "../GameServer/AutoRecorder.h"           // restartMap's roundFinished hook
@@ -563,7 +564,9 @@ void ServerGameLogic::uPlaying(float deltaTime)
         if (world::playerManager->getNumberOfAliveHumanPlayers() >= needed || (haveAI && !coop))
         {
             reset();
-            m_startDelay = haveAI ? 0.0f                                             // +0x1FC
+            // [CHOSEN, not recovered] docs/match-rules.md: a delay that the player asked for counts with bots too.
+            const bool asked = matchrules::chosen() && (*matchrules::chosen())[matchrules::StartDelay] >= 0;
+            m_startDelay = haveAI && !asked ? 0.0f                                   // +0x1FC
                                   : static_cast<float>(serverSettings->m_startDelay);
             m_roundGoing = false;
             setBeginRoundState(static_cast<BeginRoundState>(2));

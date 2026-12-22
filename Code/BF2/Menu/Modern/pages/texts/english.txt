@@ -63,6 +63,15 @@ image.detailFade.unit | # s
 image.softCutouts | Smooth fences and leaves | Softens the edges of fences, barbed wire and leaves. Needs antialiasing.
 image.softCutouts=0 | No
 image.softCutouts=1 | Yes
+image.loadingPictures | Loading pictures | Four pictures of the map, or a background that is drawn without any. The light one saves up to 80 MB.
+image.loadingPictures=1 | Pictures
+image.loadingPictures=0 | Light
+image.autoPictures | Automatic pictures | In the first match on a map without pictures the game takes four and puts them into its Info folder. A picture made by hand is never replaced.
+image.autoPictures=1 | Yes
+image.autoPictures=0 | No
+image.autoMinimap | Automatic minimap | In the first match on a map the game draws its minimap from above and puts it into its Info folder. One made by hand there is never replaced.
+image.autoMinimap=1 | Yes
+image.autoMinimap=0 | No
 image.textureMips | Calm textures in the distance | Makes the smaller versions that some textures lack: ground and walls no longer shimmer in the distance.
 image.textureMips=0 | No
 image.textureMips=1 | Yes
@@ -327,15 +336,7 @@ menu.against | OPPONENTS
 menu.bots | Bots
 menu.network | Local network
 menu.size | SIZE OF THE MAP
-menu.botCount | NUMBER OF BOTS
-menu.skill | DIFFICULTY
-menu.skill0 | Easy
-menu.skill50 | Medium
-menu.skill100 | Hard
-menu.minutes | TIME LIMIT
 menu.noLimit | No limit
-menu.tickets | TICKETS
-menu.friendly | Friendly fire
 menu.start | Start the match
 menu.withBots | with bots
 menu.noBots | without bots
@@ -460,3 +461,194 @@ game.hudAlpha | Opacity of the HUD's backgrounds
 game.hudAlpha.unit | %%
 menu.again | Play again
 menu.botsShort | bots
+
+# Loading screen
+load.size | MAP
+load.players | players
+load.bots | BOTS
+load.skill | DIFFICULTY
+load.minutes | TIME LIMIT
+load.tickets | TICKETS
+load.friendly | FRIENDLY FIRE
+load.tally | YOUR ROUNDS HERE
+load.tallyOf | # played, # won, best #
+load.yes | Yes
+load.no | No
+load.server | SERVER
+load.online | PLAYERS
+load.ping | PING
+load.against | against
+load.ready | Ready
+load.picture | Pictures of the map  # — only this once
+load.minimap | Minimap  # — only this once
+load.work.navmesh | The navmesh is being made
+load.work.navmesh.done | Navmesh ready
+load.step | Loading
+load.left | # s left
+load.tip | TIP
+step.Start | Preparing
+step.Objects | Objects
+step.Terrain | Terrain
+step.Templates | Object templates
+step.Sounds | Sounds
+step.AnimationSystems | Animations
+step.Animations | Animations
+step.Collision | Collisions
+step.Collision Meshes | Collisions
+step.Geometries | Meshes
+step.Textures | Textures
+step.Effects | Shaders
+team.US | United States
+team.CH | China
+team.MEC | MEC
+team.EU | European Union
+team.RU | Russia
+team.UK | United Kingdom
+team.INS | Insurgents
+tip.1 | {jump} in a fall opens the parachute.
+tip.2 | Aim while {altFire} is held: Options, Controls, "Aiming".
+tip.3 | {map} opens the large map with the flags and your squad.
+tip.4 | {prone} to lie down: the weapon is steadier and you are harder to hit.
+tip.5 | A short burst hits farther than a whole magazine at once.
+tip.6 | A medic can revive a fallen friend: stay close while you wait.
+tip.7 | Support soldiers hand out ammunition, engineers repair vehicles.
+tip.8 | Holding more flags than the enemy costs them tickets.
+tip.9 | {use} to get into a vehicle, and out of it.
+tip.10 | A squad can spawn on its leader: pick one in a good place.
+tip.11 | Armour is weakest at the back and on top.
+tip.12 | Colour, blur and size of the text of these pages: Options, Interface.
+load.first | First load of this map: its shaders are prepared, once only.
+kind.tank | tank
+kind.tank.many | tanks
+kind.apc | APC
+kind.apc.many | APCs
+kind.antiair | anti-air
+kind.antiair.many | anti-air
+kind.attackHelicopter | attack helicopter
+kind.attackHelicopter.many | attack helicopters
+kind.helicopter | helicopter
+kind.helicopter.many | helicopters
+kind.jet | jet
+kind.jet.many | jets
+kind.jeep | jeep
+kind.jeep.many | jeeps
+kind.boat | boat
+kind.boat.many | boats
+kind.artillery | gun
+kind.artillery.many | guns
+page.autoEnter | Enter by itself | Enters the match three seconds after the end of the load. A key or a click cancels it.
+page.autoEnter=0 | No
+page.autoEnter=1 | Yes
+page.quietEnd | No sound at the end of a load | No sound when the map is ready, and the music is not turned down.
+page.quietEnd=0 | No
+page.quietEnd=1 | Yes
+group.card | MAP CARD
+card.vehicles | Vehicles on the map | Where armour, planes and helicopters stand.
+card.map | Map
+card.to | to
+card.flag | flag
+card.flags | flags
+card.free | neutral
+card.frees | neutral
+card.neutral | At neutral flags
+card.none | None
+card.hatching | Combat area | Hatched outside of the area, with a red line at its edge.
+card.grid | Grid | A1, B2… and the distances in metres along two edges.
+card.poles | Flags | The points to take, with the flag of who holds them.
+card.poles=1 | Yes
+card.poles=0 | No
+card.hint | Point at a vehicle to see it on the map.
+card.back | Back in
+card.look | Show
+card.names | Names of the flags | Below each flag of the map.
+card.inset | Small map | The whole map in a corner, when the card shows only a part of it.
+card.delays | Time until the next one | In the list of vehicles.
+card.hatching=1 | Yes
+card.hatching=0 | No
+card.grid=1 | Yes
+card.grid=0 | No
+card.names=1 | Yes
+card.names=0 | No
+card.inset=1 | Yes
+card.inset=0 | No
+card.vehicles=1 | Yes
+card.vehicles=0 | No
+card.delays=1 | Yes
+card.delays=0 | No
+card.list | Vehicles
+
+rule.tab.match | Match
+rule.tab.bots | Bots
+rule.tab.rules | Rules
+rule.tab.saved | Saved
+rule.botsNote | Kept for this map. They come after its own files and those of the mod.
+rule.noBots | No bots on the local network: players only.
+rule.savedNote | A saved match has every setting, the bots too, for any map.
+rule.advised | advised:
+rule.useAdvice | Advised settings
+rule.useMap | Those of the map
+rule.everywhere | For every map
+rule.save | Save
+rule.nameHint | Name of the setup
+rule.byMap | As the map says
+rule.byServer | Server
+rule.noEnd | No end
+rule.side | Side
+rule.level | Level
+rule.count | Number of bots
+rule.range | Reach of the weapons
+rule.brain | How the bots think
+rule.brain0 | As the mod says
+rule.brain1 | Bot Brain
+rule.brain2 | Original AI
+rule.tickets | Tickets
+rule.minutes | Time limit
+rule.rounds | Rounds
+rule.spawnTime | Respawn
+rule.vehicles | Vehicles
+rule.vehicles0 | All
+rule.vehicles1 | No aircraft
+rule.vehicles2 | No armour
+rule.vehicles3 | Infantry only
+rule.downTime | Time on the ground
+rule.startDelay | Wait at the start
+rule.vehicleDelay | Return of the vehicles
+rule.regen | Healing over time
+rule.regen0 | As the mod says
+rule.regen1 | None
+rule.regen2 | Players
+rule.regen3 | Players and bots
+rule.regenSpeed | Speed of the healing
+rule.hurtSoldiers | Friendly fire: soldiers
+rule.hurtVehicles | Friendly fire: vehicles
+rule.blastSoldiers | Friendly blasts: soldiers
+rule.blastVehicles | Friendly blasts: vehicles
+rule.mines | Friendly mines
+rule.realistic | Realistic mode
+level.mod | As the mod says
+level.0 | Rookie
+level.1 | Regular
+level.2 | Veteran
+level.3 | Elite
+level.4 | Merciless
+load.vehicles | VEHICLES
+load.realistic | REALISTIC
+
+rule.tab.list | List
+list.note | The maps follow each other in this order, each with its own settings. Click a map to see them; the other tabs change them.
+list.add | Add the shown map
+list.clear | Clear the list
+list.shuffle | Random order
+list.start | Start the list
+list.alone | This map only
+list.one | # map
+list.count | # maps
+list.cannot | no bots here
+list.empty | No map of the list can be played like this.
+load.list | LIST
+load.next | then
+list.now | Map # of the list: these settings are its own.
+list.everywhere | Same rules for all
+list.round | 1 round
+list.rounds | # rounds
+list.tickets | tickets

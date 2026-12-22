@@ -120,6 +120,7 @@
 #include "../Common/GameEvent.h"               // PostRemoteEvent - the death broadcast (id 10)
 #include "../Objects/GameLogicComp/IArmorGLComp.h"   // getLastHitPlayer / the abandoned-soldier arm
 #include "Player.h"                            // the +0xD8 kill latch (friend) + hfe::getPlayer
+#include "../MatchRulesEngine.h"              // [CHOSEN, not recovered] docs/match-rules.md
 #include <cmath>
 
 #include <list>
@@ -583,6 +584,8 @@ bool GameLogic::load(const std::string& levelPath)
                             const_cast<char*>("Loading Templates.."), 0.0f);
     runScript(std::string("Settings/ScoreManagerSetup.con"));
 
+    matchrules::levelBegins(isServer());                       // [CHOSEN, not recovered] docs/match-rules.md
+
     // the AIDefault detour (0x80CEF05-0x80CEF19 -> the hoisted 0x80D19BB block): a
     //      conditional block between ScoreManagerSetup and the object sweep, not a trailing
     //      phase (the dominator analysis's "third path", now placed exactly).
@@ -646,6 +649,7 @@ bool GameLogic::load(const std::string& levelPath)
         Debug(DEBUGTYPE_6, "Game/GameLogic/GameLogic.cpp", 1272)
             << "Unable to load " << levelPath << sizeDir << "GamePlayeObjects.con";
     }
+    matchrules::levelScriptsRan();                             // [CHOSEN, not recovered] docs/match-rules.md
     if (m_byte1B0)
         return false;
     runScript(std::string("Common/Score/ScoreManagerSettings.con"));
@@ -2563,7 +2567,10 @@ void GameLogic::createPreStoredObjects()
             world::IObjectTemplate* tmpl =
                 world::objectTemplateManager->getTemplate(it->first);    // +0x60, BY ID
             for (unsigned int n = 0; n < it->second; ++n)
+            {
                 game->createAndDestroyObject(tmpl);                      // IGame +0x80
+                paintLoad();                                             // [CHOSEN, not recovered] docs/loading.md
+            }
         }
 
         world::objectManager->destroyObjects();                          // +0x98

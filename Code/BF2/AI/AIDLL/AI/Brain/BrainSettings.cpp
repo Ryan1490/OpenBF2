@@ -263,6 +263,9 @@ bool setDifficulty(const std::string& level, int side)
     for (int i = 1; i <= 2; ++i)
         if (side == 0 || side == i)
             chosenLevel[i] = place;
+    if (place >= 0.0f)
+        say(LogBot, "settings: %s told to play at %s", side == 0 ? "both teams" : side == 1 ? "team 1" : "team 2",
+            difficultyOf(side == 2 ? 2 : 1).name);
     applyAim();
     return true;
 }

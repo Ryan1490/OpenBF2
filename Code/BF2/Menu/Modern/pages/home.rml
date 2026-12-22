@@ -3,6 +3,7 @@
 	<title>OpenBF2 main menu</title>
 	<link type="text/rcss" href="menu.rcss"/>
 	<link type="text/rcss" href="home.rcss"/>
+	<link type="text/template" href="card.rml"/>
 </head>
 <body class="page home" data-model="menu">
 	<div id="shadow"></div>
@@ -52,12 +53,12 @@
 		<button class="entry" data-if="!running" data-event-click="go('play')">{{ 'menu.play' | t }}</button>
 		<button class="entry" data-if="!running" data-event-click="go('servers')">{{ 'menu.servers' | t }}</button>
 		<button class="entry" data-event-click="act('options')">{{ 'menu.options' | t }}</button>
-		<button class="entry small" data-event-click="act('original')">{{ 'menu.original' | t }}</button>
-		<button class="entry small" data-event-click="act('quit')">{{ 'menu.quit' | t }}</button>
+		<button class="entry" data-event-click="act('quit')">{{ 'menu.quit' | t }}</button>
 	</div>
 	<div id="me" data-if="view == 'home'">
 		<div class="who">{{player}}</div>
 		<div class="link" data-event-click="act('logout')">{{ 'menu.otherProfile' | t }}</div>
+		<div class="link" data-event-click="act('original')">{{ 'menu.original' | t }}</div>
 	</div>
 	<div id="version" data-if="view == 'home' || view == 'login'">{{version}}</div>
 
@@ -71,50 +72,106 @@
 			<div class="list" id="maps">
 				<div data-for="one : maps">
 					<div class="pick" data-class-chosen="one.chosen" data-event-click="pickMap(one.name)">
+						<div class="pickAdd" data-event-click="addMap(one.name)">+</div>
 						<div class="who">{{one.label}}</div>
 						<div class="note">{{one.note}}</div>
 					</div>
 				</div>
 			</div>
 			<div id="map">
-				<div id="picture" data-style-decorator="picture"></div>
-				<div class="big">{{mapName}}</div>
-				<div id="mapText">{{mapText}}</div>
+				<template src="card"></template>
+				<div id="about2" data-if="!cardOn">
+					<div id="picture" data-style-decorator="picture"></div>
+					<div class="big">{{mapName}}</div>
+					<div id="mapText">{{mapText}}</div>
+				</div>
 			</div>
 			<div id="setup">
-				<div class="caption">{{ 'menu.mode' | t }}</div>
-				<div class="chips"><div class="cell" data-for="one : modes"><div class="chip" data-class-chosen="one.chosen" data-event-click="mode(one.name)">{{one.label}}</div></div></div>
-				<div class="caption">{{ 'menu.against' | t }}</div>
-				<div class="chips">
-					<div class="cell"><div class="chip" data-class-chosen="bots" data-event-click="against('1')">{{ 'menu.bots' | t }}</div></div>
-					<div class="cell"><div class="chip" data-class-chosen="!bots" data-event-click="against('0')">{{ 'menu.network' | t }}</div></div>
+				<div class="tabs">
+					<div class="tab" data-class-chosen="ruleTab == 'match'" data-event-click="ruleShow('match')">{{ 'rule.tab.match' | t }}</div>
+					<div class="tab" data-class-chosen="ruleTab == 'bots'" data-event-click="ruleShow('bots')">{{ 'rule.tab.bots' | t }}</div>
+					<div class="tab" data-class-chosen="ruleTab == 'rules'" data-event-click="ruleShow('rules')">{{ 'rule.tab.rules' | t }}</div>
+					<div class="tab" data-class-chosen="ruleTab == 'list'" data-event-click="ruleShow('list')">{{listTab}}</div>
+					<div class="tab" data-class-chosen="ruleTab == 'saved'" data-event-click="ruleShow('saved')">{{ 'rule.tab.saved' | t }}</div>
 				</div>
-				<div class="caption">{{ 'menu.size' | t }}</div>
-				<div class="chips"><div class="cell" data-for="one : sizes"><div class="chip" data-class-chosen="one.chosen" data-event-click="players(one.name)">{{one.label}}</div></div></div>
-				<div data-if="bots">
-					<div class="caption">{{ 'menu.botCount' | t }}</div>
-					<div class="slider">
-						<div class="arrow" data-event-click="fewer()">‹</div>
-						<div class="rail" data-event-mousedown="botRail()" data-event-drag="botRail()">
-							<div class="line"><div class="fill" data-style-width="(100 * botCount / botMost) + '%'"></div></div>
-							<div class="thumb" data-style-left="(100 * botCount / botMost) + '%'"></div>
+				<div id="rules">
+					<div data-if="ruleTab == 'match'">
+						<div class="caption">{{ 'menu.mode' | t }}</div>
+						<div class="chips"><div class="cell" data-for="one : modes"><div class="chip" data-class-chosen="one.chosen" data-event-click="mode(one.name)">{{one.label}}</div></div></div>
+						<div class="caption">{{ 'menu.against' | t }}</div>
+						<div class="chips">
+							<div class="cell"><div class="chip" data-class-chosen="bots" data-event-click="against('1')">{{ 'menu.bots' | t }}</div></div>
+							<div class="cell"><div class="chip" data-class-chosen="!bots" data-event-click="against('0')">{{ 'menu.network' | t }}</div></div>
 						</div>
-						<div class="arrow" data-event-click="more()">›</div>
-						<div class="number">{{botCount}}</div>
+						<div class="caption">{{ 'menu.size' | t }}</div>
+						<div class="chips"><div class="cell" data-for="one : sizes"><div class="chip" data-class-chosen="one.chosen" data-event-click="players(one.name)">{{one.label}}</div></div></div>
 					</div>
-					<div class="caption">{{ 'menu.skill' | t }}</div>
-					<div class="chips"><div class="cell" data-for="one : skills"><div class="chip" data-class-chosen="one.chosen" data-event-click="skill(one.name)">{{one.label}}</div></div></div>
+					<div class="ruleNote listNow" data-if="listNow != '' &amp;&amp; ruleTab != 'list' &amp;&amp; ruleTab != 'saved'">{{listNow}}</div>
+					<div class="ruleNote" data-if="ruleTab == 'bots' &amp;&amp; bots">{{ 'rule.botsNote' | t }}</div>
+					<div class="ruleNote" data-if="ruleTab == 'bots' &amp;&amp; !bots">{{ 'rule.noBots' | t }}</div>
+					<div data-if="ruleTab == 'list'">
+						<div class="ruleNote">{{ 'list.note' | t }}</div>
+						<div class="savedMatch" data-for="one : list" data-class-chosen="one.chosen">
+							<div class="savedPick" data-event-click="listPick(one.name)">
+								<div class="who">{{one.label}}</div>
+								<div class="note">{{one.note}}</div>
+							</div>
+							<div class="listMove" data-event-click="listMove(one.name, '-1')">▲</div>
+							<div class="listMove" data-event-click="listMove(one.name, '1')">▼</div>
+							<div class="savedDrop" data-event-click="listDrop(one.name)">×</div>
+						</div>
+						<div class="ruleButtons listButtons">
+							<div class="button small" data-event-click="listAdd()">{{ 'list.add' | t }}</div>
+							<div class="button small" data-class-off="listText == '' || listNow == ''" data-event-click="listEverywhere()">{{ 'list.everywhere' | t }}</div>
+							<div class="button small" data-class-off="listText == ''" data-event-click="listClear()">{{ 'list.clear' | t }}</div>
+						</div>
+						<div class="ruleLine">
+							<div class="ruleName"><div class="ruleTitle">{{ 'list.shuffle' | t }}</div></div>
+							<div class="switch" data-class-on="shuffled" data-event-click="listShuffle()"><div class="knob"></div></div>
+						</div>
+					</div>
+					<div class="ruleLine" data-for="one : rules">
+						<div class="ruleName">
+							<div class="ruleTitle">{{one.title}}</div>
+							<div class="ruleAdvice" data-if="one.advice != ''" data-class-met="one.met">{{one.advice}}</div>
+						</div>
+						<div class="switch" data-if="one.toggle" data-class-on="one.on" data-event-click="ruleSwitch(one.name)"><div class="knob"></div></div>
+						<div class="ruleControl" data-if="!one.toggle">
+							<div class="arrow" data-class-end="one.first" data-event-click="ruleStep(one.name, '-1')">‹</div>
+							<div class="rail" data-if="one.rail" data-event-mousedown="ruleRail(one.name)" data-event-drag="ruleRail(one.name)">
+								<div class="line"><div class="fill" data-style-width="one.fill"></div></div>
+								<div class="thumb" data-style-left="one.fill"></div>
+							</div>
+							<div class="ruleWord" data-if="one.choice">{{one.value}}</div>
+							<div class="arrow" data-class-end="one.last" data-event-click="ruleStep(one.name, '1')">›</div>
+							<div class="ruleNumber" data-if="one.rail">{{one.value}}</div>
+						</div>
+					</div>
+					<div class="ruleButtons" data-if="ruleTab == 'bots' &amp;&amp; bots">
+						<div class="button small" data-class-off="advisedBots" data-event-click="botsAdvised()">{{ 'rule.useAdvice' | t }}</div>
+						<div class="button small" data-class-off="!ownBots" data-event-click="botsOfMap()">{{ 'rule.useMap' | t }}</div>
+						<div class="button small" data-event-click="botsEverywhere()">{{ 'rule.everywhere' | t }}</div>
+					</div>
+					<div data-if="ruleTab == 'saved'">
+						<div class="ruleNote">{{ 'rule.savedNote' | t }}</div>
+						<div class="savedMatch" data-for="one : savedMatches" data-class-chosen="one.chosen">
+							<div class="savedPick" data-event-click="matchPick(one.name)">
+								<div class="who">{{one.name}}</div>
+								<div class="note">{{one.note}}</div>
+							</div>
+							<div class="savedDrop" data-event-click="matchDrop(one.name)">×</div>
+						</div>
+						<div class="saveLine">
+							<div class="nameField"><input type="text" maxlength="32" data-value="matchName"/><div class="nameHint" data-if="matchName == ''">{{ 'rule.nameHint' | t }}</div></div>
+							<div class="button small" data-class-off="matchName == ''" data-event-click="matchSave()">{{ 'rule.save' | t }}</div>
+						</div>
+					</div>
 				</div>
-				<div class="caption">{{ 'menu.minutes' | t }}</div>
-				<div class="chips"><div class="cell" data-for="one : minutes"><div class="chip" data-class-chosen="one.chosen" data-event-click="minute(one.name)">{{one.label}}</div></div></div>
-				<div class="caption">{{ 'menu.tickets' | t }}</div>
-				<div class="chips"><div class="cell" data-for="one : tickets"><div class="chip" data-class-chosen="one.chosen" data-event-click="ticket(one.name)">{{one.label}}</div></div></div>
-				<div class="choiceLine">
-					<div class="grow">{{ 'menu.friendly' | t }}</div>
-					<div class="switch" data-class-on="friendly" data-event-click="friendlyFire()"><div class="knob"></div></div>
+				<div class="button strong wide" data-if="listText == ''" data-event-click="start()">{{ 'menu.start' | t }}</div>
+				<div class="startLine" data-if="listText != ''">
+					<div class="button strong wide" data-event-click="startList()">{{listText}}</div>
+					<div class="button wide" data-event-click="start()">{{ 'list.alone' | t }}</div>
 				</div>
-				<div class="grow"></div>
-				<div class="button strong wide" data-event-click="start()">{{ 'menu.start' | t }}</div>
 			</div>
 		</div>
 	</div>

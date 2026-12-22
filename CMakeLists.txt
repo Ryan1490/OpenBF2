@@ -1948,7 +1948,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             RendDX9/BF2Render.cpp RendDX9/PostProductionFrameWork.cpp RendDX9/RendDX9Init.cpp
             RendDX9/BufferManager.cpp RendDX9/QueryManager.cpp RendDX9/RendDX9Types.cpp
             RendDX9/Texture.cpp RendDX9/TextureManager.cpp RendDX9/TextureAtlas/TextureAtlas.cpp
-            RendDX9/SoftBackground.cpp RendDX9/MenuFilm.cpp
+            RendDX9/SoftBackground.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp
             RendDX9/ResourceManager.cpp RendDX9/ResourceTracer.cpp RendDX9/VideoOptions.cpp
             RendDX9/Effect.cpp RendDX9/DiceEffect.cpp
             RendDX9/FXParameter.cpp RendDX9/ShaderManager.cpp RendDX9/StateManager.cpp
@@ -2796,6 +2796,33 @@ bf2_set_image(bf2_hud_widescreen_check 0)
 if(BUILD_TESTING)
     add_test(NAME bf2_hud_widescreen_check COMMAND bf2_hud_widescreen_check)
 endif()
+
+# [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
+foreach(bf2_menu_check IN ITEMS map_plan map_description map_views minimap_file load_forecast match_rules)
+    set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
+    if(bf2_menu_check STREQUAL "map_plan")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp")
+    elseif(bf2_menu_check STREQUAL "map_description")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapDescription.cpp")
+    elseif(bf2_menu_check STREQUAL "map_views")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapViews.cpp")
+    elseif(bf2_menu_check STREQUAL "minimap_file")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MinimapFile.cpp")
+    elseif(bf2_menu_check STREQUAL "match_rules")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MatchRules.cpp")
+    endif()
+    add_executable(bf2_${bf2_menu_check}_check EXCLUDE_FROM_ALL ${bf2_menu_check_sources})
+    bf2_configure_cpp_target(bf2_${bf2_menu_check}_check)
+    bf2_set_platform_compat(bf2_${bf2_menu_check}_check)
+    bf2_set_image(bf2_${bf2_menu_check}_check 0)
+    if(NOT WIN32 AND bf2_menu_check STREQUAL "minimap_file")
+        find_package(Threads REQUIRED)
+        target_link_libraries(bf2_${bf2_menu_check}_check PRIVATE Threads::Threads)
+    endif()
+    if(BUILD_TESTING)
+        add_test(NAME bf2_${bf2_menu_check}_check COMMAND bf2_${bf2_menu_check}_check)
+    endif()
+endforeach()
 
 # [TEMP] [CHOSEN, not recovered] Content-free display-mode and HiDPI UI-factor policy checks.
 add_executable(bf2_display_mode_policy_check EXCLUDE_FROM_ALL Code/Tests/display_mode_policy.cpp)

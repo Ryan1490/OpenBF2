@@ -1,0 +1,76 @@
+// [CHOSEN, not recovered] docs/modern-menu.md. The card of a level: the ground from above with its combat area and flags, and
+// what each side has. Made of the files of the level, so that it is right for every mode and size without a picture for each.
+// No engine: Code/Tests/ModernMenu makes the same cards.
+#ifndef MENU_MODERN_CARDS_H
+#define MENU_MODERN_CARDS_H
+
+#include "../../Game/MapDescription.h"
+#include "../../Game/MapHatching.h"
+#include "../../Game/MatchRules.h"
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace modernmenu {
+
+struct CardFlag
+{
+    std::string name, icon;
+    int         team;                       // 1, 2, or 0 for nobody's
+    bool        base;                       // the other side can never take it
+    double      x, y;                       // 0 to 1 from the left upper corner of the frame, as all places here
+};
+
+struct CardVehicle                          // those of a side that are alike, also in the time until the next one
+{
+    std::string name, icon, kind;           // kind: "tank", "apc", ... of mapinfo::kindOf
+    int         team, count;
+    double      soonest, latest;            // seconds; negative: not told
+};
+
+struct CardSpot                             // where a vehicle stands
+{
+    std::string icon;
+    int         team;
+    double      x, y;
+    int         vehicle;                    // of MapCard::vehicles
+    bool        heavy;                      // the others are on the map only while they are pointed at
+};
+
+struct MapCard
+{
+    std::string level, title, mode;         // `mode` is the name of a text
+    int         size = 0;
+    std::string ground;                     // an image, of the whole level when `zoom` is not 0
+    double      zoom = 0.0, left = 0.0, top = 0.0;      // how large it is and where it begins, in sizes of the frame
+    double      metres = 0.0;               // from one side of the frame to the other
+    std::string hatching;                   // an image as large as the frame
+    std::vector<CardFlag>    flags;
+    std::vector<CardVehicle> vehicles;      // the heaviest first
+    std::vector<CardSpot>    spots;
+    std::string team[2], banner[2];         // "US", and its flag
+    bool        ranges = false;             // mapinfo::Plan::ranges
+    int         tickets[2] = { -1, -1 };    // before the percentage of the server; negative: not told
+};
+
+struct CardFiles
+{
+    std::function<std::string(const std::string& path)> level;          // the text of a file of the level's server.zip
+    std::function<std::string(const std::string& path)> game;           // the text of a file of the mod
+    std::function<std::string(const std::string& vehicle)> tweak;       // the text of its .tweak
+    std::function<std::string(const std::string& path)> picture;        // of Menu/HUD/Texture, whatever its ending; empty: there is none
+    std::function<std::string(const std::string& key, const std::string& otherwise)> text;
+};
+
+// `plan` and `legs` are for mapinfo::hatchingOf. The caller fills level, title, mode, ground and hatching.
+MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const dice::hfe::mapinfo::Description& map,
+               dice::hfe::mapinfo::Plan& plan, std::vector<dice::hfe::mapinfo::Leg>& legs);
+
+// The card under the rules of a match: without the vehicles that are left out, and with the time until the next one.
+MapCard underRules(const MapCard& card, const dice::hfe::matchrules::Rules& rules);
+dice::hfe::matchrules::Ground groundOf(const MapCard& card);
+
+} // namespace modernmenu
+
+#endif // MENU_MODERN_CARDS_H

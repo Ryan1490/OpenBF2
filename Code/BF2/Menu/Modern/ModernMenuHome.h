@@ -3,7 +3,9 @@
 #ifndef MENU_MODERN_HOME_H
 #define MENU_MODERN_HOME_H
 
+#include "ModernMenuCard.h"
 #include "ModernMenuGame.h"
+#include "ModernMenuRules.h"
 #include "ModernMenuUi.h"
 
 #include <RmlUi/Core.h>
@@ -40,8 +42,10 @@ public:
     Home(Rml::Context& context, Game& game, Text text, std::function<void()> options);
 
     void opened(Page page);                 // its document was loaded
-    void refresh(Page page);                // before every frame
+    void refresh(Page page, bool still);    // before every frame; `still`: the player wants no movement
+    bool turns();                           // much of the page changes at one stroke with this picture; asked once
     bool back();                            // Escape. False when there is nothing to go back from
+    void touched();                         // a key or a button: the player is here, nothing enters alone
     void accept();                          // Enter, when nothing on the page took it
 
 private:
@@ -56,7 +60,18 @@ private:
     void refreshRound();
     void loginNow();
     void startGame();
+    void startList();
+    void startMatches(const std::vector<GameSetup>& matches, const GameSetup& last);
+    void refreshList();
+    void keepSoon();
+    std::vector<GameSetup> playable(const std::vector<GameSetup>& matches);
+    Rml::String listed(int count, const char* one = "list.one", const char* more = "list.count") const;     // "3 cartes"
+    static std::string layoutOf(const GameSetup& setup);
     void readLastMatch();
+    void readMatches();
+    void keepMatches();                     // writes them when something has changed
+    std::shared_ptr<const MapCard> ruled(const std::shared_ptr<const MapCard>& card, const GameSetup& setup);
+    void readTips();
     void joinNow();
     void connectNow();
     int  shownMap() const;                  // its place in m_maps
@@ -74,8 +89,11 @@ private:
     Game&                 m_game;
     Text                  m_text;
     std::function<void()> m_options;
+    Card                  m_card;
     Rml::DataModelHandle  m_model;
     double                m_next = 0.0;
+    double                m_seen = 0.0;     // the time of the last frame
+    bool                  m_turns = false;
     double                m_messageUntil = 0.0;
 
     // ---- what the pages show ----
@@ -83,7 +101,7 @@ private:
     void giveKeyboard();
 
     bool        m_againRead = false;
-    GameSetup   m_last;
+    std::vector<GameSetup> m_last;          // what is played again: a match, or a list of maps
     Rml::String m_again;                    // its map and bots, for the main menu; empty: none
     std::string m_typeIn;                   // the field that takes the keyboard once the page shows it
     Rml::String m_view = "home", m_player, m_title, m_version, m_message;
@@ -95,11 +113,18 @@ private:
     Rml::String        m_draft, m_secret;
 
     std::vector<MapChoice> m_all;           // every map in every mode
-    std::vector<Named>     m_maps, m_modes, m_sizes, m_skills, m_minutes, m_tickets;
+    std::vector<Named>     m_maps, m_modes, m_sizes;
     GameSetup              m_setup;
-    bool                   m_setupRead = false;
+    Matches                m_matches;
+    Rules                  m_rules;
+    std::string            m_layout;        // whose bots m_setup has
+    std::vector<Named>     m_list;          // name: its place
+    Rml::String            m_listText, m_listTab, m_listNow;
+    bool                   m_shuffled = false, m_adds = false;      // m_adds: m_setup goes into the list once its size is known
+    double                 m_keepAt = 0.0;  // when m_matches are to be written; 0: they are
+    std::shared_ptr<const MapCard> m_plain, m_ruled;        // the card of the game, and that card under m_ruledFor
+    int                    m_ruledFor[2] = { -1, -1 };
     Rml::String            m_mapName, m_mapText, m_picture = "none";
-    int                    m_bots = 16, m_botsMost = 63;
 
     std::vector<Named>       m_sources;
     std::vector<ServerRow>   m_serverRows;
@@ -111,8 +136,26 @@ private:
     Rml::String              m_filtered;    // the filters the shown list was made with
 
     Page        m_page = Page::Home;        // of the document that is shown
-    Rml::String m_loadMap, m_loadMode, m_loadText, m_loadPicture = "none";
-    int         m_percent = 0;
+    Rml::String m_loadMap, m_loadMode, m_loadText;
+    Rml::String m_loadTeams, m_loadGoal, m_loadStep, m_loadLeft, m_loadItem, m_loadFirst, m_tip, m_loadWork;
+    bool        m_workSeen = false;
+    int         m_workPart = 0;
+    std::string m_workName;                 // the one that is running
+    double      m_workUntil = 0.0;
+    std::vector<Named> m_walls, m_facts;    // the pictures behind: its image, and whether it is the one that is seen
+    std::vector<Rml::String> m_tips;        // in the order in which they are told
+    double      m_loadOpened = 0.0, m_nextFacts = 0.0, m_nextItem = 0.0;
+    std::vector<std::string> m_wallsOf;     // the pictures behind, and since when
+    double      m_wallsFrom = 0.0;
+    std::string m_factsOf;
+    ServerRow   m_joined;                   // the server chosen in the list, as it answered then
+    bool        m_prepared = false;         // the pictures of this level are made, or need not be
+    bool        m_roundTold = false;        // the round on the page counts already for its map
+    bool        m_wasReady = false, m_touched = false;
+    double      m_readySince = 0.0;
+    int         m_enterIn = 0;              // seconds; 0: a click enters
+    float       m_percent = 0.0f;
+    int         m_percentWhole = 0;
     bool        m_ready = false;
 
     Rml::String              m_winner, m_roundMap, m_team0, m_team1;

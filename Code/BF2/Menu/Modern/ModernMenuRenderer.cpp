@@ -48,6 +48,21 @@ CreateTextureFromMemory imageLoader()
     return loader;
 }
 
+// The minimap of a level stays compressed, with the smaller sizes it has: 11 MB for 4096 points and 43 for 8192, in place of 64 and
+// 256, and nothing to decode. Its alpha, which means water, is filled up in the file. False for any other image.
+bool staysCompressed(Rml::String& data)
+{
+    const size_t header = 128;
+    if (data.size() <= header || data.compare(0, 4, "DDS ") != 0)
+        return false;
+    const Rml::String kind = data.substr(84, 4);
+    static const char kFull[2][9] = { "\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF", "\xFF\xFF\0\0\0\0\0\0" };
+    if (kind == "DXT3" || kind == "DXT5")
+        for (size_t block = header; block + 16 <= data.size(); block += 16)
+            std::memcpy(&data[block], kFull[kind == "DXT5"], 8);
+    return kind == "DXT1" || kind == "DXT3" || kind == "DXT5";
+}
+
 } // namespace
 
 RendererD3D9::RendererD3D9(IDirect3DDevice9* device)
@@ -131,7 +146,7 @@ bool RendererD3D9::beginFrame(int x, int y, int width, int height, int screenWid
 
     m_device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
     m_device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
-    m_device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+    m_device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);     // the minimap of a level alone has smaller sizes
     m_device->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
     m_device->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
     m_device->SetSamplerState(0, D3DSAMP_SRGBTEXTURE, FALSE);
@@ -224,9 +239,11 @@ Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rm
         return 0;
     }
     IDirect3DTexture9* texture = nullptr;
-    // UINT(-2) = D3DX_DEFAULT_NONPOW2, filter 1 = D3DX_FILTER_NONE, one mip level.
-    if (FAILED(load(m_device, data.data(), static_cast<UINT>(data.size()), UINT(-2), UINT(-2), 1, 0,
-                    D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, 1, 1, 0, nullptr, nullptr, &texture)))
+    const bool ground = source.find("ingameMap.dds") != Rml::String::npos;
+    const bool compressed = ground && staysCompressed(data);
+    // UINT(-2) = D3DX_DEFAULT_NONPOW2, UINT(-3) = D3DX_FROM_FILE, filter 1 = D3DX_FILTER_NONE, else one mip level.
+    if (FAILED(load(m_device, data.data(), static_cast<UINT>(data.size()), UINT(-2), UINT(-2), compressed ? UINT(-3) : 1, 0,
+                    compressed ? D3DFMT_UNKNOWN : D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, 1, 1, 0, nullptr, nullptr, &texture)))
     {
         Rml::Log::Message(Rml::Log::LT_WARNING, "cannot decode image %s", source.c_str());
         return 0;
@@ -234,7 +251,7 @@ Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rm
     D3DSURFACE_DESC desc = {};
     texture->GetLevelDesc(0, &desc);
     D3DLOCKED_RECT locked = {};
-    if (SUCCEEDED(texture->LockRect(0, &locked, nullptr, 0)))
+    if (!compressed && SUCCEEDED(texture->LockRect(0, &locked, nullptr, 0)))
     {
         // Premultiply, as RmlUi expects.
         for (UINT y = 0; y < desc.Height; ++y)
@@ -242,7 +259,11 @@ Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rm
             unsigned char* p = static_cast<unsigned char*>(locked.pBits) + y * locked.Pitch;
             for (UINT x = 0; x < desc.Width; ++x, p += 4)
             {
+                if (ground)
+                    p[3] = 255;
                 const unsigned a = p[3];
+                if (a == 255)
+                    continue;
                 p[0] = static_cast<unsigned char>(p[0] * a / 255);
                 p[1] = static_cast<unsigned char>(p[1] * a / 255);
                 p[2] = static_cast<unsigned char>(p[2] * a / 255);

@@ -15,6 +15,7 @@
 
 #include "../../../Core/Debug.h"
 #include "../../../Core/Ids.h"
+#include "../../../Game/MatchRulesEngine.h"                   // [CHOSEN, not recovered] docs/match-rules.md
 #include "../../../Game/IGameLogic.h"                         // gameLogic->getTargetObject
 #include "../../../Game/Objects/Base/SimpleObjectTemplate.h"
 #include "../../../Game/Objects/CompTemplateBases.h"          // world::TargetSystem
@@ -324,7 +325,7 @@ float WeaponObject::getDrag() const                  { return m_template->m_drag
 float WeaponObject::getGravityModifier() const       { return m_template->m_gravityModifier; }
 float WeaponObject::getExitVelocity() const          { return m_template->m_exitVelocity; }
 float WeaponObject::getMinRange() const              { return m_template->m_minRange; }
-float WeaponObject::getMaxRange() const              { return m_template->m_maxRange; }
+float WeaponObject::getMaxRange() const              { return m_template->m_maxRange * matchrules::rangeShare(); }   // [CHOSEN, not recovered] docs/match-rules.md
 float WeaponObject::getOptimalRangePercentage() const{ return m_template->m_optimalRangePercentage; }
 SoldierPose WeaponObject::getFiringPose() const      { return m_template->m_firingPose; }
 float WeaponObject::getAllowedDeviation() const      { return m_template->m_allowedDeviation; }

@@ -16,6 +16,16 @@ start over. Progress, the movie's content and the events themselves are unchange
 spacing the repaints comes from jussimir's [pull request #43](https://github.com/kr4uzi/OpenBF2/pull/43)
 (GPL-3.0). On macOS the host is still serviced on every event ([macOS port](macos-port.md)).
 
+The page of the [modern menu](modern-menu.md) moves, so it has a pace of its own: up to 60 repaints a second, for at most a
+twelfth of the load's time (`LoadingBudget` in `Core/LoadingRepaint.h`). What was not used is saved up, 0.15 s of it: the page goes on
+through a moment in which every core is busy and a repaint is dear. The original movie is not run behind it. The page is drawn from every file that the load opens
+(`setLoadPaint` in `Core/LoadStat.h`), and in between the parts of the long steps that open none: `paintLoad` in the game (the
+objects that are stored in advance, the rows of the water bake), `ECMenu` 6 in the renderer (the patches of the terrain, the second look
+for textures, the effects that are validated or sent ahead). A new long step needs one of the two, or the page stands still.
+
+Its bar shows time and not steps. `Core/LoadForecast.h` compares the load with the last one of the same level, and the bar
+glides to the place this gives: it does not jump after a step without a repaint.
+
 ## Start-up
 
 Two queries whose answers nothing needs are left out:
@@ -108,7 +118,9 @@ The client appends one entry per level load to `LoadTime.log` in its working dir
 ```text
 2026-01-31 20:15:00 Levels/strike_at_karkand/: 9.84 s
   Start 0.31 | Objects 2.42 | Terrain 0.35 | Templates 1.20 | Sounds 0.90 | Geometries 1.83 | Textures 1.02 | - 0.76 | Effects 1.05
-  Loading screen: 61 repaints in 0.43 s, 1042 left out
+  Loading screen: 271 repaints in 1.15 s, the longest 0.041 s, 21205 left out; 9 times more than 0.05 s without one, 0.15 s at most (Effects)
+  Still: 0.15 s at 9.41, Effects (minimap_cpbase to openbf2_suncaster) | 0.11 s at 3.62, Templates (mainroad to RealityGraphics)
+  Files: Objects 812 | Sounds 356 | Textures 1204
   Read ahead: 1480 files, 212 MB, 8 threads; 1391 ready, 77 waited for (0.08 s), 12 not reached
 ```
 
@@ -117,8 +129,16 @@ The client appends one entry per level load to `LoadTime.log` in its working dir
 - The second line has the parts of the load in order, in seconds. The names are those of the progress
   events (`ECCore` 4 and `ECHud` 7): `Objects` runs the object scripts, `Geometries` loads the meshes
   and creates their effects, `Effects` validates them, and `-` has no name of its own.
+- `Loading screen` counts the repaints and the events that made none, and says how long the screen stood still. `Still` has the
+  longest of these times, those of more than a tenth of a second, with the second of the load at which they began, their part and the
+  files opened before and after.
+- `Files` counts the files of each part. The next load of the level shows its own count against it.
 - `Read ahead` appears once per batch: sounds, meshes, textures. `not reached` counts the files that the
   main thread asked for before a worker got to them.
+
+A mesh for the bots that is made during the load ([navigation mesh](navmesh.md)) has a part of its own, `Navmesh`. The loading page
+says that it is being made and how far it is, and the time that is left counts it (`LoadForecast::aside`). The next load reads it
+from the disk, so that part is left out of its forecast.
 
 ## Checks
 

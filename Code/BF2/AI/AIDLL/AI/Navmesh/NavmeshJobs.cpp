@@ -9,6 +9,12 @@
 #include <new>
 #include <utility>
 #include <vector>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace dice {
 namespace hfe {
@@ -27,8 +33,15 @@ int shareOut(int count, int threads, const std::function<void(int)>& work, const
     int busy = wanted;
     std::mutex lock;
     std::condition_variable done;
-    const auto run = [&]
+    const auto run = [&](bool own)
     {
+#ifdef _WIN32
+        // With a thread for each core the one that draws the loading screen would wait for its turn, half a second each time.
+        if (own)
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+#else
+        static_cast<void>(own);
+#endif
         for (int i = next++; i < count; i = next++)
             try
             {
@@ -47,7 +60,7 @@ int shareOut(int count, int threads, const std::function<void(int)>& work, const
     try
     {
         for (int i = 0; i < wanted; ++i)
-            all.push_back(std::thread(run));
+            all.push_back(std::thread(run, true));
     }
     catch (const std::exception&)                    // the system gives no more of them: those there are do it
     {
@@ -57,13 +70,13 @@ int shareOut(int count, int threads, const std::function<void(int)>& work, const
     if (all.empty())
     {
         busy = 1;
-        run();
+        run(false);
     }
     for (bool ended = false; !ended;)
     {
         {
             std::unique_lock<std::mutex> hold(lock);
-            ended = done.wait_for(hold, std::chrono::milliseconds(50), [&] { return busy == 0; });
+            ended = done.wait_for(hold, std::chrono::milliseconds(15), [&] { return busy == 0; });
         }
         if (wait)
             wait();

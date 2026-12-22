@@ -879,6 +879,18 @@ void clear(const std::string& name, bool second)
         empty(*action, second);
 }
 
+std::string keyOf(const std::string& action)
+{
+    for (int i = 0; settings() && io::controlMapManager && i < kActionCount; ++i)
+        if (action == kActions[i].text && onPage(kActions[i], INF))
+        {
+            const Edited edited(kActions[i].map);
+            const std::string first = edited.valid() ? bound(kActions[i], false) : std::string();
+            return first.empty() && edited.valid() ? bound(kActions[i], true) : first;
+        }
+    return std::string();
+}
+
 bool canExchange() { return state().robbed >= 0 && GetTickCount64() <= state().noticeUntil; }
 
 void exchange()

@@ -1,6 +1,7 @@
 // Client renderer lifecycle, frame, and display-mode wrappers. Console screen-mode
 // commands and Alt+Enter use this class; video-options apply goes through VideoSettings.
 
+#include "../MapPictures.h"
 #include "../../Core/BuildConfig.h"
 
 #if !DEDICATED
@@ -410,6 +411,11 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
             Mat4 transform(world::playerManager->getLocalHumanPlayer()->getCamera()
                                ->getTransformation(static_cast<float>(frameTime)));
             const float fov = player->getFov();                          // +0x8C
+#if !DEDICATED
+            // [CHOSEN, not recovered] Game/MapPictures.h: the pictures of a level are taken from places of their own.
+            if (mappictures::taking())
+                mappictures::aim(transform);
+#endif
             m_renderer->getRenderView()->setAdjustedFov(fov);       // +0x18
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
         }
@@ -422,6 +428,28 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
     const int& viewDistance = settings->intGet(viewDistanceName, viewDistanceDefault);
     const float farPlane = videoOptions->getViewDistanceScale() * viewDistance;
     m_renderer->getRenderView()->setFarPlane(farPlane);             // +0x38
+#if !DEDICATED
+    // [CHOSEN, not recovered] Game/MapPictures.h: the minimap of a level is drawn from straight above, without perspective.
+    {
+        auto* const view = m_renderer->getRenderView();
+        const float* const port = view->getViewport();
+        float width = 0.0f, height = 0.0f, depth = 0.0f;
+        static bool s_flat = false;
+        if (mappictures::taking() && mappictures::looksDown(port[2], port[3], width, height, depth))
+        {
+            view->setProjectionMode(dx9rend::kProjectionFromAfar);
+            view->setOrthoWidth(width);
+            view->setOrthoHeight(height);
+            view->setFarPlane(depth);
+            s_flat = true;
+        }
+        else if (s_flat)
+        {
+            view->setProjectionMode(0);
+            s_flat = false;
+        }
+    }
+#endif
 
     // : ordinarily one pass. A demo carrying the VTune flag suspends the profiler around
     // the loop and repeats the same frame vtuneRepeatCount times. The `config` null test retail
