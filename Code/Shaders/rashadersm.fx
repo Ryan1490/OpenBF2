@@ -25,7 +25,8 @@ Light Lights[1];                                // in the mesh's own space
 float4x4 World;
 float4x4 WorldViewProjection;
 float4 ObjectSpaceCamPos;
-float4x4 ShadowTrapMat;                         // its first number is 1 in first person; then the water and the snow on it
+float4x4 ShadowTrapMat;                         // its first number is 1 in first person
+float4 Soaked;                                  // the water and the snow on it, and the rain that reaches it
 float4 Transparency = 1.0;
 bool AlphaTest = false;
 int AlphaTestRef = 0;
@@ -138,9 +139,9 @@ PixelOut SurfacePixel(Surface input)
 	float mirrored = 0.0;
 	#if !_POINTLIGHT_
 		DropPlace drops = PlaceDrops(float3(input.uv * 1.6, 0.0));     // a texture covers a metre and a half or so
-		if (WeatherShows() && SunData[3].w > 0.0 && ShadowTrapMat[0][1] + ShadowTrapMat[0][2] > 0.001)
-			mirrored = Weathered(paint.rgb, normal, gloss, smooth, drops, ShadowTrapMat[0][1], ShadowTrapMat[0][2],
-			                     ShadowTrapMat[0][3], 0.85, float3(0.9, 0.91, 0.92));
+		if (WeatherShows() && SunData[3].w > 0.0 && Soaked.x + Soaked.y > 0.001)
+			mirrored = Weathered(paint.rgb, normal, gloss, smooth, drops, Soaked.x, Soaked.y,
+			                     Soaked.z, 0.85, float3(0.9, 0.91, 0.92));
 	#endif
 
 	float3 color;

@@ -102,7 +102,8 @@ buildings and the ground call it; it is a branch and not another set of permutat
   as wet as the soldier who holds it. The inside of a vehicle one sits in stays dry.
 - With `openbf2.weather.log`, the line of a client ends with `soldier` and three numbers: the water and the snow on what this player holds,
   and the rain that reaches it.
-- They reach the shaders in the first row of `ShadowTrapMat`, which the engine's shaders do not read as a matrix.
+- They reach the shaders as `Soaked`, which `RaShader::applyInstanceParameters` sets itself: a mod lists the parameters of each permutation,
+  and none of its lists has this one.
 
 ## Not done
 

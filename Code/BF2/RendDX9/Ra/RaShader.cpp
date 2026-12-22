@@ -1100,6 +1100,8 @@ RaShader::RaShader(const std::string& shaderName, void* renderQueue)
     m_float150 = 1.0f;
     m_queueProfiler = 0;
     m_softens = false;                                           // [CHOSEN, not recovered]
+    m_soaked = 0;                                                // [CHOSEN, not recovered]
+    m_soakedSet = false;                                         // [CHOSEN, not recovered]
 
     // The technique map at +0x158 is constructed empty too (sub_1004CAF0's 24-byte sentinel).
 
@@ -1281,6 +1283,20 @@ void RaShader::applyInstanceParameters(RenderQueueEntry* entry)
 {
     if (m_effect)
         applyParameterSet(m_instanceParameters, entry);           // sub_1004B210(this + 0x08)
+
+    // [CHOSEN, not recovered] docs/weather.md: the water and the snow on the object. They wait beside the mark of the first
+    // person, and are set here because the mods list ShadowTrapMat for what casts a shadow in this picture and for nothing else.
+    if (m_soaked && geom::weatherfx::active())
+    {
+        const float* const kept = reinterpret_cast<const float*>(
+            &static_cast<const RaObjectParameters*>(entry->objectParameters)->shadowTrapMat.value);
+        const float soaked[4] = { kept[1], kept[2], kept[3], 0.0f };
+        const bool any = soaked[0] + soaked[1] > 0.0f;
+        if (any || m_soakedSet)
+            static_cast<ID3DXEffect*>(m_effect)->SetVector(::renddx9abi::d3dxHandle(m_soaked),
+                                                           reinterpret_cast<const D3DXVECTOR4*>(soaked));
+        m_soakedSet = any;
+    }
 
     std::vector<unsigned char>& planes = entry->lighting.tail0FC;
     const unsigned int planeCount = static_cast<unsigned int>(planes.size()) / 16;
@@ -1532,6 +1548,9 @@ bool RaShader::build()
         m_globalParameters[slot].clear();
         m_templateParameters[slot].clear();
     }
+
+    m_soaked = ::renddx9abi::d3dxHandleValue(effect->GetParameterByName(0, "Soaked"));   // [CHOSEN, not recovered]
+    m_soakedSet = false;
 
     // -- 5b. re-bind
     // The shipped body builds a local vector<std::string> of the three struct names and walks it;
