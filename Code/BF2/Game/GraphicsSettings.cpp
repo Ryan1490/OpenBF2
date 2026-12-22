@@ -63,6 +63,12 @@ const Setting kSettings[] =
     { "weather.tracks",         "weather",  ConsoleProperty, "openbf2.weatherLook.tracks",       "0 1 2 3",                           "2 0 1 2 3",                          AtOnce,     1, 1, 2, false },
     { "weather.drops",          "weather",  ConsoleProperty, "openbf2.weatherLook.drops",        "0.25 0.5 0.75 1",                   "1 0.5 1 1 1",                        AtOnce,     0, 1, 0, false },
 
+    // Tab "sound", below the volumes of the profile (Menu/Modern/ModernMenuPlayer.cpp): shown where the engine has these properties.
+    { "sound.spotted",          "volume",   ConsoleProperty, "openbf2.audio.spottedVolume",
+      "0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100", "-", AtOnce, 0, 0, 0, false },
+    { "sound.spottedRepeat",    "volume",   ConsoleProperty, "openbf2.audio.spottedRepeat",
+      "0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100", "-", AtOnce, 0, 0, 0, false },
+
     // Tab "maps".
     { "image.loadingPictures",  "pictures", ConsoleProperty, "openbf2.maps.loadingPictures",     "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 0, 1, false },
     { "image.autoPictures",     "pictures", ConsoleProperty, "openbf2.maps.autoPictures",        "1 0",                               "-",                                  AtOnce,     0, 0, 1, false },
@@ -75,7 +81,10 @@ const Setting kSettings[] =
     { "card.names",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.reach",             "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.vehicles",          "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.light",             "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.later",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.assets",            "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.guns",              "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.delays",            "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.hatching",          "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.grid",              "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
@@ -119,6 +128,8 @@ const Setting kSettings[] =
     { "page.key",               "page",     OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "page.language",          "page",     OwnValue,        "",                                 "game english french",               "-",                                  AtOnce,     0, 0, 0, false },
     { "page.menu",              "page",     OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
+    // docs/kits.md. On no page yet: it is still being made.
+    { "page.spawn",             "hidden",   OwnValue,        "",                                 "original modern",                   "-",                                  AtOnce,     0, 0, 0, false },
 
     { "last.match",             "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
 };

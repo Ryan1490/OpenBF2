@@ -16,6 +16,8 @@
 #include "../Common/ServerConnection.h"    // ditto - m_loadUnload lives here, not on the base
 #include "../GameLogic/SquadManager/ISquadManager.h"
 #include "../MatchRulesEngine.h"         // [CHOSEN, not recovered] serverStarts
+#include "../Kits/KitEngine.h"           // [CHOSEN, not recovered] docs/kits.md
+#include "../Kits/KitContentsEvent.h"    // ditto
 #if !DEDICATED
 #include "../GeneralSettings.h"          // limitCoopPlayers' two client-only bot-count pushes
 #include "../GraphicsSettingsEngine.h"   // [CHOSEN, not recovered] levelBegins
@@ -525,7 +527,8 @@ bool GameServer::startServer(const std::string& a1, int port, int /* dead - neve
     if (m_netServer)
     {
         // NetServer initialization returns zero on success; other results destroy the listener and fail startup.
-        const int netInit = m_netServer->init(a1, port, true);
+        // [CHOSEN, not recovered] docs/match-rules.md: a match for this computer alone is not there for any other.
+        const int netInit = m_netServer->init(matchrules::closed() ? std::string("127.0.0.1") : a1, port, true);
 #if defined(__APPLE__)
         // [TEMP] [CHOSEN, not recovered] [RETIRE-WHEN: macos-singleplayer-hosting-validated]
         if (std::getenv("BF2_HOST_TRACE"))
@@ -653,6 +656,7 @@ bool GameServer::startServer(const std::string& a1, int port, int /* dead - neve
 // Loads the selected level and initializes its server state.
 bool GameServer::loadPath(const std::string& levelName)
 {
+    matchrules::mapBegins();                                // [CHOSEN, not recovered] docs/match-rules.md
     limitCoopPlayers();
 
     // The challenge ordinal is random 0..9, seeded from the wall clock in milliseconds.
@@ -1074,6 +1078,13 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
         }
         handleClientInfo(connectionId, &clientInfo);           // the join step itself
         tellWeather(connectionId);                             // [CHOSEN, not recovered] docs/weather.md
+        tellKitRules(connectionId);                            // [CHOSEN, not recovered] docs/kits.md
+    }
+    else if (blockEventId == kits::kWishBlock)                  // [CHOSEN, not recovered] docs/kits.md
+    {
+        IClientConnection* const speaker = getClient(connectionId);
+        if (speaker && kits::wishReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size))
+            asServerConnection(speaker)->m_knowsKits = true;
     }
     else if (blockEventId == 6)                                 // a python message -> script event 38
     {
@@ -2640,6 +2651,34 @@ void GameServer::tellWeather(int connectionId)
             (connection->m_seesWeather || connection->getIsRecordingConnection()))
             it->second->getDataBlockManager()->enqueueDataBlock(weather::kBlock, &block[0], static_cast<int>(block.size()));
     }
+}
+
+// [CHOSEN, not recovered] docs/kits.md. An older client of ours drops the block; who answers it can read KitContentsEvent.
+void GameServer::tellKitRules(int connectionId)
+{
+    const std::vector<unsigned char> block = kits::rulesMessage();
+    for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin(); it != m_connections.end(); ++it)
+    {
+        ServerConnection* const connection = asServerConnection(it->second);
+        if ((connectionId == -1 || connectionId == it->first) && connection->m_seesWeather && !connection->getIsRecordingConnection())
+            it->second->getDataBlockManager()->enqueueDataBlock(kits::kRulesBlock, &block[0], static_cast<int>(block.size()));
+    }
+}
+
+void GameServer::tellKit(world::IObject* kit)
+{
+    if (!kit || !kit->getNetworkable())
+        return;
+    for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin(); it != m_connections.end(); ++it)
+        if (asServerConnection(it->second)->m_knowsKits && clientConnectionState(it->second) > 2)      // as its creation event
+            reinterpret_cast<ClientConnection*>(it->second)->m_gameEventManager->addEvent(
+                new KitContentsEvent(static_cast<unsigned short>(kit->getNetworkable()->m_networkableId), kits::contentsOf(kit)));
+}
+
+bool GameServer::knowsKits(int playerId)
+{
+    IClientConnection* const connection = getClient(playerId);
+    return !connection || asServerConnection(connection)->m_knowsKits;
 }
 
 void GameServer::updateUpkeep(int steps, float dt)
@@ -4330,6 +4369,7 @@ void GameServer::destroyPlayer(world::IPlayer* player)
 
     if (!player)
         return;
+    kits::playerLeft(player->getId());                                       // [CHOSEN, not recovered] docs/kits.md
 
     if (world::IObject* vehicle = player->getVehicle())                      // +0x48
     {

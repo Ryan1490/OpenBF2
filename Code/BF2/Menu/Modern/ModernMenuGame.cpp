@@ -13,10 +13,12 @@
 #include "../../Core/LoadTimeline.h"
 #include "../../Core/SettingsRepostitory.h"
 #include "ModernMenuGameEngine.h"
+#include "ModernMenuSpawning.h"
 
 #include "../IMenuLogic.h"
 #include "../IServerBrowser.h"
 #include "../ISwiffHost.h"
+#include "../ISwiffRender.h"
 #include "../../Core/ClassManager.h"
 #include "../../Core/EventManager.h"
 #include "../../Core/System.h"             // g_system's clock
@@ -33,6 +35,7 @@
 #include "../../Game/Main/Game.h"
 #include "../../Game/MapDescription.h"
 #include "../../Game/MapHatching.h"
+#include "../../Game/MapList.h"
 #include "../../Game/MapPictures.h"
 #include "../../Game/MapPlan.h"
 #include "../../Game/Weather/WeatherEngine.h"
@@ -131,10 +134,12 @@ std::string localized(const std::string& key, const std::string& otherwise)
     return text == key ? otherwise : text;
 }
 
+const char kSolo[] = "solo";                            // how a match of Solo is called, whatever layout it plays
+
 std::string modeText(const std::string& mode)
 {
     const std::string name = lower(mode);
-    return "mode." + (name == "sp1" || name == "sp2" || name == "sp3" ? std::string("gpm_cq") : name);
+    return "mode." + (modernmenu::ofSolo(name) ? std::string("gpm_cq") : name);
 }
 
 // "game:" and a file of a level's Info folder, or nothing when it is not there.
@@ -353,17 +358,27 @@ void writeDescriptions(const IModInfo::Mod& mod, const std::string& folder, cons
                  missing.empty() ? "no text waits for a translation" : ("texts to be translated in " + name).c_str());
 }
 
-// The .tweak of a vehicle. All vehicles of the mod are looked for at once: their folders are not named after them.
+// The .tweak of a thing that a level places. All of a folder are looked for at once, as the folders are not named after them: first the
+// vehicles, then the weapons that stay where they are, then the buildings, among which are the radar and the drone of the commander.
 std::string tweakOf(const std::string& vehicle)
 {
+    static const char* const kFolders[] = { "Objects/Vehicles/", "Objects/Weapons/", "Objects/StaticObjects/" };
     static std::string s_mod;
     static std::map<std::string, std::string> s_paths;
+    static int s_read = 0;                      // of kFolders
     const IModInfo::Mod* const mod = currentMod();
     if (mod && s_mod != mod->path)
     {
         s_mod = mod->path;
         s_paths.clear();
-        const std::string folder = "Objects/Vehicles/";
+        s_read = 0;
+    }
+    const std::string wanted = lower(vehicle);
+    std::map<std::string, std::string>::const_iterator found = s_paths.find(wanted);
+    while (mod && found == s_paths.end() && s_read < 3)
+    {
+        const std::string folder = kFolders[s_read++];
+        const unsigned long long begun = GetTickCount64();
         std::list<io::FileInfo> files;
         io::fileManager->findFiles(folder, true, files);
         for (const io::FileInfo& file : files)
@@ -373,8 +388,10 @@ std::string tweakOf(const std::string& vehicle)
             if (name.size() > begin + 6 && name.compare(name.size() - 6, 6, ".tweak") == 0)
                 s_paths.insert(std::make_pair(name.substr(begin, name.size() - begin - 6), folder + file.name));
         }
+        std::fprintf(stderr, "Maps: %d files below %s looked through in %d ms\n", static_cast<int>(files.size()), folder.c_str(),
+                     static_cast<int>(GetTickCount64() - begun));
+        found = s_paths.find(wanted);
     }
-    const std::map<std::string, std::string>::const_iterator found = s_paths.find(lower(vehicle));
     return found == s_paths.end() ? std::string() : gameFile(found->second);
 }
 
@@ -387,27 +404,25 @@ std::string hudPicture(const std::string& path)
         name.resize(name.size() - 4);
     for (const char* ending : { ".dds", ".tga", ".png" })
         if (io::fileManager->fileExists(name + ending))
-            return "game:" + name + ending;
+            return name.find("/Icons/Minimap/") != std::string::npos && modernmenu::allBlack(gameFile(name + ending)) ? std::string() : "game:" + name + ending;
     return std::string();
-}
-
-// The layout with bots of a map. dice.bf2.Multiplay.addMapToMapList always takes sp1 to sp3, which only bf2's own maps
-// have; maps of mods say that bots can play the mode itself.
-std::string botLayer(const std::string& level, const std::string& mode, int size)
-{
-    const std::string layer = size <= 16 ? "sp1" : size <= 32 ? "sp2" : "sp3";
-    return mode != "gpm_coop" && !layoutsIn(level).empty() && hasLayout(level, layer, 0) ? layer : mode;
 }
 
 // Whether bots can play a layout. The .desc of some levels says so of layouts that have no strategic areas.
 bool botsPlay(const std::string& level, const std::string& mode, int size)
 {
     const std::vector<mapinfo::Layout>& all = layoutsIn(level);
-    const std::string layer = botLayer(level, mode, size);
     for (std::size_t i = 0; i < all.size(); ++i)
-        if (all[i].bots && all[i].mode == lower(layer) && (all[i].size == size || layer != mode))
+        if (all[i].bots && all[i].mode == lower(mode) && all[i].size == size)
             return true;
     return all.empty();                     // as hasLayout
+}
+
+// The layout behind a choice of the page. Co-operative is the mode with bots: where a level has no layout of its own for it in that
+// size, they play that of conquest, as bf2's own levels have it for 32 and 64. Solo has sp1 to sp3, or else those of co-operative.
+std::string layerOf(const std::string& level, const std::string& mode, int size)
+{
+    return mode == modernmenu::kCoop && !layoutsIn(level).empty() && !botsPlay(level, mode, size) && botsPlay(level, "gpm_cq", size) ? "gpm_cq" : mode;
 }
 
 const double kLoadShare = 0.65;                         // of the bar, when the pictures of the level come after
@@ -482,20 +497,82 @@ public:
 
     bool running() override { return game != 0; }
     void resume() override { menuLogic ? push(9) : closePause(); }
-    void leave() override
-    {
-        fromPause();
-        host()->requestShutdownGame();
-    }
+    // The page of the way out is there first: taking a game down has no picture of its own for a second or more, and what is on the
+    // screen stays until the menu draws.
+    void leave() override { beginToLeave(false); }
     void quit() override
     {
+        if (running() && replacesMenu())
+            return beginToLeave(true);
         fromPause();
         host()->requestQuit();
     }
+    void beginToLeave(bool quits)
+    {
+        m_leaves = 1;
+        m_leavePart = 8;
+        m_leaveQuits = quits;
+        m_leaveText = quits ? "leave.quit" : "leave.menu";
+        m_leftAt = GetTickCount64();
+        m_leftLevel = m_loadingMap.name;
+    }
+    bool leaves()
+    {
+        // The menu has the screen again, or something has kept the game.
+        if (m_leaves && ((m_leaves == 2 && !game) || GetTickCount64() - m_leftAt > 10000))
+            m_leaves = 0;
+        return m_leaves != 0;
+    }
+    void leaveNow()
+    {
+        if (m_leaves != 1)
+            return;
+        m_leaves = 2;
+        fromPause();
+        m_leaveQuits ? host()->requestQuit() : host()->requestShutdownGame();
+    }
+    // It ends now, whoever wanted that: `part` percent of it are done. Each call draws the page once.
+    void endsNow(int part)
+    {
+        if (m_leaves != 2)
+        {
+            beginToLeave(false);
+            m_leaves = 2;
+            m_leaveText = "leave.lost";
+        }
+        m_leavePart = part;
+        ui::ISwiffRender* const render = static_cast<ui::ISwiffRender*>(classManager->getSingleton(std::string("SwiffRender")));
+        if (render && render->beginFrame())
+            render->endFrame();
+    }
+    std::string leaving(std::string& level, int& percent) override
+    {
+        level = m_leftLevel;
+        percent = m_leavePart;
+        return m_leaveText;
+    }
+
+    // ---- where and with what he comes into the game ----
+
+    modernmenu::SpawnScreen spawnScreen() override
+    {
+        spawning::Help help;
+        help.picture = [](const std::string& path) { return hudPicture(path); };
+        help.text = [](const std::string& key, const std::string& otherwise) { return key.empty() ? otherwise : localized(key, otherwise); };
+        return spawning::screen(m_loadingCard, help);
+    }
+    void spawnSide(int team) override { spawning::side(team); }
+    void spawnClass(int place) override { spawning::kit(place); }
+    void spawnItem(int slot, const std::string& item) override { spawning::item(slot, item); }
+    void spawnAt(int group) override { spawning::at(group); }
+    void spawnNow(bool wants) override { spawning::now(wants); }
+    void spawnClose() override { spawning::close(); }
+
     void originalMenu() override { graphics::choose(graphics::settingNamed("page.menu"), "original"); }
     std::string weather() override
     {
-        if (!game || !weather::decides())
+        static const bool s_tests = std::getenv("BF2_MENU_TESTS") != 0;
+        if (!s_tests || !game || !weather::decides())
             return std::string();
         const int kind = weather::ordered();
         return kind < 0 ? "menu.weatherOwn" : kind < weather::KindCount ? "rule.weather" + std::to_string(matchrules::FirstWeather + kind)
@@ -523,14 +600,20 @@ public:
         for (const IModInfo::Map& map : mod->maps)
         {
             const mapinfo::Description own = descriptionOf(map.path, pageLanguage());
+            modernmenu::MapChoice row;
+            row.path = map.path;
+            row.name = !own.name.empty() ? own.name : utf8(map.name.empty() ? map.path : map.name);
+            row.description = !own.text.empty() ? own.text : localized(map.briefingLocId, utf8(map.briefing));
+            row.picture = pictureOf(map.path);
+            modernmenu::MapChoice coop = row;
+            coop.mode = modernmenu::kCoop;
+            std::vector<modernmenu::MapChoice> others;
             for (const IModInfo::GameMode& one : map.gameModes)
             {
-                modernmenu::MapChoice row;
-                row.path = map.path;
-                row.name = !own.name.empty() ? own.name : utf8(map.name.empty() ? map.path : map.name);
                 row.mode = lower(one.name);
-                row.description = !own.text.empty() ? own.text : localized(map.briefingLocId, utf8(map.briefing));
-                row.picture = pictureOf(map.path);
+                row.sizes.clear();
+                if (modernmenu::ofSolo(row.mode))               // below
+                    continue;
                 for (const IModInfo::MapType& type : one.mapTypes)
                 {
                     if (mapinfo::hidden(own, row.mode, type.players))
@@ -541,19 +624,52 @@ public:
                                      map.path.c_str(), one.name.c_str(), type.players);
                         continue;
                     }
-                    row.sizes.push_back(type.players);
-                    if (!type.ai && row.mode != "gpm_coop")
+                    if (row.mode != modernmenu::kCoop)
+                        row.sizes.push_back(type.players);
+                    if (row.mode != modernmenu::kCoop && (!type.ai || row.mode != "gpm_cq"))
                         continue;
                     if (botsPlay(map.path, row.mode, type.players))
-                        row.botSizes.push_back(type.players);
+                        coop.sizes.push_back(type.players);
                     else
                         std::fprintf(stderr, "Maps: %s says that bots play %s for %d players, but has no strategic areas there: no bots\n",
                                      map.path.c_str(), one.name.c_str(), type.players);
                 }
-                std::sort(row.sizes.begin(), row.sizes.end());
-                std::sort(row.botSizes.begin(), row.botSizes.end());
                 if (!row.sizes.empty())
-                    rows.push_back(row);
+                    others.push_back(row);
+            }
+            others.insert(others.begin(), coop);
+            const std::size_t people = others.size();
+            for (const mapinfo::Layout& one : layoutsIn(map.path))      // whether or not the .desc says so: those of the game do not
+            {
+                if (!modernmenu::ofSolo(one.mode) || mapinfo::hidden(own, one.mode, one.size))
+                    continue;
+                if (!one.bots)
+                {
+                    std::fprintf(stderr, "Maps: %s has %s for %d players, but no strategic areas there: left out of Solo\n", map.path.c_str(), one.mode.c_str(),
+                                 one.size);
+                    continue;
+                }
+                std::size_t at = people;
+                while (at < others.size() && others[at].mode != one.mode)
+                    ++at;
+                if (at == others.size())
+                {
+                    others.push_back(coop);
+                    others[at].mode = one.mode;
+                    others[at].sizes.clear();
+                }
+                others[at].sizes.push_back(one.size);
+            }
+            if (others.size() == people)                                // it has none: its bots know the layouts of co-operative
+                others.push_back(coop);
+            for (std::size_t i = people; i < others.size(); ++i)
+                others[i].solo = true;
+            for (modernmenu::MapChoice& one : others)
+            {
+                std::sort(one.sizes.begin(), one.sizes.end());
+                one.sizes.erase(std::unique(one.sizes.begin(), one.sizes.end()), one.sizes.end());
+                if (!one.sizes.empty())
+                    rows.push_back(one);
             }
         }
         std::stable_sort(rows.begin(), rows.end(), [](const modernmenu::MapChoice& a, const modernmenu::MapChoice& b) {
@@ -566,13 +682,11 @@ public:
     {
         if (setup.map.empty())
             return std::shared_ptr<const modernmenu::MapCard>();
-        const std::string mode = setup.bots ? botLayer(setup.map, setup.mode, setup.size) : setup.mode;
-        int size = setup.size;
-        if (mode != setup.mode)                 // sp1 to sp3 have a size of their own
-            for (const mapinfo::Layout& layout : layoutsIn(setup.map))
-                if (layout.mode == mode)
-                    size = layout.size;
-        return cardOf(setup.map, mode, size);
+        return cardOf(setup.map, layerOf(setup.map, setup.mode, setup.size), setup.size, setup.open ? setup.mode : std::string(kSolo));
+    }
+    int standard(const std::string& rule) override
+    {
+        return matchrules::serverStandard(rule == "downTime" ? matchrules::DownTime : rule == "startDelay" ? matchrules::StartDelay : matchrules::RuleCount);
     }
     void showOnCard(const std::string& part, bool on) override { graphics::choose(graphics::settingNamed("card." + part), on ? "1" : "0"); }
     bool cardShows(const std::string& part) override { return graphics::value(graphics::settingNamed("card." + part)) == "1"; }
@@ -637,11 +751,12 @@ public:
             return "menu.chooseMap";
         if (running())
             return "menu.leaveFirst";
-        const bool coop = setup.mode == "gpm_coop";
+        const std::string first = layerOf(setup.map, setup.mode, setup.size);
+        const bool coop = first == modernmenu::kCoop;
         using namespace matchrules;
         const matchrules::Rules& rules = setup.rules;
         const int bots = setup.botCount < 0 ? setup.size : setup.botCount;      // the level's scripts say it after that
-        h->setGameMode(setup.mode);
+        h->setGameMode(first);
         general()->setUseBots(setup.bots);
         general()->setMaxBots(bots);
         // One who joins takes the place of a bot: the number is that of all players then.
@@ -673,9 +788,9 @@ public:
         std::vector<matchrules::Planned> maps;
         for (const modernmenu::GameSetup& one : matches)
         {
-            const std::string layer = one.bots ? botLayer(one.map, one.mode, one.size) : one.mode;
+            const std::string layer = layerOf(one.map, one.mode, one.size);
             h->addServerEntry(one.map, layer, one.size);
-            maps.push_back({ one.map, layer, one.size, one.rules, one.botCount, one.minutes, one.tickets });
+            maps.push_back({ one.map, layer, one.size, one.rules, one.botCount, one.minutes, one.tickets, one.bots });
         }
         // dice.bf2.Multiplay.createServer
         std::string address;
@@ -684,7 +799,9 @@ public:
             return "menu.notReady";
         h->setSelectedServer("127.0.0.1", queryPort, port);
         h->setFlagEC4(false);                       // a resize leaves it set, and hosting refuses then
+        MapList::s_ownMatch = true;
         const bool started = h->hostServer();
+        MapList::s_ownMatch = false;
         std::fprintf(stderr, "ModernMenu: %s, %s, %d players, %d map(s): %s\n", setup.map.c_str(), setup.mode.c_str(), setup.size,
                      static_cast<int>(matches.size()), started ? "started" : "refused");
         if (!started)
@@ -897,7 +1014,7 @@ public:
             {
                 m_shows = true;
                 m_heldLoading.pictures = m_loadingPictures = picturesOf(m_loadingPath, m_loadingLayout);
-                if (const std::shared_ptr<const modernmenu::MapCard> card = cardOf(m_loadingPath, m_loadingMode, m_heldLoading.size))
+                if (const std::shared_ptr<const modernmenu::MapCard> card = cardOf(m_loadingPath, m_loadingMode, m_heldLoading.size, m_loadingCalled))
                     m_heldLoading.card = m_loadingCard = card;
             }
             return m_heldLoading;
@@ -933,11 +1050,15 @@ public:
         {
             const modernmenu::GameSetup& first = m_planned[0];
             current = first.map;
-            mode = lower(first.bots ? botLayer(first.map, first.mode, first.size) : first.mode);
+            mode = lower(layerOf(first.map, first.mode, first.size));
             now.size = first.size;
             now.ready = false;
         }
-        now.mode = modeText(mode);
+        // With bots on this computer it is co-operative, whichever layout they play.
+        const bool ownBots = told ? game && game->queryInterface(IID_IGameServer) && general() && general()->getUseBots() : m_planned[0].bots;
+        const bool alone = told ? matchrules::closed() : !m_planned[0].open;
+        const std::string called = alone ? std::string(kSolo) : ownBots && mode == "gpm_cq" ? std::string(modernmenu::kCoop) : mode;
+        now.mode = modeText(called);
         if (const std::string* const welcome = h->getServerNameString())
             now.welcome = utf8(*welcome);
         const std::string layout = plain(current) + "/" + mode + "/" + std::to_string(now.size);
@@ -950,6 +1071,7 @@ public:
             m_loadingGoal.clear();
             m_makes = false;
             m_loadingMode = mode;
+            m_loadingCalled = called;
             m_loadingLayout = mode + "_" + std::to_string(now.size);
             m_loadingMap = modernmenu::MapChoice();
             m_loadingMap.name = utf8(current);
@@ -966,7 +1088,7 @@ public:
                         m_loadingPictures = picturesOf(map.path, m_loadingLayout);
                         if (m_loadingPictures.size() > 1)       // another one first each time
                             std::rotate(m_loadingPictures.begin(), m_loadingPictures.begin() + GetTickCount() / 16 % m_loadingPictures.size(), m_loadingPictures.end());
-                        m_loadingCard = cardOf(map.path, mode, now.size);
+                        m_loadingCard = cardOf(map.path, mode, now.size, called);
                         const mapinfo::Description own = descriptionOf(map.path, pageLanguage());
                         if (!own.name.empty())
                             m_loadingMap.name = own.name;
@@ -1174,7 +1296,7 @@ public:
 
     void sound(const std::string& name) override
     {
-        if (host())
+        if (host() && !graphics::levelLoading())    // the sounds of the level are being read then, by the same thread
             host()->playSound(name);
     }
 
@@ -1303,16 +1425,17 @@ private:
         return lower(language == "game" ? hfe::settings->stringGet("GSLanguage", "English") : language);
     }
 
-    // Made once, and again when the archive of the level or the language of the pages is another one.
-    std::shared_ptr<const modernmenu::MapCard> cardOf(const std::string& level, const std::string& mode, int size)
+    // Made once, and again when the archive of the level or the language of the pages is another one. `mode` is the layout, `called`
+    // the mode that the card has for it.
+    std::shared_ptr<const modernmenu::MapCard> cardOf(const std::string& level, const std::string& mode, int size, const std::string& called)
     {
         const std::string archive = levelFolder(level) + "/server.zip";
         WIN32_FILE_ATTRIBUTE_DATA file = {};
         GetFileAttributesExA(archive.c_str(), GetFileExInfoStandard, &file);
         const std::string stamp = std::to_string(file.ftLastWriteTime.dwLowDateTime ^ file.ftLastWriteTime.dwHighDateTime ^ file.nFileSizeLow);
         const std::string ground = madeImage(level, "ingameMap.dds");
-        const std::string key = level + "/" + mode + "/" + std::to_string(size) + "/" + pageLanguage() + "/" + stamp
-                              + "/" + std::to_string(std::hash<std::string>()(ground) & 0xFFFFFF);
+        const std::string key = level + "/" + mode + "/" + std::to_string(size) + "/" + called + "/" + pageLanguage() + "/" + stamp
+                              + "/" + std::to_string(std::hash<std::string>()(ground + madeImage(level, "loadbackground1.jpg")) & 0xFFFFFF);
         if (m_card && key == m_cardKey)
             return m_card;
 
@@ -1328,7 +1451,7 @@ private:
         const mapinfo::Description own = descriptionOf(level, pageLanguage());
         const std::shared_ptr<modernmenu::MapCard> card(new modernmenu::MapCard(modernmenu::cardOf(mode, size, files, own, m_cardPlan, m_cardLegs)));
         card->level = level;
-        card->mode = modeText(mode);
+        card->mode = modeText(called);
         card->title = own.name;
         if (const IModInfo::Mod* const mod = currentMod())
             for (const IModInfo::Map& map : mod->maps)
@@ -1342,6 +1465,7 @@ private:
         }
         else                                    // no scripts to be read: the picture of the level's Info folder, if there is one
             card->ground = planOf(level, mode.compare(0, 2, "sp") == 0 ? std::string("gpm_cq") : mode, size);
+        card->photos = picturesOf(level, mode + "_" + std::to_string(size));
         m_cardKey = key;
         return m_card = card;
     }
@@ -1441,7 +1565,12 @@ private:
     unsigned long long                       m_begunAt = 0;
     std::string                              m_refusal;         // why it was not, for the main menu
     std::vector<modernmenu::GameSetup>       m_planned;         // what it was asked for, until the load tells its level
-    std::string                              m_loadingMode, m_loadingLayout;
+    std::string                              m_loadingMode, m_loadingCalled, m_loadingLayout;
+    int                                      m_leaves = 0;      // 1: its page comes; 2: the game is taken down
+    int                                      m_leavePart = 0;
+    bool                                     m_leaveQuits = false;
+    std::string                              m_leaveText, m_leftLevel;
+    ULONGLONG                                m_leftAt = 0;
     bool                                     m_silent = false;
     float                                    m_loud[2] = { 1.0f, 1.0f };
     std::string                              m_loadingGoal;
@@ -1460,6 +1589,13 @@ void runCommandLine() { g_engineGame.commandLine(); }
 bool loadingSettled() { return g_engineGame.loadingSettled(); }
 bool pageWaits() { return g_engineGame.waits(); }
 void stopWaiting() { g_engineGame.stopWaiting(); }
+bool pageLeaves() { return g_engineGame.leaves(); }
+void leaveNow() { g_engineGame.leaveNow(); }
+void leavingGame(int part)
+{
+    if (replacesMenu() && game && graphics::active())
+        g_engineGame.endsNow(part);
+}
 bool pageBegins() { return g_engineGame.begins(); }
 void beginNow() { g_engineGame.beginNow(); }
 void begun() { g_engineGame.begun(); }

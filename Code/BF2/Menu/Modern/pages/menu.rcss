@@ -297,3 +297,9 @@ scrollbarvertical sliderbar { width: 8dp; min-height: 40dp; border-radius: 4dp; 
 scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { background-color: $accent; }
 scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; height: 0; }
 scrollbarhorizontal { width: 0; height: 0; }
+
+/* a small window: as at the end of home.rcss */
+@media (max-height: 900px) {
+	#status, .cost, .turn, .button.small { font-size: 16dp; }
+	.heading, .badge { font-size: 15dp; }
+}

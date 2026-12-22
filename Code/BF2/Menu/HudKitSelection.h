@@ -20,6 +20,11 @@ public:
     void setDisplayedTeam(int team);
     void cycleUnlock(int kit);
     void selectTeam(int team);                     // 7A2180, calls the named question frontier
+
+    // [CHOSEN, not recovered] For the spawn page (docs/kits.md), which shows the same choices. Inline: nothing of the layout changes.
+    int chosenTeam() const { return m_selectedTeam == 1 || m_selectedTeam == 2 ? m_selectedTeam : 0; }
+    int chosenKit() const { return m_selectedKit[chosenTeam()]; }
+    int chosenSpawnGroup() const { return m_selectedSpawnGroup[chosenTeam()]; }
 private:
     int m_pendingTeam;                             // +00, constructor -1
     bool m_teamChangePending;                      // +04, constructor false

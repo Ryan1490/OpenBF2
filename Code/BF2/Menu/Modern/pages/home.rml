@@ -50,8 +50,8 @@
 		<button class="entry" data-if="running" data-event-click="act('resume')">{{ 'menu.resume' | t }}</button>
 		<button class="entry" data-if="running" data-event-click="act('leave')">{{ 'menu.leave' | t }}</button>
 		<button class="entry" data-if="!running &amp;&amp; again != ''" data-event-click="act('again')">{{ 'menu.again' | t }}<span class="note">{{again}}</span></button>
-		<button class="entry" data-if="!running" data-event-click="go('play')">{{ 'menu.play' | t }}</button>
-		<button class="entry" data-if="!running" data-event-click="go('servers')">{{ 'menu.servers' | t }}</button>
+		<button class="entry" id="toSolo" data-if="!running" data-event-click="go('solo')">{{ 'menu.solo' | t }}</button>
+		<button class="entry" id="toMulti" data-if="!running" data-event-click="go('multi')">{{ 'menu.servers' | t }}</button>
 		<button class="entry" data-event-click="act('options')">{{ 'menu.options' | t }}</button>
 		<button class="entry" data-event-click="act('quit')">{{ 'menu.quit' | t }}</button>
 	</div>
@@ -62,14 +62,20 @@
 	</div>
 	<div id="version" data-if="view == 'home' || view == 'login'">{{version}}</div>
 
-	<!-- a game on this computer -->
-	<div class="sheet" data-if="view == 'play'">
-		<div class="top">
+	<!-- a game on this computer: Solo, and Create a match of Multiplayer -->
+	<div class="sheet" data-if="view == 'play'" data-class-filled="cardFull">
+		<div class="top" data-class-behind="cardFull">
 			<div class="round" data-event-click="go('home')">‹</div>
-			<div class="name">{{ 'menu.play' | t }}</div>
+			<div class="name" data-if="solo">{{ 'menu.solo' | t }}</div>
+			<div class="name" data-if="!solo">{{ 'menu.servers' | t }}</div>
+			<div class="chips twoChips" data-if="!solo">
+				<div class="cell"><div class="chip" id="toServers" data-event-click="go('servers')">{{ 'menu.joinMatch' | t }}</div></div>
+				<div class="cell"><div class="chip chosen">{{ 'menu.play' | t }}</div></div>
+			</div>
 		</div>
 		<div class="columns">
-			<div class="list" id="maps">
+			<div class="list" id="maps" data-class-behind="cardFull">
+				<div class="note" data-if="noMaps">{{ 'menu.noMaps' | t }}</div>
 				<div class="pickCell" data-for="one : maps">
 					<div class="pick" data-class-chosen="one.chosen &amp;&amp; !editing" data-event-click="pickMap(one.name)">
 						<div class="pickAdd" data-event-click="addMap(one.name)">+</div>
@@ -86,7 +92,7 @@
 					<div id="mapText">{{mapText}}</div>
 				</div>
 			</div>
-			<div id="setup">
+			<div id="setup" data-class-behind="cardFull">
 				<!-- one map of the list, with rules of its own -->
 				<div id="entry" data-if="editing">
 					<div class="round" data-event-click="listBack()">‹</div>
@@ -97,14 +103,14 @@
 				</div>
 				<div class="tabs">
 					<div class="tab" data-class-chosen="ruleTab == 'match'" data-event-click="ruleShow('match')">{{ 'rule.tab.match' | t }}</div>
-					<div class="tab" data-class-chosen="ruleTab == 'bots'" data-event-click="ruleShow('bots')">{{ 'rule.tab.bots' | t }}</div>
+					<div class="tab" data-if="bots" data-class-chosen="ruleTab == 'bots'" data-event-click="ruleShow('bots')">{{ 'rule.tab.bots' | t }}</div>
 					<div class="tab" data-class-chosen="ruleTab == 'rules'" data-event-click="ruleShow('rules')">{{ 'rule.tab.rules' | t }}</div>
 					<div class="tab" data-if="!editing" data-class-chosen="ruleTab == 'list'" data-event-click="ruleShow('list')">{{listTab}}</div>
 					<div class="tab" data-if="!editing" data-class-chosen="ruleTab == 'saved'" data-event-click="ruleShow('saved')">{{ 'rule.tab.saved' | t }}</div>
 				</div>
 				<div id="rules">
 					<div class="whole layout" data-if="ruleTab == 'match'">
-						<div class="layoutPart">
+						<div class="layoutPart" data-if="!solo || modes.size &gt; 0">
 							<div class="caption">{{ 'menu.mode' | t }}</div>
 							<div class="chips"><div class="cell" data-for="one : modes"><div class="chip" data-class-chosen="one.chosen" data-class-off="one.note != ''" data-event-click="mode(one.name)">{{one.label}}</div></div></div>
 						</div>
@@ -114,11 +120,7 @@
 						</div>
 					</div>
 					<div class="whole ruleNote" data-if="ruleTab == 'match' &amp;&amp; modeHelp != ''">{{modeHelp}}</div>
-					<div class="whole ruleNote" data-if="ruleTab == 'bots' &amp;&amp; bots">{{ 'rule.botsNote' | t }}</div>
-					<div class="whole" data-if="ruleTab == 'bots' &amp;&amp; !bots">
-						<div class="ruleNote">{{ 'rule.noBots' | t }}</div>
-						<div class="ruleButtons"><div class="button small" data-if="!editing" data-event-click="ruleSwitch('bots')">{{ 'rule.withBots' | t }}</div></div>
-					</div>
+					<div class="whole ruleNote" data-if="ruleTab == 'bots'">{{ 'rule.botsNote' | t }}</div>
 					<div class="whole" data-if="ruleTab == 'list'">
 						<div class="ruleNote">{{ 'list.note' | t }}</div>
 						<div class="savedMatch" data-for="one : list">
@@ -144,7 +146,7 @@
 					<div class="ruleLine" data-for="one : rules">
 						<div class="ruleName">
 							<div class="ruleTitle">{{one.title}}</div>
-							<div class="ruleAdvice" data-if="one.advice != ''" data-class-met="one.met">{{one.advice}}</div>
+							<div class="ruleAdvice" data-if="one.advice != ''" data-class-met="one.met" data-class-own="one.own" data-event-click="ruleBack(one.name)">{{one.advice}}</div>
 						</div>
 						<div class="switch" data-if="one.toggle" data-class-on="one.on" data-event-click="ruleSwitch(one.name)"><div class="knob"></div></div>
 						<div class="ruleControl" data-if="!one.toggle">
@@ -158,7 +160,7 @@
 							<div class="ruleNumber" data-if="one.rail">{{one.value}}</div>
 						</div>
 					</div>
-					<div class="whole ruleButtons" data-if="ruleTab == 'bots' &amp;&amp; bots">
+					<div class="whole ruleButtons" data-if="ruleTab == 'bots'">
 						<div class="button small" data-class-off="advisedBots" data-event-click="botsAdvised()">{{ 'rule.useAdvice' | t }}</div>
 						<div class="button small" data-class-off="!ownBots" data-event-click="botsOfMap()">{{ 'rule.useMap' | t }}</div>
 						<div class="button small" data-if="!editing" data-event-click="botsEverywhere()">{{ 'rule.everywhere' | t }}</div>
@@ -193,7 +195,14 @@
 		<div class="top">
 			<div class="round" data-event-click="go('home')">‹</div>
 			<div class="name">{{ 'menu.servers' | t }}</div>
+			<div class="chips twoChips">
+				<div class="cell"><div class="chip chosen">{{ 'menu.joinMatch' | t }}</div></div>
+				<div class="cell"><div class="chip" id="toCreate" data-event-click="go('create')">{{ 'menu.play' | t }}</div></div>
+			</div>
+		</div>
+		<div class="filters">
 			<div class="chips wideChips"><div class="cell" data-for="one : sources"><div class="chip" data-class-chosen="one.chosen" data-event-click="source(one.name)">{{one.label}}</div></div></div>
+			<div class="grow"></div>
 			<div class="button" data-event-click="again()">{{ 'menu.refresh' | t }}</div>
 		</div>
 		<div class="filters">
@@ -231,6 +240,15 @@
 			<div class="grow"></div>
 			<div class="button strong" data-class-off="!serverChosen" data-event-click="join()">{{ 'menu.join' | t }}</div>
 		</div>
+	</div>
+
+	<!-- a photo of a level over the whole screen -->
+	<div id="viewer" data-class-open="cardLooking" data-event-click="cardPhoto(-1)">
+		<div class="viewed" data-for="one : cardPhotos" data-class-seen="one.chosen" data-style-decorator="one.image"></div>
+		<div class="viewerStep left" data-event-click="cardPhotoStep(-1)">‹</div>
+		<div class="viewerStep right" data-event-click="cardPhotoStep(1)">›</div>
+		<div class="viewerTold">{{cardPhotoTold}}</div>
+		<div class="viewerClose">×</div>
 	</div>
 
 	<div id="message" data-if="message != ''">{{message}}</div>

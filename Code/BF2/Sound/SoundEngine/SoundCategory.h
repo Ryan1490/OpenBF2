@@ -28,6 +28,17 @@ enum
     ExtraMask = ClassMask | 0xFF << GainShift | 0xFF << RangeShift
 };
 
+// [CHOSEN, not recovered] #15. Only the optional, separately mixed explosion layer.
+// Zero bits preserve the old mix. Seven explicit levels include silence and unity.
+constexpr unsigned BassMask = 7u << 29;
+inline unsigned packBass(float value) {
+    return value < 0 ? 0u : (1u + static_cast<unsigned>(value * 6 + 0.5f)) << 29;
+}
+inline float unpackBass(unsigned flags) {
+    const unsigned code = flags >> 29;
+    return code ? (code - 1) / 6.0f : 1.0f;
+}
+
 // setSoundFlags: the sound comes from the local player's own soldier or vehicle.
 enum { OwnShot = 0x400 };
 

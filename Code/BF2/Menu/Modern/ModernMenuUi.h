@@ -122,7 +122,7 @@ public:
 };
 
 // The options, the button in the original main menu that opens them, and the pages of docs/modern-menu.md.
-enum class Page { Settings, Corner, Home, Pause, Loading, Round, Sheet };    // Sheet: a map card by itself, for a picture
+enum class Page { Settings, Corner, Home, Pause, Loading, Round, Sheet, Leaving, Spawn };       // Sheet: a map card by itself, for a picture
 
 enum class Cursor { Arrow, Hand, Text, Move };
 
@@ -150,6 +150,7 @@ public:
     virtual bool back() = 0;                                    // Escape; false when there is nothing to go back from
     virtual bool pointerOnPage() = 0;                           // over something that is drawn
     virtual Cursor cursor() = 0;                                // what the page wants the pointer to look like there
+    virtual bool find(const char* name, int* middle) = 0;       // where the first thing of that id or class is, in pixels: for Code/Tests/ModernMenu
     virtual bool sheet(float* area) = 0;                        // left, top, right, bottom in pixels, a little inside its edge
 };
 

@@ -515,6 +515,8 @@ bool levelLoading()
     return state().loading;
 }
 
+bool ownsScreen() { return screenMode() == "fullscreen"; }
+
 std::string screenModeAtStart()
 {
     const char* const off = std::getenv("OPENBF2_GRAPHICS_SETTINGS");

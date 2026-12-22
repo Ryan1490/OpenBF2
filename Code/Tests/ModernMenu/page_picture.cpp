@@ -2,7 +2,9 @@
 // of settings and an invented game behind it, writes a picture and says what the page costs. Actions, separated by
 // commas: "corner", "confirm", "preset=High", "click=x:y", "hold=x:y" (a click of a quarter of a second, begun
 // as soon as the mouse is there), "move=x:y", "wheel=-3", "down", "right", "waits", "twenty". "film=12" writes the next twelve
-// frames, one every 25 ms, beside the picture: how one page gives way to the next.
+// frames, one every 25 ms, beside the picture: how one page gives way to the next. "words" says which words of the page
+// cannot be read whole, then puts the mouse on everything that answers to it, one after the other, and says it again;
+// "press=Bots" is a click on the thing that says so.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -13,11 +15,14 @@
 #include "../../BF2/Game/GraphicsSettings.h"
 #include "../../BF2/Menu/Modern/ModernMenuGame.h"
 #include "../../BF2/Menu/Modern/ModernMenuUi.h"
+#include "page_texts.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <set>
 
 namespace graphics = dice::hfe::graphics;
 
@@ -306,8 +311,10 @@ public:
         for (const char* path : { "Dalian_plant", "Daqing_oilfields", "Dragon_valley", "FuShe_Pass", "Gulf_of_Oman", "Kubra_dam",
                                   "Mashtuur_City", "Operation_Clean_Sweep", "Sharqi_peninsula", "Songhua_Stalemate",
                                   "Strike_at_Karkand", "Wake_Island_2007", "Zatar_Wetlands" })
-            for (const char* mode : { "gpm_cq", "gpm_coop" })
+            for (const char* mode : { "gpm_coop", "gpm_cq" })
             {
+                if (std::string(mode) == "gpm_coop" && std::string(path) == "Kubra_dam")
+                    continue;                   // one that the bots do not know
                 modernmenu::MapChoice row;
                 row.path = row.name = path;
                 std::replace(row.name.begin(), row.name.end(), '_', ' ');
@@ -316,11 +323,21 @@ public:
                                   "c\xC3\xB4te. L'arm\xC3\xA9" "e chinoise tient le port, l'a\xC3\xA9rodrome et les acc\xC3\xA8s de la presqu'\xC3\xAEle.";
                 row.picture = "game:Levels/" + row.path + "/Info/loadmap.png";
                 row.sizes = { 16, 32, 64 };
-                if (std::string(mode) == "gpm_coop")
-                    row.botSizes = { 16, 32, 64 };
-                else if (row.path[0] == 'D')
-                    row.botSizes = { 16 };
+                if (std::string(mode) == "gpm_coop" && row.path[0] == 'S')
+                    row.sizes = { 16 };
                 rows.push_back(row);
+                if (std::string(mode) == "gpm_cq")
+                    continue;
+                row.solo = true;                // a level with a layout for each size, one with all of them for each, and those without
+                if (row.path[1] != 'a')
+                    rows.push_back(row);
+                else
+                    for (int i = 1; i <= 3; ++i)
+                    {
+                        row.mode = "sp" + std::to_string(i);
+                        row.sizes = row.path == "Dalian_plant" ? std::vector<int>{ 8 << i } : std::vector<int>{ 16, 32, 64 };
+                        rows.push_back(row);
+                    }
             }
         return rows;
     }
@@ -329,12 +346,12 @@ public:
     modernmenu::Matches matches() override
     {
         const std::vector<modernmenu::MapChoice> all = maps();
-        if (read || all.empty() || all[0].botSizes.empty())
+        if (read || all.empty())
             return kept;
         read = true;
         kept.last.map = all[0].path;
         kept.last.mode = all[0].mode;
-        kept.last.size = all[0].botSizes.back();
+        kept.last.size = all[0].sizes.back();
         for (const modernmenu::MapChoice& map : all)
             if (!modernmenu::tallyOf(kept, map.path))
                 kept.tallies.push_back({ map.path, 12, 7, 64 });
@@ -394,9 +411,14 @@ public:
     }
     void setFavourite(const modernmenu::ServerRow&, bool) override {}
     // Out of the level's own scripts, in @server/<level> of PAGE_GAME_FILES: tweak/<vehicle>.tweak beside them.
-    std::shared_ptr<const modernmenu::MapCard> card(const modernmenu::GameSetup& setup) override
+    std::string leaving(std::string& level, int& percent) override { level = "Dalian Plant"; percent = 15; return "leave.menu"; }
+    int standard(const std::string& rule) override { return rule == "downTime" ? 12 : 1; }
+    std::shared_ptr<const modernmenu::MapCard> card(const modernmenu::GameSetup& chosen) override
     {
-        const std::string key = setup.map + "/" + setup.mode + "/" + std::to_string(setup.size);
+        modernmenu::GameSetup setup = chosen;
+        if (modernmenu::ofSolo(setup.mode))         // the files that this program is given have none
+            setup.mode = modernmenu::kCoop;
+        const std::string key = setup.map + "/" + setup.mode + "/" + std::to_string(setup.size) + (setup.open ? "" : "/solo");
         if (shown && key == shownKey)
             return shown;
         const auto whole = [this](const std::string& path) { std::string data; return readFile(path, data) ? data : std::string(); };
@@ -408,20 +430,125 @@ public:
             std::replace(path.begin(), path.end(), '\\', '/');
             if (path.size() > 4 && path[path.size() - 4] == '.')
                 path.resize(path.size() - 4);
-            return whole("Menu/HUD/Texture/" + path + ".dds").empty() ? std::string() : "game:Menu/HUD/Texture/" + path + ".dds";
+            for (const char* ending : { ".dds", ".tga" })
+                if (!whole("Menu/HUD/Texture/" + path + ending).empty() && !modernmenu::allBlack(whole("Menu/HUD/Texture/" + path + ending)))
+                    return "game:Menu/HUD/Texture/" + path + ending;
+            return std::string();
         };
-        from.text = [](const std::string&, const std::string& otherwise) { return otherwise; };
+        if (texts.empty())                          // of the game: "key<tab>text", one a line, in @texts.txt
+        {
+            const std::string all = whole("@texts.txt");
+            for (size_t begin = 0, end; begin < all.size(); begin = end + 1)
+            {
+                end = std::min(all.find('\n', begin), all.size());
+                const size_t tab = all.find('\t', begin);
+                if (tab < end)
+                    texts[all.substr(begin, tab - begin)] = all.substr(tab + 1, end - tab - 1);
+            }
+            texts[""] = "";
+        }
+        from.text = [this](const std::string& key, const std::string& otherwise) {
+            const std::map<std::string, std::string>::const_iterator found = key.empty() ? texts.end() : texts.find(key);
+            return found == texts.end() ? otherwise : found->second;
+        };
         dice::hfe::mapinfo::Description own;
         std::vector<std::string> complaints;
         dice::hfe::mapinfo::read(whole("@server/" + setup.map + "/map.con"), own, complaints);
         const std::shared_ptr<modernmenu::MapCard> made(new modernmenu::MapCard(modernmenu::cardOf(setup.mode, setup.size, from, own, plan, legs)));
         made->title = dice::hfe::mapinfo::titleOf(setup.map);
-        made->mode = "mode." + setup.mode;
+        made->mode = setup.open ? "mode." + setup.mode : "mode.solo";
         made->ground = "game:@client/" + setup.map + "/Hud/Minimap/ingameMap.dds";
         made->hatching = plan.area.size() > 2 || !legs.empty() ? "game:@hatching/" + key + ".tga" : "";
+        for (int i = 1; i <= 4; ++i)
+        {
+            const std::string photo = "Levels/" + setup.map + "/Info/loadbackground" + std::to_string(i);
+            for (const std::string& ending : { "_" + setup.mode + "_" + std::to_string(setup.size) + ".png", std::string(".jpg"), std::string(".png") })
+                if (static_cast<int>(made->photos.size()) < i && !whole(photo + ending).empty())
+                    made->photos.push_back("game:" + photo + ending);
+        }
         shownKey = key;
         return shown = made;
     }
+    // Where and with what he comes into the game: a side, its classes and a kit that has something to choose from in three places.
+    modernmenu::SpawnScreen spawnScreen() override
+    {
+        modernmenu::SpawnScreen now;
+        modernmenu::GameSetup setup;
+        setup.map = levelShown;
+        setup.mode = layoutMode;
+        setup.size = layoutSize;
+        now.card = card(setup);
+        now.team[0] = now.card->team[0];
+        now.team[1] = now.card->team[1];
+        now.side = spawnSideNow;
+        for (const char* one : { "Special Forces", "Sniper", "Assault", "Support", "Engineer", "Medic", "Anti-Tank" })
+            now.classes.push_back({ one, "" });
+        now.chosen = spawnClassNow;
+        struct Thing { int slot; const char* id; const char* name; const char* icon; double weight; const char* why; };
+        static const Thing kThings[] = {
+            { 1, "knife", "Knife", "KNI_KNIFE", 0.3, "" }, { 2, "m9", "M9", "USPIS_92FS", 1.0, "" }, { 2, "m9sd", "M9 SD", "USPIS_92FS_Silenser", 1.3, "" },
+            { 3, "m16", "M16A2", "USRIF_M16a2", 3.9, "" }, { 3, "m4", "M4", "USRIF_M4", 3.1, "" }, { 3, "g36", "G36E", "sasrif_g36e", 3.6, "" },
+            { 3, "jackhammer", "Jackhammer", "USSHT_Jackhammer", 4.6, "" }, { 3, "saw", "M249 SAW", "USLMG_M249SAW", 7.5, "spawn.heavy" },
+            { 3, "mp7", "MP7", "sasrif_mp7", 1.9, "spawn.locked" }, { 4, "m67", "M67", "USHG_M67", 1.6, "" }, { 4, "smoke", "Smoke", "HGR_Smoke", 1.2, "" },
+            { 5, "medkit", "Medic bag", "Medkit", 2.5, "" }, { 6, "defib", "Defibrillator", "Defibrillator", 1.4, "" } };
+        now.maxWeight = 14.0;
+        for (const Thing& thing : kThings)
+        {
+            if (now.slots.empty() || now.slots.back().slot != thing.slot)
+            {
+                now.slots.push_back(modernmenu::SpawnSlot());
+                now.slots.back().slot = thing.slot;
+                now.slots.back().kind = "slot." + std::to_string(thing.slot);
+            }
+            modernmenu::SpawnItem item;
+            item.id = thing.id;
+            item.name = thing.name;
+            item.why = thing.why;
+            item.weight = thing.weight;
+            const std::string icon = std::string("Menu/HUD/Texture/Ingame/Weapons/Icons/Hud/Selection/") + thing.icon + ".tga";
+            std::string data;
+            item.icon = readFile(icon, data) ? "game:" + icon : "";
+            item.chosen = spawnItems[thing.slot].empty() ? now.slots.back().items.empty() : spawnItems[thing.slot] == item.id;
+            now.weight += item.chosen ? item.weight : 0.0;
+            now.slots.back().items.push_back(item);
+        }
+        int group = 1;
+        for (const modernmenu::CardFlag& flag : now.card->flags)
+            if (flag.team == now.side)
+            {
+                modernmenu::SpawnPlace place;
+                place.group = group++;
+                place.name = flag.name;
+                place.x = (flag.x - now.card->left - now.card->zoom / 2.0) * now.card->metres;
+                place.z = (now.card->top + now.card->zoom / 2.0 - flag.y) * now.card->metres;
+                place.open = group != 4;
+                now.places.push_back(place);
+            }
+        now.place = spawnPlace;
+        now.squad = "Squad 1";
+        for (const char* mate : { "Player 2", "Player 3", "Player 4" })
+        {
+            now.mates.push_back(modernmenu::SpawnMate());
+            now.mates.back().name = mate;
+            now.mates.back().alive = std::string(mate) != "Player 3";
+            now.mates.back().leader = std::string(mate) == "Player 2";
+        }
+        now.wait = spawnWait;
+        now.asked = spawnAsked;
+        now.alive = spawnAlive;
+        return now;
+    }
+    void spawnSide(int side) override { spawnSideNow = side; spawnPlace = 0; }
+    void spawnClass(int place) override { spawnClassNow = place; }
+    void spawnItem(int slot, const std::string& id) override { spawnItems[slot] = id; }
+    void spawnAt(int group) override { spawnPlace = group; }
+    void spawnNow(bool wants) override { spawnAsked = wants; }
+    void spawnClose() override { last = "spawn: closed"; }
+    int    spawnSideNow = 1, spawnClassNow = 5, spawnPlace = 1;
+    double spawnWait = 7.0;
+    bool   spawnAsked = false, spawnAlive = false;
+    std::map<int, std::string> spawnItems;
+
     bool sheet(modernmenu::GameSetup& setup) override
     {
         setup.map = levelShown;
@@ -439,7 +566,8 @@ public:
     }
     bool cardShows(const std::string& part) override { return hidden.find(part) == std::string::npos; }
     std::shared_ptr<const modernmenu::MapCard> shown;
-    std::string shownKey, hidden, layoutMode = "gpm_coop", levelShown;
+    std::map<std::string, std::string> texts;
+    std::string shownKey, hidden = ",light", layoutMode = "gpm_coop", levelShown;
     int layoutSize = 64;
     dice::hfe::mapinfo::Plan plan;
     std::vector<dice::hfe::mapinfo::Leg> legs;
@@ -736,6 +864,9 @@ int main(int argc, char** argv)
         else if (action == "loading") page = modernmenu::Page::Loading;
         else if (action == "round") page = modernmenu::Page::Round;
         else if (action == "sheet") page = modernmenu::Page::Sheet;
+        else if (action == "leaving") page = modernmenu::Page::Leaving;
+        else if (action == "spawn") page = modernmenu::Page::Spawn;
+        else if (action == "alive") around.spawnAlive = true;
         else if (action == "loaded") around.progress = 1.0f;
         else if (action.compare(0, 8, "picture=") == 0) around.picture = x ? x : std::atoi(with.c_str());
         else if (action.compare(0, 8, "working=") == 0) around.working = std::atoi(with.c_str());
@@ -750,6 +881,36 @@ int main(int argc, char** argv)
         else if (action == "out") around.who.clear();
         else if (action == "back") std::printf("back: %d\n", ui->back() ? 1 : 0);
         else if (action == "enter") ui->keyDown(VK_RETURN, false, false);
+        else if (action.compare(0, 4, "find") == 0)      // "find=cardWiden": a click on the middle of the first thing of that class or id
+        {
+            int at[2];
+            if (ui->find(with.c_str(), at)) { ui->mouseMove(at[0], at[1]); draw(1); ui->mouseButton(true); ui->mouseButton(false); }
+            else std::printf("nothing called %s\n", with.c_str());
+        }
+        else if (action.compare(0, 6, "press=") == 0)
+        {
+            int at[2];
+            if (pagetexts::placeOf(with, at)) { ui->mouseMove(at[0], at[1]); draw(1); ui->mouseButton(true); ui->mouseButton(false); }
+            else std::printf("nothing says %s\n", with.c_str());
+        }
+        else if (action == "words")
+        {
+            std::set<std::string> told;
+            const auto tell = [&](const std::string& under) {
+                for (const std::string& one : pagetexts::lost())
+                    if (told.insert(one).second)
+                        std::printf("WORDS %s%s\n", one.c_str(), under.empty() ? "" : ("  [mouse on " + under + "]").c_str());
+            };
+            tell("");
+            const std::vector<pagetexts::Place> places = pagetexts::toPoint();
+            for (const pagetexts::Place& place : places)
+            {
+                ui->mouseMove(place.x, place.y);
+                for (int i = 0; i < 6; ++i) { draw(1); Sleep(12); }
+                tell(place.name);
+            }
+            std::printf("words: %d thing(s) under the mouse, %d not whole\n", static_cast<int>(places.size()), static_cast<int>(told.size()));
+        }
         else if (action == "nextkey") ui->keyDown(VK_DOWN, false, false);
         else if (action.compare(0, 5, "type=") == 0) for (const char c : with) ui->character(static_cast<unsigned char>(c));
         else if (action == "corner") page = modernmenu::Page::Corner;
@@ -798,6 +959,32 @@ int main(int argc, char** argv)
             ui->mouseMove(x, y);
             ui->mouseButton(false);
             std::printf("slid to %.2f\n", game.slid);
+        }
+        else if (action.compare(0, 6, "moves=") == 0)     // a pull of 90 frames in circles from there, then the wheel: what each frame costs
+        {
+            for (int part = 0; part < 2; ++part)
+            {
+                double sum = 0.0, worst = 0.0;
+                ui->mouseMove(x, y);
+                draw(1);
+                if (part == 0)
+                    ui->mouseButton(true);
+                for (int i = 0; i < 90; ++i)
+                {
+                    if (part == 0)
+                        ui->mouseMove(x + static_cast<int>(90.0 * std::sin(i * 0.12)), y + static_cast<int>(70.0 * std::sin(i * 0.17)));
+                    else if (i % 12 == 0)
+                        ui->mouseWheel(i < 45 ? 1.0f : -1.0f);
+                    const double already = spent;
+                    draw(1);
+                    sum += spent - already;
+                    worst = std::max(worst, spent - already);
+                    Sleep(3);
+                }
+                if (part == 0)
+                    ui->mouseButton(false);
+                std::printf("%s: %.2f ms per frame, worst %.2f ms\n", part ? "wheel" : "pull", sum / 90.0, worst);
+            }
         }
         else if (action.compare(0, 5, "film=") == 0)
         {

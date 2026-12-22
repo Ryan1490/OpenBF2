@@ -26,8 +26,8 @@ struct ProfileRow
 struct MapChoice
 {
     std::string      path, name, mode, description, picture;
-    std::vector<int> sizes;                 // players, smallest first
-    std::vector<int> botSizes;              // of those with bots
+    std::vector<int> sizes;                 // players, smallest first; of kCoop those that bots can play
+    bool             solo = false;          // a layout for one player and his bots: sp1 to sp3, or kCoop where the level has none of them
 };
 
 struct ServerRow
@@ -82,6 +82,59 @@ struct Round
 };
 
 // Every function that can fail returns the name of a text for the player, empty when it went well.
+struct SpawnItem
+{
+    std::string id, name, icon;             // id: the template; icon: an image
+    std::string why;                        // the name of the text that says why it cannot be had; empty: it can
+    double      weight = 0.0;
+    bool        chosen = false;
+};
+
+struct SpawnSlot
+{
+    int                    slot = 0;        // ObjectTemplate.itemIndex
+    std::string            kind;            // the name of a text: "slot.3", or "slot." and what the file of the mod says
+    std::vector<SpawnItem> items;           // one: there is nothing to choose
+};
+
+struct SpawnClass
+{
+    std::string name, icon;
+};
+
+struct SpawnPlace
+{
+    int         group = 0;
+    std::string name;                       // of the flag, or of the leader of the squad
+    double      x = 0.0, z = 0.0;           // in the world
+    bool        open = true, leader = false;
+};
+
+struct SpawnMate
+{
+    int         player = 0;
+    std::string name, icon;                 // of his class
+    bool        alive = false, leader = false;
+};
+
+struct SpawnScreen
+{
+    std::string team[2];                    // "US"
+    int         side = 0;                   // 1 or 2
+    std::vector<SpawnClass> classes;
+    int         chosen = -1;                // of them
+    std::vector<SpawnSlot>  slots;
+    double      weight = 0.0, maxWeight = 0.0;
+    std::vector<SpawnPlace> places;
+    int         place = 0;                  // SpawnPlace::group; 0: none
+    std::string squad;                      // its name; empty: in none
+    std::vector<SpawnMate>  mates;
+    double      wait = 0.0;                 // seconds until he may
+    bool        asked = false;              // he wants to as soon as he may
+    bool        alive = false;              // he is in the game and chooses for the next time
+    std::shared_ptr<const MapCard> card;    // with the flags and tickets of now
+};
+
 class Game
 {
 public:
@@ -99,13 +152,19 @@ public:
     virtual void leave() = 0;
     virtual void quit() = 0;
     virtual void originalMenu() = 0;
-    // The weather of a match that this player decides about: the name of its text, "" where he does not; and the next one.
+    // Page::Leaving, between a game and the main menu: the name of its text, the level that is left, and how much of that is done.
+    virtual std::string leaving(std::string& level, int& percent) { level.clear(); percent = 0; return "leave.menu"; }
+
+    // The weather of a match, for tests alone (BF2_MENU_TESTS): whoever could call another one in a match would choose what the others
+    // see. The name of its text, "" where there is nothing to choose; and the next one.
     virtual std::string weather() { return std::string(); }
     virtual void nextWeather() {}
 
     virtual std::vector<MapChoice> maps() = 0;
     virtual std::shared_ptr<const MapCard> card(const GameSetup& setup) = 0;    // the same one until something of it changes
     virtual bool sheet(GameSetup& setup) = 0;                   // the layout whose card is wanted on Page::Sheet
+    // Seconds that the server has for "downTime" or "startDelay" where the player chooses nothing; -1: not told.
+    virtual int standard(const std::string&) { return -1; }
     virtual void showOnCard(const std::string& part, bool on) = 0;
     virtual bool cardShows(const std::string& part) = 0;        // "hatching", "grid", "names", "inset", "vehicles", "delays"
     virtual Matches matches() = 0;                              // of the profile, out of its file
@@ -127,6 +186,15 @@ public:
     virtual void enter() = 0;
     virtual std::string keyOf(const std::string& action) = 0;       // as BindingRow::first; empty: none
     virtual Round round() = 0;
+
+    // ---- where and with what the player comes into the game: Page::Spawn, docs/kits.md
+    virtual SpawnScreen spawnScreen() { return SpawnScreen(); }
+    virtual void spawnSide(int) {}                              // 1 or 2
+    virtual void spawnClass(int) {}                             // in SpawnScreen::classes
+    virtual void spawnItem(int, const std::string&) {}          // a place of the kit and SpawnItem::id
+    virtual void spawnAt(int) {}                                // SpawnPlace::group
+    virtual void spawnNow(bool) {}                              // as soon as he may; false: he changes something first
+    virtual void spawnClose() {}                                // a player who is in the game goes on
 
     virtual bool message(std::string& text) = 0;                // why the last game ended, in the game's own words
     virtual std::string gameText(const std::string& key, const std::string& otherwise) = 0;

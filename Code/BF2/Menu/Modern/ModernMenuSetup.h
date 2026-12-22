@@ -16,17 +16,30 @@
 
 namespace modernmenu {
 
+const char kCoop[] = "gpm_coop";
+
+// The layouts that a level has for one player and his bots. The game itself takes sp1 for up to 16 places, sp2 for up to 32 and sp3 for more.
+inline bool ofSolo(const std::string& mode) { return mode == "sp1" || mode == "sp2" || mode == "sp3"; }
+
 struct GameSetup
 {
     std::string map, mode;                  // `map` is the name of a saved one, which is for any map
     int         size = 16;
-    bool        bots = true;
-    bool        open = false;               // other computers of the network can join; one who does takes the place of a bot
+    bool        bots = true;                // as chooseMode has it
+    // A match of Multiplayer: the other computers of the network see it and can join. Else one of Solo, that nobody sees (matchrules::closed).
+    bool        open = false;
     int         botCount = -1;              // -1: what the map says
     int         minutes = 0;                // 0: no limit
     int         tickets = 100;              // percent
     dice::hfe::matchrules::Rules rules;
 };
+
+// Co-operative and everything of Solo is with bots, the others are for people: one choice, not two that can disagree.
+inline void chooseMode(GameSetup& setup, const std::string& mode)
+{
+    setup.mode = mode;
+    setup.bots = mode == kCoop || ofSolo(mode);
+}
 
 inline bool operator==(const GameSetup& a, const GameSetup& b)
 {
@@ -65,8 +78,10 @@ inline bool setupOf(const std::string& text, GameSetup& setup)
     setup.map = parts[0];
     setup.mode = parts[1];
     setup.size = number(2, 1, 255);
-    setup.bots = parts[3] == "1";
-    setup.open = parts.size() > 10 ? parts[10] == "1" : !setup.bots;       // before that word, no bots meant the network
+    setup.bots = parts[3] == "1" || setup.mode == kCoop || ofSolo(setup.mode);
+    if (setup.bots && setup.mode != "*" && !ofSolo(setup.mode))
+        setup.mode = kCoop;                 // conquest with bots, of before that was one choice
+    setup.open = !ofSolo(setup.mode) && (!setup.bots || (parts.size() > 10 && parts[10] == "1"));
     setup.botCount = number(4, -1, 255);
     setup.minutes = number(6, 0, 1440);
     setup.tickets = number(7, 1, 1000);
@@ -115,10 +130,12 @@ struct Tally
 struct Matches
 {
     GameSetup              last;            // no map: nothing yet
+    GameSetup              before;          // the last one of the other side: Solo or Multiplayer
     std::vector<GameSetup> maps;            // the bots of a layout; the newest at the end; the map "*" is for every other one
     std::vector<GameSetup> saved;           // whole matches under a name
     std::vector<Tally>     tallies;
     std::vector<GameSetup> list;            // matches that are played one after the other, each with all of its own rules
+    std::vector<GameSetup> aside;           // the list of the other side: turnTo
     int                    edited = -1;     // the one of them whose rules the page shows; not in the file
     bool                   shuffled = false;        // in another order each time
     bool                   listWasLast = false;     // what was started last: the list, not `last` alone
@@ -129,12 +146,15 @@ inline std::string textOf(const Matches& matches)
     std::string text = "// OpenBF2: matches on this computer. The game writes this file.\n";
     if (!matches.last.map.empty())
         text += "last " + textOf(matches.last) + "\n";
+    if (!matches.before.map.empty())
+        text += "before " + textOf(matches.before) + "\n";
     for (const GameSetup& one : matches.maps)
         text += "map " + textOf(one) + "\n";
     for (const GameSetup& one : matches.saved)
         text += "saved " + textOf(one) + "\n";
-    for (const GameSetup& one : matches.list)
-        text += "list " + textOf(one) + "\n";
+    for (const std::vector<GameSetup>* const list : { &matches.list, &matches.aside })
+        for (const GameSetup& one : *list)
+            text += "list " + textOf(one) + "\n";
     for (const Tally& one : matches.tallies)
         text += "tally " + std::to_string(one.played) + " " + std::to_string(one.won) + " " + std::to_string(one.best) + " " + one.map + "\n";
     if (matches.shuffled)
@@ -182,14 +202,48 @@ inline Matches matchesOf(const std::string& text)
             continue;
         if (what == "last")
             matches.last = one;
+        else if (what == "before")
+            matches.before = one;
         else if (what == "map")
             matches.maps.push_back(one);
         else if (what == "saved")
             matches.saved.push_back(one);
-        else if (what == "list" && matches.list.size() < kLongestList)
+        else if (what == "list" && matches.list.size() < 2 * kLongestList)
             matches.list.push_back(one);
     }
     return matches;
+}
+
+// Solo and Multiplayer have a list each: that of one of them. `open`: Multiplayer. No entry shows its rules then.
+inline void turnTo(Matches& matches, bool open)
+{
+    std::vector<GameSetup> all;
+    all.swap(matches.list);
+    all.insert(all.end(), matches.aside.begin(), matches.aside.end());
+    matches.aside.clear();
+    for (const GameSetup& one : all)
+        (one.open == open ? matches.list : matches.aside).push_back(one);
+    matches.edited = -1;
+}
+
+// `setup` has been started.
+inline void played(Matches& matches, const GameSetup& setup)
+{
+    if (!matches.last.map.empty() && matches.last.open != setup.open)
+        matches.before = matches.last;
+    matches.last = setup;
+}
+
+// What was started last on one side; no map: nothing yet.
+inline GameSetup lastOf(const Matches& matches, bool open)
+{
+    if (!matches.last.map.empty() && matches.last.open == open)
+        return matches.last;
+    if (!matches.before.map.empty() && matches.before.open == open)
+        return matches.before;
+    GameSetup none;
+    none.open = open;
+    return none;
 }
 
 inline bool ownBots(const GameSetup& setup)
@@ -284,6 +338,21 @@ inline void keepMatch(Matches& matches, GameSetup setup, const std::string& name
     matches.saved.push_back(setup);
 }
 
+// What was saved, on the map and the side of `now`. The mode and the size are of the map: they come along on the side where they were saved.
+inline GameSetup recalled(const GameSetup& saved, const GameSetup& now)
+{
+    GameSetup setup = saved;
+    setup.map = now.map;
+    if (saved.open != now.open)
+    {
+        setup.mode = now.mode;
+        setup.size = now.size;
+        setup.bots = now.bots;
+        setup.open = now.open;
+    }
+    return setup;
+}
+
 inline void dropMatch(Matches& matches, const std::string& name)
 {
     for (std::size_t i = matches.saved.size(); i-- > 0;)
@@ -357,6 +426,8 @@ inline void rulesForList(Matches& matches, const GameSetup& setup)
         one.map = entry.map;
         one.mode = entry.mode;
         one.size = entry.size;
+        one.bots = entry.bots;
+        one.open = entry.open;
         takeBots(one, entry);
         if (one.rules[dice::hfe::matchrules::Rounds] == 0)
             one.rules[dice::hfe::matchrules::Rounds] = 2;
@@ -364,14 +435,12 @@ inline void rulesForList(Matches& matches, const GameSetup& setup)
     }
 }
 
-// The matches of the list. With bots or without, open or not: that is the same for all of them, as `with` has it. `chance` is any
-// number, another one for another order.
+// The matches of the list, all of one side, that of `with`. `chance` is any number, another one for another order.
 inline std::vector<GameSetup> matchesOfList(const Matches& matches, const GameSetup& with, unsigned chance)
 {
     std::vector<GameSetup> all = matches.list;
     for (GameSetup& one : all)
     {
-        one.bots = with.bots;
         one.open = with.open;
         if (all.size() > 1 && one.rules[dice::hfe::matchrules::Rounds] == 0)    // a file that was changed by hand
             one.rules[dice::hfe::matchrules::Rounds] = 2;

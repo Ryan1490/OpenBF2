@@ -413,6 +413,9 @@ public:
         const double laid = SystemInterface::seconds();
         const bool drawn = render(width, height);
         const double ended = SystemInterface::seconds();
+        static const bool s_traced = std::getenv("OPENBF2_MENU_TRACE") != nullptr;
+        if (s_traced)
+            tracePace(static_cast<int>(page), begun, ended);
         if (ended - begun > 0.25)
         {
             char line[160];
@@ -421,6 +424,30 @@ public:
             m_backend.log(line);
         }
         return drawn;
+    }
+
+    // OPENBF2_MENU_TRACE: how evenly the pictures of a page follow each other, once a second.
+    void tracePace(int page, double begun, double ended)
+    {
+        if (page == m_pacePage && m_paceLast > 0.0)
+        {
+            m_paceLongest = std::max(m_paceLongest, begun - m_paceLast);
+            m_paceDrawn = std::max(m_paceDrawn, ended - begun);
+            ++m_paceCount;
+        }
+        m_paceLast = begun;
+        if (page != m_pacePage || begun - m_paceSince > 1.0)
+        {
+            char line[160];
+            std::snprintf(line, sizeof(line), "pace of page %d: %d pictures in %.2f s, %.1f ms between two at most, %.1f ms to draw at most", m_pacePage,
+                          m_paceCount, begun - m_paceSince, 1000.0 * m_paceLongest, 1000.0 * m_paceDrawn);
+            if (m_paceCount)
+                m_backend.log(line);
+            m_pacePage = page;
+            m_paceSince = begun;
+            m_paceCount = 0;
+            m_paceLongest = m_paceDrawn = 0.0;
+        }
     }
 
     bool turned() override { return m_turned; }
@@ -466,6 +493,25 @@ public:
     void mouseWheel(float notches) override { m_context->ProcessMouseWheel(Rml::Vector2f(0.0f, -notches), 0); }
     bool pointerOnPage() override { return m_context->IsMouseInteracting(); }
     Cursor cursor() override { return m_system.cursor(); }
+    bool find(const char* name, int* middle) override
+    {
+        Rml::ElementList all;
+        if (Rml::Element* const one = m_document ? m_document->GetElementById(name) : nullptr)
+            all.push_back(one);
+        else if (m_document)
+            m_document->GetElementsByClassName(all, name);
+        for (Rml::Element* const one : all)
+        {
+            const Rml::Vector2f at = one->GetAbsoluteOffset(Rml::BoxArea::Border), size = one->GetBox().GetSize(Rml::BoxArea::Border);
+            if (!one->IsVisible(true) || size.x <= 0.0f || size.y <= 0.0f)
+                continue;
+            middle[0] = static_cast<int>(at.x + size.x / 2.0f);
+            middle[1] = static_cast<int>(at.y + size.y / 2.0f);
+            return true;
+        }
+        return false;
+    }
+
     bool sheet(float* area) override
     {
         Rml::Element* const panel = m_document && m_page == Page::Settings ? m_document->GetElementById("panel") : nullptr;
@@ -561,6 +607,8 @@ public:
             // Enter in a field is meant for the page; on a button RmlUi clicks it.
             Rml::Element* const focus = m_context->GetFocusElement();
             const bool field = focus && focus->GetTagName() == "input";
+            if ((virtualKey == VK_LEFT || virtualKey == VK_RIGHT) && !field && m_home->step(virtualKey == VK_LEFT ? -1 : 1))
+                return true;
             const bool unused = m_context->ProcessKeyDown(one.name, modifiers);
             if (virtualKey == VK_RETURN && (field || unused))
                 m_home->accept();
@@ -1173,7 +1221,7 @@ private:
         if (m_document)
             closeDocument();
         m_page = page;
-        static const char* const kFiles[] = { "settings.rml", "corner.rml", "home.rml", "pause.rml", "loading.rml", "round.rml", "sheet.rml" };
+        static const char* const kFiles[] = { "settings.rml", "corner.rml", "home.rml", "pause.rml", "loading.rml", "round.rml", "sheet.rml", "leaving.rml", "spawn.rml" };
         const std::string file = kFiles[static_cast<int>(page)];
         if (m_backend.language() != m_language)
             loadTexts();
@@ -1323,6 +1371,8 @@ private:
     bool                               m_missing = false;
     bool                               m_turns = false, m_turned = false;      // much of the page changes; the last picture is that before
     bool                               m_toTop = false;         // the list of the settings goes back to its beginning
+    int                                m_pacePage = -1, m_paceCount = 0;        // tracePace
+    double                             m_paceSince = 0.0, m_paceLast = 0.0, m_paceLongest = 0.0, m_paceDrawn = 0.0;
     Rml::DataModelHandle               m_model;
     std::unique_ptr<Home>              m_home;
     Shown                              m_shown;

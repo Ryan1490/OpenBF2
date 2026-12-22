@@ -18,6 +18,7 @@
 #include "../IObjectTemplate.h"
 #include "../IPlayer.h"
 #include "../ItemContainerTemplate.h"
+#include "../../Kits/KitContents.h"               // [CHOSEN, not recovered] docs/kits.md
 #include "../GeometryPartAccess.h"                // named geometry operations (non-MSVC)
 #include "../ObjectLayoutAccess.h"                // m_geometry (+0x38) - updateGeometry's gate
 #include <cstdlib>                                // the shipped aborts
@@ -220,6 +221,7 @@ Kit::Kit(const KitTemplate* objectTemplate)
 // BF2.exe 0x00597690; dedicated PE 0x0055F440; ELF D0 0x081876A0.
 Kit::~Kit()
 {
+    kits::forget(*this);                                                   // [CHOSEN, not recovered] docs/kits.md
 }
 
 // Builds part ownership and replacement maps, then a disabled recycle-bin child and the initial unlock selection.
@@ -379,6 +381,7 @@ void Kit::updateUnlockStatus()
             m_recycleBin->addChild(part);
         }
     }
+    kits::placed(*this, m_recycleBin);                                      // [CHOSEN, not recovered] docs/kits.md
 }
 
 // Initializes unlock selection from the player on first pickup and adopts the soldier faction's kit geometry.
@@ -554,6 +557,7 @@ void Kit::initNetworkableComp()
 // carries holds for recycled kits too.
 void Kit::disableCachedObject()
 {
+    kits::undress(*this);                                                    // [CHOSEN, not recovered] docs/kits.md
     m_chosenUnlockLevel = -1;
     const KitTemplate* const objectTemplate = m_kitTemplate;                 // +0x184
     m_currentAbility = (objectTemplate->m_abilityRestoreRate != -1.0f) ? 1.0f : -1.0f;

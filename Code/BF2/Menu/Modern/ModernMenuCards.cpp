@@ -18,10 +18,13 @@ struct Kind
     bool        heavy;                      // worth a place on the map
     const char* icon;                       // when the vehicle has none of its own
 };
+const char kMini[] = "Ingame/Vehicles/Icons/Minimap/mini_", kMarks[] = "Ingame/Minimap/Icons/";
 const Kind kKinds[] = {                     // the heaviest first, as one asks for them
-    { "tank", true, "mini_Tank" }, { "apc", true, "mini_APC" }, { "antiair", true, "mini_AAVehicle" },
-    { "attackHelicopter", true, "mini_attack_Heli" }, { "helicopter", true, "mini_Transport_Heli" }, { "jet", true, "mini_Jet" },
-    { "artillery", true, "mini_artillery" }, { "jeep", false, "mini_jeep" }, { "boat", false, "mini_rib" } };
+    { "tank", true, "Tank" }, { "apc", true, "APC" }, { "antiair", true, "AAVehicle" },
+    { "attackHelicopter", true, "attack_Heli" }, { "helicopter", true, "Transport_Heli" }, { "jet", true, "Jet" },
+    { "jeep", false, "jeep" }, { "boat", false, "rib" },
+    { "artillery", true, "icon_artillery" }, { "radar", true, "icon_radar" }, { "uav", true, "icon_UAV" }, { "asset", true, "" },
+    { "aaGun", true, "stinger" }, { "atGun", true, "tow" }, { "mortar", true, "mortar" }, { "mg", true, "mg" } };
 const std::size_t kKindCount = sizeof(kKinds) / sizeof(kKinds[0]);
 
 std::size_t placeOf(const std::string& kind)
@@ -35,21 +38,31 @@ std::size_t placeOf(const std::string& kind)
 struct Shown                                // how one vehicle is called and drawn
 {
     std::string name, icon, kind;
+    CardSort    sort = Driven;
 };
 
 Shown shownAs(const std::string& vehicle, const CardFiles& files)
 {
     const mapinfo::Look look = mapinfo::lookOf(files.tweak(vehicle));
     Shown shown;
-    shown.kind = mapinfo::kindOf(vehicle, look.kind);
+    shown.kind = !look.asset.empty() ? look.asset : !look.gun.empty() ? look.gun : mapinfo::kindOf(vehicle, look.kind);
+    // The artillery of BF2 is the commander's, also in a mod that does not say so.
+    shown.sort = !look.asset.empty() || shown.kind == "artillery" ? Asset : !look.gun.empty() ? Gun : Driven;
     const std::size_t place = placeOf(shown.kind);
     if (place == kKindCount)
         return Shown();
-    std::string icon = look.icon.empty() ? std::string() : files.picture(look.icon);
+    // The marks of the commander's own map are white and take the colour of a side; the icons of the objects are dark drawings. A mod whose
+    // archives have no such marks gets those of the page: its objects often share one icon.
+    const std::string mark = kKinds[place].icon, own = shown.sort == Asset ? look.assetIcon : look.icon;
+    std::string icon = shown.sort == Asset && !mark.empty() ? files.picture(kMarks + mark) : std::string();
+    if (icon.empty() && shown.sort == Asset && !mark.empty())
+        icon = "page:/images/asset_" + shown.kind + ".png";
+    if (icon.empty() && !own.empty())
+        icon = files.picture(own);
     if (icon.empty())
-        icon = files.picture(std::string("Ingame/Vehicles/Icons/Minimap/") + kKinds[place].icon);
+        icon = files.picture(kMini + (shown.sort == Asset ? "artillery" : mark));
     shown.icon = icon;
-    if (look.name.empty())
+    if (look.name.empty() || shown.sort == Asset)
         shown.name = files.text("", "");            // the caller has a word for the kind
     else
     {
@@ -87,6 +100,9 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
     plan = mapinfo::planOf(objects, files.level("Heightdata.con"), init + "\n" + objects);
     legs.clear();
     card.ranges = plan.ranges;
+    card.defaults = matchrules::defaultsOf(files.game("AI/AIDefault.ai") + "\n" + init + "\n" + mapinfo::outsideRuns(objects, files.game) + "\n" + objects);
+    if (card.defaults.bots < 0)
+        card.defaults.bots = mode == "sp1" ? 16 : size;         // BFGame::getAISettingsFromGame
 
     const std::string tickets = files.game("GameLogicInit.con") + "\n" + init + "\n" + objects;
     for (int t = 0; t < 2; ++t)
@@ -111,6 +127,8 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
             one.team = flag.team == 1 || flag.team == 2 ? flag.team : 0;
             one.base = flag.base && one.team != 0;
             one.name = files.text(flag.name, mapinfo::titleOf(ownPart(flag.name)));
+            while (!one.name.empty() && static_cast<unsigned char>(one.name.back()) <= ' ')         // as some of the game's texts end
+                one.name.pop_back();
             one.icon = files.picture("Ingame/Flags/Icons/Minimap/" + (one.team ? card.team[one.team - 1] : std::string("Neutral"))
                                      + (one.base ? "/miniMap_CPBase" : "/miniMap_CP"));
             one.x = (flag.x - west) / plan.side;
@@ -154,16 +172,20 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
         const Shown& shown = known[vehicle];
         if (shown.kind.empty())
             continue;
+        // It belongs to its side as long as that has the flag.
+        const mapinfo::Flag* const flag = placed.flag >= 0 && placed.flag < static_cast<int>(plan.flags.size()) ? &plan.flags[placed.flag] : 0;
+        const bool held = !placed.later && placed.team && flag && !flag->base && (flag->only == 0 || flag->only != placed.team);
         CardVehicle* same = 0;
         for (CardVehicle& one : card.vehicles)
             if (one.team == placed.team && one.name == shown.name && one.icon == shown.icon && one.kind == shown.kind
-                && one.soonest == placed.soonest && one.latest == placed.latest && one.later == placed.later)
+                && one.soonest == placed.soonest && one.latest == placed.latest && one.later == placed.later && one.held == held)
                 same = &one;
         if (same)
             ++same->count;
         else
         {
-            const CardVehicle one = { shown.name, shown.icon, shown.kind, placed.team, 1, placed.soonest, placed.latest, placed.later, std::vector<int>() };
+            const CardVehicle one = { shown.name, shown.icon, shown.kind, placed.team, 1, placed.soonest, placed.latest, placed.later,
+                                      std::vector<int>(), shown.sort, held };
             card.vehicles.push_back(one);
             same = &card.vehicles.back();
         }
@@ -175,7 +197,8 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
             if (shared && card.spots.back().later)
                 card.spots.back().team = 0;
             const CardSpot spot = { shown.icon, placed.team, (placed.x - west) / plan.side, (north - placed.z) / plan.side,
-                                    static_cast<int>(same - &card.vehicles[0]), kKinds[placeOf(shown.kind)].heavy, placed.later, shared, placed.flag };
+                                    static_cast<int>(same - &card.vehicles[0]), kKinds[placeOf(shown.kind)].heavy, placed.later, shared, placed.flag,
+                                    shown.sort, held };
             card.spots.push_back(spot);
             spawner = placed.spawner;
         }
@@ -186,7 +209,8 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
     std::stable_sort(order.begin(), order.end(), [&card](int first, int second) {
         const CardVehicle& a = card.vehicles[first];
         const CardVehicle& b = card.vehicles[second];
-        return a.later != b.later ? b.later : placeOf(a.kind) != placeOf(b.kind) ? placeOf(a.kind) < placeOf(b.kind) : a.name != b.name ? a.name < b.name : a.soonest < b.soonest;
+        return a.sort != b.sort ? a.sort < b.sort : a.later != b.later ? b.later : a.held != b.held ? b.held
+             : placeOf(a.kind) != placeOf(b.kind) ? placeOf(a.kind) < placeOf(b.kind) : a.name != b.name ? a.name < b.name : a.soonest < b.soonest;
     });
     std::vector<CardVehicle> sorted;
     std::vector<int> place(order.size());
@@ -201,6 +225,27 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
     return card;
 }
 
+// Whether a compressed .dds is black everywhere. Mods have such icons for what their own map does not show; on the page they say nothing.
+bool allBlack(const std::string& dds)
+{
+    const auto byte = [&](std::size_t at) { return static_cast<unsigned>(static_cast<unsigned char>(dds[at])); };
+    if (dds.size() < 128 || dds.compare(0, 4, "DDS ") != 0)
+        return false;
+    const std::string kind = dds.substr(84, 4);
+    const std::size_t block = kind == "DXT1" ? 8 : kind == "DXT3" || kind == "DXT5" ? 16 : 0;
+    const std::size_t high = byte(12) | byte(13) << 8, wide = byte(16) | byte(17) << 8, size = (wide + 3) / 4 * ((high + 3) / 4) * block;
+    if (size == 0 || dds.size() < 128 + size)
+        return false;
+    for (std::size_t at = 128 + block - 8; at < 128 + size; at += block)
+        for (const std::size_t end : { at, at + 2 })        // the two colours that a block is mixed from
+        {
+            const unsigned colour = byte(end) | byte(end + 1) << 8;
+            if ((colour >> 11) > 2 || (colour >> 5 & 63) > 4 || (colour & 31) > 2)
+                return false;
+        }
+    return true;
+}
+
 MapCard underRules(const MapCard& card, const dice::hfe::matchrules::Rules& rules)
 {
     using namespace dice::hfe::matchrules;
@@ -211,7 +256,7 @@ MapCard underRules(const MapCard& card, const dice::hfe::matchrules::Rules& rule
     for (std::size_t i = 0; i < card.vehicles.size(); ++i)
     {
         CardVehicle one = card.vehicles[i];
-        if (removes(rules[Vehicles], one.kind))
+        if (one.sort == Driven && removes(rules[Vehicles], one.kind))
             continue;
         if (one.soonest > 0.0)
             one.soonest *= rules[VehicleDelay] / 100.0;

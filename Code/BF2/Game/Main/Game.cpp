@@ -61,6 +61,7 @@
 #include "../GameEvents/GrapplingHookUpdateEvent.h"
 #include "../GameEvents/HandleDropEvent.h"
 #include "../GameEvents/HandlePickupEvent.h"
+#include "../Kits/KitContentsEvent.h"
 #include "../GameEvents/InviteEvent.h"
 #include "../GameEvents/IssueSquadOrderEvent.h"
 #include "../GameEvents/JoinSquadEvent.h"
@@ -693,7 +694,11 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
     if (senderIsSoldier)
         messages->playEmote(messageId, sender->getVehicle(), senderId);
 
-    const bool senderIsLocal = world::playerManager->getLocalHumanPlayer() == sender;
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#15. Both takes represent one call.
+    world::IPlayer* const localSpeaker = world::playerManager->getLocalHumanPlayer();
+    const bool senderIsLocal = localSpeaker == sender;
+    const radio_mix::Source source(team, static_cast<int>(channel), sender ? senderId : -1,
+                                   localSpeaker ? localSpeaker->getTeam() : 0);
     if (senderIsLocal)
     {
         filter.clear();
@@ -734,7 +739,7 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
             const Vec3 cameraPosition = {camera.m[12], camera.m[13], camera.m[14]};
             speechId = messages->playSoldierVO(
                 world::playerManager->getLocalHumanPlayer()->getTeam(), messageId, voiceId,
-                cameraPosition, reinterpret_cast<world::Soldier*>(soldier));
+                cameraPosition, reinterpret_cast<world::Soldier*>(soldier), source);
         }
     }
 
@@ -749,7 +754,7 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
     {
         if (useDefaultFilter)
             filterId = messages->getDefaultFilter();
-        speechId = messages->playRadioMessage(team, messageId, voiceId, filterId);
+        speechId = messages->playRadioMessage(team, messageId, voiceId, filterId, source);
     }
 
     if (speechId >= 0 &&
@@ -1089,6 +1094,7 @@ GameEventMakerMaker<ExitVehicleEvent>          g_exitVehicleEventMaker;
 GameEventMakerMaker<PostRemoteEvent>      g_postRemoteEventMaker;
 GameEventMakerMaker<ChangePlayerNameEvent>     g_changePlayerNameEventMaker;
 GameEventMakerMaker<HandlePickupEvent>         g_handlePickupEventMaker;
+GameEventMakerMaker<KitContentsEvent>          g_kitContentsEventMaker;          // [CHOSEN, not recovered] docs/kits.md
 GameEventMakerMaker<HandleDropEvent>           g_handleDropEventMaker;
 GameEventMakerMaker<StringBlockEvent>          g_stringBlockEventMaker;
 GameEventMakerMaker<JoinSquadEvent>            g_joinSquadEventMaker;
@@ -1280,6 +1286,7 @@ bool Game::registerGameEvents()
     gameEventRegistry->registerEventMaker(GESetNightVisionEvent, "SetNightVisionEvent",      &g_setNightVisionEventMaker);
     gameEventRegistry->registerEventMaker(GEVerifyPlayerTeam,    "VerifyPlayerTeamEvent",    &g_verifyPlayerTeamEventMaker);
     gameEventRegistry->registerEventMaker(GEFixPlayerTeam,       "FixPlayerTeamEvent",       &g_fixPlayerTeamEventMaker);
+    gameEventRegistry->registerEventMaker(GEKitContents,         "KitContentsEvent",         &g_kitContentsEventMaker);   // [CHOSEN, not recovered] docs/kits.md
 
     // BF2.exe 0x443CAA..0x4441BA, DED PE 0x435812..0x435D28,
     // ELF 0x805A01A..0x805AAAC: notification names follow the network makers

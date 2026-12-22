@@ -1,15 +1,18 @@
 # OpenBF2Enhanced
 
-This fork follows [kr4uzi/OpenBF2](https://github.com/kr4uzi/OpenBF2) and adds the changes needed to play the
-AIX_Extended mod (with bots) on the native x64 client, plus a few deliberate gameplay and presentation changes.
-Everything else is upstream unchanged; read [README.md](README.md) and [docs/building.md](docs/building.md) first.
+The list of all the changes, by theme, is on the [home page](.github/README.md); this page gives details on some of them.
+
+The code is based on [kr4uzi/OpenBF2](https://github.com/kr4uzi/OpenBF2), for its native x64 client, and adds the changes needed
+to play the AIX_Extended mod (with bots), plus deliberate gameplay and presentation changes. Pull requests go to
+[B2BF/OpenBF2](https://github.com/B2BF/OpenBF2). Everything else is upstream unchanged; read [README.md](README.md) and [docs/building.md](docs/building.md) first.
 
 ## Branches
 
 | Branch | Content |
 | --- | --- |
 | `main` | Mirror of `upstream/main`. Never modified here. |
-| `fix/<topic>` | A correction of a reconstruction difference from retail BF2 1.50, based on `upstream/main`, with PE evidence. Candidate for an upstream pull request. |
+| `fix/<topic>` | A correction of a reconstruction difference from retail BF2 1.50, based on `upstream/main`, with PE evidence. Candidate for a pull request. |
+| `b2bf/<topic>` | One correction, based on the `main` of B2BF/OpenBF2, ready for a pull request there. |
 | `feat/<topic>` | A deliberate non-retail change, marked `[CHOSEN, not recovered]` in the source. Not proposed upstream without an issue discussion. |
 | `OpenBF2Enhanced` | The playable build: `upstream/main` plus every `fix/` and `feat/` branch, merged without fast-forward. |
 | `OpenBF2Enhanced-test` | `OpenBF2Enhanced` plus the changes still being play-tested. |

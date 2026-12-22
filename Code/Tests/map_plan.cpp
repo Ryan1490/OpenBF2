@@ -143,12 +143,29 @@ int main(int count, char** given)
                                         [&files](const std::string& path) { return files.count(path) ? files.at(path) : std::string(); });
     check(joined.compare(0, 6, "a\nc\nd\n") == 0 && joined.find("run ../../../../../Objects/x.con 1\nb\n") != std::string::npos, "scripts that run others, without end");
 
+    std::string asked;
+    check(outsideRuns("run Init_64.con\r\nrun ../../../../../Objects/mapsettings/bots_64.con\r\nrem run ../../Objects/no.con\nrun ../../Objects/faction_init.con 1 \"ch\"\n",
+                      [&asked](const std::string& path) { asked += path + ";"; return std::string("x"); }) == "x\nx\n"
+          && asked == "Objects/mapsettings/bots_64.con;Objects/faction_init.con;", "the files of the mod that a level runs");
+
     const Look look = lookOf("ObjectTemplate.create PlayerControlObject us_ahe_ah1z\r\nObjectTemplate.vehicleHud.hudName \"ah1z\"\r\n"
                              "ObjectTemplate.vehicleHud.miniMapIcon Ingame\\Vehicles\\mini.tga\r\nObjectTemplate.vehicleHud.vehicleType 2\r\n"
                              "ObjectTemplate.create PlayerControlObject seat\r\nObjectTemplate.vehicleHud.hudName \"seat\"\r\n");
     check(look.name == "ah1z" && look.icon == "Ingame\\Vehicles\\mini.tga" && look.kind == "helicopter", "how the game shows a vehicle");
     check(lookOf("ObjectTemplate.create PlayerControlObject m3a1\r\nObjectTemplate.vehicleHud.hudName \"M3A1 Halftrack\"\r\n").name == "M3A1 Halftrack"
           && lookOf("ObjectTemplate.vehicleHud.hudName \"Type 95\r\n").name == "Type 95", "a name of several words, and one whose mark is not closed");
+
+    const auto strategic = [](const char* message) {
+        return lookOf("ObjectTemplate.create PlayerControlObject x\r\nObjectTemplate.createComponent StrategicObject\r\n"
+                      "ObjectTemplate.StrategicObject.destroyedIcon a\\broken.tga\r\nObjectTemplate.StrategicObject.intactIcon a\\whole.tga\r\n"
+                      "ObjectTemplate.Radio.destroyedMessage " + std::string(message) + "\r\nObjectTemplate.setVehicleType VTArtillery\r\n");
+    };
+    check(strategic("artillery_destroyed").asset == "artillery" && strategic("satellite_destroyed").asset == "radar" && strategic("uav_destroyed").asset == "uav"
+          && strategic("bridge_gone").asset == "asset" && strategic("uav_destroyed").assetIcon == "a\\whole.tga" && strategic("uav_destroyed").gun.empty(),
+          "what the commander uses, also when a soldier can use it");
+    check(look.asset.empty() && look.gun.empty() && lookOf("ObjectTemplate.setVehicleType VTStationaryMG\nObjectTemplate.setVehicleType VTATGun\n").gun == "mg"
+          && lookOf("ObjectTemplate.setVehicleType VTAAGun\n").gun == "aaGun" && lookOf("ObjectTemplate.setVehicleType VTHeavyTank\n").gun.empty()
+          && lookOf("ObjectTemplate.Radio.destroyedMessage uav_destroyed\n").asset.empty(), "a weapon that stays where it is");
 
     const std::string picture = hatchingOf(plan, std::vector<Leg>(), 256);
     check(picture.size() == 18 + 256 * 256 * 4 && at(picture, 256, 0.5, 0.5, 3) == 0 && at(picture, 256, 0.01, 0.5, 3) > 100, "clear where one fights, dark outside");

@@ -1,6 +1,6 @@
 # Rules of a match on one's own computer
 
-What *Create a match* of [the menu](modern-menu.md) sets beside the map: the bots, the vehicles, who heals, who can be hurt.
+What *Solo* and *Create a match* of [the menu](modern-menu.md) set beside the map: the bots, the vehicles, who heals, who can be hurt.
 `[CHOSEN, not recovered]` Every rule has a standard value that leaves the mod alone, and no mod has to know of them.
 
 | Part | Where |
@@ -11,22 +11,53 @@ What *Create a match* of [the menu](modern-menu.md) sets beside the map: the bot
 | The page | `Menu/Modern/ModernMenuRules.*` |
 | Tests, without a game | `Code/Tests/match_rules.cpp` |
 
-## Bots, and the others of the network
+## Solo and Multiplayer
 
-Two switches. *Bots* decides who one plays against. *Open to the local network* decides whether other computers can join: a match that is
-not open has a password of twenty random letters, which nobody is told and no file keeps; the player of this computer does not go through the
-network and needs none. The server reads its own file, password and all, just before it starts, so the letters are set after that
-(`matchrules::serverStarts`). In an open match with bots each player who joins takes the place of one
-(`maxBotsIncludeHumans 1`), the host does not.
+The main menu has two ways to a match, as retail has. Both pages offer the same rules, bots, list of maps and saved matches; each keeps its own
+last match and its own list (`modernmenu::turnTo`, `lastOf`). What was saved on one serves on the other, without its mode and size (`recalled`).
 
-A map, a mode or a size that the bots do not know is shown pale and says why it cannot be chosen, instead of being left out.
+| | Solo | Multiplayer, *Create a match* |
+|---|---|---|
+| Layouts | `sp1`, `sp2`, `sp3` of the level | cooperative, conquest and its other modes |
+| Bots | always | in cooperative alone |
+| Who sees it | nobody | the local network |
+
+**Solo.** The size comes first, as the game itself takes `sp1` for up to 16 places, `sp2` for up to 32 and `sp3` for more
+(`SwiffHost::hostServer`, PE 0x493580). A level that has more than one of them in a size shows which. They are found in its `server.zip`, not in its
+`.desc`, which rarely names them; `MapList` asks the `.desc` of all but `sp1`, so the page answers for its own matches (`MapList::s_ownMatch`).
+A level that has none of the three, as all of AIX, is played on what its bots know in cooperative. One without strategic areas is left out: the
+game ends while it loads bots without them.
+
+Retail sets the rules of a solo match itself: 16 places, tickets at 200 %, 15 s to spawn, no end (`setSingleplayerSettings` of its Flash page, as
+BF2CE has read it). Its engine runs the same server as for Multiplayer, though, and the script of conquest where a mode has none of its own (`PythonHost::initializeGameMode`), so every
+rule works there. In `sp1` it wants 16 bots whatever the menu says (`BFGame::getAISettingsFromGame`): that is the default the page shows, and a number
+that was chosen is said after it.
+
+**Multiplayer.** *Cooperative* is the mode with bots, conquest and every other one is for people (`modernmenu::chooseMode`). There is no second
+switch that could disagree with it. A match with bots in conquest, from an older file, comes back as a cooperative one. A level that has no
+cooperative layout of a size but strategic areas in that of conquest gives the bots this one: bf2's own levels have cooperative for 16 players alone
+(`layerOf` in `ModernMenuGame.cpp`). A map that the bots do not know says so in the list, and its cooperative mode is pale. Each player who joins takes
+the place of a bot (`maxBotsIncludeHumans 1`), the host does not.
+
+## Nobody sees a solo match
+
+It is for this computer alone (`matchrules::closed`):
+
+- the server listens to `127.0.0.1`, so no packet from elsewhere reaches it;
+- no GameSpy service is started, so it is in nobody's list, and the search for servers has nothing to answer;
+- it still has a password of twenty random letters, which nobody is told and no file keeps. The server reads its own file, password and all,
+  just before it starts, so the letters are set after that (`matchrules::serverStarts`). The player of this computer does not go through
+  the network and needs none.
 
 ## Why the level does not undo them
 
 A level's scripts run after the server's settings and have the last word: `aiSettings.setMaxNBots` in an `AIDefault.ai`, in
 `Objects/` or run by `GamePlayObjects.con` overrides whatever a menu asked for. The rules are therefore said **after**
-`GamePlayObjects.con` (`matchrules::levelScriptsRan`, called by `GameLogic`), and only those that were chosen. The level's own
-number of bots stays while the page says *As the map says*.
+`GamePlayObjects.con` (`matchrules::levelScriptsRan`, called by `GameLogic`), and only those that were chosen.
+
+What was not chosen is told as well: the page shows the value that the scripts come to, with *default* below its name
+(`matchrules::defaultsOf`, out of `AI/AIDefault.ai`, the scripts of the layout and the files of the mod that they run; the seconds on the
+ground and before a round are those of the server's own file). A value that was changed has the default beside it.
 
 They end with the match: `hostServer` and `joinServer` forget them, the console lines are undone before the next level's
 scripts run (`linesToUndo`), and what they change in `serverSettings` is put back. The server's own file is not written for
@@ -58,11 +89,11 @@ worth keeping. The factor of the page multiplies what they give.
 
 ## Several maps
 
-A list of layouts that follow each other, up to 64, kept in the same file (`list` lines, `shuffled`). Each entry has all of its own settings:
-bots, tickets, time, rounds, vehicles and the rest; only the two switches above are the same for the list. They are written below the name of the map, and
-*Change* opens them on the other tabs, which then belong to that entry until one goes back; the page's own settings wait meanwhile. The server's own map list carries it: `matchrules::plan` says what belongs to each entry, and
+A list of layouts that follow each other, up to 64 on each side, kept in the same file (`list` lines, `shuffled`). Each entry has all of its own
+settings: bots, tickets, time, rounds, vehicles and the rest. They are written below the name of the map, and *Change* opens them on the other tabs, which then belong to that entry until one goes back; the page's own settings wait meanwhile. The server's own map list carries it: `matchrules::plan` says what belongs to each entry, and
 `levelBegins` takes that of the entry that is current. A match without an end never reaches the next map, so an entry has two
-rounds at least where none were chosen. An entry that has no bots is left out of a match with bots.
+rounds at least where none were chosen. Cooperative and conquest can follow each other: `matchrules::mapBegins` says before each map
+whether it has bots, where the engine would go by the one before.
 
 ## The others
 

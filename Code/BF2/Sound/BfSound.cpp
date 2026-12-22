@@ -6,6 +6,7 @@
 #include "BfSound.h"
 #include "SoundObjectTemplate.h"
 #include "SoundClassifier.h"
+#include "../Game/GameLogic/RadioMix.h"
 #include "../Core/FrameClock.h"
 #include "../Core/ConsoleObjectMacro.h"
 #include "../Game/Utility/Vars.h"
@@ -1427,6 +1428,18 @@ inline ISoundTemplate*       soundImpl()     { return getActiveSoundObjectTempla
 } // namespace
 
 BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 17)
+// [CHOSEN, not recovered] #15. Read text to let old mods omit fields and tolerate malformed
+// optional values. Only the client classifier consumes these settings, once per template.
+BF2_CONSOLE_PROPERTY_FN_VALUE(soundCategory, std::string, activeSoundTemplate() != 0,
+    activeSoundTemplate()->m_profile.getCategory(), activeSoundTemplate()->m_profile.setCategory, kBfSoundConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_VALUE(soundRole, std::string, activeSoundTemplate() != 0,
+    activeSoundTemplate()->m_profile.getRole(), activeSoundTemplate()->m_profile.setRole, kBfSoundConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_VALUE(soundGainScale, std::string, activeSoundTemplate() != 0,
+    activeSoundTemplate()->m_profile.getGain(), activeSoundTemplate()->m_profile.setGain, kBfSoundConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_VALUE(soundRangeScale, std::string, activeSoundTemplate() != 0,
+    activeSoundTemplate()->m_profile.getRange(), activeSoundTemplate()->m_profile.setRange, kBfSoundConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_VALUE(soundBass, std::string, activeSoundTemplate() != 0,
+    activeSoundTemplate()->m_profile.getBass(), activeSoundTemplate()->m_profile.setBass, kBfSoundConsoleTag)
 // Sound-object template properties.
 // ELF 0x083DD510/0x083DDBC0/0x083DE270, client 0x007D7580/0x007D7780/0x007D79B0,
 // dedicated PE 0x006FD050/0x006FD270/0x006FD490 own input before selecting Sound.
@@ -1732,6 +1745,14 @@ namespace { SoundPlayMusicBinding s_soundPlayMusicBinding; }
 namespace { SoundStopMusicBinding s_soundStopMusicBinding; }
 BF2_CONSOLE_METHOD_2_ACTIVE(setVolumeForGroup, consoleSetVolumeForGroup, facadeActive(), int, float, kBfSoundConsoleTag)
 namespace { SoundGetVolumeForGroupBinding s_soundGetVolumeForGroupBinding; }
+#if !DEDICATED
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#15. Local percentages beneath the voice mix.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("audio.spottedVolume", int, true, radio_mix::levels().spotted.percent,
+                             radio_mix::setVolume, kBfSoundConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("audio.spottedRepeat", int, true, radio_mix::levels().repeat.percent,
+                             radio_mix::setRepeat, kBfSoundConsoleTag)
+#endif
 ConsoleObjectList& bfSoundConsoleObjects() { return consoleBindingList(kBfSoundConsoleTag); }
 
 } // namespace hfe

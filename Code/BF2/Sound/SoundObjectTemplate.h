@@ -10,6 +10,7 @@
 #include <vector>
 #include "NullSound.h"
 #include "ISoundObjectTemplate.h"
+#include "SoundProfile.h"
 #include "../Game/Objects/ObjectTemplate.h"
 
 namespace dice {
@@ -97,6 +98,8 @@ public:
     float           m_reverbLevelMultiplier;                  // +0x64
     float           m_soundRadiusMultiplier;                  // +0x68
     unsigned char   m_isAmbientAnimSound;                     // +0x6C ctor 0 [CHOSEN name]
+    // [CHOSEN, not recovered] #15. ClassFactory allocates this concrete type. No ISound ABI change.
+    soundmix::Profile m_profile;                              // parsed only, also accepted by NullSound
 };
 
 } // namespace hfe

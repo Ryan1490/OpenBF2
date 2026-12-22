@@ -1,0 +1,16 @@
+<rml>
+<head>
+	<title>OpenBF2 leaving</title>
+	<link type="text/rcss" href="menu.rcss"/>
+	<link type="text/rcss" href="home.rcss"/>
+</head>
+<body class="page leaving" data-model="menu">
+	<div id="plain"></div>
+	<div id="leave">
+		<div class="mod">{{title}}</div>
+		<div class="big">{{leaveTitle}}</div>
+		<div id="leaveAbout" data-if="leaveAbout != ''">{{leaveAbout}}</div>
+		<div id="leaveBar"><div class="fill" data-style-width="leavePart + '%'"></div></div>
+	</div>
+</body>
+</rml>

@@ -201,6 +201,8 @@ group.camera | CAMERAS
 sound.effects | Effects | Shots, explosions, vehicles, steps and surroundings.
 sound.music | Music | In the menus and while loading.
 sound.voices | Voices of the game | The commander's announcements and radio messages.
+sound.spotted | Spotted enemies | Radio messages about an enemy that was seen. A part of the volume of the voices.
+sound.spottedRepeat | Repeated reports | The same call, said again by the same player within three seconds. A part of the setting above; at zero only the first is heard.
 sound.englishVoices | English voices only | Every army speaks English instead of its own language.
 sound.provider | Sound engine | Hardware: OpenAL places every sound around you. Software: the older, simpler mix. Creative: X-Fi cards only.
 sound.quality | Quality | How many sounds play at once, and how fine they are.
@@ -219,6 +221,8 @@ controls.invert | Inverted mouse | Pushing the mouse away looks down.
 sound.effects.unit | %%
 sound.music.unit | %%
 sound.voices.unit | %%
+sound.spotted.unit | # %
+sound.spottedRepeat.unit | # %
 sound.voipReceive.unit | %%
 sound.voipSend.unit | %%
 sound.voipThreshold.unit | %%
@@ -340,6 +344,9 @@ stick.axis.7 | Axis 8
 page.menu | Main menu | The modern one, or that of the original game. The change shows back in the menu.
 page.menu=modern | Modern
 page.menu=original | Original
+page.spawn | Spawn screen | The modern one, with a kit to put together and the map; or that of the mod.
+page.spawn=modern | Modern
+page.spawn=original | That of the mod
 menu.whoPlays | Who is playing?
 menu.localProfile | Profile on this computer
 menu.onlineProfile | Online account
@@ -359,14 +366,15 @@ menu.resume | Resume
 menu.leave | Leave the match
 menu.weatherOwn | As the match has it
 menu.play | Create a match
+menu.solo | Solo
+menu.joinMatch | Join a match
+menu.noMaps | This mod has no map to play with bots.
 menu.servers | Multiplayer
 menu.options | Options
 menu.mode | MODE
 menu.size | SIZE OF THE MAP
 menu.noLimit | No limit
 menu.start | Start the match
-menu.withBots | with bots
-menu.noBots | without bots
 menu.inet | Internet
 menu.lan | Local network
 menu.favourites | Favourites
@@ -405,8 +413,12 @@ menu.leaveFirst | Leave the running match first.
 menu.notStarted | The match could not be started.
 menu.badAddress | This address cannot be used. Example: 192.168.1.10:16567
 menu.disconnected | The match has ended.
-mode.gpm_cq | Conquest | Flags to take and tickets to wear down: the layout that is played online.
-mode.gpm_coop | Cooperative | The layout that the map has for playing against bots.
+mode.gpm_cq | Conquest | Between players, without bots. The computers of the local network see the match and can join.
+mode.gpm_coop | Cooperative | With and against bots, together. The computers of the local network see the match and can join.
+mode.solo | Solo | Alone with bots. Nobody else sees the match.
+mode.sp1 | SP1
+mode.sp2 | SP2
+mode.sp3 | SP3
 mode.gpm_ti | Titan
 mode.gpm_ctf | Capture the flag
 mode.gpm_rush | Rush
@@ -577,7 +589,6 @@ kind.jeep | jeep
 kind.jeep.many | jeeps
 kind.boat | boat
 kind.boat.many | boats
-kind.artillery | gun
 kind.artillery.many | guns
 page.autoEnter | Enter by itself | Enters the match three seconds after the end of the load. A key or a click cancels it.
 page.autoEnter=0 | No
@@ -589,8 +600,6 @@ group.card | MAP CARD
 card.vehicles | Vehicles | Where armour, planes and helicopters stand.
 card.map | Map
 card.to | to
-card.free | neutral
-card.frees | neutral
 card.neutral | At neutral flags
 card.none | None
 card.hatching | Combat area | Hatched outside of the area, with a red line at its edge.
@@ -616,6 +625,7 @@ card.vehicles=1 | Yes
 card.vehicles=0 | No
 card.delays=1 | Yes
 card.delays=0 | No
+card.photos | Photos
 card.list | Vehicles
 
 rule.tab.match | Match
@@ -629,8 +639,6 @@ rule.useMap | Those of the map
 rule.everywhere | For every map
 rule.save | Save
 rule.nameHint | Name of the setup
-rule.byMap | As the map says
-rule.byServer | Server
 rule.noEnd | No end
 rule.side | Side
 rule.level | Level
@@ -677,8 +685,12 @@ rule.hurtVehicles | Friendly fire: vehicles
 rule.blastSoldiers | Friendly blasts: soldiers
 rule.blastVehicles | Friendly blasts: vehicles
 rule.mines | Friendly mines
+rule.kits | Kits to put together
+rule.kits0 | As the mod says
+rule.kits1 | Things of the same class
+rule.kits2 | Things of the same army
+rule.kits3 | All things of the map
 rule.realistic | Realistic mode
-level.mod | As the mod says
 level.0 | Rookie
 level.1 | Regular
 level.2 | Veteran
@@ -758,7 +770,6 @@ card.reach=0 | No
 card.later | Vehicles to be won | Those that come only once their flag is taken, in a ring.
 card.later=1 | Yes
 card.later=0 | No
-card.gain | After capture
 card.gainOf | #, once taken
 card.take | To take:
 card.heldBy | Held by #
@@ -774,19 +785,83 @@ card.worth | Weight on the tickets
 
 # Create a match
 menu.noBotsHere | Bots do not know this map. Choose another one, or switch the bots off.
-menu.noBotsMode | Bots do not know this mode on this map.
-menu.noBotsSize | Bots do not know this size on this map.
-rule.bots | Bots
-rule.open | Open to the local network
-rule.openWithBots | A player who joins takes the place of a bot.
-rule.openAlone | The match is in the list of the other computers.
 rule.botsNote | Kept for this map. They come after its own files and those of the mod.
-rule.noBots | No bots in this match.
-rule.withBots | Add bots
 list.note | The maps follow each other in this order, each with the settings that are written below its name. "Change" changes those alone.
 list.edit | Change
 list.editing | Settings of this map alone, in the list
 list.done | Back to the list
-list.botsOfMap | bots as the map has them
+list.botsOfMap | default bots
 list.range | range
 list.friendly | friendly fire
+
+spawn.other | Change sides
+spawn.at | SPAWN AT
+spawn.in | in
+spawn.go | Deploy
+spawn.asked | Deploying
+spawn.where | Choose where to spawn
+spawn.keep | Keep for the next time
+spawn.next | You are in the game: this counts from your next spawn on.
+spawn.change | Click again to change something first.
+spawn.kept | Your equipment is kept for this class.
+spawn.weight | WEIGHT
+spawn.locked | Not unlocked yet
+spawn.heavy | Too heavy
+spawn.taken | None left
+slot.1 | MELEE
+slot.2 | SIDEARM
+slot.3 | PRIMARY WEAPON
+slot.4 | GRENADES
+slot.5 | GADGET 1
+slot.6 | GADGET 2
+slot.7 | GADGET 3
+slot.8 | GADGET 4
+slot.9 | EQUIPMENT
+slot.primary | PRIMARY WEAPON
+slot.sidearm | SIDEARM
+slot.melee | MELEE
+slot.grenade | GRENADES
+slot.gadget | GADGET
+slot.heal | HEALING
+slot.equipment | EQUIPMENT
+
+# Fiche : categories et plein ecran
+card.light | Jeeps and boats | The light vehicles on the map. Else one sees them only while pointing at their name.
+card.light=1 | Yes
+card.light=0 | No
+card.assets | Commander assets | Artillery, radars and drones, in a square.
+card.assets=1 | Yes
+card.assets=0 | No
+card.guns | Fixed weapons | Machine guns, missiles and mortars that stay where they are.
+card.guns=1 | Yes
+card.guns=0 | No
+card.ofBase | Base
+card.ofFlag | Flag that can fall
+card.gain | Once captured
+card.ofCommander | Commander
+card.ofPlace | Fixed weapons
+card.neutralShort | Neutral
+card.mayLose | The enemy's if he takes:
+card.full | Full screen
+card.small | Smaller
+kind.artillery | Artillery
+kind.radar | Radar
+kind.uav | Drone
+kind.asset | Strategic target
+kind.mg | Machine gun
+kind.aaGun | Fixed anti-air
+kind.atGun | Fixed anti-tank
+kind.mortar | Mortar
+
+# Partie : un seul choix entre bots et joueurs, valeurs par defaut
+gpm_coop.missing | no bots
+gpm_cq.missing | cooperative only
+rule.default | Default
+rule.isDefault | default
+rule.byDefault | default:
+rule.ofMod | the mod's
+
+# Between a match and the menu
+leave.menu | Back to the main menu
+leave.quit | Closing the game
+leave.lost | The match is over

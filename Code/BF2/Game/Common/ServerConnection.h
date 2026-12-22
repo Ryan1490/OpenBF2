@@ -61,6 +61,7 @@ public:
     // [CHOSEN, not recovered] docs/weather.md: ClientInfo::m_seesWeather of this client.
     bool m_seesWeather;
     bool m_hasSpoken;                   // its ClientInfo is here
+    bool m_knowsKits;                   // [CHOSEN, not recovered] docs/kits.md: it has answered kits::kRulesBlock
 };
 
 // Orders connections by ascending scope timer so overdue ghost updates run first.

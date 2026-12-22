@@ -240,6 +240,10 @@ public:
     void handleClientInfo(int, ClientInfo*);
     void updateWeather(float seconds);                        // [CHOSEN, not recovered] docs/weather.md
     void tellWeather(int connectionId);                       // -1: all that can show it
+    // [CHOSEN, not recovered] docs/kits.md
+    void tellKitRules(int connectionId);                      // -1: all of our clients
+    void tellKit(world::IObject* kit);                        // what is in it, to those who can read it
+    bool knowsKits(int playerId);                             // true for the player of this computer
                                                               //   (the join orchestrator; several
                                                               //   callees are still declared-only)
     void flushDemoPackets(ServerConnection*, int);

@@ -45,6 +45,63 @@ void logEmote(const char* format, ...)
 
 bool g_closedVehicleRadio = false;   // [CHOSEN, not recovered] see VoiceMessages.h
 
+#if !DEDICATED
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#15. A radio filter and its speech must share
+// the same gain without changing an unrelated phrase already playing on another handle.
+struct VoiceMessages::RadioState {
+    struct Gain : ISoundEvaluator {
+        bool repeated = false;
+        float getValue(float volume, int) override {
+            return volume * radio_mix::levels().factor(repeated, radio_mix::now());
+        }
+    } gains[2];
+    ISound* slots[2][3] = {}; // per class: team 1, team 2, filter
+    radio_mix::History history;
+    unsigned revision = 0;
+    bool spotted[256] = {};
+
+    RadioState() { gains[1].repeated = true; }
+    ~RadioState() {
+        for (auto& row : slots)
+            for (ISound* s : row)
+                if (s) s->release();
+    }
+
+    void index(const std::map<std::string,int>& messages) {
+        std::memset(spotted, 0, sizeof(spotted));
+        for (const auto& pair : messages)
+            if (static_cast<unsigned>(pair.second) < 256)
+                spotted[pair.second] = radio_mix::spotKey(pair.first);
+        revision = radio_mix::definitions().revision;
+    }
+
+    // -1 is the original volume and original handle. The server never allocates this state.
+    int route(const std::map<std::string,int>& messages, int message, radio_mix::Source src,
+              bool record = true) {
+        history.syncTeam(src.listener);
+        if (revision != radio_mix::definitions().revision) index(messages);
+        if (static_cast<unsigned>(message) >= 256 || !spotted[message]) return -1;
+        // Even a report started at 100% must follow a slider dragged during the call.
+        return history.duplicate(src, message, radio_mix::now(), record) ? 1 : 0;
+    }
+
+    static bool silent(int row) {
+        const auto& levels = radio_mix::levels();
+        return row >= 0 && (!levels.spotted.percent || (row && !levels.repeat.percent));
+    }
+
+    ISound* select(int row, int slot, ISound* original, const float* parent) {
+        if (row < 0 || !original) return original;
+        ISound*& s = slots[row][slot];
+        if (!s && original->getTemplate()) {
+            s = original->getTemplate()->createSound();
+            if (s) s->setVolumeEvaluator(&gains[row], parent);
+        }
+        return s ? s : original;
+    }
+};
+#endif
+
 // BF2.exe 0x004F7560; ELF 0x081231B0. Tests the existing sound without changing ownership.
 bool VoiceMessages::isHelpVOPlaying() const
 {
@@ -74,6 +131,9 @@ VoiceMessages::VoiceMessages(const std::string& team1RadioPath, const std::strin
     appendSlash(m_radioPath[1]);
     m_voPath = voPath;                                       // assign(this + 8, a4)
     appendSlash(m_voPath);
+#if !DEDICATED
+    m_mix = new RadioState;
+#endif
 
     std::memset(m_speech, 0xFF, sizeof(m_speech));           // memset(this + 132, 255, 0x2000):
                                                              // every range starts {-1, -1}
@@ -93,6 +153,9 @@ VoiceMessages::~VoiceMessages()
     }
     if (m_filterSound)
         m_filterSound->release();
+#if !DEDICATED
+    delete m_mix;
+#endif
     if (m_helpSound)
         m_helpSound->release();
 }
@@ -135,6 +198,9 @@ int VoiceMessages::addMessage(const std::string& name)
     if (id > 0xFF)
         return -1;
     m_messages[name] = static_cast<int>(id);
+#if !DEDICATED
+    m_mix->revision = 0;
+#endif
     return static_cast<int>(id);
 }
 
@@ -251,6 +317,9 @@ void VoiceMessages::playEmote(int message, world::IObject* soldier, int playerId
 // Clears consumed sample lists and returns true.
 bool VoiceMessages::finalize(ISoundEngine* engine)
 {
+#if !DEDICATED
+    m_mix->index(m_messages);
+#endif
     std::vector<const char*> names;
     names.reserve(m_radioSamples[0].size());
 
@@ -261,6 +330,9 @@ bool VoiceMessages::finalize(ISoundEngine* engine)
         ISoundTemplate* t = engine->createTemplate();                         // ISoundEngine +0x10
         t->setLoopCount(1);                                                   // +0x18
         t->setIs3dSound(false);                                               // +0x68
+#if !DEDICATED
+        t->setVolumeGroup(2); // [CHOSEN, not recovered] #15. Filter follows game voices.
+#endif
         t->setFilenames(names.empty() ? 0 : &names[0], static_cast<int>(names.size()));   // +0x10
         t->setReverbLevel(0.0f);                                              // +0x78
         t->setGlobalEffectLevel(1.0f);                                        // +0xB0
@@ -282,6 +354,9 @@ bool VoiceMessages::finalize(ISoundEngine* engine)
         ISoundTemplate* t = engine->createTemplate();
         t->setLoopCount(1);
         t->setIs3dSound(false);
+#if !DEDICATED
+        t->setVolumeGroup(2); // Radio speech. The mod's own m_radioVolume still applies.
+#endif
         t->setFilenames(names.empty() ? 0 : &names[0], static_cast<int>(names.size()));
         t->setReverbLevel(0.0f);
         t->setIsUsed();                                                       // before the effect level
@@ -305,6 +380,9 @@ bool VoiceMessages::finalize(ISoundEngine* engine)
             ISoundTemplate* t = engine->createTemplate();
             t->setLoopCount(1);
             t->setIs3dSound(true);
+#if !DEDICATED
+            t->setVolumeGroup(2); // The local take of the same call uses m_voVolume.
+#endif
             t->setFilenames(names.empty() ? 0 : &names[0], static_cast<int>(names.size()));
             t->setReverbLevel(1.0f);
             t->setGlobalEffectLevel(1.0f);
@@ -395,17 +473,33 @@ int VoiceMessages::getDefaultFilter() const
 // without playing if any name is unknown.
 int VoiceMessages::playRadioMessage(int team, int message, int voice, int filter)
 {
+    return playRadioMessage(team, message, voice, filter, radio_mix::Source());
+}
+
+int VoiceMessages::playRadioMessage(int team, int message, int voice, int filter, radio_mix::Source src)
+{
     const int teamIndex = teamToIndex(team);
     if (teamIndex < 0)
         return -1;
 
     const int speechId = getSpeechId(message, voice);
-    if (m_radioSound[teamIndex]->playSample(speechId, 1) && filter >= 0)
+    if (speechId < 0) return -1;
+    ISound* speech = m_radioSound[teamIndex];
+    ISound* noise = m_filterSound;
+    if (!speech) return -1;
+    if (!noise) filter = -2;
+#if !DEDICATED
+    const int route = m_mix->route(m_messages, message, src);
+    if (RadioState::silent(route)) return speechId;
+    speech = m_mix->select(route, teamIndex, speech, &m_radioVolume);
+    if (filter >= 0) noise = m_mix->select(route, 2, noise, &m_radioVolume);
+#endif
+    if (speech->playSample(speechId, 1) && filter >= 0)
     {
         const float* const radioInfo =
-            static_cast<const float*>(m_radioSound[teamIndex]->getSampleInfo(speechId));
+            static_cast<const float*>(speech->getSampleInfo(speechId));
         const float* const filterInfo =
-            static_cast<const float*>(m_filterSound->getSampleInfo(filter));
+            static_cast<const float*>(noise->getSampleInfo(filter));
         if (!radioInfo || !filterInfo)
             return -1;
 
@@ -416,7 +510,7 @@ int VoiceMessages::playRadioMessage(int team, int message, int voice, int filter
             if (loopCount <= 0)
                 loopCount = 1;
         }
-        m_filterSound->playSample(filter, loopCount);
+        noise->playSample(filter, loopCount);
     }
     return speechId;
 }
@@ -459,6 +553,7 @@ std::string VoiceMessages::getSpeech(int speechId)
 
 int VoiceMessages::getSpeechId(int message, int voice)
 {
+    if (static_cast<unsigned>(message) >= 256 || static_cast<unsigned>(voice) >= 8) return -1;
     const SpeechRange& cell = m_speech[messageVoiceIndex(message, voice)];
     if (cell.first < 0 || cell.count <= 0)
         return -1;
@@ -485,15 +580,22 @@ int VoiceMessages::teamToIndex(int team)
 int VoiceMessages::playSoldierVO(int team, int message, int voice, const Vec3& listener,
                                  world::Soldier* soldier)
 {
+    return playSoldierVO(team, message, voice, listener, soldier, radio_mix::Source());
+}
+
+int VoiceMessages::playSoldierVO(int team, int message, int voice, const Vec3& listener,
+                                 world::Soldier* soldier, radio_mix::Source src)
+{
     const int speechId = getSpeechId(message, voice);
     if (speechId < 0)
         return -1;
 
     const int teamIndex = teamToIndex(soldier->getTeam());                // Soldier +0x1F0
-    int fileCount = 0;                                                     // written, never read
+    if (teamIndex < 0 || !m_localVOSound[teamIndex][0]) return -1;
+    int fileCount = 0;
     const char** const files =
         m_localVOSound[teamIndex][0]->getTemplate()->getFilenames(&fileCount);   // +0x70, +0x14
-    if (!files)
+    if (!files || speechId >= fileCount || static_cast<std::size_t>(speechId) >= m_localVO[0].size())
         return -1;
     if (!files[speechId])
         return -1;
@@ -511,11 +613,25 @@ int VoiceMessages::playSoldierVO(int team, int message, int voice, const Vec3& l
             return -1;
     }
 
+#if !DEDICATED
+    // A muted report must not stop another speaker. A refused slot falls back to radio,
+    // so probe without consuming the window until the local take actually wins.
+    if (RadioState::silent(m_mix->route(m_messages, message, src, false))) {
+        m_mix->route(m_messages, message, src);
+        return speechId;
+    }
+#endif
     soldier->say(0, 0);
     const int slot = getFreeVOSoundIndex(listener, soldier);
     if (slot < 0)
         return -1;
     m_voSpeaker[slot] = soldier->getWeakPtr();                             // +0x1C, by value
+#if !DEDICATED
+    const int route = m_mix->route(m_messages, message, src);
+    ISoundEvaluator* gain = &m_volumeEvaluator;
+    if (route >= 0) gain = &m_mix->gains[route];
+    m_localVOSound[teamIndex][slot]->setVolumeEvaluator(gain, &m_voVolume);
+#endif
     soldier->say(m_localVOSound[teamIndex][slot], speechId);
     return speechId;
 }

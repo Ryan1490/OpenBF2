@@ -141,6 +141,38 @@ void theFile()
     check(refused.value(settingNamed("shadows.size")).empty() && refused.value(settingNamed("page.key")).empty(), "a value is one word");
 }
 
+// [CHOSEN, not recovered] #15. The modern menu and audio implementation can land separately.
+void radioSettings()
+{
+    const int first = settingNamed("sound.spotted"), repeat = settingNamed("sound.spottedRepeat");
+    if (first < 0 && repeat < 0) {
+        std::puts("radio settings: menu extension absent, skipped");
+        return;
+    }
+    check(first >= 0 && repeat >= 0, "both radio settings are present");
+    if (first < 0 || repeat < 0) return;
+    Choices written, read;
+    std::string complaint;
+    written.setValue(first, "65");
+    written.setValue(repeat, "0");
+    check(read.read(written.write(), complaint) && complaint.empty(), "read the radio settings");
+    read.setPreset(Ultra);
+    read.forgetPresetValues();
+    checkEqual(read.value(first), "65", "reports survive profile reload and preset");
+    checkEqual(read.value(repeat), "0", "muted repeats survive profile reload and preset");
+    for (int i : {first, repeat}) {
+        const Setting& row = setting(i);
+        const auto steps = words(row.values);
+        check(row.place == ConsoleProperty && row.when == AtOnce && !ofPicture(row) &&
+              std::string(row.group) == "volume" && steps.size() == 21, "live radio slider");
+        checkEqual(row.target, i == first ? "openbf2.audio.spottedVolume" : "openbf2.audio.spottedRepeat", "property");
+        for (size_t j=0; j<steps.size(); ++j) checkEqual(steps[j], std::to_string(j*5), row.name);
+        read.forget(i);
+        checkEqual(resolvedValue(row.name, read, "100", false), "100", "radio reset");
+    }
+    std::puts("radio settings: both sliders tested");
+}
+
 void whatDecides()
 {
     Choices none;
@@ -260,6 +292,7 @@ int main(int argc, char** argv)
     if (argc > 1)
         theTexts(argv[1]);
     theFile();
+    radioSettings();
     whatDecides();
     theMachine();
     theRate();

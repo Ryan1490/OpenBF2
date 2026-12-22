@@ -19,6 +19,11 @@ void sheetDrawn(bool (*save)(const char* file, int widest), int width);
 bool pageWaits();
 void stopWaiting();
 
+// A game is left: its page is there first, then leaveNow() ends the game. leavingGame() is for one that ends by itself, by a server
+// that is gone for example: BF2Engine::shutdownGame tells it before anything is taken down, and how far it is.
+bool pageLeaves();
+void leaveNow();
+
 // A match was asked for: the loading page is there first, then beginNow() starts it. The page stays until the load has a menu
 // of its own (begun()), or until the main menu has a message to tell.
 bool pageBegins();

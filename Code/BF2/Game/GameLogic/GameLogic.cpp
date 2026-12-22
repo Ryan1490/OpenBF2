@@ -122,6 +122,7 @@
 #include "Player.h"                            // the +0xD8 kill latch (friend) + hfe::getPlayer
 #include "../GameServer/AutoControllerSeats.h"   // [CHOSEN] AIX autoController seats
 #include "../MatchRulesEngine.h"              // [CHOSEN, not recovered] docs/match-rules.md
+#include "../Kits/KitEngine.h"                // [CHOSEN, not recovered] docs/kits.md
 #include "../Weather/WeatherEngine.h"         // [CHOSEN, not recovered] docs/weather.md
 #include <cmath>
 
@@ -587,6 +588,7 @@ bool GameLogic::load(const std::string& levelPath)
                             const_cast<char*>("Loading Templates.."), 0.0f);
     runScript(std::string("Settings/ScoreManagerSetup.con"));
 
+    kits::levelBegins();                                       // [CHOSEN, not recovered] docs/kits.md
     matchrules::levelBegins(isServer());                       // [CHOSEN, not recovered] docs/match-rules.md
     weather::levelBegins(levelPath, levelName, isServer(), game && game->isPlayingDemo());   // [CHOSEN, not recovered] docs/weather.md
 

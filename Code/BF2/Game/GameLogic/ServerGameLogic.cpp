@@ -67,6 +67,7 @@
 #include "../GameServer/BanList.h"                // endGame's BanList::getInstance()->endOfRound()
 #include "../GameLogic/ScoreSystem/ScoreManager.h"   // reset()'s scoreManager->reset() (+0x50)
 #include "../Objects/SpawnPoint.h"                   // ISpawnPoint - spawnPlayer's spawn transform
+#include "../Kits/KitEngine.h"                       // [CHOSEN, not recovered] docs/kits.md
 #include "../../Physics/IPhysicsNode.h"              // getTangentSpeed - a moving spawn platform
 #include "../Objects/GameLogicComp/IArmorGLComp.h"   // setLastCollisionHeight
 #include "../../Core/SettingsRepostitory.h"          // settings->boolGet("UseAI")
@@ -2062,6 +2063,7 @@ void ServerGameLogic::handlePickup(world::IObject* item, world::IPlayer* player,
         container = static_cast<world::IItemContainerObject*>(
             playerVehicle->queryInterface(world::IID_IItemContainerObject));
     }
+    kits::beforePickup(item, player);                     // [CHOSEN, not recovered] docs/kits.md
     container->handlePickupOnItem(player, item);          // +0x24  unchecked, as shipped
 
     HandlePickupEvent* const event = new HandlePickupEvent(
@@ -2329,6 +2331,7 @@ void ServerGameLogic::spawnPlayer(world::IPlayer* playerArg, std::pair<Vec3, Vec
         return;
     }
 
+    kits::fill(kitObject, player);                                        // [CHOSEN, not recovered] docs/kits.md
     handlePickup(kitObject, player, player->getVehicle(), true);          // IGameLogic +0xEC
 
     // and everything that follows a successful spawn
@@ -3900,6 +3903,7 @@ void ServerGameLogic::getNewKit(world::IPlayer* player)
     world::IObject* const kit = game->createObjectOnAllClients(kitTemplate, zeroB, zeroA, true, 0, 0);   // IGame +0x78
     if (kit)
     {
+        kits::fill(kit, player);                                            // [CHOSEN, not recovered] docs/kits.md
         handlePickup(kit, player, player->getVehicle(), true);              // virtual +0xEC
         return;
     }

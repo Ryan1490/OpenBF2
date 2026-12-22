@@ -70,6 +70,10 @@ Plan planOf(const std::string& objects, const std::string& terrain, const std::s
 // A file outside of the level stays a line.
 std::string withRuns(const std::string& path, const std::function<std::string(const std::string&)>& read, int deep = 3);
 
+// The files of the mod that these scripts run, "run ../../../../../Objects/mapsettings/bots_64.con", one after the other; `read` takes
+// "Objects/mapsettings/bots_64.con".
+std::string outsideRuns(const std::string& scripts, const std::function<std::string(const std::string&)>& read);
+
 // The tickets that gameLogic gives a side for `size` players, before the server's percentage: `scripts` is all that sets
 // them, in the order in which it runs. Co-operative always takes those of 16 players. Negative: not told.
 int ticketsOf(const std::string& scripts, const std::string& mode, int size, int team);
@@ -85,6 +89,10 @@ struct Look
 {
     std::string name, icon;                 // vehicleHud.hudName, a text or the key of one; vehicleHud.miniMapIcon
     std::string kind;                       // of vehicleHud.vehicleType; empty: not a vehicle that one drives, or not told
+    // What the commander uses has a StrategicObject: "artillery", "radar" or "uav" of the message that tells its end, else "asset".
+    std::string asset, assetIcon;
+    // A weapon that stays where it is: "mg", "aaGun", "atGun" or "mortar" of ObjectTemplate.setVehicleType. Empty: none.
+    std::string gun;
 };
 Look lookOf(const std::string& tweak);
 

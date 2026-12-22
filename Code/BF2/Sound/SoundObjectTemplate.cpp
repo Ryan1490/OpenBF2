@@ -247,6 +247,12 @@ bool SoundObjectTemplate::makeScript(io::IStream* stream)
         script << prefix << ".mediumSamples " << getMediumSamples() << std::endl;
 
     script << prefix << ".soundFilename \"" << getFilename() << "\"" << std::endl;
+    // [CHOSEN, not recovered] #15. Keep inherited values out of the generated mod script.
+    if (m_profile.category >= 0) script << prefix << ".soundCategory " << m_profile.getCategory() << '\n';
+    if (m_profile.role) script << prefix << ".soundRole " << m_profile.getRole() << '\n';
+    if (m_profile.gain >= 0) script << prefix << ".soundGainScale " << m_profile.gain << '\n';
+    if (m_profile.range >= 0) script << prefix << ".soundRangeScale " << m_profile.range << '\n';
+    if (m_profile.bass >= 0) script << prefix << ".soundBass " << m_profile.bass << '\n';
     script << prefix << ".loopCount " << impl()->getLoopCount() << std::endl;
     script << prefix << ".is3dSound " << impl()->getIs3dSound() << std::endl;
     script << prefix << ".stopType " << impl()->getStopType() << std::endl;
