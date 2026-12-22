@@ -14,7 +14,9 @@ By default nothing happens: a map keeps the weather it was made with, no value o
 ## Commands
 
 At the server's console, in `ServerSettings.con`, in the mod's `openbf2.con`, in the scripts of a level or through `rcon exec`. In
-a player's own game they work in the console. On somebody else's server they answer that the server decides, and change nothing.
+a player's own game they work in the console, until others join it: from then on what its host types is refused, for the host plays too. The
+rules of the match, scripts, Python and remote administration still set its weather. On somebody else's server they answer that the server
+decides, and change nothing.
 
 | Command | Default | Effect |
 |---|---|---|
@@ -32,8 +34,8 @@ a player's own game they work in the console. On somebody else's server they ans
 
 What the scripts of a level set ends with the level.
 
-The engine's menu has the same: the weather of a match among its [rules](match-rules.md) and a button on the pause page of one's own
-match.
+The engine's menu has the weather of a match among its [rules](match-rules.md). A program started for tests (`BF2_MENU_TESTS` in its
+environment) has a button for it on the pause page too, and its console is never refused.
 
 ## How finely it is drawn
 

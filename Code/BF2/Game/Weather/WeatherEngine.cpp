@@ -4,6 +4,7 @@
 #include "../IGameLogic.h"
 #include "../../Core/ClassManager.h"
 #include "../../Core/Ids.h"
+#include "../../IO/Console/Console.h"
 #include "../../IO/File/FileManager.h"
 #include "../../IO/Stream/IStream.h"
 #include "../../Physics/Heightmap.h"
@@ -15,12 +16,14 @@
 #include "WeatherSound.h"
 #include "WeatherTracks.h"
 #include "../../Scene/Object/ObjectManager.h"
+#include "../../Scene/Object/PlayerManager.h"
 #endif
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <fstream>
@@ -241,9 +244,23 @@ void begin(uint32_t seed)
     }
 }
 
+#if !DEDICATED
+// Who hosts a match with others plays in it too: what they type leaves the weather of a match that runs alone. Its rules, scripts, Python
+// and remote administration run with full access and still set it, and so does a program that was started for tests.
+bool typedAgainstOthers()
+{
+    return s_server && !s_demo && !s_loading && !s_waits && io::mainConsole && !(io::mainConsole->getAccess() & 2) && world::playerManager
+           && world::playerManager->getNumberOfHumanPlayers() > 1 && !std::getenv("BF2_MENU_TESTS");
+}
+#endif
+
 // Why the console may not: "" if it may.
 std::string refusal()
 {
+#if !DEDICATED
+    if (typedAgainstOthers())
+        return "Other players are here: the weather of the match is set by its rules, a script or remote administration";
+#endif
     if (s_server || !gameLogic || !gameLogic->isLevelLoaded() || gameLogic->isServer())
         return "";
     return "The weather is decided by the server";
