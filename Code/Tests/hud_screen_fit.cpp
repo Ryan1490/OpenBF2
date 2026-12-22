@@ -35,11 +35,44 @@ void theHud()
     check(fit.place(-717.0f, -717.0f, 717.0f) < -1066.0f, "and on a wider one");
 }
 
+// AIX as it is shipped, made for 16:9, on 3440x1440: the edge moves by 183.3 units. Every letter of a line is a quad of its own.
+void theLines()
+{
+    using namespace dice::hfe::geom;
+    screenfit::Fit fit;
+    fit.set(0.75f, 3440.0f / 1440.0f);
+    const float away = 716.67f - 533.33f;
+    int font = 0, other = 0;
+
+    screenfit::Line line;
+    bool together = true;
+    float x = -530.0f;
+    for (int letter = 0; letter < 40; ++letter)                 // from the left edge to over the middle, with a gap of a space
+    {
+        const float width = letter % 3 ? 7.0f : 4.0f, low = letter % 2 ? 100.0f : 102.0f;
+        together &= std::fabs(line.shift(fit, &font, x, x + width, low, 110.0f) + away) < 0.1f;
+        x += width + (letter % 6 == 5 ? 6.0f : 1.0f);
+    }
+    check(x > -250.0f && together, "a line that reaches over the edge of the 800 units stays in one piece");
+    check(std::fabs(line.shift(fit, &font, -530.0f, -523.0f, 112.0f, 122.0f) + away) < 0.1f, "and so does the one under it");
+    check(line.shift(fit, &font, -300.0f, -293.0f, 112.0f, 122.0f) == 0.0f, "text further on in the same row goes by its own place");
+    check(line.shift(fit, &font, -292.0f, -285.0f, 112.0f, 122.0f) == 0.0f, "with the letters after it");
+    line.shift(fit, &font, -410.0f, -403.0f, 112.0f, 122.0f);
+    check(line.shift(fit, &font, -399.0f, -392.0f, 212.0f, 222.0f) == 0.0f, "another row is another line");
+    line.shift(fit, &font, -410.0f, -403.0f, 112.0f, 122.0f);
+    check(line.shift(fit, &other, -399.0f, -392.0f, 112.0f, 122.0f) == 0.0f, "and so is another picture");
+    line.shift(fit, &font, -480.0f, -403.0f, 112.0f, 122.0f);
+    check(line.shift(fit, &font, -399.0f, -392.0f, 112.0f, 122.0f) == 0.0f, "and what is no letter");
+    fit.set(0.75f, 16.0f / 9.0f);
+    check(line.shift(fit, &font, -530.0f, -523.0f, 100.0f, 110.0f) == 0.0f, "nothing moves on the screen it was made for");
+}
+
 } // anonymous namespace
 
 int main()
 {
     theHud();
+    theLines();
     if (!g_failures)
         std::printf("HUD on other screens: all checks passed\n");
     return g_failures ? 1 : 0;

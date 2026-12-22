@@ -38,18 +38,46 @@ struct Fit
     float factor() const { return kRetailHalf / shownHalf; }
     bool  idle() const { return std::fabs(shownHalf - madeHalf) < 0.5f; }
 
-    // The new position of a point of a quad that reaches from `low` to `high`, from the centre.
-    float place(float x, float low, float high) const
+    // A quad that reaches from `low` to `high`, from the centre: whether it covers the screen, and how far it moves if it does not.
+    bool  covers(float low, float high) const { return low <= 4.0f - madeHalf && high >= madeHalf - 4.0f; }
+    float shift(float low, float high) const
     {
         const float middle = 0.5f * (low + high), away = shownHalf - madeHalf;
-        if (low <= 4.0f - madeHalf && high >= madeHalf - 4.0f)
-            return away > 0.0f ? x * shownHalf / madeHalf : x;      // covers the screen: it still does
-        if (middle < -kRetailHalf)
-            return x - away;
-        if (middle > kRetailHalf)
-            return x + away;
-        return x;
+        return middle < -kRetailHalf ? -away : middle > kRetailHalf ? away : 0.0f;
     }
+
+    // The new position of a point of such a quad.
+    float place(float x, float low, float high) const
+    {
+        if (covers(low, high))
+            return shownHalf > madeHalf ? x * shownHalf / madeHalf : x;     // it still does
+        return x + shift(low, high);
+    }
+};
+
+// Every letter of a text is a quad of its own. The first one of a line says where the others go: a line that reaches over an edge of
+// the 800 units would be torn in two there.
+struct Line
+{
+    Line() : picture(0), low(0.0f), high(0.0f), bottom(0.0f), by(0.0f) {}
+
+    // How far a quad moves that shows a piece of the picture `of`, from `left` to `right` and from `top` to `foot`.
+    float shift(const Fit& fit, const void* of, float left, float right, float top, float foot)
+    {
+        const float kLetter = 40.0f, kSpace = 12.0f;                        // units: no letter is larger, no space wider
+        const bool letter = of && right - left < kLetter && foot - top < kLetter;
+        if (!letter || of != picture || left < low || left > high + kSpace || std::fabs(foot - bottom) >= kSpace)
+            by = fit.shift(left, right);
+        picture = letter ? of : 0;
+        low = left;
+        high = right;
+        bottom = foot;
+        return by;
+    }
+
+private:
+    const void* picture;                    // of the letter before
+    float low, high, bottom, by;
 };
 
 } // namespace screenfit

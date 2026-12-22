@@ -52,8 +52,9 @@ by the shape of one screen. Aix_Extended does so with `fAspectComp` in `portedme
 
 While a mod's menu shader has a parameter of that name, `QuadDrawer` gives it the shape of the screen in use, so a unit is
 as wide as it is high. What stands beside the 800 units moves with the edge of the screen, and what covers the whole
-screen still covers a wider one (`GeomMisc/MenuRend/HudScreenFit.h`). On the screen the HUD was made for nothing changes,
-and neither do mods without the parameter. AIX's markers, which its shader leaves alone, are left alone here as well.
+screen still covers a wider one (`GeomMisc/MenuRend/HudScreenFit.h`). A line of text stays in one piece: every letter of it
+is drawn on its own, and goes where the first one went. On the screen the HUD was made for nothing changes, and neither do
+mods without the parameter. AIX's markers, which its shader leaves alone, are left alone here as well.
 
 `openbf2.hud.fitScreen 0` keeps the mod's own factor.
 

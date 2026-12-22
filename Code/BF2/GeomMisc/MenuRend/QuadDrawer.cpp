@@ -599,25 +599,30 @@ void readScreen(void* effect)
     g_factor.fit.set(g_factor.made, shape);
 }
 
-void fitToScreen(QuadDrawRequest& request, float (&clip)[4])
+void fitToScreen(QuadDrawRequest& request, const void* picture, float (&clip)[4])
 {
     const screenfit::Fit& fit = g_factor.fit;
     if (g_factor.made <= 0.0f || fit.idle() || request.corner[0].a == screenfit::kMarker)
         return;
-    float low = request.corner[0].x, high = low;
+    float low = request.corner[0].x, high = low, top = request.corner[0].y, foot = top;
     for (int c = 1; c < 4; ++c)
     {
         low = request.corner[c].x < low ? request.corner[c].x : low;
         high = request.corner[c].x > high ? request.corner[c].x : high;
+        top = request.corner[c].y < top ? request.corner[c].y : top;
+        foot = request.corner[c].y > foot ? request.corner[c].y : foot;
     }
+    static screenfit::Line line;
+    const bool covers = fit.covers(low, high);
+    const float by = covers ? 0.0f : line.shift(fit, picture, low, high, top, foot);
     for (int c = 0; c < 4; ++c)
-        request.corner[c].x = fit.place(request.corner[c].x, low, high);
+        request.corner[c].x = covers ? fit.place(request.corner[c].x, low, high) : request.corner[c].x + by;
     if (!request.clipRect)
         return;
-    const float left = fit.place(request.clipRect[0], low, high);
-    clip[0] = left;
+    const float left = request.clipRect[0], right = left + request.clipRect[2];
+    clip[0] = covers ? fit.place(left, low, high) : left + by;
     clip[1] = request.clipRect[1];
-    clip[2] = fit.place(request.clipRect[0] + request.clipRect[2], low, high) - left;
+    clip[2] = (covers ? fit.place(right, low, high) : right + by) - clip[0];
     clip[3] = request.clipRect[3];
     request.clipRect = clip;
 }
@@ -632,7 +637,7 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
 {
     float fittedClip[4];
     float* const askedClip = req->clipRect;
-    fitToScreen(*req, fittedClip);                          // [CHOSEN, not recovered]
+    fitToScreen(*req, tex ? memeTextureEngineTexture(tex) : 0, fittedClip);     // [CHOSEN, not recovered]
     struct ClipBack                                         // the request is the caller's
     {
         QuadDrawRequest* request;
