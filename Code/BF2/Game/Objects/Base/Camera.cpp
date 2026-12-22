@@ -1334,16 +1334,20 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
             return {t,sceneryOnly?obstacle:nullptr};
         };
         const float lastLift=follow.state.lift;
-        const float fraction=follow.state.limit(boom,elapsed,ray,prone,mounted);
+        float fraction=follow.state.limit(boom,elapsed,ray,prone,mounted);
         probingBoom=false;
         const auto room=[&](chaseclear::Point p,chaseclear::Point delta) { return ray(p,delta).t; };
         const auto view=follow.state.frame(boom,fraction,elapsed,room,prone,mounted);
+        if (follow.state.tucked) {
+            const float span=std::sqrt(boom.x*boom.x+boom.y*boom.y+boom.z*boom.z);
+            fraction=follow.state.distance/span;
+        }
         objectManager->setOverrideLineTestLod(lod);
         eye={target.x+view.x,target.y+view.y,target.z+view.z};
         // [TEMP] Report a bounded sample of actual corrections. A forced
         // cut under cover is separate from the rate-limited lift.
         struct Window {
-            unsigned samples, checks, rails, cuts, retries;
+            unsigned samples, checks, rails, cuts, retries, shorter;
             float peak, up, down;
         };
         static thread_local Window stats{};
@@ -1354,6 +1358,7 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
             stats.checks+=follow.state.reverse;
             stats.rails+=follow.state.thin;
             stats.retries+=follow.state.retried;
+            stats.shorter+=follow.state.tucked;
             const float change=follow.state.lift-lastLift;
             if (change>stats.up) stats.up=change;
             if (-change>stats.down) stats.down=-change;
@@ -1363,8 +1368,8 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
             if (stats.samples==120) {
                 if (stats.peak>0 || stats.checks) {
                     ++reports;
-                    std::fprintf(stderr,"BF2_CHASE_WINDOW vehicle=%d front=%d checks=%u rails=%u cuts=%u peak=%.4f up=%.4f down=%.4f retries=%u\n",
-                        int(mounted),int(frontChase),stats.checks,stats.rails,stats.cuts,stats.peak,stats.up,stats.down,stats.retries);
+                    std::fprintf(stderr,"BF2_CHASE_WINDOW vehicle=%d front=%d checks=%u rails=%u cuts=%u peak=%.4f up=%.4f down=%.4f retries=%u shorter=%u\n",
+                        int(mounted),int(frontChase),stats.checks,stats.rails,stats.cuts,stats.peak,stats.up,stats.down,stats.retries,stats.shorter);
                 }
                 stats={};
             }
