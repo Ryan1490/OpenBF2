@@ -5,6 +5,7 @@
 #include "../../Core/ConsoleObjectMacro.h"
 
 #include "WeatherEngine.h"
+#include "WeatherGround.h"
 #include "../../IO/Console/Console.h"
 
 #include <cstdlib>
@@ -28,12 +29,10 @@ void toRestarts(bool value)                 { tell(setRestarts(value)); }
 void toMaps(bool value)                     { tell(setMaps(value)); }
 void toFrom(float value)                    { tell(setFrom(value)); }
 
-std::string callIn(const std::string& kind, float seconds) { return call(kind, seconds); }
-std::string callNow(const std::string& kind)               { return call(kind, 0.0f); }
 struct Call
 {
-    std::string operator()(const std::string& kind) const { return callNow(kind); }
-    std::string operator()(const std::string& kind, float seconds) const { return callIn(kind, seconds); }
+    std::string operator()(const std::string& kind) const { return call(kind, kUsual); }
+    std::string operator()(const std::string& kind, float seconds) const { return call(kind, seconds); }
 };
 const Call kCall;
 std::string stopIn(float seconds) { return stop(seconds); }
@@ -90,10 +89,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("weather.from", float, true, settings().from, toFr
 // openbf2.weather.log <seconds>: a line of this program's weather on stderr, that often; 0 (the default): none.
 BF2_CONSOLE_PROPERTY_FN_NAMED("weather.log", float, true, settings().log, setLog, kTag)
 
-// openbf2.weather.call <kind> [seconds]: this weather comes, and stays until another order.
+// openbf2.weather.call <kind> [seconds]: this weather comes, and stays until another order. 0: at once, the ground with it.
 BF2_CONSOLE_METHOD_1_2_RET_ACTIVE(weather.call, kCall, std::string, true, std::string, float, kTag)
 // openbf2.weather.stop [seconds]: the order ends, and the weather goes back to what the mode says.
-BF2_CONSOLE_METHOD_0_1_RET_STATIC_VALUE(weather.stop, stopIn, std::string, true, float, 0.0f, kTag)
+BF2_CONSOLE_METHOD_0_1_RET_STATIC_VALUE(weather.stop, stopIn, std::string, true, float, kUsual, kTag)
 // openbf2.weather.often <kind> <number>: in the mode "dynamic", how often it comes on this map; the first of these begins a climate of its own.
 BF2_CONSOLE_METHOD_2_RET_ACTIVE(weather.often, oftenOf, std::string, true, std::string, float, kTag)
 // openbf2.weather.hold <minutes> [<minutes at most>]: how long one stays there.
@@ -140,8 +139,13 @@ WEATHER_PART("snowColor")
 WEATHER_PART("sandColor")
 #undef WEATHER_PART
 
-// openbf2.weather.status: what it is now.
-BF2_CONSOLE_PROPERTY_READONLY(weather.status, std::string, true, status(), kTag)
+// openbf2.weather.status: what it is now, and which materials of the mod it takes for snow, mud and puddles.
+static std::string statusAndGround()
+{
+    const std::string names = groundNames();
+    return status() + (names.empty() ? "" : "; " + names);
+}
+BF2_CONSOLE_PROPERTY_READONLY(weather.status, std::string, true, statusAndGround(), kTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& consoleObjects()

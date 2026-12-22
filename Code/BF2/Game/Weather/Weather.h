@@ -104,6 +104,10 @@ struct Climate
 
 const int kTicksPerSecond = 10;
 
+// How long a change takes, in seconds. This: as long as usual, one to three minutes or what setChangeTime says. 0: it is there at once, and the
+// ground is wet, white or dry as after a while of it.
+const float kUsual = -1.0f;
+
 // Everything that a client needs. A server tells it whole: who joins in a storm is in the storm.
 struct State
 {
@@ -148,7 +152,7 @@ public:
     // --- the server ---
     // A map begins: no change to be seen, the weather is there.
     void begin(Mode mode, Kind fixed, const Climate& climate, uint32_t seed);
-    // While it is played; `seconds` 0 for one to three minutes, as drawn. `at once` only for a map that begins.
+    // While it is played; `seconds`: or kUsual.
     void setMode(Mode mode, Kind fixed, float seconds);
     void call(Kind kind, float seconds);
     void release(float seconds);        // the order ends: back to what the mode says
@@ -156,7 +160,7 @@ public:
     void again(Mode mode, Kind fixed, Kind now, float seconds);
     void setLimited(bool limited);
     void setClimate(const Climate& climate) { m_climate = climate; }    // before setMode
-    void setChangeTime(float seconds) { m_changeTime = seconds; }   // for those that come by themselves; 0: drawn
+    void setChangeTime(float seconds) { m_changeTime = seconds; }   // what kUsual is; 0: drawn
     bool called() const { return m_called; }
     Mode mode() const { return m_mode; }
     double untilNext() const;           // seconds; below 0: nothing will come by itself
@@ -209,6 +213,7 @@ private:
     Kind  draw(Kind now);
     float drawn(float low, float high);
     float changeTime(float seconds);
+    void  settle();                     // the weather that comes is there, with the ground of it
     Levels levelsWith(float progress, float x, float z) const;
     Levels goalOf(Kind kind);
 

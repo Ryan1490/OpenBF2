@@ -4,6 +4,7 @@
 #if !DEDICATED
 
 #include "WeatherEngine.h"
+#include "WeatherNames.h"
 #include "WeatherPattern.h"
 #include "WeatherSound.h"
 
@@ -15,7 +16,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <map>
 #include <string>
 #include <thread>
 #include <vector>
@@ -37,6 +37,7 @@ struct Materials
     std::vector<bool> metal;
     int  snow, mud, tallMud, puddle;    // -1: this mod has none
     int  tallGrass;
+    std::string found;                  // which they are, for the one who makes the mod
 };
 Materials s_materials;
 bool s_known = false;
@@ -67,12 +68,19 @@ void learn()
 {
     s_known = true;
     s_materials = Materials();
-    std::map<std::string, int> numbers;
+    std::vector<NamedMaterial> all;
     for (const auto& one : manager()->getMaterialMap())
         if (one.second && one.first < 65536u)
         {
             const std::string name = lower(one.second->getName());
-            numbers.insert(std::make_pair(name, static_cast<int>(one.first)));
+            NamedMaterial named = { name, static_cast<int>(one.first), 0, false };
+            if (name.find("snow") != std::string::npos)             // the only word that is looked for
+            {
+                for (const auto& other : manager()->getMaterialMap())
+                    named.pairs += manager()->getCell(other.first, one.first) != 0;
+                named.steps = manager()->getCell(kFootSteps, one.first) != 0;
+            }
+            all.push_back(named);
             if (s_materials.ground.size() <= one.first)
             {
                 s_materials.ground.resize(one.first + 1, Other);
@@ -81,36 +89,31 @@ void learn()
             s_materials.ground[one.first] = groundOf(name);
             s_materials.metal[one.first] = name.find("metal") != std::string::npos || name.find("armor") != std::string::npos;
         }
-    const auto named = [&](const char* role, const char* first, const char* second) {
-        if (const std::vector<std::string>* const names = file().material(role))
-            for (const std::string& name : *names)
-            {
-                const std::map<std::string, int>::const_iterator found = numbers.find(lower(name));
-                if (found != numbers.end())
-                    return found->second;
-            }
-        for (const char* name : { first, second })
+    const auto called = [&](const char* role, const std::vector<std::string>& usual, const char* word) {
+        const std::vector<std::string>* const said = file().material(role);
+        const int number = materialCalled(all, said ? *said : std::vector<std::string>(), usual, word);
+        if (*role)
         {
-            const std::map<std::string, int>::const_iterator found = numbers.find(name);
-            if (found != numbers.end())
-                return found->second;
+            const auto one = std::find_if(all.begin(), all.end(), [&](const NamedMaterial& any) { return any.number == number; });
+            s_materials.found += (s_materials.found.empty() ? "" : ", ") + std::string(role) + " is "
+                               + (one == all.end() ? "nothing" : "material " + std::to_string(number) + " " + one->name);
         }
-        return -1;
+        return number;
     };
-    s_materials.snow = named("snow", "snow", "pr_snow_ground");
-    s_materials.mud = named("mud", "mud_wet", "mud");
-    s_materials.puddle = named("puddle", "water_puddle", "puddle");
-    s_materials.tallMud = named("", "mud_grass_tall", "");
-    s_materials.tallGrass = named("", "grass_tall", "");
+    s_materials.snow = called("snow", { "snow", "pr_snow_ground" }, "snow");
+    s_materials.mud = called("mud", { "mud_wet", "mud" }, "");
+    s_materials.puddle = called("puddle", { "water_puddle", "puddle" }, "");
+    s_materials.tallMud = called("", { "mud_grass_tall" }, "");
+    s_materials.tallGrass = called("", { "grass_tall" }, "");
     const char* const roles[] = { "soft", "hard", "never" };
     const Ground grounds[] = { Soft, Hard, Other };
     for (int i = 0; i < 3; ++i)
         if (const std::vector<std::string>* const names = file().material(roles[i]))
             for (const std::string& name : *names)
             {
-                const std::map<std::string, int>::const_iterator found = numbers.find(lower(name));
-                if (found != numbers.end())
-                    s_materials.ground[found->second] = grounds[i];
+                const int number = materialCalled(all, std::vector<std::string>(1, name), std::vector<std::string>(), "");
+                if (number >= 0)
+                    s_materials.ground[number] = grounds[i];
             }
 }
 
@@ -143,6 +146,13 @@ void groundBegins()
     s_thread = std::this_thread::get_id();
     for (Spot& spot : s_spots)
         spot.until = 0.0;
+}
+
+std::string groundNames()
+{
+    if (!s_known && world::materialManager && std::this_thread::get_id() == s_thread)
+        learn();
+    return s_known ? s_materials.found : std::string();
 }
 
 bool groundChanges() { return current().active() && (current().wet() > 0.0f || current().cover() > 0.0f); }

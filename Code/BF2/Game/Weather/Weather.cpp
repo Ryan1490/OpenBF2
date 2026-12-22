@@ -490,11 +490,19 @@ float Weather::drawn(float low, float high) { return low + (high - low) * chance
 
 float Weather::changeTime(float seconds)
 {
-    if (seconds <= 0.0f)
-        seconds = m_changeTime;
+    if (seconds == 0.0f)
+        return 0.0f;
     if (!(seconds > 0.0f))
-        seconds = drawn(60.0f, 180.0f);
+        seconds = m_changeTime > 0.0f ? m_changeTime : drawn(60.0f, 180.0f);
     return bounded(seconds, 1.0f, 3600.0f);
+}
+
+void Weather::settle()
+{
+    const Levels& there = m_state.after;
+    m_state.before = there;
+    m_state.wet = m_state.wetBefore = there.rain > 0.0f ? bounded(0.4f + there.rain, 0.0f, 1.0f) : 0.0f;
+    m_state.cover = m_state.coverBefore = there.snow > 0.0f ? bounded(0.3f + 0.7f * there.snow, 0.0f, 1.0f) : 0.0f;
 }
 
 Levels Weather::goalOf(Kind kind)
@@ -536,11 +544,7 @@ void Weather::begin(Mode mode, Kind fixed, const Climate& climate, uint32_t seed
     m_state.on = mode == Fixed || climate.known();
     m_state.kind = m_state.last = kind;
     m_state.after = travelling(goalOf(kind));
-    m_state.before = m_state.after;
-    m_state.wet = m_state.after.rain > 0.0f ? bounded(0.4f + m_state.after.rain, 0.0f, 1.0f) : 0.0f;
-    m_state.cover = m_state.after.snow > 0.0f ? bounded(0.3f + 0.7f * m_state.after.snow, 0.0f, 1.0f) : 0.0f;
-    m_state.wetBefore = m_state.wet;
-    m_state.coverBefore = m_state.cover;
+    settle();
     drawNext(false);
 }
 
@@ -558,6 +562,8 @@ void Weather::call(Kind kind, float seconds)
     m_directs = true;
     m_called = true;
     changeTo(kind, changeTime(seconds));
+    if (seconds == 0.0f)
+        settle();
 }
 
 void Weather::release(float seconds)
@@ -578,6 +584,8 @@ void Weather::release(float seconds)
         changeTo(m_fixed, changeTime(seconds));
     else if (m_state.on)
         changeTo(Clear, changeTime(seconds));           // tick() turns it off when the last drop is dry
+    if (seconds == 0.0f)
+        settle();
 }
 
 void Weather::again(Mode mode, Kind fixed, Kind now, float seconds)
@@ -760,7 +768,7 @@ void Weather::tick()
 
     if (m_directs && !m_called && m_mode == Dynamic && m_climate.known() && m_state.clock >= m_next)
     {
-        changeTo(draw(m_state.kind), changeTime(0.0f));
+        changeTo(draw(m_state.kind), changeTime(kUsual));
         drawNext(false);
     }
     // Everything of ours has gone: the map is itself again, to the last pixel. A server says so to its clients.

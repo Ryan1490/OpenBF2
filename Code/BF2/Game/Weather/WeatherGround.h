@@ -7,6 +7,8 @@
 
 #include "../../Math/Vec3.h"
 
+#include <string>
+
 namespace dice {
 namespace hfe {
 namespace weather {
@@ -20,6 +22,7 @@ const int kOwnSnow = -1000;
 inline int  groundAs(Sense, unsigned int, int material, int, const Vec3&, float = 1.0f) { return material; }
 inline bool groundChanges() { return false; }
 inline bool snowLies() { return false; }
+inline std::string groundNames() { return std::string(); }
 #else
 // The material that `other` meets where the map has `material`: this one again, unless the weather lies on it and this mod has a sound,
 // an effect or a decal (`index`, as MaterialManager takes it) for `other` on that. `up`: of the surface's normal.
@@ -34,6 +37,8 @@ bool openAbove(const Vec3& place);
 // A line from there that ends where `way` does. False: something is on it, `at` metres away, and `metal` says whether it is made of that.
 bool lineIsOpen(const Vec3& from, const Vec3& way, float& at, bool& metal);
 void groundBegins();                    // another level
+// Which materials of this mod it answers with: "snow is material 114 snow, mud is …"; empty before there is a level.
+std::string groundNames();
 #endif
 
 } // namespace weather

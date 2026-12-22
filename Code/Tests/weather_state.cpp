@@ -138,7 +138,7 @@ void noJumps()
         if (i % 1500 == 700)
             weather.call(static_cast<Kind>(std::rand() % KindCount), 60.0f);
         if (i % 6000 == 3000)
-            weather.release(0.0f);
+            weather.release(kUsual);
         if (i % 9000 == 100)
             weather.setLimited((i / 9000) % 2 == 0);
         const Levels here = weather.levels();
@@ -206,12 +206,29 @@ void changeOrder()
     {
         Weather one;
         one.begin(Original, Clear, Climate(), seed);
-        one.call(Rain, 0.0f);
+        one.call(Rain, kUsual);
         CHECK(one.state().lasts >= 600 && one.state().lasts <= 1800);
         one.setChangeTime(30.0f);
-        one.call(Clear, 0.0f);
+        one.call(Clear, kUsual);
         CHECK(one.state().lasts == 300);
     }
+
+    // At once is at once, for who tries a map: the sky, the wind and the ground, as if the match had begun with it.
+    Weather begun, now;
+    begun.begin(Fixed, Blizzard, Climate(), 7);
+    now.begin(Original, Clear, Climate(), 7);
+    now.advance(5.0);
+    now.call(Blizzard, 0.0f);
+    CHECK(now.change() == 1.0f && now.levels().snow == begun.levels().snow && now.levels().cloud == begun.levels().cloud);
+    CHECK(now.cover() == begun.cover() && now.cover() > 0.9f && now.wet() == 0.0f && now.levels().wind == begun.levels().wind);
+    CHECK(now.levelsAt(90.0f, 90.0f).snow == now.levels().snow && now.called());
+    now.advance(3.0);
+    CHECK(now.cover() > 0.9f && now.levels().snow == begun.levels().snow);
+    now.call(Storm, 0.0f);
+    CHECK(now.cover() == 0.0f && now.wet() == 1.0f && now.levels().rain == 1.0f && now.levels().snow == 0.0f);
+    now.release(0.0f);
+    now.advance(0.2);
+    CHECK(!now.active());
 }
 
 // What a map paints its weather with comes with it, mixes with what was there, and is the same on a client.
