@@ -14,7 +14,7 @@ struct State {
     float distance=0, hold=0;
     bool constrained=false;
     float lift=0, roofHold=0, returnSpeed=0;
-    bool reverse=false, thin=false;
+    bool reverse=false, thin=false, blocked=false, retried=false;
     bool overheadBlocked=false;
     template<class Ray>
     float limit(Point d,float dt,Ray ray,bool prone=false,bool vehicle=false) {
@@ -67,7 +67,7 @@ struct State {
         // A railing can disappear for several frames during a pivot.
         // Close immediately, hold the nearest distance across short gaps,
         // then ease out. Never filter the native free chase zoom.
-        const bool blocked=safe<span;
+        blocked=safe<span;
         if (!constrained || safe<=distance) {
             distance=safe;
             returnSpeed=0;
@@ -78,7 +78,7 @@ struct State {
             const float wait=dt<hold?dt:hold;
             hold-=wait;
             // Critically damped release, starting at rest after the hold.
-            const float elapsed=dt-wait;
+            const float elapsed=clamp(dt-wait,0,1.f/30);
             const float decay=std::exp(-13.f*elapsed);
             const float error=safe-distance;
             const float impulse=(returnSpeed-13.f*error)*elapsed;
@@ -100,7 +100,9 @@ struct State {
     template<class Ray>
     Point frame(Point d,float fraction,float dt,Ray ray,bool prone,bool vehicle) {
         const Point base={d.x*fraction,d.y*fraction,d.z*fraction};
-        const float elapsed=dt>=0 && dt<.25f ? dt : 0;
+        retried=false;
+        const float elapsed=dt>=0 && dt<.25f ? clamp(dt,0,1.f/30) : 0;
+        const bool recovering=roofHold>0;
         roofHold=roofHold>elapsed ? roofHold-elapsed : 0;
         overheadBlocked=roofHold>0;
         if (!(distance>0) || (!constrained && lift==0)) return base;
@@ -120,7 +122,10 @@ struct State {
         // the rise until the view has stayed clear for a short time.
         const float step=(vehicle?12.f:7.f)*elapsed;
         const float a=1.f-std::exp(-12.f*elapsed);
-        float rise=lift+clamp(a*(target-lift),-step,overheadBlocked?0.f:step);
+        // Do not continue climbing during a gap just because the boom
+        // still remembers a post that has already left the line of sight.
+        const float climb=recovering && step>.015f ? .015f : step;
+        float rise=lift+clamp(a*(target-lift),-step,overheadBlocked || !blocked?0.f:climb);
         if (rise<=0 || (target==0 && rise<.003f)) {
             lift=0;
             return base;
@@ -136,17 +141,34 @@ struct State {
             else if (hit<1) rise=clamp(hit*sweep-gap,0,rise);
         };
         room(0); room(side); room(-side);
-        if (rise>0) {
-            const Point eye={base.x,base.y+rise,base.z};
+        const auto clear=[&](Point eye) {
             const float size=std::sqrt(h*h+eye.y*eye.y);
             const float v=(vehicle?.17f:.09f)/size;
             const auto open=[&](float u,float k) {
                 return ray({},{eye.x+u*z-k*x*eye.y,eye.y+k*h,eye.z-u*x-k*z*eye.y})>=1.f;
             };
-            if (open(0,0) && open(side,v) && open(-side,v) && open(side,-v) && open(-side,-v)) {
+            return open(0,0) && open(side,v) && open(-side,v) && open(side,-v) && open(-side,-v);
+        };
+        if (rise>0) {
+            const Point eye={base.x,base.y+rise,base.z};
+            if (clear(eye)) {
                 lift=rise;
                 if (rise+.003f<requested) { overheadBlocked=true; roofHold=.12f; }
                 return eye;
+            }
+            // A corner grazing the hull at the next height must not
+            // reset the view to the pack. Try one lower pose inside the
+            // verified vertical sweep, with all five visibility checks.
+            const float lower=rise>lift && recovering ? lift : (rise<lift?rise:lift)-.015f;
+            if (lower>0) {
+                retried=true;
+                const Point fallback={base.x,base.y+lower,base.z};
+                if (clear(fallback)) {
+                    overheadBlocked=true;
+                    roofHold=.12f;
+                    lift=lower;
+                    return fallback;
+                }
             }
         }
         lift=0;

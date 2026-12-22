@@ -1343,7 +1343,7 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
         // [TEMP] Report a bounded sample of actual corrections. A forced
         // cut under cover is separate from the rate-limited lift.
         struct Window {
-            unsigned samples, checks, rails, cuts;
+            unsigned samples, checks, rails, cuts, retries;
             float peak, up, down;
         };
         static thread_local Window stats{};
@@ -1353,16 +1353,18 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
             ++stats.samples;
             stats.checks+=follow.state.reverse;
             stats.rails+=follow.state.thin;
+            stats.retries+=follow.state.retried;
             const float change=follow.state.lift-lastLift;
             if (change>stats.up) stats.up=change;
             if (-change>stats.down) stats.down=-change;
             if (follow.state.lift>stats.peak) stats.peak=follow.state.lift;
-            if (-change>(mounted?12.f:7.f)*elapsed+.0031f) ++stats.cuts;
+            const float step=elapsed<1.f/30 ? elapsed : 1.f/30;
+            if (-change>(mounted?12.f:7.f)*step+.0181f) ++stats.cuts;
             if (stats.samples==120) {
                 if (stats.peak>0 || stats.checks) {
                     ++reports;
-                    std::fprintf(stderr,"BF2_CHASE_WINDOW vehicle=%d front=%d checks=%u rails=%u cuts=%u peak=%.4f up=%.4f down=%.4f\n",
-                        int(mounted),int(frontChase),stats.checks,stats.rails,stats.cuts,stats.peak,stats.up,stats.down);
+                    std::fprintf(stderr,"BF2_CHASE_WINDOW vehicle=%d front=%d checks=%u rails=%u cuts=%u peak=%.4f up=%.4f down=%.4f retries=%u\n",
+                        int(mounted),int(frontChase),stats.checks,stats.rails,stats.cuts,stats.peak,stats.up,stats.down,stats.retries);
                 }
                 stats={};
             }
@@ -1373,9 +1375,9 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
         const unsigned bit=1u<<((mode*2+unsigned(frontChase))*4+event);
         if (!(seen&bit)) {
             seen|=bit;
-            std::fprintf(stderr,"BF2_CHASE front=%d fraction=%.3f distance=%.3f vehicle=%d prone=%d vehicleHit=%d hold=%.3f lift=%.3f rays=%u reverse=%d\n",
+            std::fprintf(stderr,"BF2_CHASE front=%d fraction=%.3f distance=%.3f vehicle=%d prone=%d vehicleHit=%d hold=%.3f lift=%.3f rays=%u reverse=%d retry=%d\n",
                 int(frontChase),fraction,follow.state.distance,int(mounted),int(prone),
-                int(vehicleHit),follow.state.hold,follow.state.lift,rays,int(follow.state.reverse));
+                int(vehicleHit),follow.state.hold,follow.state.lift,rays,int(follow.state.reverse),int(follow.state.retried));
             std::fflush(stderr);
         }
         static thread_local unsigned railSeen=0;
@@ -1389,9 +1391,9 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
         const unsigned status=1u<<(mode*4+unsigned(frontChase)*2+unsigned(follow.state.overheadBlocked));
         if ((follow.state.lift>.12f || follow.state.overheadBlocked) && !(framing&status)) {
             framing|=status;
-            std::fprintf(stderr,"BF2_CHASE_FRAME vehicle=%d prone=%d front=%d lift=%.3f overhead=%d rays=%u reverse=%d\n",
+            std::fprintf(stderr,"BF2_CHASE_FRAME vehicle=%d prone=%d front=%d lift=%.3f overhead=%d rays=%u reverse=%d retry=%d\n",
                 int(mounted),int(prone),int(frontChase),follow.state.lift,int(follow.state.overheadBlocked),rays,
-                int(follow.state.reverse));
+                int(follow.state.reverse),int(follow.state.retried));
         }
     }
 #endif
