@@ -78,14 +78,14 @@ struct Tread {
         // A single simulation tick can disagree with the display by
         // ~8 mm. Confirm small changes on level static surfaces only.
         // Bound the delay in samples too, including at high refresh rates.
-        const bool small=fixed && current.y>.999f && c.y>.999f && diff>=.008f && diff<=.025f;
-        if (usable(c) && usable(current) && (small || diff>.045f)) {
-            if (!waiting || std::fabs(c.height-candidate)>(small?.003f:.025f)) {
+        const bool pulse=fixed && current.y>.999f && c.y>.999f && diff>=.008f && diff<=.025f;
+        if (usable(c) && usable(current) && (pulse || diff>.045f)) {
+            if (!waiting || std::fabs(c.height-candidate)>(pulse?.003f:.025f)) {
                 waiting=true; candidate=c.height; age=0; readings=1;
                 return current;
             }
             age+=dt;
-            if (small ? (++readings<3 && age<.025f) : age<.018f) return current;
+            if (pulse ? (++readings<3 && age<.025f) : age<.018f) return current;
         }
         waiting=false;
         current=c;
