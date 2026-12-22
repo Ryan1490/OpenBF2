@@ -15,6 +15,7 @@
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
 #include "PageFade.h"                   // [CHOSEN, not recovered]
+#include "DeepPicture.h"
 #include "SoftBackground.h"             // [CHOSEN, not recovered]
 #include "MenuFilm.h"                   // [CHOSEN, not recovered]
 #include "RendDX9Base.h"
@@ -1841,9 +1842,10 @@ bool rendererReleaseD3DDevice(void* renderer)
     // lists the holders of device references (Platform/Gfx/Metal/RefTrace.h); no effect otherwise.
     bf2metalRefTraceReport(b->device);
 #endif
-    soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h, PageFade.h
+    soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h, PageFade.h, DeepPicture.h
     film::release();
     fade::release();
+    deep::release();
     ULONG remaining = b->device->Release();
     if (remaining)
     {
@@ -1999,9 +2001,10 @@ void noteResetSuccess(RendDX9Base* b)
 bool resetDevice(void* renderer)
 {
     RendDX9Base* const b = baseOf(renderer);
-    soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h, PageFade.h
+    soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h, PageFade.h, DeepPicture.h
     film::release();
     fade::release();
+    deep::release();
     const HRESULT hr = b->device->Reset(&b->pp);
 
     if (hr == D3DERR_DEVICELOST || hr == E_OUTOFMEMORY || hr == D3DERR_OUTOFVIDEOMEMORY ||
@@ -2243,6 +2246,7 @@ bool rendererRenderProbe(void* renderer, const char* vertexShader, const char* p
     stateManagerPop();
     b->device->EndScene();                                              // +0xA8,
 
+    rendererPlainCopies();                                              // [CHOSEN, not recovered] docs/steady-image.md
     // 0x1000A1C0..0x1000A1D1 - `mov eax, dword_1023D098; mov ecx, [eax+774h]` -> sub_10014950.
     IDirect3DSurface9* const target =
         textureGetLevelSurface(rendererGetHemiScratchTexture(), 0, 0x7FFFFFFFu);      // edi

@@ -63,6 +63,9 @@ image.detailFade.unit | # s
 image.softCutouts | Smooth fences and leaves | Softens the edges of fences, barbed wire and leaves. Needs antialiasing.
 image.softCutouts=0 | No
 image.softCutouts=1 | Yes
+image.fineColors | Fine colours | Computes the picture with 256 times as many shades: no more bands in haze, sky and night. Takes up to 360 MB of video memory with antialiasing.
+image.fineColors=0 | No
+image.fineColors=1 | Yes
 image.loadingPictures | Loading pictures | Four pictures of the map, or a background that is drawn without any. The light one saves up to 80 MB.
 image.loadingPictures=1 | Pictures
 image.loadingPictures=0 | Light

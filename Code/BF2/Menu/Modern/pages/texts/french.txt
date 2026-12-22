@@ -63,6 +63,9 @@ image.detailFade.unit | # s
 image.softCutouts | Grillages et feuilles lissés | Adoucit le bord des grillages, barbelés et feuillages. Demande l'anticrénelage.
 image.softCutouts=0 | Non
 image.softCutouts=1 | Oui
+image.fineColors | Couleurs fines | Calcule l'image avec 256 fois plus de nuances : plus de bandes dans la brume, le ciel et la nuit. Demande jusqu'à 360 Mo de mémoire vidéo avec l'anticrénelage.
+image.fineColors=0 | Non
+image.fineColors=1 | Oui
 image.loadingPictures | Images de chargement | Quatre photos de la carte, ou un fond dessiné sans image. Le fond léger économise jusqu'à 80 Mo.
 image.loadingPictures=1 | Photos
 image.loadingPictures=0 | Fond léger

@@ -34,7 +34,7 @@ namespace steady {
 
 Settings& settings()
 {
-    static Settings value = { true, true, 0.25f, 1.0f };
+    static Settings value = { true, true, 0.25f, 1.0f, false };
     return value;
 }
 
