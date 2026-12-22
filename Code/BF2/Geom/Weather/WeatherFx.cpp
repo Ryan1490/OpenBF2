@@ -49,7 +49,7 @@ namespace {
 const float kSkyRay     = 80.0f;        // metres over an object in which a roof is looked for
 const double kRayEvery  = 0.4;          // seconds
 const int   kMostRays   = 8;            // in one picture
-const float kHeldSnow   = 0.34f;        // hands that move and a weapon they handle keep a thin coat, not a crust
+const float kHeldSnow   = 0.28f;        // hands that move and a weapon they handle keep a thin coat, not a crust
 const double kForgotten = 120.0;        // seconds after which an object that is not drawn is forgotten
 const double kFlash     = 0.55;         // seconds that lightning lasts
 
