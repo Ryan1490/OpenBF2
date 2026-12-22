@@ -28,11 +28,13 @@ enum Rule
     Vehicles, VehicleDelay,     // enum Allowed; percent
     Realistic,                  // no mark on a hit, no view from outside
     Range,                      // percent of what the bots' weapons reach in the mod and in the level
+    Weather,                    // enum Weathers, or FirstWeather and one of weather::Kind (Weather/Weather.h)
     RuleCount
 };
 enum Brains { ModBrain, BotBrain, OriginalBots };
 enum Healing { ModHealing, NoHealing, HealPlayers, HealEveryone };
 enum Allowed { EveryVehicle, NoAircraft, NoArmour, OnFoot };
+enum Weathers { MapWeather, ChangingWeather, FirstWeather };
 
 struct Offer
 {

@@ -35,6 +35,7 @@
 #include "../../Game/MapHatching.h"
 #include "../../Game/MapPictures.h"
 #include "../../Game/MapPlan.h"
+#include "../../Game/Weather/WeatherEngine.h"
 #include "../../IO/File/FileManager.h"
 #include "../../IO/File/ZipPeek.h"
 #include "../../IO/Stream/IStream.h"
@@ -477,6 +478,23 @@ public:
         host()->requestQuit();
     }
     void originalMenu() override { graphics::choose(graphics::settingNamed("page.menu"), "original"); }
+    std::string weather() override
+    {
+        if (!game || !weather::decides())
+            return std::string();
+        const int kind = weather::ordered();
+        return kind < 0 ? "menu.weatherOwn" : "rule.weather" + std::to_string(matchrules::FirstWeather + kind);
+    }
+    void nextWeather() override
+    {
+        const int kind = weather::ordered() + 1;
+        if (!weather::decides())
+            return;
+        if (kind < weather::KindCount)
+            weather::call(weather::nameOf(static_cast<weather::Kind>(kind)), 0.0f);
+        else
+            weather::stop(0.0f);
+    }
 
     // ---- a game on this computer ----
 

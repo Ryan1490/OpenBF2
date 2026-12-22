@@ -104,7 +104,7 @@ private:
     std::vector<GameSetup> m_last;          // what is played again: a match, or a list of maps
     Rml::String m_again;                    // its map and bots, for the main menu; empty: none
     std::string m_typeIn;                   // the field that takes the keyboard once the page shows it
-    Rml::String m_view = "home", m_player, m_title, m_version, m_message;
+    Rml::String m_view = "home", m_player, m_title, m_version, m_message, m_weather;
     bool        m_running = false;
 
     std::vector<Named> m_profiles;

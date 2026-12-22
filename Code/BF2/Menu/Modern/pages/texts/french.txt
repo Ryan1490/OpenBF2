@@ -32,6 +32,7 @@ preset.Custom | Personnalisé
 
 group.shadows | OMBRES DU SOLEIL
 group.image | IMAGE
+group.weather | MÉTÉO
 group.original | NIVEAUX DU JEU D'ORIGINE
 group.screen | ÉCRAN
 group.pointer | POINTEUR DES MENUS EN JEU
@@ -77,6 +78,12 @@ image.textureMips=0 | Non
 image.textureMips=1 | Oui
 video.viewDistance | Distance de vue | Part de la distance prévue par la carte. À réduire en dernier : au-delà, plus rien ne se voit, ennemis compris.
 video.viewDistance.unit | %%
+
+weather.surfaces | Mouillé et enneigé | Sous la pluie et la neige, les murs, le sol, les véhicules, les soldats et les armes se mouillent ou blanchissent dehors, puis sèchent à l'abri.
+weather.surfaces=0 | Non
+weather.surfaces=1 | Oui
+weather.drops | Gouttes et flocons | Le nombre de gouttes et de flocons dessinés. Moins nombreux, ils sont plus épais : personne n'y gagne en visibilité.
+weather.drops.unit | %%
 
 video.textures | Textures | Taille des textures en mémoire.
 video.textures=1 | Bas
@@ -328,6 +335,7 @@ menu.original | Menu d'origine
 menu.quit | Quitter le jeu
 menu.resume | Reprendre
 menu.leave | Quitter la partie
+menu.weatherOwn | Selon la partie
 menu.play | Créer une partie
 menu.servers | Multijoueur
 menu.options | Options
@@ -610,6 +618,18 @@ rule.vehicles0 | Tous
 rule.vehicles1 | Sans aviation
 rule.vehicles2 | Sans blindés
 rule.vehicles3 | Infanterie seule
+rule.weather | Météo
+rule.weather0 | Celle de la carte
+rule.weather1 | Changeante
+rule.weather2 | Clair
+rule.weather3 | Nuageux
+rule.weather4 | Couvert
+rule.weather5 | Pluie fine
+rule.weather6 | Pluie
+rule.weather7 | Orage
+rule.weather8 | Neige légère
+rule.weather9 | Neige
+rule.weather10 | Tempête de neige
 rule.downTime | Temps à terre
 rule.startDelay | Attente au départ
 rule.vehicleDelay | Retour des véhicules

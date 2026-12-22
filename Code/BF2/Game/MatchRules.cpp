@@ -1,6 +1,8 @@
 // [CHOSEN, not recovered] docs/match-rules.md
 #include "MatchRules.h"
 
+#include "Weather/Weather.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -32,7 +34,11 @@ const Offer& offer(Rule rule)
         { "vehicles", EveryVehicle, { EveryVehicle, NoAircraft, NoArmour, OnFoot } },
         { "vehicleDelay", 100, { 25, 50, 100, 200, 300 } },
         { "realistic", 0, yes },
-        { "range", 100, { 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 250, 300 } } };
+        { "range", 100, { 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 250, 300 } },
+        // Not the clear one: it is the map's own.
+        { "weather", MapWeather, { MapWeather, ChangingWeather, FirstWeather + weather::Cloudy, FirstWeather + weather::Overcast,
+                                   FirstWeather + weather::LightRain, FirstWeather + weather::Rain, FirstWeather + weather::Storm,
+                                   FirstWeather + weather::LightSnow, FirstWeather + weather::Snow, FirstWeather + weather::Blizzard } } };
     return offers[rule];
 }
 
@@ -144,6 +150,14 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count)
     }
     if (rules[Regen] != NoHealing && rules[RegenSpeed] != 100)
         lines.push_back(line("gameLogic.regenRateMultiplier", rules[RegenSpeed] / 100.0));
+    // What a level's script says of the weather ends with the level by itself: nothing to undo.
+    if (rules[Weather] == ChangingWeather)
+        lines.push_back("openbf2.weather.mode dynamic");
+    else if (rules[Weather] >= FirstWeather)
+    {
+        lines.push_back(std::string("openbf2.weather.kind ") + weather::nameOf(static_cast<weather::Kind>(rules[Weather] - FirstWeather)));
+        lines.push_back("openbf2.weather.mode fixed");
+    }
     return lines;
 }
 

@@ -14,7 +14,7 @@ endfunction()
 include("${BF2_ROOT}/Menu/Modern/ModernMenu.cmake")
 
 add_executable(page_picture page_picture.cpp ../../BF2/RendDX9/SoftBackground.cpp ../../BF2/RendDX9/PageFade.cpp "${BF2_ROOT}/Game/GraphicsSettings.cpp"
-    "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
+    "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
     "${BF2_ROOT}/Menu/Modern/ModernMenuCards.cpp")
 target_compile_features(page_picture PRIVATE cxx_std_14)
 target_compile_definitions(page_picture PRIVATE _ITERATOR_DEBUG_LEVEL=0 _CRT_SECURE_NO_WARNINGS)

@@ -1,6 +1,7 @@
 // The rules a player chose for his own match (Game/MatchRules.h, Menu/Modern/ModernMenuSetup.h).
-// cl /std:c++14 /EHsc match_rules.cpp ..\BF2\Game\MatchRules.cpp && match_rules
+// cl /std:c++14 /EHsc match_rules.cpp ..\BF2\Game\MatchRules.cpp ..\BF2\Game\Weather\Weather.cpp && match_rules
 #include "../BF2/Game/MatchRules.h"
+#include "../BF2/Game/Weather/Weather.h"
 #include "../BF2/Menu/Modern/ModernMenuSetup.h"
 
 #include <algorithm>
@@ -132,6 +133,21 @@ int main()
     Rules farther;
     farther[Range] = 140;
     check(linesOf(farther, true, -1).empty(), "the reach is not a line: a level would have to name each weapon");
+
+    // ---- the weather ----
+    Rules sky;
+    check(!tells(linesOf(sky, false, 0), "weather"), "the map keeps its own");
+    sky[Weather] = ChangingWeather;
+    check(has(linesOf(sky, false, 0), "openbf2.weather.mode dynamic"), "one after the other");
+    for (const int value : offer(Weather).values)
+    {
+        sky[Weather] = value;
+        dice::hfe::weather::Kind kind = dice::hfe::weather::Clear;
+        const std::vector<std::string> said = linesOf(sky, false, 0);
+        check(value < FirstWeather || (said.size() == 2 && said[1] == "openbf2.weather.mode fixed" && said[0].compare(0, 21, "openbf2.weather.kind ") == 0
+                                       && dice::hfe::weather::kindOf(said[0].substr(21), kind) && kind == value - FirstWeather), "one all the time");
+    }
+    check(rulesOf(textOf(farther)).value[Weather] == MapWeather, "a match of before there was a weather");
 
     // ---- what suits a map ----
     Ground ground;

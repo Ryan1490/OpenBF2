@@ -267,7 +267,8 @@ void Rules::row(std::vector<ShownRule>& rows, const std::string& name, const std
     one.name = name;
     one.title = title.empty() ? m_text("rule." + name) : title;
     one.toggle = all.size() == 2 && all[0] == 0 && all[1] == 1;
-    one.choice = name == "level1" || name == "level2" || name == "brain" || name == "regen" || name == "vehicles" || name == "rounds";
+    one.choice = name == "level1" || name == "level2" || name == "brain" || name == "regen" || name == "vehicles" || name == "rounds"
+              || name == "weather";
     one.rail = !one.toggle && !one.choice;
     one.on = one.toggle && *now != 0;
     if (!one.toggle)
@@ -294,7 +295,7 @@ void Rules::show(const MapCard* card, const std::string (&names)[2])
     std::vector<ShownRule> rows;
     if (m_tab == "match")
     {
-        for (const char* one : { "tickets", "minutes", "rounds", "spawnTime", "vehicles" })
+        for (const char* one : { "tickets", "minutes", "rounds", "spawnTime", "vehicles", "weather" })
             row(rows, one);
     }
     else if (m_tab == "bots" && m_setup.bots)

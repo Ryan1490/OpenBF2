@@ -32,6 +32,7 @@ preset.Custom | Custom
 
 group.shadows | SUN SHADOWS
 group.image | IMAGE
+group.weather | WEATHER
 group.original | LEVELS OF THE ORIGINAL GAME
 group.screen | SCREEN
 group.pointer | POINTER OF THE IN-GAME MENUS
@@ -77,6 +78,12 @@ image.textureMips=0 | No
 image.textureMips=1 | Yes
 video.viewDistance | View distance | Share of the distance the map was made for. Lower it last: beyond it nothing can be seen, enemies included.
 video.viewDistance.unit | %%
+
+weather.surfaces | Wet and snowy | In rain and snow walls, the ground, vehicles, soldiers and weapons get wet or white in the open, and dry under a roof.
+weather.surfaces=0 | No
+weather.surfaces=1 | Yes
+weather.drops | Drops and flakes | How many drops and flakes are drawn. Fewer are thicker: nobody sees further for it.
+weather.drops.unit | %%
 
 video.textures | Textures | Size of the textures in memory.
 video.textures=1 | Low
@@ -328,6 +335,7 @@ menu.original | Original menu
 menu.quit | Quit the game
 menu.resume | Resume
 menu.leave | Leave the match
+menu.weatherOwn | As the match has it
 menu.play | Create a match
 menu.servers | Multiplayer
 menu.options | Options
@@ -610,6 +618,18 @@ rule.vehicles0 | All
 rule.vehicles1 | No aircraft
 rule.vehicles2 | No armour
 rule.vehicles3 | Infantry only
+rule.weather | Weather
+rule.weather0 | The map's own
+rule.weather1 | Changing
+rule.weather2 | Clear
+rule.weather3 | Cloudy
+rule.weather4 | Overcast
+rule.weather5 | Light rain
+rule.weather6 | Rain
+rule.weather7 | Storm
+rule.weather8 | Light snow
+rule.weather9 | Snow
+rule.weather10 | Blizzard
 rule.downTime | Time on the ground
 rule.startDelay | Wait at the start
 rule.vehicleDelay | Return of the vehicles

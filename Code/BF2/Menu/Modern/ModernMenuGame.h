@@ -99,6 +99,9 @@ public:
     virtual void leave() = 0;
     virtual void quit() = 0;
     virtual void originalMenu() = 0;
+    // The weather of a match that this player decides about: the name of its text, "" where he does not; and the next one.
+    virtual std::string weather() { return std::string(); }
+    virtual void nextWeather() {}
 
     virtual std::vector<MapChoice> maps() = 0;
     virtual std::shared_ptr<const MapCard> card(const GameSetup& setup) = 0;    // the same one until something of it changes
