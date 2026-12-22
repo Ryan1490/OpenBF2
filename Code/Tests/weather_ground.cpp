@@ -353,6 +353,7 @@ public:
         for (size_t first = 0; first < corners.size() / 9; first += 10000)
             d3d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>((std::min)(static_cast<size_t>(10000), corners.size() / 9 - first)), &corners[9 * first], 12);
         d3d->SetRenderState(D3DRS_ZENABLE, FALSE);
+        d3d->SetRenderState(D3DRS_COLORWRITEENABLE, 0);     // what openbf2_suncaster.fx leaves behind
         d3d->SetDepthStencilSurface(0);
         return true;
     }
@@ -693,6 +694,7 @@ int main(int count, char** words)
             roofs = roofsOf(d3d, boxes, kBoxes, constants);
             for (int k = 0; k < 40; ++k)
                 geom::shelter::advance(mist, scenery, middle, all.roofTop, all.roofScale);
+            d3d->SetRenderState(D3DRS_COLORWRITEENABLE, 15);
             wrong += shelterIsRight(d3d);
             d3d->SetRenderTarget(0, canvas.picture);
         }

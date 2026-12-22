@@ -214,6 +214,7 @@ float4 ShelterPixel(Corner input, uniform bool first) : COLOR0
 		BlendOp = ADD; \
 		SrcBlend = ONE; \
 		DestBlend = ONE; \
+		ColorWriteEnable = 15; \
 		StencilEnable = FALSE; \
 		FogEnable = FALSE; \
 		VertexShader = compile vs_3_0 PartVertex(); \
