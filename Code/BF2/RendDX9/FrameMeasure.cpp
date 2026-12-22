@@ -6,8 +6,10 @@
 
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/Frontier.h"
+#include "../../RendDX9Abi/PluginEntry.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "RendDX9Base.h"
+#include "../IO/Console/Console.h"
 
 #include <chrono>
 #include <climits>
@@ -50,7 +52,7 @@ struct Row
 struct Capture
 {
     int         tick;
-    std::string name;
+    std::string name;                       // of the picture; for a command, the line itself
 };
 
 // One frame's timestamp queries. `filled` fires when the card has finished the filler.
@@ -76,6 +78,7 @@ const DWORD        kIssueBegin         = 2;
 // settings file
 std::string          s_output;
 std::vector<Capture> s_captures;            // in tick order
+std::vector<Capture> s_commands;            // in tick order
 int                  s_presentEvery = 1;
 int                  s_isolateGpu   = 0;
 int                  s_lastTick     = INT_MAX;
@@ -83,7 +86,7 @@ int                  s_lastTick     = INT_MAX;
 std::vector<Row>  s_rows;
 Clock::time_point s_frameStart;
 Clock::time_point s_waitStart;
-std::size_t       s_nextCapture = 0;
+std::size_t       s_nextCapture = 0, s_nextCommand = 0;
 unsigned int      s_otherDraws = 0, s_otherTriangles = 0;   // countDraw, since the renderer started
 unsigned int      s_drawsBefore = 0, s_trianglesBefore = 0;
 
@@ -257,6 +260,12 @@ void readSetting(const std::string& line)
         if (ok)
             s_captures.push_back(capture);
     }
+    else if (key == "command")
+    {
+        ok = static_cast<bool>(values >> capture.tick) && std::getline(values >> std::ws, capture.name);
+        if (ok)
+            s_commands.push_back(capture);
+    }
     else
         ok = false;
     if (!ok)
@@ -336,6 +345,11 @@ void beginFrame()
     s_rows.push_back(row);
     countersNow(s_drawsBefore, s_trianglesBefore);
 
+    for (; s_nextCommand < s_commands.size() && row.tick >= s_commands[s_nextCommand].tick; ++s_nextCommand)
+    {
+        std::string answer;
+        reinterpret_cast<io::Console*>(mainConsole)->executeLine(s_commands[s_nextCommand].name + "\n", answer, false, false, false, false, false);
+    }
     if (s_nextCapture < s_captures.size() && row.tick >= s_captures[s_nextCapture].tick)
         rendererRequestScreenDump(g_rendererBase, s_captures[s_nextCapture++].name);
 
