@@ -40,6 +40,10 @@
 #endif
 #if defined(BF2_ANIM_PROGRAM) && BF2_ANIM_PROGRAM
 #include "LocomotionProgram.h"
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK && defined(BF2_ANIM_WEIGHT) && BF2_ANIM_WEIGHT
+#include "LocomotionWeight.h"
+#define BF2_VISUAL_WEIGHT 1
+#endif
 #endif
 #endif
 #include <chrono>
@@ -48,6 +52,9 @@
 #define BF2_VISUAL_BLEND 1
 #else
 #define BF2_VISUAL_BLEND 0
+#endif
+#ifndef BF2_VISUAL_WEIGHT
+#define BF2_VISUAL_WEIGHT 0
 #endif
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0, shared
 // Host interfaces preserve virtual order. Field and container access selects the host ABI;
@@ -678,6 +685,9 @@ struct VisualPalette
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
     Mat4 grounded[13];
     ground::PlantState plant;
+#if BF2_VISUAL_WEIGHT
+    locomotion::WeightState weight;
+#endif
     float peakError, peakCorrection;
     unsigned heldFrames, swingFrames, contactFrames, samples;
     ground::V lastOffset[2],lastSpeed[2];
@@ -1266,6 +1276,9 @@ void SkinnedMesh::updateBonePalettes()
 #if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_GROUND_IK) && BF2_GROUND_IK
         if (!state.history.ready) {
             state.plant={};
+#if BF2_VISUAL_WEIGHT
+            state.weight={};
+#endif
             state.lastMotion=0;
             state.comparableSpeed=false;
         }
@@ -1486,6 +1499,28 @@ void SkinnedMesh::updateBonePalettes()
                 }
             }
             if (adjusted) lower = state.grounded;
+#if BF2_VISUAL_WEIGHT
+            // [CHOSEN, not recovered] #11 and #12. This layer consumes
+            // the solved ankles. It never feeds the next graph evaluation.
+            if (upright && (unsigned(snapshot)&locomotion::local) &&
+                !supports[0].id && !supports[1].id) {
+                const bool contact=current && (ground::usable(feet[0]) || ground::usable(feet[1]));
+                const auto load=state.weight.advance(state.graph,unsigned(snapshot),*root,frame,seconds,contact);
+                const float originalY=state.grounded[0].m[13];
+                const bool applied=locomotion::applyWeight(state.grounded,load);
+                if (applied) lower=state.grounded;
+                // [TEMP] Bounded local evidence for the opt-in preview.
+                static thread_local unsigned reports=0;
+                if (reports<80 && (load.drop>.002f || ground::dot(load.shift,load.shift)>.000025f)) {
+                    if ((frame%12)==0 || (!applied && reports<4)) {
+                        ++reports;
+                        std::fprintf(stderr,"BF2_ANIM_WEIGHT frame=%u gait=%u pose=%u speed=%u x=%.4f z=%.4f drop=%.4f applied=%d\n",
+                            frame,unsigned(state.graph.gait),state.graph.pose,(unsigned(snapshot)>>5)&16383u,
+                            load.shift.x,load.shift.z,originalY-state.grounded[0].m[13],int(applied));
+                    }
+                }
+            } else state.weight={};
+#endif
             static thread_local unsigned seenGround = 0;
             const unsigned bit = 1u << (adjusted+4*unsigned(moving)+8*unsigned(drop>0));
             if (!(seenGround & bit)) {
@@ -1496,6 +1531,9 @@ void SkinnedMesh::updateBonePalettes()
             }
         } else {
             state.plant={};
+#if BF2_VISUAL_WEIGHT
+            state.weight={};
+#endif
             state.lastMotion=0;
             state.comparableSpeed=false;
         }

@@ -58,3 +58,21 @@ assertions enabled. To compare against the pre-compiler implementation,
 export `git show 6bc394e87:Code/BF2/Geom/LocomotionGraph.h` as
 `original11.h` in a temporary include directory and define
 `BF2_ORIGINAL_GRAPH_TEST=1` for that test only.
+
+## Optional load transfer (#11 and #12)
+
+[CHOSEN, not recovered] Define `BF2_ANIM_WEIGHT=1` in the renderer with
+`BF2_ANIM_TRANSITIONS`, `BF2_ANIM_GRAPH`, `BF2_ANIM_PROGRAM` and
+`BF2_GROUND_IK` enabled. The native pose and event clock remain the single
+source. After planting the feet, the local third-person display layer
+interpolates a speed profile and filters horizontal velocity in world
+axes. Acceleration, reversals and braking offset the hips and lower spine.
+Both legs must reach the previous ankles before the trial is published.
+No boot, upper spine, head or weapon matrix is replaced by this layer.
+The offset stays outside transition history. Unsupported rigs, prone and
+mobile supports bypass it. Lost contacts decay during plant release.
+No simulation state is written. This is a procedural preview of the
+pace and direction response, not a multi-clip blend space.
+
+Run `Code/Tests/animation_weight.cpp` with C++14 assertions enabled for
+four display rates, large coordinates, discontinuities and matrix checks.
