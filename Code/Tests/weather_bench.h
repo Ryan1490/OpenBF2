@@ -109,7 +109,9 @@ public:
     IDirect3DDevice9*  d3d;
     ID3DXEffect*       clouds;
     IDirect3DSurface9* picture;
+    bool               marked;          // the depth buffer has the mark of a sky in it
 
+    Plain() : d3d(0), clouds(0), picture(0), marked(false) {}
     IDirect3DDevice9* device() { return d3d; }
     ID3DXEffect* effect() { return clouds; }
     void begin() { d3d->SetDepthStencilSurface(0); }
@@ -129,7 +131,8 @@ public:
         UINT passes = 0;
         effect->Begin(&passes, 0);
         effect->BeginPass(0);
-        d3d->SetRenderState(D3DRS_STENCILENABLE, FALSE);        // no sky of a map has been marked here
+        if (!marked)
+            d3d->SetRenderState(D3DRS_STENCILENABLE, FALSE);
         d3d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, kCorners, sizeof(kCorners[0]));
         effect->EndPass();
         effect->End();

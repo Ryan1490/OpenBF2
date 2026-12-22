@@ -242,7 +242,7 @@ SkyVertex SkyCorner(float3 corner : POSITION)
 {
 	SkyVertex output;
 	corner.xy *= 1.02;                          // the outermost pixels too, which lie half outside
-	output.clip = float4(corner.xy, 0.0, 1.0);
+	output.clip = float4(corner.xy, 1.0, 1.0);
 	output.way = WeatherRays[0].xyz * corner.x + WeatherRays[1].xyz * corner.y + WeatherRays[2].xyz;
 	output.pixel = corner.xy * 0.5 / CloudTexel.xy;
 	return output;
@@ -467,13 +467,15 @@ technique CloudFewBelow { PLAIN_PASS(PartVertex(), CloudsFew(-1.0)) }
 technique CloudManyBelow { PLAIN_PASS(PartVertex(), CloudsMany(-1.0)) }
 technique CloudShade { PLAIN_PASS(PieceVertex(), ShadePixel()) }
 
-// Only where the sky was drawn: the engine marks it.
+// Only where the sky was drawn: the engine marks it. The dome of a map leaves a depth there that is closer than many of the clouds below
+// who flies: it is put as far away as there is.
 #define SKY_PASS(VOLUME) \
 	pass P0 \
 	{ \
 		CullMode = NONE; \
-		ZEnable = FALSE; \
-		ZWriteEnable = FALSE; \
+		ZEnable = TRUE; \
+		ZWriteEnable = TRUE; \
+		ZFunc = ALWAYS; \
 		AlphaTestEnable = FALSE; \
 		AlphaBlendEnable = TRUE; \
 		SrcBlend = ONE; \

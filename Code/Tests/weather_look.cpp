@@ -95,8 +95,9 @@ const View kViews[] = {
     { "haut", "clear", "rain", 100, 270, -8, 0, 250 },        { "tres_haut", "clear", "storm", 100, 60, -8, 0, 700 },
 };
 
-// The horizon of who flies, in the row `horizon`: what lies on either side of it, against `ends`, or the one side against the other. In
-// sixteenths of the picture, the worst of them or the middle one: some of a view over the clouds may lie behind one that is close.
+// The horizon of who flies, in the row `horizon`: what lies on either side of it, against `ends`, or the one side against the other, and the
+// two rows between them. In sixteenths of the picture, the worst of them or the middle one: some of a view over the clouds may lie behind
+// one that is close.
 double lineAt(IDirect3DDevice9* d3d, IDirect3DSurface9* picture, IDirect3DSurface9* read, int width, int horizon, const float* ends)
 {
     D3DLOCKED_RECT locked;
@@ -109,19 +110,38 @@ double lineAt(IDirect3DDevice9* d3d, IDirect3DSurface9* picture, IDirect3DSurfac
         double most = 0.0;
         for (int k = 0; k < 3; ++k)
         {
-            double step = 0.0;
+            double step = 0.0, rows[2] = { 0.0, 0.0 };
             for (int x = i * piece; x < (i + 1) * piece; ++x)
             {
                 const unsigned char* const texel = static_cast<const unsigned char*>(locked.pBits) + horizon * locked.Pitch + 4 * x + k;
                 step += (static_cast<double>(texel[locked.Pitch]) - (ends ? 255.0 * ends[2 - k] : texel[-2 * locked.Pitch])) / piece;
+                for (int row = 0; row < 2; ++row)
+                    rows[row] += (texel[(row - 1) * locked.Pitch] - 0.5 * (texel[locked.Pitch] + texel[-2 * locked.Pitch])) / piece;
             }
-            most = (std::max)(most, std::fabs(step));
+            most = (std::max)((std::max)(most, std::fabs(step)), (std::max)(std::fabs(rows[0]), std::fabs(rows[1])));
         }
         pieces.push_back(most);
     }
     read->UnlockRect();
     std::sort(pieces.begin(), pieces.end());
     return ends ? pieces[8] : pieces.back();
+}
+
+// The pixels that are another colour than they were in `before`, which has this picture then.
+int apartFrom(std::vector<unsigned char>& before, IDirect3DDevice9* d3d, IDirect3DSurface9* picture, IDirect3DSurface9* read, int width, int height)
+{
+    std::vector<unsigned char> now(4 * width * height);
+    D3DLOCKED_RECT locked;
+    if (FAILED(d3d->GetRenderTargetData(picture, read)) || FAILED(read->LockRect(&locked, 0, D3DLOCK_READONLY)))
+        return width * height;
+    for (int y = 0; y < height; ++y)
+        std::memcpy(&now[4 * width * y], static_cast<const char*>(locked.pBits) + y * locked.Pitch, 4 * width);
+    read->UnlockRect();
+    int apart = 0;
+    for (size_t i = 0; i < before.size(); i += 4)
+        apart += std::abs(now[i] - before[i]) > 1 || std::abs(now[i + 1] - before[i + 1]) > 1 || std::abs(now[i + 2] - before[i + 2]) > 1;
+    before.swap(now);
+    return apart;
 }
 
 // Each of the pictures is made over many frames: it must not be one of the two that are shown.
@@ -154,6 +174,8 @@ int main(int count, char** words)
     canvas.d3d->CreateTexture(width, height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &target, 0);
     target->GetSurfaceLevel(0, &canvas.picture);
     canvas.d3d->CreateOffscreenPlainSurface(width, height, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &read, 0);
+    IDirect3DSurface9* dome = 0;
+    canvas.d3d->CreateDepthStencilSurface(width, height, D3DFMT_D24S8, D3DMULTISAMPLE_NONE, 0, FALSE, &dome, 0);
 
     const auto begun = std::chrono::steady_clock::now();
     geom::clouds::shapes();
@@ -262,15 +284,16 @@ int main(int count, char** words)
         scene->SetVector("Haze", &haze);
         scene->SetVector("ShadePlace", &shadePlace);
         scene->SetTexture("Shade", shade);
-        canvas.draw(scene, "Sky");
         const geom::clouds::Flash flash = { 1500.0f * std::sin(turn + 0.25f), 1500.0f * std::cos(turn + 0.25f), view.flash };
-        geom::clouds::drawSky(canvas, field, eye, sun, right, up, forward, colours, &flash, view.flash > 0.0f ? 1 : 0, width, height);
-        canvas.draw(scene, "Ground");
-        if (flies)
-        {
+        const auto paint = [&] {
+            canvas.draw(scene, "Sky");
+            geom::clouds::drawSky(canvas, field, eye, sun, right, up, forward, colours, &flash, view.flash > 0.0f ? 1 : 0, width, height);
+            canvas.draw(scene, "Ground");
             const float depths[2] = { 1.0f, -0.1f };
-            geom::clouds::drawBelow(canvas, field, eye, sun, right, up, forward, colours, 0, 0, width, height, depths);
-        }
+            if (flies)
+                geom::clouds::drawBelow(canvas, field, eye, sun, right, up, forward, colours, 0, 0, width, height, depths);
+        };
+        paint();
         canvas.d3d->EndScene();
 
         if (!keep(canvas.d3d, canvas.picture, read, width, height, std::string(words[2]) + "/" + view.name + ".bmp"))
@@ -282,6 +305,23 @@ int main(int count, char** words)
             const double line = lineAt(canvas.d3d, canvas.picture, read, width, height / 2 + static_cast<int>(std::tan(tilt) / half * 0.5f * height), among ? 0 : fog);
             std::printf("%-15s a line of %.1f %s\n", view.name, line, among ? "where the halves meet" : "at the end of the clouds");
             wrong += line > 6.0;
+            // Over the dome of a map as well, which leaves its depth behind: that of SkyDome.fx, when it has no clouds, is closer than those that
+            // are a hundred metres away.
+            std::vector<unsigned char> open;
+            apartFrom(open, canvas.d3d, canvas.picture, read, width, height);
+            canvas.d3d->SetDepthStencilSurface(dome);
+            canvas.d3d->Clear(0, 0, D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0, 0.999f, 128);
+            canvas.marked = true;
+            canvas.d3d->BeginScene();
+            paint();
+            canvas.d3d->EndScene();
+            canvas.marked = false;
+            canvas.d3d->SetDepthStencilSurface(0);
+            if (const int apart = apartFrom(open, canvas.d3d, canvas.picture, read, width, height))
+            {
+                std::printf("%-15s the dome of the sky hides %d pixels of them\n", view.name, apart);
+                ++wrong;
+            }
             continue;
         }
 
