@@ -394,6 +394,28 @@ group.feet | ON FOOT
 group.play | PLAYING
 group.sight | CROSSHAIR
 group.map | MAP AND HUD
+group.bots | NAVIGATION MESH OF THE BOTS
+bots.makeNavmesh | Make it while loading | A map without a mesh of its own gets one the first time it is loaded (10 to 20 s more), kept for the next times. Off: bots use the old one there. For mods that use the new navigation mesh.
+navmesh.all | All maps of the mod | Makes the mesh of every map that has none beforehand and puts it with the map. The game can be used meanwhile; another click stops it, and the maps that are done keep theirs.
+navmesh.all=make | Generate
+navmesh.all=stop | Stop
+navmesh.all=wait | Stopping…
+navmesh.level | One map alone | The map the button below is for.
+navmesh.one | This map only | Makes the mesh of this map, even if it has one: the old one is kept beside it.
+navmesh.one=make | Generate
+navmesh.one=again | Generate again
+navmesh.one=stop | Stop
+navmesh.one=wait | Stopping…
+navmesh.starting | Navigation mesh: looking at the maps…
+navmesh.going | Navigation mesh being made: #
+navmesh.stopping | Navigation mesh: stopping…
+navmesh.stopped | Navigation mesh stopped. Maps done: #.
+navmesh.done | Navigation mesh finished. Maps done: #. Details in NavmeshPreparation.log.
+navmesh.none | Nothing to do: every map bots can play on has its mesh already.
+navmesh.unfit | Bots can play on none of these maps: no mesh was made.
+navmesh.failed | No navigation mesh for: #. The reason is in NavmeshPreparation.log.
+navmesh.nothing | The dedicated server could not start: no mesh was made.
+navmesh.noServer | The dedicated server of this version (bf2_w64ded.exe) is missing beside the game: it is what makes them.
 group.style | LOOK OF THE PAGES
 ui.exchange | Exchange the two keys
 mouse.raw | Raw mouse | Reads the mouse directly: no acceleration by Windows, nothing lost with a fast mouse.

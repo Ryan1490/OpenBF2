@@ -10,6 +10,7 @@ recovered]` Client only; the page needs Windows. The original options page and `
 | Reads and writes the values, follows the profile and the levels | `Game/GraphicsSettingsEngine.*` |
 | The page: RmlUi's side, and the engine's side with the keyboard and the mouse | `Menu/Modern/ModernMenuUi.*`, `ModernMenuBridge.*` |
 | The sound and the controls of the profile, the capture of a key | `Menu/Modern/ModernMenuPlayer.*` |
+| The navigation meshes of the bots, on the page "Game" ([navmesh.md](navmesh.md)) | `Menu/Modern/ModernMenuBots.*` |
 | Its look and its texts, copied to `ModernMenu` beside `BF2.exe` | `Menu/Modern/pages` |
 | The moment of a frame when it is drawn, and the picture behind it | `RendMisc/OverlayFrame.h`, `RendDX9/SoftBackground.*` |
 

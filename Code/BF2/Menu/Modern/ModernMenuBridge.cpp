@@ -4,6 +4,7 @@
 #if !DEDICATED && defined(_WIN32)
 
 #include "ModernMenuBridge.h"
+#include "ModernMenuBots.h"
 #include "ModernMenuGame.h"
 #include "ModernMenuGameEngine.h"
 #include "ModernMenuPlayer.h"
@@ -360,14 +361,14 @@ public:
         if (tab == "sound")
             return player::sound();
         if (tab == "game")
-            return player::play();
+            rows = player::play();
         if (tab == "controls")
             rows = player::controls();
         for (int i = 0; i < graphics::settingCount(); ++i)
         {
             const graphics::Setting& one = graphics::setting(i);
             const std::string group = one.group;
-            if (tabOf(one) != tab || !graphics::available(i))
+            if (tabOf(one) != tab || !graphics::available(i) || (group == "bots" && !bots::isShown()))
                 continue;
             modernmenu::SettingRow row;
             row.name = one.name;
@@ -389,6 +390,8 @@ public:
             row.lightened = graphics::lightenedNow(i);
             rows.push_back(row);
         }
+        if (tab == "game")
+            bots::add(rows);
         return rows;
     }
 
@@ -400,6 +403,8 @@ public:
             return "graphics";
         if (group == "mouse" || (group == "feet" && player::map() == "InfantryPlayerInputControlMap"))
             return "controls";
+        if (group == "bots")
+            return "game";
         return group == "style" || group == "page" || group == "pointer" ? "menu" : "";
     }
 
@@ -440,7 +445,11 @@ public:
     std::vector<modernmenu::BindingRow> bindings() override { return player::bindings(); }
     void bind(const std::string& name, bool second) override { player::bind(name, second); }
     void clear(const std::string& name, bool second) override { player::clear(name, second); }
-    std::string notice(std::string& about) override { return player::notice(about); }
+    std::string notice(std::string& about) override
+    {
+        const std::string keys = player::notice(about);
+        return keys.empty() ? bots::notice(about) : keys;
+    }
     bool canExchange() override { return player::canExchange(); }
     void exchange() override { player::exchange(); }
 
@@ -466,7 +475,7 @@ public:
     {
         const int index = graphics::settingNamed(name);
         if (index < 0)
-            return player::step(name, direction);
+            return bots::step(name, direction) ? void() : player::step(name, direction);
         showGame(index);
         const std::vector<std::string> places = graphics::offered(index);
         if (places.empty())

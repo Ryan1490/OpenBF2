@@ -15,7 +15,7 @@ namespace modernmenu {
 
 class Game;                                 // ModernMenuGame.h
 
-enum When { AtOnce, NextLevel, AtMenu, NextStart };
+enum When { AtOnce, NextLevel, AtMenu, NextStart, Unsaid };        // Unsaid: a button, which says it itself
 
 enum class Kind { Choice, Switch, Slider, Button };     // a Switch has the values 0 and 1
 

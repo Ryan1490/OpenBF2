@@ -720,7 +720,8 @@ private:
             row.label = text(setting.name);
             row.help = text(setting.name + ".help");
             row.value = shownValue(setting);
-            row.when = text(setting.when == NextLevel ? "ui.nextLevel" : setting.when == AtMenu ? "ui.atMenu"
+            row.when = setting.when == Unsaid ? Rml::String()
+                     : text(setting.when == NextLevel ? "ui.nextLevel" : setting.when == AtMenu ? "ui.atMenu"
                             : setting.when == NextStart ? "ui.nextStart" : "ui.atOnce");
             row.kind = setting.kind == Kind::Switch ? "switch" : setting.kind == Kind::Slider ? "slider"
                      : setting.kind == Kind::Button ? "button" : "choice";

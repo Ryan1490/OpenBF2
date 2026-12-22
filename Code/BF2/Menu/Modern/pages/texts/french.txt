@@ -394,6 +394,28 @@ group.feet | À PIED
 group.play | PARTIE
 group.sight | RÉTICULE
 group.map | CARTE ET AFFICHAGE
+group.bots | NAVMESH DES BOTS
+bots.makeNavmesh | Le fabriquer au chargement | Une carte sans navmesh à elle s'en fait un au premier chargement (10 à 20 s de plus), gardé pour les fois suivantes. Coupé : les bots y prennent l'ancien. Vaut pour les mods qui utilisent le nouveau navmesh.
+navmesh.all | Toutes les cartes du mod | Fabrique d'avance le navmesh de chaque carte qui n'en a pas et le range avec la carte. Le jeu reste utilisable ; un nouveau clic arrête, et les cartes déjà faites gardent le leur.
+navmesh.all=make | Générer
+navmesh.all=stop | Arrêter
+navmesh.all=wait | Arrêt…
+navmesh.level | Carte à faire seule | La carte que vise le bouton du dessous.
+navmesh.one | Cette carte seulement | Fabrique le navmesh de cette carte, même si elle en a un : l'ancien est gardé à côté.
+navmesh.one=make | Générer
+navmesh.one=again | Générer de nouveau
+navmesh.one=stop | Arrêter
+navmesh.one=wait | Arrêt…
+navmesh.starting | Navmesh : préparation des cartes…
+navmesh.going | Navmesh en cours : #
+navmesh.stopping | Navmesh : arrêt en cours…
+navmesh.stopped | Navmesh arrêté. Cartes faites : #.
+navmesh.done | Navmesh terminé. Cartes faites : #. Détails dans NavmeshPreparation.log.
+navmesh.none | Rien à faire : chaque carte où des bots peuvent jouer a déjà son navmesh.
+navmesh.unfit | Aucune de ces cartes ne peut accueillir de bots : aucun navmesh fabriqué.
+navmesh.failed | Navmesh impossible pour : #. Raison dans NavmeshPreparation.log.
+navmesh.nothing | Le serveur dédié n'a pas pu démarrer : aucun navmesh fabriqué.
+navmesh.noServer | Il manque à côté du jeu le serveur dédié de cette version (bf2_w64ded.exe) : c'est lui qui les fabrique.
 group.style | STYLE DES PAGES
 ui.exchange | Échanger les deux touches
 mouse.raw | Souris brute | Lit la souris directement, sans l'accélération de Windows ni perte avec une souris rapide.
