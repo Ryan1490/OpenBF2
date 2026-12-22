@@ -501,6 +501,10 @@ EditorNavmesh.check   (flags and spawn points that are not joined to the rest, f
 EditorNavmesh.try <x/y/z> <x/y/z> [<body>]   (the way a bot would take, off the edge of a roof too, drawn in the view, or why there
               is none)
 EditorNavmesh.save   (AI/Navmesh.ai and AI/Navmesh.bin alone; EditorLevel.save writes them when they changed)
+
+EditorNavmesh.prepare [all | <level>[,<level>...] | stop]   (for the other levels of the mod. Has the dedicated server, bf2_w64ded.exe beside
+              the editor, give a mesh to every level of the mod that has none, or to those named whatever they have
+              (docs/navmesh.md, "Levels with a mesh of their own"); alone it tells how far that is, and what came of each level)
 ```
 
 Every change is undoable, and only the squares it touches are made again, in a few hundredths of a second. A save first reads both
@@ -508,11 +512,11 @@ files back with the code the game loads them with, square by square, and refuses
 square is missing that there was no memory for. Lines of `AI/Navmesh.ai` that are not changes by hand - remarks, settings - stay as
 they are; a change by hand somebody has mistyped stays as a remark.
 
-A level whose objects are packed in archives opens as well. Its mesh alone can be saved, as two loose files beside the archives -
-not when one of those holds an `AI/Navmesh.ai` or an `AI/Navmesh.bin` already, since the game looks there first.
+A mesh is made with the settings of the level's own `AI/AI.ai` (`aiSettings.setNavmesh`), as the game would make it.
 
 A level whose files are packed cannot have its objects saved; its mesh can: both files go beside its archives, where the game finds
-them. One that has them inside its archive is refused: the game would go on reading those.
+them. The game takes an `AI/Navmesh.bin` there before one in an archive, but an `AI/Navmesh.ai` in the archive before one beside it: a
+level that has the latter in its archive is refused.
 
 ### Play testing
 

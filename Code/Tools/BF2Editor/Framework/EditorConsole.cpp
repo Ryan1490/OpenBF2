@@ -2064,6 +2064,7 @@ std::string editorNavmeshTry(const std::string& from, const std::string& to, con
     return navmeshAction("try", from, to, body);
 }
 std::string editorNavmeshSave() { return navmeshAction("save"); }
+std::string editorNavmeshPrepare(const std::string& levels = std::string()) { return navmeshAction("prepare", levels); }
 
 // EditorRoad.*
 std::string editorRoadInfo() { return roadAction("EditorRoad", "info"); }
@@ -2627,6 +2628,7 @@ EDITOR_CONSOLE_METHOD_0_1_RET_ACTIVE(cleanFolder, editorRoadCleanFolder, std::st
 BF2_CONSOLE_OBJECT("EditorNavmesh", 2, 0)
 EDITOR_CONSOLE_METHOD_0_1_RET_ACTIVE(make, editorNavmeshMake, std::string, g_commands != 0, std::string, kEditorConsoleTag)
 BF2_CONSOLE_METHOD_0_RET_ACTIVE(cancel, editorNavmeshCancel, std::string, g_commands != 0, kEditorConsoleTag)
+EDITOR_CONSOLE_METHOD_0_1_RET_ACTIVE(prepare, editorNavmeshPrepare, std::string, g_commands != 0, std::string, kEditorConsoleTag)
 BF2_CONSOLE_METHOD_0_RET_ACTIVE(update, editorNavmeshUpdate, std::string, g_commands != 0, kEditorConsoleTag)
 BF2_CONSOLE_METHOD_0_RET_ACTIVE(finish, editorNavmeshFinish, std::string, g_commands != 0, kEditorConsoleTag)
 BF2_CONSOLE_METHOD_0_RET_ACTIVE(info, editorNavmeshInfo, std::string, g_commands != 0, kEditorConsoleTag)
