@@ -12,6 +12,7 @@ namespace minimap {
 namespace {
 
 const int kHeader = 128;
+const int kRim = 2;             // points at the edge of the level that were seen half beside it
 
 void number(std::vector<unsigned char>& bytes, std::size_t at, unsigned value)
 {
@@ -306,6 +307,24 @@ void File::put(int number, const std::vector<unsigned>& points)
     m_seen += points.size();
     std::vector<unsigned> now = points;
     int side = m_plan.tile;
+    // There is nothing beside the level, in whatever colour: its outermost points take the one of the ground next to them.
+    const int last = side - 1, end = m_plan.across() - 1;
+    for (int k = 0; side > 2 * kRim && k < kRim; ++k)
+        for (int i = 0; i < side; ++i)
+        {
+            if (square.row == 0)
+                now[k * side + i] = now[kRim * side + i];
+            if (square.row == end)
+                now[(last - k) * side + i] = now[(last - kRim) * side + i];
+        }
+    for (int k = 0; side > 2 * kRim && k < kRim; ++k)
+        for (int i = 0; i < side; ++i)
+        {
+            if (square.column == 0)
+                now[i * side + k] = now[i * side + kRim];
+            if (square.column == end)
+                now[i * side + last - k] = now[i * side + last - kRim];
+        }
     for (int level = 0; side >= 4; ++level, side /= 2)
     {
         store(level, square.column * side, square.row * side, side, now);

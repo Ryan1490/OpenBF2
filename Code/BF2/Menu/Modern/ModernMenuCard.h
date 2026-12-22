@@ -55,6 +55,7 @@ public:
 
 private:
     void fill(const MapCard& card);
+    std::string nameOf(const CardVehicle& vehicle);         // its own, or that of its kind
     void place();
     static void within(double zoom, double& x, double& y);
     void openList(bool open);
@@ -83,7 +84,7 @@ private:
     double                         m_toZoom = 1.0, m_toX = 0.0, m_toY = 0.0;       // where it is on the way to
     double                         m_fromX = 0.0, m_fromY = 0.0;
 
-    bool        m_on = false, m_open = false, m_hatched = false, m_gridded = false, m_named = false, m_inset = false, m_zoomed = false, m_poled = false, m_choosing = false;
+    bool        m_on = false, m_open = false, m_hatched = false, m_gridded = false, m_named = false, m_inset = false, m_insetLeft = false, m_toldRight = false, m_toldHigh = false, m_zoomed = false, m_poled = false, m_choosing = false;
     Rml::String m_title, m_kind, m_versus, m_ground = "none", m_hatching = "none", m_origin;
     Rml::String m_groundSize = "100%", m_groundLeft = "0%", m_groundTop = "0%", m_sheetSize = "100%", m_sheetLeft = "0%", m_sheetTop = "0%";
     Rml::String m_seenSize = "0%", m_seenLeft = "0%", m_seenTop = "0%";  // on the small map of the whole level

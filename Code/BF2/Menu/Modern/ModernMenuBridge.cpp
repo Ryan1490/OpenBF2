@@ -283,7 +283,7 @@ public:
             keep(frame, kTurnSeconds);
         if (loading && m_fade <= 0.0f)
             modern::beginNow();                     // the match that waits for this page to be there
-        if (page == static_cast<int>(modernmenu::Page::Sheet))
+        if (page == static_cast<int>(modernmenu::Page::Sheet) && m_fade <= 0.0f)      // or the page before is still in the picture
             modern::sheetDrawn(frame.save, frame.width);
         m_page = page;
         m_cornerShown = page == static_cast<int>(modernmenu::Page::Corner);

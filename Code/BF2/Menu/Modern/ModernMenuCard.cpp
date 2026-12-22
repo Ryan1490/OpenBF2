@@ -23,20 +23,16 @@ Rml::String image(const std::string& file, const char* fit)
     return file.empty() ? Rml::String("none") : "image( \"" + file + "\" " + fit + " center center )";
 }
 
-// "50 s", "6 min", "50 to 70 s"
+// "50 s", "6 min", "50 to 70 s", "120 to 260 s", "2 to 5 min"
 std::string delayOf(double soonest, double latest, const std::string& to)
 {
     if (soonest < 0.0 && latest < 0.0)
         return std::string();
     const int from = static_cast<int>(std::max(0.0, soonest) + 0.5), until = static_cast<int>(std::max(soonest, latest) + 0.5);
-    const auto told = [](int seconds, bool unit) {
-        const bool minutes = seconds >= 120 && seconds % 60 == 0;
-        return std::to_string(minutes ? seconds / 60 : seconds) + (unit ? minutes ? " min" : " s" : "");
-    };
-    if (from == until)
-        return told(from, true);
-    const bool alike = (from >= 120 && from % 60 == 0) == (until >= 120 && until % 60 == 0);
-    return told(from, !alike) + " " + to + " " + told(until, true);
+    const bool minutes = until >= 120 && from % 60 == 0 && until % 60 == 0;
+    const int each = minutes ? 60 : 1;
+    const std::string last = std::to_string(until / each) + (minutes ? " min" : " s");
+    return from == until ? last : std::to_string(from / each) + " " + to + " " + last;
 }
 
 // Where the pointer is on the element that listens, 0 to 1.
@@ -108,6 +104,9 @@ void Card::bind(Rml::DataModelConstructor& model)
     model.Bind("cardGridded", &m_gridded);
     model.Bind("cardNamed", &m_named);
     model.Bind("cardInset", &m_inset);
+    model.Bind("cardInsetLeft", &m_insetLeft);
+    model.Bind("cardToldRight", &m_toldRight);
+    model.Bind("cardToldHigh", &m_toldHigh);
     model.Bind("cardZoomed", &m_zoomed);
     model.Bind("cardTitle", &m_title);
     model.Bind("cardKind", &m_kind);
@@ -279,6 +278,11 @@ void Card::fill(const MapCard& card)
         ++held[flag.team];
     }
     m_model.DirtyVariable("cardFlags");
+    int below[2] = { 0, 0 };                    // flags in the lower corners: the small map goes where there are fewer
+    for (const CardFlag& flag : card.flags)
+        if (flag.y > 0.7 && (flag.x < 0.3 || flag.x > 0.7))
+            ++below[flag.x > 0.7];
+    put(m_insetLeft, below[0] < below[1], "cardInsetLeft");
     m_spots.clear();
     for (const CardSpot& spot : card.spots)
     {
@@ -342,10 +346,7 @@ void Card::fill(const MapCard& card)
     {
         ShownVehicle shown;
         shown.line = line++;
-        std::string name = vehicle.name.empty() ? m_text("kind." + vehicle.kind) : vehicle.name;
-        if (!name.empty() && name[0] >= 'a' && name[0] <= 'z')
-            name[0] = static_cast<char>(name[0] - 'a' + 'A');
-        shown.name = name;
+        shown.name = nameOf(vehicle);
         shown.icon = image(vehicle.icon, "contain");
         shown.count = std::to_string(vehicle.count);
         shown.delay = delays ? delayOf(vehicle.soonest, vehicle.latest, m_text("card.to")) : std::string();
@@ -389,6 +390,14 @@ void Card::openList(bool open)
         closer(0.5, 0.5, 1.0 / m_toZoom);
 }
 
+std::string Card::nameOf(const CardVehicle& vehicle)
+{
+    std::string name = vehicle.name.empty() ? m_text("kind." + vehicle.kind) : vehicle.name;
+    if (!name.empty() && name[0] >= 'a' && name[0] <= 'z')
+        name[0] = static_cast<char>(name[0] - 'a' + 'A');
+    return name;
+}
+
 void Card::point(int line, bool alike)
 {
     if (!m_card || line >= static_cast<int>(m_card->vehicles.size()) || (line == m_line && line < 0))
@@ -415,8 +424,24 @@ void Card::point(int line, bool alike)
     m_model.DirtyVariable("cardSpots");
     if (line >= 0)                              // the words stay while they fade
     {
+        // In the corner where they hide none of these vehicles. The buttons and the small map have one each.
+        int hidden[3] = { 0, 0, 0 };            // low on the left, low on the right, high on the left
+        for (const CardSpot& spot : m_card->spots)
+        {
+            if (spot.vehicle < 0 || spot.vehicle >= static_cast<int>(lit.size()) || !lit[spot.vehicle])
+                continue;
+            const double x = (spot.x - m_x) * m_zoom, y = (spot.y - m_y) * m_zoom;
+            hidden[0] += x < 0.5 && y > 0.85;
+            hidden[1] += x > 0.5 && y > 0.85;
+            hidden[2] += x < 0.5 && y < 0.15;
+        }
+        if (m_inset || m_zoomed)
+            hidden[m_insetLeft ? 0 : 1] += 1000;
+        const int corner = static_cast<int>(std::min_element(hidden, hidden + 3) - hidden);
+        put(m_toldRight, corner == 1, "cardToldRight");
+        put(m_toldHigh, corner == 2, "cardToldHigh");
         const CardVehicle& one = m_card->vehicles[line];
-        put(m_told, Rml::String((one.name.empty() ? m_text("kind." + one.kind) : one.name) + "  \xC3\x97 " + std::to_string(count)), "cardTold");
+        put(m_told, Rml::String(nameOf(one) + "  \xC3\x97 " + std::to_string(count)), "cardTold");
         put(m_toldMore, Rml::String(delays.empty() ? std::string() : m_text("card.back") + " " + delays), "cardToldMore");
     }
     put(m_line, line, "cardLine");
