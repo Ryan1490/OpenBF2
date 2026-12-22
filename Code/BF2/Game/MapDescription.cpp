@@ -241,33 +241,32 @@ std::string missingTexts(const std::string& level, const Description& map, const
 
 std::vector<Layout> layoutsOf(const std::vector<std::string>& names)
 {
-    std::set<std::pair<std::string, int> > seen;
-    std::vector<Layout> layouts;
+    std::set<std::string> all;
     for (std::size_t i = 0; i < names.size(); ++i)
     {
         std::string name = lower(names[i]);
         std::replace(name.begin(), name.end(), '\\', '/');
+        all.insert(name);
+    }
+    std::set<std::pair<std::string, int> > seen;
+    std::vector<Layout> layouts;
+    for (std::set<std::string>::const_iterator i = all.begin(); i != all.end(); ++i)
+    {
+        const std::string& name = *i;
         const std::string start = "gamemodes/", end = "/gameplayobjects.con";
         if (name.compare(0, start.size(), start) != 0 || name.size() <= start.size() + end.size()
             || name.compare(name.size() - end.size(), end.size(), end) != 0)
             continue;
         const std::string middle = name.substr(start.size(), name.size() - start.size() - end.size());      // "gpm_cq/64"
         const std::size_t slash = middle.find('/');
-        Layout layout = { slash == std::string::npos ? std::string() : middle.substr(0, slash), 0 };
+        Layout layout = { slash == std::string::npos ? std::string() : middle.substr(0, slash), 0,
+                          all.count("ai/ai.ai") != 0 && all.count(start + middle + "/ai/strategicareas.ai") != 0 };
         if (!layout.mode.empty() && numberOf(middle.substr(slash + 1), layout.size) && layout.size > 0
             && seen.insert(std::make_pair(layout.mode, layout.size)).second)
             layouts.push_back(layout);
     }
     std::sort(layouts.begin(), layouts.end(), earlier);
     return layouts;
-}
-
-bool knowsBots(const std::vector<std::string>& names)
-{
-    for (std::size_t i = 0; i < names.size(); ++i)
-        if (lower(names[i]) == "ai/ai.ai")
-            return true;
-    return false;
 }
 
 std::string descFileOf(const Desc& desc)

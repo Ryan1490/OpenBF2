@@ -82,7 +82,10 @@ int main()
     check(layouts.size() == 4, "four layouts");
     check(layouts.size() == 4 && layouts[0].mode == "gpm_coop" && layouts[0].size == 16 && layouts[1].mode == "gpm_cq" && layouts[1].size == 32
           && layouts[2].size == 64 && layouts[3].mode == "sp1", "by mode, then by size");
-    check(knowsBots(names) && !knowsBots({ "Init.con", "GameModes/gpm_cq/16/GamePlayObjects.con" }), "bots know a level with AI files");
+    check(layouts.size() == 4 && !layouts[0].bots && layouts[1].bots && !layouts[2].bots && !layouts[3].bots,
+          "bots play a layout that has strategic areas, and no other one of the level");
+    const std::vector<Layout> bare = layoutsOf({ "GameModes/gpm_cq/16/GamePlayObjects.con", "GameModes/gpm_cq/16/AI/StrategicAreas.ai" });
+    check(bare.size() == 1 && !bare[0].bots, "nor one of a level without AI/AI.ai");
     check(titleOf("strike_at_karkand") == "Strike At Karkand" && titleOf("1_navmeshtests") == "1 Navmeshtests", "a name out of the folder's");
 
     // ---- the .desc of a level, for the game as it is sold ----
