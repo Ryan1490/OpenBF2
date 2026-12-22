@@ -3,6 +3,8 @@
 
 #include <d3d9.h>
 
+#include <cmath>
+
 namespace dice {
 namespace hfe {
 namespace dx9rend {
@@ -183,14 +185,23 @@ bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength, c
 
         const Copy& a = s.quarter[0];
         const Copy& b = s.quarter[1];
-        const float spread = desc.Height > 1080 ? desc.Height / 1080.0f : 1.0f;     // as wide on every screen
+        // As wide on every screen. Each of the nine points reads two texels at once; further apart than one they would leave some
+        // out, which shows as a grid. So a larger screen is blurred more often instead: the widths add up as squares.
+        const float wide = desc.Height > 1080 ? desc.Height / 1080.0f : 1.0f;
+        int times = 1;
+        while (times < 4 && wide * wide > times)
+            ++times;
+        const float spread = wide / std::sqrt(static_cast<float>(times));
         const float across[4] = { spread / a.width, 0.0f, 0.0f, 0.0f }, down[4] = { 0.0f, spread / a.height, 0.0f, 0.0f };
-        device->SetRenderTarget(0, b.surface);
-        pass(device, s.blur, a, b.width, b.height, across);
-        device->SetTexture(0, 0);
-        device->SetRenderTarget(0, a.surface);
-        pass(device, s.blur, b, a.width, a.height, down);
-        device->SetTexture(0, 0);
+        for (int i = 0; i < times; ++i)
+        {
+            device->SetRenderTarget(0, b.surface);
+            pass(device, s.blur, a, b.width, b.height, across);
+            device->SetTexture(0, 0);
+            device->SetRenderTarget(0, a.surface);
+            pass(device, s.blur, b, a.width, a.height, down);
+            device->SetTexture(0, 0);
+        }
         device->SetRenderTarget(0, target);
         device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
         float look[4] = { kGrey, kLight, strength < 1.0f ? strength : 1.0f, 0.0f };

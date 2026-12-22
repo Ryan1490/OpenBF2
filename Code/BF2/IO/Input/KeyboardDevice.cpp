@@ -4,6 +4,7 @@
 #if !DEDICATED
 #include "../../Core/Debug.h"
 #include "../../Core/Ids.h"
+#include "../../Game/GameClient/InputComfort.h"      // [CHOSEN, not recovered] docs/controls.md
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Main/BF2Window.h"
 #include "../../Platform/Windows/WinInputScript.h"   // [TEMP] BF2_INPUT_SCRIPT feed
@@ -14,6 +15,15 @@ extern IBase* inputDeviceManager;
 namespace {
 const char* const sourcePath = "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\IO\\Input\\KeyboardDevice.cpp";
 DIDEVICEOBJECTDATA bufferedEvents[100]; // PE 0xA03E90, shared by all KeyboardDevice instances
+
+// [CHOSEN, not recovered] docs/controls.md. Retail takes the Windows key away in every mode of the screen: 22 has
+// DISCL_NOWINKEY. In a window, and in one that covers the monitor, that key is the way to the desktop.
+DWORD levelOf(InputDeviceMode mode)
+{
+    const BF2Window* const window = mode && g_bf2Render ? g_bf2Render->getWindow() : 0;
+    return !mode ? 21 : window && !window->getFullscreen() && input_comfort::settings().windowsKey ? 6 : 22;
+}
+DWORD levelNow = 0;     // that of the device; one keyboard is read
 }
 
 // BF2.exe 0x006AE500.
@@ -56,17 +66,20 @@ InputDeviceMode KeyboardDevice::getCooperativeMode() const { return m_mode; }
 
 bool KeyboardDevice::setCooperativeMode(InputDeviceMode mode)
 {
-    const DWORD flags = mode ? 22 : 21;
+    const DWORD flags = levelOf(mode);
     if (m_device->SetCooperativeLevel(GetFocus(), flags) != DI_OK)
         return setCooperativeModeForWindow(g_bf2Render->getWindow()->getHwnd(), mode);
+    levelNow = flags;
     m_mode = mode;
     return true;
 }
 // BF2.exe 0x006ADB00.
 bool KeyboardDevice::setCooperativeModeForWindow(HWND window, InputDeviceMode mode)
 {
-    if (m_device->SetCooperativeLevel(window, mode ? 22 : 21) != DI_OK)
+    const DWORD flags = levelOf(mode);
+    if (m_device->SetCooperativeLevel(window, flags) != DI_OK)
         return false;
+    levelNow = flags;
     m_mode = mode;
     return true;
 }
@@ -74,6 +87,12 @@ bool KeyboardDevice::setCooperativeModeForWindow(HWND window, InputDeviceMode mo
 bool KeyboardDevice::activate()
 {
     if (!m_device) return false;
+    // [CHOSEN, not recovered] The mode of the screen, or the option, has changed since. A device that is read keeps its level.
+    if (levelNow && levelNow != levelOf(m_mode) && !inputscript::winInputScriptActive()) {
+        deActivate();
+        if (!setCooperativeModeForWindow(g_bf2Render->getWindow()->getHwnd(), m_mode))
+            levelNow = levelOf(m_mode);             // refused: not asked again at every frame
+    }
     if (!m_active) {
         m_active = m_device->Acquire() == DI_OK;
         // [TEMP] [CHOSEN, not recovered] BF2_INPUT_SCRIPT (Platform/Windows/WinInputScript.h): the

@@ -1,0 +1,5 @@
+# Le style des pages quand le joueur n'en a choisi aucun : un dossier de styles/. Un mod met ce fichier dans son dossier ModernMenu.
+# Les autres lignes d'un style.txt sont permises ici : « colour.accent | #ff8800 » suffit à changer une couleur.
+# The style of the pages for a player who has chosen none: a folder of styles/. A mod has this file in its folder ModernMenu.
+# The other lines of a style.txt may stand here too: "colour.accent | #ff8800" is enough to change one colour.
+style | modern

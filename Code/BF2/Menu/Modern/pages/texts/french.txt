@@ -8,7 +8,7 @@ ui.back | Tout par défaut
 ui.close | Fermer (#)
 ui.corner | RÉGLAGES
 ui.rate | # i/s
-ui.memoryUsed | Mémoire graphique : # Mo
+ui.memoryUsed | Mémoire : # Mo
 ui.cpu | Processeur
 ui.gpu | Carte graphique
 ui.memory | Mémoire graphique
@@ -31,10 +31,8 @@ preset.High | Élevé
 preset.Ultra | Ultra
 preset.Custom | Personnalisé
 
-group.shadows | OMBRES DU SOLEIL
-group.image | IMAGE
+group.shadows | OMBRES
 group.weather | MÉTÉO
-group.original | NIVEAUX DU JEU D'ORIGINE
 group.screen | ÉCRAN
 group.pointer | POINTEUR DES MENUS EN JEU
 group.page | CETTE PAGE
@@ -156,9 +154,9 @@ ui.nextStart | Agit au prochain démarrage du jeu.
 ui.firstKey | PRINCIPALE
 ui.secondKey | SECONDAIRE
 ui.bindHelp | Cliquez sur une case, puis appuyez sur la touche ou le bouton voulu. Échap : ne rien changer. Suppr : vider la case.
-tab.graphics | Graphismes
-tab.sound | Son
-tab.controls | Commandes
+tab.graphics | Graphismes | Qualité de l'image : un préréglage, ou chaque réglage à part.
+tab.sound | Son | Volumes, matériel et discussion vocale.
+tab.controls | Commandes | Souris, clavier et touches, à pied et dans chaque type de véhicule.
 map.InfantryPlayerInputControlMap | À pied
 map.LandPlayerInputControlMap | Véhicules
 map.AirPlayerInputControlMap | Avions
@@ -341,15 +339,11 @@ menu.play | Créer une partie
 menu.servers | Multijoueur
 menu.options | Options
 menu.mode | MODE
-menu.against | ADVERSAIRES
-menu.bots | Bots
-menu.network | Réseau local
 menu.size | TAILLE DE LA CARTE
 menu.noLimit | Sans limite
 menu.start | Lancer la partie
 menu.withBots | avec bots
 menu.noBots | sans bots
-menu.noBotsHere | Les bots ne connaissent pas cette carte. Choisissez-en une autre, ou « Réseau local ».
 menu.inet | Internet
 menu.lan | Réseau local
 menu.favourites | Favoris
@@ -388,8 +382,8 @@ menu.leaveFirst | Quittez d'abord la partie en cours.
 menu.notStarted | La partie n'a pas pu démarrer.
 menu.badAddress | Cette adresse ne convient pas. Exemple : 192.168.1.10:16567
 menu.disconnected | La partie est terminée.
-mode.gpm_cq | Conquête
-mode.gpm_coop | Coopération
+mode.gpm_cq | Conquête | Des drapeaux à prendre et des tickets à faire fondre : la disposition jouée en ligne.
+mode.gpm_coop | Coopération | La disposition que la carte prévoit pour jouer contre les bots.
 mode.gpm_ti | Titan
 mode.gpm_ctf | Capture du drapeau
 mode.gpm_rush | Ruée
@@ -398,12 +392,11 @@ mode.gpm_skirmish | Escarmouche
 mode.gpm_cnc | Commandement
 mode.gpm_vehicles | Véhicules
 
-tab.game | Jeu
-tab.menu | Interface
+tab.game | Jeu | Ce que le jeu fait pour vous pendant une partie.
+tab.menu | Interface | Style, couleurs et taille de ces pages. Un mod peut apporter les siens.
 group.feet | À PIED
 group.play | PARTIE
 group.sight | RÉTICULE
-group.map | CARTE ET AFFICHAGE
 group.bots | NAVMESH DES BOTS
 bots.makeNavmesh | Le fabriquer au chargement | Une carte sans navmesh à elle s'en fait un au premier chargement (10 à 20 s de plus), gardé pour les fois suivantes. Coupé : les bots y prennent l'ancien. Vaut pour les mods qui utilisent le nouveau navmesh.
 navmesh.all | Toutes les cartes du mod | Fabrique d'avance le navmesh de chaque carte qui n'en a pas et le range avec la carte. Le jeu reste utilisable ; un nouveau clic arrête, et les cartes déjà faites gardent le leur.
@@ -426,7 +419,7 @@ navmesh.unfit | Aucune de ces cartes ne peut accueillir de bots : aucun navmesh 
 navmesh.failed | Navmesh impossible pour : #. Raison dans NavmeshPreparation.log.
 navmesh.nothing | Le serveur dédié n'a pas pu démarrer : aucun navmesh fabriqué.
 navmesh.noServer | Il manque à côté du jeu le serveur dédié de cette version (bf2_w64ded.exe) : c'est lui qui les fabrique.
-group.style | STYLE DES PAGES
+group.style | STYLE
 ui.exchange | Échanger les deux touches
 mouse.raw | Souris brute | Lit la souris directement, sans l'accélération de Windows ni perte avec une souris rapide.
 mouse.raw=0 | Non
@@ -445,13 +438,6 @@ feet.crouchToggle=1 | Basculer
 feet.sprintToggle | Sprinter | Basculer : un appui suffit, jusqu'à l'arrêt, un tir ou une visée.
 feet.sprintToggle=0 | Maintenir
 feet.sprintToggle=1 | Basculer
-style.accent | Couleur | Celle des boutons et de ce qui est choisi, sur toutes les pages.
-style.accent=blue | Bleu
-style.accent=green | Vert
-style.accent=orange | Orange
-style.accent=red | Rouge
-style.accent=violet | Violet
-style.accent=white | Blanc
 style.panel | Fond des panneaux | Ce que les panneaux laissent voir du jeu derrière eux.
 style.panel=normal | Normal
 style.panel=clear | Transparent
@@ -577,13 +563,11 @@ page.quietEnd | Fin de chargement sans son | Ni son quand la carte est prête, n
 page.quietEnd=0 | Non
 page.quietEnd=1 | Oui
 group.card | FICHE DE LA CARTE
-card.vehicles | Véhicules sur la carte | Où sont les blindés, les avions et les hélicoptères.
+card.vehicles | Véhicules | Où sont les blindés, les avions et les hélicoptères.
 card.map | Carte
 card.to | à
-card.flag | drapeau
-card.flags | drapeaux
-card.free | neutre
-card.frees | neutres
+card.free | drapeau neutre
+card.frees | drapeaux neutres
 card.neutral | Aux drapeaux neutres
 card.none | Aucun
 card.hatching | Zone de combat | Hachures en dehors de la zone, liseré rouge à sa limite.
@@ -591,7 +575,7 @@ card.grid | Quadrillage | A1, B2… et les distances en mètres sur deux bords.
 card.poles | Drapeaux | Les points à prendre, à la couleur de qui les tient.
 card.poles=1 | Oui
 card.poles=0 | Non
-card.hint | Passez sur un véhicule pour le voir sur la carte.
+card.hint | Passez sur un véhicule : la carte s'en approche. La molette recule.
 card.back | Retour :
 card.look | Affichage
 card.names | Noms des drapeaux | Sous chaque drapeau de la carte.
@@ -615,8 +599,6 @@ rule.tab.match | Partie
 rule.tab.bots | Bots
 rule.tab.rules | Règles
 rule.tab.saved | Configurations
-rule.botsNote | Retenus pour cette carte. Ils passent après ses fichiers et ceux du mod.
-rule.noBots | Pas de bots sur le réseau local : seulement des joueurs.
 rule.savedNote | Une configuration garde tous les réglages, bots compris, pour n'importe quelle carte.
 rule.advised | conseillé :
 rule.useAdvice | Réglages conseillés
@@ -681,7 +663,6 @@ load.vehicles | VÉHICULES
 load.realistic | RÉALISTE
 
 rule.tab.list | Liste
-list.note | Les cartes s'enchaînent dans cet ordre, chacune avec ses propres réglages. Un clic sur une carte affiche les siens, que les autres onglets modifient.
 list.add | Ajouter la carte affichée
 list.clear | Vider la liste
 list.shuffle | Ordre au hasard
@@ -693,8 +674,94 @@ list.cannot | pas de bots ici
 list.empty | Aucune carte de la liste ne peut être jouée ainsi.
 load.list | LISTE
 load.next | puis
-list.now | Carte # de la liste : ces réglages sont les siens.
-list.everywhere | Mêmes règles pour toutes
+list.everywhere | Mes règles pour toutes
 list.round | 1 manche
 list.rounds | # manches
 list.tickets | de tickets
+
+# Options par catégories, styles et couleurs
+tab.display | Affichage | Fenêtre, résolution et cadence.
+tab.hud | HUD | Réticule, minicarte et pointeur pendant la partie.
+tab.maps | Cartes | Photos, minicartes et fiches des cartes, entrée en partie, navmesh des bots.
+group.rate | CADENCE
+group.edges | NETTETÉ
+group.distance | DISTANCES ET DÉTAILS
+group.light | LUMIÈRE ET EFFETS
+group.pictures | IMAGES DES CARTES
+group.entering | FIN DE CHARGEMENT
+group.hud | FORMAT
+group.map | MINICARTE ET FONDS
+group.keyboard | CLAVIER
+group.colours | COULEURS
+keyboard.windowsKey | Touche Windows | En fenêtre et en plein écran fenêtré, elle ouvre le menu Démarrer comme ailleurs. En plein écran, le jeu la bloque toujours.
+keyboard.windowsKey=0 | Bloquée
+keyboard.windowsKey=1 | Active
+style.name | Style | L'habillage de toutes les pages : couleurs, angles, lettres et mouvements. Un mod ajoute les siens dans son dossier ModernMenu/styles.
+style.name=default | Par défaut (#)
+style.width | Largeur des pages | Toute la largeur, ou un panneau. « Panneau en partie » laisse voir l'effet d'un réglage sur le jeu.
+style.width=wide | Toute la largeur
+style.width=game | Panneau en partie
+style.width=narrow | Panneau
+style.change | Passage d'une page à l'autre | Celui du style, ou le vôtre.
+style.change=style | Du style
+style.change=fade | Fondu
+style.change=slide | Glissement
+style.change=zoom | Zoom
+style.change=none | Aucun
+colour.palette | Vision des couleurs | Change les deux camps et les alertes pour que l'œil les distingue sans peine. Vos propres couleurs, plus bas, gardent le dernier mot.
+colour.palette=style | Du style
+colour.palette=deutan | Rouge et vert proches
+colour.palette=tritan | Bleu et jaune proches
+colour.accent | Couleur principale | Celle des boutons et de ce qui est choisi.
+colour.panel | Panneaux | Un fond clair retourne aussi les lumières et les ombres. Leur transparence se règle à part.
+colour.text | Texte | Les textes discrets suivent.
+colour.side1 | Camp 1 | Drapeaux, véhicules et bandeau du premier camp sur la fiche d'une carte.
+colour.side2 | Camp 2 | Drapeaux, véhicules et bandeau du second camp sur la fiche d'une carte.
+colour.warn | Alertes | Ce qui attend, ce qui est conseillé, et le véhicule que l'on montre.
+ui.ownColour | La vôtre
+ui.ofStyle | Du style
+ui.change | Changer
+ui.hue | Teinte
+ui.saturation | Saturation
+ui.lightness | Clarté
+ui.backToStyle | Celle du style
+
+# Fiche d'une carte
+card.reach | Zones de prise | Jusqu'où un drapeau se prend, dessiné à l'échelle.
+card.reach=1 | Oui
+card.reach=0 | Non
+card.later | Véhicules à prendre | Ceux qui n'arrivent qu'une fois leur drapeau pris, cerclés.
+card.later=1 | Oui
+card.later=0 | Non
+card.gain | Après capture
+card.gainOf | #, une fois pris
+card.take | À prendre :
+card.heldBy | Tenu par #
+card.baseOf | Base de #, imprenable
+card.nobody | À personne
+card.radius | Zone de prise
+card.radiusVehicle | En véhicule
+card.takes | Pris par un soldat en
+card.least | Soldats nécessaires
+card.onlyFor | Seulement pour
+card.loss | Tickets perdus par l'ennemi
+card.worth | Poids sur les tickets
+
+# Créer une partie
+menu.noBotsHere | Les bots ne connaissent pas cette carte. Choisissez-en une autre, ou coupez les bots.
+menu.noBotsMode | Les bots ne connaissent pas ce mode sur cette carte.
+menu.noBotsSize | Les bots ne connaissent pas cette taille sur cette carte.
+rule.bots | Bots
+rule.open | Ouverte au réseau local
+rule.openWithBots | Un joueur qui arrive prend la place d'un bot.
+rule.openAlone | La partie apparaît dans la liste des autres PC.
+rule.botsNote | Retenus pour cette carte. Ils passent après ses fichiers et ceux du mod.
+rule.noBots | Pas de bots dans cette partie.
+rule.withBots | Ajouter des bots
+list.note | Les cartes s'enchaînent dans cet ordre, chacune avec les réglages écrits sous son nom. « Régler » les change sans toucher aux autres onglets.
+list.edit | Régler
+list.editing | Réglages de cette carte seule, dans la liste
+list.done | Retour à la liste
+list.botsOfMap | bots selon la carte
+list.range | portée
+list.friendly | tirs alliés

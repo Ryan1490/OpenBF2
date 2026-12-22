@@ -1,0 +1,19 @@
+# Kaki, orange et lettres étroites : l'esprit de Battlefield 2. / Khaki, orange and narrow letters: the spirit of Battlefield 2.
+name | Field
+name.french | Terrain
+colour.accent | #f0a53a
+colour.onAccent | #1b1203
+colour.text | #eceadd
+colour.soft | #b7b59f
+colour.faint | #97957e
+colour.panel | #181a12
+colour.ground | #12140d
+colour.veil | #0b0c07
+colour.warn | #ffd25e
+colour.side1 | #ff8566
+colour.side2 | #8fc1ea
+shape.round | 0.25
+motion.time | 0.8
+motion.page | slide
+font.regular | fonts/RobotoCondensed-Regular.ttf
+font.bold | fonts/RobotoCondensed-SemiBold.ttf

@@ -424,7 +424,9 @@ String DataViewText::BuildText() const
 	return result;
 }
 
-DataViewFor::DataViewFor(Element* element) : DataView(element, 0) {}
+// OpenBF2: before the other views at this depth. The elements of the list stand beside this one, so their own views came in any order with
+// it, and those of elements that a shorter list removes looked for a value past its end.
+DataViewFor::DataViewFor(Element* element) : DataView(element, -1) {}
 
 bool DataViewFor::Initialize(DataModel& model, Element* element, const String& in_expression, const String& /*modifier*/)
 {

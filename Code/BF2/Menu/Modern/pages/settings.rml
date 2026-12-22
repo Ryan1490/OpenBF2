@@ -5,78 +5,129 @@
 </head>
 <body class="page" data-model="settings">
 	<div id="panel">
-		<div id="head">
+		<div id="side">
 			<div id="title">{{title}}</div>
 			<div id="tabs">
 				<div class="tab" data-for="one : tabs" data-class-chosen="one.chosen" data-event-click="turnTo(one.name)">{{one.label}}</div>
 			</div>
-			<div id="cross" data-event-click="shut()">×</div>
-		</div>
-
-		<div id="chips" data-if="tab == 'graphics' || tab == 'controls'">
-			<div class="cell" data-for="one : chips">
-				<div class="chip" data-class-chosen="one.chosen" data-event-click="choose(one.name)">{{one.label}}</div>
+			<div id="status">
+				<div id="rate">{{rate}}</div>
+				<div id="memory">{{memory}}</div>
 			</div>
 		</div>
 
-		<div id="list">
-			<div data-for="row : rows">
-				<div class="heading" data-if="row.heading != ''">
-					<div class="grow">{{row.heading}}</div>
-					<div class="column" data-if="row.kind == 'keys'">{{firstKey}}</div>
-					<div class="column" data-if="row.kind == 'keys'">{{secondKey}}</div>
+		<div id="main">
+			<div id="head">
+				<div id="words2">
+					<div id="tabName">{{tabName}}</div>
+					<div id="tabHelp">{{tabHelp}}</div>
 				</div>
-				<div class="row" data-attr-name="row.name" data-class-selected="row.name == selected.name" data-event-mouseover="select(row.name)">
-					<div class="label">{{row.label}}</div>
-					<div class="badge" data-if="row.waits">{{waits}}</div>
+				<div class="button" data-event-click="forget()">{{back}}</div>
+				<div class="button strong" data-event-click="shut()">{{close}}</div>
+			</div>
 
-					<div class="choice" data-if="row.kind == 'choice'">
-						<div class="arrow" data-class-end="row.atStart" data-event-click="step(row.name, -1)">‹</div>
-						<div class="value" data-event-click="step(row.name, 0)">
-							<div class="word">{{row.value}}</div>
-							<div class="track"><div class="fill" data-style-width="row.fill + '%'"></div></div>
+			<div id="chips" data-if="tab == 'graphics' || tab == 'controls'">
+				<div class="cell" data-for="one : chips">
+					<div class="chip" data-class-chosen="one.chosen" data-event-click="choose(one.name)">{{one.label}}</div>
+				</div>
+			</div>
+
+			<div id="split">
+				<div id="list">
+					<div class="col" data-for="col : columns">
+						<div data-for="row : col.rows">
+							<div class="heading" data-if="row.heading != ''">
+								<div class="grow">{{row.heading}}</div>
+								<div class="column" data-if="row.kind == 'keys'">{{firstKey}}</div>
+								<div class="column" data-if="row.kind == 'keys'">{{secondKey}}</div>
+							</div>
+							<div class="row" data-attr-name="row.name" data-class-selected="row.name == selected.name" data-event-mouseover="select(row.name)">
+								<div class="label">{{row.label}}</div>
+								<div class="badge" data-if="row.waits">{{waits}}</div>
+
+								<div class="choice" data-if="row.kind == 'choice'">
+									<div class="arrow" data-class-end="row.atStart" data-event-click="step(row.name, -1)">‹</div>
+									<div class="value" data-event-click="step(row.name, 0)">
+										<div class="word">{{row.value}}</div>
+										<div class="track"><div class="fill" data-style-width="row.fill + '%'"></div></div>
+									</div>
+									<div class="arrow" data-class-end="row.atEnd" data-event-click="step(row.name, 1)">›</div>
+								</div>
+
+								<div class="slider" data-if="row.kind == 'slider'">
+									<div class="rail" data-event-mousedown="slide(row.name, 0)" data-event-drag="slide(row.name, 0)" data-event-dragend="slide(row.name, 1)" data-event-click="slide(row.name, 1)">
+										<div class="line"><div class="fill" data-style-width="row.fill + '%'"></div></div>
+										<div class="thumb" data-style-left="row.fill + '%'"></div>
+									</div>
+									<div class="number">{{row.value}}</div>
+								</div>
+
+								<div class="switch" data-if="row.kind == 'switch'" data-class-on="row.on" data-event-click="step(row.name, 0)">
+									<div class="knob"></div>
+								</div>
+
+								<div class="key wide" data-if="row.kind == 'button'" data-event-click="step(row.name, 0)">{{row.value}}</div>
+
+								<div class="paint" data-if="row.kind == 'colour'" data-class-open="row.open" data-event-click="step(row.name, 0)">
+									<div class="drop" data-style-background-color="row.colour"></div>
+									<div class="grow">{{row.value}}</div>
+									<div class="turn">{{ 'ui.change' | s }}</div>
+								</div>
+
+								<div class="key" data-if="row.kind == 'keys'" data-class-empty="row.firstKey == ''" data-class-asked="row.waitsFor == 1" data-class-aimed="row.name == selected.name &amp;&amp; !aimsSecond" data-event-click="bind(row.name, 0)">{{row.firstKey}}</div>
+								<div class="key" data-if="row.kind == 'keys'" data-class-empty="row.secondKey == ''" data-class-asked="row.waitsFor == 2" data-class-aimed="row.name == selected.name &amp;&amp; aimsSecond" data-event-click="bind(row.name, 1)">{{row.secondKey}}</div>
+							</div>
+
+							<div class="mixer" data-if="row.open">
+								<div class="swatches"><div class="swatch" data-for="one : swatches" data-style-background-color="one.name" data-class-chosen="one.name == row.colour" data-event-click="paint(row.name, one.name)"></div></div>
+								<div class="mix">
+									<div class="mixName">{{ 'ui.hue' | s }}</div>
+									<div class="rail" data-event-mousedown="slide(row.name + ':hue', 0)" data-event-drag="slide(row.name + ':hue', 0)">
+										<div class="line rainbow"><div class="r1"></div><div class="r2"></div><div class="r3"></div><div class="r4"></div><div class="r5"></div><div class="r6"></div></div>
+										<div class="thumb" data-style-left="row.hue + '%'"></div>
+									</div>
+								</div>
+								<div class="mix">
+									<div class="mixName">{{ 'ui.saturation' | s }}</div>
+									<div class="rail" data-event-mousedown="slide(row.name + ':saturation', 0)" data-event-drag="slide(row.name + ':saturation', 0)">
+										<div class="line"><div class="fill" data-style-width="row.saturation + '%'" data-style-background-color="row.colour"></div></div>
+										<div class="thumb" data-style-left="row.saturation + '%'"></div>
+									</div>
+								</div>
+								<div class="mix">
+									<div class="mixName">{{ 'ui.lightness' | s }}</div>
+									<div class="rail" data-event-mousedown="slide(row.name + ':lightness', 0)" data-event-drag="slide(row.name + ':lightness', 0)">
+										<div class="line light"></div>
+										<div class="thumb" data-style-left="row.lightness + '%'"></div>
+									</div>
+								</div>
+								<div class="mixFoot"><div class="hex">{{row.colour}}</div><div class="button small" data-class-off="!row.own" data-event-click="paint(row.name, '')">{{ 'ui.backToStyle' | s }}</div></div>
+							</div>
 						</div>
-						<div class="arrow" data-class-end="row.atEnd" data-event-click="step(row.name, 1)">›</div>
 					</div>
+				</div>
 
-					<div class="slider" data-if="row.kind == 'slider'">
-						<div class="rail" data-event-mousedown="slide(row.name, 0)" data-event-drag="slide(row.name, 0)" data-event-dragend="slide(row.name, 1)" data-event-click="slide(row.name, 1)">
-							<div class="line"><div class="fill" data-style-width="row.fill + '%'"></div></div>
-							<div class="thumb" data-style-left="row.fill + '%'"></div>
+				<div id="info">
+					<div id="words">
+						<div id="infoName">{{selected.label}}</div>
+						<div id="help">{{selected.help}}</div>
+						<div id="when" data-class-waits="selected.waits" data-if="selected.when != ''">{{selected.when}}</div>
+						<div id="lightened" data-if="selected.lightened">{{lightened}}</div>
+					</div>
+					<div id="costs" data-if="costs">
+						<div class="cost">
+							<div class="what">{{costCpu}}</div>
+							<div class="mark" data-class-on="selected.cpu > 0"></div><div class="mark" data-class-on="selected.cpu > 1"></div><div class="mark" data-class-on="selected.cpu > 2"></div>
 						</div>
-						<div class="number">{{row.value}}</div>
+						<div class="cost">
+							<div class="what">{{costGpu}}</div>
+							<div class="mark" data-class-on="selected.gpu > 0"></div><div class="mark" data-class-on="selected.gpu > 1"></div><div class="mark" data-class-on="selected.gpu > 2"></div>
+						</div>
+						<div class="cost">
+							<div class="what">{{costMemory}}</div>
+							<div class="mark" data-class-on="selected.memory > 0"></div><div class="mark" data-class-on="selected.memory > 1"></div><div class="mark" data-class-on="selected.memory > 2"></div>
+						</div>
 					</div>
-
-					<div class="switch" data-if="row.kind == 'switch'" data-class-on="row.on" data-event-click="step(row.name, 0)">
-						<div class="knob"></div>
-					</div>
-
-					<div class="key wide" data-if="row.kind == 'button'" data-event-click="step(row.name, 0)">{{row.value}}</div>
-
-					<div class="key" data-if="row.kind == 'keys'" data-class-empty="row.firstKey == ''" data-class-asked="row.waitsFor == 1" data-class-aimed="row.name == selected.name &amp;&amp; !aimsSecond" data-event-click="bind(row.name, 0)">{{row.firstKey}}</div>
-					<div class="key" data-if="row.kind == 'keys'" data-class-empty="row.secondKey == ''" data-class-asked="row.waitsFor == 2" data-class-aimed="row.name == selected.name &amp;&amp; aimsSecond" data-event-click="bind(row.name, 1)">{{row.secondKey}}</div>
-				</div>
-			</div>
-		</div>
-
-		<div id="info">
-			<div id="words">
-				<div id="help">{{selected.help}}</div>
-				<div id="when" data-class-waits="selected.waits" data-if="selected.when != ''">{{selected.when}}</div>
-				<div id="lightened" data-if="selected.lightened">{{lightened}}</div>
-			</div>
-			<div id="costs" data-if="costs">
-				<div class="cost">
-					<div class="what">{{costCpu}}</div>
-					<div class="mark" data-class-on="selected.cpu > 0"></div><div class="mark" data-class-on="selected.cpu > 1"></div><div class="mark" data-class-on="selected.cpu > 2"></div>
-				</div>
-				<div class="cost">
-					<div class="what">{{costGpu}}</div>
-					<div class="mark" data-class-on="selected.gpu > 0"></div><div class="mark" data-class-on="selected.gpu > 1"></div><div class="mark" data-class-on="selected.gpu > 2"></div>
-				</div>
-				<div class="cost">
-					<div class="what">{{costMemory}}</div>
-					<div class="mark" data-class-on="selected.memory > 0"></div><div class="mark" data-class-on="selected.memory > 1"></div><div class="mark" data-class-on="selected.memory > 2"></div>
 				</div>
 			</div>
 		</div>
@@ -85,16 +136,9 @@
 			<div class="grow">{{notice}}</div>
 			<div class="button strong" data-if="exchangeable" data-event-click="exchange()">{{exchangeText}}</div>
 		</div>
-
-		<div id="foot">
-			<div id="rate">{{rate}}</div>
-			<div id="memory">{{memory}}</div>
-			<div class="button" data-event-click="forget()">{{back}}</div>
-			<div class="button strong" data-event-click="shut()">{{close}}</div>
-		</div>
 	</div>
 
-	<div id="shade" data-if="confirming">
+	<div id="shadeAll" data-if="confirming">
 		<div id="question">
 			<div id="ask">{{question}}</div>
 			<div class="button strong" data-event-click="confirm('1')">{{keep}}</div>

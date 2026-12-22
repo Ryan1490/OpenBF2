@@ -11,7 +11,7 @@
 	<div id="veil"></div>
 	<div id="dusk"></div>
 
-	<template src="card"></template>
+	<div data-class-asleep="!ready"><template src="card"></template></div>
 
 	<div id="about">
 		<div class="mod">{{loadMode}}</div>

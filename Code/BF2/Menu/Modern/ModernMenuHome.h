@@ -55,6 +55,7 @@ private:
     void say(const std::string& textName);
     void refreshLogin();
     void refreshPlay();
+    void findMap();
     void refreshServers();
     void refreshLoading();
     void refreshRound();
@@ -65,6 +66,9 @@ private:
     void refreshList();
     void keepSoon();
     std::vector<GameSetup> playable(const std::vector<GameSetup>& matches);
+    void openEntry(int place);              // of the list: the page shows its rules, and changes those alone
+    void closeEntry();                      // the page has its own again
+    std::string rulesTold(const GameSetup& setup) const;        // "Coop, 64, 40 bots, 2 rounds", what differs from the usual
     Rml::String listed(int count, const char* one = "list.one", const char* more = "list.count") const;     // "3 cartes"
     static std::string layoutOf(const GameSetup& setup);
     void readLastMatch();
@@ -119,7 +123,10 @@ private:
     Rules                  m_rules;
     std::string            m_layout;        // whose bots m_setup has
     std::vector<Named>     m_list;          // name: its place
-    Rml::String            m_listText, m_listTab, m_listNow;
+    Rml::String            m_listText, m_listTab, m_editName, m_modeHelp;
+    bool                   m_editing = false, m_findsMap = false;       // m_findsMap: the list goes to the map that is shown
+    GameSetup              m_own;           // of the page, while it shows an entry of the list
+    bool                   m_botsShown = true;
     bool                   m_shuffled = false, m_adds = false;      // m_adds: m_setup goes into the list once its size is known
     double                 m_keepAt = 0.0;  // when m_matches are to be written; 0: they are
     std::shared_ptr<const MapCard> m_plain, m_ruled;        // the card of the game, and that card under m_ruledFor

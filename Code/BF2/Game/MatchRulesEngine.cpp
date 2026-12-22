@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -30,13 +31,15 @@ namespace {
 
 struct Match
 {
-    bool  on = false, bots = false, spoken = false;     // spoken: console lines of it may still be in force
+    bool  on = false, bots = false, open = false, spoken = false;       // spoken: console lines of it may still be in force
+    bool  closed = false;       // the server has the password
     int   count = 0;
     int   leftOut = 0;          // vehicles of this level
     int   delays = 0;           // that were told
     Rules rules;
     std::vector<Planned> maps;
     int   at = -1;              // in maps
+    std::string password, before;       // of a match that is not open; what the server's own file says
 };
 Match s_match;
 
@@ -49,6 +52,16 @@ struct Server
     bool  balance = false;
     bool  freeCamera = true, outside = true, nose = true, hits = true;
 } s_server;
+
+// Twenty letters that Windows draws; std::random_device is its generator for keys.
+std::string anyPassword()
+{
+    std::random_device chance;
+    std::string word;
+    while (word.size() < 20)
+        word += static_cast<char>('a' + chance() % 26);
+    return word;
+}
 
 void run(const std::vector<std::string>& lines)
 {
@@ -179,14 +192,27 @@ std::string kindOf(const std::string& vehicle, const world::IObjectTemplate* obj
 
 } // anonymous namespace
 
-void choose(const Rules& rules, bool bots, int count)
+void choose(const Rules& rules, bool bots, int count, bool open)
 {
     forget();
     s_match.on = true;
     s_match.bots = bots;
     s_match.count = count;
+    s_match.open = open;
     s_match.rules = rules;
+    s_match.password = open ? std::string() : anyPassword();
     toServer();
+}
+
+// The server has read its own file again since choose(), password and all.
+void serverStarts()
+{
+    if (!s_match.on || s_match.open || !serverSettings)
+        return;
+    if (!s_match.closed)
+        s_match.before = serverSettings->m_password;
+    s_match.closed = true;
+    serverSettings->m_password = s_match.password;      // the field itself: setPassword refuses while a server runs
 }
 
 void plan(const std::vector<Planned>& maps)
@@ -201,6 +227,9 @@ void forget()
 {
     s_match.on = false;
     s_match.maps.clear();
+    if (s_match.closed && serverSettings)
+        serverSettings->m_password = s_match.before;
+    s_match.closed = false;
     if (!s_server.kept || !serverSettings)
         return;
     s_server.kept = false;
@@ -225,11 +254,12 @@ void levelScriptsRan()
     if (!s_match.on)
         return;
     toServer();
-    const std::vector<std::string> lines = linesOf(s_match.rules, s_match.bots, s_match.count);
+    const std::vector<std::string> lines = linesOf(s_match.rules, s_match.bots, s_match.count, s_match.open);
     run(lines);
     s_match.spoken = true;
-    std::fprintf(stderr, "MatchRules: %d bots, %s, %d lines, %d vehicles left out\n", s_match.bots ? s_match.count : 0,
-                 textOf(s_match.rules).c_str(), static_cast<int>(lines.size()), s_match.leftOut);
+    std::fprintf(stderr, "MatchRules: %d bots, %s to others, %s, %d lines, %d vehicles left out\n", s_match.bots ? s_match.count : 0,
+                 s_match.closed ? "closed" : "open", textOf(s_match.rules).c_str(),
+                 static_cast<int>(lines.size()), s_match.leftOut);
 }
 
 void weightSides(float& one, float& two)

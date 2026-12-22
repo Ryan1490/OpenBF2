@@ -16,10 +16,23 @@ namespace mapinfo {
 
 struct Flag
 {
+    Flag() : id(-1), team(0), x(0.0), z(0.0), base(false), radius(1.0), toGet(10.0), toLose(10.0), least(1), loss(0), only(0),
+             centreX(0.0), centreZ(0.0), turn(0.0), radiusVehicle(-1.0) { value[0] = value[1] = 0; box[0] = box[1] = 0.0; }     // as ControlPointTemplate
+
     std::string name;                       // "CPNAME_DP_64_reactors", a key of the game's texts
     int         id, team;                   // 0: nobody's
     double      x, z;                       // metres; x to the east, z to the north, 0 0 in the middle
     bool        base;                       // the other side can never take it
+    double      radius;                     // metres around it where a soldier takes it
+    double      toGet, toLose;              // seconds that one soldier more than the enemy needs: from nobody's, and to nobody's
+    int         value[2];                   // for each side: what holding it counts in the enemy's loss of tickets
+    int         least;                      // soldiers that taking it needs
+    int         loss;                       // tickets that the enemy loses at once
+    int         only;                       // the one side that can take it; 0: both
+    double      centreX, centreZ;           // of the place where it is taken, from the flag (radiusOffset)
+    double      box[2];                     // metres across and along, in place of the circle, when not 0 (docs/capture-zones.md)
+    double      turn;                       // degrees that the flag is turned by, and the box with it, clockwise from above
+    double      radiusVehicle;              // of a vehicle, where it is another one; negative: not told
 };
 
 struct Place { double x, z; };
@@ -28,9 +41,12 @@ struct Place { double x, z; };
 struct Placed
 {
     std::string vehicle;                    // its template
-    int         team;                       // whose flag it belongs to when the match starts; 0: nobody's
+    int         team;                       // who gets it; 0: it stands at a flag of nobody
     double      x, z;
     double      soonest, latest;            // seconds until the next one, once it is lost; negative: not told
+    int         flag;                       // of Plan::flags; -1: none
+    bool        later;                      // only once that side has taken the flag
+    int         spawner;                    // those of the same one follow each other here, in the same place
 };
 
 struct Plan

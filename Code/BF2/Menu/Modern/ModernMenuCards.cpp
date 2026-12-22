@@ -115,6 +115,13 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
                                      + (one.base ? "/miniMap_CPBase" : "/miniMap_CP"));
             one.x = (flag.x - west) / plan.side;
             one.y = (north - flag.z) / plan.side;
+            const bool box = flag.box[0] > 0.0 && flag.box[1] > 0.0;
+            for (int k = 0; k < 2; ++k)
+            {
+                one.reach[2 + k] = (box ? flag.box[k] : 2.0 * flag.radius) / plan.side;
+                one.reach[k] = (k ? one.y - flag.centreZ / plan.side : one.x + flag.centreX / plan.side) - one.reach[2 + k] / 2.0;
+            }
+            one.told = flag;
             card.flags.push_back(one);
         }
         // Only a level that has an order tells one: in conquest every flag can be taken at any time.
@@ -136,6 +143,7 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
     }
 
     std::map<std::string, Shown> known;
+    int spawner = -1;                       // of the last picture on the map
     for (const mapinfo::Placed& placed : plan.placed)
     {
         const std::string vehicle = mapinfo::lower(placed.vehicle);
@@ -149,20 +157,27 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
         CardVehicle* same = 0;
         for (CardVehicle& one : card.vehicles)
             if (one.team == placed.team && one.name == shown.name && one.icon == shown.icon && one.kind == shown.kind
-                && one.soonest == placed.soonest && one.latest == placed.latest)
+                && one.soonest == placed.soonest && one.latest == placed.latest && one.later == placed.later)
                 same = &one;
         if (same)
             ++same->count;
         else
         {
-            const CardVehicle one = { shown.name, shown.icon, shown.kind, placed.team, 1, placed.soonest, placed.latest };
+            const CardVehicle one = { shown.name, shown.icon, shown.kind, placed.team, 1, placed.soonest, placed.latest, placed.later, std::vector<int>() };
             card.vehicles.push_back(one);
+            same = &card.vehicles.back();
         }
+        if (placed.flag >= 0 && std::find(same->flags.begin(), same->flags.end(), placed.flag) == same->flags.end())
+            same->flags.push_back(placed.flag);
         if (framed && !shown.icon.empty())
         {
+            const bool shared = placed.spawner == spawner;
+            if (shared && card.spots.back().later)
+                card.spots.back().team = 0;
             const CardSpot spot = { shown.icon, placed.team, (placed.x - west) / plan.side, (north - placed.z) / plan.side,
-                                    static_cast<int>(same ? same - &card.vehicles[0] : card.vehicles.size() - 1), kKinds[placeOf(shown.kind)].heavy };
+                                    static_cast<int>(same - &card.vehicles[0]), kKinds[placeOf(shown.kind)].heavy, placed.later, shared, placed.flag };
             card.spots.push_back(spot);
+            spawner = placed.spawner;
         }
     }
     std::vector<int> order(card.vehicles.size());
@@ -171,7 +186,7 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
     std::stable_sort(order.begin(), order.end(), [&card](int first, int second) {
         const CardVehicle& a = card.vehicles[first];
         const CardVehicle& b = card.vehicles[second];
-        return placeOf(a.kind) != placeOf(b.kind) ? placeOf(a.kind) < placeOf(b.kind) : a.name != b.name ? a.name < b.name : a.soonest < b.soonest;
+        return a.later != b.later ? b.later : placeOf(a.kind) != placeOf(b.kind) ? placeOf(a.kind) < placeOf(b.kind) : a.name != b.name ? a.name < b.name : a.soonest < b.soonest;
     });
     std::vector<CardVehicle> sorted;
     std::vector<int> place(order.size());

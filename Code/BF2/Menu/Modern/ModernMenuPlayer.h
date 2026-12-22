@@ -15,7 +15,7 @@ void end();                                 // it closes: the profile is written
 void frame();                               // while it is shown: looks for the key that is waited for
 
 std::vector<modernmenu::SettingRow> sound();
-std::vector<modernmenu::SettingRow> play();      // General.con
+std::vector<modernmenu::SettingRow> play(bool hud);      // General.con: what is seen of it on the screen, or the rest
 std::vector<modernmenu::SettingRow> controls();             // of the chosen control map
 void step(const std::string& name, int direction);
 void slide(const std::string& name, float fraction, bool done);

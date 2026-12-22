@@ -30,6 +30,7 @@ void BF2Window::toggleFullscreenStyle() {}
 #include "../../Core/EventManager.h"                // eventManager->postEvent on WM_ACTIVATEAPP
 #include "../IEventListener.h"                      // EventCategory
 #include "../Utility/Vars.h"                        // opt-window-x / opt-window-y
+#include "../../Menu/Modern/ModernMenuBridge.h"     // [CHOSEN, not recovered] docs/modern-menu.md
 #include "../../Platform/Windows/WinInputScript.h"  // [TEMP] BF2_INPUT_SCRIPT focus
 #include <cstring>
 
@@ -130,6 +131,9 @@ bool Window::create(const std::string& title, int width, int height, bool fullsc
     m_hwnd = hwnd;                                  // stored before the null test, as shipped
     if (!hwnd)
         return false;
+    // [CHOSEN, not recovered] A load can go without messages for longer than five seconds. Windows would then put a frozen
+    // picture with a title bar in the place of this window, and take the activation with it.
+    DisableProcessWindowsGhosting();
 
     if (m_hideCursor)
     {
@@ -196,6 +200,9 @@ static RECT monitorArea(HWND hwnd)
     return GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &info) ? info.rcMonitor : primary;
 }
 
+// The box to minimise is what makes the taskbar and Windows+D able to put the window away.
+static const LONG kBorderless = WS_POPUP | WS_VISIBLE | WS_MINIMIZEBOX;
+
 static void coverMonitor(HWND hwnd, WINDOWPOS& place)
 {
     if ((place.flags & (SWP_NOSIZE | SWP_NOMOVE)) == (SWP_NOSIZE | SWP_NOMOVE) || IsIconic(hwnd) || place.x <= -32000)
@@ -225,7 +232,7 @@ LRESULT CALLBACK Window::wndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
         switch (message)
         {
         case WM_SETCURSOR:                          // 0x20
-            if (!menuLogic && w->m_hideCursor)
+            if (!menuLogic && w->m_hideCursor && !modern::holdsPointer())       // [CHOSEN] or a page over the game
                 SetCursor(0);
             goto dispatch;
 
@@ -320,6 +327,14 @@ dispatch:
     return handled ? 0 : DefWindowProcA(hwnd, message, wParam, lParam);
 }
 
+// [CHOSEN, not recovered] See the header. No window at all is in front for a moment while the activation changes hands.
+void Window::settleFocus()
+{
+    const HWND front = GetForegroundWindow();
+    if (m_hwnd && front)
+        m_hasFocus = front == m_hwnd && !IsIconic(m_hwnd);
+}
+
 // BF2Window - the derived class. Bodies at 0x45D770..0x45D8B0.
 
 // BF2.exe 0x0045D770.
@@ -365,7 +380,9 @@ void BF2Window::toggleFullscreenStyle()
     if (m_fullscreen)
     {
         SetWindowLongA(m_hwnd, GWL_EXSTYLE, 0);
-        SetWindowLongA(m_hwnd, GWL_STYLE, m_borderless ? WS_POPUP | WS_VISIBLE : WS_OVERLAPPEDWINDOW);   // [CHOSEN]
+        SetWindowLongA(m_hwnd, GWL_STYLE, m_borderless ? kBorderless : WS_OVERLAPPEDWINDOW);   // [CHOSEN]
+        // [CHOSEN, not recovered] WS_EX_TOPMOST does not go with the style: the window would stay above every other program.
+        SetWindowPos(m_hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
     else
     {
@@ -386,10 +403,10 @@ void BF2Window::setBorderless(bool borderless)
     if (!m_hwnd || m_fullscreen)
         return;
     SetWindowLongA(m_hwnd, GWL_EXSTYLE, 0);
-    SetWindowLongA(m_hwnd, GWL_STYLE, borderless ? WS_POPUP | WS_VISIBLE : WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+    SetWindowLongA(m_hwnd, GWL_STYLE, borderless ? kBorderless : WS_OVERLAPPEDWINDOW | WS_VISIBLE);
     const RECT area = monitorArea(m_hwnd);
-    if (borderless)
-        SetWindowPos(m_hwnd, HWND_TOP, area.left, area.top, area.right - area.left, area.bottom - area.top,
+    if (borderless)                                 // never above the other programs: Alt+Tab shows them
+        SetWindowPos(m_hwnd, HWND_NOTOPMOST, area.left, area.top, area.right - area.left, area.bottom - area.top,
                      SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     else
         SetWindowPos(m_hwnd, HWND_NOTOPMOST, area.left + 50, area.top + 50, 0, 0, SWP_NOSIZE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);

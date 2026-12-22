@@ -12,6 +12,7 @@ a mod or the console can set them.
 | `openbf2.controls.sprintToggle 0/1` | 0 | one press sprints until the soldier stops, lies down, crouches, fires or aims |
 | `openbf2.controls.aimSpeed <0.1..5>` | 1 | speed of the mouse while aiming, on top of the weapon's own `zoom.mouseSpeedMod` |
 | `openbf2.controls.rawMouse 0/1` | 0 | Windows' raw input in place of DirectInput; can change in a game |
+| `openbf2.controls.windowsKey 0/1` | 1 | in a window and in a borderless one the Windows key works; 0 is retail, which blocks it in every mode |
 
 ## How the keys work
 
@@ -34,6 +35,11 @@ Retail reads the mouse through a DirectInput buffer of 128 events and drops a wh
 1000 Hz and more can do in one slow frame. `IO/Input/RawMouse.cpp` turns `WM_INPUT` reports into the same events, so sensitivity,
 inversion and the control maps are untouched. If Windows refuses, the player stays on DirectInput. While
 `BF2_INPUT_SCRIPT` runs, the script is the mouse.
+
+## The Windows key
+
+Retail reads the keyboard with `DISCL_NOWINKEY`, in a window as well as in full screen. In a window that covers the monitor that key is the way to the
+desktop, so it works there; in full screen it stays blocked (`IO/Input/KeyboardDevice.cpp`).
 
 ## Origin
 

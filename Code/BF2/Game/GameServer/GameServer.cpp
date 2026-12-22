@@ -15,6 +15,7 @@
 #include "../Common/ClientConnection.h"
 #include "../Common/ServerConnection.h"    // ditto - m_loadUnload lives here, not on the base
 #include "../GameLogic/SquadManager/ISquadManager.h"
+#include "../MatchRulesEngine.h"         // [CHOSEN, not recovered] serverStarts
 #if !DEDICATED
 #include "../GeneralSettings.h"          // limitCoopPlayers' two client-only bot-count pushes
 #include "../GraphicsSettingsEngine.h"   // [CHOSEN, not recovered] levelBegins
@@ -495,6 +496,7 @@ bool GameServer::startServer(const std::string& a1, int port, int /* dead - neve
         return false;
     }
 
+    matchrules::serverStarts();                             // [CHOSEN, not recovered] docs/match-rules.md
     m_netServer->setPassword(serverSettings->getPassword());        // +0x40
 #if !DEDICATED
     // [PLATFORM] BF2.exe 0x4CACC2..0x4CACF9, folded away in the dedicated ELF (): a

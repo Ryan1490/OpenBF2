@@ -84,11 +84,7 @@ void Rules::bind(Rml::DataModelConstructor& model, std::function<void(bool click
             changed(true);
         });
     };
-    on("ruleShow", [this](const Rml::VariantList& with) {
-        m_turns = m_turns || m_tab != word(with, 0);
-        m_tab = word(with, 0);
-        m_model.DirtyVariable("ruleTab");
-    });
+    on("ruleShow", [this](const Rml::VariantList& with) { showTab(word(with, 0)); });
     on("ruleStep", [this](const Rml::VariantList& with) {
         const std::string name = word(with, 0);
         const int* const now = place(name);
@@ -102,7 +98,11 @@ void Rules::bind(Rml::DataModelConstructor& model, std::function<void(bool click
     });
     on("ruleSwitch", [this](const Rml::VariantList& with) {
         const std::string name = word(with, 0);
-        if (const int* const now = place(name))
+        if (name == "bots")
+            m_setup.bots = !m_setup.bots;
+        else if (name == "open")
+            m_setup.open = !m_setup.open;
+        else if (const int* const now = place(name))
             set(name, *now ? 0 : 1);
     });
     model.BindEventCallback("ruleRail", [this, changed](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& with) {
@@ -148,6 +148,13 @@ void Rules::bind(Rml::DataModelConstructor& model, std::function<void(bool click
         dropMatch(m_matches, word(with, 0));
         m_changed = true;
     });
+}
+
+void Rules::showTab(const std::string& tab)
+{
+    m_turns = m_turns || m_tab != tab;
+    m_tab = tab;
+    m_model.DirtyVariable("ruleTab");
 }
 
 bool Rules::changed()
@@ -285,6 +292,18 @@ void Rules::row(std::vector<ShownRule>& rows, const std::string& name, const std
     rows.push_back(one);
 }
 
+void Rules::yesNo(std::vector<ShownRule>& rows, const std::string& name, bool on, const std::string& note)
+{
+    ShownRule one;
+    one.name = name;
+    one.title = m_text("rule." + name);
+    one.toggle = true;
+    one.on = on;
+    one.advice = note.empty() ? note : m_text(note);
+    one.met = true;                         // it is said quietly
+    rows.push_back(one);
+}
+
 void Rules::show(const MapCard* card, const std::string (&names)[2])
 {
     m_card = card;
@@ -295,6 +314,11 @@ void Rules::show(const MapCard* card, const std::string (&names)[2])
     std::vector<ShownRule> rows;
     if (m_tab == "match")
     {
+        if (m_matches.edited < 0)               // the same for a whole list
+        {
+            yesNo(rows, "bots", m_setup.bots, "");
+            yesNo(rows, "open", m_setup.open, !m_setup.open ? "" : m_setup.bots ? "rule.openWithBots" : "rule.openAlone");
+        }
         for (const char* one : { "tickets", "minutes", "rounds", "spawnTime", "vehicles", "weather" })
             row(rows, one);
     }

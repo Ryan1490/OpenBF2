@@ -72,13 +72,16 @@ public:
             add("game.tutorial", "play", Kind::Switch, "0", 0.0f);
             add("game.outOfVoting", "play", Kind::Switch, "1", 0.0f);
             add("game.intro", "play", Kind::Switch, "1", 0.0f);
+            return rows;
+        }
+        if (tab == "hud")
+        {
             add("game.crosshairColour", "sight", Kind::Choice, "green", 0.0f);
             add("game.crosshairAlpha", "sight", Kind::Slider, "0.80", 0.8f);
             add("game.mapRotates", "map", Kind::Switch, "1", 0.0f);
             add("game.minimapAlpha", "map", Kind::Slider, "0.80", 0.8f);
             add("game.iconAlpha", "map", Kind::Slider, "0.85", 0.85f);
             add("game.hudAlpha", "map", Kind::Slider, "0.60", 0.6f);
-            return rows;
         }
         if (tab == "controls")
         {
@@ -91,9 +94,12 @@ public:
         {
             const graphics::Setting& one = graphics::setting(i);
             const std::string group = one.group;
-            const std::string its = graphics::ofPicture(one) ? "graphics" : group == "mouse" || group == "feet" ? "controls"
-                                  : group == "hidden" ? "" : "menu";
-            if (its != tab)
+            static const std::map<std::string, std::string> tabs = {        // as ModernMenuBridge.cpp has them
+                { "screen", "display" }, { "rate", "display" }, { "edges", "graphics" }, { "distance", "graphics" }, { "shadows", "graphics" },
+                { "light", "graphics" }, { "weather", "graphics" }, { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "bots", "maps" },
+                { "hud", "hud" }, { "pointer", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
+                { "style", "menu" }, { "colours", "menu" }, { "page", "menu" } };
+            if (!tabs.count(group) || tabs.at(group) != tab)
                 continue;
             modernmenu::SettingRow row;
             row.name = one.name;
@@ -106,7 +112,9 @@ public:
                     row.place = k;
             const std::string name = one.name;
             row.fraction = row.places > 1 ? static_cast<float>(row.place) / (row.places - 1) : 0.0f;
-            row.kind = places.empty() ? Kind::Button : places.size() == 2 && places[1] == "1" && name != "shadows.level"
+            if (group == "colours" && places.empty())
+                row.value = choices.value(i);
+            row.kind = group == "colours" && places.empty() ? Kind::Colour : places.empty() ? Kind::Button : places.size() == 2 && places[1] == "1" && name != "shadows.level"
                           && name != "feet.holdToAim" && name != "feet.crouchToggle" && name != "feet.sprintToggle" ? Kind::Switch
                      : name.find("Range") != std::string::npos || name.find("istance") != std::string::npos || name == "pointer.speed" || name == "feet.aimSpeed"
                      ? Kind::Slider : Kind::Choice;
@@ -119,6 +127,11 @@ public:
             rows.push_back(row);
         }
         return rows;
+    }
+    void set(const std::string& name, const std::string& value) override
+    {
+        const int index = graphics::settingNamed(name);
+        value.empty() ? choices.forget(index) : choices.setValue(index, value);
     }
     void step(const std::string& name, int direction) override
     {
@@ -188,7 +201,16 @@ public:
     modernmenu::Look look() override
     {
         modernmenu::Look look;
-        look.accent = value(graphics::settingNamed("style.accent"));
+        look.style = choices.value(graphics::settingNamed("style.name"));
+        look.palette = choices.value(graphics::settingNamed("colour.palette"));
+        for (const char* role : { "panel", "text", "accent", "side1", "side2", "warn" })
+        {
+            const std::string own = choices.value(graphics::settingNamed(std::string("colour.") + role));
+            if (!own.empty())
+                look.colours.emplace_back(role, own);
+        }
+        look.change = choices.value(graphics::settingNamed("style.change"));
+        look.wide = choices.value(graphics::settingNamed("style.width")) != "narrow";
         const std::string panel = value(graphics::settingNamed("style.panel")), text = value(graphics::settingNamed("style.text"));
         look.panel = panel == "clear" ? 0.62f : panel == "solid" ? 1.0f : 0.87f;
         look.text = text == "small" ? 0.88f : text == "large" ? 1.12f : text == "larger" ? 1.25f : 1.0f;
@@ -222,6 +244,8 @@ private:
     std::vector<std::string> offered(int index)
     {
         const graphics::Setting& one = graphics::setting(index);
+        if (std::string(one.values) == "1 0")       // as ModernMenuBridge::placesOf
+            return { "0", "1" };
         if (*one.values)
             return graphics::words(one.values);
         if (std::string(one.name) == "video.antialiasing")
@@ -234,7 +258,12 @@ private:
     {
         graphics::Conditions conditions;
         const std::vector<std::string> places = offered(index);
-        const bool style = std::string(graphics::setting(index).group) == "style";      // blue, and with movement
+        const std::string group = graphics::setting(index).group, name = graphics::setting(index).name;
+        if (name == "style.name")
+            return choices.value(index);
+        if (std::string(graphics::setting(index).values) == "1 0" && choices.value(index).empty())
+            return "1";
+        const bool style = group == "style" || group == "colours" || group == "card";       // the first value is the usual one
         const std::string value = graphics::resolved(graphics::setting(index), index, choices,
                                                      places.empty() ? "" : style ? places.front() : places.back(), false, conditions);
         return value.empty() ? "Pause" : value;
@@ -542,6 +571,50 @@ bool writeBitmap(IDirect3DDevice9* device, const char* path, int width, int heig
     return true;
 }
 
+// While a game has the screen for itself only the extended Direct3D 9 gives a device. It knows no managed textures: they become
+// dynamic ones, which the pages fill just the same.
+typedef HRESULT (STDMETHODCALLTYPE *CreateTexture)(IDirect3DDevice9*, UINT, UINT, UINT, DWORD, D3DFORMAT, D3DPOOL, IDirect3DTexture9**, HANDLE*);
+CreateTexture s_createTexture = nullptr;
+
+HRESULT STDMETHODCALLTYPE createDynamic(IDirect3DDevice9* device, UINT width, UINT height, UINT levels, DWORD usage, D3DFORMAT format, D3DPOOL pool,
+                                        IDirect3DTexture9** texture, HANDLE* shared)
+{
+    const bool managed = pool == D3DPOOL_MANAGED;
+    return s_createTexture(device, width, height, levels, managed ? usage | D3DUSAGE_DYNAMIC : usage, format, managed ? D3DPOOL_DEFAULT : pool, texture, shared);
+}
+
+// D3DX makes no texture for a device that says that it is an extended one.
+typedef HRESULT (STDMETHODCALLTYPE *QueryInterface)(IDirect3DDevice9*, REFIID, void**);
+QueryInterface s_queryInterface = nullptr;
+
+HRESULT STDMETHODCALLTYPE queryPlain(IDirect3DDevice9* device, REFIID wanted, void** object)
+{
+    if (wanted != __uuidof(IDirect3DDevice9Ex))
+        return s_queryInterface(device, wanted, object);
+    *object = nullptr;
+    return E_NOINTERFACE;
+}
+
+IDirect3DDevice9* beside(HWND window, D3DPRESENT_PARAMETERS& present, HRESULT& refused)
+{
+    IDirect3D9Ex* extended = nullptr;
+    IDirect3DDevice9Ex* device = nullptr;
+    if (FAILED(refused = Direct3DCreate9Ex(D3D_SDK_VERSION, &extended))
+        || FAILED(refused = extended->CreateDeviceEx(0, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &present, nullptr, &device)))
+        return nullptr;
+    void** const functions = *reinterpret_cast<void***>(device);
+    DWORD before = 0;
+    VirtualProtect(functions + 23, sizeof(void*), PAGE_READWRITE, &before);
+    s_createTexture = reinterpret_cast<CreateTexture>(functions[23]);
+    functions[23] = reinterpret_cast<void*>(createDynamic);
+    VirtualProtect(functions + 23, sizeof(void*), before, &before);
+    VirtualProtect(functions, sizeof(void*), PAGE_READWRITE, &before);
+    s_queryInterface = reinterpret_cast<QueryInterface>(functions[0]);
+    functions[0] = reinterpret_cast<void*>(queryPlain);
+    VirtualProtect(functions, sizeof(void*), before, &before);
+    return device;
+}
+
 } // anonymous namespace
 
 int main(int argc, char** argv)
@@ -566,9 +639,14 @@ int main(int argc, char** argv)
     present.hDeviceWindow = window;
     present.Windowed = TRUE;
     present.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-    IDirect3DDevice9* device = nullptr;
-    if (!d3d || FAILED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &present, &device)))
-        return std::printf("no Direct3D 9 device\n"), 1;
+    IDirect3DDevice9* device = nullptr;             // of the first screen that no game has for itself
+    HRESULT refused = E_FAIL;
+    for (UINT screen = 0; d3d && !device && screen < d3d->GetAdapterCount(); ++screen)
+        refused = d3d->CreateDevice(screen, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &present, &device);
+    if (!device)
+        device = beside(window, present, refused);
+    if (!device)
+        return std::printf("no Direct3D 9 device, 0x%08lX\n", static_cast<unsigned long>(refused)), 1;
 
     typedef HRESULT (WINAPI *Load)(IDirect3DSurface9*, const PALETTEENTRY*, const RECT*, LPCSTR, const RECT*, DWORD, D3DCOLOR, void*);
     const HMODULE d3dx = LoadLibraryA("d3dx9_43.dll");
@@ -598,9 +676,12 @@ int main(int argc, char** argv)
     // As Menu/Modern/ModernMenuBridge.cpp has it: the picture before, and how much of it is left.
     int drawnPage = -1;
     float remains = 0.0f, lasts = 0.2f;
-    const auto keep = [&](IDirect3DSurface9* back, float seconds) {
-        remains = dice::hfe::dx9rend::fade::keep(device, back) ? 1.0f : 0.0f;
-        lasts = seconds;
+    std::string way;
+    const auto keep = [&](IDirect3DSurface9* back, float seconds, bool whole) {
+        const modernmenu::Change change = ui->change();
+        way = whole ? change.way : "fade";
+        remains = change.way != "none" && dice::hfe::dx9rend::fade::keep(device, back) ? 1.0f : 0.0f;
+        lasts = seconds * change.time;
     };
     const auto draw = [&](int times) {
         for (int i = 0; i < times; ++i)
@@ -620,11 +701,14 @@ int main(int argc, char** argv)
             const bool leaves = drawnPage >= 0 && drawnPage != static_cast<int>(page) && ui->drawAgain(device, width, height);
             if (!leaves)
                 drawn = ui->draw(page, device, width, height) && drawn;
-            if (remains > 0.0f)
-                dice::hfe::dx9rend::fade::draw(device, back, remains * remains * remains);
+            const float left = remains * remains * remains;
+            if (remains > 0.0f && way == "slide")
+                dice::hfe::dx9rend::fade::draw(device, back, 1.0f, left - 1.0f);
+            else if (remains > 0.0f)
+                dice::hfe::dx9rend::fade::draw(device, back, left, 0.0f, way == "zoom" ? 0.14f * (1.0f - left) : 0.0f);
             remains -= step / lasts;
             if (leaves || ui->turned())
-                keep(back, leaves ? 0.34f : 0.24f);
+                keep(back, leaves ? 0.34f : 0.24f, leaves);
             else if (remains <= 0.0f)
                 dice::hfe::dx9rend::fade::release();
             drawnPage = static_cast<int>(page);
@@ -741,7 +825,7 @@ int main(int argc, char** argv)
         draw(3);
     }
     Sleep(600);
-    draw(200);
+    draw(40);
     const bool written = writeBitmap(device, argv[2], width, height);
     std::printf("%s, %.3f ms per frame, longest %.1f ms; preset %s%s%s%s\n", written && drawn ? "drawn" : "NOT DRAWN", spent / frames,
                 longest, game.preset().c_str(), game.opened ? ", opened" : "", game.closed ? ", closed" : "",

@@ -5,6 +5,7 @@
 	<link type="text/rcss" href="home.rcss"/>
 </head>
 <body class="page home" data-model="menu">
+	<div id="dusk"></div>
 	<div id="pause">
 		<div class="mod">{{title}}</div>
 		<button class="entry" data-event-click="act('resume')">{{ 'menu.resume' | t }}</button>

@@ -321,18 +321,24 @@ void stepGame(const std::string& name, int direction)
 }
 
 // Only what this page shows, with the values of GeneralSettings::setDefaults: that one empties the list of servers too.
-void resetGame()
+void resetGame(bool hud)
 {
-    general()->setAutoReload(true);
-    general()->setItemSelectionReverseItems(true);
-    general()->setShowTutorialMessages(true);
-    general()->setOutOfVoting(false);
-    general()->setViewIntroMovie(true);
-    general()->setMinimapRotate(false);
-    general()->setCrosshairColor(255, 255, 0, 204);
-    general()->setMinimapTransparency(204.0f);
-    general()->setMapIconAlphaTransparency(255.0f);
-    general()->setHUDTransparency(204.0f);
+    if (hud)
+    {
+        general()->setMinimapRotate(false);
+        general()->setCrosshairColor(255, 255, 0, 204);
+        general()->setMinimapTransparency(204.0f);
+        general()->setMapIconAlphaTransparency(255.0f);
+        general()->setHUDTransparency(204.0f);
+    }
+    else
+    {
+        general()->setAutoReload(true);
+        general()->setItemSelectionReverseItems(true);
+        general()->setShowTutorialMessages(true);
+        general()->setOutOfVoting(false);
+        general()->setViewIntroMovie(true);
+    }
     useGame();
 }
 
@@ -716,13 +722,15 @@ std::vector<SettingRow> controls()
     return rows;
 }
 
-std::vector<SettingRow> play()
+std::vector<SettingRow> play(bool hud)
 {
     std::vector<SettingRow> rows;
     if (!general())
         return rows;
     for (const char* group : { "play", "sight", "map" })
     {
+        if (hud != (std::string(group) != "play"))
+            continue;
         for (const Choice& one : kChoices)
             if (std::string(one.group) == group)
                 rows.push_back(rowOf(one));
@@ -807,8 +815,8 @@ void reset(const std::string& tab)
         audio()->setDefaults();
         useSound();
     }
-    else if (tab == "game" && general())
-        resetGame();
+    else if ((tab == "game" || tab == "hud") && general())
+        resetGame(tab == "hud");
     else if (tab == "controls" && settings() && io::controlMapManager)
     {
         endCapture();

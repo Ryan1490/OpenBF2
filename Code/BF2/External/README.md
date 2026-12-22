@@ -18,7 +18,7 @@ local changes small and documented alongside the affected dependency.
 | libogg 1.3.6 and libvorbis 1.3.7 | `libogg-1.3.6/` and `libvorbis-1.3.7/`; Xiph.Org sources | BF2Audio Ogg/Vorbis decoding |
 | Speex 1.0.5 | `speex-1.0.5/`; official Xiph.Org release tarball, unmodified, BSD ([COPYING](speex-1.0.5/COPYING), [provenance, retail table match and build notes](speex-1.0.5/LOCAL_CHANGES.md)) | GameSpy Voice2 codec for the VoIP client (`gvSpeex.c`) |
 | Dear ImGui | `imgui/`; `v1.92.9b-docking`, commit `b48d1af` | Editor UI |
-| RmlUi 6.3 | `rmlui/`; upstream tag `6.3` (`ba95ffe8`), MIT; `Source/Core` and `Include` only, unchanged | Modern menu (`Menu/Modern`) |
+| RmlUi 6.3 | `rmlui/`; upstream tag `6.3` (`ba95ffe8`), MIT; `Source/Core` and `Include` only, one line of ours in `DataViewDefault.cpp`: `data-for` is updated before the views of its elements | Modern menu (`Menu/Modern`) |
 | FreeType 2.14.3 | `freetype/`; upstream tag `VER-2-14-3` (`0a0221a1`), FreeType License; unused modules removed, `include/freetype/config/ftmodule.h` lists only the modules that are kept | Font rendering for RmlUi |
 | ImGuizmo | `ImGuizmo/`; tag `1.10`, commit `b796ac3` | Editor transform gizmo |
 | FFmpeg Bink decoders | `ffmpeg-bink/`; seven unmodified files of FFmpeg 7.1.1 plus an OpenBF2 shim ([README](ffmpeg-bink/README.md)), LGPL-2.1+ | Bink movie playback on macOS and Windows x64 (`RendDX9Abi/BinkFFmpeg.cpp`); Windows x86 uses RAD's `binkw32.dll` |

@@ -60,6 +60,11 @@ borderless or chooses again on the page.
 
 - Borderless is a windowed device whose back buffer is as large as the monitor. Whoever sizes the window, it keeps the
   monitor's area (`WM_WINDOWPOSCHANGING`, `Game/Main/BF2Window.cpp`), so the resolution has no effect and is not offered.
+- That window has the box to minimise (`WS_MINIMIZEBOX`), so that the taskbar and Windows+D can put it away, and is never above the other
+  programs: `toggleFullscreenStyle` clears `WS_EX_TOPMOST` with `SetWindowPos`, since `SetWindowLong` does not.
+- Whether the game has the focus is asked of Windows at every pass (`Window::settleFocus`). The messages alone can leave a window that was
+  clicked, or that was left and entered during a load, without sound and mouse. `DisableProcessWindowsGhosting` keeps Windows from putting a frozen picture in the place of the window
+  while a load answers no message.
 - After an exclusive full screen the desktop's size is read from Windows' settings, since the monitor still has the size of
   that full screen, and the back buffer gets it by name (`windowCoversMonitor`, `RendDX9/VideoOptions.cpp`).
 - `BF2Render::setScreenMode` changes the mode in the main menu. The renderer resets the device by the path of a change of
@@ -89,8 +94,11 @@ closed. The access to them and the list of the actions come from BF2CE's menu (b
 ## The page
 
 Opened with Pause, or with the button in the bar of the main menu, once a profile is chosen. The key can be changed on the
-page. While it is open
-the game gets neither keyboard nor mouse, and goes on. `Escape` closes it.
+page. While it is open the game gets neither keyboard nor mouse, and goes on. `Escape` closes it.
+
+The settings are in categories: display, graphics, sound, controls, game, HUD, maps and interface. `Overlay::tabOf` says which group of the list is
+where. The groups of a category stand in as many columns as the page has room for, each whole, so that the longest column is as short as can be.
+*All by default* is for the category that is open.
 
 `settings.rml`, `menu.rcss` and the texts are plain files. They are read again when they change, and a file of the same
 name in `<mod>/ModernMenu` is used in place of ours. A text that is missing in a language is taken from `english.txt`.
@@ -98,7 +106,8 @@ Without the files, or in an image without the RmlUi library, the settings work a
 
 `Code/Tests/ModernMenu` draws the page without the game, with a click or a key if asked, and writes a picture.
 
-The game behind the page is out of focus, pale and darker (`RendDX9/SoftBackground.*`), so that the page is easy to read.
+The game behind the page is out of focus, pale and darker (`RendDX9/SoftBackground.*`), so that the page is easy to read. On
+a screen of more than 1080 lines it is blurred two to four times: with points further apart instead, a grid shows.
 For three seconds after a graphics setting was changed it is sharp again, since that is what the player wants to see.
 
 The device's state is saved and restored around the page. RmlUi's side allocates managed textures alone, so a reset costs

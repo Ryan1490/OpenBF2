@@ -38,7 +38,7 @@ struct State
 
 State& state()
 {
-    static State s = { { true, false, false, false, 1.0f }, 0, 0, false, false, false, false, false, false, false, false, 0, 0 };
+    static State s = { { true, false, false, false, 1.0f, true }, 0, 0, false, false, false, false, false, false, false, false, 0, 0 };
     return s;
 }
 
@@ -137,6 +137,7 @@ void setHoldToAim(bool on) { state().wanted.holdToAim = on; }
 void setCrouchToggle(bool on) { state().wanted.crouchToggle = on; }
 void setSprintToggle(bool on) { state().wanted.sprintToggle = on; }
 void setAimSpeed(float factor) { state().wanted.aimSpeed = factor >= 0.1f && factor <= 5.0f ? factor : 1.0f; }
+void setWindowsKey(bool on) { state().wanted.windowsKey = on; }
 
 void apply(world::IPlayer* local, io::PlayerInput& input, bool sampled)
 {

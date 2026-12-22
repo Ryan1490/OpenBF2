@@ -23,72 +23,99 @@ const int  kFormat = 1;                     // raise it when a line of the file 
 const Setting kSettings[] =
 {
 //    name                    group       place            target                              values                               presets                               when       cpu gpu mem grows
-    { "screen.mode",          "screen",   OwnValue,        "",                                 "window borderless fullscreen",      "-",                                  AtMenu,     0, 0, 0, false },
-    { "screen.format",        "screen",   OwnValue,        "",                                 "native 4:3 16:10 16:9 21:9 32:9 all", "-",                                AtOnce,     0, 0, 0, false },
-    { "video.resolution",     "screen",   VideoRecord,     "resolution",                       "",                                  "-",                                  AtMenu,     0, 3, 2, false },
-    { "video.antialiasing",   "screen",   VideoRecord,     "antialiasing",                     "",                                  "- Off 2Samples 4Samples 8Samples",   AtMenu,     0, 2, 2, false },
-    { "screen.fitHud",        "screen",   ConsoleProperty, "openbf2.hud.fitScreen",            "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "screen.wantedRate",    "screen",   OwnValue,        "",                                 "0 60 120 144 165",                  "-",                                  AtOnce,     0, 0, 0, false },
+    // Tab "display".
+    { "screen.mode",            "screen",   OwnValue,        "",                                 "window borderless fullscreen",      "-",                                  AtMenu,     0, 0, 0, false },
+    { "screen.format",          "screen",   OwnValue,        "",                                 "native 4:3 16:10 16:9 21:9 32:9 all", "-",                                AtOnce,     0, 0, 0, false },
+    { "video.resolution",       "screen",   VideoRecord,     "resolution",                       "",                                  "-",                                  AtMenu,     0, 3, 2, false },
 
-    { "shadows.level",        "shadows",  ConsoleProperty, "openbf2.sunShadows.enabled",       "0 1",                               "0 1 1 1 1",                          AtOnce,     2, 2, 2, false },
-    { "shadows.size",         "shadows",  ConsoleProperty, "openbf2.sunShadows.size",          "1024 2048 4096 8192",               "1024 1024 2048 4096 8192",           AtOnce,     0, 2, 3, false },
-    { "shadows.farRange",     "shadows",  ConsoleProperty, "openbf2.sunShadows.farRange",      "100 150 200 300 400 600 800 1000",  "100 100 200 300 600",                AtOnce,     2, 2, 0, true  },
-    { "shadows.farInterval",  "shadows",  ConsoleProperty, "openbf2.sunShadows.farInterval",   "6 5 4 3 2 1",                       "4 4 3 3 2",                          AtOnce,     2, 1, 0, true  },
-    { "shadows.nearRange",    "shadows",  ConsoleProperty, "openbf2.sunShadows.nearRange",     "40 60 80 100 150 200",              "40 60 60 80 100",                    AtOnce,     1, 1, 0, false },
-    { "shadows.soldierRange", "shadows",  ConsoleProperty, "openbf2.sunShadows.soldierRange",  "40 60 80 100 150 200",              "40 40 80 100 150",                   AtOnce,     1, 1, 0, false },
+    { "screen.wantedRate",      "rate",     OwnValue,        "",                                 "0 60 120 144 165",                  "-",                                  AtOnce,     0, 0, 0, false },
 
-    { "image.detailDistance", "image",    ConsoleProperty, "openbf2.image.detailDistance",     "0.5 0.75 1 1.25 1.5 2",             "1 0.75 1 1.25 1.5",                  AtOnce,     2, 2, 0, true  },
-    { "video.viewDistance",   "image",    VideoRecord,     "viewDistance",                     "0.5 0.6 0.75 0.9 1",                "1 0.75 0.9 1 1",                     AtOnce,     3, 2, 0, false },
-    { "image.detailFade",     "image",    ConsoleProperty, "openbf2.image.detailFade",         "0 0.25 0.5",                        "0 0 0.25 0.25 0.25",                 AtOnce,     1, 1, 0, false },
-    { "image.softCutouts",    "image",    ConsoleProperty, "openbf2.image.softCutouts",        "0 1",                               "0 0 1 1 1",                          AtOnce,     0, 1, 0, false },
-    { "image.loadingPictures","image",    ConsoleProperty, "openbf2.maps.loadingPictures",     "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 0, 1, false },
-    { "image.autoPictures",   "image",    ConsoleProperty, "openbf2.maps.autoPictures",        "1 0",                               "-",                                  AtOnce,     0, 0, 1, false },
-    { "image.autoMinimap",    "image",    ConsoleProperty, "openbf2.maps.autoMinimap",         "1 0",                               "-",                                  AtOnce,     0, 0, 1, false },
-    { "image.textureMips",    "image",    ConsoleProperty, "openbf2.image.textureMips",        "0 1",                               "0 1 1 1 1",                          NextLevel,  0, 0, 1, false },
+    // Tab "graphics".
+    { "video.antialiasing",     "edges",    VideoRecord,     "antialiasing",                     "",                                  "- Off 2Samples 4Samples 8Samples",   AtMenu,     0, 2, 2, false },
+    { "image.softCutouts",      "edges",    ConsoleProperty, "openbf2.image.softCutouts",        "0 1",                               "0 0 1 1 1",                          AtOnce,     0, 1, 0, false },
+    { "image.detailFade",       "edges",    ConsoleProperty, "openbf2.image.detailFade",         "0 0.25 0.5",                        "0 0 0.25 0.25 0.25",                 AtOnce,     1, 1, 0, false },
+    { "video.textures",         "edges",    VideoRecord,     "textures",                         "1 2 3",                             "3 1 2 3 3",                          NextLevel,  0, 1, 3, false },
+    { "video.filtering",        "edges",    VideoRecord,     "filtering",                        "1 2 3",                             "3 1 2 3 3",                          NextLevel,  0, 1, 0, false },
+    { "image.textureMips",      "edges",    ConsoleProperty, "openbf2.image.textureMips",        "0 1",                               "0 1 1 1 1",                          NextLevel,  0, 0, 1, false },
 
-    { "weather.surfaces",     "weather",  ConsoleProperty, "openbf2.weatherLook.surfaces",     "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 2, 0, false },
-    { "weather.drops",        "weather",  ConsoleProperty, "openbf2.weatherLook.drops",        "0.25 0.5 0.75 1",                   "1 0.5 1 1 1",                        AtOnce,     0, 1, 0, false },
+    { "video.viewDistance",     "distance", VideoRecord,     "viewDistance",                     "0.5 0.6 0.75 0.9 1",                "1 0.75 0.9 1 1",                     AtOnce,     3, 2, 0, false },
+    { "image.detailDistance",   "distance", ConsoleProperty, "openbf2.image.detailDistance",     "0.5 0.75 1 1.25 1.5 2",             "1 0.75 1 1.25 1.5",                  AtOnce,     2, 2, 0, true  },
+    { "video.geometry",         "distance", VideoRecord,     "geometry",                         "1 2 3",                             "3 2 2 3 3",                          NextLevel,  2, 2, 0, false },
+    { "video.terrain",          "distance", VideoRecord,     "terrain",                          "1 2 3",                             "3 1 2 3 3",                          NextLevel,  1, 2, 0, false },
 
-    { "video.textures",       "original", VideoRecord,     "textures",                         "1 2 3",                             "3 1 2 3 3",                          NextLevel,  0, 1, 3, false },
-    { "video.filtering",      "original", VideoRecord,     "filtering",                        "1 2 3",                             "3 1 2 3 3",                          NextLevel,  0, 1, 0, false },
-    { "video.geometry",       "original", VideoRecord,     "geometry",                         "1 2 3",                             "3 2 2 3 3",                          NextLevel,  2, 2, 0, false },
-    { "video.terrain",        "original", VideoRecord,     "terrain",                          "1 2 3",                             "3 1 2 3 3",                          NextLevel,  1, 2, 0, false },
-    { "video.lighting",       "original", VideoRecord,     "lighting",                         "1 2 3",                             "3 2 2 3 3",                          NextLevel,  0, 2, 0, false },
-    { "video.lights",         "original", VideoRecord,     "lights",                           "0 1 2 3",                           "3 1 2 3 3",                          NextLevel,  2, 1, 0, false },
-    { "video.shadows",        "original", VideoRecord,     "shadows",                          "0 3",                               "3 3 3 3 3",                          NextLevel,  1, 1, 0, false },
-    { "video.effects",        "original", VideoRecord,     "effects",                          "1 2 3",                             "3 1 2 3 3",                          NextLevel,  1, 2, 0, false },
+    { "shadows.level",          "shadows",  ConsoleProperty, "openbf2.sunShadows.enabled",       "0 1",                               "0 1 1 1 1",                          AtOnce,     2, 2, 2, false },
+    { "shadows.size",           "shadows",  ConsoleProperty, "openbf2.sunShadows.size",          "1024 2048 4096 8192",               "1024 1024 2048 4096 8192",           AtOnce,     0, 2, 3, false },
+    { "shadows.farRange",       "shadows",  ConsoleProperty, "openbf2.sunShadows.farRange",      "100 150 200 300 400 600 800 1000",  "100 100 200 300 600",                AtOnce,     2, 2, 0, true  },
+    { "shadows.farInterval",    "shadows",  ConsoleProperty, "openbf2.sunShadows.farInterval",   "6 5 4 3 2 1",                       "4 4 3 3 2",                          AtOnce,     2, 1, 0, true  },
+    { "shadows.nearRange",      "shadows",  ConsoleProperty, "openbf2.sunShadows.nearRange",     "40 60 80 100 150 200",              "40 60 60 80 100",                    AtOnce,     1, 1, 0, false },
+    { "shadows.soldierRange",   "shadows",  ConsoleProperty, "openbf2.sunShadows.soldierRange",  "40 60 80 100 150 200",              "40 40 80 100 150",                   AtOnce,     1, 1, 0, false },
+    { "video.shadows",          "shadows",  VideoRecord,     "shadows",                          "0 3",                               "3 3 3 3 3",                          NextLevel,  1, 1, 0, false },
 
-    { "mouse.raw",            "mouse",    ConsoleProperty, "openbf2.controls.rawMouse",        "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "feet.holdToAim",       "feet",     ConsoleProperty, "openbf2.controls.holdToAim",       "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "feet.aimSpeed",        "feet",     ConsoleProperty, "openbf2.controls.aimSpeed",        "0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1 1.1 1.25 1.5 2","-",                                  AtOnce,     0, 0, 0, false },
-    { "feet.parachuteOnJump", "feet",     ConsoleProperty, "openbf2.controls.parachuteOnJump", "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "feet.crouchToggle",    "feet",     ConsoleProperty, "openbf2.controls.crouchToggle",    "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "feet.sprintToggle",    "feet",     ConsoleProperty, "openbf2.controls.sprintToggle",    "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "video.lighting",         "light",    VideoRecord,     "lighting",                         "1 2 3",                             "3 2 2 3 3",                          NextLevel,  0, 2, 0, false },
+    { "video.lights",           "light",    VideoRecord,     "lights",                           "0 1 2 3",                           "3 1 2 3 3",                          NextLevel,  2, 1, 0, false },
+    { "video.effects",          "light",    VideoRecord,     "effects",                          "1 2 3",                             "3 1 2 3 3",                          NextLevel,  1, 2, 0, false },
 
-    { "pointer.perFrame",     "pointer",  ConsoleProperty, "openbf2.hud.pointer.perFrame",     "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "pointer.speed",        "pointer",  ConsoleProperty, "openbf2.hud.pointer.speed",        "0.5 0.75 1 1.25 1.5 2 3",           "-",                                  AtOnce,     0, 0, 0, false },
-    { "bots.makeNavmesh",     "bots",     OwnValue,        "",                                 "0 1",                               "-",                                  NextLevel,  0, 0, 0, false },
+    { "weather.surfaces",       "weather",  ConsoleProperty, "openbf2.weatherLook.surfaces",     "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 2, 0, false },
+    { "weather.drops",          "weather",  ConsoleProperty, "openbf2.weatherLook.drops",        "0.25 0.5 0.75 1",                   "1 0.5 1 1 1",                        AtOnce,     0, 1, 0, false },
 
-    { "page.key",             "page",     OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
-    { "page.language",        "page",     OwnValue,        "",                                 "game english french",               "-",                                  AtOnce,     0, 0, 0, false },
-    { "page.menu",            "page",     OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
-    { "page.autoEnter",       "page",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "page.quietEnd",        "page",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.hatching",        "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.grid",            "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.poles",           "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.names",           "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.inset",           "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.vehicles",        "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.delays",          "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    // Tab "maps".
+    { "image.loadingPictures",  "pictures", ConsoleProperty, "openbf2.maps.loadingPictures",     "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 0, 1, false },
+    { "image.autoPictures",     "pictures", ConsoleProperty, "openbf2.maps.autoPictures",        "1 0",                               "-",                                  AtOnce,     0, 0, 1, false },
+    { "image.autoMinimap",      "pictures", ConsoleProperty, "openbf2.maps.autoMinimap",         "1 0",                               "-",                                  AtOnce,     0, 0, 1, false },
 
-    // Of OpenBF2's own pages (Menu/Modern). The first value is the default.
-    { "style.accent",         "style",    OwnValue,        "",                                 "blue green orange red violet white","-",                                  AtOnce,     0, 0, 0, false },
-    { "style.panel",          "style",    OwnValue,        "",                                 "normal clear solid",                "-",                                  AtOnce,     0, 0, 0, false },
-    { "style.blur",           "style",    OwnValue,        "",                                 "normal light none",                 "-",                                  AtOnce,     0, 0, 0, false },
-    { "style.text",           "style",    OwnValue,        "",                                 "normal small large larger",         "-",                                  AtOnce,     0, 0, 0, false },
-    { "style.still",          "style",    OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "last.match",           "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "page.autoEnter",         "entering", OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "page.quietEnd",          "entering", OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+
+    { "card.poles",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.names",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.reach",             "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.vehicles",          "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.later",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.delays",            "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.hatching",          "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.grid",              "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.inset",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+
+    { "bots.makeNavmesh",       "bots",     OwnValue,        "",                                 "0 1",                               "-",                                  NextLevel,  0, 0, 0, false },
+
+    // Tab "hud".
+    { "screen.fitHud",          "hud",      ConsoleProperty, "openbf2.hud.fitScreen",            "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+
+    { "pointer.perFrame",       "pointer",  ConsoleProperty, "openbf2.hud.pointer.perFrame",     "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "pointer.speed",          "pointer",  ConsoleProperty, "openbf2.hud.pointer.speed",        "0.5 0.75 1 1.25 1.5 2 3",           "-",                                  AtOnce,     0, 0, 0, false },
+
+    // Tab "controls".
+    { "mouse.raw",              "mouse",    ConsoleProperty, "openbf2.controls.rawMouse",        "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "keyboard.windowsKey",    "keyboard", ConsoleProperty, "openbf2.controls.windowsKey",      "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+
+    { "feet.holdToAim",         "feet",     ConsoleProperty, "openbf2.controls.holdToAim",       "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "feet.aimSpeed",          "feet",     ConsoleProperty, "openbf2.controls.aimSpeed",        "0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1 1.1 1.25 1.5 2","-",                                  AtOnce,     0, 0, 0, false },
+    { "feet.parachuteOnJump",   "feet",     ConsoleProperty, "openbf2.controls.parachuteOnJump", "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "feet.crouchToggle",      "feet",     ConsoleProperty, "openbf2.controls.crouchToggle",    "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "feet.sprintToggle",      "feet",     ConsoleProperty, "openbf2.controls.sprintToggle",    "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+
+    // Tab "menu": OpenBF2's own pages (Menu/Modern). The first value is the default; a style or a colour has any value.
+    { "style.name",             "style",    OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "style.width",            "style",    OwnValue,        "",                                 "wide game narrow",                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "style.text",             "style",    OwnValue,        "",                                 "normal small large larger",         "-",                                  AtOnce,     0, 0, 0, false },
+    { "style.panel",            "style",    OwnValue,        "",                                 "normal clear solid",                "-",                                  AtOnce,     0, 0, 0, false },
+    { "style.blur",             "style",    OwnValue,        "",                                 "normal light none",                 "-",                                  AtOnce,     0, 0, 0, false },
+    { "style.change",           "style",    OwnValue,        "",                                 "style fade slide zoom none",        "-",                                  AtOnce,     0, 0, 0, false },
+    { "style.still",            "style",    OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+
+    { "colour.palette",         "colours",  OwnValue,        "",                                 "style deutan tritan",               "-",                                  AtOnce,     0, 0, 0, false },
+    { "colour.accent",          "colours",  OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "colour.panel",           "colours",  OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "colour.text",            "colours",  OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "colour.side1",           "colours",  OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "colour.side2",           "colours",  OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "colour.warn",            "colours",  OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+
+    { "page.key",               "page",     OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "page.language",          "page",     OwnValue,        "",                                 "game english french",               "-",                                  AtOnce,     0, 0, 0, false },
+    { "page.menu",              "page",     OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
+
+    { "last.match",             "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
 };
 const int kSettingCount = sizeof(kSettings) / sizeof(kSettings[0]);
 
@@ -198,10 +225,10 @@ bool sameValue(const std::string& a, const std::string& b)
 
 bool ofPicture(const Setting& setting)
 {
-    for (const char* group : { "mouse", "feet", "pointer", "bots", "page", "card", "style", "hidden" })
+    for (const char* group : { "screen", "rate", "edges", "distance", "shadows", "light", "weather", "pictures" })
         if (std::strcmp(setting.group, group) == 0)
-            return false;
-    return true;
+            return true;
+    return false;
 }
 
 bool validValue(const Setting& setting, const std::string& value)

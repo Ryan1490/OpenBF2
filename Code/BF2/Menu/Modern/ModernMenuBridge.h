@@ -25,6 +25,12 @@ bool windowMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 // True while the page has the keyboard and the mouse, and until the key that closed it is up again.
 bool holdsInput();
 
+// True while a page over the running game has Windows' pointer: the game must neither take the mouse back nor hide the arrow.
+bool holdsPointer();
+
+// The arrow of a menu frame: Windows' own on these pages, else `original`, that of the menu which is drawn. An HCURSOR.
+void* arrow(void* original);
+
 // docs/modern-menu.md. The original main menu, its loading screen and its end of a round are neither drawn nor run.
 bool replacesMenu();
 bool loadsLevel();          // the page of a level that is loaded has the screen
@@ -38,6 +44,7 @@ void runCommandLine();                      // once per frame of the main menu (
 inline void start() {}
 inline void stop() {}
 inline bool holdsInput() { return false; }
+inline bool holdsPointer() { return false; }
 inline bool replacesMenu() { return false; }
 inline bool loadsLevel() { return false; }
 inline bool loadingSettled() { return true; }

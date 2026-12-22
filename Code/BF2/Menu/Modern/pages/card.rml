@@ -1,21 +1,18 @@
 <template name="card">
 <head></head>
 <body>
-	<div class="card" data-if="cardOn">
+	<div class="card" data-if="cardOn" data-class-withFree="cardFree != ''">
 		<div class="cardHead">
 			<div class="cardLine">
 				<div class="cardTitle">{{cardTitle}}</div>
 				<div class="cardKind">{{cardKind}}</div>
 			</div>
-			<div class="cardLine">
-				<div class="cardTabs">
-					<div class="cardTab" data-class-chosen="!cardOpen" data-event-click="cardShow(false)">{{ 'card.map' | t }}</div>
-					<div class="cardTab" data-class-chosen="cardOpen" data-event-click="cardShow(true)">{{ 'card.list' | t }}</div>
-				</div>
-				<div class="cardVersus">{{cardVersus}}</div>
+			<div class="cardTabs">
+				<div class="cardTab" data-class-chosen="!cardOpen" data-event-click="cardShow(false)">{{ 'card.map' | t }}</div>
+				<div class="cardTab" data-class-chosen="cardOpen" data-event-click="cardShow(true)">{{ 'card.list' | t }}</div>
 			</div>
 		</div>
-		<div class="cardPlan" data-class-ruled="cardGridded" data-class-listed="cardOpen" data-class-pointing="cardPointing">
+		<div class="cardPlan" data-class-ruled="cardGridded" data-class-listed="cardOpen" data-class-pointing="cardPointing" data-class-picked="cardPicked">
 		<div class="cardAcross" data-if="cardGridded">
 			<div class="cardAxis" data-style-width="sheetSize" data-style-left="sheetLeft">
 				<div class="cardTick" data-for="one : cardColumns" data-style-left="one.place"></div>
@@ -31,7 +28,7 @@
 			</div>
 		</div>
 		<div class="cardOrigin" data-if="cardGridded">{{cardOrigin}}</div>
-		<div class="cardMap" data-event-mousescroll="cardZoom()" data-event-mousedown="cardHold()" data-event-drag="cardDrag()" data-event-dblclick="cardNear()">
+		<div class="cardMap" data-event-mousescroll="cardZoom()" data-event-mousedown="cardHold()" data-event-drag="cardDrag()" data-event-dblclick="cardNear()" data-event-click="cardPick(-1)">
 			<div class="cardSheet" data-style-width="sheetSize" data-style-height="sheetSize" data-style-left="sheetLeft" data-style-top="sheetTop">
 				<div class="cardGround" data-style-decorator="cardGround" data-style-width="groundSize" data-style-height="groundSize" data-style-left="groundLeft" data-style-top="groundTop"></div>
 				<div class="cardHatching" data-if="cardHatched" data-style-decorator="cardHatching"></div>
@@ -41,10 +38,11 @@
 					<div class="cardLetter" data-for="one : cardColumns" data-style-left="one.middle">{{one.name}}</div>
 					<div class="cardNumber" data-for="one : cardRows" data-style-top="one.middle">{{one.name}}</div>
 				</div>
-				<div class="cardSpot" data-for="one : cardSpots" data-style-left="one.left" data-style-top="one.top" data-class-first="one.team == 1" data-class-second="one.team == 2" data-class-light="!one.heavy" data-class-lit="one.lit"><div data-style-decorator="one.icon"></div></div>
+				<div class="cardReach" data-for="one : cardFlags" data-class-shown="cardReaching || one.picked" data-class-lit="one.picked" data-class-first="one.team == 1" data-class-second="one.team == 2" data-class-box="one.box" data-style-left="one.reachLeft" data-style-top="one.reachTop" data-style-width="one.reachAcross" data-style-height="one.reachAlong" data-style-transform="one.turn"></div>
+				<div class="cardSpot" data-for="one : cardSpots" data-style-left="one.left" data-style-top="one.top" data-class-first="one.team == 1" data-class-second="one.team == 2" data-class-later="one.later" data-class-light="!one.heavy" data-class-lit="one.lit"><div data-style-decorator="one.icon"></div></div>
 				<div data-if="cardPoled">
-				<div class="cardFlag" data-for="one : cardFlags" data-style-left="one.left" data-style-top="one.top" data-class-first="one.team == 1" data-class-second="one.team == 2">
-					<div class="cardPole" data-style-decorator="one.icon"></div>
+				<div class="cardFlag" data-for="one : cardFlags" data-style-left="one.left" data-style-top="one.top" data-class-first="one.team == 1" data-class-second="one.team == 2" data-class-lit="one.lit">
+					<div class="cardPole" data-style-decorator="one.icon" data-event-click="cardPick(it_index)"></div>
 					<div class="cardName" data-if="cardNamed">{{one.name}}</div>
 				</div>
 				</div>
@@ -66,31 +64,52 @@
 				<div class="switch" data-class-on="one.on"><div class="knob"></div></div>
 			</div>
 		</div>
-		<div class="cardTold" data-class-right="cardToldRight" data-class-high="cardToldHigh"><div class="cardToldName">{{cardTold}}</div><div class="cardToldMore">{{cardToldMore}}</div></div>
+		<div class="cardTold" data-class-right="cardToldRight" data-class-high="cardToldHigh"><div class="cardToldName">{{cardTold}}</div><div class="cardToldMore">{{cardToldMore}}</div><div class="cardToldMore" data-if="cardToldTake != ''">{{cardToldTake}}</div></div>
 		<div class="cardHint" data-if="cardOpen">{{ 'card.hint' | t }}</div>
+		<div class="cardFact" data-class-open="cardPicked" data-class-left="cardPickedLeft">
+			<div class="cardFactHead">
+				<div class="cardFactIcon" data-style-decorator="pickedIcon"></div>
+				<div class="grow"><div class="cardFactName">{{pickedName}}</div><div class="cardFactState">{{pickedState}}</div></div>
+				<div class="cardClose" data-event-click="cardPick(-1)">×</div>
+			</div>
+			<div class="cardFactBody">
+				<div class="cardFactLine" data-for="one : pickedFacts"><div class="grow">{{one.label}}</div><div class="cardFactValue">{{one.value}}</div></div>
+				<div class="cardFactSide first" data-if="pickedVehicles1.size > 0">{{pickedSide1}}</div>
+				<div class="cardFactThing first" data-for="one : pickedVehicles1"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div><div class="cardCount">× {{one.count}}</div><div class="cardDelay">{{one.delay}}</div></div>
+				<div class="cardFactSide second" data-if="pickedVehicles2.size > 0">{{pickedSide2}}</div>
+				<div class="cardFactThing second" data-for="one : pickedVehicles2"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div><div class="cardCount">× {{one.count}}</div><div class="cardDelay">{{one.delay}}</div></div>
+			</div>
+		</div>
 		<div class="cardList" data-class-open="cardOpen">
 			<div class="cardSide first">
 				<div class="cardArmy">{{cardTeam1}}</div>
-				<div class="cardVehicle" data-for="one : cardList1" data-event-mouseover="cardPoint(one.line)" data-event-mouseout="cardPoint(-1)"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div><div class="cardCount">× {{one.count}}</div><div class="cardDelay">{{one.delay}}</div></div>
+				<div class="cardVehicle" data-for="one : cardList1" data-class-lit="one.line == cardLine" data-event-mouseover="cardPoint(one.line)" data-event-mouseout="cardPoint(-1)"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div><div class="cardCount">× {{one.count}}</div><div class="cardDelay">{{one.delay}}</div></div>
 				<div class="note" data-if="cardList1.size == 0">{{ 'card.none' | t }}</div>
+				<div class="cardLater" data-if="cardGain1.size > 0">{{ 'card.gain' | t }}</div>
+				<div class="cardVehicle later" data-for="one : cardGain1" data-class-lit="one.line == cardLine" data-event-mouseover="cardPoint(one.line)" data-event-mouseout="cardPoint(-1)"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div><div class="cardCount">× {{one.count}}</div><div class="cardDelay">{{one.delay}}</div></div>
 			</div>
 			<div class="cardSide second">
 				<div class="cardArmy">{{cardTeam2}}</div>
-				<div class="cardVehicle" data-for="one : cardList2" data-event-mouseover="cardPoint(one.line)" data-event-mouseout="cardPoint(-1)"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div><div class="cardCount">× {{one.count}}</div><div class="cardDelay">{{one.delay}}</div></div>
+				<div class="cardVehicle" data-for="one : cardList2" data-class-lit="one.line == cardLine" data-event-mouseover="cardPoint(one.line)" data-event-mouseout="cardPoint(-1)"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div><div class="cardCount">× {{one.count}}</div><div class="cardDelay">{{one.delay}}</div></div>
 				<div class="note" data-if="cardList2.size == 0">{{ 'card.none' | t }}</div>
+				<div class="cardLater" data-if="cardGain2.size > 0">{{ 'card.gain' | t }}</div>
+				<div class="cardVehicle later" data-for="one : cardGain2" data-class-lit="one.line == cardLine" data-event-mouseover="cardPoint(one.line)" data-event-mouseout="cardPoint(-1)"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div><div class="cardCount">× {{one.count}}</div><div class="cardDelay">{{one.delay}}</div></div>
 				<div class="cardArmy free" data-if="cardList0.size > 0">{{ 'card.neutral' | t }}</div>
-				<div class="cardVehicle free" data-for="one : cardList0" data-event-mouseover="cardPoint(one.line)" data-event-mouseout="cardPoint(-1)"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div><div class="cardCount">× {{one.count}}</div><div class="cardDelay">{{one.delay}}</div></div>
+				<div class="cardVehicle free" data-for="one : cardList0" data-class-lit="one.line == cardLine" data-event-mouseover="cardPoint(one.line)" data-event-mouseout="cardPoint(-1)"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div><div class="cardCount">× {{one.count}}</div><div class="cardDelay">{{one.delay}}</div></div>
 			</div>
 		</div>
 		</div>
-		<div class="cardBand first" data-if="cardTeam1 != ''">
+		<div class="cardBand first" data-if="cardTeam1 != '' &amp;&amp; !cardOpen">
 			<div class="cardOwner"><div class="cardBanner" data-style-decorator="cardBanner1"></div><div class="cardTickets">{{cardTickets1}}</div></div>
-			<div class="cardForce" data-for="one : cardBand1" data-event-mouseover="cardPoint(one.line, 1)" data-event-mouseout="cardPoint(-1)" data-class-more="one.name == ''" data-event-click="cardList()"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="cardCount">{{one.count}}</div><div class="cardCalled">{{one.name}}</div></div>
+			<div class="cardHeld" data-if="cardHeld1 != ''"><div class="cardIcon" data-style-decorator="cardHeldIcon1"></div><div class="cardCount">{{cardHeld1}}</div></div>
+			<div class="cardForce" data-for="one : cardBand1" data-event-mouseover="cardPoint(one.line, 1)" data-event-mouseout="cardPoint(-1)" data-class-more="one.name == ''" data-class-later="one.later" data-event-click="cardList()"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="cardCount">{{one.count}}</div><div class="cardCalled">{{one.name}}</div></div>
 		</div>
-		<div class="cardBand second" data-if="cardTeam2 != ''">
+		<div class="cardBand second" data-if="cardTeam2 != '' &amp;&amp; !cardOpen">
 			<div class="cardOwner"><div class="cardBanner" data-style-decorator="cardBanner2"></div><div class="cardTickets">{{cardTickets2}}</div></div>
-			<div class="cardForce" data-for="one : cardBand2" data-event-mouseover="cardPoint(one.line, 1)" data-event-mouseout="cardPoint(-1)" data-class-more="one.name == ''" data-event-click="cardList()"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="cardCount">{{one.count}}</div><div class="cardCalled">{{one.name}}</div></div>
+			<div class="cardHeld" data-if="cardHeld2 != ''"><div class="cardIcon" data-style-decorator="cardHeldIcon2"></div><div class="cardCount">{{cardHeld2}}</div></div>
+			<div class="cardForce" data-for="one : cardBand2" data-event-mouseover="cardPoint(one.line, 1)" data-event-mouseout="cardPoint(-1)" data-class-more="one.name == ''" data-class-later="one.later" data-event-click="cardList()"><div class="cardIcon" data-style-decorator="one.icon"></div><div class="cardCount">{{one.count}}</div><div class="cardCalled">{{one.name}}</div></div>
 		</div>
+		<div class="cardNobody" data-if="cardFree != '' &amp;&amp; !cardOpen"><div class="cardIcon" data-style-decorator="cardFreeIcon"></div><div class="grow">{{cardFree}}</div></div>
 	</div>
 </body>
 </template>

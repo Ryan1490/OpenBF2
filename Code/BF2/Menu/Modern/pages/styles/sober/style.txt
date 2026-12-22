@@ -1,0 +1,15 @@
+# Angles droits, gris neutres, mouvements courts. / Square, neutral greys, short movements.
+name | Sober
+name.french | Sobre
+colour.accent | #e8ecef
+colour.onAccent | #121416
+colour.text | #dfe3e6
+colour.soft | #a7adb3
+colour.faint | #868d94
+colour.panel | #15171a
+colour.ground | #101214
+colour.veil | #08090a
+colour.warn | #f2b14b
+shape.round | 0
+motion.time | 0.6
+motion.page | fade

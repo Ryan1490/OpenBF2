@@ -38,6 +38,7 @@ public:
     // Before a frame. `sides` are how the two are called, "Chine" and "CH"; `card` is without the rules, or null.
     void show(const MapCard* card, const std::string (&names)[2]);
 
+    void showTab(const std::string& tab);   // "match", "bots", "rules", "list" or "saved"
     bool changed();                         // whether the file is to be written; asked once
     bool turns()                            // another tab with this picture; asked once
     {
@@ -53,6 +54,7 @@ private:
     int              advised(const std::string& name) const;            // -2: nothing
     void             set(const std::string& name, int value);
     void             row(std::vector<ShownRule>& rows, const std::string& name, const std::string& title = std::string());
+    void             yesNo(std::vector<ShownRule>& rows, const std::string& name, bool on, const std::string& note);
     void             pick(const std::string& name);
 
     GameSetup&           m_setup;

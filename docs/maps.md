@@ -46,6 +46,13 @@ under the pointer in the list or in the band of its side is lit up on the plan. 
 plan shows a part of it, takes the lower corner with fewer flags. What the [rules of the match](match-rules.md) leave out is not on
 the card.
 
+- A vehicle that comes only once its flag is taken is in a ring, and in a part of its own in the list (*After capture*): `ControlPoint::setTeam` gives
+  the spawners of a flag to the side that took it, and `ObjectSpawner::spawnObject` makes what its template names for that side. A place that one side uses from the start shows its
+  vehicle; what the other side would get there is in the list.
+- A click on a flag tells whose it is, how far it is taken from, how long one soldier needs, what it weighs in the enemy's loss of tickets, and the
+  vehicles of both sides there. The seconds are those of `gpm_cq.py`: `timeToLoseControl` to lower the flag of the enemy, `timeToGetControl` to raise one's own.
+- In the list the map goes to the vehicle that is pointed at, and stays there, so that the wheel can go back.
+
 `openbf2.maps.exportCards 1` draws the card of every mode and size of every level by itself (`pages/sheet.rml`), at the size of the
 window, and writes them to `Documents/Battlefield 2/Infomaps/<mod>/<level>_<mode>_<size>.jpg`. A path in place of the 1 is another
 folder. Typed in a game, it begins when the main menu is back. The error stream says how many were written.
@@ -75,7 +82,8 @@ near and far and some sky, and the sun not in the lens.
 `Info/ingameMap.dds` of the level goes before the one in its `client.zip`, in the game, on the spawn screen and on the map card. A level
 that has none in `Info` gets one, once, right after the pictures and by the same rules: `openbf2-pictures.txt`, a match on this
 computer, a window of 720 lines. One picture does for every mode and size; flags, vehicles and the combat area are drawn over it from
-the layout that is played.
+the layout that is played. The client of a server reads it, and the pictures, like everybody else,
+although it takes only what is in archives while it loads (`Menu/LooseFiles.h`).
 
 The game draws the level itself from straight above, square by square: 4096 points along an edge, 8192 from four kilometres on, 2048
 for half a kilometre or less. It looks from nine kilometres up (`kProjectionFromAfar`, `RendMisc/IRenderView.h`) and not without any

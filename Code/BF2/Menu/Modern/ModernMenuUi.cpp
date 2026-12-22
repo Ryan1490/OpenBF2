@@ -10,11 +10,13 @@
 #include "ModernMenuGame.h"
 #include "ModernMenuHome.h"
 #include "ModernMenuRenderer.h"
+#include "ModernMenuStyle.h"
 #include "../MenuViewport.h"
 
 #include <RmlUi/Core.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <list>
@@ -85,6 +87,11 @@ public:
         }
         CloseClipboard();
     }
+    void SetMouseCursor(const Rml::String& name) override       // the property "cursor" of what is below the pointer
+    {
+        m_cursor = name == "pointer" ? Cursor::Hand : name == "text" ? Cursor::Text : name == "move" ? Cursor::Move : Cursor::Arrow;
+    }
+    Cursor cursor() const { return m_cursor; }
     bool LogMessage(Rml::Log::Type type, const Rml::String& message) override
     {
         if (type == Rml::Log::LT_ERROR || type == Rml::Log::LT_WARNING || type == Rml::Log::LT_ASSERT)
@@ -103,10 +110,12 @@ private:
     }
 
     Backend& m_backend;
+    Cursor   m_cursor = Cursor::Arrow;
     double   m_time = 0.0, m_last = seconds();
 };
 
-// "page:/<name>" in the first folder that has it, "game:<path>" a file of the game or its archives.
+// "page:/<name>" in the first folder that has it, "game:<path>" a file of the game or its archives. What the chosen style brings
+// itself goes before that: its styles/<style>/home.rml is used in place of home.rml.
 class PageFiles : public Rml::FileInterface
 {
 public:
@@ -114,10 +123,22 @@ public:
 
     std::string find(const std::string& name) const
     {
-        for (const std::string& folder : m_folders)
-            if (GetFileAttributesA((folder + "/" + name).c_str()) != INVALID_FILE_ATTRIBUTES)
-                return folder + "/" + name;
+        for (const std::string& within : { "styles/" + m_folder + "/", std::string() })
+            for (const std::string& folder : m_folders)
+                if ((!m_folder.empty() || within.empty()) && GetFileAttributesA((folder + "/" + within + name).c_str()) != INVALID_FILE_ATTRIBUTES)
+                    return folder + "/" + within + name;
         return std::string();
+    }
+    static bool whole(const std::string& path, std::string& data)
+    {
+        FILE* file = nullptr;
+        if (path.empty() || fopen_s(&file, path.c_str(), "rb") != 0)
+            return false;
+        char piece[65536];
+        for (size_t got; (got = std::fread(piece, 1, sizeof(piece), file)) != 0;)
+            data.append(piece, got);
+        std::fclose(file);
+        return true;
     }
     Rml::FileHandle Open(const Rml::String& path) override
     {
@@ -125,15 +146,14 @@ public:
         if (path.compare(0, 5, "game:") == 0)
             return m_game.readFile(path.substr(5), opened->data) ? reinterpret_cast<Rml::FileHandle>(opened.release()) : 0;
         const std::string found = find(path.compare(0, 6, "page:/") == 0 ? path.substr(6) : path);
-        FILE* file = nullptr;
-        if (found.empty() || fopen_s(&file, found.c_str(), "rb") != 0)
+        if (!whole(found, opened->data))
             return 0;
-        char piece[65536];
-        for (size_t got; (got = std::fread(piece, 1, sizeof(piece), file)) != 0;)
-            opened->data.append(piece, got);
-        std::fclose(file);
         if (found.size() > 5 && found.compare(found.size() - 5, 5, ".rcss") == 0)
-            dress(opened->data);
+        {
+            opened->data += '\n';
+            whole(m_folder.empty() ? std::string() : find("style.rcss"), opened->data);        // what the style adds has the last word
+            opened->data = m_style.dressed(opened->data, m_panel, m_still);
+        }
         return reinterpret_cast<Rml::FileHandle>(opened.release());
     }
     void Close(Rml::FileHandle file) override { delete reinterpret_cast<Opened*>(file); }
@@ -156,44 +176,20 @@ public:
     }
     size_t Tell(Rml::FileHandle file) override { return reinterpret_cast<Opened*>(file)->at; }
 
-    void setLook(const Look& look) { m_look = look; }
+    // `folder` of the style, its lines and those of the player.
+    void wear(const std::string& folder, const Style& style, float panel, bool still)
+    {
+        m_folder = folder;
+        m_style = style;
+        m_panel = panel;
+        m_still = still;
+    }
 
 private:
-    // The sheets are written for the usual look; the player's is put in as they are read.
-    void dress(std::string& sheet) const
-    {
-        static const struct { const char* name; int red, green, blue; } kAccents[] = {
-            { "green", 0x5f, 0xd3, 0x8a }, { "orange", 0xff, 0xa0, 0x45 }, { "red", 0xff, 0x74, 0x6b },
-            { "violet", 0xb4, 0x92, 0xff }, { "white", 0xdf, 0xe6, 0xee } };
-        for (const auto& accent : kAccents)
-            if (m_look.accent == accent.name)
-                // Every blue of the sheets, and how far it is from the accent: towards white, or towards black.
-                for (const auto& shade : { std::make_pair("#4da3ff", 0.0f), std::make_pair("#7fbcff", 0.28f), std::make_pair("#9bcbff", 0.44f),
-                                           std::make_pair("#bfe0ff", 0.65f), std::make_pair("#2f6fb8", -0.32f) })
-                {
-                    const auto mixed = [&](int part) {
-                        return static_cast<int>(shade.second >= 0.0f ? part + (255 - part) * shade.second : part * (1.0f + shade.second));
-                    };
-                    char text[16];
-                    std::snprintf(text, sizeof(text), "#%02x%02x%02x", mixed(accent.red), mixed(accent.green), mixed(accent.blue));
-                    exchange(sheet, shade.first, text);
-                }
-        char panel[16];
-        std::snprintf(panel, sizeof(panel), "#0c1016%02x", static_cast<int>(m_look.panel * 255.0f + 0.5f));
-        exchange(sheet, "#0c1016e4", panel);
-        exchange(sheet, "#0c1016d8", panel);
-        if (m_look.still)
-            for (const char* moving : { "animation:", "transition:" })
-                for (size_t at = 0; (at = sheet.find(moving, at)) != std::string::npos;)
-                    sheet.erase(at, sheet.find(';', at) == std::string::npos ? std::string::npos : sheet.find(';', at) + 1 - at);
-    }
-    static void exchange(std::string& text, const std::string& what, const std::string& with)
-    {
-        for (size_t at = 0; (at = text.find(what, at)) != std::string::npos; at += with.size())
-            text.replace(at, what.size(), with);
-    }
-
-    Look m_look;
+    Style       m_style;
+    std::string m_folder;
+    float       m_panel = 0.87f;
+    bool        m_still = false;
     struct Opened
     {
         std::string data;
@@ -203,12 +199,37 @@ private:
     Game&                    m_game;
 };
 
+// The names of the folders below styles/ that have a style.txt, those of the mod first.
+std::vector<std::string> stylesIn(const std::vector<std::string>& folders)
+{
+    std::vector<std::string> names;
+    for (const std::string& folder : folders)
+    {
+        WIN32_FIND_DATAA found;
+        const HANDLE search = FindFirstFileA((folder + "/styles/*").c_str(), &found);
+        if (search == INVALID_HANDLE_VALUE)
+            continue;
+        do
+        {
+            const std::string name = found.cFileName;
+            const auto fits = [](char one) { return std::isalnum(static_cast<unsigned char>(one)) || one == '_' || one == '-'; };       // as the file of settings keeps it
+            if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && std::all_of(name.begin(), name.end(), fits)
+                && std::find(names.begin(), names.end(), name) == names.end()
+                && GetFileAttributesA((folder + "/styles/" + name + "/style.txt").c_str()) != INVALID_FILE_ATTRIBUTES)
+                names.push_back(name);
+        }
+        while (FindNextFileA(search, &found));
+        FindClose(search);
+    }
+    return names;
+}
+
 // The newest write time below the folders, for reading the pages again while they are edited.
-unsigned long long newestWriteTime(const std::vector<std::string>& folders)
+unsigned long long newestWriteTime(const std::vector<std::string>& folders, const std::string& style)
 {
     unsigned long long newest = 0;
     for (const std::string& folder : folders)
-        for (const char* pattern : { "/*.r*", "/texts/*.txt" })
+        for (const std::string& pattern : { std::string("/*.r*"), std::string("/*.txt"), std::string("/texts/*.txt"), "/styles/" + style + "/*.*" })
         {
             WIN32_FIND_DATAA found;
             const HANDLE search = FindFirstFileA((folder + pattern).c_str(), &found);
@@ -227,7 +248,7 @@ unsigned long long newestWriteTime(const std::vector<std::string>& folders)
 struct ShownRow
 {
     Rml::String name, heading, label, value, help, when;
-    Rml::String kind;                       // "choice", "switch", "slider", "button" or "keys"
+    Rml::String kind;                       // "choice", "switch", "slider", "button", "colour" or "keys"
     Rml::String first, second;              // the two keys of an action
     int  fill = 0;                          // of the bar under the value or of the slider, in percent
     int  cpu = 0, gpu = 0, memory = 0;
@@ -235,6 +256,14 @@ struct ShownRow
     bool on = false;
     bool waits = false, lightened = false;
     int  waitsFor = 0;                      // 1 or 2: the key that is waited for
+    Rml::String colour = "transparent";     // of a colour, "#4da3ff"
+    bool own = false, open = false;         // it is the player's and not the style's; its choices are open
+    int  hue = 0, saturation = 0, lightness = 0;
+};
+
+struct ShownColumn
+{
+    std::vector<ShownRow> rows;
 };
 
 struct ShownName
@@ -245,8 +274,10 @@ struct ShownName
 
 struct Shown
 {
-    std::vector<ShownRow>  rows;
-    std::vector<ShownName> tabs, chips;
+    std::vector<ShownRow>    rows;          // all of them, one below the other for the keyboard
+    std::vector<ShownColumn> columns;       // the same, as the page has room for them
+    std::vector<ShownName>   tabs, chips, swatches;
+    Rml::String              tabName, tabHelp;
     ShownRow               selected;
     Rml::String            title, rate, memory, back, close, corner, question, keep, revert, notice, exchangeText;
     Rml::String            costCpu, costGpu, costMemory, lightened, waits, firstKey, secondKey;
@@ -258,7 +289,8 @@ bool same(const ShownRow& a, const ShownRow& b)
     return a.name == b.name && a.heading == b.heading && a.label == b.label && a.value == b.value && a.help == b.help
         && a.when == b.when && a.kind == b.kind && a.first == b.first && a.second == b.second && a.fill == b.fill
         && a.atStart == b.atStart && a.atEnd == b.atEnd && a.on == b.on && a.waits == b.waits && a.lightened == b.lightened
-        && a.waitsFor == b.waitsFor && a.cpu == b.cpu && a.gpu == b.gpu && a.memory == b.memory;
+        && a.waitsFor == b.waitsFor && a.cpu == b.cpu && a.gpu == b.gpu && a.memory == b.memory && a.colour == b.colour && a.own == b.own
+        && a.open == b.open && a.hue == b.hue && a.saturation == b.saturation && a.lightness == b.lightness;
 }
 
 bool same(const ShownName& a, const ShownName& b) { return a.name == b.name && a.label == b.label && a.chosen == b.chosen; }
@@ -271,7 +303,13 @@ template <class T> bool same(const std::vector<T>& a, const std::vector<T>& b)
     return all;
 }
 
-const char* const kTabs[] = { "graphics", "sound", "controls", "game", "menu" };
+bool same(const ShownColumn& a, const ShownColumn& b) { return same(a.rows, b.rows); }
+
+const char* const kTabs[] = { "display", "graphics", "sound", "controls", "game", "hud", "maps", "menu" };
+
+// The colours that are offered at one click; every other one can be mixed.
+const char* const kSwatches[] = { "4da3ff", "6fd6ff", "4fd0c8", "5fd38a", "b6d94c", "ffe14d", "ffb454", "ff8f45", "ff746b", "ff7ab8", "b492ff",
+                                  "8f9dff", "e9eef5", "a4b0c0", "3a4452", "0c1016" };
 
 class UiImpl : public Ui
 {
@@ -310,7 +348,9 @@ public:
             return false;
         }
         bindModel();
-        m_written = newestWriteTime(m_folders);
+        findStyles();
+        wearLook();
+        m_written = newestWriteTime(m_folders, m_style);
         loadTexts();
         m_home.reset(new Home(*m_context, m_game, [this](const std::string& name) { return text(name); },
                               [this] { m_backend.open(); }));
@@ -340,6 +380,9 @@ public:
         if (!document)
             return false;
         const bool fresh = document != before;          // there is no picture of it yet
+        document->SetClass("wide", m_look.wide);
+        document->SetClass("narrow", !m_look.wide);
+        document->SetClass("tall", height / ratio >= 1000.0f && width / ratio >= 1700.0f);      // room for the large card of a map
         if (page == Page::Corner)
             placeCorner(document, width, height);
         if (page == Page::Settings || page == Page::Corner)
@@ -381,6 +424,13 @@ public:
     }
 
     bool turned() override { return m_turned; }
+    Change change() override
+    {
+        Change change;
+        change.way = m_look.still ? "none" : m_look.change.empty() ? m_worn.line("motion.page", "fade") : m_look.change;
+        change.time = static_cast<float>(std::max(0.0, std::min(10.0, m_worn.number("motion.time", 1.0))));
+        return change;
+    }
 
     bool drawAgain(void* d3dDevice, int width, int height) override
     {
@@ -415,6 +465,7 @@ public:
     }
     void mouseWheel(float notches) override { m_context->ProcessMouseWheel(Rml::Vector2f(0.0f, -notches), 0); }
     bool pointerOnPage() override { return m_context->IsMouseInteracting(); }
+    Cursor cursor() override { return m_system.cursor(); }
     bool sheet(float* area) override
     {
         Rml::Element* const panel = m_document && m_page == Page::Settings ? m_document->GetElementById("panel") : nullptr;
@@ -450,7 +501,7 @@ public:
                 place = static_cast<int>(i);
         const int last = static_cast<int>(m_shown.rows.size()) - 1;
         const std::string name = m_shown.rows[place].name;
-        const bool keys = m_shown.rows[place].kind == "keys";
+        const bool keys = m_shown.rows[place].kind == "keys", colour = m_shown.rows[place].kind == "colour";
         switch (key)
         {
         case Key::Up:       select(m_shown.rows[std::max(0, place - 1)].name, true); break;
@@ -461,6 +512,17 @@ public:
         case Key::Right:
             if (keys)
                 put(m_second, key == Key::Right, "aimsSecond");
+            else if (colour)                    // from one of those that are offered to the next
+            {
+                const int count = static_cast<int>(m_shown.swatches.size());
+                int at = key == Key::Right ? -1 : count;
+                for (int i = 0; i < count; ++i)
+                    if (m_shown.swatches[i].name == m_shown.rows[place].colour)
+                        at = i;
+                at += key == Key::Right ? 1 : -1;
+                if (at >= 0 && at < count)
+                    paint(name, m_shown.swatches[at].name);
+            }
             else
                 step(name, key == Key::Left ? -1 : 1);
             break;
@@ -473,6 +535,8 @@ public:
         case Key::Clear:
             if (keys)
                 m_backend.clear(name, m_second);
+            if (colour)
+                paint(name, std::string());
             break;
         default:
             break;
@@ -637,8 +701,18 @@ private:
             row.RegisterMember("waits", &ShownRow::waits);
             row.RegisterMember("lightened", &ShownRow::lightened);
             row.RegisterMember("waitsFor", &ShownRow::waitsFor);
+            row.RegisterMember("colour", &ShownRow::colour);
+            row.RegisterMember("own", &ShownRow::own);
+            row.RegisterMember("open", &ShownRow::open);
+            row.RegisterMember("hue", &ShownRow::hue);
+            row.RegisterMember("saturation", &ShownRow::saturation);
+            row.RegisterMember("lightness", &ShownRow::lightness);
         }
         model.RegisterArray<std::vector<ShownRow>>();
+        if (auto column = model.RegisterStruct<ShownColumn>())
+            column.RegisterMember("rows", &ShownColumn::rows);
+        model.RegisterArray<std::vector<ShownColumn>>();
+        model.RegisterTransformFunc("s", [this](const Rml::VariantList& with) { return Rml::Variant(text(word(with, 0))); });
         if (auto name = model.RegisterStruct<ShownName>())
         {
             name.RegisterMember("name", &ShownName::name);
@@ -646,7 +720,10 @@ private:
             name.RegisterMember("chosen", &ShownName::chosen);
         }
         model.RegisterArray<std::vector<ShownName>>();
-        model.Bind("rows", &m_shown.rows);
+        model.Bind("columns", &m_shown.columns);
+        model.Bind("swatches", &m_shown.swatches);
+        model.Bind("tabName", &m_shown.tabName);
+        model.Bind("tabHelp", &m_shown.tabHelp);
         model.Bind("tabs", &m_shown.tabs);
         model.Bind("chips", &m_shown.chips);
         model.Bind("selected", &m_shown.selected);
@@ -708,9 +785,15 @@ private:
             if (width <= 0.0f)
                 return;
             const float x = event.GetParameter<float>("mouse_x", 0.0f) - rail->GetAbsoluteOffset(Rml::BoxArea::Content).x;
-            m_backend.slide(word(with, 0), std::max(0.0f, std::min(1.0f, x / width)), word(with, 1) == "1");
+            const float fraction = std::max(0.0f, std::min(1.0f, x / width));
+            const std::string name = word(with, 0);
+            if (name.find(':') != std::string::npos)        // "colour.accent:hue"
+                mix(name.substr(0, name.find(':')), name.substr(name.find(':') + 1), fraction);
+            else
+                m_backend.slide(name, fraction, word(with, 1) == "1");
             m_nextRefresh = 0;
         });
+        on("paint", [this](const Rml::VariantList& with) { paint(word(with, 0), word(with, 1)); });
         on("exchange", [this](const Rml::VariantList&) { m_backend.exchange(); });
         on("confirm", [this](const Rml::VariantList& with) { m_backend.confirm(word(with, 0) == "1"); });
         on("open", [this](const Rml::VariantList&) { m_backend.open(); });
@@ -740,9 +823,86 @@ private:
         select(name, false);
         if (name == "page.key")
             m_backend.changeKey();
+        else if (name == "style.name")
+            chooseStyle(direction);
+        else if (name.compare(0, 7, "colour.") == 0 && name != "colour.palette")
+        {
+            m_open = m_open == name ? std::string() : name;
+            m_mixed = shadeOf(shownColour(name));
+        }
         else
             m_backend.step(name, direction);
         m_nextRefresh = 0;
+    }
+
+    // ---- style and colours ----
+
+    // The default comes first: what the mod names, or this program.
+    void chooseStyle(int direction)
+    {
+        int place = 0;
+        for (size_t i = 0; i < m_styles.size(); ++i)
+            if (m_styles[i].first == m_look.style)
+                place = static_cast<int>(i) + 1;
+        const int count = static_cast<int>(m_styles.size()) + 1;
+        const int next = direction ? place + direction : (place + 1) % count;
+        if (next < 0 || next >= count)
+            return;
+        m_turns = true;
+        m_backend.set("style.name", next ? m_styles[next - 1].first : std::string());
+    }
+
+    Colour shownColour(const std::string& name) const { return m_worn.colour(name.substr(name.find('.') + 1)); }
+
+    void paint(const std::string& name, const std::string& colour)
+    {
+        select(name, false);
+        Colour wanted;
+        const bool own = colourOf(colour, wanted);
+        m_backend.set(name, own ? textOf(wanted) : std::string());
+        wearLook();
+        m_mixed = shadeOf(shownColour(name));
+        m_nextRefresh = 0;
+    }
+
+    // One of the three, the other two as they were: a grey keeps the hue that it had.
+    void mix(const std::string& name, const std::string& part, double fraction)
+    {
+        (part == "hue" ? m_mixed.hue : part == "saturation" ? m_mixed.saturation : m_mixed.lightness) = fraction;
+        m_backend.set(name, textOf(colourOf(m_mixed)));
+    }
+
+    void findStyles()
+    {
+        m_styles.clear();
+        for (const std::string& name : stylesIn(m_folders))
+        {
+            Style style;
+            std::string lines;
+            for (size_t i = 0; i < m_folders.size() && lines.empty(); ++i)
+                PageFiles::whole(m_folders[i] + "/styles/" + name + "/style.txt", lines);
+            style.read(lines);
+            m_styles.emplace_back(name, style);
+        }
+    }
+
+    const Style* styleNamed(const std::string& name) const
+    {
+        for (const auto& one : m_styles)
+            if (one.first == name)
+                return &one.second;
+        return nullptr;
+    }
+
+    // Of a player who has chosen none: "style | name" in the style.txt beside the pages, that of the mod first. Its other lines
+    // change that style, so that a mod can have its colours without a folder of its own.
+    std::string defaultStyle(std::string& lines) const
+    {
+        for (size_t i = 0; i < m_folders.size() && lines.empty(); ++i)
+            PageFiles::whole(m_folders[i] + "/style.txt", lines);
+        Style named;
+        named.read(lines);
+        return named.line("style", "modern");
     }
 
     Rml::Element* chosenRow() const
@@ -800,6 +960,8 @@ private:
 
         std::vector<ShownRow> rows;
         std::string group;
+        std::string nothing;
+        const Style* const ofMod = styleNamed(defaultStyle(nothing));
         const auto heading = [&](const std::string& of) {
             const bool first = of != group;
             group = of;
@@ -820,7 +982,7 @@ private:
             if (!its.empty())
                 row.when = its;
             row.kind = setting.kind == Kind::Switch ? "switch" : setting.kind == Kind::Slider ? "slider"
-                     : setting.kind == Kind::Button ? "button" : "choice";
+                     : setting.kind == Kind::Button ? "button" : setting.kind == Kind::Colour ? "colour" : "choice";
             row.on = setting.value != "0";
             row.atStart = setting.place <= 0;
             row.atEnd = setting.place >= setting.places - 1;
@@ -831,6 +993,30 @@ private:
             row.memory = setting.memory;
             row.waits = setting.waits;
             row.lightened = setting.lightened;
+            if (setting.kind == Kind::Colour)
+            {
+                const Colour colour = shownColour(setting.name);
+                row.colour = "#" + textOf(colour);
+                row.own = !setting.value.empty();
+                row.value = text(row.own ? "ui.ownColour" : "ui.ofStyle");
+                row.open = setting.name == m_open;
+                const Shade shade = row.open ? m_mixed : shadeOf(colour);
+                row.hue = static_cast<int>(shade.hue * 100.0 + 0.5);
+                row.saturation = static_cast<int>(shade.saturation * 100.0 + 0.5);
+                row.lightness = static_cast<int>(shade.lightness * 100.0 + 0.5);
+            }
+            if (setting.name == "style.name")
+            {
+                int place = 0;
+                for (size_t i = 0; i < m_styles.size(); ++i)
+                    if (m_styles[i].first == setting.value)
+                        place = static_cast<int>(i) + 1;
+                row.kind = "choice";
+                row.value = place ? m_styles[place - 1].second.title(m_language) : replaced(text("style.name=default"), "#", ofMod ? ofMod->title(m_language) : "");
+                row.atStart = place == 0;
+                row.atEnd = place == static_cast<int>(m_styles.size());
+                row.fill = m_styles.empty() ? 0 : place * 100 / static_cast<int>(m_styles.size());
+            }
             rows.push_back(row);
         }
         if (m_tab == "controls")
@@ -863,12 +1049,19 @@ private:
         }
         if (selected)
             put(m_shown.costs, selected->cpu + selected->gpu + selected->memory > 0, "costs");
-        putAll(m_shown.rows, rows, "rows");
+        std::vector<ShownColumn> columns = inColumns(rows, columnCount());
+        putAll(m_shown.columns, columns, "columns");
+        m_shown.rows.swap(rows);
 
-        std::vector<ShownName> tabs, chips;
+        std::vector<ShownName> tabs, chips, swatches;
         for (const char* name : kTabs)
             tabs.push_back({ name, text(std::string("tab.") + name), m_tab == name });
         putAll(m_shown.tabs, tabs, "tabs");
+        put(m_shown.tabName, Rml::String(text("tab." + m_tab)), "tabName");
+        put(m_shown.tabHelp, Rml::String(textOrNothing("tab." + m_tab + ".help")), "tabHelp");
+        for (const char* colour : kSwatches)
+            swatches.push_back({ std::string("#") + colour, "", false });
+        putAll(m_shown.swatches, swatches, "swatches");
         if (m_tab == "graphics")
         {
             const std::string chosen = m_backend.preset();
@@ -908,6 +1101,60 @@ private:
         put(m_shown.keep, replaced(text("ui.keep"), "#", std::to_string(static_cast<int>(left + 0.99f))), "keep");
     }
 
+    // As many as fit beside each other.
+    int columnCount() const
+    {
+        const float width = m_context->GetDimensions().x / m_context->GetDensityIndependentPixelRatio();
+        return m_look.wide ? std::max(1, std::min(3, static_cast<int>((width - 700.0f) / 540.0f))) : 1;
+    }
+
+    // Whole groups, one after the other, so that the longest column is as short as can be.
+    static std::vector<ShownColumn> inColumns(const std::vector<ShownRow>& rows, int count)
+    {
+        std::vector<size_t> begins;
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (i == 0 || !rows[i].heading.empty())
+                begins.push_back(i);
+        begins.push_back(rows.size());
+        const int groups = static_cast<int>(begins.size()) - 1;
+        const auto height = [&](int from, int to) { return static_cast<int>(begins[to] - begins[from]) + (to - from); };       // in rows, a heading is one
+        std::vector<int> best(1, 0), now;
+        int least = 1 << 30;
+        const std::function<void(int, int)> tried = [&](int from, int highest) {
+            const int left = count - static_cast<int>(now.size());
+            if (highest >= least)
+                return;
+            if (from == groups || left == 1)
+            {
+                const int high = std::max(highest, height(from, groups));
+                if (high < least)
+                {
+                    least = high;
+                    best = now;
+                    best.push_back(from);
+                }
+                return;
+            }
+            for (int to = from + 1; to <= groups; ++to)
+            {
+                now.push_back(from);
+                tried(to, std::max(highest, height(from, to)));
+                now.pop_back();
+            }
+        };
+        if (groups > 0)
+            tried(0, 0);
+        std::vector<ShownColumn> columns;
+        for (size_t c = 0; c < best.size() && groups > 0; ++c)
+        {
+            const size_t from = begins[best[c]], to = c + 1 < best.size() ? begins[best[c + 1]] : rows.size();
+            ShownColumn column;
+            column.rows.assign(rows.begin() + from, rows.begin() + to);
+            columns.push_back(column);
+        }
+        return columns;
+    }
+
     // ---- documents ----
 
     bool render(int width, int height)
@@ -924,10 +1171,7 @@ private:
         if (m_document && page == m_page)
             return m_document;
         if (m_document)
-        {
-            m_document->Close();
-            m_context->Update();
-        }
+            closeDocument();
         m_page = page;
         static const char* const kFiles[] = { "settings.rml", "corner.rml", "home.rml", "pause.rml", "loading.rml", "round.rml", "sheet.rml" };
         const std::string file = kFiles[static_cast<int>(page)];
@@ -960,16 +1204,55 @@ private:
         document->SetProperty(Rml::PropertyId::LineHeight, pixels(24.0f * unit));
     }
 
-    void wearLook()
+    void wearLook(bool again = false)
     {
         const Look wanted = m_backend.look();
-        if (wanted == m_look)
-            return;
+        const bool sheets = again || m_style.empty() || !wanted.sameSheets(m_look);
         m_look = wanted;
-        m_files.setLook(wanted);
+        if (!sheets)
+            return;
+        std::string lines;
+        const std::string own = defaultStyle(lines);
+        const Style* const chosen = styleNamed(wanted.style);
+        const std::string before = m_style;
+        m_style = chosen ? wanted.style : styleNamed(own) ? own : "modern";
+        m_worn = styleNamed(m_style) ? *styleNamed(m_style) : Style();
+        if (!chosen)
+            m_worn.read(lines);
+        m_worn.setPalette(wanted.palette);
+        for (const auto& colour : wanted.colours)
+            m_worn.setColour(colour.first, colour.second);
+        m_files.wear(m_style, m_worn, wanted.panel, wanted.still);
+        loadStyleFont();
         Rml::Factory::ClearStyleSheetCache();
-        if (m_document)
+        if (m_document && before != m_style)    // it may have pages of its own
+            closeDocument();
+        else if (m_document)
             m_document->ReloadStyleSheet();     // the page stays where it was scrolled to
+    }
+
+    void closeDocument()
+    {
+        m_document->Close();
+        m_document = nullptr;
+        m_missing = false;
+        m_context->Update();
+    }
+
+    // "font.regular | fonts/Mine.ttf" and "font.bold": beside the style or beside the pages. Letters that it lacks come from ours.
+    void loadStyleFont()
+    {
+        const std::string regular = m_worn.line("font.regular"), bold = m_worn.line("font.bold", regular);
+        if (regular.empty())
+            return;
+        const std::string family = "Style " + m_style;
+        if (m_styleFonts.find(family) == m_styleFonts.end())
+            m_styleFonts[family] = loadFont(m_files.find(regular), Rml::Style::FontWeight::Normal, family.c_str(), false)
+                                && loadFont(m_files.find(bold), Rml::Style::FontWeight::Bold, family.c_str(), false);
+        if (!m_styleFonts[family])
+            return;
+        m_worn.read("font.family | " + family);
+        m_files.wear(m_style, m_worn, m_look.panel, m_look.still);
     }
 
     void readAgain()
@@ -978,16 +1261,14 @@ private:
         if (now - m_lastLook < 1000)
             return;
         m_lastLook = now;
-        const unsigned long long newest = newestWriteTime(m_folders);
+        const unsigned long long newest = newestWriteTime(m_folders, m_style);
         if (newest == m_written)
             return;
         m_written = newest;
-        Rml::Factory::ClearStyleSheetCache();
+        findStyles();
+        wearLook(true);
         if (m_document)
-            m_document->Close();
-        m_document = nullptr;
-        m_missing = false;
-        m_context->Update();
+            closeDocument();
         loadTexts();
     }
 
@@ -1006,7 +1287,7 @@ private:
             && loadFont(m_files.find("fonts/RobotoCondensed-SemiBold.ttf"), Rml::Style::FontWeight::Bold);
     }
 
-    bool loadFont(const std::string& path, Rml::Style::FontWeight weight, const char* family = "Interface")
+    bool loadFont(const std::string& path, Rml::Style::FontWeight weight, const char* family = "Interface", bool forOthers = true)
     {
         FILE* file = nullptr;
         if (path.empty() || fopen_s(&file, path.c_str(), "rb") != 0)
@@ -1018,7 +1299,7 @@ private:
             font.insert(font.end(), piece, piece + got);
         std::fclose(file);
         return Rml::LoadFontFace(Rml::Span<const Rml::byte>(reinterpret_cast<const Rml::byte*>(font.data()), font.size()),
-                                 family, Rml::Style::FontStyle::Normal, weight, true);
+                                 family, Rml::Style::FontStyle::Normal, weight, forOthers);
     }
 
     Backend&                           m_backend;
@@ -1026,6 +1307,12 @@ private:
     std::vector<std::string>           m_folders;
     PageFiles                          m_files;
     Look                               m_look;
+    std::vector<std::pair<std::string, Style> > m_styles;       // by the names of their folders, those of the mod first
+    std::string                        m_style;                 // the one that the pages have now
+    Style                              m_worn;                  // the same, with what the player has changed
+    std::map<std::string, bool>        m_styleFonts;            // families, and whether they could be read
+    std::string                        m_open;                  // the colour that is being chosen
+    Shade                              m_mixed = { 0.0, 0.0, 0.0 };
     SystemInterface                    m_system;
     RendererD3D9                       m_renderer;
     std::list<std::vector<char>>       m_fonts;                 // RmlUi reads them until it stops

@@ -13,8 +13,9 @@ namespace hfe {
 namespace world { class IObjectTemplate; }
 namespace matchrules {
 
-// For the match that the player has just asked for, and those that follow it on the same server.
-void choose(const Rules& rules, bool bots, int count);
+// For the match that the player has just asked for, and those that follow it on the same server. `open`: other computers of the
+// network can join; else the server has a password that nobody knows. The player of this computer needs none.
+void choose(const Rules& rules, bool bots, int count, bool open);
 
 // The maps that follow each other, each with its own rules: levelBegins takes those of the map that comes. After choose().
 struct Planned
@@ -26,6 +27,7 @@ struct Planned
     int         minutes, tickets;       // 0: no limit; percent
 };
 void plan(const std::vector<Planned>& maps);
+void serverStarts();                    // just before the server tells the network its password
 int  planned();                         // which of them is played, from 0; -1: there is no list
 void forget();                          // another match, or somebody else's server
 const Rules* chosen();                  // null: none

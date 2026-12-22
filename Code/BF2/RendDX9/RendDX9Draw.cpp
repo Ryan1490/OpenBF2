@@ -507,9 +507,9 @@ static bool keepOffered()
     return kept;
 }
 
-static void fadeOffered(float strength)
+static void fadeOffered(float strength, float across, float larger)
 {
-    if (s_offered && fade::draw(device(), s_offered, strength))
+    if (s_offered && fade::draw(device(), s_offered, strength, across, larger))
         s_fades = true;
 }
 
