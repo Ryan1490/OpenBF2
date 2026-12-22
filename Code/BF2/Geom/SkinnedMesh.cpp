@@ -43,6 +43,10 @@
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK && defined(BF2_ANIM_WEIGHT) && BF2_ANIM_WEIGHT
 #include "LocomotionWeight.h"
 #define BF2_VISUAL_WEIGHT 1
+#if defined(BF2_ANIM_STRIDE) && BF2_ANIM_STRIDE
+#include "StrideBlend.h"
+#define BF2_VISUAL_STRIDE 1
+#endif
 #endif
 #endif
 #endif
@@ -1398,6 +1402,33 @@ void SkinnedMesh::updateBonePalettes()
                 ahead[0]=ahead[1]=0;
             }
             const Mat4* base = lower ? lower : m_boneTransforms;
+#if BF2_VISUAL_STRIDE
+            // [CHOSEN, not recovered] #9, #11. Local rotations precede
+            // contacts so IK and its diagnostics use the same leg pose.
+            Mat4 strideBase[13];
+            bool blended=false;
+            if (current && !state.graph.pose && state.graph.gait!=locomotion::Idle &&
+                (unsigned(snapshot)&locomotion::local) && !supports[0].id && !supports[1].id) {
+                using Stride=bool (*)(const void*,std::uint64_t,locomotion::stride::Packet*);
+                static const auto stride=reinterpret_cast<Stride>(
+                    GetProcAddress(GetModuleHandleW(nullptr),"BF2_DisplayStrideV1"));
+                locomotion::stride::Packet packet;
+                if (stride && stride(m_boneTransforms,snapshot,&packet)) {
+                    for (int i=0;i<13;++i) strideBase[i]=base[i];
+                    float delta=0;
+                    blended=locomotion::stride::apply(strideBase,packet,delta);
+                    if (blended) base=strideBase;
+                    // [TEMP] One line per sampled frame, bounded across palettes.
+                    static thread_local unsigned reports=0,last=0;
+                    if (reports<160 && frame!=last && (frame%3==0 || !blended)) {
+                        last=frame; ++reports;
+                        std::fprintf(stderr,"BF2_STRIDE frame=%u serial=%u pair=%u axis=%u speed=%u phase=%.5f blend=%.4f amount=%.4f delta=%.5f applied=%d\n",
+                            frame,unsigned(snapshot>>32),packet.pair,packet.direction,
+                            (unsigned(snapshot)>>5)&16383u,packet.phase,packet.blend,packet.strength,delta,int(blended));
+                    }
+                }
+            }
+#endif
             for (int i=0;i<13;++i) state.grounded[i] = base[i];
             const auto* root=getGeometryTransformation();
             const bool moving = state.graph.gait != locomotion::Idle &&
@@ -1499,6 +1530,9 @@ void SkinnedMesh::updateBonePalettes()
                 }
             }
             if (adjusted) lower = state.grounded;
+#if BF2_VISUAL_STRIDE
+            if (blended) lower=state.grounded;
+#endif
 #if BF2_VISUAL_WEIGHT
             // [CHOSEN, not recovered] #11 and #12. This layer consumes
             // the solved ankles. It never feeds the next graph evaluation.

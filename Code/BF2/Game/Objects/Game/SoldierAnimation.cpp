@@ -56,6 +56,10 @@
 #include "../../../Geom/LocomotionGraph.h"
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
 #include "../../../Geom/GroundPose.h"
+#if defined(BF2_ANIM_STRIDE) && BF2_ANIM_STRIDE
+#include "../../../Animation/BoneAnimation/StrideSource.h"
+#define BF2_STRIDE_SOURCE 1
+#endif
 #include <atomic>
 #include <cstdio>
 #endif
@@ -130,6 +134,9 @@ struct LocalDisplay {
     }
 };
 LocalDisplay localDisplay;
+#if BF2_STRIDE_SOURCE
+locomotion::stride::Mailbox strideDisplay;
+#endif
 #endif
 Sample* bucket(const void* key)
 {
@@ -149,6 +156,14 @@ std::uint64_t publishGraph(const void* key, unsigned value)
 }
 }
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+#if BF2_STRIDE_SOURCE
+// [CHOSEN, not recovered] #9 and #11. Optional preview link. Require
+// the same graph serial as the render pass, including the owner key.
+extern "C" __declspec(dllexport) bool BF2_DisplayStrideV1(const void* key,
+    std::uint64_t stamp,locomotion::stride::Packet* out) {
+    return out && strideDisplay.read(key,stamp,*out);
+}
+#endif
 extern "C" __declspec(dllexport) bool BF2_FootContactsV1(const void* key, dice::hfe::ground::Contact* out)
 {
     return out && localDisplay.read(key,out)!=0;
@@ -786,6 +801,10 @@ void Soldier::updateAnimationSystems(float dt)
     }
 
     // Selection is repeated at each shipped call site: callbacks may change character mode.
+#if BF2_STRIDE_SOURCE
+    std::uint64_t strideStamp=0;
+    const void* strideOwner=nullptr;
+#endif
     const auto activeSystem = [this]() -> anim::IAnimationSystem*
     {
         return m_characterMode == 0 ? m_animationSystem1P : m_animationSystem3P;
@@ -919,6 +938,13 @@ void Soldier::updateAnimationSystems(float dt)
         }
         if (value & locomotion::local) {
             localDisplay.publish(bones,publication,probe);
+#if BF2_STRIDE_SOURCE
+            if (!m_pose && probe.key==bones && !probe.support[0].id && !probe.support[1].id &&
+                (ground::usable(probe.contact[0]) || ground::usable(probe.contact[1]))) {
+                strideStamp=publication;
+                strideOwner=bones;
+            }
+#endif
             static unsigned previews=0;
             if ((probe.clearance[0]>0 || probe.clearance[1]>0) && previews<8) {
                 ++previews;
@@ -1018,6 +1044,18 @@ void Soldier::updateAnimationSystems(float dt)
     }
 
     activeSystem()->update(this, dt);                                        // +0x10
+#if BF2_STRIDE_SOURCE
+    // [CHOSEN, not recovered] #11. Read the updated native clock only.
+    // No second player, event traversal or callback through the renderer.
+    if (strideStamp && m_characterMode==1 && !m_pose && !m_ragDoll && !m_byte27D &&
+        m_collisionSkeleton && m_collisionSkeleton->m_transforms==strideOwner && activeSystem()) {
+        static thread_local locomotion::stride::Clock clock{};
+        locomotion::stride::Packet packet;
+        if (anim::stride_source::evaluate(*activeSystem(),strideOwner,strideStamp,
+                                         horizontalSpeed,dt,clock,packet))
+            strideDisplay.publish(strideOwner,strideStamp,packet);
+    }
+#endif
 }
 
 // Evaluates soldier, item and vehicle animation layers onto the active skeleton over dt.
