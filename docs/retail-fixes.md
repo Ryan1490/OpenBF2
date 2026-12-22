@@ -3032,3 +3032,15 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Client; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/RendDX9/TextureManager.cpp`
+
+### A pixel shader of more than 16 KB
+
+- **Retail:** To see for which shader model an effect was compiled, the renderer reads the code of its pixel shader into 16384
+  bytes on the stack. It asks for the size first and passes that on without a comparison (`RendDX9.dll` `0x1004BCD0`: the
+  frame takes 0x42DC bytes at `0x1004BCD3`, the size is asked for at `0x1004BDCF`, the code read at `0x1004BDE0`; 1.50 image
+  with MD5 `f22344f3e13fd2370de2cfd528b04650`). A longer shader overwrites the stack, and the game ends while it loads a level.
+  Shader model 3 allows such shaders, and those of a building in the rain are.
+- **OpenBF2:** The room is as large as the shader.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/RendDX9/Ra/RaShader.cpp`
