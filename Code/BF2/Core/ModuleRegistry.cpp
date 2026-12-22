@@ -47,6 +47,7 @@ std::list<ConsoleObject*>& settingsConsoleObjects();        // Game/Module.cpp, 
 #endif
 std::list<ConsoleObject*>& banListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& spawnSystemConsoleObjects();     // Game/GameLogic/SpawnSystem/SpawnSystemConsole.cpp
+namespace weather { std::list<ConsoleObject*>& consoleObjects(); }   // Game/Weather/WeatherConsole.cpp [CHOSEN, not recovered]
 namespace io {
 std::list<ConsoleObject*>& fileManagerConsoleObjects();     // IO/Module.cpp
 std::list<ConsoleObject*>& controlMapConsoleObjects();      // IO/Module.cpp
@@ -1003,6 +1004,7 @@ bool ModuleBF2::init()
     consoleObjects()->registerConsoleObjects(openBf2MapsConsoleObjects());  // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(graphics::consoleObjects());       // [CHOSEN, not recovered]
 #endif
+    consoleObjects()->registerConsoleObjects(weather::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
 #if DEDICATED
@@ -1021,6 +1023,7 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(openBf2MapsConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(graphics::consoleObjects());
 #endif
+    consoleObjects()->unregisterConsoleObjects(weather::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
 #if DEDICATED

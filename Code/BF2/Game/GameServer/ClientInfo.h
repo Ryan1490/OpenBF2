@@ -44,6 +44,12 @@ public:
     /* +0x14 */ bool          m_usesVoip;                // false
     /* +0x15 */ bool          m_shouldUpdateNetBuffer;   // true (dirty)
     /* +0x18 */ std::vector<unsigned char> m_netBuffer;  // begin/end/capacity - the serialised block
+
+    // [CHOSEN, not recovered] docs/weather.md. The block ends with one bit for VoIP, so seven bits of its last byte are never
+    // read (setFromDataBlock, ELF 0x8053C80) and are 0 from a client of the original game. Ours says there that it can show the
+    // weather that the server decides; the block keeps its size and its meaning.
+    static const unsigned int kSeesWeather = 0x53;
+    bool m_seesWeather;                                  // false
 };                                                       // sizeof 0x24
 
 } // namespace hfe

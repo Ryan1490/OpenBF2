@@ -90,6 +90,7 @@
 #include "../../IO/Network/NetworkManager.h"
 #include "../GameEvents/DestroyObjectEvent.h"  // handleNetworkEvent arm 17's broadcast
 #include "../Common/StringManager.h"           // StringReceivedEvent - handleNetworkEvent arm 11
+#include "../Weather/WeatherEngine.h"          // [CHOSEN, not recovered] docs/weather.md
 #include "../Common/DataBlockManager.h"        // DataBlockReadyEvent - handleDataBlock's node
 #include <cstring>                             // strlen - arm 19's "\n"
 #include <cctype>                              // isupper / tolower - handleClientInfo's name hash
@@ -1060,7 +1061,13 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
     {
         ClientInfo clientInfo;
         clientInfo.setFromDataBlock(block->m_data, block->m_size);
+        if (IClientConnection* const speaker = getClient(connectionId))     // [CHOSEN, not recovered] docs/weather.md
+        {
+            asServerConnection(speaker)->m_seesWeather = clientInfo.m_seesWeather;
+            asServerConnection(speaker)->m_hasSpoken = true;
+        }
         handleClientInfo(connectionId, &clientInfo);           // the join step itself
+        tellWeather(connectionId);                             // [CHOSEN, not recovered] docs/weather.md
     }
     else if (blockEventId == 6)                                 // a python message -> script event 38
     {
@@ -1696,6 +1703,7 @@ void GameServer::clientLoadComplete(int connectionId)
         return;
 
     conn->m_connectionState = 2;                         // fully loaded - playing-ready
+    tellWeather(connectionId);                           // [CHOSEN, not recovered] docs/weather.md: the clock ran on while it loaded
 
     if (conn->getPlayer())                               // getPlayer #1 (the null test)
     {
@@ -2599,8 +2607,40 @@ bool GameServer::update(int steps, float dt)
     return true;
 }
 
+// [CHOSEN, not recovered] docs/weather.md. Who can show the weather is told; a client of the original game never gets the block,
+// and while it is here rain and snow stay light. A demo has it as well.
+void GameServer::updateWeather(float seconds)
+{
+    int strangers = 0;
+    for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin(); it != m_connections.end(); ++it)
+    {
+        const ServerConnection* const connection = asServerConnection(it->second);
+        if (connection->m_hasSpoken && !connection->m_seesWeather && !connection->getIsRecordingConnection())
+            ++strangers;
+    }
+    if (weather::serverStep(seconds, strangers))
+        tellWeather(-1);
+}
+
+void GameServer::tellWeather(int connectionId)
+{
+    if (connectionId != -1 && !weather::current().active())
+        return;
+    const std::vector<unsigned char> block = weather::message();
+    for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin(); it != m_connections.end(); ++it)
+    {
+        ServerConnection* const connection = asServerConnection(it->second);
+        if ((connectionId == -1 || connectionId == it->first) &&
+            (connection->m_seesWeather || connection->getIsRecordingConnection()))
+            it->second->getDataBlockManager()->enqueueDataBlock(weather::kBlock, &block[0], static_cast<int>(block.size()));
+    }
+}
+
 void GameServer::updateUpkeep(int steps, float dt)
 {
+    if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/weather.md
+        updateWeather(steps * dt);
+
     if (!isRecordingDemo())
     {
         frameclock::Scope clock(frameclock::Network);           // [CHOSEN] measurement

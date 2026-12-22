@@ -238,6 +238,8 @@ public:
     void authXPack(int connectionId);
     void authFailed(int connectionId, unsigned int reason);    // queues a DisconnectType
     void handleClientInfo(int, ClientInfo*);
+    void updateWeather(float seconds);                        // [CHOSEN, not recovered] docs/weather.md
+    void tellWeather(int connectionId);                       // -1: all that can show it
                                                               //   (the join orchestrator; several
                                                               //   callees are still declared-only)
     void flushDemoPackets(ServerConnection*, int);

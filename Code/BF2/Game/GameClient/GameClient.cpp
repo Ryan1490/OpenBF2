@@ -39,6 +39,7 @@
 #include "../MatchMaking/Client/CdKeyStore.h"        // the registry key store (59F4E0 / 59F580 / 59F640 / 59F6A0)
 #include "../MatchMaking/Server/MatchMakingServer.h" // gamespy::g_gameID - the ds:8E66BC handleChallenge reads
 #include "../GameServer/ServerInfo.h"
+#include "../Weather/WeatherEngine.h"            // [CHOSEN, not recovered] docs/weather.md
 #include "../GameLogic/ActionBuffer.h"           // connectionWatchdog: the buffer size gate
 #include "../Common/PlayerActionManager.h"        // queueLocalAction: the send array
 #include "../Common/PlayerAction.h"               // sampleLocalInput: the set/get round trip
@@ -289,6 +290,7 @@ void GameClient::requestDisconnect(int reason)
 int GameClient::disconnect()
 {
     m_isRunning = false;
+    weather::forget();                               // [CHOSEN, not recovered] docs/weather.md
     if (world::IPlayer* local = world::playerManager->getLocalHumanPlayer())
     {
         if (gameLogic->isLevelLoadedXP())
@@ -447,6 +449,7 @@ bool GameClient::update(int steps, float dt)
                 receive(dt);
             world::responsePhysicsManager->resetCachedCollisionObjects();   // +0x28
             stepWorld(dt);
+            weather::clientStep(dt);                                        // [CHOSEN, not recovered] docs/weather.md
             world::responsePhysicsManager->startFrame();                    // +0x2C
             if (i == steps - 1)
             {
@@ -1780,6 +1783,7 @@ int GameClient::joinServer(const std::string& address, int port, const std::stri
 {
     if (m_netClient)
         return 0;
+    weather::forget();                               // [CHOSEN, not recovered] docs/weather.md
     world::objectManager->destroyObjects();          // : ObjectManager PE +0x98
     m_netClient = new (std::nothrow) io::NetClient();   // operator new(0x158) + 6BE4D0
     m_netClient->setVersion(static_cast<unsigned int>(BuildNrUtil::getNetVersionNumber()));   // : +0x44 - on the pointer before its null test, as shipped
@@ -2459,6 +2463,12 @@ void GameClient::handleEvent(EventCategory category, unsigned int id, EventNode*
 void GameClient::handleDataBlock(EventNode* node, void* data)
 {
     (void) data;
+    // [CHOSEN, not recovered] docs/weather.md: the weather of a demo that is played again begins again too.
+    if (static_cast<DataBlockReadyEvent*>(node)->m_blockEventId == weather::kBlock)
+    {
+        weather::received(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
+        return;
+    }
     // 4D5A4C: a restarted demo playback has already seen its blocks.
     if (demoPlaybackActive(m_demoRecorder) && m_demoRecorder->playbackPlaying)
         return;
@@ -2513,6 +2523,8 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
             if (info.m_playerNameHash == 0)
                 Debug(DEBUGTYPE_6, GAMECLIENT_FILE, 1238, "")
                     << "About to send ClientInfo with namehash == 0";
+
+            info.m_seesWeather = true;                                          // [CHOSEN, not recovered] docs/weather.md
 
             DataBlockManager* const blocks = m_connection->getDataBlockManager();   // PE +0x0C = ELF +0x10
             blocks->enqueueDataBlock(1, info.getNetBuffer(), info.getNetBufferSize());   // slot 0

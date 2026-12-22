@@ -18,6 +18,7 @@ ClientInfo::ClientInfo()
     , m_usesVoip(false)
     , m_shouldUpdateNetBuffer(true)
     // m_netBuffer default-constructs empty: begin == end == capacity == 0
+    , m_seesWeather(false)
 {
 }
 
@@ -92,6 +93,10 @@ void ClientInfo::setFromDataBlock(const void* data, unsigned int size)
     unsigned int voip = 0;
     stream.readBits(&voip, 1);
     m_usesVoip = (voip == 1);
+
+    // [CHOSEN, not recovered] docs/weather.md
+    unsigned int rest = 0;
+    m_seesWeather = stream.getBitPosition() + 7 <= 8 * size && stream.readBits(&rest, 7) && rest == kSeesWeather;
 }
 
 // Regenerates a dirty payload before exposing its buffer or size.
@@ -142,6 +147,13 @@ void ClientInfo::updateNetBuffer()
 
     int voip = m_usesVoip ? 1 : 0;
     stream.writeBits(&voip, 1);
+
+    // [CHOSEN, not recovered] docs/weather.md: in the seven bits that fill up the byte.
+    if (m_seesWeather)
+    {
+        unsigned int rest = kSeesWeather;
+        stream.writeBits(&rest, 7);
+    }
 
     const unsigned int bytes = (stream.getBitPosition() + 7) >> 3;   // the cursor the switch selects
     m_netBuffer.resize(bytes);                                        // grow with 0 / erase past it

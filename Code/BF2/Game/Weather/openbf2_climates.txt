@@ -1,0 +1,247 @@
+# The climates of maps, for the dynamic weather: docs/weather.md
+# How often each kind of weather comes (0 or left out: never), how many minutes it stays, the strength of the wind as a factor,
+# and in degrees where the wind comes from (left out: drawn for each match).
+# Kinds: clear cloudy overcast lightRain rain storm lightSnow snow blizzard
+# A map that is not named here, and has no openbf2_weather.txt of its own, keeps the weather that it came with.
+
+climate temperate
+clear 3
+cloudy 3
+overcast 2
+lightRain 2
+rain 1.5
+storm 1
+hold 5 10
+
+climate maritime
+clear 2
+cloudy 3
+overcast 3
+lightRain 3
+rain 2
+storm 1
+hold 4 9
+wind 1.4
+
+climate monsoon
+clear 2
+cloudy 2
+overcast 2
+lightRain 2
+rain 3
+storm 2
+hold 5 10
+
+climate tropical
+clear 4
+cloudy 3
+overcast 1
+lightRain 1
+rain 2
+storm 2
+hold 4 8
+wind 1.2
+
+climate desert
+clear 6
+cloudy 3
+overcast 1
+lightRain 0.6
+rain 0.2
+storm 0.4
+hold 6 12
+wind 1.2
+
+climate steppe
+clear 4
+cloudy 3
+overcast 2
+lightRain 1.5
+rain 1
+storm 1
+hold 5 10
+wind 1.3
+
+climate mountain
+clear 3
+cloudy 3
+overcast 2
+lightRain 1.5
+rain 1
+storm 1
+lightSnow 0.5
+hold 4 9
+wind 1.3
+
+climate winter
+clear 2
+cloudy 2
+overcast 3
+lightSnow 3
+snow 2
+blizzard 1
+hold 5 10
+
+# Battlefield 2 and its expansions
+map operationharvest temperate
+map operationroadrage temperate
+map operationsmokescreen temperate
+map midnight_sun maritime
+map operation_blue_pearl maritime
+map dalian_plant monsoon
+map dragon_valley monsoon
+map fushe_pass monsoon
+map greatwall monsoon
+map songhua_stalemate monsoon
+map daqing_oilfields monsoon
+map wake_island_2007 tropical
+map gulf_of_oman desert
+map kubra_dam desert
+map mashtuur_city desert
+map operation_clean_sweep desert
+map road_to_jalalabad desert
+map sharqi_peninsula desert
+map strike_at_karkand desert
+map zatar_wetlands desert
+map ghost_town desert
+map leviathan desert
+map mass_destruction desert
+map night_flight desert
+map surge desert
+map warlord desert
+map taraba_quarry steppe
+map devils_perch mountain
+map iron_gator mountain
+
+# AIX
+map berezan_island maritime
+map daqing_dawn monsoon
+map dragon_valleyhd_2016 monsoon
+map city_district monsoon
+map processing_plant monsoon
+map wake_island tropical
+map aix_wake_island_2007 tropical
+map wake_twilight tropical
+map aix_archipelago tropical
+map urban_jungle tropical
+map karkand_stormfront desert
+map zatar_wetlands_ii desert
+map falklands maritime
+
+# Allied Intent, Project Reality and Forgotten Hope 2
+map first_light temperate
+map downtown temperate
+map divided_city temperate
+map operation_cobra temperate
+map operation_goodwood temperate
+map omaha_beach temperate
+map gold_beach temperate
+map pegasus temperate
+map st_lo_breakthrough temperate
+map villers_bocage temperate
+map lebisey temperate
+map purple_heart_lane temperate
+map pointe_du_hoc temperate
+map port_en_bessin temperate
+map ramelle temperate
+map hurtgen_forest temperate
+map merdorp temperate
+map eppeldorf temperate
+map carentan temperate
+map merville temperate
+map brecourt_assault temperate
+map fields_of_kassel temperate
+map reichswald temperate
+map ascheberg temperate
+map grostok temperate
+map fools_road temperate
+map the_falklands maritime
+map goose_green maritime
+map vadso_city maritime
+map nuijamaa maritime
+map saaremaa maritime
+map lost_jungle monsoon
+map jungle_crash monsoon
+map tianshan_mountain_range monsoon
+map shijiavalley monsoon
+map wanda_shan monsoon
+map xiangshan monsoon
+map cmp_battle_isle tropical
+map cmp_midway_1942 tropical
+map cmp_peleliu tropical
+map cmp_tarawa tropical
+map cmp_tulagi tropical
+map cmp_wake_island tropical
+map cmp_hendersonfield tropical
+map battle_of_ia_drang tropical
+map hill_488 tropical
+map charlies_point tropical
+map tad_sae tropical
+map vung_ro tropical
+map operation_thunder tropical
+map op_barracuda tropical
+map alam_halfa desert
+map bardia desert
+map bir_hakeim desert
+map el_alamein desert
+map fall_of_tobruk desert
+map gazala desert
+map giarabub desert
+map mareth_line desert
+map mersa_matruh desert
+map sidi_bou_zid desert
+map sidi_rezegh desert
+map siege_of_tobruk desert
+map supercharge desert
+map tunis_1943 desert
+map albasrah_2 desert
+map asad_khal desert
+map beirut desert
+map burning_sands desert
+map fallujah_west desert
+map gaza_2 desert
+map kafar_halab desert
+map karbala desert
+map kashan_desert desert
+map khamisiyah desert
+map masirah desert
+map muttrah_city_2 desert
+map ramiel desert
+map ras_el_masri_2 desert
+map road_to_damascus desert
+map sbeneh_outskirts desert
+map shahadah desert
+map zakho desert
+map kharkiv steppe
+map pripiyat steppe
+map ulyanovsk steppe
+map donbas steppe
+map belyaevo steppe
+map stalingrad_summer steppe
+map talbisah steppe
+map bamyan mountain
+map hades_peak mountain
+map kokan mountain
+map korengal mountain
+map kunar_province mountain
+map lashkar_valley mountain
+map musa_qala mountain
+map krivaja_valley mountain
+map dovre mountain
+map operation_marlin mountain
+map silent_eagle mountain
+map winter_crash winter
+map winter_town winter
+map bastogne winter
+map st_vith winter
+map verdenne winter
+map pogostje winter
+map dukla_pass winter
+map operation_little_saturn winter
+map dovre_winter winter
+map assault_on_grozny winter
+map stalingrad winter
+map rzhev winter
+map yamalia winter
+map battle_of_debrecen winter
+map korbach_offensive winter

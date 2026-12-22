@@ -122,6 +122,7 @@
 #include "Player.h"                            // the +0xD8 kill latch (friend) + hfe::getPlayer
 #include "../GameServer/AutoControllerSeats.h"   // [CHOSEN] AIX autoController seats
 #include "../MatchRulesEngine.h"              // [CHOSEN, not recovered] docs/match-rules.md
+#include "../Weather/WeatherEngine.h"         // [CHOSEN, not recovered] docs/weather.md
 #include <cmath>
 
 #include <list>
@@ -586,6 +587,7 @@ bool GameLogic::load(const std::string& levelPath)
     runScript(std::string("Settings/ScoreManagerSetup.con"));
 
     matchrules::levelBegins(isServer());                       // [CHOSEN, not recovered] docs/match-rules.md
+    weather::levelBegins(levelPath, levelName, isServer(), game && game->isPlayingDemo());   // [CHOSEN, not recovered] docs/weather.md
 
     // the AIDefault detour (0x80CEF05-0x80CEF19 -> the hoisted 0x80D19BB block): a
     //      conditional block between ScoreManagerSetup and the object sweep, not a trailing

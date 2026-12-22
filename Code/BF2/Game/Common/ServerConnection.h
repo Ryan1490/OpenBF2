@@ -57,6 +57,10 @@ public:
     /* +0x17C */ int m_dword17C;        // = 0   [UNRESOLVED role]
     /* +0x180 */ int m_loadUnload;      // = 0   sendClientMapInfo increments it
     /* +0x184 */ int m_gameId;          // = -1  [INFERRED name]
+
+    // [CHOSEN, not recovered] docs/weather.md: ClientInfo::m_seesWeather of this client.
+    bool m_seesWeather;
+    bool m_hasSpoken;                   // its ClientInfo is here
 };
 
 // Orders connections by ascending scope timer so overdue ghost updates run first.

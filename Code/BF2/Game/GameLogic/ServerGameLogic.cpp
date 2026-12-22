@@ -59,6 +59,7 @@
 #include "../Objects/Game/SupplyDepot.h"          // uFirstPreGame's direct depot reset
 #include "../GameServer/ServerVoteManager.h"      // updateKickPlayers - update's tail
 #include "../MatchRulesEngine.h"   // [CHOSEN, not recovered] docs/match-rules.md
+#include "../Weather/WeatherEngine.h"  // [CHOSEN, not recovered] docs/weather.md
 #include "../GameServer/ServerSettings.h"         // uEndGame / uFirstEndGame: roundsPerMap, endDelay, endOfRoundDelay
 #include "../MapList.h"                           // loadNextLevel / calcNextMapIndex - mapList
 #include "../GameServer/AutoRecorder.h"           // restartMap's roundFinished hook
@@ -567,6 +568,7 @@ void ServerGameLogic::uPlaying(float deltaTime)
         if (world::playerManager->getNumberOfAliveHumanPlayers() >= needed || (haveAI && !coop))
         {
             reset();
+            weather::roundBegins();                                              // [CHOSEN, not recovered] docs/weather.md
             // [CHOSEN, not recovered] docs/match-rules.md: a delay that the player asked for counts with bots too.
             const bool asked = matchrules::chosen() && (*matchrules::chosen())[matchrules::StartDelay] >= 0;
             m_startDelay = haveAI && !asked ? 0.0f                                   // +0x1FC

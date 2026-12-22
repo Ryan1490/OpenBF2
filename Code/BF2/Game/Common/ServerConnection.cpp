@@ -101,6 +101,8 @@ ServerConnection::ServerConnection(ConnectionDemoMode demoMode)
     , m_dword17C(0)                                      // +0x17C
     , m_loadUnload(0)                                    // +0x180
     , m_gameId(-1)                                       // +0x184  -1 is "none", not 0
+    , m_seesWeather(false)
+    , m_hasSpoken(false)
 {
     m_executeServer = true;                              // +0x170, the base's field - see above
 }
