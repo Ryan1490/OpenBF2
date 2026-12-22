@@ -143,6 +143,32 @@ int main() {
             std::printf("edge %d Hz async=%d held=%d/%d\n",hz,int(delayed),fixed,hz-hz/2);
             if (fixed!=hz-hz/2) return 1;
         }
+        // Both soles on the inclined, parked Humvee. A rising platform
+        // or a different carrier must take effect on the first reading.
+        {
+            PlantState roof{};
+            Mat4 body=root;
+            body.m[0]=body.m[10]=1;
+            body.m[13]=154.82170f;
+            Support frame[2]={{17,{5,154,5},0},{17,{5,154,5},0}};
+            const Contact rest[2]={{-.01225f,.4146f,.91f,0},{-.13607f,.4146f,.91f,0}};
+            const Contact high[2]={{-.00404f,.4146f,.91f,0},{-.12786f,.4146f,.91f,0}};
+            float lower=0;
+            for (int j=0;j<hz;++j) {
+                resetRig(rig);
+                roof.apply(rig,body,j%5==4 ? high : rest,false,1.+double(j)/hz,lower,frame);
+                if (j>=hz/2) assert(roof.locked[0] && roof.locked[1]);
+            }
+            frame[0].origin.y+=.00821f;
+            frame[1]=frame[0];
+            resetRig(rig);
+            roof.apply(rig,body,high,false,2.,lower,frame);
+            assert(roof.tread[0].current.height==high[0].height);
+            frame[1].id=18;
+            resetRig(rig);
+            roof.apply(rig,body,rest,false,2.+dt,lower,frame);
+            assert(roof.tread[1].current.height==rest[1].height);
+        }
         float peak=0,drop=0;
         int grounded=0;
         const Contact feet[2]={down,flat};
