@@ -143,10 +143,13 @@ bool g_coloured = false;
 
 inline bool same(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 
+// How much of its colour the light has lost: in clouds, and as much in the fog.
+inline float greyed() { return 0.78f * std::max(g_look.levels.cloud, bounded(g_look.levels.fog, 0.0f, 1.0f)); }
+
 // The light of the sky. Clouds hold back the blue and spread the light; lightning adds its own.
 Vec3 under(const Vec3& own)
 {
-    const float grey = brightness(&own.x), share = 0.75f * g_look.levels.cloud;
+    const float grey = brightness(&own.x), share = greyed();
     const float strength = g_skyGain * (1.0f + 0.5f * g_look.flash);
     const Vec3 result = { mixed(own.x, grey, share) * strength, mixed(own.y, grey, share) * strength, mixed(own.z, grey, share) * strength };
     return result;
@@ -232,7 +235,7 @@ float leftForTrees(const Vec3& sun, const Vec3& sky, const Vec3& givenSun, const
 // Smoke and dust have one colour for the sun, with the sky in it, and one for the shade: under clouds the first is that of the ground.
 Vec3 inTheOpen(const Vec3& own, float ground)
 {
-    const float grey = brightness(&own.x), share = 0.75f * g_look.levels.cloud;
+    const float grey = brightness(&own.x), share = greyed();
     const Vec3 result = { mixed(own.x, grey, share) * ground, mixed(own.y, grey, share) * ground, mixed(own.z, grey, share) * ground };
     return result;
 }
@@ -265,6 +268,7 @@ void colour()
     g_groundSky.own = *terrain()->getGIColorTimes2(&temporary);
     g_groundSky.given = under(g_groundSky.own);
     terrain()->setGIColor(g_groundSky.given.x, g_groundSky.given.y, g_groundSky.given.z);
+    g_look.groundSky = 0.5f * brightness(&g_groundSky.given.x);
     Vec4 temporary4;
     g_waterOwn = *terrain()->getWaterSpecularColor(&temporary4);
     g_waterGiven = g_waterOwn;

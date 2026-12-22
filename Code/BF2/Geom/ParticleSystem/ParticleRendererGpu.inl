@@ -168,13 +168,14 @@ static unsigned int psmBatchAdditiveParticles(unsigned char* renderer, unsigned 
 
 // The identical six 64-byte vertex records in 1016FD50/101705F0. Packed signed UVs,
 // rotation pairs and asymmetric top/bottom size values are copied without reinterpretation.
-static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* particle, unsigned char* output)
+static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* particle, unsigned char* output, bool additive)
 {
     float minimumSize = psmDrawField<float>(particle, 8);
     if (psmDrawField<float>(particle, 0xC) < minimumSize) minimumSize = psmDrawField<float>(particle, 0xC);
     const unsigned short id = psmDrawField<unsigned short>(particle, 4);
     const float descriptorIndex = static_cast<float>(static_cast<signed char>(psmSpriteField<unsigned char*>(renderer, 0x1DC0)[id]));
-    const float clear = weatherfx::throughMist(*reinterpret_cast<const Vec3*>(particle + 0x18));     // [CHOSEN, not recovered]
+    const Vec3& place = *reinterpret_cast<const Vec3*>(particle + 0x18);
+    const float clear = additive ? weatherfx::throughMist(place) : weatherfx::smokeThroughMist(place);  // [CHOSEN, not recovered]
     const int corners[6][2] = { {-1,1}, {1,1}, {-1,-1}, {-1,-1}, {1,1}, {1,-1} };
     for (unsigned int i = 0; i < 6; ++i)
     {
@@ -303,7 +304,7 @@ static bool psmDrawSortedParticles(unsigned char* renderer, float target)
             }
             psmCountParticleDraw(0);   // +0x8C44
         }
-        psmWriteParticleVertices(renderer, particle, output + vertices * 64);
+        psmWriteParticleVertices(renderer, particle, output + vertices * 64, additive);
         vertices += 6;
         ++psmSpriteField<unsigned int>(renderer, 0x1C2C);
         --remaining;
@@ -370,7 +371,7 @@ static bool psmDrawAdditiveParticles(unsigned char* renderer, unsigned int targe
         {
             unsigned char* particle = psmSpriteField<unsigned char**>(renderer, 0x1C)[index - done];
             if (psmDrawField<unsigned int>(particle, 0x14) < target) break;
-            psmWriteParticleVertices(renderer, particle, output + vertices * 64);
+            psmWriteParticleVertices(renderer, particle, output + vertices * 64, true);
             vertices += 6;
             --group->count;
             ++psmSpriteField<unsigned int>(renderer, 0x1C30);

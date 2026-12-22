@@ -73,6 +73,12 @@ float3 PlaceGrass(float4 packedPosition, float4 packed, out float high)
 	// It grows out of the ground as one comes closer.
 	float shown = saturate((FadeAndHeight.x - distance(world, CameraPos)) * FadeAndHeight.y);
 	high = position.y * shown;
+	if (WeatherShows())
+	{
+		// Snow buries it, but for a tuft here and there.
+		float thin = sin(world.x * 0.43 + 1.7 * sin(world.z * 0.27)) * sin(world.z * 0.37 + 1.5 * sin(world.x * 0.21));
+		high -= min(position.y, 0.45) * smoothstep(0.1, 0.75, WeatherData[3].w) * lerp(1.15, 0.25, smoothstep(0.2, 0.5, thin));
+	}
 	world.y = high + PosOffsetAndScale.y + position.w;
 	return world;
 }
@@ -135,13 +141,17 @@ PixelOut GrassIn(Grass input, float3 ground, float3 lightmap, uniform int lamps,
 	float sun = lightmap.g * CloudsOver(world);
 	if (shadows)
 		sun *= SunBesideMovers(SunSpace(world));
-	float3 light = (GIColor.rgb + Lightning(float3(0.0, 1.0, 0.0))) * lightmap.b + SunColor.rgb * (2.0 * sun) + added;
+	float3 fromSky = (GIColor.rgb + Lightning(float3(0.0, 1.0, 0.0))) * lightmap.b + added, fromSun = SunColor.rgb * (2.0 * sun);
+	float3 light = fromSky + fromSun;
 	float3 paint = blade.rgb * lerp(ground, 1.0, input.own.x) * 2.0;
 	if (WeatherShows())
 	{
 		// Snow lies between the blades first; their tips come out of it.
-		float buried = saturate(1.2 - input.own.y * 2.5);
-		paint = WeatheredPlant(paint, world, 0.35 + 0.65 * buried, dot(blade.rgb, 0.7), 0.95);
+		float buried = saturate(1.1 - input.own.y * 5.0);
+		// A map may light its grass more than its ground. The snow is the same.
+		float less = 1.0 / max(OpenGround(GIColor.rgb), 0.2);
+		paint = WeatheredPlant(paint, world, 0.15 + 0.85 * buried, dot(blade.rgb, 0.7),
+			SnowPaint(light, OpenGround(fromSky) * less, fromSun * (GROUND_SNOW_SUN * less)));
 	}
 	output.color = float4(ThroughAir(paint * light, AirDepth(world - CameraPos, input.position.w), world), blade.a * TransparencyX8.a * 8.0);
 	WRITE_DEPTH(output, input.position.w);

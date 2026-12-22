@@ -271,9 +271,11 @@ PixelOut SurfacePixel(Surface input)
 			s.normal = raised;
 			s.view = normalize(mul(toEye, (float3x3)MeshWorld));
 			s.toSun = TowardsSun();
-			s.height = saturate(dot(paint.rgb, 0.6));
+			s.height = saturate(dot(paint.rgb, 0.35));
 			s.drinks = 0.7 - 0.5 * saturate(gloss);        // what shines is metal or glass
 			s.counts = 1.0;
+			s.open = Brightness(s.sky) / max(1.2 * Brightness(StaticSkyColor.rgb), 0.02);
+			s.snowSun = BUILT_SNOW_SUN;
 			s.place = place;
 			// Not in a branch of its own: the compiler of the game's shaders takes ten times longer over it.
 			float covered;

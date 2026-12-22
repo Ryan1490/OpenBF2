@@ -147,6 +147,17 @@ float3 Surroundings(float3 position, float3 normal, float dayLeft)
 	return lerp(ground * dayLeft, HemiMapSkyColor.rgb * SkyFrom(normal), saturate((normal.y + up) * 0.5 + 0.5));
 }
 
+// The paint of the snow that lies on it, for the light of the open sky and most of the sun.
+float3 SnowOnIt()
+{
+	#if HAS_HEMI
+		float3 sky = HemiMapSkyColor.rgb;
+	#else
+		float3 sky = Lights[0].color.w;
+	#endif
+	return SnowPaint(sky + 0.6 * Lights[0].color.rgb, 0.87, Lights[0].color.rgb * (0.6 * BUILT_SNOW_SUN));
+}
+
 PixelOut SurfacePixel(Surface input)
 {
 	PixelOut output = (PixelOut)0;
@@ -174,7 +185,7 @@ PixelOut SurfacePixel(Surface input)
 		DropPlace drops = PlaceDrops(input.place * (1.0 + 1.6 * Soaked.w));
 		if (WeatherShows() && Soaked.x + Soaked.y > 0.001)
 			film = Weathered(paint.rgb, normal, gloss, normalize(input.normal), drops, Soaked.x,
-			                     Soaked.y, Soaked.z, 0.0, float3(0.9, 0.91, 0.92));
+			                     Soaked.y, Soaked.z, 0.0, SnowOnIt());
 	#endif
 
 	float3 color;

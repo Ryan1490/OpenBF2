@@ -186,12 +186,11 @@ PixelOut LeafPixel(Leaf input)
 		#if _HASSHADOW_
 			sun *= SunBesideMovers(SunSpace(world));
 		#endif
-		float3 light = OverGrowthAmbient.rgb * (grove * SkyFrom(normal))
-		             + Lights[0].color.rgb * (LEAF_SUN * grove * grove * input.uv.z * sun)
-		             + Lightning(normal) * grove;
+		float3 fromSun = Lights[0].color.rgb * (LEAF_SUN * grove * grove * input.uv.z * sun);
+		float3 light = OverGrowthAmbient.rgb * (grove * SkyFrom(normal)) + fromSun + Lightning(normal) * grove;
 		float3 paint = leaf.rgb;
 		if (WeatherShows())
-			paint = WeatheredPlant(paint, world, saturate(normal.y * 0.6 + 0.4), dot(leaf.rgb, 0.8), 1.0);
+			paint = WeatheredPlant(paint, world, saturate(normal.y * 0.6 + 0.4), dot(leaf.rgb, 0.8), SnowPaint(light, 0.85 * grove * SkyFrom(normal), fromSun * BUILT_SNOW_SUN));
 		output.color = float4(ThroughAir(paint * light, distance, world), alpha);
 	#endif
 	WRITE_DEPTH(output, input.position.w);

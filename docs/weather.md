@@ -46,7 +46,7 @@ others.
 |---|---|---|
 | `openbf2.weatherLook.clouds` | 2 | 0 a sheet of clouds; 1, 2, 3 clouds in volume, ever finer |
 | `openbf2.weatherLook.cloudShade` | 1 | The shade of the clouds on the ground, on things and on people |
-| `openbf2.weatherLook.ground` | 3 | Water and snow on things: 1 colours alone, 2 relief and puddles, 3 rings of drops and the clouds in the puddles, 4 more of both |
+| `openbf2.weatherLook.ground` | 3 | Water and snow on things: 1 colours alone, 2 relief and puddles, 3 rings of drops, clouds and buildings in the puddles, 4 the same finer |
 | `openbf2.weatherLook.tracks` | 2 | Of soles, wheels and explosions in the snow: 0 none, 1 within 25 metres, 2 within 40, 3 within 80 |
 | `openbf2.weatherLook.fog` | 4 | The mist on the ground: 1 even, 2 thicker in hollows, 3 in banks that the wind carries, 4 with the light of the sun in it |
 | `openbf2.weatherLook.drops` | 1 | The share of drops and flakes that is drawn, 0.25 to 1. Fewer are drawn thicker |
@@ -241,8 +241,15 @@ depth texture, the state runs and nothing is shown.
 is no weather.
 
 - **Metal** gets drops and threads that run down, and the sky shows in them; **cloth, earth and concrete** darken; **snow** lies on what looks at
-  the sky, in patches first, and the ground shows through as long as there is little of it.
-- **Puddles** stand in the hollows of the ground (`WeatherLand`, `WeatherPattern`), with rings of drops, and mirror the sky.
+  the sky, in patches first, and the ground shows through as long as there is little of it. Grass sinks into it, up to 30 centimetres, until
+  only its tips are left.
+- **The light on snow** (`SnowLight`) is not that of the map: its ground, its buildings, its trees and what moves have one each, for paints of
+  their own, and the same snow would be grey on one and glaring on the next. What it gets from the sky follows from how bright the sky is
+  over the horizon now (`WeatherData[29]`) and from how much of it a place sees, which the maps have in blue in their maps of the light: 0.8 to
+  1 in the open on those of the original game, of Forgotten Hope 2 and of Project Reality.
+- **Puddles** stand in the hollows of the ground (`WeatherLand`, `WeatherPattern`), with rings of drops, and mirror the sky. What stands on
+  the level shows in them, dark before it, and in the film of water on roads (`SkyBeyond`): the way of the reflection is followed up to 260
+  metres over the map of the roofs. That one knows heights alone, so a bridge is mirrored as a wall.
 - **Tracks** (`WeatherTracks`, `TrackPictures`): what goes through the snow is drawn into a picture around the camera, and fresh snow fills it. Each
   client has its own, the last 32,768 of them.
 - Each soldier and each vehicle, with what belongs to it, has its own water and snow (`weatherfx::soak`): they grow under the open sky and

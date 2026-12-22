@@ -20,7 +20,7 @@ namespace hfe {
 namespace geom {
 namespace weatherfx {
 
-const int kConstants = 29;
+const int kConstants = 30;
 typedef float Constants[kConstants][4];
 
 struct Scene
@@ -133,6 +133,12 @@ inline void fillConstants(const Scene& scene, Constants& c)
     for (int k = 0; k < 3; ++k)
         c[8][k] = scene.strikeLight > 0.0f ? scene.strike[k] : k == 1 ? 1.0f : 0.0f;
     c[8][3] = scene.strikeLight;
+
+    // Snow is a little darker than the clouds above it, and in the shade of a clear day it has the blue of the sky.
+    const float grey = 0.3f * look.haze[0] + 0.55f * look.haze[1] + 0.15f * look.haze[2];
+    for (int k = 0; k < 3; ++k)
+        c[29][k] = (0.92f + 0.14f * closed) * (grey + 0.4f * (look.haze[k] - grey));
+    c[29][3] = 1.0f / std::max(0.02f, look.groundSky);
 
     c[16][0] = scene.eye.x;
     c[16][1] = scene.eye.y;

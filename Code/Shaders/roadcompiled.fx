@@ -72,6 +72,7 @@ PixelOut RoadPixel(Road input)
 	float3 toEye = LocalEye.xyz - input.position.xyz;
 	float4 along = tex2D(AlongSampler, input.uv.xy);
 	float3 paint = lerp(tex2D(BroadSampler, input.uv.zw * 0.1).rgb, along.rgb, TexBlendFactor) * 2.0;
+	float grain = RoadGrain(along.rgb, tex2Dbias(AlongSampler, float4(input.uv.xy, 0.0, 5.0)).rgb);
 	float4 light = tex2Dproj(LightSampler, input.light);
 	#if OPENBF2_THERMAL
 		if (ThermalSight())
@@ -81,7 +82,7 @@ PixelOut RoadPixel(Road input)
 	float3 world = input.world.xyz;
 	float3 normal = RoadNormal(world);
 	float3 bent = BentBy(dot(paint, 0.004), world, normal);
-	float3 color = RoadIn(paint, light, SunColor.rgb * 2.0, world, world + mul(toEye, (float3x3)RoadWorld), PlaceDrops(world), normal, bent);
+	float3 color = RoadIn(paint, light, SunColor.rgb * 2.0, world, world + mul(toEye, (float3x3)RoadWorld), PlaceDrops(world), normal, bent, grain);
 	#if OPENBF2_THERMAL
 		if (ThermalSight())
 			color.g = clamp(color.g, 0.0, 0.5);

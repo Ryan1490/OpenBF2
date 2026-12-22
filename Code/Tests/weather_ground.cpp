@@ -117,6 +117,8 @@ float4 GroundColor(V i) : COLOR0
 	surface.height = saturate(grain * 1.6 - 0.2);
 	surface.drinks = lerp(1.0, 0.6, max(road, wall));
 	surface.counts = 1.0;
+	surface.open = 0.87 * OpenGround(surface.sky);
+	surface.snowSun = GROUND_SNOW_SUN;
 	surface.place = drops;
 	float covered;
 	float3 color = lerp(Haze.rgb, WeatheredOpen(surface, true, covered), exp(-3.0 * at * Haze.w));
@@ -236,6 +238,49 @@ SunMap sunMapOf(IDirect3DDevice9* d3d, const Box* boxes, int count, const Vec3& 
     d3d->SetRenderState(D3DRS_LIGHTING, FALSE);
     d3d->SetFVF(D3DFVF_XYZ);
     d3d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, count * 12, &corners[0], 12);
+    d3d->SetDepthStencilSurface(0);
+    depth->Release();
+    colour->Release();
+    return map;
+}
+
+// The map from above that tells what lies under a roof: the walls in its near half and in the one of the level, with what the shaders read it by.
+IDirect3DTexture9* roofsOf(IDirect3DDevice9* d3d, const Box* boxes, int count, const fx::Constants& from)
+{
+    const int side = 2048;
+    IDirect3DTexture9* map = 0;
+    IDirect3DSurface9* depth = 0, *colour = 0;
+    d3d->CreateTexture(2 * side, side, 1, D3DUSAGE_DEPTHSTENCIL, D3DFMT_D24X8, D3DPOOL_DEFAULT, &map, 0);
+    map->GetSurfaceLevel(0, &depth);
+    d3d->CreateRenderTarget(2 * side, side, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &colour, 0);
+    d3d->SetRenderTarget(0, colour);
+    d3d->SetDepthStencilSurface(depth);
+    d3d->Clear(0, 0, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+    d3d->SetRenderState(D3DRS_ZENABLE, TRUE);
+    d3d->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+    d3d->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+    d3d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+    d3d->SetRenderState(D3DRS_LIGHTING, FALSE);
+    d3d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+    d3d->SetVertexShader(0);
+    d3d->SetPixelShader(0);
+    d3d->SetFVF(D3DFVF_XYZRHW);
+    for (int half = 0; half < 2; ++half)
+        for (int b = 0; b < count; ++b)
+        {
+            const float* const place = from[half];
+            const float y = boxes[b].high[1] * from[2][0] + from[2][1];
+            float corners[4][4];
+            for (int i = 0; i < 4; ++i)
+            {
+                corners[i][0] = ((i & 1 ? boxes[b].high : boxes[b].low)[0] * place[0] + place[2]) * 2 * side - 0.5f;
+                corners[i][1] = ((i & 2 ? boxes[b].high : boxes[b].low)[2] * place[1] + place[3]) * side - 0.5f;
+                corners[i][2] = y;
+                corners[i][3] = 1.0f;
+            }
+            d3d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(corners[0]));
+        }
+    d3d->SetRenderState(D3DRS_ZENABLE, FALSE);
     d3d->SetDepthStencilSurface(0);
     depth->Release();
     colour->Release();
@@ -405,15 +450,7 @@ int main(int count, char** words)
     IDirect3DTexture9* const drops = geom::surfaces::makeDrops(d3d), *const pattern = geom::surfaces::makePattern(d3d), *const flakes = geom::surfaces::makeSnow(d3d);
     if (!geom::clouds::groundReady(d3d, &land) || !geom::clouds::ready(canvas, clouds, true, true) || !drops || !pattern || !flakes)
         return 4;
-    // Nothing stands on this level: every place is under the open sky.
-    IDirect3DTexture9* open = 0, *openRead = 0;
-    d3d->CreateTexture(1, 1, 1, 0, D3DFMT_R32F, D3DPOOL_SYSTEMMEM, &openRead, 0);
-    d3d->CreateTexture(1, 1, 1, 0, D3DFMT_R32F, D3DPOOL_DEFAULT, &open, 0);
-    D3DLOCKED_RECT locked;
-    openRead->LockRect(0, &locked, 0, 0);
-    *static_cast<float*>(locked.pBits) = 1.0f;
-    openRead->UnlockRect(0);
-    d3d->UpdateTexture(openRead, open);
+    IDirect3DTexture9* roofs = 0;
 
     static weather::Tracks tracks;
     makeTracks(tracks);
@@ -430,7 +467,7 @@ int main(int count, char** words)
     mist.clouds->SetVectorArray("SunData", reinterpret_cast<const D3DXVECTOR4*>(&shadows.data[0][0]), 8);
     IDirect3DTexture9* large = 0;
     const auto bindMaps = [&]() {
-        bind(d3d, 12, open, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
+        bind(d3d, 12, roofs, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
         bind(d3d, 11, drops, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
         bind(d3d, 10, pattern, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
         bind(d3d, 9, geom::clouds::ground().texture, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
@@ -511,6 +548,11 @@ int main(int count, char** words)
         all.level = land.levelAt(eye.x, eye.z);
         fx::Constants constants;
         fx::fillConstants(all, constants);
+        if (!roofs)
+        {
+            roofs = roofsOf(d3d, boxes, 3, constants);
+            d3d->SetRenderTarget(0, canvas.picture);
+        }
         bindMaps();
         const double blown[3] = { -400.0, 0.0, 0.0 };
         const float warm[3] = { 1.09f, 1.0f, 0.85f };
@@ -532,6 +574,7 @@ int main(int count, char** words)
         const D3DXVECTOR4 eyeOf(eye.x, eye.y, eye.z, paints.empty() ? 0.0f : 1.0f), toSun(sun.x, sun.y, sun.z, 0),
             sky((ownSky[0] + (grey - ownSky[0]) * share) * strength, (ownSky[1] + (grey - ownSky[1]) * share) * strength, (ownSky[2] + (grey - ownSky[2]) * share) * strength, 0),
             sunLight(ownSun[0] * look.sunLeft, ownSun[1] * look.sunLeft, ownSun[2] * look.sunLeft, 0), haze(look.haze[0], look.haze[1], look.haze[2], 1.0f / sight);
+        constants[29][3] = 1.0f / (0.3f * sky.x + 0.55f * sky.y + 0.15f * sky.z);
         scene->SetVector("Eye", &eyeOf);
         scene->SetVectorArray("Rays", rays, 3);
         scene->SetVector("SkyLight", &sky);

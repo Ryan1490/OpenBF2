@@ -241,6 +241,8 @@ float3 GroundIn(float3 paint, float4 light, float3 position, float3 normal, floa
 	s.height = saturate(grain * 0.9 - 0.4);
 	s.drinks = 1.0;
 	s.counts = share;
+	s.open = OpenGround(light.rgb);
+	s.snowSun = GROUND_SNOW_SUN;
 	s.place = place;
 	float covered;
 	return WeatheredOpen(s, close, covered);

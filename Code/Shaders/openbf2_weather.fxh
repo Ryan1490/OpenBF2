@@ -38,10 +38,11 @@
 // [26]    the colour of the sand; 1 while there is any
 // [27]    a closed cover of clouds: the heights of its base and its top, what is lost in it in a metre, 1 / its thickness
 // [28]    its colour from inside; 1 while it hangs where one can fly into it
+// [29]    the light of the sky on snow in the open; 1 / how bright the ground has that light
 #if OPENBF2_SHORT_SHADERS
-static const float4 WeatherData[29] = (float4[29])0;        // never any weather: the compiler leaves all that is here out
+static const float4 WeatherData[30] = (float4[30])0;        // never any weather: the compiler leaves all that is here out
 #else
-float4 WeatherData[29];
+float4 WeatherData[30];
 #endif
 
 // What stands on the level, seen from the sky: beside each other, near and level.
@@ -61,7 +62,10 @@ sampler WeatherSnow : register(s8);
 sampler WeatherTracks : register(s7);
 
 #define WEATHER_SNOW_SIZE 2.6           // metres that the texture of the snow covers
-#define WEATHER_SNOW_WHITE 1.02         // times the light
+// A map has a light for its ground, one for what is built there, one for its trees and one for what moves, each for paints of its own. Snow is
+// as white on all of them: the sky lights it as WeatherData[29] says, and the sun by so much of what each of them gets.
+#define GROUND_SNOW_SUN 1.15
+#define BUILT_SNOW_SUN 0.6
 
 bool WeatherShows()
 {
@@ -369,6 +373,60 @@ float3 SkyMirrored(float3 way, float3 world)
 	return lerp(WeatherData[5].rgb, lerp(WeatherData[12].rgb, WeatherData[11].rgb, saturate(cloud * 1.15)), smoothstep(0.0, 0.5, up));
 }
 
+#if defined(OPENBF2_COMPILER)
+// What stands beyond a wet place shows in it, dark before the sky: how much of the sky is left this way. The map from above knows heights
+// alone, so whatever has a roof is closed down to the ground here. No step is longer than half a house, and where one finds something it
+// asks again halfway back, or the edges of all this would be the teeth of a saw.
+float BeyondAt(float3 at, float low)
+{
+	float2 nearby = at.xz * WeatherData[0].xy + WeatherData[0].zw, level = at.xz * WeatherData[1].xy + WeatherData[1].zw;
+	float2 away = abs(nearby - float2(0.25, 0.5)) * float2(4.0, 2.0), farAway = abs(level - float2(0.75, 0.5)) * float2(4.0, 2.0);
+	float close = step(max(away.x, away.y), 0.98);
+	float known = max(close, step(max(farAway.x, farAway.y), 0.98));
+	float depth = saturate(low * WeatherData[2].x + WeatherData[2].y - (1.0 - close) * WeatherData[5].w);
+	return (1.0 - RoofTap(lerp(level, nearby, close), depth)) * known;
+}
+
+float SkyBeyond(float3 world, float3 way)
+{
+	bool finest = WeatherDetail() > 3.5;
+	float left = 1.0, reach = 0.6, before = 0.0, grows = finest ? 0.2 : 0.42, most = finest ? 2.2 : 5.0;
+	way.y = max(way.y, 0.015);
+	// A floor, a bridge or a slope is no wall beside itself.
+	float base = world.y + 0.35, climbs = way.y + 0.04;
+	[loop]
+	for (int i = 0; i < 48; i++)
+	{
+		float3 at = world + way * reach;
+		float hidden = BeyondAt(at, base + climbs * before);
+		[branch]
+		if (hidden > 0.0)
+		{
+			// Between the two places, where does it begin, and does the way still pass under its top there?
+			float inside = reach, outside = before;
+			for (int k = 0; k < 3; k++)
+			{
+				float middle = 0.5 * (inside + outside);
+				if (BeyondAt(world + way * middle, base + climbs * before) > 0.5)
+					inside = middle;
+				else
+					outside = middle;
+			}
+			hidden = BeyondAt(world + way * (inside + 0.02 * reach), base + climbs * inside);
+			// What is far lies in the air, as light as the sky low over the horizon.
+			left = min(left, 1.0 - hidden * saturate(1.15 - reach * 0.0025));
+			if (left < 0.1)
+				break;
+		}
+		before = reach;
+		reach += min(reach * grows, most) * (reach > 60.0 ? 6.0 : 1.0);
+		if (reach > 260.0)
+			break;
+	}
+	return left;
+}
+#endif
+
 // The rings that drops make, one at a time in each cell of two planes over each other. How much they lean calm water.
 float2 Rings(DropPlace place)
 {
@@ -401,13 +459,38 @@ struct OpenSurface
 	float height;               // of its own texture here: 0 low, 1 high. What is low fills first
 	float drinks;               // 1 earth, 0 what gets no darker when it is wet
 	float counts;               // 0 where nothing of it is seen
+	float open;                 // how much of the sky it sees: 0.8 to 1 under the open one
+	float snowSun;              // GROUND_SNOW_SUN or BUILT_SNOW_SUN
 	DropPlace place;
 };
 
 // White as snow is in this light, without ever reaching the end of the scale: in the sun its relief is still seen.
 float3 SnowIn(float3 color)
 {
-	return min(color, 0.5) + 0.45 * (1.0 - exp(-max(color - 0.5, 0.0) / 0.45));
+	return min(color, 0.6) + 0.37 * (1.0 - exp(-max(color - 0.6, 0.0) / 0.37));
+}
+
+float Brightness(float3 color)
+{
+	return dot(color, float3(0.3, 0.55, 0.15));
+}
+
+// How much of the sky the ground sees that has this light from it, lamps and lightning counted in.
+float OpenGround(float3 sky)
+{
+	return Brightness(sky) * WeatherData[29].w;
+}
+
+// The light on snow. That of the sun is as yellow as the earth and the grass of a map can bear: snow shows it as it is.
+float3 SnowLight(float open, float3 sun)
+{
+	return WeatherData[29].rgb * open + lerp(Brightness(sun), sun, 0.4);
+}
+
+// The paint of snow on what is lit by `light` as a whole.
+float3 SnowPaint(float3 light, float open, float3 sun)
+{
+	return SnowIn(float3(0.93, 0.95, 0.97) * SnowLight(open, sun)) / max(light, 0.001);
 }
 
 // The normal of a surface whose texture says how high it is, in metres. Reads the pixels beside it: not in a branch.
@@ -433,7 +516,7 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		open = OpenSky(s.position + s.smooth * 0.35 + float3(0.0, 0.25, 0.0));
 
 	float detail = WeatherDetail();
-	float drunk = 0.0, pool = 0.0;
+	float drunk = 0.0, pool = 0.0, gathers = 0.0;
 	float3 paint = s.paint;
 	if (open > 0.003)
 	{
@@ -473,11 +556,14 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		float share = saturate(wet * 1.25 - 0.15) * (0.14 + 0.4 * lying.z) * saturate(1.75 - 0.5 * coarse);
 		float shore = share - (pattern.r + fine * 0.1 + (s.height - 0.5) * 0.12);
 		float level = saturate(s.smooth.y * 25.0 - 24.0) * (1.0 - covered) * step(1.5, detail) * step(0.001, share);
-		pool = saturate(shore * 40.0) * level;
+		// As sharp as the picture is fine there.
+		float edge = 40.0 / (1.0 + 6.0 * max(length(s.place.right), length(s.place.down)));
+		pool = saturate(shore * edge + 0.5 - 0.0125 * edge) * level;
 		drunk = max(drunk, saturate(shore * 14.0 + 0.9) * level);
+		gathers = saturate(shore * 5.0 + 1.0);              // the film gets thicker towards them
 		paint *= 1.0 - (0.25 + 0.3 * saturate(shore * 6.0)) * pool;
 		#else
-		color = lerp(paint * (s.sky + s.sun), SnowIn(float3(0.93, 0.95, 0.97) * (s.sky + s.sun) * WEATHER_SNOW_WHITE), covered);
+		color = lerp(paint * (s.sky + s.sun), SnowIn(float3(0.93, 0.95, 0.97) * SnowLight(s.open, s.sun * s.snowSun)), covered);
 		#endif
 	}
 
@@ -498,10 +584,18 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		mirrored.y = abs(mirrored.y);
 		float grazing = Grazing(normal, s.view);
 		// (The colours are those of a screen: what is reflected weighs more among them than in the light itself.)
-		float film = drunk * (1.0 - 0.6 * s.height) * (1.0 - pool) * lerp(0.8, 0.5, s.drinks) * pow(0.01 + 0.8 * grazing, 0.6);
+		float film = drunk * (1.0 - 0.6 * s.height) * (1.0 - pool) * lerp(0.8, 0.5, s.drinks) * (0.7 + 0.6 * gathers)
+		           * pow(0.01 + 0.8 * grazing, 0.6);
 		float mirror = pool * pow(0.02 + 0.98 * grazing, 0.55);
 		float glint = saturate(dot(mirrored, s.toSun));
-		color = lerp(paint * (s.sky + s.sun), SkyMirrored(mirrored, s.position), film + mirror)
+		float3 beyond = SkyMirrored(mirrored, s.position);
+		if (detail > 2.5 && (film + mirror) * s.smooth.y > 0.06)
+		{
+			float left = SkyBeyond(s.position, mirrored);
+			beyond *= lerp(0.38, 1.0, left);
+			glint *= left;
+		}
+		color = lerp(paint * (s.sky + s.sun), beyond, film + mirror)
 		      + s.sun * (pow(glint, 24.0) * film * 2.0 + pow(glint, 600.0) * pool * 6.0);
 	}
 
@@ -515,8 +609,8 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		float4 drift = tex2Dgrad(WeatherSnow, uv.xy, right, down);
 		float along = tex2Dgrad(WeatherSnow, uv.xy + float2(0.012, 0.0), right, down).a;
 		float across = tex2Dgrad(WeatherSnow, uv.xy + float2(0.0, 0.012), right, down).a;
-		white = lerp(white, drift.rgb, 0.5);
-		bent.xz += (drift.a - float2(along, across)) * 1.6;
+		white = lerp(white, drift.rgb, 0.5) * (0.93 + 0.12 * drift.a);
+		bent.xz += (drift.a - float2(along, across)) * 2.4;
 		if (close)
 		{
 			uv /= 0.137;
@@ -550,9 +644,9 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 	if (covered > 0.0)
 	{
 		bent = normalize(bent);
-		float3 light = s.sky * (SkyFrom(bent) / max(SkyFrom(s.smooth), 0.3)) * (1.0 - 0.3 * trodden)
-		             + s.sun * (saturate(dot(bent, s.toSun)) / max(dot(s.smooth, s.toSun), 0.2)) * (1.0 - 0.15 * trodden);
-		color = lerp(color, SnowIn(white * light * WEATHER_SNOW_WHITE), covered);
+		float3 light = SnowLight(s.open * (SkyFrom(normalize(bent + s.smooth)) / max(SkyFrom(s.smooth), 0.3)) * (1.0 - 0.3 * trodden),
+			s.sun * (s.snowSun * saturate(dot(bent, s.toSun)) / max(dot(s.smooth, s.toSun), 0.2) * (1.0 - 0.15 * trodden)));
+		color = lerp(color, SnowIn(white * light), covered);
 	}
 	#endif
 	return color;
@@ -627,8 +721,8 @@ float3 SkyOnWater(float3 normal, float3 view, float mirrored)
 
 // ---- what grows ------------------------------------------------------------------------------------------------------
 
-// Leaves, bark and grass: `facing` how much they look at the sky, 0 to 1; `noise` of their own texture; `white` the paint of snow.
-float3 WeatheredPlant(float3 paint, float3 world, float facing, float noise, float white)
+// Leaves, bark and grass: `facing` how much they look at the sky, 0 to 1; `noise` of their own texture; `white` the paint of snow, SnowPaint.
+float3 WeatheredPlant(float3 paint, float3 world, float facing, float noise, float3 white)
 {
 	if (WeatherDetail() > 0.5)
 	{
@@ -636,7 +730,7 @@ float3 WeatheredPlant(float3 paint, float3 world, float facing, float noise, flo
 		float grey = dot(paint, float3(0.3, 0.55, 0.15));
 		paint = lerp(paint, max(lerp(grey, paint, 1.15), 0.0) * 0.72, lying.x);
 		float covered = saturate(lying.y * 1.9 - 0.95 + facing * 1.1 - noise * 0.7) * saturate(lying.y * 4.0);
-		paint = lerp(paint, white * (0.82 + 0.18 * noise), covered * 0.92);
+		paint = lerp(paint, white * (0.78 + 0.26 * noise), covered * 0.92);
 	}
 	return paint;
 }

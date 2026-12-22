@@ -543,6 +543,9 @@ void updateShaderDefines(void* shaderManager, void* base)
                        gpuFamily() == 6 ? 1 : 0,
                        sm->flag78 ? "ps_2_a" : "ps_2_0",
                        filterQuality, terrain);
+    if (shortShaders())
+        ::renddx9abi::logf("Shaders: the card takes %u instructions of a pixel shader: nothing lies on the ground in a weather",
+                           capsOf() ? static_cast<unsigned int>(capsOf()->caps.MaxPixelShader30InstructionSlots) : 0u);
 }
 
 // The static D3DXMACRO table at 0x101DEBD0, kShaderDefines with its {0, 0} terminator. Retail's

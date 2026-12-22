@@ -161,9 +161,8 @@ PixelOut BarkPixel(Bark input)
 		sun *= SunBesideMovers(SunSpace(world));
 	#endif
 	float faces = saturate(-dot(normalize(input.normal.xyz), Lights[0].dir));
-	float3 light = OverGrowthAmbient.rgb * (grove * SkyFrom(normal))
-	             + Lights[0].color.rgb * (TRUNK_SUN * grove * grove * faces * sun)
-	             + Lightning(normal) * (0.5 * grove);
+	float3 fromSun = Lights[0].color.rgb * (TRUNK_SUN * grove * grove * faces * sun);
+	float3 light = OverGrowthAmbient.rgb * (grove * SkyFrom(normal)) + fromSun + Lightning(normal) * (0.5 * grove);
 	#if OPENBF2_LOG_DEPTH && !defined(OVERGROWTH) || !OPENBF2_LOG_DEPTH && defined(OVERGROWTH)
 		light = saturate(light);
 	#endif
@@ -171,7 +170,8 @@ PixelOut BarkPixel(Bark input)
 	{
 		// Wind blows the snow against one side of a tree.
 		float blown = -dot(normal.xz, WeatherData[4].yz) / (length(WeatherData[4].yz) + 1.0);
-		paint = WeatheredPlant(paint, world, saturate(normal.y * 0.9 + blown * 0.35 + 0.1), dot(paint, 1.2), 0.5);
+		paint = WeatheredPlant(paint, world, saturate(normal.y * 0.9 + blown * 0.35 + 0.1), dot(paint, 1.2),
+			SnowPaint(2.0 * light, 0.85 * grove * SkyFrom(normal), fromSun * (2.0 * BUILT_SNOW_SUN)));
 	}
 	output.color.rgb = ThroughAir(paint * 2.0 * light, AirDepth(world - WorldSpaceCamPos.xyz, input.position.w), world);
 	#if OPENBF2_LOG_DEPTH && !defined(OVERGROWTH)

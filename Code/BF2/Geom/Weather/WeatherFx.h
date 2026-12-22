@@ -77,6 +77,12 @@ void drawFall();
 // What the mist on the ground leaves of a light from there, 1 without any. For smoke, sparks and what else is drawn by shaders that know
 // nothing of it, those of a mod too: they thin out by that much.
 float throughMist(const Vec3& place);
+// Smoke is many pictures over each other: each has to lose more for the whole to lose that much.
+inline float smokeThroughMist(const Vec3& place)
+{
+    const float left = throughMist(place);
+    return left * left;
+}
 // The metres within which it hides a spot on a wall. 0: it hides none.
 float mistHides();
 // Nothing of what is at this place is seen from here, for the clouds that it flies in.
@@ -110,6 +116,7 @@ struct Look
     float  wet, cover;
     float  sunLeft, sunMean, trunks;    // what the clouds leave of the sun: over the camera, and on the whole
     float  skyShare, sunShare;          // of the light that a colour has baked in, a place under the sky and the sun is left so much
+    float  groundSky;                   // how bright the light of the sky on the ground is, as its shader gets it
     float  flash;                       // of all the lightning there is now, at the camera
     float  windX, windZ;                // metres per second, where it goes
     Vec3   sun;                         // the way to it

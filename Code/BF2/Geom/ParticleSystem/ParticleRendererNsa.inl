@@ -305,7 +305,7 @@ static void psmWriteNsaParticleVertices(unsigned char* renderer, unsigned char* 
     if (psmDrawField<float>(particle, 0x48) < minimumSize) minimumSize = psmDrawField<float>(particle, 0x48);
     const unsigned short id = psmDrawField<unsigned short>(particle, 0x2C);
     const float descriptorIndex = static_cast<float>(static_cast<signed char>(psmNsaField<unsigned char*>(renderer, 0x55C)[id]));
-    const float clear = weatherfx::throughMist(*reinterpret_cast<const Vec3*>(particle + 0x10));     // [CHOSEN, not recovered]
+    const float clear = weatherfx::smokeThroughMist(*reinterpret_cast<const Vec3*>(particle + 0x10));    // [CHOSEN, not recovered]
     const unsigned int corners[6] = {0, 1, 3, 3, 1, 2};
     const short uvs[6][2] = {{-32768,32767},{32767,32767},{-32768,-32768},
         {-32768,-32768},{32767,32767},{32767,-32768}};

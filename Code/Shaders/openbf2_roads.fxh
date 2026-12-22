@@ -3,8 +3,14 @@
 #if !defined(OPENBF2_ROADS_FXH)
 #define OPENBF2_ROADS_FXH
 
-// What a road looks like: `paint` in the light of the ground under it, `light` as that wrote it, sun in a.
-float3 RoadIn(float3 paint, float4 light, float3 sunColor, float3 world, float3 eye, DropPlace place, float3 normal, float3 bent)
+// How bright a texture is here, 1 in the middle. `broad`: from afar, all of it run into one.
+float RoadGrain(float3 here, float3 broad)
+{
+	return dot(here, 1.0) / max(dot(broad, 1.0), 0.05);
+}
+
+// What a road looks like: `paint` in the light of the ground under it, `light` as that wrote it, sun in a; `grain`: RoadGrain.
+float3 RoadIn(float3 paint, float4 light, float3 sunColor, float3 world, float3 eye, DropPlace place, float3 normal, float3 bent, float grain)
 {
 	float3 sun = sunColor * light.a;
 	OpenSurface s;
@@ -16,9 +22,11 @@ float3 RoadIn(float3 paint, float4 light, float3 sunColor, float3 world, float3 
 	s.normal = bent;
 	s.view = normalize(eye - world);
 	s.toSun = TowardsSun();
-	s.height = saturate(dot(paint, 0.6));
+	s.height = saturate(grain * 0.9 - 0.4);
 	s.drinks = 0.6;
 	s.counts = 1.0;
+	s.open = OpenGround(light.rgb);
+	s.snowSun = GROUND_SNOW_SUN;
 	s.place = place;
 	float covered;
 	return WeatheredOpen(s, true, covered);

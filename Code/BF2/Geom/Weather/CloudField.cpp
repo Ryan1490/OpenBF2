@@ -234,7 +234,7 @@ float skyGain(const weather::Levels& levels, float sky, float sun)
     if (sky < 0.001f)
         return 1.0f;
     const float own = sky + sun;
-    const float kept = std::pow(mixed(0.9f, 0.62f, bounded(levels.storm, 0.0f, 1.0f)), bounded(own, 0.4f, 1.0f));
+    const float kept = std::pow(mixed(0.9f, 0.76f, bounded(levels.storm, 0.0f, 1.0f)), bounded(own, 0.4f, 1.0f));
     const float closed = bounded((kept * own - 0.08f * sun) / sky, 0.6f, 1.5f);         // the last is what thick clouds let through
     return mixed(1.0f, closed, bounded(levels.cloud, 0.0f, 1.0f));
 }
@@ -249,19 +249,20 @@ Colours coloursFor(const weather::Levels& levels, const float fog[3], const floa
 
     Colours result;
     // How much light is left under them, against the horizon of the map.
-    const float left = std::pow((1.0f - 0.06f * cloud) * (1.0f - 0.28f * storm), bounded(day / 0.6f, 0.4f, 1.0f));
+    const float left = std::pow((1.0f - 0.06f * cloud) * (1.0f - 0.16f * storm), bounded(day / 0.6f, 0.4f, 1.0f));
     static const float kCool[3] = { 0.95f, 1.0f, 1.06f };
     for (int k = 0; k < 3; ++k)
     {
         const float warm = mixed(1.0f, sun[k] / sunny, 0.5f);
         result.sunLight[k] = std::min(1.1f, day * 1.55f) * warm * 0.62f;
         result.skyLight[k] = day * 1.38f * mixed(mixed(fog[k] / std::max(day, 0.001f), kCool[k], 0.35f + 0.55f * cloud), 1.0f, 0.4f * white) * left;
-        const float air = day * left * mixed(kCool[k], 1.0f, white);
+        // Rain is dark before clouds: a mountain in it must not stand out from them like cut paper.
+        const float air = day * left * mixed(kCool[k], 1.0f, white) * (1.0f - 0.1f * storm);
         result.haze[k] = air;
         result.glow[k] = 0.5f * (1.0f - cloud) * warm;
     }
     result.hazeShare = bounded(std::max(0.9f * std::max(cloud, storm), std::max(white, sand)), 0.0f, 1.0f);
-    result.hazeUp = 0.03f + 0.02f * cloud + 0.10f * levels.rain + 0.02f * storm + 0.9f * levels.snow + 2.6f * levels.fog + 2.2f * levels.sand;
+    result.hazeUp = 0.03f + 0.02f * cloud + 0.16f * levels.rain + 0.07f * storm + 0.9f * levels.snow + 2.6f * levels.fog + 2.2f * levels.sand;
     static const float kSand[3] = { 0.82f, 0.66f, 0.47f };
     const float own = bounded(std::max(0.9f * std::max(cloud, storm), white), 0.0f, 1.0f);
     for (int k = 0; k < 3; ++k)
