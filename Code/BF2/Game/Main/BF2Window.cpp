@@ -131,6 +131,10 @@ bool Window::create(const std::string& title, int width, int height, bool fullsc
     if (!hwnd)
         return false;
 
+    // [CHOSEN, not recovered] A load can go without messages for longer than five seconds. Windows would then put a frozen
+    // picture with a title bar in the place of this window, and take the activation with it.
+    DisableProcessWindowsGhosting();
+
     if (m_hideCursor)
     {
         SetCursor(0);
@@ -291,6 +295,14 @@ dispatch:
         (*it)(hwnd, message, wParam, lParam);       // return value ignored, as shipped
 
     return handled ? 0 : DefWindowProcA(hwnd, message, wParam, lParam);
+}
+
+// [CHOSEN, not recovered] See the header. No window at all is in front for a moment while the activation changes hands.
+void Window::settleFocus()
+{
+    const HWND front = GetForegroundWindow();
+    if (m_hwnd && front)
+        m_hasFocus = front == m_hwnd && !IsIconic(m_hwnd);
 }
 
 // BF2Window - the derived class. Bodies at 0x45D770..0x45D8B0.

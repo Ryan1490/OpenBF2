@@ -239,6 +239,9 @@ void BF2::handleInGameWinMessages()
         // Dedicated PE 0x401350..0x401371 retains this dispatch despite its null field.
         if (Window* window = m_engine->getWindow())                          // +0x10 - null in a dedicated image
         {
+#  if !DEDICATED
+            window->settleFocus();                                           // [CHOSEN, not recovered] docs/retail-fixes.md
+#  endif
             const bool hasFocus = window->getHasFocus();                     // slot +0x08
             if (io::inputManager)
                 static_cast<io::IInputManager*>(io::inputManager)->setHasFocus(hasFocus, deviceMask);   // slot +0x18

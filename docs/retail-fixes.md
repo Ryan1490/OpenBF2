@@ -1847,3 +1847,17 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A click on the window leaves the game without sound and mouse
+
+- **Retail:** The window keeps one byte for whether it has the focus and sets it from the messages of Windows. `WM_ACTIVATE`
+  compares its whole `wParam` with `WA_ACTIVE` (`BF2.exe` `0x58DFC6`), so an activation by a click (`WA_CLICKACTIVE`), or of a
+  minimized window, reads as "without focus". Only a `WM_SETFOCUS` that comes later (`0x58DFAB`) puts it right. Without one,
+  the game runs in front of everything with its sound muted and its devices released. A window that takes no messages for five seconds, as
+  during a load, is also replaced by a picture that Windows draws of it, and a click on that picture activates the picture.
+  Read in the code, not tried with the retail game.
+- **OpenBF2:** Once per pass the window asks Windows which window is in front (`Window::settleFocus`). The messages only tell a change
+  sooner. Windows no longer replaces the window by a picture (`DisableProcessWindowsGhosting`).
+- **Applies to:** Windows client.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Main/BF2Window.cpp`, `Code/BF2/Game/Main/BF2.cpp`
