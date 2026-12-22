@@ -19,12 +19,16 @@ const int kOwnSnow = -1000;
 #if DEDICATED
 inline int  groundAs(Sense, unsigned int, int material, int, const Vec3&, float = 1.0f) { return material; }
 inline bool groundChanges() { return false; }
+inline bool snowLies() { return false; }
 #else
 // The material that `other` meets where the map has `material`: this one again, unless the weather lies on it and this mod has a sound,
 // an effect or a decal (`index`, as MaterialManager takes it) for `other` on that. `up`: of the surface's normal.
 int  groundAs(Sense sense, unsigned int other, int material, int index, const Vec3& place, float up = 1.0f);
 // Whether it may answer anything else than what it was asked with, now.
 bool groundChanges();
+// Whether there is snow on the ground of this level, and whether it lies in this place.
+bool snowLies();
+bool snowAt(int material, const Vec3& place, float up);
 // Whether the sky is open over this place: a line of 60 metres, not drawn twice for the same spot within half a minute.
 bool openAbove(const Vec3& place);
 // A line from there that ends where `way` does. False: something is on it, `at` metres away, and `metal` says whether it is made of that.

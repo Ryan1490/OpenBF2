@@ -1,0 +1,138 @@
+// OpenBF2 engine shaders: the mist on the ground, the sand of a storm, and the light in them. docs/weather.md
+//
+// A volume before the camera, as wide as the picture and cut into slices that lie beside each other in a texture: first how thick the
+// air is in each place and what light it has there, then what all of it between the camera and each slice adds and leaves. Every
+// surface reads that for the place where it is (MistBefore of openbf2_weather.fxh): no depth of the picture is needed.
+
+#include "shaders/openbf2_common.fxh"
+#include "shaders/openbf2_sunshadows.fxh"
+
+float4 AirPart : AirPart;                       // of the target that is drawn now, in its clip space: scale, offset
+float4 AirTiles : AirTiles;                     // of slices, beside each other and below; 1 / the sides of the target
+float4 AirRays[3] : AirRays;                    // the camera's right and up at the edge of the picture, and forward
+float4 AirDrift : AirDrift;                     // xyz: metres that the banks have gone; w: how uneven they are, 0 to 1
+float4 AirWarm : AirWarm;                       // the colour of the sun, around 1
+
+#define AIR_MAP(NAME, KIND, SOURCE, FILTER, ADDRESS) \
+	texture SOURCE : SOURCE; \
+	KIND NAME = sampler_state \
+	{ \
+		Texture = (SOURCE); \
+		MinFilter = FILTER; \
+		MagFilter = FILTER; \
+		MipFilter = FILTER; \
+		AddressU = ADDRESS; \
+		AddressV = ADDRESS; \
+		AddressW = ADDRESS; \
+	};
+
+AIR_MAP(BankSampler, sampler3D, AirBanks, LINEAR, WRAP)         // the shapes of the clouds: every value equally often
+AIR_MAP(PlacesSampler, sampler, AirPlaces, POINT, CLAMP)        // rgb: the light in each place, a: what is lost there per metre
+
+struct Corner
+{
+	float4 clip : POSITION;
+	float2 at : TEXCOORD0;
+};
+
+Corner PartVertex(float3 corner : POSITION)
+{
+	Corner output;
+	output.clip = float4(corner.xy * AirPart.xy + AirPart.zw, 0.0, 1.0);
+	output.at = float2(corner.x, -corner.y) * 0.5 + 0.5 + 0.5 * AirTiles.zw;
+	return output;
+}
+
+// The sun in this place: one look at the finest map that has it.
+float SunThere(float3 place)
+{
+	float lit = 1.0;
+	if (SunData[3].w > 0.0 && SUN_LEVEL_DRAWN)
+	{
+		float3 sun = SunSpace(place);
+		float depth = saturate(sun.z * SunData[3].x + SunData[3].y);
+		float2 nearUv = sun.xy * SunData[4].xy + SunData[4].zw, farUv = sun.xy * SunData[5].xy + SunData[5].zw;
+		float2 levelUv = sun.xy * SunData[6].xy + SunData[6].zw;
+		if (SunReach(nearUv) < SUN_NEAR_EDGE)
+			lit = SunTap(SunNearMap, nearUv, depth);
+		else if (SunReach(farUv) < SUN_FAR_EDGE)
+			lit = SunTap(SunFarMap, farUv, depth);
+		else if (SunReach(levelUv) < 1.0)
+			lit = SunTap(SunLevelMap, levelUv, depth);
+	}
+	return lit;
+}
+
+float4 PlacePixel(Corner input, uniform bool shafts) : COLOR0
+{
+	float2 at = input.at * AirTiles.xy, tile = floor(at);
+	float slice = tile.x + tile.y * AirTiles.x;
+	at = (at - tile) * float2(2.0, -2.0) + float2(-1.0, 1.0);
+	float3 way = normalize(AirRays[0].xyz * at.x + AirRays[1].xyz * at.y + AirRays[2].xyz);
+	float along = (slice + 0.5) / WeatherData[20].w;
+	float3 place = WeatherData[16].xyz + way * (along * along / WeatherData[16].w);
+
+	float open = OpenSky(place);
+	float thick = MistAt(place);
+	if (AirDrift.w > 0.0)
+	{
+		// Banks as long as a street, and wisps in them. On the whole there is as much of it as without.
+		float bank = tex3Dlod(BankSampler, float4((place + AirDrift.xyz) / float3(620.0, 150.0, 620.0), 0.0)).r;
+		float wisp = tex3Dlod(BankSampler, float4((place + AirDrift.xyz * 1.4) / float3(130.0, 60.0, 130.0) + 0.37, 0.0)).r;
+		thick *= lerp(1.0, smoothstep(0.1, 0.9, bank) * 2.0, AirDrift.w) * lerp(1.0, 0.45 + 1.1 * wisp, AirDrift.w);
+	}
+	// Under a roof there is little of it, and little light.
+	thick *= 0.25 + 0.75 * open;
+
+	// MistLight, with what stands between the sun and this place.
+	float share = WeatherData[23].w;
+	float lit = CloudsOver(place);
+	if (shafts)
+		lit *= SunThere(place);
+	float3 sun = (0.6 + 0.5 * Bend(dot(way, WeatherData[23].xyz), 0.55)) * lit * AirWarm.rgb;
+	float3 light = WeatherData[22].rgb * (1.0 - share + share * sun) * (0.6 + 0.4 * open);
+	return float4(light, thick);
+}
+
+#define AIR_SLICES 54                           // at most: AirPictures.cpp
+
+// What is between the camera and the far side of each slice.
+float4 GatherPixel(Corner input) : COLOR0
+{
+	float2 at = input.at * AirTiles.xy, tile = floor(at);
+	float last = tile.x + tile.y * AirTiles.x;
+	at -= tile;
+	float scale = 1.0 / (WeatherData[20].w * WeatherData[20].w * WeatherData[16].w);
+	float clear = 1.0;
+	float3 light = 0.0;
+	for (int i = 0; i < AIR_SLICES; i++)
+	{
+		if (i <= last + 0.5)
+		{
+			float row = floor((i + 0.5) / AirTiles.x);
+			float4 here = tex2Dlod(PlacesSampler, float4((float2(i - row * AirTiles.x, row) + at) / AirTiles.xy, 0.0, 0.0));
+			float part = 1.0 - exp(-here.a * (2.0 * i + 1.0) * scale);
+			light += clear * part * here.rgb;
+			clear *= 1.0 - part;
+		}
+	}
+	return float4(light, clear);
+}
+
+#define AIR_PASS(PIXEL) \
+	pass P0 \
+	{ \
+		CullMode = NONE; \
+		ZEnable = FALSE; \
+		ZWriteEnable = FALSE; \
+		AlphaTestEnable = FALSE; \
+		AlphaBlendEnable = FALSE; \
+		StencilEnable = FALSE; \
+		FogEnable = FALSE; \
+		VertexShader = compile vs_3_0 PartVertex(); \
+		PixelShader = compile ps_3_0 PIXEL; \
+	}
+
+technique AirPlace { AIR_PASS(PlacePixel(false)) }
+technique AirPlaceShafts { AIR_PASS(PlacePixel(true)) }
+technique AirGather { AIR_PASS(GatherPixel()) }

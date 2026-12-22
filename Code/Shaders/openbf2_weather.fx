@@ -11,6 +11,7 @@ float4 WeatherFallShift : WeatherFallShift;     // of the pattern within the box
 float4 WeatherFallStreak : WeatherFallStreak;   // the way of a drop while the picture is taken; w: half its width
 float4 WeatherFallShade : WeatherFallShade;     // rgb, and how solid it is
 float4 WeatherFallReach : WeatherFallReach;     // how much falls; nothing nearer than; whole from; for the roofs
+float4 WeatherFallPictures : WeatherFallPictures;   // how many pictures the texture of the mod holds, side by side
 
 // ---- rain and snow --------------------------------------------------------------------------------------
 
@@ -19,6 +20,7 @@ struct FallVertex
 	float4 clip : POSITION;
 	float4 world : TEXCOORD0;                   // w: depth
 	float3 corner : TEXCOORD1;                  // -1 to 1; z: how solid
+	float2 picture : TEXCOORD2;                 // on the texture of the mod
 };
 
 // A box around the eye is full of drops that stay where they are in the world but for their fall. `seed` is the place of one
@@ -55,20 +57,30 @@ FallVertex FallingVertex(float3 corner : POSITION, float4 seed : TEXCOORD0)
 	output.clip = mul(float4(world, 1.0), WeatherView);
 	output.world = float4(world, output.clip.w + 1.0);
 	output.corner = float3(corner.xy, solid);
+	float pictures = max(WeatherFallPictures.x, 1.0);
+	output.picture = float2((corner.x * 0.5 + 0.5 + floor(frac(seed.w * 53.1) * pictures)) / pictures, 0.5 - 0.5 * corner.y);
 	if (solid <= 0.0)
 		output.clip = float4(0.0, 0.0, -1.0, 1.0);
 	return output;
 }
 
-PixelOut FallingPixel(FallVertex input)
+// `pictured`: the mod gives its own flake or drop, which the engine binds in the place of WeatherDrops.
+PixelOut FallingPixel(FallVertex input, uniform bool pictured)
 {
 	PixelOut output = (PixelOut)0;
 	float shape;
+	float3 color = WeatherFallShade.rgb;
 	float3 corner = input.corner;
 	if (WeatherFallBox.w > 0.5)
 		shape = saturate(1.0 - corner.x * corner.x) * saturate(1.0 - corner.y * corner.y);   // the compiler of 2005 fails at a dot product here
 	else
 		shape = (1.0 - abs(corner.x)) * saturate((1.0 - abs(corner.y)) * 2.5);
+	if (pictured)
+	{
+		float4 picture = tex2D(WeatherDrops, input.picture);
+		shape = picture.a;
+		color *= picture.rgb;
+	}
 	float alpha = shape * corner.z * WeatherFallShade.a;
 	// Nothing falls under a roof.
 	if (WeatherFallReach.w > 0.0)
@@ -79,7 +91,7 @@ PixelOut FallingPixel(FallVertex input)
 			alpha = 0.0;
 	#endif
 	clip(alpha - 0.004);
-	output.color = float4(WeatherFallShade.rgb, alpha);
+	output.color = float4(color, alpha);
 	WRITE_DEPTH(output, input.world.w);
 	return output;
 }
@@ -118,6 +130,91 @@ PixelOut BoltPixel(BoltVertex input)
 	return output;
 }
 
+// ---- tracks in the snow ------------------------------------------------------------------------------------
+
+float4 WeatherTrackShare : WeatherTrackShare;   // what is left of those that are there
+
+struct TrackCorner
+{
+	float4 clip : POSITION;
+	float4 at : TEXCOORD0;                      // across and along, 1 at its edge; enum Shape of WeatherTracks.h; metres of the way
+	float4 size : TEXCOORD1;                    // half its width and length, metres; how deep; a number of its own
+};
+
+TrackCorner TrackVertex(float3 place : POSITION, float4 at : TEXCOORD0, float4 size : TEXCOORD1)
+{
+	TrackCorner output;
+	output.clip = float4(place, 1.0);
+	output.at = at;
+	output.size = size;
+	return output;
+}
+
+// Noise around a middle, 0 to 1, in `parts` of its round; both of these run on beyond 1.
+float Clods(float turn, float away, float parts)
+{
+	float2 at = float2(turn * parts, away), cell = floor(at), share = at - cell;
+	share *= share * (3.0 - 2.0 * share);
+	float4 corner = float4(cell.x, cell.x + 1.0, cell.y, cell.y + 1.0);
+	corner.xy -= floor(corner.xy / parts) * parts;
+	float4 value = frac(sin(corner.xyxy * 12.9898 + corner.zzww * 78.233) * 437.585);
+	value.xy = lerp(value.xz, value.yw, share.x);
+	return lerp(value.x, value.y, share.y);
+}
+
+// r: how far the snow is pressed down, g: thrown up, b: gone. Edges are a little soft: the texels are centimetres wide.
+float4 TrackPixel(TrackCorner input) : COLOR0
+{
+	float2 at = input.at.xy;
+	float shape = input.at.z, aside = abs(at.x), way = input.at.w + (at.y + 1.0) * input.size.y;
+	float down = 0.0, up = 0.0, gone = 0.0;
+	if (shape < 0.5)
+	{
+		// A sole: narrow in the middle, deepest under the heel and the ball, bent inwards.
+		float bent = at.x + input.at.w * 0.12 * (1.0 - at.y * at.y);
+		float wide = at.y > 0.1 ? 0.95 - 0.55 * pow(saturate(at.y - 0.1), 4.0) : 0.68 + 0.08 * cos(at.y * 9.0);
+		float inside = saturate((wide - abs(bent)) * 3.5) * saturate((1.0 - abs(at.y)) * 5.0);
+		down = inside * (0.8 + 0.2 * saturate(abs(at.y - 0.05) * 3.0));
+		up = saturate((1.35 - max(aside, abs(at.y))) * 3.0) * saturate((max(aside / wide, abs(at.y)) - 0.9) * 4.0) * 0.5;
+	}
+	else if (shape < 1.5)
+	{
+		// A tyre: ribs in a slant, turned about in its middle.
+		float inside = saturate((1.0 - aside) * 4.0);
+		down = inside * (0.9 + 0.1 * sin((way + aside * 0.05) * 42.0));
+		up = saturate((aside - 0.95) * 6.0) * saturate((1.45 - aside) * 3.0) * 0.55;
+	}
+	else if (shape < 2.5)
+	{
+		// A chain: the plates, one after another, and a wall of snow beside them.
+		float plate = saturate(sin(way * 39.0) * 1.8 + 0.7);
+		down = saturate((1.0 - aside) * 7.0) * (0.68 + 0.32 * plate);
+		up = saturate((aside - 0.97) * 9.0) * saturate((1.5 - aside) * 2.6);
+	}
+	else if (shape < 3.5)
+	{
+		float round = dot(at * float2(1.0, 0.95), at * float2(1.0, 0.95));
+		down = saturate((1.05 - round) * 1.8) * 0.8;
+		up = saturate((aside - 0.85) * 4.0) * saturate((1.4 - aside) * 3.0) * saturate((1.1 - abs(at.y)) * 3.0) * 0.6;
+	}
+	else
+	{
+		// An explosion: the bare ground in the middle, and the earth that it threw about, in clods and streaks away from it.
+		float away = length(at), turn = atan2(at.y, at.x + 0.0001) * 0.159155;
+		float clods = Clods(turn, away * 1.6 + input.size.w, 13.0) * 0.6 + Clods(turn, away * 4.0 - input.size.w, 41.0) * 0.4 - 0.5;
+		float edge = away + clods * (0.35 + 0.55 * away);
+		down = saturate((0.8 - away - clods * 0.3) * 3.0);
+		gone = saturate((0.95 - edge) * 2.4);
+		up = saturate((edge - 0.75) * 5.0) * saturate((1.15 - edge) * 3.0) * 0.8;
+	}
+	return float4(down, up, gone, 1.0) * float4(input.size.zzz, 1.0);
+}
+
+float4 TrackFillPixel(TrackCorner input) : COLOR0
+{
+	return WeatherTrackShare.x;
+}
+
 // ---- passes -------------------------------------------------------------------------------------------------
 
 #define WEATHER_STATES \
@@ -127,19 +224,40 @@ PixelOut BoltPixel(BoltVertex input)
 	AlphaBlendEnable = TRUE; \
 	FogEnable = FALSE;
 
-technique WeatherFall
-{
-	pass Drops
-	{
-		WEATHER_STATES
-		ZEnable = TRUE;
-		ZFunc = LESSEQUAL;
-		SrcBlend = SRCALPHA;
-		DestBlend = INVSRCALPHA;
-		VertexShader = compile vs_3_0 FallingVertex();
-		PixelShader = compile ps_3_0 FallingPixel();
+#define FALL_PASS(PICTURED) \
+	pass Drops \
+	{ \
+		WEATHER_STATES \
+		ZEnable = TRUE; \
+		ZFunc = LESSEQUAL; \
+		SrcBlend = SRCALPHA; \
+		DestBlend = INVSRCALPHA; \
+		VertexShader = compile vs_3_0 FallingVertex(); \
+		PixelShader = compile ps_3_0 FallingPixel(PICTURED); \
 	}
-}
+
+technique WeatherFall { FALL_PASS(false) }
+technique WeatherFallPictured { FALL_PASS(true) }
+
+#define TRACK_PASS(PIXEL, OPERATION, SOURCE, DESTINATION) \
+	pass P0 \
+	{ \
+		CullMode = NONE; \
+		ZEnable = FALSE; \
+		ZWriteEnable = FALSE; \
+		AlphaTestEnable = FALSE; \
+		StencilEnable = FALSE; \
+		FogEnable = FALSE; \
+		AlphaBlendEnable = TRUE; \
+		BlendOp = OPERATION; \
+		SrcBlend = SOURCE; \
+		DestBlend = DESTINATION; \
+		VertexShader = compile vs_3_0 TrackVertex(); \
+		PixelShader = compile ps_3_0 PIXEL; \
+	}
+
+technique WeatherTrack { TRACK_PASS(TrackPixel(), MAX, ONE, ONE) }
+technique WeatherTrackFill { TRACK_PASS(TrackFillPixel(), ADD, ZERO, SRCCOLOR) }
 
 technique WeatherBolt
 {

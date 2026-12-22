@@ -1,20 +1,25 @@
 # Weather
 
-Rain, snow, storms, clouds and wind that come and go while a match is played, on the maps as they are.
+Rain, snow, storms, fog, sand, clouds and wind that come and go while a match is played, on the maps as they are.
 `[CHOSEN, not recovered]`. The state is in `Game/Weather`, in the game and in the dedicated server; what it does to the
-picture is in `Geom/Weather` and `Code/Shaders/openbf2_weather.*`, in the client alone.
+picture is in `Geom/Weather` and `Code/Shaders`, in the client alone.
 
 By default nothing happens: a map keeps the weather it was made with, no value of the game is touched and nothing is sent.
 
+- [Commands](#commands) and [how finely it is drawn](#how-finely-it-is-drawn)
+- [A weather of one's own](#a-weather-of-ones-own): kinds, climates, sounds, textures, materials, effects and shaders of a mod
+- [How the state works](#how-the-state-works), [on the network](#on-the-network), [bots](#bots)
+- [In the picture](#in-the-picture), [what one hears](#what-one-hears), [tests](#tests)
+
 ## Commands
 
-At the server's console, in `ServerSettings.con`, in the scripts of a level or through `rcon exec`. In a player's own game they
-work in the console. On somebody else's server they answer that the server decides, and change nothing.
+At the server's console, in `ServerSettings.con`, in the mod's `openbf2.con`, in the scripts of a level or through `rcon exec`. In
+a player's own game they work in the console. On somebody else's server they answer that the server decides, and change nothing.
 
 | Command | Default | Effect |
 |---|---|---|
 | `openbf2.weather.mode` | `original` | `original`: the map's own. `fixed`: `openbf2.weather.kind`, all the time. `dynamic`: one kind after the other, as the climate of the map has it |
-| `openbf2.weather.kind` | `clear` | For `fixed`: `clear`, `cloudy`, `overcast`, `lightRain`, `rain`, `storm`, `lightSnow`, `snow`, `blizzard` |
+| `openbf2.weather.kind` | `clear` | For `fixed`: `clear`, `cloudy`, `overcast`, `lightRain`, `rain`, `storm`, `lightSnow`, `snow`, `blizzard`, `fog`, `sandstorm`, or one of the mod's |
 | `openbf2.weather.call <kind> [seconds]` | | Has this weather come, whatever the mode, in so many seconds |
 | `openbf2.weather.stop [seconds]` | | Ends that: back to what the mode says |
 | `openbf2.weather.climate` | | A climate by name instead of the map's |
@@ -27,77 +32,203 @@ work in the console. On somebody else's server they answer that the server decid
 
 What the scripts of a level set ends with the level.
 
-The engine's menu has the same: the weather of a match among its [rules](match-rules.md), a button on the pause page of one's own match, and
-the two properties below on the page of the graphics options.
+The engine's menu has the same: the weather of a match among its [rules](match-rules.md) and a button on the pause page of one's own
+match.
 
-On a client, for its own picture:
+## How finely it is drawn
 
-| Property | Default | Effect |
+On a client, for its own picture. **None of them changes how far one sees**: a player whose card is spared sees no further than the
+others.
+
+| Property | Default | Values |
 |---|---|---|
-| `openbf2.weatherLook.drops` | 1 | The share of drops and flakes that is drawn, 0.25 to 1. Fewer are drawn thicker, so that nobody sees further for it |
-| `openbf2.weatherLook.surfaces` | 1 | Water and snow on buildings, the ground, vehicles, soldiers and weapons |
+| `openbf2.weatherLook.clouds` | 2 | 0 a sheet of clouds; 1, 2, 3 clouds in volume, ever finer |
+| `openbf2.weatherLook.cloudShade` | 1 | The shade of the clouds on the ground, on things and on people |
+| `openbf2.weatherLook.ground` | 3 | Water and snow on things: 1 colours alone, 2 relief and puddles, 3 rings of drops and the clouds in the puddles, 4 more of both |
+| `openbf2.weatherLook.tracks` | 2 | Of soles, wheels and explosions in the snow: 0 none, 1 within 25 metres, 2 within 40, 3 within 80 |
+| `openbf2.weatherLook.fog` | 4 | The mist on the ground: 1 even, 2 thicker in hollows, 3 in banks that the wind carries, 4 with the light of the sun in it |
+| `openbf2.weatherLook.drops` | 1 | The share of drops and flakes that is drawn, 0.25 to 1. Fewer are drawn thicker |
+| `openbf2.weatherLook.surfaces` | 1 | 0: no water and no snow on anything |
 
-## Climates
+## A weather of one's own
 
-`openbf2_climates.txt`, beside the program, says which weather a climate has, how often and for how long, and which map has
-which climate. A map that is not in it keeps its own weather in the mode `dynamic`. A level can bring a file
-`openbf2_weather.txt` of the same form in its directory; no level needs one, and the game of 2005 never looks for it.
+A mod puts a file `weather.txt`, with its sounds and textures, into **`openbf2_weather.zip` in its own folder**. The engine mounts it by
+itself, in the game and in the dedicated server. No script of the mod has to name it and the original game never opens it, so one mod
+serves both. A level can have `weather/weather.txt` in its `server.zip`, for itself alone: what it says replaces what the mod
+said, the rest stays.
+
+The files lie at the top of the zip, without a folder:
+
+```
+mods/MyMod/openbf2_weather.zip
+    weather.txt
+    howl.ogg
+    ash.dds
+```
+
+In `weather.txt` each line says one thing. `#` begins a remark, names with spaces stand in quotation marks. A line that makes no sense is
+left out, and stderr says which and why. An empty or a missing file changes nothing.
+
+```
+# --- kinds of weather ---
+kind dustWall
+    like sandstorm                  # begin with everything that this one has
+    wind 20
+    color 0.72 0.52 0.34            # of the haze, the clouds and the sand
+    loop howl.ogg 0.8               # heard while it lasts, with its volume
+    effect e_dust_near 2            # an EffectBundle of the mod around the camera, 2 metres over it
+    strike e_lightning_hit          # an EffectBundle where its lightning hits the ground
+
+kind ashFall
+    cloud 0.9
+    snow 0.5
+    wind 3
+    color 0.5 0.48 0.46
+
+kind storm                          # one of the engine's: only what is said here changes
+    lightning 8
+
+# --- which weather a map has in the mode dynamic ---
+climate wasteland
+    clear 3                         # how often each kind comes
+    cloudy 2
+    dustWall 1
+    hold 5 10                       # minutes that one stays
+    wind 1.3                        # a factor for all of them
+    from 270                        # degrees where the wind comes from; left out: drawn for each match
+map my_desert_map wasteland         # the name of its directory
+
+# --- in the place of the engine's own ---
+sound rain.roof tinroof1.ogg,tinroof2.ogg 0.9
+texture snow ash.dds
+material snow my_snow Snow
+```
+
+In a kind:
+
+| | |
+|---|---|
+| `cloud` `rain` `snow` `storm` `fog` `sand` | 0 to 1: how much of each |
+| `lightning` | Flashes a minute, 0 to 60 |
+| `wind` | Metres per second, on top of the map's |
+| `like <kind>` | Takes all of another one, its sounds and effects too |
+| `color <r> <g> <b>` | 0 to 1 |
+| `loop <file>[,<file>...] [volume]` | `.ogg` or `.wav` without a seam, four at most |
+| `effect <EffectBundle> [metres]` | Four at most. Not under a roof |
+| `strike <EffectBundle>` | Played where a bolt hits the ground or a roof |
+
+There is room for 21 kinds besides the engine's eleven. What falls as `snow` lies on the ground, what falls as `rain` wets it, whatever a mod
+makes them look like: ash is `snow` with other textures, best in the `weather.txt` of the one level that has it.
+
+**`sound <what> <file>[,<file>...] [volume]`**: `thunder.near`, `thunder.middle`, `thunder.far`, `rain.light`, `rain.heavy`, `rain.roof`,
+`rain.metal`, `wind.light`, `wind.strong`, `sand`, `step.snow`, `prone.snow`. One of several files is drawn each time. Thunder and
+steps come from their place and are best mono; the others are loops.
+
+**`texture <what> <file>`**, a `.dds`:
+
+| | |
+|---|---|
+| `snow` | What lies on the ground: its colour, and how high it is in alpha. It repeats every 2.6 metres |
+| `flake` | What falls as snow: colour and alpha. Several pictures side by side, each as wide as high, are used in turn |
+| `drop` | A drop of falling rain, upright, in the same way |
+| `drops` | Drops on metal and glass: red and green the way that the surface leans, blue where a drop is, alpha a soft noise |
+
+**`material <what> <name> [<name>...]`** says which materials of the mod are what. The first one that there is counts for `snow`, `mud` and
+`puddle`; all of them count for `soft` (ground that turns to mud), `hard` (roads, rock) and `never` (nothing lies on it).
+
+| | Without this line |
+|---|---|
+| `snow` | `Snow`, `PR_snow_ground` |
+| `mud` | `Mud_wet`, `Mud` |
+| `puddle` | `Water_puddle`, `Puddle` |
+| `soft`, `hard`, `never` | By the words in the names: `grass`, `dirt`, `sand`; `asphalt`, `concrete`, `rock`; `armor`, `human`, `glass`... |
+
+While snow lies, a step, a wheel, a rotor, a bullet and an explosion sound and look as this mod has them for its snow; the same goes for mud and
+puddles. Where the mod has nothing for a pair of materials, it stays with the ground that the map has there. **It is sound and picture
+alone**: damage, grip, penetration and the bots go by the material of the map.
+
+**Shaders.** A mod can bring its own versions of the engine's: [Engine shaders](engine-shaders.md#shaders-of-a-mod).
+
+**On by default.** `openbf2.weather.mode dynamic` in `openbf2.con` in the folder of the mod, which only this engine reads.
+
+`openbf2_climates.txt`, beside the program, has the climates for the maps of the game, its expansions and some mods, in the same form. A map that
+is not in it keeps its own weather in the mode `dynamic`.
 
 ## How the state works
 
 - **One state** (`weather::Weather`): what there was before the change, what there is after it, when it began and how long it
   takes, the water and the snow on the ground. It follows from the clock of the match, the seed, the climate and the
-  orders. It is plain values without the engine: `Code/Tests/weather_state.cmd`.
+  orders. It is plain values without the engine.
 - **Nothing jumps.** The wind rises first, the clouds come from where it blows, then rain. The other way round, the rain ends before
   the sky clears. An order in the middle of a change goes on from what there is at that moment.
+- **A front.** A change comes over the horizon on the side of the wind and leaves on the other one (`levelsAt`). The ground gets wet
+  behind it.
 - **Lightning** is drawn from the seed, one draw for each second of the clock: everybody sees the same bolt at the same
   time and nothing is sent for it.
-- **The ground** gets wet in a minute or so and dries slower; snow lies after minutes and melts into water.
+- **The ground** gets wet in a minute or so and dries slower, its hollows last; snow lies after minutes and melts into water.
+- **How far one sees** follows from the state alone: `sightIn` for what is everywhere (rain, snow, haze), `mistIn` for the mist and the
+  sand that lie on the ground, thicker in hollows. From a hill or a plane one looks over them. The picture and the bots use the same
+  numbers.
 
 ## On the network
 
-The server tells the state in 82 bytes: when a client has loaded, when an order or a change begins, and every ten seconds for
+The server tells the state in 120 bytes: when a client has loaded, when an order or a change begins, and every ten seconds for
 clocks that run apart. A client makes up for a small difference slowly.
 
 - A client says that it can show the weather in seven bits of `ClientInfo` that the retail game leaves at zero and never reads. The
   size of the packet stays the same.
 - Only such clients are told. A retail client never gets the block, and nobody gets one while the mode is `original` and no order is
   given.
-- While a retail client is on the server, rain and snow stay light (`openbf2.weather.light`): it does not see them.
+- While a retail client is on the server, rain and snow stay light, and there is neither fog nor sand (`openbf2.weather.light`): it does
+  not see them.
 - A client never sends weather. What it receives is checked field by field.
+- Kinds travel by their names. A client whose `weather.txt` lacks one has its rain, wind and fog all the same, without its sounds and effects.
 - A demo has the state, and plays the same weather again. In one without weather whoever watches it decides, with the same commands.
-- `Code/Tests/weather_wire.cmd` compares the block of `ClientInfo` byte by byte with the one of the original game.
+
+## Bots
+
+A bot sees no further than the player beside it: `AIPlayer::getViewDistance` asks `weather::sightFrom` for the place and the height of its
+eyes. Without weather it gets back the number that it had. The dedicated server learns the hollows of the map for that when a mist comes, in a
+third of a millisecond of each step for some seconds.
 
 ## In the picture
 
 It is drawn with the engine's own shaders ([Engine shaders](engine-shaders.md)). With `+engineShaders 0` or on a card that cannot read a
 depth texture, the state runs and nothing is shown.
 
-- **Colours** (`weatherfx::Frame`): sun, sky, fog and water get those of the weather for the length of a picture, then theirs again. The
-  distance of the fog does not change. A thermal sight sees through all of it. The pictures and the minimap that the game makes of a
-  level ([Maps](maps.md)) show the map's own weather: they are kept for good.
+- **Colours** (`weatherfx::Frame`): sun, sky, fog and water get those of the weather for the length of a picture, then theirs again. A
+  thermal sight sees through all of it. The pictures and the minimap that the game makes of a level ([Maps](maps.md)) show the map's own
+  weather: they are kept for good.
+- **Clouds** (`CloudField`, `CloudPictures`, `openbf2_clouds.fx`): a layer over the sky that the map has, cut out of noise and lit by the sun, the
+  sky and lightning. A picture of the whole sky is worked out a piece at a time, and moved along until the next one is ready. Their shade lies on
+  the ground, on things and on people.
 - **Mirrors** (`WeatherMirrors.cpp`): water, windows and vehicles mirror pictures of the sky that the map brings, taken in its own weather.
   Their texels lose colour and light with the clouds, one face per picture, and get back the bytes they had. DXT and 32-bit cube maps,
-  48 MB of them at most; the block arithmetic is in `DimTexels.h`, checked by `Code/Tests/weather_mirrors.cmd`.
+  48 MB of them at most; the block arithmetic is in `DimTexels.h`.
+- **Mist** (`AirPictures`, `openbf2_air.fx`): a volume before the camera, 150 to 900 metres deep, that holds how much of the mist lies before each
+  place and which light comes from it. Surfaces, water and the sky look it up (`ThroughAir`). Smoke, sparks and what else shaders of the mod draw is
+  thinned out by the engine instead (`throughMist`). Beyond the volume the mist is even.
 - **Roofs**: two maps of 2048 texels seen from straight above, 96 metres around the camera and the whole level, from the geometry of
   [Sun shadows](sun-shadows.md). The near one is drawn again when the camera has gone 24 metres, the other one when something was destroyed,
   every eight seconds at most. Vehicles are not in them.
 - **Rain and snow**: three boxes of drops around the camera. Each drop has its place in the world and its turn: more of them fall as
   the rain grows, and none appears at once. Whatever is under a roof is not drawn, pixel by pixel.
-- **The sky**: clouds over the one the map has, where the stencil says that the sky was drawn.
-- **Lightning** has branches and lights the clouds, the fog and the ground. The thunder follows at 340 metres per second, from three
-  recordings that `tools/weather/thunder.py` makes out of numbers.
+- **Lightning** has branches and lights the clouds, the mist and the ground.
 - **Wind**: `windManager.globalWind*` of the map with that of the weather on top, for particles, leaves and grass. The shader of the leaves
   multiplies the wind by the time since the map began, so it is given the mean of the wind so far: a gust speeds them up and does not
   shake them.
 
-## On surfaces
+### On surfaces
 
-One function, `Weathered` in `openbf2_weather.fxh`, wets a surface and lays snow on it. The shaders of vehicles and weapons, soldiers,
-buildings and the ground call it; it is a branch and not another set of permutations, and it is skipped while there is no weather.
+`WeatheredOpen` in `openbf2_weather.fxh` wets what lies in the open and lays snow on it: buildings, the ground, roads, trees and grass.
+`Weathered` does it for vehicles, weapons and soldiers. They are a branch and not another set of permutations, and are skipped while there
+is no weather.
 
-- **Metal** gets drops and threads that run down, and the sky shows in them: under clouds no sun makes them glitter; **cloth, earth and concrete** darken; **snow** lies on what looks at the sky.
-- Buildings and the ground take what lies in the open, and what the maps of the roofs leave of it.
+- **Metal** gets drops and threads that run down, and the sky shows in them; **cloth, earth and concrete** darken; **snow** lies on what looks at
+  the sky, in patches first, and the ground shows through as long as there is little of it.
+- **Puddles** stand in the hollows of the ground (`WeatherLand`, `WeatherPattern`), with rings of drops, and mirror the sky.
+- **Tracks** (`WeatherTracks`, `TrackPictures`): what goes through the snow is drawn into a picture around the camera, and fresh snow fills it. Each
+  client has its own, the last 32,768 of them.
 - Each soldier and each vehicle, with what belongs to it, has its own water and snow (`weatherfx::soak`): they grow under the open sky and
   go under a roof, which a line upwards finds two or three times a second, for eight objects per picture at most. A weapon in the hand is
   as wet as the soldier who holds it. The inside of a vehicle one sits in stays dry.
@@ -106,8 +237,22 @@ buildings and the ground call it; it is a branch and not another set of permutat
 - They reach the shaders as `Soaked`, which `RaShader::applyInstanceParameters` sets itself: a mod lists the parameters of each permutation,
   and none of its lists has this one.
 
+## What one hears
+
+`WeatherSound.cpp`. The recordings are made out of numbers by `tools/weather/sounds.py`; a mod can replace each of them.
+
+- **Rain** outside, on the roof one stands under, on sheet metal and on the vehicle one sits in. **Wind** and **sand** find their way in.
+- **Thunder** as late as it is far away, at 340 metres per second.
+- **Steps** in snow for a mod that has no material for it.
+- Snow on the ground and thick air **swallow** what comes from far away, 60 % of it at most, by the obstruction that the engine has for walls.
+
+## Tests
+
+Plain programs without the game, in `Code/Tests`: `weather_state.cmd` (the state, client and server), `weather_file.cmd` (`weather.txt`),
+`weather_wire.cmd` (the block of `ClientInfo`, byte by byte with the one of the original game), `weather_mirrors.cmd`, `weather_soaking.cmd`,
+`weather_land.cmd`. With a graphics card, as bitmaps to look at: `weather_look.cmd` (clouds) and `weather_ground.cmd` (ground, snow, tracks, mist).
+
 ## Not done
 
-Trees, grass, roads and water keep the mod's shaders: they get the light and the wind, but neither drops nor snow. The shaders of the
-trees make more of the light than the ground does, so leaves and trunks get no more of theirs than the ground has left of its own. There is no sound of
-rain or wind. The retail storm and rain (`weatherManager.*`, `rainManager.*`) are left as they are, for the mods that use them.
+- The retail storm and rain (`weatherManager.*`, `rainManager.*`) are left as they are, for the mods that use them.
+- Rain and snow do not change how a vehicle drives, how far a grenade rolls or how a bullet flies.

@@ -37,6 +37,7 @@
 #include "../Game/Objects/IObjectTemplate.h"
 #include "../Game/Objects/ObjectLayoutAccess.h"    // LayoutAccess::physicsNode - the +0x44 cache
 #include "../Game/Objects/IPlayer.h"
+#include "../Game/Weather/WeatherSound.h"
 #include "../IO/Console/Console.h"
 #include "../IO/File/FileManager.h"
 #include "../IO/Stream/IStream.h"
@@ -1395,6 +1396,9 @@ float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
             obstruction = clampf((1.0f - (a1 + a2) * 0.31830987f) * *s_obstructionMax, 0.0f, 1.0f);
         }
     }
+    // [CHOSEN, not recovered] docs/weather.md: nothing at all without snow, mist or sand.
+    if (const float muffled = weather::sounds::muffled(distance))
+        obstruction = 1.0f - (1.0f - obstruction) * (1.0f - muffled);
     if (*s_obstructionOpt1)
     {
         s_sharedObstruction[place] = obstruction;

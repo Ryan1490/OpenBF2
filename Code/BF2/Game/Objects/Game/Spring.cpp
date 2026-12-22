@@ -16,6 +16,7 @@
 #include "../TemplateLeaves.h"                               // SpringTemplate
 #include "../Fx/WheelEffectBundle.h"
 #include "../../Weather/WeatherGround.h"
+#include "../../Weather/WeatherTracks.h"
 
 namespace dice {
 namespace hfe {
@@ -221,6 +222,11 @@ bool Spring::handleCollision(IObject* other, const Vec3& v1, const Vec3& v2, con
     m_contactPosition.x = pos.x + v3.x;                                              // +0x14C
     m_contactPosition.y = pos.y + v3.y;
     m_contactPosition.z = pos.z + v3.z;
+    if (weather::snowLies() && !(node->getUnderWater() > 0.0f))                      // [CHOSEN, not recovered] docs/weather.md
+    {
+        IPhysicsNode* const whole = static_cast<IPhysicsNode*>(L::physicsNode(getRootParent(this)));
+        weather::rolled(this, whole ? whole->getMass() : 0.0f, m_contactPosition, m_contactNormal.y, m_material);
+    }
     return Bundle::handleCollision(other, v1, v2, v3, i1, i2, f1, f2);
 }
 

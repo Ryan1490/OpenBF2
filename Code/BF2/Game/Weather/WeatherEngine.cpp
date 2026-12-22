@@ -6,11 +6,15 @@
 #include "../../Core/Ids.h"
 #include "../../IO/File/FileManager.h"
 #include "../../IO/Stream/IStream.h"
+#include "../../Physics/Heightmap.h"
+#include "../../Physics/HeightmapCluster.h"
 #if !DEDICATED
 #include "../../Scene/Object/WindManager.h"
 #include "WeatherEffects.h"
 #include "WeatherGround.h"
 #include "WeatherSound.h"
+#include "WeatherTracks.h"
+#include "../../Scene/Object/ObjectManager.h"
 #endif
 
 #include <algorithm>
@@ -47,7 +51,8 @@ namespace {
 const double kTellAgain = 10.0;         // seconds: for clocks that run apart
 
 Weather  s_weather;
-Shared   s_shared = { &s_weather, 0.0f, 0.0f, { 1.0f, 1.0f, 1.0f, 0.0f }, 0, {}, { -1.0f, 0.0f, 0.0f }, false };
+Land     s_land;
+Shared   s_shared = { &s_weather, 0.0f, 0.0f, { 1.0f, 1.0f, 1.0f, 0.0f }, 0, {}, { -1.0f, 0.0f, 0.0f }, false, &s_land, 0 };
 Settings s_settings;                    // in force
 Settings s_own;                         // without what the scripts of a level said: that ends with the level
 bool     s_server = false;              // this program decides
@@ -294,6 +299,36 @@ void log(double seconds)
     say("%s", std::string(time) + " " + (s_server ? "server " : "client ") + status() + soldier);
 }
 
+world::IHeightmapCluster* cluster()     // the ground; 0 as long as there is none
+{
+    IBase* const found = classManager ? classManager->getSingleton(std::string("HeightmapCluster")) : 0;
+    return static_cast<world::IHeightmapCluster*>(static_cast<void*>(found));
+}
+
+float heightAt(void* from, float x, float z)
+{
+    return static_cast<float>(static_cast<world::IHeightmapCluster*>(from)->getHeightInWorldCoords(x, z));
+}
+
+// The width of the map, then the hollows of its ground: for some seconds a third of a millisecond of each step.
+void learnMap()
+{
+    world::IHeightmapCluster* const ground = s_land.ready() ? 0 : cluster();
+    if (!ground)
+        return;
+    if (s_shared.half <= 0.0f)
+        if (world::IHeightmap* const tile = ground->getHeightmapInSector(0, 0))
+            s_shared.half = (std::max)(0.0f, 0.5f * static_cast<float>(tile->getHighBoundaryX() - tile->getLowBoundaryX()));
+    if (s_shared.half <= 0.0f)
+        return;
+    if (!s_land.begun())
+        s_land.begin(s_shared.half);
+    const std::chrono::steady_clock::time_point until = std::chrono::steady_clock::now() + std::chrono::microseconds(330);
+    do
+        s_land.step(&heightAt, ground, 1);
+    while (!s_land.ready() && std::chrono::steady_clock::now() < until);
+}
+
 #if !DEDICATED
 // The wind that particles, leaves and grass share (windManager.*) is the map's own with ours on top of it, and the map's own again
 // to the last bit when ours has died down. Nothing on a server reads it.
@@ -366,14 +401,20 @@ void tint()
 
 void show(double seconds)
 {
-    if (s_shared.half <= 0.0f && s_weather.active())
+    if (s_weather.active())
+        learnMap();
+    s_shared.area = s_shared.half > 0.0f ? (std::min)(5000.0f, (std::max)(900.0f, 1.25f * s_shared.half)) : 0.0f;
+    if (s_weather.active() && world::objectManager)
     {
-        s_shared.half = halfOfLevel();
-        s_shared.area = s_shared.half > 0.0f ? (std::min)(5000.0f, (std::max)(900.0f, 1.25f * s_shared.half)) : 0.0f;
+        Mat4 camera = Mat4::getIdentity();
+        world::objectManager->getCameraInfo(&camera, 0, 0);
+        const Vec3 eye = { camera.m[12], camera.m[13], camera.m[14] };
+        const float half = s_shared.half;
+        tracksStep(seconds, half > 0.0f ? s_weather.levelsAt(eye.x / half, eye.z / half).snow : s_weather.levels().snow, eye);
     }
     tint();
     sounds::step(s_weather, s_shared.half, s_shared.area, static_cast<float>(seconds));
-    effects::step(s_weather, s_shared.half);
+    effects::step(s_weather, s_shared.half, s_shared.area);
 }
 
 // Before the scripts of the next level set theirs.
@@ -388,7 +429,11 @@ void calm()
 }
 #else
 void blow() {}
-void show(double) {}
+void show(double)                       // nothing to look at, but bots that look through the mist
+{
+    if (mistIn(s_weather.levels()).lost > 0.0f)
+        learnMap();
+}
 void calm() {}
 #endif
 
@@ -402,6 +447,19 @@ const Weather& current() { return s_weather; }
 const Kinds& kinds() { return files().kinds; }
 const File& file() { return files().file; }
 float halfOfMap() { return s_shared.half; }
+const Land& land() { return s_land; }
+
+float sightFrom(const Vec3& eye, float own)
+{
+    if (!s_weather.active())
+        return own;
+    const float half = s_shared.half;
+    const Levels here = half > 0.0f ? s_weather.levelsAt(eye.x / half, eye.z / half) : s_weather.levels();
+    // Nobody finds a man where only the largest things still show: at three quarters of that.
+    const float sight = 0.75f * sightAt(here, s_land.ready() ? eye.y - s_land.levelAt(eye.x, eye.z) : 1.7f);
+    return sight > 0.0f ? (std::min)(own, sight) : own;
+}
+
 void hide(bool on) { s_shared.hidden = on; }
 const Settings& settings() { return s_settings; }
 
@@ -417,10 +475,12 @@ void levelBegins(const std::string& levelPath, const std::string& levelName, boo
     s_level = levelName;
     readLevel(levelPath);
     s_order.on = false;
+    s_land.forget();
     // A client keeps what it has been told: the server may have spoken before the map did.
 #if !DEDICATED
     sounds::levelBegins();
     groundBegins();
+    tracksBegin();
 #endif
 }
 
@@ -677,7 +737,7 @@ std::string status()
                   ", change %.0f%% t %.1f seed %u orders %u cloud %.3f rain %.3f snow %.3f storm %.3f wind %.2f from %.0f wet %.3f cover %.3f"
                   " fog %.3f sand %.3f sight %.0f%s",
                   100.0f * s_weather.change(), s_weather.now(), state.seed, state.orders, here.cloud, here.rain,
-                  here.snow, here.storm, speed, from, s_weather.wet(), s_weather.cover(), here.fog, here.sand, sightIn(here),
+                  here.snow, here.storm, speed, from, s_weather.wet(), s_weather.cover(), here.fog, here.sand, sightAt(here, 1.7f),
                   state.limited ? " light" : "");
     std::string answer = kinds().nameOf(state.kind) + std::string(text);
     if (s_server)
@@ -694,6 +754,9 @@ int ordered() { return s_weather.called() ? static_cast<int>(s_weather.state().k
 
 void registerHost()
 {
+#if !DEDICATED
+    s_shared.tracks = &tracks();
+#endif
     classManager->registerSimpleSingleton(std::string(kSingleton), &s_shared);
 }
 

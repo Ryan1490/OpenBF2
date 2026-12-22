@@ -25,13 +25,13 @@ float at(Channel channel, float x, float z);
 // The share of flat ground under water. `wet`: of the state; `hollow`: 0 to 1, how much the ground is lower than around.
 inline float puddleShare(float wet, float hollow)
 {
-    const float much = wet > 0.35f ? (wet - 0.35f) / 0.65f : 0.0f;
-    return much * (0.10f + 0.55f * hollow);
+    const float much = 1.25f * wet - 0.15f;
+    return (much < 0.0f ? 0.0f : much > 1.0f ? 1.0f : much) * (0.14f + 0.4f * hollow);
 }
-// How much of it is white, 0 to 1. `cover`: of the state.
+// How thick the snow is, 0 to 1: from there on it hides the ground. `cover`: of the state.
 inline float snowOn(float cover, float patch)
 {
-    const float much = (1.35f * cover - patch) / 0.35f;
+    const float much = 2.0f * (1.5f * cover - 0.5f * patch);
     return much < 0.0f ? 0.0f : much > 1.0f ? 1.0f : much;
 }
 

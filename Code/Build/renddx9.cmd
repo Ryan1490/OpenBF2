@@ -258,8 +258,8 @@ set SOURCES2=^
  "%BF2%\Geom\XpLightManager.cpp" ^
  "%BF2%\Geom\SunShadows.cpp" ^
  "%BF2%\Geom\Weather\WeatherFx.cpp" ^
- "%BF2%\Geom\Weather\WeatherDraw.cpp" "%BF2%\Geom\Weather\WeatherMirrors.cpp" "%BF2%\Geom\Weather\CloudField.cpp" "%BF2%\Geom\Weather\CloudPictures.cpp" ^
- "%BF2%\Game\Weather\Weather.cpp" "%BF2%\Game\Weather\WeatherPattern.cpp" ^
+ "%BF2%\Geom\Weather\WeatherDraw.cpp" "%BF2%\Geom\Weather\WeatherMirrors.cpp" "%BF2%\Geom\Weather\CloudField.cpp" "%BF2%\Geom\Weather\CloudPictures.cpp" "%BF2%\Geom\Weather\AirPictures.cpp" "%BF2%\Geom\Weather\SurfacePictures.cpp" "%BF2%\Geom\Weather\TrackPictures.cpp" ^
+ "%BF2%\Game\Weather\Weather.cpp" "%BF2%\Game\Weather\WeatherPattern.cpp" "%BF2%\Game\Weather\WeatherLand.cpp" ^
  "%BF2%\Geom\LightMerger.cpp" ^
  "%BF2%\Geom\LightGeometry.cpp" ^
  "%BF2%\Geom\MeshOptimizer.cpp" ^

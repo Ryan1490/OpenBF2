@@ -4,6 +4,7 @@
 
 #include "../../../RendDX9Abi/PluginAbi.h"
 #include "WeatherFx.h"
+#include "AirPictures.h"
 #include "CloudPictures.h"
 #include "Soaking.h"
 
@@ -409,13 +410,19 @@ bool roofOver(world::IObject* root, const Vec3& position)
 
 Settings& settings()
 {
-    static Settings value = { clouds::Full, true, 1.0f, true };
+    static Settings value = { clouds::Full, true, 1.0f, true, 3, 2, air::Shafts };
     return value;
 }
 
 const std::vector<Bolt>& bolts() { return g_bolts; }
 const weather::Weather* current() { return g_shared ? g_shared->weather : 0; }
-const weather::Shared* shared() { return g_shared; }
+const weather::Shared* shared()
+{
+    if (!g_shared && classManager)
+        g_shared = static_cast<const weather::Shared*>(static_cast<void*>(
+            classManager->getSimpleSingleton(renddx9abi::HostString(weather::kSingleton))));
+    return g_shared;
+}
 
 Frame::Frame(double seconds)
 {
@@ -425,9 +432,7 @@ Frame::Frame(double seconds)
     g_look.seconds = seconds;
     g_state.time += seconds;
     g_state.rays = 0;
-    if (!g_shared && classManager)
-        g_shared = static_cast<const weather::Shared*>(static_cast<void*>(
-            classManager->getSimpleSingleton(renddx9abi::HostString(weather::kSingleton))));
+    shared();
 
     // The leaves go on from where they are, whatever comes after.
     if (g_state.leaves)

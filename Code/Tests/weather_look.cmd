@@ -13,5 +13,12 @@ if errorlevel 1 exit /b 1
 set "PICTURES=%~1"
 if "%PICTURES%"=="" set "PICTURES=%BF2_BUILD_OUT%"
 shift /1
-"%BF2_BUILD_OUT%\weather_look.exe" "%~dp0..\Shaders" "%PICTURES%" %1 %2 %3 %4 %5 %6 %7 %8
+set "REST="
+:more
+if "%~1"=="" goto draw
+set REST=%REST% %1
+shift /1
+goto more
+:draw
+"%BF2_BUILD_OUT%\weather_look.exe" "%~dp0..\Shaders" "%PICTURES%"%REST%
 exit /b %errorlevel%

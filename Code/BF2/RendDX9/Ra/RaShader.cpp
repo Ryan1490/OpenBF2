@@ -1102,6 +1102,7 @@ RaShader::RaShader(const std::string& shaderName, void* renderQueue)
     m_softens = false;                                           // [CHOSEN, not recovered]
     m_soaked = 0;                                                // [CHOSEN, not recovered]
     m_soakedSet = false;                                         // [CHOSEN, not recovered]
+    m_meshWorld = 0;                                             // [CHOSEN, not recovered]
 
     // The technique map at +0x158 is constructed empty too (sub_1004CAF0's 24-byte sentinel).
 
@@ -1297,6 +1298,10 @@ void RaShader::applyInstanceParameters(RenderQueueEntry* entry)
                                                            reinterpret_cast<const D3DXVECTOR4*>(soaked));
         m_soakedSet = any;
     }
+    // [CHOSEN, not recovered] docs/weather.md: where a building stands. What the mods list for one says nothing of it.
+    if (m_meshWorld && geom::weatherfx::active())
+        static_cast<ID3DXEffect*>(m_effect)->SetMatrix(::renddx9abi::d3dxHandle(m_meshWorld), reinterpret_cast<const D3DXMATRIX*>(
+            &static_cast<const RaObjectParameters*>(entry->objectParameters)->world.value));
 
     std::vector<unsigned char>& planes = entry->lighting.tail0FC;
     const unsigned int planeCount = static_cast<unsigned int>(planes.size()) / 16;
@@ -1550,6 +1555,7 @@ bool RaShader::build()
     }
 
     m_soaked = ::renddx9abi::d3dxHandleValue(effect->GetParameterByName(0, "Soaked"));   // [CHOSEN, not recovered]
+    m_meshWorld = ::renddx9abi::d3dxHandleValue(effect->GetParameterByName(0, "MeshWorld"));   // [CHOSEN, not recovered]
     m_soakedSet = false;
 
     // -- 5b. re-bind

@@ -1,0 +1,583 @@
+// [CHOSEN, not recovered] docs/weather.md: the ground under the weather without the game: earth, grass, a road and walls as a soldier sees
+// them, drawn with the numbers and the shaders of the game, off the screen, for the eye of whoever changes them.
+//   weather_ground.exe <folder of the shaders> <folder for the pictures> <detail 1-4> [-paints <folder>] [name ...]
+// The detail is that of the ground and of the mist.
+// <folder> of the paints: soil.dds, grass.dds, road.dds, wall.dds; without it all is plain.
+#define BF2_IMAGE_RENDDX9 1
+#include "../BF2/Game/Weather/Weather.cpp"
+#include "../BF2/Game/Weather/WeatherLand.cpp"
+#include "../BF2/Game/Weather/WeatherPattern.cpp"
+#include "../BF2/Geom/Weather/CloudField.cpp"
+#include "../BF2/Geom/Weather/CloudPictures.cpp"
+#include "../BF2/Geom/Weather/AirPictures.cpp"
+#include "../BF2/Geom/Weather/SurfacePictures.cpp"
+#include "../BF2/Geom/Weather/TrackPictures.cpp"
+#include "../BF2/Geom/Weather/WeatherConstants.h"
+#include "weather_bench.h"
+
+#include <chrono>
+#include <cstring>
+
+using dice::hfe::geom::clouds::Field;
+namespace fx = dice::hfe::geom::weatherfx;
+
+namespace {
+
+const char kScene[] = R"(
+#include "shaders/openbf2_common.fxh"
+float4 Eye;                     // w: 1 with paints
+float4 Rays[3];
+float4 SkyLight, SunLight, ToSun;
+float4 Haze;                    // w: 1 / the metres of sight
+texture Soil, Grass, Road, Wall;
+#define PAINT(NAME, SOURCE) sampler NAME = sampler_state { Texture = (SOURCE); MinFilter = ANISOTROPIC; MaxAnisotropy = 16; MagFilter = LINEAR; MipFilter = LINEAR; AddressU = WRAP; AddressV = WRAP; };
+PAINT(SoilPaint, Soil) PAINT(GrassPaint, Grass) PAINT(RoadPaint, Road) PAINT(WallPaint, Wall)
+struct V { float4 clip : POSITION; float3 way : TEXCOORD0; };
+V Corner(float3 corner : POSITION)
+{
+	V o; o.clip = float4(corner.xy, 0.5, 1.0);
+	o.way = Rays[0].xyz * corner.x + Rays[1].xyz * corner.y + Rays[2].xyz;
+	return o;
+}
+)" WEATHER_BENCH_HILL R"(
+float HeightAt(float2 at) { return Hill(at) * 0.4 + 0.45 * sin(at.x * 0.21) * sin(at.y * 0.17); }
+float4 SkyColor(V i) : COLOR0
+{
+	float3 way = normalize(i.way);
+	float3 color = lerp(Haze.rgb, WeatherData[12].rgb, pow(saturate(way.y), 0.45));
+	float near = saturate(dot(way, ToSun.xyz));
+	return float4(color + pow(near, 900.0) * 4.0 + pow(near, 12.0) * 0.12, 1.0);
+}
+// The way to a block that stands on the ground, 100000 beside it. `side`: the normal there.
+float Block(float3 from, float3 way, float3 low, float3 high, out float3 side)
+{
+	float3 a = (low - from) / way, b = (high - from) / way, first = min(a, b), last = max(a, b);
+	float in1 = max(first.x, max(first.y, first.z)), out1 = min(last.x, min(last.y, last.z));
+	side = -sign(way) * step(first.yzx, first.xyz) * step(first.zxy, first.xyz);
+	return in1 < out1 && in1 > 0.0 ? in1 : 100000.0;
+}
+static const float kFoot = HeightAt(0.0);
+static const float3 kLow[3] = { float3(-17, kFoot - 9.0, 15), float3(6.5, kFoot - 9.0, 9), float3(-3, kFoot - 9.0, 44) };
+static const float3 kHigh[3] = { float3(-9, kFoot + 5.6, 25), float3(10, kFoot + 3.05, 12.5), float3(4, kFoot + 6.5, 48) };
+float4 GroundColor(V i) : COLOR0
+{
+	float3 way = normalize(i.way);
+	float at = 0.5, before = 0.0, hit = 0.0;
+	for (int k = 0; k < 220; k++)
+	{
+		float3 place = Eye.xyz + way * at;
+		float above = place.y - HeightAt(place.xz);
+		if (above > 0.0 && hit < 0.5) { before = at; at += max(above * 0.6, 0.04 + at * 0.012); } else hit = 1.0;
+	}
+	for (int m = 0; m < 9; m++)
+	{
+		float between = 0.5 * (before + at);
+		float3 place = Eye.xyz + way * between;
+		if (place.y > HeightAt(place.xz)) before = between; else at = between;
+	}
+	at = hit > 0.5 && at < 3000.0 ? at : 100000.0;
+	float3 normal = float3(0, 1, 0), side;
+	float wall = 0.0;
+	for (int n = 0; n < 3; n++)
+	{
+		float block = Block(Eye.xyz, way, kLow[n], kHigh[n], side);
+		if (block < at) { at = block; normal = side; wall = 1.0; }
+	}
+	clip(50000.0 - at);
+	float3 place = Eye.xyz + way * at;
+	if (wall < 0.5)
+		normal = normalize(float3(HeightAt(place.xz - float2(0.3, 0)) - HeightAt(place.xz + float2(0.3, 0)), 0.6, HeightAt(place.xz - float2(0, 0.3)) - HeightAt(place.xz + float2(0, 0.3))));
+	float shown = 1.0;
+	for (int s = 0; s < 3; s++)
+		shown *= step(50000.0, Block(place + normal * 0.03, ToSun.xyz, kLow[s], kHigh[s], side));
+
+	DropPlace drops = PlaceDrops(place);
+	float2 flat = wall > 0.5 ? (abs(normal.y) > 0.5 ? place.xz : abs(normal.x) > 0.5 ? place.zy : place.xy) : place.xz;
+	float road = saturate((3.0 - abs(place.x - 1.5 - 2.5 * sin(place.z * 0.06))) * 5.0) * (1.0 - wall);
+	float mix = smoothstep(0.42, 0.6, 0.5 + 0.28 * sin(place.x * 0.31 + sin(place.z * 0.23)) + 0.28 * sin(place.z * 0.19 + 2.0 * sin(place.x * 0.11)));
+	float3 paint = lerp(tex2D(SoilPaint, flat / 3.0).rgb, tex2D(GrassPaint, flat / 3.5).rgb, mix);
+	paint = lerp(paint, tex2D(RoadPaint, flat / 4.0).rgb, road);
+	paint = lerp(paint, tex2D(WallPaint, flat / 3.0).rgb, wall);
+	if (Eye.w < 0.5)
+		paint = lerp(lerp(lerp(float3(0.42, 0.38, 0.27), float3(0.27, 0.33, 0.17), mix), 0.3, road), 0.45, wall);
+	else
+		// The detail of a ground goes over its colour map, which makes it earth or grass.
+		paint *= lerp(lerp(lerp(float3(0.62, 0.5, 0.34), float3(0.46, 0.56, 0.26), mix), 0.62, road), 0.8, wall);
+	float grain = dot(paint, float3(0.3, 0.55, 0.15));
+	float3 bent = BentBy(grain * 0.012, place, normal);
+	OpenSurface surface;
+	surface.paint = paint;
+	surface.sky = SkyLight.rgb * SkyFrom(normal);
+	surface.sun = SunLight.rgb * (saturate(dot(bent, ToSun.xyz)) * shown * BesideCamera(CloudsOver(place)));
+	surface.position = place;
+	surface.smooth = normal;
+	surface.normal = bent;
+	surface.view = -way;
+	surface.toSun = ToSun.xyz;
+	surface.height = saturate(grain * 1.6 - 0.2);
+	surface.drinks = lerp(1.0, 0.6, max(road, wall));
+	surface.counts = 1.0;
+	surface.place = drops;
+	float covered;
+	float3 color = WeatheredOpen(surface, true, covered);
+	if (WeatherData[22].w > 0.5)
+	{
+		float4 mist = MistBefore(place);
+		color = color * mist.a + mist.rgb;
+	}
+	return float4(lerp(Haze.rgb, color, exp(-3.0 * at * Haze.w)), 1.0);
+}
+technique Sky { pass P0 { ZEnable = FALSE; CullMode = NONE; AlphaBlendEnable = FALSE; VertexShader = compile vs_3_0 Corner(); PixelShader = compile ps_3_0 SkyColor(); } }
+technique Ground { pass P0 { ZEnable = FALSE; CullMode = NONE; AlphaBlendEnable = FALSE; VertexShader = compile vs_3_0 Corner(); PixelShader = compile ps_3_0 GroundColor(); } }
+)";
+
+float ground(void*, float x, float z) { return 0.4f * hill(0, x, z) + 0.45f * std::sin(x * 0.21f) * std::sin(z * 0.17f); }
+
+struct View
+{
+    const char* name;
+    const char* first;                  // the weather since the map began, for `minutes` of it
+    float minutes;
+    const char* then;                   // and one after it, or 0
+    float after;
+    float turn, up;                     // degrees
+    bool  tracks;
+};
+const View kViews[] = {
+    { "sec", "clear", 1, 0, 0, 12, -9, false },              { "bruine", "clear", 1, "lightrain", 4, 12, -9, false },
+    { "pluie", "clear", 1, "rain", 5, 12, -9, false },       { "orage", "clear", 1, "storm", 6, 12, -9, false },
+    { "apres", "rain", 8, "clear", 3, 12, -9, false },       { "seche", "rain", 8, "clear", 7, 12, -9, false },
+    { "flaque", "clear", 1, "rain", 6, -22, -24, false },    { "flaque_soleil", "rain", 8, "clear", 1.5f, -22, -14, false },
+    { "neige_debut", "clear", 1, "snow", 1.5f, 12, -9, false }, { "neige_peu", "clear", 1, "snow", 3, 12, -9, false },
+    { "neige", "clear", 1, "snow", 9, 12, -9, true },        { "neige_soleil", "snow", 12, "clear", 2, 12, -9, true },
+    { "neige_bas", "snow", 12, "cloudy", 2, 2, -42, true },  { "neige_bas_soleil", "snow", 12, "clear", 2, 2, -42, true },
+    { "traces", "snow", 12, "clear", 2, -20, -26, true },
+    { "brume", "clear", 1, "fog", 0.45f, 12, -3, false },    { "brume_soleil", "clear", 1, "fog", 0.4f, 50, 6, false },
+    { "brouillard", "clear", 1, "fog", 3, 12, -3, false },   { "brouillard_dos", "clear", 1, "fog", 3, 192, 0, false },
+    { "sable", "clear", 1, "sandstorm", 3, 12, -3, false },
+};
+
+// The blocks of the scene.
+struct Box { float low[3], high[3]; };
+
+// The map of the sun over them, as Geom/SunShadows.cpp has it, and what its shaders have to know.
+struct SunMap
+{
+    IDirect3DTexture9* depth;
+    float data[8][4];
+};
+
+SunMap sunMapOf(IDirect3DDevice9* d3d, const Box* boxes, int count, const Vec3& sun, const Vec3& eye)
+{
+    const int side = 1024;
+    const float half = 60.0f, deep = 200.0f;
+    SunMap map = {};
+    IDirect3DSurface9* depth = 0, *colour = 0;
+    d3d->CreateTexture(side, side, 1, D3DUSAGE_DEPTHSTENCIL, D3DFMT_D24X8, D3DPOOL_DEFAULT, &map.depth, 0);
+    map.depth->GetSurfaceLevel(0, &depth);
+    d3d->CreateRenderTarget(side, side, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &colour, 0);
+    const float flat = std::sqrt(sun.x * sun.x + sun.z * sun.z);
+    const float right[3] = { sun.z / flat, 0.0f, -sun.x / flat };
+    const float up[3] = { -sun.y * sun.x / flat, flat, -sun.y * sun.z / flat };
+    const float down[3] = { -sun.x, -sun.y, -sun.z };
+    const float* const ways[3] = { right, up, down };
+    // SunSpace: a point times these three columns.
+    for (int k = 0; k < 3; ++k)
+    {
+        for (int i = 0; i < 3; ++i)
+            map.data[k][i] = ways[k][i];
+        map.data[k][3] = -(ways[k][0] * eye.x + ways[k][1] * eye.y + ways[k][2] * eye.z);
+    }
+    map.data[3][0] = 0.5f / deep;
+    map.data[3][1] = 0.5f;
+    map.data[3][3] = 1.0f;
+    for (int i = 4; i < 7; ++i)
+    {
+        map.data[i][0] = 0.5f / half;
+        map.data[i][1] = -0.5f / half;
+        map.data[i][2] = map.data[i][3] = 0.5f + 0.5f / side;
+    }
+    std::vector<float> corners;
+    static const int kFaces[36] = { 0,1,3, 0,3,2, 4,6,7, 4,7,5, 0,4,5, 0,5,1, 2,3,7, 2,7,6, 0,2,6, 0,6,4, 1,5,7, 1,7,3 };
+    for (int b = 0; b < count; ++b)
+        for (int i = 0; i < 36; ++i)
+        {
+            const float at[3] = { (kFaces[i] & 1 ? boxes[b].high : boxes[b].low)[0], (kFaces[i] & 2 ? boxes[b].high : boxes[b].low)[1],
+                                  (kFaces[i] & 4 ? boxes[b].high : boxes[b].low)[2] };
+            for (int k = 0; k < 3; ++k)
+            {
+                const float along = ways[k][0] * at[0] + ways[k][1] * at[1] + ways[k][2] * at[2] + map.data[k][3];
+                corners.push_back(k < 2 ? along / half : 0.5f * along / deep + 0.5f);
+            }
+        }
+    static const float kSame[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+    for (int i = 0; i < 3; ++i)
+        d3d->SetTransform(i == 0 ? D3DTS_WORLD : i == 1 ? D3DTS_VIEW : D3DTS_PROJECTION, reinterpret_cast<const D3DMATRIX*>(kSame));
+    d3d->SetRenderTarget(0, colour);
+    d3d->SetDepthStencilSurface(depth);
+    d3d->Clear(0, 0, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+    d3d->SetRenderState(D3DRS_ZENABLE, TRUE);
+    d3d->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+    d3d->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+    d3d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+    d3d->SetRenderState(D3DRS_LIGHTING, FALSE);
+    d3d->SetFVF(D3DFVF_XYZ);
+    d3d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, count * 12, &corners[0], 12);
+    d3d->SetDepthStencilSurface(0);
+    depth->Release();
+    colour->Release();
+    return map;
+}
+
+class Snow : public geom::tracks::Canvas
+{
+public:
+    IDirect3DDevice9* d3d;
+    ID3DXEffect* effect;
+
+    IDirect3DDevice9* device() { return d3d; }
+    void begin(IDirect3DSurface9* target)
+    {
+        d3d->SetDepthStencilSurface(0);
+        d3d->SetRenderTarget(0, target);
+        d3d->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
+    }
+    void end() { d3d->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE); }
+    void triangles(const char* technique, const geom::tracks::Corner* corners, int count, float share)
+    {
+        const D3DXVECTOR4 all(share, share, share, share);
+        effect->SetVector("WeatherTrackShare", &all);
+        effect->SetTechnique(technique);
+        d3d->SetFVF(D3DFVF_XYZ | D3DFVF_TEX2 | D3DFVF_TEXCOORDSIZE4(0) | D3DFVF_TEXCOORDSIZE4(1));
+        UINT passes = 0;
+        effect->Begin(&passes, 0);
+        effect->BeginPass(0);
+        d3d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, count / 3, corners, sizeof(corners[0]));
+        effect->EndPass();
+        effect->End();
+        d3d->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+    }
+};
+
+void add(weather::Tracks& all, weather::Shape shape, float x, float z, float alongX, float alongZ, float across, float deep, float way)
+{
+    const weather::Track track = { x, z, alongX, alongZ, across, deep, way, 0.0f, shape };
+    all.ring[all.count++ % weather::Tracks::kMost] = track;
+}
+
+// Somebody who walks, a car, a tank, a shell: with the numbers of WeatherTracks.cpp.
+void makeTracks(weather::Tracks& all)
+{
+    for (int i = 0; i < 60; ++i)
+    {
+        const float turn = 0.35f + 0.25f * std::sin(i * 0.12f), x = std::sin(turn), z = std::cos(turn), side = i % 2 ? 1.0f : -1.0f;
+        static float px, pz;
+        if (!i)
+            px = -0.6f, pz = 0.5f;
+        px += 0.72f * x;
+        pz += 0.72f * z;
+        add(all, weather::Sole, px + 0.105f * side * z, pz - 0.105f * side * x, 0.155f * x, 0.155f * z, 0.062f, 0.8f, side);
+    }
+    for (int wheel = 0; wheel < 4; ++wheel)
+    {
+        const bool chain = wheel > 1;
+        const float beside = chain ? (wheel == 2 ? -6.4f : -3.6f) : (wheel ? 2.7f : 1.2f);
+        float x = beside, z = -6.0f, way = 0.0f;
+        for (int i = 0; i < 160; ++i, way += 0.45f)
+        {
+            const float turn = 0.18f * std::sin(way * 0.09f) + (chain ? -0.12f : 0.1f), dx = 0.45f * std::sin(turn), dz = 0.45f * std::cos(turn);
+            add(all, chain ? weather::Chain : weather::Tyre, x + 0.5f * dx, z + 0.5f * dz, 0.5f * dx, 0.5f * dz, chain ? 0.26f : 0.11f, chain ? 1.0f : 0.85f, way);
+            x += dx;
+            z += dz;
+        }
+    }
+    add(all, weather::Crater, -2.0f, 7.0f, 1.28f, 0.0f, 1.28f, 1.0f, 1.1f);
+    add(all, weather::Crater, 4.0f, 15.0f, 0.0f, 2.5f, 2.5f, 1.0f, 4.1f);
+    add(all, weather::Belly, 1.6f, 3.4f, 0.4f, 0.38f, 0.27f, 0.55f, 0.0f);
+}
+
+fx::Look lookAt(const weather::Weather& weather, const Vec3& eye, const Vec3& sun, const float fog[3], const float sunColor[3])
+{
+    static const float kNone[4] = {};
+    fx::Look look = {};
+    const weather::State& state = weather.state();
+    const float fallen = weather.fallenAt(0.0f, 0.0f);
+    look.levels = weather.levelsAt(0.0f, 0.0f);
+    look.wet = state.wetBefore + (state.wet - state.wetBefore) * fallen;
+    look.cover = state.coverBefore + (state.cover - state.coverBefore) * fallen;
+    look.windX = 3.0f;
+    look.sun = sun;
+    look.field.weather = &weather;
+    look.field.half = 1024.0f;
+    look.field.drift[0] = 900.0f;
+    geom::clouds::place(look.field, look.levels, 120.0f, eye.y);
+    look.sunLeft = geom::clouds::sunThrough(look.field, eye, sun);
+    for (int i = 0; i < 64; ++i)
+    {
+        const Vec3 place = { (std::fmod(i * 0.754877666f, 1.0f) - 0.5f) * 8000.0f, 0.0f, (std::fmod(i * 0.569840291f, 1.0f) - 0.5f) * 8000.0f };
+        look.sunMean += geom::clouds::sunThrough(look.field, place, sun) / 64.0f;
+    }
+    look.colours = geom::clouds::coloursFor(look.levels, fog, sunColor, kNone);
+    std::memcpy(look.haze, look.colours.haze, sizeof(look.haze));
+    look.skyShare = 0.45f;
+    look.sunShare = 0.55f;
+    return look;
+}
+
+void bind(IDirect3DDevice9* d3d, DWORD sampler, IDirect3DBaseTexture9* texture, D3DTEXTUREFILTERTYPE between, D3DTEXTUREADDRESS beyond)
+{
+    d3d->SetTexture(sampler, texture);
+    d3d->SetSamplerState(sampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+    d3d->SetSamplerState(sampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+    d3d->SetSamplerState(sampler, D3DSAMP_MIPFILTER, between);
+    d3d->SetSamplerState(sampler, D3DSAMP_ADDRESSU, beyond);
+    d3d->SetSamplerState(sampler, D3DSAMP_ADDRESSV, beyond);
+}
+
+typedef HRESULT (WINAPI* LoadTexture)(IDirect3DDevice9*, LPCSTR, UINT, UINT, UINT, DWORD, D3DFORMAT, D3DPOOL, DWORD, DWORD, D3DCOLOR, void*, void*,
+                                      IDirect3DTexture9**);
+
+} // namespace
+
+int main(int count, char** words)
+{
+    if (count < 4)
+        return 2;
+    s_shaders = words[1];
+    const int detail = std::atoi(words[3]);
+    fx::Settings settings = { geom::clouds::Full, true, 1.0f, true, detail, 3, detail };
+    const int width = 1280, height = 536;
+    std::string paints;
+    int first = 4;
+    if (count > 5 && std::strcmp(words[4], "-paints") == 0)
+        paints = words[5], first = 6;
+
+    Plain canvas;
+    Snow snow;
+    canvas.d3d = snow.d3d = card();
+    if (!canvas.d3d)
+        return 3;
+    IDirect3DDevice9* const d3d = canvas.d3d;
+    canvas.clouds = compiled(d3d, textOf(s_shaders + "/openbf2_clouds.fx"), "openbf2_clouds.fx");
+    snow.effect = compiled(d3d, textOf(s_shaders + "/openbf2_weather.fx"), "openbf2_weather.fx");
+    Plain mist = canvas;
+    mist.clouds = compiled(d3d, textOf(s_shaders + "/openbf2_air.fx"), "openbf2_air.fx");
+    ID3DXEffect* const scene = compiled(d3d, kScene, "the scene");
+    static const char* const kPaints[4][2] = { { "Soil", "soil.dds" }, { "Grass", "grass.dds" }, { "Road", "road.dds" }, { "Wall", "wall.dds" } };
+    const LoadTexture load = reinterpret_cast<LoadTexture>(GetProcAddress(LoadLibraryA("d3dx9_25.dll"), "D3DXCreateTextureFromFileExA"));
+    for (int i = 0; i < 4 && !paints.empty(); ++i)
+    {
+        IDirect3DTexture9* texture = 0;
+        if (FAILED(load(d3d, (paints + "/" + kPaints[i][1]).c_str(), 0, 0, 0, 0, D3DFMT_UNKNOWN, D3DPOOL_DEFAULT, 5, 5, 0, 0, 0, &texture)))      // triangle, mirrored nowhere
+            return std::printf("no %s\n", kPaints[i][1]), 6;
+        scene->SetTexture(kPaints[i][0], texture);
+    }
+    IDirect3DTexture9* target = 0;
+    IDirect3DSurface9* read = 0;
+    d3d->CreateTexture(width, height, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &target, 0);
+    target->GetSurfaceLevel(0, &canvas.picture);
+    mist.picture = canvas.picture;
+    d3d->CreateOffscreenPlainSurface(width, height, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &read, 0);
+
+    weather::Land land;
+    land.begin(1024.0f);
+    while (!land.step(&ground, 0, 64)) {}
+    IDirect3DTexture9* const drops = geom::surfaces::makeDrops(d3d), *const pattern = geom::surfaces::makePattern(d3d), *const flakes = geom::surfaces::makeSnow(d3d);
+    if (!geom::clouds::groundReady(d3d, &land) || !geom::clouds::ready(canvas, geom::clouds::Full, true) || !drops || !pattern || !flakes)
+        return 4;
+    // Nothing stands on this level: every place is under the open sky.
+    IDirect3DTexture9* open = 0, *openRead = 0;
+    d3d->CreateTexture(1, 1, 1, 0, D3DFMT_R32F, D3DPOOL_SYSTEMMEM, &openRead, 0);
+    d3d->CreateTexture(1, 1, 1, 0, D3DFMT_R32F, D3DPOOL_DEFAULT, &open, 0);
+    D3DLOCKED_RECT locked;
+    openRead->LockRect(0, &locked, 0, 0);
+    *static_cast<float*>(locked.pBits) = 1.0f;
+    openRead->UnlockRect(0);
+    d3d->UpdateTexture(openRead, open);
+
+    static weather::Tracks tracks;
+    makeTracks(tracks);
+    const float fog[3] = { 0.62f, 0.68f, 0.74f }, sunColor[3] = { 1.0f, 0.93f, 0.8f };
+    const float ownSky[3] = { 0.55f, 0.6f, 0.68f }, ownSun[3] = { 1.35f, 1.25f, 1.08f }, above[3] = { 0.27f, 0.42f, 0.66f };
+    const float length = std::sqrt(0.55f * 0.55f + 0.62f * 0.62f + 0.4f * 0.4f);
+    const Vec3 sun = { 0.55f / length, 0.62f / length, 0.4f / length };
+    const float foot = ground(0, 0.0f, 0.0f);
+    const Box boxes[3] = { { { -17, foot - 9.0f, 15 }, { -9, foot + 5.6f, 25 } }, { { 6.5f, foot - 9.0f, 9 }, { 10, foot + 3.05f, 12.5f } },
+                           { { -3, foot - 9.0f, 44 }, { 4, foot + 6.5f, 48 } } };          // kLow, kHigh
+    const Vec3 middle = { 0.0f, foot, 0.0f };
+    const SunMap shadows = sunMapOf(d3d, boxes, 3, sun, middle);
+    d3d->SetRenderTarget(0, canvas.picture);
+    mist.clouds->SetVectorArray("SunData", reinterpret_cast<const D3DXVECTOR4*>(&shadows.data[0][0]), 8);
+    IDirect3DTexture9* large = 0;
+    const auto bindMaps = [&]() {
+        bind(d3d, 12, open, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
+        bind(d3d, 11, drops, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
+        bind(d3d, 10, pattern, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
+        bind(d3d, 9, geom::clouds::ground().texture, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
+        bind(d3d, 8, flakes, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
+        bind(d3d, 7, geom::tracks::texture(), D3DTEXF_NONE, D3DTADDRESS_WRAP);
+        for (DWORD sampler = 13; sampler < 16; ++sampler)
+            bind(d3d, sampler, shadows.depth, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
+    };
+    for (const View& view : kViews)
+    {
+        bool wanted = count <= first;
+        for (int i = first; i < count; ++i)
+            wanted = wanted || std::strcmp(words[i], view.name) == 0;
+        if (!wanted)
+            continue;
+        weather::Kind kind = 0;
+        weather::kindOf(view.first, kind);
+        weather::Weather weather;
+        weather.begin(weather::Fixed, kind, weather::Climate(), 5);
+        for (int i = 0; i < static_cast<int>(view.minutes * 240.0f); ++i)
+            weather.advance(0.25);
+        if (view.then)
+        {
+            weather::kindOf(view.then, kind);
+            weather.call(kind, 60.0f);
+            for (int i = 0; i < static_cast<int>(view.after * 240.0f); ++i)
+                weather.advance(0.25);
+        }
+        const Vec3 eye = { 0.0f, ground(0, 0.0f, 0.0f) + 1.7f, 0.0f };
+        const fx::Look look = lookAt(weather, eye, sun, fog, sunColor);
+
+        const float turn = view.turn * 3.14159265f / 180.0f, tilt = view.up * 3.14159265f / 180.0f;
+        const float forward[3] = { std::sin(turn) * std::cos(tilt), std::sin(tilt), std::cos(turn) * std::cos(tilt) };
+        const float half = 0.5f, wide = half * width / height;
+        const float right[3] = { std::cos(turn) * wide, 0.0f, -std::sin(turn) * wide };
+        const float up[3] = { -std::sin(turn) * std::sin(tilt) * half, std::cos(tilt) * half, -std::cos(turn) * std::sin(tilt) * half };
+        const D3DXVECTOR4 rays[3] = { D3DXVECTOR4(right[0], right[1], right[2], 0), D3DXVECTOR4(up[0], up[1], up[2], 0),
+                                      D3DXVECTOR4(forward[0], forward[1], forward[2], 0) };
+
+        fx::Scene all = {};
+        all.look = &look;
+        all.weather = &weather;
+        all.half = 1024.0f;
+        all.settings = settings;
+        all.roofs[0].half = 60.0f;
+        all.roofs[1].half = 1024.0f;
+        all.roofSide = 2048;
+        all.roofScale = 0.001f;
+        all.roofTop = 500.0f;
+        all.shade = true;
+        all.shadeHeight = 5.0f;
+        all.seconds = 37.3;
+        all.sea = -100.0f;
+        all.skyAbove = above;
+
+        d3d->BeginScene();
+        geom::clouds::advance(canvas, look.field, eye, sun, all.shadeHeight, true);
+        if (view.tracks)
+            geom::tracks::advance(snow, geom::tracks::Far, tracks, eye);
+        else
+            geom::tracks::forget();
+        geom::tracks::place(all.tracks);
+        all.ground = &geom::clouds::ground();
+        if (!geom::air::ready(d3d, static_cast<geom::air::Detail>(detail), weather::mistIn(look.levels), all.mist))
+            return 7;
+        all.eye = eye;
+        std::memcpy(all.right, right, sizeof(right));
+        std::memcpy(all.up, up, sizeof(up));
+        std::memcpy(all.forward, forward, sizeof(forward));
+        all.level = land.levelAt(eye.x, eye.z);
+        fx::Constants constants;
+        fx::fillConstants(all, constants);
+        bindMaps();
+        const double blown[3] = { -400.0, 0.0, 0.0 };
+        const float warm[3] = { 1.09f, 1.0f, 0.85f };
+        const auto drawMist = [&]() { geom::air::draw(mist, all.mist, constants, fx::kConstants, right, up, forward, blown, warm); };
+        drawMist();
+        for (DWORD sampler = 7; sampler < 16; ++sampler)
+            d3d->SetTexture(sampler, 0);
+        d3d->SetRenderTarget(0, canvas.picture);
+
+        const float cloud = look.levels.cloud, grey = 0.3f * ownSky[0] + 0.55f * ownSky[1] + 0.15f * ownSky[2];
+        const float strength = (1.0f + 0.3f * cloud) * (1.0f - 0.32f * look.levels.storm), share = 0.75f * cloud;      // `under` of WeatherFx.cpp
+        const float sight = weather::sightIn(look.levels) > 0.0f ? (std::min)(1600.0f, weather::sightIn(look.levels)) : 1600.0f;
+        const D3DXVECTOR4 eyeOf(eye.x, eye.y, eye.z, paints.empty() ? 0.0f : 1.0f), toSun(sun.x, sun.y, sun.z, 0),
+            sky((ownSky[0] + (grey - ownSky[0]) * share) * strength, (ownSky[1] + (grey - ownSky[1]) * share) * strength, (ownSky[2] + (grey - ownSky[2]) * share) * strength, 0),
+            sunLight(ownSun[0] * look.sunLeft, ownSun[1] * look.sunLeft, ownSun[2] * look.sunLeft, 0), haze(look.haze[0], look.haze[1], look.haze[2], 1.0f / sight);
+        scene->SetVector("Eye", &eyeOf);
+        scene->SetVectorArray("Rays", rays, 3);
+        scene->SetVector("SkyLight", &sky);
+        scene->SetVector("SunLight", &sunLight);
+        scene->SetVector("ToSun", &toSun);
+        scene->SetVector("Haze", &haze);
+        scene->SetVectorArray("WeatherData", reinterpret_cast<const D3DXVECTOR4*>(&constants[0][0]), fx::kConstants);
+        canvas.draw(scene, "Sky");
+        bindMaps();
+        canvas.clouds->SetVectorArray("WeatherData", reinterpret_cast<const D3DXVECTOR4*>(&constants[0][0]), fx::kConstants);
+        geom::clouds::drawSky(canvas, look.field, eye, sun, right, up, forward, look.colours, 0, 0, width, height);
+        bindMaps();
+        canvas.draw(scene, "Ground");
+        for (DWORD sampler = 7; sampler < 16; ++sampler)
+            d3d->SetTexture(sampler, 0);
+        d3d->EndScene();
+        if (!keep(d3d, canvas.picture, read, width, height, std::string(words[2]) + "/" + view.name + ".bmp"))
+            return 5;
+        std::printf("%-17s cloud %.2f  wet %.2f  snow %.2f  sun %.2f  sight %.0f\n", view.name, cloud, look.wet, look.cover, look.sunLeft,
+                    weather::sightAt(look.levels, eye.y - all.level));
+        if (!std::getenv("OPENBF2_BENCH_TIME"))
+            continue;
+        // What the water and the snow cost on a screen of 3440 x 1440 that shows nothing else: with them, and without.
+        float took[2] = {};
+        if (!large)
+            d3d->CreateTexture(3440, 1440, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &large, 0);
+        IDirect3DSurface9* whole = 0;
+        large->GetSurfaceLevel(0, &whole);
+        IDirect3DQuery9* done = 0;
+        d3d->CreateQuery(D3DQUERYTYPE_EVENT, &done);
+        const auto finish = [&]() { done->Issue(D3DISSUE_END); while (done->GetData(0, 0, D3DGETDATA_FLUSH) == S_FALSE) {} };
+        if (all.mist.mode == 2)
+        {
+            float best = 1000.0f;
+            for (int again = 0; again < 6; ++again)
+            {
+                d3d->BeginScene();
+                bindMaps();
+                drawMist();
+                finish();
+                const auto begun = std::chrono::steady_clock::now();
+                for (int i = 0; i < 20; ++i)
+                {
+                    bindMaps();
+                    drawMist();
+                }
+                finish();
+                best = (std::min)(best, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - begun).count() / 20.0f);
+                d3d->EndScene();
+            }
+            std::printf("                  %.3f ms for the mist\n", best);
+        }
+        for (int off = 0; off < 2; ++off)
+        {
+            fx::Constants used;
+            std::memcpy(used, constants, sizeof(used));
+            if (off)
+                used[2][3] = 1.0f;
+            scene->SetVectorArray("WeatherData", reinterpret_cast<const D3DXVECTOR4*>(&used[0][0]), fx::kConstants);
+            float best = 1000.0f;
+            for (int again = 0; again < 6; ++again)
+            {
+                d3d->BeginScene();
+                d3d->SetRenderTarget(0, whole);
+                bindMaps();
+                canvas.draw(scene, "Ground");
+                finish();
+                const auto begun = std::chrono::steady_clock::now();
+                for (int i = 0; i < 20; ++i)
+                    canvas.draw(scene, "Ground");
+                finish();
+                best = (std::min)(best, std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - begun).count() / 20.0f);
+                d3d->EndScene();
+            }
+            took[off] = best;
+        }
+        d3d->SetRenderTarget(0, canvas.picture);
+        whole->Release();
+        done->Release();
+        std::printf("                  %.2f ms on a whole screen, %.2f without water and snow: %.2f\n", took[0], took[1], took[0] - took[1]);
+    }
+    return 0;
+}

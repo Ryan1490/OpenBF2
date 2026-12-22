@@ -1,4 +1,4 @@
-// OpenBF2 engine shaders: rain, snow and what they leave on a surface. docs/weather.md
+// OpenBF2 engine shaders: the light under clouds, and what rain and snow leave on a surface. docs/weather.md
 //
 // The engine hands the weather to every effect that declares WeatherData while it changes the weather of a map, and
 // leaves all of it at zero otherwise: nothing here is then read. Included by openbf2_common.fxh.
@@ -7,31 +7,80 @@
 #define OPENBF2_WEATHER_FXH
 
 // [0] [1] world x and z to the coordinates of the two maps seen from above: around the camera, and of the level
-// [2]     height to their depth: scale, offset; the side of a texel; 1 while there is a weather to be seen
-// [3]     falling now: rain, snow; lying on open ground: water, snow
+// [2]     height to their depth: scale, offset; the side of a texel; 1 while there is a weather to be seen, and from 2 to 5 while it is
+//         seen on surfaces, ever finer: colours alone, relief and puddles, rings and clouds in them, more of both
+// [3]     falling now over the camera: rain, snow; lying there on open ground: water, snow
 // [4]     seconds, x and z of the wind in metres per second, the height of the sea
-// [5]     the light of the sky in a wet surface; how far a place is raised for the map of the level, in its depth
-// [6]     world x and z to the shade of the clouds: offset, scale, 0 without one; what they leave of the sun over the camera
+// [5]     the sky low over the horizon, as water mirrors it; how far a place is raised for the map of the level, in its depth
+// [6]     world x and z to the shade of the clouds on the map of the ground: offset, scale, 0 without one; what they leave of the sun over
+//         the camera
 // [7]     how much the light of the sky comes from above alone, x and z of the side where the sun stands behind the clouds; what they
 //         leave of it on the whole
 // [8]     lightning: the way to it, how bright it is
 // [9]     what a colour painted with the light of a clear day keeps: under the sky, and times the sun; how far the shade of the clouds
 //         moves along x and z with each metre upwards
-float4 WeatherData[16];
+// [10]    lying on open ground before a change of the weather and after it: water, water, snow, snow
+// [11]    the clouds as one sees them from below; the height of their base, 0 when water does not show them one by one
+// [12]    the sky straight above them; world x and z to the level on the map of the ground: scale, 0 while it is not known
+// [13]    the tracks in the snow: how much of their map a metre is, x and z of its middle, half its width in metres
+// [14]    the square of [6] on that map: its middle, 1 / half its width
+// [15]    a change of the weather that comes over the map: its way, in halves of the map; how far it is; 1 / what the middle has of it
+// [16]    the camera; 1 / the metres that the volume of the mist reaches
+// [17] [18] [19]  from there to the picture: across, up, how far in; w: half a texel of a slice, across and down
+// [20]    a slice on the map of the ground, across and down; how many lie beside each other, and how many there are
+// [21]    the mist on the ground: what is lost there in a metre; 1 / the metres up to where a third of it is left; the height of the
+//         ground around the camera
+// [22]    its colour; 0 without any, 1 without the volume, 2 with it
+// [23]    the way to the sun; its share of the light in the mist
+float4 WeatherData[24];
 
 // What stands on the level, seen from the sky: beside each other, near and level.
 sampler WeatherRoofs : register(s12);
 // Drops made by the engine: rg the way they lean, b where they are, a noise.
 sampler WeatherDrops : register(s11);
-// The ground as the sun sees it, through the clouds. r: what they leave of it, g: how far a change of the weather has come.
-sampler WeatherShade : register(s9);
+// Where water stands and snow lies first, 128 metres of it, the numbers that a step goes by too (Game/Weather/WeatherPattern.h):
+// r puddles, g snow, b a grain, a something broad.
+sampler WeatherPattern : register(s10);
+// The ground as the sky sees it, in two squares (Geom/Weather/CloudPictures.h). The one, two thirds of its width, is the whole level.
+// r: how much lower a place is than around, g: how high the ground is there on the whole. The other lies around the camera. r: what the
+// clouds leave of the sun. Below them the mist before the camera, in slices (Geom/Weather/AirPictures.h).
+sampler WeatherGround : register(s9);
+// Snow from near: its colour, and how high it is.
+sampler WeatherSnow : register(s8);
+// What went through it. r: how far it is pressed down, g: thrown up, b: gone.
+sampler WeatherTracks : register(s7);
+
+#define WEATHER_SNOW_SIZE 2.6           // metres that the texture of the snow covers
+#define WEATHER_SNOW_WHITE 1.02         // times the light
 
 bool WeatherShows()
 {
 	return WeatherData[2].w > 0.5;
 }
 
+// 0: no water and no snow is drawn on surfaces; 1 to 4.
+float WeatherDetail()
+{
+	return WeatherData[2].w - 1.0;
+}
+
+float RoofTap(float2 uv, float depth)
+{
+	return tex2Dlod(WeatherRoofs, float4(uv, depth, 0.0)).r;
+}
+
 // ---- the light under clouds ------------------------------------------------------------------------------
+
+float2 OnGroundMap(float3 world)
+{
+	return (world.xz - WeatherData[9].zw * world.y) * WeatherData[6].z + WeatherData[6].xy;
+}
+
+float ShadeAt(float2 uv)
+{
+	float2 away = abs(uv - WeatherData[14].xy) * WeatherData[14].z;
+	return lerp(WeatherData[7].w, tex2Dlod(WeatherGround, float4(uv, 0.0, 0.0)).r, saturate((1.0 - max(away.x, away.y)) * 6.0));
+}
 
 // What the clouds leave of the sun at this place, 1 without a weather.
 float CloudsOver(float3 world)
@@ -41,11 +90,7 @@ float CloudsOver(float3 world)
 	{
 		left = WeatherData[6].w;
 		if (WeatherData[6].z > 0.0)
-		{
-			float2 uv = (world.xz - WeatherData[9].zw * world.y) * WeatherData[6].z + WeatherData[6].xy;
-			float2 away = abs(uv - 0.5) * 2.0;
-			left = lerp(WeatherData[7].w, tex2Dlod(WeatherShade, float4(uv, 0.0, 0.0)).r, saturate((1.0 - max(away.x, away.y)) * 6.0));
-		}
+			left = ShadeAt(OnGroundMap(world));
 	}
 	return left;
 }
@@ -62,6 +107,12 @@ float DayLeft(float left)
 	return WeatherShows() ? WeatherData[9].x + WeatherData[9].y * left : 1.0;
 }
 
+// The way to the sun, with or without its shadows.
+float3 TowardsSun()
+{
+	return normalize(float3(WeatherData[9].z, 1.0, WeatherData[9].w));
+}
+
 // How much of the light of the sky reaches a surface, against level ground: under clouds it comes from above, and a little more from
 // the side of the sun.
 float SkyFrom(float3 normal)
@@ -74,45 +125,119 @@ float3 Lightning(float3 normal)
 	return float3(0.78, 0.84, 1.0) * (WeatherData[8].w * saturate(dot(normal, WeatherData[8].xyz)));
 }
 
-// ---- what is open to the sky -----------------------------------------------------------------------------
-
-float RoofTap(float2 uv, float depth)
-{
-	return tex2Dlod(WeatherRoofs, float4(uv, depth, 0.0)).r;
-}
+// ---- where it lies -----------------------------------------------------------------------------------------
 
 // 1 where nothing is above this place. Beyond the maps too. Close to the camera wind blows it under what is narrow: a pipe, the arm
 // of a crane.
 float OpenSky(float3 world)
 {
-	float narrow = 1.0;
-	float2 uv = world.xz * WeatherData[0].xy + WeatherData[0].zw;
-	float2 away = abs(uv - float2(0.25, 0.5)) * float2(4.0, 2.0);
-	if (max(away.x, away.y) > 0.98)
+	float2 nearby = world.xz * WeatherData[0].xy + WeatherData[0].zw, level = world.xz * WeatherData[1].xy + WeatherData[1].zw;
+	float2 away = abs(nearby - float2(0.25, 0.5)) * float2(4.0, 2.0), farAway = abs(level - float2(0.75, 0.5)) * float2(4.0, 2.0);
+	float close = step(max(away.x, away.y), 0.98);
+	float known = max(close, step(max(farAway.x, farAway.y), 0.98));
+	float2 uv = lerp(level, nearby, close);
+	// The texels of the level are metres wide: a sloping roof must not shade itself.
+	float depth = saturate(world.y * WeatherData[2].x + WeatherData[2].y - (1.0 - close) * WeatherData[5].w);
+	float2 texel = float2(1.5, 3.0) * WeatherData[2].z;        // the texture is twice as wide as it is high
+	float open = RoofTap(uv + texel * float2(-1.0, -0.4), depth) + RoofTap(uv + texel * float2(0.4, -1.0), depth)
+	           + RoofTap(uv + texel * float2(1.0, 0.4), depth) + RoofTap(uv + texel * float2(-0.4, 1.0), depth);
+	open *= 0.25;
+	if (open < close * 0.99)
 	{
-		uv = world.xz * WeatherData[1].xy + WeatherData[1].zw;
-		away = abs(uv - float2(0.75, 0.5)) * float2(4.0, 2.0);
-		narrow = 0.0;
+		texel *= 17.0;                                         // two metres and a half
+		float around = RoofTap(uv + texel * float2(-0.7, -0.7), depth) + RoofTap(uv + texel * float2(0.7, -0.7), depth)
+		             + RoofTap(uv + texel * float2(0.7, 0.7), depth) + RoofTap(uv + texel * float2(-0.7, 0.7), depth);
+		open = max(open, saturate(around - 2.75) * 0.7);
 	}
-	float open = 1.0;
-	if (max(away.x, away.y) < 0.98)
-	{
-		// Its texels are metres wide: a sloping roof must not shade itself.
-		float depth = saturate(world.y * WeatherData[2].x + WeatherData[2].y - (1.0 - narrow) * WeatherData[5].w);
-		float2 step = float2(1.5, 3.0) * WeatherData[2].z;     // the texture is twice as wide as it is high
-		open = RoofTap(uv + step * float2(-1.0, -0.4), depth) + RoofTap(uv + step * float2(0.4, -1.0), depth)
-		     + RoofTap(uv + step * float2(1.0, 0.4), depth) + RoofTap(uv + step * float2(-0.4, 1.0), depth);
-		open *= 0.25;
-		if (open * narrow + 1.0 - narrow < 0.99)
-		{
-			step *= 17.0;                                      // two metres and a half
-			float around = RoofTap(uv + step * float2(-0.7, -0.7), depth) + RoofTap(uv + step * float2(0.7, -0.7), depth)
-			             + RoofTap(uv + step * float2(0.7, 0.7), depth) + RoofTap(uv + step * float2(-0.7, 0.7), depth);
-			open = max(open, saturate(around - 2.75) * 0.7);
-		}
-	}
-	return open * step(WeatherData[4].w, world.y);             // not the bed of a river, seen through it
+	return max(open, 1.0 - known) * step(WeatherData[4].w, world.y);     // not the bed of a river, seen through it
 }
+
+// How much lower the ground is here than around, and how high it is on the whole.
+float2 LandAt(float3 world)
+{
+	float2 land = float2(0.0, WeatherData[21].z);
+	if (WeatherData[12].w > 0.0)
+		land = tex2Dlod(WeatherGround, float4(clamp(world.xz * WeatherData[12].w + 0.33333, 0.0005, 0.6661), 0.0, 0.0)).rg;
+	return land;
+}
+
+// x, y: the water and the snow that lie at this place on open ground, 0 while none is drawn; z: how much lower it is than around.
+float3 LyingAt(float3 world)
+{
+	float3 lying = 0.0;
+	if (WeatherDetail() > 0.5)
+	{
+		// Weather::fallenAt.
+		float along = dot(world.xz, WeatherData[15].xy);
+		float come = saturate((WeatherData[15].z + 0.3 * along / (abs(along) + 3.0)) * 1.66667 - 0.66667);
+		come = saturate(come * come * (3.0 - 2.0 * come) * WeatherData[15].w);
+		lying.xy = lerp(WeatherData[10].xz, WeatherData[10].yw, come);
+		lying.z = LandAt(world).r;
+	}
+	return lying;
+}
+
+// ---- the mist on the ground --------------------------------------------------------------------------------
+
+// What is lost of the light in a metre at this place, weather::sightAt.
+float MistAt(float3 world)
+{
+	return WeatherData[21].x * exp(-max((world.y - LandAt(world).y) * WeatherData[21].y, -1.0));
+}
+
+float4 MistSlice(float2 at, float slice)
+{
+	float row = floor((slice + 0.5) / WeatherData[20].z);
+	return tex2Dlod(WeatherGround, float4((float2(slice - row * WeatherData[20].z, row) + at) * WeatherData[20].xy + float2(0.0, 0.666667), 0.0, 0.0));
+}
+
+// Drops of a mist send most of the light on the way that it has: around the sun it is brighter.
+float Bend(float cosine, float bend)
+{
+	return (1.0 - bend * bend) / pow(max(1.0 + bend * bend - 2.0 * bend * cosine, 0.01), 1.5);
+}
+
+// Its light where the sun and the sky are open, seen in this direction.
+float3 MistLight(float3 way)
+{
+	return WeatherData[22].rgb * (1.0 - WeatherData[23].w + WeatherData[23].w * (0.6 + 0.5 * Bend(dot(way, WeatherData[23].xyz), 0.55)));
+}
+
+// What the mist between the camera and a place adds to the light from there, and in w what it leaves of it.
+float4 MistBefore(float3 world)
+{
+	float4 mist = float4(0.0, 0.0, 0.0, 1.0);
+	float3 away = world - WeatherData[16].xyz, from = WeatherData[16].xyz;
+	float far = length(away), past = far;
+	if (WeatherData[22].w > 1.5)
+	{
+		float3 clip = float3(dot(away, WeatherData[17].xyz), dot(away, WeatherData[18].xyz), dot(away, WeatherData[19].xyz));
+		float2 inset = float2(WeatherData[17].w, WeatherData[18].w);
+		float2 at = clamp(clip.xy / max(clip.z, 0.001) * float2(0.5, -0.5) + 0.5, inset, 1.0 - inset);
+		// A slice reaches as far as the square of its number.
+		float reached = far * WeatherData[16].w;
+		float slice = sqrt(saturate(reached)) * WeatherData[20].w - 1.0;
+		float first = max(floor(slice), 0.0);
+		float4 behind = lerp(MistSlice(at, first), MistSlice(at, min(first + 1.0, WeatherData[20].w - 1.0)), saturate(slice - first));
+		mist = lerp(mist, behind, saturate(slice + 1.0));
+		past = far - 1.0 / WeatherData[16].w;
+		from += away * saturate(1.0 / max(reached, 0.001));
+	}
+	if (WeatherData[22].w > 0.5 && past > 0.0)
+	{
+		// Beyond the volume, or without one: the mean over the way, as if the ground went straight from here to there.
+		float here = clamp((from.y - LandAt(from).y) * WeatherData[21].y, -1.0, 30.0);
+		float there = clamp((world.y - LandAt(world).y) * WeatherData[21].y, -1.0, 30.0);
+		float rise = there - here;
+		float mean = abs(rise) > 0.02 ? (exp(-here) - exp(-there)) / rise : exp(-here);
+		float left = exp(-WeatherData[21].x * mean * past);
+		mist.rgb += MistLight(away / max(far, 0.001)) * (mist.a * (1.0 - left));
+		mist.a *= left;
+	}
+	return mist;
+}
+
+// ---- textures that lie on any plane ------------------------------------------------------------------------
 
 // Where on the drops' texture a place in metres lies: on the plane that the surface comes closest to. The steps from
 // pixel to pixel go with it, so that it can be read in a branch.
@@ -152,36 +277,247 @@ float4 ReadDrops(DropPlace drops, float2 scale, float2 shift)
 	return tex2Dgrad(WeatherDrops, drops.at * scale + shift, drops.right * scale, drops.down * scale);
 }
 
-// The one function that wets a surface and lays snow on it.
+// The same place turned a little: two sizes of one texture that lie askew to each other do not show where it begins again.
+DropPlace Turned(DropPlace place)
+{
+	DropPlace turned;
+	turned.at = float2(place.at.x * 0.8 - place.at.y * 0.6, place.at.x * 0.6 + place.at.y * 0.8);
+	turned.right = float2(place.right.x * 0.8 - place.right.y * 0.6, place.right.x * 0.6 + place.right.y * 0.8);
+	turned.down = float2(place.down.x * 0.8 - place.down.y * 0.6, place.down.x * 0.6 + place.down.y * 0.8);
+	return turned;
+}
+
+// ---- water -----------------------------------------------------------------------------------------------------
+
+// The sky in this direction, as water mirrors it. The clouds are those that shade the ground: the one that this way comes to shades the
+// place that the sun looks at through it.
+float3 SkyMirrored(float3 way, float3 world)
+{
+	float up = max(way.y, 0.02);
+	float3 above = float3(world.x, WeatherData[11].w, world.z);
+	above.xz += way.xz * ((WeatherData[11].w - world.y) / up);
+	float cloud = 1.0 - lerp(WeatherData[7].w, ShadeAt(OnGroundMap(above)), step(0.5, WeatherData[11].w));
+	return lerp(WeatherData[5].rgb, lerp(WeatherData[12].rgb, WeatherData[11].rgb, saturate(cloud * 1.15)), smoothstep(0.0, 0.5, up));
+}
+
+// The rings that drops make, one at a time in each cell of two planes over each other. How much they lean calm water.
+float2 Rings(DropPlace place)
+{
+	float4 at = float4(place.at * 4.3, place.at.x * 3.1 - place.at.y * 2.3, place.at.x * 2.3 + place.at.y * 3.1);
+	float4 cell = floor(at);
+	float2 turn = float2(dot(cell.xy, float2(0.7549, 0.5698)), dot(cell.zw, float2(0.7549, 0.5698)) + 0.31) + WeatherData[4].x * 1.5;
+	float2 age = frac(turn);
+	float4 from = at - cell - 0.5 - (frac((turn - age).xxyy * float4(0.6180, 0.3247, 0.6180, 0.3247)) - 0.5) * 0.45;
+	float2 away = sqrt(float2(dot(from.xy, from.xy), dot(from.zw, from.zw))) + 0.0001;
+	float2 wave = clamp((away - age * 0.42) * 10.8, -1.0, 1.0);
+	wave *= (1.0 - wave * wave) * (1.0 - age) * (1.0 - age) * saturate(4.0 - 8.0 * away) * 2.6 / away;
+	return from.xy * wave.x + from.zw * wave.y;
+}
+
+// How strongly they are seen here: from afar the picture is too coarse for them.
+float RingsShow(DropPlace place)
+{
+	return WeatherDetail() > 2.5 ? min(1.0, WeatherData[3].x * 1.6) * saturate(1.6 - 14.0 * max(length(place.right), length(place.down))) : 0.0;
+}
+
+// ---- open ground, roads and what is built ------------------------------------------------------------------------
+
+struct OpenSurface
+{
+	float3 paint;               // its colour, for the two lights below
+	float3 sky, sun;            // the light that it gets from either
+	float3 position;            // world
+	float3 smooth, normal;      // world, without its own relief and with it
+	float3 view, toSun;
+	float height;               // of its own texture here: 0 low, 1 high. What is low fills first
+	float drinks;               // 1 earth, 0 what gets no darker when it is wet
+	float counts;               // 0 where nothing of it is seen
+	DropPlace place;
+};
+
+// White as snow is in this light, without ever reaching the end of the scale: in the sun its relief is still seen.
+float3 SnowIn(float3 color)
+{
+	return min(color, 0.5) + 0.45 * (1.0 - exp(-max(color - 0.5, 0.0) / 0.45));
+}
+
+// The normal of a surface whose texture says how high it is, in metres. Reads the pixels beside it: not in a branch.
+float3 BentBy(float height, float3 position, float3 normal)
+{
+	float3 right = ddx(position), down = ddy(position);
+	float3 a = cross(down, normal), b = cross(normal, right);
+	float whole = dot(right, a);
+	float3 slope = sign(whole) * (ddx(height) * a + ddy(height) * b);
+	return normalize(max(abs(whole), 0.0000001) * normal - slope);
+}
+
+// What the surface looks like with the water and the snow that lie on it, and how much of it is `covered` by the snow. `close` adds what
+// is only seen from near: rings, lumps, tracks.
+// The compilers of the game take twenty seconds over all of it: without the one of Windows (OPENBF2_COMPILER) there are colours alone.
+float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
+{
+	covered = 0.0;
+	float3 color = s.paint * (s.sky + s.sun);
+	float3 lying = LyingAt(s.position);
+	float open = 0.0;
+	if ((lying.x + lying.y) * s.counts > 0.003)
+		open = OpenSky(s.position + s.smooth * 0.35 + float3(0.0, 0.25, 0.0));
+
+	float detail = WeatherDetail();
+	float drunk = 0.0, pool = 0.0;
+	float3 paint = s.paint;
+	if (open > 0.003)
+	{
+		// From afar the patches run into each other.
+		float coarse = log2(length(s.place.right) * length(s.place.down) * 4.0 + 0.0001) * 0.5;
+		float4 pattern = tex2Dlod(WeatherPattern, float4(s.position.xz / 128.0, 0.0, coarse));
+		#if defined(OPENBF2_COMPILER)
+			float fine = (ReadDrops(s.place, 0.9, 0.0).a + ReadDrops(Turned(s.place), 0.29, 0.0).a - 1.0) * 0.7;
+		#else
+			float fine = pattern.b - 0.5;
+		#endif
+
+		// How thick the snow is, snowOn of WeatherPattern.h: from 1 on it hides all that is not high. It fills what is low first.
+		float thick = saturate(1.5 * lying.y - 0.5 * pattern.g) * 2.0 * open;
+		covered = saturate((thick - saturate(s.height * 0.75 + fine * 0.6 + 0.2)) * 3.0)
+		        * smoothstep(0.42, 0.78, s.smooth.y + (s.normal.y - s.smooth.y) * 0.5 + fine * 0.25);
+		float wet = max(lying.x * open, saturate(thick * 2.0) * 0.4 * (1.0 - covered));
+
+		// Earth and concrete drink the water and get darker, first where it stays longest.
+		drunk = saturate(wet * 1.7 - pattern.g * 0.7);
+		#if defined(OPENBF2_COMPILER)
+			// On a wall it runs down, more on the side that the wind comes from.
+			float steep = saturate(1.4 - 2.0 * s.smooth.y);
+			if (steep > 0.0)
+			{
+				float run = ReadDrops(s.place, float2(0.31, 0.02), 0.0).a * 0.55 + ReadDrops(s.place, float2(1.7, 0.09), 0.37).a * 0.45;
+				drunk *= lerp(1.0, saturate(run * 2.4 - 0.6 - 0.05 * dot(s.smooth.xz, WeatherData[4].yz)), steep);
+			}
+		#else
+			drunk *= saturate(s.smooth.y * 0.7 + 0.55);
+		#endif
+		float grey = dot(paint, float3(0.3, 0.55, 0.15));
+		paint = lerp(paint, max(lerp(grey, paint, 1.2), 0.0) * lerp(0.84, 0.58, s.drinks), drunk);
+
+		#if defined(OPENBF2_COMPILER)
+		// Puddles, on level ground: puddleShare there. The last water stands in them. Far away there are too many to be seen apart.
+		float share = saturate(wet * 1.25 - 0.15) * (0.14 + 0.4 * lying.z) * saturate(1.75 - 0.5 * coarse);
+		float shore = share - (pattern.r + fine * 0.1 + (s.height - 0.5) * 0.12);
+		float level = saturate(s.smooth.y * 25.0 - 24.0) * (1.0 - covered) * step(1.5, detail) * step(0.001, share);
+		pool = saturate(shore * 40.0) * level;
+		drunk = max(drunk, saturate(shore * 14.0 + 0.9) * level);
+		paint *= 1.0 - (0.25 + 0.3 * saturate(shore * 6.0)) * pool;
+		#else
+		color = lerp(paint * (s.sky + s.sun), SnowIn(float3(0.93, 0.95, 0.97) * (s.sky + s.sun) * WEATHER_SNOW_WHITE), covered);
+		#endif
+	}
+
+	#if defined(OPENBF2_COMPILER)
+	if (drunk > 0.003)
+	{
+		float3 normal = lerp(s.normal, float3(0.0, 1.0, 0.0), pool);
+		if (close)
+		{
+			float rings = RingsShow(s.place) * pool * open;
+			if (rings > 0.0)
+				normal.xz += Rings(s.place) * (0.35 * rings);
+		}
+		normal = normalize(normal);
+
+		// The sky in it: a film is rough and thin where the ground is high, a puddle is a mirror.
+		float3 mirrored = reflect(-s.view, normal);
+		mirrored.y = abs(mirrored.y);
+		float grazing = Grazing(normal, s.view);
+		// (The colours are those of a screen: what is reflected weighs more among them than in the light itself.)
+		float film = drunk * (1.0 - 0.6 * s.height) * (1.0 - pool) * lerp(0.8, 0.5, s.drinks) * pow(0.01 + 0.8 * grazing, 0.6);
+		float mirror = pool * pow(0.02 + 0.98 * grazing, 0.55);
+		float glint = saturate(dot(mirrored, s.toSun));
+		color = lerp(paint * (s.sky + s.sun), SkyMirrored(mirrored, s.position), film + mirror)
+		      + s.sun * (pow(glint, 24.0) * film * 2.0 + pow(glint, 600.0) * pool * 6.0);
+	}
+
+	// Snow: lumps, and what went through it, in the light that there is.
+	float3 bent = s.smooth, white = float3(0.93, 0.95, 0.97);
+	float trodden = 0.0, scorched = 0.0;
+	if (covered * (detail - 1.5) > 0.0)
+	{
+		float3 uv = s.position.xzx / WEATHER_SNOW_SIZE * float3(0.137, 0.137, 0.0);
+		float2 right = s.place.right / WEATHER_SNOW_SIZE * 0.137, down = s.place.down / WEATHER_SNOW_SIZE * 0.137;
+		float4 drift = tex2Dgrad(WeatherSnow, uv.xy, right, down);
+		float along = tex2Dgrad(WeatherSnow, uv.xy + float2(0.012, 0.0), right, down).a;
+		float across = tex2Dgrad(WeatherSnow, uv.xy + float2(0.0, 0.012), right, down).a;
+		white = lerp(white, drift.rgb, 0.5);
+		bent.xz += (drift.a - float2(along, across)) * 1.6;
+		if (close)
+		{
+			uv /= 0.137;
+			right /= 0.137;
+			down /= 0.137;
+			float4 here = tex2Dgrad(WeatherSnow, uv.xy, right, down);
+			along = tex2Dgrad(WeatherSnow, uv.xy + float2(0.012, 0.0), right, down).a;
+			across = tex2Dgrad(WeatherSnow, uv.xy + float2(0.0, 0.012), right, down).a;
+			white *= here.rgb * 1.05;
+			bent.xz += (here.a - float2(along, across)) * 0.9;
+		}
+	}
+	if (close)
+	{
+		float2 fromMiddle = abs(s.position.xz - WeatherData[13].yz);
+		float inside = saturate((WeatherData[13].w - max(fromMiddle.x, fromMiddle.y)) * 0.2);
+		if (covered * inside > 0.0)
+		{
+			float2 at = s.position.xz * WeatherData[13].x;
+			float beside = WeatherData[13].x * 0.05;
+			float3 track = tex2Dlod(WeatherTracks, float4(at, 0.0, 0.0)).rgb * inside;
+			float2 trackRight = tex2Dlod(WeatherTracks, float4(at.x + beside, at.y, 0.0, 0.0)).rg * inside;
+			float2 trackDown = tex2Dlod(WeatherTracks, float4(at.x, at.y + beside, 0.0, 0.0)).rg * inside;
+			bent.xz += (track.g * 0.6 - track.r - float2(trackRight.g * 0.6 - trackRight.r, trackDown.g * 0.6 - trackDown.r)) * 1.5;
+			trodden = track.r;
+			scorched = track.b * covered;
+			covered -= scorched;
+		}
+	}
+	color *= 1.0 - scorched * float3(0.5, 0.58, 0.64);         // thrown up earth
+	if (covered > 0.0)
+	{
+		bent = normalize(bent);
+		float3 light = s.sky * (SkyFrom(bent) / max(SkyFrom(s.smooth), 0.3)) * (1.0 - 0.3 * trodden)
+		             + s.sun * (saturate(dot(bent, s.toSun)) / max(dot(s.smooth, s.toSun), 0.2)) * (1.0 - 0.15 * trodden);
+		color = lerp(color, SnowIn(white * light * WEATHER_SNOW_WHITE), covered);
+	}
+	#endif
+	return color;
+}
+
+// ---- what moves ---------------------------------------------------------------------------------------------------
+
+// Wets a surface and lays snow on it.
 //   paint, normal, gloss  of the surface, `normal` in world space; they come back changed
 //   smooth                its normal without its own relief, world space
 //   wet, snow             how much of each this surface carries, 0 to 1
 //   falling               how much rain reaches it now
-//   soaks                 1 for cloth, earth and concrete, which darken; 0 for metal and glass, which bead
+//   soaks                 1 for cloth, which darkens; 0 for metal and glass, which bead
 //   white                 the paint of snow: every kind of surface is lit in its own way
 // The answer is how strongly the water on it mirrors: SkyOnWater.
 float Weathered(inout float3 paint, inout float3 normal, inout float gloss, float3 smooth, DropPlace drops,
                 float wet, float snow, float falling, float soaks, float3 white)
 {
 	float4 coarse = ReadDrops(drops, 1.3, 0.0);
-	// Broad patches too, turned against the fine ones, so that the texture is not seen to repeat.
-	DropPlace broad;
-	broad.at = float2(drops.at.x * 0.8 - drops.at.y * 0.6, drops.at.x * 0.6 + drops.at.y * 0.8);
-	broad.right = float2(drops.right.x * 0.8 - drops.right.y * 0.6, drops.right.x * 0.6 + drops.right.y * 0.8);
-	broad.down = float2(drops.down.x * 0.8 - drops.down.y * 0.6, drops.down.x * 0.6 + drops.down.y * 0.8);
-	coarse.a = coarse.a * 0.35 + ReadDrops(broad, 0.137, 0.0).a * 0.65;
+	// Broad patches too.
+	coarse.a = coarse.a * 0.35 + ReadDrops(Turned(drops), 0.137, 0.0).a * 0.65;
 	float mirrored = 0.0;
 	float covered = 0.0;
 	if (snow > 0.0)
 	{
-		// It lies on what looks at the sky, in patches first.
-		float lies = smoothstep(0.25, 0.75, smooth.y + (normal.y - smooth.y) * 0.5 + (coarse.a - 0.5) * 0.35);
-		covered = saturate(snow * 3.0 - coarse.a * 1.6) * lies;
+		// It lies on what looks at the sky, in patches first, and what stands out of the surface shows through it last.
+		float low = 0.5 - (dot(paint, 0.3333) - 0.3) * 0.6;
+		float lies = smoothstep(0.2, 0.8, smooth.y + (normal.y - smooth.y) * 0.7 + (coarse.a - 0.5) * 0.45);
+		covered = saturate(snow * 3.0 - coarse.a * 1.5 - 0.35 + low * 0.7) * lies;
 	}
 	if (wet > 0.0)
 	{
 		float water = wet * (1.0 - covered);
-		// Cloth and concrete drink it unevenly; a film stays on the rest, with drops and threads that run down.
+		// Cloth drinks it unevenly; a film stays on the rest, with drops and threads that run down.
 		float drunk = saturate(water * 1.6 - coarse.a * 0.6);
 		paint *= 1.0 - drunk * lerp(0.1, 0.36, soaks);
 		float beads = water * (1.0 - soaks);
@@ -205,8 +541,9 @@ float Weathered(inout float3 paint, inout float3 normal, inout float gloss, floa
 	}
 	if (covered > 0.0)
 	{
-		paint = lerp(paint, white * (0.95 + 0.1 * coarse.a), covered);
-		normal = normalize(lerp(normal, smooth, covered * 0.8));
+		float grain = ReadDrops(drops, 9.0, 0.37).a;
+		paint = lerp(paint, white * (0.8 + 0.14 * coarse.a + 0.12 * grain), covered);
+		normal = normalize(lerp(normal, smooth, covered * 0.6));
 		gloss *= 1.0 - covered;
 	}
 	return mirrored;
@@ -217,6 +554,22 @@ float3 SkyOnWater(float3 normal, float3 view, float mirrored)
 {
 	float seen = smoothstep(-0.25, 0.75, reflect(-view, normal).y);
 	return WeatherData[5].rgb * (min(mirrored * (0.05 + Grazing(normal, view)), 0.7) * seen);
+}
+
+// ---- what grows ------------------------------------------------------------------------------------------------------
+
+// Leaves, bark and grass: `facing` how much they look at the sky, 0 to 1; `noise` of their own texture; `white` the paint of snow.
+float3 WeatheredPlant(float3 paint, float3 world, float facing, float noise, float white)
+{
+	if (WeatherDetail() > 0.5)
+	{
+		float2 lying = LyingAt(world).xy;
+		float grey = dot(paint, float3(0.3, 0.55, 0.15));
+		paint = lerp(paint, max(lerp(grey, paint, 1.15), 0.0) * 0.72, lying.x);
+		float covered = saturate(lying.y * 1.9 - 0.95 + facing * 1.1 - noise * 0.7) * saturate(lying.y * 4.0);
+		paint = lerp(paint, white * (0.82 + 0.18 * noise), covered * 0.92);
+	}
+	return paint;
 }
 
 #endif

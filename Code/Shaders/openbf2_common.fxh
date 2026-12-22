@@ -70,16 +70,6 @@ float AirClarity(float distance)
 	return saturate(max(along.y, FogColor.w) - along.x * along.x * along.x);
 }
 
-float3 ThroughAir(float3 color, float distance)
-{
-	float3 air = FogColor.rgb;
-	#if OPENBF2_THERMAL
-		if (ThermalSight())
-			air = float3(0.0, 1.5 - FogColor.g, FogColor.b);
-	#endif
-	return lerp(air, color, AirClarity(distance));
-}
-
 // ---- light --------------------------------------------------------------------------------------------
 
 // Battlefield 2 adds its lights as they are displayed, not as they are emitted. A surface turned halfway
@@ -147,5 +137,21 @@ float CutoutAlpha(float alpha)
 }
 
 #include "shaders/openbf2_weather.fxh"
+
+// A colour at `world` as it is seen from the camera, `distance` metres away.
+float3 ThroughAir(float3 color, float distance, float3 world)
+{
+	float3 air = FogColor.rgb;
+	#if OPENBF2_THERMAL
+		if (ThermalSight())
+			air = float3(0.0, 1.5 - FogColor.g, FogColor.b);
+	#endif
+	if (WeatherData[22].w > 0.5)
+	{
+		float4 mist = MistBefore(world);
+		color = color * mist.a + mist.rgb;
+	}
+	return lerp(air, color, AirClarity(distance));
+}
 
 #endif

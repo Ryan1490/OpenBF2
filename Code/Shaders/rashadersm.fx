@@ -139,7 +139,7 @@ PixelOut SurfacePixel(Surface input)
 	float mirrored = 0.0;
 	#if !_POINTLIGHT_
 		DropPlace drops = PlaceDrops(float3(input.uv * (1.6 + 2.4 * Soaked.w), 0.0));     // a texture covers a metre and a half or so
-		if (WeatherShows() && SunData[3].w > 0.0 && Soaked.x + Soaked.y > 0.001)
+		if (WeatherShows() && Soaked.x + Soaked.y > 0.001)
 			mirrored = Weathered(paint.rgb, normal, gloss, smooth, drops, Soaked.x, Soaked.y,
 			                     Soaked.z, 0.85, float3(0.9, 0.91, 0.92));
 	#endif
@@ -183,7 +183,7 @@ PixelOut SurfacePixel(Surface input)
 				#endif
 			}
 		#endif
-		color = ThroughAir(color, AirDepth(toEye, input.position.w));
+		color = ThroughAir(color, AirDepth(toEye, input.position.w), position);
 	#endif
 
 	output.color = float4(color, paint.a * Transparency.a);

@@ -512,7 +512,7 @@ IArchive* FileManager::mountArchive(const std::string& archiveName,
 }
 
 // [CHOSEN, not recovered] See FileManager.h.
-IArchive* FileManager::mountArchiveFile(const std::string& file, const std::string& mountPath)
+IArchive* FileManager::mountArchiveFile(const std::string& file, const std::string& mountPath, bool first)
 {
     IArchive* const arc = openArchive(file, 0, true);
     if (!arc)
@@ -520,7 +520,8 @@ IArchive* FileManager::mountArchiveFile(const std::string& file, const std::stri
     const std::string key = getFixPath(getLowerCase(mountPath), '/');
     static_cast<ZipArchive*>(arc)->setContentCheck(false);
     static_cast<ZipArchive*>(arc)->setPath(key);
-    m_archives[key].push_back(arc);
+    std::vector<IArchive*>& there = m_archives[key];
+    there.insert(first ? there.begin() : there.end(), arc);
     return arc;
 }
 

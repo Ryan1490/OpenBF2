@@ -42,6 +42,7 @@ struct Light
 Light Lights[NUM_LIGHTS];                       // in the mesh's own space
 
 float4x4 WorldViewProjection;
+float4x4 MeshWorld;                              // known while there is a weather (docs/weather.md)
 float4x4 ShadowProjMat : ShadowProjMatrix;      // the mesh's place in the sun's axes
 float4x4 ShadowTrapMat : ShadowTrapMatrix;       // its first number is 1 for a coarse level of detail
 float4 ObjectSpaceCamPos;
@@ -234,36 +235,20 @@ PixelOut SurfacePixel(Surface input)
 			float sun = baked.g;
 		#endif
 
-		// What lies on a level lies where the sky is open. The place and the normal are taken back to the world through
-		// the sun's axes; those that a mesh reads the maps with.
-		float mirrored = 0.0;
+		// Under clouds the light comes from above, and what lies on a level lies where the sky is open.
 		float skyShare = 1.0;
 		float3 flash = 0.0;
-		#if READS_SUN_MAPS
-			float3 world = SunData[0].xyz * input.sun.x + SunData[1].xyz * input.sun.y + SunData[2].xyz * input.sun.z;
-			float3x3 turn = float3x3(SunData[0].xyz, SunData[1].xyz, SunData[2].xyz);
-			float3 raised = mul(mul(mul(normal, frame), (float3x3)ShadowProjMat), turn);
-			if (WeatherShows() && SunData[3].w > 0.0)
-			{
-				sun *= BesideCamera(CloudsOver(world));
-				skyShare = SkyFrom(raised);
-				flash = Lightning(raised) * (0.5 * baked.b);
-			}
+		float3 world = mul(float4(input.position.xyz, 1.0), MeshWorld).xyz;
+		float3 raised = mul(mul(normal, frame), (float3x3)MeshWorld);
+		#if !_ALPHATEST_
+			DropPlace place = PlaceDrops(world);
 		#endif
-		#if READS_SUN_MAPS && !_ALPHATEST_
-			DropPlace drops = PlaceDrops(world);
-			if (WeatherShows() && SunData[3].w > 0.0 && WeatherData[3].z + WeatherData[3].w > 0.001)
-			{
-				float3 flat = mul(mul(frame[2], (float3x3)ShadowProjMat), turn);
-				float open = OpenSky(world + flat * 0.35 + float3(0.0, 0.25, 0.0));
-				float3 changed = raised;
-				// A wall gets less of it than a floor.
-				mirrored = Weathered(paint.rgb, changed, gloss, flat, drops,
-				                     WeatherData[3].z * open * saturate(flat.y * 0.6 + 0.55), WeatherData[3].w * open,
-				                     0.0, 1.0, float3(0.68, 0.67, 0.66));
-				mirrored *= (0.05 + Grazing(normal, view)) * saturate(flat.y + 0.35);
-			}
-		#endif
+		if (WeatherShows())
+		{
+			sun *= BesideCamera(CloudsOver(world));
+			skyShare = SkyFrom(raised);
+			flash = Lightning(raised) * (0.5 * baked.b);
+		}
 
 		// The sky lights what the sun does not: a little more on the surfaces turned away from it.
 		float turned = saturate((1.0 - saturate(dot(normal, light) * 0.2)) * 0.65);
@@ -275,11 +260,32 @@ PixelOut SurfacePixel(Surface input)
 		float3 shine = StaticSpecularColor.rgb
 			* (Highlight(normal, normalLength, light, view, SpecularPower) * gloss * sun);
 
-		float3 color = paint.rgb * 2.0 * arriving + shine;
-		#if READS_SUN_MAPS && !_ALPHATEST_
-			color += WeatherData[5].rgb * mirrored;
+		float3 color = paint.rgb * 2.0 * arriving;
+		#if !_ALPHATEST_
+			OpenSurface s;
+			s.paint = paint.rgb;
+			s.sun = Lights[0].color.rgb * (FacingLight(dot(normal, light)) * sun * 2.0);
+			s.sky = arriving * 2.0 - s.sun;
+			s.position = world;
+			s.smooth = mul(frame[2], (float3x3)MeshWorld);
+			s.normal = raised;
+			s.view = normalize(mul(toEye, (float3x3)MeshWorld));
+			s.toSun = TowardsSun();
+			s.height = saturate(dot(paint.rgb, 0.6));
+			s.drinks = 0.7 - 0.5 * saturate(gloss);        // what shines is metal or glass
+			s.counts = 1.0;
+			s.place = place;
+			// Not in a branch of its own: the compiler of the game's shaders takes ten times longer over it.
+			float covered;
+			float3 weathered = WeatheredOpen(s, true, covered);
+			if (WeatherDetail() > 0.5)
+			{
+				color = weathered;
+				shine *= 1.0 - covered;
+			}
 		#endif
-		output.color = float4(ThroughAir(color, AirDepth(toEye, input.position.w)), paint.a);
+		color += shine;
+		output.color = float4(ThroughAir(color, AirDepth(toEye, input.position.w), world), paint.a);
 	#endif
 
 	WRITE_DEPTH(output, input.position.w);

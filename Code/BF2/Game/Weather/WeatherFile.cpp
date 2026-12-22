@@ -12,7 +12,7 @@ namespace weather {
 
 const char* const kSounds[] = { "thunder.near", "thunder.middle", "thunder.far", "rain.light", "rain.heavy", "rain.roof", "rain.metal",
                                 "wind.light", "wind.strong", "sand", "step.snow", "prone.snow", 0 };
-const char* const kTextures[TextureCount + 1] = { "snow", "flake", "drop", "drops", "ripples", "clouds", 0 };
+const char* const kTextures[TextureCount + 1] = { "snow", "flake", "drop", "drops", 0 };
 // The first three are what the ground becomes, the others what becomes it.
 const char* const kMaterials[] = { "snow", "mud", "puddle", "soft", "hard", "never", 0 };
 
@@ -290,6 +290,13 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
                     trouble = "a kind has " + std::to_string(kMostLoops) + " effects at most";
                 else
                     look.effects.push_back(around);
+            }
+            else if (word == "strike")
+            {
+                if (words.size() < 2)
+                    trouble = "strike <EffectBundle of this mod>";
+                else
+                    look.strike = words[1];
             }
             else
                 trouble = "'" + words[0] + "' is not known";

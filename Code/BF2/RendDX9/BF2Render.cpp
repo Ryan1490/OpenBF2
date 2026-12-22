@@ -2556,6 +2556,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
             else
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
+            geom::weatherfx::drawAir();                    // [CHOSEN, not recovered]
 
             // sub_100057E0(7, 0, 1.0f, 0, 0, 0) - the frame clear: RT flush + Clear ALL, black.
             flushRenderTargetsSeam();

@@ -102,6 +102,15 @@ Corner PartVertex(float3 corner : POSITION)
 	return output;
 }
 
+// A part of a larger picture that is all of what is drawn.
+Corner PieceVertex(float3 corner : POSITION)
+{
+	Corner output;
+	output.clip = float4(corner.xy * CloudPart.xy + CloudPart.zw, 0.0, 1.0);
+	output.at = float2(corner.x, -corner.y) * 0.5 + 0.5 + 0.5 * CloudTexel.xy;
+	return output;
+}
+
 // Half of a sphere on a square, the horizon along its edge.
 float3 WayOf(float2 at)
 {
@@ -221,7 +230,7 @@ float4 ShadePixel(Corner input) : COLOR0
 		all += Density(low + through * high, high, field, levels, 1.0, false);
 	}
 	float left = exp(-all * 0.125 * CloudLayer.y / sun.y * CloudLayer.w * 0.45);
-	return float4(lerp(CloudSun.w, 1.0, left), LevelsOver(ground).a, 0.0, 1.0);
+	return float4(lerp(CloudSun.w, 1.0, left), 0.0, 0.0, 1.0);
 }
 
 // ---- the sky ------------------------------------------------------------------------------------------------
@@ -305,6 +314,12 @@ float4 SkyPixel(SkyVertex input, uniform bool volume) : COLOR0
 	float3 haze = CloudHaze.rgb * (1.0 + CloudHazeUp.yzw * (side * side * up * 4.0 / (1.0 + up * 4.0)));
 	float alpha = lerp(1.0 - cloud.a, CloudHaze.w, air);
 	color = lerp(color, haze * CloudHaze.w, air);
+	if (WeatherData[22].w > 0.5)
+	{
+		float4 mist = MistBefore(WeatherData[16].xyz + way * 20000.0);
+		color = color * mist.a + mist.rgb;
+		alpha = 1.0 - (1.0 - alpha) * mist.a;
+	}
 	color += (Grain(input.pixel) - 0.5) * (1.5 / 255.0) * alpha;
 	#if OPENBF2_THERMAL
 		if (ThermalSight())
@@ -318,7 +333,7 @@ float4 SkyPixel(SkyVertex input, uniform bool volume) : COLOR0
 
 // ---- passes ---------------------------------------------------------------------------------------------------
 
-#define PLAIN_PASS(PIXEL) \
+#define PLAIN_PASS(VERTEX, PIXEL) \
 	pass P0 \
 	{ \
 		CullMode = NONE; \
@@ -328,13 +343,13 @@ float4 SkyPixel(SkyVertex input, uniform bool volume) : COLOR0
 		AlphaBlendEnable = FALSE; \
 		StencilEnable = FALSE; \
 		FogEnable = FALSE; \
-		VertexShader = compile vs_3_0 PartVertex(); \
+		VertexShader = compile vs_3_0 VERTEX; \
 		PixelShader = compile ps_3_0 PIXEL; \
 	}
 
-technique CloudFew { PLAIN_PASS(CloudsFew()) }
-technique CloudMany { PLAIN_PASS(CloudsMany()) }
-technique CloudShade { PLAIN_PASS(ShadePixel()) }
+technique CloudFew { PLAIN_PASS(PartVertex(), CloudsFew()) }
+technique CloudMany { PLAIN_PASS(PartVertex(), CloudsMany()) }
+technique CloudShade { PLAIN_PASS(PieceVertex(), ShadePixel()) }
 
 // Only where the sky was drawn: the engine marks it.
 #define SKY_PASS(VOLUME) \

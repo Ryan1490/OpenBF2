@@ -210,6 +210,29 @@ void dimMirrors(float cloud, float storm)
     }
 }
 
+// The smallest picture of the side that looks up, from the bytes of the file.
+bool skyAbove(float color[3])
+{
+    if (g_mirrors.empty())
+        return false;
+    const Mirror& mirror = g_mirrors[0];
+    const size_t last = mirror.faceBytes - static_cast<size_t>(rowBytes(mirror.format, std::max(1u, mirror.edge >> (mirror.levels - 1))))
+                                               * rows(mirror.format, std::max(1u, mirror.edge >> (mirror.levels - 1)));
+    const unsigned char* const texel = &mirror.own[mirror.faceBytes * D3DCUBEMAP_FACE_POSITIVE_Y + last];
+    if (plain(mirror.format))
+        for (int k = 0; k < 3; ++k)
+            color[k] = texel[2 - k] / 255.0f;
+    else
+    {
+        const unsigned char* const block = texel + (mirror.format == D3DFMT_DXT1 ? 0 : 8);
+        const unsigned a = block[0] | block[1] << 8, b = block[2] | block[3] << 8;
+        color[0] = ((a >> 11) + (b >> 11)) / 62.0f;
+        color[1] = ((a >> 5 & 63) + (b >> 5 & 63)) / 126.0f;
+        color[2] = ((a & 31) + (b & 31)) / 62.0f;
+    }
+    return true;
+}
+
 void forgetMirrors()
 {
     for (size_t i = 0; i < g_mirrors.size(); ++i)

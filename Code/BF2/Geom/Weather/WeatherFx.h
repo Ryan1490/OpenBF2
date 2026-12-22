@@ -26,6 +26,9 @@ struct Settings
     bool  cloudShade;                   // on the ground
     float drops;                        // the share of them that is drawn
     bool  surfaces;                     // water and snow on things
+    int   ground;                       // 1 to 4, how finely: colours alone, relief and puddles, rings and mirrored clouds, more of both
+    int   tracks;                       // of soles and wheels in the snow: 0 none, 1 near, 2 all around, 3 further
+    int   fog;                          // 1 to 4, the mist on the ground: even, in hollows, in banks, with the light of the sun in it
 };
 Settings& settings();
 
@@ -66,9 +69,16 @@ void tellSoldier(const float soaked[3]);                        // what the play
 
 // In the order of a picture.
 void drawRoofs();                       // before anything reads them: the clouds and their shade too
+void drawAir();                         // the mist, after the shadows of the sun
 void markSky(bool begin);               // around the drawing of the sky
 void drawSky();
 void drawFall();
+
+// What the mist on the ground leaves of a light from there, 1 without any. For smoke, sparks and what else is drawn by shaders that know
+// nothing of it, those of a mod too: they thin out by that much.
+float throughMist(const Vec3& place);
+// The metres within which it hides a spot on a wall. 0: it hides none.
+float mistHides();
 
 // Gives an ID3DXEffect the weather, once per picture and effect. Effects without the WeatherData parameter are left alone.
 void applyTo(void* d3dxEffect);
@@ -76,6 +86,8 @@ void applyTo(void* d3dxEffect);
 // The pictures of the sky that things mirror, under these clouds (WeatherMirrors.cpp). The second one gives them back.
 void dimMirrors(float cloud, float storm);
 void forgetMirrors();
+// The colour that they have straight above, on a clear day, 0 to 1. False: this level has none.
+bool skyAbove(float color[3]);
 
 // Makes what the first order would stop the picture for, behind the loading screen.
 void prepareLevel();

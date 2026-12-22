@@ -4,19 +4,26 @@
 
 #include "../../../RendDX9Abi/PluginAbi.h"
 #include "WeatherFx.h"
+#include "AirPictures.h"
 #include "CloudPictures.h"
+#include "SurfacePictures.h"
+#include "TrackPictures.h"
+#include "WeatherConstants.h"
 
 #include "../SunShadows.h"
 #include "../XpLightManager.h"
 
 #include "../../Game/Objects/IPlayer.h"
-#include "../../Game/Weather/WeatherPattern.h"
+#include "../../Game/Weather/WeatherEngine.h"
+#include "../../Game/Weather/WeatherLand.h"
+#include "../../Game/Weather/WeatherTracks.h"
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/ShaderParameter.h"
 #include "../../RendDX9/Texture.h"
 #include "../../RendMisc/IRenderView.h"
 #include "../../Scene/Object/PlayerManager.h"
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
+#include "../../../RendDX9Abi/EngineFile.h"
 #include "../../../RendDX9Abi/Frontier.h"
 #include "../../../RendDX9Abi/PluginEntry.h"
 
@@ -43,6 +50,7 @@ void  rendererDrawPrimitive(unsigned int primCount, unsigned int type, unsigned 
 void  rendererDrawPrimitiveUP(unsigned int primCount, const void* data, unsigned int stride, unsigned int type);
 }
 namespace geom {
+extern LightManager* g_LightManager;
 namespace weatherfx {
 
 void forgetState();                     // WeatherFx.cpp
@@ -52,13 +60,13 @@ namespace {
 const unsigned int kRoofSampler = 12;   // openbf2_weather.fxh
 const unsigned int kDropSampler = 11;
 const unsigned int kPatternSampler = 10;
-const unsigned int kShadeSampler = 9;
-const int    kConstants  = 16;          // WeatherData
+const unsigned int kGroundSampler = 9;
+const unsigned int kSnowSampler = 8;
+const unsigned int kTrackSampler = 7;
 const int    kRoofSide   = 2048;        // texels of each of the two maps, which lie side by side
 const float  kNearHalf   = 96.0f;       // metres around the camera; the furthest drop is 55 away
 const float  kNearSlack  = 24.0f;       // metres the camera goes before it is drawn again
 const double kLevelEvery = 8.0;         // seconds between two drawings of the level's map after something was destroyed
-const int    kDropSide   = 256;
 const int    kDrops      = 9000;        // of a layer at most
 const D3DFORMAT kNoColour = static_cast<D3DFORMAT>(MAKEFOURCC('N', 'U', 'L', 'L'));
 
@@ -81,11 +89,14 @@ struct Roof
 
 struct State
 {
-    State() : failed(false), colour(0), depth(0), depthTexture(0), drops(0), pattern(0), corners(0), effect(0), clouds(0),
-              dropDeclaration(0), boltDeclaration(0), quadDeclaration(0), levelChanges(0), levelDrawn(0.0), top(0.0f), depthScale(0.001f),
-              known(false), time(0.0), serial(0), any(false), cloudy(false), eyeKnown(false)
+    State() : failed(false), colour(0), depth(0), depthTexture(0), drops(0), pattern(0), snow(0), corners(0), effect(0), clouds(0), air(0),
+              dropDeclaration(0), boltDeclaration(0), quadDeclaration(0), trackDeclaration(0), levelChanges(0), levelDrawn(0.0), top(0.0f), depthScale(0.001f),
+              known(false), time(0.0), serial(0), any(false), cloudy(false), level(0.0f), given(0), eyeKnown(false)
     {
+        std::memset(&mist, 0, sizeof(mist));
+        std::memset(blown, 0, sizeof(blown));
         std::memset(roofs, 0, sizeof(roofs));
+        std::memset(textures, 0, sizeof(textures));
         std::memset(constants, 0, sizeof(constants));
         std::memset(fallen, 0, sizeof(fallen));
     }
@@ -96,23 +107,31 @@ struct State
     IDirect3DTexture9*      depthTexture;
     IDirect3DTexture9*      drops;
     IDirect3DTexture9*      pattern;
+    IDirect3DTexture9*      snow;
     IDirect3DVertexBuffer9* corners;
     dx9rend::Effect*        effect;
     dx9rend::Effect*        clouds;
+    dx9rend::Effect*        air;
     void*                   dropDeclaration;
     void*                   boltDeclaration;
     void*                   quadDeclaration;
+    void*                   trackDeclaration;
     Roof                    roofs[2];       // near, level
     unsigned int            levelChanges;
     double                  levelDrawn;
     float                   top, depthScale;
     bool                    known;          // the two above are of this level
     double                  time;
-    float                   constants[kConstants][4];
+    Constants constants;
     unsigned int            serial;
     bool                    any;            // some effect has been given something else than zeros
     bool                    cloudy;         // there is a sky of the weather in this picture
+    air::Place              mist;           // of this picture
+    double                  blown[3];       // metres that its banks have come from
+    float                   level;          // the height of the ground around the camera
     std::unordered_map<void*, unsigned int> applied;
+    dx9rend::EngineTexture* textures[weather::TextureCount];    // of the mod or the level, in place of ours; 0: it has none
+    unsigned                given;          // weather::Shared::level that they are of
 
     bool                    eyeKnown;
     Vec3                    eye, eyeSpeed;
@@ -139,145 +158,34 @@ float chance(unsigned int& state)
 
 // ---- what is made once ----------------------------------------------------------------------------------
 
-float lattice(int x, int y, int cells)
+// The textures that weather.txt of the mod or of the level gives, once for each level.
+void takeTextures()
 {
-    unsigned int n = static_cast<unsigned int>((x + cells) % cells) * 374761393u + static_cast<unsigned int>((y + cells) % cells) * 668265263u
-                   + static_cast<unsigned int>(cells) * 2246822519u;
-    n = (n ^ (n >> 13)) * 1274126177u;
-    return static_cast<float>((n ^ (n >> 16)) & 0xFFFFu) / 65535.0f;
+    const weather::Shared* const from = shared();
+    if (!from || g_draw.given == from->level)
+        return;
+    g_draw.given = from->level;
+    for (int i = 0; i < weather::TextureCount; ++i)
+    {
+        dx9rend::EngineTexture*& mine = g_draw.textures[i];
+        if (mine)
+            dx9rend::textureReleaseRef(mine);
+        const std::string name = from->textures[i];
+        if (name.empty())
+            continue;
+        if (::renddx9abi::engineFileExists(name.c_str()))
+            mine = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(name));
+        if (mine)
+            dx9rend::textureAddRef(mine);
+        else
+            ::renddx9abi::logf("Weather: weather.txt, there is no texture %s", name.c_str());
+    }
 }
 
-// Clouds of any size that go on at the edges.
-float noise(float u, float v)
+IDirect3DBaseTexture9* textureOf(weather::Texture which, IDirect3DTexture9* own)
 {
-    float sum = 0.0f, share = 0.5f, all = 0.0f;
-    for (int cells = 4; cells <= 64; cells *= 2, share *= 0.55f)
-    {
-        const float x = u * cells, y = v * cells;
-        const int cx = static_cast<int>(std::floor(x)), cy = static_cast<int>(std::floor(y));
-        float fx = x - cx, fy = y - cy;
-        fx = fx * fx * (3.0f - 2.0f * fx);
-        fy = fy * fy * (3.0f - 2.0f * fy);
-        const float low = lattice(cx, cy, cells) + (lattice(cx + 1, cy, cells) - lattice(cx, cy, cells)) * fx;
-        const float high = lattice(cx, cy + 1, cells) + (lattice(cx + 1, cy + 1, cells) - lattice(cx, cy + 1, cells)) * fx;
-        sum += share * (low + (high - low) * fy);
-        all += share;
-    }
-    return bounded((sum / all - 0.5f) * 1.7f + 0.5f, 0.0f, 1.0f);
-}
-
-bool makeDrops()
-{
-    struct Texel { float lean[2], drop, cloud; };
-    std::vector<Texel> texels(kDropSide * kDropSide);
-    for (int y = 0; y < kDropSide; ++y)
-        for (int x = 0; x < kDropSide; ++x)
-        {
-            Texel& one = texels[y * kDropSide + x];
-            one.lean[0] = one.lean[1] = one.drop = 0.0f;
-            one.cloud = noise(static_cast<float>(x) / kDropSide, static_cast<float>(y) / kDropSide);
-        }
-    unsigned int seed = 14;
-    for (int i = 0; i < 420; ++i)
-    {
-        const float cx = chance(seed) * kDropSide, cy = chance(seed) * kDropSide;
-        const float size = chance(seed);
-        const float radius = 1.6f + 7.0f * size * size * size;
-        const int reach = static_cast<int>(radius) + 1;
-        for (int dy = -reach; dy <= reach; ++dy)
-            for (int dx = -reach; dx <= reach; ++dx)
-            {
-                const int px = static_cast<int>(cx) + dx, py = static_cast<int>(cy) + dy;
-                const float ax = (px + 0.5f - cx) / radius, ay = (py + 0.5f - cy) / radius;
-                const float away = std::sqrt(ax * ax + ay * ay);
-                if (away >= 1.0f)
-                    continue;
-                Texel& one = texels[((py + kDropSide) % kDropSide) * kDropSide + (px + kDropSide) % kDropSide];
-                one.lean[0] = ax;
-                one.lean[1] = ay;
-                one.drop = bounded((1.0f - away) * 3.0f, 0.0f, 1.0f);
-            }
-    }
-
-    if (FAILED(device()->CreateTexture(kDropSide, kDropSide, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &g_draw.drops, 0)))
-        return false;
-    int side = kDropSide;
-    for (unsigned int level = 0; level < g_draw.drops->GetLevelCount(); ++level, side = std::max(1, side / 2))
-    {
-        D3DLOCKED_RECT locked;
-        if (FAILED(g_draw.drops->LockRect(level, &locked, 0, 0)))
-            return false;
-        for (int y = 0; y < side; ++y)
-        {
-            unsigned int* const row = reinterpret_cast<unsigned int*>(static_cast<unsigned char*>(locked.pBits) + y * locked.Pitch);
-            for (int x = 0; x < side; ++x)
-            {
-                const Texel& one = texels[y * side + x];
-                const unsigned int r = static_cast<unsigned int>(bounded(one.lean[0] * 0.5f + 0.5f, 0.0f, 1.0f) * 255.0f + 0.5f);
-                const unsigned int g = static_cast<unsigned int>(bounded(one.lean[1] * 0.5f + 0.5f, 0.0f, 1.0f) * 255.0f + 0.5f);
-                const unsigned int b = static_cast<unsigned int>(one.drop * 255.0f + 0.5f);
-                const unsigned int a = static_cast<unsigned int>(one.cloud * 255.0f + 0.5f);
-                row[x] = a << 24 | r << 16 | g << 8 | b;
-            }
-        }
-        g_draw.drops->UnlockRect(level);
-        if (side > 1)                       // the next one: four of these make one
-        {
-            const int half = side / 2;
-            std::vector<Texel> smaller(half * half);
-            for (int y = 0; y < half; ++y)
-                for (int x = 0; x < half; ++x)
-                {
-                    const Texel* const four[4] = { &texels[2 * y * side + 2 * x], &texels[2 * y * side + 2 * x + 1],
-                                                   &texels[(2 * y + 1) * side + 2 * x], &texels[(2 * y + 1) * side + 2 * x + 1] };
-                    Texel sum = Texel();
-                    for (int k = 0; k < 4; ++k)
-                    {
-                        sum.lean[0] += 0.25f * four[k]->lean[0];
-                        sum.lean[1] += 0.25f * four[k]->lean[1];
-                        sum.drop += 0.25f * four[k]->drop;
-                        sum.cloud += 0.25f * four[k]->cloud;
-                    }
-                    smaller[y * half + x] = sum;
-                }
-            texels.swap(smaller);
-        }
-    }
-    return true;
-}
-
-// Where water stands and snow lies first: the numbers that the sounds go by too.
-bool makePattern()
-{
-    int side = weather::pattern::kSide;
-    if (FAILED(device()->CreateTexture(side, side, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &g_draw.pattern, 0)))
-        return false;
-    std::vector<unsigned char> texels = weather::pattern::texels();
-    for (unsigned int level = 0; level < g_draw.pattern->GetLevelCount(); ++level)
-    {
-        D3DLOCKED_RECT locked;
-        if (FAILED(g_draw.pattern->LockRect(level, &locked, 0, 0)))
-            return false;
-        for (int y = 0; y < side; ++y)
-            for (int x = 0; x < side; ++x)
-            {
-                const unsigned char* const one = &texels[(y * side + x) * 4];
-                reinterpret_cast<unsigned int*>(static_cast<unsigned char*>(locked.pBits) + y * locked.Pitch)[x] =
-                    static_cast<unsigned int>(one[3]) << 24 | one[0] << 16 | one[1] << 8 | one[2];
-            }
-        g_draw.pattern->UnlockRect(level);
-        const int half = std::max(1, side / 2);
-        std::vector<unsigned char> smaller(half * half * 4);
-        for (int i = 0; i < half * half * 4; ++i)
-        {
-            const int x = i / 4 % half, y = i / 4 / half, c = i % 4, right = std::min(2 * x + 1, side - 1), down = std::min(2 * y + 1, side - 1);
-            smaller[i] = static_cast<unsigned char>((texels[(2 * y * side + 2 * x) * 4 + c] + texels[(2 * y * side + right) * 4 + c]
-                                                     + texels[(down * side + 2 * x) * 4 + c] + texels[(down * side + right) * 4 + c] + 2) / 4);
-        }
-        texels.swap(smaller);
-        side = half;
-    }
-    return true;
+    const dx9rend::EngineTexture* const mine = g_draw.textures[which];
+    return mine && mine->baseTexture && mine->baseTexture->GetType() == D3DRTYPE_TEXTURE ? mine->baseTexture : own;
 }
 
 bool makeCorners()
@@ -325,6 +233,8 @@ bool readyEffect()
             dx9rend::shaderManagerGetEffect(dx9rend::g_shaderManager, "shaders/openbf2_weather"));
         g_draw.clouds = static_cast<dx9rend::Effect*>(
             dx9rend::shaderManagerGetEffect(dx9rend::g_shaderManager, "shaders/openbf2_clouds"));
+        g_draw.air = static_cast<dx9rend::Effect*>(
+            dx9rend::shaderManagerGetEffect(dx9rend::g_shaderManager, "shaders/openbf2_air"));
         const D3DVERTEXELEMENT9 drops[] = {
             { 0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
             { 0, 12, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 },
@@ -339,18 +249,33 @@ bool readyEffect()
         const D3DVERTEXELEMENT9 quad[] = { drops[0], D3DDECL_END() };
         g_draw.dropDeclaration = dx9rend::vertexDeclarationCreate(drops);
         g_draw.boltDeclaration = dx9rend::vertexDeclarationCreate(bolts);
+        const D3DVERTEXELEMENT9 track[] = {
+            drops[0], drops[1], { 0, 28, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 1 }, D3DDECL_END()
+        };
         g_draw.quadDeclaration = dx9rend::vertexDeclarationCreate(quad);
+        g_draw.trackDeclaration = dx9rend::vertexDeclarationCreate(track);
     }
     return g_draw.effect && dx9rend::effectD3dxHandle(g_draw.effect) && g_draw.dropDeclaration && g_draw.boltDeclaration
-        && g_draw.quadDeclaration;
+        && g_draw.quadDeclaration && g_draw.trackDeclaration;
+}
+
+bool readyPictures()
+{
+    if (!g_draw.drops)
+        g_draw.drops = surfaces::makeDrops(device());
+    if (!g_draw.pattern)
+        g_draw.pattern = surfaces::makePattern(device());
+    if (!g_draw.snow)
+        g_draw.snow = surfaces::makeSnow(device());
+    return g_draw.drops && g_draw.pattern && g_draw.snow;
 }
 
 bool ready()
 {
     if (g_draw.failed || !device())
         return false;
-    if (!readyEffect() || (!g_draw.drops && !makeDrops()) || (!g_draw.pattern && !makePattern()) || (!g_draw.corners && !makeCorners())
-        || (!g_draw.depth && !makeRoofs()))
+    takeTextures();
+    if (!readyEffect() || !readyPictures() || (!g_draw.corners && !makeCorners()) || (!g_draw.depth && !makeRoofs()))
     {
         g_draw.failed = true;               // until the device is reset or the level ends
         ::renddx9abi::logf("Weather: the graphics card has no room for it, or its shaders are missing; it is not drawn");
@@ -358,13 +283,37 @@ bool ready()
     return !g_draw.failed;
 }
 
+void give(const char* name, const void* value)
+{
+    if (dx9rend::ShaderParameter* const parameter = dx9rend::effectGetShaderParameterBorrowedTyped(g_draw.effect, std::string(name)))
+        parameter->setValue(value, 0);
+}
+
+void give4(const char* name, float x, float y, float z, float w)
+{
+    const float value[4] = { x, y, z, w };
+    give(name, value);
+}
+
+void bind(unsigned int sampler, IDirect3DBaseTexture9* texture, D3DTEXTUREFILTERTYPE between, D3DTEXTUREADDRESS beyond)
+{
+    IDirect3DDevice9* const d3d = device();
+    d3d->SetTexture(sampler, texture);
+    d3d->SetSamplerState(sampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+    d3d->SetSamplerState(sampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+    d3d->SetSamplerState(sampler, D3DSAMP_MIPFILTER, between);
+    d3d->SetSamplerState(sampler, D3DSAMP_ADDRESSU, beyond);
+    d3d->SetSamplerState(sampler, D3DSAMP_ADDRESSV, beyond);
+}
+
 // ---- the clouds -------------------------------------------------------------------------------------------
 
 class Engine : public clouds::Canvas
 {
 public:
+    explicit Engine(dx9rend::Effect* State::* which) : m_which(which) {}
     virtual IDirect3DDevice9* device() { return weatherfx::device(); }
-    virtual ID3DXEffect* effect() { return g_draw.clouds ? static_cast<ID3DXEffect*>(dx9rend::effectD3dxHandle(g_draw.clouds)) : 0; }
+    virtual ID3DXEffect* effect() { return mine() ? static_cast<ID3DXEffect*>(dx9rend::effectD3dxHandle(mine())) : 0; }
     virtual void begin()
     {
         dx9rend::stateManagerPush();
@@ -378,18 +327,29 @@ public:
         lightManagerRestoreRendererTarget0();
         dx9rend::stateManagerPop();
     }
-    virtual void target(IDirect3DSurface9* surface) { dx9rend::stateManagerSetRenderTarget(0, surface); }
+    virtual void target(IDirect3DSurface9* surface)
+    {
+        if (surface == clouds::groundSurface())
+            device()->SetTexture(kGroundSampler, 0);        // nothing reads it while it is drawn
+        dx9rend::stateManagerSetRenderTarget(0, surface);
+    }
     virtual void square(const char* technique)
     {
         static const float kCorners[4][3] = { { -1, 1, 0 }, { 1, 1, 0 }, { -1, -1, 0 }, { 1, -1, 0 } };
-        dx9rend::effectSetTechniqueByName(g_draw.clouds, std::string(technique));
+        dx9rend::effectSetTechniqueByName(mine(), std::string(technique));
         dx9rend::vertexDeclarationBind(g_draw.quadDeclaration);
-        dx9rend::effectBegin(g_draw.clouds);
-        dx9rend::effectBeginPass(g_draw.clouds, 0);
+        dx9rend::effectBegin(mine());
+        dx9rend::effectBeginPass(mine(), 0);
         dx9rend::rendererDrawPrimitiveUP(2, kCorners, sizeof(kCorners[0]), D3DPT_TRIANGLESTRIP);
-        dx9rend::effectEnd(g_draw.clouds);
+        dx9rend::effectEnd(mine());
     }
-} g_engine;
+
+private:
+    dx9rend::Effect* mine() const { return g_draw.*m_which; }
+
+    dx9rend::Effect* State::* m_which;
+};
+Engine g_engine(&State::clouds), g_airEngine(&State::air);
 
 // The height that the shade of the clouds is worked out for: half way up what the level has.
 float groundHeight() { return g_draw.top - 0.5f / g_draw.depthScale; }
@@ -397,9 +357,85 @@ float groundHeight() { return g_draw.top - 0.5f / g_draw.depthScale; }
 void drawClouds(const Vec3& eye)
 {
     const clouds::Detail detail = static_cast<clouds::Detail>(std::max(0, std::min(static_cast<int>(clouds::DetailCount) - 1, settings().clouds)));
+    clouds::groundReady(device(), shared()->land);
     g_draw.cloudy = clouds::ready(g_engine, detail, settings().cloudShade);
     if (g_draw.cloudy)
         clouds::advance(g_engine, g_look.field, eye, g_look.sun, groundHeight(), false);
+}
+
+// ---- the mist on the ground -------------------------------------------------------------------------------
+
+struct Camera { float right[3], up[3], forward[3]; };       // the first two at the edge of the picture
+
+Camera cameraOf(dx9rend::IRenderView* view)
+{
+    const Mat4& camera = *view->getViewMatrixPtr();
+    const Mat4& projection = *view->getProjectionMatrixPtr();
+    Camera result;
+    for (int k = 0; k < 3; ++k)
+    {
+        result.right[k] = camera.m[k] / projection.m[0];
+        result.up[k] = camera.m[4 + k] / projection.m[5];
+        result.forward[k] = camera.m[8 + k];
+    }
+    return result;
+}
+
+void placeMist(const Vec3& eye)
+{
+    const weather::Shared& from = *shared();
+    const double seconds = g_look.seconds;
+    g_draw.blown[0] -= 0.7 * g_look.windX * seconds;
+    g_draw.blown[1] -= 0.12 * seconds;                      // the banks change while they go
+    g_draw.blown[2] -= 0.7 * g_look.windZ * seconds;
+    g_draw.level = from.land && from.land->ready() ? from.land->levelAt(eye.x, eye.z) : eye.y - 2.0f;
+    const air::Detail detail = static_cast<air::Detail>(std::max(1, std::min(static_cast<int>(air::DetailCount) - 1, settings().fog)));
+    if (dx9rend::cameraIsUnderWater() || !air::ready(device(), g_draw.air ? detail : air::Simple, weather::mistIn(g_look.levels), g_draw.mist))
+        std::memset(&g_draw.mist, 0, sizeof(g_draw.mist));
+}
+
+// ---- the tracks ------------------------------------------------------------------------------------------
+
+class Snow : public tracks::Canvas
+{
+public:
+    virtual IDirect3DDevice9* device() { return weatherfx::device(); }
+    virtual void begin(IDirect3DSurface9* target)
+    {
+        dx9rend::stateManagerPush();
+        dx9rend::stateManagerSetRenderState(D3DRS_MULTISAMPLEANTIALIAS, 0);
+        dx9rend::stateManagerSetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
+        dx9rend::stateManagerSetDepthStencilSurface(0);
+        dx9rend::stateManagerSetRenderTarget(0, target);
+    }
+    virtual void end()
+    {
+        lightManagerSetDepthStencil(0);
+        lightManagerRestoreRendererTarget0();
+        dx9rend::stateManagerSetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+        dx9rend::stateManagerPop();
+    }
+    virtual void triangles(const char* technique, const tracks::Corner* corners, int count, float share)
+    {
+        give4("WeatherTrackShare", share, share, share, share);
+        dx9rend::effectSetTechniqueByName(g_draw.effect, std::string(technique));
+        dx9rend::vertexDeclarationBind(g_draw.trackDeclaration);
+        dx9rend::effectBegin(g_draw.effect);
+        dx9rend::effectBeginPass(g_draw.effect, 0);
+        dx9rend::rendererDrawPrimitiveUP(static_cast<unsigned int>(count / 3), corners, sizeof(tracks::Corner), D3DPT_TRIANGLELIST);
+        dx9rend::effectEnd(g_draw.effect);
+    }
+} g_snowCanvas;
+
+void drawTracks(const Vec3& eye)
+{
+    const weather::State& state = current()->state();
+    const weather::Tracks* const made = shared()->tracks;
+    const bool lies = settings().surfaces && settings().ground > 1 && (state.cover > 0.01f || state.coverBefore > 0.01f);
+    if (made && lies)
+        tracks::advance(g_snowCanvas, static_cast<tracks::Detail>(std::max(0, std::min(3, settings().tracks))), *made, eye);
+    else
+        tracks::forget();
 }
 
 // ---- the roofs --------------------------------------------------------------------------------------------
@@ -465,110 +501,62 @@ void placeRoofs(const Vec3& eye)
 
 void bindMaps()
 {
-    IDirect3DDevice9* const d3d = device();
-    d3d->SetTexture(kRoofSampler, g_draw.depthTexture);
-    d3d->SetSamplerState(kRoofSampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
-    d3d->SetSamplerState(kRoofSampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
-    d3d->SetSamplerState(kRoofSampler, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
-    d3d->SetSamplerState(kRoofSampler, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
-    d3d->SetSamplerState(kRoofSampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
-    d3d->SetTexture(kDropSampler, g_draw.drops);
-    d3d->SetSamplerState(kDropSampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
-    d3d->SetSamplerState(kDropSampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
-    d3d->SetSamplerState(kDropSampler, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
-    d3d->SetSamplerState(kDropSampler, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
-    d3d->SetSamplerState(kDropSampler, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
-    d3d->SetTexture(kPatternSampler, g_draw.pattern);
-    d3d->SetSamplerState(kPatternSampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
-    d3d->SetSamplerState(kPatternSampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
-    d3d->SetSamplerState(kPatternSampler, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
-    d3d->SetSamplerState(kPatternSampler, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
-    d3d->SetSamplerState(kPatternSampler, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
-    float place[3];
-    d3d->SetTexture(kShadeSampler, g_draw.cloudy ? clouds::shade(place) : 0);
-    d3d->SetSamplerState(kShadeSampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
-    d3d->SetSamplerState(kShadeSampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
-    d3d->SetSamplerState(kShadeSampler, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
-    d3d->SetSamplerState(kShadeSampler, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
-    d3d->SetSamplerState(kShadeSampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+    bind(kRoofSampler, g_draw.depthTexture, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
+    bind(kDropSampler, textureOf(weather::DropsTexture, g_draw.drops), D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
+    bind(kPatternSampler, g_draw.pattern, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
+    bind(kGroundSampler, clouds::ground().texture, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
+    bind(kSnowSampler, textureOf(weather::SnowTexture, g_draw.snow), D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
+    bind(kTrackSampler, tracks::texture(), D3DTEXF_NONE, D3DTADDRESS_WRAP);
 }
 
 void fillConstants()
 {
-    float (&c)[kConstants][4] = g_draw.constants;
+    Scene scene = {};
+    scene.look = &g_look;
+    scene.weather = current();
+    scene.half = shared()->half;
+    scene.settings = settings();
     for (int side = 0; side < 2; ++side)
     {
-        const Roof& roof = g_draw.roofs[side];
-        c[side][0] = 0.25f / roof.half;
-        c[side][1] = -0.5f / roof.half;
-        c[side][2] = (side ? 0.75f : 0.25f) + 0.25f / kRoofSide - 0.25f * roof.centre[0] / roof.half;
-        c[side][3] = 0.5f + 0.5f / kRoofSide + 0.5f * roof.centre[1] / roof.half;
+        scene.roofs[side].x = g_draw.roofs[side].centre[0];
+        scene.roofs[side].z = g_draw.roofs[side].centre[1];
+        scene.roofs[side].half = g_draw.roofs[side].half;
     }
-    c[2][0] = -g_draw.depthScale;
-    c[2][1] = g_draw.top * g_draw.depthScale;
-    c[2][2] = 0.5f / kRoofSide;
-    c[2][3] = 1.0f;
-    c[3][0] = g_look.levels.rain;
-    c[3][1] = g_look.levels.snow;
-    c[3][2] = settings().surfaces ? g_look.wet : 0.0f;
-    c[3][3] = settings().surfaces ? g_look.cover : 0.0f;
-    c[4][0] = static_cast<float>(std::fmod(g_draw.time, 1000.0));
-    c[4][1] = g_look.windX;
-    c[4][2] = g_look.windZ;
-    c[4][3] = *reinterpret_cast<const float*>(dx9rend::raShaderConstantsAt(444));    // what cameraIsUnderWater goes by
-    for (int k = 0; k < 3; ++k)
-        c[5][k] = g_look.haze[k];
-    c[5][3] = (1.0f + 2.5f * g_draw.roofs[1].half / kRoofSide) * g_draw.depthScale;
-
-    float place[3] = { 0.0f, 0.0f, 0.0f };
-    const bool shade = g_draw.cloudy && clouds::shade(place) != 0;
-    const float steep = std::max(0.2f, g_look.sun.y);
-    c[9][0] = g_look.skyShare;
-    c[9][1] = g_look.sunShare;
-    c[9][2] = g_look.sun.x / steep;
-    c[9][3] = g_look.sun.z / steep;
-    c[6][0] = shade ? place[0] + c[9][2] * groundHeight() * place[2] : 0.0f;
-    c[6][1] = shade ? place[1] + c[9][3] * groundHeight() * place[2] : 0.0f;
-    c[6][2] = shade ? place[2] : 0.0f;
-    c[6][3] = std::max(clouds::kShadeKeeps, g_look.sunLeft);
-    // Under clouds the light comes from above, and a little more from where the sun stands behind them.
-    const float closed = bounded(g_look.levels.cloud * 1.4f - 0.3f, 0.0f, 1.0f);
-    const float level = std::sqrt(g_look.sun.x * g_look.sun.x + g_look.sun.z * g_look.sun.z);
-    c[7][0] = closed;
-    c[7][1] = level > 0.01f ? closed * g_look.sun.x / level : 0.0f;
-    c[7][2] = level > 0.01f ? closed * g_look.sun.z / level : 0.0f;
-    c[7][3] = std::max(clouds::kShadeKeeps, g_look.sunMean);
-    c[8][0] = c[8][2] = c[8][3] = 0.0f;
-    c[8][1] = 1.0f;
+    scene.roofSide = kRoofSide;
+    scene.roofScale = g_draw.depthScale;
+    scene.roofTop = g_draw.top;
+    scene.ground = &clouds::ground();
+    scene.shade = g_draw.cloudy;
+    scene.shadeHeight = groundHeight();
+    scene.seconds = g_draw.time;
+    scene.sea = *reinterpret_cast<const float*>(dx9rend::raShaderConstantsAt(444));     // what cameraIsUnderWater goes by
+    float above[3];
+    scene.skyAbove = skyAbove(above) ? above : 0;
+    scene.mist = g_draw.mist;
+    scene.eye = g_draw.eye;
+    scene.level = g_draw.level;
+    const Camera camera = cameraOf(dx9rend::rendererGetRenderView());
+    std::memcpy(scene.right, camera.right, sizeof(scene.right));
+    std::memcpy(scene.up, camera.up, sizeof(scene.up));
+    std::memcpy(scene.forward, camera.forward, sizeof(scene.forward));
+    tracks::place(scene.tracks);
     float strongest = 0.0f;
     for (size_t i = 0; i < bolts().size(); ++i)
     {
         const Bolt& bolt = bolts()[i];
-        const float x = bolt.place.x - g_draw.eye.x, y = 500.0f, z = bolt.place.z - g_draw.eye.z;
-        const float distance = std::sqrt(x * x + y * y + z * z), light = bolt.light / (1.0f + distance / 1500.0f);
+        const float way[3] = { bolt.place.x - g_draw.eye.x, 500.0f, bolt.place.z - g_draw.eye.z };
+        const float distance = std::sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]), light = bolt.light / (1.0f + distance / 1500.0f);
         if (light <= strongest)
             continue;
         strongest = light;
-        c[8][0] = x / distance;
-        c[8][1] = y / distance;
-        c[8][2] = z / distance;
-        c[8][3] = 0.55f * g_look.flash;
+        for (int k = 0; k < 3; ++k)
+            scene.strike[k] = way[k] / distance;
+        scene.strikeLight = 0.55f * g_look.flash;
     }
+    weatherfx::fillConstants(scene, g_draw.constants);
 }
 
 // ---- the parameters of the effect ----------------------------------------------------------------------------
-
-void give(const char* name, const void* value)
-{
-    if (dx9rend::ShaderParameter* const parameter = dx9rend::effectGetShaderParameterBorrowedTyped(g_draw.effect, std::string(name)))
-        parameter->setValue(value, 0);
-}
-
-void give4(const char* name, float x, float y, float z, float w)
-{
-    const float value[4] = { x, y, z, w };
-    give(name, value);
-}
 
 void giveView(dx9rend::IRenderView* view)
 {
@@ -708,6 +696,16 @@ void drawLayers(const Vec3& eye, bool snow, float amount, int from)
         shade[k] = std::min(1.0f, g_look.haze[k] * (snow ? 1.12f : 0.95f) + (snow ? 0.06f : 0.07f));
     // Fewer drops are drawn thicker, and hide as much.
     const float shareDrawn = bounded(settings().drops, 0.25f, 1.0f);
+    // A picture of the mod, in the place of a texture that this effect does not read.
+    IDirect3DBaseTexture9* const picture = textureOf(snow ? weather::FlakeTexture : weather::DropTexture, 0);
+    dx9rend::effectSetTechniqueByName(g_draw.effect, std::string(picture ? "WeatherFallPictured" : "WeatherFall"));
+    if (picture)
+    {
+        D3DSURFACE_DESC look;
+        const bool known = SUCCEEDED(static_cast<IDirect3DTexture9*>(picture)->GetLevelDesc(0, &look)) && look.Height > 0;
+        give4("WeatherFallPictures", known ? static_cast<float>(std::max(1u, look.Width / look.Height)) : 1.0f, 0.0f, 0.0f, 0.0f);
+        bind(kDropSampler, picture, D3DTEXF_LINEAR, D3DTADDRESS_CLAMP);
+    }
     static const float kNearest[3] = { 0.25f, 2.2f, 0.7f }, kWhole[3] = { 0.8f, 3.6f, 1.6f };
     for (int i = 0; i < 3; ++i)
     {
@@ -732,6 +730,8 @@ void drawLayers(const Vec3& eye, bool snow, float amount, int from)
         dx9rend::rendererDrawPrimitive(static_cast<unsigned int>(2 * drops), D3DPT_TRIANGLELIST, 0);
         dx9rend::effectEnd(g_draw.effect);
     }
+    if (picture)
+        bind(kDropSampler, textureOf(weather::DropsTexture, g_draw.drops), D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
 }
 
 } // anonymous namespace
@@ -740,8 +740,8 @@ void prepareLevel()
 {
     if (!sunshadows::supported() || !device() || !readyEffect())
         return;
-    if (!g_draw.drops)
-        makeDrops();
+    readyPictures();
+    takeTextures();
     clouds::shapes();
     clouds::details();
 }
@@ -816,10 +816,44 @@ void drawRoofs()
         dx9rend::stateManagerPop();
     }
     drawClouds(eye);
+    placeMist(eye);
+    drawTracks(eye);
     fillConstants();
     ++g_draw.serial;
     g_draw.any = true;
     bindMaps();
+}
+
+void drawAir()
+{
+    if (!active() || g_draw.mist.mode < 2)
+        return;
+    const Camera camera = cameraOf(dx9rend::rendererGetRenderView());
+    const Vec3 light = g_LightManager->getSunColor();
+    const float grey = std::max(0.02f, 0.3f * light.x + 0.55f * light.y + 0.15f * light.z);
+    const float warm[3] = { bounded(light.x / grey, 0.6f, 1.6f), bounded(light.y / grey, 0.6f, 1.6f), bounded(light.z / grey, 0.6f, 1.6f) };
+    bindMaps();                         // the shadows of the sun have been drawn since
+    air::draw(g_airEngine, g_draw.mist, g_draw.constants, kConstants, camera.right, camera.up, camera.forward, g_draw.blown, warm);
+    bindMaps();
+}
+
+float throughMist(const Vec3& place)
+{
+    if (!g_look.shown || !g_draw.mist.mode)
+        return 1.0f;
+    const weather::Mist mist = weather::mistIn(g_look.levels);
+    const weather::Land* const land = shared()->land;
+    const float level = land && land->ready() ? land->levelAt(place.x, place.z) : g_draw.level;
+    const float x = place.x - g_draw.eye.x, y = place.y - g_draw.eye.y, z = place.z - g_draw.eye.z;
+    return std::exp(-weather::mistOver(mist, g_draw.eye.y - g_draw.level, place.y - level, std::sqrt(x * x + y * y + z * z)));
+}
+
+float mistHides()
+{
+    if (!g_look.shown || !g_draw.mist.mode)
+        return 0.0f;
+    const weather::Mist mist = weather::mistIn(g_look.levels);
+    return 2.0f / std::max(0.001f, mist.lost * std::exp(-bounded((g_draw.eye.y - g_draw.level) / mist.high, -1.0f, 5.0f)));
 }
 
 void applyTo(void* d3dxEffect)
@@ -906,7 +940,6 @@ void drawFall()
     if (g_look.levels.rain > 0.0f || g_look.levels.snow > 0.0f)
     {
         const int from = seenFrom();
-        dx9rend::effectSetTechniqueByName(g_draw.effect, std::string("WeatherFall"));
         dx9rend::vertexDeclarationBind(g_draw.dropDeclaration);
         dx9rend::stateManagerSetStreamSource(0, g_draw.corners, 0, sizeof(DropCorner));
         if (g_look.levels.rain > 0.0f)
@@ -928,12 +961,16 @@ void releaseDeviceObjects()
             d3d->SetTexture(kDropSampler, 0);
         if (g_draw.pattern)
             d3d->SetTexture(kPatternSampler, 0);
-        if (g_draw.cloudy)
-            d3d->SetTexture(kShadeSampler, 0);
+        d3d->SetTexture(kGroundSampler, 0);
+        d3d->SetTexture(kSnowSampler, 0);
+        d3d->SetTexture(kTrackSampler, 0);
     }
+    air::release();
     clouds::release();
+    tracks::release();
     g_draw.cloudy = false;
     releaseCom(g_draw.pattern);
+    releaseCom(g_draw.snow);
     releaseCom(g_draw.depth);
     releaseCom(g_draw.depthTexture);
     releaseCom(g_draw.colour);
@@ -944,12 +981,15 @@ void releaseDeviceObjects()
     if (g_draw.clouds)
         dx9rend::effectRelease(g_draw.clouds);
     g_draw.clouds = 0;
-    void* const declarations[3] = { g_draw.dropDeclaration, g_draw.boltDeclaration, g_draw.quadDeclaration };
-    for (int i = 0; i < 3; ++i)
+    if (g_draw.air)
+        dx9rend::effectRelease(g_draw.air);
+    g_draw.air = 0;
+    void* const declarations[4] = { g_draw.dropDeclaration, g_draw.boltDeclaration, g_draw.quadDeclaration, g_draw.trackDeclaration };
+    for (int i = 0; i < 4; ++i)
         if (declarations[i])
             dx9rend::vertexDeclarationRelease(declarations[i]);
     g_draw.effect = 0;
-    g_draw.dropDeclaration = g_draw.boltDeclaration = g_draw.quadDeclaration = 0;
+    g_draw.dropDeclaration = g_draw.boltDeclaration = g_draw.quadDeclaration = g_draw.trackDeclaration = 0;
     g_draw.roofs[0].valid = g_draw.roofs[1].valid = false;
     g_draw.failed = false;
     g_draw.applied.clear();
@@ -969,6 +1009,7 @@ void forgetLevel()
     g_draw.eyeKnown = false;
     g_draw.failed = false;
     g_draw.cloudy = false;
+    tracks::forget();
 }
 
 } // namespace weatherfx

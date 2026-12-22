@@ -124,6 +124,7 @@ static bool psmDrawTrailGroup(unsigned char* renderer, dx9rend::IRenderView*, un
     for (unsigned int i = 0; i < count; ++i)
     {
         unsigned char* particle = psmTrailField<unsigned char**>(renderer, 0x18)[end - i];
+        const float clear = weatherfx::throughMist(*reinterpret_cast<const Vec3*>(particle + 0x10));   // [CHOSEN, not recovered]
         for (unsigned int plane = 0; plane < psmDescriptor2<unsigned int>(descriptor, 0x220); ++plane)
         {
             for (unsigned int side = 0; side < 2; ++side)
@@ -137,6 +138,7 @@ static bool psmDrawTrailGroup(unsigned char* renderer, dx9rend::IRenderView*, un
                 psmDrawField<unsigned int>(vertex, 0x28) = psmDrawField<unsigned int>(particle, 0x78);
                 psmDrawField<unsigned int>(vertex, 0x2C) = psmInstanceB<unsigned int>(instance, 0x18C);
                 psmDrawField<unsigned int>(vertex, 0x30) = psmDrawField<unsigned int>(particle, 0x7C);
+                psmDrawField<float>(vertex, 0x30) *= clear;     // [CHOSEN, not recovered]
                 psmDrawField<unsigned int>(vertex, 0x34) = psmInstanceB<unsigned int>(instance, 0x180);
                 psmDrawField<unsigned int>(vertex, 0x38) = psmInstanceB<unsigned int>(instance, 0x184);
                 psmDrawField<unsigned int>(vertex, 0x3C) = psmDrawField<unsigned int>(particle, 0x80);

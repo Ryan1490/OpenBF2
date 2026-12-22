@@ -38,22 +38,20 @@ struct Picture
 
 struct State
 {
-    State() : detail(Flat), shape(0), detailShape(0), front(0), shadeTexture(0), shadeSurface(0), shadeSide(0), shaded(false), older(0),
+    State() : detail(Flat), shape(0), detailShape(0), front(0), ground(), groundSurface(0), landNumber(0), shadeSide(0), older(0),
               newer(1), making(2), part(0), number(0), any(false)
     {
         std::memset(pictures, 0, sizeof(pictures));
-        std::memset(shadeAt, 0, sizeof(shadeAt));
     }
 
     Detail detail;
     IDirect3DVolumeTexture9* shape;
     IDirect3DVolumeTexture9* detailShape;
     IDirect3DTexture9* front;
-    IDirect3DTexture9* shadeTexture;
-    IDirect3DSurface9* shadeSurface;
+    Ground ground;
+    IDirect3DSurface9* groundSurface;
+    unsigned landNumber;                // of the level that it shows
     int   shadeSide;
-    bool  shaded;                       // in this picture
-    float shadeAt[3];
     Picture pictures[3];
     int   older, newer, making, part, number;
     bool  any;
@@ -65,14 +63,6 @@ template <typename T> void releaseCom(T*& object)
     if (object)
         object->Release();
     object = 0;
-}
-
-void releaseShade()
-{
-    releaseCom(g_state.shadeSurface);
-    releaseCom(g_state.shadeTexture);
-    g_state.shadeSide = 0;
-    g_state.shaded = false;
 }
 
 void releasePictures()
@@ -113,6 +103,47 @@ IDirect3DVolumeTexture9* load(IDirect3DDevice9* device, const Volume& volume)
         releaseCom(result);
     texture->Release();
     return result;
+}
+
+// As a texture with half as many bits holds it. Nothing here is smaller than a thousandth or larger than some thousands.
+unsigned short halved(float value)
+{
+    union { float number; unsigned bits; } one;
+    one.number = value;
+    const unsigned sign = one.bits >> 16 & 0x8000u;
+    const int power = static_cast<int>(one.bits >> 23 & 255u) - 112;
+    return static_cast<unsigned short>(power <= 0 ? sign : power >= 31 ? sign | 0x7BFFu : sign | power << 10 | (one.bits >> 13 & 1023u));
+}
+
+// Hollows in red, the level in green.
+bool showLand(IDirect3DDevice9* device, const weather::Land& land)
+{
+    const int side = weather::kLandSide;
+    IDirect3DTexture9* staging = 0;
+    IDirect3DSurface9* from = 0;
+    D3DLOCKED_RECT locked = {};
+    bool good = SUCCEEDED(device->CreateTexture(side, side, 1, 0, D3DFMT_A16B16G16R16F, D3DPOOL_SYSTEMMEM, &staging, 0))
+             && SUCCEEDED(staging->GetSurfaceLevel(0, &from)) && SUCCEEDED(from->LockRect(&locked, 0, 0));
+    if (good)
+    {
+        const float* texel = &land.texels()[0];
+        for (int z = 0; z < side; ++z)
+        {
+            unsigned short* to = reinterpret_cast<unsigned short*>(static_cast<char*>(locked.pBits) + z * locked.Pitch);
+            for (int x = 0; x < side; ++x, texel += 2, to += 4)
+            {
+                to[0] = halved(texel[0]);
+                to[1] = halved(texel[1]);
+                to[2] = to[3] = 0;
+            }
+        }
+        from->UnlockRect();
+        const POINT corner = { 0, 0 };
+        good = SUCCEEDED(device->UpdateSurface(from, 0, g_state.groundSurface, &corner));
+    }
+    releaseCom(from);
+    releaseCom(staging);
+    return good;
 }
 
 // The weather from one horizon to the other: LevelsOver of the shader reads it.
@@ -170,16 +201,22 @@ void drawShade(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& 
 {
     const float step = 2.0f * kShadeHalf / g_state.shadeSide;
     const float x = std::floor(eye.x / step + 0.5f) * step, z = std::floor(eye.z / step + 0.5f) * step;
-    canvas.target(g_state.shadeSurface);
+    // The square beside the level's, in the corner of the texture.
+    const float all = static_cast<float>(kGroundSide), share = g_state.shadeSide / all;
+    const float left = weather::kLandSide / all;
+    canvas.target(g_state.groundSurface);
     giveField(canvas.effect(), field, eye, sun);
     give(canvas.effect(), "CloudTexel", 1.0f / g_state.shadeSide, 1.0f / g_state.shadeSide, 0.0f, 0.0f);
-    give(canvas.effect(), "CloudPart", 1.0f, 1.0f, 0.0f, 0.0f);
+    give(canvas.effect(), "CloudPart", share, share, 2.0f * left + share - 1.0f, 1.0f - share);
     give(canvas.effect(), "CloudShadeArea", x, z, kShadeHalf, ground);
     canvas.square("CloudShade");
-    g_state.shadeAt[0] = 0.5f - x / (2.0f * kShadeHalf);
-    g_state.shadeAt[1] = 0.5f - z / (2.0f * kShadeHalf);
-    g_state.shadeAt[2] = 1.0f / (2.0f * kShadeHalf);
-    g_state.shaded = true;
+    Ground& to = g_state.ground;
+    to.half = 0.5f * share;
+    to.middle[0] = left + to.half;
+    to.middle[1] = to.half;
+    to.shade[2] = share / (2.0f * kShadeHalf);
+    to.shade[0] = to.middle[0] - x * to.shade[2];
+    to.shade[1] = to.middle[1] - z * to.shade[2];
 }
 
 } // namespace
@@ -187,7 +224,8 @@ void drawShade(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& 
 void release()
 {
     releasePictures();
-    releaseShade();
+    releaseCom(g_state.groundSurface);
+    releaseCom(g_state.ground.texture);
     releaseCom(g_state.shape);
     releaseCom(g_state.detailShape);
     releaseCom(g_state.front);
@@ -221,19 +259,35 @@ bool ready(Canvas& canvas, Detail detail, bool shade)
                 return false;
             }
         }
-    const int side = shade ? kShadeSides[detail] : 0;
-    if (side != g_state.shadeSide)
-        releaseShade();
-    if (side && !g_state.shadeTexture)
+    g_state.shadeSide = shade && g_state.groundSurface ? kShadeSides[detail] : 0;
+    return true;
+}
+
+bool groundReady(IDirect3DDevice9* device, const weather::Land* land)
+{
+    Ground& ground = g_state.ground;
+    ground.shade[2] = 0.0f;                 // until the clouds of this picture are drawn
+    if (!ground.texture
+        && (FAILED(device->CreateTexture(kGroundSide, kGroundSide, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A16B16G16R16F, D3DPOOL_DEFAULT, &ground.texture, 0))
+            || FAILED(ground.texture->GetSurfaceLevel(0, &g_state.groundSurface))))
     {
-        if (FAILED(device->CreateTexture(side, side, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &g_state.shadeTexture, 0))
-            || FAILED(g_state.shadeTexture->GetSurfaceLevel(0, &g_state.shadeSurface)))
-            releaseShade();
-        else
-            g_state.shadeSide = side;
+        releaseCom(g_state.groundSurface);
+        releaseCom(ground.texture);
+        return false;
+    }
+    if (!land || !land->ready())
+        ground.land = 0.0f;
+    else if (ground.land <= 0.0f || g_state.landNumber != land->number())
+    {
+        g_state.landNumber = land->number();
+        ground.land = showLand(device, *land) ? static_cast<float>(weather::kLandSide) / kGroundSide / (2.0f * land->half()) : 0.0f;
     }
     return true;
 }
+
+const Ground& ground() { return g_state.ground; }
+IDirect3DSurface9* groundSurface() { return g_state.groundSurface; }
+IDirect3DVolumeTexture9* shapeTexture() { return g_state.shape; }
 
 void advance(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& sun, float ground, bool again)
 {
@@ -328,12 +382,6 @@ void drawSky(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& su
     }
     effect->SetVectorArray("CloudFlash", bright, 2);
     canvas.square(volume ? "CloudSky" : "CloudSheet");
-}
-
-IDirect3DTexture9* shade(float place[3])
-{
-    std::memcpy(place, g_state.shadeAt, sizeof(g_state.shadeAt));
-    return g_state.shaded ? g_state.shadeTexture : 0;
 }
 
 } // namespace clouds

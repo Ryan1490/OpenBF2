@@ -21,6 +21,7 @@
 #include "../XpLightManager.h"
 #include "../StaticMesh.h"
 #include "../HemiMapManager/HemiMapManager.h"
+#include "../Weather/WeatherFx.h"
 #include "../../Math/Mat4.h"
 #include "../../GeomMisc/Debug.h"
 #include "../../GeomMisc/DebugTextWriter.h"

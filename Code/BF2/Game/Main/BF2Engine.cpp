@@ -44,6 +44,7 @@
 #include "../../IO/SettingsManager.h"       // [INFERRED] path; the class is SettingsManagerBase
 #include "../../IO/Console/Console.h"       // io::OldConsole, io::Console::ignoredString_
 #include "../../IO/File/FileManager.h"      // io::fileManager
+#include "../../IO/Stream/IStream.h"
 #include "../Objects/IObject.h"             // world::Object
 #include "StatusMonitor.h"                  // [INFERRED] path
 #include "../../Core/LoadStat.h"
@@ -1983,10 +1984,33 @@ bool BF2Engine::hostServer(const std::string& level,
     return ok;
 }
 
+// [CHOSEN, not recovered] An archive that a mod has in its folder for this engine alone. The original game never opens it, and no script
+// of the mod names it, so one mod serves both.
+static io::IArchive* mountOfMod(const char* name, const char* where, bool first)
+{
+    const std::string file = settings->stringGet("GSModDirectory", "") + "/" + name;
+    io::FileManager* const files = static_cast<io::FileManager*>(io::fileManager);
+    return files->getBaseSystem()->fileExists(file) ? files->mountArchiveFile(file, where, first) : 0;
+}
+
 #if !DEDICATED
+// What openbf2_version.txt says of the shaders that are found first.
+static std::string shaderVersion()
+{
+    char text[32] = "";
+    io::IStream* const file = io::fileManager->fileExists("shaders/openbf2_version.txt")
+        ? io::fileManager->open("shaders/openbf2_version.txt", io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0) : 0;
+    if (!file)
+        return "";
+    const unsigned int read = file->read(text, sizeof(text) - 1);
+    file->release();
+    const std::string all(text, read < sizeof(text) ? read : 0);
+    return all.substr(0, all.find_first_not_of("0123456789"));
+}
+
 // [CHOSEN, not recovered] docs/engine-shaders.md. Mounts openbf2_shaders.zip, which is built and
-// staged beside the executable. Without the file, or with +engineShaders 0 or OPENBF2_SHADERS=0, every
-// shader comes from the mod.
+// staged beside the executable, and before it the one of the mod: its own versions of some of them. Without the
+// file, or with +engineShaders 0 or OPENBF2_SHADERS=0, every shader comes from the mod's own archives.
 static void mountEngineShaders()
 {
     const char* const variable = std::getenv("OPENBF2_SHADERS");
@@ -2000,8 +2024,19 @@ static void mountEngineShaders()
     std::string path(file, length);
     path.resize(path.find_last_of("\\/") + 1);
     path += "openbf2_shaders.zip";
-    if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES)
-        static_cast<io::FileManager*>(io::fileManager)->mountArchiveFile(path, "shaders");
+    if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES
+        || !static_cast<io::FileManager*>(io::fileManager)->mountArchiveFile(path, "shaders"))
+        return;
+    const std::string own = shaderVersion();
+    if (!mountOfMod("openbf2_shaders.zip", "shaders", true))
+        return;
+    const std::string theirs = shaderVersion();
+    if (theirs == own)
+        return;
+    // Changed copies of shaders that have become others would draw nothing at all.
+    std::fprintf(stderr, "Shaders: openbf2_shaders.zip of the mod was made for version %s, this engine has %s: it is left out\n",
+                 theirs.empty() ? "?" : theirs.c_str(), own.c_str());
+    io::fileManager->unmountArchive("*" + settings->stringGet("GSModDirectory", "") + "/openbf2_shaders.zip");
 #endif
 }
 #endif
@@ -2044,6 +2079,7 @@ bool BF2Engine::initEngine()
     if (!isDedicated())
         mountEngineShaders();
 #endif
+    mountOfMod("openbf2_weather.zip", "weather", true);     // [CHOSEN, not recovered] docs/weather.md
 
     // Archive mounting is only permitted for the duration of this one script.
     io::fileManager->permitMountArchives(true);         // FileManager vptr+0x78

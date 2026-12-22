@@ -4,96 +4,17 @@
 // Checks too that the processor and the card agree about how much sun there is, and says what a picture costs.
 #define BF2_IMAGE_RENDDX9 1
 #include "../BF2/Game/Weather/Weather.cpp"
+#include "../BF2/Game/Weather/WeatherLand.cpp"
 #include "../BF2/Geom/Weather/CloudField.cpp"
 #include "../BF2/Geom/Weather/CloudPictures.cpp"
+#include "weather_bench.h"
 
 #include <chrono>
-#include <cstdio>
-#include <cstdlib>
-#include <fstream>
-#include <sstream>
-#include <string>
 
 using namespace dice::hfe;
 using dice::hfe::geom::clouds::Field;
 
 namespace {
-
-typedef HRESULT (WINAPI* CreateEffect)(IDirect3DDevice9*, LPCVOID, UINT, const D3DXMACRO*, ID3DXInclude*, DWORD, void*, ID3DXEffect**, ID3DXBuffer**);
-std::string s_shaders;
-
-std::string textOf(const std::string& path)
-{
-    std::ifstream file(path.c_str(), std::ios::binary);
-    std::stringstream text;
-    text << file.rdbuf();
-    return text.str();
-}
-
-class Files : public ID3DXInclude
-{
-public:
-    HRESULT STDMETHODCALLTYPE Open(D3DXINCLUDE_TYPE, LPCSTR name, LPCVOID, LPCVOID* data, UINT* bytes)
-    {
-        const std::string text = textOf(s_shaders + "/" + std::string(name).substr(std::string(name).find_last_of('/') + 1));
-        char* const copy = static_cast<char*>(std::malloc(text.size() + 1));
-        std::memcpy(copy, text.c_str(), text.size() + 1);
-        *data = copy;
-        *bytes = static_cast<UINT>(text.size());
-        return text.empty() ? E_FAIL : S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE Close(LPCVOID data)
-    {
-        std::free(const_cast<void*>(data));
-        return S_OK;
-    }
-};
-
-ID3DXEffect* compiled(IDirect3DDevice9* device, const std::string& source, const char* what)
-{
-    static const D3DXMACRO macros[] = { { "OPENBF2_LOG_DEPTH", "1" }, { "OPENBF2_THERMAL", "0" }, { "FILTER_TRN_DIFF_MIN", "ANISOTROPIC" },
-                                        { "FILTER_TRN_DIFF_MAG", "LINEAR" }, { "HIGHTERRAIN", "1" }, { "MIDTERRAIN", "0" }, { 0, 0 } };
-    static const CreateEffect create = reinterpret_cast<CreateEffect>(GetProcAddress(LoadLibraryA("d3dx9_25.dll"), "D3DXCreateEffect"));
-    Files files;
-    ID3DXEffect* effect = 0;
-    ID3DXBuffer* errors = 0;
-    const HRESULT made = create ? create(device, source.c_str(), static_cast<UINT>(source.size()), macros, &files, 0x120, 0, &effect, &errors) : E_FAIL;
-    if (FAILED(made))
-    {
-        std::printf("%s: 0x%08lX %s\n", what, static_cast<unsigned long>(made),
-                    errors ? static_cast<const char*>(errors->GetBufferPointer()) : create ? "" : "no compiler");
-        std::exit(1);
-    }
-    return effect;
-}
-
-class Plain : public geom::clouds::Canvas
-{
-public:
-    IDirect3DDevice9*  d3d;
-    ID3DXEffect*       clouds;
-    IDirect3DSurface9* picture;
-
-    IDirect3DDevice9* device() { return d3d; }
-    ID3DXEffect* effect() { return clouds; }
-    void begin() { d3d->SetDepthStencilSurface(0); }
-    void end() { d3d->SetRenderTarget(0, picture); }
-    void target(IDirect3DSurface9* surface) { d3d->SetRenderTarget(0, surface); }
-    void square(const char* technique) { draw(clouds, technique); }
-    void draw(ID3DXEffect* effect, const char* technique)
-    {
-        static const float kCorners[4][3] = { { -1, 1, 0 }, { 1, 1, 0 }, { -1, -1, 0 }, { 1, -1, 0 } };
-        d3d->SetFVF(D3DFVF_XYZ);
-        effect->SetTechnique(technique);
-        UINT passes = 0;
-        effect->Begin(&passes, 0);
-        effect->BeginPass(0);
-        d3d->SetRenderState(D3DRS_STENCILENABLE, FALSE);        // no sky of a map has been marked here
-        d3d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, kCorners, sizeof(kCorners[0]));
-        effect->EndPass();
-        effect->End();
-    }
-};
 
 // A sky without clouds and a ground with a few hills, in the light that the weather leaves them.
 const char kScene[] = R"(
@@ -111,7 +32,7 @@ V Corner(float3 corner : POSITION)
 	o.way = WeatherRays[0].xyz * corner.x + WeatherRays[1].xyz * corner.y + WeatherRays[2].xyz;
 	return o;
 }
-float Hill(float2 at) { return 18.0 * sin(at.x * 0.011 + 1.0) * cos(at.y * 0.009) + 45.0 * saturate(length(at) / 900.0 - 0.5) * (1.0 + sin(at.x * 0.004) * cos(at.y * 0.0053)); }
+)" WEATHER_BENCH_HILL R"(
 float4 SkyColor(V i) : COLOR0
 {
 	float3 way = normalize(i.way);
@@ -141,6 +62,12 @@ float4 GroundColor(V i) : COLOR0
 technique Sky { pass P0 { ZEnable = FALSE; CullMode = NONE; AlphaBlendEnable = FALSE; VertexShader = compile vs_3_0 Corner(); PixelShader = compile ps_3_0 SkyColor(); } }
 technique Ground { pass P0 { ZEnable = FALSE; CullMode = NONE; AlphaBlendEnable = FALSE; VertexShader = compile vs_3_0 Corner(); PixelShader = compile ps_3_0 GroundColor(); } }
 )";
+
+float whole(unsigned short half)
+{
+    const int power = half >> 10 & 31;
+    return power ? std::ldexp(1.0f + (half & 1023) / 1024.0f, power - 15) : 0.0f;
+}
 
 struct View
 {
@@ -172,25 +99,10 @@ int main(int count, char** words)
     const geom::clouds::Detail detail = static_cast<geom::clouds::Detail>(count > 3 ? std::atoi(words[3]) : 2);
     const int width = 1280, height = 536;           // as wide as 3440 x 1440
 
-    const HWND window = CreateWindowA("STATIC", "weather_look", WS_POPUP, 0, 0, 16, 16, 0, 0, 0, 0);
-    // The extended interface: it does not mind a game that has the whole screen.
-    IDirect3D9Ex* d3d9 = 0;
-    Direct3DCreate9Ex(D3D_SDK_VERSION, &d3d9);
-    D3DPRESENT_PARAMETERS how = {};
-    how.Windowed = TRUE;
-    how.SwapEffect = D3DSWAPEFFECT_DISCARD;
-    how.hDeviceWindow = window;
     Plain canvas;
-    how.BackBufferWidth = how.BackBufferHeight = 16;
-    how.BackBufferFormat = D3DFMT_X8R8G8B8;
-    IDirect3DDevice9Ex* device = 0;
-    const HRESULT made = d3d9 ? d3d9->CreateDeviceEx(0, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &how, 0, &device) : E_FAIL;
-    canvas.d3d = device;
-    if (FAILED(made))
-    {
-        std::printf("no graphics card: 0x%08lX\n", static_cast<unsigned long>(made));
+    canvas.d3d = card();
+    if (!canvas.d3d)
         return 3;
-    }
     canvas.clouds = compiled(canvas.d3d, textOf(s_shaders + "/openbf2_clouds.fx"), "openbf2_clouds.fx");
     ID3DXEffect* const scene = compiled(canvas.d3d, kScene, "the scene");
     IDirect3DTexture9* target = 0;
@@ -203,7 +115,11 @@ int main(int count, char** words)
     geom::clouds::shapes();
     geom::clouds::details();
     std::printf("the volumes: %.0f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begun).count());
-    if (!geom::clouds::ready(canvas, detail, true))
+    // The hills of the scene, for the hollows between them.
+    weather::Land land;
+    land.begin(1024.0f);
+    while (!land.step(&hill, 0, 64)) {}
+    if (!geom::clouds::groundReady(canvas.d3d, &land) || !geom::clouds::ready(canvas, detail, true))
         return 4;
 
     const float fog[3] = { 0.62f, 0.68f, 0.74f }, sunColor[3] = { 1.0f, 0.93f, 0.8f }, tint[4] = { 0, 0, 0, 0 };
@@ -243,8 +159,9 @@ int main(int count, char** words)
         const float up[3] = { -std::sin(turn) * std::sin(tilt) * half, std::cos(tilt) * half, -std::cos(turn) * std::sin(tilt) * half };
         const D3DXVECTOR4 rays[3] = { D3DXVECTOR4(right[0], right[1], right[2], 0), D3DXVECTOR4(up[0], up[1], up[2], 0),
                                       D3DXVECTOR4(forward[0], forward[1], forward[2], 0) };
-        float at[3];
-        IDirect3DTexture9* const shade = geom::clouds::shade(at);
+        const geom::clouds::Ground& sees = geom::clouds::ground();
+        const float* const at = sees.shade;
+        IDirect3DTexture9* const shade = at[2] > 0.0f ? sees.texture : 0;
         scene->SetVectorArray("WeatherRays", rays, 3);
         const D3DXVECTOR4 eyeOf(eye.x, eye.y, eye.z, shade ? 1.0f : 0.0f), sunOf(sun.x, sun.y, sun.z, 0),
             zenith(0.27f, 0.42f, 0.66f, 0.62f * (1.0f - 0.25f * levels.storm)), horizon(fog[0], fog[1], fog[2], 1.1f),
@@ -263,26 +180,9 @@ int main(int count, char** words)
         canvas.draw(scene, "Ground");
         canvas.d3d->EndScene();
 
-        if (FAILED(canvas.d3d->GetRenderTargetData(canvas.picture, read)))
+        if (!keep(canvas.d3d, canvas.picture, read, width, height, std::string(words[2]) + "/" + view.name + ".bmp"))
             return 5;
         D3DLOCKED_RECT locked;
-        read->LockRect(&locked, 0, D3DLOCK_READONLY);
-        BITMAPFILEHEADER file = {};
-        BITMAPINFOHEADER info = {};
-        file.bfType = 0x4D42;
-        file.bfOffBits = sizeof(file) + sizeof(info);
-        file.bfSize = file.bfOffBits + width * height * 4;
-        info.biSize = sizeof(info);
-        info.biWidth = width;
-        info.biHeight = -height;
-        info.biPlanes = 1;
-        info.biBitCount = 32;
-        std::ofstream out((std::string(words[2]) + "/" + view.name + ".bmp").c_str(), std::ios::binary);
-        out.write(reinterpret_cast<const char*>(&file), sizeof(file));
-        out.write(reinterpret_cast<const char*>(&info), sizeof(info));
-        for (int y = 0; y < height; ++y)
-            out.write(static_cast<const char*>(locked.pBits) + y * locked.Pitch, width * 4);
-        read->UnlockRect();
 
         // The processor's answer against the card's, over the ground that the shade covers.
         double mean = 0.0, apart = 0.0, most = 0.0;
@@ -296,17 +196,31 @@ int main(int count, char** words)
             canvas.d3d->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format, D3DPOOL_SYSTEMMEM, &to, 0);
             canvas.d3d->GetRenderTargetData(from, to);
             to->LockRect(&locked, 0, D3DLOCK_READONLY);
-            const int side = static_cast<int>(desc.Width), apartBy = side / 24;
+            const float all = static_cast<float>(desc.Width);
+            const int first = static_cast<int>((sees.middle[0] - sees.half) * all + 0.5f), side = static_cast<int>(2.0f * sees.half * all + 0.5f), apartBy = side / 24;
             int points = 0;
+            const auto texel = [&](int x, int y, int channel) {
+                return whole(reinterpret_cast<const unsigned short*>(static_cast<const char*>(locked.pBits) + y * locked.Pitch)[4 * x + channel]);
+            };
             for (int y = apartBy / 2; y < side; y += apartBy)
-                for (int x = apartBy / 2; x < side; x += apartBy, ++points)
+                for (int x = first + apartBy / 2; x < first + side; x += apartBy, ++points)
                 {
-                    const DWORD texel = reinterpret_cast<const DWORD*>(static_cast<const char*>(locked.pBits) + y * locked.Pitch)[x];
-                    const Vec3 place = { ((x + 0.5f) / side - at[0]) / at[2], 20.0f, ((y + 0.5f) / side - at[1]) / at[2] };
-                    const double card = (texel >> 16 & 255) / 255.0, own = geom::clouds::sunThrough(field, place, sun);
+                    const Vec3 place = { ((x + 0.5f) / all - at[0]) / at[2], 20.0f, ((y + 0.5f) / all - at[1]) / at[2] };
+                    const double card = texel(x, y, 0), own = geom::clouds::sunThrough(field, place, sun);
                     mean += card;
                     apart += std::fabs(card - own);
                     most = (std::max)(most, std::fabs(card - own));
+                }
+            // And what the level is like, in the same texture.
+            for (int y = 40; y < weather::kLandSide; y += 97)
+                for (int x = 40; x < weather::kLandSide; x += 97)
+                {
+                    const float u = ((x + 0.5f) / all - 1.0f / 3.0f) / sees.land, v = ((y + 0.5f) / all - 1.0f / 3.0f) / sees.land;
+                    if (std::fabs(texel(x, y, 0) - land.hollowAt(u, v)) > 0.002f || std::fabs(std::fabs(land.levelAt(u, v)) - texel(x, y, 1)) > 0.1f)
+                    {
+                        std::printf("the level at %.0f %.0f: %.3f %.2f instead of %.3f %.2f\n", u, v, texel(x, y, 0), texel(x, y, 1), land.hollowAt(u, v), land.levelAt(u, v));
+                        ++wrong;
+                    }
                 }
             to->UnlockRect();
             mean /= points;

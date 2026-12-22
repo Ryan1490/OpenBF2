@@ -29,6 +29,7 @@
 #include "../Game/Weather/WeatherGround.h"
 #if !DEDICATED
 #include "../Game/Weather/WeatherSound.h"
+#include "../Game/Weather/WeatherTracks.h"
 #endif
 
 namespace dice {
@@ -299,6 +300,14 @@ void SoldierSound::update(float /*deltaTime*/, int* outMaterial)
         {
             if (outMaterial)
                 *outMaterial = material;
+#if !DEDICATED
+            if (weather::snowLies() && !onLadder && pose != world::SoldierPose_Swim)      // [CHOSEN, not recovered] docs/weather.md
+            {
+                const Mat4& body = m_soldier->getAbsoluteTransformation();
+                const Vec3 ahead = { body.m[8], body.m[9], body.m[10] };
+                weather::stepped(m_soldier->getAbsolutePosition(), ahead, phase, pose == world::SoldierPose_Prone, material);
+            }
+#endif
 
             int soundIndex;
             switch (pose)

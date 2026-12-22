@@ -22,6 +22,7 @@ static void ofAMod()
         "    loop howl.ogg,howl2.ogg 0.8\r\n"
         "    loop common/sound/far.wav\r\n"
         "    effect e_my_dust 3\r\n"
+        "    strike e_my_sparks\r\n"
         "kind ashes\r\n"
         "    like dustwall\r\n"
         "    sand 0.2\r\n"
@@ -49,9 +50,10 @@ static void ofAMod()
     const Look* const look = file.lookOf(kinds, dust);
     CHECK(look && look->tinted && look->tint[0] == 0.7f && look->loops.size() == 2 && look->loops[0].files == "weather/howl.ogg,weather/howl2.ogg"
           && look->loops[0].volume == 0.8f && look->loops[1].files == "common/sound/far.wav" && look->loops[1].volume == 1.0f);
-    CHECK(look && look->effects.size() == 1 && look->effects[0].effect == "e_my_dust" && look->effects[0].height == 3.0f);
+    CHECK(look && look->effects.size() == 1 && look->effects[0].effect == "e_my_dust" && look->effects[0].height == 3.0f
+          && look->strike == "e_my_sparks");
     CHECK(kinds.find("ashes", ashes) && kinds.levelsOf(ashes).sand == 0.2f && kinds.levelsOf(ashes).wind == 20.0f);
-    CHECK(file.lookOf(kinds, ashes) && file.lookOf(kinds, ashes)->effects.size() == 1);
+    CHECK(file.lookOf(kinds, ashes) && file.lookOf(kinds, ashes)->effects.size() == 1 && file.lookOf(kinds, ashes)->strike == "e_my_sparks");
     // One of the engine's keeps what is not said.
     CHECK(kinds.levelsOf(Storm).lightning == 10.0f && kinds.levelsOf(Storm).rain == 1.0f && ownKinds().levelsOf(Storm).lightning == 3.5f);
     CHECK(!file.lookOf(kinds, Rain));
@@ -114,13 +116,13 @@ static void mistakes()
     Kinds kinds;
     File file;
     std::vector<std::string> complaints;
-    file.read("kind\nrain 1\nkind 7\nkind 9up\nkind good\nrain\nrain x\nrain 1 2\nlike nothing\nlike\ncolor 1 1\nloop\nloop a.ogg loud\neffect\nfoo 1\n"
+    file.read("kind\nrain 1\nkind 7\nkind 9up\nkind good\nrain\nrain x\nrain 1 2\nlike nothing\nlike\ncolor 1 1\nloop\nloop a.ogg loud\neffect\nstrike\nfoo 1\n"
               "sound\nsound bang a.ogg\nsound sand\nsound sand a.ogg loud\ntexture snow\ntexture sky a.dds\ntexture snow a.dds,b.dds\n"
               "material snow\nmaterial lava Lava\nmap here\nclimate\nclear 1\n", kinds, "w/", &complaints);
     for (const std::string& one : complaints)
         std::printf("  %s\n", one.c_str());
     // Each of the lines but those that begin or say something good: "kind 7" is the engine's storm by its number.
-    CHECK(complaints.size() == 24);
+    CHECK(complaints.size() == 25);
     Kind good = Clear;
     CHECK(kinds.find("good", good) && kinds.levelsOf(good).rain == 1.0f && kinds.size() == KindCount + 1);
     CHECK(!file.sound("sand") && !file.texture("snow") && !file.material("snow") && file.climates() == 0);
@@ -137,7 +139,7 @@ static void mistakes()
 
     // Anything at all: it must come back.
     std::srand(1);
-    const char* const words[] = { "kind", "climate", "map", "sound", "texture", "material", "like", "rain", "storm", "wind", "hold", "loop", "effect",
+    const char* const words[] = { "kind", "climate", "map", "sound", "texture", "material", "like", "rain", "storm", "wind", "hold", "loop", "effect", "strike",
                                   "color", "\"", "#", ",", "a", "1", "-1e30", "nan", "\n", "\r\n", "\t", " ", "snow", "thunder.near", "\xFF", "/", "\\" };
     for (int i = 0; i < 3000; ++i)
     {

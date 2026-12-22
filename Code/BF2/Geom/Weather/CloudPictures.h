@@ -1,15 +1,21 @@
 // [CHOSEN, not recovered] docs/weather.md. The clouds on the graphics card: a picture of the whole sky, worked out a piece at a time
 // (Code/Shaders/openbf2_clouds.fx), and the shade that they cast. It asks for a device, an effect and a way to draw with them, so that
 // Code/Tests/weather_look.cpp can draw them without the game.
+//
+// The shade lies in one texture with what the ground of the level is like (Game/Weather/WeatherLand.h): the ground as the sky sees it,
+// WeatherGround of openbf2_weather.fxh.
 
 #ifndef GEOM_WEATHER_CLOUDPICTURES_H
 #define GEOM_WEATHER_CLOUDPICTURES_H
 
 #include "CloudField.h"
 
+#include "../../Game/Weather/WeatherLand.h"
+
 struct IDirect3DDevice9;
 struct IDirect3DSurface9;
 struct IDirect3DTexture9;
+struct IDirect3DVolumeTexture9;
 struct ID3DXEffect;
 
 namespace dice {
@@ -44,8 +50,21 @@ struct Flash { float x, z, light; };
 void drawSky(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& sun, const float right[3], const float up[3],
              const float forward[3], const Colours& colours, const Flash* flashes, int count, int width, int height);
 
-// The shade, for the other effects: its texture, or 0; world x and z to its coordinates: offset x, offset z, scale.
-IDirect3DTexture9* shade(float place[3]);
+// The ground as the sky sees it, for the other effects: first the hollows and the level of the whole map, a square of two thirds of its
+// width; beside that the shade of the clouds around the camera; below them the mist before the camera (AirPictures.h).
+const int kGroundSide = weather::kLandSide * 3 / 2;
+struct Ground
+{
+    IDirect3DTexture9* texture;                             // 0: there is none
+    float shade[3];                                         // world x and z to its shade: offset x, offset z, scale; 0: no clouds
+    float middle[2], half;                                  // of the square of the shade
+    float land;                                             // from the middle of the map to the level: scale; 0: not known yet
+};
+const Ground& ground();
+IDirect3DSurface9* groundSurface();                         // of its texture
+IDirect3DVolumeTexture9* shapeTexture();                    // the noise that the clouds are made of; 0 before `ready`
+// Needs no clouds. False when the card has no room for it.
+bool groundReady(IDirect3DDevice9* device, const weather::Land* land);
 
 } // namespace clouds
 } // namespace geom

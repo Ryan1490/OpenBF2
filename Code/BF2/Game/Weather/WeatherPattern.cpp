@@ -45,7 +45,7 @@ struct Octaves
     float bend;                         // metres that the whole is pushed about, for shores that are not round
 };
 const Octaves kOctaves[ChannelCount] = {
-    { 20, 3, 0.45f, 5.0f },             // puddles of some metres
+    { 34, 3, 0.45f, 2.6f },             // puddles of two or three metres
     { 9, 5, 0.62f, 7.0f },              // patches of snow of ten metres with ragged edges
     { 96, 1, 0.5f, 0.0f },              // grain of a step
     { 3, 3, 0.5f, 12.0f },              // broad: half of a football field

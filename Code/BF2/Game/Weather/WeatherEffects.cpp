@@ -6,6 +6,7 @@
 #include "WeatherEngine.h"
 #include "WeatherGround.h"
 
+#include "../GameLogic/GameLogicCollision.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/Fx/EffectBundle.h"
 #include "../../Core/Ids.h"
@@ -81,9 +82,52 @@ world::EffectBundle* made(Playing& playing)
     return effect;
 }
 
+double s_until = -1.0;                  // the lightning up to then has been looked at
+
+void struck(const Weather& weather, float half, float area)
+{
+    const double now = weather.now();
+    if (s_until < 0.0 || now < s_until || now - s_until > 5.0)
+        s_until = now;                  // the clock has been set
+    static std::vector<Strike> strikes;
+    strikes.clear();
+    weather.strikes(s_until, now, strikes);
+    s_until = now;
+    for (const Strike& one : strikes)
+    {
+        const float x = one.x * area, z = one.z * area;
+        const Kind kind = weather.changeAt(half > 0.0f ? x / half : 0.0f, half > 0.0f ? z / half : 0.0f) < 0.5f ? weather.state().last
+                                                                                                               : weather.state().kind;
+        const Look* const look = one.inside ? 0 : file().lookOf(kinds(), kind);
+        if (!look || look->strike.empty())
+            continue;
+        world::IObjectTemplate* const objectTemplate = world::objectTemplateManager->getTemplate(look->strike);
+        if (!objectTemplate || objectTemplate->getClassID() != world::CID_EffectBundleTemplate)
+        {
+            static std::string said;
+            if (said != look->strike)
+                std::fprintf(stderr, "Weather: weather.txt, this level has no EffectBundle %s\n", look->strike.c_str());
+            std::fflush(stderr);
+            said = look->strike;
+            continue;
+        }
+        // On a roof, if there is one.
+        const Vec3 from = { x, 2000.0f, z }, way = { 0.0f, -4000.0f, 0.0f };
+        float down = 0.0f;
+        bool metal = false;
+        if (lineIsOpen(from, way, down, metal))
+            continue;
+        Mat4 place = Mat4::getIdentity();
+        place.m[12] = x;
+        place.m[13] = from.y - down;
+        place.m[14] = z;
+        world::GameLogicCollision::playCollisionEffect(objectTemplate, place);
+    }
+}
+
 } // namespace
 
-void step(const Weather& weather, float half)
+void step(const Weather& weather, float half, float area)
 {
     for (Playing& one : s_playing)
         one.wanted = 0.0f;
@@ -97,6 +141,8 @@ void step(const Weather& weather, float half)
         const float share = half > 0.0f ? weather.changeAt(at.x / half, at.z / half) : weather.change();
         want(weather, weather.state().last, 1.0f - share);
         want(weather, weather.state().kind, share);
+        if (area > 0.0f)
+            struck(weather, half, area);
     }
     for (Playing& one : s_playing)
     {
@@ -118,7 +164,11 @@ void step(const Weather& weather, float half)
     }
 }
 
-void levelEnds() { s_playing.clear(); }     // its objects go with the level
+void levelEnds()                        // its objects go with it
+{
+    s_playing.clear();
+    s_until = -1.0;
+}
 
 } // namespace effects
 } // namespace weather

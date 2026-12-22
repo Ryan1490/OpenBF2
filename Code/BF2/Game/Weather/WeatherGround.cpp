@@ -187,36 +187,56 @@ bool openAbove(const Vec3& place)
     return spot.open;
 }
 
-int groundAs(Sense sense, unsigned int other, int material, int index, const Vec3& place, float up)
+namespace {
+
+enum Lies { LiesNothing, LiesSnow, LiesWater, LiesMud };
+
+// What is on a ground under the open sky, without looking up. `ground`: what it is itself.
+Lies liesAt(int material, const Vec3& place, float up, Ground& ground)
 {
+    ground = Other;
     if (material < 0 || up < 0.5f || !groundChanges() || !world::materialManager || std::this_thread::get_id() != s_thread)
-        return material;
+        return LiesNothing;
     if (!s_known)
         learn();
-    const Ground ground = static_cast<size_t>(material) < s_materials.ground.size()
-                              ? static_cast<Ground>(s_materials.ground[material]) : Other;
+    if (static_cast<size_t>(material) < s_materials.ground.size())
+        ground = static_cast<Ground>(s_materials.ground[material]);
     if (ground == Other)
-        return material;
-
+        return LiesNothing;
     const Weather& weather = current();
     const State& state = weather.state();
     const float half = halfOfMap();
     const float fallen = half > 0.0f ? weather.fallenAt(place.x / half, place.z / half) : 1.0f;
     const float cover = state.coverBefore + (state.cover - state.coverBefore) * fallen;
     const float wet = state.wetBefore + (state.wet - state.wetBefore) * fallen;
-    enum { Nothing, Snow, Water, Mud } lies = Nothing;
     if (cover > 0.02f && pattern::snowOn(cover, pattern::at(pattern::Patches, place.x, place.z)) > 0.5f)
-        lies = Snow;
-    else if (wet > 0.35f && up > 0.97f && pattern::at(pattern::Puddles, place.x, place.z) < pattern::puddleShare(wet, 0.0f))
-        lies = Water;
-    else if (wet > 0.5f && ground == Soft)
-        lies = Mud;
-    if (lies == Nothing)
+        return LiesSnow;
+    if (wet > 0.35f && up > 0.97f
+        && pattern::at(pattern::Puddles, place.x, place.z) < pattern::puddleShare(wet, land().hollowAt(place.x, place.z)))
+        return LiesWater;
+    return wet > 0.5f && ground == Soft ? LiesMud : LiesNothing;
+}
+
+} // namespace
+
+bool snowLies() { return current().active() && current().cover() > 0.02f && std::this_thread::get_id() == s_thread; }
+
+bool snowAt(int material, const Vec3& place, float up)
+{
+    Ground ground;
+    return liesAt(material, place, up, ground) == LiesSnow && openAbove(place);
+}
+
+int groundAs(Sense sense, unsigned int other, int material, int index, const Vec3& place, float up)
+{
+    Ground ground;
+    const Lies lies = liesAt(material, place, up, ground);
+    if (lies == LiesNothing)
         return material;
-    const int shown = lies == Snow ? s_materials.snow : lies == Water ? s_materials.puddle
+    const int shown = lies == LiesSnow ? s_materials.snow : lies == LiesWater ? s_materials.puddle
                       : material == s_materials.tallGrass && s_materials.tallMud >= 0 ? s_materials.tallMud : s_materials.mud;
     const bool given = shown == material || gives(sense, other, shown, index);
-    const bool ownSteps = !given && lies == Snow && sense == Heard && other == kFootSteps && sounds::hasStepInSnow(index);
+    const bool ownSteps = !given && lies == LiesSnow && sense == Heard && other == kFootSteps && sounds::hasStepInSnow(index);
     if ((!given && !ownSteps) || !openAbove(place))
         return material;
     return given ? shown : kOwnSnow;

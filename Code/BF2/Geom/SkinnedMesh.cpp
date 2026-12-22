@@ -1950,7 +1950,7 @@ void SkinnedMesh::draw(void*, void*, void*)
             }
         }
         // [CHOSEN, not recovered] docs/sun-shadows.md: 1 for what is seen in first person.
-        if (sunshadows::active())
+        if (sunshadows::active() || weatherfx::active())
         {
             float marked[4] = { firstPerson ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
             if (weatherfx::active())            // docs/weather.md: the water and the snow on it, and the rain

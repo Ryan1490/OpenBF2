@@ -5,6 +5,9 @@
 #define GAME_WEATHER_WEATHERENGINE_H
 
 #include "WeatherFile.h"
+#include "WeatherLand.h"
+
+#include "../../Math/Vec3.h"
 
 #include <string>
 
@@ -20,7 +23,10 @@ const Weather& current();
 // What the engine, the mod and the level say about the weather, one over the other: weather/weather.txt.
 const Kinds& kinds();
 const File&  file();
-float halfOfMap();                      // its half width in metres; 0: not known yet, and always on a dedicated server
+float halfOfMap();                      // its half width in metres; 0: not known yet
+const Land& land();                     // not ready before some seconds of weather; on a dedicated server, of one with a mist
+// How far a bot sees from there, metres, that would see `own` on a clear day. The player beside it sees the same through the picture.
+float sightFrom(const Vec3& eye, float own);
 
 // --- the server, a player's own game among them ---
 // Before the level's scripts. `demo`: one is played back; who watches it decides, unless the demo has a weather of its own.
@@ -68,6 +74,7 @@ int  ordered();
 
 // For the renderer, which is another image: `const Shared*` under this name.
 const char kSingleton[] = "OpenBF2Weather";
+struct Tracks;
 struct Shared
 {
     const Weather* weather;
@@ -79,6 +86,8 @@ struct Shared
     mutable float soldier[3];           // told by the renderer for the log: the water and the snow on what this player holds, and the
                                         // rain that reaches it, 0 to 1; the first is -1 until there is an answer
     bool hidden;                        // this picture is to show the map in its own weather, whatever falls
+    const Land* land;
+    const Tracks* tracks;               // WeatherTracks.h
 };
 void registerHost();
 void unregisterHost();

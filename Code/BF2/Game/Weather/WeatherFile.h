@@ -37,6 +37,7 @@ struct Look
     float tint[3];                      // of its haze and its clouds, 0 to 1
     std::vector<Recording> loops;       // heard while it lasts
     std::vector<Around> effects;
+    std::string strike;                 // the EffectBundle where its lightning hits the ground
 
     Look() : tinted(false) { tint[0] = tint[1] = tint[2] = 1.0f; }
 };
@@ -79,7 +80,7 @@ extern const char* const kTextures[];
 extern const char* const kMaterials[];
 enum Sound { ThunderNear, ThunderMiddle, ThunderFar, LightRainLoop, HeavyRainLoop, RoofRainLoop, MetalRainLoop, LightWindLoop, StrongWindLoop,
              SandLoop, StepInSnow, ProneInSnow, SoundCount };       // of kSounds
-enum Texture { SnowTexture, FlakeTexture, DropTexture, DropsTexture, RipplesTexture, CloudsTexture, TextureCount };    // of kTextures
+enum Texture { SnowTexture, FlakeTexture, DropTexture, DropsTexture, TextureCount };    // of kTextures
 
 } // namespace weather
 } // namespace hfe

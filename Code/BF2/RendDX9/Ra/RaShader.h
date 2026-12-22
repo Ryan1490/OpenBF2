@@ -173,6 +173,7 @@ public:
     bool                 m_softens;                  // [CHOSEN, not recovered] docs/steady-image.md
     void*                m_soaked;                   // [CHOSEN, not recovered] docs/weather.md: the effect's Soaked, or 0
     bool                 m_soakedSet;                //   and whether it holds water or snow
+    void*                m_meshWorld;                // [CHOSEN, not recovered] docs/weather.md: the effect's MeshWorld, or 0
     void*                m_queueProfiler;            // +0x154  ctor: 0; the draw walk stores the
                                                      //         queue's +0x10 bracket here before begin
     // +0x158: technique-name hash (raHashString, unsigned order) -> D3DXHANDLE. The shipped

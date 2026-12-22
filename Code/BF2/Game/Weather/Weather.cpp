@@ -130,13 +130,41 @@ Levels between(const Levels& a, const Levels& b, float share)
     return result;
 }
 
-float sightIn(const Levels& levels)
+namespace {
+
+// What each of them takes from the light of a metre, wherever one is. Light rain and light snow take next to nothing: a client of the
+// original game, which sees none of it, must not see further than the others.
+float lostIn(const Levels& levels)
 {
-    // What each of them takes from the light of a metre. Light rain and light snow take next to nothing: a client of the original game,
-    // which sees none of it, must not see further than the others.
-    const float lost = 0.0027f * levels.rain * levels.rain + 0.0023f * levels.storm + 0.0136f * levels.snow * levels.snow * levels.snow
-                     + 0.03f * levels.fog * levels.fog + 0.05f * levels.sand * levels.sand;
-    return lost > 3.0f / 8000.0f ? 3.0f / lost : 0.0f;          // a twentieth of the contrast is left there
+    return 0.0027f * levels.rain * levels.rain + 0.0023f * levels.storm + 0.0136f * levels.snow * levels.snow * levels.snow
+         + 0.004f * levels.fog * levels.fog + 0.009f * levels.sand * levels.sand;
+}
+
+// A twentieth of the contrast is left there.
+float sightThrough(float lost) { return lost > 3.0f / 8000.0f ? 3.0f / lost : 0.0f; }
+
+} // namespace
+
+float sightIn(const Levels& levels) { return sightThrough(lostIn(levels)); }
+
+Mist mistIn(const Levels& levels)
+{
+    const float fog = 0.027f * levels.fog * levels.fog, sand = 0.041f * levels.sand * levels.sand;
+    const Mist result = { fog + sand, fog + sand > 0.0f ? (12.0f * fog + 30.0f * sand) / (fog + sand) : 12.0f };
+    return result;
+}
+
+// As MistBefore of openbf2_weather.fxh.
+float mistOver(const Mist& mist, float from, float to, float metres)
+{
+    const float a = std::max(-1.0f, std::min(30.0f, from / mist.high)), b = std::max(-1.0f, std::min(30.0f, to / mist.high));
+    const float mean = std::fabs(b - a) > 0.02f ? (std::exp(-a) - std::exp(-b)) / (b - a) : std::exp(-a);
+    return mist.lost * mean * metres;
+}
+
+float sightAt(const Levels& levels, float above)
+{
+    return sightThrough(lostIn(levels) + mistOver(mistIn(levels), above, 0.0f, 1.0f));
 }
 
 // --- the kinds ---

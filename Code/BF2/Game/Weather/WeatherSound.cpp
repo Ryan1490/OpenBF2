@@ -304,6 +304,7 @@ struct Coming
 };
 std::vector<Coming> s_coming;
 double s_until = -1.0;                  // the lightning up to then has been looked at
+float  s_swallowed = 0.0f;              // of a sound, by each metre between it and the ear
 
 void clap(const Coming& one, const Vec3& ear)
 {
@@ -408,13 +409,6 @@ bool playable() { return g_bfSound && g_bfSound->engine() && g_bfSound->engine()
 
 } // namespace
 
-float halfOfLevel()
-{
-    world::IHeightmapCluster* const ground = cluster();
-    world::IHeightmap* const tile = ground ? ground->getHeightmapInSector(0, 0) : 0;
-    return tile ? (std::max)(0.0f, 0.5f * static_cast<float>(tile->getHighBoundaryX() - tile->getLowBoundaryX())) : 0.0f;
-}
-
 namespace sounds {
 
 void silence()
@@ -441,6 +435,7 @@ void silence()
     s_coming.clear();
     s_until = -1.0;
     s_ear.known = false;
+    s_swallowed = 0.0f;
 }
 
 void levelBegins()
@@ -462,6 +457,7 @@ void step(const Weather& weather, float half, float area, float seconds)
         for (Loop& loop : s_loops)
             loop.wanted = 0.0f;
         added(weather, 1.0f, 0.0f);
+        s_swallowed = 0.0f;
     }
     const Vec3* const ear = g_bfSound->engine()->getListenerPosition();
     if (!ear)
@@ -493,6 +489,9 @@ void step(const Weather& weather, float half, float area, float seconds)
         s_loops[StrongWindLoop].wanted = air * 0.85f * within(wind, 7.0f, 19.0f);
         s_loops[SandLoop].wanted = air * 0.8f * here.sand;
         s_loops[LightWindLoop].wantedPitch = s_loops[StrongWindLoop].wantedPitch = 0.92f + 0.16f * gust;
+        const State& state = weather.state();
+        const float cover = state.coverBefore + (state.cover - state.coverBefore) * weather.fallenAt(x, z);
+        s_swallowed = 0.0022f * cover + 0.0012f * here.snow + 0.0015f * here.fog + 0.002f * here.sand;
         thunder(weather, *ear, area);
         added(weather, weather.changeAt(x, z), air);
     }
@@ -501,6 +500,8 @@ void step(const Weather& weather, float half, float area, float seconds)
     for (Added* one : s_added)
         run(one->loop, one->recorded, seconds);
 }
+
+float muffled(float distance) { return (std::min)(0.6f, s_swallowed * distance); }
 
 bool hasStepInSnow(int pose)
 {

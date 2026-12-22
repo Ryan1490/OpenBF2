@@ -172,7 +172,7 @@ PixelOut SurfacePixel(Surface input)
 	float film = 0.0;
 	#if !_POINTLIGHT_ && !_HASCOCKPIT_
 		DropPlace drops = PlaceDrops(input.place * (1.0 + 1.6 * Soaked.w));
-		if (WeatherShows() && SunData[3].w > 0.0 && Soaked.x + Soaked.y > 0.001)
+		if (WeatherShows() && Soaked.x + Soaked.y > 0.001)
 			film = Weathered(paint.rgb, normal, gloss, normalize(input.normal), drops, Soaked.x,
 			                     Soaked.y, Soaked.z, 0.0, float3(0.9, 0.91, 0.92));
 	#endif
@@ -242,7 +242,7 @@ PixelOut SurfacePixel(Surface input)
 				color = float3(heat, 1.0, 0.0);
 			}
 		#endif
-		color = ThroughAir(color, AirDepth(toEye, input.position.w));
+		color = ThroughAir(color, AirDepth(toEye, input.position.w), position);
 	#endif
 
 	#if _HASDOT3ALPHATEST_

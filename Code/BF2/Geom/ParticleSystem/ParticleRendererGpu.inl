@@ -174,6 +174,7 @@ static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* par
     if (psmDrawField<float>(particle, 0xC) < minimumSize) minimumSize = psmDrawField<float>(particle, 0xC);
     const unsigned short id = psmDrawField<unsigned short>(particle, 4);
     const float descriptorIndex = static_cast<float>(static_cast<signed char>(psmSpriteField<unsigned char*>(renderer, 0x1DC0)[id]));
+    const float clear = weatherfx::throughMist(*reinterpret_cast<const Vec3*>(particle + 0x18));     // [CHOSEN, not recovered]
     const int corners[6][2] = { {-1,1}, {1,1}, {-1,-1}, {-1,-1}, {1,1}, {1,-1} };
     for (unsigned int i = 0; i < 6; ++i)
     {
@@ -181,6 +182,7 @@ static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* par
         ::memcpy(vertex, particle + 0x18, 16);
         psmDrawField<float>(vertex, 0x10) = descriptorIndex;
         ::memcpy(vertex + 0x14, particle + 0x28, 12);
+        psmDrawField<float>(vertex, 0x18) *= clear;             // [CHOSEN, not recovered]
         psmDrawField<float>(vertex, 0x20) = static_cast<float>(corners[i][0]) - psmDrawField<float>(particle, 0x34);
         psmDrawField<float>(vertex, 0x24) = static_cast<float>(corners[i][1]) - psmDrawField<float>(particle, 0x38);
         psmDrawField<float>(vertex, 0x28) = corners[i][1] > 0 ? psmDrawField<float>(particle, 0xC) : minimumSize;

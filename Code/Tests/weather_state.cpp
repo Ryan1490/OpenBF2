@@ -221,7 +221,24 @@ void sight()
     // What a client of the original game is spared must not hide anybody from the others.
     CHECK(sightIn(kinds.levelsOf(LightRain)) == 0.0f && sightIn(kinds.levelsOf(LightSnow)) > 4000.0f);
     CHECK(sightIn(kinds.levelsOf(Rain)) > 1500.0f && sightIn(kinds.levelsOf(Storm)) > 500.0f && sightIn(kinds.levelsOf(Storm)) < 700.0f);
-    CHECK(sightIn(kinds.levelsOf(Blizzard)) < 250.0f && sightIn(kinds.levelsOf(Fog)) < 120.0f && sightIn(kinds.levelsOf(Sandstorm)) < 80.0f);
+    // The mist lies on the ground: a man in it, one on a roof, a helicopter, a plane. Who flies can still fly.
+    const Levels fog = kinds.levelsOf(Fog), sand = kinds.levelsOf(Sandstorm);
+    CHECK(sightIn(kinds.levelsOf(Blizzard)) < 250.0f && sightIn(fog) > 700.0f && sightIn(sand) > 300.0f);
+    CHECK(sightAt(fog, 1.7f) < 110.0f && sightAt(fog, 1.7f) > 95.0f && sightAt(sand, 1.7f) < 65.0f && sightAt(sand, 1.7f) > 55.0f);
+    CHECK(sightAt(fog, -5.0f) < 0.9f * sightAt(fog, 1.7f) && sightAt(fog, 15.0f) > 1.3f * sightAt(fog, 1.7f));
+    CHECK(sightAt(fog, 40.0f) > 230.0f && sightAt(fog, 400.0f) > 550.0f && sightAt(fog, 400.0f) < sightIn(fog));
+    CHECK(sightAt(fog, -50.0f) == sightAt(fog, -12.0f));
+    CHECK(mistIn(kinds.levelsOf(Rain)).lost == 0.0f && sightAt(kinds.levelsOf(Rain), 0.0f) == sightIn(kinds.levelsOf(Rain)));
+    // Along the ground, up out of it, and back again: the sum of small steps.
+    const Mist mist = mistIn(fog);
+    const float ways[][3] = { { 1.7f, 1.7f, 80.0f }, { 1.7f, 40.0f, 120.0f }, { 60.0f, 0.0f, 90.0f }, { -4.0f, 12.0f, 50.0f } };
+    for (const float* way : ways)
+    {
+        double sum = 0.0;
+        for (int i = 0; i < 2000; ++i)
+            sum += mist.lost * std::exp(-(way[0] + (way[1] - way[0]) * (i + 0.5) / 2000.0) / mist.high) * way[2] / 2000.0;
+        CHECK(std::fabs(mistOver(mist, way[0], way[1], way[2]) - sum) < 0.01 * sum + 0.0001);
+    }
 }
 
 void limited()

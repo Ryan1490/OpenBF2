@@ -52,6 +52,7 @@
 #include "../../../../Sound/NullSound.h"                // ISound
 #include "../../Fx/FxTrace.h"                    // [TEMP] BF2_TRACE_FX - detonate / playDetonationEffect
 #include "../../../Weather/WeatherGround.h"
+#include "../../../Weather/WeatherTracks.h"
 
 namespace dice {
 namespace hfe {
@@ -671,6 +672,11 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
         const float radius = getExplosionRadius();
         gameLogic->handleExplosion(position,radius,explosionMaterial,damage,owner,0,team,
             launcherWeapon,launcherVehicle,force,projectile,source,yModifier,canTeamKill,false);
+#if !DEDICATED
+        // [CHOSEN, not recovered] docs/weather.md: a hole in the snow, where it was close enough to the ground.
+        if (weather::snowLies() && position.y - heightmap()->getHeightInWorldCoords(position.x, position.z) < 0.4f * radius)
+            weather::blown(position, radius, heightmap()->getMaterialInWorldCoords(position.x, position.z));
+#endif
     }
 
     // [TEMP] [RETIRE-WHEN: fx-explosion-diagnosed] - FxTrace.h. No dereference the stages below do
