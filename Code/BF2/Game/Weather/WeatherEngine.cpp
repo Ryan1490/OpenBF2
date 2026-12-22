@@ -378,11 +378,14 @@ bool serverStep(double seconds, int strangers)
     return state.orders != s_told || state.on != s_toldOn || s_sinceTold >= kTellAgain;
 }
 
-std::vector<unsigned char> message()
+std::vector<unsigned char> message(bool everybody)
 {
-    s_told = s_weather.state().orders;
-    s_toldOn = s_weather.state().on;
-    s_sinceTold = 0.0;
+    if (everybody)                      // one who has just come does not count: the others may still have an order to hear of
+    {
+        s_told = s_weather.state().orders;
+        s_toldOn = s_weather.state().on;
+        s_sinceTold = 0.0;
+    }
     return pack(s_weather.state());
 }
 

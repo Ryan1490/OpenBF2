@@ -24,7 +24,7 @@ void levelBegins(const std::string& levelPath, const std::string& levelName, boo
 void roundBegins();
 // `strangers`: clients that cannot show the weather. True: tell the others now.
 bool serverStep(double seconds, int strangers);
-std::vector<unsigned char> message();
+std::vector<unsigned char> message(bool everybody);
 
 // --- a client of somebody else's server ---
 void clientStep(double seconds);

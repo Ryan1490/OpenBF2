@@ -2630,7 +2630,7 @@ void GameServer::tellWeather(int connectionId)
 {
     if (connectionId != -1 && !weather::current().active())
         return;
-    const std::vector<unsigned char> block = weather::message();
+    const std::vector<unsigned char> block = weather::message(connectionId == -1);
     for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin(); it != m_connections.end(); ++it)
     {
         ServerConnection* const connection = asServerConnection(it->second);
