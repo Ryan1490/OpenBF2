@@ -36,6 +36,7 @@ const int    kSteps   = 32;             // from no clouds to the darkest storm
 const int    kLeap    = 3;              // steps that are not taken one face at a time
 const size_t kMost    = 48u << 20;      // bytes of such pictures that are kept; those past it stay as they are
 const int    kLookEvery = 90;           // pictures
+const int    kRest    = 3000;           // pictures under a clear sky before they are let go: a plane comes back down through the clouds
 
 struct Mirror
 {
@@ -51,6 +52,7 @@ struct Mirror
 std::vector<Mirror> g_mirrors;
 size_t g_bytes = 0;
 int    g_looked = 0;
+int    g_rested = 0;
 size_t g_next = 0;                      // of all faces, the one whose turn it is
 
 bool packed(D3DFORMAT format) { return format == D3DFMT_DXT1 || format == D3DFMT_DXT3 || format == D3DFMT_DXT5; }
@@ -178,8 +180,9 @@ void look()
 
 void dimMirrors(float cloud, float storm)
 {
-    const int step = static_cast<int>((0.55f * cloud + 0.45f * storm) * kSteps + 0.5f);
-    if (step <= 0)
+    const int step = std::max(0, static_cast<int>((0.55f * cloud + 0.45f * storm) * kSteps + 0.5f));
+    g_rested = step ? 0 : g_rested + 1;
+    if (!step && (g_mirrors.empty() || g_rested > kRest))
     {
         forgetMirrors();
         return;
@@ -205,7 +208,7 @@ void dimMirrors(float cloud, float storm)
         if (!one)
             g_next = at + 1;
         one = true;
-        face(mirror, static_cast<int>(at % 6), false, &how);
+        face(mirror, static_cast<int>(at % 6), false, step ? &how : 0);
         shown = step;
     }
 }
