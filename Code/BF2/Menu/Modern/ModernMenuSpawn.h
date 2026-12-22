@@ -90,7 +90,7 @@ private:
     int                  m_open = -1;           // ObjectTemplate.itemIndex, as the places of another class are others
     int                  m_over = -1;           // the row of the mates that the pointer is on
 
-    Rml::String m_army, m_banner = "none", m_other, m_squad, m_go, m_hint, m_itemsOf, m_weight, m_weightPart = "0%";
+    Rml::String m_army, m_banner = "none", m_other, m_squad, m_go = "none", m_hint, m_itemsOf, m_weight, m_weightPart = "0%";
     bool        m_choosing = false, m_ready = false, m_asked = false, m_alive = false, m_weighed = false, m_heavy = false;
     std::vector<ShownClass> m_classes;
     std::vector<ShownSlot>  m_slots;

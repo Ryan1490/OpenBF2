@@ -14,6 +14,8 @@ const float kDegree = 57.29578f;
 const float kChest = 1.2f;                  // what is looked at, above the ground
 const float kBehind = 7.5f, kUp = 17.0f;    // metres and degrees, from the chest
 const float kSkin = 0.35f;                  // so far from what is met
+// Over a shoulder: head and shoulder fill the left of the picture, and what he aims at is in its middle. Further back it is a view of his back.
+const float kAside = 0.34f, kNear = 0.66f, kOver = 0.05f;
 const int   kWays = 12;
 
 Point along(const Point& from, const Point& way, float far)
@@ -64,14 +66,15 @@ View place(const Point& ground, float ahead, const Eye& eye, float farthest)
     return best;
 }
 
-View shoulder(const Point& feet, float tall, float yaw, float pitch, const Eye& eye)
+View shoulder(const Point& head, float high, float yaw, float pitch, const Eye& eye)
 {
-    const Point head = { feet.x, feet.y + (std::max)(0.35f, tall - 0.05f), feet.z };
+    // the back of who lies is behind his head: he is seen from a little higher
+    const Point over = { head.x, head.y + kOver + 0.4f * (std::max)(0.0f, (std::min)(1.0f, 1.0f - high)), head.z };
     // first to the side, then back: neither goes through a wall
-    const Point side = along(head, mapviews::directionOf(yaw + 90.0f, 0.0f), room(head, mapviews::directionOf(yaw + 90.0f, 0.0f), 0.45f, eye));
+    const Point side = along(over, mapviews::directionOf(yaw + 90.0f, 0.0f), room(over, mapviews::directionOf(yaw + 90.0f, 0.0f), kAside, eye));
     const float lean = (std::max)(-55.0f, (std::min)(35.0f, pitch));        // he looks to the sky: the view does not go into the ground
-    const Point back = mapviews::directionOf(yaw + 180.0f, -lean + 4.0f);
-    View view = { along(side, back, room(side, back, 1.9f, eye)), yaw, pitch };
+    const Point back = mapviews::directionOf(yaw + 180.0f, -lean);
+    View view = { along(side, back, room(side, back, kNear, eye)), yaw, pitch };
     return view;
 }
 
@@ -92,6 +95,15 @@ View between(const View& from, const View& to, float part)
     view.yaw = from.yaw + turn * part;
     view.pitch = from.pitch + (to.pitch - from.pitch) * part;
     return view;
+}
+
+void follow(float target, float seconds, float& at, float& speed)
+{
+    if (seconds <= 0.0f)
+        return;
+    const float share = 1.0f - std::exp(-14.0f * seconds), expected = at + speed * seconds, miss = target - expected;
+    at = expected + share * miss;
+    speed += share * share / (2.0f - share) * miss / seconds;
 }
 
 float eased(float part)

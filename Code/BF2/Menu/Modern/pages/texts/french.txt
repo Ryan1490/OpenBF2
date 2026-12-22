@@ -589,6 +589,8 @@ card.poles=1 | Oui
 card.poles=0 | Non
 card.hint | Passez sur un véhicule : la carte s'en approche. La molette recule.
 card.back | Retour :
+card.once | une fois
+card.never | ne revient pas une fois détruit
 card.look | Affichage
 card.names | Noms des drapeaux | Sous chaque drapeau de la carte.
 card.inset | Vignette | La carte entière dans un coin, quand la fiche n'en montre qu'une partie.

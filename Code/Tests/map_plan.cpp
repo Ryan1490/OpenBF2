@@ -178,6 +178,9 @@ int main(int count, char** given)
                               "CombatArea.addAreaPoint 0/0\nCombatArea.addAreaPoint 9/0\nCombatArea.addAreaPoint 9/9\n", "", "");
     check(twice.area.size() == 3 && twice.area[1].x == 9.0, "that of the ground, without corners written twice");
     check(std::fabs(plan.side - 920.0) < 0.1 && plan.middle.x == 0.0 && std::fabs(plan.middle.z - 52.0) < 0.1, "a square around it, inside the terrain");
+    const Plan far = planOf("CombatArea.create ground\nCombatArea.addAreaPoint 0/0\nCombatArea.addAreaPoint 100/0\nCombatArea.addAreaPoint 100/100\n"
+                            "ObjectTemplate.create ControlPoint base\nObject.create base\nObject.absolutePosition 300/0/50\n", "", "");
+    check(far.flags.size() == 1 && std::fabs(far.side - 345.0) < 0.1 && far.middle.x == 150.0, "a base outside of the area is on the map too");
 
     plan = planOf("Object.create CP\nObjectTemplate.create ControlPoint CP\nObject.create CP\nObject.absolutePosition 5/0/5\n", "", "");
     check(plan.flags.size() == 1 && plan.area.empty() && plan.side == 100.0 && plan.middle.x == 5.0, "no area, no terrain: around the flags");

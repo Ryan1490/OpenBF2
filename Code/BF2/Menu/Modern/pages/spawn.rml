@@ -79,7 +79,7 @@
 	</div>
 
 	<!-- where he comes in -->
-	<div id="spawnSide">
+	<div id="spawnSide" data-class-filled="cardFull">
 	<template src="card"></template>
 	<div id="spawnWhere">
 		<div class="spawnCaption">{{ 'spawn.at' | t }}</div>
@@ -87,7 +87,7 @@
 			<div class="spawnPlace" data-for="one : spawnWhere" data-class-chosen="one.chosen" data-class-off="!one.open" data-event-click="spawnAt(it_index)">{{one.name}}</div>
 		</div>
 		<div class="spawnHint">{{spawnHint}}</div>
-		<div id="spawnGo" class="button strong wide" data-class-off="!spawnReady" data-class-asked="spawnAsked" data-event-click="spawnGo()">{{spawnGoText}}</div>
+		<div id="spawnGo" class="button strong wide" data-class-off="!spawnReady" data-class-asked="spawnAsked" data-style-decorator="spawnGoText" data-event-click="spawnGo()"></div>
 	</div>
 	</div>
 
