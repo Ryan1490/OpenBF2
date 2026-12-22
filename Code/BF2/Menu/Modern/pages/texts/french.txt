@@ -1,6 +1,7 @@
 # Textes de la page des réglages, en UTF-8. Une ligne par texte : « nom | texte ».
 # Pour un réglage : « nom | libellé | explication ». Une valeur : « nom=valeur | texte ». Une unité : « nom.unit | # m »,
-# où # est la valeur et %% la même en pour cent. Un texte absent est pris dans english.txt.
+# où # est la valeur et %% la même en pour cent. Quand il agit, si ce n'est ni tout de suite, ni à la prochaine carte,
+# ni au prochain démarrage : « nom.when | phrase ». Un texte absent est pris dans english.txt.
 
 ui.title | Options
 ui.back | Tout par défaut
@@ -463,7 +464,8 @@ game.autoReload | Rechargement automatique | Recharge dès que le chargeur est v
 game.reverseWheel | Molette inversée | Sens de la molette dans le choix des armes.
 game.tutorial | Messages d'aide | Les conseils parlés et écrits du débutant.
 game.outOfVoting | Ignorer les votes | Les votes des serveurs ne s'affichent plus.
-game.intro | Vidéos au lancement
+game.intro | Vidéos au lancement | Les films joués avant d'arriver au menu.
+game.intro.when | Agit au prochain démarrage du jeu.
 game.mapRotates | La minicarte tourne | Oui : le haut de la carte est toujours devant vous. Non : c'est toujours le nord.
 game.crosshairColour | Couleur du réticule
 game.crosshairColour=white | Blanc
@@ -475,11 +477,13 @@ game.crosshairColour=cyan | Cyan
 game.crosshairColour=pink | Rose
 game.crosshairAlpha | Opacité du réticule
 game.crosshairAlpha.unit | %%
-game.minimapAlpha | Opacité de la minicarte
+game.minimapAlpha | Opacité de la minicarte | Son fond, et celui de la grande carte.
+game.minimapAlpha.when | Agit dès que la grande carte est ouverte ou refermée.
 game.minimapAlpha.unit | %%
-game.iconAlpha | Opacité des icônes de la carte
+game.iconAlpha | Opacité des icônes de la carte | Drapeaux, soldats et véhicules, sur la minicarte et la grande carte.
+game.iconAlpha.when | Agit dès que la grande carte est ouverte ou refermée.
 game.iconAlpha.unit | %%
-game.hudAlpha | Opacité des fonds du HUD
+game.hudAlpha | Opacité des fonds du HUD | Les bandes sombres derrière la vie, les munitions et les icônes d'action.
 game.hudAlpha.unit | %%
 menu.again | Rejouer
 menu.botsShort | bots

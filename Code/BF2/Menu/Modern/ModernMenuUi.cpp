@@ -575,6 +575,12 @@ private:
         return found == m_texts.end() ? key : found->second;
     }
 
+    std::string textOrNothing(const std::string& key) const
+    {
+        const auto found = m_texts.find(key);
+        return found == m_texts.end() ? std::string() : found->second;
+    }
+
     static std::string replaced(std::string text, const std::string& what, const std::string& with)
     {
         const size_t at = text.find(what);
@@ -805,11 +811,14 @@ private:
             row.name = setting.name;
             row.heading = heading(setting.group);
             row.label = text(setting.name);
-            row.help = text(setting.name + ".help");
+            row.help = textOrNothing(setting.name + ".help");
             row.value = shownValue(setting);
             row.when = setting.when == Unsaid ? Rml::String()
                      : text(setting.when == NextLevel ? "ui.nextLevel" : setting.when == AtMenu ? "ui.atMenu"
                             : setting.when == NextStart ? "ui.nextStart" : "ui.atOnce");
+            const std::string its = textOrNothing(setting.name + ".when");      // it waits for something of its own
+            if (!its.empty())
+                row.when = its;
             row.kind = setting.kind == Kind::Switch ? "switch" : setting.kind == Kind::Slider ? "slider"
                      : setting.kind == Kind::Button ? "button" : "choice";
             row.on = setting.value != "0";
