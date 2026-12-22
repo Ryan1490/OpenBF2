@@ -134,6 +134,8 @@ struct Cluster
     unsigned int count;
     float        lightLow[2];
     float        lightHigh[2];
+    float        aboveLow[2];               // the same seen from straight above: along x and z
+    float        aboveHigh[2];
 };
 
 // What decides whether an instance is drawn: a sphere around it, and the object it belongs to.
@@ -214,7 +216,7 @@ struct State
 {
     State() : checked(false), shadersRead(false), deviceAble(false), activeNow(false), levelNow(false), frame(0), size(0), mostSize(8192),
               farRange(300.0f), colour(0), effect(0), declaration(0), instanceDeclaration(0), instanceBuffer(0),
-              instanceRoom(0), instanceNext(0), serial(0)
+              instanceRoom(0), instanceNext(0), serial(0), levelChanges(0)
     {
         light = Mat4::getIdentity();
         sun.x = 0.0f;
@@ -246,6 +248,7 @@ struct State
     Vec3                sun;
     float               constants[kConstantCount][4];
     unsigned int        serial;
+    unsigned int        levelChanges;       // counts what was destroyed or put up again, and levels
     std::unordered_map<void*, unsigned int> applied;
 };
 
@@ -1012,8 +1015,8 @@ void placeLevelInLight()
     for (size_t c = 0; c < g_level.clusters.size(); ++c)
     {
         Cluster& cluster = g_level.clusters[c];
-        cluster.lightLow[0] = cluster.lightLow[1] = 1.0e30f;
-        cluster.lightHigh[0] = cluster.lightHigh[1] = -1.0e30f;
+        cluster.lightLow[0] = cluster.lightLow[1] = cluster.aboveLow[0] = cluster.aboveLow[1] = 1.0e30f;
+        cluster.lightHigh[0] = cluster.lightHigh[1] = cluster.aboveHigh[0] = cluster.aboveHigh[1] = -1.0e30f;
         for (unsigned int i = cluster.first; i < cluster.first + cluster.count; ++i)
         {
             Placed& placed = g_level.placed[i];
@@ -1025,6 +1028,8 @@ void placeLevelInLight()
                 placed.light[axis] = light[axis];
                 include(light[axis] - placed.radius, cluster.lightLow[axis], cluster.lightHigh[axis]);
                 include(light[axis] + placed.radius, cluster.lightLow[axis], cluster.lightHigh[axis]);
+                include(placed.centre[2 * axis] - placed.radius, cluster.aboveLow[axis], cluster.aboveHigh[axis]);
+                include(placed.centre[2 * axis] + placed.radius, cluster.aboveLow[axis], cluster.aboveHigh[axis]);
                 if (counts)
                 {
                     include(light[axis] - placed.radius, frameLow[axis], frameHigh[axis]);
@@ -1402,6 +1407,7 @@ void updateWatched()
         {
             g_level.watched[i].shown = shown[i];
             markStale(static_cast<int>(i));
+            ++g_state.levelChanges;
         }
 }
 
@@ -1419,8 +1425,8 @@ float rangeOf(const Settings& wanted, float nearRange)
 }
 
 // Puts the instances that lie between `low` and `high` across the light into the instance buffer, model after model,
-// and answers where the first one is. Without room for them the map goes without.
-unsigned int placeInstances(const float* low, const float* high)
+// and answers where the first one is. Without room for them the map goes without. `above`: along x and z instead.
+unsigned int placeInstances(const float* low, const float* high, bool above)
 {
     std::vector<std::pair<unsigned int, unsigned int> > runs;   // first and count
     unsigned int total = 0;
@@ -1431,14 +1437,16 @@ unsigned int placeInstances(const float* low, const float* high)
         for (unsigned int c = model.firstCluster; c < model.firstCluster + model.clusterCount; ++c)
         {
             const Cluster& cluster = g_level.clusters[c];
-            if (cluster.lightLow[0] >= high[0] || cluster.lightHigh[0] <= low[0]
-                || cluster.lightLow[1] >= high[1] || cluster.lightHigh[1] <= low[1])
+            const float* const least = above ? cluster.aboveLow : cluster.lightLow;
+            const float* const most = above ? cluster.aboveHigh : cluster.lightHigh;
+            if (least[0] >= high[0] || most[0] <= low[0] || least[1] >= high[1] || most[1] <= low[1])
                 continue;
             for (unsigned int i = cluster.first; i < cluster.first + cluster.count; ++i)
             {
                 const Placed& placed = g_level.placed[i];
-                if (placed.light[0] - placed.radius >= high[0] || placed.light[0] + placed.radius <= low[0]
-                    || placed.light[1] - placed.radius >= high[1] || placed.light[1] + placed.radius <= low[1]
+                const float place[2] = { above ? placed.centre[0] : placed.light[0], above ? placed.centre[2] : placed.light[1] };
+                if (place[0] - placed.radius >= high[0] || place[0] + placed.radius <= low[0]
+                    || place[1] - placed.radius >= high[1] || place[1] + placed.radius <= low[1]
                     || (placed.watched >= 0 && g_level.watched[placed.watched].shown != placed.geomIndex))
                     continue;
                 if (!runs.empty() && runs.back().first + runs.back().second == i)
@@ -1699,6 +1707,92 @@ bool begin(const Mat4& camera, const Vec3& sun, float shippedRange)
     return true;
 }
 
+namespace {
+
+// What stands between `low` and `high`, into the depth buffer that is bound. `above`: they are along x and z, not across the light.
+void drawGeometry(const Mat4& viewProjection, const float* low, const float* high, bool above, float texel, float depthScale)
+{
+    const unsigned int firstInstance = placeInstances(low, high, above);
+
+    dx9rend::stateManagerPush();
+    dx9rend::stateManagerSetStreamSource(0, g_level.vertexBuffer, 0, sizeof(Vertex));
+    dx9rend::stateManagerSetIndices(g_level.indexBuffer);
+    dx9rend::vertexDeclarationBind(g_state.declaration);
+    dx9rend::ShaderParameter* const matrix =
+        dx9rend::effectGetShaderParameterBorrowedTyped(g_state.effect, std::string("SunCasterMatrix"));
+    dx9rend::ShaderParameter* const texture =
+        dx9rend::effectGetShaderParameterBorrowedTyped(g_state.effect, std::string("SunCasterTexture"));
+    dx9rend::ShaderParameter* const cut =
+        dx9rend::effectGetShaderParameterBorrowedTyped(g_state.effect, std::string("SunCasterCut"));
+    // openbf2_suncaster.fx: the least and the most of a texture that must be solid, first and last; between them
+    // the texels to look around and the steepest slope in depth per texel.
+    const float plain[4] = { 0.5f, 0.0f, 1.0f, 0.5f };
+    const float leaf[4] = { 0.08f, std::max(1.0f, kLeafSpread / texel), kLeafSlope * texel * depthScale, 0.5f };
+    ID3DXEffect* const raw = static_cast<ID3DXEffect*>(dx9rend::effectD3dxHandle(g_state.effect));
+    matrix->setValue(&viewProjection, 0);
+    dx9rend::effectBegin(g_state.effect);
+
+    const dx9rend::EngineTexture* bound = 0;
+    bool leaves = false;
+    int pass = -1, model = -1;
+    unsigned int first = 0, count = 0;
+    for (size_t i = 0; i <= g_level.chunks.size(); ++i)
+    {
+        const Chunk* const chunk = i < g_level.chunks.size() ? &g_level.chunks[i] : 0;
+        if (chunk && chunk->model >= 0 && !g_level.models[chunk->model].shownCount)
+            continue;
+        if (chunk && chunk->model < 0)
+        {
+            const float least[2] = { above ? chunk->low[0] : chunk->lightLow[0], above ? chunk->low[2] : chunk->lightLow[1] };
+            const float most[2] = { above ? chunk->high[0] : chunk->lightHigh[0], above ? chunk->high[2] : chunk->lightHigh[1] };
+            if (least[0] >= high[0] || most[0] <= low[0] || least[1] >= high[1] || most[1] <= low[1]
+                || (chunk->watched >= 0 && g_level.watched[chunk->watched].shown != chunk->geomIndex))
+                continue;
+        }
+        if (chunk && count && chunk->texture == bound && chunk->leaves == leaves && chunk->model == model
+            && chunk->firstIndex == first + count)
+        {
+            count += chunk->indexCount;
+            continue;
+        }
+        if (count)
+            drawRun(first, count, model, firstInstance);
+        if (!chunk)
+            break;
+        if (chunk->model >= 0 && model < 0)         // they come last
+            dx9rend::vertexDeclarationBind(g_state.instanceDeclaration);
+        first = chunk->firstIndex;
+        count = chunk->indexCount;
+        const int needed = (chunk->texture ? 1 : 0) + (chunk->model >= 0 ? 2 : 0);
+        const bool changed = chunk->texture && (chunk->texture != bound || chunk->leaves != leaves);
+        if (changed)
+        {
+            texture->setValue(chunk->texture, 0);
+            cut->setValue(chunk->leaves ? leaf : plain, 0);
+        }
+        if (needed != pass)
+        {
+            pass = needed;
+            dx9rend::effectBeginPass(g_state.effect, static_cast<unsigned int>(pass));
+        }
+        else if (changed)
+            raw->CommitChanges();
+        bound = chunk->texture;
+        leaves = chunk->leaves;
+        model = chunk->model;
+    }
+    dx9rend::effectEnd(g_state.effect);
+    if (model >= 0)
+    {
+        device()->SetStreamSourceFreq(0, 1u);
+        device()->SetStreamSourceFreq(1, 1u);
+        dx9rend::stateManagerSetStreamSource(1, 0, 0, 0);
+    }
+    dx9rend::stateManagerPop();
+}
+
+} // anonymous namespace
+
 void drawLevel(Map which)
 {
     MapState& map = g_state.maps[which];
@@ -1746,79 +1840,7 @@ void drawLevel(Map which)
         map.drawnFrame = g_state.frame;
         return;
     }
-    const unsigned int firstInstance = placeInstances(low, high);
-
-    dx9rend::stateManagerPush();
-    dx9rend::stateManagerSetStreamSource(0, g_level.vertexBuffer, 0, sizeof(Vertex));
-    dx9rend::stateManagerSetIndices(g_level.indexBuffer);
-    dx9rend::vertexDeclarationBind(g_state.declaration);
-    dx9rend::ShaderParameter* const matrix =
-        dx9rend::effectGetShaderParameterBorrowedTyped(g_state.effect, std::string("SunCasterMatrix"));
-    dx9rend::ShaderParameter* const texture =
-        dx9rend::effectGetShaderParameterBorrowedTyped(g_state.effect, std::string("SunCasterTexture"));
-    dx9rend::ShaderParameter* const cut =
-        dx9rend::effectGetShaderParameterBorrowedTyped(g_state.effect, std::string("SunCasterCut"));
-    // openbf2_suncaster.fx: the least and the most of a texture that must be solid, first and last; between them
-    // the texels to look around and the steepest slope in depth per texel.
-    const float plain[4] = { 0.5f, 0.0f, 1.0f, 0.5f };
-    const float leaf[4] = { 0.08f, std::max(1.0f, kLeafSpread / texel), kLeafSlope * texel * g_level.depthScale, 0.5f };
-    ID3DXEffect* const raw = static_cast<ID3DXEffect*>(dx9rend::effectD3dxHandle(g_state.effect));
-    matrix->setValue(&map.viewProjection, 0);
-    dx9rend::effectBegin(g_state.effect);
-
-    const dx9rend::EngineTexture* bound = 0;
-    bool leaves = false;
-    int pass = -1, model = -1;
-    unsigned int first = 0, count = 0;
-    for (size_t i = 0; i <= g_level.chunks.size(); ++i)
-    {
-        const Chunk* const chunk = i < g_level.chunks.size() ? &g_level.chunks[i] : 0;
-        if (chunk && chunk->model >= 0 && !g_level.models[chunk->model].shownCount)
-            continue;
-        if (chunk && chunk->model < 0 && (chunk->lightLow[0] >= high[0] || chunk->lightHigh[0] <= low[0]
-                      || chunk->lightLow[1] >= high[1] || chunk->lightHigh[1] <= low[1]
-                      || (chunk->watched >= 0 && g_level.watched[chunk->watched].shown != chunk->geomIndex)))
-            continue;
-        if (chunk && count && chunk->texture == bound && chunk->leaves == leaves && chunk->model == model
-            && chunk->firstIndex == first + count)
-        {
-            count += chunk->indexCount;
-            continue;
-        }
-        if (count)
-            drawRun(first, count, model, firstInstance);
-        if (!chunk)
-            break;
-        if (chunk->model >= 0 && model < 0)         // they come last
-            dx9rend::vertexDeclarationBind(g_state.instanceDeclaration);
-        first = chunk->firstIndex;
-        count = chunk->indexCount;
-        const int needed = (chunk->texture ? 1 : 0) + (chunk->model >= 0 ? 2 : 0);
-        const bool changed = chunk->texture && (chunk->texture != bound || chunk->leaves != leaves);
-        if (changed)
-        {
-            texture->setValue(chunk->texture, 0);
-            cut->setValue(chunk->leaves ? leaf : plain, 0);
-        }
-        if (needed != pass)
-        {
-            pass = needed;
-            dx9rend::effectBeginPass(g_state.effect, static_cast<unsigned int>(pass));
-        }
-        else if (changed)
-            raw->CommitChanges();
-        bound = chunk->texture;
-        leaves = chunk->leaves;
-        model = chunk->model;
-    }
-    dx9rend::effectEnd(g_state.effect);
-    if (model >= 0)
-    {
-        device()->SetStreamSourceFreq(0, 1u);
-        device()->SetStreamSourceFreq(1, 1u);
-        dx9rend::stateManagerSetStreamSource(1, 0, 0, 0);
-    }
-    dx9rend::stateManagerPop();
+    drawGeometry(map.viewProjection, low, high, false, texel, g_level.depthScale);
     map.valid = true;
     map.drawnFrame = g_state.frame;
 }
@@ -1840,6 +1862,47 @@ bool casts(Map which, const Vec3& centre, float radius)
         if (std::fabs(light[axis] - nearMap.centre[axis]) + radius > 0.8f * nearMap.halfSize)
             return true;
     return false;
+}
+
+// [CHOSEN, not recovered] docs/weather.md
+bool drawFromAbove(const Mat4& viewProjection, const float* low, const float* high, float texel, float depthScale)
+{
+    if (!readyFromAbove())              // with the shadows of the level switched off too
+        return false;
+    const float bias[2] = { 0.02f * depthScale, 1.0f };
+    unsigned int bits[2];
+    std::memcpy(bits, bias, sizeof(bits));
+    dx9rend::stateManagerSetRenderState(D3DRS_DEPTHBIAS, bits[0]);
+    dx9rend::stateManagerSetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, bits[1]);
+    drawGeometry(viewProjection, low, high, true, texel, depthScale);
+    return true;
+}
+
+bool readyFromAbove()
+{
+    return supported() && readyEffect() && readyLevel();
+}
+
+bool groundOf(float* low, float* high)
+{
+    if (!g_level.extent.known)
+        return false;
+    for (int k = 0; k < 3; ++k)
+    {
+        low[k] = g_level.extent.low[k];
+        high[k] = g_level.extent.high[k];
+    }
+    for (size_t i = 0; i < g_level.chunks.size(); ++i)
+        if (g_level.chunks[i].model < 0)
+            high[1] = std::max(high[1], g_level.chunks[i].high[1]);
+    for (size_t i = 0; i < g_level.placed.size(); ++i)
+        high[1] = std::max(high[1], g_level.placed[i].centre[1] + g_level.placed[i].radius);
+    return true;
+}
+
+unsigned int changesOfLevel()
+{
+    return g_state.levelChanges;
 }
 
 // The matrix a shader written for the shipped map reads this one with: world position to coordinates and depth.
@@ -1958,6 +2021,7 @@ void forgetLevel()
             dx9rend::textureReleaseRef(texture);
         }
     g_level = Level();
+    ++g_state.levelChanges;
     for (int i = 0; i < MapCount; ++i)
         g_state.maps[i].valid = g_state.maps[i].stale = false;
     releaseCom(g_state.instanceBuffer);             // the next level may need less

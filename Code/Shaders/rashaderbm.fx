@@ -27,7 +27,7 @@ Light Lights[1];                                // world space
 
 float4x4 ViewProjection;
 float4 WorldSpaceCamPos;
-float4x4 ShadowTrapMat;                         // its first number is 1 in first person
+float4x4 ShadowTrapMat;                         // its first number is 1 in first person; then the water and the snow on it
 float4 Transparency = 1.0;
 bool AlphaTest = false;
 int AlphaTestRef = 0;
@@ -102,6 +102,7 @@ struct Surface
 	float3 normal : TEXCOORD3;
 	float2 uv : TEXCOORD4;
 	float3 sun : TEXCOORD5;                     // SunSpace; in a cockpit the direction of its light
+	float3 place : TEXCOORD6;                   // on the part, in metres
 };
 
 Surface SurfaceVertex(VertexIn input)
@@ -112,6 +113,7 @@ Surface SurfaceVertex(VertexIn input)
 	float3 position = mul(input.position * PosUnpack, part);
 	output.clip = mul(float4(position, 1.0), ViewProjection);
 	output.position = float4(position, output.clip.w + 1.0);
+	output.place = input.position.xyz * PosUnpack.xyz;
 
 	float3x3 frame = TangentFrame(input.tangent * NormalUnpack.x + NormalUnpack.y,
 	                              input.normal * NormalUnpack.x + NormalUnpack.y, 1.0 - 2.0 * bones.z);
@@ -166,6 +168,13 @@ PixelOut SurfacePixel(Surface input)
 	#if _HASCOLORMAPGLOSS_
 		gloss = paint.a;
 	#endif
+	float film = 0.0;
+	#if !_POINTLIGHT_ && !_HASCOCKPIT_
+		DropPlace drops = PlaceDrops(input.place);
+		if (WeatherShows() && SunData[3].w > 0.0 && ShadowTrapMat[0][1] + ShadowTrapMat[0][2] > 0.001)
+			film = Weathered(paint.rgb, normal, gloss, normalize(input.normal), drops, ShadowTrapMat[0][1],
+			                     ShadowTrapMat[0][2], ShadowTrapMat[0][3], 0.0, 0.9);
+	#endif
 
 	float3 color;
 	#if _POINTLIGHT_
@@ -207,6 +216,8 @@ PixelOut SurfacePixel(Surface input)
 		#if SHINES
 			color += Lights[0].specularColor.rgb * sun * (Highlight(normal, normalLength, light, view, SpecularPower) * gloss);
 		#endif
+		if (film > 0.0)
+			color += WeatherData[5].rgb * (film * (0.06 + Grazing(normal, view)) * saturate(normal.y + 0.6));
 		#if HAS_GI
 			float4 occlusion = tex2D(GISampler, input.uv);
 			#if OPENBF2_THERMAL

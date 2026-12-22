@@ -9,6 +9,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "SkyDome.h"
+#include "Weather/WeatherFx.h"                // [CHOSEN, not recovered] docs/weather.md
 
 #include "GeometryTemplateManager.h"
 #include "MeshTemplate.h"
@@ -1378,6 +1379,8 @@ void SkyDome::drawFlare(int mode)
             flareParams.x = 1.0f;
         }
 
+        if (weatherfx::active())                    // [CHOSEN, not recovered] docs/weather.md
+            flareParams.x *= weatherfx::sunLeft() * weatherfx::sunLeft();
         m_paramFlareParams->setValue(&flareParams, 0);
         submitFlarePass();
         view->setFarPlane(savedFarPlane);

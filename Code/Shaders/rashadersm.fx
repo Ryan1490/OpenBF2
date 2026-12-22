@@ -25,7 +25,7 @@ Light Lights[1];                                // in the mesh's own space
 float4x4 World;
 float4x4 WorldViewProjection;
 float4 ObjectSpaceCamPos;
-float4x4 ShadowTrapMat;                         // its first number is 1 in first person
+float4x4 ShadowTrapMat;                         // its first number is 1 in first person; then the water and the snow on it
 float4 Transparency = 1.0;
 bool AlphaTest = false;
 int AlphaTestRef = 0;
@@ -135,6 +135,13 @@ PixelOut SurfacePixel(Surface input)
 		normal = normalize(mul(UnpackNormal(stored.xyz, normalLength), frame));
 		gloss = stored.a;
 	#endif
+	float mirrored = 0.0;
+	#if !_POINTLIGHT_
+		DropPlace drops = PlaceDrops(float3(input.uv * 1.6, 0.0));     // a texture covers a metre and a half or so
+		if (WeatherShows() && SunData[3].w > 0.0 && ShadowTrapMat[0][1] + ShadowTrapMat[0][2] > 0.001)
+			mirrored = Weathered(paint.rgb, normal, gloss, smooth, drops, ShadowTrapMat[0][1], ShadowTrapMat[0][2],
+			                     ShadowTrapMat[0][3], 0.85, 0.9);
+	#endif
 
 	float3 color;
 	#if _POINTLIGHT_
@@ -159,6 +166,8 @@ PixelOut SurfacePixel(Surface input)
 			sun = SunVisibility(input.sun);
 		color = paint.rgb * (around + Lights[0].color.rgb * (FacingLight(dot(normal, light)) * sun));
 		color += Lights[0].specularColor.rgb * sun * (Highlight(normal, normalLength, light, view, SpecularPower) * gloss);
+		if (mirrored > 0.0)
+			color += WeatherData[5].rgb * (mirrored * (0.05 + Grazing(normal, view)) * saturate(normal.y + 0.6));
 		#if OPENBF2_THERMAL
 			if (ThermalSight())
 			{

@@ -93,6 +93,15 @@ const Mat4& lightSpace();
 // SunData parameter are left alone.
 void applyTo(void* d3dxEffect);
 
+// [CHOSEN, not recovered] docs/weather.md. What of the level lies between `low` and `high` (x and z) drawn into the depth buffer that
+// is bound, with a matrix that looks straight down. `texel` in metres, `depthScale` of a metre downwards. False without the level.
+bool drawFromAbove(const Mat4& viewProjection, const float* low, const float* high, float texel, float depthScale);
+// Whether it can: has the geometry of the level put together where nobody did before.
+bool readyFromAbove();
+// The box of the ground with what stands on it, and a number that changes with what stands there.
+bool groundOf(float* low, float* high);
+unsigned int changesOfLevel();
+
 // Forgets the level's geometry, at its unloading.
 void forgetLevel();
 

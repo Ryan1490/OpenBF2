@@ -48,6 +48,7 @@
 #include "XpLightManager.h"                   // the light gather and the five colour getters
 #include "../RendDX9/SteadyImage.h"           // [CHOSEN, not recovered] docs/steady-image.md
 #include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
+#include "Weather/WeatherFx.h"                // [CHOSEN, not recovered] docs/weather.md
 
 #include <cmath>
 #include <cstdio>
@@ -2407,8 +2408,8 @@ int StaticMesh::drawVanilla()
                         classManager->getSingleton(renddx9abi::HostString("WindManager"));
                     world::WindManager* const wind =
                         static_cast<world::WindManager*>(static_cast<void*>(found));
-                    op.windSpeed.value = wind->getWindSpeed(
-                        *reinterpret_cast<const Vec3*>(&m_transform->m[12]));     // +0x30
+                    op.windSpeed.value = weatherfx::leafWind(wind->getWindSpeed(  // [CHOSEN, not recovered] leafWind
+                        *reinterpret_cast<const Vec3*>(&m_transform->m[12])));    // +0x30
                     std::memcpy(op.world.value, m_transform->m, sizeof(op.world.value));
                 }
                 else
@@ -3214,8 +3215,8 @@ void staticMeshDrawExpansion(void* self)
                         std::memcpy(entry->lighting.overGrowthAmbient.value, staticMeshPackVec4(scaled,1.0f),
                                     sizeof(entry->lighting.overGrowthAmbient.value));
                         IBase* const found = classManager->getSingleton(renddx9abi::HostString("WindManager"));
-                        op.windSpeed.value = static_cast<world::WindManager*>(static_cast<void*>(found))
-                            ->getWindSpeed(*reinterpret_cast<const Vec3*>(&mesh.m_transform->m[12]));
+                        op.windSpeed.value = weatherfx::leafWind(static_cast<world::WindManager*>(static_cast<void*>(found))
+                            ->getWindSpeed(*reinterpret_cast<const Vec3*>(&mesh.m_transform->m[12])));  // [CHOSEN, not recovered] leafWind
                         std::memcpy(op.world.value, mesh.m_transform->m, sizeof(op.world.value));
                     }
                     else

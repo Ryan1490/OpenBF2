@@ -31,6 +31,8 @@ bool registerShadowManagerConsoleObjects();
 bool unregisterShadowManagerConsoleObjects();
 bool registerSunShadowsConsoleObjects();                   // [CHOSEN, not recovered] docs/sun-shadows.md
 bool unregisterSunShadowsConsoleObjects();
+bool registerWeatherLookConsoleObjects();                  // [CHOSEN, not recovered] docs/weather.md
+bool unregisterWeatherLookConsoleObjects();
 bool registerHemiMapManagerConsoleObjects();
 bool unregisterHemiMapManagerConsoleObjects();
 bool registerGeometryTemplateConsoleObjects();
@@ -603,6 +605,7 @@ bool ModuleGeom::init()
     registerRainManagerConsoleObjects();
     registerShadowManagerConsoleObjects();
     registerSunShadowsConsoleObjects();                    // [CHOSEN, not recovered]
+    registerWeatherLookConsoleObjects();                   // [CHOSEN, not recovered]
     registerHemiMapManagerConsoleObjects();
     registerGeometryTemplateConsoleObjects();
     registerSkyDomeConsoleObjects();
@@ -685,6 +688,7 @@ bool ModuleGeom::close()
     unregisterSkyDomeConsoleObjects();
     unregisterGeometryTemplateConsoleObjects();
     unregisterHemiMapManagerConsoleObjects();
+    unregisterWeatherLookConsoleObjects();                 // [CHOSEN, not recovered]
     unregisterSunShadowsConsoleObjects();                  // [CHOSEN, not recovered]
     unregisterShadowManagerConsoleObjects();
     unregisterRainManagerConsoleObjects();

@@ -30,6 +30,7 @@
 #include "BoxCorners.h"                    // worldHeight's eight-corner box
 #include "../RendDX9/SteadyImage.h"        // [CHOSEN, not recovered] docs/steady-image.md
 #include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
+#include "Weather/WeatherFx.h"                // [CHOSEN, not recovered] docs/weather.md
 #include <cmath>
 #include <cstring>
 #include <new>
@@ -442,8 +443,14 @@ void BundledMesh::draw(void*,void*,void*)
         // [CHOSEN, not recovered] docs/sun-shadows.md: 1 for what is seen in first person.
         if(sunshadows::active())
         {
-            const float marked=firstPerson?1.0f:0.0f;
-            std::memcpy(&m_parameters.shadowTrapMat.value,&marked,sizeof(marked));
+            float marked[4]={firstPerson?1.0f:0.0f,0.0f,0.0f,0.0f};
+            if(weatherfx::active())             // docs/weather.md: the water and the snow on it, and the rain
+            {
+                world::IObject* const root=static_cast<world::IObject*>(staticMeshRootParent(m_ownerObject));
+                world::IPlayer* const looks=firstPerson?localPlayer():0;
+                weatherfx::soak(root,position(*m_partTransforms[0]),looks && root && root!=looks->getDefaultVehicle(),marked+1);
+            }
+            std::memcpy(&m_parameters.shadowTrapMat.value,marked,sizeof(marked));
         }
         if(slot<bool>(dx9rend::g_Renderer,0xAC))
         {

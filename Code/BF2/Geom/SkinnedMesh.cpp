@@ -45,6 +45,7 @@
 #include "../Scene/Object/ObjectPredicator.h"
 #include "../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // the first-person pair
 #include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
+#include "Weather/WeatherFx.h"                // [CHOSEN, not recovered] docs/weather.md
 
 #include <cmath>
 #include <map>
@@ -1951,8 +1952,15 @@ void SkinnedMesh::draw(void*, void*, void*)
         // [CHOSEN, not recovered] docs/sun-shadows.md: 1 for what is seen in first person.
         if (sunshadows::active())
         {
-            const float marked = firstPerson ? 1.0f : 0.0f;
-            std::memcpy(ra.shadowTrapMat.value, &marked, sizeof(marked));
+            float marked[4] = { firstPerson ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+            if (weatherfx::active())            // docs/weather.md: the water and the snow on it, and the rain
+            {
+                world::IObject* const root = static_cast<world::IObject*>(staticMeshRootParent(m_ownerObject));
+                world::IPlayer* const looks = firstPerson ? skinnedMeshLightOwner() : 0;
+                weatherfx::soak(root, *reinterpret_cast<const Vec3*>(&m_transform->m[12]),
+                                looks && root && root != looks->getDefaultVehicle(), marked + 1);
+            }
+            std::memcpy(ra.shadowTrapMat.value, marked, sizeof(marked));
         }
 
         // +0x560 = the sky colour -> HemiMapSkyColor. The ambient scale is applied only on the

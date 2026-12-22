@@ -234,6 +234,27 @@ PixelOut SurfacePixel(Surface input)
 			float sun = baked.g;
 		#endif
 
+		// What lies on a level lies where the sky is open. The place and the normal are taken back to the world through
+		// the sun's axes; those that a mesh reads the maps with.
+		float mirrored = 0.0;
+		#if READS_SUN_MAPS && !_ALPHATEST_
+			float3 world = SunData[0].xyz * input.sun.x + SunData[1].xyz * input.sun.y + SunData[2].xyz * input.sun.z;
+			DropPlace drops = PlaceDrops(world);
+			if (WeatherShows() && SunData[3].w > 0.0 && WeatherData[3].z + WeatherData[3].w > 0.001)
+			{
+				float3x3 turn = float3x3(SunData[0].xyz, SunData[1].xyz, SunData[2].xyz);
+				float3 flat = mul(mul(frame[2], (float3x3)ShadowProjMat), turn);
+				float3 raised = mul(mul(mul(normal, frame), (float3x3)ShadowProjMat), turn);
+				float open = OpenSky(world + flat * 0.35 + float3(0.0, 0.25, 0.0));
+				float3 changed = raised;
+				// A wall gets less of it than a floor.
+				mirrored = Weathered(paint.rgb, changed, gloss, flat, drops,
+				                     WeatherData[3].z * open * saturate(flat.y * 0.6 + 0.55), WeatherData[3].w * open,
+				                     0.0, 1.0, 0.55);
+				mirrored *= (0.05 + Grazing(normal, view)) * saturate(flat.y + 0.35);
+			}
+		#endif
+
 		// The sky lights what the sun does not: a little more on the surfaces turned away from it.
 		float turned = saturate((1.0 - saturate(dot(normal, light) * 0.2)) * 0.65);
 		float3 arriving = StaticSkyColor.rgb * turned * baked.b;
@@ -245,6 +266,9 @@ PixelOut SurfacePixel(Surface input)
 			* (Highlight(normal, normalLength, light, view, SpecularPower) * gloss * sun);
 
 		float3 color = paint.rgb * 2.0 * arriving + shine;
+		#if READS_SUN_MAPS && !_ALPHATEST_
+			color += WeatherData[5].rgb * mirrored;
+		#endif
 		output.color = float4(ThroughAir(color, AirDepth(toEye, input.position.w)), paint.a);
 	#endif
 

@@ -220,6 +220,28 @@ PixelOut LampPassPixel(LampVertex input)
 	return output;
 }
 
+// What rain and snow make of the ground's colour. Each pass adds its share of the same answer. `light` is what the ground is
+// lit with there.
+float3 WeatheredGround(float3 color, float3 light, float3 position, float3 normal, DropPlace drops)
+{
+	if (WeatherShows() && WeatherData[3].z + WeatherData[3].w > 0.001)
+	{
+		float open = OpenSky(position + float3(0.0, 0.3, 0.0));
+		float gloss = 0.0;
+		float3 bent = normal;
+		float3 paint = color / max(light, 0.001);
+		float mirrored = Weathered(paint, bent, gloss, normal, drops, WeatherData[3].z * open, WeatherData[3].w * open, 0.0, 1.0, 1.1);
+		float3 view = normalize(CameraPos.xyz - position);
+		// Water stands in the hollows of flat ground.
+		float pool = tex2Dlod(WeatherDrops, float4(position.xz * 0.045, 0.0, 0.0)).a;
+		float stands = saturate(WeatherData[3].z * 2.2 - 1.0 - pool * 1.1) * open * saturate(normal.y * 12.0 - 11.0);
+		paint *= 1.0 - 0.35 * stands;
+		mirrored = mirrored * (0.04 + Grazing(normal, view)) + stands * (0.08 + 0.8 * Grazing(float3(0.0, 1.0, 0.0), view));
+		color = paint * light + WeatherData[5].rgb * mirrored;
+	}
+	return color;
+}
+
 // ---- pass 3: colours with the distant detail ------------------------------------------------------------
 
 struct FarVertex
@@ -283,7 +305,9 @@ PixelOut FarPassPixel(FarVertex input)
 	PixelOut output = (PixelOut)0;
 	float3 amount = tex2D(FarChartSampler, input.uv.zw).rgb;
 	float grain = FarGrain(Facing(normalize(input.normal)), input.top, input.sides, amount.rb);
-	float3 color = GroundColor(input.uv.xy) * GroundLight(input.light) * (grain * 2.0);
+	float3 light = GroundLight(input.light);
+	float3 color = GroundColor(input.uv.xy) * light * (grain * 2.0);
+	color = WeatheredGround(color, light, input.position.xyz, normalize(input.normal), PlaceDrops(input.position.xyz));
 	color = lerp(color, TerrainWaterColor.rgb, UnderWater(input.position.y));
 	output.color = float4(ThroughAir(color, AirDepth(input.position.xyz - CameraPos.xyz, input.position.w)), 1.0);
 	WRITE_DEPTH(output, input.position.w);
@@ -339,7 +363,9 @@ PixelOut NearPass(NearVertex input, uniform bool steep, uniform bool mirror)
 		       + tex2D(SideSampler, input.sideZ.xy).rgb * facing.z;
 	detail = lerp(detail * grain * 2.0, grain, faded);
 
-	float3 color = GroundColor(input.uv.xy) * detail * GroundLight(input.light) * 2.0;
+	float3 light = GroundLight(input.light);
+	float3 color = GroundColor(input.uv.xy) * detail * light * 2.0;
+	color = WeatheredGround(color, light, input.position.xyz, normalize(input.normal.xyz), PlaceDrops(input.position.xyz));
 	float3 fromEye = input.position.xyz - CameraPos.xyz;
 	if (mirror)
 	{
@@ -424,6 +450,7 @@ PixelOut AroundPassPixel(AroundVertex input)
 	float grain = FarGrain(Facing(normalize(input.normal)), input.top, input.sides,
 	                       float2(saturate(amount.r + amount.g), amount.b));
 	float3 color = GroundColor(input.uv.xy) * grain;
+	color = WeatheredGround(color, 1.0, input.position.xyz, normalize(input.normal), PlaceDrops(input.position.xyz));
 	#if OPENBF2_THERMAL
 		if (GIColor.r < 0.01)
 			color.rb = 0.0;                     // night vision

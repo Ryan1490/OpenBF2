@@ -46,6 +46,7 @@
 #include "../Geom/UndergrowthSystem.h"
 #include "../Geom/WeatherManager.h"          // the typed storm calls (update, render, reset)
 #include "../Geom/Rain/RainManager.h"         // the typed rain calls (update, render, reset)
+#include "../Geom/Weather/WeatherFx.h"        // [CHOSEN, not recovered] docs/weather.md
 #include "../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../Geom/Terrain.h"
 #include "../Geom/SkyDome.h"                 // the draw pass's RenderPathListener call
@@ -2513,6 +2514,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         {
             geom::g_LightManager->update(time);
         }
+        const geom::weatherfx::Frame weather(time);          // [CHOSEN, not recovered] the colours, until this picture is drawn
         if (sw(1695) && geom::g_ParticleSystemManager)
         {
             geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(timeF);
@@ -2547,6 +2549,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             // PE 0x1002FE5F: the mode selector's first-frame step (sub_1004DF10).
             postProductionModeSelectorFrameStart(g_renderTargetSystem);
 
+            geom::weatherfx::drawRoofs();                  // [CHOSEN, not recovered]
             if (geom::g_LightManager)
             {
                 geom::g_LightManager->renderShadowMaps();
@@ -2742,7 +2745,10 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     // The SkyDome's RenderPathListener subobject (retail +0x04), slot +0x0C.
                     RenderPathListener* const skyListener =
                         static_cast<geom::SkyDome*>(geom::g_SkyDome);
+                    geom::weatherfx::markSky(true);        // [CHOSEN, not recovered]
                     skyListener->onRenderPathNotification(0);
+                    geom::weatherfx::markSky(false);       // [CHOSEN, not recovered]
+                    geom::weatherfx::drawSky();            // [CHOSEN, not recovered]
                     if (sw(1715))
                     {
                         typedef void (__thiscall* SkyFn)(void*, int);
@@ -2801,6 +2807,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 geom::asWeatherManager(m_weatherManager)->render();                      // +0x1C
             if (m_rainManager && sw(1695))
                 geom::asRainManager(m_rainManager)->render();                            // +0x1C
+            geom::weatherfx::drawFall();                   // [CHOSEN, not recovered]
             if (sw(1714) && sw(1715) && geom::g_SkyDome)
             {
                 typedef void (__thiscall* SkyFn)(void*, int);

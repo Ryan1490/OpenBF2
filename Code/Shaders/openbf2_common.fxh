@@ -146,4 +146,6 @@ float CutoutAlpha(float alpha)
 	return saturate((alpha - 0.5) / max(fwidth(alpha), 0.0001) + 0.5);
 }
 
+#include "shaders/openbf2_weather.fxh"
+
 #endif

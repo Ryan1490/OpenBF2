@@ -8,6 +8,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "UndergrowthSystem.h"
+#include "Weather/WeatherFx.h"                // [CHOSEN, not recovered] docs/weather.md
 #include "../Math/PortableX87.h"
 
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
@@ -391,6 +392,9 @@ void UndergrowthSystem::unload()
 // every frame, so they compound. Transcribed, not tidied.
 void UndergrowthSystem::update(float time)
 {
+    const weatherfx::Sway sway = weatherfx::sway();                 // [CHOSEN, not recovered] docs/weather.md
+    if (sway.faster != 1.0f)
+        time *= sway.faster;
     for (int i = 0; i < 16; ++i)
     {
         const float phase = bf2x87::advancePhase(time, m_windSpeed[i], m_windPhase[i]);
@@ -400,6 +404,11 @@ void UndergrowthSystem::update(float time)
         bf2x87::trig(phase, wave.x, wave.y);
         wave.x = amplitude * wave.x;
         wave.y = amplitude * wave.y;
+        if (sway.wider != 1.0f)                                     // [CHOSEN, not recovered]
+        {
+            wave.x *= sway.wider;
+            wave.y *= sway.wider;
+        }
         wave.z = amplitude * wave.z;
         wave.w = amplitude * wave.w;
     }

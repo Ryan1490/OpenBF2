@@ -1256,6 +1256,14 @@ else()
         "${BF2_DICE_PY_BUILD_HINT}, then re-run CMake.")
 endif()
 
+# [CHOSEN, not recovered] docs/weather.md: the climates of the maps, for a server too.
+add_custom_command(TARGET "${BF2_DEDICATED_TARGET}" POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${BF2_ROOT}/Game/Weather/openbf2_climates.txt" "${BF2_DEDICATED_OUTPUT_DIR}/openbf2_climates.txt"
+    COMMENT "Copying the climates of the maps beside ${BF2_DEDICATED_OUTPUT_NAME}"
+    VERBATIM
+)
+
 if(BF2_BUILD_LINUX)
     # [CHOSEN, not recovered] The Linux image's system libraries - the families the retail ELF's
     # DT_NEEDED list names (libpthread, libdl, libm, libncurses, libdice_py), spelled through CMake.
@@ -1885,7 +1893,7 @@ include("${BF2_ROOT}/Menu/Modern/ModernMenu.cmake")
 # [CHOSEN, not recovered] docs/engine-shaders.md: the engine's own shaders, one archive beside BF2.exe.
 set(BF2_ENGINE_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Code/Shaders")
 file(GLOB BF2_ENGINE_SHADERS CONFIGURE_DEPENDS RELATIVE "${BF2_ENGINE_SHADER_DIR}"
-    "${BF2_ENGINE_SHADER_DIR}/*.fx" "${BF2_ENGINE_SHADER_DIR}/*.fxh")
+    "${BF2_ENGINE_SHADER_DIR}/*.fx" "${BF2_ENGINE_SHADER_DIR}/*.fxh" "${BF2_ENGINE_SHADER_DIR}/*.wav")
 list(TRANSFORM BF2_ENGINE_SHADERS PREPEND "${BF2_ENGINE_SHADER_DIR}/" OUTPUT_VARIABLE BF2_ENGINE_SHADER_FILES)
 set(BF2_ENGINE_SHADER_ARCHIVE "${BF2_CLIENT_OUTPUT_DIR}/openbf2_shaders.zip")
 add_custom_command(OUTPUT "${BF2_ENGINE_SHADER_ARCHIVE}"
@@ -1895,7 +1903,14 @@ add_custom_command(OUTPUT "${BF2_ENGINE_SHADER_ARCHIVE}"
     COMMENT "Packing the engine's shaders"
     VERBATIM
 )
-add_custom_target(bf2_engine_shaders DEPENDS "${BF2_ENGINE_SHADER_ARCHIVE}")
+# [CHOSEN, not recovered] docs/weather.md: the climates of the maps, beside BF2.exe.
+add_custom_command(OUTPUT "${BF2_CLIENT_OUTPUT_DIR}/openbf2_climates.txt"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${BF2_ROOT}/Game/Weather/openbf2_climates.txt" "${BF2_CLIENT_OUTPUT_DIR}/openbf2_climates.txt"
+    DEPENDS "${BF2_ROOT}/Game/Weather/openbf2_climates.txt"
+    COMMENT "Copying the climates of the maps"
+    VERBATIM
+)
+add_custom_target(bf2_engine_shaders DEPENDS "${BF2_ENGINE_SHADER_ARCHIVE}" "${BF2_CLIENT_OUTPUT_DIR}/openbf2_climates.txt")
 add_dependencies(bf2_client_plugins bf2_engine_shaders)
 # The subsystem version that keeps the classic (pre-6.0) window frame; see the link options below.
 # x64: 5.02, the lowest version link.exe accepts for an x64 image, on the same side of 6.0.
@@ -2030,7 +2045,8 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/SurroundingPatchEditable.cpp Geom/TerrainLightSampling.cpp
             Geom/LightmapGeneration/LightmapGeneration.cpp
             Geom/LightmapGeneration/MeshLightSampling.cpp Geom/ObjectDrawer.cpp
-            Geom/XpLightManager.cpp Geom/SunShadows.cpp Geom/LightMerger.cpp Geom/LightGeometry.cpp Geom/MeshOptimizer.cpp
+            Geom/XpLightManager.cpp Geom/SunShadows.cpp Geom/Weather/WeatherFx.cpp Geom/Weather/WeatherDraw.cpp
+            Game/Weather/Weather.cpp Geom/LightMerger.cpp Geom/LightGeometry.cpp Geom/MeshOptimizer.cpp
             Geom/BundledMeshOptimizer.cpp Geom/StaticMeshOptimizer.cpp Geom/NametagManager.cpp Geom/NameTagRenderer.cpp
             Geom/Overgrowth/OverGrowth.cpp Geom/Overgrowth/OverGrowthLoad.cpp
             Geom/Overgrowth/OverGrowthCells.cpp Geom/Overgrowth/OverGrowthCellRender.cpp
@@ -2067,7 +2083,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             GeomMisc/MenuRend/MemeTexture.cpp GeomMisc/MenuRend/FSMoviePlayer.cpp
             GeomMisc/MenuRend/Video.cpp GeomMisc/MenuRend/QuadDrawer.cpp
             GeomMisc/MenuRend/QuadOutputCache.cpp
-            Geom/LightManagerConsole.cpp Geom/SunShadowsConsole.cpp Geom/HemiMapManager/HemiMapManagerConsole.cpp
+            Geom/LightManagerConsole.cpp Geom/SunShadowsConsole.cpp Geom/Weather/WeatherFxConsole.cpp Geom/HemiMapManager/HemiMapManagerConsole.cpp
             Geom/SkyDomeConsole.cpp Geom/TerrainConsole.cpp RendDX9/RendererConsole.cpp
             Geom/TerrainCullerConsole.cpp
             Geom/NametagManagerConsole.cpp Geom/Overgrowth/OverGrowthConsole.cpp
@@ -2868,7 +2884,7 @@ foreach(bf2_menu_check IN ITEMS map_plan map_description map_views minimap_file 
     elseif(bf2_menu_check STREQUAL "minimap_file")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MinimapFile.cpp")
     elseif(bf2_menu_check STREQUAL "match_rules")
-        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MatchRules.cpp")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp")
     endif()
     add_executable(bf2_${bf2_menu_check}_check EXCLUDE_FROM_ALL ${bf2_menu_check_sources})
     bf2_configure_cpp_target(bf2_${bf2_menu_check}_check)

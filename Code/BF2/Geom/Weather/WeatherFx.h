@@ -1,0 +1,105 @@
+// [CHOSEN, not recovered] docs/weather.md. What the weather of a match (Game/Weather/Weather.h) does to the picture: the colours
+// of a map, its sky, what falls, what lies on things, and the wind in the plants. While a map has the weather it was made
+// with, nothing here draws, and no value of the game is touched.
+//
+// It is drawn with the engine's own shaders (docs/engine-shaders.md) and needs them.
+
+#ifndef GEOM_WEATHER_WEATHERFX_H
+#define GEOM_WEATHER_WEATHERFX_H
+
+#include "../../Game/Weather/Weather.h"
+#include "../../Math/Vec3.h"
+
+namespace dice {
+namespace hfe {
+namespace world { class IObject; }
+namespace geom {
+namespace weatherfx {
+
+// openbf2.weatherLook.* (WeatherFxConsole.cpp)
+struct Settings
+{
+    float drops;                        // the share of them that is drawn
+    bool  surfaces;                     // water and snow on things
+};
+Settings& settings();
+
+// For the length of a picture: gives the map the colours of the weather, and takes them back.
+class Frame
+{
+public:
+    explicit Frame(double seconds);     // since the last one
+    ~Frame();
+
+private:
+    Frame(const Frame&);
+    Frame& operator=(const Frame&);
+};
+
+// Whether this picture shows a weather.
+bool active();
+
+// How much of the sun comes through the clouds, 1 without any.
+float sunLeft();
+
+// The wind that leaves are drawn with, from the one that the game has for them. Their shader multiplies it by the time since
+// the map began: handed on as it is, each gust would shake the trees.
+float leafWind(float shipped);
+
+// How much faster and wider the grass sways.
+struct Sway { float faster, wider; };
+Sway sway();
+
+// The water and the snow on what belongs to `root`, 0 to 1, and how much rain falls on it now. Both grow under the open sky and
+// go under a roof. `inside`: seen from inside a vehicle.
+void soak(world::IObject* root, const Vec3& position, bool inside, float out[3]);
+
+// In the order of a picture.
+void drawRoofs();                       // before anything reads them
+void markSky(bool begin);               // around the drawing of the sky
+void drawSky();
+void drawFall();
+
+// Gives an ID3DXEffect the weather, once per picture and effect. Effects without the WeatherData parameter are left alone.
+void applyTo(void* d3dxEffect);
+
+// Makes what the first order would stop the picture for, behind the loading screen.
+void prepareLevel();
+void forgetLevel();
+void releaseDeviceObjects();
+
+// Between WeatherFx.cpp and WeatherDraw.cpp.
+struct Look
+{
+    bool   shown;                       // in this picture
+    double seconds;                     // since the last one
+    double clock;                       // of the weather
+    weather::Levels levels;
+    float  wet, cover;
+    float  sunLeft;
+    float  flash;                       // of all the lightning there is now, at the camera
+    float  windX, windZ;                // metres per second, where it goes
+    float  haze[3];                     // the fog as this picture has it, 0 to 1
+    float  air[3], airShare;            // the weather's part of it, and how much that is
+};
+extern Look g_look;
+
+struct Bolt
+{
+    Vec3   place;                       // on the ground
+    double age;
+    float  strength;
+    bool   inside;
+    unsigned number;
+    float  light;                       // 0 to 1, now
+};
+// Those that light this picture.
+const std::vector<Bolt>& bolts();
+const weather::Weather* current();
+
+} // namespace weatherfx
+} // namespace geom
+} // namespace hfe
+} // namespace dice
+
+#endif // GEOM_WEATHER_WEATHERFX_H

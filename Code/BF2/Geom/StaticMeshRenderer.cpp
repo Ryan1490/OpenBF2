@@ -32,6 +32,7 @@
 #include "../Core/ConsoleObjectMacro.h"
 #include "../Core/ConsoleObjects.h"
 #include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
+#include "Weather/WeatherFx.h"                // [CHOSEN, not recovered] docs/weather.md
 
 namespace dice {
 namespace hfe {
@@ -176,10 +177,14 @@ std::string& RD9_THUNK smr_setName(void* self RD9_THUNK_EDX, const std::string& 
 void RD9_THUNK smr_handleEvent(void* self RD9_THUNK_EDX, int category, unsigned int id, void*, void*)
 {
     if (category == 5 && id == 7)                                      // ECCore / CEResourcesLoaded
+    {
         sunshadows::prepareLevel();                                    // [CHOSEN, not recovered] docs/sun-shadows.md
+        weatherfx::prepareLevel();                                     // [CHOSEN, not recovered] docs/weather.md
+    }
     if (category != 5 || id != 13)                                     // ECCore / CEUnloadLevel
         return;
 
+    weatherfx::forgetLevel();                                          // [CHOSEN, not recovered]
     sunshadows::forgetLevel();                                         // [CHOSEN, not recovered]
 
     StaticMeshRenderer* const renderer = reinterpret_cast<StaticMeshRenderer*>(

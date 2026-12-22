@@ -20,6 +20,7 @@
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "XpLightManager.h"
 #include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
+#include "Weather/WeatherFx.h"                // [CHOSEN, not recovered] docs/weather.md
 #include "../Math/PortableX87.h"
 #include <cstdint>
 #include <cstdio>
@@ -754,6 +755,7 @@ void releaseSurface(IDirect3DSurface9*& surface)
 bool releaseShadowResources(void* self, bool result)
 {
     sunshadows::releaseDeviceObjects();             // [CHOSEN, not recovered]
+    weatherfx::releaseDeviceObjects();              // [CHOSEN, not recovered]
     dx9rend::textureReleaseRef(lm(self).shadowMap);
     dx9rend::textureReleaseRef(lm(self).shadowMap2);
     dx9rend::textureReleaseRef(lm(self).shadowDepthTexture);
