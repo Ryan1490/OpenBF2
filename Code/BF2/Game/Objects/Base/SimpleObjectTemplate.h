@@ -168,6 +168,9 @@ public:
 #endif
     }
 
+    // [CHOSEN, not recovered] docs/kits.md: whether the bots of the mod know it.
+    const std::string& getAiTemplate() const { return m_aiTemplate; }
+
 protected:
     friend struct BaseTemplateConsoleAccess;      // recovered direct-field console executors
     friend class SimpleObject;

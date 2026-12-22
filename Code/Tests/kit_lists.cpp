@@ -110,6 +110,21 @@ int main()
     check(!readFile("rem nothing here\n", empty, complaints) && complaints.empty(), "an empty file is like none");
 
     // ---- kept in the profile, and on the wire
+    // Bots: guns alone, at the places where they have one.
+    {
+        const auto gun = [](const std::string& item) { return item == "m4" || item == "scar" || item == "ak" || item == "m9" || item == "qsz"; };
+        const std::vector<Offer> all3 = offersOf(all, medic, Everything, 0, known);
+        const auto throwing = [](int side) { return [side](int sides) { return side < sides ? side : sides - 1; }; };
+        check(drawn(all3, gun, throwing(0)).empty() && drawn(all3, gun, throwing(1)).empty(), "a bot keeps his own guns on two sides of the dice");
+        check(textOf(drawn(all3, gun, throwing(2))) == "2:qsz 3:scar", "or has another of the same place, whatever else is offered there");
+        check(textOf(drawn(all3, gun, throwing(9))) == "2:qsz 3:ak", "the last one is the last that suits him, not a launcher");
+        check(drawn(offersOf(all, medic, AsTheMod, 0, known), gun, throwing(9)).empty(), "as the mod: nothing to choose");
+        const auto never = [](const std::string&) { return false; };
+        check(drawn(all3, never, throwing(9)).empty(), "what does not suit him stays where it is");
+        const auto others = [](const std::string& item) { return item == "scar" || item == "ak"; };
+        check(drawn(all3, others, throwing(9)).empty(), "a place whose own thing is no gun of his is left alone");
+    }
+
     check(textOf(choicesOf("3:scar 5:medikit")) == "3:scar 5:medikit" && choicesOf("").empty(), "written and read again");
     check(textOf(choicesOf("3:scar nonsense 12:x 4: 0:y 5:medikit 3:m4")) == "3:scar 5:medikit", "what cannot be read is left out");
 

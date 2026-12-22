@@ -71,6 +71,11 @@ std::vector<Offer> offersOf(const std::vector<Kit>& all, const Kit& own, Mixing 
 std::vector<Choice> accepted(const Kit& own, const std::vector<Offer>& offers, double maxWeight, const std::vector<Choice>& wish,
                              const std::function<int(const std::string& item)>& carried, const std::function<bool(const Offer& offer)>& unlocked);
 
+// What a bot takes with him: at each place where his own thing suits him, one of those that are offered there and suit him as well.
+// His own comes up twice as often as any other. `dice(n)` answers 0 to n - 1.
+std::vector<Choice> drawn(const std::vector<Offer>& offers, const std::function<bool(const std::string& item)>& suits,
+                          const std::function<int(int)>& dice);
+
 // "3:usrif_m4 5:gadg_medikit"
 std::string         textOf(const std::vector<Choice>& choices);
 std::vector<Choice> choicesOf(const std::string& text);

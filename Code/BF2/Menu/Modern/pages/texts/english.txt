@@ -324,6 +324,7 @@ page.menu=original | Original
 page.spawn | Spawn screen | The modern one, with a kit to put together and the map; or that of the mod.
 page.spawn=modern | Modern
 page.spawn=original | That of the mod
+spawn.enters | Fly into the soldier | The view goes from the spawn screen to the eyes of the soldier, instead of jumping there.
 menu.whoPlays | Who is playing?
 menu.localProfile | Profile on this computer
 menu.onlineProfile | Online account
@@ -341,6 +342,8 @@ menu.original | Original menu
 menu.quit | Quit the game
 menu.resume | Resume
 menu.leave | Leave the match
+menu.giveUp | Respawn
+menu.giveUpNote | your soldier dies
 menu.weatherOwn | As the match has it
 menu.play | Create a match
 menu.solo | Solo
@@ -783,6 +786,12 @@ spawn.weight | WEIGHT
 spawn.locked | Not unlocked yet
 spawn.heavy | Too heavy
 spawn.taken | None left
+spawn.squads | SQUADS
+spawn.newSquad | + New squad
+spawn.leaveSquad | Leave the squad
+spawn.command | Apply for commander
+spawn.resign | Resign as commander
+spawn.commander | Commander:
 slot.1 | MELEE
 slot.2 | SIDEARM
 slot.3 | PRIMARY WEAPON

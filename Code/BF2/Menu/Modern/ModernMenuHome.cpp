@@ -128,6 +128,7 @@ void Home::bind()
     model.Bind("message", &m_message);
     model.Bind("weather", &m_weather);
     model.Bind("running", &m_running);
+    model.Bind("alive", &m_alive);
     model.Bind("profiles", &m_profiles);
     model.Bind("online", &m_online);
     model.Bind("remembered", &m_remembered);
@@ -492,6 +493,8 @@ void Home::act(const std::string& what)
         m_game.nextWeather();
     else if (what == "leave")
         m_game.leave();
+    else if (what == "giveUp")
+        m_game.giveUp();
     else if (what == "logout")
     {
         m_profile = -1;
@@ -618,6 +621,7 @@ void Home::refresh(Page page, bool still)
     put(m_title, Rml::String(m_game.title()), "title");
     put(m_version, Rml::String(m_game.version()), "version");
     put(m_running, m_game.running(), "running");
+    put(m_alive, m_game.alive(), "alive");
     const std::string weather = m_game.weather();
     put(m_weather, Rml::String(weather.empty() ? weather : m_text(weather)), "weather");
     if (!m_message.empty() && now > m_messageUntil)

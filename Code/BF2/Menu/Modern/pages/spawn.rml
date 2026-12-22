@@ -10,6 +10,7 @@
 	<div id="spawnSky"></div>
 	<div id="spawnGround"></div>
 	<div id="spawnDusk"></div>
+	<div id="spawnDawn"></div>
 
 	<!-- his army and his class -->
 	<div id="spawnHead">
@@ -23,11 +24,16 @@
 	</div>
 
 	<!-- his squad -->
-	<div id="spawnSquad" data-if="spawnSquad != ''">
+	<div id="spawnSquad">
 		<div class="spawnCaption">{{spawnSquad}}</div>
-		<div class="spawnMate" data-for="one : spawnMates" data-class-gone="!one.alive" data-class-leader="one.leader">
+		<div class="spawnMate" data-for="one : spawnMates" data-class-gone="!one.alive" data-class-leader="one.leader" data-event-mouseover="spawnLook(it_index)" data-event-mouseout="spawnLook(-1)">
 			<div class="spawnMateIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div>
 		</div>
+		<div class="spawnMate" data-for="one : spawnSquads" data-class-gone="!one.open" data-event-click="spawnJoin(it_index)"><div class="grow">{{one.name}}</div><div class="spawnMembers">{{one.members}}</div></div>
+		<div class="spawnMate act" data-event-click="spawnJoin(spawnSquadless ? -1 : -2)"><span data-if="spawnSquadless">{{ 'spawn.newSquad' | t }}</span><span data-if="!spawnSquadless">{{ 'spawn.leaveSquad' | t }}</span></div>
+		<div class="spawnMate act" data-if="spawnCanCommand" data-event-click="spawnCommand(true)">{{ 'spawn.command' | t }}</div>
+		<div class="spawnMate act" data-if="spawnCommands" data-event-click="spawnCommand(false)">{{ 'spawn.resign' | t }}</div>
+		<div class="spawnCommander" data-if="spawnCommander != ''">{{spawnCommander}}</div>
 	</div>
 	</div>
 
@@ -37,7 +43,7 @@
 		<div class="spawnItemsBody">
 			<div class="spawnItem" data-for="one : spawnItems" data-class-chosen="one.chosen" data-class-off="one.why != ''" data-event-click="spawnItem(it_index)">
 				<div class="spawnIcon" data-style-decorator="one.icon"></div>
-				<div class="spawnName">{{one.name}}</div>
+				<div class="spawnName" data-class-narrow="one.narrow"><div>{{one.name}}</div></div>
 				<div class="spawnWhy" data-if="one.why != ''">{{one.why}}</div>
 			</div>
 		</div>
@@ -48,13 +54,15 @@
 	</div>
 	<div id="spawnSlots">
 		<div class="spawnSlot" data-for="one : spawnSlots" data-class-open="one.open" data-class-fixed="one.count == ''" data-event-click="spawnSlot(it_index)">
-			<div class="spawnKind"><div class="grow">{{one.kind}}</div><div class="spawnCount" data-if="one.count != ''">{{one.count}}</div></div>
+			<div class="spawnKind">{{one.kind}}</div>
 			<div class="spawnIcon" data-style-decorator="one.icon"></div>
-			<div class="spawnName">{{one.name}}</div>
+			<div class="spawnCount" data-if="one.count != ''">{{one.count}}</div>
+			<div class="spawnName" data-class-narrow="one.narrow"><div>{{one.name}}</div></div>
 		</div>
 	</div>
 
 	<!-- where he comes in -->
+	<div id="spawnSide">
 	<template src="card"></template>
 	<div id="spawnWhere">
 		<div class="spawnCaption">{{ 'spawn.at' | t }}</div>
@@ -63,6 +71,7 @@
 		</div>
 		<div class="spawnHint">{{spawnHint}}</div>
 		<div id="spawnGo" class="button strong wide" data-class-off="!spawnReady" data-class-asked="spawnAsked" data-event-click="spawnGo()">{{spawnGoText}}</div>
+	</div>
 	</div>
 
 	<div id="message" data-if="message != ''">{{message}}</div>

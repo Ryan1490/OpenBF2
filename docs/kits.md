@@ -58,6 +58,47 @@ that a client sends is used without these checks, and wishes that come too quick
 
 A wish belongs to one army and one class, and lasts until the level ends.
 
+## The page of the spawn
+
+*Spawn screen* in the options, *Interface* (`page.spawn`), puts a page of ours in place of the one that the mod draws with its HUD
+(`Menu/Modern/pages/spawn.rml`, `spawn.rcss`). It is the default, and that of the mod is one choice away. It shows the classes, the kit with one
+box for each place, what may go there, the map card with the places to come in, the squad, and the time that is left. What a player takes is kept
+in `OpenBF2Kits.txt` of his profile, by the name of the kit.
+
+- The place where he was last is chosen when the page opens, or else the first one that is open. A place that is lost gives way to another.
+- A thing has the name that the HUD of its weapon has: a key of the game's texts, or what the mod wrote there (`"scar-h"` is shown as SCAR-H).
+- Its picture is `weaponHud.weaponIcon`, or `selectIcon`. Most mods have put them on large pictures and left the single files out: the
+  lists in `Menu/Atlas/*.tai` say where, and `ModernMenuAtlas` cuts them out.
+- Who is in no squad sees those of his side and joins one with a click, or makes a new one. A full or locked one is pale. Where nobody commands the
+  side, he can apply for it.
+- After a death the game brings a player in again by himself, at the same place and with the same kit, when he has to wait for more than two seconds
+  (`BF2HudManager::onSpawn`, PE 0x751560). Enter opens the page before that. As in retail.
+- A place whose points do not say which flag they belong to has the name of the nearest flag, within 200 m.
+
+### What is seen behind it
+
+`Game/Kits/SpawnCamera` gives this computer another view while the page is there (`BF2Render`, before the view is set). The camera of the player stays
+where the game has it, and so does what a server sends him: on somebody else's server the place is seen without the vehicles and soldiers that
+are there. The computer that hosts a match has all of them, so its player sees who stands near the place where he is going to come in. A client is
+told where a place is on the map to a few metres, and not how high: the ground there, or the nearest flag where that is higher, stands in for it.
+
+- **The place**: from 7.5 m behind it and a little above, towards the nearest flag that is not his. Twelve directions are tried, and one with a
+  wall behind the place or in front of the nose loses (`SpawnViews::place`). It is worked out once for a place, with some seventy lines.
+- **A mate**: the mouse on a name of the squad, and one looks over his shoulder, or at his vehicle from behind. On somebody else's server the
+  client says at whom he looks (data block `KITV`), and the server sends what is around that mate as long as the one who asks waits to come in,
+  the mate lives and both are in the same squad. It asks itself each time, and `openbf2.kits.squadView 0` refuses. Bots can be looked at like people.
+- From one to the other the view glides for 0.8 s when it is no farther than 80 m and nothing is in the way. Otherwise one picture gives way to
+  the next. *No animations* leaves out both, and the slow sway.
+- **Into the soldier** (`spawn.enters`): when he comes in, the view goes from there to his eyes in 0.75 s. He can move and shoot from the first
+  moment. Until the last tenth of the way his body is drawn as that of anybody else (`Player::hasFirstPersonView`).
+
+## Bots
+
+Where a kit may be put together, bots take part (`openbf2.kits.bots`, on by default). A bot chooses among the guns that are offered at the places
+where he has one anyway, his own twice as often as any other (`drawn`). A gun is a weapon that the bots of the mod know (`aiTemplate`) and whose
+shots neither heal nor stick nor hurt around them when they hit (`detonation.explosionDamage` above 5; mods give bullets a blast without damage,
+to keep heads down). Bags, tools, launchers and grenades stay as they are, because what a bot does with them hangs on his class.
+
 ## Between server and clients
 
 | What | How | Who gets it |
@@ -74,10 +115,14 @@ up from the ground becomes the kit of the mod again.
 | Command | Meaning |
 |---|---|
 | `openbf2.kits.mixing <0 to 3>` | the setting above; the server's counts |
+| `openbf2.kits.squadView <0 or 1>` | a server lets players who wait look over the shoulder of a mate of their squad |
+| `openbf2.kits.bots <0 or 1>` | bots choose among the guns that are offered to them |
+| `openbf2.kits.enterSeconds <0.2 to 20>` | how long the view takes from the page into the soldier; 0.75 |
 | `openbf2.kits.offers` | what may go into the kit of the player's class; `*` marks what it has anyway |
 | `openbf2.kits.wish "<class> <place>:<thing> ..."` | what the player of this computer would like in his next kit of that class (0 to 6), for example `openbf2.kits.wish "5 3:usrif_m4_reflex"` |
 
 ## Code
 
 `Game/Kits/KitLists` decides and knows only names (`bf2_kit_lists_check`). `KitContents` exchanges the contents of a kit object, `KitContentsEvent`
-tells the clients, and `KitEngine` ties both to the server, the players and the files.
+tells the clients, and `KitEngine` ties both to the server, the players and the files. `SpawnViews` works out where to look from
+(`bf2_spawn_views_check`), `SpawnCamera` uses it, and `ModernMenuSpawning` tells the page what there is (`bf2_menu_atlas_check` for its pictures).

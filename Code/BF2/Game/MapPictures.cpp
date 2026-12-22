@@ -210,7 +210,9 @@ std::string digits(std::string text)
     return text;
 }
 
-mapviews::Met look(const mapviews::Point& from, const mapviews::Point& direction, float reach)
+} // anonymous namespace
+
+mapviews::Met sight(const mapviews::Point& from, const mapviews::Point& direction, float reach)
 {
     mapviews::Met met = { mapviews::Sky, reach };
     const Vec3 start = { from.x, from.y, from.z }, way = { direction.x * reach, direction.y * reach, direction.z * reach };
@@ -235,6 +237,8 @@ mapviews::Met look(const mapviews::Point& from, const mapviews::Point& direction
     }
     return met;
 }
+
+namespace {
 
 std::string trimmed(const std::string& text)
 {
@@ -500,7 +504,7 @@ void aim(Mat4& camera)
             light.y = sun.y;
             light.z = sun.z;
         }
-        s.views = mapviews::best(flags, std::vector<mapviews::View>(1, first), look, light, static_cast<int>(s.numbers.size()));
+        s.views = mapviews::best(flags, std::vector<mapviews::View>(1, first), sight, light, static_cast<int>(s.numbers.size()));
         std::fprintf(stderr, "MapPictures: %s, %d flag(s), %d view(s) found in %d ms\n", s.level.c_str(), static_cast<int>(flags.size()),
                      static_cast<int>(s.views.size()), static_cast<int>(GetTickCount64() - s.since));
         s.since = GetTickCount64();

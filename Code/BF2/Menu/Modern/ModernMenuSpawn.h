@@ -16,13 +16,13 @@ struct ShownClass
 struct ShownSlot
 {
     Rml::String kind, name, icon, count;        // count: how many things there are to choose from; empty: only this one
-    bool        open = false;
+    bool        open = false, narrow = false;   // narrow: a word that is too long for the letters of the others
 };
 
 struct ShownItem
 {
     Rml::String name, icon, why;                // why: it cannot be had
-    bool        chosen = false;
+    bool        chosen = false, narrow = false;
 };
 
 struct ShownWhere
@@ -35,6 +35,12 @@ struct ShownMate
 {
     Rml::String name, icon;
     bool        alive = false, leader = false;
+};
+
+struct ShownSquad
+{
+    Rml::String name, members;
+    bool        open = true;
 };
 
 class Spawn
@@ -77,6 +83,9 @@ private:
     std::vector<ShownItem>  m_items;
     std::vector<ShownWhere> m_where;
     std::vector<ShownMate>  m_mates;
+    std::vector<ShownSquad> m_squads;
+    bool                    m_squadless = false, m_canCommand = false, m_commands = false;
+    Rml::String             m_commander;
 };
 
 } // namespace modernmenu

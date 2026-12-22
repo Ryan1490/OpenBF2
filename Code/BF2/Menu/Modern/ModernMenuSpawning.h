@@ -28,6 +28,9 @@ void side(int team);
 void kit(int place);
 void item(int slot, const std::string& name);
 void at(int group);
+void squad(int id);                             // to join it; 0: to make one; -1: to leave his
+void command(bool takes);                       // to apply for commander, or to resign
+void look(int player);                          // over the shoulder of this mate; -1: back to the place
 void now(bool wants);
 void close();
 

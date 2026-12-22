@@ -525,9 +525,23 @@ public:
                 now.places.push_back(place);
             }
         now.place = spawnPlace;
-        now.squad = "Squad 1";
+        now.squadless = !spawnInSquad;
+        for (int id = 1; now.squadless && id < 5; ++id)
+        {
+            modernmenu::SpawnSquad one;
+            one.id = id;
+            one.name = std::to_string(id) + (id == 1 ? "  Alpha" : id == 2 ? "  Bravo" : id == 3 ? "  Charlie" : "  Delta");
+            one.members = id == 3 ? 6 : id + 1;
+            one.open = id != 3;
+            now.squads.push_back(one);
+        }
+        now.squad = spawnInSquad ? "Squad 1  Alpha" : "";
+        now.canCommand = !spawnInSquad;
+        now.commander = spawnInSquad ? "Player 12" : "";
         for (const char* mate : { "Player 2", "Player 3", "Player 4" })
         {
+            if (!spawnInSquad)
+                break;
             now.mates.push_back(modernmenu::SpawnMate());
             now.mates.back().name = mate;
             now.mates.back().alive = std::string(mate) != "Player 3";
@@ -544,6 +558,10 @@ public:
     void spawnAt(int group) override { spawnPlace = group; }
     void spawnNow(bool wants) override { spawnAsked = wants; }
     void spawnClose() override { last = "spawn: closed"; }
+    void spawnSquad(int id) override { spawnInSquad = id >= 0; }
+    bool   spawnInSquad = true;
+    bool   alive() override { return true; }
+    void   giveUp() override { last = "gave up"; }
     int    spawnSideNow = 1, spawnClassNow = 5, spawnPlace = 1;
     double spawnWait = 7.0;
     bool   spawnAsked = false, spawnAlive = false;

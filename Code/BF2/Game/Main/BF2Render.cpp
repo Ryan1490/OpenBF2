@@ -1,6 +1,7 @@
 // Client renderer lifecycle, frame, and display-mode wrappers. Console screen-mode
 // commands and Alt+Enter use this class; video-options apply goes through VideoSettings.
 
+#include "../Kits/SpawnCamera.h"            // [CHOSEN, not recovered] docs/kits.md
 #include "../MapPictures.h"
 #include "../Weather/WeatherEngine.h"      // [CHOSEN, not recovered]
 #include "../../Core/BuildConfig.h"
@@ -469,6 +470,8 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
             // [CHOSEN, not recovered] Game/MapPictures.h: the pictures of a level are taken from places of their own.
             if (mappictures::taking())
                 mappictures::aim(transform);
+            else
+                spawncamera::aim(transform, frameTime);         // [CHOSEN, not recovered] docs/kits.md: behind the page of the spawn
 #endif
             m_renderer->getRenderView()->setAdjustedFov(fov);       // +0x18
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60

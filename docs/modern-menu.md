@@ -30,6 +30,9 @@ requests of the command line (`+joinServer`, `+hostServer`, `+playNow`) after th
   list, a server by its address, and a match that the local network sees. Both kinds of match have the same [rules](match-rules.md). Statistics, demos, mods and a new online account are in the original menu, one click away.
 - **Pause**: the menu key in a game. The game goes on behind it, out of focus. The main menu is not loaded, so nothing is
   waited for; leaving the match opens it, since the engine answers a menu's requests in a menu only.
+  *Respawn* lets the player's own soldier die, as the original menu has it (`Game::giveUp`).
+- **Spawn**, unless the player prefers that of the mod: classes, a kit to put together, squads and the map card in place of the spawn screen of the mod
+  ([kits](kits.md)). The game is seen behind it.
 - **Loading**: the map's own pictures, name and briefing, the [map card](maps.md), the settings of the match, hints with the player's
   own keys, a bar that runs evenly ([level loading](loading.md)) and what is being loaded. A small box says that the mesh of the bots
   is being made, and goes when it is there. The button to enter comes when the level is ready.
