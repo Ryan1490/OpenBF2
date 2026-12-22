@@ -41,6 +41,9 @@ const Setting kSettings[] =
     { "video.viewDistance",   "image",    VideoRecord,     "viewDistance",                     "0.5 0.6 0.75 0.9 1",                "1 0.75 0.9 1 1",                     AtOnce,     3, 2, 0, false },
     { "image.detailFade",     "image",    ConsoleProperty, "openbf2.image.detailFade",         "0 0.25 0.5",                        "0 0 0.25 0.25 0.25",                 AtOnce,     1, 1, 0, false },
     { "image.softCutouts",    "image",    ConsoleProperty, "openbf2.image.softCutouts",        "0 1",                               "0 0 1 1 1",                          AtOnce,     0, 1, 0, false },
+    { "image.loadingPictures","image",    ConsoleProperty, "openbf2.maps.loadingPictures",     "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 0, 1, false },
+    { "image.autoPictures",   "image",    ConsoleProperty, "openbf2.maps.autoPictures",        "1 0",                               "-",                                  AtOnce,     0, 0, 1, false },
+    { "image.autoMinimap",    "image",    ConsoleProperty, "openbf2.maps.autoMinimap",         "1 0",                               "-",                                  AtOnce,     0, 0, 1, false },
     { "image.textureMips",    "image",    ConsoleProperty, "openbf2.image.textureMips",        "0 1",                               "0 1 1 1 1",                          NextLevel,  0, 0, 1, false },
 
     { "video.textures",       "original", VideoRecord,     "textures",                         "1 2 3",                             "3 1 2 3 3",                          NextLevel,  0, 1, 3, false },
@@ -65,6 +68,15 @@ const Setting kSettings[] =
     { "page.key",             "page",     OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "page.language",        "page",     OwnValue,        "",                                 "game english french",               "-",                                  AtOnce,     0, 0, 0, false },
     { "page.menu",            "page",     OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "page.autoEnter",       "page",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "page.quietEnd",        "page",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.hatching",        "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.grid",            "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.poles",           "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.names",           "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.inset",           "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.vehicles",        "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.delays",          "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
 
     // Of OpenBF2's own pages (Menu/Modern). The first value is the default.
     { "style.accent",         "style",    OwnValue,        "",                                 "blue green orange red violet white","-",                                  AtOnce,     0, 0, 0, false },

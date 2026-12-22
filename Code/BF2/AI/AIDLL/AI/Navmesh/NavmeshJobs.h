@@ -18,7 +18,7 @@ namespace ai {
 int navmeshThreads(int wanted);
 
 // Runs work(0) to work(count - 1) on `threads` threads and returns once all are done: how many of them found no memory left.
-// `wait` runs on this one meanwhile, every 50 ms.
+// `wait` runs on this one meanwhile, every 15 ms.
 int shareOut(int count, int threads, const std::function<void(int)>& work, const std::function<void()>& wait);
 
 // One thread that takes what it is given, in order, while the game goes on.

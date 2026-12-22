@@ -27,6 +27,8 @@ bool holdsInput();
 
 // docs/modern-menu.md. The original main menu, its loading screen and its end of a round are neither drawn nor run.
 bool replacesMenu();
+bool loadsLevel();          // the page of a level that is loaded has the screen
+bool loadingSettled();      // the loading page has read its pictures
 bool openPause();                           // the menu key in a game; false when the original menu is to answer it
 void closePause();
 void runCommandLine();                      // once per frame of the main menu (ModernMenuGame.cpp)
@@ -37,6 +39,8 @@ inline void start() {}
 inline void stop() {}
 inline bool holdsInput() { return false; }
 inline bool replacesMenu() { return false; }
+inline bool loadsLevel() { return false; }
+inline bool loadingSettled() { return true; }
 inline bool openPause() { return false; }
 inline void closePause() {}
 inline void runCommandLine() {}

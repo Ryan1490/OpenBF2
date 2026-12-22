@@ -8,6 +8,7 @@
 #include "Game/ObjectSpawner.h"                  // createObject's product
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"   // setObjectTemplate's resolve
 #include "../IGameLogic.h"                       // gameLogic - addPreStoredTemplate, noVehicles pair
+#include "../MatchRulesEngine.h"                 // [CHOSEN, not recovered] docs/match-rules.md
 #include "../GameServer/ServerSettings.h"        // serverSettings->getNoVehicles
 
 namespace dice {
@@ -143,6 +144,9 @@ void ObjectSpawnerTemplate::setObjectTemplate(unsigned int index, std::string na
         if (gameLogic->isOmitted(name))
             name.assign("dummy");
     }
+    // [CHOSEN, not recovered] docs/match-rules.md: a kind of vehicle that this match does without.
+    if (!name.empty() && matchrules::leavesOut(name, objectTemplateManager->getTemplate(name)))
+        name.clear();
 
     SpawnSlot& slot = m_objectTemplates[index];
     slot.name.assign(name);

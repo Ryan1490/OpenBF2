@@ -1,11 +1,14 @@
 // [CHOSEN, not recovered] [TEMP] Test tool, not part of the game. Draws a page of Code/BF2/Menu/Modern with the real list
 // of settings and an invented game behind it, writes a picture and says what the page costs. Actions, separated by
-// commas: "corner", "confirm", "preset=High", "click=x:y", "move=x:y", "wheel=-3", "down", "right", "waits", "twenty".
+// commas: "corner", "confirm", "preset=High", "click=x:y", "hold=x:y" (a click of a quarter of a second, begun
+// as soon as the mouse is there), "move=x:y", "wheel=-3", "down", "right", "waits", "twenty". "film=12" writes the next twelve
+// frames, one every 25 ms, beside the picture: how one page gives way to the next.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #include <d3d9.h>
 
+#include "../../BF2/RendDX9/PageFade.h"
 #include "../../BF2/RendDX9/SoftBackground.h"
 #include "../../BF2/Game/GraphicsSettings.h"
 #include "../../BF2/Menu/Modern/ModernMenuGame.h"
@@ -231,7 +234,9 @@ private:
     {
         graphics::Conditions conditions;
         const std::vector<std::string> places = offered(index);
-        const std::string value = graphics::resolved(graphics::setting(index), index, choices, places.empty() ? "" : places.back(), false, conditions);
+        const bool style = std::string(graphics::setting(index).group) == "style";      // blue, and with movement
+        const std::string value = graphics::resolved(graphics::setting(index), index, choices,
+                                                     places.empty() ? "" : style ? places.front() : places.back(), false, conditions);
         return value.empty() ? "Pause" : value;
     }
     std::string m_language;
@@ -244,6 +249,7 @@ public:
     std::string who = "Player", files, last;
     bool        runs = false;
     float       progress = 0.62f;
+    int         picture = 0, working = 0;
 
     std::string player() override { return who; }
     std::vector<modernmenu::ProfileRow> profiles() override
@@ -287,21 +293,39 @@ public:
             }
         return rows;
     }
-    modernmenu::GameSetup setup() override { return modernmenu::GameSetup(); }
-    bool lastMatch(modernmenu::GameSetup& setup) override
+    modernmenu::Matches kept;
+    bool read = false;
+    modernmenu::Matches matches() override
     {
         const std::vector<modernmenu::MapChoice> all = maps();
-        if (all.empty() || all[0].botSizes.empty())
-            return false;
-        setup.map = all[0].path;
-        setup.mode = all[0].mode;
-        setup.size = all[0].botSizes.back();
-        setup.botCount = 48;
-        return true;
+        if (read || all.empty() || all[0].botSizes.empty())
+            return kept;
+        read = true;
+        kept.last.map = all[0].path;
+        kept.last.mode = all[0].mode;
+        kept.last.size = all[0].botSizes.back();
+        for (const modernmenu::MapChoice& map : all)
+            if (!modernmenu::tallyOf(kept, map.path))
+                kept.tallies.push_back({ map.path, 12, 7, 64 });
+        modernmenu::GameSetup one = kept.last;
+        one.botCount = 48;
+        one.rules[dice::hfe::matchrules::LevelOne] = one.rules[dice::hfe::matchrules::LevelTwo] = 3;
+        one.rules[dice::hfe::matchrules::Vehicles] = dice::hfe::matchrules::OnFoot;
+        modernmenu::keepMatch(kept, one, "Infanterie 64 \xC3\x89lite");
+        one.rules = dice::hfe::matchrules::Rules();
+        one.botCount = 63;
+        modernmenu::keepMatch(kept, one, "Grande bataille");
+        return kept;
     }
-    std::string create(const modernmenu::GameSetup& setup) override
+    void keep(const modernmenu::Matches& matches) override
     {
-        last = "start " + setup.map + " " + setup.mode + " " + std::to_string(setup.size) + " bots " + std::to_string(setup.bots ? setup.botCount : 0);
+        kept = matches;
+        std::printf("kept: %d maps, %d saved\n", static_cast<int>(kept.maps.size()), static_cast<int>(kept.saved.size()));
+    }
+    std::string create(const std::vector<modernmenu::GameSetup>& matches) override
+    {
+        const modernmenu::GameSetup& setup = matches[0];
+        last = std::to_string(matches.size()) + " map(s), start " + setup.map + " " + setup.mode + " " + std::to_string(setup.size) + " bots " + std::to_string(setup.bots ? setup.botCount : 0);
         return "";
     }
     void browse(const std::string& source) override { last = "browse " + source; }
@@ -338,23 +362,111 @@ public:
         return "";
     }
     void setFavourite(const modernmenu::ServerRow&, bool) override {}
+    // Out of the level's own scripts, in @server/<level> of PAGE_GAME_FILES: tweak/<vehicle>.tweak beside them.
+    std::shared_ptr<const modernmenu::MapCard> card(const modernmenu::GameSetup& setup) override
+    {
+        const std::string key = setup.map + "/" + setup.mode + "/" + std::to_string(setup.size);
+        if (shown && key == shownKey)
+            return shown;
+        const auto whole = [this](const std::string& path) { std::string data; return readFile(path, data) ? data : std::string(); };
+        modernmenu::CardFiles from;
+        from.level = [&](const std::string& path) { return whole("@server/" + setup.map + "/" + path); };
+        from.game = whole;
+        from.tweak = [&](const std::string& vehicle) { return whole("tweak/" + vehicle + ".tweak"); };
+        from.picture = [&](std::string path) {
+            std::replace(path.begin(), path.end(), '\\', '/');
+            if (path.size() > 4 && path[path.size() - 4] == '.')
+                path.resize(path.size() - 4);
+            return whole("Menu/HUD/Texture/" + path + ".dds").empty() ? std::string() : "game:Menu/HUD/Texture/" + path + ".dds";
+        };
+        from.text = [](const std::string&, const std::string& otherwise) { return otherwise; };
+        dice::hfe::mapinfo::Description own;
+        std::vector<std::string> complaints;
+        dice::hfe::mapinfo::read(whole("@server/" + setup.map + "/map.con"), own, complaints);
+        const std::shared_ptr<modernmenu::MapCard> made(new modernmenu::MapCard(modernmenu::cardOf(setup.mode, setup.size, from, own, plan, legs)));
+        made->title = dice::hfe::mapinfo::titleOf(setup.map);
+        made->mode = "mode." + setup.mode;
+        made->ground = "game:@client/" + setup.map + "/Hud/Minimap/ingameMap.dds";
+        made->hatching = plan.area.size() > 2 || !legs.empty() ? "game:@hatching/" + key + ".tga" : "";
+        shownKey = key;
+        return shown = made;
+    }
+    bool sheet(modernmenu::GameSetup& setup) override
+    {
+        setup.map = levelShown;
+        setup.mode = layoutMode;
+        setup.size = layoutSize;
+        return true;
+    }
+    void showOnCard(const std::string& part, bool on) override
+    {
+        const std::size_t at = hidden.find(part);
+        if (on && at != std::string::npos)
+            hidden.erase(at, part.size());
+        else if (!on)
+            hidden += "," + part;
+    }
+    bool cardShows(const std::string& part) override { return hidden.find(part) == std::string::npos; }
+    std::shared_ptr<const modernmenu::MapCard> shown;
+    std::string shownKey, hidden, layoutMode = "gpm_coop", levelShown;
+    int layoutSize = 64;
+    dice::hfe::mapinfo::Plan plan;
+    std::vector<dice::hfe::mapinfo::Leg> legs;
+
     modernmenu::Loading loading() override
     {
         modernmenu::Loading now;
-        const modernmenu::MapChoice map = maps()[1];
+        modernmenu::MapChoice map = maps()[1];
+        if (!levelShown.empty())
+            map.path = levelShown, map.name = dice::hfe::mapinfo::titleOf(levelShown);
         now.map = map.name;
+        now.level = map.path;
         now.mode = "mode.gpm_coop";
         now.description = map.description;
-        now.picture = map.picture;
+        const std::string info = "game:Levels/" + map.path + "/Info/";
+        for (int i = 1; i <= 4; ++i)
+            now.pictures.push_back(info + "loadbackground" + std::to_string(i) + ".png");
+        modernmenu::GameSetup setup;
+        setup.map = map.path;
+        setup.mode = layoutMode;
+        setup.size = layoutSize;
+        now.card = card(setup);
+        now.goal = "Conquête, face à face : prenez et gardez les drapeaux pour faire fondre les tickets adverses.";
+        now.team[0] = "CH";
+        now.team[1] = "US";
+        now.size = 32;
+        now.own = true;
+        now.setup.botCount = 48;
+        now.setup.rules[dice::hfe::matchrules::LevelOne] = 2;
+        now.setup.rules[dice::hfe::matchrules::LevelTwo] = 3;
+        now.setup.tickets = 300;
+        now.phase = "Geometries";
+        now.item = "ustnk_m1a2";
+        now.count = 312;
+        now.usual = 929;
+        now.firstTime = progress < 0.3f;
+        now.secondsLeft = 6.4 * (1.0 - progress);
         now.progress = progress;
         now.ready = progress >= 1.0f;
+        now.picture = picture;
+        now.pictureOf = picture ? 4 : 0;
+        now.work = working ? "Navmesh" : "";
+        now.workPart = working / 100.0;
         return now;
     }
+    bool entersAlone() override { return false; }
+    void loaded() override {}
+    void countDown() override {}
     void enter() override { last = "enter"; }
+    std::string keyOf(const std::string& action) override
+    {
+        return action == "jump" ? "ESPACE" : action == "altFire" ? "@mouse.button.1" : action == "map" ? "M" : action == "prone" ? "W" : "E";
+    }
     modernmenu::Round round() override
     {
         modernmenu::Round round;
         round.map = "Dalian Plant";
+        round.level = "Dalian_plant";
         round.team[0] = "USMC";
         round.team[1] = "PLA";
         round.winner = 1;
@@ -379,6 +491,11 @@ public:
     void sound(const std::string&) override {}
     bool readFile(const std::string& path, std::string& data) override
     {
+        if (path.compare(0, 10, "@hatching/") == 0)
+        {
+            data = dice::hfe::mapinfo::hatchingOf(plan, legs, 1024);
+            return !data.empty();
+        }
         FILE* file = std::fopen((files + "/" + path).c_str(), "rb");
         if (!file)
             return false;
@@ -471,10 +588,18 @@ int main(int argc, char** argv)
         return 1;
     std::printf("started in %.1f ms\n", 1000.0 * (after.QuadPart - before.QuadPart) / second.QuadPart);
 
+    float step = 1.0f;                              // of what fades, in seconds between two frames
     double spent = 0.0, longest = 0.0;
     int frames = 0;
     bool drawn = true;
     float soft = 1.0f;                              // the game behind the page, out of focus
+    // As Menu/Modern/ModernMenuBridge.cpp has it: the picture before, and how much of it is left.
+    int drawnPage = -1;
+    float remains = 0.0f, lasts = 0.2f;
+    const auto keep = [&](IDirect3DSurface9* back, float seconds) {
+        remains = dice::hfe::dx9rend::fade::keep(device, back) ? 1.0f : 0.0f;
+        lasts = seconds;
+    };
     const auto draw = [&](int times) {
         for (int i = 0; i < times; ++i)
         {
@@ -490,8 +615,18 @@ int main(int argc, char** argv)
             const bool there = page == modernmenu::Page::Settings && ui->sheet(sheet);
             if (there || page == modernmenu::Page::Pause)
                 drawn = dice::hfe::dx9rend::soft::draw(device, back, soft, there ? sheet : nullptr) && drawn;
+            const bool leaves = drawnPage >= 0 && drawnPage != static_cast<int>(page) && ui->drawAgain(device, width, height);
+            if (!leaves)
+                drawn = ui->draw(page, device, width, height) && drawn;
+            if (remains > 0.0f)
+                dice::hfe::dx9rend::fade::draw(device, back, remains * remains * remains);
+            remains -= step / lasts;
+            if (leaves || ui->turned())
+                keep(back, leaves ? 0.34f : 0.24f);
+            else if (remains <= 0.0f)
+                dice::hfe::dx9rend::fade::release();
+            drawnPage = static_cast<int>(page);
             back->Release();
-            drawn = ui->draw(page, device, width, height) && drawn;
             QueryPerformanceCounter(&after);
             const double ms = 1000.0 * (after.QuadPart - before.QuadPart) / second.QuadPart;
             spent += ms;
@@ -514,7 +649,18 @@ int main(int argc, char** argv)
         else if (action == "pause") page = modernmenu::Page::Pause;
         else if (action == "loading") page = modernmenu::Page::Loading;
         else if (action == "round") page = modernmenu::Page::Round;
+        else if (action == "sheet") page = modernmenu::Page::Sheet;
         else if (action == "loaded") around.progress = 1.0f;
+        else if (action.compare(0, 8, "picture=") == 0) around.picture = x ? x : std::atoi(with.c_str());
+        else if (action.compare(0, 8, "working=") == 0) around.working = std::atoi(with.c_str());
+        else if (action.compare(0, 7, "layout=") == 0)     // layout=GreatWall:gpm_coop:16
+        {
+            const size_t first = with.find(':'), second = with.find(':', first + 1);
+            around.levelShown = with.substr(0, first);
+            around.layoutMode = with.substr(first + 1, second - first - 1);
+            around.layoutSize = std::atoi(with.c_str() + second + 1);
+        }
+        else if (action.compare(0, 5, "hide=") == 0) around.hidden = with;
         else if (action == "out") around.who.clear();
         else if (action == "back") std::printf("back: %d\n", ui->back() ? 1 : 0);
         else if (action == "enter") ui->keyDown(VK_RETURN, false, false);
@@ -528,6 +674,7 @@ int main(int argc, char** argv)
         else if (action == "reset")                 // as the game does it: the copies are gone before
         {
             dice::hfe::dx9rend::soft::release();
+            dice::hfe::dx9rend::fade::release();
             background ? background->Release() : 0;
             background = nullptr;
             const HRESULT reset = device->Reset(&present);
@@ -539,6 +686,14 @@ int main(int argc, char** argv)
         else if (action.compare(0, 7, "preset=") == 0) game.choosePreset(with);
         else if (action.compare(0, 5, "move=") == 0) ui->mouseMove(x, y);
         else if (action.compare(0, 6, "click=") == 0) { ui->mouseMove(x, y); draw(1); ui->mouseButton(true); ui->mouseButton(false); }
+        else if (action.compare(0, 5, "hold=") == 0)
+        {
+            ui->mouseMove(x, y);
+            draw(1);
+            ui->mouseButton(true);
+            for (int i = 0; i < 25; ++i) { draw(1); Sleep(10); }
+            ui->mouseButton(false);
+        }
         else if (action.compare(0, 6, "wheel=") == 0) { ui->mouseWheel(static_cast<float>(std::atof(with.c_str()))); for (int i = 0; i < 60; ++i) { draw(1); Sleep(10); } }
         else if (action == "down") ui->key(modernmenu::Key::Down);
         else if (action == "right") ui->key(modernmenu::Key::Right);
@@ -558,6 +713,19 @@ int main(int argc, char** argv)
             ui->mouseButton(false);
             std::printf("slid to %.2f\n", game.slid);
         }
+        else if (action.compare(0, 5, "film=") == 0)
+        {
+            step = 0.025f;
+            for (int i = 0; i < std::atoi(with.c_str()); ++i)
+            {
+                draw(1);
+                const std::string name = std::string(argv[2]) + "." + std::to_string(i) + ".bmp";
+                writeBitmap(device, name.c_str(), width, height);
+                Sleep(25);
+            }
+            step = 1.0f;
+            continue;
+        }
         else if (action == "twenty")
             for (int i = 0; i < 40; ++i)
             {
@@ -565,8 +733,10 @@ int main(int argc, char** argv)
                 draw(1);
             }
         else { std::printf("unknown action %s\n", action.c_str()); return 2; }
+        if (at < actions.size() && actions.compare(at, 5, "film=") == 0)
+            continue;                               // it begins with what this has changed
         Sleep(250);                                 // the page asks the game a few times a second
-        draw(2);
+        draw(3);
     }
     Sleep(600);
     draw(200);
@@ -578,6 +748,7 @@ int main(int argc, char** argv)
         std::printf("asked: %s\n", around.last.c_str());
     delete ui;
     dice::hfe::dx9rend::soft::release();
+    dice::hfe::dx9rend::fade::release();
     if (background)
         background->Release();
     const ULONG left = device->Release();

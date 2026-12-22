@@ -370,6 +370,7 @@ bool NavmeshSystem::readOwnMesh(float slope, NavmeshOwn& own, double& size)
 void NavmeshSystem::load()
 {
     const int threads = navmeshThreads(static_cast<int>(settings.Threads));
+    m_world->breathe();                             // here and below, in between what takes a tenth of a second: the loading page goes on
     Clock::time_point start = Clock::now();
     if (!readLevel(*m_world))
     {
@@ -440,8 +441,17 @@ void NavmeshSystem::load()
     else
     {
         bool whole = true;
-        const std::function<bool(int, int)> goesOn = [this](int, int) { m_world->breathe(); return true; };
-        if (!make(pieces, threads, goesOn, whole))
+        const std::function<bool(int, int)> goesOn = [this](int done, int count)
+        {
+            m_world->making(done, count);
+            m_world->breathe();
+            return true;
+        };
+        m_world->making(0, 1);
+        m_world->breathe();
+        const bool made = make(pieces, threads, goesOn, whole);
+        m_world->making(0, 0);
+        if (!made)
         {
             say("no navigation mesh: the level goes on with the shipped one");
             return;
@@ -465,6 +475,7 @@ void NavmeshSystem::load()
     std::vector<unsigned char>().swap(bytes);
     setEdits(m_lines, changes);
     m_edited = false;
+    m_world->breathe();
 
     start = Clock::now();
     if (!place(pieces))
@@ -474,6 +485,7 @@ void NavmeshSystem::load()
         return;
     }
     const double placed = secondsSince(start);
+    m_world->breathe();
 
     // The running layer: its combat area, and what it puts on the ground.
     start = Clock::now();
@@ -484,22 +496,29 @@ void NavmeshSystem::load()
     changes.insert(changes.end(), things.begin(), things.end());
     Squares squares;
     limit(squares);
+    m_world->breathe();
     touch(changes, squares);
     for (std::size_t i = 0; i < squares.size(); ++i)
         squares[i]->additions = m_additions;
     shareOut(static_cast<int>(squares.size()), threads, [&](int i) { build(*squares[i]); }, [this] { m_world->breathe(); });
     m_builder->rest();
     setWays([](int, bool) { return false; });
+    m_world->breathe();
     join();
+    m_world->breathe();
     take(squares);
     sayThings("");
     say("%u squares made again in %.2f s; the rest placed in %.2f s", static_cast<unsigned int>(squares.size()), secondsSince(start), placed);
     for (int kind = 0; kind < kNavmeshKinds; ++kind)
         m_counts[kind].came = m_counts[kind].went = 0;
     for (int body = 0; body < kNavmeshBodies; ++body)
+    {
         m_ways[body].open(m_stores[body], body, m_builder->radiusOf(body), threadsFor(body), static_cast<int>(settings.SearchesPerFrame));
+        m_world->breathe();
+    }
     m_ready = true;
     report(true);
+    m_world->breathe();
     leapOff(threads, [this] { m_world->breathe(); });
     shutSpawns();
     if (!m_shut.empty())

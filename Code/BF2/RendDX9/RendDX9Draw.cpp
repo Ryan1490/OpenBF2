@@ -18,6 +18,7 @@
 #include "../Core/EventManager.h"
 #include "../Game/IEventListener.h"      // EventCategory
 #include "../RendMisc/OverlayFrame.h"   // [CHOSEN, not recovered]
+#include "PageFade.h"                   // [CHOSEN, not recovered]
 #include "SoftBackground.h"             // [CHOSEN, not recovered]
 #include "MenuFilm.h"                   // [CHOSEN, not recovered]
 #include "../Core/LoadStat.h"           // loadStat - rendererPresent's level-load present policy
@@ -483,7 +484,7 @@ void rendererCaptureScreen(RendDX9Base* b)
 // [CHOSEN, not recovered] RendMisc/OverlayFrame.h: the frame is drawn, the interface included, and not presented yet.
 // Hands it to the listeners of the client, with the back buffer as the render target.
 static IDirect3DSurface9* s_offered = 0;        // the target of the frame that is being offered
-static bool s_softened = false, s_filmed = false;
+static bool s_softened = false, s_filmed = false, s_fades = false;
 
 static void softenOffered(float strength, const float* sheet)
 {
@@ -497,6 +498,82 @@ static void filmOffered()
         return;
     film::draw(device(), s_offered);
     s_filmed = true;
+}
+
+static bool keepOffered()
+{
+    const bool kept = s_offered && fade::keep(device(), s_offered);
+    s_fades = s_fades || kept;
+    return kept;
+}
+
+static void fadeOffered(float strength)
+{
+    if (s_offered && fade::draw(device(), s_offered, strength))
+        s_fades = true;
+}
+
+static bool saveOffered(const char* file, int widest)
+{
+    D3DSURFACE_DESC desc;
+    if (!s_offered || !file || widest <= 0 || FAILED(s_offered->GetDesc(&desc)))
+        return false;
+    // One sample for each pixel first; another size is a step of its own.
+    IDirect3DSurface9* picture = 0;
+    IDirect3DSurface9* smaller = 0;
+    IDirect3DSurface9* plain = 0;
+    bool done = SUCCEEDED(device()->CreateRenderTarget(desc.Width, desc.Height, desc.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &picture, 0))
+             && SUCCEEDED(device()->StretchRect(s_offered, 0, picture, 0, D3DTEXF_NONE));
+    if (done && desc.Width > static_cast<UINT>(widest))
+    {
+        const UINT height = desc.Height * static_cast<UINT>(widest) / desc.Width;
+        if (SUCCEEDED(device()->CreateRenderTarget(widest, height, desc.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &smaller, 0))
+            && SUCCEEDED(device()->StretchRect(picture, 0, smaller, 0, D3DTEXF_LINEAR)))
+        {
+            desc.Width = widest;
+            desc.Height = height;
+        }
+    }
+    IDirect3DSurface9* const source = smaller && desc.Width == static_cast<UINT>(widest) ? smaller : picture;
+    done = done && SUCCEEDED(device()->CreateOffscreenPlainSurface(desc.Width, desc.Height, D3DFMT_X8R8G8B8, D3DPOOL_SCRATCH, &plain, 0))
+        && SUCCEEDED(D3DXLoadSurfaceFromSurface(plain, 0, 0, source, 0, 0, D3DX_FILTER_NONE, 0))
+        && SUCCEEDED(D3DXSaveSurfaceToFileA(file, D3DXIFF_JPG, plain, 0, 0));
+    for (IDirect3DSurface9* one : { picture, smaller, plain })
+        if (one)
+            one->Release();
+    return done;
+}
+
+static bool readOffered(int side, unsigned* points)
+{
+    D3DSURFACE_DESC desc;
+    if (!s_offered || !points || side <= 0 || FAILED(s_offered->GetDesc(&desc)) || desc.Width < static_cast<UINT>(side)
+        || desc.Height < static_cast<UINT>(side))
+        return false;
+    IDirect3DSurface9* picture = 0;
+    IDirect3DSurface9* plain = 0;
+    const LONG left = static_cast<LONG>(desc.Width - side) / 2, top = static_cast<LONG>(desc.Height - side) / 2;
+    const RECT middle = { left, top, left + side, top + side };
+    D3DLOCKED_RECT lock;
+    bool done = SUCCEEDED(device()->CreateRenderTarget(desc.Width, desc.Height, desc.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &picture, 0))
+             && SUCCEEDED(device()->StretchRect(s_offered, 0, picture, 0, D3DTEXF_NONE))
+             && SUCCEEDED(device()->CreateOffscreenPlainSurface(side, side, D3DFMT_X8R8G8B8, D3DPOOL_SCRATCH, &plain, 0))
+             && SUCCEEDED(D3DXLoadSurfaceFromSurface(plain, 0, 0, picture, 0, &middle, D3DX_FILTER_NONE, 0))
+             && SUCCEEDED(plain->LockRect(&lock, 0, D3DLOCK_READONLY));
+    if (done)
+    {
+        for (int row = 0; row < side; ++row)
+        {
+            const unsigned* const from = reinterpret_cast<const unsigned*>(static_cast<const char*>(lock.pBits) + row * lock.Pitch);
+            for (int column = 0; column < side; ++column)
+                points[row * side + column] = from[column] & 0xFFFFFFu;
+        }
+        plain->UnlockRect();
+    }
+    for (IDirect3DSurface9* one : { picture, plain })
+        if (one)
+            one->Release();
+    return done;
 }
 
 void rendererOfferOverlay(bool world)
@@ -519,9 +596,13 @@ void rendererOfferOverlay(bool world)
         frame.world = world;
         frame.soften = &softenOffered;
         frame.film = &filmOffered;
+        frame.keep = &keepOffered;
+        frame.fade = &fadeOffered;
+        frame.save = &saveOffered;
+        frame.read = &readOffered;
         frame.open = true;
         s_offered = back;
-        s_softened = s_filmed = false;
+        s_softened = s_filmed = s_fades = false;
         ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kOverlayFrameEvent, &frame, 0.0f);
         frame.open = false;
         s_offered = 0;
@@ -529,6 +610,8 @@ void rendererOfferOverlay(bool world)
             soft::release();                    // no page is open: its copies go
         if (!s_filmed)
             film::release();
+        if (!s_fades)
+            fade::release();
         if (target != back)
             d3d->SetRenderTarget(0, target);
         target->Release();

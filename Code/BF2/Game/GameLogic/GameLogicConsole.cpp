@@ -886,12 +886,14 @@ namespace {
 void set_regenEnabled(bool v) { if (world::regen::valid(v)) { auto& db=world::regen::registry(); db.global.regenEnabled=v; db.clocks.clear(); } }
 void set_regenAIEnabled(bool v) { if (world::regen::valid(v)) { auto& db=world::regen::registry(); db.global.regenAIEnabled=v; db.clocks.clear(); } }
 void set_regenSoldierDefault(bool v) { if (world::regen::valid(v)) { auto& db=world::regen::registry(); db.global.regenSoldierDefault=v; db.clocks.clear(); } }
+void set_regenAIDefault(bool v) { if (world::regen::valid(v)) { auto& db=world::regen::registry(); db.global.regenAIDefault=v; db.clocks.clear(); } }
 void set_regenRateMultiplier(float v) { if (world::regen::valid(v)) { auto& db=world::regen::registry(); db.global.regenRateMultiplier=v; } }
 void set_regenDelayMultiplier(float v) { if (world::regen::valid(v)) { auto& db=world::regen::registry(); db.global.regenDelayMultiplier=v; } }
 }
 BF2_CONSOLE_PROPERTY_FN(regenEnabled, bool, serverGameLogic()!=0, world::regen::registry().global.regenEnabled, set_regenEnabled, kGameLogicConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(regenAIEnabled, bool, serverGameLogic()!=0, world::regen::registry().global.regenAIEnabled, set_regenAIEnabled, kGameLogicConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(regenSoldierDefault, bool, serverGameLogic()!=0, world::regen::registry().global.regenSoldierDefault, set_regenSoldierDefault, kGameLogicConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(regenAIDefault, bool, serverGameLogic()!=0, world::regen::registry().global.regenAIDefault, set_regenAIDefault, kGameLogicConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(regenRateMultiplier, float, serverGameLogic()!=0, world::regen::registry().global.regenRateMultiplier, set_regenRateMultiplier, kGameLogicConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(regenDelayMultiplier, float, serverGameLogic()!=0, world::regen::registry().global.regenDelayMultiplier, set_regenDelayMultiplier, kGameLogicConsoleTag)
 // ConsoleClass142

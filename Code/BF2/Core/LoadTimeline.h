@@ -19,6 +19,25 @@ void begin(const std::string& level);
 void repainted(double seconds);
 void repaintSkipped();
 
+// For the loading page of Menu/Modern: the part of the load that is behind, 0 to 1, as steady as the last load of the
+// level allows (LoadForecast.h); the seconds that are left; and the phase, "Textures" for example. A screen that has just
+// opened stands at 0 until its load begins.
+void screenOpened();
+double shown();
+double secondsLeft();
+std::string phase();
+
+// The file that the load opens, by its name alone, and how many it has opened in this phase; `usual` is how many there
+// were the last time, 0 when that is not known. FileManager tells of each one.
+void opened(const std::string& path);
+std::string item(int& count, int& usual);
+bool firstTime();                           // no finished load of the level in LoadTime.log: its shaders are compiled now
+
+// Work that a level needs only once, with a name of its own in the log: "Navmesh", from the mesh of the bots. Told again and
+// again while it lasts; a count of 0 ends it. work() gives its name, empty for none, and the part that is done, 0 to 1.
+void working(const std::string& name, int done, int count);
+std::string work(double& part);
+
 // Adds a line to the entry, for a subsystem that has its own figures.
 void note(const std::string& text);
 

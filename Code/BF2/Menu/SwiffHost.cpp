@@ -39,6 +39,7 @@
 #include "../Game/MapList.h"                // joinServer clears and saves the map list; getMapListCount
 #include "ServerLogoManager.h"              // the typed logo cache behind getServerLogoManager
 #include "../Game/GameServer/ServerInfo.h"
+#include "../Game/MatchRulesEngine.h"           // [CHOSEN, not recovered] docs/match-rules.md
 #include "../Game/GameServer/ServerSettings.h" // getServerNameString's local-server welcome message
 #include "../Game/DemoRecorder/DemoLibrary.h"
 #include "../Game/Persistence/LeaderBoard.h"       // fetchLeaderboard's key maps (non-virtual)
@@ -806,6 +807,7 @@ bool SwiffHost::joinServer(const std::string& address, int port, int queryPort)
 {
     if (m_flagEC4)
         return false;
+    matchrules::forget();                       // [CHOSEN, not recovered] docs/match-rules.md
     resetEndOfRoundInfo();
     setPage(0);
     IBase* profiles = classManager->getSingleton(std::string("LocalProfileManager"));
@@ -865,6 +867,7 @@ bool SwiffHost::hostServer()
 {
     if (m_flagEC4 == 1)
         return false;
+    matchrules::forget();                       // [CHOSEN, not recovered] docs/match-rules.md
     resetEndOfRoundInfo();
     setPage(0);
     IBase* profiles = classManager->getSingleton(std::string("LocalProfileManager"));

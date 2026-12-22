@@ -57,6 +57,16 @@ void LoadStat::registerAtIncLoadCallback(void (*callback)())
 
 // Increments loading progress by n and invokes the installed callback on every increment.
 // Callback throttling belongs to executeLoadCallback; moving it here changes repaint frequency.
+#if !DEDICATED
+namespace { void (*s_loadPaint)() = 0; }                    // [CHOSEN, not recovered]
+void setLoadPaint(void (*paint)()) { s_loadPaint = paint; }
+void paintLoad()
+{
+    if (s_loadPaint)
+        s_loadPaint();
+}
+#endif
+
 void LoadStat::incLoadCounter(int n)
 {
     m_loadCounter += n;
@@ -93,6 +103,8 @@ void LoadStat::executeLoadCallback()
 
     if (m_unknown08)                        // +0x08 - must be clear; [UNRESOLVED] what sets it
         return;
+
+    paintLoad();                            // [CHOSEN, not recovered] docs/loading.md
 
     // unthrottled, on every single call. See the note above.
     if (m_atIncCallback)
@@ -202,7 +214,16 @@ void LoadStat::unregisterLoadCallback()
     m_unknown0B = true;                      // +0x0B - loadCallback's "complete" flag
     executeLoadCallback();                   // the last one, and the only one that sees the flag
 
+#if DEDICATED
     g_system->sleep(100);                    // System +0x20 - see the note above
+#else
+    // [CHOSEN, not recovered] docs/loading.md: the same 100 ms, and a loading page that moves goes on meanwhile.
+    for (const double end = g_system->getWallClockTime() + 0.1; g_system->getWallClockTime() < end;)
+    {
+        g_system->sleep(5);
+        paintLoad();
+    }
+#endif
 
     m_loadCallback = 0;                      // +0x00
     if (m_unknown1C > 0.0f)

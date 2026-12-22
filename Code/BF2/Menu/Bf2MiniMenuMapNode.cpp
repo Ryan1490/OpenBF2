@@ -4,6 +4,7 @@
 #include "BF2HudManager.h"
 #include "HudColors.h"
 #include "HudCommander.h"                                   // +14C: isSquadSelected +30, getExpandedSquad +38
+#include "MinimapTexture.h"
 #include "HudSquad.h"                                       // +14C: the squad screen's map selection
 #include "../Core/SettingsRepostitory.h"                    // paintSelf: GLSWorldSizeZ / GLSWorldSizeX
 #include "../Core/System.h"                                 // WorldPref::getWorldTime (4C4400)
@@ -669,8 +670,8 @@ void Bf2MiniMenuMapNode::handleHudEvent(unsigned int id, hfe::EventNode*, void* 
     switch (id) {
     case 8:
         // Load the current level's minimap art, falling back to the default texture when absent. Requires game.
-        setMinimapTexture(hfe::formatString("Levels/%s/Hud/Minimap/ingameMap.tga",
-                                            hfe::game->getCurrentMapName().c_str()));
+        // [CHOSEN, not recovered] retail: Levels/%s/Hud/Minimap/ingameMap.tga
+        setMinimapTexture(hfe::hud::minimapTextureOf(hfe::game->getCurrentMapName()));
         return;
 
     case 2:

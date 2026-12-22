@@ -1,0 +1,92 @@
+// [CHOSEN, not recovered] The rules that a player chooses on the page of Menu/Modern for a match on his own computer:
+// how good the bots of each side are and how many each side has, which vehicles there are, who heals and so on.
+// docs/match-rules.md
+//
+// This half is plain values, without the engine: Code/Tests/match_rules.cpp. MatchRulesEngine.cpp puts them to work.
+
+#ifndef GAME_MATCHRULES_H
+#define GAME_MATCHRULES_H
+
+#include <string>
+#include <vector>
+
+namespace dice {
+namespace hfe {
+namespace matchrules {
+
+// The order is that of the text: new ones go to the end.
+enum Rule
+{
+    LevelOne, LevelTwo,         // of the bots of a side: 0 to 4; -1: the mod's
+    Brain,                      // enum Brains
+    Share,                      // percent of the bots that are on side 1
+    SpawnTime,                  // seconds
+    DownTime, StartDelay,       // seconds; -1: the server's
+    Rounds,                     // 0: no end
+    HurtSoldiers, HurtVehicles, BlastSoldiers, BlastVehicles, Mines,    // whether they hurt one's own side
+    Regen, RegenSpeed,          // enum Healing; percent
+    Vehicles, VehicleDelay,     // enum Allowed; percent
+    Realistic,                  // no mark on a hit, no view from outside
+    Range,                      // percent of what the bots' weapons reach in the mod and in the level
+    RuleCount
+};
+enum Brains { ModBrain, BotBrain, OriginalBots };
+enum Healing { ModHealing, NoHealing, HealPlayers, HealEveryone };
+enum Allowed { EveryVehicle, NoAircraft, NoArmour, OnFoot };
+
+struct Offer
+{
+    const char*      name;                  // of its text on the page: "rule.<name>"
+    int              standard;
+    std::vector<int> values;                // from the lowest
+};
+const Offer& offer(Rule rule);
+
+// The next value that is offered, `by` places further; the first or the last one at the end.
+int stepped(Rule rule, int value, int by);
+
+struct Rules
+{
+    int value[RuleCount];
+
+    Rules();                                // the standard ones
+    int& operator[](Rule rule) { return value[rule]; }
+    int  operator[](Rule rule) const { return value[rule]; }
+    bool operator==(const Rules& other) const;
+};
+
+// Those of the bots, which are kept for each map; the others are for the match.
+bool ofBots(Rule rule);
+
+// Digits, '-' and '_' only. What is missing or not offered comes back as the standard value.
+std::string textOf(const Rules& rules);
+Rules       rulesOf(const std::string& text);
+
+// `kind` is one of mapinfo::kindOf. Boats stay always: a side that begins on a ship has no other way to the land.
+bool removes(int allowed, const std::string& kind);
+
+// Console lines for after the level's own scripts, which else have the last word. `count` below 0: the level's number.
+std::vector<std::string> linesOf(const Rules& rules, bool bots, int count);
+// For before the scripts of the next match: the engine's own values, where a mod may leave them unsaid.
+std::vector<std::string> linesToUndo();
+
+// What suits a layout, out of its own scripts.
+struct Ground
+{
+    Ground() : size(16), flags(0), metres(0.0), ranges(false) { held[0] = held[1] = 0; }
+
+    int    size, flags, held[2];            // `held`: the flags of side 1 and side 2 at the start
+    double metres;                          // the width of the combat area; 0: not known
+    bool   ranges;                          // it sets the ranges of the weapons itself
+};
+struct Advice { int count, share, level, range; };
+Advice adviceFor(const Ground& ground);
+
+// For PlayerManager::getTeamToAddPlayer.
+void weightsOf(const Rules& rules, float& one, float& two);
+
+} // namespace matchrules
+} // namespace hfe
+} // namespace dice
+
+#endif // GAME_MATCHRULES_H

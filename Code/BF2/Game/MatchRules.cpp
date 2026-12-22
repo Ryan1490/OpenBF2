@@ -1,0 +1,182 @@
+// [CHOSEN, not recovered] docs/match-rules.md
+#include "MatchRules.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <sstream>
+
+namespace dice {
+namespace hfe {
+namespace matchrules {
+
+const Offer& offer(Rule rule)
+{
+    static const std::vector<int> levels = { -1, 0, 1, 2, 3, 4 }, yes = { 0, 1 };
+    static const Offer offers[RuleCount] = {
+        { "level1", -1, levels },
+        { "level2", -1, levels },
+        { "brain", ModBrain, { ModBrain, BotBrain, OriginalBots } },
+        { "share", 50, { 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 } },
+        { "spawnTime", 15, { 0, 5, 10, 15, 20, 30, 45, 60 } },
+        { "downTime", -1, { -1, 5, 10, 15, 20, 30, 45, 60 } },
+        { "startDelay", -1, { -1, 0, 5, 10, 15, 30, 60 } },
+        { "rounds", 0, { 0, 1, 2, 3, 5, 10 } },
+        { "hurtSoldiers", 0, yes },
+        { "hurtVehicles", 0, yes },
+        { "blastSoldiers", 0, yes },
+        { "blastVehicles", 0, yes },
+        { "mines", 0, yes },
+        { "regen", ModHealing, { ModHealing, NoHealing, HealPlayers, HealEveryone } },
+        { "regenSpeed", 100, { 50, 100, 150, 200, 300 } },
+        { "vehicles", EveryVehicle, { EveryVehicle, NoAircraft, NoArmour, OnFoot } },
+        { "vehicleDelay", 100, { 25, 50, 100, 200, 300 } },
+        { "realistic", 0, yes },
+        { "range", 100, { 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 250, 300 } } };
+    return offers[rule];
+}
+
+int stepped(Rule rule, int value, int by)
+{
+    const std::vector<int>& values = offer(rule).values;
+    int place = static_cast<int>(std::lower_bound(values.begin(), values.end(), value) - values.begin());
+    const bool offered = place < static_cast<int>(values.size()) && values[place] == value;
+    place += offered || by <= 0 ? by : by - 1;
+    return values[(std::max)(0, (std::min)(static_cast<int>(values.size()) - 1, place))];
+}
+
+bool ofBots(Rule rule)
+{
+    return rule == LevelOne || rule == LevelTwo || rule == Brain || rule == Share || rule == Range;
+}
+
+Rules::Rules()
+{
+    for (int i = 0; i < RuleCount; ++i)
+        value[i] = offer(static_cast<Rule>(i)).standard;
+}
+
+bool Rules::operator==(const Rules& other) const
+{
+    return std::equal(value, value + RuleCount, other.value);
+}
+
+std::string textOf(const Rules& rules)
+{
+    std::string text;
+    for (int i = 0; i < RuleCount; ++i)
+        text += (i ? "_" : "") + std::to_string(rules.value[i]);
+    return text;
+}
+
+Rules rulesOf(const std::string& text)
+{
+    Rules rules;
+    std::istringstream parts(text);
+    std::string part;
+    for (int i = 0; i < RuleCount && std::getline(parts, part, '_'); ++i)
+    {
+        const std::vector<int>& values = offer(static_cast<Rule>(i)).values;
+        char* end = 0;
+        const long value = std::strtol(part.c_str(), &end, 10);
+        if (!part.empty() && !*end && std::find(values.begin(), values.end(), static_cast<int>(value)) != values.end())
+            rules.value[i] = static_cast<int>(value);
+    }
+    return rules;
+}
+
+bool removes(int allowed, const std::string& kind)
+{
+    const bool aircraft = kind == "jet" || kind == "helicopter" || kind == "attackHelicopter";
+    const bool armour = kind == "tank" || kind == "apc";
+    // Without armour there are still aircraft, and so the guns against them.
+    return allowed == NoAircraft ? aircraft : allowed == NoArmour ? armour
+         : allowed == OnFoot && (aircraft || armour || kind == "antiair" || kind == "jeep");
+}
+
+static std::string line(const char* what, double value)
+{
+    std::ostringstream text;
+    text << what << ' ' << value;
+    return text.str();
+}
+
+std::vector<std::string> linesOf(const Rules& rules, bool bots, int count)
+{
+    std::vector<std::string> lines;
+    if (bots)
+    {
+        if (count >= 0)
+        {
+            lines.push_back("aiSettings.maxBotsIncludeHumans 0");
+            lines.push_back(line("aiSettings.setMaxNBots", count));
+        }
+        const std::string system = rules[Brain] == BotBrain ? " Advanced" : " Legacy";
+        if (rules[Brain] != ModBrain)
+        {
+            lines.push_back("aiSettings.botSystem" + system);
+            lines.push_back("aiSettings.squadSystem" + system);
+        }
+        if (rules[Brain] == OriginalBots)       // ours has no commander that is meant for everybody yet: the mod says
+            lines.push_back("aiSettings.commanderSystem" + system);
+        int known = 0, sum = 0;
+        for (int side = 1; side <= 2; ++side)
+        {
+            const int level = rules[side == 1 ? LevelOne : LevelTwo];
+            if (level < 0)
+                continue;
+            lines.push_back(line("aiSettings.botDifficulty", level) + " " + std::to_string(side));
+            ++known;
+            sum += level;
+        }
+        if (known)                              // the original bots have one skill, 0 to 1, for both sides
+            lines.push_back(line("aiSettings.setBotSkill", sum / (4.0 * known)));
+    }
+    if (rules[Regen] != ModHealing)
+    {
+        lines.push_back(line("gameLogic.regenEnabled", rules[Regen] != NoHealing));
+        if (rules[Regen] != NoHealing)
+        {
+            lines.push_back("gameLogic.regenSoldierDefault 1");
+            lines.push_back(line("gameLogic.regenAIEnabled", rules[Regen] == HealEveryone));
+            lines.push_back(line("gameLogic.regenAIDefault", rules[Regen] == HealEveryone));
+        }
+    }
+    if (rules[Regen] != NoHealing && rules[RegenSpeed] != 100)
+        lines.push_back(line("gameLogic.regenRateMultiplier", rules[RegenSpeed] / 100.0));
+    return lines;
+}
+
+std::vector<std::string> linesToUndo()
+{
+    return { "aiSettings.botSystem Legacy", "aiSettings.squadSystem Legacy", "aiSettings.commanderSystem Legacy",
+             "aiSettings.botDifficulty -1", "gameLogic.regenEnabled 1", "gameLogic.regenSoldierDefault 0",
+             "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1" };
+}
+
+static int rounded(double value) { return static_cast<int>(std::floor(value + 0.5)); }
+
+// AIX, whose levels of 64 players let weapons reach 1.4 times and those of 32 players 1.2 times as far as on 16: about
+// 2050, 1500 and 900 metres on Dalian. Its numbers of bots there come to seven for a flag.
+Advice adviceFor(const Ground& ground)
+{
+    Advice advice;
+    const int wanted = ground.flags > 0 ? 4 * rounded(7.0 * ground.flags / 4.0) : ground.size;
+    advice.count = (std::max)(12, (std::min)(63, wanted));
+    // Who holds fewer flags attacks, and needs more men for it.
+    advice.share = ground.flags > 0 ? 50 + 5 * rounded(2.0 * (ground.held[1] - ground.held[0]) / ground.flags) : 50;
+    advice.level = 2;
+    const double metres = ground.metres > 0.0 ? ground.metres : ground.size > 32 ? 2050.0 : ground.size > 16 ? 1475.0 : 900.0;
+    advice.range = ground.ranges ? 100 : 100 + 10 * (std::max)(0, (std::min)(5, rounded((metres - 900.0) / 1150.0 * 4.0)));
+    return advice;
+}
+
+void weightsOf(const Rules& rules, float& one, float& two)
+{
+    one = static_cast<float>(rules[Share]);
+    two = static_cast<float>(100 - rules[Share]);
+}
+
+} // namespace matchrules
+} // namespace hfe
+} // namespace dice

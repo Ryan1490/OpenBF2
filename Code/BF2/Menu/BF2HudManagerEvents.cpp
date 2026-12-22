@@ -28,6 +28,7 @@
 #include "../IO/Network/INetworkable.h"
 #include "../Scene/Object/PlayerManager.h"
 #include "../Sound/BfSound.h"
+#include "MinimapTexture.h"
 #include <cstring>
 #include <utility>
 
@@ -41,7 +42,7 @@ namespace hud {
 void BF2HudManager::configureMap(const std::string& name)
 {
     if (!hudMap || !gameLogic) return;
-    auto texture = formatString("Levels/%s/Hud/Minimap/ingameMap.tga", name.c_str());
+    std::string texture = minimapTextureOf(name);       // [CHOSEN, not recovered] retail: Levels/%s/Hud/Minimap/ingameMap.tga
     hudMap->setMinimapTexture(std::move(texture));
     texture = formatString("Ingame/Flags/Icons/Minimap/%s/miniMap_flag.tga", gameLogic->getTeamName(1).c_str());
     hudMap->setTeamFlagTexture(std::move(texture), 1);

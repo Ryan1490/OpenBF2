@@ -30,10 +30,21 @@ input selection { background-color: #4da3ff80; }
 
 /* ---- who plays, and the entries ---- */
 
-#login, #entries { position: absolute; left: 7%; width: 560dp; animation: 0.25s cubic-out 1 rise; }
+#login, #entries { position: absolute; left: 7%; width: 560dp; animation: 0.32s cubic-out 1 rise; }
 #login { top: 24%; }
 #entries { bottom: 20%; }
-@keyframes rise { from { opacity: 0; margin-left: -24dp; } to { opacity: 1; margin-left: 0dp; } }
+@keyframes rise { from { left: 5.4%; } to { left: 7%; } }
+/* one after the other: the lower an entry, the longer it takes */
+.entry { position: relative; }
+.entry:nth-of-type(1) { animation: 0.34s cubic-out 1 enter; }
+.entry:nth-of-type(2) { animation: 0.40s cubic-out 1 enter; }
+.entry:nth-of-type(3) { animation: 0.46s cubic-out 1 enter; }
+.entry:nth-of-type(4) { animation: 0.52s cubic-out 1 enter; }
+.entry:nth-of-type(5) { animation: 0.58s cubic-out 1 enter; }
+.entry:nth-of-type(6) { animation: 0.64s cubic-out 1 enter; }
+.entry:nth-of-type(7) { animation: 0.70s cubic-out 1 enter; }
+.entry:nth-of-type(8) { animation: 0.76s cubic-out 1 enter; }
+@keyframes enter { from { left: -26dp; } to { left: 0dp; } }
 
 #profiles { max-height: 300dp; margin: 18dp 0 14dp 0; overflow: hidden auto; }
 .profile {
@@ -67,7 +78,6 @@ input selection { background-color: #4da3ff80; }
 	transition: color padding-left background-color 0.13s cubic-out;
 }
 .entry .note { font-size: 18dp; font-weight: normal; color: #a4b0c0; margin-left: 16dp; }
-.entry.small { font-size: 24dp; line-height: 32dp; color: #a4b0c0; }
 .entry:hover, .entry:focus-visible { padding-left: 20dp; color: #ffffff; background-color: #4da3ff38; }
 
 #me { position: absolute; left: 7%; bottom: 7%; }
@@ -84,9 +94,9 @@ input selection { background-color: #4da3ff80; }
 	background-color: #0c1016e4;
 	border: 1dp #ffffff1c;
 	border-radius: 16dp;
-	animation: 0.2s cubic-out 1 open;
+	animation: 0.3s cubic-out 1 open;
 }
-@keyframes open { from { opacity: 0; } to { opacity: 1; } }
+@keyframes open { from { top: 9.6%; bottom: 4.4%; } to { top: 7%; bottom: 7%; } }
 .top { display: flex; align-items: center; height: 54dp; margin-bottom: 12dp; }
 .top .name { flex: 1 1 0; font-size: 28dp; line-height: 36dp; font-weight: bold; }
 .round {
@@ -102,19 +112,56 @@ input selection { background-color: #4da3ff80; }
 .chips { display: flex; padding: 4dp; gap: 4dp; margin: 5dp 0 13dp 0; background-color: #ffffff0c; border-radius: 12dp; }
 .wideChips { width: 560dp; margin: 0 14dp 0 0; }
 
-#maps { width: 330dp; height: 100%; }
-.pick { padding: 8dp 16dp; margin: 0 8dp 3dp 0; border-radius: 10dp; background-color: #ffffff08; cursor: pointer; transition: background-color 0.1s; }
+#maps { width: 290dp; height: 100%; }
+.pick { position: relative; padding: 8dp 16dp; margin: 0 8dp 3dp 0; border-radius: 10dp; background-color: #ffffff08; cursor: pointer; transition: background-color 0.1s; }
 .pick:hover { background-color: #ffffff1a; }
 .pick.chosen { background-color: #4da3ff40; }
 
-#map { flex: 1 1 0; height: 100%; }
-#picture { width: 100%; height: 62%; margin-bottom: 16dp; border-radius: 14dp; background-color: #00000050; }
-#mapText { font-size: 17dp; line-height: 25dp; color: #b6c1cf; max-height: 26%; overflow: hidden auto; }
+#map { width: 462dp; height: 100%; }
+#about2 { height: 100%; }
+#picture { width: 100%; height: 210dp; margin-bottom: 16dp; border-radius: 14dp; background-color: #00000050; }
+#mapText { font-size: 17dp; line-height: 25dp; color: #b6c1cf; max-height: 50%; overflow: hidden auto; }
 
-#setup { width: 430dp; height: 100%; display: flex; flex-direction: column; overflow: hidden auto; }
-#setup .slider { width: 100%; margin: 5dp 0 13dp 0; }
-#setup .number { width: 52dp; }
-.choiceLine { display: flex; align-items: center; height: 40dp; }
+#setup { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; }
+#rules { flex: 1 1 0; overflow: hidden auto; padding-right: 6dp; }
+#rules .chips { margin: 4dp 0 9dp 0; }
+.tabs { display: flex; height: 38dp; margin-bottom: 12dp; border-bottom: 1dp #ffffff20; }
+.tabs .tab { flex: 1 1 auto; height: 32dp; padding: 0 6dp; border-radius: 16dp; text-align: center; font-size: 17dp; line-height: 32dp; color: #a4b0c0; }
+.tabs .tab:hover { color: #ffffff; }
+.tabs .tab.chosen { color: #07121f; }
+.ruleNote { margin-bottom: 10dp; font-size: 14dp; line-height: 19dp; color: #a4b0c0; }
+.ruleLine { display: flex; align-items: center; height: 42dp; margin-bottom: 3dp; padding: 0 10dp; border-radius: 10dp; background-color: #ffffff08; }
+.ruleLine:hover { background-color: #ffffff14; }
+.ruleName { flex: 1 1 0; }
+.ruleTitle { height: 20dp; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 16dp; line-height: 20dp; color: #e9eef5; }
+.ruleAdvice { height: 15dp; overflow: hidden; white-space: nowrap; font-size: 12dp; line-height: 15dp; color: #ffb454; }
+.ruleAdvice.met { color: #7c8898; }
+.ruleControl { display: flex; align-items: center; width: 320dp; height: 34dp; }
+.ruleControl .arrow { width: 30dp; }
+.ruleControl .rail { margin-left: 0; }
+.ruleWord { flex: 1 1 0; height: 34dp; overflow: hidden; white-space: nowrap; text-align: center; font-size: 16dp; line-height: 33dp; font-weight: bold; color: #ffffff; }
+.ruleNumber { width: 104dp; overflow: hidden; white-space: nowrap; text-align: right; font-size: 16dp; line-height: 34dp; font-weight: bold; color: #ffffff; }
+.ruleButtons { display: flex; flex-wrap: wrap; gap: 8dp; margin-top: 12dp; }
+.button.small { padding: 5dp 14dp; font-size: 14dp; line-height: 20dp; border-radius: 15dp; }
+.savedMatch { display: flex; align-items: center; margin-bottom: 3dp; border-radius: 10dp; background-color: #ffffff08; }
+.savedMatch:hover { background-color: #ffffff1a; }
+.savedMatch.chosen { background-color: #4da3ff40; }
+.savedPick { flex: 1 1 0; padding: 8dp 14dp; cursor: pointer; }
+.savedDrop { width: 40dp; height: 40dp; text-align: center; font-size: 20dp; line-height: 38dp; color: #8c99ab; cursor: pointer; }
+.savedDrop:hover { color: #ff8a7f; }
+.listMove { width: 30dp; height: 40dp; text-align: center; font-size: 11dp; line-height: 40dp; color: #8c99ab; cursor: pointer; }
+.listMove:hover { color: #ffffff; }
+.listNow { color: #7fbcff; }
+.listButtons { margin: 10dp 0 12dp 0; }
+.pickAdd { position: absolute; right: 8dp; top: 10dp; width: 32dp; height: 32dp; border-radius: 16dp; text-align: center; font-size: 22dp; line-height: 30dp; color: #8c99ab; cursor: pointer; }
+.pickAdd:hover { color: #ffffff; background-color: #4da3ff66; }
+.startLine { display: flex; gap: 10dp; }
+.startLine .wide { font-size: 17dp; padding: 10dp 16dp; }
+.startLine .strong { flex: 1 1 0; }
+.saveLine { display: flex; align-items: center; gap: 10dp; margin-top: 12dp; }
+.nameField { flex: 1 1 0; position: relative; }
+.nameField input { display: block; width: 100%; }
+.nameHint { position: absolute; left: 13dp; top: 0; right: 0; height: 100%; line-height: 38dp; color: #8c99ab; pointer-events: none; }
 .button.wide { font-size: 20dp; line-height: 30dp; padding: 10dp 20dp; border-radius: 25dp; margin-top: 12dp; }
 
 .filters { display: flex; align-items: center; gap: 12dp; height: 44dp; margin-bottom: 12dp; }
@@ -148,22 +195,265 @@ input selection { background-color: #4da3ff80; }
 	background-color: #33291cf4;
 	border: 1dp #ffb45460;
 	border-radius: 14dp;
+	animation: 0.28s cubic-out 1 say;
 }
+@keyframes say { from { bottom: 16dp; } to { bottom: 40dp; } }
 
 /* ---- pause: the game itself is behind, out of focus ---- */
 
-#pause { position: absolute; left: 7%; top: 28%; width: 560dp; animation: 0.16s cubic-out 1 rise; }
+#pause { position: absolute; left: 7%; top: 28%; width: 560dp; animation: 0.28s cubic-out 1 rise; }
 
 /* ---- loading ---- */
 
 body.loading { background-color: #0a0d12; }
-#wall { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
-#veil { position: absolute; left: 0; top: 40%; right: 0; bottom: 0; decorator: vertical-gradient( #05080c00 #05080cf4 ); }
-#about { position: absolute; left: 5%; right: 5%; bottom: 60dp; }
-#about .text { width: 60%; margin: 8dp 0 24dp 0; color: #c4cedb; }
-#bar { height: 8dp; border-radius: 4dp; background-color: #ffffff24; }
-#bar .fill { border-radius: 4dp; }
-#ready { position: absolute; right: 0; bottom: 34dp; }
+.wall { position: absolute; left: 0; top: 0; right: 0; bottom: 0; opacity: 0; }
+.wall.moves { transition: opacity 1.4s cubic-in-out; }
+.wall.seen { opacity: 1; }
+#veil { position: absolute; left: 0; top: 30%; right: 0; bottom: 0; decorator: vertical-gradient( #05080c00 #05080cf0 ); }
+#dusk { position: absolute; left: 0; top: 0; right: 0; bottom: 0; decorator: horizontal-gradient( #05080cd8 #05080c00 ); }
+/* ---- the card of a level: card.rml ---- */
+
+.card { width: 540dp; background-color: #0c1016ec; border: 1dp #ffffff2c; border-radius: 14dp; overflow: hidden; }
+.cardHead { padding: 10dp 16dp 0 16dp; }
+.cardLine { display: flex; }
+.cardTitle { flex: 1 1 0; height: 28dp; overflow: hidden; white-space: nowrap; font-size: 21dp; line-height: 28dp; font-weight: bold; color: #ffffff; }
+.cardKind { font-size: 14dp; line-height: 28dp; color: #4da3ff; font-weight: bold; }
+.cardVersus { flex: 1 1 0; height: 28dp; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; font-size: 14dp; line-height: 28dp; color: #a4b0c0; }
+/* the two sheets of the plan, on its upper edge */
+.cardTabs { display: flex; height: 30dp; margin: 0 12dp 0 -10dp; }
+.cardTab {
+	height: 28dp; padding: 0 10dp; border-bottom: 2dp #ffffff00; font-size: 14dp; line-height: 28dp; font-weight: bold; color: #a4b0c0; cursor: pointer;
+	transition: color border-bottom-color 0.12s;
+}
+.cardTab:hover { color: #ffffff; }
+.cardTab.chosen { color: #ffffff; border-bottom-color: #4da3ff; }
+/* the plan: the ground, and along two edges how far it is */
+.cardPlan { position: relative; width: 538dp; height: 538dp; overflow: hidden; background-color: #10161e; }
+.cardPlan.ruled { height: 524dp; }
+.cardAcross { position: absolute; left: 34dp; top: 0; width: 504dp; height: 20dp; overflow: hidden; clip: always; }
+.cardUp { position: absolute; left: 0; top: 20dp; width: 34dp; height: 504dp; overflow: hidden; clip: always; }
+.cardAxis { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.cardAcross { border-bottom: 1dp #ffffff50; height: 19dp; }
+.cardUp { border-right: 1dp #ffffff50; width: 33dp; }
+.cardTick { position: absolute; background-color: #ffffff90; }
+.cardAcross .cardTick { bottom: 0; width: 1dp; height: 6dp; }
+.cardUp .cardTick { right: 0; width: 6dp; height: 1dp; }
+.cardAcross .cardTick.half { height: 3dp; }
+.cardUp .cardTick.half { width: 3dp; }
+.cardMetres { position: absolute; font-size: 10dp; line-height: 12dp; color: #c3cddb; }
+.cardAcross .cardMetres { top: 1dp; width: 40dp; margin-left: -20dp; text-align: center; }
+.cardUp .cardMetres { right: 8dp; width: 26dp; height: 12dp; margin-top: -6dp; text-align: right; }
+.cardOrigin { position: absolute; left: 0; top: 2dp; width: 26dp; text-align: right; font-size: 10dp; line-height: 12dp; color: #c3cddb; }
+.cardMap { position: relative; width: 538dp; height: 538dp; overflow: hidden; clip: always; background-color: #05080c; cursor: move; drag: drag; }
+.ruled .cardMap { position: absolute; left: 34dp; top: 20dp; width: 504dp; height: 504dp; }
+.cardSheet { position: absolute; }
+.cardGround { position: absolute; }
+.cardHatching { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.cardColumn { position: absolute; top: 0; width: 1dp; height: 100%; background-color: #ffffff1e; }
+.cardRow { position: absolute; left: 0; width: 100%; height: 1dp; background-color: #ffffff1e; }
+.cardLetter { position: absolute; top: 3dp; width: 20dp; margin-left: -10dp; text-align: center; font-size: 11dp; line-height: 14dp; font-weight: bold; color: #ffffff90; }
+.cardNumber { position: absolute; left: 5dp; height: 14dp; margin-top: -7dp; font-size: 11dp; line-height: 14dp; font-weight: bold; color: #ffffff90; }
+.cardFlag, .cardSpot { position: absolute; width: 0; height: 0; }
+.cardPole { position: absolute; left: -22dp; top: -22dp; width: 44dp; height: 44dp; }
+.cardName {
+	position: absolute; left: -80dp; top: 8dp; width: 160dp;
+	text-align: center; font-size: 12dp; line-height: 14dp; font-weight: bold; color: #ffffff;
+	font-effect: outline( 2dp #000000d0 );
+}
+.cardSpot div { position: absolute; left: -9dp; top: -9dp; width: 18dp; height: 18dp; image-color: #e2e6ec; transition: opacity 0.15s; }
+.cardSpot.light div { opacity: 0; }
+/* a vehicle is pointed at in the list or in a band: the others step back */
+.cardPole, .cardName { transition: opacity 0.15s; }
+.pointing .cardSpot div { opacity: 0.12; }
+.pointing .cardSpot.light div { opacity: 0; }
+.pointing .cardPole { opacity: 0.35; }
+.pointing .cardName { opacity: 0.2; }
+.pointing .cardSpot.lit { z-index: 2; }
+.pointing .cardSpot.lit div {
+	left: -16dp; top: -16dp; width: 26dp; height: 26dp; padding: 3dp; opacity: 1; image-color: #ffffff;
+	background-color: #ffb454a0; border: 1dp #ffd9a0; border-radius: 16dp;
+}
+.cardTold { position: absolute; left: 44dp; bottom: 10dp; padding: 6dp 12dp; border-radius: 8dp; background-color: #0b111af0; opacity: 0; visibility: hidden; transition: opacity visibility 0.15s; pointer-events: none; }
+.pointing .cardTold { opacity: 1; visibility: visible; }
+.cardToldName { font-size: 16dp; line-height: 22dp; font-weight: bold; color: #ffffff; }
+.cardToldMore { font-size: 13dp; line-height: 18dp; color: #ffcf8f; }
+.cardSpot.first div, .first .cardIcon { image-color: #ff8a7f; }
+.cardSpot.second div, .second .cardIcon { image-color: #7fbcff; }
+.free .cardIcon { image-color: #e2e6ec; }
+/* over the plan, in its upper right corner */
+.cardTools { position: absolute; right: 8dp; top: 42dp; display: flex; height: 26dp; border-radius: 7dp; background-color: #0b111ae0; overflow: hidden; }
+.cardTool { width: 28dp; height: 26dp; line-height: 25dp; font-size: 16dp; text-align: center; color: #d3dbe6; cursor: pointer; transition: background-color 0.1s; }
+.cardTool.times { width: 42dp; font-size: 12dp; color: #a4b0c0; }
+.cardTool.wide { width: 82dp; font-size: 13dp; }
+.cardTool:hover, .cardTool.chosen { background-color: #4da3ff60; color: #ffffff; }
+.cardChoices {
+	position: absolute; right: 8dp; top: 66dp; width: 226dp; padding: 6dp 4dp; border-radius: 9dp; background-color: #0b111af2;
+	opacity: 0; visibility: hidden; pointer-events: none; transition: opacity top visibility 0.18s cubic-out;
+}
+.cardChoices.open { opacity: 1; top: 74dp; visibility: visible; pointer-events: auto; }
+.cardChoice { display: flex; align-items: center; height: 34dp; padding: 0 10dp; border-radius: 6dp; font-size: 14dp; color: #e9eef5; cursor: pointer; }
+.cardChoice:hover { background-color: #ffffff14; }
+.cardInset { position: absolute; right: 12dp; bottom: 12dp; width: 116dp; height: 116dp; border: 1dp #ffffffd0; border-radius: 3dp; overflow: hidden; clip: always; background-color: #05080c; }
+.cardWhole { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.cardSeen { position: absolute; border: 2dp #ff3b30; }
+.cardMap, .cardAcross, .cardUp, .cardOrigin, .cardTools { transition: all 0.28s cubic-out; }
+.listed .cardMap, .ruled.listed .cardMap { left: 16dp; top: 10dp; width: 212dp; height: 212dp; }
+.listed .cardAcross, .listed .cardUp, .listed .cardOrigin, .listed .cardTools, .listed .cardChoices { opacity: 0; visibility: hidden; pointer-events: none; }
+.listed .cardName, .listed .cardLetter, .listed .cardNumber, .listed .cardInset { display: none; }
+.listed .cardPole { left: -11dp; top: -11dp; width: 22dp; height: 22dp; }
+.listed .cardSpot div { left: -5dp; top: -5dp; width: 10dp; height: 10dp; }
+.listed.pointing .cardSpot.lit div { left: -11dp; top: -11dp; width: 18dp; height: 18dp; padding: 2dp; }
+.listed .cardTold { left: 246dp; top: 20dp; bottom: auto; background-color: #00000000; padding: 0; }
+.listed .cardToldName { font-size: 21dp; line-height: 28dp; }
+.listed .cardToldMore { font-size: 15dp; line-height: 22dp; }
+.cardHint { position: absolute; left: 246dp; top: 20dp; width: 270dp; font-size: 14dp; line-height: 20dp; color: #8a97a8; transition: opacity 0.15s; }
+.pointing .cardHint { opacity: 0; }
+.cardList {
+	position: absolute; left: 0; right: 0; top: 60%; bottom: 0; padding: 10dp 18dp;
+	display: flex; gap: 24dp; overflow: hidden auto; cursor: arrow;
+	opacity: 0; visibility: hidden; pointer-events: none;
+	transition: opacity top visibility 0.28s cubic-out;
+}
+.cardList.open { opacity: 1; top: 232dp; visibility: visible; pointer-events: auto; }
+.cardSide { flex: 1 1 0; }
+.cardArmy { font-size: 17dp; line-height: 24dp; font-weight: bold; margin-bottom: 8dp; color: #ff8a7f; }
+.second .cardArmy { color: #7fbcff; }
+.cardArmy.free { margin-top: 18dp; color: #e2e6ec; }
+.cardVehicle { display: flex; align-items: center; height: 28dp; padding: 0 8dp 0 4dp; margin-bottom: 3dp; border-radius: 7dp; background-color: #ffffff0a; font-size: 14dp; }
+.cardVehicle:hover { background-color: #ffb45440; }
+.cardVehicle .grow { height: 20dp; line-height: 20dp; overflow: hidden; white-space: nowrap; }
+.cardVehicle .cardIcon { width: 24dp; height: 24dp; margin-right: 8dp; }
+.cardCount { font-weight: bold; color: #ffffff; }
+.cardVehicle .cardCount { width: 38dp; text-align: right; }
+.cardDelay { width: 74dp; text-align: right; font-size: 13dp; color: #a4b0c0; }
+.cardBand { display: flex; align-items: center; padding: 6dp 10dp 6dp 12dp; height: 46dp; decorator: horizontal-gradient( #7a221acc #3a1512a0 ); }
+.cardBand.second { decorator: horizontal-gradient( #1d4a86cc #12263fa0 ); }
+.cardOwner { display: flex; align-items: center; width: 112dp; }
+.cardBanner { width: 45dp; height: 30dp; margin-right: 10dp; border: 1dp #00000090; }
+.cardTickets { font-size: 24dp; line-height: 30dp; font-weight: bold; color: #ffffff; }
+.cardForce { cursor: pointer; position: relative; width: 50dp; height: 44dp; text-align: center; }
+.cardForce .cardIcon { position: absolute; left: 5dp; top: 0; width: 28dp; height: 28dp; image-color: #ffffff; }
+.cardForce .cardCount { position: absolute; left: 32dp; top: 11dp; font-size: 14dp; line-height: 18dp; }
+.cardForce.more .cardCount { left: 0; width: 50dp; font-size: 16dp; color: #d3dbe6; }
+.cardForce.more:hover .cardCount { color: #ffffff; }
+.cardCalled { position: absolute; left: 1dp; top: 29dp; width: 46dp; height: 14dp; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11dp; line-height: 14dp; color: #d3dbe6; }
+
+/* ---- the loading page ---- */
+
+/* no picture at all: the page draws its ground */
+#plain { position: absolute; left: 0; top: 0; right: 0; bottom: 0; decorator: linear-gradient( 135deg, #1b2836 0%, #131c27 45%, #0a0f16 100% ); }
+
+.loading .card { position: absolute; right: 5%; top: 3%; }
+#about { position: absolute; left: 5%; width: 780dp; bottom: 122dp; }
+@media (max-aspect-ratio: 17/10) { #about { width: 650dp; } }
+/* 4:3 and 5:4: less room beside the text */
+@media (max-aspect-ratio: 3/2) {
+	.card { width: 420dp; }
+	.cardVersus { font-size: 12dp; }
+	.cardMap, .cardPlan { width: 418dp; height: 418dp; }
+	.cardPlan.ruled { height: 404dp; }
+	.cardAcross { width: 384dp; }
+	.cardUp { height: 384dp; }
+	.ruled .cardMap { width: 384dp; height: 384dp; }
+	.cardForce { width: 36dp; }
+	.cardForce .cardIcon { left: 0; width: 22dp; height: 22dp; top: 11dp; }
+	.cardForce .cardCount { left: 21dp; top: 13dp; font-size: 13dp; }
+	.cardForce.more .cardCount { width: 36dp; }
+	.cardCalled { display: none; }
+	#about { width: 500dp; }
+}
+
+/* in Create a match: as high as the page has room for, and the column of the rules beside it */
+.sheet .card { width: 460dp; }
+.sheet .cardKind { display: none; }
+.sheet .cardVersus { font-size: 13dp; }
+.sheet .cardMap, .sheet .cardPlan { width: 458dp; height: 458dp; }
+.sheet .cardPlan.ruled { height: 444dp; }
+.sheet .cardAcross { width: 424dp; }
+.sheet .cardUp { height: 424dp; }
+.sheet .ruled .cardMap { width: 424dp; height: 424dp; }
+.sheet .cardForce { width: 40dp; }
+.sheet .cardCalled { width: 37dp; }
+/* its list of vehicles: a smaller plan above, and the time below each name */
+.sheet .listed .cardMap, .sheet .ruled.listed .cardMap { left: 14dp; top: 10dp; width: 176dp; height: 176dp; }
+.sheet .listed .cardTold, .sheet .cardHint { left: 206dp; width: 236dp; }
+.sheet .listed .cardToldName { font-size: 18dp; line-height: 24dp; }
+.sheet .cardList { padding: 8dp 12dp; gap: 12dp; }
+.sheet .cardList.open { top: 194dp; }
+.sheet .cardVehicle { position: relative; height: 38dp; }
+.sheet .cardVehicle .grow { height: 38dp; line-height: 20dp; padding-top: 2dp; }
+.sheet .cardVehicle .cardDelay { position: absolute; left: 36dp; top: 20dp; width: 140dp; text-align: left; font-size: 12dp; line-height: 15dp; }
+@media (max-aspect-ratio: 17/10) {
+	#maps { width: 230dp; }
+	.ruleControl { width: 250dp; }
+	.ruleNumber { width: 88dp; }
+	.tabs .tab { font-size: 15dp; }
+}
+@media (max-aspect-ratio: 3/2) {
+	#maps { width: 170dp; }
+	#map { width: 352dp; }
+	.sheet .card { width: 350dp; }
+	.sheet .cardVersus { display: none; }
+	.sheet .cardMap, .sheet .cardPlan { width: 348dp; height: 348dp; }
+	.sheet .cardPlan.ruled { height: 334dp; }
+	.sheet .cardAcross { width: 314dp; }
+	.sheet .cardUp { height: 314dp; }
+	.sheet .ruled .cardMap { width: 314dp; height: 314dp; }
+	.sheet .listed .cardMap, .sheet .ruled.listed .cardMap { width: 132dp; height: 132dp; }
+	.sheet .listed .cardTold, .sheet .cardHint { left: 160dp; width: 176dp; }
+	.sheet .cardList.open { top: 150dp; }
+	.ruleControl { width: 200dp; }
+	.ruleNumber { width: 70dp; font-size: 14dp; }
+	.tabs .tab { font-size: 13dp; padding: 0 2dp; }
+}
+
+/* ---- a card by itself, as a picture: openbf2.maps.exportCards ---- */
+
+.poster { background-color: #0b1016; }
+.poster .mod { position: absolute; left: 1080dp; right: 40dp; top: 36dp; }
+.poster .card { position: absolute; left: 0; top: 0; right: 0; bottom: 0; width: auto; border-width: 0; border-radius: 0; background-color: #0b1016; }
+.poster .cardHead { position: absolute; left: 1080dp; right: 40dp; top: 62dp; padding: 0; z-index: 1; }
+.poster .cardLine { display: block; }
+.poster .cardTitle { height: 56dp; font-size: 44dp; line-height: 56dp; }
+.poster .cardKind { font-size: 19dp; line-height: 26dp; color: #e9eef5; }
+.poster .cardVersus { height: 26dp; font-size: 17dp; line-height: 26dp; text-align: left; }
+.poster .cardTabs, .poster .cardTools, .poster .cardChoices, .poster .cardTold { display: none; }
+.poster .cardPlan { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: #0b1016; }
+.poster .cardMap { position: absolute; left: 40dp; top: 40dp; width: 1000dp; height: 1000dp; }
+.poster .ruled .cardMap { left: 74dp; top: 60dp; width: 966dp; height: 966dp; }
+.poster .cardAcross { left: 74dp; top: 40dp; width: 966dp; }
+.poster .cardUp { left: 40dp; top: 60dp; height: 966dp; }
+.poster .cardOrigin { left: 40dp; top: 42dp; }
+.poster .cardName { font-size: 14dp; line-height: 17dp; }
+.poster .cardBand { position: absolute; left: 1080dp; right: 40dp; border-radius: 8dp; }
+.poster .cardBand.first { top: 190dp; }
+.poster .cardBand.second { top: 256dp; }
+.poster .cardList { left: 1080dp; right: 40dp; top: 344dp; bottom: 40dp; width: auto; height: auto; padding: 0; opacity: 1; visibility: visible; background-color: #0b1016; }
+
+#about .text { margin: 10dp 0 0 0; color: #d3dbe6; }
+#about .goal { color: #a4b0c0; }
+#teams { font-size: 20dp; line-height: 28dp; color: #e9eef5; }
+#facts { display: flex; flex-wrap: wrap; margin-top: 22dp; }
+.fact { padding: 8dp 16dp 9dp 16dp; margin: 0 8dp 8dp 0; border-radius: 10dp; background-color: #0c1016b0; border: 1dp #ffffff14; }
+.fact .caption { font-size: 12dp; line-height: 16dp; letter-spacing: 1dp; color: #8c99ab; margin: 0; }
+.factValue { font-size: 17dp; line-height: 23dp; font-weight: bold; color: #ffffff; }
+#work { position: absolute; left: 5%; top: 44dp; width: 420dp; padding: 12dp 16dp 14dp 16dp; border-radius: 8dp; background-color: #0b111ad8; opacity: 0; transition: opacity 0.4s cubic-out; }
+#work.seen { opacity: 1; }
+#work .workName { display: flex; font-size: 16dp; line-height: 24dp; color: #e9eef5; }
+#work .workPart { font-weight: bold; }
+#work .workBar { height: 3dp; margin-top: 8dp; border-radius: 2dp; background-color: #ffffff24; overflow: hidden; }
+#work .workBar .fill { height: 3dp; border-radius: 2dp; }
+#foot2 { position: absolute; left: 5%; right: 5%; bottom: 44dp; }
+#tip { font-size: 17dp; line-height: 24dp; color: #d3dbe6; margin-top: 18dp; }
+.tipName { color: #4da3ff; font-weight: bold; margin-right: 10dp; }
+#below { display: flex; align-items: center; height: 40dp; margin-bottom: 6dp; font-size: 15dp; color: #a4b0c0; }
+#step { font-weight: bold; color: #e9eef5; margin-right: 14dp; }
+#item { flex: 1 1 0; height: 22dp; line-height: 22dp; overflow: hidden; white-space: nowrap; color: #8c99ab; }
+#first { font-size: 15dp; line-height: 22dp; color: #ffb454; }
+#percent { width: 110dp; text-align: right; font-size: 34dp; line-height: 40dp; font-weight: bold; color: #ffffff; }
+#bar { height: 6dp; border-radius: 3dp; background-color: #ffffff24; overflow: hidden; }
+#bar .fill { height: 6dp; border-radius: 3dp; background-color: #4da3ff; }
+#ready { margin: 0 0 10dp 18dp; }
 
 /* ---- end of a round ---- */
 

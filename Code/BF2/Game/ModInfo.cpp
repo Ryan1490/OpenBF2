@@ -13,6 +13,8 @@
 #include "../IO/File/IFileSystem.h"      // io::FileInfo - findFiles' element type
 #include "../IO/File/FileManager.h"      // io::fileManager, FileManager::findFiles
 #include "Utility/XMLDocument.h"         // XMLDocument/XMLNode - the two .desc readers
+#include "../IO/File/ZipPeek.h"          // [CHOSEN, not recovered] describeFromLevel
+#include "MapDescription.h"
 
 namespace dice {
 namespace hfe {
@@ -104,6 +106,43 @@ void* ModInfo::queryInterface(unsigned int iid) const
 // Discovers mods and their own or imported levels using nonrecursive directory scans.
 // Returns false when already initialized or when no descriptor was accepted.
 // Failed discovery leaves initialization clear and the mod-list accessor unavailable.
+namespace {
+
+// [CHOSEN, not recovered] A level without a usable .desc, which retail leaves out: its archive tells the modes and sizes.
+bool describeFromLevel(IModInfo::Mod& mod, const std::string& folder, IModInfo::Map& map)
+{
+    const std::vector<std::string> names = io::zippeek::names(folder + "/server.zip");
+    const std::vector<mapinfo::Layout> layouts = mapinfo::layoutsOf(names);
+    if (layouts.empty())
+        return false;
+    const bool bots = mapinfo::knowsBots(names);
+    map.name = mapinfo::titleOf(map.path);
+    map.isNightMap = false;
+    map.gameSpyId = -1;
+    map.gameModes.clear();
+    for (std::size_t i = 0; i < layouts.size(); ++i)
+    {
+        if (map.gameModes.empty() || map.gameModes.back().name != layouts[i].mode)
+        {
+            IModInfo::GameMode mode;
+            mode.name = layouts[i].mode;
+            map.gameModes.push_back(mode);
+            bool known = false;
+            for (std::size_t k = 0; k < mod.gameModes.size(); ++k)
+                known = known || compareIgnoreCase(mod.gameModes[k].c_str(), mode.name.c_str()) == 0;
+            if (!known)
+                mod.gameModes.push_back(mode.name);
+        }
+        IModInfo::MapType type;
+        type.players = layouts[i].size;
+        type.ai = bots;
+        map.gameModes.back().mapTypes.push_back(type);
+    }
+    return true;
+}
+
+} // anonymous namespace
+
 bool ModInfo::init()
 {
     if (m_initialised)
@@ -164,7 +203,8 @@ bool ModInfo::init()
                 Map map;                                                // constructed inline
                 map.path = jt->name;                                    // std::string::assign
 
-                if (parseMapDesc(&mod, levelsPath, &map))               // virtual, call [eax+50h]
+                if (parseMapDesc(&mod, levelsPath, &map)               // virtual, call [eax+50h]
+                    || describeFromLevel(mod, base + jt->name, map))    // [CHOSEN, not recovered] docs/maps.md
                     mod.maps.push_back(map);
             }
         }

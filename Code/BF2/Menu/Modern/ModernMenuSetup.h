@@ -1,0 +1,386 @@
+// [CHOSEN, not recovered] A match on one's own computer as the page of Menu/Modern sets it up, and as one word of the
+// file of settings: the last one, and those that were saved under a name. docs/match-rules.md
+
+#ifndef MENU_MODERN_SETUP_H
+#define MENU_MODERN_SETUP_H
+
+#include "../../Game/MatchRules.h"
+
+#include <cctype>
+#include <cstdlib>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace modernmenu {
+
+struct GameSetup
+{
+    std::string map, mode;                  // `map` is the name of a saved one, which is for any map
+    int         size = 16;
+    bool        bots = true;                // false: other computers of the network can join
+    int         botCount = -1;              // -1: what the map says
+    int         minutes = 0;                // 0: no limit
+    int         tickets = 100;              // percent
+    dice::hfe::matchrules::Rules rules;
+};
+
+inline bool operator==(const GameSetup& a, const GameSetup& b)
+{
+    return a.map == b.map && a.mode == b.mode && a.size == b.size && a.bots == b.bots && a.botCount == b.botCount
+        && a.minutes == b.minutes && a.tickets == b.tickets && a.rules == b.rules;
+}
+
+// map:mode:size:bots:count:skill:minutes:tickets:friendly fire:rules. Skill and friendly fire are of before the rules.
+inline std::string textOf(const GameSetup& setup)
+{
+    std::string name = setup.map;
+    for (char& letter : name)
+        if (letter == ' ')
+            letter = '+';
+    return name + ":" + setup.mode + ":" + std::to_string(setup.size) + (setup.bots ? ":1:" : ":0:") + std::to_string(setup.botCount) + ":0:"
+         + std::to_string(setup.minutes) + ":" + std::to_string(setup.tickets) + ":0:" + dice::hfe::matchrules::textOf(setup.rules);
+}
+
+inline bool setupOf(const std::string& text, GameSetup& setup)
+{
+    std::vector<std::string> parts(1);
+    for (const char letter : text)
+        if (letter == ':')
+            parts.push_back(std::string());
+        else
+            parts.back() += letter;
+    if (parts.size() < 9 || parts[0].empty())
+        return false;
+    const auto number = [&parts](int place, int low, int high) {
+        const int value = std::atoi(parts[place].c_str());
+        return value < low ? low : value > high ? high : value;
+    };
+    for (char& letter : parts[0])
+        if (letter == '+')
+            letter = ' ';
+    setup.map = parts[0];
+    setup.mode = parts[1];
+    setup.size = number(2, 1, 255);
+    setup.bots = parts[3] == "1";
+    setup.botCount = number(4, -1, 255);
+    setup.minutes = number(6, 0, 1440);
+    setup.tickets = number(7, 1, 1000);
+    using namespace dice::hfe::matchrules;
+    setup.rules = rulesOf(parts.size() > 9 ? parts[9] : std::string());
+    if (parts.size() == 9 && parts[8] == "1")
+        for (const Rule rule : { HurtSoldiers, HurtVehicles, BlastSoldiers, BlastVehicles })
+            setup.rules[rule] = 1;
+    return true;
+}
+
+// What the file can keep of a name: letters of any language, digits, and single spaces; at most 32 bytes.
+inline std::string plainName(const std::string& typed)
+{
+    std::string name;
+    for (const char letter : typed)
+    {
+        const unsigned char one = static_cast<unsigned char>(letter);
+        if (one >= 0x80 || std::isalnum(one) || (one && std::strchr("._-@", letter)))
+            name += letter;
+        else if (std::isspace(one) && !name.empty() && name.back() != ' ')
+            name += ' ';
+    }
+    if (name.size() > 32)
+    {
+        std::size_t end = 32;
+        while (end && (static_cast<unsigned char>(name[end]) & 0xC0) == 0x80)
+            --end;                          // not in the middle of a letter
+        name.erase(end);
+    }
+    while (!name.empty() && name.back() == ' ')
+        name.pop_back();
+    return name;
+}
+
+const std::size_t kLongestList = 64;
+
+// What a player has done on a level, on this computer.
+struct Tally
+{
+    std::string map;                        // its folder
+    int         played = 0, won = 0, best = 0;      // rounds, and the highest score in one
+};
+
+// What a player has set up: the file OpenBF2Matches.txt of his profile, a line for each.
+struct Matches
+{
+    GameSetup              last;            // no map: nothing yet
+    std::vector<GameSetup> maps;            // the bots of a layout; the newest at the end; the map "*" is for every other one
+    std::vector<GameSetup> saved;           // whole matches under a name
+    std::vector<Tally>     tallies;
+    std::vector<GameSetup> list;            // matches that are played one after the other, each with all of its own rules
+    int                    edited = -1;     // the one of them that the page shows; not in the file
+    bool                   shuffled = false;        // in another order each time
+    bool                   listWasLast = false;     // what was started last: the list, not `last` alone
+};
+
+inline std::string textOf(const Matches& matches)
+{
+    std::string text = "// OpenBF2: matches on this computer. The game writes this file.\n";
+    if (!matches.last.map.empty())
+        text += "last " + textOf(matches.last) + "\n";
+    for (const GameSetup& one : matches.maps)
+        text += "map " + textOf(one) + "\n";
+    for (const GameSetup& one : matches.saved)
+        text += "saved " + textOf(one) + "\n";
+    for (const GameSetup& one : matches.list)
+        text += "list " + textOf(one) + "\n";
+    for (const Tally& one : matches.tallies)
+        text += "tally " + std::to_string(one.played) + " " + std::to_string(one.won) + " " + std::to_string(one.best) + " " + one.map + "\n";
+    if (matches.shuffled)
+        text += "shuffled 1\n";
+    if (matches.listWasLast)
+        text += "listWasLast 1\n";
+    return text;
+}
+
+inline Matches matchesOf(const std::string& text)
+{
+    Matches matches;
+    std::size_t from = 0;
+    while (from < text.size())
+    {
+        std::size_t end = text.find('\n', from);
+        if (end == std::string::npos)
+            end = text.size();
+        std::string line = text.substr(from, end - from);
+        from = end + 1;
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        const std::size_t space = line.find(' ');
+        GameSetup one;
+        if (space == std::string::npos)
+            continue;
+        const std::string what = line.substr(0, space);
+        if (what == "shuffled")
+            matches.shuffled = line.substr(space + 1) == "1";
+        else if (what == "listWasLast")
+            matches.listWasLast = line.substr(space + 1) == "1";
+        else if (what == "tally")
+        {
+            Tally tally;
+            int name = 0;
+            if (std::sscanf(line.c_str(), "tally %9d %9d %9d %n", &tally.played, &tally.won, &tally.best, &name) == 3 && name > 0
+                && tally.played > 0 && tally.won >= 0 && tally.won <= tally.played && line.size() > static_cast<std::size_t>(name))
+            {
+                tally.map = line.substr(name);
+                matches.tallies.push_back(tally);
+            }
+            continue;
+        }
+        if (!setupOf(line.substr(space + 1), one))
+            continue;
+        if (what == "last")
+            matches.last = one;
+        else if (what == "map")
+            matches.maps.push_back(one);
+        else if (what == "saved")
+            matches.saved.push_back(one);
+        else if (what == "list" && matches.list.size() < kLongestList)
+            matches.list.push_back(one);
+    }
+    return matches;
+}
+
+inline bool ownBots(const GameSetup& setup)
+{
+    const dice::hfe::matchrules::Rules standard;
+    for (int i = 0; i < dice::hfe::matchrules::RuleCount; ++i)
+        if (dice::hfe::matchrules::ofBots(static_cast<dice::hfe::matchrules::Rule>(i)) && setup.rules.value[i] != standard.value[i])
+            return true;
+    return setup.botCount >= 0;
+}
+
+// The bots of `from` in `setup`; the rest of it stays.
+inline void takeBots(GameSetup& setup, const GameSetup& from)
+{
+    for (int i = 0; i < dice::hfe::matchrules::RuleCount; ++i)
+        if (dice::hfe::matchrules::ofBots(static_cast<dice::hfe::matchrules::Rule>(i)))
+            setup.rules.value[i] = from.rules.value[i];
+    setup.botCount = from.botCount;
+}
+
+// The bots that were chosen for this layout, else for another one of the map, else for every map, else the mod's.
+inline void recallBots(const Matches& matches, GameSetup& setup)
+{
+    const GameSetup* same = 0, * map = 0, * any = 0;
+    for (const GameSetup& one : matches.maps)
+        if (one.map == "*")
+            any = &one;
+        else if (one.map == setup.map)
+        {
+            map = &one;
+            if (one.mode == setup.mode && one.size == setup.size)
+                same = &one;
+        }
+    takeBots(setup, same ? *same : map ? *map : any ? *any : GameSetup());
+    if (!same && map)
+        setup.botCount = -1;                // a number is for one size
+}
+
+// `map`: that of the setup, or "*". The mod's own values are kept too where something else would be recalled.
+inline void keepBots(Matches& matches, const GameSetup& setup, const std::string& map)
+{
+    GameSetup kept;
+    kept.map = map;
+    kept.mode = map == "*" ? "*" : setup.mode;
+    kept.size = map == "*" ? 1 : setup.size;
+    takeBots(kept, setup);
+    for (std::size_t i = matches.maps.size(); i-- > 0;)
+        if (matches.maps[i].map == kept.map && matches.maps[i].mode == kept.mode && matches.maps[i].size == kept.size)
+            matches.maps.erase(matches.maps.begin() + i);
+    GameSetup without = kept;
+    recallBots(matches, without);
+    if (!(without == kept))
+        matches.maps.push_back(kept);
+}
+
+inline const Tally* tallyOf(const Matches& matches, const std::string& map)
+{
+    for (const Tally& one : matches.tallies)
+        if (one.map == map)
+            return &one;
+    return 0;
+}
+
+// A round is over.
+inline void addToTally(Matches& matches, const std::string& map, bool won, int score)
+{
+    if (map.empty())
+        return;
+    Tally* tally = const_cast<Tally*>(tallyOf(matches, map));
+    if (!tally)
+    {
+        matches.tallies.push_back(Tally());
+        tally = &matches.tallies.back();
+        tally->map = map;
+        tally->best = score;
+    }
+    ++tally->played;
+    tally->won += won;
+    tally->best = score > tally->best ? score : tally->best;
+}
+
+// A match saved under a name replaces the one that has it.
+inline void keepMatch(Matches& matches, GameSetup setup, const std::string& name)
+{
+    setup.map = name;
+    for (GameSetup& one : matches.saved)
+        if (one.map == name)
+        {
+            one = setup;
+            return;
+        }
+    matches.saved.push_back(setup);
+}
+
+inline void dropMatch(Matches& matches, const std::string& name)
+{
+    for (std::size_t i = matches.saved.size(); i-- > 0;)
+        if (matches.saved[i].map == name)
+            matches.saved.erase(matches.saved.begin() + i);
+}
+
+// The entry of the list that has all of `setup`, whoever one plays against; -1: none.
+inline int placeInList(const Matches& matches, GameSetup setup)
+{
+    for (std::size_t i = 0; i < matches.list.size(); ++i)
+    {
+        setup.bots = matches.list[i].bots;
+        if (setup == matches.list[i])
+            return static_cast<int>(i);
+    }
+    return -1;
+}
+
+// `setup` at the end of the list, with all that was chosen for it; the same layout may come twice. The page goes on with that
+// entry. A match without an end would never reach the next map, so it gets two rounds. False: the list is full.
+inline bool addToList(Matches& matches, GameSetup& setup)
+{
+    if (setup.map.empty() || matches.list.size() >= kLongestList)
+        return false;
+    if (setup.rules[dice::hfe::matchrules::Rounds] == 0)
+        setup.rules[dice::hfe::matchrules::Rounds] = 2;
+    matches.edited = static_cast<int>(matches.list.size());
+    matches.list.push_back(setup);
+    return true;
+}
+
+// What was changed on the page goes to the entry that it shows. Another map there: it shows none. True: the list has changed.
+inline bool editList(Matches& matches, const GameSetup& setup)
+{
+    if (matches.edited < 0 || matches.edited >= static_cast<int>(matches.list.size()) || matches.list[matches.edited].map != setup.map)
+    {
+        matches.edited = -1;
+        return false;
+    }
+    GameSetup& entry = matches.list[matches.edited];
+    if (entry == setup)
+        return false;
+    entry = setup;
+    return true;
+}
+
+inline void moveInList(Matches& matches, int place, int by)
+{
+    const int count = static_cast<int>(matches.list.size()), to = place + by;
+    if (place < 0 || place >= count || to < 0 || to >= count)
+        return;
+    std::swap(matches.list[place], matches.list[to]);
+    matches.edited = matches.edited == place ? to : matches.edited == to ? place : matches.edited;
+}
+
+inline void dropFromList(Matches& matches, int place)
+{
+    if (place < 0 || place >= static_cast<int>(matches.list.size()))
+        return;
+    matches.list.erase(matches.list.begin() + place);
+    matches.edited = matches.edited == place ? -1 : matches.edited > place ? matches.edited - 1 : matches.edited;
+}
+
+// The rules of `setup` for every entry; the layouts and their bots stay.
+inline void rulesForList(Matches& matches, const GameSetup& setup)
+{
+    for (GameSetup& entry : matches.list)
+    {
+        GameSetup one = setup;
+        one.map = entry.map;
+        one.mode = entry.mode;
+        one.size = entry.size;
+        takeBots(one, entry);
+        if (one.rules[dice::hfe::matchrules::Rounds] == 0)
+            one.rules[dice::hfe::matchrules::Rounds] = 2;
+        entry = one;
+    }
+}
+
+// The matches of the list, all against bots or all against players. `chance` is any number, another one for another order.
+inline std::vector<GameSetup> matchesOfList(const Matches& matches, bool bots, unsigned chance)
+{
+    std::vector<GameSetup> all = matches.list;
+    for (GameSetup& one : all)
+    {
+        one.bots = bots;
+        if (all.size() > 1 && one.rules[dice::hfe::matchrules::Rounds] == 0)    // a file that was changed by hand
+            one.rules[dice::hfe::matchrules::Rounds] = 2;
+    }
+    if (matches.shuffled)
+        for (std::size_t i = all.size(); i > 1; --i)
+        {
+            chance = chance * 1664525u + 1013904223u;
+            std::swap(all[i - 1], all[(chance >> 16) % i]);
+        }
+    return all;
+}
+
+} // namespace modernmenu
+
+#endif // MENU_MODERN_SETUP_H

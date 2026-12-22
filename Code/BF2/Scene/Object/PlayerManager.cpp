@@ -27,6 +27,7 @@ using TeamBalanceReal = long double;
 #include "../../Core/StringUtil.h"          // class-name prefix comparison
 #include "../../IO/File/File.h"
 #include "../../IO/Console/IConsoleSaveable.h"
+#include "../../Game/MatchRulesEngine.h"    // [CHOSEN, not recovered]
 #include "../../Game/Objects/IPlayer.h"   // getIsConnected / getIsAIPlayer - getNumberOfAliveHumanPlayers
 #include "../../Game/GameLogic/Player.h"  // the concrete class - updatePlayers downcasts to it
 #include "../../Game/Objects/Fx/PersistentExplosionEffectManager.h"   // the singleton this ctor builds
@@ -780,7 +781,8 @@ int PlayerManager::getTeamToAddPlayer(float team1Weight, float team2Weight)
     std::string gameMode;
     if (game)
         gameMode = game->getCurrentMapGameMode();
-    if (compareIgnoreCase(gameMode, std::string("gpm_coop")) == 0 && serverSettings) {
+    // [CHOSEN, not recovered] docs/match-rules.md: a match with rules of its own says the share of the bots itself.
+    if (compareIgnoreCase(gameMode, std::string("gpm_coop")) == 0 && serverSettings && !matchrules::chosen()) {
         const float desiredBotRatio = serverSettings->getCoopBotRatio();
 #if defined(_WIN32)
         const float team1BotsAsFloat = static_cast<float>(team1BotCount);

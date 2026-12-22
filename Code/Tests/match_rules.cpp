@@ -1,0 +1,293 @@
+// The rules a player chose for his own match (Game/MatchRules.h, Menu/Modern/ModernMenuSetup.h).
+// cl /std:c++14 /EHsc match_rules.cpp ..\BF2\Game\MatchRules.cpp && match_rules
+#include "../BF2/Game/MatchRules.h"
+#include "../BF2/Menu/Modern/ModernMenuSetup.h"
+
+#include <algorithm>
+#include <cstdio>
+
+using namespace dice::hfe::matchrules;
+
+static int s_failed = 0;
+static void check(bool good, const char* what)
+{
+    if (!good)
+    {
+        ++s_failed;
+        std::printf("FAILED: %s\n", what);
+    }
+}
+
+static bool has(const std::vector<std::string>& lines, const std::string& line)
+{
+    return std::find(lines.begin(), lines.end(), line) != lines.end();
+}
+
+static bool tells(const std::vector<std::string>& lines, const std::string& part)
+{
+    for (const std::string& line : lines)
+        if (line.find(part) != std::string::npos)
+            return true;
+    return false;
+}
+
+int main()
+{
+    // ---- the values ----
+    Rules plain;
+    for (int i = 0; i < RuleCount; ++i)
+    {
+        const Offer& one = offer(static_cast<Rule>(i));
+        check(std::count(one.values.begin(), one.values.end(), one.standard) == 1, "a standard value is offered once");
+        check(plain[static_cast<Rule>(i)] == one.standard, "rules begin at the standard values");
+    }
+    check(stepped(LevelOne, -1, 1) == 0 && stepped(LevelOne, 4, 1) == 4 && stepped(LevelOne, -1, -1) == -1, "steps stay among the levels");
+    check(stepped(SpawnTime, 17, 1) == 20 && stepped(SpawnTime, 17, -1) == 15, "a step from a value that is not offered");
+
+    // ---- as text ----
+    Rules chosen;
+    chosen[LevelOne] = 1;
+    chosen[LevelTwo] = 4;
+    chosen[Vehicles] = OnFoot;
+    chosen[Realistic] = 1;
+    check(rulesOf(textOf(chosen)) == chosen, "rules come back out of their text");
+    check(rulesOf("") == plain && rulesOf("nonsense") == plain, "no rules in the text");
+    check(rulesOf("3")[LevelOne] == 3 && rulesOf("3")[LevelTwo] == -1, "an older, shorter text");
+    check(rulesOf("99_-7")[LevelOne] == -1 && rulesOf("99_-7")[LevelTwo] == -1, "values that are not offered");
+    check(rulesOf(textOf(chosen) + "_5_6") == chosen, "a newer, longer text");
+    for (const char letter : textOf(chosen))
+        check((letter >= '0' && letter <= '9') || letter == '-' || letter == '_', "the text fits the file of settings");
+
+    // ---- which vehicles ----
+    check(!removes(EveryVehicle, "tank") && !removes(NoAircraft, "tank") && removes(NoArmour, "tank") && removes(OnFoot, "tank"), "tanks");
+    check(removes(NoAircraft, "jet") && removes(NoAircraft, "helicopter") && removes(NoAircraft, "attackHelicopter") && !removes(NoArmour, "jet"), "aircraft");
+    check(!removes(NoArmour, "antiair") && removes(OnFoot, "antiair") && removes(OnFoot, "jeep"), "the rest");
+    check(!removes(OnFoot, "boat"), "a side that begins on a ship keeps its boats");
+    check(!removes(OnFoot, "") && !removes(OnFoot, "artillery"), "what nobody drives stays");
+
+    // ---- for the bots ----
+    std::vector<std::string> lines = linesOf(plain, true, 48);
+    check(has(lines, "aiSettings.setMaxNBots 48") && has(lines, "aiSettings.maxBotsIncludeHumans 0"), "the number of bots");
+    check(!tells(lines, "botDifficulty") && !tells(lines, "botSystem") && !tells(lines, "setBotSkill") && !tells(lines, "regen"), "the rest is the mod's");
+    check(!tells(linesOf(chosen, false, 48), "aiSettings"), "no bots, nothing about them");
+    lines = linesOf(chosen, true, 10);
+    check(has(lines, "aiSettings.botDifficulty 1 1") && has(lines, "aiSettings.botDifficulty 4 2"), "a level for each side");
+    check(has(lines, "aiSettings.setBotSkill 0.625"), "the skill for bots that know no levels: the middle of both");
+    chosen[LevelTwo] = -1;
+    lines = linesOf(chosen, true, 10);
+    check(has(lines, "aiSettings.botDifficulty 1 1") && !tells(lines, "botDifficulty -1") && has(lines, "aiSettings.setBotSkill 0.25"), "one side only");
+    chosen[Brain] = OriginalBots;
+    lines = linesOf(chosen, true, 10);
+    check(has(lines, "aiSettings.botSystem Legacy") && has(lines, "aiSettings.squadSystem Legacy") && has(lines, "aiSettings.commanderSystem Legacy"), "the original bots");
+    chosen[Brain] = BotBrain;
+    lines = linesOf(chosen, true, 10);
+    check(has(lines, "aiSettings.botSystem Advanced") && has(lines, "aiSettings.squadSystem Advanced") && !tells(lines, "commanderSystem"), "our bots");
+
+    // ---- healing ----
+    Rules heal;
+    heal[Regen] = NoHealing;
+    check(has(linesOf(heal, true, 1), "gameLogic.regenEnabled 0"), "nobody heals");
+    heal[Regen] = HealPlayers;
+    lines = linesOf(heal, false, 0);
+    check(has(lines, "gameLogic.regenEnabled 1") && has(lines, "gameLogic.regenSoldierDefault 1") && has(lines, "gameLogic.regenAIEnabled 0"), "players heal");
+    heal[Regen] = HealEveryone;
+    heal[RegenSpeed] = 200;
+    lines = linesOf(heal, false, 0);
+    check(has(lines, "gameLogic.regenAIEnabled 1") && has(lines, "gameLogic.regenAIDefault 1") && has(lines, "gameLogic.regenRateMultiplier 2"), "bots too, twice as fast");
+    check(has(linesToUndo(), "aiSettings.botDifficulty -1") && has(linesToUndo(), "gameLogic.regenSoldierDefault 0"), "the next match begins without them");
+
+    // ---- which side the next bot takes ----
+    float one = 0.0f, two = 0.0f;
+    weightsOf(plain, one, two);
+    check(one == two && one > 0.0f, "half and half is the engine's own balance");
+    plain[Share] = 30;
+    weightsOf(plain, one, two);
+    check(one * 7.0f == two * 3.0f, "three in ten for the first side");
+
+    // ---- a match as text ----
+    using modernmenu::GameSetup;
+    GameSetup setup, back;
+    setup.map = "Dalian_plant";
+    setup.mode = "gpm_coop";
+    setup.size = 64;
+    setup.botCount = 48;
+    setup.minutes = 40;
+    setup.tickets = 135;
+    setup.rules = chosen;
+    check(modernmenu::setupOf(modernmenu::textOf(setup), back) && back == setup, "a match comes back out of its text");
+    check(modernmenu::setupOf("Dalian_plant:gpm_coop:64:1:48:50:0:300:1", back) && back.tickets == 300 && back.rules[HurtSoldiers] == 1
+          && back.rules[BlastVehicles] == 1 && back.rules[LevelOne] == -1, "one of before there were rules");
+    check(!modernmenu::setupOf("", back) && !modernmenu::setupOf("-", back) && !modernmenu::setupOf("a:b:c", back), "no match in the text");
+    check(modernmenu::plainName("  Infanterie 64 : \xC3\x89lite\t") == "Infanterie 64 \xC3\x89lite", "a name that the file can keep");
+    check(modernmenu::plainName("\xC3\x89\xC3\x89\xC3\x89\xC3\x89\xC3\x89\xC3\x89\xC3\x89\xC3\x89\xC3\x89\xC3\x89\xC3\x89\xC3\x89\xC3\x89\xC3\x89\xC3\x89\xC3\x89\xC3\x89\xC3\x89").size() == 32,
+          "a long name ends with a whole letter");
+    check(modernmenu::plainName(" :: ").empty(), "no name at all");
+    setup.map = "Infanterie 64 \xC3\x89lite";
+    check(modernmenu::setupOf(modernmenu::textOf(setup), back) && back.map == setup.map && modernmenu::textOf(setup).find(' ') == std::string::npos, "a saved match has its name there");
+
+    // ---- the reach of the bots' weapons ----
+    check(offer(Range).standard == 100 && stepped(Range, 100, 4) == 140, "how far the bots' weapons reach");
+    check(rulesOf("3_4_1").value[Range] == 100, "a text of before there was a reach");
+    check(linesOf(Rules(), true, -1).empty(), "nothing chosen: the scripts of the level have it all");
+    Rules farther;
+    farther[Range] = 140;
+    check(linesOf(farther, true, -1).empty(), "the reach is not a line: a level would have to name each weapon");
+
+    // ---- what suits a map ----
+    Ground ground;
+    ground.size = 64;
+    ground.flags = 9;
+    ground.held[0] = 8;
+    ground.held[1] = 1;
+    ground.metres = 2048.0;
+    Advice advice = adviceFor(ground);
+    check(advice.count == 63 && advice.share == 40 && advice.level == 2 && advice.range == 140, "Dalian for 64: many bots, more of them attack, far shots");
+    ground.ranges = true;
+    check(adviceFor(ground).range == 100, "not twice where the level does it itself");
+    ground = Ground();
+    ground.flags = 4;
+    ground.held[0] = ground.held[1] = 1;
+    ground.metres = 900.0;
+    advice = adviceFor(ground);
+    check(advice.count == 28 && advice.share == 50 && advice.range == 100, "Dalian for 16");
+    ground.metres = 8000.0;
+    ground.flags = 1;
+    check(adviceFor(ground).range == 150 && adviceFor(ground).count == 12, "never more than half as much again, never fewer than twelve");
+    check(adviceFor(Ground()).count == 16 && adviceFor(Ground()).range == 100, "a map that tells nothing");
+    for (int flags = 0; flags < 40; ++flags)
+        for (int held = 0; held <= flags; ++held)
+        {
+            ground = Ground();
+            ground.flags = flags;
+            ground.held[0] = held;
+            ground.metres = flags * 250.0;
+            advice = adviceFor(ground);
+            check(stepped(Share, advice.share, 0) == advice.share && stepped(Range, advice.range, 0) == advice.range && stepped(LevelOne, advice.level, 0) == advice.level,
+                  "only what the page offers");
+        }
+
+    // ---- the bots of each map ----
+    using modernmenu::Matches;
+    Matches matches;
+    GameSetup karkand, dalian;
+    karkand.map = "Strike_at_Karkand";
+    karkand.mode = "gpm_cq";
+    karkand.size = 32;
+    dalian = karkand;
+    dalian.map = "Dalian_plant";
+    dalian.size = 64;
+    dalian.botCount = 48;
+    dalian.rules[LevelTwo] = 4;
+    dalian.rules[Vehicles] = NoAircraft;
+    modernmenu::keepBots(matches, dalian, dalian.map);
+    check(matches.maps.size() == 1 && matches.maps[0].rules[Vehicles] == EveryVehicle, "only the bots are of the map");
+    modernmenu::keepBots(matches, karkand, karkand.map);
+    check(matches.maps.size() == 1, "a map without anything of its own takes no line");
+    modernmenu::recallBots(matches, dalian = [&] { GameSetup fresh = dalian; fresh.botCount = 3; fresh.rules[LevelTwo] = 0; return fresh; }());
+    check(dalian.botCount == 48 && dalian.rules[LevelTwo] == 4 && dalian.rules[Vehicles] == NoAircraft, "they come back with the map, the rest stays");
+    modernmenu::recallBots(matches, karkand);
+    check(karkand.botCount == -1 && !modernmenu::ownBots(karkand), "another map has the mod's");
+    GameSetup smaller = dalian;
+    smaller.size = 16;
+    modernmenu::recallBots(matches, smaller);
+    check(smaller.botCount == -1 && smaller.rules[LevelTwo] == 4, "another size of the map: the same bots, not the same number");
+    modernmenu::keepBots(matches, dalian, "*");
+    modernmenu::recallBots(matches, karkand);
+    check(karkand.botCount == 48 && karkand.rules[LevelTwo] == 4, "for every map");
+    karkand.botCount = -1;
+    karkand.rules = Rules();
+    modernmenu::keepBots(matches, karkand, karkand.map);
+    karkand.botCount = 5;
+    modernmenu::recallBots(matches, karkand);
+    check(karkand.botCount == -1 && !modernmenu::ownBots(karkand), "the mod's bots again on this one");
+
+    modernmenu::keepMatch(matches, dalian, "Infanterie 64 \xC3\x89lite");
+    dalian.tickets = 200;
+    modernmenu::keepMatch(matches, dalian, "Infanterie 64 \xC3\x89lite");
+    modernmenu::keepMatch(matches, karkand, "Deux");
+    matches.last = dalian;
+    check(matches.saved.size() == 2 && matches.saved[0].tickets == 200, "one name, one match");
+    const Matches read = modernmenu::matchesOf(modernmenu::textOf(matches));
+    check(read.last == matches.last && read.maps.size() == matches.maps.size() && read.saved.size() == 2 && read.saved[0] == matches.saved[0]
+          && read.maps.back() == matches.maps.back(), "the file comes back whole");
+    check(modernmenu::matchesOf("last\r\nmap x\nsaved ::\n\nfoo a:b:1:1:1:0:0:100:0\n").maps.empty(), "a damaged file is empty lines");
+    {
+        Matches told;
+        modernmenu::addToTally(told, "Dalian_plant", true, 40);
+        modernmenu::addToTally(told, "Dalian_plant", false, 64);
+        modernmenu::addToTally(told, "Dalian_plant", true, 12);
+        modernmenu::addToTally(told, "GreatWall", false, -3);
+        modernmenu::addToTally(told, "", true, 99);
+        told = modernmenu::matchesOf(modernmenu::textOf(told) + "tally 1 2 3 Kubra\ntally x\ntally 4 1 9\n");
+        const modernmenu::Tally* const dalianTally = modernmenu::tallyOf(told, "Dalian_plant"), * const wall = modernmenu::tallyOf(told, "GreatWall");
+        check(told.tallies.size() == 2 && dalianTally && dalianTally->played == 3 && dalianTally->won == 2 && dalianTally->best == 64, "rounds, wins and the best score of a map");
+        check(wall && wall->played == 1 && wall->won == 0 && wall->best == -3 && !modernmenu::tallyOf(told, "Kubra"), "a first round, and lines that cannot be");
+    }
+    {
+        Matches list;
+        GameSetup now = dalian;
+        now.rules[Rounds] = 0;
+        now.tickets = 100;
+        const int bots = now.botCount;
+        check(modernmenu::addToList(list, now) && now.rules[Rounds] == 2 && list.edited == 0, "a list goes on after two rounds");
+        now.map = "GreatWall";
+        check(!modernmenu::editList(list, now) && list.edited == -1 && list.list[0].map == dalian.map, "another map is not that entry");
+        now.mode = "gpm_coop";
+        now.size = 16;
+        now.botCount = 5;
+        now.tickets = 250;
+        now.rules[Rounds] = 1;
+        check(modernmenu::addToList(list, now) && list.list[1].rules[Rounds] == 1, "a number of rounds stays");
+        now.map = "Daqing_Dawn";
+        check(modernmenu::addToList(list, now) && list.edited == 2, "the page goes on with the new one");
+        now.minutes = 20;
+        now.rules[Vehicles] = OnFoot;
+        now.botCount = 33;
+        check(modernmenu::editList(list, now) && !modernmenu::editList(list, now), "what the page changes, once");
+        check(list.list[2].minutes == 20 && list.list[2].rules[Vehicles] == OnFoot && list.list[1].minutes == dalian.minutes
+                  && list.list[1].rules[Vehicles] == dalian.rules[Vehicles], "and in that entry alone");
+        modernmenu::moveInList(list, 2, -1);
+        check(list.edited == 1, "the shown entry is followed");
+        modernmenu::moveInList(list, 0, -1);
+        modernmenu::moveInList(list, 2, 1);
+        modernmenu::moveInList(list, 7, 1);
+        check(list.list.size() == 3 && list.list[1].map == "Daqing_Dawn" && list.list[2].map == "GreatWall", "moved, and not over an end");
+        std::vector<GameSetup> all = modernmenu::matchesOfList(list, true, 1);
+        check(all.size() == 3 && all[0].map == dalian.map && all[0].botCount == bots && all[0].tickets == 100 && all[1].botCount == 33
+                  && all[1].minutes == 20 && all[2].tickets == 250 && all[2].botCount == 5, "each match has all of its own");
+        list.shuffled = list.listWasLast = true;
+        bool other = false, whole = true;
+        for (unsigned chance = 0; chance < 20; ++chance)
+        {
+            all = modernmenu::matchesOfList(list, true, chance);
+            other = other || all[0].map != dalian.map;
+            int seen = 0;
+            for (const GameSetup& match : all)
+                seen += match.map == dalian.map ? 1 : match.map == "GreatWall" ? 10 : 100;
+            whole = whole && seen == 111;
+        }
+        check(other && whole, "another order, and every map of it once");
+        const Matches again = modernmenu::matchesOf(modernmenu::textOf(list));
+        check(again.shuffled && again.listWasLast && again.list == list.list && again.edited == -1, "the list comes back out of the file");
+        check(modernmenu::placeInList(again, now) == 1 && modernmenu::placeInList(again, GameSetup()) == -1, "found again");
+        check(!modernmenu::matchesOf("shuffled 0\nlist x\n").shuffled, "and a damaged one does no harm");
+        now.rules[Rounds] = 0;
+        modernmenu::rulesForList(list, now);
+        check(list.list[0].minutes == 20 && list.list[0].botCount == bots && list.list[2].rules[Vehicles] == OnFoot && list.list[2].botCount == 5
+                  && list.list[2].map == "GreatWall" && list.list[2].rules[Rounds] == 2, "the same rules for all, and the bots of each");
+        modernmenu::dropFromList(list, 0);
+        check(list.edited == 0, "still the shown one");
+        modernmenu::dropFromList(list, 0);
+        modernmenu::dropFromList(list, 9);
+        check(list.edited == -1 && list.list.size() == 1 && list.list[0].map == "GreatWall", "taken out of the list");
+        for (int i = 0; i < 100; ++i)
+            modernmenu::addToList(list, now);
+        check(list.list.size() == modernmenu::kLongestList, "a list has an end");
+    }
+    modernmenu::dropMatch(matches, "Deux");
+    check(matches.saved.size() == 1, "one saved match less");
+
+    if (!s_failed)
+        std::printf("match rules: all checks passed\n");
+    return s_failed ? 1 : 0;
+}

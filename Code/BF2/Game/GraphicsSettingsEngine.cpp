@@ -566,6 +566,19 @@ void profileLoaded(const std::string& directory)
     applyProperties();
 }
 
+bool profileText(const std::string& file, std::string& text)
+{
+    const std::string root = profilesPath();
+    return !root.empty() && !state().profile.empty() && readFile(root + state().profile + "/" + file, text);
+}
+
+void keepProfileText(const std::string& file, const std::string& text)
+{
+    const std::string root = profilesPath();
+    if (!root.empty() && !state().profile.empty() && !writeFile(root + state().profile + "/" + file, text))
+        log("cannot write " + state().profile + "/" + file);
+}
+
 bool profileChosen()
 {
     ILocalProfileManager* const profiles = static_cast<ILocalProfileManager*>(

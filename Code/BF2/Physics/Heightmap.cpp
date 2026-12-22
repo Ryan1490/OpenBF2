@@ -11,6 +11,7 @@
 
 #include "../Core/Debug.h"
 #include "../Core/Ids.h"
+#include "../Core/LoadStat.h"                    // paintLoad - the loading screen during the water bake
 #include "../Game/Objects/IObject.h"             // the water bake's object walk
 #include "../Game/Objects/ObjectLayoutAccess.h"  // LayoutAccess::collisionMesh - the +0x40 read
 #include "../Game/Objects/ObjectTemplate.h"      // getMaterialVector - the template's materials
@@ -2292,6 +2293,7 @@ void Heightmap::compileWaterMeshesIntoHeightmap(std::vector<IObject*>& waterObje
     const int lo   = ((n > 0) - n) >> 1;          // -n/2 for the even sizes the content ships
     for (int z = lo; z < half; z += 2)
     {
+        paintLoad();                              // [CHOSEN, not recovered] docs/loading.md
         for (int x = lo; x < half; x += 2)
         {
             Vec3 start;

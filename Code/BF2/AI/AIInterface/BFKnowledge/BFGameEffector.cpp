@@ -16,6 +16,7 @@
 #include "../../../Physics/MaterialManager.h"
 #include "AIPlayer.h"
 #include "AIPlayerFactory.h"                              // [CHOSEN] AIX autoControllers
+#include "../../../Game/MatchRulesEngine.h"                 // [CHOSEN, not recovered] docs/match-rules.md
 #include "../../../Game/GameServer/AutoControllerSeats.h" // [CHOSEN] AIX autoControllers
 #include "../../../Game/GameServer/BotFireLog.h"          // [CHOSEN] bot fire log
 #include "../../../Game/Objects/Game/AutoController.h"    // findAutoControllerTemplate
@@ -117,7 +118,9 @@ int BFGameEffector::addBot(int& a, int& b, std::string& name)
     }
 
     // equal weights - the engine balances, not the AI.
-    b = world::playerManager->getTeamToAddPlayer(1.0f, 1.0f);
+    float one = 1.0f, two = 1.0f;
+    matchrules::weightSides(one, two);          // [CHOSEN, not recovered] docs/match-rules.md
+    b = world::playerManager->getTeamToAddPlayer(one, two);
 
     IGameServer* const server =
         game ? static_cast<IGameServer*>(game->queryInterface(IID_IGameServer)) : 0;

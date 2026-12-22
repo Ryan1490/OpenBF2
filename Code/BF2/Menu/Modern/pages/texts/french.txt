@@ -63,6 +63,15 @@ image.detailFade.unit | # s
 image.softCutouts | Grillages et feuilles lissés | Adoucit le bord des grillages, barbelés et feuillages. Demande l'anticrénelage.
 image.softCutouts=0 | Non
 image.softCutouts=1 | Oui
+image.loadingPictures | Images de chargement | Quatre photos de la carte, ou un fond dessiné sans image. Le fond léger économise jusqu'à 80 Mo.
+image.loadingPictures=1 | Photos
+image.loadingPictures=0 | Fond léger
+image.autoPictures | Photos automatiques | À la première partie sur une carte sans photo, le jeu en prend quatre et les range dans son dossier Info. Une image faite à la main n'est jamais remplacée.
+image.autoPictures=1 | Oui
+image.autoPictures=0 | Non
+image.autoMinimap | Minicarte automatique | À la première partie sur une carte, le jeu dessine sa minicarte vue du dessus et la range dans son dossier Info. Une minicarte faite à la main n'y est jamais remplacée.
+image.autoMinimap=1 | Oui
+image.autoMinimap=0 | Non
 image.textureMips | Textures calmes au loin | Fabrique les versions réduites qui manquent à certaines textures : le sol et les murs ne scintillent plus au loin.
 image.textureMips=0 | Non
 image.textureMips=1 | Oui
@@ -327,15 +336,7 @@ menu.against | ADVERSAIRES
 menu.bots | Bots
 menu.network | Réseau local
 menu.size | TAILLE DE LA CARTE
-menu.botCount | NOMBRE DE BOTS
-menu.skill | DIFFICULTÉ
-menu.skill0 | Facile
-menu.skill50 | Moyenne
-menu.skill100 | Difficile
-menu.minutes | DURÉE
 menu.noLimit | Sans limite
-menu.tickets | TICKETS
-menu.friendly | Tirs alliés
 menu.start | Lancer la partie
 menu.withBots | avec bots
 menu.noBots | sans bots
@@ -460,3 +461,194 @@ game.hudAlpha | Opacité des fonds du HUD
 game.hudAlpha.unit | %%
 menu.again | Rejouer
 menu.botsShort | bots
+
+# Écran de chargement
+load.size | CARTE
+load.players | joueurs
+load.bots | BOTS
+load.skill | DIFFICULTÉ
+load.minutes | DURÉE
+load.tickets | TICKETS
+load.friendly | TIRS ALLIÉS
+load.tally | TES MANCHES ICI
+load.tallyOf | # jouées, # gagnées, record #
+load.yes | Oui
+load.no | Non
+load.server | SERVEUR
+load.online | JOUEURS
+load.ping | PING
+load.against | contre
+load.ready | Prêt
+load.picture | Photos de la carte  # — une seule fois
+load.minimap | Minicarte  # — une seule fois
+load.work.navmesh | Navmesh en cours de génération
+load.work.navmesh.done | Navmesh prêt
+load.step | Chargement
+load.left | encore # s
+load.tip | CONSEIL
+step.Start | Préparation
+step.Objects | Objets
+step.Terrain | Terrain
+step.Templates | Modèles d'objets
+step.Sounds | Sons
+step.AnimationSystems | Animations
+step.Animations | Animations
+step.Collision | Collisions
+step.Collision Meshes | Collisions
+step.Geometries | Maillages
+step.Textures | Textures
+step.Effects | Shaders
+team.US | États-Unis
+team.CH | Chine
+team.MEC | MEC
+team.EU | Union européenne
+team.RU | Russie
+team.UK | Royaume-Uni
+team.INS | Insurgés
+tip.1 | {jump} pendant une chute ouvre le parachute.
+tip.2 | Viser en maintenant {altFire} : Options, Commandes, « Viser ».
+tip.3 | {map} ouvre la grande carte : on y voit les drapeaux et l'escouade.
+tip.4 | {prone} pour s'allonger : l'arme bouge moins et vous êtes plus difficile à toucher.
+tip.5 | Une rafale courte touche plus loin qu'un chargeur vidé d'un coup.
+tip.6 | Un infirmier relève un allié à terre : restez près de lui en attendant.
+tip.7 | Le ravitailleur redonne des munitions, l'ingénieur répare les véhicules.
+tip.8 | Tenir plus de drapeaux que l'adversaire lui fait perdre des tickets.
+tip.9 | {use} pour monter dans un véhicule, et pour en sortir.
+tip.10 | Une escouade peut réapparaître sur son chef : choisissez-le bien placé.
+tip.11 | Le blindage est plus faible à l'arrière et sur le dessus.
+tip.12 | La couleur, le flou et la taille du texte de ces pages se règlent dans Options, Interface.
+load.first | Premier chargement de cette carte : les shaders sont préparés, une seule fois.
+kind.tank | char
+kind.tank.many | chars
+kind.apc | blindé
+kind.apc.many | blindés
+kind.antiair | antiaérien
+kind.antiair.many | antiaériens
+kind.attackHelicopter | hélicoptère d'attaque
+kind.attackHelicopter.many | hélicoptères d'attaque
+kind.helicopter | hélicoptère
+kind.helicopter.many | hélicoptères
+kind.jet | avion
+kind.jet.many | avions
+kind.jeep | jeep
+kind.jeep.many | jeeps
+kind.boat | bateau
+kind.boat.many | bateaux
+kind.artillery | canon
+kind.artillery.many | canons
+page.autoEnter | Entrer tout seul | Entre dans la partie trois secondes après la fin du chargement. Une touche ou un clic l'annule.
+page.autoEnter=0 | Non
+page.autoEnter=1 | Oui
+page.quietEnd | Fin de chargement sans son | Ni son quand la carte est prête, ni musique baissée.
+page.quietEnd=0 | Non
+page.quietEnd=1 | Oui
+group.card | FICHE DE LA CARTE
+card.vehicles | Véhicules sur la carte | Où sont les blindés, les avions et les hélicoptères.
+card.map | Carte
+card.to | à
+card.flag | drapeau
+card.flags | drapeaux
+card.free | neutre
+card.frees | neutres
+card.neutral | Aux drapeaux neutres
+card.none | Aucun
+card.hatching | Zone de combat | Hachures en dehors de la zone, liseré rouge à sa limite.
+card.grid | Quadrillage | A1, B2… et les distances en mètres sur deux bords.
+card.poles | Drapeaux | Les points à prendre, à la couleur de qui les tient.
+card.poles=1 | Oui
+card.poles=0 | Non
+card.hint | Passez sur un véhicule pour le voir sur la carte.
+card.back | Retour :
+card.look | Affichage
+card.names | Noms des drapeaux | Sous chaque drapeau de la carte.
+card.inset | Vignette | La carte entière dans un coin, quand la fiche n'en montre qu'une partie.
+card.delays | Délais de retour | Dans la liste des véhicules : le temps avant le suivant.
+card.hatching=1 | Oui
+card.hatching=0 | Non
+card.grid=1 | Oui
+card.grid=0 | Non
+card.names=1 | Oui
+card.names=0 | Non
+card.inset=1 | Oui
+card.inset=0 | Non
+card.vehicles=1 | Oui
+card.vehicles=0 | Non
+card.delays=1 | Oui
+card.delays=0 | Non
+card.list | Véhicules
+
+rule.tab.match | Partie
+rule.tab.bots | Bots
+rule.tab.rules | Règles
+rule.tab.saved | Configurations
+rule.botsNote | Retenus pour cette carte. Ils passent après ses fichiers et ceux du mod.
+rule.noBots | Pas de bots sur le réseau local : seulement des joueurs.
+rule.savedNote | Une configuration garde tous les réglages, bots compris, pour n'importe quelle carte.
+rule.advised | conseillé :
+rule.useAdvice | Réglages conseillés
+rule.useMap | Ceux de la carte
+rule.everywhere | Pour toutes les cartes
+rule.save | Enregistrer
+rule.nameHint | Nom de la configuration
+rule.byMap | Selon la carte
+rule.byServer | Serveur
+rule.noEnd | Sans fin
+rule.side | Camp
+rule.level | Niveau
+rule.count | Nombre de bots
+rule.range | Portée des armes
+rule.brain | Intelligence des bots
+rule.brain0 | Réglage du mod
+rule.brain1 | Bot Brain
+rule.brain2 | IA d'origine
+rule.tickets | Tickets
+rule.minutes | Durée
+rule.rounds | Manches
+rule.spawnTime | Réapparition
+rule.vehicles | Véhicules
+rule.vehicles0 | Tous
+rule.vehicles1 | Sans aviation
+rule.vehicles2 | Sans blindés
+rule.vehicles3 | Infanterie seule
+rule.downTime | Temps à terre
+rule.startDelay | Attente au départ
+rule.vehicleDelay | Retour des véhicules
+rule.regen | Régénération
+rule.regen0 | Réglage du mod
+rule.regen1 | Aucune
+rule.regen2 | Joueurs
+rule.regen3 | Joueurs et bots
+rule.regenSpeed | Vitesse de régénération
+rule.hurtSoldiers | Tirs alliés : soldats
+rule.hurtVehicles | Tirs alliés : véhicules
+rule.blastSoldiers | Explosions alliées : soldats
+rule.blastVehicles | Explosions alliées : véhicules
+rule.mines | Mines alliées
+rule.realistic | Mode réaliste
+level.mod | Réglage du mod
+level.0 | Débutant
+level.1 | Normal
+level.2 | Vétéran
+level.3 | Élite
+level.4 | Impitoyable
+load.vehicles | VÉHICULES
+load.realistic | RÉALISTE
+
+rule.tab.list | Liste
+list.note | Les cartes s'enchaînent dans cet ordre, chacune avec ses propres réglages. Un clic sur une carte affiche les siens, que les autres onglets modifient.
+list.add | Ajouter la carte affichée
+list.clear | Vider la liste
+list.shuffle | Ordre au hasard
+list.start | Lancer la liste
+list.alone | Cette carte seule
+list.one | # carte
+list.count | # cartes
+list.cannot | pas de bots ici
+list.empty | Aucune carte de la liste ne peut être jouée ainsi.
+load.list | LISTE
+load.next | puis
+list.now | Carte # de la liste : ces réglages sont les siens.
+list.everywhere | Mêmes règles pour toutes
+list.round | 1 manche
+list.rounds | # manches
+list.tickets | de tickets

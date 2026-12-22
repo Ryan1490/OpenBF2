@@ -14,6 +14,7 @@
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
+#include "PageFade.h"                   // [CHOSEN, not recovered]
 #include "SoftBackground.h"             // [CHOSEN, not recovered]
 #include "MenuFilm.h"                   // [CHOSEN, not recovered]
 #include "RendDX9Base.h"
@@ -1828,8 +1829,9 @@ bool rendererReleaseD3DDevice(void* renderer)
     // lists the holders of device references (Platform/Gfx/Metal/RefTrace.h); no effect otherwise.
     bf2metalRefTraceReport(b->device);
 #endif
-    soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h
+    soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h, PageFade.h
     film::release();
+    fade::release();
     ULONG remaining = b->device->Release();
     if (remaining)
     {
@@ -1985,8 +1987,9 @@ void noteResetSuccess(RendDX9Base* b)
 bool resetDevice(void* renderer)
 {
     RendDX9Base* const b = baseOf(renderer);
-    soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h
+    soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h, PageFade.h
     film::release();
+    fade::release();
     const HRESULT hr = b->device->Reset(&b->pp);
 
     if (hr == D3DERR_DEVICELOST || hr == E_OUTOFMEMORY || hr == D3DERR_OUTOFVIDEOMEMORY ||

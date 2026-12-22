@@ -18,6 +18,17 @@ struct NextLoadPart
     const char* name;       // +0x08 - may be null, which clears both strings
 };
 
+// [CHOSEN, not recovered] Called at every step of a load, on the thread that loads, whenever the loading screen may be
+// drawn. The function decides itself whether it is time. docs/loading.md
+void setLoadPaint(void (*paint)());
+
+// The same between the parts of a long step that opens no file. Nothing on a dedicated server or without a loading screen.
+#if DEDICATED
+inline void paintLoad() {}
+#else
+void paintLoad();
+#endif
+
 class LoadStat
 {
 public:

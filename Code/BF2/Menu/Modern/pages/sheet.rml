@@ -1,0 +1,12 @@
+<rml>
+<head>
+	<title>OpenBF2 map card</title>
+	<link type="text/rcss" href="menu.rcss"/>
+	<link type="text/rcss" href="home.rcss"/>
+	<link type="text/template" href="card.rml"/>
+</head>
+<body class="page poster" data-model="menu">
+	<template src="card"></template>
+	<div class="mod">{{title}}</div>
+</body>
+</rml>

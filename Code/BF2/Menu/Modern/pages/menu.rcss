@@ -4,6 +4,11 @@
 
 * { box-sizing: border-box; }
 
+/* What is inside something to click never takes the pointer itself: text that moves under it between pressing and letting go
+   would swallow the click. Something to click inside of another one still does. */
+[data-event-click] * { pointer-events: none; }
+[data-event-click] [data-event-click] { pointer-events: auto; }
+
 body {
 	font-family: "Interface";
 	font-size: 17dp;
@@ -24,9 +29,11 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 	background-color: #0c1016d8;
 	border: 1dp #ffffff1c;
 	border-radius: 16dp;
-	animation: 0.18s cubic-out 1 arrive;
+	animation: 0.3s cubic-out 1 arrive;
 }
-@keyframes arrive { from { opacity: 0; left: 0dp; } to { opacity: 1; left: 28dp; } }
+/* What moves here moves by left, right, top and bottom alone: that costs nothing, where margins and sizes lay the page out again
+   and opacity makes every letter anew. The fading is done by the game, with the whole picture (docs/modern-menu.md, Movement). */
+@keyframes arrive { from { left: -18dp; } to { left: 28dp; } }
 
 /* ---- title and pages ---- */
 
@@ -210,7 +217,9 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 	border-radius: 10dp;
 	color: #ffb454;
 	background-color: #33291c;
+	animation: 0.26s cubic-out 1 tell;
 }
+@keyframes tell { from { bottom: 62dp; } to { bottom: 78dp; } }
 
 #foot { display: flex; align-items: center; gap: 10dp; height: 68dp; padding: 0 28dp; color: #8c99ab; font-size: 15dp; border-top: 1dp #ffffff14; }
 #rate { width: 80dp; }
@@ -237,7 +246,9 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 	position: absolute; left: 50%; top: 38%;
 	width: 460dp; margin-left: -230dp; padding: 28dp;
 	background-color: #141a22; border: 1dp #ffffff24; border-radius: 16dp;
+	animation: 0.26s cubic-out 1 drop;
 }
+@keyframes drop { from { top: 35.5%; } to { top: 38%; } }
 #ask { font-size: 21dp; line-height: 28dp; margin-bottom: 18dp; text-align: center; font-weight: bold; }
 #question .button { margin-top: 10dp; }
 

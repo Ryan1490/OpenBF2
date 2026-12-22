@@ -106,7 +106,7 @@ public:
 };
 
 // The options, the button in the original main menu that opens them, and the pages of docs/modern-menu.md.
-enum class Page { Settings, Corner, Home, Pause, Loading, Round };
+enum class Page { Settings, Corner, Home, Pause, Loading, Round, Sheet };    // Sheet: a map card by itself, for a picture
 
 enum class Key { Up, Down, Left, Right, PageUp, PageDown, Accept, Clear, NextTab, PreviousTab };
 
@@ -116,6 +116,11 @@ public:
     virtual ~Ui() {}
     // Draws into the current render target of an IDirect3DDevice9, `width` by `height`. False when it cannot.
     virtual bool draw(Page page, void* device, int width, int height) = 0;
+    // Much of the page changes at one stroke with the next draw(): another view, another tab. This one showed it as it was;
+    // the picture is to be kept and faded over what comes. Never for a player who wants no movement.
+    virtual bool turned() = 0;
+    // The page as it was drawn last, because another one takes its place.
+    virtual bool drawAgain(void* device, int width, int height) = 0;
     virtual void mouseMove(int x, int y) = 0;                   // pixels of the render target
     virtual void mouseButton(bool down) = 0;
     virtual void mouseWheel(float notches) = 0;                 // away from the player is positive

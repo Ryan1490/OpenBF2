@@ -676,6 +676,19 @@ void RenderView::rebuildProjection()
         ::D3DXMatrixOrthoLH(reinterpret_cast<D3DXMATRIX*>(&m_matrix[4]), m_orthoWidth,
                             m_orthoHeight, m_nearPlane, m_nearPlane + m_farPlane);
     }
+    else if (m_projectionMode == dx9rend::kProjectionFromAfar)      // [CHOSEN, not recovered] IRenderView.h
+    {
+        const float away = dx9rend::projectionAway(m_farPlane), eye = away + m_nearPlane;
+        float* m = m_matrix[4].m;
+        for (int i = 0; i < 16; ++i)
+            m[i] = 0.0f;
+        m[0]  = 2.0f * eye / m_orthoWidth;
+        m[5]  = 2.0f * eye / m_orthoHeight;
+        m[10] = (eye + m_farPlane) / m_farPlane;
+        m[11] = 1.0f;
+        m[14] = -m[10] * m_nearPlane;
+        m[15] = away;
+    }
     else
     {
         float m00, cotHalf;
@@ -708,7 +721,7 @@ Frustum* RenderView::getFrustumPtr()
     Frustum* f = &m_frustum;
     if (m_dirty42D)
     {
-        if (m_projectionMode == 1)
+        if (m_projectionMode == 1 || m_projectionMode == dx9rend::kProjectionFromAfar)
         {
             rendmath::frustumSetOrtho(*f, m_orthoWidth, m_orthoHeight, m_nearPlane,
                                       m_nearPlane + m_farPlane, m_matrix[0]);

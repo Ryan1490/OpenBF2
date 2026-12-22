@@ -17,6 +17,7 @@
 #include "../../Core/SettingsRepostitory.h"
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/IEventListener.h"
+#include "../../Game/MapPictures.h"
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Main/BF2Engine.h"
 #include "../../Game/Main/Game.h"
@@ -42,13 +43,24 @@ modernmenu::UiFactory uiFactory = 0;        // ModernMenuFactory.cpp, in an imag
 
 namespace {
 
-const float kSoftSeconds = 0.2f;            // until the game behind the page is out of focus
+const float kSoftSeconds = 0.2f;            // until the game behind the page is sharp, or out of focus again
+// One picture gives way to the next: a page over the game, another page, much of a page, a page that goes.
+const float kOpenSeconds = 0.26f, kPageSeconds = 0.34f, kTurnSeconds = 0.24f, kCloseSeconds = 0.24f, kEnterSeconds = 0.6f;
 const char kDefaultKey[] = "Pause";         // the game and AIX use every F key, and letters are for the chat
 
 void log(const std::string& line)
 {
     std::fprintf(stderr, "ModernMenu: %s\n", line.c_str());
     std::fflush(stderr);
+}
+
+// To a small part of a millisecond: GetTickCount64 moves 64 times a second.
+double seconds()
+{
+    LARGE_INTEGER count, second;
+    QueryPerformanceCounter(&count);
+    QueryPerformanceFrequency(&second);
+    return static_cast<double>(count.QuadPart) / static_cast<double>(second.QuadPart);
 }
 
 // ---- keys ----
@@ -112,6 +124,7 @@ public:
     bool  started = false;
     bool  shown = false;                    // the options; the button of the main menu comes and goes with that menu
     bool  paused = false;                   // the pause page over a running game
+    bool  waited = false;                   // the loading page over it
 
     void handleEvent(EventCategory, unsigned int id, EventNode*, void* data) override
     {
@@ -143,14 +156,19 @@ public:
         using modernmenu::Page;
         if (shown)
             return static_cast<int>(Page::Settings);
+        if (frame.world && modern::pageWaits())
+            return static_cast<int>(Page::Loading);         // it covers the game while the pictures are taken, and until he enters
         if (frame.world)
             return paused ? static_cast<int>(Page::Pause) : -1;
         if (menuLogic && replacesMenu())
         {
             if (menuLogic->getClassId() == CID_BetweenRoundsLogic)
+            {
+                modern::begun();
                 return static_cast<int>(roundIsOver() ? Page::Round : Page::Loading);
+            }
             if (menuLogic->getClassId() == CID_MainMenuLogic)
-                return static_cast<int>(Page::Home);
+                return static_cast<int>(modern::sheetsWanted() ? Page::Sheet : modern::pageBegins() ? Page::Loading : Page::Home);
         }
         return inMainMenu() ? static_cast<int>(Page::Corner) : -1;
     }
@@ -171,6 +189,15 @@ public:
         return m_roundOver;
     }
 
+    // The page of a load has the screen, not the one of a finished round.
+    bool loadsLevel() const
+    {
+        if (!menuLogic || menuLogic->getClassId() != CID_BetweenRoundsLogic || !replacesMenu())
+            return false;
+        ui::ISwiffHost* const host = menuLogic->getSwiffHost();
+        return host && (host->getFlag7B8() || (m_rounds == menuLogic && !m_roundOver));
+    }
+
     void draw(const OverlayFrame& frame)
     {
         m_inWorld = frame.world;
@@ -186,37 +213,117 @@ public:
             paused = false;                         // the game ended below it
         m_cornerShown = false;
         const int page = pageOf(frame);
+        if (frame.world && mappictures::taking())
+            mappictures::take(frame.save, frame.read, frame.height);
+        const bool waits = frame.world && modern::pageWaits();
+        if (waited && !frame.world)
+            modern::stopWaiting();                  // the game ended below it
+        if (waited && !waits)
+            giveBack();
+        waited = waits;
+
+        using modernmenu::Page;
+        const int before = m_drawn;
+        const bool loading = page == static_cast<int>(Page::Loading);
+        const bool moves = frame.keep && frame.fade && graphics::value(graphics::settingNamed("style.still")) != "1";
+        m_drawn = page == static_cast<int>(Page::Corner) || page == static_cast<int>(Page::Sheet) ? -1 : page;
         m_page = -1;
+        // Another page, or the game, takes the place of a page: that one once more, and this picture fades out over what comes.
+        // A load that is on its way already gets its page at once: its next picture may be long in coming.
+        if (moves && m_ui && before >= 0 && page != before && (!loading || frame.world || modern::pageBegins()))
+        {
+            ground(frame, before);
+            const bool again = m_ui->drawAgain(frame.device, frame.width, frame.height);
+            fade(frame, false);
+            if (again)
+            {
+                keep(frame, page >= 0 ? kPageSeconds : before == static_cast<int>(Page::Loading) ? kEnterSeconds : kCloseSeconds);
+                return;
+            }
+        }
         if (page < 0)
+        {
+            fade(frame, false);
             return;
+        }
         if (!ui(frame.device))
         {
             closePause();
             return;
         }
-        if (shown || paused)
+        if (shown || paused || waits)
         {
             releaseMouse();
             pointer(true);
         }
         if (shown)
             player::frame();
-        const bool overFilm = !frame.world && replacesMenu() && page <= static_cast<int>(modernmenu::Page::Home);
-        if (overFilm && frame.film)
-            frame.film();
-        if (shown || paused)
-            soften(frame);
+        if (moves && before < 0 && m_drawn >= 0 && (frame.world || overFilm(frame, page)))
+        {
+            if (overFilm(frame, page) && frame.film)
+                frame.film();
+            fade(frame, false);
+            keep(frame, kOpenSeconds);              // what the player sees now, without the page
+        }
+        ground(frame, page);
         m_width = frame.width;
         m_height = frame.height;
         if (!m_ui->draw(static_cast<modernmenu::Page>(page), frame.device, frame.width, frame.height))
         {
             close();                                // the keyboard must not stay with a page nobody sees
             closePause();
+            modern::stopWaiting();
+            modern::beginNow();                     // a match that waited for it
             m_failed = m_failed || page >= static_cast<int>(modernmenu::Page::Home);     // the original menu then
             return;
         }
+        fade(frame, loading);
+        if (moves && m_ui->turned())
+            keep(frame, kTurnSeconds);
+        if (loading && m_fade <= 0.0f)
+            modern::beginNow();                     // the match that waits for this page to be there
+        if (page == static_cast<int>(modernmenu::Page::Sheet))
+            modern::sheetDrawn(frame.save, frame.width);
         m_page = page;
         m_cornerShown = page == static_cast<int>(modernmenu::Page::Corner);
+    }
+
+    // ---- movement ----
+
+    bool overFilm(const OverlayFrame& frame, int page) const
+    {
+        return !frame.world && static_cast<int>(modernmenu::Page::Pause) >= page && replacesMenu();
+    }
+
+    // What is behind a page: the film of the main menu, or the game out of focus. Loading and the end of a round cover all.
+    void ground(const OverlayFrame& frame, int page)
+    {
+        using modernmenu::Page;
+        if (overFilm(frame, page) && frame.film)
+            frame.film();
+        if (page == static_cast<int>(Page::Settings) || (frame.world && page == static_cast<int>(Page::Pause)))
+            soften(frame, page == static_cast<int>(Page::Settings));
+    }
+
+    // Everything so far is the picture that is going to fade.
+    void keep(const OverlayFrame& frame, float seconds)
+    {
+        m_fade = frame.keep() ? 1.0f : 0.0f;
+        m_fadeSeconds = seconds;
+        m_fadedAt = 0.0;                            // it begins after the next picture, however long that takes
+    }
+
+    // One that was long in coming does not make it jump. A load has few pictures: it takes longer steps then.
+    void fade(const OverlayFrame& frame, bool loading)
+    {
+        if (m_fade <= 0.0f)
+            return;
+        const double now = seconds();
+        if (m_fadedAt > 0.0)
+            m_fade -= static_cast<float>((std::min)(now - m_fadedAt, loading ? 0.1 : 0.04)) / m_fadeSeconds;
+        m_fadedAt = now;
+        if (m_fade > 0.0f)
+            frame.fade(m_fade * m_fade * m_fade);   // quickly at first: two texts are not read one over the other
     }
 
     // The menu key in a running game. False when the original menu is to answer it.
@@ -226,9 +333,9 @@ public:
             return paused;
         paused = true;
         m_pausedAt = GetTickCount64();
-        m_softness = 0.0f;
+        m_softness = 1.0f;                      // the page fades in as a whole
         m_sharpUntil = 0;
-        m_softenedAt = m_pausedAt;
+        m_softenedAt = seconds();
         releaseMouse();
         return true;
     }
@@ -253,15 +360,15 @@ public:
 
     // The game behind the page is out of focus, except for a moment after a graphics setting was changed: that is what
     // the player wants to see then.
-    void soften(const OverlayFrame& frame)
+    void soften(const OverlayFrame& frame, bool withSheet)
     {
-        const ULONGLONG now = GetTickCount64();
-        const float step = (std::min)(0.1f, (now - m_softenedAt) / 1000.0f) / kSoftSeconds;
+        const double now = seconds();
+        const float step = static_cast<float>((std::min)(0.04, now - m_softenedAt)) / kSoftSeconds;
         m_softenedAt = now;
-        const bool sharp = frame.world && now < m_sharpUntil;
+        const bool sharp = frame.world && GetTickCount64() < m_sharpUntil;
         m_softness = sharp ? (std::max)(0.0f, m_softness - step) : (std::min)(1.0f, m_softness + step);
         float sheet[4];                             // below the letters it stays as it is
-        const bool there = m_ui && shown && m_ui->sheet(sheet);
+        const bool there = m_ui && withSheet && m_ui->sheet(sheet);
         const std::string blur = graphics::value(graphics::settingNamed("style.blur"));
         const float most = blur == "none" ? 0.0f : blur == "light" ? 0.5f : 1.0f;
         if (frame.soften && most > 0.0f && (there || m_softness > 0.0f))
@@ -400,7 +507,7 @@ public:
             return "graphics";
         if (group == "mouse" || (group == "feet" && player::map() == "InfantryPlayerInputControlMap"))
             return "controls";
-        return group == "style" || group == "page" || group == "pointer" ? "menu" : "";
+        return group == "style" || group == "page" || group == "card" || group == "pointer" ? "menu" : "";
     }
 
     static bool isSwitch(const std::string& name, const std::vector<std::string>& places)
@@ -540,9 +647,9 @@ public:
         }
         shown = true;
         m_waitsForKey = false;
-        m_softness = 0.0f;
+        m_softness = 1.0f;
         m_sharpUntil = 0;
-        m_softenedAt = GetTickCount64();
+        m_softenedAt = seconds();
         player::begin();
         releaseMouse();
     }
@@ -755,6 +862,10 @@ private:
     bool            m_inWorld = false, m_worldSeen = false;
     bool            m_cornerShown = false;
     int             m_page = -1;                // that of the last frame
+    int             m_drawn = -1;               // the same, without the button and the pictures of cards
+    float           m_fade = 0.0f;              // how much is left of the picture that fades
+    float           m_fadeSeconds = 1.0f;
+    double          m_fadedAt = 0.0;            // 0: not begun
     const void*     m_rounds = 0;               // the menu that m_roundOver was read for
     bool            m_roundOver = false;
     ULONGLONG       m_pausedAt = 0;
@@ -762,7 +873,8 @@ private:
     bool            m_mouseReleased = false;
     int             m_raised = 0;
     float           m_softness = 0.0f;          // of the game behind the page
-    ULONGLONG       m_softenedAt = 0, m_sharpUntil = 0;
+    double          m_softenedAt = 0.0;
+    ULONGLONG       m_sharpUntil = 0;
     int             m_width = 1, m_height = 1;
     HWND            m_window = 0;
     WPARAM          m_heldKey = 0;
@@ -800,10 +912,11 @@ bool windowMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 
 bool holdsInput()
 {
-    return overlay().started && (overlay().shown || overlay().paused || overlay().held());
+    return overlay().started && (overlay().shown || overlay().paused || overlay().waited || overlay().held());
 }
 
 bool replacesMenu() { return overlay().replacesMenu(); }
+bool loadsLevel() { return overlay().loadsLevel(); }
 bool openPause() { return overlay().openPause(); }
 void closePause() { overlay().closePause(); }
 

@@ -25,17 +25,37 @@ requests of the command line (`+joinServer`, `+hostServer`, `+playNow`) after th
 
 ## Pages
 
-- **Main menu**: profiles (choose, create, delete, log in to an account), a match on this computer with or without bots, the
-  server list, a server by its address. Statistics, demos, mods and a new online account are in the original menu, one click away.
+- **Main menu**: profiles (choose, create, delete, log in to an account), a match on this computer with or without bots and
+  its [rules](match-rules.md), the server list, a server by its address. Statistics, demos, mods and a new online account are in the original menu, one click away.
 - **Pause**: the menu key in a game. The game goes on behind it, out of focus. The main menu is not loaded, so nothing is
   waited for; leaving the match opens it, since the engine answers a menu's requests in a menu only.
-- **Loading**: the map's own picture, name and briefing. The button to enter comes when the level is ready.
+- **Loading**: the map's own pictures, name and briefing, the [map card](maps.md), the settings of the match, hints with the player's
+  own keys, a bar that runs evenly ([level loading](loading.md)) and what is being loaded. A small box says that the mesh of the bots
+  is being made, and goes when it is there. The button to enter comes when the level is ready.
 - **End of a round**: the winner and both teams.
 
 The pages fill screens of every shape. The film is cut to the screen, never stretched. A page finds files of the game under
 `game:`, the running mod and its archives included.
 
 A password is typed into a page and handed to the engine. A saved one never reaches the pages: they only know that there is one.
+
+## Movement
+
+One picture gives way to the next. When another page, view or tab takes the place of one, what was there is drawn once more, kept
+(`RendDX9/PageFade`) and laid over the pictures that follow, quickly weaker: 0.24 s for a part of a page, 0.34 s for a page, 0.6 s from
+the loading page into the match. That is one rectangle in each frame and, while it lasts, a texture as large as the screen. What comes
+slides into its place meanwhile; the style sheets move `left`, `right`, `top` and `bottom` alone, which neither lays the page out
+again nor makes its letters anew.
+
+- `Ui::draw` shows the page as it was when much of it is about to change (`turned`). The change itself comes with the next picture.
+- The clock is the performance counter; the tick count of Windows moves 64 times a second and made everything jerk. A picture that was
+  long in coming, because a map was read for it, moves the rest on by 0.05 s at most: nothing is over before it was seen.
+- A new match: the loading page comes first, and the match is started when it is there (`pageBegins`, `beginNow` in
+  `ModernMenuGameEngine.h`). The stall at the beginning of a load falls on a page that is complete.
+- The map of a card zooms to where it was sent in a few pictures; the point below the pointer stays where it is.
+- *No animations* in the options (`style.still`) leaves all of this out.
+
+A picture of a page that took more than a quarter of a second is told in the error stream, with what took the time.
 
 ## Origin
 

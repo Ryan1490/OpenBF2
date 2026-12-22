@@ -24,6 +24,7 @@ contribution workflow and validation requirements.
 | Native client arithmetic, Windows library differences and numeric checks | [Native client numerics](native-client-numerics.md) |
 | Deliberate differences from the original, with their reasons | [Reconstruction choices](reconstruction-choices.md) |
 | Level loading: loading screen, reading ahead, `LoadTime.log` | [Level loading](loading.md) |
+| Levels in the menu: map card, pictures, `map.con` in place of the `.desc` | [Levels](maps.md) |
 | Work shared out over the processor's cores, soldier poses, `BF2_JOBS` | [Jobs](jobs.md) |
 | The simulation step of a local game spread over several frames, `game.splitStep` | [Split step](split-step.md) |
 | Editor console commands and script undo | [Editor console guide](editor-console.md) |

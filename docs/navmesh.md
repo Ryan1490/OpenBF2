@@ -28,7 +28,7 @@ carriers of the shipped levels, most ladders, the combat area. A jeep and a tank
 | Survey | `AI/AIInterface/BFKnowledge/BFNavmeshWorld` | the executable reads its own world and hands plain data to the AI library |
 | Scene | `AI/AIDLL/AI/Navmesh/NavmeshScene` | the copy the threads work on |
 | Squares | `NavmeshBuilder` | one square from the scene to the bytes of Detour, with Recast |
-| Threads | `NavmeshJobs`, `NavmeshMemory` | all squares of a level on every core; the squares of a game on one thread of its own |
+| Threads | `NavmeshJobs`, `NavmeshMemory` | all squares of a level on every core, below the thread that draws the loading screen; the squares of a game on one thread of its own |
 | Store | `NavmeshStore` | one Detour mesh for each body, the rooms and zones above it, the ways between (ladders) |
 | File | `NavmeshFile`, `NavmeshOwn` | what is kept on disk; what a level brings along |
 | Changes | `NavmeshEdits` | the lines of a level's `AI/Navmesh.ai` |

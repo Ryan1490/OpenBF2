@@ -1530,6 +1530,8 @@ void Terrain::loadPatches(TerrainRawReader& reader)
         QuadPatch* const patch = storage ? new (storage) QuadPatch(this) : 0;
         m_patches[i] = patch;
         patch->load(reader);
+        // [CHOSEN, not recovered] docs/loading.md: the loading screen goes on in between.
+        ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(10), 6u, const_cast<char*>("Loading Terrain.."), 0.0f);
     }
 }
 

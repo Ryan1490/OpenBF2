@@ -13,6 +13,7 @@
 
 #include "../../../Core/Ids.h"
 #include "../../../Core/LoadStat.h"
+#include "../../../Core/LoadTimeline.h"
 #include "../../../Core/SettingsRepostitory.h"
 #include "../../../Game/GameLogic/CombatArea.h"
 #include "../../../Game/GameLogic/CombatAreaManager.h"
@@ -760,6 +761,16 @@ void BFNavmeshWorld::breathe()
 {
     if (loadStat)
         loadStat->executeLoadCallback();
+}
+
+void BFNavmeshWorld::making(int done, int count)
+{
+#if !DEDICATED
+    loadtimeline::working("Navmesh", done, count);
+#else
+    static_cast<void>(done);
+    static_cast<void>(count);
+#endif
 }
 
 int BFNavmeshWorld::prepareRotation()

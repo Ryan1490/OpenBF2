@@ -562,6 +562,9 @@ IStream* FileManager::open(const std::string& name, IFileSystem::FileMode mode,
             if (f)
             {
                 loadStat->setCurrentFile(path);
+#if !DEDICATED
+                loadtimeline::opened(path);             // [CHOSEN] what the loading page shows
+#endif
                 loadStat->incLoadCounter(1);
                 m_isLastFileOpenedFromArchive = true;      // set only on this branch
                 return f;
@@ -591,6 +594,9 @@ IStream* FileManager::open(const std::string& name, IFileSystem::FileMode mode,
         if (f)
         {
             loadStat->setCurrentFile(path);
+#if !DEDICATED
+            loadtimeline::opened(path);             // [CHOSEN] what the loading page shows
+#endif
             loadStat->incLoadCounter(1);
             return f;
         }
