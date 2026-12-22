@@ -75,6 +75,9 @@ depth texture, the state runs and nothing is shown.
 
 - **Colours** (`weatherfx::Frame`): sun, sky, fog and water get those of the weather for the length of a picture, then theirs again. The
   distance of the fog does not change. A thermal sight sees through all of it.
+- **Mirrors** (`WeatherMirrors.cpp`): water, windows and vehicles mirror pictures of the sky that the map brings, taken in its own weather.
+  Their texels lose colour and light with the clouds, one face per picture, and get back the bytes they had. DXT and 32-bit cube maps,
+  48 MB of them at most; the block arithmetic is in `DimTexels.h`, checked by `Code/Tests/weather_mirrors.cmd`.
 - **Roofs**: two maps of 2048 texels seen from straight above, 96 metres around the camera and the whole level, from the geometry of
   [Sun shadows](sun-shadows.md). The near one is drawn again when the camera has gone 24 metres, the other one when something was destroyed,
   every eight seconds at most. Vehicles are not in them.
@@ -92,11 +95,13 @@ depth texture, the state runs and nothing is shown.
 One function, `Weathered` in `openbf2_weather.fxh`, wets a surface and lays snow on it. The shaders of vehicles and weapons, soldiers,
 buildings and the ground call it; it is a branch and not another set of permutations, and it is skipped while there is no weather.
 
-- **Metal** gets drops and threads that run down; **cloth, earth and concrete** darken; **snow** lies on what looks at the sky.
+- **Metal** gets drops and threads that run down, and the sky shows in them: under clouds no sun makes them glitter; **cloth, earth and concrete** darken; **snow** lies on what looks at the sky.
 - Buildings and the ground take what lies in the open, and what the maps of the roofs leave of it.
 - Each soldier and each vehicle, with what belongs to it, has its own water and snow (`weatherfx::soak`): they grow under the open sky and
   go under a roof, which a line upwards finds two or three times a second, for eight objects per picture at most. A weapon in the hand is
   as wet as the soldier who holds it. The inside of a vehicle one sits in stays dry.
+- With `openbf2.weather.log`, the line of a client ends with `soldier` and three numbers: the water and the snow on what this player holds,
+  and the rain that reaches it.
 - They reach the shaders in the first row of `ShadowTrapMat`, which the engine's shaders do not read as a matrix.
 
 ## Not done

@@ -368,6 +368,8 @@ Frame::Frame(double seconds)
         }
 
     const weather::Weather* const now = current();
+    if (!now || !now->active())
+        forgetMirrors();
     if (!now || !now->active() || !g_LightManager || !g_Terrain || !dx9rend::g_raShaderConstants
         || dx9rend::rendererGetHemiRenderMode() != 0 || !sunshadows::supported())
         return;
@@ -401,6 +403,7 @@ Frame::Frame(double seconds)
     const Vec3 eye = *reinterpret_cast<const Vec3*>(&dx9rend::rendererGetRenderView()->getViewMatrixPtr()->m[12]);
     findBolts(eye);
     colour();
+    dimMirrors(g_look.levels.cloud, g_look.levels.storm);
 }
 
 Frame::~Frame()
@@ -493,9 +496,16 @@ void soak(world::IObject* root, const Vec3& position, bool inside, float out[3])
     out[2] = one.open * std::min(1.0f, g_look.levels.rain * 2.0f);
 }
 
+void tellSoldier(const float soaked[3])
+{
+    if (g_shared)
+        std::memcpy(g_shared->soldier, soaked, sizeof(g_shared->soldier));
+}
+
 void forgetState()
 {
     uncolour();
+    forgetMirrors();
     g_state = State();
     g_fog.known = g_seaA.known = g_seaB.known = false;
     g_bolts.clear();

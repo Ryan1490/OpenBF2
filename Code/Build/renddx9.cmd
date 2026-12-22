@@ -258,7 +258,7 @@ set SOURCES2=^
  "%BF2%\Geom\XpLightManager.cpp" ^
  "%BF2%\Geom\SunShadows.cpp" ^
  "%BF2%\Geom\Weather\WeatherFx.cpp" ^
- "%BF2%\Geom\Weather\WeatherDraw.cpp" ^
+ "%BF2%\Geom\Weather\WeatherDraw.cpp" "%BF2%\Geom\Weather\WeatherMirrors.cpp" ^
  "%BF2%\Game\Weather\Weather.cpp" ^
  "%BF2%\Geom\LightMerger.cpp" ^
  "%BF2%\Geom\LightGeometry.cpp" ^

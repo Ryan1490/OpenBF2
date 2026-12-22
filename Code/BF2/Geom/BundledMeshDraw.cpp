@@ -449,6 +449,7 @@ void BundledMesh::draw(void*,void*,void*)
                 world::IObject* const root=static_cast<world::IObject*>(staticMeshRootParent(m_ownerObject));
                 world::IPlayer* const looks=firstPerson?localPlayer():0;
                 weatherfx::soak(root,position(*m_partTransforms[0]),looks && root && root!=looks->getDefaultVehicle(),marked+1);
+                if(looks && root && root==looks->getDefaultVehicle())weatherfx::tellSoldier(marked+1);
             }
             std::memcpy(&m_parameters.shadowTrapMat.value,marked,sizeof(marked));
         }

@@ -53,6 +53,7 @@ Sway sway();
 // The water and the snow on what belongs to `root`, 0 to 1, and how much rain falls on it now. Both grow under the open sky and
 // go under a roof. `inside`: seen from inside a vehicle.
 void soak(world::IObject* root, const Vec3& position, bool inside, float out[3]);
+void tellSoldier(const float soaked[3]);                        // what the player of this game holds, for the log
 
 // In the order of a picture.
 void drawRoofs();                       // before anything reads them
@@ -62,6 +63,10 @@ void drawFall();
 
 // Gives an ID3DXEffect the weather, once per picture and effect. Effects without the WeatherData parameter are left alone.
 void applyTo(void* d3dxEffect);
+
+// The pictures of the sky that things mirror, under these clouds (WeatherMirrors.cpp). The second one gives them back.
+void dimMirrors(float cloud, float storm);
+void forgetMirrors();
 
 // Makes what the first order would stop the picture for, behind the loading screen.
 void prepareLevel();

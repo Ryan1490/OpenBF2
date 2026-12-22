@@ -217,7 +217,7 @@ PixelOut SurfacePixel(Surface input)
 			color += Lights[0].specularColor.rgb * sun * (Highlight(normal, normalLength, light, view, SpecularPower) * gloss);
 		#endif
 		if (film > 0.0)
-			color += WeatherData[5].rgb * (film * (0.06 + Grazing(normal, view)) * saturate(normal.y + 0.6));
+			color += SkyOnWater(normal, view, film);
 		#if HAS_GI
 			float4 occlusion = tex2D(GISampler, input.uv);
 			#if OPENBF2_THERMAL

@@ -67,6 +67,8 @@ struct Shared
 {
     const Weather* weather;
     float area;                         // metres from the middle of the map to where lightning strikes at most; 0: not known yet
+    mutable float soldier[3];           // told by the renderer for the log: the water and the snow on what this player holds, and the
+                                        // rain that reaches it, 0 to 1; the first is -1 until there is an answer
 };
 void registerHost();
 void unregisterHost();

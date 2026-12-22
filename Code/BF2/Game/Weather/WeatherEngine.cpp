@@ -45,7 +45,7 @@ namespace {
 const double kTellAgain = 10.0;         // seconds: for clocks that run apart
 
 Weather  s_weather;
-Shared   s_shared = { &s_weather, 0.0f };
+Shared   s_shared = { &s_weather, 0.0f, { -1.0f, 0.0f, 0.0f } };
 Settings s_settings;                    // in force
 Settings s_own;                         // without what the scripts of a level said: that ends with the level
 bool     s_server = false;              // this program decides
@@ -237,7 +237,11 @@ void log(double seconds)
     const std::time_t now = std::time(0);
     char time[16] = "";
     std::strftime(time, sizeof(time), "%H:%M:%S", std::localtime(&now));
-    say("%s", std::string(time) + " " + (s_server ? "server " : "client ") + status());
+    char soldier[64] = "";
+    if (s_shared.soldier[0] >= 0.0f)
+        std::snprintf(soldier, sizeof(soldier), ", soldier %.3f %.3f %.2f", s_shared.soldier[0], s_shared.soldier[1], s_shared.soldier[2]);
+    s_shared.soldier[0] = -1.0f;
+    say("%s", std::string(time) + " " + (s_server ? "server " : "client ") + status() + soldier);
 }
 
 #if !DEDICATED

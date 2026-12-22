@@ -824,6 +824,7 @@ void drawFall()
 
 void releaseDeviceObjects()
 {
+    forgetMirrors();
     if (IDirect3DDevice9* const d3d = device())
     {
         if (g_draw.depthTexture)

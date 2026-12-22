@@ -1057,7 +1057,7 @@ cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\Rain\RainManager.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\Weather\WeatherFx.cpp"
 if errorlevel 1 set /a RC+=1
-cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\Weather\WeatherDraw.cpp"
+cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\Weather\WeatherDraw.cpp" "%~dp0..\BF2\Geom\Weather\WeatherMirrors.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% /DBF2_IMAGE_RENDDX9 "%~dp0..\BF2\Geom\WeatherManagerConsole.cpp"
 if errorlevel 1 set /a RC+=1

@@ -167,7 +167,7 @@ PixelOut SurfacePixel(Surface input)
 		color = paint.rgb * (around + Lights[0].color.rgb * (FacingLight(dot(normal, light)) * sun));
 		color += Lights[0].specularColor.rgb * sun * (Highlight(normal, normalLength, light, view, SpecularPower) * gloss);
 		if (mirrored > 0.0)
-			color += WeatherData[5].rgb * (mirrored * (0.05 + Grazing(normal, view)) * saturate(normal.y + 0.6));
+			color += SkyOnWater(normal, view, mirrored);
 		#if OPENBF2_THERMAL
 			if (ThermalSight())
 			{

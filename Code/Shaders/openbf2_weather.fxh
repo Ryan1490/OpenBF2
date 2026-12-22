@@ -106,7 +106,7 @@ float4 ReadDrops(DropPlace drops, float2 scale, float2 shift)
 //   falling               how much rain reaches it now
 //   soaks                 1 for cloth, earth and concrete, which darken; 0 for metal and glass, which bead
 //   white                 the paint of snow: every kind of surface is lit in its own way
-// The answer is the share of the sky's light that the water on it mirrors at a grazing angle.
+// The answer is how strongly the water on it mirrors: SkyOnWater.
 float Weathered(inout float3 paint, inout float3 normal, inout float gloss, float3 smooth, DropPlace drops,
                 float wet, float snow, float falling, float soaks, float3 white)
 {
@@ -132,6 +132,7 @@ float Weathered(inout float3 paint, inout float3 normal, inout float gloss, floa
 		float drunk = saturate(water * 1.6 - coarse.a * 0.6);
 		paint *= 1.0 - drunk * lerp(0.1, 0.36, soaks);
 		float beads = water * (1.0 - soaks);
+		float shines = 0.0;
 		if (beads > 0.01)
 		{
 			float4 bead = ReadDrops(drops, 5.0, 0.0);
@@ -143,10 +144,11 @@ float Weathered(inout float3 paint, inout float3 normal, inout float gloss, floa
 			float3 along = cross(smooth, aside);
 			normal = normalize(normal + (aside * lean.x + along * lean.y) * beads * 0.55 + aside * (thread.r - 0.5) * runs * 0.8);
 			gloss = max(gloss, saturate(beads * (0.35 + 0.65 * max(bead.b, runs))));
-			paint *= 1.0 - 0.18 * beads * max(bead.b, runs);
+			shines = beads * max(bead.b, runs);
+			paint *= 1.0 - 0.18 * shines;
 		}
 		gloss = lerp(gloss, max(gloss, 0.3), water * soaks);
-		mirrored = water * lerp(0.55, 0.16, soaks);
+		mirrored = water * lerp(0.55, 0.16, soaks) + shines * 4.0;
 	}
 	if (covered > 0.0)
 	{
@@ -155,6 +157,13 @@ float Weathered(inout float3 paint, inout float3 normal, inout float gloss, floa
 		gloss *= 1.0 - covered;
 	}
 	return mirrored;
+}
+
+// Under clouds there is no sun to glitter: what shows a drop is the sky in it, bright on its upper side and gone on the lower one.
+float3 SkyOnWater(float3 normal, float3 view, float mirrored)
+{
+	float seen = smoothstep(-0.25, 0.75, reflect(-view, normal).y);
+	return WeatherData[5].rgb * (min(mirrored * (0.05 + Grazing(normal, view)), 0.7) * seen);
 }
 
 #endif
