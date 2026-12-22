@@ -60,14 +60,15 @@ PACKAGES = {
         "server": ("bin_linux", ("bf2", "libdice_py.so", "libaidll.so") + SERVER_FILES),
     },
     # [CHOSEN, not recovered] The macOS port: one package set per architecture. The client hosts
-    # local games, so it carries the AI library as the server does.
+    # local games, so it carries the AI library as the server does. The files of the engine are not
+    # made beside the macOS client yet (CMakeLists.txt, bf2_engine_shaders is of the Windows one).
     "macos-arm64": {
         "client": ("bin_macos", ("bf2_client", "libdice_py.dylib", "libaidll.dylib", "libopenal.1.dylib")),
-        "server": ("bin_macos", ("bf2", "libdice_py.dylib", "libaidll.dylib")),
+        "server": ("bin_macos", ("bf2", "libdice_py.dylib", "libaidll.dylib") + SERVER_FILES),
     },
     "macos-x86_64": {
         "client": ("bin_macos", ("bf2_client", "libdice_py.dylib", "libaidll.dylib", "libopenal.1.dylib")),
-        "server": ("bin_macos", ("bf2", "libdice_py.dylib", "libaidll.dylib")),
+        "server": ("bin_macos", ("bf2", "libdice_py.dylib", "libaidll.dylib") + SERVER_FILES),
     },
 }
 
