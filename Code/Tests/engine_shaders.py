@@ -169,11 +169,14 @@ LISTED = {
                      'NormalMap Reflectivity StaticGloss'}
 
 
+ENGINE = {'Soaked'}         # set by RaShader::applyInstanceParameters itself, for every permutation
+
+
 def unlisted(name):
     source = open(os.path.join(FOLDER, name), encoding='utf-8').read()
     declared = re.findall(r'^(?:float|bool|int|Light|texture)[0-9x]*\s+(\w+)(?:\[\d+\])?\s*;', source, re.M)
     declared += re.findall(r'^SURFACE_MAP\(\w+,\s*(\w+)', source, re.M)
-    return [item for item in declared if name in LISTED and item not in LISTED[name].split()]
+    return [item for item in declared if name in LISTED and item not in ENGINE and item not in LISTED[name].split()]
 
 
 def check(job):
