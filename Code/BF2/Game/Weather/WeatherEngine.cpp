@@ -45,7 +45,7 @@ namespace {
 const double kTellAgain = 10.0;         // seconds: for clocks that run apart
 
 Weather  s_weather;
-Shared   s_shared = { &s_weather, 0.0f, { -1.0f, 0.0f, 0.0f } };
+Shared   s_shared = { &s_weather, 0.0f, { -1.0f, 0.0f, 0.0f }, false };
 Settings s_settings;                    // in force
 Settings s_own;                         // without what the scripts of a level said: that ends with the level
 bool     s_server = false;              // this program decides
@@ -325,6 +325,7 @@ Settings::Settings() : mode("original"), kind("clear"), seed(0), changeTime(0.0f
 }
 
 const Weather& current() { return s_weather; }
+void hide(bool on) { s_shared.hidden = on; }
 const Settings& settings() { return s_settings; }
 
 void levelBegins(const std::string& levelPath, const std::string& levelName, bool server, bool demo)

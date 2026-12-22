@@ -74,7 +74,8 @@ It is drawn with the engine's own shaders ([Engine shaders](engine-shaders.md)).
 depth texture, the state runs and nothing is shown.
 
 - **Colours** (`weatherfx::Frame`): sun, sky, fog and water get those of the weather for the length of a picture, then theirs again. The
-  distance of the fog does not change. A thermal sight sees through all of it.
+  distance of the fog does not change. A thermal sight sees through all of it. The pictures and the minimap that the game makes of a
+  level ([Maps](maps.md)) show the map's own weather: they are kept for good.
 - **Mirrors** (`WeatherMirrors.cpp`): water, windows and vehicles mirror pictures of the sky that the map brings, taken in its own weather.
   Their texels lose colour and light with the clouds, one face per picture, and get back the bytes they had. DXT and 32-bit cube maps,
   48 MB of them at most; the block arithmetic is in `DimTexels.h`, checked by `Code/Tests/weather_mirrors.cmd`.

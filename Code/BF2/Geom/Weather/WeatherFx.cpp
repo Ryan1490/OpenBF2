@@ -362,7 +362,7 @@ Frame::Frame(double seconds)
             g_state.turned += static_cast<double>(g_state.globalWind) * seconds;
         }
 
-    const weather::Weather* const now = current();
+    const weather::Weather* const now = g_shared && g_shared->hidden ? 0 : current();
     if (!now || !now->active())
         forgetMirrors();
     if (!now || !now->active() || !g_LightManager || !g_Terrain || !dx9rend::g_raShaderConstants

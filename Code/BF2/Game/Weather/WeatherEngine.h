@@ -69,9 +69,11 @@ struct Shared
     float area;                         // metres from the middle of the map to where lightning strikes at most; 0: not known yet
     mutable float soldier[3];           // told by the renderer for the log: the water and the snow on what this player holds, and the
                                         // rain that reaches it, 0 to 1; the first is -1 until there is an answer
+    bool hidden;                        // this picture is to show the map in its own weather, whatever falls
 };
 void registerHost();
 void unregisterHost();
+void hide(bool on);                     // before each picture
 
 } // namespace weather
 } // namespace hfe

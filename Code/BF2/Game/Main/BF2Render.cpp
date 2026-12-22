@@ -2,6 +2,7 @@
 // commands and Alt+Enter use this class; video-options apply goes through VideoSettings.
 
 #include "../MapPictures.h"
+#include "../Weather/WeatherEngine.h"      // [CHOSEN, not recovered]
 #include "../../Core/BuildConfig.h"
 
 #if !DEDICATED
@@ -482,6 +483,8 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
     const float farPlane = videoOptions->getViewDistanceScale() * viewDistance;
     m_renderer->getRenderView()->setFarPlane(farPlane);             // +0x38
 #if !DEDICATED
+    // [CHOSEN, not recovered] docs/weather.md: they show the level in its own weather, for they are kept for good.
+    weather::hide(mappictures::taking());
     // [CHOSEN, not recovered] Game/MapPictures.h: the minimap of a level is drawn from straight above, without perspective.
     {
         auto* const view = m_renderer->getRenderView();
