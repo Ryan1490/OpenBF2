@@ -22,7 +22,7 @@
 		</div>
 		<div class="field" data-if="creating">
 			<div class="caption">{{ 'menu.newName' | t }}</div>
-			<input type="text" id="draft" maxlength="23" data-value="draft"/>
+			<input type="text" id="draft" maxlength="20" data-value="draft"/>
 		</div>
 		<div class="field" data-if="online &amp;&amp; !creating &amp;&amp; !deleting">
 			<div class="caption">{{ 'menu.password' | t }}</div>
