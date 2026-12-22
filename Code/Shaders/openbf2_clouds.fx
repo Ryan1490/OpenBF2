@@ -306,13 +306,20 @@ float3 HazeSeen(float3 way, float up)
 	return CloudHaze.rgb * (1.0 + CloudHazeUp.yzw * (side * side * up * 4.0 / (1.0 + up * 4.0)));
 }
 
+// How much of that air there is at this height. Rain hangs low: it closes the sky down there, where mountains are lost in it already, and leaves
+// the clouds overhead as they are.
+float AirBefore(float up)
+{
+	return (1.0 - exp(-pow(CloudHazeUp.x / (up + 0.008), 1.0 + 0.6 * saturate(CloudHazeUp.x * 2.0)))) * CloudFloor.w;
+}
+
 float4 SkyPixel(SkyVertex input, uniform bool volume) : COLOR0
 {
 	float3 way = normalize(input.way);
 	float up = max(way.y, 0.0);
 	float3 far = way * (CloudShift[0].w / (up + 0.02));
 	float4 cloud = CloudsSeen(way, far, volume);
-	float air = (1.0 - exp(-CloudHazeUp.x / (up + 0.008))) * CloudFloor.w;
+	float air = AirBefore(up);
 	float alpha = lerp(1.0 - cloud.a, CloudHaze.w, air);
 	float3 color = lerp(CloudLight(cloud, far), HazeSeen(way, up) * CloudHaze.w, air);
 	if (WeatherData[22].w > 0.5)
@@ -346,7 +353,7 @@ FloorOut FloorPixel(SkyVertex input, uniform bool volume)
 	float down = max(-way.y, 0.0005);
 	float3 far = way * (CloudFloor.x / (down + 0.02));
 	float4 cloud = CloudsSeen(way, far, volume);
-	float air = (1.0 - exp(-CloudHazeUp.x / (down + 0.008))) * CloudFloor.w;
+	float air = AirBefore(down);
 	float alpha = lerp(1.0 - cloud.a, 1.0, air);
 	float3 color = lerp(CloudLight(cloud, far), HazeSeen(way, down), air);
 	if (WeatherData[22].w > 0.5)

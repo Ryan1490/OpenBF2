@@ -273,7 +273,7 @@ Colours coloursFor(const weather::Levels& levels, const float fog[3], const floa
         result.glow[k] = 0.5f * (1.0f - cloud) * warm;
     }
     result.hazeShare = bounded(std::max(0.9f * std::max(cloud, storm), std::max(white, sand)), 0.0f, 1.0f);
-    result.hazeUp = 0.03f + 0.02f * cloud + 0.16f * levels.rain + 0.07f * storm + 0.9f * levels.snow + 2.6f * levels.fog + 2.2f * levels.sand;
+    result.hazeUp = 0.03f + 0.02f * cloud + 0.28f * levels.rain + 0.12f * storm + 0.9f * levels.snow + 2.6f * levels.fog + 2.2f * levels.sand;
     static const float kSand[3] = { 0.82f, 0.66f, 0.47f };
     const float greyed = bounded(std::max(0.9f * std::max(cloud, storm), white), 0.0f, 1.0f);
     for (int k = 0; k < 3; ++k)
