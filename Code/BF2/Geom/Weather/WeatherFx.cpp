@@ -4,6 +4,7 @@
 
 #include "../../../RendDX9Abi/PluginAbi.h"
 #include "WeatherFx.h"
+#include "Soaking.h"
 
 #include "../MeshLines.h"
 #include "../StaticMesh.h"
@@ -54,10 +55,8 @@ const double kFlash     = 0.55;         // seconds that lightning lasts
 const weather::Shared* g_shared = 0;
 std::vector<Bolt> g_bolts;
 
-struct Soaked
+struct Soaked : Soaking
 {
-    float  wet, cover;
-    float  open;                        // 0 to 1, follows the last ray
     bool   roof;
     double ray, seen;                   // seconds of g_time
 };
@@ -329,12 +328,6 @@ bool roofOver(world::IObject* root, const Vec3& position)
     return traceMeshLine(roofLine(position, kSkyRay, root), &others, false, false, object, point, normal, part);
 }
 
-float towards(float value, float goal, double seconds, float up, float down)
-{
-    const float pace = goal > value ? up : down;
-    return goal + (value - goal) * static_cast<float>(std::exp(-seconds / pace));
-}
-
 } // anonymous namespace
 
 Settings& settings()
@@ -475,19 +468,7 @@ void soak(world::IObject* root, const Vec3& position, bool inside, float out[3])
     if (passed > 0.0)
     {
         one.seen = g_state.time;
-        one.open = towards(one.open, open, passed, 0.5f, 0.5f);
-        const float rain = g_look.levels.rain, snow = g_look.levels.snow;
-        const float wet = std::min(1.0f, rain * 2.2f) * open;
-        const float cover = std::min(1.0f, snow * 1.6f) * open;
-        const float before = one.cover;
-        one.wet = towards(one.wet, wet, passed, 14.0f, 55.0f);
-        one.cover = towards(one.cover, cover, passed, 40.0f, 35.0f);
-        if (one.cover < before)             // melted
-            one.wet = std::min(1.0f, one.wet + 0.7f * (before - one.cover));
-        if (one.wet < 0.002f)
-            one.wet = 0.0f;
-        if (one.cover < 0.002f)
-            one.cover = 0.0f;
+        soakFor(one, open, g_look.levels.rain, g_look.levels.snow, passed);
     }
     if (inside || !settings().surfaces)
         return;
