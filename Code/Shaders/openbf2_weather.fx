@@ -98,6 +98,44 @@ PixelOut FallingPixel(FallVertex input, uniform bool pictured)
 	return output;
 }
 
+// ---- where drops hit the ground -----------------------------------------------------------------------------
+
+// `at` is one corner of it: across -1 to 1, up 0 to 1, how old it is, its size.
+FallVertex SplashVertex(float3 place : POSITION, float4 at : TEXCOORD0)
+{
+	FallVertex output;
+	float wide = at.w * (0.012 + 0.03 * at.z), high = at.w * (0.01 + 0.17 * at.z * (1.0 - at.z));
+	float3 world = place + normalize(WeatherRays[0].xyz) * (at.x * wide) + float3(0.0, 0.015 + at.y * high, 0.0);
+	float distance = length(world - WeatherEye.xyz);
+	float solid = (1.0 - at.z) * saturate((15.0 - distance) * 0.3) * exp(-WeatherData[21].x * distance);
+	output.clip = mul(float4(world, 1.0), WeatherView);
+	output.world = float4(world, output.clip.w + 1.0);
+	output.corner = float3(at.xy, solid);
+	output.picture = 0.0;
+	return output;
+}
+
+PixelOut SplashPixel(FallVertex input)
+{
+	PixelOut output = (PixelOut)0;
+	float3 corner = input.corner;
+	// A crown that opens upwards, seen from the side, and the foot that it stands on.
+	float wall = saturate(1.0 - abs(abs(corner.x) - 0.3 - 0.55 * corner.y) * 4.0) * (1.0 - corner.y * corner.y);
+	float foot = saturate(1.0 - 3.0 * corner.y) * (1.0 - corner.x * corner.x) * 0.6;
+	float alpha = max(wall, foot) * corner.z * WeatherFallShade.a;
+	if (WeatherFallReach.w > 0.0)
+		alpha *= RoofTap(input.world.xz * WeatherData[0].xy + WeatherData[0].zw,
+		                 saturate((input.world.y + 0.4) * WeatherData[2].x + WeatherData[2].y));
+	#if OPENBF2_THERMAL
+		if (ThermalSight())
+			alpha = 0.0;
+	#endif
+	clip(alpha - 0.004);
+	output.color = float4(WeatherFallShade.rgb, alpha);
+	WRITE_DEPTH(output, input.world.w);
+	return output;
+}
+
 // ---- lightning --------------------------------------------------------------------------------------------
 
 struct BoltVertex
@@ -226,7 +264,7 @@ float4 TrackFillPixel(TrackCorner input) : COLOR0
 	AlphaBlendEnable = TRUE; \
 	FogEnable = FALSE;
 
-#define FALL_PASS(PICTURED) \
+#define FALL_PASS(VERTEX, PIXEL) \
 	pass Drops \
 	{ \
 		WEATHER_STATES \
@@ -234,12 +272,13 @@ float4 TrackFillPixel(TrackCorner input) : COLOR0
 		ZFunc = LESSEQUAL; \
 		SrcBlend = SRCALPHA; \
 		DestBlend = INVSRCALPHA; \
-		VertexShader = compile vs_3_0 FallingVertex(); \
-		PixelShader = compile ps_3_0 FallingPixel(PICTURED); \
+		VertexShader = compile vs_3_0 VERTEX; \
+		PixelShader = compile ps_3_0 PIXEL; \
 	}
 
-technique WeatherFall { FALL_PASS(false) }
-technique WeatherFallPictured { FALL_PASS(true) }
+technique WeatherFall { FALL_PASS(FallingVertex(), FallingPixel(false)) }
+technique WeatherFallPictured { FALL_PASS(FallingVertex(), FallingPixel(true)) }
+technique WeatherSplash { FALL_PASS(SplashVertex(), SplashPixel()) }
 
 #define TRACK_PASS(PIXEL, OPERATION, SOURCE, DESTINATION) \
 	pass P0 \

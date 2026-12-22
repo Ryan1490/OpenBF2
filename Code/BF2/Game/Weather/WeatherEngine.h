@@ -78,6 +78,7 @@ int  ordered();
 // For the renderer, which is another image: `const Shared*` under this name.
 const char kSingleton[] = "OpenBF2Weather";
 struct Tracks;
+class Splashes;
 struct Shared
 {
     const Weather* weather;
@@ -91,6 +92,7 @@ struct Shared
     bool hidden;                        // this picture is to show the map in its own weather, whatever falls
     const Land* land;
     const Tracks* tracks;               // WeatherTracks.h
+    const Splashes* splashes;           // WeatherSplashes.h
 };
 void registerHost();
 void modIsThere();                      // its openbf2_weather.zip is mounted: its weather.txt can be read

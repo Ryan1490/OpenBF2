@@ -46,7 +46,7 @@ others.
 |---|---|---|
 | `openbf2.weatherLook.clouds` | 2 | 0 a sheet of clouds; 1, 2, 3 clouds in volume, ever finer |
 | `openbf2.weatherLook.cloudShade` | 1 | The shade of the clouds on the ground, on things and on people |
-| `openbf2.weatherLook.ground` | 3 | Water and snow on things: 1 colours alone, 2 relief and puddles, 3 rings of drops, clouds and buildings in the puddles, 4 the same finer |
+| `openbf2.weatherLook.ground` | 3 | Water and snow on things: 1 colours alone, 2 relief, puddles and splashes, 3 rings of drops, clouds and buildings in the puddles, 4 the same finer |
 | `openbf2.weatherLook.tracks` | 2 | Of soles, wheels and explosions in the snow: 0 none, 1 within 25 metres, 2 within 40, 3 within 80 |
 | `openbf2.weatherLook.fog` | 4 | The mist on the ground: 1 even, 2 thicker in hollows, 3 in banks that the wind carries, 4 with the light of the sun in it |
 | `openbf2.weatherLook.drops` | 1 | The share of drops and flakes that is drawn, 0.25 to 1. Fewer are drawn thicker |
@@ -199,7 +199,9 @@ clocks that run apart. A client makes up for a small difference slowly.
 
 A bot sees no further than the player beside it: `AIPlayer::getViewDistance` asks `weather::sightFrom` for the place and the height of its
 eyes, and `AIPlayer::sees` asks `weather::sees` for what stands between it and each enemy that it looks at: the wall of a storm of sand that has
-not come to the bot yet, or the clouds that a plane flies in. Without weather nothing changes. The dedicated server learns the heights of the
+not come to the bot yet, or the clouds that a plane flies in. It is asked at every look, beside the smoke (`sightBlocked` of `BotSenses.cpp`), so
+that nobody is followed out of sight, and once more at the trigger (`WeatherSight.h`): a pilot keeps the target of a run without seeing it.
+Weapons that lock on by themselves and places marked for bombs work in any weather, as for a player. Without weather nothing changes. The dedicated server learns the heights of the
 map for that when a mist or a closed cover comes, in a third of a millisecond of each step for some seconds.
 
 For the player beside it the same rule decides whether the name of an enemy shows (`weatherfx::findable`).
@@ -232,6 +234,8 @@ depth texture, the state runs and nothing is shown.
   every eight seconds at most. Vehicles are not in them.
 - **Rain and snow**: three boxes of drops around the camera. Each drop has its place in the world and its turn: more of them fall as
   the rain grows, and none appears at once. Whatever is under a roof is not drawn, pixel by pixel.
+- **Splashes** (`WeatherSplashes`): in the rain a small crown stands wherever a drop hits the ground or the sea within 15 m before the camera, for
+  a seventh of a second, 1200 at once in a storm. The heights are those of the map: the roof of a house and the deck of a ship have none.
 - **Lightning** has branches and lights the clouds, the mist and the ground.
 - **Wind**: `windManager.globalWind*` of the map with that of the weather on top, for particles, leaves and grass. The shader of the leaves
   multiplies the wind by the time since the map began, so it is given the mean of the wind so far: a gust speeds them up and does not
@@ -277,7 +281,7 @@ is no weather.
 
 Plain programs without the game, in `Code/Tests`: `weather_state.cmd` (the state, client and server), `weather_file.cmd` (`weather.txt`),
 `weather_wire.cmd` (the block of `ClientInfo`, byte by byte with the one of the original game), `weather_mirrors.cmd`, `weather_soaking.cmd`,
-`weather_land.cmd`. With a graphics card, as bitmaps to look at: `weather_look.cmd` (clouds) and `weather_ground.cmd` (ground, snow, tracks, mist).
+`weather_land.cmd`, `weather_splashes.cmd`. With a graphics card, as bitmaps to look at: `weather_look.cmd` (clouds) and `weather_ground.cmd` (ground, snow, tracks, mist).
 
 ## Not done
 

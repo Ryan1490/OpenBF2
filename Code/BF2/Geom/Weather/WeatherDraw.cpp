@@ -18,6 +18,7 @@
 #include "../../Game/Objects/Visual/LightSourceTemplate.h"
 #include "../../Game/Weather/WeatherEngine.h"
 #include "../../Game/Weather/WeatherLand.h"
+#include "../../Game/Weather/WeatherSplashes.h"
 #include "../../Game/Weather/WeatherTracks.h"
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/ShaderParameter.h"
@@ -70,7 +71,7 @@ const int    kRoofSide   = 2048;        // texels of each of the two maps, which
 const float  kNearHalf   = 96.0f;       // metres around the camera; the furthest drop is 55 away
 const float  kNearSlack  = 24.0f;       // metres the camera goes before it is drawn again
 const double kLevelEvery = 8.0;         // seconds between two drawings of the level's map after something was destroyed
-const int    kDrops      = 9000;        // of a layer at most
+const int    kDrops      = 20000;       // of a layer at most
 const float  kHalo       = 0.3f;        // what the mist beside a lamp gives back of its light
 const D3DFORMAT kNoColour = static_cast<D3DFORMAT>(MAKEFOURCC('N', 'U', 'L', 'L'));
 
@@ -697,8 +698,8 @@ struct Layer
 };
 enum Sort { Drops, Flakes, Grains, SortCount };     // of rain, of snow, and of the sand that a storm carries
 const Layer kLayers[SortCount][3] = {
-    { { { 14, 10, 14 }, 5000, 0.0016f, 0.32f }, { { 42, 24, 42 }, 9000, 0.0035f, 0.3f }, { { 110, 50, 110 }, 9000, 0.010f, 0.24f } },
-    { { { 12, 9, 12 }, 3500, 0.008f, 0.85f }, { { 38, 22, 38 }, 9000, 0.014f, 0.8f }, { { 104, 46, 104 }, 9000, 0.032f, 0.7f } },
+    { { { 14, 10, 14 }, 9000, 0.0016f, 0.36f }, { { 42, 24, 42 }, 20000, 0.0035f, 0.34f }, { { 110, 50, 110 }, 20000, 0.010f, 0.28f } },
+    { { { 12, 9, 12 }, 5000, 0.008f, 0.85f }, { { 38, 22, 38 }, 16000, 0.014f, 0.8f }, { { 104, 46, 104 }, 16000, 0.032f, 0.7f } },
     { { { 14, 6, 14 }, 4000, 0.0022f, 0.5f }, { { 42, 14, 42 }, 7000, 0.006f, 0.42f }, { { 100, 30, 100 }, 5000, 0.018f, 0.3f } } };
 const float kCarried[SortCount] = { 0.55f, 0.8f, 1.0f };        // times the wind
 const float kTaken[SortCount] = { 0.021f, 0.006f, 0.013f };     // seconds that the picture is exposed
@@ -709,6 +710,14 @@ Vec3 waysOf(Sort sort)
     const float sinks = sort == Drops ? 9.0f : sort == Flakes ? 1.4f + 0.14f * g_look.levels.wind : 0.5f;
     const Vec3 way = { g_look.windX * kCarried[sort], -sinks, g_look.windZ * kCarried[sort] };
     return way;
+}
+
+// What falls has the light of the haze behind it.
+void shadeOf(Sort sort, float shade[3])
+{
+    static const float kShade[SortCount][2] = { { 0.95f, 0.07f }, { 1.12f, 0.06f }, { 0.74f, 0.0f } };      // times the haze, and white
+    for (int k = 0; k < 3; ++k)
+        shade[k] = std::min(1.0f, g_look.haze[k] * kShade[sort][0] + kShade[sort][1]);
 }
 
 // 0 on foot, 1 inside a vehicle, 2 from outside.
@@ -726,10 +735,8 @@ void drawLayers(const Vec3& eye, Sort sort, float amount, int from)
     const Vec3 fall = waysOf(sort);
     const float taken = kTaken[sort];
     const Vec3 streak = { (fall.x - g_draw.eyeSpeed.x) * taken, (fall.y - g_draw.eyeSpeed.y) * taken, (fall.z - g_draw.eyeSpeed.z) * taken };
-    static const float kShade[SortCount][2] = { { 0.95f, 0.07f }, { 1.12f, 0.06f }, { 0.74f, 0.0f } };      // times the haze, and white
     float shade[3];
-    for (int k = 0; k < 3; ++k)
-        shade[k] = std::min(1.0f, g_look.haze[k] * kShade[sort][0] + kShade[sort][1]);
+    shadeOf(sort, shade);
     // Fewer drops are drawn thicker, and hide as much.
     const float shareDrawn = bounded(settings().drops, 0.25f, 1.0f);
     // A picture of the mod, in the place of a texture that this effect does not read.
@@ -769,6 +776,41 @@ void drawLayers(const Vec3& eye, Sort sort, float amount, int from)
     }
     if (picture)
         bind(kDropSampler, textureOf(weather::DropsTexture, g_draw.drops), D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
+}
+
+// Where drops hit the ground around the eye: a small crown for each.
+void drawSplashes()
+{
+    const weather::Splashes* const made = shared()->splashes;
+    if (!made || !made->count() || settings().ground < 2)
+        return;
+    static const float kCorners[6][2] = { { -1, 0 }, { 1, 0 }, { -1, 1 }, { -1, 1 }, { 1, 0 }, { 1, 1 } };
+    static std::vector<DropCorner> corners;
+    corners.clear();
+    const float share = 8.0f * bounded(settings().drops, 0.25f, 1.0f);
+    for (int i = 0; i < made->count(); ++i)
+    {
+        const weather::Splash& one = made->at(i);
+        if (one.left <= 0.0f || made->slot(i) % 8 >= share)
+            continue;
+        for (int k = 0; k < 6; ++k)
+        {
+            const DropCorner corner = { { one.place.x, one.place.y, one.place.z }, { kCorners[k][0], kCorners[k][1], 1.0f - one.left, one.size } };
+            corners.push_back(corner);
+        }
+    }
+    if (corners.empty())
+        return;
+    float shade[3];
+    shadeOf(Drops, shade);
+    give4("WeatherFallShade", shade[0], shade[1], shade[2], 0.62f);
+    give4("WeatherFallReach", 1.0f, 0.0f, 1.0f, g_draw.roofs[0].valid ? 1.0f : 0.0f);
+    dx9rend::effectSetTechniqueByName(g_draw.effect, std::string("WeatherSplash"));
+    dx9rend::vertexDeclarationBind(g_draw.dropDeclaration);
+    dx9rend::effectBegin(g_draw.effect);
+    dx9rend::effectBeginPass(g_draw.effect, 0);
+    dx9rend::rendererDrawPrimitiveUP(static_cast<unsigned int>(corners.size() / 3), &corners[0], sizeof(DropCorner), D3DPT_TRIANGLELIST);
+    dx9rend::effectEnd(g_draw.effect);
 }
 
 } // anonymous namespace
@@ -1066,6 +1108,8 @@ void drawFall()
     dx9rend::stateManagerPush();
     giveView(view);
     drawBolts(view);
+    if (amounts[Drops] > 0.0f)
+        drawSplashes();
     if (falls)
     {
         const int from = seenFrom();

@@ -14,6 +14,7 @@
 #include "WeatherEffects.h"
 #include "WeatherGround.h"
 #include "WeatherSound.h"
+#include "WeatherSplashes.h"
 #include "WeatherTracks.h"
 #include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/PlayerManager.h"
@@ -55,7 +56,10 @@ const double kTellAgain = 10.0;         // seconds: for clocks that run apart
 
 Weather  s_weather;
 Land     s_land;
-Shared   s_shared = { &s_weather, 0.0f, 0.0f, { 1.0f, 1.0f, 1.0f, 0.0f }, 0, {}, { -1.0f, 0.0f, 0.0f }, false, &s_land, 0 };
+#if !DEDICATED
+Splashes s_splashes;
+#endif
+Shared   s_shared = { &s_weather, 0.0f, 0.0f, { 1.0f, 1.0f, 1.0f, 0.0f }, 0, {}, { -1.0f, 0.0f, 0.0f }, false, &s_land, 0, 0 };
 Settings s_settings;                    // in force
 Settings s_own;                         // without what the scripts of a level said: that ends with the level
 bool     s_server = false;              // this program decides
@@ -328,6 +332,15 @@ float heightAt(void* from, float x, float z)
     return static_cast<float>(static_cast<world::IHeightmapCluster*>(from)->getHeightInWorldCoords(x, z));
 }
 
+#if !DEDICATED
+// What drops hit: the ground or the water above it.
+float openHeightAt(void* from, float x, float z)
+{
+    world::IHeightmapCluster* const ground = static_cast<world::IHeightmapCluster*>(from);
+    return (std::max)(heightAt(from, x, z), ground->getWaterLevelInWorldCoords(x, z));
+}
+#endif
+
 // The width of the map, then the hollows of its ground: for some seconds a third of a millisecond of each step.
 void learnMap()
 {
@@ -428,7 +441,10 @@ void show(double seconds)
         world::objectManager->getCameraInfo(&camera, 0, 0);
         const Vec3 eye = { camera.m[12], camera.m[13], camera.m[14] };
         const float half = s_shared.half;
-        tracksStep(seconds, half > 0.0f ? s_weather.levelsAt(eye.x / half, eye.z / half).snow : s_weather.levels().snow, eye);
+        const Levels here = half > 0.0f ? s_weather.levelsAt(eye.x / half, eye.z / half) : s_weather.levels();
+        tracksStep(seconds, here.snow, eye);
+        world::IHeightmapCluster* const ground = cluster();
+        s_splashes.step(static_cast<float>(seconds), here.rain, eye, camera.m[8], camera.m[10], ground ? &openHeightAt : 0, ground);
     }
     tint();
     sounds::step(s_weather, s_shared.half, s_shared.area, static_cast<float>(seconds));
@@ -523,6 +539,7 @@ void levelBegins(const std::string& levelPath, const std::string& levelName, boo
     sounds::levelBegins();
     groundBegins();
     tracksBegin();
+    s_splashes.forget();
 #endif
 }
 
@@ -800,6 +817,7 @@ void registerHost()
 {
 #if !DEDICATED
     s_shared.tracks = &tracks();
+    s_shared.splashes = &s_splashes;
 #endif
     classManager->registerSimpleSingleton(std::string(kSingleton), &s_shared);
 }
