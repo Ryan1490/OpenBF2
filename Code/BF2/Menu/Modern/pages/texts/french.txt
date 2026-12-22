@@ -90,7 +90,7 @@ weather.fog | Brouillard et sable | Le dessin du brouillard et des tempêtes de 
 weather.fog=1 | Uniforme
 weather.fog=2 | Nappes
 weather.fog=3 | Nappes et bancs
-weather.fog=4 | Avec les rayons du soleil
+weather.fog=4 | Avec rayons et halos
 weather.ground | Finesse du sol mouillé et enneigé | Les flaques, les ronds des gouttes, les reflets et le relief de la neige.
 weather.ground=1 | Couleurs seules
 weather.ground=2 | Relief et flaques

@@ -217,7 +217,8 @@ depth texture, the state runs and nothing is shown.
   48 MB of them at most; the block arithmetic is in `DimTexels.h`.
 - **Mist** (`AirPictures`, `openbf2_air.fx`): a volume before the camera, 150 to 900 metres deep, that holds how much of the mist lies before each
   place and which light comes from it. Surfaces, water and the sky look it up (`ThroughAir`). Smoke, sparks and what else shaders of the mod draw is
-  thinned out by the engine instead (`throughMist`). Beyond the volume the mist is even.
+  thinned out by the engine instead (`throughMist`). Beyond the volume the mist is even. At its finest the shadows of the sun lie in it, and the
+  eight lamps, fires and explosions that count most for the camera light it around them (`lampsNear`).
 - **Roofs**: two maps of 2048 texels seen from straight above, 96 metres around the camera and the whole level, from the geometry of
   [Sun shadows](sun-shadows.md). The near one is drawn again when the camera has gone 24 metres, the other one when something was destroyed,
   every eight seconds at most. Vehicles are not in them.

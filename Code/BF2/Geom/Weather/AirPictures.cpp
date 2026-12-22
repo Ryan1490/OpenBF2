@@ -84,7 +84,8 @@ bool ready(IDirect3DDevice9* device, Detail detail, float lost, float most, Plac
 }
 
 void draw(clouds::Canvas& canvas, const Place& place, const float constants[][4], int count, const clouds::Field& field, const Vec3& eye,
-          const float right[3], const float up[3], const float forward[3], const double drift[3], const float warm[3])
+          const float right[3], const float up[3], const float forward[3], const double drift[3], const float warm[3], const Lamp* lamps,
+          int lampCount)
 {
     ID3DXEffect* const effect = canvas.effect();
     if (place.mode < 2 || !effect || !g_state.places)
@@ -102,7 +103,19 @@ void draw(clouds::Canvas& canvas, const Place& place, const float constants[][4]
     give(effect, "AirWarm", warm[0], warm[1], warm[2], 0.0f);
     clouds::giveShapes(effect, field);
     const weather::Levels levels = field.levelsOver(eye.x, eye.z);
-    give(effect, "AirClouds", levels.cloud, levels.storm, 0.0f, 0.0f);
+    D3DXVECTOR4 places[kMostLamps], lights[kMostLamps];
+    std::memset(places, 0, sizeof(places));
+    std::memset(lights, 0, sizeof(lights));
+    lampCount = std::min(lampCount, kMostLamps);
+    for (int i = 0; i < lampCount; ++i)
+    {
+        const Lamp& lamp = lamps[i];
+        places[i] = D3DXVECTOR4(lamp.place.x, lamp.place.y, lamp.place.z, 1.0f / (lamp.range * lamp.range));
+        lights[i] = D3DXVECTOR4(lamp.light[0], lamp.light[1], lamp.light[2], 0.0f);
+    }
+    effect->SetVectorArray("AirLamps", places, kMostLamps);
+    effect->SetVectorArray("AirLampLights", lights, kMostLamps);
+    give(effect, "AirClouds", levels.cloud, levels.storm, 0.0f, static_cast<float>(lampCount));
 
     canvas.begin();
     canvas.target(g_state.surface);

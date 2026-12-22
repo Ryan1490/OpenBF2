@@ -14,6 +14,8 @@
 #include "../XpLightManager.h"
 
 #include "../../Game/Objects/IPlayer.h"
+#include "../../Game/Objects/Visual/LightSource.h"
+#include "../../Game/Objects/Visual/LightSourceTemplate.h"
 #include "../../Game/Weather/WeatherEngine.h"
 #include "../../Game/Weather/WeatherLand.h"
 #include "../../Game/Weather/WeatherTracks.h"
@@ -68,6 +70,7 @@ const float  kNearHalf   = 96.0f;       // metres around the camera; the furthes
 const float  kNearSlack  = 24.0f;       // metres the camera goes before it is drawn again
 const double kLevelEvery = 8.0;         // seconds between two drawings of the level's map after something was destroyed
 const int    kDrops      = 9000;        // of a layer at most
+const float  kHalo       = 0.3f;        // what the mist beside a lamp gives back of its light
 const D3DFORMAT kNoColour = static_cast<D3DFORMAT>(MAKEFOURCC('N', 'U', 'L', 'L'));
 
 struct DropCorner
@@ -849,6 +852,43 @@ void drawRoofs()
     bindMaps();
 }
 
+namespace {
+
+// Those that light the mist most for this camera: brighter, larger, nearer.
+int lampsNear(air::Lamp lamps[air::kMostLamps])
+{
+    static std::vector<world::LightSource*> lights;
+    lights.clear();
+    g_LightManager->getVisibleLightsByMask(lights, 0u, 0u);
+    float counts[air::kMostLamps] = {};
+    int found = 0;
+    for (world::LightSource* const light : lights)
+    {
+        const world::LightSourceTemplate* const made = static_cast<const world::LightSourceTemplate*>(light->getTemplate());
+        const float range = light->getAttenuationRange2();
+        if (!made || made->getLightTypeEnum() == 0 || !light->getEnabled() || range < 0.5f)      // the sun
+            continue;
+        const Vec3& color = light->getColor();
+        const Vec3& place = light->getAbsolutePosition();
+        const float x = place.x - g_draw.eye.x, y = place.y - g_draw.eye.y, z = place.z - g_draw.eye.z;
+        const float count = std::max(color.x, std::max(color.y, color.z)) * range / (range + std::sqrt(x * x + y * y + z * z));
+        if (!(count > 0.02f) || (found == air::kMostLamps && count <= counts[found - 1]))
+            continue;
+        int at = found < air::kMostLamps ? found++ : found - 1;
+        for (; at > 0 && counts[at - 1] < count; --at)
+        {
+            counts[at] = counts[at - 1];
+            lamps[at] = lamps[at - 1];
+        }
+        counts[at] = count;
+        const air::Lamp one = { place, range, { kHalo * color.x, kHalo * color.y, kHalo * color.z } };
+        lamps[at] = one;
+    }
+    return found;
+}
+
+} // namespace
+
 void drawAir()
 {
     if (!active() || g_draw.mist.mode < 2)
@@ -857,8 +897,11 @@ void drawAir()
     const Vec3 light = g_LightManager->getSunColor();
     const float grey = std::max(0.02f, 0.3f * light.x + 0.55f * light.y + 0.15f * light.z);
     const float warm[3] = { bounded(light.x / grey, 0.6f, 1.6f), bounded(light.y / grey, 0.6f, 1.6f), bounded(light.z / grey, 0.6f, 1.6f) };
+    air::Lamp lamps[air::kMostLamps];
+    const int count = settings().fog >= air::Shafts ? lampsNear(lamps) : 0;
     bindMaps();                         // the shadows of the sun have been drawn since
-    air::draw(g_airEngine, g_draw.mist, g_draw.constants, kConstants, g_look.field, g_draw.eye, camera.right, camera.up, camera.forward, g_draw.blown, warm);
+    air::draw(g_airEngine, g_draw.mist, g_draw.constants, kConstants, g_look.field, g_draw.eye, camera.right, camera.up, camera.forward, g_draw.blown, warm,
+              lamps, count);
     bindMaps();
 }
 

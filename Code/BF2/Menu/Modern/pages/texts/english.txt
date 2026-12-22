@@ -90,7 +90,7 @@ weather.fog | Fog and sand | How fog and sandstorms are drawn. You see as far wi
 weather.fog=1 | Even
 weather.fog=2 | In hollows
 weather.fog=3 | Hollows and banks
-weather.fog=4 | With rays of the sun
+weather.fog=4 | With rays and halos
 weather.ground | Detail of wet and snowy ground | Puddles, rings of drops, mirror images and the relief of the snow.
 weather.ground=1 | Colours alone
 weather.ground=2 | Relief and puddles

@@ -158,6 +158,7 @@ const View kViews[] = {
     { "sable", "clear", 1, "sandstorm", 3, 12, -3, false },
     { "toit", "clear", 1, "fog", 3, 12, -10, false, 15 },    { "helico", "clear", 1, "fog", 3, 12, -20, false, 60 },
     { "avion", "clear", 1, "fog", 0.6f, 12, -14, false, 250 },
+    { "halo", "clear", 1, "fog", 3, 8, 2, false },
     // Under a closed cover, into it, out of it on top, and over it.
     { "nuages_sous", "rain", 1, 0, 0, 12, 4, false, 540 },         { "nuages_dans", "rain", 1, 0, 0, 12, 0, false, 700 },
     { "nuages_sortie", "rain", 1, 0, 0, 40, 6, false, 1010 },      { "nuages_dessus", "rain", 1, 0, 0, 12, -9, false, 1120 },
@@ -513,7 +514,12 @@ int main(int count, char** words)
         bindMaps();
         const double blown[3] = { -400.0, 0.0, 0.0 };
         const float warm[3] = { 1.09f, 1.0f, 0.85f };
-        const auto drawMist = [&]() { geom::air::draw(mist, all.mist, constants, fx::kConstants, look.field, eye, right, up, forward, blown, warm); };
+        // An explosion in the road, a lamp on the one side and a fire on the other.
+        const geom::air::Lamp lamps[3] = { { { 1.0f, foot + 1.5f, 24.0f }, 22.0f, { 1.0f, 0.62f, 0.3f } },
+                                           { { -6.0f, foot + 4.5f, 14.0f }, 9.0f, { 0.55f, 0.55f, 0.45f } },
+                                           { { 14.0f, foot + 0.8f, 30.0f }, 11.0f, { 0.7f, 0.32f, 0.1f } } };
+        const int shines = std::strncmp(view.name, "halo", 4) ? 0 : 3;
+        const auto drawMist = [&]() { geom::air::draw(mist, all.mist, constants, fx::kConstants, look.field, eye, right, up, forward, blown, warm, lamps, shines); };
         drawMist();
         for (DWORD sampler = 7; sampler < 16; ++sampler)
             d3d->SetTexture(sampler, 0);

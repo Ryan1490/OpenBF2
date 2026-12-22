@@ -14,7 +14,10 @@ float4 AirTiles : AirTiles;                     // of slices, beside each other 
 float4 AirRays[3] : AirRays;                    // the camera's right and up at the edge of the picture, and forward
 float4 AirDrift : AirDrift;                     // xyz: metres that the banks have gone; w: how uneven they are, 0 to 1
 float4 AirWarm : AirWarm;                       // the colour of the sun, around 1
-float4 AirClouds : AirClouds;                   // around the camera: how closed they are, how much of a storm
+float4 AirClouds : AirClouds;                   // around the camera: how closed they are, how much of a storm; w: how many lamps
+#define AIR_LAMPS 8
+float4 AirLamps[AIR_LAMPS] : AirLamps;          // where they are; 1 / the square of the metres that they reach
+float4 AirLampLights[AIR_LAMPS] : AirLampLights;        // their colours
 
 #define AIR_MAP(NAME, KIND, SOURCE, FILTER, ADDRESS) \
 	texture SOURCE : SOURCE; \
@@ -118,6 +121,15 @@ float4 PlacePixel(Corner input, uniform bool shafts) : COLOR0
 		lit *= SunThere(place);
 	float3 sun = MistSun(way) * lit * AirWarm.rgb;
 	float3 light = color * (1.0 - share + share * sun) * (0.6 + 0.4 * open);
+	if (shafts && AirClouds.w > 0.5)
+	{
+		// What lamps, fires and explosions light of it.
+		for (int i = 0; i < AIR_LAMPS; i++)
+		{
+			float near = PointFalloff(AirLamps[i].xyz - place, AirLamps[i].w);
+			light += AirLampLights[i].rgb * (near * near);
+		}
+	}
 	return float4(light, thick);
 }
 
