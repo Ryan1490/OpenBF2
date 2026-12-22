@@ -36,12 +36,12 @@ namespace ai {
     X(BoatRadius, 1.5f, 0.5f, 10.0f, true)                                                                                 \
     X(BoatHeight, 2.5f, 1.0f, 10.0f, true)                                                                                 \
     X(BoatDepth, 1.0f, 0.3f, 5.0f, true)                                                                                   \
-    X(Generate, 1.0f, 0.0f, 1.0f, false)                /* 0: the engine makes none, it takes the level's own or the one kept */ \
+    X(Generate, 0.0f, 0.0f, 1.0f, false)                /* 1: makes one for a level that has none of its own */            \
     X(Threads, 0.0f, 0.0f, 64.0f, false)                /* to make it; 0: as many as the processor runs */                 \
     X(SearchThreads, 2.0f, 0.0f, 16.0f, false)          /* to look for ways; 0: the game does it itself */                 \
     X(SearchesPerFrame, 16.0f, 1.0f, 256.0f, false)     /* the others wait for the next frame */                           \
     X(Log, 1.0f, 0.0f, 2.0f, false)                     /* Navmesh.log: 0 nothing, 1 one load, 2 every change */           \
-    X(Keep, 1.0f, 0.0f, 1.0f, false)                    /* keeps the mesh of a level on disk */                            \
+    X(Keep, 0.0f, 0.0f, 1.0f, false)                    /* keeps the one it has made on disk, and takes it from there */  \
     X(Drive, 1.0f, 0.0f, 1.0f, false)                   /* 0: vehicles and boats keep to the shipped mesh */               \
     X(HoldCourse, 1.0f, 0.0f, 1.0f, false)              /* 0: a driver turns to every target of his gun, as shipped */     \
     X(ShutSpawns, 1.0f, 0.0f, 1.0f, false)              /* 0: bots also come up where nothing leads away from, as shipped */ \
@@ -63,16 +63,25 @@ struct NavmeshSettings
     NAVMESH_SETTINGS(NAVMESH_FIELD)
 #undef NAVMESH_FIELD
     std::string folder;             // of the files; empty for the mod's cache
+    unsigned char layers;           // Layers: the bodies a mesh is made for, a bit to each; the soldier is always one of them
 
     NavmeshSettings();
-    // False for a name it does not know. Keeps the value within its bounds. The first as a console line has them, Folder too.
+    // False for a name it does not know, or bodies there are none of. Keeps the value within its bounds. The first as a console
+    // line has them, Folder and Layers too.
     bool set(const std::string& name, const std::string& value);
     bool set(const std::string& name, float value);
     // What the mesh of a level depends on: as bytes, and as lines of a name and a value.
     void pack(std::vector<unsigned char>& out) const;
     std::string shape() const;
     void read(const std::string& shape);        // whatever else stands in it counts for nothing
+    bool makes(int body) const { return ((layers >> body) & 1) != 0; }
+    // Where these are not what those are, as "TankRadius 2.5, Layers soldier+tank". `all`: also what the mesh does not depend on.
+    std::string unlike(const NavmeshSettings& those, bool all) const;
 };
+
+// The mesh somebody goes by who would go by that one: the next wider one on land when a level has none for that body, -1 when it
+// has none of those either.
+int navmeshBodyFor(int body, unsigned char layers);
 
 // What the AI files of a level let vehicles take, in radians, as VehicleSlope has it; 0 when it makes no sense. In thousandths:
 // the engine keeps that slope as a cosine, the editor reads the files, and both have to make the same mesh of the same level.

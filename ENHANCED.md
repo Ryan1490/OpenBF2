@@ -33,6 +33,7 @@ corresponding source. No game content (EA) and no mod content is stored in this 
 | `fix/bot-unset-stack-values` | Reconstruction fix (defect of the shipped images) | Drivers no longer ignore a free-space ray, nor do bots see through a soldier, because of a local nobody had written ([docs/retail-fixes.md](docs/retail-fixes.md)). |
 | `feat/bot-brain` | Feature | A new brain for bots on foot and their squads, off by default (`aiSettings.squadSystem Advanced`, `aiSettings.botSystem Advanced`, `aiSettings.botDifficulty <level>`): bounds from cover to cover, down under shells and heavy fire, positions taken and held, out of a tank's line of fire, round vehicles, wrecks, walls and slopes that the mesh does not know. Settings in the mod's `ai\Brain\*.ai`, every one with a default; logs `BotBrain.log` and `Squad.log`. See [docs/bot-brain.md](docs/bot-brain.md). |
 | `feat/bot-bench` | Feature | Simulated clock for AI measurements on the dedicated server; the console of the player who hosts the round reaches `aiSettings`. |
+| `feat/navmesh-in-level` | Feature | Each level brings its own navigation mesh for bots, `Levels/<level>/AI/Navmesh.bin`, with settings of its own in its `AI/AI.ai`, and none is made while the game loads unless asked for. `tools/navmesh_cartes.cmd`, the editor and the new menu make them, for a whole mod or one level. For mods with `aiSettings.navigationSystem Advanced`. See [docs/navmesh.md](docs/navmesh.md). |
 
 ## Building and running
 

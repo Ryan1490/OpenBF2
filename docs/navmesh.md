@@ -1,11 +1,12 @@
 # Navigation mesh
 
-[CHOSEN, not recovered] The engine makes the bots' navigation mesh itself, when a level is loaded for the first time, from
-what really stops a soldier or a vehicle. It is off by default: without the first line below nothing is made, no file is
-written, no thread is started, and the shipped meshes serve as they always did.
+[CHOSEN, not recovered] The engine makes the bots' navigation mesh itself, from what really stops a soldier or a vehicle. The mesh
+is made once, beforehand, and lies with its level ("Levels with a mesh of their own"); a game only reads it. All of it is off by
+default: without the first line below nothing is read or made, no file is written, no thread is started, and the shipped meshes
+serve as they always did.
 
 ```text
-rem ai\AIDefault.ai
+rem ai\AIDefault.ai: the whole mod
 aiSettings.navigationSystem Advanced
 aiSettings.squadSystem Advanced
 aiSettings.botSystem Advanced
@@ -14,6 +15,54 @@ aiSettings.botSystem Advanced
 Soldiers, vehicles and boats go by it when `navigationSystem` and `botSystem` (docs/bot-brain.md) are both `Advanced` and the
 brain leads them (`Arbiter.active`, `Arbiter.side`). Aircraft and the shipped bots still use the shipped meshes, and vehicles do
 with `setNavmesh Drive 0`. Only the server loads the AI; a client knows nothing of all this, and a shipped client can join.
+
+## Levels with a mesh of their own
+
+A level has its mesh in `Levels/<level>/AI/Navmesh.bin`, beside its archives, which stay as they are, or inside them. One beside them
+counts before one inside: it has been made since. A level without one goes by the shipped mesh, and `Navmesh.log` says so. There are
+three ways to make one, and all of them make the same, with the settings of that very level and its changes by hand:
+
+- **The server**, for a whole mod, with the game closed: `tools/navmesh_cartes.cmd [<mod>] [<level> ...]`, which finds the game and runs
+  `bf2_w64ded +modPath mods/<mod> +prepareNavmeshes all` in its folder, or names of levels with commas between them. The server starts
+  itself once for each level, so that one that cannot be loaded, or crashes, stops nothing but itself; it listens to its own machine
+  alone, on a port of its own, and ends when all is done.
+- **The editor**: "Save the mesh" for the level that is open, "All levels of the mod" for the others.
+- **The menu of the game**: Options, page "Game", under "Navigation mesh of the bots": for all maps that have none, or for one of them.
+  The game goes on meanwhile, and leaving it does not stop the work; the same button does. These rows are there in a mod whose
+  `ai/AIDefault.ai` has `aiSettings.navigationSystem Advanced`, since the game never reads such a mesh in another.
+
+The menu and the editor start that same server, so `bf2_w64ded.exe` has to lie beside them, or in a folder `server` beside or in
+theirs; one that is too old to know the option is passed over. Only one of the three can be at work at a time.
+
+`all` leaves alone a level that has a mesh; one that is named gets another, and the one before is kept beside it as
+`Navmesh.bin.<date>.bak`. A mesh of another format counts as none. Every file is read back and opened the way the game does it before
+it takes its place. What is told of each level: how long it took, how large the file is, and which flags and vehicles nobody gets to.
+Levels without a co-operative game or without `AI/AI.ai` are left out, as those of another mod are. The server returns 0, or 1 when a
+level failed. All of it is also in `NavmeshPreparation.log` in the folder of the game, with what `Navmesh.log` says of a level in a game. The logs of
+the last game stay as they are.
+
+```text
+[2/7] Dalian_plant...
+  Dalian_plant: written, 55.4 MB in 11 s; flags nobody gets to: 0, vehicles: 1
+    vehicle ch_apc_wz551 or us_apc_lav25 at 732/144/-429: on a place apart of 15766 m2
+```
+
+**Settings of a level.** `setNavmesh` lines in its `AI/AI.ai` are for that level alone. The engine's own values come first, then
+`ai/AIDefault.ai`, then the level's `AI/AI.ai`, then its `AI/Navmesh.ai`; the next level begins with the engine's again. The mesh
+keeps the values that shape it, so changing one afterwards does nothing until the mesh is made again: the log says which differ.
+
+```text
+rem Levels/<level>/AI/AI.ai: this level has no boats and no light armour, and its tanks are wide
+aiSettings.setNavmesh Layers soldier+jeep+tank
+aiSettings.setNavmesh TankRadius 2.2
+```
+
+A vehicle whose body the level leaves out goes by the next wider one, and by the shipped mesh when there is none; a boat without its
+body keeps to the shipped mesh. Soldiers always have theirs.
+
+**While the game loads.** `setNavmesh Generate 1` has the mesh of a level that has none made while it is loaded, as all of them once
+were, and `Keep 1` keeps it on disk among the player's files. The menu has a switch for both, "Make it while loading", off unless the
+player turns it on; a `Generate` or `Keep` line in the AI files outweighs it. A dedicated server goes by the AI files alone.
 
 ## Why
 
@@ -77,7 +126,7 @@ may be the reason. Zones that water joins share a coast: the report says where t
 
 ### The four layers
 
-1. **The level**: ground, scenery, trees, ladders, and the changes by hand. Made once, kept on disk.
+1. **The level**: ground, scenery, trees, ladders, and the changes by hand. Made once, kept with the level.
 2. **The running layer**: flag poles, artillery, guns and everything else that was put down by `GamePlayObjects.con` and
    stays where it is, and the combat area. The squares they touch are made again at each loading. Outside the combat area
    the mesh stays, marked: no way leads there, but whoever is there finds back in. Areas for aircraft alone do not count.
@@ -242,32 +291,31 @@ editor writes them (docs/editor-console.md, "Navigation mesh"), and they can be 
 Centimetres count, less does not; 20000 lines at most.
 A line that is wrong is left out, and `Navmesh.log` says which and why; it also names each way added that leads nowhere.
 Where two dabs overlap the later one counts. What is closed, opened or laid for one kind of vehicle changes nothing for the others.
-The file kept on disk is made without them: at each loading the squares they touch are made again, as those of the running layer
+The file `Keep 1` leaves on disk is made without them: at each loading the squares they touch are made again, as those of the running layer
 are, so a line can come and go without the level being made anew.
 
 **A level's own mesh.** `AI/Navmesh.bin` holds a finished mesh, the changes by hand that are in it, the settings that shape it,
-and what the level looked like. When a level has one the game makes no other: it looks what has been moved, added or taken away
-since, and which lines of `AI/Navmesh.ai` are not in it yet, and makes those squares again, in memory. It never writes to either
-file, whatever it finds. `Navmesh.log` says which mesh serves:
+and what the level looked like. When a level has one the game makes no other. It looks which lines of `AI/Navmesh.ai` are not in it
+yet, and what has been moved, added or taken away since, and makes the squares of the former again, in memory; those of the latter
+with `Generate 1` alone. Loading a level never writes to either file, whatever it finds: only the three ways above and
+`aiSettings.prepareNavmeshes` do. `Navmesh.log` says which mesh serves:
 
 ```text
 the level's own mesh, AI/Navmesh.bin: 41.2 MB, 3 changes by hand in it
-2 objects and pieces of ground are not what they were when it was saved: the squares around them are made again
+2 objects and pieces of ground are not what they were when it was saved: it stays what it is (setNavmesh Generate 0)
 ```
 
 What counts as changed: an object that has moved by 5 cm, is new, is gone or has another collision mesh; ground that is 3 cm higher
 or lower, holds better or worse, or has another water level over it.
 
 That file comes from whoever made the level. Every square of it is checked before anything goes over it, it has to lie on the
-ground there is, and one that is wrong in any way is left out, which the log says as well: the level then has the mesh kept on
-disk, or a new one. A square may have 8192 polygons at most and 32768 of each of their parts, over twenty times what the fullest
+ground there is, and one that is wrong in any way is left out, which the log says as well: the level is then one without. A square may have 8192 polygons at most and 32768 of each of their parts, over twenty times what the fullest
 squares of real levels have, and joining them all may take no more than 300 million looks from one edge to another, a hundred times
 what those levels take: no file can hold up a loading.
 
-**Without making anything.** With `aiSettings.setNavmesh Generate 0` the game takes the level's own mesh as it is, moved objects or
-not, else the one kept on disk for the level as it is now, else the shipped ones, and says which. Squares are still made again, in
-memory, where the combat area of the running layer ends, for the lines of `AI/Navmesh.ai` that are not in that mesh yet, and for
-what comes and goes; `Follow 0` ends the last of these.
+**What is made all the same.** With `Generate 0`, as the engine has it, squares are still made again, in memory, where the combat
+area of the running layer ends, for the lines of `AI/Navmesh.ai` that are not in that mesh yet, and for what comes and goes;
+`Follow 0` ends the last of these. That is a few hundred squares, in a fraction of a second.
 
 ## Commands
 
@@ -276,13 +324,14 @@ All of them are `aiSettings` commands for the `.ai` files of a mod, or for the c
 | Command | |
 |---|---|
 | `navigationSystem Legacy\|Advanced` | `Legacy` is the default. Said in the middle of a level, `Advanced` begins with the next one |
-| `setNavmesh <name> <value>` | one of the settings below |
-| `prepareNavmeshes` | the server loads each level of its rotation that it has not loaded yet, which leaves their meshes on disk, then starts the first one. In an `.ai` file of the mod it does so once, after the first level |
+| `setNavmesh <name> <value>` | one of the settings below, for the mod or for one level |
+| `prepareNavmeshes [<level> ...]` | a running server loads each level of its rotation that has no mesh of its own, or those named whatever they have, gives it one, then starts the first level. In an `.ai` file of the mod it does so once, after the first level. For a whole mod `+prepareNavmeshes` is the better way: it goes by no rotation, and nothing stops it halfway |
 | `showNavmesh <metres> [<body>]` | draws the mesh around the player of this machine, 0 to stop: `soldier`, `jeep`, `armour`, `tank`, `boat`. Listen server or single player |
 | `closeNavmesh`, `openNavmesh` ... | "Changes by hand" above |
 
 | Setting | Default | |
 |---|---|---|
+| `Layers` | all | the bodies the level has a mesh for: `soldier`, `jeep`, `armour`, `tank`, `boat`, `vehicles`, `all`, or several as in `jeep+tank` |
 | `SoldierCell`, `SoldierCellHeight` | 0.125, 0.025 | metres |
 | `SoldierRadius` | 0.25 | |
 | `SoldierStanding`, `SoldierCrouched`, `SoldierLying` | 1.7, 1.4, 0.8 | the headroom he needs |
@@ -294,14 +343,14 @@ All of them are `aiSettings` commands for the `.ai` files of a mod, or for the c
 | `ArmourRadius`, `ArmourHeight` | 1.6, 2.6 | |
 | `TankRadius`, `TankHeight` | 2.0, 3.0 | |
 | `BoatRadius`, `BoatHeight`, `BoatDepth` | 1.5, 2.5, 1.0 | |
-| `Generate` | 1 | 0: the engine makes no mesh ("Changes by hand") |
+| `Generate` | 0 | 1: a mesh is made while the game loads a level that has none, and around what has changed in one that has |
 | `Drive` | 1 | 0: vehicles and boats keep to the shipped mesh and its driver |
 | `HoldCourse` | 1 | 0: a driver turns to every target of his gun, as shipped |
 | `Leaps` | 1 | 0: nobody jumps off the edge of a place nothing else leads away from |
 | `ShutSpawns` | 1 | 0: bots also come up where nothing leads away from, no edge either, as shipped |
 | `Threads` | 0 | to make it; 0: as many as the processor runs |
 | `SearchThreads`, `SearchesPerFrame` | 2, 16 | 0 threads: the game searches itself |
-| `Keep` | 1 | keeps the mesh of a level on disk |
+| `Keep` | 0 | 1: keeps what `Generate 1` makes on disk ("The file") |
 | `Follow` | 1 | goes round what the layer adds and what changes: 0 switches off all six below, also in the middle of a game |
 | `Flags` | 2 | flag poles. For each of these, 0: as if it were not there, 1: as it stood when the game began, 2: kept in step |
 | `Guns` | 2 | artillery, radar, anti-aircraft and machine guns that stay where they are |
@@ -317,7 +366,7 @@ All of them are `aiSettings` commands for the `.ai` files of a mod, or for the c
 
 ## The file
 
-`@HOME@/mods/<mod>/cache/navmesh/<level>_<key>.navmesh`, 18 to 69 MB. The key is made from the scene, the
+With `Keep 1`, `@HOME@/mods/<mod>/cache/navmesh/<level>_<key>.navmesh`, 18 to 69 MB. The key is made from the scene, the
 settings and the version of the format (`kNavmeshVersion`: to be raised whenever the builder makes something else out of the
 same scene). A file that is cut short, damaged or of another version is made again. Where nothing can be written the mesh
 is made at each loading.

@@ -17,7 +17,6 @@ namespace ai {
 
 namespace {
 
-const unsigned int kOwn = 0x314F4E42u;          // BNO1
 const int kPiece = 8;                           // squares of the ground a side
 const float kMoved = 0.05f, kRaised = 0.03f;    // metres
 const std::size_t kMostObjects = 1 << 18, kMostText = 1 << 22;
@@ -196,7 +195,7 @@ void writeOwn(const NavmeshOwn& own, std::vector<unsigned char>& out)
     const NavmeshTraces& traces = own.traces;
     out.reserve(sizeOf(own.pieces) + own.shape.size() + own.edits.size() + traces.m_objects.size() * sizeof(NavmeshTraces::Object)
                 + traces.m_heights.size() * 2 + traces.m_holds.size() + traces.m_water.size() * 2 + 128);
-    put(out, kOwn);
+    put(out, kNavmeshOwn);
     put(out, kNavmeshFormat);
     put(out, own.shape);
     put(out, own.edits);
@@ -209,7 +208,7 @@ void writeOwn(const NavmeshOwn& own, std::vector<unsigned char>& out)
     putAll(out, traces.m_holds);
     putAll(out, traces.m_water);
     putPieces(out, own.pieces);
-    put(out, navmeshHash(&out[0], out.size(), kOwn));
+    put(out, navmeshHash(&out[0], out.size(), kNavmeshOwn));
 }
 
 bool readOwn(const std::vector<unsigned char>& file, NavmeshOwn& own)
@@ -220,8 +219,8 @@ bool readOwn(const std::vector<unsigned char>& file, NavmeshOwn& own)
         return false;
     std::memcpy(&hash, &file[file.size() - sizeof(hash)], sizeof(hash));
     NavmeshReader in(&file[0], file.size() - sizeof(hash));
-    if (in.take<unsigned int>() != kOwn || in.take<unsigned int>() != kNavmeshFormat
-        || navmeshHash(&file[0], file.size() - sizeof(hash), kOwn) != hash)
+    if (in.take<unsigned int>() != kNavmeshOwn || in.take<unsigned int>() != kNavmeshFormat
+        || navmeshHash(&file[0], file.size() - sizeof(hash), kNavmeshOwn) != hash)
         return false;
     in.text(own.shape);
     in.text(own.edits);

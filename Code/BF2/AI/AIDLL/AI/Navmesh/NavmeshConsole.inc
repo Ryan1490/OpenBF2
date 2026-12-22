@@ -98,19 +98,25 @@ ConsoleClassEditNavmesh consoleObjectLayNavmesh("layNavmesh");
 ConsoleClassEditNavmesh consoleObjectJoinNavmesh("joinNavmesh");
 ConsoleClassEditNavmesh consoleObjectIgnoreNavmesh("ignoreNavmesh");
 
-// aiSettings.prepareNavmeshes
+// aiSettings.prepareNavmeshes [<level> ...]
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClassPrepareNavmeshes
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
 {
-    BF2_CC_HEAD_NAMED("prepareNavmeshes", 0, 0, 0, "void", false)
-    AIMODULE_CC_TAIL(0)
+    BF2_CC_HEAD_NAMED("prepareNavmeshes", 0, 0, 10, "void", false)
+            for (int i = 0; i < 10; ++i)
+                m_argTypes[i] = "std::string";
+    AIMODULE_CC_TAIL(10)
     virtual bool isObjectActive() const { return true; }
     virtual void executeObjectMethod()
     {
         m_hasReturnValue = false;
-        ::dice::hfe::ai::NavmeshSystem::instance().prepareRotation();
+        std::vector<std::string> levels;
+        for (int i = 0; i < m_argCount && i < 10; ++i)
+            levels.push_back(BF2_CC_ARG(std::string, i));
+        ::dice::hfe::ai::NavmeshSystem::instance().prepareRotation(levels);
     }
+    virtual void setArgFromString(int, const std::string&) {}
     BF2_CC_NO_RETURN_AS_STRING
     BF2_CC_COMMON_HOOKS
 };

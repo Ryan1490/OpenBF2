@@ -61,6 +61,7 @@ const Setting kSettings[] =
 
     { "pointer.perFrame",     "pointer",  ConsoleProperty, "openbf2.hud.pointer.perFrame",     "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "pointer.speed",        "pointer",  ConsoleProperty, "openbf2.hud.pointer.speed",        "0.5 0.75 1 1.25 1.5 2 3",           "-",                                  AtOnce,     0, 0, 0, false },
+    { "bots.makeNavmesh",     "bots",     OwnValue,        "",                                 "0 1",                               "-",                                  NextLevel,  0, 0, 0, false },
 
     { "page.key",             "page",     OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "page.language",        "page",     OwnValue,        "",                                 "game english french",               "-",                                  AtOnce,     0, 0, 0, false },
@@ -182,7 +183,7 @@ bool sameValue(const std::string& a, const std::string& b)
 
 bool ofPicture(const Setting& setting)
 {
-    for (const char* group : { "mouse", "feet", "pointer", "page", "style", "hidden" })
+    for (const char* group : { "mouse", "feet", "pointer", "bots", "page", "style", "hidden" })
         if (std::strcmp(setting.group, group) == 0)
             return false;
     return true;

@@ -8,6 +8,7 @@
 
 #include "AutoController.h"
 
+#include "../../../Core/GameLogs.h"
 #include "../../../Core/System.h"
 #include "../../../Core/ConsoleObjectMacro.h"
 
@@ -51,7 +52,7 @@ void autoControllerLog(const char* format, ...)
     if (!opened)
     {
         opened = true;
-        file = std::fopen("AutoController.log", "w");
+        file = writesGameLogs() ? std::fopen("AutoController.log", "w") : 0;
     }
     if (!file)
         return;

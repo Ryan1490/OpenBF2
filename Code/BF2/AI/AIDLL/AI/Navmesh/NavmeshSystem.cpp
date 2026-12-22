@@ -32,6 +32,13 @@ const double kFirstSquare = 0.3, kNextSquare = 0.02;   // seconds from a change 
 
 typedef std::chrono::steady_clock Clock;
 
+std::string lower(std::string text)
+{
+    for (std::size_t i = 0; i < text.size(); ++i)
+        text[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(text[i])));
+    return text;
+}
+
 double secondsSince(const Clock::time_point& from)
 {
     return std::chrono::duration<double>(Clock::now() - from).count();
@@ -43,18 +50,20 @@ double gameTime()
     return timer ? timer->getGameTime() : 0.0;
 }
 
-// The library starts anew with each level: the environment says whether this process has written its log before.
-bool isFirstLevel()
+// The library starts anew with each level: the environment has the name of the log this process writes, once it has begun it. A server
+// that prepares levels has given its processes the name of theirs: a game may be played meanwhile, and write its own.
+std::FILE* openLog()
 {
     const char* const name = "OPENBF2_NAVMESH_LOG";
-    if (std::getenv(name))
-        return false;
+    const char* const given = std::getenv(name);
+    if (given && *given)
+        return std::fopen(given, "a");
 #ifdef _WIN32
-    _putenv_s(name, "1");
+    _putenv_s(name, "Navmesh.log");
 #else
-    setenv(name, "1", 1);
+    setenv(name, "Navmesh.log", 1);
 #endif
-    return true;
+    return std::fopen("Navmesh.log", "w");
 }
 
 // How steep a slope the makers of the level let its vehicles take: the aiPathfinding.map.maxSlope of its AI files, which is
@@ -81,7 +90,7 @@ NavmeshSystem& NavmeshSystem::instance()
 }
 
 NavmeshSystem::NavmeshSystem()
-    : m_advanced(false), m_ready(false), m_tried(false), m_goesOn(false), m_prepares(false), m_talks(false), m_edited(false), m_vehicles(0),
+    : m_advanced(false), m_ready(false), m_tried(false), m_goesOn(false), m_prepares(false), m_talks(false), m_saidMaking(false), m_edited(false), m_vehicles(0),
       m_nextLook(0.0), m_nextNote(0.0), m_saidThings(false),
       m_shown(0.0f), m_shownBody(BodySoldier), m_tries(4), m_edges(2), m_climbed(0), m_missed(0), m_brushed(0), m_trapped(0), m_leapt(0), m_held(0), m_refused(),
       m_saidRefused(-1000.0), m_looks(0), m_changes(0), m_remade(0), m_lookTime(0.0), m_longestLook(0.0), m_waited(0.0), m_log(0)
@@ -108,7 +117,11 @@ void NavmeshSystem::draw()
 }
 
 // Not at once: an .ai file is run while its level is still being loaded.
-void NavmeshSystem::prepareRotation() { m_prepares = m_talks = true; }
+void NavmeshSystem::prepareRotation(const std::vector<std::string>& named)
+{
+    m_prepares = m_talks = true;
+    m_named = named;
+}
 
 void NavmeshSystem::select(const std::string& name)
 {
@@ -125,7 +138,15 @@ void NavmeshSystem::select(const std::string& name)
 
 void NavmeshSystem::set(const std::string& name, const std::string& value)
 {
-    if (!settings.set(name, value))
+    const std::string low = lower(name);
+    if (low == "generate" || low == "keep")
+        m_saidMaking = true;
+    if (settings.set(name, value))
+        return;
+    if (low == "layers")
+        say("aiSettings.setNavmesh Layers %s: left out. soldier, jeep, armour, tank, boat, vehicles, all, or several as in soldier+jeep+tank",
+            value.c_str());
+    else
         say("aiSettings.setNavmesh: no setting named %s", name.c_str());
 }
 
@@ -152,7 +173,7 @@ void NavmeshSystem::write(const std::string& line)
 void NavmeshSystem::put(const std::string& line)
 {
     if (!m_log)
-        m_log = std::fopen("Navmesh.log", isFirstLevel() ? "w" : "a");
+        m_log = openLog();
     std::FILE* const out = static_cast<std::FILE*>(m_log);
     if (!out)
         return;
@@ -172,6 +193,11 @@ void NavmeshSystem::stop()
     if (m_log)
         std::fclose(static_cast<std::FILE*>(m_log));
     m_log = 0;
+    // Where the library outlives the level, the next one begins as the first did: its own files say what it is made with.
+    settings = NavmeshSettings();
+    m_advanced = m_tried = m_goesOn = m_prepares = m_talks = m_edited = m_saidMaking = false;
+    m_early.clear();
+    m_lines.clear();
 }
 
 // The ways of the level's file, and the ladders but for the ends nobody gets onto.
@@ -328,6 +354,12 @@ void NavmeshSystem::levelLoaded()
     m_early.clear();
     if (!m_advanced && !m_goesOn)
         return;
+    m_result = NavmeshPrepared();
+    if (!m_saidMaking && m_world->makesMeshes())
+    {
+        settings.Generate = settings.Keep = 1.0f;
+        say("a mesh is made for a level that has none, and kept: so the player has chosen in the menu");
+    }
     try
     {
         load();
@@ -336,7 +368,11 @@ void NavmeshSystem::levelLoaded()
     {
         close();
         say("no memory left for the navigation mesh: the level goes on with the shipped one");
+        if (m_result.state == NavmeshPrepared::Failed)
+            m_result.note = "no memory left";
     }
+    if (m_goesOn)
+        m_world->prepared(m_result);
 }
 
 int NavmeshSystem::threadsFor(int body) const
@@ -367,6 +403,54 @@ bool NavmeshSystem::readOwnMesh(float slope, NavmeshOwn& own, double& size)
     return false;
 }
 
+void NavmeshSystem::fail(const std::string& why)
+{
+    m_result.state = NavmeshPrepared::Failed;
+    m_result.note = why;
+    say("the level gets no mesh of its own: %s", why.c_str());
+}
+
+bool NavmeshSystem::makeOwnMesh(std::vector<NavmeshPiece>& pieces, int threads)
+{
+    const Clock::time_point start = Clock::now();
+    bool whole = true;
+    if (!make(pieces, threads, [this](int done, int count) { m_world->breathe(); m_world->progress(done, count); return true; }, whole) || !whole)
+    {
+        fail("squares of it could not be made, most likely for want of memory");
+        return false;
+    }
+    std::vector<NavmeshBox> changes;
+    setEdits(m_lines, changes);
+    std::vector<unsigned char> file;
+    std::string note, before;
+    if (m_lines.empty() && m_world->readLevelMesh(file))
+    {
+        NavmeshOwn old;
+        if (readOwn(file, old) && !old.edits.empty())
+            before = "the mesh before this one had changes by hand that AI/Navmesh.ai does not have: they are not in the new one; ";
+    }
+    if (!layEdits(pieces, changes, threads, [this] { m_world->breathe(); }))
+    {
+        fail("squares with changes by hand in them could not be made");
+        return false;
+    }
+    if (!pack(pieces, m_lines, false, file, note) || !m_world->writeLevelMesh(file, note))
+    {
+        fail(note);
+        return false;
+    }
+    m_result.state = NavmeshPrepared::Written;
+    m_result.seconds = secondsSince(start);
+    m_result.bytes = static_cast<unsigned int>(file.size());
+    note = before + note;
+    m_result.note = note;
+    say("the level's own mesh is written, AI/Navmesh.bin: %.1f MB, %u changes by hand in it, made in %.2f s on %d threads",
+        file.size() / 1048576.0, static_cast<unsigned int>(m_lines.size()), m_result.seconds, threads);
+    if (!note.empty())
+        say("%s", note.c_str());
+    return true;
+}
+
 void NavmeshSystem::load()
 {
     const int threads = navmeshThreads(static_cast<int>(settings.Threads));
@@ -374,6 +458,7 @@ void NavmeshSystem::load()
     if (!readLevel(*m_world))
     {
         say("%s has no ground to walk on", m_scene->level.map.c_str());
+        m_result.note = "it has no ground to walk on";
         return;
     }
     const NavmeshLevel& level = m_scene->level;
@@ -385,9 +470,19 @@ void NavmeshSystem::load()
     NavmeshOwn own;
     double size = 0.0;
     const float slope = slopeOfLevel();
-    const bool isOwn = readOwnMesh(slope, own, size);
+    NavmeshSettings given = settings;
+    if (slope > 0.0f)
+        given.VehicleSlope = std::min(given.VehicleSlope, slope);
+    const bool isOwn = !(m_goesOn && m_world->isNamed()) && readOwnMesh(slope, own, size);
     if (!isOwn)
         prepare(slope);
+    if (isOwn)
+        m_result.state = NavmeshPrepared::Kept;
+    // Whatever the engine does not have that way by itself: only this level's files can have said so.
+    if (!m_saidMaking)
+        given.Generate = given.Keep = 0.0f;             // the menu said so
+    const std::string said = given.unlike(NavmeshSettings(), true);
+    say("settings of its AI files: %s", said.empty() ? "none, all as the engine has them" : said.c_str());
     if (settings.Dump >= 1.0f)
     {
         m_scene->pack(bytes);
@@ -421,6 +516,9 @@ void NavmeshSystem::load()
         setEdits(has, since);                           // they are in it
         since.clear();
         say("the level's own mesh, AI/Navmesh.bin: %.1f MB, %u changes by hand in it", size, static_cast<unsigned int>(has.size()));
+        const std::string now = given.unlike(settings, false);
+        if (!now.empty())
+            say("the AI files of the level now ask for another one: %s. It stays what it is until it is made again", now.c_str());
         const int others = own.traces.compare(*m_scene, since);
         if (others)
             say("%d objects and pieces of ground are not what they were when it was saved: %s", others, settings.Generate >= 1.0f
@@ -428,13 +526,19 @@ void NavmeshSystem::load()
         if (settings.Generate >= 1.0f)
             changes.swap(since);
     }
+    else if (m_goesOn)
+    {
+        if (!makeOwnMesh(pieces, threads))
+            return;
+    }
     else if (settings.Keep >= 1.0f && m_world->readFile(settings.folder, file, bytes) && readNavmesh(key(), bytes, pieces)
              && fits(pieces))
         say("%s: %.1f MB, read in %.2f s", file.c_str(), bytes.size() / 1048576.0, secondsSince(start));
     else if (settings.Generate < 1.0f)
     {
-        say("setNavmesh Generate 0: no mesh is made. The level has none of its own, and none is kept for it as it is now: it goes on "
-            "with the shipped one");
+        say("%s has no navigation mesh of its own (AI/Navmesh.bin), and none is made while the game loads (setNavmesh Generate 0): bots go "
+            "by the shipped one", level.map.c_str());
+        say("to give it one: tools\\navmesh_cartes.cmd, the editor, or the menu of the game");
         return;
     }
     else
@@ -500,6 +604,7 @@ void NavmeshSystem::load()
         m_ways[body].open(m_stores[body], body, m_builder->radiusOf(body), threadsFor(body), static_cast<int>(settings.SearchesPerFrame));
     m_ready = true;
     report(true);
+    unreached(m_result.flags, m_result.vehicles);
     leapOff(threads, [this] { m_world->breathe(); });
     shutSpawns();
     if (!m_shut.empty())
@@ -567,14 +672,15 @@ int NavmeshSystem::bodyOf(const NavmeshVehicle& vehicle) const
 {
     const int said = vehicle.navmesh.empty() ? -1 : bodyNamed(vehicle.navmesh);
     if (said >= 0 && (vehicle.sails || vehicle.wheels || vehicle.tracked))
-        return said;                                    // aiTemplatePlugIn.navmesh in its .ai file
+        return navmeshBodyFor(said, settings.layers);   // aiTemplatePlugIn.navmesh in its .ai file
     if (vehicle.sails)
-        return BodyBoat;
+        return navmeshBodyFor(BodyBoat, settings.layers);
     if (!vehicle.wheels && !vehicle.tracked)
         return -1;
     const float half = std::max(std::fabs(vehicle.low.x), std::fabs(vehicle.high.x)) - 0.05f;       // a hand's breadth is in the mesh
     // As the mesh was made, whatever has been set since.
-    return half <= m_builder->radiusOf(BodyJeep) ? BodyJeep : half <= m_builder->radiusOf(BodyArmour) ? BodyArmour : BodyTank;
+    return navmeshBodyFor(half <= m_builder->radiusOf(BodyJeep) ? BodyJeep : half <= m_builder->radiusOf(BodyArmour) ? BodyArmour : BodyTank,
+                          settings.layers);
 }
 
 void NavmeshSystem::update()
@@ -604,7 +710,7 @@ void NavmeshSystem::step()
     if (m_prepares && m_world)
     {
         m_prepares = false;
-        const int levels = m_world->prepareRotation();
+        const int levels = m_world->prepareRotation(m_named);
         if (levels > 0)
             say("preparing the rotation: %d levels", levels);
         else if (!m_world->isPreparing())

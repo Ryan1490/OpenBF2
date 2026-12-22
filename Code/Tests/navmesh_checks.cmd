@@ -14,7 +14,7 @@ cl /nologo /O2 /W3 /MD /EHsc /MP /std:c++14 /DNDEBUG /D_CRT_SECURE_NO_WARNINGS /
    /Fo"%OUT%\\" /Fe"%OUT%\navmesh_checks.exe" "%~dp0navmesh_checks.cpp" ^
    "%NAV%\NavmeshSettings.cpp" "%NAV%\NavmeshScene.cpp" "%NAV%\NavmeshBuilder.cpp" "%NAV%\NavmeshStore.cpp" ^
    "%NAV%\NavmeshWays.cpp" "%NAV%\NavmeshJobs.cpp" "%NAV%\NavmeshMemory.cpp" "%NAV%\NavmeshFile.cpp" "%NAV%\NavmeshEdits.cpp" "%NAV%\NavmeshDrive.cpp" "%NAV%\NavmeshPilot.cpp" ^
-   "%NAV%\NavmeshModel.cpp" "%NAV%\NavmeshOwn.cpp" "%NAV%\NavmeshLeaps.cpp" "%LIBS%\Recast\Source\*.cpp" "%LIBS%\Detour\Source\*.cpp"
+   "%NAV%\NavmeshModel.cpp" "%ROOT%\Game\NavmeshProgress.cpp" "%NAV%\NavmeshOwn.cpp" "%NAV%\NavmeshLeaps.cpp" "%LIBS%\Recast\Source\*.cpp" "%LIBS%\Detour\Source\*.cpp"
 if errorlevel 1 exit /b 1
 "%OUT%\navmesh_checks.exe"
 exit /b %errorlevel%
