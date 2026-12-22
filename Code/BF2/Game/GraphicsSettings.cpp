@@ -194,7 +194,7 @@ bool sameValue(const std::string& a, const std::string& b)
 
 bool ofPicture(const Setting& setting)
 {
-    for (const char* group : { "mouse", "feet", "pointer", "page", "style", "hidden" })
+    for (const char* group : { "mouse", "feet", "pointer", "page", "card", "style", "hidden" })
         if (std::strcmp(setting.group, group) == 0)
             return false;
     return true;
