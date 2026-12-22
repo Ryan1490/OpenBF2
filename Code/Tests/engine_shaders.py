@@ -1,8 +1,9 @@
 # [TEMP] Compiles the engine's shaders (Code/Shaders) as the client does, over the combinations the game's
-# permutation files ask for: those effects with d3dx9_24.dll, the others with d3dx9_25.dll, each with its flags.
+# permutation files ask for: all of them with the compiler of Windows (RendDX9/EngineShaderCompiler.h), and with those that the
+# client goes back to without it, d3dx9_24.dll for these effects and d3dx9_25.dll for the others, one in eight or with -all all.
 # Another pair can refuse what the game accepts, accept what it refuses, or take all the memory there is.
 # Needs a 64-bit Python on Windows; draws nothing.
-#   python Code/Tests/engine_shaders.py [name.fx ...]
+#   python Code/Tests/engine_shaders.py [-all] [name.fx ...]
 import concurrent.futures
 import ctypes as C
 import itertools
@@ -86,13 +87,19 @@ def text(buffer):
     return C.string_at(pointer(buffer)).decode('latin-1')
 
 
-def compile_effect(source, defines, library, compile_flags):
-    d3dx = C.WinDLL(library)
+def compile_effect(source, defines, library, compile_flags, windows):
+    if windows:
+        defines = dict(defines, OPENBF2_COMPILER=47)
     macros = (Macro * (len(defines) + 1))()
     for i, (name, value) in enumerate(defines.items()):
         macros[i] = Macro(name.encode(), str(value).encode())
     data = source.encode()
     compiler, errors = C.c_void_p(), C.c_void_p()
+    if windows:
+        code = C.WinDLL('d3dcompiler_47.dll').D3DCompile(data, C.c_size_t(len(data)), None, macros, C.byref(include), None, b'fx_2_0',
+                                                         compile_flags, 0, C.byref(compiler), C.byref(errors))
+        return code >= 0, text(errors)
+    d3dx = C.WinDLL(library)
     code = d3dx.D3DXCreateEffectCompiler(data, len(data), macros, C.byref(include), compile_flags,
                                          C.byref(compiler), C.byref(errors))
     message = text(errors)
@@ -108,7 +115,15 @@ def compile_effect(source, defines, library, compile_flags):
 COMMON = {'NVIDIA': 1, 'ATI': 0, 'SM30': 1, 'SM20': 1, 'RAPATH': 0, 'IS_NV4X': 0,
           'FILTER_STM_DIFF_MIN': 'ANISOTROPIC', 'FILTER_STM_DIFF_MAG': 'LINEAR', 'FILTER_STM_NORM_MIP': 'LINEAR',
           'FILTER_BM_DIFF_MIN': 'ANISOTROPIC', 'FILTER_BM_DIFF_MAG': 'LINEAR', 'FILTER_BM_NORM_MIP': 'LINEAR',
-          'FILTER_TRN_DIFF_MIN': 'ANISOTROPIC', 'FILTER_TRN_DIFF_MAG': 'LINEAR', 'FILTER_TRN_MIP': 'LINEAR'}
+          'FILTER_TRN_DIFF_MIN': 'ANISOTROPIC', 'FILTER_TRN_DIFF_MAG': 'LINEAR', 'FILTER_TRN_MIP': 'LINEAR',
+          'FILTER_ROAD_DIFF_MIN': 'ANISOTROPIC', 'FILTER_ROAD_DIFF_MAG': 'LINEAR'}
+
+
+def engine_names():
+    """The names of Direct3D that the engine gives as macros to the effects without a permutation file."""
+    path = os.path.join(FOLDER, '..', 'BF2', 'RendDX9', 'ShaderManagerDefines.inc')
+    names = dict(re.findall(r'\{ "(\w+)", "([^"]*)" \}', open(path, encoding='utf-8').read()))
+    return dict((name, names[name]) for name in names if name not in COMMON)
 
 
 def switches(base, extras):
@@ -149,7 +164,8 @@ def skinned_meshes():
 
 SETS = {'rashaderstm.fx': static_meshes, 'rashaderbm.fx': bundled_meshes, 'rashadersm.fx': skinned_meshes,
         'terrainshader.fx': lambda: [{'HIGHTERRAIN': 1, 'MIDTERRAIN': 0}, {'HIGHTERRAIN': 0, 'MIDTERRAIN': 1},
-                                     {'HIGHTERRAIN': 0, 'MIDTERRAIN': 0}]}
+                                     {'HIGHTERRAIN': 0, 'MIDTERRAIN': 0}],
+        'rashaderleafog.fx': lambda: [{'HASALPHA2MASK': 0}, {'HASALPHA2MASK': 1}]}
 
 
 # The parameters the game's permutation files list. The engine fills no other: a shader that needs one more
@@ -169,7 +185,7 @@ LISTED = {
                      'NormalMap Reflectivity StaticGloss'}
 
 
-ENGINE = {'Soaked'}         # set by RaShader::applyInstanceParameters itself, for every permutation
+ENGINE = {'Soaked', 'MeshWorld'}         # set by RaShader::applyInstanceParameters itself, for every permutation
 
 
 def unlisted(name):
@@ -180,30 +196,32 @@ def unlisted(name):
 
 
 def check(job):
-    name, flags, reality = job
+    name, flags, reality, windows = job
     source = open(os.path.join(FOLDER, name), encoding='utf-8').read()
     defines = dict(COMMON, OPENBF2_LOG_DEPTH=reality, OPENBF2_THERMAL=reality)
     if name.startswith('rashader'):
         settings.clear()
         settings.update(defines)
         source = ''.join('#define %s %s\n' % item for item in flags.items()) + source
-        return job, compile_effect(source, {}, *PERMUTED)
-    defines.update(flags)
-    return job, compile_effect(source, defines, *OTHERS)
+        return job, compile_effect(source, {}, *PERMUTED, windows)
+    return job, compile_effect(source, dict(engine_names(), **dict(defines, **flags)), *OTHERS, windows)
 
 
 if __name__ == '__main__':
     limit_memory()
-    names = sys.argv[1:] or sorted(f for f in os.listdir(FOLDER) if f.endswith('.fx'))
-    jobs = [(name, flags, reality) for name in names for flags in SETS.get(name, lambda: [{}])() for reality in (0, 1)]
+    names = [word for word in sys.argv[1:] if word != '-all'] or sorted(f for f in os.listdir(FOLDER) if f.endswith('.fx'))
+    jobs = [(name, flags, reality, True) for name in names for flags in SETS.get(name, lambda: [{}])() for reality in (0, 1)]
+    for name in names:
+        mine = [job[:3] + (False,) for job in jobs if job[0] == name and job[3]]
+        jobs += mine if '-all' in sys.argv else mine[::9 if len(mine) > 8 else 1]
     failed = dict.fromkeys(names, 0)
     with concurrent.futures.ProcessPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
-        for (name, flags, reality), (ok, message) in pool.map(check, jobs, chunksize=4):
+        for (name, flags, reality, windows), (ok, message) in pool.map(check, jobs):
             if ok:
                 continue
             failed[name] += 1
             if failed[name] <= 3:
-                print(name, sorted(k for k in flags if k.startswith('_')), 'reality', reality)
+                print(name, sorted(k for k in flags if k.startswith('_')), 'reality', reality, '' if windows else 'without the compiler of Windows')
                 print('   ' + '\n   '.join(message.strip().split('\n')[:12]))
     for name in names:
         for item in unlisted(name):

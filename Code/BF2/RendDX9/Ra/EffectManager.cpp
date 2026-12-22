@@ -29,6 +29,7 @@
 #include "RaShaderPermutator.h"
 #include "RaShader.h"          // RaShaderTable + findOrCreateShader, for the load pass
 #include "EffectSources.h"     // [CHOSEN] the key of a compiled effect on disk
+#include "../EngineShaderCompiler.h"   // [CHOSEN] what compiles the engine's own shaders
 #include "EffectCompileAhead.h" // [CHOSEN] effects compiled by other threads
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Native overloads retain declaration order.
@@ -1536,7 +1537,11 @@ SourceHash EffectManager::effectSourceKey(const std::string& name)
     }
     if (files.empty())
         files.push_back(name);
-    return m_sources.hash(files);
+    SourceHash key = m_sources.hash(files);
+    // [CHOSEN, not recovered] docs/engine-shaders.md: those are not the same with the other compiler.
+    if (engineshader::available() && m_sources.begins(files.back(), "// OpenBF2 engine shaders"))
+        key = sourceHash("47", 2, key);
+    return key;
 }
 
 // The two seams Ra/RaShaderPermutator.cpp calls. The shipped bodies are methods on the
@@ -1816,6 +1821,24 @@ private:
     bool               m_missing;
 };
 
+// [CHOSEN, not recovered] docs/engine-shaders.md. Whether an effect is one of the engine's: it is itself, or it was made from a
+// permutation file and includes one. The headers of the engine alone do not make it one, any mod can include them.
+template <typename Text>
+bool isEngineEffect(const std::string& source, const Text& textOf)
+{
+    if (engineshader::isOne(source.data(), source.size()))
+        return true;
+    const std::vector<std::string> names = includedFiles(source);
+    for (std::size_t i = 0; i < names.size(); ++i)
+    {
+        std::string text;
+        if (names[i].size() > 3 && names[i].compare(names[i].size() - 3, 3, ".fx") == 0 && textOf(names[i], text)
+            && engineshader::isOne(text.data(), text.size()))
+            return true;
+    }
+    return false;
+}
+
 // [CHOSEN, not recovered] docs/loading.md. Compiles an effect for one profile, on any thread: the first
 // pass of EffectManager::compileEffectSource, which is the only one it takes. Anything but a refusal of
 // the source, such as a lack of memory, is left to the main thread.
@@ -1831,6 +1854,23 @@ EffectCompileAhead::Answer compileProfile(RaD3dxCreateEffectCompilerFn createCom
     ID3DXEffectCompiler* compiler = 0;
     ID3DXBuffer*         blob     = 0;
     ID3DXBuffer*         errors   = 0;
+    const auto textOf = [&files](const std::string& name, std::string& text) {
+        const EffectFiles::const_iterator file = files.find(name);
+        if (file == files.end())
+            return false;
+        text = file->second;
+        return true;
+    };
+    if (engineshader::available() && isEngineEffect(source, textOf))
+    {
+        blob = engineshader::compile(source.data(), source.size(), defines, &include, flags);
+        if (blob)
+        {
+            bytecode.assign(static_cast<const char*>(blob->GetBufferPointer()), blob->GetBufferSize());
+            raRelease(blob);
+            return EffectCompileAhead::Accepted;
+        }
+    }
     HRESULT hr = createCompiler(source.c_str(), static_cast<UINT>(source.size()), defines, &include,
                                 flags, &compiler, &errors);
     raRelease(errors);
@@ -1917,6 +1957,18 @@ ID3DXBuffer* EffectManager::compileEffectSource(const char* source, unsigned int
     }
 
     ID3DXBuffer* blob = 0;
+
+    // [CHOSEN, not recovered] docs/engine-shaders.md
+    if (engineshader::available() && isEngineEffect(std::string(source, sourceLen), &raReadEffectSource))
+    {
+        blob = engineshader::compile(source, sourceLen, defines, reinterpret_cast<LPD3DXINCLUDE>(m_sub), *flags);
+        if (blob)
+        {
+            m_sub->text.clear();
+            return blob;
+        }
+        m_sub->text = std::string("#line 2 \"Generated.fx\"\r\n") + source;
+    }
 
     for (int pass = 1; ; ++pass)
     {

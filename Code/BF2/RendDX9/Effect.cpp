@@ -19,6 +19,7 @@
 #include "../GeomMisc/Debug.h"
 #include "../Geom/SunShadows.h"               // [CHOSEN, not recovered] docs/sun-shadows.md
 #include "../Geom/Weather/WeatherFx.h"        // [CHOSEN, not recovered] docs/weather.md
+#include "EngineShaderCompiler.h"             // [CHOSEN, not recovered] docs/engine-shaders.md
 
 #include <new>
 #include <map>
@@ -1342,7 +1343,17 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
     }
 #endif
 
-    const long hr = D3DXCreateEffect(static_cast<IDirect3DDevice9*>(device), file.data, file.size,
+    // [CHOSEN, not recovered] docs/engine-shaders.md: the engine's own shaders.
+    if (engineshader::available() && engineshader::isOne(reinterpret_cast<const char*>(file.data), file.size))
+        if (ID3DXBuffer* const code = engineshader::compile(file.data, file.size, reinterpret_cast<const D3DXMACRO*>(macros.data()),
+                                                            static_cast<ID3DXInclude*>(include), flags))
+        {
+            D3DXCreateEffect(static_cast<IDirect3DDevice9*>(device), code->GetBufferPointer(), code->GetBufferSize(), 0, 0, flags, 0,
+                             &effect, 0);
+            code->Release();
+        }
+
+    const long hr = effect ? 0 : D3DXCreateEffect(static_cast<IDirect3DDevice9*>(device), file.data, file.size,
                                      reinterpret_cast<const D3DXMACRO*>(macros.data()),
                                      static_cast<ID3DXInclude*>(include), flags, 0, &effect, errors);
 
