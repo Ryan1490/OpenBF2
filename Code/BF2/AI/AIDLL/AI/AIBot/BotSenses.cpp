@@ -49,9 +49,16 @@ namespace ai {
 namespace {
 
 // What retail asks of the world, then [CHOSEN, not recovered] docs/retail-fixes.md: Smoke hides from bots.
+// Before both [CHOSEN, not recovered] docs/weather.md: so does the weather, from who has been seen already too. A pilot would follow a man
+// through a sandstorm for 300 m otherwise.
 bool sightBlocked(BotMain* bot, IAIObjectEnvironment* environment, const Vec3& eye, const Vec3& point,
                   const std::vector<IAIObject*>& ignore, bool activeBot, float width, bool seeThrough, bool& hit)
 {
+    if (!bot->getPlayer()->sees(point))
+    {
+        hit = false;
+        return true;
+    }
     if (environment->collideLineWithWorld(eye, point, ignore, activeBot, width, seeThrough, hit))
         return true;
     if (!static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->smokeHides(eye, point))

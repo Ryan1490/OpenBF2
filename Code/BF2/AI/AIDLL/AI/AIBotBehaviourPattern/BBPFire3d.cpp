@@ -484,7 +484,7 @@ BAPStatement* BBPFire3d::createMobileLessAttackPlan(Bot* bot, BBPFire3d::FireDat
     }
     else if (data.m_mode == 2)
     {
-        precision = checkPointer(new BAPCConBombPrecision3d(aim, data.m_precision, true));
+        precision = checkPointer(new BAPCConBombPrecision3d(aim, data.m_precision, true, target));
     }
     else if (data.m_mode == 0 || data.m_mode == 3)
     {

@@ -8,6 +8,7 @@
 
 #include "BAPAAimAt.h"
 #include "BAPActionInline.h"
+#include "WeatherSight.h"
 #include "../AIBot/BotMain.h"
 #include "../AIKnowledge/IPIArmament.h"
 #include "../AIKnowledge/Information.h"
@@ -104,6 +105,10 @@ bool BAPCConPrecision::evaluate(Bot* bot)
     Information* target = bapinline::info(m_target);
     if (!target)
         return false;
+    if (!weatherShows(bot, target)) {
+        m_bestDistanceSqr = FLT_MAX;
+        return false;
+    }
     Information* self = bapinline::info(bot->getCurrentEquipment());
 
     if (!m_aimValid) {

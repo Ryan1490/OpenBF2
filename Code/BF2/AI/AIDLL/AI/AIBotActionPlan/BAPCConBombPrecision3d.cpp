@@ -12,6 +12,7 @@
 #include "../AIBot/BotMain.h"
 #include "BAPAAimAt3d.h"
 #include "BAPActionInline.h"
+#include "WeatherSight.h"
 #include "../AIBot/AutoControllerLog.h"   // [CHOSEN] AIX diagnostics (temporary)
 #include <cmath>
 
@@ -20,13 +21,14 @@ namespace hfe {
 namespace ai {
 
 // ELF 0x1EB110 (C1; C2 0x1EB0B0)
-BAPCConBombPrecision3d::BAPCConBombPrecision3d(BAPAAimAt3d* aim, float precision, bool waitForClosest)
+BAPCConBombPrecision3d::BAPCConBombPrecision3d(BAPAAimAt3d* aim, float precision, bool waitForClosest, unsigned int target)
 {
     m_precisionSq = std::max(0.01f, precision * precision);
     m_aim = aim;
     m_bestDistanceSq = FLT_MAX;
     m_float14 = FLT_MAX;
     m_waitForClosest = waitForClosest;
+    m_target = target;
 }
 
 // ELF 0x1EB4F0 (D0 0x1EB510): base only.
@@ -42,6 +44,12 @@ bool BAPCConBombPrecision3d::evaluate(Bot* bot)
         return false;
     if (!bapinline::info(bot->getCurrentEquipment()))
         return false;
+    Information* const target = m_target == static_cast<unsigned int>(-1) ? 0 : bapinline::info(m_target);
+    if (target && !weatherShows(bot, target))
+    {
+        m_bestDistanceSq = FLT_MAX;
+        return false;
+    }
     double impactTime;
     m_aim->getImpactTime(impactTime);
     Vec3 aimVec = bapinline::vec3(0.0f, 0.0f, 0.0f);

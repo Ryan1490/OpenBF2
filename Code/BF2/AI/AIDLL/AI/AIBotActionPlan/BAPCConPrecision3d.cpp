@@ -16,6 +16,7 @@
 #include "../AIBot/BotMain.h"
 #include "BAPAAimAt3d.h"
 #include "BAPActionInline.h"
+#include "WeatherSight.h"
 
 namespace dice {
 namespace hfe {
@@ -49,8 +50,14 @@ bool BAPCConPrecision3d::evaluate(Bot* bot)
 {
     if (!m_aim->isAimVecValid())
         return false;
-    if (!bapinline::info(m_object))
+    Information* const target = bapinline::info(m_object);
+    if (!target)
         return false;
+    if (!weatherShows(bot, target))
+    {
+        m_bestDistanceSq = FLT_MAX;
+        return false;
+    }
     bot->getCurrentEquipment();
     double impactTime;
     m_aim->getImpactTime(impactTime);

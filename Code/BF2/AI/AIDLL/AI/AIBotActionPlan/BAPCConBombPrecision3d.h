@@ -21,7 +21,8 @@ class Bot;
 class BAPCConBombPrecision3d : public BAPConnectedCondition
 {
 public:
-    BAPCConBombPrecision3d(BAPAAimAt3d*, float, bool);   // 0x1EB110
+    // [CHOSEN, not recovered] The target is for WeatherSight.h; without one the bombs go to a place that somebody marked.
+    BAPCConBombPrecision3d(BAPAAimAt3d*, float, bool, unsigned int target = static_cast<unsigned int>(-1));   // 0x1EB110
     virtual ~BAPCConBombPrecision3d();   // 0x1EB4F0
 
     virtual bool evaluate(Bot*);   // 0x1EB170, slot +0x00
@@ -33,6 +34,7 @@ private:
     /* +0x10 */ float        m_bestDistanceSq;   // FLT_MAX: no approach yet
     /* +0x14 */ float        m_float14;          // [UNRESOLVED] constructed FLT_MAX, never read
     /* +0x18 */ bool         m_waitForClosest;   // [INFERRED] name
+    unsigned int m_target;                       // [CHOSEN, not recovered]
 };
 
 } // namespace ai
