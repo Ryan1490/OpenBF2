@@ -205,6 +205,20 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client and editor. No error is handled differently.
 - **Source:** `Code/BF2/RendDX9/RendDX9Draw.cpp`
 
+### A window that Windows makes smaller keeps its ground
+
+- **Retail:** For a windowed game the function at `RendDX9.dll` `0x1000A3D0` (1.50 image with MD5
+  `f22344f3e13fd2370de2cfd528b04650`) leaves the size of the back buffer to Direct3D: the arm at
+  `0x1000A48C` writes the format, the window and `Windowed`, and no width or height. Direct3D takes
+  the client area. The renderer's own targets have the size of the chosen mode. Windows makes no
+  window larger than the screen, title bar included, so for a mode as large as the desktop the back
+  buffer and the depth buffer that belongs to it are smaller than those targets. Direct3D 9 draws
+  nothing with a depth buffer that is smaller than its target, and the ground is missing.
+- **OpenBF2:** While the client area does not have the size of the mode, the back buffer gets the size
+  of the mode by name, and Direct3D scales the picture to the window. Nothing changes when they agree.
+- **Applies to:** Client; Windows.
+- **Source:** `Code/BF2/RendDX9/RendDX9Init.cpp`
+
 ### Terrain colour passes no longer leave black patches in the middle distance
 
 - **Retail:** `Terrain::drawMain` writes the terrain's depth in pass 0 (`ZFillLightmap`, ZFUNC LESS)
