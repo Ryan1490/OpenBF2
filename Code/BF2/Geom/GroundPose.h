@@ -283,7 +283,7 @@ struct FootCorrection {
     V offset{},up{0,1,0},velocity{};
     float turn=0;
     void update(Contact& c,V& delta,float& yaw,float dt,float blend,bool reset,
-                bool planted,bool stepping,float decay) {
+                bool planted,bool stepping,float decay,float floorShift=0) {
         const bool active=usable(c);
         const V target=active ? V{delta.x,c.height,delta.z} : V{};
         const V normal=active ? V{c.x,c.y,c.z} : V{0,1,0};
@@ -302,11 +302,15 @@ struct FootCorrection {
                 constexpr float rate=37.f;
                 // A lateral offset left by a pivot must not delay the
                 // vertical release of a missing tread.
-                const V residual=sub(target,offset);
+                // Express the preceding correction in the current root
+                // frame. Damping a frame change would move a resting sole
+                // away from an unchanged world-space tread.
+                const V start={offset.x,offset.y+floorShift,offset.z};
+                const V residual=sub(target,start);
                 V error=limitChange({},{residual.x,0,residual.z},.087f);
                 error.y=residual.y>.087f?.087f:(residual.y<-.087f?-.087f:residual.y);
                 const V impulse=mul(sub(velocity,mul(error,rate)),dt);
-                end=add(offset,add(mul(error,1-decay),mul(impulse,decay)));
+                end=add(start,add(mul(error,1-decay),mul(impulse,decay)));
                 velocity=mul(sub(velocity,mul(impulse,rate)),decay);
                 velocity=limitChange({},velocity,1.65f);
                 if (velocity.y>1.10f) velocity.y=1.10f;
@@ -318,7 +322,7 @@ struct FootCorrection {
                     velocity.x=velocity.z=0;
                 }
             } else velocity={};
-            const float dy=end.y-offset.y, rise=(planted?1.30f:1.10f)*dt;
+            const float dy=end.y-offset.y, rise=(planted || floorShift!=0 ? 1.30f:1.10f)*dt;
             const float y=offset.y+(dy>rise ? rise : dy < -rise ? -rise : dy);
             offset=limitChange(offset,{end.x,y,end.z},(planted?1.90f:1.65f)*dt);
             if (offset.y>.24f || offset.y<-.24f) {
@@ -374,6 +378,7 @@ struct PlantState {
         const float dt=float(now-time);
         const bool reset=!(dt>0 && dt<=.10f && dot(sub(p,origin),sub(p,origin))<.09f);
         if (reset) *this=PlantState{};
+        const float rootShift=origin.y-p.y;
         origin=p; time=now;
         if (usable(feet[0]) || usable(feet[1])) lastContact=now;
         // A camera/stance switch initially supplies the outgoing pose.
@@ -389,7 +394,7 @@ struct PlantState {
         };
         V base[2]{},goal[2]{},delta[2]{};
         Contact targets[2]{};
-        float yaw[2]{},twist[2]{},score[2]{};
+        float yaw[2]{},twist[2]{},score[2]{},floorShift[2]{};
         for (int i=0;i<2;++i) {
             const int k=4+5*i;
             base[i]=worldPoint(root,pos(pose[k]));
@@ -422,6 +427,14 @@ struct PlantState {
                 }
             }
             // A moving foot is already weighted by its authored stride.
+            // [CHOSEN, not recovered] #12. A stationary pawn can bob
+            // several millimetres at a stair edge. Require two actual
+            // measurements of the same static tread, never a bridged hit.
+            const Contact previous=tread[i].current;
+            if (pin && !locked[i] && swing!=i && !support[i].id &&
+                std::fabs(rootShift)<=.010f && usable(previous) && usable(c) &&
+                std::fabs(previous.height+rootShift-c.height)<.0005f)
+                floorShift[i]=rootShift;
             if (!moving) c=tread[i].filter(c,dt);
             else tread[i]={};
             // Bridge a short seam between treads only for the existing
@@ -500,7 +513,7 @@ struct PlantState {
         const float decay=reset?0.f:std::exp(-37.f*dt);
         for (int i=0;i<2;++i)
             correction[i].update(targets[i],delta[i],twist[i],dt,smooth,reset,
-                                 locked[i],swing==i,decay);
+                                 locked[i],swing==i,decay,floorShift[i]);
         if (!valid[0] && !valid[1] && pelvis<.0005f && dot(transfer,transfer)<1.e-9f &&
             dot(correction[0].offset,correction[0].offset)<1.e-9f &&
             dot(correction[1].offset,correction[1].offset)<1.e-9f &&

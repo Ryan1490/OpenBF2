@@ -676,7 +676,7 @@ struct VisualPalette
     Mat4 grounded[13];
     ground::PlantState plant;
     float peakError, peakCorrection;
-    unsigned heldFrames, swingFrames, samples;
+    unsigned heldFrames, swingFrames, contactFrames, samples;
     ground::V lastOffset[2],lastSpeed[2];
     float peakDelta, peakVertical, peakSpeedChange;
     bool comparableSpeed;
@@ -1436,7 +1436,7 @@ void SkinnedMesh::updateBonePalettes()
             // Sparse diagnostic. Measure solved anchor error, not the input
             // offset, so rejected or reach-limited legs remain visible.
             static thread_local unsigned reports=0;
-            if (!moving && reports<80) {
+            if (!moving && reports<100) {
                 float residual=0,correction=0;
                 for (int i=0;i<2;++i) if (state.plant.locked[i]) {
                     const auto w=ground::worldPoint(*root,ground::pos(state.grounded[4+5*i]));
@@ -1448,16 +1448,17 @@ void SkinnedMesh::updateBonePalettes()
                 }
                 state.heldFrames+=state.plant.locked[0] || state.plant.locked[1];
                 state.swingFrames+=state.plant.swing>=0;
+                state.contactFrames+=ground::usable(feet[0]) || ground::usable(feet[1]);
                 if (residual>state.peakError) state.peakError=residual;
                 if (correction>state.peakCorrection) state.peakCorrection=correction;
                 if (++state.samples==48) {
                     ++reports;
-                    std::fprintf(stderr,"BF2_PLANT root=%d heading=%.2f/%.2f held=%u/48 swing=%u xzMax=%.4f residualMax=%.5f\n",
+                    std::fprintf(stderr,"BF2_PLANT root=%d heading=%.2f/%.2f held=%u/48 swing=%u xzMax=%.4f residualMax=%.5f frame=%u contact=%u/48\n",
                         int(upright),root->m[8],root->m[10],state.heldFrames,
-                        state.swingFrames,state.peakCorrection,state.peakError);
+                        state.swingFrames,state.peakCorrection,state.peakError,frame,state.contactFrames);
                     std::fflush(stderr);
                     state.peakError=state.peakCorrection=0;
-                    state.heldFrames=state.swingFrames=state.samples=0;
+                    state.heldFrames=state.swingFrames=state.contactFrames=state.samples=0;
                 }
             }
             if (adjusted) lower = state.grounded;
