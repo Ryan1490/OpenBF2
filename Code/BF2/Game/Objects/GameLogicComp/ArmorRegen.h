@@ -10,6 +10,7 @@ class ArmorGLComp;
 namespace regen {
 struct Global {
     bool regenEnabled=true, regenAIEnabled=true, regenSoldierDefault=false;
+    bool regenAIDefault=false;              // bots heal also where the model says only players do
     float regenRateMultiplier=1, regenDelayMultiplier=1;
 };
 struct Policy {
@@ -24,7 +25,7 @@ struct Policy {
         if (!g.regenEnabled || !regenEnabled) return false;
         if (!occupied) return !soldier && regenWhenEmpty;
         if (soldier && embarked && !regenInsideVehicle) return false;
-        return ai ? regenForAI && g.regenAIEnabled : regenForPlayers;
+        return ai ? (regenForAI || g.regenAIDefault) && g.regenAIEnabled : regenForPlayers;
     }
     bool vehicleAllowed(bool moving,bool running) const {
         return (!moving || regenWhileMoving) && (!running || regenWhileEngineRunning);
