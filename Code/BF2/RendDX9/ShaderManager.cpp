@@ -706,7 +706,7 @@ void forEachShaderManagerEffect(ShaderManager* sm, EffectDeviceNotifyFn notify)
     {
         ID3DXEffect* const d3dx = static_cast<ID3DXEffect*>(
             effectD3dxHandle(node->second));                                    // wrapper+0x08
-        if (d3dx)                       // [CHOSEN, not recovered] retail faults here on an effect that did not compile
+        if (d3dx)                       // retail faults here on an effect that did not compile: docs/retail-fixes.md
             (d3dx->*notify)();
     }
     for (std::map<std::string, DiceEffect*>::iterator node = sm->map48.begin();
