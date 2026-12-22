@@ -600,6 +600,7 @@ public:
     void spawnAt(int group) override { spawning::at(group); }
     void spawnLook(int player) override { spawning::look(player); }
     void spawnSquad(int id) override { spawning::squad(id); }
+    void spawnFit(int slot, const std::string& name) override { spawning::fit(slot, name); }
     void spawnLock(bool locks) override { spawning::lock(locks); }
     void spawnCommand(bool takes) override { spawning::command(takes); }
     void spawnSay(int to, const std::string& text) override { spawning::say(to, ansi(text)); }

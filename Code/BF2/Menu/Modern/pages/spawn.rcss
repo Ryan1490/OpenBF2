@@ -79,6 +79,10 @@
 .spawnItem.off { opacity: 0.5; cursor: arrow; }
 .spawnWhy { position: absolute; left: 10dp; top: 8dp; padding: 1dp 8dp; font-size: 12dp; line-height: 17dp; border-radius: 8dp; color: $strong; background-color: $warn/a0; }
 
+/* what goes on the weapon: a line for each kind */
+.spawnFit { display: flex; align-items: center; margin-top: 6dp; }
+.spawnFitType { flex: 0 0 auto; width: 170dp; font-size: 14dp; line-height: 20dp; color: $soft; }
+.spawnFit .chips { flex: 0 1 auto; flex-wrap: wrap; margin: 0; }
 #spawnWeighs { position: absolute; left: 56dp; right: 640dp; max-width: 1180dp; bottom: 200dp; display: flex; justify-content: flex-end; pointer-events: none; }
 #spawnItems.weighed { padding-bottom: 50dp; }
 #spawnWeight { width: 392dp; margin: 0 16dp 12dp 0; display: flex; flex-wrap: wrap; align-items: center; }

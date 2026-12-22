@@ -1575,6 +1575,7 @@ bool GameLogic::preCacheSpawnedTemplates()
             return false;
         (*it)->preCache();                                         // +0x6C
     }
+    kits::preCacheThings();                                        // [CHOSEN, not recovered] docs/accessories.md
     return true;
 }
 

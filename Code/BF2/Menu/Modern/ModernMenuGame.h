@@ -90,11 +90,19 @@ struct SpawnItem
     bool        chosen = false;
 };
 
+struct SpawnFit                              // an accessory of the weapon that is chosen for a place
+{
+    std::string id, name, icon;
+    std::string type;                       // "optic": the text "fit.optic", or as it is; of one type he has one
+    bool        chosen = false;
+};
+
 struct SpawnSlot
 {
     int                    slot = 0;        // ObjectTemplate.itemIndex
     std::string            kind;            // the name of a text: "slot.3", or "slot." and what the file of the mod says
     std::vector<SpawnItem> items;           // one: there is nothing to choose
+    std::vector<SpawnFit>  fits;            // those of one type after each other
 };
 
 struct SpawnClass
@@ -222,6 +230,7 @@ public:
     virtual void spawnItem(int, const std::string&) {}          // a place of the kit and SpawnItem::id
     virtual void spawnAt(int) {}                                // SpawnPlace::group
     virtual void spawnSquad(int) {}                             // SpawnSquad::id to join it, 0 to make one, -1 to leave his
+    virtual void spawnFit(int, const std::string&) {}           // SpawnSlot::slot; on or off the weapon there
     virtual void spawnLock(bool) {}                             // the squad that he leads
     virtual void spawnAnswer(bool) {}
     virtual void spawnSay(int, const std::string&) {}           // SpawnLine::Side, Squad or All

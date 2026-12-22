@@ -55,9 +55,13 @@ struct File
 
 struct Choice
 {
-    int         slot;
-    std::string item;
+    int                      slot;
+    std::string              item;
+    std::vector<std::string> with;              // accessories on it: Accessories.h
 };
+
+// Of the accessories that somebody wants on a weapon, those that it can have.
+typedef std::function<std::vector<std::string>(const std::string& item, const std::vector<std::string>& with)> Fitted;
 
 typedef std::function<bool(const std::string& item)> Known;
 
@@ -73,10 +77,11 @@ std::string standing(const std::vector<Offer>& offers, int slot, int level);
 // The level to ask for so that `item` stands there; `now` where it does already.
 int levelFor(const std::vector<Offer>& offers, int slot, const std::string& item, int now);
 
-// What is exchanged: a thing for a place, never the kit's own. What is not allowed is left out, the rest stays.
-// `carried`: how many of the side have it now.
+// What is exchanged: a thing for a place, and the kit's own only with accessories on it. What is not allowed is left out, the rest stays.
+// `carried`: how many of the side have it now. Without `fitted` there are no accessories.
 std::vector<Choice> accepted(const Kit& own, const std::vector<Offer>& offers, double maxWeight, const std::vector<Choice>& wish,
-                             const std::function<int(const std::string& item)>& carried, const std::function<bool(const Offer& offer)>& unlocked);
+                             const std::function<int(const std::string& item)>& carried, const std::function<bool(const Offer& offer)>& unlocked,
+                             const Fitted& fitted = Fitted());
 
 // What a bot takes with him: at each place where his own thing suits him, one of those that are offered there and suit him as well.
 // His own comes up twice as often as any other. `dice(n)` answers 0 to n - 1.
@@ -94,20 +99,30 @@ private:
     double m_left, m_since;
 };
 
-// A wish as a client sends it: with the numbers of templates in place of their names.
+// A wish as a client sends it: with numbers in place of names.
+struct AskedThing
+{
+    int                        slot;            // the place in the kit
+    unsigned int               number;          // of the template
+    std::vector<unsigned char> with;            // of its accessories, as Rack has them
+
+    bool operator==(const AskedThing& other) const { return slot == other.slot && number == other.number && with == other.with; }
+};
+
 struct Asked
 {
     int team, place;
-    std::vector<std::pair<int, unsigned int>> things;           // the place in the kit, and what is wanted there
+    std::vector<AskedThing> things;
 };
 
-const unsigned char kVersion = 1;               // the first byte of whatever is sent about kits
+const unsigned char kVersion = 2;               // the first byte of whatever is sent about kits; another one is not understood
+const std::size_t   kMostOnOne = 8;             // accessories on one weapon
 
-// Bytes: the version, the side, the class, how many; for each the place and the number, the lowest byte first.
+// Bytes: the version, the side, the class, how many; for each the place, the number, the lowest byte first, how many accessories, and those.
 std::vector<unsigned char> writeAsked(const Asked& asked);
 bool                       readAsked(const unsigned char* bytes, unsigned int size, Asked& asked);         // false: not one of these
 
-// "3:usrif_m4 5:gadg_medikit"
+// "3:usrif_m4+acog+silencer 5:gadg_medikit"
 std::string         textOf(const std::vector<Choice>& choices);
 std::vector<Choice> choicesOf(const std::string& text);
 

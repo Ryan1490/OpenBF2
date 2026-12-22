@@ -787,6 +787,18 @@ spawn.kept | L'équipement est retenu pour cette classe.
 spawn.weight | POIDS
 spawn.locked | À débloquer
 spawn.heavy | Trop lourd
+fit.none | Rien
+fit.optic | VISEUR
+fit.barrel | CANON
+fit.under | SOUS LE CANON
+fit.grip | POIGNÉE
+fit.side | CÔTÉ
+fit.magazine | CHARGEUR
+fit.ammo | MUNITIONS
+fit.stock | CROSSE
+fit.is.silencer | Silencieux
+fit.is.foregrip | Poignée
+fit.is.bipod | Bipied
 spawn.taken | Limite atteinte
 spawn.squads | ESCOUADES
 spawn.newSquad | + Créer une escouade

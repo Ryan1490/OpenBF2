@@ -787,6 +787,18 @@ spawn.kept | Your equipment is kept for this class.
 spawn.weight | WEIGHT
 spawn.locked | Not unlocked yet
 spawn.heavy | Too heavy
+fit.none | Nothing
+fit.optic | SIGHT
+fit.barrel | BARREL
+fit.under | UNDER THE BARREL
+fit.grip | GRIP
+fit.side | SIDE
+fit.magazine | MAGAZINE
+fit.ammo | AMMUNITION
+fit.stock | STOCK
+fit.is.silencer | Silencer
+fit.is.foregrip | Foregrip
+fit.is.bipod | Bipod
 spawn.taken | None left
 spawn.squads | SQUADS
 spawn.newSquad | + New squad

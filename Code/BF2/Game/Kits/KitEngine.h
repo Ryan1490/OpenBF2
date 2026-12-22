@@ -3,6 +3,7 @@
 #ifndef GAME_KITS_KITENGINE_H
 #define GAME_KITS_KITENGINE_H
 
+#include "Accessories.h"
 #include "KitLists.h"
 
 namespace dice {
@@ -21,11 +22,17 @@ bool asTheMod(int team, int place);
 bool unlockAll();
 void setUnlockAll(bool on);
 
+// openbf2.kits.accessories: on this server, weapons may have what the mod offers for them (WeaponVariants.h).
+bool accessories();
+void setAccessories(bool on);
+std::vector<const Accessory*> accessoriesFor(const std::string& weapon);       // for the player of this computer, wherever the server is
+
 // openbf2.kits.bots: bots choose among the guns that are offered to them. What they do with the rest hangs on their class, and stays.
 bool botsChoose();
 void setBotsChoose(bool on);
 
 void levelBegins();                             // the kits are those of its armies
+void preCacheThings();                          // what the kits of the level may hold, before the meshes and the sounds are read (WeaponVariants.h)
 void playerLeft(int id);
 
 // The kit of a class of the side, 0 for none, and what may go into it. The file of the mod is Menu/KitBuilder/<kit>.con.
@@ -55,6 +62,8 @@ world::IPlayer* lookedAt(world::IPlayer& player);       // on the server, asked 
 
 // ---- between a server and the clients that know of all this
 const unsigned int kRulesBlock = 0x4B495452u, kWishBlock = 0x4B495457u, kLookBlock = 0x4B495456u;
+std::vector<unsigned char> numbersOf(const std::vector<std::string>& accessories);      // in the order of the mod's files; of unknown ones none
+std::vector<std::string>   namesOf(const std::vector<unsigned char>& numbers);
 bool lookReceived(world::IPlayer* player, const void* data, unsigned int size);
 std::vector<unsigned char> rulesMessage();
 void rulesReceived(const void* data, unsigned int size);        // by a client, which answers with a wish even when it has none

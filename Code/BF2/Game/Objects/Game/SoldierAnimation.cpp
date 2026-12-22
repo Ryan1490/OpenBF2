@@ -2,11 +2,14 @@
 // The third-person rig also provides server collision poses; geometry updates are client-side.
 
 #include "Soldier.h"
+#include "../../Kits/WeaponVariants.h"      // [CHOSEN, not recovered] docs/accessories.md
+#include "../../../Scene/Object/PlayerManager.h"
 #include "SoldierPoseBatch.h"                                     // [CHOSEN, not recovered] docs/jobs.md
 #include "SoldierTemplate.h"
 #include "../../../Physics/SoldierArithmetic.h"
 #include "../../../Physics/SoldierAnimationArithmetic.h"
 
+#include <algorithm>
 #include <cmath>            // asinf / fabsf / sqrtf
 #include <cfloat>           // FLT_EPSILON
 #include <cstdio>           // fprintf / fflush - the [FRONTIER] stops
@@ -885,6 +888,17 @@ void Soldier::publishItemBones(anim::Skeleton* skeleton, void* geometry, IObject
                     // Weapon parts: ELF 0x81B5D60 / client PE 0x61F8DE..0x61F9CB.
                     // getTemplate is deliberately fetched twice in the empty-RPG branch.
                     geometrySetGeomIndex(weaponGeometry, m_characterMode);
+#if !DEDICATED
+                    // [CHOSEN, not recovered] docs/accessories.md: what is on the weapon has two meshes like it, one for his own eyes and
+                    // one for those of the others, and not in the same place.
+                    if (kits::baseOf(weaponObject->getTemplate()) != weaponObject->getTemplate())
+                        for (IObject* part = weaponObject->getChild(); part; part = part->getSibling())
+                        {
+                            void* const own = part->getTemplate()->getClassID() == CID_SimpleObjectTemplate ? L::geometry(part) : 0;
+                            if (own)
+                                geometrySetGeomIndex(own, m_characterMode < geometry_part::getSubgeomCount(own) ? m_characterMode : 0);
+                        }
+#endif
                     if (weapon->getTotalAmmo() <= 0
                         && geometry_part::getLod(weaponGeometry) != 1
                         && geometry_part::getLodCount(weaponGeometry) > 2)
@@ -1418,6 +1432,33 @@ void Soldier::updateFirstPersonAnimations(float dt)
                 + offset.y * cameraTransformation.m[5];
     root.m[14] += offset.x * cameraTransformation.m[2] + offset.z * cameraTransformation.m[10]
                 + offset.y * cameraTransformation.m[6];
+#endif
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/accessories.md: the pose for aiming is that of the weapon's own sights. A scope on it stands elsewhere.
+    float shift[4];
+    if (weapon && player && player == playerManager->getLocalHumanPlayer() && kits::aimOf(weaponObject->getTemplate(), shift))
+    {
+        static const IObject* s_weapon = 0;
+        static float s_aims = 0.0f;                         // 0 to 1, as long as the weapon takes to his eye
+        if (s_weapon != weaponObject)
+            s_aims = 0.0f;
+        s_weapon = weaponObject;
+        s_aims = (std::max)(0.0f, (std::min)(1.0f, s_aims + (weapon->getZoom() > 0 ? dt : -dt) / 0.15f));
+        const float part = s_aims * s_aims * (3.0f - 2.0f * s_aims), angle = part * shift[3] * 0.0174532925f;
+        // Between the camera's own space and the world; what the spring above has added to the place stays.
+        Mat4 moved = Mat4::getIdentity(), before = Mat4::getIdentity(), hands = Mat4::getIdentity(), after = Mat4::getIdentity();
+        moved.m[5] = moved.m[10] = std::cos(angle);
+        moved.m[6] = std::sin(angle);
+        moved.m[9] = -moved.m[6];
+        for (int axis = 0; axis < 3; ++axis)
+            moved.m[12 + axis] = part * shift[axis];
+        before.mult(m_soldierTemplate->m_bone0InverseTransform, cameraTransformation);
+        hands.mult(m_soldierTemplate->m_bone0InverseTransform, moved);
+        after.mult(hands, cameraTransformation);
+        for (int axis = 12; axis < 15; ++axis)
+            after.m[axis] += root.m[axis] - before.m[axis];
+        root = after;
+    }
 #endif
     characterSkeleton(this, m_characterMode, m_animSkeleton, m_collisionSkeleton)->transform(&root, -1);
 }

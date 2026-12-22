@@ -25,6 +25,18 @@ struct ShownItem
     bool        chosen = false, narrow = false;
 };
 
+struct ShownFit
+{
+    Rml::String id, name;                       // id: none for "nothing"
+    bool        chosen = false;
+};
+
+struct ShownFits                                // of one type, for the weapon that is chosen
+{
+    Rml::String           type;
+    std::vector<ShownFit> fits;
+};
+
 struct ShownWhere
 {
     Rml::String name;
@@ -95,6 +107,7 @@ private:
     std::vector<ShownClass> m_classes;
     std::vector<ShownSlot>  m_slots;
     std::vector<ShownItem>  m_items;
+    std::vector<ShownFits>  m_fits;
     std::vector<ShownWhere> m_where;
     std::vector<ShownMate>  m_mates;
     std::vector<ShownSquad> m_squads;

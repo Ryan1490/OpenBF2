@@ -19,6 +19,7 @@
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/IGameLogic.h"
 #include "../../Game/Kits/KitEngine.h"
+#include "../../Game/Kits/WeaponVariants.h"
 #include "../../Game/Kits/SpawnCamera.h"
 #include "../../Game/Objects/IControlPoint.h"
 #include "../../Game/Objects/IObjectTemplate.h"
@@ -140,7 +141,7 @@ void tellKept(int team)
     for (int place = 0; place < kClasses; ++place)
     {
         const kits::Kit* const kit = kits::kitOf(team, place);
-        if (!kit || kits::asTheMod(team, place) || !s.told.insert(kit->name).second)
+        if (!kit || (kits::asTheMod(team, place) && !kits::accessories()) || !s.told.insert(kit->name).second)
             continue;
         const auto kept = s.kept.find(kit->name);
         if (kept != s.kept.end() && !kept->second.empty())
@@ -257,6 +258,30 @@ std::string kindOf(const kits::File* file, int slot)
     return "slot." + std::to_string(slot);
 }
 
+// What the mod offers for this weapon, and what of it he has chosen.
+std::vector<modernmenu::SpawnFit> fitsOf(const std::string& weapon, int slot, const std::vector<kits::Choice>& choices)
+{
+    std::vector<modernmenu::SpawnFit> fits;
+    std::vector<std::string> on;
+    for (const kits::Choice& choice : choices)
+        if (choice.slot == slot && choice.item == weapon)
+            on = kits::chosen(kits::rack(), weapon, choice.with);
+    for (const kits::Accessory* const accessory : kits::accessoriesFor(weapon))
+    {
+        modernmenu::SpawnFit one;
+        one.id = accessory->name;
+        one.name = accessory->title;
+        one.icon = accessory->icon;
+        one.type = accessory->type;
+        one.chosen = std::find(on.begin(), on.end(), accessory->name) != on.end();
+        std::size_t at = fits.size();
+        while (at > 0 && fits[at - 1].type != one.type)
+            --at;
+        fits.insert(fits.begin() + (at > 0 ? at : fits.size()), one);
+    }
+    return fits;
+}
+
 void fillKit(modernmenu::SpawnScreen& screen, const Help& help)
 {
     const int team = sideNow(), place = classNow();
@@ -304,6 +329,9 @@ void fillKit(modernmenu::SpawnScreen& screen, const Help& help)
             continue;
         if (!found)
             one.items[0].chosen = true;         // its own
+        for (const modernmenu::SpawnItem& item : one.items)
+            if (item.chosen)
+                one.fits = fitsOf(item.id, slot, chosen);
         for (const modernmenu::SpawnItem& item : one.items)
             if (item.chosen)
                 screen.weight += item.weight;
@@ -704,6 +732,12 @@ void item(int slot, const std::string& name)
     if (!own)
         return;
     std::vector<kits::Choice> choices;
+    std::vector<std::string> with;              // what was on the weapon before goes on the next one, where it fits
+    for (const kits::Choice& choice : kits::chosen(team, place))
+        if (choice.slot == slot)
+            with = choice.with;
+    if (kits::accessories())
+        with = kits::chosen(kits::rack(), name, with);
     if (kits::asTheMod(team, place))
     {
         const std::vector<kits::Offer> offers = kits::offersFor(team, place);
@@ -718,6 +752,15 @@ void item(int slot, const std::string& name)
                 choices.push_back(one);
             }
         s.kept[own->name + kUnlocks] = kits::textOf(choices);
+        choices.clear();
+        for (const kits::Choice& choice : kits::chosen(team, place))
+            if (choice.slot != slot && !choice.with.empty())
+                choices.push_back(choice);
+        const kits::Choice here = { slot, name, with };
+        if (!with.empty())
+            choices.push_back(here);
+        kits::choose(team, place, choices);
+        s.kept[own->name] = kits::textOf(choices);
         writeKept();
         return;
     }
@@ -727,12 +770,49 @@ void item(int slot, const std::string& name)
     bool standard = true;
     for (const kits::Offer& offer : kits::offersFor(team, place))
         if (offer.slot == slot && offer.item == name)
-            standard = offer.own;
+            standard = offer.own && with.empty();
     if (!standard)
     {
-        const kits::Choice one = { slot, name };
+        const kits::Choice one = { slot, name, with };
         choices.push_back(one);
     }
+    std::sort(choices.begin(), choices.end(), [](const kits::Choice& a, const kits::Choice& b) { return a.slot < b.slot; });
+    kits::choose(team, place, choices);
+    s.kept[own->name] = kits::textOf(choices);
+    writeKept();
+}
+
+void fit(int slot, const std::string& accessory)
+{
+    const int team = sideNow(), place = classNow();
+    const kits::Kit* const own = kits::kitOf(team, place);
+    const std::vector<kits::Offer> offers = kits::offersFor(team, place);
+    if (!own)
+        return;
+    std::vector<kits::Choice> choices;
+    kits::Choice here = { slot, std::string(), std::vector<std::string>() };
+    for (const kits::Choice& choice : kits::chosen(team, place))
+        if (choice.slot == slot)
+            here = choice;
+        else
+            choices.push_back(choice);
+    const std::string standing = kits::standing(offers, slot, kits::asTheMod(team, place) ? levelOf(team, place) : 0);
+    if (here.item.empty() || (kits::asTheMod(team, place) && here.item != standing))
+    {
+        here.item = standing;
+        here.with.clear();
+    }
+    const std::vector<std::string>::iterator there = std::find(here.with.begin(), here.with.end(), accessory);
+    if (there != here.with.end())
+        here.with.erase(there);
+    else
+        here.with.insert(here.with.begin(), accessory);         // the first of its type counts
+    here.with = kits::chosen(kits::rack(), here.item, here.with);
+    bool standard = here.with.empty();
+    for (const kits::Offer& offer : offers)
+        standard = standard && !(offer.slot == slot && offer.item == here.item && !offer.own && !kits::asTheMod(team, place));
+    if (!standard && !here.item.empty())
+        choices.push_back(here);
     std::sort(choices.begin(), choices.end(), [](const kits::Choice& a, const kits::Choice& b) { return a.slot < b.slot; });
     kits::choose(team, place, choices);
     s.kept[own->name] = kits::textOf(choices);

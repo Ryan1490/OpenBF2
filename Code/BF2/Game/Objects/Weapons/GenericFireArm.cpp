@@ -5,6 +5,7 @@
 
 #include "GenericFireArm.h"
 #include "../../Kits/KitContents.h"      // [CHOSEN, not recovered] docs/kits.md
+#include "../../Kits/WeaponVariants.h"      // [CHOSEN, not recovered] docs/accessories.md
 #include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
 #include "../../../Platform/X87Compat.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
@@ -1577,7 +1578,7 @@ void GenericFireArm::postFire(FireState requestedState,
                 if (score)
                 {
                     score->addBulletsFired(
-                        m_template->getId(),
+                        kits::baseOf(m_template)->getId(),          // [CHOSEN, not recovered] docs/accessories.md
                         static_cast<int>(size) - dummyShots);
                 }
             }
