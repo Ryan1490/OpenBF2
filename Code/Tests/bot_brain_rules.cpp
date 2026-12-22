@@ -307,6 +307,42 @@ static void vehicles()
     CHECK(!fuel.used && fuel.metres > 1e6f);
 }
 
+static void driving()
+{
+    DriverMind mind;
+    DriverFacts facts;
+    facts.time = 100.0;
+    CHECK(driverMove(facts, mind) == DriverStands);             // nowhere to go
+    facts.sent = true;
+    CHECK(driverMove(facts, mind) == DriverGoesOn);
+    facts.duels = true;
+    CHECK(driverMove(facts, mind) == DriverGoesOn);             // a man: on the way
+    facts.man = false;
+    CHECK(driverMove(facts, mind) == DriverStands);             // a vehicle he sees
+    facts.time += 1.0;
+    facts.man = true;
+    CHECK(driverMove(facts, mind) == DriverStands);             // a man comes between: he does not set off for that
+    facts.man = false;
+    facts.time += 4.0;
+    facts.duels = false;
+    CHECK(driverMove(facts, mind) == DriverGoesOn);             // and lost
+    facts.time += 1.0;
+    facts.duels = true;
+    CHECK(driverMove(facts, mind) == DriverGoesOn);             // another duel: not at once
+    facts.time += 5.0;
+    CHECK(driverMove(facts, mind) == DriverStands);
+    facts.time += 11.0;
+    CHECK(driverMove(facts, mind) == DriverStands);
+    facts.time += 2.0;
+    CHECK(driverMove(facts, mind) == DriverGoesOn);             // it lasts too long
+    facts.time += 3.0;
+    CHECK(driverMove(facts, mind) == DriverGoesOn);
+    facts.time += 4.0;
+    CHECK(driverMove(facts, mind) == DriverStands);
+    facts.time = 1.0;                                           // another game
+    CHECK(driverMove(facts, mind) == DriverStands && mind.stood == 1.0);
+}
+
 static void boarding()
 {
     CHECK(mayBoard(60.0f, 0.0f, -1.0f, 1000.0f, false));
@@ -720,6 +756,24 @@ static void givingWay()
     CHECK(left.x < -0.8f && left.y > 0.4f);
 }
 
+// On narrow stairs men see each other in time, and both keep to the same hand (docs/navmesh.md).
+static void meetings()
+{
+    const Vec3 me = {0.0f, 5.0f, 0.0f};
+    const Vec2 on = {0.0f, 1.0f}, back = {0.0f, -1.0f}, comes = {0.0f, -3.5f}, stands = {0.0f, 0.0f}, runs = {0.0f, 3.5f};
+    const Vec3 before = {0.0f, 5.0f, 2.0f}, left = {-0.3f, 5.0f, 2.0f}, right = {0.3f, 5.0f, 2.0f}, clear = {0.7f, 5.0f, 2.0f};
+    CHECK(passes(me, on, 3.5f, before, comes).side == 1 && passes(before, back, 3.5f, me, runs).side == 1);
+    CHECK(close(passes(me, on, 3.5f, before, comes).metres, 0.6f));
+    CHECK(passes(me, on, 3.5f, left, comes).side == 1 && close(passes(me, on, 3.5f, left, comes).metres, 0.3f));
+    CHECK(passes(me, on, 3.5f, right, comes).side == -1 && passes(right, back, 3.5f, me, runs).side == -1);
+    CHECK(passes(me, on, 3.5f, clear, comes).side == 0);                        // he is past him already
+    CHECK(passes(me, on, 3.5f, before, runs).side == 0);                        // he runs before him
+    CHECK(passes(me, on, 0.0f, before, stands).side == 1);                      // he wants past who stands there
+    const Vec3 behind = {0.0f, 5.0f, -0.5f}, far = {0.0f, 5.0f, 6.0f}, upstairs = {0.0f, 8.3f, 0.5f}, above = {0.0f, 6.8f, 2.0f};
+    CHECK(passes(me, on, 3.5f, behind, runs).side == 0 && passes(me, on, 3.5f, far, comes).side == 0);
+    CHECK(passes(me, on, 3.5f, upstairs, comes).side == 0 && passes(me, on, 3.5f, above, comes).side == 1);
+}
+
 // Trapped, he tries one way after the other: the one he wants first, then further and further to either side.
 static void struggling()
 {
@@ -774,6 +828,7 @@ int main()
     noticing();
     weapons();
     vehicles();
+    driving();
     boarding();
     detours();
     traps();
@@ -785,6 +840,7 @@ int main()
     rests();
     floors();
     givingWay();
+    meetings();
     struggling();
     std::printf("bot_brain_rules: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;

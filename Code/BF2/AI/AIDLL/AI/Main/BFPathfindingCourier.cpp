@@ -21,6 +21,7 @@
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/Information.h"
 #include "InformationManager.h"
+#include "../Navmesh/NavmeshSystem.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/BFGame.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"      // IAISettings::getVehicle - findClosestValidInfantryPolygon
@@ -175,6 +176,9 @@ bool BFPathfindingCourier::findClosestValidInfantryPolygon(Vec3& closest, const 
         quadTree, polygon, closest, IAIPathfinding::instance->getTraceMapIndex(), from, to, limit,
         vehicle);
 }
+
+// [CHOSEN, not recovered] docs/navmesh.md.
+bool BFPathfindingCourier::isShutToBots(const Vec3& at) const { return NavmeshSystem::instance().isShut(at); }
 
 } // namespace ai
 } // namespace hfe

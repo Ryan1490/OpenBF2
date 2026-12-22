@@ -2683,6 +2683,49 @@ cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Main\StrategyManager.cpp
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIStrategicEntity\UserOrders\UserOrderManager.cpp"
 if errorlevel 1 set /a RC+=1
+@rem [CHOSEN, not recovered] docs/navmesh.md.
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIBot\BotNavigationMesh.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\AIBot\BotNavigationRoad.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Brain\DriverBody.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Brain\MeshNavigator.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshBuilder.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshDrive.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshEdits.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshFile.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshJobs.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshLeaps.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshMemory.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshModel.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshOwn.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshPaint.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshPilot.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshScene.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshSettings.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshStore.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshSystem.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshView.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Navmesh\NavmeshWays.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\AI\AIInterface\BFKnowledge\AIObject.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\AI\AIInterface\BFKnowledge\AIObjectArmament.cpp"
@@ -2742,6 +2785,8 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\AI\AIInterface\BFKnowledge\BFGameEffector.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\AI\AIInterface\BFKnowledge\BFGraphCreator.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\AI\AIInterface\BFKnowledge\BFNavmeshWorld.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\AI\AIInterface\BFKnowledge\BFObjectEnvironment.cpp"
 if errorlevel 1 set /a RC+=1

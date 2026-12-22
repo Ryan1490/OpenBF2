@@ -9,6 +9,7 @@
 
 #include "BotMain.h"                       // getBotId / getCurrentEquipment - vtable +0xE8, +0xD8
 #include "../Brain/BrainRules.h"
+#include "../Brain/BrainWorld.h"
 #include "../Brain/SoldierBrain.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"   // IBFTimer::getGameTime
@@ -19,6 +20,7 @@
 #include "../AIUtils/checkPointer.h"
 #include "../Main/AIDllFrontier.h"
 #include "../Main/IAIPathfinding.h"
+#include "../Navmesh/NavmeshPilot.h"
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/IPIPhysical.h"
@@ -131,6 +133,10 @@ void BotNavigation::resetAll()
     m_lastAngleDiffTest = -1.0;
 
     clearProgress();
+    m_climb = Climb();                      // [CHOSEN, not recovered] docs/navmesh.md
+    dropLeap();
+    m_trap = Trap();
+    m_roadRefused = -1000.0;
 }
 
 // ELF 0x190A70. Releases both search slots, empties the paths and points, and re-reads the
@@ -190,6 +196,7 @@ void BotNavigation::reset()
     m_sentinel188 = 9999999.0f;
     m_spaceLeft = 0;
     m_spaceRight = 0;
+    leaveMesh();                           // [CHOSEN, not recovered] docs/navmesh.md
 }
 
 // Clears progress counters and restarts the progress timer at the current game time.
@@ -263,6 +270,14 @@ bool BotNavigation::isActive()
 // ELF 0x192830 (123 bytes).
 void BotNavigation::updateOccationally()
 {
+    if (m_byMesh)                          // [CHOSEN, not recovered] docs/navmesh.md
+    {
+        if (m_int56 == 2 && !checkProgress())
+            m_flag192 = true;
+        if (m_updateSpaceLeftAndRight)
+            updateSpaceLeftAndRight();
+        return;
+    }
     updateNavPoints();
     updateClosestDistance();
     if (m_int56 == 2)
@@ -283,6 +298,13 @@ bool BotNavigation::update(bool& a, bool* b)
     if (m_pathfinding == 0)
         return false;
     m_flag316 = false;
+    if (m_byMesh)                          // [CHOSEN, not recovered] docs/navmesh.md
+    {
+        a = false;
+        if (b)
+            *b = false;
+        return true;
+    }
     if (m_int56 == 4)
         return false;
     a = false;
@@ -306,6 +328,8 @@ bool BotNavigation::update(bool& a, bool* b)
 // the search; without equipment or a polygon nothing is started.
 bool BotNavigation::initPathfinding(const Vec3& to, float arriveDistance, float b)
 {
+    if (meshServes())                      // [CHOSEN, not recovered] docs/navmesh.md
+        return askMesh(to, arriveDistance);
     Information* const info = informationManager->getInformation(m_bot->getCurrentEquipment());
     if (info)
     {
@@ -326,6 +350,8 @@ bool BotNavigation::initPathfinding(const Vec3& to, float arriveDistance, float 
 bool BotNavigation::initPathfinding(unsigned int island, unsigned int goalPolygon, const Vec3& to,
                                     float arriveDistance, float b)
 {
+    if (meshServes())                      // [CHOSEN, not recovered] docs/navmesh.md
+        return askMesh(to, arriveDistance);
     Information* const info = informationManager->getInformation(m_bot->getCurrentEquipment());
     if (!info)
     {
@@ -424,6 +450,19 @@ bool BotNavigation::initPathfinding(unsigned int island, unsigned int goalPolygo
 // point follows the bot's last valid position on the path island.
 void BotNavigation::updateLastPoint(Information* info)
 {
+    if (m_byMesh)                          // [CHOSEN, not recovered] docs/navmesh.md
+    {
+        const Vec3 at = brain::standsAt(info);
+        if (m_body != BodySoldier)
+        {
+            follows(at);
+            return;
+        }
+        if (m_mesh.asked || m_navigationPoints.empty() || m_mesh.points.back().crossing != CrossWalk)
+            return;
+        m_mesh.to = m_mesh.points.back().at = m_navigationPoints.back().m_position = at;
+        return;
+    }
     const ClusterNodePath* const cluster = m_clusterPath;
     if (cluster->m_nodes.size() <= static_cast<unsigned int>(cluster->m_i0) && !m_useClusterSearch
         && !m_polygonSearchPending && static_cast<int>(m_navigationPoints.size()) > 0)
@@ -453,6 +492,8 @@ bool BotNavigation::updatePath(Vec2& point, bool& arrived, bool& direct, float d
     static bool useSkipTrace = false;                 // ELF 0x4CE00E (.bss)
     if (m_flag192)
         return false;
+    if (m_byMesh)                          // [CHOSEN, not recovered] docs/navmesh.md
+        return m_body == BodySoldier ? followMesh(point, arrived, direct) : followRoad(point, arrived, direct);
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     m_double244 = now;
     if (!m_flag193)
@@ -671,7 +712,7 @@ bool BotNavigation::isSameFloor(int polygon, int other, const Vec3& at) const
 void BotNavigation::cutCorners(float within)
 {
     const unsigned int count = static_cast<unsigned int>(m_navigationPoints.size());
-    if (!m_pathfinding || m_useClusterSearch || m_flag195)
+    if (!m_pathfinding || m_useClusterSearch || m_flag195 || m_byMesh)
         return;
     const Vec3& own = informationManager->getInformation(m_bot->getCurrentEquipment())->getPosition();
     while (m_currentPoint + 1 < count)
@@ -713,7 +754,7 @@ void BotNavigation::cutCorners(float within)
 // [CHOSEN, not recovered] docs/bot-brain.md
 bool BotNavigation::turnsSoon(const Vec3& at, const Vec3& speed, float within) const
 {
-    const unsigned int count = static_cast<unsigned int>(m_navigationPoints.size());
+    const unsigned int count = walkedUntil();
     if (m_useClusterSearch || m_flag195 || m_currentPoint >= count)
         return false;
     const Vec3& corner = m_navigationPoints[m_currentPoint].m_position;
@@ -730,7 +771,7 @@ bool BotNavigation::turnsSoon(const Vec3& at, const Vec3& speed, float within) c
         if (metres > 1.0f)
             return x * toX + z * toZ < 0.7f * away * metres;
     }
-    return false;
+    return count < m_navigationPoints.size();       // nobody runs onto a ladder
 }
 
 // [CHOSEN, not recovered] docs/bot-brain.md
@@ -738,7 +779,8 @@ void BotNavigation::pathAhead(std::vector<Vec3>& points) const
 {
     if (m_useClusterSearch || m_flag195)
         return;
-    for (std::size_t i = m_currentPoint; i < m_navigationPoints.size(); ++i)
+    const unsigned int count = walkedUntil();
+    for (std::size_t i = m_currentPoint; i < count; ++i)
         points.push_back(m_navigationPoints[i].m_position);
 }
 
@@ -752,7 +794,7 @@ void BotNavigation::holdJump(bool down)
 
 void BotNavigation::rejoin(const Vec3& at)
 {
-    const unsigned int count = static_cast<unsigned int>(m_navigationPoints.size());
+    const unsigned int count = walkedUntil();
     if (m_useClusterSearch || m_flag195 || m_currentPoint + 1 >= count)
         return;
     unsigned int nearest = m_currentPoint;
@@ -1094,6 +1136,11 @@ bool BotNavigation::doPolygonSearch(bool& finished, bool* blocked)
 // over (+0x44 set, state 0); a failure (3 / 4) resets the navigation.
 bool BotNavigation::doClusterSearch(bool& finished, bool* blocked)
 {
+    if (m_int56 == 0 && wasRefused())      // [CHOSEN, not recovered] docs/navmesh.md
+    {
+        reset();
+        return false;
+    }
     if (m_int128 == 0xFFFFFFFFu)
     {
         if (!m_pathfinding->acquireClusterResource(m_int128, m_bot->getBotId()))
@@ -1120,6 +1167,8 @@ bool BotNavigation::doClusterSearch(bool& finished, bool* blocked)
         }
         if (static_cast<unsigned int>(m_int56 - 3) < 2)
         {
+            if (m_int56 == 3)               // [CHOSEN, not recovered] no way, not a search cut short
+                rememberRefusal();
             reset();
             return false;
         }

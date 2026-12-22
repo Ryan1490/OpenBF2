@@ -302,7 +302,7 @@ void drop(Mind& mind, unsigned int bot)
 
 void take(Mind& mind, Information* own, int task, const char* why, double time)
 {
-    const float way = flat(standsAt(own), mind.place.at);
+    const float way = metresTo(standsAt(own), mind.place.at);
     mind.hasPlace = true;
     mind.refuge = false;
     mind.arrived = way < tuning().Cover_there;
@@ -484,7 +484,11 @@ bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const Sq
     else if (open && task.kind != TaskBound && feet.settle(at, centre))
         goTo(mind, own, task.id, centre, "the middle, no cover found", time);
     else
+    {
+        if (open)                           // come down by parachute on a roof, say
+            bot->getBotNavigation()->noWayOut();
         stay(mind, own, task.id, "no cover found", time);
+    }
     if (t.Log_every > 0.0f)
         say(LogBot, "bot %u: %s: %s", query.bot, taskName(task.kind), mind.placeWhy);
     return true;
@@ -576,14 +580,16 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
 {
     if (!mind.hasPlace || mind.arrived)
         return;
-    const float left = flat(standsAt(own), mind.place.at);
+    const float left = metresTo(standsAt(own), mind.place.at);
+    const BotNavigation& feet = *bot->getBotNavigation();
     const bool busy = !mind.walks || time - mind.barrageAt < 0.5;       // he shoots, he lies flat, he waits: no delay
     if (left < mind.placeBest - 0.5f || busy)
     {
         mind.placeBest = std::min(left, mind.placeBest);
         mind.placeBestAt = time;
     }
-    if (left < tuning().Cover_there || (left < 2.5f && !busy && time - mind.stillSince > 0.7))
+    const bool waits = feet.nearsCrossing() || feet.takesLeap();
+    if (left < tuning().Cover_there || (left < 2.5f && !busy && !waits && time - mind.stillSince > 0.7))
     {
         mind.arrived = true;
         if (swims(own))
@@ -595,7 +601,9 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
         return;
     }
     // A way round takes him further off at first: as long as he moves he gets somewhere.
-    const bool shut = isShut(bot->getBotId()), stuck = time - mind.stillSince > 2.0 && time - mind.placeBestAt > 2.0;
+    const double patience = waits ? 8.0 : 2.0;                          // he gets onto it, or somebody else is on it
+    const bool shut = isShut(bot->getBotId());
+    const bool stuck = time - mind.stillSince > patience && time - mind.placeBestAt > patience;
     if (!shut && !stuck && time - mind.placeBestAt < 8.0 + left * 0.15)
         return;
     say(LogBot, "bot %u: gives up the place %.0f/%.0f, %.0f m left: %s", bot->getBotId(), mind.place.at.x, mind.place.at.z,
@@ -1008,12 +1016,13 @@ void noteHeld(int side, const Mind& mind, const Choices& choices, double time)
 
 } // namespace
 
-bool controls(BotMain* bot)
+bool leads(Bot* bot)
 {
     const int side = static_cast<int>(tuning().Arbiter_side);
-    return advanced(LayerBot) && tuning().Arbiter_active > 0.0f && (side == 0 || side == bot->getSide())
-           && isFree(bot, selfOf(bot));
+    return advanced(LayerBot) && tuning().Arbiter_active > 0.0f && (side == 0 || side == bot->getSide());
 }
+
+bool controls(BotMain* bot) { return leads(bot) && isFree(bot, selfOf(bot)); }
 
 namespace {
 
@@ -1095,8 +1104,9 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     }
     mind.ours = true;
 
+    // Who has come to the edge of a roof jumps (docs/navmesh.md): that takes him out of their sight sooner than any cover up there.
     const bool ours = plan && static_cast<BAPStatement*>(plan)->getPatternId() == kPattern;
-    if (time < mind.next && mind.act != ActNone)
+    if ((time < mind.next || bot->getBotNavigation()->takesLeap()) && mind.act != ActNone)
     {
         behaviour = mind.behaviour;
         return mind.behaviour >= 0 ? VerdictBehaviour : ours ? VerdictKeep : VerdictNew;
@@ -1288,6 +1298,9 @@ int poseFor(BotMain* bot, int pose)
     const int wanted = poseForWay(bot->getBotId());             // something holds him, whatever he was doing
     if (wanted >= 0)
         return static_cast<SoldierPose>(wanted);
+    const int room = bot->getBotNavigation()->poseOnWay();      // a low roof, or a ladder
+    if (room >= 0 && !(room == SPCrouching && mind->pose == Prone))
+        return room;
     if (mind->pose < 0)
         return pose;
     return mind->pose == Prone ? SPLying : mind->pose == Crouching ? SPCrouching : SPStanding;
@@ -1375,7 +1388,7 @@ bool drives(Bot* bot, bool& sprint)
     rules.fresh = tuning().Pace_fresh;
     const Vec3 at = standsAt(own);
     mind->running = may && hurries(flat(at, to), own->getMobile()->getSprintStamina(), mind->running, pressed, rules);
-    sprint = mind->running && !turnsOnDetour(bot->getBotId(), at)
+    sprint = mind->running && bot->getBotNavigation()->poseOnWay() < 0 && !turnsOnDetour(bot->getBotId(), at)
              && !bot->getBotNavigation()->turnsSoon(at, own->getMobile()->getSpeed(), tuning().Pace_turns);
     if (sprint)
     {
@@ -1389,6 +1402,8 @@ bool drives(Bot* bot, bool& sprint)
 bool gaze(Bot* bot, Vec3& direction)
 {
     const Mind* const mind = active(bot);
+    if (mind && bot->getBotNavigation()->looksAlongWay(direction))
+        return true;                        // whatever he is about: without his eyes on it he never gets onto it
     if (!mind || mind->lent || mind->act == ActEvade)
         return false;
     Information* const own = selfOf(bot);

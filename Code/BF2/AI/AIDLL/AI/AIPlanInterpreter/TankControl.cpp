@@ -263,9 +263,11 @@ void TankControl::turnTowardsDirection(float angle, float, bool forward, Informa
 // moving releases inputs 0, 2 and 1 and brakes the throttle (input 3) against `forwardSpeed`
 // (clamped to +-maxThrottle, negated; released within 0.05 of zero, else the sign times at least
 // 0.4). Look releases 4 and 5; trigger releases 8, 31, 14..30, 38, 37, 10 and 32. Returns 1.
-int TankControl::resetControls(Bot*, io::PlayerInput* input, bool move, bool look, bool trigger, float forwardSpeed)
+int TankControl::resetControls(Bot* bot, io::PlayerInput* input, bool move, bool look, bool trigger, float forwardSpeed)
 {
     static float maxThrottle = 0.7f;
+    if (move && bot && bot->getBotNavigation()->brakes(forwardSpeed))      // [CHOSEN, not recovered] docs/navmesh.md
+        move = false;
     if (move)
     {
         input->setInput(static_cast<io::PlayerInputMap>(0), 0.0f);

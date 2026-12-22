@@ -46,6 +46,7 @@ struct Squad
     std::map<unsigned int, Member> members; // by bot
     double next = 0.0, routeTime = -1000.0, boundSince = 0.0, contactTime = -1000.0, holdSince = 0.0;
     Vec3 routeTo = {0.0f, 0.0f, 0.0f};
+    bool routed = false;                    // its route has been found; else it is the straight line there
     AIStrategicArea* taking = 0;            // the area whose flag the squad is at
     Vec3 takenAt = {0.0f, 0.0f, 0.0f};
     float takenRadius = 10.0f;
@@ -572,7 +573,7 @@ void updateRoute(Squad& squad, int key, const Member& lead, Information* own, do
 {
     SquadPlan& plan = squad.plan;
     const bool moved = flat(squad.routeTo, plan.objective) > 4.0f;
-    const bool off = !plan.route.empty()
+    const bool off = (squad.routed || !MeshNavigator::serves()) && !plan.route.empty()
                      && flat(routeAt(plan.route, routeProgress(plan.route, lead.at)), lead.at) > 30.0f;
     if (!plan.route.empty() && !moved && !(off && time - squad.routeTime > 5.0) && time - squad.routeTime < 60.0)
         return;
@@ -583,6 +584,7 @@ void updateRoute(Squad& squad, int key, const Member& lead, Information* own, do
         plan.route.push_back(lead.at);
         plan.route.push_back(plan.objective);
         squad.routeTime = -1000.0;
+        squad.routed = false;
     }
     squad.routeTo = plan.objective;
     std::vector<Vec3> way;
@@ -592,6 +594,7 @@ void updateRoute(Squad& squad, int key, const Member& lead, Information* own, do
     {
         plan.route.swap(way);
         squad.routeTime = time;
+        squad.routed = true;
         say(LogSquad, "squad %d: route of %.0f m in %d legs", key, routeLength(plan.route),
             static_cast<int>(plan.route.size()) - 1);
     }

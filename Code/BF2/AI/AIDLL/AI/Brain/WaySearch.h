@@ -64,6 +64,30 @@ inline Vec2 bearsAside(const Vec2& way, bool left)
     return turned;
 }
 
+// How a man gets by another who comes towards him, or stands in his way (docs/navmesh.md): to which hand, and how far to
+// that side. Each sees the other on the same hand, so both keep to the same one; face to face it is the right.
+struct Passing
+{
+    int side;                               // 1: his right, -1: his left, 0: no need
+    float metres, ahead;
+    bool comes;                             // the other one gives way too
+};
+
+inline Passing passes(const Vec3& at, const Vec2& way, float speed, const Vec3& man, const Vec2& pace)
+{
+    const float abreast = 0.6f;             // two bodies, and a little more
+    const float x = man.x - at.x, z = man.z - at.z;
+    const float ahead = x * way.x + z * way.y, right = x * way.y - z * way.x;
+    const float his = pace.x * way.x + pace.y * way.y, closing = std::max(speed, 2.0f) - his;
+    Passing passing = {0, 0.0f, ahead, his < -0.5f};
+    if (ahead < 0.0f || ahead > 3.0f || std::fabs(right) >= abreast || closing < 0.5f || ahead - 0.5f > 0.9f * closing
+        || std::fabs(man.y - at.y) > 1.0f + 0.95f * ahead)      // on another floor; stairs rise by that much
+        return passing;
+    passing.side = right > 0.1f ? -1 : 1;
+    passing.metres = abreast + static_cast<float>(passing.side) * right;
+    return passing;
+}
+
 // Trapped, no step leads anywhere. The n-th way he pushes: first where he wants to go, then further and further to
 // either side of it.
 inline Vec2 struggleWay(const Vec2& wanted, int n)

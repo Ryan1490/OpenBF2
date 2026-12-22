@@ -28,7 +28,9 @@ enum Verdict {
     VerdictBehaviour                        // the original behaviour `behaviour`, alone
 };
 
-// Whether the brain has this bot now: his urgencies are then taken as they are, without the modifiers of the mod.
+// Whether the brain leads this one whenever he is on foot: botSystem Advanced, Arbiter.active and Arbiter.side.
+bool leads(Bot* bot);
+// Whether it has him now: his urgencies are then taken as they are, without the modifiers of the mod.
 bool controls(BotMain* bot);
 // `plan`: his running plan, null without one.
 Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, int count, int& behaviour);

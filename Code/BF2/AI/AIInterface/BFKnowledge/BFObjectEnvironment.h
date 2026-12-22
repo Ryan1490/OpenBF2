@@ -80,6 +80,7 @@ inline float soleGrip(float friction, float up)
     const float steep = std::sqrt(std::max(0.0f, 1.0f - up * up));
     return friction * up * up * up * up * up / std::max(steep, 0.001f);
 }
+class INavmeshWorld;                         // BFNavmeshWorld.h
 
 class IAIObjectEnvironment
 {
@@ -158,6 +159,8 @@ public:
     // And what his feet come to rest on, let down from `from` by no more than `down` metres. False: on nothing.
     virtual bool bodyRests(IAIObject* soldier, const Vec3& from, float down, const BodyGround& ground, BodyFloor& floor) const = 0;
     virtual void bodyGround(IAIObject* soldier, const Vec3& middle, float radius, BodyGround& ground) const = 0;
+    // [CHOSEN, not recovered] docs/navmesh.md, appended after the shipped slots: the level, for the mesh the engine makes.
+    virtual INavmeshWorld* getNavmeshWorld() const = 0;
 };
 
 class BFObjectEnvironment : public IAIObjectEnvironment
@@ -205,6 +208,7 @@ public:
                            BodyHit& first) const;
     virtual bool bodyRests(IAIObject* soldier, const Vec3& from, float down, const BodyGround& ground, BodyFloor& floor) const;
     virtual void bodyGround(IAIObject* soldier, const Vec3& middle, float radius, BodyGround& ground) const;
+    virtual INavmeshWorld* getNavmeshWorld() const;
 
 private:
     void createMeshFromObject(world::ICollisionMesh* collision, int lod, const Mat4& transform, Mesh& mesh) const;

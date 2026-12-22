@@ -3,11 +3,13 @@
 #ifndef AI_AIDLL_AI_AIBOT_BOTNAVIGATION_H       // [INFERRED] guard style
 #define AI_AIDLL_AI_AIBOT_BOTNAVIGATION_H
 
+#include <memory>
 #include <set>
 #include <vector>
 #include <vector>
 
 #include "../Main/AIPathfindingSearchTypes.h"   // QTPath, ClusterNodePath - both already written
+#include "../Navmesh/NavmeshContract.h"
 #include "../../../../Math/Vec3.h"        // Vec2 and Vec3 both live here, and both are typedefs
                                           // to dice::hfe::Math::* - never forward-declare either
 
@@ -19,6 +21,8 @@ class BotMain;
 class Information;
 class IAIPathfinding;
 class QuadTree;
+class NavmeshPilot;
+struct NavmeshSpot;
 
 class BotNavigation
 {
@@ -69,6 +73,42 @@ public:
     bool isSameFloor(int polygon, int other, const Vec3& at) const;
     // The jump key, held as checkProgress holds it: pressed behind its back, it would be let go at once.
     void holdJump(bool down);
+
+    // ---- [CHOSEN, not recovered] docs/navmesh.md, BotNavigationMesh.cpp
+    // Under aiSettings.navigationSystem and botSystem Advanced he goes by the navigation mesh: his way over it fills the points
+    // below, and the shipped searches rest. Whether he would if he set out now, and whether he does.
+    bool meshServes() const { return meshBody() >= 0; }
+    bool goesByMesh() const { return m_byMesh; }
+    int meshBody() const;                       // by whose mesh (NavmeshBody): his own, or that of what he drives. -1 for none
+    // Others have pushed him off it, and a wall stands between him and `next`, its next corner: he looks for it anew. False
+    // once that has helped nothing.
+    bool findsAnew(const Vec3& at, const Vec3& next);
+    int poseOnWay() const;                      // the SoldierPose there is room for where he goes, -1 for any
+    // The floor he gets over straight on from where he is: where it ends, and whether that is `to`.
+    bool meshTrace(const Vec3& to, Vec3& end) const;
+    // He is at a ladder of his way: he stands until he looks along it, then walks into it.
+    bool takesLadder() const;
+    bool climbs();                              // on a ladder: presses the keys. False without the mesh
+    // He is at the edge of a roof he jumps off: he turns, then he runs. watchLeap() sees how it goes on, every frame. Whether his
+    // feet have left the ground, and where he keeps to until he is down.
+    bool takesLeap() const;
+    void watchLeap();
+    bool keepsCourse(Vec2& point) const;
+    bool nearsCrossing() const;                 // at a ladder or an edge of his way, or behind others who are
+    bool isCommitted() const { return takesLadder() || takesLeap(); }       // nothing else leads his legs meanwhile
+    bool looksAlongWay(Vec3& direction);        // of the ladder, or of the leap
+    // Fallen onto a ledge or into a pool that nothing leads out of, for a while already. BotManager has him start again, as
+    // the shipped one does with who is stuck.
+    bool isTrapped();
+    void noWayOut();                            // nothing he should go to can be walked to from here, nobody asks for a way
+
+    // ---- BotNavigationRoad.cpp: at the wheel
+    // Drives on along his way, in place of the shipped driver. False when that one has to.
+    bool drives();
+    // Comes to a stand. The shipped way of it never presses less than 40 %, and so rocks to and fro. False when he is no driver
+    // of this kind.
+    bool brakes(float forwardSpeed);
+    const char* roadState(float& left, int& bumps) const;       // for the logs: how he drives, and how far he has to go
 
     bool stillOnPath();
     bool hasIllegalPath();
@@ -261,6 +301,81 @@ private:
     /* 352 */ bool  m_searchGoalIsFinal;   // the segment ends at the goal
     /* 353 */ char  m_pad353[3];
     int m_searchSpan = 2;                  // [CHOSEN, not recovered] setSearchSpan
+
+    // [CHOSEN, not recovered] docs/navmesh.md
+    struct MeshWay
+    {
+        std::vector<WayPoint> points;           // how each of m_navigationPoints is reached
+        Vec3 to = {0.0f, 0.0f, 0.0f};
+        bool asked = false;                     // a search is under way
+        unsigned int version = 0;               // of the mesh, when he last looked at it
+        double looked = 0.0, lost = 0.0;        // until when he does not look again; since when he is off his way
+        double renewed = -1000.0;               // when he last looked for it anew
+        int pose = -1;
+    };
+    struct Climb
+    {
+        int ladder = -1;                        // its number in the level
+        bool up = true, on = false;             // on it already
+        double came = 0.0, began = 0.0;         // when he got to it, since when he tries
+        double asked = -1000.0, looked = 0.0;   // last asked for, last looked along it
+        Vec3 from = {0.0f, 0.0f, 0.0f}, along = {0.0f, 0.0f, 0.0f};
+    };
+    struct Leap
+    {
+        bool on = false, runs = false, air = false, off = false;            // off: what he stood on lies behind and above him
+        double came = 0.0, ran = 0.0, asked = -1000.0, jumped = -1000.0;
+        int zone = -1;                                                      // what he stands on
+        Vec3 from = {0.0f, 0.0f, 0.0f}, to = {0.0f, 0.0f, 0.0f}, along = {0.0f, 0.0f, 0.0f};        // the last level
+    };
+    // The shipped search, for vehicles: whether this one has been refused a moment ago, to him or to somebody else.
+    bool wasRefused() const;
+    void rememberRefusal() const;
+    struct Refusal { int map, island, from, to, unit; double time; };       // from which cluster to which
+    static std::vector<Refusal> s_refusals;
+    Refusal searched() const;
+    bool askMesh(const Vec3& to, float arriveDistance);
+    void askAgain(const Vec3& at);
+    void takeWay(const std::vector<WayPoint>& way);
+    bool followMesh(Vec2& point, bool& arrived, bool& direct);
+    void passCorners(const Vec3& at, bool on, const NavmeshSpot& here);
+    void lookAlong(const Vec3& at, bool on, const NavmeshSpot& here, double time);
+    bool mount(const Vec3& at, const WayPoint& next, Vec2& point, bool& direct, double time);
+    bool leap(const Vec3& at, const WayPoint& next, Vec2& point, bool& direct, double time);
+    void dropLeap();
+    bool giveUp();
+    bool getOff(const Vec3& at);
+    void leaveMesh();
+    unsigned int walkedUntil() const;
+    struct Trap
+    {
+        double refused = -1000.0;               // when he last heard that no way leads where he wants to go
+        double since = 0.0, looked = -1000.0;
+        Vec3 at = {0.0f, 0.0f, 0.0f};
+    };
+    int roadBody(Information* own) const;
+    bool askRoad(int body, const Vec3& to, float arriveDistance);
+    bool followRoad(Vec2& point, bool& arrived, bool& direct);
+    void lookDownRoad(double time);
+    void follows(const Vec3& at);               // what he goes to has moved there
+    void takesRoad(const std::vector<WayPoint>& way);
+    struct Road
+    {
+        std::unique_ptr<NavmeshPilot> pilot;    // not of a boat: the shipped one steers it from point to point
+        float near = 3.0f;                      // metres from the end of his way that will do
+        bool there = false;
+        double began = 0.0;                     // when he set out
+        bool elsewhere = false;                 // he has been sent to another place since his last way
+        int answer = -1;                        // NavmeshPilot::Answer, the last one
+    };
+    Road m_road;
+    double m_roadRefused = -1000.0;             // when no way was found: the shipped search has him for a while
+    int m_body = 0;                             // whose mesh he goes by
+    bool m_byMesh = false;
+    MeshWay m_mesh;
+    Climb m_climb;
+    Leap m_leap;
+    Trap m_trap;
 };
 
 } // namespace ai

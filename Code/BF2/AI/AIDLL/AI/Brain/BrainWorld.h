@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "BrainContracts.h"
+#include "MeshNavigator.h"
 
 namespace dice {
 namespace hfe {
@@ -89,7 +90,7 @@ void forgetWorld();                         // a new map
 // a bridge that falls is not taken off the mesh before every search has ended.
 void tidyWorld();
 
-// ---- navigation (INavigator for soldiers)
+// ---- navigation (INavigator for soldiers): over the shipped mesh, or over the engine's own when there is one (docs/navmesh.md)
 
 class FootNavigator : public INavigator
 {
@@ -107,7 +108,12 @@ private:
 
     IPIMobile* m_mobile;
     int m_map, m_unit;
+    bool m_ours;
+    MeshNavigator m_mesh;
 };
+
+// Metres to a place; with the engine's own mesh also those up or down to another floor.
+float metresTo(const Vec3& a, const Vec3& b);
 
 } // namespace brain
 } // namespace ai

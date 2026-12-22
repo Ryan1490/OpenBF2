@@ -86,6 +86,10 @@ private:
 ISpawnPoint* getSpawnPoint(world::IObject* object);
 
 
+// [CHOSEN, not recovered] docs/navmesh.md. Bots leave a spawn point there to humans: nothing leads away from it.
+bool aiLeavesPointAlone(const Vec3& position);
+
+
 // Vertical offset placing the soldier's feet at the spawn marker.
 float getSoldierYPosOffset();
 

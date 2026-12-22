@@ -248,6 +248,9 @@ public:
     int  createQuadTree(int size);                   // 696 B - the u8 max-height mip pyramid
                                                      //   loadHeightData builds
     float getWaterLevelFromGrid(int x, int z) const; // 88 B - the quarter-res sample
+    // [CHOSEN, not recovered] docs/navmesh.md. What that cell is painted with. getMaterialFromGrid stops the game on ground
+    // painted with a water material, which matters little until somebody asks for every cell there is.
+    unsigned char getPaintedMaterial(int x, int z) const;
     // [CHOSEN, not recovered] return carrier: existing recovery retains a scratch pointer or
     // last-cell index, with no caller consuming it. intptr_t preserves that native value on x64
     // and is the original int type on MSVC x86; this does not claim an attested return type.

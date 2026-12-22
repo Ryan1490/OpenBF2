@@ -17,6 +17,7 @@
 #include "../AIKnowledge/IPIPhysical.h"
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
+#include "../Brain/BrainWorld.h"
 #include "../Main/AIDllFrontier.h"
 #include "../Main/IAIPathfinding.h"
 #include "../Main/IBotManager.h"
@@ -118,6 +119,10 @@ int BAPAMoveToObjectFinding::update(Vec2& point, bool& reached, bool& done, floa
         m_pathValid2 = false;
         return 0;
     }
+    if (bot->getBotNavigation()->keepsCourse(point)) {      // [CHOSEN, not recovered] docs/navmesh.md: off a roof, until he is down
+        reached = done = false;
+        return 1;
+    }
     if (bot->getShouldWaitForRepairs() || (self->getPhysical()->isInAir() && !self->getPhysical()->isInWater())) {
         reached = false;
         done = true;
@@ -129,13 +134,19 @@ int BAPAMoveToObjectFinding::update(Vec2& point, bool& reached, bool& done, floa
         return 0;
     }
     IPIMobile* mobile = self->getMobile();
-    const IPIMobile::ValidPos& own = mobile->getLastValidPosition(mobile->getVehicleNumber());
+    IPIMobile::ValidPos own = mobile->getLastValidPosition(mobile->getVehicleNumber());
     Information* primary = bapinline::info(target->getPrimaryObject(self->getSide()));
     if (!primary || !primary->getMobile()) {
         m_pathValid2 = false;
         return 0;
     }
-    const IPIMobile::ValidPos& goal = primary->getMobile()->getLastValidPosition(mobile->getVehicleNumber());
+    IPIMobile::ValidPos goal = primary->getMobile()->getLastValidPosition(mobile->getVehicleNumber());
+    if (bot->getBotNavigation()->meshServes())  // [CHOSEN, not recovered] docs/navmesh.md: where they are, not where the shipped mesh is
+    {
+        own.polygon = own.island = goal.polygon = goal.island = 0;
+        own.position = brain::standsAt(self);
+        goal.position = brain::standsAt(primary);
+    }
     if (own.polygon == 0xFFFFFFFFu) {
         bot->getBotNavigation()->setIsStuck(true);
         m_pathValid2 = false;
@@ -227,7 +238,7 @@ int BAPAMoveToObjectFinding::update(Vec2& point, bool& reached, bool& done, floa
     if (got) {
         point = m_currentPoint;
         reached = m_pathDone;
-        if (!self->isOfType(ITAir)
+        if (!self->isOfType(ITAir) && !bot->getBotNavigation()->isCommitted()      // [CHOSEN, not recovered] docs/navmesh.md
             && SquadManager::m_instance->isInArtilleryDangerZone(target3, bot->getSide(), sinceStart, artillerySide)
             && !SquadManager::m_instance->isInArtilleryDangerZone(self->getPosition(), bot->getSide(), sinceStart,
                                                                   artillerySide)) {
@@ -396,6 +407,7 @@ void BAPAMoveToObjectFinding::initObjectFinding(float distance, const Vec3&, con
     if (IPIPhysical* physical = target->getPhysical())
         arrive = physical->getRadius() * 1.1f;     // fmuls by the float constant 0x3F8CCCCD
     const int equipmentType = self->getUnit()->getEquipmentType();
+    const bool byMesh = m_bot->getBotNavigation()->meshServes();    // [CHOSEN, not recovered] docs/navmesh.md
 
     if (!(m_minDistance > distance) || fresh) {     // 0x1DB496 jbe
         m_movingAway = false;
@@ -449,13 +461,14 @@ void BAPAMoveToObjectFinding::initObjectFinding(float distance, const Vec3&, con
         unsigned int bestPolygon = 0xFFFFFFFFu;
         Vec3 end = bapinline::vec3(0.0f, 0.0f, 0.0f);
         Vec3 best = bapinline::vec3(0.0f, 0.0f, 0.0f);
-        unsigned int endPolygon;
+        unsigned int endPolygon = 0xFFFFFFFFu;
         bool clear;
         int i = 0;
         do {
             const Vec3 candidate = bapinline::add(offsets[i], goal);
-            clear = IAIPathfinding::instance->trace(navigation, false, candidate, end, endPolygon, equipmentType, -1,
-                                                    0.0f, 0, 0);
+            clear = byMesh ? navigation->meshTrace(candidate, end)
+                           : IAIPathfinding::instance->trace(navigation, false, candidate, end, endPolygon, equipmentType, -1,
+                                                             0.0f, 0, 0);
             if (!clear) {
                 const Vec3 back = bapinline::sub(goal, end);
                 const float distSqr = back.x * back.x + back.y * back.y + back.z * back.z;
@@ -481,7 +494,7 @@ void BAPAMoveToObjectFinding::initObjectFinding(float distance, const Vec3&, con
 
     m_previousSpeed = 0.0f;
     m_flagEA = false;
-    if (m_movingAway)
+    if (m_movingAway && !byMesh)                    // on a floor the ground may be far below him
         m_coordinate.y = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain)
                              ->getTerrainAltitude(m_coordinate.x, m_coordinate.z);
     m_pathValid2 = m_bot->getBotNavigation()->initPathfinding(quadTree, polygon, m_coordinate, arrive, m_distance);
