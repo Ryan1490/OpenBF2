@@ -14,7 +14,8 @@ struct State {
     float distance=0, hold=0;
     bool constrained=false;
     float lift=0, roofHold=0, returnSpeed=0;
-    bool reverse=false, thin=false, blocked=false, retried=false;
+    bool reverse=false, thin=false, blocked=false, retried=false, tucked=false;
+    float previous=0, returnPause=0;
     bool overheadBlocked=false;
     template<class Ray>
     float limit(Point d,float dt,Ray ray,bool prone=false,bool vehicle=false) {
@@ -22,6 +23,8 @@ struct State {
         if (!(span>.005f && std::isfinite(span))) { *this={}; return 1; }
         if (!(dt>=0 && dt<.25f)) { *this={}; dt=0; }
         const float gap=vehicle?.22f:.12f;
+        previous=distance;
+        returnPause=returnPause>dt ? returnPause-dt : 0;
         float nearest=1, farthest=0;
         const void* scenery=nullptr;
         Point first{};
@@ -78,7 +81,7 @@ struct State {
             const float wait=dt<hold?dt:hold;
             hold-=wait;
             // Critically damped release, starting at rest after the hold.
-            const float elapsed=clamp(dt-wait,0,1.f/30);
+            const float elapsed=returnPause>0 ? 0 : clamp(dt-wait,0,1.f/30);
             const float decay=std::exp(-13.f*elapsed);
             const float error=safe-distance;
             const float impulse=(returnSpeed-13.f*error)*elapsed;
@@ -100,7 +103,7 @@ struct State {
     template<class Ray>
     Point frame(Point d,float fraction,float dt,Ray ray,bool prone,bool vehicle) {
         const Point base={d.x*fraction,d.y*fraction,d.z*fraction};
-        retried=false;
+        retried=tucked=false;
         const float elapsed=dt>=0 && dt<.25f ? clamp(dt,0,1.f/30) : 0;
         const bool recovering=roofHold>0;
         roofHold=roofHold>elapsed ? roofHold-elapsed : 0;
@@ -110,7 +113,7 @@ struct State {
         const float radius=vehicle ? clamp(.36f*span,3.8f,8.f) : 2.6f;
         const float height=vehicle ? clamp(.30f*span,3.f,6.f) : (prone?1.95f:2.35f);
         const float q=clamp((radius-distance)/(.70f*radius),0,1);
-        const float target=clamp(height-base.y,0,height)*q*q*(3-2*q);
+        const float target=!blocked && hold<=0 ? 0 : clamp(height-base.y,0,height)*q*q*(3-2*q);
         const float h=std::sqrt(base.x*base.x+base.z*base.z);
         if (!(h>.001f) || !(target>0 || lift>0)) {
             lift=0;
@@ -134,28 +137,55 @@ struct State {
         const float side=vehicle?.26f:.14f;
         const float gap=vehicle?.22f:.12f;
         const float x=base.x/h, z=base.z/h;
-        const float sweep=rise+gap;
-        const auto room=[&](float u) {
-            const float hit=ray({base.x+u*z,base.y,base.z-u*x},{0,sweep,0});
-            if (!(hit>=0)) rise=0;
-            else if (hit<1) rise=clamp(hit*sweep-gap,0,rise);
+        const auto headroom=[&](Point at,float top) {
+            const float sweep=top+gap;
+            const auto room=[&](float u) {
+                const float hit=ray({at.x+u*z,at.y,at.z-u*x},{0,sweep,0});
+                if (!(hit>=0)) top=0;
+                else if (hit<1) top=clamp(hit*sweep-gap,0,top);
+            };
+            room(0); room(side); room(-side);
+            return top;
         };
-        room(0); room(side); room(-side);
-        const auto clear=[&](Point eye) {
-            const float size=std::sqrt(h*h+eye.y*eye.y);
+        rise=headroom(base,rise);
+        const auto clear=[&](Point eye,float reach) {
+            const float size=std::sqrt(reach*reach+eye.y*eye.y);
             const float v=(vehicle?.17f:.09f)/size;
             const auto open=[&](float u,float k) {
-                return ray({},{eye.x+u*z-k*x*eye.y,eye.y+k*h,eye.z-u*x-k*z*eye.y})>=1.f;
+                return ray({},{eye.x+u*z-k*x*eye.y,eye.y+k*reach,eye.z-u*x-k*z*eye.y})>=1.f;
             };
             return open(0,0) && open(side,v) && open(-side,v) && open(side,-v) && open(-side,-v);
         };
-        if (rise>0) {
-            const Point eye={base.x,base.y+rise,base.z};
-            if (clear(eye)) {
-                lift=rise;
-                if (rise+.003f<requested) { overheadBlocked=true; roofHold=.12f; }
-                return eye;
+        const Point eye={base.x,base.y+rise,base.z};
+        const bool visible=rise>0 && clear(eye,h);
+        const bool clipped=rise+.04f<requested;
+        // The returning eye can graze an overhang even when the lower
+        // boom is clear. Try a shorter portion of that same safe boom
+        // before losing the entire height. Recheck all eight rays there.
+        if (lift>.06f && distance>2*gap && (clipped ||
+            (!visible && (!blocked || distance>previous+.001f)))) {
+            retried=true;
+            const float shorter=previous>gap && previous<distance-gap ? previous : distance-gap;
+            const float scale=shorter/distance;
+            const Point at={base.x*scale,base.y*scale,base.z*scale};
+            const float alt=headroom(at,requested);
+            const Point fallback={at.x,at.y+alt,at.z};
+            if (alt>0 && (!visible || alt>rise+.01f) && clear(fallback,h*scale)) {
+                distance=shorter;
+                constrained=tucked=overheadBlocked=true;
+                returnSpeed=0;
+                returnPause=.12f;
+                roofHold=.12f;
+                lift=alt;
+                return fallback;
             }
+        }
+        if (visible) {
+            lift=rise;
+            if (rise+.003f<requested) { overheadBlocked=true; roofHold=.12f; }
+            return eye;
+        }
+        if (rise>0 && !retried) {
             // A corner grazing the hull at the next height must not
             // reset the view to the pack. Try one lower pose inside the
             // verified vertical sweep, with all five visibility checks.
@@ -163,7 +193,7 @@ struct State {
             if (lower>0) {
                 retried=true;
                 const Point fallback={base.x,base.y+lower,base.z};
-                if (clear(fallback)) {
+                if (clear(fallback,h)) {
                     overheadBlocked=true;
                     roofHold=.12f;
                     lift=lower;

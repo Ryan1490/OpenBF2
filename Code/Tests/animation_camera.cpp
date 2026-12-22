@@ -29,7 +29,7 @@ static bool closeViews(int hz) {
             calls=0;
             const float f=s.limit(boom,dt,ray,prone,mounted);
             Point eye=s.frame(boom,f,dt,ray,prone,mounted);
-            assert(calls<=(mounted?17:14)+(s.retried?5:0));
+            assert(calls<=(mounted?17:14)+(s.retried?8:0));
             assert(eye.z*sign>0 && eye.z*sign<wall && eye.y<ceiling);
             assert(std::fabs(eye.x)<.001f);
             return eye;
@@ -107,6 +107,36 @@ static void partialCover(int hz) {
         assert(held.y<=first.y+.001f);
     }
 }
+static void releasePastRoof(int hz) {
+    using namespace chaseclear;
+    const Point boom={0,0,6};
+    const float dt=1.f/hz;
+    for (bool sweep : {false,true}) {
+        State s{};
+        bool turning=false, obstruction=true;
+        const auto ray=[&](Point p,Point d) {
+            if (!turning) return d.z>0 ? .8f/d.z : 1.f;
+            if (obstruction && d.y>.5f) {
+                if (sweep && !d.z && p.z>.78f) return .01f;
+                if (!sweep && d.z>.78f && d.x>.05f) return .91f;
+            }
+            return 1.f;
+        };
+        auto view=[&](){return s.frame(boom,s.limit(boom,dt,ray),dt,ray,false,false);};
+        for (int j=0;j<hz;++j) view();
+        assert(s.lift>2.f);
+        turning=true;
+        bool recovered=false;
+        for (int j=0;j<2*hz;++j) {
+            const float last=s.lift;
+            const auto eye=view();
+            if (s.tucked) recovered=true;
+            assert(last-eye.y<7.f*dt+.02f);
+            assert(std::fabs(eye.z-s.distance)<.001f);
+        }
+        assert(recovered && !s.constrained && s.lift==0);
+    }
+}
 static void thinObjects(int hz) {
     using namespace chaseclear;
     const Point boom={0,0,6};
@@ -145,6 +175,7 @@ int main() {
         if (!closeViews(hz)) return 1;
         thinObjects(hz);
         partialCover(hz);
+        releasePastRoof(hz);
         State s{};
         int calls=0;
         const auto free=[](Point,Point){return 1.f;};
