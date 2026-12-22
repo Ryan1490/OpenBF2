@@ -48,6 +48,7 @@ std::list<ConsoleObject*>& settingsConsoleObjects();        // Game/Module.cpp, 
 std::list<ConsoleObject*>& banListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& spawnSystemConsoleObjects();     // Game/GameLogic/SpawnSystem/SpawnSystemConsole.cpp
 namespace weather { std::list<ConsoleObject*>& consoleObjects(); }   // Game/Weather/WeatherConsole.cpp [CHOSEN, not recovered]
+namespace kits { std::list<ConsoleObject*>& consoleObjects(); }   // Game/Kits/KitConsole.cpp [CHOSEN, not recovered]
 namespace io {
 std::list<ConsoleObject*>& fileManagerConsoleObjects();     // IO/Module.cpp
 std::list<ConsoleObject*>& controlMapConsoleObjects();      // IO/Module.cpp
@@ -1005,6 +1006,7 @@ bool ModuleBF2::init()
     consoleObjects()->registerConsoleObjects(graphics::consoleObjects());       // [CHOSEN, not recovered]
 #endif
     consoleObjects()->registerConsoleObjects(weather::consoleObjects());        // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(kits::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
 #if DEDICATED
@@ -1024,6 +1026,7 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(graphics::consoleObjects());
 #endif
     consoleObjects()->unregisterConsoleObjects(weather::consoleObjects());
+    consoleObjects()->unregisterConsoleObjects(kits::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
 #if DEDICATED
@@ -1059,12 +1062,15 @@ static void repaintLoading(bool complete, bool withMovie)
 {
     const double begun = g_system->getWallClockTime();
     const bool moves = modern::replacesMenu();
-    if (!s_loadingRepaint.due(begun, complete, moves ? 1.0 / 60.0 : 0.1) || (moves && !complete && !s_loadingBudget.allows(begun)))
+    if (!s_loadingRepaint.due(begun, complete, moves ? 1.0 / 60.0 : 0.1)
+        || (moves && !complete && !s_loadingBudget.allows(begun) && !modern::loadingInUse()))
     {
         loadtimeline::repaintSkipped();
         return;
     }
     s_loadingPaints = true;
+    if (moves)
+        modern::readLoadingInput();
     if (withMovie)
         menuLogic->update(1.0);                             // +0x28, the literal 1.0
     const double updated = g_system->getWallClockTime();

@@ -13,6 +13,13 @@ function(bf2_use_static_msvc_runtime target)
 endfunction()
 include("${BF2_ROOT}/Menu/Modern/ModernMenu.cmake")
 
+add_library(page_texts STATIC page_texts.cpp)     # reads the pages themselves, so it is built as they are
+target_include_directories(page_texts PRIVATE "${BF2_RMLUI_DIR}/Include")
+target_compile_features(page_texts PRIVATE cxx_std_17)
+target_compile_definitions(page_texts PRIVATE RMLUI_STATIC_LIB _ITERATOR_DEBUG_LEVEL=0 _CRT_SECURE_NO_WARNINGS)
+target_compile_options(page_texts PRIVATE /EHsc /utf-8 /wd4996)
+bf2_use_static_msvc_runtime(page_texts)
+
 add_executable(page_picture page_picture.cpp ../../BF2/RendDX9/SoftBackground.cpp ../../BF2/RendDX9/PageFade.cpp "${BF2_ROOT}/Game/GraphicsSettings.cpp"
     "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
     "${BF2_ROOT}/Menu/Modern/ModernMenuCards.cpp")
@@ -20,4 +27,4 @@ target_compile_features(page_picture PRIVATE cxx_std_14)
 target_compile_definitions(page_picture PRIVATE _ITERATOR_DEBUG_LEVEL=0 _CRT_SECURE_NO_WARNINGS)
 target_compile_options(page_picture PRIVATE /EHsc)
 bf2_use_static_msvc_runtime(page_picture)
-target_link_libraries(page_picture PRIVATE bf2_modernmenu_ui bf2_freetype d3d9 user32 gdi32)
+target_link_libraries(page_picture PRIVATE page_texts bf2_modernmenu_ui bf2_freetype d3d9 user32 gdi32)

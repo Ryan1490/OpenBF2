@@ -11,6 +11,7 @@
 #include "Objects/VehicleHudCompTemplate.h"
 #include "../Core/ClassManager.h"
 #include "../Core/Ids.h"
+#include "../Core/SettingsRepostitory.h"
 #include "../Core/StringUtil.h"
 #include "../IO/Console/Console.h"
 
@@ -149,35 +150,47 @@ void serverFor(const Planned& one)
     toServer();
 }
 
-// The server has gone on to another map of the list, or begins the same one again.
-void nextOfList()
+// Where the server's map is in the plan; -1: nowhere.
+int placeInPlan()
 {
     const MapList::Entry* const entry = s_match.on && !s_match.maps.empty() && mapList && mapList->validateIndex(mapList->getCurrentMap())
         ? mapList->getEntry(mapList->getCurrentMap()) : 0;
     if (!entry)
-        return;
+        return -1;
     const int count = static_cast<int>(s_match.maps.size()), from = (std::max)(0, mapList->getCurrentMap());
     for (int i = 0; i < count; ++i)             // the same place first: a layout can be in the list twice
     {
         const Planned& one = s_match.maps[(from + i) % count];
-        if (compareIgnoreCase(one.level, entry->name) != 0 || compareIgnoreCase(one.mode, entry->gameMode) != 0 || one.size != entry->mapSize)
-            continue;
-        s_match.at = (from + i) % count;
-        s_match.rules = one.rules;
-        s_match.count = one.count;
-        serverFor(one);
-#if !DEDICATED
-        if (IGeneralSettings* const general = static_cast<IGeneralSettings*>(classManager->getSingleton(std::string("GeneralSettings"))))
-        {
-            general->setMaxBots(one.count < 0 ? one.size : one.count);      // where neither the map nor the player says it
-            if (one.rules[LevelOne] >= 0)
-                general->setBotSkill(one.rules[LevelOne] / 4.0f);
-        }
-#endif
-        std::fprintf(stderr, "MatchRules: map %d of %d of the list, %s, tickets %d %%, %d min, %d rounds\n", s_match.at + 1, count,
-                     one.level.c_str(), one.tickets, one.minutes, one.rules[Rounds]);
-        return;
+        if (compareIgnoreCase(one.level, entry->name) == 0 && compareIgnoreCase(one.mode, entry->gameMode) == 0 && one.size == entry->mapSize)
+            return (from + i) % count;
     }
+    return -1;
+}
+
+// The server has gone on to another map of the list, or begins the same one again.
+void nextOfList()
+{
+    const int place = placeInPlan();
+    if (place < 0)
+        return;
+    const Planned& one = s_match.maps[place];
+    s_match.at = place;
+    s_match.rules = one.rules;
+    s_match.count = one.count;
+    s_match.bots = one.bots;
+    serverFor(one);
+#if !DEDICATED
+    if (IGeneralSettings* const general = static_cast<IGeneralSettings*>(classManager->getSingleton(std::string("GeneralSettings"))))
+    {
+        general->setUseBots(one.bots);
+        general->setMaxBots(one.count < 0 ? one.size : one.count);          // where neither the map nor the player says it
+        if (one.rules[LevelOne] >= 0)
+            general->setBotSkill(one.rules[LevelOne] / 4.0f);
+    }
+#endif
+    std::fprintf(stderr, "MatchRules: map %d of %d of the list, %s, %s, tickets %d %%, %d min, %d rounds\n", place + 1,
+                 static_cast<int>(s_match.maps.size()), one.level.c_str(), one.bots ? "with bots" : "without bots", one.tickets, one.minutes,
+                 one.rules[Rounds]);
 }
 
 std::string kindOf(const std::string& vehicle, const world::IObjectTemplate* objectTemplate)
@@ -213,6 +226,28 @@ void serverStarts()
         s_match.before = serverSettings->m_password;
     s_match.closed = true;
     serverSettings->m_password = s_match.password;      // the field itself: setPassword refuses while a server runs
+}
+
+bool closed() { return s_match.on && !s_match.open; }
+
+// GameServer::loadPath gives a map bots when the one before was co-operative or had some. In a list each has what it was set to.
+void mapBegins()
+{
+    const int place = placeInPlan();
+    if (place < 0)
+        return;
+    const Planned& one = s_match.maps[place];
+    settings->stringSet("GSGameMode", one.mode);
+    settings->boolSet("UseAI", one.bots);
+}
+
+int serverStandard(Rule rule)
+{
+    if (!serverSettings || (rule != DownTime && rule != StartDelay))
+        return -1;
+    const float seconds = rule == DownTime ? (s_server.kept ? s_server.downTime : serverSettings->m_manDownTime)
+                                           : static_cast<float>(s_server.kept ? s_server.startDelay : serverSettings->m_startDelay);
+    return static_cast<int>(seconds + 0.5f);
 }
 
 void plan(const std::vector<Planned>& maps)

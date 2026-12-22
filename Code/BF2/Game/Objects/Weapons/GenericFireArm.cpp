@@ -4,6 +4,7 @@
 // [RETIRE-WHEN: unrecovered-factories-registered] Register remaining factories only once their required bodies exist.
 
 #include "GenericFireArm.h"
+#include "../../Kits/KitContents.h"      // [CHOSEN, not recovered] docs/kits.md
 #include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
 #include "../../../Platform/X87Compat.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
@@ -792,7 +793,7 @@ int GenericFireArm::getRank() const { return 0; }
 
 // and 0x8253A60, 20 B - TWO slots, ONE template field.
 // m_template is NOT null-checked in either, as shipped.
-int GenericFireArm::getItemIndex()     { return m_template->m_itemIndex; }
+int GenericFireArm::getItemIndex()     { return kits::slotOf(this, m_template->m_itemIndex); }     // [CHOSEN] docs/kits.md
 int GenericFireArm::getKitPartIndex()  { return m_template->m_itemIndex; }
 
 // THE IWeaponObject face - the recovered slots.

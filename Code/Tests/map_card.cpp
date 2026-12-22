@@ -28,9 +28,12 @@ static const char kObjects[] =
     "ObjectTemplate.create ObjectSpawner heli\nObjectTemplate.setObjectTemplate 2 us_ahe_ah1z\nObjectTemplate.minSpawnDelay 60\n"
     "ObjectTemplate.create ObjectSpawner jeep\nObjectTemplate.setObjectTemplate 1 ch_jeep_nanjing\nObjectTemplate.setObjectTemplate 2 us_jep_hmmwv\n"
     "ObjectTemplate.create ObjectSpawner jet\nObjectTemplate.setObjectTemplate 2 usair_f18\n"
+    "ObjectTemplate.create ObjectSpawner battery\nObjectTemplate.setObjectTemplate 2 usart_lw155\n"
+    "ObjectTemplate.create ObjectSpawner nest\nObjectTemplate.setObjectTemplate 1 ch_hmg\n"
     "Object.create A\nObject.absolutePosition 0/0/0\nObject.create B\nObject.absolutePosition 400/0/0\nObject.create C\nObject.absolutePosition 0/0/400\n"
     "Object.create tank\nObject.absolutePosition 10/0/0\nObject.setControlPointId 1\nObject.create heli\nObject.absolutePosition 20/0/0\nObject.setControlPointId 1\n"
-    "Object.create jeep\nObject.absolutePosition 400/0/10\nObject.setControlPointId 2\nObject.create jet\nObject.absolutePosition 0/0/390\nObject.setControlPointId 3\n";
+    "Object.create jeep\nObject.absolutePosition 400/0/10\nObject.setControlPointId 2\nObject.create jet\nObject.absolutePosition 0/0/390\nObject.setControlPointId 3\n"
+    "Object.create battery\nObject.absolutePosition 0/0/380\nObject.setControlPointId 3\nObject.create nest\nObject.absolutePosition 5/0/0\nObject.setControlPointId 1\n";
 
 static CardFiles invented()
 {
@@ -41,7 +44,12 @@ static CardFiles invented()
                            : path == "Init.con" ? "gameLogic.setTeamName 1 \"CH\"\ngameLogic.setTeamName 2 \"US\"\n" : "");
     };
     files.game = [](const std::string&) { return std::string("gameLogic.setDefaultNumberOfTickets 1 100\n"); };
-    files.tweak = [](const std::string& vehicle) { return "ObjectTemplate.vehicleHud.hudName \"" + vehicle + "\"\n"; };
+    files.tweak = [](const std::string& vehicle) {
+        return "ObjectTemplate.vehicleHud.hudName \"" + vehicle + "\"\n"
+             + (vehicle == "usart_lw155" ? "ObjectTemplate.createComponent StrategicObject\nObjectTemplate.StrategicObject.intactIcon Ingame/battery.tga\n"
+                                           "ObjectTemplate.Radio.destroyedMessage artillery_destroyed\n"
+                : vehicle == "ch_hmg" ? "ObjectTemplate.setVehicleType VTStationaryMG\n" : "");
+    };
     files.picture = [](const std::string& path) { return "game:" + path; };
     files.text = [](const std::string&, const std::string& otherwise) { return otherwise; };
     return files;
@@ -69,14 +77,40 @@ int main()
     std::vector<dice::hfe::mapinfo::Leg> legs;
     const MapCard card = cardOf("gpm_cq", 64, invented(), dice::hfe::mapinfo::Description(), plan, legs);
 
-    check(card.vehicles.size() == 6 && card.spots.size() == 6, "each vehicle that one of the sides can have");
+    check(card.vehicles.size() == 8 && card.spots.size() == 8, "each vehicle that one of the sides can have, a battery and a machine gun");
     const CardVehicle* const tank = named(card, "Ch_tnk_type98"), * const theirs = named(card, "Ustnk_m1a2"), * const heli = named(card, "Us_ahe_ah1z"),
                      * const jet = named(card, "Usair_f18");
     check(tank && !tank->later && tank->team == 1 && theirs && theirs->later && theirs->team == 2, "the tank of who holds the flag, and that of who takes it");
     check(heli && heli->later && heli->team == 2 && heli->soonest == 60.0 && heli->flags.size() == 1 && heli->flags[0] == 0, "the helicopter that comes with the flag, and which flag");
     check(jet && !jet->later && jet->flags.size() == 1 && jet->flags[0] == 2, "what stands at a base");
     if (tank && theirs && heli && jet)
-        check(tank < jet && jet < theirs && theirs < heli, "first those that are there at the start");
+        check(jet < tank && tank < theirs && theirs < heli, "first those of a base, then those at a flag, then those that come with one");
+
+    check(tank && tank->held && tank->sort == Driven && jet && !jet->held && theirs && !theirs->held && heli && !heli->held,
+          "a tank at a flag that the enemy can take is not for good, a jet at a base is");
+    const CardVehicle& last = card.vehicles.back(), & battery = card.vehicles[card.vehicles.size() - 2];
+    check(last.sort == Gun && last.kind == "mg" && last.name == "Ch_hmg" && last.held && battery.sort == Asset && battery.kind == "artillery" && battery.name.empty()
+          && battery.icon == "game:Ingame/Minimap/Icons/icon_artillery" && !battery.held && battery.team == 2, "after them what the commander uses, then the weapons that stay");
+    check(card.spots.back().sort == Gun && card.spots.back().held && card.spots[card.spots.size() - 2].sort == Asset, "the same on the map");
+
+    CardFiles bare = invented();
+    bare.picture = [](const std::string& path) { return path.find("Minimap/Icons/icon_") == std::string::npos ? "game:" + path : std::string(); };
+    const MapCard without = cardOf("gpm_cq", 64, bare, dice::hfe::mapinfo::Description(), plan, legs);
+    check(without.vehicles.size() == 8 && without.vehicles[6].icon == "page:/images/asset_artillery.png", "a mod without the marks gets those of the page");
+
+    std::string dark("DDS ", 4);
+    dark.resize(128 + 16 * 8);
+    dark[12] = dark[16] = 16;                               // 16 x 16, 16 blocks
+    dark.replace(84, 4, "DXT1");
+    check(allBlack(dark), "an icon that is black everywhere");
+    std::string light = dark;
+    light[128 + 8 * 9] = light[128 + 8 * 9 + 1] = '\xFF';
+    check(!allBlack(light), "one with a white block");
+    std::string solid = dark;
+    solid.replace(84, 4, "DXT5");
+    solid.resize(128 + 16 * 16);
+    solid[128] = solid[128 + 16] = '\xFF';                  // of the alpha
+    check(allBlack(solid) && !allBlack(dark.substr(0, 200)) && !allBlack("nothing of the kind"), "alpha is no colour, and a cut file is left alone");
 
     const CardSpot* const taken = spotOf(card, "Ch_tnk_type98"), * const waiting = spotOf(card, "Ustnk_m1a2"), * const free = spotOf(card, "Us_ahe_ah1z");
     check(taken && taken->team == 1 && !taken->later && !taken->quiet && waiting && waiting->quiet, "one picture for a place that both sides use");
@@ -90,7 +124,13 @@ int main()
 
     dice::hfe::matchrules::Rules rules;
     rules[dice::hfe::matchrules::Vehicles] = dice::hfe::matchrules::OnFoot;
-    check(underRules(card, rules).vehicles.empty() && underRules(card, rules).spots.empty() && underRules(card, rules).flags.size() == 3, "on foot there are none");
+    const MapCard onFoot = underRules(card, rules);
+    check(onFoot.vehicles.size() == 2 && onFoot.spots.size() == 2 && onFoot.vehicles[0].sort == Asset && onFoot.vehicles[onFoot.spots[1].vehicle].sort == Gun
+          && onFoot.flags.size() == 3, "on foot there are none, but what the commander uses and the weapons stay");
+
+    // A place of the world, as the spawn page has it, and the same on the card.
+    check(std::fabs(card.across(card.flags[0].told.x) - card.flags[0].x) < 1e-9 && std::fabs(card.down(card.flags[0].told.z) - card.flags[0].y) < 1e-9
+          && std::fabs(card.across(card.flags[1].told.x) - card.flags[1].x) < 1e-9, "a place of the world is found on the card");
 
     std::printf(s_failed ? "%d FAILED\n" : "map card: all checks passed\n", s_failed);
     return s_failed != 0;

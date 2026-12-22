@@ -40,6 +40,7 @@
 #include "../MatchMaking/Server/MatchMakingServer.h" // gamespy::g_gameID - the ds:8E66BC handleChallenge reads
 #include "../GameServer/ServerInfo.h"
 #include "../Weather/WeatherEngine.h"            // [CHOSEN, not recovered] docs/weather.md
+#include "../Kits/KitEngine.h"                  // [CHOSEN, not recovered] docs/kits.md
 #include "../GameLogic/ActionBuffer.h"           // connectionWatchdog: the buffer size gate
 #include "../Common/PlayerActionManager.h"        // queueLocalAction: the send array
 #include "../Common/PlayerAction.h"               // sampleLocalInput: the set/get round trip
@@ -1973,6 +1974,13 @@ bool GameClient::createKit(unsigned int templateId, unsigned short networkableId
     return object != 0;
 }
 
+// [CHOSEN, not recovered] docs/kits.md
+void GameClient::sendBlock(unsigned int number, const void* data, int size)
+{
+    if (m_connection && m_connection->getDataBlockManager())
+        m_connection->getDataBlockManager()->enqueueDataBlock(number, data, size);
+}
+
 // destroyPlayer(id) - 4D1F00, 56 B: the player by id, then Game's destroyPlayer(IPlayer*) through
 // the primary table (+0x11C). No player answers false.
 // BF2.exe 0x004D1F00.
@@ -2469,6 +2477,11 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
     if (static_cast<DataBlockReadyEvent*>(node)->m_blockEventId == weather::kBlock)
     {
         weather::received(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
+        return;
+    }
+    if (static_cast<DataBlockReadyEvent*>(node)->m_blockEventId == kits::kRulesBlock)           // [CHOSEN, not recovered] docs/kits.md
+    {
+        kits::rulesReceived(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
         return;
     }
     // 4D5A4C: a restarted demo playback has already seen its blocks.

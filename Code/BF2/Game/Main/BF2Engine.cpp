@@ -1639,6 +1639,11 @@ void BF2Engine::shutdownGame(bool activateMenuAfter)   // bool from BF2.exe 0x40
 
 #if !DEDICATED
     SplitStep::finish();                        // [CHOSEN, not recovered] docs/split-step.md
+    // [CHOSEN, not recovered] docs/modern-menu.md: this takes a second or more without a picture of its own.
+    const bool toMenu = !isDedicated() && !quitNextFrameFlag && (activateMenuAfter || menuLogic);
+    const double leftAt = g_system->getWallClockTime();
+    if (toMenu)
+        modern::leavingGame(15);
 #endif
 
     if (performanceLogging)                     // field 116, tested at 0x813801d
@@ -1670,6 +1675,10 @@ void BF2Engine::shutdownGame(bool activateMenuAfter)   // bool from BF2.exe 0x40
     if (game)                                   // re-tested at 0x8138090 - it cannot have changed
     {
         game->shutdown();                                   // IGame vtable +0x1C, 0x81381d0
+#if !DEDICATED
+        if (toMenu)
+            modern::leavingGame(80);                        // [CHOSEN, not recovered]
+#endif
         classManager->unregisterSingleton("Game");           // ClassManager vtable +0x48, 0x81381fc
         game = 0;
     }
@@ -1696,6 +1705,8 @@ void BF2Engine::shutdownGame(bool activateMenuAfter)   // bool from BF2.exe 0x40
     settings->boolSet("MNCommandLine", false);                       // vptr+0x54
     mapList->clear(false);
     mapList->save();
+    if (toMenu)                                 // [CHOSEN, not recovered]
+        std::fprintf(stderr, "Leaving: the game was taken down in %.2f s\n", g_system->getWallClockTime() - leftAt);
     if (activateMenuAfter && !quitNextFrameFlag && !byte51)
         activateMenu(0);
 #endif
@@ -2324,6 +2335,9 @@ bool BF2Engine::mainLoop()
     // demo overrides engine timing before it is computed (0x8137341 / 0x8137380 / 0x8137445)
     double preferredFrameTime =
         demo->overridePreferredFrameTime(lockFPS ? 1.0 / (double)lockFPS : 0.0);
+#if !DEDICATED
+    preferredFrameTime = modern::pace(preferredFrameTime);          // [CHOSEN, not recovered] docs/modern-menu.md
+#endif
 
     // wall-clock bookkeeping (0x8137356). t0 is captured here, before the optional spin, and is
     // what the frame limiter at the bottom measures the whole frame against.

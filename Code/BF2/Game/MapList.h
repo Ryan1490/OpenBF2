@@ -49,6 +49,9 @@ public:
     bool moveUp(int);
     bool moveDown(int);
     bool checkIfValidEntry(const std::string&, const std::string&);            //   NOT const
+    // [CHOSEN, not recovered] docs/match-rules.md. While the page of a match hosts it: it has looked itself which layouts a level has, among them
+    // sp2 and sp3, which few levels tell, and a list of its maps may have more than one mode.
+    static bool s_ownMatch;
 
     bool isModifiable() const;
     bool isDirty() const;                                  //   returns [this+0x30]

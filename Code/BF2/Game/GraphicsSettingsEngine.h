@@ -20,6 +20,7 @@ namespace graphics {
 
 // What the player chose for the next start, before there is a window: "window", "borderless", "fullscreen" or nothing.
 std::string screenModeAtStart();
+bool ownsScreen();                          // exclusive full screen: Windows puts nothing together there
 
 void started();                             // the renderer runs and the Default profile's video settings are read
 void profileLoaded(const std::string& directory);   // below the profiles' folder, "0001"

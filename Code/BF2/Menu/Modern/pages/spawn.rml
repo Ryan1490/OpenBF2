@@ -1,0 +1,70 @@
+<rml>
+<head>
+	<title>OpenBF2 spawn</title>
+	<link type="text/rcss" href="menu.rcss"/>
+	<link type="text/rcss" href="home.rcss"/>
+	<link type="text/rcss" href="spawn.rcss"/>
+	<link type="text/template" href="card.rml"/>
+</head>
+<body class="page spawning" data-model="menu">
+	<div id="spawnSky"></div>
+	<div id="spawnGround"></div>
+	<div id="spawnDusk"></div>
+
+	<!-- his army and his class -->
+	<div id="spawnHead">
+		<div class="spawnBanner" data-style-decorator="spawnBanner"></div>
+		<div class="spawnArmy">{{spawnArmy}}</div>
+		<div class="button" data-if="spawnOther != ''" data-event-click="spawnSide()">{{ 'spawn.other' | t }} : {{spawnOther}}</div>
+	</div>
+	<div id="spawnLeft">
+	<div id="spawnClasses">
+		<div class="spawnClass" data-for="one : spawnClasses" data-class-chosen="one.chosen" data-event-click="spawnClass(it_index)">{{one.name}}</div>
+	</div>
+
+	<!-- his squad -->
+	<div id="spawnSquad" data-if="spawnSquad != ''">
+		<div class="spawnCaption">{{spawnSquad}}</div>
+		<div class="spawnMate" data-for="one : spawnMates" data-class-gone="!one.alive" data-class-leader="one.leader">
+			<div class="spawnMateIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div>
+		</div>
+	</div>
+	</div>
+
+	<!-- what he takes with him -->
+	<div id="spawnItems" data-class-open="spawnChoosing">
+		<div class="spawnItemsHead"><div class="grow">{{spawnItemsOf}}</div><div class="cardClose" data-event-click="spawnSlot(-1)">×</div></div>
+		<div class="spawnItemsBody">
+			<div class="spawnItem" data-for="one : spawnItems" data-class-chosen="one.chosen" data-class-off="one.why != ''" data-event-click="spawnItem(it_index)">
+				<div class="spawnIcon" data-style-decorator="one.icon"></div>
+				<div class="spawnName">{{one.name}}</div>
+				<div class="spawnWhy" data-if="one.why != ''">{{one.why}}</div>
+			</div>
+		</div>
+	</div>
+	<div id="spawnWeight" data-if="spawnWeighed" data-class-heavy="spawnHeavy">
+		<div class="spawnCaption grow">{{ 'spawn.weight' | t }}</div><div class="spawnWeightText">{{spawnWeight}}</div>
+		<div class="spawnRail"><div class="spawnFill" data-style-width="spawnWeightPart"></div></div>
+	</div>
+	<div id="spawnSlots">
+		<div class="spawnSlot" data-for="one : spawnSlots" data-class-open="one.open" data-class-fixed="one.count == ''" data-event-click="spawnSlot(it_index)">
+			<div class="spawnKind"><div class="grow">{{one.kind}}</div><div class="spawnCount" data-if="one.count != ''">{{one.count}}</div></div>
+			<div class="spawnIcon" data-style-decorator="one.icon"></div>
+			<div class="spawnName">{{one.name}}</div>
+		</div>
+	</div>
+
+	<!-- where he comes in -->
+	<template src="card"></template>
+	<div id="spawnWhere">
+		<div class="spawnCaption">{{ 'spawn.at' | t }}</div>
+		<div class="spawnPlaces">
+			<div class="spawnPlace" data-for="one : spawnWhere" data-class-chosen="one.chosen" data-class-off="!one.open" data-event-click="spawnAt(it_index)">{{one.name}}</div>
+		</div>
+		<div class="spawnHint">{{spawnHint}}</div>
+		<div id="spawnGo" class="button strong wide" data-class-off="!spawnReady" data-class-asked="spawnAsked" data-event-click="spawnGo()">{{spawnGoText}}</div>
+	</div>
+
+	<div id="message" data-if="message != ''">{{message}}</div>
+</body>
+</rml>

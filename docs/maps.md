@@ -40,18 +40,28 @@ Both leave a line on the error stream. Translations of all levels of a mod are i
 ## The map card
 
 The minimap of the level, and on it what the layout of the chosen mode and size says: combat area, flags with their owners,
-bases that cannot be taken, heavy vehicles, the tickets of each side as numbers, and in a second tab each vehicle with the time
-until the next one. Metres stand along two edges. The wheel zooms, dragging moves; what is shown can be chosen. A vehicle
-under the pointer in the list or in the band of its side is lit up on the plan. The small map of the whole level, there while the
-plan shows a part of it, takes the lower corner with fewer flags. What the [rules of the match](match-rules.md) leave out is not on
-the card.
+bases that cannot be taken, vehicles, what the commander uses, weapons that stay where they are, the tickets of each side as numbers,
+and in a second tab each vehicle with the time until the next one. Metres stand along two edges. The wheel zooms, dragging moves, and
+the map goes on a little when it is let go; what is shown can be chosen. A vehicle under the pointer in the list or in the band of its
+side is lit up on the plan. The small map of the whole level, there while the plan shows a part of it, takes the lower corner with
+fewer flags. What the [rules of the match](match-rules.md) leave out is not on the card. *Full screen* gives the map the page, with the
+ground around the combat area and the list beside it; Escape goes back.
 
-- A vehicle that comes only once its flag is taken is in a ring, and in a part of its own in the list (*After capture*): `ControlPoint::setTeam` gives
+- One band for each side and one for the flags of nobody, alike: flag, tickets, how many flags, vehicles. More vehicles than fit slide to
+  the side, with the arrows or the wheel.
+- What a vehicle depends on is told everywhere in the same order: those of a base, which its side keeps; those at a flag that the enemy can take,
+  in a ring of the side's colour (`CardVehicle::held`); those that come with a flag.
+- What the commander uses is known by its `StrategicObject`, and what it is by its `Radio.destroyedMessage` (`artillery_`, `satellite_`, `uav_destroyed`).
+  It is in a square and counts for no vehicle, and no rule about vehicles leaves it out. A weapon that stays is known by
+  `ObjectTemplate.setVehicleType` (`VTStationaryMG`, `VTAAGun`, `VTATGun`, `VTArtillery`). Both come from the `.tweak`, so the names of a mod do not matter.
+- A vehicle that comes only once its flag is taken is in a white ring, and in a part of its own in the list (*Once captured*): `ControlPoint::setTeam` gives
   the spawners of a flag to the side that took it, and `ObjectSpawner::spawnObject` makes what its template names for that side. A place that one side uses from the start shows its
   vehicle; what the other side would get there is in the list.
 - A click on a flag tells whose it is, how far it is taken from, how long one soldier needs, what it weighs in the enemy's loss of tickets, and the
   vehicles of both sides there. The seconds are those of `gpm_cq.py`: `timeToLoseControl` to lower the flag of the enemy, `timeToGetControl` to raise one's own.
 - In the list the map goes to the vehicle that is pointed at, and stays there, so that the wheel can go back.
+- The pictures of its loading screen are in a third tab, one below the other. A click gives one the whole screen; the arrows go to the next,
+Escape goes back. They are read when the tab is opened, one with each picture that is drawn, and let go with it.
 
 `openbf2.maps.exportCards 1` draws the card of every mode and size of every level by itself (`pages/sheet.rml`), at the size of the
 window, and writes them to `Documents/Battlefield 2/Infomaps/<mod>/<level>_<mode>_<size>.jpg`. A path in place of the 1 is another

@@ -1,0 +1,191 @@
+// [CHOSEN, not recovered] [TEMP] Test tool, not part of the game: page_texts.h.
+#include "page_texts.h"
+
+#include <RmlUi/Core.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace pagetexts {
+namespace {
+
+struct Area
+{
+    float x0 = -1e6f, y0 = -1e6f, x1 = 1e6f, y1 = 1e6f;
+    bool  rolls = false;                    // up and down: words come in by its edges
+};
+
+std::string nameOf(const Rml::Element* element)
+{
+    std::string name = element->GetTagName();
+    if (!element->GetId().empty())
+        name += "#" + element->GetId();
+    const std::string classes = element->GetClassNames();
+    if (!classes.empty())
+        name += "." + classes;
+    std::replace(name.begin(), name.end(), ' ', '.');
+    return name;
+}
+
+// The parts of the ancestors that the words may be drawn in.
+Area areaOf(Rml::Element* element)
+{
+    Area area;
+    if (Rml::Context* const context = element->GetContext())
+    {
+        area.x0 = area.y0 = 0.0f;
+        area.x1 = static_cast<float>(context->GetDimensions().x);
+        area.y1 = static_cast<float>(context->GetDimensions().y);
+    }
+    for (Rml::Element* one = element; one; one = one->GetParentNode())
+    {
+        const auto& look = one->GetComputedValues();
+        const bool across = look.overflow_x() != Rml::Style::Overflow::Visible, down = look.overflow_y() != Rml::Style::Overflow::Visible;
+        if (!across && !down)
+            continue;
+        const Rml::Vector2f from = one->GetAbsoluteOffset(Rml::BoxArea::Padding);
+        area.x0 = std::max(area.x0, from.x);
+        area.x1 = std::min(area.x1, from.x + one->GetClientWidth());
+        const bool rolls = look.overflow_y() == Rml::Style::Overflow::Auto || look.overflow_y() == Rml::Style::Overflow::Scroll;
+        area.y0 = std::max(area.y0, from.y);
+        area.y1 = std::min(area.y1, from.y + one->GetClientHeight());
+        area.rolls = area.rolls || rolls;
+    }
+    return area;
+}
+
+struct Name { float x0, y0, x1, y1; std::string words, of; };
+
+void look(Rml::Element* element, std::vector<std::string>& found, std::vector<Name>& names)
+{
+    if (!element->IsVisible() || element->GetComputedValues().opacity() < 0.05f)
+        return;
+    if (Rml::ElementText* const text = rmlui_dynamic_cast<Rml::ElementText*>(element))
+    {
+        Rml::Element* const parent = element->GetParentNode();
+        if (!parent || text->GetLines().empty())
+            return;
+        const Area area = areaOf(parent);
+        const Rml::Vector2f from = element->GetAbsoluteOffset(Rml::BoxArea::Content);
+        const float size = parent->GetComputedValues().font_size(), room = parent->GetBox().GetSize(Rml::BoxArea::Content).x;
+        int lines = 0, words = 0;
+        for (const Rml::ElementText::Line& line : text->GetLines())
+        {
+            if (line.text.find_first_not_of(" \t\r\n") == std::string::npos)
+                continue;
+            ++lines;
+            words += 1 + static_cast<int>(std::count(line.text.begin(), line.text.end(), ' '));
+            const float x0 = from.x + line.position.x, x1 = x0 + line.width, foot = from.y + line.position.y;
+            const float y0 = foot - 0.72f * size, y1 = foot + 0.2f * size;
+            char where[160];
+            std::snprintf(where, sizeof where, " (%.0f-%.0f, %.0f-%.0f in %.0f-%.0f, %.0f-%.0f) ", x0, x1, y0, y1, area.x0, area.x1, area.y0, area.y1);
+            const bool seen = x1 > area.x0 + 1.0f && x0 < area.x1 - 1.0f && y1 > area.y0 + 1.0f && y0 < area.y1 - 1.0f;
+            const std::string told = "\"" + line.text + "\"" + where + nameOf(parent) + " in " + (parent->GetParentNode() ? nameOf(parent->GetParentNode()) : "");
+            if (seen && (x0 < area.x0 - 1.5f || x1 > area.x1 + 1.5f))
+                found.push_back("cut across: " + told);
+            else if (seen && !area.rolls && (y0 < area.y0 - 1.5f || y1 > area.y1 + 1.5f))
+                found.push_back("cut down: " + told);
+            else if (seen && parent->IsClassSet("cardName") && parent->GetComputedValues().opacity() > 0.5f
+                     && !parent->GetParentNode()->IsClassSet("crowded"))        // one without room comes over the others, with the mouse
+            {
+                // two of the same kind, one over the other: the names on the map
+                for (const Name& other : names)
+                    if (other.of == nameOf(parent) && x0 < other.x1 - 2.0f && other.x0 < x1 - 2.0f && y0 < other.y1 - 2.0f && other.y0 < y1 - 2.0f)
+                        found.push_back("over \"" + other.words + "\": " + told);
+                names.push_back({ x0, y0, x1, y1, line.text, nameOf(parent) });
+            }
+            if (seen && room > 0.0f && line.width > room + 1.5f)
+                found.push_back("wider than its place of " + std::to_string(static_cast<int>(room)) + ": " + told);
+        }
+        if (lines > 2 && words * 10 < lines * 17)
+            found.push_back("one word to a line: \"" + text->GetText() + "\" " + nameOf(parent));
+        return;
+    }
+    for (int i = 0; i < element->GetNumChildren(); ++i)
+        look(element->GetChild(i), found, names);
+}
+
+void point(Rml::Element* element, bool already, std::vector<Place>& places)
+{
+    if (!element->IsVisible() || element->GetComputedValues().opacity() < 0.05f)
+        return;
+    const bool hand = element->GetComputedValues().cursor() == "pointer";
+    if (hand && !already)
+    {
+        const Rml::Vector2f from = element->GetAbsoluteOffset(Rml::BoxArea::Border), size = element->GetBox().GetSize(Rml::BoxArea::Border);
+        const Area area = areaOf(element->GetParentNode() ? element->GetParentNode() : element);
+        const float x = from.x + size.x / 2.0f, y = from.y + size.y / 2.0f;
+        if (size.x > 2.0f && size.y > 2.0f && x > area.x0 && x < area.x1 && y > area.y0 && y < area.y1)
+            places.push_back({ static_cast<int>(x), static_cast<int>(y), nameOf(element) });
+    }
+    for (int i = 0; i < element->GetNumChildren(); ++i)
+        point(element->GetChild(i), hand, places);
+}
+
+std::string plain(const std::string& words)
+{
+    std::string kept;
+    for (const char c : words)
+        if (static_cast<unsigned char>(c) < 0x80)
+            kept += c;
+    return kept;
+}
+
+Rml::Element* saying(Rml::Element* element, const std::string& words)
+{
+    if (!element->IsVisible() || element->GetComputedValues().opacity() < 0.05f)
+        return nullptr;
+    if (const Rml::ElementText* const text = rmlui_dynamic_cast<Rml::ElementText*>(element))
+        return plain(text->GetText()) == words ? element->GetParentNode() : nullptr;
+    for (int i = 0; i < element->GetNumChildren(); ++i)
+        if (Rml::Element* const found = saying(element->GetChild(i), words))
+            return found;
+    return nullptr;
+}
+
+template <typename Do>
+void everyPage(const Do& doIt)
+{
+    for (int c = 0; c < Rml::GetNumContexts(); ++c)
+        if (Rml::Context* const context = Rml::GetContext(c))
+            for (int d = 0; d < context->GetNumDocuments(); ++d)
+                if (context->GetDocument(d)->IsVisible())
+                    doIt(context->GetDocument(d));
+}
+
+}
+
+std::vector<std::string> lost()
+{
+    std::vector<std::string> found;
+    everyPage([&](Rml::Element* page) {
+        std::vector<Name> names;
+        look(page, found, names);
+    });
+    return found;
+}
+
+bool placeOf(const std::string& words, int at[2])
+{
+    bool found = false;
+    everyPage([&](Rml::Element* page) {
+        if (Rml::Element* const one = found ? nullptr : saying(page, plain(words)))
+        {
+            const Rml::Vector2f from = one->GetAbsoluteOffset(Rml::BoxArea::Border), size = one->GetBox().GetSize(Rml::BoxArea::Border);
+            at[0] = static_cast<int>(from.x + size.x / 2.0f);
+            at[1] = static_cast<int>(from.y + size.y / 2.0f);
+            found = true;
+        }
+    });
+    return found;
+}
+
+std::vector<Place> toPoint()
+{
+    std::vector<Place> places;
+    everyPage([&](Rml::Element* page) { point(page, false, places); });
+    return places;
+}
+
+}

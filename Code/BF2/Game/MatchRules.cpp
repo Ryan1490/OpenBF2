@@ -38,7 +38,8 @@ const Offer& offer(Rule rule)
         // Not the clear one: it is the map's own.
         { "weather", MapWeather, { MapWeather, ChangingWeather, FirstWeather + weather::Cloudy, FirstWeather + weather::Overcast,
                                    FirstWeather + weather::LightRain, FirstWeather + weather::Rain, FirstWeather + weather::Storm,
-                                   FirstWeather + weather::LightSnow, FirstWeather + weather::Snow, FirstWeather + weather::Blizzard } } };
+                                   FirstWeather + weather::LightSnow, FirstWeather + weather::Snow, FirstWeather + weather::Blizzard } },
+        { "kits", ModKits, { ModKits, ClassKits, ArmyKits, AllKits } } };
     return offers[rule];
 }
 
@@ -151,6 +152,8 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
     if (rules[Regen] != NoHealing && rules[RegenSpeed] != 100)
         lines.push_back(line("gameLogic.regenRateMultiplier", rules[RegenSpeed] / 100.0));
     // What a level's script says of the weather ends with the level by itself: nothing to undo.
+    if (rules[Kits] != ModKits)
+        lines.push_back(line("openbf2.kits.mixing", rules[Kits]));
     if (rules[Weather] == ChangingWeather)
         lines.push_back("openbf2.weather.mode dynamic");
     else if (rules[Weather] >= FirstWeather)
@@ -165,7 +168,7 @@ std::vector<std::string> linesToUndo()
 {
     return { "aiSettings.botSystem Legacy", "aiSettings.squadSystem Legacy", "aiSettings.commanderSystem Legacy",
              "aiSettings.botDifficulty -1", "gameLogic.regenEnabled 1", "gameLogic.regenSoldierDefault 0",
-             "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1" };
+             "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1", "openbf2.kits.mixing 0" };
 }
 
 static int rounded(double value) { return static_cast<int>(std::floor(value + 0.5)); }
@@ -183,6 +186,47 @@ Advice adviceFor(const Ground& ground)
     const double metres = ground.metres > 0.0 ? ground.metres : ground.size > 32 ? 2050.0 : ground.size > 16 ? 1475.0 : 900.0;
     advice.range = ground.ranges ? 100 : 100 + 10 * (std::max)(0, (std::min)(5, rounded((metres - 900.0) / 1150.0 * 4.0)));
     return advice;
+}
+
+Defaults defaultsOf(const std::string& scripts)
+{
+    Defaults told;
+    bool over = false;                      // else the number is that of the menu
+    int most = -1;
+    double skill = -1.0;
+    std::istringstream lines(scripts);
+    for (std::string line; std::getline(lines, line);)
+    {
+        std::istringstream words(line);
+        std::string what, value, side;
+        words >> what >> value >> side;
+        for (std::string* const word : { &what, &value })
+            for (char& letter : *word)
+                letter = letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
+        if (what == "aisettings.overridemenusettings")
+            over = value == "1";
+        else if (what == "aisettings.setmaxnbots")
+            most = std::atoi(value.c_str());
+        else if (what == "aisettings.setbotskill")
+            skill = std::atof(value.c_str());
+        else if (what == "aisettings.botsystem")
+            told.brain = value == "advanced" ? BotBrain : OriginalBots;
+        else if (what == "aisettings.botdifficulty")
+        {
+            static const char* const kNames[] = { "debutant", "normal", "veteran", "elite", "impitoyable" };
+            int level = value.size() == 1 && value[0] >= '0' && value[0] <= '4' ? value[0] - '0' : -1;
+            for (int i = 0; i < 5; ++i)
+                level = value == kNames[i] ? i : level;
+            for (int i = 0; i < 2; ++i)
+                if (side.empty() || side == (i ? "2" : "1"))
+                    told.level[i] = level;
+        }
+    }
+    if (over && most > 0)
+        told.bots = (std::min)(most, 63);   // a player has the last place
+    if (told.brain == OriginalBots)         // they know a skill alone, 0 to 1
+        told.level[0] = told.level[1] = skill < 0.0 ? -1 : (std::max)(0, (std::min)(4, rounded(4.0 * skill)));
+    return told;
 }
 
 void weightsOf(const Rules& rules, float& one, float& two)

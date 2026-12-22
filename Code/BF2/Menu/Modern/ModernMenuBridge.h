@@ -35,8 +35,16 @@ void* arrow(void* original);
 bool replacesMenu();
 bool loadsLevel();          // the page of a level that is loaded has the screen
 bool loadingSettled();      // the loading page has read its pictures
+// A load does not come back to the loop that reads the messages of Windows. Those of the mouse, and the plain keys, are for its page:
+// they are read with its pictures. No other one is, as the game is in the middle of its work.
+void readLoadingInput();
+bool loadingInUse();        // the player moves something on that page: it may cost the load a little more
+// The seconds that the loop of the game gives a picture, `wanted` by itself. A page of the main menu follows the screen instead: this
+// waits for its next picture, and answers 0, or answers what that screen takes.
+double pace(double wanted);
 bool openPause();                           // the menu key in a game; false when the original menu is to answer it
 void closePause();
+void leavingGame(int part);                 // the game is being taken down, `part` percent of it: a page says so meanwhile
 void runCommandLine();                      // once per frame of the main menu (ModernMenuGame.cpp)
 
 #else
@@ -48,8 +56,12 @@ inline bool holdsPointer() { return false; }
 inline bool replacesMenu() { return false; }
 inline bool loadsLevel() { return false; }
 inline bool loadingSettled() { return true; }
+inline void readLoadingInput() {}
+inline bool loadingInUse() { return false; }
+inline double pace(double wanted) { return wanted; }
 inline bool openPause() { return false; }
 inline void closePause() {}
+inline void leavingGame(int) {}
 inline void runCommandLine() {}
 
 #endif

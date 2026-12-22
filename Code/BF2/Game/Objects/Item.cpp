@@ -1,5 +1,6 @@
 // Item state, pickup handling, and network-component initialization.
 #include "Item.h"
+#include "../Kits/KitContents.h"      // [CHOSEN, not recovered] docs/kits.md
 
 #include "../../Core/Ids.h"                 // IID_IBase / IID_IItemObject / CID_ItemNetworkable
 #include "../../IO/Console/IConsoleSaveable.h"
@@ -83,7 +84,7 @@ void Item::handlePickup(IPlayer* player, IObject* obj)
     if (obj)
         container = static_cast<IItemContainerObject*>(
             obj->queryInterface(IID_IItemContainerObject));
-    container->addItem(this, objectTemplate->m_itemIndex);            // +0x10 unchecked, as shipped
+    container->addItem(this, kits::slotOf(this, objectTemplate->m_itemIndex));   // +0x10 unchecked, as shipped; [CHOSEN] slotOf
 }
 
 // Clears ownership and asks the container to remove this object id as an item index.
@@ -139,7 +140,7 @@ void Item::setTeam(int team)
 
 // each, and both read the template, not this object: the item index and the rank gate are
 // per-template facts. (`Kit::getCreationIndex` reaches its own template field the same way.)
-int Item::getItemIndex()   { return itemTemplate()->m_itemIndex; }
+int Item::getItemIndex()   { return kits::slotOf(this, itemTemplate()->m_itemIndex); }     // [CHOSEN] docs/kits.md
 int Item::getRank() const  { return itemTemplate()->m_rank; }
 
 // a constant. The base item is always ready; classes with a warm-up override it.

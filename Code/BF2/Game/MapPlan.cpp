@@ -123,6 +123,20 @@ std::string withRuns(const std::string& path, const std::function<std::string(co
     return all;
 }
 
+std::string outsideRuns(const std::string& scripts, const std::function<std::string(const std::string&)>& read)
+{
+    std::string all;
+    eachLine(scripts, [&](const std::vector<std::string>& words) {
+        std::string file = words[1];
+        std::size_t at = 0;
+        while (file.compare(at, 3, "../") == 0)
+            at += 3;
+        if (words[0] == "run" && at > 0 && lower(file.substr(at)).compare(0, 8, "objects/") == 0)
+            all += read(file.substr(at)) + "\n";
+    });
+    return all;
+}
+
 std::string kindOfType(int vehicleHudType)
 {
     static const char* const kTypes[] = { "tank", "apc", "helicopter", "jeep", "jet", "antiair", "boat" };
@@ -138,7 +152,8 @@ std::string kindOf(const std::string& vehicle, const std::string& byType)
 Look lookOf(const std::string& tweak)
 {
     Look look;
-    eachLine(tweak, [&look](const std::vector<std::string>& words) {
+    std::string told, type;
+    eachLine(tweak, [&](const std::vector<std::string>& words) {
         if (words[0] == "objecttemplate.vehiclehud.hudname" && look.name.empty())
             look.name = words[1];
         else if (words[0] == "objecttemplate.vehiclehud.minimapicon" && look.icon.empty())
@@ -147,7 +162,23 @@ Look lookOf(const std::string& tweak)
         {
             look.kind = kindOfType(std::atoi(words[1].c_str()));
         }
+        else if (words[0] == "objecttemplate.createcomponent" && lower(words[1]) == "strategicobject" && look.asset.empty())
+            look.asset = "asset";
+        else if (words[0] == "objecttemplate.strategicobject.intacticon" && look.assetIcon.empty())
+            look.assetIcon = words[1];
+        else if (words[0] == "objecttemplate.radio.destroyedmessage")
+            told = told.empty() ? lower(words[1]) : told;
+        else if (words[0] == "objecttemplate.setvehicletype" && type.empty())
+            type = lower(words[1]);             // the parts of a vehicle have none
     });
+    static const char* const kAssets[][2] = { { "artillery", "artillery" }, { "satellite", "radar" }, { "uav", "uav" } };
+    for (const auto& one : kAssets)
+        if (!look.asset.empty() && told.compare(0, std::strlen(one[0]), one[0]) == 0)
+            look.asset = one[1];
+    static const char* const kGuns[][2] = { { "vtstationarymg", "mg" }, { "vtaagun", "aaGun" }, { "vtatgun", "atGun" }, { "vtartillery", "mortar" } };
+    for (const auto& one : kGuns)
+        if (look.asset.empty() && type == one[0])
+            look.gun = one[1];
     return look;
 }
 

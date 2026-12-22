@@ -107,6 +107,17 @@ int main()
     weightsOf(plain, one, two);
     check(one * 7.0f == two * 3.0f, "three in ten for the first side");
 
+    // ---- what it is where the player chooses nothing ----
+    const char kAix[] = "aiSettings.overrideMenuSettings 1\r\naiSettings.setMaxNBots 90\r\nrem aiSettings.setBotSkill 0.8\r\naiSettings.botSystem Advanced\r\n"
+                        "aiSettings.botDifficulty Veteran\r\n";
+    check(defaultsOf(kAix).bots == 63 && defaultsOf(kAix).brain == BotBrain && defaultsOf(kAix).level[0] == 2 && defaultsOf(kAix).level[1] == 2,
+          "what the mod says: never more bots than places beside the player");
+    check(defaultsOf(std::string(kAix) + "aiSettings.setMaxNBots 32\naiSettings.botDifficulty 4 2\n").bots == 32
+          && defaultsOf(std::string(kAix) + "aiSettings.botDifficulty 4 2\n").level[0] == 2 && defaultsOf(std::string(kAix) + "aiSettings.botDifficulty 4 2\n").level[1] == 4,
+          "the level has the last word");
+    check(defaultsOf("aiSettings.setMaxNBots 40\naiSettings.setBotSkill 0.5\n").bots == -1 && defaultsOf("aiSettings.setBotSkill 0.5\n").level[1] == 2
+          && defaultsOf("aiSettings.setBotSkill 0.5\n").brain == OriginalBots && defaultsOf("").level[0] == -1, "the number of the menu, unless a script takes it over");
+
     // ---- a match as text ----
     using modernmenu::GameSetup;
     GameSetup setup, back;
@@ -120,7 +131,18 @@ int main()
     check(modernmenu::setupOf(modernmenu::textOf(setup), back) && back == setup, "a match comes back out of its text");
     check(modernmenu::setupOf("Dalian_plant:gpm_coop:64:1:48:50:0:300:1", back) && back.tickets == 300 && back.rules[HurtSoldiers] == 1
           && back.rules[BlastVehicles] == 1 && back.rules[LevelOne] == -1, "one of before there were rules");
-    check(!back.open && modernmenu::setupOf("Dalian_plant:gpm_cq:64:0:-1:0:0:100:0:1_2", back) && !back.bots && back.open, "no bots meant the network then");
+    check(!back.open && modernmenu::setupOf("Dalian_plant:gpm_cq:64:0:-1:0:0:100:0:1_2", back) && !back.bots && back.open, "a match without bots is one of Multiplayer");
+    check(modernmenu::setupOf("Dalian_plant:gpm_cq:64:1:48:0:0:100:0:1_2:0", back) && back.mode == "gpm_coop" && back.bots && !back.open
+          && modernmenu::setupOf("Dalian_plant:gpm_coop:64:0:48:0:0:100:0:1_2:0", back) && back.bots, "bots make it co-operative, also in an older file");
+    check(modernmenu::setupOf("Dalian_plant:sp1:16:0:-1:0:0:100:0:1_2:1", back) && back.mode == "sp1" && back.bots && !back.open,
+          "a layout for one player has bots, and nobody else");
+    back.open = true;
+    modernmenu::chooseMode(back, "gpm_cq");
+    check(!back.bots && back.open, "conquest is for people");
+    modernmenu::chooseMode(back, "gpm_coop");
+    check(back.bots && back.open, "co-operative has bots, and the match stays where it was: Solo or Multiplayer");
+    modernmenu::chooseMode(back, "sp3");
+    check(back.bots && !modernmenu::ofSolo("sp4") && !modernmenu::ofSolo("gpm_cq"), "so have those of Solo");
     setup.open = true;
     check(modernmenu::setupOf(modernmenu::textOf(setup), back) && back.bots && back.open, "bots, and others of the network");
     setup.open = false;
@@ -154,6 +176,13 @@ int main()
                                        && dice::hfe::weather::kindOf(said[0].substr(21), kind) && kind == value - FirstWeather), "one all the time");
     }
     check(rulesOf(textOf(farther)).value[Weather] == MapWeather, "a match of before there was a weather");
+
+    Rules mixed;
+    check(mixed[Kits] == ModKits && linesOf(mixed, false, 0).empty(), "kits: those of the mod, and nothing is said");
+    mixed[Kits] = ArmyKits;
+    check(linesOf(mixed, false, 0) == std::vector<std::string>(1, "openbf2.kits.mixing 2") && rulesOf(textOf(mixed)) == mixed && !ofBots(Kits), "kits: things of the same army");
+    const std::vector<std::string> undone = linesToUndo();
+    check(std::find(undone.begin(), undone.end(), "openbf2.kits.mixing 0") != undone.end(), "kits: the next match begins with those of its mod");
 
     // ---- what suits a map ----
     Ground ground;
@@ -193,7 +222,7 @@ int main()
     Matches matches;
     GameSetup karkand, dalian;
     karkand.map = "Strike_at_Karkand";
-    karkand.mode = "gpm_cq";
+    karkand.mode = "gpm_coop";
     karkand.size = 32;
     dalian = karkand;
     dalian.map = "Dalian_plant";
@@ -246,8 +275,36 @@ int main()
         check(wall && wall->played == 1 && wall->won == 0 && wall->best == -3 && !modernmenu::tallyOf(told, "Kubra"), "a first round, and lines that cannot be");
     }
     {
+        Matches both;
+        GameSetup alone = dalian, together = dalian;
+        alone.size = 16;
+        modernmenu::chooseMode(alone, "sp1");
+        together.open = true;
+        modernmenu::turnTo(both, false);
+        modernmenu::addToList(both, alone);
+        modernmenu::turnTo(both, true);
+        check(both.list.empty() && both.aside.size() == 1, "Solo and Multiplayer have a list each");
+        modernmenu::addToList(both, together);
+        modernmenu::addToList(both, together);
+        modernmenu::played(both, alone);
+        modernmenu::played(both, together);
+        modernmenu::played(both, together);
+        check(modernmenu::lastOf(both, true) == together && modernmenu::lastOf(both, false) == alone, "and a last match each");
+        Matches again = modernmenu::matchesOf(modernmenu::textOf(both));
+        modernmenu::turnTo(again, false);
+        check(again.list.size() == 1 && again.list[0].mode == "sp1" && again.aside.size() == 2 && again.last == together && modernmenu::lastOf(again, false) == alone,
+              "also out of the file");
+        const GameSetup none = modernmenu::lastOf(Matches(), true);
+        check(none.map.empty() && none.open, "nothing was played there yet");
+        together.tickets = 300;
+        const GameSetup here = modernmenu::recalled(together, alone), there = modernmenu::recalled(together, both.last);
+        check(here.tickets == 300 && here.mode == "sp1" && here.size == 16 && here.bots && !here.open && here.map == alone.map, "saved rules serve on both sides");
+        check(there.mode == "gpm_coop" && there.size == together.size && there.open, "with the mode where they were saved");
+    }
+    {
         Matches list;
         GameSetup now = dalian;
+        now.open = true;
         now.rules[Rounds] = 0;
         now.tickets = 100;
         const int bots = now.botCount;
@@ -259,7 +316,7 @@ int main()
         list.edited = 0;
         now.map = "GreatWall";
         check(!modernmenu::editList(list, now) && list.edited == -1 && list.list[0].map == dalian.map, "another map is not that entry");
-        now.mode = "gpm_coop";
+        modernmenu::chooseMode(now, "gpm_cq");
         now.size = 16;
         now.botCount = 5;
         now.tickets = 250;
@@ -280,9 +337,8 @@ int main()
         modernmenu::moveInList(list, 2, 1);
         modernmenu::moveInList(list, 7, 1);
         check(list.list.size() == 3 && list.list[1].map == "Daqing_Dawn" && list.list[2].map == "GreatWall", "moved, and not over an end");
-        now.open = true;
         std::vector<GameSetup> all = modernmenu::matchesOfList(list, now, 1);
-        check(all[0].open && all[1].open && all[2].open && all[0].bots, "one server: open for each of its maps");
+        check(all[0].open && all[1].open && all[2].open && all[0].bots && !all[2].bots, "one server: open for each of its maps, and bots on those that have them");
         check(all.size() == 3 && all[0].map == dalian.map && all[0].botCount == bots && all[0].tickets == 100 && all[1].botCount == 33
                   && all[1].minutes == 20 && all[2].tickets == 250 && all[2].botCount == 5, "each match has all of its own");
         list.shuffled = list.listWasLast = true;
@@ -303,6 +359,7 @@ int main()
         check(!modernmenu::matchesOf("shuffled 0\nlist x\n").shuffled, "and a damaged one does no harm");
         now.rules[Rounds] = 0;
         modernmenu::rulesForList(list, now);
+        check(list.list[0].bots && !list.list[2].bots, "with bots where they were");
         check(list.list[0].minutes == 20 && list.list[0].botCount == bots && list.list[2].rules[Vehicles] == OnFoot && list.list[2].botCount == 5
                   && list.list[2].map == "GreatWall" && list.list[2].rules[Rounds] == 2, "the same rules for all, and the bots of each");
         modernmenu::dropFromList(list, 0);

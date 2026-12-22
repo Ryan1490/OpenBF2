@@ -26,22 +26,46 @@ requests of the command line (`+joinServer`, `+hostServer`, `+playNow`) after th
 
 ## Pages
 
-- **Main menu**: profiles (choose, create, delete, log in to an account), a match on this computer with or without bots and
-  its [rules](match-rules.md), the server list, a server by its address. Statistics, demos, mods and a new online account are in the original menu, one click away.
+- **Main menu**: profiles (choose, create, delete, log in to an account); *Solo*, a match alone with bots; *Multiplayer*, with the server
+  list, a server by its address, and a match that the local network sees. Both kinds of match have the same [rules](match-rules.md). Statistics, demos, mods and a new online account are in the original menu, one click away.
 - **Pause**: the menu key in a game. The game goes on behind it, out of focus. The main menu is not loaded, so nothing is
   waited for; leaving the match opens it, since the engine answers a menu's requests in a menu only.
 - **Loading**: the map's own pictures, name and briefing, the [map card](maps.md), the settings of the match, hints with the player's
   own keys, a bar that runs evenly ([level loading](loading.md)) and what is being loaded. A small box says that the mesh of the bots
   is being made, and goes when it is there. The button to enter comes when the level is ready.
 - **End of a round**: the winner and both teams.
+- **Leaving**: between a match and the main menu. Taking a level down has no picture of its own for a second or more. The page fades in
+  over the match first, then the match ends behind it (`leaveNow`), and the main menu fades in over the page. A match that ends by itself, by a
+  server that is gone for example, has it too: `BF2Engine::shutdownGame` tells `modern::leavingGame` before anything is taken down.
 
-The pages fill screens of every shape. The film is cut to the screen, never stretched. A page finds files of the game under
-`game:`, the running mod and its archives included.
+The pages fill screens of every shape, from 4:3 to 32:9. They are written for a screen 1080 high and grow and shrink with it; on one below 900
+the smallest letters shrink less (the end of `home.rcss`). The film is cut to the screen, never stretched. A page finds files of the game
+under `game:`, the running mod and its archives included.
+
+### Words are whole, or not there
+
+- The name of a flag moves aside at the edge of the map, at every zoom, and stands over its flag where another name has the place below.
+  With no room for either it is left out, and comes with the mouse on the flag.
+- A vehicle in the band of a side, and a number of a ruler, is drawn when all of it fits. The arrows and the wheel go from vehicle to
+  vehicle.
+- In a sheet, a `max-width` or `min-width` in % does nothing good on something whose width follows its words (`position: absolute` without
+  a `width`): RmlUi 6.3 works out the width that the words want with a containing block of 0 (`LayoutDetails`, `GetShrinkToFitWidth`),
+  so the most is 0, and there is one word to a line. It has to be in `dp`.
+
+`Code/Tests/ModernMenu/page_picture` finds what breaks this: its action `words` lists the words that are cut by an edge, wider than their
+place, one to a line or over each other, then puts the mouse on everything that answers to it and lists them again. `press=Bots` clicks on what
+says so. Run it on a page after its sheet has changed, in both languages and at 1024 x 768, 1366 x 768, 1920 x 1080 and 3440 x 1440:
+
+`page_picture <pages> out.bmp 1366 768 french "" "home,wheel=0,find=toSolo,wheel=0,press=Bots,words"`
+
+The weather of a running match can be changed on the pause page in tests alone, with `BF2_MENU_TESTS` in the environment.
 
 A password is typed into a page and handed to the engine. A saved one never reaches the pages: they only know that there is one.
 
-A load draws a few pictures a second, so the map card on the loading page takes no click until the level is there. The text and the
-bar go on meanwhile.
+The map card works while the level loads. A load does not come back to the loop that reads the messages of Windows, so those of the mouse
+and the plain keys are read with each picture of the page (`modern::readLoadingInput`), and no other one. While the mouse moves, the
+page may take more of the load's time than the twelfth that it has otherwise. Its buttons make no sound meanwhile: the
+sounds of the level are being read by the same thread.
 
 ## The pointer and the window
 
@@ -97,6 +121,15 @@ again nor makes its letters anew.
 - *No animations* in the options (`style.still`) leaves all of this out.
 
 A picture of a page that took more than a quarter of a second is told in the error stream, with what took the time.
+
+### As many pictures as the screen has
+
+Retail holds its loop at 100 pictures a second (`game.lockFps`, `BF2Engine` constructor) until the scripts of a level say otherwise, and
+afterwards as those scripts have left it. On a screen of 60, 144 or 165 Hz a map that is pulled then moves in uneven steps. While one of our pages
+has the main menu, the loop waits for Windows to show a picture instead (`DwmFlush`), so each picture of the page is one of the screen, no more and no
+fewer. In exclusive full screen it takes the rate of that screen. A game that runs, a load, and the original menu keep their own pace.
+
+`OPENBF2_MENU_TRACE=1` writes how many pictures a page had in each second, and the longest time between two.
 
 ## Origin
 

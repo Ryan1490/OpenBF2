@@ -6,6 +6,7 @@
 #include "ModernMenuCard.h"
 #include "ModernMenuGame.h"
 #include "ModernMenuRules.h"
+#include "ModernMenuSpawn.h"
 #include "ModernMenuUi.h"
 
 #include <RmlUi/Core.h>
@@ -45,12 +46,14 @@ public:
     void refresh(Page page, bool still);    // before every frame; `still`: the player wants no movement
     bool turns();                           // much of the page changes at one stroke with this picture; asked once
     bool back();                            // Escape. False when there is nothing to go back from
+    bool step(int by);                      // the arrows to the side: from a photo to the next. False when none has the screen
     void touched();                         // a key or a button: the player is here, nothing enters alone
     void accept();                          // Enter, when nothing on the page took it
 
 private:
     void bind();
-    void go(const std::string& view);
+    void go(const std::string& where);
+    void turn(bool solo);                   // the page of matches is that of Solo, or that of Multiplayer
     void act(const std::string& what);
     void say(const std::string& textName);
     void refreshLogin();
@@ -79,7 +82,9 @@ private:
     void joinNow();
     void connectNow();
     int  shownMap() const;                  // its place in m_maps
-    std::vector<int> sizes() const;
+    std::vector<int> sizes() const, sizesOf(const std::string& path) const;
+    std::string modeOfSize() const;         // of Solo: the layout for the size that is chosen
+    std::string modeName(const GameSetup& setup) const;
 
     template <class T> void put(T& where, const T& value, const char* name)
     {
@@ -94,6 +99,7 @@ private:
     Text                  m_text;
     std::function<void()> m_options;
     Card                  m_card;
+    Spawn                 m_spawn;
     Rml::DataModelHandle  m_model;
     double                m_next = 0.0;
     double                m_seen = 0.0;     // the time of the last frame
@@ -125,6 +131,9 @@ private:
     std::vector<Named>     m_list;          // name: its place
     Rml::String            m_listText, m_listTab, m_editName, m_modeHelp;
     bool                   m_editing = false, m_findsMap = false;       // m_findsMap: the list goes to the map that is shown
+    bool                   m_noMaps = false;                            // the side of the page has none in this mod
+    bool                   m_solo = true, m_creates = false;            // m_creates: Multiplayer opens where it was, on that page
+    GameSetup              m_sides[2];      // the page of the other side, as it was left: Multiplayer's, Solo's
     GameSetup              m_own;           // of the page, while it shows an entry of the list
     bool                   m_botsShown = true;
     bool                   m_shuffled = false, m_adds = false;      // m_adds: m_setup goes into the list once its size is known
@@ -165,6 +174,8 @@ private:
     int         m_percentWhole = 0;
     bool        m_ready = false;
 
+    Rml::String              m_leaveTitle, m_leaveAbout;
+    int                      m_leavePart = 0;
     Rml::String              m_winner, m_roundMap, m_team0, m_team1;
     std::vector<ShownPlayer> m_side0, m_side1;
 };

@@ -13,6 +13,7 @@ extern "C" {
 
 #include "MMBackend.h"
 #include "GameSpyBackend.h"
+#include "../../MatchRulesEngine.h"
 #include "ServerQueryCache.h"      // serverQueryCache - MatchMakingServer::update ticks it
 #include "../../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 
@@ -148,6 +149,14 @@ bool MatchMakingServer::initializeServices(bool internetServer)
     m_server->internetServer = internetServer;
     if (!serverQueryCache)
         serverQueryCache = new ServerQueryCache();   // the report cache the qr2 callbacks read
+    if (matchrules::closed())
+    {
+        // [CHOSEN, not recovered] docs/match-rules.md: a match for this computer alone answers no search for servers. The server
+        // still asks for the authenticator of a backend; that of a local one lets everybody in, and nobody else can come.
+        static GameSpyCDKeyAuthenticator s_alone(false);
+        m_server->authenticator = &s_alone;
+        return true;
+    }
     GameSpyBackend* backend = new GameSpyBackend(m_server);
     addBackend(backend, m_server);
     return !m_server->backends.empty();

@@ -29,12 +29,14 @@ enum Rule
     Realistic,                  // no mark on a hit, no view from outside
     Range,                      // percent of what the bots' weapons reach in the mod and in the level
     Weather,                    // enum Weathers, or FirstWeather and one of weather::Kind (Weather/Weather.h)
+    Kits,                       // enum Mixing of Kits/KitLists.h: what a player may exchange in his kit
     RuleCount
 };
 enum Brains { ModBrain, BotBrain, OriginalBots };
 enum Healing { ModHealing, NoHealing, HealPlayers, HealEveryone };
 enum Allowed { EveryVehicle, NoAircraft, NoArmour, OnFoot };
 enum Weathers { MapWeather, ChangingWeather, FirstWeather };
+enum MixedKits { ModKits, ClassKits, ArmyKits, AllKits };
 
 struct Offer
 {
@@ -84,6 +86,18 @@ struct Ground
 };
 struct Advice { int count, share, level, range; };
 Advice adviceFor(const Ground& ground);
+
+// What the scripts of the mod and of the level say where the player has chosen nothing; `scripts` is all of them, in the order in
+// which they run.
+struct Defaults
+{
+    Defaults() : bots(-1), brain(OriginalBots) { level[0] = level[1] = -1; }
+
+    int bots;                               // -1: as many as the size of the layout
+    int level[2];                           // of each side, 0 to 4; -1: not told
+    int brain;                              // BotBrain or OriginalBots
+};
+Defaults defaultsOf(const std::string& scripts);
 
 // For PlayerManager::getTeamToAddPlayer.
 void weightsOf(const Rules& rules, float& one, float& two);

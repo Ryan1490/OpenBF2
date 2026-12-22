@@ -316,6 +316,8 @@ std::string MapList::formatListForConsole(bool bare) const
     return out.str();
 }
 
+bool MapList::s_ownMatch = false;                           // [CHOSEN, not recovered] MapList.h
+
 // Requires the map in the current mod. sp1 skips mode validation; other modes
 // must be supported by the map. For bf2/xpack, a nonempty list requires the first
 // entry's mode. Validation failures log and return false.
@@ -332,6 +334,9 @@ bool MapList::checkIfValidEntry(const std::string& mapName, const std::string& g
             << "could not add to maplist. map not found:" << mapName << " gameMode:" << gameMode;
         return false;
     }
+
+    if (s_ownMatch)                                         // [CHOSEN, not recovered] MapList.h
+        return true;
 
     bool foundGameMode = false;
     if (compareIgnoreCase(gameMode, "sp1") != 0)

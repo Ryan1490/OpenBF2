@@ -8,6 +8,7 @@
 #include "ModernMenuGame.h"
 #include "ModernMenuGameEngine.h"
 #include "ModernMenuPlayer.h"
+#include "ModernMenuSpawning.h"
 #include "ModernMenuUi.h"
 
 #include "../BF2HudManager.h"
@@ -126,6 +127,7 @@ public:
     bool  shown = false;                    // the options; the button of the main menu comes and goes with that menu
     bool  paused = false;                   // the pause page over a running game
     bool  waited = false;                   // the loading page over it
+    bool  spawns = false;                   // the page of the spawn screen over it
     // A page was the last thing drawn. The menu below it can be gone already: that of a load is, before the first picture of the game says
     // whether the page waits for the player.
     bool  onPage() const { return m_drawn >= 0; }
@@ -158,12 +160,16 @@ public:
     int pageOf(const OverlayFrame& frame)
     {
         using modernmenu::Page;
+        if (modern::pageLeaves())
+            return static_cast<int>(Page::Leaving);         // from the pause page on, over the game and the menu that opens for it
         if (shown)
             return static_cast<int>(Page::Settings);
         if (frame.world && modern::pageWaits())
             return static_cast<int>(Page::Loading);         // it covers the game while the pictures are taken, and until he enters
+        if (frame.world && (paused || spawns))
+            return static_cast<int>(paused ? Page::Pause : Page::Spawn);
         if (frame.world)
-            return paused ? static_cast<int>(Page::Pause) : -1;
+            return -1;
         if (menuLogic && replacesMenu())
         {
             if (menuLogic->getClassId() == CID_BetweenRoundsLogic)
@@ -216,13 +222,15 @@ public:
         if (paused && !frame.world)
             paused = false;                         // the game ended below it
         m_cornerShown = false;
+        const bool spawned = spawns;
+        spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && graphics::value(graphics::settingNamed("page.spawn")) == "modern");
         const int page = pageOf(frame);
         if (frame.world && mappictures::taking())
             mappictures::take(frame.save, frame.read, frame.height);
         const bool waits = frame.world && modern::pageWaits();
         if (waited && !frame.world)
             modern::stopWaiting();                  // the game ended below it
-        if (waited && !waits)
+        if ((waited && !waits) || (spawned && !spawns && !paused && !shown))
             giveBack();
         waited = waits;
 
@@ -255,7 +263,7 @@ public:
             closePause();
             return;
         }
-        if (shown || paused || waits)
+        if (shown || paused || waits || spawns)
         {
             releaseMouse(!shown && !paused);
             pointer(true);
@@ -277,7 +285,9 @@ public:
             close();                                // the keyboard must not stay with a page nobody sees
             closePause();
             modern::stopWaiting();
+            spawning::stop();                       // the spawn screen of the mod
             modern::beginNow();                     // a match that waited for it
+            modern::leaveNow();                     // or the way out
             m_failed = m_failed || page >= static_cast<int>(modernmenu::Page::Home);     // the original menu then
             return;
         }
@@ -286,6 +296,8 @@ public:
             keep(frame, kTurnSeconds, false);
         if (loading && m_fade <= 0.0f)
             modern::beginNow();                     // the match that waits for this page to be there
+        if (page == static_cast<int>(Page::Leaving) && m_fade <= 0.0f)
+            modern::leaveNow();
         if (page == static_cast<int>(modernmenu::Page::Sheet) && m_fade <= 0.0f)      // or the page before is still in the picture
             modern::sheetDrawn(frame.save, frame.width);
         m_page = page;
@@ -335,6 +347,38 @@ public:
             frame.fade(left, 0.0f, m_way == 'z' ? 0.14f * (1.0f - left) : 0.0f);
     }
 
+    // docs/modern-menu.md, "As many pictures as the screen has". Retail allows 100 a second until the scripts of a level say otherwise. On a
+    // screen that has more, or fewer, a map that is pulled then goes in uneven steps.
+    double pace(double wanted)
+    {
+        const bool menu = menuLogic && menuLogic->getClassId() == CID_MainMenuLogic && (shown || m_page == static_cast<int>(modernmenu::Page::Home));
+        if (!menu || !m_window || IsIconic(m_window))
+            return wanted;
+        if (!graphics::ownsScreen() && m_slowWaits < 3)
+        {
+            // Windows puts every window together once for each picture of the screen, and tells when.
+            typedef HRESULT (WINAPI* Flush)();
+            static const Flush s_flush = reinterpret_cast<Flush>(GetProcAddress(LoadLibraryA("dwmapi.dll"), "DwmFlush"));
+            const double before = seconds();
+            if (s_flush && SUCCEEDED(s_flush()))
+            {
+                m_slowWaits = seconds() - before > 0.1 ? m_slowWaits + 1 : 0;       // a screen that sleeps is not waited for
+                return 0.0;
+            }
+        }
+        if (GetTickCount64() >= m_rateAt)
+        {
+            m_rateAt = GetTickCount64() + 2000;
+            MONITORINFOEXA monitor = {};
+            monitor.cbSize = sizeof(monitor);
+            DEVMODEA mode = {};
+            mode.dmSize = sizeof(mode);
+            m_rate = GetMonitorInfoA(MonitorFromWindow(m_window, MONITOR_DEFAULTTONEAREST), &monitor)
+                     && EnumDisplaySettingsA(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode) ? static_cast<int>(mode.dmDisplayFrequency) : 0;
+        }
+        return m_rate > 1 ? 1.0 / m_rate : wanted;          // 0 and 1: "that of the screen", which says nothing
+    }
+
     // The menu key in a running game. False when the original menu is to answer it.
     bool openPause()
     {
@@ -354,7 +398,7 @@ public:
         if (!paused)
             return;
         paused = false;
-        if (!shown)
+        if (!shown && !spawns)
             giveBack();
     }
 
@@ -393,6 +437,26 @@ public:
     }
 
     // ---- input ----
+
+    void readLoadingInput()
+    {
+        if (!started || m_page != static_cast<int>(modernmenu::Page::Loading))
+            return;
+        static const UINT kRanges[][2] = { { WM_MOUSEFIRST, WM_MOUSELAST }, { WM_KEYDOWN, WM_KEYUP } };
+        static const bool s_traced = std::getenv("OPENBF2_MENU_TRACE") != nullptr;
+        MSG one;
+        for (const auto& range : kRanges)
+            while (PeekMessageA(&one, 0, range[0], range[1], PM_REMOVE | PM_NOYIELD))
+            {
+                if (range[0] == WM_MOUSEFIRST)
+                    m_usedAt = GetTickCount64();
+                if (s_traced && one.message != WM_MOUSEMOVE)
+                    std::fprintf(stderr, "ModernMenu: message %x was read during the loading, %u ms after it was sent\n", one.message, GetTickCount() - one.time);
+                message(one.hwnd, one.message, one.wParam, one.lParam);
+            }
+    }
+
+    bool loadingInUse() const { return GetTickCount64() - m_usedAt < 400; }
 
     bool message(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
     {
@@ -474,7 +538,7 @@ public:
     {
         std::vector<modernmenu::SettingRow> rows;
         if (tab == "sound")
-            return player::sound();
+            rows = player::sound();
         if (tab == "game" || tab == "hud")
             rows = player::play(tab == "hud");
         if (tab == "controls")
@@ -503,7 +567,11 @@ public:
             row.memory = one.memory;
             row.waits = graphics::waits(i);
             row.lightened = graphics::lightenedNow(i);
-            rows.push_back(row);
+            // below the others of its heading
+            auto after = rows.end();
+            while (after != rows.begin() && (after - 1)->group != group)
+                --after;
+            rows.insert(after == rows.begin() ? rows.end() : after, row);
         }
         if (tab == "maps")
             bots::add(rows);
@@ -517,7 +585,7 @@ public:
             { "screen", "display" }, { "rate", "display" },
             { "edges", "graphics" }, { "distance", "graphics" }, { "shadows", "graphics" }, { "light", "graphics" }, { "weather", "graphics" },
             { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "bots", "maps" },
-            { "hud", "hud" }, { "pointer", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
+            { "volume", "sound" }, { "hud", "hud" }, { "pointer", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
             { "style", "menu" }, { "colours", "menu" }, { "page", "menu" } };
         const std::string group = one.group;
         if (group == "feet" && player::map() != "InfantryPlayerInputControlMap")
@@ -549,7 +617,7 @@ public:
     static bool isSlider(const std::string& name)
     {
         for (const char* one : { "shadows.farRange", "shadows.nearRange", "shadows.soldierRange",
-                                 "image.detailDistance", "video.viewDistance", "pointer.speed", "feet.aimSpeed" })
+                                 "image.detailDistance", "video.viewDistance", "pointer.speed", "feet.aimSpeed", "sound.spotted", "sound.spottedRepeat" })
             if (name == one)
                 return true;
         return false;
@@ -710,7 +778,7 @@ public:
             return;                                 // that question comes first
         shown = false;
         m_waitsForKey = false;
-        if (!paused)
+        if (!paused && !spawns)
             giveBack();
         graphics::writeNow();
         player::end();
@@ -839,7 +907,10 @@ private:
             if (repeated || (paused && GetTickCount64() - m_pausedAt < 250))
                 return true;
             hold(key);
-            paused ? closePause() : static_cast<void>(m_ui->back());
+            if (paused)
+                closePause();
+            else if (!m_ui->back() && m_page == static_cast<int>(modernmenu::Page::Spawn))
+                openPause();
             return true;
         }
         m_ui->keyDown(static_cast<int>(key), (GetKeyState(VK_SHIFT) & 0x8000) != 0, (GetKeyState(VK_CONTROL) & 0x8000) != 0);
@@ -938,6 +1009,9 @@ private:
     HWND            m_window = 0;
     WPARAM          m_heldKey = 0;
     ULONGLONG       m_heldUntil = 0;
+    ULONGLONG       m_usedAt = 0;
+    int             m_slowWaits = 0, m_rate = 0;    // pace()
+    ULONGLONG       m_rateAt = 0;
 };
 
 Overlay& overlay()
@@ -971,12 +1045,12 @@ bool windowMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 
 bool holdsInput()
 {
-    return overlay().started && (overlay().shown || overlay().paused || overlay().waited || overlay().held());
+    return overlay().started && (overlay().shown || overlay().paused || overlay().waited || overlay().spawns || overlay().held());
 }
 
 bool holdsPointer()
 {
-    return overlay().started && (overlay().shown || overlay().paused || overlay().waited || overlay().onPage());
+    return overlay().started && (overlay().shown || overlay().paused || overlay().waited || overlay().spawns || overlay().onPage());
 }
 
 void* arrow(void* original)
@@ -986,6 +1060,9 @@ void* arrow(void* original)
 
 bool replacesMenu() { return overlay().replacesMenu(); }
 bool loadsLevel() { return overlay().loadsLevel(); }
+void readLoadingInput() { overlay().readLoadingInput(); }
+bool loadingInUse() { return overlay().loadingInUse(); }
+double pace(double wanted) { return overlay().started ? overlay().pace(wanted) : wanted; }
 bool openPause() { return overlay().openPause(); }
 void closePause() { overlay().closePause(); }
 

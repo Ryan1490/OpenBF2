@@ -1,6 +1,7 @@
 // Server connection state and object relevance for replication.
 
 #include "ServerConnection.h"
+#include "../Kits/KitContentsEvent.h"      // [CHOSEN, not recovered] docs/kits.md
 
 #include "../../IO/Network/NetworkManager.h"     // the three descriptor tables
 #include "../../IO/Network/INetworkable.h"       // m_networkableId (+0x04) - networkableNetId reads it
@@ -103,6 +104,7 @@ ServerConnection::ServerConnection(ConnectionDemoMode demoMode)
     , m_gameId(-1)                                       // +0x184  -1 is "none", not 0
     , m_seesWeather(false)
     , m_hasSpoken(false)
+    , m_knowsKits(false)
 {
     m_executeServer = true;                              // +0x170, the base's field - see above
 }
@@ -311,6 +313,8 @@ void ServerConnection::clientSendDatabase()
                     templ->getId(), networkable->m_networkableId,
                     world::kitCreationIndex(object), world::kitChosenUnlockLevel(object),
                     object->getAbsolutePosition()));
+                if (m_knowsKits && !kits::contentsOf(object).empty())       // [CHOSEN, not recovered] docs/kits.md
+                    m_gameEventManager->addEvent(new KitContentsEvent(networkable->m_networkableId, kits::contentsOf(object)));
                 continue;                                          // kit handled - next descriptor
             }
 

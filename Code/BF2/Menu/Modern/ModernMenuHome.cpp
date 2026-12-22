@@ -56,6 +56,8 @@ Rml::String picture(const std::string& file)
     return file.empty() ? Rml::String("none") : "image( \"" + file + "\" cover center center )";
 }
 
+bool has(const std::vector<int>& values, int wanted) { return std::find(values.begin(), values.end(), wanted) != values.end(); }
+
 int nearest(const std::vector<int>& values, int wanted)
 {
     int best = values.empty() ? 0 : values[0];
@@ -68,7 +70,7 @@ int nearest(const std::vector<int>& values, int wanted)
 } // anonymous namespace
 
 Home::Home(Rml::Context& context, Game& game, Text text, std::function<void()> options)
-    : m_context(context), m_game(game), m_text(std::move(text)), m_options(std::move(options)), m_card(game, m_text),
+    : m_context(context), m_game(game), m_text(std::move(text)), m_options(std::move(options)), m_card(game, context, m_text), m_spawn(game, m_card, m_text),
       m_rules(m_setup, m_matches, m_text)
 {
     bind();
@@ -87,6 +89,7 @@ void Home::bind()
     }
     model.RegisterArray<std::vector<Named>>();
     m_card.bind(model);
+    m_spawn.bind(model);
     m_rules.bind(model, [this](bool click) {
         if (click)
             m_game.sound("buttonPress");
@@ -130,6 +133,8 @@ void Home::bind()
     model.Bind("remembered", &m_remembered);
     model.Bind("creating", &m_creating);
     model.Bind("again", &m_again);
+    model.Bind("solo", &m_solo);
+    model.Bind("noMaps", &m_noMaps);
     model.Bind("deleting", &m_deleting);
     model.Bind("remember", &m_remember);
     model.Bind("draft", &m_draft);
@@ -166,6 +171,9 @@ void Home::bind()
     model.Bind("percentWhole", &m_percentWhole);
     model.Bind("walls", &m_walls);
     model.Bind("facts", &m_facts);
+    model.Bind("leaveTitle", &m_leaveTitle);
+    model.Bind("leaveAbout", &m_leaveAbout);
+    model.Bind("leavePart", &m_leavePart);
     model.Bind("list", &m_list);
     model.Bind("listText", &m_listText);
     model.Bind("listTab", &m_listTab);
@@ -220,29 +228,28 @@ void Home::bind()
     on("pickMap", [this](const Rml::VariantList& with) {
         closeEntry();
         m_setup.map = word(with, 0);
+        if (shownMap() >= 0)
+            return;
         for (const MapChoice& map : m_all)
-            if (map.path == m_setup.map && map.mode == m_setup.mode)
-                return;
-        for (const MapChoice& map : m_all)
-            if (map.path == m_setup.map)
+            if (map.path == m_setup.map && map.solo == m_solo)
             {
-                m_setup.mode = map.mode;
+                chooseMode(m_setup, map.mode);
                 return;
             }
     });
-    // What the bots do not know is shown, and says why it cannot be chosen.
+    // A map that the bots do not know shows co-operative too, and says why it cannot be chosen.
     on("mode", [this](const Rml::VariantList& with) {
+        const std::string mode = word(with, 0);
         for (const MapChoice& map : m_all)
-            if (map.path == m_setup.map && map.mode == word(with, 0) && m_setup.bots && map.botSizes.empty())
-                return say("menu.noBotsMode");
-        m_setup.mode = word(with, 0);
+            if (map.path == m_setup.map && map.mode == mode && map.solo == m_solo)
+            {
+                if (mode != m_setup.mode)
+                    chooseMode(m_setup, mode);
+                return;
+            }
+        say("menu.noBotsHere");
     });
-    on("players", [this](const Rml::VariantList& with) {
-        const std::vector<int> all = sizes();
-        if (std::find(all.begin(), all.end(), number(with, 0)) == all.end())
-            return say("menu.noBotsSize");
-        m_setup.size = number(with, 0);
-    });
+    on("players", [this](const Rml::VariantList& with) { m_setup.size = number(with, 0); });
     on("start", [this](const Rml::VariantList&) { startGame(); });
     on("startList", [this](const Rml::VariantList&) { startList(); });
     on("addMap", [this](const Rml::VariantList& with) {        // the event goes on to pickMap; refreshPlay finds its size
@@ -303,6 +310,7 @@ void Home::bind()
     m_model = model.GetModelHandle();
     m_card.use(m_model);
     m_rules.use(m_model);
+    m_spawn.use(m_model);
 }
 
 // ---- moving about ----
@@ -318,6 +326,8 @@ void Home::opened(Page page)
         m_factsOf.clear();
         m_wasReady = m_touched = m_prepared = false;
     }
+    if (page == Page::Spawn)
+        m_spawn.opened();
     m_next = 0.0;
     m_all.clear();                              // the mod may have changed
     m_layout.clear();
@@ -332,6 +342,23 @@ void Home::readMatches()
 {
     keepMatches();                              // of the profile before, if it is another one now
     m_matches = m_game.matches();
+    turnTo(m_matches, !m_solo);
+}
+
+// Solo and Multiplayer have each their own maps, list and last match.
+void Home::turn(bool solo)
+{
+    closeEntry();
+    if (m_setup.map.empty())
+        readMatches();
+    else
+        m_sides[m_solo] = m_setup;
+    m_setup = m_sides[solo].map.empty() ? lastOf(m_matches, !solo) : m_sides[solo];
+    m_setup.open = !solo;
+    m_layout.clear();                           // its bots are read again
+    turnTo(m_matches, !solo);
+    put(m_solo, solo, "solo");
+    m_model.DirtyVariable("bots");
 }
 
 void Home::openEntry(int place)
@@ -341,8 +368,7 @@ void Home::openEntry(int place)
     if (m_matches.edited < 0)
         m_own = m_setup;
     m_setup = m_matches.list[place];
-    m_setup.bots = m_own.bots;                                  // the same for the whole list
-    m_setup.open = m_own.open;
+    m_setup.open = m_own.open;                                  // the same for the whole list
     m_matches.edited = place;
     m_layout = layoutOf(m_setup);                               // the bots are its own
     m_rules.showTab("match");
@@ -396,15 +422,15 @@ void Home::readLastMatch()
             m_all = m_game.maps();
         for (const MapChoice& map : m_all)
         {
-            const std::vector<int>& sizes = last.bots ? map.botSizes : map.sizes;
-            if (lower(map.path) != lower(last.map) || map.mode != last.mode
-                || std::find(sizes.begin(), sizes.end(), last.size) == sizes.end())
+            if (lower(map.path) != lower(last.map) || map.mode != last.mode || map.solo == last.open
+                || std::find(map.sizes.begin(), map.sizes.end(), last.size) == map.sizes.end())
                 continue;
             again = map.name + (last.bots && last.botCount >= 0 ? ", " + std::to_string(last.botCount) + " " + m_text("menu.botsShort") : std::string());
             m_last.assign(1, last);
             break;
         }
     }
+    turnTo(m_matches, last.open);
     if (m_matches.listWasLast)
     {
         const std::vector<GameSetup> list = playable(matchesOfList(m_matches, last, Rml::Math::RandomInteger(1 << 30)));
@@ -417,8 +443,14 @@ void Home::readLastMatch()
     put(m_again, again, "again");
 }
 
-void Home::go(const std::string& view)
+void Home::go(const std::string& where)
 {
+    const bool matches = where == "solo" || where == "create" || (where == "multi" && m_creates);
+    const std::string view = matches ? "play" : where == "multi" ? "servers" : where;
+    if (matches)
+        turn(where == "solo");
+    if (where == "create" || where == "servers")
+        m_creates = matches;
     if (view == "servers" && m_source.empty())
     {
         m_source = "inet";
@@ -480,6 +512,10 @@ bool Home::back()
     m_turns = true;
     if (m_page == Page::Loading || m_page == Page::Round)
         return true;                            // nowhere to go back to
+    if (m_card.back())
+        return true;
+    if (m_page == Page::Spawn)
+        return m_spawn.back();                  // or the pause page opens over it
     if (m_creating || m_deleting || m_asksPassword)
     {
         put(m_creating, false, "creating");
@@ -505,6 +541,8 @@ bool Home::back()
     return false;
 }
 
+bool Home::step(int by) { return m_card.step(by); }
+
 void Home::touched()
 {
     if (m_page == Page::Loading && m_ready)
@@ -518,6 +556,8 @@ void Home::accept()
         if (m_ready)
             m_game.enter();
     }
+    else if (m_page == Page::Spawn)
+        m_spawn.go();
     else if (m_page != Page::Home)
         return;
     else if (m_view == "login")
@@ -556,9 +596,21 @@ void Home::refresh(Page page, bool still)
     m_seen = now;
     if (page == Page::Loading)
         refreshLoading();                       // few frames are drawn then, and each counts
+    if (page == Page::Leaving)
+    {
+        std::string level;
+        int percent = 0;
+        put(m_leaveTitle, Rml::String(m_text(m_game.leaving(level, percent))), "leaveTitle");
+        put(m_leaveAbout, Rml::String(level), "leaveAbout");
+        put(m_leavePart, percent, "leavePart");
+        put(m_title, Rml::String(m_game.title()), "title");
+        return;
+    }
     GameSetup setup;
     if (page == Page::Sheet && m_game.sheet(setup))
         m_card.show(m_game.card(setup), 100);
+    if (page == Page::Spawn)
+        m_spawn.refresh();
     if (now < m_next)
         return;
     m_next = now + 0.15;
@@ -661,18 +713,37 @@ void Home::loginNow()
 int Home::shownMap() const
 {
     for (size_t i = 0; i < m_all.size(); ++i)
-        if (m_all[i].path == m_setup.map && m_all[i].mode == m_setup.mode)
+        if (m_all[i].path == m_setup.map && m_all[i].mode == m_setup.mode && m_all[i].solo == m_solo)
             return static_cast<int>(i);
     return -1;
 }
 
-std::vector<int> Home::sizes() const
+// In Solo a map is chosen by its size, whichever of its layouts has it.
+std::vector<int> Home::sizes() const { return sizesOf(m_setup.map); }
+
+std::vector<int> Home::sizesOf(const std::string& path) const
 {
-    const int place = shownMap();
-    if (place < 0)
-        return std::vector<int>();
-    return m_setup.bots ? m_all[place].botSizes : m_all[place].sizes;
+    std::vector<int> all;
+    for (const MapChoice& map : m_all)
+        if (map.path == path && map.solo == m_solo && (m_solo || map.mode == m_setup.mode))
+            all.insert(all.end(), map.sizes.begin(), map.sizes.end());
+    std::sort(all.begin(), all.end());
+    all.erase(std::unique(all.begin(), all.end()), all.end());
+    return all;
 }
+
+// The one that the game takes for that size, where the level has it there; else the first that has it.
+std::string Home::modeOfSize() const
+{
+    const std::string usual = m_setup.size <= 16 ? "sp1" : m_setup.size <= 32 ? "sp2" : "sp3";
+    std::string found;
+    for (const MapChoice& map : m_all)
+        if (map.solo && map.path == m_setup.map && has(map.sizes, m_setup.size) && (found.empty() || map.mode == usual))
+            found = map.mode;
+    return found;
+}
+
+std::string Home::modeName(const GameSetup& setup) const { return m_text(setup.open || ofSolo(setup.mode) ? "mode." + setup.mode : "mode.solo"); }
 
 std::string Home::layoutOf(const GameSetup& setup) { return setup.map + "/" + setup.mode + "/" + std::to_string(setup.size); }
 
@@ -680,35 +751,28 @@ void Home::refreshPlay()
 {
     if (m_all.empty())
         m_all = m_game.maps();
-    if (m_setup.map.empty())
+    if (shownMap() < 0)
     {
-        readMatches();
-        if (!m_matches.last.map.empty())
-            m_setup = m_matches.last;           // the page opens on it
-        m_model.DirtyVariable("bots");
-    }
-    if (shownMap() < 0 && !m_all.empty())
-    {
-        // The first map that can be played with bots.
-        const MapChoice* first = &m_all[0];
+        // Another mode of the map, else the first map that can be played with bots.
+        const MapChoice* first = nullptr;
         for (const MapChoice& map : m_all)
-            if (first->botSizes.empty() && !map.botSizes.empty())
+            if (map.solo == m_solo && (!first || (!m_solo && first->mode != kCoop && map.mode == kCoop)))
                 first = &map;
-        m_setup.map = first->path;
-        m_setup.mode = first->mode;
-    }
-    // Bots know only some modes of a map: one of those then.
-    const auto known = [this](const MapChoice& map) { return !m_setup.bots || !map.botSizes.empty(); };
-    if (sizes().empty())
         for (const MapChoice& map : m_all)
-            if (map.path == m_setup.map && known(map))
+            if (map.solo == m_solo && lower(map.path) == lower(m_setup.map))
             {
-                m_setup.mode = map.mode;
+                first = &map;
                 break;
             }
+        m_setup.map = first ? first->path : std::string();
+        if (first)
+            chooseMode(m_setup, first->mode);
+    }
     const std::vector<int> offered = sizes();
-    if (!offered.empty() && std::find(offered.begin(), offered.end(), m_setup.size) == offered.end())
+    if (!offered.empty() && !has(offered, m_setup.size))
         m_setup.size = nearest(offered, m_setup.size);
+    if (m_solo && shownMap() >= 0 && !has(m_all[shownMap()].sizes, m_setup.size))
+        chooseMode(m_setup, modeOfSize());
     // Each map has bots of its own: Matches::maps.
     const std::string layout = layoutOf(m_setup);
     if (layout != m_layout)
@@ -731,24 +795,32 @@ void Home::refreshPlay()
     std::vector<Named> maps, modes, sizeNames;
     for (const MapChoice& map : m_all)
     {
+        if (map.solo != m_solo)
+            continue;
         if (maps.empty() || maps.back().name != map.path)
-            maps.push_back({ map.path, map.name, m_text(map.botSizes.empty() ? "menu.noBots" : "menu.withBots"), map.path == m_setup.map });
-        else if (!map.botSizes.empty())
-            maps.back().note = m_text("menu.withBots");
-        if (map.path == m_setup.map)            // the note of one that the bots do not know: it is pale
-            modes.push_back({ map.mode, m_text("mode." + map.mode), known(map) ? "" : "off", map.mode == m_setup.mode });
+        {
+            std::string all;                    // the sizes that it has in the mode of the page
+            for (const int size : sizesOf(map.path))
+                all += (all.empty() ? "" : "  \xC2\xB7  ") + std::to_string(size);
+            maps.push_back({ map.path, map.name, all.empty() ? m_text(m_setup.mode + ".missing") : all + " " + m_text("load.players"), map.path == m_setup.map });
+        }
+        if (map.path == m_setup.map && (!m_solo || has(map.sizes, m_setup.size)))
+            modes.push_back({ map.mode, m_text("mode." + map.mode), "", map.mode == m_setup.mode });
     }
-    if (shownMap() >= 0)
-        for (int size : m_all[shownMap()].sizes)
-            sizeNames.push_back({ std::to_string(size), std::to_string(size),
-                                  std::find(offered.begin(), offered.end(), size) == offered.end() ? "off" : "", size == m_setup.size });
-    const std::string help = "mode." + m_setup.mode + ".help";
+    if (m_solo && modes.size() < 2)             // the size says it all
+        modes.clear();
+    if (!m_solo && !modes.empty() && modes[0].name != kCoop)        // pale: the bots do not know this map
+        modes.insert(modes.begin(), Named{ kCoop, m_text(std::string("mode.") + kCoop), "off", false });
+    for (const int size : offered)
+        sizeNames.push_back({ std::to_string(size), std::to_string(size), "", size == m_setup.size });
+    put(m_noMaps, maps.empty(), "noMaps");
+    const std::string help = "mode." + (m_solo ? std::string("solo") : m_setup.mode) + ".help";
     put(m_modeHelp, Rml::String(m_text(help) == help ? std::string() : m_text(help)), "modeHelp");
     const std::shared_ptr<const MapCard> card = shownMap() < 0 ? std::shared_ptr<const MapCard>() : m_game.card(m_setup);
     m_card.show(ruled(card, m_setup), m_setup.tickets);
     const std::string sides[2] = { card && !card->team[0].empty() ? m_card.teamName(card->team[0]) : std::string(),
                                    card && !card->team[1].empty() ? m_card.teamName(card->team[1]) : std::string() };
-    m_rules.show(card.get(), sides);
+    m_rules.show(card.get(), sides, m_game.standard("downTime"), m_game.standard("startDelay"));
     const double time = Rml::GetSystemInterface()->GetElapsedTime();
     if (m_rules.changed())
         m_keepAt = time + 1.0;
@@ -779,8 +851,7 @@ std::vector<GameSetup> Home::playable(const std::vector<GameSetup>& matches)
     for (const GameSetup& one : matches)
         for (const MapChoice& map : m_all)
         {
-            const std::vector<int>& sizes = one.bots ? map.botSizes : map.sizes;
-            if (lower(map.path) == lower(one.map) && map.mode == one.mode && std::find(sizes.begin(), sizes.end(), one.size) != sizes.end())
+            if (lower(map.path) == lower(one.map) && map.mode == one.mode && map.solo != one.open && has(map.sizes, one.size))
             {
                 fine.push_back(one);
                 break;
@@ -804,8 +875,7 @@ void Home::refreshList()
     int fine = 0;
     for (size_t i = 0; i < m_matches.list.size(); ++i)
     {
-        GameSetup one = m_matches.list[i];
-        one.bots = m_setup.bots;
+        const GameSetup& one = m_matches.list[i];
         std::string name = one.map;
         for (const MapChoice& map : m_all)
             if (lower(map.path) == lower(one.map))
@@ -815,7 +885,7 @@ void Home::refreshList()
         if (static_cast<int>(i) == m_matches.edited)
             put(m_editName, Rml::String(std::to_string(i + 1) + ".  " + name), "editName");
         rows.push_back({ std::to_string(i), std::to_string(i + 1) + ".  " + name,
-                         plays ? rulesTold(one) : m_text("mode." + one.mode) + " " + std::to_string(one.size) + ", " + m_text("list.cannot"),
+                         plays ? rulesTold(one) : modeName(one) + " " + std::to_string(one.size) + ", " + m_text("list.cannot"),
                          static_cast<int>(i) == m_matches.edited });
     }
     put(m_editing, m_matches.edited >= 0, "editing");
@@ -832,14 +902,14 @@ std::string Home::rulesTold(const GameSetup& setup) const
     using namespace dice::hfe::matchrules;
     const dice::hfe::matchrules::Rules standard;
     const std::string dot = "  \xC2\xB7  ";
-    std::string told = m_text("mode." + setup.mode) + " " + std::to_string(setup.size);
+    std::string told = modeName(setup) + " " + std::to_string(setup.size);
     if (setup.bots)
     {
         told += dot + (setup.botCount < 0 ? m_text("list.botsOfMap") : std::to_string(setup.botCount) + " " + m_text("menu.botsShort"));
         const int one = setup.rules[LevelOne], two = setup.rules[LevelTwo];
         if (one >= 0 || two >= 0)
         {
-            const std::string names[] = { m_text(one < 0 ? "level.mod" : "level." + std::to_string(one)), m_text(two < 0 ? "level.mod" : "level." + std::to_string(two)) };
+            const std::string names[] = { m_text(one < 0 ? "rule.default" : "level." + std::to_string(one)), m_text(two < 0 ? "rule.default" : "level." + std::to_string(two)) };
             told += ", " + names[0] + (one == two ? std::string() : " / " + names[1]);
         }
         if (setup.rules[Range] != standard[Range])
@@ -850,7 +920,7 @@ std::string Home::rulesTold(const GameSetup& setup) const
     if (setup.minutes)
         told += dot + std::to_string(setup.minutes) + " min";
     told += dot + std::string(listed(setup.rules[Rounds], "list.round", "list.rounds"));
-    for (const Rule rule : { Vehicles, Weather })
+    for (const Rule rule : { Vehicles, Weather, Kits })
         if (setup.rules[rule] != standard[rule])
             told += dot + m_text(std::string("rule.") + offer(rule).name + std::to_string(setup.rules[rule]));
     if (setup.rules[SpawnTime] != standard[SpawnTime])
@@ -869,7 +939,7 @@ void Home::startMatches(const std::vector<GameSetup>& matches, const GameSetup& 
     if (refusal.empty())
     {
         const GameSetup kept = last;                            // it may be the one that is replaced
-        m_matches.last = kept;
+        played(m_matches, kept);
         m_matches.listWasLast = matches.size() > 1;
         m_keepAt = 1.0;
         keepMatches();
@@ -880,7 +950,7 @@ void Home::startMatches(const std::vector<GameSetup>& matches, const GameSetup& 
 void Home::startGame()
 {
     if (sizes().empty())
-        return say(m_setup.bots ? "menu.noBotsHere" : "menu.chooseMap");
+        return say("menu.chooseMap");
     startMatches(std::vector<GameSetup>(1, m_setup), m_setup);
 }
 
@@ -1087,9 +1157,12 @@ void Home::refreshLoading()
         const dice::hfe::matchrules::Rules& rules = now.setup.rules;
         if (now.setup.bots)
         {
-            fact("load.bots", now.setup.botCount < 0 ? m_text("rule.byMap") : std::to_string(now.setup.botCount));
-            const std::string levels[] = { m_text(rules[LevelOne] < 0 ? "level.mod" : "level." + std::to_string(rules[LevelOne])),
-                                           m_text(rules[LevelTwo] < 0 ? "level.mod" : "level." + std::to_string(rules[LevelTwo])) };
+            // What the level and the mod say where the player has chosen nothing.
+            const Defaults map = now.card ? now.card->defaults : Defaults();
+            const int count = now.setup.botCount < 0 ? map.bots : now.setup.botCount, one = rules[LevelOne] < 0 ? map.level[0] : rules[LevelOne],
+                      two = rules[LevelTwo] < 0 ? map.level[1] : rules[LevelTwo];
+            fact("load.bots", count < 0 ? m_text("rule.default") : std::to_string(count));
+            const std::string levels[] = { m_text(one < 0 ? "rule.default" : "level." + std::to_string(one)), m_text(two < 0 ? "rule.default" : "level." + std::to_string(two)) };
             fact("load.skill", levels[0] == levels[1] ? levels[0] : levels[0] + " / " + levels[1]);
         }
         fact("load.minutes", now.setup.minutes ? std::to_string(now.setup.minutes) + " min" : m_text("menu.noLimit"));

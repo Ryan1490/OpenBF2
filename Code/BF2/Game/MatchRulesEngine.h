@@ -14,8 +14,10 @@ namespace world { class IObjectTemplate; }
 namespace matchrules {
 
 // For the match that the player has just asked for, and those that follow it on the same server. `open`: other computers of the
-// network can join; else the server has a password that nobody knows. The player of this computer needs none.
+// network see it and can join.
 void choose(const Rules& rules, bool bots, int count, bool open);
+// This computer alone: the server listens to 127.0.0.1, answers no search for servers, and has a password that nobody knows.
+bool closed();
 
 // The maps that follow each other, each with its own rules: levelBegins takes those of the map that comes. After choose().
 struct Planned
@@ -25,6 +27,7 @@ struct Planned
     Rules       rules;
     int         count;                  // of bots; -1: what the map says
     int         minutes, tickets;       // 0: no limit; percent
+    bool        bots;
 };
 void plan(const std::vector<Planned>& maps);
 void serverStarts();                    // just before the server tells the network its password
@@ -32,9 +35,11 @@ int  planned();                         // which of them is played, from 0; -1: 
 void forget();                          // another match, or somebody else's server
 const Rules* chosen();                  // null: none
 
+void mapBegins();                       // before the server asks whether the map has bots
 void levelBegins(bool server);          // before the mod's scripts
 void levelScriptsRan();                 // after GamePlayObjects.con: a level can set the number of bots there
 
+int   serverStandard(Rule rule);        // seconds of DownTime or StartDelay in the server's own file; -1: another rule
 void  weightSides(float& one, float& two);                                                     // for the next bot
 bool  leavesOut(const std::string& vehicle, const world::IObjectTemplate* objectTemplate);     // not in this match
 float rangeShare();                                                                            // of what a bot's weapon reaches

@@ -24,13 +24,17 @@ struct CardFlag
     dice::hfe::mapinfo::Flag told;          // what taking it asks for and brings
 };
 
+enum CardSort { Driven, Asset, Gun };       // a vehicle, what the commander uses, a weapon that stays where it is
+
 struct CardVehicle                          // those of a side that are alike, also in the time until the next one
 {
-    std::string name, icon, kind;           // kind: "tank", "apc", ... of mapinfo::kindOf
+    std::string name, icon, kind;           // kind: "tank", "apc", ... of mapinfo::kindOf; mapinfo::Look::asset; mapinfo::Look::gun
     int         team, count;
     double      soonest, latest;            // seconds; negative: not told
     bool        later;                      // only once that side has taken the flag
     std::vector<int> flags;                 // of MapCard::flags, each once
+    CardSort    sort;
+    bool        held;                       // there at the start, at a flag that the enemy can take: it is his then
 };
 
 struct CardSpot                             // where a vehicle stands
@@ -43,6 +47,8 @@ struct CardSpot                             // where a vehicle stands
     bool        later;                      // nothing stands there at the start; team 0: it is for whoever takes the flag
     bool        quiet;                      // another one has this place at the start
     int         flag;                       // of MapCard::flags; -1: none
+    CardSort    sort;
+    bool        held;                       // as CardVehicle::held
 };
 
 struct MapCard
@@ -58,7 +64,13 @@ struct MapCard
     std::vector<CardSpot>    spots;
     std::string team[2], banner[2];         // "US", and its flag
     bool        ranges = false;             // mapinfo::Plan::ranges
+    dice::hfe::matchrules::Defaults defaults;           // its bots where the player chooses nothing
     int         tickets[2] = { -1, -1 };    // before the percentage of the server; negative: not told
+    std::vector<std::string> photos;        // the pictures of its loading screen
+
+    // Where a place of the world is, in sizes of the frame.
+    double across(double x) const { return metres > 0.0 ? (x + left * metres + zoom * metres / 2.0) / metres : 0.0; }
+    double down(double z) const { return metres > 0.0 ? (top * metres + zoom * metres / 2.0 - z) / metres : 0.0; }
 };
 
 struct CardFiles
@@ -66,13 +78,16 @@ struct CardFiles
     std::function<std::string(const std::string& path)> level;          // the text of a file of the level's server.zip
     std::function<std::string(const std::string& path)> game;           // the text of a file of the mod
     std::function<std::string(const std::string& vehicle)> tweak;       // the text of its .tweak
-    std::function<std::string(const std::string& path)> picture;        // of Menu/HUD/Texture, whatever its ending; empty: there is none
+    std::function<std::string(const std::string& path)> picture;        // of Menu/HUD/Texture, whatever its ending; empty: none, or allBlack
     std::function<std::string(const std::string& key, const std::string& otherwise)> text;
 };
 
-// `plan` and `legs` are for mapinfo::hatchingOf. The caller fills level, title, mode, ground and hatching.
+// `plan` and `legs` are for mapinfo::hatchingOf. The caller fills level, title, mode, ground, hatching and photos.
 MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const dice::hfe::mapinfo::Description& map,
                dice::hfe::mapinfo::Plan& plan, std::vector<dice::hfe::mapinfo::Leg>& legs);
+
+// An icon that says nothing on the page: a compressed .dds without any colour.
+bool allBlack(const std::string& dds);
 
 // The card under the rules of a match: without the vehicles that are left out, and with the time until the next one.
 MapCard underRules(const MapCard& card, const dice::hfe::matchrules::Rules& rules);
