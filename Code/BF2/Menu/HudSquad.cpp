@@ -946,6 +946,10 @@ bool HudSquad::setCreateMode(bool enabled)
             return true;
         }
         m_createVisible = false;
+        // [CHOSEN, not recovered] Retail fix "Nobody is told that there are too many squads unless he makes one"
+        // (docs/retail-fixes.md). Retail (0x78F6DA) says it also when the spawn screen closes and there was no panel to close.
+        if (!enabled)
+            return false;
         const std::wstring text = hudManager->getLocalizedString("HUD_HUD_SQUAD_MAX_REACHED");
         hudManager->addServerChat(text, 0);
         g_bfSound->playSound(std::string("warning"));
