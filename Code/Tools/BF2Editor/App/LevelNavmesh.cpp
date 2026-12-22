@@ -1014,45 +1014,8 @@ bool LevelNavmesh::write(const std::string& oldLines, std::string& lines, std::s
         return false;
     }
     std::vector<unsigned char> bytes;
-    NavmeshOwn own, back;
-    own.shape = settings.shape();
-    own.edits = all().text();
-    own.traces.take(scene());
-    struct Lends                                                // tens of megabytes: no second copy of them
-    {
-        std::vector<NavmeshPiece> &mine, &there;
-        Lends(std::vector<NavmeshPiece>& a, std::vector<NavmeshPiece>& b) : mine(a), there(b) { mine.swap(there); }
-        ~Lends() { mine.swap(there); }
-    };
-    {
-        const Lends lends(m_pieces, own.pieces);
-        writeOwn(own, bytes);
-    }
-    if (!readOwn(bytes, back) || back.edits != own.edits || back.shape != own.shape)
-    {
-        wrong = "the mesh does not read back";
+    if (!pack(m_pieces, all(), true, bytes, wrong))
         return false;
-    }
-    for (int body = 0; body < kNavmeshBodies; ++body)
-    {
-        const NavmeshPiece& piece = back.pieces[body];
-        NavmeshStore trial;
-        bool good = piece.body == static_cast<unsigned int>(body) && trial.open(piece.grid, settings.VehicleStep)
-                 && piece.tiles.size() == static_cast<size_t>(piece.grid.count());
-        for (size_t i = 0; i < piece.tiles.size() && good; ++i)
-            good = piece.tiles[i].empty() || trial.put(static_cast<int>(i) % piece.grid.across, static_cast<int>(i) / piece.grid.across, piece.tiles[i]);
-        if (good)
-        {
-            trial.setJoins(store(body).joins());
-            trial.join();
-            good = trial.tiles() == store(body).tiles() && trial.polygons() == store(body).polygons() && trial.zones() == store(body).zones();
-        }
-        if (!good)
-        {
-            wrong = std::string("the mesh for a ") + nameOf(body) + " does not open the way the game opens it";
-            return false;
-        }
-    }
     mesh.assign(reinterpret_cast<const char*>(&bytes[0]), bytes.size());
     return true;
 }

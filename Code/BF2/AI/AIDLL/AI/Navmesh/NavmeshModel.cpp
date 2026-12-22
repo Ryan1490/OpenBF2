@@ -179,6 +179,7 @@ bool NavmeshModel::prepare(float slope, const NavmeshOwn& own)
 {
     const NavmeshSettings given = settings;
     settings.read(own.shape);                           // its squares only fit others made alike
+    settings.layers = settings.layers & given.layers;
     prepare(slope);
     if (fits(own.pieces))
         return true;
@@ -215,7 +216,7 @@ bool NavmeshModel::make(std::vector<NavmeshPiece>& pieces, int threads, const st
                 pieces[body].grid = grid;
                 pieces[body].tiles.assign(grid.count(), NavmeshTile());
             }
-        for (int i = 0; i < grid.count(); ++i)
+        for (int i = 0; i < grid.count() && m_builder->makes(layer); ++i)
         {
             const Task task = {layer, i % grid.across, i / grid.across};
             tasks.push_back(task);
@@ -275,6 +276,73 @@ bool NavmeshModel::make(std::vector<NavmeshPiece>& pieces, int threads, const st
     return left.size() * 20 < tasks.size();
 }
 
+bool NavmeshModel::layEdits(std::vector<NavmeshPiece>& pieces, const std::vector<NavmeshBox>& changes, int threads,
+                            const std::function<void()>& breathe)
+{
+    Squares squares;
+    touch(changes, squares);
+    for (std::size_t i = 0; i < squares.size(); ++i)
+        squares[i]->additions = m_additions;
+    shareOut(static_cast<int>(squares.size()), threads, [&](int i) { build(*squares[i]); }, breathe);
+    m_builder->rest();
+    for (std::size_t i = 0; i < squares.size(); ++i)
+    {
+        Square& square = *squares[i];
+        if (!square.good)
+            return false;
+        for (int body = 0; body < kNavmeshBodies; ++body)
+            if (NavmeshBuilder::layerOf(body) == square.layer)
+                pieces[body].tiles[static_cast<std::size_t>(square.z) * pieces[body].grid.across + square.x].swap(square.tiles[body]);
+    }
+    return true;
+}
+
+bool NavmeshModel::pack(std::vector<NavmeshPiece>& pieces, const NavmeshEdits& edits, bool compares, std::vector<unsigned char>& file,
+                        std::string& wrong) const
+{
+    NavmeshOwn own, back;
+    own.shape = settings.shape();
+    own.edits = edits.text();
+    own.traces.take(*m_scene);
+    struct Lends                                                // tens of megabytes: no second copy of them
+    {
+        std::vector<NavmeshPiece> &mine, &there;
+        Lends(std::vector<NavmeshPiece>& a, std::vector<NavmeshPiece>& b) : mine(a), there(b) { mine.swap(there); }
+        ~Lends() { mine.swap(there); }
+    };
+    {
+        const Lends lends(pieces, own.pieces);
+        writeOwn(own, file);
+    }
+    if (!readOwn(file, back) || back.edits != own.edits || back.shape != own.shape)
+    {
+        wrong = "the mesh does not read back";
+        return false;
+    }
+    for (int body = 0; body < kNavmeshBodies; ++body)
+    {
+        const NavmeshPiece& piece = back.pieces[body];
+        NavmeshStore trial;
+        bool good = piece.body == static_cast<unsigned int>(body) && piece.tiles == pieces[body].tiles && trial.open(piece.grid, settings.VehicleStep)
+                 && piece.tiles.size() == static_cast<std::size_t>(piece.grid.count());
+        for (std::size_t i = 0; i < piece.tiles.size() && good; ++i)
+            good = piece.tiles[i].empty() || trial.put(static_cast<int>(i) % piece.grid.across, static_cast<int>(i) / piece.grid.across, piece.tiles[i]);
+        if (good && compares)
+        {
+            const NavmeshStore& store = m_stores[body];
+            trial.setJoins(store.joins());
+            trial.join();
+            good = trial.tiles() == store.tiles() && trial.polygons() == store.polygons() && trial.zones() == store.zones();
+        }
+        if (!good)
+        {
+            wrong = std::string("the mesh for a ") + kBodies[body] + " does not open the way the game opens it";
+            return false;
+        }
+    }
+    return true;
+}
+
 bool NavmeshModel::place(std::vector<NavmeshPiece>& pieces)
 {
     int refused = 0;
@@ -283,6 +351,8 @@ bool NavmeshModel::place(std::vector<NavmeshPiece>& pieces)
         NavmeshStore& store = m_stores[pieces[i].body];
         if (!store.open(pieces[i].grid, settings.VehicleStep))
             return false;
+        if (!settings.makes(static_cast<int>(pieces[i].body)))
+            pieces[i].tiles.assign(pieces[i].tiles.size(), NavmeshTile());      // the level has it, its settings no longer want it
         for (std::size_t j = 0; j < pieces[i].tiles.size(); ++j)
         {
             if (!pieces[i].tiles[j].empty()
@@ -510,6 +580,8 @@ void NavmeshModel::touch(const std::vector<NavmeshBox>& changes, Squares& out) c
 {
     for (int layer = 0; layer < kNavmeshLayers; ++layer)
     {
+        if (!m_builder->makes(layer))
+            continue;
         const NavmeshGrid grid = m_builder->gridOf(layer);
         const float border = m_builder->border(layer);
         std::set<int> squares;
@@ -680,6 +752,38 @@ int NavmeshModel::zoneOfFlags(int body) const
     return m_main[body] >= 0 && m_stores[body].find(m_mainAt[body], 3.0f, 3.0f, 3.0f, -1, spot) ? m_stores[body].zoneOf(spot.polygon) : 0;
 }
 
+void NavmeshModel::unreached(std::vector<std::string>& flags, std::vector<std::string>& vehicles) const
+{
+    int land = 0;                                               // how many meshes there are for vehicles
+    for (int body = BodyJeep; body <= BodyTank; ++body)
+        land += settings.makes(body);
+    for (std::size_t i = 0; i < m_problems.size(); ++i)
+    {
+        const NavmeshProblem& one = m_problems[i];
+        const std::string name = one.text.substr(0, one.text.find(':'));
+        if (one.body == BodySoldier && name.compare(0, 5, "flag ") == 0)
+            flags.push_back(one.text);
+        if (one.body == BodySoldier || name.compare(0, 8, "vehicle ") != 0)
+            continue;
+        int first = -1, without = 0;
+        for (std::size_t j = 0; j < m_problems.size(); ++j)
+        {
+            const NavmeshProblem& other = m_problems[j];
+            if (other.body == BodySoldier || other.at.x != one.at.x || other.at.y != one.at.y || other.at.z != one.at.z
+                || other.text.compare(0, name.size() + 1, name + ":") != 0)
+                continue;
+            first = first < 0 ? static_cast<int>(j) : first;
+            ++without;
+        }
+        if (first == static_cast<int>(i) && without >= land)
+        {
+            char where[64];
+            std::sprintf(where, " at %.0f/%.0f/%.0f", one.at.x, one.at.y, one.at.z);
+            vehicles.push_back(name + where + one.text.substr(name.size()));
+        }
+    }
+}
+
 void NavmeshModel::report(bool withLayer)
 {
     std::vector<NavmeshMark> marks;
@@ -695,6 +799,13 @@ void NavmeshModel::report(bool withLayer)
         std::vector<Zones> zones(marks.size());
         std::map<int, int> touched;
         m_main[body] = -1;
+        if (!settings.makes(body))
+        {
+            const int wider = navmeshBodyFor(body, settings.layers);
+            say("%s: no mesh (setNavmesh Layers): %s%s", kBodies[body], wider >= 0 ? "they go by that of the " : "they keep to the shipped one",
+                wider >= 0 ? kBodies[wider] : "");
+            continue;
+        }
         for (std::size_t i = 0; i < marks.size(); ++i)
         {
             const NavmeshMark& mark = marks[i];

@@ -31,6 +31,7 @@
 #include "../BF2/External/recastnavigation/Detour/Include/DetourNavMeshBuilder.h"
 #include "../BF2/External/recastnavigation/Detour/Include/DetourNavMeshQuery.h"
 #include "../BF2/External/recastnavigation/Recast/Include/RecastAlloc.h"
+#include "../BF2/Game/NavmeshProgress.h"
 
 using namespace dice::hfe;
 using namespace dice::hfe::ai;
@@ -1995,7 +1996,7 @@ public:
     virtual bool runLevelFile() { return false; }
     virtual bool readLevelMesh(std::vector<unsigned char>&) { return false; }
     virtual void breathe() {}
-    virtual int prepareRotation() { return 0; }
+    virtual int prepareRotation(const std::vector<std::string>&) { return 0; }
     virtual bool isPreparing() const { return false; }
     virtual bool goOn() { return false; }
 
@@ -2093,6 +2094,10 @@ public:
     }
     using NavmeshModel::readLevel;
     using NavmeshModel::prepare;
+    using NavmeshModel::setEdits;
+    using NavmeshModel::layEdits;
+    using NavmeshModel::pack;
+    using NavmeshModel::place;
     using NavmeshModel::fits;
     using NavmeshModel::hasThings;
     using NavmeshModel::make;
@@ -2506,6 +2511,165 @@ void whatStandsThere()
     check(model.step(10.0) == 0 && model.version() == version, "nothing new, nothing made");
 }
 
+// What a level asks for in its AI files, and whose mesh each then goes by.
+void levelSettings()
+{
+    NavmeshSettings settings;
+    const NavmeshSettings engine;
+    check(settings.Generate == 0.0f && settings.Keep == 0.0f && settings.layers == kAllBodies, "nothing is made or kept unless asked for");
+    check(settings.unlike(engine, true).empty(), "as the engine has it");
+    const std::string plain = settings.shape();
+    std::vector<unsigned char> before, after;
+    settings.pack(before);
+    check(plain.find("Layers") == std::string::npos, "all the bodies: the files made before stay good");
+    check(settings.set("Layers", "jeep+tank") && settings.layers == (1 << BodySoldier | 1 << BodyJeep | 1 << BodyTank), "soldiers always have theirs");
+    settings.pack(after);
+    check(after.size() == before.size() + 1, "another choice is another file");
+    check(!settings.set("layers", "bicycle") && settings.layers == (1 << BodySoldier | 1 << BodyJeep | 1 << BodyTank), "no such body: nothing changed");
+    settings.set("TankRadius", "2.5");
+    settings.set("Generate", "1");
+    const std::string all = settings.unlike(engine, true), shapes = settings.unlike(engine, false);
+    check(all.find("TankRadius 2.5") != std::string::npos && all.find("Generate 1") != std::string::npos && all.find("Layers ") != std::string::npos,
+          "what is not as the engine has it");
+    check(shapes.find("Generate") == std::string::npos && shapes.find("TankRadius 2.5") != std::string::npos, "and what of it shapes a mesh");
+    NavmeshSettings back;
+    back.read(settings.shape());
+    check(back.layers == settings.layers && back.TankRadius == settings.TankRadius, "a file brings its bodies with it");
+    back.read(plain);
+    check(back.layers == kAllBodies, "and an older one has all of them");
+    check(navmeshBodyFor(BodyArmour, settings.layers) == BodyTank && navmeshBodyFor(BodyJeep, settings.layers) == BodyJeep, "the next wider one");
+    check(navmeshBodyFor(BodyBoat, settings.layers) == -1 && navmeshBodyFor(BodyTank, 1 << BodySoldier | 1 << BodyJeep) == -1
+              && navmeshBodyFor(-1, kAllBodies) == -1, "none for a boat, nor one narrower");
+}
+
+// Some bodies left out: the others have the very squares they have with all of them.
+void someBodies()
+{
+    Level level;
+    NavmeshScene scene;
+    flat(scene);
+    NavmeshShape crate;
+    box(crate, 10.0f, -1.0f, 10.0f, 11.0f, 2.0f, 11.0f);
+    add(scene, crate);
+    level.own = scene.level;
+    Model all, some;
+    std::vector<NavmeshPiece> whole, part;
+    some.settings.set("Layers", "soldier+tank");
+    check(all.load(level, whole) && some.load(level, part), "both are made");
+    check(all.mark() != some.mark(), "and kept apart");
+    check(part[BodySoldier].tiles == whole[BodySoldier].tiles && part[BodyTank].tiles == whole[BodyTank].tiles, "the same squares");
+    std::size_t bytes = 0;
+    for (int body = 0; body < kNavmeshBodies; ++body)
+        for (std::size_t i = 0; i < part[body].tiles.size() && body != BodySoldier && body != BodyTank; ++i)
+            bytes += part[body].tiles[i].size();
+    check(bytes == 0, "nothing for the others");
+    check(some.walks(BodyTank, -10.0f, -10.0f) && !some.walks(BodyJeep, -10.0f, -10.0f), "a jeep has no mesh");
+    some.open();
+    std::vector<std::string> flags, vehicles;
+    some.unreached(flags, vehicles);
+    check(flags.empty() && vehicles.empty(), "no flag, no vehicle, nothing to complain about");
+    NavmeshEdits edits;
+    std::string wrong;
+    edits.add("closeNavmesh", words("-10/0/-10 3"), wrong);
+    check(some.edit(edits) > 0 && !some.walks(BodyTank, -10.0f, -10.0f) && !some.walks(BodyJeep, 0.0f, 0.0f), "nor gets one when something changes");
+
+    // The level's own file, as the server writes it.
+    Model writer;
+    writer.settings.set("Layers", "soldier+tank");
+    std::vector<NavmeshPiece> pieces;
+    std::vector<NavmeshBox> changes;
+    bool made = false;
+    writer.readLevel(level);
+    writer.prepare(0.0f);
+    check(writer.make(pieces, 4, [](int, int) { return true; }, made) && made, "made for the file");
+    writer.setEdits(edits, changes);
+    check(!changes.empty() && writer.layEdits(pieces, changes, 2, [] {}), "with the changes by hand in it");
+    std::vector<unsigned char> file;
+    check(writer.pack(pieces, edits, false, file, wrong) && pieces[BodySoldier].tiles.size() == whole[BodySoldier].tiles.size(), "written, and still there");
+    NavmeshOwn own;
+    check(readOwn(file, own) && own.edits == edits.text(), "it reads back");
+    Model game;
+    check(game.readLevel(level) && game.prepare(0.0f, own) && game.place(own.pieces), "a game takes it");
+    check(!game.walks(BodySoldier, -10.0f, -10.0f) && game.walks(BodySoldier, 0.0f, 0.0f) && !game.walks(BodyJeep, 0.0f, 0.0f), "closed where the hand closed it");
+    // The level asks for fewer bodies than the file has, then for more.
+    readOwn(file, own);
+    Model fewer;
+    fewer.settings.set("Layers", "soldier");
+    check(fewer.readLevel(level) && fewer.prepare(0.0f, own) && fewer.place(own.pieces) && fewer.walks(BodySoldier, 0.0f, 0.0f)
+              && !fewer.walks(BodyTank, 0.0f, 0.0f), "one the level does not want is left out");
+}
+
+// Which levels of a mod are to be made, and what is told about it.
+void preparation()
+{
+    using namespace dice::hfe::navmesh;
+    const char* const names[] = {"Alpha", "Bravo", "Charlie", "Delta", "Echo"};
+    std::vector<LevelFound> found(5);
+    for (int i = 0; i < 5; ++i)
+    {
+        found[i].name = names[i];
+        found[i].size = 64;
+    }
+    found[1].hasMesh = true;
+    found[2].size = 0;
+    found[3].hasAi = false;
+    found[4].isMods = false;
+    std::vector<LevelOrder> orders;
+    std::vector<LevelProgress> rest;
+    choose("all", found, orders, rest);
+    check(orders.size() == 1 && orders[0].rank == 0 && !orders[0].named, "all: those without");
+    check(rest.size() == 3 && rest[0].state == LevelProgress::Kept && rest[1].state == LevelProgress::Skipped
+              && rest[2].state == LevelProgress::Skipped, "one has its own, two have no bots, the other mod's is not spoken of");
+    orders.clear();
+    rest.clear();
+    choose(" bravo, ALPHA,,nowhere,echo", found, orders, rest);
+    check(orders.size() == 2 && orders[1].rank == 1 && orders[1].named, "by its name: once more");
+    check(rest.size() == 2 && rest[0].state == LevelProgress::Failed && rest[1].state == LevelProgress::Failed && rest[1].name == "nowhere",
+          "a name there is not, and one of another mod");
+    orders.clear();
+    rest.clear();
+    choose("all,Bravo", found, orders, rest);
+    check(orders.size() == 2 && !orders[0].named && orders[1].named, "all, and that one again");
+
+    Progress progress, back;
+    progress.levels.resize(2);
+    progress.levels[0].name = "Alpha";
+    progress.levels[0].state = LevelProgress::Written;
+    progress.levels[0].seconds = 12.5;
+    progress.levels[0].bytes = 3u << 20;
+    progress.levels[0].flags.push_back("flag\tA:\nno way");
+    progress.levels[0].vehicles.push_back("vehicle b");
+    progress.levels[0].note = "a note";
+    progress.levels[1].name = "Bravo";
+    progress.levels[1].state = LevelProgress::Making;
+    progress.levels[1].percent = 40;
+    const std::string text = progress.text();
+    check(back.read(text) && back.levels.size() == 2 && !back.over && back.current() == 1 && back.levels[1].percent == 40, "it reads back");
+    check(back.levels[0].flags.size() == 1 && back.levels[0].flags[0] == "flag A: no way" && back.levels[0].vehicles.size() == 1
+              && back.levels[0].note == "a note" && back.levels[0].bytes == 3u << 20 && back.levels[0].seconds == 12.5, "all of it");
+    std::string dos;
+    for (std::size_t i = 0; i < text.size(); ++i)
+        dos += text[i] == '\n' ? std::string("\r\n") : std::string(1, text[i]);
+    check(Progress().read(dos), "with the line ends of Windows");
+    for (std::size_t i = 0; i < text.size(); ++i)
+        if (back.read(text.substr(0, i)))
+            check(false, "half a file is none");
+    check(back.levels.size() == 2 && !back.read("anything\n"), "and changes nothing");
+    check(describe(back.levels[0]).find("3.0 MB in 1") != std::string::npos, "one line for people");
+    back.giveUp();
+    check(back.levels[0].state == LevelProgress::Written && back.levels[1].state == LevelProgress::Skipped && back.current() < 0
+              && !back.levels[1].note.empty(), "stopped: what is done stays done");
+    Progress told;
+    check(back.over && back.stopped && told.read(back.text()) && told.over && told.stopped, "and whoever reads it knows");
+    told.stopped = false;
+    check(back.read(told.text()) && back.over && !back.stopped, "unlike one that came to its end");
+
+    check(selectsMeshes("rem x\r\n  aiSettings.navigationSystem\tADVANCED\r\n"), "a mod that goes by the mesh");
+    check(!selectsMeshes("") && !selectsMeshes("rem aiSettings.navigationSystem Advanced\n") && !selectsMeshes("aiSettings.navigationSystem\n"),
+          "and one that does not");
+    check(!selectsMeshes("aiSettings.navigationSystem Advanced\naiSettings.navigationSystem Legacy"), "the last line counts");
+}
+
 void editedModel()
 {
     Level level;
@@ -2575,7 +2739,7 @@ void editedModel()
     other.read(own.shape);
     check(other.VehicleCell == model.settings.VehicleCell, "its settings come with it");
     other.read(own.shape + "Generate 0\nFollow 0\nSearchThreads 0\nnothing\n");
-    check(other.Generate == 1.0f && other.Follow == 1.0f && other.SearchThreads == model.settings.SearchThreads, "and none that shapes no mesh");
+    check(other.Generate == 0.0f && other.Follow == 1.0f && other.SearchThreads == model.settings.SearchThreads, "and none that shapes no mesh");
     {
         // Bodies in each other's place, or one missing; one made for another ground.
         NavmeshOwn bad = own;
@@ -3416,6 +3580,9 @@ int main()
     whereTheyComeUp();
     offTheRoof();
     whatStandsThere();
+    levelSettings();
+    someBodies();
+    preparation();
     editedModel();
     drivesOutside();
     drivesInVain();

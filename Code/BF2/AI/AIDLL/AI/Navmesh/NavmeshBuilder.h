@@ -91,7 +91,9 @@ public:
     NavmeshGrid gridOf(int layer) const;
     float radiusOf(int body) const;
     float heightOf(int body) const;
-    // Fills the tiles of the layer's bodies, leaves the others alone. `error` says what Recast refused, or that there is no
+    // Whether the settings have a mesh made for any body of that layer.
+    bool makes(int layer) const;
+    // Fills the tiles of the layer's bodies, leaves the others alone; those the settings leave out stay empty. `error` says what Recast refused, or that there is no
     // memory left.
     bool build(int layer, int x, int z, const NavmeshAdditions* additions, NavmeshTile (&out)[kNavmeshBodies],
                std::string& error) const;

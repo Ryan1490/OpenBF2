@@ -12,6 +12,7 @@
 #include "../Main/CommonSingletonServer.h"
 #include "../../../AIInterface/BFKnowledge/BFGameEffector.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
+#include "../../../../Core/GameLogs.h"
 
 namespace dice {
 namespace hfe {
@@ -410,7 +411,7 @@ void say(LogFile file, const char* format, ...)
     if (!logs.opened[file])
     {
         logs.opened[file] = true;
-        out = std::fopen(names[file], logs.first ? "w" : "a");
+        out = writesGameLogs() ? std::fopen(names[file], logs.first ? "w" : "a") : 0;
         if (out && !logs.first)
             std::fputs("==== next map or round\n", out);
     }

@@ -1726,6 +1726,14 @@ cl %FLAGS0% "%~dp0..\BF2\Game\GraphicsSettingsEngine.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Menu\Modern\ModernMenuBridge.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Menu\Modern\ModernMenuBots.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\NavmeshProgress.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\NavmeshPreparation.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\NavmeshPreparation.cpp"
+if errorlevel 1 set /a RC+=1
 @rem [TEMP] [CHOSEN, not recovered] BF2_INPUT_SCRIPT test tool (client images only).
 cl %FLAGS0% "%~dp0..\BF2\Platform\InputScript.cpp"
 if errorlevel 1 set /a RC+=1

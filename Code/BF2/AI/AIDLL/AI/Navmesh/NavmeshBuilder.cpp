@@ -458,6 +458,8 @@ NavmeshBuilder::NavmeshBuilder(const NavmeshScene& scene, const NavmeshSettings&
     }
 }
 
+bool NavmeshBuilder::makes(int layer) const { return (m_settings.layers & bodiesOf(layer)) != 0; }
+
 NavmeshLayer NavmeshBuilder::layerOf(int body)
 {
     return body == BodySoldier ? LayerSoldier : body == BodyBoat ? LayerBoat : LayerVehicles;
@@ -833,6 +835,8 @@ bool NavmeshBuilder::make(int layer, int x, int z, const NavmeshAdditions* addit
         if (layerOf(body) != layer)
             continue;
         out[body].clear();
+        if (!m_settings.makes(body))
+            continue;
         if (!field || parts)
         {
             const unsigned char bodies = parts ? static_cast<unsigned char>(1 << body) : bodiesOf(layer);

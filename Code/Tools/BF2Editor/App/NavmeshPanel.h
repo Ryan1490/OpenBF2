@@ -8,6 +8,8 @@
 
 #include "Framework/EditorConfig.h"
 
+#include "Game/NavmeshProgress.h"
+
 namespace bf2editor
 {
 
@@ -25,6 +27,11 @@ private:
     void drawChanges(EditSession& session);
     void drawCheck(EditSession& session);
     void drawSave(EditSession& session);
+    void drawPreparation(EditSession& session);
+
+    dice::hfe::navmesh::Progress m_progress;    // of the levels of the mod
+    double m_looked = -1.0;                     // when it was last asked for
+    bool m_isTold = false;                      // there is something to show
 };
 
 } // namespace bf2editor

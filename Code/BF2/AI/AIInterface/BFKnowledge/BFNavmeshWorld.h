@@ -133,6 +133,19 @@ struct NavmeshLimit
     bool ground;                                // applies to soldiers and land vehicles of both teams
 };
 
+// What came of making a level's own mesh.
+struct NavmeshPrepared
+{
+    enum State { Written, Kept, Failed };       // it had one
+    State state;
+    double seconds;                             // making it
+    unsigned int bytes;                         // of the file
+    std::vector<std::string> flags, vehicles;   // that nobody gets to
+    std::string note;                           // why it failed, or what else there is to say
+
+    NavmeshPrepared() : state(Failed), seconds(0.0), bytes(0) {}
+};
+
 class INavmeshWorld
 {
 public:
@@ -151,25 +164,41 @@ public:
     virtual bool writeFile(const std::string& folder, const std::string& name, const void* data, unsigned int size) = 0;
     // Runs the level's AI/Navmesh.ai. False without one.
     virtual bool runLevelFile() = 0;
-    // The level's own mesh, AI/Navmesh.bin: made in the editor, and never written by the game. False without one, nothing in
-    // `out` when it cannot be read.
+    // The level's own mesh, AI/Navmesh.bin: made in the editor, or by the server that prepares a mod; no game writes one. False
+    // without one, nothing in `out` when it cannot be read.
     virtual bool readLevelMesh(std::vector<unsigned char>& out) = 0;
     // Keeps the connected clients and the loading screen alive while the main thread waits.
     virtual void breathe() = 0;
-    // Loads each level of the server's rotation in turn, so that every mesh is on disk before anybody plays, then the first.
-    // The AI library goes with each level: it is this side that remembers. `goOn` once a level is ready, says whether there
-    // is another. How many levels: those this server has not loaded yet, -1 when the rotation has none for co-operative play.
-    virtual int prepareRotation() = 0;
+    // Loads each level of the server's rotation in turn, to give those that have none a mesh of their own, then the first.
+    // `named`: these alone, whether they have one or not; empty for all. The AI library goes with each level: it is this side
+    // that remembers. `goOn` once a level is ready, says whether there is another. How many levels: those this server has not
+    // looked at yet, -1 when the rotation has none for co-operative play.
+    // A process that was started for one level alone (NavmeshPreparation.h) is preparing from the start.
+    virtual int prepareRotation(const std::vector<std::string>& named) = 0;
     virtual bool isPreparing() const = 0;
     virtual bool goOn() = 0;
-    // How far the making of a mesh is, for the loading screen; 0 of 0 once it is over.
-    virtual void making(int /*done*/, int /*count*/) {}
     // What supplies soldiers, as vehicles().
     virtual const std::vector<NavmeshSupply>& supplies()
     {
         static const std::vector<NavmeshSupply> none;
         return none;
     }
+    // Whether the player of this machine has chosen to have a mesh made for levels that have none.
+    virtual bool makesMeshes() const { return false; }
+    // While it is preparing: this level was asked for by its name, and gets another even if it has one.
+    virtual bool isNamed() const { return false; }
+    // Puts AI/Navmesh.bin beside the level's archives; the one that lies there is kept under another name. `note`: what is wrong,
+    // or what whoever publishes the level should know.
+    virtual bool writeLevelMesh(const std::vector<unsigned char>& bytes, std::string& note)
+    {
+        (void)bytes;
+        note = "this world has no level to write to";
+        return false;
+    }
+    // How far the making of a mesh is, for the loading screen and for whoever prepares levels; 0 of 0 once it is over.
+    virtual void progress(int done, int count) { (void)done; (void)count; }
+    // While it is preparing: what came of it.
+    virtual void prepared(const NavmeshPrepared& result) { (void)result; }
 };
 
 class BFNavmeshWorld : public INavmeshWorld
@@ -189,10 +218,14 @@ public:
     virtual bool runLevelFile();
     virtual bool readLevelMesh(std::vector<unsigned char>& out);
     virtual void breathe();
-    virtual void making(int done, int count);
-    virtual int prepareRotation();
-    virtual bool isPreparing() const { return m_preparing; }
+    virtual int prepareRotation(const std::vector<std::string>& named);
+    virtual bool isPreparing() const;
     virtual bool goOn();
+    virtual bool makesMeshes() const;
+    virtual bool isNamed() const;
+    virtual bool writeLevelMesh(const std::vector<unsigned char>& bytes, std::string& note);
+    virtual void progress(int done, int count);
+    virtual void prepared(const NavmeshPrepared& result);
 
 private:
     typedef std::map<const void*, int> Shapes;  // by the engine's face array
@@ -208,7 +241,10 @@ private:
     std::vector<unsigned int> m_suppliers;      // numbers
     std::vector<NavmeshSupply> m_supplies;
     Shapes m_shapes;                            // of what posed() gave
-    std::set<std::string> m_loaded;             // the levels whose meshes have been asked for since the server runs
+    std::string m_map;                          // the level there is
+    std::set<std::string> m_owns;               // the levels seen with a mesh of their own
+    std::set<std::string> m_prepared;           // those that have had their turn, whatever came of it
+    std::set<std::string> m_named;              // to be made whatever there is
     bool m_preparing;
     std::vector<int> m_left;                    // places in the rotation
     int m_endDelay, m_endOfRoundDelay, m_roundsPerMap;      // the server's own, put back afterwards

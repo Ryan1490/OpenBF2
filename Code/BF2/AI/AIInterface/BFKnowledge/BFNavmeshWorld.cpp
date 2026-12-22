@@ -9,6 +9,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <ctime>
 #include <set>
 
 #include "../../../Core/Ids.h"
@@ -22,6 +23,7 @@
 #include "../../../Game/GameServer/ServerSettings.h"
 #include "../../../Game/IGameLogic.h"
 #include "../../../Game/MapList.h"
+#include "../../../Game/NavmeshPreparation.h"
 #include "../../../Game/Objects/Base/SimpleObjectTemplate.h"
 #include "../../../Game/Objects/Game/SupplyObject.h"
 #include "../../../Game/Objects/GameLogicComp/IArmorGLComp.h"
@@ -407,11 +409,41 @@ std::string ofLevel(const char* name)
     return path + "/AI/" + name;
 }
 
+// Where a file of the level lies when it is in none of its archives.
+std::string besideLevel(const char* name)
+{
+    std::string path = ofLevel(name), file;             // Levels/<level>/AI/<name>, with or without the mod's folder
+    std::replace(path.begin(), path.end(), '\\', '/');
+    const auto isWhole = [](const std::string& one) { return one.find(':') != std::string::npos || one[0] == '/' || one[0] == '@'; };
+    if (!isWhole(path) && lower(path).compare(0, 5, "mods/") != 0)
+    {
+        std::string mod = setting("GSModDirectory");
+        mod.erase(mod.find_last_not_of("/\\") + 1);
+        path = (mod.empty() ? std::string("mods/bf2") : mod) + "/" + path;
+    }
+    io::fileManager->getWritePath(isWhole(path) ? path : "@ROOT@/" + path, file);
+    return file;
+}
+
+const unsigned int kLargest = 2000000000u;          // bytes of a file: an archive may claim any size
+
+// From the disk, not from an archive.
+bool readLoose(const std::string& file, std::vector<unsigned char>& out)
+{
+    io::IFileSystem* const files = io::fileManager->getBaseSystem();
+    io::FileInfo info;
+    if (!files->fileExists(file) || !files->getFileInfo(file, info) || !info.size || info.size > kLargest)
+        return false;
+    out.resize(info.size);
+    unsigned int read = 0;
+    return files->readFile(file, &out[0], info.size, read) && read == info.size;
+}
+
 bool readWhole(const std::string& path, std::vector<unsigned char>& out)
 {
     io::FileInfo info;
-    if (!io::fileManager->fileExists(path) || !io::fileManager->getFileInfo(path, info) || !info.size || info.size > 1u << 29)
-        return false;                               // an archive may claim any size
+    if (!io::fileManager->fileExists(path) || !io::fileManager->getFileInfo(path, info) || !info.size || info.size > kLargest)
+        return false;
     out.resize(info.size);
     unsigned int read = 0;
     return io::fileManager->readFile(path, &out[0], info.size, read) && read == info.size;
@@ -443,7 +475,7 @@ void BFNavmeshWorld::level(NavmeshLevel& out)
     std::string map = setting("GSLoadLevel");
     map.erase(map.find_last_not_of("/\\") + 1);
     out.map = lower(map.substr(map.find_last_of("/\\") + 1));
-    m_loaded.insert(out.map);
+    m_map = out.map;
 
     world::IHeightmapCluster* const cluster = static_cast<world::IHeightmapCluster*>(world::heightmapCluster);
     if (!cluster || !cluster->getPrimaryHeightmap())
@@ -749,11 +781,59 @@ bool BFNavmeshWorld::runLevelFile()
 
 bool BFNavmeshWorld::readLevelMesh(std::vector<unsigned char>& out)
 {
-    const std::string file = ofLevel("Navmesh.bin");
-    if (!io::fileManager->fileExists(file))
+    // The one beside the archives first, unlike every other file: it has been made since.
+    const std::string file = ofLevel("Navmesh.bin"), loose = besideLevel("Navmesh.bin");
+    const bool isLoose = io::fileManager->getBaseSystem()->fileExists(loose);
+    if (!isLoose && !io::fileManager->fileExists(file))
         return false;
-    if (!readWhole(file, out))
+    m_owns.insert(m_map);
+    if (!(isLoose ? readLoose(loose, out) : readWhole(file, out)))
         out.clear();
+    return true;
+}
+
+bool BFNavmeshWorld::writeLevelMesh(const std::vector<unsigned char>& bytes, std::string& note)
+{
+    io::IFileSystem* const files = io::fileManager->getBaseSystem();
+    const std::string file = besideLevel("Navmesh.bin"), fresh = file + ".new";
+    const bool isPacked = io::fileManager->fileExists(ofLevel("Navmesh.bin")) && !files->fileExists(file);
+    if (bytes.size() > kLargest)
+    {
+        note = "it is too large for a file, " + std::to_string(bytes.size() >> 20) + " MB: setNavmesh Layers with fewer bodies makes it smaller";
+        return false;
+    }
+    std::vector<unsigned char> back;
+    if (!files->writeFile(fresh, &bytes[0], static_cast<unsigned int>(bytes.size()), true) || !readLoose(fresh, back) || back != bytes)
+    {
+        files->deleteFile(fresh);
+        note = "it cannot be written to " + file + " (no room left, or no right to)";
+        return false;
+    }
+    std::string kept;
+    if (files->fileExists(file))
+    {
+        const std::time_t now = std::time(0);
+        char when[32];
+        std::strftime(when, sizeof(when), ".%Y%m%d-%H%M%S.bak", std::localtime(&now));
+        kept = file + when;
+        if (!files->moveFile(file, kept))
+        {
+            files->deleteFile(fresh);
+            note = "the one that is there cannot be put aside: is a game or an editor open on this level?";
+            return false;
+        }
+    }
+    if (!files->moveFile(fresh, file))
+    {
+        if (!kept.empty())
+            files->moveFile(kept, file);
+        note = "it cannot be put in its place, " + file;
+        return false;
+    }
+    if (!kept.empty())
+        note = "the one before is kept as " + kept.substr(kept.find_last_of("/\\") + 1);
+    else if (isPacked)
+        note = "the level has another in its archive: the one beside it is the one that counts";
     return true;
 }
 
@@ -763,29 +843,49 @@ void BFNavmeshWorld::breathe()
         loadStat->executeLoadCallback();
 }
 
-void BFNavmeshWorld::making(int done, int count)
+bool BFNavmeshWorld::isPreparing() const { return m_preparing || navmesh::isChild(); }
+
+bool BFNavmeshWorld::makesMeshes() const { return navmesh::isChosen(); }
+
+bool BFNavmeshWorld::isNamed() const
 {
+    return navmesh::isChild() ? navmesh::isNamed() : m_named.count(m_map) && !m_prepared.count(m_map);
+}
+
+void BFNavmeshWorld::progress(int done, int count)
+{
+    navmesh::progress(done, count);
 #if !DEDICATED
     loadtimeline::working("Navmesh", done, count);
-#else
-    static_cast<void>(done);
-    static_cast<void>(count);
 #endif
 }
 
-int BFNavmeshWorld::prepareRotation()
+void BFNavmeshWorld::prepared(const NavmeshPrepared& result)
+{
+    m_prepared.insert(m_map);
+    navmesh::finish(result);
+}
+
+int BFNavmeshWorld::prepareRotation(const std::vector<std::string>& named)
 {
     if (m_preparing || !gameLogic || !gameLogic->isServer())
         return 0;
     m_left.clear();
+    m_named.clear();
+    for (std::size_t i = 0; i < named.size(); ++i)
+        m_named.insert(lower(named[i]));
     int first = -1;
-    std::set<std::string> known = m_loaded;
+    std::set<std::string> known = m_prepared;
+    if (m_named.empty())
+        known.insert(m_owns.begin(), m_owns.end());
     for (int i = 0; i < mapList->getMapCount(); ++i)
     {
         const MapList::Entry* const entry = mapList->getEntry(i);
         if (!entry || lower(entry->gameMode) != "gpm_coop")
             continue;                           // bots play nothing else
         first = first < 0 ? i : first;
+        if (!m_named.empty() && !m_named.count(lower(entry->name)))
+            continue;
         if (known.insert(lower(entry->name)).second)
             m_left.push_back(i);                // a level has one mesh for all its sizes
     }
