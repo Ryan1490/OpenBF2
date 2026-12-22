@@ -15,6 +15,7 @@
 #include "../RendDX9/QueueProfiler.h"
 #include "NameTagRenderer.h"                  // nt_renderer - the per-TagType batch renderer
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0
+#include "Weather/WeatherFx.h"
 #include "LcgRandom.h"                        // lcgrandStep - sub_1009EF30
 
 #include "../../RendDX9Abi/BfMemory.h"

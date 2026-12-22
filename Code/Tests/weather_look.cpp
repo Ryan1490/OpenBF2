@@ -119,7 +119,7 @@ int main(int count, char** words)
     weather::Land land;
     land.begin(1024.0f);
     while (!land.step(&hill, 0, 64)) {}
-    if (!geom::clouds::groundReady(canvas.d3d, &land) || !geom::clouds::ready(canvas, detail, true))
+    if (!geom::clouds::groundReady(canvas.d3d, &land) || !geom::clouds::ready(canvas, detail, true, false))
         return 4;
 
     const float fog[3] = { 0.62f, 0.68f, 0.74f }, sunColor[3] = { 1.0f, 0.93f, 0.8f }, tint[4] = { 0, 0, 0, 0 };
@@ -147,8 +147,8 @@ int main(int count, char** words)
         field.weather = &weather;
         field.half = 1024.0f;
         field.drift[0] = 900.0f;
-        geom::clouds::place(field, levels, 120.0f, eye.y);
-        const geom::clouds::Colours colours = geom::clouds::coloursFor(levels, fog, sunColor, tint);
+        geom::clouds::place(field, weather.layerAt(0.0f, 0.0f), 120.0f, eye.y);
+        const geom::clouds::Colours colours = geom::clouds::coloursFor(levels, fog, sunColor, tint, 0.0f);
 
         canvas.d3d->BeginScene();
         geom::clouds::advance(canvas, field, eye, sun, 20.0f, true);
@@ -242,7 +242,7 @@ int main(int count, char** words)
         field.weather = &weather;
         field.half = 1024.0f;
         const Vec3 eye = { 40.0f, 32.0f, -30.0f };
-        geom::clouds::place(field, weather.levels(), 120.0f, eye.y);
+        geom::clouds::place(field, weather.layerAt(0.0f, 0.0f), 120.0f, eye.y);
         IDirect3DQuery9* done = 0;
         canvas.d3d->CreateQuery(D3DQUERYTYPE_EVENT, &done);
         const auto wait = [&]() {

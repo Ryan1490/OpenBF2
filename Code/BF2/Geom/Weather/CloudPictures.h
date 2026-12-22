@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] docs/weather.md. The clouds on the graphics card: a picture of the whole sky, worked out a piece at a time
-// (Code/Shaders/openbf2_clouds.fx), and the shade that they cast. It asks for a device, an effect and a way to draw with them, so that
+// (Code/Shaders/openbf2_clouds.fx), another one of what lies below who flies in them, and the shade that they cast. It asks for a device, an effect and a way to draw with them, so that
 // Code/Tests/weather_look.cpp can draw them without the game.
 //
 // The shade lies in one texture with what the ground of the level is like (Game/Weather/WeatherLand.h): the ground as the sky sees it,
@@ -37,8 +37,8 @@ public:
     virtual void square(const char* technique) = 0;         // from -1 to 1
 };
 
-// Everything that is made once: false when the card has no room for it.
-bool ready(Canvas& canvas, Detail detail, bool shade);
+// Everything that is made once: false when the card has no room for it. `flies`: the camera is close to the clouds, or above them.
+bool ready(Canvas& canvas, Detail detail, bool shade, bool flies);
 void release();                                             // before the device is reset, too
 
 // Once per picture, before the world is drawn. `again`: the camera or the sky has jumped, nothing of what was drawn is any good.
@@ -49,6 +49,12 @@ struct Flash { float x, z, light; };
 // `right`, `up`: of the camera at the edge of the picture; `width`, `height` of it in pixels.
 void drawSky(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& sun, const float right[3], const float up[3],
              const float forward[3], const Colours& colours, const Flash* flashes, int count, int width, int height);
+// The clouds below the camera, over what was drawn before: nothing while it is under them. `depth`: that of a pixel is the first number and
+// the second one through the metres.
+void drawBelow(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& sun, const float right[3], const float up[3],
+               const float forward[3], const Colours& colours, const Flash* flashes, int count, int width, int height, const float depth[2]);
+// CloudLayer, CloudDrift and the shapes, for another effect with openbf2_cloudfield.fxh.
+void giveShapes(ID3DXEffect* effect, const Field& field);
 
 // The ground as the sky sees it, for the other effects: first the hollows and the level of the whole map, a square of two thirds of its
 // width; beside that the shade of the clouds around the camera; below them the mist before the camera (AirPictures.h).
@@ -62,7 +68,7 @@ struct Ground
 };
 const Ground& ground();
 IDirect3DSurface9* groundSurface();                         // of its texture
-IDirect3DVolumeTexture9* shapeTexture();                    // the noise that the clouds are made of; 0 before `ready`
+bool shaped();                                              // the noise that the clouds are made of is there: `ready` was
 // Needs no clouds. False when the card has no room for it.
 bool groundReady(IDirect3DDevice9* device, const weather::Land* land);
 

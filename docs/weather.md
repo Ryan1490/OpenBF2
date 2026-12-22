@@ -171,6 +171,9 @@ is not in it keeps its own weather in the mode `dynamic`.
   numbers.
 - **A storm of sand** comes as a wall (`Weather::wall`), some hundred metres high. It shows over the horizon, crosses the map in half of the
   time that the change takes, and leaves over the other horizon. The air before it stays clear; behind it one sees sixty metres.
+- **A closed cover of clouds** (`layerIn`) hangs 380 to 480 metres over the highest ground of the map, low enough to fly into. Among the
+  clouds one sees 150 metres; above them, 420 metres further up, it does not rain and the sun shines (`levelsAt` for a `Place`). A storm is
+  2,200 metres deep. Clouds with gaps between them stay above whoever flies.
 
 ## On the network
 
@@ -181,8 +184,8 @@ clocks that run apart. A client makes up for a small difference slowly.
   size of the packet stays the same.
 - Only such clients are told. A retail client never gets the block, and nobody gets one while the mode is `original` and no order is
   given.
-- While a retail client is on the server, rain and snow stay light, and there is neither fog nor sand (`openbf2.weather.light`): it does
-  not see them.
+- While a retail client is on the server, rain and snow stay light, there is neither fog nor sand, and the clouds stay out of reach
+  (`openbf2.weather.light`): it does not see them.
 - A client never sends weather. What it receives is checked field by field.
 - Kinds travel by their names. A client whose `weather.txt` lacks one has its rain, wind and fog all the same, without its sounds and effects.
 - A demo has the state, and plays the same weather again. In one without weather whoever watches it decides, with the same commands.
@@ -190,9 +193,11 @@ clocks that run apart. A client makes up for a small difference slowly.
 ## Bots
 
 A bot sees no further than the player beside it: `AIPlayer::getViewDistance` asks `weather::sightFrom` for the place and the height of its
-eyes, and `AIPlayer::sees` asks `weather::sees` for what stands between it and each enemy that it looks at, such as the wall of a storm of
-sand that has not come to the bot yet. Without weather nothing changes. The dedicated server learns the hollows of the map for that when a
-mist comes, in a third of a millisecond of each step for some seconds.
+eyes, and `AIPlayer::sees` asks `weather::sees` for what stands between it and each enemy that it looks at: the wall of a storm of sand that has
+not come to the bot yet, or the clouds that a plane flies in. Without weather nothing changes. The dedicated server learns the heights of the
+map for that when a mist or a closed cover comes, in a third of a millisecond of each step for some seconds.
+
+For the player beside it the same rule decides whether the name of an enemy shows (`weatherfx::findable`).
 
 ## In the picture
 
@@ -204,7 +209,9 @@ depth texture, the state runs and nothing is shown.
   weather: they are kept for good.
 - **Clouds** (`CloudField`, `CloudPictures`, `openbf2_clouds.fx`): a layer over the sky that the map has, cut out of noise and lit by the sun, the
   sky and lightning. A picture of the whole sky is worked out a piece at a time, and moved along until the next one is ready. Their shade lies on
-  the ground, on things and on people.
+  the ground, on things and on people. For who flies close to them there is a second picture, of what lies below the horizon (`drawBelow`): it
+  is drawn with a depth of its own, so that the clouds hide the ground and a plane above them hides the clouds. The volume of the mist has the
+  clouds within 250 metres.
 - **Mirrors** (`WeatherMirrors.cpp`): water, windows and vehicles mirror pictures of the sky that the map brings, taken in its own weather.
   Their texels lose colour and light with the clouds, one face per picture, and get back the bytes they had. DXT and 32-bit cube maps,
   48 MB of them at most; the block arithmetic is in `DimTexels.h`.

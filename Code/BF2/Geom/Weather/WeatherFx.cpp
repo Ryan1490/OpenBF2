@@ -460,7 +460,12 @@ Frame::Frame(double seconds)
     const float half = g_shared->half;
     const float x = half > 0.0f ? eye.x / half : 0.0f, z = half > 0.0f ? eye.z / half : 0.0f;
     g_look.clock = now->now();
-    g_look.levels = now->levelsAt(x, z);
+    const weather::Land* const land = g_shared->land;
+    const bool known = land && land->ready();
+    const weather::Weather::Place place = { x, z, 0.0f, known ? eye.y - land->highest() : 0.0f };
+    g_look.levels = now->levelsAt(place);
+    g_look.layer = now->layerAt(x, z);
+    g_look.over = now->over(place);
     const weather::State& state = now->state();
     const float fallen = now->fallenAt(x, z);
     g_look.wet = mixed(state.wetBefore, state.wet, fallen);
@@ -486,7 +491,7 @@ Frame::Frame(double seconds)
     field.drift[2] += drift * std::cos(angle);
     float low = 0.0f, top = 0.0f;
     heights(low, top);
-    clouds::place(field, g_look.levels, std::min(top, low + 600.0f), eye.y);     // some maps have a mast or a dome that reaches further
+    clouds::place(field, g_look.layer, known ? land->highest() : std::min(top, low + 600.0f), eye.y);    // some maps have a mast that reaches further
     const float cloud = g_look.levels.cloud;
     const float left = settings().clouds > clouds::Flat ? clouds::sunThrough(field, eye, g_look.sun) : 1.0f - 0.95f * cloud * std::sqrt(cloud);
     // A cloud comes and goes within a second, however fast one drives under it.
@@ -511,7 +516,7 @@ Frame::Frame(double seconds)
     const Vec3 sunColour = g_LightManager->getSunColor();
     const float fogColour[3] = { g_fog.own[0] / 255.0f, g_fog.own[1] / 255.0f, g_fog.own[2] / 255.0f };
     const float sunRgb[3] = { sunColour.x, sunColour.y, sunColour.z };
-    g_look.colours = clouds::coloursFor(g_look.levels, fogColour, sunRgb, g_shared->tint);
+    g_look.colours = clouds::coloursFor(g_look.levels, fogColour, sunRgb, g_shared->tint, g_look.over);
     colour();
     dimMirrors(g_look.levels.cloud, g_look.levels.storm);
 }

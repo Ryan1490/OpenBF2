@@ -141,7 +141,7 @@ float read(const Volume& volume, float u, float v, float w)
 
 float shapeAt(float x, float y, float z) { return read(shapes(), x / kShapeAcross, y / kShapeHigh, z / kShapeAcross); }
 
-// --- the same in openbf2_clouds.fx ---
+// --- the same in openbf2_cloudfield.fxh ---
 float fieldAt(float x, float z) { return shapeAt(x * 0.21f + 700.0f, 900.0f, z * 0.21f + 2100.0f); }
 
 float density(const Field& field, float x, float y, float z, float high, float broad, const weather::Levels& levels)
@@ -199,18 +199,21 @@ weather::Levels Field::levelsOver(float x, float z) const
     return half > 0.0f ? weather->levelsAt(x / half, z / half) : weather->levels();
 }
 
-void place(Field& field, const weather::Levels& levels, float top, float eye)
+void place(Field& field, const weather::Layer& layer, float top, float eye)
 {
-    const float storm = bounded(levels.storm, 0.0f, 1.0f);
-    field.base = std::max(top + mixed(1050.0f, 650.0f, storm), eye + 350.0f);
-    field.thickness = mixed(850.0f, 2200.0f, storm);
-    field.loss = 0.03f;
+    const float own = top + layer.base;
+    field.base = mixed(std::max(own, eye + 350.0f), own, bounded(200.0f * layer.lost, 0.0f, 1.0f));
+    field.thickness = layer.deep;
+    field.loss = 0.03f * std::max(1.0f, 850.0f / layer.deep);           // a thin cover is as dark as a deep one
 }
 
 float sunThrough(const Field& field, const Vec3& place, const Vec3& sun)
 {
     const float up = std::max(sun.y, 0.2f);
-    const float first = (field.base - place.y) / up, through = field.thickness / up;
+    const float begin = std::max(field.base, place.y), left = field.base + field.thickness - begin;
+    if (left <= 0.0f)
+        return 1.0f;                                                    // above them
+    const float first = (begin - place.y) / up, through = left / up;
     const float x = place.x + sun.x * first, z = place.z + sun.z * first;
     const float midX = x + 0.3f * through * sun.x, midZ = z + 0.3f * through * sun.z;
     const weather::Levels levels = field.levelsOver(midX, midZ);
@@ -220,13 +223,13 @@ float sunThrough(const Field& field, const Vec3& place, const Vec3& sun)
     float all = 0.0f;
     for (int i = 0; i < 8; ++i)
     {
-        const float high = (i + 0.5f) / 8.0f;
-        all += density(field, x + sun.x * through * high, field.base + field.thickness * high, z + sun.z * through * high, high, broad, levels);
+        const float share = (i + 0.5f) / 8.0f, y = begin + left * share;
+        all += density(field, x + sun.x * through * share, y, z + sun.z * through * share, (y - field.base) / field.thickness, broad, levels);
     }
     return mixed(kShadeKeeps, 1.0f, std::exp(-all * 0.125f * through * field.loss * 0.45f));
 }
 
-Colours coloursFor(const weather::Levels& levels, const float fog[3], const float sun[3], const float tint[4])
+Colours coloursFor(const weather::Levels& levels, const float fog[3], const float sun[3], const float tint[4], float over)
 {
     const auto brightness = [](const float* color) { return 0.3f * color[0] + 0.55f * color[1] + 0.15f * color[2]; };
     const float cloud = bounded(levels.cloud, 0.0f, 1.0f), storm = bounded(levels.storm, 0.0f, 1.0f);
@@ -266,7 +269,10 @@ Colours coloursFor(const weather::Levels& levels, const float fog[3], const floa
             result.skyLight[k] = mixed(result.skyLight[k], paints[i][k] * day * left * 1.5f, 0.7f * shares[i]);
         }
     for (int k = 0; k < 3; ++k)
+    {
         result.haze[k] = mixed(fog[k], result.haze[k], result.hazeShare);
+        result.within[k] = mixed(0.6f, 1.08f, over) * result.skyLight[k] + mixed(0.04f, 0.5f, over * over) * result.sunLight[k];
+    }
     return result;
 }
 

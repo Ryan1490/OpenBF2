@@ -147,10 +147,10 @@ float3 ThroughAir(float3 color, float distance, float3 world)
 			air = float3(0.0, 1.5 - FogColor.g, FogColor.b);
 	#endif
 	color = lerp(air, color, AirClarity(distance));
-	// The mist is before the rest: what is far away then ends in the colour that the sky has there.
-	if (WeatherData[22].w > 0.5)
+	// The mist is before the rest: what is far away then ends in the colour that the sky has there. And what flies in a cloud is lost in it.
+	if (WeatherData[22].w > 0.5 || WeatherData[28].w * world.y > WeatherData[27].x)
 	{
-		float4 mist = MistBefore(world);
+		float4 mist = MistBefore(world, true);
 		color = color * mist.a + mist.rgb;
 	}
 	return color;

@@ -60,7 +60,7 @@ bool ready(IDirect3DDevice9* device, Detail detail, float lost, float most, Plac
     place.mode = 1;
     place.range = std::max(kNearest, std::min(kFurthest, 4.5f / std::max(lost, 0.00001f)));
     const Size& size = kSizes[detail];
-    if (!size.slices || !clouds::ground().texture || !clouds::shapeTexture())
+    if (!size.slices || !clouds::ground().texture || !clouds::shaped())
         return true;
     if (detail != g_state.detail)
         release();
@@ -83,8 +83,8 @@ bool ready(IDirect3DDevice9* device, Detail detail, float lost, float most, Plac
     return true;
 }
 
-void draw(clouds::Canvas& canvas, const Place& place, const float constants[][4], int count, const float right[3], const float up[3],
-          const float forward[3], const double drift[3], const float warm[3])
+void draw(clouds::Canvas& canvas, const Place& place, const float constants[][4], int count, const clouds::Field& field, const Vec3& eye,
+          const float right[3], const float up[3], const float forward[3], const double drift[3], const float warm[3])
 {
     ID3DXEffect* const effect = canvas.effect();
     if (place.mode < 2 || !effect || !g_state.places)
@@ -100,7 +100,9 @@ void draw(clouds::Canvas& canvas, const Place& place, const float constants[][4]
     give(effect, "AirDrift", static_cast<float>(std::fmod(drift[0], tile)), static_cast<float>(std::fmod(drift[1], tile)),
          static_cast<float>(std::fmod(drift[2], tile)), g_state.detail >= Banks ? 1.0f : 0.0f);
     give(effect, "AirWarm", warm[0], warm[1], warm[2], 0.0f);
-    effect->SetTexture("AirBanks", clouds::shapeTexture());
+    clouds::giveShapes(effect, field);
+    const weather::Levels levels = field.levelsOver(eye.x, eye.z);
+    give(effect, "AirClouds", levels.cloud, levels.storm, 0.0f, 0.0f);
 
     canvas.begin();
     canvas.target(g_state.surface);

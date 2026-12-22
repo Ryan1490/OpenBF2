@@ -1,4 +1,5 @@
-// OpenBF2 engine shaders: the mist on the ground, the sand of a storm, and the light in them. docs/weather.md
+// OpenBF2 engine shaders: the mist on the ground, the sand of a storm, the clouds that one flies into, and the light in them.
+// docs/weather.md
 //
 // A volume before the camera, as wide as the picture and cut into slices that lie beside each other in a texture: first how thick the
 // air is in each place and what light it has there, then what all of it between the camera and each slice adds and leaves. Every
@@ -6,12 +7,14 @@
 
 #include "shaders/openbf2_common.fxh"
 #include "shaders/openbf2_sunshadows.fxh"
+#include "shaders/openbf2_cloudfield.fxh"
 
 float4 AirPart : AirPart;                       // of the target that is drawn now, in its clip space: scale, offset
 float4 AirTiles : AirTiles;                     // of slices, beside each other and below; 1 / the sides of the target
 float4 AirRays[3] : AirRays;                    // the camera's right and up at the edge of the picture, and forward
 float4 AirDrift : AirDrift;                     // xyz: metres that the banks have gone; w: how uneven they are, 0 to 1
 float4 AirWarm : AirWarm;                       // the colour of the sun, around 1
+float4 AirClouds : AirClouds;                   // around the camera: how closed they are, how much of a storm
 
 #define AIR_MAP(NAME, KIND, SOURCE, FILTER, ADDRESS) \
 	texture SOURCE : SOURCE; \
@@ -26,7 +29,6 @@ float4 AirWarm : AirWarm;                       // the colour of the sun, around
 		AddressW = ADDRESS; \
 	};
 
-AIR_MAP(BankSampler, sampler3D, AirBanks, LINEAR, WRAP)         // the shapes of the clouds: every value equally often
 AIR_MAP(PlacesSampler, sampler, AirPlaces, POINT, CLAMP)        // rgb: the light in each place, a: what is lost there per metre
 
 struct Corner
@@ -80,8 +82,8 @@ float4 PlacePixel(Corner input, uniform bool shafts) : COLOR0
 	{
 		// Banks as long as a street, and wisps in them. On the whole there is as much of it as without, and never so little that somebody
 		// would see much further than those who are spared this.
-		bank = tex3Dlod(BankSampler, float4((place + AirDrift.xyz) / float3(620.0, 150.0, 620.0), 0.0)).r;
-		wisp = tex3Dlod(BankSampler, float4((place + AirDrift.xyz * 1.4) / float3(130.0, 60.0, 130.0) + 0.37, 0.0)).r;
+		bank = tex3Dlod(ShapeSampler, float4((place + AirDrift.xyz) / float3(620.0, 150.0, 620.0), 0.0)).r;
+		wisp = tex3Dlod(ShapeSampler, float4((place + AirDrift.xyz * 1.4) / float3(130.0, 60.0, 130.0) + 0.37, 0.0)).r;
 		fog *= (0.65 + 0.7 * smoothstep(0.1, 0.9, bank)) * (0.2 + 1.6 * smoothstep(0.15, 0.85, wisp));
 	}
 	float sand = 0.0, bright = 1.0;
@@ -99,9 +101,15 @@ float4 PlacePixel(Corner input, uniform bool shafts) : COLOR0
 		#endif
 		sand = (WeatherData[25].x + WeatherData[25].y * saturate(behind)) * exp(-max(above * tall, -1.0)) * (0.55 + 0.9 * wisp);
 	}
+	float cloud = 0.0;
+	float high = (place.y - WeatherData[27].x) * WeatherData[27].w;
+	if (WeatherData[28].w > 0.5 && high > 0.0 && high < 1.0)
+		cloud = CloudLayer.w * Density(place, high, FieldAt(place.xz + CloudDrift.xz), AirClouds, 0.0, true)
+		      * saturate((CLOUDS_NEAR - along * along / WeatherData[16].w) / (0.8 * CLOUDS_NEAR));
 	// Under a roof there is little of it, and little light.
-	float thick = (fog + sand) * (0.25 + 0.75 * open);
+	float thick = (fog + sand) * (0.25 + 0.75 * open) + cloud;
 	float3 color = lerp(WeatherData[22].rgb, WeatherData[26].rgb * bright, sand / max(fog + sand, 0.0000001));
+	color = lerp(color, WeatherData[28].rgb, cloud / max(thick, 0.0000001));
 
 	// As MistAlong, with what stands between the sun and this place.
 	float share = WeatherData[23].w;

@@ -79,6 +79,10 @@ void drawFall();
 float throughMist(const Vec3& place);
 // The metres within which it hides a spot on a wall. 0: it hides none.
 float mistHides();
+// Nothing of what is at this place is seen from here, for the clouds that it flies in.
+bool inClouds(const Vec3& place);
+// The weather lets one make out who is there: by the rule that the bots have (weather::sees).
+bool findable(const Vec3& place);
 
 // Gives an ID3DXEffect the weather, once per picture and effect. Effects without the WeatherData parameter are left alone.
 void applyTo(void* d3dxEffect);
@@ -100,7 +104,9 @@ struct Look
     bool   shown;                       // in this picture
     double seconds;                     // since the last one
     double clock;                       // of the weather
-    weather::Levels levels;             // over the camera
+    weather::Levels levels;             // for the camera: above the clouds the sun shines
+    weather::Layer  layer;              // the clouds over it
+    float  over;                        // how much of them is below it, 0 to 1
     float  wet, cover;
     float  sunLeft, sunMean, trunks;    // what the clouds leave of the sun: over the camera, and on the whole
     float  skyShare, sunShare;          // of the light that a colour has baked in, a place under the sky and the sun is left so much

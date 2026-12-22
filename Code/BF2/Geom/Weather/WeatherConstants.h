@@ -20,7 +20,7 @@ namespace hfe {
 namespace geom {
 namespace weatherfx {
 
-const int kConstants = 27;
+const int kConstants = 29;
 typedef float Constants[kConstants][4];
 
 struct Scene
@@ -134,12 +134,30 @@ inline void fillConstants(const Scene& scene, Constants& c)
         c[8][k] = scene.strikeLight > 0.0f ? scene.strike[k] : k == 1 ? 1.0f : 0.0f;
     c[8][3] = scene.strikeLight;
 
+    c[16][0] = scene.eye.x;
+    c[16][1] = scene.eye.y;
+    c[16][2] = scene.eye.z;
+    c[21][1] = 1.0f / weather::mistIn(look.levels).high;
+    c[21][2] = scene.level;
+    const float sun = look.sunShare * look.sunLeft;
+    c[23][0] = look.sun.x;
+    c[23][1] = look.sun.y;
+    c[23][2] = look.sun.z;
+    c[23][3] = sun / std::max(0.05f, sun + look.skyShare);
+    if (look.layer.lost > 0.0f)
+    {
+        c[27][0] = look.field.base;
+        c[27][1] = look.field.base + look.field.thickness;
+        c[27][2] = look.layer.lost;
+        c[27][3] = 1.0f / look.field.thickness;
+        for (int k = 0; k < 3; ++k)
+            c[28][k] = std::min(1.0f, look.colours.within[k] + 0.3f * look.flash);
+        c[28][3] = 1.0f;
+    }
+
     if (scene.mist.mode)
     {
         const weather::Mist mist = weather::mistIn(look.levels);
-        c[16][0] = scene.eye.x;
-        c[16][1] = scene.eye.y;
-        c[16][2] = scene.eye.z;
         c[16][3] = 1.0f / scene.mist.range;
         const auto squared = [](const float* way) { return way[0] * way[0] + way[1] * way[1] + way[2] * way[2]; };
         const float across = squared(scene.right), up = squared(scene.up);
@@ -158,14 +176,7 @@ inline void fillConstants(const Scene& scene, Constants& c)
         c[20][2] = static_cast<float>(scene.mist.across);
         c[20][3] = static_cast<float>(scene.mist.slices);
         c[21][0] = mist.lost;
-        c[21][1] = 1.0f / mist.high;
-        c[21][2] = scene.level;
         c[22][3] = static_cast<float>(scene.mist.mode);
-        const float sun = look.sunShare * look.sunLeft;
-        c[23][0] = look.sun.x;
-        c[23][1] = look.sun.y;
-        c[23][2] = look.sun.z;
-        c[23][3] = sun / std::max(0.05f, sun + look.skyShare);
 
         const weather::Weather::Wall wall = scene.weather->wall();
         const float half = scene.half > 0.0f ? scene.half : 1.0e9f, along = std::sqrt(wall.alongX * wall.alongX + wall.alongZ * wall.alongZ);

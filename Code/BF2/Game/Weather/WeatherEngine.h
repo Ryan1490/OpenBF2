@@ -25,6 +25,7 @@ const Kinds& kinds();
 const File&  file();
 float halfOfMap();                      // its half width in metres; 0: not known yet
 const Land& land();                     // not ready before some seconds of weather; on a dedicated server, of one with a mist
+Weather::Place placeOf(const Vec3& at);
 // How far a bot sees from there, metres, that would see `own` on a clear day. The player beside it sees the same through the picture.
 float sightFrom(const Vec3& eye, float own);
 // And whether it sees through what stands on the way to a place, such as the wall of a storm of sand that has not come to the bot yet.

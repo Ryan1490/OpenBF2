@@ -75,10 +75,14 @@ int main()
         check(land.hollowAt(-200.0f, 0.0f) == 0.0f && land.hollowAt(0.0f, 100.0f) < 0.02f, "a hill is none, nor is a slope");
         check(land.levelAt(2.0f * half, 0.0f) == land.levelAt(half, 0.0f), "beyond the map it goes on as its edge");
         check(land.texels().size() == 2u * kLandSide * kLandSide, "two numbers for each place");
+        float highest = -100000.0f;
+        for (size_t i = 1; i < land.texels().size(); i += 2)
+            highest = (std::max)(highest, land.texels()[i]);
+        check(land.highest() == highest && highest >= land.levelAt(100.0f, 0.0f), "the highest of all levels is known");
         std::printf("half %4.0f m: hollow %.2f, level %.1f, %.0f ms in all\n", half, land.hollowAt(100.0f, 0.0f), land.levelAt(100.0f, 0.0f), taken);
     }
     land.forget();
-    check(!land.begun() && land.hollowAt(100.0f, 0.0f) == 0.0f, "it is forgotten with its level");
+    check(!land.begun() && land.hollowAt(100.0f, 0.0f) == 0.0f && land.highest() == 0.0f, "it is forgotten with its level");
     std::printf(s_wrong ? "%d wrong\n" : "all right\n", s_wrong);
     return s_wrong ? 1 : 0;
 }

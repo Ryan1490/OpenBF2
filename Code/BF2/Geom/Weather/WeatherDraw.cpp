@@ -354,11 +354,14 @@ Engine g_engine(&State::clouds), g_airEngine(&State::air);
 // The height that the shade of the clouds is worked out for: half way up what the level has.
 float groundHeight() { return g_draw.top - 0.5f / g_draw.depthScale; }
 
+// The camera is close to clouds that one can fly into, or above them.
+bool fliesNear(const Vec3& eye, float metres) { return g_look.layer.lost > 0.0f && eye.y > g_look.field.base - metres; }
+
 void drawClouds(const Vec3& eye)
 {
     const clouds::Detail detail = static_cast<clouds::Detail>(std::max(0, std::min(static_cast<int>(clouds::DetailCount) - 1, settings().clouds)));
     clouds::groundReady(device(), shared()->land);
-    g_draw.cloudy = clouds::ready(g_engine, detail, settings().cloudShade);
+    g_draw.cloudy = clouds::ready(g_engine, detail, settings().cloudShade, fliesNear(eye, 200.0f));
     if (g_draw.cloudy)
         clouds::advance(g_engine, g_look.field, eye, g_look.sun, groundHeight(), false);
 }
@@ -391,9 +394,15 @@ void placeMist(const Vec3& eye)
     g_draw.level = from.land && from.land->ready() ? from.land->levelAt(eye.x, eye.z) : eye.y - 2.0f;
     const air::Detail detail = static_cast<air::Detail>(std::max(1, std::min(static_cast<int>(air::DetailCount) - 1, settings().fog)));
     const weather::Weather::Wall wall = from.weather->wall();
-    const float lost = weather::mistIn(g_look.levels).lost + weather::sandIn(g_look.levels).lost;
-    if (dx9rend::cameraIsUnderWater()
-        || !air::ready(device(), g_draw.air ? detail : air::Simple, lost, std::max(lost, std::max(wall.before, wall.after)), g_draw.mist))
+    float lost = weather::mistIn(g_look.levels).lost + weather::sandIn(g_look.levels).lost, most = std::max(wall.before, wall.after);
+    if (fliesNear(eye, 300.0f))
+    {
+        const clouds::Field& field = g_look.field;
+        const float away = std::max(field.base - eye.y, eye.y - field.base - field.thickness);
+        lost += g_look.layer.lost * bounded(1.0f - away / 150.0f, 0.0f, 1.0f);
+        most = std::max(most, g_look.layer.lost);
+    }
+    if (dx9rend::cameraIsUnderWater() || !air::ready(device(), g_draw.air ? detail : air::Simple, lost, std::max(lost, most), g_draw.mist))
         std::memset(&g_draw.mist, 0, sizeof(g_draw.mist));
 }
 
@@ -849,20 +858,40 @@ void drawAir()
     const float grey = std::max(0.02f, 0.3f * light.x + 0.55f * light.y + 0.15f * light.z);
     const float warm[3] = { bounded(light.x / grey, 0.6f, 1.6f), bounded(light.y / grey, 0.6f, 1.6f), bounded(light.z / grey, 0.6f, 1.6f) };
     bindMaps();                         // the shadows of the sun have been drawn since
-    air::draw(g_airEngine, g_draw.mist, g_draw.constants, kConstants, camera.right, camera.up, camera.forward, g_draw.blown, warm);
+    air::draw(g_airEngine, g_draw.mist, g_draw.constants, kConstants, g_look.field, g_draw.eye, camera.right, camera.up, camera.forward, g_draw.blown, warm);
     bindMaps();
 }
 
 float throughMist(const Vec3& place)
 {
-    if (!g_look.shown || !g_draw.mist.mode)
+    const float ground = g_look.field.base - g_look.layer.base;         // the highest
+    if (!g_look.shown || (!g_draw.mist.mode && !(g_look.layer.lost > 0.0f && std::max(place.y, g_draw.eye.y) > g_look.field.base)))
         return 1.0f;
     const weather::Shared& from = *shared();
     const float level = from.land && from.land->ready() ? from.land->levelAt(place.x, place.z) : g_draw.level;
     const float x = place.x - g_draw.eye.x, y = place.y - g_draw.eye.y, z = place.z - g_draw.eye.z, share = from.half > 0.0f ? 1.0f / from.half : 0.0f;
-    const weather::Weather::Place eye = { g_draw.eye.x * share, g_draw.eye.z * share, g_draw.eye.y - g_draw.level };
-    const weather::Weather::Place there = { place.x * share, place.z * share, place.y - level };
+    const weather::Weather::Place eye = { g_draw.eye.x * share, g_draw.eye.z * share, g_draw.eye.y - g_draw.level,
+                                          g_draw.eye.y - ground };
+    const weather::Weather::Place there = { place.x * share, place.z * share, place.y - level, place.y - ground };
     return std::exp(-from.weather->mistBetween(eye, there, std::sqrt(x * x + y * y + z * z)));
+}
+
+bool findable(const Vec3& place)
+{
+    if (!g_look.shown)
+        return true;
+    const float x = place.x - g_draw.eye.x, y = place.y - g_draw.eye.y, z = place.z - g_draw.eye.z, sight = weather::sightIn(g_look.levels);
+    return throughMist(place) * std::exp(sight > 0.0f ? -3.0f * std::sqrt(x * x + y * y + z * z) / sight : 0.0f) > 0.105f;      // exp(-2.25)
+}
+
+bool inClouds(const Vec3& place)
+{
+    const float base = g_look.field.base, top = base + g_look.field.thickness, eye = g_draw.eye.y;
+    if (!g_look.shown || g_look.layer.lost <= 0.0f || place.y < base || place.y > top)
+        return false;
+    const float x = place.x - g_draw.eye.x, y = place.y - eye, z = place.z - g_draw.eye.z;
+    const float inside = std::fabs(place.y - bounded(eye, base, top)), part = std::fabs(y) > 1.0f ? inside / std::fabs(y) : 1.0f;
+    return g_look.layer.lost * part * std::sqrt(x * x + y * y + z * z) > 5.0f;
 }
 
 float mistHides()
@@ -947,8 +976,14 @@ void drawSky()
     }
     g_engine.effect()->SetVector("FogColor", reinterpret_cast<const D3DXVECTOR4*>(dx9rend::raShaderConstantsAt(0xBC)));
     dx9rend::stateManagerPush();
-    clouds::drawSky(g_engine, g_look.field, eye, g_look.sun, right, upwards, forward, g_look.colours, flashes.empty() ? 0 : &flashes[0],
-                    static_cast<int>(flashes.size()), static_cast<int>(depth.Width), static_cast<int>(depth.Height));
+    const clouds::Flash* const first = flashes.empty() ? 0 : &flashes[0];
+    const int many = static_cast<int>(flashes.size()), width = static_cast<int>(depth.Width), height = static_cast<int>(depth.Height);
+    clouds::drawSky(g_engine, g_look.field, eye, g_look.sun, right, upwards, forward, g_look.colours, first, many, width, height);
+    if (fliesNear(eye, 0.0f))
+    {
+        const float depths[2] = { projection.m[10], projection.m[14] };
+        clouds::drawBelow(g_engine, g_look.field, eye, g_look.sun, right, upwards, forward, g_look.colours, first, many, width, height, depths);
+    }
     dx9rend::stateManagerPop();
 }
 

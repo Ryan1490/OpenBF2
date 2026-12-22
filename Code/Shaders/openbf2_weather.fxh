@@ -36,7 +36,9 @@
 //         the sand grows; 1 / the metres up to where a third of it is left
 // [25]    what is lost in the sand in a metre: before the wall, and how much more behind it; the way along the wall, x and z
 // [26]    the colour of the sand; 1 while there is any
-float4 WeatherData[27];
+// [27]    a closed cover of clouds: the heights of its base and its top, what is lost in it in a metre, 1 / its thickness
+// [28]    its colour from inside; 1 while it hangs where one can fly into it
+float4 WeatherData[29];
 
 // What stands on the level, seen from the sky: beside each other, near and level.
 sampler WeatherRoofs : register(s12);
@@ -95,6 +97,7 @@ float CloudsOver(float3 world)
 		left = WeatherData[6].w;
 		if (WeatherData[6].z > 0.0)
 			left = ShadeAt(OnGroundMap(world));
+		left = lerp(left, 1.0, saturate((world.y - WeatherData[27].x) * WeatherData[27].w));      // for who flies above them
 	}
 	return left;
 }
@@ -252,8 +255,18 @@ float4 MistAlong(float3 from, float3 world, float3 way)
 	return float4(light * ((1.0 - left) / max(lost, 0.00001) * (1.0 - WeatherData[23].w + WeatherData[23].w * MistSun(way))), left);
 }
 
-// The same for all that lies before the camera.
-float4 MistBefore(float3 world)
+// Metres of cloud between two places, for who flies into a closed cover of them.
+float CloudBetween(float from, float to, float metres)
+{
+	float2 inside = clamp(float2(from, to), WeatherData[27].x, WeatherData[27].y);
+	float rise = to - from;
+	return metres * (abs(rise) > 1.0 ? (inside.y - inside.x) / rise : 1.0 - step(0.001, abs(from - inside.x)));
+}
+
+#define CLOUDS_NEAR 250.0               // metres: up to here the volume has the clouds as they are, ever less of them from 50 metres on
+
+// The same for all that lies before the camera. The sky has its clouds already.
+float4 MistBefore(float3 world, uniform bool clouds)
 {
 	float4 mist = float4(0.0, 0.0, 0.0, 1.0);
 	float3 away = world - WeatherData[16].xyz, from = WeatherData[16].xyz;
@@ -272,12 +285,19 @@ float4 MistBefore(float3 world)
 		past = far - 1.0 / WeatherData[16].w;
 		from += away * saturate(1.0 / max(reached, 0.001));
 	}
-	if (WeatherData[22].w > 0.5 && past > 0.0)
+	if (past > 0.0)
 	{
 		// Beyond the volume, or without one.
 		float4 beyond = MistAlong(from, world, away / max(far, 0.001));
 		mist.rgb += beyond.rgb * mist.a;
 		mist.a *= beyond.a;
+	}
+	if (clouds && WeatherData[28].w > 0.5)
+	{
+		float begin = WeatherData[22].w > 1.5 ? min(0.6 * CLOUDS_NEAR, far) : 0.0;
+		float left = exp(-WeatherData[27].z * CloudBetween(WeatherData[16].y + away.y * begin / max(far, 0.001), world.y, far - begin));
+		mist.rgb += WeatherData[28].rgb * (mist.a * (1.0 - left));
+		mist.a *= left;
 	}
 	return mist;
 }

@@ -306,6 +306,57 @@ void wallOfSand()
     CHECK(weather.levels().sand == 0.0f && weather.mistBetween(ways[1][0], ways[1][1], 800.0f) == 0.0f);
 }
 
+// A closed cover hangs where planes fly: they are lost in it, and above it the sun shines.
+void clouds()
+{
+    const Kinds& kinds = ownKinds();
+    const Kind closed[] = { Overcast, Rain, Storm, Snow, Blizzard };
+    for (const Kind kind : closed)
+    {
+        const Layer layer = layerIn(kinds.levelsOf(kind), 1.0f);
+        CHECK(layer.base > 350.0f && layer.base < 600.0f && layer.deep > 350.0f && layer.lost > 0.015f);
+        const Layer kept = layerIn(kinds.levelsOf(kind), 0.0f);
+        CHECK(kept.lost == 0.0f && kept.base > 600.0f);
+    }
+    CHECK(layerIn(kinds.levelsOf(Clear), 1.0f).lost == 0.0f && layerIn(kinds.levelsOf(Cloudy), 1.0f).lost == 0.0f);
+
+    Weather weather;
+    weather.begin(Fixed, Rain, Climate(), 7);
+    const Layer layer = weather.layerAt(0.0f, 0.0f);
+    const auto at = [](float x, float high) { const Weather::Place place = { x, 0.0f, high + 60.0f, high }; return place; };
+    const float below = layer.base - 100.0f, inside = layer.base + 0.5f * layer.deep, above = layer.base + layer.deep + 50.0f;
+    CHECK(weather.over(at(0.0f, below)) == 0.0f && weather.over(at(0.0f, above)) == 1.0f);
+    CHECK(weather.levelsAt(at(0.0f, below)).rain == weather.levels().rain && weather.levels().rain > 0.5f);
+    CHECK(weather.levelsAt(at(0.0f, inside)).rain == 0.0f && weather.levelsAt(at(0.0f, above)).cloud == 0.0f);
+    float last = 2.0f;
+    for (float high = below; high < above; high += 5.0f)
+    {
+        const float cloud = weather.levelsAt(at(0.0f, high)).cloud;
+        CHECK(cloud <= last && last - cloud < 2.0f);
+        last = cloud;
+    }
+    // Who is on the ground, and who flies under them, sees as without.
+    CHECK(weather.mistBetween(at(0.0f, -20.0f), at(0.5f, 0.0f), 500.0f) == 0.0f && weather.mistBetween(at(0.0f, 0.0f), at(0.3f, below), 400.0f) == 0.0f);
+    // Into them, out of them, through them, along them: the sum of small steps.
+    const float ways[][3] = { { 0.0f, inside, 900.0f }, { inside, above, 400.0f }, { above, below, 700.0f }, { inside, inside, 300.0f }, { above, above, 900.0f } };
+    for (const float* way : ways)
+    {
+        double sum = 0.0;
+        for (int i = 0; i < 4000; ++i)
+        {
+            const float high = way[0] + (way[1] - way[0]) * (i + 0.5f) / 4000.0f;
+            sum += (high > layer.base && high < layer.base + layer.deep ? layer.lost : 0.0f) * way[2] / 4000.0;
+        }
+        const float lost = weather.mistBetween(at(0.0f, way[0]), at(0.1f, way[1]), way[2]);
+        CHECK(std::fabs(lost - sum) < 0.01 * sum + 0.001 && lost == weather.mistBetween(at(0.0f, way[1]), at(0.1f, way[0]), way[2]));
+    }
+    CHECK(weather.mistBetween(at(0.0f, inside), at(0.1f, inside), 150.0f) >= 2.9f);
+    weather.setLimited(true);
+    weather.advance(200.0);
+    CHECK(weather.layerAt(0.0f, 0.0f).lost == 0.0f && weather.mistBetween(at(0.0f, 0.0f), at(0.1f, inside), 600.0f) == 0.0f);
+    CHECK(weather.levelsAt(at(0.0f, above)).cloud == weather.levels().cloud);
+}
+
 void limited()
 {
     Weather weather;
@@ -468,6 +519,7 @@ int main(int count, char** arguments)
     changeOrder();
     sight();
     wallOfSand();
+    clouds();
     limited();
     onAClient();
     if (count > 1)

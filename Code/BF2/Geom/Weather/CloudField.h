@@ -38,8 +38,8 @@ struct Field
     Field() : base(1200.0f), thickness(850.0f), loss(0.03f), half(0.0f), weather(0) { drift[0] = drift[1] = drift[2] = 0.0f; }
     weather::Levels levelsOver(float x, float z) const;
 };
-// The layer for a weather over a ground whose highest place is `top`, seen from the height `eye`: planes stay under it.
-void place(Field& field, const weather::Levels& levels, float top, float eye);
+// The layer of a weather over a ground whose highest place is `top`. Clouds with gaps between them stay above the height `eye`.
+void place(Field& field, const weather::Layer& layer, float top, float eye);
 
 // What of the sun comes through them to a place, 0 to 1. `sun`: the way to it.
 float sunThrough(const Field& field, const Vec3& place, const Vec3& sun);
@@ -54,8 +54,10 @@ struct Colours
     float hazeUp;                       // how much air there is straight above
     float glow[3];                      // on the side of the sun
     float mist[3], dust[3];             // of a mist on the ground, and of the sand that a storm carries
+    float within[3];                    // of the clouds, for who is in them
 };
-Colours coloursFor(const weather::Levels& levels, const float fog[3], const float sun[3], const float tint[4]);
+// `over`: how much of the clouds is below the eye, 0 to 1.
+Colours coloursFor(const weather::Levels& levels, const float fog[3], const float sun[3], const float tint[4], float over);
 
 } // namespace clouds
 } // namespace geom

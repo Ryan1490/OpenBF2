@@ -39,6 +39,7 @@ const float kSweep = 0.6f;              // of the time that a change takes in on
 const float kFar = 3.0f;                // halves of the map: half of the way to a horizon, for what follows
 const float kWallReach = 1.2f;          // halves of the map: how far from its middle a wall of sand is after a quarter of its time
 const float kWallDeep = 0.12f;          // from clear air to all of it
+const float kCloudLost = 0.02f;         // of the light in a metre of a closed cover: one sees 150 metres in it
 const float kPi = 3.14159265f;
 const Kind  kAnything = -1;
 
@@ -152,6 +153,14 @@ float sightIn(const Levels& levels) { return sightThrough(lostIn(levels)); }
 Mist mistIn(const Levels& levels)
 {
     const Mist result = { 0.027f * levels.fog * levels.fog, 12.0f };
+    return result;
+}
+
+Layer layerIn(const Levels& levels, float reach)
+{
+    const float storm = bounded(levels.storm, 0.0f, 1.0f), closed = bounded(std::max(levels.cloud * 3.0f - 1.7f, storm), 0.0f, 1.0f) * reach;
+    const Layer result = { between(1050.0f - 400.0f * storm, 480.0f - 100.0f * storm, closed),
+                           between(between(850.0f, 420.0f, closed), 2200.0f, storm), kCloudLost * closed };
     return result;
 }
 
@@ -734,7 +743,15 @@ Weather::Wall Weather::wall() const
 // As MistBefore of openbf2_weather.fxh.
 float Weather::mistBetween(const Place& from, const Place& to, float metres) const
 {
-    const float mist = mistOver(mistIn(levelsAt(from.x, from.z)), from.up, to.up, metres);
+    float mist = mistOver(mistIn(levelsAt(from.x, from.z)), from.up, to.up, metres);
+    const Layer layer = layerAt(from.x, from.z);
+    if (layer.lost > 0.0f && std::max(from.high, to.high) > layer.base)
+    {
+        const float top = layer.base + layer.deep, rise = to.high - from.high;
+        const float part = std::fabs(rise) > 1.0f ? (bounded(to.high, layer.base, top) - bounded(from.high, layer.base, top)) / rise
+                                                  : from.high < top ? 1.0f : 0.0f;
+        mist += layer.lost * part * metres;
+    }
     const Wall front = wall();
     if (front.before <= 0.0f && front.after <= 0.0f)
         return mist;
@@ -779,6 +796,32 @@ Levels Weather::levelsAt(float x, float z) const
         light.cloud = std::min(here.cloud, 0.8f);
         light.storm = light.fog = light.sand = light.lightning = 0.0f;
         here = between(here, light, eased(m_state.limit));
+    }
+    return here;
+}
+
+Layer Weather::layerAt(float x, float z) const
+{
+    return layerIn(levelsAt(x, z), 1.0f - eased(m_state.limit));
+}
+
+float Weather::over(const Place& at) const
+{
+    const Layer layer = layerAt(at.x, at.z);
+    return bounded((at.high - layer.base) / layer.deep, 0.0f, 1.0f) * bounded(4.0f * layer.lost / kCloudLost, 0.0f, 1.0f);
+}
+
+Levels Weather::levelsAt(const Place& at) const
+{
+    Levels here = levelsAt(at.x, at.z);
+    const float below = over(at);
+    if (below > 0.0f)
+    {
+        const float falls = 1.0f - bounded(below * layerAt(at.x, at.z).deep / 100.0f, 0.0f, 1.0f);
+        here.rain *= falls;
+        here.snow *= falls;
+        here.cloud *= 1.0f - below;
+        here.storm *= 1.0f - below;
     }
     return here;
 }

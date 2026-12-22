@@ -470,7 +470,7 @@ void step(const Weather& weather, float half, float area, float seconds)
         listen(*ear, seconds);
 
         const float x = half > 0.0f ? ear->x / half : 0.0f, z = half > 0.0f ? ear->z / half : 0.0f;
-        const Levels here = weather.levelsAt(x, z);
+        const Levels here = weather.levelsAt(placeOf(*ear));
         float wind = 0.0f, from = 0.0f;
         weather.windAt(weather.now(), wind, from);
         const float gust = weather.gustAt(weather.now());

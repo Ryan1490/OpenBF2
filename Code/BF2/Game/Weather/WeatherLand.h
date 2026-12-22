@@ -19,7 +19,7 @@ class Land
 public:
     typedef float (*HeightAt)(void* context, float x, float z);
 
-    Land() : m_half(0.0f), m_number(0), m_row(0), m_ready(false) {}
+    Land() : m_half(0.0f), m_highest(0.0f), m_number(0), m_row(0), m_ready(false) {}
 
     // Another level, whose width is twice `half`: nothing is known of it yet.
     void  begin(float half);
@@ -35,6 +35,7 @@ public:
     float hollowAt(float x, float z) const { return at(0, x, z); }
     // The height of the ground around it on the whole, metres.
     float levelAt(float x, float z) const { return at(1, x, z); }
+    float highest() const { return m_highest; }                     // of these; 0 before it is ready
     // kLandSide rows of kLandSide places, from the lowest z and the lowest x: the hollow, the level.
     const std::vector<float>& texels() const { return m_texels; }
 
@@ -42,7 +43,7 @@ private:
     float at(int which, float x, float z) const;
     void  sumRow(int row);
 
-    float    m_half;
+    float    m_half, m_highest;
     unsigned m_number;
     int      m_row;                     // the next one: kLandSide of heights, then as many of sums
     bool     m_ready;

@@ -31,10 +31,10 @@ struct Place
 bool ready(IDirect3DDevice9* device, Detail detail, float lost, float most, Place& place);
 void release();                                             // before the device is reset, too
 
-// After the shadows of the sun. `constants`: WeatherData. `drift`: metres that the wind has blown the banks; `warm`: the colour of the
-// sun. The effect is shaders/openbf2_air.
-void draw(clouds::Canvas& canvas, const Place& place, const float constants[][4], int count, const float right[3], const float up[3],
-          const float forward[3], const double drift[3], const float warm[3]);
+// After the shadows of the sun. `constants`: WeatherData. `field`: the clouds, in case one flies in them. `drift`: metres that the wind has
+// blown the banks; `warm`: the colour of the sun. The effect is shaders/openbf2_air.
+void draw(clouds::Canvas& canvas, const Place& place, const float constants[][4], int count, const clouds::Field& field, const Vec3& eye,
+          const float right[3], const float up[3], const float forward[3], const double drift[3], const float warm[3]);
 
 } // namespace air
 } // namespace geom

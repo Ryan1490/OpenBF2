@@ -122,7 +122,7 @@ float4 GroundColor(V i) : COLOR0
 	float3 color = lerp(Haze.rgb, WeatheredOpen(surface, true, covered), exp(-3.0 * at * Haze.w));
 	if (WeatherData[22].w > 0.5)                // ThroughAir of openbf2_common.fxh
 	{
-		float4 mist = MistBefore(place);
+		float4 mist = MistBefore(place, true);
 		color = color * mist.a + mist.rgb;
 	}
 	return float4(color, 1.0);
@@ -158,6 +158,11 @@ const View kViews[] = {
     { "sable", "clear", 1, "sandstorm", 3, 12, -3, false },
     { "toit", "clear", 1, "fog", 3, 12, -10, false, 15 },    { "helico", "clear", 1, "fog", 3, 12, -20, false, 60 },
     { "avion", "clear", 1, "fog", 0.6f, 12, -14, false, 250 },
+    // Under a closed cover, into it, out of it on top, and over it.
+    { "nuages_sous", "rain", 1, 0, 0, 12, 4, false, 540 },         { "nuages_dans", "rain", 1, 0, 0, 12, 0, false, 700 },
+    { "nuages_sortie", "rain", 1, 0, 0, 40, 6, false, 1010 },      { "nuages_dessus", "rain", 1, 0, 0, 12, -9, false, 1120 },
+    { "nuages_soleil", "overcast", 1, 0, 0, 54, -6, false, 1200 }, { "nuages_plongee", "rain", 1, 0, 0, 12, -35, false, 1300 },
+    { "nuages_bas", "rain", 1, 0, 0, 12, -30, false, 560 },        { "nuages_orage", "storm", 1, 0, 0, 12, 3, false, 440 },
     // Towards the wall of a storm of sand, that comes or that has gone by.
     { "mur_loin", "clear", 1, "sandstorm", 0.27f, 0, 8, false },   { "mur", "clear", 1, "sandstorm", 0.4f, 25, 10, false },
     { "mur_pres", "clear", 1, "sandstorm", 0.46f, 0, 14, false },  { "mur_helico", "clear", 1, "sandstorm", 0.38f, -20, -4, false, 120 },
@@ -303,13 +308,18 @@ void makeTracks(weather::Tracks& all)
     add(all, weather::Belly, 1.6f, 3.4f, 0.4f, 0.38f, 0.27f, 0.55f, 0.0f);
 }
 
+const float kHighest = 120.0f;                              // ground, somewhere on the map
+
 fx::Look lookAt(const weather::Weather& weather, const Vec3& eye, const Vec3& sun, const float fog[3], const float sunColor[3])
 {
     static const float kNone[4] = {};
     fx::Look look = {};
     const weather::State& state = weather.state();
     const float fallen = weather.fallenAt(0.0f, 0.0f);
-    look.levels = weather.levelsAt(0.0f, 0.0f);
+    const weather::Weather::Place place = { 0.0f, 0.0f, eye.y, eye.y - kHighest };
+    look.levels = weather.levelsAt(place);
+    look.layer = weather.layerAt(0.0f, 0.0f);
+    look.over = weather.over(place);
     look.wet = state.wetBefore + (state.wet - state.wetBefore) * fallen;
     look.cover = state.coverBefore + (state.cover - state.coverBefore) * fallen;
     look.windX = 3.0f;
@@ -317,14 +327,14 @@ fx::Look lookAt(const weather::Weather& weather, const Vec3& eye, const Vec3& su
     look.field.weather = &weather;
     look.field.half = 1024.0f;
     look.field.drift[0] = 900.0f;
-    geom::clouds::place(look.field, look.levels, 120.0f, eye.y);
+    geom::clouds::place(look.field, look.layer, kHighest, eye.y);
     look.sunLeft = geom::clouds::sunThrough(look.field, eye, sun);
     for (int i = 0; i < 64; ++i)
     {
         const Vec3 place = { (std::fmod(i * 0.754877666f, 1.0f) - 0.5f) * 8000.0f, 0.0f, (std::fmod(i * 0.569840291f, 1.0f) - 0.5f) * 8000.0f };
         look.sunMean += geom::clouds::sunThrough(look.field, place, sun) / 64.0f;
     }
-    look.colours = geom::clouds::coloursFor(look.levels, fog, sunColor, kNone);
+    look.colours = geom::clouds::coloursFor(look.levels, fog, sunColor, kNone, look.over);
     std::memcpy(look.haze, look.colours.haze, sizeof(look.haze));
     look.skyShare = 0.45f;
     look.sunShare = 0.55f;
@@ -353,6 +363,8 @@ int main(int count, char** words)
     s_shaders = words[1];
     const int detail = std::atoi(words[3]);
     fx::Settings settings = { geom::clouds::Full, true, 1.0f, true, detail, 3, detail };
+    const geom::clouds::Detail clouds = static_cast<geom::clouds::Detail>(detail - 1);
+    settings.clouds = clouds;
     const int width = 1280, height = 536;
     std::string paints;
     int first = 4;
@@ -390,7 +402,7 @@ int main(int count, char** words)
     land.begin(1024.0f);
     while (!land.step(&ground, 0, 64)) {}
     IDirect3DTexture9* const drops = geom::surfaces::makeDrops(d3d), *const pattern = geom::surfaces::makePattern(d3d), *const flakes = geom::surfaces::makeSnow(d3d);
-    if (!geom::clouds::groundReady(d3d, &land) || !geom::clouds::ready(canvas, geom::clouds::Full, true) || !drops || !pattern || !flakes)
+    if (!geom::clouds::groundReady(d3d, &land) || !geom::clouds::ready(canvas, clouds, true, true) || !drops || !pattern || !flakes)
         return 4;
     // Nothing stands on this level: every place is under the open sky.
     IDirect3DTexture9* open = 0, *openRead = 0;
@@ -482,8 +494,14 @@ int main(int count, char** words)
         geom::tracks::place(all.tracks);
         all.ground = &geom::clouds::ground();
         const weather::Weather::Wall wall = weather.wall();
-        const float lost = weather::mistIn(look.levels).lost + weather::sandIn(look.levels).lost;
-        if (!geom::air::ready(d3d, static_cast<geom::air::Detail>(detail), lost, (std::max)(lost, (std::max)(wall.before, wall.after)), all.mist))
+        float lost = weather::mistIn(look.levels).lost + weather::sandIn(look.levels).lost, most = (std::max)(wall.before, wall.after);
+        if (look.layer.lost > 0.0f && eye.y > look.field.base - 300.0f)             // placeMist of WeatherDraw.cpp
+        {
+            const float away = (std::max)(look.field.base - eye.y, eye.y - look.field.base - look.field.thickness);
+            lost += look.layer.lost * (std::max)(0.0f, (std::min)(1.0f, 1.0f - away / 150.0f));
+            most = (std::max)(most, look.layer.lost);
+        }
+        if (!geom::air::ready(d3d, static_cast<geom::air::Detail>(detail), lost, (std::max)(lost, most), all.mist))
             return 7;
         all.eye = eye;
         std::memcpy(all.right, right, sizeof(right));
@@ -495,7 +513,7 @@ int main(int count, char** words)
         bindMaps();
         const double blown[3] = { -400.0, 0.0, 0.0 };
         const float warm[3] = { 1.09f, 1.0f, 0.85f };
-        const auto drawMist = [&]() { geom::air::draw(mist, all.mist, constants, fx::kConstants, right, up, forward, blown, warm); };
+        const auto drawMist = [&]() { geom::air::draw(mist, all.mist, constants, fx::kConstants, look.field, eye, right, up, forward, blown, warm); };
         drawMist();
         for (DWORD sampler = 7; sampler < 16; ++sampler)
             d3d->SetTexture(sampler, 0);
@@ -520,6 +538,8 @@ int main(int count, char** words)
         geom::clouds::drawSky(canvas, look.field, eye, sun, right, up, forward, look.colours, 0, 0, width, height);
         bindMaps();
         canvas.draw(scene, "Ground");
+        const float depths[2] = { 1.0f, 0.0f };
+        geom::clouds::drawBelow(canvas, look.field, eye, sun, right, up, forward, look.colours, 0, 0, width, height, depths);
         for (DWORD sampler = 7; sampler < 16; ++sampler)
             d3d->SetTexture(sampler, 0);
         d3d->EndScene();

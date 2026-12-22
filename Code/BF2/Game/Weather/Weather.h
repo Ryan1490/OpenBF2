@@ -49,6 +49,11 @@ float mistOver(const Mist& mist, float from, float to, float metres);
 // lets one. Bots see no further.
 float sightAt(const Levels& levels, float above);
 
+// The clouds: metres from the highest ground of the map up to them, and how deep they are. A closed cover hangs low enough to fly into;
+// `lost`: of the light in a metre of it, 0 while there are gaps. `reach`: 0 keeps them where nobody gets, 1 does not.
+struct Layer { float base, deep, lost; };
+Layer layerIn(const Levels& levels, float reach);
+
 // The kinds of weather there are: the engine's own, then what a mod or a level adds.
 class Kinds
 {
@@ -165,9 +170,15 @@ public:
     // z * alongZ + come, kept between 0 and 1. And what is lost there in a metre (sandIn) before it has come, and after.
     struct Wall { float alongX, alongZ, come, before, after; };
     Wall   wall() const;
-    // How much mist and sand is on the way between two places, as mistOver. `up`: metres above the ground around.
-    struct Place { float x, z, up; };
+    // `up`: metres above the ground around; `high`: above the highest ground of the map.
+    struct Place { float x, z, up, high; };
+    // How much mist, sand and cloud is on the way between two places, as mistOver.
     float  mistBetween(const Place& from, const Place& to, float metres) const;
+    // The clouds over a place. While somebody is here who cannot see any of this, nobody gets into them.
+    Layer  layerAt(float x, float z) const;
+    // How much of them is below somebody who flies there, 0 to 1; and what the weather is for him: above them the sun shines.
+    float  over(const Place& at) const;
+    Levels levelsAt(const Place& at) const;
     // With gusts: metres per second and degrees.
     void   windAt(double time, float& speed, float& from) const;
     float  gustAt(double time) const;                               // 0 to 1

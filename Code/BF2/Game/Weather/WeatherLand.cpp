@@ -35,7 +35,7 @@ void Land::begin(float half)
 
 void Land::forget()
 {
-    m_half = 0.0f;
+    m_half = m_highest = 0.0f;
     m_row = 0;
     m_ready = false;
     std::vector<float>().swap(m_heights);
@@ -66,6 +66,9 @@ bool Land::step(HeightAt heightAt, void* context, int rows)
         return false;
     m_ready = true;
     ++m_number;
+    m_highest = m_texels[1];
+    for (size_t i = 1; i < m_texels.size(); i += 2)
+        m_highest = std::max(m_highest, m_texels[i]);
     std::vector<float>().swap(m_heights);
     std::vector<double>().swap(m_near);
     std::vector<double>().swap(m_far);

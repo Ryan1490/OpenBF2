@@ -190,6 +190,7 @@ void BundledMesh::draw(void*,void*,void*)
     { m_heightFrame=frame;updateHeightOverTerrain(); }
     void* const view=slot<void*>(dx9rend::g_rendererBase,0x48);
     const Mat4* const transform=getGeometryTransformation();
+    if(weatherfx::inClouds(position(*transform)))return;       // [CHOSEN, not recovered] docs/weather.md: lost in the clouds
     const Mat4& camera=slot<const Mat4&>(view,0x64);
     const Vec3 difference=rendmath::subtract(position(camera),position(*transform));   // PE 0x1007AFE0
     m_distanceToCamera=static_cast<float>(std::sqrt(
