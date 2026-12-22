@@ -1847,3 +1847,16 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### The leader of a locked squad is asked about the player who wants to join
+
+- **Retail:** Whoever wants to join a locked squad has its leader asked (HUD event 17), and is told that he was (12); a full squad answers with 11.
+  A dedicated server sends the number of the player or of the squad in four bytes (`bf2_w32ded.exe` `0x46002A`, `0x46008D`, `0x45FF75`; ELF
+  `0x811CC20`). The client reads the word after them (`BF2.exe` `0x75A722`, `0x75AA34`, `0x75A480`) and decodes it (`0x4CBE60`). That is right only
+  for its own events and for those of a client that hosts, which sends eight bytes with a coded number (`0x4E8CF9`). So on a dedicated server the
+  question names another player, whom the leader then invites, and the answer names another squad. Read in the code, not tried with the
+  retail game; met with OpenBF2 on both sides, where that word was 0.
+- **OpenBF2:** The number is read where a dedicated server puts it, and the client's own events carry it in the same way.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire. The coded number of a retail client that hosts is not understood, as before.
+- **Source:** `Code/BF2/Menu/BF2HudManagerHudEvents.cpp`, `Code/BF2/Menu/BF2HudManagerGameFilter.cpp`
