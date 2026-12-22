@@ -7,13 +7,17 @@
 
 #include "../BF2HudManager.h"
 #include "../HudKitSelection.h"
+#include "../HudSquad.h"
 #include "../../Core/Ids.h"
 #include "../../Game/GameLogic/ScoreSystem/ScoreManager.h"
 #include "../../Game/GameLogic/SpawnSystem/SpawnGroup.h"
 #include "../../Game/GameLogic/SpawnSystem/SpawnManager.h"
+#include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
+#include "../../Game/GameLogic/SquadManager/ISquadManager.h"
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/IGameLogic.h"
 #include "../../Game/Kits/KitEngine.h"
+#include "../../Game/Kits/SpawnCamera.h"
 #include "../../Game/Objects/IControlPoint.h"
 #include "../../Game/Objects/IObjectTemplate.h"
 #include "../../Game/Objects/IPlayer.h"
@@ -23,6 +27,7 @@
 #include "../../Scene/Object/PlayerManager.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <list>
 #include <map>
@@ -34,6 +39,7 @@ namespace hfe {
 extern IGameLogic*        gameLogic;
 extern hud::BF2HudManager* hudManager;
 extern IBase*             spawnManager;
+extern IBase*             squadManager;
 namespace world { extern IBase* scoreManager; }
 
 namespace modern {
@@ -47,6 +53,9 @@ const char kFile[] = "OpenBF2Kits.txt";         // of the profile
 struct State
 {
     bool shown = false, asked = false, read = false;
+    bool hidden = false;                        // the HUD and the names over the soldiers
+    int  mate = -1;                             // whose shoulder is looked over
+    int  last = 0;                              // the place that he had
     std::string interfaceWas, tagsWere;
     std::map<std::string, std::string> kept;    // what he takes with him, by the name of the kit
     std::set<std::string> told;                 // the kits of this level whose choices the server has
@@ -135,8 +144,24 @@ std::string plainName(const std::string& item)
 {
     std::string name = item.substr(item.find('_') == std::string::npos ? 0 : item.find('_') + 1);
     std::replace(name.begin(), name.end(), '_', ' ');
+    for (std::size_t i = 1; i < name.size(); ++i)           // "ParachuteLauncher"
+        if (name[i] >= 'A' && name[i] <= 'Z' && name[i - 1] >= 'a' && name[i - 1] <= 'z')
+            name.insert(i++, 1, ' ');
     if (!name.empty() && name[0] >= 'a' && name[0] <= 'z')
         name[0] = static_cast<char>(name[0] - 'a' + 'A');
+    return name;
+}
+
+// What a mod has written there in place of a key of the game's texts: "scar-h" is SCAR-H, "claymore" is Claymore.
+std::string asWritten(std::string name)
+{
+    const bool key = name.find('_') != std::string::npos;
+    if (name.empty() || key)
+        return std::string();
+    const bool model = name.find_first_of("0123456789-") != std::string::npos && name.size() < 12;
+    for (std::size_t i = 0; i < (model ? name.size() : 1); ++i)
+        if (name[i] >= 'a' && name[i] <= 'z')
+            name[i] = static_cast<char>(name[i] - 'a' + 'A');
     return name;
 }
 
@@ -152,7 +177,9 @@ modernmenu::SpawnItem itemOf(const kits::Offer& offer, const Help& help)
     world::WeaponHudCompTemplate* const hud = one ? static_cast<world::WeaponHudCompTemplate*>(one->queryComponent(world::IID_IWeaponHudCompTemplate)) : 0;
     if (hud)
     {
-        item.name = help.text(hud->getHudName(), std::string());
+        item.name = help.text(hud->getHudName(), asWritten(hud->getHudName()));
+        if (item.name == "Killed" || item.name == "killed")         // the word of the messages about the dead: it has no other
+            item.name.clear();
         item.icon = pictureOf(help, hud->getWeaponIcon());
         if (item.icon.empty())
             item.icon = pictureOf(help, hud->getSelectIcon());
@@ -295,6 +322,18 @@ void fillPlaces(modernmenu::SpawnScreen& screen)
             for (world::IPlayer* const mate : world::playerManager->getPlayersInSquad(player->getTeam(), group->getSquad()))
                 if (mate && mate->getIsSquadLeader())
                     place.name = mate->getName();
+        if (screen.card && place.name.empty())      // the points of some levels do not say which flag they belong to
+        {
+            double nearest = 200.0;
+            for (const modernmenu::CardFlag& flag : screen.card->flags)
+            {
+                const double x = flag.told.x - place.x, z = flag.told.z - place.z, far = std::sqrt(x * x + z * z);
+                if (far >= nearest)
+                    continue;
+                nearest = far;
+                place.name = flag.name;
+            }
+        }
         if (place.name.empty())
             place.name = "#" + std::to_string(id);
         screen.places.push_back(place);
@@ -304,13 +343,51 @@ void fillPlaces(modernmenu::SpawnScreen& screen)
     for (const modernmenu::SpawnPlace& place : screen.places)
         if (place.group == wanted && place.open)
             screen.place = wanted;
+    if (screen.place)
+    {
+        s.last = screen.place;
+        return;
+    }
+    // None yet, or it has been lost: where he was last, or else the first one that is not his leader.
+    for (int turn = 0; turn < 3 && !screen.place; ++turn)
+        for (const modernmenu::SpawnPlace& place : screen.places)
+            if (!screen.place && place.open && (turn == 0 ? place.group == s.last : turn == 2 || !place.leader))
+                screen.place = place.group;
+    if (screen.place)
+        at(screen.place);
 }
+
+const int kSquads = 9, kSquadSize = 6;
 
 void fillSquad(modernmenu::SpawnScreen& screen, const Help& help)
 {
     world::IPlayer* const player = self();
-    if (!player || !player->getSquadId() || !world::playerManager)
+    if (!player || !world::playerManager)
         return;
+    ISquadManager* const squads = static_cast<ISquadManager*>(squadManager);
+    const int chief = squads ? squads->getCommander(player->getTeam()) : -1;
+    world::IPlayer* const commander = chief >= 0 ? world::playerManager->getPlayerFromId(chief) : 0;
+    screen.commands = player->getIsCommander();
+    screen.canCommand = squads && !commander && !screen.commands;
+    if (commander && commander != player && commander->getTeam() == player->getTeam())
+        screen.commander = commander->getName();
+    if (!player->getSquadId())
+    {
+        screen.squadless = squads && !player->getIsCommander();
+        for (int id = 1; screen.squadless && id <= kSquads; ++id)
+        {
+            modernmenu::SpawnSquad one;
+            one.id = id;
+            one.members = world::playerManager->getNrOfPlayersInSquad(player->getTeam(), id);
+            ISquadInfo* const info = one.members > 0 ? squads->getSquadInfo(player->getTeam(), id) : 0;
+            if (!info)
+                continue;
+            one.name = std::to_string(id) + "  " + info->getSquadName();
+            one.open = one.members < kSquadSize && !info->getIsPrivate();
+            screen.squads.push_back(one);
+        }
+        return;
+    }
     for (world::IPlayer* const mate : world::playerManager->getPlayersInSquad(player->getTeam(), player->getSquadId()))
     {
         if (!mate || mate == player)
@@ -325,17 +402,19 @@ void fillSquad(modernmenu::SpawnScreen& screen, const Help& help)
             one.icon = pictureOf(help, *static_cast<std::string*>(hud->getVehicleIcon(0)));
         screen.mates.push_back(one);
     }
-    screen.squad = help.text("HUD_TEXT_MENU_SQUAD", "Squad") + " " + std::to_string(player->getSquadId());
+    ISquadInfo* const own = squads ? squads->getSquadInfo(player->getTeam(), player->getSquadId()) : 0;
+    screen.squad = help.text("HUD_TEXT_MENU_SQUAD", "Squad") + " " + std::to_string(player->getSquadId()) + (own ? "  " + own->getSquadName() : std::string());
 }
 
+// The HUD goes with the page, and comes back once the view is in the soldier.
 void show(bool on)
 {
-    if (on == s.shown)
-        return;
     s.shown = on;
-    if (!io::mainConsole)
+    const bool hide = on || (s.hidden && spawncamera::outside());
+    if (hide == s.hidden || !io::mainConsole)
         return;
-    if (on)
+    s.hidden = hide;
+    if (hide)
     {
         s.interfaceWas = console("renderer.drawHud");
         s.tagsWere = console("renderer.drawNametags");
@@ -349,7 +428,25 @@ void show(bool on)
 
 } // anonymous namespace
 
-bool frame(bool wanted)
+static bool wants(const char* setting, const char* value)
+{
+    const int index = graphics::settingNamed(setting);
+    return index >= 0 && graphics::value(index) == value;
+}
+
+// What the game is seen from while the page is there, and after it.
+static void tellCamera()
+{
+    spawncamera::Wish wish;
+    wish.on = s.shown;
+    wish.group = selection() ? selection()->chosenSpawnGroup() : 0;
+    wish.mate = s.shown ? s.mate : -1;
+    wish.enters = !wants("spawn.enters", "0");
+    wish.still = wants("style.still", "1");
+    spawncamera::wish(wish);
+}
+
+static bool frameOf(bool wanted)
 {
     world::IPlayer* const player = self();
     if (!wanted || !player || !hudManager || !gameLogic || !selection())
@@ -360,6 +457,9 @@ bool frame(bool wanted)
             s.told.clear();                     // the next level
             s.from.reset();
             s.card.reset();
+            s.mate = -1;
+            s.last = 0;
+            spawncamera::levelEnds();
         }
         show(false);
         return false;
@@ -368,6 +468,16 @@ bool frame(bool wanted)
         s.asked = false;                        // he is in, or the round is over
     show(hudManager->getMode() == 1 || (s.asked && !player->getIsAlive() && hudManager->getMode() == 0));
     return s.shown;
+}
+
+bool frame(bool wanted)
+{
+    const bool there = frameOf(wanted);
+    if (!there)
+        s.mate = -1;
+    kits::look(there ? s.mate : -1);
+    tellCamera();
+    return there;
 }
 
 bool shown() { return s.shown; }
@@ -457,12 +567,38 @@ void at(int group)
         gameLogic->selectSpawnGroup(self(), group);
 }
 
-void now(bool wants)
+void look(int player) { s.mate = player; }
+
+void squad(int id)
+{
+    if (!hudManager || !self() || self()->getIsCommander())
+        return;
+    if (id < 0)
+        hudManager->leaveSquad();
+    else if (id == 0)
+        hudManager->createSquad(std::string());         // with the next name of the game
+    else if (!self()->getSquadId() && hudManager->getSquad())
+        hudManager->getSquad()->joinSquad(id);
+}
+
+void command(bool takes)
+{
+    if (!hudManager || !self() || self()->getIsCommander() == takes)
+        return;
+    if (takes)
+        hudManager->commanderApply();
+    else
+        hudManager->commanderResign();
+    if (s.shown)
+        hudManager->setMode(1, true);           // both leave the spawn screen of the HUD
+}
+
+void now(bool wanted)
 {
     if (!hudManager || !gameLogic || !self())
         return;
-    s.asked = wants;
-    if (wants)
+    s.asked = wanted;
+    if (wanted)
         hudManager->setDone(true);              // the kit and the place go to the server; the HUD leaves its own screen
     else
     {

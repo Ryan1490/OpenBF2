@@ -1,0 +1,40 @@
+// [CHOSEN, not recovered] docs/kits.md. Where the game is seen from while a player chooses his place, and how the view goes into his
+// soldier. No engine: the caller tells what a line meets. Code/Tests/spawn_views.cpp
+#ifndef GAME_KITS_SPAWNVIEWS_H
+#define GAME_KITS_SPAWNVIEWS_H
+
+#include "../MapViews.h"
+
+namespace dice {
+namespace hfe {
+namespace spawnviews {
+
+typedef mapviews::View  View;
+typedef mapviews::Point Point;
+typedef mapviews::Eye   Eye;
+
+// A place on the ground, seen from behind it and a little above. `ahead`, degrees, is where one would look from there: another
+// direction is taken when that one has something behind the place or a wall in front of it, `aside` degrees away from it at most.
+View place(const Point& ground, float ahead, const Eye& eye, float aside = 180.0f);
+
+// Over the right shoulder of somebody `tall` metres high whose feet are there and who looks along yaw and pitch; closer to him where
+// something is behind him.
+View shoulder(const Point& feet, float tall, float yaw, float pitch, const Eye& eye);
+
+// A vehicle, from behind and above; `radius` is that of the whole of it.
+View behind(const Point& middle, float radius, float yaw, const Eye& eye);
+
+// From one view to another; the turn takes the short way.
+View between(const View& from, const View& to, float part);
+
+float eased(float part);                    // 0 to 1, slow at both ends
+
+// The view can go there through the air in a moment: it is near, and nothing is in the way. Otherwise one picture has to give way
+// to the other.
+bool glides(const View& from, const View& to, const Eye& eye);
+
+} // namespace spawnviews
+} // namespace hfe
+} // namespace dice
+
+#endif // GAME_KITS_SPAWNVIEWS_H

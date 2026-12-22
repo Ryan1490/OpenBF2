@@ -117,6 +117,14 @@ struct SpawnMate
     bool        alive = false, leader = false;
 };
 
+struct SpawnSquad                           // of his side, for one who is in none
+{
+    int         id = 0;                     // 1 to 9
+    std::string name;
+    int         members = 0;
+    bool        open = true;                // false: full, or locked by its leader
+};
+
 struct SpawnScreen
 {
     std::string team[2];                    // "US"
@@ -129,6 +137,10 @@ struct SpawnScreen
     int         place = 0;                  // SpawnPlace::group; 0: none
     std::string squad;                      // its name; empty: in none
     std::vector<SpawnMate>  mates;
+    std::vector<SpawnSquad> squads;
+    bool        squadless = false;          // he may join one or make one
+    std::string commander;                  // of his side, when that is somebody else
+    bool        canCommand = false, commands = false;
     double      wait = 0.0;                 // seconds until he may
     bool        asked = false;              // he wants to as soon as he may
     bool        alive = false;              // he is in the game and chooses for the next time
@@ -150,6 +162,8 @@ public:
     virtual bool running() = 0;
     virtual void resume() = 0;
     virtual void leave() = 0;
+    virtual bool alive() { return false; }                      // his soldier is in the match
+    virtual void giveUp() {}                                    // and dies, so that he can come in anew
     virtual void quit() = 0;
     virtual void originalMenu() = 0;
     // Page::Leaving, between a game and the main menu: the name of its text, the level that is left, and how much of that is done.
@@ -193,6 +207,9 @@ public:
     virtual void spawnClass(int) {}                             // in SpawnScreen::classes
     virtual void spawnItem(int, const std::string&) {}          // a place of the kit and SpawnItem::id
     virtual void spawnAt(int) {}                                // SpawnPlace::group
+    virtual void spawnSquad(int) {}                             // SpawnSquad::id to join it, 0 to make one, -1 to leave his
+    virtual void spawnCommand(bool) {}                          // he applies for commander, or resigns
+    virtual void spawnLook(int) {}                              // SpawnMate::player whose shoulder is looked over; -1: nobody's
     virtual void spawnNow(bool) {}                              // as soon as he may; false: he changes something first
     virtual void spawnClose() {}                                // a player who is in the game goes on
 

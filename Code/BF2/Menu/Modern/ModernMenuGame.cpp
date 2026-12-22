@@ -7,6 +7,7 @@
 #if !DEDICATED && defined(_WIN32) && !(defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR)
 
 #include "ModernMenuGame.h"
+#include "ModernMenuAtlas.h"
 #include "ModernMenuBridge.h"
 #include "ModernMenuPlayer.h"
 #include "../../Core/Ids.h"
@@ -15,6 +16,7 @@
 #include "ModernMenuGameEngine.h"
 #include "ModernMenuSpawning.h"
 
+#include "../BF2HudManager.h"
 #include "../IMenuLogic.h"
 #include "../IServerBrowser.h"
 #include "../ISwiffHost.h"
@@ -28,6 +30,7 @@
 #include "../../Game/GlobalSettings.h"
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/IGame.h"
+#include "../../Game/IGameLogic.h"
 #include "../../Game/IModInfo.h"
 #include "../../Game/LocalProfileManager.h"
 #include "../../Game/Main/BF2ClientSeams.h"
@@ -42,6 +45,8 @@
 #include "../../IO/File/FileManager.h"
 #include "../../IO/File/ZipPeek.h"
 #include "../../IO/Stream/IStream.h"
+#include "../../Game/Objects/IPlayer.h"
+#include "../../Scene/Object/PlayerManager.h"
 #include "../../Sound/BfSound.h"
 #include "../LooseFiles.h"
 
@@ -395,6 +400,21 @@ std::string tweakOf(const std::string& vehicle)
     return found == s_paths.end() ? std::string() : gameFile(found->second);
 }
 
+// Where a picture of the HUD is that has no file of its own: ModernMenuAtlas.h. `name` as atlasName() has it.
+const modernmenu::AtlasPart* atlasPart(const std::string& name)
+{
+    static std::map<std::string, modernmenu::AtlasPart> s_parts;
+    static bool s_read = false;
+    if (!s_read && hudManager)
+    {
+        s_read = true;
+        for (const std::string& list : hudManager->getAtlasList())
+            modernmenu::readAtlas(gameFile("Menu/Atlas/" + list), s_parts);
+    }
+    const std::map<std::string, modernmenu::AtlasPart>::const_iterator part = s_parts.find(name);
+    return part == s_parts.end() ? 0 : &part->second;
+}
+
 // "game:" and a picture of the HUD. Scripts say .tga where the archives have .dds.
 std::string hudPicture(const std::string& path)
 {
@@ -405,7 +425,7 @@ std::string hudPicture(const std::string& path)
     for (const char* ending : { ".dds", ".tga", ".png" })
         if (io::fileManager->fileExists(name + ending))
             return name.find("/Icons/Minimap/") != std::string::npos && modernmenu::allBlack(gameFile(name + ending)) ? std::string() : "game:" + name + ending;
-    return std::string();
+    return !path.empty() && atlasPart(modernmenu::atlasName(path)) ? "game:@atlas/" + modernmenu::atlasName(path) + ".tga" : std::string();
 }
 
 // Whether bots can play a layout. The .desc of some levels says so of layouts that have no strategic areas.
@@ -500,6 +520,17 @@ public:
     // The page of the way out is there first: taking a game down has no picture of its own for a second or more, and what is on the
     // screen stays until the menu draws.
     void leave() override { beginToLeave(false); }
+    bool alive() override
+    {
+        world::IPlayer* const player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
+        return running() && player && player->getIsAlive() && !player->getIsManDown();
+    }
+    void giveUp() override
+    {
+        if (alive() && gameLogic)
+            gameLogic->suicide();
+        resume();
+    }
     void quit() override
     {
         if (running() && replacesMenu())
@@ -556,6 +587,8 @@ public:
 
     modernmenu::SpawnScreen spawnScreen() override
     {
+        if (!m_atlases.empty() && GetTickCount64() - m_atlasesAt > 4000)
+            std::vector<std::pair<std::string, std::string>>().swap(m_atlases);
         spawning::Help help;
         help.picture = [](const std::string& path) { return hudPicture(path); };
         help.text = [](const std::string& key, const std::string& otherwise) { return key.empty() ? otherwise : localized(key, otherwise); };
@@ -565,6 +598,9 @@ public:
     void spawnClass(int place) override { spawning::kit(place); }
     void spawnItem(int slot, const std::string& item) override { spawning::item(slot, item); }
     void spawnAt(int group) override { spawning::at(group); }
+    void spawnLook(int player) override { spawning::look(player); }
+    void spawnSquad(int id) override { spawning::squad(id); }
+    void spawnCommand(bool takes) override { spawning::command(takes); }
     void spawnNow(bool wants) override { spawning::now(wants); }
     void spawnClose() override { spawning::close(); }
 
@@ -1326,6 +1362,24 @@ public:
             std::fclose(from);
             return all;
         }
+        if (path.compare(0, 7, "@atlas/") == 0)     // cut out of a large picture, which is wanted for a few of them in a row
+        {
+            const modernmenu::AtlasPart* const part = atlasPart(path.substr(7, path.rfind('.') - 7));
+            if (!part)
+                return false;
+            std::vector<std::pair<std::string, std::string>>::iterator sheet = std::find_if(m_atlases.begin(), m_atlases.end(),
+                [part](const std::pair<std::string, std::string>& one) { return one.first == part->file; });
+            if (sheet == m_atlases.end())
+            {
+                if (m_atlases.size() > 3)
+                    m_atlases.erase(m_atlases.begin());
+                m_atlases.push_back(std::make_pair(part->file, gameFile(part->file)));
+                sheet = m_atlases.end() - 1;
+            }
+            m_atlasesAt = GetTickCount64();
+            data = modernmenu::cutOut(sheet->second, *part);
+            return !data.empty();
+        }
         if (path.compare(0, 10, "@hatching/") == 0)
         {
             if (path != "@hatching/" + m_cardKey + ".tga")
@@ -1575,6 +1629,8 @@ private:
     std::string                              m_loadingGoal;
     std::shared_ptr<const modernmenu::MapCard> m_loadingCard, m_card;   // m_card: the last one that was made, and what it was made of
     std::string                              m_cardKey;
+    std::vector<std::pair<std::string, std::string>> m_atlases;                  // large pictures of the HUD, for a moment
+    ULONGLONG                m_atlasesAt = 0;
     mapinfo::Plan                            m_cardPlan;
     std::vector<mapinfo::Leg>                m_cardLegs;
 };

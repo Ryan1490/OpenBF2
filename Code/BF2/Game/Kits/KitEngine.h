@@ -14,6 +14,10 @@ namespace kits {
 int  mixing();
 void setMixing(int value);
 
+// openbf2.kits.bots: bots choose among the guns that are offered to them. What they do with the rest hangs on their class, and stays.
+bool botsChoose();
+void setBotsChoose(bool on);
+
 void levelBegins();                             // the kits are those of its armies
 void playerLeft(int id);
 
@@ -35,8 +39,16 @@ void fill(world::IObject* kit, world::IPlayer* player);
 // Somebody takes a kit from the ground: whose game cannot be told what is in it gets it as the mod has it.
 void beforePickup(world::IObject* kit, world::IPlayer* player);
 
+// openbf2.kits.squadView: a player who waits to come in may look over the shoulder of a mate of his squad. A server sends its clients what
+// is around their own camera alone, so it has to know whom they look at, and says whether they may.
+bool squadView();
+void setSquadView(bool on);
+void look(int mate);                            // the player of this computer; -1: at nobody
+world::IPlayer* lookedAt(world::IPlayer& player);       // on the server, asked anew each time; 0: nobody
+
 // ---- between a server and the clients that know of all this
-const unsigned int kRulesBlock = 0x4B495452u, kWishBlock = 0x4B495457u;
+const unsigned int kRulesBlock = 0x4B495452u, kWishBlock = 0x4B495457u, kLookBlock = 0x4B495456u;
+bool lookReceived(world::IPlayer* player, const void* data, unsigned int size);
 std::vector<unsigned char> rulesMessage();
 void rulesReceived(const void* data, unsigned int size);        // by a client, which answers with a wish even when it has none
 bool wishReceived(world::IPlayer* player, const void* data, unsigned int size);        // false: not one of these

@@ -95,6 +95,10 @@ void look(Rml::Element* element, std::vector<std::string>& found, std::vector<Na
                         found.push_back("over \"" + other.words + "\": " + told);
                 names.push_back({ x0, y0, x1, y1, line.text, nameOf(parent) });
             }
+            // one that ends in three points has lost what came after them
+            if (seen && parent->GetComputedValues().text_overflow() != Rml::Style::TextOverflow::Clip
+                && Rml::ElementUtilities::GetStringWidth(text, line.text) > room + 1.5f)
+                found.push_back("ends in points: " + told);
             if (seen && room > 0.0f && line.width > room + 1.5f)
                 found.push_back("wider than its place of " + std::to_string(static_cast<int>(room)) + ": " + told);
         }

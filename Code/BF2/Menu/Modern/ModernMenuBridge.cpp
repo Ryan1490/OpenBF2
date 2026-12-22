@@ -9,6 +9,7 @@
 #include "ModernMenuGameEngine.h"
 #include "ModernMenuPlayer.h"
 #include "ModernMenuSpawning.h"
+#include "../../Game/Kits/SpawnCamera.h"
 #include "ModernMenuUi.h"
 
 #include "../BF2HudManager.h"
@@ -292,8 +293,11 @@ public:
             return;
         }
         fade(frame, loading);
-        if (moves && m_ui->turned())
+        // [CHOSEN, not recovered] docs/kits.md: the game behind the page of the spawn is about to be seen from another place.
+        if (moves && (m_ui->turned() || spawncamera::leaps()))
             keep(frame, kTurnSeconds, false);
+        if (spawncamera::leaps())
+            spawncamera::leap();
         if (loading && m_fade <= 0.0f)
             modern::beginNow();                     // the match that waits for this page to be there
         if (page == static_cast<int>(Page::Leaving) && m_fade <= 0.0f)

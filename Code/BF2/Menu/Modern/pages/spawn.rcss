@@ -1,6 +1,7 @@
 /* The page of the spawn: his class, his kit, where he comes in. docs/kits.md. The game is seen in the middle of it. */
 #spawnSky { position: absolute; left: 0; top: 0; right: 0; height: 190dp; decorator: vertical-gradient( $veil/e0 $veil/00 ); }
 #spawnGround { position: absolute; left: 0; right: 0; bottom: 0; height: 420dp; decorator: vertical-gradient( $veil/00 $veil/f0 ); }
+#spawnDawn { position: absolute; top: 0; left: 0; bottom: 0; width: 460dp; decorator: horizontal-gradient( $veil/b8 $veil/00 ); }
 #spawnDusk { position: absolute; top: 0; right: 0; bottom: 0; width: 760dp; decorator: horizontal-gradient( $veil/00 $veil/e8 ); }
 .spawnCaption { font-size: 13dp; line-height: 18dp; letter-spacing: 1dp; color: $soft; }
 
@@ -15,8 +16,16 @@
 
 #spawnSquad { margin-top: 32dp; width: 250dp; }
 .spawnMate { display: flex; align-items: center; height: 32dp; margin-top: 4dp; padding: 0 10dp; font-size: 15dp; line-height: 21dp; border-radius: 8dp; background-color: $panel/b0; white-space: nowrap; overflow: hidden; }
+.spawnMate:hover { background-color: $accent/60; }
 .spawnMate.gone { opacity: 0.55; }
+.spawnMate.gone:hover { background-color: $panel/b0; }
 .spawnMate.leader { color: $strong; font-weight: bold; }
+.spawnMate { cursor: pointer; }
+.spawnMate.gone { cursor: arrow; }
+.spawnMembers { font-size: 14dp; color: $soft; }
+.spawnMate.act { background-color: transparent; color: $accent; font-weight: bold; }
+.spawnMate.act:hover { color: $strong; background-color: $accent/60; }
+.spawnCommander { margin-top: 8dp; padding: 0 10dp; font-size: 14dp; line-height: 19dp; color: $soft; }
 .spawnMateIcon { width: 22dp; height: 22dp; margin-right: 9dp; }
 
 #spawnSlots { position: absolute; left: 56dp; right: 640dp; bottom: 40dp; height: 148dp; display: flex; gap: 10dp; }
@@ -26,10 +35,13 @@
 .spawnSlot.open { border-color: $accent; background-color: $accent/38; }
 .spawnSlot.fixed { cursor: arrow; }
 .spawnSlot.fixed:hover { border-color: $tint/22; }
-.spawnKind { display: flex; margin: 9dp 12dp 0 14dp; height: 18dp; font-size: 12dp; line-height: 18dp; letter-spacing: 1dp; color: $soft; white-space: nowrap; overflow: hidden; }
-.spawnCount { width: 20dp; height: 18dp; border-radius: 9dp; font-size: 12dp; text-align: center; letter-spacing: 0; color: $strong; background-color: $tint/26; }
-.spawnIcon { margin: 8dp 14dp 0 14dp; height: 66dp; }
-.spawnName { margin: 8dp 14dp 0 14dp; height: 26dp; font-size: 17dp; line-height: 24dp; font-weight: bold; color: $strong; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spawnKind { margin: 9dp 4dp 0 12dp; height: 18dp; font-size: 12dp; line-height: 18dp; color: $soft; white-space: nowrap; }
+.spawnCount { position: absolute; right: 9dp; top: 33dp; width: 20dp; height: 18dp; border-radius: 9dp; font-size: 12dp; text-align: center; letter-spacing: 0; color: $strong; background-color: $tint/26; }
+.spawnIcon { margin: 6dp 12dp 0 12dp; height: 62dp; }
+/* two lines where one is not enough, from the foot upwards: no name is cut */
+.spawnName { display: flex; align-items: flex-end; margin: 2dp 10dp 0 12dp; height: 42dp; font-size: 16dp; line-height: 19dp; font-weight: bold; color: $strong; }
+.spawnName div { width: 100%; word-break: break-word; }
+.spawnName.narrow { font-size: 13dp; line-height: 17dp; }
 
 #spawnItems {
 	position: absolute; left: 56dp; bottom: 182dp; right: 640dp; max-width: 1180dp; padding: 12dp 16dp 8dp 16dp; border-radius: 14dp;
@@ -50,8 +62,9 @@
 .spawnFill { height: 7dp; border-radius: 4dp; background-color: $accent; }
 #spawnWeight.heavy .spawnFill { background-color: $danger; }
 
-.spawning .card { position: absolute; right: 56dp; top: 28dp; }
-#spawnWhere { position: absolute; right: 56dp; width: 542dp; top: 742dp; bottom: 40dp; display: flex; flex-direction: column; }
+#spawnSide { position: absolute; right: 56dp; width: 542dp; top: 28dp; bottom: 40dp; display: flex; flex-direction: column; }
+.spawning .card { flex: 0 0 auto; }
+#spawnWhere { flex: 1 1 0; margin-top: 14dp; display: flex; flex-direction: column; }
 .spawnPlaces { display: flex; flex-wrap: wrap; gap: 8dp; margin-top: 8dp; max-height: 92dp; overflow: hidden auto; }
 .spawnPlace { padding: 8dp 16dp 9dp 16dp; font-size: 16dp; line-height: 22dp; border-radius: 10dp; color: $text; background-color: $panel/d8; border: 1dp $tint/22; cursor: pointer; white-space: nowrap; transition: background-color 0.12s; }
 .spawnPlace:hover { border-color: $accent; }
@@ -77,7 +90,7 @@
 	#spawnSquad { margin-top: 22dp; }
 	#spawnSlots { flex-wrap: wrap; height: 286dp; }
 	.spawnSlot { flex: 0 0 auto; width: 31.8%; max-width: 420dp; height: 136dp; }
-	.spawnSlot .spawnIcon { margin-top: 5dp; height: 60dp; }
+	.spawnSlot .spawnIcon { margin-top: 3dp; height: 54dp; }
 	#spawnWeight { bottom: 338dp; }
 	#spawnItems { bottom: 320dp; }
 	#spawnItems.open { bottom: 338dp; }

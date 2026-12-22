@@ -1,0 +1,344 @@
+// [CHOSEN, not recovered] See SpawnCamera.h.
+#include "../../Core/BuildConfig.h"
+
+#if !DEDICATED
+
+#include "SpawnCamera.h"
+#include "SpawnViews.h"
+
+#include "../GameLogic/SpawnSystem/SpawnGroup.h"
+#include "../GameLogic/SpawnSystem/SpawnManager.h"
+#include "../IGameLogic.h"
+#include "../MapPictures.h"
+#include "../Objects/ICameraObject.h"
+#include "../Objects/IControlPoint.h"
+#include "../Objects/IObject.h"
+#include "../Objects/IObjectTemplate.h"
+#include "../Objects/IPlayer.h"
+#include "../../Physics/HeightmapCluster.h"
+#include "../../Core/Ids.h"
+#include "../../Math/Mat4.h"
+#include "../../Scene/Object/PlayerManager.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+
+namespace dice {
+namespace hfe {
+
+extern IGameLogic* gameLogic;
+extern IBase*      spawnManager;
+namespace world { extern IBase* heightmapCluster; }
+
+namespace spawncamera {
+
+namespace {
+
+using spawnviews::Point;
+using spawnviews::View;
+
+const float kDegree = 57.29578f;
+const float kGlideSeconds = 0.8f;
+float s_enterSeconds = 0.75f;
+const float kEyes = 0.88f;                  // the part of the way in after which one is in the head, and sees his own hands
+
+struct State
+{
+    Wish  wish;
+    View  now, from, to;                    // `now`: without the slow sway
+    float part = 1.0f;                      // of the way between the two
+    bool  seen = false;                     // `now` is something
+    int   group = 0, mate = -1;             // what `to` shows
+    Point spot = { 0.0f, 0.0f, 0.0f };
+    bool  leaps = false;
+    float enters = 0.0f;                    // 0: not on the way in
+    bool  held = false;                     // the last picture of the page, before the way in
+    Point last = { 0.0f, 0.0f, 0.0f };      // his eyes in the picture before, and for how long they have been in one place
+    float rests = 0.0f, waits = 0.0f;
+    double clock = 0.0;
+} s;
+
+View viewOf(const Mat4& camera)
+{
+    View view;
+    view.at.x = camera.m[12];
+    view.at.y = camera.m[13];
+    view.at.z = camera.m[14];
+    view.yaw = std::atan2(camera.m[8], camera.m[10]) * kDegree;
+    view.pitch = std::asin((std::max)(-1.0f, (std::min)(1.0f, camera.m[9]))) * kDegree;
+    return view;
+}
+
+void put(Mat4& camera, const View& view)
+{
+    const Point ahead = mapviews::directionOf(view.yaw, view.pitch), right = mapviews::directionOf(view.yaw + 90.0f, 0.0f);
+    float* const m = camera.m;
+    m[0] = right.x; m[1] = right.y; m[2] = right.z; m[3] = 0.0f;
+    m[4] = ahead.y * right.z - ahead.z * right.y;
+    m[5] = ahead.z * right.x - ahead.x * right.z;
+    m[6] = ahead.x * right.y - ahead.y * right.x;
+    m[7] = 0.0f;
+    m[8] = ahead.x; m[9] = ahead.y; m[10] = ahead.z; m[11] = 0.0f;
+    m[12] = view.at.x; m[13] = view.at.y; m[14] = view.at.z; m[15] = 1.0f;
+}
+
+world::IPlayer* self() { return world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0; }
+
+float flat(const Point& a, const Point& b) { return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
+
+// From a place one looks to the nearest flag that is not his: that is where he is going to walk.
+float aheadOf(const Point& spot, int team, float otherwise)
+{
+    float nearest = 1.0e9f, yaw = otherwise;
+    const std::map<unsigned int, world::IObject*>* const points = gameLogic ? gameLogic->getControlPointMap() : 0;
+    if (!points)
+        return yaw;
+    for (const auto& one : *points)
+    {
+        world::IControlPoint* const point = one.second ? static_cast<world::IControlPoint*>(one.second->queryInterface(world::IID_IControlPoint)) : 0;
+        if (!point || point->getTeam() == team)
+            continue;
+        const Vec3& at = one.second->getAbsolutePosition();
+        const Point flag = { at.x, at.y, at.z };
+        const float far = flat(spot, flag);
+        if (far < 15.0f || far >= nearest)
+            continue;
+        nearest = far;
+        yaw = std::atan2(flag.x - spot.x, flag.z - spot.z) * kDegree;
+    }
+    return yaw;
+}
+
+// A server tells its clients where a group is on the map, to a few metres, and not how high.
+float heightAt(const Point& place)
+{
+    world::IHeightmapCluster* const ground = static_cast<world::IHeightmapCluster*>(world::heightmapCluster);
+    float high = ground ? static_cast<float>(ground->getHeightInWorldCoords(place.x, place.z)) : place.y, nearest = 200.0f;
+    const std::map<unsigned int, world::IObject*>* const points = gameLogic ? gameLogic->getControlPointMap() : 0;
+    if (points)
+        for (const auto& one : *points)
+        {
+            if (!one.second)
+                continue;
+            const Vec3& at = one.second->getAbsolutePosition();
+            const Point flag = { at.x, at.y, at.z };
+            if (flat(place, flag) >= nearest)
+                continue;
+            nearest = flat(place, flag);
+            high = (std::max)(high, flag.y);        // on the deck of a ship, not in the water below it
+        }
+    return high;
+}
+
+// Where the group brings one in, on the ground.
+bool spotOf(int id, Point& spot)
+{
+    SpawnManager* const manager = static_cast<SpawnManager*>(spawnManager);
+    ISpawnGroup* const group = manager && id ? manager->getSpawnGroup(id) : 0;
+    if (!group)
+        return false;
+    const Vec3& middle = group->getPos();
+    Point above = { middle.x, middle.y, middle.z };
+    const Point down = { 0.0f, -1.0f, 0.0f };
+    if (gameLogic && !gameLogic->isServer())
+        above.y = heightAt(above);
+    above.y += 1.0f;
+    const mapviews::Met met = mappictures::sight(above, down, 40.0f);
+    spot = above;
+    spot.y -= met.what == mapviews::Sky ? 1.0f : met.distance;
+    return true;
+}
+
+bool shoulderOf(int id, View& view)
+{
+    world::IPlayer* const mate = id >= 0 && world::playerManager ? world::playerManager->getPlayerFromId(id) : 0;
+    if (!mate || !mate->getIsAlive() || !self() || mate->getTeam() != self()->getTeam() || !mate->getVehicle() || !mate->getCamera())
+        return false;
+    world::IObject* const body = mate->getVehicle();
+    const View eyes = viewOf(mate->getCamera()->getTransformation(0.0f));
+    if (body->getTemplate() && body->getTemplate()->getClassID() == world::CID_SoldierTemplate)
+    {
+        const Point feet = { eyes.at.x, eyes.at.y - 1.7f, eyes.at.z };
+        view = spawnviews::shoulder(feet, 1.75f, eyes.yaw, eyes.pitch, mappictures::sight);
+        return true;
+    }
+    world::IObject* const whole = world::getRootParent(body);
+    const Vec3& at = whole->getAbsolutePosition();
+    const Point middle = { at.x, at.y + 0.6f * whole->getPhysicBoundingRadius(), at.z };
+    view = spawnviews::behind(middle, whole->getPhysicBoundingRadius(), eyes.yaw, mappictures::sight);
+    return true;
+}
+
+// Something else is to be seen from now on.
+void go(const View& to)
+{
+    s.to = to;
+    if (s.seen && !s.wish.still && spawnviews::glides(s.now, to, mappictures::sight))
+    {
+        s.from = s.now;
+        s.part = 0.0f;
+        return;
+    }
+    s.part = 1.0f;
+    s.leaps = s.seen;
+    s.now = s.leaps ? s.now : to;
+    s.seen = true;
+}
+
+} // anonymous namespace
+
+void wish(const Wish& now)
+{
+    s.wish = now;
+    if (now.on)
+        s.held = false;
+}
+
+bool leaps() { return s.leaps; }
+
+void leap()
+{
+    s.leaps = false;
+    s.now = s.to;
+}
+
+// Asked before aim() in the picture in which he comes in, too: his hands would hang in the air there.
+bool outside()
+{
+    if (s.enters > 0.0f)
+        return s.enters < kEyes;
+    return s.seen && s.wish.enters && !s.wish.still && self() && self()->getIsAlive();
+}
+
+void levelEnds() { s = State(); }
+
+float enterSeconds() { return s_enterSeconds; }
+void setEnterSeconds(float seconds) { s_enterSeconds = seconds >= 0.2f && seconds <= 20.0f ? seconds : 0.75f; }
+
+void aim(Mat4& camera, double seconds)
+{
+    const float step = static_cast<float>((std::max)(0.0, (std::min)(seconds, 0.05)));
+    world::IPlayer* const player = self();
+    const bool alive = player && player->getIsAlive();
+    const View real = viewOf(camera);
+    s.clock += step;
+
+    if (s.enters > 0.0f)
+    {
+        s.enters += step / s_enterSeconds;
+        if (s.enters >= 1.0f || !alive)
+        {
+            s.enters = 0.0f;                // he has arrived, or was shot on the way
+            s.seen = false;
+            return;
+        }
+        put(camera, spawnviews::between(s.now, real, spawnviews::eased(s.enters)));
+        return;
+    }
+    if (alive)
+    {
+        const bool goes = s.seen && s.wish.enters && !s.wish.still;
+        s.leaps = false;
+        s.group = 0;
+        s.mate = -1;
+        if (!goes)
+        {
+            s.seen = false;
+            return;
+        }
+        if (!s.held)
+        {
+            // The page is still there: its last picture is laid over the first ones of the way, which may begin somewhere else.
+            s.held = true;
+            s.last = real.at;
+            s.rests = s.waits = 0.0f;
+            put(camera, s.now);
+            return;
+        }
+        // On somebody else's server he is said to live before he stands where he is going to stand, a floor higher or lower.
+        const float x = real.at.x - s.last.x, y = real.at.y - s.last.y, z = real.at.z - s.last.z;
+        s.rests = x * x + y * y + z * z < 0.06f ? s.rests + step : 0.0f;
+        s.waits += step;
+        s.last = real.at;
+        if (s.rests < 0.1f && s.waits < 0.6f)
+        {
+            put(camera, s.now);
+            return;
+        }
+        s.held = false;
+        if (!spawnviews::glides(s.now, real, mappictures::sight))
+        {
+            const Point feet = { real.at.x, real.at.y - 1.6f, real.at.z };
+            s.now = spawnviews::place(feet, real.yaw, mappictures::sight, 45.0f);
+        }
+        s.enters = 0.001f;
+        if (const char* const slowly = std::getenv("OPENBF2_ENTER_SECONDS"))        // [TEMP] for pictures of it
+            setEnterSeconds(static_cast<float>(std::atof(slowly)));
+        if (std::getenv("OPENBF2_MENU_TRACE"))      // where a script of Platform/InputScript waits for it
+            std::printf("SpawnCamera: into the soldier, from %.1f m\n", std::sqrt((s.now.at.x - real.at.x) * (s.now.at.x - real.at.x)
+                         + (s.now.at.y - real.at.y) * (s.now.at.y - real.at.y) + (s.now.at.z - real.at.z) * (s.now.at.z - real.at.z))), std::fflush(stdout);
+        put(camera, s.now);
+        return;
+    }
+    if (!s.wish.on)
+    {
+        s.seen = s.leaps = s.held = false;
+        s.group = 0;
+        s.mate = -1;
+        return;
+    }
+
+    View over;
+    Point spot;
+    if (shoulderOf(s.wish.mate, over))
+    {
+        if (s.mate != s.wish.mate)
+        {
+            s.mate = s.wish.mate;
+            s.group = 0;
+            go(over);
+        }
+        s.to = over;
+        if (s.part >= 1.0f && !s.leaps)     // he turns and runs: the view comes after him, softly
+            s.now = spawnviews::between(s.now, over, s.wish.still ? 1.0f : 1.0f - std::exp(-14.0f * step));
+    }
+    else if (spotOf(s.wish.group, spot))
+    {
+        // a place that drives or swims away is followed in steps
+        if (s.group != s.wish.group || s.mate >= 0 || flat(spot, s.spot) > 2.0f || std::fabs(spot.y - s.spot.y) > 2.0f)
+        {
+            s.group = s.wish.group;
+            s.mate = -1;
+            s.spot = spot;
+            go(spawnviews::place(spot, aheadOf(spot, player ? player->getTeam() : 0, real.yaw), mappictures::sight));
+        }
+    }
+    else if (s.group || s.mate >= 0 || !s.seen)
+    {
+        s.group = 0;
+        s.mate = -1;
+        go(real);
+    }
+
+    if (s.part < 1.0f)
+    {
+        s.part = (std::min)(1.0f, s.part + step / kGlideSeconds);
+        s.now = spawnviews::between(s.from, s.to, spawnviews::eased(s.part));
+    }
+    View shown = s.now;
+    if (!s.wish.still && s.mate < 0)
+    {
+        shown.yaw += 1.6f * static_cast<float>(std::sin(s.clock * 0.23));
+        shown.pitch += 0.5f * static_cast<float>(std::sin(s.clock * 0.17));
+    }
+    put(camera, shown);
+}
+
+} // namespace spawncamera
+} // namespace hfe
+} // namespace dice
+
+#endif // !DEDICATED

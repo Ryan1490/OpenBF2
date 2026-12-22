@@ -1,0 +1,40 @@
+// [CHOSEN, not recovered] docs/kits.md. What is seen behind the page of the spawn: the place that is chosen, a mate of the squad, and
+// the way into one's own soldier. Only the view of this computer is another one. The camera of the player stays where the game has it,
+// and with it what a server sends him: nothing is seen that was not there before.
+#ifndef GAME_KITS_SPAWNCAMERA_H
+#define GAME_KITS_SPAWNCAMERA_H
+
+namespace dice {
+namespace hfe {
+struct Mat4;
+
+namespace spawncamera {
+
+struct Wish
+{
+    bool on = false;                        // our page has the screen
+    int  group = 0;                         // of ISpawnGroup; 0: none, the level is seen as its maker wanted
+    int  mate = -1;                         // the player over whose shoulder one looks; -1: nobody
+    bool enters = true;                     // the view goes into the soldier
+    bool still = false;                     // the player wants no movement
+};
+
+void wish(const Wish& now);                 // once for each picture, while the page is there and when it goes
+
+// The next picture is of another place, which the view cannot glide to: what is on the screen is kept and laid over it. leap() says that
+// this has been done.
+bool leaps();
+void leap();
+
+void aim(Mat4& camera, double seconds);     // by BF2Render, before it sets the view
+// openbf2.kits.enterSeconds: how long the way into the soldier takes, 0.2 to 20.
+float enterSeconds();
+void setEnterSeconds(float seconds);
+bool outside();                             // on the way in: one's own soldier is drawn as the others are
+void levelEnds();
+
+} // namespace spawncamera
+} // namespace hfe
+} // namespace dice
+
+#endif // GAME_KITS_SPAWNCAMERA_H

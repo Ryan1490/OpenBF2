@@ -202,6 +202,27 @@ std::vector<Offer> offersOf(const std::vector<Kit>& all, const Kit& own, Mixing 
     return sorted;
 }
 
+std::vector<Choice> drawn(const std::vector<Offer>& offers, const std::function<bool(const std::string&)>& suits,
+                          const std::function<int(int)>& dice)
+{
+    std::vector<Choice> taken;
+    for (int slot = kFirstSlot; slot <= kLastSlot; ++slot)
+    {
+        std::vector<const Offer*> good;                 // his own first, as in `offers`
+        for (const Offer& offer : offers)
+            if (offer.slot == slot && suits(offer.item))
+                good.push_back(&offer);
+        if (good.size() < 2 || !good.front()->own)
+            continue;
+        const int side = dice(static_cast<int>(good.size()) + 1);
+        if (side < 2)
+            continue;
+        const Choice choice = { slot, good[side - 1]->item };
+        taken.push_back(choice);
+    }
+    return taken;
+}
+
 std::vector<Choice> accepted(const Kit& own, const std::vector<Offer>& offers, double maxWeight, const std::vector<Choice>& wish,
                              const std::function<int(const std::string&)>& carried, const std::function<bool(const Offer&)>& unlocked)
 {

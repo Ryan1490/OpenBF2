@@ -80,6 +80,7 @@
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "ActionBuffer.h"                         // sizeof 0x2C - ditto
 #include "GasCloudScan.h"                         // [CHOSEN, not recovered]
+#include "../Kits/SpawnCamera.h"                 // [CHOSEN, not recovered] docs/kits.md
 #include "../Objects/Game/ObjectSpawner.h"  // getEngineFromChildsAndSiblings - playerInHelicopter
 #include "../Objects/Game/EngineBase.h"     // getEngineType - playerInHelicopter
 #if !DEDICATED
@@ -1557,6 +1558,11 @@ bool Player::hasFirstPersonView() const
     world::IPlayer* const localPlayer = world::playerManager->getLocalHumanPlayer();
     if (localPlayer != this)
         return false;
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/kits.md: while the view goes into his soldier, he sees him from outside.
+    if (spawncamera::outside())
+        return false;
+#endif
 
     world::ICameraObject* camera = 0;
     if (m_overheadCameraEnabled || m_freeCameraEnabled)
