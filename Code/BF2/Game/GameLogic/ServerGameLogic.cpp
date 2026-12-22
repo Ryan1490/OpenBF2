@@ -1973,6 +1973,11 @@ bool ServerGameLogic::selectKitAndUnlockLevel(world::IPlayer* player, int kit, i
     if (m_kits.find((team << 8) + kit) == m_kits.end())
         return false;
 
+    // [CHOSEN, not recovered] Retail fix "The server gives no weapon that the player has not unlocked" (docs/retail-fixes.md):
+    // the question that the HUD of an unmodified client asks first (BF2.exe 0x7A20B0), of the unlocks that this server gave it.
+    if (unlockLevel > 0 && (team == 0 || !player->isUnlocked(kit, team, unlockLevel)))
+        unlockLevel = 0;
+
     player->setKit(kit);                                            // vt +0x16C
     player->setChosenUnlockLevel(kit, team, unlockLevel);           // vt +0x250
     return true;

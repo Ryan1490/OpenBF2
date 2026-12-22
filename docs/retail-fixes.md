@@ -1847,3 +1847,19 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### The server gives no weapon that the player has not unlocked
+
+- **Retail:** A client asks for a kit and an unlock level in one number. `ServerGameLogic::selectKitAndUnlockLevel` stores both
+  as they come: `bf2_w32ded.exe` `0x4543E0` calls the player's `setKit` (`+0x168`), `getTeam` (`+0xE4`) and
+  `setChosenUnlockLevel` (`+0x24C`) and nothing else; `Player::isUnlocked`, the next slot (`+0x250`), is not asked. The kit that
+  the player spawns with takes that level (`Kit::handlePickup`). Only the HUD of the client looks at what the player has
+  unlocked (`BF2.exe` `0x7A20B0`), so a modified client spawns with every weapon. Read in the code, not tried against a retail
+  server.
+- **OpenBF2:** The server asks `Player::isUnlocked` itself. A level that the player does not have is stored as 0, the standard
+  weapon of the kit; the kit is taken as asked.
+- **Applies to:** Client and server, wherever a game is hosted; all platforms.
+- **Retail clients:** Nothing on the wire changes. The unlocks of a player come from the server (`UnlockEvent`), and an
+  unmodified client offers only levels for which the same test of the same unlocks succeeds. A server that
+  unlocks everything (`ServerGameLogic::setUnlockAll`) gives level 99 to all, as before.
+- **Source:** `Code/BF2/Game/GameLogic/ServerGameLogic.cpp`
