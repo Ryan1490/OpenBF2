@@ -147,6 +147,7 @@ public:
     // On the other pages: a key of Windows, and what it writes. False when the page has no use for the key.
     virtual bool keyDown(int virtualKey, bool shift, bool control) = 0;
     virtual void character(unsigned int unicode) = 0;
+    virtual bool writes() const = 0;                            // a field of the page has the keyboard
     virtual bool back() = 0;                                    // Escape; false when there is nothing to go back from
     virtual bool pointerOnPage() = 0;                           // over something that is drawn
     virtual Cursor cursor() = 0;                                // what the page wants the pointer to look like there

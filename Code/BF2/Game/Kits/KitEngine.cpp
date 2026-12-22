@@ -3,6 +3,7 @@
 #include "KitContents.h"
 
 #include "../GameClient/GameClient.h"
+#include "../GameLogic/ServerGameLogic.h"
 #include "../GameServer/GameServer.h"
 #include "../IGame.h"
 #include "../IGameLogic.h"
@@ -49,13 +50,10 @@ namespace {
 
 struct Wishes
 {
-    Wishes() : since(-1.0) {}
-
     std::map<int, std::vector<Choice>> of;      // (team << 8) + class
-    double                             since;   // the last one
+    Pace                               pace;
 };
 
-const unsigned char kVersion = 1;
 
 int                 s_mixing = AsTheMod;
 int                 s_serverMixing = -1;        // of the server that this client is on; -1: it has not said
@@ -206,6 +204,7 @@ int throwDice(int sides)
 
 bool s_botsChoose = true;
 bool s_squadView = true;
+bool s_unlockAll = false;
 bool s_toldGuns = false;
 std::map<int, int> s_looks;                     // on the server: at whom a player looks
 int  s_looksAt = -1;                            // the player of this computer
@@ -250,6 +249,19 @@ world::IPlayer* lookedAt(world::IPlayer& player)
                    && mate->getSquadId() == player.getSquadId() ? mate : 0;
 }
 
+void openUnlocks()
+{
+    if (gameLogic && gameLogic->isServer())
+        static_cast<ServerGameLogic*>(gameLogic)->setUnlockAll(s_unlockAll);
+}
+
+bool unlockAll() { return s_unlockAll; }
+void setUnlockAll(bool on)
+{
+    s_unlockAll = on;
+    openUnlocks();
+}
+
 bool botsChoose() { return s_botsChoose; }
 void setBotsChoose(bool on) { s_botsChoose = on; }
 
@@ -282,6 +294,8 @@ void levelBegins()
     s_looks.clear();
     s_looksAt = -1;
     s_toldGuns = false;
+    if (s_unlockAll)
+        openUnlocks();                          // the logic of the level is a new one
 }
 
 void playerLeft(int id)
@@ -305,6 +319,8 @@ const File* fileOf(int team, int place)
     const std::map<std::string, File>::const_iterator file = kit ? s_files.find(kit->name) : s_files.end();
     return file == s_files.end() ? 0 : &file->second;
 }
+
+bool asTheMod(int team, int place) { return mixing() == AsTheMod && !fileOf(team, place); }
 
 const world::IObjectTemplate* templateOf(const std::string& item)
 {
@@ -339,10 +355,8 @@ bool wish(world::IPlayer* player, int team, int place, const std::vector<Choice>
     if (!player || team < 1 || team > kSides || place < 0 || place >= kClasses || choices.size() > static_cast<std::size_t>(kLastSlot))
         return false;
     Wishes& his = s_wishes[player->getId()];
-    const double now = g_system ? g_system->getWallClockTime() : 0.0;
-    if (his.since >= 0.0 && now >= his.since && now - his.since < 0.2)
+    if (!his.pace.take(g_system ? g_system->getWallClockTime() : 0.0))
         return false;
-    his.since = now;
     his.of[(team << 8) + place] = choices;
     return true;
 }
@@ -422,22 +436,15 @@ void rulesReceived(const void* data, unsigned int size)
         tellWish(one.first >> 8, one.first & 0xFF, one.second);
 }
 
-// Bytes: the version, the side, the class, how many; for each the place and the number of the template, the lowest byte first.
 void tellWish(int team, int place, const std::vector<Choice>& choices)
 {
-    std::vector<unsigned char> block(1, kVersion);
-    block.push_back(static_cast<unsigned char>(team));
-    block.push_back(static_cast<unsigned char>(place));
-    block.push_back(0);
+    Asked asked;
+    asked.team = team;
+    asked.place = place;
     for (const Choice& choice : choices)
-        if (const world::IObjectTemplate* const wanted = block[3] < kLastSlot ? templateOf(choice.item) : 0)
-        {
-            block.push_back(static_cast<unsigned char>(choice.slot));
-            for (int shift = 0; shift < 32; shift += 8)
-                block.push_back(static_cast<unsigned char>(wanted->getId() >> shift));
-            ++block[3];
-        }
-    tell(kWishBlock, block);
+        if (const world::IObjectTemplate* const wanted = templateOf(choice.item))
+            asked.things.push_back(std::make_pair(choice.slot, wanted->getId()));
+    tell(kWishBlock, writeAsked(asked));
 }
 
 // To the server, when it knows of all this.
@@ -455,20 +462,18 @@ void tell(unsigned int number, const std::vector<unsigned char>& bytes)
 
 bool wishReceived(world::IPlayer* player, const void* data, unsigned int size)
 {
-    const unsigned char* const bytes = static_cast<const unsigned char*>(data);
-    if (!bytes || size < 4 || bytes[0] < 1 || bytes[3] > kLastSlot || size < 4u + 5u * bytes[3])
+    Asked asked;
+    if (!readAsked(static_cast<const unsigned char*>(data), size, asked))
         return false;
     std::vector<Choice> choices;
-    for (int i = 0; i < bytes[3]; ++i)
+    for (const std::pair<int, unsigned int>& thing : asked.things)
     {
-        const unsigned char* const one = bytes + 4 + 5 * i;
-        const unsigned int number = one[1] | (one[2] << 8) | (one[3] << 16) | (static_cast<unsigned int>(one[4]) << 24);
-        const world::IObjectTemplate* const wanted = world::objectTemplateManager->getTemplate(number);
-        const Choice choice = { one[0], wanted ? wanted->getName() : std::string() };
+        const world::IObjectTemplate* const wanted = world::objectTemplateManager->getTemplate(thing.second);
+        const Choice choice = { thing.first, wanted ? wanted->getName() : std::string() };
         choices.push_back(choice);              // whether he may have it is asked when the kit is made
     }
-    if (bytes[1])
-        wish(player, bytes[1], bytes[2], choices);
+    if (asked.team)
+        wish(player, asked.team, asked.place, choices);
     return true;
 }
 

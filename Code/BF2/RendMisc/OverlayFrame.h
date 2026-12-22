@@ -28,6 +28,7 @@ struct OverlayFrame
     bool (*keep)();
     void (*fade)(float strength, float across, float larger);
     bool  open;                             // only while the event is handed out: a listener reached later draws nothing
+    mutable bool covers;                    // said by the listener: a page lies over the picture, and over the console in it
 };
 
 } // namespace hfe

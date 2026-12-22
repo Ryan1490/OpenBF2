@@ -789,9 +789,19 @@ spawn.taken | None left
 spawn.squads | SQUADS
 spawn.newSquad | + New squad
 spawn.leaveSquad | Leave the squad
+spawn.lock | Lock the squad
+spawn.unlock | Open the squad to all
 spawn.command | Apply for commander
 spawn.resign | Resign as commander
 spawn.commander | Commander:
+spawn.talk | Write
+spawn.toAll | To all
+spawn.toSide | To the team
+spawn.toSquad | To the squad
+spawn.yes | Accept
+spawn.no | Decline
+spawn.onRequest | on request
+spawn.onceAlive | ONCE YOU ARE BACK
 slot.1 | MELEE
 slot.2 | SIDEARM
 slot.3 | PRIMARY WEAPON

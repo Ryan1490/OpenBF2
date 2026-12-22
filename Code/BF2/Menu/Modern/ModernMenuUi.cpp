@@ -593,6 +593,9 @@ public:
     bool keyDown(int virtualKey, bool shift, bool control) override
     {
         m_home->touched();
+        m_letterOfKey = !control && m_home->talkKey(virtualKey);
+        if (m_letterOfKey)
+            return true;
         static const struct { int key; Rml::Input::KeyIdentifier name; } kKeys[] = {
             { VK_UP, Rml::Input::KI_UP }, { VK_DOWN, Rml::Input::KI_DOWN }, { VK_LEFT, Rml::Input::KI_LEFT },
             { VK_RIGHT, Rml::Input::KI_RIGHT }, { VK_HOME, Rml::Input::KI_HOME }, { VK_END, Rml::Input::KI_END },
@@ -616,8 +619,18 @@ public:
         }
         return false;
     }
+    bool writes() const override
+    {
+        Rml::Element* const focus = m_context->GetFocusElement();
+        return focus && focus->GetTagName() == "input" && focus->IsVisible(true);
+    }
     void character(unsigned int unicode) override
     {
+        if (m_letterOfKey)                          // of the key that has just opened the field: it is not meant for it
+        {
+            m_letterOfKey = false;
+            return;
+        }
         if (unicode >= 32 && unicode != 127)
             m_context->ProcessTextInput(static_cast<Rml::Character>(unicode));
     }
@@ -1380,6 +1393,7 @@ private:
     bool                               m_second = false;        // which of an action's two keys the keyboard aims at
     std::string                        m_selected, m_language;
     bool                               m_byMouse = false;
+    bool                               m_letterOfKey = false;   // the next letter is that of the key which has opened a field
     int                                m_mouseX = -1, m_mouseY = -1;
     std::map<std::string, std::string> m_texts;
     ULONGLONG                          m_nextRefresh = 0, m_lastLook = 0;

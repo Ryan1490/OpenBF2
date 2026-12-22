@@ -25,6 +25,9 @@ bool windowMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 // True while the page has the keyboard and the mouse, and until the key that closed it is up again.
 bool holdsInput();
 
+// The page of the spawn holds the input, but as on the screen of the mod the key of the console opens that, and it has the keyboard then.
+bool leavesConsole();
+
 // True while a page over the running game has Windows' pointer: the game must neither take the mouse back nor hide the arrow.
 bool holdsPointer();
 
@@ -52,6 +55,7 @@ void runCommandLine();                      // once per frame of the main menu (
 inline void start() {}
 inline void stop() {}
 inline bool holdsInput() { return false; }
+inline bool leavesConsole() { return false; }
 inline bool holdsPointer() { return false; }
 inline bool replacesMenu() { return false; }
 inline bool loadsLevel() { return false; }

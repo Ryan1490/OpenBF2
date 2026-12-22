@@ -49,6 +49,7 @@ public:
     bool step(int by);                      // the arrows to the side: from a photo to the next. False when none has the screen
     void touched();                         // a key or a button: the player is here, nothing enters alone
     void accept();                          // Enter, when nothing on the page took it
+    bool talkKey(int virtualKey);           // the player's key to write to the others, on the page of the spawn
 
 private:
     void bind();
