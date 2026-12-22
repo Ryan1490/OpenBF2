@@ -388,7 +388,9 @@ float AIPlayer::getViewDistance()
     float distance = m_viewDistance;
     if (getPlayer()->isPlayerInNightMap())
         distance = 0.2f * m_viewDistance;
-    // [CHOSEN, not recovered] docs/weather.md: no further than the players beside it. Without weather this gives `distance` back.
+    if (!weather::current().active())
+        return distance;
+    // [CHOSEN, not recovered] docs/weather.md: no further than the players beside it.
     const Mat4& eye = *static_cast<const Mat4*>(getCameraTransformation());
     const Vec3 from = { eye.m[12], eye.m[13], eye.m[14] };
     return weather::sightFrom(from, distance);
@@ -396,6 +398,8 @@ float AIPlayer::getViewDistance()
 
 bool AIPlayer::sees(const Vec3& place)
 {
+    if (!weather::current().active())
+        return true;
     const Mat4& eye = *static_cast<const Mat4*>(getCameraTransformation());
     const Vec3 from = { eye.m[12], eye.m[13], eye.m[14] };
     return weather::sees(from, place);
