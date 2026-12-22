@@ -16,6 +16,7 @@
 #include <string>
 #include "../../RendDX9Abi/Frontier.h"
 #include "RendDX9Base.h"
+#include "EngineShaderCompiler.h"
 #include "ShaderLoading.h"
 #include "ShaderSource.h"
 #include "ShaderIncludeHandler.h"
@@ -344,12 +345,19 @@ const ModShaderRules& modShaderRules()
 }
 
 // [CHOSEN, not recovered] docs/engine-shaders.md. Code/Tests/engine_shaders.py holds the shaders to these lengths.
-// OPENBF2_SHORT_SHADERS=1 is for tests.
+// Without the compiler of Windows too: those of the game take five to ten times as long for a shader with the weather in it as for one without,
+// which made seven minutes of the first loading of Dalian on sixteen processors. OPENBF2_SHORT_SHADERS=0 asks for them all the same.
 bool shortShaders()
 {
     const char* const asked = std::getenv("OPENBF2_SHORT_SHADERS");
+    if (asked)
+        return std::strcmp(asked, "0") != 0;
+#if defined(_WIN32)
+    if (!engineshader::available())
+        return true;
+#endif
     const CapsView* const card = capsOf();
-    return asked ? std::strcmp(asked, "0") != 0 : card && card->caps.MaxPixelShader30InstructionSlots < 1536;
+    return card && card->caps.MaxPixelShader30InstructionSlots < 1536;
 }
 
 void updateShaderDefines(void* shaderManager, void* base)
@@ -544,7 +552,8 @@ void updateShaderDefines(void* shaderManager, void* base)
                        sm->flag78 ? "ps_2_a" : "ps_2_0",
                        filterQuality, terrain);
     if (shortShaders())
-        ::renddx9abi::logf("Shaders: the card takes %u instructions of a pixel shader: nothing lies on the ground in a weather",
+        ::renddx9abi::logf("Shaders: no weather is shown on this computer: d3dcompiler_47.dll %s, the card takes %u instructions of a pixel shader",
+                           engineshader::available() ? "is there" : "is missing",
                            capsOf() ? static_cast<unsigned int>(capsOf()->caps.MaxPixelShader30InstructionSlots) : 0u);
 }
 

@@ -32,18 +32,19 @@ typedef HRESULT (WINAPI* D3DCompileFn)(const void* source, SIZE_T size, const ch
                                        const char* entry, const char* target, UINT flags, UINT effectFlags, ID3DXBuffer** code,
                                        ID3DXBuffer** errors);
 
-// 0 without one: an old Windows, or OPENBF2_SHADER_COMPILER=0.
+// 0 without one: an old Windows, or OPENBF2_SHADER_COMPILER=0. Wine has one of its own under this name, and what that makes of effects was
+// never compared: Microsoft's counts there too, when it has been put in its place.
 inline D3DCompileFn compiler()
 {
     static const D3DCompileFn found = []() -> D3DCompileFn {
         const char* const wanted = std::getenv("OPENBF2_SHADER_COMPILER");
         if (wanted && std::strcmp(wanted, "0") == 0)
             return 0;
-        // Wine has a compiler of its own under this name, and what it makes of effects was never compared.
-        if (::GetProcAddress(::GetModuleHandleA("ntdll.dll"), "wine_get_version"))
-            return 0;
         const HMODULE library = ::LoadLibraryExA("d3dcompiler_47.dll", 0, 0x800);        // LOAD_LIBRARY_SEARCH_SYSTEM32
-        return library ? reinterpret_cast<D3DCompileFn>(::GetProcAddress(library, "D3DCompile")) : 0;
+        // Wine writes this behind the DOS header of what it has built itself.
+        if (!library || std::memcmp(reinterpret_cast<const char*>(library) + 64, "Wine builtin DLL", 16) == 0)
+            return 0;
+        return reinterpret_cast<D3DCompileFn>(::GetProcAddress(library, "D3DCompile"));
     }();
     return found;
 }

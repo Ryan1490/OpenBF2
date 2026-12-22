@@ -33,8 +33,10 @@ under the licence of the engine.
   of the [weather](weather.md). The game counts its fog by the depth and lights a surface by the plain
   cosine; mods with a logarithmic depth count it by the distance to the eye.
 - **`OPENBF2_SHORT_SHADERS`** is 1 on a card that says it takes less than 1,536 instructions of a pixel shader; shader model 3
-  promises 512, and a GeForce RTX 4070 Ti says 4,096. The longest shaders here take 1,530 with the weather on surfaces. Such a card gets them
-  without it and shows no weather at all ([Weather](weather.md#in-the-picture); `shortShaders`, `RendDX9/ShaderManager.cpp`). No shader may be
+  promises 512, and a GeForce RTX 4070 Ti says 4,096. The longest shaders here take all 1,536 with the weather on surfaces. Such a card gets them
+  without it and shows no weather at all ([Weather](weather.md#in-the-picture); `shortShaders`, `RendDX9/ShaderManager.cpp`). So does a
+  computer without the compiler of Windows (below): with those of the game the first loading of a level would take minutes on a fast
+  processor and half an hour on a slow one. Whoever would rather wait sets `OPENBF2_SHORT_SHADERS=0` in the environment. No shader may be
   longer than 1,536, and then 512: `Code/Tests/engine_shaders.py` counts. One that needs more raises the first number in both places.
 - **Where the settings come from.** An effect made from a permutation file gets them, and the
   texture filters the player chose, by `#include "shaders/RaDefines.fx"` alone: the engine answers
@@ -42,7 +44,8 @@ under the licence of the engine.
   drawn, and `RendDX9Rebuilt.log` says why.
 - **The compiler.** Files that begin with `// OpenBF2 engine shaders` go to `d3dcompiler_47.dll`, which comes with
   Windows, for the target `fx_2_0` (`RendDX9/EngineShaderCompiler.h`): up to a hundred times faster than the two
-  of the game. It defines `OPENBF2_COMPILER`. Without it (an old Windows, Wine, `OPENBF2_SHADER_COMPILER=0`) they go to
+  of the game. It defines `OPENBF2_COMPILER`. Without it (an old Windows, Wine, whose own of that name is not taken: `winetricks d3dcompiler_47`
+  puts that of Microsoft there; `OPENBF2_SHADER_COMPILER=0`) they go to
   `d3dx9_24.dll`, for the effects made from a permutation file, or `d3dx9_25.dll`, as all shaders of a mod do.
 - **What both understand.** Outside of `#if defined(OPENBF2_COMPILER)`: no attributes on branches, no `VPOS`, no `return`
   within an `if`, no `const` in a function (the old one stops with an internal error), `ddx`, `ddy` and `tex2D` outside of branches with `tex2Dlod` or `tex2Dgrad` in them. A function and a
