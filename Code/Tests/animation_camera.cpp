@@ -5,7 +5,7 @@
 #include <initializer_list>
 
 // [TEMP] Local chase, same geometry as the close wall and vehicle replays.
-static void closeViews(int hz) {
+static bool closeViews(int hz) {
     using namespace chaseclear;
     const float dt=1.f/hz;
     for (bool mounted : {false,true}) for (float sign : {-1.f,1.f}) {
@@ -36,7 +36,16 @@ static void closeViews(int hz) {
         };
         assert(view().z==boom.z && calls==(mounted?9:5));
         wall=mounted?1.4f:.643f;
-        const Point close=view();
+        Point close=view();
+        if (close.y>dt*(mounted?12.f:7.f)+.001f) {
+            std::printf("instant lift %.3f m at %d Hz\n",close.y,hz);
+            return false;
+        }
+        for (int j=0;j<hz;++j) {
+            const Point next=view();
+            assert(next.y>=close.y && next.y-close.y<=dt*(mounted?12.f:7.f)+.001f);
+            close=next;
+        }
         assert(close.y>(mounted?3.f:1.75f));
         assert(std::fabs(close.z-sign*(wall-(mounted?.22f:.12f)))<.001f);
         for (int j=0;j<hz;++j) {
@@ -52,6 +61,8 @@ static void closeViews(int hz) {
         canopy=true;
         assert(view().y==0); // near-plane corner blocked, keep original safe segment
         canopy=false;
+        for (int j=0;j<hz/12;++j) assert(view().y==0);
+        for (int j=0;j<hz/12;++j) view();
         const Point rising=view();
         assert(rising.y>0 && rising.y<close.y);
         for (int i=0;i<hz;++i) view(!mounted);
@@ -61,11 +72,45 @@ static void closeViews(int hz) {
         const Point clear=view();
         assert(clear.z==boom.z && clear.y==0);
     }
+    return true;
+}
+static void thinObjects(int hz) {
+    using namespace chaseclear;
+    const Point boom={0,0,6};
+    const float dt=1.f/hz;
+    for (bool mounted : {false,true}) for (bool post : {false,true}) {
+        State s{};
+        int rail=0,wall=0;
+        const void* owner=&rail;
+        bool behind=false;
+        float offset=0, depth=.06f, start=2.f;
+        const auto ray=[&](Point p,Point d) -> Hit {
+            if (std::fabs((post?p.x:p.y)-offset)>.032f) return 1.f;
+            if (d.z<0 && behind) return { (4.f-p.z)/d.z,&wall };
+            const float edge=d.z>0 ? start : start+depth;
+            return {(edge-p.z)/d.z,owner};
+        };
+        for (int j=0;j<hz;++j) {
+            offset=j%3==0 ? 0.f : j%3==1 ? (post?.14f:.09f) : 1.f;
+            assert(s.limit(boom,dt,ray,false,mounted)==1);
+            assert(!s.constrained && !s.lift);
+        }
+        offset=0;
+        for (int mode=0;mode<5;++mode) {
+            s={};
+            owner=mode==0 ? nullptr : &rail;
+            behind=mode==1;
+            depth=mode==2 ? .4f : .06f;
+            start=mode==3 ? 5.85f : mode==4 ? .12f : 2.f;
+            assert(s.limit(boom,dt,ray,false,mounted)<start/6.f);
+        }
+    }
 }
 int main() {
     using namespace chaseclear;
     for (int hz : {30,60,144,165}) {
-        closeViews(hz);
+        if (!closeViews(hz)) return 1;
+        thinObjects(hz);
         State s{};
         int calls=0;
         const auto free=[](Point,Point){return 1.f;};
@@ -114,5 +159,5 @@ int main() {
         for (int i=0;i<hz;++i) driver.limit({0,0,-12},dt,free,false,true);
         assert(driver.distance>11.99f);
     }
-    std::puts("3P chase wall rail gaps prone vehicle corners reverse overhead ceiling return 30/60/144/165 OK");
+    std::puts("3P wall thin rail post vehicle depth gaps prone corners reverse bounded lift ceiling return 30/60/144/165 OK");
 }

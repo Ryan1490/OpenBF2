@@ -1293,9 +1293,12 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
         };
         static thread_local Follow follow{};
         const auto now=Clock::now();
-        if (follow.owner!=this || follow.subject!=root || follow.seat!=seat || follow.front!=frontChase ||
-            now-follow.stamp>std::chrono::milliseconds(200))
+        const bool reset=follow.owner!=this || follow.subject!=root || follow.seat!=seat ||
+            follow.front!=frontChase || now-follow.stamp>std::chrono::milliseconds(200);
+        if (reset)
             follow={this,root,seat,frontChase,now,{}};
+        // The camera may be queried multiple times per rendered frame.
+        const float elapsed=reset ? 0.f : std::chrono::duration<float>(now-follow.stamp).count();
         follow.stamp=now;
         // Include spawned vehicles, but never the followed hull, turret,
         // wheels or child seats. Keep the existing soldier exclusion.
@@ -1306,7 +1309,8 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
         bool vehicleHit=false;
         bool probingBoom=true;
         unsigned rays=0;
-        const auto ray=[&](chaseclear::Point p,chaseclear::Point d) {
+        const chaseclear::Point boom={eye.x-target.x,eye.y-target.y,eye.z-target.z};
+        const auto ray=[&](chaseclear::Point p,chaseclear::Point d) -> chaseclear::Hit {
             ++rays;
             const Vec3 from={target.x+p.x,target.y+p.y,target.z+p.z};
             const Vec3 delta={d.x,d.y,d.z};
@@ -1318,37 +1322,76 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
                 return 1.f;
             const float t=((point.x-from.x)*d.x+(point.y-from.y)*d.y+(point.z-from.z)*d.z)/
                           (d.x*d.x+d.y*d.y+d.z*d.z);
-            if (probingBoom && t>=0 && t<nearest) {
+            if (!probingBoom) return t;
+            const auto* obstacle=hit?getRootParent(hit):nullptr;
+            const auto* shape=obstacle?obstacle->getTemplate():nullptr;
+            const auto kind=shape?shape->getClassID():0;
+            if (t>=0 && t<nearest && d.x*boom.x+d.y*boom.y+d.z*boom.z>0) {
                 nearest=t;
-                const auto* obstacle=hit?getRootParent(hit):nullptr;
-                vehicleHit=obstacle && obstacle->getTemplate() &&
-                    obstacle->getTemplate()->getClassID()==CID_PlayerControlObjectTemplate;
+                vehicleHit=kind==CID_PlayerControlObjectTemplate;
             }
-            return t;
+            const bool sceneryOnly=kind==CID_SimpleObjectTemplate || kind==CID_BundleTemplate;
+            return {t,sceneryOnly?obstacle:nullptr};
         };
-        const chaseclear::Point d={eye.x-target.x,eye.y-target.y,eye.z-target.z};
-        const float fraction=follow.state.limit(d,deltaTime,ray,prone,mounted);
+        const float lastLift=follow.state.lift;
+        const float fraction=follow.state.limit(boom,elapsed,ray,prone,mounted);
         probingBoom=false;
-        const auto view=follow.state.frame(d,fraction,deltaTime,ray,prone,mounted);
+        const auto room=[&](chaseclear::Point p,chaseclear::Point delta) { return ray(p,delta).t; };
+        const auto view=follow.state.frame(boom,fraction,elapsed,room,prone,mounted);
         objectManager->setOverrideLineTestLod(lod);
         eye={target.x+view.x,target.y+view.y,target.z+view.z};
+        // [TEMP] Report a bounded sample of actual corrections. A forced
+        // cut under cover is separate from the rate-limited lift.
+        struct Window {
+            unsigned samples, checks, rails, cuts;
+            float peak, up, down;
+        };
+        static thread_local Window stats{};
+        static thread_local unsigned reports=0;
+        if (reset) stats={};
+        if (reports<80) {
+            ++stats.samples;
+            stats.checks+=follow.state.reverse;
+            stats.rails+=follow.state.thin;
+            const float change=follow.state.lift-lastLift;
+            if (change>stats.up) stats.up=change;
+            if (-change>stats.down) stats.down=-change;
+            if (follow.state.lift>stats.peak) stats.peak=follow.state.lift;
+            if (-change>(mounted?12.f:7.f)*elapsed+.0031f) ++stats.cuts;
+            if (stats.samples==120) {
+                if (stats.peak>0 || stats.checks) {
+                    ++reports;
+                    std::fprintf(stderr,"BF2_CHASE_WINDOW vehicle=%d front=%d checks=%u rails=%u cuts=%u peak=%.4f up=%.4f down=%.4f\n",
+                        int(mounted),int(frontChase),stats.checks,stats.rails,stats.cuts,stats.peak,stats.up,stats.down);
+                }
+                stats={};
+            }
+        }
         static thread_local unsigned seen=0;
         const unsigned mode=mounted?2u:(prone?1u:0u);
-        const unsigned event=vehicleHit?3u:(nearest<1.f?2u:(follow.state.hold>0?1u:0u));
+        const unsigned event=vehicleHit?3u:(nearest<1.f && !follow.state.thin?2u:(follow.state.hold>0?1u:0u));
         const unsigned bit=1u<<((mode*2+unsigned(frontChase))*4+event);
         if (!(seen&bit)) {
             seen|=bit;
-            std::fprintf(stderr,"BF2_CHASE front=%d fraction=%.3f distance=%.3f vehicle=%d prone=%d vehicleHit=%d hold=%.3f lift=%.3f rays=%u\n",
+            std::fprintf(stderr,"BF2_CHASE front=%d fraction=%.3f distance=%.3f vehicle=%d prone=%d vehicleHit=%d hold=%.3f lift=%.3f rays=%u reverse=%d\n",
                 int(frontChase),fraction,follow.state.distance,int(mounted),int(prone),
-                int(vehicleHit),follow.state.hold,follow.state.lift,rays);
+                int(vehicleHit),follow.state.hold,follow.state.lift,rays,int(follow.state.reverse));
             std::fflush(stderr);
+        }
+        static thread_local unsigned railSeen=0;
+        const unsigned railBit=1u<<(mode*2+unsigned(frontChase));
+        if (follow.state.thin && !(railSeen&railBit)) {
+            railSeen|=railBit;
+            std::fprintf(stderr,"BF2_CHASE_RAIL vehicle=%d front=%d hit=%.3f fraction=%.3f rays=%u\n",
+                int(mounted),int(frontChase),nearest,fraction,rays);
         }
         static thread_local unsigned framing=0;
         const unsigned status=1u<<(mode*4+unsigned(frontChase)*2+unsigned(follow.state.overheadBlocked));
         if ((follow.state.lift>.12f || follow.state.overheadBlocked) && !(framing&status)) {
             framing|=status;
-            std::fprintf(stderr,"BF2_CHASE_FRAME vehicle=%d prone=%d front=%d lift=%.3f overhead=%d rays=%u\n",
-                int(mounted),int(prone),int(frontChase),follow.state.lift,int(follow.state.overheadBlocked),rays);
+            std::fprintf(stderr,"BF2_CHASE_FRAME vehicle=%d prone=%d front=%d lift=%.3f overhead=%d rays=%u reverse=%d\n",
+                int(mounted),int(prone),int(frontChase),follow.state.lift,int(follow.state.overheadBlocked),rays,
+                int(follow.state.reverse));
         }
     }
 #endif

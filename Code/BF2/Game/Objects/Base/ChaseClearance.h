@@ -3,52 +3,87 @@
 #include <cmath>
 namespace chaseclear {
 struct Point { float x,y,z; };
+// Only static scenery supplies an identity. A terrain or vehicle hit
+// cannot be waived, even on a single peripheral ray.
+struct Hit {
+    float t;
+    const void* scenery;
+    Hit(float fraction,const void* object=nullptr) : t(fraction),scenery(object) {}
+};
 struct State {
     float distance=0, hold=0;
     bool constrained=false;
-    float lift=0;
+    float lift=0, roofHold=0, returnSpeed=0;
+    bool reverse=false, thin=false;
     bool overheadBlocked=false;
     template<class Ray>
     float limit(Point d,float dt,Ray ray,bool prone=false,bool vehicle=false) {
         const float span=std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z);
         if (!(span>.005f && std::isfinite(span))) { *this={}; return 1; }
-        if (!(dt>=0 && dt<.25f)) *this={};
+        if (!(dt>=0 && dt<.25f)) { *this={}; dt=0; }
         const float gap=vehicle?.22f:.12f;
-        float safe=span;
-        const auto probe=[&](Point p) {
-            const float t=ray(p,d);
+        float nearest=1, farthest=0;
+        const void* scenery=nullptr;
+        Point first{};
+        unsigned mask=0;
+        const auto probe=[&](Point p,unsigned bit) {
+            const Hit hit=ray(p,d);
+            const float t=hit.t;
             if (t>=0 && t<1) {
-                const float allowed=t*span-gap;
-                if (allowed<safe) safe=allowed>.005f?allowed:.005f;
+                if (!mask) scenery=hit.scenery;
+                else if (scenery!=hit.scenery) scenery=nullptr;
+                mask|=bit;
+                if (t<nearest) { nearest=t; first=p; }
+                if (t>farthest) farthest=t;
             }
         };
-        probe({});
+        probe({},1);
         const float h=std::sqrt(d.x*d.x+d.z*d.z);
         const float width=vehicle?.26f:.14f;
         const float x=h>.001f?width*d.z/h:width;
         const float z=h>.001f?-width*d.x/h:0;
-        probe({x,0,z}); probe({-x,0,-z});
+        probe({x,0,z},2); probe({-x,0,-z},4);
+        const float y=vehicle?.17f:.09f;
+        probe({0,y,0},8); probe({0,-y,0},16);
         if (vehicle) {
-            probe({x,.17f,z}); probe({-x,.17f,-z});
-            probe({x,-.17f,z}); probe({-x,-.17f,-z});
-            probe({0,.17f,0}); probe({0,-.17f,0});
-        } else {
-            probe({0,.09f,0}); probe({0,-.09f,0});
-            if (prone) probe({0,-.63f,0});
+            probe({x,y,z},32); probe({-x,y,-z},64);
+            probe({x,-y,z},128); probe({-x,-y,-z},256);
+        } else if (prone) probe({0,-.63f,0},512);
+        // A post or handrail can occupy a single row or column of the
+        // cross. Keep it in the foreground only if its opposite face is
+        // confirmed and well away from both the subject and the lens.
+        const bool strip=(mask & ~7u)==0 || (mask & ~25u)==0;
+        reverse=scenery && strip && (!vehicle || (mask&1)) &&
+                nearest*span>(vehicle?1.5f:.50f) && (1-farthest)*span>.48f &&
+                (farthest-nearest)*span<.16f;
+        thin=false;
+        if (reverse) {
+            const Hit back=ray({d.x+first.x,d.y+first.y,d.z+first.z},{-d.x,-d.y,-d.z});
+            const float depth=(1-back.t-nearest)*span;
+            thin=back.scenery==scenery && back.t>0 && back.t<1 &&
+                 depth>=-.002f && depth<=.16f && back.t*span>.32f;
         }
+        const float safe=mask && !thin ? clamp(nearest*span-gap,.005f,span) : span;
         // A railing can disappear for several frames during a pivot.
         // Close immediately, hold the nearest distance across short gaps,
         // then ease out. Never filter the native free chase zoom.
         const bool blocked=safe<span;
         if (!constrained || safe<=distance) {
             distance=safe;
+            returnSpeed=0;
             constrained=blocked;
             hold=blocked?.16f:0;
         } else {
             if (blocked && safe-distance<.012f) hold=.16f;
             const float wait=dt<hold?dt:hold;
             hold-=wait;
-            distance+=(safe-distance)*(1.f-std::exp(-10.f*(dt-wait)));
+            // Critically damped release, starting at rest after the hold.
+            const float elapsed=dt-wait;
+            const float decay=std::exp(-13.f*elapsed);
+            const float error=safe-distance;
+            const float impulse=(returnSpeed-13.f*error)*elapsed;
+            distance=clamp(safe+(impulse-error)*decay,distance,safe);
+            returnSpeed=distance>=safe ? 0 : (returnSpeed-13.f*impulse)*decay;
             if (!blocked && span-distance<.003f) {
                 distance=span;
                 constrained=false;
@@ -65,6 +100,9 @@ struct State {
     template<class Ray>
     Point frame(Point d,float fraction,float dt,Ray ray,bool prone,bool vehicle) {
         const Point base={d.x*fraction,d.y*fraction,d.z*fraction};
+        const float elapsed=dt>=0 && dt<.25f ? dt : 0;
+        roofHold=roofHold>elapsed ? roofHold-elapsed : 0;
+        overheadBlocked=roofHold>0;
         if (!(distance>0) || (!constrained && lift==0)) return base;
         const float span=distance/fraction;
         const float radius=vehicle ? clamp(.36f*span,3.8f,8.f) : 2.6f;
@@ -77,15 +115,17 @@ struct State {
             overheadBlocked=false;
             return base;
         }
-        // A newly shortened boom must clear the subject immediately.
-        // Ease the descent and the return from a low ceiling.
-        const float a=dt>=0 && dt<.25f ? 1.f-std::exp(-14.f*dt) : 1.f;
-        float rise=target>=lift && !overheadBlocked ? target : lift+a*(target-lift);
-        if (rise<.003f) {
+        // Respect an obstruction immediately along the boom, but never
+        // jump to full overhead height in one frame. A low beam interrupts
+        // the rise until the view has stayed clear for a short time.
+        const float step=(vehicle?12.f:7.f)*elapsed;
+        const float a=1.f-std::exp(-12.f*elapsed);
+        float rise=lift+clamp(a*(target-lift),-step,overheadBlocked?0.f:step);
+        if (rise<=0 || (target==0 && rise<.003f)) {
             lift=0;
-            overheadBlocked=false;
             return base;
         }
+        const float requested=rise;
         const float side=vehicle?.26f:.14f;
         const float gap=vehicle?.22f:.12f;
         const float x=base.x/h, z=base.z/h;
@@ -96,7 +136,7 @@ struct State {
             else if (hit<1) rise=clamp(hit*sweep-gap,0,rise);
         };
         room(0); room(side); room(-side);
-        if (rise>.002f) {
+        if (rise>0) {
             const Point eye={base.x,base.y+rise,base.z};
             const float size=std::sqrt(h*h+eye.y*eye.y);
             const float v=(vehicle?.17f:.09f)/size;
@@ -105,11 +145,12 @@ struct State {
             };
             if (open(0,0) && open(side,v) && open(-side,v) && open(side,-v) && open(-side,-v)) {
                 lift=rise;
-                overheadBlocked=rise+.003f<target;
+                if (rise+.003f<requested) { overheadBlocked=true; roofHold=.12f; }
                 return eye;
             }
         }
         lift=0;
+        roofHold=.12f;
         overheadBlocked=true;
         return base;
     }
