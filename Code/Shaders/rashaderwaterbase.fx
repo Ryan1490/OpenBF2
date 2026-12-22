@@ -176,6 +176,7 @@ PixelOut WaterPixel(Water input)
 	float3 view = normalize(toEye);
 	float3 mirrored = normalize(reflect(-view, normal));
 	float3 sky = texCUBE(SkySampler, mirrored).rgb;
+	float through = 1.0;                                        // the mist over the water
 	if (WeatherShows())
 	{
 		// The picture of the sky that the level brings knows its shores, and nothing of the weather.
@@ -188,6 +189,7 @@ PixelOut WaterPixel(Water input)
 				float3 upwards = normalize(float3(mirrored.x, max(abs(mirrored.y), 0.1), mirrored.z));
 				float4 mist = MistAlong(world, world + upwards * 1500.0, upwards);
 				sky = sky * mist.a + mist.rgb;
+				through = mist.a;
 			}
 		#endif
 	}
@@ -212,7 +214,7 @@ PixelOut WaterPixel(Water input)
 		glint = 0.0;
 	#endif
 	float3 color = lerp(WaterColor.rgb, sky, mirror);
-	color += SpecularColor.rgb * (glint * SpecularColor.a * sun * BesideCamera(CloudsOver(world)));
+	color += SpecularColor.rgb * (glint * SpecularColor.a * sun * through * BesideCamera(CloudsOver(world)));
 	color += Lightning(float3(0.0, 1.0, 0.0)) * 0.25;
 	#if OPENBF2_THERMAL
 		if (ThermalSight())

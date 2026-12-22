@@ -135,9 +135,11 @@ inline void fillConstants(const Scene& scene, Constants& c)
     c[8][3] = scene.strikeLight;
 
     // Snow is a little darker than the clouds above it, and in the shade of a clear day it has the blue of the sky.
+    // By night a map has a black sky and still lights what is white: the snow then goes by that.
     const float grey = 0.3f * look.haze[0] + 0.55f * look.haze[1] + 0.15f * look.haze[2];
+    const float lit = grey + look.colours.night * std::max(0.0f, 1.3f * look.groundSky - grey);
     for (int k = 0; k < 3; ++k)
-        c[29][k] = (0.92f + 0.14f * closed) * (grey + 0.4f * (look.haze[k] - grey));
+        c[29][k] = (0.92f + 0.14f * closed) * lit * (1.0f + 0.4f * (look.haze[k] / std::max(grey, 0.001f) - 1.0f));
     c[29][3] = 1.0f / std::max(0.02f, look.groundSky);
 
     c[16][0] = scene.eye.x;

@@ -833,6 +833,14 @@ void*& staticMeshMaterialCubeMap(StaticMeshMaterial* material)
     return staticMeshMaterialParameters(material).cubeMap.value;
 }
 
+// [CHOSEN, not recovered] docs/weather.md. Water that stands on a map by itself has a sun of its own to glitter in, always (1, 1, 1): clouds
+// take of it what they take of the sun.
+inline void staticMeshDimGlitter(StaticMeshMaterial* material)
+{
+    float* const color = staticMeshMaterialParameters(material).specularColor.value;
+    color[0] = color[1] = color[2] = weatherfx::sunLeft();
+}
+
 // The IDirect3DBaseTexture9 the lightmap holder of a render entry keeps, with COM reference
 // counting - the shipped swap: `if (old != new) { old->Release(); slot = new; new->AddRef(); }`.
 void staticMeshSwapD3DTexture(void*& slot, IDirect3DBaseTexture9* incoming)
@@ -2348,6 +2356,7 @@ int StaticMesh::drawVanilla()
                         : lightManagerBlackCubeTexture(g_LightManager);                  // +0x248
                     holderSetTexture(staticMeshMaterialParameters(material).cubeMap, cube);
                 }
+                staticMeshDimGlitter(material);
                 entry->shader = staticMeshMaterialShader(material);
                 dx9rend::renderQueueAddToSlot(9, entry);                         // RSMTWater, +0x28
             }
@@ -3021,6 +3030,7 @@ void staticMeshDrawExpansion(void* self)
                         : lightManagerBlackCubeTexture(g_LightManager);                  // +0x248
                     holderSetTexture(staticMeshMaterialParameters(material).cubeMap, cube);
                 }
+                staticMeshDimGlitter(material);
                 entry->shader = staticMeshMaterialShader(material);
                 dx9rend::renderQueueAddToSlot(9, entry);                         // RSMTWater, +0x28
             }

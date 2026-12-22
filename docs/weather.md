@@ -221,7 +221,8 @@ depth texture, the state runs and nothing is shown.
   clouds within 250 metres.
 - **Mirrors** (`WeatherMirrors.cpp`): water, windows and vehicles mirror pictures of the sky that the map brings, taken in its own weather.
   Their texels lose colour and light with the clouds, one face per picture, and get back the bytes they had. DXT and 32-bit cube maps,
-  48 MB of them at most; the block arithmetic is in `DimTexels.h`. What hangs over the water hides the sky from the water too.
+  48 MB of them at most; the block arithmetic is in `DimTexels.h`. What hangs over the water hides the sky and the sun from the water too. Water
+  that stands on a map as an object glitters in a sun of its own, which clouds dim as they do the other (`staticMeshDimGlitter`).
 - **Mist** (`AirPictures`, `openbf2_air.fx`): a volume before the camera, 150 to 900 metres deep, that holds how much of the mist lies before each
   place and which light comes from it. Surfaces, water and the sky look it up (`ThroughAir`). Smoke, sparks and what else shaders of the mod draw is
   thinned out by the engine instead (`throughMist`). Beyond the volume the mist is even. At its finest the shadows of the sun lie in it, eight
@@ -247,8 +248,9 @@ is no weather.
   here and there, and stays dry under a roof.
 - **The light on snow** (`SnowLight`) is not that of the map: its ground, its buildings, its trees and what moves have one each, for paints of
   their own, and the same snow would be grey on one and glaring on the next. What it gets from the sky follows from how bright the sky is
-  over the horizon now (`WeatherData[29]`) and from how much of it a place sees, which the maps have in blue in their maps of the light: 0.8 to
-  1 in the open on those of the original game, of Forgotten Hope 2 and of Project Reality.
+  over the horizon now, or by night from the light of the ground, as the sky of such a map is black (`WeatherData[29]`). How much of it a place
+  sees the maps have in blue in their maps of the light: 0.8 to 1 in the open on those of the original game, of Forgotten Hope 2 and of Project
+  Reality.
 - **Puddles** stand in the hollows of the ground (`WeatherLand`, `WeatherPattern`), with rings of drops, and mirror the sky. What stands on
   the level shows in them, dark before it, and in the film of water on roads (`SkyBeyond`): the way of the reflection is followed up to 260
   metres over the map of the roofs. That one knows heights alone, so a bridge is mirrored as a wall.
