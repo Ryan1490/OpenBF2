@@ -336,7 +336,10 @@ bool ready(Canvas& canvas, Detail detail, bool shade, bool flies)
         g_state.detail = Flat;                              // until something else is asked for, or the device is reset
     }
     if (!flies)
+    {
         g_state.halves[Below].any = false;                  // it begins again the next time
+        g_state.halves[Below].part = 0;
+    }
     g_state.shadeSide = shade && g_state.groundSurface ? kShadeSides[g_state.detail] : 0;
     return true;
 }
