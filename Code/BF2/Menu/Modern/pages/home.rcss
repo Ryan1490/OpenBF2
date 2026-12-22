@@ -584,19 +584,19 @@ body.loading { background-color: $ground; }
 .full { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: auto; z-index: 60; border-width: 0; border-radius: 0; background-color: $panel/ff; animation: 0.22s cubic-out 1 appear; }
 .sheet.filled, .wide .sheet.filled { left: 0; top: 0; right: 0; bottom: 0; border-width: 0; border-radius: 0; }
 .behind { opacity: 0; }
-.sheet .card.full, .loading .card.full, .wide.tall .sheet .card.full { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: auto; }
+.sheet .card.full, .loading .card.full, .spawning .card.full, .wide.tall .sheet .card.full { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: auto; }
 .full .cardHead { padding: 12dp 24dp; }
 .full .cardTabs { display: none; }
 .full .cardTitle { flex: 0 0 auto; margin-right: 20dp; font-size: 24dp; }
 .full .cardKind { flex: 1 1 0; }
-.sheet .full .cardPlan, .loading .full .cardPlan, .wide.tall .sheet .full .cardPlan { position: absolute; left: 0; top: 52dp; right: 0; bottom: 0; width: auto; height: auto; border-radius: 0; }
-.sheet .full .cardMap, .loading .full .cardMap, .wide.tall .sheet .full .cardMap { position: absolute; left: 34dp; top: 20dp; right: 620dp; bottom: 0; width: auto; height: auto; }
-.sheet .full .cardAcross, .loading .full .cardAcross, .wide.tall .sheet .full .cardAcross { left: 34dp; right: 620dp; width: auto; }
-.sheet .full .cardUp, .loading .full .cardUp, .wide.tall .sheet .full .cardUp { top: 20dp; bottom: 0; height: auto; }
-.sheet .full .cardTools, .loading .full .cardTools, .wide.tall .sheet .full .cardTools { right: 636dp; top: 36dp; opacity: 1; }
+.sheet .full .cardPlan, .loading .full .cardPlan, .spawning .full .cardPlan, .wide.tall .sheet .full .cardPlan { position: absolute; left: 0; top: 52dp; right: 0; bottom: 0; width: auto; height: auto; border-radius: 0; }
+.sheet .full .cardMap, .loading .full .cardMap, .spawning .full .cardMap, .wide.tall .sheet .full .cardMap { position: absolute; left: 34dp; top: 20dp; right: 620dp; bottom: 0; width: auto; height: auto; }
+.sheet .full .cardAcross, .loading .full .cardAcross, .spawning .full .cardAcross, .wide.tall .sheet .full .cardAcross { left: 34dp; right: 620dp; width: auto; }
+.sheet .full .cardUp, .loading .full .cardUp, .spawning .full .cardUp, .wide.tall .sheet .full .cardUp { top: 20dp; bottom: 0; height: auto; }
+.sheet .full .cardTools, .loading .full .cardTools, .spawning .full .cardTools, .wide.tall .sheet .full .cardTools { right: 636dp; top: 36dp; opacity: 1; }
 .full .cardChoices { right: 636dp; }
 .full .cardChoices.open { top: 68dp; }
-.sheet .full .cardList, .loading .full .cardList, .wide.tall .sheet .full .cardList { left: auto; right: 0; top: 0; bottom: 0; width: 584dp; height: auto; padding: 16dp 18dp; gap: 18dp; opacity: 1; visibility: visible; pointer-events: auto; background-color: $panel; }
+.sheet .full .cardList, .loading .full .cardList, .spawning .full .cardList, .wide.tall .sheet .full .cardList { left: auto; right: 0; top: 0; bottom: 0; width: 584dp; height: auto; padding: 16dp 18dp; gap: 18dp; opacity: 1; visibility: visible; pointer-events: auto; background-color: $panel; }
 .full .cardFact.open { right: 636dp; }
 .full .cardFact.left.open { right: auto; left: 48dp; }
 .full .cardFact { bottom: 24dp; }
@@ -610,9 +610,9 @@ body.loading { background-color: $ground; }
 .full .cardSpot.gun div { left: -9dp; top: -9dp; width: 18dp; height: 18dp; }
 .full.pointing .cardSpot.lit div, .full .pointing .cardSpot.lit div { left: -18dp; top: -18dp; width: 30dp; height: 30dp; }
 @media (max-aspect-ratio: 3/2) {
-	.sheet .full .cardMap, .loading .full .cardMap, .wide.tall .sheet .full .cardMap, .sheet .full .cardAcross, .loading .full .cardAcross, .wide.tall .sheet .full .cardAcross { right: 576dp; }
-	.sheet .full .cardList, .loading .full .cardList, .wide.tall .sheet .full .cardList { width: 540dp; }
-	.sheet .full .cardTools, .loading .full .cardTools, .wide.tall .sheet .full .cardTools, .full .cardChoices, .full .cardFact.open, .full .cardTold.right { right: 592dp; }
+	.sheet .full .cardMap, .loading .full .cardMap, .spawning .full .cardMap, .wide.tall .sheet .full .cardMap, .sheet .full .cardAcross, .loading .full .cardAcross, .spawning .full .cardAcross, .wide.tall .sheet .full .cardAcross { right: 576dp; }
+	.sheet .full .cardList, .loading .full .cardList, .spawning .full .cardList, .wide.tall .sheet .full .cardList { width: 540dp; }
+	.sheet .full .cardTools, .loading .full .cardTools, .spawning .full .cardTools, .wide.tall .sheet .full .cardTools, .full .cardChoices, .full .cardFact.open, .full .cardTold.right { right: 592dp; }
 }
 
 /* ---- a card by itself, as a picture: openbf2.maps.exportCards ---- */

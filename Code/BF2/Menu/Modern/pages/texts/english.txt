@@ -589,6 +589,8 @@ card.poles=1 | Yes
 card.poles=0 | No
 card.hint | Point at a vehicle: the map goes there. The wheel goes back.
 card.back | Back in
+card.once | once
+card.never | does not come back
 card.look | Show
 card.names | Names of the flags | Below each flag of the map.
 card.inset | Small map | The whole map in a corner, when the card shows only a part of it.

@@ -86,6 +86,9 @@ struct CardFiles
 MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const dice::hfe::mapinfo::Description& map,
                dice::hfe::mapinfo::Plan& plan, std::vector<dice::hfe::mapinfo::Leg>& legs);
 
+// What is written beside a flag: whole words, some forty letters at most. The levels of some mods tell the goals of the match as the name of one.
+std::string shortName(const std::string& name);
+
 // An icon that says nothing on the page: a compressed .dds without any colour.
 bool allBlack(const std::string& dds);
 

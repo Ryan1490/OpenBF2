@@ -381,21 +381,21 @@ void fillPlaces(modernmenu::SpawnScreen& screen)
         if (screen.card && !place.leader)
             for (const modernmenu::CardFlag& flag : screen.card->flags)
                 if (flag.told.id == static_cast<int>(group->getControlPointId()))
-                    place.name = flag.name;
+                    place.name = modernmenu::shortName(flag.name);
         if (place.leader && world::playerManager)
             for (world::IPlayer* const mate : world::playerManager->getPlayersInSquad(player->getTeam(), group->getSquad()))
                 if (mate && mate->getIsSquadLeader())
                     place.name = mate->getName();
         if (screen.card && place.name.empty())      // the points of some levels do not say which flag they belong to
         {
-            double nearest = 200.0;
+            double nearest = 1.0e9;
             for (const modernmenu::CardFlag& flag : screen.card->flags)
             {
                 const double x = flag.told.x - place.x, z = flag.told.z - place.z, far = std::sqrt(x * x + z * z);
                 if (far >= nearest)
                     continue;
                 nearest = far;
-                place.name = flag.name;
+                place.name = modernmenu::shortName(flag.name) + (far < 200.0 ? std::string() : ", " + std::to_string(static_cast<int>(far / 50.0 + 0.5) * 50) + " m");
             }
         }
         if (place.name.empty())

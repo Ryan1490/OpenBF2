@@ -31,6 +31,14 @@ template <class T> bool sameAs(const std::vector<T>& a, const std::vector<T>& b)
 
 Rml::String image(const std::string& file) { return file.empty() ? Rml::String("none") : "image( \"" + file + "\" contain center center )"; }
 
+// Words that are drawn, not laid out. The seconds change every second, and the page of a large level, with hundreds of vehicles on its map,
+// takes some milliseconds to lay out.
+Rml::String drawn(std::string words)
+{
+    std::replace(words.begin(), words.end(), '"', '\'');
+    return "text( \"" + words + "\" )";
+}
+
 bool longWord(const std::string& name)
 {
     std::size_t now = 0, longest = 0;
@@ -391,7 +399,7 @@ void Spawn::refresh()
     put(m_alive, now.alive, "spawnAlive");
     put(m_asked, now.asked && !now.alive, "spawnAsked");
     put(m_ready, now.alive || now.asked || now.place != 0, "spawnReady");
-    put(m_go, Rml::String(now.alive ? m_text("spawn.keep") : now.asked ? m_text("spawn.asked") + left : !now.place ? m_text("spawn.where") : m_text("spawn.go") + left), "spawnGoText");
+    put(m_go, drawn(now.alive ? m_text("spawn.keep") : now.asked ? m_text("spawn.asked") + left : !now.place ? m_text("spawn.where") : m_text("spawn.go") + left), "spawnGoText");
     put(m_hint, Rml::String(m_text(now.alive ? "spawn.next" : now.asked ? "spawn.change" : "spawn.kept")), "spawnHint");
 }
 

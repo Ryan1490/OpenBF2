@@ -45,7 +45,7 @@ and in a second tab each vehicle with the time until the next one. Metres stand 
 the map goes on a little when it is let go; what is shown can be chosen. A vehicle under the pointer in the list or in the band of its
 side is lit up on the plan. The small map of the whole level, there while the plan shows a part of it, takes the lower corner with
 fewer flags. What the [rules of the match](match-rules.md) leave out is not on the card. *Full screen* gives the map the page, with the
-ground around the combat area and the list beside it; Escape goes back.
+ground around the combat area and the list beside it; Escape goes back. The plan shows the combat area and every flag, also one that lies outside.
 
 - One band for each side and one for the flags of nobody, alike: flag, tickets, how many flags, vehicles. More vehicles than fit slide to
   the side, with the arrows or the wheel.
@@ -54,6 +54,7 @@ ground around the combat area and the list beside it; Escape goes back.
 - What the commander uses is known by its `StrategicObject`, and what it is by its `Radio.destroyedMessage` (`artillery_`, `satellite_`, `uav_destroyed`).
   It is in a square and counts for no vehicle, and no rule about vehicles leaves it out. A weapon that stays is known by
   `ObjectTemplate.setVehicleType` (`VTStationaryMG`, `VTAAGun`, `VTATGun`, `VTArtillery`). Both come from the `.tweak`, so the names of a mod do not matter.
+- A name longer than 48 letters is cut after a word: some maps have a sentence there. A vehicle whose next one takes an hour or more comes *once*.
 - A vehicle that comes only once its flag is taken is in a white ring, and in a part of its own in the list (*Once captured*): `ControlPoint::setTeam` gives
   the spawners of a flag to the side that took it, and `ObjectSpawner::spawnObject` makes what its template names for that side. A place that one side uses from the start shows its
   vehicle; what the other side would get there is in the list.
