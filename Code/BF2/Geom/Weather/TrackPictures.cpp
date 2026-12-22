@@ -29,9 +29,10 @@ const Size kSizes[DetailCount] = { { 0, 0.0f }, { 1024, 51.2f }, { 2048, 81.92f 
 
 struct State
 {
-    State() : detail(None), texture(0), surface(0), known(false), done(0), level(0), filled(0.0) { middle[0] = middle[1] = 0.0f; }
+    State() : detail(None), lacks(false), texture(0), surface(0), known(false), done(0), level(0), filled(0.0) { middle[0] = middle[1] = 0.0f; }
 
     Detail   detail;
+    bool     lacks;                     // there is no room for it, until another is asked for or the device is reset
     IDirect3DTexture9* texture;
     IDirect3DSurface9* surface;
     bool     known;                     // what it shows is of `middle`, `done` and `level`
@@ -151,17 +152,21 @@ bool advance(Canvas& canvas, Detail detail, const weather::Tracks& made, const V
 {
     if (detail != g_state.detail)
         release();
+    g_state.detail = detail;
     if (detail == None)
         return true;
+    if (g_state.lacks)
+        return false;
     const Size& size = kSizes[detail];
     if (!g_state.texture
         && (FAILED(canvas.device()->CreateTexture(size.side, size.side, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &g_state.texture, 0))
             || FAILED(g_state.texture->GetSurfaceLevel(0, &g_state.surface))))
     {
         release();
+        g_state.detail = detail;
+        g_state.lacks = true;
         return false;
     }
-    g_state.detail = detail;
 
     const float block = size.metres / kBlocks, half = 0.5f * size.metres;
     const float x = std::floor(eye.x / block + 0.5f) * block, z = std::floor(eye.z / block + 0.5f) * block;

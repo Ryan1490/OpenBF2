@@ -354,6 +354,7 @@ private:
     std::string     m_shaderDefines; // +0x80
     RaMemoryFileMap  m_memoryFiles;   // +0x9C  lowered generated-file name -> its source
     EffectSources    m_sources;       // [CHOSEN, not recovered] the shader files read for cache keys
+    unsigned int     m_leftOut;       // [CHOSEN, not recovered] engineshader::timesLeftOut() when they were
 
     // [CHOSEN, not recovered] docs/loading.md. Returns what other threads made of an announced effect.
     // No profile was tried when there is no such result.
@@ -460,6 +461,7 @@ EffectManager::EffectManager(IDirect3DDevice9* device, bool disableShaderCache)
     , m_byte62(1)
     , m_pad63(0)
     , m_sources(&raReadEffectSource)
+    , m_leftOut(0)
 {
     m_pad42[0] = 0;
     m_pad42[1] = 0;
@@ -1517,6 +1519,11 @@ bool EffectManager::readEffectCache(const std::string& path, SourceHash sources,
 // same name.
 SourceHash EffectManager::effectSourceKey(const std::string& name)
 {
+    if (m_leftOut != engineshader::timesLeftOut())
+    {
+        m_leftOut = engineshader::timesLeftOut();
+        m_sources.clear();
+    }
     std::vector<std::string> files;
     if (!m_sources.exists(name))
     {
@@ -2514,6 +2521,14 @@ compiled:
         static_cast<IFileChangeManagerPe*>(static_cast<void*>(::dice::hfe::fileChangeManager))
             ->addListener(reinterpret_cast<IBase*>(this), name, 4);
 #endif
+    }
+    // [CHOSEN, not recovered] docs/engine-shaders.md: one that the mod has changed.
+    else if (source && isEngineEffect(std::string(reinterpret_cast<const char*>(source)), &raReadEffectSource)
+             && engineshader::leaveOutThoseOfTheMod(name.c_str()))
+    {
+        raRelease(errors);
+        ::renddx9abi::engineFree(source);
+        return compileEffect(name, unused, effectOut);
     }
     else
     {

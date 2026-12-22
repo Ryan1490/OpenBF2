@@ -138,16 +138,16 @@ Kept g_kept[kColourCount];
 Kept g_groundSky;
 Vec4 g_waterOwn, g_waterGiven;
 Vec3 g_waterPaint;                      // the map's
+float g_skyGain = 1.0f;
 bool g_coloured = false;
 
 inline bool same(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 
-// The light of the sky. Clouds hold back the blue and spread the light; a storm holds back the light too.
+// The light of the sky. Clouds hold back the blue and spread the light; lightning adds its own.
 Vec3 under(const Vec3& own)
 {
-    const float cloud = g_look.levels.cloud, storm = g_look.levels.storm;
-    const float grey = brightness(&own.x), share = 0.75f * cloud;
-    const float strength = (1.0f + 0.3f * cloud) * (1.0f - 0.32f * storm) * (1.0f + 0.5f * g_look.flash);
+    const float grey = brightness(&own.x), share = 0.75f * g_look.levels.cloud;
+    const float strength = g_skyGain * (1.0f + 0.5f * g_look.flash);
     const Vec3 result = { mixed(own.x, grey, share) * strength, mixed(own.y, grey, share) * strength, mixed(own.z, grey, share) * strength };
     return result;
 }
@@ -211,6 +211,7 @@ float leftForGround()
     Vec3 temporary;
     const Vec3 sun = *terrain()->getSunColor(&temporary), sky = *terrain()->getGIColorTimes2(&temporary);
     const float own = lit(sun, sky);
+    g_skyGain = clouds::skyGain(g_look.levels, brightness(&sky.x), 0.5f * brightness(&sun.x));
     if (own < 0.001f)
         return 1.0f;
     g_look.skyShare = brightness(&under(sky).x) / own;

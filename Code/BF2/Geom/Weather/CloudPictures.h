@@ -37,9 +37,11 @@ public:
     virtual void square(const char* technique) = 0;         // from -1 to 1
 };
 
-// Everything that is made once: false when the card has no room for it. `flies`: the camera is close to the clouds, or above them.
+// Everything that is made once: false when the card has no room for it. Without room for their pictures the clouds are flat.
+// `flies`: the camera is close to the clouds, or above them.
 bool ready(Canvas& canvas, Detail detail, bool shade, bool flies);
 void release();                                             // before the device is reset, too
+void forget();                                              // another level: what was drawn is the sky of the one before
 
 // Once per picture, before the world is drawn. `again`: the camera or the sky has jumped, nothing of what was drawn is any good.
 void advance(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& sun, float ground, bool again);

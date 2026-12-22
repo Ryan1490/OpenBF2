@@ -94,6 +94,11 @@ inline ID3DXBuffer* compile(const void* source, std::size_t size, const D3DXMACR
 #endif
 }
 
+// One of the engine's shaders does not compile. When the mod has brought openbf2_shaders.zip, nothing of it is used from now on and it is
+// said so: compiled again, the effect is the engine's own. False when it has brought none. Effect.cpp; main thread only.
+bool leaveOutThoseOfTheMod(const char* effect);
+unsigned int timesLeftOut();            // what was read of the shaders before counts no more when this has changed
+
 } // namespace engineshader
 } // namespace dx9rend
 } // namespace hfe

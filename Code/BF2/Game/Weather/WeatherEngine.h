@@ -93,6 +93,7 @@ struct Shared
     const Tracks* tracks;               // WeatherTracks.h
 };
 void registerHost();
+void modIsThere();                      // its openbf2_weather.zip is mounted: its weather.txt can be read
 void unregisterHost();
 void hide(bool on);                     // before each picture
 

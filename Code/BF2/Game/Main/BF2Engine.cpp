@@ -1994,12 +1994,11 @@ static io::IArchive* mountOfMod(const char* name, const char* where, bool first)
 }
 
 #if !DEDICATED
-// What openbf2_version.txt says of the shaders that are found first.
-static std::string shaderVersion()
+// What openbf2_version.txt says of the shaders of this archive.
+static std::string shaderVersion(io::IArchive& from)
 {
     char text[32] = "";
-    io::IStream* const file = io::fileManager->fileExists("shaders/openbf2_version.txt")
-        ? io::fileManager->open("shaders/openbf2_version.txt", io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0) : 0;
+    io::IStream* const file = from.open("shaders/openbf2_version.txt", io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0);
     if (!file)
         return "";
     const unsigned int read = file->read(text, sizeof(text) - 1);
@@ -2024,14 +2023,13 @@ static void mountEngineShaders()
     std::string path(file, length);
     path.resize(path.find_last_of("\\/") + 1);
     path += "openbf2_shaders.zip";
-    if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES
-        || !static_cast<io::FileManager*>(io::fileManager)->mountArchiveFile(path, "shaders"))
+    io::IArchive* const engine = GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES
+        ? 0 : static_cast<io::FileManager*>(io::fileManager)->mountArchiveFile(path, "shaders");
+    io::IArchive* const mod = engine ? mountOfMod("openbf2_shaders.zip", "shaders", true) : 0;
+    if (!mod)
         return;
-    const std::string own = shaderVersion();
-    if (!mountOfMod("openbf2_shaders.zip", "shaders", true))
-        return;
-    const std::string theirs = shaderVersion();
-    if (theirs == own)
+    const std::string own = shaderVersion(*engine), theirs = shaderVersion(*mod);
+    if (theirs == own && !own.empty())
         return;
     // Changed copies of shaders that have become others would draw nothing at all.
     std::fprintf(stderr, "Shaders: openbf2_shaders.zip of the mod was made for version %s, this engine has %s: it is left out\n",
@@ -2080,6 +2078,7 @@ bool BF2Engine::initEngine()
         mountEngineShaders();
 #endif
     mountOfMod("openbf2_weather.zip", "weather", true);     // [CHOSEN, not recovered] docs/weather.md
+    weather::modIsThere();
 
     // Archive mounting is only permitted for the duration of this one script.
     io::fileManager->permitMountArchives(true);         // FileManager vptr+0x78

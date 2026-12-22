@@ -26,9 +26,10 @@ const float kNearest = 150.0f, kFurthest = 900.0f;          // metres
 
 struct State
 {
-    State() : detail(None), places(0), surface(0) {}
+    State() : detail(None), lacks(false), places(0), surface(0) {}
 
     Detail detail;
+    bool   lacks;                       // there is no room for it, until another is asked for or the device is reset
     IDirect3DTexture9* places;
     IDirect3DSurface9* surface;
 } g_state;
@@ -64,15 +65,18 @@ bool ready(IDirect3DDevice9* device, Detail detail, float lost, float most, Plac
         return true;
     if (detail != g_state.detail)
         release();
-    if (!g_state.places
+    g_state.detail = detail;
+    if (!g_state.places && !g_state.lacks
         && (FAILED(device->CreateTexture(size.wide * size.across, size.high * rowsOf(size), 1, D3DUSAGE_RENDERTARGET, D3DFMT_A16B16G16R16F,
                                          D3DPOOL_DEFAULT, &g_state.places, 0))
             || FAILED(g_state.places->GetSurfaceLevel(0, &g_state.surface))))
     {
         release();
-        return false;
+        g_state.detail = detail;
+        g_state.lacks = true;
     }
-    g_state.detail = detail;
+    if (g_state.lacks)
+        return true;                    // the simple mist hides as much
     place.mode = 2;
     place.inset[0] = 0.5f / size.wide;
     place.inset[1] = 0.5f / size.high;

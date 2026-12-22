@@ -229,6 +229,16 @@ float sunThrough(const Field& field, const Vec3& place, const Vec3& sun)
     return mixed(kShadeKeeps, 1.0f, std::exp(-all * 0.125f * through * field.loss * 0.45f));
 }
 
+float skyGain(const weather::Levels& levels, float sky, float sun)
+{
+    if (sky < 0.001f)
+        return 1.0f;
+    const float own = sky + sun;
+    const float kept = std::pow(mixed(0.9f, 0.62f, bounded(levels.storm, 0.0f, 1.0f)), bounded(own, 0.4f, 1.0f));
+    const float closed = bounded((kept * own - 0.08f * sun) / sky, 0.6f, 1.5f);         // the last is what thick clouds let through
+    return mixed(1.0f, closed, bounded(levels.cloud, 0.0f, 1.0f));
+}
+
 Colours coloursFor(const weather::Levels& levels, const float fog[3], const float sun[3], const float tint[4], float over)
 {
     const auto brightness = [](const float* color) { return 0.3f * color[0] + 0.55f * color[1] + 0.15f * color[2]; };
@@ -239,7 +249,7 @@ Colours coloursFor(const weather::Levels& levels, const float fog[3], const floa
 
     Colours result;
     // How much light is left under them, against the horizon of the map.
-    const float left = (1.0f - 0.06f * cloud) * (1.0f - 0.42f * storm);
+    const float left = std::pow((1.0f - 0.06f * cloud) * (1.0f - 0.28f * storm), bounded(day / 0.6f, 0.4f, 1.0f));
     static const float kCool[3] = { 0.95f, 1.0f, 1.06f };
     for (int k = 0; k < 3; ++k)
     {

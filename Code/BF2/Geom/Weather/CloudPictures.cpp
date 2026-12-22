@@ -52,9 +52,11 @@ struct Half                             // of the sky: the last two pictures, an
 
 struct State
 {
-    State() : detail(Flat), shape(0), detailShape(0), front(0), ground(), groundSurface(0), landNumber(0), shadeSide(0), number(0) {}
+    State() : asked(Flat), detail(Flat), lacks(false), shape(0), detailShape(0), front(0), ground(), groundSurface(0), landNumber(0), shadeSide(0),
+              number(0) {}
 
-    Detail detail;
+    Detail asked, detail;               // the second is what there is room for
+    bool   lacks;                       // there is no room for what they all need, until the device is reset
     IDirect3DVolumeTexture9* shape;
     IDirect3DVolumeTexture9* detailShape;
     IDirect3DTexture9* front;
@@ -298,10 +300,19 @@ void release()
     g_state = State();
 }
 
+void forget()
+{
+    for (Half& half : g_state.halves)
+    {
+        half.any = false;
+        half.part = 0;
+    }
+}
+
 bool ready(Canvas& canvas, Detail detail, bool shade, bool flies)
 {
     IDirect3DDevice9* const device = canvas.device();
-    if (!device || !canvas.effect())
+    if (!device || !canvas.effect() || g_state.lacks)
         return false;
     if (!g_state.shape)
         g_state.shape = load(device, shapes());
@@ -310,19 +321,24 @@ bool ready(Canvas& canvas, Detail detail, bool shade, bool flies)
     if (!g_state.front)
         device->CreateTexture(kFront, 1, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &g_state.front, 0);
     if (!g_state.shape || !g_state.detailShape || !g_state.front)
+    {
+        g_state.lacks = true;
         return false;
-    if (detail != g_state.detail)
-        releasePictures();
-    g_state.detail = detail;
-    if (detail != Flat && (!allocate(device, g_state.halves[Above], kSizes[detail].side)
-                           || (flies && !allocate(device, g_state.halves[Below], kSizes[detail].side))))
+    }
+    if (detail != g_state.asked)
     {
         releasePictures();
-        return false;
+        g_state.asked = g_state.detail = detail;
+    }
+    if (g_state.detail != Flat && (!allocate(device, g_state.halves[Above], kSizes[detail].side)
+                                   || (flies && !allocate(device, g_state.halves[Below], kSizes[detail].side))))
+    {
+        releasePictures();
+        g_state.detail = Flat;                              // until something else is asked for, or the device is reset
     }
     if (!flies)
         g_state.halves[Below].any = false;                  // it begins again the next time
-    g_state.shadeSide = shade && g_state.groundSurface ? kShadeSides[detail] : 0;
+    g_state.shadeSide = shade && g_state.groundSurface ? kShadeSides[g_state.detail] : 0;
     return true;
 }
 
@@ -330,12 +346,15 @@ bool groundReady(IDirect3DDevice9* device, const weather::Land* land)
 {
     Ground& ground = g_state.ground;
     ground.shade[2] = 0.0f;                 // until the clouds of this picture are drawn
+    if (g_state.lacks)
+        return false;
     if (!ground.texture
         && (FAILED(device->CreateTexture(kGroundSide, kGroundSide, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A16B16G16R16F, D3DPOOL_DEFAULT, &ground.texture, 0))
             || FAILED(ground.texture->GetSurfaceLevel(0, &g_state.groundSurface))))
     {
         releaseCom(g_state.groundSurface);
         releaseCom(ground.texture);
+        g_state.lacks = true;
         return false;
     }
     if (!land || !land->ready())

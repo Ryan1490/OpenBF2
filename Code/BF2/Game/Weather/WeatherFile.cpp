@@ -123,8 +123,10 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
                 const std::string& first)
 {
     enum { Nothing, InClimate, InKind } in = first.empty() ? Nothing : InClimate;
-    size_t climate = first.empty() ? 0 : begin(lower(first));       // in m_climates
+    bool waits = !first.empty();        // `first` begins with its first good line: a file that says nothing of it leaves what there is
+    size_t climate = 0;                 // in m_climates
     Kind kind = Clear;
+    bool loopsSaid = false, effectsSaid = false;        // of this kind, here: the first one takes the place of what it had
     int line = 0;
     for (size_t at = text.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0; at < text.size();)
     {
@@ -147,6 +149,7 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
             {
                 in = InClimate;
                 climate = begin(second);
+                waits = false;
             }
         }
         else if (word == "kind")
@@ -160,6 +163,7 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
                                                std::to_string(kMostKinds) + " kinds at most";
             else
                 in = InKind;
+            loopsSaid = effectsSaid = false;
         }
         else if (word == "map")
         {
@@ -209,7 +213,8 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
         }
         else if (in == InClimate)
         {
-            Climate& here = m_climates[climate];
+            Climate begun;
+            Climate& here = waits ? begun : m_climates[climate];
             Kind named = Clear;
             if (!number(words, 1, -1.0e6f, 1.0e6f, one))
                 trouble = "a number is missing";
@@ -228,6 +233,13 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
                 here.weight[named] = std::min(1000.0f, std::max(0.0f, one));
             else
                 trouble = "'" + words[0] + "' is not known";
+            if (waits && trouble.empty())
+            {
+                climate = begin(lower(first));
+                m_climates[climate] = begun;
+                m_climates[climate].name = lower(first);
+                waits = false;
+            }
         }
         else if (in == InKind)
         {
@@ -247,6 +259,7 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
                     levels = kinds.levelsOf(like);
                     if (const Look* const other = like == kind ? 0 : lookOf(kinds, like))
                         look = *other;
+                    loopsSaid = effectsSaid = false;
                 }
             }
             else if (part)
@@ -268,16 +281,31 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
                     look.tint[2] = three;
                 }
             }
+            else if (word == "loop" && second == "none")
+            {
+                look.loops.clear();
+                loopsSaid = true;
+            }
             else if (word == "loop")
             {
                 Recording recording;
                 recording.files = words.size() > 1 ? placed(words[1], folder) : std::string();
                 if (recording.files.empty() || (words.size() > 2 && !number(words, 2, 0.0f, 4.0f, recording.volume)))
                     trouble = "loop <file> [volume]";
-                else if (look.loops.size() >= kMostLoops)
+                else if (loopsSaid && look.loops.size() >= kMostLoops)
                     trouble = "a kind has " + std::to_string(kMostLoops) + " loops at most";
                 else
+                {
+                    if (!loopsSaid)
+                        look.loops.clear();
+                    loopsSaid = true;
                     look.loops.push_back(recording);
+                }
+            }
+            else if (word == "effect" && second == "none")
+            {
+                look.effects.clear();
+                effectsSaid = true;
             }
             else if (word == "effect")
             {
@@ -286,17 +314,22 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
                 around.height = 0.0f;
                 if (around.effect.empty() || (words.size() > 2 && !number(words, 2, -100.0f, 200.0f, around.height)))
                     trouble = "effect <EffectBundle of this mod> [metres over the camera]";
-                else if (look.effects.size() >= kMostLoops)
+                else if (effectsSaid && look.effects.size() >= kMostLoops)
                     trouble = "a kind has " + std::to_string(kMostLoops) + " effects at most";
                 else
+                {
+                    if (!effectsSaid)
+                        look.effects.clear();
+                    effectsSaid = true;
                     look.effects.push_back(around);
+                }
             }
             else if (word == "strike")
             {
                 if (words.size() < 2)
                     trouble = "strike <EffectBundle of this mod>";
                 else
-                    look.strike = words[1];
+                    look.strike = second == "none" ? std::string() : words[1];
             }
             else
                 trouble = "'" + words[0] + "' is not known";

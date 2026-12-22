@@ -106,6 +106,7 @@ struct Files
     Kinds kinds;
     File  file;
 };
+bool  s_modIsThere = false;             // its archive is mounted
 Files s_files;                          // with what the level says
 bool  s_ofLevel = false;                // s_files is filled
 
@@ -156,7 +157,7 @@ const Files& ofTheMod()
             say("%s is missing: without a climate the weather does not change by itself", path);
         add(files, text.str(), "openbf2_climates.txt", "", "");
     }
-    if (!mod && io::fileManager)
+    if (!mod && s_modIsThere)
     {
         mod = true;
         std::string text;
@@ -249,7 +250,7 @@ void begin(uint32_t seed)
 // and remote administration run with full access and still set it, and so does a program that was started for tests.
 bool typedAgainstOthers()
 {
-    return s_server && !s_demo && !s_loading && !s_waits && io::mainConsole && !(io::mainConsole->getAccess() & 2) && world::playerManager
+    return s_server && !s_demo && !s_loading && io::mainConsole && !(io::mainConsole->getAccess() & 2) && world::playerManager
            && world::playerManager->getNumberOfHumanPlayers() > 1 && !std::getenv("BF2_MENU_TESTS");
 }
 #endif
@@ -792,6 +793,8 @@ std::string status()
 
 bool decides() { return s_server && !s_loading && !s_waits; }
 int ordered() { return s_weather.called() ? static_cast<int>(s_weather.state().kind) : -1; }
+
+void modIsThere() { s_modIsThere = true; }
 
 void registerHost()
 {

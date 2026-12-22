@@ -22,7 +22,7 @@ decides, and change nothing.
 |---|---|---|
 | `openbf2.weather.mode` | `original` | `original`: the map's own. `fixed`: `openbf2.weather.kind`, all the time. `dynamic`: one kind after the other, as the climate of the map has it |
 | `openbf2.weather.kind` | `clear` | For `fixed`: `clear`, `cloudy`, `overcast`, `lightRain`, `rain`, `storm`, `lightSnow`, `snow`, `blizzard`, `fog`, `sandstorm`, or one of the mod's |
-| `openbf2.weather.call <kind> [seconds]` | | Has this weather come, whatever the mode, in so many seconds |
+| `openbf2.weather.call <kind> [seconds]` | | Has this weather come, whatever the mode, in so many seconds. In a match only: before one, `mode` and `kind` say what it begins with |
 | `openbf2.weather.stop [seconds]` | | Ends that: back to what the mode says |
 | `openbf2.weather.climate` | | A climate by name instead of the map's |
 | `openbf2.weather.seed` | 0 | The same number gives the same weather at the same time; 0: another one for each match |
@@ -118,6 +118,9 @@ In a kind:
 | `loop <file>[,<file>...] [volume]` | `.ogg` or `.wav` without a seam, four at most |
 | `effect <EffectBundle> [metres]` | Four at most. Not under a roof |
 | `strike <EffectBundle>` | Played where a bolt hits the ground or a roof |
+
+The first `loop` after `kind` or `like` takes the place of all the loops that the weather had, the next ones are added; so does `effect`.
+`loop none`, `effect none` and `strike none` leave it without any.
 
 There is room for 21 kinds besides the engine's eleven. What falls as `snow` lies on the ground, what falls as `rain` wets it, whatever a mod
 makes them look like: ash is `snow` with other textures, best in the `weather.txt` of the one level that has it.

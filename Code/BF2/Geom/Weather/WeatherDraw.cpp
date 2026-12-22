@@ -197,7 +197,10 @@ bool makeCorners()
         return false;
     void* room = 0;
     if (FAILED(g_draw.corners->Lock(0, 0, &room, 0)))
+    {
+        releaseCom(g_draw.corners);
         return false;
+    }
     static const float kAcross[6] = { -1, 1, -1, -1, 1, 1 }, kAlong[6] = { -1, -1, 1, 1, -1, 1 };
     DropCorner* corner = static_cast<DropCorner*>(room);
     unsigned int seed = 7;
@@ -220,6 +223,9 @@ bool makeCorners()
 bool makeRoofs()
 {
     IDirect3DDevice9* const d3d = device();
+    releaseCom(g_draw.depth);               // what an attempt has left that did not get them all
+    releaseCom(g_draw.depthTexture);
+    releaseCom(g_draw.colour);
     if (FAILED(d3d->CreateRenderTarget(2 * kRoofSide, kRoofSide, kNoColour, D3DMULTISAMPLE_NONE, 0, FALSE, &g_draw.colour, 0))
         && FAILED(d3d->CreateRenderTarget(2 * kRoofSide, kRoofSide, D3DFMT_R5G6B5, D3DMULTISAMPLE_NONE, 0, FALSE, &g_draw.colour, 0)))
         return false;
@@ -405,7 +411,7 @@ void placeMist(const Vec3& eye)
         lost += g_look.layer.lost * bounded(1.0f - away / 150.0f, 0.0f, 1.0f);
         most = std::max(most, g_look.layer.lost);
     }
-    if (dx9rend::cameraIsUnderWater() || !air::ready(device(), g_draw.air ? detail : air::Simple, lost, std::max(lost, most), g_draw.mist))
+    if (dx9rend::cameraIsUnderWater() || !air::ready(device(), g_airEngine.effect() ? detail : air::Simple, lost, std::max(lost, most), g_draw.mist))
         std::memset(&g_draw.mist, 0, sizeof(g_draw.mist));
 }
 
@@ -417,11 +423,13 @@ public:
     virtual IDirect3DDevice9* device() { return weatherfx::device(); }
     virtual void begin(IDirect3DSurface9* target)
     {
+        device()->SetTexture(kTrackSampler, 0);             // nothing reads it while it is drawn
         dx9rend::stateManagerPush();
         dx9rend::stateManagerSetRenderState(D3DRS_MULTISAMPLEANTIALIAS, 0);
         dx9rend::stateManagerSetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
         dx9rend::stateManagerSetDepthStencilSurface(0);
         dx9rend::stateManagerSetRenderTarget(0, target);
+        dx9rend::flushRenderTargetsSeam();                  // it is cleared before the first draw, which would be the one to set it
     }
     virtual void end()
     {
@@ -478,8 +486,8 @@ void drawRoof(int side)
     device()->SetScissorRect(&inside);
     const float low[2] = { roof.centre[0] - half, roof.centre[1] - half };
     const float high[2] = { roof.centre[0] + half, roof.centre[1] + half };
-    sunshadows::drawFromAbove(matrix, low, high, 2.0f * half / kRoofSide, g_draw.depthScale);
-    roof.valid = true;
+    // Without the level there is no roof: seen again with the next picture.
+    roof.valid = sunshadows::drawFromAbove(matrix, low, high, 2.0f * half / kRoofSide, g_draw.depthScale);
 }
 
 void placeRoofs(const Vec3& eye)
@@ -831,6 +839,7 @@ void drawRoofs()
     placeRoofs(eye);
     if (!g_draw.roofs[0].valid || !g_draw.roofs[1].valid)
     {
+        device()->SetTexture(kRoofSampler, 0);              // nothing reads it while it is drawn
         dx9rend::stateManagerPush();
         dx9rend::stateManagerSetRenderState(D3DRS_MULTISAMPLEANTIALIAS, 0);
         dx9rend::stateManagerSetRenderTarget(0, g_draw.colour);
@@ -1123,6 +1132,7 @@ void forgetLevel()
     g_draw.failed = false;
     g_draw.cloudy = false;
     tracks::forget();
+    clouds::forget();
 }
 
 } // namespace weatherfx

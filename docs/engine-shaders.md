@@ -16,8 +16,10 @@ A mod that wants others brings them in **`openbf2_shaders.zip` in its own folder
 stays the engine's, so a mod can change one function in `openbf2_weather.fxh` for all of them. No script of the mod
 has to name the archive, and the original game never opens it.
 
-`openbf2_version.txt` has one number. It grows when a parameter or a function gets another meaning; an archive with another number is left
-out, and stderr says so. Copies are under the licence of the engine. `RendDX9Rebuilt.log` says why an effect does not compile.
+`openbf2_version.txt` has one number. It grows when a parameter or a function gets another meaning; an archive with another number, or
+without one, is left out, and stderr says so. When one of its shaders does not compile, all of them are left out from then on for the engine's
+own; `RendDX9Rebuilt.log` says why it does not. Keep the first line of each file: it says which compiler it is written for. Copies are
+under the licence of the engine.
 
 ## What a shader here may rely on
 

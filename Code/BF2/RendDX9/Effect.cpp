@@ -20,6 +20,7 @@
 #include "../Geom/SunShadows.h"               // [CHOSEN, not recovered] docs/sun-shadows.md
 #include "../Geom/Weather/WeatherFx.h"        // [CHOSEN, not recovered] docs/weather.md
 #include "EngineShaderCompiler.h"             // [CHOSEN, not recovered] docs/engine-shaders.md
+#include "Ra/EffectSources.h"                 // [CHOSEN, not recovered] loweredName
 
 #include <new>
 #include <map>
@@ -1266,6 +1267,38 @@ void* compileEffectFromFile(const char* rawPath)
     return effect;
 }
 
+// [CHOSEN, not recovered] docs/engine-shaders.md. See EngineShaderCompiler.h.
+namespace engineshader {
+
+static unsigned int s_timesLeftOut = 0;
+
+unsigned int timesLeftOut() { return s_timesLeftOut; }
+
+bool leaveOutThoseOfTheMod(const char* effect)
+{
+    std::string wanted;
+    readStringSettingDefault("GSModDirectory", "", wanted);
+    wanted = Ra::loweredName(wanted + "/openbf2_shaders.zip");
+    std::vector<io::IArchive*> archives;
+    fileManager->getAllArchives(archives);
+    for (std::size_t i = 0; i < archives.size(); ++i)
+    {
+        const std::string name = Ra::loweredName(archives[i]->getFilename());
+        if (name.size() < wanted.size() || name.compare(name.size() - wanted.size(), wanted.size(), wanted) != 0)
+            continue;
+        static const char kSaid[] = "Shaders: %s does not compile with openbf2_shaders.zip of the mod: the engine's own are used from now on\n";
+        ::renddx9abi::logf(kSaid, effect);
+        std::fprintf(stderr, kSaid, effect);
+        std::fflush(stderr);
+        fileManager->unmountArchive("*" + wanted);
+        ++s_timesLeftOut;
+        return true;
+    }
+    return false;
+}
+
+} // namespace engineshader
+
 // PE 0x1001E010; the original member takes the error-buffer out parameter.
 static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
 {
@@ -1344,7 +1377,8 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
 #endif
 
     // [CHOSEN, not recovered] docs/engine-shaders.md: the engine's own shaders.
-    if (engineshader::available() && engineshader::isOne(reinterpret_cast<const char*>(file.data), file.size))
+    const bool ofTheEngine = engineshader::isOne(reinterpret_cast<const char*>(file.data), file.size);
+    if (engineshader::available() && ofTheEngine)
         if (ID3DXBuffer* const code = engineshader::compile(file.data, file.size, reinterpret_cast<const D3DXMACRO*>(macros.data()),
                                                             static_cast<ID3DXInclude*>(include), flags))
         {
@@ -1368,6 +1402,13 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
                            "(%u bytes, %u defines = %u macro pairs, include=0x%08X flags=0x%X)",
                            path, static_cast<unsigned>(hr), sourceBytes, macroCount, macroCount / 2,
                            ::renddx9abi::addr(include), flags);
+        // [CHOSEN, not recovered] Without an effect the first draw stops the program, as in retail.
+        if (!effect && ofTheEngine && engineshader::leaveOutThoseOfTheMod(path))
+        {
+            if (*errors)
+                (*errors)->Release();
+            return compileEffectFile(rawPath, errors);
+        }
         return effect; // PE ignores D3DXCreateEffect's HRESULT and returns its output pointer.
     }
 

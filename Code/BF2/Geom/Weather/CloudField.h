@@ -45,6 +45,11 @@ void place(Field& field, const weather::Layer& layer, float top, float eye);
 float sunThrough(const Field& field, const Vec3& place, const Vec3& sun);
 const float kShadeKeeps = 0.05f;        // of the sun, under the thickest
 
+// How much light of the sky a ground under these clouds gets, against what it has on a clear day: `sky` and `sun` are what each of the two
+// gives a ground in the open there. Clouds spread the light of the sun, so that the ground keeps most of its light; a storm takes more; a dark
+// map keeps more of what it has, or nothing would be seen there.
+float skyGain(const weather::Levels& levels, float sky, float sun);
+
 // The colours over a map: `fog` the one that its distance fades into, `sun` that of its sun, 0 to 1.
 struct Colours
 {

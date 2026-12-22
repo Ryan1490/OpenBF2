@@ -26,6 +26,12 @@ static void ofAMod()
         "kind ashes\r\n"
         "    like dustwall\r\n"
         "    sand 0.2\r\n"
+        "kind mistral\r\n"
+        "    like dustwall\r\n"
+        "    loop mistral.ogg\r\n"
+        "    loop shutters.ogg\r\n"
+        "    effect none\r\n"
+        "    strike none\r\n"
         "kind Storm\r\n"
         "    lightning 10\r\n"
         "climate wastes\r\n"
@@ -45,7 +51,7 @@ static void ofAMod()
         std::printf("  %s\n", one.c_str());
     CHECK(complaints.size() == 1);                          // thunder.near: words, not one name
     Kind dust = Clear, ashes = Clear;
-    CHECK(kinds.size() == KindCount + 2 && kinds.find("dustwall", dust) && dust == KindCount && std::string(kinds.nameOf(dust)) == "dustWall");
+    CHECK(kinds.size() == KindCount + 3 && kinds.find("dustwall", dust) && dust == KindCount && std::string(kinds.nameOf(dust)) == "dustWall");
     CHECK(kinds.levelsOf(dust).sand == 1.0f && kinds.levelsOf(dust).wind == 20.0f && kinds.rankOf(dust) == 5);
     const Look* const look = file.lookOf(kinds, dust);
     CHECK(look && look->tinted && look->tint[0] == 0.7f && look->loops.size() == 2 && look->loops[0].files == "weather/howl.ogg,weather/howl2.ogg"
@@ -54,6 +60,11 @@ static void ofAMod()
           && look->strike == "e_my_sparks");
     CHECK(kinds.find("ashes", ashes) && kinds.levelsOf(ashes).sand == 0.2f && kinds.levelsOf(ashes).wind == 20.0f);
     CHECK(file.lookOf(kinds, ashes) && file.lookOf(kinds, ashes)->effects.size() == 1 && file.lookOf(kinds, ashes)->strike == "e_my_sparks");
+    // What is said takes the place of what it had from `like`, all of it.
+    Kind mistral = Clear;
+    const Look* const windy = kinds.find("mistral", mistral) ? file.lookOf(kinds, mistral) : 0;
+    CHECK(windy && windy->tinted && windy->loops.size() == 2 && windy->loops[0].files == "weather/mistral.ogg" && windy->loops[1].files == "weather/shutters.ogg"
+          && windy->effects.empty() && windy->strike.empty() && file.lookOf(kinds, dust)->loops.size() == 2);
     // One of the engine's keeps what is not said.
     CHECK(kinds.levelsOf(Storm).lightning == 10.0f && kinds.levelsOf(Storm).rain == 1.0f && ownKinds().levelsOf(Storm).lightning == 3.5f);
     CHECK(!file.lookOf(kinds, Rain));
@@ -106,9 +117,19 @@ static void ofALevel()
     CHECK(complaints.empty() && file.climateNamed("level", climate) && climate.weight[Snow] == 2.0f && climate.holdLow == 60.0f);
     CHECK(file.sound("sand")->files == "levels/here/weather/c.wav" && file.sound("rain.roof")->files == "weather/b.wav");
     CHECK(kinds.levelsOf(Snow).wind == 9.0f && kinds.levelsOf(Snow).snow == 0.75f && file.climateOf("here", climate) && climate.weight[Clear] == 1.0f);
+    // A second file of the level leaves the climate of the first, unless it has one too.
+    file.read("sound sand d.wav\nkind snow\nloop a.ogg\n", kinds, "", &complaints, "level");
+    CHECK(complaints.empty() && file.climateNamed("level", climate) && climate.weight[Snow] == 2.0f && file.sound("sand")->files == "d.wav");
+    file.read("kind snow\nloop b.ogg\nloop c.ogg\nclimate level\nrain 1\n", kinds, "", &complaints, "level");
+    CHECK(file.climateNamed("level", climate) && climate.weight[Snow] == 0.0f && climate.weight[Rain] == 1.0f && file.lookOf(kinds, Snow)->loops.size() == 2);
+    std::vector<std::string> wrong;
+    file.read("rian 3\nsnow\nsound sand d.wav\n", kinds, "", &wrong, "level");
+    CHECK(wrong.size() == 2 && file.climateNamed("level", climate) && climate.weight[Rain] == 1.0f);
+    file.read("fog 3\n", kinds, "", &complaints, "level");
+    CHECK(complaints.empty() && file.climateNamed("level", climate) && climate.weight[Rain] == 0.0f && climate.weight[Fog] == 3.0f);
     File none;
     none.read("sound sand c.wav\n", kinds, "", &complaints, "level");
-    CHECK(complaints.empty() && none.climateNamed("level", climate) && !climate.known());
+    CHECK(complaints.empty() && !none.climateNamed("level", climate));
 }
 
 static void mistakes()
