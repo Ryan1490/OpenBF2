@@ -77,7 +77,11 @@ borderless or chooses again on the page.
 
 ## Sound and controls
 
-These values are the original ones, kept in the profile's `Audio.con` and `Controls.con` by `IAudioSettings` and
+The two [report sliders](sound-controls.md) are local OpenBF2 console properties in
+`OpenBF2Graphics.txt`. They follow the Son / Sound tab's reset and have no picture preset.
+The game's voice volume also covers radio speech, its filter and nearby spoken messages.
+
+The other sound and control values are kept in the profile's `Audio.con` and `Controls.con` by `IAudioSettings` and
 `IControlSettings`; the original options page shows the same. They hold at once, and the profile is written when the page is
 closed. The access to them and the list of the actions come from BF2CE's menu (below).
 

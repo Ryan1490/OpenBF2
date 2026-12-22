@@ -127,6 +127,7 @@ public:
     int                       m_maxSamples[3];      // +0x90 = INT_MAX each
     int                       m_category;           // [CHOSEN, not recovered] from the client, or -1
     float                     m_ownGain, m_ownRange;
+    float                     m_subLevel = 1.0f;   // [CHOSEN, not recovered] #15. Per-template explosion sub.
     struct Layer { float minDistance, halfDistance, volume, rolloff; };
     std::vector<Layer>        m_layers;             // all the recordings of the shot, nearest first
     int                       m_layer;              // this one's place among them
@@ -148,6 +149,9 @@ public:
     Mat4  m_matrix;         // +0x08 identity until filled
     Vec3  m_velocity;       // +0x48
     float m_obstruction;    // +0x54
+    // [CHOSEN, not recovered] Retail fix "A sound that outlives its object keeps no value of that object".
+    float m_volumeValue;
+    float m_pitchValue;
 };
 
 // Default sound parent: identity transform and zero velocity, constructed before main.
