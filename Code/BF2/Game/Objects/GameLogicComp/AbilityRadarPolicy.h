@@ -96,8 +96,48 @@ inline bool selectOption(T& out, const std::string& word, const char* list)
     return false;
 }
 
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#14. Resource names stay on this machine.
+struct Art
+{
+    std::map<std::string, std::string> textures;
+    float fade = .5f, flash = .15f, pulse = .4f, trail = .25f;
+    bool set(bool texture, std::string word, const std::string& value)
+    {
+        word = lower(word);
+        if (value.empty() || value.size() > 255 || value.find_first_of("\r\n\"") != std::string::npos) return false;
+        if (texture)
+        {
+            if (value.find("..") != std::string::npos || value.find(':') != std::string::npos ||
+                value.front() == '/' || value.front() == '\\') return false;
+            if (!kind(word) && word != "background" && word != "grid" && word != "range" &&
+                word != "center" && word != "sweep" && word != "pulse" && word != "contact") return false;
+            textures[word] = value;
+            return true;
+        }
+        char* end = nullptr;
+        const float seconds = std::strtof(value.c_str(), &end);
+        if (*end || end == value.c_str() || !std::isfinite(seconds) || seconds < 0) return false;
+        if (word == "contactfade") fade = seconds;
+        else if (word == "contactflash") flash = seconds;
+        else if (word == "sweeptrail") trail = seconds;
+        else if (word == "pulse") pulse = seconds;
+        else return false;
+        return true;
+    }
+};
+
+inline unsigned toneId(const std::string& name)
+{
+    if (name.empty()) return 0;
+    unsigned value = 2166136261u;
+    for (unsigned char c : name) value = (value ^ c) * 16777619u;
+    return value;
+}
+
 struct Policy
 {
+    Art art;
+    std::string sound, loop;
     Mode mode = Rotating;
     Activation activation = Automatic;
     Scope share = Local;
@@ -112,6 +152,11 @@ struct Policy
 
     bool configure(const std::string& key, const std::string& input)
     {
+        if (key == "radarMapEffect" || key == "radarMapTexture")
+        {
+            const auto space = input.find(' ');
+            return space != std::string::npos && art.set(key == "radarMapTexture", input.substr(0, space), input.substr(space+1));
+        }
         if (input.empty() || input.size() > 1024 ||
             input.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.,-+ /") != std::string::npos)
             return false;
@@ -133,7 +178,14 @@ struct Policy
             if (!bound || !(k = kind(word)) || (in >> tail)) return false;
             word = extra;
         }
-        if (key == "radarId") { id = word; return true; }
+        if (key == "radarId")
+        {
+            if (word == "root" || word == "all" || word == "auto") return false;
+            id = word;
+            return true;
+        }
+        if (key == "radarSound") { sound = input; return true; }
+        if (key == "radarLoopSound") { loop = lower(input); return true; }
         if (key == "radarMode") return selectOption(mode, word, "continuous pulse rotating sector fixed");
         if (key == "radarShare") return selectOption(share, word, "local crew squad team commander none");
         if (key == "radarActivation") return selectOption(activation, word, "auto occupied seatoccupied driver always equipped deployed");

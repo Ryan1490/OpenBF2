@@ -1,5 +1,7 @@
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#13. Included by AbilityGLComp.cpp.
 #include "AbilityRadarPolicy.h"
+#include "AbilityRadarDisplay.h"
+#include "../Projectiles/GenericProjectile.h"
 #include "IArmorGLComp.h"
 #include "../AbilityGLCompTemplate.h"
 #include "../IPlayer.h"
@@ -38,6 +40,8 @@ struct Sample
     Point position;
     double time, until;
     unsigned key;
+    Kind kind = Unknown;
+    unsigned tone = 0;
 };
 
 struct Source
@@ -47,6 +51,8 @@ struct Source
     bool sticky = false, launched = false, deployed = false, ended = false;
     int owner = -1, camp = 0;
     double still = -1;
+    IProjectileSoundComp* loop = nullptr; // bound only between activate and reset
+    bool playing = false, remote = false;
     Cycle cycle;
     std::map<unsigned, Sample> contacts;
 };
@@ -71,6 +77,20 @@ struct Target
 };
 
 using Tracks = std::map<unsigned, Sample>;
+struct Channel
+{
+    unsigned model;
+    int seat;
+    double since;
+    bool root, active;
+    const Tracks* tracks; // borrowed only during publish()
+};
+struct Feed
+{
+    std::vector<Channel> channels;
+    Tracks shared;
+};
+using Feeds = std::map<int, Feed>;
 using Cell = std::pair<int, int>;
 using Grid = std::map<Cell, std::vector<Target>>;
 struct Registry
@@ -168,7 +188,7 @@ void scan(Source& s, Settings& cfg, IObject* antenna, const Grid& grid, double n
             const double front = x*m[8] + y*m[9] + z*m[10];
             constexpr double deg = 57.29577951308232;
             if (!p.beam(std::atan2(right, front)*deg, std::atan2(up, std::hypot(right, front))*deg, elapsed, before)) continue;
-            s.contacts[t.root->getObjectId()] = {{q.x, q.y, q.z}, now, now + p.memory, t.key};
+            s.contacts[t.root->getObjectId()] = {{q.x, q.y, q.z}, now, now + p.memory, t.key, t.kind, toneId(p.sound)};
         }
     }
 }
@@ -184,6 +204,13 @@ void configure(AbilityGLCompTemplate* model, const char* key, const std::string&
     if (!cfg.valid) return;
     if (!cfg.policy.configure(key, value))
     {
+        const std::string option(key);
+        if (option == "radarMapEffect" || option == "radarMapTexture" || option == "radarSound" ||
+            option == "radarLoopSound" || option == "radarId")
+        {
+            std::fprintf(stderr, "Ability.%s invalid, ignoring presentation option\n", key);
+            return;
+        }
         std::fprintf(stderr, "Ability.%s invalid, radar disabled\n", key);
         cfg.valid = false;
         // Never save invalid input as executable console text or silently restore legacy scanning.
@@ -230,7 +257,15 @@ void signal(IObject* o, Signal event, IPlayer* owner)
     auto it = registry().sources.find(o);
     if (it == registry().sources.end()) return;
     Source& s = it->second;
-    if (event == End) { s.ended = true; s.contacts.clear(); return; }
+    if (event == End)
+    {
+        if (s.loop && s.playing) s.loop->reset();
+        s.loop = nullptr;
+        s.playing = false;
+        s.ended = true;
+        s.contacts.clear();
+        return;
+    }
     if (s.ended) return;
     if (event == HasSticky) { s.sticky = true; return; }
     auto cfg = registry().settings.find(s.model);
@@ -260,6 +295,60 @@ void signal(IObject* o, Signal event, IPlayer* owner)
         s.deployed = true;
 }
 
+// [CHOSEN, not recovered] #14. DefaultProjectileSoundComp owns the one Looping sound.
+bool holdLoop(IObject* o, IProjectileSoundComp* sound, bool predicted)
+{
+    auto it = registry().sources.find(o);
+    if (it == registry().sources.end()) return false;
+    auto cfg = registry().settings.find(it->second.model);
+    const auto* model = Layout::objectTemplate(o);
+    if (cfg == registry().settings.end() || !model || cfg->second.policy.loop.empty() ||
+        cfg->second.policy.loop != "s_" + lower(model->getName()) + "_looping") return false;
+    if (!predicted) it->second.loop = sound;
+    return true;
+}
+
+void replicatedLaunch(IObject* o)
+{
+    auto it = registry().sources.find(o);
+    if (it == registry().sources.end() || !it->second.loop) return;
+    Source& s = it->second;
+    const auto cfg = registry().settings.find(s.model);
+    if (cfg == registry().settings.end()) return;
+    const Trigger trigger = cfg->second.policy.deploy;
+    s.launched = s.remote = true;
+    s.deployed = trigger == Launch || (trigger == Auto && !s.sticky);
+}
+
+static void playLoop(Source& s, bool active)
+{
+    if (!s.loop || s.playing == active) return;
+    if (active) s.loop->activate();
+    else s.loop->reset();
+    s.playing = active;
+}
+
+void updateLoops()
+{
+    const double now = WorldPref::getWorldTime();
+    for (auto& entry : registry().sources)
+    {
+        Source& s = entry.second;
+        if (!s.remote || !s.loop) continue;
+        auto cfg = registry().settings.find(s.model);
+        if (cfg == registry().settings.end() || s.ended || destroyed(entry.first)) { playLoop(s, false); continue; }
+        const Policy& p = cfg->second.policy;
+        if (!s.deployed && p.deploy == Rest)
+        {
+            if (velocity(entry.first, false) >= .3) s.still = -1;
+            else if (s.still < 0) s.still = now;
+            else if (now - s.still >= .5) s.deployed = true;
+        }
+        // Replicated physics controls audio only. It never grants a radar observation.
+        playLoop(s, s.cycle.active(p, 1, s.deployed, now));
+    }
+}
+
 #include "AbilityRadarLink.inl"
 
 void lostPlayer(IPlayer* player)
@@ -273,6 +362,7 @@ void lostPlayer(IPlayer* player)
 void shutdown()
 {
     Registry& r = registry();
+    for (auto& entry : r.sources) playLoop(entry.second, false);
     r.sources.clear();
     r.identities.clear();
     r.reader = nullptr;
@@ -291,7 +381,7 @@ void shutdown()
 void simulate()
 {
     Registry& r = registry();
-    if (!playerManager || (r.sources.empty() && peers().empty() && view().points.empty() && !r.reader)) return;
+    if (!playerManager || (r.sources.empty() && peers().empty() && !view().initialized && !r.reader)) return;
     if (r.sources.empty())
     {
         r.identities.clear();
@@ -358,13 +448,14 @@ void simulate()
         else ++it;
     }
     std::map<int, Tracks> filtered;
+    Feeds feeds;
     for (auto& item : r.sources)
     {
         IObject* o = item.first;
         Source& s = item.second;
         auto cfg = r.settings.find(s.model);
         if (cfg == r.settings.end() || !cfg->second.valid || s.ended || s.model->getRadarRadius() <= 0 ||
-            destroyed(o)) { s.contacts.clear(); s.cycle = Cycle(); continue; }
+            destroyed(o)) { playLoop(s, false); s.contacts.clear(); s.cycle = Cycle(); continue; }
         const Policy& p = cfg->second.policy;
         const bool projectile = o->queryInterface(IID_IProjectileObject) != nullptr;
         IObject* root = projectile ? nullptr : getRootParent(o);
@@ -413,7 +504,10 @@ void simulate()
         if (owner && owner->getTeam() != team) owner = nullptr;
         if (!projectile && !seat && !equipped) eligible = false;
         if (s.cycle.team != team) s.contacts.clear();
-        if (!s.cycle.active(p, team, eligible, now)) { s.contacts.clear(); continue; }
+        const bool active = s.cycle.active(p, team, eligible, now);
+        playLoop(s, active);
+        if (!active) s.contacts.clear();
+        if (!eligible || team <= 0) continue;
 
         for (auto it = s.contacts.begin(); it != s.contacts.end(); )
         {
@@ -423,7 +517,7 @@ void simulate()
                 it = s.contacts.erase(it);
             else ++it;
         }
-        if (measure) scan(s, cfg->second, o, grid, now);
+        if (active && measure) scan(s, cfg->second, o, grid, now);
         for (const auto& v : viewers)
         {
             const Viewer& user = v.second;
@@ -431,11 +525,23 @@ void simulate()
             if (player->getTeam() != team || (player->getIsAIPlayer() && !r.reader)) continue;
             if (!p.permits(player == owner, root && user.root == root && !soldier, user.driver,
                 user.seat->getPcoId(), player->getSquadId(), owner ? owner->getSquadId() : 0, player->getIsCommander())) continue;
-            Tracks& result = filtered[v.first];
+            Tracks* result = nullptr;
+            if (!player->getIsAIPlayer())
+            {
+                Feed& feed = feeds[v.first];
+                if (seat && root == user.root && Layout::objectTemplate(o) && feed.channels.size() < 4)
+                {
+                    feed.channels.push_back({Layout::objectTemplate(o)->getId(), seat->getPcoId(),
+                        s.cycle.since, o == root, active, &s.contacts});
+                    continue;
+                }
+                result = &feed.shared;
+            }
+            else result = &filtered[v.first];
             for (const auto& track : s.contacts)
             {
-                auto old = result.find(track.first);
-                if (old == result.end() || track.second.time > old->second.time) result[track.first] = track.second;
+                auto old = result->find(track.first);
+                if (old == result->end() || track.second.time > old->second.time) (*result)[track.first] = track.second;
             }
         }
     }
@@ -459,7 +565,7 @@ void simulate()
             r.reader(player, readings.data(), static_cast<unsigned>(readings.size()));
         }
     }
-    publish(viewers, filtered, now);
+    publish(viewers, feeds, now);
 }
 
 bool simulateFrame(bool playing)
@@ -472,6 +578,7 @@ bool simulateFrame(bool playing)
             for (auto& item : r.sources)
             {
                 item.second.cycle = Cycle();
+                playLoop(item.second, false);
                 item.second.contacts.clear();
                 if (item.second.launched) item.second.ended = true;
             }

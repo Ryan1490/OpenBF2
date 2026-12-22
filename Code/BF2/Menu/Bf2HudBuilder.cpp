@@ -5,6 +5,10 @@
 #include "Bf2SplitNode.h"
 #include "Bf2CullNode.h"
 #include "Bf2PictureNode.h"
+#include "RadarArt.h"
+#include "Ref2System.h"
+#include "../Game/Objects/IPlayer.h"
+#include "../Scene/Object/PlayerManager.h"
 #include "Bf2BarNode.h"
 #include "Bf2CompassNode.h"
 #include "Bf2BlendFuncEffect.h"
@@ -146,6 +150,8 @@ meme::BoolRefData* allocateBoolReference(bool* value)
     return allocation ? new(allocation) meme::BoolRefData(value, nullptr) : nullptr;
 }
 }
+
+#include "RadarNode.inl"
 
 // BF2.exe 0x00794E30
 Bf2HudBuilder::Bf2HudBuilder()

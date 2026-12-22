@@ -1,6 +1,7 @@
 // HUD map rendering, interaction and event handling.
 #include "../Game/Objects/GameLogicComp/AbilityRadar.h"
 #include "Bf2MenuMapNode.h"
+#include "RadarArt.h"
 #include "HudWidescreen.h"
 #include <list>
 #if !DEDICATED
@@ -954,6 +955,7 @@ Bf2MenuMapNode::Bf2MenuMapNode(System* system, const char* name, int, int, int, 
 // BF2.exe 0x0077A760
 Bf2MenuMapNode::~Bf2MenuMapNode()
 {
+    radarArt::cache().textures.clear();
     hfe::IEventListener* listener = this;
     hfe::eventManager->unregisterEventHandler(static_cast<hfe::EventCategory>(2), listener);
     hfe::eventManager->unregisterEventHandler(static_cast<hfe::EventCategory>(5), listener);
@@ -2237,15 +2239,44 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     if (isMapFilterEnabled(31) && m_field708[0] > 0.01) collectSpawnGroupIcons();
     if (isMapFilterEnabled(30)) collectIconFamily7820E0();
     if (isMapFilterEnabled(32)) collectIconFamily77FC30();
-    if (isMapFilterEnabled(24) && m_field9a8[10])
+    const auto& radarFrame = hfe::world::radar::display();
+    if (isMapFilterEnabled(32))
     {
-        for (const auto& point : hfe::world::radar::visible())
+        for (const auto& panel : radarFrame.panels)
         {
+            if (!panel.active || !panel.art) continue;
+            MapIconRecord icon = {};
+            const float diameter = panel.range * 2.f * m_worldToMapScale * getZoomScale(false).y * getSize().x;
+            projectWorldPosition(hfe::Vec3{panel.origin.x, panel.origin.y, panel.origin.z}, &icon);
+            auto draw = [&](const char* key, float angle, float scale, float alpha) {
+                icon.texture = radarArt::layer(system, *panel.art, key,
+                    std::strcmp(key, "sweep") == 0 ? m_uavTexture : 0);
+                if (!icon.texture || scale <= 0) return;
+                icon.size = hfe::Vec2{diameter*scale,diameter*scale};
+                icon.rotation = m_field76c - panel.yaw - angle;
+                icon.color = Color{1.f,1.f,1.f,m_field6fc*alpha};
+                addMapIcon(32u, icon);
+            };
+            draw("range", 0, 1, 1);
+            radarArt::sweep(panel, *panel.art, draw);
+            draw("center", 0, .08f, 1);
+        }
+    }
+    if (isMapFilterEnabled(24))
+    {
+        static const hfe::world::radar::Art generic;
+        for (const auto& mark : radarFrame.merged)
+        {
+            const auto* style = mark.slot < 0 ? nullptr : radarFrame.panels[mark.slot].art;
+            const auto& art = style ? *style : generic;
+            const auto& point = mark.pos;
             MapIconRecord icon = {};
             icon.color = hfe::hud::mapObjectColors[1];
-            icon.color.a = m_field6fc;
-            icon.size = hfe::Vec2{12.f, 12.f};
-            icon.texture = m_field9a8[10];
+            icon.color.a = m_field6fc * radarArt::alpha(art, mark, radarFrame.now);
+            const float size = 12.f + 5.f*radarArt::flash(art, mark, radarFrame.now);
+            icon.size = hfe::Vec2{size, size};
+            icon.texture = radarArt::contact(system, art, mark.kind, m_field9a8[10]);
+            if (!icon.texture) continue;
             projectWorldPosition(hfe::Vec3{point.x, point.y, point.z}, &icon);
             addMapIcon(24u, icon);
         }

@@ -1,11 +1,9 @@
-// [CHOSEN, not recovered] Ryan1490/OpenBF2#13. Included inside world::radar.
-// Private, ordered DataBlockEvent. One outstanding block per human connection.
-// Offer (no points), response, then bounded replacement snapshots and receipts.
-// Explicit little-endian fields; no object pointers or target network IDs on the wire.
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#13, #14. Included inside world::radar.
+// Private little-endian replacement frames. No target handle or asset path crosses the wire.
 namespace {
-constexpr unsigned offer = 1, ack = 2, replace = 3, version = 1;
-constexpr unsigned header = 28, limit = 20;
-static_assert(header + limit * 8 <= sizeof(Block::bytes), "three chunks maximum");
+constexpr unsigned offer = 1, ack = 2, replace = 3, version = 2;
+constexpr unsigned header = 28, limit = 20, channelBytes = 13, markBytes = 17;
+static_assert(header + 4*channelBytes + limit*markBytes <= sizeof(Block::bytes), "seven chunks maximum");
 
 void put(unsigned char* b, unsigned v)
 {
@@ -18,18 +16,34 @@ unsigned read32(const unsigned char* b)
 unsigned vehicleId(IPlayer* player)
 {
     auto* net = player->getVehicle()->getNetworkable();
-    return net ? static_cast<unsigned>(net->m_networkableId) : ~0u;
+    if (!net || !net->m_networkableId)
+    {
+        IObject* root = getRootParent(player->getVehicle());
+        net = root ? root->getNetworkable() : nullptr;
+    }
+    return net ? static_cast<unsigned>(net->m_networkableId) : 0;
 }
 
 struct View
 {
-    unsigned session = 0, sequence = 0, vehicle = ~0u;
+    unsigned session = 0, sequence = 0, vehicle = 0, pendingTone = 0, pendingKey = 0;
     int team = 0, seat = 0, squad = 0;
-    bool commander = false;
+    bool commander = false, initialized = false;
+    double deadline = 0, lastTone = -1, lastTickAt = -1;
+    unsigned serverTick = 0;
+    std::vector<Channel> sources;
     std::vector<Point> points;
-    std::vector<double> expiry;
-
-    void clear() { points.clear(); expiry.clear(); }
+    Display frame;
+    void clear()
+    {
+        points.clear();
+        frame.marks.clear();
+        frame.merged.clear();
+        frame.panels.clear();
+        sources.clear();
+        initialized = false;
+        pendingTone = 0;
+    }
     void bind(IPlayer* p)
     {
         vehicle = vehicleId(p);
@@ -43,6 +57,26 @@ struct View
         return live(p) && team == p->getTeam() && seat == p->getInputId() &&
             squad == p->getSquadId() && commander == p->getIsCommander() && vehicle == vehicleId(p);
     }
+    void accept(std::vector<Mark>& incoming, double now)
+    {
+        for (Mark& mark : incoming)
+        {
+            auto old = std::find_if(frame.merged.begin(), frame.merged.end(),
+                [&](const Mark& m) { return m.key == mark.key && m.expires > now; });
+            if (old != frame.merged.end()) mark.acquired = old->acquired;
+            else if (!initialized || now - mark.measured > .5) mark.acquired = -1;
+            else if (mark.tone && now - lastTone >= .5)
+            {
+                pendingTone = mark.tone;
+                pendingKey = mark.key;
+                lastTone = now;
+            }
+        }
+        frame.marks.swap(incoming);
+        frame.merged.clear();
+        for (const Mark& mark : frame.marks) Display::merge(frame.merged, mark);
+        initialized = true;
+    }
 };
 View& view() { static View local; return local; }
 
@@ -50,7 +84,7 @@ struct Peer
 {
     unsigned session = 0, sequence = 0;
     bool waiting = false, delivered = false;
-    double next = 0;
+    double next = 0, idle = 0;
     Block pending = {};
 };
 std::map<int, Peer>& peers() { static std::map<int, Peer> data; return data; }
@@ -66,7 +100,23 @@ void prefix(Block& b, unsigned type, unsigned session, unsigned sequence)
     b.size = 12;
 }
 
-void queue(Peer& peer, IPlayer* player, const Tracks* tracks, double now)
+void collect(const Feed& feed, double now, std::vector<Mark>& out)
+{
+    auto append = [&](const Tracks& tracks, int slot) {
+        for (const auto& entry : tracks)
+        {
+            const Sample& s = entry.second;
+            const double until = s.time == s.until ? s.time + .1 : s.until;
+            if (until > now)
+                out.push_back({s.position, s.key, s.kind, slot, s.time, now, until, s.tone});
+        }
+    };
+    for (std::size_t i = 0; i < feed.channels.size(); ++i)
+        append(*feed.channels[i].tracks, int(i));
+    append(feed.shared, -1);
+}
+
+void queue(Peer& peer, IPlayer* player, const Feed* feed, double now)
 {
     Block& b = peer.pending;
     if (b.size && b.bytes[1] == offer) return;
@@ -78,11 +128,12 @@ void queue(Peer& peer, IPlayer* player, const Tracks* tracks, double now)
         prefix(b, offer, peer.session, 0);
         return;
     }
-    const bool clear = !tracks || tracks->empty();
+    const bool clear = !player || !feed || !vehicleId(player);
     if (clear ? !peer.delivered : now < peer.next) return;
+    if (!clear && feed->channels.empty() && feed->shared.empty() && now < peer.idle) return;
     prefix(b, replace, peer.session, ++peer.sequence);
     put(b.bytes + 12, WorldPref::getTickCount());
-    put(b.bytes + 16, player ? vehicleId(player) : ~0u);
+    put(b.bytes + 16, player ? vehicleId(player) : 0);
     put(b.bytes + 20, player ? player->getInputId() : 0);
     b.bytes[24] = player ? static_cast<unsigned char>(player->getTeam()) : 0;
     b.bytes[25] = player ? static_cast<unsigned char>(player->getSquadId()) : 0;
@@ -90,54 +141,115 @@ void queue(Peer& peer, IPlayer* player, const Tracks* tracks, double now)
     b.bytes[27] = 0;
     b.size = header;
     if (clear) return;
-    for (const auto& entry : *tracks)
+    b.bytes[3] = 1; // authorized, even when there are no contacts yet
+    for (const Channel& c : feed->channels)
     {
-        const Sample& s = entry.second;
+        unsigned char* dest = b.bytes+b.size;
+        put(dest, c.model);
+        put(dest+4, c.seat);
+        put(dest+8, static_cast<unsigned>((std::min)(4294967295., (std::max)(0., (now-c.since)*1000.))));
+        dest[12] = (c.root ? 1 : 0) | (c.active ? 2 : 0);
+        b.size += channelBytes;
+        ++b.bytes[2];
+    }
+    std::vector<Mark> marks;
+    collect(*feed, now, marks);
+    if (marks.size() > limit)
+    {
+        std::stable_sort(marks.begin(), marks.end(), [](const Mark& a, const Mark& b) { return a.measured > b.measured; });
+        std::set<unsigned> used;
+        std::vector<Mark> extra, unique;
+        for (const Mark& m : marks) (used.insert(m.key).second ? unique : extra).push_back(m);
+        unique.insert(unique.end(), extra.begin(), extra.end());
+        marks.swap(unique);
+    }
+    for (const Mark& m : marks)
+    {
         if (b.bytes[27] == limit) break;
-        // Quarter metres, signed, covers +/- 8192 m. Never wrap out-of-range positions.
-        if (std::abs(s.position.x) >= 8192 || std::abs(s.position.y) >= 8192 || std::abs(s.position.z) >= 8192) continue;
-        for (float v : {s.position.x, s.position.y, s.position.z})
+        if (std::abs(m.pos.x) >= 8192 || std::abs(m.pos.y) >= 8192 || std::abs(m.pos.z) >= 8192) continue;
+        for (float v : {m.pos.x, m.pos.y, m.pos.z})
         {
             unsigned q = static_cast<unsigned>(static_cast<int>(v*4.f));
             b.bytes[b.size++] = static_cast<unsigned char>(q);
             b.bytes[b.size++] = static_cast<unsigned char>(q >> 8);
         }
-        const double life = s.until == s.time ? s.time + .1 - now : s.until - now;
-        unsigned ms = static_cast<unsigned>((std::max)(0., (std::min)(1000., life*1000)));
-        b.bytes[b.size++] = static_cast<unsigned char>(ms);
-        b.bytes[b.size++] = static_cast<unsigned char>(ms >> 8);
+        // 10 ms life, 100 ms age. Clamp the lease and never extend it on receipt.
+        b.bytes[b.size++] = static_cast<unsigned char>((std::min)(100., (m.expires-now)*100.));
+        b.bytes[b.size++] = static_cast<unsigned char>((std::min)(255., (std::max)(0., (now-m.measured)*10.)));
+        b.bytes[b.size++] = static_cast<unsigned char>((m.slot+1)*32 + int(m.kind));
+        put(b.bytes+b.size, m.key);
+        put(b.bytes+b.size+4, m.tone);
+        b.size += 8;
         ++b.bytes[27];
     }
 }
 
-void publish(const std::map<int, Viewer>& viewers, const std::map<int, Tracks>& filtered, double now)
+void publish(const std::map<int, Viewer>& viewers, const Feeds& feeds, double now)
 {
     auto* local = playerManager->getLocalHumanPlayer();
     View& v = view();
-    v.clear();
-    if (live(local))
+    auto mine = local ? feeds.find(local->getId()) : feeds.end();
+    if (mine == feeds.end() || !live(local)) v.clear();
+    else
     {
+        if (!v.current(local)) v.clear();
         v.bind(local);
-        auto it = filtered.find(local->getId());
-        if (it != filtered.end())
-            for (const auto& t : it->second)
-            {
-                v.points.push_back(t.second.position);
-                v.expiry.push_back(t.second.until == t.second.time ? t.second.time + .1 : t.second.until);
-            }
+        v.sources = mine->second.channels;
+        for (auto& c : v.sources) c.tracks = nullptr;
+        std::vector<Mark> incoming;
+        collect(mine->second, now, incoming);
+        v.accept(incoming, now);
+        v.deadline = now + 1.;
     }
-    for (const auto& entry : filtered)
+    for (const auto& entry : feeds)
         if (viewers.at(entry.first).player != local) peers().emplace(entry.first, Peer());
     for (auto& entry : peers())
     {
-        auto it = filtered.find(entry.first);
-        const bool present = it != filtered.end();
+        auto it = feeds.find(entry.first);
+        const bool present = it != feeds.end();
         queue(entry.second, present ? viewers.at(entry.first).player : nullptr, present ? &it->second : nullptr, now);
     }
+}
+
+Panel resolve(const Channel& c, IPlayer* player, double now)
+{
+    Panel panel = {};
+    auto* root = getRootParent(player->getVehicle());
+    for (const auto& item : registry().sources)
+    {
+        IObject* o = item.first;
+        if (!root || getRootParent(o) != root || (o == root) != c.root) continue;
+        auto* seat = control(o);
+        const auto* model = Layout::objectTemplate(o);
+        if (!seat || seat->getPcoId() != c.seat || !model || model->getId() != c.model) continue;
+        const auto found = registry().settings.find(item.second.model);
+        if (found == registry().settings.end() || !found->second.valid || destroyed(o)) continue;
+        if (panel.art) return Panel(); // ambiguous instance
+        const Policy& p = found->second.policy;
+        const auto& pos = o->getAbsolutePosition();
+        const auto& m = o->getAbsoluteTransformation().m;
+        const double age = (std::max)(0., now-c.since);
+        const double elapsed = (std::max)(0., age-p.startup);
+        const double phase = std::fmod(elapsed, p.period) / p.period;
+        const double angle = p.mode == Rotating ? phase-.5 : p.mode == Sector ? .5-std::abs(phase*2.-1.) : 0.;
+        panel = {{pos.x,pos.y,pos.z}, float(std::atan2(m[8],m[10])), float(item.second.model->getRadarRadius()),
+                 float(phase), p.startup ? float((std::min)(1.,age/p.startup)) : 1.f,
+                 float(angle*p.horizontal*.01745329252), float(p.horizontal*.01745329252),
+                 float((std::max)(.0001, (std::min)(p.period,1.e9))), float(elapsed), p.mode,
+                 c.active, !c.active && age < p.startup, c.root, seat == findOwningPlayerControlObject(player->getVehicle()),
+                 p.id, &p.art};
+    }
+    return panel;
 }
 } // anonymous
 
 void resetView() { view() = View(); }
+void serverClock(unsigned tick)
+{
+    View& v = view();
+    v.serverTick = tick;
+    v.lastTickAt = WorldPref::getWorldTime();
+}
 
 bool outgoing(int player, Block& block)
 {
@@ -147,8 +259,9 @@ bool outgoing(int player, Block& block)
     block = peer.pending;
     peer.pending.size = 0;
     peer.waiting = true;
-    peer.delivered = block.size > header;
+    peer.delivered = block.bytes[3] == 1;
     peer.next = WorldPref::getWorldTime() + .25;
+    peer.idle = peer.delivered && block.size == header ? peer.next + .5 : 0.;
     return true;
 }
 
@@ -169,52 +282,91 @@ bool receive(const unsigned char* b, unsigned size, Block& reply)
     if (b[1] == offer && size == 12 && !sequence)
     {
         if (v.session && session < v.session) return false;
-        if (session != v.session) { resetView(); v.session = session; }
+        if (session != v.session) { v.clear(); v.sequence = 0; v.session = session; }
         prefix(reply, ack, session, 0);
         return true;
     }
-    if (b[1] != replace || session != v.session || size < header || b[27] > limit ||
-        size != header + 8u*b[27] || !sequence) return false;
+    if (b[1] != replace || session != v.session || size < header || b[2] > 4 || b[27] > limit ||
+        b[3] > 1 || (!b[3] && size != header) ||
+        size != header + channelBytes*b[2] + markBytes*b[27] || !sequence) return false;
     prefix(reply, ack, session, sequence);
     if (sequence <= v.sequence) return true;
     v.sequence = sequence;
-    v.clear();
+    if (!playerManager || !v.current(playerManager->getLocalHumanPlayer())) v.clear();
     v.vehicle = read32(b+16);
     v.seat = static_cast<int>(read32(b+20));
     v.team = b[24];
     v.squad = b[25];
     v.commander = b[26] != 0;
-    if (!playerManager || !v.current(playerManager->getLocalHumanPlayer())) return true;
-    const double sample = read32(b+12) * WorldPref::getTickTime();
+    if (!b[3] || !v.vehicle || !playerManager || !v.current(playerManager->getLocalHumanPlayer()))
+    { v.clear(); return true; }
     const double now = WorldPref::getWorldTime();
-    if (sample > now + 1.) return true;
-    for (unsigned i = header; i < size; i += 8)
+    const double tick = WorldPref::getTickTime();
+    const double lag = (std::max)(0., v.lastTickAt < 0 ? now - read32(b+12)*tick :
+        int(v.serverTick - read32(b+12))*tick + (std::max)(0., now-v.lastTickAt));
+    if (lag >= 1.) { v.clear(); return true; }
+    v.deadline = now + 1. - lag;
+    v.sources.clear();
+    unsigned i = header;
+    for (; i < header + channelBytes*b[2]; i += channelBytes)
+        v.sources.push_back({read32(b+i), int(read32(b+i+4)), now-lag-read32(b+i+8)*.001,
+                             bool(b[i+12]&1), bool(b[i+12]&2), nullptr});
+    std::vector<Mark> incoming;
+    for (; i < size; i += markBytes)
     {
         auto coord = [&](unsigned offset) {
             unsigned n = b[i+offset] | b[i+offset+1] << 8;
             return (n > 32767 ? int(n)-65536 : int(n)) * .25f;
         };
-        const double until = (std::min)(sample, now) + (std::min)(1000, b[i+6] | b[i+7] << 8) * .001;
-        if (until <= now) continue;
-        v.points.push_back({coord(0), coord(2), coord(4)});
-        v.expiry.push_back(until);
+        const double until = now-lag+(std::min)(100,int(b[i+6]))*.01;
+        if (until <= now || b[i+8]/32 > b[2] || (b[i+8]&31) > SeaOther) continue;
+        incoming.push_back({{coord(0), coord(2), coord(4)}, read32(b+i+9), Kind(b[i+8]&31),
+                            int(b[i+8]/32)-1, now-lag-b[i+7]*.1, now, until, read32(b+i+13)});
     }
+    v.accept(incoming, now);
     return true;
 }
 
+const Display& display()
+{
+    View& v = view();
+    const double now = WorldPref::getWorldTime();
+    IPlayer* local = playerManager ? playerManager->getLocalHumanPlayer() : nullptr;
+    if (!v.initialized || now >= v.deadline || !v.current(local)) { v.clear(); return v.frame; }
+    Display& frame = v.frame;
+    frame.now = now;
+    frame.panels.clear();
+    for (const Channel& c : v.sources) frame.panels.push_back(resolve(c, local, now));
+    auto lost = [&](const Mark& m) { return now >= m.expires; };
+    if (std::any_of(frame.marks.begin(), frame.marks.end(), lost))
+    {
+        frame.marks.erase(std::remove_if(frame.marks.begin(), frame.marks.end(), lost), frame.marks.end());
+        frame.merged.clear();
+        for (const Mark& m : frame.marks) Display::merge(frame.merged, m);
+    }
+    return frame;
+}
 const std::vector<Point>& visible()
 {
     View& v = view();
-    if (v.points.empty()) return v.points;
-    if (!playerManager || !v.current(playerManager->getLocalHumanPlayer())) v.clear();
-    const double now = WorldPref::getWorldTime();
-    for (std::size_t i = v.points.size(); i--; )
-        if (now >= v.expiry[i])
-        {
-            v.points[i] = v.points.back();
-            v.expiry[i] = v.expiry.back();
-            v.points.pop_back();
-            v.expiry.pop_back();
-        }
+    v.points.clear();
+    for (const Mark& m : display().merged) v.points.push_back(m.pos);
     return v.points;
+}
+
+std::string takeTone()
+{
+    View& v = view();
+    const unsigned tone = v.pendingTone;
+    v.pendingTone = 0;
+    if (!tone) return {};
+    const auto& frame = display();
+    if (frame.now - v.lastTone > .5 || std::none_of(frame.merged.begin(), frame.merged.end(),
+        [&](const Mark& mark) { return mark.key == v.pendingKey; })) return {};
+    for (const auto& cfg : registry().settings)
+    {
+        const auto& sound = cfg.second.policy.sound;
+        if (toneId(sound) == tone) return sound;
+    }
+    return {};
 }

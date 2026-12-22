@@ -10,6 +10,7 @@ class IObjectTemplate;
 class IPlayer;
 class AbilityGLComp;
 class AbilityGLCompTemplate;
+class IProjectileSoundComp;
 
 namespace radar {
 void configure(AbilityGLCompTemplate*, const char*, const std::string&);
@@ -34,8 +35,10 @@ struct Reading { unsigned key; Point position; double measured, expires; };
 using BotReader = void (*)(IPlayer* recipient, const Reading*, unsigned count);
 void setBotReader(BotReader);
 
-constexpr unsigned blockId = 0x52414431; // RAD1, private DataBlockEvent
-struct Block { unsigned char bytes[189]; unsigned size = 0; };
+bool holdLoop(IObject*, IProjectileSoundComp*, bool predicted);
+void replicatedLaunch(IObject*);
+constexpr unsigned blockId = 0x52414432; // RAD2, private DataBlockEvent (#14)
+struct Block { unsigned char bytes[441]; unsigned size = 0; };
 bool outgoing(int player, Block&);
 void confirm(int player, const unsigned char*, unsigned size);
 bool receive(const unsigned char*, unsigned size, Block& reply);

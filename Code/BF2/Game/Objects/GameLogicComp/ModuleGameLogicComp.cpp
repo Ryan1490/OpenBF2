@@ -210,6 +210,10 @@ RADAR_OPTION(radarHorizontalAngle)
 RADAR_OPTION(radarVerticalAngle)
 RADAR_OPTION(radarContactTime)
 RADAR_OPTION(radarId)
+RADAR_OPTION(radarMapTexture)
+RADAR_OPTION(radarMapEffect)
+RADAR_OPTION(radarSound)
+RADAR_OPTION(radarLoopSound)
 #undef RADAR_OPTION
 
 #if DEDICATED

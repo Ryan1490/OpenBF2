@@ -1299,7 +1299,7 @@ void GenericProjectile::activate()
     if (isPhysicsDisabled(this))
         reenablePhysics(this, false);
 
-    if (m_soundComp)
+    if (m_soundComp && !radar::holdLoop(this, m_soundComp, m_localPredict || m_byte1FC))
         m_soundComp->activate();
     if (m_seekComp)
         m_seekComp->activate();
@@ -1358,6 +1358,8 @@ void GenericProjectile::activate()
     // [CHOSEN, not recovered] Sticky has now announced its presence.
     if (!m_localPredict && !m_byte1FC && radar::configured(this) && gameLogic->isServer())
         radar::signal(this, radar::Fired, getPlayer());
+    else if (!m_localPredict && !m_byte1FC && radar::configured(this))
+        radar::replicatedLaunch(this);
 
     // Chooses the wet/dry trail by projectile depth. Samples the effect distribution even though only
     // the -1 sentinel is used; the draw must advance the shared generator whether a trail is created or not.
@@ -1728,13 +1730,19 @@ IObject* GenericProjectile::getTargetObject()
 void GenericProjectile::stick(IObject* host, const Mat4& transform)
 {
     if (m_collisionComp)
+    {
         m_collisionComp->stick(host, transform);
+        if (!m_localPredict) radar::signal(this, radar::Stuck);
+    }
 }
 
 void GenericProjectile::stickAbsolute(const Mat4& transform)
 {
     if (m_collisionComp)
+    {
         m_collisionComp->stickAbsolute(transform);
+        if (!m_localPredict) radar::signal(this, radar::Stuck);
+    }
 }
 
 // / 0x8285300; the PE bodies confirm the same two dispatches. Return types are pinned

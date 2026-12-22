@@ -1,5 +1,6 @@
 // Client-only game loop and network session.
 #include "../Objects/GameLogicComp/AbilityRadar.h"
+#include "../Objects/GameLogicComp/AbilityRadarDisplay.h"
 #include "GameClient.h"
 #include "../PunkBuster/PbGlue.h"
 #if !DEDICATED
@@ -1608,6 +1609,7 @@ bool GameClient::handleControlObjectState(io::BitStream*, unsigned short network
                                           int acknowledgedIndex, unsigned int tick, float deltaTime)
 {
     m_fieldF4 = acknowledgedIndex;                                  // view +0x4C = +0xF4
+    world::radar::serverClock(tick); // before the optional prediction branch
 
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
     if (!local)

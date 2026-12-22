@@ -16,6 +16,13 @@ public:
     ~Bf2HudBuilder();                               // 794E90, nonvirtual
     virtual void setSystem(meme::System*);
     bool createSplitNode(std::string parent, std::string name);
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#14. No additional virtuals or data.
+    bool createRadarNode(std::string parent, std::string name, int x, int y, int width, int height);
+    bool setRadarNodeSource(std::string);
+    bool setRadarNodeMode(std::string);
+    bool setRadarNodeContacts(std::string);
+    bool setRadarNodeTexture(std::string, std::string);
+    bool setRadarNodeEffect(std::string, std::string);
     bool createMapNode(std::string parent, std::string name);   // 796530, stores the map at +08
     bool createPictureNode(std::string parent, std::string name,
                            int x, int y, int width, int height);

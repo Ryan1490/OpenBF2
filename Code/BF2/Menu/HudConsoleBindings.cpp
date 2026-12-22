@@ -2330,6 +2330,13 @@ static HudBuilderFloatBinding<&Bf2HudBuilder::setHoverMaxValue> binding87("setHo
 static HudBuilderFloatPairBinding<&Bf2HudBuilder::setHoverWidthLength> binding88("setHoverWidthLength", 0, 2, 2, "bool", true, Availability::Builder, {"float", "float"}); // 765236 table92A0A8
 static HudBuilderCreateNodeBinding<&Bf2HudBuilder::createObjectSelectionNode> binding89("createObjectSelectionNode", 0, 6, 6, "bool", true, Availability::Builder, {"std::string", "std::string", "int", "int", "int", "int"}); // 76538F table92A140
 static HudBuilderIntPairBinding<&Bf2HudBuilder::setObjectSelectionNodePointerSize> binding90("setObjectSelectionNodePointerSize", 0, 2, 2, "bool", true, Availability::Builder, {"int", "int"}); // 7656EA table92A1E0
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#14
+static HudBuilderCreateNodeBinding<&Bf2HudBuilder::createRadarNode> radarNode("createRadarNode", 0, 6, 6, "bool", true, Availability::Builder, {"std::string", "std::string", "int", "int", "int", "int"});
+static HudBuilderStringBinding<&Bf2HudBuilder::setRadarNodeSource> radarSource("setRadarNodeSource", 0, 1, 1, "bool", true, Availability::Builder, {"std::string"});
+static HudBuilderStringBinding<&Bf2HudBuilder::setRadarNodeContacts> radarContacts("setRadarNodeContacts", 0, 1, 1, "bool", true, Availability::Builder, {"std::string"});
+static HudBuilderStringBinding<&Bf2HudBuilder::setRadarNodeMode> radarMode("setRadarNodeMode", 0, 1, 1, "bool", true, Availability::Builder, {"std::string"});
+static HudBuilderStringPairBinding<&Bf2HudBuilder::setRadarNodeTexture> radarTexture("setRadarNodeTexture", 0, 2, 2, "bool", true, Availability::Builder, {"std::string","std::string"});
+static HudBuilderStringPairBinding<&Bf2HudBuilder::setRadarNodeEffect> radarEffect("setRadarNodeEffect", 0, 2, 2, "bool", true, Availability::Builder, {"std::string","std::string"});
 static HudBuilderCreateNodeBinding<&Bf2HudBuilder::createPictureNode> binding91("createPictureNode", 0, 6, 6, "bool", true, Availability::Builder, {"std::string", "std::string", "int", "int", "int", "int"}); // 76583C table92A288
 static HudBuilderStringBinding<&Bf2HudBuilder::setPictureNodeTexture> binding92("setPictureNodeTexture", 0, 1, 1, "bool", true, Availability::Builder, {"std::string"}); // 765B97 table92A320
 static HudBuilderStringBinding<&Bf2HudBuilder::setPictureNodeAlphaMask> binding93("setPictureNodeAlphaMask", 0, 1, 1, "bool", true, Availability::Builder, {"std::string"}); // 765CDF table92A3C0

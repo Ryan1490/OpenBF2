@@ -3,6 +3,9 @@
 #include "HudInformationLayer.h"
 #include "IGameClient.h"
 #if !DEDICATED
+#include "Objects/GameLogicComp/AbilityRadarDisplay.h"
+#include "../Sound/BfSound.h"
+#include <cstdio>
 #include "../Core/Debug.h"
 #include "../Core/ClassManager.h"
 #include "../Core/SmartItf.h"
@@ -664,11 +667,81 @@ void HudInformationLayer::refreshServerFavorite() // PE464360
 }
 
 
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#14. Stable backing storage for the
+// existing variable registry. Never look up the target or post a spotting event.
+namespace {
+struct RadarVariables
+{
+    bool available = false, active = false, starting = false, contact = false, acquired = false;
+    int count = 0;
+    float range = 0, sweep = 0, progress = 0, readiness = 0, distance = 0, bearing = 0, altitude = 0;
+    char buffer[96] = {};
+    const char* text = "";
+    unsigned selected = 0;
+    double previous = -1;
+
+    void update()
+    {
+        namespace r = world::radar;
+        r::updateLoops();
+        const auto& frame = r::display();
+        const unsigned prior = selected;
+        const double last = previous;
+        *this = RadarVariables();
+        previous = frame.now;
+        const int chosen = frame.select("auto");
+        if (chosen >= 0)
+        {
+            const auto& p = frame.panels[chosen];
+            available = true;
+            active = p.active;
+            starting = p.starting;
+            range = p.range;
+            sweep = p.angle;
+            progress = p.phase;
+            readiness = p.progress;
+        }
+        count = static_cast<int>(frame.merged.size());
+        contact = count > 0;
+        auto* player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
+        auto* seat = player ? player->getVehicle() : nullptr;
+        if (!contact || !seat) return;
+        const auto& origin = seat->getAbsolutePosition();
+        const auto& m = seat->getAbsoluteTransformation().m;
+        const r::Mark* nearest = nullptr;
+        for (const auto& mark : frame.merged)
+        {
+            acquired |= mark.acquired >= 0 && mark.acquired > last;
+            const float dx = mark.pos.x-origin.x, dz = mark.pos.z-origin.z;
+            const float d = std::hypot(dx,dz);
+            if (!nearest || d < distance || (d == distance && mark.key == prior))
+            {
+                nearest = &mark;
+                distance = d;
+                bearing = std::atan2(dx*m[0]+dz*m[2],dx*m[8]+dz*m[10]);
+                altitude = mark.pos.y-origin.y;
+                selected = mark.key;
+            }
+        }
+        const int hour = (int(std::round(bearing*1.909859317f))+12)%12;
+        const double age = (std::max)(0.,frame.now-nearest->measured);
+        std::snprintf(buffer, sizeof(buffer), age >= .5 ? "Contact  %.0f m  %d h  +%.1f s" : "Contact  %.0f m  %d h",
+                      double(distance), hour ? hour : 12, age);
+        text = buffer;
+        const std::string sound = r::takeTone();
+        if (!sound.empty() && g_bfSound && g_bfSound->getSound(sound))
+            g_bfSound->playSound(sound);
+    }
+};
+RadarVariables radarVars;
+}
+
 // PE4668D0..467725; complete instructions read.
 // BF2.exe 0x004668D0.
 void HudInformationLayer::update(float dt)
 {
     if (!gameLogic) return;
+    radarVars.update();
     if (hudManager->getVehicleInformation()) {
         m_state.MapFullSizeAndNotSpawnShow = m_state.MapFullSize && !m_state.SpawnShow
             && !hudManager->getVehicleInformation()->m_vehicleIconShow;
@@ -1242,6 +1315,21 @@ HudInformationLayer::HudInformationLayer() : m_refCount(1), m_nextId(0)
     registerFloat("FriendlyTicketBleed", &m_state.FriendlyTicketBleed);
     registerFloat("EnemyTicketBleed", &m_state.EnemyTicketBleed);
     registerBool("ServerInfoSelected", &m_state.weaponFlags[30]);
+    radarVars = RadarVariables();
+    registerBool("RadarAvailable", &radarVars.available);
+    registerBool("RadarActive", &radarVars.active);
+    registerBool("RadarStarting", &radarVars.starting);
+    registerBool("RadarContact", &radarVars.contact);
+    registerBool("RadarNewContact", &radarVars.acquired);
+    registerInt("RadarContactCount", &radarVars.count);
+    registerFloat("RadarRange", &radarVars.range);
+    registerFloat("RadarSweepAngle", &radarVars.sweep);
+    registerFloat("RadarSweepProgress", &radarVars.progress);
+    registerFloat("RadarStartupProgress", &radarVars.readiness);
+    registerFloat("RadarTargetDistance", &radarVars.distance);
+    registerFloat("RadarTargetBearing", &radarVars.bearing);
+    registerFloat("RadarTargetAltitude", &radarVars.altitude);
+    registerString("RadarContactString", &radarVars.text);
     m_blinkers = new hud::HudBlinkManager;
     hud::HudFloatBlinker* friendly = new hud::HudFloatBlinker(&m_state.field88,
         &m_state.FriendlyTicketBleed, true, 1.0f, true);
