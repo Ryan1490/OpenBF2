@@ -142,17 +142,25 @@ float3 Lightning(float3 normal)
 
 // ---- where it lies -----------------------------------------------------------------------------------------
 
+// Where the maps from above have this place: xy, and the depth of it in z. `close`: in the finer one, `known`: in any.
+float3 UnderRoofs(float3 world, out float close, out float known)
+{
+	float2 nearby = world.xz * WeatherData[0].xy + WeatherData[0].zw, level = world.xz * WeatherData[1].xy + WeatherData[1].zw;
+	float2 away = abs(nearby - float2(0.25, 0.5)) * float2(4.0, 2.0), farAway = abs(level - float2(0.75, 0.5)) * float2(4.0, 2.0);
+	close = step(max(away.x, away.y), 0.98);
+	known = max(close, step(max(farAway.x, farAway.y), 0.98));
+	// The texels of the level are metres wide: a sloping roof must not shade itself.
+	return float3(lerp(level, nearby, close), saturate(world.y * WeatherData[2].x + WeatherData[2].y - (1.0 - close) * WeatherData[5].w));
+}
+
 // 1 where nothing is above this place. Beyond the maps too. Close to the camera wind blows it under what is narrow: a pipe, the arm
 // of a crane.
 float OpenSky(float3 world)
 {
-	float2 nearby = world.xz * WeatherData[0].xy + WeatherData[0].zw, level = world.xz * WeatherData[1].xy + WeatherData[1].zw;
-	float2 away = abs(nearby - float2(0.25, 0.5)) * float2(4.0, 2.0), farAway = abs(level - float2(0.75, 0.5)) * float2(4.0, 2.0);
-	float close = step(max(away.x, away.y), 0.98);
-	float known = max(close, step(max(farAway.x, farAway.y), 0.98));
-	float2 uv = lerp(level, nearby, close);
-	// The texels of the level are metres wide: a sloping roof must not shade itself.
-	float depth = saturate(world.y * WeatherData[2].x + WeatherData[2].y - (1.0 - close) * WeatherData[5].w);
+	float close, known;
+	float3 place = UnderRoofs(world, close, known);
+	float2 uv = place.xy;
+	float depth = place.z;
 	float2 texel = float2(1.5, 3.0) * WeatherData[2].z;        // the texture is twice as wide as it is high
 	float open = RoofTap(uv + texel * float2(-1.0, -0.4), depth) + RoofTap(uv + texel * float2(0.4, -1.0), depth)
 	           + RoofTap(uv + texel * float2(1.0, 0.4), depth) + RoofTap(uv + texel * float2(-0.4, 1.0), depth);
@@ -165,6 +173,14 @@ float OpenSky(float3 world)
 		open = max(open, saturate(around - 2.75) * 0.7);
 	}
 	return max(open, 1.0 - known) * step(WeatherData[4].w, world.y);     // not the bed of a river, seen through it
+}
+
+// The same by one look, for what has many layers over each other.
+float OpenSkyOnce(float3 world)
+{
+	float close, known;
+	float3 place = UnderRoofs(world, close, known);
+	return max(RoofTap(place.xy, place.z), 1.0 - known);
 }
 
 // How much lower the ground is here than around, and how high it is on the whole.
@@ -535,7 +551,7 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		        * smoothstep(0.42, 0.78, s.smooth.y + (s.normal.y - s.smooth.y) * 0.5 + fine * 0.25);
 		float wet = max(lying.x * open, saturate(thick * 2.0) * 0.4 * (1.0 - covered));
 
-		// Earth and concrete drink the water and get darker, first where it stays longest.
+		// Earth and concrete drink the water and get darker, first where it stays longest: half as bright, in the steps of a picture.
 		drunk = saturate(wet * 1.7 - pattern.g * 0.7);
 		#if defined(OPENBF2_COMPILER)
 			// On a wall it runs down, more on the side that the wind comes from.
@@ -549,7 +565,7 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 			drunk *= saturate(s.smooth.y * 0.7 + 0.55);
 		#endif
 		float grey = dot(paint, float3(0.3, 0.55, 0.15));
-		paint = lerp(paint, max(lerp(grey, paint, 1.2), 0.0) * lerp(0.84, 0.58, s.drinks), drunk);
+		paint = lerp(paint, max(lerp(grey, paint, 1.2), 0.0) * lerp(0.88, 0.7, s.drinks), drunk);
 
 		#if defined(OPENBF2_COMPILER)
 		// Puddles, on level ground: puddleShare there. The last water stands in them. Far away there are too many to be seen apart.
@@ -682,7 +698,7 @@ float Weathered(inout float3 paint, inout float3 normal, inout float gloss, floa
 		float water = wet * (1.0 - covered);
 		// Cloth drinks it unevenly; a film stays on the rest, with drops and threads that run down.
 		float drunk = saturate(water * 1.6 - coarse.a * 0.6);
-		paint *= 1.0 - drunk * lerp(0.1, 0.36, soaks);
+		paint *= 1.0 - drunk * lerp(0.1, 0.27, soaks);
 		float beads = water * (1.0 - soaks);
 		float shines = 0.0;
 		if (beads > 0.01)
@@ -728,7 +744,7 @@ float3 WeatheredPlant(float3 paint, float3 world, float facing, float noise, flo
 	{
 		float2 lying = LyingAt(world).xy;
 		float grey = dot(paint, float3(0.3, 0.55, 0.15));
-		paint = lerp(paint, max(lerp(grey, paint, 1.15), 0.0) * 0.72, lying.x);
+		paint = lerp(paint, max(lerp(grey, paint, 1.15), 0.0) * 0.8, lying.x);
 		float covered = saturate(lying.y * 1.9 - 0.95 + facing * 1.1 - noise * 0.7) * saturate(lying.y * 4.0);
 		paint = lerp(paint, white * (0.78 + 0.26 * noise), covered * 0.92);
 	}

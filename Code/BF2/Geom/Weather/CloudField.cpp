@@ -229,12 +229,12 @@ float sunThrough(const Field& field, const Vec3& place, const Vec3& sun)
     return mixed(kShadeKeeps, 1.0f, std::exp(-all * 0.125f * through * field.loss * 0.45f));
 }
 
-float skyGain(const weather::Levels& levels, float sky, float sun)
+float skyGain(const weather::Levels& levels, float sky, float sun, float night)
 {
     if (sky < 0.001f)
         return 1.0f;
     const float own = sky + sun;
-    const float kept = std::pow(mixed(0.9f, 0.76f, bounded(levels.storm, 0.0f, 1.0f)), bounded(own, 0.4f, 1.0f));
+    const float kept = std::pow(mixed(0.9f, 0.76f, bounded(levels.storm, 0.0f, 1.0f)), bounded(own, 0.4f, 1.0f) * (1.0f - 0.6f * night));
     const float closed = bounded((kept * own - 0.08f * sun) / sky, 0.6f, 1.5f);         // the last is what thick clouds let through
     return mixed(1.0f, closed, bounded(levels.cloud, 0.0f, 1.0f));
 }
@@ -244,31 +244,42 @@ Colours coloursFor(const weather::Levels& levels, const float fog[3], const floa
     const auto brightness = [](const float* color) { return 0.3f * color[0] + 0.55f * color[1] + 0.15f * color[2]; };
     const float cloud = bounded(levels.cloud, 0.0f, 1.0f), storm = bounded(levels.storm, 0.0f, 1.0f);
     const float white = bounded(std::max(levels.snow, levels.fog), 0.0f, 1.0f), sand = bounded(levels.sand, 0.0f, 1.0f);
-    const float day = brightness(fog);                                  // how bright this map has its horizon: by night all is dark
+    // How bright this map has its horizon: by night all is dark. Where it is almost white, clouds are not, or snow would have nothing to
+    // stand out from.
+    const float own = brightness(fog), day = std::min(own, 0.72f + 0.4f * std::max(0.0f, own - 0.72f));
     const float sunny = std::max(brightness(sun), 0.001f);
 
     Colours result;
     // How much light is left under them, against the horizon of the map.
     const float left = std::pow((1.0f - 0.06f * cloud) * (1.0f - 0.16f * storm), bounded(day / 0.6f, 0.4f, 1.0f));
     static const float kCool[3] = { 0.95f, 1.0f, 1.06f };
+    // By night the blue is not that of a clear sky but the look of the map, and stays.
+    result.night = bounded((0.45f - own) / 0.25f, 0.0f, 1.0f);
+    float cool[3], plain[3];
+    for (int k = 0; k < 3; ++k)
+    {
+        const float hue = fog[k] / std::max(own, 0.001f);
+        cool[k] = mixed(kCool[k], hue, 0.7f * result.night);
+        plain[k] = mixed(1.0f, hue, 0.7f * result.night);
+    }
     for (int k = 0; k < 3; ++k)
     {
         const float warm = mixed(1.0f, sun[k] / sunny, 0.5f);
         result.sunLight[k] = std::min(1.1f, day * 1.55f) * warm * 0.62f;
-        result.skyLight[k] = day * 1.38f * mixed(mixed(fog[k] / std::max(day, 0.001f), kCool[k], 0.35f + 0.55f * cloud), 1.0f, 0.4f * white) * left;
+        result.skyLight[k] = day * 1.38f * mixed(mixed(fog[k] / std::max(own, 0.001f), cool[k], 0.35f + 0.55f * cloud), plain[k], 0.4f * white) * left;
         // Rain is dark before clouds: a mountain in it must not stand out from them like cut paper.
-        const float air = day * left * mixed(kCool[k], 1.0f, white) * (1.0f - 0.1f * storm);
+        const float air = day * left * mixed(cool[k], plain[k], white) * (1.0f - 0.1f * storm);
         result.haze[k] = air;
         result.glow[k] = 0.5f * (1.0f - cloud) * warm;
     }
     result.hazeShare = bounded(std::max(0.9f * std::max(cloud, storm), std::max(white, sand)), 0.0f, 1.0f);
     result.hazeUp = 0.03f + 0.02f * cloud + 0.16f * levels.rain + 0.07f * storm + 0.9f * levels.snow + 2.6f * levels.fog + 2.2f * levels.sand;
     static const float kSand[3] = { 0.82f, 0.66f, 0.47f };
-    const float own = bounded(std::max(0.9f * std::max(cloud, storm), white), 0.0f, 1.0f);
+    const float greyed = bounded(std::max(0.9f * std::max(cloud, storm), white), 0.0f, 1.0f);
     for (int k = 0; k < 3; ++k)
     {
-        const float air = day * left * mixed(kCool[k], 1.0f, white), paint = tint[k] * day * left * 1.2f;
-        result.mist[k] = mixed(fog[k], mixed(air, paint, tint[3]), std::max(own, tint[3]));
+        const float air = day * left * mixed(cool[k], plain[k], white), paint = tint[k] * day * left * 1.2f;
+        result.mist[k] = mixed(fog[k], mixed(air, paint, tint[3]), std::max(greyed, tint[3]));
         result.dust[k] = mixed(kSand[k] * day * left * 1.2f, paint, tint[3]);
     }
     const float* const paints[2] = { kSand, tint };                     // that of a mod over the engine's own

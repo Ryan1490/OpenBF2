@@ -69,6 +69,22 @@ float SunThere(float3 place)
 	return lit;
 }
 
+// The same for all of a cell and some of its neighbours: one look alone draws a column wherever the edge of a shadow lies between two.
+float SunAround(float2 at, float along)
+{
+	float2 cell = AirTiles.zw * AirTiles.xy * 3.0;              // one and a half of them: `at` goes from -1 to 1
+	float lit = 0.0;
+	for (int k = 0; k < 8; k++)
+	{
+		float3 off = frac(k * float3(0.125, 0.375, 0.625) + 0.0625) - 0.5;
+		float2 there = at + off.xy * cell;
+		float deep = max(along + off.z * 1.5 / WeatherData[20].w, 0.0);
+		float3 way = normalize(AirRays[0].xyz * there.x + AirRays[1].xyz * there.y + AirRays[2].xyz);
+		lit += SunThere(WeatherData[16].xyz + way * (deep * deep / WeatherData[16].w));
+	}
+	return lit * 0.125;
+}
+
 float4 PlacePixel(Corner input, uniform bool shafts) : COLOR0
 {
 	float2 at = input.at * AirTiles.xy, tile = floor(at);
@@ -119,7 +135,7 @@ float4 PlacePixel(Corner input, uniform bool shafts) : COLOR0
 	float share = WeatherData[23].w;
 	float lit = CloudsOver(place) / WeatherData[6].w;
 	if (shafts)
-		lit *= SunThere(place);
+		lit *= SunAround(at, along);
 	float3 sun = MistSun(way) * lit * AirWarm.rgb;
 	float3 light = color * (1.0 - share + share * sun) * (0.6 + 0.4 * open);
 	if (shafts && AirClouds.w > 0.5)

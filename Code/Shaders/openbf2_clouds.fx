@@ -88,8 +88,17 @@ float Grain(float2 pixel)
 	return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
 }
 
+// Sixteen steps in each square of four by four: Curved reads as many texels at once, and nothing is left of them.
+float Ordered(float2 pixel)
+{
+	float2 coarse = floor(pixel * 0.5);
+	return frac(coarse.x * 0.5 + coarse.y * coarse.y * 0.75) * 0.25 + frac(pixel.x * 0.5 + pixel.y * pixel.y * 0.75);
+}
+
+#define CLOUD_MARGIN 700.0              // metres for each 1 of Density's margin
+
 // `side`: 1 for what is above the horizon, -1 for what is below it.
-float4 Clouds(Corner input, uniform int steps, uniform float side)
+float4 Clouds(Corner input, uniform int steps, uniform int most, uniform float side)
 {
 	float3 way = WayOf(input.at);
 	way.y = max(way.y, 0.004);
@@ -103,8 +112,8 @@ float4 Clouds(Corner input, uniform int steps, uniform float side)
 	float2 far = away / (steep + sqrt(max(bent, 0.0)));
 	// From above they are seen as far as the horizon, from below there is rain and haze before that.
 	float longest = away.y > 0.0 && bent.x > 0.0 ? min(far.y - far.x, CloudLayer.y * (side > 0.0 ? 5.0 : 20.0)) : 0.0;
-	float stride = longest / steps;             // twice that through empty air, and half of it inside
-	float at = far.x + stride * Grain(floor(input.at / CloudTexel.xy) + CloudFrom.z * 17.0);
+	float stride = longest / steps;             // up to twice that through empty air, and half of it inside
+	float at = far.x + stride * frac(Ordered(floor(input.at / CloudTexel.xy)) + 0.5 * CloudFrom.z);
 
 	float facing = dot(way, CloudSun.xyz);
 	float glow = 0.6 * Phase(facing, 0.5) + 0.4 * Phase(facing, -0.1);
@@ -112,29 +121,31 @@ float4 Clouds(Corner input, uniform int steps, uniform float side)
 	float4 levels = LevelsOver(middle);
 	float coarse = clamp(log2(max(stride, 1.0) / 90.0), 0.0, 4.0);
 	float thin = min(CloudLayer.y / 850.0, 1.0);
-	float clear = 1.0, empty = 1.0;
+	float clear = 1.0, last = stride;           // the step before this one, 0 inside
 	float3 light = 0.0;
-	for (int i = 0; i < steps; i++)
+	for (int i = 0; i < most; i++)
 	{
 		if (clear > 0.02 && at < far.x + longest)
 		{
 			float3 place = CloudEye.xyz + way * at;
 			float high = (place.y + at * at * CloudEye.w - CloudLayer.x) * CloudLayer.z;
 			float field = FieldAt(place.xz + CloudDrift.xz);
-			float dense = Density(place, high, field, levels, coarse, true);
+			float margin;
+			float dense = Density(place, high, field, levels, coarse, true, margin);
 			float step = stride * 0.5;
-			if (dense <= 0.004)
+			if (margin <= 0.0)
 			{
-				step = stride * 2.0;
-				empty = 1.0;
+				// As far as the next one may be.
+				step = clamp(margin * -CLOUD_MARGIN, stride * 0.5, stride * 2.0);
+				last = step;
 			}
-			else if (empty > 0.5)
+			else if (last > 0.0)
 			{
-				// Into a cloud: back to where it was not there yet, and on in small steps.
-				step = -stride * 1.5;
-				empty = 0.0;
+				// Into a cloud: back to where it was hardly there yet, and on in small steps.
+				step = last * -0.5;
+				last = 0.0;
 			}
-			else
+			else if (dense > 0.004)
 			{
 				// Towards the sun, in steps that grow, and straight up.
 				float toSun = 0.0, reach = 45.0;
@@ -187,8 +198,8 @@ float4 Clouds(Corner input, uniform int steps, uniform float side)
 	return float4(light, clear * open);
 }
 
-float4 CloudsFew(Corner input, uniform float side) : COLOR0 { return Clouds(input, 32, side); }
-float4 CloudsMany(Corner input, uniform float side) : COLOR0 { return Clouds(input, 64, side); }
+float4 CloudsFew(Corner input, uniform float side) : COLOR0 { return Clouds(input, 32, 44, side); }
+float4 CloudsMany(Corner input, uniform float side) : COLOR0 { return Clouds(input, 64, 80, side); }
 
 // What of the sun comes through to each place on the ground. Green: how far the change of the weather has come there.
 float4 ShadePixel(Corner input) : COLOR0

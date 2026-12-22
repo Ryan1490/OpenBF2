@@ -181,6 +181,15 @@ PixelOut WaterPixel(Water input)
 		// The picture of the sky that the level brings knows its shores, and nothing of the weather.
 		sky = lerp(sky, SkyMirrored(float3(mirrored.x, abs(mirrored.y), mirrored.z), world), saturate(WeatherData[7].x * 1.2));
 		sky = lerp(sky, WeatherData[5].rgb, 0.35 * min(1.0, WeatherData[3].x));
+		#if defined(OPENBF2_COMPILER)
+			// What hangs over the water is before the sky for the water too.
+			if (WeatherData[22].w > 0.5)
+			{
+				float3 upwards = normalize(float3(mirrored.x, max(abs(mirrored.y), 0.1), mirrored.z));
+				float4 mist = MistAlong(world, world + upwards * 1500.0, upwards);
+				sky = sky * mist.a + mist.rgb;
+			}
+		#endif
 	}
 
 	float shade = saturate(sun + 1.0 - WATER_SHADE) - 1.0;

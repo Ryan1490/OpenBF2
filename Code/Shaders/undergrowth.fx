@@ -150,8 +150,8 @@ PixelOut GrassIn(Grass input, float3 ground, float3 lightmap, uniform int lamps,
 		float buried = saturate(1.1 - input.own.y * 5.0);
 		// A map may light its grass more than its ground. The snow is the same.
 		float less = 1.0 / max(OpenGround(GIColor.rgb), 0.2);
-		paint = WeatheredPlant(paint, world, 0.15 + 0.85 * buried, dot(blade.rgb, 0.7),
-			SnowPaint(light, OpenGround(fromSky) * less, fromSun * (GROUND_SNOW_SUN * less)));
+		paint = lerp(paint, WeatheredPlant(paint, world, 0.15 + 0.85 * buried, dot(blade.rgb, 0.7),
+			SnowPaint(light, OpenGround(fromSky) * less, fromSun * (GROUND_SNOW_SUN * less))), OpenSkyOnce(world + float3(0.0, 0.5, 0.0)));
 	}
 	output.color = float4(ThroughAir(paint * light, AirDepth(world - CameraPos, input.position.w), world), blade.a * TransparencyX8.a * 8.0);
 	WRITE_DEPTH(output, input.position.w);

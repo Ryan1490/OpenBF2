@@ -47,8 +47,8 @@ const float kShadeKeeps = 0.05f;        // of the sun, under the thickest
 
 // How much light of the sky a ground under these clouds gets, against what it has on a clear day: `sky` and `sun` are what each of the two
 // gives a ground in the open there. Clouds spread the light of the sun, so that the ground keeps most of its light; a storm takes more; a dark
-// map keeps more of what it has, or nothing would be seen there.
-float skyGain(const weather::Levels& levels, float sky, float sun);
+// map keeps more of what it has, or nothing would be seen there, and most of it by night (Colours::night).
+float skyGain(const weather::Levels& levels, float sky, float sun, float night);
 
 // The colours over a map: `fog` the one that its distance fades into, `sun` that of its sun, 0 to 1.
 struct Colours
@@ -60,6 +60,7 @@ struct Colours
     float glow[3];                      // on the side of the sun
     float mist[3], dust[3];             // of a mist on the ground, and of the sand that a storm carries
     float within[3];                    // of the clouds, for who is in them
+    float night;                        // whether this map is dark by itself, 0 to 1
 };
 // `over`: how much of the clouds is below the eye, 0 to 1.
 Colours coloursFor(const weather::Levels& levels, const float fog[3], const float sun[3], const float tint[4], float over);

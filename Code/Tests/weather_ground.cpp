@@ -569,7 +569,7 @@ int main(int count, char** words)
 
         const float cloud = look.levels.cloud, grey = 0.3f * ownSky[0] + 0.55f * ownSky[1] + 0.15f * ownSky[2];
         const float sunny = 0.5f * (0.3f * ownSun[0] + 0.55f * ownSun[1] + 0.15f * ownSun[2]);
-        const float strength = geom::clouds::skyGain(look.levels, grey, sunny), share = 0.75f * cloud;      // `under` of WeatherFx.cpp
+        const float strength = geom::clouds::skyGain(look.levels, grey, sunny, look.colours.night), share = 0.75f * cloud;      // `under` of WeatherFx.cpp
         const float sight = weather::sightIn(look.levels) > 0.0f ? (std::min)(1600.0f, weather::sightIn(look.levels)) : 1600.0f;
         const D3DXVECTOR4 eyeOf(eye.x, eye.y, eye.z, paints.empty() ? 0.0f : 1.0f), toSun(sun.x, sun.y, sun.z, 0),
             sky((ownSky[0] + (grey - ownSky[0]) * share) * strength, (ownSky[1] + (grey - ownSky[1]) * share) * strength, (ownSky[2] + (grey - ownSky[2]) * share) * strength, 0),

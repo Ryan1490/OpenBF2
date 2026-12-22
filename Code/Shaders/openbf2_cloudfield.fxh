@@ -39,7 +39,8 @@ float FieldAt(float2 place)
 }
 
 // 0 to 1. `high`: within the layer, 0 to 1.
-float Density(float3 place, float high, float field, float4 levels, float coarse, uniform bool fine)
+// `margin`: above 0 in a cloud; below it, the farther from one the less.
+float Density(float3 place, float high, float field, float4 levels, float coarse, uniform bool fine, out float margin)
 {
 	float shape = ShapeAt(place + CloudDrift.xyz, coarse);
 	// Heaps have a flat base and grow narrow upwards. A closed cover is even, a storm reaches the top everywhere.
@@ -49,7 +50,8 @@ float Density(float3 place, float high, float field, float4 levels, float coarse
 	float least = 1.02 - cover * (0.55 + 0.45 * field) - 0.55 * closed + narrow * narrow * lerp(0.5, 0.3, closed);
 	// The base of a closed cover hangs lower where it is thick.
 	float under = high - closed * 0.16 * (1.0 - shape);
-	float dense = saturate((shape - least) * lerp(3.4, 2.4, closed)) * lerp(1.0, 0.12 + 0.88 * shape * shape, closed)
+	margin = shape - least;
+	float dense = saturate(margin * lerp(3.4, 2.4, closed)) * lerp(1.0, 0.12 + 0.88 * shape * shape, closed)
 	            * saturate(under * 14.0) * saturate((1.0 - narrow) * 5.0);
 	if (fine)
 	{
@@ -57,6 +59,12 @@ float Density(float3 place, float high, float field, float4 levels, float coarse
 		dense = saturate(dense - worn * lerp(0.45, 0.18, closed) * (1.0 - dense));
 	}
 	return dense;
+}
+
+float Density(float3 place, float high, float field, float4 levels, float coarse, uniform bool fine)
+{
+	float margin;
+	return Density(place, high, field, levels, coarse, fine, margin);
 }
 
 #endif

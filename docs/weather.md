@@ -209,21 +209,23 @@ For the player beside it the same rule decides whether the name of an enemy show
 It is drawn with the engine's own shaders ([Engine shaders](engine-shaders.md)). With `+engineShaders 0` or on a card that cannot read a
 depth texture, the state runs and nothing is shown.
 
-- **Colours** (`weatherfx::Frame`): sun, sky, fog and water get those of the weather for the length of a picture, then theirs again. A
-  thermal sight sees through all of it. The pictures and the minimap that the game makes of a level ([Maps](maps.md)) show the map's own
-  weather: they are kept for good.
+- **Colours** (`weatherfx::Frame`): sun, sky, fog and water get those of the weather for the length of a picture, then theirs again. They follow
+  from those of the map: clouds take the blue out of a day, but not out of a night (`Colours::night`, from the brightness of its fog), and where
+  the horizon is almost white they are darker than it. A thermal sight sees through all of it. The pictures and the minimap that the game makes
+  of a level ([Maps](maps.md)) show the map's own weather: they are kept for good.
 - **Clouds** (`CloudField`, `CloudPictures`, `openbf2_clouds.fx`): a layer over the sky that the map has, cut out of noise and lit by the sun, the
-  sky and lightning. A picture of the whole sky is worked out a piece at a time, and moved along until the next one is ready. Their shade lies on
+  sky and lightning. The way through the layer takes steps as long as the next cloud may be away, or their edges would be combs. A picture of
+  the whole sky is worked out a piece at a time, and moved along until the next one is ready. Their shade lies on
   the ground, on things and on people. For who flies close to them there is a second picture, of what lies below the horizon (`drawBelow`): it
   is drawn with a depth of its own, so that the clouds hide the ground and a plane above them hides the clouds. The volume of the mist has the
   clouds within 250 metres.
 - **Mirrors** (`WeatherMirrors.cpp`): water, windows and vehicles mirror pictures of the sky that the map brings, taken in its own weather.
   Their texels lose colour and light with the clouds, one face per picture, and get back the bytes they had. DXT and 32-bit cube maps,
-  48 MB of them at most; the block arithmetic is in `DimTexels.h`.
+  48 MB of them at most; the block arithmetic is in `DimTexels.h`. What hangs over the water hides the sky from the water too.
 - **Mist** (`AirPictures`, `openbf2_air.fx`): a volume before the camera, 150 to 900 metres deep, that holds how much of the mist lies before each
   place and which light comes from it. Surfaces, water and the sky look it up (`ThroughAir`). Smoke, sparks and what else shaders of the mod draw is
-  thinned out by the engine instead (`throughMist`). Beyond the volume the mist is even. At its finest the shadows of the sun lie in it, and the
-  eight lamps, fires and explosions that count most for the camera light it around them (`lampsNear`).
+  thinned out by the engine instead (`throughMist`). Beyond the volume the mist is even. At its finest the shadows of the sun lie in it, eight
+  looks for each cell, and the eight lamps, fires and explosions that count most for the camera light it around them (`lampsNear`).
 - **Roofs**: two maps of 2048 texels seen from straight above, 96 metres around the camera and the whole level, from the geometry of
   [Sun shadows](sun-shadows.md). The near one is drawn again when the camera has gone 24 metres, the other one when something was destroyed,
   every eight seconds at most. Vehicles are not in them.
@@ -241,8 +243,8 @@ depth texture, the state runs and nothing is shown.
 is no weather.
 
 - **Metal** gets drops and threads that run down, and the sky shows in them; **cloth, earth and concrete** darken; **snow** lies on what looks at
-  the sky, in patches first, and the ground shows through as long as there is little of it. Grass sinks into it, up to 30 centimetres, until
-  only its tips are left.
+  the sky, in patches first, and the ground shows through as long as there is little of it. Grass sinks into it but for a tuft
+  here and there, and stays dry under a roof.
 - **The light on snow** (`SnowLight`) is not that of the map: its ground, its buildings, its trees and what moves have one each, for paints of
   their own, and the same snow would be grey on one and glaring on the next. What it gets from the sky follows from how bright the sky is
   over the horizon now (`WeatherData[29]`) and from how much of it a place sees, which the maps have in blue in their maps of the light: 0.8 to

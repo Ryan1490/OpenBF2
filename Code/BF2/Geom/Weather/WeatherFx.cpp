@@ -143,8 +143,11 @@ bool g_coloured = false;
 
 inline bool same(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 
-// How much of its colour the light has lost: in clouds, and as much in the fog.
-inline float greyed() { return 0.78f * std::max(g_look.levels.cloud, bounded(g_look.levels.fog, 0.0f, 1.0f)); }
+// How much of its colour the light has lost: in clouds, and as much in the fog. The blue of the night is that of the map, not of a sky.
+inline float greyed()
+{
+    return 0.78f * std::max(g_look.levels.cloud, bounded(g_look.levels.fog, 0.0f, 1.0f)) * (1.0f - 0.7f * g_look.colours.night);
+}
 
 // The light of the sky. Clouds hold back the blue and spread the light; lightning adds its own.
 Vec3 under(const Vec3& own)
@@ -214,7 +217,7 @@ float leftForGround()
     Vec3 temporary;
     const Vec3 sun = *terrain()->getSunColor(&temporary), sky = *terrain()->getGIColorTimes2(&temporary);
     const float own = lit(sun, sky);
-    g_skyGain = clouds::skyGain(g_look.levels, brightness(&sky.x), 0.5f * brightness(&sun.x));
+    g_skyGain = clouds::skyGain(g_look.levels, brightness(&sky.x), 0.5f * brightness(&sun.x), g_look.colours.night);
     if (own < 0.001f)
         return 1.0f;
     g_look.skyShare = brightness(&under(sky).x) / own;
@@ -229,7 +232,7 @@ float leftForTrees(const Vec3& sun, const Vec3& sky, const Vec3& givenSun, const
     const float tree = lit(givenSun, givenSky);
     if (tree < 0.001f)
         return 1.0f;
-    return std::min(1.0f, ground * lit(sun, sky) / tree) * (1.0f - 0.3f * g_look.wet);      // wet leaves are darker, as the ground is
+    return std::min(1.0f, ground * lit(sun, sky) / tree);
 }
 
 // Smoke and dust have one colour for the sun, with the sky in it, and one for the shade: under clouds the first is that of the ground.
@@ -523,7 +526,8 @@ Frame::Frame(double seconds)
     const float sunRgb[3] = { sunColour.x, sunColour.y, sunColour.z };
     g_look.colours = clouds::coloursFor(g_look.levels, fogColour, sunRgb, g_shared->tint, g_look.over);
     colour();
-    dimMirrors(g_look.levels.cloud, g_look.levels.storm);
+    // Mist and sand are as grey for a mirror as a closed sky.
+    dimMirrors(std::max(g_look.levels.cloud, std::max(0.9f * g_look.levels.fog, 0.7f * g_look.levels.sand)), g_look.levels.storm);
 }
 
 Frame::~Frame()
