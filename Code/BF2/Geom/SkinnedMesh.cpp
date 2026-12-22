@@ -1263,6 +1263,23 @@ void SkinnedMesh::updateBonePalettes()
     static const auto read = reinterpret_cast<Read>(
         GetProcAddress(GetModuleHandleW(nullptr), "BF2_AnimGraphStateV2"));
     const auto snapshot = read && m_boneTransforms && m_boneTransformCount==80 ? read(m_boneTransforms) : 0;
+#if BF2_VISUAL_STRIDE
+    using Stride=bool (*)(const void*,std::uint64_t,locomotion::stride::Packet*);
+    static const auto stride=reinterpret_cast<Stride>(
+        GetProcAddress(GetModuleHandleW(nullptr),"BF2_DisplayStrideV1"));
+    // Alternate 3P rigs receive only the ten validated leg rotations.
+    // The historical 80-bone IK, head lookup and pose history stay gated.
+    if (stride && read && m_boneTransforms && m_boneTransformCount!=80 &&
+        m_boneTransformCount>=13 && m_boneTransformCount<=256) {
+        const auto alt=read(m_boneTransforms);
+        locomotion::stride::Packet packet;
+        if ((unsigned(alt)&locomotion::local) && stride(m_boneTransforms,alt,&packet)) {
+            for (int i=0;i<13;++i) state.grounded[i]=m_boneTransforms[i];
+            float delta=0;
+            if (locomotion::stride::apply(state.grounded,packet,delta)) lower=state.grounded;
+        }
+    }
+#endif
     // Skin shader selection does not identify a skeleton. Permit the
     // exact local palette even on materials without the human skin flag.
     if (unsigned(snapshot)&locomotion::local) {
@@ -1409,9 +1426,6 @@ void SkinnedMesh::updateBonePalettes()
             bool blended=false;
             if (current && !state.graph.pose && state.graph.gait!=locomotion::Idle &&
                 (unsigned(snapshot)&locomotion::local) && !supports[0].id && !supports[1].id) {
-                using Stride=bool (*)(const void*,std::uint64_t,locomotion::stride::Packet*);
-                static const auto stride=reinterpret_cast<Stride>(
-                    GetProcAddress(GetModuleHandleW(nullptr),"BF2_DisplayStrideV1"));
                 locomotion::stride::Packet packet;
                 if (stride && stride(m_boneTransforms,snapshot,&packet)) {
                     for (int i=0;i<13;++i) strideBase[i]=base[i];

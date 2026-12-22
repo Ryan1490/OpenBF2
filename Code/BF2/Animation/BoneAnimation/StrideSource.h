@@ -5,20 +5,56 @@
 #include "Bundle.h"
 #include "ValueHolder.h"
 #include "BafSampler.h"
-#include "../../Geom/StrideCycle.h"
+#include "BundlePlayer.h"
+#include "Trigger.h"
+#include "../../Geom/StrideMap.h"
 #include "../../Math/Mat4.h"
+#include <typeinfo>
 
-namespace dice { namespace anim { namespace stride_source {
+namespace dice { namespace anim {
+// Read-only access, no new fields, virtual slots or asset references held
+// after sampling. Match getPlayingAnimationLength(...,true)'s player.
+struct StrideBinding {
+    using Candidate=locomotion::stride::Candidate;
+    static Candidate describe(const Trigger* t) {
+        if (t->m_bundles.size()!=1) return {};
+        const bool forward=typeid(*t)==typeid(ForwardTrigger);
+        if (!forward && typeid(*t)!=typeid(MovementTrigger)) return {};
+        const auto* movement=static_cast<const MovementTrigger*>(t);
+        const auto* h=movement->m_valueHolder;
+        const Bundle* b=t->m_bundles[0];
+        if (!h || movement->m_triggerOnAcceleration || !b || !b->isLooping ||
+            b->playBackward || b->useSpeedAsTime ||
+            b->m_animations.size()!=(forward?1u:4u)) return {};
+        return {t,b,h->normal,h->min,h->max,forward};
+    }
+    static bool identify(IAnimationSystem& system,locomotion::stride::Roles& roles,
+                         locomotion::stride::Mix& mix,unsigned input,float speed) {
+        const auto* rig=dynamic_cast<const AnimationSystem*>(&system);
+        if (!rig || rig->m_triggerPose || !rig->m_activeTrigger || rig->m_players.size()>64)
+            return false;
+        const Trigger* active=nullptr;
+        for (auto it=rig->m_players.rbegin();it!=rig->m_players.rend();++it) {
+            const auto* player=*it;
+            if (player && player->m_isMovement) {
+                if (player->m_isPostTrigger || !(player->m_speed>0)) return false;
+                active=player->m_trigger;
+                break;
+            }
+        }
+        unsigned budget=64;
+        return active && collect(rig->m_activeTrigger,roles,describe,budget) &&
+               roles.resolve(active,speed,(int((input>>19)&31)-15)/15.f,
+                             (int((input>>24)&31)-15)/15.f,mix);
+    }
+};
+namespace stride_source {
 using namespace locomotion::stride;
-// Construct lookup keys outside evaluation. Do not retain asset pointers
-// across map reloads. get() and getBundleByName() are find-only.
-static const std::string bundles[]={"stand_walk","stand_run","stand_sprint"};
-static const std::string holders[]={"3p_stand_walk","3p_stand_run","3p_sprint"};
 
 inline bool valid(BoneAnimation* clip) {
     if (!clip || !clip->m_loaded || !clip->looping || clip->m_jitterChance ||
         !(clip->length>.1f && clip->length<5.f && std::fabs(clip->length*clip->m_invLength-1)<.001f) ||
-        clip->m_boneCount<10 || clip->m_boneCount>80 || clip->m_maxBoneId>=80 ||
+        clip->m_boneCount<10 || clip->m_boneCount>255 || clip->m_maxBoneId>=256 ||
         !clip->m_boneIds || !clip->m_boneIdToIndex || clip->m_maxBoneId<10 ||
         !clip->m_compressed.boneData || clip->m_compressed.frameCount<2 ||
         clip->m_compressed.boneCount!=clip->m_boneCount) return false;
@@ -48,26 +84,14 @@ inline bool sample(BoneAnimation& clip,float phase,PoseBuffer out) {
 
 inline bool evaluate(IAnimationSystem& system,const void* key,std::uint64_t stamp,
                      float speed,float dt,Clock& clock,Packet& out) {
-    if (!valueHolderManager || !(dt>0 && dt<=.1f)) return false;
-    auto* templ=system.getTemplate();
-    auto* manager=templ ? templ->getBundleManager() : nullptr;
-    if (!manager) return false;
-    float nominal[3];
-    for (unsigned i=0;i<3;++i) {
-        const auto* v=valueHolderManager->get(holders[i]);
-        if (!v) return false;
-        nominal[i]=v->normal;
-    }
-    const unsigned input=unsigned(stamp);
+    if (!(dt>0 && dt<=.1f && speed>.25f)) return false;
+    Roles roles{};
     Mix mix{};
-    if (!select({nominal[0],nominal[1],nominal[2]},speed,
-                (int((input>>19)&31)-15)/15.f,(int((input>>24)&31)-15)/15.f,mix)) return false;
+    if (!StrideBinding::identify(system,roles,mix,unsigned(stamp),speed)) return false;
     BoneAnimation* clip[2]{};
     for (unsigned j=0;j<2;++j) {
-        const unsigned gait=mix.first+j;
-        const Bundle* b=manager->getBundleByName(bundles[gait]);
-        if (!b || !b->isLooping || b->playBackward || b->useSpeedAsTime ||
-            b->m_animations.size()!=(gait==2 ? 1u:4u)) return false;
+        const auto* b=static_cast<const Bundle*>(roles.gait[mix.first+j].bundle);
+        if (!b) return false;
         clip[j]=b->getAnimation(mix.axis);
         if (!valid(clip[j])) return false;
     }
@@ -75,8 +99,8 @@ inline bool evaluate(IAnimationSystem& system,const void* key,std::uint64_t stam
     float length=-1,time=-1;
     system.getPlayingAnimationLength(length,time,true);
     if (!(length>.0001f && time>=0 && time<=length && std::isfinite(length))) return false;
-    const float rateA=speed/(nominal[mix.first]*clip[0]->length);
-    const float rateB=speed/(nominal[mix.first+1]*clip[1]->length);
+    const float rateA=speed/(roles.gait[mix.first].normal*clip[0]->length);
+    const float rateB=speed/(roles.gait[mix.first+1].normal*clip[1]->length);
     const float rate=rateA+(rateB-rateA)*mix.t;
     if (!(rate>0 && rate<=4)) return false;
     const float phase=clock.advance(key,unsigned(stamp>>32),mix.axis,time/length,rate,dt);
@@ -86,12 +110,13 @@ inline bool evaluate(IAnimationSystem& system,const void* key,std::uint64_t stam
 #if defined(BF2_ANIM_STRIDE_JOBS) && BF2_ANIM_STRIDE_JOBS
     LocalFrameCache privateFrames;
 #endif
-    PoseStorage<80> a,b;
+    PoseStorage<256> a,b;
     const auto first=a.view(),second=b.view();
-    if (!sample(*clip[0],phase,first) || !sample(*clip[1],phase,second)) return false;
+    if (mix.t<1 && !sample(*clip[0],phase,first)) return false;
+    if (mix.t>0 && !sample(*clip[1],phase,second)) return false;
     for (int i=1;i<=10;++i) {
-        const auto* u=first.rotation(i);
-        const auto* v=second.rotation(i);
+        const auto* u=(mix.t<1?first:second).rotation(i);
+        const auto* v=(mix.t>0?second:first).rotation(i);
         if (!u || !v) return false;
         // Shortest-arc normalized lerp. Quat::toMat divides by norm squared.
         const float dot=u->x*v->x+u->y*v->y+u->z*v->z+u->w*v->w;
