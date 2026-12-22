@@ -18,8 +18,8 @@ The first four and `ZipPeek` know nothing of the engine: `Code/Tests/map_plan.cp
 
 ## Levels without a .desc
 
-A level needs no `.desc`. Its modes and sizes are the layouts in its `server.zip`, bots play where it has their files, and its name
-is that of its folder. What nothing else tells stands in `Info/map.con`, which a level may leave out as well:
+A level needs no `.desc`. Its modes and sizes are the layouts in its `server.zip`, bots play a layout that has
+`AI/StrategicAreas.ai`, and its name is that of its folder. What nothing else tells stands in `Info/map.con`, which a level may leave out as well:
 
 ```text
 map.name    "Dalian Plant"
@@ -33,7 +33,8 @@ map.hideVehicle ahe_ah1z
 ```
 
 A `.desc` that is there still counts, and `map.con` goes before it. A size that the `.desc` names and the level does not have is
-left out, with a line on the error stream. Translations of all levels of a mod are in one file for each language,
+left out. One that it gives to bots, but that has no strategic areas, is not offered with bots: the game would end while it loads.
+Both leave a line on the error stream. Translations of all levels of a mod are in one file for each language,
 `Localization/maps.french.txt`: `dalian_plant.text | ...`.
 
 ## The map card

@@ -328,7 +328,11 @@ public:
         if (size != m_context->GetDimensions())
             m_context->SetDimensions(size);
         // The pages are written for a screen 1080 high; on a small window letters stop getting smaller.
-        m_context->SetDensityIndependentPixelRatio(std::max(0.64f, std::min(height / 1080.0f, width / 1400.0f) * (page == Page::Sheet ? 1.0f : m_look.text)));
+        const float ratio = std::max(0.64f, std::min(height / 1080.0f, width / 1400.0f) * (page == Page::Sheet ? 1.0f : m_look.text));
+        // Another size of the text moves the rows: the chosen one, which says that size, stays where it is, and in view.
+        Rml::Element* const kept = page == Page::Settings && ratio != m_context->GetDensityIndependentPixelRatio() ? chosenRow() : nullptr;
+        const float top = kept ? kept->GetAbsoluteTop() : 0.0f;
+        m_context->SetDensityIndependentPixelRatio(ratio);
         readAgain();
         wearLook();
         Rml::ElementDocument* const before = m_document;
@@ -353,6 +357,15 @@ public:
             if (list)
                 list->SetScrollTop(0.0f);
             m_context->Update();
+            Rml::Element* const row = kept && !fresh && !list ? chosenRow() : nullptr;
+            if (row)
+            {
+                Rml::Element* const rows = document->GetElementById("list");
+                rows->SetScrollTop(rows->GetScrollTop() + row->GetAbsoluteTop() - top);
+                m_context->Update();
+                bringIntoView(*row);
+                m_context->Update();
+            }
         }
         const double laid = SystemInterface::seconds();
         const bool drawn = render(width, height);
@@ -726,19 +739,31 @@ private:
         m_nextRefresh = 0;
     }
 
-    void select(const std::string& name, bool bringIntoView)
+    Rml::Element* chosenRow() const
+    {
+        Rml::ElementList rows;
+        if (m_document)
+            m_document->GetElementsByClassName(rows, "row");
+        for (Rml::Element* row : rows)
+            if (row->GetAttribute<Rml::String>("name", "") == m_selected)
+                return row;
+        return nullptr;
+    }
+
+    static void bringIntoView(Rml::Element& row)
+    {
+        row.ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Nearest, Rml::ScrollAlignment::Nearest));
+    }
+
+    void select(const std::string& name, bool shows)
     {
         if (name.empty() || name == m_selected)
             return;
         m_selected = name;
         m_nextRefresh = 0;
-        if (!bringIntoView || !m_document)
-            return;
-        Rml::ElementList rows;
-        m_document->GetElementsByClassName(rows, "row");
-        for (Rml::Element* row : rows)
-            if (row->GetAttribute<Rml::String>("name", "") == name)
-                row->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Nearest, Rml::ScrollAlignment::Nearest));
+        Rml::Element* const row = shows ? chosenRow() : nullptr;
+        if (row)
+            bringIntoView(*row);
     }
 
     template <class T> void put(T& where, const T& value, const char* name)

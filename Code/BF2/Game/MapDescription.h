@@ -47,9 +47,9 @@ struct Layout
 {
     std::string mode;                       // in lower case
     int         size;
+    bool        bots;                       // it has strategic areas: the game ends while it loads bots without them
 };
 std::vector<Layout> layoutsOf(const std::vector<std::string>& names);       // by mode, then by size
-bool knowsBots(const std::vector<std::string>& names);
 std::string titleOf(const std::string& level);
 
 // The .desc of a level, for Battlefield 2 as it is sold: it does not show a level without one.

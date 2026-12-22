@@ -115,7 +115,6 @@ bool describeFromLevel(IModInfo::Mod& mod, const std::string& folder, IModInfo::
     const std::vector<mapinfo::Layout> layouts = mapinfo::layoutsOf(names);
     if (layouts.empty())
         return false;
-    const bool bots = mapinfo::knowsBots(names);
     map.name = mapinfo::titleOf(map.path);
     map.isNightMap = false;
     map.gameSpyId = -1;
@@ -135,7 +134,7 @@ bool describeFromLevel(IModInfo::Mod& mod, const std::string& folder, IModInfo::
         }
         IModInfo::MapType type;
         type.players = layouts[i].size;
-        type.ai = bots;
+        type.ai = layouts[i].bots;
         map.gameModes.back().mapTypes.push_back(type);
     }
     return true;
