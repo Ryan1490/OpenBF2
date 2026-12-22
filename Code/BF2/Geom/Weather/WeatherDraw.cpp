@@ -583,12 +583,10 @@ void placeRoofs(const Vec3& eye)
 class Standing : public shelter::Level
 {
 public:
-    virtual float heightAt(float x, float z)
-    {
-        const world::IHeightmapCluster* const ground =
-            static_cast<world::IHeightmapCluster*>(static_cast<void*>(classManager->getSingleton(renddx9abi::HostString("HeightmapCluster"))));
-        return ground ? static_cast<float>(ground->getHeightInWorldCoords(x, z)) : 0.0f;
-    }
+    Standing() : m_ground(0) {}
+    // Once per picture: it asks for more than a thousand heights in some of them.
+    void find() { m_ground = static_cast<world::IHeightmapCluster*>(static_cast<void*>(classManager->getSingleton(renddx9abi::HostString("HeightmapCluster")))); }
+    virtual float heightAt(float x, float z) { return m_ground ? static_cast<float>(m_ground->getHeightInWorldCoords(x, z)) : 0.0f; }
     virtual bool draw(IDirect3DSurface9* colour, IDirect3DSurface9* depth, const Mat4& matrix, const float low[2], const float high[2], float texel)
     {
         dx9rend::stateManagerSetRenderTarget(0, colour);
@@ -598,13 +596,18 @@ public:
         dx9rend::stateManagerSetDepthStencilSurface(0);
         return there;
     }
+
+private:
+    const world::IHeightmapCluster* m_ground;
 } g_standing;
 
 void drawShelter(const Vec3& eye)
 {
     const weather::State& state = current()->state();
-    if (settings().surfaces && settings().ground > 1 && std::max(std::max(state.wet, state.wetBefore), std::max(state.cover, state.coverBefore)) > 0.002f)
-        shelter::advance(g_airEngine, g_standing, eye, g_draw.top, g_draw.depthScale);
+    if (!settings().surfaces || settings().ground < 2 || std::max(std::max(state.wet, state.wetBefore), std::max(state.cover, state.coverBefore)) <= 0.002f)
+        return;
+    g_standing.find();
+    shelter::advance(g_airEngine, g_standing, eye, g_draw.top, g_draw.depthScale);
 }
 
 void bindMaps()

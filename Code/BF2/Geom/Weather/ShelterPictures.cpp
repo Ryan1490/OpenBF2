@@ -200,8 +200,9 @@ void advance(clouds::Canvas& canvas, Level& level, const Vec3& eye, float top, f
         g_state.known = false;
         return;
     }
-    const auto gone = [&](const Vec3& from) { return std::max(std::fabs(eye.x - from.x), std::fabs(eye.z - from.z)) > kSlack; };
-    if ((g_state.step < 0 ? g_state.again || !g_state.known || gone(g_state.shown) : gone(g_state.middle))
+    // The one in the works is finished as long as the camera is still within it: a fast one would never see any.
+    const auto away = [&](const Vec3& from) { return std::max(std::fabs(eye.x - from.x), std::fabs(eye.z - from.z)); };
+    if ((g_state.step < 0 ? g_state.again || !g_state.known || away(g_state.shown) > kSlack : away(g_state.middle) > kHalf - kSlack)
         && eye.y - level.heightAt(eye.x, eye.z) < kFlies)
         begin(level, eye);
     if (g_state.step < 0)
