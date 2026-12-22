@@ -4,6 +4,7 @@
 // Checks too that the processor and the card agree about how much sun there is, and says what a picture costs.
 #define BF2_IMAGE_RENDDX9 1
 #include "../BF2/Game/Weather/Weather.cpp"
+#include "../BF2/Game/Weather/WeatherFile.cpp"
 #include "../BF2/Game/Weather/WeatherLand.cpp"
 #include "../BF2/Geom/Weather/CloudField.cpp"
 #include "../BF2/Geom/Weather/CloudPictures.cpp"
@@ -122,7 +123,7 @@ int main(int count, char** words)
     if (!geom::clouds::groundReady(canvas.d3d, &land) || !geom::clouds::ready(canvas, detail, true, false))
         return 4;
 
-    const float fog[3] = { 0.62f, 0.68f, 0.74f }, sunColor[3] = { 1.0f, 0.93f, 0.8f }, tint[4] = { 0, 0, 0, 0 };
+    const float fog[3] = { 0.62f, 0.68f, 0.74f }, sunColor[3] = { 1.0f, 0.93f, 0.8f };
     const float length = std::sqrt(0.55f * 0.55f + 0.62f * 0.62f + 0.4f * 0.4f);
     const Vec3 sun = { 0.55f / length, 0.62f / length, -0.4f / length };
     int wrong = 0;
@@ -137,6 +138,7 @@ int main(int count, char** words)
         weather::kindOf(view.last, last);
         weather::kindOf(view.kind, kind);
         weather::Weather weather;
+        weather.setKinds(kindsAsked());
         weather.begin(weather::Fixed, last, weather::Climate(), 5);
         weather.call(kind, 100.0f);
         for (int i = 0; i < static_cast<int>(view.change * 10.0f) + 5; ++i)
@@ -148,7 +150,7 @@ int main(int count, char** words)
         field.half = 1024.0f;
         field.drift[0] = 900.0f;
         geom::clouds::place(field, weather.layerAt(0.0f, 0.0f), 120.0f, eye.y);
-        const geom::clouds::Colours colours = geom::clouds::coloursFor(levels, fog, sunColor, tint, 0.0f);
+        const geom::clouds::Colours colours = geom::clouds::coloursFor(levels, fog, sunColor, 0.0f);
 
         canvas.d3d->BeginScene();
         geom::clouds::advance(canvas, field, eye, sun, 20.0f, true);

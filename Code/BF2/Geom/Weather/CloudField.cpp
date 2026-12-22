@@ -2,6 +2,8 @@
 #include "CloudField.h"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <thread>
@@ -88,6 +90,9 @@ float detailOf(float u, float v, float w)
     return 0.55f * heaps(u, v, w, 5, 5, 31u) + 0.3f * heaps(u, v, w, 10, 10, 32u) + 0.15f * heaps(u, v, w, 20, 20, 33u);
 }
 
+std::atomic<int>  s_made(0);            // 1: the shapes, 2: the details
+std::atomic<bool> s_beside(false);      // the game goes on while they are made
+
 Volume made(int across, int high, float (*value)(float, float, float))
 {
     Volume volume;
@@ -101,7 +106,7 @@ Volume made(int across, int high, float (*value)(float, float, float))
                 for (int x = 0; x < across; ++x)
                     values[z * slice + y * across + x] = value((x + 0.5f) / across, (y + 0.5f) / high, (z + 0.5f) / across);
     };
-    const int threads = static_cast<int>(bounded(static_cast<float>(std::thread::hardware_concurrency()), 1.0f, 16.0f));
+    const int cores = static_cast<int>(std::thread::hardware_concurrency()) / (s_beside ? 2 : 1), threads = std::max(1, std::min(16, cores));
     std::vector<std::thread> others;
     for (int i = 1; i < threads; ++i)
         others.emplace_back(fill, across * i / threads, across * (i + 1) / threads);
@@ -160,13 +165,40 @@ float density(const Field& field, float x, float y, float z, float high, float b
 const Volume& shapes()
 {
     static const Volume volume = made(128, 64, &shapeOf);
+    static const int known = s_made |= 1;
+    (void)known;
     return volume;
 }
 
 const Volume& details()
 {
     static const Volume volume = made(64, 64, &detailOf);
+    static const int known = s_made |= 2;
+    (void)known;
     return volume;
+}
+
+bool shapesMade()
+{
+    static bool begun = false;
+    if (s_made == 3)
+        return true;
+    if (!begun)
+    {
+        begun = s_beside = true;
+        std::thread([] {
+            shapes();
+            details();
+            s_beside = false;
+        }).detach();
+    }
+    return false;
+}
+
+void finishShapes()
+{
+    for (int i = 0; i < 1000 && s_beside; ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
 }
 
 Volume smaller(const Volume& volume)
@@ -239,11 +271,26 @@ float skyGain(const weather::Levels& levels, float sky, float sun, float night)
     return mixed(1.0f, closed, bounded(levels.cloud, 0.0f, 1.0f));
 }
 
-Colours coloursFor(const weather::Levels& levels, const float fog[3], const float sun[3], const float tint[4], float over)
+// What openbf2_clouds.fx makes of a bright colour, and back: it never gets to the end of the scale.
+inline float held(float value)
+{
+    return value <= 0.55f ? value : 0.55f + 0.42f * (1.0f - std::exp((0.55f - value) / 0.42f));
+}
+inline float unheld(float value)
+{
+    return value <= 0.55f ? value : 0.55f - 0.42f * std::log(1.0f - (std::min(value, 0.94f) - 0.55f) / 0.42f);
+}
+const float kFromBelow = 0.62f;         // of Colours::skyLight, under a closed cover
+
+Colours coloursFor(const weather::Levels& levels, const float fog[3], const float sun[3], float over)
 {
     const auto brightness = [](const float* color) { return 0.3f * color[0] + 0.55f * color[1] + 0.15f * color[2]; };
     const float cloud = bounded(levels.cloud, 0.0f, 1.0f), storm = bounded(levels.storm, 0.0f, 1.0f);
     const float white = bounded(std::max(levels.snow, levels.fog), 0.0f, 1.0f), sand = bounded(levels.sand, 0.0f, 1.0f);
+    // What a map says itself about a weather counts as soon as there is one. A clear sky is the map's own, whatever it says.
+    const float there = bounded(4.0f * std::max(std::max(std::max(cloud, storm), std::max(white, sand)), levels.rain), 0.0f, 1.0f);
+    const weather::Paint* const paints = levels.paints;
+    const float ofMap = there * bounded(levels.mapColor, 0.0f, 1.0f), brighter = mixed(1.0f, levels.brightness, there);
     // How bright this map has its horizon: by night all is dark. Where it is almost white, clouds are not, or snow would have nothing to
     // stand out from.
     const float own = brightness(fog), day = std::min(own, 0.72f + 0.4f * std::max(0.0f, own - 0.72f));
@@ -251,51 +298,55 @@ Colours coloursFor(const weather::Levels& levels, const float fog[3], const floa
 
     Colours result;
     // How much light is left under them, against the horizon of the map.
-    const float left = std::pow((1.0f - 0.06f * cloud) * (1.0f - 0.16f * storm), bounded(day / 0.6f, 0.4f, 1.0f));
-    static const float kCool[3] = { 0.95f, 1.0f, 1.06f };
+    const float left = std::pow((1.0f - 0.06f * cloud) * (1.0f - 0.16f * storm), bounded(day / 0.6f, 0.4f, 1.0f)) * brighter;
+    static const float kCool[3] = { 0.95f, 1.0f, 1.06f }, kSand[3] = { 0.82f, 0.66f, 0.47f }, kSnow[3] = { 0.93f, 0.95f, 0.97f };
     // By night the blue is not that of a clear sky but the look of the map, and stays.
     result.night = bounded((0.45f - own) / 0.25f, 0.0f, 1.0f);
+    // A colour of a mod is for the day: a dark map has it as dark as its own.
+    const float dark = mixed(1.0f, std::min(1.0f, own / 0.45f), result.night);
+    const float keeps = std::max(0.7f * result.night, ofMap), hazed = there * paints[weather::OfHaze].share;
     float cool[3], plain[3];
     for (int k = 0; k < 3; ++k)
     {
         const float hue = fog[k] / std::max(own, 0.001f);
-        cool[k] = mixed(kCool[k], hue, 0.7f * result.night);
-        plain[k] = mixed(1.0f, hue, 0.7f * result.night);
+        cool[k] = mixed(kCool[k], hue, keeps);
+        plain[k] = mixed(1.0f, hue, keeps);
     }
+    const float greyed = bounded(std::max(0.9f * std::max(cloud, storm), white), 0.0f, 1.0f);
+    result.hazeShare = mixed(std::max(greyed, sand), there, hazed);
+    result.hazeUp = 0.03f + 0.02f * cloud + 0.28f * levels.rain + 0.12f * storm + 0.9f * levels.snow + 2.6f * levels.fog + 2.2f * levels.sand;
+    const weather::Paint& clouds = paints[weather::OfClouds];
+    const float cloudy = std::max(brightness(clouds.color), 0.001f);
     for (int k = 0; k < 3; ++k)
     {
         const float warm = mixed(1.0f, sun[k] / sunny, 0.5f);
-        result.sunLight[k] = std::min(1.1f, day * 1.55f) * warm * 0.62f;
+        result.sunLight[k] = std::min(1.1f, day * 1.55f) * warm * 0.62f * brighter;
         result.skyLight[k] = day * 1.38f * mixed(mixed(fog[k] / std::max(own, 0.001f), cool[k], 0.35f + 0.55f * cloud), plain[k], 0.4f * white) * left;
-        // Rain is dark before clouds: a mountain in it must not stand out from them like cut paper.
-        const float air = day * left * mixed(cool[k], plain[k], white) * (1.0f - 0.1f * storm);
-        result.haze[k] = air;
         result.glow[k] = 0.5f * (1.0f - cloud) * warm;
-    }
-    result.hazeShare = bounded(std::max(0.9f * std::max(cloud, storm), std::max(white, sand)), 0.0f, 1.0f);
-    result.hazeUp = 0.03f + 0.02f * cloud + 0.28f * levels.rain + 0.12f * storm + 0.9f * levels.snow + 2.6f * levels.fog + 2.2f * levels.sand;
-    static const float kSand[3] = { 0.82f, 0.66f, 0.47f };
-    const float greyed = bounded(std::max(0.9f * std::max(cloud, storm), white), 0.0f, 1.0f);
-    for (int k = 0; k < 3; ++k)
-    {
-        const float air = day * left * mixed(cool[k], plain[k], white), paint = tint[k] * day * left * 1.2f;
-        result.mist[k] = mixed(fog[k], mixed(air, paint, tint[3]), std::max(greyed, tint[3]));
-        result.dust[k] = mixed(kSand[k] * day * left * 1.2f, paint, tint[3]);
-    }
-    const float* const paints[2] = { kSand, tint };                     // that of a mod over the engine's own
-    const float shares[2] = { sand, tint[3] };
-    for (int i = 0; i < 2; ++i)
-        for (int k = 0; k < 3 && shares[i] > 0.0f; ++k)
-        {
-            result.haze[k] = mixed(result.haze[k], paints[i][k] * day * left * 1.2f, shares[i]);
-            result.skyLight[k] = mixed(result.skyLight[k], paints[i][k] * day * left * 1.5f, 0.7f * shares[i]);
-        }
-    for (int k = 0; k < 3; ++k)
-    {
+        const float air = day * left * mixed(cool[k], plain[k], white);
+        const float haze = paints[weather::OfHaze].color[k] * dark;
+        result.mist[k] = mixed(fog[k], mixed(air, haze, hazed), std::max(greyed, hazed));
+        result.dust[k] = mixed(kSand[k] * day * left * 1.2f, paints[weather::OfSand].color[k] * dark, paints[weather::OfSand].share);
+        // Rain is dark before clouds: a mountain in it must not stand out from them like cut paper.
+        result.haze[k] = mixed(mixed(air * (1.0f - 0.1f * storm), haze, hazed), result.dust[k], sand);
         result.haze[k] = mixed(fog[k], result.haze[k], result.hazeShare);
+        result.skyLight[k] = mixed(result.skyLight[k], result.dust[k] * 1.25f, 0.7f * sand);
+        result.skyLight[k] = mixed(result.skyLight[k], unheld(clouds.color[k] * dark) / kFromBelow, there * clouds.share);
+        result.sunLight[k] *= mixed(1.0f, clouds.color[k] / cloudy, there * clouds.share);
         result.within[k] = mixed(0.6f, 1.08f, over) * result.skyLight[k] + mixed(0.04f, 0.5f, over * over) * result.sunLight[k];
+        result.light[k] = brighter * mixed(1.0f, paints[weather::OfLight].color[k], there * paints[weather::OfLight].share);
+        // The light of the day on it is about one and a half: what is painted is as bright as one sees it, but white stays white.
+        const weather::Paint& snow = paints[weather::OfSnow];
+        result.snow[k] = mixed(kSnow[k], snow.color[k] * (0.7f + 0.3f * std::pow(std::max(snow.color[k], 0.0f), 4.0f)), snow.share);
+        result.flake[k] = mixed(1.0f, std::min(1.0f, snow.color[k] / kSnow[k]), snow.share);
     }
     return result;
+}
+
+void seenAs(const Colours& colours, float cloud[3])
+{
+    for (int k = 0; k < 3; ++k)
+        cloud[k] = held(kFromBelow * colours.skyLight[k]);
 }
 
 } // namespace clouds

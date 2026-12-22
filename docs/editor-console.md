@@ -188,7 +188,8 @@ EditorGameplayLayers.overview | compare <mode> <size> | compareNone   (every lay
                combat areas; another layer shown beside the open one)
 
 EditorLevelSettings.list <group|all> | get <key> | set <key> <value> | spawnCameraFromView
-               (undoable; apply <key> <value> | unset <key> are the replays)
+               (undoable; apply <key> <value> | unset <key> are the replays; the group Weather and those of its kinds,
+               "Weather: storm" with keys such as weather.storm.hazeColor, make openbf2_weather.con: docs/weather.md)
 
 EditorLayer.status | list | add <name> | rename <id> <name> | filters <id> <"modes"> <"players"> | disable <id>
              <0|1> | active <id> | remove <id> [move|delete]   (the retail layer model: Editor/Layer.con and

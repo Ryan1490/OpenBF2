@@ -46,6 +46,8 @@ private:
 
 // Whether this picture shows a weather.
 bool active();
+// Whether this graphics card can draw one: it has room for the shaders and for what they read.
+bool drawable();
 
 // How much of the sun comes through the clouds to the camera, 1 without any.
 float sunLeft();

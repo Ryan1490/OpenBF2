@@ -177,7 +177,7 @@ PixelOut LeafPixel(Leaf input)
 		#else
 			float strength = 4.0;
 		#endif
-		strength *= PointFalloff(input.toLamp, Lights[0].attenuation) * AirClarity(distance);
+		strength *= PointFalloff(input.toLamp, Lights[0].attenuation) * LightThroughAir(distance, world);
 		output.color = float4(leaf.rgb * Lights[0].color.rgb * strength, alpha);
 	#else
 		float grove = input.uv.w;

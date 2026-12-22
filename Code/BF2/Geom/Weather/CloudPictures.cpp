@@ -22,7 +22,8 @@ namespace {
 const float kRound = 1.0f / (2.0f * 900000.0f);     // the earth, smaller than it is: clouds go down to the horizon within thirty kilometres
 const int   kFront = 64;                            // texels from one horizon to the other
 const float kShadeHalf = 2600.0f;                   // metres
-const float kJump = 500.0f;                         // metres that the camera cannot fly in one picture
+const float kJump = 500.0f;                         // metres that the camera cannot fly from one picture to the next
+const float kLost = 3000.0f;                        // from where the clouds were drawn: they look like nothing any more
 const float kNearClouds = 200.0f;                   // metres under them: from here on there is a picture of what is below them
 const float kAmong = 120.0f;                        // metres from where they begin to where no other air is before them
 
@@ -53,7 +54,7 @@ struct Half                             // of the sky: the last two pictures, an
 struct State
 {
     State() : asked(Flat), detail(Flat), lacks(false), shape(0), detailShape(0), front(0), ground(), groundSurface(0), landNumber(0), shadeSide(0),
-              number(0) {}
+              number(0), eye(), eyeKnown(false) {}
 
     Detail asked, detail;               // the second is what there is room for
     bool   lacks;                       // there is no room for what they all need, until the device is reset
@@ -66,6 +67,8 @@ struct State
     int   shadeSide;
     Half  halves[SideCount];
     int   number;                       // of pictures so far
+    Vec3  eye;                          // of the call before
+    bool  eyeKnown;
 } g_state;
 
 template <typename T> void releaseCom(T*& object)
@@ -300,20 +303,13 @@ void release()
     g_state = State();
 }
 
-void forget()
-{
-    for (Half& half : g_state.halves)
-    {
-        half.any = false;
-        half.part = 0;
-    }
-}
-
 bool ready(Canvas& canvas, Detail detail, bool shade, bool flies)
 {
     IDirect3DDevice9* const device = canvas.device();
     if (!device || !canvas.effect() || g_state.lacks)
         return false;
+    if ((!g_state.shape || !g_state.detailShape) && !shapesMade())
+        return false;                       // a clear sky as long as that takes
     if (!g_state.shape)
         g_state.shape = load(device, shapes());
     if (!g_state.detailShape)
@@ -377,14 +373,20 @@ void advance(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& su
     canvas.begin();
     if (g_state.shadeSide)
         drawShade(canvas, field, eye, sun, ground);
+    const auto apart = [&](const Vec3& from) {
+        const float x = eye.x - from.x, y = eye.y - from.y, z = eye.z - from.z;
+        return std::sqrt(x * x + y * y + z * z);
+    };
+    // Somewhere else all at once; not a jet, which gets as far while a picture is made and shown.
+    const bool leapt = g_state.eyeKnown && apart(g_state.eye) > kJump;
+    g_state.eye = eye;
+    g_state.eyeKnown = true;
     if (g_state.detail != Flat)
         for (int i = 0; i < SideCount; ++i)
         {
             const Half& half = g_state.halves[i];
             const Side side = static_cast<Side>(i);
-            const Vec3& last = half.pictures[half.newer].eye;
-            const float x = eye.x - last.x, y = eye.y - last.y, z = eye.z - last.z;
-            const bool jumped = again || (half.any && x * x + y * y + z * z > kJump * kJump);
+            const bool jumped = again || (half.any && (leapt || apart(half.pictures[half.newer].eye) > kLost));
             if (side == Above)
                 advanceHalf(canvas, field, eye, sun, side, jumped || !half.any);
             else if (half.pictures[0].texture && eye.y > field.base - kNearClouds)
@@ -426,6 +428,7 @@ void drawHalf(Canvas& canvas, const char* const techniques[2], Side side, const 
     give(effect, "CloudSkyLight", colours.skyLight[0], colours.skyLight[1], colours.skyLight[2], there);
     give(effect, "CloudHaze", colours.haze[0], colours.haze[1], colours.haze[2], colours.hazeShare);
     give(effect, "CloudHazeUp", colours.hazeUp, colours.glow[0], colours.glow[1], colours.glow[2]);
+    give(effect, "CloudHazeBend", 1.0f + 0.6f * std::min(1.0f, 2.0f * colours.hazeUp), 0.0f, 0.0f, 0.0f);
     D3DXVECTOR4 bright[2] = { D3DXVECTOR4(0.0f, 0.0f, 1.0f, 0.0f), D3DXVECTOR4(0.0f, 0.0f, 1.0f, 0.0f) };
     for (int i = 0; i < count; ++i)
     {

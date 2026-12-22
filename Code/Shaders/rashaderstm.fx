@@ -216,7 +216,8 @@ PixelOut SurfacePixel(Surface input)
 		float3 strength = Lights[0].color.rgb * PointFalloff(toLight, Lights[0].attenuation);
 		float3 color = paint.rgb * saturate(dot(normal, light)) * strength;
 		color += Highlight(normal, normalLength, light, view, SpecularPower) * gloss * strength;
-		output.color = float4(color * AirClarity(AirDepth(toEye, input.position.w)), paint.a);
+		float3 world = mul(float4(input.position.xyz, 1.0), MeshWorld).xyz;
+		output.color = float4(color * LightThroughAir(AirDepth(toEye, input.position.w), world), paint.a);
 	#else
 		float3 light = normalize(mul(frame, -Lights[0].dir));
 		#if _LIGHTMAP_
@@ -275,7 +276,7 @@ PixelOut SurfacePixel(Surface input)
 			s.drinks = 0.7 - 0.5 * saturate(gloss);        // what shines is metal or glass
 			s.counts = 1.0;
 			s.open = Brightness(s.sky) / max(1.2 * Brightness(StaticSkyColor.rgb), 0.02);
-			s.snowSun = BUILT_SNOW_SUN;
+			s.onSnow = s.sun * BUILT_SNOW_SUN;
 			s.place = place;
 			// Not in a branch of its own: the compiler of the game's shaders takes ten times longer over it.
 			float covered;

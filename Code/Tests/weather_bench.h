@@ -30,6 +30,28 @@ std::string textOf(const std::string& path)
     return text.str();
 }
 
+// The kinds of weather as a map sets them, all of them but the clear one: WEATHER_PARTS="hazeColor 0.7/0.5/0.3;brightness 1.3".
+weather::Kinds kindsAsked()
+{
+    weather::Kinds kinds;
+    std::stringstream parts(std::getenv("WEATHER_PARTS") ? std::getenv("WEATHER_PARTS") : "");
+    for (std::string line; std::getline(parts, line, ';');)
+    {
+        std::string part, value, trouble;
+        std::stringstream(line) >> part >> value;
+        for (weather::Kind kind = 1; kind < kinds.size(); ++kind)
+        {
+            weather::Levels levels = kinds.levelsOf(kind);
+            weather::Kind same = 0;
+            if (weather::setPart(levels, part, value, trouble))
+                kinds.set(kinds.nameOf(kind), levels, same);
+        }
+        if (!trouble.empty())
+            std::printf("%s: %s\n", line.c_str(), trouble.c_str());
+    }
+    return kinds;
+}
+
 class Files : public ID3DXInclude
 {
 public:

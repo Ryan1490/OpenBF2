@@ -653,6 +653,7 @@ void stateManagerSetPixelShader(IDirect3DPixelShader9* shader);
 void stateManagerClear(unsigned int flags, unsigned int colour, float depth,
                        unsigned int stencil, unsigned int rectCount = 0, const D3DRECT* rects = 0);
 void flushRenderTargetsSeam();
+bool stateManagerClaimSampler(unsigned int stage);   // [CHOSEN, not recovered] docs/weather.md
 // StateManager.cpp - dword_1023D08C and the two 4-byte codes at the
 // transparency-antialiasing render-state index and its on / off values. ONE set of globals with
 // four readers in the image - the StateManager's issuer and reset (0x10025FBB, 0x10027618),

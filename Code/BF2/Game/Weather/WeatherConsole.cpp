@@ -7,6 +7,7 @@
 #include "WeatherEngine.h"
 #include "../../IO/Console/Console.h"
 
+#include <cstdlib>
 #include <string>
 
 namespace dice {
@@ -17,19 +18,15 @@ namespace {
 
 const char* const kTag = "openbf2.weather.console";
 
-void answer(const std::string& text)
-{
-    if (!text.empty() && io::mainConsole)
-        io::mainConsole->output(text + "\n");
-}
-
-void toMode(const std::string& value)       { answer(setMode(value)); }
-void toKind(const std::string& value)       { answer(setKind(value)); }
-void toClimate(const std::string& value)    { answer(setClimate(value)); }
-void toSeed(int value)                      { answer(setSeed(value)); }
-void toChangeTime(float value)              { answer(setChangeTime(value)); }
-void toLight(int value)                     { answer(setLight(value)); }
-void toRestarts(bool value)                 { answer(setRestarts(value)); }
+void toMode(const std::string& value)       { tell(setMode(value)); }
+void toKind(const std::string& value)       { tell(setKind(value)); }
+void toClimate(const std::string& value)    { tell(setClimate(value)); }
+void toSeed(int value)                      { tell(setSeed(value)); }
+void toChangeTime(float value)              { tell(setChangeTime(value)); }
+void toLight(int value)                     { tell(setLight(value)); }
+void toRestarts(bool value)                 { tell(setRestarts(value)); }
+void toMaps(bool value)                     { tell(setMaps(value)); }
+void toFrom(float value)                    { tell(setFrom(value)); }
 
 std::string callIn(const std::string& kind, float seconds) { return call(kind, seconds); }
 std::string callNow(const std::string& kind)               { return call(kind, 0.0f); }
@@ -40,6 +37,31 @@ struct Call
 };
 const Call kCall;
 std::string stopIn(float seconds) { return stop(seconds); }
+std::string oftenOf(const std::string& kind, float often) { return setOften(kind, often); }
+// 3, 3 9, or 3/9.
+struct Hold
+{
+    std::string operator()(const std::string& minutes) const
+    {
+        const size_t slash = minutes.find('/');
+        return (*this)(minutes.substr(0, slash), slash == std::string::npos ? minutes : minutes.substr(slash + 1));
+    }
+    std::string operator()(const std::string& least, const std::string& most) const
+    {
+        return setHold(static_cast<float>(std::atof(least.c_str())), static_cast<float>(std::atof(most.c_str())));
+    }
+};
+const Hold kHold;
+
+// Without a value it answers what there is, of a weather that it is given or of the one that is there. A value is for that one too; before it
+// stands the name of another, or all. (A number alone is a value, not the number of a weather.)
+std::string partIs(const char* part, int count, std::string* const* words)
+{
+    Kind kind;
+    if (count == 0 || (count == 1 && words[0]->find_first_not_of("0123456789.") != std::string::npos && kinds().find(*words[0], kind)))
+        return onMap(part, count ? *words[0] : std::string());
+    return setOnMap(part, count == 2 ? *words[0] : std::string(), *words[count - 1]);
+}
 
 } // namespace
 
@@ -61,6 +83,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("weather.changeTime", float, true, settings().chan
 BF2_CONSOLE_PROPERTY_FN_NAMED("weather.light", int, true, settings().light, toLight, kTag)
 // openbf2.weather.restarts 0|1: the weather goes on from round to round (0, the default) or begins again.
 BF2_CONSOLE_PROPERTY_FN_NAMED("weather.restarts", bool, true, settings().restarts, toRestarts, kTag)
+// openbf2.weather.maps 0|1: what a map asks for in its scripts and in openbf2_weather.con counts (1, the default). From the next map on.
+BF2_CONSOLE_PROPERTY_FN_NAMED("weather.maps", bool, true, settings().maps, toMaps, kTag)
+// openbf2.weather.from <degrees>: where the wind and the weather come from, 0 north, 90 east; -1 (the default): as the climate has it.
+BF2_CONSOLE_PROPERTY_FN_NAMED("weather.from", float, true, settings().from, toFrom, kTag)
 // openbf2.weather.log <seconds>: a line of this program's weather on stderr, that often; 0 (the default): none.
 BF2_CONSOLE_PROPERTY_FN_NAMED("weather.log", float, true, settings().log, setLog, kTag)
 
@@ -68,6 +94,52 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("weather.log", float, true, settings().log, setLog
 BF2_CONSOLE_METHOD_1_2_RET_ACTIVE(weather.call, kCall, std::string, true, std::string, float, kTag)
 // openbf2.weather.stop [seconds]: the order ends, and the weather goes back to what the mode says.
 BF2_CONSOLE_METHOD_0_1_RET_STATIC_VALUE(weather.stop, stopIn, std::string, true, float, 0.0f, kTag)
+// openbf2.weather.often <kind> <number>: in the mode "dynamic", how often it comes on this map; the first of these begins a climate of its own.
+BF2_CONSOLE_METHOD_2_RET_ACTIVE(weather.often, oftenOf, std::string, true, std::string, float, kTag)
+// openbf2.weather.hold <minutes> [<minutes at most>]: how long one stays there.
+BF2_CONSOLE_METHOD_1_2_RET_ACTIVE(weather.hold, kHold, std::string, true, std::string, std::string, kTag)
+// openbf2.weather.save: what is set now, as a file for this map.
+BF2_CONSOLE_METHOD_0_RET_STATIC_ACTIVE(weather.save, save, std::string, true, kTag)
+
+// openbf2.weather.<part> [<kind>|all] [<value>]: how much of it a weather has on this map, and its colours (kParts of WeatherFile.cpp).
+#define WEATHER_PART(PART)                                                                         \
+namespace {                                                                                        \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
+{                                                                                                  \
+    BF2_CC_HEAD_NAMED("weather." PART, 0, 0, 2, "std::string", true)                               \
+            m_argTypes[0] = m_argTypes[1] = "std::string";                                         \
+    BF2_CC_TAIL(2, kTag)                                                                           \
+    virtual bool isObjectActive() const { return true; }                                           \
+    virtual void executeObjectMethod()                                                             \
+    {                                                                                              \
+        m_returnValue = partIs(PART, m_argCount, m_args);                                          \
+        m_hasReturnValue = true;                                                                   \
+    }                                                                                              \
+    virtual void setArgFromString(int, const std::string&) {}                                      \
+    BF2_CC_RETURN_AS_STRING                                                                        \
+    BF2_CC_COMMON_HOOKS                                                                            \
+private:                                                                                           \
+    std::string m_returnValue;                                                                     \
+};                                                                                                 \
+static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
+}
+WEATHER_PART("cloud")
+WEATHER_PART("rain")
+WEATHER_PART("snow")
+WEATHER_PART("storm")
+WEATHER_PART("fog")
+WEATHER_PART("sand")
+WEATHER_PART("lightning")
+WEATHER_PART("wind")
+WEATHER_PART("mapColor")
+WEATHER_PART("brightness")
+WEATHER_PART("hazeColor")
+WEATHER_PART("cloudColor")
+WEATHER_PART("lightColor")
+WEATHER_PART("snowColor")
+WEATHER_PART("sandColor")
+#undef WEATHER_PART
+
 // openbf2.weather.status: what it is now.
 BF2_CONSOLE_PROPERTY_READONLY(weather.status, std::string, true, status(), kTag)
 

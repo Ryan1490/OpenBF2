@@ -92,6 +92,35 @@ float grown(float before, float after, float progress, float riseBegin, float ri
     return between(before, after, after >= before ? within(progress, riseBegin, riseEnd) : within(progress, fallBegin, fallEnd));
 }
 
+// A colour comes in with its share: where there is none, there is nothing to mix.
+void paint(Levels& here, const Levels& a, const Levels& b, float share)
+{
+    here.mapColor = between(a.mapColor, b.mapColor, share);
+    here.brightness = between(a.brightness, b.brightness, share);
+    for (int i = 0; i < PaintCount; ++i)
+    {
+        const float left = a.paints[i].share * (1.0f - share), come = b.paints[i].share * share, all = left + come;
+        here.paints[i].share = all;
+        for (int k = 0; k < 3 && all > 0.0f; ++k)
+            here.paints[i].color[k] = bounded((a.paints[i].color[k] * left + b.paints[i].color[k] * come) / all, 0.0f, 1.0f);
+    }
+}
+
+// Colours travel as bytes, and a server has them as its clients do.
+float stepped(float value, float steps) { return std::floor(value * steps + 0.5f) / steps; }
+Levels travelling(Levels levels)
+{
+    levels.mapColor = stepped(levels.mapColor, 255.0f);
+    levels.brightness = stepped(levels.brightness, 100.0f);
+    for (Paint& one : levels.paints)
+    {
+        one.share = stepped(one.share, 255.0f);
+        for (float& part : one.color)
+            part = stepped(part, 255.0f);
+    }
+    return levels;
+}
+
 enum { DrawKind = 1, DrawHold, DrawChange, DrawWind, DrawStrike, DrawStrikeX, DrawStrikeZ, DrawStrikeTime, DrawStrikeStrength,
        DrawStrikeInside, DrawGust };
 
@@ -130,6 +159,7 @@ Levels between(const Levels& a, const Levels& b, float share)
     result.lightning = between(a.lightning, b.lightning, share);
     result.wind = between(a.wind, b.wind, share);
     result.from = towards(a.from, b.from, share);
+    paint(result, a, b, share);
     return result;
 }
 
@@ -274,8 +304,8 @@ State::State()
 
 namespace {
 
-const unsigned char kVersion = 2;
-const size_t kPacked = 4 + 2 * 4 + 4 * 4 + 2 * 9 * 4 + 5 * 4;
+const unsigned char kVersion = 3;
+const size_t kPacked = 4 + 2 * 4 + 4 * 4 + 2 * (9 * 4 + 2 + 4 * PaintCount) + 5 * 4;
 
 uint32_t signOf(const std::string& name)            // FNV-1a, without regard to upper and lower case
 {
@@ -297,6 +327,7 @@ struct Writer
 {
     std::vector<unsigned char> bytes;
     void small(unsigned value) { bytes.push_back(static_cast<unsigned char>(value)); }
+    void part(float value, float steps) { small(static_cast<unsigned>(value * steps + 0.5f)); }
     void whole(uint32_t value)
     {
         for (int i = 0; i < 4; ++i)
@@ -341,6 +372,14 @@ void put(Writer& to, const Levels& levels)
     to.real(levels.lightning);
     to.real(levels.wind);
     to.real(levels.from);
+    to.part(levels.mapColor, 255.0f);
+    to.part(levels.brightness, 100.0f);
+    for (const Paint& one : levels.paints)
+    {
+        to.part(one.share, 255.0f);
+        for (float part : one.color)
+            to.part(part, 255.0f);
+    }
 }
 
 bool get(Reader& from, Levels& levels)
@@ -354,13 +393,22 @@ bool get(Reader& from, Levels& levels)
     good &= from.real(levels.lightning, 0.0f, 60.0f);
     good &= from.real(levels.wind, 0.0f, 100.0f);
     good &= from.real(levels.from, 0.0f, 360.0f);
-    return good;
+    levels.mapColor = from.small() / 255.0f;
+    levels.brightness = from.small() / 100.0f;
+    for (Paint& one : levels.paints)
+    {
+        one.share = from.small() / 255.0f;
+        for (float& part : one.color)
+            part = from.small() / 255.0f;
+    }
+    return good && levels.brightness >= kDarkest && levels.brightness <= kBrightest;
 }
 
 bool same(const Levels& a, const Levels& b)
 {
     return a.cloud == b.cloud && a.rain == b.rain && a.snow == b.snow && a.storm == b.storm && a.fog == b.fog && a.sand == b.sand &&
-           a.lightning == b.lightning && a.wind == b.wind && a.from == b.from;
+           a.lightning == b.lightning && a.wind == b.wind && a.from == b.from && a.mapColor == b.mapColor && a.brightness == b.brightness &&
+           std::memcmp(a.paints, b.paints, sizeof(a.paints)) == 0;
 }
 
 } // namespace
@@ -455,6 +503,8 @@ Levels Weather::goalOf(Kind kind)
     goal.wind = std::min(60.0f, goal.wind * m_climate.wind);
     if (kind == Clear)
         goal.from = m_state.after.from;                 // it dies down where it blew from
+    else if (m_mode == Fixed && m_climate.from >= 0.0f)
+        goal.from = m_climate.from;
     else
     {
         const float base = m_climate.from >= 0.0f ? m_climate.from : 360.0f * chance(m_state.seed, DrawWind, 0);
@@ -485,7 +535,7 @@ void Weather::begin(Mode mode, Kind fixed, const Climate& climate, uint32_t seed
     const Kind kind = mode == Fixed ? fixed : climate.known() ? draw(kAnything) : Clear;
     m_state.on = mode == Fixed || climate.known();
     m_state.kind = m_state.last = kind;
-    m_state.after = goalOf(kind);
+    m_state.after = travelling(goalOf(kind));
     m_state.before = m_state.after;
     m_state.wet = m_state.after.rain > 0.0f ? bounded(0.4f + m_state.after.rain, 0.0f, 1.0f) : 0.0f;
     m_state.cover = m_state.after.snow > 0.0f ? bounded(0.3f + 0.7f * m_state.after.snow, 0.0f, 1.0f) : 0.0f;
@@ -530,6 +580,23 @@ void Weather::release(float seconds)
         changeTo(Clear, changeTime(seconds));           // tick() turns it off when the last drop is dry
 }
 
+void Weather::again(Mode mode, Kind fixed, Kind now, float seconds)
+{
+    m_mode = mode;
+    m_fixed = fixed;
+    if (!m_state.on)
+    {
+        release(seconds);                               // nothing is there yet: what it goes by may have come only now
+        return;
+    }
+    const float from = m_state.after.from;
+    Levels goal = goalOf(now);
+    if (m_mode != Fixed || m_climate.from < 0.0f)
+        goal.from = from;
+    m_state.kind = now;
+    changeTo(now, goal, bounded(seconds, 0.1f, 3600.0f));
+}
+
 void Weather::setLimited(bool limited)
 {
     if (m_state.limited == limited)
@@ -545,14 +612,14 @@ double Weather::untilNext() const
     return m_next > m_state.clock ? static_cast<double>(m_next - m_state.clock) / kTicksPerSecond : 0.0;
 }
 
-void Weather::changeTo(Kind kind, float seconds)
+void Weather::changeTo(Kind kind, const Levels& goal, float seconds)
 {
-    const Levels here = levelsWith(changeAt(0.0f, 0.0f), 0.0f, 0.0f);       // without the limit, which has its own way
-    Levels goal = goalOf(kind);
-    m_state.before = here;
-    if (here.wind <= 0.0f)
+    m_state.before = travelling(levelsWith(changeAt(0.0f, 0.0f), 0.0f, 0.0f));      // without the limit, which has its own way
+    if (m_state.before.wind <= 0.0f)
         m_state.before.from = goal.from;
-    m_state.after = goal;
+    m_state.after = travelling(goal);
+    if (goal.snow <= 0.0f && goal.paints[OfSnow].share <= 0.0f)
+        m_state.after.paints[OfSnow] = m_state.before.paints[OfSnow];                   // of what still lies on the ground
     m_state.last = m_state.on ? m_state.kind : Clear;
     m_state.kind = kind;
     m_state.wetBefore = m_state.wet;
@@ -780,6 +847,7 @@ Levels Weather::levelsWith(float at, float x, float z) const
     here.lightning = grown(a.lightning, b.lightning, at, 0.6f, 1.0f, 0.0f, 0.4f);
     here.wind = grown(a.wind, b.wind, at, 0.0f, 0.6f, 0.2f, 1.0f);
     here.from = towards(a.from, b.from, within(at, 0.0f, 0.6f));
+    paint(here, a, b, at);
     return here;
 }
 

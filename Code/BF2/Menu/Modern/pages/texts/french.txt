@@ -661,9 +661,9 @@ rule.vehicles1 | Sans aviation
 rule.vehicles2 | Sans blindés
 rule.vehicles3 | Infanterie seule
 rule.weather | Météo
-rule.weather0 | Celle de la carte
+rule.weather0 | Réglages de la carte
 rule.weather1 | Changeante
-rule.weather2 | Clair
+rule.weather2 | Ciel d'origine
 rule.weather3 | Nuageux
 rule.weather4 | Couvert
 rule.weather5 | Pluie fine

@@ -223,6 +223,8 @@ struct State
         sun.y = -1.0f;
         sun.z = 0.0f;
         due[0] = due[1] = due[2] = false;
+        changedLow[0] = changedLow[1] = 1.0e30f;
+        changedHigh[0] = changedHigh[1] = -1.0e30f;
         std::memset(constants, 0, sizeof(constants));
     }
 
@@ -249,6 +251,8 @@ struct State
     float               constants[kConstantCount][4];
     unsigned int        serial;
     unsigned int        levelChanges;       // counts what was destroyed or put up again, and levels
+    float               changedLow[2];      // around what that was, x and z in the world, since changedArea was last asked
+    float               changedHigh[2];
     std::unordered_map<void*, unsigned int> applied;
 };
 
@@ -1376,12 +1380,16 @@ void markStale(int watched)
         {
             include(g_level.chunks[i].lightLow[axis], map.staleLow[axis], map.staleHigh[axis]);
             include(g_level.chunks[i].lightHigh[axis], map.staleLow[axis], map.staleHigh[axis]);
+            include(g_level.chunks[i].low[2 * axis], g_state.changedLow[axis], g_state.changedHigh[axis]);
+            include(g_level.chunks[i].high[2 * axis], g_state.changedLow[axis], g_state.changedHigh[axis]);
         }
     for (size_t i = 0; i < g_level.placed.size(); ++i)
         for (int axis = 0; axis < 2 && g_level.placed[i].watched == watched; ++axis)
         {
             include(g_level.placed[i].light[axis] - g_level.placed[i].radius, map.staleLow[axis], map.staleHigh[axis]);
             include(g_level.placed[i].light[axis] + g_level.placed[i].radius, map.staleLow[axis], map.staleHigh[axis]);
+            include(g_level.placed[i].centre[2 * axis] - g_level.placed[i].radius, g_state.changedLow[axis], g_state.changedHigh[axis]);
+            include(g_level.placed[i].centre[2 * axis] + g_level.placed[i].radius, g_state.changedLow[axis], g_state.changedHigh[axis]);
         }
 }
 
@@ -1903,6 +1911,19 @@ bool groundOf(float* low, float* high)
 unsigned int changesOfLevel()
 {
     return g_state.levelChanges;
+}
+
+bool changedArea(float* low, float* high)
+{
+    const bool any = g_state.changedLow[0] <= g_state.changedHigh[0];
+    for (int axis = 0; axis < 2; ++axis)
+    {
+        low[axis] = g_state.changedLow[axis];
+        high[axis] = g_state.changedHigh[axis];
+        g_state.changedLow[axis] = 1.0e30f;
+        g_state.changedHigh[axis] = -1.0e30f;
+    }
+    return any;
 }
 
 // The matrix a shader written for the shipped map reads this one with: world position to coordinates and depth.

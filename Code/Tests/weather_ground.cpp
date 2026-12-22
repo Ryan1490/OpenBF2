@@ -5,6 +5,7 @@
 // <folder> of the paints: soil.dds, grass.dds, road.dds, wall.dds; without it all is plain.
 #define BF2_IMAGE_RENDDX9 1
 #include "../BF2/Game/Weather/Weather.cpp"
+#include "../BF2/Game/Weather/WeatherFile.cpp"
 #include "../BF2/Game/Weather/WeatherLand.cpp"
 #include "../BF2/Game/Weather/WeatherPattern.cpp"
 #include "../BF2/Geom/Weather/CloudField.cpp"
@@ -358,7 +359,6 @@ const float kHighest = 120.0f;                              // ground, somewhere
 
 fx::Look lookAt(const weather::Weather& weather, const Vec3& eye, const Vec3& sun, const float fog[3], const float sunColor[3])
 {
-    static const float kNone[4] = {};
     fx::Look look = {};
     const weather::State& state = weather.state();
     const float fallen = weather.fallenAt(0.0f, 0.0f);
@@ -380,7 +380,7 @@ fx::Look lookAt(const weather::Weather& weather, const Vec3& eye, const Vec3& su
         const Vec3 place = { (std::fmod(i * 0.754877666f, 1.0f) - 0.5f) * 8000.0f, 0.0f, (std::fmod(i * 0.569840291f, 1.0f) - 0.5f) * 8000.0f };
         look.sunMean += geom::clouds::sunThrough(look.field, place, sun) / 64.0f;
     }
-    look.colours = geom::clouds::coloursFor(look.levels, fog, sunColor, kNone, look.over);
+    look.colours = geom::clouds::coloursFor(look.levels, fog, sunColor, look.over);
     std::memcpy(look.haze, look.colours.haze, sizeof(look.haze));
     look.skyShare = 0.45f;
     look.sunShare = 0.55f;
@@ -486,6 +486,7 @@ int main(int count, char** words)
         weather::Kind kind = 0;
         weather::kindOf(view.first, kind);
         weather::Weather weather;
+        weather.setKinds(kindsAsked());
         weather.begin(weather::Fixed, kind, weather::Climate(), 5);
         for (int i = 0; i < static_cast<int>(view.minutes * 240.0f); ++i)
             weather.advance(0.25);
@@ -597,6 +598,9 @@ int main(int count, char** words)
             return 5;
         std::printf("%-17s cloud %.2f  wet %.2f  snow %.2f  sun %.2f  sight %.0f\n", view.name, cloud, look.wet, look.cover, look.sunLeft,
                     weather::sightAt(look.levels, eye.y - all.level));
+        if (std::getenv("WEATHER_PARTS"))
+            std::printf("    snow painted %.2f %.2f %.2f, its light from the sky %.2f %.2f %.2f, the sun %.2f %.2f %.2f\n", constants[31][0], constants[31][1], constants[31][2],
+                        constants[29][0], constants[29][1], constants[29][2], sunLight.x, sunLight.y, sunLight.z);
         if (!std::getenv("OPENBF2_BENCH_TIME"))
             continue;
         // What the water and the snow cost on a screen of 3440 x 1440 that shows nothing else: with them, and without.

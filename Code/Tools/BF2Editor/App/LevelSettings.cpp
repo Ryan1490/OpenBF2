@@ -2,9 +2,12 @@
 #include "Framework/EditorConfig.h"
 #include "App/LevelSettings.h"
 
+#include "Game/Weather/WeatherEngine.h"
+
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 
 namespace bf2editor
 {
@@ -169,6 +172,58 @@ bool isNumbers(const std::string& text, int count)
     return parts == count;
 }
 
+// openbf2_weather.con (docs/weather.md): what the level sets itself of the weather, in the lines that one types in the console of a match. A
+// group for the level, and one for each weather that the engine and the mod have but the clear one, which is the level's own sky.
+void addWeather(std::vector<SettingSpec>& specs)
+{
+    static std::deque<std::string> texts;           // of these rows
+    const auto kept = [](const std::string& text) { texts.push_back(text); return texts.back().c_str(); };
+    const auto add = [&specs](const char* key, const char* group, const char* label, const char* command, const char* index, SettingKind kind,
+                              int components, const char* choices, const char* unset) {
+        const SettingSpec spec = { key, group, label, "openbf2_weather.con", command, index, LSF::Always, 0, kind, components, true, choices, unset };
+        specs.push_back(spec);
+    };
+    static const struct { const char* name; const char* label; bool color; } kParts[] = {
+        { "cloud", "Clouds (0 to 1)", false },
+        { "rain", "Rain (0 to 1)", false },
+        { "snow", "Snow (0 to 1)", false },
+        { "storm", "Dark as a storm (0 to 1)", false },
+        { "fog", "Fog (0 to 1)", false },
+        { "sand", "Sand (0 to 1)", false },
+        { "lightning", "Lightning a minute", false },
+        { "wind", "Wind, metres a second", false },
+        { "mapColor", "Keeps the level's colours (0 to 1)", false },
+        { "brightness", "Brightness (0.25 to 2)", false },
+        { "hazeColor", "Haze and horizon", true },
+        { "cloudColor", "Clouds", true },
+        { "lightColor", "Light", true },
+        { "snowColor", "Snow on the ground", true },
+        { "sandColor", "Sand", true },
+    };
+    const dice::hfe::weather::Kinds& kinds = dice::hfe::weather::kinds();
+    std::string all;
+    for (int i = 0; i < kinds.size(); ++i)
+        all += (i ? "|" : "") + std::string(kinds.nameOf(i));
+    const char* const group = "Weather";
+    add("weather.mode", group, "Weather", "openbf2.weather.mode", "", SettingKind::Choice, 0, "original|fixed|dynamic", "original");
+    add("weather.kind", group, "The one that stays (fixed)", "openbf2.weather.kind", "", SettingKind::Choice, 0, kept(all), "clear");
+    add("weather.climate", group, "Climate (dynamic)", "openbf2.weather.climate", "", SettingKind::Word, 0, 0, "map");
+    add("weather.hold", group, "Minutes that one stays, from / to (dynamic)", "openbf2.weather.hold", "", SettingKind::Numbers, 2, 0, "4/10");
+    add("weather.changeTime", group, "Seconds that a change takes (0: drawn)", "openbf2.weather.changeTime", "", SettingKind::Number, 0, 0, "0");
+    add("weather.from", group, "Wind from, degrees (0 north, 90 east, -1 drawn)", "openbf2.weather.from", "", SettingKind::Number, 0, 0, "-1");
+    for (int i = 0; i < kinds.size(); ++i)
+    {
+        const char* const kind = kept(kinds.nameOf(i));
+        const std::string key = std::string("weather.") + kind + ".";
+        const char* const own = kept(std::string("Weather: ") + kind);
+        add(kept(key + "often"), own, "How often (dynamic)", "openbf2.weather.often", kind, SettingKind::Number, 0, 0, "0");
+        for (const auto& part : kParts)
+            if (i != dice::hfe::weather::Clear)
+                add(kept(key + part.name), own, part.label, kept(std::string("openbf2.weather.") + part.name), kind,
+                    part.color ? SettingKind::Paint : SettingKind::Number, 0, 0, "default");
+    }
+}
+
 std::string unquote(const std::string& text)
 {
     const std::string t = trimmed(text);
@@ -181,7 +236,12 @@ std::string unquote(const std::string& text)
 
 const std::vector<SettingSpec>& levelSettingSpecs()
 {
-    static const std::vector<SettingSpec> specs(kSettings, kSettings + sizeof(kSettings) / sizeof(kSettings[0]));
+    static std::vector<SettingSpec> specs;
+    if (specs.empty())
+    {
+        specs.assign(kSettings, kSettings + sizeof(kSettings) / sizeof(kSettings[0]));
+        addWeather(specs);
+    }
     return specs;
 }
 
@@ -281,6 +341,20 @@ bool validSetting(const SettingSpec& spec, const std::string& value, std::string
         if (!isNumbers(v, 3))
         {
             error = "a colour is red/green/blue";
+            return false;
+        }
+        return true;
+    case SettingKind::Paint:
+        if (_stricmp(v.c_str(), "none") != 0 && !isNumbers(v, 3))
+        {
+            error = "a colour is red/green/blue, or none";
+            return false;
+        }
+        return true;
+    case SettingKind::Choice:
+        if (v.empty() || v.find('|') != std::string::npos || ("|" + std::string(spec.choices) + "|").find("|" + v + "|") == std::string::npos)
+        {
+            error = "the value is one of " + std::string(spec.choices);
             return false;
         }
         return true;

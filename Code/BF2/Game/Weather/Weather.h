@@ -24,16 +24,30 @@ const char* nameOf(Mode mode);
 bool        modeOf(const std::string& name, Mode& mode);
 std::string lower(std::string text);
 
-// 0 to 1, except for the last three. All of them 0: what the map has by itself.
+// A colour that somebody gives a weather, and how much of it, 0 to 1. Without one it comes from the map's own fog and sun.
+struct Paint
+{
+    float share, color[3];
+
+    Paint() : share(0) { color[0] = color[1] = color[2] = 1.0f; }
+};
+enum { OfHaze, OfClouds, OfLight, OfSnow, OfSand, PaintCount };
+
+// 0 to 1, except for lightning, wind, its direction and the brightness. As it begins: what the map has by itself. The colours show only
+// as far as there is a weather.
 struct Levels
 {
     float cloud, rain, snow, storm, fog, sand;
     float lightning;                    // bolts and flashes a minute
     float wind;                         // metres per second, on top of the map's
     float from;                         // degrees, where the wind and the clouds come from: 0 north (+z), 90 east (+x)
+    float mapColor;                     // how much of the hue of the map's own horizon stays in the grey of the haze, the clouds and the light
+    float brightness;                   // of the light that is left, times what the engine works out
+    Paint paints[PaintCount];
 
-    Levels() : cloud(0), rain(0), snow(0), storm(0), fog(0), sand(0), lightning(0), wind(0), from(0) {}
+    Levels() : cloud(0), rain(0), snow(0), storm(0), fog(0), sand(0), lightning(0), wind(0), from(0), mapColor(0), brightness(1) {}
 };
+const float kDarkest = 0.25f, kBrightest = 2.0f;            // Levels::brightness
 Levels between(const Levels& a, const Levels& b, float share);
 
 // How far one sees through it, in metres; 0: as far as the map lets one. The picture fades by it.
@@ -82,7 +96,7 @@ struct Climate
     float weight[kMostKinds];
     float holdLow, holdHigh;            // seconds
     float wind;                         // a factor
-    float from;                         // of Levels; below 0: drawn from the seed
+    float from;                         // of Levels; below 0: drawn from the seed. In the mode Fixed it is that, in Dynamic around it
 
     Climate();
     bool known() const;                 // one that has nothing to offer keeps the weather of the map
@@ -138,6 +152,8 @@ public:
     void setMode(Mode mode, Kind fixed, float seconds);
     void call(Kind kind, float seconds);
     void release(float seconds);        // the order ends: back to what the mode says
+    // Its kinds have changed (setKinds, setClimate): the same weather by its new values, `now` in the new ones. The wind keeps its way.
+    void again(Mode mode, Kind fixed, Kind now, float seconds);
     void setLimited(bool limited);
     void setClimate(const Climate& climate) { m_climate = climate; }    // before setMode
     void setChangeTime(float seconds) { m_changeTime = seconds; }   // for those that come by themselves; 0: drawn
@@ -187,7 +203,8 @@ public:
 
 private:
     void  tick();
-    void  changeTo(Kind kind, float seconds);
+    void  changeTo(Kind kind, float seconds) { changeTo(kind, goalOf(kind), seconds); }
+    void  changeTo(Kind kind, const Levels& goal, float seconds);
     void  drawNext(bool soon);
     Kind  draw(Kind now);
     float drawn(float low, float high);

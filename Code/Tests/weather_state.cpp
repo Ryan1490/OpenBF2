@@ -214,6 +214,106 @@ void changeOrder()
     }
 }
 
+// What a map paints its weather with comes with it, mixes with what was there, and is the same on a client.
+void colours()
+{
+    Kinds kinds;
+    Kind kind = Clear;
+    Levels red = kinds.levelsOf(Rain), blue = kinds.levelsOf(Snow);
+    std::string trouble;
+    CHECK(setPart(red, "hazeColor", "1/0/0", trouble) && setPart(red, "brightness", "0.5", trouble) && setPart(blue, "hazeColor", "0/0/1", trouble));
+    CHECK(kinds.set("rain", red, kind) && kind == Rain && kinds.set("snow", blue, kind) && kind == Snow);
+    Weather weather;
+    weather.setKinds(kinds);
+    weather.begin(Fixed, Rain, Climate(), 5);
+    CHECK(partOf(weather.levels(), "hazeColor") == "1/0/0" && weather.levels().brightness == 0.5f && partOf(weather.levels(), "cloudColor") == "none");
+    weather.call(Snow, 10.0f);
+    float last = 1.0f;
+    for (int i = 0; i < 110; ++i)
+    {
+        weather.advance(0.1);
+        const Paint& haze = weather.levels().paints[OfHaze];
+        CHECK(std::fabs(haze.share - 1.0f) < 0.0001f && std::fabs(haze.color[0] + haze.color[2] - 1.0f) < 0.0001f && haze.color[1] == 0.0f);
+        CHECK(haze.color[0] <= last && haze.color[0] > last - 0.05f);
+        last = haze.color[0];
+        // The state as a client gets it, to the last bit, in the middle of a change that comes in the middle of another.
+        if (i == 50)
+            weather.call(Rain, 10.0f);
+        if (i == 60)
+            weather.call(Snow, 4.0f);
+        State told;
+        const std::vector<unsigned char> bytes = pack(weather.state(), weather.kinds());
+        CHECK(unpack(&bytes[0], bytes.size(), weather.kinds(), told) && told == weather.state());
+        last = i == 50 ? 1.0f : last;
+        if (i == 50)
+            break;
+    }
+    weather.advance(4.0);
+    weather.call(Snow, 4.0f);
+    State told;
+    std::vector<unsigned char> bytes = pack(weather.state(), weather.kinds());
+    CHECK(unpack(&bytes[0], bytes.size(), weather.kinds(), told) && told == weather.state());
+    weather.advance(5.0);
+    CHECK(partOf(weather.levels(), "hazeColor") == "0/0/1" && weather.levels().brightness == 1.0f);
+    // A clear sky has no colour of its own: the blue goes without turning into another.
+    weather.call(Clear, 10.0f);
+    weather.advance(5.0);
+    CHECK(weather.levels().paints[OfHaze].share > 0.1f && weather.levels().paints[OfHaze].share < 0.9f && weather.levels().paints[OfHaze].color[2] == 1.0f);
+    weather.advance(6.0);
+    CHECK(partOf(weather.levels(), "hazeColor") == "none");
+    // No light at all, or too much of it, is nothing that a server says.
+    const size_t brightness = 4 + 2 * 4 + 4 * 4 + 9 * 4 + 1;
+    for (const int wrong : { 0, 24, 201, 255 })
+    {
+        bytes[brightness] = static_cast<unsigned char>(wrong);
+        CHECK(!unpack(&bytes[0], bytes.size(), weather.kinds(), told));
+    }
+    bytes[brightness] = 100;
+    CHECK(unpack(&bytes[0], bytes.size(), weather.kinds(), told));
+
+    // The map is changed while it is played: its storm gets other levels. The wind keeps its way unless the map says where it comes from.
+    Weather one;
+    one.begin(Fixed, Storm, Climate(), 9);
+    one.advance(20.0);
+    const float from = one.state().after.from;
+    Kinds more;
+    Levels less = more.levelsOf(Storm);
+    less.rain = 0.2f;
+    CHECK(more.set("before", Levels(), kind) && more.set("storm", less, kind) && kind == Storm);
+    one.setKinds(more);
+    one.again(Fixed, Storm, Storm, 2.0f);
+    CHECK(one.levels().rain == 1.0f);
+    one.advance(2.1);
+    CHECK(one.levels().rain == 0.2f && one.levels().storm == 1.0f && one.state().after.from == from && one.state().kind == Storm && !one.called());
+    Climate west;
+    west.from = 270.0f;
+    one.setClimate(west);
+    one.again(Fixed, Storm, Storm, 1.0f);
+    CHECK(one.state().after.from == 270.0f);
+    Weather other;
+    other.begin(Fixed, Rain, west, 9);
+    CHECK(other.state().after.from == 270.0f);
+    // Nothing is there: nothing comes.
+    Weather none;
+    none.begin(Original, Clear, Climate(), 9);
+    none.again(Original, Clear, Clear, 1.0f);
+    CHECK(!none.active());
+    // A map without a climate gets one while it is played: its weather begins, and changes from then on.
+    Weather late;
+    late.begin(Dynamic, Clear, Climate(), 9);
+    late.advance(30.0);
+    CHECK(!late.active());
+    Climate wet;
+    wet.weight[Rain] = 1.0f;
+    wet.holdLow = wet.holdHigh = 60.0f;
+    late.setClimate(wet);
+    late.again(Dynamic, Clear, Clear, 2.0f);
+    CHECK(late.active());
+    for (int i = 0; i < 600 && late.state().kind != Rain; ++i)
+        late.advance(1.0);
+    CHECK(late.state().kind == Rain);
+}
+
 void sight()
 {
     const Kinds& kinds = ownKinds();
@@ -517,6 +617,7 @@ int main(int count, char** arguments)
     original();
     noJumps();
     changeOrder();
+    colours();
     sight();
     wallOfSand();
     clouds();

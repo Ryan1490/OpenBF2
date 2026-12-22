@@ -22,6 +22,9 @@ struct Volume
 };
 const Volume& shapes();                 // every value equally often. Made by all the cores there are when it is first asked for.
 const Volume& details();
+// Whether both are there. If not, they are made beside the game from now on, at half of the cores; finishShapes waits for the end of that.
+bool shapesMade();
+void finishShapes();
 Volume smaller(const Volume& volume);   // half as large each way, for the next level of a texture
 
 const float kShapeAcross = 5200.0f, kShapeHigh = 2600.0f, kDetailSize = 640.0f;     // metres
@@ -60,10 +63,15 @@ struct Colours
     float glow[3];                      // on the side of the sun
     float mist[3], dust[3];             // of a mist on the ground, and of the sand that a storm carries
     float within[3];                    // of the clouds, for who is in them
+    float light[3];                     // times all that the map lights with
+    float snow[3];                      // of what lies on the ground, in a white light
+    float flake[3];                     // of what falls: times its colour
     float night;                        // whether this map is dark by itself, 0 to 1
 };
-// `over`: how much of the clouds is below the eye, 0 to 1.
-Colours coloursFor(const weather::Levels& levels, const float fog[3], const float sun[3], const float tint[4], float over);
+// `over`: how much of the clouds is below the eye, 0 to 1. The colours that the map gives its weather come before those that are worked out.
+Colours coloursFor(const weather::Levels& levels, const float fog[3], const float sun[3], float over);
+// A closed cover as one sees it from below, 0 to 1.
+void seenAs(const Colours& colours, float cloud[3]);
 
 } // namespace clouds
 } // namespace geom

@@ -498,11 +498,15 @@ add_custom_target(bf2_editor_renddx9
             "${BF2_EDITOR_RENDDX9_DIR}/bin/RendDX9.dll" "${BF2_EDITOR_OUTPUT_DIR}/RendDX9.dll"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${BF2_EDITOR_RENDDX9_DIR}/atlas_bin/TextureAtlasBuilder.dll" "${BF2_EDITOR_OUTPUT_DIR}/TextureAtlasBuilder.dll"
+    # The engine's own shaders and the climates of the maps, as beside BF2.exe: docs/engine-shaders.md, docs/weather.md.
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${BF2_ENGINE_SHADER_ARCHIVE}" "${BF2_CLIENT_OUTPUT_DIR}/openbf2_climates.txt" "${BF2_EDITOR_OUTPUT_DIR}"
     WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/Code/Build"
     COMMENT "Building the editor's ${BF2_PLUGIN_FLAVOUR} RendDX9.dll and TextureAtlasBuilder.dll (into ${BF2_EDITOR_RENDDX9_DIR})"
     VERBATIM
 )
 set_property(TARGET bf2_editor_renddx9 PROPERTY FOLDER "BF2Editor")
+add_dependencies(bf2_editor_renddx9 bf2_engine_shaders)
 add_dependencies(bf2_editor bf2_editor_renddx9)
 
 # ---- The strict companion link --------------------------------------------------------------------

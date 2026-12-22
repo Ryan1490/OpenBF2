@@ -21,6 +21,7 @@
 #include "../../Game/Weather/WeatherSplashes.h"
 #include "../../Game/Weather/WeatherTracks.h"
 #include "../../RendDX9/RendDX9Base.h"
+#include "../../RendDX9/ShaderLoading.h"
 #include "../../RendDX9/ShaderParameter.h"
 #include "../../RendDX9/Texture.h"
 #include "../../RendMisc/IRenderView.h"
@@ -91,6 +92,11 @@ struct Roof
     bool  valid;
     float centre[2], half;
 };
+struct Area                             // x and z
+{
+    bool  any;
+    float low[2], high[2];
+};
 
 struct State
 {
@@ -101,6 +107,7 @@ struct State
         std::memset(&mist, 0, sizeof(mist));
         std::memset(blown, 0, sizeof(blown));
         std::memset(roofs, 0, sizeof(roofs));
+        std::memset(&stale, 0, sizeof(stale));
         std::memset(textures, 0, sizeof(textures));
         std::memset(constants, 0, sizeof(constants));
         std::memset(fallen, 0, sizeof(fallen));
@@ -122,6 +129,7 @@ struct State
     void*                   quadDeclaration;
     void*                   trackDeclaration;
     Roof                    roofs[2];       // near, level
+    Area                    stale;          // what has changed on the second since it was drawn
     unsigned int            levelChanges;
     double                  levelDrawn;
     float                   top, depthScale;
@@ -289,7 +297,7 @@ bool ready()
     if (!readyEffect() || !readyPictures() || (!g_draw.corners && !makeCorners()) || (!g_draw.depth && !makeRoofs()))
     {
         g_draw.failed = true;               // until the device is reset or the level ends
-        ::renddx9abi::logf("Weather: the graphics card has no room for it, or its shaders are missing; it is not drawn");
+        ::renddx9abi::logf("Weather: the graphics card has no room for it, or its shaders are missing: the map keeps its own weather");
     }
     return !g_draw.failed;
 }
@@ -465,11 +473,11 @@ void drawTracks(const Vec3& eye)
 
 // ---- the roofs --------------------------------------------------------------------------------------------
 
-// `side` 0 for the left half of the texture, 1 for the right one.
-void drawRoof(int side)
+// `side` 0 for the left half of the texture, 1 for the right one; `part` of it, or 0 for all.
+void drawRoof(int side, const Area* part)
 {
     Roof& roof = g_draw.roofs[side];
-    const float half = roof.half, shift = side ? 0.5f : -0.5f;
+    const float half = roof.half, shift = side ? 0.5f : -0.5f, texel = 2.0f * half / kRoofSide;
     Mat4 matrix = Mat4::getIdentity();
     matrix.m[0] = 0.5f / half;
     matrix.m[5] = 0.0f;
@@ -480,16 +488,58 @@ void drawRoof(int side)
     matrix.m[13] = -roof.centre[1] / half;
     matrix.m[14] = g_draw.top * g_draw.depthScale;
 
-    const D3DRECT all = { side * kRoofSide, 0, (side + 1) * kRoofSide, kRoofSide };
-    const RECT whole = { all.x1, all.y1, all.x2, all.y2 };
+    float low[2] = { roof.centre[0] - half, roof.centre[1] - half };
+    float high[2] = { roof.centre[0] + half, roof.centre[1] + half };
+    D3DRECT cleared = { side * kRoofSide, 0, (side + 1) * kRoofSide, kRoofSide };
+    RECT inside = { cleared.x1 + 2, 2, cleared.x2 - 2, kRoofSide - 2 };
+    if (part)                                   // whole texels, with some to spare
+    {
+        const auto at = [&](float metres) { return static_cast<LONG>(bounded(metres / texel, 0.0f, static_cast<float>(kRoofSide))); };
+        inside.left = std::max(inside.left, cleared.x1 + at(part->low[0] - low[0] - 4.0f * texel));
+        inside.right = std::min(inside.right, cleared.x1 + at(part->high[0] - low[0] + 4.0f * texel));
+        inside.top = std::max(inside.top, at(high[1] - part->high[1] - 4.0f * texel));
+        inside.bottom = std::min(inside.bottom, at(high[1] - part->low[1] + 4.0f * texel));
+        if (inside.left >= inside.right || inside.top >= inside.bottom)
+            return;
+        for (int axis = 0; axis < 2; ++axis)
+        {
+            low[axis] = std::max(low[axis], part->low[axis] - 6.0f * texel);
+            high[axis] = std::min(high[axis], part->high[axis] + 6.0f * texel);
+        }
+        cleared.x1 = inside.left;
+        cleared.y1 = inside.top;
+        cleared.x2 = inside.right;
+        cleared.y2 = inside.bottom;
+    }
+    const RECT whole = { cleared.x1, cleared.y1, cleared.x2, cleared.y2 };
     device()->SetScissorRect(&whole);           // the one of the other half would hold back the clearing
-    dx9rend::stateManagerClear(D3DCLEAR_ZBUFFER, 0xFFFFFFFFu, 1.0f, 0, 1, &all);
-    const RECT inside = { all.x1 + 2, 2, all.x2 - 2, kRoofSide - 2 };
+    dx9rend::stateManagerClear(D3DCLEAR_ZBUFFER, 0xFFFFFFFFu, 1.0f, 0, 1, &cleared);
     device()->SetScissorRect(&inside);
-    const float low[2] = { roof.centre[0] - half, roof.centre[1] - half };
-    const float high[2] = { roof.centre[0] + half, roof.centre[1] + half };
     // Without the level there is no roof: seen again with the next picture.
-    roof.valid = sunshadows::drawFromAbove(matrix, low, high, 2.0f * half / kRoofSide, g_draw.depthScale);
+    roof.valid = sunshadows::drawFromAbove(matrix, low, high, texel, g_draw.depthScale);
+}
+
+// What was destroyed or put up again: at once around the camera, now and then on the map of the level.
+void noteChanges()
+{
+    const unsigned int changes = sunshadows::changesOfLevel();
+    if (changes == g_draw.levelChanges)
+        return;
+    g_draw.levelChanges = changes;
+    float low[2], high[2];
+    if (!sunshadows::changedArea(low, high))
+        return;
+    const Roof& near1 = g_draw.roofs[0];
+    bool close = true;
+    for (int axis = 0; axis < 2; ++axis)
+    {
+        close = close && low[axis] < near1.centre[axis] + near1.half && high[axis] > near1.centre[axis] - near1.half;
+        g_draw.stale.low[axis] = g_draw.stale.any ? std::min(g_draw.stale.low[axis], low[axis]) : low[axis];
+        g_draw.stale.high[axis] = g_draw.stale.any ? std::max(g_draw.stale.high[axis], high[axis]) : high[axis];
+    }
+    g_draw.stale.any = true;
+    if (close)
+        g_draw.roofs[0].valid = false;
 }
 
 void placeRoofs(const Vec3& eye)
@@ -667,6 +717,13 @@ void drawBolts(dx9rend::IRenderView* view)
         const float haze = 0.35f + 0.65f * std::exp(-distance / 1500.0f);
         const size_t first = corners.size();
         addBranch(corners, high, low, 6, 5.0f, bolt.light * haze, seed, 2);
+        for (size_t k = first; k < corners.size(); k += 6)
+        {
+            const Vec3 at = { corners[k].from[0], corners[k].from[1], corners[k].from[2] };
+            const float left = throughMist(at);
+            for (size_t i1 = k; i1 < k + 6; ++i1)
+                corners[i1].side[2] *= left;
+        }
         // Beyond the furthest that is drawn, it is brought near along the line of sight.
         const float nearer = distance > furthest ? furthest / distance : 1.0f;
         for (size_t k = first; k < corners.size() && nearer < 1.0f; ++k)
@@ -717,7 +774,11 @@ void shadeOf(Sort sort, float shade[3])
 {
     static const float kShade[SortCount][2] = { { 0.95f, 0.07f }, { 1.12f, 0.06f }, { 0.74f, 0.0f } };      // times the haze, and white
     for (int k = 0; k < 3; ++k)
+    {
         shade[k] = std::min(1.0f, g_look.haze[k] * kShade[sort][0] + kShade[sort][1]);
+        if (sort == Flakes)
+            shade[k] *= g_look.colours.flake[k];
+    }
 }
 
 // 0 on foot, 1 inside a vehicle, 2 from outside.
@@ -817,18 +878,25 @@ void drawSplashes()
 
 void prepareLevel()
 {
-    if (!sunshadows::supported() || !device())
+    if (!sunshadows::supported() || !device() || !drawable())
         return;
     const std::chrono::steady_clock::time_point begun = std::chrono::steady_clock::now();
+    // The effects are read once and stay: somebody may call a weather for a map that has none, and compiling takes seconds.
     if (!readyEffect())
         return;
-    readyPictures();
-    takeTextures();
-    clouds::shapes();
-    clouds::details();
+    const weather::Shared* const from = shared();
+    if (from && from->expected)
+    {
+        readyPictures();
+        takeTextures();
+        clouds::shapes();
+        clouds::details();
+    }
     ::renddx9abi::logf("Weather: ready for the level, %d ms",
                        static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begun).count()));
 }
+
+bool drawable() { return !g_draw.failed && !dx9rend::shortShaders(); }
 
 void heights(float& low, float& top)
 {
@@ -874,28 +942,24 @@ void drawRoofs()
     g_draw.eye = eye;
     g_draw.eyeKnown = true;
 
-    const unsigned int changes = sunshadows::changesOfLevel();
-    if (changes != g_draw.levelChanges)
-    {
-        g_draw.levelChanges = changes;
-        g_draw.roofs[0].valid = false;
-        if (g_draw.time - g_draw.levelDrawn > kLevelEvery)
-            g_draw.roofs[1].valid = false;
-        else
-            g_draw.levelChanges = changes - 1u;     // looked at again
-    }
+    noteChanges();
     placeRoofs(eye);
-    if (!g_draw.roofs[0].valid || !g_draw.roofs[1].valid)
+    const bool changed = g_draw.stale.any && g_draw.time - g_draw.levelDrawn > kLevelEvery;
+    if (!g_draw.roofs[0].valid || !g_draw.roofs[1].valid || changed)
     {
         device()->SetTexture(kRoofSampler, 0);              // nothing reads it while it is drawn
         dx9rend::stateManagerPush();
         dx9rend::stateManagerSetRenderState(D3DRS_MULTISAMPLEANTIALIAS, 0);
         dx9rend::stateManagerSetRenderTarget(0, g_draw.colour);
         dx9rend::stateManagerSetDepthStencilSurface(g_draw.depth);
-        for (int side = 0; side < 2; ++side)
-            if (!g_draw.roofs[side].valid)
-                drawRoof(side);
-        g_draw.levelDrawn = g_draw.time;
+        if (!g_draw.roofs[0].valid)
+            drawRoof(0, 0);
+        if (!g_draw.roofs[1].valid || changed)
+        {
+            drawRoof(1, g_draw.roofs[1].valid ? &g_draw.stale : 0);
+            g_draw.stale.any = false;
+            g_draw.levelDrawn = g_draw.time;
+        }
         lightManagerSetDepthStencil(0);
         lightManagerRestoreRendererTarget0();
         dx9rend::stateManagerPop();
@@ -1021,6 +1085,15 @@ void applyTo(void* d3dxEffect)
 {
     if (!g_draw.serial || !d3dxEffect)
         return;
+    if (g_draw.any)
+    {
+        // An effect of a mod may have had textures of its own there.
+        bool taken = false;
+        for (unsigned int sampler = kTrackSampler; sampler <= kRoofSampler; ++sampler)
+            taken = dx9rend::stateManagerClaimSampler(sampler) || taken;
+        if (taken)
+            bindMaps();
+    }
     unsigned int& serial = g_draw.applied[d3dxEffect];
     if (serial == g_draw.serial)
         return;
@@ -1122,9 +1195,11 @@ void drawFall()
     dx9rend::stateManagerPop();
 }
 
-void releaseDeviceObjects()
+namespace {
+
+// All that a weather has drawn or loaded; the effects stay. A level without one must not go short of the memory.
+void releasePictures()
 {
-    forgetMirrors();
     if (IDirect3DDevice9* const d3d = device())
     {
         if (g_draw.depthTexture)
@@ -1148,6 +1223,23 @@ void releaseDeviceObjects()
     releaseCom(g_draw.colour);
     releaseCom(g_draw.drops);
     releaseCom(g_draw.corners);
+    for (dx9rend::EngineTexture*& mine : g_draw.textures)
+    {
+        if (mine)
+            dx9rend::textureReleaseRef(mine);
+        mine = 0;
+    }
+    g_draw.given = 0;
+    g_draw.roofs[0].valid = g_draw.roofs[1].valid = g_draw.stale.any = false;
+}
+
+} // namespace
+
+void releaseDeviceObjects()
+{
+    forgetMirrors();
+    releasePictures();
+    clouds::finishShapes();
     if (g_draw.effect)
         dx9rend::effectRelease(g_draw.effect);
     if (g_draw.clouds)
@@ -1162,7 +1254,6 @@ void releaseDeviceObjects()
             dx9rend::vertexDeclarationRelease(declarations[i]);
     g_draw.effect = 0;
     g_draw.dropDeclaration = g_draw.boltDeclaration = g_draw.quadDeclaration = g_draw.trackDeclaration = 0;
-    g_draw.roofs[0].valid = g_draw.roofs[1].valid = false;
     g_draw.failed = false;
     g_draw.applied.clear();
 }
@@ -1176,13 +1267,10 @@ void forgetLevel()
         ++g_draw.serial;
     g_draw.any = false;
     g_draw.applied.clear();
-    g_draw.roofs[0].valid = g_draw.roofs[1].valid = false;
     g_draw.known = false;
     g_draw.eyeKnown = false;
     g_draw.failed = false;
-    g_draw.cloudy = false;
-    tracks::forget();
-    clouds::forget();
+    releasePictures();
 }
 
 } // namespace weatherfx

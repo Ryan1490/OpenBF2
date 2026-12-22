@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 
 namespace dice {
@@ -93,19 +94,106 @@ std::string placed(const std::string& files, const std::string& folder)
     return result;
 }
 
-struct Part
+struct Number
 {
     const char* name;
     float Levels::* member;
-    float most;
+    float least, most;
 };
-const Part kParts[] = {
-    { "cloud", &Levels::cloud, 1.0f }, { "rain", &Levels::rain, 1.0f }, { "snow", &Levels::snow, 1.0f },
-    { "storm", &Levels::storm, 1.0f }, { "fog", &Levels::fog, 1.0f }, { "sand", &Levels::sand, 1.0f },
-    { "lightning", &Levels::lightning, 60.0f }, { "wind", &Levels::wind, 60.0f },
+const Number kNumbers[] = {
+    { "cloud", &Levels::cloud, 0.0f, 1.0f }, { "rain", &Levels::rain, 0.0f, 1.0f }, { "snow", &Levels::snow, 0.0f, 1.0f },
+    { "storm", &Levels::storm, 0.0f, 1.0f }, { "fog", &Levels::fog, 0.0f, 1.0f }, { "sand", &Levels::sand, 0.0f, 1.0f },
+    { "lightning", &Levels::lightning, 0.0f, 60.0f }, { "wind", &Levels::wind, 0.0f, 60.0f },
+    { "mapColor", &Levels::mapColor, 0.0f, 1.0f }, { "brightness", &Levels::brightness, kDarkest, kBrightest },
+};
+struct Color { const char* name; int first, last; };        // of Levels::paints
+const Color kColors[] = {
+    { "hazeColor", OfHaze, OfHaze }, { "cloudColor", OfClouds, OfClouds }, { "lightColor", OfLight, OfLight }, { "snowColor", OfSnow, OfSnow },
+    { "sandColor", OfSand, OfSand },
 };
 
+template <class T, size_t N>
+const T* named(const T (&all)[N], const std::string& name)
+{
+    for (const T& one : all)
+        if (lower(one.name) == lower(name))
+            return &one;
+    return 0;
+}
+
+std::string shortly(float value)
+{
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.3f", value);
+    std::string result = text;
+    result.erase(result.find_last_not_of('0') + 1);
+    if (result[result.size() - 1] == '.')
+        result.erase(result.size() - 1);
+    return result;
+}
+
 } // namespace
+
+const char* const kParts[] = { "cloud", "rain", "snow", "storm", "fog", "sand", "lightning", "wind", "mapColor", "brightness", "hazeColor",
+                               "cloudColor", "lightColor", "snowColor", "sandColor", 0 };
+
+bool setPart(Levels& levels, const std::string& part, const std::string& value, std::string& trouble)
+{
+    if (const Number* const one = named(kNumbers, part))
+    {
+        if (number(std::vector<std::string>(1, value), 0, one->least, one->most, levels.*(one->member)))
+            return true;
+        trouble = std::string(one->name) + " <" + shortly(one->least) + " to " + shortly(one->most) + ">";
+        return false;
+    }
+    // `color` is the haze, the clouds and the sand in one.
+    static const Color kAll = { "color", OfHaze, OfClouds };
+    const bool all = lower(part) == "color";
+    const Color* const one = all ? &kAll : named(kColors, part);
+    if (!one)
+    {
+        trouble = "'" + part + "' is not known";
+        return false;
+    }
+    Paint read;
+    if (lower(value) != "none")
+    {
+        std::vector<std::string> numbers(1);
+        for (char each : value)
+            if (each == '/')
+                numbers.push_back(std::string());
+            else
+                numbers.back() += each;
+        bool good = numbers.size() == 3;
+        for (int k = 0; k < 3 && good; ++k)
+            good = number(numbers, k, 0.0f, 255.0f, read.color[k]);
+        if (!good)
+        {
+            trouble = std::string(one->name) + " <red>/<green>/<blue>, 0 to 1 or 0 to 255, or none";
+            return false;
+        }
+        if (std::max(read.color[0], std::max(read.color[1], read.color[2])) > 1.0f)
+            for (float& each : read.color)
+                each /= 255.0f;
+        read.share = 1.0f;
+    }
+    for (int i = one->first; i <= one->last; ++i)
+        levels.paints[i] = read;
+    if (all)
+        levels.paints[OfSand] = read;
+    return true;
+}
+
+std::string partOf(const Levels& levels, const std::string& part)
+{
+    if (const Number* const one = named(kNumbers, part))
+        return shortly(levels.*(one->member));
+    const Color* const color = named(kColors, part);
+    if (!color)
+        return "";
+    const Paint& paint = levels.paints[color->first];
+    return paint.share <= 0.0f ? std::string("none") : shortly(paint.color[0]) + "/" + shortly(paint.color[1]) + "/" + shortly(paint.color[2]);
+}
 
 size_t File::begin(const std::string& name)
 {
@@ -138,7 +226,7 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
             continue;
         const std::string word = lower(words[0]), second = words.size() > 1 ? lower(words[1]) : std::string();
         std::string trouble, all;
-        float one = 0.0f, two = 0.0f, three = 0.0f;
+        float one = 0.0f, two = 0.0f;
 
         if (word == "climate")
         {
@@ -245,10 +333,6 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
         {
             Levels levels = kinds.levelsOf(kind);
             Look& look = m_looks[lower(kinds.nameOf(kind))];
-            const Part* part = 0;
-            for (const Part& each : kParts)
-                if (word == each.name)
-                    part = &each;
             Kind like = Clear;
             if (word == "like")
             {
@@ -260,25 +344,6 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
                     if (const Look* const other = like == kind ? 0 : lookOf(kinds, like))
                         look = *other;
                     loopsSaid = effectsSaid = false;
-                }
-            }
-            else if (part)
-            {
-                if (!number(words, 1, 0.0f, part->most, one))
-                    trouble = "a number is missing";
-                else
-                    levels.*(part->member) = one;
-            }
-            else if (word == "color" || word == "colour")
-            {
-                if (!number(words, 1, 0.0f, 1.0f, one) || !number(words, 2, 0.0f, 1.0f, two) || !number(words, 3, 0.0f, 1.0f, three))
-                    trouble = "color <red> <green> <blue>, 0 to 1";
-                else
-                {
-                    look.tinted = true;
-                    look.tint[0] = one;
-                    look.tint[1] = two;
-                    look.tint[2] = three;
                 }
             }
             else if (word == "loop" && second == "none")
@@ -332,7 +397,12 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
                     look.strike = second == "none" ? std::string() : words[1];
             }
             else
-                trouble = "'" + words[0] + "' is not known";
+            {
+                std::string value = words.size() > 1 ? words[1] : std::string();
+                for (size_t i = 2; i < words.size() && i < 4 && named(kNumbers, word) == 0; ++i)
+                    value += "/" + words[i];                // a colour with spaces between its numbers
+                setPart(levels, words[0], value, trouble);
+            }
             kinds.set(kinds.nameOf(kind), levels, kind);
         }
         else
@@ -353,6 +423,12 @@ bool File::climateNamed(const std::string& name, Climate& climate) const
             return true;
         }
     return false;
+}
+
+void File::setClimate(const Climate& climate)
+{
+    const size_t at = begin(climate.name);
+    m_climates[at] = climate;
 }
 
 bool File::climateOf(const std::string& map, Climate& climate) const

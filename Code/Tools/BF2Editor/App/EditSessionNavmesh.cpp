@@ -167,12 +167,15 @@ const std::vector<NavmeshIssue>& EditSession::checkNavmesh()
     return m_navmesh->check();
 }
 
-bool EditSession::changedMoreThanNavmesh() const
+bool EditSession::changedWhatIsPacked() const
 {
-    const std::string ours = kApplyEdit;
+    const std::string mesh = kApplyEdit, weather = "EditorLevelSettings.apply weather.";
     for (size_t i = 0; i < m_history.position(); ++i)
-        if (m_history.entries()[i].doScript.compare(0, ours.size(), ours) != 0)
+    {
+        const std::string& script = m_history.entries()[i].doScript;
+        if (script.compare(0, mesh.size(), mesh) != 0 && script.compare(0, weather.size(), weather) != 0)
             return true;
+    }
     return false;
 }
 
@@ -614,7 +617,7 @@ void EditSession::planNavmesh(SavePlan& plan, bool force)
     part.onWritten([this, withMesh]
     {
         m_navmesh->markSaved(withMesh);
-        if ((!m_document || !m_document->isOpen()) && !changedMoreThanNavmesh())
+        if ((!m_document || (!m_document->isOpen() && !m_document->settingsChanged())) && !changedWhatIsPacked())
             m_history.markSaved();
     });
     part.onReport([folder, changes, withMesh, size](const SavePart& saved)

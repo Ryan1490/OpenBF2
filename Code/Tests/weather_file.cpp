@@ -54,7 +54,7 @@ static void ofAMod()
     CHECK(kinds.size() == KindCount + 3 && kinds.find("dustwall", dust) && dust == KindCount && std::string(kinds.nameOf(dust)) == "dustWall");
     CHECK(kinds.levelsOf(dust).sand == 1.0f && kinds.levelsOf(dust).wind == 20.0f && kinds.rankOf(dust) == 5);
     const Look* const look = file.lookOf(kinds, dust);
-    CHECK(look && look->tinted && look->tint[0] == 0.7f && look->loops.size() == 2 && look->loops[0].files == "weather/howl.ogg,weather/howl2.ogg"
+    CHECK(look && partOf(kinds.levelsOf(dust), "hazeColor") == "0.7/0.5/0.3" && look->loops.size() == 2 && look->loops[0].files == "weather/howl.ogg,weather/howl2.ogg"
           && look->loops[0].volume == 0.8f && look->loops[1].files == "common/sound/far.wav" && look->loops[1].volume == 1.0f);
     CHECK(look && look->effects.size() == 1 && look->effects[0].effect == "e_my_dust" && look->effects[0].height == 3.0f
           && look->strike == "e_my_sparks");
@@ -63,7 +63,7 @@ static void ofAMod()
     // What is said takes the place of what it had from `like`, all of it.
     Kind mistral = Clear;
     const Look* const windy = kinds.find("mistral", mistral) ? file.lookOf(kinds, mistral) : 0;
-    CHECK(windy && windy->tinted && windy->loops.size() == 2 && windy->loops[0].files == "weather/mistral.ogg" && windy->loops[1].files == "weather/shutters.ogg"
+    CHECK(windy && partOf(kinds.levelsOf(mistral), "sandColor") == "0.7/0.5/0.3" && windy->loops.size() == 2 && windy->loops[0].files == "weather/mistral.ogg" && windy->loops[1].files == "weather/shutters.ogg"
           && windy->effects.empty() && windy->strike.empty() && file.lookOf(kinds, dust)->loops.size() == 2);
     // One of the engine's keeps what is not said.
     CHECK(kinds.levelsOf(Storm).lightning == 10.0f && kinds.levelsOf(Storm).rain == 1.0f && ownKinds().levelsOf(Storm).lightning == 3.5f);
@@ -132,6 +132,35 @@ static void ofALevel()
     CHECK(complaints.empty() && !none.climateNamed("level", climate));
 }
 
+// Each part of a weather by its name, from a file, a command or the editor, and back.
+static void parts()
+{
+    Levels levels;
+    std::string trouble;
+    int count = 0;
+    for (const char* const* part = kParts; *part; ++part, ++count)
+        CHECK(setPart(levels, *part, partOf(levels, *part), trouble) && trouble.empty());
+    CHECK(count == 10 + PaintCount);
+    CHECK(setPart(levels, "RAIN", "0.6", trouble) && levels.rain == 0.6f && partOf(levels, "rain") == "0.6");
+    CHECK(setPart(levels, "wind", "99", trouble) && levels.wind == 60.0f && setPart(levels, "brightness", "0", trouble) && levels.brightness == kDarkest);
+    // As the scripts of a map have the colours of its fog.
+    CHECK(setPart(levels, "hazeColor", "165/158/145", trouble) && partOf(levels, "hazeColor") == "0.647/0.62/0.569" && levels.paints[OfClouds].share == 0.0f);
+    CHECK(setPart(levels, "snowcolor", "1/0.5/0", trouble) && partOf(levels, "snowColor") == "1/0.5/0");
+    CHECK(setPart(levels, "color", "0.5/0.4/0.3", trouble) && partOf(levels, "sandColor") == "0.5/0.4/0.3" && partOf(levels, "cloudColor") == "0.5/0.4/0.3"
+          && levels.paints[OfLight].share == 0.0f && partOf(levels, "color").empty());
+    CHECK(setPart(levels, "hazeColor", "None", trouble) && partOf(levels, "hazeColor") == "none");
+    for (const char* wrong : { "", "1", "1/1", "1/1/1/1", "a/b/c", "1//1", "0/x/0", "1/1/nan" })
+        CHECK(!setPart(levels, "cloudColor", wrong, trouble) && !trouble.empty() && partOf(levels, "cloudColor") == "0.5/0.4/0.3");
+    CHECK(!setPart(levels, "rain", "much", trouble) && !setPart(levels, "snows", "1", trouble) && levels.rain == 0.6f);
+
+    Kinds kinds;
+    File file;
+    std::vector<std::string> complaints;
+    file.read("kind rain\nhazeColor 90 100 120\nmapColor 0.5\nbrightness 1.2\nlightColor 1/0.9/0.8\n", kinds, "", &complaints);
+    CHECK(complaints.empty() && partOf(kinds.levelsOf(Rain), "hazeColor") == "0.353/0.392/0.471" && kinds.levelsOf(Rain).mapColor == 0.5f
+          && kinds.levelsOf(Rain).brightness == 1.2f && partOf(kinds.levelsOf(Rain), "lightColor") == "1/0.9/0.8" && kinds.levelsOf(Rain).rain == 0.75f);
+}
+
 static void mistakes()
 {
     Kinds kinds;
@@ -182,6 +211,7 @@ int main()
 {
     ofAMod();
     ofALevel();
+    parts();
     mistakes();
     std::printf(s_failed ? "%d FAILED\n" : "weather file: all passed\n", s_failed);
     return s_failed ? 1 : 0;

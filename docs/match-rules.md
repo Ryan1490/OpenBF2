@@ -103,7 +103,7 @@ whether it has bots, where the engine would go by the one before.
 | Return of the vehicles | a factor on the delay of a spawner, for what one drives |
 | Wait at the start | `m_startDelay`; with bots the engine has always used 0, and still does unless it is chosen |
 | Healing | `gameLogic.regen*` of [armour regeneration](armor-regeneration.md); `regenAIDefault` lets bots heal where a model says that only players do |
-| Weather | `openbf2.weather.*` of [the weather](weather.md): the map's own, one that changes as the climate of the map has it, or one kind for the whole match |
+| Weather | `openbf2.weather.*` of [the weather](weather.md): what the map [sets itself](weather.md#the-weather-of-a-map), its original sky without any weather, one that changes as the climate of the map has it, or one kind for the whole match |
 | Realistic | no mark on a hit, no view from outside, no free camera |
 | Rounds, tickets, time, respawn, friendly fire | the server's settings |
 

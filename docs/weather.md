@@ -6,7 +6,7 @@ picture is in `Geom/Weather` and `Code/Shaders`, in the client alone.
 
 By default nothing happens: a map keeps the weather it was made with, no value of the game is touched and nothing is sent.
 
-- [Commands](#commands) and [how finely it is drawn](#how-finely-it-is-drawn)
+- [Commands](#commands), [the weather of a map](#the-weather-of-a-map) and [how finely it is drawn](#how-finely-it-is-drawn)
 - [A weather of one's own](#a-weather-of-ones-own): kinds, climates, sounds, textures, materials, effects and shaders of a mod
 - [How the state works](#how-the-state-works), [on the network](#on-the-network), [bots](#bots)
 - [In the picture](#in-the-picture), [what one hears](#what-one-hears), [tests](#tests)
@@ -28,14 +28,74 @@ decides, and change nothing.
 | `openbf2.weather.seed` | 0 | The same number gives the same weather at the same time; 0: another one for each match |
 | `openbf2.weather.changeTime` | 0 | Seconds that a change takes; 0: one to three minutes, as drawn |
 | `openbf2.weather.light` | 1 | Light rain and snow only: 0 never, 1 while a client is here that cannot see the weather, 2 always |
+| `openbf2.weather.from` | -1 | Degrees where the wind and the weather come from: 0 north, 90 east. -1: as the climate has it, or drawn for each match |
+| `openbf2.weather.maps` | 1 | 0: what a map [sets itself](#the-weather-of-a-map) does not count. From the next map on |
 | `openbf2.weather.restarts` | 0 | 1: the weather begins again with each round |
 | `openbf2.weather.log` | 0 | Seconds between two lines about it on stderr |
 | `openbf2.weather.status` | | What there is now, and what comes next |
 
 What the scripts of a level set ends with the level.
 
-The engine's menu has the weather of a match among its [rules](match-rules.md). A program started for tests (`BF2_MENU_TESTS` in its
-environment) has a button for it on the pause page too, and its console is never refused.
+The engine's menu has the weather of a match among its [rules](match-rules.md): what the map sets, its original sky without any weather, one
+that changes, or one kind for the whole match. A program started for tests (`BF2_MENU_TESTS` in its environment) has a button for it on the
+pause page too, and its console is never refused.
+
+## The weather of a map
+
+A map says which weather it has, and makes each kind fit its light and its colours, with the lines that one types in the console. They stand in
+**`openbf2_weather.con`, beside its `Init.con` in `server.zip`**. Only this engine opens that file and only the server reads it, so the map
+stays the same for the original game, and clients need nothing. What is chosen in the menu for a match comes before it.
+
+```
+openbf2.weather.mode dynamic
+openbf2.weather.often clear 3
+openbf2.weather.often sandstorm 1
+openbf2.weather.hold 5 10
+
+rem a desert: its storm of sand has the colour of its ground, and rain leaves the light warm
+openbf2.weather.sandColor sandstorm 0.78/0.62/0.42
+openbf2.weather.hazeColor rain 0.55/0.5/0.44
+openbf2.weather.mapColor all 0.6
+```
+
+All of the commands above work there, and these. They are for the map that is loaded: they end with it.
+
+| Command | |
+|---|---|
+| `openbf2.weather.<part> [<weather>\|all] [<value>]` | One part of a weather, from the table below. Without a name: of the one that is there. Without a value: what it is now. `default` takes back what was set |
+| `openbf2.weather.often <weather> <number>` | How often it comes in the mode `dynamic`, 0 for never. The first of these lines begins a climate of the map's own |
+| `openbf2.weather.hold <minutes> [<at most>]` | How long one stays in that mode |
+| `openbf2.weather.save` | Writes all that is set now as the `openbf2_weather.con` of this map, into `Levels/<map>` of the mod. A file that is there stays: the new one is `openbf2_weather_2.con` |
+
+| Part | Value | |
+|---|---|---|
+| `cloud` `rain` `snow` `storm` `fog` `sand` | 0 to 1 | How much of each |
+| `lightning` | 0 to 60 | Flashes a minute |
+| `wind` | 0 to 60 | Metres per second, on top of the map's |
+| `mapColor` | 0 to 1 | How much the air and the light keep the hue of the map's own fog and sun. 0: clouds are grey and fog is white, 1: all in the colour of the map |
+| `brightness` | 0.25 to 2 | Of the light and of all the colours that are worked out |
+| `hazeColor` | a colour | Of the horizon, the distance and the mist on the ground |
+| `cloudColor` | a colour | Of a closed sky, from below |
+| `lightColor` | a colour | Times the light that is left: `1/1/1` changes nothing, `1/0.9/0.75` is warm |
+| `snowColor` | a colour | Of what lies on the ground and of the flakes: ash is `0.35/0.33/0.32` |
+| `sandColor` | a colour | Of a storm of sand, and of the horizon in it |
+| `color` | a colour | The haze, the clouds and the sand in one |
+
+A colour is `red/green/blue`, 0 to 1 or 0 to 255, or `none`: then the engine works it out from the fog and the sun of the map, as it does without
+any of these lines. One is as bright as one sees it by day; a map with a night sky has it as dark as its own. The clear weather has no colours: it is
+the sky that the map was made with.
+
+**While one looks at it.** In a game of one's own on the map, `openbf2.weather.call storm 0` brings a weather at once and each of these lines
+shows within two seconds. The file can lie open too, as `mods/<mod>/Levels/<map>/openbf2_weather.con` beside the archives: each time that it
+is saved in a text editor the match goes by it a second later, without loading the map again. What is wrong with a line stands in the console. When
+all is right it goes into `server.zip`; where both are there, the open one is read last. A `call` or a `stop` in the file is obeyed too, each time that
+it is read. A dedicated server goes on reading it. The game of a host does not while others play with him: he plays too, and could change the weather
+to suit himself. No more than 256 KB of the file count, and no more than 1,000 letters of a line.
+
+**In the editor** (`BF2Editor.exe`) the panel *Level settings* has a group *Weather* for the map and one for each kind, with colours to pick. The view
+shows the weather that is being changed, *In the view now* any other one. Saving the level writes the file; a level that is packed in archives, as
+those of the game are, cannot be saved otherwise, but its weather can: the file lies beside them. The ground that the editor makes
+editable has the shader of the original editor, without water and snow: buildings, trees, roads, sky and mist show them.
 
 ## How finely it is drawn
 
@@ -113,8 +173,8 @@ In a kind:
 | `cloud` `rain` `snow` `storm` `fog` `sand` | 0 to 1: how much of each |
 | `lightning` | Flashes a minute, 0 to 60 |
 | `wind` | Metres per second, on top of the map's |
+| `mapColor` `brightness` `hazeColor` `cloudColor` `lightColor` `snowColor` `sandColor` `color` | As for [a map](#the-weather-of-a-map), on all maps |
 | `like <kind>` | Takes all of another one, its sounds and effects too |
-| `color <r> <g> <b>` | 0 to 1 |
 | `loop <file>[,<file>...] [volume]` | `.ogg` or `.wav` without a seam, four at most |
 | `effect <EffectBundle> [metres]` | Four at most. Not under a roof |
 | `strike <EffectBundle>` | Played where a bolt hits the ground or a roof |
@@ -164,6 +224,8 @@ is not in it keeps its own weather in the mode `dynamic`.
 - **One state** (`weather::Weather`): what there was before the change, what there is after it, when it began and how long it
   takes, the water and the snow on the ground. It follows from the clock of the match, the seed, the climate and the
   orders. It is plain values without the engine.
+- **The colours of a kind** come and go with it (`Levels::paints`), mixed by how much of each there is. Snow that lies on the ground keeps the colour
+  that it fell with.
 - **Nothing jumps.** The wind rises first, the clouds come from where it blows, then rain. The other way round, the rain ends before
   the sky clears. An order in the middle of a change goes on from what there is at that moment.
 - **A front.** A change comes over the horizon on the side of the wind and leaves on the other one (`levelsAt`). The ground gets wet
@@ -182,11 +244,12 @@ is not in it keeps its own weather in the mode `dynamic`.
 
 ## On the network
 
-The server tells the state in 120 bytes: when a client has loaded, when an order or a change begins, and every ten seconds for
-clocks that run apart. A client makes up for a small difference slowly.
+The server tells the state in 164 bytes: when a client has loaded, when an order or a change begins, and every ten seconds for
+clocks that run apart. A client makes up for a small difference slowly; the seconds that it takes to load the map count at once.
 
 - A client says that it can show the weather in seven bits of `ClientInfo` that the retail game leaves at zero and never reads. The
-  size of the packet stays the same.
+  size of the packet stays the same. One that draws none of it, for its graphics card or for `+engineShaders 0`, does not say so and
+  counts as a retail client.
 - Only such clients are told. A retail client never gets the block, and nobody gets one while the mode is `original` and no order is
   given.
 - While a retail client is on the server, rain and snow stay light, there is neither fog nor sand, and the clouds stay out of reach
@@ -208,8 +271,12 @@ For the player beside it the same rule decides whether the name of an enemy show
 
 ## In the picture
 
-It is drawn with the engine's own shaders ([Engine shaders](engine-shaders.md)). With `+engineShaders 0` or on a card that cannot read a
-depth texture, the state runs and nothing is shown.
+It is drawn with the engine's own shaders ([Engine shaders](engine-shaders.md)). With `+engineShaders 0`, on a card that cannot read a
+depth texture or on one that has no room for shaders as long as the engine's, the state runs and nothing is shown: half of a weather would let its
+player see further than the others.
+
+What it needs is made behind the loading screen of a map that has a weather. On the others only the shaders are read; the first order for one there
+has the clouds made beside the game, at half of the cores, for a second or so. All of it is given back at the end of the level.
 
 - **Colours** (`weatherfx::Frame`): sun, sky, fog and water get those of the weather for the length of a picture, then theirs again. They follow
   from those of the map: clouds take the blue out of a day, but not out of a night (`Colours::night`, from the brightness of its fog), and where
@@ -230,8 +297,8 @@ depth texture, the state runs and nothing is shown.
   thinned out by the engine instead (`throughMist`). Beyond the volume the mist is even. At its finest the shadows of the sun lie in it, eight
   looks for each cell, and the eight lamps, fires and explosions that count most for the camera light it around them (`lampsNear`).
 - **Roofs**: two maps of 2048 texels seen from straight above, 96 metres around the camera and the whole level, from the geometry of
-  [Sun shadows](sun-shadows.md). The near one is drawn again when the camera has gone 24 metres, the other one when something was destroyed,
-  every eight seconds at most. Vehicles are not in them.
+  [Sun shadows](sun-shadows.md). The near one is drawn again when the camera has gone 24 metres. Of the other one only the part where something
+  was destroyed is, every eight seconds at most. Vehicles are not in them.
 - **Rain and snow**: three boxes of drops around the camera. Each drop has its place in the world and its turn: more of them fall as
   the rain grows, and none appears at once. Whatever is under a roof is not drawn, pixel by pixel.
 - **Splashes** (`WeatherSplashes`): in the rain a small crown stands wherever a drop hits the ground or the sea within 15 m before the camera, for

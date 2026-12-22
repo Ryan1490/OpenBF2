@@ -25,6 +25,7 @@ float4 CloudFloor : CloudFloor;                 // how far below the eye the clo
                                                 // added, times 1 / metres; how much air there is before them: none for who is among them
 float4 CloudHaze : CloudHaze;                   // of the air at the horizon; w: how much of it is the weather's
 float4 CloudHazeUp : CloudHazeUp;               // x: how much air there is straight above; yzw: what colours it on the side of the sun
+float4 CloudHazeBend : CloudHazeBend;           // x: how fast that gets less above. Worked out before: the older compilers do not take it from here
 float4 CloudFlash[2] : CloudFlash;              // the two brightest: x and z from the eye; 1 / their size squared; how bright
 
 CLOUD_MAP(FrontSampler, sampler, CloudFront, CLAMP)   // cloud, storm, rain or snow, how far the change has come: from horizon to horizon
@@ -310,7 +311,7 @@ float3 HazeSeen(float3 way, float up)
 // the clouds overhead as they are.
 float AirBefore(float up)
 {
-	return (1.0 - exp(-pow(CloudHazeUp.x / (up + 0.008), 1.0 + 0.6 * saturate(CloudHazeUp.x * 2.0)))) * CloudFloor.w;
+	return (1.0 - exp(-pow(CloudHazeUp.x / (up + 0.008), CloudHazeBend.x))) * CloudFloor.w;
 }
 
 float4 SkyPixel(SkyVertex input, uniform bool volume) : COLOR0

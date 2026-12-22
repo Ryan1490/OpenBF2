@@ -101,6 +101,8 @@ bool readyFromAbove();
 // The box of the ground with what stands on it, and a number that changes with what stands there.
 bool groundOf(float* low, float* high);
 unsigned int changesOfLevel();
+// The part of it, x and z, that has changed since this was last asked. False if there is none.
+bool changedArea(float* low, float* high);
 
 // Forgets the level's geometry, at its unloading.
 void forgetLevel();

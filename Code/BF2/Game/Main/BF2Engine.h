@@ -57,6 +57,7 @@ public:
     // Shuts down game/services. [INFERRED] Boolean return; callers discard it.
     bool shutdown();
     bool initEngine();
+    void mountOwnArchives();        // [CHOSEN, not recovered] openbf2_shaders.zip and openbf2_weather.zip
     bool shutdownEngine();
     void initDefaultSettings();
     bool parseParameters(const std::string& cmd);

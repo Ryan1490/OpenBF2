@@ -661,9 +661,9 @@ rule.vehicles1 | No aircraft
 rule.vehicles2 | No armour
 rule.vehicles3 | Infantry only
 rule.weather | Weather
-rule.weather0 | The map's own
+rule.weather0 | The map's settings
 rule.weather1 | Changing
-rule.weather2 | Clear
+rule.weather2 | The original sky
 rule.weather3 | Cloudy
 rule.weather4 | Overcast
 rule.weather5 | Light rain

@@ -140,6 +140,26 @@ float CutoutAlpha(float alpha)
 
 #include "shaders/openbf2_weather.fxh"
 
+bool MistThere(float3 world)
+{
+	return WeatherData[22].w > 0.5 || WeatherData[28].w * world.y > WeatherData[27].x;
+}
+
+// What the mist leaves of a light that is added to a picture: what is before it is in that already.
+float MistClarity(float3 world)
+{
+	float left = 1.0;
+	if (MistThere(world))
+		left = MistBefore(world, true).a;
+	return left;
+}
+
+// The same with the rest of the air.
+float LightThroughAir(float distance, float3 world)
+{
+	return AirClarity(distance) * MistClarity(world);
+}
+
 // A colour at `world` as it is seen from the camera, `distance` metres away.
 float3 ThroughAir(float3 color, float distance, float3 world)
 {
@@ -150,7 +170,7 @@ float3 ThroughAir(float3 color, float distance, float3 world)
 	#endif
 	color = lerp(air, color, AirClarity(distance));
 	// The mist is before the rest: what is far away then ends in the colour that the sky has there. And what flies in a cloud is lost in it.
-	if (WeatherData[22].w > 0.5 || WeatherData[28].w * world.y > WeatherData[27].x)
+	if (MistThere(world))
 	{
 		float4 mist = MistBefore(world, true);
 		color = color * mist.a + mist.rgb;

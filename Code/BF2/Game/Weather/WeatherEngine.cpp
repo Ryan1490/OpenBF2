@@ -4,6 +4,7 @@
 #include "../IGameLogic.h"
 #include "../../Core/ClassManager.h"
 #include "../../Core/Ids.h"
+#include "../../Core/SettingsRepostitory.h"
 #include "../../IO/Console/Console.h"
 #include "../../IO/File/FileManager.h"
 #include "../../IO/Stream/IStream.h"
@@ -59,16 +60,22 @@ Land     s_land;
 #if !DEDICATED
 Splashes s_splashes;
 #endif
-Shared   s_shared = { &s_weather, 0.0f, 0.0f, { 1.0f, 1.0f, 1.0f, 0.0f }, 0, {}, { -1.0f, 0.0f, 0.0f }, false, &s_land, 0, 0 };
+Shared   s_shared = { &s_weather, 0.0f, 0.0f, 0, {}, { -1.0f, 0.0f, 0.0f }, {}, false, &s_land, 0, 0 };
 Settings s_settings;                    // in force
 Settings s_own;                         // without what the scripts of a level said: that ends with the level
 bool     s_server = false;              // this program decides
 bool     s_demo = false;                // because it plays a demo that has not said a word about the weather
 bool     s_loading = false;             // the scripts of a level run
+bool     s_ofMap = false;               // and they are the map's own, not the rules of the match
+bool     s_ruled = false;               // these have chosen the weather
+bool     s_alone = false;               // the editor: nobody plays
 bool     s_waits = false;               // a level has been loaded and has not begun yet
 std::string s_level;                    // the name of its directory
+std::string s_path;                     // the way to it from that of the mod, with a slash at the end
 Climate  s_climate;
-struct { bool on = false; std::string kind; float seconds = 0.0f; } s_order;    // given while the level was loading
+struct { bool on = false, ends = false; std::string kind; float seconds = 0.0f; } s_order;     // by a script or a file while it was read
+std::chrono::steady_clock::time_point s_heardAt;        // the last message of the server
+bool     s_wentOn = true;               // a step has been made since
 
 uint16_t s_told = 0;                    // State::orders of the last message
 bool     s_toldOn = false;
@@ -105,6 +112,8 @@ std::string besideTheProgram(const char* name)
 
 // --- what the files say ---
 
+const char kMapFile[] = "openbf2_weather.con";      // what a map sets itself: commands, as one types them
+
 struct Files
 {
     Kinds kinds;
@@ -113,6 +122,21 @@ struct Files
 bool  s_modIsThere = false;             // its archive is mounted
 Files s_files;                          // with what the level says
 bool  s_ofLevel = false;                // s_files is filled
+Kinds s_shipped;                        // those of s_files, before anybody has changed one
+struct Change { std::string part, kind, value; };
+std::vector<Change> s_everywhere;       // made while there was no level: on all of them
+std::string* s_heard = 0;               // who runs a file wants to know what is wrong with its line
+struct { std::string text; bool fresh = false; double since = 0.0; } s_open;       // kMapFile in the folder of the level
+
+// None of these files comes near to it. What is longer counts up to there, in whole lines, and one is told.
+const size_t kMostText = 262144;
+void shorten(std::string& text, const std::string& name)
+{
+    if (text.size() <= kMostText)
+        return;
+    text.erase(text.find_last_of('\n', kMostText) + 1);
+    say("%s is too long: only its first 256 KB count", name);
+}
 
 bool textOf(const std::string& name, std::string& text)
 {
@@ -123,7 +147,7 @@ bool textOf(const std::string& name, std::string& text)
     if (!stream)
         return false;
     char bytes[4096];
-    while (text.size() < 262144u)
+    while (text.size() <= kMostText)
     {
         const unsigned int read = stream->read(bytes, sizeof(bytes));
         if (!read || read > sizeof(bytes))
@@ -134,8 +158,9 @@ bool textOf(const std::string& name, std::string& text)
     return true;
 }
 
-void add(Files& files, const std::string& text, const std::string& name, const std::string& folder, const std::string& climate)
+void add(Files& files, std::string text, const std::string& name, const std::string& folder, const std::string& climate)
 {
+    shorten(text, name);
     std::vector<std::string> complaints;
     files.file.read(text, files.kinds, folder, &complaints, climate);
     const size_t most = 12;
@@ -175,16 +200,55 @@ const Files& files() { return s_ofLevel ? s_files : ofTheMod(); }
 
 const char kLevelClimate[] = "level";
 
-// The first lines of a level's file are its climate, without a name; openbf2_weather.txt beside its Init.con is nothing but that.
-void readLevel(const std::string& path)
+std::string allKinds()
+{
+    std::string names;
+    for (int i = 0; i < files().kinds.size(); ++i)
+        names += std::string(" ") + files().kinds.nameOf(i);
+    return names;
+}
+
+// A part of one kind of s_files, or of all of them. False: `trouble` says why not.
+bool change(const Change& what, std::string& trouble)
+{
+    Kinds& all = s_files.kinds;
+    Kind first = 0, last = all.size() - 1;
+    if (lower(what.kind) != "all")
+    {
+        if (!all.find(what.kind, first))
+        {
+            trouble = "there is no weather '" + what.kind + "'; all, or one of" + allKinds();
+            return false;
+        }
+        last = first;
+    }
+    for (Kind i = first; i <= last; ++i)
+    {
+        Levels levels = all.levelsOf(i);
+        Kind kind = i;
+        std::vector<std::string> parts(1, what.part);
+        const bool back = lower(what.value) == "default";
+        if (back && lower(what.part) == "color")
+            parts = { "hazeColor", "cloudColor", "sandColor" };
+        for (const std::string& part : parts)
+            if (!setPart(levels, part, back ? partOf(s_shipped.levelsOf(i), part) : what.value, trouble))
+                return false;
+        all.set(all.nameOf(i), levels, kind);
+    }
+    return true;
+}
+
+// The first lines of a level's file are its climate, without a name.
+void readLevel()
 {
     s_files = ofTheMod();
     s_ofLevel = true;
     std::string text;
-    if (textOf(path + "openbf2_weather.txt", text))
-        add(s_files, text, "openbf2_weather.txt of the level", path, kLevelClimate);
-    if (textOf(path + "weather/weather.txt", text))
-        add(s_files, text, "weather/weather.txt of the level", path + "weather/", kLevelClimate);
+    if (textOf(s_path + "weather/weather.txt", text))
+        add(s_files, text, "weather/weather.txt of the level", s_path + "weather/", kLevelClimate);
+    s_shipped = s_files.kinds;
+    for (const Change& one : s_everywhere)
+        change(one, text);
     s_weather.setKinds(s_files.kinds);
 
     for (int i = 0; i < TextureCount; ++i)
@@ -198,17 +262,33 @@ void readLevel(const std::string& path)
     ++s_shared.level;
 }
 
-Climate climateHere()
+// What a weather that changes goes by. One that stays has the wind of it, where the map itself says something about that.
+Climate climateHere(Mode mode)
 {
-    Climate climate;
+    Climate climate, own;
+    const Climate unsaid;
     const File& file = files().file;
-    if (!s_settings.climate.empty())
-        file.climateNamed(s_settings.climate, climate);
-    else if (!file.climateNamed(kLevelClimate, climate) || !climate.known())
+    const bool said = file.climateNamed(kLevelClimate, own);
+    if (mode == Dynamic)
     {
-        climate = Climate();
-        file.climateOf(s_level, climate);
+        if (!s_settings.climate.empty())
+            file.climateNamed(s_settings.climate, climate);
+        else if (said && own.known())
+            climate = own;
+        else
+            file.climateOf(s_level, climate);
+        if (said && (own.holdLow != unsaid.holdLow || own.holdHigh != unsaid.holdHigh))
+        {
+            climate.holdLow = own.holdLow;
+            climate.holdHigh = own.holdHigh;
+        }
     }
+    if (said && own.wind != unsaid.wind)
+        climate.wind = own.wind;
+    if (said && own.from >= 0.0f)
+        climate.from = own.from;
+    if (s_settings.from >= 0.0f)
+        climate.from = s_settings.from;
     return climate;
 }
 
@@ -237,8 +317,8 @@ uint32_t seedHere()
 void begin(uint32_t seed)
 {
     const Mode mode = modeHere();
-    // The files are read only by those who want them.
-    s_climate = mode == Dynamic ? climateHere() : Climate();
+    s_climate = climateHere(mode);
+    s_weather.setKinds(kinds());
     s_weather.setChangeTime(s_settings.changeTime);
     s_weather.begin(mode, kindHere(), s_climate, seed);
     if (mode != Original)
@@ -252,11 +332,11 @@ void begin(uint32_t seed)
 #if !DEDICATED
 // Who hosts a match with others plays in it too: what they type leaves the weather of a match that runs alone. Its rules, scripts, Python
 // and remote administration run with full access and still set it, and so does a program that was started for tests.
-bool typedAgainstOthers()
+bool playsWithOthers()
 {
-    return s_server && !s_demo && !s_loading && io::mainConsole && !(io::mainConsole->getAccess() & 2) && world::playerManager
-           && world::playerManager->getNumberOfHumanPlayers() > 1 && !std::getenv("BF2_MENU_TESTS");
+    return s_server && !s_demo && world::playerManager && world::playerManager->getNumberOfHumanPlayers() > 1 && !std::getenv("BF2_MENU_TESTS");
 }
+bool typedAgainstOthers() { return playsWithOthers() && !s_loading && io::mainConsole && !(io::mainConsole->getAccess() & 2); }
 #endif
 
 // Why the console may not: "" if it may.
@@ -271,10 +351,11 @@ std::string refusal()
     return "The weather is decided by the server";
 }
 
-// A script of a level that this program did not begin as a server: its lines are for the server, which runs them too.
+// A script of a level that this program did not begin as a server: its lines are for the server, which runs them too. And one of a map that
+// nobody asks.
 bool notHere(std::string& answer)
 {
-    if (s_loading && !s_server)
+    if (s_loading && (!s_server || (s_ofMap && !s_settings.maps)))
     {
         answer.clear();
         return true;
@@ -289,6 +370,7 @@ void keep(T Settings::* member, const U& value)
     s_settings.*member = value;
     if (!s_loading)
         s_own.*member = value;
+    s_ruled = s_ruled || (s_loading && !s_ofMap);
 }
 
 void apply()
@@ -296,12 +378,167 @@ void apply()
     if (!s_server || s_loading || s_waits)
         return;
     const Mode mode = modeHere();
-    if (mode == Dynamic && !s_climate.known())
-        s_climate = climateHere();
+    s_climate = climateHere(mode);
     s_weather.setChangeTime(s_settings.changeTime);
     s_weather.setClimate(s_climate);
     s_weather.setMode(mode, kindHere(), 0.0f);
 }
+
+// Something of the kinds or of the climate has been changed: what is there goes by it, soon enough for who tries what suits a map.
+const float kSoon = 2.0f;               // seconds
+void renew()
+{
+    s_weather.setKinds(kinds());
+    if (!s_server || s_loading || s_waits)
+        return;
+    const Mode mode = modeHere();
+    s_climate = climateHere(mode);
+    s_weather.setClimate(s_climate);
+    s_weather.again(mode, kindHere(), s_weather.state().kind, kSoon);
+}
+
+// --- what a map sets itself ---
+
+std::string folderOfLevel()
+{
+    return (hfe::settings ? hfe::settings->stringGet("GSModDirectory", "") : std::string()) + "/" + s_path;
+}
+
+bool readOpen(const std::string& name, std::string& text)
+{
+    text.clear();
+    std::ifstream file(name.c_str(), std::ios::binary);
+    if (!file)
+        return false;
+    char bytes[4096];
+    while (text.size() <= kMostText && file)
+    {
+        file.read(bytes, sizeof(bytes));
+        text.append(bytes, static_cast<size_t>(file.gcount()));
+    }
+    return true;
+}
+
+void run(std::string text, const std::string& name)
+{
+    shorten(text, name);
+    std::istringstream lines(text.compare(0, 3, "\xEF\xBB\xBF") == 0 ? text.substr(3) : text);
+    std::string line;
+    for (int number = 1; io::mainConsole && std::getline(lines, line); ++number)
+    {
+        const char* const blank = " \t\r";
+        line.erase(0, line.find_first_not_of(blank));
+        line.erase(line.find_last_not_of(blank) + 1);
+        const std::string word = lower(line.substr(0, line.find_first_of(blank)));
+        if (line.empty() || word == "rem")
+            continue;
+        std::string trouble, answer;
+        if (word.compare(0, 16, "openbf2.weather.") != 0)
+            trouble = "only commands of openbf2.weather count here";
+        else if (line.size() > 1000)            // OldConsole::executeLine would take no notice of it
+            trouble = "the line is too long";
+        else
+        {
+            s_heard = &trouble;
+            io::mainConsole->executeLine(line + "\n", answer, false, false, false, false, true);
+            s_heard = 0;
+            if (trouble.empty())
+                trouble = answer.substr(0, answer.find_last_not_of("\r\n") + 1);
+        }
+        if (trouble.empty())
+            continue;
+        say("%s", name + ", line " + std::to_string(number) + ": " + trouble);
+        io::mainConsole->output(name + ", line " + std::to_string(number) + ": " + trouble + "\n");
+    }
+}
+
+// That of the archives, then the one in the folder of the level, which takes no archive to change.
+void runMap()
+{
+    std::string text;
+    readOpen(folderOfLevel() + kMapFile, s_open.text);
+    s_open.fresh = false;
+    if (textOf(s_path + kMapFile, text) && text != s_open.text)
+        run(text, std::string(kMapFile) + " of the level");
+    run(s_open.text, folderOfLevel() + kMapFile);
+}
+
+// An order, from whoever may give one.
+void obey(Kind kind, float seconds)
+{
+    s_weather.call(kind, seconds);
+    say("%s", std::string(kinds().nameOf(kind)) + " was called, in " + std::to_string(s_weather.state().lasts / kTicksPerSecond) + " s");
+}
+
+void endOrder(float seconds)
+{
+    s_weather.release(seconds);
+    say("%s", std::string("the order has ended: ") + nameOf(s_weather.mode()));
+}
+
+// Those that were given while a script or a file was read.
+void obeyAll()
+{
+    Kind kind;
+    if (s_order.on && kinds().find(s_order.kind, kind))
+        obey(kind, s_order.seconds);
+    else if (s_order.ends && s_weather.called())
+        endOrder(s_order.seconds);
+    s_order.on = s_order.ends = false;
+}
+
+// Who makes a map has its file open beside the game: it is read again when it has changed, and has been the same twice. Not while others
+// play against who hosts the match: refusal.
+void watch(double seconds)
+{
+    s_open.since += seconds;
+    if (s_open.since < 1.0 || s_demo || !s_settings.maps)
+        return;
+#if !DEDICATED
+    if (playsWithOthers())
+        return;
+#endif
+    s_open.since = 0.0;
+    std::string text;
+    readOpen(folderOfLevel() + kMapFile, text);
+    if (text != s_open.text)
+    {
+        s_open.text = text;
+        s_open.fresh = true;
+        return;
+    }
+    if (!s_open.fresh)
+        return;
+    const std::string now = kinds().nameOf(s_weather.state().kind), fixed = lower(s_settings.kind);
+    const Settings was = s_settings;
+    s_settings = s_own;
+    s_order.on = s_order.ends = false;
+    readLevel();
+    s_loading = s_ofMap = true;
+    runMap();
+    s_loading = s_ofMap = false;
+    if (s_ruled)
+    {
+        s_settings.mode = was.mode;
+        s_settings.kind = was.kind;
+        s_settings.climate = was.climate;
+    }
+    const Mode mode = modeHere();
+    Kind kind = Clear;
+    kinds().find(now, kind);
+    s_climate = climateHere(mode);
+    s_weather.setKinds(kinds());
+    s_weather.setClimate(s_climate);
+    if (s_weather.called() || (mode == s_weather.mode() && (mode != Fixed || fixed == lower(s_settings.kind))))
+        s_weather.again(mode, kindHere(), kind, kSoon);
+    else
+        s_weather.setMode(mode, kindHere(), kSoon);
+    say("%s", folderOfLevel() + kMapFile + " has been read again: " + nameOf(mode) + (mode == Fixed ? " " + s_settings.kind : std::string()));
+    obeyAll();
+}
+
+// Whether there is anything to come, for who gets the pictures of a level ready.
+void foretell() { s_shared.expected = s_weather.active() || (s_server && modeHere() != Original); }
 
 void log(double seconds)
 {
@@ -411,25 +648,6 @@ void blow()
     manager->setGlobalWindDirection(direction);
 }
 
-// The colour of its haze and its clouds: that of the weather that goes, then of the one that comes.
-void tint()
-{
-    float* const to = s_shared.tint;
-    to[3] = 0.0f;
-    if (!s_weather.active())
-        return;
-    const State& state = s_weather.state();
-    const Look* const looks[2] = { file().lookOf(kinds(), state.last), file().lookOf(kinds(), state.kind) };
-    const float share = s_weather.changeAt(0.0f, 0.0f);
-    const float weight[2] = { looks[0] && looks[0]->tinted ? 1.0f - share : 0.0f, looks[1] && looks[1]->tinted ? share : 0.0f };
-    const float all = weight[0] + weight[1];
-    if (!(all > 0.0f))
-        return;
-    for (int i = 0; i < 3; ++i)
-        to[i] = ((looks[0] ? weight[0] * looks[0]->tint[i] : 0.0f) + (looks[1] ? weight[1] * looks[1]->tint[i] : 0.0f)) / all;
-    to[3] = all;
-}
-
 void show(double seconds)
 {
     if (s_weather.active())
@@ -446,7 +664,6 @@ void show(double seconds)
         world::IHeightmapCluster* const ground = cluster();
         s_splashes.step(static_cast<float>(seconds), here.rain, eye, camera.m[8], camera.m[10], ground ? &openHeightAt : 0, ground);
     }
-    tint();
     sounds::step(s_weather, s_shared.half, s_shared.area, static_cast<float>(seconds));
     effects::step(s_weather, s_shared.half, s_shared.area);
 }
@@ -474,7 +691,8 @@ void calm() {}
 
 } // namespace
 
-Settings::Settings() : mode("original"), kind("clear"), seed(0), changeTime(0.0f), light(LightForStrangers), restarts(false), log(0.0f)
+Settings::Settings()
+    : mode("original"), kind("clear"), seed(0), changeTime(0.0f), light(LightForStrangers), restarts(false), maps(true), from(-1.0f), log(0.0f)
 {
 }
 
@@ -527,13 +745,17 @@ void levelBegins(const std::string& levelPath, const std::string& levelName, boo
     s_shared.area = s_shared.half = 0.0f;
     s_settings = s_own;                 // what the level before said has gone with it
     s_demo = demo && !server && !s_weather.active();
-    s_server = server || s_demo;
+    s_server = server || s_demo || s_alone;
     s_loading = true;
     s_waits = s_server;
+    s_ofMap = true;
+    s_ruled = false;
     s_level = levelName;
-    readLevel(levelPath);
-    s_order.on = false;
+    s_path = levelPath;
+    readLevel();
+    s_order.on = s_order.ends = false;
     s_land.forget();
+    foretell();
     // A client keeps what it has been told: the server may have spoken before the map did.
 #if !DEDICATED
     sounds::levelBegins();
@@ -543,9 +765,18 @@ void levelBegins(const std::string& levelPath, const std::string& levelName, boo
 #endif
 }
 
+void levelScriptsRan()
+{
+    if (s_server && !s_demo && s_settings.maps)
+        runMap();
+    s_ofMap = false;
+    foretell();
+}
+
 void levelEnds()
 {
     calm();
+    s_ofLevel = false;                  // what is set now is for all that come
 #if !DEDICATED
     sounds::silence();
     effects::levelEnds();
@@ -567,10 +798,9 @@ bool serverStep(double seconds, int strangers)
     {
         s_waits = false;
         begin(seedHere());
-        if (s_order.on)
-            call(s_order.kind, s_order.seconds);
-        s_order.on = false;
+        obeyAll();
     }
+    watch(seconds);
     s_weather.setLimited(s_weather.active() && (s_settings.light == LightAlways || (s_settings.light == LightForStrangers && strangers > 0)));
     s_weather.advance(seconds);
     blow();
@@ -603,6 +833,13 @@ void clientStep(double seconds)
     if (s_server)
         return;
     s_loading = false;
+    if (!s_wentOn)
+    {
+        // It spoke while the level was loading: the time went on meanwhile.
+        const double since = std::chrono::duration<double>(std::chrono::steady_clock::now() - s_heardAt).count();
+        seconds = since > 1.0 ? (std::max)(seconds, since) : seconds;
+        s_wentOn = true;
+    }
     s_weather.advance(seconds);
     blow();
     show(seconds);
@@ -629,6 +866,9 @@ void received(const unsigned char* data, unsigned int size)
     }
     const bool changed = s_weather.state().orders != state.orders || s_weather.state().on != state.on;
     s_weather.follow(state);
+    s_heardAt = std::chrono::steady_clock::now();
+    s_wentOn = false;
+    foretell();
     if (changed && s_settings.log > 0.0f)
         say("told by the server: %s", status());
 }
@@ -645,18 +885,6 @@ void forget()
 
 // --- the console ---
 
-namespace {
-
-std::string allKinds()
-{
-    std::string names;
-    for (int i = 0; i < kinds().size(); ++i)
-        names += std::string(" ") + kinds().nameOf(i);
-    return names;
-}
-
-} // namespace
-
 std::string setMode(const std::string& name)
 {
     std::string answer;
@@ -666,6 +894,7 @@ std::string setMode(const std::string& name)
     if (!modeOf(name, mode))
         return "openbf2.weather.mode original, fixed or dynamic";
     keep(&Settings::mode, std::string(nameOf(mode)));
+    s_order.on = false;                         // as in a match: an order is for the mode that it was given in
     apply();
     if (mode == Dynamic && s_server && !s_loading && !s_waits && !s_climate.known())
         return "No climate is known for " + s_level + ": it keeps its own weather. openbf2.weather.climate gives it one";
@@ -696,7 +925,6 @@ std::string setClimate(const std::string& name)
     if (!wanted.empty() && !file().climateNamed(wanted, climate))
         return "Neither openbf2_climates.txt nor weather/weather.txt has a climate " + wanted;
     keep(&Settings::climate, wanted);
-    s_climate = Climate();
     if (modeHere() == Dynamic)
         apply();
     return "";
@@ -741,6 +969,178 @@ std::string setRestarts(bool restarts)
     return answer;
 }
 
+std::string setMaps(bool count)
+{
+    std::string answer;
+    if (!notHere(answer))
+        keep(&Settings::maps, count);           // from the next map on
+    return answer;
+}
+
+std::string setFrom(float degrees)
+{
+    std::string answer;
+    if (notHere(answer))
+        return answer;
+    if (!(degrees <= 360.0f))
+        return "openbf2.weather.from 0 to 360 degrees: 0 north, 90 east; -1: as the climate has it";
+    keep(&Settings::from, degrees < 0.0f ? -1.0f : std::fmod(degrees, 360.0f));
+    renew();
+    return "";
+}
+
+void tell(const std::string& text)
+{
+    if (text.empty())
+        return;
+    if (s_heard)
+        *s_heard = s_heard->empty() ? text : *s_heard;
+    else if (io::mainConsole)
+        io::mainConsole->output(text + "\n");
+}
+
+std::string setOnMap(const std::string& part, const std::string& kind, const std::string& value)
+{
+    std::string answer, trouble;
+    if (notHere(answer))
+        return answer;
+    const bool there = s_weather.active() && !s_loading && !s_waits;
+    const Change what = { part, !kind.empty() ? kind : there ? std::string(kinds().nameOf(s_weather.state().kind)) : s_settings.kind, value };
+    if (!s_ofLevel)
+    {
+        s_files = ofTheMod();
+        s_shipped = s_files.kinds;
+    }
+    if (!change(what, trouble))
+        return "openbf2.weather." + part + ": " + trouble;
+    if (!s_ofLevel)
+    {
+        s_everywhere.push_back(what);
+        return "";
+    }
+    renew();
+    Kind meant;
+    if (s_alone && !s_loading && kinds().find(what.kind, meant) && (!there || s_weather.state().kind != meant))
+        s_weather.call(meant, 0.0f);            // one looks at what one sets
+    return there || s_loading || s_waits || !s_server || s_alone ? "" : "There is no weather now: openbf2.weather.call " + what.kind + " shows it";
+}
+
+std::string onMap(const std::string& part, const std::string& name)
+{
+    Kind kind = Clear;
+    const bool named = !name.empty() && kinds().find(name, kind);
+    const bool there = s_weather.active() && (!named || kind == s_weather.state().kind);
+    if (!named)
+        kind = there ? s_weather.state().kind : kindHere();
+    std::string text = partOf(there ? s_weather.state().after : kinds().levelsOf(kind), part);
+    const std::string what = lower(part);
+    if (text == "none" && there && (what == "hazecolor" || what == "cloudcolor"))
+    {
+        char own[64];
+        const float* const color = s_shared.shown[what == "cloudcolor" ? 1 : 0];
+        std::snprintf(own, sizeof(own), ", which makes it %.2f/%.2f/%.2f", color[0], color[1], color[2]);
+        text += own;
+    }
+    return std::string(kinds().nameOf(kind)) + ": " + text;
+}
+
+namespace {
+
+// The climate that the map has for itself, changed by `with`; the first time it begins with nothing.
+template <class With>
+std::string onClimate(With with)
+{
+    std::string answer;
+    if (notHere(answer))
+        return answer;
+    if (!s_ofLevel)
+        return "No map is loaded: this stands in its openbf2_weather.con";
+    Climate own;
+    if (!s_files.file.climateNamed(kLevelClimate, own))
+        own.name = kLevelClimate;
+    with(own);
+    s_files.file.setClimate(own);
+    renew();
+    return "";
+}
+
+std::string quoted(const std::string& name) { return name.find(' ') == std::string::npos ? name : "\"" + name + "\""; }
+
+} // namespace
+
+std::string setOften(const std::string& name, float often)
+{
+    Kind kind;
+    if (!kinds().find(name, kind))
+        return "openbf2.weather.often <weather> <number>, 0 for never:" + allKinds();
+    return onClimate([&](Climate& own) { own.weight[kind] = (std::min)(1000.0f, (std::max)(0.0f, often)); });
+}
+
+std::string setHold(float least, float most)
+{
+    if (!(least > 0.0f && most > 0.0f))
+        return "openbf2.weather.hold <minutes> [<minutes at most>]";
+    return onClimate([&](Climate& own) {
+        own.holdLow = (std::min)(86400.0f, (std::max)(10.0f, 60.0f * (std::min)(least, most)));
+        own.holdHigh = (std::min)(86400.0f, (std::max)(10.0f, 60.0f * (std::max)(least, most)));
+    });
+}
+
+std::string save()
+{
+    std::string answer;
+    if (notHere(answer) || s_loading)
+        return answer;
+    if (!s_server || !s_ofLevel || s_waits)
+        return "No match is running";
+    const Mode mode = s_weather.called() ? Fixed : modeHere();
+    std::string text = "rem The weather of " + s_level + ", as it was in a match. It counts in the folder of the level, or beside the Init.con in its\r\n"
+                       "rem server.zip, under the name " + kMapFile + ".\r\n";
+    char number[64];
+    const auto line = [&](const std::string& what) { text += "openbf2.weather." + what + "\r\n"; };
+    line(std::string("mode ") + nameOf(mode));
+    if (mode == Fixed)
+        line("kind " + quoted(kinds().nameOf(s_weather.called() ? s_weather.state().kind : kindHere())));
+    Climate own;
+    if (mode == Dynamic && !s_settings.climate.empty())
+        line("climate " + quoted(s_settings.climate));
+    else if (mode == Dynamic && file().climateNamed(kLevelClimate, own))
+    {
+        for (int i = 0; i < kinds().size(); ++i)
+            if (own.weight[i] > 0.0f)
+            {
+                std::snprintf(number, sizeof(number), " %g", own.weight[i]);
+                line("often " + quoted(kinds().nameOf(i)) + number);
+            }
+        std::snprintf(number, sizeof(number), "hold %g %g", own.holdLow / 60.0f, own.holdHigh / 60.0f);
+        line(number);
+    }
+    if (s_settings.from >= 0.0f)
+    {
+        std::snprintf(number, sizeof(number), "from %g", s_settings.from);
+        line(number);
+    }
+    for (int i = 0; i < kinds().size(); ++i)
+        for (const char* const* part = kParts; *part; ++part)
+        {
+            const std::string value = partOf(kinds().levelsOf(i), *part);
+            if (value != partOf(s_shipped.levelsOf(i), *part))
+                line(std::string(*part) + " " + quoted(kinds().nameOf(i)) + " " + value);
+        }
+
+    // Nobody's file is written over.
+    std::string name = folderOfLevel() + kMapFile, taken;
+    const bool free = !readOpen(name, taken);
+    for (int i = 2; readOpen(name, taken); ++i)
+        name = folderOfLevel() + "openbf2_weather_" + std::to_string(i) + ".con";
+    std::ofstream to(name.c_str(), std::ios::binary);
+    to << text;
+    to.close();
+    if (!to)
+        return "Cannot write " + name;
+    return "Written to " + name + (free ? "" : std::string(". What counts is ") + kMapFile + ", which was there already");
+}
+
 // Of this program alone, so a client may.
 void setLog(float seconds)
 {
@@ -759,14 +1159,14 @@ std::string call(const std::string& name, float seconds)
     if (s_loading || s_waits)
     {
         s_order.on = true;
+        s_order.ends = false;
         s_order.kind = name;
         s_order.seconds = seconds;
         return "";
     }
     if (!s_server)
         return "No match is running";
-    s_weather.call(kind, seconds);
-    say("%s", std::string(kinds().nameOf(kind)) + " was called, in " + std::to_string(s_weather.state().lasts / kTicksPerSecond) + " s");
+    obey(kind, seconds);
     return "";
 }
 
@@ -776,10 +1176,10 @@ std::string stop(float seconds)
     if (notHere(answer))
         return answer;
     s_order.on = false;
-    if (!s_server || s_loading || s_waits)
-        return "";
-    s_weather.release(seconds);
-    say("%s", std::string("the order has ended: ") + nameOf(s_weather.mode()));
+    s_order.ends = s_loading;
+    s_order.seconds = seconds;
+    if (s_server && !s_loading && !s_waits)
+        endOrder(seconds);
     return "";
 }
 
@@ -822,6 +1222,14 @@ void registerHost()
     classManager->registerSimpleSingleton(std::string(kSingleton), &s_shared);
 }
 
+void previews() { s_alone = true; }
+bool canBeSeen() { return !s_shared.unseen; }
+
+std::string ofLevel()
+{
+    std::string text;
+    return textOf(s_path + kMapFile, text) ? text : std::string();
+}
 void unregisterHost() { classManager->unregisterSimpleSingleton(std::string(kSingleton)); }
 
 } // namespace weather

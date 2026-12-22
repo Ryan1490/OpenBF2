@@ -2050,6 +2050,17 @@ static void mountEngineShaders()
 }
 #endif
 
+// [CHOSEN, not recovered] Mounted first, so that their files come before those of the mod: docs/engine-shaders.md, docs/weather.md.
+void BF2Engine::mountOwnArchives()
+{
+#if !DEDICATED
+    if (!isDedicated())
+        mountEngineShaders();
+#endif
+    mountOfMod("openbf2_weather.zip", "weather", true);
+    weather::modIsThere();
+}
+
 // Initializes services after module registration, in dependency order: logging, file
 // system/search paths, archives, localization/settings, status monitor, mod metadata,
 // renderer, console, and networking. Each failing stage stops initialization.
@@ -2083,13 +2094,7 @@ bool BF2Engine::initEngine()
     if (!bf2Log->initLogFiles(""))
         return false;
 
-#if !DEDICATED
-    // [CHOSEN, not recovered] docs/engine-shaders.md: mounted first, so its files come before the mod's.
-    if (!isDedicated())
-        mountEngineShaders();
-#endif
-    mountOfMod("openbf2_weather.zip", "weather", true);     // [CHOSEN, not recovered] docs/weather.md
-    weather::modIsThere();
+    mountOwnArchives();                         // [CHOSEN, not recovered]
 
     // Archive mounting is only permitted for the duration of this one script.
     io::fileManager->permitMountArchives(true);         // FileManager vptr+0x78

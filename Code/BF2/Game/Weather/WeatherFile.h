@@ -33,14 +33,16 @@ struct Around                           // an effect of the mod's own that stays
 // What a kind of weather brings besides its Levels.
 struct Look
 {
-    bool  tinted;
-    float tint[3];                      // of its haze and its clouds, 0 to 1
     std::vector<Recording> loops;       // heard while it lasts
     std::vector<Around> effects;
     std::string strike;                 // the EffectBundle where its lightning hits the ground
-
-    Look() : tinted(false) { tint[0] = tint[1] = tint[2] = 1.0f; }
 };
+
+// What a weather has, by the names that files, commands and the editor have for it: `rain` 0.5, `hazeColor` 0.6/0.55/0.5. A colour is
+// of 0 to 1, or of 0 to 255 when one of its numbers is over 1, or "none".
+extern const char* const kParts[];      // the last one is null
+bool        setPart(Levels& levels, const std::string& part, const std::string& value, std::string& trouble);
+std::string partOf(const Levels& levels, const std::string& part);
 
 class File
 {
@@ -54,6 +56,7 @@ public:
     // `map` is the name of the level's directory, without regard to upper and lower case.
     bool climateOf(const std::string& map, Climate& climate) const;
     bool climateNamed(const std::string& name, Climate& climate) const;
+    void setClimate(const Climate& climate);            // in the place of the one that has its name
     size_t climates() const { return m_climates.size(); }
 
     // 0: this file has nothing to say about it.

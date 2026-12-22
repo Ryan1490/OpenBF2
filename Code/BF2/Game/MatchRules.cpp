@@ -35,8 +35,8 @@ const Offer& offer(Rule rule)
         { "vehicleDelay", 100, { 25, 50, 100, 200, 300 } },
         { "realistic", 0, yes },
         { "range", 100, { 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 250, 300 } },
-        // Not the clear one: it is the map's own.
-        { "weather", MapWeather, { MapWeather, ChangingWeather, FirstWeather + weather::Cloudy, FirstWeather + weather::Overcast,
+        // The clear one is the sky that the map was made with, whatever it says about a weather.
+        { "weather", MapWeather, { MapWeather, FirstWeather + weather::Clear, ChangingWeather, FirstWeather + weather::Cloudy, FirstWeather + weather::Overcast,
                                    FirstWeather + weather::Fog, FirstWeather + weather::Sandstorm,
                                    FirstWeather + weather::LightRain, FirstWeather + weather::Rain, FirstWeather + weather::Storm,
                                    FirstWeather + weather::LightSnow, FirstWeather + weather::Snow, FirstWeather + weather::Blizzard } },
@@ -47,9 +47,12 @@ const Offer& offer(Rule rule)
 int stepped(Rule rule, int value, int by)
 {
     const std::vector<int>& values = offer(rule).values;
-    int place = static_cast<int>(std::lower_bound(values.begin(), values.end(), value) - values.begin());
-    const bool offered = place < static_cast<int>(values.size()) && values[place] == value;
-    place += offered || by <= 0 ? by : by - 1;
+    // One that is not offered lies between two of a scale. The weathers are none: they stand in the order that one looks for them.
+    std::vector<int>::const_iterator at = std::find(values.begin(), values.end(), value);
+    const bool offered = at != values.end();
+    if (!offered)
+        at = std::find_if(values.begin(), values.end(), [value](int one) { return one > value; });
+    const int place = static_cast<int>(at - values.begin()) + (offered || by <= 0 ? by : by - 1);
     return values[(std::max)(0, (std::min)(static_cast<int>(values.size()) - 1, place))];
 }
 
@@ -157,6 +160,8 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
         lines.push_back(line("openbf2.kits.mixing", rules[Kits]));
     if (rules[Weather] == ChangingWeather)
         lines.push_back("openbf2.weather.mode dynamic");
+    else if (rules[Weather] == FirstWeather + weather::Clear)
+        lines.push_back("openbf2.weather.mode original");
     else if (rules[Weather] >= FirstWeather)
     {
         lines.push_back(std::string("openbf2.weather.kind ") + weather::nameOf(static_cast<weather::Kind>(rules[Weather] - FirstWeather)));

@@ -26,7 +26,7 @@ float3 RoadIn(float3 paint, float4 light, float3 sunColor, float3 world, float3 
 	s.drinks = 0.6;
 	s.counts = 1.0;
 	s.open = OpenGround(light.rgb);
-	s.snowSun = GROUND_SNOW_SUN;
+	s.onSnow = sun * GROUND_SNOW_SUN;
 	s.place = place;
 	float covered;
 	return WeatheredOpen(s, true, covered);

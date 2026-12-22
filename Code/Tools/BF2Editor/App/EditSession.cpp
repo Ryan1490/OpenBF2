@@ -922,9 +922,19 @@ bool EditSession::planLevelSave(SavePlan& plan, bool everything, std::string& er
 {
     if (!m_document || !m_document->isOpen())
     {
-        // A packed level's objects cannot be saved, its navigation mesh can.
+        // A packed level's objects cannot be saved; its weather and its navigation mesh can, beside the archives.
+        if (m_document)
+            m_document->planSettings(plan, everything);
         planNavmesh(plan, false);
-        if (changedMoreThanNavmesh())
+        if (!plan.parts().empty())
+        {
+            const SavePlan* const all = &plan;
+            plan.part("history").onWritten([this, all]() {
+                if (!all->anyRefused())
+                    m_history.markSaved();
+            });
+        }
+        if (changedWhatIsPacked())
             plan.part("level").refuse("the objects, the terrain and the rest are NOT saved: the level's object files could not be opened "
                                       "(is it still packed in its archives? Extract it first)");
         if (!plan.parts().empty())
@@ -1019,9 +1029,13 @@ bool EditSession::writeLevelSave(SavePlan& plan, bool everything, std::string& r
 std::string EditSession::unsavedSummary()
 {
     if (!m_document || !m_document->isOpen())
-        return m_navmesh->changedSinceSave()
-                   ? "The navigation mesh has changed; the level's object files could not be opened, so nothing else can be saved."
-                   : "The level's object files could not be opened, so nothing can be saved.";
+    {
+        const bool weather = m_document && m_document->settingsChanged(), mesh = m_navmesh->changedSinceSave();
+        if (!weather && !mesh)
+            return "The level's object files could not be opened, so nothing can be saved.";
+        return std::string(weather && mesh ? "The weather and the navigation mesh have" : weather ? "The weather has" : "The navigation mesh has")
+             + " changed; the level's object files could not be opened, so nothing else can be saved.";
+    }
     const LevelDocument::Report report = m_document->inspect();
     std::string text = m_document->describe(report, false) + ".";
     if (!report.unsaved.empty())
@@ -3352,6 +3366,14 @@ bool EditSession::levelSetting(const std::string& key, std::string& value, std::
     if (!file->value(spec->command, spec->index, spec->branch, fileValue))
     {
         error = std::string(spec->file) + " does not set " + spec->command + (spec->index[0] ? " " : "") + spec->index;
+        // What the engine has without the line, for who looks: "storm: 0.75".
+        value = spec->unset ? spec->unset : "";
+        if (value == "default")
+        {
+            const std::string answer = engineLine(std::string(spec->command) + " " + spec->index);
+            const size_t colon = answer.find(": ");
+            value = colon == std::string::npos ? std::string() : answer.substr(colon + 2);
+        }
         return false;
     }
     value = settingFromFile(*spec, fileValue);
@@ -3403,6 +3425,8 @@ bool EditSession::unsetLevelSetting(const std::string& key, std::string& error)
         error = std::string(spec->file) + "'s own " + spec->command + " line is not taken out; set a value instead";
         return false;
     }
+    if (spec->live && spec->unset)
+        engineLine(std::string(spec->command) + (spec->index[0] ? " " : "") + spec->index + " " + spec->unset);
     return true;
 }
 
@@ -3453,7 +3477,7 @@ bool EditSession::listLevelSettings(const std::string& group, std::string& resul
         result += (result.empty() ? "" : "; ") + std::string(specs[i].key) + " = " + (had ? value : std::string("(not set)"));
     }
     if (result.empty())
-        result = "no level settings in '" + group + "' (groups: Teams, Kits, Tickets, View, Light, Fog and sky, Water)";
+        result = "no level settings in '" + group + "' (groups: Teams, Kits, Tickets, View, Light, Fog and sky, Water, Weather, \"Weather: storm\" and so on)";
     return true;
 }
 

@@ -39,10 +39,12 @@
 // [27]    a closed cover of clouds: the heights of its base and its top, what is lost in it in a metre, 1 / its thickness
 // [28]    its colour from inside; 1 while it hangs where one can fly into it
 // [29]    the light of the sky on snow in the open; 1 / how bright the ground has that light
+// [30]    what the map lets its light be in this weather, times all of it
+// [31]    the colour of the snow in a white light
 #if OPENBF2_SHORT_SHADERS
-static const float4 WeatherData[30] = (float4[30])0;        // never any weather: the compiler leaves all that is here out
+static const float4 WeatherData[32] = (float4[32])0;        // never any weather: the compiler leaves all that is here out
 #else
-float4 WeatherData[30];
+float4 WeatherData[32];
 #endif
 
 // What stands on the level, seen from the sky: beside each other, near and level.
@@ -117,9 +119,9 @@ float BesideCamera(float left)
 }
 
 // The same for a colour that has the light of a clear day painted into it.
-float DayLeft(float left)
+float3 DayLeft(float left)
 {
-	return WeatherShows() ? WeatherData[9].x + WeatherData[9].y * left : 1.0;
+	return WeatherShows() ? (WeatherData[9].x + WeatherData[9].y * left) * WeatherData[30].rgb : 1.0;
 }
 
 // The way to the sun, with or without its shadows.
@@ -476,7 +478,7 @@ struct OpenSurface
 	float drinks;               // 1 earth, 0 what gets no darker when it is wet
 	float counts;               // 0 where nothing of it is seen
 	float open;                 // how much of the sky it sees: 0.8 to 1 under the open one
-	float snowSun;              // GROUND_SNOW_SUN or BUILT_SNOW_SUN
+	float3 onSnow;              // the light of the sun on snow there: GROUND_SNOW_SUN or BUILT_SNOW_SUN times that above
 	DropPlace place;
 };
 
@@ -506,7 +508,7 @@ float3 SnowLight(float open, float3 sun)
 // The paint of snow on what is lit by `light` as a whole.
 float3 SnowPaint(float3 light, float open, float3 sun)
 {
-	return SnowIn(float3(0.93, 0.95, 0.97) * SnowLight(open, sun)) / max(light, 0.001);
+	return SnowIn(WeatherData[31].rgb * SnowLight(open, sun)) / max(light, 0.001);
 }
 
 // The normal of a surface whose texture says how high it is, in metres. Reads the pixels beside it: not in a branch.
@@ -579,7 +581,7 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		gathers = saturate(shore * 5.0 + 1.0);              // the film gets thicker towards them
 		paint *= 1.0 - (0.25 + 0.3 * saturate(shore * 6.0)) * pool;
 		#else
-		color = lerp(paint * (s.sky + s.sun), SnowIn(float3(0.93, 0.95, 0.97) * SnowLight(s.open, s.sun * s.snowSun)), covered);
+		color = lerp(paint * (s.sky + s.sun), SnowIn(WeatherData[31].rgb * SnowLight(s.open, s.onSnow)), covered);
 		#endif
 	}
 
@@ -616,7 +618,7 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 	}
 
 	// Snow: lumps, and what went through it, in the light that there is.
-	float3 bent = s.smooth, white = float3(0.93, 0.95, 0.97);
+	float3 bent = s.smooth, white = WeatherData[31].rgb;
 	float trodden = 0.0, scorched = 0.0;
 	if (covered * (detail - 1.5) > 0.0)
 	{
@@ -625,7 +627,7 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		float4 drift = tex2Dgrad(WeatherSnow, uv.xy, right, down);
 		float along = tex2Dgrad(WeatherSnow, uv.xy + float2(0.012, 0.0), right, down).a;
 		float across = tex2Dgrad(WeatherSnow, uv.xy + float2(0.0, 0.012), right, down).a;
-		white = lerp(white, drift.rgb, 0.5) * (0.93 + 0.12 * drift.a);
+		white *= (0.5 + drift.rgb * float3(0.5376, 0.5263, 0.5155)) * (0.93 + 0.12 * drift.a);        // 0.5 / the engine's own white
 		bent.xz += (drift.a - float2(along, across)) * 1.8;
 		if (close)
 		{
@@ -663,7 +665,7 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		// (Clouds are brighter where the sun is behind them: without that, no shape would show under a closed sky.)
 		float3 light = SnowLight(s.open * (SkyFrom(normalize(bent + s.smooth)) / max(SkyFrom(s.smooth), 0.3))
 			* ((1.0 - 0.3 * trodden) * (1.0 + 0.5 * dot(bent.xz - s.smooth.xz, s.toSun.xz))),
-			s.sun * (s.snowSun * saturate(dot(bent, s.toSun)) / max(dot(s.smooth, s.toSun), 0.2) * (1.0 - 0.15 * trodden)));
+			s.onSnow * (saturate(dot(bent, s.toSun)) / max(dot(s.smooth, s.toSun), 0.2) * (1.0 - 0.15 * trodden)));
 		color = lerp(color, SnowIn(white * light), covered);
 	}
 	#endif

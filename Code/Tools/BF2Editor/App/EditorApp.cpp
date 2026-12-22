@@ -25,6 +25,7 @@
 #include "Framework/SourceControl.h"
 
 #include "Core/EventManager.h"
+#include "Game/Weather/WeatherEngine.h"
 #include "RendMisc/IRenderer.h"
 #include "RendMisc/IRenderView.h"
 #include "Scene/Object/ObjectManager.h"
@@ -588,7 +589,14 @@ int EditorApp::runInteractive()
                           level.layerSize(), error, &session.layerModel(), runLines))
             session.setDocument(&document);
         else
-            logLine(LogLevel::Warning, "document: %s - the level can be edited, but not saved", error.c_str());
+        {
+            const std::string mod = m_options.mod.empty() ? std::string("bf2") : m_options.mod;
+            const bool weather = document.openWeather(mod, level.name(), dice::hfe::weather::ofLevel());
+            if (weather)
+                session.setDocument(&document);
+            logLine(LogLevel::Warning, "document: %s - the level can be edited, but %s", error.c_str(),
+                    weather ? "only its weather can be saved, beside the archives" : "not saved");
+        }
         if (!registerEditorConsole(&session))
             logLine(LogLevel::Error, "console: the editor's console commands could not be registered");
         setPanelHandler(&shellPanelHandler, &shell);
@@ -774,6 +782,7 @@ int EditorApp::runInteractive()
             dice::hfe::world::objectManager->updateObjectsInGrid();
             if (!shell.updatePaused() || playing)
                 dice::hfe::world::objectManager->handleFrameUpdates(dt);
+            dice::hfe::weather::serverStep(shell.updatePaused() && !playing ? 0.0 : dt, 0);
         }
         if (level.isOpen())
         {

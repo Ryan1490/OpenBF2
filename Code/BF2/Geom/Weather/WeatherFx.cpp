@@ -135,7 +135,7 @@ struct Kept
     Vec3 own, given;
 };
 Kept g_kept[kColourCount];
-Kept g_groundSky;
+Kept g_groundSky, g_groundSun;
 Vec4 g_waterOwn, g_waterGiven;
 Vec3 g_waterPaint;                      // the map's
 float g_skyGain = 1.0f;
@@ -146,7 +146,16 @@ inline bool same(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y
 // How much of its colour the light has lost: in clouds, and as much in the fog. The blue of the night is that of the map, not of a sky.
 inline float greyed()
 {
-    return 0.78f * std::max(g_look.levels.cloud, bounded(g_look.levels.fog, 0.0f, 1.0f)) * (1.0f - 0.7f * g_look.colours.night);
+    return 0.78f * std::max(g_look.levels.cloud, bounded(g_look.levels.fog, 0.0f, 1.0f))
+         * (1.0f - std::max(0.7f * g_look.colours.night, bounded(g_look.levels.mapColor, 0.0f, 1.0f)));
+}
+
+// In the light that the map gives this weather.
+inline Vec3 lighted(const Vec3& color)
+{
+    const float* const light = g_look.colours.light;
+    const Vec3 result = { color.x * light[0], color.y * light[1], color.z * light[2] };
+    return result;
 }
 
 // The light of the sky. Clouds hold back the blue and spread the light; lightning adds its own.
@@ -263,24 +272,29 @@ void colour()
         case TreeSky: given = times(under(own), trees); break;
         case Open:    given = inTheOpen(own, ground); break;
         }
+        given = lighted(given);
         g_kept[i].own = own;
         g_kept[i].given = given;
         kColours[i].set(lights, given);
     }
     Vec3 temporary;
     g_groundSky.own = *terrain()->getGIColorTimes2(&temporary);
-    g_groundSky.given = under(g_groundSky.own);
+    g_groundSky.given = lighted(under(g_groundSky.own));
     terrain()->setGIColor(g_groundSky.given.x, g_groundSky.given.y, g_groundSky.given.z);
     g_look.groundSky = 0.5f * brightness(&g_groundSky.given.x);
+    // Its shaders go by the shade of the clouds themselves.
+    g_groundSun.own = *terrain()->getSunColor(&temporary);
+    g_groundSun.given = lighted(g_groundSun.own);
+    terrain()->setSunColor(g_groundSun.given.x, g_groundSun.given.y, g_groundSun.given.z);
     Vec4 temporary4;
     g_waterOwn = *terrain()->getWaterSpecularColor(&temporary4);
     g_waterGiven = g_waterOwn;
-    g_waterGiven.x *= g_look.sunLeft;
-    g_waterGiven.y *= g_look.sunLeft;
-    g_waterGiven.z *= g_look.sunLeft;
+    g_waterGiven.x *= g_look.sunLeft * g_look.colours.light[0];
+    g_waterGiven.y *= g_look.sunLeft * g_look.colours.light[1];
+    g_waterGiven.z *= g_look.sunLeft * g_look.colours.light[2];
     terrain()->setWaterSpecularColor(g_waterGiven.x, g_waterGiven.y, g_waterGiven.z, g_waterGiven.w);
     g_waterPaint = terrain()->getWaterColor();
-    terrain()->setWaterColor(under(g_waterPaint));
+    terrain()->setWaterColor(lighted(under(g_waterPaint)));
 
     g_seaA.read(&dx9rend::postProductionGetWaterFogColorA255);
     g_seaB.read(&dx9rend::postProductionGetWaterFogColor255);
@@ -318,6 +332,7 @@ void uncolour()
     if (g_Terrain)
     {
         terrain()->setGIColor(g_groundSky.own.x, g_groundSky.own.y, g_groundSky.own.z);
+        terrain()->setSunColor(g_groundSun.own.x, g_groundSun.own.y, g_groundSun.own.z);
         terrain()->setWaterSpecularColor(g_waterOwn.x, g_waterOwn.y, g_waterOwn.z, g_waterOwn.w);
         terrain()->setWaterColor(g_waterPaint);
     }
@@ -450,14 +465,17 @@ Frame::Frame(double seconds)
             g_state.turned += static_cast<double>(g_state.globalWind) * seconds;
         }
 
-    const weather::Weather* const now = g_shared && g_shared->hidden ? 0 : current();
+    const bool able = drawable() && sunshadows::supported();
+    if (g_shared)
+        g_shared->unseen = !able;
+    const weather::Weather* const now = !able || (g_shared && g_shared->hidden) ? 0 : current();
     if (!now || !now->active())
     {
         forgetMirrors();
         g_state.sunKnown = false;
     }
     if (!now || !now->active() || !g_LightManager || !g_Terrain || !dx9rend::g_raShaderConstants
-        || dx9rend::rendererGetHemiRenderMode() != 0 || !sunshadows::supported())
+        || dx9rend::rendererGetHemiRenderMode() != 0)
         return;
     float fog[3];
     dx9rend::postProductionGetFogColor255(fog);
@@ -501,13 +519,14 @@ Frame::Frame(double seconds)
     heights(low, top);
     clouds::place(field, g_look.layer, known ? land->highest() : std::min(top, low + 600.0f), eye.y);    // some maps have a mast that reaches further
     const float cloud = g_look.levels.cloud;
-    const float left = settings().clouds > clouds::Flat ? clouds::sunThrough(field, eye, g_look.sun) : 1.0f - 0.95f * cloud * std::sqrt(cloud);
+    const bool volume = settings().clouds > clouds::Flat && clouds::shapesMade();
+    const float left = volume ? clouds::sunThrough(field, eye, g_look.sun) : 1.0f - 0.95f * cloud * std::sqrt(cloud);
     // A cloud comes and goes within a second, however fast one drives under it.
     if (!g_state.sunKnown)
         g_look.sunLeft = left;
     else
         g_look.sunLeft += (left - g_look.sunLeft) * (1.0f - std::exp(-static_cast<float>(seconds) / 0.4f));
-    g_look.sunMean = settings().clouds > clouds::Flat ? meanSun() : g_look.sunLeft;
+    g_look.sunMean = volume ? meanSun() : g_look.sunLeft;
     g_state.sunKnown = true;
 
     if (!g_state.leaves)
@@ -524,7 +543,9 @@ Frame::Frame(double seconds)
     const Vec3 sunColour = g_LightManager->getSunColor();
     const float fogColour[3] = { g_fog.own[0] / 255.0f, g_fog.own[1] / 255.0f, g_fog.own[2] / 255.0f };
     const float sunRgb[3] = { sunColour.x, sunColour.y, sunColour.z };
-    g_look.colours = clouds::coloursFor(g_look.levels, fogColour, sunRgb, g_shared->tint, g_look.over);
+    g_look.colours = clouds::coloursFor(g_look.levels, fogColour, sunRgb, g_look.over);
+    std::memcpy(g_shared->shown[0], g_look.colours.haze, sizeof(g_shared->shown[0]));
+    clouds::seenAs(g_look.colours, g_shared->shown[1]);
     colour();
     // Mist and sand are as grey for a mirror as a closed sky.
     dimMirrors(std::max(g_look.levels.cloud, std::max(0.9f * g_look.levels.fog, 0.7f * g_look.levels.sand)), g_look.levels.storm);
@@ -580,6 +601,8 @@ void soak(world::IObject* root, const Vec3& position, bool firstPerson, bool ins
 
     const std::unordered_map<const void*, Soaked>::iterator known = g_state.soaked.find(root);
     const bool first = known == g_state.soaked.end() || g_state.time - known->second.seen > kForgotten;
+    if (first && g_state.rays >= kMostRays)
+        return;                             // dry in this picture: nobody has looked up from there yet
     Soaked& one = first ? g_state.soaked[root] : known->second;
     if (first || (g_state.time - one.ray > kRayEvery && g_state.rays < kMostRays))
     {

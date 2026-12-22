@@ -16,6 +16,7 @@
 #include "Game/IModInfo.h"
 #include "Game/SingletonServer.h"
 #include "Game/Utility/Vars.h"
+#include "Game/Weather/WeatherEngine.h"
 #include "Game/Objects/IObject.h"
 #include "Game/Objects/Game/SupplyDropManager.h"
 #include "Game/Objects/Fx/PersistentExplosionEffectManager.h"
@@ -338,6 +339,10 @@ bool EngineHost::boot(const EngineConfig& config)
         io::fileManager->addPath("mods/bf2");
     io::fileManager->addPath(modDirectory);
     log->initLogFiles("");
+    // As the game does: the engine's own shaders, and the weather of the level to look at (docs/weather.md). OPENBF2_SHADERS=0 leaves them out.
+    m_engine->mountOwnArchives();
+    weather::registerHost();
+    weather::previews();
 
     if (config.useArchives && (config.looseObjects || config.looseCommon))
     {
@@ -511,7 +516,10 @@ void EngineHost::shutdown()
         // Not saved: the command history and Usersettings.con (never loaded).
     }
     if (m_phase >= PhaseModules)
+    {
+        weather::unregisterHost();
         shutdownSettingsRepostitory();
+    }
 
     // The hwnd is the editor's: take it back from the BF2Window first, or ~Window would hide it,
     // post WM_QUIT and DestroyWindow it (Game/Main/BF2Window.cpp).

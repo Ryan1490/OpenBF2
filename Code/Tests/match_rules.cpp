@@ -167,12 +167,18 @@ int main()
     check(!tells(linesOf(sky, false, 0), "weather"), "the map keeps its own");
     sky[Weather] = ChangingWeather;
     check(has(linesOf(sky, false, 0), "openbf2.weather.mode dynamic"), "one after the other");
+    sky[Weather] = FirstWeather + dice::hfe::weather::Clear;
+    check(linesOf(sky, false, 0) == std::vector<std::string>(1, "openbf2.weather.mode original"), "none, whatever the map has for itself");
+    std::vector<int> passed(1, MapWeather);
+    while (passed.size() < 50 && stepped(Weather, passed.back(), 1) != passed.back())
+        passed.push_back(stepped(Weather, passed.back(), 1));
+    check(passed == offer(Weather).values && stepped(Weather, passed.back(), -1) == passed[passed.size() - 2], "each of them, one step after the other");
     for (const int value : offer(Weather).values)
     {
         sky[Weather] = value;
         dice::hfe::weather::Kind kind = dice::hfe::weather::Clear;
         const std::vector<std::string> said = linesOf(sky, false, 0);
-        check(value < FirstWeather || (said.size() == 2 && said[1] == "openbf2.weather.mode fixed" && said[0].compare(0, 21, "openbf2.weather.kind ") == 0
+        check(value <= FirstWeather || (said.size() == 2 && said[1] == "openbf2.weather.mode fixed" && said[0].compare(0, 21, "openbf2.weather.kind ") == 0
                                        && dice::hfe::weather::kindOf(said[0].substr(21), kind) && kind == value - FirstWeather), "one all the time");
     }
     check(rulesOf(textOf(farther)).value[Weather] == MapWeather, "a match of before there was a weather");

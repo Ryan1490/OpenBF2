@@ -663,6 +663,7 @@ bool GameLogic::load(const std::string& levelPath)
         Debug(DEBUGTYPE_6, "Game/GameLogic/GameLogic.cpp", 1272)
             << "Unable to load " << levelPath << sizeDir << "GamePlayeObjects.con";
     }
+    weather::levelScriptsRan();                                // [CHOSEN, not recovered] docs/weather.md
     matchrules::levelScriptsRan();                             // [CHOSEN, not recovered] docs/match-rules.md
     if (m_byte1B0)
         return false;

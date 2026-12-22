@@ -138,7 +138,7 @@ Surface SurfaceVertex(VertexIn input)
 // ---- pixels -------------------------------------------------------------------------------------------
 
 // Light from the ground below and the sky above. `dayLeft` of the clear day in the ground's.
-float3 Surroundings(float3 position, float3 normal, float dayLeft)
+float3 Surroundings(float3 position, float3 normal, float3 dayLeft)
 {
 	float2 uv = ((position + HemiMapConstants.z * 0.5 + normal).xz - HemiMapConstants.xy) / HemiMapConstants.z;
 	float3 ground = tex2D(HemiSampler, float2(uv.x, 1.0 - uv.y)).rgb;
@@ -201,7 +201,7 @@ PixelOut SurfacePixel(Surface input)
 		#if SHINES
 			color += strength * (Highlight(normal, normalLength, light, view, SpecularPower) * gloss);
 		#endif
-		color *= AirClarity(AirDepth(toEye, input.position.w));
+		color *= LightThroughAir(AirDepth(toEye, input.position.w), position);
 	#else
 		float clouds = CloudsOver(position);
 		#if _HASCOCKPIT_

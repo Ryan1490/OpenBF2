@@ -224,15 +224,33 @@ PixelOut LampPassPixel(LampVertex input)
 	return output;
 }
 
-// The ground with the water and the snow on it, in the light of the buffer. Each pass adds its `share` of the same answer; `grain`
-// is what its own texture shows here, 1 in the middle.
-float3 GroundIn(float3 paint, float4 light, float3 position, float3 normal, float3 bent, DropPlace place, float grain, float share,
-                uniform bool close)
+struct GroundLit
+{
+	float3 sky, sun;
+	float3 onSnow;                              // as in OpenSurface
+	float open;
+};
+
+// In the light of the buffer.
+GroundLit LitBy(float4 light)
+{
+	GroundLit lit;
+	lit.sky = light.rgb;
+	lit.sun = SunColor.rgb * (2.0 * light.a);
+	lit.onSnow = lit.sun * GROUND_SNOW_SUN;
+	lit.open = OpenGround(light.rgb);
+	return lit;
+}
+
+// The ground with the water and the snow on it. Each pass adds its `share` of the same answer; `grain` is what its own texture shows
+// here, 1 in the middle. `covered`: by the snow.
+float3 GroundIn(float3 paint, GroundLit lit, float3 position, float3 normal, float3 bent, DropPlace place, float grain, float share,
+                uniform bool close, out float covered)
 {
 	OpenSurface s;
 	s.paint = paint;
-	s.sky = light.rgb;
-	s.sun = SunColor.rgb * (2.0 * light.a);
+	s.sky = lit.sky;
+	s.sun = lit.sun;
 	s.position = position;
 	s.smooth = normal;
 	s.normal = bent;
@@ -241,10 +259,9 @@ float3 GroundIn(float3 paint, float4 light, float3 position, float3 normal, floa
 	s.height = saturate(grain * 0.9 - 0.4);
 	s.drinks = 1.0;
 	s.counts = share;
-	s.open = OpenGround(light.rgb);
-	s.snowSun = GROUND_SNOW_SUN;
+	s.open = lit.open;
+	s.onSnow = lit.onSnow;
 	s.place = place;
-	float covered;
 	return WeatheredOpen(s, close, covered);
 }
 
@@ -311,8 +328,9 @@ PixelOut FarPassPixel(FarVertex input)
 	float3 amount = tex2D(FarChartSampler, input.uv.zw).rgb;
 	float grain = FarGrain(Facing(normalize(input.normal)), input.top, input.sides, amount.rb);
 	float3 normal = normalize(input.normal);
-	float3 color = GroundIn(GroundColor(input.uv.xy) * (grain * 2.0), GroundLight(input.light), input.position.xyz, normal, normal,
-	                        PlaceDrops(input.position.xyz), grain, 1.0, false);
+	float covered;
+	float3 color = GroundIn(GroundColor(input.uv.xy) * (grain * 2.0), LitBy(GroundLight(input.light)), input.position.xyz, normal, normal,
+	                        PlaceDrops(input.position.xyz), grain, 1.0, false, covered);
 	color = lerp(color, TerrainWaterColor.rgb, UnderWater(input.position.y));
 	output.color = float4(ThroughAir(color, AirDepth(input.position.xyz - CameraPos.xyz, input.position.w), input.position.xyz), 1.0);
 	WRITE_DEPTH(output, input.position.w);
@@ -371,13 +389,15 @@ PixelOut NearPass(NearVertex input, uniform bool steep, uniform bool mirror)
 	float3 normal = normalize(input.normal.xyz);
 	float seen = dot(detail, float3(0.3, 0.55, 0.15));
 	float3 bent = BentBy(seen * 0.012, input.position.xyz, normal);
-	float3 color = GroundIn(GroundColor(input.uv.xy) * detail * 2.0, GroundLight(input.light), input.position.xyz, normal, bent,
-	                        PlaceDrops(input.position.xyz), seen, share, !mirror);
+	// (With the mirror there is no sampler left for what is seen of the snow from near.)
+	float covered;
+	float3 color = GroundIn(GroundColor(input.uv.xy) * detail * 2.0, LitBy(GroundLight(input.light)), input.position.xyz, normal, bent,
+	                        PlaceDrops(input.position.xyz), seen, share, !mirror, covered);
 	float3 fromEye = input.position.xyz - CameraPos.xyz;
 	if (mirror)
 	{
 		float3 ray = reflect(normalize(fromEye), float3(0.0, 1.0, 0.0));
-		color = lerp(color, texCUBE(MirrorSampler, ray).rgb, top.a * (1.0 - faded));
+		color = lerp(color, texCUBE(MirrorSampler, ray).rgb, top.a * (1.0 - faded) * (1.0 - covered));
 	}
 	output.color = float4(ThroughAir(color, AirDepth(fromEye, input.position.w), input.position.xyz) * share, share);
 	WRITE_DEPTH(output, input.position.w);
@@ -457,9 +477,16 @@ PixelOut AroundPassPixel(AroundVertex input)
 	float grain = FarGrain(Facing(normalize(input.normal)), input.top, input.sides,
 	                       float2(saturate(amount.r + amount.g), amount.b));
 	float3 normal = normalize(input.normal);
-	float4 light = float4(DayLeft(CloudsOver(input.position.xyz)) + Lightning(normal), 0.0);    // the rest of it is painted
-	float3 color = GroundIn(GroundColor(input.uv.xy) * grain, light, input.position.xyz, normal, normal, PlaceDrops(input.position.xyz),
-	                        grain, 1.0, false);
+	// The light of a clear day is painted into it: what the clouds leave of that. Snow has the light of the playing field.
+	float left = CloudsOver(input.position.xyz), covered;
+	float3 lightning = Lightning(normal);
+	GroundLit lit;
+	lit.sky = DayLeft(left) + lightning;
+	lit.sun = 0.0;
+	lit.onSnow = SunColor.rgb * (2.0 * GROUND_SNOW_SUN * left * saturate(dot(normal, TowardsSun())));
+	lit.open = OpenGround(GIColor.rgb * SkyFrom(normal) + lightning);
+	float3 color = GroundIn(GroundColor(input.uv.xy) * grain, lit, input.position.xyz, normal, normal, PlaceDrops(input.position.xyz),
+	                        grain, 1.0, false, covered);
 	#if OPENBF2_THERMAL
 		if (GIColor.r < 0.01)
 			color.rb = 0.0;                     // night vision

@@ -1,4 +1,4 @@
-// Maps level settings to in-place statements in Init.con, Sky.con and Water.con.
+// Maps level settings to in-place statements in Init.con, Sky.con, Water.con and openbf2_weather.con.
 // Keeps terrain game/editor settings equal. Live settings also run in the engine;
 // settings without a binding change only the file.
 #ifndef BF2EDITOR_APP_LEVELSETTINGS_H
@@ -25,7 +25,9 @@ enum class SettingKind
     Numbers,        // a/b[/c[/d]]: `components` numbers
     Color,          // r/g/b in 0..1
     Color255,       // r/g/b in 0..255 (the fog colours)
-    Camera          // x/y/z yaw/pitch/roll (gameLogic.setBeforeSpawnCamera)
+    Camera,         // x/y/z yaw/pitch/roll (gameLogic.setBeforeSpawnCamera)
+    Choice,         // one of `choices`
+    Paint           // r/g/b in 0..1, or none
 };
 
 struct SettingSpec
@@ -41,6 +43,8 @@ struct SettingSpec
     SettingKind               kind;
     int                       components;   // Numbers: how many
     bool                      live;         // run in the engine when it changes
+    const char*               choices;      // Choice: "a|b|c"
+    const char*               unset;        // what the engine is told when the line is taken out again, or 0
 };
 
 const std::vector<SettingSpec>& levelSettingSpecs();
