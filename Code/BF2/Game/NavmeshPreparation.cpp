@@ -420,6 +420,16 @@ void report(const std::string& line)
     }
 }
 
+// For the processes to come; without a value it is taken away.
+void setVariable(const char* name, const char* value)
+{
+#if defined(_WIN32)
+    _putenv_s(name, value);
+#else
+    *value ? setenv(name, value, 1) : unsetenv(name);
+#endif
+}
+
 // What the engine cannot go on from. Its own way is a window with a button.
 void cannotGoOn(DebugType, const std::string&, const std::string&, int, const std::string&, const std::string& text, const std::string&, void*)
 {
@@ -571,13 +581,12 @@ int run(const std::string& commandLine)
     // One log for all of them, begun anew here: each process adds to it.
     if (std::FILE* const log = orders.empty() ? 0 : std::fopen(kLog, "w"))
         std::fclose(log);
-#if defined(_WIN32)
-    _putenv_s("OPENBF2_NAVMESH_LOG", kLog);
-    _putenv_s("OPENBF2_NO_GAME_LOGS", "1");
-#else
-    setenv("OPENBF2_NAVMESH_LOG", kLog, 1);
-    setenv("OPENBF2_NO_GAME_LOGS", "1", 1);
-#endif
+    setVariable("OPENBF2_NAVMESH_LOG", kLog);
+    // And none of the others, those a player has asked for included: they are of a game (Core/GameLogs.h).
+    setVariable("OPENBF2_NO_GAME_LOGS", "1");
+    const char* const asked[] = {"BF2_FRAME_LOG", "BF2_SPLIT_LOG", "BF2_SPLIT_CHECK", "BF2_FIRE_LOG", "BF2_SOUND_LOG"};
+    for (std::size_t i = 0; i < sizeof(asked) / sizeof(asked[0]); ++i)
+        setVariable(asked[i], "");
     const Clock::time_point start = Clock::now();
     bool goesOn = true;
     for (std::size_t i = 0; goesOn && i < orders.size(); ++i)
