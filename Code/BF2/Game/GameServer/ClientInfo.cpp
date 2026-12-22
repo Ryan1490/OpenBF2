@@ -18,6 +18,7 @@ ClientInfo::ClientInfo()
     , m_usesVoip(false)
     , m_shouldUpdateNetBuffer(true)
     // m_netBuffer default-constructs empty: begin == end == capacity == 0
+    , m_ofOurs(false)
     , m_seesWeather(false)
 {
 }
@@ -96,7 +97,9 @@ void ClientInfo::setFromDataBlock(const void* data, unsigned int size)
 
     // [CHOSEN, not recovered] docs/weather.md
     unsigned int rest = 0;
-    m_seesWeather = stream.getBitPosition() + 7 <= 8 * size && stream.readBits(&rest, 7) && rest == kSeesWeather;
+    const bool whole = stream.getBitPosition() + 7 <= 8 * size && stream.readBits(&rest, 7);
+    m_seesWeather = whole && rest == kSeesWeather;
+    m_ofOurs = whole && (rest == kSeesWeather || rest == kSeesNone);
 }
 
 // Regenerates a dirty payload before exposing its buffer or size.
@@ -149,9 +152,9 @@ void ClientInfo::updateNetBuffer()
     stream.writeBits(&voip, 1);
 
     // [CHOSEN, not recovered] docs/weather.md: in the seven bits that fill up the byte.
-    if (m_seesWeather)
+    if (m_ofOurs)
     {
-        unsigned int rest = kSeesWeather;
+        unsigned int rest = m_seesWeather ? kSeesWeather : kSeesNone;
         stream.writeBits(&rest, 7);
     }
 

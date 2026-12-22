@@ -46,9 +46,10 @@ public:
     /* +0x18 */ std::vector<unsigned char> m_netBuffer;  // begin/end/capacity - the serialised block
 
     // [CHOSEN, not recovered] docs/weather.md. The block ends with one bit for VoIP, so seven bits of its last byte are never
-    // read (setFromDataBlock, ELF 0x8053C80) and are 0 from a client of the original game. Ours says there that it can show the
-    // weather that the server decides; the block keeps its size and its meaning.
-    static const unsigned int kSeesWeather = 0x54;
+    // read (setFromDataBlock, ELF 0x8053C80) and are 0 from a client of the original game. Ours says there that it is one, and whether it
+    // can show the weather that the server decides; the block keeps its size and its meaning.
+    static const unsigned int kSeesWeather = 0x54, kSeesNone = 0x2B;
+    bool m_ofOurs;                                       // false
     bool m_seesWeather;                                  // false
 };                                                       // sizeof 0x24
 

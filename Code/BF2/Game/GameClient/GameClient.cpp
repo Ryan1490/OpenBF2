@@ -2539,7 +2539,8 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
                 Debug(DEBUGTYPE_6, GAMECLIENT_FILE, 1238, "")
                     << "About to send ClientInfo with namehash == 0";
 
-            info.m_seesWeather = weather::canBeSeen();                          // [CHOSEN, not recovered] docs/weather.md
+            info.m_ofOurs = true;                                               // [CHOSEN, not recovered] docs/weather.md
+            info.m_seesWeather = weather::canBeSeen();
 
             DataBlockManager* const blocks = m_connection->getDataBlockManager();   // PE +0x0C = ELF +0x10
             blocks->enqueueDataBlock(1, info.getNetBuffer(), info.getNetBufferSize());   // slot 0
