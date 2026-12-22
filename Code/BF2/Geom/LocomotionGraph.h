@@ -51,7 +51,10 @@ struct State {
     Gait gait = Idle;
     unsigned pose = 0;
     bool ready = false;
-    Edge advance(unsigned input, const Graph& graph = standard)
+    // Both policies consume a single snapshot. Only the choice of a
+    // visual transition varies, never the number of state updates.
+    template<class Policy>
+    Edge resolve(unsigned input, const Graph& graph, const Policy& policy)
     {
         const unsigned p = input & 3, index = (input >> 2) & 7;
         if (!(input >> 31) || p > 2 || index > 4) {
@@ -63,19 +66,33 @@ struct State {
         const Gait next = speed < (!ready || gait == Idle ? graph.startCm : graph.stopCm)
             ? Idle : p || index <= 2 ? Walk : index == 4 ? Sprint : Run;
         Edge edge{};
-        if (ready) edge = p != pose ? Edge{graph.poseMs[pose][p], true}
-                                    : Edge{graph.gaitMs[gait][next], false};
-        // Blend duration scales continuously with the change in heading.
-        // Ignore small deviations and invalid directions, preserve stance priority.
-        if (ready && !edge.ms && next != Idle && x*x+z*z > 160 && dx*dx+dz*dz > 160) {
-            const int dot = x*dx+z*dz;
-            if (dot < 160) edge.ms = unsigned(45+(160-dot)*65/385);
+        if (ready) {
+            const Edge stance{graph.poseMs[pose][p],p!=pose};
+            const Edge change{graph.gaitMs[gait][next],false};
+            Edge turn{};
+            if (next != Idle && x*x+z*z > 160 && dx*dx+dz*dz > 160) {
+                const int dot = x*dx+z*dz;
+                if (dot < 160) turn.ms = unsigned(45+(160-dot)*65/385);
+            }
+            edge=policy.select(stance,change,turn);
         }
         x = dx; z = dz;
         ready = true;
         pose = p;
         gait = next;
         return edge;
+    }
+    Edge advance(unsigned input, const Graph& graph = standard)
+    {
+        struct Original {
+            Edge select(Edge stance, Edge gait, Edge turn) const
+            {
+                Edge result=stance.stance ? stance : gait;
+                if (!result.ms) result.ms=turn.ms;
+                return result;
+            }
+        };
+        return resolve(input,graph,Original{});
     }
 };
 }
