@@ -516,6 +516,14 @@ public:
             now.weight += item.chosen ? item.weight : 0.0;
             now.slots.back().items.push_back(item);
         }
+        for (modernmenu::SpawnSlot& slot : now.slots)
+            if ((slot.slot == 3 || slot.slot == 8) && spawnFull)       // one among several, and one that is alone at its place
+                for (const char* const one : { "ACOG", "EOTech", "M145", "Reflex", "Kobra", "PSO-1", "silencer", "Muzzle brake", "foregrip", "bipod" })
+                {
+                    const std::string name = one;
+                    slot.fits.push_back({ name, name, "", name == "silencer" || name == "Muzzle brake" ? "barrel" : name == "foregrip" || name == "bipod" ? "under" : "optic",
+                                          spawnFits.count(name) != 0 });
+                }
         int group = 1;
         for (const modernmenu::CardFlag& flag : now.card->flags)
             if (flag.team == now.side)
@@ -571,6 +579,8 @@ public:
     void spawnClose() override { last = "spawn: closed"; }
     void spawnSquad(int id) override { spawnInSquad = id >= 0; }
     void spawnLock(bool locks) override { spawnLocked = locks; }
+    void spawnFit(int, const std::string& name) override { if (!spawnFits.erase(name)) spawnFits.insert(name); }
+    std::set<std::string> spawnFits;
     void spawnCommand(bool takes) override { spawnCommands = takes; }
     bool spawnCommands = false, spawnDied = false, spawnFull = false, spawnLocked = false;
     void spawnSay(int to, const std::string& text) override

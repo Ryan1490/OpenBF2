@@ -4,6 +4,7 @@
 // (changeZoom: PE 0x606C20, ELF 0x829C2B0).
 
 #include "DefaultZoomComp.h"
+#include "../../../Kits/WeaponVariants.h"      // [CHOSEN, not recovered] docs/accessories.md
 #include "../../TickConversion.h"
 #if defined(BF2_STATIC_PLUGINS) && !defined(_MSC_VER)
 // [CHOSEN, not recovered] Native static geometry tables retain PE slot order.
@@ -312,6 +313,16 @@ void DefaultZoomComp::setZoomLod(int lod)
 {
     if (lod != 0 && !is1P())
         return;
+
+    // [CHOSEN, not recovered] docs/accessories.md: a scope that is a part of its own has what one sees through it in the same level of
+    // detail. Before the weapon's own: without its sights it may have a single one.
+    if (kits::baseOf(firearm()->getTemplate()) != firearm()->getTemplate())
+        for (IObject* part = static_cast<IObject*>(firearm())->getChild(); part; part = part->getSibling())
+        {
+            void* const own = part->getTemplate()->getClassID() == CID_SimpleObjectTemplate ? object_detail::LayoutAccess::geometry(part) : 0;
+            if (own && geometryGetSubgeom(own) == 0 && lod < geometryGetLodCount(own))
+                geometrySetLod(own, lod);
+        }
 
     void* const geometry = object_detail::LayoutAccess::geometry(
         static_cast<IObject*>(firearm()));

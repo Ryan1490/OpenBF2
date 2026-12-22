@@ -15,6 +15,12 @@ bool operator==(const ShownSlot& a, const ShownSlot& b)
     return a.kind == b.kind && a.name == b.name && a.icon == b.icon && a.count == b.count && a.open == b.open;
 }
 bool operator==(const ShownItem& a, const ShownItem& b) { return a.name == b.name && a.icon == b.icon && a.why == b.why && a.chosen == b.chosen; }
+bool operator==(const ShownFit& a, const ShownFit& b) { return a.id == b.id && a.name == b.name && a.chosen == b.chosen; }
+bool operator==(const ShownFits& a, const ShownFits& b)
+{
+    return a.type == b.type && a.fits.size() == b.fits.size()
+        && std::equal(a.fits.begin(), a.fits.end(), b.fits.begin(), [](const ShownFit& one, const ShownFit& other) { return one == other; });
+}
 bool operator==(const ShownWhere& a, const ShownWhere& b) { return a.name == b.name && a.chosen == b.chosen && a.open == b.open; }
 bool operator==(const ShownMate& a, const ShownMate& b) { return a.name == b.name && a.icon == b.icon && a.alive == b.alive && a.leader == b.leader; }
 bool operator==(const ShownSquad& a, const ShownSquad& b) { return a.name == b.name && a.members == b.members && a.open == b.open; }
@@ -95,6 +101,18 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("narrow", &ShownItem::narrow);
     }
     model.RegisterArray<std::vector<ShownItem>>();
+    if (auto one = model.RegisterStruct<ShownFit>())
+    {
+        one.RegisterMember("name", &ShownFit::name);
+        one.RegisterMember("chosen", &ShownFit::chosen);
+    }
+    model.RegisterArray<std::vector<ShownFit>>();
+    if (auto one = model.RegisterStruct<ShownFits>())
+    {
+        one.RegisterMember("type", &ShownFits::type);
+        one.RegisterMember("fits", &ShownFits::fits);
+    }
+    model.RegisterArray<std::vector<ShownFits>>();
     if (auto one = model.RegisterStruct<ShownWhere>())
     {
         one.RegisterMember("name", &ShownWhere::name);
@@ -135,6 +153,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
     model.Bind("spawnWhere", &m_where);
     model.Bind("spawnSquad", &m_squad);
     model.Bind("spawnMates", &m_mates);
+    model.Bind("spawnFits", &m_fits);
     model.Bind("spawnSquads", &m_squads);
     model.Bind("spawnSquadless", &m_squadless);
     model.Bind("spawnMayJoin", &m_mayJoin);
@@ -171,7 +190,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
     });
     model.BindEventCallback("spawnSlot", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         const int slot = told.empty() ? -1 : told[0].Get<int>();
-        if (slot < 0 || slot >= static_cast<int>(m_now.slots.size()) || m_now.slots[slot].items.size() < 2)
+        if (slot < 0 || slot >= static_cast<int>(m_now.slots.size()) || (m_now.slots[slot].items.size() < 2 && m_now.slots[slot].fits.empty()))
             return;
         m_game.sound("buttonPress");
         open(m_now.slots[slot].slot == m_open ? -1 : slot);
@@ -202,6 +221,18 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         m_over = -1;
         look();
         m_game.spawnSquad(row >= 0 ? m_now.squads[row].id : row == -1 ? 0 : -1);
+    });
+    model.BindEventCallback("spawnFit", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
+        const int row = told.size() < 2 ? -1 : told[0].Get<int>(), place = told.size() < 2 ? -1 : told[1].Get<int>();
+        if (row < 0 || row >= static_cast<int>(m_fits.size()) || place < 0 || place >= static_cast<int>(m_fits[row].fits.size()))
+            return;
+        std::string wanted = m_fits[row].fits[place].id;
+        for (const ShownFit& one : m_fits[row].fits)
+            if (wanted.empty() && one.chosen)
+                wanted = one.id;                // "nothing": off with the one that is on
+        m_game.sound("buttonPress");
+        if (!wanted.empty() && (m_fits[row].fits[place].id.empty() || !m_fits[row].fits[place].chosen))
+            m_game.spawnFit(m_open, wanted);
     });
     model.BindEventCallback("spawnLock", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         m_game.sound("buttonPress");
@@ -300,6 +331,9 @@ void Spawn::go()
 void Spawn::fillItems()
 {
     std::vector<ShownItem> items;
+    std::vector<ShownFits> fits;
+    // In the words of our pages where they have some, else as the mod says it.
+    const auto worded = [this](const std::string& name, const std::string& otherwise) { const std::string text = m_text(name); return text == name ? otherwise : text; };
     for (const SpawnSlot& slot : m_now.slots)
     {
         if (slot.slot != m_open)
@@ -308,11 +342,26 @@ void Spawn::fillItems()
         for (const SpawnItem& item : slot.items)
             items.push_back({ item.name, image(item.icon), item.why.empty() ? Rml::String() : Rml::String(m_text(item.why)), item.chosen, longWord(item.name) });
     }
-    if (items.size() < 2)                       // his other class has nothing to choose there
+    for (const SpawnSlot& slot : m_now.slots)
+        for (const SpawnFit& fit : slot.slot == m_open ? slot.fits : std::vector<SpawnFit>())
+        {
+            const Rml::String type = worded("fit." + fit.type, fit.type);
+            if (fits.empty() || fits.back().type != type)
+            {
+                fits.push_back({ type, {} });
+                fits.back().fits.push_back({ "", worded("fit.none", "-"), true });
+            }
+            fits.back().fits.push_back({ fit.id, worded("fit.is." + fit.name, fit.name), fit.chosen });
+            fits.back().fits.front().chosen = fits.back().fits.front().chosen && !fit.chosen;
+        }
+    if (items.size() < 2 && fits.empty())       // his other class has nothing to choose there
         m_open = -1;
     put(m_choosing, m_open >= 0, "spawnChoosing");
     if (m_open >= 0)                            // what is seen while it closes stays
+    {
         put(m_items, items, "spawnItems");
+        put(m_fits, fits, "spawnFits");
+    }
 }
 
 void Spawn::refresh()
@@ -347,7 +396,7 @@ void Spawn::refresh()
                 one.icon = image(item.icon);
                 one.narrow = longWord(item.name);
             }
-        one.count = slot.items.size() > 1 ? std::to_string(slot.items.size()) : std::string();
+        one.count = slot.items.size() > 1 ? std::to_string(slot.items.size()) : slot.fits.empty() ? std::string() : "+";
         one.open = slot.slot == m_open;
         slots.push_back(one);
     }

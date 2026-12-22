@@ -64,6 +64,10 @@
 				<div class="spawnWhy" data-if="one.why != ''">{{one.why}}</div>
 			</div>
 		</div>
+		<div class="spawnFit" data-for="row, r : spawnFits">
+			<div class="spawnFitType">{{row.type}}</div>
+			<div class="chips"><div class="chip" data-for="one, f : row.fits" data-class-chosen="one.chosen" data-event-click="spawnFit(r, f)">{{one.name}}</div></div>
+		</div>
 	</div>
 	<div id="spawnWeighs" data-if="spawnWeighed"><div id="spawnWeight" data-class-heavy="spawnHeavy">
 		<div class="spawnCaption grow">{{ 'spawn.weight' | t }}</div><div class="spawnWeightText">{{spawnWeight}}</div>

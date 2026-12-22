@@ -33,6 +33,7 @@ modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
 void side(int team);
 void kit(int place);
 void item(int slot, const std::string& name);
+void fit(int slot, const std::string& accessory);       // on the weapon of that place, or off it
 void at(int group);
 void squad(int id);                             // to join it; 0: to make one; -1: to leave his
 void lock(bool locks);                          // the squad that he leads

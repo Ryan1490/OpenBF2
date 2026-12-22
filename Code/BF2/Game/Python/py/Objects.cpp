@@ -27,6 +27,7 @@
 #include "../../Objects/ControlPointTemplate.h"
 #include "../../Objects/GameLogicComp/IArmorGLComp.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../Kits/WeaponVariants.h"      // [CHOSEN, not recovered] docs/accessories.md
 #include <map>
 
 #include <cstring>
@@ -439,7 +440,7 @@ PyObject* wrapObject(world::IObject* obj)
     // IObject +0x14 is the template; its vtable +0x2C is getName(). The c_str() that follows is
     // inlined as everywhere else in this tree.
     {
-        const std::string& templateName = obj->getTemplate()->getName();
+        const std::string& templateName = kits::baseOf(obj->getTemplate())->getName();      // [CHOSEN, not recovered] docs/accessories.md
         PyObject_SetAttrString(instance, "templateName", PyString_FromString(templateName.c_str()));
     }
 
