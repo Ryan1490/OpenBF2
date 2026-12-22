@@ -32,8 +32,6 @@ float RoofTap(float2 uv, float depth)
 // of a crane.
 float OpenSky(float3 world)
 {
-	if (world.y < WeatherData[4].w)
-		return 0.0;                                            // the bed of a river, seen through it
 	float narrow = 1.0;
 	float2 uv = world.xz * WeatherData[0].xy + WeatherData[0].zw;
 	float2 away = abs(uv - float2(0.25, 0.5)) * float2(4.0, 2.0);
@@ -60,7 +58,7 @@ float OpenSky(float3 world)
 			open = max(open, saturate(around - 2.75) * 0.7);
 		}
 	}
-	return open;
+	return open * step(WeatherData[4].w, world.y);             // not the bed of a river, seen through it
 }
 
 // Where on the drops' texture a place in metres lies: on the plane that the surface comes closest to. The steps from
