@@ -37,6 +37,7 @@ aucun fichier du jeu ni du mod n'est stocké ici.
 
 - Nouveaux menu principal, pause, chargement et fin de manche à la place du Flash ([guide](../docs/modern-menu.md))
 - Règles de partie : nombre et niveau des bots, véhicules, régénération, liste de cartes ([guide](../docs/match-rules.md))
+- Solo et Multijoueur sur des pages séparées, de 1024 × 768 au 32:9 ([commit](https://github.com/Ryan1490/OpenBF2/commit/eb82ce0575))
 - Fiche de carte, photos et minicarte faites par le jeu ([guide](../docs/maps.md))
 - Commandes : viser en maintenant, bascules, souris brute, parachute sur la touche de saut ([guide](../docs/controls.md))
 - Pointeur du HUD affiché à chaque image ([guide](../docs/hud-pointer.md))
@@ -45,6 +46,7 @@ aucun fichier du jeu ni du mod n'est stocké ici.
 
 ## Son et radio
 
+- Chaque son peut avoir sa place dans le mixage ; les annonces d'ennemis ont leur volume et se répètent moins ([guide](../docs/sound-controls.md))
 - Les soldats peuvent faire un geste en vue extérieure quand ils parlent ([guide](../docs/radio-emotes.md))
 - Depuis un véhicule fermé, on entend les soldats du dehors à la radio (en option) ([guide](../docs/closed-vehicle-radio.md))
 - L'effet Doppler est de retour ([commit](https://github.com/Ryan1490/OpenBF2/commit/4ea2051a62))
@@ -68,6 +70,7 @@ aucun fichier du jeu ni du mod n'est stocké ici.
 ## Performances et chargement
 
 - Chargement des cartes plus rapide, shaders et textures préparés d'avance ([guide](../docs/loading.md))
+- Le shader du terrain est compilé une fois, plus à chaque chargement ([commit](https://github.com/Ryan1490/OpenBF2/commit/c5fc0bee54))
 - Parties locales : le pas de simulation est réparti sur plusieurs images, contre les à-coups ([guide](../docs/split-step.md))
 - Poses des soldats et tests de visibilité partagés entre les cœurs du processeur ([guide](../docs/jobs.md))
 - Nuages de gaz : une seule recherche par image pour tous les joueurs ([commit](https://github.com/Ryan1490/OpenBF2/commit/483608ce18))
@@ -88,6 +91,7 @@ aucun fichier du jeu ni du mod n'est stocké ici.
 - Les changements d'arme que le client ne peut pas suivre sont ignorés ([commit](https://github.com/Ryan1490/OpenBF2/commit/7f2c5e1732))
 - Un kit porté n'est plus supprimé comme une épave ([commit](https://github.com/Ryan1490/OpenBF2/commit/5d6d79fa3f))
 - Les scripts Python ne reçoivent plus d'objets détruits ([commit](https://github.com/Ryan1490/OpenBF2/commit/a1c9a9a4f0))
+- Quitter une partie pendant qu'un son de véhicule joue ne fait plus planter ([commit](https://github.com/Ryan1490/OpenBF2/commit/7880620b1e))
 - L'attente de la carte graphique est limitée ([commit](https://github.com/Ryan1490/OpenBF2/commit/15c3e0c0ee))
 - Un shader qui ne compile pas n'est essayé qu'une fois ([commit](https://github.com/Ryan1490/OpenBF2/commit/ba730d66a8))
 - Une texture impossible à ouvrir compte comme absente ([commit](https://github.com/Ryan1490/OpenBF2/commit/1e4802a514))

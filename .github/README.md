@@ -37,6 +37,7 @@ no game or mod file is stored here.
 
 - New main menu, pause, loading and end-of-round pages in place of Flash ([guide](../docs/modern-menu.md))
 - Match rules: number and level of bots, vehicles, regeneration, list of maps ([guide](../docs/match-rules.md))
+- Solo and Multiplayer on pages of their own, from 1024 x 768 to 32:9 ([commit](https://github.com/Ryan1490/OpenBF2/commit/eb82ce0575))
 - Map card, pictures and minimap made by the game ([guide](../docs/maps.md))
 - Controls: hold to aim, toggles, raw mouse, parachute on the jump key ([guide](../docs/controls.md))
 - HUD pointer drawn at every frame ([guide](../docs/hud-pointer.md))
@@ -45,6 +46,7 @@ no game or mod file is stored here.
 
 ## Sound and radio
 
+- Sound templates can have their own place in the mix; reports of enemies have a volume and repeat less ([guide](../docs/sound-controls.md))
 - Soldiers can gesture in third person when they speak ([guide](../docs/radio-emotes.md))
 - From a closed vehicle, soldiers outside are heard over the radio (optional) ([guide](../docs/closed-vehicle-radio.md))
 - The Doppler shift is back ([commit](https://github.com/Ryan1490/OpenBF2/commit/4ea2051a62))
@@ -68,6 +70,7 @@ no game or mod file is stored here.
 ## Performance and loading
 
 - Faster map loading, shaders and textures prepared ahead ([guide](../docs/loading.md))
+- The shader of the terrain is compiled once, no longer at every load ([commit](https://github.com/Ryan1490/OpenBF2/commit/c5fc0bee54))
 - Local games: the simulation step is spread over several frames, against stutter ([guide](../docs/split-step.md))
 - Soldier poses and line-of-sight tests shared between processor cores ([guide](../docs/jobs.md))
 - Gas clouds: one scan a frame for all players ([commit](https://github.com/Ryan1490/OpenBF2/commit/483608ce18))
@@ -88,6 +91,7 @@ no game or mod file is stored here.
 - Weapon switches the client cannot follow are skipped ([commit](https://github.com/Ryan1490/OpenBF2/commit/7f2c5e1732))
 - A carried kit is no longer cleared as a wreck ([commit](https://github.com/Ryan1490/OpenBF2/commit/5d6d79fa3f))
 - Python scripts no longer receive destroyed objects ([commit](https://github.com/Ryan1490/OpenBF2/commit/a1c9a9a4f0))
+- Leaving a match while a vehicle's sound still plays no longer crashes ([commit](https://github.com/Ryan1490/OpenBF2/commit/7880620b1e))
 - The wait for the graphics card has a limit ([commit](https://github.com/Ryan1490/OpenBF2/commit/15c3e0c0ee))
 - A shader that does not compile is tried once ([commit](https://github.com/Ryan1490/OpenBF2/commit/ba730d66a8))
 - A texture that cannot be opened counts as missing ([commit](https://github.com/Ryan1490/OpenBF2/commit/1e4802a514))
