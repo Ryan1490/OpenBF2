@@ -1,6 +1,6 @@
 #include "BeginRoundEvent.h"
+#include "../Common/ClientEventRefusal.h"      // the refused-event report
 
-#include "../../Core/Debug.h"                    // executeServer's abort
 #include "../../Core/EventManager.h"             // eventManager - executeClient's local repost
 #include "../../IO/BitStream.h"                  // readBits / writeBits
 #include "../../Scene/Object/PlayerManager.h"    // getLocalHumanPlayer - the ctor's loopback gate
@@ -79,12 +79,15 @@ void BeginRoundEvent::executeClient()
     eventManager->postEvent(static_cast<EventCategory>(2), 72u, 0, 0.0f);                 // +0x14
 }
 
-// Fatal protocol misuse: this server-bound event reaches a type-6 diagnostic.
-// The broadcast is one-way; the nominal Boolean return is unreachable.
-bool BeginRoundEvent::executeServer(int)
+// Protocol misuse: a client-sent round start is dropped; retail reached a type-6 diagnostic.
+// The broadcast is one-way.
+bool BeginRoundEvent::executeServer(int connectionId)
 {
-    Debug(DEBUGTYPE_6, "Game/GameEvents/BeginRoundEvent.cpp", 99, "")
-        << "Server shouldnt get beginroundevents from outside.";
+    // [CHOSEN, not recovered] Intentional fix, issue #105. Retail emits Error here,
+    // which ends the server (bf2_w32ded.exe ~Debug 0x439029); the event is dropped instead.
+    static bool reported = false;
+    reportRefusedClientEvent(reported, "BeginRoundEvent::executeServer",
+                             "Server shouldnt get beginroundevents from outside.", connectionId, 0);
     return true;
 }
 

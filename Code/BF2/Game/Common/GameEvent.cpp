@@ -11,6 +11,7 @@
 #include "../../Core/Debug.h"                      // registerEventMaker's duplicate abort
 #include "../../Core/Ids.h"                        // IID_IBase - queryInterface
 #include "../../Core/EventManager.h"               // eventManager->postEvent(cat, node, delay)
+#include "ClientEventRefusal.h"                    // the refused-event report
 
 namespace dice {
 namespace hfe {
@@ -92,6 +93,9 @@ void PostRemoteEvent::ConstructorHelper(EventCategory, unsigned int, bool isLoca
 // Delayed remote events allocate a node; immediate dispatch reuses one static node
 // with borrowed payload storage. Only ECNetwork event 20 posts a delivery acknowledgment.
 namespace {
+// EventManager keeps one handler list per category, 12 in all (EventManager.h m_handlers).
+const int kPostRemoteCategoryCount = 12;
+
 StaticRemoteEvent* g_staticRemoteEvent = new StaticRemoteEvent();   // ds:0x8AAB11C [CHOSEN name]
 
 inline EventNode* remoteEventNodeFor(PostRemoteEvent* event, unsigned int eventId, void* payload,
@@ -125,12 +129,30 @@ void PostRemoteEvent::logInfo(bool, int) {}
 
 void PostRemoteEvent::executeClient()
 {
+    // [CHOSEN, not recovered] Intentional fix, issue #105. The four-bit wire category
+    // indexes the event manager's 12 handler lists unchecked in retail; 12 to 15 are dropped.
+    if (m_eventCategory < 0 || m_eventCategory >= kPostRemoteCategoryCount)
+    {
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "PostRemoteEvent::executeClient", "category outside 0..11",
+                                 -1, m_eventCategory);
+        return;
+    }
     EventNode* node = remoteEventNodeFor(this, m_eventId, m_payload, m_field4C, -1);
     eventManager->postEvent(static_cast<EventCategory>(m_eventCategory), node, m_field4C);   // +0x10
 }
 
 bool PostRemoteEvent::executeServer(int connectionId)
 {
+    // [CHOSEN, not recovered] Intentional fix, issue #105. The four-bit wire category
+    // indexes the event manager's 12 handler lists unchecked in retail; 12 to 15 are dropped.
+    if (m_eventCategory < 0 || m_eventCategory >= kPostRemoteCategoryCount)
+    {
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "PostRemoteEvent::executeServer", "category outside 0..11",
+                                 connectionId, m_eventCategory);
+        return true;
+    }
     EventNode* node = remoteEventNodeFor(this, m_eventId, m_payload, m_field4C, connectionId);
     eventManager->postEvent(static_cast<EventCategory>(m_eventCategory), node, m_field4C);   // +0x10
     return true;

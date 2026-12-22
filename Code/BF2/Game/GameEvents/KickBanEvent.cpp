@@ -1,7 +1,7 @@
 #include "KickBanEvent.h"
+#include "../Common/ClientEventRefusal.h"      // the refused-event report
 
 #include "../IGameLogic.h"                       // gameLogic->isServer() - the ctor's loopback gate
-#include "../../Core/Debug.h"                    // executeServer's abort
 #include "../../Core/EventManager.h"             // eventManager->postEvent
 #include "../../IO/BitStream.h"                  // readBits / writeBits
 #include "../../Scene/Object/PlayerManager.h"    // getPlayerFromId
@@ -44,11 +44,14 @@ void KickBanEvent::executeClient()
     eventManager->postEvent(ECHud, NOTIFY_KICK_BAN, &m_playerId, 0.0f);  // +0x14
 }
 
-// Rejects client-originated kick/ban events with a fatal diagnostic. The return is unreachable.
-bool KickBanEvent::executeServer(int)
+// Drops client-originated kick/ban events; retail rejected them with a fatal diagnostic.
+bool KickBanEvent::executeServer(int connectionId)
 {
-    Debug(DEBUGTYPE_6, "Game/GameEvents/KickBanEvent.cpp", 97, "")
-        << "Server shouldnt get KickBanEvents from outside.";
+    // [CHOSEN, not recovered] Intentional fix, issue #105. Retail emits Error here,
+    // which ends the server (bf2_w32ded.exe ~Debug 0x439029); the event is dropped instead.
+    static bool reported = false;
+    reportRefusedClientEvent(reported, "KickBanEvent::executeServer",
+                             "Server shouldnt get KickBanEvents from outside.", connectionId, 0);
     return true;
 }
 

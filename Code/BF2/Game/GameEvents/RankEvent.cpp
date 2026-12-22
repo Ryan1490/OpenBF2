@@ -1,4 +1,5 @@
 #include "RankEvent.h"
+#include "../Common/ClientEventRefusal.h"      // the refused-event report
 
 #include "../IGameLogic.h"                       // gameLogic->isServer() - the ctor's loopback gate
 #include "../Objects/IPlayer.h"                  // getScoreData
@@ -92,13 +93,16 @@ void RankEvent::executeClient()
     eventManager->postEvent(ECHud, NOTIFY_RANK, player, 0.0f);                    // +0x14
 }
 
-// executeServer - 0x80796A0, 373 B. A hard stop and nothing else - Debug type 6 aborts, so the
-// return below is unreachable in the shipped build. The whole body is that one site.
+// executeServer - 0x80796A0, 373 B. Retail stops here with Debug type 6 and nothing else; a
+// client-sent event is dropped instead.
 // "shouldnt" is dice's spelling. Kept.
-bool RankEvent::executeServer(int /*connectionId*/)
+bool RankEvent::executeServer(int connectionId)
 {
-    Debug(DEBUGTYPE_6, "Game/GameEvents/RankEvent.cpp", 112, "")
-        << "Server shouldnt get rankevents from outside.";
+    // [CHOSEN, not recovered] Intentional fix, issue #105. Retail emits Error here,
+    // which ends the server (bf2_w32ded.exe ~Debug 0x439029); the event is dropped instead.
+    static bool reported = false;
+    reportRefusedClientEvent(reported, "RankEvent::executeServer",
+                             "Server shouldnt get rankevents from outside.", connectionId, 0);
     return true;
 }
 

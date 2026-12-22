@@ -1,7 +1,8 @@
 #include "CommanderEvent.h"
 
 #include "../IGame.h"                            // game->queryInterface(IID_IGameServer)
-#include "../../Core/Debug.h"                    // the four abort sites
+#include "../../Core/Debug.h"                    // executeClient's three abort sites
+#include "../Common/ClientEventRefusal.h"        // executeServer's refused-event report
 #include "../../Core/IBase.h"
 #include "../../Core/Ids.h"                      // IID_IGameServer
 #include "../../IO/BitStream.h"                  // readBits / writeBits
@@ -148,9 +149,14 @@ bool CommanderEvent::executeServer(int connectionId)
         break;
 
     default:                                     // includes id 5 - see the header's table
-        Debug(DEBUGTYPE_6, "Game/GameEvents/CommanderEvent.cpp", 197, "")
-            << m_commanderEventId << " is an unknown type.";
+    {
+        // [CHOSEN, not recovered] Intentional fix, issue #105. Retail emits
+        // Error here (bf2_w32ded.exe 0x53B5BD), which ends the server; the event is dropped.
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "CommanderEvent::executeServer", "unknown type",
+                                 connectionId, static_cast<int>(m_commanderEventId));
         break;
+    }
     }
 
     return true;

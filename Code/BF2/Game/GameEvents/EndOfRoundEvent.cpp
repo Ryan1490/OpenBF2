@@ -1,8 +1,8 @@
 #include "EndOfRoundEvent.h"
+#include "../Common/ClientEventRefusal.h"      // the refused-event report
 
 #include "../IGameLogic.h"                       // gameLogic - isServer / resetPlayerFreeCameraPosition
 #include "../GameLogic/ScoreSystem/ScoreManager.h"   // forceSetWinner / setVictoryType
-#include "../../Core/Debug.h"                    // executeServer's abort
 #include "../../Core/IBase.h"
 #if !DEDICATED
 #include "../../Core/ClassManager.h"             // PE-only SwiffHost lookup
@@ -75,12 +75,15 @@ void EndOfRoundEvent::executeClient()
 #endif
 }
 
-// executeServer - 0x8070BF0, 242 B. A hard stop - Debug type 6 aborts. The return below is
-// unreachable in the shipped build; it is here because the slot returns bool.
-bool EndOfRoundEvent::executeServer(int)
+// executeServer - 0x8070BF0, 242 B. Retail stops here with Debug type 6; a client-sent event is
+// dropped instead.
+bool EndOfRoundEvent::executeServer(int connectionId)
 {
-    Debug(DEBUGTYPE_6, "Game/GameEvents/EndOfRoundEvent.cpp", 120, "")
-        << "Server shouldnt get endofroundevents from outside.";
+    // [CHOSEN, not recovered] Intentional fix, issue #105. Retail emits Error here,
+    // which ends the server (bf2_w32ded.exe ~Debug 0x439029); the event is dropped instead.
+    static bool reported = false;
+    reportRefusedClientEvent(reported, "EndOfRoundEvent::executeServer",
+                             "Server shouldnt get endofroundevents from outside.", connectionId, 0);
     return true;
 }
 
