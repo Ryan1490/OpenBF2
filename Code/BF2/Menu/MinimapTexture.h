@@ -3,7 +3,7 @@
 #ifndef MENU_MINIMAPTEXTURE_H
 #define MENU_MINIMAPTEXTURE_H
 
-#include "../IO/File/FileManager.h"
+#include "LooseFiles.h"
 #include <string>
 
 namespace dice {

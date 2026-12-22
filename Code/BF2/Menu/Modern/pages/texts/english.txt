@@ -31,10 +31,8 @@ preset.High | High
 preset.Ultra | Ultra
 preset.Custom | Custom
 
-group.shadows | SUN SHADOWS
-group.image | IMAGE
+group.shadows | SHADOWS
 group.weather | WEATHER
-group.original | LEVELS OF THE ORIGINAL GAME
 group.screen | SCREEN
 group.pointer | POINTER OF THE IN-GAME MENUS
 group.page | THIS PAGE
@@ -156,9 +154,9 @@ ui.nextStart | Works from the next start of the game on.
 ui.firstKey | MAIN
 ui.secondKey | SECOND
 ui.bindHelp | Click a box, then press the key or button. Escape: change nothing. Delete: empty the box.
-tab.graphics | Graphics
-tab.sound | Sound
-tab.controls | Controls
+tab.graphics | Graphics | How good the picture is: a preset, or each setting by itself.
+tab.sound | Sound | Volumes, device and voice chat.
+tab.controls | Controls | Mouse, keyboard and keys, on foot and in each kind of vehicle.
 map.InfantryPlayerInputControlMap | On foot
 map.LandPlayerInputControlMap | Vehicles
 map.AirPlayerInputControlMap | Jets
@@ -341,15 +339,11 @@ menu.play | Create a match
 menu.servers | Multiplayer
 menu.options | Options
 menu.mode | MODE
-menu.against | OPPONENTS
-menu.bots | Bots
-menu.network | Local network
 menu.size | SIZE OF THE MAP
 menu.noLimit | No limit
 menu.start | Start the match
 menu.withBots | with bots
 menu.noBots | without bots
-menu.noBotsHere | Bots do not know this map. Choose another one, or "Local network".
 menu.inet | Internet
 menu.lan | Local network
 menu.favourites | Favourites
@@ -388,8 +382,8 @@ menu.leaveFirst | Leave the running match first.
 menu.notStarted | The match could not be started.
 menu.badAddress | This address cannot be used. Example: 192.168.1.10:16567
 menu.disconnected | The match has ended.
-mode.gpm_cq | Conquest
-mode.gpm_coop | Cooperative
+mode.gpm_cq | Conquest | Flags to take and tickets to wear down: the layout that is played online.
+mode.gpm_coop | Cooperative | The layout that the map has for playing against bots.
 mode.gpm_ti | Titan
 mode.gpm_ctf | Capture the flag
 mode.gpm_rush | Rush
@@ -398,12 +392,11 @@ mode.gpm_skirmish | Skirmish
 mode.gpm_cnc | Command and control
 mode.gpm_vehicles | Vehicles
 
-tab.game | Game
-tab.menu | Interface
+tab.game | Game | What the game does for you while you play.
+tab.menu | Interface | Style, colours and size of these pages. A mod can bring its own.
 group.feet | ON FOOT
 group.play | PLAYING
 group.sight | CROSSHAIR
-group.map | MAP AND HUD
 group.bots | NAVIGATION MESH OF THE BOTS
 bots.makeNavmesh | Make it while loading | A map without a mesh of its own gets one the first time it is loaded (10 to 20 s more), kept for the next times. Off: bots use the old one there. For mods that use the new navigation mesh.
 navmesh.all | All maps of the mod | Makes the mesh of every map that has none beforehand and puts it with the map. The game can be used meanwhile; another click stops it, and the maps that are done keep theirs.
@@ -426,7 +419,7 @@ navmesh.unfit | Bots can play on none of these maps: no mesh was made.
 navmesh.failed | No navigation mesh for: #. The reason is in NavmeshPreparation.log.
 navmesh.nothing | The dedicated server could not start: no mesh was made.
 navmesh.noServer | The dedicated server of this version (bf2_w64ded.exe) is missing beside the game: it is what makes them.
-group.style | LOOK OF THE PAGES
+group.style | STYLE
 ui.exchange | Exchange the two keys
 mouse.raw | Raw mouse | Reads the mouse directly: no acceleration by Windows, nothing lost with a fast mouse.
 mouse.raw=0 | No
@@ -445,13 +438,6 @@ feet.crouchToggle=1 | Toggle
 feet.sprintToggle | Sprinting | Toggle: one press lasts until you stop, fire or aim.
 feet.sprintToggle=0 | Hold
 feet.sprintToggle=1 | Toggle
-style.accent | Colour | Of the buttons and of what is chosen, on every page.
-style.accent=blue | Blue
-style.accent=green | Green
-style.accent=orange | Orange
-style.accent=red | Red
-style.accent=violet | Violet
-style.accent=white | White
 style.panel | Panels | How much of the game shows through.
 style.panel=normal | Normal
 style.panel=clear | Clear
@@ -577,11 +563,9 @@ page.quietEnd | No sound at the end of a load | No sound when the map is ready, 
 page.quietEnd=0 | No
 page.quietEnd=1 | Yes
 group.card | MAP CARD
-card.vehicles | Vehicles on the map | Where armour, planes and helicopters stand.
+card.vehicles | Vehicles | Where armour, planes and helicopters stand.
 card.map | Map
 card.to | to
-card.flag | flag
-card.flags | flags
 card.free | neutral
 card.frees | neutral
 card.neutral | At neutral flags
@@ -591,7 +575,7 @@ card.grid | Grid | A1, B2… and the distances in metres along two edges.
 card.poles | Flags | The points to take, with the flag of who holds them.
 card.poles=1 | Yes
 card.poles=0 | No
-card.hint | Point at a vehicle to see it on the map.
+card.hint | Point at a vehicle: the map goes there. The wheel goes back.
 card.back | Back in
 card.look | Show
 card.names | Names of the flags | Below each flag of the map.
@@ -615,8 +599,6 @@ rule.tab.match | Match
 rule.tab.bots | Bots
 rule.tab.rules | Rules
 rule.tab.saved | Saved
-rule.botsNote | Kept for this map. They come after its own files and those of the mod.
-rule.noBots | No bots on the local network: players only.
 rule.savedNote | A saved match has every setting, the bots too, for any map.
 rule.advised | advised:
 rule.useAdvice | Advised settings
@@ -681,7 +663,6 @@ load.vehicles | VEHICLES
 load.realistic | REALISTIC
 
 rule.tab.list | List
-list.note | The maps follow each other in this order, each with its own settings. Click a map to see them; the other tabs change them.
 list.add | Add the shown map
 list.clear | Clear the list
 list.shuffle | Random order
@@ -693,8 +674,94 @@ list.cannot | no bots here
 list.empty | No map of the list can be played like this.
 load.list | LIST
 load.next | then
-list.now | Map # of the list: these settings are its own.
-list.everywhere | Same rules for all
+list.everywhere | My rules for all
 list.round | 1 round
 list.rounds | # rounds
 list.tickets | tickets
+
+# Options by category, styles and colours
+tab.display | Display | Window, resolution and frame rate.
+tab.hud | HUD | Crosshair, minimap and pointer during a match.
+tab.maps | Maps | Pictures, minimaps and cards of the maps, entering a match, navigation meshes.
+group.rate | FRAME RATE
+group.edges | SHARPNESS
+group.distance | DISTANCES AND DETAIL
+group.light | LIGHT AND EFFECTS
+group.pictures | PICTURES OF THE MAPS
+group.entering | END OF LOADING
+group.hud | SHAPE
+group.map | MINIMAP AND BACKGROUNDS
+group.keyboard | KEYBOARD
+group.colours | COLOURS
+keyboard.windowsKey | Windows key | In a window and in a borderless window it opens the Start menu as everywhere else. In full screen the game always blocks it.
+keyboard.windowsKey=0 | Blocked
+keyboard.windowsKey=1 | Works
+style.name | Style | What all pages wear: colours, corners, letters and movements. A mod adds its own in its folder ModernMenu/styles.
+style.name=default | Default (#)
+style.width | Width of the pages | The whole width, or a panel. "Panel in a match" lets you see what a setting does to the game.
+style.width=wide | Whole width
+style.width=game | Panel in a match
+style.width=narrow | Panel
+style.change | From page to page | That of the style, or yours.
+style.change=style | The style's
+style.change=fade | Fade
+style.change=slide | Slide
+style.change=zoom | Zoom
+style.change=none | None
+colour.palette | Colour vision | Changes the two sides and the warnings so that the eye tells them apart easily. Your own colours below have the last word.
+colour.palette=style | The style's
+colour.palette=deutan | Red and green alike
+colour.palette=tritan | Blue and yellow alike
+colour.accent | Main colour | That of buttons and of what is chosen.
+colour.panel | Panels | A light one turns lights and shadows round as well. How much they let through is set apart.
+colour.text | Text | The quieter texts follow.
+colour.side1 | Side 1 | Flags, vehicles and band of the first side on the card of a map.
+colour.side2 | Side 2 | Flags, vehicles and band of the second side on the card of a map.
+colour.warn | Warnings | What waits, what is advised, and the vehicle that is pointed at.
+ui.ownColour | Yours
+ui.ofStyle | The style's
+ui.change | Change
+ui.hue | Hue
+ui.saturation | Saturation
+ui.lightness | Lightness
+ui.backToStyle | That of the style
+
+# Card of a map
+card.reach | Capture zones | How far a flag is taken from, drawn to scale.
+card.reach=1 | Yes
+card.reach=0 | No
+card.later | Vehicles to be won | Those that come only once their flag is taken, in a ring.
+card.later=1 | Yes
+card.later=0 | No
+card.gain | After capture
+card.gainOf | #, once taken
+card.take | To take:
+card.heldBy | Held by #
+card.baseOf | Base of #, cannot be taken
+card.nobody | Nobody's
+card.radius | Capture zone
+card.radiusVehicle | In a vehicle
+card.takes | Taken by one soldier in
+card.least | Soldiers needed
+card.onlyFor | Only for
+card.loss | Tickets the enemy loses
+card.worth | Weight on the tickets
+
+# Create a match
+menu.noBotsHere | Bots do not know this map. Choose another one, or switch the bots off.
+menu.noBotsMode | Bots do not know this mode on this map.
+menu.noBotsSize | Bots do not know this size on this map.
+rule.bots | Bots
+rule.open | Open to the local network
+rule.openWithBots | A player who joins takes the place of a bot.
+rule.openAlone | The match is in the list of the other computers.
+rule.botsNote | Kept for this map. They come after its own files and those of the mod.
+rule.noBots | No bots in this match.
+rule.withBots | Add bots
+list.note | The maps follow each other in this order, each with the settings that are written below its name. "Change" changes those alone.
+list.edit | Change
+list.editing | Settings of this map alone, in the list
+list.done | Back to the list
+list.botsOfMap | bots as the map has them
+list.range | range
+list.friendly | friendly fire

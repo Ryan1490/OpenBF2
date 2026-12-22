@@ -28,11 +28,11 @@ static std::string whole(const char* path)
     return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 }
 
-static std::map<std::string, int> kindsAt(const Plan& plan, int team)
+static std::map<std::string, int> kindsAt(const Plan& plan, int team, bool later = false)
 {
     std::map<std::string, int> kinds;
     for (const Placed& one : plan.placed)
-        if (one.team == team && !kindOf(one.vehicle).empty())
+        if (one.team == team && one.later == later && !kindOf(one.vehicle).empty())
             ++kinds[kindOf(one.vehicle)];
     return kinds;
 }
@@ -58,6 +58,20 @@ static const char kObjects[] =
     "CombatArea.create small\r\nCombatArea.addAreaPoint 0/0\r\nCombatArea.addAreaPoint 10/0\r\nCombatArea.addAreaPoint 10/10\r\n"
     "CombatArea.create large\r\nCombatArea.addAreaPoint -400/-300\r\nCombatArea.addAreaPoint 400/-300\r\nCombatArea.addAreaPoint 400/500\r\nCombatArea.addAreaPoint -400/500\r\n";
 
+static const char kTaken[] =
+    "ObjectTemplate.create ControlPoint A\nObjectTemplate.team 1\nObjectTemplate.controlPointId 1\nObjectTemplate.radius 35\nObjectTemplate.timeToGetControl 20\n"
+    "ObjectTemplate.timeToLoseControl 15\nObjectTemplate.areaValueTeam1 50\nObjectTemplate.areaValueTeam2 100\nObjectTemplate.minNrToTakeControl 2\n"
+    "ObjectTemplate.enemyTicketLossWhenCaptured 25\nObjectTemplate.radiusOffset 4/9/-6\nObjectTemplate.radiusVehicle 60\n"
+    "ObjectTemplate.create ControlPoint B\nObjectTemplate.controlPointId 2\nObjectTemplate.onlyTakeableByTeam 2\n"
+    "ObjectTemplate.create ControlPoint C\nObjectTemplate.controlPointId 3\nObjectTemplate.captureBox 12/8/50\n"
+    "ObjectTemplate.create ObjectSpawner tank\nObjectTemplate.setObjectTemplate 1 ch_tnk_type98\nObjectTemplate.setObjectTemplate 2 ustnk_m1a2\nObjectTemplate.minSpawnDelay 30\n"
+    "ObjectTemplate.create ObjectSpawner heli\nObjectTemplate.setObjectTemplate 2 us_ahe_ah1z\n"
+    "ObjectTemplate.create ObjectSpawner jeep\nObjectTemplate.setObjectTemplate 1 ch_jeep_nanjing\nObjectTemplate.setObjectTemplate 2 us_jep_hmmwv\n"
+    "ObjectTemplate.create ObjectSpawner boat\nObjectTemplate.setObjectTemplate 0 boat_rib\nObjectTemplate.setObjectTemplate 2 boat_rib\n"
+    "Object.create A\nObject.absolutePosition 0/0/0\nObject.create B\nObject.absolutePosition 100/0/0\nObject.create C\nObject.absolutePosition 0/0/100\nObject.rotation 45.0/0/0\n"
+    "Object.create tank\nObject.absolutePosition 5/0/5\nObject.setControlPointId 1\nObject.create heli\nObject.setControlPointId 1\n"
+    "Object.create jeep\nObject.setControlPointId 2\nObject.create boat\nObject.setControlPointId 3\n";
+
 int main(int count, char** given)
 {
     check(!planOf("ObjectTemplate.create ObjectSpawner a\n", "", "").ranges && planOf("run ../../../../../Objects/mapsettings/ranges_64.con\n", "", "").ranges
@@ -74,6 +88,8 @@ int main(int count, char** given)
             std::printf("  side %d:", team);
             for (const auto& kind : kindsAt(plan, team))
                 std::printf(" %d %s", kind.second, kind.first.c_str());
+            for (const auto& kind : kindsAt(plan, team, true))
+                std::printf(" (%d %s)", kind.second, kind.first.c_str());
             std::printf("\n");
         }
         if (count > 4)
@@ -89,11 +105,30 @@ int main(int count, char** given)
     check(plan.flags.size() == 2, "flags, without the spawn points");
     check(plan.flags.size() == 2 && plan.flags[0].name == "CPNAME_a" && plan.flags[0].id == 7 && plan.flags[0].team == 1
           && plan.flags[0].x == 100.5 && plan.flags[0].z == -200.0 && plan.flags[1].name == "CP_b" && plan.flags[1].team == 0, "each where it stands");
-    check(kindsAt(plan, 1).size() == 1 && kindsAt(plan, 1)["tank"] == 2 && kindsAt(plan, 2).empty() && kindsAt(plan, 0)["helicopter"] == 1,
-          "vehicles by side: no gun, none that is not placed");
+    check(kindsAt(plan, 1).size() == 1 && kindsAt(plan, 1)["tank"] == 2 && kindsAt(plan, 2).empty() && kindsAt(plan, 2, true)["helicopter"] == 1
+          && kindsAt(plan, 0).empty() && kindsAt(plan, 0, true).empty(), "vehicles by side: no gun, none that is not placed; at a flag of nobody only once it is taken");
+    check(kindsAt(plan, 2, true).size() == 1, "a base is never taken: what the other side would have there is not told");
     check(plan.flags[0].base && !plan.flags[1].base, "a flag that cannot be taken");
     check(plan.placed.size() == 4 && plan.placed[0].x == 110.0 && plan.placed[0].z == -210.0 && plan.placed[0].soonest == 50.0 && plan.placed[0].latest == 70.0
           && plan.placed[1].soonest < 0.0, "where a vehicle stands, and when the next one comes");
+
+    const Plan taken = planOf(kTaken, "", "");
+    check(taken.flags.size() == 3 && taken.flags[0].radius == 35.0 && taken.flags[0].toGet == 20.0 && taken.flags[0].toLose == 15.0 && taken.flags[0].value[0] == 50
+          && taken.flags[0].value[1] == 100 && taken.flags[0].least == 2 && taken.flags[0].loss == 25 && taken.flags[0].only == 0, "what taking a flag asks for and brings");
+    check(taken.flags[0].centreX == 4.0 && taken.flags[0].centreZ == -6.0 && taken.flags[0].box[0] == 0.0 && taken.flags[0].radiusVehicle == 60.0
+          && taken.flags[2].box[0] == 12.0 && taken.flags[2].box[1] == 50.0 && taken.flags[2].turn == 45.0 && taken.flags[0].turn == 0.0, "where it is taken: beside the flag, or in a box that turns with it");
+    check(taken.flags[1].radius == 1.0 && taken.flags[1].toGet == 10.0 && taken.flags[1].value[0] == 0 && taken.flags[1].least == 1 && taken.flags[1].only == 2,
+          "what a flag does not say is what the game has for it");
+    check(taken.placed.size() == 6, "what each spawner can make");
+    if (taken.placed.size() == 6)
+    {
+        const Placed* const p = &taken.placed[0];
+        check(p[0].vehicle == "ch_tnk_type98" && p[0].team == 1 && !p[0].later && p[0].flag == 0, "a tank that is there at the start");
+        check(p[1].vehicle == "ustnk_m1a2" && p[1].team == 2 && p[1].later && p[1].flag == 0 && p[1].x == p[0].x && p[1].soonest == 30.0, "and that of the other side, in its place");
+        check(p[2].vehicle == "us_ahe_ah1z" && p[2].team == 2 && p[2].later && p[2].flag == 0, "a helicopter that comes only once the flag is taken");
+        check(p[3].vehicle == "us_jep_hmmwv" && p[3].team == 2 && p[3].later && p[3].flag == 1, "a flag that one side alone can take");
+        check(p[4].team == 0 && !p[4].later && p[4].vehicle == "boat_rib" && p[4].flag == 2 && p[5].team == 2 && p[5].later, "one that is there at a flag of nobody");
+    }
 
     const char kTickets[] = "gameLogic.setDefaultNumberOfTicketsEx 16 1 100\r\ngameLogic.setDefaultNumberOfTicketsEx 64 1 225\r\n"
                             "gameLogic.setDefaultNumberOfTicketsEx 64 2 235\r\nrem gameLogic.setDefaultNumberOfTicketsEx 64 1 1\r\ngameLogic.setDefaultNumberOfTicketsEx 16 1 90\r\n";

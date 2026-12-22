@@ -240,7 +240,7 @@ void BF2::handleInGameWinMessages()
 
     unsigned int deviceMask = static_cast<unsigned int>(-1);
 #  if !DEDICATED
-    if (menuLogic)
+    if (menuLogic || modern::holdsPointer())                                 // [CHOSEN, not recovered] or a page over the game
         deviceMask = static_cast<unsigned int>(-2);                          // every device but bit 0 while a menu is up
     // [TEMP] [CHOSEN, not recovered] One BF2_INPUT_SCRIPT tick per pump; nothing without the variable.
     if (inputscript::winInputScriptActive() && m_engine && m_engine->getWindow())
@@ -251,6 +251,9 @@ void BF2::handleInGameWinMessages()
         // Dedicated PE 0x401350..0x401371 retains this dispatch despite its null field.
         if (Window* window = m_engine->getWindow())                          // +0x10 - null in a dedicated image
         {
+#  if !DEDICATED
+            window->settleFocus();                                           // [CHOSEN, not recovered] docs/retail-fixes.md
+#  endif
             const bool hasFocus = window->getHasFocus();                     // slot +0x08
             if (io::inputManager)
                 static_cast<io::IInputManager*>(io::inputManager)->setHasFocus(hasFocus, deviceMask);   // slot +0x18

@@ -1,0 +1,42 @@
+# Ce qui habille les pages d'OpenBF2. Pour faire le vôtre : copiez ce dossier sous un autre nom dans <mod>/ModernMenu/styles/,
+# changez les lignes voulues, et choisissez-le dans Options, Interface. La page se relit toute seule quand un fichier change.
+# What the pages of OpenBF2 wear. For one of your own: copy this folder under another name to <mod>/ModernMenu/styles/, change
+# what you like and choose it in Options, Interface. The page reads itself again whenever a file changes.
+#
+# A file beside this one takes the place of the usual one: home.rml, settings.rml, card.rml, ... A style.rcss is added at the
+# end of each sheet, so that its rules have the last word. A line that is missing here is as in this file.
+
+name | Modern
+name.french | Moderne
+
+# Colours by the part they play. accent: buttons and what is chosen; onAccent: words on it; soft and faint: quieter words;
+# panel: sheets and boxes; ground and veil: what is behind them; tint and shade: thin layers of light and shadow; side1 and
+# side2: the two armies; free: what is nobody's; mark: the frame on the small map.
+colour.accent | #4da3ff
+colour.onAccent | #07121f
+colour.text | #e9eef5
+colour.strong | #ffffff
+colour.soft | #a4b0c0
+colour.faint | #8c99ab
+colour.panel | #0c1016
+colour.ground | #0a0d12
+colour.veil | #05080c
+colour.tint | #ffffff
+colour.shade | #000000
+colour.warn | #ffb454
+colour.danger | #d2453d
+colour.side1 | #ff8a7f
+colour.side2 | #7fbcff
+colour.free | #e2e6ec
+colour.mark | #ff3b30
+
+# 0: square corners; 1: as here; 2: twice as round.
+shape.round | 1
+
+# How long movements last, against these; 0: none. How one page gives way to the next: fade, slide, zoom or none.
+motion.time | 1
+motion.page | fade
+
+# Letters of your own, beside this file or in fonts/. Without these lines: those of Windows.
+# font.regular | fonts/Mine-Regular.ttf
+# font.bold | fonts/Mine-Bold.ttf

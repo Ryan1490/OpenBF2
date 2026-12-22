@@ -2875,10 +2875,15 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS map_plan map_description map_views minimap_file load_forecast match_rules)
+foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp")
+    elseif(bf2_menu_check STREQUAL "map_card")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/Modern/ModernMenuCards.cpp" "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp"
+            "${BF2_ROOT}/Game/MapDescription.cpp" "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp")
+    elseif(bf2_menu_check STREQUAL "menu_style")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/Modern/ModernMenuStyle.cpp")
     elseif(bf2_menu_check STREQUAL "map_description")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapDescription.cpp")
     elseif(bf2_menu_check STREQUAL "map_views")

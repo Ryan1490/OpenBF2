@@ -197,7 +197,7 @@ Plan planOf(const std::string& objects, const std::string& terrain, const std::s
     bool ofSpawner = false;                 // the object that is being placed
     Flag* flag = 0;
     Spawner* spawner = 0;                   // the template that is being described
-    std::string object;                     // the object that is being placed
+    std::string object, placedFlag;         // the object that is being placed, and the last one of them that is a flag
     std::vector<std::vector<Place> > areas;
     std::vector<int> areaFor;               // CombatArea.vehicles: 0 land, 1 sea, 2 air, 3 helicopters, 4 all, 5 both of the air
     eachLine(objects, [&](const std::vector<std::string>& words) {
@@ -210,7 +210,8 @@ Plan planOf(const std::string& objects, const std::string& terrain, const std::s
             spawner = 0;
             if (lower(words[1]) == "controlpoint")
             {
-                const Flag one = { words[2], -1, 0, 0.0, 0.0, false };
+                Flag one;
+                one.name = words[2];
                 flag = &(flags[lower(words[2])] = one);
             }
             else if (lower(words[1]) == "objectspawner")
@@ -228,6 +229,32 @@ Plan planOf(const std::string& objects, const std::string& terrain, const std::s
             flag->name = words[1];
         else if (flag && what == "objecttemplate.unabletochangeteam")
             flag->base = std::atoi(words[1].c_str()) != 0;
+        else if (flag && what == "objecttemplate.radius")
+            flag->radius = std::atof(words[1].c_str());
+        else if (flag && what == "objecttemplate.timetogetcontrol")
+            flag->toGet = std::atof(words[1].c_str());
+        else if (flag && what == "objecttemplate.timetolosecontrol")
+            flag->toLose = std::atof(words[1].c_str());
+        else if (flag && (what == "objecttemplate.areavalueteam1" || what == "objecttemplate.areavalueteam2"))
+            flag->value[what[what.size() - 1] - '1'] = std::atoi(words[1].c_str());
+        else if (flag && what == "objecttemplate.minnrtotakecontrol")
+            flag->least = (std::max)(1, std::atoi(words[1].c_str()));
+        else if (flag && what == "objecttemplate.enemyticketlosswhencaptured")
+            flag->loss = std::atoi(words[1].c_str());
+        else if (flag && what == "objecttemplate.onlytakeablebyteam")
+            flag->only = std::atoi(words[1].c_str());
+        else if (flag && what == "objecttemplate.radiusvehicle")
+            flag->radiusVehicle = std::atof(words[1].c_str());
+        else if (flag && (what == "objecttemplate.radiusoffset" || what == "objecttemplate.capturebox"))
+        {
+            const std::vector<double> at = numbersOf(words[1]);
+            if (at.size() == 3)
+            {
+                double* const to[2] = { what[15] == 'r' ? &flag->centreX : &flag->box[0], what[15] == 'r' ? &flag->centreZ : &flag->box[1] };
+                *to[0] = at[0];
+                *to[1] = at[2];
+            }
+        }
         else if (spawner && what == "objecttemplate.minspawndelay")
             spawner->soonest = std::atof(words[1].c_str());
         else if (spawner && what == "objecttemplate.maxspawndelay")
@@ -264,7 +291,10 @@ Plan planOf(const std::string& objects, const std::string& terrain, const std::s
             here.x = at[0];
             here.z = at[2];
             plan.flags.push_back(here);
+            placedFlag = object;
         }
+        else if (what == "object.rotation" && !plan.flags.empty() && placedFlag == object)
+            plan.flags.back().turn = std::atof(words[1].c_str());       // up to the first bar
         else if (what == "object.setcontrolpointid")
         {
             if (ofSpawner)
@@ -290,20 +320,24 @@ Plan planOf(const std::string& objects, const std::string& terrain, const std::s
 
     for (std::size_t p = 0; p < placed.size(); ++p)
     {
-        int team = 0;
-        bool free = false;                      // a flag that is nobody's: whoever takes it has the vehicle
+        int at = -1;
         for (std::size_t i = 0; i < plan.flags.size(); ++i)
             if (plan.flags[i].id >= 0 && plan.flags[i].id == placed[p].flag)
-            {
-                team = plan.flags[i].team == 1 || plan.flags[i].team == 2 ? plan.flags[i].team : 0;
-                free = team == 0;
-            }
-        // ObjectSpawner::spawn makes nothing for a side its template names no vehicle for.
-        const std::string* const by = placed[p].of.vehicle;
-        const Placed one = { free ? !by[1].empty() ? by[1] : by[2] : by[team], team, placed[p].x, placed[p].z,
-                             placed[p].of.soonest, (std::max)(placed[p].of.soonest, placed[p].of.latest) };
-        if (!one.vehicle.empty())
-            plan.placed.push_back(one);
+                at = static_cast<int>(i);
+        const int owner = at >= 0 && (plan.flags[at].team == 1 || plan.flags[at].team == 2) ? plan.flags[at].team : 0;
+        // ControlPoint::setTeam gives its spawners the side that took it. ObjectSpawner::spawnObject makes the vehicle that its
+        // template names for that side, and nothing when it names none.
+        for (int step = 0; step < 3; ++step)
+        {
+            const int team = step == 0 ? owner : step == owner ? 0 : step;       // the owner, then who else can have it
+            const bool later = step != 0;
+            if (later && (team == 0 || at < 0 || plan.flags[at].base || (plan.flags[at].only && plan.flags[at].only != team)))
+                continue;
+            const Placed one = { placed[p].of.vehicle[team], team, placed[p].x, placed[p].z, placed[p].of.soonest,
+                                 (std::max)(placed[p].of.soonest, placed[p].of.latest), at, later, static_cast<int>(p) };
+            if (!one.vehicle.empty())
+                plan.placed.push_back(one);
+        }
     }
 
     // The editor has written the corners of some levels twice (Great Wall).

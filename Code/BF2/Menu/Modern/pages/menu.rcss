@@ -1,6 +1,8 @@
-/* The look of OpenBF2's own pages: a dark floating sheet, one accent colour, rounded controls that move.
+/* What all of OpenBF2's own pages share: colours, buttons, rows and the options.
    Sizes are in dp: 1dp is one pixel on a screen 1080 high. The pages are read again when this file changes.
-   Accent #4da3ff, text #e9eef5, quiet text #8c99ab, warning #ffb454. */
+   A colour is named by its part, "$accent", and "$accent/40" is the same with that much cover; "$panel" has the cover that the
+   player chose. styles/<style>/style.txt says what they are, how round corners are and how long movements last. A style.rcss
+   beside it is added at the end of each sheet and has the last word. docs/modern-menu.md, Styles. */
 
 * { box-sizing: border-box; }
 
@@ -10,64 +12,64 @@
 [data-event-click] [data-event-click] { pointer-events: auto; }
 
 body {
-	font-family: "Interface";
+	font-family: $font;
 	font-size: 17dp;
 	line-height: 24dp;
-	color: #e9eef5;
+	color: $text;
 }
 
 div { display: block; }
 
 body.page { left: 0; top: 0; right: 0; bottom: 0; }
 
+/* ---- the options: categories on the left, their settings in as many columns as fit, and what the pointed one does ---- */
+
 #panel {
 	position: absolute;
-	left: 28dp; top: 28dp; bottom: 28dp;
-	width: 860dp;
+	left: 28dp; top: 28dp; right: 28dp; bottom: 28dp;
 	display: flex;
-	flex-direction: column;
-	background-color: #0c1016d8;
-	border: 1dp #ffffff1c;
+	background-color: $panel;
+	border: 1dp $tint/1c;
 	border-radius: 16dp;
 	animation: 0.3s cubic-out 1 arrive;
 }
+.narrow #panel { right: auto; width: 960dp; }
 /* What moves here moves by left, right, top and bottom alone: that costs nothing, where margins and sizes lay the page out again
    and opacity makes every letter anew. The fading is done by the game, with the whole picture (docs/modern-menu.md, Movement). */
-@keyframes arrive { from { left: -18dp; } to { left: 28dp; } }
+@keyframes arrive { from { left: 10dp; } to { left: 28dp; } }
 
-/* ---- title and pages ---- */
-
-#head { display: flex; align-items: center; height: 76dp; padding: 0 18dp 0 28dp; }
-#title { font-size: 26dp; line-height: 34dp; font-weight: bold; margin-right: 34dp; }
-#tabs { flex: 1 1 0; display: flex; gap: 6dp; }
+#side { display: flex; flex-direction: column; width: 240dp; padding: 22dp 14dp 18dp 14dp; background-color: $shade/28; border-right: 1dp $tint/14; border-top-left-radius: 15dp; border-bottom-left-radius: 15dp; }
+.narrow #side { width: 196dp; padding: 22dp 10dp 18dp 10dp; }
+#title { padding: 0 14dp 18dp 14dp; font-size: 26dp; line-height: 34dp; font-weight: bold; color: $strong; }
+#tabs { flex: 1 1 0; }
 .tab {
-	padding: 7dp 18dp;
-	border-radius: 19dp;
-	color: #8c99ab;
+	padding: 9dp 14dp;
+	margin-bottom: 4dp;
+	border-radius: 10dp;
+	color: $soft;
 	font-weight: bold;
 	cursor: pointer;
 	transition: background-color color 0.12s;
 }
-.tab:hover { color: #e9eef5; background-color: #ffffff12; }
-.tab.chosen { color: #07121f; background-color: #4da3ff; }
-#cross {
-	width: 38dp; height: 38dp;
-	border-radius: 19dp;
-	text-align: center;
-	font-size: 26dp; line-height: 34dp;
-	color: #8c99ab;
-	cursor: pointer;
-}
-#cross:hover { color: #e9eef5; background-color: #ffffff18; }
+.tab:hover { color: $strong; background-color: $tint/12; }
+.tab.chosen { color: $onAccent; background-color: $accent; }
+#status { padding: 0 14dp; font-size: 14dp; line-height: 20dp; color: $faint; }
+
+#main { flex: 1 1 0; display: flex; flex-direction: column; }
+#head { display: flex; align-items: center; gap: 10dp; height: 88dp; padding: 0 28dp; }
+#words2 { flex: 1 1 0; }
+#tabName { font-size: 24dp; line-height: 32dp; font-weight: bold; color: $strong; }
+#tabHelp { height: 21dp; overflow: hidden; font-size: 15dp; line-height: 21dp; color: $faint; }
+.narrow #tabHelp { display: none; }
 
 /* ---- presets, or soldier and vehicles ---- */
 
 #chips {
 	display: flex;
-	margin: 0 28dp 8dp 28dp;
+	margin: 0 28dp 10dp 28dp;
 	padding: 4dp;
 	gap: 4dp;
-	background-color: #ffffff0c;
+	background-color: $tint/0c;
 	border-radius: 12dp;
 }
 .cell { flex: 1 1 auto; }
@@ -75,86 +77,91 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 	padding: 5dp 8dp;
 	text-align: center;
 	font-size: 16dp;
-	color: #b6c1cf;
+	color: $soft;
 	border-radius: 9dp;
 	cursor: pointer;
 	transition: background-color color 0.12s;
 }
-.chip:hover { color: #e9eef5; background-color: #ffffff14; }
-.chip.chosen { color: #ffffff; font-weight: bold; background-color: #ffffff26; }
+.chip:hover { color: $strong; background-color: $tint/14; }
+.chip.chosen { color: $strong; font-weight: bold; background-color: $tint/26; }
+.chip.off { color: $faint/90; }
 
 /* ---- the settings ---- */
 
-#list { flex: 1 1 0; overflow: hidden auto; padding: 0 16dp 10dp 28dp; }
+#split { flex: 1 1 0; display: flex; }
+.narrow #split { flex-direction: column; }
+#list { flex: 1 1 0; height: 100%; display: flex; gap: 22dp; overflow: hidden auto; padding: 0 18dp 16dp 28dp; }
+.narrow #list { height: auto; }
+.col { flex: 1 1 0; }
 
 .heading {
 	display: flex;
-	margin: 20dp 14dp 6dp 14dp;
+	margin: 16dp 12dp 6dp 12dp;
 	font-size: 13dp; line-height: 18dp;
 	font-weight: bold;
 	letter-spacing: 1.4dp;
-	color: #4da3ff;
+	color: $accent;
 }
 .grow { flex: 1 1 0; }
-.column { width: 158dp; margin-left: 8dp; text-align: center; color: #66727f; }
+.column { width: 158dp; margin-left: 8dp; text-align: center; color: $faint; }
 
 .row {
 	display: flex;
 	align-items: center;
 	height: 44dp;
 	margin-bottom: 3dp;
-	padding: 0 14dp;
+	padding: 0 12dp 0 14dp;
 	border-radius: 10dp;
-	background-color: #ffffff08;
+	background-color: $tint/08;
 	transition: background-color 0.1s;
 }
-.row.selected { background-color: #ffffff1a; }
+.row.selected { background-color: $tint/1a; }
 .label { flex: 1 1 0; }
 .badge {
 	font-size: 13dp; line-height: 18dp;
 	padding: 2dp 9dp; margin-right: 12dp;
 	border-radius: 11dp;
-	color: #ffb454; background-color: #ffb45426;
+	color: $warn; background-color: $warn/26;
 }
 
-.fill { height: 100%; border-radius: 3dp; background-color: #4da3ff; }
+.fill { height: 100%; border-radius: 3dp; background-color: $accent; }
 
 /* a word chosen among a few */
-.choice { display: flex; align-items: center; width: 316dp; height: 34dp; border-radius: 9dp; background-color: #00000048; }
+.choice { display: flex; align-items: center; width: 300dp; height: 34dp; border-radius: 9dp; background-color: $shade/48; }
 .arrow {
 	width: 38dp; height: 34dp;
 	text-align: center;
 	font-size: 24dp; line-height: 29dp;
-	color: #4da3ff;
+	color: $accent;
 	border-radius: 9dp;
 	cursor: pointer;
 }
-.arrow:hover { color: #ffffff; background-color: #4da3ff66; }
-.arrow.end { color: #3b4653; background-color: transparent; cursor: arrow; }
+.arrow:hover { color: $strong; background-color: $accent/66; }
+.arrow.end { color: $faint/60; background-color: transparent; cursor: arrow; }
 .value { flex: 1 1 0; height: 34dp; cursor: pointer; }
-.word { height: 29dp; line-height: 28dp; text-align: center; }
-.track { height: 3dp; margin: 0 14dp; border-radius: 2dp; background-color: #ffffff1c; }
+.word { height: 29dp; line-height: 28dp; text-align: center; white-space: nowrap; overflow: hidden; }
+.track { height: 3dp; margin: 0 14dp; border-radius: 2dp; background-color: $tint/1c; }
 .track .fill { border-radius: 2dp; }
 
 /* a number pulled along a line */
-.slider { display: flex; align-items: center; width: 316dp; }
+.slider { display: flex; align-items: center; width: 300dp; }
 .rail { position: relative; flex: 1 1 0; height: 34dp; margin-left: 10dp; cursor: pointer; drag: drag; }
-.line { position: absolute; left: 0; right: 0; top: 14dp; height: 6dp; border-radius: 3dp; background-color: #ffffff24; }
+.line { position: absolute; left: 0; right: 0; top: 14dp; height: 6dp; border-radius: 3dp; background-color: $tint/24; }
 .thumb {
 	position: absolute; top: 8dp;
 	width: 18dp; height: 18dp; margin-left: -9dp;
 	border-radius: 9dp;
-	background-color: #ffffff;
+	background-color: $strong;
 }
-.rail:hover .thumb { background-color: #bfe0ff; }
-.number { width: 104dp; text-align: right; }
+.rail:hover .thumb { background-color: $accentPale; }
+.number { width: 100dp; text-align: right; }
 
 /* yes or no */
 .switch {
 	position: relative;
 	width: 50dp; height: 28dp;
 	border-radius: 14dp;
-	background-color: #ffffff2a;
+	background-color: $tint/2a;
 	cursor: pointer;
 	transition: background-color 0.14s;
 }
@@ -162,11 +169,11 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 	position: absolute; left: 4dp; top: 4dp;
 	width: 20dp; height: 20dp;
 	border-radius: 10dp;
-	background-color: #c6cfda;
+	background-color: $soft;
 	transition: left background-color 0.14s cubic-out;
 }
-.switch.on { background-color: #4da3ff; }
-.switch.on .knob { left: 26dp; background-color: #ffffff; }
+.switch.on { background-color: $accent; }
+.switch.on .knob { left: 26dp; background-color: $onAccent; }
 
 /* a key */
 .key {
@@ -178,74 +185,93 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 	text-align: center;
 	line-height: 32dp;
 	border-radius: 9dp;
-	background-color: #ffffff1c;
+	background-color: $tint/1c;
 	border: 1dp transparent;
 	cursor: pointer;
 	transition: background-color 0.1s;
 }
-.key.wide { width: 316dp; }
-.key.empty { background-color: #00000048; }
-.key.aimed { border-color: #4da3ff80; }
-.key:hover { background-color: #4da3ff66; }
-.key.asked { transition: none; color: #07121f; font-weight: bold; background-color: #4da3ff; animation: 0.6s sine-in-out infinite alternate ask; }
-@keyframes ask { from { background-color: #4da3ff; } to { background-color: #9bcbff; } }
+.key.wide { width: 300dp; }
+.key.empty { background-color: $shade/48; }
+.key.aimed { border-color: $accent/80; }
+.key:hover { background-color: $accent/66; }
+.key.asked { transition: none; color: $onAccent; font-weight: bold; background-color: $accent; animation: 0.6s sine-in-out infinite alternate ask; }
+@keyframes ask { from { background-color: $accent; } to { background-color: $accentLight; } }
+
+/* a colour, and how it is mixed */
+.paint { display: flex; align-items: center; width: 300dp; height: 34dp; padding: 0 12dp 0 5dp; border-radius: 9dp; background-color: $shade/48; cursor: pointer; }
+.paint:hover, .paint.open { background-color: $accent/40; }
+.drop { width: 46dp; height: 24dp; margin-right: 12dp; border-radius: 6dp; border: 1dp $tint/40; }
+.turn { font-size: 14dp; color: $accent; }
+.mixer { margin: 0 0 6dp 0; padding: 12dp 14dp; border-radius: 10dp; background-color: $shade/38; }
+.swatches { display: flex; flex-wrap: wrap; gap: 5dp; margin-bottom: 8dp; }
+.swatch { width: 28dp; height: 28dp; border-radius: 8dp; border: 2dp $tint/24; cursor: pointer; }
+.swatch:hover, .swatch.chosen { border-color: $strong; }
+.mix { display: flex; align-items: center; height: 34dp; }
+.mixName { width: 110dp; font-size: 15dp; color: $soft; }
+.rainbow { display: flex; height: 10dp; top: 12dp; background-color: transparent; }
+.rainbow div { flex: 1 1 0; height: 10dp; }
+.rainbow .r1 { decorator: horizontal-gradient( #ff0000 #ffff00 ); border-top-left-radius: 5dp; border-bottom-left-radius: 5dp; }
+.rainbow .r2 { decorator: horizontal-gradient( #ffff00 #00ff00 ); }
+.rainbow .r3 { decorator: horizontal-gradient( #00ff00 #00ffff ); }
+.rainbow .r4 { decorator: horizontal-gradient( #00ffff #0000ff ); }
+.rainbow .r5 { decorator: horizontal-gradient( #0000ff #ff00ff ); }
+.rainbow .r6 { decorator: horizontal-gradient( #ff00ff #ff0000 ); border-top-right-radius: 5dp; border-bottom-right-radius: 5dp; }
+.light { height: 10dp; top: 12dp; border-radius: 5dp; decorator: horizontal-gradient( #000000 #ffffff ); }
+.mixFoot { display: flex; align-items: center; margin-top: 6dp; }
+.hex { flex: 1 1 0; font-size: 15dp; color: $faint; }
 
 /* ---- what the setting under the mouse does ---- */
 
-#info {
-	display: flex;
-	height: 128dp;
-	padding: 14dp 28dp 8dp 42dp;
-	font-size: 16dp; line-height: 21dp;
-	color: #b6c1cf;
-	border-top: 1dp #ffffff14;
-	overflow: hidden;
-}
+#info { display: flex; font-size: 16dp; line-height: 22dp; color: $soft; }
+.wide #info { flex-direction: column; width: 330dp; margin: 34dp 28dp 28dp 4dp; padding: 18dp 20dp; border-radius: 12dp; background-color: $tint/08; }
+.narrow #info { height: 132dp; padding: 12dp 28dp 8dp 40dp; border-top: 1dp $tint/14; overflow: hidden; }
 #words { flex: 1 1 0; }
-#when { margin-top: 5dp; color: #8c99ab; }
-#when.waits, #lightened { color: #ffb454; }
+#infoName { margin-bottom: 6dp; font-size: 18dp; line-height: 24dp; font-weight: bold; color: $strong; }
+.narrow #infoName { display: none; }
+#when { margin-top: 8dp; color: $faint; }
+#when.waits, #lightened { color: $warn; }
 #costs { width: 236dp; margin-left: 28dp; }
-.cost { display: flex; align-items: center; height: 26dp; font-size: 14dp; color: #8c99ab; }
+.wide #costs { width: auto; margin: 0; padding-top: 12dp; border-top: 1dp $tint/14; }
+.cost { display: flex; align-items: center; height: 26dp; font-size: 14dp; color: $faint; }
 .what { flex: 1 1 0; }
-.mark { width: 18dp; height: 6dp; margin-left: 4dp; border-radius: 3dp; background-color: #ffffff22; }
-.mark.on { background-color: #4da3ff; }
+.mark { width: 18dp; height: 6dp; margin-left: 4dp; border-radius: 3dp; background-color: $tint/22; }
+.mark.on { background-color: $accent; }
 
 #notice {
 	display: flex; align-items: center;
-	position: absolute; left: 28dp; right: 28dp; bottom: 78dp;
+	position: absolute; left: 260dp; right: 28dp; bottom: 20dp;
 	padding: 8dp 16dp;
 	border-radius: 10dp;
-	color: #ffb454;
-	background-color: #33291c;
+	color: $warn;
+	background-color: $warnGround;
 	animation: 0.26s cubic-out 1 tell;
 }
-@keyframes tell { from { bottom: 62dp; } to { bottom: 78dp; } }
-
-#foot { display: flex; align-items: center; gap: 10dp; height: 68dp; padding: 0 28dp; color: #8c99ab; font-size: 15dp; border-top: 1dp #ffffff14; }
-#rate { width: 80dp; }
-#memory { flex: 1 1 0; }
+.narrow #notice { left: 214dp; bottom: 146dp; }
+@keyframes tell { from { margin-bottom: -14dp; } to { margin-bottom: 0dp; } }
 
 .button {
 	padding: 7dp 20dp;
 	text-align: center;
 	font-size: 16dp;
-	color: #e9eef5;
+	color: $text;
 	border-radius: 19dp;
-	background-color: #ffffff1a;
+	background-color: $tint/1a;
 	cursor: pointer;
 	transition: background-color 0.12s;
 }
-.button:hover { background-color: #ffffff33; }
-.button.strong { color: #07121f; font-weight: bold; background-color: #4da3ff; }
-.button.strong:hover { background-color: #7fbcff; }
+.button:hover { background-color: $tint/33; }
+.button.strong { color: $onAccent; font-weight: bold; background-color: $accent; }
+.button.strong:hover { background-color: $accentLight; }
+.button.small { padding: 5dp 14dp; font-size: 14dp; line-height: 20dp; border-radius: 15dp; }
+.button.off { opacity: 0.35; }
 
 /* ---- the question after another display mode ---- */
 
-#shade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #000000b0; }
+#shadeAll { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #000000b0; }
 #question {
 	position: absolute; left: 50%; top: 38%;
 	width: 460dp; margin-left: -230dp; padding: 28dp;
-	background-color: #141a22; border: 1dp #ffffff24; border-radius: 16dp;
+	background-color: $groundLight; border: 1dp $tint/24; border-radius: 16dp;
 	animation: 0.26s cubic-out 1 drop;
 }
 @keyframes drop { from { top: 35.5%; } to { top: 38%; } }
@@ -258,16 +284,16 @@ body.corner {
 	font-weight: bold;
 	text-align: center;
 	color: #ffffff;
-	background-color: #2f6fb8;
+	background-color: $accentDark;
 	border-radius: 3dp;
 	cursor: pointer;
 	transition: background-color 0.12s;
 }
-body.corner:hover { background-color: #4da3ff; }
+body.corner:hover { background-color: $accent; }
 
 scrollbarvertical { width: 8dp; }
 scrollbarvertical slidertrack { background-color: transparent; }
-scrollbarvertical sliderbar { width: 8dp; min-height: 40dp; border-radius: 4dp; background-color: #ffffff2a; }
-scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { background-color: #4da3ff; }
+scrollbarvertical sliderbar { width: 8dp; min-height: 40dp; border-radius: 4dp; background-color: $tint/2a; }
+scrollbarvertical sliderbar:hover, scrollbarvertical sliderbar:active { background-color: $accent; }
 scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; height: 0; }
 scrollbarhorizontal { width: 0; height: 0; }

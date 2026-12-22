@@ -20,6 +20,8 @@ struct CardFlag
     int         team;                       // 1, 2, or 0 for nobody's
     bool        base;                       // the other side can never take it
     double      x, y;                       // 0 to 1 from the left upper corner of the frame, as all places here
+    double      reach[4];                   // where a soldier takes it: left, top, width and height in sizes of the frame, a circle or told.box
+    dice::hfe::mapinfo::Flag told;          // what taking it asks for and brings
 };
 
 struct CardVehicle                          // those of a side that are alike, also in the time until the next one
@@ -27,6 +29,8 @@ struct CardVehicle                          // those of a side that are alike, a
     std::string name, icon, kind;           // kind: "tank", "apc", ... of mapinfo::kindOf
     int         team, count;
     double      soonest, latest;            // seconds; negative: not told
+    bool        later;                      // only once that side has taken the flag
+    std::vector<int> flags;                 // of MapCard::flags, each once
 };
 
 struct CardSpot                             // where a vehicle stands
@@ -36,6 +40,9 @@ struct CardSpot                             // where a vehicle stands
     double      x, y;
     int         vehicle;                    // of MapCard::vehicles
     bool        heavy;                      // the others are on the map only while they are pointed at
+    bool        later;                      // nothing stands there at the start; team 0: it is for whoever takes the flag
+    bool        quiet;                      // another one has this place at the start
+    int         flag;                       // of MapCard::flags; -1: none
 };
 
 struct MapCard
@@ -47,7 +54,7 @@ struct MapCard
     double      metres = 0.0;               // from one side of the frame to the other
     std::string hatching;                   // an image as large as the frame
     std::vector<CardFlag>    flags;
-    std::vector<CardVehicle> vehicles;      // the heaviest first
+    std::vector<CardVehicle> vehicles;      // those of the start first, and the heaviest
     std::vector<CardSpot>    spots;
     std::string team[2], banner[2];         // "US", and its flag
     bool        ranges = false;             // mapinfo::Plan::ranges

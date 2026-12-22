@@ -14,9 +14,10 @@ namespace fade {
 // Keeps what `target` shows now. False when the device cannot.
 bool keep(IDirect3DDevice9* device, IDirect3DSurface9* target);
 
-// Lays the kept picture over `target`, the render target, `strength` 0 to 1. False when there is none of its size. Between
-// BeginScene and EndScene; leaves the device's state as it was.
-bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength);
+// Lays the kept picture over `target`, the render target, `strength` 0 to 1: moved by `across` of the width of the screen, and
+// `larger` than it by that part, about its middle. False when there is none of its size. Between BeginScene and EndScene;
+// leaves the device's state as it was.
+bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength, float across = 0.0f, float larger = 0.0f);
 
 // Before every reset, before the device goes, and as soon as nothing fades: the picture takes 20 MB at 3440 x 1440.
 void release();

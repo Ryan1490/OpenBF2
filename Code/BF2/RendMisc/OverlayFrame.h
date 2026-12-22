@@ -23,10 +23,10 @@ struct OverlayFrame
     // The middle of it, `side` x `side` pixels from the top left, 0xRRGGBB. False when it is smaller than that.
     bool (*read)(int side, unsigned* points);
     void (*film)();                         // the film of the main menu over everything (RendDX9/MenuFilm.h)
-    // Keeps the picture so far; fade() lays it over those of later frames, `strength` 0 to 1. It is gone after a frame that
-    // asked for neither (RendDX9/PageFade.h).
+    // Keeps the picture so far; fade() lays it over those of later frames, `strength` 0 to 1, moved `across` the screen and
+    // `larger` than it. It is gone after a frame that asked for neither (RendDX9/PageFade.h).
     bool (*keep)();
-    void (*fade)(float strength);
+    void (*fade)(float strength, float across, float larger);
     bool  open;                             // only while the event is handed out: a listener reached later draws nothing
 };
 

@@ -48,7 +48,7 @@ bool keep(IDirect3DDevice9* device, IDirect3DSurface9* target)
     return false;
 }
 
-bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength)
+bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength, float across, float larger)
 {
     D3DSURFACE_DESC desc;
     IDirect3DStateBlock9* before = 0;
@@ -69,6 +69,11 @@ bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength)
         { D3DSAMP_MAGFILTER, D3DTEXF_POINT }, { D3DSAMP_MIPFILTER, D3DTEXF_NONE }, { D3DSAMP_SRGBTEXTURE, FALSE } };
     for (const DWORD (&state)[2] : samplers)
         device->SetSamplerState(0, static_cast<D3DSAMPLERSTATETYPE>(state[0]), state[1]);
+    if (across != 0.0f || larger != 0.0f)               // between two pixels
+    {
+        device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+        device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+    }
     const DWORD alpha = static_cast<DWORD>((strength < 1.0f ? strength : 1.0f) * 255.0f + 0.5f);
     device->SetRenderState(D3DRS_TEXTUREFACTOR, D3DCOLOR_ARGB(alpha, 255, 255, 255));
     static const DWORD stages[][3] = {
@@ -91,7 +96,8 @@ bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength)
     for (int i = 0; i < 4; ++i)
     {
         const float u = i & 1 ? 1.0f : 0.0f, v = i & 2 ? 1.0f : 0.0f;
-        const Corner corner = { u * desc.Width - 0.5f, v * desc.Height - 0.5f, 0.0f, 1.0f, u, v };
+        const Corner corner = { (0.5f + (u - 0.5f) * (1.0f + larger) + across) * desc.Width - 0.5f,
+                                (0.5f + (v - 0.5f) * (1.0f + larger)) * desc.Height - 0.5f, 0.0f, 1.0f, u, v };
         corners[i] = corner;
     }
     const bool drawn = SUCCEEDED(device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(Corner)));

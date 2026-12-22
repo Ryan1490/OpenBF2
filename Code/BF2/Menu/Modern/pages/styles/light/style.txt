@@ -1,0 +1,26 @@
+# Panneaux clairs. / Light panels.
+name | Light
+name.french | Clair
+colour.accent | #1f6fd1
+colour.onAccent | #ffffff
+colour.text | #20262d
+colour.strong | #0b0f14
+colour.soft | #4a545f
+colour.faint | #6a7581
+colour.panel | #f3f5f7
+colour.ground | #e4e8ec
+colour.groundLight | #d5dbe1
+colour.veil | #eef1f4
+colour.tint | #000000
+colour.shade | #8fa0b0
+colour.warn | #b35c00
+colour.warnGround | #ffe9c9
+colour.warnLight | #8a4700
+colour.danger | #c4362e
+colour.side1 | #c9402f
+colour.side2 | #1f6fc4
+colour.free | #59636e
+colour.mark | #e02a1f
+shape.round | 1.25
+motion.time | 1
+motion.page | zoom

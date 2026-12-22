@@ -53,6 +53,10 @@ public:
     // never read back).
 #if defined(_WIN32)
     static LRESULT CALLBACK wndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
+
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A click on the window leaves the game without sound and mouse". Whether
+    // this is the window in front, as Windows knows it; the messages only tell what has changed.
+    void settleFocus();
 #else
     // [CHOSEN, not recovered] macOS: called by BF2Window_macos.mm with synthesized messages.
     static LRESULT wndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);

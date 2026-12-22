@@ -37,6 +37,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("controls.aimSpeed", float, true, input_comfort::s
 BF2_CONSOLE_PROPERTY_FN_NAMED("controls.rawMouse", bool, true, io::raw_mouse::wanted(), io::raw_mouse::want,
                               kControlsConsoleTag)
 
+// openbf2.controls.windowsKey 0/1: outside of the full screen the Windows key works (1, the default) or not (0, retail).
+BF2_CONSOLE_PROPERTY_FN_NAMED("controls.windowsKey", bool, true, input_comfort::settings().windowsKey,
+                              input_comfort::setWindowsKey, kControlsConsoleTag)
+
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ControlsConsoleObjects()
 {

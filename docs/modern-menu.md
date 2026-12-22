@@ -9,6 +9,7 @@ its way into the frame.
 | What the pages ask of the game, without engine types | `Menu/Modern/ModernMenuGame.h` |
 | The answers: profiles, maps, servers, loading, results | `Menu/Modern/ModernMenuGame.cpp` |
 | What the pages show, on RmlUi's side | `Menu/Modern/ModernMenuHome.*` |
+| How they look: colours by their part, corners, times | `Menu/Modern/ModernMenuStyle.*`, `pages/styles`, `Code/Tests/menu_style.cpp` |
 | Which page has the screen, the keyboard and the mouse | `Menu/Modern/ModernMenuBridge.cpp` |
 | The pages: `home.rml`, `pause.rml`, `loading.rml`, `round.rml`, `home.rcss` and the texts | `Menu/Modern/pages` |
 | The film behind the main menu | `RendDX9/MenuFilm.*` |
@@ -39,11 +40,51 @@ The pages fill screens of every shape. The film is cut to the screen, never stre
 
 A password is typed into a page and handed to the engine. A saved one never reaches the pages: they only know that there is one.
 
+A load draws a few pictures a second, so the map card on the loading page takes no click until the level is there. The text and the
+bar go on meanwhile.
+
+## The pointer and the window
+
+`BF2::handleInGameWinMessages` acquires the input devices again at every pass, as retail does, and leaves out the mouse while a menu
+is up. A page over the running game (options, pause, the end of a load) counts as one: `modern::holdsPointer`. Without that the game
+takes the mouse back from the page, and with it the pointer goes to the middle of the window. So does the end of the menus of retail, which
+hands the mouse to the game (`BetweenRoundsLogic::deactivate`): not while a page of ours is the last thing on the screen. `WM_SETCURSOR` leaves the arrow alone for the same time, and all pages show one pointer, Windows'
+own (`modern::arrow`), with the shape that the style sheet names (`cursor`). A page that opens over the game puts the pointer beside its
+first entry; the page of a load that has ended leaves it where it is.
+
+A script of keys (`BF2_INPUT_SCRIPT`) proves nothing of this: it goes past the devices, and the game takes itself for the window in front
+meanwhile. It takes the real mouse and a second window.
+
+## Styles
+
+A style is a folder below `ModernMenu/styles` with a `style.txt`: colours by the part they play, how round corners are, how long
+movements last, how one page gives way to the next, and letters. `styles/modern/style.txt` has every line and explains it. Ours are
+*Modern*, *Sober*, *Field* and *Light*.
+
+| File, in `<mod>/ModernMenu` or beside the program | Use |
+|---|---|
+| `styles/<name>/style.txt` | the lines of the style; what is missing is as in *Modern* |
+| `styles/<name>/style.rcss` | added at the end of each style sheet: its rules have the last word |
+| `styles/<name>/home.rml` and any other page or sheet | takes the place of ours while that style is chosen |
+| `style.txt` | `style <bar> <name>`: the style for a player who has chosen none. Its other lines change that style |
+
+So a mod recolours the pages with one line, brings a style of its own with a folder, and replaces a page where that is not enough.
+Files are read again when they change, while the game runs.
+
+- The sheets say `$accent`, and `$accent/40` for the same colour with that much cover; `$panel` has the cover that the player chose.
+  `Style::dressed` puts the colours in as a sheet is read. RmlUi has no variables.
+- Radii in `dp` are multiplied by `shape.round`. A real circle, such as the reach of a flag, has its radius in `px`.
+- What lies on the picture of a map stays light in every style.
+- The player chooses the style, a set of colours for eyes that take red for green or blue for yellow (`colour.palette`), and six colours of his
+  own. A light panel turns light and shadow round, and the words on a button are dark or white, whichever is read (`Style::setColour`).
+- `style.width`: the whole width of the screen, a panel, or a panel in a match alone, so that the effect of a setting is seen.
+
 ## Movement
 
 One picture gives way to the next. When another page, view or tab takes the place of one, what was there is drawn once more, kept
 (`RendDX9/PageFade`) and laid over the pictures that follow, quickly weaker: 0.24 s for a part of a page, 0.34 s for a page, 0.6 s from
-the loading page into the match. That is one rectangle in each frame and, while it lasts, a texture as large as the screen. What comes
+the loading page into the match, times `motion.time` of the style. A page can also slide away or come nearer as it goes (`motion.page`, or the
+player's `style.change`). That is one rectangle in each frame and, while it lasts, a texture as large as the screen. What comes
 slides into its place meanwhile; the style sheets move `left`, `right`, `top` and `bottom` alone, which neither lays the page out
 again nor makes its letters anew.
 

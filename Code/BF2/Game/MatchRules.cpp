@@ -107,15 +107,15 @@ static std::string line(const char* what, double value)
     return text.str();
 }
 
-std::vector<std::string> linesOf(const Rules& rules, bool bots, int count)
+std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool open)
 {
     std::vector<std::string> lines;
     if (bots)
     {
         if (count >= 0)
         {
-            lines.push_back("aiSettings.maxBotsIncludeHumans 0");
-            lines.push_back(line("aiSettings.setMaxNBots", count));
+            lines.push_back(line("aiSettings.maxBotsIncludeHumans", open ? 1 : 0));
+            lines.push_back(line("aiSettings.setMaxNBots", count + (open ? 1 : 0)));
         }
         const std::string system = rules[Brain] == BotBrain ? " Advanced" : " Legacy";
         if (rules[Brain] != ModBrain)

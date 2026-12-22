@@ -20,7 +20,8 @@ struct GameSetup
 {
     std::string map, mode;                  // `map` is the name of a saved one, which is for any map
     int         size = 16;
-    bool        bots = true;                // false: other computers of the network can join
+    bool        bots = true;
+    bool        open = false;               // other computers of the network can join; one who does takes the place of a bot
     int         botCount = -1;              // -1: what the map says
     int         minutes = 0;                // 0: no limit
     int         tickets = 100;              // percent
@@ -29,11 +30,11 @@ struct GameSetup
 
 inline bool operator==(const GameSetup& a, const GameSetup& b)
 {
-    return a.map == b.map && a.mode == b.mode && a.size == b.size && a.bots == b.bots && a.botCount == b.botCount
+    return a.map == b.map && a.mode == b.mode && a.size == b.size && a.bots == b.bots && a.open == b.open && a.botCount == b.botCount
         && a.minutes == b.minutes && a.tickets == b.tickets && a.rules == b.rules;
 }
 
-// map:mode:size:bots:count:skill:minutes:tickets:friendly fire:rules. Skill and friendly fire are of before the rules.
+// map:mode:size:bots:count:skill:minutes:tickets:friendly fire:rules:open. Skill and friendly fire are of before the rules.
 inline std::string textOf(const GameSetup& setup)
 {
     std::string name = setup.map;
@@ -41,7 +42,7 @@ inline std::string textOf(const GameSetup& setup)
         if (letter == ' ')
             letter = '+';
     return name + ":" + setup.mode + ":" + std::to_string(setup.size) + (setup.bots ? ":1:" : ":0:") + std::to_string(setup.botCount) + ":0:"
-         + std::to_string(setup.minutes) + ":" + std::to_string(setup.tickets) + ":0:" + dice::hfe::matchrules::textOf(setup.rules);
+         + std::to_string(setup.minutes) + ":" + std::to_string(setup.tickets) + ":0:" + dice::hfe::matchrules::textOf(setup.rules) + (setup.open ? ":1" : ":0");
 }
 
 inline bool setupOf(const std::string& text, GameSetup& setup)
@@ -65,6 +66,7 @@ inline bool setupOf(const std::string& text, GameSetup& setup)
     setup.mode = parts[1];
     setup.size = number(2, 1, 255);
     setup.bots = parts[3] == "1";
+    setup.open = parts.size() > 10 ? parts[10] == "1" : !setup.bots;       // before that word, no bots meant the network
     setup.botCount = number(4, -1, 255);
     setup.minutes = number(6, 0, 1440);
     setup.tickets = number(7, 1, 1000);
@@ -117,7 +119,7 @@ struct Matches
     std::vector<GameSetup> saved;           // whole matches under a name
     std::vector<Tally>     tallies;
     std::vector<GameSetup> list;            // matches that are played one after the other, each with all of its own rules
-    int                    edited = -1;     // the one of them that the page shows; not in the file
+    int                    edited = -1;     // the one of them whose rules the page shows; not in the file
     bool                   shuffled = false;        // in another order each time
     bool                   listWasLast = false;     // what was started last: the list, not `last` alone
 };
@@ -295,26 +297,26 @@ inline int placeInList(const Matches& matches, GameSetup setup)
     for (std::size_t i = 0; i < matches.list.size(); ++i)
     {
         setup.bots = matches.list[i].bots;
+        setup.open = matches.list[i].open;
         if (setup == matches.list[i])
             return static_cast<int>(i);
     }
     return -1;
 }
 
-// `setup` at the end of the list, with all that was chosen for it; the same layout may come twice. The page goes on with that
-// entry. A match without an end would never reach the next map, so it gets two rounds. False: the list is full.
-inline bool addToList(Matches& matches, GameSetup& setup)
+// `setup` at the end of the list, with all that was chosen for it; the same layout may come twice. From then on the entry has
+// rules of its own. A match without an end would never reach the next map, so it gets two rounds. False: the list is full.
+inline bool addToList(Matches& matches, GameSetup setup)
 {
     if (setup.map.empty() || matches.list.size() >= kLongestList)
         return false;
     if (setup.rules[dice::hfe::matchrules::Rounds] == 0)
         setup.rules[dice::hfe::matchrules::Rounds] = 2;
-    matches.edited = static_cast<int>(matches.list.size());
     matches.list.push_back(setup);
     return true;
 }
 
-// What was changed on the page goes to the entry that it shows. Another map there: it shows none. True: the list has changed.
+// What was changed on the page goes to the entry whose rules it shows. Another map there: it shows none. True: the list has changed.
 inline bool editList(Matches& matches, const GameSetup& setup)
 {
     if (matches.edited < 0 || matches.edited >= static_cast<int>(matches.list.size()) || matches.list[matches.edited].map != setup.map)
@@ -362,13 +364,15 @@ inline void rulesForList(Matches& matches, const GameSetup& setup)
     }
 }
 
-// The matches of the list, all against bots or all against players. `chance` is any number, another one for another order.
-inline std::vector<GameSetup> matchesOfList(const Matches& matches, bool bots, unsigned chance)
+// The matches of the list. With bots or without, open or not: that is the same for all of them, as `with` has it. `chance` is any
+// number, another one for another order.
+inline std::vector<GameSetup> matchesOfList(const Matches& matches, const GameSetup& with, unsigned chance)
 {
     std::vector<GameSetup> all = matches.list;
     for (GameSetup& one : all)
     {
-        one.bots = bots;
+        one.bots = with.bots;
+        one.open = with.open;
         if (all.size() > 1 && one.rules[dice::hfe::matchrules::Rounds] == 0)    // a file that was changed by hand
             one.rules[dice::hfe::matchrules::Rounds] = 2;
     }

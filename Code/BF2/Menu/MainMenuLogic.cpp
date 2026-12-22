@@ -203,7 +203,8 @@ bool MainMenuLogic::init()
 void MainMenuLogic::deactivate()
 {
     io::IInputDevice* mouse = static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFMouse);
-    mouse->activate();                                                        // +0x1C
+    if (!modern::holdsPointer())                                              // [CHOSEN, not recovered] docs/modern-menu.md
+        mouse->activate();                                                    // +0x1C
     static_cast<IControlSettings*>(g_controlSettings)->deleteControlMapBackups();   // +0x7C
     if (m_swiffActive)
     {
@@ -248,7 +249,7 @@ bool MainMenuLogic::beginFrame()
 #if (defined(__APPLE__) || defined(BF2_LINUX_CLIENT))
     host::ClientHost::instance().setCursor(host->getCursor(busy));            // +0x6C, [CHOSEN] SetCursor
 #else
-    SetCursor(static_cast<HCURSOR>(host->getCursor(busy)));                   // +0x6C
+    SetCursor(static_cast<HCURSOR>(modern::arrow(host->getCursor(busy))));    // +0x6C; [CHOSEN] or that of our page
 #endif
     if (!m_render->beginFrame() || !m_player->isMovieLoaded())                // +0xCC / +0x20
         return false;

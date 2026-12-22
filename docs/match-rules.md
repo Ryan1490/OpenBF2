@@ -11,6 +11,16 @@ What *Create a match* of [the menu](modern-menu.md) sets beside the map: the bot
 | The page | `Menu/Modern/ModernMenuRules.*` |
 | Tests, without a game | `Code/Tests/match_rules.cpp` |
 
+## Bots, and the others of the network
+
+Two switches. *Bots* decides who one plays against. *Open to the local network* decides whether other computers can join: a match that is
+not open has a password of twenty random letters, which nobody is told and no file keeps; the player of this computer does not go through the
+network and needs none. The server reads its own file, password and all, just before it starts, so the letters are set after that
+(`matchrules::serverStarts`). In an open match with bots each player who joins takes the place of one
+(`maxBotsIncludeHumans 1`), the host does not.
+
+A map, a mode or a size that the bots do not know is shown pale and says why it cannot be chosen, instead of being left out.
+
 ## Why the level does not undo them
 
 A level's scripts run after the server's settings and have the last word: `aiSettings.setMaxNBots` in an `AIDefault.ai`, in
@@ -33,7 +43,7 @@ shows them. A round counts once, when its page with the result opens.
 
 | Rule | How |
 |---|---|
-| Number | `aiSettings.setMaxNBots`, `maxBotsIncludeHumans 0` |
+| Number | `aiSettings.setMaxNBots`, `maxBotsIncludeHumans`: 0, or 1 in an open match |
 | Share | the weights of `PlayerManager::getTeamToAddPlayer`, for bots only, in co-op too, where the engine otherwise goes by `sv.coopBotRatio`; the automatic balance is off meanwhile |
 | Level | `aiSettings.botDifficulty <0..4> <side>` of [Bot Brain](bot-brain.md); the original AI has one skill for both sides |
 | Reach | a factor on `weaponTemplate.maxRange` as it is read (`WeaponObject::getMaxRange`), so that no weapon has to be named |
@@ -49,7 +59,8 @@ worth keeping. The factor of the page multiplies what they give.
 ## Several maps
 
 A list of layouts that follow each other, up to 64, kept in the same file (`list` lines, `shuffled`). Each entry has all of its own settings:
-bots, tickets, time, rounds, vehicles and the rest; only whom one plays against is the same for the list. The server's own map list carries it: `matchrules::plan` says what belongs to each entry, and
+bots, tickets, time, rounds, vehicles and the rest; only the two switches above are the same for the list. They are written below the name of the map, and
+*Change* opens them on the other tabs, which then belong to that entry until one goes back; the page's own settings wait meanwhile. The server's own map list carries it: `matchrules::plan` says what belongs to each entry, and
 `levelBegins` takes that of the entry that is current. A match without an end never reaches the next map, so an entry has two
 rounds at least where none were chosen. An entry that has no bots is left out of a match with bots.
 

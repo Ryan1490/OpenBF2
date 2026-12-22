@@ -67,8 +67,9 @@ Rules       rulesOf(const std::string& text);
 // `kind` is one of mapinfo::kindOf. Boats stay always: a side that begins on a ship has no other way to the land.
 bool removes(int allowed, const std::string& kind);
 
-// Console lines for after the level's own scripts, which else have the last word. `count` below 0: the level's number.
-std::vector<std::string> linesOf(const Rules& rules, bool bots, int count);
+// Console lines for after the level's own scripts, which else have the last word. `count` below 0: the level's number. `open`:
+// others can join, and each who does takes the place of a bot; the player of this computer takes none.
+std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool open = false);
 // For before the scripts of the next match: the engine's own values, where a mod may leave them unsaid.
 std::vector<std::string> linesToUndo();
 

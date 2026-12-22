@@ -9,6 +9,7 @@
 #define MENU_MODERN_UI_H
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace modernmenu {
@@ -17,7 +18,7 @@ class Game;                                 // ModernMenuGame.h
 
 enum When { AtOnce, NextLevel, AtMenu, NextStart, Unsaid };        // Unsaid: a button, which says it itself
 
-enum class Kind { Choice, Switch, Slider, Button };     // a Switch has the values 0 and 1
+enum class Kind { Choice, Switch, Slider, Button, Colour };     // a Switch has the values 0 and 1; a Colour "4da3ff" or ""
 
 struct SettingRow
 {
@@ -52,15 +53,29 @@ struct Status
 // How the player wants all pages to look.
 struct Look
 {
-    std::string accent = "blue";
+    std::string style;                      // a folder of styles/; empty: the one that the mod names, or ours
+    std::string palette;                    // Style::setPalette
+    std::vector<std::pair<std::string, std::string> > colours;     // his own: "accent", "4da3ff"
+    std::string change;                     // how one page gives way to the next: "fade", "slide", "zoom", "none"; empty: the style says it
     float       panel = 0.87f;              // how much of what is behind a panel it covers
     float       text = 1.0f;                // of the usual size, letters and all
     bool        still = false;              // nothing moves or fades
+    bool        wide = true;                // the pages use the whole width of the screen
 
+    bool sameSheets(const Look& other) const        // the pages are drawn with the same style sheets
+    {
+        return style == other.style && palette == other.palette && colours == other.colours && panel == other.panel && still == other.still;
+    }
     bool operator==(const Look& other) const
     {
-        return accent == other.accent && panel == other.panel && text == other.text && still == other.still;
+        return sameSheets(other) && change == other.change && text == other.text && wide == other.wide;
     }
+};
+
+struct Change                               // Look::change, with the style asked
+{
+    std::string way;
+    float       time = 1.0f;                // of the usual
 };
 
 // What the pages ask of the game.
@@ -71,8 +86,9 @@ public:
     virtual void log(const std::string& line) = 0;
     virtual std::string language() = 0;                         // the name of a file in pages/texts
 
-    // The pages are "graphics", "sound" and "controls".
+    // The tabs are those of kTabs in ModernMenuUi.cpp.
     virtual std::vector<SettingRow> settings(const std::string& tab) = 0;       // those that exist, in order
+    virtual void set(const std::string& name, const std::string& value) = 0;    // of a colour or the style; empty: the default
     virtual void step(const std::string& name, int direction) = 0;              // 0: the value itself was clicked
     virtual void slide(const std::string& name, float fraction, bool done) = 0;
     virtual void forgetAll(const std::string& tab) = 0;
@@ -108,6 +124,8 @@ public:
 // The options, the button in the original main menu that opens them, and the pages of docs/modern-menu.md.
 enum class Page { Settings, Corner, Home, Pause, Loading, Round, Sheet };    // Sheet: a map card by itself, for a picture
 
+enum class Cursor { Arrow, Hand, Text, Move };
+
 enum class Key { Up, Down, Left, Right, PageUp, PageDown, Accept, Clear, NextTab, PreviousTab };
 
 class Ui
@@ -119,6 +137,7 @@ public:
     // Much of the page changes at one stroke with the next draw(): another view, another tab. This one showed it as it was;
     // the picture is to be kept and faded over what comes. Never for a player who wants no movement.
     virtual bool turned() = 0;
+    virtual Change change() = 0;
     // The page as it was drawn last, because another one takes its place.
     virtual bool drawAgain(void* device, int width, int height) = 0;
     virtual void mouseMove(int x, int y) = 0;                   // pixels of the render target
@@ -130,6 +149,7 @@ public:
     virtual void character(unsigned int unicode) = 0;
     virtual bool back() = 0;                                    // Escape; false when there is nothing to go back from
     virtual bool pointerOnPage() = 0;                           // over something that is drawn
+    virtual Cursor cursor() = 0;                                // what the page wants the pointer to look like there
     virtual bool sheet(float* area) = 0;                        // left, top, right, bottom in pixels, a little inside its edge
 };
 

@@ -887,7 +887,13 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
     m_loadingFileName = prefixedName;
 
     ::renddx9abi::EngineStream stream;
-    stream.open(path, 2, 0, 0);   // shipped: no null check on the returned stream
+    // [CHOSEN, not recovered] Retail fix "A texture that is there but cannot be opened is a missing one". Shipped: no null check.
+    if (!stream.open(path, 2, 0, 0))
+    {
+        ::renddx9abi::logf("TextureManager: \"%s\" is there but cannot be opened", path.c_str());
+        if (!useFallback || !stream.open("common/textures/wantu.dds", 2, 0, 0))
+            return 0;
+    }
 
     D3DXIMAGE_INFO info;
     ::memset(&info, 0, sizeof(info));

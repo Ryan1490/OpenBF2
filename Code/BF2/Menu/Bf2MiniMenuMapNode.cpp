@@ -668,11 +668,13 @@ void Bf2MiniMenuMapNode::handleHudEvent(unsigned int id, hfe::EventNode*, void* 
     hfe::world::playerManager->getLocalHumanPlayer();          // PlayerManager +0x30
 
     switch (id) {
-    case 8:
+    case 8: {
         // Load the current level's minimap art, falling back to the default texture when absent. Requires game.
         // [CHOSEN, not recovered] retail: Levels/%s/Hud/Minimap/ingameMap.tga
+        const hfe::LooseFiles loose;
         setMinimapTexture(hfe::hud::minimapTextureOf(hfe::game->getCurrentMapName()));
         return;
+    }
 
     case 2:
         // The HUD mode change. The mode is read from the HUD singleton

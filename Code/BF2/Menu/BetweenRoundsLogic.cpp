@@ -167,7 +167,8 @@ bool BetweenRoundsLogic::init()
 void BetweenRoundsLogic::deactivate()
 {
     io::IInputDevice* mouse = static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFMouse);
-    mouse->activate();                                                        // +0x1C
+    if (!modern::holdsPointer())                                              // [CHOSEN, not recovered] docs/modern-menu.md
+        mouse->activate();                                                    // +0x1C
     static_cast<IControlSettings*>(g_controlSettings)->deleteControlMapBackups();   // +0x7C
     if (m_swiffActive)
     {
@@ -217,9 +218,9 @@ bool BetweenRoundsLogic::beginFrame()
     else
         host::ClientHost::instance().setCursor(m_host->getCursor(m_host->getBusy()));// +0x2B8 then +0x6C
 #else
-        SetCursor(static_cast<HCURSOR>(m_host->getCursor(1)));                // +0x6C, the busy cursor
+        SetCursor(static_cast<HCURSOR>(modern::arrow(m_host->getCursor(1))));                   // +0x6C, the busy cursor
     else
-        SetCursor(static_cast<HCURSOR>(m_host->getCursor(m_host->getBusy())));// +0x2B8 then +0x6C
+        SetCursor(static_cast<HCURSOR>(modern::arrow(m_host->getCursor(m_host->getBusy()))));   // +0x2B8 then +0x6C; [CHOSEN]
 #endif
     if (!m_render->beginFrame())                                              // +0xCC
         return false;

@@ -715,7 +715,7 @@ bool available(int index)
     if (state().defaults[index].empty())
         return false;
     // Without the engine's shaders the maps are not read and none of their settings does anything.
-    return std::strcmp(one.group, "shadows") != 0 || readProperty("openbf2.sunShadows.supported") != "0";
+    return std::strncmp(one.name, "shadows.", 8) != 0 || readProperty("openbf2.sunShadows.supported") != "0";
 }
 
 bool lightenedNow(int index)

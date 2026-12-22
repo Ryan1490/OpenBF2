@@ -40,6 +40,7 @@
 #include "../../IO/File/ZipPeek.h"
 #include "../../IO/Stream/IStream.h"
 #include "../../Sound/BfSound.h"
+#include "../LooseFiles.h"
 
 #include <algorithm>
 #include <cctype>
@@ -259,6 +260,7 @@ void complain(const std::string& file, const std::vector<std::string>& complaint
 std::string gameFile(const std::string& path)
 {
     std::string data;
+    const LooseFiles loose;
     io::IStream* const file = io::fileManager->fileExists(path)
         ? io::fileManager->open(path, io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0) : 0;
     if (!file)
@@ -641,7 +643,8 @@ public:
         h->setGameMode(setup.mode);
         general()->setUseBots(setup.bots);
         general()->setMaxBots(bots);
-        general()->setMaxBotsIncludeHumans(setup.bots && !coop && setup.botCount < 0);
+        // One who joins takes the place of a bot: the number is that of all players then.
+        general()->setMaxBotsIncludeHumans(setup.bots && (setup.open || (!coop && setup.botCount < 0)));
         if (rules[LevelOne] >= 0)
             general()->setBotSkill(rules[LevelOne] / 4.0f);
         s->setInternet(false);
@@ -685,7 +688,7 @@ public:
                      static_cast<int>(matches.size()), started ? "started" : "refused");
         if (!started)
             return "menu.notStarted";
-        matchrules::choose(rules, setup.bots, setup.botCount);      // hosting has just forgotten those of the match before
+        matchrules::choose(rules, setup.bots, setup.botCount, setup.open);      // hosting has just forgotten those of the match before
         matchrules::plan(maps);
         m_started = matches;
         return std::string();
@@ -1216,18 +1219,8 @@ public:
             if (!mod || !io::fileManager->fileExists(name))
                 return false;
         }
-        io::IStream* const file = io::fileManager->open(name, io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0);
-        if (!file)
-            return false;
-        const int size = file->getAvailableBytes();
-        bool read = size > 0 && size < 64 * 1024 * 1024;
-        if (read)
-        {
-            data.resize(static_cast<std::size_t>(size));
-            read = file->read(&data[0], static_cast<unsigned int>(size)) == static_cast<unsigned int>(size);
-        }
-        file->release();
-        return read;
+        data = gameFile(name);
+        return !data.empty();
     }
 
     // +joinServer, +hostServer and +playNow of the command line, once after the login: the script of the Flash menu does it.

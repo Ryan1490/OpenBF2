@@ -27,6 +27,7 @@ struct Settings
     bool  crouchToggle;         // one press crouches until the next one; off: held, as in retail
     bool  sprintToggle;         // one press sprints until the soldier stops; off: held, as in retail
     float aimSpeed;             // of the mouse while aiming, on top of the weapon's own factor; 1 is retail
+    bool  windowsKey;           // it works outside of the full screen; off: never, as in retail
 };
 
 const Settings& settings();
@@ -35,6 +36,7 @@ void setHoldToAim(bool on);
 void setCrouchToggle(bool on);
 void setSprintToggle(bool on);
 void setAimSpeed(float factor);
+void setWindowsKey(bool on);
 
 // Once per sampled tick, by GameClient on a server and by GameServer in a game of this computer. `sampled` is false when no input was waiting; the keys then stay as they were last seen.
 void apply(world::IPlayer* local, io::PlayerInput& input, bool sampled);

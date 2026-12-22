@@ -43,7 +43,10 @@ void BF2HudManager::configureMap(const std::string& name)
 {
     if (!hudMap || !gameLogic) return;
     std::string texture = minimapTextureOf(name);       // [CHOSEN, not recovered] retail: Levels/%s/Hud/Minimap/ingameMap.tga
-    hudMap->setMinimapTexture(std::move(texture));
+    {
+        const LooseFiles loose;                         // [CHOSEN, not recovered]
+        hudMap->setMinimapTexture(std::move(texture));
+    }
     texture = formatString("Ingame/Flags/Icons/Minimap/%s/miniMap_flag.tga", gameLogic->getTeamName(1).c_str());
     hudMap->setTeamFlagTexture(std::move(texture), 1);
     texture = formatString("Ingame/Flags/Icons/Minimap/%s/miniMap_flag.tga", gameLogic->getTeamName(2).c_str());

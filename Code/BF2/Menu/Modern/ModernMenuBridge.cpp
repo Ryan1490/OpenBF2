@@ -126,6 +126,9 @@ public:
     bool  shown = false;                    // the options; the button of the main menu comes and goes with that menu
     bool  paused = false;                   // the pause page over a running game
     bool  waited = false;                   // the loading page over it
+    // A page was the last thing drawn. The menu below it can be gone already: that of a load is, before the first picture of the game says
+    // whether the page waits for the player.
+    bool  onPage() const { return m_drawn >= 0; }
 
     void handleEvent(EventCategory, unsigned int id, EventNode*, void* data) override
     {
@@ -238,7 +241,7 @@ public:
             fade(frame, false);
             if (again)
             {
-                keep(frame, page >= 0 ? kPageSeconds : before == static_cast<int>(Page::Loading) ? kEnterSeconds : kCloseSeconds);
+                keep(frame, page >= 0 ? kPageSeconds : before == static_cast<int>(Page::Loading) ? kEnterSeconds : kCloseSeconds, true);
                 return;
             }
         }
@@ -254,7 +257,7 @@ public:
         }
         if (shown || paused || waits)
         {
-            releaseMouse();
+            releaseMouse(!shown && !paused);
             pointer(true);
         }
         if (shown)
@@ -264,7 +267,7 @@ public:
             if (overFilm(frame, page) && frame.film)
                 frame.film();
             fade(frame, false);
-            keep(frame, kOpenSeconds);              // what the player sees now, without the page
+            keep(frame, kOpenSeconds, false);       // what the player sees now, without the page
         }
         ground(frame, page);
         m_width = frame.width;
@@ -280,7 +283,7 @@ public:
         }
         fade(frame, loading);
         if (moves && m_ui->turned())
-            keep(frame, kTurnSeconds);
+            keep(frame, kTurnSeconds, false);
         if (loading && m_fade <= 0.0f)
             modern::beginNow();                     // the match that waits for this page to be there
         if (page == static_cast<int>(modernmenu::Page::Sheet) && m_fade <= 0.0f)      // or the page before is still in the picture
@@ -306,11 +309,13 @@ public:
             soften(frame, page == static_cast<int>(Page::Settings));
     }
 
-    // Everything so far is the picture that is going to fade.
-    void keep(const OverlayFrame& frame, float seconds)
+    // Everything so far is the picture that is going to fade. `whole`: it is a page that leaves, as the style has it.
+    void keep(const OverlayFrame& frame, float seconds, bool whole)
     {
-        m_fade = frame.keep() ? 1.0f : 0.0f;
-        m_fadeSeconds = seconds;
+        const modernmenu::Change change = m_ui->change();
+        m_fadeSeconds = (std::max)(0.01f, seconds * change.time);
+        m_way = whole && change.way == "slide" ? 's' : whole && change.way == "zoom" ? 'z' : 'f';
+        m_fade = change.way != "none" && change.time > 0.0f && frame.keep() ? 1.0f : 0.0f;
         m_fadedAt = 0.0;                            // it begins after the next picture, however long that takes
     }
 
@@ -323,8 +328,11 @@ public:
         if (m_fadedAt > 0.0)
             m_fade -= static_cast<float>((std::min)(now - m_fadedAt, loading ? 0.1 : 0.04)) / m_fadeSeconds;
         m_fadedAt = now;
-        if (m_fade > 0.0f)
-            frame.fade(m_fade * m_fade * m_fade);   // quickly at first: two texts are not read one over the other
+        const float left = m_fade * m_fade * m_fade;        // quickly at first: two texts are not read one over the other
+        if (m_fade > 0.0f && m_way == 's')
+            frame.fade(1.0f, left - 1.0f, 0.0f);    // it goes to the left, and what comes was below it
+        else if (m_fade > 0.0f)
+            frame.fade(left, 0.0f, m_way == 'z' ? 0.14f * (1.0f - left) : 0.0f);
     }
 
     // The menu key in a running game. False when the original menu is to answer it.
@@ -467,8 +475,8 @@ public:
         std::vector<modernmenu::SettingRow> rows;
         if (tab == "sound")
             return player::sound();
-        if (tab == "game")
-            rows = player::play();
+        if (tab == "game" || tab == "hud")
+            rows = player::play(tab == "hud");
         if (tab == "controls")
             rows = player::controls();
         for (int i = 0; i < graphics::settingCount(); ++i)
@@ -485,7 +493,7 @@ public:
             row.places = static_cast<int>(places.size());
             row.place = nearest(places, row.value);
             row.fraction = row.places > 1 ? static_cast<float>(row.place) / (row.places - 1) : 0.0f;
-            row.kind = places.empty() ? modernmenu::Kind::Button
+            row.kind = group == "colours" && places.empty() ? modernmenu::Kind::Colour : places.empty() ? modernmenu::Kind::Button
                      : isSwitch(one.name, places) ? modernmenu::Kind::Switch
                      : isSlider(one.name) ? modernmenu::Kind::Slider : modernmenu::Kind::Choice;
             row.when = one.when == graphics::AtOnce ? modernmenu::AtOnce
@@ -497,7 +505,7 @@ public:
             row.lightened = graphics::lightenedNow(i);
             rows.push_back(row);
         }
-        if (tab == "game")
+        if (tab == "maps")
             bots::add(rows);
         return rows;
     }
@@ -505,14 +513,19 @@ public:
     // The tab that shows a setting. What a soldier's keys do on foot is with the other keys of the soldier.
     static std::string tabOf(const graphics::Setting& one)
     {
+        static const char* const kTabOf[][2] = {
+            { "screen", "display" }, { "rate", "display" },
+            { "edges", "graphics" }, { "distance", "graphics" }, { "shadows", "graphics" }, { "light", "graphics" }, { "weather", "graphics" },
+            { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "bots", "maps" },
+            { "hud", "hud" }, { "pointer", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
+            { "style", "menu" }, { "colours", "menu" }, { "page", "menu" } };
         const std::string group = one.group;
-        if (graphics::ofPicture(one))
-            return "graphics";
-        if (group == "mouse" || (group == "feet" && player::map() == "InfantryPlayerInputControlMap"))
-            return "controls";
-        if (group == "bots")
-            return "game";
-        return group == "style" || group == "page" || group == "card" || group == "pointer" ? "menu" : "";
+        if (group == "feet" && player::map() != "InfantryPlayerInputControlMap")
+            return std::string();
+        for (const auto& place : kTabOf)
+            if (group == place[0])
+                return place[1];
+        return std::string();
     }
 
     // The values of a setting as the page shows them, off before on. A list starts with its default, which may be on.
@@ -573,12 +586,31 @@ public:
     {
         const auto chosen = [](const char* name) { return graphics::value(graphics::settingNamed(name)); };
         modernmenu::Look look;
-        look.accent = chosen("style.accent");
+        look.style = chosen("style.name");
+        look.palette = chosen("colour.palette");
+        for (const char* role : { "panel", "text", "accent", "side1", "side2", "warn" })       // the panel first: others follow from it
+        {
+            const std::string own = chosen((std::string("colour.") + role).c_str());
+            if (!own.empty())
+                look.colours.emplace_back(role, own);
+        }
+        look.change = chosen("style.change") == "style" ? std::string() : chosen("style.change");
+        const std::string width = chosen("style.width");
+        look.wide = width == "wide" || (width == "game" && !m_inWorld);
         const std::string panel = chosen("style.panel"), text = chosen("style.text");
         look.panel = panel == "clear" ? 0.62f : panel == "solid" ? 1.0f : 0.87f;
         look.text = text == "small" ? 0.88f : text == "large" ? 1.12f : text == "larger" ? 1.25f : 1.0f;
         look.still = chosen("style.still") == "1";
         return look;
+    }
+
+    void set(const std::string& name, const std::string& value) override
+    {
+        const int index = graphics::settingNamed(name);
+        if (index >= 0 && value.empty())
+            graphics::forget(std::vector<int>(1, index));
+        else if (index >= 0)
+            graphics::choose(index, value);
     }
 
     void showGame(int setting = -1)
@@ -621,20 +653,17 @@ public:
     }
     void forgetAll(const std::string& tab) override
     {
+        std::vector<int> own;
+        for (int i = 0; i < graphics::settingCount(); ++i)
+            if (tabOf(graphics::setting(i)) == tab && std::strcmp(graphics::setting(i).name, "page.key") != 0)
+                own.push_back(i);               // the way back here stays the same
         if (tab == "graphics")
         {
             showGame();
-            graphics::forgetAll();
+            graphics::choosePreset(graphics::Automatic);
         }
-        else
-        {
-            std::vector<int> own;
-            for (int i = 0; i < graphics::settingCount(); ++i)
-                if (tabOf(graphics::setting(i)) == tab && std::strcmp(graphics::setting(i).name, "page.key") != 0)
-                    own.push_back(i);           // the way back here stays the same
-            graphics::forget(own);
-            player::reset(tab);
-        }
+        graphics::forget(own);
+        player::reset(tab);
     }
 
     modernmenu::Status status() override
@@ -688,15 +717,16 @@ public:
     }
 
 private:
-    // The game reads the mouse through DirectInput. Let go of it, as MainMenuLogic does, and Windows moves the pointer.
-    void releaseMouse()
+    // The game reads the mouse through DirectInput. Let go of it, as MainMenuLogic does, and Windows moves the pointer: from beside the
+    // first entry of a page that opens over the game, and from where it is on one that was there before (`stays`), that of a load.
+    void releaseMouse(bool stays = false)
     {
         if (menuLogic || m_mouseReleased)
             return;
         static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFMouse)->deActivate();
         m_mouseReleased = true;
         RECT area;
-        if (!m_window || GetForegroundWindow() != m_window || !GetClientRect(m_window, &area))
+        if (stays || !m_window || GetForegroundWindow() != m_window || !GetClientRect(m_window, &area))
             return;
         POINT middle = { area.right / 4, area.bottom / 3 };
         ClientToScreen(m_window, &middle);
@@ -847,9 +877,19 @@ private:
             while (ShowCursor(TRUE) < 0 && m_raised < 32)
                 ++m_raised;
         }
-        SetCursor(LoadCursor(0, IDC_ARROW));
+        SetCursor(shape());
     }
 
+public:
+    // Windows' own shapes, as large and as dark as the player has them.
+    HCURSOR shape() const
+    {
+        const modernmenu::Cursor wanted = m_ui ? m_ui->cursor() : modernmenu::Cursor::Arrow;
+        return LoadCursor(0, wanted == modernmenu::Cursor::Hand ? IDC_HAND : wanted == modernmenu::Cursor::Text ? IDC_IBEAM
+                           : wanted == modernmenu::Cursor::Move ? IDC_SIZEALL : IDC_ARROW);
+    }
+
+private:
     modernmenu::Ui* ui(void* device)
     {
         if (m_ui || m_failed)
@@ -883,6 +923,7 @@ private:
     int             m_drawn = -1;               // the same, without the button and the pictures of cards
     float           m_fade = 0.0f;              // how much is left of the picture that fades
     float           m_fadeSeconds = 1.0f;
+    char            m_way = 'f';                // it fades, slides away or comes nearer
     double          m_fadedAt = 0.0;            // 0: not begun
     const void*     m_rounds = 0;               // the menu that m_roundOver was read for
     bool            m_roundOver = false;
@@ -931,6 +972,16 @@ bool windowMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 bool holdsInput()
 {
     return overlay().started && (overlay().shown || overlay().paused || overlay().waited || overlay().held());
+}
+
+bool holdsPointer()
+{
+    return overlay().started && (overlay().shown || overlay().paused || overlay().waited || overlay().onPage());
+}
+
+void* arrow(void* original)
+{
+    return overlay().started && (overlay().shown || overlay().onOwnPage()) ? overlay().shape() : original;
 }
 
 bool replacesMenu() { return overlay().replacesMenu(); }

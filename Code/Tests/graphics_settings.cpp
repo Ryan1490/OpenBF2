@@ -44,7 +44,8 @@ void theList()
         check(names.insert(name).second, name + " is there twice");
         check(settingNamed(name) == i, name + " is found by its name");
         const std::string group = one.group;                // the others are on tabs of their own, with their own way back
-        check(ofPicture(one) == (group == "screen" || group == "shadows" || group == "image" || group == "weather" || group == "original"),
+        check(ofPicture(one) == (group == "screen" || group == "rate" || group == "edges" || group == "distance" || group == "shadows" || group == "light"
+                                 || group == "weather" || group == "pictures"),
               name + " is on the page of the picture, or not");
         const std::vector<std::string> presets = words(one.presets);
         check(presets.size() == 5 || (presets.size() == 1 && presets[0] == "-"), name + " has a value for each preset");
