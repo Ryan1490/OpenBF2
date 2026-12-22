@@ -138,6 +138,9 @@ public:
     Mat4  m_matrix;         // +0x08 identity until filled
     Vec3  m_velocity;       // +0x48
     float m_obstruction;    // +0x54
+    // [CHOSEN, not recovered] Retail fix "A sound that outlives its object keeps no value of that object".
+    float m_volumeValue;
+    float m_pitchValue;
 };
 
 // Default sound parent: identity transform and zero velocity, constructed before main.

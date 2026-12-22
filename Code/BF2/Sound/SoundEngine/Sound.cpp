@@ -32,6 +32,7 @@ SoundNodeSnapshot::SoundNodeSnapshot()
     m_matrix.m[0] = 1.0f; m_matrix.m[5] = 1.0f; m_matrix.m[10] = 1.0f; m_matrix.m[15] = 1.0f;
     m_velocity.x = 0.0f; m_velocity.y = 0.0f; m_velocity.z = 0.0f;
     m_obstruction = 0.0f;
+    m_volumeValue = m_pitchValue = 0.0f;        // [CHOSEN, not recovered] see detachToSnapshot
 }
 
 SoundNodeSnapshot g_nullSoundNode;
@@ -813,6 +814,10 @@ bool Sound::detachToSnapshot()
         return false;
     if (getPitchEvaluator() != (ISoundEvaluator*) m_template->getPitchEvaluator())
         return false;
+    // [CHOSEN, not recovered] Retail fix "A sound that outlives its object keeps no value of that object".
+    // Without evaluators of its own the sound may still read a value of the object: it is frozen like the rest.
+    const float volumeValue = m_volumeParam ? *m_volumeParam : 0.0f;
+    const float pitchValue = m_pitchParam ? *m_pitchParam : 0.0f;
     SoundNodeSnapshot* snapshot = new SoundNodeSnapshot;
     if (snapshot != m_snapshot)
         delete m_snapshot;
@@ -830,6 +835,12 @@ bool Sound::detachToSnapshot()
     {
         snapshot->m_obstruction = 0.0f;
     }
+    snapshot->m_volumeValue = volumeValue;
+    snapshot->m_pitchValue = pitchValue;
+    if (m_volumeParam)
+        m_volumeParam = &snapshot->m_volumeValue;
+    if (m_pitchParam)
+        m_pitchParam = &snapshot->m_pitchValue;
     return true;
 }
 

@@ -1847,3 +1847,17 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A sound that outlives its object keeps no value of that object
+
+- **Retail:** The last release of a sound that is still heard moves it to a snapshot, where its position, velocity and
+  obstruction are frozen (`BF2Audio.dll` `0x10016620`). That function refuses a looping sound (`[sound+28h]`) and one with
+  evaluators of its own (slots `+48h` and `+50h` against the template's), but never looks at the two values those evaluators
+  read, `[sound+18h]` for the volume and `[sound+20h]` for the pitch. An object that lends a value and leaves the evaluator to
+  the template keeps such a sound alive with a pointer into its own freed memory: the contact of a vehicle with the ground
+  (`BF2.exe` `0x5F4DD0`), RotationalBundle and AirDraftEffectBundle. Each priority update of the sound engine reads it. Leaving
+  a match frees the memory of all vehicles at once, and a client that gives it back to Windows stops with an access violation.
+- **OpenBF2:** Both values are read while the object still exists and frozen in the snapshot, and the sound reads them there.
+  It ends with the volume and pitch that it had. EffectBundle, which already took its values back before the release, is as before.
+- **Applies to:** Client; all platforms. No ABI, protocol or file-format changes; the snapshot is private to the audio library.
+- **Source:** `Code/BF2/Sound/SoundEngine/Sound.cpp`, `Code/Tests/eax_reverb/sound_owner.cpp` (`bf2_sound_owner_check`)
