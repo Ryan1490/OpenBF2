@@ -419,11 +419,15 @@ struct PlantState {
         // common vertical noise on unchanged, stationary supports.
         const auto unchanged=[&](int i) {
             const auto c=feet[i], old=tread[i].current;
-            return !support[i].id && (!supports || !supports[i].id) &&
-                   usable(old) && usable(c) && c.y>.96f && old.y>.96f &&
+            const Support next=supports ? supports[i] : Support{};
+            const V motion=sub(next.origin,support[i].origin);
+            return next.id==support[i].id && dot(motion,motion)<.00025f*.00025f &&
+                   std::fabs(next.yaw-support[i].yaw)<.0001f &&
+                   usable(old) && usable(c) && c.y>.90f && old.y>.90f &&
                    std::fabs(c.x-old.x)+std::fabs(c.z-old.z)<.01f;
         };
-        const bool paired=!moving && swing<0 && unchanged(0) && unchanged(1) &&
+        const bool paired=!moving && swing<0 && support[0].id==support[1].id &&
+            unchanged(0) && unchanged(1) &&
             std::fabs((feet[0].height-tread[0].current.height)-
                       (feet[1].height-tread[1].current.height))<.0005f;
         for (int i=0;i<2;++i) {
@@ -475,7 +479,8 @@ struct PlantState {
                     floorShift[i]=rootShift;
                 } else if (diff<.0005f) floorShift[i]=rootShift;
             }
-            if (!moving) c=tread[i].filter(c,dt,!support[i].id && swing!=i && std::fabs(rootShift)<.0005f,paired);
+            if (!moving) c=tread[i].filter(c,dt,(!support[i].id || paired) &&
+                swing!=i && std::fabs(rootShift)<.0005f,paired);
             else tread[i]={};
             // Bridge a short seam between treads only for the existing
             // stance foot. Never bridge flight, two misses or a new step.
