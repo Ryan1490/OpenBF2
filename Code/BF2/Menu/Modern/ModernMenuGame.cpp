@@ -396,6 +396,17 @@ std::string botLayer(const std::string& level, const std::string& mode, int size
     return mode != "gpm_coop" && !layoutsIn(level).empty() && hasLayout(level, layer, 0) ? layer : mode;
 }
 
+// Whether bots can play a layout. The .desc of some levels says so of layouts that have no strategic areas.
+bool botsPlay(const std::string& level, const std::string& mode, int size)
+{
+    const std::vector<mapinfo::Layout>& all = layoutsIn(level);
+    const std::string layer = botLayer(level, mode, size);
+    for (std::size_t i = 0; i < all.size(); ++i)
+        if (all[i].bots && all[i].mode == lower(layer) && (all[i].size == size || layer != mode))
+            return true;
+    return all.empty();                     // as hasLayout
+}
+
 const double kLoadShare = 0.65;                         // of the bar, when the pictures of the level come after
 const double kPictureSeconds = 7.0;
 
@@ -508,8 +519,13 @@ public:
                         continue;
                     }
                     row.sizes.push_back(type.players);
-                    if (type.ai || row.mode == "gpm_coop")
+                    if (!type.ai && row.mode != "gpm_coop")
+                        continue;
+                    if (botsPlay(map.path, row.mode, type.players))
                         row.botSizes.push_back(type.players);
+                    else
+                        std::fprintf(stderr, "Maps: %s says that bots play %s for %d players, but has no strategic areas there: no bots\n",
+                                     map.path.c_str(), one.name.c_str(), type.players);
                 }
                 std::sort(row.sizes.begin(), row.sizes.end());
                 std::sort(row.botSizes.begin(), row.botSizes.end());
