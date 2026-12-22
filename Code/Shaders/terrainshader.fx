@@ -219,7 +219,7 @@ PixelOut LampPassPixel(LampVertex input)
 	float3 toLight = PointLamp.pos - input.position.xyz;
 	float strength = saturate(dot(normalize(input.normal), normalize(toLight)))
 	               * PointFalloff(toLight, PointLamp.attSqrInv);
-	output.color = float4(LampOnSnow(PointLamp.col * strength), 0.0);
+	output.color = float4(LampOnSnow(PointLamp.col * strength, input.position.xyz), 0.0);
 	WRITE_DEPTH(output, input.position.w);
 	return output;
 }

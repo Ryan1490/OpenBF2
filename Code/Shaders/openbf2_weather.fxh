@@ -500,11 +500,14 @@ float OpenGround(float3 sky)
 }
 
 // The light of a lamp over ground on which snow lies. Lamps are as bright as brown earth needs them, and added as colours are: on snow by
-// day the flash of a rifle would be a white disc with an edge. So a third of them, added to the light of the sky as light is.
-float3 LampOnSnow(float3 lamp)
+// day the flash of a rifle would be a white disc with an edge. So a third of them, added to the light of the sky as light is. Not under a
+// roof, where no snow is.
+float3 LampOnSnow(float3 lamp, float3 world)
 {
-	float sky = 1.0 / max(WeatherData[29].w, 0.05), bright = Brightness(lamp), seen = 0.35 * bright;
-	return lamp * lerp(1.0, (sqrt(sky * sky + seen * seen) - sky) / max(bright, 0.001), WeatherData[3].w);
+	float sky = 1.0 / max(WeatherData[29].w, 0.05), bright = Brightness(lamp), seen = 0.35 * bright, snow = 0.0;
+	if (WeatherData[3].w > 0.0 && WeatherDetail() > 0.5)
+		snow = WeatherData[3].w * OpenSkyOnce(world + float3(0.0, 0.25, 0.0));
+	return lamp * lerp(1.0, (sqrt(sky * sky + seen * seen) - sky) / max(bright, 0.001), snow);
 }
 
 // The light on snow. That of the sun is as yellow as the earth and the grass of a map can bear: snow shows it as it is.

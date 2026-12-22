@@ -111,7 +111,7 @@ float4 GroundColor(V i) : COLOR0
 	surface.paint = paint;
 	surface.sky = SkyLight.rgb * SkyFrom(normal);
 	float3 toLamp = Flash.xyz - place;              // LampPassPixel of terrainshader.fx, into the same light
-	surface.sky += LampOnSnow(float3(1.0, 0.9, 0.7) * (Flash.w * saturate(dot(normal, normalize(toLamp))) * saturate(1.0 - dot(toLamp, toLamp) / 25.0)));
+	surface.sky += LampOnSnow(float3(1.0, 0.9, 0.7) * (Flash.w * saturate(dot(normal, normalize(toLamp))) * saturate(1.0 - dot(toLamp, toLamp) / 25.0)), place);
 	surface.sun = SunLight.rgb * (saturate(dot(bent, ToSun.xyz)) * shown * BesideCamera(CloudsOver(place)));
 	surface.position = place;
 	surface.smooth = normal;
