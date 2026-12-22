@@ -1847,3 +1847,16 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A texture that is there but cannot be opened is a missing one
+
+- **Retail:** While the client of a server loads a level, the file manager opens only files in archives, and names with `@HOME@`, `@ROOT@` or
+  `png` in them. Whether a file exists is answered for all of them. The texture loader looks for the file, opens it and reads
+  from what it gets without a test (`RendDX9.dll` `0x100189E7`, the null pointer used at `0x100189F8`; 1.50 image with MD5
+  `f22344f3e13fd2370de2cfd528b04650`). So one loose `.dds` in a mod stops the client when it joins a server, and not
+  when it hosts. Met here with the minimap that OpenBF2 writes beside a level.
+- **OpenBF2:** A texture that cannot be opened is treated like one that is not there: `wantu.dds`, or none where the
+  caller asks for no replacement, and a line in the log. It is not used, so altered textures are of no more use than before.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/RendDX9/TextureManager.cpp`
