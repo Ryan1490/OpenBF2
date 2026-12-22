@@ -7,18 +7,23 @@
 #ifndef GEOM_WEATHER_WEATHERFX_H
 #define GEOM_WEATHER_WEATHERFX_H
 
+#include "CloudField.h"
+
 #include "../../Game/Weather/Weather.h"
 #include "../../Math/Vec3.h"
 
 namespace dice {
 namespace hfe {
 namespace world { class IObject; }
+namespace weather { struct Shared; }
 namespace geom {
 namespace weatherfx {
 
 // openbf2.weatherLook.* (WeatherFxConsole.cpp)
 struct Settings
 {
+    int   clouds;                       // 0 a sheet, 1 to 3 a volume, ever finer: CloudPictures.h
+    bool  cloudShade;                   // on the ground
     float drops;                        // the share of them that is drawn
     bool  surfaces;                     // water and snow on things
 };
@@ -39,10 +44,11 @@ private:
 // Whether this picture shows a weather.
 bool active();
 
-// How much of the sun comes through the clouds, 1 without any.
+// How much of the sun comes through the clouds to the camera, 1 without any.
 float sunLeft();
 
-// What is left to the trunks of the trees, which mirror the light that the map has for its buildings four times over. 1.0 without weather.
+// What is left of their light to the trunks of the trees, which mirror the one that the map has for its buildings four times over.
+// 1.0 without weather.
 float trunkLight();
 
 // The wind that leaves are drawn with, from the one that the game has for them. Their shader multiplies it by the time since
@@ -59,7 +65,7 @@ void soak(world::IObject* root, const Vec3& position, bool firstPerson, bool ins
 void tellSoldier(const float soaked[3]);                        // what the player of this game holds, for the log
 
 // In the order of a picture.
-void drawRoofs();                       // before anything reads them
+void drawRoofs();                       // before anything reads them: the clouds and their shade too
 void markSky(bool begin);               // around the drawing of the sky
 void drawSky();
 void drawFall();
@@ -82,13 +88,16 @@ struct Look
     bool   shown;                       // in this picture
     double seconds;                     // since the last one
     double clock;                       // of the weather
-    weather::Levels levels;
+    weather::Levels levels;             // over the camera
     float  wet, cover;
-    float  sunLeft, trunks;
+    float  sunLeft, sunMean, trunks;    // what the clouds leave of the sun: over the camera, and on the whole
+    float  skyShare, sunShare;          // of the light that a colour has baked in, a place under the sky and the sun is left so much
     float  flash;                       // of all the lightning there is now, at the camera
     float  windX, windZ;                // metres per second, where it goes
+    Vec3   sun;                         // the way to it
     float  haze[3];                     // the fog as this picture has it, 0 to 1
-    float  air[3], airShare;            // the weather's part of it, and how much that is
+    clouds::Field   field;
+    clouds::Colours colours;
 };
 extern Look g_look;
 
@@ -104,6 +113,8 @@ struct Bolt
 // Those that light this picture.
 const std::vector<Bolt>& bolts();
 const weather::Weather* current();
+const weather::Shared* shared();
+void heights(float& low, float& top);   // of the level: its deepest ground and its highest roof
 
 } // namespace weatherfx
 } // namespace geom

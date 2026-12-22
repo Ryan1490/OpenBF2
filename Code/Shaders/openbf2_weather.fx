@@ -1,4 +1,4 @@
-// OpenBF2 engine shaders: the clouds of the weather, what falls out of them, and lightning. docs/weather.md
+// OpenBF2 engine shaders: what falls out of the clouds, and lightning. docs/weather.md
 
 #include "shaders/openbf2_common.fxh"
 
@@ -6,83 +6,11 @@
 float4x4 WeatherView : WeatherView;             // world to clip
 float4 WeatherEye : WeatherEye;                 // the camera; w: the size of a pixel at one metre
 float4 WeatherRays[3] : WeatherRays;            // the camera's right and up at the edge of the picture, and forward
-float4 WeatherSkyFrom : WeatherSkyFrom;         // clouds before the change, after it, the share they have passed; 1
-float4 WeatherSkyTo : WeatherSkyTo;             // the same of a change that takes its place; how far it has
-float4 WeatherSkyWind : WeatherSkyWind;         // xy: where the clouds come from, for either
-float4 WeatherSkyDrift : WeatherSkyDrift;       // xy: how far they have gone
-float4 WeatherSkyBright : WeatherSkyBright;     // the colour of a cloud
-float4 WeatherSkyDark : WeatherSkyDark;         // and of its underside
-float4 WeatherSkyAir : WeatherSkyAir;           // of the haze at the horizon; w: how much of it is the weather's
-float4 WeatherSkyFlash : WeatherSkyFlash;       // xyz: the way to it; w: how bright
 float4 WeatherFallBox : WeatherFallBox;         // metres; w: 1 for snow
 float4 WeatherFallShift : WeatherFallShift;     // of the pattern within the box, 0 to 1; w: seconds
 float4 WeatherFallStreak : WeatherFallStreak;   // the way of a drop while the picture is taken; w: half its width
 float4 WeatherFallShade : WeatherFallShade;     // rgb, and how solid it is
 float4 WeatherFallReach : WeatherFallReach;     // how much falls; nothing nearer than; whole from; for the roofs
-
-texture WeatherNoise : WeatherNoise;
-sampler SkyNoise = sampler_state
-{
-	Texture = (WeatherNoise);
-	MinFilter = LINEAR;
-	MagFilter = LINEAR;
-	MipFilter = LINEAR;
-	AddressU = WRAP;
-	AddressV = WRAP;
-};
-
-// ---- the sky ------------------------------------------------------------------------------------------
-
-struct SkyVertex
-{
-	float4 clip : POSITION;
-	float3 way : TEXCOORD0;
-};
-
-SkyVertex CloudVertex(float3 corner : POSITION)
-{
-	SkyVertex output;
-	corner.xy *= 1.02;                          // the outermost pixels too, which lie half outside
-	output.clip = float4(corner.xy, 0.0, 1.0);
-	output.way = WeatherRays[0].xyz * corner.x + WeatherRays[1].xyz * corner.y + WeatherRays[2].xyz;
-	return output;
-}
-
-// How many clouds there are in this direction: they come up where the wind comes from.
-float CloudsAlong(float3 way, float4 change, float2 from)
-{
-	float along = dot(way.xz, from) * 0.5 + 0.5;
-	float passed = smoothstep(0.0, 0.35, change.z * 1.35 - (1.0 - along));
-	return lerp(change.x, change.y, passed);
-}
-
-float4 CloudPixel(SkyVertex input) : COLOR0
-{
-	float3 way = normalize(input.way);
-	float clouds = lerp(CloudsAlong(way, WeatherSkyFrom, WeatherSkyWind.xy), CloudsAlong(way, WeatherSkyTo, WeatherSkyWind.zw),
-	                    WeatherSkyTo.w);
-	float2 at = way.xz / (max(way.y, 0.0) + 0.12);
-	float broad = tex2D(SkyNoise, at * 0.06 + WeatherSkyDrift.xy).a;
-	float middle = tex2D(SkyNoise, at * 0.17 + WeatherSkyDrift.xy * 2.1).a;
-	float fine = tex2D(SkyNoise, at * 0.47 + WeatherSkyDrift.xy * 4.3).a;
-	float shape = broad * 0.55 + middle * 0.3 + fine * 0.15;
-	float least = lerp(0.78, -0.3, clouds);
-	float solid = smoothstep(least, least + 0.3, shape) * saturate(clouds * 8.0);
-	float3 color = lerp(WeatherSkyDark.rgb, WeatherSkyBright.rgb, saturate(shape * 1.7 - 0.35));
-
-	// The haze at the horizon has the colour of the fog, which the engine has greyed by the same share.
-	float high = smoothstep(0.0, 0.22, way.y);
-	float alpha = lerp(WeatherSkyAir.w, solid, high);
-	color = lerp(WeatherSkyAir.rgb, color, high);
-
-	float near = saturate(dot(way, WeatherSkyFlash.xyz));
-	color += float3(0.75, 0.82, 1.0) * (WeatherSkyFlash.w * (0.12 + 0.5 * pow(near, 6.0) + 0.6 * pow(near, 40.0)) * (0.4 + shape));
-	#if OPENBF2_THERMAL
-		if (ThermalSight())
-			alpha = 0.0;
-	#endif
-	return float4(color, alpha);
-}
 
 // ---- rain and snow --------------------------------------------------------------------------------------
 
@@ -198,28 +126,6 @@ PixelOut BoltPixel(BoltVertex input)
 	AlphaTestEnable = FALSE; \
 	AlphaBlendEnable = TRUE; \
 	FogEnable = FALSE;
-
-// Only where the sky was drawn: the engine marks it.
-technique WeatherSky
-{
-	pass Clouds
-	{
-		WEATHER_STATES
-		ZEnable = FALSE;
-		SrcBlend = SRCALPHA;
-		DestBlend = INVSRCALPHA;
-		StencilEnable = TRUE;
-		StencilFunc = EQUAL;
-		StencilRef = 128;
-		StencilMask = 128;
-		StencilWriteMask = 128;
-		StencilPass = KEEP;
-		StencilFail = KEEP;
-		StencilZFail = KEEP;
-		VertexShader = compile vs_3_0 CloudVertex();
-		PixelShader = compile ps_3_0 CloudPixel();
-	}
-}
 
 technique WeatherFall
 {

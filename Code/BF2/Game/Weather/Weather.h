@@ -14,54 +14,63 @@ namespace dice {
 namespace hfe {
 namespace weather {
 
-// The order is that of the wire and of the climate file: new ones go to the end.
-enum Kind { Clear, Cloudy, Overcast, LightRain, Rain, Storm, LightSnow, Snow, Blizzard, KindCount };
+// The order is that of the wire and of the climate file: new ones go to the end. Those of a mod come after them (WeatherFile.h).
+enum { Clear, Cloudy, Overcast, LightRain, Rain, Storm, LightSnow, Snow, Blizzard, Fog, Sandstorm, KindCount };
+typedef int Kind;
+const int kMostKinds = 32;
 enum Mode { Original, Fixed, Dynamic, ModeCount };          // of the server; an order comes on top of it
 
-const char* nameOf(Kind kind);
-bool        kindOf(const std::string& name, Kind& kind);    // the name, or its number
 const char* nameOf(Mode mode);
 bool        modeOf(const std::string& name, Mode& mode);
+std::string lower(std::string text);
 
-// 0 to 1, except for the wind. All of them 0: what the map has by itself.
+// 0 to 1, except for the last three. All of them 0: what the map has by itself.
 struct Levels
 {
-    float cloud, rain, snow, storm;
+    float cloud, rain, snow, storm, fog, sand;
+    float lightning;                    // bolts and flashes a minute
     float wind;                         // metres per second, on top of the map's
     float from;                         // degrees, where the wind and the clouds come from: 0 north (+z), 90 east (+x)
 
-    Levels() : cloud(0), rain(0), snow(0), storm(0), wind(0), from(0) {}
+    Levels() : cloud(0), rain(0), snow(0), storm(0), fog(0), sand(0), lightning(0), wind(0), from(0) {}
 };
-Levels levelsOf(Kind kind);
+Levels between(const Levels& a, const Levels& b, float share);
+
+// How far one sees through it, in metres; 0: as far as the map lets one. The picture fades by it, and bots see no further.
+float sightIn(const Levels& levels);
+
+// The kinds of weather there are: the engine's own, then what a mod or a level adds.
+class Kinds
+{
+public:
+    Kinds();
+    int  size() const { return static_cast<int>(m_kinds.size()); }
+    const char* nameOf(Kind kind) const;                    // "?": there is none
+    bool find(const std::string& name, Kind& kind) const;   // the name, or its number
+    const Levels& levelsOf(Kind kind) const;
+    int  rankOf(Kind kind) const;                           // two that are far apart seldom follow each other
+    // One that is there already is changed. False: there is no room, or this cannot be a name.
+    bool set(const std::string& name, const Levels& levels, Kind& kind);
+
+private:
+    struct One { std::string name; Levels levels; };
+    std::vector<One> m_kinds;
+};
+const Kinds& ownKinds();                // the engine's alone
+inline const char* nameOf(Kind kind) { return ownKinds().nameOf(kind); }
+inline bool kindOf(const std::string& name, Kind& kind) { return ownKinds().find(name, kind); }
 
 // How likely each kind is on a map, and how long it stays.
 struct Climate
 {
     std::string name;
-    float weight[KindCount];
+    float weight[kMostKinds];
     float holdLow, holdHigh;            // seconds
     float wind;                         // a factor
     float from;                         // of Levels; below 0: drawn from the seed
 
     Climate();
     bool known() const;                 // one that has nothing to offer keeps the weather of the map
-};
-
-// The text of the file that comes with the engine, and that of a level: docs/weather.md
-class Climates
-{
-public:
-    // Lines that say nothing useful are told in `complaints` and left out.
-    void read(const std::string& text, std::vector<std::string>* complaints = nullptr);
-    // `map` is the name of the level's directory, without regard to upper and lower case.
-    bool of(const std::string& map, Climate& climate) const;
-    bool named(const std::string& name, Climate& climate) const;
-    size_t size() const { return m_climates.size(); }
-
-private:
-    struct Place { std::string map, climate; };
-    std::vector<Climate> m_climates;
-    std::vector<Place>   m_places;
 };
 
 const int kTicksPerSecond = 10;
@@ -71,21 +80,24 @@ struct State
 {
     bool     on;                        // false: the map's own weather, and nothing here is used
     bool     limited;                   // light rain and light snow only: somebody here cannot see any of it
-    Kind     kind;                      // where it is going, or where it is
+    Kind     kind, last;                // where it is going, or where it is; and where it comes from
     uint16_t orders;                    // changes with each step that did not come by itself
     uint32_t seed;
     uint32_t clock;                     // ticks since the map began
     uint32_t began, lasts;              // the change under way, in ticks of `clock`
     Levels   before, after;
     float    wet, cover, limit;         // the ground; how far `limited` has come
+    float    wetBefore, coverBefore;    // the ground when the change began
 
     State();
     bool operator==(const State& other) const;
 };
 
 // Of a fixed size. unpack takes nothing that it would not have written: it comes from the network.
-std::vector<unsigned char> pack(const State& state);
-bool unpack(const unsigned char* data, size_t size, State& state);
+// The kinds travel by name, for a client whose files say something else: one that it does not have is kNoKind there.
+const Kind kNoKind = -1;
+std::vector<unsigned char> pack(const State& state, const Kinds& kinds);
+bool unpack(const unsigned char* data, size_t size, const Kinds& kinds, State& state);
 
 struct Strike
 {
@@ -100,6 +112,9 @@ class Weather
 {
 public:
     Weather();
+    // Those of the map that comes: before it begins.
+    void setKinds(const Kinds& kinds) { m_kinds = kinds; }
+    const Kinds& kinds() const { return m_kinds; }
 
     // --- the server ---
     // A map begins: no change to be seen, the weather is there.
@@ -126,12 +141,16 @@ public:
     const State& state() const { return m_state; }
     bool   active() const { return m_state.on; }
     double now() const;                                             // seconds, between the ticks too
-    Levels levels() const;                                          // at now(), under the limit
+    Levels levels() const { return levelsAt(0.0f, 0.0f); }          // at now(), under the limit, in the middle of the map
+    // A change comes over the horizon where the wind comes from and leaves on the other side. The place is in halves of the map from
+    // its middle, and may be far outside: the clouds that one sees there.
+    Levels levelsAt(float x, float z) const;
     float  wet() const { return m_state.wet; }
     float  cover() const { return m_state.cover; }
     float  change() const;                                          // 0 to 1; 1: nothing is changing
-    // The clouds come from where the wind does. The share of the sky that they have passed, and what is before and behind.
-    float  front() const;
+    float  changeAt(float x, float z) const;                        // the same in this place
+    // What of the rain or the snow of this change has come here, 0 to 1 of what the middle has: the ground is not wet before it.
+    float  fallenAt(float x, float z) const;
     // With gusts: metres per second and degrees.
     void   windAt(double time, float& speed, float& from) const;
     float  gustAt(double time) const;                               // 0 to 1
@@ -145,9 +164,10 @@ private:
     Kind  draw(Kind now);
     float drawn(float low, float high);
     float changeTime(float seconds);
-    Levels levelsAt(double clock) const;
+    Levels levelsWith(float progress) const;
     Levels goalOf(Kind kind);
 
+    Kinds    m_kinds;
     State    m_state;
     double   m_rest;                    // of a tick, 0 to 1
     double   m_behind;                  // ticks that a client still has to make up for

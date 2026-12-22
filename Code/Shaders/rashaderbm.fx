@@ -137,14 +137,14 @@ Surface SurfaceVertex(VertexIn input)
 
 // ---- pixels -------------------------------------------------------------------------------------------
 
-// Light from the ground below and the sky above.
-float3 Surroundings(float3 position, float3 normal)
+// Light from the ground below and the sky above. `dayLeft` of the clear day in the ground's.
+float3 Surroundings(float3 position, float3 normal, float dayLeft)
 {
 	float2 uv = ((position + HemiMapConstants.z * 0.5 + normal).xz - HemiMapConstants.xy) / HemiMapConstants.z;
 	float3 ground = tex2D(HemiSampler, float2(uv.x, 1.0 - uv.y)).rgb;
 	float height = (position.y - GeomBones[0][3][1]) * InvHemiHeightScale;
 	float up = clamp(height * 2.0 - 1.0 + HeightOverTerrain, (HeightOverTerrain - 1.0) * 2.0, 0.8);
-	return lerp(ground, HemiMapSkyColor.rgb, saturate((normal.y + up) * 0.5 + 0.5));
+	return lerp(ground * dayLeft, HemiMapSkyColor.rgb * SkyFrom(normal), saturate((normal.y + up) * 0.5 + 0.5));
 }
 
 PixelOut SurfacePixel(Surface input)
@@ -192,6 +192,7 @@ PixelOut SurfacePixel(Surface input)
 		#endif
 		color *= AirClarity(AirDepth(toEye, input.position.w));
 	#else
+		float clouds = CloudsOver(position);
 		#if _HASCOCKPIT_
 			float3 light = normalize(input.sun);    // a closed cockpit has a light of its own, which turns with it
 			float sun = 1.0;
@@ -202,12 +203,15 @@ PixelOut SurfacePixel(Surface input)
 				sun = SunAround(SunSpace(WorldSpaceCamPos.xyz));
 			else
 				sun = SunVisibility(input.sun);
+			sun *= BesideCamera(clouds);
 		#endif
 		#if HAS_HEMI
-			float3 around = Surroundings(position, normal);
+			float3 around = Surroundings(position, normal, DayLeft(clouds));
 		#else
 			float3 around = Lights[0].color.w;
 		#endif
+		if (WeatherData[8].w > 0.0)
+			around += Lightning(normal) * OpenSky(position);
 		#if HAS_REFLECTION
 			float3 mirrored = texCUBE(ReflectionSampler, reflect(-view, normal)).rgb;
 			paint.rgb = lerp(paint.rgb, mirrored, saturate(gloss * 0.25 * (1.0 + 2.0 * Grazing(normal, view))));

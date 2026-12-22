@@ -107,14 +107,14 @@ Surface SurfaceVertex(VertexIn input)
 
 // ---- pixels -------------------------------------------------------------------------------------------
 
-// Light from the ground below and the sky above.
-float3 Surroundings(float3 position, float3 normal)
+// Light from the ground below and the sky above. `dayLeft` of the clear day in the ground's.
+float3 Surroundings(float3 position, float3 normal, float dayLeft)
 {
 	float2 uv = ((position + HemiMapConstants.z * 0.5 + normal).xz - HemiMapConstants.xy) / HemiMapConstants.z;
 	float3 ground = tex2D(HemiSampler, float2(uv.x, 1.0 - uv.y)).rgb;
 	float height = position.y - World[3][1] - 0.5;
 	float up = clamp(height + HeightOverTerrain, (HeightOverTerrain - 1.0) * 2.0, 0.8);
-	return lerp(ground, HemiMapSkyColor.rgb, saturate((normal.y + up) * 0.5 + 0.5));
+	return lerp(ground * dayLeft, HemiMapSkyColor.rgb * SkyFrom(normal), saturate((normal.y + up) * 0.5 + 0.5));
 }
 
 PixelOut SurfacePixel(Surface input)
@@ -154,17 +154,21 @@ PixelOut SurfacePixel(Surface input)
 		color += strength * (Highlight(normal, normalLength, light, view, SpecularPower) * gloss);
 	#else
 		float3 light = normalize(mul(-Lights[0].dir, (float3x3)World));
+		float clouds = CloudsOver(position);
 		#if HAS_HEMI
-			float3 around = Surroundings(position, normal);
+			float3 around = Surroundings(position, normal, DayLeft(clouds));
 		#else
 			float3 around = Lights[0].color.w;
 		#endif
+		if (WeatherData[8].w > 0.0)
+			around += Lightning(normal) * OpenSky(position);
 		around *= 1.0 + 0.4 * Grazing(smooth, view);    // the sky along the outline
 		float sun;
 		if (ShadowTrapMat[0][0] > 0.5)
 			sun = SunAround(SunSpace(eye));
 		else
 			sun = SunVisibility(input.sun);
+		sun *= BesideCamera(clouds);
 		color = paint.rgb * (around + Lights[0].color.rgb * (FacingLight(dot(normal, light)) * sun));
 		color += Lights[0].specularColor.rgb * sun * (Highlight(normal, normalLength, light, view, SpecularPower) * gloss);
 		if (mirrored > 0.0)

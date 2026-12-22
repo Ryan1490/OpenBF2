@@ -48,7 +48,7 @@ public:
     // [CHOSEN, not recovered] docs/weather.md. The block ends with one bit for VoIP, so seven bits of its last byte are never
     // read (setFromDataBlock, ELF 0x8053C80) and are 0 from a client of the original game. Ours says there that it can show the
     // weather that the server decides; the block keeps its size and its meaning.
-    static const unsigned int kSeesWeather = 0x53;
+    static const unsigned int kSeesWeather = 0x54;
     bool m_seesWeather;                                  // false
 };                                                       // sizeof 0x24
 

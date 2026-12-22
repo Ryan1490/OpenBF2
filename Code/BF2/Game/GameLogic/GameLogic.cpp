@@ -189,6 +189,7 @@ bool GameLogic::unload()
     // posting the unload event. Requires the sound module and engine.
     if (!isDedicated())
         g_bfSound->engine()->removeAllTriggers();
+    weather::levelEnds();                                   // [CHOSEN, not recovered] docs/weather.md
     eventManager->postEvent(ECCore, 13, 0, 0.0f);
     reinterpret_cast<io::INetworkableInfoManager*>(io::networkableInfoManager)->deleteAllInfos();
     io::fileManager->unmountArchive(std::string("*levels"));

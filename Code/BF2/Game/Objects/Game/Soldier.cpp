@@ -97,6 +97,7 @@
 #include "../../Main/Game.h"                         // isDedicated() - the same arm (inline true on the server)
 #include "../../../Scene/Object/WorldObjTemplPortal/PortalManager.h"   // purgePortalPassingObject (SimpleObject)
 #include "../../../Scene/Object/ObjectUtil.h"    // setNetworkableComp
+#include "../../Weather/WeatherGround.h"
 
 namespace dice {
 namespace hfe {
@@ -1731,7 +1732,8 @@ void Soldier::triggerFootStepEffect(int material, int footMaterial)
         return;
 
     IObjectTemplate* const effectTemplate = static_cast<IObjectTemplate*>(
-        static_cast<MaterialManager*>(materialManager)->getEffectTemplate(material, footMaterial, 0));
+        static_cast<MaterialManager*>(materialManager)->getEffectTemplate(material,
+            weather::groundAs(weather::Seen, material, footMaterial, 0, getAbsolutePosition()), 0));      // [CHOSEN] docs/weather.md
     if (!effectTemplate)
         return;
     IObject* const effect = effectTemplate->createObject();

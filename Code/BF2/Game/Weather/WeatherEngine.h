@@ -4,7 +4,7 @@
 #ifndef GAME_WEATHER_WEATHERENGINE_H
 #define GAME_WEATHER_WEATHERENGINE_H
 
-#include "Weather.h"
+#include "WeatherFile.h"
 
 #include <string>
 
@@ -17,11 +17,16 @@ namespace weather {
 const unsigned int kBlock = 0x57544852u;
 
 const Weather& current();
+// What the engine, the mod and the level say about the weather, one over the other: weather/weather.txt.
+const Kinds& kinds();
+const File&  file();
+float halfOfMap();                      // its half width in metres; 0: not known yet, and always on a dedicated server
 
 // --- the server, a player's own game among them ---
 // Before the level's scripts. `demo`: one is played back; who watches it decides, unless the demo has a weather of its own.
 void levelBegins(const std::string& levelPath, const std::string& levelName, bool server, bool demo);
 void roundBegins();
+void levelEnds();
 // `strangers`: clients that cannot show the weather. True: tell the others now.
 bool serverStep(double seconds, int strangers);
 std::vector<unsigned char> message(bool everybody);
@@ -67,6 +72,10 @@ struct Shared
 {
     const Weather* weather;
     float area;                         // metres from the middle of the map to where lightning strikes at most; 0: not known yet
+    float half;                         // half of the map's width in metres, for Weather::levelsAt; 0: not known yet
+    float tint[4];                      // the colour of the haze and the clouds that this weather brings, and how much of it, 0 to 1
+    unsigned level;                     // another number for each level that is loaded
+    char textures[TextureCount][160];   // files of the mod or the level; "": the engine's own
     mutable float soldier[3];           // told by the renderer for the log: the water and the snow on what this player holds, and the
                                         // rain that reaches it, 0 to 1; the first is -1 until there is an answer
     bool hidden;                        // this picture is to show the map in its own weather, whatever falls

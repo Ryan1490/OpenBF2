@@ -159,6 +159,7 @@ struct LightVertex
 	float3 uv : TEXCOORD0;                      // z: depth
 	float3 sun : TEXCOORD1;
 	float3 normal : TEXCOORD2;
+	float3 position : TEXCOORD3;
 };
 
 LightVertex LightPassVertex(VertexIn input)
@@ -169,6 +170,7 @@ LightVertex LightPassVertex(VertexIn input)
 	output.uv = float3(PatchUv(input.place.xy), ground.clip.w + 1.0);
 	output.sun = SunSpace(ground.position);
 	output.normal = input.normal * 2.0 - 1.0;
+	output.position = ground.position;
 	return output;
 }
 
@@ -176,8 +178,10 @@ PixelOut LightPassPixel(LightVertex input)
 {
 	PixelOut output = (PixelOut)0;
 	float3 baked = tex2D(ColorSampler, input.uv.xy).rgb;    // g: sun, b: sky
-	float cosine = saturate(-dot(normalize(input.normal), SunData[2].xyz));
-	output.color = saturate(float4(GIColor.rgb * baked.b, SunOnGround(input.sun, baked.g, cosine)));
+	float3 normal = normalize(input.normal);
+	float cosine = saturate(-dot(normal, SunData[2].xyz));
+	output.color = saturate(float4((GIColor.rgb * SkyFrom(normal) + Lightning(normal)) * baked.b,
+	                               SunOnGround(input.sun, baked.g, cosine) * CloudsOver(input.position)));
 	WRITE_DEPTH(output, input.uv.z);
 	return output;
 }
@@ -450,8 +454,10 @@ PixelOut AroundPassPixel(AroundVertex input)
 	float3 amount = tex2D(FarChartSampler, input.uv.zw).rgb;
 	float grain = FarGrain(Facing(normalize(input.normal)), input.top, input.sides,
 	                       float2(saturate(amount.r + amount.g), amount.b));
-	float3 color = GroundColor(input.uv.xy) * grain;
-	color = WeatheredGround(color, 1.0, input.position.xyz, normalize(input.normal), PlaceDrops(input.position.xyz));
+	float3 normal = normalize(input.normal);
+	float3 light = DayLeft(CloudsOver(input.position.xyz)) + Lightning(normal);     // the rest of it is painted
+	float3 color = GroundColor(input.uv.xy) * grain * light;
+	color = WeatheredGround(color, light, input.position.xyz, normal, PlaceDrops(input.position.xyz));
 	#if OPENBF2_THERMAL
 		if (GIColor.r < 0.01)
 			color.rb = 0.0;                     // night vision

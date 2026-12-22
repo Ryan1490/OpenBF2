@@ -11,17 +11,70 @@
 // [3]     falling now: rain, snow; lying on open ground: water, snow
 // [4]     seconds, x and z of the wind in metres per second, the height of the sea
 // [5]     the light of the sky in a wet surface; how far a place is raised for the map of the level, in its depth
-float4 WeatherData[6];
+// [6]     world x and z to the shade of the clouds: offset, scale, 0 without one; what they leave of the sun over the camera
+// [7]     how much the light of the sky comes from above alone, x and z of the side where the sun stands behind the clouds; what they
+//         leave of it on the whole
+// [8]     lightning: the way to it, how bright it is
+// [9]     what a colour painted with the light of a clear day keeps: under the sky, and times the sun; how far the shade of the clouds
+//         moves along x and z with each metre upwards
+float4 WeatherData[16];
 
 // What stands on the level, seen from the sky: beside each other, near and level.
 sampler WeatherRoofs : register(s12);
 // Drops made by the engine: rg the way they lean, b where they are, a noise.
 sampler WeatherDrops : register(s11);
+// The ground as the sun sees it, through the clouds. r: what they leave of it, g: how far a change of the weather has come.
+sampler WeatherShade : register(s9);
 
 bool WeatherShows()
 {
 	return WeatherData[2].w > 0.5;
 }
+
+// ---- the light under clouds ------------------------------------------------------------------------------
+
+// What the clouds leave of the sun at this place, 1 without a weather.
+float CloudsOver(float3 world)
+{
+	float left = 1.0;
+	if (WeatherShows())
+	{
+		left = WeatherData[6].w;
+		if (WeatherData[6].z > 0.0)
+		{
+			float2 uv = (world.xz - WeatherData[9].zw * world.y) * WeatherData[6].z + WeatherData[6].xy;
+			float2 away = abs(uv - 0.5) * 2.0;
+			left = lerp(WeatherData[7].w, tex2Dlod(WeatherShade, float4(uv, 0.0, 0.0)).r, saturate((1.0 - max(away.x, away.y)) * 6.0));
+		}
+	}
+	return left;
+}
+
+// The colours of the sun that the engine hands out have already lost what they lose over the camera: the rest, from CloudsOver.
+float BesideCamera(float left)
+{
+	return WeatherShows() ? left / WeatherData[6].w : 1.0;
+}
+
+// The same for a colour that has the light of a clear day painted into it.
+float DayLeft(float left)
+{
+	return WeatherShows() ? WeatherData[9].x + WeatherData[9].y * left : 1.0;
+}
+
+// How much of the light of the sky reaches a surface, against level ground: under clouds it comes from above, and a little more from
+// the side of the sun.
+float SkyFrom(float3 normal)
+{
+	return 1.0 + WeatherData[7].x * 0.3 * (normal.y - 1.0) + 0.16 * dot(normal.xz, WeatherData[7].yz);
+}
+
+float3 Lightning(float3 normal)
+{
+	return float3(0.78, 0.84, 1.0) * (WeatherData[8].w * saturate(dot(normal, WeatherData[8].xyz)));
+}
+
+// ---- what is open to the sky -----------------------------------------------------------------------------
 
 float RoofTap(float2 uv, float depth)
 {

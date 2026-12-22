@@ -1,6 +1,6 @@
 // [CHOSEN, not recovered] docs/weather.md. The weather of a match without the engine: always the same for the same seed, no
 // jumps, the server's state on a client, the climate file that is shipped.
-#include "../BF2/Game/Weather/Weather.h"
+#include "../BF2/Game/Weather/WeatherFile.h"
 
 #include <algorithm>
 #include <cmath>
@@ -20,10 +20,11 @@ int s_failed = 0;
 
 Climate wet()
 {
-    Climates climates;
-    climates.read("climate wet\nclear 2\novercast 2\nrain 2\nstorm 2\nhold 0.5 1\nfrom 90\nmap Some_Map wet\n");
+    Kinds kinds;
+    File file;
+    file.read("climate wet\nclear 2\novercast 2\nrain 2\nstorm 2\nhold 0.5 1\nfrom 90\nmap Some_Map wet\n", kinds);
     Climate climate;
-    CHECK(climates.of("some_map", climate));
+    CHECK(file.climateOf("some_map", climate));
     return climate;
 }
 
@@ -33,6 +34,9 @@ float largest(const Levels& a, const Levels& b)
     most = std::max(most, std::fabs(a.rain - b.rain));
     most = std::max(most, std::fabs(a.snow - b.snow));
     most = std::max(most, std::fabs(a.storm - b.storm));
+    most = std::max(most, std::fabs(a.fog - b.fog));
+    most = std::max(most, std::fabs(a.sand - b.sand));
+    most = std::max(most, std::fabs(a.lightning - b.lightning) / 4.0f);
     return std::max(most, std::fabs(a.wind - b.wind) / 14.0f);
 }
 
@@ -64,20 +68,20 @@ void sameForAll()
     storm.begin(Fixed, Storm, Climate(), 5);
     other.begin(Fixed, Storm, Climate(), 5);
     double last = storm.now();
-    for (int i = 0; i < 6000; ++i)
+    for (int i = 0; i < 36000; ++i)
     {
         storm.advance(1.0 / 60.0);
         storm.strikes(last, storm.now(), first);
         last = storm.now();
     }
     last = other.now();
-    for (int i = 0; i < 400; ++i)
+    for (int i = 0; i < 2400; ++i)
     {
         other.advance(0.25);
         other.strikes(last, other.now(), second);
         last = other.now();
     }
-    CHECK(first.size() == second.size() && first.size() > 5 && first.size() < 40);
+    CHECK(first.size() == second.size() && first.size() > 15 && first.size() < 60);      // three and a half a minute
     for (size_t i = 0; i < std::min(first.size(), second.size()); ++i)
     {
         CHECK(first[i].number == second[i].number && first[i].x == second[i].x);
@@ -112,10 +116,12 @@ void original()
 
 void noJumps()
 {
-    Climates climates;
-    climates.read("climate all\nclear 1\ncloudy 1\novercast 1\nlightRain 1\nrain 1\nstorm 1\nlightSnow 1\nsnow 1\nblizzard 1\nhold 0.2 0.5\n");
+    Kinds kinds;
+    File file;
+    file.read("climate all\nclear 1\ncloudy 1\novercast 1\nlightRain 1\nrain 1\nstorm 1\nlightSnow 1\nsnow 1\nblizzard 1\nfog 1\nsandstorm 1\n"
+              "hold 0.2 0.5\n", kinds);
     Climate climate;
-    CHECK(climates.named("ALL", climate));
+    CHECK(file.climateNamed("ALL", climate));
     Weather weather;
     weather.begin(Dynamic, Clear, climate, 99);
     weather.setChangeTime(60.0f);
@@ -156,8 +162,9 @@ void noJumps()
     }
     std::printf("  each frame at most: levels %.4f, ground %.4f, wind %.3f m/s, direction %.2f degrees; rain without clouds %.2f; %d kinds\n",
                 worst, worstGround, worstWind, worstTurn, rainWithoutCloud, static_cast<int>(seen.size()));
-    // A change of a minute, its shortest part 40 % of it with 1.5 times the mean speed.
-    CHECK(worst < 0.002f);
+    // A change of a minute goes over one place in 40 seconds, its shortest part 40 % of them with 1.5 times the mean speed; on top of
+    // that the limit for a client of the original game, which comes and goes in half a minute.
+    CHECK(worst < 0.003f);
     CHECK(worstGround < 0.01f);
     CHECK(worstWind < 0.1f);
     CHECK(worstTurn < 1.0f);
@@ -171,11 +178,25 @@ void changeOrder()
     Weather weather;
     weather.begin(Original, Clear, Climate(), 7);
     weather.call(Storm, 100.0f);
-    weather.advance(35.0);
+    CHECK(weather.state().last == Clear && weather.state().kind == Storm);
+    weather.advance(42.0);
     CHECK(weather.levels().cloud > 0.4f && weather.levels().wind > 5.0f && weather.levels().rain == 0.0f);
-    CHECK(weather.front() > 0.4f && weather.front() < 0.6f);
-    weather.advance(65.0);
+    // It comes from one side, and the ground there is wet first.
+    const float angle = weather.state().after.from * 3.14159265f / 180.0f, x = std::sin(angle), z = std::cos(angle);
+    CHECK(weather.levelsAt(x, z).cloud > weather.levels().cloud + 0.1f && weather.levels().cloud > weather.levelsAt(-x, -z).cloud + 0.1f);
+    CHECK(weather.levelsAt(20.0f * x, 20.0f * z).rain > 0.1f && weather.levelsAt(-20.0f * x, -20.0f * z).cloud < 0.1f);
+    weather.advance(13.0);
+    CHECK(weather.fallenAt(20.0f * x, 20.0f * z) == 1.0f && weather.fallenAt(-20.0f * x, -20.0f * z) == 0.0f);
+    CHECK(weather.fallenAt(x, z) > weather.fallenAt(-x, -z) && weather.wet() > weather.state().wetBefore);
+    weather.advance(45.0);
     CHECK(weather.levels().rain == 1.0f && weather.levels().storm == 1.0f && weather.change() == 1.0f);
+    CHECK(largest(weather.levelsAt(99.0f * x, 99.0f * z), weather.levelsAt(-99.0f * x, -99.0f * z)) == 0.0f);
+    CHECK(weather.fallenAt(-99.0f * x, -99.0f * z) == 1.0f);
+    // The first sight of a change: nothing in the sky jumps.
+    weather.call(Rain, 100.0f);
+    CHECK(largest(weather.levelsAt(99.0f * x, 99.0f * z), weather.levels()) == 0.0f);
+    weather.call(Storm, 1.0f);
+    weather.advance(2.0);
     weather.call(Clear, 100.0f);
     weather.advance(60.0);
     CHECK(weather.levels().rain == 0.0f && weather.levels().cloud > 0.2f);
@@ -193,6 +214,16 @@ void changeOrder()
     }
 }
 
+void sight()
+{
+    const Kinds& kinds = ownKinds();
+    CHECK(sightIn(Levels()) == 0.0f && sightIn(kinds.levelsOf(Overcast)) == 0.0f);
+    // What a client of the original game is spared must not hide anybody from the others.
+    CHECK(sightIn(kinds.levelsOf(LightRain)) == 0.0f && sightIn(kinds.levelsOf(LightSnow)) > 4000.0f);
+    CHECK(sightIn(kinds.levelsOf(Rain)) > 1500.0f && sightIn(kinds.levelsOf(Storm)) > 500.0f && sightIn(kinds.levelsOf(Storm)) < 700.0f);
+    CHECK(sightIn(kinds.levelsOf(Blizzard)) < 250.0f && sightIn(kinds.levelsOf(Fog)) < 120.0f && sightIn(kinds.levelsOf(Sandstorm)) < 80.0f);
+}
+
 void limited()
 {
     Weather weather;
@@ -200,6 +231,11 @@ void limited()
     weather.setLimited(true);
     weather.advance(90.0);
     CHECK(weather.levels().rain <= 0.3501f && weather.levels().storm == 0.0f && weather.levels().snow == 0.0f);
+    CHECK(weather.levels().lightning == 0.0f && sightIn(weather.levels()) == 0.0f);
+    weather.call(Fog, 1.0f);
+    weather.advance(5.0);
+    CHECK(weather.levels().fog == 0.0f && weather.state().after.fog == 1.0f);
+    weather.call(Storm, 1.0f);
     weather.setLimited(false);
     weather.advance(90.0);
     CHECK(weather.levels().rain == 1.0f && weather.levels().storm == 1.0f);
@@ -213,8 +249,8 @@ void onAClient()
     server.advance(500.0);
     // It joins in the middle, and is told again only every 20 seconds and on each step.
     State told;
-    std::vector<unsigned char> bytes = pack(server.state());
-    CHECK(unpack(bytes.data(), bytes.size(), told));
+    std::vector<unsigned char> bytes = pack(server.state(), server.kinds());
+    CHECK(unpack(bytes.data(), bytes.size(), client.kinds(), told));
     CHECK(told == server.state());
     client.follow(told);
     std::printf("  a state takes %d bytes\n", static_cast<int>(bytes.size()));
@@ -226,7 +262,7 @@ void onAClient()
     {
         server.advance(1.0 / 30.0);
         client.advance(1.003 / 30.0);           // its clock is a little fast
-        if (!way[0].empty() && unpack(way[0].data(), way[0].size(), told))
+        if (!way[0].empty() && unpack(way[0].data(), way[0].size(), client.kinds(), told))
             client.follow(told);
         for (int j = 0; j < 3; ++j)
             way[j] = way[j + 1];
@@ -234,7 +270,7 @@ void onAClient()
         if (server.state().orders != orders || i % 600 == 0)
         {
             orders = server.state().orders;
-            way[3] = pack(server.state());
+            way[3] = pack(server.state(), server.kinds());
         }
         worst = std::max(worst, largest(server.levels(), client.levels()));
         worstStep = std::max(worstStep, largest(last, client.levels()));
@@ -244,12 +280,13 @@ void onAClient()
     std::printf("  client and server at most apart: levels %.4f, wet %.4f; the client's largest step %.4f; clocks %.2f s\n", worst, worstWet,
                 worstStep, std::fabs(server.now() - client.now()));
     // What a change of 20 seconds does in the two tenths that a message is on its way and the clocks are apart.
-    CHECK(worst < 0.05f && worstWet < 0.06f && worstStep < 0.03f);
+    CHECK(worst < 0.075f && worstWet < 0.06f && worstStep < 0.03f);
     CHECK(std::fabs(server.now() - client.now()) < 0.4);
 
     // Another map: at once.
     server.begin(Fixed, Snow, Climate(), 12);
-    CHECK(unpack(pack(server.state()).data(), pack(server.state()).size(), told));
+    bytes = pack(server.state(), server.kinds());
+    CHECK(unpack(bytes.data(), bytes.size(), client.kinds(), told));
     client.follow(told);
     CHECK(largest(server.levels(), client.levels()) == 0.0f && client.cover() == server.cover());
 
@@ -258,12 +295,12 @@ void onAClient()
     int taken = 0;
     for (int i = 0; i < 200000; ++i)
     {
-        std::vector<unsigned char> bad = pack(server.state());
+        std::vector<unsigned char> bad = pack(server.state(), server.kinds());
         const int changes = 1 + std::rand() % 6;
         for (int j = 0; j < changes; ++j)
             bad[std::rand() % bad.size()] = static_cast<unsigned char>(std::rand());
         State state;
-        if (unpack(bad.data(), bad.size(), state))
+        if (unpack(bad.data(), bad.size(), ownKinds(), state))
         {
             ++taken;
             Weather victim;
@@ -273,11 +310,14 @@ void onAClient()
             CHECK(here.cloud >= 0.0f && here.cloud <= 1.0f && here.rain >= 0.0f && here.rain <= 1.0f && here.wind <= 100.0f);
         }
         bad.resize(std::rand() % bad.size());
-        CHECK(!unpack(bad.data(), bad.size(), state));
+        CHECK(!unpack(bad.data(), bad.size(), ownKinds(), state));
     }
     CHECK(taken > 0);
     State state;
-    CHECK(!unpack(nullptr, 0, state));
+    CHECK(!unpack(nullptr, 0, ownKinds(), state));
+    std::vector<unsigned char> older = pack(server.state(), server.kinds());
+    older[0] = 1;
+    CHECK(!unpack(older.data(), older.size(), ownKinds(), state));
 }
 
 void climates(const char* path)
@@ -286,9 +326,10 @@ void climates(const char* path)
     std::stringstream text;
     text << file.rdbuf();
     CHECK(!text.str().empty());
-    Climates read;
+    Kinds kinds;
+    File read;
     std::vector<std::string> complaints;
-    read.read(text.str(), &complaints);
+    read.read(text.str(), kinds, "", &complaints);
     for (const std::string& one : complaints)
         std::printf("  %s\n", one.c_str());
     CHECK(complaints.empty());
@@ -304,23 +345,23 @@ void climates(const char* path)
         {
             ++maps;
             Climate climate;
-            CHECK(read.of(map, climate) && climate.known());
+            CHECK(read.climateOf(map, climate) && climate.known());
             CHECK(names.insert(map).second);
             // No snow in the desert, unless somebody asks for it.
             if (name == "desert")
                 CHECK(climate.weight[LightSnow] == 0.0f && climate.weight[Snow] == 0.0f && climate.weight[Blizzard] == 0.0f);
         }
     }
-    std::printf("  %d climates, %d maps\n", static_cast<int>(read.size()), maps);
-    CHECK(read.size() >= 5 && maps >= 40);
+    std::printf("  %d climates, %d maps\n", static_cast<int>(read.climates()), maps);
+    CHECK(read.climates() >= 5 && maps >= 40 && kinds.size() == KindCount);
     Climate climate;
-    CHECK(!read.of("a_map_of_somebody", climate));
+    CHECK(!read.climateOf("a_map_of_somebody", climate));
 
-    Climates odd;
+    File odd;
     complaints.clear();
-    odd.read("\xEF\xBB\xBF# begun by nobody\r\nclear 3\r\nclimate one\r\nrain two\r\nclear 1 # often\r\nhold 3\r\nfoo 3\r\nmap x\r\nmap here one\r\nrain nan\r\n", &complaints);
+    odd.read("\xEF\xBB\xBF# begun by nobody\r\nclear 3\r\nclimate one\r\nrain two\r\nclear 1 # often\r\nhold 3\r\nfoo 3\r\nmap x\r\nmap here one\r\nrain nan\r\n", kinds, "", &complaints);
     CHECK(complaints.size() == 5);
-    CHECK(odd.of("HERE", climate) && climate.weight[Clear] == 1.0f && climate.holdLow == 180.0f && climate.holdHigh == 180.0f);
+    CHECK(odd.climateOf("HERE", climate) && climate.weight[Clear] == 1.0f && climate.holdLow == 180.0f && climate.holdHigh == 180.0f);
 }
 
 void names()
@@ -328,7 +369,7 @@ void names()
     Kind kind = Clear;
     CHECK(kindOf("LIGHTrain", kind) && kind == LightRain);
     CHECK(kindOf("5", kind) && kind == Storm);
-    CHECK(!kindOf("9", kind) && !kindOf("", kind) && !kindOf("-1", kind));
+    CHECK(!kindOf("11", kind) && !kindOf("", kind) && !kindOf("-1", kind));
     Mode mode = Original;
     CHECK(modeOf("dynamic", mode) && mode == Dynamic);
     CHECK(std::string(nameOf(Blizzard)) == "blizzard" && std::string(nameOf(static_cast<Kind>(77))) == "?");
@@ -343,6 +384,7 @@ int main(int count, char** arguments)
     original();
     noJumps();
     changeOrder();
+    sight();
     limited();
     onAClient();
     if (count > 1)

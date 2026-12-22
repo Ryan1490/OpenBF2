@@ -1,0 +1,269 @@
+// [CHOSEN, not recovered] docs/weather.md
+#include "CloudField.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <thread>
+
+#undef min
+#undef max
+
+namespace dice {
+namespace hfe {
+namespace geom {
+namespace clouds {
+
+namespace {
+
+inline float bounded(float value, float low, float high) { return value < low ? low : value > high ? high : value; }
+inline float mixed(float a, float b, float share) { return a + (b - a) * share; }
+inline int   around(int value, int count) { return ((value % count) + count) % count; }
+
+uint32_t scrambled(int x, int y, int z, uint32_t seed)
+{
+    uint32_t h = static_cast<uint32_t>(x) * 0x8DA6B343u ^ static_cast<uint32_t>(y) * 0xD8163841u ^ static_cast<uint32_t>(z) * 0xCB1AB31Fu;
+    h += seed * 0x9E3779B9u;
+    h ^= h >> 15;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12;
+    h *= 0x297A2D39u;
+    return h ^ h >> 15;
+}
+
+// Smooth noise around 0 with `cells` cubes along x and z and `high` upwards.
+float smoothNoise(float u, float v, float w, int cells, int high, uint32_t seed)
+{
+    const float x = u * cells, y = v * high, z = w * cells;
+    const int ix = static_cast<int>(std::floor(x)), iy = static_cast<int>(std::floor(y)), iz = static_cast<int>(std::floor(z));
+    const float fx = x - ix, fy = y - iy, fz = z - iz;
+    float corner[8];
+    for (int i = 0; i < 8; ++i)
+    {
+        const int dx = i & 1, dy = i >> 1 & 1, dz = i >> 2;
+        const uint32_t h = scrambled(around(ix + dx, cells), around(iy + dy, high), around(iz + dz, cells), seed);
+        // One of the twelve edges of a cube (K. Perlin, "Improving Noise").
+        const float a = fx - dx, b = fy - dy, c = fz - dz;
+        const uint32_t edge = h & 15u;
+        const float first = edge < 8 ? a : b, second = edge < 4 ? b : edge == 12 || edge == 14 ? a : c;
+        corner[i] = (edge & 1 ? -first : first) + (edge & 2 ? -second : second);
+    }
+    const auto eased = [](float t) { return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f); };
+    const float sx = eased(fx), sy = eased(fy), sz = eased(fz);
+    const float low = mixed(mixed(corner[0], corner[1], sx), mixed(corner[2], corner[3], sx), sy);
+    const float top = mixed(mixed(corner[4], corner[5], sx), mixed(corner[6], corner[7], sx), sy);
+    return mixed(low, top, sz);
+}
+
+// Round heaps: 1 in the middle of one, 0 where it meets the next (S. Worley, "A Cellular Texture Basis Function").
+float heaps(float u, float v, float w, int cells, int high, uint32_t seed)
+{
+    const float x = u * cells, y = v * high, z = w * cells;
+    const int ix = static_cast<int>(std::floor(x)), iy = static_cast<int>(std::floor(y)), iz = static_cast<int>(std::floor(z));
+    float nearest = 4.0f;
+    for (int dz = -1; dz <= 1; ++dz)
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx)
+            {
+                const uint32_t h = scrambled(around(ix + dx, cells), around(iy + dy, high), around(iz + dz, cells), seed);
+                const float a = ix + dx + (h & 1023u) / 1024.0f - x;
+                const float b = iy + dy + (h >> 10 & 1023u) / 1024.0f - y;
+                const float c = iz + dz + (h >> 20 & 1023u) / 1024.0f - z;
+                nearest = std::min(nearest, a * a + b * b + c * c);
+            }
+    return bounded(1.0f - std::sqrt(nearest), 0.0f, 1.0f);
+}
+
+float shapeOf(float u, float v, float w)
+{
+    float soft = 0.0f, share = 1.0f;
+    for (int cells = 4, i = 0; i < 4; ++i, cells *= 2, share *= 0.5f)
+        soft += share * smoothNoise(u, v, w, cells, cells / 2, 11u + i);
+    const float round = 0.56f * heaps(u, v, w, 6, 3, 21u) + 0.29f * heaps(u, v, w, 14, 7, 22u) + 0.15f * heaps(u, v, w, 30, 15, 23u);
+    return soft * 0.62f + round;
+}
+
+float detailOf(float u, float v, float w)
+{
+    return 0.55f * heaps(u, v, w, 5, 5, 31u) + 0.3f * heaps(u, v, w, 10, 10, 32u) + 0.15f * heaps(u, v, w, 20, 20, 33u);
+}
+
+Volume made(int across, int high, float (*value)(float, float, float))
+{
+    Volume volume;
+    volume.across = across;
+    volume.high = high;
+    const size_t slice = static_cast<size_t>(across) * high, all = slice * across;
+    std::vector<float> values(all);
+    const auto fill = [&](int from, int to) {
+        for (int z = from; z < to; ++z)
+            for (int y = 0; y < high; ++y)
+                for (int x = 0; x < across; ++x)
+                    values[z * slice + y * across + x] = value((x + 0.5f) / across, (y + 0.5f) / high, (z + 0.5f) / across);
+    };
+    const int threads = static_cast<int>(bounded(static_cast<float>(std::thread::hardware_concurrency()), 1.0f, 16.0f));
+    std::vector<std::thread> others;
+    for (int i = 1; i < threads; ++i)
+        others.emplace_back(fill, across * i / threads, across * (i + 1) / threads);
+    fill(0, across / threads);
+    for (std::thread& one : others)
+        one.join();
+
+    // By rank: every value equally often.
+    const float low = *std::min_element(values.begin(), values.end()), top = *std::max_element(values.begin(), values.end());
+    const int kBins = 16384;
+    std::vector<uint32_t> count(kBins + 1, 0);
+    const auto bin = [&](float one) { return static_cast<int>((one - low) / (top - low) * (kBins - 1) + 0.5f); };
+    for (const float one : values)
+        ++count[bin(one) + 1];
+    for (int i = 0; i < kBins; ++i)
+        count[i + 1] += count[i];
+    volume.texels.resize(all);
+    for (size_t i = 0; i < all; ++i)
+        volume.texels[i] = static_cast<unsigned char>(255.0 * count[bin(values[i])] / all + 0.5);
+    return volume;
+}
+
+// As the card reads it, 0 to 1.
+float read(const Volume& volume, float u, float v, float w)
+{
+    const float x = u * volume.across - 0.5f, y = v * volume.high - 0.5f, z = w * volume.across - 0.5f;
+    const int ix = static_cast<int>(std::floor(x)), iy = static_cast<int>(std::floor(y)), iz = static_cast<int>(std::floor(z));
+    const float fx = x - ix, fy = y - iy, fz = z - iz;
+    const auto one = [&](int dx, int dy, int dz) {
+        return volume.texels[(static_cast<size_t>(around(iz + dz, volume.across)) * volume.high + around(iy + dy, volume.high)) * volume.across
+                             + around(ix + dx, volume.across)] / 255.0f;
+    };
+    const float low = mixed(mixed(one(0, 0, 0), one(1, 0, 0), fx), mixed(one(0, 1, 0), one(1, 1, 0), fx), fy);
+    const float top = mixed(mixed(one(0, 0, 1), one(1, 0, 1), fx), mixed(one(0, 1, 1), one(1, 1, 1), fx), fy);
+    return mixed(low, top, fz);
+}
+
+float shapeAt(float x, float y, float z) { return read(shapes(), x / kShapeAcross, y / kShapeHigh, z / kShapeAcross); }
+
+// --- the same in openbf2_clouds.fx ---
+float fieldAt(float x, float z) { return shapeAt(x * 0.21f + 700.0f, 900.0f, z * 0.21f + 2100.0f); }
+
+float density(const Field& field, float x, float y, float z, float high, float broad, const weather::Levels& levels)
+{
+    const float shape = shapeAt(x + field.drift[0], y + field.drift[1], z + field.drift[2]);
+    const float closed = bounded(std::max(levels.cloud * 3.0f - 1.7f, levels.storm), 0.0f, 1.0f);
+    const float narrow = high / mixed(0.45f + 0.35f * broad, 1.0f, levels.storm);
+    const float least = 1.02f - levels.cloud * (0.55f + 0.45f * broad) - 0.55f * closed + narrow * narrow * mixed(0.5f, 0.3f, closed);
+    const float under = high - closed * 0.16f * (1.0f - shape);
+    return bounded((shape - least) * mixed(3.4f, 2.4f, closed), 0.0f, 1.0f) * mixed(1.0f, 0.12f + 0.88f * shape * shape, closed)
+         * bounded(under * 14.0f, 0.0f, 1.0f) * bounded((1.0f - narrow) * 5.0f, 0.0f, 1.0f);
+}
+
+} // namespace
+
+const Volume& shapes()
+{
+    static const Volume volume = made(128, 64, &shapeOf);
+    return volume;
+}
+
+const Volume& details()
+{
+    static const Volume volume = made(64, 64, &detailOf);
+    return volume;
+}
+
+Volume smaller(const Volume& volume)
+{
+    Volume result;
+    result.across = std::max(1, volume.across / 2);
+    result.high = std::max(1, volume.high / 2);
+    result.texels.resize(static_cast<size_t>(result.across) * result.high * result.across);
+    const int stepAcross = volume.across > 1 ? 2 : 1, stepHigh = volume.high > 1 ? 2 : 1;
+    size_t to = 0;
+    for (int z = 0; z < result.across; ++z)
+        for (int y = 0; y < result.high; ++y)
+            for (int x = 0; x < result.across; ++x, ++to)
+            {
+                int sum = 0, count = 0;
+                for (int dz = 0; dz < stepAcross; ++dz)
+                    for (int dy = 0; dy < stepHigh; ++dy)
+                        for (int dx = 0; dx < stepAcross; ++dx, ++count)
+                            sum += volume.texels[(static_cast<size_t>(z * stepAcross + dz) * volume.high + y * stepHigh + dy) * volume.across
+                                                 + x * stepAcross + dx];
+                result.texels[to] = static_cast<unsigned char>((sum + count / 2) / count);
+            }
+    return result;
+}
+
+weather::Levels Field::levelsOver(float x, float z) const
+{
+    if (!weather)
+        return weather::Levels();
+    return half > 0.0f ? weather->levelsAt(x / half, z / half) : weather->levels();
+}
+
+void place(Field& field, const weather::Levels& levels, float top, float eye)
+{
+    const float storm = bounded(levels.storm, 0.0f, 1.0f);
+    field.base = std::max(top + mixed(1050.0f, 650.0f, storm), eye + 350.0f);
+    field.thickness = mixed(850.0f, 2200.0f, storm);
+    field.loss = 0.03f;
+}
+
+float sunThrough(const Field& field, const Vec3& place, const Vec3& sun)
+{
+    const float up = std::max(sun.y, 0.2f);
+    const float first = (field.base - place.y) / up, through = field.thickness / up;
+    const float x = place.x + sun.x * first, z = place.z + sun.z * first;
+    const float midX = x + 0.3f * through * sun.x, midZ = z + 0.3f * through * sun.z;
+    const weather::Levels levels = field.levelsOver(midX, midZ);
+    if (levels.cloud <= 0.0f && levels.storm <= 0.0f)
+        return 1.0f;
+    const float broad = fieldAt(midX + field.drift[0], midZ + field.drift[2]);
+    float all = 0.0f;
+    for (int i = 0; i < 8; ++i)
+    {
+        const float high = (i + 0.5f) / 8.0f;
+        all += density(field, x + sun.x * through * high, field.base + field.thickness * high, z + sun.z * through * high, high, broad, levels);
+    }
+    return mixed(kShadeKeeps, 1.0f, std::exp(-all * 0.125f * through * field.loss * 0.45f));
+}
+
+Colours coloursFor(const weather::Levels& levels, const float fog[3], const float sun[3], const float tint[4])
+{
+    const auto brightness = [](const float* color) { return 0.3f * color[0] + 0.55f * color[1] + 0.15f * color[2]; };
+    const float cloud = bounded(levels.cloud, 0.0f, 1.0f), storm = bounded(levels.storm, 0.0f, 1.0f);
+    const float white = bounded(std::max(levels.snow, levels.fog), 0.0f, 1.0f), sand = bounded(levels.sand, 0.0f, 1.0f);
+    const float day = brightness(fog);                                  // how bright this map has its horizon: by night all is dark
+    const float sunny = std::max(brightness(sun), 0.001f);
+
+    Colours result;
+    // How much light is left under them, against the horizon of the map.
+    const float left = (1.0f - 0.06f * cloud) * (1.0f - 0.42f * storm);
+    static const float kCool[3] = { 0.95f, 1.0f, 1.06f };
+    for (int k = 0; k < 3; ++k)
+    {
+        const float warm = mixed(1.0f, sun[k] / sunny, 0.5f);
+        result.sunLight[k] = std::min(1.1f, day * 1.55f) * warm * 0.62f;
+        result.skyLight[k] = day * 1.38f * mixed(mixed(fog[k] / std::max(day, 0.001f), kCool[k], 0.35f + 0.55f * cloud), 1.0f, 0.4f * white) * left;
+        const float air = day * left * mixed(kCool[k], 1.0f, white);
+        result.haze[k] = air;
+        result.glow[k] = 0.5f * (1.0f - cloud) * warm;
+    }
+    result.hazeShare = bounded(std::max(0.9f * std::max(cloud, storm), std::max(white, sand)), 0.0f, 1.0f);
+    result.hazeUp = 0.03f + 0.02f * cloud + 0.10f * levels.rain + 0.02f * storm + 0.9f * levels.snow + 2.6f * levels.fog + 2.2f * levels.sand;
+    static const float kSand[3] = { 0.86f, 0.66f, 0.42f };
+    const float* const paints[2] = { kSand, tint };                     // that of a mod over the engine's own
+    const float shares[2] = { sand, tint[3] };
+    for (int i = 0; i < 2; ++i)
+        for (int k = 0; k < 3 && shares[i] > 0.0f; ++k)
+        {
+            result.haze[k] = mixed(result.haze[k], paints[i][k] * day * left * 1.2f, shares[i]);
+            result.skyLight[k] = mixed(result.skyLight[k], paints[i][k] * day * left * 1.5f, 0.7f * shares[i]);
+        }
+    for (int k = 0; k < 3; ++k)
+        result.haze[k] = mixed(fog[k], result.haze[k], result.hazeShare);
+    return result;
+}
+
+} // namespace clouds
+} // namespace geom
+} // namespace hfe
+} // namespace dice

@@ -18,6 +18,8 @@ namespace {
 
 const char kWeatherLookConsoleTag[] = "geom.weatherLook";
 
+void setClouds(int value)      { weatherfx::settings().clouds = value < 0 ? 0 : value > 3 ? 3 : value; }
+void setCloudShade(bool value) { weatherfx::settings().cloudShade = value; }
 void setDrops(float value)    { weatherfx::settings().drops = value; }
 void setSurfaces(bool value)  { weatherfx::settings().surfaces = value; }
 
@@ -25,6 +27,10 @@ void setSurfaces(bool value)  { weatherfx::settings().surfaces = value; }
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 
+// 0: a sheet of clouds. 1, 2, 3: clouds in volume, ever finer.
+BF2_CONSOLE_PROPERTY_FN_NAMED("weatherLook.clouds", int, true, weatherfx::settings().clouds, setClouds, kWeatherLookConsoleTag)
+// 1: they cast a shade on the ground, on things and on people.
+BF2_CONSOLE_PROPERTY_FN_NAMED("weatherLook.cloudShade", bool, true, weatherfx::settings().cloudShade, setCloudShade, kWeatherLookConsoleTag)
 // The share of the drops and flakes that are drawn, 0.25 to 1. Fewer are drawn thicker: it does not open the view.
 BF2_CONSOLE_PROPERTY_FN_NAMED("weatherLook.drops", float, true, weatherfx::settings().drops, setDrops, kWeatherLookConsoleTag)
 // 1: water and snow on buildings, the ground, vehicles, soldiers and weapons.

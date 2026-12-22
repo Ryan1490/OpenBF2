@@ -37,6 +37,7 @@
 #include "../../../RendMisc/IRenderer.h"                    // IRenderer::getFrameOrdinal (+0x54)
 #include <cstddef>
 #endif
+#include "../../Weather/WeatherGround.h"
 #include <cfloat>
 #include <cmath>
 #include <cstring>
@@ -900,7 +901,8 @@ void Emitter::handleMessage(TemplateMessage message, IPlayer* /*player*/, bool /
 void Emitter::playParticleCollisionSound(const Vec3& position, int material, int otherMaterial)
 {
     ISound* const sound = static_cast<ISound*>(static_cast<MaterialManager*>(materialManager)->getSound(
-        static_cast<unsigned int>(material), static_cast<unsigned int>(otherMaterial), 0, true));
+        static_cast<unsigned int>(material), static_cast<unsigned int>(
+            weather::groundAs(weather::Heard, static_cast<unsigned int>(material), otherMaterial, 0, position)), 0, true));
     if (sound)
     {
         sound->setSoundFlags(1);

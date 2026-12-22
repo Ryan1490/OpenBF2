@@ -26,6 +26,10 @@
 #include "../Game/Objects/ObjectLayoutAccess.h"
 #include "../Game/Objects/Base/SimpleObjectTemplate.h"
 #include "../Scene/Object/PlayerManager.h"
+#include "../Game/Weather/WeatherGround.h"
+#if !DEDICATED
+#include "../Game/Weather/WeatherSound.h"
+#endif
 
 namespace dice {
 namespace hfe {
@@ -280,7 +284,8 @@ void SoldierSound::update(float /*deltaTime*/, int* outMaterial)
     if (!onLadder && world::wading::stepsInWater(physicsNode->getUnderWater(), pose == world::SoldierPose_Swim))
         material = world::wading::kWaterMaterial;
 
-    updateContactMaterial(material);
+    updateContactMaterial(onLadder ? material : weather::groundAs(weather::Heard, weather::kFootSteps, material, 0,
+                                                                  m_soldier->getAbsolutePosition()));   // [CHOSEN, not recovered] docs/weather.md
 
 #if DEDICATED && !defined(_MSC_VER)
     const bool phase=sound_tick_arithmetic::phase(animationLength,animationTime);
@@ -360,6 +365,16 @@ void SoldierSound::updateContactMaterial(int material)
     m_lastMaterial = material;
     for (int i = 0; i < 4; ++i)
     {
+#if !DEDICATED
+        // [CHOSEN, not recovered] docs/weather.md: snow in a mod that has none.
+        if (material == weather::kOwnSnow)
+        {
+            m_sounds[i] = weather::sounds::stepInSnow(i, m_soldier);
+            if (m_sounds[i])
+                m_sounds[i]->setParent(this);
+            continue;
+        }
+#endif
         world::IObjectTemplate* base =
             static_cast<world::MaterialManager*>(world::materialManager)
                 ->getSoundTemplate(5500u, static_cast<unsigned int>(material), i);
@@ -392,7 +407,8 @@ void SoldierSound::dieHit(int material, float /*unused*/)
 {
     ISound* const sound = static_cast<ISound*>(
         static_cast<world::MaterialManager*>(world::materialManager)
-            ->getSound(5500u, static_cast<unsigned int>(material), 4, false));
+            ->getSound(5500u, static_cast<unsigned int>(weather::groundAs(weather::Heard, weather::kFootSteps, material, 4,
+                                                                          m_soldier->getAbsolutePosition())), 4, false));
     if (sound)
         sound->playAt(m_soldier->getAbsolutePosition());                // ISound +0x18
 }

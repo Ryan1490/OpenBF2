@@ -2046,7 +2046,8 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/LightmapGeneration/LightmapGeneration.cpp
             Geom/LightmapGeneration/MeshLightSampling.cpp Geom/ObjectDrawer.cpp
             Geom/XpLightManager.cpp Geom/SunShadows.cpp Geom/Weather/WeatherFx.cpp Geom/Weather/WeatherDraw.cpp Geom/Weather/WeatherMirrors.cpp
-            Game/Weather/Weather.cpp Geom/LightMerger.cpp Geom/LightGeometry.cpp Geom/MeshOptimizer.cpp
+            Geom/Weather/CloudField.cpp Geom/Weather/CloudPictures.cpp
+            Game/Weather/Weather.cpp Game/Weather/WeatherPattern.cpp Geom/LightMerger.cpp Geom/LightGeometry.cpp Geom/MeshOptimizer.cpp
             Geom/BundledMeshOptimizer.cpp Geom/StaticMeshOptimizer.cpp Geom/NametagManager.cpp Geom/NameTagRenderer.cpp
             Geom/Overgrowth/OverGrowth.cpp Geom/Overgrowth/OverGrowthLoad.cpp
             Geom/Overgrowth/OverGrowthCells.cpp Geom/Overgrowth/OverGrowthCellRender.cpp

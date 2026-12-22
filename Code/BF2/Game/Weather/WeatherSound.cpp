@@ -3,19 +3,28 @@
 
 #include "WeatherSound.h"
 
-#include "Weather.h"
+#include "WeatherEngine.h"
+#include "WeatherGround.h"
 
+#include "../Objects/IObjectTemplate.h"
+#include "../Objects/IPlayer.h"
+#include "../Objects/IPlayerControlObjectTemplate.h"
 #include "../../Core/ClassManager.h"
+#include "../../Core/Ids.h"
 #include "../../IO/File/FileManager.h"
 #include "../../Math/Vec3.h"
 #include "../../Physics/Heightmap.h"
 #include "../../Physics/HeightmapCluster.h"
+#include "../../Scene/Object/PlayerManager.h"
 #include "../../Sound/BfSound.h"
+#include "../../Sound/ISoundEvaluator.h"
 #include "../../Sound/NullSound.h"
+#include "../../Sound/SoundEngine/SoundCategory.h"
 #include "../../Sound/SoundObjectTemplate.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -29,22 +38,263 @@ namespace weather {
 namespace {
 
 const double kSpeed = 340.0;            // of sound, metres per second
-const float  kAside = 100.0f;           // metres from the ear at which it is played, for its direction alone
+const float  kAside = 100.0f;           // metres from the ear at which thunder is played, for its direction alone
+const float  kLong = 0.6f;              // seconds in which a loop comes near to where it should be
+
+float bounded(float value, float low, float high) { return value < low ? low : value > high ? high : value; }
+float within(float value, float low, float high) { return bounded((value - low) / (high - low), 0.0f, 1.0f); }
+
+// Each play has a volume and a pitch of its own: those of a template are shared by everything that plays it.
+FixedVolumeEvaluator s_asGiven;
+
+// --- the recordings ---
+
+const char* const kOwnFiles[SoundCount] = {
+    "shaders/openbf2_thunder_near1.wav,shaders/openbf2_thunder_near2.wav,shaders/openbf2_thunder_near3.wav",
+    "shaders/openbf2_thunder_middle1.wav,shaders/openbf2_thunder_middle2.wav,shaders/openbf2_thunder_middle3.wav",
+    "shaders/openbf2_thunder_far1.wav,shaders/openbf2_thunder_far2.wav,shaders/openbf2_thunder_far3.wav",
+    "shaders/openbf2_rain_light.wav", "shaders/openbf2_rain_heavy.wav", "shaders/openbf2_rain_roof.wav", "shaders/openbf2_rain_metal.wav",
+    "shaders/openbf2_wind_light.wav", "shaders/openbf2_wind_strong.wav", "shaders/openbf2_sand.wav",
+    "shaders/openbf2_step_snow1.wav,shaders/openbf2_step_snow2.wav,shaders/openbf2_step_snow3.wav,shaders/openbf2_step_snow4.wav",
+    "shaders/openbf2_prone_snow1.wav,shaders/openbf2_prone_snow2.wav"
+};
+
+// Made when it is wanted, its files read one per step: a level without weather loads nothing.
+struct Recorded
+{
+    std::string files;                  // as they were asked for; "": not looked for yet
+    ISoundTemplate* sound;
+    float volume;                       // of the mod
+    int   read, count;                  // of the files
+
+    Recorded() : sound(0), volume(1.0f), read(0), count(0) {}
+    bool ready() const { return sound && read >= count; }
+    bool settled() const { return sound ? read >= count : !files.empty(); }     // or there is nothing to be had
+};
+
+// Those of the files that there are. The engine's own are missing where its shaders are switched off, which is no news.
+std::string present(const std::string& files)
+{
+    std::string found;
+    for (size_t at = 0; at < files.size();)
+    {
+        const size_t end = (std::min)(files.find(',', at), files.size());
+        const std::string name = files.substr(at, end - at);
+        at = end + 1;
+        if (io::fileManager && io::fileManager->fileExists(name))
+            found += (found.empty() ? "" : ",") + name;
+        else if (name.compare(0, 16, "shaders/openbf2_") != 0)
+        {
+            std::fprintf(stderr, "Weather: weather.txt, there is no %s\n", name.c_str());
+            std::fflush(stderr);
+        }
+    }
+    return found;
+}
+
+soundmix::Category categoryOf(int role) { return role >= StepInSnow && role < SoundCount ? soundmix::Footstep : soundmix::Ambience; }
+
+void forget(Recorded& recorded)
+{
+    if (recorded.sound)
+        recorded.sound->release();
+    recorded = Recorded();
+}
+
+// False: this step has read a file, the next one goes on.
+bool prepare(Recorded& recorded, const Recording& recording, int role, const char* instead = 0)
+{
+    if (recorded.settled())
+        return true;
+    if (!recorded.sound)
+    {
+        recorded.files = recording.files;
+        recorded.volume = recording.volume;
+        std::string there = present(recording.files);
+        if (there.empty() && instead)
+        {
+            there = present(instead);
+            recorded.volume = 1.0f;
+        }
+        const bool mono = role <= ThunderFar || role >= StepInSnow;
+        ISoundTemplate* const sound = there.empty() ? 0 : g_bfSound->engine()->createTemplate();
+        if (!sound)
+            return true;
+        setTemplateFilenames(sound, there);
+        sound->getFilenames(&recorded.count);
+        sound->setVolume(1.0f);
+        sound->setIs3dSound(mono);
+        sound->setMinDistance(role <= ThunderFar ? 2.0f * kAside : 2.0f);
+        sound->setHalfVolumeDistance(role <= ThunderFar ? 8.0f * kAside : 9.0f);
+        sound->setLoopCount(mono ? 1u : 0u);
+        sound->setStopType(0);
+        // It stays when the sounds of the level go, like those of the menu; the rest is its place in the mix.
+        sound->setFlags((sound->getFlags() & ~static_cast<unsigned int>(soundmix::ClassMask)) | 1u |
+                        static_cast<unsigned int>(categoryOf(role) + 1) << soundmix::ClassShift);
+        sound->setIsUsed();
+        recorded.sound = sound;
+        return recorded.count <= 0;
+    }
+    int count = 0;
+    const char** const names = recorded.sound->getFilenames(&count);
+    if (names && names[recorded.read] && *names[recorded.read])
+        recorded.sound->checkSampleAvailable(recorded.read);
+    ++recorded.read;
+    return false;
+}
+
+Recorded s_recorded[SoundCount];
+
+Recording ownOr(int role)
+{
+    if (const Recording* const given = file().sound(kSounds[role]))
+        return *given;
+    Recording own;
+    own.files = kOwnFiles[role];
+    return own;
+}
+
+// --- the loops ---
+
+struct Loop
+{
+    ISound* sound;
+    float volume, wanted, pitch, wantedPitch;
+    bool  playing;
+
+    Loop() : sound(0), volume(0.0f), wanted(0.0f), pitch(1.0f), wantedPitch(1.0f), playing(false) {}
+};
+
+void stop(Loop& loop)
+{
+    if (loop.sound)
+    {
+        loop.sound->forceStop();
+        loop.sound->release();
+    }
+    loop = Loop();
+}
+
+void run(Loop& loop, const Recorded& recorded, float seconds)
+{
+    if (loop.wanted < 0.003f && !loop.playing)
+        return;
+    if (!loop.sound)
+    {
+        if (!recorded.ready())
+            return;
+        loop.sound = recorded.sound->createSound();
+        if (!loop.sound)
+            return;
+        loop.sound->setVolumeEvaluator(&s_asGiven, &loop.volume);
+        loop.sound->setPitchEvaluator(&s_asGiven, &loop.pitch);
+        loop.pitch = loop.wantedPitch;
+    }
+    const float share = 1.0f - std::exp(-seconds / (0.4f * kLong));
+    loop.volume += (loop.wanted * recorded.volume - loop.volume) * share;
+    loop.pitch += (loop.wantedPitch - loop.pitch) * share;
+    if (!loop.playing)
+    {
+        loop.playing = true;
+        loop.sound->play(0);
+    }
+    else if (loop.wanted < 0.003f && loop.volume < 0.003f)
+    {
+        loop.sound->stop();
+        loop.playing = false;
+        loop.volume = 0.0f;
+    }
+    else if (!loop.sound->isPlaying())
+        loop.sound->play(0);            // it lost its voice to something louder
+}
+
+Loop s_loops[SoundCount];               // LightRainLoop to SandLoop of them
+
+struct Added                            // by a mod, to a kind of weather of its own
+{
+    std::string files;
+    Recorded recorded;
+    Loop loop;
+};
+std::vector<Added*> s_added;
+
+// --- where the ear is ---
+
+const int kLines = 8;                   // one of them per step: all in a quarter of a second
+struct
+{
+    Vec3  at;
+    bool  known = false;
+    int   next = 0;
+    bool  open[kLines];
+    float height = 0.0f;                // of what is straight above
+    bool  metal = false;
+    float sky = 1.0f, roof = 0.0f, sheet = 0.0f, cabin = 0.0f;      // 0 to 1, in no hurry
+} s_ear;
+
+void look(int line)
+{
+    // Straight up, and seven that lean by fifty degrees: rain is heard through a window and beside an eave.
+    const float turn = 6.2831853f * static_cast<float>(line) / static_cast<float>(kLines - 1);
+    const Vec3 way = line == 0 ? Vec3{ 0.0f, 40.0f, 0.0f } : Vec3{ 30.0f * std::cos(turn), 25.0f, 30.0f * std::sin(turn) };
+    float at = 0.0f;
+    bool metal = false;
+    s_ear.open[line] = lineIsOpen(s_ear.at, way, at, metal);
+    if (line == 0)
+    {
+        s_ear.height = at;
+        s_ear.metal = metal;
+    }
+}
+
+// The player sits inside of a vehicle that is closed: what its template says to the sounds of outside.
+bool inCabin()
+{
+    world::IPlayer* const player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
+    if (!player || !player->hasFirstPersonView() || !player->getVehicle())
+        return false;
+    const world::IObjectTemplate* const seat = player->getVehicle()->getTemplate();
+    const world::IPlayerControlObjectTemplate* const control = seat ? static_cast<const world::IPlayerControlObjectTemplate*>(
+        const_cast<world::IObjectTemplate*>(seat)->queryInterface(world::IID_IPlayerControlObjectTemplate)) : 0;
+    return control && control->getListenerObstruction() > 0.01f;
+}
+
+void listen(const Vec3& ear, float seconds)
+{
+    const float x = ear.x - s_ear.at.x, y = ear.y - s_ear.at.y, z = ear.z - s_ear.at.z;
+    const bool jumped = !s_ear.known || x * x + y * y + z * z > 25.0f;
+    s_ear.at = ear;
+    if (jumped)
+        for (int i = 0; i < kLines; ++i)
+            look(i);
+    else
+    {
+        look(s_ear.next);
+        s_ear.next = (s_ear.next + 1) % kLines;
+    }
+    float open = s_ear.open[0] ? 0.4f : 0.0f;
+    for (int i = 1; i < kLines; ++i)
+        open += s_ear.open[i] ? 0.6f / (kLines - 1) : 0.0f;
+    const float roof = s_ear.open[0] ? 0.0f : 1.0f / (1.0f + s_ear.height / 8.0f);
+    const float share = jumped ? 1.0f : 1.0f - std::exp(-seconds / 0.35f);
+    s_ear.known = true;
+    s_ear.sky += (open - s_ear.sky) * share;
+    s_ear.roof += ((s_ear.metal ? 0.0f : roof) - s_ear.roof) * share;
+    s_ear.sheet += ((s_ear.metal ? roof : 0.0f) - s_ear.sheet) * share;
+    s_ear.cabin += ((inCabin() ? 1.0f : 0.0f) - s_ear.cabin) * share;
+}
+
+// --- the thunder ---
+
+const int kVoices = 3;                  // of each distance, for thunder that overlaps
+const float kUpTo[3] = { 700.0f, 2200.0f, 9000.0f };        // metres
 
 struct Voice
 {
-    const char* file;
-    float upTo;                         // metres
-    float volume;
-    ISoundTemplate* sound;
-    ISound* playing[2];                 // two may overlap
-    int next;
+    ISound* sound;
+    float volume, pitch;
 };
-Voice s_voices[3] = {
-    { "shaders/openbf2_thunder_near.wav", 700.0f, 1.0f, 0, { 0, 0 }, 0 },
-    { "shaders/openbf2_thunder_middle.wav", 2200.0f, 0.8f, 0, { 0, 0 }, 0 },
-    { "shaders/openbf2_thunder_far.wav", 9000.0f, 0.55f, 0, { 0, 0 }, 0 },
-};
+Voice s_voices[3][kVoices];
 
 struct Coming
 {
@@ -55,61 +305,41 @@ struct Coming
 std::vector<Coming> s_coming;
 double s_until = -1.0;                  // the lightning up to then has been looked at
 
-} // namespace
-
-float areaOfLevel()
+void clap(const Coming& one, const Vec3& ear)
 {
-    IBase* const found = classManager ? classManager->getSingleton(std::string("HeightmapCluster")) : 0;
-    world::IHeightmapCluster* const cluster = static_cast<world::IHeightmapCluster*>(static_cast<void*>(found));
-    world::IHeightmap* const tile = cluster ? cluster->getHeightmapInSector(0, 0) : 0;
-    if (!tile)
-        return 0.0f;
-    const float half = 0.5f * static_cast<float>(tile->getHighBoundaryX() - tile->getLowBoundaryX());
-    return half > 0.0f ? (std::min)(5000.0f, (std::max)(900.0f, 1.25f * half)) : 0.0f;
-}
-
-namespace thunder {
-
-void levelBegins()
-{
-    s_coming.clear();
-    s_until = -1.0;
-    if (!g_bfSound || !g_bfSound->engine() || !g_bfSound->engine()->isInitialized())
+    const int range = one.distance < kUpTo[0] ? 0 : one.distance < kUpTo[1] ? 1 : 2;
+    const Recorded& recorded = s_recorded[ThunderNear + range];
+    if (!recorded.ready())
         return;
-    for (Voice& voice : s_voices)
+    // One that is rolling is never cut short nor touched: with none free, this one goes unheard.
+    Voice* voice = 0;
+    for (Voice& each : s_voices[range])
+        if (!each.sound || !each.sound->isPlaying())
+            voice = &each;
+    if (!voice)
+        return;
+    if (!voice->sound)
     {
-        // Without the engine's archive (+engineShaders 0) there is neither lightning nor thunder.
-        if (voice.sound || !io::fileManager || !io::fileManager->fileExists(std::string(voice.file)))
-            continue;
-        ISoundTemplate* const sound = g_bfSound->engine()->createTemplate();
-        if (!sound)
+        voice->sound = recorded.sound->createSound();
+        if (!voice->sound)
             return;
-        setTemplateFilenames(sound, voice.file);
-        sound->setVolume(voice.volume);
-        sound->setIs3dSound(true);
-        sound->setMinDistance(2.0f * kAside);
-        sound->setHalfVolumeDistance(8.0f * kAside);
-        sound->setLoopCount(1);
-        sound->setStopType(0);
-        sound->setFlags(sound->getFlags() | 1u);    // stays when the level goes, like the sounds of the menu
-        sound->setIsUsed();
-        voice.sound = sound;
-        voice.playing[0] = sound->createSound();
-        voice.playing[1] = sound->createSound();
+        voice->sound->setVolumeEvaluator(&s_asGiven, &voice->volume);
+        voice->sound->setPitchEvaluator(&s_asGiven, &voice->pitch);
     }
+    const float quieter = 1.0f / (1.0f + std::pow(one.distance / 1800.0f, 1.2f));
+    const float inside = (0.45f + 0.55f * s_ear.sky) * (1.0f - 0.5f * s_ear.cabin);
+    voice->volume = bounded(recorded.volume * quieter * (0.65f + 0.35f * one.strength) * inside, 0.0f, 1.0f);
+    voice->pitch = 0.88f + 0.22f * static_cast<float>((one.number >> 5) & 255u) / 255.0f;
+    const float x = one.x - ear.x, z = one.z - ear.z;
+    const float away = (std::max)(1.0f, std::sqrt(x * x + z * z));
+    const Vec3 place = { ear.x + kAside * x / away, ear.y + 0.4f * kAside, ear.z + kAside * z / away };
+    voice->sound->playAt(place);
 }
 
-void step(const Weather& weather, float area)
+void thunder(const Weather& weather, const Vec3& ear, float area)
 {
     const double now = weather.now();
-    if (!weather.active() || area <= 0.0f || !g_bfSound || !s_voices[0].sound)
-    {
-        s_coming.clear();
-        s_until = -1.0;
-        return;
-    }
-    const Vec3* const ear = g_bfSound->engine()->getListenerPosition();
-    if (!ear)
+    if (area <= 0.0f)
         return;
     if (s_until < 0.0 || now < s_until || now - s_until > 5.0)
         s_until = now;                  // the clock has been set
@@ -121,40 +351,175 @@ void step(const Weather& weather, float area)
         Coming one;
         one.x = strike.x * area;
         one.z = strike.z * area;
-        const float x = one.x - ear->x, z = one.z - ear->z;
+        const float x = one.x - ear.x, z = one.z - ear.z;
         one.distance = std::sqrt(x * x + z * z + 300.0f * 300.0f * (strike.inside ? 4.0f : 0.02f));
         one.strength = strike.strength;
         one.number = strike.number;
         one.time = strike.time + one.distance / kSpeed;
-        if (one.distance < s_voices[2].upTo && s_coming.size() < 32u)
+        if (one.distance < kUpTo[2] && s_coming.size() < 32u)
             s_coming.push_back(one);
     }
     for (size_t i = 0; i < s_coming.size();)
-    {
         if (s_coming[i].time > now)
-        {
             ++i;
-            continue;
+        else
+        {
+            const Coming one = s_coming[i];
+            s_coming.erase(s_coming.begin() + i);
+            clap(one, ear);
         }
-        const Coming one = s_coming[i];
-        s_coming.erase(s_coming.begin() + i);
-        Voice& voice = one.distance < s_voices[0].upTo ? s_voices[0] : one.distance < s_voices[1].upTo ? s_voices[1] : s_voices[2];
-        ISound* const sound = voice.playing[voice.next];
-        voice.next ^= 1;
-        if (!sound)
-            continue;
-        const float x = one.x - ear->x, z = one.z - ear->z;
-        const float away = (std::max)(1.0f, std::sqrt(x * x + z * z));
-        const Vec3 place = { ear->x + kAside * x / away, ear->y + 0.4f * kAside, ear->z + kAside * z / away };
-        voice.sound->setPitch(0.86f + 0.24f * static_cast<float>((one.number >> 5) & 255) / 255.0f);
-        voice.sound->setVolume(voice.volume * (0.6f + 0.4f * one.strength));
-        sound->stop();
-        sound->playAt(place);
+}
+
+world::IHeightmapCluster* cluster()
+{
+    IBase* const found = classManager ? classManager->getSingleton(std::string("HeightmapCluster")) : 0;
+    return static_cast<world::IHeightmapCluster*>(static_cast<void*>(found));
+}
+
+// Those that the mod gives the weather that goes and the one that comes.
+void added(const Weather& weather, float share, float outside)
+{
+    for (Added* one : s_added)
+        one->loop.wanted = 0.0f;
+    const Kind of[2] = { weather.state().last, weather.state().kind };
+    for (int i = 0; i < 2; ++i)
+    {
+        const Look* const look = weather.active() ? file().lookOf(kinds(), of[i]) : 0;
+        for (size_t j = 0; look && j < look->loops.size(); ++j)
+        {
+            Added* there = 0;
+            for (Added* one : s_added)
+                if (one->files == look->loops[j].files)
+                    there = one;
+            if (!there)
+            {
+                s_added.push_back(new Added);
+                there = s_added.back();
+                there->files = look->loops[j].files;
+            }
+            if (!prepare(there->recorded, look->loops[j], LightRainLoop))
+                continue;
+            there->loop.wanted = (std::min)(1.0f, there->loop.wanted + (i ? share : 1.0f - share) * outside);
+        }
     }
 }
 
-} // namespace thunder
+bool playable() { return g_bfSound && g_bfSound->engine() && g_bfSound->engine()->isInitialized(); }
 
+} // namespace
+
+float halfOfLevel()
+{
+    world::IHeightmapCluster* const ground = cluster();
+    world::IHeightmap* const tile = ground ? ground->getHeightmapInSector(0, 0) : 0;
+    return tile ? (std::max)(0.0f, 0.5f * static_cast<float>(tile->getHighBoundaryX() - tile->getLowBoundaryX())) : 0.0f;
+}
+
+namespace sounds {
+
+void silence()
+{
+    for (Loop& loop : s_loops)
+        stop(loop);
+    for (auto& range : s_voices)
+        for (Voice& voice : range)
+        {
+            if (voice.sound)
+            {
+                voice.sound->forceStop();
+                voice.sound->release();
+            }
+            voice = Voice();
+        }
+    for (Added* one : s_added)
+    {
+        stop(one->loop);
+        forget(one->recorded);
+        delete one;
+    }
+    s_added.clear();
+    s_coming.clear();
+    s_until = -1.0;
+    s_ear.known = false;
+}
+
+void levelBegins()
+{
+    silence();
+    for (int role = 0; role < SoundCount; ++role)
+        if (!s_recorded[role].files.empty() && s_recorded[role].files != ownOr(role).files)
+            forget(s_recorded[role]);
+}
+
+void step(const Weather& weather, float half, float area, float seconds)
+{
+    if (!playable())
+        return;
+    if (!weather.active())
+    {
+        s_coming.clear();
+        s_until = -1.0;
+        for (Loop& loop : s_loops)
+            loop.wanted = 0.0f;
+        added(weather, 1.0f, 0.0f);
+    }
+    const Vec3* const ear = g_bfSound->engine()->getListenerPosition();
+    if (!ear)
+        return;
+    if (weather.active())
+    {
+        bool reads = false;
+        for (int role = 0; role < SoundCount && !reads; ++role)
+            reads = !s_recorded[role].settled() && !prepare(s_recorded[role], ownOr(role), role, kOwnFiles[role]);
+        listen(*ear, seconds);
+
+        const float x = half > 0.0f ? ear->x / half : 0.0f, z = half > 0.0f ? ear->z / half : 0.0f;
+        const Levels here = weather.levelsAt(x, z);
+        float wind = 0.0f, from = 0.0f;
+        weather.windAt(weather.now(), wind, from);
+        const float gust = weather.gustAt(weather.now());
+        world::IHeightmapCluster* const ground = cluster();
+        const float water = ground && ground->getWaterLevelInWorldCoords(ear->x, ear->z) > ear->y ? 0.12f : 1.0f;
+
+        // What gets in: rain is loud, wind and sand find every gap.
+        const float rain = water * (0.16f + 0.84f * s_ear.sky) * (1.0f - 0.85f * s_ear.cabin);
+        const float air = water * (0.35f + 0.65f * s_ear.sky) * (1.0f - 0.7f * s_ear.cabin);
+        const float falls = std::sqrt(bounded(here.rain, 0.0f, 1.0f));
+        s_loops[LightRainLoop].wanted = rain * (0.75f * within(here.rain, 0.0f, 0.4f) * (1.0f - 0.5f * within(here.rain, 0.5f, 1.0f)));
+        s_loops[HeavyRainLoop].wanted = rain * (0.95f * within(here.rain, 0.3f, 1.0f));
+        s_loops[RoofRainLoop].wanted = 0.8f * water * falls * s_ear.roof * (1.0f - s_ear.cabin);
+        s_loops[MetalRainLoop].wanted = 0.8f * water * falls * (std::max)(s_ear.sheet * (1.0f - s_ear.cabin), s_ear.cabin);
+        s_loops[LightWindLoop].wanted = air * 0.55f * within(wind, 1.0f, 7.0f) * (1.0f - 0.7f * within(wind, 9.0f, 18.0f));
+        s_loops[StrongWindLoop].wanted = air * 0.85f * within(wind, 7.0f, 19.0f);
+        s_loops[SandLoop].wanted = air * 0.8f * here.sand;
+        s_loops[LightWindLoop].wantedPitch = s_loops[StrongWindLoop].wantedPitch = 0.92f + 0.16f * gust;
+        thunder(weather, *ear, area);
+        added(weather, weather.changeAt(x, z), air);
+    }
+    for (int role = LightRainLoop; role <= SandLoop; ++role)
+        run(s_loops[role], s_recorded[role], seconds);
+    for (Added* one : s_added)
+        run(one->loop, one->recorded, seconds);
+}
+
+bool hasStepInSnow(int pose)
+{
+    return pose >= 0 && pose <= 3 && s_recorded[pose == 2 ? ProneInSnow : StepInSnow].ready();
+}
+
+ISound* stepInSnow(int pose, world::IObject* soldier)
+{
+    static const float kVolume[4] = { 0.5f, 0.28f, 0.4f, 0.75f };
+    if (!playable() || !hasStepInSnow(pose))
+        return 0;
+    const Recorded& recorded = s_recorded[pose == 2 ? ProneInSnow : StepInSnow];
+    ISound* const sound = g_bfSound->createSound(recorded.sound, soldier);
+    if (sound)
+        sound->setVolumeEvaluator(&s_asGiven, &kVolume[pose]);
+    return sound;
+}
+
+} // namespace sounds
 } // namespace weather
 } // namespace hfe
 } // namespace dice

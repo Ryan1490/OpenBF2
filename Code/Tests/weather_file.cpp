@@ -1,0 +1,165 @@
+// [CHOSEN, not recovered] docs/weather.md. What a mod or a level says in weather/weather.txt: read without the engine.
+#include "../BF2/Game/Weather/WeatherFile.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+using namespace dice::hfe::weather;
+
+static int s_failed = 0;
+#define CHECK(what) do { if (!(what)) { std::printf("FAILED line %d: %s\n", __LINE__, #what); ++s_failed; } } while (0)
+
+static void ofAMod()
+{
+    const char* const text =
+        "# my mod\r\n"
+        "kind dustWall          # a new one\r\n"
+        "    like sandstorm\r\n"
+        "    wind 20\r\n"
+        "    color 0.7 0.5 0.3\r\n"
+        "    loop howl.ogg,howl2.ogg 0.8\r\n"
+        "    loop common/sound/far.wav\r\n"
+        "    effect e_my_dust 3\r\n"
+        "kind ashes\r\n"
+        "    like dustwall\r\n"
+        "    sand 0.2\r\n"
+        "kind Storm\r\n"
+        "    lightning 10\r\n"
+        "climate wastes\r\n"
+        "    clear 1\r\n"
+        "    DUSTWALL 3\r\n"
+        "map My_Map wastes\r\n"
+        "sound thunder.near \"my thunder.ogg\",x.ogg\r\n"
+        "sound rain.roof \"on the tin roof.ogg\" 0.5\r\n"
+        "texture snow frost.dds\r\n"
+        "material snow PR_snow_ground Snow\r\n"
+        "material mud \"Wet mud\"\r\n";
+    Kinds kinds;
+    File file;
+    std::vector<std::string> complaints;
+    file.read(text, kinds, "weather/", &complaints);
+    for (const std::string& one : complaints)
+        std::printf("  %s\n", one.c_str());
+    CHECK(complaints.size() == 1);                          // thunder.near: words, not one name
+    Kind dust = Clear, ashes = Clear;
+    CHECK(kinds.size() == KindCount + 2 && kinds.find("dustwall", dust) && dust == KindCount && std::string(kinds.nameOf(dust)) == "dustWall");
+    CHECK(kinds.levelsOf(dust).sand == 1.0f && kinds.levelsOf(dust).wind == 20.0f && kinds.rankOf(dust) == 5);
+    const Look* const look = file.lookOf(kinds, dust);
+    CHECK(look && look->tinted && look->tint[0] == 0.7f && look->loops.size() == 2 && look->loops[0].files == "weather/howl.ogg,weather/howl2.ogg"
+          && look->loops[0].volume == 0.8f && look->loops[1].files == "common/sound/far.wav" && look->loops[1].volume == 1.0f);
+    CHECK(look && look->effects.size() == 1 && look->effects[0].effect == "e_my_dust" && look->effects[0].height == 3.0f);
+    CHECK(kinds.find("ashes", ashes) && kinds.levelsOf(ashes).sand == 0.2f && kinds.levelsOf(ashes).wind == 20.0f);
+    CHECK(file.lookOf(kinds, ashes) && file.lookOf(kinds, ashes)->effects.size() == 1);
+    // One of the engine's keeps what is not said.
+    CHECK(kinds.levelsOf(Storm).lightning == 10.0f && kinds.levelsOf(Storm).rain == 1.0f && ownKinds().levelsOf(Storm).lightning == 3.5f);
+    CHECK(!file.lookOf(kinds, Rain));
+
+    Climate climate;
+    CHECK(file.climateOf("my_map", climate) && climate.weight[dust] == 3.0f && climate.weight[Clear] == 1.0f && climate.known());
+    CHECK(file.sound("rain.roof") && file.sound("rain.roof")->files == "weather/on the tin roof.ogg" && file.sound("rain.roof")->volume == 0.5f);
+    CHECK(!file.sound("rain.light") && !file.sound("thunder.near"));
+    CHECK(file.texture("snow") && *file.texture("snow") == "weather/frost.dds" && !file.texture("drops"));
+    CHECK(file.material("snow") && file.material("snow")->size() == 2 && file.material("mud") && (*file.material("mud"))[0] == "Wet mud" && !file.material("puddle"));
+
+    // A match has it: the climate brings the kind of the mod.
+    Weather weather;
+    weather.setKinds(kinds);
+    weather.begin(Dynamic, Clear, climate, 3);
+    bool seen = false;
+    for (int i = 0; i < 7200 && !seen; ++i)
+    {
+        weather.advance(1.0);
+        seen = weather.state().kind == dust && weather.levels().sand == 1.0f;
+    }
+    CHECK(seen);
+    // A client that lacks the file: the same weather, without a name.
+    State told;
+    const std::vector<unsigned char> bytes = pack(weather.state(), weather.kinds());
+    Weather client;
+    CHECK(unpack(&bytes[0], bytes.size(), client.kinds(), told));
+    client.follow(told);
+    CHECK(client.levels().sand == weather.levels().sand && std::string(client.kinds().nameOf(client.state().kind)) == "?");
+    // One whose file has them in another order: by name.
+    Kinds other;
+    Kind kind = Clear;
+    CHECK(other.set("ashes", Levels(), kind) && other.set("DustWall", Levels(), kind) && kind == dust + 1);
+    CHECK(unpack(&bytes[0], bytes.size(), other, told) && told.kind == kind);
+    client.forget();
+    CHECK(!client.active());
+    weather.forget();
+    CHECK(weather.kinds().size() == kinds.size());
+}
+
+static void ofALevel()
+{
+    // Over the mod's: what it says itself counts, the rest stays. The first lines are its climate.
+    Kinds kinds;
+    File file;
+    std::vector<std::string> complaints;
+    file.read("climate mild\nclear 1\nmap here mild\nsound sand a.wav\nsound rain.roof b.wav\n", kinds, "weather/", &complaints);
+    file.read("snow 2\nhold 1\nsound sand c.wav\nkind snow\nwind 9\n", kinds, "levels/here/weather/", &complaints, "level");
+    Climate climate;
+    CHECK(complaints.empty() && file.climateNamed("level", climate) && climate.weight[Snow] == 2.0f && climate.holdLow == 60.0f);
+    CHECK(file.sound("sand")->files == "levels/here/weather/c.wav" && file.sound("rain.roof")->files == "weather/b.wav");
+    CHECK(kinds.levelsOf(Snow).wind == 9.0f && kinds.levelsOf(Snow).snow == 0.75f && file.climateOf("here", climate) && climate.weight[Clear] == 1.0f);
+    File none;
+    none.read("sound sand c.wav\n", kinds, "", &complaints, "level");
+    CHECK(complaints.empty() && none.climateNamed("level", climate) && !climate.known());
+}
+
+static void mistakes()
+{
+    Kinds kinds;
+    File file;
+    std::vector<std::string> complaints;
+    file.read("kind\nrain 1\nkind 7\nkind 9up\nkind good\nrain\nrain x\nrain 1 2\nlike nothing\nlike\ncolor 1 1\nloop\nloop a.ogg loud\neffect\nfoo 1\n"
+              "sound\nsound bang a.ogg\nsound sand\nsound sand a.ogg loud\ntexture snow\ntexture sky a.dds\ntexture snow a.dds,b.dds\n"
+              "material snow\nmaterial lava Lava\nmap here\nclimate\nclear 1\n", kinds, "w/", &complaints);
+    for (const std::string& one : complaints)
+        std::printf("  %s\n", one.c_str());
+    // Each of the lines but those that begin or say something good: "kind 7" is the engine's storm by its number.
+    CHECK(complaints.size() == 24);
+    Kind good = Clear;
+    CHECK(kinds.find("good", good) && kinds.levelsOf(good).rain == 1.0f && kinds.size() == KindCount + 1);
+    CHECK(!file.sound("sand") && !file.texture("snow") && !file.material("snow") && file.climates() == 0);
+
+    // As many as there is room for.
+    std::string many;
+    for (int i = 0; i < 60; ++i)
+        many += "kind k" + std::to_string(i) + "\ncloud 1\n";
+    many += "kind more\nloop a\nloop b\nloop c\nloop d\nloop e\n";
+    complaints.clear();
+    Kinds full;
+    File().read(many, full, "", &complaints);
+    CHECK(full.size() == kMostKinds && complaints.size() == 2u * (60 - (kMostKinds - KindCount)) + 6u);
+
+    // Anything at all: it must come back.
+    std::srand(1);
+    const char* const words[] = { "kind", "climate", "map", "sound", "texture", "material", "like", "rain", "storm", "wind", "hold", "loop", "effect",
+                                  "color", "\"", "#", ",", "a", "1", "-1e30", "nan", "\n", "\r\n", "\t", " ", "snow", "thunder.near", "\xFF", "/", "\\" };
+    for (int i = 0; i < 3000; ++i)
+    {
+        std::string text;
+        for (int j = std::rand() % 200; j > 0; --j)
+            text += std::string(words[std::rand() % (sizeof(words) / sizeof(words[0]))]) + (std::rand() % 3 ? " " : "\n");
+        Kinds any;
+        File here;
+        here.read(text, any, "w/", &complaints);
+        for (int kind = 0; kind < any.size(); ++kind)
+        {
+            const Levels& levels = any.levelsOf(kind);
+            CHECK(levels.rain >= 0.0f && levels.rain <= 1.0f && levels.wind >= 0.0f && levels.wind <= 60.0f && any.nameOf(kind)[0]);
+        }
+    }
+}
+
+int main()
+{
+    ofAMod();
+    ofALevel();
+    mistakes();
+    std::printf(s_failed ? "%d FAILED\n" : "weather file: all passed\n", s_failed);
+    return s_failed ? 1 : 0;
+}

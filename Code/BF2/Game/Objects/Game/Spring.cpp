@@ -15,6 +15,7 @@
 #include "../ObjectTemplate.h"                               // getClassID on the read template
 #include "../TemplateLeaves.h"                               // SpringTemplate
 #include "../Fx/WheelEffectBundle.h"
+#include "../../Weather/WeatherGround.h"
 
 namespace dice {
 namespace hfe {
@@ -136,7 +137,7 @@ void Spring::handleUpdate(float dt, unsigned int flags)
     {
         if (m_hasContact)
         {
-            if (m_material != m_prevMaterial)
+            if (m_material != m_prevMaterial || weather::groundChanges())    // [CHOSEN, not recovered] docs/weather.md
             {
                 for (IObject* child = getChild(); child; child = L::sibling(child))
                 {
@@ -148,7 +149,8 @@ void Spring::handleUpdate(float dt, unsigned int flags)
                     rel.y = m_contactPosition.y - pos.y;
                     rel.z = m_contactPosition.z - pos.z;
                     WheelEffectBundle* wheel = static_cast<WheelEffectBundle*>(child);
-                    wheel->setCurrentMaterial(m_material, rel, (flags & 4u) != 0);
+                    wheel->setCurrentMaterial(weather::groundAs(weather::Seen, static_cast<unsigned int>(L::objectTemplate(wheel)->getMaterial()),
+                                                                m_material, 0, m_contactPosition, m_contactNormal.y), rel, (flags & 4u) != 0);
                     Plane3 plane;
                     plane.normal = m_contactNormal;
                     // PE 62D6F8..745 constructs all four plane scalars. ELF groups
