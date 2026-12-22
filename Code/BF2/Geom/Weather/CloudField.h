@@ -37,8 +37,13 @@ struct Field
     float  drift[3];                    // metres they have gone since the map began
     float  half;                        // of the width of the map; 0: not known
     const weather::Weather* weather;
+    float  air[3];                      // seeFar
 
-    Field() : base(1200.0f), thickness(850.0f), loss(0.03f), half(0.0f), weather(0) { drift[0] = drift[1] = drift[2] = 0.0f; }
+    Field() : base(1200.0f), thickness(850.0f), loss(0.03f), half(0.0f), weather(0)
+    {
+        drift[0] = drift[1] = drift[2] = 0.0f;
+        air[0] = air[1] = air[2] = 0.0f;
+    }
     weather::Levels levelsOver(float x, float z) const;
 };
 // The layer of a weather over a ground whose highest place is `top`. Clouds with gaps between them stay above the height `eye`.
@@ -71,6 +76,11 @@ struct Colours
 };
 // `over`: how much of the clouds is below the eye, 0 to 1. The colours that the map gives its weather come before those that are worked out.
 Colours coloursFor(const weather::Levels& levels, const float fog[3], const float sun[3], float over);
+// The air before the clouds, for who is among them or above them; `over`: how much of them is below him, and from below there is none of it. It
+// is that of a clear day, and what is far away in it ends in the colour of the horizon. The pictures only keep how much light of the sun and
+// of the sky comes from each side: `air` has that colour as so much of the two, and what a metre of it takes. `rest`: what they lack of it.
+void seeFar(Field& field, const Colours& colours, float over);
+void restOf(const Field& field, const Colours& colours, float rest[3]);
 // A closed cover as one sees it from below, 0 to 1.
 void seenAs(const Colours& colours, float cloud[3]);
 

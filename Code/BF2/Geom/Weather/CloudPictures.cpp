@@ -26,6 +26,7 @@ const float kJump = 500.0f;                         // metres that the camera ca
 const float kLost = 3000.0f;                        // from where the clouds were drawn: they look like nothing any more
 const float kNearClouds = 200.0f;                   // metres under them: from here on there is a picture of what is below them
 const float kAmong = 120.0f;                        // metres from where they begin to where no other air is before them
+const float kTops = 0.7f;                           // most of them reach up to here, of the depth of the layer
 
 struct Size { int side, parts, across, steps; };    // of a picture; into how many it is cut, how many of them beside each other
 const Size kSizes[DetailCount] = { { 0, 0, 0, 0 }, { 512, 8, 4, 24 }, { 1024, 16, 4, 24 }, { 2048, 32, 8, 48 } };
@@ -43,10 +44,11 @@ enum Side { Above, Below, SideCount };              // the horizon
 
 struct Half                             // of the sky: the last two pictures, and the one that is being made
 {
-    Half() : older(0), newer(1), making(2), part(0), any(false) { std::memset(pictures, 0, sizeof(pictures)); }
+    Half() : older(0), newer(1), making(2), part(0), number(0), any(false) { std::memset(pictures, 0, sizeof(pictures)); }
 
     Picture pictures[3];
     int   older, newer, making, part;
+    int   number;                       // of the one that is being made
     bool  any;
     Field snapshot;                     // of the one that is being made
 };
@@ -202,12 +204,13 @@ void giveShapes(ID3DXEffect* effect, const Field& field)
 namespace {
 
 // What both the pictures and the shade are worked out from.
-void giveField(ID3DXEffect* effect, const Field& field, const Vec3& eye, const Vec3& sun)
+void giveField(ID3DXEffect* effect, const Field& field, const Vec3& eye, const Vec3& sun, int number)
 {
     const float from = field.weather ? field.weather->state().after.from * 3.14159265f / 180.0f : 0.0f;
     giveShapes(effect, field);
     give(effect, "CloudEye", eye.x, eye.y, eye.z, kRound);
-    give(effect, "CloudFrom", std::sin(from), std::cos(from), static_cast<float>(g_state.number % 61), 0.0f);
+    give(effect, "CloudFrom", std::sin(from), std::cos(from), static_cast<float>(number % 61), 0.0f);
+    give(effect, "CloudAir", field.air[0], field.air[1], 0.0f, field.air[2]);
     give(effect, "CloudSun", sun.x, sun.y, sun.z, kShadeKeeps);
     effect->SetTexture("CloudFront", g_state.front);
 }
@@ -240,18 +243,18 @@ void advanceHalf(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3
             picture.eye = eye;
             std::memcpy(picture.drift, field.drift, sizeof(picture.drift));
             half.snapshot = field;
-            ++g_state.number;
+            half.number = ++g_state.number;
         }
-        giveField(canvas.effect(), half.snapshot, picture.eye, sun);
+        giveField(canvas.effect(), half.snapshot, picture.eye, sun, half.number);
         drawPart(canvas, side, half.part);
         if (++half.part == size.parts)
         {
-            const bool alone = all || !half.any;            // then both are the same one now, and two are free
-            const int free = half.older;
             half.part = 0;
-            half.older = alone ? half.making : half.newer;
+            half.older = all || !half.any ? half.making : half.newer;           // alone it is both
             half.newer = half.making;
-            half.making = alone ? (half.newer + 1) % 3 : free;
+            half.making = 0;
+            while (half.making == half.older || half.making == half.newer)      // what is shown stays as it is
+                ++half.making;
             half.any = true;
             return;
         }
@@ -276,7 +279,7 @@ void drawShade(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& 
     const float all = static_cast<float>(kGroundSide), share = g_state.shadeSide / all;
     const float left = weather::kLandSide / all;
     canvas.target(g_state.groundSurface);
-    giveField(canvas.effect(), field, eye, sun);
+    giveField(canvas.effect(), field, eye, sun, g_state.number);
     give(canvas.effect(), "CloudTexel", 1.0f / g_state.shadeSide, 1.0f / g_state.shadeSide, 0.0f, 0.0f);
     give(canvas.effect(), "CloudPart", share, share, 2.0f * left + share - 1.0f, 1.0f - share);
     give(canvas.effect(), "CloudShadeArea", x, z, kShadeHalf, ground);
@@ -398,31 +401,55 @@ void advance(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& su
 
 namespace {
 
-// `away`: metres up or down to the clouds, for the way that they move; `there`: how much of them there is for the sheet.
+float share(float value) { return std::max(0.0f, std::min(1.0f, value)); }
+
+// Metres up or down to the clouds, for the way that they move.
+float awayTo(Side side, const Field& field, const Vec3& eye)
+{
+    return std::max(50.0f, side == Above ? field.base + 0.25f * field.thickness - eye.y : eye.y - field.base - kTops * field.thickness);
+}
+
+// The two pictures of a half, and where in them one looks: how far the eye and the clouds have come since each.
+void show(ID3DXEffect* effect, Side side, const Field& field, const Vec3& eye, const char* older, const char* newer, const char* shifts)
+{
+    const Half& half = g_state.halves[side];
+    D3DXVECTOR4 shift[2] = { D3DXVECTOR4(0.0f, 0.0f, 0.0f, awayTo(side, field, eye)), D3DXVECTOR4(0.0f, 0.0f, 0.0f, 0.0f) };
+    if (g_state.detail != Flat)
+    {
+        shift[1].w = static_cast<float>(half.part) / kSizes[g_state.detail].parts;
+        for (int i = 0; i < 2; ++i)
+        {
+            const Picture& picture = half.pictures[i ? half.newer : half.older];
+            shift[i].x = eye.x - picture.eye.x + field.drift[0] - picture.drift[0];
+            shift[i].y = eye.y - picture.eye.y;
+            shift[i].z = eye.z - picture.eye.z + field.drift[2] - picture.drift[2];
+            effect->SetTexture(i ? newer : older, picture.texture);
+        }
+    }
+    effect->SetVectorArray(shifts, shift, 2);
+}
+
+// `there`: how much of them there is for the sheet.
 void drawHalf(Canvas& canvas, const char* const techniques[2], Side side, const Field& field, const Vec3& eye, const Vec3& sun, const float right[3],
-              const float up[3], const float forward[3], const Colours& colours, const Flash* flashes, int count, int width, int height, float away, float there)
+              const float up[3], const float forward[3], const Colours& colours, const Flash* flashes, int count, int width, int height, float there)
 {
     ID3DXEffect* const effect = canvas.effect();
     const Half& half = g_state.halves[side];
     const bool volume = g_state.detail != Flat;
     if (volume && !half.any)
         return;
-    giveField(effect, field, eye, sun);
+    giveField(effect, field, eye, sun, 0);
     give(effect, "CloudTexel", 1.0f / width, 1.0f / height, 0.0f, 0.0f);
     const D3DXVECTOR4 rays[3] = { D3DXVECTOR4(right[0], right[1], right[2], 0.0f), D3DXVECTOR4(up[0], up[1], up[2], 0.0f),
                                   D3DXVECTOR4(forward[0], forward[1], forward[2], 0.0f) };
     effect->SetVectorArray("WeatherRays", rays, 3);
-    const float share = volume ? static_cast<float>(half.part) / kSizes[g_state.detail].parts : 0.0f;
-    D3DXVECTOR4 shift[2] = { D3DXVECTOR4(0.0f, 0.0f, 0.0f, away), D3DXVECTOR4(0.0f, 0.0f, 0.0f, share) };
-    for (int i = 0; i < 2 && volume; ++i)
-    {
-        const Picture& picture = half.pictures[i ? half.newer : half.older];
-        shift[i].x = eye.x - picture.eye.x + field.drift[0] - picture.drift[0];
-        shift[i].y = eye.y - picture.eye.y;
-        shift[i].z = eye.z - picture.eye.z + field.drift[2] - picture.drift[2];
-        effect->SetTexture(i ? "CloudNewer" : "CloudOlder", picture.texture);
-    }
-    effect->SetVectorArray("CloudShift", shift, 2);
+    show(effect, side, field, eye, "CloudOlder", "CloudNewer", "CloudShift");
+    // Who is among the clouds sees both halves, and nothing of where they meet.
+    const Side other = side == Above ? Below : Above;
+    const bool meet = volume && g_state.halves[other].any && eye.y > field.base;
+    if (meet)
+        show(effect, other, field, eye, "CloudOtherOlder", "CloudOtherNewer", "CloudOther");
+    give(effect, "CloudMeet", meet ? share((eye.y - field.base) / 20.0f) : 0.0f, 0.0f, 0.0f, 0.0f);
     give(effect, "CloudSunLight", colours.sunLight[0], colours.sunLight[1], colours.sunLight[2],
          static_cast<float>(std::max(1, kSizes[g_state.detail].side)));
     give(effect, "CloudSkyLight", colours.skyLight[0], colours.skyLight[1], colours.skyLight[2], there);
@@ -430,6 +457,11 @@ void drawHalf(Canvas& canvas, const char* const techniques[2], Side side, const 
     const float* const haze = side == Above ? colours.air : colours.haze;
     give(effect, "CloudHaze", haze[0], haze[1], haze[2], colours.hazeShare);
     give(effect, "CloudHazeUp", colours.hazeUp, colours.glow[0], colours.glow[1], colours.glow[2]);
+    // Down among them one sees nothing that is far away.
+    const float high = share((eye.y - field.base) / (0.3f * field.thickness) - 2.0f);
+    float rest[3];
+    restOf(field, colours, rest);
+    give(effect, "CloudFar", high * rest[0], high * rest[1], high * rest[2], volume ? field.air[2] * awayTo(Below, field, eye) : 0.0f);
     give(effect, "CloudHazeBend", 1.0f + 0.6f * std::min(1.0f, 2.0f * colours.hazeUp), 0.0f, 0.0f, 0.0f);
     D3DXVECTOR4 bright[2] = { D3DXVECTOR4(0.0f, 0.0f, 1.0f, 0.0f), D3DXVECTOR4(0.0f, 0.0f, 1.0f, 0.0f) };
     for (int i = 0; i < count; ++i)
@@ -447,8 +479,6 @@ void drawHalf(Canvas& canvas, const char* const techniques[2], Side side, const 
     canvas.square(techniques[volume]);
 }
 
-float share(float value) { return std::max(0.0f, std::min(1.0f, value)); }
-
 } // namespace
 
 void drawSky(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& sun, const float right[3], const float up[3],
@@ -457,7 +487,7 @@ void drawSky(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& su
     static const char* const kTechniques[2] = { "CloudSheet", "CloudSky" };
     give(canvas.effect(), "CloudFloor", 0.0f, 0.0f, 0.0f, 1.0f - share((eye.y - field.base) / kAmong));
     drawHalf(canvas, kTechniques, Above, field, eye, sun, right, up, forward, colours, flashes, count, width, height,
-             std::max(50.0f, field.base + 0.25f * field.thickness - eye.y), 1.0f - share((eye.y - field.base) / field.thickness));
+             1.0f - share((eye.y - field.base) / field.thickness));
 }
 
 void drawBelow(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& sun, const float right[3], const float up[3],
@@ -467,9 +497,9 @@ void drawBelow(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& 
     const float over = share((eye.y - field.base) / field.thickness);
     if (over <= 0.0f)
         return;
-    const float away = std::max(50.0f, eye.y - field.base - 0.7f * field.thickness);
-    give(canvas.effect(), "CloudFloor", away, depth[0], depth[1], share((eye.y - field.base - field.thickness) / kAmong));
-    drawHalf(canvas, kTechniques, Below, field, eye, sun, right, up, forward, colours, flashes, count, width, height, away, share(2.5f * over));
+    // In volume they have the air before them already, each as far away as it is, and only what is open is closed by it.
+    give(canvas.effect(), "CloudFloor", awayTo(Below, field, eye), depth[0], depth[1], share(g_state.detail != Flat ? (eye.y - field.base - kTops * field.thickness) / kAmong : 2.5f * over));
+    drawHalf(canvas, kTechniques, Below, field, eye, sun, right, up, forward, colours, flashes, count, width, height, share(2.5f * over));
 }
 
 } // namespace clouds

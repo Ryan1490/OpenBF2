@@ -287,10 +287,12 @@ has the clouds made beside the game, at half of the cores, for a second or so. A
   of a level ([Maps](maps.md)) show the map's own weather: they are kept for good.
 - **Clouds** (`CloudField`, `CloudPictures`, `openbf2_clouds.fx`): a layer over the sky that the map has, cut out of noise and lit by the sun, the
   sky and lightning. The way through the layer takes steps as long as the next cloud may be away, or their edges would be combs. A picture of
-  the whole sky is worked out a piece at a time, and moved along until the next one is ready. Their shade lies on
+  the whole sky is worked out a piece at a time, out of sight, and the last two are moved along until it is ready. Their shade lies on
   the ground, on things and on people. For who flies close to them there is a second picture, of what lies below the horizon (`drawBelow`): it
-  is drawn with a depth of its own, so that the clouds hide the ground and a plane above them hides the clouds. The volume of the mist has the
-  clouds within 250 metres.
+  is drawn with a depth of its own, so that the clouds hide the ground and a plane above them hides the clouds. Along
+  the horizon the two go over into each other. Up there the air is that of a clear day: the clouds fade with their distance into the colour
+  that the map has at its horizon (`seeFar`), while the rain below closes the sky by itself. The volume of the mist has the clouds within
+  250 metres.
 - **Mirrors** (`WeatherMirrors.cpp`): water, windows and vehicles mirror pictures of the sky that the map brings, taken in its own weather.
   Their texels lose colour and light with the clouds, one face per picture, and get back the bytes they had. DXT and 32-bit cube maps,
   48 MB of them at most; the block arithmetic is in `DimTexels.h`. What hangs over the water hides the sky and the sun from the water too. Water

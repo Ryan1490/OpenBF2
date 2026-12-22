@@ -898,6 +898,8 @@ Levels Weather::levelsAt(const Place& at) const
         here.snow *= falls;
         here.cloud *= 1.0f - below;
         here.storm *= 1.0f - below;
+        here.fog *= 1.0f - below;                       // it lies on the ground, and the clouds are closed
+        here.sand *= 1.0f - below;
     }
     return here;
 }

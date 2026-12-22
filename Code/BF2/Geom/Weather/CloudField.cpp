@@ -343,6 +343,32 @@ Colours coloursFor(const weather::Levels& levels, const float fog[3], const floa
     return result;
 }
 
+void seeFar(Field& field, const Colours& colours, float over)
+{
+    const float* const sun = colours.sunLight;
+    const float* const sky = colours.skyLight;
+    float suns = 0.00001f, skies = 0.00001f, both = 0.0f, ofSun = 0.0f, ofSky = 0.0f;
+    for (int k = 0; k < 3; ++k)
+    {
+        const float color = unheld(colours.haze[k]);
+        suns += 1.02f * sun[k] * sun[k];                // a little more: where the two are the same grey, neither is to be huge
+        skies += 1.02f * sky[k] * sky[k];
+        both += sun[k] * sky[k];
+        ofSun += sun[k] * color;
+        ofSky += sky[k] * color;
+    }
+    const float all = suns * skies - both * both;
+    field.air[0] = (ofSun * skies - ofSky * both) / all;
+    field.air[1] = (ofSky * suns - ofSun * both) / all;
+    field.air[2] = 0.00022f * bounded(over, 0.0f, 1.0f);
+}
+
+void restOf(const Field& field, const Colours& colours, float rest[3])
+{
+    for (int k = 0; k < 3; ++k)
+        rest[k] = colours.haze[k] - held(field.air[0] * colours.sunLight[k] + field.air[1] * colours.skyLight[k]);
+}
+
 void seenAs(const Colours& colours, float cloud[3])
 {
     for (int k = 0; k < 3; ++k)

@@ -544,6 +544,7 @@ Frame::Frame(double seconds)
     const float fogColour[3] = { g_fog.own[0] / 255.0f, g_fog.own[1] / 255.0f, g_fog.own[2] / 255.0f };
     const float sunRgb[3] = { sunColour.x, sunColour.y, sunColour.z };
     g_look.colours = clouds::coloursFor(g_look.levels, fogColour, sunRgb, g_look.over);
+    clouds::seeFar(field, g_look.colours, g_look.over);
     std::memcpy(g_shared->shown[0], g_look.colours.haze, sizeof(g_shared->shown[0]));
     clouds::seenAs(g_look.colours, g_shared->shown[1]);
     colour();

@@ -2,7 +2,7 @@
 // over a bare ground, off the screen, and writes what it sees as bitmaps: for the eye of whoever changes them.
 //   weather_look.exe <folder of the shaders> <folder for the pictures> [detail 0-3] [name ...]
 // Checks too that the processor and the card agree about how much sun there is, that the sky ends in the colour that the ground fades into,
-// and says what a picture costs.
+// that who flies over the clouds sees no line where they end, that no picture is drawn while it is shown, and says what a picture costs.
 #define BF2_IMAGE_RENDDX9 1
 #include "../BF2/Game/Weather/Weather.cpp"
 #include "../BF2/Game/Weather/WeatherFile.cpp"
@@ -79,6 +79,7 @@ struct View
     float change;                       // seconds since the change began, of 100
     float turn, up;                     // degrees: 0 north; upwards
     float flash;
+    float over;                         // where the eye is: metres above the top of the clouds; 0: near the ground
 };
 const View kViews[] = {
     { "clair", "clear", "clear", 100, 60, 12, 0 },            { "nuageux", "clear", "cloudy", 100, 60, 12, 0 },
@@ -89,7 +90,48 @@ const View kViews[] = {
     { "front_passe", "clear", "storm", 62, 0, 15, 0 },        { "front_dos", "clear", "storm", 50, 180, 15, 0 },
     { "neige", "clear", "snow", 100, 60, 12, 0 },             { "blizzard", "clear", "blizzard", 100, 60, 12, 0 },
     { "brouillard", "clear", "fog", 100, 60, 12, 0 },         { "sable", "clear", "sandstorm", 100, 60, 12, 0 },
+    { "dedans", "clear", "rain", 100, 270, 0, 0, -220 },      { "sommet", "clear", "rain", 100, 270, 0, 0, -10 },
+    { "dessus", "clear", "rain", 100, 270, 0, 0, 40 },        { "dessus_soleil", "clear", "rain", 100, 126, 0, 0, 40 },
+    { "haut", "clear", "rain", 100, 270, -8, 0, 250 },        { "tres_haut", "clear", "storm", 100, 60, -8, 0, 700 },
 };
+
+// The horizon of who flies, in the row `horizon`: what lies on either side of it, against `ends`, or the one side against the other. In
+// sixteenths of the picture, the worst of them or the middle one: some of a view over the clouds may lie behind one that is close.
+double lineAt(IDirect3DDevice9* d3d, IDirect3DSurface9* picture, IDirect3DSurface9* read, int width, int horizon, const float* ends)
+{
+    D3DLOCKED_RECT locked;
+    if (FAILED(d3d->GetRenderTargetData(picture, read)) || FAILED(read->LockRect(&locked, 0, D3DLOCK_READONLY)))
+        return 999.0;
+    std::vector<double> pieces;
+    const int piece = width / 16;
+    for (int i = 0; i < 16; ++i)
+    {
+        double most = 0.0;
+        for (int k = 0; k < 3; ++k)
+        {
+            double step = 0.0;
+            for (int x = i * piece; x < (i + 1) * piece; ++x)
+            {
+                const unsigned char* const texel = static_cast<const unsigned char*>(locked.pBits) + horizon * locked.Pitch + 4 * x + k;
+                step += (static_cast<double>(texel[locked.Pitch]) - (ends ? 255.0 * ends[2 - k] : texel[-2 * locked.Pitch])) / piece;
+            }
+            most = (std::max)(most, std::fabs(step));
+        }
+        pieces.push_back(most);
+    }
+    read->UnlockRect();
+    std::sort(pieces.begin(), pieces.end());
+    return ends ? pieces[8] : pieces.back();
+}
+
+// Each of the pictures is made over many frames: it must not be one of the two that are shown.
+bool madeOutOfSight()
+{
+    for (const geom::clouds::Half& half : geom::clouds::g_state.halves)
+        if (half.any && (half.making == half.older || half.making == half.newer))
+            return false;
+    return true;
+}
 
 } // namespace
 
@@ -146,17 +188,58 @@ int main(int count, char** words)
         weather.call(kind, 100.0f);
         for (int i = 0; i < static_cast<int>(view.change * 10.0f) + 5; ++i)
             weather.advance(0.1);
-        const Vec3 eye = { 40.0f, 32.0f, -30.0f };
-        const weather::Levels levels = weather.levels();
+        Vec3 eye = { 40.0f, 32.0f, -30.0f };
+        weather::Levels levels = weather.levels();
         Field field;
         field.weather = &weather;
         field.half = 1024.0f;
         field.drift[0] = 900.0f;
-        geom::clouds::place(field, weather.layerAt(0.0f, 0.0f), 120.0f, eye.y);
-        const geom::clouds::Colours colours = geom::clouds::coloursFor(levels, fog, sunColor, 0.0f);
+        const bool flies = view.over != 0.0f;
+        const weather::Layer layer = weather.layerAt(0.0f, 0.0f);
+        if (flies)
+            eye.y = 120.0f + layer.base + layer.deep + view.over;
+        geom::clouds::place(field, layer, 120.0f, eye.y);
+        // Up there the weather is another one, as in the game.
+        const weather::Weather::Place place = { 0.0f, 0.0f, 0.0f, flies ? eye.y - 120.0f : 0.0f };
+        const float below = weather.over(place);
+        levels = weather.levelsAt(place);
+        const geom::clouds::Colours colours = geom::clouds::coloursFor(levels, fog, sunColor, below);
+        geom::clouds::seeFar(field, colours, below);
+        if (!geom::clouds::ready(canvas, detail, true, flies))
+            return 4;
+
+        // What the engine tells who is among them: weatherfx::fillConstants.
+        D3DXVECTOR4 data[32];
+        std::memset(data, 0, sizeof(data));
+        if (flies)
+        {
+            data[16] = D3DXVECTOR4(eye.x, eye.y, eye.z, 0.0f);
+            data[27] = D3DXVECTOR4(field.base, field.base + field.thickness, layer.lost, 1.0f / field.thickness);
+            data[28] = D3DXVECTOR4(colours.within[0], colours.within[1], colours.within[2], 1.0f);
+        }
+        canvas.clouds->SetVectorArray("WeatherData", data, 32);
 
         canvas.d3d->BeginScene();
-        geom::clouds::advance(canvas, field, eye, sun, 20.0f, true);
+        bool hidden = true;
+        if (flies)
+        {
+            // He falls while they are made part by part, as in the game.
+            const float there = eye.y;
+            for (int i = 0; i < 90; ++i)
+            {
+                eye.y = there + 0.8f * (90 - i);
+                field.drift[0] += 0.15f;
+                geom::clouds::advance(canvas, field, eye, sun, 20.0f, i == 0);
+                hidden = hidden && (detail == geom::clouds::Flat || madeOutOfSight());
+            }
+            eye.y = there;
+        }
+        geom::clouds::advance(canvas, field, eye, sun, 20.0f, !flies);
+        if (!hidden)
+        {
+            std::printf("%s: a picture is drawn while it is shown\n", view.name);
+            ++wrong;
+        }
         const float turn = view.turn * 3.14159265f / 180.0f, tilt = view.up * 3.14159265f / 180.0f;
         const float forward[3] = { std::sin(turn) * std::cos(tilt), std::sin(tilt), std::cos(turn) * std::cos(tilt) };
         const float half = 0.62f, wide = half * width / height;     // the angle of the game: tangent of half of it
@@ -183,11 +266,24 @@ int main(int count, char** words)
         const geom::clouds::Flash flash = { 1500.0f * std::sin(turn + 0.25f), 1500.0f * std::cos(turn + 0.25f), view.flash };
         geom::clouds::drawSky(canvas, field, eye, sun, right, up, forward, colours, &flash, view.flash > 0.0f ? 1 : 0, width, height);
         canvas.draw(scene, "Ground");
+        if (flies)
+        {
+            const float depths[2] = { 1.0f, -0.1f };
+            geom::clouds::drawBelow(canvas, field, eye, sun, right, up, forward, colours, 0, 0, width, height, depths);
+        }
         canvas.d3d->EndScene();
 
         if (!keep(canvas.d3d, canvas.picture, read, width, height, std::string(words[2]) + "/" + view.name + ".bmp"))
             return 5;
         D3DLOCKED_RECT locked;
+        if (flies)
+        {
+            const bool among = view.over < -100.0f;
+            const double line = lineAt(canvas.d3d, canvas.picture, read, width, height / 2 + static_cast<int>(std::tan(tilt) / half * 0.5f * height), among ? 0 : fog);
+            std::printf("%-15s a line of %.1f %s\n", view.name, line, among ? "where the halves meet" : "at the end of the clouds");
+            wrong += line > 6.0;
+            continue;
+        }
 
         // Over a level whose sky and fog have the yellow of a desert, right above the horizon and away from the sun.
         const float desert[3] = { 0.64f, 0.53f, 0.34f };

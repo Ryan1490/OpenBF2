@@ -19,11 +19,16 @@ float4 CloudTexel : CloudTexel;                 // 1 / the sides of the target; 
 float4 WeatherRays[3] : WeatherRays;            // the camera's right and up at the edge of the picture, and forward
 float4 CloudShift[2] : CloudShift;              // of the older and the newer picture: from its eye to this one, less the way of the clouds;
                                                 // w: how far above the eye they are; how much the newer one counts
+float4 CloudOther[2] : CloudOther;              // the same of the half on the other side of the horizon
+float4 CloudMeet : CloudMeet;                   // x: whether that is there and seen too
 float4 CloudSunLight : CloudSunLight;           // the colour of the clouds in the sun; w: the side of a picture in texels
 float4 CloudSkyLight : CloudSkyLight;           // and under the sky; w: how much of a sheet there is from here
 float4 CloudFloor : CloudFloor;                 // how far below the eye the clouds are when one looks down on them; depth of a pixel: what is
                                                 // added, times 1 / metres; how much air there is before them: none for who is among them
 float4 CloudHaze : CloudHaze;                   // of the air at the horizon; w: how much of it is the weather's
+float4 CloudAir : CloudAir;                     // the same air above the clouds, as light of the sun and of the sky; w: what a metre of it takes, 0
+                                                // for who is below them
+float4 CloudFar : CloudFar;                     // what those two lack of its colour; w: that times how far below the eye the clouds are
 float4 CloudHazeUp : CloudHazeUp;               // x: how much air there is straight above; yzw: what colours it on the side of the sun
 float4 CloudHazeBend : CloudHazeBend;           // x: how fast that gets less above. Worked out before: the older compilers do not take it from here
 float4 CloudFlash[2] : CloudFlash;              // the two brightest: x and z from the eye; 1 / their size squared; how bright
@@ -31,6 +36,8 @@ float4 CloudFlash[2] : CloudFlash;              // the two brightest: x and z fr
 CLOUD_MAP(FrontSampler, sampler, CloudFront, CLAMP)   // cloud, storm, rain or snow, how far the change has come: from horizon to horizon
 CLOUD_MAP(OlderSampler, sampler, CloudOlder, CLAMP)
 CLOUD_MAP(NewerSampler, sampler, CloudNewer, CLAMP)
+CLOUD_MAP(OtherOlderSampler, sampler, CloudOtherOlder, CLAMP)
+CLOUD_MAP(OtherNewerSampler, sampler, CloudOtherNewer, CLAMP)
 
 // ---- the clouds ---------------------------------------------------------------------------------------------
 
@@ -166,7 +173,7 @@ float4 Clouds(Corner input, uniform int steps, uniform int most, uniform float s
 				here.r = (exp(-toSun) * 0.7 + exp(-toSun * 0.22) * 0.3) * glow;
 				here.g = 0.22 + 0.78 * exp(-up * 0.2) + 0.2 * high * (1.0 - levels.g);
 				here.b = exp(-dense * 3.5) * 1.6;
-				light += clear * part * here;
+				light += clear * part * lerp(CloudAir.xyz, here, exp(-at * CloudAir.w));
 				clear *= 1.0 - part;
 			}
 			at += step;
@@ -185,6 +192,7 @@ float4 Clouds(Corner input, uniform int steps, uniform int most, uniform float s
 		sheet.g = 0.4 + 0.45 * ShapeAt(float3(deep.x * 1.7, 500.0, deep.y * 1.7), 1.0);
 		sheet = lerp(sheet, float3(0.6 * glow, 1.05, 0.3), saturate(far.y / 3000.0 - 1.0));
 	}
+	sheet = lerp(CloudAir.xyz, sheet, exp(-far.y * CloudAir.w));
 	light = light * float3(1.0 - 0.85 * shut * (1.0 - saturate(2.0 * inside)), 1.0, 1.0) + sheet * (clear * veil);
 	clear *= 1.0 - veil;
 	float open = 1.0;
@@ -273,6 +281,22 @@ float4 Sheet(float2 place)
 	return cloud;
 }
 
+// And from above, where the thick ones are the bright ones and the sun lies on them.
+float4 SheetBelow(float3 way, float2 place)
+{
+	float4 cloud = lerp(float4(0.0, 0.0, 0.0, 1.0), Sheet(place), CloudSkyLight.w);
+	float solid = 1.0 - cloud.a, facing = dot(way, CloudSun.xyz);
+	cloud.rgb = float3(solid * (0.36 * Phase(facing, 0.5) + 0.24 * Phase(facing, -0.1)), max(1.25 * solid - 0.5 * cloud.g, 0.0), 0.3 * solid);
+	return cloud;
+}
+
+// A sheet does not surround who is in it: how much of what he sees, so steeply up or down, is hidden by the cloud he is in.
+float Surrounds(float steep)
+{
+	float below = WeatherData[16].y - WeatherData[27].x, above = WeatherData[27].y - WeatherData[16].y;
+	return (1.0 - exp(-60.0 * WeatherData[27].z / (steep + 0.002))) * saturate(below / 60.0) * saturate(above / 60.0 - 0.3);
+}
+
 // The light of the clouds in this direction, `far` metres away.
 float3 CloudLight(float4 cloud, float3 far)
 {
@@ -293,8 +317,19 @@ float4 CloudsSeen(float3 way, float3 far, uniform bool volume)
 {
 	float4 cloud;
 	if (volume)
+	{
 		cloud = lerp(Curved(OlderSampler, PlaceOf(normalize(far + CloudShift[0].xyz))),
 		             Curved(NewerSampler, PlaceOf(normalize(far + CloudShift[1].xyz))), CloudShift[1].w);
+		// Each half is worked out for itself. Where they meet it goes over into the other one: along the horizon both show the same.
+		float meet = saturate(1.0 - abs(way.y) * 40.0) * CloudMeet.x;
+		if (meet > 0.0)
+		{
+			float3 level = float3(way.x, 0.0, way.z) * (CloudOther[0].w * 50.0);
+			float4 other = lerp(Curved(OtherOlderSampler, PlaceOf(normalize(level + CloudOther[0].xyz))),
+			                    Curved(OtherNewerSampler, PlaceOf(normalize(level + CloudOther[1].xyz))), CloudOther[1].w);
+			cloud = lerp(cloud, other, 0.5 * meet * meet * (3.0 - 2.0 * meet));
+		}
+	}
 	else
 		cloud = lerp(float4(0.0, 0.0, 0.0, 1.0), Sheet(CloudEye.xz + far.xz), CloudSkyLight.w);
 	return cloud;
@@ -309,9 +344,15 @@ float3 HazeSeen(float3 way, float up)
 
 // How much of that air there is at this height. Rain hangs low: it closes the sky down there, where mountains are lost in it already, and leaves
 // the clouds overhead as they are.
-float AirBefore(float up)
+float AirAt(float up)
 {
-	return (1.0 - exp(-pow(CloudHazeUp.x / (up + 0.008), CloudHazeBend.x))) * CloudFloor.w;
+	return 1.0 - exp(-pow(CloudHazeUp.x / (up + 0.008), CloudHazeBend.x));
+}
+
+// Above the clouds each of them is behind as much air as it is far away. Its colour comes from the pictures, but for a little.
+float3 FarLeft(float steep)
+{
+	return CloudFar.rgb * (1.0 - exp(-CloudFar.w / (steep + 0.0005)));
 }
 
 float4 SkyPixel(SkyVertex input, uniform bool volume) : COLOR0
@@ -320,14 +361,24 @@ float4 SkyPixel(SkyVertex input, uniform bool volume) : COLOR0
 	float up = max(way.y, 0.0);
 	float3 far = way * (CloudShift[0].w / (up + 0.02));
 	float4 cloud = CloudsSeen(way, far, volume);
-	float air = AirBefore(up);
-	float alpha = lerp(1.0 - cloud.a, CloudHaze.w, air);
-	float3 color = lerp(CloudLight(cloud, far), HazeSeen(way, up) * CloudHaze.w, air);
+	// Below the horizon the other half has them, over the same air.
+	cloud = lerp(cloud, float4(0.0, 0.0, 0.0, 1.0), CloudMeet.x * step(way.y, -0.0005));
+	// Who is among them has it behind them, in the gaps, as the ground there has.
+	float there = AirAt(up), air = there * CloudFloor.w, behind = cloud.a * (there - air) * CloudHaze.w;
+	float3 haze = HazeSeen(way, up);
+	float alpha = lerp(1.0 - cloud.a + behind, CloudHaze.w, air);
+	float3 color = lerp(CloudLight(cloud, far) + FarLeft(up) * (1.0 - cloud.a) + haze * behind, haze * CloudHaze.w, air);
 	if (WeatherData[22].w > 0.5)
 	{
 		float4 mist = MistBefore(WeatherData[16].xyz + way * 20000.0, false);
 		color = color * mist.a + mist.rgb;
 		alpha = 1.0 - (1.0 - alpha) * mist.a;
+	}
+	if (!volume)
+	{
+		float hides = Surrounds(up);
+		color = lerp(color, WeatherData[28].rgb, hides);
+		alpha = lerp(alpha, 1.0, hides);
 	}
 	color += (Grain(input.pixel) - 0.5) * (1.5 / 255.0) * alpha;
 	#if OPENBF2_THERMAL
@@ -353,10 +404,19 @@ FloorOut FloorPixel(SkyVertex input, uniform bool volume)
 	clip(ThermalSight() ? -1.0 : -way.y - 0.0005);
 	float down = max(-way.y, 0.0005);
 	float3 far = way * (CloudFloor.x / (down + 0.02));
-	float4 cloud = CloudsSeen(way, far, volume);
-	float air = AirBefore(down);
+	float4 cloud;
+	if (volume)
+		cloud = CloudsSeen(way, far, true);
+	else
+		cloud = SheetBelow(way, CloudEye.xz + far.xz);
+	float there = AirAt(down), air = there * CloudFloor.w;
+	float3 haze = HazeSeen(way, down);
 	float alpha = lerp(1.0 - cloud.a, 1.0, air);
-	float3 color = lerp(CloudLight(cloud, far), HazeSeen(way, down), air);
+	float3 color;
+	if (volume)
+		color = CloudLight(cloud, far) + FarLeft(down) * (1.0 - cloud.a) + haze * (cloud.a * air);
+	else
+		color = lerp(CloudLight(cloud, far), haze, air);
 	if (WeatherData[22].w > 0.5)
 	{
 		float4 mist = MistBefore(WeatherData[16].xyz + way * min(CloudFloor.x / down, 20000.0), false);
@@ -364,8 +424,14 @@ FloorOut FloorPixel(SkyVertex input, uniform bool volume)
 	}
 	// They hide at least as much as the engine counts (CloudBetween): the ground ends somewhere under them, and that must not show.
 	float hides = 1.0 - exp(-WeatherData[27].z * (min(WeatherData[16].y, WeatherData[27].y) - WeatherData[27].x) / down);
-	color += WeatherData[28].rgb * max(hides - alpha, 0.0);
+	color += lerp(WeatherData[28].rgb, haze, there) * max(hides - alpha, 0.0);
 	alpha = max(alpha, hides);
+	if (!volume)
+	{
+		float near = Surrounds(down);
+		color = lerp(color, WeatherData[28].rgb, near);
+		alpha = lerp(alpha, 1.0, near);
+	}
 	clip(alpha - 0.004);
 	color += (Grain(input.pixel) - 0.5) * (1.5 / 255.0) * alpha;
 	FloorOut output;
