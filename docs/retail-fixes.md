@@ -1877,6 +1877,22 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/GameLogic/ServerGameLogic.cpp`; from [B2BF/OpenBF2
   #9](https://github.com/B2BF/OpenBF2/issues/9)
 
+### The server gives no weapon that the player has not unlocked
+
+- **Retail:** A client asks for a kit and an unlock level in one number. `ServerGameLogic::selectKitAndUnlockLevel` stores both
+  as they come: `bf2_w32ded.exe` `0x4543E0` calls the player's `setKit` (`+0x168`), `getTeam` (`+0xE4`) and
+  `setChosenUnlockLevel` (`+0x24C`) and nothing else; `Player::isUnlocked`, the next slot (`+0x250`), is not asked. The kit that
+  the player spawns with takes that level (`Kit::handlePickup`). Only the HUD of the client looks at what the player has
+  unlocked (`BF2.exe` `0x7A20B0`), so a modified client spawns with every weapon. Read in the code, not tried against a retail
+  server.
+- **OpenBF2:** The server asks `Player::isUnlocked` itself. A level that the player does not have is stored as 0, the standard
+  weapon of the kit; the kit is taken as asked.
+- **Applies to:** Client and server, wherever a game is hosted; all platforms.
+- **Retail clients:** Nothing on the wire changes. The unlocks of a player come from the server (`UnlockEvent`), and an
+  unmodified client offers only levels for which the same test of the same unlocks succeeds. A server that
+  unlocks everything (`ServerGameLogic::setUnlockAll`) gives level 99 to all, as before.
+- **Source:** `Code/BF2/Game/GameLogic/ServerGameLogic.cpp`
+
 ### A squad spawn without room nearby is at the leader's height
 
 - **Retail:** A spawn on a squad leader looks for a free place around him, up to five times. The
@@ -2989,3 +3005,30 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Windows client.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Game/Main/BF2Render.cpp`
+
+### A click on the window leaves the game without sound and mouse
+
+- **Retail:** The window keeps one byte for whether it has the focus and sets it from the messages of Windows. `WM_ACTIVATE`
+  compares its whole `wParam` with `WA_ACTIVE` (`BF2.exe` `0x58DFC6`), so an activation by a click (`WA_CLICKACTIVE`), or of a
+  minimized window, reads as "without focus". Only a `WM_SETFOCUS` that comes later (`0x58DFAB`) puts it right. Without one,
+  the game runs in front of everything with its sound muted and its devices released. A window that takes no messages for five seconds, as
+  during a load, is also replaced by a picture that Windows draws of it, and a click on that picture activates the picture.
+  Read in the code, not tried with the retail game.
+- **OpenBF2:** Once per pass the window asks Windows which window is in front (`Window::settleFocus`). The messages only tell a change
+  sooner. Windows no longer replaces the window by a picture (`DisableProcessWindowsGhosting`).
+- **Applies to:** Windows client.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Main/BF2Window.cpp`, `Code/BF2/Game/Main/BF2.cpp`
+
+### A texture that is there but cannot be opened is a missing one
+
+- **Retail:** While the client of a server loads a level, the file manager opens only files in archives, and names with `@HOME@`, `@ROOT@` or
+  `png` in them. Whether a file exists is answered for all of them. The texture loader looks for the file, opens it and reads
+  from what it gets without a test (`RendDX9.dll` `0x100189E7`, the null pointer used at `0x100189F8`; 1.50 image with MD5
+  `f22344f3e13fd2370de2cfd528b04650`). So one loose `.dds` in a mod stops the client when it joins a server, and not
+  when it hosts. Met here with the minimap that OpenBF2 writes beside a level.
+- **OpenBF2:** A texture that cannot be opened is treated like one that is not there: `wantu.dds`, or none where the
+  caller asks for no replacement, and a line in the log. It is not used, so altered textures are of no more use than before.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/RendDX9/TextureManager.cpp`
