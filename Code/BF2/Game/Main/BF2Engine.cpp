@@ -2896,6 +2896,28 @@ bool BF2Engine::filterPlayerInput(io::PlayerInput& input)
     return true;
 }
 
+namespace {
+
+// The key of the console, and what it does with the input while it is open. True then.
+bool consoleTakes(BF2Console& console, io::GameInput& input)
+{
+    const unsigned int maskA = reinterpret_cast<const unsigned int*>(&input)[0x128 / 4];
+    const float* const axes  = reinterpret_cast<const float*>(&input);
+    if ((maskA & 2) && axes[4 / 4] > 0.5f)                  // trigger +4: the console toggle
+    {
+        console.setConsoleActive(!console.getConsoleActive());
+        // Discard queued console characters whenever the console toggles.
+        consoleCharCount = 0;
+        consoleCharRead  = consoleCharWrite;
+    }
+    if (!console.getConsoleActive())
+        return false;
+    io::mainConsole->updateGameInput(input);                // ELF +28 / PE +0x18
+    return true;
+}
+
+} // anonymous namespace
+
 // Filters frame input for macros, menus, console, and quit.
 // [CHOSEN] Raw casts retain the unresolved GameInput layout.
 // [PLATFORM] Console toggling resets the ring on dedicated Win32 as well as clients.
@@ -2908,7 +2930,11 @@ bool BF2Engine::filterGameInput(io::GameInput& input)
 
 #if !DEDICATED
     if (modern::holdsInput())                               // [CHOSEN, not recovered] docs/graphics-settings.md
+    {
+        if (modern::leavesConsole())
+            consoleTakes(*bf2Console, input);
         return false;
+    }
     if (menuLogic)                                          // : the menu takes the input
     {
         menuLogic->handleInput(input);                      // IMenuLogic +0x38
@@ -2954,18 +2980,8 @@ bool BF2Engine::filterGameInput(io::GameInput& input)
         (void)heldLongEnough;                               // bf2_w32ded 0x403120 computes and drops it
 #endif
     }
-    if ((maskA & 2) && axes[4 / 4] > 0.5f)                  // trigger +4: the console toggle
-    {
-        bf2Console->setConsoleActive(!bf2Console->getConsoleActive());
-        // Discard queued console characters whenever the console toggles.
-        consoleCharCount = 0;
-        consoleCharRead  = consoleCharWrite;
-    }
-    if (bf2Console->getConsoleActive())
-    {
-        io::mainConsole->updateGameInput(input);            // ELF +28 / PE +0x18
+    if (consoleTakes(*bf2Console, input))
         return false;
-    }
     if ((maskB & 1) && axes[0x80 / 4] > 0.5f)               // trigger +0x80
     {
         if (byte53 && byte64)

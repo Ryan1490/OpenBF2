@@ -14,13 +14,17 @@ Without a setting and without a file of the mod nothing changes: every kit is th
 
 | Value | A place of the kit may hold |
 |---|---|
-| 0 | what the mod put there (the default) |
+| 0 | what the mod put there (the default), or what it unlocks for that class |
 | 1 | also what the same class of the other army has there |
 | 2 | also what the other classes of the same army have there |
 | 3 | also anything that a kit of the level has there |
 
 A thing always goes to the place that it was made for. Two things in one place stop the game in retail (`Kit::init`), so the engine never puts them
 there. A weapon that the mod unlocks (`addTemplate` in an unlock level) needs that unlock of the class that has it.
+
+With 0 the unlocks are asked for as the mod's own screen does it (`selectKitAndUnlockLevel`): one level for the whole kit, and the highest unlock up
+to it stands in each place. Every server knows that, so it is also the way on a retail server, and everybody sees the weapon. The page asks for
+the level that he had the last time by itself, which retail forgets with every level.
 
 ### A file of the mod
 
@@ -54,7 +58,8 @@ A line that cannot be understood and a thing that the mod does not have are writ
 
 The server. A player sends what he would like; when his kit is made, the server takes the wish thing by thing and leaves out what is not allowed:
 unknown, not offered for that place, locked, too heavy, or already carried by enough of his side. The other places keep what the mod put there. Nothing
-that a client sends is used without these checks, and wishes that come too quickly after each other are dropped.
+that a client sends is used without these checks. He may ask for all the classes of both sides at once, which the page does when he comes in, and
+five times a second after that; what comes on top of it is dropped (`Pace`).
 
 A wish belongs to one army and one class, and lasts until the level ends.
 
@@ -63,17 +68,26 @@ A wish belongs to one army and one class, and lasts until the level ends.
 *Spawn screen* in the options, *Interface* (`page.spawn`), puts a page of ours in place of the one that the mod draws with its HUD
 (`Menu/Modern/pages/spawn.rml`, `spawn.rcss`). It is the default, and that of the mod is one choice away. It shows the classes, the kit with one
 box for each place, what may go there, the map card with the places to come in, the squad, and the time that is left. What a player takes is kept
-in `OpenBF2Kits.txt` of his profile, by the name of the kit.
+in `OpenBF2Kits.txt` of his profile, by the name of the kit, and under `<kit>#unlocks` where nothing is exchanged.
 
 - The place where he was last is chosen when the page opens, or else the first one that is open. A place that is lost gives way to another.
 - A thing has the name that the HUD of its weapon has: a key of the game's texts, or what the mod wrote there (`"scar-h"` is shown as SCAR-H).
-- Its picture is `weaponHud.weaponIcon`, or `selectIcon`. Most mods have put them on large pictures and left the single files out: the
+- Its picture is `weaponHud.weaponIcon`, or `selectIcon` where the two files have different names: retail left the picture of a machine gun in the
+  first one for its pistols, mines and bags. Most mods have put them on large pictures and left the single files out: the
   lists in `Menu/Atlas/*.tai` say where, and `ModernMenuAtlas` cuts them out.
-- Who is in no squad sees those of his side and joins one with a click, or makes a new one. A full or locked one is pale. Where nobody commands the
-  side, he can apply for it.
+- Who is in no squad sees those of his side and joins one with a click, or makes a new one. A full one is pale. A locked one is *on request*:
+  its leader is asked, as on the original screen. Who has died and is not back yet can do neither: the game does not let him
+  (`SquadManager::addToSquad`), and the page says so. Where nobody commands the side, he can apply for it.
+- Who leads a squad can lock it and open it again, as on the original screen.
+- What is said is written above the kit, since the HUD is not drawn: the last seven lines of players and of the match, without the radio and
+  without who killed whom. The player's keys for it (`GISayAll`, `GISayTeam`, `GISaySquad`; J, K and L in retail) open a line to write, and so does
+  a click.
+- What the HUD asks him (an invitation to a squad, somebody who wants to join his, a vote) has two buttons on the page (`HudQuestionManager::reply`).
+- As long as he holds the key of the scores (`GIShowScoreboard`, Tab in retail) the page is away and the HUD shows them.
+- The key of the console opens that over the page, as on the original screen, unless he is writing a message.
 - After a death the game brings a player in again by himself, at the same place and with the same kit, when he has to wait for more than two seconds
   (`BF2HudManager::onSpawn`, PE 0x751560). Enter opens the page before that. As in retail.
-- A place whose points do not say which flag they belong to has the name of the nearest flag, within 200 m.
+- A place whose points do not say which flag they belong to has the name of the nearest flag, within 200 m. Places with the same name are numbered.
 
 ### What is seen behind it
 
@@ -116,6 +130,7 @@ up from the ground becomes the kit of the mod again.
 |---|---|
 | `openbf2.kits.mixing <0 to 3>` | the setting above; the server's counts |
 | `openbf2.kits.squadView <0 or 1>` | a server lets players who wait look over the shoulder of a mate of their squad |
+| `openbf2.kits.unlockAll <0 or 1>` | everybody on this server has the unlocks of the mod. They came from a service of EA that is gone: without this, a match of one's own has none |
 | `openbf2.kits.bots <0 or 1>` | bots choose among the guns that are offered to them |
 | `openbf2.kits.enterSeconds <0.2 to 20>` | how long the view takes from the page into the soldier; 0.75 |
 | `openbf2.kits.offers` | what may go into the kit of the player's class; `*` marks what it has anyway |

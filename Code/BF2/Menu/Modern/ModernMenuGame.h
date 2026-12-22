@@ -122,7 +122,16 @@ struct SpawnSquad                           // of his side, for one who is in no
     int         id = 0;                     // 1 to 9
     std::string name;
     int         members = 0;
-    bool        open = true;                // false: full, or locked by its leader
+    bool        open = true;                // false: full
+    bool        asks = false;               // locked: its leader is asked
+};
+
+struct SpawnLine                            // of the chat
+{
+    enum From { Match, Side, Enemy, Squad, All = Enemy };      // to whom: Side, Squad or All
+
+    std::string text;                       // with the name of who says it, as the HUD has it
+    int         from = Match;
 };
 
 struct SpawnScreen
@@ -139,8 +148,13 @@ struct SpawnScreen
     std::vector<SpawnMate>  mates;
     std::vector<SpawnSquad> squads;
     bool        squadless = false;          // he may join one or make one
+    bool        mayJoin = true;             // false: he has died once and is not back yet. A rule of the game
+    bool        mayCreate = true;           // false: his side has the nine squads that there can be
+    bool        leads = false, locked = false;      // his squad; locked: whoever wants to join it asks him
     std::string commander;                  // of his side, when that is somebody else
     bool        canCommand = false, commands = false;
+    std::vector<SpawnLine> lines;           // the last ones, the newest at the end
+    std::string question;                   // an invitation to a squad, a vote...: spawnAnswer
     double      wait = 0.0;                 // seconds until he may
     bool        asked = false;              // he wants to as soon as he may
     bool        alive = false;              // he is in the game and chooses for the next time
@@ -208,6 +222,10 @@ public:
     virtual void spawnItem(int, const std::string&) {}          // a place of the kit and SpawnItem::id
     virtual void spawnAt(int) {}                                // SpawnPlace::group
     virtual void spawnSquad(int) {}                             // SpawnSquad::id to join it, 0 to make one, -1 to leave his
+    virtual void spawnLock(bool) {}                             // the squad that he leads
+    virtual void spawnAnswer(bool) {}
+    virtual void spawnSay(int, const std::string&) {}           // SpawnLine::Side, Squad or All
+    virtual int  talkKey(int) { return -1; }                    // the player's key for one of these, by its number in Windows; -1: another key
     virtual void spawnCommand(bool) {}                          // he applies for commander, or resigns
     virtual void spawnLook(int) {}                              // SpawnMate::player whose shoulder is looked over; -1: nobody's
     virtual void spawnNow(bool) {}                              // as soon as he may; false: he changes something first

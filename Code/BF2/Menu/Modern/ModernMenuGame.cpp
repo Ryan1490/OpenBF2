@@ -600,7 +600,20 @@ public:
     void spawnAt(int group) override { spawning::at(group); }
     void spawnLook(int player) override { spawning::look(player); }
     void spawnSquad(int id) override { spawning::squad(id); }
+    void spawnLock(bool locks) override { spawning::lock(locks); }
     void spawnCommand(bool takes) override { spawning::command(takes); }
+    void spawnSay(int to, const std::string& text) override { spawning::say(to, ansi(text)); }
+    void spawnAnswer(bool yes) override { spawning::answer(yes); }
+    int talkKey(int key) override
+    {
+        wchar_t name[64];
+        const UINT place = MapVirtualKeyW(static_cast<UINT>(key), MAPVK_VK_TO_VSC);
+        if (!place || GetKeyNameTextW(static_cast<LONG>(place << 16), name, 64) <= 0)
+            return -1;
+        const std::string pressed = utf8(std::wstring(name));
+        return pressed == player::keyOf("sayAll") ? modernmenu::SpawnLine::All : pressed == player::keyOf("sayTeam") ? modernmenu::SpawnLine::Side
+             : pressed == player::keyOf("saySquad") ? modernmenu::SpawnLine::Squad : -1;
+    }
     void spawnNow(bool wants) override { spawning::now(wants); }
     void spawnClose() override { spawning::close(); }
 

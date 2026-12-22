@@ -789,9 +789,19 @@ spawn.taken | Limite atteinte
 spawn.squads | ESCOUADES
 spawn.newSquad | + Créer une escouade
 spawn.leaveSquad | Quitter l'escouade
+spawn.lock | Fermer l'escouade
+spawn.unlock | Ouvrir l'escouade à tous
 spawn.command | Devenir commandant
 spawn.resign | Quitter le commandement
 spawn.commander | Commandant :
+spawn.talk | Écrire
+spawn.toAll | À tous
+spawn.toSide | À l'équipe
+spawn.toSquad | À l'escouade
+spawn.yes | Accepter
+spawn.no | Refuser
+spawn.onRequest | sur demande
+spawn.onceAlive | UNE FOIS EN VIE
 slot.1 | CORPS À CORPS
 slot.2 | ARME DE POING
 slot.3 | ARME PRINCIPALE

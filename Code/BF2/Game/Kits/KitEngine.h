@@ -13,6 +13,13 @@ namespace kits {
 // openbf2.kits.mixing, enum Mixing: what may be exchanged where the mod has no file for a kit.
 int  mixing();
 void setMixing(int value);
+// Nothing is exchanged in this kit: what the mod has unlocked is chosen as the mod does it, which every server understands.
+bool asTheMod(int team, int place);
+
+// openbf2.kits.unlockAll: on this server everybody has the unlocks of the mod (ServerGameLogic::setUnlockAll, which retail never calls). They came
+// from a service of EA that is gone, so that a match on a local network and one's own have none otherwise.
+bool unlockAll();
+void setUnlockAll(bool on);
 
 // openbf2.kits.bots: bots choose among the guns that are offered to them. What they do with the rest hangs on their class, and stays.
 bool botsChoose();

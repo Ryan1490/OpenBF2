@@ -576,7 +576,7 @@ static bool readOffered(int side, unsigned* points)
     return done;
 }
 
-void rendererOfferOverlay(bool world)
+bool rendererOfferOverlay(bool world)
 {
     static OverlayFrame frame;
     RendDX9Base* const b = base();
@@ -584,7 +584,8 @@ void rendererOfferOverlay(bool world)
     IDirect3DSurface9* back = 0;
     IDirect3DSurface9* target = 0;
     if (!b->inScene || !::dice::hfe::eventManager || FAILED(d3d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)))
-        return;
+        return false;
+    frame.covers = false;
     D3DSURFACE_DESC desc;
     if (SUCCEEDED(back->GetDesc(&desc)) && SUCCEEDED(d3d->GetRenderTarget(0, &target)))
     {
@@ -617,6 +618,7 @@ void rendererOfferOverlay(bool world)
         target->Release();
     }
     back->Release();
+    return frame.covers;
 }
 
 // Ends the scene, clears frame flags and handles pending screenshot capture.

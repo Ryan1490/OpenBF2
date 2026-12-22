@@ -30,15 +30,32 @@
 			<div class="spawnMateIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div>
 		</div>
 		<div class="spawnMate" data-for="one : spawnSquads" data-class-gone="!one.open" data-event-click="spawnJoin(it_index)"><div class="grow">{{one.name}}</div><div class="spawnMembers">{{one.members}}</div></div>
-		<div class="spawnMate act" data-event-click="spawnJoin(spawnSquadless ? -1 : -2)"><span data-if="spawnSquadless">{{ 'spawn.newSquad' | t }}</span><span data-if="!spawnSquadless">{{ 'spawn.leaveSquad' | t }}</span></div>
-		<div class="spawnMate act" data-if="spawnCanCommand" data-event-click="spawnCommand(true)">{{ 'spawn.command' | t }}</div>
-		<div class="spawnMate act" data-if="spawnCommands" data-event-click="spawnCommand(false)">{{ 'spawn.resign' | t }}</div>
+		<div class="spawnMate act" data-if="spawnSquad != ''" data-class-gone="!spawnMayJoin" data-event-click="spawnJoin(spawnSquadless ? -1 : -2)"><span data-if="spawnSquadless">{{ 'spawn.newSquad' | t }}</span><span data-if="!spawnSquadless">{{ 'spawn.leaveSquad' | t }}</span></div>
+		<div class="spawnMate act" data-if="spawnLeads" data-event-click="spawnLock(!spawnLocked)"><span data-if="!spawnLocked">{{ 'spawn.lock' | t }}</span><span data-if="spawnLocked">{{ 'spawn.unlock' | t }}</span></div>
+		<div class="spawnMate act" data-if="spawnCanCommand" data-event-click="spawnCommand(true)"><span>{{ 'spawn.command' | t }}</span></div>
+		<div class="spawnMate act" data-if="spawnCommands" data-event-click="spawnCommand(false)"><span>{{ 'spawn.resign' | t }}</span></div>
 		<div class="spawnCommander" data-if="spawnCommander != ''">{{spawnCommander}}</div>
 	</div>
 	</div>
 
+	<!-- what he is asked -->
+	<div id="spawnQuestion" data-if="spawnQuestion != ''">
+		<div class="grow">{{spawnQuestion}}</div>
+		<div class="button strong" data-event-click="spawnAnswer(true)">{{ 'spawn.yes' | t }}</div>
+		<div class="button" data-event-click="spawnAnswer(false)">{{ 'spawn.no' | t }}</div>
+	</div>
+
+	<!-- what is said -->
+	<div id="spawnChat" data-class-behind="spawnChoosing" data-class-weighed="spawnWeighed">
+		<div class="spawnLine" data-for="one : spawnLines"><div class="spawnSaid" data-class-side="one.from == 1" data-class-enemy="one.from == 2" data-class-squad="one.from == 3">{{one.text}}</div></div>
+		<div id="spawnSay" data-if="spawnTalks">
+			<div class="spawnTo" data-event-click="spawnTalk()">{{spawnTo}}</div><input type="text" id="spawnWords" maxlength="100" data-value="spawnWords"/>
+		</div>
+		<div class="spawnMate act" data-if="!spawnTalks" data-event-click="spawnTalk()"><span>{{spawnTalkKeys}}</span></div>
+	</div>
+
 	<!-- what he takes with him -->
-	<div id="spawnItems" data-class-open="spawnChoosing">
+	<div id="spawnItems" data-class-open="spawnChoosing" data-class-weighed="spawnWeighed">
 		<div class="spawnItemsHead"><div class="grow">{{spawnItemsOf}}</div><div class="cardClose" data-event-click="spawnSlot(-1)">×</div></div>
 		<div class="spawnItemsBody">
 			<div class="spawnItem" data-for="one : spawnItems" data-class-chosen="one.chosen" data-class-off="one.why != ''" data-event-click="spawnItem(it_index)">
@@ -48,11 +65,11 @@
 			</div>
 		</div>
 	</div>
-	<div id="spawnWeight" data-if="spawnWeighed" data-class-heavy="spawnHeavy">
+	<div id="spawnWeighs" data-if="spawnWeighed"><div id="spawnWeight" data-class-heavy="spawnHeavy">
 		<div class="spawnCaption grow">{{ 'spawn.weight' | t }}</div><div class="spawnWeightText">{{spawnWeight}}</div>
 		<div class="spawnRail"><div class="spawnFill" data-style-width="spawnWeightPart"></div></div>
-	</div>
-	<div id="spawnSlots">
+	</div></div>
+	<div id="spawnSlots" data-class-eight="spawnSlots.size > 6 &amp;&amp; spawnSlots.size < 9" data-class-nine="spawnSlots.size > 8">
 		<div class="spawnSlot" data-for="one : spawnSlots" data-class-open="one.open" data-class-fixed="one.count == ''" data-event-click="spawnSlot(it_index)">
 			<div class="spawnKind">{{one.kind}}</div>
 			<div class="spawnIcon" data-style-decorator="one.icon"></div>

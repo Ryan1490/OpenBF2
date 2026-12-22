@@ -57,6 +57,20 @@ int main()
     // ---- what is offered without a file
     std::vector<Offer> offers = offersOf(all, medic, AsTheMod, 0, known);
     check(told(offers, 3) == "m4*" && told(offers, 5) == "medikit*" && offers.size() == 4, "as the mod: a kit has what the mod gives it");
+    offers = offersOf(all, all[0], AsTheMod, 0, known);
+    check(told(offers, 3) == "scar* scar_gl" && offers.size() == 4, "and its unlocks are offered in their place");
+
+    // ---- the mod's own way of choosing: one level for the whole kit
+    {
+        const Kit twoLevels = { "us_support", 2, 3, { { "saw", 3, 0 }, { "m9", 2, 0 }, { "pkm", 3, 1 }, { "mg36", 3, 2 }, { "tazer", 2, 2 } } };
+        const std::vector<Offer> his = offersOf({ twoLevels }, twoLevels, AsTheMod, 0, known);
+        check(standing(his, 3, 0) == "saw" && standing(his, 3, 1) == "pkm" && standing(his, 3, 2) == "mg36", "the highest unlock up to the level stands in its place");
+        check(standing(his, 2, 1) == "m9" && standing(his, 2, 2) == "tazer" && standing(his, 7, 2).empty(), "and what is anyway there, where nothing is unlocked");
+        check(levelFor(his, 3, "PKM", 0) == 1 && levelFor(his, 3, "mg36", 0) == 2 && levelFor(his, 2, "tazer", 1) == 2, "a click on an unlock asks for its level");
+        check(levelFor(his, 3, "saw", 2) == 0 && levelFor(his, 2, "m9", 2) == 1, "one on the mod's own thing for the level just below the unlocks of that place");
+        check(levelFor(his, 2, "m9", 0) == 0 && levelFor(his, 3, "mg36", 2) == 2, "and what stands there already changes nothing");
+    }
+
     offers = offersOf(all, medic, SameArmy, 0, known);
     check(told(offers, 3) == "m4* scar scar_gl" && told(offers, 2) == "m9*" && told(offers, 4) == "frag", "the same army: every class, each thing once, its own first");
     check(find(offers, "scar_gl")->level == 1 && find(offers, "scar_gl")->place == 2 && find(offers, "m4")->level == 0, "an unlock of the mod stays one, with the class that has it");
@@ -127,6 +141,67 @@ int main()
 
     check(textOf(choicesOf("3:scar 5:medikit")) == "3:scar 5:medikit" && choicesOf("").empty(), "written and read again");
     check(textOf(choicesOf("3:scar nonsense 12:x 4: 0:y 5:medikit 3:m4")) == "3:scar 5:medikit", "what cannot be read is left out");
+
+    // ---- how often one may ask
+    {
+        Pace pace;
+        int taken = 0;
+        for (int i = 0; i < 14; ++i)
+            taken += pace.take(100.0) ? 1 : 0;
+        check(taken == 14, "whoever comes in tells what he wants for each class of both sides, in one go");
+        for (int i = 0; i < 1000; ++i)
+            taken += pace.take(100.0) ? 1 : 0;
+        check(taken < 40, "but not a thousand times");
+        check(!pace.take(100.05) && pace.take(101.0), "a moment later he may again");
+        int later = 0;
+        for (int i = 0; i < 1000; ++i)
+            later += pace.take(200.0 + 0.01 * i) ? 1 : 0;
+        check(later > 50 && later < 100, "a flood of ten seconds: a few each second");
+        pace.take(0.0);
+        check(pace.take(1.0), "a clock that was set back shuts nobody out");
+    }
+
+    // ---- what a client sends, and what anybody could send
+    {
+        Asked asked;
+        asked.team = 2;
+        asked.place = 6;
+        asked.things = { { 3, 0x12345678u }, { 9, 7u } };
+        const std::vector<unsigned char> bytes = writeAsked(asked);
+        Asked read;
+        check(readAsked(&bytes[0], static_cast<unsigned int>(bytes.size()), read) && read.team == 2 && read.place == 6 && read.things == asked.things,
+              "a wish arrives as it was sent");
+        for (unsigned int size = 0; size < bytes.size(); ++size)
+        {
+            const std::vector<unsigned char> part(bytes.begin(), bytes.begin() + size);
+            if (readAsked(part.empty() ? 0 : &part[0], size, read))
+                check(false, "a part of one is none");
+        }
+        asked.things.assign(40, std::make_pair(3, 1u));
+        const std::vector<unsigned char> many = writeAsked(asked);
+        check(readAsked(&many[0], static_cast<unsigned int>(many.size()), read) && read.things.size() == 9, "never more things than places");
+        unsigned int seed = 1;
+        const auto next = [&seed]() { seed = seed * 1103515245u + 12345u; return (seed >> 16) & 0xFFu; };
+        int understood = 0;
+        for (int round = 0; round < 200000; ++round)
+        {
+            const unsigned int size = next() % 64;
+            std::vector<unsigned char> any(size);               // of just that size: a sanitizer sees each byte beyond
+            for (unsigned char& one : any)
+                one = static_cast<unsigned char>(next());
+            if (size > 3 && round % 2)
+            {
+                any[0] = 1;                                     // half of them look right at the beginning
+                any[3] = static_cast<unsigned char>(next() % 12);
+            }
+            if (!readAsked(any.empty() ? 0 : &any[0], size, read))
+                continue;
+            ++understood;
+            if (read.things.size() > 9 || 4 + 5 * read.things.size() > size)
+                check(false, "nothing is read that was not sent");
+        }
+        check(understood > 1000, "and some of any bytes can be read");
+    }
 
     std::printf("kit lists: %s\n", failures ? "FAILED" : "all checks passed");
     return failures ? 1 : 0;

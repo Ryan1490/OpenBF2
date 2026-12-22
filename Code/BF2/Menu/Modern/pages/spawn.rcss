@@ -28,6 +28,27 @@
 .spawnCommander { margin-top: 8dp; padding: 0 10dp; font-size: 14dp; line-height: 19dp; color: $soft; }
 .spawnMateIcon { width: 22dp; height: 22dp; margin-right: 9dp; }
 
+#spawnQuestion {
+	position: absolute; left: 330dp; right: 640dp; top: 176dp; padding: 14dp 16dp 14dp 20dp; display: flex; align-items: center; gap: 10dp; font-size: 17dp; line-height: 23dp;
+	color: $strong; border-radius: 14dp; border: 1dp $accent; background-color: $panel/f2;
+}
+
+#spawnQuestion .button { height: 38dp; line-height: 38dp; padding: 0 20dp; border-radius: 12dp; }
+
+/* what is said: the HUD, which writes it otherwise, is not drawn behind the page */
+#spawnChat { position: absolute; left: 56dp; bottom: 200dp; width: 620dp; transition: opacity 0.15s; }
+#spawnChat.behind { opacity: 0; pointer-events: none; }
+/* in a column of a flex box, one that takes two lines would have no height */
+.spawnLine { margin-top: 3dp; }
+.spawnSaid { display: inline-block; vertical-align: top; max-width: 580dp; padding: 3dp 10dp 4dp 10dp; font-size: 15dp; line-height: 20dp; border-radius: 8dp; color: $text; background-color: $panel/b8; word-break: break-word; }
+.spawnSaid.side { color: $accent; }
+.spawnSaid.enemy { color: $side1; }
+.spawnSaid.squad { color: $strong; font-weight: bold; }
+#spawnSay { display: flex; align-items: center; margin-top: 6dp; width: 600dp; }
+#spawnSay input { flex: 1 1 0; }
+.spawnTo { margin-right: 8dp; padding: 9dp 14dp; font-size: 15dp; line-height: 20dp; font-weight: bold; border-radius: 10dp; color: $strong; background-color: $accent/60; white-space: nowrap; cursor: pointer; }
+.spawnTo:hover { background-color: $accent/90; }
+
 #spawnSlots { position: absolute; left: 56dp; right: 640dp; bottom: 40dp; height: 148dp; display: flex; gap: 10dp; }
 .spawnSlot, .spawnItem { position: relative; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/d8; cursor: pointer; transition: background-color border-color 0.12s; }
 .spawnSlot { flex: 1 1 0; max-width: 228dp; height: 146dp; overflow: hidden; }
@@ -56,7 +77,9 @@
 .spawnItem.off { opacity: 0.5; cursor: arrow; }
 .spawnWhy { position: absolute; left: 10dp; top: 8dp; padding: 1dp 8dp; font-size: 12dp; line-height: 17dp; border-radius: 8dp; color: $strong; background-color: $warn/a0; }
 
-#spawnWeight { position: absolute; right: 640dp; bottom: 200dp; width: 392dp; display: flex; flex-wrap: wrap; align-items: center; }
+#spawnWeighs { position: absolute; left: 56dp; right: 640dp; max-width: 1180dp; bottom: 200dp; display: flex; justify-content: flex-end; pointer-events: none; }
+#spawnItems.weighed { padding-bottom: 50dp; }
+#spawnWeight { width: 392dp; margin: 0 16dp 12dp 0; display: flex; flex-wrap: wrap; align-items: center; }
 .spawnWeightText { font-size: 15dp; line-height: 20dp; font-weight: bold; color: $strong; }
 .spawnRail { width: 392dp; height: 7dp; margin-top: 6dp; border-radius: 4dp; background-color: $tint/24; }
 .spawnFill { height: 7dp; border-radius: 4dp; background-color: $accent; }
@@ -73,7 +96,7 @@
 .spawnHint { flex: 1 1 0; margin-top: 12dp; font-size: 14dp; line-height: 20dp; color: $soft; }
 #spawnGo { height: 52dp; line-height: 50dp; padding: 0; font-size: 19dp; text-align: center; border-radius: 26dp; }
 #spawnGo.off { opacity: 0.5; cursor: arrow; }
-#spawnGo.asked { animation: 0.8s sine-in-out infinite alternate ask; }
+#spawnGo.asked { transition: none; animation: 0.8s sine-in-out infinite alternate ask; }
 
 /* on the card: where one can come in */
 .cardPlace { position: absolute; width: 0; height: 0; }
@@ -90,11 +113,25 @@
 	#spawnSquad { margin-top: 22dp; }
 	#spawnSlots { flex-wrap: wrap; height: 286dp; }
 	.spawnSlot { flex: 0 0 auto; width: 31.8%; max-width: 420dp; height: 136dp; }
+	#spawnSlots.eight .spawnSlot { width: 23.7%; }
+	#spawnSlots.nine .spawnSlot { width: 18.6%; }
 	.spawnSlot .spawnIcon { margin-top: 3dp; height: 54dp; }
-	#spawnWeight { bottom: 338dp; }
+	#spawnWeighs { bottom: 338dp; }
+	#spawnChat.weighed { bottom: 384dp; }
+	#spawnQuestion { top: 196dp; flex-wrap: wrap; }
+	#spawnQuestion .grow { flex: 0 0 auto; width: 100%; }
+	#spawnChat { left: 322dp; bottom: 338dp; width: 470dp; }
+	.spawnSaid { max-width: 430dp; }
+	#spawnSay { width: 450dp; }
 	#spawnItems { bottom: 320dp; }
 	#spawnItems.open { bottom: 338dp; }
 	.spawnItemsBody { max-height: 266dp; }
+}
+
+/* 16:10 with a thing in nearly every place: what the place is for takes two lines */
+@media (min-aspect-ratio: 3/2) and (max-aspect-ratio: 17/10) {
+	#spawnSlots.nine .spawnKind { white-space: normal; height: 38dp; }
+	#spawnSlots.nine .spawnIcon { margin-top: 0; height: 47dp; }
 }
 
 /* a small window: as at the end of home.rcss */

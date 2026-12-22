@@ -490,10 +490,14 @@ public:
             { 3, "m16", "M16A2", "USRIF_M16a2", 3.9, "" }, { 3, "m4", "M4", "USRIF_M4", 3.1, "" }, { 3, "g36", "G36E", "sasrif_g36e", 3.6, "" },
             { 3, "jackhammer", "Jackhammer", "USSHT_Jackhammer", 4.6, "" }, { 3, "saw", "M249 SAW", "USLMG_M249SAW", 7.5, "spawn.heavy" },
             { 3, "mp7", "MP7", "sasrif_mp7", 1.9, "spawn.locked" }, { 4, "m67", "M67", "USHG_M67", 1.6, "" }, { 4, "smoke", "Smoke", "HGR_Smoke", 1.2, "" },
-            { 5, "medkit", "Medic bag", "Medkit", 2.5, "" }, { 6, "defib", "Defibrillator", "Defibrillator", 1.4, "" } };
+            { 5, "medkit", "Medic bag", "Medkit", 2.5, "" }, { 6, "defib", "Defibrillator", "Defibrillator", 1.4, "" },
+            { 7, "hook", "Grapplinghook", "Grapplinghook", 1.0, "" }, { 7, "zip", "Zipline", "Zipline", 1.0, "" }, { 8, "eyes", "Simrad", "Binoculars", 0.8, "" },
+            { 9, "chute", "Parachute Launcher", "", 0.0, "" } };
         now.maxWeight = 14.0;
         for (const Thing& thing : kThings)
         {
+            if (thing.slot > 6 && !spawnFull)
+                continue;
             if (now.slots.empty() || now.slots.back().slot != thing.slot)
             {
                 now.slots.push_back(modernmenu::SpawnSlot());
@@ -525,7 +529,9 @@ public:
                 now.places.push_back(place);
             }
         now.place = spawnPlace;
-        now.squadless = !spawnInSquad;
+        now.commands = spawnCommands;
+        now.mayJoin = !spawnDied;
+        now.squadless = !spawnInSquad && !spawnCommands;
         for (int id = 1; now.squadless && id < 5; ++id)
         {
             modernmenu::SpawnSquad one;
@@ -533,11 +539,14 @@ public:
             one.name = std::to_string(id) + (id == 1 ? "  Alpha" : id == 2 ? "  Bravo" : id == 3 ? "  Charlie" : "  Delta");
             one.members = id == 3 ? 6 : id + 1;
             one.open = id != 3;
+            one.asks = id == 2;
             now.squads.push_back(one);
         }
         now.squad = spawnInSquad ? "Squad 1  Alpha" : "";
-        now.canCommand = !spawnInSquad;
+        now.canCommand = !spawnInSquad && !spawnCommands;
         now.commander = spawnInSquad ? "Player 12" : "";
+        now.leads = spawnInSquad;
+        now.locked = spawnLocked;
         for (const char* mate : { "Player 2", "Player 3", "Player 4" })
         {
             if (!spawnInSquad)
@@ -547,6 +556,8 @@ public:
             now.mates.back().alive = std::string(mate) != "Player 3";
             now.mates.back().leader = std::string(mate) == "Player 2";
         }
+        now.lines = said;
+        now.question = question;
         now.wait = spawnWait;
         now.asked = spawnAsked;
         now.alive = spawnAlive;
@@ -559,6 +570,20 @@ public:
     void spawnNow(bool wants) override { spawnAsked = wants; }
     void spawnClose() override { last = "spawn: closed"; }
     void spawnSquad(int id) override { spawnInSquad = id >= 0; }
+    void spawnLock(bool locks) override { spawnLocked = locks; }
+    void spawnCommand(bool takes) override { spawnCommands = takes; }
+    bool spawnCommands = false, spawnDied = false, spawnFull = false, spawnLocked = false;
+    void spawnSay(int to, const std::string& text) override
+    {
+        modernmenu::SpawnLine line;
+        line.text = "Player 1: " + text;
+        line.from = to == modernmenu::SpawnLine::All ? static_cast<int>(modernmenu::SpawnLine::Side) : to;
+        said.push_back(line);
+    }
+    int talkKey(int key) override { return key == 'J' ? modernmenu::SpawnLine::All : key == 'K' ? modernmenu::SpawnLine::Side : key == 'L' ? modernmenu::SpawnLine::Squad : -1; }
+    void spawnAnswer(bool) override { question.clear(); }
+    std::vector<modernmenu::SpawnLine> said;
+    std::string question;
     bool   spawnInSquad = true;
     bool   alive() override { return true; }
     void   giveUp() override { last = "gave up"; }
@@ -637,7 +662,7 @@ public:
     void enter() override { last = "enter"; }
     std::string keyOf(const std::string& action) override
     {
-        return action == "jump" ? "ESPACE" : action == "altFire" ? "@mouse.button.1" : action == "map" ? "M" : action == "prone" ? "W" : "E";
+        return action == "sayAll" ? "J" : action == "sayTeam" ? "K" : action == "saySquad" ? "L" : action == "jump" ? "ESPACE" : action == "altFire" ? "@mouse.button.1" : action == "map" ? "M" : action == "prone" ? "W" : "E";
     }
     modernmenu::Round round() override
     {
@@ -885,6 +910,8 @@ int main(int argc, char** argv)
         else if (action == "leaving") page = modernmenu::Page::Leaving;
         else if (action == "spawn") page = modernmenu::Page::Spawn;
         else if (action == "alive") around.spawnAlive = true;
+        else if (action == "died") around.spawnDied = true;
+        else if (action == "fullkit") around.spawnFull = true;          // a thing in each of the nine places
         else if (action == "loaded") around.progress = 1.0f;
         else if (action.compare(0, 8, "picture=") == 0) around.picture = x ? x : std::atoi(with.c_str());
         else if (action.compare(0, 8, "working=") == 0) around.working = std::atoi(with.c_str());
@@ -930,6 +957,16 @@ int main(int argc, char** argv)
             std::printf("words: %d thing(s) under the mouse, %d not whole\n", static_cast<int>(places.size()), static_cast<int>(told.size()));
         }
         else if (action == "nextkey") ui->keyDown(VK_DOWN, false, false);
+        else if (action.compare(0, 4, "key=") == 0) ui->keyDown(static_cast<unsigned char>(with[0]), false, false);
+        else if (action.compare(0, 4, "ask=") == 0) around.question = with;
+        else if (action.compare(0, 4, "say=") == 0)       // "say=2:Behind you": 0 the game, 1 his side, 2 the other, 3 his squad
+        {
+            modernmenu::SpawnLine line;
+            line.from = std::atoi(with.c_str());
+            line.text = with.substr(with.find(':') + 1);
+            std::replace(line.text.begin(), line.text.end(), '+', ' ');
+            around.said.push_back(line);
+        }
         else if (action.compare(0, 5, "type=") == 0) for (const char c : with) ui->character(static_cast<unsigned char>(c));
         else if (action == "corner") page = modernmenu::Page::Corner;
         else if (action == "confirm") game.asking = true;
