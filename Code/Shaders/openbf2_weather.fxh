@@ -499,6 +499,14 @@ float OpenGround(float3 sky)
 	return Brightness(sky) * WeatherData[29].w;
 }
 
+// The light of a lamp over ground on which snow lies. Lamps are as bright as brown earth needs them, and added as colours are: on snow by
+// day the flash of a rifle would be a white disc with an edge. So a third of them, added to the light of the sky as light is.
+float3 LampOnSnow(float3 lamp)
+{
+	float sky = 1.0 / max(WeatherData[29].w, 0.05), bright = Brightness(lamp), seen = 0.35 * bright;
+	return lamp * lerp(1.0, (sqrt(sky * sky + seen * seen) - sky) / max(bright, 0.001), WeatherData[3].w);
+}
+
 // The light on snow. That of the sun is as yellow as the earth and the grass of a map can bear: snow shows it as it is.
 float3 SnowLight(float open, float3 sun)
 {
@@ -641,6 +649,7 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 			bent.xz += (here.a - float2(along, across)) * 0.7;
 		}
 	}
+	float2 lean = normalize(bent).xz;
 	if (close)
 	{
 		float2 fromMiddle = abs(s.position.xz - WeatherData[13].yz);
@@ -662,9 +671,12 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 	if (covered > 0.0)
 	{
 		bent = normalize(bent);
-		// (Clouds are brighter where the sun is behind them: without that, no shape would show under a closed sky.)
+		// (Clouds are brighter where the sun is behind them: without that, no shape would show under a closed sky. What went through the
+		// snow has less of it, and is dark for its depth: lit from the side alone, a hollow looks like a lump.)
+		if (close)
+			lean = lerp(lean, bent.xz, 0.3);
 		float3 light = SnowLight(s.open * (SkyFrom(normalize(bent + s.smooth)) / max(SkyFrom(s.smooth), 0.3))
-			* ((1.0 - 0.3 * trodden) * (1.0 + 0.5 * dot(bent.xz - s.smooth.xz, s.toSun.xz))),
+			* ((1.0 - 0.42 * trodden) * (1.0 + 0.5 * dot(lean - s.smooth.xz, s.toSun.xz))),
 			s.onSnow * (saturate(dot(bent, s.toSun)) / max(dot(s.smooth, s.toSun), 0.2) * (1.0 - 0.15 * trodden)));
 		color = lerp(color, SnowIn(white * light), covered);
 	}

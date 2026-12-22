@@ -27,6 +27,7 @@ namespace {
 const char kScene[] = R"(
 #include "shaders/openbf2_common.fxh"
 float4 Eye;                     // w: 1 with paints
+float4 Flash;                   // of a rifle: where, and how bright
 float4 Rays[3];
 float4 SkyLight, SunLight, ToSun;
 float4 Haze;                    // w: 1 / the metres of sight
@@ -109,6 +110,8 @@ float4 GroundColor(V i) : COLOR0
 	OpenSurface surface;
 	surface.paint = paint;
 	surface.sky = SkyLight.rgb * SkyFrom(normal);
+	float3 toLamp = Flash.xyz - place;              // LampPassPixel of terrainshader.fx, into the same light
+	surface.sky += LampOnSnow(float3(1.0, 0.9, 0.7) * (Flash.w * saturate(dot(normal, normalize(toLamp))) * saturate(1.0 - dot(toLamp, toLamp) / 25.0)));
 	surface.sun = SunLight.rgb * (saturate(dot(bent, ToSun.xyz)) * shown * BesideCamera(CloudsOver(place)));
 	surface.position = place;
 	surface.smooth = normal;
@@ -156,6 +159,7 @@ const View kViews[] = {
     { "neige", "clear", 1, "snow", 9, 12, -9, true },        { "neige_soleil", "snow", 12, "clear", 2, 12, -9, true },
     { "neige_bas", "snow", 12, "cloudy", 2, 2, -42, true },  { "neige_bas_soleil", "snow", 12, "clear", 2, 2, -42, true },
     { "traces", "snow", 12, "clear", 2, -20, -26, true },
+    { "neige_tir", "clear", 1, "snow", 9, 12, -16, false },
     { "neige_haut", "clear", 1, "blizzard", 9, 12, -25, false, 12 }, { "neige_haut_soleil", "snow", 12, "clear", 2, 12, -25, false, 12 },
     { "brume", "clear", 1, "fog", 0.45f, 12, -3, false },    { "brume_soleil", "clear", 1, "fog", 0.6f, 50, 6, false },
     { "brouillard", "clear", 1, "fog", 3, 12, -3, false },   { "brouillard_dos", "clear", 1, "fog", 3, 192, 0, false },
@@ -584,6 +588,8 @@ int main(int count, char** words)
             sunLight(ownSun[0] * look.sunLeft, ownSun[1] * look.sunLeft, ownSun[2] * look.sunLeft, 0), haze(look.haze[0], look.haze[1], look.haze[2], 1.0f / sight);
         constants[29][3] = 1.0f / (0.3f * sky.x + 0.55f * sky.y + 0.15f * sky.z);
         scene->SetVector("Eye", &eyeOf);
+        const D3DXVECTOR4 flash(0.8f, foot + 1.4f, 4.5f, std::strcmp(view.name, "neige_tir") == 0 ? 0.9f : 0.0f);
+        scene->SetVector("Flash", &flash);
         scene->SetVectorArray("Rays", rays, 3);
         scene->SetVector("SkyLight", &sky);
         scene->SetVector("SunLight", &sunLight);
