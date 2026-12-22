@@ -19,6 +19,15 @@ static void resetRig(Mat4* m) {
 }
 int main() {
     const Contact flat{0,0,1,0}, up{.15f,0,1,0}, down{-.12f,0,1,0};
+    assert(needsAnkle(flat,{},{}));
+    assert(needsAnkle({}, {},down));
+    assert(needsAnkle(flat,{},up));
+    assert(needsAnkle(flat,up,up));
+    assert(!needsAnkle(flat,flat,flat) && !needsAnkle({}, {}, {}));
+    assert(!needsAnkle(flat,{},flat));
+    assert(confirmsAnkle(down,down) && !confirmsAnkle(down,flat));
+    assert(!confirmsAnkle({}, {}) && !confirmsAnkle(flat,{}));
+    assert(!confirmsAnkle(flat,{.01f,0,.8f,.6f}));
     assert(anticipation(flat,up)>.04f && anticipation(flat,up)<=.075f);
     assert(!anticipation(up,flat) && !anticipation(flat,{}) &&
            !anticipation(flat,{.1f,0,.8f,.6f}));
@@ -54,9 +63,45 @@ int main() {
         assert(!usable(tread.filter({},dt)));
         assert(tread.filter(down,dt).height==down.height);
 
+        // Dalian hangar. Transient 8.1 mm discrepancy every fifth reading.
+        Tread jitter{};
+        jitter.filter(flat,dt);
+        const Contact pulse{.0081f,0,1,0};
+        for (int j=0;j<hz;++j) {
+            if (jitter.filter(j%5==0?pulse:flat,dt).height!=0) {
+                std::printf("isolated 8.1 mm impulse accepted at %d Hz\n",hz);
+                return 1;
+            }
+        }
+        for (int j=0;j<hz/5;++j) jitter.filter(pulse,dt);
+        assert(jitter.current.height==pulse.height);
+        assert(jitter.filter(flat,dt,false).height==0); // carrier
+        assert(jitter.filter({.0081f,0,.98f,.199f},dt).height==pulse.height);
+
         PlantState plant{};
         Mat4 root{}, rig[13];
         root.m[5]=root.m[15]=1;
+        // Keep both boots planted even when the contact measurement
+        // differs from the display pose for one tick far from the origin.
+        for (int initial=0;initial<5;++initial) {
+            PlantState edge{};
+            Mat4 body=root;
+            body.m[0]=body.m[10]=1;
+            body.m[12]=3820; body.m[13]=154.18051f; body.m[14]=-3770;
+            for (int j=0;j<hz;++j) {
+                resetRig(rig);
+                const Contact sample=j%5==initial?pulse:flat;
+                const Contact pair[2]={sample,sample};
+                float lower=0;
+                edge.apply(rig,body,pair,false,1.+double(j)/hz,lower);
+                if (j>=hz/2 && (!edge.locked[0] || !edge.locked[1] ||
+                    std::fabs(edge.anchor[0].y-body.m[13]-.1f)>.001f)) {
+                    std::printf("pulse lock failed %d Hz offset=%d frame=%d\n",hz,initial,j);
+                    return 1;
+                }
+            }
+        }
+        std::printf("pulse 8.1 mm %d Hz held both 5/5 phases\n",hz);
         // A stationary tread can have oscillating *local* heights when
         // the pawn moves vertically or probes arrive a tick later. The
         // other sole is over an edge.

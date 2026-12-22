@@ -24,6 +24,18 @@ inline Contact selectSupport(Contact heel,Contact mid,Contact toe) {
     const int index=supportIndex(heel,mid,toe);
     return index==0 ? heel : index==1 ? mid : Contact{};
 }
+// A hole in the centre sample or a riser between the heel and midfoot
+// warrants a ray at the ankle itself. A single isolated hit is not a step.
+inline bool needsAnkle(Contact heel,Contact mid,Contact toe) {
+    if (!usable(mid))
+        return (usable(heel) || usable(toe)) && supportIndex(heel,mid,toe)<0;
+    return usable(heel) && heel.y>.99f && mid.y>.99f &&
+           std::fabs(heel.height-mid.height)>.055f;
+}
+inline bool confirmsAnkle(Contact ankle,Contact end) {
+    return usable(ankle) && usable(end) && ankle.y>.99f && end.y>.99f &&
+           std::fabs(ankle.height-end.height)<.015f;
+}
 struct V { float x,y,z; };
 inline V add(V a,V b) { return {a.x+b.x,a.y+b.y,a.z+b.z}; }
 inline V sub(V a,V b) { return {a.x-b.x,a.y-b.y,a.z-b.z}; }
@@ -60,14 +72,20 @@ struct Tread {
     Contact current{};
     float candidate=0,age=0;
     bool waiting=false;
-    Contact filter(Contact c,float dt) {
-        if (usable(c) && usable(current) && std::fabs(c.height-current.height)>.045f) {
-            if (!waiting || std::fabs(c.height-candidate)>.025f) {
-                waiting=true; candidate=c.height; age=0;
+    unsigned readings=0;
+    Contact filter(Contact c,float dt,bool fixed=true) {
+        const float diff=std::fabs(c.height-current.height);
+        // A single simulation tick can disagree with the display by
+        // ~8 mm. Confirm small changes on level static surfaces only.
+        // Bound the delay in samples too, including at high refresh rates.
+        const bool small=fixed && current.y>.999f && c.y>.999f && diff>=.008f && diff<=.025f;
+        if (usable(c) && usable(current) && (small || diff>.045f)) {
+            if (!waiting || std::fabs(c.height-candidate)>(small?.003f:.025f)) {
+                waiting=true; candidate=c.height; age=0; readings=1;
                 return current;
             }
             age+=dt;
-            if (age<.018f) return current;
+            if (small ? (++readings<3 && age<.025f) : age<.018f) return current;
         }
         waiting=false;
         current=c;
@@ -444,7 +462,7 @@ struct PlantState {
                     floorShift[i]=rootShift;
                 } else if (diff<.0005f) floorShift[i]=rootShift;
             }
-            if (!moving) c=tread[i].filter(c,dt);
+            if (!moving) c=tread[i].filter(c,dt,!support[i].id && swing!=i && std::fabs(rootShift)<.0005f);
             else tread[i]={};
             // Bridge a short seam between treads only for the existing
             // stance foot. Never bridge flight, two misses or a new step.

@@ -864,9 +864,32 @@ void Soldier::updateAnimationSystems(float dt)
                         samplesAtFoot[j]=sample(ground::worldPoint(world,
                             ground::add(foot,ground::mul(axis,offsets[j]))),objects[j]);
                     probe.contact[i]=ground::sole(samplesAtFoot[0],samplesAtFoot[1],samplesAtFoot[2],axis);
+                    int chosen=ground::supportIndex(samplesAtFoot[0],samplesAtFoot[1],samplesAtFoot[2]);
+                    if (ground::needsAnkle(samplesAtFoot[0],samplesAtFoot[1],samplesAtFoot[2])) {
+                        IObject* surface=nullptr;
+                        const auto ankle=sample(ground::worldPoint(world,foot),surface);
+                        const auto sameTread=[&](int end) {
+                            if (!ground::confirmsAnkle(ankle,samplesAtFoot[end])) return false;
+                            IObject* const other=objects[end];
+                            return surface==other || (surface && other &&
+                                   getRootParent(surface)==getRootParent(other));
+                        };
+                        // Only the measured ankle height can replace a missing
+                        // midfoot, or a midfoot already over the next riser.
+                        if (sameTread(0) || (!ground::usable(samplesAtFoot[1]) && sameTread(2))) {
+                            probe.contact[i]=ankle;
+                            chosen=1;
+                            objects[1]=surface;
+                            static unsigned edgeReports=0;
+                            if (edgeReports<8) {
+                                ++edgeReports;
+                                std::fprintf(stderr,"BF2_FOOT_ANKLE foot=%d mid=%d y=%.4f\n",
+                                    i,int(ground::usable(samplesAtFoot[1])),ankle.height);
+                            }
+                        }
+                    }
                     // Track the vehicle carrying the chosen tread, not an
                     // unrelated object hit by the toe or a passing soldier.
-                    const int chosen=ground::supportIndex(samplesAtFoot[0],samplesAtFoot[1],samplesAtFoot[2]);
                     if (chosen>=0 && objects[chosen]) {
                         const auto* carrier=getRootParent(objects[chosen]);
                         if (carrier && carrier->getTemplate() &&
