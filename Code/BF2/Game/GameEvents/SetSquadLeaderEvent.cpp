@@ -2,6 +2,8 @@
 
 #include "../../Core/IBase.h"
 #include "../GameLogic/SquadManager/ISquadManager.h" // typed SquadManager dispatch
+#include "../Objects/IPlayer.h"                  // getTeam - the team check
+#include "../../Scene/Object/PlayerManager.h"    // getPlayerFromId - the team check
 
 namespace dice {
 namespace hfe {
@@ -36,6 +38,13 @@ void SetSquadLeaderEvent::executeClient()
 bool SetSquadLeaderEvent::executeServer(int connectionId)
 {
     if (!squadManager)
+        return true;
+
+    // [CHOSEN, not recovered] Retail fix "The server refuses a squad request for another team"
+    // (docs/retail-fixes.md). Retail (BF2.exe 0x53E890, bf2_w32ded.exe 0x53BBB0) makes the sender
+    // leader of the packet's team's squad without comparing that team with the sender's.
+    world::IPlayer* const sender = world::playerManager->getPlayerFromId(connectionId);
+    if (sender && sender->getTeam() != m_team)
         return true;
 
     const int leader = static_cast<ISquadManager*>(squadManager)->getSquadLeader(
