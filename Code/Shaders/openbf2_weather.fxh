@@ -627,8 +627,8 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		float4 drift = tex2Dgrad(WeatherSnow, uv.xy, right, down);
 		float along = tex2Dgrad(WeatherSnow, uv.xy + float2(0.012, 0.0), right, down).a;
 		float across = tex2Dgrad(WeatherSnow, uv.xy + float2(0.0, 0.012), right, down).a;
-		white *= (0.5 + drift.rgb * float3(0.5376, 0.5263, 0.5155)) * (0.93 + 0.12 * drift.a);        // 0.5 / the engine's own white
-		bent.xz += (drift.a - float2(along, across)) * 1.8;
+		white *= (0.5 + drift.rgb * float3(0.5376, 0.5263, 0.5155)) * (0.975 + 0.04 * drift.a);       // 0.5 / the engine's own white
+		bent.xz += (drift.a - float2(along, across)) * 0.9;
 		if (close)
 		{
 			uv /= 0.137;
@@ -637,8 +637,8 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 			float4 here = tex2Dgrad(WeatherSnow, uv.xy, right, down);
 			along = tex2Dgrad(WeatherSnow, uv.xy + float2(0.012, 0.0), right, down).a;
 			across = tex2Dgrad(WeatherSnow, uv.xy + float2(0.0, 0.012), right, down).a;
-			white *= here.rgb * (0.99 + 0.14 * here.a);
-			bent.xz += (here.a - float2(along, across)) * 1.1;
+			white *= here.rgb * (1.03 + 0.06 * here.a);
+			bent.xz += (here.a - float2(along, across)) * 0.7;
 		}
 	}
 	if (close)

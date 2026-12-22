@@ -156,6 +156,7 @@ const View kViews[] = {
     { "neige", "clear", 1, "snow", 9, 12, -9, true },        { "neige_soleil", "snow", 12, "clear", 2, 12, -9, true },
     { "neige_bas", "snow", 12, "cloudy", 2, 2, -42, true },  { "neige_bas_soleil", "snow", 12, "clear", 2, 2, -42, true },
     { "traces", "snow", 12, "clear", 2, -20, -26, true },
+    { "neige_haut", "clear", 1, "blizzard", 9, 12, -25, false, 12 }, { "neige_haut_soleil", "snow", 12, "clear", 2, 12, -25, false, 12 },
     { "brume", "clear", 1, "fog", 0.45f, 12, -3, false },    { "brume_soleil", "clear", 1, "fog", 0.6f, 50, 6, false },
     { "brouillard", "clear", 1, "fog", 3, 12, -3, false },   { "brouillard_dos", "clear", 1, "fog", 3, 192, 0, false },
     { "sable", "clear", 1, "sandstorm", 3, 12, -3, false },
@@ -457,7 +458,11 @@ int main(int count, char** words)
     static weather::Tracks tracks;
     makeTracks(tracks);
     const float fog[3] = { 0.62f, 0.68f, 0.74f }, sunColor[3] = { 1.0f, 0.93f, 0.8f };
-    const float ownSky[3] = { 0.55f, 0.6f, 0.68f }, ownSun[3] = { 1.35f, 1.25f, 1.08f }, above[3] = { 0.27f, 0.42f, 0.66f };
+    // WEATHER_LIGHT=0.7: a darker map. White comes near to the end of the scale in the light of this one, which hides what is wrong with it.
+    const char* const asked = std::getenv("WEATHER_LIGHT");
+    const float light = asked ? static_cast<float>(std::atof(asked)) : 1.0f;
+    const float ownSky[3] = { 0.55f * light, 0.6f * light, 0.68f * light }, ownSun[3] = { 1.35f * light, 1.25f * light, 1.08f * light };
+    const float above[3] = { 0.27f, 0.42f, 0.66f };
     const float length = std::sqrt(0.55f * 0.55f + 0.62f * 0.62f + 0.4f * 0.4f);
     const Vec3 sun = { 0.55f / length, 0.62f / length, 0.4f / length };
     const float foot = ground(0, 0.0f, 0.0f);
