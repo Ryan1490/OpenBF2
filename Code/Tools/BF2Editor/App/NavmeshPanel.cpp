@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+#include "Game/NavmeshPreparation.h"
+
 namespace bf2editor
 {
 
@@ -123,6 +125,7 @@ void NavmeshPanel::draw(EditSession& session, bool* open)
             drawCheck(session);
             drawSave(session);
         }
+        drawPreparation(session);
     }
     ImGui::End();
 }
@@ -145,7 +148,7 @@ void NavmeshPanel::drawMesh(EditSession& session)
         ImGui::TextWrapped("Where the bots can go in this level, on foot and in each size of vehicle.");
         if (ImGui::Button("Open the mesh", ImVec2(-1.0f, 0.0f)))
             run(session, "EditorNavmesh.make");
-        wrappedDim(mesh.hasOwnMesh() ? "The one saved with the level." : "The one the game has kept, or a new one: some 10 seconds.");
+        wrappedDim(mesh.hasOwnMesh() ? "The one saved with the level." : "The level has none of its own: one is made, some 10 seconds, longer for a large level.");
         return;
     }
     ImGui::TextWrapped("%s", mesh.describe().c_str());
@@ -347,9 +350,63 @@ void NavmeshPanel::drawSave(EditSession& session)
     else if (mesh.hasOwnMesh() || !mesh.wanted().empty())
         ImGui::TextDisabled("saved");
     else
-        wrappedDim("not needed: you changed nothing, the game makes the same");
+        ImGui::TextColored(kWarning, "the level has none until you save it");
     ImGui::TextWrapped("Writes AI/Navmesh.ai (your changes) and AI/Navmesh.bin (the mesh). The game loads both first as a trial here, "
                        "only reads them, and never writes over them.");
+}
+
+// Every level of the mod, by a server of its own: the one that is open here stays as it is.
+void NavmeshPanel::drawPreparation(EditSession& session)
+{
+    namespace navmesh = dice::hfe::navmesh;
+    if (!ImGui::CollapsingHeader("All levels of the mod"))
+        return;
+    const bool runs = navmesh::isRunning();
+    if (m_looked < 0.0 || (runs && ImGui::GetTime() > m_looked + 0.5) || (!runs && !m_progress.over && m_isTold))
+    {
+        m_isTold = navmesh::look(m_progress);
+        m_looked = ImGui::GetTime();
+    }
+    std::string why;
+    if (runs)
+    {
+        if (ImGui::Button("Stop"))
+            run(session, "EditorNavmesh.prepare stop");
+        ImGui::SetItemTooltip("The levels that are done keep theirs.");
+        const int now = m_progress.current();
+        if (now >= 0)
+        {
+            const float part = static_cast<float>(m_progress.levels[static_cast<size_t>(now)].percent) / 100.0f;
+            ImGui::ProgressBar(part, ImVec2(-1.0f, 0.0f), navmesh::describe(m_progress.levels[static_cast<size_t>(now)]).c_str());
+        }
+    }
+    else if (!navmesh::canStart(why))
+        wrappedDim(("Not from here: " + why + ".").c_str());
+    else if (ImGui::Button("Make those that are missing"))
+    {
+        run(session, "EditorNavmesh.prepare all");
+        m_looked = -1.0;
+        m_progress = navmesh::Progress();
+    }
+    wrappedDim("Writes AI/Navmesh.bin beside the archives of each level that has none, with the settings of its own AI/AI.ai. Close the "
+               "game first.");
+    if (m_isTold && m_progress.over && m_progress.levels.empty())
+        ImGui::TextColored(kWarning, "The server ended without a word: it cannot run in this folder.");
+    for (size_t i = 0; m_isTold && i < m_progress.levels.size(); ++i)
+    {
+        const navmesh::LevelProgress& level = m_progress.levels[i];
+        const bool bad = level.state == navmesh::LevelProgress::Failed || !level.flags.empty();
+        if (bad)
+            ImGui::PushStyleColor(ImGuiCol_Text, kWarning);
+        ImGui::TextWrapped("%s", navmesh::describe(level).c_str());
+        if (bad)
+            ImGui::PopStyleColor();
+        std::string lost;
+        for (size_t j = 0; j < level.flags.size() + level.vehicles.size(); ++j)
+            lost += (j ? "\n" : "") + (j < level.flags.size() ? level.flags[j] : level.vehicles[j - level.flags.size()]);
+        if (!lost.empty())
+            ImGui::SetItemTooltip("%s", lost.c_str());
+    }
 }
 
 } // namespace bf2editor

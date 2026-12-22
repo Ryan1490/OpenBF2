@@ -3,6 +3,7 @@
 // stay aligned with speech texts. Dedicated servers retain the registry through the null sound engine.
 
 #include "VoiceMessages.h"
+#include "../../Core/GameLogs.h"
 #include "../../Core/StringUtil.h"      // getLowerCase - addHelpMessage's key
 #include "../../Sound/BfSound.h"        // g_bfSound - engine() (+0x28) for the quality test
 #include "../../Sound/NullSound.h"      // ISoundEngine / ISoundTemplate / ISound
@@ -30,7 +31,7 @@ world::Soldier* iobjectToSoldier(world::IObject* object)
 // then each one played or refused. Never created for a mod without addEmoteTrigger.
 void logEmote(const char* format, ...)
 {
-    static std::FILE* const file = std::fopen("RadioEmotes.log", "w");
+    static std::FILE* const file = writesGameLogs() ? std::fopen("RadioEmotes.log", "w") : 0;
     if (!file)
         return;
     va_list arguments;

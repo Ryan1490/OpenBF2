@@ -184,6 +184,36 @@ int main()
     check(file.blackShare() > 0.05 && file.blackShare() < 0.07, "what is missing is noticed");
     file.put(0, std::vector<unsigned>(5, 0u));
 
+    // The outermost points of a level are seen half beside it, in whatever colour is there: they get the one of the ground next to
+    // them. The points between two squares stay.
+    {
+        const unsigned ground = 0x808080u, beside = 0x00FF00u;
+        File edged(small);
+        for (int i = 0; i < small.count(); ++i)
+        {
+            std::vector<unsigned> picture(256, ground);
+            for (int k = 0; k < 16; ++k)
+                picture[k] = picture[240 + k] = picture[16 * k] = picture[16 * k + 15] = beside;
+            edged.put(i, picture);
+        }
+        const std::vector<unsigned char>& all = edged.finish();
+        const auto at = [&all](int x, int y)
+        {
+            unsigned block[16];
+            read(&all[128 + (y / 4 * 16 + x / 4) * 8], block);
+            return block[y % 4 * 4 + x % 4];
+        };
+        bool plain = true;
+        for (int k = 0; k < 64; ++k)
+            if (k % 16 > 1 && k % 16 < 14)
+                for (const unsigned one : { at(k, 0), at(k, 63), at(0, k), at(63, k) })
+                    plain = plain && apart(one, ground) <= 8;
+        plain = plain && apart(at(0, 0), ground) <= 8 && apart(at(63, 63), ground) <= 8;
+        const bool kept = apart(at(15, 24), beside) <= 8 && apart(at(24, 16), beside) <= 8 && apart(at(24, 24), ground) <= 8;
+        check(plain, "the edge of the level has the colour of its ground");
+        check(kept, "the points between two squares stay");
+    }
+
     // As the game puts them there: several squares at once, in any order, and the same file.
     {
         const Plan big = planFor(2048.0f, 512);

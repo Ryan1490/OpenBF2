@@ -65,6 +65,7 @@
 #include "../Utility/SimpleParser.h"
 #include "../MatchMaking/OnlineProvider.h"  // [CHOSEN, not recovered] +onlineProviderConfig
 #include "../Objects/Game/SupplyDropManager.h"   // shutdown: Instance() / Release()        // [INFERRED] path - promoted to its own header
+#include "../NavmeshPreparation.h"          // [CHOSEN, not recovered] +prepareNavmeshes
 #include "../MapList.h"                     // mapList - region 1 owns its config-file default
 #include "../Utility/Vars.h"                // Vars::getFloat - the frame limiter's overhead var
 #include "../../IO/TickCalculator.h"
@@ -1274,6 +1275,11 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
         // themselves stay retail. Ids 75 (the removed +gamespy <domain>), 77 and 79 to 90 (the
         // removed +gamespyRedirect and +gamespyRedirect<label>) stay unused.
         parser.add( 91, "onlineProviderConfig",   "Read the online service provider from this JSON file");
+#if DEDICATED
+        // [CHOSEN, not recovered] docs/navmesh.md
+        parser.add( 94, "prepareNavmeshes",       "Give levels of the mod a navigation mesh of their own, then quit (all, or names with commas)");
+        parser.add( 95, "navmeshLevel",           "Used by prepareNavmeshes for each level");
+#endif
 #if !DEDICATED
         // [CHOSEN, not recovered] Owner request 2026-11-19; replaces the 2026-11-09 +help 0/1
         // override.
@@ -1475,6 +1481,15 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
                     break;
 #endif
 
+#if DEDICATED
+                case 94:    // +prepareNavmeshes - [CHOSEN, not recovered] docs/navmesh.md
+                    navmesh::ask(value);
+                    break;
+                case 95:    // +navmeshLevel
+                    navmesh::become(value);
+                    break;
+#endif
+
                 case 91:    // +onlineProviderConfig <path> - [CHOSEN, not recovered] port addition:
                             // the provider file of the in-process redirect of the service names
                             // (OnlineProvider.h), read here, before any service starts. Process
@@ -1565,6 +1580,9 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
         mapList->m_configFile =
             settings->stringGet(std::string("GSModDirectory"), std::string("mods/bf2"))
             + std::string("/settings/maplist.con");
+#if DEDICATED
+    navmesh::leaveSettings();                                   // [CHOSEN, not recovered] docs/navmesh.md
+#endif
 
     // The settings writes, in the shipped order. Slots: intSet +0x14, stringSet +0x44,
     // boolGet +0x50, boolSet +0x54 (Core/SettingsRepostitory.h).
@@ -1832,6 +1850,9 @@ bool BF2Engine::startGame(bool noAutoJoin, bool startFromMenu)   // 2nd bool fro
         if (!logicInit)                                 // IGameLogic vtable +0x10, 0x81384d0
             return false;
 
+#if DEDICATED
+        navmesh::takeOver();                              // [CHOSEN, not recovered] docs/navmesh.md
+#endif
         int port = serverSettings->m_serverPort;          // ServerSettings +0x20
         if (settings->intGet("GSPort", 16567) != 16567) // 16567 == 0x40B7
             port = settings->intGet("GSPort", 16567);   // queried a second time; intGet

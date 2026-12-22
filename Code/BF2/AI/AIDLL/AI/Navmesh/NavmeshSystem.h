@@ -31,8 +31,8 @@ public:
     bool isAdvanced() const { return m_advanced; }
     void set(const std::string& name, const std::string& value);
     void edit(const std::string& command, const std::vector<std::string>& values);
-    // Has the server go through its rotation to make the mesh of every level.
-    void prepareRotation();
+    // Has the server go through its rotation to give every level without one a mesh of its own; those named, one more.
+    void prepareRotation(const std::vector<std::string>& named);
     // Shows the mesh of one body this far around the player of this machine, 0 to stop.
     void show(float distance, const std::string& body);
     void draw();
@@ -48,7 +48,7 @@ public:
     const std::vector<NavmeshVehicle>& vehicles();
     const NavmeshVehicle* vehicle(unsigned int object);
     const std::vector<NavmeshSupply>& supplies();
-    // Whose mesh it goes by, after its width: -1 for what neither rolls nor sails.
+    // Whose mesh it goes by, after its width: -1 for what neither rolls nor sails, and when the level has none for it.
     int bodyOf(const NavmeshVehicle& vehicle) const;
     // Somebody gets onto that ladder (-1: it was not meant), or cannot. One that nobody gets onto leaves the ways.
     void climbs(int ladder, bool up, bool good);
@@ -83,6 +83,11 @@ private:
     void load();
     void step();                        // of each frame
     bool readOwnMesh(float slope, NavmeshOwn& own, double& size);
+    // Makes the level's own mesh and puts it beside its archives. Nothing in `pieces` when that fails.
+    // Every square, telling how far that is.
+    bool makeAll(std::vector<NavmeshPiece>& pieces, int threads, bool& whole);
+    bool makeOwnMesh(std::vector<NavmeshPiece>& pieces, int threads);
+    void fail(const std::string& why);
     void close();
     void put(const std::string& line);
     void sayThings(const char* when);
@@ -94,7 +99,10 @@ private:
     void dump();
 
     bool m_advanced, m_ready, m_tried, m_goesOn, m_prepares;
+    std::vector<std::string> m_named;           // the levels to prepare whatever they have
+    NavmeshPrepared m_result;                   // of this one, while preparing
     bool m_talks;                               // to the log: who keeps the shipped mesh has none
+    bool m_saidMaking;                          // its AI files say Generate or Keep: what the player has chosen no longer counts
     std::vector<std::string> m_early;           // what there was to say before that is known
     NavmeshEdits m_lines;                       // of the level's file, and of the console since
     bool m_edited;

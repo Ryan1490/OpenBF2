@@ -721,9 +721,10 @@ bool parks(const Ride& ride, float along, float room, Vec3& at)
 float widthAt(const Ride& ride, Information* primary)
 {
     NavmeshSystem& mesh = NavmeshSystem::instance();
-    const float keep = 1.2f, most = 12.0f;
+    const int body = navmeshBodyFor(BodyJeep, mesh.settings.layers);        // the narrowest the level has
+    const float keep = body == BodyJeep ? 1.2f : body == BodyArmour ? 1.6f : 2.0f, most = 12.0f;
     NavmeshSpot spot;
-    if (!mesh.store(BodyJeep).find(ride.at, 6.0f, 3.0f, 4.0f, -1, spot))
+    if (body < 0 || !mesh.store(body).find(ride.at, 6.0f, 3.0f, 4.0f, -1, spot))
         return 0.0f;
     const Mat4& points = primary->getTransformation();
     const float x = points.m[8], z = points.m[10], length = std::max(0.1f, std::sqrt(x * x + z * z));
@@ -732,7 +733,7 @@ float widthAt(const Ride& ride, Information* primary)
     {
         const Vec3 to = {spot.at.x + z / length * side * most, spot.at.y, spot.at.z - x / length * side * most};
         NavmeshSpot stops;
-        width += mesh.ways(BodyJeep).straight(spot, to, false, stops) ? most : flat(spot.at, stops.at);
+        width += mesh.ways(body).straight(spot, to, false, stops) ? most : flat(spot.at, stops.at);
     }
     return width;
 }

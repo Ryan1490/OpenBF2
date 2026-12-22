@@ -11,6 +11,7 @@
 #include "Framework/ObjectLibrary.h"
 
 #include "Core/SettingsRepostitory.h"
+#include "Game/NavmeshPreparation.h"
 #include "IO/File/FileManager.h"
 #include "IO/File/ZipArchive.h"
 
@@ -329,6 +330,29 @@ bool EditSession::navmeshCommand(const std::string& method, const std::vector<st
         m_navmesh->setEdits(arg(1) == "after" ? found->second.second : found->second.first);
         return true;
     }
+    if (m == "prepare")                                         // other levels than this one: a server does it
+    {
+        namespace navmesh = dice::hfe::navmesh;
+        if (lowered(arg(0)) == "stop")
+        {
+            navmesh::stop();
+            result = "it stops: the levels that are done have theirs";
+            return true;
+        }
+        if (!arg(0).empty())
+        {
+            if (!navmesh::start(arg(0), result))
+                return false;
+            result = "a server makes them, one level after the other (EditorNavmesh.prepare tells how far it is)";
+            return true;
+        }
+        navmesh::Progress progress;
+        if (!navmesh::look(progress))
+            result = "nothing has been prepared yet (EditorNavmesh.prepare all | <level>[,<level>...] | stop)";
+        for (size_t i = 0; i < progress.levels.size(); ++i)
+            result += (result.empty() ? "" : "\n") + navmesh::describe(progress.levels[i]);
+        return true;
+    }
     if (!m_level.isOpen())
     {
         result = "no level is open";
@@ -561,10 +585,10 @@ void EditSession::planNavmesh(SavePlan& plan, bool force)
         part.refuse("the navigation mesh is NOT saved: the level has no folder of its own in this mod");
         return;
     }
-    if (isArchived(inGame + ".ai") || isArchived(inGame + ".bin"))
+    if (isArchived(inGame + ".ai"))                             // a mesh beside the archives counts before one inside
     {
-        part.refuse("the navigation mesh is NOT saved: the level's archive has an AI/Navmesh.ai or an AI/Navmesh.bin of its own, which the "
-                    "game reads first - take both out of the archive, or extract the level");
+        part.refuse("the navigation mesh is NOT saved: the level's archive has an AI/Navmesh.ai of its own, which the game reads first - "
+                    "take it out of the archive, or extract the level");
         return;
     }
     std::string old, error;

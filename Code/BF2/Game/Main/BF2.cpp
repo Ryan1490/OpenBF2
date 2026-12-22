@@ -12,6 +12,7 @@
 #include "../../Core/System.h"                      // [INFERRED] Core/System.cpp attested (anon-ns)
 #include "../../IO/SettingsManager.h"               // [INFERRED] IO/SettingsManager.cpp attested
 #include "../../Core/SettingsRepostitory.h"
+#include "../NavmeshPreparation.h"                    // [CHOSEN] +prepareNavmeshes
 #include "CommandLineJoin.h"                         // [CHOSEN] the argv join of the console entries
 
 // [UNRESOLVED] memory_update_modules takes const char*, but this call omits it.
@@ -27,6 +28,7 @@ namespace memory { void memory_update_modules(const char*) { } }
 
 #include <sstream>
 #include <iostream>
+#include <cstdlib>                                   // _Exit
 #include <cstdio>                                    // setvbuf/stdout - unbuffered server logging
 
 #if defined(_WIN32)
@@ -142,6 +144,12 @@ bool BF2::init(const std::string& commandLine)
 #endif
     memory::memory_update_modules();
 
+#if DEDICATED
+    // [CHOSEN, not recovered] docs/navmesh.md. This server plays nothing: it sees to the meshes, and ends.
+    if (navmesh::isAsked())
+        std::_Exit(navmesh::run(commandLine));
+#endif
+
     // Any of these launch options starts the game without going through the menu.
     const bool hasLevel  = !settings->stringGet("GSLoadLevel",   std::string()).empty();
     const bool hasJoin   = !settings->stringGet("GSJoinAddress", std::string()).empty();
@@ -196,6 +204,9 @@ void BF2::shutdown()
 bool BF2::run()
 {
     handleInGameWinMessages();
+#if DEDICATED
+    navmesh::frame();                               // [CHOSEN, not recovered] docs/navmesh.md
+#endif
     return m_engine->mainLoop();
 }
 

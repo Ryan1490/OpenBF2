@@ -22,6 +22,7 @@
 #include "../Objects/IObject.h"
 #include "../Objects/IPlayer.h"
 #include "../GameServer/ServerSettings.h"
+#include "../../Core/GameLogs.h"
 #include "../../Core/System.h"
 #include "../../Scene/Object/PlayerManager.h"
 
@@ -112,7 +113,7 @@ bool active() { return g_settings.enabled || !g_voices.empty() || !g_playerVoice
 // AutoVoice.log is written only once a mod declares an automatic voice or enables the bots'.
 void logLine(const char* format, ...)
 {
-    if (!active())
+    if (!active() || !writesGameLogs())
         return;
     static std::FILE* file = 0;
     if (!file)

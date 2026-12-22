@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] docs/navmesh.md. The mesh that belongs to a level, its AI/Navmesh.bin: made in the editor, with what was
-// changed by hand already in it. The game reads it and never writes one.
+// changed by hand already in it, or by the server that prepares a mod. The game reads it and never writes one.
 
 #ifndef AI_AIDLL_AI_NAVMESH_NAVMESHOWN_H
 #define AI_AIDLL_AI_NAVMESH_NAVMESHOWN_H
@@ -19,6 +19,10 @@ class NavmeshScene;
 // Changes when a file of this kind can no longer be read, or its polygons mean something else. Never for a mesh that is only
 // made better: somebody has worked on those by hand.
 const unsigned int kNavmeshFormat = 1;
+const unsigned int kNavmeshOwn = 0x314F4E42u;   // BNO1, what such a file begins with; then its format
+
+// Whether the first eight bytes are those of a file this build can read.
+inline bool isOwnOfToday(const unsigned int (&head)[2]) { return head[0] == kNavmeshOwn && head[1] == kNavmeshFormat; }
 
 // What stood in the level when its mesh was made, well enough to tell later what has changed. Another build of the game reads
 // the same level with other last digits: a centimetre is no change.

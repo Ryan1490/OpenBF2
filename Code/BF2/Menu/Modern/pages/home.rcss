@@ -274,6 +274,8 @@ body.loading { background-color: #0a0d12; }
 	background-color: #ffb454a0; border: 1dp #ffd9a0; border-radius: 16dp;
 }
 .cardTold { position: absolute; left: 44dp; bottom: 10dp; padding: 6dp 12dp; border-radius: 8dp; background-color: #0b111af0; opacity: 0; visibility: hidden; transition: opacity visibility 0.15s; pointer-events: none; }
+.cardTold.right { left: auto; right: 10dp; }
+.cardTold.high { top: 34dp; bottom: auto; }
 .pointing .cardTold { opacity: 1; visibility: visible; }
 .cardToldName { font-size: 16dp; line-height: 22dp; font-weight: bold; color: #ffffff; }
 .cardToldMore { font-size: 13dp; line-height: 18dp; color: #ffcf8f; }
@@ -294,6 +296,7 @@ body.loading { background-color: #0a0d12; }
 .cardChoice { display: flex; align-items: center; height: 34dp; padding: 0 10dp; border-radius: 6dp; font-size: 14dp; color: #e9eef5; cursor: pointer; }
 .cardChoice:hover { background-color: #ffffff14; }
 .cardInset { position: absolute; right: 12dp; bottom: 12dp; width: 116dp; height: 116dp; border: 1dp #ffffffd0; border-radius: 3dp; overflow: hidden; clip: always; background-color: #05080c; }
+.cardInset.left { right: auto; left: 12dp; }
 .cardWhole { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .cardSeen { position: absolute; border: 2dp #ff3b30; }
 .cardMap, .cardAcross, .cardUp, .cardOrigin, .cardTools { transition: all 0.28s cubic-out; }
@@ -303,7 +306,7 @@ body.loading { background-color: #0a0d12; }
 .listed .cardPole { left: -11dp; top: -11dp; width: 22dp; height: 22dp; }
 .listed .cardSpot div { left: -5dp; top: -5dp; width: 10dp; height: 10dp; }
 .listed.pointing .cardSpot.lit div { left: -11dp; top: -11dp; width: 18dp; height: 18dp; padding: 2dp; }
-.listed .cardTold { left: 246dp; top: 20dp; bottom: auto; background-color: #00000000; padding: 0; }
+.listed .cardTold { left: 246dp; right: auto; top: 20dp; bottom: auto; background-color: #00000000; padding: 0; }
 .listed .cardToldName { font-size: 21dp; line-height: 28dp; }
 .listed .cardToldMore { font-size: 15dp; line-height: 22dp; }
 .cardHint { position: absolute; left: 246dp; top: 20dp; width: 270dp; font-size: 14dp; line-height: 20dp; color: #8a97a8; transition: opacity 0.15s; }
@@ -325,7 +328,7 @@ body.loading { background-color: #0a0d12; }
 .cardVehicle .cardIcon { width: 24dp; height: 24dp; margin-right: 8dp; }
 .cardCount { font-weight: bold; color: #ffffff; }
 .cardVehicle .cardCount { width: 38dp; text-align: right; }
-.cardDelay { width: 74dp; text-align: right; font-size: 13dp; color: #a4b0c0; }
+.cardDelay { width: 74dp; text-align: right; white-space: nowrap; font-size: 13dp; color: #a4b0c0; }
 .cardBand { display: flex; align-items: center; padding: 6dp 10dp 6dp 12dp; height: 46dp; decorator: horizontal-gradient( #7a221acc #3a1512a0 ); }
 .cardBand.second { decorator: horizontal-gradient( #1d4a86cc #12263fa0 ); }
 .cardOwner { display: flex; align-items: center; width: 112dp; }

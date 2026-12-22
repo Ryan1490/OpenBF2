@@ -601,6 +601,14 @@ void stopping()
     state().active = false;
 }
 
+// The renderer takes its levels of quality over at ECCore 2. Given to it any later, by the scripts which that event runs, they
+// would change a level that is loaded already: its undergrowth would be built again, without the textures of its ground.
+void levelBegins()
+{
+    if (state().active)
+        useWaiting(false);
+}
+
 void modScriptsBegin()
 {
     State& s = state();
@@ -627,7 +635,6 @@ void modScriptsEnd()
     }
     s.conditions.levelSteps = s.conditions.rateSteps = 0;
     s.rate.reset();
-    useWaiting(false);
     applyProperties();
 }
 

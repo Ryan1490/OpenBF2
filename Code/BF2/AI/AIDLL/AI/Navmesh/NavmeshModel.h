@@ -50,6 +50,8 @@ public:
     bool goesRound(unsigned int object) const { return m_things.count(object) != 0; }
     // What the last report() found.
     const std::vector<NavmeshProblem>& problems() const { return m_problems; }
+    // The flags no soldier gets to, and the vehicles that stand on none of the meshes for vehicles, one line to each.
+    void unreached(std::vector<std::string>& flags, std::vector<std::string>& vehicles) const;
 
     static const char* nameOf(int body);
     static int bodyNamed(const std::string& name);      // of a vehicle or a boat, -1 for none of them
@@ -88,6 +90,13 @@ protected:
     // Every square, on that many threads. `goesOn` is asked on this one meanwhile, with how many are done and of how many;
     // false stops it. `whole`: not one is missing, else m_missing says which. False when there are too few to be of use.
     bool make(std::vector<NavmeshPiece>& pieces, int threads, const std::function<bool(int, int)>& goesOn, bool& whole);
+    // The same squares with what was changed by hand in them, setEdits(): how a level's own mesh has it. False when one of them
+    // could not be made again.
+    bool layEdits(std::vector<NavmeshPiece>& pieces, const std::vector<NavmeshBox>& changes, int threads, const std::function<void()>& breathe);
+    // The file AI/Navmesh.bin of these, `edits` laid in them, read back and opened the way the game does it. False with what is
+    // wrong about it. `compares`: they are what the stores hold.
+    bool pack(std::vector<NavmeshPiece>& pieces, const NavmeshEdits& edits, bool compares, std::vector<unsigned char>& file,
+              std::string& wrong) const;
     // Puts them in the stores. False when one of them does not go in, most likely for want of memory.
     bool place(std::vector<NavmeshPiece>& pieces);
     // What was changed by hand, from now on. `changes`: where that makes a difference.
