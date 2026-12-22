@@ -322,7 +322,7 @@ page.menu=original | Original
 menu.whoPlays | Who is playing?
 menu.localProfile | Profile on this computer
 menu.onlineProfile | Online account
-menu.newName | Name of the player
+menu.newName | Name of the player: 3 to 20 characters, no spaces or accents
 menu.password | Password
 menu.passwordKept | The password is saved: leave this empty to use it.
 menu.deleteAsk | Delete this profile? Its settings and keys will be lost.
@@ -379,7 +379,7 @@ menu.kills | KILLS
 menu.deaths | DEATHS
 menu.loginFailed | This profile cannot be opened.
 menu.onlineFailed | The login failed: wrong password, or the service is not there.
-menu.badName | This name cannot be used.
+menu.badName | This name cannot be used: 3 to 20 characters, no spaces, accents or quotes.
 menu.nameTaken | This name is taken.
 menu.deleteFailed | This profile could not be deleted.
 menu.notReady | The game is not ready, try again.

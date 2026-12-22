@@ -460,7 +460,9 @@ public:
     {
         const std::string wanted = ansi(name);
         ILocalProfileManager* const manager = profileManager();
-        if (!manager || wanted.empty() || wanted.find_first_of("\"\\/:*?<>|") != std::string::npos)
+        // The game's own rules, but told in the language of the page: its message is in the game's, and names none of them.
+        std::string which;
+        if (!manager || !host() || !host()->validateProfileName(wanted, which) || wanted.find_first_of("/:*?<>|") != std::string::npos)
             return "menu.badName";
         if (manager->hasProfile(wanted))
             return "menu.nameTaken";

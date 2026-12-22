@@ -322,7 +322,7 @@ page.menu=original | D'origine
 menu.whoPlays | Qui joue ?
 menu.localProfile | Profil sur ce PC
 menu.onlineProfile | Compte en ligne
-menu.newName | Nom du joueur
+menu.newName | Nom du joueur : 3 à 20 caractères, sans espace ni accent
 menu.password | Mot de passe
 menu.passwordKept | Mot de passe enregistré : laissez vide pour l'utiliser.
 menu.deleteAsk | Supprimer ce profil ? Ses réglages et ses touches seront perdus.
@@ -379,7 +379,7 @@ menu.kills | TUÉS
 menu.deaths | MORTS
 menu.loginFailed | Ce profil ne s'ouvre pas.
 menu.onlineFailed | La connexion au compte a échoué : mot de passe faux ou service absent.
-menu.badName | Ce nom ne convient pas.
+menu.badName | Ce nom ne convient pas : 3 à 20 caractères, sans espace, accent ni guillemet.
 menu.nameTaken | Ce nom existe déjà.
 menu.deleteFailed | Ce profil n'a pas pu être supprimé.
 menu.notReady | Le jeu n'est pas prêt, réessayez.
