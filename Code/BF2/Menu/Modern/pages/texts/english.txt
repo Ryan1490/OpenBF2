@@ -1,6 +1,7 @@
 # Texts of the graphics settings page, in UTF-8. One text per line: "name | text".
 # For a setting: "name | label | help". For a value: "name=value | text". For a unit: "name.unit | # m", where # is
-# the value and %% the same in percent. What a translation leaves out is taken from here.
+# the value and %% the same in percent. For when it works, if that is neither at once, nor with the next map, nor at
+# the next start: "name.when | sentence". What a translation leaves out is taken from here.
 
 ui.title | Options
 ui.back | Reset all
@@ -441,7 +442,8 @@ game.autoReload | Automatic reload | Reloads as soon as the magazine is empty.
 game.reverseWheel | Reversed wheel | Direction of the wheel in the list of weapons.
 game.tutorial | Help messages | The spoken and written advice for a beginner.
 game.outOfVoting | Ignore votes | The votes of a server are no longer shown.
-game.intro | Films at the start
+game.intro | Films at the start | Those played before the menu.
+game.intro.when | Works from the next start of the game on.
 game.mapRotates | The minimap turns | Yes: the top is always in front of you. No: it is always north.
 game.crosshairColour | Colour of the crosshair
 game.crosshairColour=white | White
@@ -453,11 +455,13 @@ game.crosshairColour=cyan | Cyan
 game.crosshairColour=pink | Pink
 game.crosshairAlpha | Opacity of the crosshair
 game.crosshairAlpha.unit | %%
-game.minimapAlpha | Opacity of the minimap
+game.minimapAlpha | Opacity of the minimap | Its ground, and that of the large map.
+game.minimapAlpha.when | Works as soon as the large map is opened or closed.
 game.minimapAlpha.unit | %%
-game.iconAlpha | Opacity of the icons on the map
+game.iconAlpha | Opacity of the icons on the map | Flags, soldiers and vehicles, on the minimap and the large map.
+game.iconAlpha.when | Works as soon as the large map is opened or closed.
 game.iconAlpha.unit | %%
-game.hudAlpha | Opacity of the HUD's backgrounds
+game.hudAlpha | Opacity of the HUD's backgrounds | The dark bars behind health, ammunition and the icons of actions.
 game.hudAlpha.unit | %%
 menu.again | Play again
 menu.botsShort | bots
