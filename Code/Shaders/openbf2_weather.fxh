@@ -30,9 +30,13 @@
 // [20]    a slice on the map of the ground, across and down; how many lie beside each other, and how many there are
 // [21]    the mist on the ground: what is lost there in a metre; 1 / the metres up to where a third of it is left; the height of the
 //         ground around the camera
-// [22]    its colour; 0 without any, 1 without the volume, 2 with it
+// [22]    its colour; 0 without any of it or of the sand below, 1 without the volume, 2 with it
 // [23]    the way to the sun; its share of the light in the mist
-float4 WeatherData[24];
+// [24]    the wall of a storm of sand (Weather::wall): how far behind it a place is, times x and z and what is added, from -0.5 to 0.5 where
+//         the sand grows; 1 / the metres up to where a third of it is left
+// [25]    what is lost in the sand in a metre: before the wall, and how much more behind it; the way along the wall, x and z
+// [26]    the colour of the sand; 1 while there is any
+float4 WeatherData[27];
 
 // What stands on the level, seen from the sky: beside each other, near and level.
 sampler WeatherRoofs : register(s12);
@@ -179,12 +183,6 @@ float3 LyingAt(float3 world)
 
 // ---- the mist on the ground --------------------------------------------------------------------------------
 
-// What is lost of the light in a metre at this place, weather::sightAt.
-float MistAt(float3 world)
-{
-	return WeatherData[21].x * exp(-max((world.y - LandAt(world).y) * WeatherData[21].y, -1.0));
-}
-
 float4 MistSlice(float2 at, float slice)
 {
 	float row = floor((slice + 0.5) / WeatherData[20].z);
@@ -198,13 +196,63 @@ float MistSun(float3 way)
 	return 0.65 + 0.35 * 0.7975 / pow(1.2025 - 0.9 * dot(way, WeatherData[23].xyz), 1.5);
 }
 
-// Its light where the sun and the sky are open, seen in this direction.
-float3 MistLight(float3 way)
+// The mean of exp(-height) over a way that goes straight from one height to another.
+float MistMean(float from, float to)
 {
-	return WeatherData[22].rgb * (1.0 - WeatherData[23].w + WeatherData[23].w * MistSun(way));
+	float low = max(from, -1.0), high = max(to, -1.0), rise = high - low;
+	return abs(rise) > 0.02 ? (exp(-low) - exp(-high)) / rise : exp(-low);
 }
 
-// What the mist between the camera and a place adds to the light from there, and in w what it leaves of it.
+#if defined(OPENBF2_COMPILER)
+// The wall of a storm of sand from before it: heaps that roll over each other. How tall it stands at this place, and how bright it is,
+// the more so on top of a heap. `at`: metres along the wall, metres above the ground.
+float2 WallLook(float2 at)
+{
+	at.y -= 5.0 * WeatherData[4].x;                             // a whole number of times over each of these before the seconds begin again
+	float broad = tex2Dlod(WeatherPattern, float4(at / 2500.0, 0.0, 1.0)).a;
+	float heap = tex2Dlod(WeatherPattern, float4(at / 500.0, 0.0, 2.5)).a;
+	float over = tex2Dlod(WeatherPattern, float4((at + float2(0.0, 40.0)) / 500.0, 0.0, 2.5)).a;
+	float fine = tex2Dlod(WeatherPattern, float4(at.yx / 125.0, 0.0, 2.0)).a;
+	float overFine = tex2Dlod(WeatherPattern, float4((at.yx + float2(10.0, 0.0)) / 125.0, 0.0, 2.0)).a;
+	return float2(0.6 + 0.55 * broad + 0.3 * heap, 0.85 + 0.18 * broad + 0.44 * (heap - over) + 0.14 * (fine - overFine));
+}
+#endif
+
+// What the mist and the sand between two places add to the light from the second, and in w what they leave of it: Weather::mistBetween.
+float4 MistAlong(float3 from, float3 world, float3 way)
+{
+	float metres = length(world - from);
+	float here = from.y - LandAt(from).y, there = world.y - LandAt(world).y;
+	float lost = WeatherData[21].x * metres * MistMean(here * WeatherData[21].y, there * WeatherData[21].y);
+	float3 light = WeatherData[22].rgb * lost;
+	if (WeatherData[26].w > 0.5)
+	{
+		// The wall of a storm is a plane here. What counts is how much of the way lies behind it.
+		float2 behind = float2(dot(from.xz, WeatherData[24].xy), dot(world.xz, WeatherData[24].xy)) + WeatherData[24].z;
+		float rise = behind.x - behind.y;
+		float cross = saturate(behind.x / (abs(rise) > 0.0001 ? rise : 0.0001));
+		float begin = behind.x >= 0.0 ? 0.0 : behind.y > 0.0 ? cross : 1.0;
+		float end = behind.y >= 0.0 ? 1.0 : behind.x > 0.0 ? cross : 0.0;
+		float tall = WeatherData[24].w, bright = 1.0;
+		#if defined(OPENBF2_COMPILER)
+			if (behind.x * behind.y < 0.0)
+			{
+				float3 entry = lerp(from, world, cross);
+				float2 look = lerp(1.0, WallLook(float2(dot(entry.xz, WeatherData[25].zw), lerp(here, there, cross))), saturate(metres * cross / 60.0));
+				tall /= look.x;
+				bright = look.y;
+			}
+		#endif
+		float part = end > begin ? (end - begin) * MistMean(lerp(here, there, begin) * tall, lerp(here, there, end) * tall) : 0.0;
+		float sand = max(WeatherData[25].x * MistMean(here * tall, there * tall) + WeatherData[25].y * part, 0.0) * metres;
+		light += WeatherData[26].rgb * (bright * sand);
+		lost += sand;
+	}
+	float left = exp(-lost);
+	return float4(light * ((1.0 - left) / max(lost, 0.00001) * (1.0 - WeatherData[23].w + WeatherData[23].w * MistSun(way))), left);
+}
+
+// The same for all that lies before the camera.
 float4 MistBefore(float3 world)
 {
 	float4 mist = float4(0.0, 0.0, 0.0, 1.0);
@@ -226,14 +274,10 @@ float4 MistBefore(float3 world)
 	}
 	if (WeatherData[22].w > 0.5 && past > 0.0)
 	{
-		// Beyond the volume, or without one: the mean over the way, as if the ground went straight from here to there.
-		float here = max((from.y - LandAt(from).y) * WeatherData[21].y, -1.0);
-		float there = max((world.y - LandAt(world).y) * WeatherData[21].y, -1.0);
-		float rise = there - here;
-		float mean = abs(rise) > 0.02 ? (exp(-here) - exp(-there)) / rise : exp(-here);
-		float left = exp(-WeatherData[21].x * mean * past);
-		mist.rgb += MistLight(away / max(far, 0.001)) * (mist.a * (1.0 - left));
-		mist.a *= left;
+		// Beyond the volume, or without one.
+		float4 beyond = MistAlong(from, world, away / max(far, 0.001));
+		mist.rgb += beyond.rgb * mist.a;
+		mist.a *= beyond.a;
 	}
 	return mist;
 }

@@ -390,7 +390,10 @@ void placeMist(const Vec3& eye)
     g_draw.blown[2] -= 0.7 * g_look.windZ * seconds;
     g_draw.level = from.land && from.land->ready() ? from.land->levelAt(eye.x, eye.z) : eye.y - 2.0f;
     const air::Detail detail = static_cast<air::Detail>(std::max(1, std::min(static_cast<int>(air::DetailCount) - 1, settings().fog)));
-    if (dx9rend::cameraIsUnderWater() || !air::ready(device(), g_draw.air ? detail : air::Simple, weather::mistIn(g_look.levels), g_draw.mist))
+    const weather::Weather::Wall wall = from.weather->wall();
+    const float lost = weather::mistIn(g_look.levels).lost + weather::sandIn(g_look.levels).lost;
+    if (dx9rend::cameraIsUnderWater()
+        || !air::ready(device(), g_draw.air ? detail : air::Simple, lost, std::max(lost, std::max(wall.before, wall.after)), g_draw.mist))
         std::memset(&g_draw.mist, 0, sizeof(g_draw.mist));
 }
 
@@ -854,19 +857,35 @@ float throughMist(const Vec3& place)
 {
     if (!g_look.shown || !g_draw.mist.mode)
         return 1.0f;
-    const weather::Mist mist = weather::mistIn(g_look.levels);
-    const weather::Land* const land = shared()->land;
-    const float level = land && land->ready() ? land->levelAt(place.x, place.z) : g_draw.level;
-    const float x = place.x - g_draw.eye.x, y = place.y - g_draw.eye.y, z = place.z - g_draw.eye.z;
-    return std::exp(-weather::mistOver(mist, g_draw.eye.y - g_draw.level, place.y - level, std::sqrt(x * x + y * y + z * z)));
+    const weather::Shared& from = *shared();
+    const float level = from.land && from.land->ready() ? from.land->levelAt(place.x, place.z) : g_draw.level;
+    const float x = place.x - g_draw.eye.x, y = place.y - g_draw.eye.y, z = place.z - g_draw.eye.z, share = from.half > 0.0f ? 1.0f / from.half : 0.0f;
+    const weather::Weather::Place eye = { g_draw.eye.x * share, g_draw.eye.z * share, g_draw.eye.y - g_draw.level };
+    const weather::Weather::Place there = { place.x * share, place.z * share, place.y - level };
+    return std::exp(-from.weather->mistBetween(eye, there, std::sqrt(x * x + y * y + z * z)));
 }
 
 float mistHides()
 {
     if (!g_look.shown || !g_draw.mist.mode)
         return 0.0f;
-    const weather::Mist mist = weather::mistIn(g_look.levels);
-    return 2.0f / std::max(0.001f, mist.lost * std::exp(-bounded((g_draw.eye.y - g_draw.level) / mist.high, -1.0f, 5.0f)));
+    const auto until = [](const weather::Mist& mist, float up) { return 2.0f / std::max(0.001f, mist.lost * std::exp(-bounded(up / mist.high, -1.0f, 5.0f))); };
+    const float up = g_draw.eye.y - g_draw.level;
+    float nearest = until(weather::mistIn(g_look.levels), up);
+    // Before a wall of sand, and behind one that has gone by: as far as that is, and a little into it.
+    const weather::Shared& from = *shared();
+    const weather::Weather::Wall wall = from.weather->wall();
+    weather::Mist sand = weather::sandIn(g_look.levels);
+    if (wall.before > 0.0f || wall.after > 0.0f)
+    {
+        const float steep = std::sqrt(wall.alongX * wall.alongX + wall.alongZ * wall.alongZ) / std::max(from.half, 1.0f);
+        const float behind = (g_draw.eye.x * wall.alongX + g_draw.eye.z * wall.alongZ) / std::max(from.half, 1.0f) + wall.come - 0.5f;
+        sand.lost = behind < 0.0f ? wall.before : wall.after;
+        nearest = std::min(nearest, until(sand, up));
+        sand.lost = behind < 0.0f ? wall.after : wall.before;
+        nearest = std::min(nearest, until(sand, up) + std::fabs(behind) / steep);
+    }
+    return nearest;
 }
 
 void applyTo(void* d3dxEffect)

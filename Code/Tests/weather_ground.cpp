@@ -158,6 +158,10 @@ const View kViews[] = {
     { "sable", "clear", 1, "sandstorm", 3, 12, -3, false },
     { "toit", "clear", 1, "fog", 3, 12, -10, false, 15 },    { "helico", "clear", 1, "fog", 3, 12, -20, false, 60 },
     { "avion", "clear", 1, "fog", 0.6f, 12, -14, false, 250 },
+    // Towards the wall of a storm of sand, that comes or that has gone by.
+    { "mur_loin", "clear", 1, "sandstorm", 0.27f, 0, 8, false },   { "mur", "clear", 1, "sandstorm", 0.4f, 25, 10, false },
+    { "mur_pres", "clear", 1, "sandstorm", 0.46f, 0, 14, false },  { "mur_helico", "clear", 1, "sandstorm", 0.38f, -20, -4, false, 120 },
+    { "mur_parti", "sandstorm", 1, "clear", 0.6f, 180, 6, false }, { "sable_haut", "clear", 1, "sandstorm", 3, 12, -14, false, 250 },
 };
 
 // The blocks of the scene.
@@ -445,7 +449,7 @@ int main(int count, char** words)
         const Vec3 eye = { 0.0f, ground(0, 0.0f, 0.0f) + 1.7f + view.lift, 0.0f };
         const fx::Look look = lookAt(weather, eye, sun, fog, sunColor);
 
-        const float turn = view.turn * 3.14159265f / 180.0f, tilt = view.up * 3.14159265f / 180.0f;
+        const float turn = (view.turn + (std::strncmp(view.name, "mur", 3) ? 0.0f : weather.state().after.from)) * 3.14159265f / 180.0f, tilt = view.up * 3.14159265f / 180.0f;
         const float forward[3] = { std::sin(turn) * std::cos(tilt), std::sin(tilt), std::cos(turn) * std::cos(tilt) };
         const float half = 0.5f, wide = half * width / height;
         const float right[3] = { std::cos(turn) * wide, 0.0f, -std::sin(turn) * wide };
@@ -477,7 +481,9 @@ int main(int count, char** words)
             geom::tracks::forget();
         geom::tracks::place(all.tracks);
         all.ground = &geom::clouds::ground();
-        if (!geom::air::ready(d3d, static_cast<geom::air::Detail>(detail), weather::mistIn(look.levels), all.mist))
+        const weather::Weather::Wall wall = weather.wall();
+        const float lost = weather::mistIn(look.levels).lost + weather::sandIn(look.levels).lost;
+        if (!geom::air::ready(d3d, static_cast<geom::air::Detail>(detail), lost, (std::max)(lost, (std::max)(wall.before, wall.after)), all.mist))
             return 7;
         all.eye = eye;
         std::memcpy(all.right, right, sizeof(right));

@@ -53,6 +53,7 @@ struct Colours
     float hazeShare;                    // how much of that is the weather's, 0 to 1
     float hazeUp;                       // how much air there is straight above
     float glow[3];                      // on the side of the sun
+    float mist[3], dust[3];             // of a mist on the ground, and of the sand that a storm carries
 };
 Colours coloursFor(const weather::Levels& levels, const float fog[3], const float sun[3], const float tint[4]);
 

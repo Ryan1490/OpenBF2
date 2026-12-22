@@ -16,7 +16,7 @@ namespace air {
 
 enum Detail { None, Simple, Lying, Banks, Shafts, DetailCount };       // openbf2.weatherLook.fog: 1 without the volume, to 4
 
-// What the shaders have to know: WeatherData [16] to [23] of openbf2_weather.fxh. `mode`: 0 nothing, 1 without the volume, 2 with it.
+// What the shaders have to know: WeatherData [16] to [26] of openbf2_weather.fxh. `mode`: 0 nothing, 1 without the volume, 2 with it.
 struct Place
 {
     int   mode;
@@ -26,8 +26,9 @@ struct Place
     int   across, slices;                                   // tiles beside each other, and all of them
 };
 
-// Once per picture. False: the card has no room for the volume.
-bool ready(IDirect3DDevice9* device, Detail detail, const weather::Mist& mist, Place& place);
+// Once per picture. `lost`: of the light in a metre, where the camera is; `most`: anywhere, such as behind a wall of sand. False: the card
+// has no room for the volume.
+bool ready(IDirect3DDevice9* device, Detail detail, float lost, float most, Place& place);
 void release();                                             // before the device is reset, too
 
 // After the shadows of the sun. `constants`: WeatherData. `drift`: metres that the wind has blown the banks; `warm`: the colour of the

@@ -37,6 +37,8 @@ const char* const kModes[ModeCount] = { "original", "fixed", "dynamic" };
 const float kLightest = 0.35f;          // the rain and the snow that a client of the original game may miss
 const float kSweep = 0.6f;              // of the time that a change takes in one place: between the one horizon and the other
 const float kFar = 3.0f;                // halves of the map: half of the way to a horizon, for what follows
+const float kWallReach = 1.2f;          // halves of the map: how far from its middle a wall of sand is after a quarter of its time
+const float kWallDeep = 0.12f;          // from clear air to all of it
 const float kPi = 3.14159265f;
 const Kind  kAnything = -1;
 
@@ -137,7 +139,7 @@ namespace {
 float lostIn(const Levels& levels)
 {
     return 0.0027f * levels.rain * levels.rain + 0.0023f * levels.storm + 0.0136f * levels.snow * levels.snow * levels.snow
-         + 0.004f * levels.fog * levels.fog + 0.009f * levels.sand * levels.sand;
+         + 0.004f * levels.fog * levels.fog;
 }
 
 // A twentieth of the contrast is left there.
@@ -149,8 +151,13 @@ float sightIn(const Levels& levels) { return sightThrough(lostIn(levels)); }
 
 Mist mistIn(const Levels& levels)
 {
-    const float fog = 0.027f * levels.fog * levels.fog, sand = 0.041f * levels.sand * levels.sand;
-    const Mist result = { fog + sand, fog + sand > 0.0f ? (12.0f * fog + 30.0f * sand) / (fog + sand) : 12.0f };
+    const Mist result = { 0.027f * levels.fog * levels.fog, 12.0f };
+    return result;
+}
+
+Mist sandIn(const Levels& levels)
+{
+    const Mist result = { 0.05f * levels.sand * levels.sand, 90.0f };
     return result;
 }
 
@@ -164,7 +171,7 @@ float mistOver(const Mist& mist, float from, float to, float metres)
 
 float sightAt(const Levels& levels, float above)
 {
-    return sightThrough(lostIn(levels) + mistOver(mistIn(levels), above, 0.0f, 1.0f));
+    return sightThrough(lostIn(levels) + mistOver(mistIn(levels), above, 0.0f, 1.0f) + mistOver(sandIn(levels), above, 0.0f, 1.0f));
 }
 
 // --- the kinds ---
@@ -531,7 +538,7 @@ double Weather::untilNext() const
 
 void Weather::changeTo(Kind kind, float seconds)
 {
-    const Levels here = levelsWith(changeAt(0.0f, 0.0f));       // without the limit, which has its own way
+    const Levels here = levelsWith(changeAt(0.0f, 0.0f), 0.0f, 0.0f);       // without the limit, which has its own way
     Levels goal = goalOf(kind);
     m_state.before = here;
     if (here.wind <= 0.0f)
@@ -711,7 +718,37 @@ float Weather::fallenAt(float x, float z) const
     return middle > 0.0f ? bounded(within(changeAt(x, z), 0.4f, 1.0f) / middle, 0.0f, 1.0f) : 0.0f;
 }
 
-Levels Weather::levelsWith(float at) const
+Weather::Wall Weather::wall() const
+{
+    // It comes over the horizon, crosses the map in half of the time, and leaves over the other horizon.
+    const float gone = 1.0f - 2.0f * change();
+    const float at = kWallReach * gone / std::max(1.0f - std::fabs(gone), 0.0001f);
+    const float angle = m_state.after.from * kPi / 180.0f, left = 1.0f - eased(m_state.limit);
+    Levels before = m_state.before, after = m_state.after;
+    before.sand *= left;
+    after.sand *= left;
+    const Wall result = { std::sin(angle) / kWallDeep, std::cos(angle) / kWallDeep, 0.5f - at / kWallDeep, sandIn(before).lost, sandIn(after).lost };
+    return result;
+}
+
+// As MistBefore of openbf2_weather.fxh.
+float Weather::mistBetween(const Place& from, const Place& to, float metres) const
+{
+    const float mist = mistOver(mistIn(levelsAt(from.x, from.z)), from.up, to.up, metres);
+    const Wall front = wall();
+    if (front.before <= 0.0f && front.after <= 0.0f)
+        return mist;
+    // The wall is a plane here: what of the way lies behind it?
+    const float a = from.x * front.alongX + from.z * front.alongZ + front.come - 0.5f, b = to.x * front.alongX + to.z * front.alongZ + front.come - 0.5f;
+    const float begin = a >= 0.0f ? 0.0f : b > 0.0f ? a / (a - b) : 1.0f, end = b >= 0.0f ? 1.0f : a > 0.0f ? a / (a - b) : 0.0f;
+    const auto over = [&](float one, float other) {
+        const Mist sand = { 1.0f, sandIn(Levels()).high };
+        return other <= one ? 0.0f : mistOver(sand, from.up + (to.up - from.up) * one, from.up + (to.up - from.up) * other, metres * (other - one));
+    };
+    return mist + front.before * over(0.0f, 1.0f) + (front.after - front.before) * over(begin, end);
+}
+
+Levels Weather::levelsWith(float at, float x, float z) const
 {
     const Levels& a = m_state.before;
     const Levels& b = m_state.after;
@@ -721,7 +758,8 @@ Levels Weather::levelsWith(float at) const
     here.snow = grown(a.snow, b.snow, at, 0.4f, 1.0f, 0.0f, 0.6f);
     here.storm = grown(a.storm, b.storm, at, 0.6f, 1.0f, 0.0f, 0.4f);
     here.fog = grown(a.fog, b.fog, at, 0.2f, 1.0f, 0.0f, 0.8f);
-    here.sand = grown(a.sand, b.sand, at, 0.3f, 1.0f, 0.0f, 0.7f);
+    const Wall front = wall();
+    here.sand = std::sqrt(between(a.sand * a.sand, b.sand * b.sand, bounded(x * front.alongX + z * front.alongZ + front.come, 0.0f, 1.0f)));
     here.lightning = grown(a.lightning, b.lightning, at, 0.6f, 1.0f, 0.0f, 0.4f);
     here.wind = grown(a.wind, b.wind, at, 0.0f, 0.6f, 0.2f, 1.0f);
     here.from = towards(a.from, b.from, within(at, 0.0f, 0.6f));
@@ -732,7 +770,7 @@ Levels Weather::levelsAt(float x, float z) const
 {
     if (!m_state.on)
         return Levels();
-    Levels here = levelsWith(changeAt(x, z));
+    Levels here = levelsWith(changeAt(x, z), x, z);
     if (m_state.limit > 0.0f)
     {
         Levels light = here;

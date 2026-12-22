@@ -38,14 +38,15 @@ Levels between(const Levels& a, const Levels& b, float share);
 
 // How far one sees through it, in metres; 0: as far as the map lets one. The picture fades by it.
 float sightIn(const Levels& levels);
-// The mist and the sand that lie on the ground beside that: how much of the light is lost there in a metre, and how many metres up a
-// third of it is left. In a hollow it is thicker.
+// What lies on the ground beside that, a mist and the sand of a storm: how much of the light is lost there in a metre, and how many
+// metres up a third of it is left. In a hollow it is thicker.
 struct Mist { float lost, high; };
 Mist mistIn(const Levels& levels);
+Mist sandIn(const Levels& levels);
 // How much of it is on a way: the light that comes through is exp(-that). `from` and `to`: metres above the ground around either end.
 float mistOver(const Mist& mist, float from, float to, float metres);
-// How far one sees through both, from so many metres above the ground around to somebody who stands on it; 0: as far as the map lets
-// one. Bots see no further.
+// How far one sees through all of it, from so many metres above the ground around to somebody who stands on it; 0: as far as the map
+// lets one. Bots see no further.
 float sightAt(const Levels& levels, float above);
 
 // The kinds of weather there are: the engine's own, then what a mod or a level adds.
@@ -160,6 +161,13 @@ public:
     float  changeAt(float x, float z) const;                        // the same in this place
     // What of the rain or the snow of this change has come here, 0 to 1 of what the middle has: the ground is not wet before it.
     float  fallenAt(float x, float z) const;
+    // The sand of a storm comes as a wall, with clear air before it. How much of the change has come to a place: x * alongX +
+    // z * alongZ + come, kept between 0 and 1. And what is lost there in a metre (sandIn) before it has come, and after.
+    struct Wall { float alongX, alongZ, come, before, after; };
+    Wall   wall() const;
+    // How much mist and sand is on the way between two places, as mistOver. `up`: metres above the ground around.
+    struct Place { float x, z, up; };
+    float  mistBetween(const Place& from, const Place& to, float metres) const;
     // With gusts: metres per second and degrees.
     void   windAt(double time, float& speed, float& from) const;
     float  gustAt(double time) const;                               // 0 to 1
@@ -173,7 +181,7 @@ private:
     Kind  draw(Kind now);
     float drawn(float low, float high);
     float changeTime(float seconds);
-    Levels levelsWith(float progress) const;
+    Levels levelsWith(float progress, float x, float z) const;
     Levels goalOf(Kind kind);
 
     Kinds    m_kinds;

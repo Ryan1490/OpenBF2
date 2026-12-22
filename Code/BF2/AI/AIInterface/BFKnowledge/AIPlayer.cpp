@@ -394,6 +394,13 @@ float AIPlayer::getViewDistance()
     return weather::sightFrom(from, distance);
 }
 
+bool AIPlayer::sees(const Vec3& place)
+{
+    const Mat4& eye = *static_cast<const Mat4*>(getCameraTransformation());
+    const Vec3 from = { eye.m[12], eye.m[13], eye.m[14] };
+    return weather::sees(from, place);
+}
+
 // bf2: a plain store to +0x0C.
 // ELF 0x83FC9A0.
 void AIPlayer::setViewDistance(float distance)

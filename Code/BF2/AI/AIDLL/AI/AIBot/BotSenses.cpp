@@ -410,6 +410,8 @@ void BotSenses::see(const double& slice)
             }
             if (!take)
                 continue;
+            if (!player->sees(object->getPosition()))       // [CHOSEN, not recovered] docs/weather.md: true without a weather
+                continue;
             {
                 const float distSq = distanceSqTo(own, object);
                 m_sortBuffer.push_back(std::make_pair(distSq, object->forceGetInformation(side, false)));

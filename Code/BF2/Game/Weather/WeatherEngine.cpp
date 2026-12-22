@@ -431,7 +431,8 @@ void calm()
 void blow() {}
 void show(double)                       // nothing to look at, but bots that look through the mist
 {
-    if (mistIn(s_weather.levels()).lost > 0.0f)
+    const Weather::Wall sand = s_weather.wall();
+    if (s_weather.active() && (mistIn(s_weather.levels()).lost > 0.0f || sand.before > 0.0f || sand.after > 0.0f))
         learnMap();
 }
 void calm() {}
@@ -449,15 +450,38 @@ const File& file() { return files().file; }
 float halfOfMap() { return s_shared.half; }
 const Land& land() { return s_land; }
 
+namespace {
+
+Weather::Place placeOf(const Vec3& at)
+{
+    const float half = s_shared.half;
+    const Weather::Place place = { half > 0.0f ? at.x / half : 0.0f, half > 0.0f ? at.z / half : 0.0f,
+                                   s_land.ready() ? at.y - s_land.levelAt(at.x, at.z) : 1.7f };
+    return place;
+}
+
+// Nobody finds a man where only the largest things still show: at three quarters of what one sees.
+const float kFound = 0.75f;
+
+} // namespace
+
 float sightFrom(const Vec3& eye, float own)
 {
     if (!s_weather.active())
         return own;
-    const float half = s_shared.half;
-    const Levels here = half > 0.0f ? s_weather.levelsAt(eye.x / half, eye.z / half) : s_weather.levels();
-    // Nobody finds a man where only the largest things still show: at three quarters of that.
-    const float sight = 0.75f * sightAt(here, s_land.ready() ? eye.y - s_land.levelAt(eye.x, eye.z) : 1.7f);
+    const Weather::Place from = placeOf(eye);
+    const float sight = kFound * sightAt(s_weather.levelsAt(from.x, from.z), from.up);
     return sight > 0.0f ? (std::min)(own, sight) : own;
+}
+
+bool sees(const Vec3& eye, const Vec3& place)
+{
+    if (!s_weather.active())
+        return true;
+    const Weather::Place from = placeOf(eye), to = placeOf(place);
+    const float x = place.x - eye.x, y = place.y - eye.y, z = place.z - eye.z, metres = std::sqrt(x * x + y * y + z * z);
+    const float sight = sightIn(s_weather.levelsAt(from.x, from.z));
+    return (sight > 0.0f ? 3.0f * metres / sight : 0.0f) + s_weather.mistBetween(from, to, metres) < 3.0f * kFound;
 }
 
 void hide(bool on) { s_shared.hidden = on; }

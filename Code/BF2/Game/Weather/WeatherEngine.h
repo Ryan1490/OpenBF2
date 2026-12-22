@@ -27,6 +27,8 @@ float halfOfMap();                      // its half width in metres; 0: not know
 const Land& land();                     // not ready before some seconds of weather; on a dedicated server, of one with a mist
 // How far a bot sees from there, metres, that would see `own` on a clear day. The player beside it sees the same through the picture.
 float sightFrom(const Vec3& eye, float own);
+// And whether it sees through what stands on the way to a place, such as the wall of a storm of sand that has not come to the bot yet.
+bool sees(const Vec3& eye, const Vec3& place);
 
 // --- the server, a player's own game among them ---
 // Before the level's scripts. `demo`: one is played back; who watches it decides, unless the demo has a weather of its own.

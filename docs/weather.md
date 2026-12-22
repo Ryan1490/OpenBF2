@@ -166,9 +166,11 @@ is not in it keeps its own weather in the mode `dynamic`.
 - **Lightning** is drawn from the seed, one draw for each second of the clock: everybody sees the same bolt at the same
   time and nothing is sent for it.
 - **The ground** gets wet in a minute or so and dries slower, its hollows last; snow lies after minutes and melts into water.
-- **How far one sees** follows from the state alone: `sightIn` for what is everywhere (rain, snow, haze), `mistIn` for the mist and the
-  sand that lie on the ground, thicker in hollows. From a hill or a plane one looks over them. The picture and the bots use the same
+- **How far one sees** follows from the state alone: `sightIn` for what is everywhere (rain, snow, haze), `mistIn` for the mist and `sandIn`
+  for the sand that lie on the ground, thicker in hollows. From a hill or a plane one looks over them. The picture and the bots use the same
   numbers.
+- **A storm of sand** comes as a wall (`Weather::wall`), some hundred metres high. It shows over the horizon, crosses the map in half of the
+  time that the change takes, and leaves over the other horizon. The air before it stays clear; behind it one sees sixty metres.
 
 ## On the network
 
@@ -188,8 +190,9 @@ clocks that run apart. A client makes up for a small difference slowly.
 ## Bots
 
 A bot sees no further than the player beside it: `AIPlayer::getViewDistance` asks `weather::sightFrom` for the place and the height of its
-eyes. Without weather it gets back the number that it had. The dedicated server learns the hollows of the map for that when a mist comes, in a
-third of a millisecond of each step for some seconds.
+eyes, and `AIPlayer::sees` asks `weather::sees` for what stands between it and each enemy that it looks at, such as the wall of a storm of
+sand that has not come to the bot yet. Without weather nothing changes. The dedicated server learns the hollows of the map for that when a
+mist comes, in a third of a millisecond of each step for some seconds.
 
 ## In the picture
 

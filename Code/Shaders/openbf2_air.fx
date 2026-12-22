@@ -73,25 +73,43 @@ float4 PlacePixel(Corner input, uniform bool shafts) : COLOR0
 	float3 place = WeatherData[16].xyz + way * (along * along / WeatherData[16].w);
 
 	float open = OpenSky(place);
-	float thick = MistAt(place);
+	float above = place.y - LandAt(place).y;
+	float fog = WeatherData[21].x * exp(-max(above * WeatherData[21].y, -1.0));
+	float bank = 0.5, wisp = 0.5;
 	if (AirDrift.w > 0.0)
 	{
 		// Banks as long as a street, and wisps in them. On the whole there is as much of it as without, and never so little that somebody
 		// would see much further than those who are spared this.
-		float bank = tex3Dlod(BankSampler, float4((place + AirDrift.xyz) / float3(620.0, 150.0, 620.0), 0.0)).r;
-		float wisp = tex3Dlod(BankSampler, float4((place + AirDrift.xyz * 1.4) / float3(130.0, 60.0, 130.0) + 0.37, 0.0)).r;
-		thick *= lerp(1.0, (0.65 + 0.7 * smoothstep(0.1, 0.9, bank)) * (0.2 + 1.6 * smoothstep(0.15, 0.85, wisp)), AirDrift.w);
+		bank = tex3Dlod(BankSampler, float4((place + AirDrift.xyz) / float3(620.0, 150.0, 620.0), 0.0)).r;
+		wisp = tex3Dlod(BankSampler, float4((place + AirDrift.xyz * 1.4) / float3(130.0, 60.0, 130.0) + 0.37, 0.0)).r;
+		fog *= (0.65 + 0.7 * smoothstep(0.1, 0.9, bank)) * (0.2 + 1.6 * smoothstep(0.15, 0.85, wisp));
+	}
+	float sand = 0.0, bright = 1.0;
+	if (WeatherData[26].w > 0.5)
+	{
+		// The wall that it comes in bulges.
+		float behind = dot(place.xz, WeatherData[24].xy) + WeatherData[24].z + 0.5 + (bank + wisp - 1.0);
+		float tall = WeatherData[24].w;
+		#if defined(OPENBF2_COMPILER)
+			// It is not the same all the way in: that would show as rays.
+			float deep = dot(place.xz, float2(-WeatherData[25].w, WeatherData[25].z));
+			float2 look = lerp(WallLook(float2(dot(place.xz, WeatherData[25].zw) + 0.8 * deep, above + 0.5 * deep)), 1.0, saturate(behind - 0.5));
+			tall /= look.x;
+			bright = look.y;
+		#endif
+		sand = (WeatherData[25].x + WeatherData[25].y * saturate(behind)) * exp(-max(above * tall, -1.0)) * (0.55 + 0.9 * wisp);
 	}
 	// Under a roof there is little of it, and little light.
-	thick *= 0.25 + 0.75 * open;
+	float thick = (fog + sand) * (0.25 + 0.75 * open);
+	float3 color = lerp(WeatherData[22].rgb, WeatherData[26].rgb * bright, sand / max(fog + sand, 0.0000001));
 
-	// MistLight, with what stands between the sun and this place.
+	// As MistAlong, with what stands between the sun and this place.
 	float share = WeatherData[23].w;
 	float lit = CloudsOver(place) / WeatherData[6].w;
 	if (shafts)
 		lit *= SunThere(place);
 	float3 sun = MistSun(way) * lit * AirWarm.rgb;
-	float3 light = WeatherData[22].rgb * (1.0 - share + share * sun) * (0.6 + 0.4 * open);
+	float3 light = color * (1.0 - share + share * sun) * (0.6 + 0.4 * open);
 	return float4(light, thick);
 }
 

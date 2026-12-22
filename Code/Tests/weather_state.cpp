@@ -223,7 +223,7 @@ void sight()
     CHECK(sightIn(kinds.levelsOf(Rain)) > 1500.0f && sightIn(kinds.levelsOf(Storm)) > 500.0f && sightIn(kinds.levelsOf(Storm)) < 700.0f);
     // The mist lies on the ground: a man in it, one on a roof, a helicopter, a plane. Who flies can still fly.
     const Levels fog = kinds.levelsOf(Fog), sand = kinds.levelsOf(Sandstorm);
-    CHECK(sightIn(kinds.levelsOf(Blizzard)) < 250.0f && sightIn(fog) > 700.0f && sightIn(sand) > 300.0f);
+    CHECK(sightIn(kinds.levelsOf(Blizzard)) < 250.0f && sightIn(fog) > 700.0f && sightIn(sand) == 0.0f);
     CHECK(sightAt(fog, 1.7f) < 110.0f && sightAt(fog, 1.7f) > 95.0f && sightAt(sand, 1.7f) < 65.0f && sightAt(sand, 1.7f) > 55.0f);
     CHECK(sightAt(fog, -5.0f) < 0.9f * sightAt(fog, 1.7f) && sightAt(fog, 15.0f) > 1.3f * sightAt(fog, 1.7f));
     CHECK(sightAt(fog, 40.0f) > 230.0f && sightAt(fog, 400.0f) > 550.0f && sightAt(fog, 400.0f) < sightIn(fog));
@@ -239,6 +239,71 @@ void sight()
             sum += mist.lost * std::exp(-(way[0] + (way[1] - way[0]) * (i + 0.5) / 2000.0) / mist.high) * way[2] / 2000.0;
         CHECK(std::fabs(mistOver(mist, way[0], way[1], way[2]) - sum) < 0.01 * sum + 0.0001);
     }
+}
+
+// A storm of sand comes as a wall: clear air on this side of it, nothing to be seen on the other.
+void wallOfSand()
+{
+    for (int leaves = 0; leaves < 2; ++leaves)
+        for (float degrees = 0.0f; degrees < 360.0f; degrees += 40.0f)
+        {
+            Climate climate;
+            climate.from = degrees;
+            Weather weather;
+            weather.begin(Fixed, leaves ? Sandstorm : Clear, climate, 3);
+            weather.call(leaves ? Clear : Sandstorm, 100.0f);
+            const float way = weather.state().after.from * 3.14159265f / 180.0f, x = std::sin(way), z = std::cos(way);
+            const auto share = [&](float along, float aside) {
+                const float sand = weather.levelsAt(along * x + aside * z, along * z - aside * x).sand;
+                return leaves ? 1.0f - sand * sand : sand * sand;
+            };
+            CHECK(share(1.5f, 0.0f) == 0.0f && share(-1.5f, 0.0f) == 0.0f);
+            // The first place that it reaches lies where the wind comes from; it is as straight as a wall, and crosses the map in half of its time.
+            float reached[3] = { -1.0f, -1.0f, -1.0f };
+            for (int second = 0; second <= 100; ++second, weather.advance(1.0))
+                for (int i = 0; i < 3; ++i)
+                {
+                    const float here = share(1.0f - i, 0.0f);
+                    if (reached[i] < 0.0f && here >= 0.5f)
+                        reached[i] = static_cast<float>(second);
+                    CHECK(std::fabs(share(1.0f - i, 0.9f) - here) < 0.01f);
+                    CHECK(here >= 0.0f && here <= 1.0f);
+                }
+            CHECK(reached[0] > 20.0f && reached[0] < 35.0f && std::fabs(reached[1] - 50.0f) <= 1.0f && reached[2] > 65.0f && reached[2] < 80.0f);
+            // At its end it is everywhere, however far one looks.
+            CHECK(share(1.5f, 0.0f) == 1.0f && share(-1.5f, 0.0f) == 1.0f && share(-60.0f, 3.0f) == 1.0f);
+        }
+
+    // On the way between two places counts what lies behind it: the sum of small steps.
+    Climate climate;
+    climate.from = 90.0f;
+    Weather weather;
+    weather.begin(Fixed, Clear, climate, 3);
+    weather.call(Sandstorm, 100.0f);
+    weather.advance(45.0);
+    const float half = 1000.0f;
+    const Weather::Place ways[][2] = { { { -0.5f, 0.0f, 1.7f }, { 0.0f, 0.1f, 1.7f } }, { { -0.2f, 0.0f, 1.7f }, { 0.6f, 0.0f, 1.7f } },
+                                       { { 0.6f, 0.2f, 1.7f }, { -0.4f, 0.0f, 60.0f } }, { { 0.5f, 0.0f, 1.7f }, { 0.55f, 0.0f, 1.7f } },
+                                       { { -0.3f, 0.0f, 400.0f }, { 0.9f, 0.0f, 1.7f } } };
+    for (const Weather::Place* way : ways)
+    {
+        const float x = (way[1].x - way[0].x) * half, z = (way[1].z - way[0].z) * half, up = way[1].up - way[0].up, metres = std::sqrt(x * x + z * z + up * up);
+        double sum = 0.0;
+        for (int i = 0; i < 4000; ++i)
+        {
+            const float share = (i + 0.5f) / 4000.0f;
+            const Mist sand = sandIn(weather.levelsAt(way[0].x + (way[1].x - way[0].x) * share, way[0].z + (way[1].z - way[0].z) * share));
+            sum += sand.lost * std::exp(-(way[0].up + up * share) / sand.high) * metres / 4000.0;
+        }
+        const float lost = weather.mistBetween(way[0], way[1], metres);
+        CHECK(std::fabs(lost - sum) < 0.06 * sum + 0.05);           // the wall is not quite a plane
+        CHECK(std::fabs(lost - weather.mistBetween(way[1], way[0], metres)) < 0.001 * lost + 0.001);
+    }
+    CHECK(weather.mistBetween(ways[0][0], ways[0][1], 500.0f) == 0.0f && weather.mistBetween(ways[1][0], ways[1][1], 800.0f) > 10.0f);
+    // Whoever cannot see it is spared it.
+    weather.setLimited(true);
+    weather.advance(200.0);
+    CHECK(weather.levels().sand == 0.0f && weather.mistBetween(ways[1][0], ways[1][1], 800.0f) == 0.0f);
 }
 
 void limited()
@@ -402,6 +467,7 @@ int main(int count, char** arguments)
     noJumps();
     changeOrder();
     sight();
+    wallOfSand();
     limited();
     onAClient();
     if (count > 1)

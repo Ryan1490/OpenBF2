@@ -52,13 +52,13 @@ void release()
     g_state = State();
 }
 
-bool ready(IDirect3DDevice9* device, Detail detail, const weather::Mist& mist, Place& place)
+bool ready(IDirect3DDevice9* device, Detail detail, float lost, float most, Place& place)
 {
     std::memset(&place, 0, sizeof(place));
-    if (detail == None || mist.lost < 0.00001f)
+    if (detail == None || most < 0.00001f)
         return true;
     place.mode = 1;
-    place.range = std::max(kNearest, std::min(kFurthest, 4.5f / mist.lost));
+    place.range = std::max(kNearest, std::min(kFurthest, 4.5f / std::max(lost, 0.00001f)));
     const Size& size = kSizes[detail];
     if (!size.slices || !clouds::ground().texture || !clouds::shapeTexture())
         return true;

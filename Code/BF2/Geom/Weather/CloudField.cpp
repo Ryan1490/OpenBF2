@@ -249,7 +249,14 @@ Colours coloursFor(const weather::Levels& levels, const float fog[3], const floa
     }
     result.hazeShare = bounded(std::max(0.9f * std::max(cloud, storm), std::max(white, sand)), 0.0f, 1.0f);
     result.hazeUp = 0.03f + 0.02f * cloud + 0.10f * levels.rain + 0.02f * storm + 0.9f * levels.snow + 2.6f * levels.fog + 2.2f * levels.sand;
-    static const float kSand[3] = { 0.86f, 0.66f, 0.42f };
+    static const float kSand[3] = { 0.82f, 0.66f, 0.47f };
+    const float own = bounded(std::max(0.9f * std::max(cloud, storm), white), 0.0f, 1.0f);
+    for (int k = 0; k < 3; ++k)
+    {
+        const float air = day * left * mixed(kCool[k], 1.0f, white), paint = tint[k] * day * left * 1.2f;
+        result.mist[k] = mixed(fog[k], mixed(air, paint, tint[3]), std::max(own, tint[3]));
+        result.dust[k] = mixed(kSand[k] * day * left * 1.2f, paint, tint[3]);
+    }
     const float* const paints[2] = { kSand, tint };                     // that of a mod over the engine's own
     const float shares[2] = { sand, tint[3] };
     for (int i = 0; i < 2; ++i)

@@ -20,7 +20,7 @@ namespace hfe {
 namespace geom {
 namespace weatherfx {
 
-const int kConstants = 24;
+const int kConstants = 27;
 typedef float Constants[kConstants][4];
 
 struct Scene
@@ -148,7 +148,8 @@ inline void fillConstants(const Scene& scene, Constants& c)
             c[17][k] = scene.right[k] / across;
             c[18][k] = scene.up[k] / up;
             c[19][k] = scene.forward[k];
-            c[22][k] = look.haze[k];
+            c[22][k] = std::min(1.0f, look.colours.mist[k] + 0.12f * look.flash);
+            c[26][k] = std::min(1.0f, look.colours.dust[k] + 0.12f * look.flash);
         }
         c[17][3] = scene.mist.inset[0];
         c[18][3] = scene.mist.inset[1];
@@ -165,6 +166,18 @@ inline void fillConstants(const Scene& scene, Constants& c)
         c[23][1] = look.sun.y;
         c[23][2] = look.sun.z;
         c[23][3] = sun / std::max(0.05f, sun + look.skyShare);
+
+        const weather::Weather::Wall wall = scene.weather->wall();
+        const float half = scene.half > 0.0f ? scene.half : 1.0e9f, along = std::sqrt(wall.alongX * wall.alongX + wall.alongZ * wall.alongZ);
+        c[24][0] = wall.alongX / half;
+        c[24][1] = wall.alongZ / half;
+        c[24][2] = wall.come - 0.5f;
+        c[24][3] = 1.0f / weather::sandIn(look.levels).high;
+        c[25][0] = wall.before;
+        c[25][1] = wall.after - wall.before;
+        c[25][2] = wall.alongZ / along;
+        c[25][3] = -wall.alongX / along;
+        c[26][3] = wall.before > 0.0f || wall.after > 0.0f ? 1.0f : 0.0f;
     }
 }
 
