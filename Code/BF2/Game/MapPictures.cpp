@@ -61,6 +61,7 @@ struct Switch { const char* name; const char* value; };
 const Switch kFromAbove[] = {
     { "renderer.minCullDistance",       "20000" },
     { "openbf2.image.detailDistance",   "4" },
+    { "openbf2.image.detailFade",       "0" },      // or a square holds half of what was drawn from the place before
     { "openbf2.sunShadows.enabled",     "0" },      // those that lie still are in the light maps
     { "renderer.drawBundledMeshes",     "0" },      // vehicles, weapons, flags
     { "renderer.drawSkinnedMeshes",     "0" },
@@ -69,8 +70,7 @@ const Switch kFromAbove[] = {
     { "renderer.drawSkyDome",           "0" },
     { "renderer.drawPostProduction",    "0" },
     { "renderer.waterSpecularColor",    "0/0/0/0" },            // the sun would shine in each square once
-    { "Overgrowth.viewDistance",        "3000" },
-    { "Overgrowth.viewDistanceScale",   "10" },     // whole trees, no flat ones
+    { "openbf2.image.everyTree",        "1" },
 };
 const int kSquareFrames = 8;
 const ULONGLONG kSquareSettles = 150, kFirstSquareSettles = 1500;
@@ -189,7 +189,7 @@ std::string console(const std::string& line)
 {
     std::string answer;
     const int access = io::mainConsole->getAccess();
-    io::mainConsole->setAccess(3);              // Overgrowth.* asks for more than what a player may type
+    io::mainConsole->setAccess(3);              // renderer.* asks for more than what a player may type
     io::mainConsole->executeLine(line + "\n", answer, false, false, false, false, false);
     io::mainConsole->setAccess(access);
     return answer;

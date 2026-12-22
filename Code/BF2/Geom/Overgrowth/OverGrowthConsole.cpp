@@ -305,6 +305,10 @@ BF2_CONSOLE_PROPERTY_FN(randomScale, Vec2, overGrowthActive(),
                         consoleGetTypeRandomScale(), consoleSetTypeRandomScale,
                         kOverGrowthConsoleTag)
 
+// [CHOSEN, not recovered] docs/maps.md: for a picture of the whole level from above. Much too slow for a match.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("image.everyTree", bool, true, everyTree(), setEveryTree, kOverGrowthConsoleTag)
+
 } // anonymous namespace
 
 // ModuleGeom::init / close pass this list to the host registry.

@@ -501,7 +501,34 @@ inline float objectTemplateCullRadiusScale(const void* objectTemplate)
     return static_cast<const world::IObjectTemplate*>(objectTemplate)->getCullRadiusScale();
 }
 
+// [CHOSEN, not recovered] docs/maps.md. The cells lie around the camera and hold flat trees, and the whole ones are those near
+// it: from kilometres above the ground nothing of both is left. Overgrowth.viewDistance is no way out, for it throws the
+// patches of a loaded level away, and with them its trees.
+bool s_everyTree = false;
+
+void renderEveryTree(OverGrowth* self, IRenderView* view)
+{
+    resetGeometryPools(self);
+    const float alpha = alphaToCoverageAdjusted(1.0f);
+    for (int index = 0; index < self->m_patchCountX * self->m_patchCountZ; ++index)
+    {
+        OverGrowthPatch& patch = self->m_patches[index];
+        if (patch.instances.empty() || !terrainFrustumIntersectsBox(view->getFrustumPtr(), &patch.bounds.min.x))
+            continue;
+        for (OverGrowthInstance& instance : patch.instances)
+        {
+            void* const geometry = acquireGeometry(&self->m_geometries[instance.geometryIndex].full, &instance);
+            geometrySetDistanceFade(geometry, alpha);
+            geometrySetShadowValue(geometry, &instance);
+            geometryDraw(geometry, view);
+        }
+    }
+}
+
 } // namespace
+
+bool everyTree() { return s_everyTree; }
+void setEveryTree(bool on) { s_everyTree = on; }
 
 // PE 0x100CA580.
 // Updates visible vegetation cells, culls instances and draws their main/LOD cross-fade.
@@ -512,6 +539,12 @@ void OverGrowth::render(IRenderView* view, float time)
 {
     if (m_path.empty())
         return;
+    if (s_everyTree)                                                        // [CHOSEN, not recovered]
+    {
+        if (m_enabled && m_patches)
+            renderEveryTree(this, view);
+        return;
+    }
     if (m_updateBeforeRender)
         OverGrowth::update(view);                                           // 100CA5A2, direct
     else
