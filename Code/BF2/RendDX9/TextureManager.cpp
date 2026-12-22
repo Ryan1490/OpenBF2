@@ -198,8 +198,16 @@ public:
     unsigned sweepPass1();   // destroy cache-only textures, count the non-resident survivors
     void     sweepPass2();   // re-upload every survivor that is still not resident
 
+    // [CHOSEN, not recovered] The files that sweepPass2 is going to load, in its order.
+    void     listSweepFiles(std::vector<std::string>& files);
+
     // sub_10018C50 - re-upload one texture (or, with tex null, look it up by name first).
     bool reupload(const std::string& name, EngineTexture* tex);
+
+    // [CHOSEN, not recovered] Parts of reupload and loadTextureFromFile, shared with listSweepFiles:
+    // the name that reupload loads, and the path and name that a load resolves it to.
+    std::string sourceName(const std::string& name, const EngineTexture* tex) const;
+    void resolveTexture(const std::string& name, std::string& path, std::string& resolvedName);
     void refreshFileSuffix();
 
     // The customTextureSuffix console arms (PE 0x1005EA10). The SET arm copies its argument,
@@ -828,6 +836,23 @@ EngineTexture* TextureManager::createCubeTexture(unsigned int w, unsigned int fo
 }
 
 
+// Searches the global path, then the one of the level. `path` is empty when neither exists.
+void TextureManager::resolveTexture(const std::string& name, std::string& path,
+                                    std::string& resolvedName)
+{
+    resolvedName = name;
+    findTexturePath(path, name);
+    if (!path.empty())
+        return;
+
+    std::string level, levelDir;
+    readStringSetting("GSLoadLevel", level);
+    readStringSetting("GSLevelDirectory", levelDir);
+    resolvedName = levelDir + level + "\\" + name;
+    findTexturePath(path, resolvedName);
+}
+
+
 // Loads a named texture, optionally replacing tex and using the missing-texture fallback.
 // Searches global then level-local paths; without fallback, a missing path returns null.
 // The selected file must remain available while loading. tex can supply its pool/mip policy.
@@ -835,36 +860,17 @@ EngineTexture* TextureManager::createCubeTexture(unsigned int w, unsigned int fo
 EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, EngineTexture* tex,
                                                    bool skipChangeWatch, bool useFallback)
 {
-    std::string path;
-    findTexturePath(path, name);
-
-    std::string prefixedName(name);
+    std::string path, prefixedName;
+    resolveTexture(name, path, prefixedName);
 
     if (path.empty())
     {
-        std::string level, levelDir;
-        readStringSetting("GSLoadLevel", level);
-        readStringSetting("GSLevelDirectory", levelDir);
+        if (!useFallback)
+            return 0;
 
-        std::string prefix(levelDir);
-        prefix += level;
-        prefix += "\\";
-
-        std::string prefixed(prefix);
-        prefixed += prefixedName;
-        prefixedName = prefixed;
-
-        findTexturePath(path, prefixedName);
-
-        if (path.empty())
-        {
-            if (!useFallback)
-                return 0;
-
-            // TextureManager.cpp:761, severity 6.
-            ::renddx9abi::logf("TextureManager.cpp:761: Texture not found: %s", name.c_str());
-            path = "common/textures/wantu.dds";
-        }
+        // TextureManager.cpp:761, severity 6.
+        ::renddx9abi::logf("TextureManager.cpp:761: Texture not found: %s", name.c_str());
+        path = "common/textures/wantu.dds";
     }
 
     if (!skipChangeWatch)
@@ -1157,20 +1163,31 @@ bool TextureManager::reupload(const std::string& name, EngineTexture* tex)
 
     m_originLabel = name;
 
-    std::string loadName(name);
-    if (tex->usedSuffixedFile && !m_fileSuffix.empty())
-    {
-        std::string base;
-        pathStripExtension(base, loadName);
-        base += "_";
-        base += m_fileSuffix;
-        base += ".dds";
-        loadName = base;
-    }
-
-    loadTextureFromFile(loadName, tex, true, true);
+    loadTextureFromFile(sourceName(name, tex), tex, true, true);
     m_originLabel = "Created from code.";
     return true;
+}
+
+std::string TextureManager::sourceName(const std::string& name, const EngineTexture* tex) const
+{
+    if (!tex->usedSuffixedFile || m_fileSuffix.empty())
+        return name;
+    std::string base;
+    pathStripExtension(base, name);
+    return base + "_" + m_fileSuffix + ".dds";
+}
+
+void TextureManager::listSweepFiles(std::vector<std::string>& files)
+{
+    for (TextureCache::const_iterator node = m_textures.begin(); node != m_textures.end(); ++node)
+    {
+        if (node->second->baseTexture)
+            continue;
+        std::string path, resolvedName;
+        resolveTexture(sourceName(node->first, node->second), path, resolvedName);
+        if (!path.empty())
+            files.push_back(path);
+    }
 }
 
 // The renderer's PE 0x1000506F call supplies null and discards the result before getTexture.
@@ -1702,7 +1719,23 @@ void textureManagerSweep()
 
     postLoadProgress(static_cast<int>(notResident), "Textures");
 
+    // [CHOSEN, not recovered] docs/loading.md: pass 2 finds its files read ahead by other threads.
+    io::IFileReadAhead* const readAhead = !notResident ? 0 : static_cast<io::IFileReadAhead*>(
+        ::dice::hfe::fileManager->queryInterface(io::IID_IFileReadAhead));
+    if (readAhead)
+    {
+        std::vector<std::string> files;
+        tm->listSweepFiles(files);
+        std::vector<const char*> names;
+        for (std::size_t i = 0; i < files.size(); ++i)
+            names.push_back(files[i].c_str());
+        readAhead->beginReadAhead(names.data(), static_cast<unsigned int>(names.size()));
+    }
+
     tm->sweepPass2();
+
+    if (readAhead)
+        readAhead->endReadAhead();
 
     postLoadProgress(0, 0);
 

@@ -1429,6 +1429,8 @@ bool RaShader::build()
     // -- 2. the technique
     m_technique = ::renddx9abi::d3dxHandleValue(effect->GetTechniqueByName("defaultTechnique"));
     if (!m_technique)
+        m_technique = ::renddx9abi::d3dxHandleValue(effectOnlyTechnique(effect));
+    if (!m_technique)
     {
         D3DXHANDLE next = ::renddx9abi::d3dxHandle(m_technique);
         effect->FindNextValidTechnique(0, &next);
@@ -1663,6 +1665,16 @@ RaShader* findOrCreateShader(RaShaderTable* table, const std::string& name, bool
     }
 
     return shader;
+}
+
+
+// The effect names are those of RaShader::loadEffect.
+void announceShaders(const std::vector<std::string>& names)
+{
+    std::vector<std::string> effects;
+    for (std::size_t i = 0; i < names.size(); ++i)
+        effects.push_back("shaders/rashader" + getLowerCase(names[i]) + ".fx");
+    effectManagerAnnounceEffects(effects);
 }
 
 

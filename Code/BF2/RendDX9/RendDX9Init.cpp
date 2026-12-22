@@ -1632,11 +1632,15 @@ bool initializeD3DSubsystems(void* renderer)
     RendDX9Base* b = baseOf(renderer);
 #if defined(_WIN32)
     // PE 0x1000B17C..0x1000B1C2, refusal at 0x1000B7BD..0x1000B7FB.
-    DWORD major = 0, minor = 0;
-    char letter = 0;
-    const bool available = queryInstalledDirectX(b RD9_THUNK_ARG, &major, &minor, &letter);
-    if (!available || major < 9u || (major == 9u && static_cast<signed char>(letter) < 'c'))
+    // [CHOSEN, not recovered] docs/loading.md: retail asks DxDiag for the installed version on every
+    // start, which takes four seconds on Windows 11. Direct3DCreate9 has answered the question
+    // already: it returns null on a runtime older than D3D_SDK_VERSION 32, which is 9.0c. DxDiag is
+    // left to name the installed version in the refusal.
+    if (!b->d3d9)
     {
+        DWORD major = 0, minor = 0;
+        char letter = 0;
+        queryInstalledDirectX(b RD9_THUNK_ARG, &major, &minor, &letter);
         char message[1024];
         ::_snprintf(message, 0x400,
             "DirectX version 9.0c or higher is required to run BF2.\n"
@@ -1668,15 +1672,13 @@ bool initializeD3DSubsystems(void* renderer)
         initDeviceError(210, "Failed to init D3D device.");
         return false;
     }
-#if !defined(_WIN32)
-    // [PLATFORM] [CHOSEN, not recovered] Retail fills +0x08C with the DxDiag display memory in MB
+    // [CHOSEN, not recovered] Retail fills +0x08C with the DxDiag display memory in MB
     // (szDisplayMemoryEnglish, queryInstalledDirectX above); createDeviceCaps copies it to
     // DeviceCaps +0x584, where the presets' texture rule (PE 0x1000F310) drops a level under
-    // 240 MB. Native backends have no DxDiag; the device's texture memory stands in (Metal:
-    // MTLDevice.recommendedMaxWorkingSetSize). Nothing else reads the field.
+    // 240 MB. DxDiag is not asked any more, and native backends have none; the device's texture
+    // memory stands in (Metal: MTLDevice.recommendedMaxWorkingSetSize). Nothing else reads the field.
     if (b->device)
         b->opaque08C = static_cast<unsigned int>(b->device->GetAvailableTextureMem() >> 20);
-#endif
 
     // Construct subsystems in retail order; each failure retains its shipped diagnostic line.
     if (!createDeviceCaps(renderer))

@@ -11,6 +11,7 @@
 #include <string>
 
 #include "IFileSystem.h"            // IArchive, IArchiveHandler, IFileSystem enums, FileInfo
+#include "ArchiveReadAhead.h"       // [CHOSEN] entries read before they are opened
 #include "unzip.h"                  // minizip 1.01e - External/zlib-1.2.3/contrib/minizip (the
                                     // include dirs are on the compile line; see build.cmd)
 
@@ -114,6 +115,12 @@ public:
 
     Entry* findEntry(const std::string& fixedPath);         // map find
 
+#if !DEDICATED
+    // [CHOSEN, not recovered] Describes an entry for ArchiveReadAhead. Returns false when the archive
+    // does not hold the file.
+    bool describeEntry(const std::string& name, ArchiveReadAhead::Entry& out);
+#endif
+
 private:
     int                             m_refCount;     // +0x04
     ZipArchiveHandler*              m_handler;      // +0x08
@@ -132,7 +139,9 @@ private:
 class ZipReadStream : public INonlinearStream
 {
 public:
-    ZipReadStream(ZipArchive& archive, ZipArchive::Entry& entry);
+    // [CHOSEN, not recovered] `contents` is the whole entry when it was read ahead; the stream frees it
+    // with std::free and needs no handle.
+    ZipReadStream(ZipArchive& archive, ZipArchive::Entry& entry, char* contents = 0);
     ZipReadStream(const ZipReadStream& other);
     ~ZipReadStream();
 
@@ -167,6 +176,7 @@ private:
     unsigned int            m_position;     // +0x14 - logical position in the uncompressed entry
     unsigned int            m_buffered;     // +0x18 - bytes staged in the handle's buffer
     unsigned int            m_bufferPos;    // +0x1C - consumed prefix of the staged bytes
+    char*                   m_contents;     // [CHOSEN, not recovered] the entry, when it was read ahead
 };
 
 // Archive handler that creates a fresh ZipArchive for each open.

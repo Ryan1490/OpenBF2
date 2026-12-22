@@ -46,6 +46,7 @@
 #include "../Objects/IObject.h"             // world::Object
 #include "StatusMonitor.h"                  // [INFERRED] path
 #include "../../Core/LoadStat.h"
+#include "../../Core/LoadTimeline.h"
 #include "../GameServer/ServerSettings.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Scene/Object/ObjectManager.h"        // world::ObjectManager + the objectManager global
@@ -1054,6 +1055,7 @@ bool BF2Engine::shutdown()
 #if !DEDICATED
     modern::stop();                     // [CHOSEN, not recovered] docs/graphics-settings.md
     graphics::stopping();
+    loadtimeline::shutdown();           // [CHOSEN, not recovered] docs/loading.md
 #endif
 
     shutdownGame(true);                 // the bool argument is 1 (0x8131d2c-0x8131d31)

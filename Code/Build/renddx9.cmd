@@ -443,7 +443,7 @@ link /nologo /DLL /MACHINE:%ARCH% %LINK_BASE% /DEBUG %D3DX_LINK% ^
      /PDB:"%BIN%\RendDX9.pdb" ^
      /IMPLIB:"%OUT%\RendDX9.lib" ^
      /MAP:"%OUT%\RendDX9.map" ^
-     "%OUT%\*.obj" %GFX_LIBS% %BINK_LIB% "%OUT%\TextureAtlasBuilder.lib" kernel32.lib user32.lib gdi32.lib %GFX_LIBS_TAIL% %D3DX_DELAY% > "%OUT%\link.log" 2>&1
+     "%OUT%\*.obj" %GFX_LIBS% %BINK_LIB% "%OUT%\TextureAtlasBuilder.lib" kernel32.lib user32.lib gdi32.lib advapi32.lib %GFX_LIBS_TAIL% %D3DX_DELAY% > "%OUT%\link.log" 2>&1
 if errorlevel 1 (
     echo   LINK FAILED - see "%OUT%\link.log"
     type "%OUT%\link.log"

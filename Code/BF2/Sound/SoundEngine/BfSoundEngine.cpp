@@ -657,21 +657,28 @@ void BfSoundEngine::setSoundTrace(ISoundTrace* trace)
     }
 }
 
-// counts the files this quality wants, that are used, and are not loaded yet;
-// answers nothing else (the pointer is always null).
+// counts the files this quality wants, that are used, and are not loaded yet.
+// [CHOSEN, not recovered] Retail answers nothing else (the pointer is always null). This one answers
+// the names in the order of loadAllFiles, as a const char* const* that holds until the next call.
 void* BfSoundEngine::getSoundFiles(int* count)
 {
-    if (count)
+    if (!count)
+        return 0;
+    std::vector<const SoundFile*> files;
+    for (unsigned int i = 0; i < m_soundFiles.size(); ++i)
     {
-        *count = 0;
-        for (unsigned int i = 0; i < m_soundFiles.size(); ++i)
-        {
-            SoundFile* f = m_soundFiles[i];
-            if (f && f->isWantedAtQuality() && f->isUsed() && !f->m_loaded)
-                ++*count;
-        }
+        SoundFile* f = m_soundFiles[i];
+        if (f && f->isWantedAtQuality() && f->isUsed() && !f->m_loaded)
+            files.push_back(f);
     }
-    return 0;
+    std::sort(files.begin(), files.end(), soundFileNameLess);
+
+    static std::vector<const char*> names;
+    names.clear();
+    for (unsigned int i = 0; i < files.size(); ++i)
+        names.push_back(files[i]->m_name.c_str());
+    *count = (int) names.size();
+    return names.empty() ? 0 : &names[0];
 }
 
 void* BfSoundEngine::get3dProviders(int* count)

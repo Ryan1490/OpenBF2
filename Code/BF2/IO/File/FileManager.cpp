@@ -7,9 +7,13 @@
 #include "ZipArchive.h"             // the concrete archive - mountArchive/unmountArchive cast to it
 
 #include "../../Core/Debug.h"
+#include "../../Core/Ids.h"
 #include "../../Core/StringUtil.h"
 #include "../../Core/Hash.h"
 #include "../../Core/LoadStat.h"
+#if !DEDICATED
+#include "../../Core/LoadTimeline.h"    // [CHOSEN] the read-ahead's line in LoadTime.log
+#endif
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -1076,16 +1080,76 @@ int FileManager::release()
     return remaining;
 }
 
+#if !DEDICATED
+namespace {
+
+// [CHOSEN, not recovered] The file manager's IFileReadAhead.
+class FileReadAhead : public IFileReadAhead
+{
+public:
+    FileReadAhead() : m_batch(0) {}
+
+    virtual void beginReadAhead(const char* const* names, unsigned int count)
+    {
+        endReadAhead();
+        std::vector<ArchiveReadAhead::Entry> entries;
+        for (unsigned int i = 0; i < count; ++i)
+        {
+            // The archive part of FileManager::open.
+            std::string path;
+            expandPath(fileManager->stripModPath(names[i]), std::string(), &path,
+                       fileManager->getBaseSystem());
+            goUpInPath(path);
+            removeBf2ContentPart(path);
+            const std::vector<IArchive*>* const archives =
+                fileManager->findArchives(getFixPath(extractFilePath(path, '/'), '/'));
+            if (!archives)
+                continue;
+            for (ArcIter a = archives->begin(); a != archives->end(); ++a)
+            {
+                ArchiveReadAhead::Entry entry;
+                if (!static_cast<ZipArchive*>(*a)->describeEntry(path, entry))
+                    continue;
+                if (entry.size)
+                    entries.push_back(entry);
+                break;
+            }
+        }
+        m_batch = new ArchiveReadAhead(entries);
+    }
+
+    virtual void endReadAhead()
+    {
+        if (!m_batch)
+            return;
+        loadtimeline::note(m_batch->report());
+        delete m_batch;
+        m_batch = 0;
+    }
+
+private:
+    ArchiveReadAhead* m_batch;
+};
+
+FileReadAhead s_readAhead;
+
+} // namespace
+#endif
+
 // Three accepted interface ids, `this` for each, null otherwise.
 //  The comparison order is IID_IBase, IID_IFileSystem, IID_IFileManager  -  and the first two use a
 // direct `jz` while the third uses `cmovz`. Behaviourally identical; noted because it is the shape
 // GCC emits for a final `? :` and is not a fourth case.
 void* FileManager::queryInterface(unsigned int iid) const
 {
+#if !DEDICATED
+    // [CHOSEN, not recovered] A fourth id, on the client.
+    if (iid == IID_IFileReadAhead)
+        return static_cast<IFileReadAhead*>(&s_readAhead);
+#endif
     // The three ids are globals in the binary (IID_IBase, io::IID_IFileSystem, io::IID_IFileManager).
-    // Core/Ids.h carries all 750 of them; wire this to those constants when this file includes it.
-    (void)iid;
-    return const_cast<FileManager*>(this);
+    return iid == IID_IBase || iid == IID_IFileSystem || iid == IID_IFileManager
+        ? const_cast<FileManager*>(this) : 0;
 }
 
 

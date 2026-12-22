@@ -10,8 +10,10 @@ endif()
 get_filename_component(BF2_PATH_TEST_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../BF2" ABSOLUTE)
 set(BF2_PATH_TEST_ZLIB "${BF2_PATH_TEST_ROOT}/External/zlib-1.2.3")
 find_package(ZLIB REQUIRED)
+find_package(Threads REQUIRED)
 add_executable(bf2_linux_path_check main.cpp
     "${BF2_PATH_TEST_ROOT}/IO/File/ZipArchive.cpp"
+    "${BF2_PATH_TEST_ROOT}/IO/File/ArchiveReadAhead.cpp"
     "${BF2_PATH_TEST_ROOT}/Core/StringUtil.cpp"
     "${BF2_PATH_TEST_ZLIB}/contrib/minizip/unzip.c"
     "${BF2_PATH_TEST_ZLIB}/contrib/minizip/ioapi.c")
@@ -21,7 +23,7 @@ target_compile_options(bf2_linux_path_check PRIVATE -ffunction-sections -fdata-s
     "$<$<COMPILE_LANGUAGE:CXX>:-include${BF2_PATH_TEST_ROOT}/Core/PlatformCompat.h>")
 target_include_directories(bf2_linux_path_check PRIVATE
     "${BF2_PATH_TEST_ZLIB}" "${BF2_PATH_TEST_ZLIB}/contrib/minizip")
-target_link_libraries(bf2_linux_path_check PRIVATE ZLIB::ZLIB)
+target_link_libraries(bf2_linux_path_check PRIVATE ZLIB::ZLIB Threads::Threads)
 # The fixture invokes the production FileHandle boundary, not unused ZipArchive factories or
 # stream vtables. Dead sections are discarded; no unresolved-symbol override or fake body is used.
 target_link_options(bf2_linux_path_check PRIVATE -Wl,--gc-sections)

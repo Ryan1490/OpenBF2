@@ -2056,8 +2056,9 @@ void videoOptionsInitialize(void* base)
     // shader model, GPU whitelist) and its level is dropped; slot +0x30 then applies preset 1
     // (medium qualities, "800x600", AA "Off", view distance 0.9). These only stage options; the
     // profile's settings and the later apply decide what the device uses.
+    // [CHOSEN, not recovered] docs/loading.md: the heuristic is not run here. Its benchmark pins the
+    // process to one core and sleeps for a second, for an answer that nothing reads.
     PluginVideoOptions* const options = reinterpret_cast<PluginVideoOptions*>(vo);
-    options->detectQualityLevel();
     options->applyQualityPreset(1);
 
     // [CHOSEN, not recovered] diagnostic line; retail logs nothing here.

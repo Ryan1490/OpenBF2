@@ -182,6 +182,24 @@ public:
     virtual void         setModPaths(std::vector<std::string>) = 0;                // ELF +0xC0 / PE +0xBC
 };
 
+// [CHOSEN, not recovered] A client file manager's second interface, from queryInterface with
+// IID_IFileReadAhead. A file manager without it answers null. Main thread only.
+const unsigned int IID_IFileReadAhead = 3422635772u;
+
+class IFileReadAhead
+{
+public:
+    // Announces files that are about to be opened, in that order. Those in mounted archives are read
+    // on other threads, and open() and readFile() use the result; the bytes are the same either way.
+    // Ends the batch before it. The archives stay mounted until endReadAhead.
+    virtual void beginReadAhead(const char* const* names, unsigned int count) = 0;
+    // Stops reading and drops what was not opened.
+    virtual void endReadAhead() = 0;
+
+protected:
+    ~IFileReadAhead() {}
+};
+
 // Concrete ZIP support is declared in ZipArchive.h.
 class ZipArchiveHandler;    // IO/File/ZipArchive.h
 

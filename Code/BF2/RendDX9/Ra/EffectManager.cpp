@@ -6,10 +6,12 @@
 #include "../../../RendDX9Abi/HfeAbi.h"
 #include "../../../RendDX9Abi/ModuleCommon.h"
 #include "../../../RendDX9Abi/BfMemory.h"
+#include "../../../RendDX9Abi/EngineFile.h"
 #include "../../../RendDX9Abi/Frontier.h"
 #include "../../../RendDX9Abi/PluginEntry.h"   // dice::hfe::fileManager - the +0x38 getFileInfo probe
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
 #if defined(_WIN32)
+#include "EffectCompilerCopy.h"
 #include <dxerr9.h>
 #endif
 #include "../RendDX9Base.h"
@@ -26,6 +28,8 @@
 // by offset and no private member is touched.
 #include "RaShaderPermutator.h"
 #include "RaShader.h"          // RaShaderTable + findOrCreateShader, for the load pass
+#include "EffectSources.h"     // [CHOSEN] the key of a compiled effect on disk
+#include "EffectCompileAhead.h" // [CHOSEN] effects compiled by other threads
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Native overloads retain declaration order.
 #include "../../IO/File/FileChangeManager.h"
@@ -35,6 +39,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <algorithm>
+#include <chrono>
+#include <memory>
 #include <new>
 #include <string>
 #include <list>
@@ -175,6 +182,8 @@ struct EffectSubObject
     std::string text;        // +0x18  "Generated.fx"
 };
 
+bool raReadEffectSource(const std::string& name, std::string& text);
+
 // off_101E143C, the DeviceLostResetListener at EffectManager+0x04. Defined
 // after resetEffects, which its lost slot tail-jumps to.
 void* effectManagerListenerVtable();
@@ -243,9 +252,20 @@ public:
     // sub_10033740, `retn 4`. Generate the one permutation whose clean name matches.
     bool generateMissingShader(const std::string& name);
 
-    // sub_10033170, `retn 8`. Write a compiled blob to the .cfx cache, index-XORed.
-    bool writeEffectCache(ID3DXBuffer* blob, const std::string& path);
+    // sub_10033170, `retn 8`. Write a compiled blob to the .cfx cache.
+    bool writeEffectCache(ID3DXBuffer* blob, const std::string& path, SourceHash sources);
+
+    // [CHOSEN, not recovered] Where a compiled effect is cached, the key of the shader files it
+    // comes from, and the read of a cached effect whose key still matches.
+    std::string effectCachePath(const std::string& name, unsigned long flags) const;
+    SourceHash effectSourceKey(const std::string& name);
+    bool readEffectCache(const std::string& path, SourceHash sources, renddx9abi::EngineFileData& file);
     bool dumpEffectDisassembly(const std::string& filter);   // PE 0x10033860, unreachable in 1.50
+
+    // [CHOSEN, not recovered] docs/loading.md. Names the effects that getEffect is about to be asked for,
+    // lower case and in that order. Other threads compile those that are not in the cache, from the first
+    // one that getEffect misses on. Ends the batch before it; an empty list does only that.
+    void announceEffects(const std::vector<std::string>& names);
 
     // The include handler needs these three; it runs as a free __stdcall function on m_sub.
     const std::string& debugDefines() const { return m_debugDefines; }
@@ -253,6 +273,9 @@ public:
 
     // Resets cached effects without changing the selected debug channel.
     void resetEffects();
+
+    // [CHOSEN, not recovered] Validates the technique of every cached effect.
+    void validateEffects();
 
     // The DeviceLostResetListener subobject at +0x04, and its owner back from it.
     void* deviceLostListener() { return &m_vptr2; }
@@ -328,6 +351,17 @@ private:
     std::string     m_debugDefines;  // +0x64
     std::string     m_shaderDefines; // +0x80
     RaMemoryFileMap  m_memoryFiles;   // +0x9C  lowered generated-file name -> its source
+    EffectSources    m_sources;       // [CHOSEN, not recovered] the shader files read for cache keys
+
+    // [CHOSEN, not recovered] docs/loading.md. Returns what other threads made of an announced effect.
+    // No profile was tried when there is no such result.
+    CompiledEffect compiledAhead(const std::string& name, unsigned long flags, unsigned int forceIndex,
+                                 const std::vector<EffectProfile>& profiles);
+    void startCompilingAhead(const std::string& name, unsigned long flags, unsigned int forceIndex,
+                             const std::vector<EffectProfile>& profiles);
+
+    std::vector<std::string>            m_announced;
+    std::unique_ptr<EffectCompileAhead> m_ahead;
 };
 
 namespace {
@@ -423,6 +457,7 @@ EffectManager::EffectManager(IDirect3DDevice9* device, bool disableShaderCache)
     , m_byte61(0)
     , m_byte62(1)
     , m_pad63(0)
+    , m_sources(&raReadEffectSource)
 {
     m_pad42[0] = 0;
     m_pad42[1] = 0;
@@ -681,6 +716,22 @@ void* raIncludeListenerVtable()
     return const_cast<void**>(kRaIncludeListenerVtable);
 }
 
+// PE 0x100376C8: insert before registering, and ignore the returned resolved path.
+void watchInclude(EffectSubObject* sub, const std::string& path)
+{
+    if (sub->watched.find(path) != sub->watched.end())
+        return;
+    sub->watched.insert(path);
+#if !defined(_MSC_VER)
+    // [CHOSEN, not recovered] The native provider uses its C++ interface.
+    static_cast<io::IFileChangeManager*>(static_cast<void*>(::dice::hfe::fileChangeManager))
+        ->addListener(reinterpret_cast<io::IFileChangeListener*>(&sub->vptr2), path, 3);
+#else
+    static_cast<IFileChangeManagerPe*>(static_cast<void*>(::dice::hfe::fileChangeManager))
+        ->addListener(reinterpret_cast<IBase*>(&sub->vptr2), path, 3);
+#endif
+}
+
 } // anonymous namespace
 
 // PE 0x1001A020.
@@ -766,6 +817,33 @@ void EffectManager::resetEffects()
 
     // sub_10036A80 over the memory files: each node's mapped string, then its key string.
     m_memoryFiles.clear();
+    m_sources.clear();
+}
+
+// [CHOSEN, not recovered] docs/loading.md. Validating a technique has the driver build its shaders, so
+// that the first draw does not wait for them. Retail does it for each effect as it reads it from the
+// cache; the driver is much faster with a level's effects all at once, after the last one is created.
+void EffectManager::validateEffects()
+{
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    unsigned int count = 0;
+
+    // The event runs the load callback, which keeps the window and the loading screen alive. A device
+    // reset in there empties the cache, so the next effect is looked up by name.
+    std::string name;
+    for (RaEffectCache::const_iterator node = m_effectCache.begin(); node != m_effectCache.end();
+         node = m_effectCache.upper_bound(name))
+    {
+        name = node->first;
+        D3DXHANDLE technique = 0;
+        if (node->second)
+            static_cast<ID3DXEffect*>(node->second)->FindNextValidTechnique(0, &technique);
+        ++count;
+        eventManager->postEvent(static_cast<EventCategory>(10), 6, const_cast<char*>("Loading Effects.."), 0.0f);
+    }
+
+    ::renddx9abi::logf("EffectManager: %u effects validated in %.3f s", count,
+                       std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
 }
 
 namespace {
@@ -1015,6 +1093,27 @@ Ra::MetaFx* effectManagerGetMetaFx(const std::string& name)
 void* effectManagerGetEffect(const std::string& path)
 {
     return static_cast<Ra::EffectManager*>(Ra::g_effectManager)->getEffect(path);
+}
+
+// [CHOSEN, not recovered] docs/loading.md.
+D3DXHANDLE effectOnlyTechnique(ID3DXEffect* effect)
+{
+    D3DXEFFECT_DESC description;
+    if (effect->GetDesc(&description) < 0 || description.Techniques != 1)
+        return 0;
+    return effect->GetTechnique(0);
+}
+
+// [CHOSEN, not recovered] For Ra::announceShaders.
+void effectManagerAnnounceEffects(const std::vector<std::string>& names)
+{
+    static_cast<Ra::EffectManager*>(Ra::g_effectManager)->announceEffects(names);
+}
+
+// [CHOSEN, not recovered] For ResourceManager::postLoadLevel.
+void effectManagerValidateEffects()
+{
+    static_cast<Ra::EffectManager*>(Ra::g_effectManager)->validateEffects();
 }
 
 
@@ -1333,39 +1432,105 @@ bool EffectManager::dumpEffectDisassembly(const std::string& filter)
 #endif
 }
 
-// Writes a binary compiled-effect cache with each byte XORed by its index.
-// Returns false if the output cannot be opened; individual writes are unchecked.
+namespace {
 
-bool EffectManager::writeEffectCache(ID3DXBuffer* blob, const std::string& path)
+// [CHOSEN, not recovered] Part of every cached effect's key. Raise it when the engine generates or
+// compiles an effect differently, or when the file's layout changes.
+const unsigned int kEffectCacheVersion = 1;
+
+// [CHOSEN, not recovered] What precedes the bytecode in a cached effect. Retail writes the bytecode
+// alone, each byte XORed with its index, and has nothing that tells which sources it came from.
+struct CachedEffectHeader
+{
+    SourceHash sources;
+    SourceHash bytecode;
+};
+
+// Names what a compiled effect depends on: the settings, by its cache file, and its sources.
+std::string raEffectKey(const std::string& cachePath, SourceHash sources)
+{
+    return cachePath + std::string(reinterpret_cast<const char*>(&sources), sizeof(sources));
+}
+
+// Reads a shader source by the name an #include gives, as the include resolver does.
+bool raReadEffectSource(const std::string& name, std::string& text)
+{
+    std::string path(name);
+    if (g_Renderer)
+        applyModPrefix(path);
+
+    renddx9abi::EngineFileData file = renddx9abi::readEngineFile(path.c_str());
+    if (!file.ok())
+        return false;
+    if (readBoolSetting("GSLoadObfuscated", true))
+        deobfuscateShader(file.data, file.size);
+    text.assign(reinterpret_cast<const char*>(file.data), file.size);
+    renddx9abi::freeEngineFile(file);
+    return true;
+}
+
+} // anonymous namespace
+
+// Writes a compiled effect and its key.
+// Returns false if the output cannot be opened; individual writes are unchecked.
+bool EffectManager::writeEffectCache(ID3DXBuffer* blob, const std::string& path, SourceHash sources)
 {
     renddx9abi::HostStream* const file = raOpen(path, 0, 2);  // FileManager +0x18, the write pair
     if (!file)
         return false;
 
     const unsigned int size = blob->GetBufferSize();
-
-    char* const copy = static_cast<char*>(::renddx9abi::engineAlloc(size));
-    if (!copy)
-    {
-        // NOT shipped. sub_1005F340's answer is used unchecked at 0x100331AC; this build refuses
-        // rather than memcpy through a null, and says so, because a failed cache write costs one
-        // recompile next run and nothing else.
-        ::renddx9abi::logf("EffectManager::writeEffectCache: %u-byte engine allocation failed for "
-                           "\"%s\"; the cache file is not written", size, path.c_str());
-        file->release();
-        return false;
-    }
-
-    const char* const src = static_cast<const char*>(blob->GetBufferPointer());
-    ::memcpy(copy, src, size);
-
-    for (unsigned int i = 0; i < size; ++i)
-        copy[i] = static_cast<char>(copy[i] ^ static_cast<char>(i));
-
-    file->write(copy, size);                                  // stream +0x14
+    const CachedEffectHeader header = { sources, sourceHash(blob->GetBufferPointer(), size) };
+    file->write(&header, sizeof(header));                     // stream +0x14
+    file->write(blob->GetBufferPointer(), size);
     file->release();                                          // stream +0x08
-    ::renddx9abi::engineFree(copy);
     return true;
+}
+
+// Reads a cached effect. Answers false, and holds nothing, when there is none, when it was compiled
+// from other sources, or when the file is damaged.
+bool EffectManager::readEffectCache(const std::string& path, SourceHash sources,
+                                    renddx9abi::EngineFileData& file)
+{
+    file = renddx9abi::readEngineFile(path.c_str());
+    CachedEffectHeader header;
+    if (file.ok() && file.size > sizeof(header))
+    {
+        ::memcpy(&header, file.data, sizeof(header));
+        if (header.sources == sources
+            && header.bytecode == sourceHash(file.data + sizeof(header), file.size - sizeof(header)))
+            return true;
+    }
+    renddx9abi::freeEngineFile(file);
+    return false;
+}
+
+// Returns the key of the shader files behind an effect. An effect without a file of its own is
+// generated from a .mfx, by the rule of generateMissingShader, and its text includes the .fx of the
+// same name.
+SourceHash EffectManager::effectSourceKey(const std::string& name)
+{
+    std::vector<std::string> files;
+    if (!m_sources.exists(name))
+    {
+        std::string wanted;
+        pathStripExtension(wanted, name);
+        pathToLower(wanted);
+        for (RaMetaFxCache::const_iterator node = m_metaFxCache.begin();
+             node != m_metaFxCache.end() && files.empty(); ++node)
+        {
+            std::string stem;
+            pathStripExtension(stem, node->first);
+            if (wanted.find(stem) == std::string::npos)
+                continue;
+            files.push_back(node->first);
+            raCacheStem(stem, node->first);
+            files.push_back("shaders/" + stem + ".fx");
+        }
+    }
+    if (files.empty())
+        files.push_back(name);
+    return m_sources.hash(files);
 }
 
 // The two seams Ra/RaShaderPermutator.cpp calls. The shipped bodies are methods on the
@@ -1427,6 +1592,20 @@ const char* const kForce14[2][2] =
 };
 // dword_101E12F8 - the minimum (major<<8 | minor) pixel-shader version each psmodel row needs.
 const unsigned int kMinPsVersion[5] = { 0x103u, 0x104u, 0x201u, 0x202u, 0x200u };
+
+// Fills the macros that compileEffect compiles one pair of shader models with.
+void raEffectMacros(D3DXMACRO (&defines)[7], int vsIndex, int psIndex, unsigned int forceIndex)
+{
+    defines[0].Name = kVsModel[vsIndex][0];  defines[0].Definition = kVsModel[vsIndex][1];
+    defines[1].Name = kPsModel[psIndex][0];  defines[1].Definition = kPsModel[psIndex][1];
+    defines[2].Name = kForce14[forceIndex][0];
+    defines[2].Definition = kForce14[forceIndex][1];
+    defines[3].Name = "_FORCE_1_3_SHADERS_"; defines[3].Definition = "0";
+    defines[4].Name = "LOWPSMODEL";          defines[4].Definition = "ps_1_4";
+    defines[5].Name = kPsVersion[psIndex][0];
+    defines[5].Definition = kPsVersion[psIndex][1];
+    defines[6].Name = 0;                     defines[6].Definition = 0;
+}
 
 // PE 0x10035DC0.
 template <typename Interface>
@@ -1569,9 +1748,7 @@ typedef HRESULT (WINAPI* RaD3dxCreateEffectCompilerFn)(LPCSTR, UINT, CONST D3DXM
 HMODULE                      s_raD3dxModule = 0;              // dword_1023E108
 RaD3dxCreateEffectCompilerFn s_raCreateEffectCompiler = 0;    // dword_1023E10C
 
-long raCreateEffectCompiler(const char* srcData, unsigned int srcDataLen,
-                            const D3DXMACRO* defines, LPD3DXINCLUDE include, unsigned long flags,
-                            ID3DXEffectCompiler** compilerOut, ID3DXBuffer** parseErrorsOut)
+bool raBindEffectCompiler()
 {
     if (!s_raD3dxModule)
     {
@@ -1587,14 +1764,117 @@ long raCreateEffectCompiler(const char* srcData, unsigned int srcDataLen,
             ::renddx9abi::logf("RaShaderPermutator.cpp:574: Failed to load D3DX9d_24.dll, we need "
                                "this to avoid the April 2005 DxSDK bug(recursive call on parsing "
                                "some .fx files (skinnedmesh.fx)");
-            return static_cast<long>(0x80004005);             // E_FAIL, as the shipped body returns
+            return false;
         }
     }
+    return s_raCreateEffectCompiler != 0;
+}
+
+long raCreateEffectCompiler(const char* srcData, unsigned int srcDataLen,
+                            const D3DXMACRO* defines, LPD3DXINCLUDE include, unsigned long flags,
+                            ID3DXEffectCompiler** compilerOut, ID3DXBuffer** parseErrorsOut)
+{
+    if (!raBindEffectCompiler())
+        return static_cast<long>(0x80004005);                 // E_FAIL, as the shipped body returns
 
     return s_raCreateEffectCompiler(srcData, srcDataLen, defines, include, flags,
                                     compilerOut, parseErrorsOut);
 }
+
+// [CHOSEN, not recovered] docs/loading.md. Answers the includes of one compilation from memory.
+class EffectFileInclude : public ID3DXInclude
+{
+public:
+    explicit EffectFileInclude(const EffectFiles& files) : m_files(files), m_missing(false) {}
+
+    STDMETHOD(Open)(D3DXINCLUDE_TYPE, LPCSTR name, LPCVOID, LPCVOID* data, UINT* bytes) override
+    {
+        const EffectFiles::const_iterator file = m_files.find(loweredName(name));
+        if (file == m_files.end())
+        {
+            m_missing = true;
+            return E_FAIL;
+        }
+        *data  = file->second.c_str();
+        *bytes = static_cast<UINT>(file->second.size());
+        return S_OK;
+    }
+    STDMETHOD(Close)(LPCVOID) override { return S_OK; }
+
+    bool missing() const { return m_missing; }
+
+private:
+    EffectFileInclude& operator=(const EffectFileInclude&);
+
+    const EffectFiles& m_files;
+    bool               m_missing;
+};
+
+// [CHOSEN, not recovered] docs/loading.md. Compiles an effect for one profile, on any thread: the first
+// pass of EffectManager::compileEffectSource, which is the only one it takes. Anything but a refusal of
+// the source, such as a lack of memory, is left to the main thread.
+EffectCompileAhead::Answer compileProfile(RaD3dxCreateEffectCompilerFn createCompiler,
+                                          const std::string& source, const EffectFiles& files,
+                                          unsigned long flags, unsigned int forceIndex,
+                                          const EffectProfile& profile, std::string& bytecode)
+{
+    D3DXMACRO defines[7];
+    raEffectMacros(defines, profile.vs, profile.ps, forceIndex);
+
+    EffectFileInclude    include(files);
+    ID3DXEffectCompiler* compiler = 0;
+    ID3DXBuffer*         blob     = 0;
+    ID3DXBuffer*         errors   = 0;
+    HRESULT hr = createCompiler(source.c_str(), static_cast<UINT>(source.size()), defines, &include,
+                                flags, &compiler, &errors);
+    raRelease(errors);
+    if (hr == 0)
+    {
+        hr = compiler->CompileEffect(flags, &blob, &errors);
+        raRelease(errors);
+    }
+    raRelease(compiler);
+
+    const bool accepted = hr == 0 && blob;
+    if (accepted)
+        bytecode.assign(static_cast<const char*>(blob->GetBufferPointer()), blob->GetBufferSize());
+    raRelease(blob);
+    if (include.missing())
+        return EffectCompileAhead::Unknown;
+    if (accepted)
+        return EffectCompileAhead::Accepted;
+    return hr == E_FAIL ? EffectCompileAhead::Refused : EffectCompileAhead::Unknown;
+}
+
+// [CHOSEN, not recovered] docs/loading.md. Makes the compiler of one worker, on its thread.
+EffectCompileAhead::Compiler makeProfileCompiler(const std::shared_ptr<const EffectFiles>& files,
+                                                 unsigned long flags, unsigned int forceIndex)
+{
+    const std::shared_ptr<EffectCompilerCopy> library =
+        std::make_shared<EffectCompilerCopy>(s_raD3dxModule);
+    const RaD3dxCreateEffectCompilerFn createCompiler =
+        reinterpret_cast<RaD3dxCreateEffectCompilerFn>(library->function("D3DXCreateEffectCompiler"));
+    if (!createCompiler)
+        return EffectCompileAhead::Compiler();
+
+    return [library, createCompiler, files, flags, forceIndex](const std::string& source,
+                                                               const EffectProfile& profile,
+                                                               std::string& bytecode)
+    {
+        return compileProfile(createCompiler, source, *files, flags, forceIndex, profile, bytecode);
+    };
+}
 #endif
+
+// [CHOSEN, not recovered] Puts an effect that another thread compiled in a buffer like the compiler's.
+ID3DXBuffer* raCreateBuffer(const std::string& bytes)
+{
+    ID3DXBuffer* buffer = 0;
+    if (D3DXCreateBuffer(static_cast<DWORD>(bytes.size()), &buffer) != 0)
+        return 0;
+    ::memcpy(buffer->GetBufferPointer(), bytes.data(), bytes.size());
+    return buffer;
+}
 
 
 // StringFromGUID2's output, spelled out. The shipped body calls ole32's StringFromGUID2 into 39
@@ -1810,22 +2090,19 @@ ID3DXBuffer* EffectManager::compileEffectSource(const char* source, unsigned int
 }
 
 
-// Loads or compiles an effect and replaces the reference in effectOut.
-// Cache identity includes the adapter, build number and filter quality; stale caches
-// are recompiled across supported shader models. unused is retained for ABI compatibility.
-
-void* EffectManager::compileEffect(const std::string& name, int unused, void** effectOut)
+// Returns the cache file of an effect. Retail's path is
+// "@HOME@/mods/bf2/cache/<adapter GUID>_3153_<filter quality>/<effect>.cfx" for every mod but xpack
+// (PE 0x10034F60), and no other video setting is part of it.
+// [CHOSEN, not recovered] Each mod has its own directory, and so has each set of shader settings.
+// docs/retail-fixes.md, "Compiled effects follow the shaders and the video settings in use".
+std::string EffectManager::effectCachePath(const std::string& name, unsigned long flags) const
 {
-    // PE 0x10034F60.
-    (void)unused;   // arg_4: passed by getEffect as 0, never read by the shipped body
-
-    loadStat->m_unknown08 = true;
-
-    unsigned long flags = 0;
-    if (g_noPreshader)      flags  = 0x100u;
-    if (g_shaderDebug)      flags |= 0x001u;
-    if (g_skipOptimization) flags |= 0x004u;
-    if (g_partialPrecision) flags |= 0x020u;
+    std::string mod;
+    readStringSettingDefault("GSModDirectory", "mods/bf2", mod);
+    mod.erase(mod.find_last_not_of("/\\") + 1);
+    mod.erase(0, mod.find_last_of("/\\") + 1);
+    if (mod.empty())
+        mod = "bf2";
 
     // sub_10001260 on dword_1023B980 - sixteen bytes at DeviceCaps + 1384, which is
     // D3DADAPTER_IDENTIFIER9::DeviceIdentifier (the adapter block starts at +304 and the GUID is
@@ -1841,133 +2118,188 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
             raFormatGuid(guidText, deviceCapsDeviceIdentifier());          // sub_10001260
     }
 
-    // g_rendererBase->vslot+0x74 -> VideoOptions; VideoOptions->vslot+0x04(7) -> filter quality.
-    unsigned int filterQuality = 0;
-    if (g_rendererBase)
-    {
-        IVideoOptions* const videoOptions =
-            static_cast<IRenderer*>(g_rendererBase)->getVideoOptions();
-        if (videoOptions)
-        {
-            filterQuality = static_cast<unsigned int>(videoOptions->getQuality(7));
-        }
-    }
+    // All that a compile depends on besides the shader files. The defines hold the filter quality, the
+    // antialiasing and the lighting path. One short name for it: the longest effect name has 126
+    // characters, and Windows opens no path over 259.
+    const unsigned int options[] = { kEffectCacheVersion, static_cast<unsigned int>(flags),
+                                     g_forceOneFour, m_flag40,
+                                     readBoolSetting("GSQuickShaderPermutation", false) ? 1u : 0u };
+    SourceHash settingsHash = sourceHash(guidText, ::strlen(guidText));
+    settingsHash = sourceHash(options, sizeof(options), settingsHash);
+    settingsHash = sourceHash(m_shaderDefines.data(), m_shaderDefines.size(), settingsHash);
+    char directory[32];
+    ::sprintf_s(directory, "OpenBF2_%016llX", settingsHash);
 
-    std::string modPath("mods/bf2");
-    if (g_Renderer && static_cast<IRenderer*>(g_Renderer)->isExpansionPack())
-        modPath = "mods/xpack";
+    std::string stem;
+    raCacheStem(stem, name);
 
     // Shipped: the cache is under @HOME@ (PE 0x10035054 pushes "@HOME@/"), not the game folder.
     // Retail BF2.exe expands @HOME@ to SHGetFolderPathW(CSIDL_PERSONAL) + "\Battlefield 2" (PE
     // 0x6C5A80), so Windows writes Documents\Battlefield 2\mods\bf2\cache\. The macOS client data
     // directory stands in for that folder (docs/macos-write-paths.md).
-    std::string cachePath("@HOME@/");
-    cachePath += modPath;
-    cachePath += "/cache/";
-    {
-        char suffix[64];
-        ::sprintf_s(suffix, "_%d_%d", 0xC51, filterQuality);   // sub_10074AB0, "_%d_%d", 3153, q
-        cachePath += guidText;
-        cachePath += suffix;
-    }
-    cachePath += "/";
-    {
-        std::string stem;
-        raCacheStem(stem, name);
-        cachePath += stem;
-    }
-    cachePath += ".cfx";
+    return "@HOME@/mods/" + mod + "/cache/" + directory + "/" + stem + ".cfx";
+}
 
-    // The freshness test. this+0x78 is the _Mysize of the string at +0x64 - m_debugDefines - so
-    // the cache is used only when NO debug define is active, which is what makes the cached blob
-    // safe to reuse at all.
-    bool useCache = false;
-    RaFileInfo cacheInfo;
-    cacheInfo.size = 0;
-    cacheInfo.writeTimeLow = 0;
-    cacheInfo.writeTimeHigh = 0;
 
-    if (!m_byte60 && m_debugDefines.size() == 0)
+void EffectManager::announceEffects(const std::vector<std::string>& names)
+{
+    if (m_ahead && m_ahead->size())
+        ::renddx9abi::logf("EffectManager: %s", m_ahead->report().c_str());
+    m_ahead.reset();
+    m_announced = names;
+}
+
+CompiledEffect EffectManager::compiledAhead(const std::string& name, unsigned long flags,
+                                            unsigned int forceIndex,
+                                            const std::vector<EffectProfile>& profiles)
+{
+    for (;;)
     {
-        if (raGetFileInfo(cachePath, cacheInfo))
+        // The batch outlives a device reset, so that minimizing the game does not lose the results.
+        const std::string key = raEffectKey(effectCachePath(name, flags), effectSourceKey(name));
+        if (m_ahead && m_ahead->has(name) && !m_ahead->has(name, key))
+            m_ahead.reset();
+        if (!m_ahead)
+            startCompilingAhead(name, flags, forceIndex, profiles);
+        if (!m_ahead)
+            return CompiledEffect();
+
+        // The game window is served while the main thread waits. A device reset rebuilds the defines.
+        bool wasReset = false;
+        while (!wasReset && !m_ahead->wait(name, 100))
+            wasReset = g_Renderer && rendererDeviceWasReset();
+        if (!wasReset)
+            return m_ahead->take(name, key);
+    }
+}
+
+// Starts a batch with `name` and the announced effects after it that the cache does not have.
+void EffectManager::startCompilingAhead(const std::string& name, unsigned long flags,
+                                        unsigned int forceIndex,
+                                        const std::vector<EffectProfile>& profiles)
+{
+#if defined(_WIN32)
+    const std::vector<std::string>::const_iterator first =
+        std::find(m_announced.begin(), m_announced.end(), name);
+    if (first == m_announced.end() || !raBindEffectCompiler())
+        return;
+    if (!EffectCompilerCopy::isSafe())
+    {
+        ::renddx9abi::logf("EffectManager: the game runs as administrator; effects are compiled on one thread");
+        m_announced.clear();
+        return;
+    }
+    EffectCompilerCopy::deleteLeftovers();
+
+    const bool obfuscated = readBoolSetting("GSLoadObfuscated", true);
+    const std::shared_ptr<EffectFiles> files = std::make_shared<EffectFiles>();
+    std::vector<EffectCompileAhead::Effect> effects;
+    for (std::vector<std::string>::const_iterator next = first; next != m_announced.end(); ++next)
+    {
+        const std::string cachePath = effectCachePath(*next, flags);
+        const SourceHash  sourceKey = effectSourceKey(*next);
+        if (next != first)
         {
-            useCache = true;
-            RaFileInfo sourceInfo;
-            if (raGetFileInfo(name, sourceInfo))
+            renddx9abi::EngineFileData cached;
+            if (m_effectCache.find(*next) != m_effectCache.end())
+                continue;
+            if (!m_byte60 && readEffectCache(cachePath, sourceKey, cached))
             {
-                // Equal timestamps require recompilation.
-                const bool newer =
-                    (cacheInfo.writeTimeHigh > sourceInfo.writeTimeHigh)
-                    || (cacheInfo.writeTimeHigh == sourceInfo.writeTimeHigh
-                        && cacheInfo.writeTimeLow > sourceInfo.writeTimeLow);
-                useCache = newer;
+                renddx9abi::freeEngineFile(cached);
+                continue;
             }
-            // Keep using the cache if the source file is absent.
         }
+
+        unsigned char*     source    = 0;
+        const unsigned int sourceLen = readEffectFile(*next, &source);
+        if (sourceLen)
+        {
+            if (obfuscated)
+                deobfuscateShader(source, sourceLen);
+            EffectCompileAhead::Effect effect = { *next, raEffectKey(cachePath, sourceKey), std::string() };
+            effect.source.assign(reinterpret_cast<const char*>(source), sourceLen);
+            m_sources.read(includedFiles(effect.source), *files);
+            effects.push_back(effect);
+        }
+        ::renddx9abi::engineFree(source);
     }
+
+    for (EffectFiles::const_iterator file = files->begin(); file != files->end(); ++file)
+    {
+        std::string path(file->first);
+        if (g_Renderer)
+            applyModPrefix(path);
+        watchInclude(m_sub, path);
+    }
+    // The include that raIncludeOpen answers with the defines.
+    (*files)["shaders/radefines.fx"] = m_shaderDefines + m_debugDefines;
+    (*files)["mods/xpack/shaders/radefines.fx"] = m_shaderDefines + m_debugDefines;
+
+    if (effects.size() < 2)
+        effects.clear();             // nothing to gain; the empty batch says that it was looked into
+    m_ahead.reset(new EffectCompileAhead(effects, profiles,
+        [files, flags, forceIndex] { return makeProfileCompiler(files, flags, forceIndex); }));
+#else
+    // The native effect compiler has workers of its own.
+    (void)name; (void)flags; (void)forceIndex; (void)profiles;
+#endif
+}
+
+
+// Loads or compiles an effect and replaces the reference in effectOut.
+// A cached effect is used while its shader files and the shader settings are unchanged; otherwise the
+// source is compiled across supported shader models. unused is retained for ABI compatibility.
+
+void* EffectManager::compileEffect(const std::string& name, int unused, void** effectOut)
+{
+    // PE 0x10034F60.
+    (void)unused;   // arg_4: passed by getEffect as 0, never read by the shipped body
+
+    loadStat->m_unknown08 = true;
+
+    unsigned long flags = 0;
+    if (g_noPreshader)      flags  = 0x100u;
+    if (g_shaderDebug)      flags |= 0x001u;
+    if (g_skipOptimization) flags |= 0x004u;
+    if (g_partialPrecision) flags |= 0x020u;
+
+    // this+0x78 is the _Mysize of the string at +0x64 - m_debugDefines - so the cache is used only
+    // when NO debug define is active. [CHOSEN, not recovered] Nor is it written then.
+    const bool        cacheable = m_debugDefines.size() == 0;
+    const std::string cachePath = effectCachePath(name, flags);
+    const SourceHash  sourceKey = effectSourceKey(name);
 
     unsigned char* source = 0;
-    const unsigned int sourceLen =
-        readEffectFile(useCache ? cachePath : name, &source);
-    if (sourceLen == 0)
-    {
-        // shipped defect: this early return leaves suppression set and skips the progress event.
-        *effectOut = 0;
-        ::renddx9abi::engineFree(source);
-        return 0;
-    }
-
     ID3DXEffect* effect    = 0;
     ID3DXBuffer* errors    = 0;
     D3DXHANDLE   technique = 0;
 
-    if (useCache)
+    renddx9abi::EngineFileData cached;
+    if (!m_byte60 && cacheable && readEffectCache(cachePath, sourceKey, cached))
     {
-        // Read the cached effect again into D3DX-owned storage.
-        // Local failure guards report a bad cache and leave a null effect for build failure.
-        ID3DXBuffer* buffer = 0;
-        if (D3DXCreateBuffer(cacheInfo.size, &buffer) != 0)
-            ::renddx9abi::logf("EffectManager.cpp:1000 (D3DXCreateBuffer(%u) failed for \"%s\")",
-                               cacheInfo.size, cachePath.c_str());
-
-        renddx9abi::HostStream* const file = raOpen(cachePath, 2, 0);
-        if (file && buffer)
         {
-            void* const dst = buffer->GetBufferPointer();
-            const unsigned int read = file->read(dst, cacheInfo.size);
-            if (read != cacheInfo.size)
-                ::renddx9abi::logf("EffectManager.cpp:1004 (read %u of %u from \"%s\")",
-                                   read, cacheInfo.size, cachePath.c_str());
-        }
-        if (file)
-            file->release();
-
-        if (buffer)
-        {
-            const unsigned int size = buffer->GetBufferSize();
-            char* const bytes = static_cast<char*>(buffer->GetBufferPointer());
-            for (unsigned int i = 0; i < size; ++i)
-                bytes[i] = static_cast<char>(bytes[i] ^ static_cast<char>(i));
-
             const unsigned long createFlags = flags | (m_byte62 ? 0x800u : 0u);
             const long hr = D3DXCreateEffect(
                 m_device,
-                buffer->GetBufferPointer(),
-                buffer->GetBufferSize(),
+                cached.data + sizeof(CachedEffectHeader),
+                cached.size - static_cast<unsigned int>(sizeof(CachedEffectHeader)),
                 0, 0, createFlags, static_cast<LPD3DXEFFECTPOOL>(m_effectPool), &effect, &errors);
             if (hr != 0)
                 ::renddx9abi::logf("EffectManager.cpp:1016 Failed to create effect: hr=0x%08X (%s)",
                                    static_cast<unsigned>(hr), cachePath.c_str());
+            renddx9abi::freeEngineFile(cached);
         }
 
         if (effect)
         {
+            // [CHOSEN, not recovered] docs/loading.md: an effect is cached once its technique is valid
+            // on this adapter and driver. A single one is not validated here but by validateEffects.
+            const bool search = !effectOnlyTechnique(effect);
+
             technique = effect->GetTechniqueByName("defaultTechnique");
-            if (!technique)
+            if (!technique && search)
                 effect->FindNextValidTechnique(0, &technique);
             effect->OnLostDevice();
-
-            raRelease(buffer);
 
             // AND then IT does IT again. When the +0xBC query says a device reset happened the
             // body runs OnResetDevice, re-finds the technique and calls OnLostDevice a second time.
@@ -1976,18 +2308,25 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
             {
                 effect->OnResetDevice();
                 technique = effect->GetTechniqueByName("defaultTechnique");
-                if (!technique)
+                if (!technique && search)
                     effect->FindNextValidTechnique(0, &technique);
                 effect->OnLostDevice();
             }
         }
-        else
-        {
-            raRelease(buffer);
-        }
     }
-    else
+
+    // [CHOSEN, not recovered] Retail has no effect when D3DX refuses a cached one; compile it again.
+    if (!effect)
     {
+        const unsigned int sourceLen = readEffectFile(name, &source);
+        if (sourceLen == 0)
+        {
+            // shipped defect: this early return leaves suppression set and skips the progress event.
+            *effectOut = 0;
+            ::renddx9abi::engineFree(source);
+            return 0;
+        }
+
         // GSLoadObfuscated, read per call in the shipped body with its default byte seeded to 1.
         if (readBoolSetting("GSLoadObfuscated", true))
             deobfuscateShader(source, sourceLen);
@@ -2011,6 +2350,23 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
 
         const int firstPs = quick ? 3 : 0;
 
+        // [CHOSEN, not recovered] docs/loading.md: what other threads made of the effect, by the same
+        // calls. Its key does not cover debug defines.
+        CompiledEffect ahead;
+        if (cacheable)
+        {
+            std::vector<EffectProfile> profiles;
+            for (int vsIndex = 0; vsIndex < 2; ++vsIndex)
+                for (int psIndex = firstPs; psIndex < 5; ++psIndex)
+                {
+                    const EffectProfile profile = { vsIndex, psIndex };
+                    if (!(skipPs2a && psIndex == 2) && !(skipPs2b && psIndex == 3)
+                        && psVersion >= kMinPsVersion[psIndex])
+                        profiles.push_back(profile);
+                }
+            ahead = compiledAhead(name, flags, forceIndex, profiles);
+        }
+
         for (int vsIndex = 0; vsIndex < 2; )
         {
             int psIndex = firstPs;
@@ -2025,24 +2381,21 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                 {
                     vsIndex = 0;
                     psIndex = 0;
+                    ahead = CompiledEffect();   // [CHOSEN, not recovered] the reset rebuilds the defines
                 }
 
                 D3DXMACRO defines[7];
-                defines[0].Name = kVsModel[vsIndex][0];  defines[0].Definition = kVsModel[vsIndex][1];
-                defines[1].Name = kPsModel[psIndex][0];  defines[1].Definition = kPsModel[psIndex][1];
-                defines[2].Name = kForce14[forceIndex][0];
-                defines[2].Definition = kForce14[forceIndex][1];
-                defines[3].Name = "_FORCE_1_3_SHADERS_"; defines[3].Definition = "0";
-                defines[4].Name = "LOWPSMODEL";          defines[4].Definition = "ps_1_4";
-                defines[5].Name = kPsVersion[psIndex][0];
-                defines[5].Definition = kPsVersion[psIndex][1];
-                defines[6].Name = 0;                     defines[6].Definition = 0;
+                raEffectMacros(defines, vsIndex, psIndex, forceIndex);
 
                 raRelease(errors);
 
                 unsigned long passFlags = flags;      // the shipped body passes a copy by pointer
-                ID3DXBuffer* const blob = compileEffectSource(
-                    reinterpret_cast<const char*>(source), sourceLen, defines, &passFlags, &errors);
+                ID3DXBuffer* blob = 0;
+                if (const std::string* const bytecode = ahead.bytecodeFor(vsIndex, psIndex))
+                    blob = raCreateBuffer(*bytecode);
+                if (!blob && !ahead.wasRefused(vsIndex, psIndex))
+                    blob = compileEffectSource(
+                        reinterpret_cast<const char*>(source), sourceLen, defines, &passFlags, &errors);
                 if (!blob)
                     continue;
 
@@ -2071,7 +2424,10 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                 if (technique)
                 {
                     g_anyEffectCompiled = 1;                  // byte_1023D950
-                    writeEffectCache(blob, cachePath);
+                    // [CHOSEN, not recovered] A device reset in this loop rebuilds the defines, so the
+                    // cache file and the key are looked up again.
+                    if (cacheable)
+                        writeEffectCache(blob, effectCachePath(name, flags), effectSourceKey(name));
                     blob->Release();
                     goto compiled;
                 }
@@ -2304,19 +2660,7 @@ long __stdcall raIncludeOpen(void* self, int /*includeType*/, const char* fileNa
         if (obfuscated)
             deobfuscateShader(reinterpret_cast<unsigned char*>(buffer), info.size);
 
-        // PE 0x100376C8: insert before registering, and ignore the returned resolved path.
-        if (sub->watched.find(path) == sub->watched.end())
-        {
-            sub->watched.insert(path);
-#if !defined(_MSC_VER)
-            // [CHOSEN, not recovered] The native provider uses its C++ interface.
-            static_cast<io::IFileChangeManager*>(static_cast<void*>(::dice::hfe::fileChangeManager))
-                ->addListener(reinterpret_cast<io::IFileChangeListener*>(&sub->vptr2), path, 3);
-#else
-            static_cast<IFileChangeManagerPe*>(static_cast<void*>(::dice::hfe::fileChangeManager))
-                ->addListener(reinterpret_cast<IBase*>(&sub->vptr2), path, 3);
-#endif
-        }
+        watchInclude(sub, path);
     }
 
     // The splice. `"^#include\\s+\"" + fileName + "\".*"`, PME flags "mg", applied to the expanded

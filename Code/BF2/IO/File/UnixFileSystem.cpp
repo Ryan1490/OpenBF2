@@ -54,9 +54,7 @@ void buildFileInfo(FileInfo* info, const struct stat* st)
 #if (defined(__APPLE__) || defined(BF2_LINUX_CLIENT)) && !DEDICATED
     // [CHOSEN, not recovered] The client stands in for BF2.exe's Win32FileSystem, whose FileInfo
     // carries the WIN32_FIND_DATAW file times (PE 0x6767E0): FILETIME, 100 ns since 1601-01-01.
-    // RendDX9's effect cache test (EffectManager::compileEffect, PE 0x10034F60) uses a .cfx only
-    // when its write time is later than the source's; with every time zero, each effect whose .fx
-    // exists was compiled again at every level load and "Optimizing shaders" showed each time.
+    // The renderer compares them to notice a changed source file.
     auto filetime = [](const struct timespec& t, unsigned int& low, unsigned int& high) {
         const unsigned long long ticks =
             static_cast<unsigned long long>(t.tv_sec + 11644473600LL) * 10000000ull +
@@ -69,9 +67,8 @@ void buildFileInfo(FileInfo* info, const struct stat* st)
     filetime(st->st_atimespec, info->lastAccessTimeLow, info->lastAccessTimeHigh);
     filetime(st->st_mtimespec, info->lastWriteTimeLow, info->lastWriteTimeHigh);
 #else
-    // The Linux client had the same zero times: the 22 effects with an .fx source were compiled
-    // again at every level load and "Optimizing shaders" showed on every start. struct stat has no
-    // birth time on Linux, so the creation time stays zero (nothing in the client reads it).
+    // struct stat has no birth time on Linux, so the creation time stays zero (nothing in the client
+    // reads it).
     filetime(st->st_atim, info->lastAccessTimeLow, info->lastAccessTimeHigh);
     filetime(st->st_mtim, info->lastWriteTimeLow, info->lastWriteTimeHigh);
 #endif

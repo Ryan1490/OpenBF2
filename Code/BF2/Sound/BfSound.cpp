@@ -923,13 +923,21 @@ void BfSound::handleEvent(EventCategory category, unsigned int id, EventNode* /*
                              std::string(), std::string(), std::string(), std::string(),
                              std::string(), std::string(), out);
         int fileCount = 0;
-        g_soundEngine->getSoundFiles(&fileCount);
+        const char* const* const files =
+            static_cast<const char* const*>(g_soundEngine->getSoundFiles(&fileCount));
         NextLoadPart part;
         part.steps  = fileCount;
         part.weight = 1.0f;
         part.name   = "Sounds";
         eventManager->postEvent(ECCore, 4, &part, 0.0f);   // CEUpdateLoadStats
+        // [CHOSEN, not recovered] docs/loading.md. Retail's sound DLL answers no names.
+        io::IFileReadAhead* const readAhead = files ? static_cast<io::IFileReadAhead*>(
+            io::fileManager->queryInterface(io::IID_IFileReadAhead)) : 0;
+        if (readAhead)
+            readAhead->beginReadAhead(files, static_cast<unsigned int>(fileCount));
         g_soundEngine->loadSoundFiles();
+        if (readAhead)
+            readAhead->endReadAhead();
     }
     else if (id == 9)                               // CECollectSystemInfo
     {

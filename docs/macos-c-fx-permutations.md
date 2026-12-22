@@ -471,10 +471,10 @@ What the static walk cannot predict, or what the cache cannot hold yet:
    run time (like `"Shaders/" + "SkinnedMesh"`) in unrecovered code are invisible to a
    string scan.
 9. **Engine `.cfx` cache.** After the first successful compile the engine writes
-   `@HOME@/mods/bf2/cache/<adapter GUID>_3153_<filter>/<stem>.cfx` and later creates the
-   effect from those FX2 bytes; s2 publication already indexes FX2 inputs (flags and
-   `| 0x800`). The `.cfx` directory ignores lighting, so a lighting change reuses the
-   older build, as on Windows.
+   `@HOME@/mods/<mod>/cache/OpenBF2_<key>/<stem>.cfx` and later creates the effect from
+   those FX2 bytes; s2 publication already indexes FX2 inputs (flags and `| 0x800`). The key
+   covers the generated defines, so a lighting change has its own directory
+   ([retail fixes](retail-fixes.md#compiled-effects-follow-the-shaders-and-the-video-settings-in-use)).
 10. **Miss cost.** A Ra effect with no usable attempt is not cached as null:
     `RaShader::begin` (`RaShader.cpp:1138`) rebuilds on every draw and retries all ten
     attempts. With refusal records these are cheap refusals rather than recorded misses;
