@@ -390,8 +390,10 @@ bool NavmeshSystem::readOwnMesh(float slope, NavmeshOwn& own, double& size)
         std::vector<unsigned char> bytes;
         if (!m_world->readLevelMesh(bytes))
             return false;
+        m_world->breathe();
         size = bytes.size() / 1048576.0;
         good = readOwn(bytes, own);
+        m_world->breathe();
     }
     catch (const std::exception&) {}                // too large for the memory there is
     if (!good)
@@ -410,11 +412,25 @@ void NavmeshSystem::fail(const std::string& why)
     say("the level gets no mesh of its own: %s", why.c_str());
 }
 
+bool NavmeshSystem::makeAll(std::vector<NavmeshPiece>& pieces, int threads, bool& whole)
+{
+    const std::function<bool(int, int)> goesOn = [this](int done, int count)
+    {
+        m_world->progress(done, count);
+        m_world->breathe();
+        return true;
+    };
+    goesOn(0, 1);
+    const bool made = make(pieces, threads, goesOn, whole);
+    m_world->progress(0, 0);
+    return made;
+}
+
 bool NavmeshSystem::makeOwnMesh(std::vector<NavmeshPiece>& pieces, int threads)
 {
     const Clock::time_point start = Clock::now();
     bool whole = true;
-    if (!make(pieces, threads, [this](int done, int count) { m_world->breathe(); m_world->progress(done, count); return true; }, whole) || !whole)
+    if (!makeAll(pieces, threads, whole) || !whole)
     {
         fail("squares of it could not be made, most likely for want of memory");
         return false;
@@ -544,8 +560,7 @@ void NavmeshSystem::load()
     else
     {
         bool whole = true;
-        const std::function<bool(int, int)> goesOn = [this](int, int) { m_world->breathe(); return true; };
-        if (!make(pieces, threads, goesOn, whole))
+        if (!makeAll(pieces, threads, whole))
         {
             say("no navigation mesh: the level goes on with the shipped one");
             return;

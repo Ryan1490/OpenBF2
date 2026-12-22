@@ -195,8 +195,9 @@ public:
         note = "this world has no level to write to";
         return false;
     }
-    // While it is preparing: how far it is, and what came of it.
+    // How far the making of a mesh is, for the loading screen and for whoever prepares levels; 0 of 0 once it is over.
     virtual void progress(int done, int count) { (void)done; (void)count; }
+    // While it is preparing: what came of it.
     virtual void prepared(const NavmeshPrepared& result) { (void)result; }
 };
 

@@ -84,6 +84,8 @@ private:
     void step();                        // of each frame
     bool readOwnMesh(float slope, NavmeshOwn& own, double& size);
     // Makes the level's own mesh and puts it beside its archives. Nothing in `pieces` when that fails.
+    // Every square, telling how far that is.
+    bool makeAll(std::vector<NavmeshPiece>& pieces, int threads, bool& whole);
     bool makeOwnMesh(std::vector<NavmeshPiece>& pieces, int threads);
     void fail(const std::string& why);
     void close();

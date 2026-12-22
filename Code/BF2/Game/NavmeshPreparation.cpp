@@ -156,6 +156,8 @@ bool isMesh(const std::string& name, bool loose)
 
 std::string folderOf(const std::string& level) { return modPath() + "/Levels/" + level; }
 
+bool isOnDisk(const std::string& name) { return io::fileManager->getBaseSystem()->fileExists(onDisk("@ROOT@/" + name)); }
+
 // `looks`: into their archives as well.
 std::vector<LevelFound> levelsOf(const IModInfo::Mod& mod, bool looks)
 {
@@ -168,9 +170,10 @@ std::vector<LevelFound> levelsOf(const IModInfo::Mod& mod, bool looks)
         for (std::size_t j = 0; j < map.gameModes.size(); ++j)
             for (std::size_t k = 0; k < map.gameModes[j].mapTypes.size() && !compareIgnoreCase(map.gameModes[j].name, kCoop); ++k)
                 one.size = (std::max)(one.size, map.gameModes[j].mapTypes[k].players);
-        // The list also has the levels of the mod it borrows from, under the same names or others.
+        // The list also has the levels of the mod it borrows from, under the same names or others. One that is still being built may
+        // have no .desc yet.
         const std::string level = folderOf(map.path), loose = onDisk("@ROOT@/" + level + "/AI/Navmesh.bin");
-        one.isMods = io::fileManager->getBaseSystem()->fileExists(onDisk("@ROOT@/" + level + "/Info/" + map.path + ".desc"));
+        one.isMods = isOnDisk(level + "/Info/" + map.path + ".desc") || isOnDisk(level + "/server.zip");
         bool known = false;
         for (std::size_t j = 0; j < found.size() && !known; ++j)
             known = !compareIgnoreCase(found[j].name, one.name);
@@ -373,7 +376,7 @@ bool isNamed() { return child().named; }
 
 void progress(int done, int count)
 {
-    const int percent = count > 0 ? static_cast<int>(100.0 * done / count) : 0;
+    const int percent = count > 0 ? static_cast<int>(100.0 * done / count) : child().percent;       // 0 of 0: it is over
     if (!child().is || percent == child().percent)
         return;
     child().percent = percent;
