@@ -831,6 +831,17 @@ void Soldier::updateAnimationSystems(float dt)
         // before pose jobs. Bone matrices are local to the soldier.
         const auto* bones = m_collisionSkeleton->m_transforms;
         FloorSample probe{};
+#if BF2_STRIDE_SOURCE
+        // A 3P mod with different accessory bones need not have the 80
+        // bone ground-IK rig. Check the actual lower hierarchy separately.
+        if ((value&locomotion::local) && !m_pose && !m_byte27D &&
+            std::fabs(verticalSpeed)<3.5f && m_collisionSkeleton->m_boneCount!=80 &&
+            locomotion::stride::compatible(m_collisionSkeleton->m_boneTemplates,
+                                            m_collisionSkeleton->m_boneCount)) {
+            strideStamp=publication;
+            strideOwner=bones;
+        }
+#endif
         unsigned rays=0,hits=0;
         if ((value & locomotion::local) && m_pose < 2 && !m_byte27D &&
             std::fabs(verticalSpeed) < 3.5f &&

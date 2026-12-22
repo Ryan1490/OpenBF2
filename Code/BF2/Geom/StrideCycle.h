@@ -8,6 +8,15 @@
 namespace locomotion { namespace stride {
 struct Speeds { float walk, run, sprint; };
 struct Mix { unsigned first, axis; float t, strength; };
+// A mod may append equipment or remove unused upper-body bones. Only
+// the pelvis and two five-joint chains have an ordinal contract here.
+template<class Bone>
+inline bool compatible(const Bone* bones,int count) {
+    if (!bones || count<13 || count>256 || bones[0].m_parentIndex>=0) return false;
+    for (int i=1;i<=10;++i)
+        if (bones[i].m_parentIndex!=(i==6?0:i-1)) return false;
+    return true;
+}
 inline float smooth(float x) {
     return x<=0 ? 0.f : x>=1 ? 1.f : x*x*(3-2*x);
 }

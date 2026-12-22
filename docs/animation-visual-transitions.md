@@ -74,5 +74,30 @@ mobile supports bypass it. Lost contacts decay during plant release.
 No simulation state is written. This is a procedural preview of the
 pace and direction response, not a multi-clip blend space.
 
+## Phase-aligned leg clips (#9 and #11)
+
+[CHOSEN, not recovered] Enable `BF2_ANIM_STRIDE` in the local client
+and renderer on top of the options above. For the parallel pose branch
+also enable `BF2_ANIM_STRIDE_JOBS` to use its private frame cache.
+The optional private preview export `BF2_DisplayStrideV1` requires the
+same owner and graph publication as the display pass. Missing export,
+invalid packet or unmatched skeleton keeps the previous display path.
+
+Read the current standing movement tree, with a 64-node budget and a
+depth limit of ten. Two four-way movement triggers are ordered by their
+configured nominal speeds. A faster single forward loop can supply sprint.
+Neither filenames nor trigger and value-holder labels determine the roles.
+Reject ambiguous trees, unrelated actions, jitter and absent tracks.
+Sample at most two clips at one normalized phase. The native player
+remains the only source of gameplay time and events. Keep root motion,
+joint offsets and upper body native. Only the original 80-bone rig
+receives the prior ground layer. Other supported counts (13–256) need
+the same pelvis and leg chains in slots 0–10. Other layouts keep native
+playback. No file format, public interface layout or mod script changes.
+
+Run `animation_stride.cpp` and `animation_stride_mod.cpp` with C++14
+assertions. Check forward and lateral motion, interruptions, unsupported
+postures and a renamed, retuned mod with the isolated client.
+
 Run `Code/Tests/animation_weight.cpp` with C++14 assertions enabled for
 four display rates, large coordinates, discontinuities and matrix checks.
