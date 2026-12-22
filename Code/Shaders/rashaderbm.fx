@@ -28,7 +28,7 @@ Light Lights[1];                                // world space
 float4x4 ViewProjection;
 float4 WorldSpaceCamPos;
 float4x4 ShadowTrapMat;                         // its first number is 1 in first person
-float4 Soaked;                                  // the water and the snow on it, and the rain that reaches it
+float4 Soaked;                                  // the water and the snow on it, the rain that reaches it, and 1 in first person: finer drops
 float4 Transparency = 1.0;
 bool AlphaTest = false;
 int AlphaTestRef = 0;
@@ -171,7 +171,7 @@ PixelOut SurfacePixel(Surface input)
 	#endif
 	float film = 0.0;
 	#if !_POINTLIGHT_ && !_HASCOCKPIT_
-		DropPlace drops = PlaceDrops(input.place);
+		DropPlace drops = PlaceDrops(input.place * (1.0 + 1.6 * Soaked.w));
 		if (WeatherShows() && SunData[3].w > 0.0 && Soaked.x + Soaked.y > 0.001)
 			film = Weathered(paint.rgb, normal, gloss, normalize(input.normal), drops, Soaked.x,
 			                     Soaked.y, Soaked.z, 0.0, float3(0.9, 0.91, 0.92));

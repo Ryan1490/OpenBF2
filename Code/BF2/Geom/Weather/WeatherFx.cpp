@@ -49,6 +49,7 @@ namespace {
 const float kSkyRay     = 80.0f;        // metres over an object in which a roof is looked for
 const double kRayEvery  = 0.4;          // seconds
 const int   kMostRays   = 8;            // in one picture
+const float kHeldSnow   = 0.34f;        // hands that move and a weapon they handle keep a thin coat, not a crust
 const double kForgotten = 120.0;        // seconds after which an object that is not drawn is forgotten
 const double kFlash     = 0.55;         // seconds that lightning lasts
 
@@ -430,7 +431,7 @@ Sway sway()
     return result;
 }
 
-void soak(world::IObject* root, const Vec3& position, bool inside, float out[3])
+void soak(world::IObject* root, const Vec3& position, bool firstPerson, bool inside, float out[3])
 {
     out[0] = out[1] = out[2] = 0.0f;
     if (!g_look.shown || !root || (g_look.wet <= 0.0f && g_look.cover <= 0.0f && g_look.levels.rain <= 0.0f && g_look.levels.snow <= 0.0f
@@ -473,7 +474,7 @@ void soak(world::IObject* root, const Vec3& position, bool inside, float out[3])
     if (inside || !settings().surfaces)
         return;
     out[0] = one.wet;
-    out[1] = one.cover;
+    out[1] = firstPerson ? std::min(one.cover, kHeldSnow) : one.cover;
     out[2] = one.open * std::min(1.0f, g_look.levels.rain * 2.0f);
 }
 

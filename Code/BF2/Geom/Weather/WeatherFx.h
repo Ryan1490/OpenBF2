@@ -52,7 +52,7 @@ Sway sway();
 
 // The water and the snow on what belongs to `root`, 0 to 1, and how much rain falls on it now. Both grow under the open sky and
 // go under a roof. `inside`: seen from inside a vehicle.
-void soak(world::IObject* root, const Vec3& position, bool inside, float out[3]);
+void soak(world::IObject* root, const Vec3& position, bool firstPerson, bool inside, float out[3]);
 void tellSoldier(const float soaked[3]);                        // what the player of this game holds, for the log
 
 // In the order of a picture.

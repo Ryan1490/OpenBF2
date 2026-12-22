@@ -1957,7 +1957,7 @@ void SkinnedMesh::draw(void*, void*, void*)
             {
                 world::IObject* const root = static_cast<world::IObject*>(staticMeshRootParent(m_ownerObject));
                 world::IPlayer* const looks = firstPerson ? skinnedMeshLightOwner() : 0;
-                weatherfx::soak(root, *reinterpret_cast<const Vec3*>(&m_transform->m[12]),
+                weatherfx::soak(root, *reinterpret_cast<const Vec3*>(&m_transform->m[12]), firstPerson,
                                 looks && root && root != looks->getDefaultVehicle(), marked + 1);
             }
             std::memcpy(ra.shadowTrapMat.value, marked, sizeof(marked));

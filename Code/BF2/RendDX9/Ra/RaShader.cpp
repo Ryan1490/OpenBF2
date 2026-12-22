@@ -1290,7 +1290,7 @@ void RaShader::applyInstanceParameters(RenderQueueEntry* entry)
     {
         const float* const kept = reinterpret_cast<const float*>(
             &static_cast<const RaObjectParameters*>(entry->objectParameters)->shadowTrapMat.value);
-        const float soaked[4] = { kept[1], kept[2], kept[3], 0.0f };
+        const float soaked[4] = { kept[1], kept[2], kept[3], kept[0] };
         const bool any = soaked[0] + soaked[1] > 0.0f;
         if (any || m_soakedSet)
             static_cast<ID3DXEffect*>(m_effect)->SetVector(::renddx9abi::d3dxHandle(m_soaked),
