@@ -1847,3 +1847,14 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### Nobody is told that there are too many squads unless he makes one
+
+- **Retail:** Coming in from the spawn screen closes the panel for a new squad (`BF2.exe` `0x74F180` calls `HudSquad::setCreateMode(false)`,
+  `0x78F5E0`). For a player without a squad that function looks for a free squad whether it opens or closes the panel (the test of its argument at
+  `0x78F601` counts only for one who has a squad or commands). When the side has nine, it writes "Maximum number of squads reached" and plays the
+  sound of a warning (`0x78F6DA`): at every spawn, although he asked for nothing. With 64 players and bots that is most matches.
+- **OpenBF2:** Closing the panel says nothing. Asking for a tenth squad is answered as before.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Menu/HudSquad.cpp`
