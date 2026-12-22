@@ -13,6 +13,7 @@
 #include "../AIKnowledge/Information.h"
 #include "../AIPlanInterpreter/MouseControl.h"
 #include "../AIUtils/MergeInputArithmetic.h"
+#include "../Brain/SoldierBrain.h"
 #include "../Main/IBotManager.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
@@ -216,6 +217,18 @@ std::sin
         }
     }
     input->setInput(lastInput, lastValue);
+    // [CHOSEN, not recovered] docs/bot-brain.md: while he turns round to run, his feet already go the new way.
+    if (sprint && pose != SPSwimming && brain::controls(static_cast<BotMain*>(bot))) {
+        Vec2 forward = {t.m[8], t.m[10]}, right = {t.m[0], t.m[2]};
+        bapinline::normalize(forward);
+        bapinline::normalize(right);
+        const bool turns = std::fabs(yawError) >= 0.6981317f;
+        input->setInput(io::PIYaw, turns ? signedSqrtClamped(right.x * move.x + right.y * move.y) : 0.0f);
+        if (turns) {
+            input->setInput(io::PISprint, 0.0f);
+            input->setInput(io::PIThrottle, signedSqrtClamped(forward.x * move.x + forward.y * move.y));
+        }
+    }
     m_lastPitchError = pitchError;
     m_lastYawError = yawError;
     ok = true;

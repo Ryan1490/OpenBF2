@@ -1712,6 +1712,159 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
 };
 BF2_CC_NAME consoleObject259;
 
+
+// [CHOSEN, not recovered] docs/bot-brain.md: aiSettings.commanderSystem | squadSystem | botSystem Legacy|Advanced.
+#undef BF2_CC_NAME
+#define BF2_CC_NAME ConsoleClassBrainCommanderSystem
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+{
+    BF2_CC_HEAD_NAMED("commanderSystem", 0, 1, 1, "void", false)
+            m_argTypes[0] = "std::string";
+    AIMODULE_CC_TAIL(1)
+    virtual bool isObjectActive() const { return true; }
+    virtual void executeObjectMethod()
+    {
+        m_hasReturnValue = false;
+        if (m_argCount == 1)
+            ::dice::hfe::ai::brain::parseSystem(BF2_CC_ARG(std::string, 0),
+                                                ::dice::hfe::ai::brain::advanced(::dice::hfe::ai::brain::LayerCommander));
+    }
+    virtual void setArgFromString(int index, const std::string& value)
+    {
+        AIMODULE_CC_EXTRACT(std::string, 1)
+    }
+    BF2_CC_NO_RETURN_AS_STRING
+    BF2_CC_COMMON_HOOKS
+};
+BF2_CC_NAME consoleObjectBrainCommanderSystem;
+
+#undef BF2_CC_NAME
+#define BF2_CC_NAME ConsoleClassBrainSquadSystem
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+{
+    BF2_CC_HEAD_NAMED("squadSystem", 0, 1, 1, "void", false)
+            m_argTypes[0] = "std::string";
+    AIMODULE_CC_TAIL(1)
+    virtual bool isObjectActive() const { return true; }
+    virtual void executeObjectMethod()
+    {
+        m_hasReturnValue = false;
+        if (m_argCount == 1)
+            ::dice::hfe::ai::brain::parseSystem(BF2_CC_ARG(std::string, 0),
+                                                ::dice::hfe::ai::brain::advanced(::dice::hfe::ai::brain::LayerSquad));
+    }
+    virtual void setArgFromString(int index, const std::string& value)
+    {
+        AIMODULE_CC_EXTRACT(std::string, 1)
+    }
+    BF2_CC_NO_RETURN_AS_STRING
+    BF2_CC_COMMON_HOOKS
+};
+BF2_CC_NAME consoleObjectBrainSquadSystem;
+
+#undef BF2_CC_NAME
+#define BF2_CC_NAME ConsoleClassBrainBotSystem
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+{
+    BF2_CC_HEAD_NAMED("botSystem", 0, 1, 1, "void", false)
+            m_argTypes[0] = "std::string";
+    AIMODULE_CC_TAIL(1)
+    virtual bool isObjectActive() const { return true; }
+    virtual void executeObjectMethod()
+    {
+        m_hasReturnValue = false;
+        if (m_argCount == 1)
+            ::dice::hfe::ai::brain::parseSystem(BF2_CC_ARG(std::string, 0),
+                                                ::dice::hfe::ai::brain::advanced(::dice::hfe::ai::brain::LayerBot));
+        ::dice::hfe::ai::brain::applyAim();
+    }
+    virtual void setArgFromString(int index, const std::string& value)
+    {
+        AIMODULE_CC_EXTRACT(std::string, 1)
+    }
+    BF2_CC_NO_RETURN_AS_STRING
+    BF2_CC_COMMON_HOOKS
+};
+BF2_CC_NAME consoleObjectBrainBotSystem;
+
+// aiSettings.botDifficulty <level | 0..4> [<team>]: without a team, both.
+#undef BF2_CC_NAME
+#define BF2_CC_NAME ConsoleClassBrainDifficulty
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+{
+    BF2_CC_HEAD_NAMED("botDifficulty", 0, 1, 2, "void", false)
+            m_argTypes[0] = "std::string";
+            m_argTypes[1] = "int";
+    AIMODULE_CC_TAIL(2)
+    virtual bool isObjectActive() const { return true; }
+    virtual void executeObjectMethod()
+    {
+        m_hasReturnValue = false;
+        ::dice::hfe::ai::brain::setDifficulty(BF2_CC_ARG(std::string, 0), m_argCount > 1 ? BF2_CC_ARG(int, 1) : 0);
+    }
+    virtual void setArgFromString(int index, const std::string& value)
+    {
+        AIMODULE_CC_EXTRACT(std::string, 1)
+        AIMODULE_CC_EXTRACT(int, 2)
+    }
+    BF2_CC_NO_RETURN_AS_STRING
+    BF2_CC_COMMON_HOOKS
+};
+BF2_CC_NAME consoleObjectBrainDifficulty;
+
+// aiSettings.setBrain <Group.name> <value> [<value> ...]
+#undef BF2_CC_NAME
+#define BF2_CC_NAME ConsoleClassBrainSet
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+{
+    BF2_CC_HEAD_NAMED("setBrain", 0, 2, 4, "void", false)
+            m_argTypes[0] = "std::string";
+            m_argTypes[1] = "std::string";
+            m_argTypes[2] = "std::string";
+            m_argTypes[3] = "std::string";
+    AIMODULE_CC_TAIL(4)
+    virtual bool isObjectActive() const { return true; }
+    virtual void executeObjectMethod()
+    {
+        m_hasReturnValue = false;
+        std::vector<std::string> values;
+        for (int i = 1; i < m_argCount; ++i)
+            values.push_back(BF2_CC_ARG(std::string, i));
+        ::dice::hfe::ai::brain::set(BF2_CC_ARG(std::string, 0), values);
+    }
+    virtual void setArgFromString(int index, const std::string& value)
+    {
+        AIMODULE_CC_EXTRACT(std::string, 1)
+        AIMODULE_CC_EXTRACT(std::string, 2)
+        AIMODULE_CC_EXTRACT(std::string, 3)
+        AIMODULE_CC_EXTRACT(std::string, 4)
+    }
+    BF2_CC_NO_RETURN_AS_STRING
+    BF2_CC_COMMON_HOOKS
+};
+BF2_CC_NAME consoleObjectBrainSet;
+
+// aiSettings.reloadBrain: reads ai/Brain/*.ai again.
+#undef BF2_CC_NAME
+#define BF2_CC_NAME ConsoleClassBrainReload
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+{
+    BF2_CC_HEAD_NAMED("reloadBrain", 0, 0, 0, "void", false)
+    AIMODULE_CC_TAIL(0)
+    virtual bool isObjectActive() const { return true; }
+    virtual void executeObjectMethod()
+    {
+        m_hasReturnValue = false;
+        ::dice::hfe::ai::brain::reload();
+    }
+    virtual void setArgFromString(int index, const std::string& value)
+    {
+        (void)index; (void)value;
+    }
+    BF2_CC_NO_RETURN_AS_STRING
+    BF2_CC_COMMON_HOOKS
+};
+BF2_CC_NAME consoleObjectBrainReload;
 // ConsoleClass260 aiSettings.maxBotsIncludeHumans: method, 1..1 arguments, no result.
 // ELF isObjectActive 0x425080, executeObjectMethod 0x4253E0,
 // setArgFromString 0x4251A0, getReturnValueAsString 0x425040, D1 0x425020, D0 0x424FE0.

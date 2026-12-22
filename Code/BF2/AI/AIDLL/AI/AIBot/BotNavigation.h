@@ -49,6 +49,26 @@ public:
     void optimizePoints();
     void testDirectPath();                      // ELF 0x190DA0 (void: no eax on its exits)
     void retrace();
+    // [CHOSEN, not recovered] docs/bot-brain.md: the furthest point, at most `within` metres along the path, that a
+    // straight walk reaches becomes the current one. He walks on while the path is searched, so its first points may
+    // already lie behind him; updateNavPoints skips one now and then. The trace is flat: where floors lie one above the
+    // other it ends on the wrong one, so the polygon it ends in has to be the point's.
+    void cutCorners(float within);
+    bool hasPath() const { return m_currentPoint < m_navigationPoints.size(); }
+    // [CHOSEN, not recovered] docs/bot-brain.md: closer than `within` the way turns by more than 45 degrees, or the point
+    // he is going to lies off the way he moves. At a run he would go round it and round it.
+    bool turnsSoon(const Vec3& at, const Vec3& speed, float within) const;
+    // [CHOSEN, not recovered] docs/bot-brain.md: how many clusters one polygon search spans; 2 in the image. A path made
+    // of short searches runs through the middle of the portals between them, which may lie off the way: hairpins.
+    void setSearchSpan(int clusters) { m_searchSpan = clusters; }
+    // [CHOSEN, not recovered] docs/bot-brain.md: adds the points he still has to go by; and on from where he is now, when
+    // he has gone round something.
+    void pathAhead(std::vector<Vec3>& points) const;
+    void rejoin(const Vec3& at);
+    // Whether two polygons are one floor under that place. A straight line to it ends as well in the next one to its own.
+    bool isSameFloor(int polygon, int other, const Vec3& at) const;
+    // The jump key, held as checkProgress holds it: pressed behind its back, it would be let go at once.
+    void holdJump(bool down);
 
     bool stillOnPath();
     bool hasIllegalPath();
@@ -240,6 +260,7 @@ private:
     /* 348 */ unsigned int m_searchGoalPolygon;
     /* 352 */ bool  m_searchGoalIsFinal;   // the segment ends at the goal
     /* 353 */ char  m_pad353[3];
+    int m_searchSpan = 2;                  // [CHOSEN, not recovered] setSearchSpan
 };
 
 } // namespace ai

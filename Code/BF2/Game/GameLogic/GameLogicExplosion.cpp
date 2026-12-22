@@ -799,6 +799,10 @@ bool GameLogicExplosion::serverHandleExplosion(
     IObject* sourceProjectile, IObject* affectedObject, float yMod, bool canTK,
     bool includeSource)
 {
+    // [CHOSEN, not recovered] docs/bot-brain.md: bots notice what bursts close to them.
+    if (ai::IBFCollisionHandler* const bots =
+            static_cast<ai::IBFCollisionHandler*>(ai::CommonSingletonServer::m_iBFCollisionHandler))
+        bots->handleExplosion(position, radius);
     if (material != -1)
     {
         handleExplosion(position, radius, material, damage, player, ignoredArmor, team,

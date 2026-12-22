@@ -634,6 +634,14 @@ private:
     /* 566 */ char         m_pad566[2];
     /* 568 */ double       m_timeOfLastFailedSplashDamageAttack;  // = -9999.0
     /* 576 */ float        m_takeOffPosition[3];    // Vec3, = Vec3::getZero
+
+    // [CHOSEN, not recovered] docs/bot-brain.md: the brain thinks in its own time. decisionMaking takes the bots in
+    // turns, with 32 of them about once a second each.
+    void brainThinks();
+    void runBehaviour(BotBehaviour* chosen, int lastBehaviour);     // the end of decisionMaking
+    int    m_planOf = -1;                   // the behaviour whose plan runs; -1: a plan of the brain's, or none
+    unsigned int m_planAt = 0xFFFFFFFFu;    // whom that plan shoots at
+    double m_cornersAt = 0.0;
 };
 
 } // namespace ai

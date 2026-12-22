@@ -1,0 +1,137 @@
+#pragma once
+// [CHOSEN, not recovered] docs/bot-brain.md: the brain's settings.
+//
+//   aiSettings.commanderSystem | squadSystem | botSystem  Legacy | Advanced     (ai\AIDefault.ai; Legacy by default)
+//   aiSettings.setBrain <Group.name> <value> [<value> ...]                      (ai\Brain\*.ai)
+//   aiSettings.botDifficulty <level | 0..4> [<team>]
+//   aiSettings.reloadBrain                                                      (reads ai\Brain\*.ai again)
+//
+// Nothing here is required: a value that is not given keeps its default, an unknown name is written to
+// BotBrain.log and ignored.
+
+#include <string>
+#include <vector>
+
+#include "BrainContracts.h"
+
+namespace dice {
+namespace hfe {
+namespace ai {
+namespace brain {
+
+// group, name, default, lowest, highest
+#define BRAIN_TUNING(X)                                                                                              \
+    X(Arbiter, active, 1, 0, 1)             /* 0: the soldiers' layer runs but decides nothing */                    \
+    X(Arbiter, side, 0, 0, 2)               /* 1 or 2: only that team's soldiers have the brain, to compare */         \
+    X(Arbiter, inertia, 0.12f, 0, 1)        /* what runs already gets this much more */                              \
+    X(Arbiter, floor, 0.2f, 0, 1)           /* an option below this is not worth it */                               \
+    X(Arbiter, interval, 0.2f, 0.03f, 2)    /* seconds between two decisions of a bot */                             \
+    X(Danger, halfLife, 2.2f, 0.2f, 20)     /* seconds for the pressure of fire to halve */                          \
+    X(Danger, contactAge, 12, 1, 60)        /* seconds an enemy that went out of sight still counts */               \
+    X(Danger, range, 150, 20, 500)          /* metres: enemies further away do not change how one moves */           \
+    X(Danger, selfDefence, 45, 0, 100)      /* metres: an enemy in sight this close comes before any task */         \
+    X(Danger, voice, 45, 0, 300)            /* metres over which a soldier tells others than his squad */            \
+    X(Dive, range, 24, 0, 100)              /* metres from a burst */                                                \
+    X(Dive, smallestBlast, 4, 0, 50)        /* metres of blast radius: less does not make one dive */                \
+    X(Dive, longest, 2.8f, 0, 20)           /* seconds flat after a burst close by */                                \
+    X(Dive, total, 9, 0, 60)               /* seconds of diving in a row before he leaves the place */              \
+    X(Sight, standing, 320, 10, 5000)       /* metres at which a soldier becomes hard to notice */                   \
+    X(Sight, crouched, 200, 10, 5000)                                                                                \
+    X(Sight, prone, 110, 10, 5000)                                                                                   \
+    X(Sight, still, 0.7f, 0.1f, 1)          /* times this when he does not move */                                   \
+    X(Sight, look, 1.5f, 0.2f, 10)          /* seconds of one look */                                                \
+    X(Posture, dangerRange, 150, 0, 500)                                                                             \
+    X(Posture, crouchFrom, 22, 0, 300)      /* metres to his target from which he kneels to shoot */                 \
+    X(Posture, lieFrom, 70, 0, 500)         /* and from which he lies down */                                        \
+    X(Posture, sneakMetres, 10, 0, 60)      /* the last metres behind something low: bent */                         \
+    X(Posture, watchCrouchAfter, 2, 0, 60)                                                                           \
+    X(Pace, least, 6, 0, 60)                /* metres to go from which he runs */                                    \
+    X(Pace, reserve, 0.3f, 0, 1)            /* breath he keeps when nothing presses, 0..1 */                         \
+    X(Pace, fresh, 0.65f, 0, 1)             /* breath from which he runs again */                                    \
+    X(Pace, corners, 22, 0, 60)             /* metres of his path he looks ahead for a straight line; 0 = retail */  \
+    X(Pace, turns, 3, 0, 10)                /* metres before a sharp turn from which he does not run */               \
+    X(Pace, span, 8, 2, 20)                 /* pieces of the map one search of the path spans; 2 = retail */         \
+    X(Detour, active, 1, 0, 1)              /* 0: the original's wide circle round the middle of a vehicle */        \
+    X(Detour, ahead, 4, 0.5f, 15)           /* metres of his way he asks his own collision about */                  \
+    X(Detour, every, 0.2f, 0.03f, 5)        /* seconds between two such looks */                                     \
+    X(Detour, stalled, 0.5f, 0.1f, 10)      /* seconds without getting on before he looks for another way */         \
+    X(Detour, circling, 3, 1, 60)           /* seconds within the same few metres until he turns back */             \
+    X(Detour, trapped, 4, 1, 60)              /* seconds within one metre until he jumps and pushes every way */     \
+    X(Detour, margin, 0.12f, 0, 1)          /* metres he keeps off what he goes round, where there is room */        \
+    X(Detour, radius, 14, 3, 40)            /* metres around him that he looks at first */                           \
+    X(Detour, furthest, 30, 5, 80)          /* and when there is no way within that */                               \
+    X(Detour, perFrame, 480, 20, 5000)      /* questions to the collision a frame, all soldiers together */          \
+    X(Detour, steepest, 0.8f, 0.2f, 3)      /* metres up per metre on, over open ground: no soldier climbs more */   \
+    X(Eyes, aside, 40, 0, 90)               /* degrees off his way at most, walking */                               \
+    X(Eyes, every, 3.5f, 0.5f, 60)          /* seconds between two looks aside */                                    \
+    X(Board, furthest, 110, 0, 400)         /* metres to a vehicle worth the walk */                                 \
+    X(Armour, range, 130, 0, 500)           /* metres at which a tank that has him in its sights makes him run */     \
+    X(Armour, answer, 2.5f, 0, 100)         /* strength of a weapon worth standing up to it for */                   \
+    X(Armour, wait, 4, 0, 60)               /* seconds out of its sight before he goes on */                         \
+    X(Armour, charge, 45, 0, 200)           /* metres from which he runs at it with a charge, when it looks away */   \
+    X(Cover, searchRadius, 20, 4, 60)       /* metres */                                                             \
+    X(Cover, pause, 3, 0.5f, 30)            /* seconds between two searches of a bot */                              \
+    X(Cover, perFrame, 2, 1, 20)            /* searches a frame, all bots together */                                \
+    X(Cover, grid, 1, 0, 1)                 /* 0: only where straight walks end, as before */                        \
+    X(Cover, there, 0.4f, 0.2f, 3)          /* metres from his place that will do */                                 \
+    X(Cover, worst, 0.22f, 0, 1)            /* score below which a place is refused */                               \
+    X(Cover, patience, 1.8f, 0, 60)         /* seconds in their sight on the way before he takes the nearest one */  \
+    X(Fight, expose, 3.5f, 0.5f, 30)        /* seconds shooting from a cover before ducking */                       \
+    X(Fight, duck, 1.6f, 0, 15)             /* seconds out of sight */                                               \
+    X(Fight, lostAfter, 2.5f, 0.3f, 20)     /* seconds aiming at an enemy that went out of sight */                  \
+    X(Fight, noShot, 3, 0.5f, 60)           /* seconds aiming without a shot before he gives it up */                \
+    X(Fight, walking, 45, 0, 200)           /* metres: closer, he shoots on the way to his place */                  \
+    X(Fight, close, 22, 0, 100)             /* metres: closer, he steps aside while he shoots */                     \
+    X(Fight, stop, 90, 0, 300)              /* metres: on his way he stops for a few shots at an enemy this close */ \
+    X(Fight, burst, 3, 0.5f, 30)            /* seconds he stands in the open for that */                             \
+    X(Fight, keepGun, 1, 0, 1)              /* his gun back in his hands after a medikit, a charge, a launcher */    \
+    X(Squad, boundMetres, 28, 5, 80)        /* from one cover to the next; shorter when pressed */                   \
+    X(Squad, boundLongest, 7, 2, 60)        /* seconds one half waits for the other at most */                       \
+    X(Squad, boundShortest, 1, 0, 30)                                                                                \
+    X(Squad, pause, 0.6f, 0, 20)            /* seconds he looks around at a cover; more for the patient */           \
+    X(Squad, pressure, 0.35f, 0, 1)         /* fire on one of them from which the halves take turns */               \
+    X(Squad, closeBy, 55, 0, 300)           /* metres to an enemy in sight, the same */                              \
+    X(Squad, travelMetres, 40, 10, 200)     /* metres ahead of each on the way */                                    \
+    X(Squad, abreast, 4, 0, 20)             /* metres between two of them */                                         \
+    X(Squad, cautionRange, 45, 0, 400)      /* metres to the objective from which bounds start without a contact */  \
+    X(Squad, contactAge, 12, 1, 120)        /* seconds a contact keeps the squad in bounds */                        \
+    X(Squad, holdRadius, 22, 5, 80)                                                                                  \
+    X(Squad, siege, 70, 0, 300)             /* metres from a base nobody can take, when every flag is ours; 0 = hold */ \
+    X(Squad, holdTime, 40, 5, 600)          /* seconds at a place before another one is looked for */                \
+    X(Squad, secure, 6, 0, 600)             /* seconds at a flag just taken before the next order */                 \
+    X(Log, every, 1, 0, 1)                  /* 1: each choice in BotBrain.log; 0: only tasks and refusals */         \
+    X(Log, follow, -1, -1, 1000)            /* a bot whose every decision is written; 1000: all, -1: nobody */       \
+    X(Observer, active, 0, 0, 1)            /* BotStats.log: how bots behave, under either system */
+
+struct Tuning
+{
+#define X(group, name, value, low, high) float group##_##name = static_cast<float>(value);
+    BRAIN_TUNING(X)
+#undef X
+};
+
+Tuning& tuning();
+
+enum Layer { LayerBot, LayerSquad, LayerCommander, kLayers };
+bool& advanced(Layer layer);                // false = Legacy, the default
+bool parseSystem(const std::string& name, bool& isAdvanced);
+
+const Personality& personalityOf(unsigned int bot);
+// The team's level: its own, or the one that goes with aiSettings.setBotSkill.
+const Difficulty& difficultyOf(int side);
+bool difficultyChosen(int side);
+bool setDifficulty(const std::string& level, int side);     // side 0 = both
+void applyAim();                            // after a change of level or system: whose shots follow the level
+
+std::vector<VehicleSkill>& vehicleSkills();
+
+// One line of ai\Brain\*.ai; false = unknown, with the reason in BotBrain.log.
+bool set(const std::string& name, const std::vector<std::string>& values);
+void resetSettings();                       // all defaults, before the files are read (again)
+void logSettings();
+void reload();                              // defaults, then the files, then a line in the logs
+
+} // namespace brain
+} // namespace ai
+} // namespace hfe
+} // namespace dice

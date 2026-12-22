@@ -79,6 +79,10 @@ protected:
 static_assert(sizeof(DeviationComp) == 0x2C, "DeviationComp x86 ABI drift");
 #endif
 
+// [CHOSEN, not recovered] docs/bot-brain.md: in gpm_coop the shipped game replaces the deviation of every bot's
+// shot by (100 - sv.coopBotDifficulty) / 10. A team whose level was chosen keeps the one its bots aim with.
+void setBotsAimByLevel(int team, bool on);
+
 } // namespace world
 } // namespace hfe
 } // namespace dice

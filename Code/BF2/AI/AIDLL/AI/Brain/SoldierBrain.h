@@ -1,0 +1,91 @@
+#pragma once
+// [CHOSEN, not recovered] docs/bot-brain.md: the soldier on foot under aiSettings.botSystem Advanced.
+//
+// One arbiter decides: survive > task > opportunity > rest, the best score within a level. What it picks is done by
+// a plan of its own (go there, stay there) or by one of the original behaviours, which then runs alone: they no
+// longer compete by urgency. In a vehicle, swimming, parachuting or on a ladder the original decides as before.
+
+#include <string>
+#include "../../../../Math/Vec3.h"
+
+namespace dice {
+namespace hfe {
+namespace ai {
+
+class Bot;
+class BotBehaviour;
+class BotMain;
+class Information;
+class BotScript;
+class SensedObject;
+
+namespace brain {
+
+enum Verdict {
+    VerdictLegacy,                          // the original decides
+    VerdictKeep,                            // our plan goes on
+    VerdictNew,                             // delete the plan and ask `build`
+    VerdictBehaviour                        // the original behaviour `behaviour`, alone
+};
+
+// Whether the brain has this bot now: his urgencies are then taken as they are, without the modifiers of the mod.
+bool controls(BotMain* bot);
+// `plan`: his running plan, null without one.
+Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, int count, int& behaviour);
+BotScript* build(BotMain* bot);
+
+// ---- asked by the body
+
+int poseFor(BotMain* bot, int pose);        // a SoldierPose instead of the one a plan asks for
+// Whether the brain says where he walks, also while a fire plan of the original runs; and where to, false = he stands.
+bool leadsLegs(Bot* bot);
+bool walksTo(Bot* bot, Vec3& to);
+void shelledAhead(Bot* bot);                // a barrage lies on his way: he waits for its end
+bool awaitsShells(Bot* bot);
+bool drives(Bot* bot, bool& sprint);        // true: full speed, and whether to run
+bool gaze(Bot* bot, Vec3& direction);       // where he looks while no plan of his aims; false = the original decides
+int gunToHold(Bot* bot);                    // the weapon to take in his hands, -1 = leave them alone
+bool plants(Bot* bot, Information* target); // whether he may run at this one with a charge
+// What the original's choice of target is multiplied with: whom he sees comes first. Negative: not the brain's bot.
+float targetFactor(Bot* bot, const SensedObject* target);
+// Whether another plan of ours may run instead (he travels or watches), and that one does.
+bool isIdle(BotMain* bot);
+void lend(BotMain* bot, bool lent);
+bool isLent(BotMain* bot);
+unsigned int aimedAt(BotMain* bot);         // whom he shoots at: another one needs another plan
+void refused(BotMain* bot, int behaviour);  // it made no plan: something else for a second
+
+// Whether he notices an enemy that stands in a clear line (BotSenses). Never adds anything to what he can see.
+bool notices(Bot* bot, unsigned int handle, Information* target, float metres);
+
+// What all this deciding costs.
+struct ThinkStats { double microseconds = 0.0, worst = 0.0, frame = -1.0, ofFrame = 0.0; };
+ThinkStats& thinkStats();
+
+// For each team: decisions with an enemy in sight, and what kept him from shooting.
+enum Held { HeldNot, HeldNoTarget, HeldReaction, HeldSight, HeldRange, HeldPause, HeldOther, kHeld };
+struct HeldStats { int all = 0; int why[kHeld] = {0, 0, 0, 0, 0, 0, 0}; int instead[16] = {0}; };
+HeldStats& heldStats(int side);
+
+// What he is at, for the observer, also with the details; 0 or empty without the brain.
+const char* doing(Bot* bot);
+std::string doingWhat(Bot* bot);
+bool knowsThreat(Bot* bot);
+bool knows(Bot* bot, unsigned int enemy);
+float aimSkill(Bot* bot, float skill);
+float turnSkill(Bot* bot, float skill);     // 0..1, for the speed at which he turns
+
+// ---- asked by his squad
+
+float pressureOn(Bot* bot);                 // 0 calm .. 1 pinned down
+float enemyInSight(Bot* bot);               // metres to the nearest enemy soldier he sees; < 0 without one
+
+// ---- what happens to him
+
+void shotNear(Bot* bot, float miss, const Vec3& from, bool hit);
+void explosion(const Vec3& at, float radius);
+
+} // namespace brain
+} // namespace ai
+} // namespace hfe
+} // namespace dice

@@ -25,6 +25,7 @@
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../../../../IO/Input/PlayerInput.h"
 #include "../../../../Math/Vec3.h"
+#include "../Brain/SoldierBrain.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -146,7 +147,8 @@ bool EntryTrigger::execute(BotScript* script, Bot* bot, bool& ok, bool& done)
             }
 
             Information* target = lookup(bot->getFiringTarget());
-            float skill = static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getBotSkill();
+            float skill = brain::aimSkill(      // [CHOSEN, not recovered] docs/bot-brain.md
+                bot, static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getBotSkill());
             bool humanVehicle = false;
             if (target != 0 && target->getAIObject() != 0
                 && IBotManager::instance->getBot(target->getAIObject()) == 0

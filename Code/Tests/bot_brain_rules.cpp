@@ -1,0 +1,791 @@
+// Rules and contracts of the bots' brain (docs/bot-brain.md): nothing of the engine runs here.
+// cl /nologo /EHsc /std:c++14 /MD /W4 Code/Tests/bot_brain_rules.cpp
+
+#include <cstdio>
+#include <cstring>
+
+#include "../BF2/AI/AIDLL/AI/Brain/BrainContracts.h"
+#include "../BF2/AI/AIDLL/AI/Brain/WaySearch.h"
+
+using namespace dice::hfe;
+using namespace dice::hfe::ai::brain;
+
+static int failures = 0, checks = 0;
+#define CHECK(x) do { ++checks; if (!(x)) { ++failures; std::printf("%s:%d: %s\n", __FILE__, __LINE__, #x); } } while (0)
+
+static bool close(float a, float b, float by = 0.01f) { return std::fabs(a - b) <= by; }
+static Vec3 at(float x, float z) { const Vec3 v = {x, 0.0f, z}; return v; }
+
+static void scores()
+{
+    CHECK(close(curve(5.0f, 0.0f, 10.0f), 0.5f));
+    CHECK(close(curve(5.0f, 10.0f, 0.0f), 0.5f) && curve(-3.0f, 0.0f, 10.0f) == 0.0f && curve(30.0f, 0.0f, 10.0f) == 1.0f);
+    CHECK(curve(5.0f, 0.0f, 10.0f, 2.0f) < 0.3f);
+    CHECK(curve(1.0f, 2.0f, 2.0f) == 0.0f && curve(2.0f, 2.0f, 2.0f) == 1.0f);
+    const float all[] = {0.8f, 0.8f, 0.8f, 0.8f};
+    CHECK(together(all) > 0.8f * 0.8f * 0.8f * 0.8f && together(all) < 0.8f);
+    const float none[] = {0.9f, 0.0f, 1.0f};
+    CHECK(together(none) == 0.0f);
+}
+
+static void arbiter()
+{
+    std::vector<Option> options;
+    CHECK(pick(options, -1, 0.1f, 0.2f) == -1);
+    const Option watch = {1, LevelRest, 0.9f}, hold = {2, LevelTask, 0.5f}, revive = {3, LevelOpportunity, 1.0f};
+    const Option hide = {4, LevelSurvive, 0.15f};
+    options.push_back(watch);
+    options.push_back(hold);
+    options.push_back(revive);
+    options.push_back(hide);
+    CHECK(options[pick(options, -1, 0.1f, 0.2f)].action == 2);          // the task beats the opportunity
+    CHECK(options[pick(options, 4, 0.1f, 0.2f)].action == 4);           // what runs is kept a little longer
+    options[3].score = 0.3f;
+    CHECK(options[pick(options, 2, 0.1f, 0.2f)].action == 4);           // survival beats the task
+    options[3].score = options[1].score = 0.0f;
+    CHECK(options[pick(options, -1, 0.1f, 0.2f)].action == 3);
+    const Option other = {5, LevelOpportunity, 0.95f};
+    options.push_back(other);
+    CHECK(options[pick(options, 5, 0.1f, 0.2f)].action == 5);           // no swinging between close scores
+}
+
+static void pressure()
+{
+    Pressure p;
+    CHECK(p.at(10.0, 2.0f) == 0.0f);
+    p.add(0.8f, 10.0, 2.0f);
+    CHECK(close(p.at(12.0, 2.0f), 0.4f) && close(p.at(14.0, 2.0f), 0.2f));
+    p.add(0.9f, 10.0, 2.0f);
+    CHECK(p.value == 1.0f);
+    CHECK(shotPressure(0.5f, false) > shotPressure(6.0f, false) && shotPressure(12.0f, false) == 0.0f);
+    CHECK(shotPressure(0.0f, true) > shotPressure(0.5f, false));
+}
+
+static void shells()
+{
+    CHECK(diveTime(60.0f, 8.0f, 30.0f, 5.0f) == 0.0f);
+    CHECK(diveTime(5.0f, 8.0f, 30.0f, 5.0f) > diveTime(25.0f, 8.0f, 30.0f, 5.0f));
+    CHECK(diveTime(25.0f, 8.0f, 30.0f, 5.0f) > 2.0f && diveTime(0.0f, 8.0f, 30.0f, 5.0f) <= 5.01f);
+    CHECK(diveTime(35.0f, 20.0f, 30.0f, 5.0f) > 0.0f);                  // a big shell reaches further
+    CHECK(throwsDown(8.0f, 6.0f, false) && !throwsDown(20.0f, 8.0f, false) && throwsDown(20.0f, 8.0f, true));
+    CHECK(throwsDown(22.0f, 20.0f, false));
+}
+
+static void postures()
+{
+    const PostureRules rules;
+    PostureInput in;
+    CHECK(posture(in, rules) == Standing);
+    in.still = 5.0f;
+    CHECK(posture(in, rules) == Crouching);
+    in.moving = true;
+    in.toGo = 60.0f;
+    CHECK(posture(in, rules) == Standing);
+    in.threat = 60.0f;                                                  // in the open under threat: upright, he runs
+    in.toGo = 8.0f;
+    in.pressure = 0.9f;
+    CHECK(posture(in, rules) == Standing);
+    in.hiddenCrouched = true;                                           // the last metres behind a low wall: bent
+    CHECK(posture(in, rules) == Crouching);
+    in.toGo = 30.0f;                                                    // a long way behind it: he runs all the same
+    CHECK(posture(in, rules) == Standing);
+    in.moving = false;
+    in.threat = 80.0f;
+    in.hiding = true;
+    in.hiddenProne = true;
+    in.pressure = 0.3f;
+    CHECK(posture(in, rules) == Crouching);
+    in.pressure = 0.95f;
+    CHECK(posture(in, rules) == Prone);
+    in.armour = true;                                                   // nobody lies down before a tank
+    CHECK(posture(in, rules) == Crouching);
+    in.armour = in.hiding = in.hiddenCrouched = in.hiddenProne = false;
+    in.pressure = 0.5f;
+    CHECK(posture(in, rules) == Prone);                                 // nothing to hide behind, far away
+    in.armour = true;
+    CHECK(posture(in, rules) == Crouching);
+    in.armour = false;
+    in.threat = 20.0f;
+    CHECK(posture(in, rules) == Crouching);
+
+    CHECK(firingPosture(12.0f, false, false, false, 3.0f, rules) == Standing);
+    CHECK(firingPosture(12.0f, true, false, false, 3.0f, rules) == Crouching);
+    CHECK(firingPosture(50.0f, false, false, false, 3.0f, rules) == Crouching);
+    CHECK(firingPosture(50.0f, false, true, false, 3.0f, rules) == Prone);          // a machine gun lies down sooner
+    CHECK(firingPosture(90.0f, false, false, false, 3.0f, rules) == Prone);
+    CHECK(firingPosture(90.0f, false, false, true, 3.0f, rules) == Crouching);      // not before a tank
+    CHECK(firingPosture(90.0f, false, false, false, 0.2f, rules) == Crouching);     // not while he still runs
+}
+
+static void pace()
+{
+    const PaceRules rules;
+    CHECK(hurries(20.0f, 1.0f, false, false, rules) && !hurries(4.0f, 1.0f, false, false, rules));
+    CHECK(hurries(4.0f, 1.0f, true, false, rules) && !hurries(2.0f, 1.0f, true, true, rules));
+    CHECK(hurries(20.0f, 0.5f, true, false, rules) && !hurries(20.0f, 0.5f, false, false, rules));      // no hopping
+    CHECK(!hurries(20.0f, 0.2f, true, false, rules) && hurries(20.0f, 0.2f, true, true, rules));        // his last breath
+    CHECK(!hurries(20.0f, 0.0f, true, true, rules));
+}
+
+static void eyes()
+{
+    CHECK(close(wrapped(3.5f * kPi), -0.5f * kPi) && close(wrapped(-3.5f * kPi), 0.5f * kPi));
+    CHECK(close(turnedTo(0.0f, 2.0f, 0.7f), 0.7f) && close(turnedTo(0.0f, -2.0f, 0.7f), -0.7f));
+    CHECK(close(turnedTo(1.0f, 1.2f, 0.7f), 1.2f) && close(turnedTo(3.0f, -3.0f, 0.7f), 2.0f * kPi - 3.0f));
+    int aside = 0, left = 0;
+    for (int i = 0; i < 4000; ++i)
+    {
+        const float angle = glance(7, i * 0.1, 3.5f, 0.7f, 0.7f);
+        CHECK(std::fabs(angle) <= 0.71f);
+        aside += angle != 0.0f ? 1 : 0;
+        left += angle < 0.0f ? 1 : 0;
+        CHECK(std::fabs(sweep(7, i * 0.1, 2.0f, 0.9f)) <= 0.9f);
+    }
+    CHECK(aside > 4000 * 0.15f && aside < 4000 * 0.25f);                // one fifth of the time, to both sides
+    CHECK(left > aside * 0.25f && left < aside * 0.75f);
+    CHECK(glance(7, 0.0, 3.5f, 0.0f, 0.7f) == 0.0f);
+}
+
+static void cover()
+{
+    const float all[] = {1.0f, 1.0f, 1.0f}, first[] = {1.0f, 0.0f, 0.0f}, last[] = {0.0f, 0.0f, 1.0f};
+    CHECK(coverFrom(all, 3) == 1.0f && coverFrom(all, 0) == 1.0f);
+    CHECK(coverFrom(first, 3) > 0.5f && coverFrom(last, 3) < 0.2f);     // the most pressing counts most
+    Spot spot;
+    spot.way = 8.0f; spot.advance = 12.0f; spot.wanted = 15.0f; spot.view = spot.solid = true;
+    Spot hidden = spot, partly = spot, open = spot;
+    hidden.hidesCrouched = hidden.hidesProne = true;
+    partly.cover = coverFrom(first, 3);
+    open.cover = 0.0f;
+    CHECK(spotScore(hidden, PurposeBound) > spotScore(partly, PurposeBound));
+    CHECK(spotScore(partly, PurposeBound) > 1.5f * spotScore(open, PurposeBound) && spotScore(open, PurposeBound) > 0.0f);
+    CHECK(spotScore(partly, PurposeRefuge) > 0.0f && spotScore(open, PurposeRefuge) == 0.0f);
+}
+
+static void spots()
+{
+    Spot good;
+    good.way = 14.0f;
+    good.advance = 12.0f;
+    good.wanted = 15.0f;
+    good.hidesCrouched = good.hidesProne = good.view = good.solid = true;
+    Spot open = good;
+    open.hidesCrouched = open.hidesProne = open.solid = false;
+    CHECK(spotScore(good, PurposeBound) > 2.0f * spotScore(open, PurposeBound));
+    Spot back = good;
+    back.advance = -5.0f;
+    CHECK(spotScore(back, PurposeBound) == 0.0f && spotScore(back, PurposeRefuge) > 0.3f);
+    Spot far = good;
+    far.way = 60.0f;                                                    // a long way round
+    CHECK(spotScore(far, PurposeBound) < spotScore(good, PurposeBound));
+    CHECK(spotScore(open, PurposeRefuge) == 0.0f);
+    Spot behind = good;
+    behind.turn = 1.0f;                     // he would have to turn round for it
+    CHECK(spotScore(behind, PurposeBound) < spotScore(good, PurposeBound));
+    CHECK(spotScore(behind, PurposeRefuge) < spotScore(good, PurposeRefuge) && spotScore(behind, PurposeRefuge) > 0.0f);
+    Spot taken = good;
+    taken.mate = 1.0f;
+    CHECK(spotScore(taken, PurposeHold) == 0.0f);
+    Spot blind = good;
+    blind.view = false;
+    CHECK(spotScore(blind, PurposeHold) < spotScore(good, PurposeHold));
+    Spot high = good;
+    high.height = 6.0f;
+    CHECK(spotScore(high, PurposeHold) > spotScore(good, PurposeHold));
+    Spot seen = good;
+    seen.exposedWay = 1.0f;
+    CHECK(spotScore(seen, PurposeBound) < spotScore(good, PurposeBound));
+}
+
+static void squad()
+{
+    const BoundRules rules;
+    CHECK(elementOf(0, 4) == 0 && elementOf(1, 4) == 1 && elementOf(1, 1) == 0);
+    CHECK(!boundOver(3, 1, 5.0, rules) && boundOver(3, 2, 5.0, rules) && !boundOver(3, 3, 1.0, rules));
+    CHECK(boundOver(3, 0, 20.0, rules) && boundOver(0, 0, 0.0, rules));
+    CHECK(close(sectorAngle(0, 6, 1.0f, false), 1.0f) && sectorAngle(1, 6, 1.0f, false) > 1.0f
+          && sectorAngle(2, 6, 1.0f, false) < 1.0f);
+    CHECK(std::fabs(sectorAngle(3, 4, 0.0f, true)) > 2.9f);             // one of them watches the rear
+
+    std::vector<Vec3> route;
+    route.push_back(at(0.0f, 0.0f));
+    route.push_back(at(10.0f, 0.0f));
+    route.push_back(at(10.0f, 20.0f));
+    CHECK(close(routeLength(route), 30.0f));
+    CHECK(close(routeAt(route, 15.0f).x, 10.0f) && close(routeAt(route, 15.0f).z, 5.0f));
+    CHECK(close(routeAt(route, 99.0f).z, 20.0f) && close(routeAt(route, -3.0f).x, 0.0f));
+    CHECK(close(routeProgress(route, at(12.0f, 6.0f)), 16.0f) && close(routeProgress(route, at(4.0f, -3.0f)), 4.0f));
+}
+
+static void levels()
+{
+    const Difficulty* const all = standardDifficulties();
+    for (int i = 1; i < kDifficulties; ++i)
+        CHECK(all[i].reaction < all[i - 1].reaction && all[i].accuracy > all[i - 1].accuracy
+              && all[i].judgement > all[i - 1].judgement && all[i].coordination > all[i - 1].coordination);
+    CHECK(close(difficultyAt(all, 0.5f).accuracy, (all[0].accuracy + all[1].accuracy) * 0.5f));
+    CHECK(close(difficultyAt(all, 9.0f).accuracy, 1.0f) && close(difficultyAt(all, -1.0f).accuracy, all[0].accuracy));
+    // setBotSkill keeps its meaning: the level it gives shoots as it did.
+    CHECK(close(skillOfAccuracy(difficultyAt(all, placeOfAccuracy(all, accuracyOfSkill(0.5f))).accuracy), 0.5f));
+    CHECK(close(accuracyOfSkill(0.0f), 0.5f) && close(skillOfAccuracy(1.0f), 1.0f));
+    CHECK(placeOfAccuracy(all, 1.0f) == 4.0f && placeOfAccuracy(all, 0.0f) == 0.0f);
+}
+
+static void noticing()
+{
+    CHECK(noticeChance(10.0f, 300.0f) == 1.0f && noticeChance(500.0f, 300.0f) == 0.0f);
+    CHECK(noticeChance(200.0f, 300.0f) > noticeChance(300.0f, 300.0f));
+    CHECK(noticeChance(150.0f, 110.0f) < noticeChance(150.0f, 320.0f));         // lying hides better than standing
+    CHECK(noticeChance(50.0f, 0.0f) == 0.0f);
+    CHECK(chance(3, 7, 11) == chance(3, 7, 11) && chance(3, 7, 11) != chance(3, 7, 12));
+    float sum = 0.0f;
+    for (unsigned int i = 0; i < 4000; ++i)
+    {
+        const float c = chance(i % 13, i % 7, i);
+        if (c < 0.0f || c >= 1.0f)
+            CHECK(false);
+        sum += c;
+    }
+    CHECK(sum / 4000.0f > 0.47f && sum / 4000.0f < 0.53f);
+}
+
+static void openGround()
+{
+    Spot near;                              // a short hop in sight against a long walk in sight, same cover
+    near.way = 10.0f; near.advance = 9.0f; near.wanted = 17.0f; near.hidesCrouched = true; near.view = true;
+    near.solid = true; near.exposedWay = 0.8f;
+    Spot far = near;
+    far.way = 30.0f; far.advance = 17.0f;
+    CHECK(spotScore(near, PurposeBound) > 2.0f * spotScore(far, PurposeBound));
+    far.exposedWay = 0.0f;                  // the long way behind the wall is fine
+    CHECK(spotScore(far, PurposeBound) > spotScore(near, PurposeBound) * 0.8f);
+}
+
+static void weapons()
+{
+    WeaponProfile rifle;
+    rifle.maxRange = 150.0f; rifle.bestRange = 60.0f; rifle.soldier = 0.7f; rifle.magazine = 30; rifle.fireRate = 10.0f;
+    CHECK(usagesOf(rifle) == UseRifle);
+    WeaponProfile gun = rifle;
+    gun.magazine = 100;
+    CHECK(usagesOf(gun) == (UseRifle | UseSuppress));
+    WeaponProfile sniper = rifle;
+    sniper.scope = true; sniper.fireRate = 0.7f; sniper.maxRange = 300.0f; sniper.magazine = 5;
+    CHECK(usagesOf(sniper) == UsePrecise);
+    WeaponProfile shotgun = rifle;
+    shotgun.maxRange = 30.0f;
+    CHECK(usagesOf(shotgun) & UseClose);
+    WeaponProfile rocket;
+    rocket.maxRange = 200.0f; rocket.minRange = 8.0f; rocket.heavy = 0.9f; rocket.light = 1.0f; rocket.soldier = 0.5f; rocket.blast = 4.0f;
+    CHECK((usagesOf(rocket) & UseArmour) && (usagesOf(rocket) & UseBlast) && !(usagesOf(rocket) & UseRifle));
+    CHECK(weaponFits(rocket, TargetHeavy, 80.0f) > weaponFits(rifle, TargetHeavy, 80.0f));
+    CHECK(weaponFits(rocket, TargetSoldier, 4.0f) == 0.0f);
+    WeaponProfile smoke;
+    smoke.smoke = smoke.thrown = true;
+    CHECK(usagesOf(smoke) == UseSmoke);
+    WeaponProfile igla;
+    igla.maxRange = 600.0f; igla.guidance = 1; igla.air = 1.0f; igla.blast = 4.0f;
+    CHECK((usagesOf(igla) & UseAir) && !(usagesOf(igla) & UseArmour));
+    CHECK(weaponFits(rifle, TargetSoldier, 60.0f) > weaponFits(rifle, TargetSoldier, 140.0f));
+    CHECK(weaponFits(shotgun, TargetSoldier, 60.0f) == 0.0f);
+}
+
+static void vehicles()
+{
+    VehicleSkill retreat;
+    retreat.name = "Retreat";
+    retreat.media = MediumTracks | MediumWheels;
+    retreat.maxHealth = 0.4f;
+    VehicleState tank;
+    tank.medium = MediumTracks;
+    CHECK(!skillApplies(retreat, tank));
+    tank.health = 0.3f;
+    CHECK(skillApplies(retreat, tank));
+    tank.medium = MediumWater;
+    CHECK(!skillApplies(retreat, tank));
+    const Fuel fuel;
+    CHECK(!fuel.used && fuel.metres > 1e6f);
+}
+
+static void boarding()
+{
+    CHECK(mayBoard(60.0f, 0.0f, -1.0f, 1000.0f, false));
+    CHECK(!mayBoard(60.0f, 0.5f, -1.0f, 1000.0f, false) && mayBoard(60.0f, 0.5f, -1.0f, 1000.0f, true));
+    CHECK(!mayBoard(60.0f, 0.0f, 30.0f, 1000.0f, false) && mayBoard(60.0f, 0.0f, 30.0f, 1000.0f, true));
+    CHECK(!mayBoard(60.0f, 0.0f, -1.0f, 40.0f, false) && mayBoard(60.0f, 0.0f, -1.0f, 40.0f, true));
+    CHECK(!mayBoard(60.0f, 0.0f, 10.0f, 1000.0f, true) && mayBoard(8.0f, 0.0f, 10.0f, 5.0f, false));
+    CHECK(!mayBoard(8.0f, 0.7f, -1.0f, 1000.0f, true));
+}
+
+// Boxes on a plain, and a platform of 3 m with a ramp: what a man of 25 cm radius can pass.
+class Yard : public IGround
+{
+public:
+    struct Box { float x0, z0, x1, z1; };
+    std::vector<Box> boxes, kerbs;          // a kerb is low enough to jump over
+    Box platform = {1000.0f, 1000.0f, 1000.0f, 1000.0f}, ramp = platform;      // the ramp rises along x
+    int asked = 0;
+
+    virtual bool stands(Vec3& at, float from, float& cost)
+    {
+        ++asked;
+        cost = 1.0f;
+        const float high = in(platform, at, 0.0f) ? 3.0f
+                           : in(ramp, at, 0.0f) ? 3.0f * (at.x - ramp.x0) / (ramp.x1 - ramp.x0) : 0.0f;
+        // Under the platform there is room to walk.
+        at.y = high > 0.0f && std::fabs(from - high) < 0.6f ? high : in(ramp, at, 0.0f) ? high : 0.0f;
+        return std::fabs(at.y - from) < 0.6f;
+    }
+    virtual bool passes(const Vec3& from, const Vec3& to, float& cost)
+    {
+        ++asked;
+        if (crosses(kerbs, from, to))
+            cost = 6.0f;
+        return !crosses(boxes, from, to);
+    }
+    bool open(const Vec3& from, const Vec3& to)
+    {
+        float cost = 1.0f;
+        return passes(from, to, cost) && cost <= 1.0f;
+    }
+    void wall(float x0, float z0, float x1, float z1)
+    {
+        const Box box = {x0, z0, x1, z1};
+        boxes.push_back(box);
+    }
+
+private:
+    static bool crosses(const std::vector<Box>& all, const Vec3& from, const Vec3& to)
+    {
+        for (std::size_t i = 0; i < all.size(); ++i)
+            for (int k = 0; k <= 20; ++k)
+            {
+                const Vec3 on = {from.x + (to.x - from.x) * k * 0.05f, 0.0f, from.z + (to.z - from.z) * k * 0.05f};
+                if (in(all[i], on, 0.25f))
+                    return true;
+            }
+        return false;
+    }
+    static bool in(const Box& box, const Vec3& at, float more)
+    {
+        return at.x > box.x0 - more && at.x < box.x1 + more && at.z > box.z0 - more && at.z < box.z1 + more;
+    }
+};
+
+static float lengthOf(const Vec3& from, const std::vector<Vec3>& way)
+{
+    float metres = 0.0f;
+    for (std::size_t i = 0; i < way.size(); ++i)
+        metres += flat(i ? way[i - 1] : from, way[i]);
+    return metres;
+}
+
+static bool isOpen(Yard& yard, const Vec3& from, const std::vector<Vec3>& way)
+{
+    for (std::size_t i = 0; i < way.size(); ++i)
+        if (!yard.open(i ? way[i - 1] : from, way[i]))
+            return false;
+    return !way.empty();
+}
+
+static std::vector<Vec3> one(const Vec3& to) { return std::vector<Vec3>(1, to); }
+
+static SearchState searchAll(WaySearch& search, Yard& yard, int tests = 1000000)
+{
+    SearchState state = SearchRuns;
+    for (int i = 0; i < 100000 && state == SearchRuns; ++i)
+        state = search.run(yard, tests);
+    return state;
+}
+
+// What held two of them is known to all.
+static void traps()
+{
+    Traps known(0.4f);
+    const Vec3 hole = {10.0f, 0.0f, 10.0f}, beside = {10.5f, 0.2f, 10.0f}, upstairs = {10.0f, 4.0f, 10.0f};
+    const Vec3 west = {5.0f, 0.0f, 10.2f}, east = {15.0f, 0.0f, 10.2f}, wide = {15.0f, 0.0f, 18.0f};
+    CHECK(!known.note(hole, 1) && !known.lies(west, east));     // one man may be clumsy
+    CHECK(!known.note(hole, 1) && !known.lies(west, east));     // twice as well
+    CHECK(!known.note(upstairs, 2) && !known.lies(west, east));
+    CHECK(known.note(beside, 3) && known.lies(west, east));
+    CHECK(!known.note(hole, 4));                                // no news
+    CHECK(known.lies(west, east) && !known.lies(west, wide) && !known.lies(upstairs, upstairs));
+    const Vec3 short_ = {9.0f, 0.0f, 10.0f};
+    CHECK(!known.lies(west, short_));                           // it ends before
+    CHECK(known.lies(hole, hole) && known.count() == 1);
+    for (int i = 0; i < 1000; ++i)                              // and it does not grow for ever
+    {
+        const Vec3 at = {100.0f + i * 2.0f, 0.0f, 0.0f};
+        known.note(at, 1);
+    }
+    CHECK(known.size() <= 200 && known.lies(west, east));
+}
+
+// What held him a moment ago he keeps off; but he always gets away from it.
+static void bars()
+{
+    Bars mine(0.4f, 30.0);
+    const Vec3 edge = at(10.0f, 10.0f), west = at(8.0f, 10.1f), east = at(12.0f, 10.1f), before = at(9.7f, 10.0f);
+    CHECK(!mine.shuts(west, east, 0.0) && mine.count(edge, 1.0f, 0.0) == 0);
+    mine.add(edge, 0.0);
+    CHECK(mine.shuts(west, east, 1.0) && mine.shuts(before, east, 1.0));
+    CHECK(!mine.shuts(before, west, 1.0) && !mine.shuts(before, at(9.7f, 14.0f), 1.0));     // back, and along it
+    CHECK(!mine.shuts(west, at(9.0f, 10.0f), 1.0));             // it ends before
+    Vec3 above = west, below = east;
+    above.y = below.y = 3.0f;
+    CHECK(!mine.shuts(above, below, 1.0));                      // another floor
+    mine.add(at(10.3f, 10.2f), 20.0);
+    CHECK(mine.count(edge, 1.0f, 21.0) == 2 && mine.count(edge, 1.0f, 31.0) == 1);
+    CHECK(mine.shuts(west, east, 49.0) && !mine.shuts(west, east, 51.0));      // he forgets
+    for (int i = 0; i < 1000; ++i)
+        mine.add(at(100.0f + i, 0.0f), 60.0);
+    CHECK(mine.size() <= 24);
+    mine.clear();
+    CHECK(!mine.size());
+
+    Traps ours(0.4f);                                           // the same for what the team knows
+    ours.note(edge, 1);
+    ours.note(edge, 2);
+    CHECK(ours.lies(before, east) && !ours.lies(before, west) && ours.lies(edge, edge));
+}
+
+// Where he has walked, and whether he still gets anywhere.
+static void trail()
+{
+    Trail way;
+    double time = 0.0;
+    const double tick = 1.0 / 30.0;
+    CHECK(way.back(at(0.0f, 0.0f), 3.0f).empty());
+    for (float x = 0.0f; x <= 20.0f; x += 0.13f, time += tick)
+    {
+        way.walk(at(x, 0.0f), time);
+        CHECK(way.circling() < 0.8f);
+    }
+    const Vec3 here = at(20.0f, 0.0f);
+    const std::vector<Vec3> back = way.back(here, 3.0f);
+    CHECK(back.size() >= 3 && back.size() <= 6 && flat(back[0], here) >= 3.0f && flat(back[0], here) < 4.5f);
+    CHECK(flat(back[1], here) > flat(back[0], here));           // the latest first
+    // To and fro over the same wall, as fast as he likes.
+    double since = time;
+    while (way.circling() < 2.5f && time - since < 60.0)
+    {
+        way.walk(at(20.0f + 1.1f * static_cast<float>(std::sin((time - since) * 4.0)), 0.0f), time);
+        time += tick;
+    }
+    CHECK(time - since > 2.2 && time - since < 3.2 && flat(way.middle(), here) < 0.4f);
+    way.rest();                                                 // he has got there
+    CHECK(way.circling() <= 0.0f);
+    way.walk(here, time);
+    way.walk(here, time + 20.0);                                // in between he did something else
+    CHECK(way.circling() < 0.3f);
+    CHECK(flat(way.middle(), here) < 0.8f);
+    // Once he has gone back, what lies ahead is no way back any more.
+    for (float x = 20.0f; x >= back[0].x; x -= 0.13f, time += tick)
+        way.walk(at(x, 0.0f), time + 20.0);
+    CHECK(!way.back(back[0], 3.0f).empty() && way.back(back[0], 3.0f)[0].x < back[0].x - 2.9f);
+    // Elsewhere of a sudden: he drove there, or he is another man.
+    way.walk(at(200.0f, 0.0f), time + 60.0);
+    CHECK(way.back(at(200.0f, 0.0f), 3.0f).empty());
+    for (int i = 0; i < 5000; ++i)
+        way.walk(at(200.0f + i * 0.5f, 0.0f), time + 60.0 + i * 0.1);
+    CHECK(way.size() <= 32);
+    // Up the stairs and down again he can go back; down from a tower he cannot.
+    Trail tower;
+    time = 0.0;
+    for (float x = 0.0f; x <= 12.0f; x += 0.13f, time += tick)
+        tower.walk({x, 0.7f * x, 0.0f}, time);
+    CHECK(tower.back({12.0f, 8.4f, 0.0f}, 3.0f).size() > 2);
+    for (float x = 12.0f; x <= 24.0f; x += 0.13f, time += tick)
+        tower.walk({x, 16.8f - 0.7f * x, 0.0f}, time);
+    CHECK(tower.back({24.0f, 0.0f, 0.0f}, 3.0f).size() > 2);
+    for (float y = 0.0f; y >= -20.0f; y -= 0.33f, time += tick)
+        tower.walk({24.1f, y, 0.0f}, time);
+    CHECK(tower.back({24.1f, -20.0f, 0.0f}, 3.0f).empty() && tower.back({24.1f, -20.0f, 0.0f}, 0.0f).size() < 2);
+}
+
+static void detours()
+{
+    const Vec3 from = at(0.1f, 0.2f), to = at(9.3f, 0.4f);
+    WaySearch search;
+    {
+        Yard plain;
+        search.begin(from, one(to), 14.0f, 400, 0.0f);
+        CHECK(searchAll(search, plain) == SearchFound && isOpen(plain, from, search.way()));
+        CHECK(flat(search.way().back(), to) < 0.01f && lengthOf(from, search.way()) < 10.2f);
+        CHECK(plain.asked < 900);               // straight there, not the whole field
+    }
+    {
+        Yard lorry;                             // across the way: round its end
+        lorry.wall(4.0f, -4.0f, 6.5f, 2.0f);
+        search.begin(from, one(to), 14.0f, 600, 0.0f);
+        CHECK(searchAll(search, lorry) == SearchFound && isOpen(lorry, from, search.way()));
+        CHECK(lengthOf(from, search.way()) < 12.5f);
+        const std::vector<Vec3> whole = search.way();
+        search.begin(from, one(to), 14.0f, 600, 0.0f);       // a little at a time gives the same way
+        CHECK(search.run(lorry, 25) == SearchRuns);
+        CHECK(searchAll(search, lorry, 25) == SearchFound && search.way().size() == whole.size());
+    }
+    {
+        Yard house;                             // he is in a room, the door is behind him
+        house.wall(3.0f, -3.0f, 3.4f, 3.0f);
+        house.wall(-3.0f, 3.0f, 3.4f, 3.4f);
+        house.wall(-3.0f, -3.4f, 3.4f, -3.0f);
+        house.wall(-3.4f, -3.4f, -3.0f, 1.0f);
+        house.wall(-3.4f, 2.1f, -3.0f, 3.4f);   // a gap of 1.1 m
+        search.begin(from, one(to), 14.0f, 1500, 0.0f);
+        CHECK(searchAll(search, house) == SearchFound && isOpen(house, from, search.way()));
+        house.wall(-3.4f, 1.0f, -3.0f, 2.1f);   // shut
+        search.begin(from, one(to), 14.0f, 1500, 0.0f);
+        const SearchState state = searchAll(search, house);
+        CHECK(state == SearchNearer || state == SearchFailed);
+        CHECK(state == SearchFailed || (isOpen(house, from, search.way()) && search.way().back().x < 2.8f));
+    }
+    {
+        Yard full;                              // what he wants lies inside something: as near as can be
+        full.wall(8.0f, -1.5f, 12.0f, 2.0f);
+        search.begin(from, one(to), 14.0f, 600, 0.0f);
+        CHECK(searchAll(search, full) == SearchNearer && isOpen(full, from, search.way()));
+        CHECK(flat(search.way().back(), to) < 2.6f);
+        search.begin(from, one(to), 14.0f, 600, 2.2f);       // near enough will do
+        CHECK(searchAll(search, full) == SearchFound && flat(search.way().back(), to) <= 2.2f);
+    }
+    {
+        Yard kerb;                              // a low wall: round it when that is short, over it when it is not
+        const Yard::Box small = {4.0f, -1.0f, 4.4f, 1.5f}, large = {4.0f, -12.0f, 4.4f, 12.0f};
+        kerb.kerbs.push_back(small);
+        search.begin(from, one(to), 14.0f, 900, 0.0f);
+        CHECK(searchAll(search, kerb) == SearchFound && isOpen(kerb, from, search.way()));
+        kerb.kerbs[0] = large;
+        search.begin(from, one(to), 14.0f, 900, 0.0f);
+        CHECK(searchAll(search, kerb) == SearchFound && !isOpen(kerb, from, search.way()));
+        CHECK(lengthOf(from, search.way()) < 11.0f);
+        int jumps = 0;                          // only at the wall, and from close by
+        for (std::size_t i = 0; i < search.way().size(); ++i)
+        {
+            const Vec3& a = i ? search.way()[i - 1] : from;
+            if (!kerb.open(a, search.way()[i]))
+            {
+                ++jumps;
+                CHECK(flat(a, search.way()[i]) < 2.0f);
+            }
+        }
+        CHECK(jumps >= 1 && jumps <= 3);
+    }
+    {
+        Yard full;                              // two places will do, and the nearer one cannot be reached
+        full.wall(8.0f, -1.5f, 12.0f, 2.0f);
+        std::vector<Vec3> any = one(to);
+        any.push_back(at(13.0f, 0.4f));
+        search.begin(from, any, 18.0f, 900, 0.0f);
+        CHECK(searchAll(search, full) == SearchFound && isOpen(full, from, search.way()));
+        CHECK(search.reached() == 1 && flat(search.way().back(), any[1]) < 0.01f);
+        search.begin(from, one(to), 14.0f, 900, 0.0f);
+        CHECK(search.reached() == -1);
+    }
+    {
+        Yard shut;                              // pressed into a corner: nowhere to go
+        shut.wall(0.5f, -2.0f, 1.0f, 2.0f);
+        shut.wall(-1.0f, -2.0f, -0.4f, 2.0f);
+        shut.wall(-1.0f, 0.7f, 1.0f, 1.0f);
+        shut.wall(-1.0f, -0.8f, 1.0f, -0.3f);
+        search.begin(from, one(to), 14.0f, 600, 0.0f);
+        CHECK(searchAll(search, shut) == SearchFailed && search.way().empty());
+    }
+    {
+        Yard deck;                              // up the ramp, not up the wall of the platform
+        const Yard::Box top = {8.0f, -3.0f, 12.0f, 3.0f}, ramp = {2.0f, 4.0f, 8.0f, 6.0f};
+        deck.platform = top;
+        deck.ramp = ramp;
+        const Yard::Box landing = {8.0f, -3.0f, 12.0f, 6.0f};
+        deck.platform = landing;
+        Vec3 up = at(10.0f, 0.0f);
+        up.y = 3.0f;
+        search.begin(from, one(up), 18.0f, 2500, 0.0f);
+        CHECK(searchAll(search, deck) == SearchFound);
+        bool climbed = false;
+        for (std::size_t i = 0; i < search.way().size(); ++i)
+            climbed = climbed || (search.way()[i].y > 0.5f && search.way()[i].y < 2.5f && search.way()[i].z > 3.9f);
+        CHECK(climbed && close(search.way().back().y, 3.0f));
+    }
+    search = WaySearch();
+    Yard none;
+    CHECK(search.run(none, 10) == SearchIdle && search.way().empty());
+}
+
+// Where he has not been before he gets on, whatever he did until then.
+static void freshGround()
+{
+    Trail way;
+    double time = 0.0;
+    const double tick = 1.0 / 30.0;
+    const auto toAndFro = [&](double seconds) {
+        for (const double until = time + seconds; time < until; time += tick)
+            way.walk(at(0.9f * static_cast<float>(std::sin(time * 4.0)), 0.0f), time);
+    };
+    toAndFro(3.5);
+    CHECK(way.circling() > 3.0f);
+    for (float z = 0.0f; z < 1.5f; z += 0.1f, time += tick)         // out of it at last
+        way.walk(at(0.0f, z), time);
+    CHECK(way.circling() < 0.1f);
+    for (const double until = time + 1.5; time < until; time += tick)
+        way.walk(at(0.0f, 1.5f), time);                             // held again, just beside it
+    CHECK(way.circling() > 3.0f);
+}
+
+void shores()
+{
+    const std::vector<Vec3> route = {at(0.0f, 0.0f), at(60.0f, 0.0f), at(60.0f, 60.0f)};
+    const auto river = [](const Vec3& point) { return point.x < 20.0f || point.z > 5.0f; };         // 45 m of it
+    CHECK(close(ashore(route, 10.0f, 150.0f, river), 10.0f));                   // he stands on dry ground
+    const float there = ashore(route, 30.0f, 150.0f, river);
+    CHECK(there > 65.0f && there <= 67.0f);                                     // the far bank, not the near one
+    CHECK(ashore(route, 30.0f, 20.0f, river) < 0.0f);                           // too far
+    CHECK(close(ashore(route, 119.5f, 150.0f, river), 119.5f) && close(ashore(route, 500.0f, 150.0f, river), 120.0f));
+    CHECK(ashore(route, 0.0f, 500.0f, [](const Vec3&) { return false; }) < 0.0f);       // the open sea
+    CHECK(ashore(std::vector<Vec3>(), 0.0f, 50.0f, river) < 0.0f);
+}
+
+void rests()
+{
+    Rest rest;
+    Vec3 at = {1.0f, 2.0f, 3.0f};
+    CHECK(rest.stirs(at, 10.0, true, 0.15f));                                   // he has just come
+    for (int i = 1; i <= 20; ++i)
+        CHECK(!rest.stirs(at, 10.0 + 0.1 * i, true, 0.15f));
+    CHECK(close(rest.seconds(), 2.0f) && close(rest.pushed(), 2.0f));
+    at.x += 0.1f;
+    CHECK(!rest.stirs(at, 12.1, false, 0.15f));                                 // less than a hand's breadth, without a key
+    CHECK(close(rest.seconds(), 2.1f) && close(rest.pushed(), 2.0f));
+    at.x += 0.1f;
+    CHECK(rest.stirs(at, 12.2, true, 0.15f) && close(rest.seconds(), 0.0f) && close(rest.pushed(), 0.0f));
+    CHECK(!rest.stirs(at, 12.3, true, 0.15f));
+    at.y -= 0.4f;
+    CHECK(rest.stirs(at, 12.4, true, 0.15f));                                   // he falls
+    CHECK(rest.stirs(at, 14.0, true, 0.15f));                                   // he drove, swam, or lay wounded meanwhile
+    CHECK(rest.stirs(at, 0.0, true, 0.15f));                                    // the next round
+}
+
+// How high a polygon of the mesh lies at a place.
+static void floors()
+{
+    const Vec3 flat[4] = {{0.0f, 5.0f, 0.0f}, {4.0f, 5.0f, 0.0f}, {4.0f, 5.0f, 4.0f}, {0.0f, 5.0f, 4.0f}};
+    const Vec3 ramp[4] = {{0.0f, 0.0f, 0.0f}, {4.0f, 2.0f, 0.0f}, {4.0f, 2.0f, 4.0f}, {0.0f, 0.0f, 4.0f}};
+    const Vec3 line[4] = {{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {2.0f, 0.0f, 0.0f}, {2.0f, 1.0f, 2.0f}};
+    const Vec3 riser[4] = {{0.0f, 3.0f, 0.0f}, {0.01f, 3.2f, 0.0f}, {0.01f, 3.2f, 2.0f}, {0.0f, 3.0f, 2.0f}};
+    const Vec3 upright[3] = {{0.0f, 3.0f, 0.0f}, {0.0f, 3.2f, 0.0f}, {0.0f, 3.2f, 2.0f}};
+    std::vector<const Vec3*> of[5];
+    for (int i = 0; i < 4; ++i)
+    {
+        of[0].push_back(flat + i);
+        of[1].push_back(ramp + i);
+        of[2].push_back(line + i);
+        of[3].push_back(riser + i);
+        if (i < 3)
+            of[4].push_back(upright + i);
+    }
+    const Vec3 in = {3.0f, 80.0f, 1.0f}, beyond = {5.0f, 0.0f, 1.0f}, beside = {-0.15f, 0.0f, 1.0f};
+    float height = 0.0f;
+    CHECK(floorAt(of[0], in, height) && close(height, 5.0f));
+    CHECK(floorAt(of[1], in, height) && close(height, 1.5f));                   // under the place asked about
+    CHECK(floorAt(of[1], beyond, height) && close(height, 2.0f));               // it ends there
+    CHECK(floorAt(of[2], in, height) && close(height, 0.5f));                   // its first corners lie in one line
+    CHECK(floorAt(of[3], beside, height) && close(height, 3.0f));               // its plane is a floor further down there
+    CHECK(floorAt(of[4], beside, height) && close(height, 3.1f));
+    of[0].clear();
+    CHECK(!floorAt(of[0], in, height));
+    const Vec3 feet = {10.0f, 20.0f, 10.0f};
+    const Vec3 below = {10.2f, 16.7f, 10.0f}, above = {10.0f, 23.3f, 11.0f}, upstairs = {10.0f, 22.5f, 14.0f}, knoll = {10.0f, 21.2f, 10.4f};
+    CHECK(isOtherFloor(feet, below) && isOtherFloor(feet, above));
+    CHECK(!isOtherFloor(feet, upstairs));                                       // the stairs lead there
+    CHECK(!isOtherFloor(feet, knoll));                                          // the mesh is not that close to the ground
+}
+
+// Two men in a doorway: each keeps to his right, so they get past each other.
+static void givingWay()
+{
+    const Vec3 here = {0.0f, 5.0f, 0.0f}, ahead = {0.1f, 5.5f, 0.5f}, behind = {0.0f, 5.0f, -0.5f};
+    const Vec3 beside = {0.5f, 5.0f, 0.0f}, upstairs = {0.0f, 8.3f, 0.5f}, far = {0.0f, 5.0f, 1.0f};
+    const Vec2 on = {0.0f, 1.0f}, back = {0.0f, -1.0f}, east = {1.0f, 0.0f};
+    CHECK(runsInto(here, on, ahead));
+    CHECK(!runsInto(here, on, behind));
+    CHECK(!runsInto(here, on, beside));
+    CHECK(!runsInto(here, on, upstairs));
+    CHECK(!runsInto(here, on, far));
+    const Vec2 his = bearsAside(on, false), other = bearsAside(back, false), third = bearsAside(east, false);
+    CHECK(his.x > 0.8f && his.y > 0.4f);                            // his right, and still on
+    CHECK(other.x < -0.8f && other.y < -0.4f);                      // and the other man's: the other side of the door
+    CHECK(third.x > 0.4f && third.y < -0.8f);
+    CHECK(std::fabs(his.x * his.x + his.y * his.y - 1.0f) < 0.01f);
+    const Vec2 left = bearsAside(on, true);
+    CHECK(left.x < -0.8f && left.y > 0.4f);
+}
+
+// Trapped, he tries one way after the other: the one he wants first, then further and further to either side.
+static void struggling()
+{
+    const Vec2 on = {0.0f, 1.0f};
+    std::vector<Vec2> ways;
+    for (int i = 0; i < 8; ++i)
+        ways.push_back(struggleWay(on, i));
+    CHECK(std::fabs(ways[0].x) < 0.01f && ways[0].y > 0.99f);
+    CHECK(ways[1].x * ways[2].x < 0.0f);                            // one side, then the other
+    for (int i = 0; i < 8; ++i)
+    {
+        CHECK(std::fabs(ways[i].x * ways[i].x + ways[i].y * ways[i].y - 1.0f) < 0.01f);
+        CHECK(i == 0 || ways[i].y <= ways[i - 1].y + 0.01f);        // the opposite way last
+        for (int j = 0; j < i; ++j)
+            CHECK(ways[i].x * ways[j].x + ways[i].y * ways[j].y < 0.8f);
+    }
+    CHECK(std::fabs(struggleWay(on, 8).y - ways[0].y) < 0.01f);     // and over again
+}
+
+// Off a leg of his way: down the bank, off the roof, or pushed aside.
+static void straying()
+{
+    Vec3 from = at(0.0f, 0.0f), to = at(4.0f, 0.0f), here = at(2.0f, 0.5f);
+    to.y = from.y + 2.0f;
+    CHECK(!strays(here, from, to) && !strays(to, from, to));
+    here.y = from.y - 1.0f;
+    CHECK(strays(here, from, to));
+    here.y = to.y + 1.5f;
+    CHECK(strays(here, from, to));
+    here = at(2.0f, 1.8f);
+    CHECK(strays(here, from, to));
+    to.y = from.y - 5.0f;                   // a leap down
+    here = at(1.0f, 0.0f);
+    here.y = from.y - 4.0f;
+    CHECK(!strays(here, from, to));
+}
+
+int main()
+{
+    scores();
+    arbiter();
+    pressure();
+    shells();
+    postures();
+    pace();
+    eyes();
+    spots();
+    cover();
+    squad();
+    openGround();
+    levels();
+    noticing();
+    weapons();
+    vehicles();
+    boarding();
+    detours();
+    traps();
+    bars();
+    trail();
+    freshGround();
+    straying();
+    shores();
+    rests();
+    floors();
+    givingWay();
+    struggling();
+    std::printf("bot_brain_rules: %d checks, %d failed\n", checks, failures);
+    return failures ? 1 : 0;
+}

@@ -23,6 +23,7 @@ public:
     virtual int  update(double dt)                  = 0;     // +0x18
     virtual bool isInitialized() const              = 0;    // +0x1C
     virtual bool isShuttingDown() const             = 0;    // +0x20
+    virtual void reloadBrain()                      = 0;    // [CHOSEN, not recovered] docs/bot-brain.md
 };
 
 // Coordinates AI singleton initialization, cleanup, and ticks. Stores only status flags
@@ -40,6 +41,7 @@ public:
     virtual int  update(double dt);
     virtual bool isInitialized() const;
     virtual bool isShuttingDown() const;
+    virtual void reloadBrain();
 
 private:
     /*  0 */ // vptr

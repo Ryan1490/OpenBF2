@@ -367,6 +367,14 @@ void BFCollisionHandler::handleProjectileDamage(world::IObject* target, float /*
 }
 
 
+// [CHOSEN, not recovered] docs/bot-brain.md: an explosion, whether or not it hurts anyone.
+void BFCollisionHandler::handleExplosion(const Vec3& at, float radius)
+{
+    IAICollisionHandler* const ai = static_cast<IAICollisionHandler*>(CommonSingletonServer::m_iAICollisionHandler);
+    if (ai)
+        ai->handleExplosion(at, radius);
+}
+
 // handleExplosionDamage - bf2 0x83FE180, 651 B: GameLogicExplosion's queued damage. It compiles to
 // the same instructions as handleProjectileDamage (register choice in the checkPointer diagnostic
 // aside); [CHOSEN, not recovered] the body is shared through a non-virtual call.
