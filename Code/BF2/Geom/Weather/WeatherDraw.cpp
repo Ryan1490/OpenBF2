@@ -30,6 +30,7 @@
 #include "../../../RendDX9Abi/PluginEntry.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -774,12 +775,17 @@ void drawLayers(const Vec3& eye, Sort sort, float amount, int from)
 
 void prepareLevel()
 {
-    if (!sunshadows::supported() || !device() || !readyEffect())
+    if (!sunshadows::supported() || !device())
+        return;
+    const std::chrono::steady_clock::time_point begun = std::chrono::steady_clock::now();
+    if (!readyEffect())
         return;
     readyPictures();
     takeTextures();
     clouds::shapes();
     clouds::details();
+    ::renddx9abi::logf("Weather: ready for the level, %d ms",
+                       static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begun).count()));
 }
 
 void heights(float& low, float& top)

@@ -5,7 +5,9 @@
 //   OPENBF2_LOG_DEPTH  the mod writes a logarithmic depth; its fog then goes by the distance to the eye, and
 //                      its surfaces are lit as LIGHT_CURVE says
 //   OPENBF2_THERMAL    a fog without red means a thermal sight
-// Both come from Project Reality and the mods derived from it. Effects made from a permutation file get them,
+// Both come from Project Reality and the mods derived from it. A third one is about the graphics card:
+//   OPENBF2_SHORT_SHADERS  it takes pixel shaders of 512 instructions, which is all that shader model 3 promises
+// Effects made from a permutation file get them,
 // and the filters the player chose, by including shaders/RaDefines.fx first; the others get them as macros.
 
 #if !defined(OPENBF2_COMMON_FXH)

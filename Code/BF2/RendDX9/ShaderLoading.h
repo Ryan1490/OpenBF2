@@ -18,6 +18,7 @@ struct ModShaderRules
     bool thermal;               // a fog without red means a thermal sight
 };
 const ModShaderRules& modShaderRules();     // ShaderManager.cpp
+bool shortShaders();                        // the graphics card has no room for the longest of the engine's: they do without the weather
 
 // PE 0x10022310; also inlined at 0x10035836..0x10035891.
 inline float shaderLoadingPercent(LoadStat* stat)

@@ -32,6 +32,10 @@ under the licence of the engine.
   `AirDepth` and `ThroughAir(color, distance, world)` of `openbf2_common.fxh`: the fog of the level, then the mist
   of the [weather](weather.md). The game counts its fog by the depth and lights a surface by the plain
   cosine; mods with a logarithmic depth count it by the distance to the eye.
+- **`OPENBF2_SHORT_SHADERS`** is 1 on a card that says it takes less than 1,536 instructions of a pixel shader; shader model 3
+  promises 512. The longest shaders here take 1,350 with the weather on surfaces. Such a card gets them without it: rain, snow and
+  clouds are drawn, but the ground stays dry and there is no mist (`shortShaders`, `RendDX9/ShaderManager.cpp`). No shader may be
+  longer than 1,536, and then 512: `Code/Tests/engine_shaders.py` counts.
 - **Where the settings come from.** An effect made from a permutation file gets them, and the
   texture filters the player chose, by `#include "shaders/RaDefines.fx"` alone: the engine answers
   that name itself. The other effects get them as macros. An effect that does not compile is not

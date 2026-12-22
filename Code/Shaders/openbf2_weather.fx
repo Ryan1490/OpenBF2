@@ -1,5 +1,6 @@
 // OpenBF2 engine shaders: what falls out of the clouds, and lightning. docs/weather.md
 
+#undef OPENBF2_SHORT_SHADERS            // this one is short itself
 #include "shaders/openbf2_common.fxh"
 
 // The engine finds the parameters of an effect that has no permutation file by their semantics.

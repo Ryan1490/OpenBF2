@@ -5,6 +5,7 @@
 // air is in each place and what light it has there, then what all of it between the camera and each slice adds and leaves. Every
 // surface reads that for the place where it is (MistBefore of openbf2_weather.fxh): no depth of the picture is needed.
 
+#undef OPENBF2_SHORT_SHADERS            // this one is short itself
 #include "shaders/openbf2_common.fxh"
 #include "shaders/openbf2_sunshadows.fxh"
 #include "shaders/openbf2_cloudfield.fxh"

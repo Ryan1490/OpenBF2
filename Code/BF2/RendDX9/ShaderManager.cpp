@@ -12,6 +12,7 @@
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "../../RendDX9Abi/BfMemory.h"
+#include <cstdlib>
 #include <string>
 #include "../../RendDX9Abi/Frontier.h"
 #include "RendDX9Base.h"
@@ -342,6 +343,15 @@ const ModShaderRules& modShaderRules()
     return rules;
 }
 
+// [CHOSEN, not recovered] docs/engine-shaders.md. Code/Tests/engine_shaders.py holds the shaders to these lengths.
+// OPENBF2_SHORT_SHADERS=1 is for tests.
+bool shortShaders()
+{
+    const char* const asked = std::getenv("OPENBF2_SHORT_SHADERS");
+    const CapsView* const card = capsOf();
+    return asked ? std::strcmp(asked, "0") != 0 : card && card->caps.MaxPixelShader30InstructionSlots < 1536;
+}
+
 void updateShaderDefines(void* shaderManager, void* base)
 {
     ShaderManager* sm = static_cast<ShaderManager*>(shaderManager);
@@ -443,6 +453,8 @@ void updateShaderDefines(void* shaderManager, void* base)
     pushDefine(sm, modShaderRules().logDepth ? "1" : "0");
     pushDefine(sm, "OPENBF2_THERMAL");
     pushDefine(sm, modShaderRules().thermal ? "1" : "0");
+    pushDefine(sm, "OPENBF2_SHORT_SHADERS");
+    pushDefine(sm, shortShaders() ? "1" : "0");
 
     // the texture filter block, from VideoOptions::getQuality(7)
     const int filterQuality = vo->quality[7];

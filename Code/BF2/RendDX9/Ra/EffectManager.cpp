@@ -523,6 +523,7 @@ void EffectManager::rebuildShaderDefines()
     m_shaderDefines += modShaderRules().logDepth ? "#define OPENBF2_LOG_DEPTH 1\n"      // [CHOSEN, not recovered]
                                                  : "#define OPENBF2_LOG_DEPTH 0\n";
     m_shaderDefines += modShaderRules().thermal ? "#define OPENBF2_THERMAL 1\n" : "#define OPENBF2_THERMAL 0\n";
+    m_shaderDefines += shortShaders() ? "#define OPENBF2_SHORT_SHADERS 1\n" : "#define OPENBF2_SHORT_SHADERS 0\n";
     m_shaderDefines += isNvidia() ? "#define NVIDIA 1\n" : "#define NVIDIA 0\n";
     m_shaderDefines += isAti()    ? "#define ATI 1\n"    : "#define ATI 0\n";
 

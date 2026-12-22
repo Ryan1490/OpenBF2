@@ -38,7 +38,11 @@
 // [26]    the colour of the sand; 1 while there is any
 // [27]    a closed cover of clouds: the heights of its base and its top, what is lost in it in a metre, 1 / its thickness
 // [28]    its colour from inside; 1 while it hangs where one can fly into it
+#if OPENBF2_SHORT_SHADERS
+static const float4 WeatherData[29] = (float4[29])0;        // never any weather: the compiler leaves all that is here out
+#else
 float4 WeatherData[29];
+#endif
 
 // What stands on the level, seen from the sky: beside each other, near and level.
 sampler WeatherRoofs : register(s12);
@@ -282,7 +286,7 @@ float4 MistBefore(float3 world, uniform bool clouds)
 		float first = max(floor(slice), 0.0);
 		float4 behind = lerp(MistSlice(at, first), MistSlice(at, min(first + 1.0, WeatherData[20].w - 1.0)), saturate(slice - first));
 		mist = lerp(mist, behind, saturate(slice + 1.0));
-		past = far - 1.0 / WeatherData[16].w;
+		past = far - 1.0 / max(WeatherData[16].w, 0.000001);
 		from += away * saturate(1.0 / max(reached, 0.001));
 	}
 	if (past > 0.0)
