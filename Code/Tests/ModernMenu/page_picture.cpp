@@ -249,7 +249,7 @@ public:
     std::string who = "Player", files, last;
     bool        runs = false;
     float       progress = 0.62f;
-    int         picture = 0, working = 0;
+    int         picture = 0, working = 0, sky = 0;
 
     std::string player() override { return who; }
     std::vector<modernmenu::ProfileRow> profiles() override
@@ -266,6 +266,8 @@ public:
     void logOut() override { who.clear(); }
     bool running() override { return runs; }
     void resume() override { last = "resume"; }
+    std::string weather() override { return sky ? "rule.weather" + std::to_string(sky + 1) : "menu.weatherOwn"; }
+    void nextWeather() override { sky = (sky + 1) % 10; }
     void leave() override { last = "leave"; }
     void quit() override { last = "quit"; }
     void originalMenu() override { last = "original"; }
