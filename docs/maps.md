@@ -79,13 +79,15 @@ The game draws the level itself from straight above, square by square: 4096 poin
 for half a kilometre or less. It looks from nine kilometres up (`kProjectionFromAfar`, `RendMisc/IRenderView.h`) and not without any
 perspective: the shaders of many mods, AIX and Project Reality among them, write a depth of their own, the logarithm of w. Without
 perspective w is 1 everywhere, every depth the same, and the ground, which comes last, covers all buildings and trees. What a height
-is moved by from there, a few points at the edge of a square, is taken out again with the heights of the level (`straightened`). That and
-the compression of a square run beside the game, four squares at most at once: the loading page keeps moving meanwhile.
+is moved by from there, a few points at the edge of a square, is taken out again with the heights of the level (`straightened`).
+The two outermost points of the level, seen half beside it, take the colour of the ground next to them. This work and the
+compression of a square run beside the game, four squares at most at once: the loading page keeps moving meanwhile.
 
 Statics and trees are drawn whole at any distance, the trees by `openbf2.image.everyTree`, which draws all that are in the
 picture. (`Overgrowth.viewDistance` is not for this: given to a loaded level it throws away the trees until the next load.)
-The haze is taken away for these pictures. Left out: vehicles, weapons, soldiers and flags, grass, the sky, particles, the
-shadows that move (those of the light maps stay) and post-production. All of these are as before afterwards. The file is a
+Leaves take a level of their texture that is four above the one for this distance: the smallest levels of many trees are
+empty. The haze is taken away for these pictures. Left out: vehicles, weapons, soldiers and flags, grass, the sky, particles,
+the shadows that move (those of the light maps stay) and post-production. All of these are as before afterwards. The file is a
 DXT1 with all its smaller sizes (`MinimapFile`). The error stream says how much of it has no colour at all: more than a trace
 means that something was not drawn.
 

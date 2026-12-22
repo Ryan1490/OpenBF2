@@ -10,6 +10,7 @@
 #include "../../Core/StringUtil.h"           // getLowerCase (sub_10074E80)
 #include "../Texture.h"                    // EngineTexture - the engine-texture holder apply
 #include "../../Geom/MeshTemplate.h"       // geom::RaMaterialParameters - the constructor's temporary
+#include "../../Geom/Overgrowth/OverGrowth.h"     // [CHOSEN, not recovered] docs/maps.md
 
 #include "../../../RendDX9Abi/BfMemory.h"
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
@@ -1247,6 +1248,10 @@ void RaShader::beginPass(unsigned int pass)
 {
     if (m_effect)
         static_cast<ID3DXEffect*>(m_effect)->BeginPass(pass);
+    // [CHOSEN, not recovered] docs/maps.md: from kilometres above, a leaf takes the smallest levels of its texture, and in those
+    // of many trees nothing is left of it. Four levels up; after the pass, whose sampler asks for 0. The pop in end() takes it back.
+    if (m_effect && geom::everyTree() && ::_strnicmp(m_name.c_str(), "Leaf", 4) == 0)
+        stateManagerSetSamplerState(0u, D3DSAMP_MIPMAPLODBIAS, 0xC0800000u);             // -4.0f
 }
 
 // PE 0x1004AF10.
