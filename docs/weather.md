@@ -305,6 +305,12 @@ has the clouds made beside the game, at half of the cores, for a second or so. A
 - **Roofs**: two maps of 2048 texels seen from straight above, 96 metres around the camera and the whole level, from the geometry of
   [Sun shadows](sun-shadows.md). The near one is drawn again when the camera has gone 24 metres. Of the other one only the part where something
   was destroyed is, every eight seconds at most. Vehicles are not in them.
+- **Beside a roof** (`ShelterPictures`) the wind carries rain and snow in, so a shed on posts has no line across its floor. The level is looked
+  at from sixteen sides, up to 42 degrees from straight above: one look for each picture, and again when the camera has gone 24 metres or
+  something was destroyed. Every place on the ground within 96 metres gets the share of the looks that see it, or that see a place 1.4 metres
+  over it: a floor may have been built there. Twice that share is what lies there: all of it right under the edge, none further in than nine
+  tenths of the height of the roof, none where a wall holds it. It is there from detail 2 of `openbf2.weatherLook.ground` on, for who is less than
+  80 metres up, and reaches a man's height over the ground; on the floors above that the edge of the roof stays a line.
 - **Rain and snow**: three boxes of drops around the camera. Each drop has its place in the world and its turn: more of them fall as
   the rain grows, and none appears at once. Whatever is under a roof is not drawn, pixel by pixel.
 - **Splashes** (`WeatherSplashes`): in the rain a small crown stands wherever a drop hits the ground or the sea within 15 m before the camera, for

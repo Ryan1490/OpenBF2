@@ -5,7 +5,7 @@
 // air is in each place and what light it has there, then what all of it between the camera and each slice adds and leaves. Every
 // surface reads that for the place where it is (MistBefore of openbf2_weather.fxh): no depth of the picture is needed.
 
-#undef OPENBF2_SHORT_SHADERS            // this one is short itself
+#undef OPENBF2_SHORT_SHADERS            // a card that takes the short ones shows no weather, and never sees this
 #include "shaders/openbf2_common.fxh"
 #include "shaders/openbf2_sunshadows.fxh"
 #include "shaders/openbf2_cloudfield.fxh"
@@ -175,20 +175,53 @@ float4 GatherPixel(Corner input) : COLOR0
 	return float4(light, clear);
 }
 
-#define AIR_PASS(PIXEL) \
+// ---- what comes in beside a roof ----------------------------------------------------------------------------
+
+// The level from a look that comes from the side, one after the other (Geom/Weather/ShelterPictures.cpp).
+float4 ShelterLook : ShelterLook;               // how far it goes aside along x and z with each metre upwards, in halves of its map; 2 / how
+                                                // many there are; the ground that is asked for, in halves of that map
+float4 ShelterDepth : ShelterDepth;             // the depth of the ground in the middle, and of a metre upwards; half a texel
+AIR_MAP(ShelterGround, sampler, ShelterHeights, LINEAR, CLAMP)  // how much higher than in the middle it is
+texture ShelterRoofs : ShelterRoofs;
+sampler ShelterMap = sampler_state { Texture = (ShelterRoofs); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
+
+// Is this place seen, `high` metres over the ground in the middle?
+float ShelterSees(float2 place, float high)
+{
+	float2 at = place * ShelterLook.w - ShelterLook.xy * high;
+	return tex2Dlod(ShelterMap, float4(at * float2(0.5, -0.5) + 0.5 + ShelterDepth.z, ShelterDepth.x + ShelterDepth.y * high, 0.0)).r
+	     * step(max(abs(at.x), abs(at.y)), 0.995);
+}
+
+float4 ShelterPixel(Corner input, uniform bool first) : COLOR0
+{
+	float ground = tex2Dlod(ShelterGround, float4(input.at, 0.0, 0.0)).r;
+	float2 place = input.at * 2.0 - 1.0;
+	// Over the ground, which is not as even as its heights, and over a floor that was built on it.
+	float open = max(ShelterSees(place, ground + 0.4), ShelterSees(place, ground + 1.4));
+	// Nothing at the edge: CarriedIn of openbf2_weather.fxh reads that for all that lies around the map.
+	return float4(open * step(max(abs(place.x), abs(place.y)), 0.997) * ShelterLook.z, first ? ground : 0.0, 0.0, 0.0);
+}
+
+#define AIR_PASS(PIXEL, ADDS) \
 	pass P0 \
 	{ \
 		CullMode = NONE; \
 		ZEnable = FALSE; \
 		ZWriteEnable = FALSE; \
 		AlphaTestEnable = FALSE; \
-		AlphaBlendEnable = FALSE; \
+		AlphaBlendEnable = ADDS; \
+		BlendOp = ADD; \
+		SrcBlend = ONE; \
+		DestBlend = ONE; \
 		StencilEnable = FALSE; \
 		FogEnable = FALSE; \
 		VertexShader = compile vs_3_0 PartVertex(); \
 		PixelShader = compile ps_3_0 PIXEL; \
 	}
 
-technique AirPlace { AIR_PASS(PlacePixel(false)) }
-technique AirPlaceShafts { AIR_PASS(PlacePixel(true)) }
-technique AirGather { AIR_PASS(GatherPixel()) }
+technique AirPlace { AIR_PASS(PlacePixel(false), FALSE) }
+technique AirPlaceShafts { AIR_PASS(PlacePixel(true), FALSE) }
+technique AirGather { AIR_PASS(GatherPixel(), FALSE) }
+technique ShelterBegins { AIR_PASS(ShelterPixel(true), FALSE) }
+technique ShelterLooks { AIR_PASS(ShelterPixel(false), TRUE) }

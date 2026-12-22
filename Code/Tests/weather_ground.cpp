@@ -11,6 +11,7 @@
 #include "../BF2/Geom/Weather/CloudField.cpp"
 #include "../BF2/Geom/Weather/CloudPictures.cpp"
 #include "../BF2/Geom/Weather/AirPictures.cpp"
+#include "../BF2/Geom/Weather/ShelterPictures.cpp"
 #include "../BF2/Geom/Weather/SurfacePictures.cpp"
 #include "../BF2/Geom/Weather/TrackPictures.cpp"
 #include "../BF2/Geom/Weather/WeatherConstants.h"
@@ -59,8 +60,7 @@ float Block(float3 from, float3 way, float3 low, float3 high, out float3 side)
 	return in1 < out1 && in1 > 0.0 ? in1 : 100000.0;
 }
 static const float kFoot = HeightAt(0.0);
-static const float3 kLow[3] = { float3(-17, kFoot - 9.0, 15), float3(6.5, kFoot - 9.0, 9), float3(-3, kFoot - 9.0, 44) };
-static const float3 kHigh[3] = { float3(-9, kFoot + 5.6, 25), float3(10, kFoot + 3.05, 12.5), float3(4, kFoot + 6.5, 48) };
+float4 Low[15], High[15];       // kBoxes of them
 float4 GroundColor(V i) : COLOR0
 {
 	float3 way = normalize(i.way);
@@ -80,9 +80,9 @@ float4 GroundColor(V i) : COLOR0
 	at = hit > 0.5 && at < 3000.0 ? at : 100000.0;
 	float3 normal = float3(0, 1, 0), side;
 	float wall = 0.0;
-	for (int n = 0; n < 3; n++)
+	for (int n = 0; n < 15; n++)
 	{
-		float block = Block(Eye.xyz, way, kLow[n], kHigh[n], side);
+		float block = Block(Eye.xyz, way, Low[n].xyz, High[n].xyz, side);
 		if (block < at) { at = block; normal = side; wall = 1.0; }
 	}
 	clip(50000.0 - at);
@@ -90,8 +90,8 @@ float4 GroundColor(V i) : COLOR0
 	if (wall < 0.5)
 		normal = normalize(float3(HeightAt(place.xz - float2(0.3, 0)) - HeightAt(place.xz + float2(0.3, 0)), 0.6, HeightAt(place.xz - float2(0, 0.3)) - HeightAt(place.xz + float2(0, 0.3))));
 	float shown = 1.0;
-	for (int s = 0; s < 3; s++)
-		shown *= step(50000.0, Block(place + normal * 0.03, ToSun.xyz, kLow[s], kHigh[s], side));
+	for (int s = 0; s < 15; s++)
+		shown *= step(50000.0, Block(place + normal * 0.03, ToSun.xyz, Low[s].xyz, High[s].xyz, side));
 
 	DropPlace drops = PlaceDrops(place);
 	float2 flat = wall > 0.5 ? (abs(normal.y) > 0.5 ? place.xz : abs(normal.x) > 0.5 ? place.zy : place.xy) : place.xz;
@@ -167,6 +167,9 @@ const View kViews[] = {
     { "toit", "clear", 1, "fog", 3, 12, -10, false, 15 },    { "helico", "clear", 1, "fog", 3, 12, -20, false, 60 },
     { "avion", "clear", 1, "fog", 0.6f, 12, -14, false, 250 },
     { "halo", "clear", 1, "fog", 3, 8, 2, false },
+    // Into a shed that stands on posts.
+    { "hangar_neige", "snow", 12, "clear", 2, -84, -9, false },    { "hangar_debut", "clear", 1, "snow", 3, -84, -9, false },
+    { "hangar_pluie", "clear", 1, "rain", 5, -84, -9, false },     { "hangar_apres", "rain", 8, "clear", 3, -84, -9, false },
     // Under a closed cover, into it, out of it on top, and over it.
     { "nuages_sous", "rain", 1, 0, 0, 12, 4, false, 540 },         { "nuages_dans", "rain", 1, 0, 0, 12, 0, false, 700 },
     { "nuages_sortie", "rain", 1, 0, 0, 40, 6, false, 1010 },      { "nuages_dessus", "rain", 1, 0, 0, 12, -9, false, 1120 },
@@ -178,8 +181,20 @@ const View kViews[] = {
     { "mur_parti", "sandstorm", 1, "clear", 0.6f, 180, 6, false }, { "sable_haut", "clear", 1, "sandstorm", 3, 12, -14, false, 250 },
 };
 
-// The blocks of the scene.
+// The blocks of the scene: three that are solid, a shed with a wall at its back, a house without a door. Their heights are over the ground in the middle.
 struct Box { float low[3], high[3]; };
+const int kBoxes = 15;                                      // Low and High of the scene
+const float kShed[4] = { -22, -6, -10, 6 }, kHouse[4] = { -22, -24, -10, -12 };     // x and z
+const Box kScenery[kBoxes] = {
+    { { -17, -9, 15 }, { -9, 5.6f, 25 } }, { { 6.5f, -9, 9 }, { 10, 3.05f, 12.5f } }, { { -3, -9, 44 }, { 4, 6.5f, 48 } },
+    { { -22, 3.4f, -6 }, { -10, 3.6f, 6 } }, { { -22, -9, -6 }, { -21.8f, 3.5f, 6 } },
+    { { -10.3f, -9, -6 }, { -10, 3.5f, -5.7f } }, { { -10.3f, -9, 5.7f }, { -10, 3.5f, 6 } },
+    { { -16.3f, -9, -6 }, { -16, 3.5f, -5.7f } }, { { -16.3f, -9, 5.7f }, { -16, 3.5f, 6 } },
+    { { -22, 3.4f, -24 }, { -10, 3.6f, -12 } }, { { -22, -9, -24 }, { -21.8f, 3.5f, -12 } }, { { -10.2f, -9, -24 }, { -10, 3.5f, -12 } },
+    { { -22, -9, -24 }, { -10, 3.5f, -23.8f } }, { { -22, -9, -12.2f }, { -10, 3.5f, -12 } },
+    { { -21.9f, -9, 0.5f }, { -10, 0.4f, 5.9f } },         // half of the shed has a floor, a metre high
+};
+const int kFaces[36] = { 0,1,3, 0,3,2, 4,6,7, 4,7,5, 0,4,5, 0,5,1, 2,3,7, 2,7,6, 0,2,6, 0,6,4, 1,5,7, 1,7,3 };
 
 // The map of the sun over them, as Geom/SunShadows.cpp has it, and what its shaders have to know.
 struct SunMap
@@ -219,7 +234,6 @@ SunMap sunMapOf(IDirect3DDevice9* d3d, const Box* boxes, int count, const Vec3& 
         map.data[i][2] = map.data[i][3] = 0.5f + 0.5f / side;
     }
     std::vector<float> corners;
-    static const int kFaces[36] = { 0,1,3, 0,3,2, 4,6,7, 4,7,5, 0,4,5, 0,5,1, 2,3,7, 2,7,6, 0,2,6, 0,6,4, 1,5,7, 1,7,3 };
     for (int b = 0; b < count; ++b)
         for (int i = 0; i < 36; ++i)
         {
@@ -274,7 +288,7 @@ IDirect3DTexture9* roofsOf(IDirect3DDevice9* d3d, const Box* boxes, int count, c
     for (int half = 0; half < 2; ++half)
         for (int b = 0; b < count; ++b)
         {
-            const float* const place = from[half];
+            const float place[4] = { from[0][2 * half], from[0][2 * half + 1], from[1][2 * half], from[1][2 * half + 1] };
             const float y = boxes[b].high[1] * from[2][0] + from[2][1];
             float corners[4][4];
             for (int i = 0; i < 4; ++i)
@@ -291,6 +305,108 @@ IDirect3DTexture9* roofsOf(IDirect3DDevice9* d3d, const Box* boxes, int count, c
     depth->Release();
     colour->Release();
     return map;
+}
+
+// What ShelterPictures.h looks at from the side: the blocks, and the ground between them.
+class Scenery : public geom::shelter::Level
+{
+public:
+    IDirect3DDevice9* d3d;
+    std::vector<float> corners;
+
+    Scenery(IDirect3DDevice9* device, const Box* boxes, int count) : d3d(device)
+    {
+        for (int b = 0; b < count; ++b)
+            for (int i = 0; i < 36; ++i)
+                for (int k = 0; k < 3; ++k)
+                    corners.push_back((kFaces[i] & 1 << k ? boxes[b].high : boxes[b].low)[k]);
+        static const int kX[6] = { 0, 1, 1, 0, 1, 0 }, kZ[6] = { 0, 0, 1, 0, 1, 1 };
+        for (int z = -110; z < 110; z += 2)
+            for (int x = -110; x < 110; x += 2)
+                for (int i = 0; i < 6; ++i)
+                {
+                    const float at[2] = { static_cast<float>(x + 2 * kX[i]), static_cast<float>(z + 2 * kZ[i]) };
+                    corners.push_back(at[0]);
+                    corners.push_back(ground(0, at[0], at[1]));
+                    corners.push_back(at[1]);
+                }
+    }
+    float heightAt(float x, float z) { return ground(0, x, z); }
+    bool draw(IDirect3DSurface9* colour, IDirect3DSurface9* depth, const Mat4& matrix, const float*, const float*, float)
+    {
+        static const float kSame[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+        d3d->SetTransform(D3DTS_WORLD, reinterpret_cast<const D3DMATRIX*>(kSame));
+        d3d->SetTransform(D3DTS_VIEW, reinterpret_cast<const D3DMATRIX*>(kSame));
+        d3d->SetTransform(D3DTS_PROJECTION, reinterpret_cast<const D3DMATRIX*>(matrix.m));
+        d3d->SetRenderTarget(0, colour);
+        d3d->SetDepthStencilSurface(depth);
+        d3d->Clear(0, 0, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+        d3d->SetRenderState(D3DRS_ZENABLE, TRUE);
+        d3d->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        d3d->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+        d3d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        d3d->SetRenderState(D3DRS_LIGHTING, FALSE);
+        d3d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        d3d->SetVertexShader(0);
+        d3d->SetPixelShader(0);
+        d3d->SetFVF(D3DFVF_XYZ);
+        for (size_t first = 0; first < corners.size() / 9; first += 10000)
+            d3d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>((std::min)(static_cast<size_t>(10000), corners.size() / 9 - first)), &corners[9 * first], 12);
+        d3d->SetRenderState(D3DRS_ZENABLE, FALSE);
+        d3d->SetDepthStencilSurface(0);
+        return true;
+    }
+};
+
+// How much of it comes in beside the roofs: all there is outside, less and less under the shed from its open sides, nothing at its back and
+// nothing in the house.
+int shelterIsRight(IDirect3DDevice9* d3d)
+{
+    const int all = geom::clouds::kGroundSide;
+    IDirect3DSurface9* read = 0;
+    D3DLOCKED_RECT locked;
+    if (FAILED(d3d->CreateOffscreenPlainSurface(all, all, D3DFMT_A16B16G16R16F, D3DPOOL_SYSTEMMEM, &read, 0))
+        || FAILED(d3d->GetRenderTargetData(geom::clouds::groundSurface(), read)) || FAILED(read->LockRect(&locked, 0, D3DLOCK_READONLY)))
+        return 1;
+    float place[4];
+    geom::shelter::place(place);
+    const auto number = [&](float x, float z, int which) {
+        const int i = static_cast<int>((x * place[2] + place[0]) * all), j = static_cast<int>((z * place[2] + place[1]) * all);
+        const unsigned half = reinterpret_cast<const unsigned short*>(static_cast<const char*>(locked.pBits) + j * locked.Pitch)[4 * i + which];
+        const float value = half & 0x7C00u ? std::ldexp(1.0f + (half & 1023u) / 1024.0f, static_cast<int>(half >> 10 & 31u) - 15) : 0.0f;
+        return half & 0x8000u ? -value : value;
+    };
+    const auto carried = [&](float x, float z) { return (std::min)(1.0f, number(x, z, 0)); };
+    int wrong = place[3] > -1.0e4f ? 0 : 1;
+    const auto check = [&](const char* what, float value, float least, float most) {
+        const bool good = value >= least && value <= most;
+        wrong += !good;
+        std::printf("%-42s %.2f%s\n", what, value, good ? "" : "   WRONG");
+    };
+    check("in the open", carried(5.0f, -5.0f), 0.99f, 1.0f);
+    check("before the shed", carried(kShed[2] + 0.5f, 0.0f), 0.95f, 1.0f);
+    check("a step into it", carried(kShed[2] - 0.5f, 0.0f), 0.6f, 0.98f);
+    check("two steps", carried(kShed[2] - 1.5f, 0.0f), 0.15f, 0.7f);
+    check("in its middle", carried(kShed[2] - 5.0f, 0.0f), 0.0f, 0.01f);
+    check("inside at its back", carried(kShed[0] + 0.7f, 0.0f), 0.0f, 0.01f);
+    check("outside at its back", carried(kShed[0] - 0.7f, 0.0f), 0.6f, 1.0f);
+    float before = 1.0f, rises = 0.0f, most = 0.0f;
+    for (float x = kShed[2]; x > kShed[0] + 0.7f; x -= 0.375f)
+    {
+        rises = (std::max)(rises, carried(x, 0.0f) - before);
+        before = carried(x, 0.0f);
+    }
+    check("nowhere more of it further in", rises, 0.0f, 0.02f);
+    for (float x = kHouse[0] + 0.6f; x < kHouse[2] - 0.5f; x += 0.375f)
+        for (float z = kHouse[1] + 0.6f; z < kHouse[3] - 0.5f; z += 0.375f)
+            most = (std::max)(most, carried(x, z));
+    check("anywhere in the house", most, 0.0f, 0.01f);
+    check("the ground there", std::fabs(place[3] - 2.5f + number(-16.0f, 0.0f, 1) - ground(0, -16.0f, 0.0f)), 0.0f, 0.1f);
+    check("a step into it, on its floor", carried(kShed[2] - 0.5f, 3.0f), 0.6f, 0.98f);
+    check("in the middle of the floor", carried(kShed[2] - 6.0f, 2.0f), 0.0f, 0.01f);
+    read->UnlockRect();
+    read->Release();
+    return wrong;
 }
 
 class Snow : public geom::tracks::Canvas
@@ -470,13 +586,25 @@ int main(int count, char** words)
     const float length = std::sqrt(0.55f * 0.55f + 0.62f * 0.62f + 0.4f * 0.4f);
     const Vec3 sun = { 0.55f / length, 0.62f / length, 0.4f / length };
     const float foot = ground(0, 0.0f, 0.0f);
-    const Box boxes[3] = { { { -17, foot - 9.0f, 15 }, { -9, foot + 5.6f, 25 } }, { { 6.5f, foot - 9.0f, 9 }, { 10, foot + 3.05f, 12.5f } },
-                           { { -3, foot - 9.0f, 44 }, { 4, foot + 6.5f, 48 } } };          // kLow, kHigh
+    Box boxes[kBoxes];
+    D3DXVECTOR4 ends[2][kBoxes];
+    for (int b = 0; b < kBoxes; ++b)
+    {
+        boxes[b] = kScenery[b];
+        boxes[b].low[1] += foot;
+        boxes[b].high[1] += foot;
+        ends[0][b] = D3DXVECTOR4(boxes[b].low[0], boxes[b].low[1], boxes[b].low[2], 0);
+        ends[1][b] = D3DXVECTOR4(boxes[b].high[0], boxes[b].high[1], boxes[b].high[2], 0);
+    }
+    scene->SetVectorArray("Low", ends[0], kBoxes);
+    scene->SetVectorArray("High", ends[1], kBoxes);
     const Vec3 middle = { 0.0f, foot, 0.0f };
-    const SunMap shadows = sunMapOf(d3d, boxes, 3, sun, middle);
+    const SunMap shadows = sunMapOf(d3d, boxes, kBoxes, sun, middle);
     d3d->SetRenderTarget(0, canvas.picture);
     mist.clouds->SetVectorArray("SunData", reinterpret_cast<const D3DXVECTOR4*>(&shadows.data[0][0]), 8);
     IDirect3DTexture9* large = 0;
+    Scenery scenery(d3d, boxes, kBoxes);
+    int wrong = 0;
     const auto bindMaps = [&]() {
         bind(d3d, 12, roofs, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
         bind(d3d, 11, drops, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
@@ -559,12 +687,17 @@ int main(int count, char** words)
         std::memcpy(all.forward, forward, sizeof(forward));
         all.level = land.levelAt(eye.x, eye.z);
         fx::Constants constants;
-        fx::fillConstants(all, constants);
         if (!roofs)
         {
-            roofs = roofsOf(d3d, boxes, 3, constants);
+            fx::fillConstants(all, constants);
+            roofs = roofsOf(d3d, boxes, kBoxes, constants);
+            for (int k = 0; k < 40; ++k)
+                geom::shelter::advance(mist, scenery, middle, all.roofTop, all.roofScale);
+            wrong += shelterIsRight(d3d);
             d3d->SetRenderTarget(0, canvas.picture);
         }
+        geom::shelter::place(all.shelter);
+        fx::fillConstants(all, constants);
         bindMaps();
         const double blown[3] = { -400.0, 0.0, 0.0 };
         const float warm[3] = { 1.09f, 1.0f, 0.85f };
@@ -675,5 +808,7 @@ int main(int count, char** words)
         done->Release();
         std::printf("                  %.2f ms on a whole screen, %.2f without water and snow: %.2f\n", took[0], took[1], took[0] - took[1]);
     }
-    return 0;
+    if (wrong)
+        std::printf("%d wrong\n", wrong);
+    return wrong ? 8 : 0;
 }

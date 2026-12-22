@@ -5,7 +5,7 @@
 // into them or above them there is another one of what lies below the horizon. The same clouds, seen along the sun, give the shade
 // that openbf2_weather.fxh reads.
 
-#undef OPENBF2_SHORT_SHADERS            // this one is short itself
+#undef OPENBF2_SHORT_SHADERS            // a card that takes the short ones shows no weather, and never sees this
 #include "shaders/openbf2_common.fxh"
 #include "shaders/openbf2_cloudfield.fxh"
 

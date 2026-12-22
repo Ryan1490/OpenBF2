@@ -1,6 +1,6 @@
 // OpenBF2 engine shaders: what falls out of the clouds, and lightning. docs/weather.md
 
-#undef OPENBF2_SHORT_SHADERS            // this one is short itself
+#undef OPENBF2_SHORT_SHADERS            // a card that takes the short ones shows no weather, and never sees this
 #include "shaders/openbf2_common.fxh"
 
 // The engine finds the parameters of an effect that has no permutation file by their semantics.
@@ -86,7 +86,7 @@ PixelOut FallingPixel(FallVertex input, uniform bool pictured)
 	float alpha = shape * corner.z * WeatherFallShade.a;
 	// Nothing falls under a roof.
 	if (WeatherFallReach.w > 0.0)
-		alpha *= RoofTap(input.world.xz * WeatherData[0].xy + WeatherData[0].zw,
+		alpha *= RoofTap(input.world.xz * WeatherData[0].xy + WeatherData[1].xy,
 		                 saturate(input.world.y * WeatherData[2].x + WeatherData[2].y));
 	#if OPENBF2_THERMAL
 		if (ThermalSight())
@@ -124,7 +124,7 @@ PixelOut SplashPixel(FallVertex input)
 	float foot = saturate(1.0 - 3.0 * corner.y) * (1.0 - corner.x * corner.x) * 0.6;
 	float alpha = max(wall, foot) * corner.z * WeatherFallShade.a;
 	if (WeatherFallReach.w > 0.0)
-		alpha *= RoofTap(input.world.xz * WeatherData[0].xy + WeatherData[0].zw,
+		alpha *= RoofTap(input.world.xz * WeatherData[0].xy + WeatherData[1].xy,
 		                 saturate((input.world.y + 0.4) * WeatherData[2].x + WeatherData[2].y));
 	#if OPENBF2_THERMAL
 		if (ThermalSight())

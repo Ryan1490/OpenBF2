@@ -6,6 +6,7 @@
 #include "WeatherFx.h"
 #include "AirPictures.h"
 #include "CloudPictures.h"
+#include "ShelterPictures.h"
 #include "SurfacePictures.h"
 #include "TrackPictures.h"
 #include "WeatherConstants.h"
@@ -20,6 +21,7 @@
 #include "../../Game/Weather/WeatherLand.h"
 #include "../../Game/Weather/WeatherSplashes.h"
 #include "../../Game/Weather/WeatherTracks.h"
+#include "../../Physics/HeightmapCluster.h"
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/ShaderLoading.h"
 #include "../../RendDX9/ShaderParameter.h"
@@ -539,7 +541,10 @@ void noteChanges()
     }
     g_draw.stale.any = true;
     if (close)
+    {
         g_draw.roofs[0].valid = false;
+        shelter::stale();
+    }
 }
 
 void placeRoofs(const Vec3& eye)
@@ -574,6 +579,34 @@ void placeRoofs(const Vec3& eye)
     }
 }
 
+// What the looks from beside see (ShelterPictures.h).
+class Standing : public shelter::Level
+{
+public:
+    virtual float heightAt(float x, float z)
+    {
+        const world::IHeightmapCluster* const ground =
+            static_cast<world::IHeightmapCluster*>(static_cast<void*>(classManager->getSingleton(renddx9abi::HostString("HeightmapCluster"))));
+        return ground ? static_cast<float>(ground->getHeightInWorldCoords(x, z)) : 0.0f;
+    }
+    virtual bool draw(IDirect3DSurface9* colour, IDirect3DSurface9* depth, const Mat4& matrix, const float low[2], const float high[2], float texel)
+    {
+        dx9rend::stateManagerSetRenderTarget(0, colour);
+        dx9rend::stateManagerSetDepthStencilSurface(depth);
+        dx9rend::stateManagerClear(D3DCLEAR_ZBUFFER, 0xFFFFFFFFu, 1.0f, 0, 0, 0);
+        const bool there = sunshadows::drawFromAbove(matrix, low, high, texel, g_draw.depthScale);
+        dx9rend::stateManagerSetDepthStencilSurface(0);
+        return there;
+    }
+} g_standing;
+
+void drawShelter(const Vec3& eye)
+{
+    const weather::State& state = current()->state();
+    if (settings().surfaces && settings().ground > 1 && std::max(std::max(state.wet, state.wetBefore), std::max(state.cover, state.coverBefore)) > 0.002f)
+        shelter::advance(g_airEngine, g_standing, eye, g_draw.top, g_draw.depthScale);
+}
+
 void bindMaps()
 {
     bind(kRoofSampler, g_draw.depthTexture, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
@@ -600,6 +633,7 @@ void fillConstants()
     scene.roofSide = kRoofSide;
     scene.roofScale = g_draw.depthScale;
     scene.roofTop = g_draw.top;
+    shelter::place(scene.shelter);
     scene.ground = &clouds::ground();
     scene.shade = g_draw.cloudy;
     scene.shadeHeight = groundHeight();
@@ -965,6 +999,7 @@ void drawRoofs()
         dx9rend::stateManagerPop();
     }
     drawClouds(eye);
+    drawShelter(eye);
     placeMist(eye);
     drawTracks(eye);
     fillConstants();
@@ -1221,6 +1256,7 @@ void releasePictures()
     }
     air::release();
     clouds::release();
+    shelter::release();
     tracks::release();
     g_draw.cloudy = false;
     releaseCom(g_draw.pattern);

@@ -58,7 +58,8 @@ void drawBelow(Canvas& canvas, const Field& field, const Vec3& eye, const Vec3& 
 void giveShapes(ID3DXEffect* effect, const Field& field);
 
 // The ground as the sky sees it, for the other effects: first the hollows and the level of the whole map, a square of two thirds of its
-// width; beside that the shade of the clouds around the camera; below them the mist before the camera (AirPictures.h).
+// width; beside that the shade of the clouds around the camera, and below it what comes in beside the roofs there (ShelterPictures.h);
+// under all of them the mist before the camera (AirPictures.h).
 const int kGroundSide = weather::kLandSide * 3 / 2;
 struct Ground
 {
@@ -69,6 +70,7 @@ struct Ground
 };
 const Ground& ground();
 IDirect3DSurface9* groundSurface();                         // of its texture
+unsigned short halved(float value);                         // as such a texture holds a number
 bool shaped();                                              // the noise that the clouds are made of is there: `ready` was
 // Needs no clouds. False when the card has no room for it.
 bool groundReady(IDirect3DDevice9* device, const weather::Land* land);

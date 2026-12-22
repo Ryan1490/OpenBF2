@@ -20,7 +20,7 @@ namespace hfe {
 namespace geom {
 namespace weatherfx {
 
-const int kConstants = 32;
+const int kConstants = 33;
 typedef float Constants[kConstants][4];
 
 struct Scene
@@ -43,6 +43,7 @@ struct Scene
     float    sea;                           // its height
     const float* skyAbove;                  // on a clear day, or 0
     float    tracks[4];                     // tracks::place
+    float    shelter[4];                    // shelter::place
     float    strike[3], strikeLight;        // the way to the lightning, and its light
 
     air::Place mist;                        // air::ready
@@ -59,10 +60,10 @@ inline void fillConstants(const Scene& scene, Constants& c)
     for (int side = 0; side < 2; ++side)
     {
         const Scene::Roofs& roof = scene.roofs[side];
-        c[side][0] = 0.25f / roof.half;
-        c[side][1] = -0.5f / roof.half;
-        c[side][2] = (side ? 0.75f : 0.25f) + 0.25f / scene.roofSide - 0.25f * roof.x / roof.half;
-        c[side][3] = 0.5f + 0.5f / scene.roofSide + 0.5f * roof.z / roof.half;
+        c[0][2 * side] = 0.25f / roof.half;
+        c[0][2 * side + 1] = -0.5f / roof.half;
+        c[1][2 * side] = (side ? 0.75f : 0.25f) + 0.25f / scene.roofSide - 0.25f * roof.x / roof.half;
+        c[1][2 * side + 1] = 0.5f + 0.5f / scene.roofSide + 0.5f * roof.z / roof.half;
     }
     c[2][0] = -scene.roofScale;
     c[2][1] = scene.roofTop * scene.roofScale;
@@ -77,7 +78,7 @@ inline void fillConstants(const Scene& scene, Constants& c)
     c[4][3] = scene.sea;
     for (int k = 0; k < 3; ++k)
         c[5][k] = look.haze[k];
-    c[5][3] = (1.0f + 2.5f * scene.roofs[1].half / scene.roofSide) * scene.roofScale;
+    c[5][3] = (scene.roofTop - 1.0f - 2.5f * scene.roofs[1].half / scene.roofSide) * scene.roofScale;
 
     const clouds::Ground& ground = *scene.ground;
     const bool shade = scene.shade && ground.shade[2] > 0.0f;
@@ -122,6 +123,7 @@ inline void fillConstants(const Scene& scene, Constants& c)
     c[11][3] = shade && detail > 2 ? look.field.base : 0.0f;
     c[12][3] = ground.land;
     std::memcpy(c[13], scene.tracks, sizeof(c[13]));
+    std::memcpy(c[32], scene.shelter, sizeof(c[32]));
 
     // Under clouds the light comes from above, and a little more from where the sun stands behind them.
     const float closed = within(look.levels.cloud * 1.4f - 0.3f);

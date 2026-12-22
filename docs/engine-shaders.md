@@ -33,7 +33,7 @@ under the licence of the engine.
   of the [weather](weather.md). The game counts its fog by the depth and lights a surface by the plain
   cosine; mods with a logarithmic depth count it by the distance to the eye.
 - **`OPENBF2_SHORT_SHADERS`** is 1 on a card that says it takes less than 1,536 instructions of a pixel shader; shader model 3
-  promises 512, and a GeForce RTX 4070 Ti says 4,096. The longest shaders here take all 1,536 with the weather on surfaces. Such a card gets them
+  promises 512, and a GeForce RTX 4070 Ti says 4,096. The longest shaders here take 1,513 with the weather on surfaces. Such a card gets them
   without it and shows no weather at all ([Weather](weather.md#in-the-picture); `shortShaders`, `RendDX9/ShaderManager.cpp`). So does a
   computer without the compiler of Windows (below): with those of the game the first loading of a level would take minutes on a fast
   processor and half an hour on a slow one. Whoever would rather wait sets `OPENBF2_SHORT_SHADERS=0` in the environment. No shader may be

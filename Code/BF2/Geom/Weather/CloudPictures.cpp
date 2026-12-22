@@ -123,7 +123,9 @@ IDirect3DVolumeTexture9* load(IDirect3DDevice9* device, const Volume& volume)
     return result;
 }
 
-// As a texture with half as many bits holds it. Nothing here is smaller than a thousandth or larger than some thousands.
+} // namespace
+
+// Nothing here is smaller than a thousandth or larger than some thousands.
 unsigned short halved(float value)
 {
     union { float number; unsigned bits; } one;
@@ -132,6 +134,8 @@ unsigned short halved(float value)
     const int power = static_cast<int>(one.bits >> 23 & 255u) - 112;
     return static_cast<unsigned short>(power <= 0 ? sign : power >= 31 ? sign | 0x7BFFu : sign | power << 10 | (one.bits >> 13 & 1023u));
 }
+
+namespace {
 
 // Hollows in red, the level in green.
 bool showLand(IDirect3DDevice9* device, const weather::Land& land)

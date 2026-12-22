@@ -6,12 +6,12 @@
 #if !defined(OPENBF2_WEATHER_FXH)
 #define OPENBF2_WEATHER_FXH
 
-// [0] [1] world x and z to the coordinates of the two maps seen from above: around the camera, and of the level
+// [0] [1] world x and z to the coordinates of the two maps seen from above, scale and offset: around the camera, and of the level
 // [2]     height to their depth: scale, offset; the side of a texel; 1 while there is a weather to be seen, and from 2 to 5 while it is
 //         seen on surfaces, ever finer: colours alone, relief and puddles, rings and clouds in them, more of both
 // [3]     falling now over the camera: rain, snow; lying there on open ground: water, snow
 // [4]     seconds, x and z of the wind in metres per second, the height of the sea
-// [5]     the sky low over the horizon, as water mirrors it; how far a place is raised for the map of the level, in its depth
+// [5]     the sky low over the horizon, as water mirrors it; the offset of [2] for the map of the level, on which a place is raised
 // [6]     world x and z to the shade of the clouds on the map of the ground: offset, scale, 0 without one; what they leave of the sun over
 //         the camera
 // [7]     how much the light of the sky comes from above alone, x and z of the side where the sun stands behind the clouds; what they
@@ -41,10 +41,12 @@
 // [29]    the light of the sky on snow in the open; 1 / how bright the ground has that light
 // [30]    what the map lets its light be in this weather, times all of it
 // [31]    the colour of the snow in a white light
+// [32]    world x and z to what comes in beside a roof, on the map of the ground: offset, scale; how high it reaches there, before the
+//         height that the map has for each place: far below everything without one
 #if OPENBF2_SHORT_SHADERS
-static const float4 WeatherData[32] = (float4[32])0;        // never any weather: the compiler leaves all that is here out
+static const float4 WeatherData[33] = (float4[33])0;        // never any weather: the compiler leaves all that is here out
 #else
-float4 WeatherData[32];
+float4 WeatherData[33];
 #endif
 
 // What stands on the level, seen from the sky: beside each other, near and level.
@@ -56,7 +58,8 @@ sampler WeatherDrops : register(s11);
 sampler WeatherPattern : register(s10);
 // The ground as the sky sees it, in two squares (Geom/Weather/CloudPictures.h). The one, two thirds of its width, is the whole level.
 // r: how much lower a place is than around, g: how high the ground is there on the whole. The other lies around the camera. r: what the
-// clouds leave of the sun. Below them the mist before the camera, in slices (Geom/Weather/AirPictures.h).
+// clouds leave of the sun. Below that a third one, around the camera too: r: what comes in beside the roofs, g: how high the ground is
+// there (Geom/Weather/ShelterPictures.h). Under them the mist before the camera, in slices (Geom/Weather/AirPictures.h).
 sampler WeatherGround : register(s9);
 // Snow from near: its colour, and how high it is.
 sampler WeatherSnow : register(s8);
@@ -144,35 +147,47 @@ float3 Lightning(float3 normal)
 
 // ---- where it lies -----------------------------------------------------------------------------------------
 
-// Where the maps from above have this place: xy, and the depth of it in z. `close`: in the finer one, `known`: in any.
-float3 UnderRoofs(float3 world, out float close, out float known)
+// Where the maps from above have this place, as RoofLook takes it: xy, its depth, 0. `close`: in the finer one, `known`: in any.
+float4 FromAbove(float3 world, out float close, out float known)
 {
-	float2 nearby = world.xz * WeatherData[0].xy + WeatherData[0].zw, level = world.xz * WeatherData[1].xy + WeatherData[1].zw;
-	float2 away = abs(nearby - float2(0.25, 0.5)) * float2(4.0, 2.0), farAway = abs(level - float2(0.75, 0.5)) * float2(4.0, 2.0);
-	close = step(max(away.x, away.y), 0.98);
-	known = max(close, step(max(farAway.x, farAway.y), 0.98));
+	float4 both = world.xzxz * WeatherData[0] + WeatherData[1];
+	float4 away = abs(both * float4(4.0, 2.0, 4.0, 2.0) - float4(1.0, 1.0, 3.0, 1.0));
+	float2 inside = saturate((0.98 - max(away.xz, away.yw)) * 1000000.0);
+	close = inside.x;
+	known = max(inside.x, inside.y);
 	// The texels of the level are metres wide: a sloping roof must not shade itself.
-	return float3(lerp(level, nearby, close), saturate(world.y * WeatherData[2].x + WeatherData[2].y - (1.0 - close) * WeatherData[5].w));
+	return float4(close > 0.5 ? both.xy : both.zw, saturate(world.y * WeatherData[2].x + (close > 0.5 ? WeatherData[2].y : WeatherData[5].w)), 0.0);
+}
+
+float RoofLook(float4 at)
+{
+	return tex2Dlod(WeatherRoofs, at).r;
+}
+
+// What the wind carries in beside a roof: the share of the sky that the ground sees there, twice, for half of it is all that is left right
+// under the edge. Nothing where a wall holds the roof, and not on what stands higher than a man. The edge of the map has nothing in it: that
+// is what lies around it.
+float CarriedIn(float3 world)
+{
+	float2 at = clamp(world.xz * WeatherData[32].z + WeatherData[32].xy, float2(0.666993, 0.333659), float2(0.999674, 0.666341));
+	float2 seen = tex2Dlod(WeatherGround, float4(at, 0.0, 0.0)).rg;
+	return saturate(seen.x) * saturate(seen.y + WeatherData[32].w - world.y);
 }
 
 // 1 where nothing is above this place. Beyond the maps too. Close to the camera wind blows it under what is narrow: a pipe, the arm
 // of a crane.
 float OpenSky(float3 world)
 {
-	float close, known;
-	float3 place = UnderRoofs(world, close, known);
-	float2 uv = place.xy;
-	float depth = place.z;
-	float2 texel = float2(1.5, 3.0) * WeatherData[2].z;        // the texture is twice as wide as it is high
-	float open = RoofTap(uv + texel * float2(-1.0, -0.4), depth) + RoofTap(uv + texel * float2(0.4, -1.0), depth)
-	           + RoofTap(uv + texel * float2(1.0, 0.4), depth) + RoofTap(uv + texel * float2(-0.4, 1.0), depth);
-	open *= 0.25;
+	float close, known, side = WeatherData[2].z;                // the texture is twice as wide as it is high
+	float4 at = FromAbove(world, close, known);
+	float open = (RoofLook(at + float4(-1.5, -1.2, 0.0, 0.0) * side) + RoofLook(at + float4(0.6, -3.0, 0.0, 0.0) * side)
+	            + RoofLook(at + float4(1.5, 1.2, 0.0, 0.0) * side) + RoofLook(at + float4(-0.6, 3.0, 0.0, 0.0) * side)) * 0.25;
 	if (open < close * 0.99)
 	{
-		texel *= 17.0;                                         // two metres and a half
-		float around = RoofTap(uv + texel * float2(-0.7, -0.7), depth) + RoofTap(uv + texel * float2(0.7, -0.7), depth)
-		             + RoofTap(uv + texel * float2(0.7, 0.7), depth) + RoofTap(uv + texel * float2(-0.7, 0.7), depth);
-		open = max(open, saturate(around - 2.75) * 0.7);
+		// Two metres and a half.
+		float around = RoofLook(at + float4(-17.85, -35.7, 0.0, 0.0) * side) + RoofLook(at + float4(17.85, -35.7, 0.0, 0.0) * side)
+		             + RoofLook(at + float4(17.85, 35.7, 0.0, 0.0) * side) + RoofLook(at + float4(-17.85, 35.7, 0.0, 0.0) * side);
+		open = max(max(open, saturate(around - 2.75) * 0.7), CarriedIn(world));
 	}
 	return max(open, 1.0 - known) * step(WeatherData[4].w, world.y);     // not the bed of a river, seen through it
 }
@@ -181,8 +196,8 @@ float OpenSky(float3 world)
 float OpenSkyOnce(float3 world)
 {
 	float close, known;
-	float3 place = UnderRoofs(world, close, known);
-	return max(RoofTap(place.xy, place.z), 1.0 - known);
+	float4 at = FromAbove(world, close, known);
+	return max(max(RoofLook(at), 1.0 - known), CarriedIn(world));
 }
 
 // How much lower the ground is here than around, and how high it is on the whole.
@@ -397,12 +412,8 @@ float3 SkyMirrored(float3 way, float3 world)
 // asks again halfway back, or the edges of all this would be the teeth of a saw.
 float BeyondAt(float3 at, float low)
 {
-	float2 nearby = at.xz * WeatherData[0].xy + WeatherData[0].zw, level = at.xz * WeatherData[1].xy + WeatherData[1].zw;
-	float2 away = abs(nearby - float2(0.25, 0.5)) * float2(4.0, 2.0), farAway = abs(level - float2(0.75, 0.5)) * float2(4.0, 2.0);
-	float close = step(max(away.x, away.y), 0.98);
-	float known = max(close, step(max(farAway.x, farAway.y), 0.98));
-	float depth = saturate(low * WeatherData[2].x + WeatherData[2].y - (1.0 - close) * WeatherData[5].w);
-	return (1.0 - RoofTap(lerp(level, nearby, close), depth)) * known;
+	float close, known;
+	return (1.0 - RoofLook(FromAbove(float3(at.x, low, at.z), close, known))) * known;
 }
 
 float SkyBeyond(float3 world, float3 way)
