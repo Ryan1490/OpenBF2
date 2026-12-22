@@ -70,7 +70,8 @@ int nearest(const std::vector<int>& values, int wanted)
 } // anonymous namespace
 
 Home::Home(Rml::Context& context, Game& game, Text text, std::function<void()> options)
-    : m_context(context), m_game(game), m_text(std::move(text)), m_options(std::move(options)), m_card(game, context, m_text), m_spawn(game, m_card, m_text),
+    : m_context(context), m_game(game), m_text(std::move(text)), m_options(std::move(options)), m_card(game, context, m_text),
+      m_spawn(game, m_card, m_text, [this](const char* field) { type(field); }),
       m_rules(m_setup, m_matches, m_text)
 {
     bind();
@@ -128,6 +129,7 @@ void Home::bind()
     model.Bind("message", &m_message);
     model.Bind("weather", &m_weather);
     model.Bind("running", &m_running);
+    model.Bind("alive", &m_alive);
     model.Bind("profiles", &m_profiles);
     model.Bind("online", &m_online);
     model.Bind("remembered", &m_remembered);
@@ -492,6 +494,8 @@ void Home::act(const std::string& what)
         m_game.nextWeather();
     else if (what == "leave")
         m_game.leave();
+    else if (what == "giveUp")
+        m_game.giveUp();
     else if (what == "logout")
     {
         m_profile = -1;
@@ -549,6 +553,15 @@ void Home::touched()
         m_touched = true;
 }
 
+bool Home::talkKey(int virtualKey)
+{
+    const int to = m_page == Page::Spawn && !m_spawn.talks() ? m_game.talkKey(virtualKey) : -1;
+    if (to < 0)
+        return false;
+    m_spawn.talk(to);
+    return true;
+}
+
 void Home::accept()
 {
     if (m_page == Page::Loading)
@@ -557,7 +570,7 @@ void Home::accept()
             m_game.enter();
     }
     else if (m_page == Page::Spawn)
-        m_spawn.go();
+        m_spawn.sends() ? void() : m_spawn.go();
     else if (m_page != Page::Home)
         return;
     else if (m_view == "login")
@@ -618,6 +631,7 @@ void Home::refresh(Page page, bool still)
     put(m_title, Rml::String(m_game.title()), "title");
     put(m_version, Rml::String(m_game.version()), "version");
     put(m_running, m_game.running(), "running");
+    put(m_alive, m_game.alive(), "alive");
     const std::string weather = m_game.weather();
     put(m_weather, Rml::String(weather.empty() ? weather : m_text(weather)), "weather");
     if (!m_message.empty() && now > m_messageUntil)

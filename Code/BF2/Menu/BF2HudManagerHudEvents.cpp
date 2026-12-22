@@ -18,7 +18,6 @@
 #include "HudQuestionManager.h"
 #include "HudScoreboard.h"
 #include "HudSquad.h"
-#include "HudSquadInputValue.h"
 #include "HudVehicleInformation.h"
 #include "../Core/EventManager.h"
 #include "../Core/LoadStat.h"
@@ -220,9 +219,11 @@ void BF2HudManager::handleHudEvent(unsigned int id, EventNode*, void* data)
         setMode(0, true);
         return;
     }
+    // [CHOSEN, not recovered] Retail fix "The leader of a locked squad is asked about the player who wants to join"
+    // (docs/retail-fixes.md): 11, 12 and 17 carry a plain number, as a dedicated server sends it.
     case 11:
         if (local && gameLogic) {
-            const int squad = static_cast<HudSquadInputValue*>(data)->get();
+            const int squad = eventValue<int>(data);
             ISquadInfo* info = static_cast<ISquadManager*>(squadManager)->getSquadInfo(local->getTeam(), squad);
             if (info) {
                 const char* name = info->getSquadName().c_str();
@@ -245,9 +246,7 @@ void BF2HudManager::handleHudEvent(unsigned int id, EventNode*, void* data)
         return;
     }
     case 17:
-        // PE reads the encoded payload word even with no question owner.
-        (void)*reinterpret_cast<const volatile unsigned int*>(static_cast<const unsigned char*>(data) + 4);
-        if (m_field100) m_field100->addQuestion(0, static_cast<HudSquadInputValue*>(data)->get(), true);
+        if (m_field100) m_field100->addQuestion(0, eventValue<int>(data), true);
         return;
     case 14: {
         const int squad = eventValue<int>(data);
@@ -285,9 +284,8 @@ void BF2HudManager::handleHudEvent(unsigned int id, EventNode*, void* data)
         if (m_field100) m_field100->addQuestion(1, eventValue<int>(data), true);
         return;
     case 12:
-        (void)*reinterpret_cast<const volatile unsigned int*>(static_cast<const unsigned char*>(data) + 4);
         if (local) {
-            const int squad = static_cast<HudSquadInputValue*>(data)->get();
+            const int squad = eventValue<int>(data);
             ISquadInfo* info = static_cast<ISquadManager*>(squadManager)->getSquadInfo(local->getTeam(), squad);
             if (info) {
                 hudManager->addServerChat(hudManager->replaceWideTokenFromString(hudManager->replaceWideInputKeys(

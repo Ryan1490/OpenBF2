@@ -49,6 +49,7 @@ public:
     bool step(int by);                      // the arrows to the side: from a photo to the next. False when none has the screen
     void touched();                         // a key or a button: the player is here, nothing enters alone
     void accept();                          // Enter, when nothing on the page took it
+    bool talkKey(int virtualKey);           // the player's key to write to the others, on the page of the spawn
 
 private:
     void bind();
@@ -115,7 +116,7 @@ private:
     Rml::String m_again;                    // its map and bots, for the main menu; empty: none
     std::string m_typeIn;                   // the field that takes the keyboard once the page shows it
     Rml::String m_view = "home", m_player, m_title, m_version, m_message, m_weather;
-    bool        m_running = false;
+    bool        m_running = false, m_alive = false;
 
     std::vector<Named> m_profiles;
     int                m_profile = -1;      // index of the game's list

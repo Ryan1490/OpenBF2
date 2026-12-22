@@ -129,8 +129,9 @@ const Setting kSettings[] =
     { "page.key",               "page",     OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "page.language",          "page",     OwnValue,        "",                                 "game english french",               "-",                                  AtOnce,     0, 0, 0, false },
     { "page.menu",              "page",     OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
-    // docs/kits.md. On no page yet: it is still being made.
-    { "page.spawn",             "hidden",   OwnValue,        "",                                 "original modern",                   "-",                                  AtOnce,     0, 0, 0, false },
+    // docs/kits.md
+    { "page.spawn",             "page",     OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "spawn.enters",           "page",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
 
     { "last.match",             "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
 };

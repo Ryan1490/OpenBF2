@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See KitLists.h.
 #include "KitLists.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 
@@ -179,13 +180,7 @@ std::vector<Offer> offersOf(const std::vector<Kit>& all, const Kit& own, Mixing 
             offer.weight = weight == file->weights.end() ? 0.0 : weight->second;
         }
     }
-    else if (mixing == AsTheMod)
-    {
-        for (std::size_t i = offers.size(); i-- > 0;)
-            if (!offers[i].own)
-                offers.erase(offers.begin() + i);
-    }
-    else
+    else if (mixing != AsTheMod)
     {
         for (const bool mine : { true, false })         // one's own army first
             for (const Kit& kit : all)
@@ -200,6 +195,52 @@ std::vector<Offer> offersOf(const std::vector<Kit>& all, const Kit& own, Mixing 
                 if (offer.slot == slot && offer.own == first)
                     sorted.push_back(offer);
     return sorted;
+}
+
+std::string standing(const std::vector<Offer>& offers, int slot, int level)
+{
+    const Offer* best = 0;
+    for (const Offer& offer : offers)
+        if (offer.slot == slot && offer.level <= level && (!best || offer.level > best->level))
+            best = &offer;
+    return best ? best->item : std::string();
+}
+
+int levelFor(const std::vector<Offer>& offers, int slot, const std::string& item, int now)
+{
+    if (lower(standing(offers, slot, now)) == lower(item))
+        return now;
+    int first = now + 1;
+    for (const Offer& offer : offers)
+    {
+        if (offer.slot != slot || offer.level < 1)
+            continue;
+        if (lower(offer.item) == lower(item))
+            return offer.level;
+        first = (std::min)(first, offer.level);
+    }
+    return first - 1;
+}
+
+std::vector<Choice> drawn(const std::vector<Offer>& offers, const std::function<bool(const std::string&)>& suits,
+                          const std::function<int(int)>& dice)
+{
+    std::vector<Choice> taken;
+    for (int slot = kFirstSlot; slot <= kLastSlot; ++slot)
+    {
+        std::vector<const Offer*> good;                 // his own first, as in `offers`
+        for (const Offer& offer : offers)
+            if (offer.slot == slot && suits(offer.item))
+                good.push_back(&offer);
+        if (good.size() < 2 || !good.front()->own)
+            continue;
+        const int side = dice(static_cast<int>(good.size()) + 1);
+        if (side < 2)
+            continue;
+        const Choice choice = { slot, good[side - 1]->item };
+        taken.push_back(choice);
+    }
+    return taken;
 }
 
 std::vector<Choice> accepted(const Kit& own, const std::vector<Offer>& offers, double maxWeight, const std::vector<Choice>& wish,
@@ -231,6 +272,51 @@ std::vector<Choice> accepted(const Kit& own, const std::vector<Offer>& offers, d
         taken.push_back(one);
     }
     return taken;
+}
+
+namespace {
+
+const double kAtOnce = 28.0, kEachSecond = 5.0;
+
+} // anonymous namespace
+
+Pace::Pace() : m_left(kAtOnce), m_since(-1.0) {}
+
+bool Pace::take(double now)
+{
+    if (m_since >= 0.0 && now > m_since)
+        m_left = (std::min)(kAtOnce, m_left + (now - m_since) * kEachSecond);
+    m_since = now;
+    if (m_left < 1.0)
+        return false;
+    m_left -= 1.0;
+    return true;
+}
+
+std::vector<unsigned char> writeAsked(const Asked& asked)
+{
+    std::vector<unsigned char> bytes = { kVersion, static_cast<unsigned char>(asked.team), static_cast<unsigned char>(asked.place), 0 };
+    for (const std::pair<int, unsigned int>& thing : asked.things)
+        if (bytes[3] < kLastSlot)
+        {
+            bytes.push_back(static_cast<unsigned char>(thing.first));
+            for (int shift = 0; shift < 32; shift += 8)
+                bytes.push_back(static_cast<unsigned char>(thing.second >> shift));
+            ++bytes[3];
+        }
+    return bytes;
+}
+
+bool readAsked(const unsigned char* bytes, unsigned int size, Asked& asked)
+{
+    if (!bytes || size < 4 || bytes[0] < 1 || bytes[3] > kLastSlot || size < 4u + 5u * bytes[3])
+        return false;
+    asked.team = bytes[1];
+    asked.place = bytes[2];
+    asked.things.clear();
+    for (const unsigned char* one = bytes + 4; one < bytes + 4 + 5 * bytes[3]; one += 5)
+        asked.things.push_back(std::make_pair(static_cast<int>(one[0]), one[1] | (one[2] << 8) | (one[3] << 16) | (static_cast<unsigned int>(one[4]) << 24)));
+    return true;
 }
 
 std::string textOf(const std::vector<Choice>& choices)

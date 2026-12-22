@@ -9,6 +9,7 @@
 #include "ModernMenuGameEngine.h"
 #include "ModernMenuPlayer.h"
 #include "ModernMenuSpawning.h"
+#include "../../Game/Kits/SpawnCamera.h"
 #include "ModernMenuUi.h"
 
 #include "../BF2HudManager.h"
@@ -155,6 +156,7 @@ public:
     }
 
     bool onOwnPage() const { return !shown && m_page >= static_cast<int>(modernmenu::Page::Home); }
+    bool leavesConsole() const { return spawns && !shown && !paused && !waited && !(m_ui && m_ui->writes()); }
 
     // The page that has the screen in this frame, or -1.
     int pageOf(const OverlayFrame& frame)
@@ -223,7 +225,8 @@ public:
             paused = false;                         // the game ended below it
         m_cornerShown = false;
         const bool spawned = spawns;
-        spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && graphics::value(graphics::settingNamed("page.spawn")) == "modern");
+        spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && graphics::value(graphics::settingNamed("page.spawn")) == "modern",
+                                 m_scoresKey != 0);
         const int page = pageOf(frame);
         if (frame.world && mappictures::taking())
             mappictures::take(frame.save, frame.read, frame.height);
@@ -278,6 +281,7 @@ public:
             keep(frame, kOpenSeconds, false);       // what the player sees now, without the page
         }
         ground(frame, page);
+        frame.covers = page != static_cast<int>(Page::Corner);
         m_width = frame.width;
         m_height = frame.height;
         if (!m_ui->draw(static_cast<modernmenu::Page>(page), frame.device, frame.width, frame.height))
@@ -292,8 +296,11 @@ public:
             return;
         }
         fade(frame, loading);
-        if (moves && m_ui->turned())
+        // [CHOSEN, not recovered] docs/kits.md: the game behind the page of the spawn is about to be seen from another place.
+        if (moves && (m_ui->turned() || spawncamera::leaps()))
             keep(frame, kTurnSeconds, false);
+        if (spawncamera::leaps())
+            spawncamera::leap();
         if (loading && m_fade <= 0.0f)
             modern::beginNow();                     // the match that waits for this page to be there
         if (page == static_cast<int>(Page::Leaving) && m_fade <= 0.0f)
@@ -461,6 +468,8 @@ public:
     bool message(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
     {
         m_window = window;
+        if ((message == WM_KEYDOWN || message == WM_CHAR) && wParam != VK_ESCAPE && leavesConsole() && io::mainConsole && io::mainConsole->getConsoleActive())
+            return false;                           // it is written into the console
         switch (message)
         {
         case WM_KEYDOWN:
@@ -496,9 +505,16 @@ public:
             if ((shown || onOwnPage()) && m_ui && !player::capturing())
                 m_ui->mouseWheel(static_cast<float>(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA);
             return shown || onOwnPage();
+        case WM_KEYUP:
+            if (wParam == m_scoresKey)
+                m_scoresKey = 0;
+            return false;
         case WM_ACTIVATEAPP:
             if (!wParam)
+            {
                 m_waitsForKey = false;
+                m_scoresKey = 0;
+            }
             return false;
         default:
             return false;
@@ -913,6 +929,11 @@ private:
                 openPause();
             return true;
         }
+        if (m_page == static_cast<int>(modernmenu::Page::Spawn) && !m_ui->writes() && modern::keyLabel(key) == player::keyOf("scores"))
+        {
+            m_scoresKey = key;
+            return true;
+        }
         m_ui->keyDown(static_cast<int>(key), (GetKeyState(VK_SHIFT) & 0x8000) != 0, (GetKeyState(VK_CONTROL) & 0x8000) != 0);
         return true;
     }
@@ -1008,6 +1029,7 @@ private:
     int             m_width = 1, m_height = 1;
     HWND            m_window = 0;
     WPARAM          m_heldKey = 0;
+    WPARAM          m_scoresKey = 0;            // held on the page of the spawn
     ULONGLONG       m_heldUntil = 0;
     ULONGLONG       m_usedAt = 0;
     int             m_slowWaits = 0, m_rate = 0;    // pace()
@@ -1047,6 +1069,8 @@ bool holdsInput()
 {
     return overlay().started && (overlay().shown || overlay().paused || overlay().waited || overlay().spawns || overlay().held());
 }
+
+bool leavesConsole() { return overlay().started && overlay().leavesConsole(); }
 
 bool holdsPointer()
 {

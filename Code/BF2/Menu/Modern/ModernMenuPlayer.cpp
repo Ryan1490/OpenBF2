@@ -162,12 +162,16 @@ bool begins(const std::string& name, const char* with) { return name.compare(0, 
 class Edited
 {
 public:
-    explicit Edited(const std::string& map) : m_valid(false)
+    // `toRead`: the keys of the game itself will do. In a match there is no copy of them, until the options make one.
+    explicit Edited(const std::string& map, bool toRead = false) : m_valid(false)
     {
-        if (!settings() || !io::controlMapManager || !managed()->getControlMap("_" + map))
+        if (!settings() || !io::controlMapManager)
+            return;
+        const std::string name = managed()->getControlMap("_" + map) || !toRead ? "_" + map : map;
+        if (!managed()->getControlMap(name))
             return;                         // setInvertMouse has no null test of its own
         m_before = settings()->getActiveControlMapName();
-        m_valid = settings()->selectControlMap("_" + map);
+        m_valid = settings()->selectControlMap(name);
     }
     ~Edited()
     {
@@ -892,7 +896,7 @@ std::string keyOf(const std::string& action)
     for (int i = 0; settings() && io::controlMapManager && i < kActionCount; ++i)
         if (action == kActions[i].text && onPage(kActions[i], INF))
         {
-            const Edited edited(kActions[i].map);
+            const Edited edited(kActions[i].map, true);
             const std::string first = edited.valid() ? bound(kActions[i], false) : std::string();
             return first.empty() && edited.valid() ? bound(kActions[i], true) : first;
         }

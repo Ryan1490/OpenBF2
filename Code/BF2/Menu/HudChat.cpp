@@ -10,6 +10,7 @@
 #include "../External/BFMeme/TypeDescriptor.h"
 #include "../Scene/Object/PlayerManager.h"
 #include "../Game/Objects/IPlayer.h"
+#include "Modern/ModernMenuSpawning.h"           // [CHOSEN, not recovered] docs/kits.md
 #include <new>
 namespace dice { namespace hfe { extern hud::BF2HudManager* hudManager; } }
 namespace dice { namespace hfe { namespace hud {
@@ -95,6 +96,9 @@ void HudChat::addGameMessage(std::wstring text, world::IPlayer* player, int team
     const int capacity = m_capacity[1];
     m_remaining[1] = m_duration[1];
     if (!team) {
+#if defined(_WIN32)
+        modern::spawning::heard(text, nullptr, false);          // [CHOSEN, not recovered] docs/kits.md: not who killed whom, which has a side
+#endif
         std::wstring decorated = std::wstring(L"\xA7" L"1") + text;
         appendMessage(decorated + L"\xA7" L"0", 6, 0, m_firstRow[1], &m_count[1], capacity, &m_remaining[1], 1, nullptr);
     } else {
@@ -149,6 +153,9 @@ void HudChat::addPlayerMessage(std::wstring text, world::IPlayer* player, int)
         } else formatted = hudManager->getLocalizedString(dead) + prefix + stripped;
     }
     if (!formatted.empty()) {
+#if defined(_WIN32)
+        modern::spawning::heard(formatted, player, text.find(dice::hfe::toWideString(squad)) != std::wstring::npos);   // [CHOSEN, not recovered] docs/kits.md
+#endif
         const int first = m_firstRow[0]; // loaded before the player callback in79FC4D
         const int teamId = player->getTeam();
         appendMessage(formatted, 0, teamId, first, &m_count[0], capacity, &m_remaining[0], 0, nullptr);
@@ -179,8 +186,14 @@ void HudChat::addPersonalMessage(std::wstring text, world::IPlayer* player, int)
     appendMessage(text, 5, 0, m_firstRow[7], &m_count[7], m_capacity[7], &m_remaining[7], 7, player);
 }
 // BF2.exe 0x0079ED90
-void HudChat::addNotice(std::wstring text, int)
+void HudChat::addNotice(std::wstring text, int team)
 {
+#if defined(_WIN32)
+    if (!team)
+        modern::spawning::heard(text, nullptr, false);          // [CHOSEN, not recovered] docs/kits.md: the answer to an application, for one
+#else
+    (void)team;
+#endif
     m_remaining[7] = m_duration[7];
     appendMessage(text, 7, 0, m_firstRow[7], &m_count[7], m_capacity[7], &m_remaining[7], 7, nullptr);
 }
@@ -189,6 +202,9 @@ void HudChat::addRequest(std::wstring text, int team)
 {
     const int capacity = m_capacity[8];
     m_remaining[8] = m_duration[8];
+#if defined(_WIN32)
+    modern::spawning::asked(text);                              // [CHOSEN, not recovered] docs/kits.md
+#endif
     std::wstring converted = hudManager->toWideString(getUpperCase(hudManager->toNarrowString(text)));
     if (converted.empty()) converted = text;
     appendMessage(converted, 8, team, m_firstRow[8], &m_count[8], capacity, &m_remaining[8], 8, nullptr);

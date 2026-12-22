@@ -8,7 +8,6 @@
 #include "HudQuestionManager.h"
 #include "HudRadio.h"
 #include "HudSquad.h"
-#include "HudSquadInputValue.h"
 #include "Ref2System.h"
 #include "../Core/EventManager.h"
 #include "../Core/Ids.h"
@@ -302,12 +301,12 @@ bool BF2HudManager::filterGameInput(io::GameInput& input)
             }
             if (m_field242) {
                 const int current = m_field138->m_field08c;
-                HudSquadInputValue value(current);
+                int value = current;                        // [CHOSEN, not recovered] a plain number: docs/retail-fixes.md, "The leader of a locked squad ..."
                 if (m_field244 != player->getSquadId()) {
-                    const int requested = value.get();
+                    const int requested = value;
                     const int team = player->getTeam();
                     if (world::playerManager->getNrOfPlayersInSquad(team, requested) > 0) {
-                        const int nextRequested = value.get();
+                        const int nextRequested = value;
                         const int nextTeam = player->getTeam();
                         ISquadInfo* info = static_cast<ISquadManager*>(squadManager)->getSquadInfo(nextTeam, nextRequested);
                         if (info) {
@@ -315,14 +314,14 @@ bool BF2HudManager::filterGameInput(io::GameInput& input)
                                 eventManager->postEvent(ECHud, 12, &value, 0.0f);
                                 m_field242 = false; goto commonTail;
                             }
-                            const int repeated = value.get();
+                            const int repeated = value;
                             const int repeatedTeam = player->getTeam();
                             if (world::playerManager->getNrOfPlayersInSquad(repeatedTeam, repeated) == 6) {
                                 eventManager->postEvent(ECHud, 11, &value, 0.0f);
                                 m_field242 = false; goto commonTail;
                             }
                             if (static_cast<unsigned int>(player->getSquadId()) > 0) m_field138->leaveAndReinvite();
-                            const int finalRequested = value.get();
+                            const int finalRequested = value;
                             m_field138->joinSquad(finalRequested);
                         }
                     }

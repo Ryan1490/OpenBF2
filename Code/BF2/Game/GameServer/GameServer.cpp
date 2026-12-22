@@ -1086,6 +1086,8 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
         if (speaker && kits::wishReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size))
             asServerConnection(speaker)->m_knowsKits = true;
     }
+    else if (blockEventId == kits::kLookBlock)                  // [CHOSEN, not recovered] docs/kits.md
+        kits::lookReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
     else if (blockEventId == 6)                                 // a python message -> script event 38
     {
         const std::string text(reinterpret_cast<const char*>(block->m_data), block->m_size);

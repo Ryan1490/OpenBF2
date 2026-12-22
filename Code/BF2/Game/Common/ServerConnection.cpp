@@ -2,6 +2,7 @@
 
 #include "ServerConnection.h"
 #include "../Kits/KitContentsEvent.h"      // [CHOSEN, not recovered] docs/kits.md
+#include "../Kits/KitEngine.h"
 
 #include "../../IO/Network/NetworkManager.h"     // the three descriptor tables
 #include "../../IO/Network/INetworkable.h"       // m_networkableId (+0x04) - networkableNetId reads it
@@ -535,6 +536,9 @@ void ServerConnection::updateGhostManager(float dt)
             cameraTransform(cameraObject, view);                         // overwrites - see above
         }
     }
+    // [CHOSEN, not recovered] docs/kits.md: he waits to come in, and looks over the shoulder of a mate.
+    if (world::IPlayer* const mate = kits::lookedAt(*player))
+        cameraTransform(mate->getCamera(), view);
 
     getRelevantObjects(view, dt);
 

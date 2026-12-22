@@ -28,11 +28,11 @@ std::string nameOf(const Rml::Element* element)
     return name;
 }
 
-// The parts of the ancestors that the words may be drawn in.
-Area areaOf(Rml::Element* element)
+// The parts of the ancestors that the words may be drawn in, and of the window.
+Area areaOf(Rml::Element* element, bool window = true)
 {
     Area area;
-    if (Rml::Context* const context = element->GetContext())
+    if (Rml::Context* const context = window ? element->GetContext() : nullptr)
     {
         area.x0 = area.y0 = 0.0f;
         area.x1 = static_cast<float>(context->GetDimensions().x);
@@ -64,9 +64,15 @@ void look(Rml::Element* element, std::vector<std::string>& found, std::vector<Na
     if (Rml::ElementText* const text = rmlui_dynamic_cast<Rml::ElementText*>(element))
     {
         Rml::Element* const parent = element->GetParentNode();
-        if (!parent || text->GetLines().empty())
+        if (!parent)
             return;
-        const Area area = areaOf(parent);
+        if (text->GetLines().empty())
+        {
+            if (text->GetText().find_first_not_of(" \t\r\n") != std::string::npos)
+                found.push_back("not drawn at all: \"" + text->GetText() + "\" " + nameOf(parent));
+            return;
+        }
+        const Area area = areaOf(parent), page = areaOf(parent, false);
         const Rml::Vector2f from = element->GetAbsoluteOffset(Rml::BoxArea::Content);
         const float size = parent->GetComputedValues().font_size(), room = parent->GetBox().GetSize(Rml::BoxArea::Content).x;
         int lines = 0, words = 0;
@@ -82,7 +88,9 @@ void look(Rml::Element* element, std::vector<std::string>& found, std::vector<Na
             std::snprintf(where, sizeof where, " (%.0f-%.0f, %.0f-%.0f in %.0f-%.0f, %.0f-%.0f) ", x0, x1, y0, y1, area.x0, area.x1, area.y0, area.y1);
             const bool seen = x1 > area.x0 + 1.0f && x0 < area.x1 - 1.0f && y1 > area.y0 + 1.0f && y0 < area.y1 - 1.0f;
             const std::string told = "\"" + line.text + "\"" + where + nameOf(parent) + " in " + (parent->GetParentNode() ? nameOf(parent->GetParentNode()) : "");
-            if (seen && (x0 < area.x0 - 1.5f || x1 > area.x1 + 1.5f))
+            if (!seen && x1 > page.x0 + 1.0f && x0 < page.x1 - 1.0f && y1 > page.y0 + 1.0f && y0 < page.y1 - 1.0f)
+                found.push_back("out of the window: " + told);          // nothing of the page hides it there, or could bring it in
+            else if (seen && (x0 < area.x0 - 1.5f || x1 > area.x1 + 1.5f))
                 found.push_back("cut across: " + told);
             else if (seen && !area.rolls && (y0 < area.y0 - 1.5f || y1 > area.y1 + 1.5f))
                 found.push_back("cut down: " + told);
@@ -95,6 +103,10 @@ void look(Rml::Element* element, std::vector<std::string>& found, std::vector<Na
                         found.push_back("over \"" + other.words + "\": " + told);
                 names.push_back({ x0, y0, x1, y1, line.text, nameOf(parent) });
             }
+            // one that ends in three points has lost what came after them
+            if (seen && parent->GetComputedValues().text_overflow() != Rml::Style::TextOverflow::Clip
+                && Rml::ElementUtilities::GetStringWidth(text, line.text) > room + 1.5f)
+                found.push_back("ends in points: " + told);
             if (seen && room > 0.0f && line.width > room + 1.5f)
                 found.push_back("wider than its place of " + std::to_string(static_cast<int>(room)) + ": " + told);
         }

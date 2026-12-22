@@ -3069,3 +3069,27 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Client; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/RendDX9/ShaderManager.cpp`
+
+### Nobody is told that there are too many squads unless he makes one
+
+- **Retail:** Coming in from the spawn screen closes the panel for a new squad (`BF2.exe` `0x74F180` calls `HudSquad::setCreateMode(false)`,
+  `0x78F5E0`). For a player without a squad that function looks for a free squad whether it opens or closes the panel (the test of its argument at
+  `0x78F601` counts only for one who has a squad or commands). When the side has nine, it writes "Maximum number of squads reached" and plays the
+  sound of a warning (`0x78F6DA`): at every spawn, although he asked for nothing. With 64 players and bots that is most matches.
+- **OpenBF2:** Closing the panel says nothing. Asking for a tenth squad is answered as before.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Menu/HudSquad.cpp`
+
+### The leader of a locked squad is asked about the player who wants to join
+
+- **Retail:** Whoever wants to join a locked squad has its leader asked (HUD event 17), and is told that he was (12); a full squad answers with 11.
+  A dedicated server sends the number of the player or of the squad in four bytes (`bf2_w32ded.exe` `0x46002A`, `0x46008D`, `0x45FF75`; ELF
+  `0x811CC20`). The client reads the word after them (`BF2.exe` `0x75A722`, `0x75AA34`, `0x75A480`) and decodes it (`0x4CBE60`). That is right only
+  for its own events and for those of a client that hosts, which sends eight bytes with a coded number (`0x4E8CF9`). So on a dedicated server the
+  question names another player, whom the leader then invites, and the answer names another squad. Read in the code, not tried with the
+  retail game; met with OpenBF2 on both sides, where that word was 0.
+- **OpenBF2:** The number is read where a dedicated server puts it, and the client's own events carry it in the same way.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire. The coded number of a retail client that hosts is not understood, as before.
+- **Source:** `Code/BF2/Menu/BF2HudManagerHudEvents.cpp`, `Code/BF2/Menu/BF2HudManagerGameFilter.cpp`

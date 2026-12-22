@@ -17,6 +17,9 @@ bool operator==(const ShownSlot& a, const ShownSlot& b)
 bool operator==(const ShownItem& a, const ShownItem& b) { return a.name == b.name && a.icon == b.icon && a.why == b.why && a.chosen == b.chosen; }
 bool operator==(const ShownWhere& a, const ShownWhere& b) { return a.name == b.name && a.chosen == b.chosen && a.open == b.open; }
 bool operator==(const ShownMate& a, const ShownMate& b) { return a.name == b.name && a.icon == b.icon && a.alive == b.alive && a.leader == b.leader; }
+bool operator==(const ShownSquad& a, const ShownSquad& b) { return a.name == b.name && a.members == b.members && a.open == b.open; }
+
+bool operator==(const ShownSaid& a, const ShownSaid& b) { return a.text == b.text && a.from == b.from; }
 
 template <class T> bool sameAs(const std::vector<T>& a, const std::vector<T>& b)
 {
@@ -27,6 +30,17 @@ template <class T> bool sameAs(const std::vector<T>& a, const std::vector<T>& b)
 }
 
 Rml::String image(const std::string& file) { return file.empty() ? Rml::String("none") : "image( \"" + file + "\" contain center center )"; }
+
+bool longWord(const std::string& name)
+{
+    std::size_t now = 0, longest = 0;
+    for (const char c : name)
+    {
+        now = c == ' ' ? 0 : now + 1;
+        longest = std::max(longest, now);
+    }
+    return longest > 10;
+}
 
 std::string kilograms(double weight)
 {
@@ -61,6 +75,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("icon", &ShownSlot::icon);
         one.RegisterMember("count", &ShownSlot::count);
         one.RegisterMember("open", &ShownSlot::open);
+        one.RegisterMember("narrow", &ShownSlot::narrow);
     }
     model.RegisterArray<std::vector<ShownSlot>>();
     if (auto one = model.RegisterStruct<ShownItem>())
@@ -69,6 +84,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("icon", &ShownItem::icon);
         one.RegisterMember("why", &ShownItem::why);
         one.RegisterMember("chosen", &ShownItem::chosen);
+        one.RegisterMember("narrow", &ShownItem::narrow);
     }
     model.RegisterArray<std::vector<ShownItem>>();
     if (auto one = model.RegisterStruct<ShownWhere>())
@@ -86,6 +102,19 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("leader", &ShownMate::leader);
     }
     model.RegisterArray<std::vector<ShownMate>>();
+    if (auto one = model.RegisterStruct<ShownSquad>())
+    {
+        one.RegisterMember("name", &ShownSquad::name);
+        one.RegisterMember("members", &ShownSquad::members);
+        one.RegisterMember("open", &ShownSquad::open);
+    }
+    model.RegisterArray<std::vector<ShownSquad>>();
+    if (auto one = model.RegisterStruct<ShownSaid>())
+    {
+        one.RegisterMember("text", &ShownSaid::text);
+        one.RegisterMember("from", &ShownSaid::from);
+    }
+    model.RegisterArray<std::vector<ShownSaid>>();
 
     model.Bind("spawnArmy", &m_army);
     model.Bind("spawnBanner", &m_banner);
@@ -98,6 +127,20 @@ void Spawn::bind(Rml::DataModelConstructor& model)
     model.Bind("spawnWhere", &m_where);
     model.Bind("spawnSquad", &m_squad);
     model.Bind("spawnMates", &m_mates);
+    model.Bind("spawnSquads", &m_squads);
+    model.Bind("spawnSquadless", &m_squadless);
+    model.Bind("spawnMayJoin", &m_mayJoin);
+    model.Bind("spawnCanCommand", &m_canCommand);
+    model.Bind("spawnCommands", &m_commands);
+    model.Bind("spawnLeads", &m_leads);
+    model.Bind("spawnLocked", &m_locked);
+    model.Bind("spawnCommander", &m_commander);
+    model.Bind("spawnLines", &m_lines);
+    model.Bind("spawnTalks", &m_talks);
+    model.Bind("spawnWords", &m_words);
+    model.Bind("spawnTo", &m_toText);
+    model.Bind("spawnTalkKeys", &m_talkKeys);
+    model.Bind("spawnQuestion", &m_question);
     model.Bind("spawnGoText", &m_go);
     model.Bind("spawnHint", &m_hint);
     model.Bind("spawnReady", &m_ready);
@@ -142,6 +185,36 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         m_game.sound("buttonPress");
         m_game.spawnAt(m_now.places[place].group);
     });
+    model.BindEventCallback("spawnJoin", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
+        const int row = told.empty() ? -1 : told[0].Get<int>();         // -1: a new one, -2: out of his own
+        if (row >= static_cast<int>(m_now.squads.size()) || (row >= 0 && !m_now.squads[row].open) || (row >= -1 && !m_now.mayJoin)
+            || (row == -1 && !m_now.mayCreate))
+            return;
+        m_game.sound("buttonPress");
+        m_over = -1;
+        look();
+        m_game.spawnSquad(row >= 0 ? m_now.squads[row].id : row == -1 ? 0 : -1);
+    });
+    model.BindEventCallback("spawnLock", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
+        m_game.sound("buttonPress");
+        m_game.spawnLock(!told.empty() && told[0].Get<bool>());
+    });
+    model.BindEventCallback("spawnCommand", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
+        m_game.sound("buttonPress");
+        m_game.spawnCommand(!told.empty() && told[0].Get<bool>());
+    });
+    model.BindEventCallback("spawnLook", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
+        m_over = told.empty() ? -1 : told[0].Get<int>();
+        look();
+    });
+    model.BindEventCallback("spawnAnswer", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
+        m_game.sound("buttonPress");
+        m_game.spawnAnswer(!told.empty() && told[0].Get<bool>());
+    });
+    model.BindEventCallback("spawnTalk", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        m_game.sound("buttonPress");            // the next ones who can be written to
+        talk(!m_talks ? m_to : m_to == SpawnLine::All ? SpawnLine::Side : m_to == SpawnLine::Side && !m_now.squadless ? SpawnLine::Squad : SpawnLine::All);
+    });
     model.BindEventCallback("spawnGo", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { go(); });
     model.BindEventCallback("spawnClose", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         m_game.sound("buttonPress");
@@ -149,7 +222,22 @@ void Spawn::bind(Rml::DataModelConstructor& model)
     });
 }
 
-void Spawn::opened() { open(-1); }
+// At the mate whose row the pointer is on, as soon as he lives.
+void Spawn::look()
+{
+    m_game.spawnLook(m_over >= 0 && m_over < static_cast<int>(m_now.mates.size()) && m_now.mates[m_over].alive ? m_now.mates[m_over].player : -1);
+}
+
+void Spawn::opened()
+{
+    m_keys[0] = m_game.keyOf("sayAll");
+    m_keys[1] = m_game.keyOf("sayTeam");
+    m_keys[2] = m_game.keyOf("saySquad");
+    open(-1);
+    put(m_talks, false, "spawnTalks");
+    m_over = -1;
+    look();
+}
 
 void Spawn::open(int slot)
 {
@@ -157,8 +245,34 @@ void Spawn::open(int slot)
     fillItems();
 }
 
+void Spawn::talk(int to)
+{
+    if (!m_talks)
+        put(m_words, Rml::String(), "spawnWords");
+    m_to = to == SpawnLine::Squad && m_now.squadless ? SpawnLine::Side : to;
+    open(-1);
+    put(m_talks, true, "spawnTalks");
+    m_typesIn("spawnWords");
+}
+
+bool Spawn::sends()
+{
+    if (!m_talks)
+        return false;
+    if (m_words.find_first_not_of(' ') != Rml::String::npos)
+        m_game.spawnSay(m_to, m_words);
+    put(m_words, Rml::String(), "spawnWords");
+    put(m_talks, false, "spawnTalks");
+    return true;
+}
+
 bool Spawn::back()
 {
+    if (m_talks)
+    {
+        put(m_talks, false, "spawnTalks");
+        return true;
+    }
     if (m_open < 0)
         return false;
     open(-1);
@@ -184,7 +298,7 @@ void Spawn::fillItems()
             continue;
         put(m_itemsOf, Rml::String(m_text(slot.kind)), "spawnItemsOf");
         for (const SpawnItem& item : slot.items)
-            items.push_back({ item.name, image(item.icon), item.why.empty() ? Rml::String() : Rml::String(m_text(item.why)), item.chosen });
+            items.push_back({ item.name, image(item.icon), item.why.empty() ? Rml::String() : Rml::String(m_text(item.why)), item.chosen, longWord(item.name) });
     }
     if (items.size() < 2)                       // his other class has nothing to choose there
         m_open = -1;
@@ -223,6 +337,7 @@ void Spawn::refresh()
             {
                 one.name = item.name;
                 one.icon = image(item.icon);
+                one.narrow = longWord(item.name);
             }
         one.count = slot.items.size() > 1 ? std::to_string(slot.items.size()) : std::string();
         one.open = slot.slot == m_open;
@@ -240,7 +355,31 @@ void Spawn::refresh()
     for (const SpawnMate& mate : now.mates)
         mates.push_back({ mate.name, image(mate.icon), mate.alive, mate.leader });
     put(m_mates, mates, "spawnMates");
-    put(m_squad, Rml::String(now.squad), "spawnSquad");
+    if (m_over >= 0)
+        look();
+    std::vector<ShownSquad> squads;
+    for (const SpawnSquad& squad : now.squads)
+        squads.push_back({ squad.name, (squad.asks ? m_text("spawn.onRequest") + "  " : std::string()) + std::to_string(squad.members) + " / 6", squad.open && now.mayJoin });
+    put(m_squads, squads, "spawnSquads");
+    put(m_squadless, now.squadless, "spawnSquadless");
+    put(m_mayJoin, (now.mayJoin && now.mayCreate) || !now.squadless, "spawnMayJoin");
+    put(m_canCommand, now.canCommand, "spawnCanCommand");
+    put(m_commands, now.commands, "spawnCommands");
+    put(m_leads, now.leads, "spawnLeads");
+    put(m_locked, now.locked, "spawnLocked");
+    put(m_commander, now.commander.empty() ? Rml::String() : Rml::String(m_text("spawn.commander") + " " + now.commander), "spawnCommander");
+    put(m_squad, now.squadless ? Rml::String(m_text("spawn.squads") + (now.mayJoin ? std::string() : " \xC2\xB7 " + m_text("spawn.onceAlive"))) : Rml::String(now.squad), "spawnSquad");
+
+    std::vector<ShownSaid> lines;
+    for (const SpawnLine& line : now.lines)
+        lines.push_back({ line.text, line.from });
+    put(m_lines, lines, "spawnLines");
+    put(m_question, Rml::String(now.question), "spawnQuestion");
+    put(m_toText, Rml::String(m_text(m_to == SpawnLine::All ? "spawn.toAll" : m_to == SpawnLine::Side ? "spawn.toSide" : "spawn.toSquad")), "spawnTo");
+    std::string keys;
+    for (int i = 0; i < (now.squadless ? 2 : 3); ++i)
+        keys += m_keys[i].empty() ? "" : (keys.empty() ? "" : ", ") + m_keys[i];
+    put(m_talkKeys, Rml::String(m_text("spawn.talk") + (keys.empty() ? "" : " (" + keys + ")")), "spawnTalkKeys");
 
     put(m_weighed, now.maxWeight > 0.0, "spawnWeighed");
     put(m_heavy, now.maxWeight > 0.0 && now.weight > now.maxWeight, "spawnHeavy");

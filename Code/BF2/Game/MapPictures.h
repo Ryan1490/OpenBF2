@@ -5,6 +5,8 @@
 #ifndef GAME_MAPPICTURES_H
 #define GAME_MAPPICTURES_H
 
+#include "MapViews.h"
+
 #include <string>
 
 namespace dice {
@@ -41,6 +43,9 @@ int  total();
 float minimapPart();            // 0 to 1 while the minimap is made, negative otherwise
 float allParts();               // 0 to 1, of the pictures and the minimap together
 double secondsLeft();
+
+// What a line of the level that is loaded meets: its ground, water and buildings, no soldiers or vehicles. See mapviews::Eye.
+mapviews::Met sight(const mapviews::Point& from, const mapviews::Point& direction, float reach);
 
 } // namespace mappictures
 } // namespace hfe

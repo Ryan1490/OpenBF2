@@ -16,13 +16,13 @@ struct ShownClass
 struct ShownSlot
 {
     Rml::String kind, name, icon, count;        // count: how many things there are to choose from; empty: only this one
-    bool        open = false;
+    bool        open = false, narrow = false;   // narrow: a word that is too long for the letters of the others
 };
 
 struct ShownItem
 {
     Rml::String name, icon, why;                // why: it cannot be had
-    bool        chosen = false;
+    bool        chosen = false, narrow = false;
 };
 
 struct ShownWhere
@@ -37,23 +37,41 @@ struct ShownMate
     bool        alive = false, leader = false;
 };
 
+struct ShownSquad
+{
+    Rml::String name, members;
+    bool        open = true;
+};
+
+struct ShownSaid
+{
+    Rml::String text;
+    int         from = 0;                       // SpawnLine::From
+};
+
 class Spawn
 {
 public:
     typedef std::function<std::string(const std::string&)> Text;
 
-    Spawn(Game& game, Card& card, Text text) : m_game(game), m_card(card), m_text(std::move(text)) {}
+    typedef std::function<void(const char* field)> TypeIn;          // that field gets the keyboard once it is there
+
+    Spawn(Game& game, Card& card, Text text, TypeIn typesIn) : m_game(game), m_card(card), m_text(std::move(text)), m_typesIn(std::move(typesIn)) {}
 
     void bind(Rml::DataModelConstructor& model);
     void use(Rml::DataModelHandle model) { m_model = model; }
     void opened();                              // its page has been loaded
     void refresh();                             // before every frame
     bool back();                                // Escape. False: it is for the page itself
+    void talk(int to);                          // SpawnLine::From: a line to write to them is opened
+    bool talks() const { return m_talks; }
+    bool sends();                               // Enter. False: nothing was being written
     void go();                                  // the large button, and Enter
 
 private:
     void fillItems();
     void open(int slot);                        // in SpawnScreen::slots; -1: none
+    void look();
     template <class T> void put(T& where, const T& value, const char* name)
     {
         if (where == value)
@@ -66,9 +84,11 @@ private:
     Game&                m_game;
     Card&                m_card;
     Text                 m_text;
+    TypeIn               m_typesIn;
     Rml::DataModelHandle m_model;
     SpawnScreen          m_now;
     int                  m_open = -1;           // ObjectTemplate.itemIndex, as the places of another class are others
+    int                  m_over = -1;           // the row of the mates that the pointer is on
 
     Rml::String m_army, m_banner = "none", m_other, m_squad, m_go, m_hint, m_itemsOf, m_weight, m_weightPart = "0%";
     bool        m_choosing = false, m_ready = false, m_asked = false, m_alive = false, m_weighed = false, m_heavy = false;
@@ -77,6 +97,14 @@ private:
     std::vector<ShownItem>  m_items;
     std::vector<ShownWhere> m_where;
     std::vector<ShownMate>  m_mates;
+    std::vector<ShownSquad> m_squads;
+    bool                    m_squadless = false, m_mayJoin = true, m_canCommand = false, m_commands = false, m_leads = false, m_locked = false;
+    Rml::String             m_commander;
+    std::vector<ShownSaid>  m_lines;
+    bool                    m_talks = false;
+    std::string             m_keys[3];          // his keys to write to all, to his side and to his squad
+    int                     m_to = SpawnLine::All;
+    Rml::String             m_words, m_toText, m_talkKeys, m_question;
 };
 
 } // namespace modernmenu
