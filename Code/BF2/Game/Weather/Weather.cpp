@@ -157,7 +157,7 @@ Mist mistIn(const Levels& levels)
 // As MistBefore of openbf2_weather.fxh.
 float mistOver(const Mist& mist, float from, float to, float metres)
 {
-    const float a = std::max(-1.0f, std::min(30.0f, from / mist.high)), b = std::max(-1.0f, std::min(30.0f, to / mist.high));
+    const float a = std::max(-1.0f, from / mist.high), b = std::max(-1.0f, to / mist.high);
     const float mean = std::fabs(b - a) > 0.02f ? (std::exp(-a) - std::exp(-b)) / (b - a) : std::exp(-a);
     return mist.lost * mean * metres;
 }

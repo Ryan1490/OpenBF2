@@ -39,7 +39,7 @@ out, and stderr says so. Copies are under the licence of the engine. `RendDX9Reb
   of the game. It defines `OPENBF2_COMPILER`. Without it (an old Windows, Wine, `OPENBF2_SHADER_COMPILER=0`) they go to
   `d3dx9_24.dll`, for the effects made from a permutation file, or `d3dx9_25.dll`, as all shaders of a mod do.
 - **What both understand.** Outside of `#if defined(OPENBF2_COMPILER)`: no attributes on branches, no `VPOS`, no `return`
-  within an `if`, `ddx`, `ddy` and `tex2D` outside of branches with `tex2Dlod` or `tex2Dgrad` in them. A function and a
+  within an `if`, no `const` in a function (the old one stops with an internal error), `ddx`, `ddy` and `tex2D` outside of branches with `tex2Dlod` or `tex2Dgrad` in them. A function and a
   technique never share a name: the new compiler refuses that, and the old one is used without a word.
   What the old one would take minutes for (relief, puddles and patches of snow) is left out for it.
 - **`Declaration`.** The techniques of `undergrowth.fx` and `roadcompiled.fx` need the annotation that the

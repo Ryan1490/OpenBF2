@@ -12,7 +12,7 @@ namespace weather {
 
 const char* const kSounds[] = { "thunder.near", "thunder.middle", "thunder.far", "rain.light", "rain.heavy", "rain.roof", "rain.metal",
                                 "wind.light", "wind.strong", "sand", "step.snow", "prone.snow", 0 };
-const char* const kTextures[TextureCount + 1] = { "snow", "flake", "drop", "drops", 0 };
+const char* const kTextures[TextureCount + 1] = { "snow", "flake", "drop", "grain", "drops", 0 };
 // The first three are what the ground becomes, the others what becomes it.
 const char* const kMaterials[] = { "snow", "mud", "puddle", "soft", "hard", "never", 0 };
 

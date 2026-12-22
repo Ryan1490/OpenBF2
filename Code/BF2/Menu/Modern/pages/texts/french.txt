@@ -78,9 +78,32 @@ image.textureMips=1 | Oui
 video.viewDistance | Distance de vue | Part de la distance prévue par la carte. À réduire en dernier : au-delà, plus rien ne se voit, ennemis compris.
 video.viewDistance.unit | %%
 
+weather.clouds | Nuages | La finesse des nuages. Le temps qu'il fait reste le même pour tous les joueurs.
+weather.clouds=0 | Couche plate
+weather.clouds=1 | Volume léger
+weather.clouds=2 | Volume
+weather.clouds=3 | Volume fin
+weather.cloudShade | Ombre des nuages | En passant, les nuages assombrissent le sol, les objets et les soldats.
+weather.cloudShade=0 | Non
+weather.cloudShade=1 | Oui
+weather.fog | Brouillard et sable | Le dessin du brouillard et des tempêtes de sable. On voit aussi loin avec chaque valeur.
+weather.fog=1 | Uniforme
+weather.fog=2 | Nappes
+weather.fog=3 | Nappes et bancs
+weather.fog=4 | Avec les rayons du soleil
+weather.ground | Finesse du sol mouillé et enneigé | Les flaques, les ronds des gouttes, les reflets et le relief de la neige.
+weather.ground=1 | Couleurs seules
+weather.ground=2 | Relief et flaques
+weather.ground=3 | Ronds et reflets
+weather.ground=4 | Reflets fins
 weather.surfaces | Mouillé et enneigé | Sous la pluie et la neige, les murs, le sol, les véhicules, les soldats et les armes se mouillent ou blanchissent dehors, puis sèchent à l'abri.
 weather.surfaces=0 | Non
 weather.surfaces=1 | Oui
+weather.tracks | Traces dans la neige | Jusqu'où les pas, les roues et les explosions marquent la neige.
+weather.tracks=0 | Aucune
+weather.tracks=1 | 25 m
+weather.tracks=2 | 40 m
+weather.tracks=3 | 80 m
 weather.drops | Gouttes et flocons | Le nombre de gouttes et de flocons dessinés. Moins nombreux, ils sont plus épais : personne n'y gagne en visibilité.
 weather.drops.unit | %%
 
@@ -638,6 +661,8 @@ rule.weather7 | Orage
 rule.weather8 | Neige légère
 rule.weather9 | Neige
 rule.weather10 | Tempête de neige
+rule.weather11 | Brouillard
+rule.weather12 | Tempête de sable
 rule.downTime | Temps à terre
 rule.startDelay | Attente au départ
 rule.vehicleDelay | Retour des véhicules

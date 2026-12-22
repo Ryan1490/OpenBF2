@@ -146,12 +146,14 @@ float3 ThroughAir(float3 color, float distance, float3 world)
 		if (ThermalSight())
 			air = float3(0.0, 1.5 - FogColor.g, FogColor.b);
 	#endif
+	color = lerp(air, color, AirClarity(distance));
+	// The mist is before the rest: what is far away then ends in the colour that the sky has there.
 	if (WeatherData[22].w > 0.5)
 	{
 		float4 mist = MistBefore(world);
 		color = color * mist.a + mist.rgb;
 	}
-	return lerp(air, color, AirClarity(distance));
+	return color;
 }
 
 #endif

@@ -119,13 +119,13 @@ float4 GroundColor(V i) : COLOR0
 	surface.counts = 1.0;
 	surface.place = drops;
 	float covered;
-	float3 color = WeatheredOpen(surface, true, covered);
-	if (WeatherData[22].w > 0.5)
+	float3 color = lerp(Haze.rgb, WeatheredOpen(surface, true, covered), exp(-3.0 * at * Haze.w));
+	if (WeatherData[22].w > 0.5)                // ThroughAir of openbf2_common.fxh
 	{
 		float4 mist = MistBefore(place);
 		color = color * mist.a + mist.rgb;
 	}
-	return float4(lerp(Haze.rgb, color, exp(-3.0 * at * Haze.w)), 1.0);
+	return float4(color, 1.0);
 }
 technique Sky { pass P0 { ZEnable = FALSE; CullMode = NONE; AlphaBlendEnable = FALSE; VertexShader = compile vs_3_0 Corner(); PixelShader = compile ps_3_0 SkyColor(); } }
 technique Ground { pass P0 { ZEnable = FALSE; CullMode = NONE; AlphaBlendEnable = FALSE; VertexShader = compile vs_3_0 Corner(); PixelShader = compile ps_3_0 GroundColor(); } }
@@ -142,6 +142,7 @@ struct View
     float after;
     float turn, up;                     // degrees
     bool  tracks;
+    float lift;                         // metres over the eyes of a man
 };
 const View kViews[] = {
     { "sec", "clear", 1, 0, 0, 12, -9, false },              { "bruine", "clear", 1, "lightrain", 4, 12, -9, false },
@@ -152,9 +153,11 @@ const View kViews[] = {
     { "neige", "clear", 1, "snow", 9, 12, -9, true },        { "neige_soleil", "snow", 12, "clear", 2, 12, -9, true },
     { "neige_bas", "snow", 12, "cloudy", 2, 2, -42, true },  { "neige_bas_soleil", "snow", 12, "clear", 2, 2, -42, true },
     { "traces", "snow", 12, "clear", 2, -20, -26, true },
-    { "brume", "clear", 1, "fog", 0.45f, 12, -3, false },    { "brume_soleil", "clear", 1, "fog", 0.4f, 50, 6, false },
+    { "brume", "clear", 1, "fog", 0.45f, 12, -3, false },    { "brume_soleil", "clear", 1, "fog", 0.6f, 50, 6, false },
     { "brouillard", "clear", 1, "fog", 3, 12, -3, false },   { "brouillard_dos", "clear", 1, "fog", 3, 192, 0, false },
     { "sable", "clear", 1, "sandstorm", 3, 12, -3, false },
+    { "toit", "clear", 1, "fog", 3, 12, -10, false, 15 },    { "helico", "clear", 1, "fog", 3, 12, -20, false, 60 },
+    { "avion", "clear", 1, "fog", 0.6f, 12, -14, false, 250 },
 };
 
 // The blocks of the scene.
@@ -439,7 +442,7 @@ int main(int count, char** words)
             for (int i = 0; i < static_cast<int>(view.after * 240.0f); ++i)
                 weather.advance(0.25);
         }
-        const Vec3 eye = { 0.0f, ground(0, 0.0f, 0.0f) + 1.7f, 0.0f };
+        const Vec3 eye = { 0.0f, ground(0, 0.0f, 0.0f) + 1.7f + view.lift, 0.0f };
         const fx::Look look = lookAt(weather, eye, sun, fog, sunColor);
 
         const float turn = view.turn * 3.14159265f / 180.0f, tilt = view.up * 3.14159265f / 180.0f;

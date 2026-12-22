@@ -135,7 +135,7 @@ struct State
 
     bool                    eyeKnown;
     Vec3                    eye, eyeSpeed;
-    double                  fallen[3];      // metres that the drops have gone, along each axis
+    double                  fallen[3][3];   // metres that drops, flakes and grains have gone, along each axis
 } g_draw;
 
 inline IDirect3DDevice9* device()
@@ -671,8 +671,21 @@ struct Layer
     float width;                        // half of it, metres
     float solid;
 };
-const Layer kRain[3] = { { { 14, 10, 14 }, 5000, 0.0016f, 0.32f }, { { 42, 24, 42 }, 9000, 0.0035f, 0.3f }, { { 110, 50, 110 }, 9000, 0.010f, 0.24f } };
-const Layer kSnow[3] = { { { 12, 9, 12 }, 3500, 0.008f, 0.85f }, { { 38, 22, 38 }, 9000, 0.014f, 0.8f }, { { 104, 46, 104 }, 9000, 0.032f, 0.7f } };
+enum Sort { Drops, Flakes, Grains, SortCount };     // of rain, of snow, and of the sand that a storm carries
+const Layer kLayers[SortCount][3] = {
+    { { { 14, 10, 14 }, 5000, 0.0016f, 0.32f }, { { 42, 24, 42 }, 9000, 0.0035f, 0.3f }, { { 110, 50, 110 }, 9000, 0.010f, 0.24f } },
+    { { { 12, 9, 12 }, 3500, 0.008f, 0.85f }, { { 38, 22, 38 }, 9000, 0.014f, 0.8f }, { { 104, 46, 104 }, 9000, 0.032f, 0.7f } },
+    { { { 14, 6, 14 }, 4000, 0.0022f, 0.5f }, { { 42, 14, 42 }, 7000, 0.006f, 0.42f }, { { 100, 30, 100 }, 5000, 0.018f, 0.3f } } };
+const float kCarried[SortCount] = { 0.55f, 0.8f, 1.0f };        // times the wind
+const float kTaken[SortCount] = { 0.021f, 0.006f, 0.013f };     // seconds that the picture is exposed
+
+// Metres per second.
+Vec3 waysOf(Sort sort)
+{
+    const float sinks = sort == Drops ? 9.0f : sort == Flakes ? 1.4f + 0.14f * g_look.levels.wind : 0.5f;
+    const Vec3 way = { g_look.windX * kCarried[sort], -sinks, g_look.windZ * kCarried[sort] };
+    return way;
+}
 
 // 0 on foot, 1 inside a vehicle, 2 from outside.
 int seenFrom()
@@ -684,20 +697,20 @@ int seenFrom()
     return player->getVehicle() && player->getVehicle() != player->getDefaultVehicle() ? 1 : 0;
 }
 
-void drawLayers(const Vec3& eye, bool snow, float amount, int from)
+void drawLayers(const Vec3& eye, Sort sort, float amount, int from)
 {
-    const float share = snow ? 1.0f + 1.4f * g_look.levels.wind / 14.0f : 1.0f;
-    const Vec3 fall = { g_look.windX * (snow ? 0.8f : 0.55f), snow ? -1.4f * share : -9.0f, g_look.windZ * (snow ? 0.8f : 0.55f) };
-    const float taken = snow ? 0.006f : 0.021f;     // seconds that the picture is exposed
+    const Vec3 fall = waysOf(sort);
+    const float taken = kTaken[sort];
     const Vec3 streak = { (fall.x - g_draw.eyeSpeed.x) * taken, (fall.y - g_draw.eyeSpeed.y) * taken, (fall.z - g_draw.eyeSpeed.z) * taken };
-    const Layer* const layers = snow ? kSnow : kRain;
+    static const float kShade[SortCount][2] = { { 0.95f, 0.07f }, { 1.12f, 0.06f }, { 0.74f, 0.0f } };      // times the haze, and white
     float shade[3];
     for (int k = 0; k < 3; ++k)
-        shade[k] = std::min(1.0f, g_look.haze[k] * (snow ? 1.12f : 0.95f) + (snow ? 0.06f : 0.07f));
+        shade[k] = std::min(1.0f, g_look.haze[k] * kShade[sort][0] + kShade[sort][1]);
     // Fewer drops are drawn thicker, and hide as much.
     const float shareDrawn = bounded(settings().drops, 0.25f, 1.0f);
     // A picture of the mod, in the place of a texture that this effect does not read.
-    IDirect3DBaseTexture9* const picture = textureOf(snow ? weather::FlakeTexture : weather::DropTexture, 0);
+    static const weather::Texture kPictures[SortCount] = { weather::DropTexture, weather::FlakeTexture, weather::GrainTexture };
+    IDirect3DBaseTexture9* const picture = textureOf(kPictures[sort], 0);
     dx9rend::effectSetTechniqueByName(g_draw.effect, std::string(picture ? "WeatherFallPictured" : "WeatherFall"));
     if (picture)
     {
@@ -709,15 +722,15 @@ void drawLayers(const Vec3& eye, bool snow, float amount, int from)
     static const float kNearest[3] = { 0.25f, 2.2f, 0.7f }, kWhole[3] = { 0.8f, 3.6f, 1.6f };
     for (int i = 0; i < 3; ++i)
     {
-        const Layer& layer = layers[i];
+        const Layer& layer = kLayers[sort][i];
         const double at[3] = { eye.x, eye.y, eye.z };
         float shift[3];
         for (int axis = 0; axis < 3; ++axis)
         {
-            const double turns = (g_draw.fallen[axis] - at[axis]) / layer.box[axis];
+            const double turns = (g_draw.fallen[sort][axis] - at[axis]) / layer.box[axis];
             shift[axis] = static_cast<float>(turns - std::floor(turns));
         }
-        give4("WeatherFallBox", layer.box[0], layer.box[1], layer.box[2], snow ? 1.0f : 0.0f);
+        give4("WeatherFallBox", layer.box[0], layer.box[1], layer.box[2], sort == Flakes ? 1.0f : 0.0f);
         give4("WeatherFallShift", shift[0], shift[1], shift[2], static_cast<float>(std::fmod(g_draw.time, 5000.0)));
         give4("WeatherFallStreak", streak.x, streak.y, streak.z, layer.width / std::sqrt(shareDrawn));
         give4("WeatherFallShade", shade[0], shade[1], shade[2], std::min(1.0f, layer.solid / std::sqrt(shareDrawn)));
@@ -925,27 +938,30 @@ void drawFall()
     if (!active() || dx9rend::cameraIsUnderWater())
         return;
     // The pattern goes with the wind of this moment, wherever it has got to.
-    const bool snows = g_look.levels.snow > g_look.levels.rain;
-    const double seconds = g_look.seconds;
-    const double share = snows ? 0.8 : 0.55;
-    g_draw.fallen[0] += g_look.windX * share * seconds;
-    g_draw.fallen[1] -= (snows ? 1.4 * (1.0 + 1.4 * g_look.levels.wind / 14.0) : 9.0) * seconds;
-    g_draw.fallen[2] += g_look.windZ * share * seconds;
-    if (g_look.levels.rain <= 0.0f && g_look.levels.snow <= 0.0f && bolts().empty())
+    const float amounts[SortCount] = { g_look.levels.rain, g_look.levels.snow, g_look.levels.sand };
+    bool falls = false;
+    for (int sort = 0; sort < SortCount; ++sort)
+    {
+        const Vec3 way = waysOf(static_cast<Sort>(sort));
+        g_draw.fallen[sort][0] += way.x * g_look.seconds;
+        g_draw.fallen[sort][1] += way.y * g_look.seconds;
+        g_draw.fallen[sort][2] += way.z * g_look.seconds;
+        falls = falls || amounts[sort] > 0.0f;
+    }
+    if (!falls && bolts().empty())
         return;
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
     dx9rend::stateManagerPush();
     giveView(view);
     drawBolts(view);
-    if (g_look.levels.rain > 0.0f || g_look.levels.snow > 0.0f)
+    if (falls)
     {
         const int from = seenFrom();
         dx9rend::vertexDeclarationBind(g_draw.dropDeclaration);
         dx9rend::stateManagerSetStreamSource(0, g_draw.corners, 0, sizeof(DropCorner));
-        if (g_look.levels.rain > 0.0f)
-            drawLayers(g_draw.eye, false, g_look.levels.rain, from);
-        if (g_look.levels.snow > 0.0f)
-            drawLayers(g_draw.eye, true, g_look.levels.snow, from);
+        for (int sort = 0; sort < SortCount; ++sort)
+            if (amounts[sort] > 0.0f)
+                drawLayers(g_draw.eye, static_cast<Sort>(sort), amounts[sort], from);
     }
     dx9rend::stateManagerPop();
 }

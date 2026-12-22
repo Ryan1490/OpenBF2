@@ -191,16 +191,17 @@ float4 MistSlice(float2 at, float slice)
 	return tex2Dlod(WeatherGround, float4((float2(slice - row * WeatherData[20].z, row) + at) * WeatherData[20].xy + float2(0.0, 0.666667), 0.0, 0.0));
 }
 
-// Drops of a mist send most of the light on the way that it has: around the sun it is brighter.
-float Bend(float cosine, float bend)
+// Drops of a mist send most of the light on the way that it has: around the sun it is brighter, 2.3 times at most, 0.75 behind.
+float MistSun(float3 way)
 {
-	return (1.0 - bend * bend) / pow(max(1.0 + bend * bend - 2.0 * bend * cosine, 0.01), 1.5);
+	// Henyey and Greenstein, 0.45. A local constant for it would be an internal error of the old compiler.
+	return 0.65 + 0.35 * 0.7975 / pow(1.2025 - 0.9 * dot(way, WeatherData[23].xyz), 1.5);
 }
 
 // Its light where the sun and the sky are open, seen in this direction.
 float3 MistLight(float3 way)
 {
-	return WeatherData[22].rgb * (1.0 - WeatherData[23].w + WeatherData[23].w * (0.6 + 0.5 * Bend(dot(way, WeatherData[23].xyz), 0.55)));
+	return WeatherData[22].rgb * (1.0 - WeatherData[23].w + WeatherData[23].w * MistSun(way));
 }
 
 // What the mist between the camera and a place adds to the light from there, and in w what it leaves of it.
@@ -226,8 +227,8 @@ float4 MistBefore(float3 world)
 	if (WeatherData[22].w > 0.5 && past > 0.0)
 	{
 		// Beyond the volume, or without one: the mean over the way, as if the ground went straight from here to there.
-		float here = clamp((from.y - LandAt(from).y) * WeatherData[21].y, -1.0, 30.0);
-		float there = clamp((world.y - LandAt(world).y) * WeatherData[21].y, -1.0, 30.0);
+		float here = max((from.y - LandAt(from).y) * WeatherData[21].y, -1.0);
+		float there = max((world.y - LandAt(world).y) * WeatherData[21].y, -1.0);
 		float rise = there - here;
 		float mean = abs(rise) > 0.02 ? (exp(-here) - exp(-there)) / rise : exp(-here);
 		float left = exp(-WeatherData[21].x * mean * past);

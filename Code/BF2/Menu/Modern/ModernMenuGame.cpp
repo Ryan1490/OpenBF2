@@ -498,15 +498,16 @@ public:
         if (!game || !weather::decides())
             return std::string();
         const int kind = weather::ordered();
-        return kind < 0 ? "menu.weatherOwn" : "rule.weather" + std::to_string(matchrules::FirstWeather + kind);
+        return kind < 0 ? "menu.weatherOwn" : kind < weather::KindCount ? "rule.weather" + std::to_string(matchrules::FirstWeather + kind)
+                                                                       : weather::kinds().nameOf(kind);     // one of the mod's
     }
     void nextWeather() override
     {
         const int kind = weather::ordered() + 1;
         if (!weather::decides())
             return;
-        if (kind < weather::KindCount)
-            weather::call(weather::nameOf(static_cast<weather::Kind>(kind)), 0.0f);
+        if (kind < weather::kinds().size())
+            weather::call(weather::kinds().nameOf(kind), 0.0f);
         else
             weather::stop(0.0f);
     }

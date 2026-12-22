@@ -37,6 +37,7 @@ const Offer& offer(Rule rule)
         { "range", 100, { 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 250, 300 } },
         // Not the clear one: it is the map's own.
         { "weather", MapWeather, { MapWeather, ChangingWeather, FirstWeather + weather::Cloudy, FirstWeather + weather::Overcast,
+                                   FirstWeather + weather::Fog, FirstWeather + weather::Sandstorm,
                                    FirstWeather + weather::LightRain, FirstWeather + weather::Rain, FirstWeather + weather::Storm,
                                    FirstWeather + weather::LightSnow, FirstWeather + weather::Snow, FirstWeather + weather::Blizzard } } };
     return offers[rule];

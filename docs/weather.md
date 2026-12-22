@@ -130,7 +130,7 @@ steps come from their place and are best mono; the others are loops.
 |---|---|
 | `snow` | What lies on the ground: its colour, and how high it is in alpha. It repeats every 2.6 metres |
 | `flake` | What falls as snow: colour and alpha. Several pictures side by side, each as wide as high, are used in turn |
-| `drop` | A drop of falling rain, upright, in the same way |
+| `drop`, `grain` | A drop of falling rain and a grain of flying sand, upright, in the same way |
 | `drops` | Drops on metal and glass: red and green the way that the surface leans, blue where a drop is, alpha a soft noise |
 
 **`material <what> <name> [<name>...]`** says which materials of the mod are what. The first one that there is counts for `snow`, `mud` and

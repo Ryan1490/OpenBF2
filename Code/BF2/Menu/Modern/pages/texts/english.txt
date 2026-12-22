@@ -78,9 +78,32 @@ image.textureMips=1 | Yes
 video.viewDistance | View distance | Share of the distance the map was made for. Lower it last: beyond it nothing can be seen, enemies included.
 video.viewDistance.unit | %%
 
+weather.clouds | Clouds | How finely clouds are drawn. The weather itself is the same for all players.
+weather.clouds=0 | Flat sheet
+weather.clouds=1 | Light volume
+weather.clouds=2 | Volume
+weather.clouds=3 | Fine volume
+weather.cloudShade | Shade of the clouds | Clouds that pass darken the ground, things and soldiers.
+weather.cloudShade=0 | No
+weather.cloudShade=1 | Yes
+weather.fog | Fog and sand | How fog and sandstorms are drawn. You see as far with each value.
+weather.fog=1 | Even
+weather.fog=2 | In hollows
+weather.fog=3 | Hollows and banks
+weather.fog=4 | With rays of the sun
+weather.ground | Detail of wet and snowy ground | Puddles, rings of drops, mirror images and the relief of the snow.
+weather.ground=1 | Colours alone
+weather.ground=2 | Relief and puddles
+weather.ground=3 | Rings and mirror images
+weather.ground=4 | Fine mirror images
 weather.surfaces | Wet and snowy | In rain and snow walls, the ground, vehicles, soldiers and weapons get wet or white in the open, and dry under a roof.
 weather.surfaces=0 | No
 weather.surfaces=1 | Yes
+weather.tracks | Tracks in the snow | How far around you feet, wheels and explosions mark the snow.
+weather.tracks=0 | None
+weather.tracks=1 | 25 m
+weather.tracks=2 | 40 m
+weather.tracks=3 | 80 m
 weather.drops | Drops and flakes | How many drops and flakes are drawn. Fewer are thicker: nobody sees further for it.
 weather.drops.unit | %%
 
@@ -638,6 +661,8 @@ rule.weather7 | Storm
 rule.weather8 | Light snow
 rule.weather9 | Snow
 rule.weather10 | Blizzard
+rule.weather11 | Fog
+rule.weather12 | Sandstorm
 rule.downTime | Time on the ground
 rule.startDelay | Wait at the start
 rule.vehicleDelay | Return of the vehicles

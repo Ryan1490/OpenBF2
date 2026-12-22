@@ -53,6 +53,7 @@ FallVertex FallingVertex(float3 corner : POSITION, float4 seed : TEXCOORD0)
 	solid *= saturate((1.0 - max(edge.x, max(edge.y, edge.z))) * 5.0);
 	solid *= saturate((WeatherFallReach.x - seed.w) * 12.0);
 	solid *= saturate((distance - WeatherFallReach.y) / max(WeatherFallReach.z - WeatherFallReach.y, 0.001));
+	solid *= exp(-WeatherData[21].x * distance);        // in a mist
 	float3 world = WeatherEye.xyz + place;
 	output.clip = mul(float4(world, 1.0), WeatherView);
 	output.world = float4(world, output.clip.w + 1.0);

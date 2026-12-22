@@ -76,20 +76,21 @@ float4 PlacePixel(Corner input, uniform bool shafts) : COLOR0
 	float thick = MistAt(place);
 	if (AirDrift.w > 0.0)
 	{
-		// Banks as long as a street, and wisps in them. On the whole there is as much of it as without.
+		// Banks as long as a street, and wisps in them. On the whole there is as much of it as without, and never so little that somebody
+		// would see much further than those who are spared this.
 		float bank = tex3Dlod(BankSampler, float4((place + AirDrift.xyz) / float3(620.0, 150.0, 620.0), 0.0)).r;
 		float wisp = tex3Dlod(BankSampler, float4((place + AirDrift.xyz * 1.4) / float3(130.0, 60.0, 130.0) + 0.37, 0.0)).r;
-		thick *= lerp(1.0, smoothstep(0.1, 0.9, bank) * 2.0, AirDrift.w) * lerp(1.0, 0.45 + 1.1 * wisp, AirDrift.w);
+		thick *= lerp(1.0, (0.65 + 0.7 * smoothstep(0.1, 0.9, bank)) * (0.2 + 1.6 * smoothstep(0.15, 0.85, wisp)), AirDrift.w);
 	}
 	// Under a roof there is little of it, and little light.
 	thick *= 0.25 + 0.75 * open;
 
 	// MistLight, with what stands between the sun and this place.
 	float share = WeatherData[23].w;
-	float lit = CloudsOver(place);
+	float lit = CloudsOver(place) / WeatherData[6].w;
 	if (shafts)
 		lit *= SunThere(place);
-	float3 sun = (0.6 + 0.5 * Bend(dot(way, WeatherData[23].xyz), 0.55)) * lit * AirWarm.rgb;
+	float3 sun = MistSun(way) * lit * AirWarm.rgb;
 	float3 light = WeatherData[22].rgb * (1.0 - share + share * sun) * (0.6 + 0.4 * open);
 	return float4(light, thick);
 }

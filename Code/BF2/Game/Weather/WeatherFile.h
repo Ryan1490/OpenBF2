@@ -80,7 +80,7 @@ extern const char* const kTextures[];
 extern const char* const kMaterials[];
 enum Sound { ThunderNear, ThunderMiddle, ThunderFar, LightRainLoop, HeavyRainLoop, RoofRainLoop, MetalRainLoop, LightWindLoop, StrongWindLoop,
              SandLoop, StepInSnow, ProneInSnow, SoundCount };       // of kSounds
-enum Texture { SnowTexture, FlakeTexture, DropTexture, DropsTexture, TextureCount };    // of kTextures
+enum Texture { SnowTexture, FlakeTexture, DropTexture, GrainTexture, DropsTexture, TextureCount };    // of kTextures
 
 } // namespace weather
 } // namespace hfe
