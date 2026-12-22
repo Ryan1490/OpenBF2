@@ -1847,3 +1847,16 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### Leaving a large level does not take seconds
+
+- **Retail:** At the end of a level every object template that the level made is deleted. `ObjectTemplateManager::deleteAll` (`BF2.exe`
+  `0x730750`) goes through the list of all templates and calls `deleteTemplate` (`0x730AA0`, slot `+0x44`) for each that has to go. That
+  one takes it off the list with `std::list::remove` (`0x72FC40`), which looks at every template that is left and does not stop where it has found it.
+  The time grows with the square of their number. Read in the retail code; measured with OpenBF2, which did the same: 7.2 seconds of the 9.1 that
+  leaving a level of Forgotten Hope 2 took (`cmp_midway_1942`).
+- **OpenBF2:** The place in the list is known where the loop stands, and the template is taken off there. The other steps, and their order, are
+  the same. 0.11 seconds on the same level, 4.2 for all of leaving it.
+- **Applies to:** Client and dedicated server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Scene/Object/ObjectTypes/Base/ObjectTemplateManager.cpp`
