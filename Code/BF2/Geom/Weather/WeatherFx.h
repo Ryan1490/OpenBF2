@@ -42,6 +42,9 @@ bool active();
 // How much of the sun comes through the clouds, 1 without any.
 float sunLeft();
 
+// What is left to the trunks of the trees, which mirror the light that the map has for its buildings four times over. 1.0 without weather.
+float trunkLight();
+
 // The wind that leaves are drawn with, from the one that the game has for them. Their shader multiplies it by the time since
 // the map began: handed on as it is, each gust would shake the trees.
 float leafWind(float shipped);
@@ -81,7 +84,7 @@ struct Look
     double clock;                       // of the weather
     weather::Levels levels;
     float  wet, cover;
-    float  sunLeft;
+    float  sunLeft, trunks;
     float  flash;                       // of all the lightning there is now, at the camera
     float  windX, windZ;                // metres per second, where it goes
     float  haze[3];                     // the fog as this picture has it, 0 to 1

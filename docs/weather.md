@@ -107,5 +107,6 @@ buildings and the ground call it; it is a branch and not another set of permutat
 
 ## Not done
 
-Trees, grass, roads and water keep the mod's shaders: they get the light and the wind, but neither drops nor snow. There is no sound of
+Trees, grass, roads and water keep the mod's shaders: they get the light and the wind, but neither drops nor snow. The shaders of the
+trees make more of the light than the ground does, so leaves and trunks get no more of theirs than the ground has left of its own. There is no sound of
 rain or wind. The retail storm and rain (`weatherManager.*`, `rainManager.*`) are left as they are, for the mods that use them.

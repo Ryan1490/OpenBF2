@@ -182,6 +182,7 @@ void colour()
 {
     LightManager& lights = *g_LightManager;
     const float trees = leftForTrees(lights.getTreeSunColor(), lights.getTreeAmbientColor());
+    g_look.trunks = leftForTrees(lights.getStaticSunColor(), lights.getStaticSkyColor());
     for (int i = 0; i < kColourCount; ++i)
     {
         g_kept[i].own = kColours[i].get(lights);
@@ -407,6 +408,7 @@ Frame::~Frame()
 
 bool active() { return g_look.shown; }
 float sunLeft() { return g_look.shown ? g_look.sunLeft : 1.0f; }
+float trunkLight() { return g_look.shown ? g_look.trunks : 1.0f; }
 
 float leafWind(float shipped)
 {

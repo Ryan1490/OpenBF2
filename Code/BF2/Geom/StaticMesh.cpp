@@ -2425,7 +2425,7 @@ int StaticMesh::drawVanilla()
                     sun->scaled24 *= f2;
 
                     const Vec3& skyColor = g_LightManager->getStaticSkyColor();   // +0x1E8
-                    const float f = m_float25C;
+                    const float f = m_float25C * weatherfx::trunkLight();         // [CHOSEN, not recovered] trunkLight
                     const float scaled[3] = { f * skyColor.x, f * skyColor.y, f * skyColor.z };
                     const float* const packed = staticMeshPackVec4(scaled, 1.0f);
                     entry->lighting.overGrowthAmbient.value[0] = packed[0];
@@ -3246,7 +3246,7 @@ void staticMeshDrawExpansion(void* self)
                                 sun->color[c] = static_cast<float>(square * ExpansionReal(sun->color[c]));
                             sun->scaled24 = static_cast<float>(square * ExpansionReal(sun->scaled24));
                         }
-                        const float ambientScale = mesh.m_float25C;
+                        const float ambientScale = mesh.m_float25C * weatherfx::trunkLight();   // [CHOSEN, not recovered] trunkLight
                         const Vec3& ambient = g_LightManager->getStaticSkyColor();
                         const float scaled[] = {
                             static_cast<float>(ExpansionReal(ambientScale) * ExpansionReal(ambient.x)),

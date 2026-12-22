@@ -12,6 +12,7 @@
 #include "../StaticMeshTemplate.h"                // StaticMeshTemplate / StaticMeshMaterial / ShaderMaterial
 #include "../Terrain.h"                           // terrainSkyLightDirection - the host LightSource +0x17C
 #include "../XpLightManager.h"                    // g_LightManager's typed slots
+#include "../Weather/WeatherFx.h"                 // [CHOSEN, not recovered] docs/weather.md
 #include "../../Math/Mat4.h"
 #include "../../Math/Vec3.h"
 #include "../../RendMisc/IRenderView.h"
@@ -205,6 +206,9 @@ void submitCellStream(OverGrowthCellMesh*& stream, const Mat4& world, const Vec3
         value[1] = packed[1];
         value[2] = packed[2];
         value[3] = packed[3];
+        if (trunk)                                                               // [CHOSEN, not recovered] docs/weather.md
+            for (int i = 0; i < 3; ++i)
+                value[i] *= weatherfx::trunkLight();
     }
     entry->material = stream;                                                    // entry +0x000
     entry->materialParameters = stream->m_materialParameters;                    // entry +0x004 = stream + 0x0C
