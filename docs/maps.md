@@ -41,8 +41,9 @@ left out, with a line on the error stream. Translations of all levels of a mod a
 The minimap of the level, and on it what the layout of the chosen mode and size says: combat area, flags with their owners,
 bases that cannot be taken, heavy vehicles, the tickets of each side as numbers, and in a second tab each vehicle with the time
 until the next one. Metres stand along two edges. The wheel zooms, dragging moves; what is shown can be chosen. A vehicle
-under the pointer in the list or in the band of its side is lit up on the plan. What the [rules of the match](match-rules.md) leave out is
-not on the card.
+under the pointer in the list or in the band of its side is lit up on the plan. The small map of the whole level, there while the
+plan shows a part of it, takes the lower corner with fewer flags. What the [rules of the match](match-rules.md) leave out is not on
+the card.
 
 `openbf2.maps.exportCards 1` draws the card of every mode and size of every level by itself (`pages/sheet.rml`), at the size of the
 window, and writes them to `Documents/Battlefield 2/Infomaps/<mod>/<level>_<mode>_<size>.jpg`. A path in place of the 1 is another
