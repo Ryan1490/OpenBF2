@@ -59,6 +59,7 @@ struct Colours
     float sunLight[3], skyLight[3];     // of the clouds in the sun and under the sky
     float haze[3];                      // of the air at the horizon, which the ground fades into
     float hazeShare;                    // how much of that is the weather's, 0 to 1
+    float air[3];                       // and what the weather's is like by itself: in the sky, that of the map shows through it
     float hazeUp;                       // how much air there is straight above
     float glow[3];                      // on the side of the sun
     float mist[3], dust[3];             // of a mist on the ground, and of the sand that a storm carries

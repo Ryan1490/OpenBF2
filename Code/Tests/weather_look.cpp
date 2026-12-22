@@ -1,7 +1,8 @@
 // [CHOSEN, not recovered] docs/weather.md: the sky of the weather without the game. Draws its clouds, the shade they cast and the air
 // over a bare ground, off the screen, and writes what it sees as bitmaps: for the eye of whoever changes them.
 //   weather_look.exe <folder of the shaders> <folder for the pictures> [detail 0-3] [name ...]
-// Checks too that the processor and the card agree about how much sun there is, and says what a picture costs.
+// Checks too that the processor and the card agree about how much sun there is, that the sky ends in the colour that the ground fades into,
+// and says what a picture costs.
 #define BF2_IMAGE_RENDDX9 1
 #include "../BF2/Game/Weather/Weather.cpp"
 #include "../BF2/Game/Weather/WeatherFile.cpp"
@@ -187,6 +188,33 @@ int main(int count, char** words)
         if (!keep(canvas.d3d, canvas.picture, read, width, height, std::string(words[2]) + "/" + view.name + ".bmp"))
             return 5;
         D3DLOCKED_RECT locked;
+
+        // Over a level whose sky and fog have the yellow of a desert, right above the horizon and away from the sun.
+        const float desert[3] = { 0.64f, 0.53f, 0.34f };
+        const geom::clouds::Colours there = geom::clouds::coloursFor(levels, desert, sunColor, 0.0f);
+        const float ahead[3] = { -0.8f, 0.0f, 0.6f }, aside[3] = { 0.6f * wide, 0.0f, 0.8f * wide }, over[3] = { 0.0f, half, 0.0f };
+        const D3DXVECTOR4 level[3] = { D3DXVECTOR4(aside[0], 0, aside[2], 0), D3DXVECTOR4(0, half, 0, 0), D3DXVECTOR4(ahead[0], 0, ahead[2], 0) },
+            one(desert[0], desert[1], desert[2], 1.0f);
+        canvas.d3d->BeginScene();
+        scene->SetVectorArray("WeatherRays", level, 3);
+        scene->SetVector("Zenith", &one);
+        scene->SetVector("Horizon", &one);
+        canvas.draw(scene, "Sky");
+        geom::clouds::drawSky(canvas, field, eye, sun, aside, over, ahead, there, 0, 0, width, height);
+        canvas.d3d->EndScene();
+        double off[3] = { 0.0, 0.0, 0.0 };
+        if (FAILED(canvas.d3d->GetRenderTargetData(canvas.picture, read)) || FAILED(read->LockRect(&locked, 0, D3DLOCK_READONLY)))
+            return 5;
+        const unsigned char* const row = static_cast<const unsigned char*>(locked.pBits) + (height / 2 - 2) * locked.Pitch;
+        for (int x = 0; x < width; ++x)
+            for (int k = 0; k < 3; ++k)
+                off[k] += (row[4 * x + 2 - k] - 255.0 * there.haze[k]) / width;
+        read->UnlockRect();
+        if (std::fabs(off[0]) > 4.0 || std::fabs(off[1]) > 4.0 || std::fabs(off[2]) > 4.0)
+        {
+            std::printf("%s: the sky ends %.1f %.1f %.1f beside what the ground fades into\n", view.name, off[0], off[1], off[2]);
+            ++wrong;
+        }
 
         // The processor's answer against the card's, over the ground that the shade covers.
         double mean = 0.0, apart = 0.0, most = 0.0;

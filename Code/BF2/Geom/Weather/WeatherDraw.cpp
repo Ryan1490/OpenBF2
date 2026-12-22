@@ -1151,11 +1151,18 @@ void drawSky()
     dx9rend::stateManagerPush();
     const clouds::Flash* const first = flashes.empty() ? 0 : &flashes[0];
     const int many = static_cast<int>(flashes.size()), width = static_cast<int>(depth.Width), height = static_cast<int>(depth.Height);
-    clouds::drawSky(g_engine, g_look.field, eye, g_look.sun, right, upwards, forward, g_look.colours, first, many, width, height);
+    // Lightning lights the air at the horizon as it does what the ground fades into (WeatherFx.cpp).
+    clouds::Colours colours = g_look.colours;
+    for (int k = 0; k < 3; ++k)
+    {
+        colours.haze[k] = g_look.haze[k];
+        colours.air[k] = std::min(1.0f, colours.air[k] + 0.12f * g_look.flash / std::max(0.2f, colours.hazeShare));
+    }
+    clouds::drawSky(g_engine, g_look.field, eye, g_look.sun, right, upwards, forward, colours, first, many, width, height);
     if (fliesNear(eye, 0.0f))
     {
         const float depths[2] = { projection.m[10], projection.m[14] };
-        clouds::drawBelow(g_engine, g_look.field, eye, g_look.sun, right, upwards, forward, g_look.colours, first, many, width, height, depths);
+        clouds::drawBelow(g_engine, g_look.field, eye, g_look.sun, right, upwards, forward, colours, first, many, width, height, depths);
     }
     dx9rend::stateManagerPop();
 }

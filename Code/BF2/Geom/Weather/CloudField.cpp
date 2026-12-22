@@ -328,8 +328,8 @@ Colours coloursFor(const weather::Levels& levels, const float fog[3], const floa
         result.mist[k] = mixed(fog[k], mixed(air, haze, hazed), std::max(greyed, hazed));
         result.dust[k] = mixed(kSand[k] * day * left * 1.2f, paints[weather::OfSand].color[k] * dark, paints[weather::OfSand].share);
         // Rain is dark before clouds: a mountain in it must not stand out from them like cut paper.
-        result.haze[k] = mixed(mixed(air * (1.0f - 0.1f * storm), haze, hazed), result.dust[k], sand);
-        result.haze[k] = mixed(fog[k], result.haze[k], result.hazeShare);
+        result.air[k] = mixed(mixed(air * (1.0f - 0.1f * storm), haze, hazed), result.dust[k], sand);
+        result.haze[k] = mixed(fog[k], result.air[k], result.hazeShare);
         result.skyLight[k] = mixed(result.skyLight[k], result.dust[k] * 1.25f, 0.7f * sand);
         result.skyLight[k] = mixed(result.skyLight[k], unheld(clouds.color[k] * dark) / kFromBelow, there * clouds.share);
         result.sunLight[k] *= mixed(1.0f, clouds.color[k] / cloudy, there * clouds.share);

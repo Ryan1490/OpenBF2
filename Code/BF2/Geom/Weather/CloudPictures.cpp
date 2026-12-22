@@ -426,7 +426,9 @@ void drawHalf(Canvas& canvas, const char* const techniques[2], Side side, const 
     give(effect, "CloudSunLight", colours.sunLight[0], colours.sunLight[1], colours.sunLight[2],
          static_cast<float>(std::max(1, kSizes[g_state.detail].side)));
     give(effect, "CloudSkyLight", colours.skyLight[0], colours.skyLight[1], colours.skyLight[2], there);
-    give(effect, "CloudHaze", colours.haze[0], colours.haze[1], colours.haze[2], colours.hazeShare);
+    // The sky of the map shows through that of the weather, and ends in the colour of its fog: together they are what the ground fades into.
+    const float* const haze = side == Above ? colours.air : colours.haze;
+    give(effect, "CloudHaze", haze[0], haze[1], haze[2], colours.hazeShare);
     give(effect, "CloudHazeUp", colours.hazeUp, colours.glow[0], colours.glow[1], colours.glow[2]);
     give(effect, "CloudHazeBend", 1.0f + 0.6f * std::min(1.0f, 2.0f * colours.hazeUp), 0.0f, 0.0f, 0.0f);
     D3DXVECTOR4 bright[2] = { D3DXVECTOR4(0.0f, 0.0f, 1.0f, 0.0f), D3DXVECTOR4(0.0f, 0.0f, 1.0f, 0.0f) };
