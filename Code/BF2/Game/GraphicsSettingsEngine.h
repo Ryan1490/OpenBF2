@@ -29,6 +29,8 @@ void keepProfileText(const std::string& file, const std::string& text);
 void writeNow();                            // what is still to be written; else a second after the last change
 void stopping();
 
+void levelBegins();                         // right before ECCore 2: what waited for this level goes to the renderer
+
 // Around the mod's GameLogicInit.con, at the start of every level: what it leaves changed is the mod's value.
 void modScriptsBegin();
 void modScriptsEnd();

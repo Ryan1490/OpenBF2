@@ -17,6 +17,7 @@
 #include "../GameLogic/SquadManager/ISquadManager.h"
 #if !DEDICATED
 #include "../GeneralSettings.h"          // limitCoopPlayers' two client-only bot-count pushes
+#include "../GraphicsSettingsEngine.h"   // [CHOSEN, not recovered] levelBegins
 #include "../../Sound/BfSound.h"
 #include "../Main/BF2ClientSeams.h"       // hudManager - the radio spam notice of a hosted game
 #include "../../Menu/BF2HudManager.h"
@@ -660,6 +661,9 @@ bool GameServer::loadPath(const std::string& levelName)
 
     // Event (5, 2) carries the path's c_str (the _S_terminal store at 0x80B1345 is the inlined
     // c_str()); then (2, 3). Both through EventManager +0x14.
+#if !DEDICATED
+    graphics::levelBegins();                                // [CHOSEN, not recovered] docs/graphics-settings.md
+#endif
     eventManager->postEvent(static_cast<EventCategory>(5), 2, (void*)levelName.c_str(), 0.0f);
     eventManager->postEvent(static_cast<EventCategory>(2), 3, 0, 0.0f);
     m_loadState = 1;                                        // loading
