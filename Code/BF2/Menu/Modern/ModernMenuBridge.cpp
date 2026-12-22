@@ -480,7 +480,7 @@ public:
             row.name = one.name;
             row.group = group;
             row.value = graphics::value(i);
-            const std::vector<std::string> places = graphics::offered(i);
+            const std::vector<std::string> places = placesOf(i);
             row.places = static_cast<int>(places.size());
             row.place = nearest(places, row.value);
             row.fraction = row.places > 1 ? static_cast<float>(row.place) / (row.places - 1) : 0.0f;
@@ -510,6 +510,15 @@ public:
         return group == "style" || group == "page" || group == "card" || group == "pointer" ? "menu" : "";
     }
 
+    // The values of a setting as the page shows them, off before on. A list starts with its default, which may be on.
+    static std::vector<std::string> placesOf(int index)
+    {
+        std::vector<std::string> places = graphics::offered(index);
+        if (places.size() == 2 && places[0] == "1" && places[1] == "0")
+            places[0].swap(places[1]);
+        return places;
+    }
+
     static bool isSwitch(const std::string& name, const std::vector<std::string>& places)
     {
         for (const char* one : { "shadows.level", "feet.holdToAim", "feet.crouchToggle", "feet.sprintToggle" })
@@ -533,7 +542,7 @@ public:
         const int index = graphics::settingNamed(name);
         if (index < 0)
             return player::slide(name, fraction, done);
-        const std::vector<std::string> places = graphics::offered(index);
+        const std::vector<std::string> places = placesOf(index);
         const int last = static_cast<int>(places.size()) - 1;
         const int place = (std::min)(last, (std::max)(0, static_cast<int>(fraction * last + 0.5f)));
         showGame(index);
@@ -575,7 +584,7 @@ public:
         if (index < 0)
             return player::step(name, direction);
         showGame(index);
-        const std::vector<std::string> places = graphics::offered(index);
+        const std::vector<std::string> places = placesOf(index);
         if (places.empty())
             return;
         const int last = static_cast<int>(places.size()) - 1;
