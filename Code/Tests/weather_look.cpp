@@ -120,6 +120,8 @@ int main(int count, char** words)
     weather::Land land;
     land.begin(1024.0f);
     while (!land.step(&hill, 0, 64)) {}
+    geom::clouds::shapes();                         // here and now, not beside the game
+    geom::clouds::details();
     if (!geom::clouds::groundReady(canvas.d3d, &land) || !geom::clouds::ready(canvas, detail, true, false))
         return 4;
 

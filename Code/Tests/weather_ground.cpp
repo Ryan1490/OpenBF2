@@ -119,7 +119,7 @@ float4 GroundColor(V i) : COLOR0
 	surface.drinks = lerp(1.0, 0.6, max(road, wall));
 	surface.counts = 1.0;
 	surface.open = 0.87 * OpenGround(surface.sky);
-	surface.snowSun = GROUND_SNOW_SUN;
+	surface.onSnow = surface.sun * GROUND_SNOW_SUN;
 	surface.place = drops;
 	float covered;
 	float3 color = lerp(Haze.rgb, WeatheredOpen(surface, true, covered), exp(-3.0 * at * Haze.w));
@@ -448,6 +448,8 @@ int main(int count, char** words)
     land.begin(1024.0f);
     while (!land.step(&ground, 0, 64)) {}
     IDirect3DTexture9* const drops = geom::surfaces::makeDrops(d3d), *const pattern = geom::surfaces::makePattern(d3d), *const flakes = geom::surfaces::makeSnow(d3d);
+    geom::clouds::shapes();                         // here and now, not beside the game
+    geom::clouds::details();
     if (!geom::clouds::groundReady(d3d, &land) || !geom::clouds::ready(canvas, clouds, true, true) || !drops || !pattern || !flakes)
         return 4;
     IDirect3DTexture9* roofs = 0;
