@@ -31,7 +31,7 @@ decides, and change nothing.
 | `openbf2.weather.from` | -1 | Degrees where the wind and the weather come from: 0 north, 90 east. -1: as the climate has it, or drawn for each match |
 | `openbf2.weather.maps` | 1 | 0: what a map [sets itself](#the-weather-of-a-map) does not count. From the next map on |
 | `openbf2.weather.restarts` | 0 | 1: the weather begins again with each round |
-| `openbf2.weather.log` | 0 | Seconds between two lines about it on stderr |
+| `openbf2.weather.log` | 0 | Seconds between two lines about it on stderr. On a client or who hosts, the first time that the ground is wet or white, also which materials of the mod are snow, mud and puddles |
 | `openbf2.weather.status` | | What there is now, what comes next, and which materials of the mod are snow, mud and puddles |
 
 What the scripts of a level set ends with the level.
@@ -250,9 +250,9 @@ is not in it keeps its own weather in the mode `dynamic`.
 The server tells the state in 164 bytes: when a client has loaded, when an order or a change begins, and every ten seconds for
 clocks that run apart. A client makes up for a small difference slowly; the seconds that it takes to load the map count at once.
 
-- A client says that it can show the weather in seven bits of `ClientInfo` that the retail game leaves at zero and never reads. The
-  size of the packet stays the same. One that draws none of it, for its graphics card or for `+engineShaders 0`, does not say so and
-  counts as a retail client.
+- A client says that it is one of ours, and whether it can show the weather, in seven bits of `ClientInfo` that the retail game leaves at
+  zero and never reads. The size of the packet stays the same. One that draws none of it, for its graphics card, for want of a compiler or for
+  `+engineShaders 0`, counts as a retail client in all that follows, and in nothing else: it gets the kits of the server (docs/kits.md).
 - Only such clients are told. A retail client never gets the block, and nobody gets one while the mode is `original` and no order is
   given.
 - While a retail client is on the server, rain and snow stay light, there is neither fog nor sand, and the clouds stay out of reach
@@ -275,8 +275,9 @@ For the player beside it the same rule decides whether the name of an enemy show
 ## In the picture
 
 It is drawn with the engine's own shaders ([Engine shaders](engine-shaders.md)). With `+engineShaders 0`, on a card that cannot read a
-depth texture or on one that has no room for shaders as long as the engine's, the state runs and nothing is shown: half of a weather would let its
-player see further than the others.
+depth texture, on one that has no room for shaders as long as the engine's or without the `d3dcompiler_47.dll` of Windows, the state runs and
+nothing is shown: half of a weather would let its player see further than the others. `openbf2.weather.status` ends with "not shown on this
+computer" there, and `RendDX9Rebuilt.log` says which of them it is.
 
 What it needs is made behind the loading screen of a map that has a weather. On the others only the shaders are read; the first order for one there
 has the clouds made beside the game, at half of the cores, for a second or so. All of it is given back at the end of the level.

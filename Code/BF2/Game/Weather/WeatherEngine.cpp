@@ -10,10 +10,10 @@
 #include "../../IO/Stream/IStream.h"
 #include "../../Physics/Heightmap.h"
 #include "../../Physics/HeightmapCluster.h"
+#include "WeatherGround.h"
 #if !DEDICATED
 #include "../../Scene/Object/WindManager.h"
 #include "WeatherEffects.h"
-#include "WeatherGround.h"
 #include "WeatherSound.h"
 #include "WeatherSplashes.h"
 #include "WeatherTracks.h"
@@ -540,6 +540,7 @@ void watch(double seconds)
 // Whether there is anything to come, for who gets the pictures of a level ready.
 void foretell() { s_shared.expected = s_weather.active() || (s_server && modeHere() != Original); }
 
+bool s_groundTold = false;              // of this level
 void log(double seconds)
 {
     if (s_settings.log <= 0.0f)
@@ -556,6 +557,13 @@ void log(double seconds)
         std::snprintf(soldier, sizeof(soldier), ", soldier %.3f %.3f %.2f", s_shared.soldier[0], s_shared.soldier[1], s_shared.soldier[2]);
     s_shared.soldier[0] = -1.0f;
     say("%s", std::string(time) + " " + (s_server ? "server " : "client ") + status() + soldier);
+    if (!s_groundTold && groundChanges())
+    {
+        const std::string names = groundNames();
+        s_groundTold = !names.empty();
+        if (s_groundTold)
+            say("the ground of this mod: %s", names);
+    }
 }
 
 world::IHeightmapCluster* cluster()     // the ground; 0 as long as there is none
@@ -760,6 +768,7 @@ void levelBegins(const std::string& levelPath, const std::string& levelName, boo
 #if !DEDICATED
     sounds::levelBegins();
     groundBegins();
+    s_groundTold = false;
     tracksBegin();
     s_splashes.forget();
 #endif
