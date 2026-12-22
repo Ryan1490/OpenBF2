@@ -250,7 +250,7 @@ PixelOut SurfacePixel(Surface input)
 				// A wall gets less of it than a floor.
 				mirrored = Weathered(paint.rgb, changed, gloss, flat, drops,
 				                     WeatherData[3].z * open * saturate(flat.y * 0.6 + 0.55), WeatherData[3].w * open,
-				                     0.0, 1.0, 0.55);
+				                     0.0, 1.0, float3(0.68, 0.67, 0.66));
 				mirrored *= (0.05 + Grazing(normal, view)) * saturate(flat.y + 0.35);
 			}
 		#endif

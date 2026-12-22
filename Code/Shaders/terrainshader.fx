@@ -230,13 +230,14 @@ float3 WeatheredGround(float3 color, float3 light, float3 position, float3 norma
 		float gloss = 0.0;
 		float3 bent = normal;
 		float3 paint = color / max(light, 0.001);
-		float mirrored = Weathered(paint, bent, gloss, normal, drops, WeatherData[3].z * open, WeatherData[3].w * open, 0.0, 1.0, 1.1);
+		float mirrored = Weathered(paint, bent, gloss, normal, drops, WeatherData[3].z * open, WeatherData[3].w * open, 0.0, 1.0,
+		                           1.66 * dot(light, 0.3333) / max(light, 0.001));    // snow is white in any light
 		float3 view = normalize(CameraPos.xyz - position);
 		// Water stands in the hollows of flat ground.
 		float pool = tex2Dlod(WeatherDrops, float4(position.xz * 0.045, 0.0, 0.0)).a;
-		float stands = saturate(WeatherData[3].z * 2.2 - 1.0 - pool * 1.1) * open * saturate(normal.y * 12.0 - 11.0);
+		float stands = saturate((WeatherData[3].z * 2.0 - 1.1 - pool * 1.6) * 1.6) * open * saturate(normal.y * 25.0 - 24.0);
 		paint *= 1.0 - 0.35 * stands;
-		mirrored = mirrored * (0.04 + Grazing(normal, view)) + stands * (0.08 + 0.8 * Grazing(float3(0.0, 1.0, 0.0), view));
+		mirrored = mirrored * (0.04 + Grazing(normal, view)) + stands * (0.06 + 0.45 * Grazing(float3(0.0, 1.0, 0.0), view));
 		color = paint * light + WeatherData[5].rgb * mirrored;
 	}
 	return color;

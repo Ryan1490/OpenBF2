@@ -9,8 +9,8 @@
 // [0] [1] world x and z to the coordinates of the two maps seen from above: around the camera, and of the level
 // [2]     height to their depth: scale, offset; the side of a texel; 1 while there is a weather to be seen
 // [3]     falling now: rain, snow; lying on open ground: water, snow
-// [4]     seconds, x and z of the wind in metres per second, storm
-// [5]     the light of the sky in a wet surface
+// [4]     seconds, x and z of the wind in metres per second, the height of the sea
+// [5]     the light of the sky in a wet surface; how far a place is raised for the map of the level, in its depth
 float4 WeatherData[6];
 
 // What stands on the level, seen from the sky: beside each other, near and level.
@@ -28,24 +28,37 @@ float RoofTap(float2 uv, float depth)
 	return tex2Dlod(WeatherRoofs, float4(uv, depth, 0.0)).r;
 }
 
-// 1 where nothing is above this place. Beyond the maps too.
+// 1 where nothing is above this place. Beyond the maps too. Close to the camera wind blows it under what is narrow: a pipe, the arm
+// of a crane.
 float OpenSky(float3 world)
 {
+	if (world.y < WeatherData[4].w)
+		return 0.0;                                            // the bed of a river, seen through it
+	float narrow = 1.0;
 	float2 uv = world.xz * WeatherData[0].xy + WeatherData[0].zw;
 	float2 away = abs(uv - float2(0.25, 0.5)) * float2(4.0, 2.0);
 	if (max(away.x, away.y) > 0.98)
 	{
 		uv = world.xz * WeatherData[1].xy + WeatherData[1].zw;
 		away = abs(uv - float2(0.75, 0.5)) * float2(4.0, 2.0);
+		narrow = 0.0;
 	}
 	float open = 1.0;
 	if (max(away.x, away.y) < 0.98)
 	{
-		float depth = saturate(world.y * WeatherData[2].x + WeatherData[2].y);
+		// Its texels are metres wide: a sloping roof must not shade itself.
+		float depth = saturate(world.y * WeatherData[2].x + WeatherData[2].y - (1.0 - narrow) * WeatherData[5].w);
 		float2 step = float2(1.5, 3.0) * WeatherData[2].z;     // the texture is twice as wide as it is high
 		open = RoofTap(uv + step * float2(-1.0, -0.4), depth) + RoofTap(uv + step * float2(0.4, -1.0), depth)
 		     + RoofTap(uv + step * float2(1.0, 0.4), depth) + RoofTap(uv + step * float2(-0.4, 1.0), depth);
 		open *= 0.25;
+		if (open * narrow + 1.0 - narrow < 0.99)
+		{
+			step *= 17.0;                                      // two metres and a half
+			float around = RoofTap(uv + step * float2(-0.7, -0.7), depth) + RoofTap(uv + step * float2(0.7, -0.7), depth)
+			             + RoofTap(uv + step * float2(0.7, 0.7), depth) + RoofTap(uv + step * float2(-0.7, 0.7), depth);
+			open = max(open, saturate(around - 2.75) * 0.7);
+		}
 	}
 	return open;
 }
@@ -94,12 +107,18 @@ float4 ReadDrops(DropPlace drops, float2 scale, float2 shift)
 //   wet, snow             how much of each this surface carries, 0 to 1
 //   falling               how much rain reaches it now
 //   soaks                 1 for cloth, earth and concrete, which darken; 0 for metal and glass, which bead
-//   white                 the paint of snow: levels are lit differently from what moves in them
+//   white                 the paint of snow: every kind of surface is lit in its own way
 // The answer is the share of the sky's light that the water on it mirrors at a grazing angle.
 float Weathered(inout float3 paint, inout float3 normal, inout float gloss, float3 smooth, DropPlace drops,
-                float wet, float snow, float falling, float soaks, float white)
+                float wet, float snow, float falling, float soaks, float3 white)
 {
 	float4 coarse = ReadDrops(drops, 1.3, 0.0);
+	// Broad patches too, turned against the fine ones, so that the texture is not seen to repeat.
+	DropPlace broad;
+	broad.at = float2(drops.at.x * 0.8 - drops.at.y * 0.6, drops.at.x * 0.6 + drops.at.y * 0.8);
+	broad.right = float2(drops.right.x * 0.8 - drops.right.y * 0.6, drops.right.x * 0.6 + drops.right.y * 0.8);
+	broad.down = float2(drops.down.x * 0.8 - drops.down.y * 0.6, drops.down.x * 0.6 + drops.down.y * 0.8);
+	coarse.a = coarse.a * 0.35 + ReadDrops(broad, 0.137, 0.0).a * 0.65;
 	float mirrored = 0.0;
 	float covered = 0.0;
 	if (snow > 0.0)
@@ -113,7 +132,7 @@ float Weathered(inout float3 paint, inout float3 normal, inout float gloss, floa
 		float water = wet * (1.0 - covered);
 		// Cloth and concrete drink it unevenly; a film stays on the rest, with drops and threads that run down.
 		float drunk = saturate(water * 1.6 - coarse.a * 0.6);
-		paint *= 1.0 - drunk * lerp(0.1, 0.42, soaks);
+		paint *= 1.0 - drunk * lerp(0.1, 0.36, soaks);
 		float beads = water * (1.0 - soaks);
 		if (beads > 0.01)
 		{
@@ -129,11 +148,11 @@ float Weathered(inout float3 paint, inout float3 normal, inout float gloss, floa
 			paint *= 1.0 - 0.18 * beads * max(bead.b, runs);
 		}
 		gloss = lerp(gloss, max(gloss, 0.3), water * soaks);
-		mirrored = water * lerp(0.55, 0.3, soaks);
+		mirrored = water * lerp(0.55, 0.16, soaks);
 	}
 	if (covered > 0.0)
 	{
-		paint = lerp(paint, white * float3(0.93, 0.96, 1.0) * (0.92 + 0.16 * coarse.a), covered);
+		paint = lerp(paint, white * (0.95 + 0.1 * coarse.a), covered);
 		normal = normalize(lerp(normal, smooth, covered * 0.8));
 		gloss *= 1.0 - covered;
 	}

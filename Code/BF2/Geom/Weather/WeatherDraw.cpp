@@ -339,6 +339,8 @@ void drawRoof(int side)
     matrix.m[14] = g_draw.top * g_draw.depthScale;
 
     const D3DRECT all = { side * kRoofSide, 0, (side + 1) * kRoofSide, kRoofSide };
+    const RECT whole = { all.x1, all.y1, all.x2, all.y2 };
+    device()->SetScissorRect(&whole);           // the one of the other half would hold back the clearing
     dx9rend::stateManagerClear(D3DCLEAR_ZBUFFER, 0xFFFFFFFFu, 1.0f, 0, 1, &all);
     const RECT inside = { all.x1 + 2, 2, all.x2 - 2, kRoofSide - 2 };
     device()->SetScissorRect(&inside);
@@ -419,9 +421,10 @@ void fillConstants()
     c[4][0] = static_cast<float>(std::fmod(g_draw.time, 1000.0));
     c[4][1] = g_look.windX;
     c[4][2] = g_look.windZ;
-    c[4][3] = g_look.levels.storm;
+    c[4][3] = *reinterpret_cast<const float*>(dx9rend::raShaderConstantsAt(444));    // what cameraIsUnderWater goes by
     for (int k = 0; k < 3; ++k)
         c[5][k] = g_look.haze[k];
+    c[5][3] = (1.0f + 2.5f * g_draw.roofs[1].half / kRoofSide) * g_draw.depthScale;
 }
 
 // ---- the parameters of the effect ----------------------------------------------------------------------------

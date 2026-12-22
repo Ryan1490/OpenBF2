@@ -28,4 +28,4 @@ the mod's file of the same name. Everything else still comes from the mod. Start
 
 Colours come from the level (`Sky.con`, lightmaps, textures) and stay as the level was made for.
 
-See [Sun shadows](sun-shadows.md) for the light they add.
+See [Sun shadows](sun-shadows.md) for the light they add, and [Weather](weather.md) for water and snow on them.

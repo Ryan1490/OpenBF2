@@ -14,6 +14,7 @@
 #include "../../Core/ClassManager.h"
 #include "../../Game/Objects/IObject.h"
 #include "../../Game/Weather/WeatherEngine.h"
+#include "../../RendDX9/PostProductionFrameWork.h"
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendMisc/IRenderView.h"
 #include "../../Scene/Object/ObjectManager.h"
@@ -63,7 +64,7 @@ struct Soaked
 
 struct State
 {
-    State() : time(0.0), swept(0.0), rays(0), leaves(false), turned(0.0), globalWind(0.0f), fogKnown(false) {}
+    State() : time(0.0), swept(0.0), rays(0), leaves(false), turned(0.0), globalWind(0.0f) {}
 
     double time, swept;                 // seconds; when the forgotten were last looked for
     int    rays;
@@ -71,9 +72,29 @@ struct State
     bool   leaves;                      // `turned` is in use until the level ends
     double turned;                      // the wind the leaves have had, times seconds
     float  globalWind;
-    bool   fogKnown;
-    float  fogOwn[3], fogLeft[3];       // the map's, and what the getter answers once it is put back
 } g_state;
+
+// A colour that the engine keeps divided by 255: read back and set each time, it would wander off.
+struct Of255
+{
+    void read(void (*get)(float*))
+    {
+        float found[3];
+        get(found);
+        if (!known || std::memcmp(found, left, sizeof(found)) != 0)
+            std::memcpy(own, found, sizeof(found));
+        known = true;
+    }
+    void back(void (*set)(const float*), void (*get)(float*))
+    {
+        set(own);
+        get(left);
+    }
+
+    bool  known;
+    float own[3], left[3];              // the map's, and what the getter answers once it is put back
+};
+Of255 g_fog, g_seaA, g_seaB;            // the two of the sea are of the camera's two sides of its surface
 
 inline float mixed(float a, float b, float share) { return a + (b - a) * share; }
 inline float bounded(float value, float low, float high) { return value < low ? low : value > high ? high : value; }
@@ -83,24 +104,24 @@ struct Colour
 {
     Vec3 (*get)(const LightManager&);
     void (*set)(LightManager&, const Vec3&);
-    bool sun;
+    bool sun, tree;
 };
-#define WEATHER_COLOUR(NAME, SUN) \
+#define WEATHER_COLOUR(NAME, SUN, TREE) \
     { [](const LightManager& lights) -> Vec3 { return lights.get##NAME(); }, \
-      [](LightManager& lights, const Vec3& color) { lights.set##NAME(color); }, SUN }
+      [](LightManager& lights, const Vec3& color) { lights.set##NAME(color); }, SUN, TREE }
 const Colour kColours[] = {
-    WEATHER_COLOUR(SunColor, true),
-    WEATHER_COLOUR(SunSpecColor, true),
-    WEATHER_COLOUR(StaticSunColor, true),
-    WEATHER_COLOUR(StaticSpecularColor, true),
-    WEATHER_COLOUR(TreeSunColor, true),
-    WEATHER_COLOUR(EffectSunColor, true),
-    WEATHER_COLOUR(SkyColor, false),
-    WEATHER_COLOUR(StaticSkyColor, false),
-    WEATHER_COLOUR(AmbientColor, false),
-    WEATHER_COLOUR(TreeAmbientColor, false),
-    WEATHER_COLOUR(TreeSkyColor, false),
-    WEATHER_COLOUR(EffectShadowColor, false),
+    WEATHER_COLOUR(SunColor, true, false),
+    WEATHER_COLOUR(SunSpecColor, true, false),
+    WEATHER_COLOUR(StaticSunColor, true, false),
+    WEATHER_COLOUR(StaticSpecularColor, true, false),
+    WEATHER_COLOUR(TreeSunColor, true, true),
+    WEATHER_COLOUR(EffectSunColor, true, false),
+    WEATHER_COLOUR(SkyColor, false, false),
+    WEATHER_COLOUR(StaticSkyColor, false, false),
+    WEATHER_COLOUR(AmbientColor, false, false),
+    WEATHER_COLOUR(TreeAmbientColor, false, true),
+    WEATHER_COLOUR(TreeSkyColor, false, true),
+    WEATHER_COLOUR(EffectShadowColor, false, false),
 };
 #undef WEATHER_COLOUR
 const int kColourCount = sizeof(kColours) / sizeof(kColours[0]);
@@ -112,6 +133,7 @@ struct Kept
 Kept g_kept[kColourCount];
 Kept g_groundSun, g_groundSky;
 Vec4 g_waterOwn, g_waterGiven;
+Vec3 g_waterPaint;                      // the map's
 bool g_coloured = false;
 
 inline bool same(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
@@ -128,7 +150,7 @@ Vec3 under(const Vec3& own, bool sun)
     {
         // Clouds hold back the blue and spread the light; a storm holds back the light too.
         const float grey = brightness(c), share = 0.75f * cloud;
-        const float strength = (1.0f + 0.1f * cloud) * (1.0f - 0.35f * g_look.levels.storm);
+        const float strength = (1.0f + 0.12f * cloud) * (1.0f - 0.22f * g_look.levels.storm);
         for (int k = 0; k < 3; ++k)
             out[k] = mixed(c[k], grey, share) * strength * (1.0f + 1.2f * g_look.flash)
                    + (c[k] > 0.02f ? 0.22f * g_look.flash : 0.0f);      // a sight for the night has taken this colour out
@@ -137,13 +159,39 @@ Vec3 under(const Vec3& own, bool sun)
     return result;
 }
 
+inline float lit(const Vec3& sun, const Vec3& sky)
+{
+    return brightness(&sky.x) + 0.5f * brightness(&sun.x);
+}
+
+// Trees have a light of their own, most of it from the sky on many maps: under clouds they would shine beside a ground that has lost
+// its sun. They get no more of theirs than the ground has left of its own.
+float leftForTrees(const Vec3& treeSun, const Vec3& treeSky)
+{
+    Vec3 temporary;
+    const Vec3 groundSun = *terrain()->getSunColor(&temporary);
+    const Vec3 groundSky = *terrain()->getGIColorTimes2(&temporary);
+    const float ground = lit(groundSun, groundSky), tree = lit(under(treeSun, true), under(treeSky, false));
+    if (ground < 0.001f || tree < 0.001f)
+        return 1.0f;
+    const float left = lit(under(groundSun, true), under(groundSky, false)) / ground * lit(treeSun, treeSky) / tree;
+    return std::min(1.0f, left) * (1.0f - 0.3f * g_look.wet);           // wet leaves are darker, as the ground is
+}
+
 void colour()
 {
     LightManager& lights = *g_LightManager;
+    const float trees = leftForTrees(lights.getTreeSunColor(), lights.getTreeAmbientColor());
     for (int i = 0; i < kColourCount; ++i)
     {
         g_kept[i].own = kColours[i].get(lights);
         g_kept[i].given = under(g_kept[i].own, kColours[i].sun);
+        if (kColours[i].tree)
+        {
+            g_kept[i].given.x *= trees;
+            g_kept[i].given.y *= trees;
+            g_kept[i].given.z *= trees;
+        }
         kColours[i].set(lights, g_kept[i].given);
     }
     Vec3 temporary;
@@ -160,25 +208,33 @@ void colour()
     g_waterGiven.y *= g_look.sunLeft;
     g_waterGiven.z *= g_look.sunLeft;
     terrain()->setWaterSpecularColor(g_waterGiven.x, g_waterGiven.y, g_waterGiven.z, g_waterGiven.w);
+    g_waterPaint = terrain()->getWaterColor();
+    terrain()->setWaterColor(under(g_waterPaint, false));
 
-    float fog[3];
-    dx9rend::postProductionGetFogColor255(fog);
-    // It is kept divided by 255: read back and set each time, it would wander off.
-    if (!g_state.fogKnown || std::memcmp(fog, g_state.fogLeft, sizeof(fog)) != 0)
-        std::memcpy(g_state.fogOwn, fog, sizeof(fog));
-    g_state.fogKnown = true;
+    g_fog.read(&dx9rend::postProductionGetFogColor255);
+    g_seaA.read(&dx9rend::postProductionGetWaterFogColorA255);
+    g_seaB.read(&dx9rend::postProductionGetWaterFogColor255);
     const float cloud = g_look.levels.cloud;
     g_look.airShare = 0.9f * cloud;
-    const float grey = brightness(g_state.fogOwn) / 255.0f * (1.0f - 0.08f * cloud) * (1.0f - 0.45f * g_look.levels.storm);
+    const float grey = brightness(g_fog.own) / 255.0f * (1.0f - 0.08f * cloud) * (1.0f - 0.45f * g_look.levels.storm);
     const float tint[3] = { 0.96f, 1.0f, 1.05f };
     float given[3];
     for (int k = 0; k < 3; ++k)
     {
         g_look.air[k] = std::min(1.0f, grey * tint[k] + 0.12f * g_look.flash);
-        g_look.haze[k] = mixed(g_state.fogOwn[k] / 255.0f, g_look.air[k], g_look.airShare);
+        g_look.haze[k] = mixed(g_fog.own[k] / 255.0f, g_look.air[k], g_look.airShare);
         given[k] = 255.0f * g_look.haze[k];
     }
     dx9rend::postProductionSetFogColor255(given);
+    // The sea has a fog of its own, of the colour of the sky that it mirrors.
+    float seaA[3], seaB[3];
+    for (int k = 0; k < 3; ++k)
+    {
+        seaA[k] = mixed(g_seaA.own[k], 255.0f * g_look.air[k], g_look.airShare);
+        seaB[k] = mixed(g_seaB.own[k], 255.0f * g_look.air[k], g_look.airShare);
+    }
+    dx9rend::postProductionSetWaterFogColorA255(seaA);
+    dx9rend::postProductionSetWaterFogColorB255(seaB);
     g_coloured = true;
 }
 
@@ -197,9 +253,11 @@ void uncolour()
         terrain()->setSunColor(g_groundSun.own.x, g_groundSun.own.y, g_groundSun.own.z);
         terrain()->setGIColor(g_groundSky.own.x, g_groundSky.own.y, g_groundSky.own.z);
         terrain()->setWaterSpecularColor(g_waterOwn.x, g_waterOwn.y, g_waterOwn.z, g_waterOwn.w);
+        terrain()->setWaterColor(g_waterPaint);
     }
-    dx9rend::postProductionSetFogColor255(g_state.fogOwn);
-    dx9rend::postProductionGetFogColor255(g_state.fogLeft);
+    g_seaA.back(&dx9rend::postProductionSetWaterFogColorA255, &dx9rend::postProductionGetWaterFogColorA255);
+    g_seaB.back(&dx9rend::postProductionSetWaterFogColorB255, &dx9rend::postProductionGetWaterFogColor255);
+    g_fog.back(&dx9rend::postProductionSetFogColor255, &dx9rend::postProductionGetFogColor255);
 }
 
 // How bright lightning is `age` seconds after it struck: it flickers.
@@ -328,7 +386,7 @@ Frame::Frame(double seconds)
     g_look.windX = -speed * std::sin(angle);
     g_look.windZ = -speed * std::cos(angle);
     const float cloud = g_look.levels.cloud;
-    g_look.sunLeft = 1.0f - 0.92f * cloud * std::sqrt(cloud);
+    g_look.sunLeft = 1.0f - 0.95f * cloud * std::sqrt(cloud);
     g_look.shown = true;
 
     if (!g_state.leaves)
@@ -439,6 +497,7 @@ void forgetState()
 {
     uncolour();
     g_state = State();
+    g_fog.known = g_seaA.known = g_seaB.known = false;
     g_bolts.clear();
     g_look = Look();
     g_look.sunLeft = 1.0f;

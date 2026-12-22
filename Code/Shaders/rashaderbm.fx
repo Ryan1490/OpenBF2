@@ -173,7 +173,7 @@ PixelOut SurfacePixel(Surface input)
 		DropPlace drops = PlaceDrops(input.place);
 		if (WeatherShows() && SunData[3].w > 0.0 && ShadowTrapMat[0][1] + ShadowTrapMat[0][2] > 0.001)
 			film = Weathered(paint.rgb, normal, gloss, normalize(input.normal), drops, ShadowTrapMat[0][1],
-			                     ShadowTrapMat[0][2], ShadowTrapMat[0][3], 0.0, 0.9);
+			                     ShadowTrapMat[0][2], ShadowTrapMat[0][3], 0.0, float3(0.9, 0.91, 0.92));
 	#endif
 
 	float3 color;

@@ -27,6 +27,9 @@ work in the console. On somebody else's server they answer that the server decid
 
 What the scripts of a level set ends with the level.
 
+The engine's menu has the same: the weather of a match among its [rules](match-rules.md), a button on the pause page of one's own match, and
+the two properties below on the page of the graphics options.
+
 On a client, for its own picture:
 
 | Property | Default | Effect |
@@ -62,7 +65,8 @@ clocks that run apart. A client makes up for a small difference slowly.
   given.
 - While a retail client is on the server, rain and snow stay light (`openbf2.weather.light`): it does not see them.
 - A client never sends weather. What it receives is checked field by field.
-- A demo has the state, and plays the same weather again.
+- A demo has the state, and plays the same weather again. In one without weather whoever watches it decides, with the same commands.
+- `Code/Tests/weather_wire.cmd` compares the block of `ClientInfo` byte by byte with the one of the original game.
 
 ## In the picture
 
