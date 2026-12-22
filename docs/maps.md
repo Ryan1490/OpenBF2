@@ -82,10 +82,12 @@ perspective w is 1 everywhere, every depth the same, and the ground, which comes
 is moved by from there, a few points at the edge of a square, is taken out again with the heights of the level (`straightened`). That and
 the compression of a square run beside the game, four squares at most at once: the loading page keeps moving meanwhile.
 
-Statics and trees are drawn whole at any distance. The haze is taken away for these pictures. Left out: vehicles, weapons,
-soldiers and flags, grass, the sky, particles, the shadows that move (those of the light maps stay) and post-production. All of these
-are as before afterwards. The file is a DXT1 with all its smaller sizes (`MinimapFile`). The error stream says how much of it has no
-colour at all: more than a trace means that something was not drawn.
+Statics and trees are drawn whole at any distance, the trees by `openbf2.image.everyTree`, which draws all that are in the
+picture. (`Overgrowth.viewDistance` is not for this: given to a loaded level it throws away the trees until the next load.)
+The haze is taken away for these pictures. Left out: vehicles, weapons, soldiers and flags, grass, the sky, particles, the
+shadows that move (those of the light maps stay) and post-production. All of these are as before afterwards. The file is a
+DXT1 with all its smaller sizes (`MinimapFile`). The error stream says how much of it has no colour at all: more than a trace
+means that something was not drawn.
 
 | Command | Default | |
 |---|---|---|

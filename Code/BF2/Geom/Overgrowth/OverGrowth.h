@@ -308,6 +308,11 @@ private:
 
 OverGrowth* createOverGrowth();
 
+// [CHOSEN, not recovered] openbf2.image.everyTree: every tree in the picture is drawn whole, however far away it is. For the
+// minimap that the game makes of a level (docs/maps.md).
+bool everyTree();
+void setEveryTree(bool on);
+
 // Re-orthonormalises a basis in place keeping its y row: rows 1 and 2 are normalised, then
 // row 0 = row1 x row2 and row 2 = row0 x row1. The w column is untouched (OverGrowthCells.cpp).
 void orthonormalizeKeepingY(Mat4& matrix);
