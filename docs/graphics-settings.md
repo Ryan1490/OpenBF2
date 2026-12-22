@@ -47,7 +47,9 @@ the defaults and is renamed to `.old` at the next change. One line in the client
 
 The levels of the original game, the resolution and the antialiasing stay in `Video.con`. The original game refuses them
 while a level is loaded: what is chosen then waits as `later` in our file and is used when the next level loads, or in the
-main menu for the two that reset the device. A new resolution goes back after 15 seconds without a confirmation.
+main menu for the two that reset the device. It goes to the renderer right before ECCore 2 (`levelBegins`), the event at which
+the renderer takes its levels of quality over; any later and it would change what that level has loaded already. A new
+resolution goes back after 15 seconds without a confirmation.
 
 ## Screen
 

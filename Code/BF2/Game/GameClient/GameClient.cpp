@@ -90,6 +90,7 @@
 #include "../MapList.h"                              // block 5
 #include "../Persistence/AntiHacks.h"                // the name hash / GameSpy auth the ClientInfo carries
 #include "../GeneralSettings.h"                   // ECNetwork 3: the connection-type setting
+#include "../GraphicsSettingsEngine.h"            // [CHOSEN, not recovered] levelBegins
 #include "../ProfileManager.h"                       // IProfileManager::getProfileId
 #include "../../IO/ChecksumContext.h"                // m_checksumContext
 #include "../GameLogic/GameLogic.h"               // stepWorld: sendFireMessages (PE 4EC9A0)
@@ -357,6 +358,7 @@ bool GameClient::load()
     std::string levelPath(path);
     levelPath += "/";
     settings->stringSet(std::string("GSLoadLevel"), m_mapInfo.getMapName());
+    graphics::levelBegins();                         // [CHOSEN, not recovered] docs/graphics-settings.md
     eventManager->postEvent(ECCore, 2, const_cast<char*>(m_mapInfo.getMapName().c_str()), 0.0f);
 
     const int resolveMode = io::fileManager->getFileResolveMode();
