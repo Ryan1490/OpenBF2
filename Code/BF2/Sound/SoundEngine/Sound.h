@@ -127,6 +127,7 @@ public:
     int                       m_maxSamples[3];      // +0x90 = INT_MAX each
     int                       m_category;           // [CHOSEN, not recovered] from the client, or -1
     float                     m_ownGain, m_ownRange;
+    float                     m_subLevel = 1.0f;   // [CHOSEN, not recovered] #15. Per-template explosion sub.
     struct Layer { float minDistance, halfDistance, volume, rolloff; };
     std::vector<Layer>        m_layers;             // all the recordings of the shot, nearest first
     int                       m_layer;              // this one's place among them

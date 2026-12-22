@@ -693,7 +693,11 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
     if (senderIsSoldier)
         messages->playEmote(messageId, sender->getVehicle(), senderId);
 
-    const bool senderIsLocal = world::playerManager->getLocalHumanPlayer() == sender;
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#15. Both takes represent one call.
+    world::IPlayer* const localSpeaker = world::playerManager->getLocalHumanPlayer();
+    const bool senderIsLocal = localSpeaker == sender;
+    const radio_mix::Source source(team, static_cast<int>(channel), sender ? senderId : -1,
+                                   localSpeaker ? localSpeaker->getTeam() : 0);
     if (senderIsLocal)
     {
         filter.clear();
@@ -734,7 +738,7 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
             const Vec3 cameraPosition = {camera.m[12], camera.m[13], camera.m[14]};
             speechId = messages->playSoldierVO(
                 world::playerManager->getLocalHumanPlayer()->getTeam(), messageId, voiceId,
-                cameraPosition, reinterpret_cast<world::Soldier*>(soldier));
+                cameraPosition, reinterpret_cast<world::Soldier*>(soldier), source);
         }
     }
 
@@ -749,7 +753,7 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
     {
         if (useDefaultFilter)
             filterId = messages->getDefaultFilter();
-        speechId = messages->playRadioMessage(team, messageId, voiceId, filterId);
+        speechId = messages->playRadioMessage(team, messageId, voiceId, filterId, source);
     }
 
     if (speechId >= 0 &&

@@ -773,7 +773,7 @@ namespace { int s_subVoices = 0; }
 void OpenALSample::startSub()
 {
     if (m_subSource || s_subVoices >= 8 || !is3D() || soundmix::bass(soundmix::Explosion) <= 0.0f
-        || category() != soundmix::Explosion)
+        || category() != soundmix::Explosion || m_sound->getTemplateImpl()->m_subLevel <= 0.0f)
         return;
     SoundFile* file = getSoundFile();
     if (!file->m_bufferSub)
@@ -806,6 +806,7 @@ void OpenALSample::updateSub(float gain)
         return;
     }
     const float level = soundmix::bass(soundmix::Explosion)
+                      * m_sound->getTemplateImpl()->m_subLevel
                       * soundmix::power(m_sound->getTemplateImpl()->getHalfVolumeDistance());
     al_Sourcef(m_subSource, AL_GAIN, gain * (level < 1.0f ? level : 1.0f));
 }
@@ -891,7 +892,8 @@ void OpenALSample::update(int steps)
     if (soundtrace::channel() && (!steps || (g_soundEngineInstance->m_frame - m_startFrame) % 30 == 0))
         soundtrace::emit(soundtrace::Level, g_soundEngineInstance->m_frame, m_sound->getTemplate(), this,
                          m_index, file->m_name.c_str(), -1, is3D() ? distance : -1, layer, gain,
-                         rangeScale(), soundmix::bass(kind), m_obstruction, t->getReverbLevel(), m_priority);
+                         rangeScale(), soundmix::bass(kind) * (kind == soundmix::Explosion ? t->m_subLevel : 1.0f),
+                         m_obstruction, t->getReverbLevel(), m_priority);
 #endif
     updateSub(clamp01(gain));
     const float pitch = perShot ? t->getPitch() : m_sound->computePitch(progress, m_pitchSeed);

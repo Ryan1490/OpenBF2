@@ -14,6 +14,8 @@
 #include "../Game/Objects/EngineTemplate.h"
 #include "../Game/Objects/GameLogicComp/ArmorGLCompTemplate.h"
 #include "../Game/Objects/GenericFireArmTemplate.h"
+#include "../Game/Objects/FireCompTemplate.h"
+#include "../Game/Objects/AmmoCompTemplate.h"
 #include "../Game/Objects/IObjectTemplate.h"
 #include "../Game/Objects/PlayerControlObjectTemplate.h"
 #include "../Game/Objects/Projectiles/GenericProjectileTemplate.h"
@@ -108,7 +110,7 @@ bool isEffect(unsigned int cid)
 
 bool isVehicle(int category) { return category >= soundmix::Jet && category <= soundmix::Vehicle; }
 
-struct Claim { int category; std::string owner; };
+struct Claim { int category; std::string owner; bool shared = false; };
 
 const int Unknown = -1;                                 // a firearm whose projectile does not exist
 
@@ -141,6 +143,7 @@ private:
     void readArmor(IObjectTemplate* t);
     void readMaterials();
     int  firearmCategory(GenericFireArmTemplate* t) const;
+    const char* roleOf(const Claim&, int category, bool layer, const std::string& name) const;
     int  ownerCategory(IObjectTemplate* t) const;
     int  vehicleKind(PlayerControlObjectTemplate* t) const;
     void spreadKind(IObjectTemplate* t, int kind, int depth = 0);
@@ -155,6 +158,7 @@ private:
     std::map<IObjectTemplate*, Claim> m_effects;
     std::map<IObjectTemplate*, Claim> m_sounds;
     std::set<IObjectTemplate*>        m_carried;        // projectiles a soldier's weapon fires too
+    std::map<IObjectTemplate*, GenericFireArmTemplate*> m_launchers; // null when shared
     std::map<IObjectTemplate*, int>   m_kinds;          // the vehicle each part belongs to
     std::map<IObjectTemplate*, std::vector<IObjectTemplate*> > m_parents;
     // The recordings of a shot that play together, nearest first: one group for each firearm.
@@ -220,6 +224,7 @@ void Classifier::claimEffect(IObjectTemplate* effect, int category, const std::s
     if (!effect || depth > 8 || !isEffect(effect->getClassID()))
         return;
     std::map<IObjectTemplate*, Claim>::iterator it = m_effects.find(effect);
+    if (it != m_effects.end() && it->second.owner != owner) it->second.shared = true;
 #if defined(_WIN64)
     if (m_trace && it != m_effects.end())
         alternative(effect, it->second, category, owner);
@@ -237,6 +242,7 @@ void Classifier::claimEffect(IObjectTemplate* effect, int category, const std::s
 void Classifier::claimSound(IObjectTemplate* sound, int category, const std::string& owner)
 {
     std::map<IObjectTemplate*, Claim>::iterator it = m_sounds.find(sound);
+    if (it != m_sounds.end() && it->second.owner != owner) it->second.shared = true;
 #if defined(_WIN64)
     if (m_trace && it != m_sounds.end())
         alternative(sound, it->second, category, owner);
@@ -338,6 +344,74 @@ int Classifier::firearmCategory(GenericFireArmTemplate* t) const
         return soundmix::Cannon;
     // A light machine gun on a stand stays one: its round is a soldier's.
     return m_carried.count(p) ? soundmix::Weapon : soundmix::Heavy;
+}
+
+// [CHOSEN, not recovered] #15. Refine the diagnostic without changing the mix of an old mod.
+// Only called when exporting a diagnostic, never from the audio thread or a weapon update.
+const char* Classifier::roleOf(const Claim& claim, int category, bool layer, const std::string& name) const
+{
+    if (claim.shared) return "shared";
+    const auto at = claim.owner.find(" > ");
+    const bool effect = at != std::string::npos;
+    IObjectTemplate* owner = claim.owner == "material" ? nullptr : find(claim.owner.substr(0,at));
+    if (!owner) return soundmix::categoryName(category);
+    const unsigned cid = owner->getClassID();
+    if (cid == CID_GenericProjectileTemplate) {
+        if (category == soundmix::Projectile) return "incoming";
+        if (category == soundmix::Explosion) {
+            if (owner->queryComponent(IID_IProjectileSeekCompTemplate) ||
+                owner->queryComponent(IID_IProjectileFollowCompTemplate)) return "missile-blast";
+            const auto shot = m_launchers.find(owner);
+            if (shot != m_launchers.end() && shot->second) {
+                GenericFireArmTemplate* gun = shot->second;
+                if (firearmCategory(gun) == soundmix::Cannon) return "shell";
+                if (gun->hasAnimationSystem1P() && gun->m_velocity > 0 && gun->m_velocity < 180 &&
+                    static_cast<GenericProjectileTemplate*>(owner)->m_field1EC <= 0) return "grenade";
+            }
+        }
+    }
+    if (cid == CID_GenericFireArmTemplate && !(effect && !layer)) {
+        GenericFireArmTemplate* gun = static_cast<GenericFireArmTemplate*>(owner);
+        const std::string prefix = lowered("S_" + gun->getName() + "_");
+        if (!layer && name.find(prefix + "fire") != 0)
+            return name.find(prefix + "reload") == 0 ? "reload" : "handling";
+        IObjectTemplate* projectile = find(gun->m_projectileTemplateName);
+        if (projectile && projectile->getClassID() == CID_GenericProjectileTemplate) {
+            soundmix::Shot s;
+            s.velocity = gun->m_velocity;
+            s.carried = gun->hasAnimationSystem1P();
+            s.accelerates = static_cast<GenericProjectileTemplate*>(projectile)->m_field1EC > 15;
+            s.guided = projectile->queryComponent(IID_IProjectileSeekCompTemplate) ||
+                       projectile->queryComponent(IID_IProjectileFollowCompTemplate);
+            const auto kind = m_kinds.find(gun);
+            s.tank = kind != m_kinds.end() && kind->second == soundmix::Tank;
+            if (auto* d = static_cast<DefaultDetonationCompTemplate*>(
+                    projectile->queryComponent(IID_IProjectileDetonationCompTemplate)))
+                s.explosive = d->getExplosionRadius()>0 && d->getExplosionDamage()>0;
+            if (auto* fire = gun->queryComponent(IID_IWeaponFireCompTemplate))
+                if (auto* f = static_cast<FireCompTemplate*>(fire->queryImplementation(CID_FireCompTemplate))) {
+                    s.rpm = f->getRoundsPerMinute();
+                    s.batch = f->getBatchSize();
+                    for (int rate : f->getFireRates()) {
+                        if (rate == 2) s.automatic = true;
+                        if (rate == 1 && f->getBurstSize()>1) s.burst = true;
+                    }
+                }
+            if (auto* ammo = gun->queryComponent(IID_IWeaponAmmoCompTemplate))
+                if (auto* a = static_cast<AmmoCompTemplate*>(ammo->queryImplementation(CID_AmmoCompTemplate)))
+                    s.capacity = a->getMagSize();
+            if (const char* specific = s.role(category)) return specific;
+        }
+        return layer ? "shot-layer" : "shot";
+    }
+    if (cid == CID_AmbientEffectAreaTemplate && category == soundmix::Ambience) return "zone";
+    if (effect && category == soundmix::Explosion && owner->queryComponent(IID_IArmorGLCompTemplate))
+        return "destruction";
+    if (effect) return "effect";
+    if (cid == CID_EngineTemplate) return name == lowered("S_" + owner->getName() + "_Flyby") ? "flyby" : "engine";
+    if (cid == CID_RotorTemplate) return "rotor";
+    if (cid == CID_SpringTemplate) return "wheels";
+    return isVehicle(category) ? "vehicle-part" : soundmix::categoryName(category);
 }
 
 // vehicleHud.vehicleType is the one thing every vehicle declares: the icon of its seat list.
@@ -656,7 +730,20 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
             category = guess;
         from = game ? "game" : "path";
     }
-    float gain = 1.0f, range = 1.0f;
+    // [CHOSEN, not recovered] #15. Keep the unmodified classification for F10.
+    const int automatic = category;
+    const auto& profile = static_cast<SoundObjectTemplate*>(t)->m_profile;
+    float ruleGain = -1, ruleRange = -1;
+    int ruleFamily = -1;
+    const char* role = nullptr;
+    if (report
+#if defined(_WIN64)
+        || m_trace
+#endif
+    ) {
+        role = it != m_sounds.end() ? roleOf(it->second, category, m_layers.count(t)!=0, name) :
+            from == "path" || category == soundmix::Other ? "unknown" : soundmix::categoryName(category);
+    }
     bool layered = true;
 #if defined(_WIN64)
     soundtrace::Entry scratch;
@@ -677,16 +764,10 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
         const bool layer = m_layers.count(t) != 0;
         if (from == "path") entry->flags |= soundtrace::Path;
         if ((shot || layer) && m_missing.count(parent)) entry->flags |= soundtrace::MissingProjectile;
-        const char* role = layer ? "shot-layer" : shot ? "shot" :
-            gun && !effect ? "handling" : effect ? "effect" :
-            category == soundmix::Other || from == "path" ? "unknown" :
-            isVehicle(category) ? "vehicle-part" : soundmix::categoryName(category);
-        if (!std::strcmp(role, "unknown")) entry->flags |= soundtrace::UnknownRole;
         const char* source = from == "path" ? "path" : from == "game" ? "game" :
             parent == "material" ? "material" : (entry->flags & soundtrace::MissingProjectile) ? "no-projectile" :
             gun && (shot || layer) ? "projectile" : effect ? "effect" : "owner";
         soundtrace::copy(entry->origin, source);
-        soundtrace::copy(entry->role, role);
         soundtrace::copy(entry->automatic, soundmix::categoryName(category));
         bool complete = soundtrace::copy(entry->name, t->getName().c_str());
         complete &= soundtrace::copy(entry->owner, owner.c_str());
@@ -713,6 +794,7 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
         if (!soundtrace::copy(entry->owner, parents.c_str())) entry->flags |= soundtrace::Truncated;
     }
 #endif
+    if (profile.category >= 0) from = "template";
     for (std::size_t i = 0; i < s_rules.size(); ++i)
     {
         const Rule& rule = s_rules[i];
@@ -735,23 +817,47 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
         }
 #endif
         if (rule.kind == RuleGain)
-            gain = rule.value;
+            ruleGain = rule.value;
         else if (rule.kind == RuleRange)
-            range = rule.value;
+            ruleRange = rule.value;
         else if (rule.kind == RuleLayers)
             layered = rule.value > 0.0f;
         else
         {
-            category = rule.category;
+            ruleFamily = rule.category;
             from     = "rule " + rule.pattern;
         }
     }
-    impl->setFlags((impl->getFlags() & ~(unsigned int) soundmix::ExtraMask)
+    const auto mix = profile.resolve(automatic,impl->getIs3dSound(),ruleFamily,ruleGain,ruleRange);
+    category = mix.family;
+    const float gain = mix.gain, range = mix.range;
+    if (mix.role) role = mix.role->name;
+    else if (category != automatic) role = soundmix::categoryName(category);
+    const bool incompatible = profile.role && !mix.role;
+    const unsigned bass = soundmix::packBass(mix.sub);
+    impl->setFlags((impl->getFlags() & ~(soundmix::ExtraMask | soundmix::BassMask)) | bass
                    | (unsigned int) (category + 1) << soundmix::ClassShift
                    | soundmix::packFactor(gain) << soundmix::GainShift
                    | soundmix::packFactor(range) << soundmix::RangeShift);
 #if defined(_WIN64)
     if (entry) {
+        soundtrace::copy(entry->role, role);
+        if (!std::strcmp(role,"unknown") || !std::strcmp(role,"shared") || incompatible || profile.invalid)
+            entry->flags |= soundtrace::UnknownRole;
+        if (from.compare(0,5,"rule ")==0) soundtrace::copy(entry->origin, "rule");
+        else if (profile.category >= 0) soundtrace::copy(entry->origin, "template");
+        if (profile.invalid || profile.role || profile.category >= 0 || profile.gain >= 0 ||
+            profile.range >= 0 || profile.bass >= 0) {
+            std::string info = "template";
+            if (profile.category >= 0) info += " family=" + profile.getCategory();
+            if (profile.role) info += std::string(incompatible ? " ignored=" : " role=") + profile.getRole();
+            if (profile.gain >= 0) info += " gain=" + profile.getGain();
+            if (profile.range >= 0) info += (impl->getIs3dSound() ? " range=" : " 2d-skip=") + profile.getRange();
+            if (profile.bass >= 0) info += (mix.sub >= 0 ? " sub=" : " no-sub=") + profile.getBass();
+            if (profile.invalid) info += " invalid=" + std::to_string(profile.invalid);
+            if (matchedRules) info += std::string(" | ") + entry->rules;
+            if (!soundtrace::copy(entry->rules, info.c_str())) entry->flags |= soundtrace::Truncated;
+        }
         entry->gain = gain;
         entry->range = range;
         entry->category = category;
@@ -767,9 +873,11 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
         std::string carried;
         for (std::set<std::string>::const_iterator o = owners.begin(); o != owners.end() && carried.size() < 200; ++o)
             carried += (carried.empty() ? "" : ",") + *o;
-        std::fprintf(report, "%-10s %-48s gain=%.2f range=%.2f layers=%d half=%.1f %-40s [%s] %s\n",
+        std::fprintf(report, "%-10s %-48s gain=%.2f range=%.2f layers=%d half=%.1f %-40s [%s] %s\trole=%s auto=%s sub=%.2f invalid=%u\n",
                      soundmix::categoryName(category), t->getName().c_str(), gain, range, layers,
-                     impl->getHalfVolumeDistance(), from.c_str(), carried.c_str(), files.c_str());
+                     impl->getHalfVolumeDistance(), from.c_str(), carried.c_str(), files.c_str(),
+                     role, soundmix::categoryName(automatic), soundmix::unpackBass(bass),
+                     profile.invalid | (incompatible ? 2u : 0u));
     }
 }
 
@@ -779,6 +887,11 @@ void Classifier::run()
     if (!all)
         return;
     readVehicles(*all);
+    const bool logClasses = std::getenv("BF2_SOUND_LOG") != nullptr;
+    bool wantRoles = logClasses;
+#if defined(_WIN64)
+    wantRoles = wantRoles || m_trace;
+#endif
     Templates::iterator it;
     for (it = all->begin(); it != all->end(); ++it)
     {
@@ -789,9 +902,13 @@ void Classifier::run()
         if ((*it)->getClassID() == CID_GenericFireArmTemplate)
         {
             GenericFireArmTemplate* gun = static_cast<GenericFireArmTemplate*>(*it);
-            if (gun->hasAnimationSystem1P())
-                if (IObjectTemplate* p = find(gun->m_projectileTemplateName))
-                    m_carried.insert(p);
+            if (IObjectTemplate* p = find(gun->m_projectileTemplateName)) {
+                if (gun->hasAnimationSystem1P()) m_carried.insert(p);
+                if (wantRoles) {
+                    auto result = m_launchers.emplace(p, gun);
+                    if (!result.second && result.first->second != gun) result.first->second = nullptr;
+                }
+            }
         }
         readArmor(*it);
     }
@@ -821,10 +938,11 @@ void Classifier::run()
                 }
 #endif
                 claimSound(child, e->second.category, e->second.owner + " > " + e->first->getName());
+                if (e->second.shared) m_sounds[child].shared = true;
             }
         }
     }
-    std::FILE* report = std::getenv("BF2_SOUND_LOG") ? std::fopen("SoundClasses.log", "w") : 0;
+    std::FILE* report = logClasses ? std::fopen("SoundClasses.log", "w") : 0;
 #if defined(_WIN64)
     if (m_trace) {
         InterlockedIncrement(&m_trace->generation); // odd while rebuilding

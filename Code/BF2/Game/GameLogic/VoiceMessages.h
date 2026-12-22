@@ -7,6 +7,7 @@
 
 #include "../../Core/WeakPtr.h"
 #include "../../Sound/ISoundEvaluator.h"
+#include "RadioMix.h"
 #include <map>
 #include <string>
 #include <utility>
@@ -70,9 +71,12 @@ public:
     // The two radio overloads are written. Game::playbackRadioMessage materialises and tests all
     // four return values, fixing these as int independently of the Itanium manglings.
     int  playRadioMessage(int, int, int, int);
+    // [CHOSEN, not recovered] #15. Only the received-message path knows the sender and channel.
+    int  playRadioMessage(int, int, int, int, radio_mix::Source);
     int  playRadioMessage(int, const std::string&, const std::string&,
                           const std::string&);
     int  playSoldierVO(int, int, int, const Vec3&, world::Soldier*);
+    int  playSoldierVO(int, int, int, const Vec3&, world::Soldier*, radio_mix::Source);
     int  playHelpMessage(const std::string&); // BF2.exe 0x4F8110; shared with both dedicated images.
     bool isHelpVOPlaying() const;
     int  getFreeVOSoundIndex(const Vec3&, world::Soldier*);
@@ -115,6 +119,11 @@ private:
     float       m_voRange;                                  // +0x20C4
     // [CHOSEN, not recovered] message id to gesture; after the retail members, whose offsets stay.
     std::map<int, std::string> m_emotes;
+#if !DEDICATED
+    // Lifetime follows the level's message table, after all original members.
+    struct RadioState;
+    RadioState* m_mix;
+#endif
 };
 
 } // namespace hfe

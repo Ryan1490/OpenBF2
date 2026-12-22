@@ -1,6 +1,7 @@
 // Radio template message storage and console serialization. Source placement is [INFERRED].
 
 #include "../RadioGLCompTemplate.h"
+#include "../../GameLogic/RadioMix.h"
 
 #include "RadioGLComp.h"
 #include "../../../Core/Ids.h"
@@ -32,6 +33,9 @@ RadioGLCompTemplate::RadioGLCompTemplate()
 // reps, in reverse declaration order). No hand-written body in the ELF beyond the vptr restores.
 RadioGLCompTemplate::~RadioGLCompTemplate()
 {
+#if !DEDICATED
+    radio_mix::replaceAlias(m_spottedMessage, "");
+#endif
 }
 
 // IBase - release() dispatches the deleting destructor through the vtable (+0x58, the Itanium D0)
@@ -99,7 +103,14 @@ void        RadioGLCompTemplate::setDestroyedMessage(std::string v)  { m_destroy
 std::string RadioGLCompTemplate::getDestroyedMessage()               { return m_destroyedMessage; }
 void        RadioGLCompTemplate::setRepairedMessage(std::string v)   { m_repairedMessage = v; }
 std::string RadioGLCompTemplate::getRepairedMessage()                { return m_repairedMessage; }
-void        RadioGLCompTemplate::setSpottedMessage(std::string v)    { m_spottedMessage = v; }
+void RadioGLCompTemplate::setSpottedMessage(std::string v)
+{
+#if !DEDICATED
+    // [CHOSEN, not recovered] #15. A mod may choose any key for this category.
+    radio_mix::replaceAlias(m_spottedMessage, v);
+#endif
+    m_spottedMessage = v;
+}
 std::string RadioGLCompTemplate::getSpottedMessage()                 { return m_spottedMessage; }
 
 // no quotes or escaping; empty messages are omitted.
