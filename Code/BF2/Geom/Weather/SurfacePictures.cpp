@@ -152,7 +152,7 @@ IDirect3DTexture9* makePattern(IDirect3DDevice9* device)
     return textureOf(device, weather::pattern::kSide, weather::pattern::texels());
 }
 
-// Lumps as wide as a hand, longer across the wind that laid them, and grains; a little bluer where it is low.
+// Lumps as wide as a hand, longer across the wind that laid them, the crests that it leaves, and grains; a little bluer where it is low.
 IDirect3DTexture9* makeSnow(IDirect3DDevice9* device)
 {
     std::vector<unsigned char> texels(kSnowSide * kSnowSide * 4);
@@ -161,14 +161,18 @@ IDirect3DTexture9* makeSnow(IDirect3DDevice9* device)
         {
             const float u = (x + 0.5f) / kSnowSide, v = (y + 0.5f) / kSnowSide;
             float lumps = 0.0f, all = 0.0f, share = 1.0f;
-            for (int cells = 5; cells <= 80; cells *= 2, share *= 0.5f)
+            for (int cells = 5; cells <= 80; cells *= 2, share *= 0.55f)
             {
                 lumps += share * smooth(u, v, cells, 2 * cells, 2);
                 all += share;
             }
-            lumps = (lumps / all - 0.5f) * 1.7f + 0.5f;
+            lumps = (lumps / all - 0.5f) * 1.8f + 0.5f;
+            // Bent by the lumps, or they would show the lattice that they come from.
+            const float bentU = u + 0.05f * lumps, bentV = v + 0.03f * lumps;
+            const float wide = 1.0f - std::fabs(2.0f * smooth(bentU, bentV, 9, 27, 5) - 1.0f), narrow = 1.0f - std::fabs(2.0f * smooth(bentU, bentV, 21, 58, 6) - 1.0f);
+            const float crests = 0.6f * wide * wide + 0.4f * narrow * narrow;
             const float grains = 0.35f * lattice(x, y, kSnowSide, 3) + 0.65f * smooth(u, v, 128, 128, 4);
-            const float height = bounded(0.93f * lumps + 0.07f * grains), shade = 0.9f + 0.1f * height;
+            const float height = bounded(0.62f * lumps + 0.27f * crests + 0.1f * grains), shade = 0.88f + 0.12f * height;
             unsigned char* const one = &texels[(y * kSnowSide + x) * 4];
             one[0] = byteOf(shade - 0.03f * (1.0f - height));
             one[1] = byteOf(shade - 0.012f * (1.0f - height));

@@ -626,7 +626,7 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		float along = tex2Dgrad(WeatherSnow, uv.xy + float2(0.012, 0.0), right, down).a;
 		float across = tex2Dgrad(WeatherSnow, uv.xy + float2(0.0, 0.012), right, down).a;
 		white = lerp(white, drift.rgb, 0.5) * (0.93 + 0.12 * drift.a);
-		bent.xz += (drift.a - float2(along, across)) * 2.4;
+		bent.xz += (drift.a - float2(along, across)) * 1.8;
 		if (close)
 		{
 			uv /= 0.137;
@@ -635,8 +635,8 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 			float4 here = tex2Dgrad(WeatherSnow, uv.xy, right, down);
 			along = tex2Dgrad(WeatherSnow, uv.xy + float2(0.012, 0.0), right, down).a;
 			across = tex2Dgrad(WeatherSnow, uv.xy + float2(0.0, 0.012), right, down).a;
-			white *= here.rgb * 1.05;
-			bent.xz += (here.a - float2(along, across)) * 0.9;
+			white *= here.rgb * (0.99 + 0.14 * here.a);
+			bent.xz += (here.a - float2(along, across)) * 1.1;
 		}
 	}
 	if (close)
@@ -660,7 +660,9 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 	if (covered > 0.0)
 	{
 		bent = normalize(bent);
-		float3 light = SnowLight(s.open * (SkyFrom(normalize(bent + s.smooth)) / max(SkyFrom(s.smooth), 0.3)) * (1.0 - 0.3 * trodden),
+		// (Clouds are brighter where the sun is behind them: without that, no shape would show under a closed sky.)
+		float3 light = SnowLight(s.open * (SkyFrom(normalize(bent + s.smooth)) / max(SkyFrom(s.smooth), 0.3))
+			* ((1.0 - 0.3 * trodden) * (1.0 + 0.5 * dot(bent.xz - s.smooth.xz, s.toSun.xz))),
 			s.sun * (s.snowSun * saturate(dot(bent, s.toSun)) / max(dot(s.smooth, s.toSun), 0.2) * (1.0 - 0.15 * trodden)));
 		color = lerp(color, SnowIn(white * light), covered);
 	}
