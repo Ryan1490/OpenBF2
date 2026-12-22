@@ -862,6 +862,18 @@ static D3DFORMAT firstDepthCandidate(RendDX9Base* b)
     return static_cast<D3DFORMAT>(b->depthFormats[0]);
 }
 
+// [CHOSEN, not recovered] docs/retail-fixes.md. Windows makes no window larger than its screen, and a player can drag its edge.
+bool windowHasModeSize(const RendDX9Base* b)
+{
+#if defined(_WIN32) && !(defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR)
+    RECT area;
+    return !::GetClientRect(reinterpret_cast<HWND>(b->windows[0]), &area)
+        || (area.right == static_cast<LONG>(b->modeWidth) && area.bottom == static_cast<LONG>(b->modeHeight));
+#else
+    return true;                                // the native hosts give a window the size it is asked for
+#endif
+}
+
 // PE 0x1000A500. Builds D3D presentation parameters. The depth-candidate vector must contain an entry;
 // the multisample vector may be empty and is checked separately.
 void buildPresentParameters(void* renderer)
@@ -907,6 +919,11 @@ void buildPresentParameters(void* renderer)
     {
         // Zero dimensions let D3D size the windowed back buffer from the window.
         b->pp.BackBufferFormat = backBufferFormat;
+        if (!windowHasModeSize(b))              // [CHOSEN, not recovered] the picture is scaled to the window
+        {
+            b->pp.BackBufferWidth  = b->modeWidth;
+            b->pp.BackBufferHeight = b->modeHeight;
+        }
         b->pp.Windowed         = TRUE;
     }
     else
