@@ -20,6 +20,15 @@ import time
 import zipfile
 
 
+# [CHOSEN, not recovered] What the engine reads beside its executable, all of it OpenBF2's own: its shaders with their pictures and
+# sounds, the climates of the maps, the pages of the menus. Without them the game starts, with the picture and the menus of the original
+# one: nobody would notice, so a package needs them like its binaries.
+MENU_PAGES = Path(__file__).resolve().parents[1] / "BF2/Menu/Modern/pages"
+SERVER_FILES = ("openbf2_climates.txt",)
+EDITOR_FILES = ("openbf2_shaders.zip", "openbf2_climates.txt")
+CLIENT_FILES = EDITOR_FILES + tuple(sorted(
+    "ModernMenu/" + page.relative_to(MENU_PAGES).as_posix() for page in MENU_PAGES.rglob("*") if page.is_file()))
+
 # Keep these manifests aligned with the image targets in CMakeLists.txt.
 PACKAGES = {
     # [CHOSEN, not recovered] Only the x64 client ships (owner decision 2026-12-01).
@@ -27,28 +36,28 @@ PACKAGES = {
     "windows-x86": {
         "server": ("bin", (
             "bf2_w32ded.exe", "dice_py.dll", "AIDLL_w32ded.dll", "BF2VoipServer_w32ded.dll",
-        )),
+        ) + SERVER_FILES),
         # BF2OpenAL.dll: OpenAL Soft, built by Code/Build/build_openal_soft.py ([CHOSEN, not recovered]).
         "client": ("bin_client", (
             "BF2.exe", "dice_py.dll", "RendDX9.dll", "SwiffPlayer.dll",
             "BF2Audio.dll", "TextureAtlasBuilder.dll", "BF2VoipServer.dll", "BF2OpenAL.dll",
-        )),
+        ) + CLIENT_FILES),
         "editor": ("bin_editor", (
             "BF2Editor.exe", "dice_py.dll", "RendDX9.dll", "TextureAtlasBuilder.dll", "BF2VoipServer.dll",
-        )),
+        ) + EDITOR_FILES),
     },
     "windows-x64": {
         # [CHOSEN, not recovered] Native AI in both hosts (kr4uzi/OpenBF2 issue #11).
-        "server": ("bin_w64ded", ("bf2_w64ded.exe", "dice_py.dll", "aidll.dll")),
+        "server": ("bin_w64ded", ("bf2_w64ded.exe", "dice_py.dll", "aidll.dll") + SERVER_FILES),
         # BF2OpenAL.dll: OpenAL Soft, built by Code/Build/build_openal_soft.py ([CHOSEN, not recovered]).
         "client": ("bin_client", (
             "BF2.exe", "dice_py.dll", "RendDX9.dll", "SwiffPlayer.dll",
             "BF2Audio.dll", "TextureAtlasBuilder.dll", "aidll.dll", "BF2OpenAL.dll",
-        )),
+        ) + CLIENT_FILES),
     },
     "linux-x64": {
         # [CHOSEN, not recovered] Ship the native AI image used by +ai 1 and co-op.
-        "server": ("bin_linux", ("bf2", "libdice_py.so", "libaidll.so")),
+        "server": ("bin_linux", ("bf2", "libdice_py.so", "libaidll.so") + SERVER_FILES),
     },
     # [CHOSEN, not recovered] The macOS port: one package set per architecture. The client hosts
     # local games, so it carries the AI library as the server does.
@@ -565,6 +574,11 @@ def package(args):
             files["licenses/Vorbis-COPYING.txt"] = external / "libvorbis-1.3.7/COPYING"
             package_notices["licenses/gameswf.txt"] = leading_notice(external / "gameswf/gameswf.h")
             package_notices["licenses/gameswf-base.txt"] = leading_notice(external / "base/tu_random.cpp")
+        if role.startswith("client") and args.platform.startswith("windows-"):
+            # Linked into the client for the pages of its menus; the licence of their font lies beside it.
+            files["licenses/RmlUi-LICENSE.txt"] = external / "rmlui/LICENSE.txt"
+            files["licenses/FreeType-LICENSE.txt"] = external / "freetype/LICENSE.TXT"
+            files["licenses/FreeType-FTL.txt"] = external / "freetype/FTL.TXT"
         if role.startswith("client") and args.platform.startswith("macos-"):
             # Statically linked into the macOS client: the effect compiler (vkd3d-shader,
             # MojoShader, from the native dependency build), the mesh stripifier and the Bink decoder.
@@ -630,7 +644,7 @@ def package(args):
                 # Record Unix modes even when fixtures/package tooling run on Windows.
                 info.create_system = 3
                 executable = args.platform == "linux-x64" or args.platform.startswith("macos-")
-                mode = 0o755 if executable and entry in names else 0o644
+                mode = 0o755 if executable and entry in names and entry not in SERVER_FILES else 0o644
                 info.external_attr = (stat.S_IFREG | mode) << 16
                 info.compress_type = zipfile.ZIP_DEFLATED
                 with path.open("rb") as src, archive.open(info, "w") as dst:
@@ -694,6 +708,9 @@ LICENCES = {
     "licenses/OpenAL-Soft-COPYING.txt": "OpenAL Soft, the clients' sound library (LGPL)",
     "licenses/ImGui-LICENSE.txt": "Dear ImGui (editor)",
     "licenses/ImGuizmo-LICENSE.txt": "ImGuizmo (editor)",
+    "licenses/RmlUi-LICENSE.txt": "RmlUi, which draws the client's menus",
+    "licenses/FreeType-LICENSE.txt": "FreeType, for the letters of those menus",
+    "licenses/FreeType-FTL.txt": "the FreeType licence, the one of the two that is used",
     VC_RUNTIME_NOTICE_ENTRY: "Microsoft Visual C++ runtime DLLs in every folder",
 }
 

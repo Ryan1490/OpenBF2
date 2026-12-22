@@ -34,6 +34,16 @@ VC_RUNTIME = {
 }
 MACHINES = {"x86": 0x014C, "x64": 0x8664}
 
+# What the engine reads beside its executable. Without it the game starts, with the picture and the menus of the original one: nobody
+# would notice a package that lacks it.
+MENU_PAGES = SOURCE / "Code/BF2/Menu/Modern/pages"
+ENGINE_FILES = {
+    "server": {"openbf2_climates.txt"},
+    "editor": {"openbf2_shaders.zip", "openbf2_climates.txt"},
+    "client": {"openbf2_shaders.zip", "openbf2_climates.txt"} | {
+        "ModernMenu/" + page.relative_to(MENU_PAGES).as_posix() for page in MENU_PAGES.rglob("*") if page.is_file()},
+}
+
 
 def fake_pe(path, arch, label=b""):
     """A synthetic file with just the MZ/PE headers the packager reads (the COFF machine)."""
@@ -126,7 +136,11 @@ class PackageReleaseTests(unittest.TestCase):
             runtime = {"BF2.exe", "dice_py.dll", "RendDX9.dll", "SwiffPlayer.dll",
                        "BF2Audio.dll", "TextureAtlasBuilder.dll", "aidll.dll", "BF2OpenAL.dll"} | VC_RUNTIME["x64"]
             self.assertEqual({entry for entry in entries if entry.endswith((".exe", ".dll"))}, runtime)
-            for license_name in ("Ogg-COPYING.txt", "Vorbis-COPYING.txt", "gameswf.txt",
+            self.assertEqual({entry for entry in entries if entry.startswith(("openbf2_", "ModernMenu/"))}, ENGINE_FILES["client"])
+            for entry in ("ModernMenu/home.rml", "ModernMenu/texts/french.txt", "ModernMenu/fonts/OFL.txt"):
+                self.assertIn(entry, entries)
+            for license_name in ("RmlUi-LICENSE.txt", "FreeType-LICENSE.txt", "FreeType-FTL.txt",
+                                 "Ogg-COPYING.txt", "Vorbis-COPYING.txt", "gameswf.txt",
                                  "gameswf-base.txt", "FFmpeg-COPYING.LGPLv2.1.txt", "OpenAL-Soft-COPYING.txt",
                                  "Microsoft-VC-Runtime.txt"):
                 self.assertIn("licenses/" + license_name, entries)
@@ -138,7 +152,7 @@ class PackageReleaseTests(unittest.TestCase):
                          "System OpenAL"):
                 self.assertIn(text, notice)
             metadata = json.loads(archive.read(name + "/build-info.json"))
-            self.assertEqual(set(metadata["runtime_files"]), runtime)
+            self.assertEqual(set(metadata["runtime_files"]), runtime | ENGINE_FILES["client"])
             for entry, digest in metadata["runtime_files"].items():
                 self.assertEqual(hashlib.sha256(archive.read(name + "/" + entry)).hexdigest(), digest)
             self.assertEqual(metadata["link_contract"], "strict")
@@ -235,7 +249,7 @@ class PackageReleaseTests(unittest.TestCase):
             entries = {entry.removeprefix(name + "/") for entry in archive.namelist()}
             self.assertEqual({entry for entry in entries if entry.endswith((".exe", ".dll"))}, runtime)
             metadata = json.loads(archive.read(name + "/build-info.json"))
-            self.assertEqual(set(metadata["runtime_files"]), runtime)
+            self.assertEqual(set(metadata["runtime_files"]), runtime | ENGINE_FILES["server"])
             self.assertEqual(metadata["link_contract"], "strict")
             for entry, digest in metadata["runtime_files"].items():
                 self.assertEqual(hashlib.sha256(archive.read(name + "/" + entry)).hexdigest(), digest)
@@ -309,8 +323,7 @@ class PackageReleaseTests(unittest.TestCase):
                 self.args.output_dir = self.args.output_dir.parent / platform
                 self.populate()
                 for directory in ("bin_client", "bin_editor"):
-                    for path in (self.args.build_dir / directory).glob("*"):
-                        path.unlink()
+                    shutil.rmtree(self.args.build_dir / directory, ignore_errors=True)
                 self.args.omit = ["client", "editor"] if platform == "windows-x86" else ["client"]
                 self.package()
                 server = "server"
@@ -601,10 +614,11 @@ class PackageReleaseTests(unittest.TestCase):
 
 WINDOWS_RUNTIME = {
     "x64": {"BF2.exe", "dice_py.dll", "RendDX9.dll", "SwiffPlayer.dll", "BF2Audio.dll",
-            "TextureAtlasBuilder.dll", "aidll.dll", "BF2OpenAL.dll"} | VC_RUNTIME["x64"],
-    "server": {"bf2_w32ded.exe", "dice_py.dll", "AIDLL_w32ded.dll", "BF2VoipServer_w32ded.dll"} | VC_RUNTIME["x86"],
+            "TextureAtlasBuilder.dll", "aidll.dll", "BF2OpenAL.dll"} | ENGINE_FILES["client"] | VC_RUNTIME["x64"],
+    "server": {"bf2_w32ded.exe", "dice_py.dll", "AIDLL_w32ded.dll", "BF2VoipServer_w32ded.dll"}
+              | ENGINE_FILES["server"] | VC_RUNTIME["x86"],
     "editor": {"BF2Editor.exe", "dice_py.dll", "RendDX9.dll", "TextureAtlasBuilder.dll",
-               "BF2VoipServer.dll"} | VC_RUNTIME["x86"],
+               "BF2VoipServer.dll"} | ENGINE_FILES["editor"] | VC_RUNTIME["x86"],
 }
 WINDOWS_LICENCES = {
     "LICENSE", "licenses/Python-LICENSE.txt", "licenses/zlib.txt", "licenses/Minizip.txt",
@@ -612,6 +626,7 @@ WINDOWS_LICENCES = {
     "licenses/Ogg-COPYING.txt", "licenses/Vorbis-COPYING.txt", "licenses/gameswf.txt",
     "licenses/gameswf-base.txt", "licenses/FFmpeg-COPYING.LGPLv2.1.txt",
     "licenses/OpenAL-Soft-COPYING.txt", "licenses/ImGui-LICENSE.txt", "licenses/ImGuizmo-LICENSE.txt",
+    "licenses/RmlUi-LICENSE.txt", "licenses/FreeType-LICENSE.txt", "licenses/FreeType-FTL.txt",
     "licenses/Microsoft-VC-Runtime.txt",
 }
 # The current OpenAL Soft source patches, which every Windows client package carries (build_openal_soft.py).
@@ -1041,12 +1056,14 @@ class ReleasePackageTests(unittest.TestCase):
         contents, metadata, readme = self.read("openbf2-linux")
         licences = {"LICENSE", "licenses/Python-LICENSE.txt", "licenses/zlib.txt", "licenses/Minizip.txt",
                     "licenses/TinyXML.txt", "licenses/RSA-MD5.txt", "licenses/GameSpy.txt"}
-        self.assertEqual(set(contents), {"bf2", "libdice_py.so", "libaidll.so", "README.txt", "build-info.json"} | licences)
+        self.assertEqual(set(contents), {"bf2", "libdice_py.so", "libaidll.so", "README.txt", "build-info.json"}
+                         | ENGINE_FILES["server"] | licences)
         for entry in ("bf2", "libdice_py.so", "libaidll.so"):
             self.assertEqual(contents[entry][0].external_attr >> 16 & 0o777, 0o755)
-        self.assertEqual(contents["LICENSE"][0].external_attr >> 16 & 0o777, 0o644)
+        for entry in ("LICENSE", "openbf2_climates.txt"):
+            self.assertEqual(contents[entry][0].external_attr >> 16 & 0o777, 0o644)
         self.assertEqual(metadata["package"], "openbf2-linux")
-        self.assertEqual(set(metadata["runtime_files"]), {"bf2", "libdice_py.so", "libaidll.so"})
+        self.assertEqual(set(metadata["runtime_files"]), {"bf2", "libdice_py.so", "libaidll.so"} | ENGINE_FILES["server"])
         for entry, digest in metadata["runtime_files"].items():
             self.assertEqual(hashlib.sha256(contents[entry][1]).hexdigest(), digest)
         self.assertEqual(metadata["components"], [{"folder": ".", "package": "openbf2-linux-x64-server",
@@ -1083,7 +1100,7 @@ class ReleasePackageTests(unittest.TestCase):
         build = self.root / "build-cli"
         for directory, names in PACKAGER.PACKAGES["windows-x64"].values():
             for name in names:
-                (build / directory).mkdir(parents=True, exist_ok=True)
+                (build / directory / name).parent.mkdir(parents=True, exist_ok=True)
                 (build / directory / name).write_bytes(b"synthetic " + name.encode("ascii"))
         fake_openal_stage(build, "windows-x64")
         command = [sys.executable, str(SOURCE / "Code/Build/package_release.py"), "--platform", "windows-x64",
