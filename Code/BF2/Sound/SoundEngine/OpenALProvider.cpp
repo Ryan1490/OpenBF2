@@ -8,6 +8,7 @@
 // Code/BF2/RendDX9/BF2Render.cpp's BF2_IMAGE_RENDDX9 guard. Build with Code\Build\bf2audio.cmd.
 #if defined(BF2_IMAGE_BF2AUDIO)
 #include "OpenALProvider.h"
+#include "AudioStartupTrace.h"
 #include "SoundEngineMath.h"
 #include "OpenALSample.h"
 #include "Sound.h"
@@ -96,17 +97,22 @@ int OpenALProvider::open(const std::string& name)
     for (;; ++i)
     {
         if (i >= m_providers.size())
+        {
+            audioStartupTrace("[AUDIO] OpenAL stage=provider result=1\n");
             return 1;
+        }
         if (!(m_providers[i].displayName != name))
             break;
     }
     const ProviderInfo& p = m_providers[i];
 
+    audioStartupTrace("[AUDIO] OpenAL stage=select row=%u system=%d\n", i, int(p.systemOpenAL));
     int flags;
     if (p.systemOpenAL)
     {
         if (!loadOpenAL("OpenAL32.dll"))
         {
+            audioStartupTrace("[AUDIO] OpenAL stage=library system=1 result=2\n");
 #if defined(_WIN32)
             g_soundTrace->warning(sndFormat("OpenAL error: Could not find OpenAL32.dll"), kFile, 90);
 #else
@@ -123,6 +129,7 @@ int OpenALProvider::open(const std::string& name)
     {
         if (!loadOpenAL("BF2OpenAL.dll"))
         {
+            audioStartupTrace("[AUDIO] OpenAL stage=library system=0 result=2\n");
             g_soundTrace->warning(sndFormat("OpenAL error: Could not find %s.", "BF2OpenAL.dll"), kFile, 102);
             close();
             return 2;
@@ -140,6 +147,7 @@ int OpenALProvider::open(const std::string& name)
     setOpenALFlags(flags);
     if (!m_device)
     {
+        audioStartupTrace("[AUDIO] OpenAL stage=device result=4\n");
         g_soundTrace->warning(sndFormat("OpenAL error: Failed to open device %s", name.c_str()), kFile, 111);
         close();
         return 4;
@@ -154,15 +162,19 @@ int OpenALProvider::open(const std::string& name)
         ALint attributes[4] = { ALC_FREQUENCY, 44100, 0, 0 };
         m_context = alc_CreateContext(m_device, attributes);
     }
-    if (alc_GetError(m_device))
+    const ALenum createError = alc_GetError(m_device);
+    if (!m_context || createError)
     {
+        audioStartupTrace("[AUDIO] OpenAL stage=context result=4 error=0x%x\n", unsigned(createError));
         close();
         return 4;
     }
     m_deviceName = name;
-    alc_MakeContextCurrent(m_context);
-    if (alc_GetError(m_device))
+    const ALboolean current = alc_MakeContextCurrent(m_context);
+    const ALenum currentError = alc_GetError(m_device);
+    if (!current || currentError)
     {
+        audioStartupTrace("[AUDIO] OpenAL stage=activate result=4 error=0x%x\n", unsigned(currentError));
         close();
         return 4;
     }
@@ -170,12 +182,14 @@ int OpenALProvider::open(const std::string& name)
     // exposes EAX 5.0 (i.e. it is Creative's own).
     if ((getOpenALFlags() & 1) && g_soundProperties->get(SoundProperties::AllowAnySystemOpenAL) < 0.5f && !detectEax5())
     {
+        audioStartupTrace("[AUDIO] OpenAL stage=eax5 result=3\n");
         g_soundTrace->warning(sndFormat("OpenAL error: Could not use system OpenAL, since it does not support EAX5.0"), kFile, 144);
         close();
         return 3;
     }
     if (!countVoices())
     {
+        audioStartupTrace("[AUDIO] OpenAL stage=voices result=4\n");
         close();
         return 4;
     }
@@ -195,9 +209,11 @@ int OpenALProvider::open(const std::string& name)
     g_soundProperties->set(SoundProperties::Use2dOcclusion, p.use2dOcclusion ? 1.0f : 0.0f);
     if (!checkOpenALError("open device"))
     {
+        audioStartupTrace("[AUDIO] OpenAL stage=setup result=4\n");
         close();
         return 4;
     }
+    audioStartupTrace("[AUDIO] OpenAL stage=ready result=0 capacity=%d eax=%d\n", m_maxVoices, m_eaxVersion);
     return 0;
 }
 

@@ -40,8 +40,12 @@ static IBase* seamHost;
 static void logCall(const std::string& entry){ soundLog.push_back(entry); }
 
 namespace dice { namespace hfe {
-// [TEMP] Core/Globals.cpp storage for this isolated executable. The real BfSound
-// console bindings are linked, but this fixture never selects an object template.
+// [TEMP] Core/Globals.cpp storage for this isolated executable.
+#if defined(BF2_AUDIO_SETTINGS_STANDALONE)
+// Do not link the full game's console registration for the Windows settings test.
+IBfSound* g_bfSound=nullptr;
+int BfSoundNull::release(){std::abort();} // the observer is stack-owned
+#endif
 IGame* game=nullptr;
 ClassManager* classManager=nullptr;
 #if defined(__APPLE__)
@@ -337,6 +341,70 @@ static void checkSavedProfiles()
     g_bfSound=nullptr;
 }
 
+static void checkProviderStartup()
+{
+    memorySamples={1024u*1024*1024};
+    SoundEngineObserver engine;
+    SoundFacadeObserver facade(&engine);
+    g_bfSound=&facade;
+    game=nullptr;
+    const std::string hardware="AudioSettings.setProvider \"hardware\"\n";
+    for(bool eax : {true,false}){
+        AudioSettings owner;
+        IAudioSettings* api=&owner;
+        soundLog.clear();
+        for(int profile=0;profile<2;++profile){
+            api->setDefaults();
+            api->setProvider("");
+            api->setEnableEAX(eax);
+            check(api->apply(false) && api->getProvider()=="hardware" && !api->hasChanges(),
+                  "empty provider normalizes before comparing Default and player settings");
+            check(soundLog.size()==9 && logEntry(8,eax?"initialize 0 2 32":"initialize 0 1 32"),
+                  "one hardware initialization across both profiles, preserving the EAX switch");
+            check(api->getSettingsScript().find(hardware)!=std::string::npos,"never persist the empty startup value");
+        }
+    }
+    for(int retry : {0,4}){
+        AudioSettings owner;
+        IAudioSettings* api=&owner;
+        api->setProvider("");
+        facade.initializeResults={4,retry};
+        soundLog.clear();
+        check(!api->apply(false) && logEntry(8,"initialize 0 2 32") && logEntry(17,"initialize 0 6 32"),
+              "a failed start still retries software and reports the first error");
+        check(api->getSettingsScript().find(hardware)!=std::string::npos && api->hasChanges(),
+              "saving after either retry outcome leaves hardware pending for the next attempt");
+        soundLog.clear();
+        check(api->apply(false) && logEntry(8,"initialize 0 2 32") && !api->hasChanges(),
+              "saving did not mark a failed request as applied");
+    }
+    {
+        AudioSettings owner;
+        IAudioSettings* api=&owner;
+        api->setProvider("software");
+        api->setSoundQuality("Medium");
+        api->setMusicVolume(0.25f);
+        facade.initializeResults={1,1};
+        check(!api->apply(false),"simulate no output device on first start");
+        const auto script=api->getSettingsScript();
+        check(script.find("setProvider \"software\"\n")!=std::string::npos &&
+              script.find("setSoundQuality \"Medium\"\n")!=std::string::npos &&
+              script.find("setMusicVolume 0.25\n")!=std::string::npos,"keep requested settings without a device");
+        check(api->apply(false),"output available again");
+        api->setProvider("creative");
+        facade.initializeResults={4,0};
+        check(!api->apply(false) && api->getSettingsScript()==script,"failed switch keeps the last applied profile");
+    }
+    {
+        AudioSettings owner;
+        IAudioSettings* api=&owner;
+        api->setProvider("unknown");
+        api->apply(false);
+        check(api->getSettingsScript().find(hardware)!=std::string::npos,"do not persist an unrecognized row");
+    }
+    g_bfSound=nullptr;
+}
+
 static void checkApplyRecord()
 {
     memorySamples={1024u*1024*1024};   // both records reset to High
@@ -530,7 +598,11 @@ int main()
 #if defined(_WIN32)
     SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
     _set_abort_behavior(0,_WRITE_ABORT_MSG|_CALL_REPORTFAULT);
+#if defined(_WIN64)
+    check(sizeof(void*)==8,"x64 fixture");
+#else
     check(sizeof(void*)==4,"x86 fixture");
+#endif
 #endif
     check(installMemoryObserver(),"install actual import observer");
     checkData();
@@ -543,7 +615,7 @@ int main()
         check(AudioSettingsFixture::current(*owner).provider.empty() && defaults(AudioSettingsFixture::pending(*owner)),"only current provider cleared after resets");
         check(AudioSettingsFixture::enums(*owner) && AudioSettingsFixture::status(*owner)==0,"actual ordered enum metadata and status");
         check(api->getFileName()=="Audio.con","actual filename virtual");
-        check(api->getSettingsScript().find("setProvider \"\"\n")!=std::string::npos,"script virtual serializes current record");
+        check(api->getSettingsScript().find("setProvider \"hardware\"\n")!=std::string::npos,"fresh profile has a usable provider");
         check(api->getRef()==1 && api->queryInterface(IID_IBase)==owner && api->queryInterface(IID_IAudioSettings)==owner,"factory/interface identity and no retain");
         check(!api->queryInterface(0xffffffff) && api->getRef()==1,"unsupported IID does not retain");
         api->addRef();check(api->release()==1 && !frees,"nonfinal release retains owner");
@@ -556,6 +628,7 @@ int main()
     captureOwner=true;frees=0;check(!AudioSettings::create(0xffffffff,nullptr) && frees==1 && !captureOwner,"unknown factory IID releases real native owner");watchedOwner=nullptr;
     checkApply();
     checkSavedProfiles();
+    checkProviderStartup();
     checkApplyRecord();
     checkPhase2Slots();
     std::printf("AudioSettings:%u/%u passed; native owner=%zu data=%zu enum=%zu\n",checks-failures,checks,sizeof(AudioSettings),sizeof(AudioSettingsData),sizeof(AudioSettingsEnum));

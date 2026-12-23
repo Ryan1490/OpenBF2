@@ -7,6 +7,7 @@
 // Code/BF2/RendDX9/BF2Render.cpp's BF2_IMAGE_RENDDX9 guard. Build with Code\Build\bf2audio.cmd.
 #if defined(BF2_IMAGE_BF2AUDIO)
 #include "BfSoundEngine.h"
+#include "AudioStartupTrace.h"
 #include "Acoustics.h"
 #include "Sound.h"
 #include "Sample.h"
@@ -299,6 +300,7 @@ int BfSoundEngine::initialize(SoundQuality quality, const char* provider, int vo
 {
     if (!win32::hasSoundDevice())
     {
+        audioStartupTrace("[AUDIO] engine stage=device result=1\n");
         g_soundTrace->warning(sndFormat("No sound card detected"), kFile, 583);
         return 1;
     }
@@ -316,7 +318,10 @@ int BfSoundEngine::initialize(SoundQuality quality, const char* provider, int vo
         unloadFiles(true, false);
         const int err = openProvider(name);
         if (err)
+        {
+            audioStartupTrace("[AUDIO] engine stage=provider result=%d\n", err);
             return err;
+        }
         updateVoiceLimit(voices);
         setMasterVolume(m_masterVolume);
         m_initialized = true;
@@ -326,6 +331,7 @@ int BfSoundEngine::initialize(SoundQuality quality, const char* provider, int vo
         if (musicWasPlaying)
             musicPlay();
     }
+    audioStartupTrace("[AUDIO] engine stage=ready result=0 voices=%d eax=%d\n", m_voices, getEaxVersion());
     return 0;
 }
 
