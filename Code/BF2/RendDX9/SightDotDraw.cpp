@@ -5,6 +5,7 @@
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include "../../RendDX9Abi/Frontier.h"
 #include "RendDX9Base.h"
+#include "ShaderLoading.h"
 #include "Texture.h"
 #include "../Core/EventManager.h"
 #include "../RendMisc/IRenderView.h"
@@ -12,6 +13,7 @@
 
 #include <d3d9.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <string>
 #include <utility>
@@ -79,7 +81,10 @@ bool onScreen(const D3DVIEWPORT9& screen, IRenderView& view, const Vec3& way, Co
         return false;
     corner.x = screen.X + 0.5f * (1.0f + at[0] / at[3]) * screen.Width - 0.5f;
     corner.y = screen.Y + 0.5f * (1.0f - at[1] / at[3]) * screen.Height - 0.5f;
-    corner.z = at[2] / at[3];
+    // As the weapon has written it: where the mod's shaders write a logarithmic depth the whole weapon is nearer than any depth of the
+    // projection, and what is behind the glass would hide the picture.
+    static const float s_scale = 1.0f / std::log(10001.0f);
+    corner.z = modShaderRules().logDepth ? s_scale * std::log(1.0f + at[3]) : at[2] / at[3];
     corner.w = 1.0f / at[3];
     return true;
 }

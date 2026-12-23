@@ -104,7 +104,8 @@ AccessoryTemplate.set weaponHud.altGuiIndex 0
 The line can be there up to four times, for the marks of a telescope and what shines on them; the last one lies on top.
 
 The picture stays on the target while the weapon moves to the side, goes with the weapon when that turns, and is gone when the glass is not before the
-eye. Bullets go where they always went: to the middle of the view. The second line above takes the dot out of the interface.
+eye. What is nearer to the eye than the glass hides it, whether the shaders of the mod write a plain or a logarithmic depth. Bullets go where they always
+went: to the middle of the view. The second line above takes the dot out of the interface.
 
 `WeaponTemplate.dot` does the same for a weapon that a mod has with its sight on. With `WeaponTemplate.eyePoint` and its fourth number the engine knows how
 far the weapon points up while he aims, and has the sight look straight ahead.
