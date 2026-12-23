@@ -2,6 +2,8 @@
 // [RETIRE-WHEN: aidll-02-skeleton] Validate strategy loading and selection at runtime.
 
 #include "SAI.h"
+#include "../Brain/CommanderBrain.h"
+#include "../../../../Game/Command/CommandLink.h"
 #include "../../../../Platform/X87Compat.h"
 #include "../AIUtils/TimerArithmetic.h"
 #include "../AIUtils/SquadTickArithmetic.h"
@@ -560,7 +562,8 @@ void SAI::update(double budget)
         {
             if (!updateStrategicObjects())
                 return;
-            checkCommanderUseArtillery();
+            if (!brain::commands(m_side))       // [CHOSEN, not recovered] docs/bot-commander.md: he has his own reasons
+                checkCommanderUseArtillery();
         }
         m_int18C = 7;
         if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
@@ -605,14 +608,14 @@ void SAI::update(double budget)
             return;
         // fall through
     case 12:
-        if (!m_flag1D1)
+        if (!m_flag1D1 && !brain::commands(m_side))         // [CHOSEN, not recovered] docs/bot-commander.md: the squads are his
             distributeDefence();
         m_int18C = 13;
         if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     case 13:
-        if (!m_flag1D1)
+        if (!m_flag1D1 && !brain::commands(m_side))
             distributeAttack();
         m_int18C = 14;
         if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
@@ -626,7 +629,7 @@ void SAI::update(double budget)
         timer->getUpdateTime(); // Shipped final sample, discarded without another budget check.
         return;
     case 15:
-        if (!m_flag1D1)
+        if (!m_flag1D1 && !brain::commands(m_side))
             distributeWithNoAreas();
         m_int18C = 19;
         timer->getUpdateTime();
@@ -885,6 +888,8 @@ bool SAI::isPlayerCommander()
 // last call left); the courier passes it on and the engine ignores it. This build answers false.
 bool SAI::playerRequestsArtillery(int playerId, Vec3 position)
 {
+    if (brain::asksCommander(m_side, playerId, command::AssetArtillery, position))      // [CHOSEN, not recovered] docs/bot-commander.md
+        return false;
     if (m_flag1D1)
         return false;
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
@@ -925,6 +930,8 @@ bool SAI::playerRequestsArtillery(int playerId, Vec3 position)
 // [CHOSEN, not recovered] no shipped return value; see playerRequestsArtillery.
 bool SAI::playerRequestsUav(int playerId, Vec3 position)
 {
+    if (brain::asksCommander(m_side, playerId, command::AssetDrone, position))
+        return false;
     if (m_flag1D1)
         return false;
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
@@ -951,6 +958,8 @@ bool SAI::playerRequestsUav(int playerId, Vec3 position)
 // denial type 0. [CHOSEN, not recovered] no shipped return value; see playerRequestsArtillery.
 bool SAI::playerRequestsSupply(int playerId, Vec3 position)
 {
+    if (brain::asksCommander(m_side, playerId, command::AssetCrate, position))
+        return false;
     if (m_flag1D1)
         return false;
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
@@ -977,6 +986,8 @@ bool SAI::playerRequestsSupply(int playerId, Vec3 position)
 // and denial type 4. [CHOSEN, not recovered] no shipped return value; see playerRequestsArtillery.
 bool SAI::playerRequestsVehicleDrop(int playerId, Vec3 position)
 {
+    if (brain::asksCommander(m_side, playerId, command::AssetVehicle, position))
+        return false;
     if (m_flag1D1)
         return false;
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
@@ -1001,6 +1012,13 @@ bool SAI::playerRequestsVehicleDrop(int playerId, Vec3 position)
 
 void SAI::updateRequestDenyTimers()
 {
+    if (m_flag1D1 && brain::commands(m_side))       // [CHOSEN, not recovered] docs/bot-commander.md: a player may take the post from a bot with answers under way
+    {
+        for (auto it = m_denyRequests.begin(); it != m_denyRequests.end(); ++it)
+            ::operator delete(*it);
+        m_denyRequests.clear();
+        return;
+    }
     // Cancellation deliberately retains the shipped
     // invalid-iterator defect: erases, then reads the erased
     // node; frees it, then reads [edi]. A nonempty queue

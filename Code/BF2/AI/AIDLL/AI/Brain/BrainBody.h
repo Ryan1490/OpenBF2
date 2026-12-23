@@ -36,6 +36,8 @@ private:
 WalkAsTold* walkAsTold(Bot* bot, int patternId);
 // Puts the gun back in his hands after a medikit, a grenade or a charge. Never ends.
 BAPStatement* keepGun(int patternId);
+// Presses what his tool wants while he is at work (WorkBrain.h). Never ends.
+BAPStatement* useTools(int patternId);
 // For his eyes while no plan of his aims: looks where gaze(bot) says.
 BotScript* lookAsTold(Bot* bot);
 

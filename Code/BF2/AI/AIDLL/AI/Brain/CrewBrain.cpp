@@ -9,6 +9,7 @@
 
 #include "BrainLog.h"
 #include "BrainSettings.h"
+#include "CommanderBrain.h"
 #include "CrewRules.h"
 #include "Objectives.h"
 #include "SoldierBrain.h"
@@ -303,7 +304,8 @@ void muster(double time)
     {
         BotMain* const bot = static_cast<BotMain*>(IBotManager::instance->getBotFromId(i));
         if (!bot || !leads(bot) || bot->isDeactivated() || bot->isDead() || bot->getManDown() || !bot->getPlayer()
-            || !bot->getPlayer()->getIsAlive() || (bot->getSide() != 1 && bot->getSide() != 2) || ledByPlayer(bot))
+            || !bot->getPlayer()->getIsAlive() || (bot->getSide() != 1 && bot->getSide() != 2) || (ledByPlayer(bot) && !toldOf(bot))
+            || isPosted(bot))
             continue;
         Information* const own = selfOf(bot);
         if (!own)
@@ -313,7 +315,7 @@ void muster(double time)
         man.own = own;
         man.id = bot->getBotId();
         man.side = bot->getSide();
-        man.key = squadKey(bot);
+        man.key = isOnHisOwn(bot) ? 200000 + static_cast<int>(man.id) : squadKey(bot);
         man.at = own->getPosition();
         if (own->isOfType(ITSoldier))
             man.foot = isFree(bot, own);
@@ -2415,6 +2417,51 @@ bool seatTask(BotMain* bot, Task& task)
     task.since = seat->since;
     task.until = seat->since + 60.0;
     return true;
+}
+
+bool seatsNear(int side, const Vec3& at, float metres)
+{
+    const std::vector<Chance> free = unused(side, now());
+    for (std::size_t i = 0; i < free.size(); ++i)
+        if (flat(free[i].primary->getPosition(), at) < metres)
+            return true;
+    return false;
+}
+
+bool seatBeside(BotMain* bot, Information* his, unsigned int& seat, Vec3& at)
+{
+    const int side = bot->getSide();
+    Information* whole = his->isOfType(ITSoldier) ? 0 : his->isPrimary() ? his : infoOf(his->getPrimaryObject(side));
+    if (!whole)
+    {
+        float least = 60.0f;
+        const std::vector<Chance> free = unused(side, now());
+        for (std::size_t i = 0; i < free.size(); ++i)
+            if (free[i].seats > 1 && flat(free[i].primary->getPosition(), his->getPosition()) < least)
+            {
+                least = flat(free[i].primary->getPosition(), his->getPosition());
+                whole = free[i].primary;
+            }
+    }
+    if (!whole || flat(whole->getPosition(), standsAt(selfOf(bot))) > 90.0f)
+        return false;
+    const std::vector<unsigned int> seats = seatsOf(whole, side);
+    // The wheel is for the leader, who is not in it yet.
+    for (std::size_t i = 1; i < seats.size(); ++i)
+    {
+        Information* const one = infoOf(seats[i]);
+        if (!one || !one->getUnit() || one->getUnit()->isOccupied())
+            continue;
+        bool meant = false;
+        for (std::map<unsigned int, Wish>::const_iterator it = wishes.begin(); it != wishes.end() && !meant; ++it)
+            meant = it->first != bot->getBotId() && it->second.first == seats[i] && now() < it->second.second;
+        if (meant)
+            continue;
+        seat = seats[i];
+        at = whole->getPosition();
+        return true;
+    }
+    return false;
 }
 
 void missesSeat(BotMain* bot, const char* why)

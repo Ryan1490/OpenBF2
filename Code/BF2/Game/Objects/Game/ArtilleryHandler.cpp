@@ -571,6 +571,15 @@ void ArtilleryHandler::requestFire()
         reportFire(target->getAbsolutePosition(), true);
 }
 
+float ArtilleryHandler::getSecondsLeft() const
+{
+    const unsigned int since = static_cast<unsigned int>(WorldPref::getTickCount()) - static_cast<unsigned int>(m_fireAtTick);
+    const unsigned int wait = static_cast<unsigned int>(m_minIntervalTicks) - static_cast<unsigned int>(m_fireDelayTicks);
+    if (m_firePending)
+        return (m_minIntervalTicks > m_fireDelayTicks ? m_minIntervalTicks : m_fireDelayTicks) / 30.0f;
+    return since < wait ? (wait - since) / 30.0f : 0.0f;
+}
+
 void ArtilleryHandler::failedFire()
 {
     const Vec3 zero = Vec3::getZero();
