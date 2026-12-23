@@ -1501,16 +1501,13 @@ bool RaShader::build()
     if (IDirect3DPixelShader9* const pixelShader =
             static_cast<IDirect3DPixelShader9*>(stateManagerCurrentPixelShader()))
     {
-#if defined(__APPLE__) || defined(BF2_LINUX_CLIENT)
-        // [CHOSEN, not recovered] D3D shader tokens are 32-bit even on LP64.
-        DWORD function[16384 / sizeof(DWORD)];
-#else
-        unsigned long function[16384 / sizeof(unsigned long)];
-#endif
-        UINT          size = 0;
+        // [CHOSEN, not recovered] Sized by the first call instead of retail's 16 KB on the stack: a shader of the
+        // Direct3D 11/12 layer is longer. D3D shader tokens are 32-bit even on LP64.
+        UINT size = 0;
         pixelShader->GetFunction(0, &size);
-        pixelShader->GetFunction(function, &size);
-        shaderModel = static_cast<int>((::D3DXGetShaderVersion(function) >> 8) & 0xFFu);
+        std::vector<DWORD> function(size / sizeof(DWORD) + 1, 0u);
+        pixelShader->GetFunction(function.data(), &size);
+        shaderModel = static_cast<int>((::D3DXGetShaderVersion(function.data()) >> 8) & 0xFFu);
     }
     stateManagerPop();
 
