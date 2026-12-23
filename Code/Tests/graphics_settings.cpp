@@ -92,6 +92,7 @@ void theRenderer()
     check(rendererState("dx12", "dx12", "dx11") == RendererFellBack, "another start would not help");
     check(rendererState("dx12", "dx12", "d3d9") == RendererFellBack, "nor here");
     check(rendererState("dx12", "dx12", "") == RendererAsWanted, "an engine that does not say it");
+    check(rendererState("d3d9", "d3d9", "dx12") == RendererAsWanted && rendererState("d3d9", "d3d9", "dx11") == RendererAsWanted, "asked for on the command line: nothing has failed");
 }
 
 // Each setting has its words in every language: "name | label | help".

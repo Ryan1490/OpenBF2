@@ -53,7 +53,8 @@ std::string screenFormat(int width, int height);            // "4:3", "16:10", "
 std::string presetValue(const Setting& setting, Preset preset);     // empty when the preset leaves it alone
 
 // The renderer that is wanted, the one that was wanted when the game was started, and the one that draws. A card that cannot
-// do what was wanted gets another one: then the page must not promise that the next start will help.
+// do what was wanted gets a simpler one: then the page must not promise that the next start will help. The command line may
+// ask for a better one than the player has chosen; that is as wanted.
 enum RendererState { RendererAsWanted, RendererAtNextStart, RendererFellBack };
 RendererState rendererState(const std::string& wanted, const std::string& atStart, const std::string& inUse);
 
