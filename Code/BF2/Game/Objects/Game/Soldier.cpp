@@ -1568,6 +1568,35 @@ void Soldier::playDamageAnimations()
     }
 }
 
+// [CHOSEN, not recovered] Battlefield 2 has no gestures; the conditions are those of Battlefield 2142
+// (BF2142.exe 0x5EDBF0: third person, not sprinting, not prone, weapon allows it) plus three of ours,
+// the ragdoll, and hands taken by a ladder, a zipline or a grappling hook. The post layer matters:
+// the weapon's third-person pose drives the same bones and is applied after the soldier's own layer.
+const char* Soldier::playEmote(const std::string& name)
+{
+    if (name.empty())
+        return "no name";
+    if (m_characterMode != 1 || !m_animationSystem3P)
+        return "soldier not shown in third person";
+    if (m_ragDoll)
+        return "ragdoll";
+    if (getIsSprinting())
+        return "sprinting";
+    if (getPose() == SoldierPose_Prone)
+        return "prone";
+    if (m_ladderId || m_ziplineId || m_grapplingHookId)
+        return "climbing";
+
+    IObject* const item = getItem(m_activeItemIndex);
+    const IObjectTemplate* const itemTemplate = item ? item->getTemplate() : 0;
+    if (itemTemplate && itemTemplate->getClassID() == CID_GenericFireArmTemplate
+        && !static_cast<const GenericFireArmTemplate*>(itemTemplate)->m_allowEmoteAnimation)
+        return "weapon forbids it";
+
+    return m_animationSystem3P->playPostTrigger(name, false)
+        ? 0 : "unknown trigger or animation system busy";
+}
+
 // ELF / 50 B PE. "Is weapon slot 0 present and enabled" - bit 0 of the IObject +0x04 flags
 // word is its disable flag. Retail deliberately calls getActiveWeapon(0) twice.
 bool Soldier::hasHandWeaponActive()

@@ -9,6 +9,8 @@
 #include "../../Math/Vec3.h"            // the listener position - playSoldierVO, getFreeVOSoundIndex
 #include "../Objects/Game/Soldier.h"    // Soldier::getTeam (+0x1F0) / say - the local soldier VO
 #include <cmath>                        // sqrt - playSoldierVO's range test
+#include <cstdarg>                      // RadioEmotes.log
+#include <cstdio>
 #include <cstdlib>                      // rand - getSpeechId
 #include <cstring>                      // memset - the speech table
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
@@ -22,6 +24,21 @@ namespace {
 world::Soldier* iobjectToSoldier(world::IObject* object)
 {
     return static_cast<world::Soldier*>(object);
+}
+
+// [CHOSEN, not recovered] RadioEmotes.log in the working directory: every gesture a mod declares,
+// then each one played or refused. Never created for a mod without addEmoteTrigger.
+void logEmote(const char* format, ...)
+{
+    static std::FILE* const file = std::fopen("RadioEmotes.log", "w");
+    if (!file)
+        return;
+    va_list arguments;
+    va_start(arguments, format);
+    std::vfprintf(file, format, arguments);
+    va_end(arguments);
+    std::fputc('\n', file);
+    std::fflush(file);
 }
 } // anonymous namespace
 
@@ -193,6 +210,36 @@ int VoiceMessages::addHelpMessage(const std::string& name, const std::string& sa
     else
         m_helpSamples.push_back(std::string());
     return index;
+}
+
+// [CHOSEN, not recovered] Battlefield 2142 has the command (BF2142.exe 0x4D83E0), Battlefield 2 does
+// not. The gesture is kept by message id, so every voice and variant of the message shares it.
+void VoiceMessages::addEmoteTrigger(const std::string& emote)
+{
+    if (m_messages.empty())
+    {
+        logEmote("addEmoteTrigger %s ignored: no message yet", emote.c_str());
+        return;
+    }
+    const int message = static_cast<int>(m_messages.size()) - 1;
+    m_emotes[message] = emote;
+
+    const char* name = "?";
+    for (std::map<std::string, int>::const_iterator it = m_messages.begin(); it != m_messages.end(); ++it)
+        if (it->second == message)
+            name = it->first.c_str();
+    logEmote("message %d %s: gesture %s", message, name, emote.c_str());
+}
+
+// [CHOSEN, not recovered] See the header.
+void VoiceMessages::playEmote(int message, world::IObject* soldier, int playerId)
+{
+    const std::map<int, std::string>::const_iterator emote = m_emotes.find(message);
+    if (emote == m_emotes.end())
+        return;
+    const char* const refusal = iobjectToSoldier(soldier)->playEmote(emote->second);
+    logEmote("player %d, message %d, gesture %s: %s", playerId, message, emote->second.c_str(),
+             refusal ? refusal : "played");
 }
 
 // Builds radio, filter, local-voice and help sounds from the collected samples.

@@ -255,6 +255,10 @@ public:
     bool  hasRagdollLanded() const;
     void  triggerDieAnimation();                              // SoldierAnimation.cpp
     void  playDamageAnimations();
+    // [CHOSEN, not recovered] Plays a radio gesture over the held weapon's pose, by the name of a
+    // trigger of the third-person animation system; an unknown name is refused.
+    // Returns null once it plays, else a short reason for the log.
+    const char* playEmote(const std::string& name);
     void  reviveAnimations();
     void  updateThirdPersonAnimations(float, bool);           // SoldierAnimation.cpp
     void  updateFirstPersonAnimations(float);                 // / client PE 0x61D8A0, SoldierAnimation.cpp

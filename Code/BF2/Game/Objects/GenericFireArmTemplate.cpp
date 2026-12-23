@@ -27,6 +27,9 @@ GenericFireArmTemplate::GenericFireArmTemplate()
     m_coolDownPerSec = 0.0f;                         // +436
     m_overheatPenalty = 0.0f;                        // +440
     m_inheritHeatFromPrimary = false;                // +444
+    // [CHOSEN, not recovered] Battlefield 2142 defaults to off and enables it weapon by weapon.
+    // Here the addEmoteTrigger lines already opt a mod in, so weapons allow it unless told not to.
+    m_allowEmoteAnimation = true;
     m_itemIndex = -1;                                // +448
     m_itemType = 0;                                  // +452
     m_velocity = 600.0f;                             // +456 - the shipped default muzzle velocity
@@ -193,6 +196,7 @@ bool GenericFireArmTemplate::makeScript(io::IStream* stream)
         if (m_coolDownPerSec != 0.0f) out << "ObjectTemplate.coolDownPerSec " << m_coolDownPerSec << std::endl;
         if (m_overheatPenalty != 0.0f) out << "ObjectTemplate.overheatPenalty " << m_overheatPenalty << std::endl;
     }
+    if (!m_allowEmoteAnimation) out << "ObjectTemplate.allowEmoteAnimation 0" << std::endl;
     if (m_setHideFirstPerson) out << "ObjectTemplate.setHideFirstPerson " << m_setHideFirstPerson << std::endl;
     if (!m_blockInputOnRotBundle.empty())
         out << "ObjectTemplate.blockInputOnRotBundle " << m_blockInputOnRotBundle << std::endl;

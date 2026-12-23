@@ -109,6 +109,9 @@ public:
     /* 436 */ float m_coolDownPerSec;
     /* 440 */ float m_overheatPenalty;               // written via setOverheatPenalty (clamped)
     /* 444 */ bool  m_inheritHeatFromPrimary;        // alt-fire shares the primary's heat pool
+    // [CHOSEN, not recovered] allowEmoteAnimation (docs/radio-emotes.md): whether a soldier holding
+    // this weapon plays radio gestures. Kept in retail's padding, so no offset or size changes.
+    /* 445 */ bool  m_allowEmoteAnimation;
 protected:
 
     /* 448 */ int   m_itemIndex;
