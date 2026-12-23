@@ -721,6 +721,14 @@ public:
     virtual std::vector<PlanFile> planFiles() { return std::vector<PlanFile>(); }       // for this level and mode
     virtual void planKeep(const std::vector<PlanFile>&) {}                              // his own ones, all of them
     virtual void commandSky(bool /*on*/, double /*x*/, double /*z*/, double /*wide*/, double /*high*/) {}       // metres of the whole picture; for each picture
+    // The wall of the cameras (docs/cameras.md): where the last picture of a squad is to be seen, in pixels of the page. For each picture.
+    struct CommandStill { int squad = 0; double left = 0.0, top = 0.0, right = 0.0, bottom = 0.0; };
+    virtual void commandStills(const std::vector<CommandStill>& /*all*/) {}
+    virtual int  commandSeen(int /*squad*/) { return -1; }      // seconds since that picture; -1: there is none
+    virtual bool commandWall() { return true; }                 // whether he wants that wall
+    virtual void commandWall(bool /*on*/) {}
+    // What lies there in the picture of the camera, 0 to 1 from the left and from the top. false: the sky.
+    virtual bool commandPoint(double /*across*/, double /*down*/, double& /*x*/, double& /*z*/) { return false; }
     virtual void fieldWords(const std::vector<std::string>&, const std::vector<std::string>&) {}    // the orders and the requests in his language
     virtual void squadLead(int) {}                              // SquadMan::player gets the lead
     virtual void squadTake() {}                                 // the player himself does

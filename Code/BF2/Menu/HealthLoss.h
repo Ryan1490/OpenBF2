@@ -12,6 +12,7 @@ struct HealthLoss
     const float* value = 0;                 // of HudVehicleInformation; what the bars of the HUD are bound to
     float        late = 0.0f;               // the bar ends there for the moment, 0 to 1
     bool         shows = false;
+    float        colour[3] = { 1.0f, 0.32f, 0.26f };            // Combat.loss of the mod
     // Where the last one was drawn, 0 to 1 across the screen: what he has lost is written beside it.
     bool         known = false;
     float        left = 0.0f, top = 0.0f, right = 0.0f, bottom = 0.0f;

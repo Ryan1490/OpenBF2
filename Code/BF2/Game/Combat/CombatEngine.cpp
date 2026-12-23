@@ -471,7 +471,7 @@ void frame()
         s_here.loss.step(life, now);
     s_here.lived = lives;
     bar.late = s_here.loss.late();
-    bar.shows = lives && chosen("field.hurt") != "never";
+    bar.shows = lives && pages::feature("healthLoss") && chosen("field.hurt") != "never";
     s_here.killer.step(now, s_here.rules.view, lookNamed(chosen("field.killer")), player && player->getIsAlive() && player->getIsManDown());
     hitsound::step();
 }

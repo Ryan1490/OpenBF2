@@ -357,6 +357,7 @@ private:
 class InventedGame : public modernmenu::Game
 {
 public:
+    int  commandSeen(int squad) override { return squad == 2 ? 6 : squad == 3 ? 2 : -1; }
     std::string commandKey(const std::string& deed) override
     {
         static const std::map<std::string, std::string> meant = { { "attack", "A" }, { "defend", "D" }, { "go", "G" }, { "destroy", "X" }, { "regroup", "R" }, { "hold", "H" }, { "all", "S" }, { "eyes", "E" },

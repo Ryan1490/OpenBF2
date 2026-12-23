@@ -27,6 +27,7 @@ void asked(const std::wstring& text);           // likewise: a question to him, 
 // of the scores, which are the HUD's; the page is back when he lets go of it.
 bool frame(bool wanted, bool scores);
 bool shown();
+bool waits(std::string& army);                  // he is on that page to come in: of which army
 bool interfaceDrawn();                          // a film or a picture may be without the HUD
 void stop();                                    // the page cannot be drawn: the screen of the mod comes back
 
