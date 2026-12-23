@@ -123,7 +123,7 @@ namespace brain {
     X(Crew, patrol, 60, 10, 900)            /* seconds armour stays at a post while there is nothing to take */      \
     X(Command, side, 0, 0, 2)               /* 1 or 2: only that side has a commander of ours, to compare */         \
     X(Command, seat, 1, 0, 1)               /* 0: no bot takes the post of commander; the side is led all the same */ \
-    X(Command, seatFrom, 8, 2, 64)          /* men of the side from which one can be spared for it */                \
+    X(Command, seatFrom, 12, 2, 64)         /* men of the side from which one can be spared for it */                \
     X(Command, wait, 20, 0, 600)            /* seconds the post is free before a bot takes it */                     \
     X(Command, assist, 2, 0, 3)             /* a player at the post: 0 nothing, 1 proposes, 2 fills in, 3 decides */ \
     X(Command, takes, 60, 10, 3600)         /* seconds without a sign of him from which 2 does everything */         \

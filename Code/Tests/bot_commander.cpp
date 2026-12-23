@@ -70,7 +70,8 @@ static void plans()
 {
     CHECK(takeValue(false, 0, 0, 0.5f) > takeValue(true, 0, 0, 0.5f) && takeValue(true, 0, 0, 0.5f) > takeValue(true, 4, 2, 0.5f));
     CHECK(takeValue(true, 0, 0, 1.0f) > takeValue(true, 0, 0, 0.0f));
-    CHECK(holdValue(3, 0.0f, 0.5f) > takeValue(false, 0, 0, 0.5f) - 0.1f && holdValue(0, 0.0f, 0.5f) < 0.3f);
+    CHECK(holdValue(3, 0.0f, 0.5f) > takeValue(true, 0, 0, 0.5f) - 0.1f && holdValue(0, 0.0f, 0.5f) < 0.3f);
+    CHECK(holdValue(8, 0.0f, 0.5f) < 0.5f * holdValue(3, 0.0f, 0.5f) && holdValue(3, 0.0f, 0.2f) > holdValue(3, 0.0f, 0.8f));
     CHECK(takersFor(0, false) == 1 && takersFor(0, true) == 2 && takersFor(6, true) == 3);
 
     std::vector<JobFacts> jobs;

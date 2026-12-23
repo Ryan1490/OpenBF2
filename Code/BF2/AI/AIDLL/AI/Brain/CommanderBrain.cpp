@@ -1521,7 +1521,7 @@ void jobsOf(Side& side, const std::vector<Squad>& squads, const std::vector<Know
         {
             job.kind = MissionHold;
             job.value = holdValue(known, 0.0f, need);
-            job.wanted = known >= 4 ? 2 : 1;
+            job.wanted = known >= 4 && need < 0.4f ? 2 : 1;
             job.most = job.wanted;
             std::snprintf(why, sizeof(why), "ours, %d enemies known there, need to attack %.2f", known, need);
         }

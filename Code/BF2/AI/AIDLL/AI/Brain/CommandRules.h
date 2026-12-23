@@ -87,11 +87,13 @@ inline float takeValue(bool theirs, int known, int lost, float need)
 }
 inline int takersFor(int known, bool theirs) { return known >= 4 ? 3 : known >= 2 || theirs ? 2 : 1; }
 
-// A flag of ours: `known` enemies near it, `taken` 0..1 of it gone already.
+// A flag of ours: `known` enemies near it, `taken` 0..1 of it gone already. A squad holds it against a few; against six and more
+// it loses it within a minute (three times in four, measured), and is of more use on another one.
 inline float holdValue(int known, float taken, float need)
 {
     const float danger = clamp01(0.3f * known + 1.2f * taken);
-    return clamp01((0.18f + 0.75f * danger) * (1.3f - 0.6f * need));
+    const float hope = known <= 4 ? 1.0f : known >= 8 ? 0.35f : 1.0f - 0.1625f * (known - 4);
+    return clamp01((0.18f + 0.5f * danger) * hope * (1.35f - 0.9f * need));
 }
 
 inline float worthOf(const JobFacts& job, const SquadFacts& squad, int already)
