@@ -14,6 +14,13 @@ a mod or the console can set them.
 | `openbf2.controls.rawMouse 0/1` | 0 | Windows' raw input in place of DirectInput; can change in a game |
 | `openbf2.controls.windowsKey 0/1` | 1 | in a window and in a borderless one the Windows key works; 0 is retail, which blocks it in every mode |
 
+| `openbf2.view.soldier`, `.land`, `.sea`, `.plane`, `.helicopter` `<0.6..1>` | 1 | how much of the mod's own field of view is seen, on foot and on every seat of such a vehicle. Never more than the mod gives, and what a sight magnifies stays as it is |
+| `openbf2.view.free <0.6..1>` | 1 | the same for the free camera of the dead |
+| `openbf2.view.freePace <0.1..10>`, `openbf2.view.freeLook <0.1..5>` | 1 | how fast that camera flies and turns |
+
+The camera of the dead has three paces, by keys that a server is told of. Another pace is made of these keys and of how far the stick is pushed
+(`viewfield::flight`), so that any server moves its own copy of the camera alike.
+
 ## How the keys work
 
 `GameClient::sampleLocalInput` takes one tick of input, predicts it and sends it; in a game of this computer

@@ -77,6 +77,7 @@ Home::Home(Rml::Context& context, Game& game, Text text, std::function<void()> o
               found = m_context.GetDocument(i)->GetElementById(id);
           return found;
       }),
+      m_squad(game, m_card, m_text),
       m_rules(m_setup, m_matches, m_text)
 {
     bind();
@@ -96,6 +97,8 @@ void Home::bind()
     model.RegisterArray<std::vector<Named>>();
     m_card.bind(model);
     m_spawn.bind(model);
+    m_squad.bind(model);
+    model.Bind("tabbed", &m_tabbed);
     m_rules.bind(model, [this](bool click) {
         if (click)
             m_game.sound("buttonPress");
@@ -138,7 +141,6 @@ void Home::bind()
     model.Bind("shaderCount", &m_shaderCount);
     model.Bind("shaderNote", &m_shaderNote);
     model.Bind("running", &m_running);
-    model.Bind("alive", &m_alive);
     model.Bind("profiles", &m_profiles);
     model.Bind("online", &m_online);
     model.Bind("remembered", &m_remembered);
@@ -147,6 +149,20 @@ void Home::bind()
     model.Bind("solo", &m_solo);
     model.Bind("noMaps", &m_noMaps);
     model.Bind("deleting", &m_deleting);
+    model.Bind("renaming", &m_renaming);
+    model.Bind("entering", &m_entering);
+    model.Bind("playerOnline", &m_playerOnline);
+    model.Bind("careerThere", &m_career);
+    model.Bind("careerPicture", &m_careerPicture);
+    model.Bind("careerNext", &m_careerNext);
+    model.Bind("careerName", &m_careerName);
+    model.Bind("careerPoints", &m_careerPoints);
+    model.Bind("careerLeft", &m_careerLeft);
+    model.Bind("careerNextName", &m_careerNextName);
+    model.Bind("careerPart", &m_careerPart);
+    model.Bind("careerOpen", &m_careerOpen);
+    model.Bind("careerNumbers", &m_careerNumbers);
+    model.Bind("careerAsks", &m_careerAsks);
     model.Bind("remember", &m_remember);
     model.Bind("draft", &m_draft);
     model.Bind("secret", &m_secret);
@@ -227,6 +243,7 @@ void Home::bind()
     on("pickProfile", [this](const Rml::VariantList& with) {
         m_profile = number(with, 0);
         put(m_creating, false, "creating");
+        put(m_renaming, false, "renaming");
         put(m_deleting, false, "deleting");
         m_secret.clear();
         m_model.DirtyVariable("secret");
@@ -239,6 +256,25 @@ void Home::bind()
         type("draft");
     });
     on("remove", [this](const Rml::VariantList&) { put(m_deleting, true, "deleting"); });
+    on("forgetCareer", [this](const Rml::VariantList&) {
+        const double now = Rml::GetSystemInterface()->GetElapsedTime();
+        const bool sure = m_careerAsks && now < m_careerAsksUntil;
+        put(m_careerAsks, !sure, "careerAsks");
+        m_careerAsksUntil = now + 5.0;
+        if (sure)
+            m_game.forgetCareer();
+        m_next = 0.0;
+    });
+    on("rename", [this](const Rml::VariantList&) {
+        for (const ProfileRow& one : m_game.profiles())
+            if (one.index == m_profile)
+            {
+                m_draft = one.name;
+                m_model.DirtyVariable("draft");
+                put(m_renaming, true, "renaming");
+                type("draft");
+            }
+    });
     on("removeNow", [this](const Rml::VariantList&) {
         put(m_deleting, false, "deleting");
         say(m_game.deleteProfile(m_profile));
@@ -332,12 +368,15 @@ void Home::bind()
     m_card.use(m_model);
     m_rules.use(m_model);
     m_spawn.use(m_model);
+    m_squad.use(m_model);
 }
 
 // ---- moving about ----
 
 void Home::opened(Page page)
 {
+    if (m_page == Page::Squad && page != Page::Squad)
+        m_squad.leaves();
     m_page = page;
     m_turns = false;
     m_roundTold = m_roundWasOver = m_roundSent = false;
@@ -348,8 +387,16 @@ void Home::opened(Page page)
         m_factsOf.clear();
         m_wasReady = m_touched = m_prepared = false;
     }
-    if (page == Page::Spawn)
+    if (page == Page::Spawn || page == Page::Squad)
         m_spawn.opened();
+    else                                        // the next card is of a level that nobody is in yet
+    {
+        m_card.side(0);
+        m_card.places(std::vector<SpawnPlace>(), 0, std::function<void(int)>());
+        m_card.people(std::vector<CardPerson>());
+    }
+    if (page == Page::Squad)
+        m_squad.opened();
     m_next = 0.0;
     m_all.clear();                              // the mod may have changed
     m_layout.clear();
@@ -469,6 +516,8 @@ void Home::go(const std::string& where)
 {
     const bool matches = where == "solo" || where == "create" || (where == "multi" && m_creates);
     const std::string view = matches ? "play" : where == "multi" ? "servers" : where;
+    if (where == "career" && !m_career)
+        return;
     if (matches)
         turn(where == "solo");
     if (where == "create" || where == "servers")
@@ -514,8 +563,6 @@ void Home::act(const std::string& what)
         m_game.nextWeather();
     else if (what == "leave")
         m_game.leave();
-    else if (what == "giveUp")
-        m_game.giveUp();
     else if (what == "logout")
     {
         m_profile = -1;
@@ -542,9 +589,12 @@ bool Home::back()
         return true;
     if (m_page == Page::Spawn)
         return m_spawn.back();                  // or the pause page opens over it
-    if (m_creating || m_deleting || m_asksPassword)
+    if (m_page == Page::Squad)
+        return m_spawn.back() || m_squad.back();
+    if (m_creating || m_deleting || m_renaming || m_asksPassword)
     {
         put(m_creating, false, "creating");
+        put(m_renaming, false, "renaming");
         put(m_deleting, false, "deleting");
         put(m_asksPassword, false, "asksPassword");
         return true;
@@ -554,7 +604,7 @@ bool Home::back()
         closeEntry();
         return true;
     }
-    if (m_view == "play" || m_view == "servers")
+    if (m_view == "play" || m_view == "servers" || m_view == "career")
     {
         put(m_view, Rml::String("home"), "view");
         return true;
@@ -577,7 +627,7 @@ void Home::touched()
 
 bool Home::talkKey(int virtualKey)
 {
-    const int to = m_page == Page::Spawn && !m_spawn.talks() ? m_game.talkKey(virtualKey) : -1;
+    const int to = (m_page == Page::Spawn || m_page == Page::Squad) && !m_spawn.talks() ? m_game.talkKey(virtualKey) : -1;
     if (to < 0)
         return false;
     m_spawn.talk(to);
@@ -593,7 +643,7 @@ void Home::accept()
     }
     else if (m_page == Page::Round)
         roundReady();
-    else if (m_page == Page::Spawn)
+    else if (m_page == Page::Spawn || m_page == Page::Squad)
         m_spawn.sends() ? void() : m_spawn.go();
     else if (m_page != Page::Home)
         return;
@@ -631,6 +681,8 @@ void Home::refresh(Page page, bool still)
     const double now = Rml::GetSystemInterface()->GetElapsedTime();
     m_card.move(still ? 60.0 : now - m_seen);
     m_seen = now;
+    if (m_entering && now >= m_enterAt)
+        enterProfile();
     if (page == Page::Loading)
         refreshLoading();                       // few frames are drawn then, and each counts
     if (page == Page::Leaving)
@@ -646,16 +698,21 @@ void Home::refresh(Page page, bool still)
     GameSetup setup;
     if (page == Page::Sheet && m_game.sheet(setup))
         m_card.show(m_game.card(setup), 100);
-    if (page == Page::Spawn)
-        m_spawn.refresh();
+    if (page == Page::Spawn || page == Page::Squad)
+    {
+        m_spawn.refresh(page == Page::Spawn);
+        put(m_tabbed, m_game.squadPage(), "tabbed");
+    }
+    if (page == Page::Squad)
+        m_squad.refresh(m_spawn.now(), now);
     if (now < m_next)
         return;
     m_next = now + 0.15;
     put(m_player, Rml::String(m_game.player()), "player");
+    put(m_playerOnline, !m_player.empty() && m_game.playerOnline(), "playerOnline");
     put(m_title, Rml::String(m_game.title()), "title");
     put(m_version, Rml::String(m_game.version()), "version");
     put(m_running, m_game.running(), "running");
-    put(m_alive, m_game.alive(), "alive");
     const std::string weather = m_game.weather();
     put(m_weather, Rml::String(weather.empty() ? weather : m_text(weather)), "weather");
     const ShaderWork made = page == Page::Home && !m_running ? m_game.shaderWork() : ShaderWork();
@@ -692,6 +749,8 @@ void Home::refresh(Page page, bool still)
     }
     if (m_view == "home" && !m_againRead && !m_running)
         readLastMatch();
+    if (m_view == "home" || m_view == "career")
+        refreshCareer();
     if (m_view == "login")
         refreshLogin();
     else if (m_view == "play")
@@ -735,6 +794,56 @@ void Home::refreshLogin()
     put(m_remembered, remembered, "remembered");
 }
 
+void Home::refreshCareer()
+{
+    const CareerScreen now = m_game.career();
+    const auto picture = [](const std::string& file) { return file.empty() ? Rml::String("none") : "image( \"" + file + "\" contain center center )"; };
+    const auto grouped = [this](long number) {              // 5120: "5 120"
+        std::string digits = std::to_string(number);
+        for (int at = static_cast<int>(digits.size()) - 3; at > 0; at -= 3)
+            digits.insert(at, m_text("menu.thousands"));
+        return digits;
+    };
+    const auto told = [this](const char* name, const std::string& what) {
+        std::string text = m_text(name);
+        if (text.find('#') != std::string::npos)
+            text.replace(text.find('#'), 1, what);
+        return text;
+    };
+    if (m_careerAsks && Rml::GetSystemInterface()->GetElapsedTime() >= m_careerAsksUntil)
+        put(m_careerAsks, false, "careerAsks");
+    put(m_career, now.there, "careerThere");
+    put(m_careerPicture, picture(now.picture), "careerPicture");
+    put(m_careerNext, picture(now.nextPicture), "careerNext");
+    put(m_careerName, Rml::String(now.name), "careerName");
+    put(m_careerNextName, Rml::String(now.next), "careerNextName");
+    put(m_careerPoints, Rml::String(told("career.points", grouped(now.points))), "careerPoints");
+    put(m_careerLeft, Rml::String(now.next.empty() ? m_text("career.last") : told("career.left", grouped(now.until - now.points))), "careerLeft");
+    put(m_careerOpen, Rml::String(told(now.toOpen == 1 ? "career.toOpen1" : now.toOpen ? "career.toOpen" : "career.toOpen0", std::to_string(now.toOpen))), "careerOpen");
+    char part[24];
+    std::snprintf(part, sizeof(part), "%.1f%%", now.until > now.from ? std::max(0.0, std::min(100.0, 100.0 * (now.points - now.from) / (now.until - now.from))) : 100.0);
+    put(m_careerPart, Rml::String(part), "careerPart");
+    char ratio[24], hours[24];
+    std::snprintf(ratio, sizeof(ratio), "%.1f", static_cast<double>(now.kills) / std::max(1L, now.deaths));
+    std::snprintf(hours, sizeof(hours), "%.1f", now.hours);
+    const auto comma = [this](std::string number) {
+        if (number.find('.') != std::string::npos)
+            number.replace(number.find('.'), 1, m_text("ui.decimal"));
+        return number;
+    };
+    std::vector<Named> rows;
+    rows.push_back({ "kills", grouped(now.kills), m_text("career.kills"), false });
+    rows.push_back({ "ratio", comma(ratio), m_text("career.ratio"), false });
+    rows.push_back({ "teamwork", grouped(now.teamwork), m_text("career.teamwork"), false });
+    rows.push_back({ "rounds", grouped(now.rounds), m_text("career.rounds"), false });
+    rows.push_back({ "won", grouped(now.won), m_text("career.won"), false });
+    rows.push_back({ "best", grouped(now.best), m_text("career.best"), false });
+    rows.push_back({ "hours", comma(hours) + " h", m_text("career.hours"), false });
+    rows.push_back({ "opened", grouped(now.opened), m_text("career.opened"), false });
+    if (replace(m_careerNumbers, rows))
+        m_model.DirtyVariable("careerNumbers");
+}
+
 void Home::loginNow()
 {
     if (m_creating)
@@ -748,8 +857,25 @@ void Home::loginNow()
         m_profile = -1;
         return;
     }
-    if (m_profile < 0)
+    if (m_renaming)
+    {
+        const std::string failed = m_game.renameProfile(m_profile, m_draft);
+        if (!failed.empty())
+            return say(failed);
+        put(m_renaming, false, "renaming");
+        m_draft.clear();
+        m_model.DirtyVariable("draft");
         return;
+    }
+    if (m_profile < 0 || m_entering)
+        return;
+    put(m_entering, true, "entering");
+    m_enterAt = Rml::GetSystemInterface()->GetElapsedTime() + 0.25;
+}
+
+void Home::enterProfile()
+{
+    put(m_entering, false, "entering");
     say(m_game.login(m_profile, m_secret, m_remember));
     m_secret.clear();
     m_model.DirtyVariable("secret");

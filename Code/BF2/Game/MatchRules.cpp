@@ -39,7 +39,11 @@ const Offer& offer(Rule rule)
         { "weather", MapWeather, { MapWeather, ChangingWeather, FirstWeather + weather::Cloudy, FirstWeather + weather::Overcast,
                                    FirstWeather + weather::LightRain, FirstWeather + weather::Rain, FirstWeather + weather::Storm,
                                    FirstWeather + weather::LightSnow, FirstWeather + weather::Snow, FirstWeather + weather::Blizzard } },
-        { "kits", ModKits, { ModKits, ClassKits, ArmyKits, AllKits } } };
+        { "kits", ModKits, { ModKits, ClassKits, ArmyKits, AllKits } },
+        { "idleLeader", 180, { 0, 60, 120, 180, 300, 600 } },
+        { "waitFrom", 0, yes },
+        { "unlocks", AllUnlocks, { NoUnlocks, AllUnlocks, CareerUnlocks } },
+        { "freeCamera", 1, yes } };
     return offers[rule];
 }
 
@@ -154,6 +158,8 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
     // What a level's script says of the weather ends with the level by itself: nothing to undo.
     if (rules[Kits] != ModKits)
         lines.push_back(line("openbf2.kits.mixing", rules[Kits]));
+    if (rules[IdleLeader] != offer(IdleLeader).standard)
+        lines.push_back(line("openbf2.squads.idleLeader", rules[IdleLeader]));
     if (rules[Weather] == ChangingWeather)
         lines.push_back("openbf2.weather.mode dynamic");
     else if (rules[Weather] >= FirstWeather)
@@ -168,7 +174,8 @@ std::vector<std::string> linesToUndo()
 {
     return { "aiSettings.botSystem Legacy", "aiSettings.squadSystem Legacy", "aiSettings.commanderSystem Legacy",
              "aiSettings.botDifficulty -1", "gameLogic.regenEnabled 1", "gameLogic.regenSoldierDefault 0",
-             "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1", "openbf2.kits.mixing 0" };
+             "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1", "openbf2.kits.mixing 0",
+             "openbf2.squads.idleLeader 180" };
 }
 
 static int rounded(double value) { return static_cast<int>(std::floor(value + 0.5)); }

@@ -53,6 +53,10 @@ BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.mixing", int, true, mixing(), setMixing, kTag)
 // openbf2.kits.unlockAll 0|1: on this server everybody has what the mod unlocks, or only who has earned it (the default).
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.unlockAll", bool, true, unlockAll(), setUnlockAll, kTag)
+// openbf2.kits.unlocks 0|1|2: the same with a third choice, in which the player of this computer has what his career has opened, and the others all.
+BF2_CONSOLE_PROPERTY_FN_NAMED("kits.unlocks", int, true, unlocks(), setUnlocks, kTag)
+// openbf2.kits.waitAfterDown 0|1: on this server the wait for the next life begins with the death, or when he fell (the default, retail).
+BF2_CONSOLE_PROPERTY_FN_NAMED("kits.waitAfterDown", bool, true, waitAfterDown(), setWaitAfterDown, kTag)
 // openbf2.kits.accessories 0|1: on this server, weapons may have what the mod offers for them in Menu/Accessories (the default).
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.accessories", bool, true, accessories(), setAccessories, kTag)
 // openbf2.kits.bots 0|1: bots choose among the guns that may go into their kits (the default), or keep those of the mod.

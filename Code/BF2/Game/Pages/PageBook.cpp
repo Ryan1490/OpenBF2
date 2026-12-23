@@ -78,7 +78,7 @@ const std::vector<Known>& pagesKnown()
 {
     static const std::vector<Known> pages = {
         { "main", "the main menu, with Solo, Multiplayer and Create a match" }, { "options", "the options" }, { "pause", "the menu in a match" },
-        { "loading", "while a level loads" }, { "spawn", "army, class, kit and place" }, { "round", "the end of a round" },
+        { "loading", "while a level loads" }, { "spawn", "army, class, kit and place" }, { "squad", "his squad, or those that he can join" }, { "field", "over the match while he plays: his squad" }, { "round", "the end of a round" },
         { "leaving", "on the way out of a match" }, { "sheet", "a map as it is written to a file" }, { "corner", "the button in the original menu" } };
     return pages;
 }
@@ -250,6 +250,10 @@ const std::vector<Known>& knownFeatures()
     static const std::vector<Known> features = {
         { "menuPages", "our main menu, loading screen, pause and end of a round; 0: those of the mod" },
         { "spawnPage", "our page of the spawn; 0: the one of the mod" },
+        { "squadPage", "beside that page, the one of his squad: who is in it and how they are" },
+        { "squadList", "while he plays, his squad at the side of the screen: who is hurt comes first" },
+        { "downScreen", "who lies there sees how long a medic can still help him, and how to give up" },
+        { "squadLead", "a leader names the next one, and members replace one who does nothing for minutes" },
         { "mateCamera", "on the page of the spawn, the pointer on a mate of the squad: the view over his shoulder" },
         { "placeView", "behind that page, the place where he is going to come in; 0: what the game shows a player who waits" },
         { "flyIn", "from there into the soldier, when he comes in" },

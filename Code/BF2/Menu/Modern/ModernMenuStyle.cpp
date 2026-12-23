@@ -16,7 +16,7 @@ namespace {
 const char* const kColours[][2] = {
     { "accent", "4da3ff" }, { "onAccent", "07121f" }, { "text", "e9eef5" }, { "strong", "ffffff" }, { "soft", "a4b0c0" }, { "faint", "8c99ab" },
     { "panel", "0c1016" }, { "ground", "0a0d12" }, { "veil", "05080c" }, { "tint", "ffffff" }, { "shade", "000000" }, { "warn", "ffb454" },
-    { "danger", "d2453d" }, { "side1", "ff8a7f" }, { "side2", "7fbcff" }, { "free", "e2e6ec" }, { "mark", "ff3b30" } };
+    { "danger", "d2453d" }, { "good", "7bd88f" }, { "side1", "ff8a7f" }, { "side2", "7fbcff" }, { "free", "e2e6ec" }, { "mark", "ff3b30" } };
 
 // What is made of another colour when no line names it: so much of the way to white, or to black.
 const struct { const char* role; const char* from; double white, black; } kMade[] = {
@@ -213,6 +213,7 @@ void Style::setPalette(const std::string& palette)
     setColour("side2", deutan ? "6db6ff" : "4fd0c8");
     setColour("warn", deutan ? "ffe14d" : "ff9fc0");
     setColour("danger", deutan ? "c8641e" : "d2453d");
+    setColour("good", deutan ? "5cc2f0" : "4fd0c8");
     setColour("mark", deutan ? "ffe14d" : "ff3b30");
 }
 

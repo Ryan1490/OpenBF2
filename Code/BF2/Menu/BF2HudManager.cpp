@@ -13,6 +13,7 @@
 #include "HudInformationAdapter.h"
 #include "HudChat.h"
 #include "HudKitSelection.h"
+#include "OwnSpawnPage.h"                         // [CHOSEN, not recovered] docs/kits.md
 #include "HudCommander.h"
 #include "HudSquad.h"
 #include "HudAmmo.h"
@@ -355,7 +356,10 @@ void BF2HudManager::setDone(bool done)
             // group; the remembered kit reaches the server only after a death (onSpawn, 0x751560)
             // or a click. selectKit sends nothing when the player already has that kit.
             m_field11c->selectKit(m_field11c->m_selectedKit[m_field11c->m_selectedTeam]);
-            gameLogic->selectSpawnGroup(player, m_field11c->m_selectedSpawnGroup[m_field11c->m_selectedTeam]);
+            // [CHOSEN, not recovered] docs/kits.md. This is sent as he comes in, too: the place where the server puts him the next time, without
+            // a word from him. Our own page asks him each time.
+            const bool later = ownSpawnPage().roams || (ownSpawnPage().asks && player->getIsAlive() && !player->getIsManDown());
+            gameLogic->selectSpawnGroup(player, later ? 0 : m_field11c->m_selectedSpawnGroup[m_field11c->m_selectedTeam]);
             m_field2a8 = m_field2ac;
             hudManager->disableVOHelpMessage(60);
         }
@@ -455,6 +459,8 @@ void BF2HudManager::onSpawn() // 751560, complete76 instructions
         setMode(0, true);
         world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
         m_field24a = player && (!player->getSpawnAtTick() || player->getTimeToSpawn() > 2.0f);
+        if (ownSpawnPage().asks)                // [CHOSEN, not recovered] docs/kits.md. Our page opens once he has seen himself die
+            m_field24a = true;
     }
 }
 

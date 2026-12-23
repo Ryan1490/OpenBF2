@@ -211,7 +211,8 @@ bool s_sameRack = false;                        // the server that this client i
 bool s_botsChoose = true;
 bool s_squadView = true;
 bool s_mateHere = true;                         // the server that this client is on lets him look over the shoulder of a mate
-bool s_unlockAll = false;
+int  s_unlocks = EarnedUnlocks;
+bool s_waitAfterDown = false;
 bool s_toldGuns = false;
 std::map<int, int> s_looks;                     // on the server: at whom a player looks
 int  s_looksAt = -1;                            // the player of this computer
@@ -265,15 +266,23 @@ world::IPlayer* lookedAt(world::IPlayer& player)
 void openUnlocks()
 {
     if (gameLogic && gameLogic->isServer())
-        static_cast<ServerGameLogic*>(gameLogic)->setUnlockAll(s_unlockAll);
+        static_cast<ServerGameLogic*>(gameLogic)->setUnlockAll(s_unlocks != EarnedUnlocks);
 }
 
-bool unlockAll() { return s_unlockAll; }
-void setUnlockAll(bool on)
+int  unlocks() { return s_unlocks; }
+void setUnlocks(int value)
 {
-    s_unlockAll = on;
+    const int wanted = value == EveryUnlock || value == OfCareer ? value : EarnedUnlocks;
+    if (wanted == s_unlocks)
+        return;
+    s_unlocks = wanted;
     openUnlocks();
 }
+bool unlockAll() { return s_unlocks == EveryUnlock; }
+void setUnlockAll(bool on) { setUnlocks(on ? EveryUnlock : EarnedUnlocks); }
+
+bool waitAfterDown() { return s_waitAfterDown; }
+void setWaitAfterDown(bool on) { s_waitAfterDown = on; }
 
 bool accessories() { return (isGuest() ? s_sameRack : s_accessories) && pages::feature("accessories"); }
 void setAccessories(bool on)
@@ -323,7 +332,7 @@ void levelBegins()
     weaponrays::levelBegins();
     s_looksAt = -1;
     s_toldGuns = false;
-    if (s_unlockAll)
+    if (s_unlocks != EarnedUnlocks)
         openUnlocks();                          // the logic of the level is a new one
 }
 

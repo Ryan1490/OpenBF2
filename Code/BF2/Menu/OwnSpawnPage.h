@@ -1,0 +1,29 @@
+// [CHOSEN, not recovered] docs/kits.md. What the spawn screen of the HUD leaves to our own page, which tells it before every picture
+// (Menu/Modern/ModernMenuSpawning.cpp). All false, as without that page: the game goes its own way.
+#ifndef MENU_OWNSPAWNPAGE_H
+#define MENU_OWNSPAWNPAGE_H
+
+namespace dice {
+namespace hfe {
+namespace hud {
+
+struct OwnSpawnPage
+{
+    bool draws = false;                     // it stands in for the screen of the mod, which is not switched on then, not even for one picture
+    bool asks = false;                      // he says each time that he wants to come in: no place is asked for while he lives
+    bool roams = false;                     // he looks around with the free camera, and wants no place either
+    bool stays = false;                     // likewise, but he has only closed the page: the camera is left as it is
+    void (*opens)() = 0;                    // the HUD goes to its spawn screen now: it is hidden before it is drawn once
+};
+
+inline OwnSpawnPage& ownSpawnPage()
+{
+    static OwnSpawnPage s_page;
+    return s_page;
+}
+
+} // namespace hud
+} // namespace hfe
+} // namespace dice
+
+#endif // MENU_OWNSPAWNPAGE_H

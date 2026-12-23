@@ -29,41 +29,112 @@ float apart(const Point& a, const Point& b)
     return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
 }
 
+// How far nothing stands in the way. The faces of the game stop a line from their front alone, so that a wall whose back is there is found
+// by a line that comes from the other end.
+float clear(const Point& from, const Point& way, float most, const Eye& eye)
+{
+    float far = (std::min)(most, eye(from, way, most).distance);
+    const Point back = { -way.x, -way.y, -way.z };
+    for (int turn = 0; turn < 6 && far > 0.05f; ++turn)
+    {
+        const float reach = far - 0.03f, met = eye(along(from, way, reach), back, reach).distance;
+        if (met >= reach - 0.03f)
+            return far;
+        far = reach - met - 0.01f;          // the other side of that wall is there or before it
+    }
+    return (std::max)(0.0f, far);
+}
+
 // As far as `most`, less a hand's breadth where something is met before.
 float room(const Point& from, const Point& way, float most, const Eye& eye)
 {
-    const float met = eye(from, way, most + kSkin).distance;
-    return (std::max)(0.0f, (std::min)(most, met - kSkin));
+    return (std::max)(0.0f, (std::min)(most, clear(from, way, most + kSkin, eye) - kSkin));
+}
+
+// In a wall, a rock or a house without rooms: what is around stops a line that comes, and none that goes.
+bool buried(const Point& at, const Eye& eye)
+{
+    int shut = 0;
+    for (int side = 0; side < 6; ++side)
+    {
+        const Point way = mapviews::directionOf(60.0f * side, 0.0f), back = { -way.x, -way.y, -way.z };
+        const float out = eye(at, way, 30.0f).distance, reach = (std::min)(30.0f, out) - 0.03f;
+        if (reach > 0.1f && eye(along(at, way, reach), back, reach).distance < reach - 0.06f)
+            ++shut;
+    }
+    return shut >= 4;                       // a crate or a mast beside him shuts one or two
 }
 
 } // anonymous namespace
 
-View place(const Point& ground, float ahead, const Eye& eye, float farthest)
+View place(const Point& ground, float ahead, const Eye& eye, float farthest, const Around& around)
 {
-    const Point chest = { ground.x, ground.y + kChest, ground.z };
+    Point chest = { ground.x, ground.y + kChest, ground.z };
+    if (buried(chest, eye))
+        for (int ring = 0; ring < 24; ++ring)       // four, eight and twelve metres away, first the way that one looks
+        {
+            const Point near = along(chest, mapviews::directionOf(ahead + 45.0f * ((ring % 8 + 1) / 2) * (ring % 2 ? 1.0f : -1.0f), 0.0f), 4.0f * (ring / 8 + 1));
+            if (buried(near, eye))
+                continue;
+            chest = near;
+            break;
+        }
     View best = { chest, ahead, 0.0f };
-    float most = -1.0f;
+    float most = 0.0f;
+    bool known = false;
     for (int i = 0; i < kWays; ++i)
     {
         // ahead, then more and more to either side of it
         const float aside = 360.0f / kWays * ((i + 1) / 2) * (i % 2 ? 1.0f : -1.0f), yaw = ahead + aside;
         if (std::fabs(aside) > farthest)
             break;
-        const float back = room(chest, mapviews::directionOf(yaw + 180.0f, kUp), kBehind, eye);
-        const Point at = along(chest, mapviews::directionOf(yaw + 180.0f, kUp), back);
-        float seen = 0.0f;
-        for (int ray = -2; ray <= 2; ++ray)
-            seen += (std::min)(60.0f, eye(at, mapviews::directionOf(yaw + 11.0f * ray, -4.0f), 60.0f).distance) / 5.0f;
-        const float worth = 60.0f * back / kBehind + seen - std::fabs(aside) * 0.12f;
-        if (worth <= most)
-            continue;
-        most = worth;
-        best.at = at;
-        best.yaw = yaw;
-        // the chest is in the lower part of the picture, what lies ahead above it
-        best.pitch = back > 1.0f ? -kUp * 0.72f : -4.0f;
+        const float whole = room(chest, mapviews::directionOf(yaw + 180.0f, kUp), kBehind, eye);
+        for (const float part : { 1.0f, 0.6f, 0.35f })      // closer only where the full way ends in a tree: below its branches, perhaps
+        {
+            const float back = whole * part;
+            const Point at = along(chest, mapviews::directionOf(yaw + 180.0f, kUp), back);
+            const int within = around ? around(at) : 0;
+            if (part < 1.0f && back < 1.5f)
+                break;
+            if (!(back > 0.5f && buried(at, eye)))
+            {
+                float seen = 0.0f;
+                for (int ray = -2; ray <= 2; ++ray)
+                    seen += (std::min)(60.0f, eye(at, mapviews::directionOf(yaw + 11.0f * ray, -4.0f), 60.0f).distance) / 5.0f;
+                float worth = 60.0f * back / kBehind + seen - std::fabs(aside) * 0.12f - 45.0f * within;
+                // what hangs before the view, a net or branches, fills the picture; further off it is a part of it
+                const float ways[][2] = { { 2.0f, 20.0f }, { 4.0f, 18.0f }, { 7.0f, 12.0f }, { 11.0f, 8.0f }, { 16.0f, 6.0f }, { 22.0f, 4.0f } };
+                for (const float (&one)[2] : ways)
+                    worth -= around ? one[1] * around(along(at, mapviews::directionOf(yaw, 1.0f), one[0])) : 0.0f;
+                if (!known || worth > most)
+                {
+                    known = true;
+                    most = worth;
+                    best.at = at;
+                    best.yaw = yaw;
+                    // the chest is in the lower part of the picture, what lies ahead above it
+                    best.pitch = back > 1.0f ? -kUp * 0.72f : -4.0f;
+                }
+            }
+            if (!within)
+                break;
+        }
     }
     return best;
+}
+
+View into(const View& eyes, const Eye& eye)
+{
+    const Point feet = { eyes.at.x, eyes.at.y - kChest, eyes.at.z };        // what place() looks at is his eyes, then
+    return place(feet, eyes.yaw, eye, 45.0f);
+}
+
+View above(const Point& body, const View& from, const Eye& eye)
+{
+    const float steep = 68.0f, high = 7.0f;
+    const Point low = { body.x, body.y + 0.5f, body.z }, way = mapviews::directionOf(from.yaw + 180.0f, steep);
+    const View view = { along(low, way, room(low, way, high, eye)), from.yaw, -steep };
+    return view;
 }
 
 View shoulder(const Point& head, float high, float yaw, float pitch, const Eye& eye)
@@ -120,7 +191,19 @@ bool glides(const View& from, const View& to, const Eye& eye)
     if (far > 80.0f)
         return false;
     const Point way = { (to.at.x - from.at.x) / far, (to.at.y - from.at.y) / far, (to.at.z - from.at.z) / far };
-    return eye(from.at, way, far).distance >= far - 0.02f;
+    if (clear(from.at, way, far, eye) < far - 0.05f)
+        return false;
+    if (far < 1.0f)
+        return true;
+    // What the picture has at its edges must not be cut by a corner either; not the last step, beside which a wall may well stand.
+    const float turned = std::atan2(way.x, way.z) * kDegree, most = far - 0.6f;
+    for (const float aside : { 90.0f, -90.0f })
+    {
+        const Point beside = along(from.at, mapviews::directionOf(turned + aside, 0.0f), 0.3f);
+        if (clear(beside, way, most, eye) < most - 0.05f)
+            return false;
+    }
+    return true;
 }
 
 } // namespace spawnviews

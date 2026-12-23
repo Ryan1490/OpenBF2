@@ -12,6 +12,7 @@
 #include "BF2HudManager.h"
 #include "Bf2MenuMapNode.h"
 #include "HudKitSelection.h"
+#include "OwnSpawnPage.h"                         // [CHOSEN, not recovered] docs/kits.md
 #include "../Scene/Object/PlayerManager.h"
 #include "../External/BFMeme/Data.h"
 #include "../External/BFMeme/System.h"
@@ -395,7 +396,9 @@ void HudInformationAdapter::setHudMode(int mode) // 786260, complete two-switch 
         setBool("ScoreboardShow", false);
         setBool("ShowIngameHud", true);
         setBool("MapBorderAlternateShow", true);
-        setBool("SpawnShow", true);
+        setBool("SpawnShow", !ownSpawnPage().draws);        // [CHOSEN, not recovered] docs/kits.md. Else it is there for one picture
+        if (ownSpawnPage().draws && ownSpawnPage().opens)
+            ownSpawnPage().opens();
         setBool("KitsShow", true);
         setBool("MembersShow", false);
         setKitIconCount(7);

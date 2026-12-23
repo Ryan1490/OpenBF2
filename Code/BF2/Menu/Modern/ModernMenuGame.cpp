@@ -16,6 +16,7 @@
 #include "../../Core/SettingsRepostitory.h"
 #include "ModernMenuGameEngine.h"
 #include "ModernMenuSpawning.h"
+#include "ModernMenuSquads.h"
 
 #include "../BF2HudManager.h"
 #include "../Ref2System.h"
@@ -32,6 +33,8 @@
 #include "../../Game/MatchRulesEngine.h"
 #include "../../Game/GeneralSettings.h"
 #include "../../Game/GlobalSettings.h"
+#include "../../Game/Career/CareerEngine.h"
+#include "../../Game/GameServer/ServerInfo.h"
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/IGame.h"
 #include "../../Game/IGameLogic.h"
@@ -57,6 +60,8 @@
 #include "../LooseFiles.h"
 
 #include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <cctype>
 #include <list>
 #include <cmath>
@@ -491,7 +496,10 @@ public:
         if (!manager || index < 0 || index >= static_cast<int>(all.size()))
             return "menu.loginFailed";
         const std::string secret = password.empty() ? all[index].password : ansi(password);
-        if (!manager->login(index, std::string(), secret))
+        const ULONGLONG begun = GetTickCount64();
+        const bool in = manager->login(index, std::string(), secret);
+        std::printf("ModernMenu: the profile took %u ms\n", static_cast<unsigned int>(GetTickCount64() - begun)), std::fflush(stdout);
+        if (!in)
             return all[index].gamespyNick.empty() ? "menu.loginFailed" : "menu.onlineFailed";
         if (!manager->getGamespyNick().empty())     // as profile.loginOnlineAccount of the Flash menu
             manager->setPassword(remember ? secret : std::string(), true);
@@ -512,6 +520,42 @@ public:
         return manager->createProfile(wanted, wanted) ? "" : "menu.badName";
     }
 
+    // In its file: the game reads the names of all profiles there each time that it lists them.
+    std::string renameProfile(int index, const std::string& name) override
+    {
+        ILocalProfileManager* const manager = profileManager();
+        const std::vector<LocalProfile> all = localProfiles();
+        const std::string wanted = ansi(name);
+        std::string which;
+        if (!manager || index < 0 || index >= static_cast<int>(all.size()))
+            return "menu.renameFailed";
+        if (!all[index].gamespyNick.empty())
+            return "menu.renameOnline";
+        if (wanted == all[index].profileName)
+            return std::string();
+        if (!host() || !host()->validateProfileName(wanted, which) || wanted.find_first_of("/:*?<>|") != std::string::npos)
+            return "menu.badName";
+        if (manager->hasProfile(wanted))
+            return "menu.nameTaken";
+        const std::string file = manager->getProfilesPath() + "/" + all[index].name + "/Profile.con";
+        std::string text;
+        {
+            std::ifstream in(file, std::ios::binary);
+            text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        const std::string named = modernmenu::renamed(text, wanted);
+        if (named.empty())
+            return "menu.renameFailed";
+        {
+            std::ofstream out(file + ".new", std::ios::binary | std::ios::trunc);
+            out << named;
+            if (!out.flush())
+                return "menu.renameFailed";
+        }
+        return MoveFileExA((file + ".new").c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? "" : "menu.renameFailed";
+    }
+    bool playerOnline() override { return profileManager() && !profileManager()->getGamespyNick().empty(); }
+
     std::string deleteProfile(int index) override
     {
         return profileManager() && profileManager()->deleteProfile(index) ? "" : "menu.deleteFailed";
@@ -526,17 +570,6 @@ public:
     // The page of the way out is there first: taking a game down has no picture of its own for a second or more, and what is on the
     // screen stays until the menu draws.
     void leave() override { beginToLeave(false); }
-    bool alive() override
-    {
-        world::IPlayer* const player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
-        return running() && player && player->getIsAlive() && !player->getIsManDown();
-    }
-    void giveUp() override
-    {
-        if (alive() && gameLogic)
-            gameLogic->suicide();
-        resume();
-    }
     void quit() override
     {
         if (running() && replacesMenu())
@@ -591,15 +624,43 @@ public:
 
     // ---- where and with what he comes into the game ----
 
+    spawning::Help help() const
+    {
+        spawning::Help help;
+        help.picture = [](const std::string& path) {
+            static std::map<std::string, std::string> s_known;          // several times a second for each player, and each a search in the archives
+            static std::string s_level;
+            const std::string level = dice::hfe::settings ? dice::hfe::settings->stringGet("GSLoadLevel", "") : std::string();
+            if (level != s_level)                                       // a level brings its own
+                s_known.clear(), s_level = level;
+            const std::map<std::string, std::string>::const_iterator known = s_known.find(path);
+            return known != s_known.end() ? known->second : s_known[path] = hudPicture(path);
+        };
+        help.text = [](const std::string& key, const std::string& otherwise) { return key.empty() ? otherwise : localized(key, otherwise); };
+        return help;
+    }
     modernmenu::SpawnScreen spawnScreen() override
     {
         if (!m_atlases.empty() && GetTickCount64() - m_atlasesAt > 4000)
             std::vector<std::pair<std::string, std::string>>().swap(m_atlases);
-        spawning::Help help;
-        help.picture = [](const std::string& path) { return hudPicture(path); };
-        help.text = [](const std::string& key, const std::string& otherwise) { return key.empty() ? otherwise : localized(key, otherwise); };
-        return spawning::screen(m_loadingCard, help);
+        return spawning::screen(m_loadingCard, help());
     }
+    bool squadPage() override { return squading::offered(); }
+    void pageTab(int page) override { squading::turnTo(page); }
+    modernmenu::SquadScreen squadScreen() override { return squading::screen(m_loadingCard, help()); }
+    modernmenu::FieldScreen fieldScreen() override
+    {
+        modernmenu::FieldScreen now = squading::field(help());
+        if (now.down || (now.roams && serverInfo && serverInfo->m_block.allowFreeCam))
+            now.key = player::keyOf("jump");
+        return now;
+    }
+    void squadLead(int player) override { squading::lead(player); }
+    void squadTake() override { squading::take(); }
+    void squadRemove(int player) override { squading::remove(player); }
+    void squadInvite(int player) override { squading::invite(player); }
+    void squadMute(int player, bool on) override { squading::mute(player, on); }
+    void squadAnswer(bool yes) override { squading::answer(yes); }
     void spawnSide(int team) override { spawning::side(team); }
     void spawnClass(int place) override { spawning::kit(place); }
     void spawnItem(int slot, const std::string& item) override { spawning::item(slot, item); }
@@ -625,6 +686,50 @@ public:
     }
     void spawnNow(bool wants) override { spawning::now(wants); }
     void spawnClose() override { spawning::close(); }
+    void spawnDismiss() override { spawning::dismiss(); }
+    void spawnEnd() override { spawning::end(); }
+    void spawnRoam() override { spawning::roam(); }
+    void spawnAlone(bool on) override { spawning::alone(on); }
+    void spawnOpen() override { spawning::openNext(); }
+    modernmenu::CareerScreen career() override
+    {
+        modernmenu::CareerScreen shown;
+        const career::Now now = hfe::career::now();
+        shown.there = now.there && !playerOnline();
+        if (!shown.there)
+            return shown;
+        const spawning::Help words = help();
+        const auto nameOf = [&](int rank) { return words.text("RANK_" + std::to_string(rank), std::to_string(rank)); };
+        // The clear one of the menu; a mod without it has at least that of the HUD.
+        const auto pictureOf = [&](int rank) {
+            const std::string file = "Menu/External/FlashMenu/images/ranks/front/rank_" + std::to_string(rank) + ".png";
+            return io::fileManager && io::fileManager->fileExists(file) ? "game:" + file
+                 : words.picture(std::string("Ingame/GeneralIcons/Ranks/rank_") + (rank < 10 ? "0" : "") + std::to_string(rank) + "_Large.tga");
+        };
+        shown.rank = now.rank;
+        shown.name = nameOf(now.rank);
+        shown.picture = pictureOf(now.rank);
+        shown.points = now.record.all.points;
+        shown.from = hfe::career::pointsOf(now.rules, now.rank);
+        if (now.rank + 1 < hfe::career::kRanks)
+        {
+            shown.next = nameOf(now.rank + 1);
+            shown.nextPicture = pictureOf(now.rank + 1);
+            shown.until = hfe::career::pointsOf(now.rules, now.rank + 1);
+        }
+        shown.toOpen = now.toOpen;
+        shown.opened = hfe::career::opened(now.record);
+        shown.teamwork = now.record.all.teamwork;
+        shown.kills = now.record.all.kills;
+        shown.deaths = now.record.all.deaths;
+        shown.rounds = now.record.rounds;
+        shown.won = now.record.won;
+        shown.best = now.record.best;
+        shown.hours = now.record.all.seconds / 3600.0;
+        shown.ofRound = now.round.points;
+        return shown;
+    }
+    void forgetCareer() override { hfe::career::reset(); }
 
     void originalMenu() override { graphics::choose(graphics::settingNamed("page.menu"), "original"); }
     std::string weather() override
@@ -1456,12 +1561,14 @@ public:
             data = modernmenu::cutOut(sheet->second, *part);
             return !data.empty();
         }
-        if (path.compare(0, 10, "@hatching/") == 0)
-        {
-            mapinfo::Plan plan = m_cardPlan;
-            data = mapinfo::hatchingOf(plan, m_cardLegs, mapinfo::squareOf(path, "@hatching/" + m_cardKey, plan));
-            return !data.empty();
-        }
+        for (const std::string& kind : { std::string("@hatching/"), std::string("@outside/") })         // MapCard::hatching, with stripes and without
+            if (path.compare(0, kind.size(), kind) == 0)
+            {
+                mapinfo::Plan plan = m_cardPlan;
+                const int pixels = mapinfo::squareOf(path, kind + m_cardKey, plan);
+                data = mapinfo::hatchingOf(plan, m_cardLegs, pixels, kind == "@hatching/");
+                return !data.empty();
+            }
         std::string name = path;
         if (!io::fileManager->fileExists(name))
         {

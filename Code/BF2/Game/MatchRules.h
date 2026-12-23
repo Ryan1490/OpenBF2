@@ -30,6 +30,10 @@ enum Rule
     Range,                      // percent of what the bots' weapons reach in the mod and in the level
     Weather,                    // enum Weathers, or FirstWeather and one of weather::Kind (Weather/Weather.h)
     Kits,                       // enum Mixing of Kits/KitLists.h: what a player may exchange in his kit
+    IdleLeader,                 // seconds until a leader who does nothing may be replaced; 0: never (Squads/SquadRules.h)
+    WaitFrom,                   // the wait for the next life begins when he falls (0, retail) or when he is dead (1)
+    Unlocks,                    // enum kits::Unlocks of Kits/KitEngine.h: who has what the mod unlocks
+    FreeCamera,                 // whether the dead may look around with the free camera; never in a realistic match
     RuleCount
 };
 enum Brains { ModBrain, BotBrain, OriginalBots };
@@ -37,6 +41,7 @@ enum Healing { ModHealing, NoHealing, HealPlayers, HealEveryone };
 enum Allowed { EveryVehicle, NoAircraft, NoArmour, OnFoot };
 enum Weathers { MapWeather, ChangingWeather, FirstWeather };
 enum MixedKits { ModKits, ClassKits, ArmyKits, AllKits };
+enum Unlocking { NoUnlocks, AllUnlocks, CareerUnlocks };
 
 struct Offer
 {

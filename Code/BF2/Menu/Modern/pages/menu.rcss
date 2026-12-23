@@ -142,7 +142,7 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 .arrow.end { color: $faint/60; background-color: transparent; cursor: arrow; }
 .value { flex: 1 1 0; height: 34dp; cursor: pointer; }
 .word { height: 29dp; line-height: 28dp; text-align: center; white-space: nowrap; overflow: hidden; }
-.track { height: 3dp; margin: 0 14dp; border-radius: 2dp; background-color: $tint/1c; }
+.track { height: 3dp; margin: 0 14dp; border-radius: 1dp; background-color: $tint/1c; }
 .track .fill { border-radius: 2dp; }
 
 /* a number pulled along a line */
@@ -157,6 +157,25 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 }
 .rail:hover .thumb { background-color: $accentPale; }
 .number { width: 100dp; text-align: right; }
+
+/* two or three words beside each other */
+.parts { display: flex; width: 300dp; height: 34dp; border-radius: 9dp; background-color: $shade/48; }
+.part { flex: 1 1 auto; height: 34dp; line-height: 33dp; padding: 0 10dp; font-size: 15dp; text-align: center; white-space: nowrap; border-radius: 9dp; color: $soft; cursor: pointer; transition: background-color color 0.12s; }
+.part:hover { color: $strong; background-color: $accent/40; }
+.part.chosen { color: $onAccent; font-weight: bold; background-color: $accent; }
+.row.off .parts { opacity: 0.4; }
+
+#picture { width: 290dp; height: 163dp; margin-top: 16dp; border-radius: 8dp; }
+.narrow #picture, .narrow #machine { display: none; }
+#machine { margin-top: 18dp; padding-top: 14dp; border-top: 1dp $tint/18; }
+#machineHead { font-size: 13dp; line-height: 18dp; letter-spacing: 1dp; color: $accent; }
+.gauge { margin-top: 9dp; }
+.gaugeLine { display: flex; font-size: 15dp; line-height: 20dp; color: $text; }
+.gaugeValue { font-weight: bold; color: $strong; white-space: nowrap; }
+.gaugeName { font-size: 13dp; line-height: 17dp; color: $faint; }
+.gaugeRail { height: 4dp; margin-top: 4dp; border-radius: 2dp; background-color: $tint/20; }
+.gaugeFill { height: 4dp; border-radius: 2dp; background-color: $accent; transition: width 0.4s cubic-out; }
+.gaugeFill.high { background-color: $warn; }
 
 /* yes or no */
 .switch {

@@ -74,7 +74,8 @@ int main()
     checkEqual(textOf(eyes.colour("side1")), "ff8a7f", "the colours of the style");
     eyes.setPalette("deutan");
     check(textOf(eyes.colour("side1")) != "ff8a7f" && eyes.colour("side1").blue < 100 && eyes.colour("side2").blue > 200, "orange and blue");
-    check(roles().size() == 17 && roles()[0] == "accent", "the parts that a style names");
+    check(textOf(eyes.colour("good")) == "5cc2f0" && textOf(eyes.colour("danger")) == "c8641e", "good and bad for who confuses green and red");
+    check(roles().size() == 18 && roles()[0] == "accent", "the parts that a style names");
 
     std::printf(s_failed ? "%d FAILED\n" : "menu style: all checks passed\n", s_failed);
     return s_failed != 0;

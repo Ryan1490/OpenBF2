@@ -74,6 +74,7 @@ struct Status
     unsigned int videoMegabytesUsed, videoMegabytes;    // 0 unknown
 };
 Status status();
+std::string cardName();                         // of the graphics card; empty: not known
 
 // What the engine has beside this list, "openbf2.shaderCache.state": empty, or false, without it.
 std::string engineValue(const char* property);

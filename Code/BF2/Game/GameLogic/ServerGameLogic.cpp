@@ -67,6 +67,7 @@
 #include "../GameServer/BanList.h"                // endGame's BanList::getInstance()->endOfRound()
 #include "../GameLogic/ScoreSystem/ScoreManager.h"   // reset()'s scoreManager->reset() (+0x50)
 #include "../Objects/SpawnPoint.h"                   // ISpawnPoint - spawnPlayer's spawn transform
+#include "../Career/CareerEngine.h"                  // [CHOSEN, not recovered] docs/career.md
 #include "../Kits/KitEngine.h"                       // [CHOSEN, not recovered] docs/kits.md
 #include "../Kits/WeaponRays.h"                      // [CHOSEN, not recovered] docs/accessories.md
 #include "../Kits/WeaponVariants.h"                  // ditto
@@ -186,6 +187,12 @@ void ServerGameLogic::suicide()
     {
         Debug(DEBUGTYPE_6, "Game/GameLogic/ServerGameLogic.cpp", 2376, "")
             << "No local player found.";
+        return;
+    }
+    // [CHOSEN, not recovered] docs/kits.md. Whoever lies there was counted when he fell: he gives up, which is no suicide.
+    if (player->getIsAlive() && player->getIsManDown())
+    {
+        killPlayer(player, true, false);
         return;
     }
     player->setSuicide(true);
@@ -2634,7 +2641,11 @@ void setAllUnlockLevels(std::map<int, int>* unlocks, int level)
 // then sends UnlockEvent type 1 only to that player's connection. No null guards in retail.
 void ServerGameLogic::setUnlocks(world::IPlayer* player, std::map<int, int>* unlocks)
 {
+#if !DEDICATED                              // [CHOSEN, not recovered] docs/career.md: the player of this computer has what he has opened
+    if (m_unlockAll && !career::unlocksOf(*player, unlocks))
+#else
     if (m_unlockAll)
+#endif
         setAllUnlockLevels(unlocks, 99);
 
     player->setUnlocks(unlocks);
@@ -3765,6 +3776,8 @@ bool ServerGameLogic::killPlayer(world::IPlayer* player, bool a, bool b)
         int credit = spawnDelayTicks - static_cast<int>(downFor);
         if (credit < 0)
             credit = 0;                                                      // the cmovl floor
+        if (kits::waitAfterDown())                                           // [CHOSEN, not recovered] docs/kits.md
+            credit = spawnDelayTicks;
         spawnAtTick = now + static_cast<unsigned int>(credit);
     }
     else

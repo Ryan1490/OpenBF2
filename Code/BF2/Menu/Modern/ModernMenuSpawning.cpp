@@ -4,18 +4,22 @@
 #if !DEDICATED && defined(_WIN32)
 
 #include "ModernMenuSpawning.h"
+#include "ModernMenuSquads.h"
 
 #include "../BF2HudManager.h"
 #include "../HudKitSelection.h"
 #include "../HudQuestionManager.h"
 #include "../HudSquad.h"
+#include "../OwnSpawnPage.h"
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
+#include "../../Game/Career/CareerEngine.h"
 #include "../../Game/GameLogic/ScoreSystem/ScoreManager.h"
 #include "../../Game/GameLogic/SpawnSystem/SpawnGroup.h"
 #include "../../Game/GameLogic/SpawnSystem/SpawnManager.h"
 #include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
 #include "../../Game/GameLogic/SquadManager/ISquadManager.h"
+#include "../../Game/GameServer/ServerInfo.h"
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/IGameLogic.h"
 #include "../../Game/Kits/KitEngine.h"
@@ -24,17 +28,27 @@
 #include "../../Game/Kits/WeaponShow.h"
 #include "../../Game/Pages/PagesEngine.h"
 #include "../../Game/Objects/IControlPoint.h"
+#include "../../Game/Objects/GameLogicComp/IArmorGLComp.h"
+#include "../../Game/Objects/IObject.h"
 #include "../../Game/Objects/IObjectTemplate.h"
+#include "../../Game/Objects/ObjectLayoutAccess.h"
+#include "../../Game/Objects/Game/ObjectSpawner.h"
+#include "../../Game/Objects/ICameraObject.h"
+#include "../../Game/Objects/IObjectSpawnerTemplate.h"
 #include "../../Game/Objects/IPlayer.h"
 #include "../../Game/Objects/VehicleHudCompTemplate.h"
 #include "../../Game/Objects/WeaponHudCompTemplate.h"
 #include "../../IO/Console/Console.h"
+#include "../../Scene/Object/ObjectManager.h"
+#include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
+#include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../Scene/Object/PlayerManager.h"
 #include "../../Scene/Object/PlayerScoreData.h"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <deque>
 #include <list>
@@ -53,12 +67,28 @@ namespace world { extern IBase* scoreManager; }
 namespace modern {
 namespace spawning {
 
+// "usrif_m4_reflex" is nothing to read, but better than no name.
+std::string plainName(const std::string& item)
+{
+    std::string name = item.substr(item.find('_') == std::string::npos ? 0 : item.find('_') + 1);
+    std::replace(name.begin(), name.end(), '_', ' ');
+    for (std::size_t i = 1; i < name.size(); ++i)           // "ParachuteLauncher"
+        if (name[i] >= 'A' && name[i] <= 'Z' && name[i - 1] >= 'a' && name[i - 1] <= 'z')
+            name.insert(i++, 1, ' ');
+    if (!name.empty() && name[0] >= 'a' && name[0] <= 'z')
+        name[0] = static_cast<char>(name[0] - 'a' + 'A');
+    return name;
+}
+
 namespace {
 
 const int  kClasses = 7;
 const char kFile[] = "OpenBF2Kits.txt";         // of the profile
 const char kUnlocks[] = "#unlocks";             // after the name of a kit there: what he takes where nothing is exchanged
 const std::size_t kLinesKept = 40, kLinesShown = 7;
+const double kDeathSeconds = 1.8;               // he sees himself die before he is asked anything
+const double kToldSeconds = 5.0;                // and what has killed him is told for so long
+const double kLineSeconds = 60.0;               // a line of the chat stays for so long
 
 struct State
 {
@@ -67,6 +97,10 @@ struct State
     int  mate = -1;                             // whose shoulder is looked over
     modernmenu::SpawnView view;                 // of the thing that he turns; its slot is -1 once it has been shown
     int  last = 0;                              // the place that he had
+    bool away = false;                          // he has closed the page while he waits to come in
+    bool lived = false, lay = false, stood = false;     // in the picture before
+    bool died = false;                          // in this round
+    double diedAt = 0.0, opensAt = 0.0;         // 0: not now
     std::string interfaceWas, tagsWere;
     std::map<std::string, std::string> kept;    // what he takes with him, by the name of the kit
     std::set<std::string> told;                 // the kits of this level whose choices the server has
@@ -74,6 +108,10 @@ struct State
     struct Heard { std::string text; int from; double at; };
     std::deque<Heard> heard;                    // the last lines of the chat of the HUD
     Heard question = { std::string(), 0, 0.0 }; // the first line of what it asks him
+    std::vector<modernmenu::CardPerson> people; // of his side on the map, as they were a moment ago
+    double peopleAt = 0.0;                      // when they are looked at again
+    std::vector<modernmenu::CardReady> ready;   // what waits at the flags of his side, as it was a moment ago
+    double readyAt = 0.0;
     // The card with the owners of now, and what it was made of.
     std::shared_ptr<const modernmenu::MapCard> from, card;
     std::string owners;
@@ -202,19 +240,6 @@ std::string iconOf(const Help& help, const std::string& ofKits, const std::strin
     return icon.empty() ? pictureOf(help, same || ofHud.empty() ? ofHud : ofKits) : icon;
 }
 
-// "usrif_m4_reflex" is nothing to read, but better than no name.
-std::string plainName(const std::string& item)
-{
-    std::string name = item.substr(item.find('_') == std::string::npos ? 0 : item.find('_') + 1);
-    std::replace(name.begin(), name.end(), '_', ' ');
-    for (std::size_t i = 1; i < name.size(); ++i)           // "ParachuteLauncher"
-        if (name[i] >= 'A' && name[i] <= 'Z' && name[i - 1] >= 'a' && name[i - 1] <= 'z')
-            name.insert(i++, 1, ' ');
-    if (!name.empty() && name[0] >= 'a' && name[0] <= 'z')
-        name[0] = static_cast<char>(name[0] - 'a' + 'A');
-    return name;
-}
-
 // What a mod has written there in place of a key of the game's texts: "scar-h" is SCAR-H, "claymore" is Claymore.
 std::string asWritten(std::string name)
 {
@@ -286,6 +311,37 @@ std::vector<modernmenu::SpawnFit> fitsOf(const std::string& weapon, int slot, co
     return fits;
 }
 
+const char kSame = '=';                         // before the name of a weapon that is offered as an accessory
+
+// The mod has a weapon once more for the sight that is on it, most often as something to unlock. It is one weapon, and the sight a choice.
+std::vector<modernmenu::SpawnFit> foldAlike(std::vector<modernmenu::SpawnItem>& items)
+{
+    std::vector<modernmenu::SpawnFit> fits;
+    for (std::size_t base = 0; base < items.size(); ++base)
+        for (std::size_t other = items.size(); other-- > 0;)
+        {
+            const std::string name = other == base ? std::string() : kits::accessoryInName(kits::rack(), items[other].id, items[base].id);
+            const kits::Accessory* const accessory = name.empty() ? 0 : kits::accessoryOf(kits::rack(), name);
+            if (!accessory)
+                continue;
+            modernmenu::SpawnFit one;
+            one.id = kSame + items[other].id;
+            one.name = accessory->title;
+            one.icon = accessory->icon;
+            one.type = accessory->type;
+            one.why = items[other].why;
+            one.opens = items[other].opens;
+            one.chosen = items[other].chosen;
+            const bool held = items[base].chosen || one.chosen;
+            items[base].chosen = held;
+            items.erase(items.begin() + other);
+            base -= other < base ? 1 : 0;
+            if (held)
+                fits.insert(fits.begin(), one);
+        }
+    return fits;
+}
+
 void fillKit(modernmenu::SpawnScreen& screen, const Help& help)
 {
     const int team = sideNow(), place = classNow();
@@ -302,6 +358,15 @@ void fillKit(modernmenu::SpawnScreen& screen, const Help& help)
     else if (player)
         setLevel(team, place, 0);               // each thing is asked for by itself, and takes the place of what the mod has there
     screen.maxWeight = file && pages::feature("weight") ? file->maxWeight : 0.0;
+    // One after the other: the second one of a class once he has the first.
+    bool mayOpen = false;
+    int next = 0;
+    if (kits::unlocks() == kits::OfCareer && gameLogic->isServer() && place >= 0 && place < career::kClasses)
+    {
+        const career::Now own = career::now();
+        mayOpen = own.there && own.toOpen > 0;
+        next = own.record.levels[place] + 1;
+    }
     for (int slot = kits::kFirstSlot; slot <= kits::kLastSlot; ++slot)
     {
         modernmenu::SpawnSlot one;
@@ -325,6 +390,7 @@ void fillKit(modernmenu::SpawnScreen& screen, const Help& help)
             {
                 item.why = "spawn.locked";
                 item.chosen = false;
+                item.opens = mayOpen && offer.place == place && offer.level == next;
             }
             found = found || item.chosen;
             one.items.push_back(item);
@@ -333,9 +399,17 @@ void fillKit(modernmenu::SpawnScreen& screen, const Help& help)
             continue;
         if (!found)
             one.items[0].chosen = true;         // its own
+        const std::vector<modernmenu::SpawnFit> alike = foldAlike(one.items);
         for (const modernmenu::SpawnItem& item : one.items)
             if (item.chosen)
                 one.fits = fitsOf(item.id, slot, chosen);
+        for (const modernmenu::SpawnFit& fit : alike)
+        {
+            std::size_t at = one.fits.size();
+            while (at > 0 && one.fits[at - 1].type != fit.type)
+                --at;
+            one.fits.insert(one.fits.begin() + (at > 0 ? at : one.fits.size()), fit);
+        }
         for (const modernmenu::SpawnItem& item : one.items)
             if (item.chosen)
                 screen.weight += item.weight;
@@ -418,7 +492,56 @@ std::shared_ptr<const modernmenu::MapCard> cardNow(const std::shared_ptr<const m
     return s.card = now;
 }
 
-void fillPlaces(modernmenu::SpawnScreen& screen)
+// Somewhere on it a soldier can come in.
+bool bringsIn(world::IObject* thing, int deep = 0)
+{
+    for (world::IObject* part = thing->getChild(); part; part = part->getSibling())
+        if ((part->getTemplate() && part->getTemplate()->getClassID() == CID_SpawnPointTemplate) || (deep < 6 && bringsIn(part, deep + 1)))
+            return true;
+    return false;
+}
+
+// The vehicle that a place to come in is in: the nearest one that brings somebody in. A server tells its clients where the group is to some metres and
+// not how high, and shows them only the vehicles near them.
+struct Carrier { std::string name, icon; double until; };
+
+const Carrier& carrierOf(int id, const Vec3& at, const Help& help)
+{
+    static std::map<int, Carrier> s_known;
+    const double now = g_system ? g_system->getWallClockTime() : 0.0;
+    Carrier& one = s_known[id];
+    if (now < one.until && one.until - now < 2.0)
+        return one;
+    one.name.clear();
+    one.icon.clear();
+    one.until = now + 1.0;
+    if (!world::objectManager)
+        return one;
+    const float most = gameLogic->isServer() ? 12.0f : 40.0f;
+    float nearest = most * most;
+    for (const auto& entry : world::objectManager->getAllRegisteredObjects())
+    {
+        world::IObject* const object = entry.second;
+        world::IObjectTemplate* const made = object && !object->getParent() ? const_cast<world::IObjectTemplate*>(object->getTemplate()) : 0;
+        if (!made || made->getClassID() == world::CID_SoldierTemplate)
+            continue;
+        const Vec3 place = object->getAbsolutePosition();
+        const float x = place.x - at.x, z = place.z - at.z, far = x * x + z * z;
+        world::IPlayerControlObject* const seats = far < nearest ? static_cast<world::IPlayerControlObject*>(object->queryInterface(world::IID_IPlayerControlObject)) : 0;
+        if (!seats || (seats->getTeam() && self() && seats->getTeam() != self()->getTeam()))
+            continue;                           // one of the enemy may stand beside it
+        world::VehicleHudCompTemplate* const hud = static_cast<world::VehicleHudCompTemplate*>(made->queryComponent(world::IID_IVehicleHudCompTemplate));
+        if (!hud || !bringsIn(object))
+            continue;
+        nearest = far;
+        one.name = modernmenu::vehicleName(hud->getHudSid(), help.text);
+        one.name = one.name.empty() ? plainName(made->getName()) : one.name;
+        one.icon = pictureOf(help, hud->getMiniMapIcon());
+    }
+    return one;
+}
+
+void fillPlaces(modernmenu::SpawnScreen& screen, const Help& help)
 {
     SpawnManager* const manager = static_cast<SpawnManager*>(spawnManager);
     world::IPlayer* const player = self();
@@ -435,11 +558,15 @@ void fillPlaces(modernmenu::SpawnScreen& screen)
         place.open = group->getActive(false);
         place.x = group->getPos().x;
         place.z = group->getPos().z;
-        place.leader = group->getSquad() != 0;
-        if (screen.card && !place.leader)
+        place.leader = group->getSquad() > 0;       // -1: of no squad
+        const bool moves = id > 191;                // with a leader or a vehicle, wherever it is: SpawnManager::createDynamicSpawnGroup
+        if (screen.card && !moves)
             for (const modernmenu::CardFlag& flag : screen.card->flags)
                 if (flag.told.id == static_cast<int>(group->getControlPointId()))
+                {
                     place.name = modernmenu::shortName(flag.name);
+                    place.flag = static_cast<int>(&flag - screen.card->flags.data());
+                }
         if (place.leader && world::playerManager)
             for (world::IPlayer* const mate : world::playerManager->getPlayersInSquad(player->getTeam(), group->getSquad()))
                 if (mate && mate->getIsSquadLeader())
@@ -453,21 +580,32 @@ void fillPlaces(modernmenu::SpawnScreen& screen)
                 if (far >= nearest)
                     continue;
                 nearest = far;
+                place.flag = far < 200.0 && !moves ? static_cast<int>(&flag - screen.card->flags.data()) : -1;
                 place.name = modernmenu::shortName(flag.name) + (far < 200.0 ? std::string() : ", " + std::to_string(static_cast<int>(far / 50.0 + 0.5) * 50) + " m");
             }
         }
         if (place.name.empty())
             place.name = "#" + std::to_string(id);
+        if (moves && !place.leader)
+        {
+            if (!place.open)
+                continue;                       // a vehicle that is full, or gone: there is nothing to choose, and there are many of them
+            const Carrier& carrier = carrierOf(id, group->getPos(), help);
+            place.name = carrier.name.empty() ? place.name : carrier.name + " (" + place.name + ")";
+            place.icon = carrier.icon;
+            place.vehicle = true;
+        }
         screen.places.push_back(place);
     }
     // several around one flag
     std::map<std::string, int> alike, nth;
+    const auto kind = [](const modernmenu::SpawnPlace& place) { return place.name + (place.vehicle ? "\n" : ""); };        // a vehicle at a flag is not the flag
     for (const modernmenu::SpawnPlace& place : screen.places)
-        ++alike[place.name];
+        ++alike[kind(place)];
     for (modernmenu::SpawnPlace& place : screen.places)
-        if (alike[place.name] > 1)
+        if (alike[kind(place)] > 1)
         {
-            const int number = ++nth[place.name];
+            const int number = ++nth[kind(place)];
             place.name += " " + std::to_string(number);
         }
     const hud::HudKitSelection* const chosen = selection();
@@ -503,11 +641,11 @@ void fillSquad(modernmenu::SpawnScreen& screen, const Help& help)
     screen.canCommand = squads && !commander && !screen.commands;
     if (commander && commander != player && commander->getTeam() == player->getTeam())
         screen.commander = commander->getName();
+    // SquadManager::addToSquad refuses the others without a word.
+    screen.mayJoin = player->getIsAlive() ? !player->getIsManDown() : !player->getScoreData() || player->getScoreData()->m_field10 <= 0;
     if (!player->getSquadId())
     {
         screen.squadless = squads && !player->getIsCommander();
-        // SquadManager::addToSquad refuses the others without a word.
-        screen.mayJoin = player->getIsAlive() ? !player->getIsManDown() : !player->getScoreData() || player->getScoreData()->m_field10 <= 0;
         screen.mayCreate = hudManager->findEmptySquad(player->getTeam()) > 0;
         for (int id = 1; screen.squadless && id <= kSquads; ++id)
         {
@@ -533,15 +671,135 @@ void fillSquad(modernmenu::SpawnScreen& screen, const Help& help)
         one.name = mate->getName();
         one.alive = mate->getIsAlive();
         one.leader = mate->getIsSquadLeader();
-        world::IObjectTemplate* const kit = gameLogic->getKitTemplate(mate->getTeam(), mate->getKit());
-        if (world::VehicleHudCompTemplate* const hud = kit ? static_cast<world::VehicleHudCompTemplate*>(kit->queryComponent(world::IID_IVehicleHudCompTemplate)) : 0)
-            one.icon = pictureOf(help, *static_cast<std::string*>(hud->getVehicleIcon(0)));
+        classOf(*mate, help, one.icon);
         screen.mates.push_back(one);
     }
     ISquadInfo* const own = squads ? squads->getSquadInfo(player->getTeam(), player->getSquadId()) : 0;
     screen.leads = own && player->getIsSquadLeader();
     screen.locked = own && own->getIsPrivate();
     screen.squad = help.text("HUD_TEXT_MENU_SQUAD", "Squad") + " " + std::to_string(player->getSquadId()) + (own ? "  " + own->getSquadName() : std::string());
+}
+
+// His side on the map: a dot for each who is on foot, and what the others drive. They are not looked at for every picture.
+void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
+{
+    world::IPlayer* const player = self();
+    const double now = g_system ? g_system->getWallClockTime() : 0.0;
+    if (!player || !world::playerManager)
+        return;
+    if (now < s.peopleAt && s.peopleAt - now < 1.0)
+    {
+        screen.people = s.people;
+        return;
+    }
+    s.peopleAt = now + 0.2;
+    s.people.clear();
+    ISquadManager* const squads = static_cast<ISquadManager*>(squadManager);
+    std::map<world::IObject*, std::size_t> rides;
+    for (world::IPlayer* const one : world::playerManager->getPlayers())
+    {
+        world::IObject* const body = one && one != player && one->getTeam() == player->getTeam() && one->getIsAlive() ? one->getDefaultVehicle() : 0;
+        if (!body)
+            continue;
+        const modernmenu::SquadMan man = squading::man(*one, help);
+        world::IObject* const seat = one->getVehicle();
+        world::IObject* const vehicle = seat && seat != body ? world::getRootParent(seat) : 0;
+        if (vehicle && vehicle != body)
+        {
+            const std::map<world::IObject*, std::size_t>::const_iterator known = rides.find(vehicle);
+            if (known != rides.end())
+            {
+                s.people[known->second].facts[0].second += ", " + man.name;
+                continue;
+            }
+            modernmenu::CardPerson ride(man.x, man.z, std::string(), modernmenu::CardPerson::Ride);
+            world::IObjectTemplate* const made = const_cast<world::IObjectTemplate*>(vehicle->getTemplate());
+            world::VehicleHudCompTemplate* const hud = made ? static_cast<world::VehicleHudCompTemplate*>(made->queryComponent(world::IID_IVehicleHudCompTemplate)) : 0;
+            ride.id = "v" + std::to_string(vehicle->getObjectId());
+            ride.name = man.vehicle;
+            ride.icon = hud ? pictureOf(help, hud->getMiniMapIcon()) : std::string();
+            ride.facts.push_back(std::make_pair(std::string("who.aboard"), man.name));
+            if (world::IArmorGLComp* const armor = static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(vehicle)))
+                if (armor->getMaxHitPoints() > 0.0f)
+                    ride.health = armor->getHitPoints() / armor->getMaxHitPoints();
+            rides[vehicle] = s.people.size();
+            s.people.push_back(ride);
+            continue;
+        }
+        const int squad = one->getSquadId();
+        modernmenu::CardPerson soldier(man.x, man.z, std::string(), squad && squad == player->getSquadId() ? modernmenu::CardPerson::Own : modernmenu::CardPerson::Ally);
+        ISquadInfo* const info = squads && squad ? squads->getSquadInfo(player->getTeam(), squad) : 0;
+        soldier.id = "p" + std::to_string(man.player);
+        soldier.name = man.name;
+        soldier.state = man.kind;
+        soldier.health = man.health;
+        soldier.facts.push_back(std::make_pair(std::string("who.squad"), info ? std::to_string(squad) + "  " + info->getSquadName() : std::string("-")));
+        if (man.leader)
+            soldier.facts.push_back(std::make_pair(std::string("who.leader"), std::string()));
+        if (one->getIsManDown())
+            soldier.facts.push_back(std::make_pair(std::string("who.down"), std::string()));
+        s.people.push_back(soldier);
+    }
+    screen.people = s.people;
+}
+
+// What waits at the flags of his side. Only where the server runs on this computer: one far away does not tell.
+void fillReady(modernmenu::SpawnScreen& screen, const Help& help)
+{
+    world::IPlayer* const player = self();
+    const double now = g_system ? g_system->getWallClockTime() : 0.0;
+    if (!player || !world::objectManager || !world::objectTemplateManager || !gameLogic->isServer())
+        return;
+    if (now < s.readyAt && s.readyAt - now < 1.0)
+    {
+        screen.ready = s.ready;
+        return;
+    }
+    s.readyAt = now + 0.5;
+    s.ready.clear();
+    typedef std::map<unsigned int, world::IObject*> Objects;
+    const Objects& objects = world::objectManager->getAllRegisteredObjects();
+    const Objects* const spawners = static_cast<const Objects*>(gameLogic->getObjectSpawnerMap());
+    if (!spawners)
+        return;
+    for (const auto& found : *spawners)
+    {
+        if (!found.second || !found.second->getTemplate() || found.second->getTemplate()->getClassID() != world::CID_ObjectSpawnerTemplate)
+            continue;
+        world::ObjectSpawner* const spawner = static_cast<world::ObjectSpawner*>(found.second);
+        if (spawner->getTeam() != player->getTeam() || !spawner->getActive())
+            continue;
+        const world::IObjectSpawnerTemplate* const made = static_cast<const world::IObjectSpawnerTemplate*>(found.second->getTemplate()->queryInterface(world::IID_IObjectSpawnerTemplate));
+        const std::string kind = made ? made->getObjectTemplate(static_cast<unsigned int>(player->getTeam())) : std::string();
+        world::IObjectTemplate* const what = kind.empty() ? 0 : const_cast<world::IObjectTemplate*>(world::objectTemplateManager->getTemplate(kind));     // the level has made it with the spawner
+        world::VehicleHudCompTemplate* const hud = what ? static_cast<world::VehicleHudCompTemplate*>(what->queryComponent(world::IID_IVehicleHudCompTemplate)) : 0;
+        if (!hud)
+            continue;
+        modernmenu::CardReady one;
+        one.flag = spawner->getControlPointId();
+        one.name = modernmenu::vehicleName(hud->getHudSid(), help.text);     // as the card calls it
+        one.icon = pictureOf(help, hud->getMiniMapIcon());
+        const auto last = objects.find(static_cast<unsigned int>(spawner->getLastSpawned()));
+        world::IObject* const there = spawner->getLastSpawned() < 0 || last == objects.end() ? 0 : last->second;
+        world::IArmorGLComp* const armor = there ? static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(there)) : 0;
+        world::IPlayerControlObject* const seat = there ? static_cast<world::IPlayerControlObject*>(there->queryInterface(world::IID_IPlayerControlObject)) : 0;
+        const Vec3 from = found.second->getAbsolutePosition(), to = there ? there->getAbsolutePosition() : from;
+        const float x = to.x - from.x, z = to.z - from.z;
+        if (there && !(armor && armor->isDestroyed()) && !(seat && seat->getOccupingPlayer()) && x * x + z * z < 40.0f * 40.0f)
+            one.ready = 1;
+        else if (spawner->getWaitLeft() > 0.0f)
+            one.next = spawner->getWaitLeft();
+        const auto alike = std::find_if(s.ready.begin(), s.ready.end(), [&one](const modernmenu::CardReady& other) { return other.flag == one.flag && other.name == one.name && other.icon == one.icon; });
+        if (alike == s.ready.end())
+            s.ready.push_back(one);
+        else
+        {
+            alike->ready += one.ready;
+            if (one.next >= 0.0 && (alike->next < 0.0 || one.next < alike->next))
+                alike->next = one.next;
+        }
+    }
+    screen.ready = s.ready;
 }
 
 // In UTF-8, without what the game writes among the words: "\xA7" and a digit change the colour.
@@ -592,6 +850,22 @@ void show(bool on)
 
 } // anonymous namespace
 
+std::string classOf(world::IPlayer& player, const Help& help, std::string& icon)
+{
+    world::IObjectTemplate* const kit = gameLogic ? gameLogic->getKitTemplate(player.getTeam(), player.getKit()) : 0;
+    world::VehicleHudCompTemplate* const hud = kit ? static_cast<world::VehicleHudCompTemplate*>(kit->queryComponent(world::IID_IVehicleHudCompTemplate)) : 0;
+    if (hud)
+        icon = pictureOf(help, *static_cast<std::string*>(hud->getVehicleIcon(0)));
+    return hud ? help.text(hud->getHudSid(), plainName(kit->getName())) : kit ? plainName(kit->getName()) : std::string();
+}
+
+std::string weaponName(const std::string& item, const Help& help)
+{
+    kits::Offer offer;
+    offer.item = item;
+    return itemOf(offer, help).name;
+}
+
 static bool wants(const char* setting, const char* value)
 {
     const int index = graphics::settingNamed(setting);
@@ -607,6 +881,7 @@ static void tellCamera()
     wish.mate = s.shown && kits::squadView() ? s.mate : -1;
     wish.enters = !wants("spawn.enters", "0") && pages::feature("flyIn");
     wish.still = wants("style.still", "1");
+    wish.dies = wish.enters && hud::ownSpawnPage().asks && !hud::ownSpawnPage().roams && (s.lived || s.opensAt > 0.0) ? static_cast<float>(kDeathSeconds) : 0.0f;
     spawncamera::wish(wish);
 }
 
@@ -651,13 +926,63 @@ static void tellShow()
     s.view.slot = -1;
 }
 
+static bool liesDown(world::IPlayer& player) { return player.getIsAlive() && player.getIsManDown(); }
+
+// His death is seen first. Then the page opens, unless he comes back by himself or looks around.
+static void watchLife(world::IPlayer& player)
+{
+    hud::OwnSpawnPage& page = hud::ownSpawnPage();
+    const double now = g_system ? g_system->getWallClockTime() : 0.0;
+    const bool lives = player.getIsAlive(), stands = lives && !player.getIsManDown();
+    const int mode = hudManager->getMode();
+    // The server keeps the place that has brought him in, and would use it again by itself after his death: also while the page is open, and at once where
+    // nobody has to wait. So it is taken back as soon as he is in, not when he dies.
+    if (page.asks && stands && !s.stood)
+        gameLogic->selectSpawnGroup(&player, 0);
+    s.stood = stands;
+    if (lives)
+    {
+        s.lay = player.getIsManDown();
+        s.diedAt = s.opensAt = 0.0;
+    }
+    else if (s.lived)
+    {
+        s.died = true;
+        s.diedAt = now;
+        s.opensAt = now + (s.lay || wants("style.still", "1") ? 0.4 : kDeathSeconds);
+    }
+    s.lived = lives;
+    if (lives || mode == 1)
+        page.roams = page.stays = false;
+    if (mode == 1)
+        s.opensAt = 0.0;
+    if (s.opensAt > 0.0 && now >= s.opensAt && mode == 0)       // not over the scores or a line that he writes
+    {
+        s.opensAt = 0.0;
+        if (page.asks && !page.roams && !s.asked)
+            hudManager->setDone(false);         // BF2HudManager::update opens it
+    }
+    if (s.diedAt > 0.0 && now - s.diedAt > kToldSeconds)
+    {
+        s.diedAt = 0.0;
+        hudManager->clearDeathMessage();        // retail leaves it there until he is back, over the free camera as well
+    }
+}
+
 const int kScoresMode = 9;                      // of BF2HudManager, which goes back to the one before once the key is up
 
 static bool frameOf(bool wanted, bool scores)
 {
     world::IPlayer* const player = self();
+    hud::OwnSpawnPage& page = hud::ownSpawnPage();
+    page.draws = wanted;
+    page.opens = [] { show(true); };
+    page.asks = wanted && !wants("spawn.auto", "1");
     if (!wanted || !player || !hudManager || !gameLogic || !selection())
     {
+        page.roams = s.lived = s.stood = false;
+        s.diedAt = s.opensAt = 0.0;
+        s.died = s.died && player && hudManager;        // the next level
         if (!player || !hudManager)
         {
             s.asked = false;
@@ -667,6 +992,9 @@ static bool frameOf(bool wanted, bool scores)
             s.question.text.clear();
             s.from.reset();
             s.card.reset();
+            s.people.clear();
+            s.ready.clear();
+            s.peopleAt = s.readyAt = 0.0;
             s.mate = -1;
             s.last = 0;
             spawncamera::levelEnds();
@@ -674,11 +1002,31 @@ static bool frameOf(bool wanted, bool scores)
         show(false);
         return false;
     }
-    if (player->getIsAlive() || hudManager->getMode() == 11)
+    static const bool s_tells = std::getenv("OPENBF2_MENU_TRACE") != 0;
+    if (s_tells)
+    {
+        static int s_was = -1;
+        const world::ICameraObject* const camera = player->getCamera();
+        const int now = (hudManager->getMode() << 16) | (player->getIsAlive() ? 1 : 0) | (player->getIsManDown() ? 2 : 0) | (page.roams ? 4 : 0) | (s.asked ? 8 : 0)
+                      | (hudManager->isPointerEnabled() ? 16 : 0) | (player->getSpawnGroup() > 0 ? 32 : 0) | ((camera ? static_cast<int>(camera->getViewMode()) & 15 : 15) << 8);
+        if (now != s_was)
+            std::fprintf(stderr, "Spawn: mode %d, %s%s%s%s%s%s, camera %d\n", hudManager->getMode(), now & 1 ? "alive" : "dead", now & 2 ? ", lies" : "", now & 4 ? ", roams" : "",
+                         now & 8 ? ", asked" : "", now & 16 ? ", pointer" : "", now & 32 ? ", place" : "", (now >> 8) & 15), std::fflush(stderr);
+        s_was = now;
+    }
+    if (!player->getIsAlive() && hudManager->getMode() == 0 && hudManager->isPointerEnabled())
+        hudManager->disablePointer();           // retail leaves it on the screen until he is back
+    const bool stands = player->getIsAlive() && !player->getIsManDown();
+    if (stands || hudManager->getMode() == 11)
         s.asked = false;                        // he is in, or the round is over
+    if (hudManager->getMode() == 11)
+        s.died = false;
+    watchLife(*player);
     if (scores && (hudManager->getMode() == 1 || s.asked))
         hudManager->setMode(kScoresMode, true);
-    show(hudManager->getMode() == 1 || (s.asked && !player->getIsAlive() && hudManager->getMode() == 0));
+    if (!s.asked || hudManager->getMode() == 1)
+        s.away = false;
+    show(hudManager->getMode() == 1 || (s.asked && !s.away && !stands && hudManager->getMode() == 0));
     return s.shown;
 }
 
@@ -694,6 +1042,7 @@ bool frame(bool wanted, bool scores)
 }
 
 bool shown() { return s.shown; }
+bool interfaceDrawn() { return !io::mainConsole || console("renderer.drawHud") != "0"; }
 
 void heard(const std::wstring& text, world::IPlayer* player, bool squad)
 {
@@ -768,10 +1117,15 @@ modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     now.chosen = classNow();
     now.card = cardNow(card, help);
     fillKit(now, help);
-    fillPlaces(now);
+    fillPlaces(now, help);
     fillSquad(now, help);
+    fillPeople(now, help);
+    fillReady(now, help);
+    const double clock = g_system ? g_system->getWallClockTime() : 0.0;
     for (std::size_t i = s.heard.size() > kLinesShown ? s.heard.size() - kLinesShown : 0; i < s.heard.size(); ++i)
     {
+        if (clock - s.heard[i].at > kLineSeconds)
+            continue;
         modernmenu::SpawnLine line;
         line.text = s.heard[i].text;
         line.from = s.heard[i].from;
@@ -779,9 +1133,18 @@ modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     }
     if (hudManager && hudManager->getQuestionManager() && hudManager->getQuestionManager()->selectQuestion())
         now.question = s.question.text;
-    now.alive = player->getIsAlive();
+    if (world::playerManager)
+        for (const world::IPlayer* const one : world::playerManager->getPlayers())
+            if (one && (one->getTeam() == 1 || one->getTeam() == 2))
+                ++now.men[one->getTeam() - 1];
+    now.down = liesDown(*player);
+    now.alive = player->getIsAlive() && !now.down;
+    now.mayEnd = player->getIsAlive();
+    now.mayRoam = !player->getIsAlive() && s.died && serverInfo && serverInfo->m_block.allowFreeCam;       // not before he has been in the match
+    now.mayClose = player->getIsAlive() || s.died || s.asked;       // before his first life there is nothing behind the page to go back to
+    now.alone = wants("spawn.auto", "1");
     now.asked = s.asked;
-    now.wait = now.alive ? 0.0 : (std::max)(0.0f, player->getTimeToSpawn());
+    now.wait = player->getIsAlive() ? 0.0 : (std::max)(0.0f, player->getTimeToSpawn());     // who gives up waits as long as the server says then
     return now;
 }
 
@@ -861,6 +1224,16 @@ void fit(int slot, const std::string& accessory)
     const std::vector<kits::Offer> offers = kits::offersFor(team, place);
     if (!own)
         return;
+    if (!accessory.empty() && accessory[0] == kSame)        // foldAlike: that weapon, or the one that it was made from
+    {
+        std::string wanted = accessory.substr(1);
+        if (standsIn(team, place, slot, offers).item == wanted)
+            for (const kits::Offer& offer : offers)
+                if (offer.slot == slot && !kits::accessoryInName(kits::rack(), accessory.substr(1), offer.item).empty())
+                    wanted = offer.item;
+        item(slot, wanted);
+        return;
+    }
     std::vector<kits::Choice> choices;
     for (const kits::Choice& choice : kits::chosen(team, place))
         if (choice.slot != slot)
@@ -899,6 +1272,8 @@ void squad(int id)
         hudManager->createSquad(std::string());         // with the next name of the game
     else if (!self()->getSquadId() && hudManager->getSquad())
         hudManager->getSquad()->joinSquad(id);
+    else if (squadManager && self()->getSquadId() && self()->getSquadId() != id)        // the HUD wants him to leave his own first; the server does that for him
+        static_cast<ISquadManager*>(squadManager)->addToSquad(self()->getTeam(), id, self()->getId());
 }
 
 void lock(bool locks)
@@ -925,7 +1300,12 @@ void now(bool wanted)
         return;
     s.asked = wanted;
     if (wanted)
+    {
+        const bool lies = liesDown(*self());
         hudManager->setDone(true);              // the kit and the place go to the server; the HUD leaves its own screen
+        if (lies)
+            gameLogic->suicide();               // he waits for nobody any more
+    }
     else
     {
         gameLogic->selectSpawnGroup(self(), 0);
@@ -934,10 +1314,73 @@ void now(bool wanted)
     }
 }
 
+void open()
+{
+    if (!hudManager || !gameLogic || !self() || self()->getIsCommander() || hudManager->getMode() == 1)
+        return;
+    if (!self()->getIsAlive())
+        gameLogic->selectSpawnGroup(self(), 0);         // as the game does it when he opens its own
+    hudManager->setDone(false);
+    hudManager->setMode(1, true);
+}
+
 void close()
 {
     if (hudManager)
         hudManager->setDone(true);
+}
+
+void dismiss()
+{
+    if (!hudManager || !gameLogic || !self())
+        return;
+    if (s.asked)
+    {
+        s.away = true;                          // he comes in all the same
+        return;
+    }
+    s.opensAt = 0.0;
+    hud::OwnSpawnPage& page = hud::ownSpawnPage();
+    page.roams = page.stays = !self()->getIsAlive() || self()->getIsManDown();      // before the HUD asks for his place
+    hudManager->setDone(true);
+}
+
+void end()
+{
+    if (!self() || !gameLogic || !self()->getIsAlive())
+        return;
+    if (liesDown(*self()) || !selection())
+        gameLogic->suicide();
+    else
+        selection()->suicide();                 // which says so
+}
+
+void roam()
+{
+    if (!hudManager || !gameLogic || !self() || self()->getIsAlive())
+        return;
+    s.asked = false;
+    s.opensAt = 0.0;
+    hud::ownSpawnPage().roams = true;           // before the HUD asks for his place
+    hud::ownSpawnPage().stays = false;
+    hudManager->setDone(true);
+    hudManager->clearDeathMessage();
+}
+
+void openNext()
+{
+    if (classNow() >= 0)
+        career::open(classNow());
+}
+
+void alone(bool on)
+{
+    const int setting = graphics::settingNamed("spawn.auto");
+    if (setting < 0)
+        return;
+    graphics::choose(setting, on ? "1" : "0");
+    if (gameLogic && self() && selection() && self()->getIsAlive() && !self()->getIsManDown())
+        gameLogic->selectSpawnGroup(self(), on ? selection()->chosenSpawnGroup() : 0);      // what the server does with him the next time
 }
 
 } // namespace spawning

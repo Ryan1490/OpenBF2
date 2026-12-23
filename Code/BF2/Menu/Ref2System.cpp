@@ -298,6 +298,8 @@ meme::OStream* Ref2System::createOutputStream(const char* name)
     return storage ? new(storage) meme::FileOStream(path.c_str()) : nullptr;
 }
 
+namespace { geom::screenfit::Plain* s_plain = 0; }          // [CHOSEN, not recovered] of the drawer, HudScreenFit.h
+
 // BF2.exe 0x007AE850
 bool Ref2System::drawCharacter(int character, meme::FontHandle handle, meme::Quad* quad)
 {
@@ -306,7 +308,13 @@ bool Ref2System::drawCharacter(int character, meme::FontHandle handle, meme::Qua
         if (m_fonts.empty()) return false;
         font = m_fonts.begin()->second;
     }
-    return font->drawCharacter(character, quad);
+    // [CHOSEN, not recovered] docs/widescreen-hud.md: the letters of a line stay together.
+    if (s_plain)
+        s_plain->letter = true;
+    const bool drawn = font->drawCharacter(character, quad);
+    if (s_plain)
+        s_plain->letter = false;
+    return drawn;
 }
 // BF2.exe 0x007AE880
 bool Ref2System::getGlyphMetrics(int character, meme::FontHandle handle, meme::GlyphMetrics* out)
@@ -459,6 +467,7 @@ void Ref2System::beginPaint()
     static_cast<dx9rend::IRenderer*>(m_renderer)->setRenderView(m_renderView);
     geom::IQuadDrawer* drawer = static_cast<geom::IQuadDrawer*>(
         classManager->getSingleton(std::string("QuadDrawer")));
+    s_plain = static_cast<geom::screenfit::Plain*>(drawer->queryInterface(geom::screenfit::kPlainQuery));       // [CHOSEN, not recovered]
     drawer->beginFrame();
     drawer->resetState();
 }

@@ -9,40 +9,44 @@
 	<div id="shadow"></div>
 
 	<!-- who plays -->
-	<div id="login" data-if="view == 'login'">
+	<div id="login" data-if="view == 'login'" data-class-entering="entering">
 		<div class="mod">{{title}}</div>
 		<div class="big">{{ 'menu.whoPlays' | t }}</div>
 		<div id="profiles">
 			<div class="cell" data-for="one : profiles">
 				<div class="profile" data-class-chosen="one.chosen" data-event-click="pickProfile(one.name)" data-event-dblclick="login()">
 					<div class="who">{{one.label}}</div>
-					<div class="note">{{one.note}}</div>
+					<div class="tag">{{one.note}}</div>
 				</div>
 			</div>
 		</div>
-		<div class="field" data-if="creating">
+		<div class="field" data-if="creating || renaming">
 			<div class="caption">{{ 'menu.newName' | t }}</div>
 			<input type="text" id="draft" maxlength="20" data-value="draft"/>
 		</div>
-		<div class="field" data-if="online &amp;&amp; !creating &amp;&amp; !deleting">
+		<div class="field" data-if="online &amp;&amp; !creating &amp;&amp; !deleting &amp;&amp; !renaming">
 			<div class="caption">{{ 'menu.password' | t }}</div>
 			<input type="password" id="secret" maxlength="30" data-value="secret"/>
 			<div class="caption" data-if="remembered">{{ 'menu.passwordKept' | t }}</div>
 		</div>
 		<div class="caption warn" data-if="deleting">{{ 'menu.deleteAsk' | t }}</div>
 		<div class="buttons">
-			<div class="button strong" data-if="!creating &amp;&amp; !deleting" data-event-click="login()">{{ 'menu.enter' | t }}</div>
+			<div class="button strong" data-if="!creating &amp;&amp; !deleting &amp;&amp; !renaming" data-event-click="login()">{{ 'menu.enter' | t }}</div>
 			<div class="button strong" data-if="creating" data-event-click="login()">{{ 'menu.create' | t }}</div>
+			<div class="button strong" data-if="renaming" data-event-click="login()">{{ 'menu.rename' | t }}</div>
 			<div class="button danger" data-if="deleting" data-event-click="removeNow()">{{ 'menu.delete' | t }}</div>
-			<div class="button" data-if="creating || deleting" data-event-click="cancel()">{{ 'menu.cancel' | t }}</div>
-			<div class="button" data-if="!creating &amp;&amp; !deleting" data-event-click="create()">{{ 'menu.newProfile' | t }}</div>
-			<div class="button" data-if="!creating &amp;&amp; !deleting" data-event-click="remove()">{{ 'menu.delete' | t }}</div>
+			<div class="button" data-if="creating || deleting || renaming" data-event-click="cancel()">{{ 'menu.cancel' | t }}</div>
+			<div class="button" data-if="!creating &amp;&amp; !deleting &amp;&amp; !renaming" data-event-click="create()">{{ 'menu.newProfile' | t }}</div>
+			<div class="button" data-if="!creating &amp;&amp; !deleting &amp;&amp; !renaming &amp;&amp; !online" data-event-click="rename()">{{ 'menu.rename' | t }}</div>
+			<div class="button" data-if="!creating &amp;&amp; !deleting &amp;&amp; !renaming" data-event-click="remove()">{{ 'menu.delete' | t }}</div>
 		</div>
+		<div class="caption loginNote">{{ 'menu.localMeans' | t }}</div>
 		<div class="buttons quiet">
 			<div class="link" data-event-click="act('original')">{{ 'menu.original' | t }}</div>
 			<div class="link" data-event-click="act('quit')">{{ 'menu.quit' | t }}</div>
 		</div>
 	</div>
+	<div id="entering" data-class-shown="entering"><div class="spin"></div><div>{{ 'menu.entering' | t }}</div></div>
 
 	<!-- the entries -->
 	<div id="entries" data-if="view == 'home'">
@@ -56,7 +60,13 @@
 		<button class="entry" data-event-click="act('quit')">{{ 'menu.quit' | t }}</button>
 	</div>
 	<div id="me" data-if="view == 'home'">
-		<div class="who">{{player}}</div>
+		<div id="meCareer" data-class-flat="!careerThere" data-event-click="go('career')">
+			<div class="meRank" data-if="careerThere" data-style-decorator="careerPicture"></div>
+			<div>
+				<div class="meLine"><div class="who">{{player}}</div><div class="tag" data-if="!playerOnline">{{ 'menu.localProfile' | t }}</div><div class="tag" data-if="playerOnline">{{ 'menu.onlineProfile' | t }}</div></div>
+				<div class="note" data-if="careerThere">{{careerName}} · {{careerPoints}}</div>
+			</div>
+		</div>
 		<div class="link" data-event-click="act('logout')">{{ 'menu.otherProfile' | t }}</div>
 		<div class="link" data-event-click="act('original')">{{ 'menu.original' | t }}</div>
 	</div>
@@ -67,6 +77,31 @@
 		<div class="shaderTop"><div class="grow">{{ 'shaders.title' | t }}</div><div class="count">{{shaderCount}}</div></div>
 		<div class="shaderBar"><div class="fill" data-style-width="shaderPart + '%'"></div></div>
 		<div class="note">{{shaderNote}}</div>
+	</div>
+
+	<!-- what he has done in the matches of this computer: docs/career.md -->
+	<div class="sheet" id="career" data-if="view == 'career'">
+		<div class="top">
+			<div class="round" data-event-click="go('home')">‹</div>
+			<div class="name">{{ 'career.title' | t }}</div>
+			<div class="tag">{{ 'menu.localProfile' | t }}</div>
+		</div>
+		<div id="careerHead">
+			<div class="careerRank" data-style-decorator="careerPicture"></div>
+			<div class="grow">
+				<div class="big">{{careerName}}</div>
+				<div class="note">{{player}} · {{careerPoints}}</div>
+				<div class="careerRail"><div class="careerFill" data-style-width="careerPart"></div></div>
+				<div class="note">{{careerLeft}}</div>
+			</div>
+			<div class="careerAfter" data-if="careerNext != 'none'"><div class="careerNext" data-style-decorator="careerNext"></div><div class="note">{{careerNextName}}</div></div>
+		</div>
+		<div class="careerOpen">{{careerOpen}}</div>
+		<div id="careerNumbers"><div class="careerNumber" data-for="one : careerNumbers"><div class="careerValue">{{one.label}}</div><div class="note">{{one.note}}</div></div></div>
+		<div id="careerFoot">
+			<div class="note grow">{{ 'career.about' | t }}</div>
+			<div class="button danger" data-event-click="forgetCareer()"><span data-if="!careerAsks">{{ 'career.forget' | t }}</span><span data-if="careerAsks">{{ 'career.forgetSure' | t }}</span></div>
+		</div>
 	</div>
 
 	<!-- a game on this computer: Solo, and Create a match of Multiplayer -->

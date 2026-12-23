@@ -17,6 +17,7 @@ struct Wish
     int  mate = -1;                         // the player over whose shoulder one looks; -1: nobody
     bool enters = true;                     // the view goes into the soldier
     bool still = false;                     // the player wants no movement
+    float dies = 0.0f;                      // seconds in which he sees himself from above once he is dead; 0: the game's own view of it
 };
 
 void wish(const Wish& now);                 // once for each picture, while the page is there and when it goes

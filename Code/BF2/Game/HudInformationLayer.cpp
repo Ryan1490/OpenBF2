@@ -18,6 +18,7 @@
 #include "../Menu/HudVehicleInformation.h"
 #include "../Menu/HudKitSelection.h"
 #include "../Menu/HudVoteMap.h"
+#include "../Menu/OwnSpawnPage.h"
 #include "../Scene/Object/PlayerManager.h"
 #include "../Scene/Object/PlayerScoreData.h"
 #include "../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -795,7 +796,8 @@ void HudInformationLayer::update(float dt)
                     updateWideString(&m_state.SpawnInfoString,
                         hudManager->getLocalizedString("HUD_CENTERINFOBOX_selectspawnpoint").c_str());
                 }
-                m_state.SpawnInfoShow = hudManager->getMode() != 12 && hudManager->getMode() != 11;
+                m_state.SpawnInfoShow = hudManager->getMode() != 12 && hudManager->getMode() != 11
+                    && !hud::ownSpawnPage().roams;      // [CHOSEN, not recovered] docs/kits.md: he wants no place now
             } else {
                 hud::HudKitSelection* selection = hudManager->getKitSelection();
                 const int selected = selection->m_selectedSpawnGroup[selection->m_selectedTeam];

@@ -22,6 +22,7 @@
 #include "../../GameEvents/SetPrivateSquadEvent.h"   // sendSquadManagerState's privacy replay
 #include "../../GameEvents/SetSquadLeaderEvent.h"    // leader-change broadcast
 #include "../../GameEvents/SquadEvents.h"            // orders go to one team
+#include "../../Squads/SquadEngine.h"                // [CHOSEN, not recovered] docs/squads.md
 #include "../../IGame.h"                             // game - sendGameEventToAllConnected (+0x94)
 #include "../../IGameLogic.h"                        // gameLogic - isServer, for getCommander
 #if !DEDICATED
@@ -197,6 +198,7 @@ void SquadManager::reset()
 {
     for (std::map<int, Team>::iterator it = m_teams.begin(); it != m_teams.end(); ++it)
         it->second.reset();
+    squads::roundBegins();                                  // [CHOSEN, not recovered] docs/squads.md
 }
 
 // getSquad - ELF 0x811D030, 60 bytes. Two lookups, both null-guarded.
@@ -246,6 +248,7 @@ void SquadManager::inviteToSquad(int teamId, int squadId, int playerId,
         else
         {
             player->setSquadInviteMask(player->getSquadInviteMask() | (1u << squadId));
+            squads::invited(teamId, squadId, playerId);     // [CHOSEN, not recovered] docs/squads.md
             if (!suppressEvent)
             {
                 if (playerId == 255)
@@ -292,6 +295,9 @@ bool SquadManager::addToSquad(int /*unused*/, int squadId, int playerId, int tea
     {
         return false;
     }
+
+    if (squads::keepsOut(teamId, squadId, *player))         // [CHOSEN, not recovered] docs/squads.md
+        return false;
 
     if (world::playerManager->getNrOfPlayersInSquad(teamId, squadId) > 5)
     {
@@ -989,7 +995,10 @@ void SquadManager::removeFromSquad(int teamId, int squadId, int playerId, bool k
     if (squad->m_members.find(playerId) == squad->m_members.end())   // +0x140
         return;
     if (kicked)
+    {
         inviteToSquad(teamId, squadId, playerId, false, false);  // virtual, this table
+        squads::removed(teamId, squadId, playerId);         // [CHOSEN, not recovered] docs/squads.md
+    }
     squad->removeFromSquad(playerId, false, kicked);
 }
 

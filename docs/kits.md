@@ -78,7 +78,7 @@ in `OpenBF2Kits.txt` of his profile, by the name of the kit, and under `<kit>#un
 - Who is in no squad sees those of his side and joins one with a click, or makes a new one. A full one is pale. A locked one is *on request*:
   its leader is asked, as on the original screen. Who has died and is not back yet can do neither: the game does not let him
   (`SquadManager::addToSquad`), and the page says so. Where nobody commands the side, he can apply for it.
-- Who leads a squad can lock it and open it again, as on the original screen.
+- Who leads a squad can lock it and open it again, as on the original screen. The second tab of the page is about the [squad](squads.md) alone.
 - What is said is written above the kit, since the HUD is not drawn: the last seven lines of players and of the match, without the radio and
   without who killed whom. The player's keys for it (`GISayAll`, `GISayTeam`, `GISaySquad`; J, K and L in retail) open a line to write, and so does
   a click.
@@ -88,8 +88,42 @@ in `OpenBF2Kits.txt` of his profile, by the name of the kit, and under `<kit>#un
 - After a death the game brings a player in again by himself, at the same place and with the same kit, when he has to wait for more than two seconds
   (`BF2HudManager::onSpawn`, PE 0x751560). Enter opens the page before that. As in retail.
 - A place whose points do not say which flag they belong to has the name of the nearest flag, within 200 m. Places with the same name are numbered.
+- A group with a number above 191 goes with somebody or something (`SpawnManager::createDynamicSpawnGroup`): the leader of the squad, or a vehicle, which
+  has its own name, that of the nearest flag and its icon on the map. It belongs to no flag, also when it stands beside one, and its mark goes above that of
+  the flag then. A full one is left out. A server tells a client neither which vehicle it is nor how high, so the nearest one that brings soldiers in stands for
+  it; one that is too far away to be sent at all is *Vehicle*.
+
+### Never in without a click
+
+Retail asks for the next place as soon as a player has come in: the HUD tells the server the place again with every spawn, and the server puts him back
+there by itself once the wait is over (`BF2HudManager::setDone`, `onSpawn`). Our page asks him each time instead: as soon as he is in, the server is
+told to forget the place (`selectSpawnGroup` 0), so that it has none when he dies, also with the page open and where nobody has to wait,
+and once he has seen himself die the page opens and waits for his click. "Respawn by itself" on the page, `spawn.auto` in his settings, brings
+back the way of retail. The page can be opened during a life as well, with the key of the spawn screen; what he chooses then
+counts for the next one.
+
+- **Suicide.** Who lives can end this life on the page, where the original spawn screen has that button too. Who lies there and could be helped up holds the key to jump for 0.8 seconds, or deploys on the
+  page. The game counted his death when he fell, so this is no suicide: `ServerGameLogic::suicide` and the request of a client end his wait without
+  another death or a penalty. Our server alone knows this; on a retail server it is a suicide.
+- **Free camera.** Who has died can look around, where the server allows it (`sv.allowFreeCam`), until he opens the page again; not before he has been in the
+  round. Retail's camera follows the body until he presses the key to jump, and only the server changes that: our button presses it for him
+  (`InputComfort.cpp`, `lift`), so it works on any server. The words about his death go after five seconds; retail leaves them there until the next life.
+  How fast it flies: [Keys and mouse](controls.md).
+- **The cross in the corner** closes the page and does nothing else (`spawning::dismiss`): who lives goes on, who lies there or is dead sees that, without
+  giving up or coming in, and Enter brings the page back; who waits for his spawn comes in all the same. Before his first life there is no cross.
+- **The map** has his side on it, on foot and in vehicles, looked at five times a second, and tells about each of them that is pressed.
+- **One weapon, two sights.** Many mods have a weapon once more with another sight, as something to unlock. When its name is that of the first and of an
+  accessory that the mod has (`chsht_hawk`, `chsht_hawk_coyote`), the page shows one weapon and a choice of sights.
 
 ### What is seen behind it
+
+Walls, rocks and houses of the game stop a line from one side only. `SpawnViews` therefore asks in both directions, keeps away from corners that the
+picture would cut, and leaves a place whose middle lies within a wall for a free one near it. A line passes between the leaves of a tree and under the wing of
+a parked aircraft: the boxes of what stands within thirty metres tell of these, also of what stops nobody (`getNoCollisionObjectsFromGrid`: bushes,
+nets), and a view out of or into one is worth less, most of all just before the eyes.
+
+The middle of a group of points may lie in a hill, and from there the ground is open: its faces stop nothing that comes from below. Where the server runs
+on this computer the view therefore starts at the point that is nearest to the middle (`standingAt`); a client is told the middle alone.
 
 `Game/Kits/SpawnCamera` gives this computer another view while the page is there (`BF2Render`, before the view is set). The camera of the player stays
 where the game has it, and so does what a server sends him: on somebody else's server the place is seen without the vehicles and soldiers that
@@ -143,7 +177,9 @@ up from the ground becomes the kit of the mod again.
 |---|---|
 | `openbf2.kits.mixing <0 to 3>` | the setting above; the server's counts |
 | `openbf2.kits.squadView <0 or 1>` | a server lets players who wait look over the shoulder of a mate of their squad |
-| `openbf2.kits.unlockAll <0 or 1>` | everybody on this server has the unlocks of the mod. They came from a service of EA that is gone: without this, a match of one's own has none |
+| `openbf2.kits.unlocks <0 to 2>` | who has the unlocks of the mod: [the career](career.md). They came from a service of EA that is gone: with 0, a match of one's own has none |
+| `openbf2.kits.unlockAll <0 or 1>` | the same in short: everybody has all of them, or 0 |
+| `openbf2.kits.waitAfterDown <0 or 1>` | the wait for the next life begins with the death (1), or when he fell (0, retail: the time that he lay there is taken off) |
 | `openbf2.kits.bots <0 or 1>` | bots choose among the guns that are offered to them |
 | `openbf2.kits.enterSeconds <0.2 to 20>` | how long the view takes from the page into the soldier; 0.75 |
 | `openbf2.kits.offers` | what may go into the kit of the player's class; `*` marks what it has anyway |

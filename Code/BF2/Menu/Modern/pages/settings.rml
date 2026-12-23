@@ -54,6 +54,10 @@
 									<div class="arrow" data-class-end="row.atEnd" data-event-click="step(row.name, 1)">›</div>
 								</div>
 
+								<div class="parts" data-if="row.kind == 'parts'">
+									<div class="part" data-for="one : row.parts" data-class-chosen="one.chosen" data-event-click="take(row.name, one.name)">{{one.label}}</div>
+								</div>
+
 								<div class="slider" data-if="row.kind == 'slider'">
 									<div class="rail" data-event-mousedown="slide(row.name, 0)" data-event-drag="slide(row.name, 0)" data-event-dragend="slide(row.name, 1)" data-event-click="slide(row.name, 1)">
 										<div class="line"><div class="fill" data-style-width="row.fill + '%'"></div></div>
@@ -114,6 +118,7 @@
 						<div id="when" data-class-waits="selected.waits" data-if="selected.when != ''">{{selected.when}}</div>
 						<div id="lightened" data-if="selected.lightened">{{lightened}}</div>
 						<div id="why" data-if="selected.why != ''">{{selected.why}}</div>
+						<div id="picture" data-if="picture != 'none'" data-style-decorator="picture"></div>
 					</div>
 					<div id="costs" data-if="costs">
 						<div class="cost">
@@ -127,6 +132,15 @@
 						<div class="cost">
 							<div class="what">{{costMemory}}</div>
 							<div class="mark" data-class-on="selected.memory > 0"></div><div class="mark" data-class-on="selected.memory > 1"></div><div class="mark" data-class-on="selected.memory > 2"></div>
+						</div>
+					</div>
+					<!-- how busy this computer is -->
+					<div id="machine" data-if="gauges.size > 0">
+						<div id="machineHead">{{ 'ui.machine' | s }}</div>
+						<div class="gauge" data-for="one : gauges">
+							<div class="gaugeLine"><div class="grow">{{one.label}}</div><div class="gaugeValue">{{one.value}}</div></div>
+							<div class="gaugeName" data-if="one.name != ''">{{one.name}}</div>
+							<div class="gaugeRail" data-if="one.fill >= 0"><div class="gaugeFill" data-class-high="one.fill > 89" data-style-width="one.fill + '%'"></div></div>
 						</div>
 					</div>
 				</div>

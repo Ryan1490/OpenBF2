@@ -169,6 +169,9 @@ int main(int count, char** given)
 
     const std::string picture = hatchingOf(plan, std::vector<Leg>(), 256);
     check(picture.size() == 18 + 256 * 256 * 4 && at(picture, 256, 0.5, 0.5, 3) == 0 && at(picture, 256, 0.01, 0.5, 3) > 100, "clear where one fights, dark outside");
+    const std::string plain = hatchingOf(plan, std::vector<Leg>(), 256, false);
+    check(plain.size() == picture.size() && at(plain, 256, 0.5, 0.5, 3) == 0 && at(plain, 256, 0.01, 0.5, 3) > 140 && at(plain, 256, 0.01, 0.5, 3) == at(plain, 256, 0.03, 0.52, 3),
+          "without stripes it is as dark everywhere outside");
     Plan beside = plan, farther = plan;
     check(squareOf("@h/dalian.gpm_cq.tga", "@h/dalian.gpm_cq", beside) == 1024 && beside.middle.x == plan.middle.x, "the square of the card");
     check(squareOf("@h/dalian.gpm_cq.5.-4.tga", "@h/dalian.gpm_cq", beside) == 512 && beside.middle.x == plan.middle.x + 5.0 * plan.side && beside.middle.z == plan.middle.z + 4.0 * plan.side

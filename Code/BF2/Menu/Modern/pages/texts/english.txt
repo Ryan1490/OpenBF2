@@ -4,7 +4,12 @@
 # the next start: "name.when | sentence". What a translation leaves out is taken from here.
 
 ui.title | Options
-ui.back | Reset all
+ui.back | Reset
+ui.backSure | Reset all of this tab?
+ui.machine | YOUR COMPUTER
+ui.mainMemory | Memory
+ui.ofGame | of which the game: # GB
+ui.gigabytes | GB
 ui.close | Close (#)
 ui.corner | SETTINGS
 ui.rate | # fps
@@ -35,7 +40,9 @@ group.shadows | SHADOWS
 group.weather | WEATHER
 group.screen | SCREEN
 group.pointer | POINTER OF THE IN-GAME MENUS
-group.page | THIS PAGE
+group.page | MENUS
+group.spawn | SPAWN PAGE
+group.places | LAYOUT OF THE PAGES
 
 shadows.level | Shadows | Of 2005: only soldiers and vehicles have a computed shadow, up to 40 m; those of the scenery are painted beforehand. Complete: everything that stands casts a real one.
 shadows.level=0 | Of 2005
@@ -123,7 +130,7 @@ video.effects=1 | Low
 video.effects=2 | Medium
 video.effects=3 | High
 
-screen.mode | Display | Borderless: a window without a frame, as large as the screen. Alt+Tab is instant. Full screen: the graphics card shows the game alone, in the chosen resolution. Without a confirmation within 15 seconds the old mode comes back.
+screen.mode | Screen mode | Window: with a title bar, in the resolution that is chosen. Borderless: a window as large as the screen, Alt+Tab is immediate. Full screen: the graphics card shows the game alone. Without a confirmation within 15 seconds the mode of before comes back.
 screen.mode=window | Window
 screen.mode=borderless | Borderless
 screen.mode=fullscreen | Full screen
@@ -149,6 +156,24 @@ pointer.perFrame=0 | No
 pointer.perFrame=1 | Yes
 pointer.speed | Pointer speed | In the spawn menu, the map and the radio menus.
 pointer.speed.unit | %%
+group.view | FIELD OF VIEW
+view.soldier | On foot | How much of the mod's field of view is seen: 100 % is its own, and the widest. Aiming and scopes magnify as before.
+view.soldier.unit | %%
+view.land | Land vehicles | How much of the mod's field of view is seen, on every seat of a land vehicle.
+view.land.unit | %%
+view.sea | Boats | How much of the mod's field of view is seen on board of a boat.
+view.sea.unit | %%
+view.plane | Planes | How much of the mod's field of view is seen in a plane.
+view.plane.unit | %%
+view.helicopter | Helicopters | How much of the mod's field of view is seen, on every seat of a helicopter.
+view.helicopter.unit | %%
+group.free | FREE CAMERA
+free.view | Field of view | That of the free camera once you are dead. 100 %: as in the original game.
+free.view.unit | %%
+free.pace | Speed | How fast the free camera flies. The sprint keys still slow it down or speed it up.
+free.pace.unit | × #
+free.look | Mouse speed | In the free camera. 100 %: as in the original game.
+free.look.unit | %%
 
 page.key | Key that opens this page | Choose one the game does not use. Escape cancels.
 page.language | Language of this page | That of the game, or one of the two.
@@ -332,10 +357,50 @@ page.spawn | Spawn screen | The modern one, with a kit to put together and the m
 page.spawn=modern | Modern
 page.spawn=original | That of the mod
 spawn.enters | Fly into the soldier | The view goes from the spawn screen to the eyes of the soldier, instead of jumping there.
+spawn.auto | Respawn by itself | When you die you come back alone as soon as the wait is over, at the same place, as in the original game. Without it the spawn page waits for your click.
 spawn.view | Weapon in 3D | Turn the thing that you have chosen on the spawn screen with the mouse, with its accessories; wheel: nearer.
+squad.asks.1 | calls for a medic
+squad.asks.2 | calls for ammunition
+squad.asks.3 | calls for a repair
+ui.noKey | None
+group.field | DURING THE MATCH
+field.level | What is shown in the match | What our pages show while you play. Discreet: only who needs something. Full: everything.
+field.level=discreet | Discreet
+field.level=normal | Normal
+field.level=full | Full
+field.squad | Your squad | How your mates are, at the left of the screen. Who is hurt comes first.
+field.squad=usual | As the display
+field.squad=never | Never
+field.squad=needed | When it is needed
+field.squad=always | Always
+field.key | Hide everything | A key that takes all of this off the screen, and brings it back.
 menu.whoPlays | Who is playing?
-menu.localProfile | Profile on this computer
-menu.onlineProfile | Online account
+menu.localProfile | LOCAL
+menu.onlineProfile | ONLINE
+menu.localMeans | A local profile stays on this computer, with its settings, its keys and its career. Nothing is sent.
+menu.rename | Rename
+menu.renameFailed | This profile could not be renamed.
+menu.renameOnline | The name of an online account cannot be changed here.
+menu.entering | Opening the profile...
+menu.thousands | ,
+career.title | Career
+career.points | # points
+career.left | # points to the next rank
+career.last | There is no rank above this one.
+career.toOpen | # weapons to open: click on a locked one on the spawn page, in a match that is set to "By your career".
+career.toOpen1 | One weapon to open: click on a locked one on the spawn page, in a match that is set to "By your career".
+career.toOpen0 | Each new rank, from the second one on, opens a weapon of your choice.
+career.kills | Kills
+career.ratio | Kills per death
+career.teamwork | Teamwork points
+career.rounds | Rounds
+career.won | Rounds won
+career.best | Best round, in points
+career.hours | Time played
+career.opened | Weapons opened
+career.about | Counted in the matches that you host, alone or with others, with bots or without. It stays in your profile, on this computer.
+career.forget | Start over
+career.forgetSure | Erase it all?
 menu.newName | Name of the player: 3 to 20 characters, no spaces or accents
 menu.password | Password
 menu.passwordKept | The password is saved: leave this empty to use it.
@@ -350,8 +415,6 @@ menu.original | Original menu
 menu.quit | Quit the game
 menu.resume | Resume
 menu.leave | Leave the match
-menu.giveUp | Respawn
-menu.giveUpNote | your soldier dies
 menu.weatherOwn | As the match has it
 menu.play | Create a match
 menu.solo | Solo
@@ -594,8 +657,8 @@ card.map | Map
 card.to | to
 card.neutral | At neutral flags
 card.none | None
-card.hatching | Combat area | Hatched outside of the area, with a red line at its edge.
-card.grid | Grid | A1, B2… and the distances in metres along two edges.
+card.hatching | Hatching | Red stripes outside of the combat area. Without them it is only darker there.
+card.grid | Grid | The squares A1, B2… on the map. The distances stay along its edges.
 card.poles | Flags | The points to take, with the flag of who holds them.
 card.poles=1 | Yes
 card.poles=0 | No
@@ -603,8 +666,45 @@ card.hint | Point at a vehicle: the map goes there. The wheel goes back.
 card.back | Back in
 card.once | once
 card.never | does not come back
+card.legend | Legend
+card.people | Friends and their vehicles | On the map of the spawn page. A click tells who it is.
+card.people=1 | Yes
+card.people=0 | No
+card.isAlly | Friend
+card.isOwn | Your squad
+card.isPlace | Spawn point
+card.isReach | Where a flag is taken
+card.isOutside | Outside of the combat area
+card.howMany | Number
+card.flags | # flags
+card.flag | 1 flag
+card.fleet | # vehicles
+card.fleetOne | 1 vehicle
+card.comeIn | You can spawn here
+card.ready | # ready
+card.readyOne | ready
+card.readyIn | in # s
+card.away | in use
+card.more | and # more
+card.comesBack | Back after
+card.with | With the flag
+card.at | Where
+down.title | Down
+down.about | You can still be helped up.
+down.medic | Nearest medic
+down.nobody | none within 150 m
+down.hold | hold to give up
+roam.key | Enter
+roam.back | spawn screen
+roam.follow | fly, or follow a friend
+who.life | Health
+who.vehicle | Vehicle
+who.aboard | On board
+who.squad | Squad
+who.leader | Squad leader
+who.down | Down
 card.look | Show
-card.names | Names of the flags | Below each flag of the map.
+card.names | Names of the flags | Beside each flag, where they cover nothing.
 card.inset | Small map | The whole map in a corner, when the card shows only a part of it.
 card.delays | Time until the next one | In the list of vehicles.
 card.hatching=1 | Yes
@@ -619,7 +719,7 @@ card.vehicles=1 | Yes
 card.vehicles=0 | No
 card.delays=1 | Yes
 card.delays=0 | No
-card.photos | Photos
+card.photos | Preview
 card.list | Vehicles
 
 rule.tab.match | Match
@@ -645,7 +745,7 @@ rule.brain2 | Original AI
 rule.tickets | Tickets
 rule.minutes | Time limit
 rule.rounds | Rounds
-rule.spawnTime | Respawn
+rule.spawnTime | Wait before the respawn
 rule.vehicles | Vehicles
 rule.vehicles0 | All
 rule.vehicles1 | No aircraft
@@ -663,7 +763,15 @@ rule.weather7 | Storm
 rule.weather8 | Light snow
 rule.weather9 | Snow
 rule.weather10 | Blizzard
-rule.downTime | Time on the ground
+rule.downTime | Time on the ground, to be revived
+rule.waitFrom | Wait counted from the death
+rule.waitFrom.about | No: the time on the ground is taken off, as in the original game.
+rule.unlocks | Unlockable weapons
+rule.unlocks0 | Locked
+rule.unlocks1 | All open
+rule.unlocks2 | By your career
+rule.freeCamera | Free camera
+rule.freeCamera.about | Once dead, one can fly over the map until one comes back. A realistic match never allows it.
 rule.startDelay | Wait at the start
 rule.vehicleDelay | Return of the vehicles
 rule.regen | Healing over time
@@ -682,7 +790,10 @@ rule.kits0 | As the mod says
 rule.kits1 | Things of the same class
 rule.kits2 | Things of the same army
 rule.kits3 | All things of the map
+rule.idleLeader | An idle squad leader is replaced after
+rule.never | Never
 rule.realistic | Realistic mode
+rule.realistic.about | No mark when a shot hits, no view of vehicles from outside, no free camera.
 level.0 | Rookie
 level.1 | Regular
 level.2 | Veteran
@@ -797,7 +908,25 @@ spawn.keep | Keep for the next time
 spawn.next | You are in the game: this counts from your next spawn on.
 spawn.change | Click again to change something first.
 spawn.kept | Your equipment is kept for this class.
+spawn.ownSide | your side
+spawn.man | 1 soldier
+spawn.men | soldiers
+spawn.sureSide | You will die. Click again
+spawn.vehicle | Vehicle (#)
+spawn.end | Give up
+spawn.die | Suicide
+spawn.sureEnd | Are you sure?
+spawn.roam | Free camera
+spawn.always | ALWAYS WITH YOU
+item.ParachuteLauncher | Parachute
+spawn.alone | Respawn by itself
+spawn.alone0 | Off: when you die, this page waits for your click.
+spawn.alone1 | You come back at the same place, with the same equipment.
+spawn.goDown | Wait no longer, and deploy
+spawn.lies | You are down: a medic can still help you up.
 spawn.weight | WEIGHT
+spawn.open | Open it
+spawn.openSure | Are you sure?
 spawn.locked | Not unlocked yet
 spawn.heavy | Too heavy
 fit.none | Nothing
@@ -835,6 +964,65 @@ spawn.yes | Accept
 spawn.no | Decline
 spawn.onRequest | on request
 spawn.onceAlive | ONCE YOU ARE BACK
+tab.deploy | Deploy
+tab.squad | Squad
+squad.none | No squad
+squad.commands | You command
+squad.youLead | you lead it
+squad.ledBy | led by
+squad.leads | leader
+squad.bot | bot
+squad.comma | .
+squad.state.0 | down
+squad.downFor | down, # s
+squad.state.1 | hurt
+squad.state.2 | asks for help
+squad.state.4 | waits to come back
+squad.invite | Invite
+squad.others | Other squads
+squad.back | Back
+squad.resume | Back to the game
+squad.ask | Invite
+squad.asked | Invited
+squad.nobodyFree | NOBODY WITHOUT A SQUAD
+squad.free | WITHOUT A SQUAD
+squad.toJoin | TO JOIN
+squad.noSquads | NO SQUADS YET
+squad.onceAlive | TO JOIN ONCE YOU ARE BACK
+squad.join | Join
+squad.askRow | Ask
+squad.askJoin | Ask to join
+squad.full | The squad is full
+squad.name | Make leader
+squad.nameIn | Make leader in # s
+squad.remove | Remove
+squad.sure | Really remove?
+squad.take | Take the lead
+squad.takeIn | Take the lead in # s
+squad.spawn | Come in at him
+squad.spawnIn | Come in at him in # s
+squad.mute | Mute
+squad.unmute | Unmute
+squad.health | Health
+squad.kind | Class
+squad.weapon | Weapon
+squad.vehicle | Vehicle
+squad.far | Distance
+squad.fromCommander | ORDER OF THE COMMANDER
+squad.fromLeader | ORDER OF THE SQUAD
+squad.accepted | accepted
+squad.order.4 | Move
+squad.order.5 | Attack
+squad.order.6 | Defend
+squad.order.7 | Repair
+squad.order.8 | Destroy
+squad.order.9 | Lay mines
+squad.order.10 | Capture
+squad.alone | You are alone in the squad.
+squad.noneHint | A squad has orders, and its leader is a place to come in.
+squad.eyesLater | You see through his eyes once you are dead.
+squad.says.1 | You talk to the squad
+squad.says.2 | You talk to the commander
 slot.1 | MELEE
 slot.2 | SIDEARM
 slot.3 | PRIMARY WEAPON
@@ -893,8 +1081,13 @@ leave.menu | Back to the main menu
 leave.quit | Closing the game
 leave.lost | The match is over
 
-page.arrange | Arrange the page behind | Move, size or hide what is behind these options. On the page itself, the key F8.
+page.arrange | The page behind | Move, size or hide what is behind these options. On the page itself, the key F8.
 page.arrange= | Arrange
+arrange.spawn | Spawn page | Move, size or hide its blocks: map, squad, kit...
+arrange.spawn= | Arrange
+arrange.squad | Squad page | Move, size or hide its blocks.
+arrange.squad= | Arrange
+arrange.inMatch | Only during a match.
 
 arrange.open | Arrange
 arrange.size | Size
@@ -924,6 +1117,7 @@ arrange.block.weight | Weight
 arrange.block.map | Map
 arrange.block.places | Spawn points
 arrange.block.go | Deploy
+arrange.block.alone | Respawn by itself
 arrange.block.ready | Go on
 arrange.block.show | Weapon in 3D
 arrange.block.message | Message
@@ -937,6 +1131,12 @@ arrange.block.player | Player
 arrange.block.version | Version
 arrange.block.result | Result
 arrange.block.sides | Sides
+arrange.block.tabs | Tabs
+arrange.block.match | Match
+arrange.block.men | Members
+arrange.block.one | Chosen member
+arrange.block.inside | Chosen squad
+arrange.block.orders | Orders
 
 # The graphics engine and the shaders that are made ahead. "#": the engine in use, or "ready / all".
 screen.renderer | Graphics engine | Direct3D 9 is that of the original game. DirectX 12 is new: it adds the contact shadow and the sun rays. A card that cannot do it goes to DirectX 11 by itself. One choice for all profiles.

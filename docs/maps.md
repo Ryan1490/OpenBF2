@@ -42,13 +42,23 @@ Both leave a line on the error stream. Translations of all levels of a mod are i
 The minimap of the level, and on it what the layout of the chosen mode and size says: combat area, flags with their owners,
 bases that cannot be taken, vehicles, what the commander uses, weapons that stay where they are, the tickets of each side as numbers,
 and in a second tab each vehicle with the time until the next one. Metres stand along two edges. The wheel zooms, dragging moves, and
-the map goes on a little when it is let go; what is shown can be chosen. A vehicle under the pointer in the list or in the band of its
-side is lit up on the plan. The small map of the whole level, there while the plan shows a part of it, takes the lower corner with
-fewer flags. What the [rules of the match](match-rules.md) leave out is not on the card. *Full screen* gives the map the page, with the
+the map goes on a little when it is let go; what is shown can be chosen. A vehicle under the pointer in the list is lit up on the plan. The small map of
+the whole level, on the full screen or where the player wants it, takes the lower corner with fewer flags. What the [rules of the match](match-rules.md) leave out is not on the card. *Full screen* gives the map the page, with the
 ground around the combat area and the list beside it; Escape goes back. The plan shows the combat area and every flag, also one that lies outside.
 
-- One band for each side and one for the flags of nobody, alike: flag, tickets, how many flags, vehicles. More vehicles than fit slide to
-  the side, with the arrows or the wheel.
+**Little at once.** The whole map shows where one can go, and what is there comes with the pointer or from near.
+
+- A flag is one round mark: the colours of the nation, round it the side (on the pages of a match one's own is blue and the enemy red, as in the game;
+  before there is a side the first one is red), and round that white where one can come into the game. A press on it chooses that place; the next one takes
+  another place there, or tells about the flag. Leaders and vehicles where one can come in have marks of their own.
+- Its name stands to the right, to the left, below or above, where it covers no other flag and no other name (`Card::settleNames`). One that finds no
+  place comes with the pointer; the chosen place is told in any case.
+- With the pointer on a flag the others step back and a few words tell whose it is and which vehicles wait there. Where the server runs on this
+  computer they are those of now (*2 ready*, *in 12 s*), at the flags of one's own side; a server far away tells nobody, and the files of the level say how many.
+- From near (about twice the size of the card) what waits at a flag stands in a row below its name, one icon of each kind with a number; from very near each
+  vehicle is where it stands.
+- Outside of the combat area the ground is darker, with a thin line; the stripes, the grid and the small map can be switched on. Metres stand along two edges.
+- A line for each side below: flag, tickets, how many flags and vehicles. A press on it opens the list. The picture of a level (`exportCards`) has the vehicles there.
 - What a vehicle depends on is told everywhere in the same order: those of a base, which its side keeps; those at a flag that the enemy can take,
   in a ring of the side's colour (`CardVehicle::held`); those that come with a flag.
 - What the commander uses is known by its `StrategicObject`, and what it is by its `Radio.destroyedMessage` (`artillery_`, `satellite_`, `uav_destroyed`).

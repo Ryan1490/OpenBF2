@@ -4,6 +4,7 @@
 	<link type="text/rcss" href="menu.rcss"/>
 	<link type="text/rcss" href="home.rcss"/>
 	<link type="text/rcss" href="spawn.rcss"/>
+	<link type="text/rcss" href="squad.rcss"/>
 	<link type="text/template" href="card.rml"/>
 </head>
 <body class="page spawning" data-model="menu">
@@ -12,16 +13,30 @@
 	<div id="spawnDusk"></div>
 	<div id="spawnDawn"></div>
 
-	<!-- his army and his class -->
-	<div id="spawnHead">
-		<div class="spawnBanner" data-style-decorator="spawnBanner"></div>
-		<div class="spawnArmy">{{spawnArmy}}</div>
-		<div class="button" data-if="spawnOther != ''" data-event-click="spawnSide()">{{ 'spawn.other' | t }} : {{spawnOther}}</div>
-		<div class="button" id="spawnArrange" data-if="mayArrange" data-event-click="arrange()">{{ 'arrange.open' | t }}</div>
+	<div id="pageClose" data-if="spawnMayClose" data-event-click="spawnClose()">×</div>
+
+	<!-- the pages of the player who waits to come in, or looks in from the match -->
+	<div id="pageTabs" data-if="tabbed">
+		<div class="pageTab chosen">{{ 'tab.deploy' | t }}</div>
+		<div class="pageTab" data-event-click="pageTab(1)">{{ 'tab.squad' | t }}</div>
+	</div>
+
+	<!-- his army and the other one; then a way out of this life, or a look around while he is dead -->
+	<div id="spawnHead" data-class-tabbed="tabbed">
+		<div class="spawnCamp own">
+			<div class="spawnBanner" data-style-decorator="spawnBanner"></div>
+			<div class="spawnCampWords"><div class="spawnArmy">{{spawnArmy}}</div><div class="spawnMen">{{spawnMen}}</div></div>
+		</div>
+		<div class="spawnCamp other" data-if="spawnOther != ''" data-class-asks="spawnAsksSide" data-event-click="spawnSide()">
+			<div class="spawnBanner" data-style-decorator="spawnOtherBanner"></div>
+			<div class="spawnCampWords"><div class="spawnArmy">{{spawnOther}}</div><div class="spawnMen"><span class="spawnChange">{{spawnSideText}}</span><span class="spawnMenOther">{{spawnOtherMen}}</span></div></div>
+		</div>
+		<div class="button" id="spawnRoam" data-if="spawnMayRoam" data-event-click="spawnRoam()">{{ 'spawn.roam' | t }}</div>
+		<div class="button" id="spawnEnd" data-if="spawnMayEnd" data-class-asks="spawnAsksEnd" data-event-click="spawnEnd()">{{spawnEndText}}</div>
 	</div>
 	<div id="spawnLeft">
 	<div id="spawnClasses">
-		<div class="spawnClass" data-for="one : spawnClasses" data-class-chosen="one.chosen" data-event-click="spawnClass(it_index)">{{one.name}}</div>
+		<div class="spawnClass" data-for="one : spawnClasses" data-class-chosen="one.chosen" data-event-click="spawnClass(it_index)"><div class="spawnClassIcon" data-if="one.icon != 'none'" data-style-decorator="one.icon"></div><div>{{one.name}}</div></div>
 	</div>
 
 	<!-- his squad -->
@@ -62,7 +77,7 @@
 	<div id="spawnItems" data-class-open="spawnChoosing" data-class-weighed="spawnWeighed">
 		<div class="spawnItemsHead"><div class="grow">{{spawnItemsOf}}</div><div class="cardClose" data-event-click="spawnSlot(-1)">×</div></div>
 		<div class="spawnItemsBody">
-			<div class="spawnItem" data-for="one : spawnItems" data-class-chosen="one.chosen" data-class-off="one.why != ''" data-event-click="spawnItem(it_index)">
+			<div class="spawnItem" data-for="one : spawnItems" data-class-chosen="one.chosen" data-class-off="one.why != ''" data-class-opens="one.opens" data-event-click="spawnItem(it_index)">
 				<div class="spawnIcon" data-style-decorator="one.icon"></div>
 				<div class="spawnName" data-class-narrow="one.narrow"><div>{{one.name}}</div></div>
 				<div class="spawnWhy" data-if="one.why != ''">{{one.why}}</div>
@@ -70,7 +85,7 @@
 		</div>
 		<div class="spawnFit" data-for="row, r : spawnFits">
 			<div class="spawnFitType">{{row.type}}</div>
-			<div class="chips"><div class="chip" data-for="one, f : row.fits" data-class-chosen="one.chosen" data-event-click="spawnFit(r, f)">{{one.name}}</div></div>
+			<div class="chips"><div class="chip" data-for="one, f : row.fits" data-class-chosen="one.chosen" data-class-off="one.off" data-class-opens="one.opens" data-event-click="spawnFit(r, f)">{{one.name}}</div></div>
 		</div>
 	</div>
 	<div id="spawnWeighs" data-if="spawnWeighed"><div id="spawnWeight" data-class-heavy="spawnHeavy">
@@ -80,10 +95,12 @@
 	<div id="spawnSlots" data-class-eight="spawnSlots.size > 6 &amp;&amp; spawnSlots.size < 9" data-class-nine="spawnSlots.size > 8">
 		<div class="spawnSlot" data-for="one : spawnSlots" data-class-open="one.open" data-class-fixed="one.count == ''" data-event-click="spawnSlot(it_index)">
 			<div class="spawnKind">{{one.kind}}</div>
+			<div class="spawnKey" data-if="one.key != ''">{{one.key}}</div>
 			<div class="spawnIcon" data-style-decorator="one.icon"></div>
 			<div class="spawnCount" data-if="one.count != ''">{{one.count}}</div>
 			<div class="spawnName" data-class-narrow="one.narrow"><div>{{one.name}}</div></div>
 		</div>
+		<div class="spawnAlways" data-if="spawnAlways != ''"><div class="spawnKind">{{ 'spawn.always' | t }}</div><div class="spawnAlwaysName">{{spawnAlways}}</div></div>
 	</div>
 
 	<!-- where he comes in -->
@@ -95,6 +112,10 @@
 			<div class="spawnPlace" data-for="one : spawnWhere" data-class-chosen="one.chosen" data-class-off="!one.open" data-event-click="spawnAt(it_index)">{{one.name}}</div>
 		</div>
 		<div class="spawnHint">{{spawnHint}}</div>
+		<div id="spawnByItself" data-event-click="spawnTurnAlone()">
+			<div class="grow"><div class="spawnByName">{{ 'spawn.alone' | t }}</div><div class="spawnByTold"><span data-if="!spawnAlone">{{ 'spawn.alone0' | t }}</span><span data-if="spawnAlone">{{ 'spawn.alone1' | t }}</span></div></div>
+			<div class="switch" data-class-on="spawnAlone"><div class="knob"></div></div>
+		</div>
 		<div id="spawnGo" class="button strong wide" data-class-off="!spawnReady" data-class-asked="spawnAsked" data-style-decorator="spawnGoText" data-event-click="spawnGo()"></div>
 	</div>
 	</div>

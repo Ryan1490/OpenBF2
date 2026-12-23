@@ -35,11 +35,34 @@ void theHud()
     check(fit.place(-717.0f, -717.0f, 717.0f) < -1066.0f, "and on a wider one");
 }
 
+// "M. Cassidy [a10] R. Gimbel" on 16:9: it begins beside the 800 units and ends within them.
+void theLines()
+{
+    dice::hfe::geom::screenfit::Fit fit;
+    fit.set((4.0f / 3.0f) / (3440.0f / 1440.0f), 16.0f / 9.0f);
+    dice::hfe::geom::screenfit::Line line;
+    const auto moved = [&](float low, float wide, float up) { return line.letter(low, low + wide, up, up + 12.0f, fit.place(low, low, low + wide) - low); };
+    const float first = moved(-560.0f, 7.0f, 20.0f);
+    check(first > 183.0f && first < 184.0f, "a line beside the 800 units moves with the edge");
+    bool whole = true;
+    for (int i = 1; i < 30; ++i)
+    {
+        const float low = -560.0f + 8.0f * static_cast<float>(i) + (i > 12 ? 5.0f : 0.0f);       // a gap between two words
+        whole = whole && moved(low, 7.0f, 20.0f) == first && moved(low + 1.0f, 7.0f, 21.0f) == first;       // each with its outline
+    }
+    check(whole, "and all of it does, also what lies within them");
+    check(moved(-560.0f, 7.0f, 34.0f) == first, "so does the next line, which begins at the same place");
+    check(moved(-120.0f, 7.0f, 34.0f) == 0.0f, "words farther along, a column of their own, stay");
+    check(moved(-380.0f, 7.0f, 200.0f) == 0.0f, "a line that begins within the 800 units stays");
+    check(moved(-372.0f, 7.0f, 200.0f) == 0.0f, "with all its letters");
+}
+
 } // anonymous namespace
 
 int main()
 {
     theHud();
+    theLines();
     if (!g_failures)
         std::printf("HUD on other screens: all checks passed\n");
     return g_failures ? 1 : 0;

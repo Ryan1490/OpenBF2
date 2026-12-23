@@ -471,6 +471,8 @@ std::string keyText(const std::string& name)
     const std::map<std::string, int>::const_iterator found = codes.find(name);
     if (found == codes.end())
         return name;
+    if (found->second >= 2 && found->second <= 11)      // the row of digits: both signs stand on the key, and what it chooses has the number
+        return std::to_string((found->second - 1) % 10);
     wchar_t wide[64];
     const LONG scan = ((found->second & 0x7F) << 16) | (found->second & 0x80 ? 1 << 24 : 0);
     const int length = GetKeyNameTextW(scan, wide, 64);
@@ -682,6 +684,42 @@ void end()
         return;
     profiles->saveCurrentProfile();
     profiles->saveVoiceSettings();
+}
+
+// Retail has them on Page Up and Page Down alone, far from the hand that is asked. What he has himself stays, and so does a key that anything else has.
+void offerKeys()
+{
+    static const struct { int input; io::InputDeviceKeys key; } kNear[] = { { io::GIYes, io::IDKey_Y }, { io::GINo, io::IDKey_U } };
+    if (!settings() || !io::controlMapManager)
+        return;
+    begin();
+    bool offered = false;
+    for (const auto& wanted : kNear)
+        for (const Action& action : kActions)
+        {
+            if (!ofGame(action) || action.input != wanted.input || !bound(action, true).empty())
+                continue;
+            bool taken = false;
+            for (const char* const name : { SHR, GAM, INF, LND, AIR, HEL, SEA })
+            {
+                io::IControlMap* const map = managed()->getControlMap(std::string("_") + name);
+                io::InputDeviceFlags device = io::IDFKeyboard;
+                io::InputDeviceAxes axis = io::IDAxis_None;
+                io::InputDeviceButtons button = static_cast<io::InputDeviceButtons>(0);
+                io::InputDeviceKeys key = wanted.key;
+                io::DuplicateKeyVector same;
+                taken = taken || (map && map->findDuplicate(device, axis, button, key, same));
+            }
+            io::IControlMap* const own = taken ? 0 : managed()->getControlMap(std::string("_" GAM));
+            if (!own)
+                continue;
+            own->addTriggerMapping(action.input, io::IDFKeyboard, wanted.key, managed()->getRepeatRate(action.input, false), true);
+            offered = true;
+        }
+    if (!offered)
+        return;
+    useControls();
+    end();                                  // into his Controls.con
 }
 
 std::vector<SettingRow> sound()

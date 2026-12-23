@@ -148,7 +148,7 @@ public:
                 { "screen", "display" }, { "rate", "display" }, { "renderer", "display" }, { "edges", "graphics" }, { "distance", "graphics" }, { "shadows", "graphics" },
                 { "light", "graphics" }, { "weather", "graphics" }, { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "bots", "maps" },
                 { "hud", "hud" }, { "pointer", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
-                { "style", "menu" }, { "colours", "menu" }, { "page", "menu" } };
+                { "style", "menu" }, { "colours", "menu" }, { "page", "menu" }, { "spawn", "menu" }, { "places", "menu" }, { "view", "hud" }, { "free", "hud" }, { "field", "hud" } };
             if (!tabs.count(group) || tabs.at(group) != tab)
                 continue;
             modernmenu::SettingRow row;
@@ -166,8 +166,10 @@ public:
                 row.value = choices.value(i);
             row.kind = group == "colours" && places.empty() ? Kind::Colour : places.empty() ? Kind::Button : places.size() == 2 && places[1] == "1" && name != "shadows.level"
                           && name != "feet.holdToAim" && name != "feet.crouchToggle" && name != "feet.sprintToggle" ? Kind::Switch
-                     : name.find("Range") != std::string::npos || name.find("istance") != std::string::npos || name == "pointer.speed" || name == "feet.aimSpeed"
+                     : name.find("Range") != std::string::npos || name.find("istance") != std::string::npos || name == "pointer.speed" || name == "feet.aimSpeed" || group == "view" || group == "free"
                      ? Kind::Slider : Kind::Choice;
+            if (row.kind == Kind::Choice && places.size() <= 3)
+                row.all = places;
             row.when = static_cast<modernmenu::When>(one.when);
             row.cpu = one.cpu;
             row.gpu = one.gpu;
@@ -301,13 +303,20 @@ public:
         status.framesPerSecond = 143.7f;
         status.videoMegabytesUsed = 2310;
         status.videoMegabytes = 12281;
+        status.processor = "AMD Ryzen 7 5800X 8-Core Processor";
+        status.card = "NVIDIA GeForce RTX 4070";
+        status.processorUse = 38;
+        status.cardUse = 94;
+        status.memory = 32693;
+        status.memoryUsed = 14210;
+        status.memoryOfGame = 3180;
         return status;
     }
     bool confirming(float& left) override { left = 11.4f; return asking; }
     void confirm(bool) override { asking = false; }
-    std::string keyLabel() override { return "PAUSE"; }
-    bool waitsForKey() override { return false; }
-    void changeKey() override {}
+    std::string keyLabel(const std::string& setting) override { return setting == "page.key" ? "PAUSE" : ""; }
+    bool waitsForKey(const std::string&) override { return false; }
+    void changeKey(const std::string&) override {}
     void open() override { opened = true; }
     void close() override { closed = true; }
 
@@ -538,6 +547,115 @@ public:
         return shown = made;
     }
     // Where and with what he comes into the game: a side, its classes and a kit that has something to choose from in three places.
+    bool squadLeads = true, squadIdle = false;
+    int  squadUntil = 0;
+    bool squadPage() override { return true; }
+    void pageTab(int page) override { std::printf("tab %d\n", page); }
+    void squadLead(int player) override { std::printf("lead %d\n", player); }
+    void squadTake() override { std::printf("take\n"); }
+    void squadRemove(int player) override { std::printf("remove %d\n", player); }
+    void squadInvite(int player) override { std::printf("invite %d\n", player); }
+    void squadMute(int player, bool on) override { std::printf("mute %d %d\n", player, on ? 1 : 0); }
+    void squadAnswer(bool yes) override { std::printf("answer %d\n", yes ? 1 : 0); }
+    modernmenu::SquadScreen squadScreen() override
+    {
+        modernmenu::SquadScreen now;
+        const auto pictureOf = [&](const std::string& kind) {
+            const std::string file = "Menu/HUD/Texture/Ingame/Kits/Icons/kit_" + (kind == "Anti-Tank" ? "ATAA" : kind) + ".tga";
+            std::string data;
+            return readFile(file, data) ? "game:" + file : std::string();
+        };
+        const auto man = [&](int player, const char* name, const char* kind, const char* weapon, int state, double health, int metres, double x, double z) {
+            modernmenu::SquadMan one;
+            one.player = player;
+            one.name = name;
+            one.kind = kind;
+            one.icon = pictureOf(kind);
+            one.weapon = squadLeads ? weapon : "";
+            one.state = state;
+            one.health = health;
+            one.metres = spawnAlive ? metres : -1;
+            one.x = x;
+            one.z = z;
+            return one;
+        };
+        now.alive = spawnAlive;
+        now.x = 60.0;
+        now.z = -20.0;
+        now.squadless = !spawnInSquad;
+        now.views = now.speaks = now.voices = true;
+        for (int id = 1; id < 5; ++id)
+        {
+            if (spawnInSquad && id == 1)
+                continue;
+            modernmenu::SquadOther other;
+            other.id = id;
+            other.name = id == 1 ? "Alpha" : id == 2 ? "Bravo" : id == 3 ? "Charlie" : "Delta";
+            other.asks = id == 2;
+            for (int i = 0; i < (id == 3 ? 6 : id + 1); ++i)
+                other.men.push_back(man(50 + 10 * id + i, i == 0 ? "J. Persson" : i == 1 ? "M. Evans" : i == 2 ? "K. Olsen" : i == 3 ? "P. Hayes" : i == 4 ? "R. Berg" : "L. Mori", i == 0 ? "Medic" : "Support", "", 3, 1.0, -1, 0, 0));
+            other.men[0].leader = true;
+            other.men.back().bot = true;
+            other.open = other.men.size() < 6;
+            now.others.push_back(other);
+        }
+        if (!spawnInSquad)
+            return now;
+        now.number = 1;
+        now.name = "Alpha";
+        now.leads = squadLeads;
+        now.leader = squadLeads ? "" : "R. Lopez";
+        now.locked = spawnLocked;
+        now.idle = squadIdle;
+        now.untilNamed = now.untilSpawn = squadUntil;
+        now.men.push_back(man(2, "J. Hartling", "Engineer", "", 0, 0.0, 71, 20, -90));
+        now.men.push_back(man(3, "R. Lopez", "Anti-Tank", "P90", 1, 0.34, 62, 110, -30));
+        now.men.push_back(man(4, "J. Persson", "Medic", "M4", 3, 0.8, 58, 40, -60));
+        now.men.push_back(man(5, "S. Lindgren", "Support", "", 3, 0.95, 1240, 240, 40));
+        now.men.push_back(man(6, "D. Mod", "Engineer", "", 4, 0.0, -1, 0, 0));
+        now.men[0].left = 12;
+        now.men[1].leader = !squadLeads;
+        now.men[2].talks = true;
+        now.men[3].vehicle = "M1A2 ABRAMS";
+        now.men[4].bot = true;
+        now.free.push_back(man(30, "A. Nowak", "Sniper", "", 3, 1.0, -1, 0, 0));
+        now.free.push_back(man(31, "T. Kowalski", "Assault", "", 3, 1.0, -1, 0, 0));
+        now.fromCommander.kind = 5;
+        now.fromCommander.place = "Reactors";
+        now.fromCommander.x = 230.0;
+        now.fromCommander.z = 60.0;
+        now.fromCommander.metres = spawnAlive ? 190 : -1;
+        now.fromCommander.asks = squadLeads;
+        now.fromLeader.kind = 6;
+        now.fromLeader.place = "Main Entrance";
+        now.fromLeader.x = -150.0;
+        now.fromLeader.z = 40.0;
+        return now;
+    }
+    int fieldLevel = 1, fieldList = 0, fieldSays = 0;
+    modernmenu::FieldScreen fieldScreen() override
+    {
+        modernmenu::FieldScreen now;
+        const bool alive = spawnAlive;
+        spawnAlive = true;
+        now.men = squadScreen().men;
+        spawnAlive = alive;
+        now.shown = true;
+        now.says = fieldSays;
+        if (spawnDown)
+        {
+            now.down = true;
+            now.left = 12;
+            now.part = 0.8;
+            now.medic = "J. Persson";
+            now.metres = 38;
+            now.key = "ESPACE";
+            now.gives = 0.45;
+        }
+        now.level = fieldLevel;
+        now.list = fieldList;
+        return now;
+    }
     modernmenu::SpawnScreen spawnScreen() override
     {
         modernmenu::SpawnScreen now;
@@ -549,8 +667,37 @@ public:
         now.team[0] = now.card->team[0];
         now.team[1] = now.card->team[1];
         now.side = spawnSideNow;
-        for (const char* one : { "Special Forces", "Sniper", "Assault", "Support", "Engineer", "Medic", "Anti-Tank" })
-            now.classes.push_back({ one, "" });
+        static const char* const kClasses[][2] = { { "Special Forces", "Specops" }, { "Sniper", "Sniper" }, { "Assault", "Heavy_Assault" }, { "Support", "Light_Assault" },
+                                                   { "Engineer", "Engineer" }, { "Medic", "Medic" }, { "Anti-Tank", "ATAA" } };
+        for (const auto& one : kClasses)
+        {
+            const std::string icon = std::string("Menu/HUD/Texture/Ingame/Kits/Icons/kit_") + one[1] + ".tga";
+            std::string data;
+            now.classes.push_back({ one[0], readFile(icon, data) ? "game:" + icon : std::string() });
+        }
+        now.men[0] = 32;
+        now.men[1] = 31;
+        now.down = spawnDown;
+        now.mayEnd = spawnAlive || spawnDown;
+        now.mayRoam = !now.mayEnd;
+        now.mayClose = true;
+        now.alone = spawnByItself;
+        for (int i = 0; i < 9; ++i)
+        {
+            static const char* const kNames[] = { "J. Persson", "M. Evans", "K. Olsen", "P. Hayes", "R. Berg", "L. Mori", "A. Nowak", "T. Kowalski", "M1A2 ABRAMS" };
+            modernmenu::CardPerson one(40.0 + 45.0 * (i % 4) - 60.0 * (i / 4), -70.0 + 38.0 * (i % 5) + 15.0 * (i / 4), "", i == 8 ? modernmenu::CardPerson::Ride : i < 3 ? modernmenu::CardPerson::Own : modernmenu::CardPerson::Ally);
+            one.id = "p" + std::to_string(i);
+            one.name = kNames[i];
+            one.state = i == 8 ? "" : "Medic";
+            one.health = i == 8 ? 0.6 : 0.82;
+            if (i == 8)
+                one.facts.push_back({ "who.aboard", "S. Lindgren, D. Mod" });
+            else
+                one.facts.push_back({ "who.squad", i < 3 ? "1  Alpha" : "-" });
+            if (i == 8)
+                one.icon = now.card->vehicles.empty() ? std::string() : now.card->vehicles[0].icon;
+            now.people.push_back(one);
+        }
         now.chosen = spawnClassNow;
         struct Thing { int slot; const char* id; const char* name; const char* icon; double weight; const char* why; };
         static const Thing kThings[] = {
@@ -590,7 +737,7 @@ public:
                 {
                     const std::string name = one;
                     slot.fits.push_back({ name, name, "", name == "silencer" || name == "Muzzle brake" ? "barrel" : name == "foregrip" || name == "bipod" ? "under" : "optic",
-                                          spawnFits.count(name) != 0 });
+                                          name == "PSO-1" ? "spawn.locked" : "", spawnFits.count(name) != 0 });
                 }
         int group = 1;
         for (const modernmenu::CardFlag& flag : now.card->flags)
@@ -599,9 +746,47 @@ public:
                 modernmenu::SpawnPlace place;
                 place.group = group++;
                 place.name = flag.name;
+                place.flag = static_cast<int>(&flag - now.card->flags.data());
                 place.x = (flag.x - now.card->left - now.card->zoom / 2.0) * now.card->metres;
                 place.z = (now.card->top + now.card->zoom / 2.0 - flag.y) * now.card->metres;
                 place.open = group != 4;
+                now.places.push_back(place);
+            }
+        for (const modernmenu::CardFlag& flag : now.card->flags)          // some of it, as a server of this computer would tell
+            for (const modernmenu::CardVehicle& vehicle : now.card->vehicles)
+                if (vehicle.team == now.side && flag.name == "Airfield")
+                {
+                    modernmenu::CardReady one;
+                    one.flag = flag.told.id;
+                    one.name = vehicle.name;
+                    one.icon = vehicle.icon;
+                    one.ready = vehicle.kind == "tank" || vehicle.kind == "jet" ? 2 : vehicle.kind == "apc" ? 1 : 0;
+                    one.next = vehicle.kind == "attackHelicopter" ? 12.0 : -1.0;
+                    now.ready.push_back(one);
+                }
+        for (const auto& spot : { std::make_pair(-330.0, 330.0), std::make_pair(420.0, -60.0) })         // a helicopter on its way, and the leader
+        {
+            modernmenu::SpawnPlace place;
+            place.group = 100 + (spot.first > 0.0);
+            place.leader = spot.first > 0.0;
+            place.vehicle = !place.leader;
+            place.name = place.leader ? "Player 2" : "Z-8 (North Docks, 350 m)";
+            place.x = spot.first;
+            place.z = spot.second;
+            for (const modernmenu::CardVehicle& vehicle : now.card->vehicles)
+                if (!place.leader && vehicle.kind == "helicopter")
+                    place.icon = vehicle.icon;
+            now.places.push_back(place);
+        }
+        for (const modernmenu::CardFlag& flag : now.card->flags)            // one beside a flag, of which a client is not told what it is
+            if (flag.name.find("South") != std::string::npos)
+            {
+                modernmenu::SpawnPlace place;
+                place.group = 103;
+                place.name = flag.name;
+                place.x = flag.told.x + 6.0;
+                place.z = flag.told.z;
+                place.vehicle = true;
                 now.places.push_back(place);
             }
         now.place = spawnPlace;
@@ -645,6 +830,33 @@ public:
     void spawnAt(int group) override { spawnPlace = group; }
     void spawnNow(bool wants) override { spawnAsked = wants; }
     void spawnClose() override { last = "spawn: closed"; }
+    void spawnEnd() override { last = "spawn: gives up"; }
+    void spawnRoam() override { last = "spawn: looks around"; }
+    void spawnAlone(bool on) override { spawnByItself = on; }
+    modernmenu::CareerScreen career() override
+    {
+        modernmenu::CareerScreen now;
+        now.there = true;
+        now.rank = 5;
+        now.name = "Staff Sergeant";
+        now.next = "Gunnery Sergeant";
+        now.picture = "game:Menu/External/FlashMenu/images/ranks/front/rank_5.png";
+        now.nextPicture = "game:Menu/External/FlashMenu/images/ranks/front/rank_6.png";
+        now.points = 5120;
+        now.from = 5000;
+        now.until = 8000;
+        now.toOpen = 1;
+        now.opened = 3;
+        now.teamwork = 1840;
+        now.kills = 1310;
+        now.deaths = 720;
+        now.rounds = 41;
+        now.won = 22;
+        now.best = 264;
+        now.hours = 23.4;
+        return now;
+    }
+    bool spawnDown = false, spawnByItself = false;
     void spawnSquad(int id) override { spawnInSquad = id >= 0; }
     void spawnLock(bool locks) override { spawnLocked = locks; }
     void spawnFit(int, const std::string& name) override { if (!spawnFits.erase(name)) spawnFits.insert(name); }
@@ -663,8 +875,6 @@ public:
     std::vector<modernmenu::SpawnLine> said;
     std::string question;
     bool   spawnInSquad = true;
-    bool   alive() override { return true; }
-    void   giveUp() override { last = "gave up"; }
     int    spawnSideNow = 1, spawnClassNow = 5, spawnPlace = 1;
     double spawnWait = 7.0;
     bool   spawnAsked = false, spawnAlive = false;
@@ -688,7 +898,7 @@ public:
     bool cardShows(const std::string& part) override { return hidden.find(part) == std::string::npos; }
     std::shared_ptr<const modernmenu::MapCard> shown;
     std::map<std::string, std::string> texts;
-    std::string shownKey, hidden = ",light", layoutMode = "gpm_coop", levelShown;
+    std::string shownKey, hidden = ",hatching,grid,inset,reach", layoutMode = "gpm_coop", levelShown;
     int layoutSize = 64;
     dice::hfe::mapinfo::Plan plan;
     std::vector<dice::hfe::mapinfo::Leg> legs;
@@ -740,7 +950,7 @@ public:
     void enter() override { last = "enter"; }
     std::string keyOf(const std::string& action) override
     {
-        return action == "sayAll" ? "J" : action == "sayTeam" ? "K" : action == "saySquad" ? "L" : action == "jump" ? "ESPACE" : action == "altFire" ? "@mouse.button.1" : action == "map" ? "M" : action == "prone" ? "W" : "E";
+        return action == "sayAll" ? "J" : action == "sayTeam" ? "K" : action == "saySquad" ? "L" : action == "jump" ? "ESPACE" : action == "altFire" ? "@mouse.button.1" : action == "map" ? "M" : action == "prone" ? "W" : action.compare(0, 6, "weapon") == 0 ? action.substr(6) : "E";
     }
     modernmenu::Round round() override
     {
@@ -777,12 +987,14 @@ public:
     void sound(const std::string&) override {}
     bool readFile(const std::string& path, std::string& data) override
     {
-        if (path.compare(0, 10, "@hatching/") == 0)
-        {
-            dice::hfe::mapinfo::Plan moved = plan;
-            data = dice::hfe::mapinfo::hatchingOf(moved, legs, dice::hfe::mapinfo::squareOf(path, "@hatching/" + shownKey, moved));
-            return !data.empty();
-        }
+        for (const std::string& kind : { std::string("@hatching/"), std::string("@outside/") })
+            if (path.compare(0, kind.size(), kind) == 0)
+            {
+                dice::hfe::mapinfo::Plan moved = plan;
+                const int pixels = dice::hfe::mapinfo::squareOf(path, kind + shownKey, moved);
+                data = dice::hfe::mapinfo::hatchingOf(moved, legs, pixels, kind == "@hatching/");
+                return !data.empty();
+            }
         FILE* file = std::fopen((files + "/" + path).c_str(), "rb");
         if (!file)
             return false;
@@ -926,6 +1138,7 @@ int main(int argc, char** argv)
         return 1;
     std::printf("started in %.1f ms\n", 1000.0 * (after.QuadPart - before.QuadPart) / second.QuadPart);
 
+    bool field = false;                             // what lies over the match, in place of a page
     float step = 1.0f;                              // of what fades, in seconds between two frames
     double spent = 0.0, longest = 0.0;
     int frames = 0;
@@ -953,12 +1166,12 @@ int main(int argc, char** argv)
                 device->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF5A6A58, 1.0f, 0);
             QueryPerformanceCounter(&before);
             float sheet[4];
-            const bool there = page == modernmenu::Page::Settings && ui->sheet(sheet);
-            if (there || page == modernmenu::Page::Pause)
+            const bool there = !field && page == modernmenu::Page::Settings && ui->sheet(sheet);
+            if (there || (!field && page == modernmenu::Page::Pause))
                 drawn = dice::hfe::dx9rend::soft::draw(device, back, soft, there ? sheet : nullptr) && drawn;
             const bool leaves = drawnPage >= 0 && drawnPage != static_cast<int>(page) && ui->drawAgain(device, width, height);
             if (!leaves)
-                drawn = ui->draw(page, device, width, height) && drawn;
+                drawn = (field ? ui->field(device, width, height) : ui->draw(page, device, width, height)) && drawn;
             const float left = remains * remains * remains;
             if (remains > 0.0f && way == "slide")
                 dice::hfe::dx9rend::fade::draw(device, back, 1.0f, left - 1.0f);
@@ -996,8 +1209,25 @@ int main(int argc, char** argv)
         else if (action == "sheet") page = modernmenu::Page::Sheet;
         else if (action == "leaving") page = modernmenu::Page::Leaving;
         else if (action == "spawn") page = modernmenu::Page::Spawn;
+        else if (action == "squad") page = modernmenu::Page::Squad;
+        else if (action == "field") field = true;
+        else if (action == "cost")                      // for the processor alone
+        {
+            const double already = spent;
+            draw(600);
+            std::printf("cost: %.3f ms per frame\n", (spent - already) / 600.0);
+        }
+        else if (action == "discreet") around.fieldLevel = 0;
+        else if (action == "says") around.fieldSays = 2;
+        else if (action == "full") around.fieldLevel = 2;
+        else if (action == "nosquad") around.spawnInSquad = false;
+        else if (action == "member") around.squadLeads = false;
+        else if (action == "idle") around.squadIdle = true;
+        else if (action.compare(0, 5, "until") == 0) around.squadUntil = std::atoi(action.c_str() + 5);
         else if (action == "alive") around.spawnAlive = true;
         else if (action == "died") around.spawnDied = true;
+        else if (action == "lies") around.spawnDown = true;
+        else if (action == "alone") around.spawnByItself = true;
         else if (action == "fullkit") around.spawnFull = true;          // a thing in each of the nine places
         else if (action == "loaded") around.progress = 1.0f;
         else if (action.compare(0, 8, "picture=") == 0) around.picture = x ? x : std::atoi(with.c_str());

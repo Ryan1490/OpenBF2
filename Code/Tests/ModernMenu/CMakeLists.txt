@@ -20,7 +20,7 @@ target_compile_definitions(page_texts PRIVATE RMLUI_STATIC_LIB _ITERATOR_DEBUG_L
 target_compile_options(page_texts PRIVATE /EHsc /utf-8 /wd4996)
 bf2_use_static_msvc_runtime(page_texts)
 
-add_executable(page_picture page_picture.cpp ../../BF2/RendDX9/SoftBackground.cpp ../../BF2/RendDX9/PageFade.cpp "${BF2_ROOT}/Game/GraphicsSettings.cpp"
+add_executable(page_picture page_picture.cpp ../../BF2/RendDX9/SoftBackground.cpp ../../BF2/RendDX9/PageFade.cpp "${BF2_ROOT}/Game/GraphicsSettings.cpp" "${BF2_ROOT}/Game/Squads/SquadRules.cpp"
     "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
     "${BF2_ROOT}/Menu/Modern/ModernMenuCards.cpp" "${BF2_ROOT}/Game/Pages/PageBook.cpp" "${BF2_ROOT}/Game/Pages/PageLayout.cpp" "${BF2_ROOT}/Game/Pages/PageSheets.cpp")
 target_compile_features(page_picture PRIVATE cxx_std_14)

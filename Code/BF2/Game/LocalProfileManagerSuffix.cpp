@@ -16,6 +16,7 @@
 #include "GraphicsSettingsEngine.h"
 #include "Main/BF2ClientSeams.h"
 #include "../Core/ClassManager.h"
+#include "../Core/System.h"             // g_system - getWallClockTime
 #include "../IO/File/FileManager.h"
 #include <cstdio>
 #include <cstdlib>
@@ -39,8 +40,14 @@ bool LocalProfileManager::applySettings(bool audioOnly)
     static_cast<IGlobalSettings*>(g_globalSettings)->apply();
     static_cast<IGeneralSettings*>(g_generalSettings)->apply();
     static_cast<IGameServerSettings*>(g_gameServerSettings)->apply();
+    // [CHOSEN, not recovered] What the player waits for after "Enter", told where the menu tells its steps.
+    static const bool s_tells = std::getenv("OPENBF2_MENU_TRACE") != 0;
+    const double begun = s_tells && g_system ? g_system->getWallClockTime() : 0.0;
     audio->apply(false);
+    const double heard = s_tells && g_system ? g_system->getWallClockTime() : 0.0;
     static_cast<IVideoSettings*>(g_videoSettings)->apply();           // +1C 4A783E
+    if (s_tells && g_system)
+        std::fprintf(stderr, "Profile: sound %.0f ms, picture %.0f ms\n", (heard - begun) * 1000.0, (g_system->getWallClockTime() - heard) * 1000.0);
     static_cast<IHapticSettings*>(g_hapticSettings)->apply();
     graphics::profileLoaded(m_currentProfile->name);    // [CHOSEN, not recovered] docs/graphics-settings.md
     return true;

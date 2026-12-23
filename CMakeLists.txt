@@ -2873,7 +2873,7 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_layout spawn_views menu_atlas)
+foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_layout spawn_views player_career menu_atlas)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp")
@@ -2906,6 +2906,8 @@ foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/Modern/ModernMenuAtlas.cpp")
     elseif(bf2_menu_check STREQUAL "spawn_views")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Kits/SpawnViews.cpp" "${BF2_ROOT}/Game/MapViews.cpp")
+    elseif(bf2_menu_check STREQUAL "player_career")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Career/Career.cpp")
     elseif(bf2_menu_check STREQUAL "match_rules")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp")
     endif()
@@ -2982,6 +2984,9 @@ if(MSVC)
     bf2_set_image(bf2_squad_events_check 0)
     if(BUILD_TESTING)
         add_test(NAME bf2_squad_events_check COMMAND bf2_squad_events_check)
+    endif()
+endif()
+
 # [CHOSEN, not recovered] The remote events that a server takes from a client (docs/retail-fixes.md). Content-free.
 if(MSVC)
     add_executable(bf2_client_events_check EXCLUDE_FROM_ALL Code/Tests/client_events.cpp)
@@ -2992,6 +2997,19 @@ if(MSVC)
         add_test(NAME bf2_client_events_check COMMAND bf2_client_events_check)
     endif()
 endif()
+
+# [CHOSEN, not recovered] Who leads a squad, who may come back to it, what is shown of a mate (docs/squads.md). Content-free.
+foreach(bf2_squad_check IN ITEMS squad_rules squad_engine)
+    if(MSVC OR NOT bf2_squad_check STREQUAL "squad_engine")
+        add_executable(bf2_${bf2_squad_check}_check EXCLUDE_FROM_ALL Code/Tests/${bf2_squad_check}.cpp "${BF2_ROOT}/Game/Squads/SquadRules.cpp")
+        bf2_configure_cpp_target(bf2_${bf2_squad_check}_check)
+        bf2_set_platform_compat(bf2_${bf2_squad_check}_check)
+        bf2_set_image(bf2_${bf2_squad_check}_check 0)
+        if(BUILD_TESTING)
+            add_test(NAME bf2_${bf2_squad_check}_check COMMAND bf2_${bf2_squad_check}_check)
+        endif()
+    endif()
+endforeach()
 
 # [TEMP] [CHOSEN, not recovered] Retail constants, the AI constructor and UAV numeric arms,
 # without devices. Retire when these cases enter the retail reference suite.

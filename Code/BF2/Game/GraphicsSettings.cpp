@@ -79,23 +79,34 @@ const Setting kSettings[] =
     { "page.autoEnter",         "entering", OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "page.quietEnd",          "entering", OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
 
+    { "card.people",            "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.poles",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.names",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.reach",             "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.vehicles",          "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.light",             "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.light",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.later",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.assets",            "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.guns",              "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.delays",            "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.hatching",          "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.grid",              "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.inset",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.hatching",          "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.grid",              "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.inset",             "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
 
     { "bots.makeNavmesh",       "bots",     OwnValue,        "",                                 "0 1",                               "-",                                  NextLevel,  0, 0, 0, false },
 
     // Tab "hud".
     { "screen.fitHud",          "hud",      ConsoleProperty, "openbf2.hud.fitScreen",            "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+
+    // docs/controls.md: of the mod's own field of view, and how the free camera of the dead flies.
+    { "view.soldier",           "view",     ConsoleProperty, "openbf2.view.soldier",           "0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1", "-", AtOnce, 0, 0, 0, false },
+    { "view.land",              "view",     ConsoleProperty, "openbf2.view.land",              "0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1", "-", AtOnce, 0, 0, 0, false },
+    { "view.sea",               "view",     ConsoleProperty, "openbf2.view.sea",               "0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1", "-", AtOnce, 0, 0, 0, false },
+    { "view.plane",             "view",     ConsoleProperty, "openbf2.view.plane",             "0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1", "-", AtOnce, 0, 0, 0, false },
+    { "view.helicopter",        "view",     ConsoleProperty, "openbf2.view.helicopter",        "0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1", "-", AtOnce, 0, 0, 0, false },
+    { "free.view",              "free",     ConsoleProperty, "openbf2.view.free",              "0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1", "-", AtOnce, 0, 0, 0, false },
+    { "free.pace",              "free",     ConsoleProperty, "openbf2.view.freePace",          "0.1 0.25 0.5 0.75 1 1.5 2 3 5", "-", AtOnce, 0, 0, 0, false },
+    { "free.look",              "free",     ConsoleProperty, "openbf2.view.freeLook",          "0.25 0.5 0.75 1 1.25 1.5 2 3", "-", AtOnce, 0, 0, 0, false },
 
     { "pointer.perFrame",       "pointer",  ConsoleProperty, "openbf2.hud.pointer.perFrame",     "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "pointer.speed",          "pointer",  ConsoleProperty, "openbf2.hud.pointer.speed",        "0.5 0.75 1 1.25 1.5 2 3",           "-",                                  AtOnce,     0, 0, 0, false },
@@ -130,12 +141,21 @@ const Setting kSettings[] =
     { "page.key",               "page",     OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "page.language",          "page",     OwnValue,        "",                                 "game english french",               "-",                                  AtOnce,     0, 0, 0, false },
     { "page.menu",              "page",     OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
-    { "page.arrange",           "page",     OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     // docs/kits.md
-    { "page.spawn",             "page",     OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
-    { "spawn.enters",           "page",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "spawn.view",             "page",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "page.spawn",             "spawn",    OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "spawn.enters",           "spawn",    OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "spawn.view",             "spawn",    OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "spawn.auto",             "spawn",    OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "page.arrange",           "places",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "arrange.spawn",          "places",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "arrange.squad",          "places",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    // docs/squads.md
+    { "field.level",            "field",    OwnValue,        "",                                 "normal full discreet",              "-",                                  AtOnce,     0, 0, 0, false },
+    { "field.squad",            "field",    OwnValue,        "",                                 "usual never needed always",         "-",                                  AtOnce,     0, 0, 0, false },
+    { "field.key",              "field",    OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
 
+    { "screen.sizeBefore",      "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "keys.near",              "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "last.match",             "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
 };
 const int kSettingCount = sizeof(kSettings) / sizeof(kSettings[0]);
@@ -186,6 +206,25 @@ int placeOf(const std::vector<std::string>& places, const std::string& value)
 }
 
 } // anonymous namespace
+
+std::string sizeForWindow(const std::vector<std::string>& modes, int roomWide, int roomHigh, int screenWide, int screenHigh)
+{
+    std::string best;
+    double most = 0.0;
+    for (const std::string& mode : modes)
+    {
+        int wide = 0, high = 0, rate = 0;
+        if (std::sscanf(mode.c_str(), "%dx%d@%d", &wide, &high, &rate) < 2 || wide > roomWide || high > roomHigh || wide < 1 || high < 1)
+            continue;
+        const bool shape = screenHigh > 0 && std::fabs(static_cast<double>(wide) / high - static_cast<double>(screenWide) / screenHigh) < 0.08;
+        const double worth = (shape ? 1.0e9 : 0.0) + static_cast<double>(wide) * high + rate / 1000.0;
+        if (worth <= most)
+            continue;
+        most = worth;
+        best = mode;
+    }
+    return best;
+}
 
 const char* presetName(Preset preset)
 {

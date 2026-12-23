@@ -1,21 +1,30 @@
 // [CHOSEN, not recovered] See InputComfort.h. Client images only; the dedicated server compiles this file empty.
 
 #include "InputComfort.h"
+#include "ViewField.h"
+#include "../../Menu/OwnSpawnPage.h"
 
 #if !DEDICATED
 
 #include "../../Core/Ids.h"
 #include "../../IO/Input/PlayerInput.h"
+#include "../Objects/ICameraObject.h"
 #include "../Objects/GenericFireArmTemplate.h"
 #include "../Objects/Game/Soldier.h"
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
+#include "../IGameLogic.h"
 #include "../Objects/Weapons/GenericFireArm.h"
 #include "../Objects/Weapons/ZoomComponents/ZoomComp.h"
 
+#include <algorithm>
+
 namespace dice {
 namespace hfe {
+
+extern IGameLogic* gameLogic;
+
 namespace input_comfort {
 
 namespace {
@@ -23,6 +32,8 @@ namespace {
 const int kParachuteSlot = 9;               // ParachuteLauncher of every kit; GameLogic::selectWeapon
 const int kPulseGap = 6;                    // ticks. FireButtonState takes two without input to see a new press, and the
                                             // server of a local game may take several ticks of input before it acts on them
+const int kGivesUp = 24;                    // ticks, 0.8 seconds
+const int kLifts = 45;                      // ticks between two presses that ask for the camera that flies: a server far away has answered by then
 const int kPulses = 5;                      // a weapon that will not aim is not asked for ever
 
 struct State
@@ -34,11 +45,13 @@ struct State
     bool            crouched, sprinting;    // held by a toggle
     bool            jumpReleased;           // since the soldier began to fall
     int             gap, pulses;
+    int             given;                  // ticks with the key held by somebody who lies there; -1: it was down when he fell
+    int             lifts;                  // ticks since the dead asked for a camera that flies; -1: he has it
 };
 
 State& state()
 {
-    static State s = { { true, false, false, false, 1.0f, true }, 0, 0, false, false, false, false, false, false, false, false, 0, 0 };
+    static State s = { { true, false, false, false, 1.0f, true }, 0, 0, false, false, false, false, false, false, false, false, 0, 0, 0, 0 };
     return s;
 }
 
@@ -129,6 +142,47 @@ void aim(State& s, const world::IWeaponZoomComp* zoom, io::PlayerInput& input, b
     }
 }
 
+// The game has counted his death when he fell; this ends the wait for a medic (ServerGameLogic::suicide).
+void lie(State& s, const io::PlayerInput& input, bool sampled)
+{
+    if (!sampled)
+        return;
+    const bool holds = pressed(input, io::PIAction);
+    s.given = !holds ? 0 : s.given < 0 ? -1 : s.given + 1;
+    if (s.given == kGivesUp && gameLogic)
+        gameLogic->suicide();
+}
+
+// The camera of the dead follows his body first, and the key to jump makes it fly (FreeCamera::handlePlayerInput, on the server). He has pressed our
+// button for that: the key goes down for him until it does. What he presses himself later counts as ever.
+void lift(State& s, world::IPlayer& local, io::PlayerInput& input)
+{
+    const int kFollows = 6;                 // FreeCamera::setViewMode
+    const world::ICameraObject* const camera = local.getCamera();
+    if (!hud::ownSpawnPage().roams || hud::ownSpawnPage().stays)
+        s.lifts = 0;
+    else if (s.lifts >= 0 && camera)
+    {
+        const bool flies = static_cast<int>(camera->getViewMode()) != kFollows;
+        if (!flies)
+            press(input, io::PIAction, s.lifts % kLifts == 1);
+        s.lifts = flies || s.lifts > 6 * kLifts ? -1 : s.lifts + 1;
+    }
+}
+
+// He is dead and flies about, FreeCamera::handlePlayerInputDefault.
+void fly(io::PlayerInput& input)
+{
+    const viewfield::Flight now = viewfield::flight(viewfield::pace(), pressed(input, io::PISprint), pressed(input, io::PIAltSprint),
+                                                    pressed(input, io::PILie) || pressed(input, io::PICrouch));
+    input.inputs[io::PIYaw] *= now.part;
+    input.inputs[io::PIThrottle] *= now.part;
+    if (now.fast)
+        press(input, io::PIAltSprint, true);
+    input.inputs[io::PIMouseLookX] *= viewfield::look();
+    input.inputs[io::PIMouseLookY] *= viewfield::look();
+}
+
 } // anonymous namespace
 
 const Settings& settings() { return state().wanted; }
@@ -139,15 +193,26 @@ void setSprintToggle(bool on) { state().wanted.sprintToggle = on; }
 void setAimSpeed(float factor) { state().wanted.aimSpeed = factor >= 0.1f && factor <= 5.0f ? factor : 1.0f; }
 void setWindowsKey(bool on) { state().wanted.windowsKey = on; }
 
+float givesUp() { return (std::max)(0.0f, (std::min)(1.0f, state().given / static_cast<float>(kGivesUp))); }
+
 void apply(world::IPlayer* local, io::PlayerInput& input, bool sampled)
 {
     State& s = state();
+    if (local && local->getIsAlive() && local->getIsManDown())
+        lie(s, input, sampled);
+    else
+        s.given = pressed(input, io::PIAction) ? -1 : 0;        // who fell in the middle of a jump has not given up
     world::IObject* const body = local ? local->getDefaultVehicle() : 0;
     const bool onFoot = body && local->getIsAlive() && local->getVehicle() == body && body->getTemplate()
                      && body->getTemplate()->getClassID() == world::CID_SoldierTemplate;
     if (!onFoot || body != s.soldier)
         forget(s);
     s.soldier = onFoot ? body : 0;
+    if (local && !local->getIsAlive())
+    {
+        lift(s, *local, input);
+        fly(input);
+    }
     if (!onFoot)
         return;
     const world::Soldier* const soldier = static_cast<const world::Soldier*>(body);

@@ -16,10 +16,13 @@
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
+#include "../Objects/ISpawnPoint.h"
 #include "../Objects/Game/Soldier.h"
 #include "../../Physics/HeightmapCluster.h"
 #include "../../Core/Ids.h"
+#include "../../Math/LocalBoundingBox.h"
 #include "../../Math/Mat4.h"
+#include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/PlayerManager.h"
 
 #include <algorithm>
@@ -64,6 +67,10 @@ struct State
     Point last = { 0.0f, 0.0f, 0.0f };      // his eyes in the picture before, and for how long they have been in one place
     float rests = 0.0f, waits = 0.0f;
     double clock = 0.0;
+    bool  lived = false;                    // in the picture before, and where he was then
+    Point body = { 0.0f, 0.0f, 0.0f };
+    float dies = 0.0f;                      // 0: not now
+    View  fell, over;
 } s;
 
 View viewOf(const Mat4& camera)
@@ -138,6 +145,75 @@ float heightAt(const Point& place)
     return high;
 }
 
+// The boxes of what stands around a place, trees and parked aircraft among them; not those who walk about.
+spawnviews::Around boxesAt(const Point& spot)
+{
+    struct Box { Vec3 at, side[3], low, high; };
+    std::vector<Box> boxes;
+    if (world::objectManager)
+    {
+        std::vector<world::IObject*> near, loose;                       // a net or a bush stops nobody: these are kept apart
+        const Vec3 middle = { spot.x, spot.y, spot.z };
+        world::objectManager->getObjectsFromGrid(middle, 30.0f, near, 0);
+        world::objectManager->getNoCollisionObjectsFromGrid(middle, 30.0f, loose, 0);
+        near.insert(near.end(), loose.begin(), loose.end());
+        for (world::IObject* const one : near)
+        {
+            const world::IObjectTemplate* const made = one ? one->getTemplate() : 0;
+            const unsigned int kind = made ? made->getClassID() : 0;
+            const LocalBoundingBox* const box = !made || one->getParent() || kind == world::CID_SoldierTemplate || kind == world::CID_FreeCameraTemplate
+                ? 0 : one->getFullBoundingBox();
+            if (!box)
+                continue;
+            const float* const m = one->getAbsoluteTransformation().m;
+            Box now = { { m[12], m[13], m[14] }, { { m[0], m[1], m[2] }, { m[4], m[5], m[6] }, { m[8], m[9], m[10] } }, box->m_min, box->m_max };
+            boxes.push_back(now);
+        }
+    }
+    return [boxes](const Point& at)
+    {
+        int within = 0;
+        for (const Box& box : boxes)
+        {
+            const Vec3 to = { at.x - box.at.x, at.y - box.at.y, at.z - box.at.z };
+            const float low[3] = { box.low.x, box.low.y, box.low.z }, high[3] = { box.high.x, box.high.y, box.high.z };
+            bool in = true;
+            for (int i = 0; i < 3 && in; ++i)
+            {
+                const Vec3& side = box.side[i];
+                const float across = side.x * side.x + side.y * side.y + side.z * side.z;       // a tree may be larger than its mesh
+                const float far = across > 1.0e-6f ? (to.x * side.x + to.y * side.y + to.z * side.z) / across : 0.0f;
+                in = far > low[i] && far < high[i];
+            }
+            within += in;
+        }
+        return within;
+    };
+}
+
+// The middle of a group may lie in a hill or in a wall; where one of its points is, somebody can stand: that of them which is nearest to
+// the middle. The computer that hosts the match has the points; a client keeps to the middle.
+Point standingAt(ISpawnGroup& group)
+{
+    const Vec3 middle = group.getPos();
+    Point best = { middle.x, middle.y, middle.z };
+    float nearest = 1.0e9f;
+    if (gameLogic && gameLogic->isServer())
+        for (ISpawnPoint* const point : group.getSpawnPoints())
+        {
+            world::IObject* const object = point && point->getActive(false, group.getTeam()) ? static_cast<world::IObject*>(point->queryInterface(world::IID_IObject)) : 0;
+            if (!object)
+                continue;
+            const Vec3& at = object->getAbsolutePosition();
+            const float x = at.x - middle.x, y = at.y - middle.y, z = at.z - middle.z, far = x * x + y * y + z * z;
+            if (far >= nearest)
+                continue;
+            nearest = far;
+            best = Point{ at.x, at.y, at.z };
+        }
+    return best;
+}
+
 // Where the group brings one in, on the ground.
 bool spotOf(int id, Point& spot)
 {
@@ -145,8 +221,7 @@ bool spotOf(int id, Point& spot)
     ISpawnGroup* const group = manager && id ? manager->getSpawnGroup(id) : 0;
     if (!group)
         return false;
-    const Vec3& middle = group->getPos();
-    Point above = { middle.x, middle.y, middle.z };
+    Point above = standingAt(*group);
     const Point down = { 0.0f, -1.0f, 0.0f };
     if (gameLogic && !gameLogic->isServer())
         above.y = heightAt(above);
@@ -256,6 +331,25 @@ void aim(Mat4& camera, double seconds)
     const View real = viewOf(camera);
     s.clock += step;
 
+    if (alive)
+    {
+        s.dies = 0.0f;
+        if (world::IObject* const vehicle = player->getVehicle())
+        {
+            const Vec3& at = vehicle->getAbsolutePosition();
+            s.body = Point{ at.x, at.y, at.z };
+        }
+    }
+    else if (s.lived && player && s.wish.dies > 0.0f && !s.wish.still && !s.wish.on)
+    {
+        s.dies = 0.001f;
+        s.fell = real;
+        s.over = spawnviews::above(s.body, real, mappictures::sight);
+        if (!spawnviews::glides(s.fell, s.over, mappictures::sight))
+            s.fell = View{ Point{ s.body.x, s.body.y + 0.5f, s.body.z }, real.yaw, real.pitch };
+    }
+    s.lived = alive;
+
     if (s.enters > 0.0f)
     {
         s.enters += step / s_enterSeconds;
@@ -300,10 +394,7 @@ void aim(Mat4& camera, double seconds)
         }
         s.held = false;
         if (!spawnviews::glides(s.now, real, mappictures::sight))
-        {
-            const Point feet = { real.at.x, real.at.y - 1.6f, real.at.z };
-            s.now = spawnviews::place(feet, real.yaw, mappictures::sight, 45.0f);
-        }
+            s.now = spawnviews::into(real, mappictures::sight);
         s.enters = 0.001f;
         if (const char* const slowly = std::getenv("OPENBF2_ENTER_SECONDS"))        // [TEMP] for pictures of it
             setEnterSeconds(static_cast<float>(std::atof(slowly)));
@@ -315,11 +406,20 @@ void aim(Mat4& camera, double seconds)
     }
     if (!s.wish.on)
     {
-        s.seen = s.leaps = s.held = false;
+        s.leaps = s.held = false;
         s.group = 0;
         s.mate = -1;
+        s.dies = s.wish.dies > 0.0f ? s.dies : 0.0f;
+        s.seen = s.dies > 0.0f;             // the page begins there
+        if (s.seen)
+        {
+            s.dies = (std::min)(1.0f, s.dies + step / s.wish.dies);
+            s.now = spawnviews::between(s.fell, s.over, spawnviews::eased(s.dies));
+            put(camera, s.now);
+        }
         return;
     }
+    s.dies = 0.0f;
 
     View over;
     Point spot, moved;
@@ -346,7 +446,7 @@ void aim(Mat4& camera, double seconds)
             s.group = s.wish.group;
             s.mate = -1;
             s.spot = spot;
-            go(spawnviews::place(spot, aheadOf(spot, player ? player->getTeam() : 0, real.yaw), mappictures::sight));
+            go(spawnviews::place(spot, aheadOf(spot, player ? player->getTeam() : 0, real.yaw), mappictures::sight, 180.0f, boxesAt(spot)));
         }
     }
     else if (s.group || s.mate >= 0 || !s.seen)

@@ -104,6 +104,11 @@ whether it has bots, where the engine would go by the one before.
 | Wait at the start | `m_startDelay`; with bots the engine has always used 0, and still does unless it is chosen |
 | Healing | `gameLogic.regen*` of [armour regeneration](armor-regeneration.md); `regenAIDefault` lets bots heal where a model says that only players do |
 | Weather | `openbf2.weather.*` of [the weather](weather.md): the map's own, one that changes as the climate of the map has it, or one kind for the whole match |
+| Kits to put together | `openbf2.kits.mixing` of [the kits](kits.md) |
+| Wait counted from the death | `openbf2.kits.waitAfterDown`: with it the time on the ground and the wait are two numbers of their own; without it, as in retail, the first is taken off the second |
+| Unlockable weapons | `openbf2.kits.unlocks`: locked, all open (what a match begins with), or by [the career](career.md) of the player |
+| Free camera | `sv.allowFreeCam`: whether the dead may fly over the map; a realistic match never has it |
+| An idle squad leader is replaced | `openbf2.squads.idleLeader` of [the squads](squads.md), for a match that others can join; alone with bots nobody waits for a leader |
 | Realistic | no mark on a hit, no view from outside, no free camera |
 | Rounds, tickets, time, respawn, friendly fire | the server's settings |
 
