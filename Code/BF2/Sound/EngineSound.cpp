@@ -1,6 +1,10 @@
 // Engine RPM, load, and sway sound updates.
 
 #include "EngineSound.h"
+#if !DEDICATED
+#include "VehicleAudioState.h"
+#include "../Physics/IPhysicsNode.h"
+#endif
 #include "EngineSwayArithmetic.h"
 #include "SoundTickArithmetic.h"
 #include "../Platform/X87Compat.h"
@@ -170,6 +174,27 @@ void EngineSound::updateFlyby()
 }
 #endif
 
+
+#if !DEDICATED
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#21. No polling by the legacy mixer.
+vehicleaudio::DriveState EngineSound::driveState(int material) const
+{
+    vehicleaudio::DriveState result;
+    if (!m_engine) return result;
+    result.setDrive(m_engine->m_engineRunning, m_engine->m_wrecked, m_engine->m_byte208,
+                    m_engine->m_gear, material, m_engine->m_soundRpm,
+                    m_engine->m_rotationInput.z, m_engine->m_soundInput);
+    world::IObject* root = world::getRootParent(m_engine);
+    if (root) {
+        auto* node = static_cast<world::IPhysicsNode*>(world::object_detail::LayoutAccess::physicsNode(root));
+        if (node) {
+            const Vec3& v = node->getPositionalSpeed();
+            result.setMotion(v.x, v.y, v.z);
+        }
+    }
+    return result;
+}
+#endif
 
 // Updates load/RPM evaluators, snapping values below 1e-4 to zero.
 // New-style load changes by at most 0.2 per call; old-style audio uses absolute RPM.
