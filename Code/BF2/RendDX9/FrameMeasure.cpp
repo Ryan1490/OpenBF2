@@ -82,6 +82,7 @@ std::vector<Capture> s_captures;            // in tick order
 int                  s_presentEvery = 1;
 int                  s_isolateGpu   = 0;
 int                  s_lastTick     = INT_MAX;
+float                s_seconds      = 0.0f;                      // 0: no end by time
 
 std::vector<Row>  s_rows;
 Clock::time_point s_frameStart;
@@ -258,6 +259,8 @@ void readSetting(const std::string& line)
         ok = static_cast<bool>(values >> s_isolateGpu);
     else if (key == "stop")
         ok = static_cast<bool>(values >> s_lastTick);
+    else if (key == "seconds")
+        ok = static_cast<bool>(values >> s_seconds);
     else if (key == "capture")
     {
         ok = static_cast<bool>(values >> capture.tick >> capture.name);
@@ -348,7 +351,7 @@ void beginFrame()
 
     Row row   = {};
     row.tick  = readIntSetting("GSMeasureTick", -1);
-    if (row.tick > s_lastTick)
+    if (row.tick > s_lastTick || (s_seconds > 0.0f && milliseconds(now - s_firstTime) > s_seconds * 1000.0))
     {
         finish();
         return;

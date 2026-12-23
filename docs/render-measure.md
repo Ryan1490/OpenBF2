@@ -18,6 +18,7 @@ ignored; a line that is not understood is reported in the renderer's log and ski
 | --- | --- | --- |
 | `output <path>` | Table to write. Required: nothing is measured without it | none |
 | `stop <tick>` | Write the table and stop measuring at the first frame drawn after that world tick | when the renderer shuts down |
+| `seconds <n>` | The same, `n` seconds after the first frame. For a match: only a demo has these ticks | no such end |
 | `present <n>` | Show one frame in `n`. The others are drawn but never displayed, so a display limit applies `n` times less often | `1` |
 | `gpu <0 or 1>` | `1` isolates the graphics card time, see below | `0` |
 | `capture <tick> <name>` | Write `Screenshots/<name>.png` in the profile directory from the first frame drawn at that world tick or later. List captures in tick order | none |
