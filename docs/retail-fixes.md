@@ -1555,6 +1555,20 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/GameEvents/JoinSquadEvent.cpp`,
   `Code/BF2/Game/GameEvents/ChangeSquadNameEvent.cpp`
 
+### The server posts only the remote events that a client sends
+
+- **Retail:** `PostRemoteEvent::executeServer` (`bf2_w32ded.exe` `0x53A180`) posts whatever event the
+  packet names into the server's event manager. Most of these events are the server's own.
+- **OpenBF2:** From a client the server takes the ten connection events that a client sends (loaded,
+  database received, reset, spawn group, team, kit, giving up, and three of a light map node) and a
+  squad leader's answer to a player who wants to join (HUD 18 and 19), none of them delayed. Others
+  are dropped, with one stderr line the first time.
+- **Applies to:** Client and server, wherever a game is hosted; all platforms.
+- **Retail clients:** These are all the remote events that an unmodified client sends (`GameClient`,
+  `ClientGameLogic`, `DistributedLightRenderer`, `HudQuestionManager`).
+- **Source:** `Code/BF2/Game/Common/ClientEventRefusal.h`, `Code/BF2/Game/Common/GameEvent.cpp`;
+  `Code/Tests/client_events.cpp`
+
 ### Only the squad leader is told that a member left
 
 - **Retail:** When a player leaves a squad, `Squad::removeFromSquad` sends HUD event 21 to every

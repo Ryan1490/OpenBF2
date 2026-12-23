@@ -26,6 +26,32 @@ inline void reportRefusedClientEvent(bool& reported, const char* site, const cha
     std::fflush(stderr);
 }
 
+// Whether a client posts this event into the server's event manager with PostRemoteEvent: the steps of
+// joining, of a reset and of rendering light maps, the choice of team, kit and spawn group, giving up
+// (ECNetwork, 6), and a squad leader's answer to who wants to join (ECHud, 2). None of them is delayed.
+// The other events of these and of all other categories are the server's own.
+// [CHOSEN, not recovered] Retail fix "The server posts only the remote events that a client sends"
+// (docs/retail-fixes.md).
+inline bool isClientRemoteEvent(int category, unsigned int eventId, float delay)
+{
+    if (delay > 0.0f)
+        return false;
+    if (category == 2)
+        return eventId == 18 || eventId == 19;
+    if (category != 6)
+        return false;
+    switch (eventId)
+    {
+    case 2: case 4: case 5:                      // loaded, has the database, has been reset
+    case 6: case 7: case 8:                      // spawn group, team, kit
+    case 12:                                     // gives up
+    case 14: case 15: case 16:                   // a light map node
+        return true;
+    default:
+        return false;
+    }
+}
+
 } // namespace hfe
 } // namespace dice
 

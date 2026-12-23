@@ -158,6 +158,17 @@ bool PostRemoteEvent::executeServer(int connectionId)
                                  connectionId, m_eventCategory);
         return true;
     }
+    // [CHOSEN, not recovered] Retail fix "The server posts only the remote events that a client
+    // sends" (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x53A180) posts whatever event the
+    // packet names, with the packet's bytes as its data.
+    if (!isClientRemoteEvent(m_eventCategory, m_eventId, m_field4C))
+    {
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "PostRemoteEvent::executeServer",
+                                 "an event of the server's own", connectionId,
+                                 m_eventCategory * 1000 + static_cast<int>(m_eventId % 1000));
+        return true;
+    }
     EventNode* node = remoteEventNodeFor(this, m_eventId, m_payload, m_field4C, connectionId);
     eventManager->postEvent(static_cast<EventCategory>(m_eventCategory), node, m_field4C);   // +0x10
     return true;
