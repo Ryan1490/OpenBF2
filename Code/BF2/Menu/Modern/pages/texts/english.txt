@@ -254,6 +254,7 @@ action.altFire | Alternative fire, aim
 action.reload | Reload
 action.nextWeapon | Next weapon
 action.pickKit | Pick up a kit
+action.light | Laser and lamp of the weapon
 action.weapon1 | Weapon 1
 action.weapon2 | Weapon 2
 action.weapon3 | Weapon 3
@@ -829,6 +830,12 @@ fit.side | SIDE
 fit.magazine | MAGAZINE
 fit.ammo | AMMUNITION
 fit.stock | STOCK
+fit.camo | CAMOUFLAGE
+fit.is.camo_desert | Desert
+fit.is.camo_forest | Forest
+fit.is.camo_night | Night
+fit.is.camo_snow | Snow
+fit.is.camo_woodland | Woodland
 fit.is.silencer | Silencer
 fit.is.foregrip | Foregrip
 fit.is.bipod | Bipod

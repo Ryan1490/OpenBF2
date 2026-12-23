@@ -39,6 +39,13 @@ int seen(const SightDot& dot, const Vec3& eye, float shape, Edge (&edge)[kMostEd
     return least[0] < 1.0f && most[0] > 0.0f && least[1] < 1.0f && most[1] > 0.0f ? points : 0;
 }
 
+int glassOf(const SightDot& dot, const Vec3& eye, Edge (&edge)[kMostEdges])
+{
+    SightDot whole = dot;
+    whole.across = 3.0f;                        // a picture that is wider than any glass
+    return seen(whole, eye, 1.0f, edge);
+}
+
 } // namespace sightdot
 } // namespace hfe
 } // namespace dice

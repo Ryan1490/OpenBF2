@@ -1078,13 +1078,15 @@ float throughMist(const Vec3& place)
     return std::exp(-from.weather->mistBetween(eye, there, std::sqrt(x * x + y * y + z * z)));
 }
 
-bool findable(const Vec3& place)
+float leftOf(const Vec3& place)
 {
     if (!g_look.shown)
-        return true;
+        return 1.0f;
     const float x = place.x - g_draw.eye.x, y = place.y - g_draw.eye.y, z = place.z - g_draw.eye.z, sight = weather::sightIn(g_look.levels);
-    return throughMist(place) * std::exp(sight > 0.0f ? -3.0f * std::sqrt(x * x + y * y + z * z) / sight : 0.0f) > 0.105f;      // exp(-2.25)
+    return throughMist(place) * std::exp(sight > 0.0f ? -3.0f * std::sqrt(x * x + y * y + z * z) / sight : 0.0f);
 }
+
+bool findable(const Vec3& place) { return leftOf(place) > 0.105f; }         // exp(-2.25)
 
 bool inClouds(const Vec3& place)
 {

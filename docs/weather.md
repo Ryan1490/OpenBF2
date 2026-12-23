@@ -281,7 +281,8 @@ that nobody is followed out of sight, and once more at the trigger (`WeatherSigh
 Weapons that lock on by themselves and places marked for bombs work in any weather, as for a player. Without weather nothing changes. The dedicated server learns the heights of the
 map for that when a mist or a closed cover comes, in a third of a millisecond of each step for some seconds.
 
-For the player beside it the same rule decides whether the name of an enemy shows (`weatherfx::findable`).
+For the player beside it the same rule decides whether the name of an enemy shows (`weatherfx::findable`). The dot of a laser and the glare of a
+lamp ([Accessories](accessories.md#lasers-and-lamps)) lose as much on their way as whoever holds them.
 
 ## In the picture
 

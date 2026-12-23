@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See KitEngine.h.
 #include "KitEngine.h"
 #include "KitContents.h"
+#include "WeaponRays.h"
 #include "WeaponVariants.h"
 #include "../Pages/PagesEngine.h"
 
@@ -319,6 +320,7 @@ void levelBegins()
     s_wishes.clear();                           // the other level has other armies; each player tells his own again
     s_chosen.clear();
     s_looks.clear();
+    weaponrays::levelBegins();
     s_looksAt = -1;
     s_toldGuns = false;
     if (s_unlockAll)
@@ -357,6 +359,7 @@ const File* fileOf(int team, int place)
 
 void preCacheThings()
 {
+    const unsigned int before = world::objectTemplateManager ? world::objectTemplateManager->getTemplateCount() : 0;
     list();
     std::vector<std::string> weapons;
     std::set<std::string> known;
@@ -378,6 +381,9 @@ void preCacheThings()
     if (isGuest() || s_accessories)
         preCacheVariants(weapons);
     dotsBegin();
+    // None: else somebody whose mod has other files here would call all later ones by other numbers.
+    if (world::objectTemplateManager && world::objectTemplateManager->getTemplateCount() != before)
+        std::fprintf(stderr, "Kits: %u templates of the game were made early\n", world::objectTemplateManager->getTemplateCount() - before);
 }
 
 bool asTheMod(int team, int place) { return mixing() == AsTheMod && !fileOf(team, place); }
@@ -386,6 +392,12 @@ const world::IObjectTemplate* templateOf(const std::string& item)
 {
     const world::IObjectTemplate* const found = world::objectTemplateManager ? world::objectTemplateManager->getTemplate(item) : 0;
     return found && const_cast<world::IObjectTemplate*>(found)->queryInterface(world::IID_IItemTemplate) ? found : 0;
+}
+
+int slotOf(const world::IObjectTemplate* thing)
+{
+    world::IItemTemplate* const item = thing ? static_cast<world::IItemTemplate*>(const_cast<world::IObjectTemplate*>(thing)->queryInterface(world::IID_IItemTemplate)) : 0;
+    return item ? item->getItemIndex() : 0;
 }
 
 std::vector<Offer> offersFor(int team, int place)
@@ -476,6 +488,18 @@ void fill(world::IObject* object, world::IPlayer* player)
         const Thing thing = { choice.slot, equipped ? equipped : templateOf(choice.item) };
         things.push_back(thing);
     }
+    // What comes with an accessory, in the place that its own files give it, instead of whatever is there.
+    for (const Choice& choice : given)
+        for (const std::string& name : weaponsWith(rack(), choice.with))
+        {
+            const world::IObjectTemplate* const brought = templateOf(name);
+            const int slot = brought ? slotOf(brought) : 0;
+            if (slot < kFirstSlot || slot > kLastSlot || slot == choice.slot)
+                continue;
+            things.erase(std::remove_if(things.begin(), things.end(), [slot](const Thing& thing) { return thing.slot == slot; }), things.end());
+            const Thing thing = { slot, brought };
+            things.push_back(thing);
+        }
     if (things.empty())
         return;
     dress(*static_cast<world::Kit*>(object), things);

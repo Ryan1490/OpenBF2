@@ -152,6 +152,68 @@ void shared()
     check(complaints.size() == 1 && dotsWith(rack, "mp5", std::vector<std::string>(), up).size() == kMostDots, "four over each other are enough");
 }
 
+// What shines from a weapon, how the world looks in its sight, and other textures on it.
+void lights()
+{
+    Rack rack;
+    std::vector<std::string> complaints;
+    readAccessories("AccessoryTemplate.create laser side\nAccessoryTemplate.fits rail\nAccessoryTemplate.laser 0.01/0/0.02 0/1/0.2 150\n"
+                    "AccessoryTemplate.create both side\nAccessoryTemplate.fits rail\nAccessoryTemplate.lamp 0/0/0.03 1/0.9/0.8 40 30\nAccessoryTemplate.laser 0/0.01/0.03\n"
+                    "AccessoryTemplate.create night optic\nAccessoryTemplate.fits rail\nAccessoryTemplate.dot a/ring.dds 0/0.03/0.01 0.014 2.5\nAccessoryTemplate.view night 6 0.3/1/0.4\n"
+                    "AccessoryTemplate.create heat optic\nAccessoryTemplate.fits rail\nAccessoryTemplate.set zoom.zoomDelay 0.2\nAccessoryTemplate.view tis/on.con tis/off.con\n"
+                    "AccessoryTemplate.create sand camo\nAccessoryTemplate.fits paint\nAccessoryTemplate.texture m4_c.dds m4_sand_c.dds\n"
+                    "AccessoryTemplate.create empty side\nAccessoryTemplate.fits rail\n"
+                    "WeaponTemplate.rail m4 side rail 0.02/0.05/0.3\nWeaponTemplate.rail m4 optic rail 0/0.1/0\nWeaponTemplate.rail m4 camo paint\n"
+                    "WeaponTemplate.lamp mp5 0/0.02/0.2 1/1/1\nWeaponTemplate.view mp5 night\nWeaponTemplate.texture m4 sand m4_sight.dds m4_sand_sight.dds\n", rack, complaints);
+    check(complaints.empty(), "each of these lines is known");
+    typedef std::vector<std::string> Names;
+    std::vector<Ray> rays = raysWith(rack, "m4", Names(1, "laser"));
+    check(rays.size() == 1 && !rays[0].lamp && rays[0].colour[1] == 1.0 && rays[0].reach == 150.0, "a green laser");
+    check(rays.size() == 1 && std::fabs(rays[0].from[0] - 0.03) < 1e-9 && std::fabs(rays[0].from[1] - 0.05) < 1e-9 && std::fabs(rays[0].from[2] - 0.32) < 1e-9, "from where the rail brings it");
+    rays = raysWith(rack, "M4", Names(1, "BOTH"));
+    check(rays.size() == 2 && rays[0].lamp && rays[0].wide == 30.0 && !rays[1].lamp && rays[1].colour[0] == 1.0 && rays[1].reach == 200.0, "a lamp and a red laser in one, as nothing else is said");
+    rays = raysWith(rack, "mp5", Names());
+    check(rays.size() == 1 && rays[0].lamp && rays[0].from[2] == 0.2 && rays[0].reach == 40.0 && rays[0].wide == 36.0, "a lamp that is a part of the weapon");
+    check(raysWith(rack, "m4", Names()).empty(), "nothing without one");
+    View view;
+    check(viewWith(rack, "m4", Names(1, "night"), view) && view.night && view.gain == 6.0 && view.colour[1] == 1.0, "a sight for the night");
+    check(viewWith(rack, "m4", Names(1, "heat"), view) && !view.night && view.on == "tis/on.con" && view.off == "tis/off.con", "or the scripts of the mod");
+    check(viewWith(rack, "mp5", Names(), view) && view.night && view.gain == 4.0 && !viewWith(rack, "m4", Names(1, "laser"), view), "in the sight of the weapon itself, and in no other");
+    check(told(chosen(rack, "m4", { "laser", "night", "sand" })) == "laser night sand", "each of these is a change on its own");
+    {
+        std::vector<std::string> more;
+        readAccessories("AccessoryTemplate.create m203 under\nAccessoryTemplate.fits rail\nAccessoryTemplate.weapon usrif_m203\nWeaponTemplate.rail m4 under rail\n", rack, more);
+        check(more.empty() && told(chosen(rack, "m4", { "m203", "laser" })) == "laser m203" && told(weaponsWith(rack, { "laser", "m203" })) == "usrif_m203", "a weapon that comes with one");
+    }
+    check(chosen(rack, "m4", { "empty" }).empty(), "one that says nothing is not to be had");
+    // other textures: the mesh stays the same one
+    const std::string whole = "ObjectTemplate.create GenericFireArm m4\nGeometryTemplate.create BundledMesh m4\nObjectTemplate.geometry m4\n";
+    std::string name;
+    check(paintText(rack, "m4", { "laser", "sand" }, "m4__laser__sand") == "GeometryTemplate.paint m4__laser__sand m4_sight.dds m4_sand_sight.dds\n"
+                                                                           "GeometryTemplate.paint m4__laser__sand m4_c.dds m4_sand_c.dds\n", "what is said of the two together comes first");
+    check(meshText(rack, "m4", whole, { "sand" }, name).empty() && has(variantText(rack, "m4", whole, { "sand" }), "ObjectTemplate.geometry m4"), "no other mesh for colours");
+    check(!isHeavy(rack, "m4", *accessoryOf(rack, "sand")) && !isHeavy(rack, "m4", *accessoryOf(rack, "laser")) && isHeavy(rack, "m4", *accessoryOf(rack, "heat")), "nothing to load with the level");
+    // on a weapon that the mod has with a sight on it
+    {
+        std::vector<std::string> more, left;
+        readAccessories("AccessoryTemplate.create acog optic\nWeaponTemplate.variant m4 acog m4_acog\nWeaponTemplate.variant m4 acog+silencer m4_acog_s\nWeaponTemplate.laser m4_acog 0/0.1/0\n"
+                        "AccessoryTemplate.create silencer barrel\n", rack, more);
+        check(more.empty() && startOf(rack, "m4", { "acog", "sand" }, left) == "m4_acog" && told(left) == "sand", "the colours go on that one");
+        check(startOf(rack, "m4", { "acog", "silencer", "sand" }, left) == "m4_acog_s" && told(left) == "sand" && startOf(rack, "m4", { "sand" }, left) == "m4" && told(left) == "sand", "on the one that has most of them");
+        check(told(chosen(rack, "m4", { "acog", "sand", "laser" })) == "laser sand acog" && told(chosen(rack, "m4", { "silencer", "sand" })) == "sand", "a silencer is not to be had without the sight");
+        check(told(pressed(rack, "m4_acog", { "acog" }, "sand")) == "sand acog", "a kit that has it already");
+        check(paintText(rack, "m4_acog", { "sand" }, "m4_acog__sand").find("m4_acog__sand m4_c.dds m4_sand_c.dds") != std::string::npos, "with the textures of the weapon it was made from");
+        check(raysWith(rack, "m4", { "acog" }).empty() && raysWith(rack, "m4", { "acog" }, "m4_acog").size() == 1, "and what is a part of its mesh");
+    }
+    const unsigned int before = printOf(rack);
+    rack.accessories[0].rays[0].reach = 151.0;
+    check(printOf(rack) != before, "both sides have to have the same");
+    complaints.clear();
+    readAccessories("AccessoryTemplate.create wrong side\nAccessoryTemplate.laser 0/0\nAccessoryTemplate.lamp 0/0/0 1/1 40\nAccessoryTemplate.laser 0/0/0 1/0/0 0\nAccessoryTemplate.view thermal\n"
+                    "AccessoryTemplate.view night 0\nAccessoryTemplate.texture one.dds\nWeaponTemplate.laser m4\n", rack, complaints);
+    check(complaints.size() == 7, "a place, a colour, a reach, two scripts, a gain, two textures and a weapon are asked for");
+}
+
 // A kit of the mod has a weapon that is a variant already.
 void variants()
 {
@@ -260,8 +322,13 @@ int main()
     readAccessories("AccessoryTemplate.create dot optic\nAccessoryTemplate.create quiet barrel\nAccessoryTemplate.fits thread\nAccessoryTemplate.set velocity x0.9\n"
                     "WeaponTemplate.rail pistol barrel thread\nWeaponTemplate.variant pistol dot pistol_dot\nWeaponTemplate.variant rifle dot+quiet rifle_dot_s\n", made, complaints);
     check(complaints.empty() && told(fitting(made, "pistol")) == "dot quiet" && told(fitting(made, "rifle")) == "dot quiet", "a weapon of the mod says what fits, too");
-    check(told(chosen(made, "pistol", { "quiet", "dot" })) == "quiet" && told(chosen(made, "pistol", { "dot", "quiet" })) == "dot", "what cannot be made is not had: the first stays");
+    check(told(chosen(made, "pistol", { "quiet", "dot" })) == "dot quiet" && told(chosen(made, "pistol", { "dot", "quiet" })) == "dot quiet", "the silencer goes on the one that has the sight");
+    readAccessories("AccessoryTemplate.create grip under\nWeaponTemplate.variant pistol grip pistol_grip\n", made, complaints);
+    check(told(chosen(made, "pistol", { "dot", "grip" })) == "dot" && told(chosen(made, "pistol", { "grip", "dot" })) == "grip"
+              && told(chosen(made, "pistol", { "grip", "dot", "quiet" })) == "quiet grip", "what cannot be made is not had: the first stays, and what goes with it");
     check(told(chosen(made, "rifle", { "quiet", "dot" })) == "dot quiet" && chosen(made, "rifle", { "dot" }).empty(), "only as the mod has it");
+
+    lights();
 
     // ---- bots
     {

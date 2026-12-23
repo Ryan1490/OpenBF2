@@ -21,6 +21,10 @@ struct Thing
 void dress(world::Kit& kit, const std::vector<Thing>& things);
 const std::vector<Thing>& contentsOf(const world::IObject* kit);
 
+// Lasers and lamps on what is in it (WeaponRays.h): on until somebody turns them off, and then as long as the kit is there.
+bool shines(const world::IObject* kit);
+void setShines(const world::IObject* kit, bool on);
+
 // ---- for Kit alone
 void placed(world::Kit& kit, world::IObject* recycleBin);       // updateUnlockStatus has put in what the mod says
 void undress(world::Kit& kit);                                  // it goes back into the object cache: as the mod made it

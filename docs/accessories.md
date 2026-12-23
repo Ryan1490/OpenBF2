@@ -44,10 +44,16 @@ WeaponTemplate.variant old_scar acog+silencer old_scar_acog_s
 | `.eyePoint <x/y/z>` | where his eye is while he aims, in the space of the accessory's mesh: right, up and ahead in metres. The same for every weapon |
 | `.eye <x/y/z/angle>` | instead of that, for one weapon alone: how the weapon moves in the view when he aims: right, up and ahead in metres, and round his eye, nose down, in degrees. The poses of the weapon are those of its own sights |
 | `.dot <picture> <x/y/z> <glass> <degrees> [r/g/b]` | what shines in the glass of a sight: see below |
+| `.laser <x/y/z> [r/g/b] [metres]`, `.lamp <x/y/z> [r/g/b] [metres] [degrees]` | what comes out of it: see "Lasers and lamps" |
+| `.view night [gain] [r/g/b]`, `.view <script> <script>` | how the world looks through it: see "A sight for the night" |
+| `.weapon <item>` | this weapon comes with it, in the place of the kit that its own files give it: a grenade launcher under the barrel, whose tube is a `.part` |
+| `.texture <file> <file>` | the mesh of the weapon has the second one wherever it has the first: see "Other colours" |
 | `WeaponTemplate.rail <weapon> <type> <rail> [x/y/z]` | what the weapon takes, and where on it the origin of an accessory comes to lie |
 | `WeaponTemplate.place <weapon> <accessory> <x/y/z>` | another place for one of them |
 | `WeaponTemplate.eyePoint <weapon> <x/y/z/angle>` | where his eye is behind the weapon's own sights, in the space of the weapon, and by how many degrees its nose points up then |
 | `WeaponTemplate.dot <weapon> <picture> <x/y/z> <glass> <degrees> [r/g/b]` | the same for a sight that is a part of the weapon's own mesh |
+| `WeaponTemplate.laser`, `.lamp`, `.view <weapon> ...` | the same for what is a part of the weapon's own mesh |
+| `WeaponTemplate.texture <weapon> <accessory> <file> <file>` | textures of that weapon alone with that accessory |
 | `WeaponTemplate.hide <weapon> <type> <x/y/z> <x/y/z>` | with an accessory of that type, what lies in this box of the weapon is not there: iron sights under a scope. Several lines are allowed |
 | `WeaponTemplate.geometry <weapon> <type> <mesh>` | or it has another mesh then |
 | `WeaponTemplate.variant <weapon> <a+b> <weapon>` | the mod has that one already: nothing is made |
@@ -110,6 +116,56 @@ went: to the middle of the view. The second line above takes the dot out of the 
 `WeaponTemplate.dot` does the same for a weapon that a mod has with its sight on. With `WeaponTemplate.eyePoint` and its fourth number the engine knows how
 far the weapon points up while he aims, and has the sight look straight ahead.
 
+## Lasers and lamps
+
+```
+AccessoryTemplate.create peq side
+AccessoryTemplate.fits picatinny
+AccessoryTemplate.part peq_piece
+AccessoryTemplate.laser 0/0.01/0.04 1/0.06/0.03 200
+AccessoryTemplate.lamp 0.02/0.01/0.04 1/0.95/0.85 40 36
+WeaponTemplate.rail usrif_scarh side picatinny 0.03/0.055/0.35
+```
+
+Where it comes out, in the space of the accessory; its colour; how far it goes in metres; and of a lamp its whole cone in degrees. All but the first can be
+left out: a laser is red and goes 200 m, a lamp goes 40 m with 36 degrees. A weapon has four at most.
+
+- **His own**: held still, the dot of a laser lies where bullets go. When the weapon moves, with his steps, a shot or a new magazine, the dot goes with it.
+- **Others** see where it falls, a thin line near the weapon, and a glare when it shines into their eyes. Each player who has OpenBF2 sees this; a retail client
+  sees nothing of it.
+- The light of a lamp is a dynamic light of the game a little before what it falls on. The six nearest to being needed light up something: his own first.
+- Whatever stops a bullet stops light. A line that lies in the smoke of a grenade is not hidden by it. Rain, snow and mist ([Weather](weather.md)) leave as much
+  of it as of whoever holds the weapon.
+- **On and off**: the key for flares and smoke (`c_PIFlareFire`, X), which does nothing on foot in the game. In a mod whose weapons shine it gets X on foot as
+  well, unless something else is on that; the options page has it as "Laser and lamp of the weapon". The server keeps it with the kit and tells the
+  others with what is in that (`KitContentsEvent`).
+
+## A sight for the night
+
+```
+AccessoryTemplate.dot menu/hud/texture/ingame/crosshair/eotech_ret.dds 0/0.1312/-0.1117 0.0147/0.0117 4.2
+AccessoryTemplate.view night 4 0.35/1/0.45
+```
+
+The world is that many times brighter in the glass of its `.dot`, in one colour and with the grain of such a device; round the glass it stays as it is. Bright
+places do not blind. The renderer does it by itself: nothing is asked of the shaders of the mod.
+
+With two scripts instead, `AccessoryTemplate.view scripts/heat_on.con scripts/heat_off.con`, the first one runs when he begins to aim through it and the second one
+when he stops, dies or changes the weapon. That is for mods whose shaders have a view of their own, such as the thermal sights of Project Reality.
+
+## Other colours
+
+```
+AccessoryTemplate.create sand camo
+AccessoryTemplate.fits paint
+WeaponTemplate.rail usrif_scarh camo paint
+WeaponTemplate.texture usrif_scarh sand usrif_scarh_c.dds usrif_scarh_sand_c.dds
+```
+
+The mesh is the same one, with other files in the places of some textures: no copy of it is loaded, and a texture only when somebody sees it. The first name is
+that of a file on the mesh, with as much of its folder as one likes; the second one without a folder is looked for among the textures of that mesh. One that is
+not there is told in the renderer's log, and the weapon stays as it is.
+
 ## The mesh of an accessory
 
 A `SimpleObject` with a `BundledMesh`, made like the mesh of a weapon: in the space of one weapon, so that its place there is `0/0/0`, or with its origin where
@@ -148,10 +204,15 @@ gets the silencer with it.
 
 The server (`openbf2.kits.accessories`, on by default, and "Accessories" among the match rules). It takes what fits: known accessories with a rail of
 that weapon, the first of each type. A client whose mod has other accessories than the server gets none, and sees weapons without them
-(`printOf`). A retail client gets and sees the weapon as the mod has it.
+(`printOf`). A retail client gets and sees the weapon as the mod has it. What is made here has numbers of its own
+(`ObjectTemplateManager::OfItsOwn`): the number of a template is its place in the order in which all were made, and a client without these weapons would
+take every later one for another.
 
 Kills, scores and scripts count for the weapon of the mod: its number goes over the network, and `templateName` in Python is its name
 (`baseOf`).
+
+What a mod has made already and what is made here go together: with `WeaponTemplate.variant m4 acog m4_acog` and a camouflage of `m4`, a player who wants both gets
+`m4_acog` with that camouflage. The engine begins with the variant that has most of what he wants (`startOf`).
 
 Bots put them on, too (`openbf2.kits.bots`): of each type nothing, twice as often as any one of them. What an accessory says about
 `aiTemplate` tells them how far they shoot with it.
@@ -163,4 +224,5 @@ Bots put them on, too (`openbf2.kits.bots`): of each type nothing, twice as ofte
 | `openbf2.kits.accessories 0/1` | accessories on this server |
 | `openbf2.kits.wish "2 3:usrif_scarh+acog+silencer"` | for trying: the class, the place, the weapon and what is on it |
 
-Tests: `bf2_weapon_accessories_check`, `bf2_kit_lists_check`. Code: `Game/Kits/Accessories`, `Game/Kits/WeaponVariants`.
+Tests: `bf2_weapon_accessories_check`, `bf2_weapon_rays_check`, `bf2_sight_dot_check`, `bf2_kit_lists_check`. Code: `Game/Kits/Accessories`, `Game/Kits/WeaponVariants`,
+`Game/Kits/WeaponRays`, `RendDX9/SightDotDraw.cpp`.

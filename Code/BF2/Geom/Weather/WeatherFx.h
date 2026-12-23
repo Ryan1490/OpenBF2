@@ -108,6 +108,8 @@ float lowerEndOf(const SnowPuff& puff, float high, float low);
 void forgetSnow();
 // Nothing of what is at this place is seen from here, for the clouds that it flies in.
 bool inClouds(const Vec3& place);
+// What all of the weather leaves of a light from there: rain, snow, mist, sand and clouds. 1 without any.
+float leftOf(const Vec3& place);
 // The weather lets one make out who is there: by the rule that the bots have (weather::sees).
 bool findable(const Vec3& place);
 

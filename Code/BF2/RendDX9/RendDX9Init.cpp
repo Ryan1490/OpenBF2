@@ -17,6 +17,7 @@
 #include "PageFade.h"                   // [CHOSEN, not recovered]
 #include "DeepPicture.h"
 #include "SoftBackground.h"             // [CHOSEN, not recovered]
+namespace dice { namespace hfe { namespace dx9rend { void sightDotRelease(); } } }      // SightDotDraw.cpp - [CHOSEN, not recovered]
 #include "MenuFilm.h"                   // [CHOSEN, not recovered]
 #include "RendDX9Base.h"
 #include "Ra/RaShader.h"
@@ -37,6 +38,7 @@
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "../RendMisc/OverlayFrame.h"   // [CHOSEN, not recovered]
 #include "../RendMisc/SightDot.h"
+#include "../RendMisc/WeaponMarks.h"
 #if defined(_WIN32)
 #include <dxerr9.h>
 #include <dxdiag.h>
@@ -1844,6 +1846,7 @@ bool rendererReleaseD3DDevice(void* renderer)
     bf2metalRefTraceReport(b->device);
 #endif
     soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h, PageFade.h, DeepPicture.h
+    sightDotRelease();                          // SightDotDraw.cpp
     film::release();
     fade::release();
     deep::release();
@@ -2003,6 +2006,7 @@ bool resetDevice(void* renderer)
 {
     RendDX9Base* const b = baseOf(renderer);
     soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h, PageFade.h, DeepPicture.h
+    sightDotRelease();                          // SightDotDraw.cpp
     film::release();
     fade::release();
     deep::release();
@@ -2489,6 +2493,8 @@ void constructD3DHalf(void* renderer)
                                 std::string("OpenBF2OverlayFrame"));    // [CHOSEN, not recovered] RendMisc/OverlayFrame.h
     eventManager->registerEvent(static_cast<EventCategory>(11), kSightDotEvent,
                                 std::string("OpenBF2SightDot"));        // [CHOSEN, not recovered] RendMisc/SightDot.h
+    eventManager->registerEvent(static_cast<EventCategory>(11), kWeaponMarksEvent,
+                                std::string("OpenBF2WeaponMarks"));     // [CHOSEN, not recovered] RendMisc/WeaponMarks.h
 
     // dword_1023B970 = this, at the instruction immediately before Direct3DCreate9,
     // and the first thing this constructor does. DX9RendModule::getSingletonList writes the same
@@ -2578,6 +2584,7 @@ void destructD3DHalf(void* renderer)
     eventManager->unregisterEvent(static_cast<EventCategory>(11), 3);
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kOverlayFrameEvent);     // [CHOSEN, not recovered]
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kSightDotEvent);         // [CHOSEN, not recovered]
+    eventManager->unregisterEvent(static_cast<EventCategory>(11), kWeaponMarksEvent);      // ditto
     if (b->renderView2)                                 // +0xFC
         static_cast<IBase*>(b->renderView2)->release();
 

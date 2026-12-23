@@ -315,7 +315,7 @@ void ServerConnection::clientSendDatabase()
                     templ->getId(), networkable->m_networkableId,
                     world::kitCreationIndex(object), world::kitChosenUnlockLevel(object),
                     object->getAbsolutePosition()));
-                if (m_knowsKits && !kits::contentsOf(object).empty())       // [CHOSEN, not recovered] docs/kits.md
+                if (m_knowsKits && (!kits::contentsOf(object).empty() || !kits::shines(object)))       // [CHOSEN, not recovered] docs/kits.md
                     m_gameEventManager->addEvent(new KitContentsEvent(networkable->m_networkableId, kits::contentsOf(object)));
                 continue;                                          // kit handled - next descriptor
             }

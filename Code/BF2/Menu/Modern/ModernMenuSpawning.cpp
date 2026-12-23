@@ -341,6 +341,32 @@ void fillKit(modernmenu::SpawnScreen& screen, const Help& help)
                 screen.weight += item.weight;
         screen.slots.push_back(one);
     }
+    // What comes with an accessory has the place that its own files give it: there is no choice there as long as that one is on.
+    std::vector<std::string> with;
+    for (const modernmenu::SpawnSlot& slot : screen.slots)
+        for (const modernmenu::SpawnFit& fit : slot.fits)
+            if (fit.chosen)
+                with.push_back(fit.id);
+    for (const std::string& name : kits::weaponsWith(kits::rack(), with))
+    {
+        const world::IObjectTemplate* const thing = kits::templateOf(name);
+        const int slot = kits::slotOf(thing);
+        if (slot < kits::kFirstSlot || slot > kits::kLastSlot)
+            continue;
+        const kits::Offer offer = { thing->getName(), slot, 0, place, 0, 0, 0.0, true };
+        modernmenu::SpawnSlot brought;
+        brought.slot = slot;
+        brought.kind = kindOf(file, slot);
+        brought.items.push_back(itemOf(offer, help));
+        brought.items[0].chosen = true;
+        std::size_t at = 0;
+        while (at < screen.slots.size() && screen.slots[at].slot < slot)
+            ++at;
+        if (at < screen.slots.size() && screen.slots[at].slot == slot)
+            screen.slots[at] = brought;
+        else
+            screen.slots.insert(screen.slots.begin() + at, brought);
+    }
     if (screen.maxWeight <= 0.0)
         return;
     for (modernmenu::SpawnSlot& slot : screen.slots)

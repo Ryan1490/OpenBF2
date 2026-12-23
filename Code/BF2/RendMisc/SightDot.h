@@ -19,6 +19,8 @@ struct SightDot
     char  texture[200];                     // a file of the game; empty: there is none with that number
     float across;                           // radians, from the lower edge of the picture to the upper one
     float red, green, blue;                 // it shines: no light of the level falls on it
+    float gain;                             // of the first one: how many times brighter the world is in the glass, in one colour; 0: as it is
+    float nightRed, nightGreen, nightBlue;
     float wide, high;                       // half of the glass, metres
     bool  round;
     Mat4  glass;                            // in the world: its middle, and the way the sight looks along the third axis
@@ -36,6 +38,9 @@ const int kMostEdges = 32;
 // The glass, with the picture far behind it. `shape`: how wide the picture is by its height. How many points the edge has; 0: he sees nothing of
 // the picture in it. Code/Tests/sight_dot.cpp.
 int seen(const SightDot& dot, const Vec3& eye, float shape, Edge (&edge)[kMostEdges]);
+
+// All of the glass, whatever he sees of the picture in it.
+int glassOf(const SightDot& dot, const Vec3& eye, Edge (&edge)[kMostEdges]);
 
 } // namespace sightdot
 } // namespace hfe
