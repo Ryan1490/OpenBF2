@@ -6,6 +6,11 @@
 #include "AnimationSystem.h"
 #include "BundlePlayer.h"
 #include "BoneAnimation.h"
+#if defined(BF2_ANIM_GESTURES) && BF2_ANIM_GESTURES && defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG
+#include "Trigger.h"
+#include "TriggerManager.h"
+#include <typeinfo>
+#endif
 #include "../../Math/Quat.h"
 
 namespace dice { namespace anim {
@@ -56,6 +61,38 @@ struct VisualBinding {
         out=layer;
         return true;
     }
+#if defined(BF2_ANIM_GESTURES) && BF2_ANIM_GESTURES && defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG
+    // Restrict interception to the known simple radio layout. Re-resolve
+    // against the live template each time; never keep a trigger or clip.
+    static const std::string* names() {
+        static const std::string known[]={"","affirmative","negative","thanks","sorry",
+            "pointy_finger","point","comms","wave","headshake"};
+        return known;
+    }
+    static const Bundle* gesture(IAnimationSystem* system,unsigned code,unsigned choice) {
+        const auto* rig=dynamic_cast<const AnimationSystem*>(system);
+        if (!code || code>9 || !rig || rig->m_locked || rig->m_playing || !rig->m_template ||
+            !rig->m_template->getTriggerManager()) return nullptr;
+        auto* t=rig->m_template->getTriggerManager()->getTriggerByName(names()[code],false);
+        if (!t || typeid(*t)!=typeid(Trigger)) return nullptr;
+        if (t->m_children.size()==1 && t->m_bundles.empty()) {
+            t=t->m_children.front();
+            if (!t || typeid(*t)!=typeid(RandomTrigger)) return nullptr;
+        }
+        if (!t->m_children.empty() || t->m_bundles.empty() || t->m_bundles.size()>2 ||
+            (typeid(*t)==typeid(Trigger) && t->m_bundles.size()!=1)) return nullptr;
+        const auto* b=t->m_bundles[choice%t->m_bundles.size()];
+        if (!valid(b) || b->isLooping || !b->m_events.empty() ||
+            std::fabs(b->length-b->getAnimation(0)->length)>.001f) return nullptr;
+        const auto* clip=b->getAnimation(0);
+        for (unsigned i=0;i<clip->m_boneCount;++i) {
+            const unsigned id=clip->m_boneIds[i];
+            if (id>clip->m_maxBoneId || clip->m_boneIdToIndex[id]!=i ||
+                !(id>=11 && id<=30 || id>=45 && id<=47 || id>=72 && id<=74)) return nullptr;
+        }
+        return b;
+    }
+#endif
     static equipment::EquipmentState equipmentPose(IAnimationSystem* system) {
         equipment::EquipmentState result{};
         const auto& table=actions::catalog();

@@ -1593,6 +1593,14 @@ const char* Soldier::playEmote(const std::string& name)
         && !static_cast<const GenericFireArmTemplate*>(itemTemplate)->m_allowEmoteAnimation)
         return "weapon forbids it";
 
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#if defined(BF2_ANIM_GESTURES) && BF2_ANIM_GESTURES && defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG
+    if (m_collisionSkeleton && m_collisionSkeleton->m_transforms &&
+        geom::body::accepts(m_collisionSkeleton->m_boneTemplates,m_collisionSkeleton->m_boneCount)
+        && anim::layers::beginRadio(this,item,m_animationSystem3P,name))
+        return 0;
+#endif
+#endif
     return m_animationSystem3P->playPostTrigger(name, false)
         ? 0 : "unknown trigger or animation system busy";
 }

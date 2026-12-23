@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include <cstddef>
+#include "RadioPose.h"
 #if defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG && !DEDICATED
 #include "AnimationSystemVisual.h"
 #endif
@@ -62,6 +63,8 @@ struct State {
     unsigned serial;
     bool hurt;
     Envelope envelope;
+    radio::Gesture gesture;
+    unsigned sequence;
 };
 inline State& lookup(const void* owner) {
     static thread_local State slots[1024]{};
@@ -70,6 +73,23 @@ inline State& lookup(const void* owner) {
     return s;
 }
 inline void hit(const void* owner) { lookup(owner).hurt=true; }
+#if defined(BF2_ANIM_GESTURES) && BF2_ANIM_GESTURES && defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG
+inline bool beginRadio(const void* owner,const void* item,IAnimationSystem* system,
+                       const std::string& name) {
+    auto& state=lookup(owner);
+    unsigned id=1;
+    while (id<=9 && !feet::same(name.c_str(),VisualBinding::names()[id].c_str())) ++id;
+    const unsigned choice=(state.serial+state.sequence)&1;
+    const auto* clip=VisualBinding::gesture(system,id,choice);
+    if (!clip) return false;
+    auto& g=state.gesture;
+    g.start(id,choice,clip->length,clip->fadeInTime,clip->fadeOutTime);
+    if (!g.code) return false;
+    state.item=item;
+    ++state.sequence;
+    return true;
+}
+#endif
 struct Input {
     const void* owner;
     const void* item;
@@ -84,6 +104,7 @@ inline void update(const Input& input) {
     auto& s=lookup(input.owner);
     const unsigned serial=unsigned(input.stamp>>32);
     if (s.item!=input.item || serial!=s.serial+1) {
+        if (s.item!=input.item || (s.serial && serial!=s.serial+1)) s.gesture={};
         s.envelope={};
         s.item=input.item;
     }
@@ -104,6 +125,17 @@ inline void update(const Input& input) {
 #endif
     if (!VisualBinding::route(input.weapon,context,f.action))
         VisualBinding::route(input.system,context,f.action);
+#if defined(BF2_ANIM_GESTURES) && BF2_ANIM_GESTURES && defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG
+    auto& g=s.gesture;
+    const bool priority=input.loading || input.firing || input.aiming || s.hurt ||
+                        context.gait==3 || context.pose==2 || context.equipment==1 ||
+                        context.equipment==3 || f.action.count;
+    if (g.code && g.advance(input.dt,priority)) {
+        const auto* bundle=VisualBinding::gesture(input.system,g.code,g.variant);
+        if (!bundle || !VisualBinding::sample(*bundle,g.time,Support|Head,g.weight,f.action))
+            g={};
+    }
+#endif
 #endif
     s.hurt=false;
     if (f.active()) mail(input.key).publish(input.key,input.stamp,f);
