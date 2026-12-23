@@ -18,6 +18,8 @@
 #include <string>
 #include <vector>
 
+#include <intrin.h>
+
 namespace dice {
 namespace hfe {
 namespace dx9rend {
@@ -42,6 +44,7 @@ struct Row
     float        wait[WaitKindCount];       // ms
     float        gpu;                       // graphics card time, ms; negative when unknown
     float        slack;                     // time the card still had to spend on the filler, ms
+    double       thread;                    // processor cycles this thread itself ran, from this renderFrame call to the next
     unsigned int draws;
     unsigned int triangles;
     bool         presented;
@@ -82,6 +85,10 @@ int                  s_lastTick     = INT_MAX;
 
 std::vector<Row>  s_rows;
 Clock::time_point s_frameStart;
+unsigned long long s_threadCycles = 0;      // of this thread, at the start of the frame
+unsigned long long s_firstCounter = 0;      // the processor's own counter and the time, when the first frame started
+unsigned long long s_lastCounter = 0;       // when the last one did
+Clock::time_point  s_firstTime;
 Clock::time_point s_waitStart;
 std::size_t       s_nextCapture = 0;
 unsigned int      s_otherDraws = 0, s_otherTriangles = 0;   // countDraw, since the renderer started
@@ -300,13 +307,16 @@ void finish()
         ::renddx9abi::logf("BF2_MEASURE: cannot write \"%s\"", s_output.c_str());
         return;
     }
-    std::fprintf(file, "tick;frame_ms;render_ms;present_ms;fence_ms;gpu_ms;slack_ms;draws;triangles;presented\n");
+    // A thread's cycles are counted with the steady counter of the processor.
+    const double perCycle = s_rows.size() > 1
+        ? milliseconds(s_frameStart - s_firstTime) / (static_cast<double>(s_lastCounter - s_firstCounter) + 1.0) : 0.0;
+    std::fprintf(file, "tick;frame_ms;render_ms;present_ms;fence_ms;gpu_ms;slack_ms;draws;triangles;presented;thread_ms\n");
     for (std::size_t i = 0; i + 1 < s_rows.size(); ++i)         // the last frame has no end
     {
         const Row& row = s_rows[i];
-        std::fprintf(file, "%d;%.4f;%.4f;%.4f;%.4f;%.4f;%.4f;%u;%u;%d\n", row.tick, row.frame, row.render,
+        std::fprintf(file, "%d;%.4f;%.4f;%.4f;%.4f;%.4f;%.4f;%u;%u;%d;%.4f\n", row.tick, row.frame, row.render,
                      row.wait[WaitPresent], row.wait[WaitFence], row.gpu, row.slack, row.draws, row.triangles,
-                     row.presented ? 1 : 0);
+                     row.presented ? 1 : 0, row.thread * perCycle);
     }
     std::fclose(file);
 }
@@ -320,8 +330,20 @@ void countDraw(unsigned int triangles)
 void beginFrame()
 {
     const Clock::time_point now = Clock::now();
+    ULONG64 cycles = 0;
+    ::QueryThreadCycleTime(::GetCurrentThread(), &cycles);
+    s_lastCounter = __rdtsc();
     if (!s_rows.empty())
-        s_rows.back().frame = milliseconds(now - s_frameStart);
+    {
+        s_rows.back().frame  = milliseconds(now - s_frameStart);
+        s_rows.back().thread = static_cast<double>(cycles - s_threadCycles);
+    }
+    else
+    {
+        s_firstCounter = s_lastCounter;
+        s_firstTime    = now;
+    }
+    s_threadCycles = cycles;
     s_frameStart = now;
 
     Row row   = {};
