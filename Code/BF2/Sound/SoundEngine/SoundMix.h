@@ -94,6 +94,7 @@ enum Property
     StatStolen, StatCut, StatResumed, StatLate, StatLimited, StatPeakVoices, StatDuck, StatShock, StatLayered,
     AcousticCover, RoomResponse, StableZones, FacadeReturn, StatCover, StatRays, StatReuse,
     StatShockDistance, StatShockPeak,
+    EdgeResponse, FacadeDirection, FacadeAxis, FacadeDiagonal,
     CategoryBase
 };
 
@@ -138,6 +139,10 @@ inline const PropertyDefault* propertyDefaults()
         { "stat-reuse",                0.0f  },
         { "stat-shock-distance",       0.0f  },
         { "stat-shock-peak",           0.0f  },
+        { "edge-response",             0.0f  }, // [CHOSEN, not recovered] #16, opt in
+        { "facade-direction",          0.0f  },
+        { "facade-axis",               0.0f  },
+        { "facade-diagonal",           0.0f  },
     };
     return kDefaults;
 }

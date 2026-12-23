@@ -610,6 +610,7 @@ float OpenALSample::computeObstructionGain()
     float obstruction = 0.0f;
     const bool coverMode = is3D() && soundmix::enabled(soundmix::AcousticCover);
     float geometric = 0.0f;
+    unsigned coverWord = 0;
     if (m_sound->getObstructionEvaluator())
     {
         ISoundObstructionEvaluator* evaluator = m_sound->getObstructionEvaluator();
@@ -617,8 +618,8 @@ float OpenALSample::computeObstructionGain()
         getPosition(&pos);
         float raw = evaluator->evaluate(m_sound, &pos);
         if (coverMode) {
-            const auto word = static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(m_sound->getUserData(1)));
-            geometric = acoustics::wall(word, raw);
+            coverWord = static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(m_sound->getUserData(1)));
+            geometric = acoustics::wall(coverWord, raw);
             raw = acoustics::unit(raw);
         }
         // [CHOSEN, not recovered] #16. start() calls update(0) before noteExplosion().
@@ -651,7 +652,19 @@ float OpenALSample::computeObstructionGain()
     if (coverMode && g_eaxAvailable) {
         // EAX already colours the highs. Leave weather's own broadband contribution alone.
         const float screened = m_screened < obstruction ? m_screened : obstruction;
-        return clamp01(acoustics::direct(screened,true) - (obstruction-screened));
+        // [CHOSEN, not recovered] #16. EAX keeps its high-frequency filter.
+        // Only a measured opening can restore part of the broadband loss.
+        float gain = acoustics::direct(screened,true) - (obstruction-screened);
+        const float amount = soundmix::value(soundmix::EdgeResponse);
+        if (amount > 0.0f && !m_sound->getIs1PSound() && category()!=soundmix::Voice &&
+            category()!=soundmix::Interface && category()!=soundmix::Ambience)
+        {
+            const float edge = acoustics::edgeGain(coverWord,screened,amount);
+            m_edgeGain = m_started ? acoustics::approach(m_edgeGain,edge,0.01f) : edge;
+            gain += m_edgeGain < 0.104f*screened ? m_edgeGain : 0.104f*screened;
+        }
+        else m_edgeGain = 0;
+        return clamp01(gain);
     }
     if (g_eaxAvailable || !is3D())
         return clamp01(1.0f - obstruction);
@@ -962,6 +975,26 @@ void OpenALSample::update(int steps)
 #endif
     if (g_soundEngineInstance->getInteractiveMode())
         applyDistanceAndCone();
+    // [CHOSEN, not recovered] #16. Colour only the existing outdoor wet
+    // signal, once per audio update (never on the placement-only pass).
+    if (g_eaxAvailable && is3D())
+    {
+        int loss = 0;
+        if (soundmix::enabled(soundmix::FacadeDirection) && soundmix::enabled(soundmix::RoomResponse)
+            && !m_sound->getIs1PSound() && kind != soundmix::Voice && kind != soundmix::Interface
+            && kind != soundmix::Ambience && t->getReverbLevel() > 0.0f
+            && soundmix::value(soundmix::FacadeReturn) > g_soundEngineInstance->getListenerReverb())
+        {
+            Vec3 p;
+            getPosition(&p);
+            const Vec3& ear = *g_soundEngineInstance->getListenerPosition();
+            const int mb = acoustics::facadeLoss(soundmix::value(soundmix::FacadeAxis),
+                soundmix::value(soundmix::FacadeDiagonal),p.x-ear.x,p.y-ear.y,p.z-ear.z);
+            loss = static_cast<int>(mb * acoustics::unit(soundmix::value(soundmix::FacadeDirection)));
+            if (m_started) loss = static_cast<int>(acoustics::approach(-float(m_eax.lRoomHF),float(loss),25));
+        }
+        m_eax.lRoomHF = -loss;
+    }
     if (g_eaxAvailable && !(m_eaxKnown && !std::memcmp(&m_eax, &m_eaxSent, sizeof(m_eax))))
     {
         eax_Set(&g_eaxBufferGuid, EAX_ALLPARAMETERS, m_source, &m_eax, sizeof(EAXBUFFERPROPERTIES));

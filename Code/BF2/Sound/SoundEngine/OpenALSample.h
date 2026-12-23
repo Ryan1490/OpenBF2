@@ -66,6 +66,7 @@ public:
     EAXBUFFERPROPERTIES m_eaxSent;          // [CHOSEN, not recovered] ... unless the source has it
     bool                m_eaxKnown;
     ALuint              m_subSource;        // [CHOSEN, not recovered] the low layer's own voice
+    float               m_edgeGain = 0.0f; // [CHOSEN, not recovered] #16, aperture smoothing
 };
 
 class StaticSample : public OpenALSample

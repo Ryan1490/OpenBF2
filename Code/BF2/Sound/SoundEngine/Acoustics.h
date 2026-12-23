@@ -128,8 +128,20 @@ struct PathHistory {
         return dx*dx+dy*dy+dz*dz<=ear*ear && da*da+db*db+dc*dc<=source*source;
     }
 };
-inline unsigned tag(unsigned key,float cover,unsigned ray) {
-    return 0x40000000u | key | (static_cast<unsigned>(unit(cover)*255+0.5f)<<2) | (ray&3);
+inline unsigned tag(unsigned key,float cover,unsigned ray,bool opening=false) {
+    return (opening ? 0xc0000000u : 0x40000000u) | key |
+           (static_cast<unsigned>(unit(cover)*255+0.5f)<<2) | (ray&3);
+}
+// [CHOSEN, not recovered] #16. Only mixed clear/blocked measurements.
+inline float edgeGain(unsigned word,float screened,float amount) {
+    return (word&0xc0000000u)==0xc0000000u ? 0.104f*unit(screened)*unit(amount) : 0;
+}
+// Project two facade axes onto the emitter bearing. Fade vertically and nearby.
+inline int facadeLoss(float axis,float diagonal,float x,float y,float z) {
+    const float d2=x*x+y*y+z*z;
+    if (!(d2>0)) return 0;
+    const float across=-(axis*(x*x-z*z)+diagonal*2*x*z);
+    return static_cast<int>(300*unit(across/(d2<4 ? 4 : d2)));
 }
 inline float wall(unsigned word,float fallback) {
     return (word&0x40000000u) ? ((word>>2)&255)/255.0f : unit(fallback);
@@ -140,7 +152,11 @@ inline float wall(unsigned word,float fallback) {
 struct Room {
     float sectors[8]={};
     unsigned next=0;
+    bool complete=false;
     float level=0;
+    float axis(unsigned i) const {
+        return 0.5f*(sectors[i]+sectors[i+4]-sectors[i+2]-sectors[i+6]);
+    }
     float enclosure() const {
         float total=0;
         for (int i=0;i<4;++i) {
@@ -152,6 +168,7 @@ struct Room {
     void observe(float strength) {
         sectors[next]=unit(strength);
         next=(next+1)%8;
+        if (!next) complete=true;
         level=approach(level,0.22f*enclosure(),0.012f);
     }
 };

@@ -85,7 +85,19 @@ over 6 m and changed vehicle roots discard previous sectors. The existing
 vertical probe remains the indoor indicator. The DLL smooths the stronger of
 that result and the facade return. No reflections are synthesized for maps
 without a usable preset. This version does not simulate material transmission,
-source-side reflections, directional echoes or diffraction.
+source-side reflections, directional echoes or wave propagation.
+
+Two experimental properties default to zero. Set either to 1 to audition it
+with EAX. Both ignore first-person sounds, voice, interface and ambience.
+
+* `edge-response` restores at most 20% of the geometric broadband loss when
+  some rays pass and others hit. The EAX treble filter stays in place. This
+  approximates an opening without changing exposure or tracing a new path.
+* `facade-direction` uses opposite sectors after a complete sweep. Outdoor
+  reflections lose up to 3 dB of treble across the weaker axis. This is a
+  change of timbre on the existing send and creates no separate echo.
+
+Keep both off pending hardware, geometry and listening checks.
 
 ## Ambience
 

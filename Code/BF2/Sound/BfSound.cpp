@@ -273,6 +273,13 @@ void updateAcousticSpace(ISoundEngine* e, const Vec3& p, world::IObject* ignore)
         s_room = acoustics::Room();
     const float limit = acoustics::unit(*Vars::getFloat("sound-maxreverb", 0.5f));
     e->setProperty("facade-return", s_room.level < limit ? s_room.level : limit);
+    // [CHOSEN, not recovered] #16. A direction needs all four opposite pairs.
+    if (active && e->getProperty("facade-direction") > 0.0f)
+    {
+        const bool ready = s_room.complete && limit > 0.0f;
+        e->setProperty("facade-axis", ready ? s_room.axis(0) : 0.0f);
+        e->setProperty("facade-diagonal", ready ? s_room.axis(1) : 0.0f);
+    }
 }
 
 } // namespace
@@ -1452,7 +1459,8 @@ float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
     CachedAnswer& shared = s_sharedObstruction[place.slot()];
     if (*s_obstructionOpt1 && shared.generation == s_generation && place == shared.place)
     {
-        const unsigned saved = s_cover ? acoustics::tag(key, acoustics::wall(shared.word,0), shared.word) : shared.word;
+        const unsigned saved = s_cover ? acoustics::tag(key, acoustics::wall(shared.word,0), shared.word,
+                                                       (shared.word & 0x80000000u)!=0) : shared.word;
         sound->setUserData(1, reinterpret_cast<void*>(static_cast<size_t>(saved)));
         ++s_reuse;
         keepObstruction(sound, shared.total, distance);
@@ -1513,7 +1521,7 @@ float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
     float obstruction = 0.0f;
     if (s_cover)
         obstruction = acoustics::screen(hits, tested, *s_obstructionMax);
-    const unsigned saved = s_cover ? acoustics::tag(key, obstruction, clearRay) : clearRay;
+    const unsigned saved = s_cover ? acoustics::tag(key, obstruction, clearRay, hits>0 && hits<tested) : clearRay;
     sound->setUserData(1, reinterpret_cast<void*>(static_cast<size_t>(saved)));
     if (!s_cover && i == end && hits == rayCount)
     {

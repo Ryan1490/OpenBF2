@@ -73,6 +73,21 @@ int main() {
     for (int i=0;i<40;++i) room.observe(i%4==0 ? 1.0f : 0.0f);
     const float street=room.level;
     assert(street>0 && street<0.24f);
+    // The pair of probes faces east and west. A source on the perpendicular
+    // axis loses more reflected treble. Rotating both preserves the answer.
+    const float axis=room.axis(0), diagonal=room.axis(1);
+    assert(axis==1 && diagonal==0);
+    assert(facadeLoss(axis,diagonal,10,0,0)==0);
+    assert(facadeLoss(axis,diagonal,-10,0,0)==0);
+    assert(facadeLoss(axis,diagonal,0,0,10)==300);
+    assert(facadeLoss(0,1,7,0,-7)==300);
+    assert(facadeLoss(0,0,1,0,2)==0 && facadeLoss(1,0,0,30,0)==0);
+    assert(facadeLoss(1,0,0,0,0)==0);
+    assert(!edgeGain(tag(key,0.3f,1),0.3f,1));
+    const unsigned opening=tag(key,0.3f,1,true);
+    assert(edgeGain(opening,0.3f,1)>0 && !edgeGain(opening,0.3f,0));
+    assert(edgeGain(opening,0.3f,1)+direct(0.3f,true)<1);
+    assert(wall(opening,0)==wall(tag(key,0.3f,1),0));
     for (int i=0;i<48;++i) room.observe(1);
     assert(room.level>street && room.enclosure()>0.95f);
     for (int i=0;i<100;++i) room.observe(0);
