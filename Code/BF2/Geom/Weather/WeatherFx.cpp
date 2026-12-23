@@ -98,7 +98,7 @@ struct Of255
     bool  known;
     float own[3], left[3];              // the map's, and what the getter answers once it is put back
 };
-Of255 g_fog, g_seaA, g_seaB;            // the two of the sea are of the camera's two sides of its surface
+Of255 g_fog, g_seaA, g_seaB;            // the two of the sea are for who is in it: at its surface, and ten metres down
 
 inline float mixed(float a, float b, float share) { return a + (b - a) * share; }
 inline float bounded(float value, float low, float high) { return value < low ? low : value > high ? high : value; }
@@ -306,12 +306,14 @@ void colour()
         given[k] = 255.0f * g_look.haze[k];
     }
     dx9rend::postProductionSetFogColor255(given);
-    // The sea has a fog of its own, of the colour of the sky that it mirrors.
+    // Under the surface it is as the map has it, with the light that is left.
+    const Vec3 all = { ground, ground, ground }, left = lighted(all);
+    const float deep[3] = { left.x, left.y, left.z };
     float seaA[3], seaB[3];
     for (int k = 0; k < 3; ++k)
     {
-        seaA[k] = mixed(g_seaA.own[k], 255.0f * g_look.haze[k], g_look.colours.hazeShare);
-        seaB[k] = mixed(g_seaB.own[k], 255.0f * g_look.haze[k], g_look.colours.hazeShare);
+        seaA[k] = std::min(255.0f, g_seaA.own[k] * deep[k]);
+        seaB[k] = std::min(255.0f, g_seaB.own[k] * deep[k]);
     }
     dx9rend::postProductionSetWaterFogColorA255(seaA);
     dx9rend::postProductionSetWaterFogColorB255(seaB);

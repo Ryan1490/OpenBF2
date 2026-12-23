@@ -379,8 +379,9 @@ is no weather.
 ## Tests
 
 Plain programs without the game, in `Code/Tests`: `weather_state.cmd` (the state, client and server), `weather_file.cmd` (`weather.txt`),
-`weather_wire.cmd` (the block of `ClientInfo`, byte by byte with the one of the original game), `weather_mirrors.cmd`, `weather_soaking.cmd`,
-`weather_land.cmd`, `weather_splashes.cmd`. With a graphics card, as bitmaps to look at: `weather_look.cmd` (clouds) and `weather_ground.cmd` (ground, snow, tracks, mist).
+`weather_wire.cmd` (the block of `ClientInfo`, byte by byte with the one of the original game), `weather_names.cmd` (which material of a mod is
+its snow), `weather_mirrors.cmd`, `weather_soaking.cmd`, `weather_land.cmd`, `weather_splashes.cmd`. With a graphics card, as bitmaps to look at:
+`weather_look.cmd` (clouds) and `weather_ground.cmd` (ground, snow, tracks, mist).
 
 ## Not done
 
