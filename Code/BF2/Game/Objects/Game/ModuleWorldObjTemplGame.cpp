@@ -36,6 +36,9 @@
 #include "AmbientEffectArea.h"
 #include "ObjectSpawner.h"
 #include "SoldierTemplate.h"
+#if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
+#include "FirstPersonShoulders.h"
+#endif
 #include "Trigger.h"
 #include "TemplateValueTypes.h"
 #include <utility>
@@ -2593,6 +2596,14 @@ BF2_CONSOLE_METHOD_5(setSkeletonCollisionBone, objTemplSoldierCollisionBone,
                      getActiveTemplate(CID_SoldierTemplate) != 0,
                      std::string, int, Vec3, float, float, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY(soundFilter, std::string, activeSoldierTempl(), setSoundFilter, getSoundFilter, kObjTemplGameConsoleTag)
+#if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#19. Percentage per soldier.
+BF2_CONSOLE_PROPERTY_FN(firstPersonShoulderFollow, int,
+                        getActiveTemplate(CID_SoldierTemplate) != 0,
+                        shoulders::profiles().get(activeSoldierTempl()),
+                        [](int value) { shoulders::profiles().set(activeSoldierTempl(),value); },
+                        kObjTemplGameConsoleTag)
+#endif
 BF2_CONSOLE_PROPERTY(manDownCameraOffsetInDof, float, activeSoldierTempl(),
                      setManDownCameraOffsetInDof, getManDownCameraOffsetInDof, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY(manDownCameraOffsetInUp, float, activeSoldierTempl(),

@@ -107,6 +107,10 @@
 #endif
 #if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
 #include "FirstPersonBody.h"
+#if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
+#include "FirstPersonShoulders.h"
+#include "../../../Geom/ShoulderPose.h"
+#endif
 #endif
 
 namespace dice {
@@ -1998,6 +2002,30 @@ namespace localbody {
 static View view{};
 static const void* mover=nullptr;
 static hybrid::Motion motion{};
+#if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#19. Only the local pose
+// copy is adjusted, after the native hands and item were published.
+static shoulders1p::Follow shoulderFollow{};
+static void followShoulders(const SoldierTemplate* source,const anim::Skeleton* arms,
+                            const void* camera,bool host,float dt) {
+    auto* ref=source->getSkeleton1P();
+    auto* rig=source->getSkeleton3P();
+    const float weight=shoulders::amount(shoulders::profiles().get(source),shoulders::requested(),host);
+    const bool match=ref && rig && ref->m_boneTemplates==arms->m_boneTemplates &&
+        ref->m_boneCount==arms->m_boneCount &&
+        shoulders1p::compatible(arms->m_boneTemplates,arms->m_boneCount,
+                               rig->m_boneTemplates,rig->m_boneCount);
+    const bool applied=shoulderFollow.apply(view.absolute,match?ref->m_transforms:nullptr,
+                       arms->m_transforms,view.owner,camera,weight,dt,view.ready);
+    static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+    if (scripted) {
+        static unsigned samples=0;
+        if ((samples++%30)==0)
+            std::fprintf(stderr,"BF2_SHOULDERS pose=%u host=%d match=%d active=%d weight=%.2f sine=%.6f\n",
+                         view.pose,int(host),int(match),int(applied),weight,ground::length(shoulderFollow.swing));
+    }
+}
+#endif
 void capture(const void* owner,float x,float z,float speed) {
     if (hybrid::enabled()) { mover=owner; motion={x,z,speed}; }
 }
@@ -2064,7 +2092,12 @@ void Soldier::handleVisualUpdate(float deltaTime, float)
     applyAnimationsOnSkeleton(deltaTime, true);                           // tail call, 0x81B5D60
 #if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
     auto& view=localbody::view;
-    if (m_characterMode!=0 || !hybrid::enabled()) return;
+    if (m_characterMode!=0 || !hybrid::enabled()) {
+#if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
+        if (view.owner==this && shoulders::requested()) localbody::shoulderFollow={};
+#endif
+        return;
+    }
     auto* player=playerManager ? playerManager->getLocalHumanPlayer() : nullptr;
     if (!player || player!=getOccupingPlayer()) {
         if (view.owner==this) view.ready=false;
@@ -2088,6 +2121,10 @@ void Soldier::handleVisualUpdate(float deltaTime, float)
         auto* object=camera ? static_cast<IObject*>(camera->queryInterface(IID_IObject)) : nullptr;
         if (!object) { view.ready=false; return; }
         const Mat4& eye=object->getRelativeTransformation();
+#if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
+        if (shoulders::requested())
+            localbody::followShoulders(m_soldierTemplate,arms,camera,gameLogic && gameLogic->isServer(),deltaTime);
+#endif
         retreat=hybrid::clearance(eye.m[14],view.absolute[0].m[14],
                                   view.absolute[12].m[14],view.absolute[13].m[14]);
         if (!(std::fabs(eye.m[14])<2 && retreat<1.6f)) { view.ready=false; return; }
