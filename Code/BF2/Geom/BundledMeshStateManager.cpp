@@ -4,6 +4,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "BundledMeshStateManager.h"
 #include "../../RendDX9Abi/BfMemory.h"
+#include "../../RendDX9Abi/EngineFile.h"
 #include "../../RendDX9Abi/Frontier.h"
 #include "../RendDX9/Texture.h"
 #include <algorithm>
@@ -15,6 +16,7 @@ namespace dice { namespace hfe {
 namespace dx9rend {
 void pathToLower(std::string& value);
 void* textureManagerGetTexture(const std::string& name);
+int textureManagerSwapDefaultMipClass(int value);
 unsigned int rendererRaPath();   // BF2Render.cpp - the Renderer's +0x6CC shader path
 }
 namespace geom {
@@ -282,6 +284,64 @@ BundledMeshState* BundledMeshStateManager::read(void* effect, const std::string&
         dx9rend::pathToLower(lowered);
         if (contains(lowered, "envmap")) ++mapCount;
     }
+    m_cache.push_back(fresh);
+    return fresh;
+}
+
+BundledMeshState* BundledMeshStateManager::painted(const BundledMeshState& own, const std::vector<std::pair<std::string, std::string> >& instead, const std::string& folder)
+{
+    BundledMeshState temp;                      // gives its textures back when it goes
+    temp.m_name = own.m_name;
+    temp.m_textures.resize(own.m_textures.size(), 0);
+    bool changed = false;
+    const int mips = dx9rend::textureManagerSwapDefaultMipClass(11);
+    for (std::size_t i = 0; i < own.m_textures.size(); ++i)
+    {
+        dx9rend::EngineTexture* const before = own.m_textures[i];
+        std::string name = before ? before->name : std::string();
+        dx9rend::pathToLower(name);
+        std::replace(name.begin(), name.end(), '\\', '/');
+        for (std::size_t k = 0; before && k < instead.size() && !temp.m_textures[i]; ++k)
+        {
+            const std::string& from = instead[k].first;
+            if (name.size() < from.size() || name.compare(name.size() - from.size(), from.size(), from) != 0
+                || (name.size() > from.size() && name[name.size() - from.size() - 1] != '/'))
+                continue;
+            const std::string& to = instead[k].second;
+            const std::string file = to.find('/') == std::string::npos ? folder + m_texturePrefix + to : to;
+            if (!::renddx9abi::engineFileExists(file))
+            {
+                ::renddx9abi::logf("Paint: %s is not there, %s stays", file.c_str(), name.c_str());
+                continue;
+            }
+            temp.m_textures[i] = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(file));
+            changed = changed || temp.m_textures[i];
+        }
+        if (before && !temp.m_textures[i])
+        {
+            temp.m_textures[i] = before;
+            addTextureReference(before);
+        }
+    }
+    dx9rend::textureManagerSwapDefaultMipClass(mips);
+    if (!changed)
+        return 0;
+    std::memcpy(&temp.m_animated, &own.m_animated, 10);
+    if (BundledMeshState* const known = find(temp))
+    {
+        known->addRef();
+        return known;
+    }
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(BundledMeshState));
+    BundledMeshState* const fresh = storage ? new (storage) BundledMeshState() : 0;
+    if (!fresh)
+        return 0;
+    fresh->m_name = temp.m_name;
+    fresh->m_textures = temp.m_textures;
+    for (std::size_t i = 0; i < fresh->m_textures.size(); ++i)
+        if (fresh->m_textures[i])
+            addTextureReference(fresh->m_textures[i]);
+    std::memcpy(&fresh->m_animated, &temp.m_animated, 10);
     m_cache.push_back(fresh);
     return fresh;
 }

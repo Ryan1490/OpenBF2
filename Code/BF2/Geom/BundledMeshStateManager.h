@@ -8,6 +8,7 @@
 #include "../../RendDX9Abi/HostFileAbi.h"
 #include <string>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 namespace dice { namespace hfe {
@@ -66,6 +67,9 @@ public:
                           bool arg4, bool skipTextures);
     BundledMeshState* find(const BundledMeshState& state) const;
     void remove(const BundledMeshState* state);
+    // [CHOSEN, not recovered] docs/accessories.md, "Other colours": the same with other textures, `instead` by their names; null: it has none of them,
+    // or those that it shall have are not there. `folder`: of the mesh.
+    BundledMeshState* painted(const BundledMeshState& own, const std::vector<std::pair<std::string, std::string> >& instead, const std::string& folder);
 
     int m_refCount;                                         // +04
     unsigned char m_enabled;                               // +08

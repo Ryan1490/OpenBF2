@@ -1,0 +1,28 @@
+// [CHOSEN, not recovered] docs/accessories.md, "Lasers and lamps". What shines from the weapons of the soldiers: accessories with a laser or a lamp.
+// Everybody sees it who plays with OpenBF2. The key for flares (c_PIFlareFire), which does nothing on foot in the game, turns it on and off.
+#ifndef GAME_KITS_WEAPONRAYS_H
+#define GAME_KITS_WEAPONRAYS_H
+
+#include "../../Math/Mat4.h"
+
+namespace dice {
+namespace hfe {
+namespace world { class IPlayer; }
+namespace kits {
+namespace weaponrays {
+
+// On the server: that key went down. It keeps whether his kit shines (KitContents.h), and tells the others with what is in that (KitContentsEvent.h).
+void pressed(world::IPlayer& player);
+void levelBegins();
+
+#if !DEDICATED
+// Before each picture, once its camera stands.
+void frame(const Mat4& camera, float step);
+#endif
+
+} // namespace weaponrays
+} // namespace kits
+} // namespace hfe
+} // namespace dice
+
+#endif // GAME_KITS_WEAPONRAYS_H

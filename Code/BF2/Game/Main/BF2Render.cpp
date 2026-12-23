@@ -2,6 +2,7 @@
 // commands and Alt+Enter use this class; video-options apply goes through VideoSettings.
 
 #include "../Kits/SpawnCamera.h"            // [CHOSEN, not recovered] docs/kits.md
+#include "../Kits/WeaponRays.h"             // [CHOSEN, not recovered] docs/accessories.md
 #include "../MapPictures.h"
 #include "../Weather/WeatherEngine.h"      // [CHOSEN, not recovered]
 #include "../../Core/BuildConfig.h"
@@ -471,7 +472,10 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
             if (mappictures::taking())
                 mappictures::aim(transform);
             else
+            {
                 spawncamera::aim(transform, frameTime);         // [CHOSEN, not recovered] docs/kits.md: behind the page of the spawn
+                kits::weaponrays::frame(transform, static_cast<float>(frameTime));      // [CHOSEN, not recovered] docs/accessories.md
+            }
 #endif
             m_renderer->getRenderView()->setAdjustedFov(fov);       // +0x18
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60

@@ -34,6 +34,17 @@ class ObjectTemplateManager : public IBase, public IEventListener
 public:
     ObjectTemplateManager();
 
+    // [CHOSEN, not recovered] docs/accessories.md, "Who decides". The number of a template goes over the network, and it is its place in the order in which
+    // all of them were made: the same on both sides. What one side alone makes must not take one of those, or every template after it is another one
+    // there. As long as one of these is alive, new templates get numbers from a range of their own.
+    class OfItsOwn
+    {
+    public:
+        OfItsOwn();
+        ~OfItsOwn();
+    };
+    unsigned int getTemplateCount() const { return m_objectTemplateIdCounter; }        // of the others
+
     // IBase quartet, slots +0x00..+0x0C
     virtual void  addRef();                                          // +0x00
     virtual int   getRef();                                          // +0x04

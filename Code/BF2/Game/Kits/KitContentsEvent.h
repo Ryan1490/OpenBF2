@@ -17,7 +17,7 @@ const unsigned int GEKitContents = 100;
 class KitContentsEvent : public GameEvent
 {
 public:
-    KitContentsEvent() : m_kit(0) {}
+    KitContentsEvent() : m_kit(0), m_shines(true) {}
     KitContentsEvent(unsigned short kit, const std::vector<kits::Thing>& things);
     virtual ~KitContentsEvent() {}
 
@@ -30,6 +30,7 @@ private:
     struct Sent { int slot; unsigned int objectTemplate; std::vector<unsigned char> with; };      // of a weapon with accessories, that without
 
     unsigned short    m_kit;                    // its id on the network
+    bool              m_shines;                 // KitContents.h
     std::vector<Sent> m_things;                 // none: as the mod has it
 };
 
