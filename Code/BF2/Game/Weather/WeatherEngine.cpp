@@ -315,8 +315,9 @@ uint32_t seedHere()
 {
     if (s_settings.seed)
         return static_cast<uint32_t>(s_settings.seed);
+    // No more than the command takes: whoever has seen a weather can have it again by its number, which the log and "status" tell.
     const long long now = std::chrono::system_clock::now().time_since_epoch().count();
-    return static_cast<uint32_t>(now / 10000) ^ static_cast<uint32_t>(now >> 40);
+    return std::max(1u, (static_cast<uint32_t>(now / 10000) ^ static_cast<uint32_t>(now >> 40)) & 0x7FFFFFFFu);
 }
 
 void begin(uint32_t seed)
