@@ -77,8 +77,7 @@ int RequestEvent::getType() const
 }
 
 // Builds the 12-byte HUD payload, including its uninitialized middle word. Without
-// a commander the notification stays local. The second arm is independent of the
-// first arm's squad-manager and permission checks.
+// a commander the notification stays local. The second arm tells the AI.
 bool RequestEvent::executeServer(int connectionId)
 {
     HudRequestBlock hud;
@@ -87,6 +86,11 @@ bool RequestEvent::executeServer(int connectionId)
 
     const int sender = static_cast<int>(static_cast<unsigned char>(connectionId));   // truncated
 
+    // [CHOSEN, not recovered] Retail fix "The server checks who asks for a squad change"
+    // (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x5406E0) runs the AI arm for any client and
+    // any squad of either team.
+    bool mayAsk = false;
+
     if (squadManager)
     {
         const bool isSquadLeader =
@@ -94,7 +98,8 @@ bool RequestEvent::executeServer(int connectionId)
         const bool isCommander =
             squadManagerIface()->getCommander(m_teamId) == sender;                     // +0x70
 
-        if (isSquadLeader || isCommander)
+        mayAsk = isSquadLeader || isCommander;
+        if (mayAsk)
         {
             if (squadManagerIface()->getCommander(m_teamId) == NO_COMMANDER)
             {
@@ -110,7 +115,7 @@ bool RequestEvent::executeServer(int connectionId)
         }
     }
 
-    if (gameLogic->isServer() && m_requestType == REQUEST_TYPE_AI &&
+    if (mayAsk && gameLogic->isServer() && m_requestType == REQUEST_TYPE_AI &&
         ai::g_aiInstance && ai::aiInstance()->isBotsGame())                            // +0x1C
     {
         AiRequestBlock ai;

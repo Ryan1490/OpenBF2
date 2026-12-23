@@ -55,8 +55,8 @@ void ChangeSquadNameEvent::executeClient()
 }
 
 // Renames a squad for its leader or while it has no leader. Compares the full
-// connection id, but passes the payload's player id through unchecked. Ignored
-// requests still return true.
+// connection id with the leader and with the payload's player id, who is put in the
+// squad. Ignored requests still return true.
 bool ChangeSquadNameEvent::executeServer(int connectionId)
 {
     if (!squadManager)
@@ -67,6 +67,12 @@ bool ChangeSquadNameEvent::executeServer(int connectionId)
     // setSquadName add the named player to it, whatever team that player is on.
     world::IPlayer* const target = world::playerManager->getPlayerFromId(m_playerId);
     if (target && target->getTeam() != m_team)
+        return true;
+
+    // [CHOSEN, not recovered] Retail fix "The server checks who asks for a squad change"
+    // (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x53C450) lets a client name another player,
+    // who is taken out of his squad and put into the new one.
+    if (m_playerId != connectionId)
         return true;
 
     const int leader = static_cast<ISquadManager*>(squadManager)->getSquadLeader(

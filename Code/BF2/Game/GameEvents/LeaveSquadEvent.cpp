@@ -1,11 +1,10 @@
 #include "LeaveSquadEvent.h"
 
 #include "../IGame.h"                            // game->queryInterface(IID_IGameServer)
-#include "../GameLogic/Player.h"                 // getIsSquadLeader - the permission arm
 #include "../GameLogic/SquadManager/ISquadManager.h" // typed SquadManager +0x34 dispatch
 #include "../../Core/Ids.h"                      // IID_IGameServer
 #include "../../IO/BitStream.h"                  // readBits / writeBits
-#include "../../Scene/Object/PlayerManager.h"    // getPlayerFromId
+#include "SquadEvents.h"                         // who the sender is, and what he may do
 
 namespace dice {
 namespace hfe {
@@ -36,21 +35,19 @@ void LeaveSquadEvent::executeClient()
 {
 }
 
-// Removes the payload-named player when the sender is that player, a squad leader,
-// or unexpectedly absent from the player registry. Returns false outside a server
-// or when authorization fails; the unknown-sender allowance is original behavior.
+// Removes the payload-named player when the sender is that player or leads that squad.
+// Returns false outside a server or when authorization fails.
 bool LeaveSquadEvent::executeServer(int connectionId)
 {
     if (!game->queryInterface(IID_IGameServer))
         return false;
 
-    world::IPlayer* sender = world::playerManager->getPlayerFromId(connectionId);   // +0x20
-
-    const bool allowed = (m_playerId == connectionId)                               // (a)
-                      || (sender == 0)                                              // (b) fail-open
-                      || static_cast<Player*>(sender)->getIsSquadLeader();          // (c) +0x13C
-
-    if (!allowed)
+    // [CHOSEN, not recovered] Retail fix "The server checks who asks for a squad change"
+    // (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x53AEA0) lets the leader of any squad, and a
+    // connection without a player, remove anybody from any squad of either team.
+    squadrights::Sender sender;
+    if (!squadrights::mayRemove(squadevents::senderOf(connectionId, sender), connectionId, m_team,
+                                m_squadId, m_playerId))
         return false;
 
     if (squadManager)

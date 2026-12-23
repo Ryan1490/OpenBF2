@@ -542,6 +542,10 @@ cl %FLAGS% "%~dp0..\BF2\Game\GameEvents\GrapplingHookUpdateEvent.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\GameEvents\TargetDirectionEvent.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\GameEvents\SquadRights.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\GameEvents\SquadEvents.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\TemplateLeaves.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Game\AmbientEffectArea.cpp"
