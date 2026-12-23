@@ -58,7 +58,9 @@ Le bit 30 du graphe indique que les 80 relations de parenté ont été vérifié
 
 La sortie du couché reprend le problème documenté par BF2CE dans `313fc36dd` et `9d9cc63f6`. Le rendu conserve les 14 repères du bas du corps et du thorax puis transporte le haut du corps courant. La simulation ne modifie aucun poids de lecteur. Une discontinuité de visibilité ou de temps annule le raccord.
 
-Le chemin radio reconnaît les déclencheurs communs `affirmative`, `negative`, `thanks`, `sorry`, `pointy_finger`, `point`, `comms`, `wave` et `headshake`. Il choisit une variante une fois et échantillonne le clip avec un cache privé. Les groupes porteurs d'événements et les arbres inconnus gardent le comportement radio précédent. Le bras de tir, l'arme et les jambes restent sous le contrôle natif. La main libre rejoint la prise courante par fondu. Un changement d'objet invalide le geste.
+Le chemin radio reconnaît les déclencheurs communs `affirmative`, `negative`, `thanks`, `sorry`, `pointy_finger`, `point`, `comms`, `wave` et `headshake`. Il choisit une variante une fois et échantillonne le clip avec un cache privé. Le fondu d'entrée conserve la plus longue durée entre le déclencheur parent et le groupe, avec un minimum de 60 ms. Les groupes porteurs d'événements et les arbres inconnus gardent le comportement radio précédent. Le bras de tir, l'arme et les jambes restent sous le contrôle natif. La main libre rejoint la prise courante par fondu. Un changement d'objet invalide le geste.
+
+Le suivi des effets et la publication des poses utilisent chacun 256 groupes de quatre entrées. Quand les quatre sont occupées, la plus ancienne mise à jour est remplacée. Une lecture vérifie l'identité, le numéro du graphe et la stabilité de la copie. Si elle échoue, l'affichage reprend la pose native pour cette couche. Une lecture seule ne remplace jamais une entrée.
 
 ## Contrôles
 

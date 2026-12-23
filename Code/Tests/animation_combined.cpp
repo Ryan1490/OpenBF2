@@ -18,7 +18,7 @@ static void init(Mat4* m) {
 }
 using namespace dice::anim::layers;
 int main() {
-    Mail m{};
+    MailSet m{};
     int key,other;
     Frame f{},out{};
     f.action.mask=Support; f.action.weight=1;
@@ -53,5 +53,50 @@ int main() {
     Input in{&key,&other,&key,1ull<<32,.033f,0,false,false,false,nullptr,nullptr};
     hit(&key); update(in);
     assert(mail(&key).read(&key,in.stamp,out) && out.response.hit==1);
+    // Four active soldiers colliding in the old direct-mapped tables.
+    // Addresses are stable keys only, never dereferenced by the runtime.
+    alignas(16) static unsigned char pool[16*8192];
+    const void* soldiers[5]{};
+    unsigned found=0;
+    for (unsigned i=0;i<sizeof(pool) && found<5;i+=16)
+        if (bucket(pool+i)==bucket(pool)) soldiers[found++]=pool+i;
+    assert(found==5);
+    for (unsigned i=0;i<4;i++) {
+        State& state=lookup(soldiers[i]);
+        state.gesture.start(i+1,0,1.0f,.1f,.1f);
+        Frame body{};
+        body.response.kick=float(i+1);
+        assert(mail(soldiers[i]).publish(soldiers[i],19,body));
+    }
+    unsigned held=0, rendered=0;
+    for (unsigned i=0;i<4;i++) {
+        rendered+=mail(soldiers[i]).read(soldiers[i],19,out) && out.response.kick==float(i+1);
+        held+=lookup(soldiers[i]).gesture.code==i+1;
+    }
+    std::printf("4 colliding soldiers: %u gestures, %u render frames\n",held,rendered);
+    if (held!=4 || rendered!=4) return 7;
+    // Keep only the four most recently updated soldiers. A read miss
+    // must not evict anyone. Replacing a key never transfers its gesture.
+    assert(!mail(soldiers[4]).read(soldiers[4],19,out));
+    assert(lookup(soldiers[0]).gesture.code==1);
+    assert(mail(soldiers[0]).publish(soldiers[0],20,f));
+    assert(!lookup(soldiers[4]).gesture.code);
+    assert(mail(soldiers[4]).publish(soldiers[4],20,f));
+    assert(!mail(soldiers[1]).read(soldiers[1],19,out));
+    assert(mail(soldiers[0]).read(soldiers[0],20,out));
+    assert(lookup(soldiers[0]).gesture.code==1);
+    assert(!lookup(soldiers[1]).gesture.code);
+    // Simultaneous writers with different keys and an empty bucket.
+    MailSet concurrent{};
+    std::thread writers[4];
+    for (unsigned i=0;i<4;i++) writers[i]=std::thread([&,i]() {
+        Frame b{}; b.response.hit=float(i+1);
+        assert(concurrent.publish(soldiers[i],21,b));
+    });
+    for (auto& th:writers) th.join();
+    for (unsigned i=0;i<4;i++) {
+        assert(concurrent.read(soldiers[i],21,out));
+        assert(out.response.hit==float(i+1));
+    }
     std::puts("5.1-5.5 stamped display copy, concurrent reads, inactive tracks OK");
 }

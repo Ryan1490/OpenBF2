@@ -6,6 +6,14 @@ using namespace dice::anim::radio;
 int main() {
     for(int hz:{30,60,144,240}) for(unsigned i=1;i<=9;++i) {
         Gesture g{};
+        // The modulation can be attached to a parent of a RandomTrigger.
+        g.start(i,1,1.4f,0,.3f,.3f);
+        assert(g.attack==.3f && g.release==.3f);
+        assert(g.advance(.1f,false) && g.weight<.27f);
+        g.start(i,1,1.4f,.45f,.3f,.3f);
+        assert(g.attack==.45f);
+        g.start(i,1,1.4f,0,.3f,-1);
+        assert(!g.code);
         g.start(i,1,1.4f,.2f,.3f);
         int n=0; float last=0;
         while(g.advance(1.f/hz,false)) {

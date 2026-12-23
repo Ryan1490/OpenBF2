@@ -7,10 +7,12 @@ struct Gesture {
     unsigned code, variant;
     float time, duration, attack, release, weight;
     bool interrupted;
-    void start(unsigned id,unsigned choice,float length,float in,float out) {
+    void start(unsigned id,unsigned choice,float length,float in,float out,float triggerIn=0) {
         *this={};
-        if (!(length>.05f && length<15 && in>=0 && in<15 && out>=0 && out<15)) return;
+        if (!(length>.05f && length<15 && in>=0 && in<15 && out>=0 && out<15 &&
+              triggerIn>=0 && triggerIn<15)) return;
         code=id; variant=choice; duration=length;
+        if (triggerIn>in) in=triggerIn;
         attack=in<.06f?.06f:in;
         release=out<.095f?.095f:out;
     }

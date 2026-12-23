@@ -69,12 +69,16 @@ struct VisualBinding {
             "pointy_finger","point","comms","wave","headshake"};
         return known;
     }
-    static const Bundle* gesture(IAnimationSystem* system,unsigned code,unsigned choice) {
+    static const Bundle* gesture(IAnimationSystem* system,unsigned code,unsigned choice,
+                                 float* fadeIn=nullptr) {
         const auto* rig=dynamic_cast<const AnimationSystem*>(system);
         if (!code || code>9 || !rig || rig->m_locked || rig->m_playing || !rig->m_template ||
             !rig->m_template->getTriggerManager()) return nullptr;
         auto* t=rig->m_template->getTriggerManager()->getTriggerByName(names()[code],false);
         if (!t || typeid(*t)!=typeid(Trigger)) return nullptr;
+        // A mod may put the attack on the root, above its random choice.
+        const float triggerFade=t->fadeInTime;
+        if (!(triggerFade>=0 && triggerFade<15)) return nullptr;
         if (t->m_children.size()==1 && t->m_bundles.empty()) {
             t=t->m_children.front();
             if (!t || typeid(*t)!=typeid(RandomTrigger)) return nullptr;
@@ -90,6 +94,7 @@ struct VisualBinding {
             if (id>clip->m_maxBoneId || clip->m_boneIdToIndex[id]!=i ||
                 !(id>=11 && id<=30 || id>=45 && id<=47 || id>=72 && id<=74)) return nullptr;
         }
+        if (fadeIn) *fadeIn=triggerFade;
         return b;
     }
 #endif
