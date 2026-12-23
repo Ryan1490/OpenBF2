@@ -266,6 +266,7 @@ std::vector<modernmenu::SpawnFit> fitsOf(const std::string& weapon, int slot, co
     for (const kits::Choice& choice : choices)
         if (choice.slot == slot && choice.item == weapon)
             on = kits::chosen(kits::rack(), weapon, choice.with);
+    on = kits::worn(kits::rack(), weapon, on);
     for (const kits::Accessory* const accessory : kits::accessoriesFor(weapon))
     {
         modernmenu::SpawnFit one;
@@ -802,12 +803,13 @@ void fit(int slot, const std::string& accessory)
         here.item = standing;
         here.with.clear();
     }
-    const std::vector<std::string>::iterator there = std::find(here.with.begin(), here.with.end(), accessory);
-    if (there != here.with.end())
-        here.with.erase(there);
+    std::vector<std::string> on = kits::worn(kits::rack(), here.item, here.with);
+    const std::vector<std::string>::iterator there = std::find(on.begin(), on.end(), accessory);
+    if (there != on.end())
+        on.erase(there);
     else
-        here.with.insert(here.with.begin(), accessory);         // the first of its type counts
-    here.with = kits::chosen(kits::rack(), here.item, here.with);
+        on.insert(on.begin(), accessory);                       // the first of its type counts
+    here.with = kits::choiceFor(kits::rack(), here.item, on);
     bool standard = here.with.empty();
     for (const kits::Offer& offer : offers)
         standard = standard && !(offer.slot == slot && offer.item == here.item && !offer.own && !kits::asTheMod(team, place));

@@ -409,7 +409,10 @@ void readAccessories(const std::string& text, Rack& rack, std::vector<std::strin
             if (given < 3)
                 complain("a weapon, its accessories and the weapon that is both are needed");
             else
+            {
                 rack.ready[keyOf(words[1], partsOf(words[2]))] = words[3];
+                rack.variants.insert(std::make_pair(lower(words[3]), std::make_pair(words[1], partsOf(words[2]))));
+            }
         }
         else if (command.compare(0, 18, "accessorytemplate.") != 0)
             complain(words[0] + " is not known here");
@@ -520,8 +523,24 @@ unsigned int printOf(const Rack& rack)
     return print;
 }
 
+const char* const kNothing = "none";
+
+bool isVariant(const Rack& rack, const std::string& weapon, std::string& base, std::vector<std::string>& with)
+{
+    const auto known = rack.variants.find(lower(weapon));
+    if (known == rack.variants.end() || same(known->second.first, weapon))
+        return false;
+    base = known->second.first;
+    with = known->second.second;
+    return true;
+}
+
 std::vector<const Accessory*> fitting(const Rack& rack, const std::string& weapon)
 {
+    std::string base;
+    std::vector<std::string> with;
+    if (isVariant(rack, weapon, base, with) && rack.rails.find(lower(weapon)) == rack.rails.end())
+        return fitting(rack, base);
     std::vector<const Accessory*> all;
     const auto rails = rack.rails.find(lower(weapon));
     const std::string before = lower(weapon) + kBetween;
@@ -539,8 +558,38 @@ std::vector<const Accessory*> fitting(const Rack& rack, const std::string& weapo
     return all;
 }
 
+std::vector<std::string> worn(const Rack& rack, const std::string& weapon, const std::vector<std::string>& choice)
+{
+    std::string base;
+    std::vector<std::string> with;
+    if (!isVariant(rack, weapon, base, with))
+        return chosen(rack, weapon, choice);
+    if (choice.empty())
+        return with;
+    return choice.size() == 1 && same(choice[0], kNothing) ? std::vector<std::string>() : chosen(rack, base, choice);
+}
+
+std::vector<std::string> choiceFor(const Rack& rack, const std::string& weapon, const std::vector<std::string>& worn)
+{
+    std::string base;
+    std::vector<std::string> with;
+    if (!isVariant(rack, weapon, base, with))
+        return chosen(rack, weapon, worn);
+    const std::vector<std::string> can = chosen(rack, base, worn);
+    if (keyOf(base, can) == keyOf(base, with))
+        return std::vector<std::string>();
+    return can.empty() ? std::vector<std::string>(1, kNothing) : can;
+}
+
 std::vector<std::string> chosen(const Rack& rack, const std::string& weapon, const std::vector<std::string>& wanted)
 {
+    std::string base;
+    std::vector<std::string> with;
+    if (!wanted.empty() && isVariant(rack, weapon, base, with))
+    {
+        const std::vector<std::string> can = chosen(rack, base, wanted);
+        return can.empty() && !named(wanted, kNothing) ? can : choiceFor(rack, weapon, can);
+    }
     const std::vector<const Accessory*> fits = fitting(rack, weapon);
     std::vector<const Accessory*> taken;
     for (const std::string& name : wanted)
@@ -561,6 +610,10 @@ std::vector<std::string> chosen(const Rack& rack, const std::string& weapon, con
 
 std::vector<std::string> drawnFor(const Rack& rack, const std::string& weapon, const std::function<int(int)>& dice)
 {
+    std::string base;
+    std::vector<std::string> with;
+    if (isVariant(rack, weapon, base, with))
+        return chosen(rack, weapon, drawnFor(rack, base, dice));
     std::vector<std::vector<std::string>> types;
     std::vector<std::string> names, wanted;
     for (const Accessory* const one : fitting(rack, weapon))

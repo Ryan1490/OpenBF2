@@ -130,6 +130,12 @@ they stand; a factor on a value that only they know is applied when the weapon i
 Every accessory is put on every weapon that takes it once while the level loads (16 ms for 5 accessories on 49 weapons): the engine reads meshes and
 sounds only then. After that a weapon is made when somebody first takes it, in 4 to 6 ms, at most 64 on one level. They go with the level.
 
+## Weapons that the mod has with accessories already
+
+`WeaponTemplate.variant bf4_l85a2 reflex bf4_l85a2_reflex` for each of them is enough to have them on the page: nothing is made, and no accessory needs more
+than its name, its type and a title. A kit of the mod may have such a weapon from the start. On the page that is the L85A2 with its Reflex on it, which can
+be exchanged or taken off; the kit itself stays as the mod has written it. "None of them" is `none` in a wish (`3:bf4_l85a2_reflex+none`).
+
 ## Who decides
 
 The server (`openbf2.kits.accessories`, on by default, and "Accessories" among the match rules). It takes what fits: known accessories with a rail of
