@@ -32,6 +32,8 @@ add_library(bf2_modernmenu_ui STATIC EXCLUDE_FROM_ALL
     "${BF2_MODERN_MENU_DIR}/ModernMenuCard.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuRules.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuSpawn.cpp"
+    "${BF2_MODERN_MENU_DIR}/ModernMenuSquad.cpp"
+    "${BF2_MODERN_MENU_DIR}/ModernMenuField.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuStyle.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuUi.cpp")
 target_include_directories(bf2_modernmenu_ui PRIVATE "${BF2_RMLUI_DIR}/Include")
@@ -53,12 +55,10 @@ if(TARGET bf2_client)
     target_link_libraries(bf2_client PRIVATE bf2_modernmenu_ui bf2_freetype)
     # The pages beside BF2.exe. A file of the same name in <mod>/ModernMenu is used in place of one of these.
     file(GLOB_RECURSE BF2_MODERN_MENU_PAGES CONFIGURE_DEPENDS "${BF2_MODERN_MENU_DIR}/pages/*")
-    add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/modernmenu_pages.stamp"
+    # Together with the program and after it: a build that is stopped half way leaves the old pages beside the old program.
+    set_property(TARGET bf2_client APPEND PROPERTY LINK_DEPENDS ${BF2_MODERN_MENU_PAGES})
+    add_custom_command(TARGET bf2_client POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${BF2_MODERN_MENU_DIR}/pages" "${BF2_CLIENT_OUTPUT_DIR}/ModernMenu"
-        COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_BINARY_DIR}/modernmenu_pages.stamp"
-        DEPENDS ${BF2_MODERN_MENU_PAGES}
-        COMMENT "Copying the pages of the graphics settings"
+        COMMENT "Copying our pages beside the program"
         VERBATIM)
-    add_custom_target(bf2_modernmenu_pages DEPENDS "${CMAKE_BINARY_DIR}/modernmenu_pages.stamp")
-    add_dependencies(bf2_client bf2_modernmenu_pages)
 endif()

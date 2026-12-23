@@ -24,6 +24,7 @@
 #include "../../Objects/SpawnPoint.h"                // getSpawnPoint / ISpawnPoint - addSquadLeaderSpawnPoint
 #include "../../Objects/IObjectTemplate.h"           // createObject (+0x54)
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"   // getTemplate by name
+#include "../../Squads/SquadEngine.h"                // [CHOSEN, not recovered] docs/squads.md
 #include <set>
 #include <string>
 
@@ -498,6 +499,8 @@ void Squad::addSquadLeaderSpawnPoint(world::IPlayer* player)
     if (m_spawnGroupId < 0)                                                     // +0x138
         return;
     if (!player->getDefaultVehicle()->queryInterface(world::IID_ISoldier))     // unchecked body
+        return;
+    if (squads::holdsBack(*player))                                             // [CHOSEN, not recovered] docs/squads.md
         return;
 
     const bool inVehicle = player->getDefaultVehicle() != player->getVehicle();   // +0xA4 / +0x48

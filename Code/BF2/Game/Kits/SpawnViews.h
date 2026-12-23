@@ -13,9 +13,19 @@ typedef mapviews::View  View;
 typedef mapviews::Point Point;
 typedef mapviews::Eye   Eye;
 
+// How many things have a point within the box around them: a line passes between the leaves of a tree and under a wing, and the view should not.
+typedef std::function<int(const Point& at)> Around;
+
 // A place on the ground, seen from behind it and a little above. `ahead`, degrees, is where one would look from there: another
 // direction is taken when that one has something behind the place or a wall in front of it, `aside` degrees away from it at most.
-View place(const Point& ground, float ahead, const Eye& eye, float aside = 180.0f);
+// Where the place itself is in a wall or in the middle of a building, a free one near it.
+View place(const Point& ground, float ahead, const Eye& eye, float aside = 180.0f, const Around& around = Around());
+
+// Where the way into a soldier begins: behind his eyes, with nothing between.
+View into(const View& eyes, const Eye& eye);
+
+// A body on the ground, seen from above by whoever looked along `from` when he died.
+View above(const Point& body, const View& from, const Eye& eye);
 
 // Over the right shoulder of somebody whose head is there, `high` metres above his feet, and who looks along yaw and pitch; closer to
 // him where something is behind him.

@@ -95,6 +95,9 @@ private:
 };
 
 // The machine, as far as it can be asked.
+// The largest of `modes`, "2560x1080@165Hz", that a window has room for; one with the shape of the screen where there is one. Empty: none.
+std::string sizeForWindow(const std::vector<std::string>& modes, int roomWide, int roomHigh, int screenWide, int screenHigh);
+
 struct Machine
 {
     Machine() : videoMegabytes(0), threads(0), sharedMemory(false) {}

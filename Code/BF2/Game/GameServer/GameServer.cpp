@@ -16,7 +16,9 @@
 #include "../Common/ServerConnection.h"    // ditto - m_loadUnload lives here, not on the base
 #include "../GameLogic/SquadManager/ISquadManager.h"
 #include "../MatchRulesEngine.h"         // [CHOSEN, not recovered] serverStarts
+#include "../Career/CareerEngine.h"      // [CHOSEN, not recovered] docs/career.md
 #include "../Kits/KitEngine.h"           // [CHOSEN, not recovered] docs/kits.md
+#include "../Squads/SquadEngine.h"       // [CHOSEN, not recovered] docs/squads.md
 #include "../Kits/KitContentsEvent.h"    // ditto
 #if !DEDICATED
 #include "../GeneralSettings.h"          // limitCoopPlayers' two client-only bot-count pushes
@@ -1088,6 +1090,8 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
     }
     else if (blockEventId == kits::kLookBlock)                  // [CHOSEN, not recovered] docs/kits.md
         kits::lookReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
+    else if (blockEventId == squads::kWishBlock)                // [CHOSEN, not recovered] docs/squads.md
+        squads::wishReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
     else if (blockEventId == 6)                                 // a python message -> script event 38
     {
         const std::string text(reinterpret_cast<const char*>(block->m_data), block->m_size);
@@ -1291,6 +1295,11 @@ void GameServer::handleNetworkEvent(unsigned int id, EventNode* node, void* data
         if (c && c->getPlayer())
         {
             world::IPlayer* player = c->getPlayer();
+            if (player->getIsAlive() && player->getIsManDown())                  // [CHOSEN, not recovered] docs/kits.md: he gives up
+            {
+                gameLogic->killPlayer(player, true, false);
+                break;
+            }
             if (player->getIsAlive())                                            // IPlayer +0x6C
             {
                 world::IObject* const none = 0;
@@ -2687,6 +2696,12 @@ void GameServer::updateUpkeep(int steps, float dt)
 {
     if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/weather.md
         updateWeather(steps * dt);
+    if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/squads.md
+        squads::step();
+#if !DEDICATED
+    if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/career.md
+        career::step();
+#endif
 
     if (!isRecordingDemo())
     {
@@ -4372,6 +4387,7 @@ void GameServer::destroyPlayer(world::IPlayer* player)
     if (!player)
         return;
     kits::playerLeft(player->getId());                                       // [CHOSEN, not recovered] docs/kits.md
+    squads::playerLeft(player->getId());                                     // [CHOSEN, not recovered] docs/squads.md
 
     if (world::IObject* vehicle = player->getVehicle())                      // +0x48
     {

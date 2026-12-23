@@ -7,6 +7,7 @@
 #include "ModernMenuGame.h"
 #include "ModernMenuRules.h"
 #include "ModernMenuSpawn.h"
+#include "ModernMenuSquad.h"
 #include "ModernMenuUi.h"
 
 #include <RmlUi/Core.h>
@@ -66,6 +67,8 @@ private:
     void refreshRound();
     void roundReady();                          // the button of that page, Enter, Space and Escape
     void loginNow();
+    void enterProfile();
+    void refreshCareer();
     void startGame();
     void startList();
     void startMatches(const std::vector<GameSetup>& matches, const GameSetup& last);
@@ -105,6 +108,8 @@ private:
     bool                  m_mayArrange = false;
     Card                  m_card;
     Spawn                 m_spawn;
+    SquadPage             m_squad;
+    bool                  m_tabbed = false;         // the page of the spawn has one beside it
     Rml::DataModelHandle  m_model;
     double                m_next = 0.0;
     double                m_seen = 0.0;     // the time of the last frame
@@ -123,11 +128,17 @@ private:
     Rml::String m_shaderCount, m_shaderNote;    // what the engine makes meanwhile
     int         m_shaderPart = 0;               // in percent
     bool        m_shaderWork = false;
-    bool        m_running = false, m_alive = false;
+    bool        m_running = false;
 
     std::vector<Named> m_profiles;
     int                m_profile = -1;      // index of the game's list
-    bool               m_online = false, m_remembered = false, m_creating = false, m_deleting = false, m_remember = false;
+    bool               m_online = false, m_remembered = false, m_creating = false, m_deleting = false, m_renaming = false, m_remember = false;
+    bool               m_entering = false, m_playerOnline = false;
+    double             m_enterAt = 0.0;     // the page is seen to go before the game stands still over the files of the profile
+    bool               m_career = false, m_careerAsks = false;
+    double             m_careerAsksUntil = 0.0;
+    Rml::String        m_careerPicture = "none", m_careerNext = "none", m_careerName, m_careerPoints, m_careerLeft, m_careerNextName, m_careerPart = "0%", m_careerOpen;
+    std::vector<Named> m_careerNumbers;     // of what: how many
     Rml::String        m_draft, m_secret;
 
     std::vector<MapChoice> m_all;           // every map in every mode

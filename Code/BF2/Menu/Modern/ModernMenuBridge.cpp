@@ -10,6 +10,7 @@
 #include "ModernMenuPlayer.h"
 #include "ModernMenuShaders.h"
 #include "ModernMenuSpawning.h"
+#include "ModernMenuSquads.h"
 #include "../../Game/Kits/SpawnCamera.h"
 #include "ModernMenuUi.h"
 
@@ -21,6 +22,7 @@
 #include "../../Core/Ids.h"
 #include "../../Core/SettingsRepostitory.h"
 #include "../../Game/GraphicsSettingsEngine.h"
+#include "../../Game/MachineWatch.h"
 #include "../../Game/IEventListener.h"
 #include "../../Game/IModInfo.h"
 #include "../../Game/MapPictures.h"
@@ -146,8 +148,14 @@ public:
     // whether the page waits for the player.
     bool  onPage() const { return m_drawn >= 0; }
 
-    void handleEvent(EventCategory, unsigned int id, EventNode*, void* data) override
+    void handleEvent(EventCategory category, unsigned int id, EventNode*, void* data) override
     {
+        if (category == ECHud)
+        {
+            if (id >= 46 && id <= 50 && data)
+                squading::calls(static_cast<int>(id), *static_cast<const unsigned short*>(data));
+            return;
+        }
         if (id != kOverlayFrameEvent || !data)
             return;
         const OverlayFrame& frame = *static_cast<const OverlayFrame*>(data);
@@ -169,6 +177,7 @@ public:
     }
 
     bool onOwnPage() const { return !shown && m_page >= static_cast<int>(modernmenu::Page::Home); }
+    bool comesIn() const { return m_page == static_cast<int>(modernmenu::Page::Spawn) || m_page == static_cast<int>(modernmenu::Page::Squad); }
     bool leavesConsole() const { return spawns && !shown && !paused && !waited && !(m_ui && m_ui->writes()); }
 
     // The page that has the screen in this frame, or -1.
@@ -182,7 +191,7 @@ public:
         if (frame.world && modern::pageWaits())
             return static_cast<int>(Page::Loading);         // it covers the game while the pictures are taken, and until he enters
         if (frame.world && (paused || spawns))
-            return static_cast<int>(paused ? Page::Pause : Page::Spawn);
+            return static_cast<int>(paused ? Page::Pause : squading::open() ? Page::Squad : Page::Spawn);
         if (frame.world)
             return -1;
         if (menuLogic && replacesMenu())
@@ -231,12 +240,23 @@ public:
         if (frame.world)
             m_worldSeen = true;
         else if (!game || graphics::levelLoading())
-            m_worldSeen = false;
+            m_worldSeen = m_fieldHidden = false;
         if (shown && !frame.world && !inMainMenu())
             close();                                // a level is being loaded, or the round is over
         if (paused && !frame.world)
             paused = false;                         // the game ended below it
         m_cornerShown = false;
+        if (!m_keysOffered && !shown && graphics::active() && graphics::profileChosen())
+        {
+            m_keysOffered = true;
+            static const int kNear = graphics::settingNamed("keys.near");
+            if (graphics::value(kNear).empty())
+            {
+                player::offerKeys();
+                graphics::choose(kNear, "1");
+                graphics::writeNow();
+            }
+        }
         const bool spawned = spawns;
         spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && dice::hfe::pages::feature("spawnPage") && graphics::value(graphics::settingNamed("page.spawn")) == "modern",
                                  m_scoresKey != 0);
@@ -248,6 +268,8 @@ public:
             modern::stopWaiting();                  // the game ended below it
         if ((waited && !waits) || (spawned && !spawns && !paused && !shown))
             giveBack();
+        if (spawned && !spawns)
+            squading::turnTo(0);                    // the next time it opens where he comes in
         waited = waits;
 
         using modernmenu::Page;
@@ -271,6 +293,7 @@ public:
         }
         if (page < 0)
         {
+            field(frame);
             fade(frame, false);
             return;
         }
@@ -320,15 +343,30 @@ public:
             modern::leaveNow();
         if (page == static_cast<int>(modernmenu::Page::Sheet) && m_fade <= 0.0f)      // or the page before is still in the picture
             modern::sheetDrawn(frame.save, frame.width);
-        if (m_arrange && page != static_cast<int>(modernmenu::Page::Settings))
+        if (m_arrange && page != static_cast<int>(modernmenu::Page::Settings) && (m_arrangeOn < 0 || page == m_arrangeOn))
         {
             m_arrange = false;
             m_ui->arrange();
         }
+        if (m_arrange && GetTickCount64() - m_arrangeAt > 4000)
+            m_arrange = false;                      // that page does not come: he is commander, or the round is over
         if (page != m_page)
             m_laid = false;
         m_page = page;
         m_cornerShown = page == static_cast<int>(modernmenu::Page::Corner);
+    }
+
+    // His squad, over the match that he plays: docs/squads.md.
+    void field(const OverlayFrame& frame)
+    {
+        if (!frame.world || menuLogic || m_failed || m_fieldFailed || !graphics::active() || !hudManager)
+            return;
+        if (squading::lies())
+            hudManager->clearDeathMessage();        // ours says it, and how long he still has
+        else if (!squading::roams() && (m_fieldHidden || !squading::plays() || !dice::hfe::pages::feature("squadList")))
+            return;
+        modernmenu::Ui* const pages = ui(frame.device);
+        m_fieldFailed = !pages || !pages->field(frame.device, frame.width, frame.height);
     }
 
     // ---- movement ----
@@ -532,7 +570,7 @@ public:
         case WM_ACTIVATEAPP:
             if (!wParam)
             {
-                m_waitsForKey = false;
+                m_waitsForKey.clear();
                 m_scoresKey = 0;
             }
             return false;
@@ -596,6 +634,8 @@ public:
             row.kind = group == "colours" && places.empty() ? modernmenu::Kind::Colour : places.empty() ? modernmenu::Kind::Button
                      : isSwitch(one.name, places) ? modernmenu::Kind::Switch
                      : isSlider(one.name) ? modernmenu::Kind::Slider : modernmenu::Kind::Choice;
+            if (row.kind == modernmenu::Kind::Choice && places.size() <= 3)
+                row.all = places;
             row.when = one.when == graphics::AtOnce ? modernmenu::AtOnce
                      : one.when == graphics::NextLevel ? modernmenu::NextLevel : modernmenu::AtMenu;
             row.cpu = one.cpu;
@@ -607,6 +647,11 @@ public:
             {
                 row.why = "screen.renderer.fellBack";
                 row.whyAbout = "screen.renderer=" + graphics::rendererInUse();
+            }
+            if (row.name.compare(0, 8, "arrange.") == 0 && !m_inWorld)
+            {
+                row.off = true;
+                row.why = "arrange.inMatch";
             }
             if (readsDepth(row.name) && graphics::rendererInUse() == "d3d9")
             {
@@ -637,8 +682,8 @@ public:
             { "screen", "display" }, { "rate", "display" }, { "renderer", "display" },
             { "edges", "graphics" }, { "distance", "graphics" }, { "shadows", "graphics" }, { "light", "graphics" }, { "weather", "graphics" },
             { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "bots", "maps" },
-            { "volume", "sound" }, { "hud", "hud" }, { "pointer", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
-            { "style", "menu" }, { "colours", "menu" }, { "page", "menu" } };
+            { "volume", "sound" }, { "hud", "hud" }, { "field", "hud" }, { "pointer", "hud" }, { "view", "hud" }, { "free", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
+            { "style", "menu" }, { "colours", "menu" }, { "page", "menu" }, { "spawn", "menu" }, { "places", "menu" } };
         const std::string group = one.group;
         if (group == "feet" && player::map() != "InfantryPlayerInputControlMap")
             return std::string();
@@ -669,7 +714,8 @@ public:
     static bool isSlider(const std::string& name)
     {
         for (const char* one : { "shadows.farRange", "shadows.nearRange", "shadows.soldierRange",
-                                 "image.detailDistance", "video.viewDistance", "pointer.speed", "feet.aimSpeed", "sound.spotted", "sound.spottedRepeat" })
+                                 "image.detailDistance", "video.viewDistance", "pointer.speed", "feet.aimSpeed", "sound.spotted", "sound.spottedRepeat",
+                                 "view.soldier", "view.land", "view.sea", "view.plane", "view.helicopter", "free.view", "free.pace", "free.look" })
             if (name == one)
                 return true;
         return false;
@@ -743,10 +789,17 @@ public:
         graphics::keepProfileText(file, lines);
         return file;
     }
-    void arrange() override
+    void arrange(const std::string& page) override
     {
         close();
         m_arrange = true;
+        m_arrangeOn = page == "spawn" ? static_cast<int>(modernmenu::Page::Spawn) : page == "squad" ? static_cast<int>(modernmenu::Page::Squad) : -1;
+        m_arrangeAt = GetTickCount64();
+        if (m_arrangeOn < 0)
+            return;
+        closePause();
+        squading::turnTo(m_arrangeOn == static_cast<int>(modernmenu::Page::Squad) ? 1 : 0);
+        spawning::open();
     }
 
     modernmenu::Look look() override
@@ -840,14 +893,28 @@ public:
         result.framesPerSecond = m_inWorld ? now.framesPerSecond : 0.0f;    // the menu's rate says nothing
         result.videoMegabytesUsed = now.videoMegabytesUsed;
         result.videoMegabytes = now.videoMegabytes;
+        const machinewatch::Load load = machinewatch::now();
+        result.processor = load.processor;
+        result.processorUse = load.processorUse;
+        result.card = graphics::cardName();
+        result.cardUse = load.cardUse;
+        result.memory = load.memory;
+        result.memoryUsed = load.memoryUsed;
+        result.memoryOfGame = load.memoryOfGame;
         return result;
     }
     bool confirming(float& secondsLeft) override { return graphics::confirming(secondsLeft); }
     void confirm(bool keep) override { graphics::confirm(keep); }
 
-    std::string keyLabel() override { return modern::keyLabel(openingKey()); }
-    bool waitsForKey() override { return m_waitsForKey; }
-    void changeKey() override { m_waitsForKey = true; }
+    std::string keyLabel(const std::string& setting) override
+    {
+        if (setting == "page.key")
+            return modern::keyLabel(openingKey());
+        const std::string chosen = graphics::value(graphics::settingNamed(setting));
+        return chosen.empty() ? chosen : modern::keyLabel(keyNamed(chosen));
+    }
+    bool waitsForKey(const std::string& setting) override { return m_waitsForKey == setting; }
+    void changeKey(const std::string& setting) override { m_waitsForKey = setting; }
 
     void open() override
     {
@@ -860,7 +927,7 @@ public:
             menuLogic->getSwiffHost()->pushEvent(back);
         }
         shown = true;
-        m_waitsForKey = false;
+        m_waitsForKey.clear();
         m_softness = 1.0f;
         m_sharpUntil = 0;
         m_softenedAt = seconds();
@@ -876,7 +943,7 @@ public:
         if (graphics::confirming(left))
             return;                                 // that question comes first
         shown = false;
-        m_waitsForKey = false;
+        m_waitsForKey.clear();
         if (!paused && !spawns)
             giveBack();
         graphics::writeNow();
@@ -941,17 +1008,22 @@ private:
             hold(key);
             return true;
         }
-        if (shown && m_waitsForKey)
+        if (shown && !m_waitsForKey.empty())
         {
             if (repeated)
                 return true;
             const std::string name = keyName(key);
             if (key == VK_ESCAPE || !name.empty())
-                m_waitsForKey = false;
-            if (!name.empty())
-                graphics::choose(graphics::settingNamed("page.key"), name);
+            {
+                if (!name.empty())
+                    graphics::choose(graphics::settingNamed(m_waitsForKey), name);
+                m_waitsForKey.clear();
+            }
             return true;
         }
+        if (!repeated && m_inWorld && !menuLogic && !shown && !paused && !spawns && !writing() && keyName(key) == graphics::value(graphics::settingNamed("field.key"))
+            && !keyName(key).empty())
+            m_fieldHidden = !m_fieldHidden;         // the match gets the key, too
         if (key == openingKey() && !repeated)
         {
             if (!shown && (writing() || !(m_inWorld ? !menuLogic : inMainMenu())))
@@ -1010,11 +1082,11 @@ private:
                 m_ui->back();
             else if (paused)
                 closePause();
-            else if (!m_ui->back() && m_page == static_cast<int>(modernmenu::Page::Spawn))
+            else if (!m_ui->back() && comesIn())
                 openPause();
             return true;
         }
-        if (m_page == static_cast<int>(modernmenu::Page::Spawn) && !m_ui->writes() && !m_ui->arranging() && modern::keyLabel(key) == player::keyOf("scores"))
+        if (comesIn() && !m_ui->writes() && !m_ui->arranging() && modern::keyLabel(key) == player::keyOf("scores"))
         {
             m_scoresKey = key;
             return true;
@@ -1108,7 +1180,9 @@ private:
     const void*     m_rounds = 0;               // the menu that m_roundOver was read for
     bool            m_roundOver = false;
     ULONGLONG       m_pausedAt = 0;
-    bool            m_waitsForKey = false;
+    std::string     m_waitsForKey;          // the setting that gets the next key
+    bool            m_fieldHidden = false, m_fieldFailed = false;
+    bool            m_keysOffered = false;
     bool            m_mouseReleased = false;
     int             m_raised = 0;
     float           m_softness = 0.0f;          // of the game behind the page
@@ -1119,6 +1193,8 @@ private:
     std::string     m_layoutFile, m_layoutText;
     bool            m_laid = false;             // it has been read
     bool            m_arrange = false;          // the page behind the options, once they are gone
+    int             m_arrangeOn = -1;           // or that one, which is on its way
+    ULONGLONG       m_arrangeAt = 0;
     HWND            m_window = 0;
     WPARAM          m_heldKey = 0;
     WPARAM          m_scoresKey = 0;            // held on the page of the spawn
@@ -1143,6 +1219,8 @@ void start()
     if (!uiFactory || overlay().started || !graphics::active())            // the editor has no pages
         return;
     overlay().started = eventManager->registerEventHandler(static_cast<EventCategory>(11), &overlay(), 0);
+    if (overlay().started)
+        eventManager->registerEventHandler(ECHud, &overlay(), 0);
 }
 
 void stop()
@@ -1151,6 +1229,7 @@ void stop()
         return;
     overlay().stop();
     eventManager->unregisterEventHandler(static_cast<EventCategory>(11), &overlay());
+    eventManager->unregisterEventHandler(ECHud, &overlay());
     overlay().started = false;
 }
 

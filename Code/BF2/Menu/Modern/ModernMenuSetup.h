@@ -164,6 +164,29 @@ inline std::string textOf(const Matches& matches)
     return text;
 }
 
+// The Profile.con of a player with another name in it; empty: it is no such file, or that name cannot stand in it.
+inline std::string renamed(const std::string& profile, const std::string& name)
+{
+    if (name.empty() || name.find_first_of("\"\r\n") != std::string::npos)
+        return std::string();
+    std::string text;
+    int found = 0;
+    for (std::string::size_type at = 0; at < profile.size();)
+    {
+        const std::string::size_type end = (std::min)(profile.find('\n', at), profile.size() - 1) + 1;
+        std::string line = profile.substr(at, end - at);
+        at = end;
+        for (const char* const what : { "LocalProfile.setName ", "LocalProfile.setNick " })
+            if (line.compare(0, std::string(what).size(), what) == 0)
+            {
+                line = std::string(what) + '"' + name + '"' + (line.find('\r') != std::string::npos ? "\r\n" : line.find('\n') != std::string::npos ? "\n" : "");
+                ++found;
+            }
+        text += line;
+    }
+    return found ? text : std::string();
+}
+
 inline Matches matchesOf(const std::string& text)
 {
     Matches matches;

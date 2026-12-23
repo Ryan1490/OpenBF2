@@ -9,8 +9,13 @@
 namespace modernmenu {
 namespace {
 
-const char* const kLayers[] = { "hatching", "grid", "names", "inset", "vehicles", "light", "later", "assets", "guns", "delays", "poles", "reach" };     // Card::Layer
+const char* const kLayers[] = { "hatching", "grid", "names", "inset", "vehicles", "light", "later", "assets", "guns", "delays", "poles", "reach", "people" };     // Card::Layer
 const char* const kStrips[] = { "cardStrip0", "cardStrip1", "cardStrip2" };
+// How wide the frame is on the page, in dp and by how much closer one is: from there on what waits at a flag is told below its name, and then where it stands.
+const double kNear = 860.0, kDetailed = 1950.0;
+// The marks of card.rml: half a flag and half of the chosen one with what is round them, a thing below the name, the words about a flag.
+const double kDisc = 15.0, kChosen = 20.0, kThing = 36.0, kGlance = 236.0;
+const std::size_t kThings = 5, kGlanced = 8;
 
 Rml::String part(double value)
 {
@@ -58,6 +63,12 @@ bool pointed(Rml::Event& event, double& x, double& y)
 
 void Card::bind(Rml::DataModelConstructor& model)
 {
+    if (auto thing = model.RegisterStruct<ShownThing>())
+    {
+        thing.RegisterMember("icon", &ShownThing::icon);
+        thing.RegisterMember("count", &ShownThing::count);
+    }
+    model.RegisterArray<std::vector<ShownThing>>();
     if (auto flag = model.RegisterStruct<ShownFlag>())
     {
         flag.RegisterMember("name", &ShownFlag::name);
@@ -76,8 +87,11 @@ void Card::bind(Rml::DataModelConstructor& model)
         flag.RegisterMember("reachLeft", &ShownFlag::reachLeft);
         flag.RegisterMember("reachTop", &ShownFlag::reachTop);
         flag.RegisterMember("picked", &ShownFlag::picked);
-        flag.RegisterMember("shift", &ShownFlag::shift);
-        flag.RegisterMember("above", &ShownFlag::above);
+        flag.RegisterMember("nation", &ShownFlag::nation);
+        flag.RegisterMember("place", &ShownFlag::place);
+        flag.RegisterMember("at", &ShownFlag::at);
+        flag.RegisterMember("things", &ShownFlag::things);
+        flag.RegisterMember("bare", &ShownFlag::bare);
         flag.RegisterMember("away", &ShownFlag::away);
         flag.RegisterMember("crowded", &ShownFlag::crowded);
         flag.RegisterMember("held", &ShownFlag::held);
@@ -134,10 +148,34 @@ void Card::bind(Rml::DataModelConstructor& model)
         place.RegisterMember("chosen", &ShownPlace::chosen);
         place.RegisterMember("open", &ShownPlace::open);
         place.RegisterMember("leader", &ShownPlace::leader);
+        place.RegisterMember("icon", &ShownPlace::icon);
+        place.RegisterMember("carried", &ShownPlace::carried);
     }
     model.RegisterArray<std::vector<ShownPlace>>();
 
     model.Bind("cardPlaces", &m_places);
+    if (auto person = model.RegisterStruct<ShownPerson>())
+    {
+        person.RegisterMember("left", &ShownPerson::left);
+        person.RegisterMember("top", &ShownPerson::top);
+        person.RegisterMember("label", &ShownPerson::label);
+        person.RegisterMember("kind", &ShownPerson::kind);
+        person.RegisterMember("icon", &ShownPerson::icon);
+        person.RegisterMember("picked", &ShownPerson::picked);
+    }
+    model.RegisterArray<std::vector<ShownPerson>>();
+    model.Bind("cardPeople", &m_people);
+    model.Bind("cardLive", &m_live);
+    model.Bind("cardLegends", &m_legend);
+    model.Bind("cardCrossing", &m_crossing);
+    model.Bind("cardBrief", &m_brief);
+    model.Bind("crossBeyond", &m_crossBeyond);
+    model.Bind("crossBelow", &m_crossBelow);
+    model.Bind("crossLeft", &m_crossLeft);
+    model.Bind("crossTop", &m_crossTop);
+    model.Bind("crossAcross", &m_crossAcross);
+    model.Bind("crossDown", &m_crossDown);
+    model.Bind("crossSquare", &m_crossSquare);
     model.Bind("cardTab", &m_tab);
     model.Bind("cardPhotographed", &m_photographed);
     model.Bind("cardPhotos", &m_photos);
@@ -188,6 +226,23 @@ void Card::bind(Rml::DataModelConstructor& model)
     model.Bind("cardTiles", &m_tiles);
     model.Bind("tileSize", &m_tileSize);
     model.Bind("cardGridded", &m_gridded);
+    model.Bind("cardRuled", &m_ruled);
+    model.Bind("cardRed", &m_red);
+    model.Bind("cardLongTitle", &m_longTitle);
+    model.Bind("cardNear", &m_near);
+    model.Bind("cardDetailed", &m_detailed);
+    model.Bind("cardGlancing", &m_glancing);
+    model.Bind("glanceLeft", &m_glanceLeft);
+    model.Bind("glanceTop", &m_glanceTop);
+    model.Bind("glanceName", &m_glanceName);
+    model.Bind("glanceState", &m_glanceState);
+    model.Bind("glanceComes", &m_glanceComes);
+    model.Bind("glanceThings", &m_glanceThings);
+    for (int side = 0; side < 3; ++side)
+    {
+        model.Bind("cardHas" + std::to_string(side), &m_has[side]);
+        model.Bind("cardFleet" + std::to_string(side), &m_fleet[side]);
+    }
     model.Bind("cardNamed", &m_named);
     model.Bind("cardDelaying", &m_delaying);
     model.Bind("cardInset", &m_inset);
@@ -257,14 +312,67 @@ void Card::bind(Rml::DataModelConstructor& model)
     model.BindEventCallback("cardPoint", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         point(told.empty() ? -1 : told[0].Get<int>(), told.size() > 1);
     });
-    // A click on the ground lets go of the flag, but not the end of a pull.
+    // A click on the ground lets go of what was pressed, but not the end of a pull.
     model.BindEventCallback("cardPick", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
         const int flag = told.empty() ? -1 : told[0].Get<int>();
-        if (flag < 0 && (m_dragged || m_pick < 0))
+        if (flag < 0 && (m_dragged || !m_picked))
             return;
         event.StopPropagation();                // or the ground below would take it back
         m_game.sound("buttonPress");
-        pick(flag == m_pick ? -1 : flag);
+        m_hover = -1;
+        // Where one can come into the game a press says so; the next one takes another place there, or tells about the flag.
+        if (flag >= 0 && m_choosePlace && flag < static_cast<int>(m_groupsAt.size()) && !m_groupsAt[flag].empty())
+        {
+            const std::vector<int>& groups = m_groupsAt[flag];
+            const std::size_t now = std::find(groups.begin(), groups.end(), m_group) - groups.begin();
+            if (now == groups.size() || groups.size() > 1)
+            {
+                letGo();
+                m_choosePlace(groups[now == groups.size() ? 0 : (now + 1) % groups.size()]);
+                return;
+            }
+        }
+        const bool again = flag == m_pick;
+        letGo();
+        if (!again)
+            pick(flag);
+    });
+    model.BindEventCallback("cardPickVehicle", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
+        const int line = told.empty() ? -1 : told[0].Get<int>();
+        Rml::Element* const plan = element("cardMap");
+        const float wide = plan ? plan->GetBox().GetSize().x : 0.0f;
+        event.StopPropagation();
+        if (m_dragged || line < 0 || wide <= 0.0f)
+            return;
+        m_game.sound("buttonPress");
+        const bool again = line == m_pickedLine;
+        letGo();
+        if (!again)
+            pickVehicle(line, (event.GetParameter<float>("mouse_x", 0.0f) - plan->GetAbsoluteOffset(Rml::BoxArea::Content).x) / wide);
+    });
+    model.BindEventCallback("cardPickPerson", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
+        const int place = told.empty() ? -1 : told[0].Get<int>();
+        event.StopPropagation();
+        if (m_dragged || place < 0 || place >= static_cast<int>(m_persons.size()) || m_persons[place].id.empty())
+            return;
+        m_game.sound("buttonPress");
+        const std::string who = m_persons[place].id == m_who ? std::string() : m_persons[place].id;
+        letGo();
+        m_who = who;
+        if (m_card && !who.empty())
+            put(m_pickedLeft, (m_card->across(m_persons[place].x) - m_x) * m_zoom / m_wide > 0.5, "cardPickedLeft");
+        tellPerson();
+    });
+    model.BindEventCallback("cardHover", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
+        m_hover = told.empty() ? -1 : told[0].Get<int>();
+        m_hoverFor = 0.0;
+    });
+    model.BindEventCallback("cardCross", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) { cross(event); });
+    model.BindEventCallback("cardCrossGone", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { put(m_crossing, false, "cardCrossing"); });
+    model.BindEventCallback("cardLegend", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+        event.StopPropagation();
+        m_game.sound("buttonPress");
+        put(m_legend, !m_legend, "cardLegends");
     });
     model.BindEventCallback("cardStep", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         m_game.sound("buttonPress");
@@ -371,28 +479,35 @@ void Card::show(const std::shared_ptr<const MapCard>& card, int percent)
         m_x = m_toX;
         m_y = m_toY;
         m_line = -2;
-        m_pick = -1;
+        m_pick = m_pickedLine = m_hover = m_glanced = -1;
+        put(m_glancing, false, "cardGlancing");
+        m_who.clear();
         for (Strip& strip : m_strips)
             strip.to = 0.0;
     }
     m_gone.swap(m_images);
     if (card)
     {
+        std::string outside = card->hatching;
+        const std::string stripes = "@hatching/";
+        if (!shows(Hatching) && outside.find(stripes) != std::string::npos)
+            outside.replace(outside.find(stripes), stripes.size(), "@outside/");
         m_images.push_back(card->ground);
-        m_images.push_back(card->hatching);
+        m_images.push_back(outside);
         // On the whole screen more of the ground is seen than the square of the card: the squares beside it are hatched, too.
         m_tiles.clear();
-        for (int place = 0; place < 9 && card->zoom > 1.02 && card->hatching.size() > 4; ++place)
+        for (int place = 0; place < 9 && card->zoom > 1.02 && outside.size() > 4; ++place)
         {
             const int east = place % 3 - 1, south = place / 3 - 1;
             const double size = 1.0 / card->zoom, left = (east - card->left) * size, top = (south - card->top) * size;
             if ((!east && !south) || left > 0.98 || top > 0.98 || left + size < 0.02 || top + size < 0.02)
                 continue;
-            m_images.push_back(card->hatching.substr(0, card->hatching.size() - 4) + "." + std::to_string(east) + "." + std::to_string(south) + ".tga");
+            m_images.push_back(outside.substr(0, outside.size() - 4) + "." + std::to_string(east) + "." + std::to_string(south) + ".tga");
             m_tiles.push_back({ part(left), part(top), image(m_images.back(), "fill") });
         }
         put(m_tileSize, part(card->zoom > 0.0 ? 1.0 / card->zoom : 1.0), "tileSize");
         m_model.DirtyVariable("cardTiles");
+        put(m_hatching, image(outside, "fill"), "cardHatching");
         fill(*card);
         place();
         const int line = m_line, flag = m_pick;
@@ -407,8 +522,10 @@ void Card::fill(const MapCard& card)
     put(m_poled, shows(Poles), "cardPoled");
     put(m_reaching, shows(Reach), "cardReaching");
     m_choices.clear();
-    for (const Layer one : { Poles, Names, Reach, Vehicles, Light, Later, Assets, Guns, Hatching, Grid, Inset })
+    for (const Layer one : { People, Poles, Names, Reach, Vehicles, Light, Later, Assets, Guns, Hatching, Grid, Inset })
     {
+        if (one == People && !m_live)           // before a match there is nobody
+            continue;
         ShownChoice choice;
         choice.name = kLayers[one];
         choice.label = m_text(std::string("card.") + kLayers[one]);
@@ -417,13 +534,12 @@ void Card::fill(const MapCard& card)
     }
     m_model.DirtyVariable("cardChoices");
     put(m_title, Rml::String(card.title), "cardTitle");
+    put(m_longTitle, std::count_if(card.title.begin(), card.title.end(), [](char letter) { return (letter & 0xC0) != 0x80; }) > 19, "cardLongTitle");
     put(m_kind, Rml::String(m_text(card.mode) + (card.size ? "  \xC2\xB7  " + std::to_string(card.size) + " " + m_text("load.players") : std::string())), "cardKind");
     put(m_ground, image(card.ground, card.zoom > 0.0 ? "fill" : "cover"), "cardGround");
-    put(m_hatching, image(card.hatching, "fill"), "cardHatching");
-    put(m_hatched, shows(Hatching) && !card.hatching.empty(), "cardHatched");
+    put(m_hatched, !card.hatching.empty(), "cardHatched");
     put(m_named, shows(Names), "cardNamed");
     put(m_delaying, shows(Delays), "cardDelaying");         // its column stays where a vehicle has none: the numbers are below each other
-    put(m_inset, shows(Inset) && card.zoom > 1.2, "cardInset");
     put(m_groundSize, part(card.zoom > 0.0 ? card.zoom : 1.0), "groundSize");
     put(m_groundLeft, part(card.left), "groundLeft");
     put(m_groundTop, part(card.top), "groundTop");
@@ -432,10 +548,29 @@ void Card::fill(const MapCard& card)
     std::string icons[3];                       // of a flag that can be taken, or else of a base
     m_flags.clear();
     m_namesSettled = false;
+    int fleet[3] = { 0, 0, 0 };
     for (const CardFlag& flag : card.flags)
     {
         ShownFlag shown;
         shown.name = shortName(flag.name);              // all of it is in the box about the flag
+        // The canton of a flag is on its left: that stays in the round mark.
+        shown.nation = flag.team && !card.banner[flag.team - 1].empty() ? "image( \"" + card.banner[flag.team - 1] + "\" cover 20% center )"
+                                                                         : "image( \"page:/images/neutral.png\" cover center center )";
+        std::vector<std::string> kinds;                 // two jeeps of different makes look alike at this size
+        for (const std::pair<int, int>& one : standsAt(static_cast<int>(&flag - card.flags.data())))
+        {
+            const CardVehicle& vehicle = card.vehicles[one.first];
+            const std::string kind = vehicle.kind.empty() ? vehicle.icon : vehicle.kind;
+            const std::size_t same = std::find(kinds.begin(), kinds.end(), kind) - kinds.begin();
+            fleet[flag.team] += one.second;
+            if (same < kinds.size())
+                shown.things[same].count = std::to_string(std::atoi(shown.things[same].count.c_str()) + one.second);
+            else if (kinds.size() < kThings)
+            {
+                kinds.push_back(kind);
+                shown.things.push_back({ image(vehicle.icon, "contain"), std::to_string(one.second) });
+            }
+        }
         shown.icon = image(flag.icon, "contain");
         shown.left = part(flag.x);
         shown.top = part(flag.y);
@@ -453,6 +588,21 @@ void Card::fill(const MapCard& card)
             icons[flag.team] = flag.icon;
     }
     m_model.DirtyVariable("cardFlags");
+    for (const CardSpot& spot : card.spots)     // on a ship or at no flag
+        if (spot.flag < 0 && !spot.later && spot.sort == Driven && spot.team > 0 && spot.team < 3)
+            ++fleet[spot.team];
+    for (int side = 0; side < 3; ++side)
+    {
+        const auto counted = [this](const char* one, const char* many, int count) {
+            std::string text = m_text(count == 1 ? one : many);
+            if (text.find('#') != std::string::npos)
+                text.replace(text.find('#'), 1, std::to_string(count));
+            return Rml::String(text);
+        };
+        const std::string number = std::to_string(side);
+        put(m_has[side], card.flags.empty() ? Rml::String() : counted("card.flag", "card.flags", held[side]), ("cardHas" + number).c_str());
+        put(m_fleet[side], side && !card.vehicles.empty() ? counted("card.fleetOne", "card.fleet", fleet[side]) : Rml::String(), ("cardFleet" + number).c_str());
+    }
     put(m_free, held[0] ? Rml::String(std::to_string(held[0])) : Rml::String(), "cardFree");
     put(m_freeIcon, image(icons[0], "contain"), "cardFreeIcon");
     int below[2] = { 0, 0 };                    // flags in the lower corners: the small map goes where there are fewer
@@ -485,13 +635,16 @@ void Card::fill(const MapCard& card)
     for (const double one : { 50.0, 100.0, 200.0, 250.0, 500.0, 1000.0 })
         if (card.metres / one >= 4.5)
             square = one;
+    put(m_ruled, card.metres > 0.0, "cardRuled");
     put(m_gridded, shows(Grid) && card.metres > 0.0, "cardGridded");
+    const int each = card.metres / square > 5.5 ? 2 : 1;        // few numbers on the rulers
+    m_square = square;
     for (int i = 0; card.metres > 0.0 && i * square < card.metres; ++i)
     {
         ShownLine line;
         line.place = part(i * square / card.metres);
         line.middle = part((i + 0.5) * square / card.metres);
-        line.metres = i && i * square < 0.955 * card.metres ? std::to_string(static_cast<int>(i * square)) : std::string();     // or the edge cuts it
+        line.metres = i && i % each == 0 && i * square < 0.955 * card.metres ? std::to_string(static_cast<int>(i * square)) : std::string();     // or the edge cuts it
         const bool whole = (i + 0.6) * square < card.metres;       // no name for a square that is cut off
         line.name = whole ? Rml::String(1, static_cast<char>('A' + i % 26)) : Rml::String();
         m_columns.push_back(line);
@@ -708,31 +861,233 @@ void Card::open(int tab)
     whole();
 }
 
+// Above the flag, or below it where its name stands above; the next ones to the left and to the right of the first.
+void Card::beside(double& x, double& y, std::vector<int>& there) const
+{
+    const double scale = m_side * m_zoom, away = 22.0;
+    if (!m_card || !m_poled || scale <= 0.0)
+        return;
+    for (std::size_t i = 0; i < m_card->flags.size() && i < there.size(); ++i)
+    {
+        const CardFlag& flag = m_card->flags[i];
+        const double wide = (x - flag.x) * scale, high = (y - flag.y) * scale;
+        if (wide * wide + high * high >= away * away)
+            continue;
+        const int number = there[i]++;
+        const double turn = 0.95 * ((number + 1) / 2) * (number % 2 ? -1.0 : 1.0), up = m_flags[i].at == 3 ? -1.0 : 1.0;
+        x = flag.x + std::sin(turn) * away / scale;
+        y = flag.y - std::cos(turn) * up * away / scale;
+        return;
+    }
+}
+
+// Those at a flag are told by its mark; the others, a leader or an armoured car, have one of their own.
 void Card::places(const std::vector<SpawnPlace>& places, int chosen, const std::function<void(int)>& choose)
 {
     m_choosePlace = choose;
+    m_group = chosen;
     m_groups.clear();
+    m_groupsAt.assign(m_flags.size(), std::vector<int>());
     std::vector<ShownPlace> now;
+    std::vector<int> marks(m_flags.size()), there(m_flags.size());
     if (m_card && m_card->metres > 0.0)
         for (const SpawnPlace& place : places)
         {
+            if (place.flag >= 0 && place.flag < static_cast<int>(marks.size()) && !place.leader && m_poled)
+            {
+                if (!place.open)
+                    continue;
+                m_groupsAt[place.flag].push_back(place.group);
+                marks[place.flag] = std::max(marks[place.flag], place.group == chosen ? 2 : 1);
+                continue;
+            }
             ShownPlace one;
-            one.left = part(m_card->across(place.x));
-            one.top = part(m_card->down(place.z));
+            double x = m_card->across(place.x), y = m_card->down(place.z);
+            beside(x, y, there);
+            one.left = part(x);
+            one.top = part(y);
             one.chosen = place.group == chosen;
             one.open = place.open;
             one.leader = place.leader;
+            one.icon = image(place.icon, "contain");
+            one.carried = !place.icon.empty();
             now.push_back(one);
             m_groups.push_back(place.group);
+        }
+    for (std::size_t i = 0; i < m_flags.size(); ++i)
+        if (m_flags[i].place != marks[i])
+        {
+            m_flags[i].place = marks[i];
+            m_namesSettled = false;
+            m_model.DirtyVariable("cardFlags");
         }
     bool same = now.size() == m_places.size();
     for (std::size_t i = 0; same && i < now.size(); ++i)
         same = now[i].left == m_places[i].left && now[i].top == m_places[i].top && now[i].chosen == m_places[i].chosen
-            && now[i].open == m_places[i].open && now[i].leader == m_places[i].leader;
+            && now[i].open == m_places[i].open && now[i].leader == m_places[i].leader && now[i].icon == m_places[i].icon;
     if (same)
         return;
     m_places.swap(now);
     m_model.DirtyVariable("cardPlaces");
+}
+
+void Card::people(const std::vector<CardPerson>& people)
+{
+    const bool live = std::any_of(people.begin(), people.end(), [](const CardPerson& one) { return one.kind >= CardPerson::Ally; });
+    if (live != m_live)
+    {
+        m_live = live;
+        m_model.DirtyVariable("cardLive");
+        if (m_card)
+            fill(*m_card);
+    }
+    m_persons.clear();
+    std::vector<ShownPerson> now;
+    if (m_card && m_card->metres > 0.0)
+        for (const CardPerson& person : people)
+        {
+            if (person.kind >= CardPerson::Ally && !shows(People))
+                continue;
+            m_persons.push_back(person);
+            ShownPerson one;
+            one.icon = image(person.icon, "contain");
+            one.picked = !m_who.empty() && person.id == m_who;
+            one.left = part(m_card->across(person.x));
+            one.top = part(m_card->down(person.z));
+            one.label = person.label;
+            one.kind = person.kind;
+            now.push_back(one);
+        }
+    bool same = now.size() == m_people.size();
+    for (std::size_t i = 0; same && i < now.size(); ++i)
+        same = now[i].left == m_people[i].left && now[i].top == m_people[i].top && now[i].label == m_people[i].label && now[i].kind == m_people[i].kind
+            && now[i].icon == m_people[i].icon && now[i].picked == m_people[i].picked;
+    if (!same)
+    {
+        m_people.swap(now);
+        m_model.DirtyVariable("cardPeople");
+    }
+    if (!m_who.empty())
+        tellPerson();
+}
+
+void Card::side(int team) { put(m_red, team == 1 ? 2 : 1, "cardRed"); }
+
+void Card::letGo()
+{
+    if (m_pick >= 0)
+        pick(-1);
+    if (m_pickedLine >= 0)
+        point(-1, false);
+    m_pickedLine = -1;
+    m_who.clear();
+    put(m_picked, false, "cardPicked");
+}
+
+void Card::tellPerson()
+{
+    const CardPerson* one = nullptr;
+    for (const CardPerson& person : m_persons)
+        if (!m_who.empty() && person.id == m_who)
+            one = &person;
+    if (!one)                                   // he has died, or left
+    {
+        if (!m_who.empty())
+            letGo();
+        return;
+    }
+    for (std::size_t i = 0; i < m_people.size() && i < m_persons.size(); ++i)
+        if (m_people[i].picked != (m_persons[i].id == m_who))
+        {
+            m_people[i].picked = !m_people[i].picked;
+            m_model.DirtyVariable("cardPeople");
+        }
+    put(m_brief, true, "cardBrief");
+    put(m_picked, true, "cardPicked");
+    put(m_pickedName, Rml::String(one->name), "pickedName");
+    put(m_pickedState, Rml::String(one->state), "pickedState");
+    put(m_pickedIcon, image(one->icon, "contain"), "pickedIcon");
+    std::vector<ShownFact> facts;
+    if (one->health >= 0.0)
+        facts.push_back({ m_text("who.life"), std::to_string(static_cast<int>(100.0 * std::min(1.0, one->health) + 0.5)) + " %" });
+    for (const auto& fact : one->facts)
+        facts.push_back({ m_text(fact.first), fact.second });
+    bool same = facts.size() == m_pickedFacts.size();
+    for (std::size_t i = 0; same && i < facts.size(); ++i)
+        same = facts[i].label == m_pickedFacts[i].label && facts[i].value == m_pickedFacts[i].value;
+    if (!same)
+    {
+        m_pickedFacts.swap(facts);
+        m_model.DirtyVariable("pickedFacts");
+    }
+    for (int t = 0; t < 2; ++t)
+        if (!m_pickedVehicles[t].empty())
+        {
+            m_pickedVehicles[t].clear();
+            m_model.DirtyVariable(t ? "pickedVehicles2" : "pickedVehicles1");
+        }
+}
+
+// Of the mod's files: how many of it a side has, and what has to happen for the next one.
+void Card::pickVehicle(int line, double x)
+{
+    if (!m_card || line < 0 || line >= static_cast<int>(m_card->vehicles.size()))
+        return;
+    m_pickedLine = line;
+    m_line = -2;
+    point(line, true);
+    const CardVehicle& one = m_card->vehicles[line];
+    int count = 0;
+    std::string flags, delays;
+    for (const CardVehicle& alike : m_card->vehicles)
+    {
+        if (alike.team != one.team || alike.name != one.name || alike.icon != one.icon || alike.later != one.later)
+            continue;
+        count += alike.count;
+        const std::string delay = delayOf(alike.soonest, alike.latest, m_text("card.once"));
+        if (!delay.empty() && delays.find(delay) == std::string::npos)
+            delays += (delays.empty() ? "" : ", ") + delay;
+        for (const int flag : alike.flags)
+            if (flag >= 0 && flag < static_cast<int>(m_card->flags.size()) && flags.find(m_card->flags[flag].name) == std::string::npos)
+                flags += (flags.empty() ? "" : ", ") + shortName(m_card->flags[flag].name);
+    }
+    put(m_brief, true, "cardBrief");
+    put(m_pickedLeft, x > 0.5, "cardPickedLeft");
+    put(m_pickedName, Rml::String(nameOf(one)), "pickedName");
+    put(m_pickedIcon, image(one.icon, "contain"), "pickedIcon");
+    put(m_pickedState, Rml::String(one.team ? teamName(m_card->team[one.team - 1]) : m_text("card.nobody")), "pickedState");
+    m_pickedFacts.clear();
+    m_pickedFacts.push_back({ m_text("card.howMany"), std::to_string(count) });
+    if (!delays.empty())
+        m_pickedFacts.push_back({ m_text("card.comesBack"), delays });
+    if (!flags.empty())
+        m_pickedFacts.push_back({ m_text(one.later ? "card.with" : "card.at"), flags });
+    m_model.DirtyVariable("pickedFacts");
+    for (int t = 0; t < 2; ++t)
+    {
+        m_pickedVehicles[t].clear();
+        m_model.DirtyVariable(t ? "pickedVehicles2" : "pickedVehicles1");
+    }
+    put(m_picked, true, "cardPicked");
+}
+
+void Card::cross(Rml::Event& event)
+{
+    double x, y;
+    if (!m_card || m_card->metres <= 0.0 || !pointed(event, x, y) || x < 0.0 || x > 1.0 || y < 0.0 || y > 1.0)
+        return put(m_crossing, false, "cardCrossing");
+    const double across = (m_x + x * m_wide / m_zoom) * m_card->metres, down = (m_y + y * m_high / m_zoom) * m_card->metres;
+    const auto metres = [](double value) { return std::to_string(static_cast<int>(std::floor(value + 0.5))) + " m"; };
+    put(m_crossing, true, "cardCrossing");
+    put(m_crossBeyond, x > 0.82, "crossBeyond");
+    put(m_crossBelow, y > 0.93, "crossBelow");
+    put(m_crossLeft, part(x), "crossLeft");
+    put(m_crossTop, part(y), "crossTop");
+    put(m_crossAcross, Rml::String("X " + metres(across)), "crossAcross");
+    put(m_crossDown, Rml::String("Y " + metres(down)), "crossDown");
+    const bool within = m_gridded && m_square > 0.0 && across >= 0.0 && down >= 0.0 && across < m_card->metres && down < m_card->metres;
+    put(m_crossSquare, within ? Rml::String(1, static_cast<char>('A' + static_cast<int>(across / m_square) % 26)) + std::to_string(static_cast<int>(down / m_square) + 1)
+                              : Rml::String(), "crossSquare");
 }
 
 void Card::readPhotos()
@@ -810,7 +1165,7 @@ void Card::light(const std::vector<bool>& vehicles)
     }
     for (std::size_t i = 0; i < m_flags.size(); ++i)
     {
-        m_flags[i].lit = !any && static_cast<int>(i) == m_pick;
+        m_flags[i].lit = !any && static_cast<int>(i) == (m_pick >= 0 ? m_pick : m_glanced);
         m_flags[i].picked = static_cast<int>(i) == m_pick;
         for (std::size_t v = 0; any && v < vehicles.size(); ++v)
         {
@@ -821,7 +1176,7 @@ void Card::light(const std::vector<bool>& vehicles)
     }
     m_model.DirtyVariable("cardSpots");
     m_model.DirtyVariable("cardFlags");
-    put(m_pointing, any || m_pick >= 0, "cardPointing");
+    put(m_pointing, any || m_pick >= 0 || m_glanced >= 0, "cardPointing");
 }
 
 void Card::goTo(const std::vector<bool>& vehicles)
@@ -906,7 +1261,7 @@ void Card::point(int line, bool alike)
             hidden[1] += x > 0.5 && y > 0.85;
             hidden[2] += x < 0.5 && y < 0.15;
         }
-        if (m_inset || m_zoomed)
+        if (m_inset)
             hidden[m_insetLeft ? 0 : 1] += 1000;
         const int corner = static_cast<int>(std::min_element(hidden, hidden + 3) - hidden);
         put(m_toldRight, corner == 1, "cardToldRight");
@@ -944,9 +1299,10 @@ void Card::pick(int flag)
             lit[m_line] = true;
         light(lit);
     }
-    put(m_picked, m_pick >= 0, "cardPicked");
+    put(m_picked, m_pick >= 0 || m_pickedLine >= 0 || !m_who.empty(), "cardPicked");
     if (m_pick < 0)
         return;                                 // the words stay while they fade
+    put(m_brief, false, "cardBrief");
     const CardFlag& one = m_card->flags[m_pick];
     const auto with = [this](const char* name, const std::string& what) {
         std::string text = m_text(name);
@@ -1041,6 +1397,9 @@ void Card::measure()
     const float side = std::min(size.x, size.y);
     if (side <= 0.0f)
         return;
+    m_side = side / m_context.GetDensityIndependentPixelRatio();
+    put(m_near, m_side * m_toZoom >= kNear && m_side * m_toZoom < kDetailed, "cardNear");
+    put(m_detailed, m_side * m_toZoom >= kDetailed, "cardDetailed");
     const double wide = size.x / side, high = size.y / side;
     if (std::fabs(wide - m_wide) + std::fabs(high - m_high) >= 0.001)
     {
@@ -1085,43 +1444,97 @@ void Card::trimRulers()
     }
 }
 
-// The names of the flags that are seen, as what is seen will be: none is cut at the edge of the frame. `size` is that of the frame.
+std::vector<std::pair<int, int>> Card::standsAt(int flag) const
+{
+    std::vector<std::pair<int, int>> found;
+    if (!m_card || flag < 0 || flag >= static_cast<int>(m_card->flags.size()) || !m_card->flags[flag].team)
+        return found;
+    std::vector<int> counts(m_card->vehicles.size());
+    for (const CardSpot& spot : m_card->spots)      // each place has a vehicle for either side, and the flag may have been taken since the start
+        if (spot.flag == flag && spot.team == m_card->flags[flag].team && spot.sort == Driven && spot.vehicle >= 0 && spot.vehicle < static_cast<int>(counts.size())
+            && shows(spot.heavy ? Vehicles : Light))
+            ++counts[spot.vehicle];
+    for (std::size_t i = 0; i < counts.size(); ++i)
+        if (counts[i])
+            found.push_back({ static_cast<int>(i), counts[i] });
+    return found;
+}
+
+// Beside its flag, where it covers neither another flag nor another name: to the right, to the left, below or above. One that finds no place comes with
+// the mouse. Where one is going to come in is told in any case, and first. As what is seen will be; `size` is that of the frame.
 void Card::settleNames(Rml::Element& plan, const Rml::Vector2f& size)
 {
-    Rml::Element* const name = plan.QuerySelector(".cardName");
+    // The chosen one has larger letters than the others.
+    Rml::Element* const mark = plan.QuerySelector(".cardFlag.chosen .cardName");
+    Rml::Element* const other = plan.QuerySelector(".cardFlag:not(.chosen) .cardName");
+    Rml::Element* const name = other ? other : mark;
     if (!name || !m_card)
         return;                                 // not on the page yet, or not wanted
-    const double side = std::min(size.x, size.y) * m_toZoom, dp = m_context.GetDensityIndependentPixelRatio();
-    const double tall = name->GetComputedValues().line_height().value;
+    const double side = std::min(size.x, size.y) * m_toZoom, dp = m_context.GetDensityIndependentPixelRatio(), tall = name->GetComputedValues().line_height().value;
+    const bool stock = m_side * m_toZoom >= kNear && m_side * m_toZoom < kDetailed;
     struct Taken { double x0, y0, x1, y1; };
-    std::vector<Taken> taken;                   // by the names before
-    bool changed = false;
-    for (std::size_t i = 0; i < m_flags.size() && i < m_card->flags.size(); ++i)
+    const auto meets = [](const Taken& one, const Taken& other) {
+        return one.x0 < other.x1 + 2.0 && other.x0 < one.x1 + 2.0 && one.y0 < other.y1 + 1.0 && other.y0 < one.y1 + 1.0;
+    };
+    const std::size_t count = std::min(m_flags.size(), m_card->flags.size());
+    std::vector<Taken> discs(count), words;
+    std::vector<bool> away(count);
+    std::vector<std::size_t> order(count);
+    const auto rank = [&](std::size_t i) { return m_flags[i].place == 2 || static_cast<int>(i) == m_pick ? 0 : m_card->flags[i].base ? 1 : 2; };
+    for (std::size_t i = 0; i < count; ++i)
     {
-        const double all = Rml::ElementUtilities::GetStringWidth(name, m_flags[i].name), room = 160.0 * dp;      // .cardName is no wider
-        const double half = std::min(all, room) / 2.0 + 5.0 * dp, lines = std::ceil(all / room);
-        const double at = (m_card->flags[i].x - m_toX) * side, down = (m_card->flags[i].y - m_toY) * side;
-        const double by = std::max(0.0, half - at) - std::max(0.0, at + half - size.x);
-        const Rml::String shift = std::to_string(static_cast<int>(by)) + "px";
-        const bool away = at < 0.0 || down < 0.0 || at > size.x || down > size.y;
-        const auto words = [&](bool over) {         // as .cardName has it: below its flag, or over it
-            const double top = over ? down - 22.0 * dp - lines * tall : down + 8.0 * dp;
-            return Taken{ at + by - half + 5.0 * dp, top, at + by + half - 5.0 * dp, top + lines * tall };
-        };
-        const auto free = [&taken](const Taken& one) {
-            return std::none_of(taken.begin(), taken.end(), [&one](const Taken& other) {
-                return one.x0 < other.x1 + 2.0 && other.x0 < one.x1 + 2.0 && one.y0 < other.y1 - 1.0 && other.y0 < one.y1 - 1.0;
-            });
-        };
-        const bool above = words(false).y1 + 4.0 * dp > size.y || (!away && !free(words(false)) && words(true).y0 > 0.0 && free(words(true)));
-        const bool crowded = !away && !free(words(above));
-        if (!away && !crowded)
-            taken.push_back(words(above));
-        changed = changed || (shift != m_flags[i].shift && !away) || above != m_flags[i].above || away != m_flags[i].away || crowded != m_flags[i].crowded;
-        m_flags[i].crowded = crowded;
-        m_flags[i].shift = shift;
-        m_flags[i].above = above;
-        m_flags[i].away = away;
+        const double x = (m_card->flags[i].x - m_toX) * side, y = (m_card->flags[i].y - m_toY) * side;
+        discs[i] = { x - kDisc * dp, y - kDisc * dp, x + kDisc * dp, y + kDisc * dp };
+        away[i] = x < 0.0 || y < 0.0 || x > size.x || y > size.y;
+        order[i] = i;
+    }
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return rank(a) < rank(b); });
+    bool changed = false;
+    for (const std::size_t i : order)
+    {
+        ShownFlag& one = m_flags[i];
+        const bool chosen = one.place == 2;
+        const double head = tall + (chosen ? 6.0 * dp : 0.0), gap = (chosen ? kChosen : kDisc) * dp + 3.0 * dp;
+        const double plain = Rml::ElementUtilities::GetStringWidth(chosen && mark ? mark : name, one.name) + (chosen ? 20.0 : 3.0) * dp;
+        const double x = (discs[i].x0 + discs[i].x1) / 2.0, y = (discs[i].y0 + discs[i].y1) / 2.0;
+        const bool stocked = stock && !one.things.empty();
+        int at = -1, second = -1;
+        bool bare = false;
+        Taken taken = { 0.0, 0.0, 0.0, 0.0 };
+        for (int turn = stocked ? 0 : 1; turn < 2 && at < 0 && !away[i]; ++turn)      // with what waits there, or else the name alone
+        {
+            const double wide = turn ? plain : std::max(plain, (12.0 + kThing * one.things.size()) * dp), high = turn ? head : head + 26.0 * dp;
+            const Taken places[] = { { x + gap, y - head / 2.0, x + gap + wide, y - head / 2.0 + high }, { x - gap - wide, y - head / 2.0, x - gap, y - head / 2.0 + high },
+                                     { x - wide / 2.0, y + gap, x + wide / 2.0, y + gap + high }, { x - wide / 2.0, y - gap - high, x + wide / 2.0, y - gap } };
+            for (int way = 0; way < 4 && at < 0; ++way)
+            {
+                const Taken& here = places[way];
+                if (here.x0 < 1.0 || here.y0 < 1.0 || here.x1 > size.x - 1.0 || here.y1 > size.y - 1.0)
+                    continue;
+                if (second < 0)
+                {
+                    second = way;
+                    taken = here;
+                }
+                bool free = std::none_of(words.begin(), words.end(), [&](const Taken& other) { return meets(here, other); });
+                for (std::size_t other = 0; free && other < count; ++other)
+                    free = other == i || away[other] || !meets(here, discs[other]);
+                if (!free)
+                    continue;
+                at = way;
+                bare = turn == 1;
+                taken = here;
+            }
+        }
+        const bool crowded = !away[i] && at < 0 && !chosen;
+        at = at >= 0 ? at : std::max(0, second);
+        if (!away[i] && !crowded)
+            words.push_back(taken);
+        changed = changed || at != one.at || away[i] != one.away || crowded != one.crowded || bare != one.bare;
+        one.at = at;
+        one.away = away[i];
+        one.crowded = crowded;
+        one.bare = bare;
     }
     if (changed)
         m_model.DirtyVariable("cardFlags");
@@ -1132,6 +1545,96 @@ void Card::settleNames(Rml::Element& plan, const Rml::Vector2f& size)
     m_namesY = m_toY;
 }
 
+void Card::glance(double seconds)
+{
+    const bool may = m_card && m_hover >= 0 && m_hover < static_cast<int>(m_card->flags.size()) && m_pick < 0 && m_pickedLine < 0 && m_who.empty() && !m_held && !m_open;
+    m_hoverFor += seconds;
+    const int wanted = may ? m_hover : -1;
+    if (wanted != m_glanced && m_hoverFor >= (wanted < 0 ? 0.08 : 0.16))
+    {
+        m_glanced = wanted;
+        m_glancedAt = 0.0;
+        if (m_card)
+            light(std::vector<bool>(m_card->vehicles.size()));
+        put(m_glancing, wanted >= 0, "cardGlancing");
+    }
+    m_glancedAt -= seconds;
+    if (m_glanced >= 0 && m_glancedAt <= 0.0)
+    {
+        m_glancedAt = 0.25;                     // it counts down there
+        tellFlag(m_glanced);
+    }
+}
+
+// Whose it is, whether one can come in there, and what waits there: on this computer's own server as it is now, or else as the files of the level say.
+void Card::tellFlag(int flag)
+{
+    const CardFlag& one = m_card->flags[flag];
+    const auto with = [this](const char* name, const std::string& what) {
+        std::string text = m_text(name);
+        if (text.find('#') != std::string::npos)
+            text.replace(text.find('#'), 1, what);
+        return text;
+    };
+    put(m_glanceName, Rml::String(one.name), "glanceName");
+    const std::string state = one.team ? with(one.base ? "card.baseOf" : "card.heldBy", teamName(m_card->team[one.team - 1])) : m_text("card.nobody");
+    put(m_glanceState, Rml::String(state), "glanceState");
+    put(m_glanceComes, m_flags[flag].place != 0, "glanceComes");
+    std::vector<ShownVehicle> things;
+    std::vector<int> counts;
+    for (const std::pair<int, int>& here : standsAt(flag))
+    {
+        const CardVehicle& vehicle = m_card->vehicles[here.first];
+        ShownVehicle shown;
+        shown.name = nameOf(vehicle);
+        shown.icon = image(vehicle.icon, "contain");
+        shown.line = here.first;
+        std::size_t place = 0;
+        while (place < things.size() && (things[place].name != shown.name || things[place].icon != shown.icon))
+            ++place;
+        if (place == things.size())
+        {
+            things.push_back(shown);
+            counts.push_back(0);
+        }
+        counts[place] += here.second;
+    }
+    for (std::size_t i = 0; i < things.size(); ++i)
+    {
+        const CardVehicle& vehicle = m_card->vehicles[things[i].line];
+        const CardReady* now = nullptr;
+        for (const CardReady& ready : m_ready)
+            if (ready.flag == one.told.id && (ready.name == vehicle.name || (!now && ready.icon == vehicle.icon)))
+                now = &ready;
+        things[i].later = now && !now->ready;
+        things[i].count = !now ? "\xC3\x97 " + std::to_string(counts[i]) : now->ready == 1 ? m_text("card.readyOne") : now->ready ? with("card.ready", std::to_string(now->ready))
+                        : now->next >= 0.0 ? with("card.readyIn", std::to_string(static_cast<int>(std::ceil(now->next)))) : m_text("card.away");
+    }
+    if (things.size() > kGlanced)
+    {
+        const std::size_t more = things.size() - kGlanced + 1;
+        things.resize(kGlanced);
+        things.back() = ShownVehicle();
+        things.back().name = with("card.more", std::to_string(more));
+        things.back().icon = "none";
+    }
+    bool same = things.size() == m_glanceThings.size();
+    for (std::size_t i = 0; same && i < things.size(); ++i)
+        same = things[i].name == m_glanceThings[i].name && things[i].count == m_glanceThings[i].count && things[i].icon == m_glanceThings[i].icon && things[i].later == m_glanceThings[i].later;
+    const double high = (m_glanceComes ? 79.0 : 62.0) + 25.0 * static_cast<double>(things.size());
+    if (!same)
+    {
+        m_glanceThings.swap(things);
+        m_model.DirtyVariable("glanceThings");
+    }
+    // On the side where there is room, and never over the flag itself.
+    const double wide = m_side * m_wide, tall = m_side * m_high, x = (one.x - m_x) * m_zoom * m_side, y = (one.y - m_y) * m_zoom * m_side, gap = kChosen + 4.0;
+    const bool left = x + gap + kGlance > wide - 4.0 && x - gap - kGlance > 0.0;
+    const auto dp = [](double value) { return Rml::String(std::to_string(static_cast<int>(std::floor(value + 0.5))) + "dp"); };
+    put(m_glanceLeft, dp(left ? x - gap - kGlance : std::max(4.0, std::min(wide - kGlance - 4.0, x + gap))), "glanceLeft");
+    put(m_glanceTop, dp(std::max(4.0, std::min(tall - high - 4.0, y - high * 0.6))), "glanceTop");
+}
+
 // By equal parts of the ground that is seen, so that the point which was zoomed to stays below the pointer on the way.
 void Card::move(double seconds)
 {
@@ -1139,6 +1642,7 @@ void Card::move(double seconds)
     measure();
     slide(seconds);
     trimRulers();
+    glance(seconds);
     if (!m_held && (m_glideX != 0.0 || m_glideY != 0.0))
     {
         m_toX += m_glideX * seconds;
@@ -1170,6 +1674,7 @@ void Card::place()
 {
     within(m_zoom, m_x, m_y);
     put(m_zoomed, m_zoom > 1.001 || (m_full && m_card && m_card->zoom > 1.2), "cardZoomed");
+    put(m_inset, m_full ? m_zoomed : shows(Inset) && (m_zoomed || (m_card && m_card->zoom > 1.2)), "cardInset");
     char times[16];
     std::snprintf(times, sizeof(times), m_zoom < 1.05 || std::fabs(m_zoom - std::floor(m_zoom + 0.5)) < 0.05 ? "%.0f" : "%.1f", m_zoom);
     put(m_times, Rml::String(times), "cardTimes");

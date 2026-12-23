@@ -1,0 +1,49 @@
+/* Over the match while he plays: his squad. docs/squads.md. Drawn with every picture of the game, so it is little: no shadows, no blur. */
+body.field { pointer-events: none; background-color: transparent; }
+#downShade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #1a060670; animation: 0.6s cubic-out 1 downComes; }
+@keyframes downComes { from { opacity: 0; } to { opacity: 1; } }
+#down { position: absolute; left: 50%; bottom: 17%; width: 500dp; margin-left: -250dp; padding: 20dp 24dp 22dp 24dp; border-radius: 14dp; border: 1dp $danger/70; background-color: $panel/e8; animation: 0.35s cubic-out 1 downComes; }
+#downTitle { font-size: 24dp; line-height: 31dp; font-weight: bold; text-align: center; color: $danger; }
+#downAbout { font-size: 14dp; line-height: 19dp; text-align: center; color: $soft; }
+#downLeft { margin-top: 6dp; font-size: 38dp; line-height: 46dp; font-weight: bold; text-align: center; color: $strong; }
+.downRail { height: 6dp; margin-top: 4dp; border-radius: 3dp; background-color: $tint/24; }
+.downFill { height: 6dp; border-radius: 3dp; background-color: $danger; }
+.downHeld { height: 6dp; border-radius: 3dp; background-color: $strong; }
+.downLine { display: flex; align-items: center; margin-top: 14dp; font-size: 15dp; line-height: 20dp; color: $text; }
+.downCaption { flex: 1 1 0; color: $soft; }
+.downMedic { font-weight: bold; color: $good; }
+.downKey { min-width: 20dp; padding: 1dp 9dp 3dp 9dp; border-radius: 6dp; border: 1dp $tint/90; font-weight: bold; text-align: center; color: $strong; }
+.downGive { margin: 0 14dp 0 10dp; }
+#roam { position: absolute; left: 0; right: 0; bottom: 5%; display: flex; justify-content: center; align-items: center; font-size: 15dp; line-height: 20dp; color: $strong; font-effect: glow( 0dp 3dp $veil/ff ); }
+#roam .downKey { background-color: $panel/c0; }
+.roamDoes { margin: 0 26dp 0 10dp; white-space: nowrap; }
+#fieldSquad { position: absolute; left: 20dp; top: 34%; width: 216dp; }
+#fieldSays { display: flex; align-items: center; height: 24dp; font-size: 13dp; line-height: 23dp; color: $strong; white-space: nowrap; font-effect: glow( 0dp 2dp $veil/ff ); }
+#fieldSays .fieldTalks { margin: 0 8dp 0 2dp; }
+.fieldMate { display: flex; align-items: center; width: 128dp; margin-bottom: 5dp; padding: 3dp 8dp 5dp 8dp; border-radius: 6dp; background-color: $panel/68; }
+.fieldMate.whole { width: 200dp; padding: 5dp 9dp 7dp 8dp; background-color: $panel/a0; }
+.fieldMate.away { opacity: 0.45; }
+.fieldIcon { flex: 0 0 auto; width: 20dp; height: 20dp; margin-right: 8dp; }
+.fieldWho { flex: 1 1 0; }
+.fieldLine { display: flex; align-items: center; height: 17dp; }
+.fieldName { flex: 0 1 auto; font-size: 12dp; line-height: 17dp; color: $text; white-space: nowrap; overflow: hidden; }
+.whole .fieldName { font-size: 14dp; font-weight: bold; color: $strong; }
+.fieldTold { flex: 1 0 auto; margin-left: 8dp; font-size: 12dp; line-height: 17dp; text-align: right; white-space: nowrap; color: $soft; }
+.down .fieldTold { color: $danger; font-weight: bold; }
+.hurt .fieldTold, .asks .fieldTold { color: $warn; }
+.fieldTalks { flex: 0 0 auto; width: 7dp; height: 7dp; margin-left: 6dp; border-radius: 3dp; background-color: $accent; animation: 0.5s sine-in-out infinite alternate fieldTalk; }
+@keyframes fieldTalk { from { background-color: $soft; } to { background-color: $accent; } }
+.fieldRail { height: 3dp; margin-top: 2dp; border-radius: 1dp; background-color: $tint/30; }
+.fieldLife { height: 3dp; border-radius: 1dp; background-color: $good; }
+.down .fieldLife { background-color: $danger; }
+.hurt .fieldLife { background-color: $warn; }
+.away .fieldLife { background-color: $soft; }
+/* a small window: the letters stop getting smaller, and so does the list */
+@media (max-height: 900px) {
+	#fieldSquad { width: 250dp; }
+	.fieldMate { width: 150dp; }
+	.fieldMate.whole { width: 234dp; }
+	.fieldName, .fieldTold { font-size: 14dp; }
+	.whole .fieldName { font-size: 16dp; }
+	.fieldLine { height: 19dp; }
+}

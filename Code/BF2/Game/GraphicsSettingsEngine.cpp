@@ -370,8 +370,38 @@ std::string screenMode()
     return g_bf2Render && g_bf2Render->getWindow() ? kScreenModes[g_bf2Render->getScreenMode()] : "";
 }
 
+// A window as large as the screen has its title bar outside of it, and looks like none. It gets a smaller picture, and the one of before comes
+// back with the other modes.
+void sizeForMode(const std::string& wanted)
+{
+    IVideoOptions* const options = g_bf2Render && g_bf2Render->getRenderer() ? g_bf2Render->getRenderer()->getVideoOptions() : 0;
+    static const int kBefore = settingNamed("screen.sizeBefore");
+    if (!options || wanted == screenMode())
+        return;
+    const std::string now = options->getDynamicOption(1), before = state().choices.value(kBefore);
+    if (wanted != "window")
+    {
+        if (screenMode() == "window" && !before.empty())
+        {
+            options->setDynamicOption(1, before);
+            state().choices.forget(kBefore);
+        }
+        return;
+    }
+    int wide = 0, high = 0, roomWide = 0, roomHigh = 0;
+    g_bf2Render->getWindow()->roomInWindow(roomWide, roomHigh);
+    if (std::sscanf(now.c_str(), "%dx%d", &wide, &high) == 2 && wide <= roomWide && high <= roomHigh)
+        return;
+    const std::string fits = sizeForWindow(options->getDynamicOptionList(1), roomWide, roomHigh, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+    if (fits.empty())
+        return;
+    state().choices.setValue(kBefore, now);
+    options->setDynamicOption(1, fits);
+}
+
 void setScreenMode(const std::string& wanted)
 {
+    sizeForMode(wanted);
     for (int i = 0; i < 3; ++i)
         if (wanted == kScreenModes[i])
             g_bf2Render->setScreenMode(static_cast<BF2Render::ScreenMode>(i));
@@ -925,6 +955,8 @@ void confirm(bool keep)
     }
     writeVideoFile();
 }
+
+std::string cardName() { return state().machine.card; }
 
 Status status()
 {

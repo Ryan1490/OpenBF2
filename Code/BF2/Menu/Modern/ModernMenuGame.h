@@ -84,6 +84,20 @@ struct Round
     int                      seconds = 0;   // until it does, when that is known
 };
 
+// What he has done in the matches of his own computer: docs/career.md
+struct CareerScreen
+{
+    bool        there = false;              // a local profile is chosen
+    int         rank = 0;
+    std::string name, picture;              // of the rank, in the words of the game
+    std::string next, nextPicture;          // of the one after it; empty: there is none
+    long        points = 0, from = 0, until = 0;            // from: what this rank takes, until: the next one
+    int         toOpen = 0, opened = 0;     // weapons
+    long        teamwork = 0, kills = 0, deaths = 0, rounds = 0, won = 0, best = 0;
+    double      hours = 0.0;
+    long        ofRound = 0;                // the points of the round that is on, or has just ended
+};
+
 // Every function that can fail returns the name of a text for the player, empty when it went well.
 struct SpawnItem
 {
@@ -91,18 +105,21 @@ struct SpawnItem
     std::string why;                        // the name of the text that says why it cannot be had; empty: it can
     double      weight = 0.0;
     bool        chosen = false;
+    bool        opens = false;              // it is locked, and his rank lets him open it now: spawnOpen
 };
 
 struct SpawnFit                              // an accessory of the weapon that is chosen for a place
 {
     std::string id, name, icon;
     std::string type;                       // "optic": the text "fit.optic", or as it is; of one type he has one
+    std::string why;                        // as SpawnItem::why
+    bool        opens = false;
     bool        chosen = false;
 };
 
 struct SpawnSlot
 {
-    int                    slot = 0;        // ObjectTemplate.itemIndex
+    int                    slot = 0;        // ObjectTemplate.itemIndex: the key of its number takes it in the hands
     std::string            kind;            // the name of a text: "slot.3", or "slot." and what the file of the mod says
     std::vector<SpawnItem> items;           // one: there is nothing to choose
     std::vector<SpawnFit>  fits;            // those of one type after each other
@@ -119,6 +136,17 @@ struct SpawnPlace
     std::string name;                       // of the flag, or of the leader of the squad
     double      x = 0.0, z = 0.0;           // in the world
     bool        open = true, leader = false;
+    int         flag = -1;                  // of MapCard::flags: it is one of its places
+    std::string icon;                       // of the vehicle that it is in
+    bool        vehicle = false;            // in one; without an icon nobody has told this computer which
+};
+
+struct CardReady                            // at a flag of his side, where the server runs on this computer: what waits there at this moment
+{
+    int         flag = -1;                  // mapinfo::Flag::id
+    std::string name, icon;                 // of CardVehicle
+    int         ready = 0;
+    double      next = -1.0;                // seconds until another one; negative: none is on its way
 };
 
 struct SpawnMate
@@ -154,9 +182,24 @@ struct SpawnLine                            // of the chat
     int         from = Match;
 };
 
+struct CardPerson                           // on the map: of the page of his squad, of that where he comes in
+{
+    enum Kind { Mate, Hurt, Chosen, Himself, Order, Ally, Own, Ride };      // Own: of his squad; Ride: a vehicle with somebody of his side in it
+    double      x, z;
+    std::string label;
+    int         kind;
+    // What a press on him tells. No id: nothing.
+    std::string id, name, state, icon;
+    double      health;                     // 0 to 1; below 0: not told
+    std::vector<std::pair<std::string, std::string>> facts;     // the name of a text, and what stands beside it
+
+    CardPerson(double x = 0.0, double z = 0.0, const std::string& label = std::string(), int kind = Mate) : x(x), z(z), label(label), kind(kind), health(-1.0) {}
+};
+
 struct SpawnScreen
 {
     std::string team[2];                    // "US"
+    int         men[2] = { 0, 0 };          // players and bots of each
     int         side = 0;                   // 1 or 2
     std::vector<SpawnClass> classes;
     int         chosen = -1;                // of them
@@ -178,7 +221,81 @@ struct SpawnScreen
     double      wait = 0.0;                 // seconds until he may
     bool        asked = false;              // he wants to as soon as he may
     bool        alive = false;              // he is in the game and chooses for the next time
+    bool        down = false;               // he lies there and can still be helped up
+    bool        mayEnd = false;             // he may give this life up: he lives, or lies there
+    bool        mayRoam = false;            // he is dead, and the server lets the dead fly about
+    bool        mayClose = false;           // there is something behind the page: the match, or where he lies
+    bool        alone = false;              // he comes back by himself, without being asked: a setting of his profile
     std::shared_ptr<const MapCard> card;    // with the flags and tickets of now
+    std::vector<CardPerson> people;         // of his side
+    std::vector<CardReady>  ready;
+};
+
+// ---- his squad: Page::Squad, docs/squads.md
+
+struct SquadMan
+{
+    int         player = -1;
+    std::string name, icon, kind;           // his class, as the mod calls it
+    std::string weapon, vehicle;            // what he holds, what he is in; empty: not told, on foot
+    int         state = 4;                  // dice::hfe::squads::State
+    int         asks = 0;                   // while he calls for somebody: 1 a medic, 2 ammunition, 3 a repair
+    int         left = -1;                  // seconds that he can still be helped up; -1: he stands, or nobody knows
+    double      health = 0.0;               // 0 to 1
+    int         metres = -1;                // from the player; -1: one of the two is not in the match
+    double      x = 0.0, z = 0.0;
+    bool        leader = false, bot = false, talks = false, muted = false;
+};
+
+struct SquadOther
+{
+    int         id = 0;
+    std::string name;
+    std::vector<SquadMan> men;              // its leader first
+    bool        open = true, asks = false;  // there is room; its leader is asked first
+};
+
+struct SquadDuty                            // an order
+{
+    int         kind = 0;                   // SquadOrder::orderId: 4 to 10; 0: none
+    std::string place;                      // the flag that it is at
+    double      x = 0.0, z = 0.0;
+    int         metres = -1;
+    bool        asks = false;               // he may take it or not
+};
+
+struct SquadScreen
+{
+    int  side = 0;                          // 1 or 2
+    int         number = 0;
+    std::string name, leader;               // leader: when that is somebody else
+    bool        squadless = false, leads = false, commands = false, locked = false;
+    bool        alive = false;
+    double      x = 0.0, z = 0.0;           // where he is, then
+    std::vector<SquadMan>   men;            // beside him: who needs something first
+    std::vector<SquadMan>   free;           // for its leader: who of his side is in no squad
+    std::vector<SquadOther> others;
+    SquadDuty   fromCommander, fromLeader;
+    bool        speaks = false, idle = false;               // squads::Lead; idle: he may take the lead
+    int         untilNamed = 0, untilSpawn = 0;
+    bool        views = false;              // who waits may look through a mate
+    bool        voices = false;             // the server has them
+};
+
+struct FieldScreen                          // over the match while he plays
+{
+    bool shown = false;                     // he is in it, in a squad, and nothing else has the screen
+    std::vector<SquadMan> men;              // as SquadScreen::men
+    int  level = 1, list = 0;               // squads::Level and squads::Show: how much of it he wants
+    int  says = 0;                          // while he talks himself: 1 to his squad, 2 to the commander
+    // He lies there and can still be helped up.
+    bool   down = false;
+    int    left = -1;                       // seconds; -1: not told
+    double part = 0.0;                      // of the time that he has, 0 to 1
+    std::string medic, key;                 // who could help him and is near; the key to give up with
+    int    metres = -1;                     // to him
+    double gives = 0.0;                     // how much of the time he has held that key, 0 to 1
+    bool   roams = false;                   // he is dead and looks around with the free camera; `key` makes it follow somebody
 };
 
 // The shaders that the engine makes ahead while the player is at the main menu. He need not wait for them.
@@ -202,14 +319,14 @@ public:
     virtual std::vector<ProfileRow> profiles() = 0;
     virtual std::string login(int index, const std::string& password, bool remember) = 0;
     virtual std::string createProfile(const std::string& name) = 0;
+    virtual std::string renameProfile(int, const std::string&) { return std::string(); }        // ProfileRow::index; of an account it cannot be done
+    virtual bool playerOnline() { return false; }               // the profile that is chosen is that of an account
     virtual std::string deleteProfile(int index) = 0;
     virtual void logOut() = 0;
 
     virtual bool running() = 0;
     virtual void resume() = 0;
     virtual void leave() = 0;
-    virtual bool alive() { return false; }                      // his soldier is in the match
-    virtual void giveUp() {}                                    // and dies, so that he can come in anew
     virtual void quit() = 0;
     virtual void originalMenu() = 0;
     // Page::Leaving, between a game and the main menu: the name of its text, the level that is left, and how much of that is done.
@@ -268,6 +385,26 @@ public:
     virtual void spawnView(const SpawnView&) {}                 // before every picture while one does
     virtual void spawnNow(bool) {}                              // as soon as he may; false: he changes something first
     virtual void spawnClose() {}                                // a player who is in the game goes on
+    virtual void spawnEnd() {}                                  // SpawnScreen::mayEnd
+    virtual void spawnDismiss() {}                              // SpawnScreen::mayClose: the page goes, and nothing else happens
+    virtual void spawnRoam() {}                                 // SpawnScreen::mayRoam: the page goes until he opens it again
+    virtual void spawnAlone(bool) {}                            // SpawnScreen::alone
+    virtual void spawnOpen() {}                                 // the next weapon that his class unlocks: SpawnItem::opens
+
+    virtual CareerScreen career() { return CareerScreen(); }
+    virtual void forgetCareer() {}                              // it begins anew
+
+    // ---- his squad, the page beside that one: Page::Squad, docs/squads.md
+    virtual bool squadPage() { return false; }                  // there is one
+    virtual void pageTab(int) {}                                // 0: Page::Spawn, 1: Page::Squad
+    virtual SquadScreen squadScreen() { return SquadScreen(); }
+    virtual FieldScreen fieldScreen() { return FieldScreen(); }
+    virtual void squadLead(int) {}                              // SquadMan::player gets the lead
+    virtual void squadTake() {}                                 // the player himself does
+    virtual void squadRemove(int) {}
+    virtual void squadInvite(int) {}
+    virtual void squadMute(int, bool) {}
+    virtual void squadAnswer(bool) {}                           // SquadScreen::fromCommander
 
     virtual bool message(std::string& text) = 0;                // why the last game ended, in the game's own words
     virtual std::string gameText(const std::string& key, const std::string& otherwise) = 0;

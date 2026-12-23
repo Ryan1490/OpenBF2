@@ -1,0 +1,37 @@
+<rml>
+<head>
+	<title>OpenBF2 field</title>
+	<link type="text/rcss" href="menu.rcss"/>
+	<link type="text/rcss" href="field.rcss"/>
+</head>
+<body class="page field" data-model="field">
+	<!-- he lies there: how long a medic can still help him, and the way to end it -->
+	<div id="downShade" data-if="fieldDown"></div>
+	<div id="down" data-if="fieldDown">
+		<div id="downTitle">{{ 'down.title' | t }}</div>
+		<div id="downAbout">{{ 'down.about' | t }}</div>
+		<div id="downLeft" data-if="downLeft != ''">{{downLeft}}</div>
+		<div class="downRail" data-if="downLeft != ''"><div class="downFill" data-style-width="downPart"></div></div>
+		<div class="downLine"><div class="downCaption">{{ 'down.medic' | t }}</div><div class="downMedic">{{downMedic}}</div></div>
+		<div class="downLine" data-if="downKey != ''"><div class="downKey">{{downKey}}</div><div class="downGive">{{ 'down.hold' | t }}</div><div class="downRail grow"><div class="downHeld" data-style-width="downGives"></div></div></div>
+	</div>
+
+	<!-- he is dead and flies about -->
+	<div id="roam" data-if="fieldRoams">
+		<div class="downKey">{{ 'roam.key' | t }}</div><div class="roamDoes">{{ 'roam.back' | t }}</div>
+		<div class="downKey" data-if="downKey != ''">{{downKey}}</div><div class="roamDoes" data-if="downKey != ''">{{ 'roam.follow' | t }}</div>
+	</div>
+
+	<!-- his squad: who needs something first -->
+	<div id="fieldSquad">
+		<div id="fieldSays" data-if="fieldSays != ''"><div class="fieldTalks"></div><div>{{fieldSays}}</div></div>
+		<div class="fieldMate" data-for="one : fieldMates" data-class-whole="one.whole" data-class-down="one.state == 0" data-class-hurt="one.state == 1" data-class-asks="one.state == 2" data-class-away="one.state == 4">
+			<div class="fieldIcon" data-if="one.whole" data-style-decorator="one.icon"></div>
+			<div class="fieldWho">
+				<div class="fieldLine"><div class="fieldName">{{one.name}}</div><div class="fieldTalks" data-if="one.talks"></div><div class="fieldTold" data-if="one.whole">{{one.told}}</div></div>
+				<div class="fieldRail"><div class="fieldLife" data-style-width="one.health"></div></div>
+			</div>
+		</div>
+	</div>
+</body>
+</rml>

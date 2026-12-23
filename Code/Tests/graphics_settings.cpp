@@ -312,8 +312,17 @@ void theRate()
 
 } // anonymous namespace
 
+static void windows()
+{
+    const std::vector<std::string> modes = { "800x600@60Hz", "1920x1080@60Hz", "2560x1080@60Hz", "2560x1080@144Hz", "2560x1440@144Hz", "3440x1440@165Hz" };
+    check(sizeForWindow(modes, 3424, 1360, 3440, 1440) == "2560x1080@144Hz", "a window on a wide screen: smaller, and as wide for its height");
+    check(sizeForWindow(modes, 1904, 1000, 1920, 1080) == "800x600@60Hz", "without one of its shape the largest that there is room for");
+    check(sizeForWindow(modes, 640, 480, 640, 480).empty() && sizeForWindow({ "x" }, 3000, 2000, 1920, 1080).empty(), "none fits, none can be read");
+}
+
 int main(int argc, char** argv)
 {
+    windows();
     theList();
     theRenderer();
     if (argc > 1)

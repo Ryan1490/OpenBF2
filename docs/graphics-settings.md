@@ -58,6 +58,9 @@ resolution goes back after 15 seconds without a confirmation.
 kept in our file and read before there is a window. `+fullscreen 0` keeps a window for that run, unless the player chose
 borderless or chooses again on the page.
 
+- A window has a title bar by which it can be moved while a page is open, and one size: that of the picture. A picture as large as the screen
+  would have that bar outside of it, so the largest one that fits, with the shape of the screen where there is one, takes its place
+  (`sizeForWindow`), and the one of before comes back with the other modes. In a match the hidden pointer never reaches the bar.
 - Borderless is a windowed device whose back buffer is as large as the monitor. Whoever sizes the window, it keeps the
   monitor's area (`WM_WINDOWPOSCHANGING`, `Game/Main/BF2Window.cpp`), so the resolution has no effect and is not offered.
 - That window has the box to minimise (`WS_MINIMIZEBOX`), so that the taskbar and Windows+D can put it away, and is never above the other

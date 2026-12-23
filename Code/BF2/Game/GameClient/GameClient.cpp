@@ -41,6 +41,7 @@
 #include "../GameServer/ServerInfo.h"
 #include "../Weather/WeatherEngine.h"            // [CHOSEN, not recovered] docs/weather.md
 #include "../Kits/KitEngine.h"                  // [CHOSEN, not recovered] docs/kits.md
+#include "../Squads/SquadEngine.h"              // [CHOSEN, not recovered] docs/squads.md
 #include "../GameLogic/ActionBuffer.h"           // connectionWatchdog: the buffer size gate
 #include "../Common/PlayerActionManager.h"        // queueLocalAction: the send array
 #include "../Common/PlayerAction.h"               // sampleLocalInput: the set/get round trip
@@ -2484,6 +2485,11 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
         kits::rulesReceived(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
         return;
     }
+    if (static_cast<DataBlockReadyEvent*>(node)->m_blockEventId == squads::kStateBlock)         // [CHOSEN, not recovered] docs/squads.md
+    {
+        squads::stateReceived(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
+        return;
+    }
     // 4D5A4C: a restarted demo playback has already seen its blocks.
     if (demoPlaybackActive(m_demoRecorder) && m_demoRecorder->playbackPlaying)
         return;
@@ -2512,7 +2518,10 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
         if (serverInfo->m_block.voipEnabled)                                    // +0x31
             gameLogic->startupVoipClient();                                     // +0x25C
         if (serverInfo->getRequestResponse())
+        {
             kits::joins();                                                      // [CHOSEN, not recovered] docs/kits.md
+            squads::joins();                                                    // [CHOSEN, not recovered] docs/squads.md
+        }
         // 4D5B71: a demo playback never answers with a ClientInfo.
         if (serverInfo->getRequestResponse() && !demoPlaybackActive(m_demoRecorder))
         {

@@ -51,6 +51,7 @@ int main()
     chosen[LevelTwo] = 4;
     chosen[Vehicles] = OnFoot;
     chosen[Realistic] = 1;
+    chosen[FreeCamera] = 0;
     check(rulesOf(textOf(chosen)) == chosen, "rules come back out of their text");
     check(rulesOf("") == plain && rulesOf("nonsense") == plain, "no rules in the text");
     check(rulesOf("3")[LevelOne] == 3 && rulesOf("3")[LevelTwo] == -1, "an older, shorter text");
@@ -183,6 +184,29 @@ int main()
     check(linesOf(mixed, false, 0) == std::vector<std::string>(1, "openbf2.kits.mixing 2") && rulesOf(textOf(mixed)) == mixed && !ofBots(Kits), "kits: things of the same army");
     const std::vector<std::string> undone = linesToUndo();
     check(std::find(undone.begin(), undone.end(), "openbf2.kits.mixing 0") != undone.end(), "kits: the next match begins with those of its mod");
+    Rules quiet;
+    check(quiet[IdleLeader] == 180 && linesOf(quiet, false, 0).empty(), "a quiet leader: three minutes, and nothing is said");
+    quiet[IdleLeader] = 0;
+    check(linesOf(quiet, false, 0) == std::vector<std::string>(1, "openbf2.squads.idleLeader 0") && rulesOf(textOf(quiet)) == quiet && !ofBots(IdleLeader), "he may stay as long as he likes");
+    check(has(undone, "openbf2.squads.idleLeader 180"), "the next match begins with three minutes again");
+
+    Rules lying;
+    check(lying[WaitFrom] == 0 && lying[Unlocks] == AllUnlocks && linesOf(lying, false, 0).empty(), "the wait is that of the original game, everything is open; the server is told without a line");
+    lying[WaitFrom] = 1;
+    lying[Unlocks] = CareerUnlocks;
+    check(rulesOf(textOf(lying)) == lying && !ofBots(WaitFrom) && !ofBots(Unlocks), "both are kept with the match");
+    Rules flying;
+    check(flying[FreeCamera] == 1 && linesOf(flying, false, 0).empty(), "the dead may fly about; the server is told without a line");
+    flying[FreeCamera] = 0;
+    check(rulesOf(textOf(flying)) == flying && !ofBots(FreeCamera), "or not, and that is kept with the match");
+    const std::string shorter = textOf(farther).substr(0, textOf(farther).rfind('_'));
+    check(rulesOf(shorter)[FreeCamera] == 1 && rulesOf(shorter.substr(0, shorter.rfind('_')))[Unlocks] == AllUnlocks, "a match of before there were these choices has the standard ones");
+
+    // ---- the name of a player, in his file ----
+    const std::string profile = "LocalProfile.setName \"Old\"\r\nLocalProfile.setNick \"Old\"\r\nLocalProfile.setGamespyNick \"\"\r\nLocalProfile.setNumTimesLoggedIn 4";
+    check(modernmenu::renamed(profile, "New") == "LocalProfile.setName \"New\"\r\nLocalProfile.setNick \"New\"\r\nLocalProfile.setGamespyNick \"\"\r\nLocalProfile.setNumTimesLoggedIn 4",
+          "another name, and nothing else");
+    check(modernmenu::renamed(profile, "a\"b").empty() && modernmenu::renamed("rem empty", "New").empty() && modernmenu::renamed("", "New").empty(), "a name or a file that will not do");
 
     // ---- what suits a map ----
     Ground ground;

@@ -27,9 +27,13 @@ void asked(const std::wstring& text);           // likewise: a question to him, 
 // of the scores, which are the HUD's; the page is back when he lets go of it.
 bool frame(bool wanted, bool scores);
 bool shown();
+bool interfaceDrawn();                          // a film or a picture may be without the HUD
 void stop();                                    // the page cannot be drawn: the screen of the mod comes back
 
 modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const Help& help);
+std::string classOf(world::IPlayer& player, const Help& help, std::string& icon);       // as the mod calls it, and its picture
+std::string weaponName(const std::string& item, const Help& help);
+std::string plainName(const std::string& item);                                         // "usrif_m4" is "M4": better than no name
 void side(int team);
 void kit(int place);
 void item(int slot, const std::string& name);
@@ -43,8 +47,14 @@ void say(int to, const std::string& text);      // modernmenu::SpawnLine::From; 
 void look(int player);                          // over the shoulder of this mate; -1: back to the place
 bool views();                                   // whether a thing can stand before him in three dimensions
 void view(const modernmenu::SpawnView& view);   // in the next picture alone
+void dismiss();                                 // the page goes and nothing else happens: he neither comes in nor gives up
+void open();                                    // the page, whatever he does: for his next life
 void now(bool wants);
 void close();
+void end();                                     // of this life: he dies, or lies there and waits for nobody
+void roam();                                    // with the free camera, until he opens the page again
+void alone(bool on);                            // he comes back by himself, as in the original game
+void openNext();                                // one more of what his class can unlock, by his rank: docs/career.md
 
 } // namespace spawning
 } // namespace modern
