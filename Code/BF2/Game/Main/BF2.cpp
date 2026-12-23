@@ -12,6 +12,7 @@
 #include "../../Core/System.h"                      // [INFERRED] Core/System.cpp attested (anon-ns)
 #include "../../IO/SettingsManager.h"               // [INFERRED] IO/SettingsManager.cpp attested
 #include "../../Core/SettingsRepostitory.h"
+#include "../../IO/Console/Console.h"                  // io::mainConsole
 #include "CommandLineJoin.h"                         // [CHOSEN] the argv join of the console entries
 
 // [UNRESOLVED] memory_update_modules takes const char*, but this call omits it.
@@ -814,7 +815,10 @@ static int bf2MessageHandler(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
         if (settings->boolGet("GSDedicated", false))
             return 0;
-        pushConsoleChar(static_cast<char>(wParam)); // every character, console open or not
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "The key of the console no longer types into it": retail
+        // pushes every character, console open or not, and leaves out only 0xA7 when it reads them.
+        if (!(((lParam >> 16) & 0xFF) == 0x29 && io::mainConsole && io::mainConsole->getConsoleActive()))
+            pushConsoleChar(static_cast<char>(wParam));
         if (!menuLogic || (menuLogic->getConsole() && menuLogic->getConsole()->getConsoleActive()))
             return 0;                               // an open console owns the keys
         if (!GetAsyncKeyState(VK_CONTROL) || (GetAsyncKeyState(VK_CONTROL) && GetAsyncKeyState(VK_MENU)))
