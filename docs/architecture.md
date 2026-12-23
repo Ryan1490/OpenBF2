@@ -925,7 +925,10 @@ not start a game or validate asset creation in a level.
 `[CHOSEN, not recovered]` New profiles and an explicit restore of audio defaults use
 provider `hardware` and quality `High` on every platform. The rounded physical-memory
 check retains `Low` below 768 MB. Software, Low and Medium remain selectable, and loading
-an existing `Audio.con` applies its saved values through the same setters as before.
+an existing `Audio.con` preserves explicit software, hardware and creative choices.
+An [empty provider](retail-fixes.md#empty-provider-no-longer-silences-later-starts)
+uses the default before comparing records. A failed first open cannot save the
+empty startup marker. Writing settings never marks that open as successful.
 The [full-width memory read](retail-fixes.md#new-profiles-get-the-audio-quality-the-memory-check-intended)
 is a retail fix; preferring hardware and High is a separate port policy. Software with
 Low or Medium can lose single-fire weapon sounds on macOS; hardware with High avoids
@@ -982,7 +985,7 @@ to High on other providers. High is never downgraded.
 existing software/Low/Medium settings, and High on every provider through the real
 settings owner and typed sound observers. It also checks an initial hardware-open failure
 followed by a successful software retry, retaining High and the wrapper's original result.
-Run its `.cmd` runner on Windows x86, or
+Run its `.cmd` runner on Windows (x86 by default, pass `x64` for the native client), or
 `sh Code/Tests/audio_settings_runtime.sh <build-directory>` on macOS x86_64.
 This fixture opens no audio device.
 

@@ -60,6 +60,8 @@ int physicalMemoryMegabytes()
     }
 }
 
+constexpr const char* defaultProvider = "hardware";
+
 // [INFERRED] Table names. Provider codes pair software/hardware/creative rows
 // without and with EAX: 6/0, 1/2, 3/4. Preserve the signed entry test.
 const int providerCodes[6] = { 6, 0, 1, 2, 3, 4 };
@@ -83,7 +85,7 @@ void AudioSettingsData::reset()
     // [CHOSEN, not recovered] All-platform audio defaults (docs/architecture.md,
     // "Client audio defaults"). Retail BF2.exe 0x4B0C10 selects software and
     // Low/Medium at 768 MB; keep its low-memory guard, otherwise prefer High.
-    provider = "hardware";
+    provider = defaultProvider;
     soundQuality = physicalMemoryMegabytes() < 768 ? "Low" : "High";
     effectsVolume = 1.0f;
     helpVoiceVolume = 1.0f;
@@ -253,7 +255,17 @@ std::string AudioSettings::getFileName() { return std::string("Audio.con"); }
 std::string AudioSettings::getSettingsScript()
 {
     std::stringstream stream;
-    m_current.write(stream);
+    // [CHOSEN, not recovered] Retail fix "Empty provider no longer silences later starts".
+    // Until the first successful apply, retain the requested profile even if the
+    // device is offline. Never promote it to current just because it was saved.
+    const AudioSettingsData& saved = m_current.provider.empty() ? m_pending : m_current;
+    if (m_providers.getValue(saved.provider.c_str()) < 0) {
+        AudioSettingsData valid(saved);
+        valid.provider = defaultProvider;
+        valid.write(stream);
+    } else {
+        saved.write(stream);
+    }
     return stream.str();
 }
 
@@ -361,8 +373,17 @@ std::vector<std::string> AudioSettings::getSoundQualityNames(int* count)
 // BF2.exe 0x004B1750.
 bool AudioSettings::apply(bool reportErrors)
 {
+    // [CHOSEN, not recovered] Retail fix "Empty provider no longer silences later starts".
+    // Repair only the incoming record. The empty current record is also used
+    // internally for the initial software retry and must stay untouched.
+    if (g_bfSound && m_pending.provider.empty())
+        m_pending.provider = defaultProvider;
     bool result = true;
     if (hasChanges()) {
+        if (!g_bfSound) {
+            m_status = 1;
+            return false;
+        }
         result = applyRecord(m_pending, reportErrors);
         if (result) {
             m_current.copyFrom(m_pending);
