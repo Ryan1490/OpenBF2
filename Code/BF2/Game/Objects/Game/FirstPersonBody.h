@@ -94,7 +94,7 @@ struct View {
         static const std::string roles[]={"stand_rightFootBack","stand_walk","stand_run",
             "stand_sprint","crouch_still","crouch_move","prone_still","prone_move","stand_leftFootBack"};
         Selection s=hybrid::select(posture,sprint,motion);
-        auto* group=manager->getBundleByName(roles[s.gait]);
+        const auto* group=manager->getBundleByName(roles[s.gait]);
         if (!group && s.gait==0) group=manager->getBundleByName(roles[8]);
         if (!group) return false;
         auto* primary=group->getAnimation(s.primary);
