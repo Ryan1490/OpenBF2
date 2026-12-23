@@ -270,7 +270,8 @@ world::IPlayer* lookedAt(world::IPlayer& player)
     const std::map<int, int>::const_iterator one = squadView() ? s_looks.find(player.getId()) : s_looks.end();
     // docs/cameras.md: who commands sees through everybody of his side, over the dish; who waits to come in, through his squad.
     const bool commands = player.getIsCommander() && player.getIsAlive() && command::seesCameras(player.getTeam());
-    if (one == s_looks.end() || (!commands && (player.getIsAlive() || !player.getSquadId() || !command::squadSees(player.getTeam()))))
+    const bool waits = !player.getIsAlive() || player.getIsSquadLeader();       // a leader has the men of his squad while he fights, too
+    if (one == s_looks.end() || (!commands && (!waits || !player.getSquadId() || !command::squadSees(player.getTeam()))))
         return 0;
     world::IPlayer* const mate = world::playerManager->getPlayerFromId(one->second);
     return mate && mate != &player && mate->getIsAlive() && mate->getCamera() && mate->getTeam() == player.getTeam()

@@ -152,6 +152,8 @@ struct State
     bool                   failed;          // for that target; not tried again
 };
 State g_state;
+Copy g_stills[kStills];
+const UINT kStillWide = 384, kStillHigh = 216;
 
 template <class T> void drop(T*& what)
 {
@@ -334,6 +336,74 @@ bool feed(IDirect3DDevice9* device, IDirect3DSurface9* target, const Feed& look)
     before->Apply();
     before->Release();
     return copied;
+}
+
+bool keep(IDirect3DDevice9* device, IDirect3DSurface9* target, int place, const float* part)
+{
+    State& s = g_state;
+    D3DSURFACE_DESC desc;
+    if (!device || !target || place < 0 || place >= kStills || FAILED(target->GetDesc(&desc)) || !ready(device, desc))
+        return false;
+    Copy& still = g_stills[place];
+    if (!still.surface && !make(device, still, kStillWide, kStillHigh))
+    {
+        drop(still.texture);
+        return false;
+    }
+    // By halves: one step from the whole screen would leave most of its points out.
+    if ((s.whole && FAILED(device->StretchRect(target, 0, s.whole, 0, D3DTEXF_NONE)))
+        || FAILED(device->StretchRect(s.whole ? s.whole : target, 0, s.half.surface, 0, D3DTEXF_LINEAR))
+        || FAILED(device->StretchRect(s.half.surface, 0, s.quarter[0].surface, 0, D3DTEXF_LINEAR)))
+        return false;
+    const Copy& from = s.quarter[0].width >= kStillWide ? s.quarter[0] : s.half;
+    RECT cut = { static_cast<LONG>(part[0] * from.width), static_cast<LONG>(part[1] * from.height), static_cast<LONG>(part[2] * from.width), static_cast<LONG>(part[3] * from.height) };
+    return cut.right > cut.left && cut.bottom > cut.top && SUCCEEDED(device->StretchRect(from.surface, &cut, still.surface, 0, D3DTEXF_LINEAR));
+}
+
+bool stills(IDirect3DDevice9* device, IDirect3DSurface9* target, const Still* all, int count)
+{
+    State& s = g_state;
+    D3DSURFACE_DESC desc;
+    IDirect3DStateBlock9* before = 0;
+    if (!device || !target || FAILED(target->GetDesc(&desc)) || !ready(device, desc) || FAILED(device->CreateStateBlock(D3DSBT_ALL, &before)))
+        return false;
+    IDirect3DSurface9* depth = 0;
+    device->GetDepthStencilSurface(&depth);
+    device->SetDepthStencilSurface(0);
+    settle(device);
+    bool drawn = false;
+    for (int i = 0; i < count; ++i)
+    {
+        const Still& one = all[i];
+        if (one.place < 0 || one.place >= kStills || !g_stills[one.place].texture)
+            continue;
+        struct Corner { float x, y, z, w, u, v; } corners[4];
+        for (int k = 0; k < 4; ++k)
+        {
+            const Corner corner = { (k & 1 ? one.right : one.left) - 0.5f, (k & 2 ? one.bottom : one.top) - 0.5f, 0.0f, 1.0f, k & 1 ? 1.0f : 0.0f, k & 2 ? 1.0f : 0.0f };
+            corners[k] = corner;
+        }
+        const float look[4] = { 0.35f, 0.82f, 1.0f, 0.0f };             // paler than what is live
+        device->SetTexture(0, g_stills[one.place].texture);
+        device->SetPixelShader(s.look);
+        device->SetPixelShaderConstantF(0, look, 1);
+        drawn = SUCCEEDED(device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(Corner))) || drawn;
+    }
+    device->SetTexture(0, 0);
+    device->SetDepthStencilSurface(depth);
+    drop(depth);
+    before->Apply();
+    before->Release();
+    return drawn;
+}
+
+void forget()
+{
+    for (Copy& still : g_stills)
+    {
+        drop(still.surface);
+        drop(still.texture);
+    }
 }
 
 void release()

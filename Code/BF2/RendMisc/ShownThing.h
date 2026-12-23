@@ -23,12 +23,24 @@ struct Feed
     float time = 0.0f;                      // seconds: it is another noise in each picture
 };
 
+// A small picture of what the screen showed some time ago, in its place behind a page: docs/cameras.md.
+const int kStills = 10;
+struct Still
+{
+    int   place = 0;                        // which one, below kStills
+    float left = 0.0f, top = 0.0f, right = 0.0f, bottom = 0.0f;         // pixels
+};
+
 struct Backdrop
 {
     float soft = 0.0f;                      // 0 to 1: out of focus and pale; 0: nothing is done
     float light = 1.0f;                     // how much of the light is left
     bool  feeds = false;                    // the picture of a camera
     Feed  feed;
+    int   keep = -1;                        // the picture as it is now goes to that place
+    float part[4] = { 0.0f, 0.0f, 1.0f, 1.0f };                 // what of the screen: left, top, right, bottom, 0 to 1
+    int   stills = 0;
+    Still still[kStills];
 };
 
 } // namespace hfe

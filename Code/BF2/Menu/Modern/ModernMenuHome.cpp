@@ -85,7 +85,12 @@ Home::Home(Rml::Context& context, Game& game, Text text, std::function<void()> o
               found = m_context.GetDocument(i)->GetElementById(id);
           return found;
       }),
-      m_command(game, m_card, m_record, m_text, [this] { return m_context.GetDimensions(); }),
+      m_command(game, m_card, m_record, m_text, [this] { return m_context.GetDimensions(); }, [this](const char* id) {
+          Rml::Element* found = nullptr;
+          for (int i = 0; !found && i < m_context.GetNumDocuments(); ++i)
+              found = m_context.GetDocument(i)->GetElementById(id);
+          return found;
+      }),
       m_career(game, m_text),
       m_rules(m_setup, m_matches, m_text)
 {

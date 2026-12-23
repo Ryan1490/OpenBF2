@@ -1846,6 +1846,7 @@ bool rendererReleaseD3DDevice(void* renderer)
     // lists the holders of device references (Platform/Gfx/Metal/RefTrace.h); no effect otherwise.
     bf2metalRefTraceReport(b->device);
 #endif
+    soft::forget();
     soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h, PageFade.h, DeepPicture.h
     sightDotRelease();                          // SightDotDraw.cpp
     film::release();
@@ -2006,6 +2007,7 @@ void noteResetSuccess(RendDX9Base* b)
 bool resetDevice(void* renderer)
 {
     RendDX9Base* const b = baseOf(renderer);
+    soft::forget();
     soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h, PageFade.h, DeepPicture.h
     sightDotRelease();                          // SightDotDraw.cpp
     film::release();

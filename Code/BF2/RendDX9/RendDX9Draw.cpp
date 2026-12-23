@@ -496,9 +496,13 @@ void rendererSoftenBehind()
     Backdrop back;
     ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kBackdropEvent, &back, 0.0f);
     IDirect3DSurface9* target = 0;
-    if ((!(back.soft > 0.0f) && !back.feeds) || FAILED(device()->GetRenderTarget(0, &target)))
+    if ((!(back.soft > 0.0f) && !back.feeds && back.keep < 0 && back.stills <= 0) || FAILED(device()->GetRenderTarget(0, &target)))
         return;
-    s_backed = back.feeds ? soft::feed(device(), target, back.feed) : soft::draw(device(), target, back.soft, 0, back.light);
+    s_backed = back.feeds ? soft::feed(device(), target, back.feed) : back.soft > 0.0f && soft::draw(device(), target, back.soft, 0, back.light);
+    if (back.keep >= 0)
+        s_backed = soft::keep(device(), target, back.keep, back.part) || s_backed;
+    if (back.stills > 0)
+        s_backed = soft::stills(device(), target, back.still, back.stills) || s_backed;
     target->Release();
 }
 
