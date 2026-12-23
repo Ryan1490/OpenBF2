@@ -69,7 +69,8 @@ float SunThere(float3 place)
 	return lit;
 }
 
-// The same for all of a cell and some of its neighbours: one look alone draws a column wherever the edge of a shadow lies between two.
+// The same for all of a cell and some of its neighbours: one look alone draws a column wherever the edge of a shadow lies between two. Close
+// to the eye a cell is small, and the shade of one bough after another would go over the whole picture as one runs: five metres there.
 float SunAround(float2 at, float along)
 {
 	float2 cell = AirTiles.zw * AirTiles.xy * 3.0;              // one and a half of them: `at` goes from -1 to 1
@@ -80,9 +81,40 @@ float SunAround(float2 at, float along)
 		float2 there = at + off.xy * cell;
 		float deep = max(along + off.z * 1.5 / WeatherData[20].w, 0.0);
 		float3 way = normalize(AirRays[0].xyz * there.x + AirRays[1].xyz * there.y + AirRays[2].xyz);
-		lit += SunThere(WeatherData[16].xyz + way * (deep * deep / WeatherData[16].w));
+		float far = deep * deep / WeatherData[16].w;
+		lit += SunThere(WeatherData[16].xyz + way * far + off.zxy * (5.0 * saturate(1.2 - far / 50.0)));
 	}
 	return lit * 0.125;
+}
+
+// How much of the sky a slice sees, `wide` metres around its middle: a tree is no roof for a mist. And a roof ends at a line: by one look
+// the whole slice would be under it or not, and whatever stands there would beat, lighter and darker, as one runs up to it.
+float OpenAround(float3 place, float wide)
+{
+	float open = 0.0;
+	for (int k = 0; k < 8; k++)
+	{
+		float close, known;
+		float2 turn;
+		sincos(k * 2.4, turn.x, turn.y);
+		float4 at = FromAbove(place + float3(turn.x, 0.0, turn.y) * (wide * sqrt((k + 0.5) * 0.125)), close, known);
+		open += max(RoofLook(at), 1.0 - known) * 0.125;
+	}
+	return max(open, CarriedIn(place));
+}
+
+// So far into the volume: how much of the mist there is, against that on the ground, and the wisp that lies there. `shows`: of the wisps.
+float2 MistThere(float3 way, float deep, float shows)
+{
+	float3 there = WeatherData[16].xyz + way * (deep * deep / WeatherData[16].w);
+	float2 mist = float2(exp(-max((there.y - LandAt(there).y) * WeatherData[21].y, -1.0)), 0.5);
+	if (AirDrift.w > 0.0)
+	{
+		float here = tex3Dlod(ShapeSampler, float4((there + AirDrift.xyz * 1.4) / float3(130.0, 60.0, 130.0) + 0.37, 0.0)).r;
+		mist.x *= 1.0 + shows * (1.6 * smoothstep(0.15, 0.85, here) - 0.8);
+		mist.y = lerp(0.5, here, shows);
+	}
+	return mist;
 }
 
 float4 PlacePixel(Corner input, uniform bool shafts) : COLOR0
@@ -94,17 +126,21 @@ float4 PlacePixel(Corner input, uniform bool shafts) : COLOR0
 	float along = (slice + 0.5) / WeatherData[20].w;
 	float3 place = WeatherData[16].xyz + way * (along * along / WeatherData[16].w);
 
-	float open = OpenSky(place);
+	float open = OpenAround(place, max(1.2 * (2.0 * slice + 1.0) / (WeatherData[20].w * WeatherData[20].w * WeatherData[16].w), 6.0));
 	float above = place.y - LandAt(place).y;
-	float fog = WeatherData[21].x * exp(-max(above * WeatherData[21].y, -1.0));
-	float bank = 0.5, wisp = 0.5;
+	// Wisps are for the distance: what is close to the eye lies over all of the picture, and whoever ran from one to the next would see
+	// everything beat with it.
+	float shows = saturate(along * along / (60.0 * WeatherData[16].w) - 0.15);
+	// Three places in the depth of a slice: they are not much larger than that, and it goes through them as one walks.
+	float third = 1.0 / (3.0 * WeatherData[20].w);
+	float2 before = MistThere(way, along - third, shows), middle = MistThere(way, along, shows), beyond = MistThere(way, along + third, shows);
+	float fog = (before.x + middle.x + beyond.x) * WeatherData[21].x / 3.0, bank = 0.5, wisp = middle.y;
 	if (AirDrift.w > 0.0)
 	{
 		// Banks as long as a street, and wisps in them. On the whole there is as much of it as without, and never so little that somebody
 		// would see much further than those who are spared this.
 		bank = tex3Dlod(ShapeSampler, float4((place + AirDrift.xyz) / float3(620.0, 150.0, 620.0), 0.0)).r;
-		wisp = tex3Dlod(ShapeSampler, float4((place + AirDrift.xyz * 1.4) / float3(130.0, 60.0, 130.0) + 0.37, 0.0)).r;
-		fog *= (0.65 + 0.7 * smoothstep(0.1, 0.9, bank)) * (0.2 + 1.6 * smoothstep(0.15, 0.85, wisp));
+		fog *= 1.0 + (0.3 + 0.7 * shows) * (0.7 * smoothstep(0.1, 0.9, bank) - 0.35);
 	}
 	float sand = 0.0, bright = 1.0;
 	if (WeatherData[26].w > 0.5)
@@ -134,8 +170,9 @@ float4 PlacePixel(Corner input, uniform bool shafts) : COLOR0
 	// As MistAlong, with what stands between the sun and this place.
 	float share = WeatherData[23].w;
 	float lit = CloudsOver(place) / WeatherData[6].w;
+	// In thick air the light comes from all around: what is shaded there within some ten metres is as bright as the rest.
 	if (shafts)
-		lit *= SunAround(at, along);
+		lit *= lerp(SunAround(at, along), 1.0, saturate(20.0 * (fog + sand)));
 	float3 sun = MistSun(way) * lit * AirWarm.rgb;
 	float3 light = color * (1.0 - share + share * sun) * (0.6 + 0.4 * open);
 	if (shafts && AirClouds.w > 0.5)
