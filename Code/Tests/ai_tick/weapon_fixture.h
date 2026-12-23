@@ -72,4 +72,8 @@ struct SecurityWeapon : dice::hfe::ai::IWeapon {
     bool hasTargetLocked() const override { std::abort(); }
     dice::hfe::ai::IAIObject* getLockedTarget() const override { std::abort(); }
     const std::string& getName() const override { std::abort(); }
+    float getBombingAltitude() const override { std::abort(); }
+    const dice::hfe::ai::WeaponUse& getUse() const override { std::abort(); }
+    int getProjectileTargets() const override { std::abort(); }
+    float getStandoffRange() const override { std::abort(); }
 };

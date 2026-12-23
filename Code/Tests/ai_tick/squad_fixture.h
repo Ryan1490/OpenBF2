@@ -30,4 +30,6 @@ struct FormationGame : dice::hfe::ai::IAIGame {
     void setIsPrecaching(bool) override { std::abort(); }
     bool getIsPrecaching() const override { std::abort(); }
     void enemySpottedByAI(dice::hfe::world::IPlayer*,dice::hfe::world::IObject*) const override { std::abort(); }
+    bool isVehicleSpawnGroup(int) const override { std::abort(); }
+    int isInsideGroundCombatArea(const Vec3&) const override { std::abort(); }
 };
