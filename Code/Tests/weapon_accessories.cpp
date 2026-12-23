@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] docs/accessories.md: Game/Kits/Accessories. No game data: the weapon is made up.
 #include "../BF2/Game/Kits/Accessories.h"
 
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -92,8 +93,59 @@ static const char kWeapon[] =
     "ObjectTemplate.soundFilename \"objects/weapons/handheld/usrif_test/sounds/fire.wav\"\n"
     "ObjectTemplate.volume 1\n";
 
+void shared()
+{
+    // one sight for two weapons: its mesh has its own space, and each weapon says where its rail is
+    Rack rack;
+    std::vector<std::string> complaints;
+    readAccessories("AccessoryTemplate.create acog optic\nAccessoryTemplate.fits picatinny\nAccessoryTemplate.part acog_piece\nAccessoryTemplate.eyePoint 0/0.03/-0.12\n"
+                          "AccessoryTemplate.create laser side\nAccessoryTemplate.fits picatinny\nAccessoryTemplate.part laser_piece 0.01/0/0\n"
+                          "WeaponTemplate.rail scar optic picatinny 0/0.0975/-0.07\nWeaponTemplate.rail m4 optic picatinny 0/0.05/-0.05\nWeaponTemplate.rail m4 side picatinny 0.02/0/0.3\n"
+                          "WeaponTemplate.eyePoint scar 0/0.1428/-0.2192/0.59\nWeaponTemplate.place m4 acog 0/0.05/-0.04\n", rack, complaints);
+    check(complaints.empty(), "places and eyes are understood");
+    const std::string scar = "ObjectTemplate.create GenericFireArm scar\n", m4 = "ObjectTemplate.create GenericFireArm m4\n";
+    const std::string one = variantText(rack, "scar", scar, std::vector<std::string>(1, "acog")), other = variantText(rack, "m4", m4, std::vector<std::string>(1, "acog"));
+    check(one.find("ObjectTemplate.addTemplate acog_piece\nObjectTemplate.setPosition 0/0.0975/-0.07\n") != std::string::npos, "on the rail of the one");
+    check(other.find("ObjectTemplate.addTemplate acog_piece\nObjectTemplate.setPosition 0/0.05/-0.04\n") != std::string::npos, "and where the mod wants it on the other");
+    check(variantText(rack, "m4", m4, std::vector<std::string>(1, "laser")).find("ObjectTemplate.setPosition 0.03/0/0.3\n") != std::string::npos, "a part with a place of its own is as far from the rail");
+    check(aimedWith(rack, "SCAR", *accessoryOf(rack, "acog")) == "0/0.0153/-0.0292/0.59", "his eye comes behind the sight");
+    check(aimedWith(rack, "m4", *accessoryOf(rack, "acog")).empty(), "nothing is known of the eye behind the m4");
+    readAccessories("WeaponTemplate.rail scar optic picatinny here\nWeaponTemplate.eyePoint m4 0/1\nWeaponTemplate.place m4\n", rack, complaints);
+    check(complaints.size() == 3, "a place is three numbers");
+
+    // its iron sights are not there under a scope, and no other mesh is needed for that
+    readAccessories("WeaponTemplate.hide scar optic 0.03/0.1/0.1 -0.03/0.2/0.2\nWeaponTemplate.hide scar optic -0.03/0.1/-0.2 0.03/0.2/-0.15\n", rack, complaints);
+    const std::string whole = "GeometryTemplate.create BundledMesh scar\nGeometryTemplate.setSubGeometryLodDistance 1 0 5\n"
+                              "ObjectTemplate.create GenericFireArm scar\nObjectTemplate.geometry scar\nGeometryTemplate.create BundledMesh other\nGeometryTemplate.maxTextureRepeat 4\n";
+    std::string name;
+    const std::vector<std::string> acog(1, "acog");
+    check(meshText(rack, "scar", whole, acog, name) == "GeometryTemplate.create BundledMesh scar__optic\nGeometryTemplate.meshOf scar\nGeometryTemplate.setSubGeometryLodDistance 1 0 5\n"
+                                                       "GeometryTemplate.hideBox -0.03/0.1/0.1 0.03/0.2/0.2\nGeometryTemplate.hideBox -0.03/0.1/-0.2 0.03/0.2/-0.15\n" && name == "scar__optic",
+          "its own mesh, without two boxes of it");
+    check(variantText(rack, "scar", whole, acog).find("ObjectTemplate.geometry scar__optic\n") != std::string::npos, "the weapon with a scope has that one");
+    check(variantText(rack, "scar", whole, acog, std::function<bool(const std::string&)>(), false).find("ObjectTemplate.geometry scar\n") != std::string::npos, "but not on a server");
+    check(meshText(rack, "m4", whole, acog, name).empty() && name.empty(), "nothing is said about the other one");
+
+    // what shines in the glass
+    complaints.clear();
+    readAccessories("AccessoryTemplate.create holo optic\nAccessoryTemplate.fits picatinny\nAccessoryTemplate.eyePoint 0/0.03/-0.1\n"
+                    "AccessoryTemplate.dot a/ring.dds 0/0.03/0.01 0.014/0.011 2.5 1/0.1/0\n"
+                    "WeaponTemplate.dot famas b/dot.dds 0.001/0.12/0.05 0.012 0.5\nWeaponTemplate.eyePoint famas 0/0.12/-0.2/0.3\n"
+                    "WeaponTemplate.dot famas b/dot.dds 0/0.12 0.012 0.5\nAccessoryTemplate.dot a/ring.dds 0/0/0 0 2.5\n", rack, complaints);
+    check(complaints.size() == 2, "a place has three numbers, and a glass a size");
+    Dot dot;
+    double up = 9.0;
+    check(dotWith(rack, "scar", std::vector<std::string>(1, "holo"), dot, up) && dot.texture == "a/ring.dds" && !dot.round && dot.high == 0.011 && dot.colour[1] == 0.1,
+          "a wide glass, and a colour");
+    check(std::fabs(dot.glass[1] - 0.1275) < 1e-9 && std::fabs(dot.glass[2] + 0.06) < 1e-9 && std::fabs(up) < 1e-9, "where the rail brings it, and the weapon is level then");
+    check(!dotWith(rack, "scar", acog, dot, up) && !dotWith(rack, "scar", std::vector<std::string>(), dot, up), "nothing in the others");
+    check(dotWith(rack, "famas", std::vector<std::string>(), dot, up) && dot.round && dot.wide == 0.012 && dot.glass[0] == 0.001 && dot.colour[2] == 1.0
+              && std::fabs(up - 0.3) < 1e-9, "a sight that is a part of the weapon, whose nose points up a little");
+}
+
 int main()
 {
+    shared();
     Rack rack;
     std::vector<std::string> complaints;
     readAccessories(kFile, rack, complaints);

@@ -185,6 +185,7 @@ set SOURCES=^
  "%BF2%\RendDX9\SoftBackground.cpp" ^
  "%BF2%\RendDX9\MenuFilm.cpp" ^
  "%BF2%\RendDX9\PageFade.cpp" ^
+ "%BF2%\RendDX9\SightDotDraw.cpp" ^
  "%BF2%\RendDX9\TextureAtlas\TextureAtlas.cpp" ^
  "%BF2%\RendDX9\ResourceManager.cpp" ^
  "%BF2%\RendDX9\ResourceTracer.cpp" ^
@@ -204,6 +205,7 @@ set SOURCES=^
  "%BF2%\RendDX9\Ra\RaStreamDataEditable.cpp" ^
  "%BF2%\RendMisc\RendModule.cpp" ^
  "%BF2%\RendMisc\RenderView.cpp" ^
+ "%BF2%\RendMisc\SightDot.cpp" ^
  "%BF2%\RendMisc\EnvMapSystem\EnvMapManager.cpp" ^
  "%BF2%\RendMisc\EnvMapSystem\EnvMapObject.cpp" ^
  "%BF2%\Math\Mat4.cpp" ^

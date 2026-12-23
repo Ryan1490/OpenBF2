@@ -7,7 +7,7 @@
 
 namespace dice {
 namespace hfe {
-namespace world { class IObjectTemplate; }
+namespace world { class IObject; class IObjectTemplate; }
 namespace kits {
 
 const Rack& rack();                             // of the mod: Menu/Accessories/*.con, in the order of their names
@@ -30,6 +30,13 @@ const std::vector<std::string>& accessoriesOn(const world::IObjectTemplate* weap
 // How a weapon that was made here moves in the view when he aims, because he looks through something else than its own sights: right, up and
 // ahead in metres, and round his eye with the nose down, in degrees. False: not at all.
 bool aimOf(const world::IObjectTemplate* weapon, float (&shift)[4]);
+
+// A part of a weapon that was made here, on the mesh of the weapon that is drawn now: his own, or that of the `others`, which lies elsewhere in its
+// space. By how much is measured once.
+void standOn(const world::IObject& weapon, world::IObject& part, void* weaponGeometry, void* partGeometry, bool others);
+
+// Once a level is loaded: from then on the renderer gets the dot in the sight of the weapon in the player's hands (RendMisc/SightDot.h).
+void dotsBegin();
 
 void variantsEnd();                             // the templates of the level go, and these with them
 

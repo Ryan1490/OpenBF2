@@ -8,6 +8,7 @@ constexpr unsigned SetFov = 4;                 // PE +0x10 / ELF +0x10
 constexpr unsigned GetFov = 5;                 // PE +0x14 (no ELF caller read)
 constexpr unsigned GetShadowRecord = 10;        // PE +0x28 (renderer-internal; no ELF caller read)
 constexpr unsigned GetTemplate = 14;
+constexpr unsigned GetLocalBounds = 16;        // PE +0x40 / ELF +0x44
 constexpr unsigned GetBoundingRadius = 17;     // PE +0x44 / ELF +0x48
 constexpr unsigned GetGeometryTransform = 18;  // PE +0x48 (renderer-internal; no ELF caller read)
 constexpr unsigned SetPartTransform = 19;

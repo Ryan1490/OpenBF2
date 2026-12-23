@@ -159,8 +159,9 @@ void* BundledMeshTemplate::createInstance()
 bool BundledMeshTemplate::load()
 {
     if(m_loaded) return false;
-    std::string a(m_path); a+="Meshes/"; a+=m_name; a+=".bundledMesh";
-    std::string b(m_path); b+="Meshes/"; b+=m_name; b+=".bundledMesh";
+    const std::string file(m_meshOf.empty()?std::string(m_name):m_meshOf);              // [CHOSEN, not recovered] GeometryTemplate.meshOf
+    std::string a(m_path); a+="Meshes/"; a+=file; a+=".bundledMesh";
+    std::string b(m_path); b+="Meshes/"; b+=file; b+=".bundledMesh";
     renddx9abi::HostFileManager* files=::dice::hfe::fileManager;
     if(!files->fileExists(renddx9abi::makeHostString(a)))
     { renddx9abi::logf("BundledMeshTemplate.cpp:269: Cannot load BundledMesh %s Please make sure it exists!",a.c_str()); return false; }
@@ -408,7 +409,58 @@ void BundledMeshTemplate::readVertices(renddx9abi::HostNonlinearStream* stream)
             }
         }
 }
-void BundledMeshTemplate::mergeMaterials() {} //shipped ret
+void BundledMeshTemplate::mergeMaterials() { hideBoxes(); } //shipped ret; [CHOSEN, not recovered] docs/accessories.md
+
+// [CHOSEN, not recovered] GeometryTemplate.hideBox. Triangles whose middle lies in a box become a point, so that nothing else has to be counted anew.
+// The boxes are in the space of geometry 0. What the others see, geometry 1, is often the same mesh a few millimetres away: by so much as the
+// middle of its first level of detail is away from that of geometry 0.
+void BundledMeshTemplate::hideBoxes()
+{
+    if(m_hidden.empty()||m_primitiveType!=4||!m_indexData||!m_vertexData) return;
+    const char* const vertices=static_cast<const char*>(m_vertexData);
+    Vec3 middle0={0,0,0}; unsigned int gone=0;
+    for(unsigned int g=0;g<m_geoms.size();++g)
+    {
+        Vec3 away={0,0,0};
+        for(unsigned int l=0;l<m_geoms[g].lods.size();++l)
+        {
+            MaterialList& list=materials(this,g,l);
+            if(l==0)
+            {
+                Vec3 low={1e9f,1e9f,1e9f},high={-1e9f,-1e9f,-1e9f};
+                for(unsigned int i=0;i<list.size();++i)
+                    for(unsigned int v=0;v<list[i]->m_vertexCount;++v)
+                    {
+                        const Vec3& p=*reinterpret_cast<const Vec3*>(vertices+(list[i]->m_vertexStart+v)*m_vertexStride);
+                        low.x=std::min(low.x,p.x); low.y=std::min(low.y,p.y); low.z=std::min(low.z,p.z);
+                        high.x=std::max(high.x,p.x); high.y=std::max(high.y,p.y); high.z=std::max(high.z,p.z);
+                    }
+                const Vec3 middle={0.5f*(low.x+high.x),0.5f*(low.y+high.y),0.5f*(low.z+high.z)};
+                if(g==0) middle0=middle;
+                away=Vec3{middle.x-middle0.x,middle.y-middle0.y,middle.z-middle0.z};
+            }
+            for(unsigned int i=0;i<list.size();++i)
+            {
+                BundledMeshMaterial* const m=list[i];
+                const unsigned int triangles=m->m_primitiveCount*(m->m_kind==1?m_u2:1);     // one that is seen through is there for each way of looking
+                for(unsigned int t=0;t<triangles;++t)
+                {
+                    unsigned short* const corner=m_indexData+m->m_indexStart+3*t;
+                    Vec3 at={-away.x,-away.y,-away.z};
+                    for(int c=0;c<3;++c)
+                    {
+                        const Vec3& p=*reinterpret_cast<const Vec3*>(vertices+(m->m_vertexStart+corner[c])*m_vertexStride);
+                        at.x+=p.x/3; at.y+=p.y/3; at.z+=p.z/3;
+                    }
+                    for(unsigned int b=0;b<m_hidden.size();++b)
+                        if(at.x>=m_hidden[b].from.x&&at.x<=m_hidden[b].to.x&&at.y>=m_hidden[b].from.y&&at.y<=m_hidden[b].to.y&&at.z>=m_hidden[b].from.z&&at.z<=m_hidden[b].to.z)
+                        { corner[1]=corner[2]=corner[0]; ++gone; break; }
+                }
+            }
+        }
+    }
+    renddx9abi::logf("BundledMesh %s: %u triangles are hidden",static_cast<const char*>(std::string(m_name).c_str()),gone);
+}
 
 //The declaration rewrite uses packed8 normals even when +192 selects
 //packed16 output; this shipped inconsistency is retained. Tangents are written

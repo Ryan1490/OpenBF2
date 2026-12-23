@@ -895,8 +895,10 @@ void Soldier::publishItemBones(anim::Skeleton* skeleton, void* geometry, IObject
                         for (IObject* part = weaponObject->getChild(); part; part = part->getSibling())
                         {
                             void* const own = part->getTemplate()->getClassID() == CID_SimpleObjectTemplate ? L::geometry(part) : 0;
-                            if (own)
-                                geometrySetGeomIndex(own, m_characterMode < geometry_part::getSubgeomCount(own) ? m_characterMode : 0);
+                            if (!own)
+                                continue;
+                            kits::standOn(*weaponObject, *part, weaponGeometry, own, m_characterMode != 0);
+                            geometrySetGeomIndex(own, m_characterMode < geometry_part::getSubgeomCount(own) ? m_characterMode : 0);
                         }
 #endif
                     if (weapon->getTotalAmmo() <= 0

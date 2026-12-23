@@ -361,6 +361,7 @@ void preCacheThings()
                 preCache(templateOf(offer.item));           // no kit has it
     if (isGuest() || s_accessories)
         preCacheVariants(weapons);
+    dotsBegin();
 }
 
 bool asTheMod(int team, int place) { return mixing() == AsTheMod && !fileOf(team, place); }

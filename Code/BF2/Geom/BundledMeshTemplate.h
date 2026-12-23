@@ -117,6 +117,13 @@ public:
     float m_uvDecompress;                 // +1F0
     unsigned int m_dword1F4;              // +1F4 ctor untouched
     unsigned int m_liveInstanceCount;     // +1F8
+
+    // [CHOSEN, not recovered] docs/accessories.md: the mesh of another template of the same folder, without what lies in some boxes of it. A
+    // rifle with a scope on it is the rifle without its iron sights.
+    struct Box { Vec3 from, to; };
+    void hideBoxes();
+    std::string m_meshOf;
+    std::vector<Box> m_hidden;
 };
 
 void bundledMeshInitTechniques();
