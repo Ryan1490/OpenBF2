@@ -10,6 +10,7 @@
 #include "ModernMenuAtlas.h"
 #include "ModernMenuBridge.h"
 #include "ModernMenuPlayer.h"
+#include "ModernMenuShaders.h"
 #include "../../Core/Ids.h"
 #include "../../Core/LoadTimeline.h"
 #include "../../Core/SettingsRepostitory.h"
@@ -1391,6 +1392,8 @@ public:
         const bool key = mod->title.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == std::string::npos;
         return localized(mod->title, utf8(mod->title.empty() || (key && mod->title.find('_') != std::string::npos) ? mod->name : mod->title));
     }
+
+    modernmenu::ShaderWork shaderWork() override { return shaders::work(); }
 
     std::string version() override
     {

@@ -120,6 +120,9 @@ private:
     Rml::String m_again;                    // its map and bots, for the main menu; empty: none
     std::string m_typeIn;                   // the field that takes the keyboard once the page shows it
     Rml::String m_view = "home", m_player, m_title, m_version, m_message, m_weather;
+    Rml::String m_shaderCount, m_shaderNote;    // what the engine makes meanwhile
+    int         m_shaderPart = 0;               // in percent
+    bool        m_shaderWork = false;
     bool        m_running = false, m_alive = false;
 
     std::vector<Named> m_profiles;

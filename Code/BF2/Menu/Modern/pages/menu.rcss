@@ -116,6 +116,8 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 	transition: background-color 0.1s;
 }
 .row.selected { background-color: $tint/1a; }
+/* cannot be changed now; the words beside the list say why */
+.row.off .label, .row.off .choice, .row.off .slider, .row.off .switch, .row.off .key { opacity: 0.4; }
 .label { flex: 1 1 0; }
 .badge {
 	font-size: 13dp; line-height: 18dp;
@@ -229,7 +231,8 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 #infoName { margin-bottom: 6dp; font-size: 18dp; line-height: 24dp; font-weight: bold; color: $strong; }
 .narrow #infoName { display: none; }
 #when { margin-top: 8dp; color: $faint; }
-#when.waits, #lightened { color: $warn; }
+#when.waits, #lightened, #why { color: $warn; }
+#why { margin-top: 8dp; }
 #costs { width: 236dp; margin-left: 28dp; }
 .wide #costs { width: auto; margin: 0; padding-top: 12dp; border-top: 1dp $tint/14; }
 .cost { display: flex; align-items: center; height: 26dp; font-size: 14dp; color: $faint; }

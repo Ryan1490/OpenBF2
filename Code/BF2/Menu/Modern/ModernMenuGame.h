@@ -172,6 +172,18 @@ struct SpawnScreen
     std::shared_ptr<const MapCard> card;    // with the flags and tickets of now
 };
 
+// The shaders that the engine makes ahead while the player is at the main menu. He need not wait for them.
+struct ShaderWork
+{
+    enum Stage { None, Listing, Running, Paused };
+
+    Stage stage = None;
+    int   done = 0, total = 0;              // total: 0 until all are listed
+
+    int percent() const { return total <= 0 || done <= 0 ? 0 : done >= total ? 100 : static_cast<int>(100.0 * done / total); }
+    std::string count() const { return total > 0 ? std::to_string(done) + " / " + std::to_string(total) : std::string(); }
+};
+
 class Game
 {
 public:
@@ -256,6 +268,7 @@ public:
     virtual void pointAtHudGroup(const std::string&, const float*, float, float, int) {}
     virtual std::string title() = 0;                            // of the running mod
     virtual std::string version() = 0;
+    virtual ShaderWork shaderWork() { return ShaderWork(); }
     virtual void sound(const std::string& name) = 0;            // Menu/MenuSounds.con
     virtual bool readFile(const std::string& path, std::string& data) = 0;          // of the game and its archives
 };

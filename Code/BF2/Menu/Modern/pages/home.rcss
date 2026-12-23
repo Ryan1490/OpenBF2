@@ -82,6 +82,19 @@ input selection { background-color: $accent/80; }
 #me { position: absolute; left: 7%; bottom: 7%; }
 #version { position: absolute; right: 28dp; bottom: 20dp; font-size: 13dp; color: $tint/60; }
 
+#shaders {
+	position: absolute; right: 28dp; bottom: 56dp;
+	width: 420dp;
+	padding: 14dp 18dp 13dp 18dp;
+	border: 1dp $tint/1c; border-radius: 12dp;
+	background-color: $panel;
+}
+.shaderTop { display: flex; align-items: center; margin-bottom: 10dp; }
+.shaderTop .count { color: $soft; }
+.shaderBar { height: 6dp; border-radius: 3dp; background-color: $tint/24; overflow: hidden; }
+.shaderBar .fill { height: 6dp; border-radius: 3dp; background-color: $accent; }
+#shaders .note { margin-top: 9dp; }
+
 /* ---- a page of its own ---- */
 
 .sheet {

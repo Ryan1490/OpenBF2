@@ -41,7 +41,7 @@
 								<div class="column" data-if="row.kind == 'keys'">{{firstKey}}</div>
 								<div class="column" data-if="row.kind == 'keys'">{{secondKey}}</div>
 							</div>
-							<div class="row" data-attr-name="row.name" data-class-selected="row.name == selected.name" data-event-mouseover="select(row.name)">
+							<div class="row" data-attr-name="row.name" data-class-selected="row.name == selected.name" data-class-off="row.off" data-event-mouseover="select(row.name)">
 								<div class="label">{{row.label}}</div>
 								<div class="badge" data-if="row.waits">{{waits}}</div>
 
@@ -113,6 +113,7 @@
 						<div id="help">{{selected.help}}</div>
 						<div id="when" data-class-waits="selected.waits" data-if="selected.when != ''">{{selected.when}}</div>
 						<div id="lightened" data-if="selected.lightened">{{lightened}}</div>
+						<div id="why" data-if="selected.why != ''">{{selected.why}}</div>
 					</div>
 					<div id="costs" data-if="costs">
 						<div class="cost">

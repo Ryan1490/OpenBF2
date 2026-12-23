@@ -62,6 +62,13 @@
 	</div>
 	<div id="version" data-if="view == 'home' || view == 'login'">{{version}}</div>
 
+	<!-- what the engine makes meanwhile; nobody has to wait for it -->
+	<div id="shaders" data-if="view == 'home' &amp;&amp; shaderWork">
+		<div class="shaderTop"><div class="grow">{{ 'shaders.title' | t }}</div><div class="count">{{shaderCount}}</div></div>
+		<div class="shaderBar"><div class="fill" data-style-width="shaderPart + '%'"></div></div>
+		<div class="note">{{shaderNote}}</div>
+	</div>
+
 	<!-- a game on this computer: Solo, and Create a match of Multiplayer -->
 	<div class="sheet" data-if="view == 'play'" data-class-filled="cardFull">
 		<div class="top" data-class-behind="cardFull">
