@@ -2873,7 +2873,7 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand sight_dot page_book page_layout spawn_views menu_atlas)
+foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_layout spawn_views menu_atlas)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp")
@@ -2894,6 +2894,8 @@ foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Kits/Accessories.cpp")
     elseif(bf2_menu_check STREQUAL "weapon_stand")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Kits/WeaponStand.cpp")
+    elseif(bf2_menu_check STREQUAL "weapon_rays")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Kits/RayMath.cpp")
     elseif(bf2_menu_check STREQUAL "sight_dot")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/RendMisc/SightDot.cpp")
     elseif(bf2_menu_check STREQUAL "page_book")

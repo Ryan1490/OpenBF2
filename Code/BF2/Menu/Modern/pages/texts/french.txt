@@ -228,6 +228,7 @@ action.altFire | Tir secondaire, viser
 action.reload | Recharger
 action.nextWeapon | Arme suivante
 action.pickKit | Ramasser un kit
+action.light | Laser et lampe de l'arme
 action.weapon1 | Arme 1
 action.weapon2 | Arme 2
 action.weapon3 | Arme 3
@@ -801,6 +802,12 @@ fit.side | CÔTÉ
 fit.magazine | CHARGEUR
 fit.ammo | MUNITIONS
 fit.stock | CROSSE
+fit.camo | CAMOUFLAGE
+fit.is.camo_desert | Désert
+fit.is.camo_forest | Forêt
+fit.is.camo_night | Nuit
+fit.is.camo_snow | Neige
+fit.is.camo_woodland | Bois
 fit.is.silencer | Silencieux
 fit.is.foregrip | Poignée
 fit.is.bipod | Bipied
