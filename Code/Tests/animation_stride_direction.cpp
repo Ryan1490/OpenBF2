@@ -93,6 +93,19 @@ static void checkClearance() {
     assert(std::fabs(thigh-distance(1,2))<.00001f);
     assert(std::fabs(shin-distance(2,4))<.00001f);
     assert(std::fabs(foot-distance(4,5))<.00001f);
+    // Hips yaw into a lateral step. A wide separation along the pelvis
+    // can still put the boots across one another in soldier space.
+    rig[1].m[14]=-.075f;
+    rig[6].m[14]=.075f;
+    rig[4].m[12]=.105f; rig[9].m[12]=-.105f;
+    rig[4].m[14]=-.115f; rig[9].m[14]=.115f;
+    const auto crossed=distance(2,4);
+    assert(separate(rig,1)>.205f);
+    assert(rig[9].m[12]>rig[4].m[12]);
+    assert(std::fabs(crossed-distance(2,4))<.00001f);
+    rig[1].m[14]=rig[6].m[14]=0;
+    rig[4].m[12]=-.02f; rig[9].m[12]=.02f;
+    rig[4].m[14]=0;
     rig[9].m[14]=.33f;
     assert(!separate(rig,.82f)); // A real step past the other boot is free.
     rig[9].m[14]=0;

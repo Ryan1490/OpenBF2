@@ -98,9 +98,12 @@ phase, ten leg tracks each. A forward-only sprint borrows running for
 the lateral component. Use the live `anim_offsetBackwardTime` scaled
 by the authored side/back duration ratio for the backward track.
 
-On the 80-bone contact path, reduce excessive medial ankle travel
-before applying ground contacts. Preserve deliberate steps past the
-other foot in depth. Reject both corrections if either leg cannot bend.
+On the 80-bone contact path, measure medial ankle travel in soldier
+space before applying ground contacts. Fade the correction out on
+uneven ground or when the projected hip axis becomes ambiguous.
+Reject both corrections if either leg cannot bend. Scripted trials
+report the item movement players and native hand/weapon positions
+separately from this display layer.
 The adjustment can reduce crossing and does not guarantee sole clearance.
 The native player
 remains the only source of gameplay time and events. Keep root motion,

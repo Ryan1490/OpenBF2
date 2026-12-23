@@ -1434,16 +1434,20 @@ void SkinnedMesh::updateBonePalettes()
                     // #11. Only on the validated human IK rig. Alternate
                     // hierarchies receive the rotations alone.
                     const float lateral=locomotion::stride::smooth(std::fabs(float(state.graph.x))/10.f);
-                    const float clearance=blended?
-                        locomotion::stride::separate(strideBase,packet.strength*lateral):0.f;
+                    const float off=std::fabs(feet[0].height-feet[1].height);
+                    const float floor=ground::usable(feet[0]) && ground::usable(feet[1])?
+                        1.f-locomotion::stride::smooth((off-.025f)/.055f):0.f;
+                    const float contact=locomotion::stride::smooth(packet.strength/.65f)*lateral*floor;
+                    const float clearance=blended?locomotion::stride::separate(strideBase,contact):0.f;
                     if (blended) base=strideBase;
                     // [TEMP] One line per sampled frame, bounded across palettes.
                     static thread_local unsigned reports=0,last=0;
                     if (reports<160 && frame!=last && (frame%3==0 || !blended)) {
                         last=frame; ++reports;
-                        std::fprintf(stderr,"BF2_STRIDE frame=%u serial=%u pair=%u axis=%u speed=%u phase=%.5f blend=%.4f amount=%.4f delta=%.5f applied=%d clearance=%.5f\n",
+                        std::fprintf(stderr,"BF2_STRIDE frame=%u serial=%u pair=%u axis=%u speed=%u phase=%.5f blend=%.4f amount=%.4f delta=%.5f applied=%d clearance=%.5f gap=%.5f\n",
                             frame,unsigned(snapshot>>32),packet.pair,packet.direction,
-                            (unsigned(snapshot)>>5)&16383u,packet.phase,packet.blend,packet.strength,delta,int(blended),clearance);
+                            (unsigned(snapshot)>>5)&16383u,packet.phase,packet.blend,packet.strength,delta,int(blended),clearance,
+                            (strideBase[9].m[12]-strideBase[4].m[12])*(strideBase[6].m[12]<strideBase[1].m[12]?-1.f:1.f));
                     }
                 }
             }

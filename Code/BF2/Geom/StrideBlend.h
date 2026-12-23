@@ -59,16 +59,21 @@ inline float separate(dice::hfe::Mat4* pose,float amount) {
     lateral.y=0;
     const float width=length(lateral);
     if (!(width>.07f && width<.42f)) return 0;
-    lateral=mul(lateral,1/width);
+    // Measure across the soldier, not across the temporarily twisted
+    // pelvis. Fade the correction out before its left/right sign can flip.
+    const float facing=smooth((std::fabs(lateral.x)/width-.22f)/.44f);
+    lateral={lateral.x<0?-1.f:1.f,0,0};
     const V feet=sub(pos(pose[9]),pos(pose[4]));
     const float gap=dot(feet,lateral);
-    const float depth=std::fabs(feet.z*lateral.x-feet.x*lateral.z);
-    const float safe=.115f-.19f*smooth((depth-.055f)/.22f);
+    const float safe=.115f-.095f*smooth((std::fabs(feet.z)-.055f)/.22f);
     if (!(gap<safe && gap>-.8f && std::fabs(feet.y)<.65f)) return 0;
     const float shortage=safe-gap;
-    const float change=amount*.19f*shortage/(.19f+shortage);
+    // Smooth cap at 38 cm total. Even in a deep authored crossover
+    // neither ankle can travel more than 22 cm from this layer.
+    const float excess=shortage>.28f?shortage-.28f:0;
+    const float change=amount*facing*(shortage-excess+.10f*excess/(.10f+excess));
     if (change<.0005f) return 0;
-    const float share=.25f+.5f*smooth(.5f+feet.y/.24f);
+    const float share=.43f+.14f*smooth(.5f+feet.y/.24f);
     dice::hfe::Mat4 trial[11];
     for (int i=1;i<=10;++i) trial[i]=pose[i];
     const Contact flat{0,0,1,0};
