@@ -551,9 +551,9 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 	covered = 0.0;
 	float3 color = s.paint * (s.sky + s.sun);
 	float3 lying = LyingAt(s.position);
-	float open = 0.0;
+	float open = 0.0, ashore = s.position.y - WeatherData[4].w;
 	if ((lying.x + lying.y) * s.counts > 0.003)
-		open = OpenSky(s.position + s.smooth * 0.35 + float3(0.0, 0.25, 0.0));
+		open = OpenSky(s.position + s.smooth * 0.35 + float3(0.0, 0.25, 0.0)) * saturate(ashore * 4.0 + 1.0);
 
 	float detail = WeatherDetail();
 	float drunk = 0.0, pool = 0.0, gathers = 0.0;
@@ -569,6 +569,8 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 			float fine = pattern.b - 0.5;
 		#endif
 
+		// The waves take it at a shore, up to a knee above the water.
+		lying.y *= saturate(ashore * 2.5 + fine * 0.8);
 		// How thick the snow is, snowOn of WeatherPattern.h: from 1 on it hides all that is not high. It fills what is low first.
 		float thick = saturate(1.5 * lying.y - 0.5 * pattern.g) * 2.0 * open;
 		// Beside a roof it gets thinner and thinner instead: powder that the wind has carried in, and the ground through it.
@@ -597,7 +599,7 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		// Puddles, on level ground: puddleShare there. The last water stands in them. Far away there are too many to be seen apart.
 		float share = saturate(wet * 1.25 - 0.15) * (0.14 + 0.4 * lying.z) * saturate(1.75 - 0.5 * coarse);
 		float shore = share - (pattern.r + fine * 0.1 + (s.height - 0.5) * 0.12);
-		float level = saturate(s.smooth.y * 25.0 - 24.0) * (1.0 - covered) * step(1.5, detail) * step(0.001, share);
+		float level = saturate(s.smooth.y * 25.0 - 24.0) * (1.0 - covered) * step(1.5, detail) * step(0.001, share) * saturate(ashore * 8.0);
 		// As sharp as the picture is fine there.
 		float edge = 40.0 / (1.0 + 6.0 * max(length(s.place.right), length(s.place.down)));
 		pool = saturate(shore * edge + 0.5 - 0.0125 * edge) * level;

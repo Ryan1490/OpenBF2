@@ -194,7 +194,8 @@ PixelOut WaterPixel(Water input)
 		#endif
 	}
 
-	float shade = saturate(sun + 1.0 - WATER_SHADE) - 1.0;
+	float clouds = CloudsOver(world);                           // where they close, nothing has a shadow
+	float shade = (saturate(sun + 1.0 - WATER_SHADE) - 1.0) * clouds;
 	float glint = pow(saturate(dot(normalize(-Lights[0].dir), mirrored)), SpecularPower);
 	#if OPENBF2_LOG_DEPTH
 		// Its own colour as one looks down, the sky as one looks along it.
@@ -209,12 +210,12 @@ PixelOut WaterPixel(Water input)
 			float closed = 1.5 - pow(abs(view.y), WATER_CLEAR);
 		#endif
 	#else
-		float mirror = (baked.g + WaterScroll.z) * 0.5;
+		float mirror = (lerp(1.0, baked.g, clouds) + WaterScroll.z) * 0.5;
 		float closed = 1.0;
 		glint = 0.0;
 	#endif
 	float3 color = lerp(WaterColor.rgb, sky, mirror);
-	color += SpecularColor.rgb * (glint * SpecularColor.a * sun * through * BesideCamera(CloudsOver(world)));
+	color += SpecularColor.rgb * (glint * SpecularColor.a * sun * through * BesideCamera(clouds));
 	color += Lightning(float3(0.0, 1.0, 0.0)) * 0.25;
 	#if OPENBF2_THERMAL
 		if (ThermalSight())
