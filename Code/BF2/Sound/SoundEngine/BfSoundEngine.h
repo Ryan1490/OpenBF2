@@ -7,6 +7,7 @@
 
 #include "../NullSound.h"
 #include "Ambient.h"
+#include "Acoustics.h"
 #include "SoundTrigger.h"
 #include "../../Math/Mat4.h"
 
@@ -70,7 +71,7 @@ public:
         MinFreeSources,                 // 4.0    min-free-sources
         RetailCount,
         // [CHOSEN, not recovered] The rework's properties (SoundMix.h) follow the recovered table.
-        Count = RetailCount + 34 + 23 * 8
+        Count = RetailCount + 36 + 23 * 8
     };
 
     SoundProperties();
@@ -283,7 +284,7 @@ public:
     float                       m_underwaterOcclusion;  // +0x208
     // [CHOSEN, not recovered] Sound rework state, behind the recovered layout.
     float                       m_mixDuck;              // dB currently taken from the other sounds
-    float                       m_mixShock;             // 0..1, dulling after a close explosion
+    acoustics::Blast            m_blast;                // [CHOSEN, not recovered] #16
     float                       m_returnLevel = -1.0f;  // [CHOSEN, not recovered] #16, EAX only
     int                         m_mixFrame;             // engine frame of the last updateMix
     int                         m_logFrame;

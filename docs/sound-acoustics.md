@@ -102,9 +102,17 @@ voices participate. No extra bed or point source is created.
 Build and run `Code/Tests/SoundAcoustics/paths.cpp` and `zones.cpp` separately
 with a C++14 compiler and assertions enabled. The latter compares 4,096
 queries on an 8,192 m square to the reverse scan. In a client, the sound
-statistics show last blast cover, exterior contribution, queries including
+statistics show active blast cover, exterior contribution, queries including
 the extra subset, and reused answers. The corresponding properties are
 `stat-cover`, `facade-return`, `stat-rays` and `stat-reuse`.
+
+The shock meter retains distance in metres, initial strength and protection
+from the explosion that raised the envelope until another attack wins or the
+level decays to zero. A tie leaves the first attack in place. In x64 F10
+captures, each increase emits a `shock_raise` event with `distance`,
+`shock_peak` and `shock_cover`. Multiple increases in one update are possible.
+The last increase determines the displayed values before decay. No additional
+geometry query, path lookup or shared-memory layout change is required.
 
 Before marking gameplay validated, compare an explosion at equal range in
 clear sight, behind a wall, through a window and behind a ridge. Repeat

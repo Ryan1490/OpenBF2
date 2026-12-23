@@ -911,8 +911,8 @@ void OpenALSample::update(int steps)
     }
     // [CHOSEN, not recovered] Sound rework: the hearing dulled by a close blast.
     const int kind = category();
-    if (g_soundEngineInstance->m_mixShock > 0.0f && kind != soundmix::Explosion && kind != soundmix::Interface)
-        m_eax.lDirectHF -= (std::int32_t) (2400.0f * g_soundEngineInstance->m_mixShock);
+    if (g_soundEngineInstance->m_blast.level > 0.0f && kind != soundmix::Explosion && kind != soundmix::Interface)
+        m_eax.lDirectHF -= (std::int32_t) (2400.0f * g_soundEngineInstance->m_blast.level);
     float tinnitus = t->getGlobalEffectLevel() * g_soundEngineInstance->m_tinnitusLevel;
     if (g_eaxAvailable && (is3D() || 0.0f != g_soundProperties->get(SoundProperties::Use2dOcclusion)))
         setOcclusion(tinnitus);

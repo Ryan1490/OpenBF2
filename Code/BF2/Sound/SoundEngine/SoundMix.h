@@ -93,6 +93,7 @@ enum Property
     SharedStreams,              // an .ogg is decoded once for all the voices that play it
     StatStolen, StatCut, StatResumed, StatLate, StatLimited, StatPeakVoices, StatDuck, StatShock, StatLayered,
     AcousticCover, RoomResponse, StableZones, FacadeReturn, StatCover, StatRays, StatReuse,
+    StatShockDistance, StatShockPeak,
     CategoryBase
 };
 
@@ -135,6 +136,8 @@ inline const PropertyDefault* propertyDefaults()
         { "stat-cover",                0.0f  },
         { "stat-rays",                 0.0f  },
         { "stat-reuse",                0.0f  },
+        { "stat-shock-distance",       0.0f  },
+        { "stat-shock-peak",           0.0f  },
     };
     return kDefaults;
 }

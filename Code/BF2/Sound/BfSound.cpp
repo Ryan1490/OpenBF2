@@ -1210,8 +1210,11 @@ void BfSound::drawStats()
                                      engine()->getProperty("stat-late"), engine()->getProperty("stat-limited")));
         lines.push_back(formatString("Duck dB / shock     : %.1f / %.2f", engine()->getProperty("stat-duck"),
                                      engine()->getProperty("stat-shock")));
-        lines.push_back(formatString("Cover / reflection  : %.2f / %.2f", engine()->getProperty("stat-cover"),
-                                     engine()->getProperty("facade-return")));
+        // [CHOSEN, not recovered] #16. All three values describe the active shock's source.
+        lines.push_back(formatString("Shock m/peak/cover  : %.1f / %.3f / %.2f",
+                                     engine()->getProperty("stat-shock-distance"),
+                                     engine()->getProperty("stat-shock-peak"), engine()->getProperty("stat-cover")));
+        lines.push_back(formatString("Facade return       : %.2f", engine()->getProperty("facade-return")));
         lines.push_back(formatString("Rays / extra / reuse: %.0f / %u / %.0f", engine()->getProperty("stat-rays"),
                                      s_budget.used, engine()->getProperty("stat-reuse")));
         // ("Update              : %f", 0.0) follows behind the [UNRESOLVED] global ds:0x9EB384.

@@ -13,6 +13,23 @@ inline float approach(float value, float target, float step) {
     return target>value+step ? value+step : target<value-step ? value-step : target;
 }
 
+// [CHOSEN, not recovered] #16. Only an attack that changes the envelope
+// owns the diagnostic values, including throughout its release.
+struct Blast {
+    float level=0, peak=0, distance=0, cover=0;
+    bool raise(float candidate, float meters, float protection) {
+        if (!(candidate>level)) return false;
+        level=peak=candidate;
+        distance=meters;
+        cover=protection;
+        return true;
+    }
+    void release(float seconds) {
+        level-=seconds/1.8f;
+        if (!(level>0)) *this=Blast();
+    }
+};
+
 struct Budget {
     unsigned used = 4;
     void begin() { used=0; }

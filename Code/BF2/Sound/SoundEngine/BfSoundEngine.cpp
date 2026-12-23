@@ -249,7 +249,7 @@ BfSoundEngine::BfSoundEngine()
       m_tinnitusSound(0), m_tinnitusStart(0), m_tinnitusEnd(-1), m_tinnitusVolume(0.0f),
       m_tinnitusT(0.0f), m_tinnitusLevel(0.0f), m_tinnitusFadeOutAt(0.0f),
       m_interactiveMode(false), m_reverb(0), m_voices(0), m_lastQuality(0),
-      m_underwater(false), m_underwaterOcclusion(0.0f), m_mixDuck(0.0f), m_mixShock(0.0f),
+      m_underwater(false), m_underwaterOcclusion(0.0f), m_mixDuck(0.0f),
       m_mixFrame(0), m_logFrame(0), m_shotLoops(0), m_plainLoops(0)
 {
     m_provider = OpenALProvider::create();          // +0x30 before the trace sink exists
@@ -331,6 +331,12 @@ int BfSoundEngine::initialize(SoundQuality quality, const char* provider, int vo
 
 void BfSoundEngine::shutdown()
 {
+    // [CHOSEN, not recovered] #16. Don't carry a shock into the next device.
+    m_blast = acoustics::Blast();
+    g_soundProperties->set(soundmix::StatShock, 0);
+    g_soundProperties->set(soundmix::StatShockPeak, 0);
+    g_soundProperties->set(soundmix::StatShockDistance, 0);
+    g_soundProperties->set(soundmix::StatCover, 0);
     musicStop(0.0f);
     setListenerPosition(0);
     setListenerOrientation(0, 0);
@@ -1506,11 +1512,12 @@ void BfSoundEngine::updateMix()
     const float release = soundmix::value(soundmix::MixRelease);
     const float back = release > 0.01f ? most / release * dt : most;
     m_mixDuck = target >= m_mixDuck - back ? target : m_mixDuck - back;
-    m_mixShock -= dt / 1.8f;
-    if (!(m_mixShock > 0.0f))
-        m_mixShock = 0.0f;
+    m_blast.release(dt);
     g_soundProperties->set(soundmix::StatDuck,  m_mixDuck);
-    g_soundProperties->set(soundmix::StatShock, m_mixShock);
+    g_soundProperties->set(soundmix::StatShock, m_blast.level);
+    g_soundProperties->set(soundmix::StatShockPeak, m_blast.peak);
+    g_soundProperties->set(soundmix::StatShockDistance, m_blast.distance);
+    g_soundProperties->set(soundmix::StatCover, m_blast.cover);
     if ((float) m_playing.size() > soundmix::value(soundmix::StatPeakVoices))
         g_soundProperties->set(soundmix::StatPeakVoices, (float) m_playing.size());
 }
@@ -1533,11 +1540,18 @@ void BfSoundEngine::noteExplosion(Sample* s)
         return;
     // [CHOSEN, not recovered] #16. The voice has started and sampled obstruction once.
     const float cover = soundmix::enabled(soundmix::AcousticCover) ? s->m_cover : 0.0f;
-    g_soundProperties->set(soundmix::StatCover, cover);
-    const float shock = clamp01((1.0f - std::sqrt(dx * dx + dy * dy + dz * dz) / reach)
+    const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const float shock = clamp01((1.0f - distance / reach)
                                 * soundmix::value(soundmix::ExplosionShock)) * acoustics::shock(cover);
-    if (shock > m_mixShock)
-        m_mixShock = shock;
+    if (!m_blast.raise(shock, distance, cover)) return;
+#if defined(_WIN64)
+    // [CHOSEN, not recovered] #1, #16. Report each raise while the source is alive.
+    if (soundtrace::channel()) {
+        const SoundFile* file = s->getSoundFile();
+        soundtrace::emit(soundtrace::ShockRaise, m_frame, s->m_sound->getTemplate(), s, s->m_index,
+                         file ? file->m_name.c_str() : nullptr, -1, distance, shock, -1, -1, -1, cover);
+    }
+#endif
 }
 
 // Too many finite plays of one file: the weakest goes. True when that is `s` itself.
@@ -1586,7 +1600,7 @@ void BfSoundEngine::writeSoundLog()
                  (int) soundmix::value(soundmix::StatStolen), (int) soundmix::value(soundmix::StatCut),
                  (int) soundmix::value(soundmix::StatResumed),
                  (int) soundmix::value(soundmix::StatLate), (int) soundmix::value(soundmix::StatLimited),
-                 m_mixDuck, m_mixShock, m_shotLoops, m_plainLoops, getEaxVersion(),
+                 m_mixDuck, m_blast.level, m_shotLoops, m_plainLoops, getEaxVersion(),
                  (int) soundmix::value(soundmix::StatLayered));
     // Who holds the voices: category playing/waiting, the silent ones of each after a colon.
     int playing[soundmix::CategoryCount] = {}, waiting[soundmix::CategoryCount] = {};

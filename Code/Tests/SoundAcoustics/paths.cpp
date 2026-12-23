@@ -7,6 +7,19 @@
 using namespace dice::hfe::acoustics;
 
 int main() {
+    // AIX Dalian, tick 4045. The last, out-of-range arrival is not the shock source.
+    Blast blast;
+    assert(blast.raise(0.24078f,34.165f,0));
+    assert(!blast.raise(0.24078f,34.170f,0.5f));
+    assert(!blast.raise(0.00281f,34.165f,0.05490f));
+    assert(!blast.raise(0.0f,33.432f,0.12549f));
+    blast.release(1.0f/30);
+    assert(blast.peak==0.24078f && blast.distance==34.165f && !blast.cover);
+    assert(std::fabs(blast.level-0.22226f)<0.00001f);
+    assert(!blast.raise(0.11f,3,1));
+    assert(blast.raise(0.23f,7,0.5f) && blast.distance==7 && blast.cover==0.5f);
+    blast.release(2);
+    assert(!blast.peak && !blast.distance && !blast.cover && !blast.level);
     assert(screen(0,3,0.8f)==0 && screen(3,3,0.8f)==0.8f);
     assert(screen(1,3,0.8f)>0 && screen(1,3,0.8f)<screen(2,3,0.8f));
     assert(screen(2,3,0.8f)<screen(3,3,0.8f));

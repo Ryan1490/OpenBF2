@@ -19,7 +19,9 @@ enum Warning {
 };
 enum Stage {
     Request, MissingFile, Culled, OtherLayer, NoSample, Scheduled, Late,
-    Limited, Voice, NoVoice, Empty, Stolen, Level, Expired, Cancelled
+    Limited, Voice, NoVoice, Empty, Stolen, Level, Expired, Cancelled,
+    // [CHOSEN, not recovered] #16. Only this stage uses layer for peak and obstruction for cover.
+    ShockRaise
 };
 
 constexpr int MaxModels = 24576;

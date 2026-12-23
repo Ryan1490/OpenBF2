@@ -15,7 +15,7 @@ sealed class SoundCapture : IDisposable {
     const int Strings=Header+MaxModels*EntrySize, Events=Header+5767168;
     const int Limit=32768;
     static readonly string[] Stages={"request","missing_file","culled","other_layer","no_sample",
-        "scheduled","late","limited","voice","no_voice","empty","stolen","level","expired","cancelled"};
+        "scheduled","late","limited","voice","no_voice","empty","stolen","level","expired","cancelled","shock_raise"};
     readonly Settings config;
     readonly MemoryMappedFile file;
     readonly MemoryMappedViewAccessor view;
@@ -201,7 +201,7 @@ sealed class SoundCapture : IDisposable {
         foreach(Model m in models.Values) m.Requests=m.Voices=m.Positive=m.Quiet=m.Excluded=m.Readings=0;
         int total=0;
         using(var w=Writer(z,"SoundEvents.csv")) {
-            w.WriteLine("t_s,frame_audio,template,owner,family,role,stage,file,index,delay_frames,distance_m,layer_gain,source_gain,range_scale,bass_setting,obstruction,reverb_setting,priority");
+            w.WriteLine("t_s,frame_audio,template,owner,family,role,stage,file,index,delay_frames,distance_m,layer_gain,source_gain,range_scale,bass_setting,obstruction,reverb_setting,priority,shock_peak,shock_cover");
             foreach(Reading r in rows) {
                 if(r.Time<since || r.Time>end) continue;
                 byte[] b=r.Data;
@@ -219,9 +219,12 @@ sealed class SoundCapture : IDisposable {
                 w.Write(String.Join(",",Number(r.Time),BitConverter.ToInt32(b,36).ToString(),Field(m.Name),
                     Field(m.Owner),Field(m.Family),Field(m.Role),Stages[stage],Field(Text(b,84,108)),
                     BitConverter.ToInt32(b,40).ToString(),delay<0?"":delay.ToString()));
-                for(int p=48;p<=76;p+=4) {
-                    float v=BitConverter.ToSingle(b,p);
+                // [CHOSEN, not recovered] #16. Preserve the existing event layout and column meanings.
+                for(int p=48;p<=84;p+=4) {
                     w.Write(",");
+                    if(stage==15 ? (p>48 && p<80) : p>=80) continue;
+                    int offset=p==80 ? 52 : p==84 ? 68 : p;
+                    float v=BitConverter.ToSingle(b,offset);
                     if(v!=-1 && !float.IsNaN(v) && !float.IsInfinity(v)) w.Write(Number(v));
                 }
                 w.WriteLine();
