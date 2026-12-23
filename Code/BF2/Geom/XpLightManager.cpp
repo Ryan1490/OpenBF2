@@ -21,6 +21,7 @@
 #include "XpLightManager.h"
 #include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
 #include "Weather/WeatherFx.h"                // [CHOSEN, not recovered] docs/weather.md
+#include "../RendDX9/SceneDepth.h"            // [CHOSEN, not recovered] docs/sun-rays.md
 #include "../Math/PortableX87.h"
 #include <cstdint>
 #include <cstdio>
@@ -756,6 +757,7 @@ bool releaseShadowResources(void* self, bool result)
 {
     sunshadows::releaseDeviceObjects();             // [CHOSEN, not recovered]
     weatherfx::releaseDeviceObjects();              // [CHOSEN, not recovered]
+    dx9rend::scenedepth::releaseDeviceObjects();    // [CHOSEN, not recovered]
     dx9rend::textureReleaseRef(lm(self).shadowMap);
     dx9rend::textureReleaseRef(lm(self).shadowMap2);
     dx9rend::textureReleaseRef(lm(self).shadowDepthTexture);

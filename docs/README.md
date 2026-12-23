@@ -21,6 +21,8 @@ contribution workflow and validation requirements.
 | Texture levels, soft fences and leaves, fades between levels of detail | [Steady image](steady-image.md) |
 | The shaders the engine brings, and what they share with a mod's | [Engine shaders](engine-shaders.md) |
 | The sun's shadows in three maps | [Sun shadows](sun-shadows.md) |
+| Shade where things touch the ground or a wall | [Contact shadows](contact-shadows.md) |
+| Sunlight in the fog of a level | [Sun rays](sun-rays.md) |
 | The game on Direct3D 11 and 12 | [Direct3D 11 and 12](direct3d-12.md) |
 | Rain, snow, storms and wind that change during a match, the same for everybody | [Weather](weather.md) |
 | Native client arithmetic, Windows library differences and numeric checks | [Native client numerics](native-client-numerics.md) |

@@ -2023,7 +2023,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             RendDX9/BF2Render.cpp RendDX9/FrameMeasure.cpp RendDX9/PostProductionFrameWork.cpp RendDX9/RendDX9Init.cpp
             RendDX9/BufferManager.cpp RendDX9/QueryManager.cpp RendDX9/RendDX9Types.cpp
             RendDX9/Texture.cpp RendDX9/TextureManager.cpp RendDX9/TextureAtlas/TextureAtlas.cpp
-            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/SightDotDraw.cpp
+            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/SceneDepth.cpp RendDX9/ContactShadows.cpp RendDX9/SunRays.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/SightDotDraw.cpp
             RendDX9/ResourceManager.cpp RendDX9/ResourceTracer.cpp RendDX9/VideoOptions.cpp
             RendDX9/Effect.cpp RendDX9/DiceEffect.cpp
             RendDX9/FXParameter.cpp RendDX9/ShaderManager.cpp RendDX9/StateManager.cpp
@@ -2085,7 +2085,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             GeomMisc/MenuRend/MemeTexture.cpp GeomMisc/MenuRend/FSMoviePlayer.cpp
             GeomMisc/MenuRend/Video.cpp GeomMisc/MenuRend/QuadDrawer.cpp
             GeomMisc/MenuRend/QuadOutputCache.cpp
-            Geom/LightManagerConsole.cpp Geom/SunShadowsConsole.cpp Geom/Weather/WeatherFxConsole.cpp Geom/HemiMapManager/HemiMapManagerConsole.cpp
+            Geom/LightManagerConsole.cpp Geom/SunShadowsConsole.cpp RendDX9/SceneDepthConsole.cpp Geom/Weather/WeatherFxConsole.cpp Geom/HemiMapManager/HemiMapManagerConsole.cpp
             Geom/SkyDomeConsole.cpp Geom/TerrainConsole.cpp RendDX9/RendererConsole.cpp
             Geom/TerrainCullerConsole.cpp
             Geom/NametagManagerConsole.cpp Geom/Overgrowth/OverGrowthConsole.cpp

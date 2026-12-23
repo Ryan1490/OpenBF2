@@ -30,7 +30,7 @@ took.
 | A depth texture (`D16`, `D24X8`, `D24S8`) is compared, not read (`fx/DepthSamplers.cpp`) | Direct3D 9 drivers do so. The effects of the game count on it on NVIDIA cards, and so do the sun shadows. `INTZ`, `DF24` and `DF16` return the depth |
 | Instancing, the `NULL` colour format, `D3DRS_MULTISAMPLEMASK` | sun shadows and the fade between levels of detail |
 | Direct3D 12: a multisampled target stays a target between passes, and depth buffers name the value they are cleared to | every write to a static buffer ends a pass; the card expanded the whole compressed picture each time |
-| `StretchRect` of a multisampled depth buffer, the nearest sample of each pixel | effects that read the depth of the scene |
+| `StretchRect` of a multisampled depth buffer, the nearest sample of each pixel | effects that read the depth of the scene ([Sun rays](sun-rays.md)) |
 | Only the vertices of a draw are converted | smoke and other particles converted their whole buffer for each draw |
 | Float parameters are copied, and a write that changes nothing leaves the constants alone | setting parameters took more time than drawing |
 | The compiled pass plan is on; `BF2_DX_NOPASSPLAN=1` turns it off, `BF2_DX_PLANCHECK=1` compares it with the walk it replaces, `2` checks the constants that are written in pieces | the same |

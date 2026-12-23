@@ -21,6 +21,10 @@
 
 namespace dice {
 namespace hfe {
+namespace dx9rend {
+bool registerSceneDepthConsoleObjects();                      // [CHOSEN, not recovered] docs/sun-rays.md
+bool unregisterSceneDepthConsoleObjects();
+}
 namespace geom {
 
 extern IBase* g_GeometryTemplateManager;
@@ -605,6 +609,7 @@ bool ModuleGeom::init()
     registerRainManagerConsoleObjects();
     registerShadowManagerConsoleObjects();
     registerSunShadowsConsoleObjects();                    // [CHOSEN, not recovered]
+    dx9rend::registerSceneDepthConsoleObjects();              // [CHOSEN, not recovered] docs/sun-rays.md
     registerWeatherLookConsoleObjects();                   // [CHOSEN, not recovered]
     registerHemiMapManagerConsoleObjects();
     registerGeometryTemplateConsoleObjects();
@@ -690,6 +695,7 @@ bool ModuleGeom::close()
     unregisterHemiMapManagerConsoleObjects();
     unregisterWeatherLookConsoleObjects();                 // [CHOSEN, not recovered]
     unregisterSunShadowsConsoleObjects();                  // [CHOSEN, not recovered]
+    dx9rend::unregisterSceneDepthConsoleObjects();            // [CHOSEN, not recovered]
     unregisterShadowManagerConsoleObjects();
     unregisterRainManagerConsoleObjects();
     unregisterWeatherManagerConsoleObjects();

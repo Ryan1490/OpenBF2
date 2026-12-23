@@ -47,6 +47,7 @@
 #include "../Geom/WeatherManager.h"          // the typed storm calls (update, render, reset)
 #include "../Geom/Rain/RainManager.h"         // the typed rain calls (update, render, reset)
 #include "../Geom/Weather/WeatherFx.h"        // [CHOSEN, not recovered] docs/weather.md
+#include "SceneDepth.h"                       // [CHOSEN, not recovered] docs/contact-shadows.md, docs/sun-rays.md
 #include "../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../Geom/Terrain.h"
 #include "../Geom/SkyDome.h"                 // the draw pass's RenderPathListener call
@@ -2763,6 +2764,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
 
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
+            scenedepth::drawPasses();                        // [CHOSEN, not recovered]
 
             if (sw(1693) && isCameraUnderWater())
             {
