@@ -19,7 +19,7 @@ struct SightDot
     char  texture[200];                     // a file of the game; empty: there is none with that number
     float across;                           // radians, from the lower edge of the picture to the upper one
     float red, green, blue;                 // it shines: no light of the level falls on it
-    float gain;                             // of the first one: how many times brighter the world is in the glass, in one colour; 0: as it is
+    float gain;                             // of the first one: how many times brighter the world is in the glass at most, in one colour; 0: as it is
     float nightRed, nightGreen, nightBlue;
     float wide, high;                       // half of the glass, metres
     bool  round;

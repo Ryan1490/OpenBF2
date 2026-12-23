@@ -178,7 +178,7 @@ void lights()
     View view;
     check(viewWith(rack, "m4", Names(1, "night"), view) && view.night && view.gain == 6.0 && view.colour[1] == 1.0, "a sight for the night");
     check(viewWith(rack, "m4", Names(1, "heat"), view) && !view.night && view.on == "tis/on.con" && view.off == "tis/off.con", "or the scripts of the mod");
-    check(viewWith(rack, "mp5", Names(), view) && view.night && view.gain == 4.0 && !viewWith(rack, "m4", Names(1, "laser"), view), "in the sight of the weapon itself, and in no other");
+    check(viewWith(rack, "mp5", Names(), view) && view.night && view.gain == 40.0 && !viewWith(rack, "m4", Names(1, "laser"), view), "in the sight of the weapon itself, and in no other");
     check(told(chosen(rack, "m4", { "laser", "night", "sand" })) == "laser night sand", "each of these is a change on its own");
     {
         std::vector<std::string> more;

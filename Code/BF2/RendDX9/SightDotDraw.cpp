@@ -36,35 +36,51 @@ namespace {
 
 // ps_2_0, from the source below with fxc, /O3, comments removed.
 //     sampler image : register(s0);
-//     float4 look : register(c0);     // gain, a number that changes with the time, how many grains across and down
+//     sampler few : register(s1);     // what lies round the glass, four by four
+//     float4 look : register(c0);     // the highest gain, a number that changes with the time, how many grains across and down
 //     float4 tint : register(c1);
 //     float4 main(float2 at : TEXCOORD0) : COLOR
 //     {
-//         float light = 1 - exp2(-look.x * dot(tex2D(image, at).rgb, float3(0.3, 0.6, 0.1)));     // bright places do not blind
+//         const float3 eye = float3(0.3, 0.6, 0.1);
+//         float mean = dot(tex2D(few, float2(0.25, 0.25)).rgb + tex2D(few, float2(0.75, 0.25)).rgb + tex2D(few, float2(0.25, 0.75)).rgb
+//                        + tex2D(few, float2(0.75, 0.75)).rgb, 0.25 * eye);
+//         float gain = min(look.x, 0.9 / (mean + 0.002));
 //         float noise = frac(sin(dot(floor(at * look.zw), float2(12.9898, 78.233)) + look.y) * 437.585453);
+//         float light = 1 - exp2(-gain * (dot(tex2D(image, at).rgb, eye) + 0.004 * (noise - 0.5)));     // bright places do not blind
 //         light += (0.05 + 0.25 * light * (1 - light)) * (noise - 0.4);
 //         return float4(tint.rgb * light, 1);
 //     }
 const DWORD kNight[] =
 {
-    0xFFFF0200, 0x05000051, 0xA00F0002, 0x3E99999A, 0x3F19999A, 0x3DCCCCCD, 0x3F800000, 0x05000051,
-    0xA00F0003, 0x414FD639, 0x429C774C, 0x3E22F983, 0x3F000000, 0x05000051, 0xA00F0004, 0x40C90FDB,
-    0xC0490FDB, 0x43DACAF0, 0x3E800000, 0x05000051, 0xA00F0005, 0x3D4CCCCD, 0xBECCCCCD, 0x00000000,
-    0x00000000, 0x05000051, 0xA00F0006, 0xB5D00D01, 0xB7B60B61, 0x3B2AAAAB, 0x39888889, 0x05000051,
-    0xA00F0007, 0xBCAAAAAB, 0xBE000000, 0x3F800000, 0x3F000000, 0x0200001F, 0x80000000, 0xB0030000,
-    0x0200001F, 0x90000000, 0xA00F0800, 0x03000042, 0x800F0000, 0xB0E40000, 0xA0E40800, 0x03000005,
-    0x80010001, 0xB0000000, 0xA0AA0000, 0x03000005, 0x80020001, 0xB0550000, 0xA0FF0000, 0x02000013,
-    0x800C0001, 0x801B0001, 0x03000002, 0x80030001, 0x811B0001, 0x80E40001, 0x02000001, 0x80080000,
-    0xA0550000, 0x0400005A, 0x80080000, 0x80E40001, 0xA0E40003, 0x80FF0000, 0x04000004, 0x80080000,
-    0x80FF0000, 0xA0AA0003, 0xA0FF0003, 0x02000013, 0x80080000, 0x80FF0000, 0x04000004, 0x80080000,
-    0x80FF0000, 0xA0000004, 0xA0550004, 0x04000025, 0x80020001, 0x80FF0000, 0xA0E40006, 0xA0E40007,
-    0x03000005, 0x80080000, 0x80550001, 0xA0AA0004, 0x02000013, 0x80080000, 0x80FF0000, 0x03000002,
-    0x80080000, 0x80FF0000, 0xA0550005, 0x03000008, 0x80010000, 0x80E40000, 0xA0E40002, 0x03000005,
-    0x80010000, 0x80000000, 0xA1000000, 0x0200000E, 0x80010000, 0x80000000, 0x03000002, 0x80010000,
-    0x81000000, 0xA0FF0002, 0x03000005, 0x80020000, 0x80000000, 0xA0FF0004, 0x03000002, 0x80040000,
-    0x81000000, 0xA0FF0002, 0x04000004, 0x80020000, 0x80550000, 0x80AA0000, 0xA0000005, 0x04000004,
-    0x80010000, 0x80550000, 0x80FF0000, 0x80000000, 0x03000005, 0x80070000, 0x80000000, 0xA0E40001,
-    0x02000001, 0x80080000, 0xA0FF0002, 0x02000001, 0x800F0800, 0x80E40000, 0x0000FFFF
+    0xFFFF0200, 0x05000051, 0xA00F0002, 0x3E800000, 0x3F400000, 0x3E800000, 0x3B03126F, 0x05000051,
+    0xA00F0003, 0x3D99999A, 0x3E19999A, 0x3CCCCCCD, 0x3F666666, 0x05000051, 0xA00F0004, 0x414FD639,
+    0x429C774C, 0x3E22F983, 0x3F000000, 0x05000051, 0xA00F0005, 0x40C90FDB, 0xC0490FDB, 0x43DACAF0,
+    0x3B83126F, 0x05000051, 0xA00F0006, 0x3E99999A, 0x3F19999A, 0x3DCCCCCD, 0x3F800000, 0x05000051,
+    0xA00F0007, 0x3D4CCCCD, 0xBECCCCCD, 0x00000000, 0x00000000, 0x05000051, 0xA00F0008, 0xB5D00D01,
+    0xB7B60B61, 0x3B2AAAAB, 0x39888889, 0x05000051, 0xA00F0009, 0xBCAAAAAB, 0xBE000000, 0x3F800000,
+    0x3F000000, 0x0200001F, 0x80000000, 0xB0030000, 0x0200001F, 0x90000000, 0xA00F0800, 0x0200001F,
+    0x90000000, 0xA00F0801, 0x02000001, 0x80030000, 0xA0000002, 0x02000001, 0x80030001, 0xA0C90002,
+    0x02000001, 0x80030002, 0xA0E40002, 0x02000001, 0x80030003, 0xA0550002, 0x03000042, 0x800F0000,
+    0x80E40000, 0xA0E40801, 0x03000042, 0x800F0001, 0x80E40001, 0xA0E40801, 0x03000042, 0x800F0002,
+    0x80E40002, 0xA0E40801, 0x03000042, 0x800F0003, 0x80E40003, 0xA0E40801, 0x03000042, 0x800F0004,
+    0xB0E40000, 0xA0E40800, 0x03000002, 0x80070000, 0x80E40000, 0x80E40001, 0x03000002, 0x80070000,
+    0x80E40002, 0x80E40000, 0x03000002, 0x80070000, 0x80E40003, 0x80E40000, 0x03000008, 0x80080004,
+    0x80E40000, 0xA0E40003, 0x03000002, 0x80080004, 0x80FF0004, 0xA0FF0002, 0x02000006, 0x80080004,
+    0x80FF0004, 0x03000005, 0x80080004, 0x80FF0004, 0xA0FF0003, 0x0300000A, 0x80010000, 0x80FF0004,
+    0xA0000000, 0x03000005, 0x80010001, 0xB0000000, 0xA0AA0000, 0x03000005, 0x80020001, 0xB0550000,
+    0xA0FF0000, 0x02000013, 0x80060000, 0x80D20001, 0x03000002, 0x80030001, 0x81C90000, 0x80E40001,
+    0x02000001, 0x80030002, 0xA0E40004, 0x0400005A, 0x80080004, 0x80E40001, 0x80E40002, 0xA0550000,
+    0x04000004, 0x80080004, 0x80FF0004, 0xA0AA0004, 0xA0FF0004, 0x02000013, 0x80080004, 0x80FF0004,
+    0x04000004, 0x80080004, 0x80FF0004, 0xA0000005, 0xA0550005, 0x04000025, 0x80020001, 0x80FF0004,
+    0xA0E40008, 0xA0E40009, 0x03000005, 0x80080004, 0x80550001, 0xA0AA0005, 0x02000013, 0x80080004,
+    0x80FF0004, 0x03000002, 0x80020000, 0x80FF0004, 0xA1FF0004, 0x03000002, 0x80080004, 0x80FF0004,
+    0xA0550007, 0x03000008, 0x80040000, 0x80E40004, 0xA0E40006, 0x04000004, 0x80020000, 0x80550000,
+    0xA0FF0005, 0x80AA0000, 0x03000005, 0x80010000, 0x80550000, 0x81000000, 0x0200000E, 0x80010000,
+    0x80000000, 0x03000002, 0x80010000, 0x81000000, 0xA0FF0006, 0x03000005, 0x80020000, 0x80000000,
+    0xA0000002, 0x03000002, 0x80040000, 0x81000000, 0xA0FF0006, 0x04000004, 0x80020000, 0x80550000,
+    0x80AA0000, 0xA0000007, 0x04000004, 0x80010000, 0x80550000, 0x80FF0004, 0x80000000, 0x03000005,
+    0x80070000, 0x80000000, 0xA0E40001, 0x02000001, 0x80080000, 0xA0FF0006, 0x02000001, 0x800F0800,
+    0x80E40000, 0x0000FFFF
 };
 
 // Those of the last sights stay: a weapon is raised and lowered all the time.
@@ -95,11 +111,15 @@ void told(int number, int state, const char* what, const char* texture, float x 
     ::renddx9abi::logf("Sight dot: %s %s at %.1f %.1f, %.1f pixels", what, texture, x, y, size);
 }
 
-// The picture as it is, for the one of a sight that looks into the night. It goes with the device, and when no such sight has been used for a while.
+// The picture as it is, for the one of a sight that looks into the night, and what lies round its glass, smaller and smaller, for how bright that is:
+// such a device finds its gain by itself. It goes with the device of the renderer, and when no such sight has been used for a while.
+const int kSteps = 4;                         // 32, 16, 8 and 4 to each side
 struct Copy
 {
     IDirect3DTexture9*     texture;
     IDirect3DSurface9*     surface;
+    IDirect3DTexture9*     steps[kSteps];
+    IDirect3DSurface9*     onSteps[kSteps];
     IDirect3DPixelShader9* shader;
     D3DSURFACE_DESC        made;
     int                    unused;
@@ -113,7 +133,8 @@ template <class T> void drop(T*& object)
     object = 0;
 }
 
-bool copied(IDirect3DDevice9* device)
+// `around`: what lies round the glass, pixels.
+bool copied(IDirect3DDevice9* device, const RECT& around)
 {
     IDirect3DSurface9* target = 0;
     D3DSURFACE_DESC desc = {};
@@ -127,10 +148,15 @@ bool copied(IDirect3DDevice9* device)
         s_copy.made = desc;
         s_copy.failed = same || FAILED(device->CreateTexture(desc.Width, desc.Height, 1, D3DUSAGE_RENDERTARGET, desc.Format, D3DPOOL_DEFAULT, &s_copy.texture, 0))
                      || FAILED(s_copy.texture->GetSurfaceLevel(0, &s_copy.surface)) || FAILED(device->CreatePixelShader(kNight, &s_copy.shader));
+        for (int i = 0; i < kSteps && !s_copy.failed; ++i)
+            s_copy.failed = FAILED(device->CreateTexture(32u >> i, 32u >> i, 1, D3DUSAGE_RENDERTARGET, desc.Format, D3DPOOL_DEFAULT, &s_copy.steps[i], 0))
+                         || FAILED(s_copy.steps[i]->GetSurfaceLevel(0, &s_copy.onSteps[i]));
     }
     s_copy.unused = 0;
-    const bool done = !s_copy.failed && SUCCEEDED(device->StretchRect(target, 0, s_copy.surface, 0, D3DTEXF_NONE));
+    bool done = !s_copy.failed && SUCCEEDED(device->StretchRect(target, 0, s_copy.surface, 0, D3DTEXF_NONE));
     target->Release();
+    for (int i = 0; i < kSteps && done; ++i)
+        done = SUCCEEDED(device->StretchRect(i ? s_copy.onSteps[i - 1] : s_copy.surface, i ? 0 : &around, s_copy.onSteps[i], 0, D3DTEXF_LINEAR));
     return done;
 }
 
@@ -305,6 +331,11 @@ void sightDotRelease()
     drop(s_copy.surface);
     drop(s_copy.texture);
     drop(s_copy.shader);
+    for (int i = 0; i < kSteps; ++i)
+    {
+        drop(s_copy.onSteps[i]);
+        drop(s_copy.steps[i]);
+    }
     s_copy.made = D3DSURFACE_DESC();
 }
 
@@ -381,7 +412,16 @@ void drawSightDot(IDirect3DDevice9* device, IRenderView* view)
         drawMark(device, screen, *world, *view, shining.marks[i]);
 
     // The world in the glass, brighter; what shines in it is part of it.
-    if (s_night.shape.points && copied(device))
+    RECT around = { static_cast<LONG>(screen.X + screen.Width), static_cast<LONG>(screen.Y + screen.Height), static_cast<LONG>(screen.X), static_cast<LONG>(screen.Y) };
+    for (int i = 0; i < s_night.shape.points; ++i)
+    {
+        const Corner& corner = s_night.shape.corners[i];
+        around.left = (std::max)(static_cast<LONG>(screen.X), (std::min)(around.left, static_cast<LONG>(corner.x)));
+        around.top = (std::max)(static_cast<LONG>(screen.Y), (std::min)(around.top, static_cast<LONG>(corner.y)));
+        around.right = (std::min)(static_cast<LONG>(screen.X + screen.Width), (std::max)(around.right, static_cast<LONG>(corner.x)));
+        around.bottom = (std::min)(static_cast<LONG>(screen.Y + screen.Height), (std::max)(around.bottom, static_cast<LONG>(corner.y)));
+    }
+    if (s_night.shape.points && around.right - around.left > 1 && around.bottom - around.top > 1 && copied(device, around))
     {
         for (int i = 0; i < s_night.shape.points; ++i)
         {
@@ -397,7 +437,11 @@ void drawSightDot(IDirect3DDevice9* device, IRenderView* view)
         device->SetPixelShaderConstantF(0, look, 1);
         device->SetPixelShaderConstantF(1, tint, 1);
         device->SetTexture(0, s_copy.texture);
+        device->SetTexture(1, s_copy.steps[kSteps - 1]);
+        for (const DWORD (&state)[2] : samplers)
+            device->SetSamplerState(1, static_cast<D3DSAMPLERSTATETYPE>(state[0]), state[1]);
         device->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, static_cast<UINT>(s_night.shape.points - 2), s_night.shape.corners, sizeof(Corner));
+        device->SetTexture(1, 0);
         device->SetPixelShader(0);
         device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
     }
