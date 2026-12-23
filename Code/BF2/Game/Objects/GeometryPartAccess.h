@@ -83,6 +83,9 @@ inline void* getTemplate(void* geometry)
 #else
 #define BF2_GEOMETRY_OP(pe, elf, name) slot<Function>(geometry, pe, elf)
 #endif
+// Of the geometry and the level of detail that are set: the six numbers of its smallest and its largest corner come first.
+inline const float* getLocalBounds(void* geometry)
+{ typedef const float* (BF2_GEOMETRY_PART_CALL* Function)(void*); return BF2_GEOMETRY_OP(0x40, 0x44, GetLocalBounds)(geometry); }
 inline float getBoundingRadius(void* geometry)
 { typedef float (BF2_GEOMETRY_PART_CALL* Function)(void*); return BF2_GEOMETRY_OP(0x44, 0x48, GetBoundingRadius)(geometry); }
 inline void setFov(void* geometry, float fov)

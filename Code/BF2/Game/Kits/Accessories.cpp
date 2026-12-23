@@ -149,6 +149,51 @@ std::vector<std::string> partsOf(const std::string& word)
     return parts;
 }
 
+// "0/0.1/-0.07": how many numbers there are, four at most.
+int numbersOf(const std::string& text, double (&numbers)[4])
+{
+    int many = 0;
+    for (std::size_t from = 0; many < 4 && from < text.size(); ++many)
+    {
+        const std::size_t end = std::min(text.find('/', from), text.size());
+        const std::string word = text.substr(from, end - from);
+        char* rest = 0;
+        numbers[many] = std::strtod(word.c_str(), &rest);
+        if (word.empty() || *rest)
+            return 0;
+        from = end + 1;
+    }
+    return many;
+}
+
+// "<file> <x/y/z> <glass> <degrees> [r/g/b]", from that word on.
+bool dotOf(const std::vector<std::string>& words, std::size_t from, Dot& dot)
+{
+    double at[4] = {}, half[4] = {}, colour[4] = { 1.0, 1.0, 1.0 }, across = 0.0;
+    if (words.size() < from + 4 || numbersOf(words[from + 1], at) != 3)
+        return false;
+    const int sizes = numbersOf(words[from + 2], half);
+    if (sizes < 1 || sizes > 2 || half[0] <= 0.0 || (sizes == 2 && half[1] <= 0.0) || !numberOf(words[from + 3], across) || across <= 0.0 || across > 60.0
+        || (words.size() > from + 4 && numbersOf(words[from + 4], colour) != 3))
+        return false;
+    dot.texture = words[from];
+    std::copy(at, at + 3, dot.glass);
+    std::copy(colour, colour + 3, dot.colour);
+    dot.round = sizes == 1;
+    dot.wide = half[0];
+    dot.high = dot.round ? half[0] : half[1];
+    dot.across = across;
+    return true;
+}
+
+std::string added(const std::string& a, const std::string& b)
+{
+    double first[4] = {}, second[4] = {};
+    if (numbersOf(a, first) < 3 || numbersOf(b, second) < 3)
+        return b;
+    return written(first[0] + second[0]) + "/" + written(first[1] + second[1]) + "/" + written(first[2] + second[2]);
+}
+
 // The mod has it like that, or each of them says what it changes.
 bool canBeHad(const Rack& rack, const std::string& weapon, const std::vector<std::string>& accessories)
 {
@@ -295,7 +340,7 @@ void readAccessories(const std::string& text, Rack& rack, std::vector<std::strin
                 complain(words[1] + " is there already");
             else
             {
-                Accessory one;
+                Accessory one = Accessory();
                 one.name = words[1];
                 one.type = words[2];
                 one.title = words[1];
@@ -306,10 +351,35 @@ void readAccessories(const std::string& text, Rack& rack, std::vector<std::strin
         }
         else if (command == "weapontemplate.rail")
         {
+            const Rail rail = { given > 1 ? words[2] : std::string(), given > 2 ? words[3] : std::string(), given > 3 ? words[4] : std::string() };
+            double at[4];
             if (given < 3)
                 complain("a weapon, a type and a rail are needed");
+            else if (!rail.place.empty() && numbersOf(rail.place, at) < 3)
+                complain(rail.place + " is no place: right/up/ahead in metres");
             else
-                rack.rails[lower(words[1])].push_back(std::make_pair(words[2], words[3]));
+                rack.rails[lower(words[1])].push_back(rail);
+        }
+        else if (command == "weapontemplate.place" || command == "weapontemplate.eyepoint")
+        {
+            const bool place = command == "weapontemplate.place";
+            const std::string where = given > (place ? 2u : 1u) ? words[place ? 3 : 2] : std::string();
+            double at[4];
+            if (numbersOf(where, at) < 3)
+                complain(place ? "a weapon, an accessory and its place, right/up/ahead in metres, are needed"
+                               : "a weapon and the place of the eye behind its sights, right/up/ahead in metres and how far its nose points up, are needed");
+            else if (place)
+                rack.places[lower(words[1]) + " " + lower(words[2])] = where;
+            else
+                rack.eyes[lower(words[1])] = where;
+        }
+        else if (command == "weapontemplate.dot")
+        {
+            Dot dot = Dot();
+            if (given < 5 || !dotOf(words, 2, dot))
+                complain("a weapon, a picture, the middle of the glass, half of its size in metres and the size of the picture in degrees are needed");
+            else
+                rack.dots[lower(words[1])] = dot;
         }
         else if (command == "weapontemplate.geometry")
         {
@@ -317,6 +387,22 @@ void readAccessories(const std::string& text, Rack& rack, std::vector<std::strin
                 complain("a weapon, a type and a mesh are needed");
             else
                 rack.bare[lower(words[1]) + " " + lower(words[2])] = words[3];
+        }
+        else if (command == "weapontemplate.hide")
+        {
+            double from[4], to[4];
+            if (given < 4 || numbersOf(words[3], from) != 3 || numbersOf(words[4], to) != 3)
+                complain("a weapon, a type and two corners of a box, right/up/ahead in metres, are needed");
+            else
+            {
+                std::string low, high;          // whichever corners they are
+                for (int i = 0; i < 3; ++i)
+                {
+                    low += (i ? "/" : "") + written(std::min(from[i], to[i]));
+                    high += (i ? "/" : "") + written(std::max(from[i], to[i]));
+                }
+                rack.hidden[lower(words[1]) + " " + lower(words[2])].push_back(std::make_pair(low, high));
+            }
         }
         else if (command == "weapontemplate.variant")
         {
@@ -344,6 +430,13 @@ void readAccessories(const std::string& text, Rack& rack, std::vector<std::strin
                 one.icon = words[1];
             else if (what == "eye" && given >= 1)
                 one.eye = words[1];
+            else if (what == "eyepoint" && given >= 1)
+                one.eyePoint = words[1];
+            else if (what == "dot" && given >= 4)
+            {
+                if (!dotOf(words, 1, one.dot))
+                    complain("a picture, the middle of the glass, half of its size in metres and the size of the picture in degrees are needed");
+            }
             else if (what == "fits" && given >= 1)
                 one.rails.push_back(words[1]);
             else if (what == "set" && given >= 2)
@@ -404,19 +497,26 @@ unsigned int printOf(const Rack& rack)
             print = (print ^ static_cast<unsigned char>(std::tolower(static_cast<unsigned char>(letter)))) * 16777619u; };
     for (const Accessory& one : rack.accessories)
     {
-        add(one.name + " " + one.type + " " + one.eye);
+        add(one.name + " " + one.type + " " + one.eye + " " + one.eyePoint);
         for (const std::string& rail : one.rails)
             add(rail);
         for (const Change& change : one.changes)
             add(std::to_string(change.kind) + " " + change.what + " " + change.with + " " + change.place);
     }
     for (const auto& weapon : rack.rails)
-        for (const std::pair<std::string, std::string>& rail : weapon.second)
-            add(weapon.first + " " + rail.first + " " + rail.second);
+        for (const Rail& rail : weapon.second)
+            add(weapon.first + " " + rail.type + " " + rail.rail + " " + rail.place);
+    for (const auto& place : rack.places)
+        add(place.first + " " + place.second);
+    for (const auto& eye : rack.eyes)
+        add(eye.first + " " + eye.second);
     for (const auto& ready : rack.ready)
         add(ready.first + " " + ready.second);
     for (const auto& bare : rack.bare)
         add(bare.first + " " + bare.second);
+    for (const auto& hidden : rack.hidden)
+        for (const std::pair<std::string, std::string>& box : hidden.second)
+            add(hidden.first + " " + box.first + " " + box.second);
     return print;
 }
 
@@ -429,8 +529,8 @@ std::vector<const Accessory*> fitting(const Rack& rack, const std::string& weapo
     {
         bool fits = false;
         if (rails != rack.rails.end())
-            for (const std::pair<std::string, std::string>& rail : rails->second)
-                fits = fits || (same(rail.first, one.type) && named(one.rails, rail.second));
+            for (const Rail& rail : rails->second)
+                fits = fits || (same(rail.type, one.type) && named(one.rails, rail.rail));
         for (auto made = rack.ready.lower_bound(before); !fits && made != rack.ready.end() && made->first.compare(0, before.size(), before) == 0; ++made)
             fits = (made->first + kBetween).find(kBetween + lower(one.name) + kBetween, lower(weapon).size()) != std::string::npos;
         if (fits)
@@ -482,6 +582,61 @@ std::vector<std::string> drawnFor(const Rack& rack, const std::string& weapon, c
     return chosen(rack, weapon, wanted);
 }
 
+// The origin of the accessory on the weapon: the mod says it for the two, or for the rail.
+static std::string placeOn(const Rack& rack, const std::string& weapon, const Accessory& accessory)
+{
+    const auto own = rack.places.find(lower(weapon) + " " + lower(accessory.name));
+    if (own != rack.places.end())
+        return own->second;
+    const auto rails = rack.rails.find(lower(weapon));
+    if (rails != rack.rails.end())
+        for (const Rail& rail : rails->second)
+            if (same(rail.type, accessory.type) && named(accessory.rails, rail.rail) && !rail.place.empty())
+                return rail.place;
+    return std::string();
+}
+
+std::string aimedWith(const Rack& rack, const std::string& weapon, const Accessory& accessory)
+{
+    if (!accessory.eye.empty())
+        return accessory.eye;
+    const auto own = rack.eyes.find(lower(weapon));
+    double eye[4] = {}, point[4] = {}, place[4] = {};
+    if (own == rack.eyes.end() || numbersOf(accessory.eyePoint, point) < 3 || numbersOf(own->second, eye) < 3)
+        return std::string();
+    numbersOf(placeOn(rack, weapon, accessory), place);
+    // Aiming with its own sights brings his eye to `eye`; with this on it, it has to come to `place` and `point`, and straight behind it.
+    std::string text;
+    for (int i = 0; i < 3; ++i)
+        text += written(eye[i] - place[i] - point[i]) + "/";
+    return text + written(eye[3]);
+}
+
+bool dotWith(const Rack& rack, const std::string& weapon, const std::vector<std::string>& accessories, Dot& dot, double& up)
+{
+    double own[4] = {}, moved[4] = {}, place[4] = {};
+    const auto eye = rack.eyes.find(lower(weapon));
+    const bool known = eye != rack.eyes.end() && numbersOf(eye->second, own) == 4;
+    dot = Dot();
+    for (const std::string& name : accessories)
+    {
+        const Accessory* const one = accessoryOf(rack, name);
+        if (!one || one->dot.texture.empty())
+            continue;
+        dot = one->dot;
+        if (numbersOf(placeOn(rack, weapon, *one), place) >= 3)
+            for (int i = 0; i < 3; ++i)
+                dot.glass[i] += place[i];
+        numbersOf(aimedWith(rack, weapon, *one), moved);
+        break;
+    }
+    const auto its = rack.dots.find(lower(weapon));
+    if (dot.texture.empty() && its != rack.dots.end())
+        dot = its->second;
+    up = known ? own[3] - moved[3] : 0.0;
+    return !dot.texture.empty();
+}
+
 std::string variantName(const std::string& weapon, const std::vector<std::string>& accessories)
 {
     std::string name = weapon;
@@ -496,8 +651,48 @@ std::string readyMade(const Rack& rack, const std::string& weapon, const std::ve
     return made == rack.ready.end() ? std::string() : made->second;
 }
 
+std::string meshText(const Rack& rack, const std::string& weapon, const std::string& text, const std::vector<std::string>& accessories, std::string& name)
+{
+    name.clear();
+    std::vector<std::pair<std::string, std::string>> boxes;
+    std::string ending;
+    for (const std::string& one : accessories)
+    {
+        const Accessory* const accessory = accessoryOf(rack, one);
+        const auto hidden = accessory ? rack.hidden.find(lower(weapon) + " " + lower(accessory->type)) : rack.hidden.end();
+        if (hidden == rack.hidden.end())
+            continue;
+        boxes.insert(boxes.end(), hidden->second.begin(), hidden->second.end());
+        ending += kBetween + lower(accessory->type);
+    }
+    if (boxes.empty())
+        return std::string();
+    std::string mesh, fresh;
+    for (const std::string& line : linesOf(text))
+        if (isCommand(line, "ObjectTemplate.geometry") && wordsOf(line).size() > 1 && mesh.empty())
+            mesh = wordsOf(line)[1];
+    bool own = false;                           // the lines about that mesh: how far away it gets simpler, how much it shines
+    for (const std::string& line : linesOf(text))
+    {
+        const std::vector<std::string> words = wordsOf(line);
+        if (words.empty() || lower(words[0]).compare(0, 17, "geometrytemplate.") != 0)
+            continue;
+        if (same(words[0], "GeometryTemplate.create") || same(words[0], "GeometryTemplate.active") || same(words[0], "GeometryTemplate.activeSafe"))
+            own = words.size() > 1 && same(words.back(), mesh);
+        else if (own)
+            fresh += line + "\n";
+    }
+    if (mesh.empty())
+        return std::string();
+    name = mesh + ending;
+    std::string all = "GeometryTemplate.create BundledMesh " + name + "\nGeometryTemplate.meshOf " + mesh + "\n" + fresh;
+    for (const std::pair<std::string, std::string>& box : boxes)
+        all += "GeometryTemplate.hideBox " + box.first + " " + box.second + "\n";
+    return all;
+}
+
 std::string variantText(const Rack& rack, const std::string& weapon, const std::string& text, const std::vector<std::string>& accessories,
-                        const std::function<bool(const std::string& name)>& there)
+                        const std::function<bool(const std::string& name)>& there, bool meshes)
 {
     std::vector<const Accessory*> all;
     std::vector<std::string> names;
@@ -542,14 +737,24 @@ std::string variantText(const Rack& rack, const std::string& weapon, const std::
         (now < 0 ? own : others[now].lines).push_back(line);
     }
 
+    std::string cut;
+    if (meshes)
+        meshText(rack, weapon, text, names, cut);
+    for (std::string& line : own)
+        if (!cut.empty() && isCommand(line, "ObjectTemplate.geometry"))
+            line = "ObjectTemplate.geometry " + cut;
     for (const Accessory* const one : all)
     {
         const auto bare = rack.bare.find(lower(weapon) + " " + lower(one->type));
         for (std::string& line : own)
             if (bare != rack.bare.end() && isCommand(line, "ObjectTemplate.geometry") && wordsOf(line).size() > 1 && same(wordsOf(line)[1], weapon))
                 line = "ObjectTemplate.geometry " + bare->second;
-        for (const Change& change : one->changes)
+        const std::string place = placeOn(rack, weapon, *one);
+        for (const Change& told : one->changes)
         {
+            Change change = told;
+            if (change.kind == Change::Part && !place.empty())
+                change.place = change.place.empty() ? place : added(place, change.place);
             apply(change, own, last);
             for (Block& other : others)
             {
