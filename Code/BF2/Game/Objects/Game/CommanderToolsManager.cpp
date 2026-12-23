@@ -35,6 +35,7 @@
 #include <vector>
 #include "../../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 #include "../../Command/CommandServer.h"        // [CHOSEN, not recovered] docs/commander.md
+#include "../../Command/AssetEngine.h"          // [CHOSEN, not recovered] docs/command-assets.md
 #include "../../Command/PostFlags.h"    // [CHOSEN, not recovered] docs/commander.md
 
 namespace dice {
@@ -464,6 +465,9 @@ void CommanderToolsManager::handleUAVEvent(const Vec3& position, int team)
     // Retail indexes directly here; UAVEvent's commander/team gate is the upstream validator.
     if (!m_teamStates[team - 1].launchUAV(position))
         return;
+    // [CHOSEN, not recovered] docs/command-assets.md. A mod that writes nothing keeps both as launchUAV has set them.
+    m_teamStates[team - 1].m_uavActiveTime = command::lasting(team, command::AssetDrone, "duration", m_teamStates[team - 1].m_uavActiveTime);
+    m_teamStates[team - 1].m_uavReloadTime = command::used(team, command::AssetDrone, gameLogic->getUAVReloadTime(), m_teamStates[team - 1].m_uavActiveTime);
 
     // BF2.exe 0x5C6CC9..0x5C6CDE copies the position before notifying players.
     Vec3 payload = position;
@@ -490,6 +494,17 @@ void CommanderToolsManager::handleUAVEvent(const Vec3& position, int team)
 #endif
 }
 
+// [CHOSEN, not recovered] docs/command-assets.md
+bool CommanderToolsManager::startScan(int team)
+{
+    if (static_cast<unsigned int>(team - 1) > 1u || !m_teamStates[team - 1].startScan())
+        return false;
+    CommanderToolState& state = m_teamStates[team - 1];
+    state.m_scanActiveTime = command::lasting(team, command::AssetScan, "duration", state.m_scanActiveTime);
+    state.m_scanReloadTime = command::used(team, command::AssetScan, gameLogic->getSatelliteScanReloadTime(), state.m_scanActiveTime);
+    return true;
+}
+
 void CommanderToolsManager::handleSatelliteEvent(int playerId)
 {
     IPlayer* player = playerId == -1
@@ -500,7 +515,7 @@ void CommanderToolsManager::handleSatelliteEvent(int playerId)
         return;
 
     const int team = player->getTeam();
-    if (team <= 0 || !m_teamStates[team - 1].startScan())
+    if (team <= 0 || !startScan(team))                      // [CHOSEN, not recovered] startScan(team): the same, and what a mod has written for it
         return;
 
     if (playerId != -1)
@@ -519,10 +534,11 @@ void CommanderToolsManager::handleSatelliteEvent(int playerId)
 void CommanderToolsManager::handleDropVehicleEvent(const Vec3& position, int team)
 {
     const double now = g_system->getExactTime();
-    if (now - m_lastDropVehicleTimes[team] < 59.900002)
+    if (now - m_lastDropVehicleTimes[team] < command::waitOf(team, command::AssetVehicle, 59.900002f))      // [CHOSEN, not recovered] docs/command-assets.md: retail has the number alone
         return;
 
     m_lastDropVehicleTimes[team] = now;
+    command::used(team, command::AssetVehicle, 59.900002f);
     const int objectId = m_teamStates[team - 1].dropVehicle(position, team);
     if (objectId == -1)
         return;

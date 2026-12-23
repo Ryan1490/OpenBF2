@@ -499,10 +499,16 @@ void rendererSoftenBehind()
     if ((!(back.soft > 0.0f) && !back.feeds && back.keep < 0 && back.stills <= 0) || FAILED(device()->GetRenderTarget(0, &target)))
         return;
     s_backed = back.feeds ? soft::feed(device(), target, back.feed) : back.soft > 0.0f && soft::draw(device(), target, back.soft, 0, back.light);
-    if (back.keep >= 0)
-        s_backed = soft::keep(device(), target, back.keep, back.part) || s_backed;
-    if (back.stills > 0)
-        s_backed = soft::stills(device(), target, back.still, back.stills) || s_backed;
+    static const bool s_tells = std::getenv("OPENBF2_MENU_TRACE") != 0;
+    const bool kept = back.keep >= 0 && soft::keep(device(), target, back.keep, back.part), shown = back.stills > 0 && soft::stills(device(), target, back.still, back.stills);
+    static int s_told = 0;
+    if (s_tells && (back.keep >= 0 || back.stills != s_told))
+    {
+        s_told = back.stills;
+        ::renddx9abi::logf("Stills: keep %d %s; %d to show %s, the first is %d at %.0f/%.0f to %.0f/%.0f", back.keep, kept ? "done" : "no", back.stills, shown ? "done" : "no", back.still[0].place,
+                           back.still[0].left, back.still[0].top, back.still[0].right, back.still[0].bottom);
+    }
+    s_backed = s_backed || kept || shown;
     target->Release();
 }
 

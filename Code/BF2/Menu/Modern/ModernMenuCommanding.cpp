@@ -13,6 +13,7 @@
 #include "../Bf2MenuMapNode.h"
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
+#include "../../Game/Command/AssetEngine.h"
 #include "../../Game/Command/CommandEngine.h"
 #include "../../Game/Command/Reach.h"
 #include "../../Game/Common/ClientVoteManager.h"
@@ -220,6 +221,54 @@ void fillAsks(modernmenu::CommandScreen& now_, world::IPlayer& player, const mod
     s.asked.swap(still);
 }
 
+// docs/command-assets.md: what the mod has written of it, and how the server says that it stands. False: his side does not have it.
+bool ownPart(int number, modernmenu::CommandAsset& one)
+{
+    const std::vector<command::AssetSheet>& all = command::sheets();
+    const std::size_t place = number < 5 ? kAssetOfLink[number] : number;
+    if (place >= all.size())
+        return true;                            // the server has said nothing: the five are as they are
+    const command::AssetSheet& sheet = all[place];
+    if (sheet.removed)
+        return false;
+    const command::OwnState* told = 0;
+    for (const command::OwnState& state : command::state().owns)
+        if (state.asset == static_cast<int>(place))
+            told = &state;
+    if (!told)
+        return false;
+    if (number >= 5)
+    {
+        one.left = command::secondsLeft(told->left);
+        one.whole = told->whole;
+        one.cut = told->why == "flag";
+        one.lost = one.cut || told->why == "destroyed";
+        one.away = told->why == "far";
+        one.title = sheet.name;
+    }
+    else if (sheet.name != sheet.id)
+        one.title = sheet.name;
+    if (told->why == "few" || told->why == "empty")
+        one.why = told->why;
+    one.hint = sheet.hint;
+    one.icon = sheet.icon;
+    one.charges = told->charges;
+    one.wait = sheet.reloadTime > 0.0f ? sheet.reloadTime : one.whole;
+    for (const command::Dial& dial : sheet.dials)
+    {
+        modernmenu::CommandDial shown;
+        shown.name = dial.name;
+        shown.start = dial.start;
+        for (const command::Notch& notch : dial.notches)
+        {
+            shown.notches.push_back(notch.name);
+            shown.times.push_back(notch.factor);
+        }
+        one.dials.push_back(shown);
+    }
+    return true;
+}
+
 // What he can use, by what the game counts for him. A server with our bots says it to the second, and why it takes longer.
 void fillAssets(modernmenu::CommandScreen& now_)
 {
@@ -254,6 +303,9 @@ void fillAssets(modernmenu::CommandScreen& now_)
         if (stands < 0)
             continue;                           // there is none on this map: the page does not speak of it
         one.lost = !stands;
+        const int post = number == 0 ? command::PostGuns : number == 1 ? command::PostUav : number == 4 ? command::PostSatellite : -1;
+        for (const command::PostState& state : told.posts)
+            one.cut = one.cut || (one.lost && state.post == post && state.cut > 0);
         const hud::BF2HudManager::AssetTimes times = hudManager->assetTimes(number);
         one.left = static_cast<int>(std::ceil(times.left));
         one.whole = static_cast<int>(times.whole);
@@ -265,8 +317,23 @@ void fillAssets(modernmenu::CommandScreen& now_)
                 one.whole = timer.whole;
                 one.damage = timer.damage;
             }
-        now_.assets.push_back(one);
+        if (ownPart(number, one))
+            now_.assets.push_back(one);
     }
+    for (std::size_t place = command::kAssets; place < command::sheets().size(); ++place)
+    {
+        modernmenu::CommandAsset one;
+        one.number = static_cast<int>(place);
+        one.name = command::sheets()[place].kind == command::KindDrop ? "crate" : "artillery";     // its picture, if the mod has none
+        if (ownPart(static_cast<int>(place), one))
+            now_.assets.push_back(one);
+    }
+    const auto placeOf = [](const modernmenu::CommandAsset& one) {
+        const std::vector<command::AssetSheet>& all = command::sheets();
+        const std::size_t place = one.number < 5 ? kAssetOfLink[one.number] : one.number;
+        return place < all.size() && all[place].order >= 0.0f ? all[place].order : 50.0f;
+    };
+    std::stable_sort(now_.assets.begin(), now_.assets.end(), [&](const modernmenu::CommandAsset& a, const modernmenu::CommandAsset& b) { return placeOf(a) < placeOf(b); });
 }
 
 void fillPosts(modernmenu::CommandScreen& now_)
@@ -503,7 +570,7 @@ Backdrop feedNow()
         back.part[3] = 0.5f + 0.5f * high;
         s.keptAt[squad] = time;
     }
-    if (time - s.stillsAt < 0.3)
+    if (open() && time - s.stillsAt < 2.0)      // a slow picture between two looks of the page must not take them away
         for (const modernmenu::Game::CommandStill& one : s.stills)
             if (back.stills < kStills && one.squad > 0 && one.squad < kStills && s.keptAt[one.squad] >= 0.0)
             {
@@ -678,9 +745,28 @@ void order(const std::vector<int>& squads, int deed, double x, double z)
     }
 }
 
-void use(int asset, double x, double z)
+void use(int asset, double x, double z, const std::vector<int>& notches)
 {
-    if (hudManager && self() && self()->getIsCommander())
+    if (!hudManager || !self() || !self()->getIsCommander() || asset < 0)
+        return;
+    if (!command::sheets().empty() && command::state().speaks)      // a server that has such a list takes it with the notches, and says why not
+    {
+        const std::size_t place = asset < 5 ? kAssetOfLink[asset] : asset;
+        if (place >= command::sheets().size())
+            return;
+        command::Order order;
+        order.kind = command::OrderAsset;
+        order.asset = asset < 5 ? kAssetOfLink[asset] : -1;
+        order.own = asset < 5 ? std::string() : command::sheets()[place].id;
+        order.hasPlace = order.asset != command::AssetScan;
+        order.x = static_cast<float>(x);
+        order.y = order.hasPlace ? spawning::groundAt(static_cast<float>(x), static_cast<float>(z)) : 0.0f;
+        order.z = static_cast<float>(z);
+        order.notches = notches;
+        command::send(order);
+        return;
+    }
+    if (asset < 5)
         hudManager->useAt(asset, Vec3{ static_cast<float>(x), spawning::groundAt(static_cast<float>(x), static_cast<float>(z)), static_cast<float>(z) });
 }
 

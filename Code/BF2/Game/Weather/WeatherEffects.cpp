@@ -71,7 +71,7 @@ world::EffectBundle* made(Playing& playing)
     if (!object)
     {
         playing.missing = true;
-        std::fprintf(stderr, "Weather: weather.txt, this level has no EffectBundle %s\n", playing.name.c_str());
+        std::fprintf(stderr, "Weather: this level has no EffectBundle %s\n", playing.name.c_str());
         std::fflush(stderr);
         return 0;
     }
@@ -106,7 +106,7 @@ void struck(const Weather& weather, float half, float area)
         {
             static std::string said;
             if (said != look->strike)
-                std::fprintf(stderr, "Weather: weather.txt, this level has no EffectBundle %s\n", look->strike.c_str());
+                std::fprintf(stderr, "Weather: this level has no EffectBundle %s\n", look->strike.c_str());
             std::fflush(stderr);
             said = look->strike;
             continue;

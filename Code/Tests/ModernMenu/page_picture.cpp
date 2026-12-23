@@ -617,6 +617,7 @@ public:
     }
     bool commandLeads = true, commandLost = false;
     int  commandFar = -1;                   // the level of CommandScreen::Near, -1: he may go where he likes
+    bool commandOwn = false;                // the mod has written assets of its own
     modernmenu::CommandScreen commandScreen() override
     {
         modernmenu::CommandScreen now;
@@ -676,6 +677,25 @@ public:
         asset(3, "crate", 0, 60, 0, false);
         asset(2, "vehicle", 72, 90, 0, false);
         now.assets[2].damage = commandLost ? 0 : 4;
+        if (commandOwn)                         // docs/command-assets.md: a mod that has written dials, and two of its own
+        {
+            const auto dial = [](const char* name, std::vector<std::string> notches, std::vector<double> times, int start) {
+                modernmenu::CommandDial one;
+                one.name = name;
+                one.notches = notches;
+                one.times = times;
+                one.start = start;
+                return one;
+            };
+            now.assets[0].dials = { dial("shells", { "4", "8", "16" }, { 0.6, 1.0, 1.8 }, 1), dial("radius", { "25", "50", "90" }, { 1.3, 1.0, 1.1 }, 1) };
+            now.assets[0].wait = 60.0;
+            asset(5, "crate", 0, 90, 0, false);
+            now.assets.back().title = "Truck and gun";
+            now.assets.back().charges = 2;
+            asset(6, "artillery", 0, 0, 0, false);
+            now.assets.back().title = "Paratroopers";
+            now.assets.back().why = "few";
+        }
         const auto post = [&now](int number, const char* name, int health, int standing, int total, const char* who) {
             modernmenu::CommandPost one;
             one.number = number;
@@ -1088,17 +1108,20 @@ public:
         }
         if (!fieldHits)
             return now;
-        const int amounts[] = { 34, 34, 68 };
+        // One number for each of three men, as it is by default: hit twice, hit into the head this moment, and falling.
+        const int amounts[] = { 48, 102, 120 };
+        const double across[] = { 0.42, 0.5, 0.57 };
         for (int i = 0; i < 3; ++i)
         {
             modernmenu::FieldNumber one;
-            one.x = 0.5;
+            one.x = across[i];
             one.y = 0.44;
             one.amount = amounts[i];
-            one.above = 2 - i;
-            one.age = 0.9 - 0.4 * i;
-            one.seen = 0.6 + 0.2 * i;
-            one.head = i == 2;
+            one.age = 0.5;
+            one.seen = 1.0;
+            one.head = i == 1;
+            one.grows = i == 1;
+            one.kill = i == 2;
             now.numbers.push_back(one);
         }
         now.lost = 20;
@@ -1783,6 +1806,7 @@ int main(int argc, char** argv)
         else if (action == "commander") page = modernmenu::Page::Command;
         else if (action == "commanded") page = modernmenu::Page::Command, around.commandLeads = false;
         else if (action == "lost") around.commandLost = true;
+        else if (action == "own") around.commandOwn = true;
         else if (action.compare(0, 4, "far=") == 0) around.commandFar = std::atoi(with.c_str());
         else if (action.compare(0, 5, "plan=") == 0) around.planStep = std::atoi(action.c_str() + 5);         // the step that is on; -1: it waits
         else if (action == "newcareer") around.careerEmpty = true;

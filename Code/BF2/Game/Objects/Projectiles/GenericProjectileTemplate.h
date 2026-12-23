@@ -56,6 +56,9 @@ public:
     virtual void* queryInterface(unsigned int iid) const;     // the five-interface hop
 
     virtual unsigned int getClassID() const;                  // reads the CID global
+    // [CHOSEN, not recovered] docs/command-assets.md: ObjectTemplate.acceleration and .maxSpeed
+    float getThrust() const { return m_field1EC; }
+    float getThrustLimit() const { return m_field1F0; }
     virtual ~GenericProjectileTemplate();                     // four strings + Bundle
     virtual void templateInitialize();                        // its own explicit empty body
     virtual void* queryImplementation(unsigned int classId);  // CID hop then Bundle's chain

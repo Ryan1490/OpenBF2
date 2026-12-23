@@ -1,0 +1,113 @@
+// [CHOSEN, not recovered] docs/command-assets.md. What a commander can call for, as a mod writes it in Command/*.con: the five of the game with other values, and
+// its own. The original engine never reads that folder. Text and numbers alone, without the engine: Code/Tests/asset_book.cpp.
+#ifndef GAME_COMMAND_ASSETBOOK_H
+#define GAME_COMMAND_ASSETBOOK_H
+
+#include <string>
+#include <vector>
+
+#include "CommandLink.h"
+
+namespace dice {
+namespace hfe {
+namespace command {
+
+const int kMostAssets = 24, kMostDials = 4, kMostNotches = 8;
+
+// The first five are the assets of the game and in their order (enum Asset).
+enum AssetKind { KindScan, KindDrone, KindGuns, KindCrate, KindVehicle, KindStrike, KindDrop, kAssetKinds };
+enum AssetFrom { FromPost, FromLink, FromAnywhere };    // where the commander has to be, when the match has such a rule (Reach.h)
+
+struct Notch { std::string name; float factor = 1.0f; };            // `factor`: how much longer until it is ready again
+struct Dial { std::string name; std::vector<Notch> notches; int start = 0; };
+
+struct AssetSheet
+{
+    std::string id;
+    int  kind = KindStrike;
+    bool standard = false, removed = false;
+    std::string name, hint, icon;           // a key of the texts, or the text itself
+    std::string needs;                      // "satellite", "uav", "guns"; empty: nothing
+    int  from = FromPost;
+    std::string projectile, object[2];      // what falls; of side 1, of side 2
+    // Below 0: not written. The five of the game then have their own value.
+    float reloadTime = -1.0f, first = -1.0f, charges = -1.0f, duration = -1.0f, radius = -1.0f, height = -1.0f, life = -1.0f, delay = -1.0f, rhythm = -1.0f, angle = -1.0f, speed = -1.0f,
+          shells = -1.0f, count = -1.0f, safe = -1.0f, minPlayers = -1.0f, order = -1.0f, team = -1.0f;
+    std::vector<Dial> dials;
+};
+
+class AssetBook
+{
+public:
+    AssetBook();                            // the five of the game
+
+    // One file; later ones add to the earlier ones, so a map can change what its mod has. A line that makes no sense changes nothing.
+    void read(const std::string& text, const std::string& file);
+    // Once all of them have been read. What cannot work is taken out. Returns what was wrong, "file:line: ...", since the last time.
+    std::vector<std::string> finish();
+
+    const std::vector<AssetSheet>& all() const { return m_all; }
+    const AssetSheet* find(const std::string& id) const;
+    int  indexOf(const std::string& id) const;                  // in all(), -1: there is none
+    bool changes() const { return m_changes; }
+    void leaveOut(const std::string& id);                       // one of the mod that the game cannot make
+
+private:
+    struct Start { std::string id, dial, notch, where; };
+    struct Born { std::string id, where; };
+
+    AssetSheet* sheet(const std::string& id);
+    bool value(AssetSheet& sheet, const std::string& what, const std::vector<std::string>& words, const std::string& where, std::string& why);
+
+    std::vector<AssetSheet>  m_all;
+    std::vector<Start>       m_starts;
+    std::vector<Born>        m_born;
+    std::vector<std::string> m_wrong;
+    bool m_changes = false;
+};
+
+// Whether a side has an asset now. `why` is "" when it does, else none (it never had what that needs), destroyed, flag (it stands, at a flag that the side has lost), far,
+// few (players), cooldown or empty (no more of them).
+struct AssetAnswer
+{
+    bool ready = false;
+    const char* why = "none";
+    float left = 0.0f, whole = 0.0f;        // seconds until it is ready again, and from one use to the next
+};
+struct AssetUse { double at = -1.0e9; float wait = 0.0f; int used = 0; };   // of one side in this round: the last time, until the next, how often
+struct AssetCase
+{
+    double now = 0.0, round = 0.0;          // seconds; when the round began
+    int    team = 1, players = 0;
+    bool   had = true, stands = true;       // the post that it needs: ever there on this map, and one of them up and in the hands of that side
+    bool   cut = false;                     // none does, but one is up at a flag that the side has lost
+    bool   near = true;                     // the commander is where he has to be for it (Reach.h)
+};
+// Of one of the mod.
+AssetAnswer judge(const AssetSheet& sheet, const AssetUse& use, const AssetCase& now);
+// Of one of the five: what the game has said, and what the mod has written beside it.
+AssetAnswer limited(const AssetSheet& sheet, const AssetUse& use, const AssetCase& now, const AssetAnswer& game);
+
+// Seconds from one use to the next. `notches`: which one of each dial, in their order; what is missing or wrong stands where the mod has put it. `base`: what the
+// game has, for one that writes nothing. `late`: seconds that a damaged post costs. `times`: how much longer it takes from where the commander is.
+float reloadOf(const AssetSheet& sheet, const std::vector<int>& notches, float base, float late = 0.0f, float times = 1.0f);
+// "radius", "shells" ...: what the dial of that name has been set to, else what is written, else `otherwise`.
+float valueOf(const AssetSheet& sheet, const std::vector<int>& notches, const std::string& what, float otherwise);
+
+// Where the shells of a strike come from and how fast, so that each of them falls where it is wanted.
+struct Shot { float x = 0.0f, y = 0.0f, z = 0.0f, vx = 0.0f, vy = 0.0f, vz = 0.0f; };
+// To x, y, z, from `height` metres above it, `angle` degrees against the ground, out of the direction `turn`, at about `speed` metres a second; `gravity`: of that shell, metres a second a second.
+// `least`: it begins no slower. The engine of a missile pushes it where its nose points until it is that fast (GenericProjectile): then it has nothing to add, and falls like any other.
+Shot shotAt(float x, float y, float z, float height, float angle, float turn, float speed, float gravity, float least = 0.0f);
+// The place of shell `number` in a circle of `radius` metres: spread evenly, and never twice the same strike.
+void spread(int number, int all, float radius, unsigned int lot, float& x, float& z);
+
+// What a player is told of one, in one line, and back. Not what falls: that is the business of the server.
+std::string tellOf(const AssetSheet& sheet);
+bool readTold(const std::string& line, AssetSheet& sheet);
+
+} // namespace command
+} // namespace hfe
+} // namespace dice
+
+#endif // GAME_COMMAND_ASSETBOOK_H

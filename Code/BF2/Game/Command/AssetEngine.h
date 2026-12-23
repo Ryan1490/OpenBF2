@@ -1,0 +1,55 @@
+#pragma once
+// [CHOSEN, not recovered] docs/command-assets.md. The assets of a mod in the game. The server reads the files, keeps what each side has used and lets fall what is asked for; the
+// players are told what there is. A mod without these files has the original, and nobody is told anything.
+
+#include "AssetBook.h"
+#include "../../Math/Vec3.h"
+
+#include <string>
+#include <vector>
+
+namespace dice {
+namespace hfe {
+namespace command {
+
+const unsigned int kBookBlock = 0x434D4442u;        // "CMDB", server to client: "v 1", then tellOf() of each one, a line for each
+
+// ---- the server
+
+const AssetBook& book();                            // of this level
+void readBook();                                    // Menu/Command/*.con and Command/*.con of the mod, then Command/*.con of the level
+void bookOfLevel();                                 // likewise, if another level has been loaded since
+void readAgainAssets();                             // from the console: the files again, and everybody is told
+std::string bookText();                             // of a kBookBlock; empty: there is nothing to tell
+void usesAnew(double time);                         // a round begins: nobody has used anything
+const AssetUse& useOf(int team, int asset);
+double roundBegan();
+
+// What a page has chosen for the next use of that side; whoever asks in another way has it as the mod has set it.
+void choose(int team, const std::vector<int>& notches);
+const std::vector<int>& chosen(int team);
+// How long what is begun now goes on.
+float lasting(int team, int asset, const char* what, float original);
+// It has just been used. Seconds until the next one: `running`, and what the mod has written or `original` after that.
+float used(int team, int asset, float original, float running = 0.0f);
+// Seconds from the last use to the next, for what the game counts itself (crates, vehicles, guns).
+float waitOf(int team, int asset, float original);
+
+// One of the mod. 0: it is on its way, else why not. `player`: who commands, -1: nobody.
+const char* begin(int team, const AssetSheet& sheet, const std::vector<int>& notches, const Vec3& at, int player);
+void followFalling(double time);
+
+// Of the guns of a side: how many shells each of `guns` fires, 0: as many as it has; and where one of them is to fall, if the mod says how far apart.
+int  shellsEach(int team, int guns);
+void aside(int team, int shell, int all, const Vec3& target, Vec3& place);
+
+// ---- the client
+
+const std::vector<AssetSheet>& sheets();            // empty: the five of the game as they are
+unsigned int sheetsNumber();                        // another one each time
+void bookReceived(const std::string& text);
+void bookLeaves();
+
+} // namespace command
+} // namespace hfe
+} // namespace dice

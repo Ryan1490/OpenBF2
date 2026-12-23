@@ -197,6 +197,15 @@
 .cmdTool.runs .cmdToolTold { color: $accentLight; }
 .cmdTool.waits .cmdToolTold { color: $warn; }
 .cmdTool.lost .cmdToolTold { color: $danger; }
+.tight .cmdTool { height: 44dp; margin-bottom: 5dp; }
+.tight .cmdToolName { font-size: 14dp; line-height: 17dp; }
+.tight .cmdToolTold { font-size: 12dp; line-height: 15dp; }
+#cmdDials { padding: 10dp 14dp 9dp 14dp; border-radius: 12dp; border: 1dp $accent/55; background-color: $panel/dc; }
+.cmdDial { display: flex; align-items: center; margin-bottom: 7dp; }
+.cmdDialName { flex: 1 1 auto; font-size: 13dp; line-height: 24dp; color: $text; }
+.cmdNotch { flex: 0 0 auto; min-width: 22dp; height: 24dp; line-height: 24dp; margin-left: 5dp; padding: 0 8dp; border-radius: 7dp; font-size: 13dp; text-align: center; color: $text; background-color: $tint/1c; cursor: pointer; transition: background-color 0.12s; }
+.cmdNotch:hover { background-color: $tint/38; }
+.cmdNotch.on { color: $strong; background-color: $accent; }
 .cmdToolRail { flex: 0 0 auto; width: 96dp; height: 5dp; margin-left: 12dp; border-radius: 2dp; background-color: $tint/28; }
 .cmdToolPart { height: 5dp; border-radius: 2dp; background-color: $good; }
 .runs .cmdToolPart { background-color: $accentLight; }

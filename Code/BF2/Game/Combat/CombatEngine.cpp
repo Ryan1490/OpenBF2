@@ -7,11 +7,13 @@
 #include "../../Core/IBase.h"
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
+#include "../../IO/File/FileManager.h"
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../Scene/Object/PlayerManager.h"
 #include "../GameServer/GameServer.h"
 #include "../GameServer/ServerSettings.h"
 #include "../IGame.h"
+#include "../Main/ViewNow.h"
 #include "../IGameLogic.h"
 #include "../Kits/WeaponVariants.h"
 #include "../Objects/Game/Soldier.h"
@@ -31,10 +33,13 @@
 #include "../../Menu/HealthLoss.h"
 #endif
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <set>
+#include <sstream>
+#include <string>
 
 namespace dice {
 namespace hfe {
@@ -153,6 +158,7 @@ bool tells()                                    // where a script of Platform/In
 }
 
 std::string chosen(const char* name) { return graphics::value(graphics::settingNamed(name)); }
+bool s_ruled = false;                       // Menu/Combat.con has been read, for this level
 
 // From where he looks to there.
 bool sees(const Hit& hit)
@@ -171,7 +177,6 @@ bool sees(const Hit& hit)
 
 void shows(const std::vector<Hit>& hits, double now)
 {
-    int best = -1;
     for (Hit hit : hits)
     {
         hit.at = now;
@@ -179,10 +184,8 @@ void shows(const std::vector<Hit>& hits, double now)
         s_here.numbers.add(hit, showNamed(chosen("field.hits")), !(hit.flags & Blast) || sees(hit));
         if (tells())
             std::fprintf(stderr, "Combat: %.1f to %d%s%s%s\n", hit.damage, hit.to, hit.flags & Head ? ", head" : "", hit.flags & Kills ? ", falls" : "", hit.flags & Blast ? ", blast" : ""), std::fflush(stderr);
-        best = (std::max)(best, hit.flags & Kills ? 2 : hit.flags & Head ? 1 : 0);
+        hitsound::play(hit.flags);
     }
-    if (best >= 0)
-        hitsound::play(best);
 }
 
 void dies(const Death& death, double now)
@@ -381,6 +384,9 @@ bool looksAt(int dead, int killer)
     return clock() < look.ends;
 }
 
+static int s_burst = 0;
+static double s_nextOfBurst = 0.0;
+
 void tryHit(float damage, bool head, bool byHim)
 {
     world::IPlayer* const self = std::getenv("OPENBF2_MENU_TRACE") && hosts() ? world::playerManager->getLocalHumanPlayer() : 0;
@@ -392,7 +398,10 @@ void tryHit(float damage, bool head, bool byHim)
     for (world::IPlayer* const one : world::playerManager->getPlayers())
         if (one && one->getTeam() != self->getTeam() && one->getIsAlive() && !one->getIsManDown() && one->getVehicle() && one->getVehicle() == one->getDefaultVehicle())
         {
-            const float away = metresBetween(one->getVehicle()->getAbsolutePosition(), body->getAbsolutePosition());
+            const Vec3 there = one->getVehicle()->getAbsolutePosition();
+            float x = 0.0f, y = 0.0f;
+            const bool shown = viewnow::place(there, x, y) && x > 0.1f && x < 0.9f && y > 0.1f && y < 0.9f;       // whom he sees comes first
+            const float away = metresBetween(there, body->getAbsolutePosition()) + (shown ? 0.0f : 1.0e6f);
             if (away < nearest)
             {
                 nearest = away;
@@ -413,6 +422,11 @@ void tryHit(float damage, bool head, bool byHim)
     world::IPlayerControlObject* const seat = seatOf(*by.getVehicle());
     const Vec3 from = by.getVehicle()->getAbsolutePosition(), way = { 0.0f, 0.0f, 1.0f };
     gameLogic->giveDamage(hit, damage, &by, 0, 0, by.getTeam(), seat ? seat->getActiveWeapon(0) : 0, 0, from, way, 0, true, true, false);
+}
+
+void tryBurst(int hits)
+{
+    s_burst = std::getenv("OPENBF2_MENU_TRACE") ? (std::max)(0, (std::min)(60, hits)) : 0;
 }
 
 double now() { return clock(); }
@@ -451,12 +465,46 @@ void levelEnds()
     s_here.rules = rules;
     s.greeted.clear();
     hud::healthLoss().shows = false;
-    hitsound::forget();
+    s_ruled = false;
+}
+
+// Combat.loss <red> <green> <blue> in Menu/Combat.con of the mod: 0 to 1, what he has just lost, on the bar of his life.
+static void readRules()
+{
+    s_ruled = true;
+    const char* const rules = "Menu/Combat.con";
+    io::IStream* const file = io::fileManager && io::fileManager->fileExists(rules) ? io::fileManager->open(rules, io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0) : 0;
+    if (!file)
+        return;
+    std::string text(static_cast<std::size_t>((std::min)(65536, (std::max)(0, static_cast<int>(file->getAvailableBytes())))), '\0');
+    if (!text.empty())
+        text.resize(file->read(&text[0], static_cast<unsigned int>(text.size())));
+    file->release();
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);)
+    {
+        std::istringstream words(line);
+        std::string what;
+        float colour[3];
+        words >> what;
+        std::transform(what.begin(), what.end(), what.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+        if (what == "combat.loss" && words >> colour[0] >> colour[1] >> colour[2])
+            for (int i = 0; i < 3; ++i)
+                hud::healthLoss().colour[i] = (std::max)(0.0f, (std::min)(1.0f, colour[i]));
+    }
 }
 
 void frame()
 {
+    if (!s_ruled)
+        readRules();
     const double now = clock();
+    if (s_burst > 0 && (now >= s_nextOfBurst || now < s_nextOfBurst - 1.0))
+    {
+        --s_burst;
+        s_nextOfBurst = now + 0.12;
+        tryHit(7.0f, s_burst % 5 == 4, true);
+    }
     s_here.numbers.step(now);
     world::IPlayer* const player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
     const bool lives = player && player->getIsAlive() && !player->getIsManDown();

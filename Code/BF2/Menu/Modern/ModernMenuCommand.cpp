@@ -140,6 +140,25 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
     model.Bind("cmdSquads", &m_troops);
     model.Bind("cmdWishes", &m_wishes);
     model.Bind("cmdTools", &m_tools);
+    if (auto one = model.RegisterStruct<ShownNotch>())
+    {
+        one.RegisterMember("name", &ShownNotch::name);
+        one.RegisterMember("on", &ShownNotch::on);
+    }
+    model.RegisterArray<std::vector<ShownNotch>>();
+    if (auto one = model.RegisterStruct<ShownDial>())
+    {
+        one.RegisterMember("name", &ShownDial::name);
+        one.RegisterMember("notches", &ShownDial::notches);
+    }
+    model.RegisterArray<std::vector<ShownDial>>();
+    model.Bind("cmdDials", &m_dials);
+    model.Bind("cmdCost", &m_cost);
+    model.Bind("cmdNarrow", &m_narrowTools);
+    model.BindEventCallback("cmdDial", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
+        if (told.size() == 2)
+            dialTo(told[0].Get<int>(-1), told[1].Get<int>(-1));
+    });
     model.Bind("cmdOrders", &m_orders);
     model.Bind("cmdRunning", &m_running);
     model.Bind("cmdSites", &m_sites);
@@ -342,7 +361,7 @@ void CommandPage::toolAt(int at)
     if (number == CommandAsset::Scan)       // of the whole map: it needs no place
     {
         m_tool = -1;
-        m_game.commandUse(number, 0.0, 0.0);
+        m_game.commandUse(number, 0.0, 0.0, notchesOf(m_now.assets[at]));
         m_next = 0.0;
     }
     else
@@ -390,7 +409,7 @@ bool CommandPage::pressed(int virtualKey)
         if (is(kOrders[i].icon))
             return orderAt(static_cast<int>(i)), true;
     for (std::size_t i = 0; i < m_now.assets.size() && !m_planning; ++i)
-        if (is(m_now.assets[i].name))
+        if (m_now.assets[i].number < 5 && is(m_now.assets[i].name))
             return toolAt(static_cast<int>(i)), true;
     if (is("all"))
         return allOrNone(), true;
@@ -472,10 +491,12 @@ bool CommandPage::pressed(double x, double z, bool right)
     if (m_tool >= 0 && !right)
     {
         m_game.sound("buttonPress");
-        m_game.commandUse(m_tool, x, z);
         for (const CommandAsset& one : m_now.assets)
             if (one.number == m_tool)
-                m_said = "order." + one.name;
+            {
+                m_game.commandUse(m_tool, x, z, notchesOf(one));
+                m_said = one.title.empty() ? "order." + one.name : one.title;
+            }
         m_tool = -1;
         m_sent = -1.0;
         m_next = 0.0;
@@ -778,25 +799,93 @@ void CommandPage::fillWishes()
     put(m_wishes, wishes, "cmdWishes");
 }
 
+// Where its dials stand: as he has left them, else as the mod has set them.
+std::vector<int> CommandPage::notchesOf(const CommandAsset& asset) const
+{
+    std::vector<int> all;
+    const auto mine = m_notches.find(asset.number);
+    for (std::size_t i = 0; i < asset.dials.size(); ++i)
+    {
+        const int count = static_cast<int>(asset.dials[i].notches.size()), his = mine != m_notches.end() && i < mine->second.size() ? mine->second[i] : -1;
+        all.push_back(his >= 0 && his < count ? his : asset.dials[i].start);
+    }
+    return all;
+}
+
+void CommandPage::dialTo(int dial, int notch)
+{
+    for (const CommandAsset& one : m_now.assets)
+        if (one.number == m_tool && dial >= 0 && dial < static_cast<int>(one.dials.size()) && notch >= 0 && notch < static_cast<int>(one.dials[dial].notches.size()))
+        {
+            std::vector<int> all = notchesOf(one);
+            all[dial] = notch;
+            m_notches[one.number] = all;
+            m_game.sound("buttonPress");
+        }
+    fill();
+}
+
+void CommandPage::fillDials()
+{
+    std::vector<ShownDial> dials;
+    std::string cost;
+    for (const CommandAsset& asset : m_now.assets)
+        if (asset.number == m_tool && !asset.dials.empty())
+        {
+            const std::vector<int> stand = notchesOf(asset);
+            double seconds = asset.wait;
+            for (std::size_t i = 0; i < asset.dials.size(); ++i)
+            {
+                ShownDial dial;
+                const std::string key = "dial." + asset.dials[i].name, name = m_text(key);
+                dial.name = name == key ? asset.dials[i].name : name;
+                for (std::size_t j = 0; j < asset.dials[i].notches.size(); ++j)
+                {
+                    ShownNotch notch;
+                    notch.name = asset.dials[i].notches[j];
+                    notch.on = static_cast<int>(j) == stand[i];
+                    dial.notches.push_back(notch);
+                }
+                seconds *= asset.dials[i].times[stand[i]];
+                dials.push_back(dial);
+            }
+            cost = filled(m_text("command.cost"), "#", clock(static_cast<int>(std::max(5.0, seconds) + 0.5)));
+        }
+    if (dials.size() != m_dials.size() || !std::equal(dials.begin(), dials.end(), m_dials.begin(), [](const ShownDial& a, const ShownDial& b) {
+            return a.name == b.name && a.notches.size() == b.notches.size()
+                   && std::equal(a.notches.begin(), a.notches.end(), b.notches.begin(), [](const ShownNotch& c, const ShownNotch& d) { return c.name == d.name && c.on == d.on; });
+        }))
+    {
+        m_dials.swap(dials);
+        m_model.DirtyVariable("cmdDials");
+    }
+    put(m_cost, Rml::String(cost), "cmdCost");
+}
+
 void CommandPage::fillTools()
 {
+    fillDials();
     std::vector<ShownTool> tools, orders, running;
     for (const CommandAsset& asset : m_now.assets)
     {
         ShownTool one;
-        one.icon = picture(asset.name);
-        one.name = m_text("order." + asset.name);
+        one.icon = asset.icon.empty() ? picture(asset.name) : Rml::String("image( \"") + asset.icon + "\" contain center center )";
+        one.name = m_text(asset.title.empty() ? "order." + asset.name : asset.title);
         one.armed = m_tool == asset.number;
-        one.key = m_now.commands ? m_game.commandKey(asset.name) : std::string();
+        one.key = m_now.commands && asset.number < 5 ? m_game.commandKey(asset.name) : std::string();       // those of a mod have none
         const bool runs = asset.running > 0;
-        one.tone = asset.lost ? 3 : runs ? 1 : asset.away || asset.left > 0 ? 2 : 0;
+        one.tone = asset.lost || asset.why == "empty" ? 3 : runs ? 1 : asset.away || asset.left > 0 || !asset.why.empty() ? 2 : 0;
         one.off = one.tone != 0;
-        one.told = asset.lost ? m_text("command.lost." + asset.name) : runs ? filled(m_text("command.runs"), "#", clock(asset.running))
+        one.told = asset.lost ? m_text(asset.cut ? "command.cut" : asset.number < 5 ? "command.lost." + asset.name : "command.lost.own") : !asset.why.empty() ? m_text("command.why." + asset.why) : runs ? filled(m_text("command.runs"), "#", clock(asset.running))
                  : asset.away ? m_text("command.away")
                  : asset.left > 0 ? filled(m_text("command.in"), "#", clock(asset.left)) : m_text(one.armed ? "command.where" : "command.ready");
         if (asset.left > 0 && asset.damage > 0 && !asset.away)
             one.told = joined(one.told, m_text("command.slower"));
-        one.part = asset.lost ? "0%" : asset.left <= 0 || runs ? "100%" : percent(asset.whole > 0 ? 1.0 - static_cast<double>(asset.left) / asset.whole : 0.0);
+        if (asset.charges > 0)
+            one.told = joined(one.told, filled(m_text("command.charges"), "#", std::to_string(asset.charges)));
+        if (one.armed && !asset.hint.empty())
+            one.told = m_text(asset.hint);
+        one.part = asset.lost || !asset.why.empty() ? "0%" : asset.left <= 0 || runs ? "100%" : percent(asset.whole > 0 ? 1.0 - static_cast<double>(asset.left) / asset.whole : 0.0);
         tools.push_back(one);
     }
     const bool some = !chosen().empty();
@@ -818,6 +907,7 @@ void CommandPage::fillTools()
         one.told = filled(m_text("command.runs"), "#", clock(ring.seconds));
         running.push_back(one);
     }
+    put(m_narrowTools, tools.size() > 6, "cmdNarrow");
     put(m_tools, tools, "cmdTools");
     put(m_orders, orders, "cmdOrders");
     put(m_running, running, "cmdRunning");

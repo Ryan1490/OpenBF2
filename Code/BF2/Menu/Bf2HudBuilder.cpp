@@ -35,6 +35,7 @@
 #include "../Core/Debug.h"
 #include "../Core/StringUtil.h"
 #include "../Game/HudInformationLayer.h"
+#include "../Game/Combat/HitSound.h"
 #include "../Game/Main/BF2ClientSeams.h"
 #include "../External/BFMeme/Function.h"
 #include "../External/BFMeme/AndData.h"
@@ -2027,6 +2028,7 @@ bool Bf2HudBuilder::setButtonNodeConCmd(std::string command, int index)
             ? new(allocation) HudStringFunction(execute, "", command + "\n") : nullptr;
         action->setFunction(function);
         meme::Bf2ButtonNode* node = builderCast<meme::Bf2ButtonNode>(m_field014);
+        combat::hitsound::hudCommand(command);          // [CHOSEN, not recovered] docs/combat.md: not heard twice
         if (node) {
             meme::Action* const installed = node->getActionForHud(index);
             if (installed)

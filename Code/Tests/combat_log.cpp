@@ -83,15 +83,45 @@ void numbers()
     total.add(shot(1, 2, 10.0f, 9.0), Show::Total, true);
     check(total.all().size() == 3 && total.all()[2].amount == 10, "much later it begins anew");
 
+    Numbers one;                                // what a player sees who has chosen nothing
+    for (int i = 0; i < 12; ++i)
+    {
+        Hit hit = shot(1, 2, 8.0f, 0.1 * i);
+        hit.thing = i < 6 ? 40 : 41;            // he has got into his car meanwhile
+        one.add(hit, showNamed(""), true);
+        one.step(0.1 * i);
+    }
+    check(one.all().size() == 1 && one.all()[0].amount == 96 && one.all()[0].above == 0, "one man has one number, and it grows with each hit");
+    one.step(3.5);
+    check(one.all().size() == 1 && Numbers::seen(one.all()[0], 3.4) == 1.0f, "it is there as long as the next hit may add to it");
+    one.add(shot(1, 2, 4.0f, 3.6, Kills), Show::Total, true);
+    check(one.all().size() == 1 && one.all()[0].amount == 100 && (one.all()[0].flags & Kills), "also after a pause");
+    one.step(5.4);
+    check(one.all().empty(), "once he is down it does not stay long");
+
     Numbers never;
     never.add(shot(1, 2, 34.0f, 0.0), Show::Never, true);
-    check(never.all().empty() && showNamed("never") == Show::Never && showNamed("total") == Show::Total && showNamed("each") == Show::Each && showNamed("") == Show::Each, "or none");
+    check(never.all().empty() && showNamed("never") == Show::Never && showNamed("total") == Show::Total && showNamed("each") == Show::Each && showNamed("") == Show::Total, "or none; one that adds up if he has not said");
     Numbers small;
     small.add(shot(1, 2, 0.2f, 0.0), Show::Each, true);
     check(small.all()[0].amount == 1, "a hit is never nothing");
     for (int i = 0; i < 100; ++i)
         small.add(shot(1, i, 5.0f, 0.01 * i), Show::Each, true);
     check(small.all().size() <= 24, "never more than one can read");
+}
+
+void sounds()
+{
+    const auto with = [](std::vector<std::string> names) { return [names](const char* name) { return std::find(names.begin(), names.end(), name) != names.end(); }; };
+    const auto all = with({ "HitIndication", "VehicleIndication", "HeadshotIndication", "KillIndication" }), plain = with({ "HitIndication" }), none = with({});
+    check(soundFor(0, all) == "HitIndication" && soundFor(Machine, all) == "VehicleIndication" && soundFor(Head, all) == "HeadshotIndication" && soundFor(Head | Kills, all) == "KillIndication" && soundFor(Machine | Kills, all) == "KillIndication",
+          "each has a sound of its own");
+    check(soundFor(Head, plain) == "HitIndication" && soundFor(Machine, plain) == "HitIndication" && soundFor(Kills, plain) == "HitIndication", "a mod that has one has it for all of them");
+    check(soundFor(Head | Kills, with({ "HitIndication", "HeadshotIndication" })) == "HeadshotIndication" && soundFor(Kills, with({ "HitIndication", "HeadshotIndication" })) == "HitIndication", "the nearest one stands for what is missing");
+    check(soundFor(0, none).empty() && soundFor(0, with({ "HeadshotIndication" })).empty() && soundFor(Head, with({ "HeadshotIndication" })) == "HeadshotIndication", "a mod without them is silent");
+    check(soundOf("sound.playSound HitIndication") == "HitIndication" && soundOf("  Sound.PlaySound   hitIndicator1\n") == "hitIndicator1", "a button of the HUD tells what it plays");
+    check(soundOf("sound.playSound").empty() && soundOf("game.sayAll HitIndication").empty() && soundOf("").empty(), "and nothing else does");
+    check(worth(Kills) > worth(Head) && worth(Head) > worth(Machine) && worth(Machine) > worth(0), "of several at once the one that says most");
 }
 
 void ownLife()
@@ -214,6 +244,7 @@ int main()
     fights();
     killer();
     numbers();
+    sounds();
     ownLife();
     wire();
     std::printf(s_failed ? "combat log: %d check(s) failed\n" : "combat log: all checks passed\n", s_failed);

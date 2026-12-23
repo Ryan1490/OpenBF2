@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <functional>
 
 namespace dice {
 namespace hfe {
@@ -61,7 +62,7 @@ private:
 // ---- what the one who shoots sees
 
 enum class Show { Never, Total, Each };
-Show showNamed(const std::string& name);    // "never", "total", "each"
+Show showNamed(const std::string& name);    // "never", "each"; else "total": one number for each man, which grows
 
 struct Number
 {
@@ -72,6 +73,7 @@ struct Number
     float  x = 0.0f, y = 0.0f, z = 0.0f;    // in the world, above the one who was hit; it stays there
     bool   placed = true;                   // false: he cannot be seen, so nothing says where he is
     int    above = 0;                       // how many newer ones the same one has
+    double stays = 0.0;                     // seconds after `last`
     float  rest = 0.0f;                     // of a hit point, until there is a whole one
 };
 
@@ -83,13 +85,19 @@ public:
     const std::vector<Number>& all() const { return m_all; }
     void clear() { m_all.clear(); }
 
-    static double seconds();                // that one is shown
     static float  seen(const Number& number, double now);           // 0 to 1
 
 private:
     void rank();
     std::vector<Number> m_all;
 };
+
+// ---- what is heard then
+
+int worth(int flags);                       // of several hits at once the greatest is heard
+// Of the sounds that the mod has: KillIndication, HeadshotIndication, VehicleIndication, HitIndication. One that it has not is replaced by the next plainer one; empty: nothing.
+std::string soundFor(int flags, const std::function<bool(const char*)>& has);
+std::string soundOf(const std::string& command);        // "sound.playSound <name>", as the buttons of a HUD have it: the name; anything else: empty
 
 // ---- his own life: the part of the bar that he has just lost stays for a moment, then runs out
 

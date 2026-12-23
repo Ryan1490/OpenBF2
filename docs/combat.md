@@ -8,13 +8,12 @@
 
 | Setting (Options) | Values | What it does |
 |---|---|---|
-| `field.hits` | `each`, `total`, `never` | A small number over the one whom he hits: one for each hit, or one that adds up |
+| `field.hits` | `total`, `each`, `never` | A small number over the one whom he hits: one for each man, which grows with every hit and stays for 3 s after the last one; or one for each hit |
 | `field.hitHead` | 1, 0 | The number of a hit into the head is larger and has another colour |
 | `field.hurt` | `full`, `bar`, `never` | The part of his life that he has just lost stays red on the bar of the HUD, with the number beside it |
 | `field.killer` | `key`, `auto`, `never` | After his death: who it was, with what, what they did to each other; his key, or by itself, takes him to the killer |
 | `field.killerKey` | a key, X | There, and back |
-| `hit.sound` | `each`, `head`, `never` | One sound for a hit, another one for the head, a third one when somebody falls |
-| `hit.volume` | `normal`, `low`, `high` | |
+| `hit.sound` | `each`, `head`, `never` | The sounds that the mod has for a hit: for every one, for the head and a kill alone, or none |
 
 - The number stands where the enemy was when he was hit. It does not follow him, so it never shows somebody through a wall. What has burst out of
   sight puts its number beside the middle of the screen, which says nothing about where the enemy is.
@@ -42,19 +41,26 @@ numbers, no sounds, no panel; the bar works as everywhere.
 
 ## For a mod
 
-`Menu/Combat.con` in `Menu_server.zip` or beside it:
+**The sounds are those of the mod**, declared like every other one in its `Common/Sound/GameSounds.con`:
 
 ```
-Combat.sound body sounds/hit1.wav,sounds/hit2.wav 0.8
-Combat.sound head sounds/head.wav
-Combat.sound kill none
+Sound.addSound HitIndication
+ObjectTemplate.soundFilename "common/sound/my_hit.wav"
+ObjectTemplate.loopCount 1
+ObjectTemplate.is3dSound 0
+ObjectTemplate.volume 0.6
+```
+
+`HitIndication` for a hit, `VehicleIndication` for one on a vehicle, `HeadshotIndication` for one into the head, `KillIndication` when he falls. One that is missing is replaced by the next plainer one, down to `HitIndication`; a mod without any of them
+is silent, for the engine brings none of its own. File, volume, pitch and everything else are what the mod writes there. Of several hits at once the one that says most is heard. One
+that the HUD of the mod plays itself (`setButtonNodeConCmd "sound.playSound KillIndication"`) is left to the HUD, so nothing is heard twice.
+
+`Menu/Combat.con`, in `Menu_server.zip` or beside it, has the colour of what he has just lost on the bar of his life: red, green, blue, 0 to 1. The bar itself, its place, its picture and its colour are always
+those of the HUD of the mod.
+
+```
 Combat.loss 1 0.32 0.26
 ```
-
-One of `body`, `head`, `kill`; one file, or several with commas, of which each hit takes another one; `none` for silence; the volume from 0 to 1. Without
-the file our own three sounds are heard (`Code/Shaders/openbf2_hit_*.wav`, made by calculation).
-
-`Combat.loss` is the colour of what he has just lost on the bar of his life: red, green, blue, 0 to 1. The bar itself, its place, its picture and its colour are always those of the HUD of the mod.
 
 `pageBuilder.setFeature damageNumbers 0`, `healthLoss 0` and `killerView 0` take each of them out of the mod. The page
 `field` can be replaced as any other ([the pages](pages.md)): `fieldHits` is the list of the numbers, `lost` what he has just lost, `killer...`, `got` and

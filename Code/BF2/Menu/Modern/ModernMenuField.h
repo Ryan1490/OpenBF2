@@ -22,7 +22,7 @@ struct ShownComrade
 struct ShownHit                                 // a number over the one who was hit
 {
     Rml::String left = "0px", top = "0px", seen = "0", amount;
-    bool        head = false, kill = false;
+    bool        head = false, kill = false, grows = false;
 };
 
 struct ShownFight

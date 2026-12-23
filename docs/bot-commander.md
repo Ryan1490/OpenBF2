@@ -68,7 +68,7 @@ A retail dedicated server refuses the commander of the AI his three messages for
 of this there. The desk calls the managers of the game itself. Timers are those of the server.
 
 Squad leaders ask by themselves; a player who leads asks with the shipped menu. Several requests for the same thing in
-the same place get one answer, and a refusal says why (`cooldown`, `allies`, `destroyed`, `none`, `place`).
+the same place get one answer, and a refusal says why (`cooldown`, `allies`, `destroyed`, `flag`, `none`, `place`).
 
 An installation of ours that is damaged gets the nearest bot with a wrench, alone, unless enemies are about; when nobody
 has one, the next to come back to life brings it.

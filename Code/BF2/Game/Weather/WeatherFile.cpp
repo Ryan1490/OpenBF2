@@ -11,11 +11,24 @@ namespace dice {
 namespace hfe {
 namespace weather {
 
-const char* const kSounds[] = { "thunder.near", "thunder.middle", "thunder.far", "rain.light", "rain.heavy", "rain.roof", "rain.metal",
-                                "wind.light", "wind.strong", "sand", "step.snow", "prone.snow", 0 };
-const char* const kTextures[TextureCount + 1] = { "snow", "flake", "drop", "grain", "drops", 0 };
-// The first three are what the ground becomes, the others what becomes it.
-const char* const kMaterials[] = { "snow", "mud", "puddle", "soft", "hard", "never", 0 };
+const char* const kSounds[] = { "S_Weather_Thunder_Near", "S_Weather_Thunder_Middle", "S_Weather_Thunder_Far", "S_Weather_Rain_Light",
+                                "S_Weather_Rain_Heavy", "S_Weather_Rain_Roof", "S_Weather_Rain_Metal", "S_Weather_Wind_Light",
+                                "S_Weather_Wind_Strong", "S_Weather_Sand", "S_Weather_Step_Snow", "S_Weather_Prone_Snow", 0 };
+const Word kWords[] = {
+    { "addKind", "<name> [<another one that it is like>]" },
+    { "loop", "<weather> <sound> [volume], or <weather> none" },
+    { "effect", "<weather> <EffectBundle> [metres over the camera], or <weather> none" },
+    { "strike", "<weather> <EffectBundle>|none" },
+    { "sound", "<S_Weather_...> <file>[,<file>...]|none [volume]" },
+    { "snowTexture", "<file.dds>|none" }, { "snowSize", "<metres that its texture covers, 0.25 to 64>" }, { "snowRelief", "<0 smooth, 1 as snow is, up to 4>" },
+    { "flakeTexture", "<file.dds>|none" }, { "dropTexture", "<file.dds>|none" }, { "sandTexture", "<file.dds>|none" }, { "wetTexture", "<file.dds>|none" },
+    // The first three are what the ground becomes, the others what becomes it.
+    { "snowMaterial", "<name in this mod>[,<name>...]" }, { "mudMaterial", "<name in this mod>[,<name>...]" },
+    { "puddleMaterial", "<name in this mod>[,<name>...]" }, { "softMaterials", "<name in this mod>[,<name>...]" },
+    { "hardMaterials", "<name in this mod>[,<name>...]" }, { "neverMaterials", "<name in this mod>[,<name>...]" },
+    { "addClimate", "<name>; its often and hold follow" }, { "mapClimate", "<directory of a map> <climate>" },
+    { 0, 0 }
+};
 
 namespace {
 
@@ -62,37 +75,55 @@ bool number(const std::vector<std::string>& words, size_t at, float low, float h
     return true;
 }
 
-bool known(const char* const* roles, const std::string& role, std::string& all)
+// Names with commas between them, each without blanks around it.
+std::vector<std::string> apart(const std::string& names)
 {
-    all.clear();
-    for (; *roles; ++roles)
+    std::vector<std::string> result;
+    for (size_t begin = 0; begin <= names.size();)
     {
-        if (role == *roles)
-            return true;
-        all += std::string(all.empty() ? "" : ", ") + *roles;
-    }
-    return false;
-}
-
-// Each of the names with its folder.
-std::string placed(const std::string& files, const std::string& folder)
-{
-    std::string result;
-    for (size_t begin = 0; begin <= files.size();)
-    {
-        const size_t end = std::min(files.find(',', begin), files.size());
-        std::string one = files.substr(begin, end - begin);
-        std::replace(one.begin(), one.end(), '\\', '/');
+        const size_t end = std::min(names.find(',', begin), names.size());
+        std::string one = names.substr(begin, end - begin);
         while (!one.empty() && std::isspace(static_cast<unsigned char>(one[0])))
             one.erase(0, 1);
         while (!one.empty() && std::isspace(static_cast<unsigned char>(one[one.size() - 1])))
             one.erase(one.size() - 1);
         if (!one.empty())
-            result += (result.empty() ? "" : ",") + (one.find('/') == std::string::npos ? folder + one : one);
+            result.push_back(one);
         begin = end + 1;
     }
     return result;
 }
+
+std::string together(const std::vector<std::string>& names)
+{
+    std::string all;
+    for (const std::string& one : names)
+        all += (all.empty() ? "" : ",") + one;
+    return all;
+}
+
+// The way to one or more files, as the engine writes it.
+std::string filesOf(const std::string& names)
+{
+    std::string files = together(apart(names));
+    std::replace(files.begin(), files.end(), '\\', '/');
+    return files;
+}
+
+const char kOurs[] = "s_weather_";      // what the names of its sounds begin with
+
+const Word* wordCalled(const std::string& name)
+{
+    for (const Word* one = kWords; one->name; ++one)
+        if (lower(one->name) == lower(name))
+            return one;
+    return 0;
+}
+
+const char* const kTextures[TextureCount] = { "snowtexture", "flaketexture", "droptexture", "sandtexture", "wettexture" };
+struct Role { const char* word; const char* role; };
+const Role kRoles[] = { { "snowmaterial", "snow" }, { "mudmaterial", "mud" }, { "puddlematerial", "puddle" }, { "softmaterials", "soft" },
+                        { "hardmaterials", "hard" }, { "nevermaterials", "never" } };
 
 struct Number
 {
@@ -195,6 +226,29 @@ std::string partOf(const Levels& levels, const std::string& part)
     return paint.share <= 0.0f ? std::string("none") : shortly(paint.color[0]) + "/" + shortly(paint.color[1]) + "/" + shortly(paint.color[2]);
 }
 
+std::vector<Line> linesOf(const std::string& text)
+{
+    std::vector<Line> lines;
+    const char* const blank = " \t\r";
+    bool aside = false;
+    int line = 0;
+    for (size_t at = text.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0; at < text.size();)
+    {
+        const size_t end = std::min(text.find('\n', at), text.size());
+        std::string one = text.substr(at, end - at);
+        at = end + 1;
+        ++line;
+        one.erase(0, one.find_first_not_of(blank));
+        one.erase(one.find_last_not_of(blank) + 1);
+        const std::string word = lower(one.substr(0, one.find_first_of(blank)));
+        if (word == "beginrem" || word == "endrem")
+            aside = word == "beginrem";
+        else if (!aside && !one.empty() && word != "rem")
+            lines.push_back({ line, one });
+    }
+    return lines;
+}
+
 size_t File::begin(const std::string& name)
 {
     size_t at = 0;
@@ -207,110 +261,45 @@ size_t File::begin(const std::string& name)
     return at;
 }
 
-void File::read(const std::string& text, Kinds& kinds, const std::string& folder, std::vector<std::string>* complaints,
-                const std::string& first)
+void File::read(const std::string& text, const Kinds& kinds, std::vector<std::string>* complaints)
 {
-    enum { Nothing, InClimate, InKind } in = first.empty() ? Nothing : InClimate;
-    bool waits = !first.empty();        // `first` begins with its first good line: a file that says nothing of it leaves what there is
-    size_t climate = 0;                 // in m_climates
-    Kind kind = Clear;
-    bool loopsSaid = false, effectsSaid = false;        // of this kind, here: the first one takes the place of what it had
+    int begun = -1;                     // in m_climates
     int line = 0;
     for (size_t at = text.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0; at < text.size();)
     {
         const size_t end = std::min(text.find('\n', at), text.size());
-        std::vector<std::string> words = wordsOf(text.substr(at, end - at));
+        const std::vector<std::string> words = wordsOf(text.substr(at, end - at));
         at = end + 1;
         ++line;
         if (words.empty())
             continue;
         const std::string word = lower(words[0]), second = words.size() > 1 ? lower(words[1]) : std::string();
-        std::string trouble, all;
+        std::string trouble;
         float one = 0.0f, two = 0.0f;
 
         if (word == "climate")
         {
-            in = Nothing;
+            begun = second.empty() ? -1 : static_cast<int>(begin(second));
             if (second.empty())
                 trouble = "a climate needs a name";
-            else
-            {
-                in = InClimate;
-                climate = begin(second);
-                waits = false;
-            }
-        }
-        else if (word == "kind")
-        {
-            in = Nothing;
-            const bool there = !second.empty() && kinds.find(words[1], kind);
-            const Levels levels = there ? kinds.levelsOf(kind) : Levels();
-            if (second.empty() || !kinds.set(there ? std::string(kinds.nameOf(kind)) : words[1], levels, kind))
-                trouble = second.empty() ? "a kind of weather needs a name"
-                                         : "'" + words[1] + "' cannot be added: a name begins with a letter, and there are " +
-                                               std::to_string(kMostKinds) + " kinds at most";
-            else
-                in = InKind;
-            loopsSaid = effectsSaid = false;
         }
         else if (word == "map")
         {
-            in = Nothing;
+            begun = -1;
             if (words.size() < 3)
                 trouble = "map <directory> <climate>";
             else
-            {
-                Place place;
-                place.map = second;
-                place.climate = lower(words[2]);
-                m_places.push_back(place);
-            }
+                m_places.push_back({ second, lower(words[2]) });
         }
-        else if (word == "sound")
+        else if (begun < 0)
+            trouble = "no climate begun";
+        else if (!number(words, 1, -1.0e6f, 1.0e6f, one))
+            trouble = "a number is missing";
+        else
         {
-            in = Nothing;
-            Recording recording;
-            const bool none = words.size() > 2 && lower(words[2]) == "none";
-            recording.files = words.size() > 2 && !none ? placed(words[2], folder) : std::string();
-            if (!known(kSounds, second, all))
-                trouble = "sound <what> <files> [volume]; what: " + all;
-            else if ((recording.files.empty() && !none) || (words.size() > 3 && !number(words, 3, 0.0f, 4.0f, recording.volume)))
-                trouble = "sound " + second + " <file>[,<file>...] [volume], or none";
-            else
-                m_sounds[second] = recording;
-        }
-        else if (word == "texture")
-        {
-            in = Nothing;
-            Picture picture;
-            picture.file = words.size() > 2 ? placed(words[2], folder) : std::string();
-            if (!known(kTextures, second, all))
-                trouble = "texture <what> <file>; what: " + all;
-            else if (picture.file.empty() || picture.file.find(',') != std::string::npos
-                     || (words.size() > 3 && !number(words, 3, 0.25f, 64.0f, picture.metres))
-                     || (words.size() > 4 && !number(words, 4, 0.0f, 4.0f, picture.strength)))
-                trouble = "texture " + second + " <file>" + (second == "snow" ? " [metres that it covers] [strength]" : "");
-            else
-                m_textures[second] = picture;
-        }
-        else if (word == "material")
-        {
-            in = Nothing;
-            if (!known(kMaterials, second, all))
-                trouble = "material <what> <name in this mod>; what: " + all;
-            else if (words.size() < 3)
-                trouble = "material " + second + " <name in this mod>";
-            else
-                m_materials[second].assign(words.begin() + 2, words.end());
-        }
-        else if (in == InClimate)
-        {
-            Climate begun;
-            Climate& here = waits ? begun : m_climates[climate];
+            Climate& here = m_climates[begun];
             Kind named = Clear;
-            if (!number(words, 1, -1.0e6f, 1.0e6f, one))
-                trouble = "a number is missing";
-            else if (word == "hold")
+            if (word == "hold")
             {
                 if (!number(words, 2, -1.0e6f, 1.0e6f, two))
                     two = one;
@@ -325,96 +314,170 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
                 here.weight[named] = std::min(1000.0f, std::max(0.0f, one));
             else
                 trouble = "'" + words[0] + "' is not known";
-            if (waits && trouble.empty())
-            {
-                climate = begin(lower(first));
-                m_climates[climate] = begun;
-                m_climates[climate].name = lower(first);
-                waits = false;
-            }
         }
-        else if (in == InKind)
-        {
-            Levels levels = kinds.levelsOf(kind);
-            Look& look = m_looks[lower(kinds.nameOf(kind))];
-            Kind like = Clear;
-            if (word == "like")
-            {
-                if (second.empty() || !kinds.find(second, like))
-                    trouble = "like <a kind that there is already>";
-                else
-                {
-                    levels = kinds.levelsOf(like);
-                    if (const Look* const other = like == kind ? 0 : lookOf(kinds, like))
-                        look = *other;
-                    loopsSaid = effectsSaid = false;
-                }
-            }
-            else if (word == "loop" && second == "none")
-            {
-                look.loops.clear();
-                loopsSaid = true;
-            }
-            else if (word == "loop")
-            {
-                Recording recording;
-                recording.files = words.size() > 1 ? placed(words[1], folder) : std::string();
-                if (recording.files.empty() || (words.size() > 2 && !number(words, 2, 0.0f, 4.0f, recording.volume)))
-                    trouble = "loop <file> [volume]";
-                else if (loopsSaid && look.loops.size() >= kMostLoops)
-                    trouble = "a kind has " + std::to_string(kMostLoops) + " loops at most";
-                else
-                {
-                    if (!loopsSaid)
-                        look.loops.clear();
-                    loopsSaid = true;
-                    look.loops.push_back(recording);
-                }
-            }
-            else if (word == "effect" && second == "none")
-            {
-                look.effects.clear();
-                effectsSaid = true;
-            }
-            else if (word == "effect")
-            {
-                Around around;
-                around.effect = words.size() > 1 ? words[1] : std::string();
-                around.height = 0.0f;
-                if (around.effect.empty() || (words.size() > 2 && !number(words, 2, -100.0f, 200.0f, around.height)))
-                    trouble = "effect <EffectBundle of this mod> [metres over the camera]";
-                else if (effectsSaid && look.effects.size() >= kMostLoops)
-                    trouble = "a kind has " + std::to_string(kMostLoops) + " effects at most";
-                else
-                {
-                    if (!effectsSaid)
-                        look.effects.clear();
-                    effectsSaid = true;
-                    look.effects.push_back(around);
-                }
-            }
-            else if (word == "strike")
-            {
-                if (words.size() < 2)
-                    trouble = "strike <EffectBundle of this mod>";
-                else
-                    look.strike = second == "none" ? std::string() : words[1];
-            }
-            else
-            {
-                std::string value = words.size() > 1 ? words[1] : std::string();
-                for (size_t i = 2; i < words.size() && i < 4 && named(kNumbers, word) == 0; ++i)
-                    value += "/" + words[i];                // a colour with spaces between its numbers
-                setPart(levels, words[0], value, trouble);
-            }
-            kinds.set(kinds.nameOf(kind), levels, kind);
-        }
-        else
-            trouble = "no climate or kind begun";
 
         if (!trouble.empty() && complaints)
             complaints->push_back("line " + std::to_string(line) + ": " + trouble);
     }
+}
+
+void File::readSounds(const std::string& text)
+{
+    Recording* one = 0;
+    for (const Line& line : linesOf(text))
+    {
+        const std::vector<std::string> words = wordsOf(line.text);
+        const std::string word = words.empty() ? std::string() : lower(words[0]), second = words.size() > 1 ? words[1] : std::string();
+        if (word == "sound.addsound")
+        {
+            one = lower(second).compare(0, sizeof(kOurs) - 1, kOurs) == 0 ? &m_sounds[lower(second)] : 0;
+            if (one)
+                *one = Recording();
+        }
+        else if (word.compare(0, 21, "objecttemplate.create") == 0 || word.compare(0, 21, "objecttemplate.active") == 0)
+            one = 0;                    // what follows is about something else
+        else if (one && word == "objecttemplate.soundfilename")
+            one->files = filesOf(second);
+        else if (one && word == "objecttemplate.volume")
+            number(words, 1, 0.0f, 4.0f, one->volume);
+        else if (one && word == "objecttemplate.pitch")
+            number(words, 1, 0.1f, 4.0f, one->pitch);
+    }
+}
+
+bool File::say(const std::string& what, const std::vector<std::string>& words, Kinds& kinds, std::string& trouble)
+{
+    const Word* const known = wordCalled(what);
+    const std::string word = lower(what), first = words.empty() ? std::string() : words[0], second = words.size() > 1 ? words[1] : std::string();
+    const bool none = lower(second) == "none";
+    Kind kind = Clear, like = Clear;
+    float value = 1.0f;
+    trouble = known ? "openbf2.weather." + std::string(known->name) + " " + known->takes : "'" + what + "' is not known";
+    if (!known || first.empty())
+        return false;
+
+    if (word == "addkind")
+    {
+        if (!second.empty() && !kinds.find(second, like))
+            return trouble = "there is no weather '" + second + "'", false;
+        const Levels levels = second.empty() ? Levels() : kinds.levelsOf(like);
+        const Look* const other = second.empty() ? 0 : lookOf(kinds, like);
+        const Look look = other ? *other : Look();
+        if (!kinds.set(first, levels, kind))
+            return trouble = "'" + first + "' cannot be added: a name begins with a letter, and there are " + std::to_string(kMostKinds) + " kinds at most", false;
+        m_looks[lower(kinds.nameOf(kind))] = look;
+    }
+    else if (word == "loop" || word == "effect" || word == "strike")
+    {
+        if (!kinds.find(first, kind))
+            return trouble = "there is no weather '" + first + "'", false;
+        if (second.empty() || (words.size() > 2 && !number(words, 2, word == "loop" ? 0.0f : -100.0f, word == "loop" ? 4.0f : 200.0f, value)))
+            return false;
+        Look look = lookOf(kinds, kind) ? *lookOf(kinds, kind) : Look();
+        if (word == "strike")
+            look.strike = none ? std::string() : second;
+        else if (word == "loop" && none)
+            look.loops.clear();
+        else if (word == "effect" && none)
+            look.effects.clear();
+        else if ((word == "loop" ? look.loops.size() : look.effects.size()) >= kMostLoops)
+            return trouble = "a weather has " + std::to_string(kMostLoops) + " of them at most; openbf2.weather." + word + " " + first + " none takes them away", false;
+        else if (word == "effect")
+            look.effects.push_back({ second, words.size() > 2 ? value : 0.0f });
+        else
+        {
+            Recording recording;
+            const Recording* const named = second.find('/') == std::string::npos && second.find('\\') == std::string::npos ? sound(second) : 0;
+            if (named)
+                recording = *named;
+            else
+                recording.files = filesOf(second);
+            if (recording.files.find('/') == std::string::npos)
+                return trouble = "there is no sound " + second + " with a file in Common/Sound/ModGameSounds.con", false;
+            recording.volume *= value;
+            look.loops.push_back(recording);
+        }
+        m_looks[lower(kinds.nameOf(kind))] = look;
+    }
+    else if (word == "sound")
+    {
+        bool ours = false;
+        for (const char* const* one = kSounds; *one; ++one)
+            ours = ours || lower(*one) == lower(first);
+        if (!ours)
+        {
+            trouble = "there is no sound " + first + "; one of";
+            for (const char* const* one = kSounds; *one; ++one)
+                trouble += std::string(" ") + *one;
+            return false;
+        }
+        Recording recording;
+        recording.files = none ? std::string() : filesOf(second);
+        if ((recording.files.empty() && !none) || (words.size() > 2 && !number(words, 2, 0.0f, 4.0f, recording.volume)))
+            return false;
+        if (none)
+            recording.volume = 0.0f;
+        m_sounds[lower(first)] = recording;
+    }
+    else if (word == "snowsize" || word == "snowrelief")
+    {
+        const bool size = word == "snowsize";
+        if (!number(words, 0, 0.0f, size ? 64.0f : 4.0f, value))
+            return false;
+        (size ? m_textures[SnowTexture].metres : m_textures[SnowTexture].strength) = size && value > 0.0f ? std::max(0.25f, value) : value;
+    }
+    else if (word == "addclimate")
+    {
+        begin(lower(first));
+        m_active = lower(first);
+    }
+    else if (word == "mapclimate")
+    {
+        if (second.empty())
+            return false;
+        m_places.push_back({ lower(first), lower(second) });
+    }
+    else
+    {
+        for (int i = 0; i < TextureCount; ++i)
+            if (word == kTextures[i])
+            {
+                if (first.find(',') != std::string::npos)
+                    return false;
+                m_textures[i].file = lower(first) == "none" ? std::string() : filesOf(first);
+            }
+        for (const Role& one : kRoles)
+            if (word == one.word)
+            {
+                const std::vector<std::string> names = apart(first);
+                if (names.empty())
+                    return false;
+                m_materials[one.role] = names;
+            }
+    }
+    trouble.clear();
+    return true;
+}
+
+std::string File::said(const std::string& what, const Kinds& kinds) const
+{
+    const std::string word = lower(what);
+    if (word == "snowsize")
+        return shortly(m_textures[SnowTexture].metres);
+    if (word == "snowrelief")
+        return shortly(m_textures[SnowTexture].strength);
+    for (int i = 0; i < TextureCount; ++i)
+        if (word == kTextures[i])
+            return m_textures[i].file.empty() ? std::string("none") : m_textures[i].file;
+    for (const Role& one : kRoles)
+        if (word == one.word)
+            return material(one.role) ? together(*material(one.role)) : std::string("none");
+    if (word != "addkind")
+        return "";
+    std::string names;
+    for (int i = 0; i < kinds.size(); ++i)
+        names += (i ? " " : "") + std::string(kinds.nameOf(i));
+    return names;
 }
 
 bool File::climateNamed(const std::string& name, Climate& climate) const
@@ -450,16 +513,10 @@ const Look* File::lookOf(const Kinds& kinds, Kind kind) const
     return found == m_looks.end() ? 0 : &found->second;
 }
 
-const Recording* File::sound(const std::string& role) const
+const Recording* File::sound(const std::string& name) const
 {
-    const std::map<std::string, Recording>::const_iterator found = m_sounds.find(role);
+    const std::map<std::string, Recording>::const_iterator found = m_sounds.find(lower(name));
     return found == m_sounds.end() ? 0 : &found->second;
-}
-
-const Picture* File::texture(const std::string& role) const
-{
-    const std::map<std::string, Picture>::const_iterator found = m_textures.find(role);
-    return found == m_textures.end() ? 0 : &found->second;
 }
 
 const std::vector<std::string>* File::material(const std::string& role) const

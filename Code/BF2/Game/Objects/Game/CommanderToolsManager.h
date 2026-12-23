@@ -81,6 +81,8 @@ class CommanderToolsManager : public IEventListener
 public:
     CommanderToolsManager();
 
+    bool startScan(int team);                               // [CHOSEN, not recovered] docs/command-assets.md: with what the mod has written for it
+
     // IEventListener has no virtual destructor. Declaration order therefore fixes the recovered
     // [handleEvent, D1, D0] Itanium table; keep handleEvent before this destructor.
     virtual void handleEvent(EventCategory category, unsigned int id,

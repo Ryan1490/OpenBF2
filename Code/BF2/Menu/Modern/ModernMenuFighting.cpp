@@ -223,6 +223,7 @@ modernmenu::FieldMoves moves()
             one.amount = number.amount;
             one.above = number.above;
             one.age = clock - number.begun;
+            one.grows = number.last > number.begun && clock - number.last < 0.09;
             one.seen = combat::Numbers::seen(number, clock);
             one.head = colours && (number.flags & combat::Head);
             one.kill = (number.flags & combat::Kills) != 0;

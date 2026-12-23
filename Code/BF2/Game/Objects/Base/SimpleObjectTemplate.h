@@ -141,6 +141,7 @@ public:
 
     // Creates and returns a sound template marked with flag 0x400.
     virtual ObjectTemplate* addSoundTemplate(const std::string&);        // +0x110
+    float getGravityModifier() const { return m_gravityModifier; }       // [CHOSEN, not recovered] docs/command-assets.md
 
     // "S_" + getName() + "_" + suffix - the bundle-sound naming rule. 0x81F2770, 117 B, const.
     std::string makeSoundTemplateName(const std::string& suffix) const;
