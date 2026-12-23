@@ -21,8 +21,13 @@ struct Leg                                  // from one flag to the next
     int   team;                             // who has both; 0: a line of its own
 };
 
-// A square .tga of `pixels`, of the part of the level that Plan::middle and Plan::side tell. Empty: nothing to draw.
+// A square .tga of `pixels`, of the part of the level that Plan::middle and Plan::side tell; with the middle moved by one side it is the square
+// beside it, and the stripes go on. Empty: nothing to draw.
 std::string hatchingOf(const Plan& plan, const std::vector<Leg>& legs, int pixels);
+
+// The pictures of a card are "<card>.tga" and "<card>.<east>.<south>.tga" of the squares beside it, to which this moves `plan`. How many pixels that
+// one gets; 0: it is of another card.
+int squareOf(const std::string& path, const std::string& card, Plan& plan);
 
 } // namespace mapinfo
 } // namespace hfe
