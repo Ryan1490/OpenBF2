@@ -77,7 +77,7 @@ const float  kNearSlack  = 24.0f;       // metres the camera goes before it is d
 const double kLevelEvery = 8.0;         // seconds between two drawings of the level's map after something was destroyed
 const int    kDrops      = 20000;       // of a layer at most
 const float  kHalo       = 0.3f;        // what the mist beside a lamp gives back of its light
-const float  kSnowMetres = 3.0f;        // that the texture of the snow covers, unless weather.txt says something else
+const float  kSnowMetres = 3.0f;        // that the texture of the snow covers, unless openbf2.weather.snowSize says something else
 const char   kOwnSnow[]  = "shaders/openbf2_snow.dds";
 const D3DFORMAT kNoColour = static_cast<D3DFORMAT>(MAKEFOURCC('N', 'U', 'L', 'L'));
 
@@ -202,7 +202,8 @@ IDirect3DTexture9* pictureOf(const std::string& name, bool levels)
     return picture;
 }
 
-// The pictures that weather.txt of the mod or of the level gives, once for each level. The snow is made out of its own by snowOf.
+// The pictures that the scripts of the mod and of the level name, taken when they are others than before. The snow is made out of its own by
+// snowOf.
 void takeTextures()
 {
     const weather::Shared* const from = shared();
@@ -261,7 +262,7 @@ bool readPicture(IDirect3DTexture9* picture, int& side, std::vector<unsigned cha
     return good;
 }
 
-// The snow of weather.txt or the engine's own, as white as the shaders take it for.
+// The snow of the mod or the level or the engine's own, as white as the shaders take it for.
 IDirect3DTexture9* snowOf(const weather::Shared& from)
 {
     const std::string given = from.textures[weather::SnowTexture];
@@ -276,7 +277,7 @@ IDirect3DTexture9* snowOf(const weather::Shared& from)
         releaseCom(picture);
         if (good)
         {
-            surfaces::whiten(texels, name == given ? from.snowStrength : 1.0f);
+            surfaces::whiten(texels, from.snowStrength);
             return surfaces::makeSnow(device(), side, texels);
         }
     }
@@ -403,7 +404,7 @@ void bind(unsigned int sampler, IDirect3DBaseTexture9* texture, D3DTEXTUREFILTER
     d3d->SetTexture(sampler, texture);
     d3d->SetSamplerState(sampler, D3DSAMP_MINFILTER, slants ? D3DTEXF_ANISOTROPIC : D3DTEXF_LINEAR);
     if (slants)
-        d3d->SetSamplerState(sampler, D3DSAMP_MAXANISOTROPY, 8);
+        d3d->SetSamplerState(sampler, D3DSAMP_MAXANISOTROPY, 16);
     d3d->SetSamplerState(sampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
     d3d->SetSamplerState(sampler, D3DSAMP_MIPFILTER, between);
     d3d->SetSamplerState(sampler, D3DSAMP_ADDRESSU, beyond);

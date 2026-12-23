@@ -633,7 +633,7 @@ void climates(const char* path)
     Kinds kinds;
     File read;
     std::vector<std::string> complaints;
-    read.read(text.str(), kinds, "", &complaints);
+    read.read(text.str(), kinds, &complaints);
     for (const std::string& one : complaints)
         std::printf("  %s\n", one.c_str());
     CHECK(complaints.empty());
@@ -663,7 +663,7 @@ void climates(const char* path)
 
     File odd;
     complaints.clear();
-    odd.read("\xEF\xBB\xBF# begun by nobody\r\nclear 3\r\nclimate one\r\nrain two\r\nclear 1 # often\r\nhold 3\r\nfoo 3\r\nmap x\r\nmap here one\r\nrain nan\r\n", kinds, "", &complaints);
+    odd.read("\xEF\xBB\xBF# begun by nobody\r\nclear 3\r\nclimate one\r\nrain two\r\nclear 1 # often\r\nhold 3\r\nfoo 3\r\nmap x\r\nmap here one\r\nrain nan\r\n", kinds, &complaints);
     CHECK(complaints.size() == 5);
     CHECK(odd.climateOf("HERE", climate) && climate.weight[Clear] == 1.0f && climate.holdLow == 180.0f && climate.holdHigh == 180.0f);
 }

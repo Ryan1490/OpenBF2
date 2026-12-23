@@ -386,6 +386,7 @@ bool EngineHost::boot(const EngineConfig& config)
     {
         logLine(LogLevel::Info, "engine: archives not mounted (+useArchives 0): content is read from the mod's folders");
     }
+    weather::modIsThere();
 
     if (!m_engine->initLocalization())
         return fail("BF2Engine::initLocalization");

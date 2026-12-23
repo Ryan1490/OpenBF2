@@ -4,6 +4,7 @@
 // file from it. Names of parameters, switches and vertex sets are that generator's.
 
 #include "shaders/RaDefines.fx"        // the engine answers with its settings, see openbf2_common.fxh
+#define SNOW_WITHOUT_GRAIN              // there is no room for it: engine_shaders.py
 #include "shaders/openbf2_common.fxh"
 #include "shaders/openbf2_sunshadows.fxh"
 
