@@ -199,8 +199,9 @@ float4 ShelterPixel(Corner input, uniform bool first) : COLOR0
 	float2 place = input.at * 2.0 - 1.0;
 	// Over the ground, which is not as even as its heights, and over a floor that was built on it.
 	float open = max(ShelterSees(place, ground + 0.4), ShelterSees(place, ground + 1.4));
-	// Nothing at the edge: CarriedIn of openbf2_weather.fxh reads that for all that lies around the map.
-	return float4(open * step(max(abs(place.x), abs(place.y)), 0.997) * ShelterLook.z, first ? ground : 0.0, 0.0, 0.0);
+	// Less and less in the last twelve metres, and nothing at the edge: CarriedIn of openbf2_weather.fxh reads that for all that lies
+	// around the map.
+	return float4(open * saturate(8.0 * (0.997 - max(abs(place.x), abs(place.y)))) * ShelterLook.z, first ? ground : 0.0, 0.0, 0.0);
 }
 
 #define AIR_PASS(PIXEL, ADDS) \

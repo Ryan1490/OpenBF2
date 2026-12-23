@@ -571,7 +571,9 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 
 		// How thick the snow is, snowOn of WeatherPattern.h: from 1 on it hides all that is not high. It fills what is low first.
 		float thick = saturate(1.5 * lying.y - 0.5 * pattern.g) * 2.0 * open;
-		covered = saturate((thick - saturate(s.height * 0.75 + fine * 0.6 + 0.2)) * 3.0)
+		// Beside a roof it gets thinner and thinner instead: powder that the wind has carried in, and the ground through it.
+		covered = saturate((thick - saturate(s.height * 0.75 + fine * 0.6 + 0.2) * lerp(0.35, 1.0, open)) * lerp(0.8, 3.0, open))
+		        * saturate(open * 1.4)
 		        * smoothstep(0.42, 0.78, s.smooth.y + (s.normal.y - s.smooth.y) * 0.5 + fine * 0.25);
 		float wet = max(lying.x * open, saturate(thick * 2.0) * 0.4 * (1.0 - covered));
 
