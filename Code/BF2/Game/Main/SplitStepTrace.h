@@ -2,7 +2,10 @@
 //   BF2_SPLIT_LOG=1    every two seconds, the longest frame between two steps and the cost of each part;
 //   BF2_SPLIT_LOG=2    the same, four seconds in parts and four seconds whole, in turn;
 //   BF2_SPLIT_CHECK=1  what the frames drawn between two parts of a step changed in the world, and how far from its
-//                      place each object was drawn while its collisions waited.
+//                      place each object was drawn while its collisions waited;
+//   BF2_SPLIT_WHEELS=1 SplitWheels.log: for every frame, where the wheels of up to six vehicles are drawn on them;
+//   BF2_SPLIT_WHEELS=2 the same, four seconds as they should be, four as the step has them (LEFT in SplitStep.log) and
+//                      four in whole steps, in turn.
 // [RETIRE-WHEN: split-step-validated] Remove once steps in parts have been validated in play.
 
 #ifndef GAME_MAIN_SPLITSTEPTRACE_H
@@ -24,7 +27,7 @@ namespace world { class IObject; class IPlayer; }
 class SplitStepTrace
 {
 public:
-    enum Part { Rules, World, Collisions, Services, Whole, PartCount };
+    enum Part { Rules, World, Collisions, Services, Whole, Wheels, PartCount };     // Wheels: put in their place, then back
 
     /// Null unless one of the variables above is set.
     static SplitStepTrace* instance();
@@ -49,6 +52,9 @@ public:
     void drawing(const std::vector<world::IObject*>& inView);
     void corrected();
     void drawn(float fraction);
+    // Between the drawing of a frame and the moment the world is put back. True while collisions wait.
+    void wheels(bool waiting);
+    bool leavesWheels() const { return m_leavesWheels; }
 
 private:
     struct Body
@@ -89,6 +95,7 @@ private:
     void compare();
     void note(const std::string& key, float size);
     void measureDrawn();
+    void chooseWheels();
     void print(double now);
 
     std::FILE* m_file;
@@ -99,6 +106,7 @@ private:
 
     // Frames
     bool   m_wantsWhole;
+    int    m_turns, m_turn;                                     // ways of playing a step that take turns; 0: none
     double m_nextTurn, m_nextPrint, m_ignoreUntil;
     double m_lastHead, m_reading, m_longest, m_frameSum, m_shotSum;
     int    m_frames, m_steps, m_shots, m_late, m_ahead, m_caughtUp;
@@ -115,6 +123,13 @@ private:
     std::vector<Drawn> m_drawn;
     std::vector<float> m_errors[2], m_ownErrors[2];             // pixels on a 1440-line screen: bare, corrected
     int    m_compared;
+
+    // Wheels
+    std::FILE* m_wheelFile;
+    bool   m_leavesWheels;
+    double m_nextWheelChoice;
+    int    m_wheelFrame;
+    std::vector<WeakPtr<world::IObject> > m_wheels;
     friend class Scope;
 };
 

@@ -54,6 +54,7 @@ public:
 
     /// Bracket the drawing of a frame. Between the movement of a step and its collisions, the objects in view are
     /// drawn where the last collisions would put them: a soldier on foot sinks a little before the ground pushes back.
+    /// Wheels are drawn where the last step left them on their vehicle.
     void beforeDrawing();
     /// @param fraction Where between two steps the frame was drawn.
     void afterDrawing(float fraction);
@@ -87,11 +88,18 @@ private:
         Mat4 transform;         // the real one, while the object is drawn elsewhere
         bool drawnElsewhere;
     };
+    struct Wheel                // a wheel that waits at the end of its suspension for its collisions
+    {
+        WeakPtr<world::IObject> object;
+        Mat4 last;              // where the last step left it on its vehicle
+        Mat4 transform;         // the real one, while the wheel is drawn there
+    };
 
     bool canSplit(const GameServer& server) const;
     bool updateWhole(int steps, float dt);
     void findInView();
     void putBodiesBack();
+    static void keepWheel(world::IObject& wheel);
     void runRules(GameServer& server);
     void runCollisions(GameServer& server);
     void measurePushes();
@@ -103,10 +111,12 @@ private:
     bool                m_wholeFrame;   // this frame carried a whole step
     bool                m_followAtOnce; // the rest of the step must not wait for its hour
     bool                m_whole;        // the step due now must not be left in parts
+    bool                m_wheelsMoved;  // for the frame being drawn
     std::vector<Seat>   m_seats;
     std::vector<Body>   m_bodies;
     std::vector<Pushed> m_pushed;
     std::vector<Pushed> m_pushedBefore;     // by the collisions of the step before
+    std::vector<Wheel>  m_wheels;
     std::vector<world::IObject*> m_inView;
 };
 

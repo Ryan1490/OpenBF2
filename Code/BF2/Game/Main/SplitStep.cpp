@@ -23,6 +23,7 @@
 #include "../../Core/System.h"
 #include "../../IO/TickCalculator.h"
 #include "../../Math/Frustum.h"
+#include "../../Physics/PhysicsSpring.h"
 #include "../../RendMisc/IRenderView.h"
 #include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/ObjectPredicator.h"
@@ -90,6 +91,7 @@ SplitStep::SplitStep()
     , m_wholeFrame(false)
     , m_followAtOnce(false)
     , m_whole(false)
+    , m_wheelsMoved(false)
 {
 }
 
@@ -216,7 +218,11 @@ bool SplitStep::update(int steps, float dt)
     }
     {
         SplitStepTrace::Scope trace(SplitStepTrace::World);
+        const SplitStepTrace* const asked = SplitStepTrace::instance();
+        m_wheels.clear();
+        world::PhysicsSpring::s_beforeSeating = asked && asked->leavesWheels() ? 0 : &SplitStep::keepWheel;
         server->updateWorld(kStep);
+        world::PhysicsSpring::s_beforeSeating = 0;
     }
     if (!canSplit(*server))
     {
@@ -225,6 +231,15 @@ bool SplitStep::update(int steps, float dt)
         m_pushed.clear();
     }
     return true;
+}
+
+// The world takes every wheel that is awake to the end of its suspension. The collisions push it back up from there, and
+// give the wheel of a tracked vehicle the rest of its turn.
+void SplitStep::keepWheel(world::IObject& wheel)
+{
+    const Mat4& last = wheel.getRelativeTransformation();
+    const Wheel kept = { wheel.getWeakPtr(), last, last };
+    instance().m_wheels.push_back(kept);
 }
 
 bool SplitStep::updateWhole(int steps, float dt)
@@ -402,6 +417,17 @@ void SplitStep::beforeDrawing()
         object->setAbsoluteTransformation(drawn);
         pushed.drawnElsewhere = true;
     }
+    m_wheelsMoved = !m_wheels.empty();
+    if (m_wheelsMoved)
+    {
+        SplitStepTrace::Scope time(SplitStepTrace::Wheels);
+        for (std::size_t i = 0; i < m_wheels.size(); ++i)
+            if (world::IObject* const object = m_wheels[i].object.get())
+            {
+                m_wheels[i].transform = object->getRelativeTransformation();
+                object->setRelativeTransformation(m_wheels[i].last);
+            }
+    }
     if (trace)
         trace->corrected();
 }
@@ -409,7 +435,11 @@ void SplitStep::beforeDrawing()
 void SplitStep::afterDrawing(float fraction)
 {
     if (SplitStepTrace* const trace = SplitStepTrace::instance())
+    {
+        const GameServer* const server = localServer();
         trace->drawn(fraction);
+        trace->wheels(server && server->m_stepPart == GameServer::StepMoved);
+    }
     for (std::size_t i = 0; i < m_pushed.size(); ++i)
     {
         Pushed& pushed = m_pushed[i];
@@ -418,6 +448,14 @@ void SplitStep::afterDrawing(float fraction)
         pushed.drawnElsewhere = false;
         if (world::IObject* const object = pushed.object.get())
             object->setAbsoluteTransformation(pushed.transform);
+    }
+    if (m_wheelsMoved)
+    {
+        SplitStepTrace::Scope time(SplitStepTrace::Wheels);
+        m_wheelsMoved = false;
+        for (std::size_t i = 0; i < m_wheels.size(); ++i)
+            if (world::IObject* const object = m_wheels[i].object.get())
+                object->setRelativeTransformation(m_wheels[i].transform);
     }
 }
 
