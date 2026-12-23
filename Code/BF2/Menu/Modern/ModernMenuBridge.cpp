@@ -275,6 +275,7 @@ public:
         const bool comes = spawns && spawning::waits(army);
         music::frame(modern::pageLeaves(), comes, army, comes ? modern::levelNamed() : std::string());     // docs/music.md
         const int page = pageOf(frame);
+        commanding::frame(page == static_cast<int>(modernmenu::Page::Command));     // before what comes back early: his picture from above goes with his page
         if (frame.world && mappictures::taking())
             mappictures::take(frame.save, frame.read, frame.height);
         const bool waits = frame.world && modern::pageWaits();
@@ -378,7 +379,6 @@ public:
         if (page != m_page)
             m_laid = false;
         m_page = page;
-        commanding::frame(page == static_cast<int>(modernmenu::Page::Command));
         m_cornerShown = page == static_cast<int>(modernmenu::Page::Corner);
     }
 
