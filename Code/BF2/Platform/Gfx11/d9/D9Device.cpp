@@ -2031,7 +2031,8 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
     const unsigned long long now = perfNow();
     perf.present += now - started;
     if (drawStatsOn()) drawStatsFrame();   // [TEMP] BF2_DX_DRAWSTATS
-    if (++perf.frames >= PerfStats::PerfFrames) {
+    if (!perf.lastWall) if (const char* n = std::getenv("BF2_DX_PERF")) if (std::atoi(n) > 1) perf.period = static_cast<unsigned>(std::atoi(n));
+    if (++perf.frames >= perf.period) {
         if (drawStatsOn()) drawStatsReport(perf.frames);   // [TEMP] BF2_DX_DRAWSTATS
         if (lockStatsOn()) lockStatsReport(perf.frames);   // [TEMP] BF2_DX_LOCKSTATS
         LARGE_INTEGER hz;
@@ -2046,7 +2047,9 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
                 perf.draws / perf.frames, perf.effectBegins / perf.frames, pipelines_.size(), interval, perf.listDraws / perf.frames);
         if (perf.lastWall)
             log("perf: %llu draws/frame kept what the one before had worked out", perf.kept / perf.frames);
-        perf.kept = 0;
+        if (perf.written) log("perf: dynamic buffers: %llu KB/frame written, %llu KB/frame sent in %llu pieces; %llu draws checked, %llu read outside the range they name",
+                              perf.written / perf.frames / 1024, perf.sent / perf.frames / 1024, perf.pieces / perf.frames, perf.ranges, perf.rangesFalse);
+        perf.kept = perf.written = perf.sent = perf.pieces = perf.ranges = perf.rangesFalse = 0;
         if (perf.lastWall)
             log("perf: constant packing %.2f ms/frame in the effect apply (%llu packs, %llu KB per frame, %llu blocks kept unchanged; the rest of apply is parameter evaluation and state setters)",
                 perf.effectPack * ms, perf.effectPacks / perf.frames, perf.effectPackBytes / 1024 / perf.frames, perf.effectPackSkips / perf.frames);
@@ -2348,6 +2351,8 @@ HRESULT Device::SetStreamSource(UINT stream, IDirect3DVertexBuffer9* buffer, UIN
     touch(state.streamStride[stream]);
     if (state.streams[stream] == static_cast<VertexBuffer*>(buffer) && state.streamOffset[stream] == offset && state.streamStride[stream] == stride) return D3D_OK;
     changedStreams_ |= 1u << stream;
+    if (buffer && static_cast<VertexBuffer*>(buffer)->data.dynamic()) dynamicStreams_ |= 1u << stream;
+    else dynamicStreams_ &= ~(1u << stream);
     if (state.streamStride[stream] != stride) changed_ |= ChangedInput;
     bindHeld(state.streams[stream], static_cast<VertexBuffer*>(buffer));
     state.streamOffset[stream] = offset;

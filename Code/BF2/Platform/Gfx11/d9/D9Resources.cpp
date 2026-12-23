@@ -389,10 +389,19 @@ HRESULT BufferData::unlock()
         copy.from = copy.from == copy.to ? lockOffset : std::min(copy.from, lockOffset);
         copy.to = std::max(copy.to, lockOffset + lockSize);
     }
-    if (usage & D3DUSAGE_DYNAMIC) {
+    if (dynamic()) {
+        perfStats().written += lockSize;
         // D3D11 keeps the contents only with no-overwrite; a discard makes everything outside undefined, as in D3D9.
-        device->active().commands().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize,
-                                        (lockFlags & D3DLOCK_DISCARD) != 0);
+        const uint32_t end = lockOffset + lockSize;
+        const bool anew = (lockFlags & D3DLOCK_DISCARD) != 0;
+        if (anew || waitFrom == waitTo) {
+            waitFrom = lockOffset;
+            waitTo = end;
+        } else {
+            waitFrom = std::min(waitFrom, lockOffset);
+            waitTo = std::max(waitTo, end);
+        }
+        waitDiscard = waitDiscard || anew;
     } else {
         device->active().commands().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize, false);
     }

@@ -153,9 +153,9 @@ void drawStatsFrame();
 #define D9_DEVICE_LOCK() ::bf2d9::CallTimer d9CallTimer_(__FUNCTION__); std::lock_guard<::bf2d9::DeviceLock> d9DeviceLock_(::bf2d9::deviceMutex())
 #define D9_SHARED_LOCK() ::bf2d9::CallTimer d9CallTimerS_(__FUNCTION__); std::lock_guard<::bf2d9::DeviceLock> d9SharedLock_(::bf2d9::sharedMutex())
 
-// Where the CPU time of a frame goes. Printed to the log every PerfFrames presented frames (a few lines a minute).
+// Where the CPU time of a frame goes. Printed to the log every `period` presented frames (a few lines a minute).
 struct PerfStats {
-    static constexpr unsigned PerfFrames = 600;
+    unsigned period = 600;          // presents between two sets of lines; BF2_DX_PERF=<n>, n above 1
     unsigned frames = 0;
     unsigned long long effectPack = 0, effectPacks = 0, effectPackBytes = 0, effectPackSkips = 0; unsigned long long effectPlanPacks = 0, effectPlanApplies = 0, effectOldApplies = 0, effectPlanFast = 0, effectPlanDynamic = 0; /* M13 plan: constants written straight from the parameters */ // packConstantBuffer inside the effect apply (item 8 profile)
     unsigned long long effect = 0, effectBegins = 0, effectSave = 0, effectApply = 0, effectRestore = 0, effectCommit = 0, effectCommits = 0;
@@ -165,6 +165,8 @@ struct PerfStats {
     std::map<std::string, unsigned> techniques; // effect begins by technique name, this period
     unsigned long long listDraws = 0, listEffectBegins = 0;
     unsigned long long kept = 0;    // draws that kept what the one before had worked out (Device::changed_)
+    unsigned long long written = 0, sent = 0, pieces = 0;       // dynamic buffers: bytes the engine locked, bytes the draws sent, in how many pieces
+    unsigned long long ranges = 0, rangesFalse = 0;             // BF2_DX_KEPTCHECK: indexed draws of dynamic vertices, those that read outside the range they name
     unsigned long long draws = 0, prepare = 0, link = 0, pipeline = 0, flush = 0, present = 0, wall = 0;
     unsigned long long lastWall = 0;
 };
@@ -426,6 +428,11 @@ struct BufferData {
     D3DPOOL pool = D3DPOOL_DEFAULT;
     uint32_t lockOffset = 0, lockSize = 0, locks = 0;
     DWORD lockFlags = 0;
+    // [CHOSEN, not recovered] A dynamic buffer: the bytes written that no list has yet. The engine locks such a buffer whole to begin it anew, then fills and draws
+    // a part of it, and the whole of it was copied twice each time. A draw now sends what it reads (Device::sendWritten).
+    uint32_t waitFrom = 0, waitTo = 0;
+    bool waitDiscard = false;
+    bool dynamic() const { return (usage & D3DUSAGE_DYNAMIC) != 0; }
     // [CHOSEN, not recovered] D3D9 turns SHORT2/SHORT4/UBYTE4 vertex data into floats; D3D11 has no such format, so the
     // layer converts the stream itself (Device::bindVertexStream). One copy per layout, redone after a write.
     struct Converted {

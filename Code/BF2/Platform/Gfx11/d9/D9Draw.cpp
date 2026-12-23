@@ -1783,6 +1783,39 @@ bool Device::bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32
     return true;
 }
 
+void Device::sendWritten(BufferData& d, size_t from, size_t to)
+{
+    if (d.waitFrom == d.waitTo || from >= d.waitTo || to <= d.waitFrom) return;
+    // One piece stays behind: what comes before the part that is read goes with it.
+    const uint32_t end = static_cast<uint32_t>(std::min<size_t>(to, d.waitTo));
+    list_.updateBuffer(d.buffer, d.waitFrom, d.memory.data() + d.waitFrom, end - d.waitFrom, d.waitDiscard);
+    PerfStats& perf = perfStats();
+    perf.sent += end - d.waitFrom;
+    ++perf.pieces;
+    d.waitDiscard = false;
+    d.waitFrom = end;
+}
+
+void Device::sendStreams(uint32_t first, uint32_t count)
+{
+    const uint32_t mask = dynamicStreams_ & ~kept_.converted;       // a converted stream is read from the memory of the buffer
+    for (uint32_t i = 0; mask >> i; ++i) {
+        if (!(mask >> i & 1)) continue;
+        BufferData& d = state.streams[i]->data;
+        const size_t from = state.streamOffset[i] + static_cast<size_t>(first) * state.streamStride[i];
+        if (count && state.streamStride[i]) sendWritten(d, from, from + static_cast<size_t>(count) * state.streamStride[i]);
+        else sendWritten(d, 0, d.memory.size());
+    }
+}
+
+void Device::sendIndices(uint32_t first, uint32_t count)
+{
+    BufferData& d = state.indices->data;
+    if (!d.dynamic()) return;
+    const size_t size = state.indices->format == D3DFMT_INDEX32 ? 4 : 2;
+    sendWritten(d, first * size, (static_cast<size_t>(first) + count) * size);
+}
+
 // The streams that have changed, and those with something to convert, whose buffer may have been written.
 void Device::bindStreams()
 {
@@ -1803,6 +1836,7 @@ void Device::bindVertexStream(uint32_t i)
     const uint32_t stride = state.streamStride[i];
     BufferData& data = vb->data;
     if (converted_[i].empty() || !stride || data.memory.size() < stride) {
+        if (data.waitFrom != data.waitTo && !converted_[i].empty()) sendWritten(data, 0, data.memory.size());      // sendStreams took it for a converted one
         bindStreamBuffer(i, data.buffer, state.streamOffset[i], stride);
         return;
     }
@@ -1846,6 +1880,7 @@ HRESULT Device::DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT primitives
     if (!primitives) return D3DERR_INVALIDCALL;
     if (!prepareDraw(type, state.declaration, state.fvf)) return D3D_OK;
     uint32_t shift = 0;
+    if (dynamicStreams_) sendStreams(start, vertexCount(type, primitives));
     if (!bindRangedStream(start, vertexCount(type, primitives), shift)) bindStreams();
     if (type == D3DPT_TRIANGLEFAN) {
         const std::vector<uint32_t> indices = fanIndices(primitives);
@@ -1948,6 +1983,21 @@ HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT minVe
     if (!prepareDraw(type, state.declaration, state.fvf)) return D3D_OK;
     if (drawStatsOn()) drawStatsNote(state, base, startIndex, primitives);   // [TEMP] BF2_DX_DRAWSTATS
     uint32_t shift = 0;
+    if (dynamicStreams_) sendStreams(0, 0);          // the range of vertices the engine names is only a hint to Direct3D 9
+    if (g_keptCheck && dynamicStreams_) {
+        const uint8_t* indices = state.indices->data.memory.data();
+        const bool wide = state.indices->format == D3DFMT_INDEX32;
+        const size_t end = std::min<size_t>(startIndex + static_cast<size_t>(vertexCount(type, primitives)), state.indices->data.memory.size() / (wide ? 4 : 2));
+        uint32_t low = ~0u, high = 0;
+        for (size_t k = startIndex; k < end; ++k) {
+            const uint32_t v = wide ? reinterpret_cast<const uint32_t*>(indices)[k] : reinterpret_cast<const uint16_t*>(indices)[k];
+            low = std::min(low, v);
+            high = std::max(high, v);
+        }
+        ++perfStats().ranges;
+        if (low < minVertex || high >= minVertex + numVertices) ++perfStats().rangesFalse;
+    }
+    sendIndices(startIndex, vertexCount(type, primitives));
     const uint32_t instances = instanceCount();      // the instance stream must not move with the vertex range
     const bool ranged = instances == 1 && base + static_cast<INT>(minVertex) >= 0 &&
                         bindRangedStream(static_cast<uint32_t>(base + static_cast<INT>(minVertex)), numVertices, shift);

@@ -369,7 +369,13 @@ public:
 
     // For the effect layer: bind shaders and their constant blocks. Whoever writes to it says so to noteAll(), or to the bit of what it writes (changed_).
     State state;
-    void noteAll() { changed_ = ChangedAll; changedTextures_ = changedStreams_ = ~0u; }
+    void noteAll()
+    {
+        changed_ = ChangedAll;
+        changedTextures_ = changedStreams_ = ~0u;
+        dynamicStreams_ = 0;
+        for (uint32_t i = 0; i < kStreams; ++i) if (state.streams[i] && state.streams[i]->data.dynamic()) dynamicStreams_ |= 1u << i;
+    }
 
     // Setters call this so that a state block being recorded knows what it holds.
     template<class T> void touch(const T& field)
@@ -538,6 +544,11 @@ private:
     void emitDrawConstants(VertexShader* vs, PixelShader* ps, const PixelShader::Linked* linked);
     void emitDrawTextures(const PixelShader::Linked* linked, uint32_t stages, const bf2rhi::PassDesc& pass);
     void bindStreams();
+    // Before a draw: the written bytes it reads of its dynamic buffers go into the list. `first` and `count`: its vertices, `count` 0 for all of them.
+    void sendStreams(uint32_t first, uint32_t count);
+    void sendIndices(uint32_t first, uint32_t count);
+    void sendWritten(BufferData& data, size_t from, size_t to);
+    uint32_t dynamicStreams_ = 0;                       // a bit per stream with a dynamic buffer
     bool msaaMismatch(const char* what);   // a colour target and the depth buffer with different sample counts (D3D9 refuses the draw/clear)
     VertexDeclaration* declarationForFvf(DWORD fvf);
     const bf2rhi::SamplerRef& samplerFor(const DWORD (&s)[14]);
