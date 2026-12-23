@@ -75,7 +75,8 @@ struct View {
     Instance body,kit;
     int kitGeom;
     bool ready;
-    unsigned pose,gait,axis;
+    unsigned pose,gait;
+    locomotion::State graph;
     float phase,elapsed,duration,side;
     Mat4 previous[11],local[11],absolute[80];
 
@@ -84,7 +85,7 @@ struct View {
         owner=geometry=arms=nullptr; ready=false;
     }
     bool evaluate(anim::Skeleton* rig,anim::IAnimationSystem* system,Motion motion,
-                  unsigned posture,bool sprint,float dt) {
+                  unsigned posture,unsigned speedIndex,float dt) {
         if (!rig || !rig->m_bones || !geom::body::accepts(rig->m_boneTemplates,rig->m_boneCount) ||
             !system || !system->getTemplate() || posture>2 ||
             !(dt>=0 && dt<=.25f && motion.speed>=0 && motion.speed<100 &&
@@ -93,21 +94,24 @@ struct View {
         if (!manager) return false;
         static const std::string roles[]={"stand_rightFootBack","stand_walk","stand_run",
             "stand_sprint","crouch_still","crouch_move","prone_still","prone_move","stand_leftFootBack"};
-        Selection s=hybrid::select(posture,sprint,motion);
+        if (!ready) graph={};
+        const unsigned input=locomotion::pack(posture,speedIndex,motion.speed);
+        if (!input) return false;
+        const auto edge=graph.advance(input|locomotion::direction(motion.x,motion.z));
+        Selection s=hybrid::select(posture,graph.gait,motion);
         const auto* group=manager->getBundleByName(roles[s.gait]);
         if (!group && s.gait==0) group=manager->getBundleByName(roles[8]);
         if (!group) return false;
         auto* primary=group->getAnimation(s.primary);
         if (!primary) primary=group->getAnimation(0);
-        const unsigned direction=s.primary|(s.secondary<<2);
-        const bool changed=ready && (gait!=s.gait || axis!=direction);
+        const bool changed=ready && edge.ms;
         if (!ready) { phase=0; duration=0; side=s.side; }
         if (changed) {
             for (int i=0;i<11;++i) previous[i]=local[i];
-            duration=pose!=posture ? .22f : .115f;
+            duration=.001f*edge.ms;
             elapsed=0;
         }
-        pose=posture; gait=s.gait; axis=direction;
+        pose=posture; gait=s.gait;
         const bool moving=gait!=0 && gait!=4 && gait!=6;
         if (!moving) phase=0;
         Mat4 target[11],lateral[11];

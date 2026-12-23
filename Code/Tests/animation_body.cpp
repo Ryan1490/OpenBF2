@@ -19,14 +19,30 @@ int main() {
     assert(test(2,9,1)==-1 && test(8,3,0)==-1 && test(1,2,NAN)==-1);
     assert(!format(v,7) && !format(nullptr,7));
     assert(!range(~0u,2,10) && !range(1,~0u,10) && range(2,8,10));
-    assert(select(0,true,{0,1,0}).gait==0);
+    locomotion::State graph{};
+    auto drive=[&](unsigned index,float speed) {
+        return graph.advance(locomotion::pack(0,index,speed)|locomotion::direction(0,1));
+    };
+    drive(4,0);
+    assert(select(0,graph.gait,{0,1,0}).gait==0);
+    drive(3,.19f); assert(graph.gait==locomotion::Idle);
+    assert(drive(3,.23f).ms==130 && graph.gait==locomotion::Run);
+    drive(3,.16f); assert(graph.gait==locomotion::Run);
+    drive(2,3.f); assert(graph.gait==locomotion::Walk);
+    drive(4,5.f); assert(graph.gait==locomotion::Sprint);
+    assert(drive(4,0).ms==150 && graph.gait==locomotion::Idle);
     for (unsigned pose=0;pose<3;++pose) {
-        auto walk=select(pose,false,{-1,-1,1});
+        auto walk=select(pose,locomotion::Walk,{-1,-1,1});
         assert(walk.primary==1 && walk.secondary==3 && walk.side==.5f);
         assert(walk.gait==(pose==0 ? 1 : pose==1 ? 5 : 7));
     }
-    assert(select(0,false,{1,0,3}).gait==2);
-    assert(select(0,true,{1,0,5}).gait==3);
+    assert(select(0,locomotion::Run,{1,0,3}).gait==2);
+    assert(select(0,locomotion::Sprint,{1,0,5}).gait==3);
+    assert(select(0,locomotion::Walk,{.01f,1,1}).side==0);
+    assert(clearance(1,0,0,0)==0);
+    assert(std::fabs(clearance(0,0,0,0)-.37f)<.001f);
+    assert(std::fabs(clearance(.1f,0,0,.2f)-.47f)<.001f);
+    assert(clearance(0,-.8f,-.5f,-.4f)==0);
     for (int fps : {30,60,144}) {
         float last=0;
         for (int i=0;i<fps;++i) {
