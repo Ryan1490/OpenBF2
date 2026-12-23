@@ -35,6 +35,23 @@ void theHud()
     check(fit.place(-717.0f, -717.0f, 717.0f) < -1066.0f, "and on a wider one");
 }
 
+// Whether a line of forty letters moves by `away` in one piece, drawn as Menu/Bf2Style.cpp does it: every letter after its shadow, which lies
+// a unit beside it and may be of another font. A text that ends at the right (`step` -1) is drawn from its end.
+bool inOnePiece(const dice::hfe::geom::screenfit::Fit& fit, const void* font, const void* shadow, float x, float step, float away)
+{
+    dice::hfe::geom::screenfit::Line line;
+    bool together = true;
+    for (int letter = 0; letter < 40; ++letter)
+    {
+        const float width = letter % 3 ? 7.0f : 4.0f, left = step > 0.0f ? x : x - width;
+        const float top = letter % 7 == 3 ? 100.0f : 103.0f, foot = letter % 7 == 3 ? 104.0f : letter % 5 ? 110.0f : 112.0f;   // 'J', '\'', 'g'
+        together &= std::fabs(line.shift(fit, shadow, left + 1.0f, left + width + 1.0f, top + 1.0f, foot + 1.0f) - away) < 0.1f;
+        together &= std::fabs(line.shift(fit, font, left, left + width, top, foot) - away) < 0.1f;
+        x += step * (width + (letter % 6 == 5 ? 6.0f : 1.0f));
+    }
+    return together;
+}
+
 // AIX as it is shipped, made for 16:9, on 3440x1440: the edge moves by 183.3 units. Every letter of a line is a quad of its own.
 void theLines()
 {
@@ -64,6 +81,12 @@ void theLines()
     line.shift(fit, &font, -480.0f, -403.0f, 112.0f, 122.0f);
     check(line.shift(fit, &font, -399.0f, -392.0f, 112.0f, 122.0f) == 0.0f, "and what is no letter");
     check(std::fabs(line.shift(fit, &font, -530.0f, -523.0f, 100.0f, 110.0f) + away) < 0.1f, "a text of one letter");
+    check(inOnePiece(fit, &font, &font, -530.0f, 1.0f, -away), "a line with shadows");
+    check(inOnePiece(fit, &font, &other, -530.0f, 1.0f, -away), "and with shadows of another font");
+    check(inOnePiece(fit, &font, &font, 530.0f, -1.0f, away) && inOnePiece(fit, &font, &other, 530.0f, -1.0f, away), "and one drawn from its end");
+    check(inOnePiece(fit, &font, &other, -390.0f, 1.0f, 0.0f), "one that starts within the 800 units stays");
+    line.shift(fit, &font, -410.0f, -403.0f, 100.0f, 112.0f);
+    check(line.shift(fit, &font, -399.0f, -392.0f, 111.0f, 123.0f) == 0.0f, "rows of letters that touch are two lines");
     fit.set(0.75f, 16.0f / 9.0f);
     check(line.shift(fit, &font, -530.0f, -523.0f, 100.0f, 110.0f) == 0.0f, "nothing moves on the screen it was made for");
 }

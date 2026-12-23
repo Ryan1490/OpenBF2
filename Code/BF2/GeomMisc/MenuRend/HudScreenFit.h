@@ -55,30 +55,41 @@ struct Fit
     }
 };
 
-// Every letter of a text is a quad of its own. The first one of a line says where the others go: a line that reaches over an edge of
-// the 800 units would be torn in two there.
+// Every letter of a text is a quad of its own, after another one for its shadow. The first one of a line says where the others go: a line
+// that reaches over an edge of the 800 units would be torn in two there.
 struct Line
 {
-    Line() : picture(0), low(0.0f), high(0.0f), bottom(0.0f), by(0.0f), away(0.0f) {}
+    Line() : font(0), shadow(0), low(0.0f), high(0.0f), top(0.0f), bottom(0.0f), by(0.0f), away(0.0f) {}
 
-    // How far a quad moves that shows a piece of the picture `of`, from `left` to `right` and from `top` to `foot`.
-    float shift(const Fit& fit, const void* of, float left, float right, float top, float foot)
+    // How far a quad moves that shows a piece of the picture `of`, from `left` to `right` and from `head` to `foot`.
+    float shift(const Fit& fit, const void* of, float left, float right, float head, float foot)
     {
         const float kLetter = 40.0f, kSpace = 12.0f;                        // units: no letter is larger, no space wider
-        const bool letter = of && right - left < kLetter && foot - top < kLetter;
-        if (!letter || of != picture || left < low || left > high + kSpace || std::fabs(foot - bottom) >= kSpace || away != fit.shownHalf - fit.madeHalf)
+        const bool letter = of && right - left < kLetter && foot - head < kLetter;
+        // A text that ends at the right is drawn from its end. A shadow may be of another font, and lies under its letter.
+        const bool beside = left <= high + kSpace && right >= low - kSpace;
+        const bool known = of == font || of == shadow || (left < high && right > low);
+        const float shared = (foot < bottom ? foot : bottom) - (head > top ? head : top);
+        const float least = foot - head < bottom - top ? foot - head : bottom - top;
+        const bool goesOn = letter && font && beside && known && shared > 0.3f * least && away == fit.shownHalf - fit.madeHalf;
+        if (!goesOn)
             by = fit.shift(left, right);
+        shadow = !goesOn ? 0 : of != font ? font : shadow;
+        top = goesOn && top < head ? top : head;
+        bottom = goesOn && bottom > foot ? bottom : foot;
         away = fit.shownHalf - fit.madeHalf;
-        picture = letter ? of : 0;
+        font = letter ? of : 0;
         low = left;
         high = right;
-        bottom = foot;
         return by;
     }
 
 private:
-    const void* picture;                    // of the letter before
-    float low, high, bottom, by, away;
+    const void* font;                       // the picture of the quad before
+    const void* shadow;                     // and the other one of the line
+    float low, high;                        // of the quad before
+    float top, bottom;                      // of the line so far
+    float by, away;
 };
 
 // For whoever draws a part of the HUD at another place and size (Menu/Ref2System.cpp, addHudNode): the QuadDrawer answers with its own when it is
