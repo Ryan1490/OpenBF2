@@ -45,7 +45,12 @@ int main() {
                 assert(length(sub(pos(body[20]),pos(native[7])))<1.e-6f);
                 continue;
             }
-            if (g.weight==1) assert(body[20].m[12]<-.18f);
+            // Row vectors: a positive z quaternion sends +Y toward +X.
+            // Four .05 m segments, sin(angle)=2*.6*.8, cos(angle)=.28.
+            if (g.weight==1) {
+                assert(std::fabs(body[20].m[12]-.192f)<1.e-5f);
+                assert(std::fabs(body[20].m[13]-.206f)<1.e-5f);
+            }
             for (int i=3;i<28;++i) {
                 const int p=armParent(i);
                 assert(std::fabs(length(sub(pos(s.bones[i-2]),pos(s.bones[p-2])))-
