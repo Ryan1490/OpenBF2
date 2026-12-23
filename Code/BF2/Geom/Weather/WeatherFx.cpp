@@ -19,6 +19,7 @@
 #include "../../Game/Weather/WeatherEngine.h"
 #include "../../RendDX9/PostProductionFrameWork.h"
 #include "../../RendDX9/RendDX9Base.h"
+#include "../../RendDX9/ShaderLoading.h"
 #include "../../RendMisc/IRenderView.h"
 #include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/ObjectPredicator.h"
@@ -483,10 +484,13 @@ Frame::Frame(double seconds)
     if (!now || !now->active() || !g_LightManager || !g_Terrain || !dx9rend::g_raShaderConstants
         || dx9rend::rendererGetHemiRenderMode() != 0)
         return;
-    float fog[3];
-    dx9rend::postProductionGetFogColor255(fog);
-    if (fog[0] == 0.0f)                 // what a thermal sight is known by: it sees through all this
-        return;
+    if (dx9rend::modShaderRules().thermal)
+    {
+        float fog[3];
+        dx9rend::postProductionGetFogColor255(fog);
+        if (fog[0] == 0.0f)             // what a thermal sight of such a mod is known by: it sees through all this
+            return;
+    }
 
     const Vec3 eye = *reinterpret_cast<const Vec3*>(&dx9rend::rendererGetRenderView()->getViewMatrixPtr()->m[12]);
     const float half = g_shared->half;

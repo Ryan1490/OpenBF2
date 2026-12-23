@@ -20,6 +20,7 @@
 #include "WeatherTracks.h"
 #include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/PlayerManager.h"
+#include "../Objects/IPlayer.h"
 #endif
 
 #include <algorithm>
@@ -751,7 +752,16 @@ bool sees(const Vec3& eye, const Vec3& place)
     return (sight > 0.0f ? 3.0f * metres / sight : 0.0f) + s_weather.mistBetween(from, to, metres) < 3.0f * kFound;
 }
 
-void hide(bool on) { s_shared.hidden = on; }
+void hide(bool on)
+{
+#if !DEDICATED
+    // The game takes the fog of the level out of the commander's view from above (Player::setOverheadCameraTopDownView): that sees through all
+    // of this too. Both have to be set for the picture to be from there: the first stays while the screen of the commander is open.
+    const world::IPlayer* const player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
+    on = on || (player && player->getOverheadCameraTopDownView() && player->getCommanderCamOverhead());
+#endif
+    s_shared.hidden = on;
+}
 const Settings& settings() { return s_settings; }
 
 void levelBegins(const std::string& levelPath, const std::string& levelName, bool server, bool demo)
