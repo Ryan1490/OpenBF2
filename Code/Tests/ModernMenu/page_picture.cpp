@@ -20,6 +20,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <cstdlib>
 #include <map>
 #include <set>
@@ -66,6 +68,22 @@ public:
         outlined = std::getenv("PAGE_OUTLINE") != nullptr;
         return &s_book;
     }
+    // PAGE_LAYOUT: the file of the player.
+    dice::hfe::pages::Layout own;
+    bool ownRead = false;
+    const dice::hfe::pages::Layout* layout() override
+    {
+        const char* const path = std::getenv("PAGE_LAYOUT");
+        if (path && !ownRead)
+        {
+            std::ifstream file(path);
+            own.read(std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()));
+        }
+        ownRead = true;
+        return &own;
+    }
+    void keep(const dice::hfe::pages::Layout& layout) override { own = layout; std::printf("kept:\n%s", own.text().c_str()); }
+    std::string exported(const std::string& page, const std::string& lines) override { std::printf("exported %s:\n%s", page.c_str(), lines.c_str()); return "OpenBF2Pages_" + page + ".con"; }
     std::vector<modernmenu::SettingRow> settings(const std::string& tab) override
     {
         std::vector<modernmenu::SettingRow> rows;
@@ -965,6 +983,8 @@ int main(int argc, char** argv)
         else if (action == "out") around.who.clear();
         else if (action == "back") std::printf("back: %d\n", ui->back() ? 1 : 0);
         else if (action == "enter") ui->keyDown(VK_RETURN, false, false);
+        else if (action == "arrange") { std::printf("arrange: %d\n", ui->arrange() ? 1 : 0); draw(2); }
+        else if (action.compare(0, 5, "code=") == 0) ui->keyDown(std::atoi(with.c_str()), GetKeyState(VK_SHIFT) < 0, false);       // a key by its number
         else if (action.compare(0, 4, "find") == 0)      // "find=cardWiden": a click on the middle of the first thing of that class or id
         {
             int at[2];

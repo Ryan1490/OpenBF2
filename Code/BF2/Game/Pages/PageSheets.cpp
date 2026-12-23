@@ -156,7 +156,14 @@ struct Stand
     const Line* scale = nullptr;
     const Line* layer = nullptr;
     bool        hidden = false;
+    Moved       own;                        // what the player has done to it
+    bool        pale = false;               // hidden by him, who is arranging the page
 };
+
+std::string originOf(const std::vector<std::string>& place)
+{
+    return std::string(place[1] == "center" ? "center" : place[1] == "right" ? "right" : "left") + (place[2] == "middle" ? " center" : place[2] == "bottom" ? " bottom" : " top");
+}
 
 std::string standing(const Stand& stand, const Name* name)
 {
@@ -196,7 +203,7 @@ std::string standing(const Stand& stand, const Name* name)
             if (down == "middle" && height <= 0.0)
                 turns += "translateY(-50%) ";
         }
-        origin = std::string(across == "center" ? "center" : across == "right" ? "right" : "left") + (down == "middle" ? " center" : down == "bottom" ? " bottom" : " top");
+        origin = originOf(words);
     }
     else if (stand.size)
     {
@@ -207,13 +214,17 @@ std::string standing(const Stand& stand, const Name* name)
     }
     if (stand.move)
         turns += "translate(" + lines(stand.move->words[1]) + ", " + lines(stand.move->words[2]) + ") ";
-    if (stand.scale)
-        turns += "scale(" + plain(std::max(0.1, std::min(4.0, valueOf(stand.scale->words[1])))) + ") ";
+    if (stand.own.x != 0.0 || stand.own.y != 0.0)
+        turns += "translate(" + lines(stand.own.x) + ", " + lines(stand.own.y) + ") ";
+    if (stand.scale || stand.own.scale != 1.0)
+        turns += "scale(" + plain((stand.scale ? std::max(0.1, std::min(4.0, valueOf(stand.scale->words[1]))) : 1.0) * stand.own.scale) + ") ";
     if (!turns.empty())
         text += "transform: " + trimmed(turns) + "; transform-origin: " + origin + "; ";
     if (stand.layer)
         text += "z-index: " + plain(std::floor(valueOf(stand.layer->words[1]))) + "; ";
-    if (stand.hidden)
+    if (stand.own.alpha != 1.0 || stand.pale)
+        text += "opacity: " + plain(stand.pale ? 0.2 : stand.own.alpha) + "; ";
+    if (stand.hidden || (stand.own.hidden && !stand.pale))
         text += "display: none; ";
     return text;
 }
@@ -313,6 +324,7 @@ void Names::read(const std::string& text)
         name.where = parts[2];
         name.about = parts.size() > 3 ? parts[3] : std::string();
         name.from = parts.size() > 4 ? parts[4] : std::string();
+        name.forMods = parts.size() > 5 && parts[5] == "mods";
         m_names.push_back(name);
     }
 }
@@ -325,13 +337,18 @@ const Name* Names::find(const std::string& page, const std::string& name) const
     return nullptr;
 }
 
-bool alike(const Book& book, const std::string& page, double shape, double other)
+bool alike(const Book& book, const std::string& page, double shape, double other, const Layout* own)
 {
+    double from = 0.0, to = 0.0, first = 0.0, last = 0.0;
+    windowOf(shape, from, to);
+    windowOf(other, first, last);
+    if (own && from != first && (!own->blocks(page, shape).empty() || !own->blocks(page, other).empty()))
+        return false;
     return std::all_of(book.lines().begin(), book.lines().end(), [&](const Line& line) { return counts(line, page, shape) == counts(line, page, other); });
 }
 
 Page arranged(const std::string& rml, const std::string& page, double shape, const Names& names, const Book& book, const Worded& worded, bool outlined,
-              const Sized& sized)
+              const Sized& sized, const Layout* own, bool arranging)
 {
     Page made;
     made.text = rml;
@@ -451,6 +468,21 @@ Page arranged(const std::string& rml, const std::string& page, double shape, con
         rules += rule(where, ending, properties);
     }
 
+    if (own)
+        for (const std::string& name : own->blocks(page, shape))
+        {
+            std::string where;
+            const Name* const known = whereOf(name, where);
+            const Limits limits = limitsOf(book, page, shape, name);
+            if (where.empty() || limits.fixed || (known ? known->from.empty() : added.find(name) == added.end()))
+                continue;                       // the mod holds it now, or does not have it any more
+            if (stands.find(name) == stands.end())
+                order.push_back(name);
+            Stand& at = stands[name];
+            at.own = allowed(own->of(page, shape, name), limits);
+            at.pale = at.own.hidden && arranging;
+        }
+
     for (const std::string& name : order)
     {
         const Stand& stand = stands[name];
@@ -499,6 +531,17 @@ Page arranged(const std::string& rml, const std::string& page, double shape, con
     if (head != std::string::npos)
         made.text.insert(head, "<style>\n" + rulesOfThings + rules + "</style>\n");
     return made;
+}
+
+std::string growsFrom(const Names& names, const Book& book, const std::string& page, double shape, const std::string& block)
+{
+    const std::string name = lowered(block);
+    const Name* const known = names.find(page, name);
+    std::string from = known && !known->from.empty() ? known->from : "left top";
+    for (const Line& line : book.lines())
+        if (line.command == "placeBlock" && counts(line, page, shape) && lowered(line.words[0]) == name)
+            from = originOf(line.words);
+    return from;
 }
 
 } // namespace pages

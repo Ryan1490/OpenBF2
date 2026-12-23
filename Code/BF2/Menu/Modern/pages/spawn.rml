@@ -17,6 +17,7 @@
 		<div class="spawnBanner" data-style-decorator="spawnBanner"></div>
 		<div class="spawnArmy">{{spawnArmy}}</div>
 		<div class="button" data-if="spawnOther != ''" data-event-click="spawnSide()">{{ 'spawn.other' | t }} : {{spawnOther}}</div>
+		<div class="button" id="spawnArrange" data-if="mayArrange" data-event-click="arrange()">{{ 'arrange.open' | t }}</div>
 	</div>
 	<div id="spawnLeft">
 	<div id="spawnClasses">

@@ -27,6 +27,7 @@ file(GLOB bf2_rmlui_sources
 add_library(bf2_modernmenu_ui STATIC EXCLUDE_FROM_ALL
     ${bf2_rmlui_sources}
     "${BF2_MODERN_MENU_DIR}/ModernMenuRenderer.cpp"
+    "${BF2_MODERN_MENU_DIR}/ModernMenuArrange.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuHome.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuCard.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuRules.cpp"

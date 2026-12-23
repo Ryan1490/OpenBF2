@@ -20,6 +20,7 @@
 #include "../../Core/SettingsRepostitory.h"
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/IEventListener.h"
+#include "../../Game/IModInfo.h"
 #include "../../Game/MapPictures.h"
 #include "../../Game/Pages/PagesEngine.h"
 #include "../../Game/Main/BF2ClientSeams.h"
@@ -121,6 +122,14 @@ std::string keyLabel(WPARAM key)
 }
 
 // ---- state ----
+
+// A mod with pages of its own has an arrangement of its own: its blocks stand elsewhere. Asked for once: a line of the console makes no other mod.
+std::string layoutFile()
+{
+    IBase* const info = dice::hfe::pages::book().lines().empty() ? 0 : classManager->getSingleton(std::string("ModInfo"));
+    const IModInfo::Mod* const mod = info ? static_cast<IModInfo*>(info)->getCurrentMod() : 0;
+    return mod && !mod->name.empty() ? "OpenBF2Pages." + mod->name + ".con" : std::string("OpenBF2Pages.con");
+}
 
 class Overlay final : public IEventListener, public modernmenu::Backend
 {
@@ -308,6 +317,13 @@ public:
             modern::leaveNow();
         if (page == static_cast<int>(modernmenu::Page::Sheet) && m_fade <= 0.0f)      // or the page before is still in the picture
             modern::sheetDrawn(frame.save, frame.width);
+        if (m_arrange && page != static_cast<int>(modernmenu::Page::Settings))
+        {
+            m_arrange = false;
+            m_ui->arrange();
+        }
+        if (page != m_page)
+            m_laid = false;
         m_page = page;
         m_cornerShown = page == static_cast<int>(modernmenu::Page::Corner);
     }
@@ -675,6 +691,42 @@ public:
         return &book;
     }
 
+    // Beside his settings; read again with each page, since another profile may have been chosen.
+    const dice::hfe::pages::Layout* layout() override
+    {
+        if (!dice::hfe::pages::feature("arrangePages") || !graphics::profileChosen())
+            return nullptr;
+        if (m_layoutFile.empty())
+            m_layoutFile = layoutFile();
+        std::string text;
+        if (!m_laid && !graphics::profileText(m_layoutFile, text))
+            text.clear();
+        if (!m_laid && text != m_layoutText)
+        {
+            m_layoutText = text;
+            m_layout.read(text);
+        }
+        m_laid = true;
+        return &m_layout;
+    }
+    void keep(const dice::hfe::pages::Layout& layout) override
+    {
+        m_layout = layout;
+        m_layoutText = layout.text();
+        graphics::keepProfileText(m_layoutFile, m_layoutText);
+    }
+    std::string exported(const std::string& page, const std::string& lines) override
+    {
+        const std::string file = "OpenBF2Pages_" + page + ".con";
+        graphics::keepProfileText(file, lines);
+        return file;
+    }
+    void arrange() override
+    {
+        close();
+        m_arrange = true;
+    }
+
     modernmenu::Look look() override
     {
         const auto chosen = [](const char* name) { return graphics::value(graphics::settingNamed(name)); };
@@ -932,13 +984,15 @@ private:
             if (repeated || (paused && GetTickCount64() - m_pausedAt < 250))
                 return true;
             hold(key);
-            if (paused)
+            if (m_ui->arranging())
+                m_ui->back();
+            else if (paused)
                 closePause();
             else if (!m_ui->back() && m_page == static_cast<int>(modernmenu::Page::Spawn))
                 openPause();
             return true;
         }
-        if (m_page == static_cast<int>(modernmenu::Page::Spawn) && !m_ui->writes() && modern::keyLabel(key) == player::keyOf("scores"))
+        if (m_page == static_cast<int>(modernmenu::Page::Spawn) && !m_ui->writes() && !m_ui->arranging() && modern::keyLabel(key) == player::keyOf("scores"))
         {
             m_scoresKey = key;
             return true;
@@ -1039,6 +1093,10 @@ private:
     double          m_softenedAt = 0.0;
     ULONGLONG       m_sharpUntil = 0;
     int             m_width = 1, m_height = 1;
+    dice::hfe::pages::Layout m_layout;          // how the player has arranged the pages
+    std::string     m_layoutFile, m_layoutText;
+    bool            m_laid = false;             // it has been read
+    bool            m_arrange = false;          // the page behind the options, once they are gone
     HWND            m_window = 0;
     WPARAM          m_heldKey = 0;
     WPARAM          m_scoresKey = 0;            // held on the page of the spawn

@@ -873,3 +873,46 @@ rule.ofMod | the mod's
 leave.menu | Back to the main menu
 leave.quit | Closing the game
 leave.lost | The match is over
+
+page.arrange | Arrange the page behind | Move, size or hide what is behind these options. On the page itself, the key F8.
+page.arrange= | Arrange
+
+arrange.open | Arrange
+arrange.size | Size
+arrange.alpha | Opacity
+arrange.hide | Hide
+arrange.show | Show
+arrange.reset | As it was
+arrange.snap | Magnets
+arrange.undo | Undo
+arrange.all | Everything back
+arrange.export | Export
+arrange.leave | Leave without saving
+arrange.keep | Save
+arrange.hint | Drag to move, the round one to size. Arrows: one step. Shift: without magnets. Delete: hide.
+arrange.sure | Nothing is saved yet. Escape once more: leave without saving.
+arrange.fixed | held by the mod
+arrange.exported | Written to #, as a mod has it.
+
+arrange.block.army | Army
+arrange.block.classes | Classes
+arrange.block.squad | Squad
+arrange.block.question | Question
+arrange.block.chat | Chat
+arrange.block.kit | Equipment
+arrange.block.choices | Choice of the weapon
+arrange.block.weight | Weight
+arrange.block.map | Map
+arrange.block.places | Spawn points
+arrange.block.go | Deploy
+arrange.block.message | Message
+arrange.block.about | About the level
+arrange.block.work | What is loaded
+arrange.block.foot | Lower edge
+arrange.block.bar | Loading bar
+arrange.block.login | Profile
+arrange.block.entries | Menu
+arrange.block.player | Player
+arrange.block.version | Version
+arrange.block.result | Result
+arrange.block.sides | Sides

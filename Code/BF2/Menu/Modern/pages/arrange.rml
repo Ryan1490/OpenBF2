@@ -1,0 +1,42 @@
+<rml>
+<head>
+	<title>OpenBF2 arrange</title>
+	<link type="text/rcss" href="menu.rcss"/>
+	<link type="text/rcss" href="arrange.rcss"/>
+</head>
+<body class="page arranging" data-model="menu">
+	<!-- ModernMenuArrange.cpp puts a frame around each block of the page below -->
+	<div id="frames"></div>
+	<div id="guideUp"></div>
+	<div id="guideAcross"></div>
+
+	<div id="arrangePanel" panel="1">
+		<div id="arrangeName"></div>
+		<div class="arrangeRow">
+			<div class="grow">{{ 'arrange.size' | t }}</div>
+			<div class="button small" act="smaller">−</div><div class="arrangeValue" id="arrangeSize"></div><div class="button small" act="larger">+</div>
+		</div>
+		<div class="arrangeRow">
+			<div class="grow">{{ 'arrange.alpha' | t }}</div>
+			<div class="button small" act="paler">−</div><div class="arrangeValue" id="arrangePale"></div><div class="button small" act="fuller">+</div>
+		</div>
+		<div class="arrangeRow">
+			<div class="button small" id="arrangeHide" act="hide"></div>
+			<div class="button small" act="reset">{{ 'arrange.reset' | t }}</div>
+		</div>
+	</div>
+
+	<div id="arrangeBar" panel="1" grip="1">
+		<div id="arrangeTold"></div>
+		<div class="arrangeRow">
+			<div class="button small" id="arrangeSnap" act="snap">{{ 'arrange.snap' | t }}</div>
+			<div class="button small" id="arrangeUndo" act="undo">{{ 'arrange.undo' | t }}</div>
+			<div class="button small" act="all">{{ 'arrange.all' | t }}</div>
+			<div class="button small" act="export">{{ 'arrange.export' | t }}</div>
+			<div class="grow"></div>
+			<div class="button small" act="leave">{{ 'arrange.leave' | t }}</div>
+			<div class="button small strong" act="keep">{{ 'arrange.keep' | t }}</div>
+		</div>
+	</div>
+</body>
+</rml>

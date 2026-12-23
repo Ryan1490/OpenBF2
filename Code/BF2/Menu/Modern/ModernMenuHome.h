@@ -39,10 +39,11 @@ class Home
 public:
     typedef std::function<std::string(const std::string&)> Text;
 
-    // `options` opens the options page.
-    Home(Rml::Context& context, Game& game, Text text, std::function<void()> options);
+    // `options` opens the options page; `arrange` lets the player arrange the one that is there.
+    Home(Rml::Context& context, Game& game, Text text, std::function<void()> options, std::function<void()> arrange);
 
     void opened(Page page);                 // its document was loaded
+    void mayArrange(bool may) { put(m_mayArrange, may, "mayArrange"); }
     void refresh(Page page, bool still);    // before every frame; `still`: the player wants no movement
     bool turns();                           // much of the page changes at one stroke with this picture; asked once
     bool back();                            // Escape. False when there is nothing to go back from
@@ -99,6 +100,8 @@ private:
     Game&                 m_game;
     Text                  m_text;
     std::function<void()> m_options;
+    std::function<void()> m_arrange;
+    bool                  m_mayArrange = false;
     Card                  m_card;
     Spawn                 m_spawn;
     Rml::DataModelHandle  m_model;
