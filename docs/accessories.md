@@ -165,6 +165,9 @@ The mesh is the same one, with other files in the places of some textures: no co
 that of a file on the mesh, with as much of its folder as one likes; the second one without a folder is looked for among the textures of that mesh. One that is
 not there is told in the renderer's log, and the weapon stays as it is.
 
+Without one the weapon looks as it always did. That can be a camouflage as well: with `texturemanager.customTextureSuffix Forest` in a level, the game loads
+`usrif_scarh_c_forest.dds` wherever there is one. These files are the same ones: a mod that has them for its levels can offer them all.
+
 ## The mesh of an accessory
 
 A `SimpleObject` with a `BundledMesh`, made like the mesh of a weapon: in the space of one weapon, so that its place there is `0/0/0`, or with its origin where
