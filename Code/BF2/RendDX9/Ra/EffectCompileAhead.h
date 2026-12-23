@@ -63,6 +63,7 @@ public:
         std::string name;
         std::string key;        // names what the result depends on; take() asks for the same
         std::string source;
+        int         firstPs = 0;    // the first pixel profile to try, as an index
     };
 
     enum Answer { Accepted, Refused, Unknown };
@@ -224,15 +225,17 @@ private:
         return m_next < m_items.size();
     }
 
-    CompiledEffect compile(const Compiler& compiler, const std::string& source) const
+    CompiledEffect compile(const Compiler& compiler, const Effect& effect) const
     {
         CompiledEffect result;
         try
         {
             for (std::size_t i = 0; i < m_profiles.size(); ++i)
             {
+                if (m_profiles[i].ps < effect.firstPs)
+                    continue;
                 std::string bytecode;
-                const Answer answer = compiler(source, m_profiles[i], bytecode);
+                const Answer answer = compiler(effect.source, m_profiles[i], bytecode);
                 if (answer == Refused)
                 {
                     result.refused.push_back(m_profiles[i]);
@@ -282,7 +285,7 @@ private:
             item.state = Compiling;
 
             lock.unlock();
-            CompiledEffect result = compile(compiler, item.effect.source);
+            CompiledEffect result = compile(compiler, item.effect);
             lock.lock();
 
             std::swap(item.result, result);

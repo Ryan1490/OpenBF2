@@ -1867,6 +1867,14 @@ EffectCompileAhead::Answer compileProfile(RaD3dxCreateEffectCompilerFn createCom
 EffectCompileAhead::Compiler makeProfileCompiler(const std::shared_ptr<const EffectFiles>& files,
                                                  unsigned long flags, unsigned int forceIndex)
 {
+#if defined(BF2_GFX_DX11)
+    if (bf2gfx11::active())                                 // the layer's compiler takes calls from any thread
+        return [files, flags, forceIndex](const std::string& source, const EffectProfile& profile,
+                                          std::string& bytecode)
+        {
+            return compileProfile(&D3DXCreateEffectCompiler, source, *files, flags, forceIndex, profile, bytecode);
+        };
+#endif
     const std::shared_ptr<EffectCompilerCopy> library =
         std::make_shared<EffectCompilerCopy>(s_raD3dxModule);
     const RaD3dxCreateEffectCompilerFn createCompiler =
@@ -2206,16 +2214,18 @@ void EffectManager::startCompilingAhead(const std::string& name, unsigned long f
     if (first == m_announced.end() || !raBindEffectCompiler())
         return;
 #if defined(BF2_GFX_DX11)
-    if (bf2gfx11::active())
-        return;                                             // no copies of a D3DX library to hand out
+    const bool layer = bf2gfx11::active();                  // it needs no copies of a D3DX library
+#else
+    const bool layer = false;
 #endif
-    if (!EffectCompilerCopy::isSafe())
+    if (!layer && !EffectCompilerCopy::isSafe())
     {
         ::renddx9abi::logf("EffectManager: the game runs as administrator; effects are compiled on one thread");
         m_announced.clear();
         return;
     }
-    EffectCompilerCopy::deleteLeftovers();
+    if (!layer)
+        EffectCompilerCopy::deleteLeftovers();
 
     const bool obfuscated = readBoolSetting("GSLoadObfuscated", true);
     const std::shared_ptr<EffectFiles> files = std::make_shared<EffectFiles>();
@@ -2242,8 +2252,14 @@ void EffectManager::startCompilingAhead(const std::string& name, unsigned long f
         {
             if (obfuscated)
                 deobfuscateShader(source, sourceLen);
-            EffectCompileAhead::Effect effect = { *next, raEffectKey(cachePath, sourceKey), std::string() };
+            EffectCompileAhead::Effect effect;
+            effect.name = *next;
+            effect.key = raEffectKey(cachePath, sourceKey);
             effect.source.assign(reinterpret_cast<const char*>(source), sourceLen);
+#if defined(BF2_GFX_DX11)
+            if (layer)
+                profileTableLookup(profileKey(next->c_str(), source, sourceLen), effect.firstPs);
+#endif
             m_sources.read(includedFiles(effect.source), *files);
             effects.push_back(effect);
         }
@@ -2390,7 +2406,7 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         {
             std::vector<EffectProfile> profiles;
             for (int vsIndex = 0; vsIndex < 2; ++vsIndex)
-                for (int psIndex = firstPs; psIndex < 5; ++psIndex)
+                for (int psIndex = quick ? 3 : 0; psIndex < 5; ++psIndex)
                 {
                     const EffectProfile profile = { vsIndex, psIndex };
                     if (!(skipPs2a && psIndex == 2) && !(skipPs2b && psIndex == 3)
