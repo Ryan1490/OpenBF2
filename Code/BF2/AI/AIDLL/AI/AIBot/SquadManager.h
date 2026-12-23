@@ -147,6 +147,23 @@ private:
     // Maps player ids to their first invalid-position timestamp; a valid position removes the entry.
     /* 168 */ std::map<int, double> m_playerValidPositions;
     // The original ELF map includes its empty comparator at +176 and ends at +180.
+
+    // [CHOSEN, not recovered] docs/bot-commander.md, SquadManagerStaff.cpp: the bot at the post of commander is in no squad of the game, and every bot of the AI needs
+    // one. His is a squad of its own on either side, which no strategy and no player ever sees.
+public:
+    void joinStaff(int playerId, int side);
+    void leaveStaff(int side);
+    // The squad he has here and the one he has in the game (0 = none) are made the same. True when something was done.
+    bool settle(int playerId, int side, int squad);
+    // How long and how far round it a barrage is kept clear of; what retail has: 25 s, 40 m.
+    void setBarrage(double seconds, float metres) { m_double156 = seconds; m_float152 = metres; }
+private:
+    int movable(SquadCoordinator* squad, int side) const;       // who makes room in a full squad, -1 for nobody
+    SquadMember* staffMember(int playerId, int side) const;
+    void moveTo(int playerId, int side, SquadCoordinator* to);
+    void forget(int playerId, const std::vector<SquadMember*>& old);
+    int roomFor(int side) const;
+    SquadCoordinator* m_staff[2] = {0, 0};
 };
 
 } // namespace ai

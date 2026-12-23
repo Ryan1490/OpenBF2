@@ -8,12 +8,14 @@
 
 #include "BrainLog.h"
 #include "BrainSettings.h"
+#include "CommanderBrain.h"
 #include "CrewBrain.h"
 #include "CrewRules.h"
 #include "Objectives.h"
 #include "SoldierBrain.h"
 #include "Supplies.h"
 #include "TacticRules.h"
+#include "WorkBrain.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIBot/SquadMember.h"
@@ -124,7 +126,7 @@ double lastTime = 0.0;
 
 int keyOf(BotMain* bot)
 {
-    return advanced(LayerSquad) && !apart.count(bot->getBotId()) && !hasSeat(bot) ? squadKey(bot)
+    return advanced(LayerSquad) && !apart.count(bot->getBotId()) && !hasSeat(bot) && !isOnHisOwn(bot) ? squadKey(bot)
                                                                                   : 200000 + static_cast<int>(bot->getBotId());
 }
 
@@ -145,7 +147,7 @@ void sortOut(BotMain* bot, double time)
         SquadMember* const member = all->getSquadMember(i);
         BotMain* const other = member && member->isBot() ? static_cast<BotMain*>(member->getBot()) : 0;
         Information* const info = other ? selfOf(other) : 0;
-        if (!info || !isFree(other, info) || other->isDeactivated() || hasSeat(other))
+        if (!info || !isFree(other, info) || other->isDeactivated() || hasSeat(other) || isOnHisOwn(other))
             continue;
         bots.push_back(other);
         places.push_back(standsAt(info));
@@ -300,12 +302,13 @@ int missionOf(BotMain* bot, Choice& mine, int goal, double time)
 bool objectiveOf(BotMain* bot, Information* own, SquadPlan& plan, int& goal)
 {
     SquadCoordinator* const squad = squadOf(bot);
-    const bool sent = squad && squad->squadHasMission();
+    const Told* const told = toldOf(bot);   // the commander, or a player (docs/bot-commander.md)
+    const bool sent = told || (squad && squad->squadHasMission());
     const double time = now();
     Choice& mine = choices[squadKey(bot)];
     if (mine.lastAt < 0.0)
         mine.lastAt = time;                 // the round has begun: an order may be on its way
-    goal = orderedObjective(bot);
+    goal = told ? told->goal : orderedObjective(bot);
     const Objective* aim = objective(goal);
     const bool base = aim && aim->action == ObjectiveTake && !isOpen(*aim);
     if (base && !isCommanded(bot->getSide()) && siegeOf(bot, own, *aim, plan.objective))
@@ -316,14 +319,16 @@ bool objectiveOf(BotMain* bot, Information* own, SquadPlan& plan, int& goal)
         plan.radius = 10.0f;
         return true;
     }
-    if (!sent || (base && !isCommanded(bot->getSide())))
+    if (told && !(base && told->rank == RankBrain))
+        mine.lastAt = time;
+    else if (!sent || (base && !isCommanded(bot->getSide())))
         goal = time - mine.lastAt < kNextOrder ? mine.last : ownChoice(bot, standsAt(own));
     else
     {
         mine.last = goal;
         mine.lastAt = time;
     }
-    if (crewsServe())
+    if (crewsServe() && !told)
         goal = missionOf(bot, mine, goal, time);
     plan.flag = false;
     plan.radius = 10.0f;
@@ -345,6 +350,14 @@ bool objectiveOf(BotMain* bot, Information* own, SquadPlan& plan, int& goal)
     }
     if (!sent)
         return false;
+    if (told)
+    {
+        // A mere place, or something that stands there: theirs is approached like a flag of theirs, and held while one works.
+        plan.objective = told->mission.place;
+        plan.owned = told->mission.kind != MissionDestroy && told->mission.kind != MissionTake;
+        plan.radius = told->mission.radius;
+        return true;
+    }
     plan.objective = squad->getSquadGotoPos();      // a place: to be there
     plan.owned = true;
     return true;
@@ -361,7 +374,8 @@ float toFlag(const SquadPlan& plan, const Vec3& at)
 
 void collect(BotMain* bot, Information* own, Squad& squad, double time)
 {
-    SquadCoordinator* const all = advanced(LayerSquad) && !apart.count(bot->getBotId()) && !hasSeat(bot) ? squadOf(bot) : 0;
+    SquadCoordinator* const all =
+        advanced(LayerSquad) && !apart.count(bot->getBotId()) && !hasSeat(bot) && !isOnHisOwn(bot) ? squadOf(bot) : 0;
     Member& me = squad.members[bot->getBotId()];
     me.bot = bot;
     me.at = standsAt(own);
@@ -371,7 +385,7 @@ void collect(BotMain* bot, Information* own, Squad& squad, double time)
         SquadMember* const member = all->getSquadMember(i);
         BotMain* const other = member && member->isBot() ? static_cast<BotMain*>(member->getBot()) : 0;
         Information* const info = other && other != bot ? selfOf(other) : 0;
-        if (!info || apart.count(other->getBotId()) || hasSeat(other) || !isFree(other, info) || other->isDeactivated())
+        if (!info || apart.count(other->getBotId()) || hasSeat(other) || !isFree(other, info) || other->isDeactivated() || isOnHisOwn(other))
             continue;
         Member& entry = squad.members[other->getBotId()];
         entry.bot = other;
@@ -645,6 +659,7 @@ void updateRoute(Squad& squad, int key, const Member& lead, Information* own, do
     else if (failed)
     {
         squad.routeTime = time - 45.0;      // asked again in a while
+        cannotReach(lead.bot);
         const std::map<int, Choice>::iterator mine = choices.find(squadKey(lead.bot));
         if (mine != choices.end() && time - mine->second.asked < 1.0 && !apart.count(lead.bot->getBotId()))
         {
@@ -848,6 +863,15 @@ const char* squadModeName(int mode)
     return mode >= 0 && mode < kSquadModes ? names[mode] : "?";
 }
 
+int beatenBack(int side, int goal)
+{
+    const double time = now();
+    int count = 0;
+    for (std::size_t i = 0; i < repulses.size(); ++i)
+        count += repulses[i].side == side && repulses[i].objective == goal && time < repulses[i].until ? 1 : 0;
+    return count;
+}
+
 void forgetSquads()
 {
     forgetObjectives();
@@ -968,7 +992,7 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
 
     SquadMode mode = SquadFree;
     const char* why = "no mission";
-    if (ledByPlayer(bot))
+    if (ledByPlayer(bot) && !toldOf(bot))
         why = "led by a player";
     else if (plan.hasObjective)
     {
@@ -1087,6 +1111,8 @@ const Task& taskOf(BotMain* bot)
     if (squad == squads.end())
         return none;
     const SquadPlan& plan = squad->second.plan;
+    if (mountTask(bot, board) || workTask(bot, board))
+        return board;
     if (supplyTask(bot, plan.objective, plan.hasObjective, plan.mode == SquadCapture, board))
         return board;
     const std::map<unsigned int, Member>::const_iterator member = squad->second.members.find(bot->getBotId());

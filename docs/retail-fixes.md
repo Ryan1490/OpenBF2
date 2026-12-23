@@ -3208,3 +3208,17 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Client and dedicated server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Scene/Object/ObjectTypes/Base/ObjectTemplateManager.cpp`
+
+### The key of the console no longer types into it
+
+- **Retail:** The key left of 1 opens the console, and the character of that key can land in the line.
+  `BF2.exe` queues every `WM_CHAR` (`0x401000`), empties the queue when the console opens, and the
+  reader (`0x446B20`) leaves out one character only, `0xA7`, the section sign of a Swedish keyboard.
+  When the message comes after the opening, a French keyboard leaves `²` in front of the command,
+  which then fails with "Unknown object or method!". Seen in retail and here.
+- **OpenBF2:** While the console is open, a `WM_CHAR` whose scan code is that key (`0x29`) is not
+  queued, whatever the layout. With the console closed nothing changes, so the key still types in chat.
+- **Applies to:** Client; Windows. The other hosts give no scan code with a character and keep the
+  retail behavior. So does a console moved to another key.
+- **Retail clients:** Local keyboard input only. Nothing on the wire changes.
+- **Source:** `Code/BF2/Game/Main/BF2.cpp`

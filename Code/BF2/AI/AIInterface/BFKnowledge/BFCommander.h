@@ -19,6 +19,8 @@ namespace hfe {
 class IBase;
 enum SquadOrderType : int;     // Game/GameLogic/SquadManager/ISquadInfo.h
 
+namespace command { class IDesk; }
+
 namespace ai {
 
 class IBFCommander
@@ -45,6 +47,8 @@ public:
     virtual void denySupplyRequest(int a, int b) = 0;
     virtual void denyVehicleDropRequest(int a, int b) = 0;
     virtual void denyUavRequest(int a, int b) = 0;
+    // [CHOSEN, not recovered] docs/bot-commander.md: Game/Command/CommandDesk.h, used under commanderSystem Advanced only.
+    virtual command::IDesk* desk() = 0;
 };
 
 class BFCommander : public IBFCommander
@@ -71,6 +75,7 @@ public:
     virtual void denySupplyRequest(int a, int b);
     virtual void denyVehicleDropRequest(int a, int b);
     virtual void denyUavRequest(int a, int b);
+    virtual command::IDesk* desk();
 
 private:
     // bf2 ELF 0x840F740: the shared body of the three give*Order methods.

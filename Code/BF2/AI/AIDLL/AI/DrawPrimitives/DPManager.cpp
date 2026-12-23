@@ -47,17 +47,21 @@ IDPManager::~IDPManager()
         classManager->unregisterSimpleSingleton("IDPManager");
 }
 
+// Each of these interfaces guards its registration with its own static (Linux ia-32 libaidll.so
+// IDPStaticCreator 0x381E50/0x381F90, IDPAIObjectCreator 0x381340/0x381480; PE AIDLL_w32ded.dll
+// destructors compare 0x102C0524 and 0x102C0528). A destructor that compares another static never
+// unregisters, and the next level then calls through the destroyed DPManager.
 // IDPStaticCreator
 IDPStaticCreator::IDPStaticCreator()
 {
     // the guard reads the roster static, not the registry. Reproduced.
-    if (!AISingletonServer::m_iDPDynamicCreator)
+    if (!CommonSingletonServer::m_iDPStaticCreator)
         classManager->registerSimpleSingleton("IDPStaticCreator", this);
 }
 
 IDPStaticCreator::~IDPStaticCreator()
 {
-    if (AISingletonServer::m_iDPDynamicCreator == this)
+    if (CommonSingletonServer::m_iDPStaticCreator == this)
         classManager->unregisterSimpleSingleton("IDPStaticCreator");
 }
 
@@ -79,13 +83,13 @@ IDPDynamicCreator::~IDPDynamicCreator()
 IDPAIObjectCreator::IDPAIObjectCreator()
 {
     // the guard reads the roster static, not the registry. Reproduced.
-    if (!AISingletonServer::m_iDPDynamicCreator)
+    if (!CommonSingletonServer::m_iDPAIObjectCreator)
         classManager->registerSimpleSingleton("IDPAIObjectCreator", this);
 }
 
 IDPAIObjectCreator::~IDPAIObjectCreator()
 {
-    if (AISingletonServer::m_iDPDynamicCreator == this)
+    if (CommonSingletonServer::m_iDPAIObjectCreator == this)
         classManager->unregisterSimpleSingleton("IDPAIObjectCreator");
 }
 

@@ -14,6 +14,7 @@
 #include "CrewBrain.h"
 #include "Detour.h"
 #include "SquadBrain.h"
+#include "WorkBrain.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotNavigation.h"
 #include "../AIBot/SensedObject.h"
@@ -56,14 +57,14 @@ namespace brain {
 namespace {
 
 enum Act {
-    ActNone, ActDive, ActEvade, ActRefuge, ActDuck, ActFire, ActCharge, ActGo, ActAssist, ActBoard, ActWatch, ActOriginal,
+    ActNone, ActDive, ActEvade, ActRefuge, ActDuck, ActFire, ActCharge, ActGo, ActAssist, ActBoard, ActWatch, ActOriginal, ActWork,
     kActs
 };
 
 const char* actName(int act)
 {
     static const char* const names[kActs] = {"none", "dive", "evade a grenade", "run for cover", "duck", "fire",
-                                             "plant a charge", "go to place", "help", "board", "watch", "original"};
+                                             "plant a charge", "go to place", "help", "board", "watch", "original", "work"};
     return act >= 0 && act < kActs ? names[act] : "?";
 }
 
@@ -189,7 +190,7 @@ bool available(BotBehaviour* behaviour, Bot* bot)
 bool isPlaced(const Task& task)
 {
     return task.kind == TaskTravel || task.kind == TaskBound || task.kind == TaskCover || task.kind == TaskHold
-           || task.kind == TaskCapture;
+           || task.kind == TaskCapture || task.kind == TaskWork;
 }
 
 Prey preyOf(BotMain* bot, Information* own, BotBehaviour* fire)
@@ -417,9 +418,9 @@ bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const Sq
 {
     const Tuning& t = tuning();
     const Vec3 at = standsAt(own);
-    if (task.kind == TaskTravel)
+    if (task.kind == TaskTravel || task.kind == TaskWork)
     {
-        goTo(mind, own, task.id, task.place, "travel", time);
+        goTo(mind, own, task.id, task.place, task.kind == TaskWork ? "to his work" : "travel", time);
         return true;
     }
     // Nobody waits in the water, whatever the others do.
@@ -947,6 +948,8 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
                         (task.kind == TaskBound || task.kind == TaskTravel ? 0.8f : exposed ? 0.78f : 0.6f)
                             * (0.9f + 0.1f * person.discipline),
                         mind.placeWhy);
+        if (task.kind == TaskWork && isAtWork(bot) && !going)
+            choices.add(ActWork, LevelTask, 0.9f, "his work");
         choices.add(ActWatch, LevelTask, 0.35f, taskName(task.kind));
     }
     else if (best >= 0)
@@ -1277,6 +1280,7 @@ BotScript* build(BotMain* bot)
     BAPCombinerParallel* const block = checkPointer(new BAPCombinerParallel(kPattern, true, -1, true));
     block->addStatement(walkAsTold(bot, kPattern));
     block->addStatement(keepGun(kPattern));
+    block->addStatement(useTools(kPattern));
     return checkPointer(new BAPIWMoveTo(standsAt(own), block, kPattern));
 }
 
@@ -1302,6 +1306,12 @@ bool ledByPlan(const Mind& mind)
 }
 
 } // namespace
+
+bool isWorking(Bot* bot)
+{
+    const Mind* const mind = active(bot);
+    return mind && mind->act == ActWork;
+}
 
 bool isIdle(BotMain* bot)
 {
@@ -1459,6 +1469,15 @@ bool gaze(Bot* bot, Vec3& direction)
     const double time = now();
     const unsigned int id = bot->getBotId();
     const Vec3 at = standsAt(own);
+    Vec3 wall = at;
+    if (mind->act == ActWork && lookAtWork(bot, wall))
+    {
+        const float metres = std::max(flat(at, wall), 0.3f);
+        direction.x = (wall.x - at.x) / metres;
+        direction.y = std::max(-0.6f, std::min((wall.y - at.y - kEyes) / metres, 0.6f));
+        direction.z = (wall.z - at.z) / metres;
+        return true;
+    }
     const Contact* threat = 0;
     for (std::size_t i = 0; i < mind->threats.size() && !threat; ++i)
         if (time - mind->threats[i].time < 8.0)
@@ -1568,6 +1587,8 @@ int gunToHold(Bot* bot)
     IPIArmament* const armament = may ? own->getArmament() : 0;
     if (!armament)
         return -1;
+    if (mind->act == ActWork)
+        return toolToHold(bot);
     const int active = armament->getActiveWeapon(), count = static_cast<int>(armament->getWeapons().size());
     float bestWorth = 0.0f, activeWorth = 0.0f;
     int best = -1;
