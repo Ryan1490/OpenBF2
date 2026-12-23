@@ -139,6 +139,22 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/HudInformationLayer.h` and
   `Code/BF2/Menu/HudVehicleFrontiers.cpp`.
 
+### Empty provider no longer silences later starts
+
+- **Retail:** BF2.exe 1.50 x86 initializes the current provider to the empty
+  string at `0x4B1BFD`–`0x4B1C05`. On an initial failure, `0x4B1791` retries
+  the current record without copying the requested one. The script writer at
+  `0x4B1110` writes that same record. Reloading it with all other defaults
+  unchanged makes the comparison at `0x4B1140` report no change. The jump at
+  `0x4B1760` skips initialization and returns success.
+- **OpenBF2:** An empty incoming provider uses the same default as a missing
+  line before the comparison. Until one apply succeeds, save the requested
+  profile. Thereafter keep saving the last applied profile. Replace an
+  unrecognized provider on disk with the default. Keep the software retry,
+  the initial error result and the original profile syntax.
+- **Applies to:** Client, all platforms.
+- **Source:** `Code/BF2/Game/AudioSettings.cpp` and `Code/Tests/audio_settings_runtime.cpp`.
+
 ### New profiles get the audio quality the memory check intended
 
 - **Retail:** The audio-defaults initializer (`BF2.exe` 1.50 x86 `0x4B0C10`) calls the

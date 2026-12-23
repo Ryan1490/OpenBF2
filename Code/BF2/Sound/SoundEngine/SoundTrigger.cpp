@@ -3,6 +3,7 @@
 #include "SoundTrigger.h"
 #include "Sound.h"
 #include "BfSoundEngine.h"
+#include "SoundMix.h"
 
 #include <algorithm>
 #include <cmath>
@@ -43,7 +44,10 @@ void SoundTriggerManager::addTrigger(ISoundTemplate* t)
         t->setIs3dSound(false);
         t->setReverbLevel(0.0f);
         Sound* s = static_cast<Sound*>(t->createSound());
+        if (!s) return;
         m_triggers.push_back(s);
+        ++s->getTemplateImpl()->m_zoneReferences;
+        invalidateZones();
     }
 }
 
@@ -52,6 +56,7 @@ void SoundTriggerManager::setTrigger(Sound* s)
 {
     if (s != m_current)
     {
+        m_selected = -2;
         if (s)
             s->addRef();
         if (m_current)
@@ -73,6 +78,8 @@ void SoundTriggerManager::removeTrigger(ISoundTemplate* t)
     {
         if ((*it)->getTemplate() == t)
         {
+            invalidateZones();
+            --(*it)->getTemplateImpl()->m_zoneReferences;
             (*it)->release();
             m_triggers.erase(it);
             return;
@@ -83,8 +90,13 @@ void SoundTriggerManager::removeTrigger(ISoundTemplate* t)
 // BF2Audio.dll 0x1001B330.
 void SoundTriggerManager::removeAll()
 {
+    invalidateZones();
+    m_changed = false;
     for (unsigned int i = 0; i < m_triggers.size(); ++i)
+    {
+        --m_triggers[i]->getTemplateImpl()->m_zoneReferences;
         m_triggers[i]->release();
+    }
     std::vector<Sound*>().swap(m_triggers);
     if (m_current)
     {
@@ -96,7 +108,40 @@ void SoundTriggerManager::removeAll()
 // BF2Audio.dll 0x1001B3F0.
 void SoundTriggerManager::sort()
 {
+    invalidateZones();
     std::sort(m_triggers.begin(), m_triggers.end(), GreaterMinDistance());
+    if (soundmix::enabled(soundmix::StableZones) && !g_soundEngineInstance->getInteractiveMode())
+        m_zones.build(numTriggers(), [this](int i) { return zone(i); });
+}
+
+// [CHOSEN, not recovered] #16. The index stores ranks, never sound pointers.
+acoustics::Zone SoundTriggerManager::zone(int rank) const
+{
+    SoundTemplate* t = m_triggers[rank]->getTemplateImpl();
+    const Vec3& p = t->getPosition();
+    return acoustics::Zone{{p.x,p.y,p.z}, t->getMinDistance(), t->getRadius(), rank};
+}
+
+Sound* SoundTriggerManager::selectZone(const Vec3& p)
+{
+    int rank = -1;
+    if (m_zones.ready())
+        rank = m_zones.find(p.x,p.y,p.z);
+    else
+    {
+        for (int i = numTriggers()-1; i >= 0; --i)
+            if (zone(i).contains(p.x,p.y,p.z)) { rank=i; break; }
+    }
+    const float x=p.x-m_lastPosition.x, y=p.y-m_lastPosition.y, z=p.z-m_lastPosition.z;
+    if (rank != m_selected && rank >= 0 && x*x+y*y+z*z <= 36.0f)
+    {
+        const bool valid = m_selected >= 0 && zone(m_selected).contains(p.x,p.y,p.z);
+        if (acoustics::keepPrevious(m_selected, rank, valid, zone(rank).insideMargin(p.x,p.y,p.z)))
+            rank = m_selected;
+    }
+    m_lastPosition = p;
+    m_selected = rank;
+    return rank >= 0 ? m_triggers[rank] : nullptr;
 }
 
 // With no explicit trigger, scan from the smallest zone up: the listener is
@@ -109,7 +154,13 @@ void SoundTriggerManager::sort()
 void SoundTriggerManager::update(const Vec3* listenerPosition)
 {
     Sound* found = m_current;
-    if (listenerPosition && !m_current)
+    const bool interactive = g_soundEngineInstance->getInteractiveMode();
+    if (interactive && m_zones.ready()) invalidateZones();
+    const bool stable = !interactive && soundmix::enabled(soundmix::StableZones);
+    if (!stable || !listenerPosition || m_current) m_selected = -2;
+    if (listenerPosition && !m_current && stable)
+        found = selectZone(*listenerPosition);
+    else if (listenerPosition && !m_current)
     {
         int i = (int) m_triggers.size() - 1;
         while (i >= 0)

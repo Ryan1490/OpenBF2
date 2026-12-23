@@ -7,6 +7,8 @@
 // Code/BF2/RendDX9/BF2Render.cpp's BF2_IMAGE_RENDDX9 guard. Build with Code\Build\bf2audio.cmd.
 #if defined(BF2_IMAGE_BF2AUDIO)
 #include "BfSoundEngine.h"
+#include "AudioStartupTrace.h"
+#include "Acoustics.h"
 #include "Sound.h"
 #include "Sample.h"
 #include "SoundFile.h"
@@ -248,7 +250,7 @@ BfSoundEngine::BfSoundEngine()
       m_tinnitusSound(0), m_tinnitusStart(0), m_tinnitusEnd(-1), m_tinnitusVolume(0.0f),
       m_tinnitusT(0.0f), m_tinnitusLevel(0.0f), m_tinnitusFadeOutAt(0.0f),
       m_interactiveMode(false), m_reverb(0), m_voices(0), m_lastQuality(0),
-      m_underwater(false), m_underwaterOcclusion(0.0f), m_mixDuck(0.0f), m_mixShock(0.0f),
+      m_underwater(false), m_underwaterOcclusion(0.0f), m_mixDuck(0.0f),
       m_mixFrame(0), m_logFrame(0), m_shotLoops(0), m_plainLoops(0)
 {
     m_provider = OpenALProvider::create();          // +0x30 before the trace sink exists
@@ -298,6 +300,7 @@ int BfSoundEngine::initialize(SoundQuality quality, const char* provider, int vo
 {
     if (!win32::hasSoundDevice())
     {
+        audioStartupTrace("[AUDIO] engine stage=device result=1\n");
         g_soundTrace->warning(sndFormat("No sound card detected"), kFile, 583);
         return 1;
     }
@@ -315,7 +318,10 @@ int BfSoundEngine::initialize(SoundQuality quality, const char* provider, int vo
         unloadFiles(true, false);
         const int err = openProvider(name);
         if (err)
+        {
+            audioStartupTrace("[AUDIO] engine stage=provider result=%d\n", err);
             return err;
+        }
         updateVoiceLimit(voices);
         setMasterVolume(m_masterVolume);
         m_initialized = true;
@@ -325,11 +331,18 @@ int BfSoundEngine::initialize(SoundQuality quality, const char* provider, int vo
         if (musicWasPlaying)
             musicPlay();
     }
+    audioStartupTrace("[AUDIO] engine stage=ready result=0 voices=%d eax=%d\n", m_voices, getEaxVersion());
     return 0;
 }
 
 void BfSoundEngine::shutdown()
 {
+    // [CHOSEN, not recovered] #16. Don't carry a shock into the next device.
+    m_blast = acoustics::Blast();
+    g_soundProperties->set(soundmix::StatShock, 0);
+    g_soundProperties->set(soundmix::StatShockPeak, 0);
+    g_soundProperties->set(soundmix::StatShockDistance, 0);
+    g_soundProperties->set(soundmix::StatCover, 0);
     musicStop(0.0f);
     setListenerPosition(0);
     setListenerOrientation(0, 0);
@@ -638,6 +651,7 @@ void BfSoundEngine::setReverb(const char* name)
 {
     if (!m_reverb)
         m_reverb = new Reverb;
+    m_returnLevel = -1.0f;
     if (!m_reverb->load(name))
     {
         if (m_reverb)
@@ -1419,7 +1433,17 @@ void BfSoundEngine::updateListener()
     updateListenerFrame();
     if (m_activeProvider && m_reverb)
     {
-        m_reverb->setRoomLevel(m_listenerReverb);
+        // [CHOSEN, not recovered] #16. Only the return of the map's preset is affected.
+        // Outdoor reflections must never be treated as a ceiling by AmbientPlayer.
+        float room = m_listenerReverb;
+        if (soundmix::enabled(soundmix::RoomResponse)) {
+            const float outside = acoustics::unit(soundmix::value(soundmix::FacadeReturn));
+            if (outside > room) room = outside;
+            if (m_returnLevel >= 0.0f)
+                room = acoustics::approach(m_returnLevel, room, 0.055f);
+        }
+        m_returnLevel = room;
+        m_reverb->setRoomLevel(room);
         m_reverb->apply(m_activeProvider);
     }
 }
@@ -1484,7 +1508,8 @@ void BfSoundEngine::updateMix()
         const float age = (float) (m_frame - s->m_startFrame) / (float) g_framesPerSecond;
         const float fade = loops || age < 0.12f ? 1.0f : std::exp(-(age - 0.12f) / 0.3f);
         const float power = s->is3D() ? soundmix::power(t->getHalfVolumeDistance()) : 1.0f;
-        const float v = most * clamp01(clamp01(heard) * power * fade * 1.4f);
+        const float exposure = soundmix::enabled(soundmix::AcousticCover) ? acoustics::duck(s->m_cover) : 1.0f;
+        const float v = most * clamp01(clamp01(heard) * power * fade * 1.4f) * exposure;
         if (v > strength)
             strength = v;
     }
@@ -1493,11 +1518,12 @@ void BfSoundEngine::updateMix()
     const float release = soundmix::value(soundmix::MixRelease);
     const float back = release > 0.01f ? most / release * dt : most;
     m_mixDuck = target >= m_mixDuck - back ? target : m_mixDuck - back;
-    m_mixShock -= dt / 1.8f;
-    if (!(m_mixShock > 0.0f))
-        m_mixShock = 0.0f;
+    m_blast.release(dt);
     g_soundProperties->set(soundmix::StatDuck,  m_mixDuck);
-    g_soundProperties->set(soundmix::StatShock, m_mixShock);
+    g_soundProperties->set(soundmix::StatShock, m_blast.level);
+    g_soundProperties->set(soundmix::StatShockPeak, m_blast.peak);
+    g_soundProperties->set(soundmix::StatShockDistance, m_blast.distance);
+    g_soundProperties->set(soundmix::StatCover, m_blast.cover);
     if ((float) m_playing.size() > soundmix::value(soundmix::StatPeakVoices))
         g_soundProperties->set(soundmix::StatPeakVoices, (float) m_playing.size());
 }
@@ -1518,10 +1544,20 @@ void BfSoundEngine::noteExplosion(Sample* s)
         reach = 45.0f;                  // some effects give their full volume to 450 m
     if (reach <= 0.0f)
         return;
-    const float shock = clamp01((1.0f - std::sqrt(dx * dx + dy * dy + dz * dz) / reach)
-                                * soundmix::value(soundmix::ExplosionShock));
-    if (shock > m_mixShock)
-        m_mixShock = shock;
+    // [CHOSEN, not recovered] #16. The voice has started and sampled obstruction once.
+    const float cover = soundmix::enabled(soundmix::AcousticCover) ? s->m_cover : 0.0f;
+    const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const float shock = clamp01((1.0f - distance / reach)
+                                * soundmix::value(soundmix::ExplosionShock)) * acoustics::shock(cover);
+    if (!m_blast.raise(shock, distance, cover)) return;
+#if defined(_WIN64)
+    // [CHOSEN, not recovered] #1, #16. Report each raise while the source is alive.
+    if (soundtrace::channel()) {
+        const SoundFile* file = s->getSoundFile();
+        soundtrace::emit(soundtrace::ShockRaise, m_frame, s->m_sound->getTemplate(), s, s->m_index,
+                         file ? file->m_name.c_str() : nullptr, -1, distance, shock, -1, -1, -1, cover);
+    }
+#endif
 }
 
 // Too many finite plays of one file: the weakest goes. True when that is `s` itself.
@@ -1570,7 +1606,7 @@ void BfSoundEngine::writeSoundLog()
                  (int) soundmix::value(soundmix::StatStolen), (int) soundmix::value(soundmix::StatCut),
                  (int) soundmix::value(soundmix::StatResumed),
                  (int) soundmix::value(soundmix::StatLate), (int) soundmix::value(soundmix::StatLimited),
-                 m_mixDuck, m_mixShock, m_shotLoops, m_plainLoops, getEaxVersion(),
+                 m_mixDuck, m_blast.level, m_shotLoops, m_plainLoops, getEaxVersion(),
                  (int) soundmix::value(soundmix::StatLayered));
     // Who holds the voices: category playing/waiting, the silent ones of each after a colon.
     int playing[soundmix::CategoryCount] = {}, waiting[soundmix::CategoryCount] = {};
@@ -1642,42 +1678,36 @@ void BfSoundEngine::updateSamples(int steps)
         m_waiting.sort(SamplePriorityOrder());
         computePriorities(m_playing);
         m_playing.sort(SamplePriorityOrder());
+        // [CHOSEN, not recovered] #16. Only a failed request for this
+        // particular sample justifies a displacement. The next one may have
+        // expired, be limited by its file, or fit in a newly freed source.
+        const bool rework = soundmix::enabled();
+        bool full = false;
         while (!m_waiting.empty())
         {
-            if (startWaiting())
+            if (!full && startWaiting())
                 continue;
-            if (!m_waiting.empty())
+            if (m_playing.empty())
+                break;
+            Sample* want = m_waiting.front();
+            Sample* have = m_playing.back();
+            if (rework && want->m_priority < 0.01f)
+                break;
+            if (want->m_priority == have->m_priority)
             {
-                while (!m_playing.empty())
-                {
-                    Sample* want = m_waiting.front();
-                    Sample* have = m_playing.back();
-                    // [CHOSEN, not recovered] Nobody loses a voice to a sound too faint to hear.
-                    if (soundmix::enabled() && want->m_priority < 0.01f)
-                        goto advance;
-                    if (want->m_priority == have->m_priority)
-                    {
-                        if (want->m_startFrame <= have->m_startFrame)
-                            goto advance;
-                    }
-                    // [CHOSEN, not recovered] Sound rework: two sounds of about the same weight do not
-                    // take the voice from each other in turn.
-                    else if (!bf2x87::greater(bf2x87::wide(want->m_priority),
-                                 bf2x87::wide(soundmix::enabled() && have->m_priority > 0.0f
-                                              ? have->m_priority * 1.15f : have->m_priority)))
-                    {
-                        goto advance;
-                    }
-                    stealVoice();
-                    startWaiting();
-                    if (m_waiting.empty())
-                        goto advance;
-                }
+                if (want->m_startFrame <= have->m_startFrame)
+                    break;
             }
-            break;
+            else if (!bf2x87::greater(bf2x87::wide(want->m_priority),
+                         bf2x87::wide(rework && have->m_priority > 0.0f
+                                      ? have->m_priority * 1.15f : have->m_priority)))
+                break;
+            stealVoice();
+            if (!startWaiting() && rework)
+                break; // an unavailable device must not drain the playing list
+            full = !rework; // retail assumes all subsequent starts need a victim
         }
     }
-advance:
     updateMix();                                    // [CHOSEN, not recovered]
     for (std::list<Sample*>::iterator it = m_playing.begin(); it != m_playing.end(); ++it)
         (*it)->update(steps);
@@ -1727,12 +1757,13 @@ void BfSoundEngine::startDelayed()
 // depends on how late it is: fresh (up to 10 frames) from the top; later, from the loop block
 // (once, or with one loop left when several were asked); stopped, or past a one-loop play with no
 // outro buffer, from the loop end. Past its whole length it is dropped. `false` only when the
-// provider had no voice (the sample returns to the back of the list).
+// provider had no voice (the sample returns to the front of the list).
 // BF2Audio.dll 0x10005D80. Retail reuses its second isStopped result and retains x87 intermediates.
 bool BfSoundEngine::startWaiting()
 {
     Sample* s = m_waiting.front();
     m_waiting.pop_front();
+    const int scheduled = s->m_startFrame;
     SoundFile* file = s->getSoundFile();
     unsigned int loops = (unsigned int) s->m_sound->getLoopOverride();
     if (!s->m_started)
@@ -1845,6 +1876,10 @@ bool BfSoundEngine::startWaiting()
     }
     if (result == 1)
     {
+        // [CHOSEN, not recovered] #16. A failed attempt must not reset
+        // the first-start deadline or give a tie to a stale request.
+        if (!s->m_started && soundmix::enabled())
+            s->m_startFrame = scheduled;
         OBF2_SAMPLE_EVENT(NoVoice, s);
         m_waiting.push_front(s);
         return false;

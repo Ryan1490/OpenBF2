@@ -1,6 +1,9 @@
 // Path: [INFERRED]. Runtime/template pairing follows the ELF TU's global constructor.
 // Evidence: ELF 0x8174430..0x81754FF; PE 0x590200/210/220/2A0/380.
 #include "DestroyableWindowsBundle.h"
+#if !DEDICATED
+#include "../../../Sound/SoundEngine/Acoustics.h"
+#endif
 #include "WindowEffectArithmetic.h"
 #include "../TemplateLeaves.h"
 #include "../../GameLogic/GameLogicCollision.h"
@@ -111,6 +114,11 @@ void DestroyableWindow::setIsBroken(bool broken)
             }
         }
         else updateFlags(0x100, 0);
+#if !DEDICATED
+        // [CHOSEN, not recovered] #16. Both replicated breakage and repair.
+        const Vec3& p = getAbsolutePosition();
+        acoustics::changes().add(p.x, p.y, p.z, getPhysicBoundingRadius());
+#endif
     }
     m_isBroken = broken;
 }
