@@ -642,6 +642,7 @@ void CommandPage::look()
                 who = std::to_string(squad.number) + " " + squad.name + " \xC2\xB7 " + squad.men[i].second + (squad.health[i] <= 0.0 ? " \xC2\xB7 " + m_text("command.down") : std::string());
     if (m_eyes >= 0 && (who.empty() || !m_now.eyes))                    // he has died, or the dish is gone
         eyes(-1);
+    m_game.spawnLook(m_eyes);                                           // the game forgets him with the page, which may have been closed meanwhile
     put(m_looks, m_eyes >= 0, "cmdLooks");
     m_record.show(m_model, m_sheet ? m_eyes : -1);
     put(m_mayLook, m_now.commands && m_now.eyes && (m_eyes >= 0 || !chosen().empty()), "cmdMayLook");
