@@ -20,6 +20,12 @@ public:
     bool createRadarNode(std::string parent, std::string name, int x, int y, int width, int height);
     bool setRadarNodeSource(std::string);
     bool setRadarNodeMode(std::string);
+    bool setRadarNodeShowOffscreen(bool);
+    bool setRadarNodeShowHeading(bool);
+    bool setRadarNodeShowContacts(bool);
+    bool setRadarNodeShowSweep(bool);
+    bool setRadarNodeOrientation(std::string);
+    bool setRadarNodeRange(float);
     bool setRadarNodeContacts(std::string);
     bool setRadarNodeTexture(std::string, std::string);
     bool setRadarNodeEffect(std::string, std::string);

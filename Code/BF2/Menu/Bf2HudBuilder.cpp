@@ -8,6 +8,7 @@
 #include "RadarArt.h"
 #include "Ref2System.h"
 #include "../Game/Objects/IPlayer.h"
+#include "../Game/Objects/ICameraObject.h"
 #include "../Scene/Object/PlayerManager.h"
 #include "Bf2BarNode.h"
 #include "Bf2CompassNode.h"

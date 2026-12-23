@@ -115,6 +115,13 @@ hudBuilder.setRadarNodeEffect SweepTrail 0.25
   selects external readings. Select before merging repeated keys.
 * Mode defaults to PPI. Sector clips to the forward aperture. World projects
   measured positions into the HUD rectangle without following live targets.
+  BScan plots azimuth left to right and distance bottom to top. Compass is
+  a bearing strip. Tactical is a north-up local plot with a mod-supplied
+  background. Proximity places contacts at the perimeter with an open centre.
+* setRadarNodeRange takes metres (0 inherits the source). setRadarNodeOrientation
+  accepts Auto, North, Camera and Vehicle. setRadarNodeShowSweep, ShowContacts,
+  ShowHeading and ShowOffscreen take booleans with the same setRadarNode prefix.
+  Offscreen requires artwork. No setting changes server detection.
 * Map and HUD accept independent Range, Center, Sweep, Pulse, Contact, Border,
   Trail, ContactGlow, Mask, Selected, Offscreen and class images. Background
   and Grid are HUD-only. Mask is projected into the clip rectangle, with the

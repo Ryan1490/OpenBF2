@@ -2334,7 +2334,13 @@ static HudBuilderIntPairBinding<&Bf2HudBuilder::setObjectSelectionNodePointerSiz
 static HudBuilderCreateNodeBinding<&Bf2HudBuilder::createRadarNode> radarNode("createRadarNode", 0, 6, 6, "bool", true, Availability::Builder, {"std::string", "std::string", "int", "int", "int", "int"});
 static HudBuilderStringBinding<&Bf2HudBuilder::setRadarNodeSource> radarSource("setRadarNodeSource", 0, 1, 1, "bool", true, Availability::Builder, {"std::string"});
 static HudBuilderStringBinding<&Bf2HudBuilder::setRadarNodeContacts> radarContacts("setRadarNodeContacts", 0, 1, 1, "bool", true, Availability::Builder, {"std::string"});
-static HudBuilderStringBinding<&Bf2HudBuilder::setRadarNodeMode> radarMode("setRadarNodeMode", 0, 1, 1, "bool", true, Availability::Builder, {"std::string"});
+static HudBuilderFloatBinding<&Bf2HudBuilder::setRadarNodeRange> radarRange("setRadarNodeRange", 0, 1, 1, "bool", true, Availability::Builder, {"float"});
+    static HudBuilderStringBinding<&Bf2HudBuilder::setRadarNodeOrientation> radarOrientation("setRadarNodeOrientation", 0, 1, 1, "bool", true, Availability::Builder, {"std::string"});
+    static HudBuilderBoolBinding<&Bf2HudBuilder::setRadarNodeShowSweep> radarShowSweep("setRadarNodeShowSweep", 0, 1, 1, "bool", true, Availability::Builder, {"bool"});
+    static HudBuilderBoolBinding<&Bf2HudBuilder::setRadarNodeShowContacts> radarShowContacts("setRadarNodeShowContacts", 0, 1, 1, "bool", true, Availability::Builder, {"bool"});
+    static HudBuilderBoolBinding<&Bf2HudBuilder::setRadarNodeShowHeading> radarShowHeading("setRadarNodeShowHeading", 0, 1, 1, "bool", true, Availability::Builder, {"bool"});
+    static HudBuilderBoolBinding<&Bf2HudBuilder::setRadarNodeShowOffscreen> radarShowOffscreen("setRadarNodeShowOffscreen", 0, 1, 1, "bool", true, Availability::Builder, {"bool"});
+    static HudBuilderStringBinding<&Bf2HudBuilder::setRadarNodeMode> radarMode("setRadarNodeMode", 0, 1, 1, "bool", true, Availability::Builder, {"std::string"});
 static HudBuilderStringPairBinding<&Bf2HudBuilder::setRadarNodeTexture> radarTexture("setRadarNodeTexture", 0, 2, 2, "bool", true, Availability::Builder, {"std::string","std::string"});
 static HudBuilderStringPairBinding<&Bf2HudBuilder::setRadarNodeEffect> radarEffect("setRadarNodeEffect", 0, 2, 2, "bool", true, Availability::Builder, {"std::string","std::string"});
 static HudBuilderCreateNodeBinding<&Bf2HudBuilder::createPictureNode> binding91("createPictureNode", 0, 6, 6, "bool", true, Availability::Builder, {"std::string", "std::string", "int", "int", "int", "int"}); // 76583C table92A288
