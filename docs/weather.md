@@ -44,8 +44,10 @@ pause page too, and its console is never refused.
 ## The weather of a map
 
 A map says which weather it has, and makes each kind fit its light and its colours, with the lines that one types in the console. They stand in
-**`openbf2_weather.con`, beside its `Init.con` in `server.zip`**. Only this engine opens that file and only the server reads it, so the map
-stays the same for the original game, and clients need nothing. What is chosen in the menu for a match comes before it.
+**`openbf2_weather.con`, beside its `Init.con` in `server.zip`**. Only this engine opens that file, so the map stays the same for the original
+game. The server reads all of it and tells its players the weather, with its strength and its colours: for these they need nothing. The pictures
+and the sounds that the file names are not sent. A player has them from the same file in the archive of his own copy of the map, never from one
+that lies open beside it, and without it those of the mod or of the engine. What is chosen in the menu for a match comes before it.
 
 ```
 openbf2.weather.mode dynamic
