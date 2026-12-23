@@ -1,6 +1,6 @@
 # Optional Ability radar
 
-[CHOSEN, not recovered] Ryan1490/OpenBF2#13, #14 and #18. Experimental feature branch.
+[CHOSEN, not recovered] Ryan1490/OpenBF2#13, #14, #18 and [#20](https://github.com/Ryan1490/OpenBF2/issues/20). Experimental feature branch.
 
 A positive `ObjectTemplate.Ability.radarRadius` alone retains the existing vehicle path.
 Any extended setting selects server measurements for that component. Healing, repair and
@@ -32,6 +32,9 @@ ObjectTemplate.Ability.radarDetectProne 0
 | radarStartupTime | 0 | Simulation seconds after activation conditions are met |
 | radarActiveTime | 0 | Simulation seconds after startup, zero follows carrier lifetime |
 | radarMode | Rotating | Continuous, Pulse, Rotating, Sector, Fixed |
+| radarShape | Cylinder | Cylinder, Sphere, Cone or Sector. Sector uses the horizontal and vertical angles independently. Cone additionally limits the 3D angle from the forward axis to half the horizontal opening, capped at 90 degrees. |
+| radarRangeMode | shape dependent | Horizontal (XZ) by default for Cylinder and Sector, Spherical (XYZ) for Sphere and Cone. An explicit setting wins in either order. |
+| radarBeamWidth | 15 | Full width in degrees in (0,360] for Fixed, Rotating and Sector sweeps. Never extends past the aperture. |
 | radarSweepTime | 3 | Positive seconds per cycle |
 | radarHorizontalAngle | 360 | Total azimuth in (0,360] degrees |
 | radarVerticalAngle | 180 | Total elevation in (0,180] degrees |
@@ -40,7 +43,8 @@ ObjectTemplate.Ability.radarDetectProne 0
 | radarExcludeTarget | empty | Repeated exclusions take precedence |
 | radarDetectProne | 1 | 0 skips prone infantry even in motion |
 | radarMinSpeed | 0 | Optional class followed by minimum m/s |
-| radarMinAltitude, radarMaxAltitude | unbounded | Optional class followed by metres above terrain or water |
+| radarMinAltitude, radarMaxAltitude | unbounded | Optional class followed by an inclusive limit in metres. Negative values allowed. |
+| radarAltitudeMode | Ground | Ground above the higher of terrain and water, Relative above the antenna, SeaLevel above the local water level. A missing required surface prevents acquisition. |
 | radarMapTexture | default art | Layer or class followed by a local HUD texture |
 | radarMapEffect | see below | Effect name followed by seconds |
 | radarSound | silent | Existing one-shot HUD sound name |
@@ -73,8 +77,10 @@ Selections accept Ground, Air, Naval, Vehicles, Infantry, Tank, APC, LightVehicl
 Artillery, MobileAA, StationaryWeapon, Helicopter, Aircraft, Boat, Ship and exact root
 template names. Unknown vehicles can still match their category or model. The seven HUD
 type values 0 through 6 map to Tank, APC, Helicopter, LightVehicle, Aircraft, MobileAA and Boat.
-Class thresholds replace global ones. The cylindrical range uses horizontal distance.
-The beam is 15 degrees wide in the antenna frame. A projectile needs a server launch
+Class thresholds replace global ones. Without overrides the cylindrical range uses
+horizontal distance and the beam is 15 degrees wide in the antenna frame. A partial
+rotating sweep jumps back to its start without sensing both edges at once unless
+the measurement interval crosses that reset. A projectile needs a server launch
 and a player owner. A disconnect or team change retires its radar. A new activation
 of a reused projectile starts again without inheriting the last launch or contacts.
 

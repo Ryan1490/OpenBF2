@@ -81,6 +81,12 @@ struct Viewer
     bool driver;
 };
 
+// [CHOSEN, not recovered] #20. Sample surfaces once per target, independent of antenna count.
+struct Heights
+{
+    double ground = NAN, sea = NAN;
+};
+
 struct Target
 {
     IObject* root;
@@ -89,7 +95,8 @@ struct Target
     Kind kind;
     int team;
     bool prone;
-    double velocity, altitude;
+    double velocity;
+    Heights heights;
 };
 
 using Tracks = std::map<unsigned, Sample>;
@@ -165,13 +172,20 @@ double velocity(IObject* o, bool foot)
     return std::sqrt(v.x*v.x + v.z*v.z + (foot ? 0.f : v.y*v.y));
 }
 
-double altitude(const Vec3& p)
+Heights surfaceHeights(const Vec3& p, bool groundNeeded)
 {
     auto* terrain = reinterpret_cast<IHeightmapCluster*>(heightmapCluster);
-    if (!terrain || !terrain->getHeightmapInWorldCoords(p.x, p.z)) return NAN;
-    const double ground = static_cast<double>(terrain->getHeightInWorldCoords(p));
+    if (!terrain || !terrain->getHeightmapInWorldCoords(p.x, p.z)) return {};
     const double water = terrain->getWaterLevelInWorldCoords(p);
-    return p.y - (std::max)(ground, water);
+    if (!std::isfinite(water)) return {};
+    Heights heights;
+    heights.sea = p.y - water;
+    if (groundNeeded)
+    {
+        const double ground = terrain->getHeightInWorldCoords(p);
+        if (std::isfinite(ground)) heights.ground = p.y - (std::max)(ground, water);
+    }
+    return heights;
 }
 
 Kind vehicleKind(const IObjectTemplate* model)
@@ -202,6 +216,7 @@ void scan(Source& s, Settings& cfg, IObject* antenna, const Grid& grid, double n
     const auto& m = antenna->getAbsoluteTransformation().m;
     const double radius = s.model->getRadarRadius() * (s.damaged ? p.damagedRange : 1.);
     if (!(radius > 0)) return;
+    const bool spherical = p.spherical();
     std::vector<const Target*> checks;
     auto record = [&](const Target& t) {
         const Vec3& q = t.root->getAbsolutePosition();
@@ -213,10 +228,13 @@ void scan(Source& s, Settings& cfg, IObject* antenna, const Grid& grid, double n
             std::abs(bin.first.second - cell(pos.z)) > 1 + radius / 256) continue;
         for (const Target& t : bin.second)
         {
-            if (t.team == s.cycle.team || !p.motion(t.kind, t.prone, t.velocity, t.altitude)) continue;
+            if (t.team == s.cycle.team) continue;
             const Vec3& q = t.root->getAbsolutePosition();
-            const double x = q.x - pos.x, y = q.y - pos.y, z = q.z - pos.z;
-            if (x*x + z*z > radius*radius) continue;
+            const double x = q.x - pos.x, y = double(q.y) - pos.y, z = q.z - pos.z;
+            if (x*x + z*z + (spherical ? y*y : 0.) > radius*radius) continue;
+            const double altitude = p.altitudeMode == AltitudeMode::Relative ? y :
+                p.altitudeMode == AltitudeMode::SeaLevel ? t.heights.sea : t.heights.ground;
+            if (!p.motion(t.kind, t.prone, t.velocity, altitude)) continue;
             auto match = cfg.matches.find(t.model);
             if (match == cfg.matches.end())
                 match = cfg.matches.emplace(t.model, p.accepts(t.kind, lower(t.model->getName()))).first;
@@ -224,8 +242,7 @@ void scan(Source& s, Settings& cfg, IObject* antenna, const Grid& grid, double n
             const double right = x*m[0] + y*m[1] + z*m[2];
             const double up = x*m[4] + y*m[5] + z*m[6];
             const double front = x*m[8] + y*m[9] + z*m[10];
-            constexpr double deg = 57.29577951308232;
-            if (!p.beam(std::atan2(right, front)*deg, std::atan2(up, std::hypot(right, front))*deg, elapsed, before, s.damaged)) continue;
+            if (!p.illuminated(right, up, front, elapsed, before, s.damaged)) continue;
             if (p.occlusion == Occlusion::None) record(t);
             else checks.push_back(&t);
         }
@@ -506,7 +523,7 @@ void simulate()
     teams.clear();
     std::set<const IObject*> roots;
     auto& alive = r.identities;
-    bool height = false;
+    bool groundNeeded = false, seaNeeded = false;
     for (auto& item : r.settings)
     {
         Settings& cfg = item.second;
@@ -518,7 +535,11 @@ void simulate()
                         std::fprintf(stderr, "Ability radar unknown model: %s\n", name.c_str());
             cfg.resolved = true;
         }
-        height |= !item.second.policy.low.values.empty() || !item.second.policy.high.values.empty();
+        if (cfg.valid && (!cfg.policy.low.values.empty() || !cfg.policy.high.values.empty()))
+        {
+            groundNeeded |= cfg.policy.altitudeMode == AltitudeMode::Ground;
+            seaNeeded |= cfg.policy.altitudeMode == AltitudeMode::SeaLevel;
+        }
     }
     for (IPlayer* player : playerManager->getPlayers())
     {
@@ -542,7 +563,7 @@ void simulate()
         auto* soldier = static_cast<ISoldier*>(root->queryInterface(IID_ISoldier));
         grid[{cell(pos.x), cell(pos.z)}].push_back({root, identity.key, model, soldier ? Infantry : vehicleKind(model),
             player->getTeam(), soldier && soldier->getPose() == SoldierPose_Prone, velocity(root, foot),
-            height ? altitude(pos) : 0.});
+            groundNeeded || seaNeeded ? surfaceHeights(pos, groundNeeded) : Heights{}});
     }
     for (auto it = alive.begin(); it != alive.end(); )
     {

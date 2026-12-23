@@ -236,7 +236,7 @@ Panel resolve(const Channel& c, IPlayer* player, double now)
         const float range = float(item.second.model->getRadarRadius() * (c.damaged ? p.damagedRange : 1.));
         panel = {{pos.x,pos.y,pos.z}, float(std::atan2(m[8],m[10])), range,
                  float(phase), p.startup ? float((std::min)(1.,age/p.startup)) : 1.f,
-                 float(angle*p.horizontal*.01745329252), float(p.horizontal*.01745329252),
+                 float(angle*p.aperture()*.01745329252), float(p.aperture()*.01745329252),
                  float((std::max)(.0001, (std::min)(period,1.e9))), float(elapsed), p.mode,
                  c.active, !c.active && age < p.startup, c.root, seat == findOwningPlayerControlObject(player->getVehicle()),
                  p.id, &p.art, c.damaged};

@@ -19,6 +19,10 @@ enum Trigger { Auto, Launch, Impact, Rest, Sticky };
 enum Scope { Local, Crew, Squad, Team, Commander, Internal };
 enum Seats { All, DriverOnly, Passengers, ById };
 enum class Occlusion { None, Terrain, Static, Full, Optical };
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#20. The volume is independent of scan timing.
+enum class Shape { Cylinder, Sphere, Cone, Sector };
+enum class RangeMode { Horizontal, Spherical, Automatic };
+enum class AltitudeMode { Ground, Relative, SeaLevel };
 
 inline Kind classify(int hud, int type, int category)
 {
@@ -140,6 +144,10 @@ struct Policy
     Art art;
     std::string sound, loop;
     Mode mode = Rotating;
+    Shape shape = Shape::Cylinder;
+    RangeMode rangeMode = RangeMode::Automatic;
+    AltitudeMode altitudeMode = AltitudeMode::Ground;
+    double beamWidth = 15;
     Activation activation = Automatic;
     Scope share = Local;
     Seats seats = All;
@@ -196,6 +204,9 @@ struct Policy
         if (key == "radarSound") { sound = input; return true; }
         if (key == "radarLoopSound") { loop = lower(input); return true; }
         if (key == "radarMode") return selectOption(mode, word, "continuous pulse rotating sector fixed");
+        if (key == "radarShape") return selectOption(shape, word, "cylinder sphere cone sector");
+        if (key == "radarRangeMode") return selectOption(rangeMode, word, "horizontal spherical");
+        if (key == "radarAltitudeMode") return selectOption(altitudeMode, word, "ground relative sealevel");
         if (key == "radarOcclusion") return selectOption(occlusion, word, "none terrain static full optical");
         if (key == "radarRequiresEngine") { requiresEngine = word == "1"; return requiresEngine || word == "0"; }
         if (key == "radarRequiresPower") { requiresPower = word == "1"; return requiresPower || word == "0"; }
@@ -245,6 +256,7 @@ struct Policy
         else if (key == "radarDamagedRangeFactor" && value <= 1) damagedRange = value;
         else if (key == "radarDamagedSweepFactor" && value > 0 && std::isfinite(value*period) && value*period > 0) damagedSweep = value;
         else if (key == "radarHorizontalAngle" && value > 0 && value <= 360) horizontal = value;
+        else if (key == "radarBeamWidth" && value > 0 && value <= 360) beamWidth = value;
         else if (key == "radarVerticalAngle" && value > 0 && value <= 180) vertical = value;
         else return false;
         return true;
@@ -274,12 +286,36 @@ struct Policy
             (share == Squad && (owner || (squad > 0 && squad == operatorSquad)));
     }
 
+    // [CHOSEN, not recovered] #20. Resolve defaults after parsing all properties.
+    bool spherical() const
+    {
+        return rangeMode == RangeMode::Spherical ||
+               (rangeMode == RangeMode::Automatic && (shape == Shape::Sphere || shape == Shape::Cone));
+    }
+
+    double aperture() const
+    {
+        return shape == Shape::Cone ? (std::min)(horizontal, 180.) : horizontal;
+    }
+
+    // Input is the target displacement in the antenna's local frame.
+    bool illuminated(double right, double up, double front, double elapsed, double previous, bool damaged) const
+    {
+        constexpr double deg = 57.29577951308232;
+        if (!std::isfinite(right) || !std::isfinite(up) || !std::isfinite(front)) return false;
+        if (shape == Shape::Cone && std::atan2(std::hypot(right, up), front)*deg > aperture()*.5)
+            return false;
+        return beam(std::atan2(right, front)*deg, std::atan2(up, std::hypot(right, front))*deg,
+                    elapsed, previous, damaged);
+    }
+
     bool beam(double azimuth, double elevation, double elapsed, double previous, bool damaged = false) const
     {
-        const double half = horizontal * .5;
+        const double span = aperture();
+        const double half = span * .5;
         if (std::abs(azimuth) > half || std::abs(elevation) > vertical * .5) return false;
         if (mode == Continuous) return true;
-        if (mode == Fixed) return std::abs(azimuth) <= 7.5;
+        if (mode == Fixed) return std::abs(azimuth) <= beamWidth * .5;
         if (previous < 0 && mode == Pulse) return true;
         const double start = (std::max)(0., previous);
         const double interval = sweepPeriod(damaged);
@@ -287,9 +323,16 @@ struct Policy
         const double step = (elapsed - start) / interval;
         const double from = std::fmod(start, interval) / interval;
         if (mode == Pulse) return from + step >= 1.;
+        const double fraction = (azimuth + half) / span;
+        const double margin = .5 * (std::min)(beamWidth, span) / span;
+        if (mode == Rotating && span < 360.)
+        {
+            // A partial sweep jumps back to its start. The two edges are not adjacent.
+            const double end = from + step;
+            return (fraction + margin >= from && fraction - margin <= end) ||
+                   (end >= 1. && fraction - margin <= end - 1.);
+        }
         // Invert the triangular sweep at both crossings, including a reversal inside the step.
-        const double fraction = (azimuth + half) / horizontal;
-        const double margin = 7.5 / horizontal;
         auto crosses = [&](double phase, double radius) {
             double distance = phase - from;
             if (distance < -radius) distance += 1.;
