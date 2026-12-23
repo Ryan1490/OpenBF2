@@ -37,6 +37,14 @@ static void psmParticleCopyParameters(unsigned char* destination, unsigned char*
         psmDrawField<float>(destination, i * 4) = psmDrawField<float>(source, i * 4);
 }
 
+// [CHOSEN, not recovered] docs/weather.md: the third and the fourth of those are the two colours of the effect, and how much of the light it takes.
+static void psmPaintSnow(unsigned char* parameters, const ::renddx9abi::HostString& name, void* texture, void* region)
+{
+    if (weatherfx::active())
+        weatherfx::paintSnow(name, static_cast<const dx9rend::EngineTexture*>(texture), static_cast<const dx9rend::TextureAtlasEntry*>(region),
+                             &psmDrawField<float>(parameters, 0x20), &psmDrawField<float>(parameters, 0x30), psmDrawField<float>(parameters, 0x2C));
+}
+
 // PE 0x1016F740
 static void psmParticleBlend(bool additive)
 {
@@ -124,6 +132,8 @@ static unsigned int psmBatchSortedParticles(unsigned char* renderer, unsigned in
         // PE 100D4CE0 is map::operator[], including insertion on a missing ID.
         unsigned char* descriptor = reinterpret_cast<unsigned char*>(psmLookupParticleTemplate(id));
         psmParticleCopyParameters(psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112, descriptor + 0x13C);
+        psmPaintSnow(psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112, psmDescriptor0<::renddx9abi::HostString>(descriptor, 0x240),
+                     psmParticleDescriptorTexture(descriptor), psmDescriptor0<void*>(descriptor, 0x260));      // [CHOSEN, not recovered]
         ++count;
     }
     psmParticleParameter(renderer, 0x1DE8)->setValue(psmSpriteField<void*>(renderer, 0x1DC8), 0);

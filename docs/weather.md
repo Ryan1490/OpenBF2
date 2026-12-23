@@ -215,6 +215,10 @@ While snow lies, a step, a wheel, a rotor, a bullet and an explosion sound and l
 puddles. Where the mod has nothing for a pair of materials, it stays with the ground that the map has there. **It is sound and picture
 alone**: damage, grip, penetration and the bots go by the material of the map.
 
+What is thrown up from snow gets no whiter than the snow on the ground (`SnowInAir.cpp`). Mods paint it several times as white as a screen can be,
+for the light of a clear day, and under clouds it would stay that white. An effect is one of snow when its name has `snow` in it and its colour
+is grey; how bright its picture is counts too. The fire of an explosion in the snow keeps its colour.
+
 **Shaders.** A mod can bring its own versions of the engine's: [Engine shaders](engine-shaders.md#shaders-of-a-mod).
 
 **On by default.** `openbf2.weather.mode dynamic` in `openbf2.con` in the folder of the mod, which only this engine reads.
@@ -276,8 +280,9 @@ For the player beside it the same rule decides whether the name of an enemy show
 
 It is drawn with the engine's own shaders ([Engine shaders](engine-shaders.md)). With `+engineShaders 0`, on a card that cannot read a
 depth texture, on one that has no room for shaders as long as the engine's or without the `d3dcompiler_47.dll` of Windows, the state runs and
-nothing is shown: half of a weather would let its player see further than the others. `openbf2.weather.status` ends with "not shown on this
-computer" there, and `RendDX9Rebuilt.log` says which of them it is.
+nothing is shown: half of a weather would let its player see further than the others. Nothing of it is heard, thrown up or blown about there
+either, and in a match that such a computer hosts rain and snow stay light, as for a retail client. `openbf2.weather.status` ends with "not
+shown on this computer" there, and `RendDX9Rebuilt.log` says which of them it is.
 
 What it needs is made behind the loading screen of a map that has a weather. On the others only the shaders are read; the first order for one there
 has the clouds made beside the game, at half of the cores, for a second or so. All of it is given back at the end of the level.

@@ -52,10 +52,24 @@ struct Scene
     float    level;                         // the height of the ground around it on the whole
 };
 
+inline float within(float value) { return std::max(0.0f, std::min(1.0f, value)); }
+
+// How far the clouds have closed the sky, for the way that its light comes.
+inline float closedSky(const Look& look) { return within(look.levels.cloud * 1.4f - 0.3f); }
+
+// The light of the sky on snow, which is a little darker than the clouds above it, and in the shade of a clear day has the blue of the sky.
+// By night a map has a black sky and still lights what is white: the snow then goes by that.
+inline void skyOnSnow(const Look& look, float light[3])
+{
+    const float grey = 0.3f * look.haze[0] + 0.55f * look.haze[1] + 0.15f * look.haze[2];
+    const float lit = grey + look.colours.night * std::max(0.0f, 1.3f * look.groundSky - grey);
+    for (int k = 0; k < 3; ++k)
+        light[k] = (0.92f + 0.14f * closedSky(look)) * lit * (1.0f + 0.4f * (look.haze[k] / std::max(grey, 0.001f) - 1.0f)) * look.colours.light[k];
+}
+
 inline void fillConstants(const Scene& scene, Constants& c)
 {
     const Look& look = *scene.look;
-    const auto within = [](float value) { return std::max(0.0f, std::min(1.0f, value)); };
     std::memset(c, 0, sizeof(c));
     for (int side = 0; side < 2; ++side)
     {
@@ -126,7 +140,7 @@ inline void fillConstants(const Scene& scene, Constants& c)
     std::memcpy(c[32], scene.shelter, sizeof(c[32]));
 
     // Under clouds the light comes from above, and a little more from where the sun stands behind them.
-    const float closed = within(look.levels.cloud * 1.4f - 0.3f);
+    const float closed = closedSky(look);
     const float level = std::sqrt(look.sun.x * look.sun.x + look.sun.z * look.sun.z);
     c[7][0] = closed;
     c[7][1] = level > 0.01f ? closed * look.sun.x / level : 0.0f;
@@ -136,13 +150,9 @@ inline void fillConstants(const Scene& scene, Constants& c)
         c[8][k] = scene.strikeLight > 0.0f ? scene.strike[k] : k == 1 ? 1.0f : 0.0f;
     c[8][3] = scene.strikeLight;
 
-    // Snow is a little darker than the clouds above it, and in the shade of a clear day it has the blue of the sky.
-    // By night a map has a black sky and still lights what is white: the snow then goes by that.
-    const float grey = 0.3f * look.haze[0] + 0.55f * look.haze[1] + 0.15f * look.haze[2];
-    const float lit = grey + look.colours.night * std::max(0.0f, 1.3f * look.groundSky - grey);
+    skyOnSnow(look, c[29]);
     for (int k = 0; k < 3; ++k)
     {
-        c[29][k] = (0.92f + 0.14f * closed) * lit * (1.0f + 0.4f * (look.haze[k] / std::max(grey, 0.001f) - 1.0f)) * look.colours.light[k];
         c[30][k] = look.colours.light[k];
         c[31][k] = look.colours.snow[k];
     }

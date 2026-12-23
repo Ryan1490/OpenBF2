@@ -12,8 +12,11 @@
 #include "../../Game/Weather/Weather.h"
 #include "../../Math/Vec3.h"
 
+#include <string>
+
 namespace dice {
 namespace hfe {
+namespace dx9rend { struct EngineTexture; struct TextureAtlasEntry; }
 namespace world { class IObject; }
 namespace weather { struct Shared; }
 namespace geom {
@@ -87,6 +90,11 @@ inline float smokeThroughMist(const Vec3& place)
 }
 // The metres within which it hides a spot on a wall. 0: it hides none.
 float mistHides();
+// An effect by its name, its picture (`part`: what it has of an atlas, or 0) and the two colours that its shader multiplies with the light for
+// smoke, or with so much of it (`lit`, 0 to 1). One of snow gets no whiter than the snow on the ground (SnowInAir.cpp); the others stay.
+void paintSnow(const std::string& name, const dx9rend::EngineTexture* texture, const dx9rend::TextureAtlasEntry* part, float* first, float* second,
+               float lit);
+void forgetSnow();
 // Nothing of what is at this place is seen from here, for the clouds that it flies in.
 bool inClouds(const Vec3& place);
 // The weather lets one make out who is there: by the rule that the bots have (weather::sees).

@@ -1307,6 +1307,7 @@ void releaseDeviceObjects()
 void forgetLevel()
 {
     forgetState();
+    forgetSnow();
     // What the next level begins with: the effects that stay are told that there is no weather.
     std::memset(g_draw.constants, 0, sizeof(g_draw.constants));
     if (g_draw.serial)

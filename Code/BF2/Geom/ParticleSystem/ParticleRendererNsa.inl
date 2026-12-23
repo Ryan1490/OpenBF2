@@ -253,6 +253,9 @@ static unsigned int psmBatchNsaParticles(unsigned char* renderer, unsigned int b
         mapping[id] = static_cast<unsigned char>(count);
         unsigned char* descriptor = reinterpret_cast<unsigned char*>(psmLookupParticleTemplate(id));
         psmParticleCopyParameters(psmNsaField<unsigned char*>(renderer, 0x564) + count * 112, descriptor + 0x12C);
+        dx9rend::TextureAtlasEntry* const region = psmDescriptor4<dx9rend::TextureAtlasEntry*>(descriptor, 0x254);
+        psmPaintSnow(psmNsaField<unsigned char*>(renderer, 0x564) + count * 112, psmDescriptor4<::renddx9abi::HostString>(descriptor, 0x234),
+                     region ? region->page : psmDescriptor4<dx9rend::EngineTexture*>(descriptor, 0x250), region);      // [CHOSEN, not recovered]
         ++count;
     }
     psmNsaParameter(renderer, 0x584)->setValue(psmNsaField<void*>(renderer, 0x564), 0);
