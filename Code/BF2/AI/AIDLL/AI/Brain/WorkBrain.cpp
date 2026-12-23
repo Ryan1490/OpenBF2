@@ -37,7 +37,7 @@ namespace {
 const int kWork = 2000000;                  // their tasks, never one of the squad's
 const float kArm = 1.9f;                    // metres to its wall, for the hand
 const float kClear = 24.0f;                 // metres from a charge that goes off
-const int kCharges = 3;                     // on one installation at a time
+const int kCharges = 5;                     // on one installation at a time
 
 enum Phase { PhaseGoes, PhasePlants, PhaseLeaves, PhaseFires, PhaseRepairs };
 

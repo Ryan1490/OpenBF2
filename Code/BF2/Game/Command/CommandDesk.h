@@ -59,6 +59,7 @@ struct PlayerOrder
     int team = 0, squad = 0;                // his squad, or the one the order is for
     bool commands = false;                  // as the commander, else as the leader of `squad`
     Order order;
+    const char* refused = 0;                // why, when the server has already said no: for the log
 };
 
 // What goes out to the players of a side; each gets the part that is his business.

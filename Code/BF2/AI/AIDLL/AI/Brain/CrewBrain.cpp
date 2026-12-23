@@ -2148,9 +2148,12 @@ int spawnsAt(BotMain* bot)
 {
     const int side = bot->getSide();
     SquadCoordinator* const squad = squadOf(bot);
-    const SquadPlan* const plan = missionPlan(squadKey(bot));
-    if (!crewsServe() || !(tuning().Squad_together > 0.0f) || !leads(bot) || !squad || ledByPlayer(bot) || !plan)
+    // Who has a mission of his own, the commander among them, comes back near it.
+    const Told* const told = isOnHisOwn(bot) ? toldOf(bot) : 0;
+    const SquadPlan* const plan = told ? 0 : missionPlan(squadKey(bot));
+    if (!crewsServe() || !(tuning().Squad_together > 0.0f) || !leads(bot) || !squad || (ledByPlayer(bot) && !told) || !(plan || told))
         return 0;
+    const Vec3 goal = told ? told->mission.place : plan->objective;
     IAIGame* const game = static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame);
     const double time = now();
     // Beside his leader, who moves, he is asked again and again until he is back.
@@ -2170,7 +2173,7 @@ int spawnsAt(BotMain* bot)
             continue;
         const Vec3 at = game->getSpawnPointPosition(*it);
         SpawnFacts facts;
-        facts.away = flat(at, plan->objective);
+        facts.away = flat(at, goal);
         for (int i = 0; i < squad->getNumberOfSquadMembers(); ++i)
         {
             SquadMember* const member = squad->getSquadMember(i);
@@ -2349,6 +2352,11 @@ bool bailsOut(Bot* bot)
     Information* const seat = infoOf(bot->getCurrentEquipment());
     if (!seat || seat->isOfType(ITSoldier))
         return false;
+    if (isPosted(bot))                      // the commander is nobody's crew
+    {
+        Information* const all = seat->isPrimary() ? seat : infoOf(seat->getPrimaryObject(bot->getSide()));
+        return all && !(all->isOfType(ITAir) && seat == all);
+    }
     const float below = bailsOutBelow(bot->getBotId(), seat, bot->getSide());
     Information* const primary = below < 0.0f ? 0 : seat->isPrimary() ? seat : infoOf(seat->getPrimaryObject(bot->getSide()));
     if (!primary || !primary->getPhysical() || !(healthOf(primary) < below))

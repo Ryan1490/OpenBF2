@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <deque>
 #include <list>
 #include <map>
@@ -619,7 +620,19 @@ public:
         Order one;
         const char* const why = !read(line, one) ? "nonsense" : judge(player, team, one);
         if (why && player >= 0)
+        {
             refuse(player, orderName(one.kind), why);
+            world::IPlayer* const who = playerOf(player);
+            if (who && std::strcmp(why, "rate") != 0 && s_orders.size() < 200)
+            {
+                PlayerOrder told;           // for the log
+                told.player = player;
+                told.team = who->getTeam();
+                told.order = one;
+                told.refused = why;
+                s_orders.push_back(told);
+            }
+        }
         return why;
     }
 

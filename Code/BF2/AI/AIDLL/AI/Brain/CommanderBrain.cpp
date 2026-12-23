@@ -899,8 +899,10 @@ void hearLines(double time)
     command::PlayerOrder said;
     for (int i = 0; i < 40 && desk()->nextOrder(said); ++i)
     {
-        const char* const why = obey(said, time);
-        if (*why)
+        const char* const why = said.refused ? said.refused : obey(said, time);
+        if (*why && said.refused)
+            say(LogCommander, "side %d: player %d: '%s' is refused: %s", said.team, said.player, command::write(said.order).c_str(), why);
+        else if (*why)
         {
             say(LogCommander, "side %d: player %d: '%s' is refused: %s", said.team, said.player, command::write(said.order).c_str(), why);
             desk()->refuse(said.player, command::orderName(said.order.kind), why);
@@ -921,17 +923,22 @@ int menOf(int side)
     return count;
 }
 
-// Somebody who leads nobody, from the squad that can best do without him.
-int spare(const std::vector<Squad>& squads)
+// Somebody who leads nobody, from the squad that can best do without him, on foot and not far from there. Who is dead comes back
+// to life there (spawnsAt).
+int spare(const std::vector<Squad>& squads, const Vec3& there)
 {
-    int best = -1, most = 0;
+    int best = -1;
+    float most = -1e9f;
     for (std::size_t i = 0; i < squads.size(); ++i)
     {
         const Squad& squad = squads[i];
         for (int m = 0; m < squad.all->getNumberOfSquadMembers(); ++m)
         {
             SquadMember* const member = squad.all->getSquadMember(m);
-            const int worth = squad.bots * 4 + (squad.humans ? 0 : 2) + (isUp(member->getPlayer()) ? 0 : 1);
+            const bool up = isUp(member->getPlayer());
+            Information* const info = up && member->isBot() ? selfOf(member->getBot()) : 0;
+            const float worth = squad.bots * 4.0f + (squad.humans ? 0.0f : 2.0f) - (info ? flat(info->getPosition(), there) : 60.0f) / 40.0f
+                                - (info && !info->isOfType(ITSoldier) ? 30.0f : 0.0f);
             if (!member->isBot() || member->isSquadLeader() || desk()->isKept(member->getPlayerId()) || isOnHisOwn(member->getBot())
                 || static_cast<BotMain*>(member->getBot())->isDeactivated() || worth <= most)
                 continue;
@@ -942,31 +949,34 @@ int spare(const std::vector<Squad>& squads)
     return best;
 }
 
-// Where the commander stands: at an installation that lets him see, else at his guns, else in his base.
-bool placeOfPost(int side, Vec3& at, std::string& name)
+// Where the commander stands: at an installation that lets him see, else at his guns, else in his base; not where they fight.
+bool placeOfPost(const Side& side, const std::vector<Known>& enemies, Vec3& at, std::string& name)
 {
-    static const int order[] = {command::PostSatellite, command::PostUav, command::PostGuns};
-    for (int i = 0; i < 3; ++i)
-        for (std::size_t p = 0; p < posts.size(); ++p)
-            if (posts[p].side == side && posts[p].post == order[i] && !posts[p].destroyed)
-            {
-                at = posts[p].at;
-                name = nameOfPost(posts[p], side);
-                return true;
-            }
     const std::vector<Objective>& all = objectives();
-    int best = -1;
+    float least = 1e9f;
+    const std::string stands = name;
+    const auto offer = [&](const Vec3& there, const std::string& called, float cost)
+    {
+        cost += 3.0f * countNear(enemies, there, 70.0f) - (called == stands ? 4.0f : 0.0f);
+        for (std::size_t i = 0; i < all.size(); ++i)
+            if (all[i].action == ObjectiveTake && isOpen(all[i]) && flat(orderPlace(all[i], 0, side.number), there) < 90.0f)
+                cost += isOurs(all[i], side.number) ? 2.0f : 8.0f;
+        if (cost >= least)
+            return;
+        least = cost;
+        at = there;
+        name = called;
+    };
+    for (std::size_t p = 0; p < posts.size(); ++p)
+        if (posts[p].side == side.number && !posts[p].destroyed)
+            offer(posts[p].at, nameOfPost(posts[p], side.number), posts[p].post == command::PostSatellite ? 0.0f : posts[p].post == command::PostUav ? 1.0f : 2.0f);
     for (std::size_t i = 0; i < all.size(); ++i)
-        if (all[i].action == ObjectiveTake && isOurs(all[i], side) && (best < 0 || (isOpen(all[best]) && !isOpen(all[i]))))
-            best = static_cast<int>(i);
-    if (best < 0)
-        return false;
-    at = orderPlace(all[best], 0, side);
-    name = all[best].name;
-    return true;
+        if (all[i].action == ObjectiveTake && isOurs(all[i], side.number))
+            offer(orderPlace(all[i], 0, side.number), all[i].name, isOpen(all[i]) ? 8.0f : 3.0f);
+    return least < 1e9f;
 }
 
-void keepPost(Side& side, const std::vector<Squad>& squads, double time)
+void keepPost(Side& side, const std::vector<Squad>& squads, const std::vector<Known>& enemies, double time)
 {
     const int now = desk()->commanderOf(side.number);
     if (side.post >= 0 && now != side.post)
@@ -1010,7 +1020,11 @@ void keepPost(Side& side, const std::vector<Squad>& squads, double time)
         desk()->leavePost(side.number);
     if (word != PostTake)
         return;
-    const int bot = spare(squads);
+    Asked asked;
+    asked.kind = MissionHold;
+    asked.radius = 14.0f;
+    const bool place = placeOfPost(side, enemies, asked.at, asked.target);
+    const int bot = spare(squads, asked.at);
     side.freeSince = time;                  // whatever comes of it, not again at once
     if (bot < 0 || !desk()->takePost(side.number, bot))
     {
@@ -1019,10 +1033,7 @@ void keepPost(Side& side, const std::vector<Squad>& squads, double time)
     }
     SquadManager::m_instance->joinStaff(bot, side.number);
     side.post = side.player = bot;
-    Asked asked;
-    asked.kind = MissionHold;
-    asked.radius = 14.0f;
-    if (!placeOfPost(side.number, asked.at, asked.target))
+    if (!place)
     {
         Information* const info = selfOf(botOf(bot));
         asked.at = info ? info->getPosition() : asked.at;
@@ -1032,8 +1043,8 @@ void keepPost(Side& side, const std::vector<Squad>& squads, double time)
     give(side.number, 0, bot, RankBrain, -1, asked, time);
 }
 
-// The commander moves on when the place he stands at is gone.
-void movePost(Side& side, double time)
+// The commander moves on when the place he stands at is gone, or fought over.
+void movePost(Side& side, const std::vector<Known>& enemies, double time)
 {
     Bot* const bot = botOf(side.post);
     if (!bot)
@@ -1043,7 +1054,9 @@ void movePost(Side& side, double time)
     asked.kind = MissionHold;
     asked.radius = 14.0f;
     asked.why = "the post";
-    if (!placeOfPost(side.number, asked.at, asked.target))
+    if (slot != slots.end())
+        asked.target = slot->second.target;
+    if (!placeOfPost(side, enemies, asked.at, asked.target))
         return;
     if (slot == slots.end() || slot->second.over() || slot->second.target != asked.target)
         give(side.number, 0, side.post, RankBrain, -1, asked, time);
@@ -1793,7 +1806,7 @@ void think(Side& side, double time)
         side.nextMuster = time + 3.0;
         musterSquads(side);
     }
-    keepPost(side, squads, time);
+    keepPost(side, squads, enemies, time);
     hearOrders(side, squads, time);
     if (time >= side.nextSights)
     {
@@ -1841,7 +1854,7 @@ void think(Side& side, double time)
         side.nextThink = time + tuning().Command_think * (side.lost ? 2.0f : 1.0f);
         squads = squadsOf(side.number);     // some have ended what they were on
         plan(side, squads, enemies, word, time);
-        movePost(side, time);
+        movePost(side, enemies, time);
     }
     publish(side, squads, time);
 }
