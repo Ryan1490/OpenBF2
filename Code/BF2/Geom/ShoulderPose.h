@@ -62,16 +62,17 @@ struct Follow {
         const float s2=dot(swing,swing);
         if (s2<1.e-12f) return true;
         const float k=1/(1+std::sqrt(1-s2));
-        const V pivot=pos(body[12]);
-        // 12..74 are the complete subtree of spine3 on the verified
-        // 80-bone rig. Exclude the root, legs and independent attachments.
-        for (int i=12;i<=74;++i) {
+        // 0, 12 and 13 are the hybrid clearance probes. Moving even
+        // one of them can translate both feet during an idle turn.
+        // Pivot at the chest itself. 73/74 belong to spine3, not torso.
+        const V pivot=pos(body[13]);
+        for (int i=13;i<=72;++i) {
             auto& m=body[i];
             for (int j=0;j<12;j+=4) {
                 const V v=rotate({m.m[j],m.m[j+1],m.m[j+2]},swing,k);
                 m.m[j]=v.x; m.m[j+1]=v.y; m.m[j+2]=v.z;
             }
-            put(m,add(pivot,rotate(sub(pos(m),pivot),swing,k)));
+            if (i!=13) put(m,add(pivot,rotate(sub(pos(m),pivot),swing,k)));
         }
         return true;
     }

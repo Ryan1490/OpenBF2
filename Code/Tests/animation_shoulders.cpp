@@ -62,8 +62,11 @@ int main() {
             assert(length(f.swing)<=.208f);
         }
         assert(std::fabs(f.swing.z-.20791169f)<.00001f);
-        assert(body[13].m[12]<-.02f && std::fabs(length(sub(pos(body[13]),pos(body[12])))-.1f)<.00001f);
-        for (int i=0;i<80;++i) if(i<12 || i>74)
+        assert(body[14].m[12]<-.02f && std::fabs(length(sub(pos(body[14]),pos(body[13])))-.1f)<.00001f);
+        // All clearance terms must be identical to the hybrid pose.
+        for (int k:{0,12,13}) assert(!std::memcmp(body[k].m+12,base[k].m+12,3*sizeof(float)));
+        assert(body[13].m[1]>.2f);
+        for (int i=0;i<80;++i) if(i<13 || i>72)
             assert(!std::memcmp(body+i,base+i,sizeof(Mat4)));
         assert(!std::memcmp(arms,copy,sizeof arms));
         assert(f.apply(body,rest,rest,&actor,&actor,1,.01f,true) && !length(f.swing));
