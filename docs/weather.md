@@ -116,108 +116,98 @@ others.
 
 ## A weather of one's own
 
-A mod puts a file `weather.txt`, with its sounds and textures, into **`openbf2_weather.zip` in its own folder**. The engine mounts it by
-itself, in the game and in the dedicated server. No script of the mod has to name it and the original game never opens it, so one mod
-serves both. A level can have `weather/weather.txt` in its `server.zip`, for itself alone: what it says replaces what the mod
-said, the rest stays.
-
-The files lie at the top of the zip, without a folder:
-
-```
-mods/MyMod/openbf2_weather.zip
-    weather.txt
-    howl.ogg
-    ash.dds
-```
-
-Or they lie open in a folder `weather` there, `mods/MyMod/weather/weather.txt`, which is easier while one is at it: the game that is
-running reads the file again as soon as it is saved, with its textures and sounds. Not while others play against who hosts the match, and a
-client of another server not before its next map. Where there are both, the zip counts.
-
-A name with a slash in it is a file that the mod has anyway, by the way that its scripts have for it: `common/sound/thunderclap.ogg`,
-`common/terrain/textures/detail/snow.dds`. Nothing has to be copied for the weather.
-
-In `weather.txt` each line says one thing. `#` begins a remark, names with spaces stand in quotation marks. A line that makes no sense is
-left out, and stderr says which and why. An empty or a missing file changes nothing.
-
-```
-# --- kinds of weather ---
-kind dustWall
-    like sandstorm                  # begin with everything that this one has
-    wind 20
-    color 0.72 0.52 0.34            # of the haze, the clouds and the sand
-    loop howl.ogg 0.8               # heard while it lasts, with its volume
-    effect e_dust_near 2            # an EffectBundle of the mod around the camera, 2 metres over it
-    strike e_lightning_hit          # an EffectBundle where its lightning hits the ground
-
-kind ashFall
-    cloud 0.9
-    snow 0.5
-    wind 3
-    color 0.5 0.48 0.46
-
-kind storm                          # one of the engine's: only what is said here changes
-    lightning 8
-
-# --- which weather a map has in the mode dynamic ---
-climate wasteland
-    clear 3                         # how often each kind comes
-    cloudy 2
-    dustWall 1
-    hold 5 10                       # minutes that one stays
-    wind 1.3                        # a factor for all of them
-    from 270                        # degrees where the wind comes from; left out: drawn for each match
-map my_desert_map wasteland         # the name of its directory
-
-# --- in the place of the engine's own ---
-sound rain.roof tinroof1.ogg,tinroof2.ogg 0.9
-sound thunder.near common/sound/thunderclap.ogg
-texture snow common/terrain/textures/detail/snow.dds 5 0.6
-material snow my_snow Snow
-```
-
-In a kind:
+A mod says what its weather is made of in two scripts, as it does for everything else. The original game runs neither of these lines in a match, so
+one mod serves both; without them the engine has what it brings itself.
 
 | | |
 |---|---|
-| `cloud` `rain` `snow` `storm` `fog` `sand` | 0 to 1: how much of each |
-| `lightning` | Flashes a minute, 0 to 60 |
-| `wind` | Metres per second, on top of the map's |
-| `mapColor` `brightness` `hazeColor` `cloudColor` `lightColor` `snowColor` `sandColor` `color` | As for [a map](#the-weather-of-a-map), on all maps |
-| `like <kind>` | Takes all of another one, its sounds and effects too |
-| `loop <file>[,<file>...] [volume]` | `.ogg` or `.wav` without a seam, four at most |
-| `effect <EffectBundle> [metres]` | Four at most. Not under a roof |
-| `strike <EffectBundle>` | Played where a bolt hits the ground or a roof |
+| `Sound/ModGameSounds.con` in the archive of `Common` (`Sounds_server.zip`, `Common_server.zip`) | Its sounds, among the others of the mod |
+| `Weather/Weather.con` in the archive of `Common` (`Common_server.zip`) | Textures, kinds, materials, climates, and the settings that its maps begin with |
 
-The first `loop` after `kind` or `like` takes the place of all the loops that the weather had, the next ones are added; so does `effect`.
-`loop none`, `effect none` and `strike none` leave it without any.
+The textures and the sounds lie where they are, by the way that every script has for them: `common/terrain/textures/detail/snow.dds`,
+`common/sound/thunderclap.ogg`. Nothing has to be copied for the weather.
 
-There is room for 21 kinds besides the engine's eleven. What falls as `snow` lies on the ground, what falls as `rain` wets it, whatever a mod
-makes them look like: ash is `snow` with other textures, best in the `weather.txt` of the one level that has it.
+**While one is at it** both can lie open: `mods/<mod>/Common/Weather/Weather.con` and `mods/<mod>/Common/Sound/ModGameSounds.con`. In a game of one's own
+and on a dedicated server these go before those of the archives, and the match that is running reads them again as soon as they are saved, with their
+textures and sounds. Not while others play against who hosts the match, nor on another server. `rem` begins a remark, `beginrem` and `endrem` stand around
+a longer one. A line that makes no sense is left out; the console and stderr say which and why.
 
-**`sound <what> <file>[,<file>...] [volume]`**: `thunder.near`, `thunder.middle`, `thunder.far`, `rain.light`, `rain.heavy`, `rain.roof`,
-`rain.metal`, `wind.light`, `wind.strong`, `sand`, `step.snow`, `prone.snow`. One of several files is drawn each time. Thunder and
-steps come from their place and are best mono; the others are loops, which one hears for minutes: half a minute at least. `none` in the place
-of the files is silence.
+### Its sounds
 
-**`texture <what> <file>`**, a `.dds`:
+```
+Sound.addSound S_Weather_Thunder_Near
+ObjectTemplate.soundFilename "common/sound/thunderclap.ogg"
+ObjectTemplate.volume 0.9
+
+Sound.addSound S_Weather_Rain_Heavy
+ObjectTemplate.volume 0.6
+```
+
+| Name | Heard |
+|---|---|
+| `S_Weather_Thunder_Near`, `_Middle`, `_Far` | Thunder up to 700 metres away, up to 2200, and beyond. It comes from its place: best mono, without silence before it |
+| `S_Weather_Rain_Light`, `_Heavy` | Rain around, one over the other |
+| `S_Weather_Rain_Roof`, `_Metal` | On a roof and on sheet metal over one's head |
+| `S_Weather_Wind_Light`, `_Strong`, `S_Weather_Sand` | |
+| `S_Weather_Step_Snow`, `_Prone_Snow` | A step in the snow that the weather has laid; best mono |
+
+`soundFilename`: one of several files with commas between them is drawn each time. Without it the sound is the engine's own. `volume`: 0 is silence, up to
+4. `pitch`: 0.1 to 4. All others are the engine's to set: whether it goes round, and how far it carries. Rain, wind and sand go round and are heard for
+minutes: half a minute at least. Any other name that begins with `S_Weather_` is a sound for the kinds of the mod.
+
+### The rest
+
+The commands of [the console](#commands) and of [a map](#the-weather-of-a-map), on all maps of the mod. What a map, the settings of a server or somebody at
+the console says later counts more. All but `addClimate` and `mapClimate` work in the `openbf2_weather.con` of a map too, for that map alone, and at the
+console, where one sees at once what they do. Without a value they answer what there is; `default` takes back what a map has said.
+
+| Command `openbf2.weather.` | Default | |
+|---|---|---|
+| `snowTexture <file.dds>` | the engine's | What lies on the ground, on roofs, vehicles, soldiers and weapons: any picture of snow that goes on at its edges. The engine makes it white, however grey or blue it is. How high it lies is its alpha if that says anything, or else what is brighter is higher |
+| `snowSize <metres>` | 3 | That this picture covers |
+| `snowRelief <0 to 4>` | 1 | Of its spots and its shapes: 0 is smooth |
+| `flakeTexture <file.dds>` | the engine's | What falls as snow: colour and alpha. Several pictures side by side, each as wide as high, are used in turn |
+| `dropTexture`, `sandTexture` | the engine's | A drop of falling rain and a grain of flying sand, upright, in the same way |
+| `wetTexture` | the engine's | Drops on metal and glass: red and green the way that the surface leans, blue where a drop is, alpha a soft noise |
+| `snowMaterial`, `mudMaterial`, `puddleMaterial "<name>[,<name>...]"` | found by name | The material of the mod that the ground becomes: the first one that there is |
+| `softMaterials`, `hardMaterials`, `neverMaterials "<name>[,<name>...]"` | found by name | Ground that turns to mud; roads and rock; what nothing lies on |
+| `addKind <name> [<like this one>]` | | A new kind of weather, with all that the other one has. There is room for 21 besides the engine's eleven |
+| `cloud`, `rain`, `snow`, `storm`, `fog`, `sand`, `lightning`, `wind`, and the colours `<kind>` `<value>` | | As for [a map](#the-weather-of-a-map) |
+| `loop <kind> <sound> [volume]` | | Heard while it lasts: an `S_Weather_` of the mod, or a file. Four at most; `loop <kind> none` takes them away |
+| `effect <kind> <EffectBundle> [metres]` | | Around the camera, so many metres over it, and not under a roof. Four at most; `none` takes them away |
+| `strike <kind> <EffectBundle>` | | Played where a bolt hits the ground or a roof; or `none` |
+| `sound <S_Weather_...> <file>[,<file>...] [volume]` | | For one map or at the console: a mod has them in `ModGameSounds.con`. `none` is silence |
+| `addClimate <name>`, then `often <kind> <number>` and `hold <minutes> [<minutes>]` | | A climate for the mode `dynamic` |
+| `mapClimate <directory of a map> <climate>` | | Which of the maps has it |
+
+```
+openbf2.weather.snowTexture "common/terrain/textures/detail/snow.dds"
+openbf2.weather.snowSize 5
+
+openbf2.weather.addKind dustWall sandstorm
+openbf2.weather.wind dustWall 20
+openbf2.weather.color dustWall 0.72/0.52/0.34
+openbf2.weather.loop dustWall S_Weather_Howl 0.8
+openbf2.weather.effect dustWall e_dust_near 2
+
+openbf2.weather.addClimate wasteland
+openbf2.weather.often clear 3
+openbf2.weather.often dustWall 1
+openbf2.weather.hold 5 10
+openbf2.weather.mapClimate my_desert_map wasteland
+```
+
+What falls as `snow` lies on the ground, what falls as `rain` wets it, whatever a mod makes them look like: ash is `snow` with other textures, best in the
+script of the one map that has it.
+
+Without a word about them the materials are these:
 
 | | |
 |---|---|
-| `snow` | What lies on the ground, on roofs, vehicles, soldiers and weapons: any picture of snow that goes on at its edges. After it the metres that it covers (3) and the strength of its spots and shapes (1; 0 is smooth). The engine makes it white on the whole, with no stronger spots than snow has, so that dark, grey and blue ones serve as well, and `snowColor` colours it. How high it is, it takes from alpha if that says something, or else from what is brighter |
-| `flake` | What falls as snow: colour and alpha. Several pictures side by side, each as wide as high, are used in turn |
-| `drop`, `grain` | A drop of falling rain and a grain of flying sand, upright, in the same way |
-| `drops` | Drops on metal and glass: red and green the way that the surface leans, blue where a drop is, alpha a soft noise |
-
-**`material <what> <name> [<name>...]`** says which materials of the mod are what. The first one that there is counts for `snow`, `mud` and
-`puddle`; all of them count for `soft` (ground that turns to mud), `hard` (roads, rock) and `never` (nothing lies on it).
-
-| | Without this line |
-|---|---|
-| `snow` | `Snow`, `PR_snow_ground`; else a ground with `snow` in its name: with steps first, then the one that most other materials do something to |
-| `mud` | `Mud_wet`, `Mud` |
-| `puddle` | `Water_puddle`, `Puddle` |
-| `soft`, `hard`, `never` | By the words in the names: `grass`, `dirt`, `sand`; `asphalt`, `concrete`, `rock`; `armor`, `human`, `glass`... |
+| Snow | `Snow`, `PR_snow_ground`; else a ground with `snow` in its name: with steps first, then the one that most other materials do something to |
+| Mud | `Mud_wet`, `Mud` |
+| Puddle | `Water_puddle`, `Puddle` |
+| Soft, hard, never | By the words in the names: `grass`, `dirt`, `sand`; `asphalt`, `concrete`, `rock`; `armor`, `human`, `glass`... |
 
 They are found by their names alone, for every mod numbers them as it likes: snow is 114 in Aix_Extended, 116 in Forgotten Hope 2 and 187 in Project
 Reality. `openbf2.weather.status` says at its end which ones were found.
@@ -239,10 +229,11 @@ Which light a shader takes is asked of the shader itself, so that it holds for a
 
 **Shaders.** A mod can bring its own versions of the engine's: [Engine shaders](engine-shaders.md#shaders-of-a-mod).
 
-**On by default.** `openbf2.weather.mode dynamic` in `openbf2.con` in the folder of the mod, which only this engine reads.
+**On by default.** `openbf2.weather.mode dynamic` in `Weather/Weather.con`.
 
-`openbf2_climates.txt`, beside the program, has the climates for the maps of the game, its expansions and some mods, in the same form. A map that
-is not in it keeps its own weather in the mode `dynamic`.
+`openbf2_climates.txt`, beside the program, has the climates for the maps of the game, its expansions and some mods: `climate <name>`, under it how often
+each kind comes, `hold` with the minutes that one stays, `wind`, a factor for all of them, and `from`, the degrees where it comes from; then
+`map <directory> <climate>`. A map that is not in it keeps its own weather in the mode `dynamic`.
 
 ## How the state works
 
@@ -282,7 +273,7 @@ clocks that run apart. A client makes up for a small difference slowly; the seco
   (`openbf2.weather.light`): it does not see them. What it finds there when it comes goes away in a minute; what comes after it is light
   from its first drop, however soon it was called.
 - A client never sends weather. What it receives is checked field by field.
-- Kinds travel by their names. A client whose `weather.txt` lacks one has its rain, wind and fog all the same, without its sounds and effects.
+- Kinds travel by their names. A client whose mod lacks one has its rain, wind and fog all the same, without its sounds and effects.
 - A demo has the state, and plays the same weather again. In one without weather whoever watches it decides, with the same commands.
 
 ## Bots
@@ -367,7 +358,9 @@ is no weather.
   the sky, in patches first, and the ground shows through as long as there is little of it. Grass sinks into it, what
   is taller stands out of it, and under a roof it stays dry. At a shore the waves take the snow, up to a knee above the water, and none lies on the bed.
 - **The snow itself** is a texture, `openbf2_snow.dds`, made out of numbers by `tools/weather/snow.py`, or that of a mod (`whiten` in
-  `SurfacePictures.cpp`). It is read in two sizes: as it is, and seven times as large without what is small in it.
+  `SurfacePictures.cpp`). It is read in three sizes: as it is, seven times as large without what is small in it, and near by once more five times
+  as fine, for its grains alone. `whiten` takes the strength of broad patches back to that of snow and leaves the grains as they are: they are what
+  makes it sharp, and many a dark picture has little else.
 - **The light on snow** (`SnowLight`) is not that of the map: its ground, its buildings, its trees and what moves have one each, for paints of
   their own, and the same snow would be grey on one and glaring on the next. What it gets from the sky follows from how bright the sky is
   over the horizon now, or by night from the light of the ground, as the sky of such a map is black (`WeatherData[29]`). How much of it a place
@@ -404,7 +397,7 @@ the fifth of a second that retail holds, the rain broke off at each hitch of the
 
 ## Tests
 
-Plain programs without the game, in `Code/Tests`: `weather_state.cmd` (the state, client and server), `weather_file.cmd` (`weather.txt`),
+Plain programs without the game, in `Code/Tests`: `weather_state.cmd` (the state, client and server), `weather_file.cmd` (what a mod and a map say),
 `weather_wire.cmd` (the block of `ClientInfo`, byte by byte with the one of the original game), `weather_names.cmd` (which material of a mod is
 its snow), `weather_mirrors.cmd`, `weather_soaking.cmd`, `weather_land.cmd`, `weather_splashes.cmd`. With a graphics card, as bitmaps to look at:
 `weather_look.cmd` (clouds) and `weather_ground.cmd` (ground, snow, tracks, mist).

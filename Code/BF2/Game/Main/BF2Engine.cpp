@@ -2070,15 +2070,13 @@ void engineShadersForLevel(const std::string& level)
 #endif
 }
 
-// [CHOSEN, not recovered] Mounted first, so that their files come before those of the mod: docs/engine-shaders.md, docs/weather.md.
+// [CHOSEN, not recovered] Mounted first, so that its files come before those of the mod: docs/engine-shaders.md.
 void BF2Engine::mountOwnArchives()
 {
 #if !DEDICATED
     if (!isDedicated())
         mountEngineShaders();
 #endif
-    mountOfMod("openbf2_weather.zip", "weather", true);
-    weather::modIsThere();
 }
 
 // Initializes services after module registration, in dependency order: logging, file
@@ -2125,6 +2123,7 @@ bool BF2Engine::initEngine()
                                        io::Console::ignoredString_);
 
     io::fileManager->permitMountArchives(false);
+    weather::modIsThere();                              // [CHOSEN, not recovered] docs/weather.md: before any settings
 
     if (!initLocalization())
         return false;

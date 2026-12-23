@@ -64,10 +64,10 @@ struct Recorded
 {
     std::string files;                  // as they were asked for; "": not looked for yet
     ISoundTemplate* sound;
-    float volume;                       // of the mod
+    float volume, pitch;                // of the mod
     int   read, count;                  // of the files
 
-    Recorded() : sound(0), volume(1.0f), read(0), count(0) {}
+    Recorded() : sound(0), volume(1.0f), pitch(1.0f), read(0), count(0) {}
     bool ready() const { return sound && read >= count; }
     bool settled() const { return sound ? read >= count : !files.empty(); }     // or there is nothing to be had
 };
@@ -85,7 +85,7 @@ std::string present(const std::string& files)
             found += (found.empty() ? "" : ",") + name;
         else if (name.compare(0, 16, "shaders/openbf2_") != 0)
         {
-            std::fprintf(stderr, "Weather: weather.txt, there is no %s\n", name.c_str());
+            std::fprintf(stderr, "Weather: there is no %s\n", name.c_str());
             std::fflush(stderr);
         }
     }
@@ -108,14 +108,15 @@ bool prepare(Recorded& recorded, const Recording& recording, int role, const cha
         return true;
     if (!recorded.sound)
     {
-        const bool none = recording.files.empty();
+        const bool none = recording.volume <= 0.0f;
         recorded.files = none ? "none" : recording.files;
         recorded.volume = recording.volume;
-        std::string there = present(recording.files);
+        recorded.pitch = recording.pitch;
+        std::string there = none ? std::string() : present(recording.files);
         if (there.empty() && instead && !none)
         {
             there = present(instead);
-            recorded.volume = 1.0f;
+            recorded.volume = recorded.pitch = 1.0f;
         }
         const bool mono = role <= ThunderFar || role >= StepInSnow;
         ISoundTemplate* const sound = there.empty() ? 0 : g_bfSound->engine()->createTemplate();
@@ -123,7 +124,9 @@ bool prepare(Recorded& recorded, const Recording& recording, int role, const cha
             return true;
         setTemplateFilenames(sound, there);
         sound->getFilenames(&recorded.count);
-        sound->setVolume(1.0f);
+        // (That of a loop and of thunder goes with the weather and is set for each: `volume` and `pitch` are in it.)
+        sound->setVolume(role >= StepInSnow ? recorded.volume : 1.0f);
+        sound->setPitch(role >= StepInSnow ? recorded.pitch : 1.0f);
         sound->setIs3dSound(mono);
         sound->setMinDistance(role <= ThunderFar ? 2.0f * kAside : 2.0f);
         sound->setHalfVolumeDistance(role <= ThunderFar ? 8.0f * kAside : 9.0f);
@@ -146,13 +149,14 @@ bool prepare(Recorded& recorded, const Recording& recording, int role, const cha
 
 Recorded s_recorded[SoundCount];
 
+// What the mod or the map has for it; without files: the engine's own, as loud as they want it.
 Recording ownOr(int role)
 {
-    if (const Recording* const given = file().sound(kSounds[role]))
-        return *given;
-    Recording own;
-    own.files = kOwnFiles[role];
-    return own;
+    const Recording* const given = file().sound(static_cast<Sound>(role));
+    Recording one = given ? *given : Recording();
+    if (one.files.empty())
+        one.files = kOwnFiles[role];
+    return one;
 }
 
 // --- the loops ---
@@ -189,11 +193,11 @@ void run(Loop& loop, const Recorded& recorded, float seconds)
             return;
         loop.sound->setVolumeEvaluator(&s_asGiven, &loop.volume);
         loop.sound->setPitchEvaluator(&s_asGiven, &loop.pitch);
-        loop.pitch = loop.wantedPitch;
+        loop.pitch = loop.wantedPitch * recorded.pitch;
     }
     const float share = 1.0f - std::exp(-seconds / (0.4f * kLong));
     loop.volume += (loop.wanted * recorded.volume - loop.volume) * share;
-    loop.pitch += (loop.wantedPitch - loop.pitch) * share;
+    loop.pitch += (loop.wantedPitch * recorded.pitch - loop.pitch) * share;
     if (!loop.playing)
     {
         loop.playing = true;
@@ -331,7 +335,7 @@ void clap(const Coming& one, const Vec3& ear)
     const float quieter = 1.0f / (1.0f + std::pow(one.distance / 1800.0f, 1.2f));
     const float inside = (0.45f + 0.55f * s_ear.sky) * (1.0f - 0.5f * s_ear.cabin);
     voice->volume = bounded(recorded.volume * quieter * (0.65f + 0.35f * one.strength) * inside, 0.0f, 1.0f);
-    voice->pitch = 0.88f + 0.22f * static_cast<float>((one.number >> 5) & 255u) / 255.0f;
+    voice->pitch = recorded.pitch * (0.88f + 0.22f * static_cast<float>((one.number >> 5) & 255u) / 255.0f);
     const float x = one.x - ear.x, z = one.z - ear.z;
     const float away = (std::max)(1.0f, std::sqrt(x * x + z * z));
     const Vec3 place = { ear.x + kAside * x / away, ear.y + 0.4f * kAside, ear.z + kAside * z / away };
@@ -443,8 +447,24 @@ void levelBegins()
 {
     silence();
     for (int role = 0; role < SoundCount; ++role)
-        if (!s_recorded[role].files.empty() && s_recorded[role].files != ownOr(role).files)
-            forget(s_recorded[role]);
+    {
+        const Recording now = ownOr(role);
+        Recorded& before = s_recorded[role];
+        if (before.files.empty())
+            continue;
+        if (before.files != now.files || now.volume <= 0.0f)
+            forget(before);
+        else
+        {
+            before.volume = now.volume;
+            before.pitch = now.pitch;
+            if (before.sound && role >= StepInSnow)
+            {
+                before.sound->setVolume(now.volume);
+                before.sound->setPitch(now.pitch);
+            }
+        }
+    }
 }
 
 void step(const Weather& weather, float half, float area, float seconds)

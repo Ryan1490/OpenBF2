@@ -40,6 +40,7 @@ struct Spec
     const char* property;
     Kind        kind;
     const char* filter;
+    const char* folder;                 // of a file; null: Objects
 };
 
 // The reference properties of the census's list that a list can serve; their stock values
@@ -49,6 +50,7 @@ const Spec kSpecs[] = {
     { "animationsystem3p", Kind::File, ".inc" },
     { "seatanimationsystem", Kind::File, ".inc" },
     { "soundfilename", Kind::File, ".wav .ogg" },
+    { "openbf2.weather.snowtexture", Kind::File, ".dds", "Common" },
     { "projectiletemplate", Kind::Template, "GenericProjectile" },
     { "detonation.endeffecttemplate", Kind::Template, "EffectBundle Bundle" },
     { "material", Kind::Material, "" },
@@ -100,19 +102,20 @@ const Spec* specFor(const std::string& property)
     return 0;
 }
 
-// Every file under Objects with one of the extensions, as the engine's file manager finds them (archives, or the loose
-// folder when none is mounted there); paths relative to Objects, '/'.
-const std::vector<std::string>& objectFiles(const char* extensions)
+// Every file under a folder with one of the extensions, as the engine's file manager finds them (archives, or the loose
+// folder when none is mounted there); paths relative to the folder, '/'.
+const std::vector<std::string>& filesUnder(const std::string& folder, const char* extensions)
 {
-    std::map<std::string, std::vector<std::string> >::iterator cached = g_files.find(extensions);
+    const std::string key = folder + " " + extensions;
+    std::map<std::string, std::vector<std::string> >::iterator cached = g_files.find(key);
     if (cached != g_files.end())
         return cached->second;
-    std::vector<std::string>& files = g_files[extensions];
+    std::vector<std::string>& files = g_files[key];
     if (!dice::hfe::io::fileManager)
         return files;
     const std::vector<std::string> wanted = words(extensions);
     std::list<dice::hfe::io::FileInfo> found;
-    dice::hfe::io::fileManager->findFiles("objects/", true, found);
+    dice::hfe::io::fileManager->findFiles(lowered(folder) + "/", true, found);
     for (std::list<dice::hfe::io::FileInfo>::const_iterator it = found.begin(); it != found.end(); ++it)
     {
         if (it->isDirectory)
@@ -128,7 +131,7 @@ const std::vector<std::string>& objectFiles(const char* extensions)
             }
     }
     std::sort(files.begin(), files.end(), [](const std::string& a, const std::string& b) { return lowered(a) < lowered(b); });
-    logLine(LogLevel::Info, "pickers: %u %s files under Objects", static_cast<unsigned>(files.size()), extensions);
+    logLine(LogLevel::Info, "pickers: %u %s files under %s", static_cast<unsigned>(files.size()), extensions, folder.c_str());
     return files;
 }
 
@@ -137,11 +140,12 @@ void fill(const Spec& spec, EditSession& session)
     g_choices.clear();
     if (spec.kind == Kind::File)
     {
-        const std::vector<std::string>& files = objectFiles(spec.filter);
+        const std::string folder = spec.folder ? spec.folder : "Objects";
+        const std::vector<std::string>& files = filesUnder(folder, spec.filter);
         for (size_t i = 0; i < files.size(); ++i)
         {
             Choice choice;
-            choice.value = "Objects/" + files[i];
+            choice.value = folder + "/" + files[i];
             choice.label = choice.value;
             g_choices.push_back(choice);
         }
@@ -207,7 +211,7 @@ bool button(const char* id, const std::string& property, const std::string& valu
         g_filter[0] = 0;
         ImGui::OpenPopup("picker");
     }
-    ImGui::SetItemTooltip(spec->kind == Kind::File ? "Pick a %s file of the mod's Objects"
+    ImGui::SetItemTooltip(spec->kind == Kind::File ? "Pick a %s file of the mod"
                           : spec->kind == Kind::Template ? "Pick a template (%s)" : "Pick a material%s",
                           spec->filter);
     // A popup sizes itself to what it holds, so the list has a size of its own.

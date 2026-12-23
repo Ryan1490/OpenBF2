@@ -5,6 +5,7 @@
 #include "App/EditSession.h"
 #include "App/LevelDocument.h"
 #include "App/LevelSettings.h"
+#include "App/PropertyPickers.h"
 #include "Framework/ConsoleCompletion.h"
 #include "Framework/EditorConsole.h"
 #include "Framework/EditorLog.h"
@@ -1409,6 +1410,11 @@ void SessionPanels::drawLevelSettings(EditSession& session)
             {
                 commit = buffer;
                 commitNow = true;
+            }
+            if (PropertyPickers::serves(spec.command))
+            {
+                ImGui::SameLine();
+                commitNow = PropertyPickers::button("##picker", spec.command, value, session, commit) || commitNow;
             }
             break;
         case SettingKind::QuotedPair:

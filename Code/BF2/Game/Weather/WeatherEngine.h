@@ -20,7 +20,8 @@ namespace weather {
 const unsigned int kBlock = 0x57544852u;
 
 const Weather& current();
-// What the engine, the mod and the level say about the weather, one over the other: weather/weather.txt.
+// What the engine, the mod and the level say about the weather, one over the other: openbf2_climates.txt, Common/Weather/Weather.con with
+// the S_Weather_<...> of Common/Sound/ModGameSounds.con, and openbf2_weather.con.
 const Kinds& kinds();
 const File&  file();
 float halfOfMap();                      // its half width in metres; 0: not known yet
@@ -78,6 +79,8 @@ void        setLog(float seconds);
 // "default" takes back what has been set.
 std::string setOnMap(const std::string& part, const std::string& kind, const std::string& value);
 std::string onMap(const std::string& part, const std::string& kind = "");
+// One of kWords: what a weather is made of. Without words it answers what that is now.
+std::string define(const std::string& what, const std::vector<std::string>& words);
 std::string setOften(const std::string& kind, float often);
 std::string setHold(float least, float most);
 std::string save();                     // all of that as the openbf2_weather.con of the map
@@ -98,7 +101,7 @@ struct Shared
     const Weather* weather;
     float area;                         // metres from the middle of the map to where lightning strikes at most; 0: not known yet
     float half;                         // half of the map's width in metres, for Weather::levelsAt; 0: not known yet
-    unsigned level;                     // another number for each level that is loaded
+    unsigned level;                     // another number for other textures than before
     char textures[TextureCount][160];   // files of the mod or the level; "": the engine's own
     float snowMetres, snowStrength;     // Picture, of its snow
     mutable float soldier[3];           // told by the renderer for the log: the water and the snow on what this player holds, and the
@@ -112,7 +115,7 @@ struct Shared
     mutable bool unseen;                // told by the renderer: this graphics card cannot draw any of it
 };
 void registerHost();
-void modIsThere();                      // its openbf2_weather.zip is mounted: its weather.txt can be read
+void modIsThere();                      // its archives are mounted, and nobody has set anything yet
 void unregisterHost();
 void previews();                        // the editor: it is no server, and still has the weather of its maps. serverStep once per picture
 std::string ofLevel();                  // the editor: what openbf2_weather.con of the level says, in its archives or open

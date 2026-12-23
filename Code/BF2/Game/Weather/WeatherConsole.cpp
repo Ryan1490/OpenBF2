@@ -10,6 +10,7 @@
 
 #include <cstdlib>
 #include <string>
+#include <vector>
 
 namespace dice {
 namespace hfe {
@@ -62,6 +63,14 @@ std::string partIs(const char* part, int count, std::string* const* words)
     return setOnMap(part, count == 2 ? *words[0] : std::string(), *words[count - 1]);
 }
 
+std::string wordsAre(const char* what, int count, std::string* const* words)
+{
+    std::vector<std::string> given;
+    for (int i = 0; i < count; ++i)
+        given.push_back(*words[i]);
+    return define(what, given);
+}
+
 } // namespace
 
 // Access 1, so the typed in-game console can use them too.
@@ -100,18 +109,19 @@ BF2_CONSOLE_METHOD_1_2_RET_ACTIVE(weather.hold, kHold, std::string, true, std::s
 // openbf2.weather.save: what is set now, as a file for this map.
 BF2_CONSOLE_METHOD_0_RET_STATIC_ACTIVE(weather.save, save, std::string, true, kTag)
 
-// openbf2.weather.<part> [<kind>|all] [<value>]: how much of it a weather has on this map, and its colours (kParts of WeatherFile.cpp).
-#define WEATHER_PART(PART)                                                                         \
+// Up to MOST words, and an answer.
+#define WEATHER_WORDS(NAME, MOST, ANSWER)                                                          \
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
-    BF2_CC_HEAD_NAMED("weather." PART, 0, 0, 2, "std::string", true)                               \
-            m_argTypes[0] = m_argTypes[1] = "std::string";                                         \
-    BF2_CC_TAIL(2, kTag)                                                                           \
+    BF2_CC_HEAD_NAMED("weather." NAME, 0, 0, MOST, "std::string", true)                            \
+            for (int i = 0; i < MOST; ++i)                                                         \
+                m_argTypes[i] = "std::string";                                                     \
+    BF2_CC_TAIL(MOST, kTag)                                                                        \
     virtual bool isObjectActive() const { return true; }                                           \
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
-        m_returnValue = partIs(PART, m_argCount, m_args);                                          \
+        m_returnValue = ANSWER(NAME, m_argCount, m_args);                                          \
         m_hasReturnValue = true;                                                                   \
     }                                                                                              \
     virtual void setArgFromString(int, const std::string&) {}                                      \
@@ -122,6 +132,8 @@ private:                                                                        
 };                                                                                                 \
 static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
 }
+// openbf2.weather.<part> [<kind>|all] [<value>]: how much of it a weather has on this map, and its colours (kParts of WeatherFile.cpp).
+#define WEATHER_PART(NAME) WEATHER_WORDS(NAME, 2, partIs)
 WEATHER_PART("cloud")
 WEATHER_PART("rain")
 WEATHER_PART("snow")
@@ -132,12 +144,35 @@ WEATHER_PART("lightning")
 WEATHER_PART("wind")
 WEATHER_PART("mapColor")
 WEATHER_PART("brightness")
+WEATHER_PART("color")
 WEATHER_PART("hazeColor")
 WEATHER_PART("cloudColor")
 WEATHER_PART("lightColor")
 WEATHER_PART("snowColor")
 WEATHER_PART("sandColor")
 #undef WEATHER_PART
+// What a weather is made of: kWords of WeatherFile.cpp, for all maps in the script of a mod and for one in that of a map.
+WEATHER_WORDS("addKind", 2, wordsAre)
+WEATHER_WORDS("loop", 3, wordsAre)
+WEATHER_WORDS("effect", 3, wordsAre)
+WEATHER_WORDS("strike", 2, wordsAre)
+WEATHER_WORDS("sound", 3, wordsAre)
+WEATHER_WORDS("snowTexture", 1, wordsAre)
+WEATHER_WORDS("snowSize", 1, wordsAre)
+WEATHER_WORDS("snowRelief", 1, wordsAre)
+WEATHER_WORDS("flakeTexture", 1, wordsAre)
+WEATHER_WORDS("dropTexture", 1, wordsAre)
+WEATHER_WORDS("sandTexture", 1, wordsAre)
+WEATHER_WORDS("wetTexture", 1, wordsAre)
+WEATHER_WORDS("snowMaterial", 1, wordsAre)
+WEATHER_WORDS("mudMaterial", 1, wordsAre)
+WEATHER_WORDS("puddleMaterial", 1, wordsAre)
+WEATHER_WORDS("softMaterials", 1, wordsAre)
+WEATHER_WORDS("hardMaterials", 1, wordsAre)
+WEATHER_WORDS("neverMaterials", 1, wordsAre)
+WEATHER_WORDS("addClimate", 1, wordsAre)
+WEATHER_WORDS("mapClimate", 2, wordsAre)
+#undef WEATHER_WORDS
 
 // openbf2.weather.status: what it is now, and which materials of the mod it takes for snow, mud and puddles.
 static std::string statusAndGround()
