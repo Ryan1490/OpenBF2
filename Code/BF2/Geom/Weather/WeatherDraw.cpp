@@ -77,6 +77,8 @@ const float  kNearSlack  = 24.0f;       // metres the camera goes before it is d
 const double kLevelEvery = 8.0;         // seconds between two drawings of the level's map after something was destroyed
 const int    kDrops      = 20000;       // of a layer at most
 const float  kHalo       = 0.3f;        // what the mist beside a lamp gives back of its light
+const float  kSnowMetres = 3.0f;        // that the texture of the snow covers, unless weather.txt says something else
+const char   kOwnSnow[]  = "shaders/openbf2_snow.dds";
 const D3DFORMAT kNoColour = static_cast<D3DFORMAT>(MAKEFOURCC('N', 'U', 'L', 'L'));
 
 struct DropCorner
@@ -146,7 +148,7 @@ struct State
     double                  blown[3];       // metres that its banks have come from
     float                   level;          // the height of the ground around the camera
     std::unordered_map<void*, unsigned int> applied;
-    dx9rend::EngineTexture* textures[weather::TextureCount];    // of the mod or the level, in place of ours; 0: it has none
+    IDirect3DTexture9*      textures[weather::TextureCount];    // of the mod or the level, in place of ours; 0: it has none
     unsigned                given;          // weather::Shared::level that they are of
 
     bool                    eyeKnown;
@@ -174,34 +176,111 @@ float chance(unsigned int& state)
 
 // ---- what is made once ----------------------------------------------------------------------------------
 
-// The textures that weather.txt of the mod or of the level gives, once for each level.
+// A picture that the mod, the level or the engine has as a file, in plain colours, with all its smaller levels or none. 0: it is missing,
+// broken or of a format that nobody knows, which one line says. The textures of the game (textureManagerGetTexture) end the program at one.
+IDirect3DTexture9* pictureOf(const std::string& name, bool levels)
+{
+    IDirect3DTexture9* picture = 0;
+    ::renddx9abi::EngineFileData file;
+    if (::renddx9abi::engineFileExists(name))
+        file = ::renddx9abi::readEngineFile(name.c_str());
+    if (file.ok())
+    {
+#if defined(BF2_GFX_SEAM)
+        (void)levels;
+        const HRESULT result = D3DXCreateTextureFromFileInMemory(device(), file.data, file.size, &picture);
+#else
+        const HRESULT result = D3DXCreateTextureFromFileInMemoryEx(device(), file.data, file.size, D3DX_DEFAULT, D3DX_DEFAULT, levels ? D3DX_DEFAULT : 1, 0,
+            D3DFMT_A8R8G8B8, levels ? D3DPOOL_MANAGED : D3DPOOL_SYSTEMMEM, D3DX_DEFAULT, D3DX_DEFAULT, 0, 0, 0, &picture);
+#endif
+        if (FAILED(result))
+            picture = 0;
+        ::renddx9abi::freeEngineFile(file);
+    }
+    if (!picture)
+        ::renddx9abi::logf("Weather: %s is missing, or no picture that can be read", name.c_str());
+    return picture;
+}
+
+// The pictures that weather.txt of the mod or of the level gives, once for each level. The snow is made out of its own by snowOf.
 void takeTextures()
 {
     const weather::Shared* const from = shared();
     if (!from || g_draw.given == from->level)
         return;
     g_draw.given = from->level;
+    releaseCom(g_draw.snow);
     for (int i = 0; i < weather::TextureCount; ++i)
     {
-        dx9rend::EngineTexture*& mine = g_draw.textures[i];
-        if (mine)
-            dx9rend::textureReleaseRef(mine);
+        releaseCom(g_draw.textures[i]);
         const std::string name = from->textures[i];
-        if (name.empty())
-            continue;
-        if (::renddx9abi::engineFileExists(name.c_str()))
-            mine = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture(name));
-        if (mine)
-            dx9rend::textureAddRef(mine);
-        else
-            ::renddx9abi::logf("Weather: weather.txt, there is no texture %s", name.c_str());
+        if (i != weather::SnowTexture && !name.empty())
+            g_draw.textures[i] = pictureOf(name, true);
     }
 }
 
-IDirect3DBaseTexture9* textureOf(weather::Texture which, IDirect3DTexture9* own)
+IDirect3DTexture9* textureOf(weather::Texture which, IDirect3DTexture9* own) { return g_draw.textures[which] ? g_draw.textures[which] : own; }
+
+// Red, green, blue, alpha of a picture, as a square of up to `side` texels.
+bool readPicture(IDirect3DTexture9* picture, int& side, std::vector<unsigned char>& texels)
 {
-    const dx9rend::EngineTexture* const mine = g_draw.textures[which];
-    return mine && mine->baseTexture && mine->baseTexture->GetType() == D3DRTYPE_TEXTURE ? mine->baseTexture : own;
+    IDirect3DSurface9* level = 0;
+    IDirect3DSurface9* plain = 0;
+    D3DSURFACE_DESC desc;
+    D3DLOCKED_RECT lock;
+    bool good = picture && SUCCEEDED(picture->GetSurfaceLevel(0, &level)) && SUCCEEDED(level->GetDesc(&desc));
+    if (good)
+    {
+        const int most = side, whole = static_cast<int>(std::max(desc.Width, desc.Height));
+        for (side = 64; side < most && side < whole;)
+            side *= 2;
+        const bool same = desc.Width == static_cast<UINT>(side) && desc.Height == static_cast<UINT>(side);
+        good = SUCCEEDED(device()->CreateOffscreenPlainSurface(side, side, D3DFMT_A8R8G8B8, D3DPOOL_SCRATCH, &plain, 0))
+            && SUCCEEDED(D3DXLoadSurfaceFromSurface(plain, 0, 0, level, 0, 0, same ? D3DX_FILTER_NONE : D3DX_FILTER_TRIANGLE, 0))
+            && SUCCEEDED(plain->LockRect(&lock, 0, D3DLOCK_READONLY));
+    }
+    if (good)
+    {
+        texels.resize(static_cast<size_t>(side) * side * 4);
+        for (int y = 0; y < side; ++y)
+        {
+            const D3DCOLOR* const from = reinterpret_cast<const D3DCOLOR*>(static_cast<const char*>(lock.pBits) + y * lock.Pitch);
+            for (int x = 0; x < side; ++x)
+            {
+                unsigned char* const one = &texels[(static_cast<size_t>(y) * side + x) * 4];
+                one[0] = static_cast<unsigned char>(from[x] >> 16);
+                one[1] = static_cast<unsigned char>(from[x] >> 8);
+                one[2] = static_cast<unsigned char>(from[x]);
+                one[3] = static_cast<unsigned char>(from[x] >> 24);
+            }
+        }
+        plain->UnlockRect();
+    }
+    releaseCom(plain);
+    releaseCom(level);
+    return good;
+}
+
+// The snow of weather.txt or the engine's own, as white as the shaders take it for.
+IDirect3DTexture9* snowOf(const weather::Shared& from)
+{
+    const std::string given = from.textures[weather::SnowTexture];
+    for (const std::string& name : { given, std::string(kOwnSnow) })
+    {
+        if (name.empty())
+            continue;
+        IDirect3DTexture9* picture = pictureOf(name, false);
+        int side = settings().ground > 2 ? 2048 : 1024;
+        std::vector<unsigned char> texels;
+        const bool good = readPicture(picture, side, texels);
+        releaseCom(picture);
+        if (good)
+        {
+            surfaces::whiten(texels, name == given ? from.snowStrength : 1.0f);
+            return surfaces::makeSnow(device(), side, texels);
+        }
+    }
+    return surfaces::makeSnow(device(), 1, { 204, 204, 204, 128 });
 }
 
 bool makeCorners()
@@ -288,7 +367,7 @@ bool readyPictures()
     if (!g_draw.pattern)
         g_draw.pattern = surfaces::makePattern(device());
     if (!g_draw.snow)
-        g_draw.snow = surfaces::makeSnow(device());
+        g_draw.snow = snowOf(*shared());
     return g_draw.drops && g_draw.pattern && g_draw.snow;
 }
 
@@ -317,11 +396,14 @@ void give4(const char* name, float x, float y, float z, float w)
     give(name, value);
 }
 
-void bind(unsigned int sampler, IDirect3DBaseTexture9* texture, D3DTEXTUREFILTERTYPE between, D3DTEXTUREADDRESS beyond)
+// `slants`: seen from the side it stays as sharp across as it is along the way there.
+void bind(unsigned int sampler, IDirect3DBaseTexture9* texture, D3DTEXTUREFILTERTYPE between, D3DTEXTUREADDRESS beyond, bool slants = false)
 {
     IDirect3DDevice9* const d3d = device();
     d3d->SetTexture(sampler, texture);
-    d3d->SetSamplerState(sampler, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+    d3d->SetSamplerState(sampler, D3DSAMP_MINFILTER, slants ? D3DTEXF_ANISOTROPIC : D3DTEXF_LINEAR);
+    if (slants)
+        d3d->SetSamplerState(sampler, D3DSAMP_MAXANISOTROPY, 8);
     d3d->SetSamplerState(sampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
     d3d->SetSamplerState(sampler, D3DSAMP_MIPFILTER, between);
     d3d->SetSamplerState(sampler, D3DSAMP_ADDRESSU, beyond);
@@ -620,7 +702,7 @@ void bindMaps()
     bind(kDropSampler, textureOf(weather::DropsTexture, g_draw.drops), D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
     bind(kPatternSampler, g_draw.pattern, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
     bind(kGroundSampler, clouds::ground().texture, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
-    bind(kSnowSampler, textureOf(weather::SnowTexture, g_draw.snow), D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
+    bind(kSnowSampler, g_draw.snow, D3DTEXF_LINEAR, D3DTADDRESS_WRAP, settings().ground > 2);
     bind(kTrackSampler, tracks::texture(), D3DTEXF_NONE, D3DTADDRESS_WRAP);
 }
 
@@ -638,6 +720,7 @@ void fillConstants()
         scene.roofs[side].half = g_draw.roofs[side].half;
     }
     scene.roofSide = kRoofSide;
+    scene.snowMetres = shared()->snowMetres > 0.0f ? shared()->snowMetres : kSnowMetres;
     scene.roofScale = g_draw.depthScale;
     scene.roofTop = g_draw.top;
     shelter::place(scene.shelter);
@@ -1297,12 +1380,8 @@ void releasePictures()
     releaseCom(g_draw.colour);
     releaseCom(g_draw.drops);
     releaseCom(g_draw.corners);
-    for (dx9rend::EngineTexture*& mine : g_draw.textures)
-    {
-        if (mine)
-            dx9rend::textureReleaseRef(mine);
-        mine = 0;
-    }
+    for (IDirect3DTexture9*& mine : g_draw.textures)
+        releaseCom(mine);
     g_draw.given = 0;
     g_draw.roofs[0].valid = g_draw.roofs[1].valid = g_draw.stale.any = false;
 }

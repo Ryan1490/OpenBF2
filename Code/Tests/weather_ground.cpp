@@ -470,7 +470,7 @@ void add(weather::Tracks& all, weather::Shape shape, float x, float z, float alo
     all.ring[all.count++ % weather::Tracks::kMost] = track;
 }
 
-// Somebody who walks, a car, a tank, a shell: with the numbers of WeatherTracks.cpp.
+// Somebody who walks, a car, a tank, a shell, bullets: with the numbers of WeatherTracks.cpp.
 void makeTracks(weather::Tracks& all)
 {
     for (int i = 0; i < 60; ++i)
@@ -499,6 +499,11 @@ void makeTracks(weather::Tracks& all)
     add(all, weather::Crater, -2.0f, 7.0f, 1.28f, 0.0f, 1.28f, 1.0f, 1.1f);
     add(all, weather::Crater, 4.0f, 15.0f, 0.0f, 2.5f, 2.5f, 1.0f, 4.1f);
     add(all, weather::Belly, 1.6f, 3.4f, 0.4f, 0.38f, 0.27f, 0.55f, 0.0f);
+    for (int i = 0; i < 12; ++i)
+    {
+        const float turn = i * 2.4f, away = 0.13f * std::sqrt(i + 0.5f), reach = 0.05f + 0.004f * (i % 5);
+        add(all, weather::Shot, 0.55f + away * std::sin(turn), 2.3f + 2.2f * away * std::cos(turn), reach * std::sin(turn), reach * std::cos(turn), reach, 0.65f, turn);
+    }
 }
 
 const float kHighest = 120.0f;                              // ground, somewhere on the map
@@ -547,6 +552,43 @@ void bind(IDirect3DDevice9* d3d, DWORD sampler, IDirect3DBaseTexture9* texture, 
 typedef HRESULT (WINAPI* LoadTexture)(IDirect3DDevice9*, LPCSTR, UINT, UINT, UINT, DWORD, D3DFORMAT, D3DPOOL, DWORD, DWORD, D3DCOLOR, void*, void*,
                                       IDirect3DTexture9**);
 
+// Two texels of one picture after whiten, r g b a of each: is that what they are?
+int whitens(const char* what, std::vector<unsigned char> texels, const int (&wanted)[8])
+{
+    geom::surfaces::whiten(texels, 1.0f);
+    for (int i = 0; i < 8; ++i)
+        if (std::abs(texels[i] - wanted[i]) > 1)
+            return std::printf("FAILED whiten, %s: %d is %d, not %d\n", what, i, texels[i], wanted[i]), 1;
+    return 0;
+}
+
+// The engine's own snow, or that of a mod: WEATHER_SNOW="c:/snow.dds 4.5 1", with the metres that it covers and its strength.
+IDirect3DTexture9* snowAsked(IDirect3DDevice9* d3d, LoadTexture load, float& metres)
+{
+    std::stringstream asked(std::getenv("WEATHER_SNOW") ? std::getenv("WEATHER_SNOW") : "");
+    std::string file = s_shaders + "/openbf2_snow.dds";
+    float strength = 1.0f;
+    metres = 3.0f;
+    asked >> file >> metres >> strength;
+    IDirect3DTexture9* plain = 0;
+    D3DSURFACE_DESC desc;
+    D3DLOCKED_RECT lock;
+    if (FAILED(load(d3d, file.c_str(), 0, 0, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, 1, 1, 0, 0, 0, &plain)) || FAILED(plain->GetLevelDesc(0, &desc))
+        || desc.Width != desc.Height || FAILED(plain->LockRect(0, &lock, 0, 0)))
+        return 0;
+    std::vector<unsigned char> texels(static_cast<size_t>(desc.Width) * desc.Width * 4);
+    for (size_t i = 0; i < texels.size() / 4; ++i)
+    {
+        const unsigned char* const from = static_cast<const unsigned char*>(lock.pBits) + i / desc.Width * lock.Pitch + i % desc.Width * 4;
+        for (int k = 0; k < 4; ++k)
+            texels[4 * i + k] = from[k < 3 ? 2 - k : 3];
+    }
+    plain->UnlockRect(0);
+    plain->Release();
+    geom::surfaces::whiten(texels, strength);
+    return geom::surfaces::makeSnow(d3d, static_cast<int>(desc.Width), texels);
+}
+
 } // namespace
 
 int main(int count, char** words)
@@ -594,7 +636,8 @@ int main(int count, char** words)
     weather::Land land;
     land.begin(1024.0f);
     while (!land.step(&ground, 0, 64)) {}
-    IDirect3DTexture9* const drops = geom::surfaces::makeDrops(d3d), *const pattern = geom::surfaces::makePattern(d3d), *const flakes = geom::surfaces::makeSnow(d3d);
+    float snowMetres;
+    IDirect3DTexture9* const drops = geom::surfaces::makeDrops(d3d), *const pattern = geom::surfaces::makePattern(d3d), *const flakes = snowAsked(d3d, load, snowMetres);
     geom::clouds::shapes();                         // here and now, not beside the game
     geom::clouds::details();
     if (!geom::clouds::groundReady(d3d, &land) || !geom::clouds::ready(canvas, clouds, true, true) || !drops || !pattern || !flakes)
@@ -630,13 +673,16 @@ int main(int count, char** words)
     mist.clouds->SetVectorArray("SunData", reinterpret_cast<const D3DXVECTOR4*>(&shadows.data[0][0]), 8);
     IDirect3DTexture9* large = 0;
     Scenery scenery(d3d, boxes, kBoxes);
-    int wrong = 0;
+    int wrong = whitens("dark and blue", { 40, 60, 90, 255, 60, 90, 135, 255 }, { 192, 192, 192, 85, 216, 216, 216, 170 })
+              + whitens("grey, and how high it is", { 100, 100, 100, 0, 200, 200, 200, 255 }, { 189, 192, 196, 0, 219, 216, 212, 255 });
     const auto bindMaps = [&]() {
         bind(d3d, 12, roofs, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
         bind(d3d, 11, drops, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
         bind(d3d, 10, pattern, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
         bind(d3d, 9, geom::clouds::ground().texture, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
         bind(d3d, 8, flakes, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
+        d3d->SetSamplerState(8, D3DSAMP_MINFILTER, D3DTEXF_ANISOTROPIC);
+        d3d->SetSamplerState(8, D3DSAMP_MAXANISOTROPY, 8);
         bind(d3d, 7, geom::tracks::texture(), D3DTEXF_NONE, D3DTADDRESS_WRAP);
         for (DWORD sampler = 13; sampler < 16; ++sampler)
             bind(d3d, sampler, shadows.depth, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
@@ -690,6 +736,7 @@ int main(int count, char** words)
         all.roofTop = 500.0f;
         all.shade = true;
         all.shadeHeight = 5.0f;
+        all.snowMetres = snowMetres;
         all.seconds = 37.3;
         all.sea = -100.0f;
         all.skyAbove = above;

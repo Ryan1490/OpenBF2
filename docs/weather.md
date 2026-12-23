@@ -130,6 +130,13 @@ mods/MyMod/openbf2_weather.zip
     ash.dds
 ```
 
+Or they lie open in a folder `weather` there, `mods/MyMod/weather/weather.txt`, which is easier while one is at it: the game that is
+running reads the file again as soon as it is saved, with its textures and sounds. Not while others play against who hosts the match, and a
+client of another server not before its next map. Where there are both, the zip counts.
+
+A name with a slash in it is a file that the mod has anyway, by the way that its scripts have for it: `common/sound/thunderclap.ogg`,
+`common/terrain/textures/detail/snow.dds`. Nothing has to be copied for the weather.
+
 In `weather.txt` each line says one thing. `#` begins a remark, names with spaces stand in quotation marks. A line that makes no sense is
 left out, and stderr says which and why. An empty or a missing file changes nothing.
 
@@ -164,7 +171,8 @@ map my_desert_map wasteland         # the name of its directory
 
 # --- in the place of the engine's own ---
 sound rain.roof tinroof1.ogg,tinroof2.ogg 0.9
-texture snow ash.dds
+sound thunder.near common/sound/thunderclap.ogg
+texture snow common/terrain/textures/detail/snow.dds 5 0.6
 material snow my_snow Snow
 ```
 
@@ -189,13 +197,14 @@ makes them look like: ash is `snow` with other textures, best in the `weather.tx
 
 **`sound <what> <file>[,<file>...] [volume]`**: `thunder.near`, `thunder.middle`, `thunder.far`, `rain.light`, `rain.heavy`, `rain.roof`,
 `rain.metal`, `wind.light`, `wind.strong`, `sand`, `step.snow`, `prone.snow`. One of several files is drawn each time. Thunder and
-steps come from their place and are best mono; the others are loops.
+steps come from their place and are best mono; the others are loops, which one hears for minutes: half a minute at least. `none` in the place
+of the files is silence.
 
 **`texture <what> <file>`**, a `.dds`:
 
 | | |
 |---|---|
-| `snow` | What lies on the ground: its colour, and how high it is in alpha. It repeats every 2.6 metres |
+| `snow` | What lies on the ground, on roofs, vehicles, soldiers and weapons: any picture of snow that goes on at its edges. After it the metres that it covers (3) and the strength of its spots and shapes (1; 0 is smooth). The engine makes it white on the whole, with no stronger spots than snow has, so that dark, grey and blue ones serve as well, and `snowColor` colours it. How high it is, it takes from alpha if that says something, or else from what is brighter |
 | `flake` | What falls as snow: colour and alpha. Several pictures side by side, each as wide as high, are used in turn |
 | `drop`, `grain` | A drop of falling rain and a grain of flying sand, upright, in the same way |
 | `drops` | Drops on metal and glass: red and green the way that the surface leans, blue where a drop is, alpha a soft noise |
@@ -325,6 +334,10 @@ has the clouds made beside the game, at half of the cores, for a second or so. A
   horizon with the distance, later than the ground does and by the square: with the ground's own slope a mist that shines in the sun
   ended in a white arc. At its finest the shadows of the sun lie in it, eight
   looks for each cell, and the eight lamps, fires and explosions that count most for the camera light it around them (`lampsNear`).
+  The thicker the air, the less of the shadows is left in it: none in a storm of sand, or the shade of each tree would go over the picture as
+  one runs past. Its wisps begin 9 metres away and are all there at 69: what is close to the eye lies over the whole picture, which went lighter and darker
+  with each of them that one ran through. A slice of the volume is up to some metres deep. It looks for the wisps in three places and for a
+  roof in eight, over its depth and 6 metres at least, or the foot of a wall would blink as the slices go over it.
 - **Roofs**: two maps of 2048 texels seen from straight above, 96 metres around the camera and the whole level, from the geometry of
   [Sun shadows](sun-shadows.md). The near one is drawn again when the camera has gone 24 metres. Of the other one only the part where something
   was destroyed is, every eight seconds at most. Vehicles are not in them.
@@ -351,8 +364,10 @@ has the clouds made beside the game, at half of the cores, for a second or so. A
 is no weather.
 
 - **Metal** gets drops and threads that run down, and the sky shows in them; **cloth, earth and concrete** darken; **snow** lies on what looks at
-  the sky, in patches first, and the ground shows through as long as there is little of it. Grass sinks into it but for a tuft
-  here and there, and stays dry under a roof. At a shore the waves take the snow, up to a knee above the water, and none lies on the bed.
+  the sky, in patches first, and the ground shows through as long as there is little of it. Grass sinks into it, what
+  is taller stands out of it, and under a roof it stays dry. At a shore the waves take the snow, up to a knee above the water, and none lies on the bed.
+- **The snow itself** is a texture, `openbf2_snow.dds`, made out of numbers by `tools/weather/snow.py`, or that of a mod (`whiten` in
+  `SurfacePictures.cpp`). It is read in two sizes: as it is, and seven times as large without what is small in it.
 - **The light on snow** (`SnowLight`) is not that of the map: its ground, its buildings, its trees and what moves have one each, for paints of
   their own, and the same snow would be grey on one and glaring on the next. What it gets from the sky follows from how bright the sky is
   over the horizon now, or by night from the light of the ground, as the sky of such a map is black (`WeatherData[29]`). How much of it a place
@@ -364,7 +379,9 @@ is no weather.
   shines with the sky that the place sees in the light of the map. Followed like that of a puddle, it sparkled along slopes and drew the houses
   on the mud with sharp edges.
 - **Tracks** (`WeatherTracks`, `TrackPictures`): what goes through the snow is drawn into a picture around the camera, and fresh snow fills it. Each
-  client has its own, the last 32,768 of them.
+  client has its own, the last 32,768 of them. Bullets leave a hole there (`struck`) in the place of the decal of the mod, which is of the
+  earth below, brown or black, and lay on top; one with `snow` in its name stays. An explosion throws the snow off the ground (`blown`) if it
+  does damage: bullets explode too in some mods, metres wide and without any.
 - Each soldier and each vehicle, with what belongs to it, has its own water and snow (`weatherfx::soak`): they grow under the open sky and
   go under a roof, which a line upwards finds two or three times a second, for eight objects per picture at most. A weapon in the hand is
   as wet as the soldier who holds it. The inside of a vehicle one sits in stays dry.
@@ -375,7 +392,8 @@ is no weather.
 
 ## What one hears
 
-`WeatherSound.cpp`. The recordings are made out of numbers by `tools/weather/sounds.py`; a mod can replace each of them.
+`WeatherSound.cpp`. The recordings are made out of numbers by `tools/weather/sounds.py`; a mod can replace each of them. The loops last half a
+minute to a minute, so that none is known by heart after the third time, and are `.ogg`, which the game plays piece by piece out of its memory.
 
 - **Rain** outside, on the roof one stands under, on sheet metal and on the vehicle one sits in. **Wind** and **sand** find their way in.
 - **Thunder** as late as it is far away, at 340 metres per second.

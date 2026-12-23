@@ -62,7 +62,7 @@ Land     s_land;
 #if !DEDICATED
 Splashes s_splashes;
 #endif
-Shared   s_shared = { &s_weather, 0.0f, 0.0f, 0, {}, { -1.0f, 0.0f, 0.0f }, {}, false, &s_land, 0, 0 };
+Shared   s_shared = { &s_weather, 0.0f, 0.0f, 0, {}, 0.0f, 1.0f, { -1.0f, 0.0f, 0.0f }, {}, false, &s_land, 0, 0 };
 Settings s_settings;                    // in force
 Settings s_own;                         // without what the scripts of a level said: that ends with the level
 bool     s_server = false;              // this program decides
@@ -116,6 +116,7 @@ std::string besideTheProgram(const char* name)
 // --- what the files say ---
 
 const char kMapFile[] = "openbf2_weather.con";      // what a map sets itself: commands, as one types them
+const char kModFile[] = "weather/weather.txt";
 
 struct Files
 {
@@ -129,7 +130,16 @@ Kinds s_shipped;                        // those of s_files, before anybody has 
 struct Change { std::string part, kind, value; };
 std::vector<Change> s_everywhere;       // made while there was no level: on all of them
 std::string* s_heard = 0;               // who runs a file wants to know what is wrong with its line
-struct { std::string text; bool fresh = false; double since = 0.0; } s_open;       // kMapFile in the folder of the level
+
+struct Open                             // a file that somebody may have open beside the game
+{
+    std::string text;
+    bool fresh = false;
+
+    bool changed(const std::string& name);              // once, as soon as it has been the same twice since
+};
+Open   s_openMap, s_openMod;            // in the folders of the level and of the mod
+double s_sinceOpen = 0.0;
 
 // None of these files comes near to it. What is longer counts up to there, in whole lines, and one is told.
 const size_t kMostText = 262144;
@@ -174,13 +184,13 @@ void add(Files& files, std::string text, const std::string& name, const std::str
 }
 
 // The engine's own and the mod's; a program has one mod as long as it runs.
+struct { Files files; bool shipped = false, mod = false; } s_ofMod;
 const Files& ofTheMod()
 {
-    static Files files;
-    static bool shipped = false, mod = false;
-    if (!shipped)
+    Files& files = s_ofMod.files;
+    if (!s_ofMod.shipped)
     {
-        shipped = true;
+        s_ofMod.shipped = true;
         const std::string path = besideTheProgram("openbf2_climates.txt");
         std::ifstream file(path.c_str(), std::ios::binary);
         std::stringstream text;
@@ -189,12 +199,12 @@ const Files& ofTheMod()
             say("%s is missing: without a climate the weather does not change by itself", path);
         add(files, text.str(), "openbf2_climates.txt", "", "");
     }
-    if (!mod && s_modIsThere)
+    if (!s_ofMod.mod && s_modIsThere)
     {
-        mod = true;
+        s_ofMod.mod = true;
         std::string text;
-        if (textOf("weather/weather.txt", text))
-            add(files, text, "weather/weather.txt", "weather/", "");
+        if (textOf(kModFile, text))
+            add(files, text, kModFile, "weather/", "");
     }
     return files;
 }
@@ -256,12 +266,15 @@ void readLevel()
 
     for (int i = 0; i < TextureCount; ++i)
     {
-        const std::string* const name = s_files.file.texture(kTextures[i]);
+        const Picture* const given = s_files.file.texture(kTextures[i]);
         char (&to)[sizeof(s_shared.textures[0])] = s_shared.textures[i];
         to[0] = 0;
-        if (name && name->size() < sizeof(to))
-            std::memcpy(to, name->c_str(), name->size() + 1);
+        if (given && given->file.size() < sizeof(to))
+            std::memcpy(to, given->file.c_str(), given->file.size() + 1);
     }
+    const Picture* const snow = s_files.file.texture(kTextures[SnowTexture]);
+    s_shared.snowMetres = snow ? snow->metres : 0.0f;
+    s_shared.snowStrength = snow ? snow->strength : 1.0f;
     ++s_shared.level;
 }
 
@@ -407,10 +420,8 @@ void renew()
 
 // --- what a map sets itself ---
 
-std::string folderOfLevel()
-{
-    return (hfe::settings ? hfe::settings->stringGet("GSModDirectory", "") : std::string()) + "/" + s_path;
-}
+std::string folderOfMod() { return (hfe::settings ? hfe::settings->stringGet("GSModDirectory", "") : std::string()) + "/"; }
+std::string folderOfLevel() { return folderOfMod() + s_path; }
 
 bool readOpen(const std::string& name, std::string& text)
 {
@@ -425,6 +436,16 @@ bool readOpen(const std::string& name, std::string& text)
         text.append(bytes, static_cast<size_t>(file.gcount()));
     }
     return true;
+}
+
+bool Open::changed(const std::string& name)
+{
+    std::string now;
+    readOpen(name, now);
+    const bool same = now == text, result = same && fresh;
+    text.swap(now);
+    fresh = !same;
+    return result;
 }
 
 void run(std::string text, const std::string& name)
@@ -464,11 +485,11 @@ void run(std::string text, const std::string& name)
 void runMap()
 {
     std::string text;
-    readOpen(folderOfLevel() + kMapFile, s_open.text);
-    s_open.fresh = false;
-    if (textOf(s_path + kMapFile, text) && text != s_open.text)
+    readOpen(folderOfLevel() + kMapFile, s_openMap.text);
+    s_openMap.fresh = false;
+    if (textOf(s_path + kMapFile, text) && text != s_openMap.text)
         run(text, std::string(kMapFile) + " of the level");
-    run(s_open.text, folderOfLevel() + kMapFile);
+    run(s_openMap.text, folderOfLevel() + kMapFile);
 }
 
 // An order, from whoever may give one.
@@ -495,35 +516,38 @@ void obeyAll()
     s_order.on = s_order.ends = false;
 }
 
-// Who makes a map has its file open beside the game: it is read again when it has changed, and has been the same twice. Not while others
-// play against who hosts the match: refusal.
+// Who makes a map or a mod has its file open beside the game: it is read again when it has changed. Not while others play against who hosts
+// the match: refusal.
 void watch(double seconds)
 {
-    s_open.since += seconds;
-    if (s_open.since < 1.0 || s_demo || !s_settings.maps)
+    s_sinceOpen += seconds;
+    if (s_sinceOpen < 1.0 || s_demo)
         return;
 #if !DEDICATED
     if (playsWithOthers())
         return;
 #endif
-    s_open.since = 0.0;
-    std::string text;
-    readOpen(folderOfLevel() + kMapFile, text);
-    if (text != s_open.text)
-    {
-        s_open.text = text;
-        s_open.fresh = true;
+    s_sinceOpen = 0.0;
+    const bool ofMap = s_settings.maps && s_openMap.changed(folderOfLevel() + kMapFile), ofMod = s_openMod.changed(folderOfMod() + kModFile);
+    if (!ofMap && !ofMod)
         return;
-    }
-    if (!s_open.fresh)
-        return;
+    if (ofMod)
+        s_ofMod = {};
     const std::string now = kinds().nameOf(s_weather.state().kind), fixed = lower(s_settings.kind);
     const Settings was = s_settings;
     s_settings = s_own;
     s_order.on = s_order.ends = false;
     readLevel();
+#if !DEDICATED
+    if (ofMod)
+    {
+        sounds::levelBegins();
+        groundBegins();
+    }
+#endif
     s_loading = s_ofMap = true;
-    runMap();
+    if (s_settings.maps)
+        runMap();
     s_loading = s_ofMap = false;
     if (s_ruled)
     {
@@ -541,7 +565,8 @@ void watch(double seconds)
         s_weather.again(mode, kindHere(), kind, kSoon);
     else
         s_weather.setMode(mode, kindHere(), kSoon);
-    say("%s", folderOfLevel() + kMapFile + " has been read again: " + nameOf(mode) + (mode == Fixed ? " " + s_settings.kind : std::string()));
+    say("%s", (ofMod ? folderOfMod() + kModFile : folderOfLevel() + kMapFile) + " has been read again: " + nameOf(mode)
+                  + (mode == Fixed ? " " + s_settings.kind : std::string()));
     obeyAll();
 }
 
@@ -780,6 +805,8 @@ void levelBegins(const std::string& levelPath, const std::string& levelName, boo
     s_path = levelPath;
     s_night = isNightLevel(levelName);
     readLevel();
+    readOpen(folderOfMod() + kModFile, s_openMod.text);
+    s_openMod.fresh = false;
     s_order.on = s_order.ends = false;
     s_land.forget();
     foretell();

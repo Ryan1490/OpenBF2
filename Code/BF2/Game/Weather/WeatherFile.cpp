@@ -270,24 +270,28 @@ void File::read(const std::string& text, Kinds& kinds, const std::string& folder
         {
             in = Nothing;
             Recording recording;
-            recording.files = words.size() > 2 ? placed(words[2], folder) : std::string();
+            const bool none = words.size() > 2 && lower(words[2]) == "none";
+            recording.files = words.size() > 2 && !none ? placed(words[2], folder) : std::string();
             if (!known(kSounds, second, all))
                 trouble = "sound <what> <files> [volume]; what: " + all;
-            else if (recording.files.empty() || (words.size() > 3 && !number(words, 3, 0.0f, 4.0f, recording.volume)))
-                trouble = "sound " + second + " <file>[,<file>...] [volume]";
+            else if ((recording.files.empty() && !none) || (words.size() > 3 && !number(words, 3, 0.0f, 4.0f, recording.volume)))
+                trouble = "sound " + second + " <file>[,<file>...] [volume], or none";
             else
                 m_sounds[second] = recording;
         }
         else if (word == "texture")
         {
             in = Nothing;
-            const std::string file = words.size() > 2 ? placed(words[2], folder) : std::string();
+            Picture picture;
+            picture.file = words.size() > 2 ? placed(words[2], folder) : std::string();
             if (!known(kTextures, second, all))
                 trouble = "texture <what> <file>; what: " + all;
-            else if (file.empty() || file.find(',') != std::string::npos)
-                trouble = "texture " + second + " <file>";
+            else if (picture.file.empty() || picture.file.find(',') != std::string::npos
+                     || (words.size() > 3 && !number(words, 3, 0.25f, 64.0f, picture.metres))
+                     || (words.size() > 4 && !number(words, 4, 0.0f, 4.0f, picture.strength)))
+                trouble = "texture " + second + " <file>" + (second == "snow" ? " [metres that it covers] [strength]" : "");
             else
-                m_textures[second] = file;
+                m_textures[second] = picture;
         }
         else if (word == "material")
         {
@@ -452,9 +456,9 @@ const Recording* File::sound(const std::string& role) const
     return found == m_sounds.end() ? 0 : &found->second;
 }
 
-const std::string* File::texture(const std::string& role) const
+const Picture* File::texture(const std::string& role) const
 {
-    const std::map<std::string, std::string>::const_iterator found = m_textures.find(role);
+    const std::map<std::string, Picture>::const_iterator found = m_textures.find(role);
     return found == m_textures.end() ? 0 : &found->second;
 }
 
