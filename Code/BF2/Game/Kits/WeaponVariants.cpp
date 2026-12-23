@@ -205,6 +205,15 @@ const Rack& rack()
 
 const world::IObjectTemplate* variantOf(const std::string& weapon, const std::vector<std::string>& accessories)
 {
+    std::string first;
+    std::vector<std::string> with;
+    if (!accessories.empty() && isVariant(rack(), weapon, first, with))
+    {
+        if (accessories.size() != 1 || accessories[0] != kNothing)
+            return variantOf(first, accessories);
+        world::IObjectTemplate* const bare = world::objectTemplateManager ? world::objectTemplateManager->getTemplate(first) : 0;
+        return bare && bare->queryInterface(world::IID_IItemTemplate) ? bare : 0;
+    }
     const world::IObjectTemplate* const base = world::objectTemplateManager ? world::objectTemplateManager->getTemplate(weapon) : 0;
     const std::vector<std::string> fit = base ? chosen(rack(), weapon, accessories) : std::vector<std::string>();
     if (!base || fit.empty())
@@ -288,8 +297,15 @@ void preCacheVariants(const std::vector<std::string>& weapons)
         count += weapon != 0;
     };
     s_loading = true;
-    for (const std::string& weapon : weapons)
+    std::set<std::string> known;
+    for (const std::string& listed : weapons)
     {
+        std::string weapon = listed;
+        std::vector<std::string> with;
+        if (isVariant(s_rack, listed, weapon, with))
+            use(world::objectTemplateManager->getTemplate(weapon));         // no kit has it
+        if (!known.insert(weapon).second)
+            continue;
         std::string start = weapon + "__";
         std::transform(start.begin(), start.end(), start.begin(), [](char letter) { return static_cast<char>(std::tolower(static_cast<unsigned char>(letter))); });
         for (const auto& ready : s_rack.ready)

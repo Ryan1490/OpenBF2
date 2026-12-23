@@ -143,8 +143,31 @@ void shared()
               && std::fabs(up - 0.3) < 1e-9, "a sight that is a part of the weapon, whose nose points up a little");
 }
 
+// A kit of the mod has a weapon that is a variant already.
+void variants()
+{
+    Rack rack;
+    std::vector<std::string> complaints;
+    readAccessories("AccessoryTemplate.create acog optic\nAccessoryTemplate.create reflex optic\nAccessoryTemplate.create silencer barrel\n"
+                    "WeaponTemplate.variant l85 acog l85_acog\nWeaponTemplate.variant l85 reflex l85_reflex\nWeaponTemplate.variant l85 reflex+silencer l85_reflex_s\n", rack, complaints);
+    typedef std::vector<std::string> Names;
+    const Names reflex(1, "reflex"), acog(1, "acog"), silencer(1, "silencer"), none(1, kNothing);
+    check(complaints.empty() && fitting(rack, "l85_Reflex").size() == 3, "it takes what the weapon it was made from takes");
+    check(worn(rack, "l85_reflex", Names()) == reflex && worn(rack, "l85", Names()).empty(), "its own sight is on it");
+    check(choiceFor(rack, "l85_reflex", acog) == acog && worn(rack, "l85_reflex", acog) == acog, "another one in its place");
+    check(choiceFor(rack, "l85_reflex", reflex).empty(), "its own again: nothing is chosen");
+    check(choiceFor(rack, "l85_reflex", Names()) == none && worn(rack, "l85_reflex", none).empty(), "all off");
+    check(chosen(rack, "l85_reflex", none) == none && chosen(rack, "l85", none).empty(), "that is no accessory of any other weapon");
+    check(chosen(rack, "l85_reflex", silencer).empty(), "the mod does not have it with a silencer alone: it stays as it is");
+    Names both = reflex;
+    both.push_back("silencer");
+    check(choiceFor(rack, "l85_reflex", both) == both, "one more on it");
+    check(readyMade(rack, "l85", both) == "l85_reflex_s", "which the mod has as well");
+}
+
 int main()
 {
+    variants();
     shared();
     Rack rack;
     std::vector<std::string> complaints;

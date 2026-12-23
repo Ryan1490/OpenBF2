@@ -478,11 +478,15 @@ void beforePickup(world::IObject* object, world::IPlayer* player)
     server()->tellKit(object);
 }
 
+const unsigned char kNoAccessory = 255;                 // kNothing, over the network
+
 std::vector<unsigned char> numbersOf(const std::vector<std::string>& accessories)
 {
     std::vector<unsigned char> numbers;
+    if (accessories.size() == 1 && accessories[0] == kNothing)
+        numbers.push_back(kNoAccessory);
     for (const std::string& name : accessories)
-        for (std::size_t i = 0; accessoryOf(rack(), name) && i < rack().accessories.size() && i < 256; ++i)
+        for (std::size_t i = 0; accessoryOf(rack(), name) && i < rack().accessories.size() && i < kNoAccessory; ++i)
             if (&rack().accessories[i] == accessoryOf(rack(), name))
                 numbers.push_back(static_cast<unsigned char>(i));
     return numbers;
@@ -492,7 +496,9 @@ std::vector<std::string> namesOf(const std::vector<unsigned char>& numbers)
 {
     std::vector<std::string> names;
     for (const unsigned char number : numbers)
-        if (number < rack().accessories.size())
+        if (number == kNoAccessory)
+            names.push_back(kNothing);
+        else if (number < rack().accessories.size())
             names.push_back(rack().accessories[number].name);
     return names;
 }

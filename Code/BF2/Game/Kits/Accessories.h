@@ -59,6 +59,7 @@ struct Rack
     std::map<std::string, std::string>                                   eyes;            // weapon: his eye behind its own sights, "0/0.143/-0.219/0.59"
     std::map<std::string, Dot>                                           dots;            // weapon: in the sight that is a part of its own mesh
     std::map<std::string, std::string>                                   ready;           // "weapon a+b": a weapon that the mod has already
+    std::map<std::string, std::pair<std::string, std::vector<std::string>>> variants;     // and that one: which weapon it is, with what
     std::map<std::string, std::string>                                   bare;            // "weapon type": its mesh with such an accessory on it
     std::map<std::string, std::vector<std::pair<std::string, std::string>>> hidden;       // "weapon type": or its own without what lies in these boxes
 };
@@ -76,6 +77,15 @@ std::vector<const Accessory*> fitting(const Rack& rack, const std::string& weapo
 
 // Of what somebody wants, what the weapon can have at the same time: known ones that fit, the first of each type, in the order of the rack.
 std::vector<std::string> chosen(const Rack& rack, const std::string& weapon, const std::vector<std::string>& wanted);
+
+// A kit of the mod can have such a weapon (WeaponTemplate.variant) from the start. It is then the weapon that it was made from, with its own
+// accessories on it as long as somebody chooses nothing; this instead of accessories takes them all off.
+extern const char* const kNothing;                                          // "none"
+bool isVariant(const Rack& rack, const std::string& weapon, std::string& base, std::vector<std::string>& with);
+
+// What is on the weapon when somebody has chosen that, and what to choose so that this is on it.
+std::vector<std::string> worn(const Rack& rack, const std::string& weapon, const std::vector<std::string>& choice);
+std::vector<std::string> choiceFor(const Rack& rack, const std::string& weapon, const std::vector<std::string>& worn);
 
 // How the weapon moves in the view when he aims with that on it, as Accessory::eye; empty: it does not.
 std::string aimedWith(const Rack& rack, const std::string& weapon, const Accessory& accessory);
