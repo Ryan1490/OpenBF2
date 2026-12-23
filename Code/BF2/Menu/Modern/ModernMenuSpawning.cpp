@@ -21,6 +21,7 @@
 #include "../../Game/Kits/KitEngine.h"
 #include "../../Game/Kits/WeaponVariants.h"
 #include "../../Game/Kits/SpawnCamera.h"
+#include "../../Game/Pages/PagesEngine.h"
 #include "../../Game/Objects/IControlPoint.h"
 #include "../../Game/Objects/IObjectTemplate.h"
 #include "../../Game/Objects/IPlayer.h"
@@ -297,7 +298,7 @@ void fillKit(modernmenu::SpawnScreen& screen, const Help& help)
         levelKept(team, place, own->name + kUnlocks, offers);
     else if (player)
         setLevel(team, place, 0);               // each thing is asked for by itself, and takes the place of what the mod has there
-    screen.maxWeight = file ? file->maxWeight : 0.0;
+    screen.maxWeight = file && pages::feature("weight") ? file->maxWeight : 0.0;
     for (int slot = kits::kFirstSlot; slot <= kits::kLastSlot; ++slot)
     {
         modernmenu::SpawnSlot one;
@@ -573,9 +574,9 @@ static void tellCamera()
 {
     spawncamera::Wish wish;
     wish.on = s.shown;
-    wish.group = selection() ? selection()->chosenSpawnGroup() : 0;
-    wish.mate = s.shown ? s.mate : -1;
-    wish.enters = !wants("spawn.enters", "0");
+    wish.group = selection() && pages::feature("placeView") ? selection()->chosenSpawnGroup() : 0;
+    wish.mate = s.shown && kits::squadView() ? s.mate : -1;
+    wish.enters = !wants("spawn.enters", "0") && pages::feature("flyIn");
     wish.still = wants("style.still", "1");
     spawncamera::wish(wish);
 }

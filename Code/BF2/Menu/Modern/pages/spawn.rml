@@ -84,7 +84,7 @@
 
 	<!-- where he comes in -->
 	<div id="spawnSide" data-class-filled="cardFull">
-	<template src="card"></template>
+	<div id="spawnMap" data-class-filled="cardFull"><template src="card"></template></div>
 	<div id="spawnWhere">
 		<div class="spawnCaption">{{ 'spawn.at' | t }}</div>
 		<div class="spawnPlaces">

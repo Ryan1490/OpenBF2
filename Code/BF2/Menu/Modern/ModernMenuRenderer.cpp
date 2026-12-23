@@ -156,6 +156,19 @@ bool RendererD3D9::beginFrame(int x, int y, int width, int height, int screenWid
     m_device->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
     m_device->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
     m_device->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+
+    m_masks = false;
+    m_mask = 0;
+    IDirect3DSurface9* depth = nullptr;
+    if (SUCCEEDED(m_device->GetDepthStencilSurface(&depth)) && depth)
+    {
+        D3DSURFACE_DESC about = {};
+        depth->GetDesc(&about);
+        const D3DFORMAT readable = static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z'));       // a depth that shaders can read, with a stencil
+        m_masks = (about.Format == D3DFMT_D24S8 || about.Format == D3DFMT_D24FS8 || about.Format == D3DFMT_D24X4S4 || about.Format == D3DFMT_D15S1 || about.Format == readable)
+               && about.Width >= static_cast<UINT>(x + width) && about.Height >= static_cast<UINT>(y + height);
+        depth->Release();
+    }
     return true;
 }
 
@@ -324,6 +337,36 @@ void RendererD3D9::SetScissorRegion(Rml::Rectanglei region)
     const RECT rect = { m_originX + region.Left(), m_originY + region.Top(), m_originX + region.Right(),
                         m_originY + region.Bottom() };
     m_device->SetScissorRect(&rect);
+}
+
+void RendererD3D9::EnableClipMask(bool enable)
+{
+    m_device->SetRenderState(D3DRS_STENCILENABLE, enable && m_masks ? TRUE : FALSE);
+}
+
+// As the renderers that come with RmlUi do it: inside, the stencil has the value that is asked for afterwards.
+void RendererD3D9::RenderToClipMask(Rml::ClipMaskOperation operation, Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation)
+{
+    if (!m_masks)
+        return;
+    const bool within = operation == Rml::ClipMaskOperation::Intersect;
+    if (!within)
+        m_device->Clear(0, nullptr, D3DCLEAR_STENCIL, 0, 1.0f, 0);
+    m_device->SetRenderState(D3DRS_STENCILENABLE, TRUE);
+    m_device->SetRenderState(D3DRS_STENCILMASK, 0xFFFFFFFF);
+    m_device->SetRenderState(D3DRS_STENCILWRITEMASK, 0xFFFFFFFF);
+    m_device->SetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
+    m_device->SetRenderState(D3DRS_STENCILREF, 1);
+    m_device->SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
+    m_device->SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+    m_device->SetRenderState(D3DRS_STENCILPASS, within ? D3DSTENCILOP_INCRSAT : D3DSTENCILOP_REPLACE);
+    m_device->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
+    RenderGeometry(geometry, translation, 0);
+    m_device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x0F);
+    m_device->SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
+    m_device->SetRenderState(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
+    m_mask = within ? m_mask + 1 : operation == Rml::ClipMaskOperation::SetInverse ? 0 : 1;
+    m_device->SetRenderState(D3DRS_STENCILREF, m_mask);
 }
 
 void RendererD3D9::SetTransform(const Rml::Matrix4f* transform)

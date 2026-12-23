@@ -204,6 +204,7 @@ void Home::bind()
     };
     on("go", [this](const Rml::VariantList& with) { go(word(with, 0)); });
     on("act", [this](const Rml::VariantList& with) { act(word(with, 0)); });
+    on("pageAct", [this](const Rml::VariantList& with) { m_game.pageAct(word(with, 0)); });
 
     on("pickProfile", [this](const Rml::VariantList& with) {
         m_profile = number(with, 0);

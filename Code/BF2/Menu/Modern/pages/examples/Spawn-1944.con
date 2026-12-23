@@ -1,0 +1,33 @@
+rem An example for docs/pages.md: the page of the spawn for a mod of the Second World War.
+rem As Pages/Spawn.con in Menu_server.zip of the mod. Battlefield 2 1.50 does not read this folder.
+
+rem ---- nothing that there was not
+pageBuilder.setFeature       mateCamera 0
+pageBuilder.setFeature       flyIn 0
+
+rem ---- colours and corners of all pages
+pageBuilder.setColor         accent 0.78 0.64 0.35
+pageBuilder.setColor         panel 0.11 0.10 0.08
+pageBuilder.setColor         text 0.91 0.88 0.80
+pageBuilder.setColor         soft 0.66 0.61 0.50
+pageBuilder.setCorners       0.1
+
+rem ---- the squad under the map, the button in the middle
+pageBuilder.placeBlock       squad right bottom 56 220 260
+pageBuilder.placeBlock       places right bottom 340 220 270 160
+pageBuilder.placeBlock       go center bottom 0 210 420 56
+pageBuilder.placeBlock       kit wide bottom 56 40 56 148
+
+rem ---- boxes of the kit like plates of metal
+pageBuilder.setBlockColor    kit.item 0.17 0.15 0.11 0.95
+pageBuilder.setBlockBorder   kit.item 1 0.78 0.64 0.35 0.45
+pageBuilder.setBlockColor    kit.item.chosen 0.42 0.34 0.16 1
+pageBuilder.setBlockTextCase classes.item upper
+pageBuilder.setBlockTextSpacing classes.item 1
+
+rem ---- 4:3: the kit takes two rows there
+pageBuilder.forWindow        0 1.5
+pageBuilder.placeBlock       go center bottom 0 340 420 56
+pageBuilder.placeBlock       squad right bottom 56 350 260
+pageBuilder.placeBlock       places right bottom 340 350 270 160
+pageBuilder.placeBlock       kit wide bottom 56 40 56 286

@@ -2,6 +2,7 @@
 #include "KitEngine.h"
 #include "KitContents.h"
 #include "WeaponVariants.h"
+#include "../Pages/PagesEngine.h"
 
 #include "../GameClient/GameClient.h"
 #include "../GameLogic/ServerGameLogic.h"
@@ -215,7 +216,7 @@ int  s_looksAt = -1;                            // the player of this computer
 
 } // anonymous namespace
 
-bool squadView() { return s_squadView; }
+bool squadView() { return s_squadView && pages::feature("mateCamera"); }
 void setSquadView(bool on) { s_squadView = on; }
 
 void look(int mate)
@@ -245,7 +246,7 @@ bool lookReceived(world::IPlayer* player, const void* data, unsigned int size)
 
 world::IPlayer* lookedAt(world::IPlayer& player)
 {
-    const std::map<int, int>::const_iterator one = s_squadView ? s_looks.find(player.getId()) : s_looks.end();
+    const std::map<int, int>::const_iterator one = squadView() ? s_looks.find(player.getId()) : s_looks.end();
     if (one == s_looks.end() || player.getIsAlive() || !player.getSquadId())
         return 0;
     world::IPlayer* const mate = world::playerManager->getPlayerFromId(one->second);
@@ -266,7 +267,7 @@ void setUnlockAll(bool on)
     openUnlocks();
 }
 
-bool accessories() { return isGuest() ? s_sameRack : s_accessories; }
+bool accessories() { return (isGuest() ? s_sameRack : s_accessories) && pages::feature("accessories"); }
 void setAccessories(bool on)
 {
     const bool before = s_accessories;
@@ -280,7 +281,7 @@ std::vector<const Accessory*> accessoriesFor(const std::string& weapon)
     return accessories() ? fitting(rack(), weapon) : std::vector<const Accessory*>();
 }
 
-bool botsChoose() { return s_botsChoose; }
+bool botsChoose() { return s_botsChoose && pages::feature("botKits"); }
 void setBotsChoose(bool on) { s_botsChoose = on; }
 
 // Somebody else's server: false for the one in this program.
@@ -291,7 +292,7 @@ GameServer* server()
     return game ? static_cast<GameServer*>(static_cast<IGameServer*>(game->queryInterface(IID_IGameServer))) : 0;
 }
 
-int mixing() { return isGuest() ? (std::max)(0, s_serverMixing) : s_mixing; }
+int mixing() { return !pages::feature("kitChoice") ? static_cast<int>(AsTheMod) : isGuest() ? (std::max)(0, s_serverMixing) : s_mixing; }
 
 void setMixing(int value)
 {
@@ -427,7 +428,7 @@ void fill(world::IObject* object, world::IPlayer* player)
     }
     const int team = player->getTeam(), place = player->getKit();
     std::vector<Choice> wanted = !player->getIsAIPlayer() ? wishOf(player->getId(), team, place)
-        : s_botsChoose && (mixing() != AsTheMod || fileOf(team, place)) ? drawn(offersFor(team, place), gunOfBots, throwDice)
+        : botsChoose() && (mixing() != AsTheMod || fileOf(team, place)) ? drawn(offersFor(team, place), gunOfBots, throwDice)
                                                                         : std::vector<Choice>();
     if (player->getIsAIPlayer() && s_botsChoose && s_accessories && !rack().accessories.empty())
         for (int slot = kFirstSlot; slot <= kLastSlot; ++slot)
@@ -449,7 +450,7 @@ void fill(world::IObject* object, world::IPlayer* player)
     if (!own)
         return;
     const File* const file = fileOf(team, place);
-    const std::vector<Choice> given = accepted(*own, offersFor(team, place), file ? file->maxWeight : 0.0, wanted,
+    const std::vector<Choice> given = accepted(*own, offersFor(team, place), file && pages::feature("weight") ? file->maxWeight : 0.0, wanted,
         [&](const std::string& item) { return carried(team, item); },
         [&](const Offer& offer) { return offer.level == 0 || player->isUnlocked(offer.place, team, offer.level); },
         [](const std::string& item, const std::vector<std::string>& with) { return s_accessories ? chosen(rack(), item, with) : std::vector<std::string>(); });

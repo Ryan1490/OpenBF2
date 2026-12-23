@@ -21,6 +21,7 @@
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/IEventListener.h"
 #include "../../Game/MapPictures.h"
+#include "../../Game/Pages/PagesEngine.h"
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Main/BF2Engine.h"
 #include "../../Game/Main/Game.h"
@@ -152,7 +153,7 @@ public:
     // docs/modern-menu.md: this menu in place of the original one.
     bool replacesMenu() const
     {
-        return started && !m_failed && graphics::active() && graphics::value(graphics::settingNamed("page.menu")) != "original";
+        return started && !m_failed && graphics::active() && dice::hfe::pages::feature("menuPages") && graphics::value(graphics::settingNamed("page.menu")) != "original";
     }
 
     bool onOwnPage() const { return !shown && m_page >= static_cast<int>(modernmenu::Page::Home); }
@@ -225,7 +226,7 @@ public:
             paused = false;                         // the game ended below it
         m_cornerShown = false;
         const bool spawned = spawns;
-        spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && graphics::value(graphics::settingNamed("page.spawn")) == "modern",
+        spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && dice::hfe::pages::feature("spawnPage") && graphics::value(graphics::settingNamed("page.spawn")) == "modern",
                                  m_scoresKey != 0);
         const int page = pageOf(frame);
         if (frame.world && mappictures::taking())
@@ -666,6 +667,14 @@ public:
     bool canExchange() override { return player::canExchange(); }
     void exchange() override { player::exchange(); }
 
+    const dice::hfe::pages::Book* book(unsigned& said, bool& outlined) override
+    {
+        const dice::hfe::pages::Book& book = dice::hfe::pages::book();
+        said = dice::hfe::pages::said();
+        outlined = dice::hfe::pages::outlined();
+        return &book;
+    }
+
     modernmenu::Look look() override
     {
         const auto chosen = [](const char* name) { return graphics::value(graphics::settingNamed(name)); };
@@ -999,6 +1008,7 @@ private:
         folders.push_back(beside + "/ModernMenu");
         m_ui = uiFactory ? uiFactory(*this, engineGame(), device, folders) : 0;
         m_failed = !m_ui;
+        dice::hfe::pages::setLister(blocksOf);
         QueryPerformanceCounter(&ended);
         modern::log(m_ui ? "ready after " + std::to_string((ended.QuadPart - begun.QuadPart) * 1000 / second.QuadPart) + " ms"
                          : std::string("no page of graphics settings; the settings themselves work as before"));
@@ -1006,6 +1016,8 @@ private:
             close();
         return m_ui;
     }
+
+    static std::string blocksOf(const std::string& page);       // pageBuilder.list
 
     modernmenu::Ui* m_ui = 0;
     bool            m_failed = false;
@@ -1041,6 +1053,8 @@ Overlay& overlay()
     static Overlay value;
     return value;
 }
+
+std::string Overlay::blocksOf(const std::string& page) { return overlay().m_ui ? overlay().m_ui->blocks(page) : std::string("no page has been drawn yet"); }
 
 } // anonymous namespace
 
