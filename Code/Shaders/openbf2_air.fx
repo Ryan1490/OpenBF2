@@ -87,8 +87,9 @@ float SunAround(float2 at, float along)
 	return lit * 0.125;
 }
 
-// How much of the sky a slice sees, `wide` metres around its middle: a tree is no roof for a mist. And a roof ends at a line: by one look
-// the whole slice would be under it or not, and whatever stands there would beat, lighter and darker, as one runs up to it.
+// How much of the sky a slice sees, `wide` metres around its middle: half of that is all of it, for a tree is no roof for a mist. And a
+// roof ends at a line: by one look the whole slice would be under it or not, and whatever stands there would beat, lighter and darker, as
+// one runs up to it.
 float OpenAround(float3 place, float wide)
 {
 	float open = 0.0;
@@ -98,9 +99,9 @@ float OpenAround(float3 place, float wide)
 		float2 turn;
 		sincos(k * 2.4, turn.x, turn.y);
 		float4 at = FromAbove(place + float3(turn.x, 0.0, turn.y) * (wide * sqrt((k + 0.5) * 0.125)), close, known);
-		open += max(RoofLook(at), 1.0 - known) * 0.125;
+		open += max(RoofLook(at), 1.0 - known) * 0.25;
 	}
-	return max(open, CarriedIn(place));
+	return max(saturate(open), CarriedIn(place));
 }
 
 // So far into the volume: how much of the mist there is, against that on the ground, and the wisp that lies there. `shows`: of the wisps.
@@ -170,9 +171,10 @@ float4 PlacePixel(Corner input, uniform bool shafts) : COLOR0
 	// As MistAlong, with what stands between the sun and this place.
 	float share = WeatherData[23].w;
 	float lit = CloudsOver(place) / WeatherData[6].w;
-	// In thick air the light comes from all around: what is shaded there within some ten metres is as bright as the rest.
 	if (shafts)
-		lit *= lerp(SunAround(at, along), 1.0, saturate(20.0 * (fog + sand)));
+		lit *= SunAround(at, along);
+	// In thick air the light comes from all around: neither the shade of a tree nor that of a cloud shows in it.
+	lit = lerp(lit, 1.0, saturate(20.0 * (fog + sand)));
 	float3 sun = MistSun(way) * lit * AirWarm.rgb;
 	float3 light = color * (1.0 - share + share * sun) * (0.6 + 0.4 * open);
 	if (shafts && AirClouds.w > 0.5)

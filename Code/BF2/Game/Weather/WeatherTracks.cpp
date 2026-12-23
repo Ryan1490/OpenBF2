@@ -143,8 +143,8 @@ bool struck(const Vec3& place, float up, float size, int material)
     // What is larger is of an explosion: blown.
     if (size < 0.6f && within(place, 0.5f * kSeen))
     {
-        const float turn = turnAt(place), reach = std::max(0.045f, std::min(0.12f, 0.5f * size));
-        add(Shot, place, reach * std::sin(turn), reach * std::cos(turn), reach, 0.65f, turn);
+        const float turn = turnAt(place), reach = std::max(0.055f, std::min(0.13f, 0.6f * size));
+        add(Shot, place, reach * std::sin(turn), reach * std::cos(turn), reach, 0.95f, turn);
     }
     return true;
 }

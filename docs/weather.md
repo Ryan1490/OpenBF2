@@ -334,8 +334,8 @@ has the clouds made beside the game, at half of the cores, for a second or so. A
   horizon with the distance, later than the ground does and by the square: with the ground's own slope a mist that shines in the sun
   ended in a white arc. At its finest the shadows of the sun lie in it, eight
   looks for each cell, and the eight lamps, fires and explosions that count most for the camera light it around them (`lampsNear`).
-  The thicker the air, the less of the shadows is left in it: none in a storm of sand, or the shade of each tree would go over the picture as
-  one runs past. Its wisps begin 9 metres away and are all there at 69: what is close to the eye lies over the whole picture, which went lighter and darker
+  The thicker the air, the less of the shadows is left in it: none in a storm of sand, or the shade of each tree and of each cloud would go
+  over the whole picture. Its wisps begin 9 metres away and are all there at 69: what is close to the eye lies over the whole picture, which went lighter and darker
   with each of them that one ran through. A slice of the volume is up to some metres deep. It looks for the wisps in three places and for a
   roof in eight, over its depth and 6 metres at least, or the foot of a wall would blink as the slices go over it.
 - **Roofs**: two maps of 2048 texels seen from straight above, 96 metres around the camera and the whole level, from the geometry of
