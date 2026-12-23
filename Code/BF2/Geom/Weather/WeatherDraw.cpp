@@ -1011,8 +1011,8 @@ void prepareLevel()
     const weather::Shared* const from = shared();
     if (from && from->expected)
     {
-        readyPictures();
         takeTextures();
+        readyPictures();
         clouds::shapes();
         clouds::details();
     }
