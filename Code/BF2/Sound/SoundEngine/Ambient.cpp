@@ -5,6 +5,7 @@
 #include "Sound.h"
 #include "SoundEvaluator.h"
 #include "BfSoundEngine.h"
+#include "SoundMix.h"
 #include "../../Platform/X87Compat.h"
 
 #include <cmath>
@@ -188,14 +189,14 @@ void AmbientPlayer::play(ISound* sound, float fadeSeconds)
         sound = g_nullSound;
     if (m_next)
     {
-        if (sound != m_next)
+        // [CHOSEN, not recovered] #16. A -> B, briefly request C, then return
+        // to B before its fade ends. The queued C must not play at completion.
+        if (sound == m_next && m_pending && soundmix::enabled(soundmix::StableZones))
         {
-            sound->addRef();
-            if (m_pending)
-                m_pending->release();
-            m_pending = sound;
-            m_pendingFade = fadeSeconds;
+            m_pending->release();
+            m_pending = 0;
         }
+        queuePending(sound, fadeSeconds);
     }
     else
     {
@@ -209,6 +210,9 @@ void AmbientPlayer::stopAll(float /*fadeSeconds - unused, as shipped*/)
     stopSlot(&m_current);
     stopSlot(&m_next);
     stopSlot(&m_pending);
+    m_fadeEnd = -1;
+    m_t = 0.0f;
+    m_obstructionTarget = m_smoother.value = 0.0f;
 }
 
 // Advance the fade parameter; when the window ends, retire the old sound,

@@ -320,7 +320,13 @@ void SoundTemplate::setReverbLevel(float r)       { m_reverbLevel = clamp01(r); 
 void SoundTemplate::setConeOuterVolume(float v)   { m_coneOuterVolume = clamp01(v); }
 void SoundTemplate::setGlobalEffectLevel(float l) { m_globalEffectLevel = clamp01(l); }
 
-void SoundTemplate::setMinDistance(float d)        { m_minDistance = d; recomputeDistances(); }
+void SoundTemplate::setMinDistance(float d)
+{
+    if (m_zoneReferences && g_soundEngineInstance && m_minDistance != d)
+        g_soundEngineInstance->m_triggers.invalidateZones();
+    m_minDistance = d;
+    recomputeDistances();
+}
 void SoundTemplate::setHalfVolumeDistance(float d) { m_halfVolumeDistance = d; recomputeDistances(); }
 
 // 0, 1 or 2; negatives clamp to 0, anything above to 2.
@@ -334,6 +340,9 @@ void SoundTemplate::setStopType(int t)
 
 void SoundTemplate::setPosition(const Vec3& p)
 {
+    if (m_zoneReferences && g_soundEngineInstance &&
+        (p.x != m_position.x || p.y != m_position.y || p.z != m_position.z))
+        g_soundEngineInstance->m_triggers.invalidateZones();
     m_position = p;
 }
 
@@ -354,6 +363,8 @@ void SoundTemplate::setDirection(const Vec3& d)
 
 void SoundTemplate::setRadius(float r)
 {
+    if (m_zoneReferences && g_soundEngineInstance && m_radius != r)
+        g_soundEngineInstance->m_triggers.invalidateZones();
     m_radius = r;
     if (r < 0.0f)
         m_radius = 0.0f;

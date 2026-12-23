@@ -131,6 +131,7 @@ public:
     struct Layer { float minDistance, halfDistance, volume, rolloff; };
     std::vector<Layer>        m_layers;             // all the recordings of the shot, nearest first
     int                       m_layer;              // this one's place among them
+    unsigned                  m_zoneReferences = 0; // [CHOSEN, not recovered] #16, DLL only
 };
 
 // 0x58 bytes: the node a released-but-sounding Sound plays from. Two tables: the obstruction

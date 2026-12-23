@@ -7,6 +7,7 @@
 #define SOUND_SOUNDENGINE_SOUNDTRIGGER_H
 
 #include "../../Math/Vec3.h"
+#include "ZoneIndex.h"
 
 #include <vector>
 
@@ -36,6 +37,16 @@ public:
     /* +0x04 */ std::vector<Sound*> m_triggers;
     /* +0x10 */ Sound* m_current;
     /* +0x14 */ bool   m_changed;                   // an explicit trigger was cleared: next fade is forced
+
+    // [CHOSEN, not recovered] #16. Only this DLL owns the manager. An edit
+    // invalidates the static tree until sort(), never rebuild it inside update().
+    void invalidateZones() { m_zones.invalidate(); m_selected = -2; }
+private:
+    acoustics::Zone zone(int rank) const;
+    Sound* selectZone(const Vec3& p);
+    acoustics::ZoneIndex m_zones;
+    int m_selected = -2;
+    Vec3 m_lastPosition = {};
 };
 
 } // namespace hfe
