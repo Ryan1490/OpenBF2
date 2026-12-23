@@ -51,7 +51,7 @@ struct View
 {
     bool        there;
     bool        night;                          // OpenBF2 makes it so, in the glass alone; else two scripts of the mod, as long as he aims
-    double      gain, colour[3];                // how many times brighter, and in which colour
+    double      gain, colour[3];                // how many times brighter at most, and in which colour
     std::string on, off;
 };
 
