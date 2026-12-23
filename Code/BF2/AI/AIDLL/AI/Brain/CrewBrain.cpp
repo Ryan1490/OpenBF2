@@ -216,7 +216,7 @@ std::vector<unsigned int> seatsOf(Information* primary, int side)
 const NavmeshVehicle* wheelsOf(Information* primary)
 {
     if (!primary || !primary->isPrimary() || primary->isOfType(ITSoldier) || primary->isOfType(ITAir) || primary->isOfType(ITNaval)
-        || primary->isOfType(ITFixed) || !primary->getMobile() || !primary->getUnit() || !primary->getPhysical())
+        || primary->isOfType(ITFixed) || !primary->getMobile() || !primary->getUnit() || !primary->getPhysical() || !primary->getAIObject())
         return 0;
     NavmeshSystem& mesh = NavmeshSystem::instance();
     const NavmeshVehicle* const vehicle = mesh.vehicle(primary->getObjectId());
@@ -336,13 +336,14 @@ void muster(double time)
         births.erase(births.begin());
 }
 
-// Whether a human sits in it, or somebody of the other side.
+// Whether a human sits in it, or somebody of the other side. What has just been destroyed has no seat left to look at.
 bool isOthers(Information* primary, int side)
 {
     const std::vector<unsigned int> seats = seatsOf(primary, side);
     for (std::size_t i = 0; i < seats.size(); ++i)
     {
-        IAIObject* const seat = infoOf(seats[i])->getAIObject();
+        Information* const one = infoOf(seats[i]);
+        IAIObject* const seat = one ? one->getAIObject() : 0;
         const int player = seat ? seat->getPlayerId() : -1;
         IAIPlayer* const who = player < 0 ? 0 : players()->getPlayerFromId(player);
         if (who && (!who->getIsAIPlayer() || who->getSide() != side))
@@ -1286,7 +1287,8 @@ void seekThrough(Ride& ride, double time)
         const Vec3 gun = above(routeAt(ride.way, on), kTurret);
         const float away = std::max(0.1f, flat(gun, middle)), share = std::max(0.0f, away - block->reach - 1.5f) / away;
         const Vec3 near = {gun.x + (middle.x - gun.x) * share, gun.y + (middle.y - gun.y) * share, gun.z + (middle.z - gun.z) * share};
-        if (clearLine(gun, near, infoOf(ride.vehicle)->getAIObject()))
+        Information* const own = infoOf(ride.vehicle);
+        if (clearLine(gun, near, own ? own->getAIObject() : 0))
             break;
     }
     ride.hasStop = true;
