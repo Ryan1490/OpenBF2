@@ -30,6 +30,10 @@ void repair(int post);                          // the bots see to this one firs
 void post(bool takes);                          // he asks for the post, or gives it back
 void vote();                                    // against who has it
 void sky(bool on, double x, double z, double wide, double high);        // the level from above, behind the map
+void stills(const std::vector<modernmenu::Game::CommandStill>& all);        // the wall of the cameras: docs/cameras.md
+int  seenAgo(int squad);
+void levelEnds();
+bool pointAt(double across, double down, double& x, double& z);
 Backdrop feedNow();                             // docs/cameras.md: what a camera makes of the picture, that of a mate or that from above
 
 } // namespace commanding

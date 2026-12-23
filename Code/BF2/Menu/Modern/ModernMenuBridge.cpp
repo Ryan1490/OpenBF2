@@ -35,6 +35,7 @@
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Main/BF2Engine.h"
 #include "../../Game/Main/Game.h"
+#include "../../Game/Music/MusicEngine.h"
 #include "../../IO/Console/Console.h"
 #include "../../IO/Input/Input.h"
 #include "../../RendMisc/OverlayFrame.h"
@@ -268,6 +269,9 @@ public:
         const bool spawned = spawns;
         spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && dice::hfe::pages::feature("spawnPage") && graphics::value(graphics::settingNamed("page.spawn")) == "modern",
                                  m_scoresKey != 0);
+        std::string army;
+        const bool comes = spawns && spawning::waits(army);
+        music::frame(modern::pageLeaves(), comes, army, comes ? modern::levelNamed() : std::string());     // docs/music.md
         const int page = pageOf(frame);
         if (frame.world && mappictures::taking())
             mappictures::take(frame.save, frame.read, frame.height);
@@ -717,7 +721,7 @@ public:
             { "screen", "display" }, { "rate", "display" }, { "renderer", "display" },
             { "edges", "graphics" }, { "distance", "graphics" }, { "shadows", "graphics" }, { "light", "graphics" }, { "weather", "graphics" },
             { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "bots", "maps" },
-            { "volume", "sound" }, { "hud", "hud" }, { "field", "hud" }, { "combat", "hud" }, { "hits", "sound" }, { "command", "controls" }, { "pointer", "hud" }, { "view", "hud" }, { "free", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
+            { "volume", "sound" }, { "hud", "hud" }, { "field", "hud" }, { "combat", "hud" }, { "hits", "sound" }, { "music", "sound" }, { "command", "controls" }, { "pointer", "hud" }, { "view", "hud" }, { "free", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
             { "style", "menu" }, { "colours", "menu" }, { "page", "menu" }, { "spawn", "menu" }, { "places", "menu" } };
         const std::string group = one.group;
         if (group == "feet" && player::map() != "InfantryPlayerInputControlMap")

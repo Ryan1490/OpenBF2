@@ -92,6 +92,7 @@ private:
     double               m_next = 0.0;          // the data are asked for a few times a second, not with every picture
     int                  m_man = -1;            // SquadMan::player
     bool                 m_sheet = false;       // what he has done is unfolded
+    bool                 m_watches = false;     // a leader who is alive looks through one of his men
     int                  m_other = 0;           // SquadOther::id, for who has no squad
     std::string          m_open;                // ShownFold::id
     bool                 m_sure = false;        // "remove" has been pressed once

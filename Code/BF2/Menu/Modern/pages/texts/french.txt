@@ -593,6 +593,12 @@ command.hold | Tenir
 command.direct | Direct
 command.eyes | Ses yeux
 command.camera | CAMÉRA · EN DIRECT
+command.wall | Mur de caméras | Sur la page du commandant, la dernière image de chaque escouade sous celle en direct.
+command.wall=1 | Affiché
+command.wall=0 | Masqué
+command.wall.show | Caméras
+command.wall.none | pas encore vue
+command.pressPicture | Clic droit dans l'image : son escouade y va, attaque ou défend selon le lieu.
 command.down | à terre
 command.live | SATELLITE · EN DIRECT
 command.sky.dish | Antenne détruite : pas de vue en direct
@@ -816,6 +822,12 @@ field.killer=key | Avec la touche
 field.killer=auto | Toute seule
 field.killer=never | Jamais
 field.killerKey | Touche de la vue du tueur | Pour y aller, et pour revenir à vous.
+group.music | MUSIQUE DU MOD
+music.pages | Musique des pages | Celle que le mod a prévue pour l'attente avant de revenir et pour le retour au menu. Rien si le mod n'en a pas.
+music.pages=never | Jamais
+music.pages=low | Faible
+music.pages=normal | Normal
+music.pages=high | Fort
 group.hits | QUAND VOUS TOUCHEZ
 hit.sound | Son des tirs au but | Un petit son quand vous touchez, un autre à la tête, un troisième quand il tombe.
 hit.sound=each | Chaque tir
@@ -1437,11 +1449,17 @@ rule.plans | Plan de bataille
 rule.plans.about | Le commandant trace un plan en plusieurs étapes, et chaque escouade reçoit sa part.
 rule.plans0 | Refusé
 rule.plans1 | Permis
+rule.commander | Commandant bot
+rule.commander.about | Sans joueur au poste, c'est lui qui commande. À côté d'un joueur, il fait ce qui est écrit ici. Le choisir active aussi nos bots et leurs escouades.
+rule.commander0 | Coupé
+rule.commander1 | Il propose
+rule.commander2 | Il complète
+rule.commander3 | Il décide
 rule.commandRange | Commandant près de ses installations
 rule.commandRange.about | Plus loin, il garde la caisse et le véhicule, deux fois moins souvent ; encore plus loin, ses ordres seulement.
 rule.commandRange0 | Partout
-rule.lostFlag | Installations d'un drapeau perdu
-rule.lostFlag.about | L'antenne, la remorque du drone et les canons ne passent jamais à l'ennemi.
+rule.lostFlag | Installations gardées sans leur drapeau
+rule.lostFlag.about | Non : drapeau perdu, l'antenne, la remorque du drone et les canons sont coupés pour ce camp. Ils ne passent jamais à l'ennemi.
 rule.lostFlag0 | Coupées
 rule.lostFlag1 | Marchent encore
 rule.mateCameras | Caméras des coéquipiers

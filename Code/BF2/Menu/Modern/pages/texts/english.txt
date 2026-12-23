@@ -593,6 +593,12 @@ command.hold | Hold
 command.direct | Live
 command.eyes | His eyes
 command.camera | CAMERA · LIVE
+command.wall | Wall of cameras | On the page of the commander, the last picture of every squad below the live one.
+command.wall=1 | Shown
+command.wall=0 | Hidden
+command.wall.show | Cameras
+command.wall.none | not seen yet
+command.pressPicture | Right click in the picture: his squad goes there, attacks or defends, as the place asks for.
 command.down | down
 command.live | SATELLITE · LIVE
 command.sky.dish | Dish destroyed: no live view
@@ -816,6 +822,12 @@ field.killer=key | With the key
 field.killer=auto | By itself
 field.killer=never | Never
 field.killerKey | Key for the view of the killer | To go there, and to come back to yourself.
+group.music | MUSIC OF THE MOD
+music.pages | Music of the pages | What the mod has for the wait before one comes back, and for the way back to the menu. Nothing where a mod has none.
+music.pages=never | Never
+music.pages=low | Low
+music.pages=normal | Normal
+music.pages=high | High
 group.hits | WHEN YOU HIT
 hit.sound | Sound of a hit | A small sound when you hit, another one for the head, a third one when he falls.
 hit.sound=each | Each shot
@@ -1437,11 +1449,17 @@ rule.plans | Battle plan
 rule.plans.about | The commander draws a plan of several steps, and each squad gets its part.
 rule.plans0 | Refused
 rule.plans1 | Allowed
+rule.commander | Bot commander
+rule.commander.about | Without a player at the post it is he who commands. Beside a player he does what stands here. To choose him turns our bots and their squads on as well.
+rule.commander0 | Off
+rule.commander1 | He proposes
+rule.commander2 | He fills in
+rule.commander3 | He decides
 rule.commandRange | Commander near his installations
 rule.commandRange.about | Further away he has supplies and the vehicle, half as often; further still, his orders alone.
 rule.commandRange0 | Anywhere
-rule.lostFlag | Installations at a lost flag
-rule.lostFlag.about | The dish, the UAV trailer and the guns never go over to the enemy.
+rule.lostFlag | Installations kept without their flag
+rule.lostFlag.about | No: once the flag is lost, the dish, the UAV trailer and the guns are off for that side. They never go over to the enemy.
 rule.lostFlag0 | Off
 rule.lostFlag1 | Still work
 rule.mateCameras | Cameras of the mates

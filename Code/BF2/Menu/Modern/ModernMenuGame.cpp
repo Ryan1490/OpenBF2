@@ -803,6 +803,11 @@ public:
         graphics::keepProfileText(kPlansFile, rest + own);
     }
     void commandSky(bool on, double x, double z, double wide, double high) override { commanding::sky(on, x, z, wide, high); }
+    void commandStills(const std::vector<CommandStill>& all) override { commanding::stills(all); }
+    int  commandSeen(int squad) override { return commanding::seenAgo(squad); }
+    bool commandWall() override { return graphics::value(graphics::settingNamed("command.wall")) != "0"; }
+    void commandWall(bool on) override { graphics::choose(graphics::settingNamed("command.wall"), on ? "1" : "0"); }
+    bool commandPoint(double across, double down, double& x, double& z) override { return commanding::pointAt(across, down, x, z); }
     void fieldWords(const std::vector<std::string>& deeds, const std::vector<std::string>& means) override { radio::words(deeds, means); }
     void squadLead(int player) override { squading::lead(player); }
     void squadTake() override { squading::take(); }
@@ -1962,6 +1967,7 @@ bool loadingSettled() { return g_engineGame.loadingSettled(); }
 bool pageWaits() { return g_engineGame.waits(); }
 void stopWaiting() { g_engineGame.stopWaiting(); }
 bool pageLeaves() { return g_engineGame.leaves(); }
+std::string levelNamed() { return levelNow(); }
 void leaveNow() { g_engineGame.leaveNow(); }
 void leavingGame(int part)
 {

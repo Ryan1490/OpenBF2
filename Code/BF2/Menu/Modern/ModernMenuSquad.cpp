@@ -206,7 +206,7 @@ void SquadPage::opened()
 {
     m_open.clear();
     m_asked.clear();
-    m_sure = false;
+    m_sure = m_watches = false;
     m_next = 0.0;
     m_man = -1;
 }
@@ -219,6 +219,12 @@ void SquadPage::leaves()
 
 bool SquadPage::back()
 {
+    if (m_watches)
+    {
+        m_watches = false;
+        fill();
+        return true;
+    }
     if (m_open.empty())
         return false;
     m_open.clear();
@@ -226,14 +232,15 @@ bool SquadPage::back()
     return true;
 }
 
-// Only who is dead looks through somebody else, and only through a mate who is there: the server holds to that, too.
+// Who is dead looks through a mate who is there, and the leader through the men of his squad: the server holds to that, too.
 void SquadPage::look()
 {
     const SquadMan* const one = man();
     const bool there = one && one->state != static_cast<int>(State::Away) && one->state != static_cast<int>(State::Down);
-    const bool looks = !m_now.alive && !m_now.squadless && there && m_now.views;
+    const bool looks = (!m_now.alive || (m_now.leads && m_watches)) && !m_now.squadless && there && m_now.views;
     m_game.spawnLook(looks ? one->player : -1);
     put(m_live, looks, "squadLive");
+    m_watches = m_watches && looks;
 }
 
 void SquadPage::refresh(const SpawnScreen& spawn, double now)
@@ -274,7 +281,7 @@ void SquadPage::fill()
 {
     put(m_squadless, m_now.squadless, "squadless");
     put(m_leads, m_now.leads, "squadLeads");
-    put(m_lives, m_now.alive, "squadLives");
+    put(m_lives, m_now.alive && !m_watches, "squadLives");
     put(m_number, Rml::String(m_now.number ? std::to_string(m_now.number) : std::string()), "squadNumber");
     put(m_name, Rml::String(m_now.squadless ? m_text("squad.none") : m_now.commands ? m_text("squad.commands") : m_now.name), "squadName");
     put(m_chief, Rml::String(m_now.squadless || m_now.commands ? std::string() : m_now.leads ? m_text("squad.youLead") : m_now.leader.empty() ? std::string() : m_text("squad.ledBy") + " " + m_now.leader),
@@ -353,6 +360,8 @@ void SquadPage::fillDeeds()
         }
         if (m_now.leads && m_game.recordServed())
             deeds.push_back({ "sheet", m_text("record.sheet"), false, m_sheet, false });
+        if (m_now.leads && m_now.alive && m_now.views)
+            deeds.push_back({ "watch", m_text("command.eyes"), one->state == static_cast<int>(State::Away) || one->state == static_cast<int>(State::Down), m_watches, false });
         if (!one->bot && m_now.voices)
             deeds.push_back({ "mute", m_text(one->muted ? "squad.unmute" : "squad.mute"), false, false, false });
 
@@ -491,6 +500,8 @@ void SquadPage::deed(const std::string& id)
         m_game.squadRemove(one->player);
     else if (id == "sheet")
         m_sheet = !m_sheet;
+    else if (id == "watch")
+        m_watches = !m_watches;
     else if (id == "mute")
         m_game.squadMute(one->player, !one->muted);
     else if (id == "spawn")

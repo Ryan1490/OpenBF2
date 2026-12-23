@@ -70,7 +70,21 @@
 #cmdFilters { position: absolute; right: 406dp; bottom: 126dp; display: flex; gap: 6dp; }
 #cmdFilters .cardTool { background-color: $panel/ec; }
 #cmdFilters .cardTool.chosen, #cmdZoom .cardTool.chosen { background-color: $accent; color: $onAccent; }
-#cmdEyes { position: absolute; left: 378dp; right: 394dp; bottom: 126dp; display: flex; justify-content: center; align-items: center; gap: 8dp; }
+/* the last picture of every other squad: docs/cameras.md. The game draws it, behind the page */
+#cmdPicture { position: absolute; left: 378dp; right: 394dp; top: 88dp; bottom: 112dp; }
+#cmdWall { position: absolute; left: 378dp; right: 394dp; bottom: 122dp; display: flex; flex-wrap: wrap; justify-content: center; gap: 8dp 10dp; }
+.wallTile { flex: 0 0 auto; width: 256dp; cursor: pointer; }
+.wallPicture { position: relative; width: 100%; height: 144dp; box-sizing: border-box; border: 1dp $tint/70; }
+.wallTile.blank .wallPicture { background-color: $panel/dc; }
+.wallTile.alarm .wallPicture { border-color: $warn; }
+.wallTile:hover .wallPicture { border-color: $accent; }
+.wallAge { position: absolute; left: 8dp; top: 5dp; font-size: 12dp; line-height: 16dp; color: $strong; font-effect: glow( 0dp 2dp $veil/ff ); }
+.wallName { margin-top: 4dp; font-size: 13dp; line-height: 18dp; font-weight: bold; white-space: nowrap; overflow: hidden; color: $strong; font-effect: glow( 0dp 3dp $veil/ff ); }
+.wallTold { font-size: 12dp; line-height: 16dp; white-space: nowrap; overflow: hidden; color: $text; font-effect: glow( 0dp 3dp $veil/ff ); }
+.wallTile.alarm .wallTold { color: $warn; }
+.many .wallTile { width: 132dp; }
+.many .wallPicture { height: 74dp; }
+#cmdEyes { position: absolute; left: 378dp; right: 394dp; top: 100dp; display: flex; justify-content: center; align-items: center; gap: 8dp; }
 #cmdEyes .cardTool { background-color: $panel/ec; }
 .cmdEyesTold { padding: 5dp 16dp 6dp 16dp; border-radius: 9dp; font-size: 15dp; line-height: 21dp; font-weight: bold; white-space: nowrap; color: $strong; background-color: $panel/ec; }
 .cmdFrame { position: absolute; background-color: $veil/e4; }
@@ -188,9 +202,9 @@
 .runs .cmdToolPart { background-color: $accentLight; }
 .waits .cmdToolPart { background-color: $warn; }
 .cmdSiteRow { display: flex; flex-wrap: wrap; gap: 8dp; }
-#cmdReach { margin: 0 0 9dp 2dp; font-size: 13dp; line-height: 18dp; color: $good; }
-#cmdReach.hurt { color: $warn; }
-#cmdReach.gone { color: $danger; }
+#cmdReach { margin-bottom: 8dp; padding: 7dp 13dp 8dp 13dp; border-radius: 12dp; border: 1dp $good/60; font-size: 13dp; line-height: 18dp; font-weight: bold; color: $good; background-color: $panel/ec; }
+#cmdReach.hurt { border-color: $warn/60; color: $warn; }
+#cmdReach.gone { border-color: $danger/90; color: $strong; }
 .cmdSite { flex: 1 1 150dp; min-width: 150dp; padding: 9dp 13dp 10dp 13dp; box-sizing: border-box; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; }
 .cmdSite.acts { cursor: pointer; }
 .cmdSite.acts:hover { border-color: $accent; }
@@ -221,7 +235,7 @@
 .cardPerson.wish div { position: relative; display: inline-block; left: -14dp; top: -13dp; width: auto; height: 24dp; line-height: 23dp; padding: 0 10dp; border-radius: 12dp; border-color: $warn; color: $warn; background-color: $panel/ec; white-space: nowrap; }
 .cardPerson.enemy div { left: -5dp; top: -5dp; width: 8dp; height: 8dp; border-radius: 90px; border: 1dp #05080c; background-color: $danger; }
 .cardPerson.enemyRide div { left: -9dp; top: -9dp; width: 18dp; height: 18dp; border-width: 0; border-radius: 4dp; background-color: transparent; image-color: $danger; }
-.cardAir { position: absolute; z-index: 1; border-radius: 90px; border: 2dp $accentLight; background-color: $accent/18; box-sizing: border-box; pointer-events: none; }
+.cardAir { position: absolute; z-index: 1; border-radius: 9000px; border: 2dp $accentLight; background-color: $accent/18; box-sizing: border-box; pointer-events: none; }
 .cardAir.limit { background-color: transparent; border: 1dp $good/b0; }
 .cardAirTold { position: absolute; left: 50%; bottom: -14dp; width: 200dp; margin-left: -100dp; font-size: 13dp; line-height: 18dp; text-align: center; color: #ffffff; font-effect: glow( 0dp 2dp #05080c ); }
 

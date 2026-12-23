@@ -9,6 +9,7 @@ struct IDirect3DSurface9;
 namespace dice {
 namespace hfe {
 struct Feed;
+struct Still;
 namespace dx9rend {
 namespace soft {
 
@@ -20,6 +21,12 @@ bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength, c
 
 // The picture of `target` as a camera would show it (RendMisc/ShownThing.h). The same conditions; false: it is left as it is.
 bool feed(IDirect3DDevice9* device, IDirect3DSurface9* target, const Feed& look);
+
+// A small copy of a part of the target for later (Still in RendMisc/ShownThing.h), and those that there are, each where it is wanted. One that has never been
+// kept, or was lost with the device, is not drawn.
+bool keep(IDirect3DDevice9* device, IDirect3DSurface9* target, int place, const float* part);
+bool stills(IDirect3DDevice9* device, IDirect3DSurface9* target, const Still* all, int count);
+void forget();                              // with the device: release() leaves them
 
 // Before every reset, before the device goes, and as soon as no page is open: the copies are in the default pool.
 void release();

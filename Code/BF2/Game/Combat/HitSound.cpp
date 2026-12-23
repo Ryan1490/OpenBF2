@@ -11,6 +11,7 @@
 #include "../../Sound/NullSound.h"
 #include "../../Sound/SoundEngine/SoundCategory.h"
 #include "../../Sound/SoundObjectTemplate.h"
+#include "../../Menu/HealthLoss.h"
 #include "../GraphicsSettingsEngine.h"
 
 #include <algorithm>
@@ -54,6 +55,7 @@ std::string lower(std::string text)
 }
 
 // Combat.sound <body|head|kill> <file, or several with commas | none> [<volume>]
+// Combat.loss <red> <green> <blue>: 0 to 1, what he has just lost, on the bar of his life
 void rule()
 {
     s_ruled = true;
@@ -70,7 +72,17 @@ void rule()
         std::istringstream words(line);
         std::string what, which, files;
         float volume = 1.0f;
-        if (!(words >> what) || lower(what) != "combat.sound" || !(words >> which >> files))
+        if (!(words >> what))
+            continue;
+        if (lower(what) == "combat.loss")
+        {
+            float colour[3];
+            if (words >> colour[0] >> colour[1] >> colour[2])
+                for (int i = 0; i < 3; ++i)
+                    hud::healthLoss().colour[i] = (std::max)(0.0f, (std::min)(1.0f, colour[i]));
+            continue;
+        }
+        if (lower(what) != "combat.sound" || !(words >> which >> files))
             continue;
         words >> volume;
         files.erase(std::remove(files.begin(), files.end(), '"'), files.end());
@@ -140,6 +152,8 @@ void play(int kind) { s_last = (std::max)(s_last, (std::max)(0, (std::min)(KindC
 
 void step()
 {
+    if (!s_ruled)
+        rule();                             // the colour as well, which is seen before anybody is hit
     if (s_last < 0)
         return;
     const int kind = s_last;
@@ -147,8 +161,6 @@ void step()
     const std::string wanted = graphics::value(graphics::settingNamed("hit.sound"));
     if (wanted == "never" || (wanted == "head" && kind == Body))
         return;
-    if (!s_ruled)
-        rule();
     sounds(kind);
 }
 

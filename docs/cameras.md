@@ -13,6 +13,17 @@ above it, 22 cm before it, with a picture of 77 degrees. Nearer, or further to t
 
 `Game/Kits/SpawnViews` (`eyes`, tested by `Code/Tests/spawn_views.cpp`) says where it is, `SpawnCamera` moves it. What a server sends has not changed: what is around that mate, and only while the player waits.
 
+A squad leader has the men of his squad while he fights as well: *His eyes* on the page of the squad. Everybody else sees through them only while he waits to come back.
+
+## The wall of the commander
+
+Below the live picture of the man through whom a commander looks, there is one of each of his other squads: the last thing that he saw there, and how long ago. A click makes it the live one. Only one camera is ever
+drawn, so the wall costs nothing more: while he looks, the game keeps a small copy of the middle of the screen each second (`Still` in `RendMisc/ShownThing.h`, `SoftBackground::keep` and `stills`), and draws those that
+are not live behind the page, in the places that the page tells. A squad through which he has never looked says so. They go with the level, and with the device when Windows takes it away.
+
+The right button in the picture sends the squad of that man to the place that he sees there: it attacks a flag of theirs, defends one of ours, or goes there. What he has armed, an order or his guns, goes there with the
+left one. `command.wall` turns the wall off, as does its button.
+
 ## The picture
 
 One pass over the picture of the game, before the page is drawn (`RendDX9/SoftBackground`, `feed`; `RendMisc/ShownThing.h` for its numbers): bent edges and colours that part there, grain, lines, less colour.

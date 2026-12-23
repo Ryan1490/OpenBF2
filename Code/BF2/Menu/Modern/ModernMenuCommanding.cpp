@@ -22,12 +22,16 @@
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/IGameLogic.h"
 #include "../../Game/Kits/SpawnCamera.h"
+#include "../../Game/Main/ViewNow.h"
 #include "../../Game/Objects/IObject.h"
 #include "../../Game/Objects/IObjectTemplate.h"
 #include "../../Game/Objects/IPlayer.h"
 #include "../../Game/Objects/VehicleHudCompTemplate.h"
 #include "../../Game/Orders/OrderWheel.h"
 #include "../../Game/Pages/PagesEngine.h"
+#include "../../RendMisc/ShownThing.h"
+#include "../../Scene/Object/ObjectManager.h"
+#include "../../Scene/Object/ObjectPredicator.h"
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../Scene/Object/PlayerManager.h"
 
@@ -67,6 +71,10 @@ struct State
     double toldAt = 0.0;                            // when the server was told where he looks
     float  toldX = 1.0e9f, toldZ = 1.0e9f, above = 160.0f, nearest = 0.0f;
     int    chief = -1;
+    int    watched = -1;                            // through whom he looks, and since when
+    double watchedSince = 0.0, stillsAt = -1.0e9;
+    std::vector<double> keptAt = std::vector<double>(kStills, -1.0);        // when the last picture of a squad was taken; below 0: never
+    std::vector<modernmenu::Game::CommandStill> stills;
 } s;
 
 double now() { return GetTickCount64() * 0.001; }
@@ -473,7 +481,88 @@ Backdrop feedNow()
         feed.grain = (std::max)(feed.grain, dish < 0.25f ? 0.22f : 0.12f);
     }
     back.feeds = much > 0.0f || feed.torn > 0.0f || feed.tint[3] > 0.0f;
+
+    // The wall: each second a picture of the camera that he looks through, for when it is that of somebody else.
+    const double time = now();
+    if (mate != s.watched)
+    {
+        s.watched = mate;
+        s.watchedSince = time;
+    }
+    world::IPlayer* const man = mate >= 0 && open() ? world::playerManager->getPlayerFromId(mate) : 0;
+    const int squad = man ? man->getSquadId() : 0;
+    if (squad > 0 && squad < kStills && time - s.watchedSince > 0.6 && !(time - s.keptAt[squad] < 1.0 && time >= s.keptAt[squad]))
+    {
+        const viewnow::Sight& seen = viewnow::sight();
+        const float shape = seen.across > 0.01f ? seen.down / seen.across : 1.78f;       // of the screen
+        const float high = 0.62f, wide = (std::min)(1.0f, high * (16.0f / 9.0f) / shape);
+        back.keep = squad;
+        back.part[0] = 0.5f - 0.5f * wide;
+        back.part[1] = 0.5f - 0.5f * high;
+        back.part[2] = 0.5f + 0.5f * wide;
+        back.part[3] = 0.5f + 0.5f * high;
+        s.keptAt[squad] = time;
+    }
+    if (time - s.stillsAt < 0.3)
+        for (const modernmenu::Game::CommandStill& one : s.stills)
+            if (back.stills < kStills && one.squad > 0 && one.squad < kStills && s.keptAt[one.squad] >= 0.0)
+            {
+                Still& still = back.still[back.stills++];
+                still.place = one.squad;
+                still.left = static_cast<float>(one.left);
+                still.top = static_cast<float>(one.top);
+                still.right = static_cast<float>(one.right);
+                still.bottom = static_cast<float>(one.bottom);
+            }
     return back;
+}
+
+void stills(const std::vector<modernmenu::Game::CommandStill>& all)
+{
+    s.stills = all;
+    s.stillsAt = now();
+}
+
+void levelEnds() { s = State(); }
+
+int seenAgo(int squad)
+{
+    return squad > 0 && squad < kStills && s.keptAt[squad] >= 0.0 ? static_cast<int>((std::max)(0.0, now() - s.keptAt[squad])) : -1;
+}
+
+// Along the view through that point until it meets something: the ground, or what a man could stand on.
+bool pointAt(double across, double down, double& x, double& z)
+{
+    const viewnow::Sight& seen = viewnow::sight();
+    if (!seen.known || spawncamera::mate() < 0 || !world::objectManager || !(seen.across > 0.01f) || !(seen.down > 0.01f))
+        return false;
+    const float* const m = seen.camera.m;
+    const float right = static_cast<float>(2.0 * across - 1.0) / seen.across, up = static_cast<float>(1.0 - 2.0 * down) / seen.down;
+    Vec3 way = { m[8] + right * m[0] + up * m[4], m[9] + right * m[1] + up * m[5], m[10] + right * m[2] + up * m[6] };
+    const float length = std::sqrt(way.x * way.x + way.y * way.y + way.z * way.z);
+    const float far_ = 1000.0f, step = 2.0f;
+    const Vec3 from = { m[12] + way.x / length, m[13] + way.y / length, m[14] + way.z / length };       // a metre ahead: not himself
+    float meets = far_;
+    for (float gone = 0.0f; gone < far_; gone += step)
+        if (from.y + way.y / length * gone < spawncamera::groundAt(from.x + way.x / length * gone, from.z + way.z / length * gone))
+        {
+            meets = gone;
+            break;
+        }
+    const Vec3 reach = { way.x / length * meets, way.y / length * meets, way.z / length * meets };
+    world::IObject* object = 0;
+    Vec3 point = { 0.0f, 0.0f, 0.0f }, normal = { 0.0f, 0.0f, 0.0f };
+    int part = 0;
+    world::ObjectFlagPredicatorEx solid(0x1000100u, 8u);        // as OrderMarker asks for what an order lies on
+    if (world::objectManager->intersectLine(object, point, normal, part, from, reach, &solid, true, false, false, true, 0))
+    {
+        x = point.x;
+        z = point.z;
+        return true;
+    }
+    x = from.x + reach.x;
+    z = from.z + reach.z;
+    return meets < far_;
 }
 
 void frame(bool there)

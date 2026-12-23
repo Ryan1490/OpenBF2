@@ -1,5 +1,6 @@
 // HUD configuration methods. [INFERRED] Split from the original manager translation unit.
 #include "BF2HudManager.h"
+#include "OwnSpawnPage.h"
 #if !DEDICATED
 #include "Ref2System.h"
 #include "HudInformationAdapter.h"
@@ -146,6 +147,8 @@ meme::Data* BF2HudManager::getStringData(int selector)
 // BF2.exe 0x0074FD50
 void BF2HudManager::setMode(int mode, bool savePrevious)
 {
+    if ((mode == 17 || mode == 18) && ownSpawnPage().squads && ownSpawnPage().squads())        // [CHOSEN, not recovered] docs/squads.md
+        mode = 1;
     if (mode == getMode()) return;
     // getMode may mutate the stored state: retail reads the field after calling.
     if (savePrevious) m_field254 = m_field250;

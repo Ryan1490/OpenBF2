@@ -28,13 +28,18 @@ bool operator==(const ShownWish& a, const ShownWish& b)
 }
 bool operator==(const ShownTool& a, const ShownTool& b)
 {
-    return a.icon == b.icon && a.name == b.name && a.told == b.told && a.part == b.part && a.tone == b.tone && a.armed == b.armed && a.off == b.off;
+    return a.icon == b.icon && a.name == b.name && a.told == b.told && a.key == b.key && a.part == b.part && a.tone == b.tone && a.armed == b.armed && a.off == b.off;
+}
+bool operator==(const ShownCamera& a, const ShownCamera& b)
+{
+    return a.name == b.name && a.told == b.told && a.age == b.age && a.seen == b.seen && a.alarm == b.alarm && a.squad == b.squad && a.man == b.man;
 }
 bool operator==(const ShownSite& a, const ShownSite& b) { return a.name == b.name && a.told == b.told && a.tone == b.tone && a.wanted == b.wanted; }
 bool operator==(const ShownEntry& a, const ShownEntry& b) { return a.at == b.at && a.who == b.who && a.text == b.text && a.tone == b.tone; }
 
 const double kPause = 0.2;                      // seconds between two looks at the match
 const double kSaid = 3.0;                       // seconds: what he has sent stands below the map
+const std::size_t kLabels = 4;                  // squads that say on the map what they do
 
 struct Order { const char* icon; const char* name; int deed; bool placed; };       // deed: orders::Deed
 const Order kOrders[] = { { "attack", "command.attack", 0, true }, { "defend", "command.defend", 1, true }, { "go", "command.go", 2, true },
@@ -150,6 +155,17 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
     });
     model.Bind("cmdMayLook", &m_mayLook);
     model.Bind("cmdEyesKey", &m_eyesKey);
+    if (auto one = model.RegisterStruct<ShownCamera>())
+    {
+        one.RegisterMember("name", &ShownCamera::name);
+        one.RegisterMember("told", &ShownCamera::told);
+        one.RegisterMember("age", &ShownCamera::age);
+        one.RegisterMember("seen", &ShownCamera::seen);
+        one.RegisterMember("alarm", &ShownCamera::alarm);
+    }
+    model.RegisterArray<std::vector<ShownCamera>>();
+    model.Bind("cmdWall", &m_wall);
+    model.Bind("cmdWallOn", &m_wallOn);
     model.Bind("cmdReach", &m_reach);
     model.Bind("cmdReachTone", &m_reachTone);
     model.Bind("cmdEyesTold", &m_eyesTold);
@@ -208,6 +224,22 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
             m_now.commands ? m_game.commandPost(false) : m_game.commandVote();
         m_next = 0.0;
         fill();
+    });
+    model.BindEventCallback("cmdWatch", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
+        const int at = place(told);
+        if (at < 0 || at >= static_cast<int>(m_wall.size()))
+            return;
+        m_game.sound("buttonPress");
+        m_picked.assign(1, m_wall[at].squad);
+        eyes(m_wall[at].man);
+        fill();
+    });
+    model.BindEventCallback("cmdWallTurn", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        m_game.sound("buttonPress");
+        m_game.commandWall(!m_wallOn);
+    });
+    model.BindEventCallback("cmdAim", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+        aimed(event.GetParameter<float>("mouse_x", 0.0f), event.GetParameter<float>("mouse_y", 0.0f), event.GetParameter<int>("button", 0) == 1);
     });
     model.BindEventCallback("cmdEyes", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) { eyesTurn(place(told)); });
     model.BindEventCallback("cmdFilterTo", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
@@ -492,6 +524,93 @@ void CommandPage::nextEyes(int by)
     eyes(all[at == count ? 0 : (at + by + count) % count]);
 }
 
+// The other squads, each through the one of it whom he has seen last, else its first man with a camera.
+void CommandPage::fillWall()
+{
+    std::vector<ShownCamera> wall;
+    int own = 0;
+    for (const CommandSquad& squad : m_now.squads)
+        for (const std::pair<int, std::string>& man : squad.men)
+            if (man.first == m_eyes)
+                own = squad.number;
+    if (own)
+        m_lastMan[own] = m_eyes;
+    const bool on = m_eyes >= 0 && m_game.commandWall();
+    for (const CommandSquad& squad : m_now.squads)
+    {
+        ShownCamera one;
+        std::string who;
+        for (std::size_t i = 0; i < squad.men.size(); ++i)
+            if (squad.health[i] >= 0.0 && (one.man < 0 || (m_lastMan.count(squad.number) && m_lastMan[squad.number] == squad.men[i].first)))
+            {
+                one.man = squad.men[i].first;
+                who = squad.men[i].second;
+            }
+        if (!on || squad.number == own || one.man < 0)
+            continue;
+        for (const double health : squad.health)
+            one.alarm = one.alarm || (health >= 0.0 && health <= 0.0);
+        const int ago = m_game.commandSeen(squad.number);
+        one.squad = squad.number;
+        one.seen = ago >= 0;
+        one.age = ago < 0 ? m_text("command.wall.none") : filled(m_text("radio.ago"), "#", std::to_string(ago));
+        one.name = std::to_string(squad.number) + " " + squad.name + " \xC2\xB7 " + who;
+        for (const ShownTroop& troop : m_troops)
+            if (troop.number == std::to_string(squad.number))
+                one.told = troop.told;
+        wall.push_back(one);
+    }
+    put(m_wall, wall, "cmdWall");
+    put(m_wallOn, m_game.commandWall(), "cmdWallOn");
+}
+
+void CommandPage::placeWall()
+{
+    std::vector<Game::CommandStill> all;
+    Rml::Element* const strip = m_find("cmdWall");
+    std::size_t at = 0;
+    for (int i = 0; strip && i < strip->GetNumChildren(); ++i)
+    {
+        Rml::Element* const tile = strip->GetChild(i);
+        if (!tile->IsClassSet("wallTile") || !tile->IsVisible())
+            continue;                           // what a list of the page is made from is an element as well, which is not seen
+        if (at >= m_wall.size())
+            break;
+        const ShownCamera& one = m_wall[at++];
+        Rml::Element* const picture = tile->GetFirstChild();
+        if (!one.seen || !picture)
+            continue;
+        const Rml::Vector2f from = picture->GetAbsoluteOffset(Rml::BoxArea::Border), size = picture->GetBox().GetSize(Rml::BoxArea::Border);
+        Game::CommandStill still;
+        still.squad = one.squad;
+        still.left = from.x;
+        still.top = from.y;
+        still.right = from.x + size.x;
+        still.bottom = from.y + size.y;
+        if (size.x > 1.0f && size.y > 1.0f)
+            all.push_back(still);
+    }
+    m_game.commandStills(all);
+}
+
+// An order, or something he uses, to where the picture shows: to the squad of the man who carries the camera.
+bool CommandPage::aimed(double x, double y, bool right)
+{
+    const Rml::Vector2i whole = m_size();
+    double east = 0.0, north = 0.0;
+    if (m_eyes < 0 || !m_now.commands || whole.x <= 0 || whole.y <= 0 || (!right && m_order < 0 && m_tool < 0))
+        return false;
+    if (right && (m_order >= 0 || m_tool >= 0))
+        return pressed(0.0, 0.0, true);         // what is armed is put away
+    if (!m_game.commandPoint(x / whole.x, y / whole.y, east, north))
+        return false;
+    for (const CommandSquad& squad : m_now.squads)
+        for (const std::pair<int, std::string>& man : squad.men)
+            if (man.first == m_eyes)
+                m_picked.assign(1, squad.number);
+    return pressed(east, north, right);
+}
+
 // The world is drawn over the whole picture; what lies beside the map is covered by the page.
 void CommandPage::look()
 {
@@ -508,11 +627,13 @@ void CommandPage::look()
     put(m_eyesKey, m_now.commands ? Rml::String(m_game.commandKey("eyes")) : Rml::String(), "cmdEyesKey");
     put(m_eyesTold, Rml::String(who), "cmdEyesTold");
     put(m_filter, Rml::String(m_game.commandFilter(std::string())), "cmdFilter");
+    fillWall();
     if (m_eyes >= 0)
     {
         m_card.live(0.0);
         m_game.commandSky(false, 0.0, 0.0, 0.0, 0.0);
         put(m_skyTold, Rml::String(m_text("command.camera")), "cmdSkyTold");
+        placeWall();
         return;
     }
     m_card.live(m_now.sky);
@@ -702,7 +823,8 @@ void CommandPage::fillTools()
     put(m_running, running, "cmdRunning");
     put(m_arms, m_order >= 0 || m_tool >= 0, "cmdArms");
     put(m_hint, Rml::String(m_order >= 0 || m_tool >= 0 ? m_text("command.press") : !m_said.empty() ? filled(m_text("command.sent"), "#", m_text(m_said))
-                            : !m_now.commands ? std::string() : some ? m_text("command.pressRight") : m_text("command.chooseSquad")), "cmdHint");
+                            : !m_now.commands ? std::string() : m_eyes >= 0 ? m_text("command.pressPicture") : some ? m_text("command.pressRight")
+                            : m_text("command.chooseSquad")), "cmdHint");
 }
 
 void CommandPage::fillSites()
@@ -767,8 +889,10 @@ void CommandPage::fillMap()
         for (std::size_t i = 0; i < m_troops.size() && i < m_now.squads.size(); ++i)
             if (m_now.squads[i].number == squad.number && m_troops[i].tone > 0 && m_troops[i].tone < 4)
                 told = m_troops[i].told.substr(0, m_troops[i].told.find(" \xC2\xB7 "));
-        CardPerson one(squad.x, squad.z, std::to_string(squad.number) + (told.empty() ? "" : "  " + told), CardPerson::Troop);
-        if (std::find(picked.begin(), picked.end(), squad.number) != picked.end())
+        // The orders of nine squads would hide the map; they stand beside it as well. So only those that he has chosen say theirs.
+        const bool his = std::find(picked.begin(), picked.end(), squad.number) != picked.end();
+        CardPerson one(squad.x, squad.z, std::to_string(squad.number) + (told.empty() || (!his && m_now.squads.size() > kLabels) ? "" : "  " + told), CardPerson::Troop);
+        if (his)
             one.kind = CardPerson::TroopChosen;
         people.push_back(one);
         if (squad.duty.kind && one.kind == CardPerson::TroopChosen)

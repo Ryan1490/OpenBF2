@@ -188,7 +188,7 @@ void Bf2BarNode::paintLoss(System* system, const Rect& whole, const Rect& fill, 
     case 3: part.x = fill.x + fill.width; part.width = wide * (late - now); break;
     default: return;
     }
-    const Color red = { 1.0f, 0.32f, 0.26f, saved.a };
+    const Color red = { loss.colour[0], loss.colour[1], loss.colour[2], saved.a };
     Quad quad(&whole, &part);
     if (current)
         context->effect->setColor(red.r, red.g, red.b, red.a);

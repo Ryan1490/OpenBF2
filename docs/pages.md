@@ -153,7 +153,9 @@ What is only seen goes with `showBlock`. What does something has a name of its o
 | `battlePlan` | a commander draws [a plan of several steps](battle-plan.md), and the server sends each squad its part |
 | `commandSky` | his map goes over into the level itself, seen from above, where the camera of the game is allowed to be |
 | `damageNumbers` | over whom he hits, [how much it was](combat.md); the server has a rule of its own, `openbf2.combat.damageNumbers` |
+| `healthLoss` | on the bar of his life in the HUD of the mod, [what he has just lost of it](combat.md) |
 | `killerView` | who has been killed may look at the one who did it; likewise, `openbf2.combat.killerView` |
+| `music` | what the mod wants to be heard at its menu and on our pages, in [Menu/Music.con](music.md) |
 | `squadLead` | a leader names the next one, and members replace one who does nothing for minutes |
 | `mateCamera` | [the camera on the helmet](cameras.md) of a mate: on the pages of the spawn and of the squad, and for the commander |
 | `placeView` | behind that page, the place where he is going to come in; 0: what the game shows a player who waits |

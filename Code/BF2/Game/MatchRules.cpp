@@ -51,7 +51,8 @@ const Offer& offer(Rule rule)
         { "plans", 1, yes },
         { "lostFlag", 0, yes },
         { "commandRange", 0, { 0, 60, 120, 200, 300 } },
-        { "mateCameras", OverTheDish, { OverTheDish, AlwaysWatching, NeverWatching } } };
+        { "mateCameras", OverTheDish, { OverTheDish, AlwaysWatching, NeverWatching } },
+        { "commander", -1, { -1, 0, 1, 2, 3 } } };
     return offers[rule];
 }
 
@@ -143,6 +144,14 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
         }
         if (rules[Brain] == OriginalBots)       // ours has no commander that is meant for everybody yet: the mod says
             lines.push_back("aiSettings.commanderSystem" + system);
+        if (rules[Commander] == 0 && rules[Brain] != OriginalBots)
+            lines.push_back("aiSettings.commanderSystem Legacy");
+        else if (rules[Commander] > 0 && rules[Brain] != OriginalBots)
+        {
+            for (const char* const one : { "navigationSystem", "squadSystem", "botSystem", "commanderSystem" })     // he gives his orders to bots of ours
+                lines.push_back(std::string("aiSettings.") + one + " Advanced");
+            lines.push_back(line("aiSettings.setBrain Command.assist", rules[Commander]));
+        }
         if (rules[Waves] > 0)
             lines.push_back(line("aiSettings.spawnWaves", rules[Waves]));
         int known = 0, sum = 0;
@@ -198,7 +207,8 @@ std::vector<std::string> linesToUndo()
     return { "aiSettings.botSystem Legacy", "aiSettings.squadSystem Legacy", "aiSettings.commanderSystem Legacy",
              "aiSettings.botDifficulty -1", "gameLogic.regenEnabled 1", "gameLogic.regenSoldierDefault 0",
              "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1", "openbf2.kits.mixing 0",
-             "openbf2.squads.idleLeader 180", "openbf2.command.lostFlag 0", "openbf2.command.range 0", "openbf2.command.cameras 0" };
+             "openbf2.squads.idleLeader 180", "openbf2.command.lostFlag 0", "openbf2.command.range 0", "openbf2.command.cameras 0",
+             "aiSettings.navigationSystem Legacy", "aiSettings.setBrain Command.assist 2" };
 }
 
 static int rounded(double value) { return static_cast<int>(std::floor(value + 0.5)); }

@@ -230,7 +230,7 @@ modernmenu::FieldMoves moves()
         }
     }
     const float lost = combat::loss().lost(clock);
-    if (stands && lost > 0.0f && chosen(s_hurt) == "full")
+    if (stands && lost > 0.0f && pages::feature("healthLoss") && chosen(s_hurt) == "full")
     {
         world::IObject* const body = player->getDefaultVehicle();
         world::IArmorGLComp* const armor = body ? static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(body)) : 0;

@@ -48,12 +48,15 @@ numbers, no sounds, no panel; the bar works as everywhere.
 Combat.sound body sounds/hit1.wav,sounds/hit2.wav 0.8
 Combat.sound head sounds/head.wav
 Combat.sound kill none
+Combat.loss 1 0.32 0.26
 ```
 
 One of `body`, `head`, `kill`; one file, or several with commas, of which each hit takes another one; `none` for silence; the volume from 0 to 1. Without
 the file our own three sounds are heard (`Code/Shaders/openbf2_hit_*.wav`, made by calculation).
 
-`pageBuilder.setFeature damageNumbers 0` and `pageBuilder.setFeature killerView 0` take each of them out of the mod. The page
+`Combat.loss` is the colour of what he has just lost on the bar of his life: red, green, blue, 0 to 1. The bar itself, its place, its picture and its colour are always those of the HUD of the mod.
+
+`pageBuilder.setFeature damageNumbers 0`, `healthLoss 0` and `killerView 0` take each of them out of the mod. The page
 `field` can be replaced as any other ([the pages](pages.md)): `fieldHits` is the list of the numbers, `lost` what he has just lost, `killer...`, `got` and
 `gave` the panel.
 

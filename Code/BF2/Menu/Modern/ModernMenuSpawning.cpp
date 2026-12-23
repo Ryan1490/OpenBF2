@@ -909,7 +909,7 @@ static void tellCamera()
     wish.on = s.shown;
     wish.group = selection() && pages::feature("placeView") ? selection()->chosenSpawnGroup() : 0;
     wish.mate = s.shown && kits::squadView() ? s.mate : -1;
-    wish.commands = wish.mate >= 0 && self() && self()->getIsCommander();
+    wish.commands = wish.mate >= 0 && self() && (self()->getIsCommander() || (self()->getIsSquadLeader() && self()->getIsAlive()));
     wish.enters = !wants("spawn.enters", "0") && pages::feature("flyIn");
     wish.still = wants("style.still", "1");
     wish.dies = wish.enters && hud::ownSpawnPage().asks && !hud::ownSpawnPage().roams && (s.lived || s.opensAt > 0.0) ? static_cast<float>(kDeathSeconds) : 0.0f;
@@ -1013,6 +1013,7 @@ static bool frameOf(bool wanted, bool scores)
     hud::OwnSpawnPage& page = hud::ownSpawnPage();
     page.draws = wanted;
     page.opens = [] { show(true); };
+    page.squads = wanted ? &squading::standsIn : 0;
     page.asks = wanted && !wants("spawn.auto", "1");
     if (!wanted || !player || !hudManager || !gameLogic || !selection())
     {
@@ -1034,6 +1035,7 @@ static bool frameOf(bool wanted, bool scores)
             s.mate = -1;
             s.last = 0;
             spawncamera::levelEnds();
+            commanding::levelEnds();
             combat::levelEnds();
         }
         show(false);
@@ -1097,6 +1099,14 @@ bool frame(bool wanted, bool scores)
 }
 
 bool shown() { return s.shown; }
+bool waits(std::string& army)
+{
+    world::IPlayer* const player = self();
+    if (!s.shown || !player || player->getIsAlive() || !gameLogic || player->getTeam() < 1 || player->getTeam() > 2)
+        return false;
+    army = gameLogic->getTeamName(player->getTeam());
+    return true;
+}
 bool interfaceDrawn() { return !io::mainConsole || console("renderer.drawHud") != "0"; }
 
 void heard(const std::wstring& text, world::IPlayer* player, bool squad)

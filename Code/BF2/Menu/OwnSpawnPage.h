@@ -15,6 +15,7 @@ struct OwnSpawnPage
     bool roams = false;                     // he looks around with the free camera, and wants no place either
     bool stays = false;                     // likewise, but he has only closed the page: the camera is left as it is
     void (*opens)() = 0;                    // the HUD goes to its spawn screen now: it is hidden before it is drawn once
+    bool (*squads)() = 0;                   // it goes to one of its two screens of the squads. true: ours opens there instead, with the spawn screen
 };
 
 inline OwnSpawnPage& ownSpawnPage()

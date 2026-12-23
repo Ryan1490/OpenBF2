@@ -35,6 +35,8 @@ struct ShownSite { Rml::String name, told; int tone = 0; bool wanted = false; };
 
 struct ShownEntry { Rml::String at, who, text; int tone = 0; };     // of the log
 
+struct ShownCamera { Rml::String name, told, age; bool seen = false, alarm = false; int squad = 0, man = -1; };    // of the wall: the last picture of a squad
+
 struct ShownDuty2 { Rml::String icon = "none", text; };             // what somebody does in a step
 
 struct ShownStep                            // of the plan
@@ -52,8 +54,10 @@ class CommandPage
 public:
     typedef std::function<std::string(const std::string&)> Text;
 
-    CommandPage(Game& game, Card& card, RecordBlock& record, Text text, std::function<Rml::Vector2i()> size)
-        : m_game(game), m_card(card), m_record(record), m_text(std::move(text)), m_size(std::move(size)) {}
+    typedef std::function<Rml::Element*(const char* id)>  Find;     // on the page that is there
+
+    CommandPage(Game& game, Card& card, RecordBlock& record, Text text, std::function<Rml::Vector2i()> size, Find find)
+        : m_game(game), m_card(card), m_record(record), m_text(std::move(text)), m_size(std::move(size)), m_find(std::move(find)) {}
 
     void bind(Rml::DataModelConstructor& model);
     void use(Rml::DataModelHandle model) { m_model = model; }
@@ -97,6 +101,9 @@ private:
     void fillLog();
     void fillMap();
     void look();                                // the level behind the map
+    void fillWall();
+    void placeWall();                           // tells the game where the pictures are, once they have been laid out
+    bool aimed(double x, double y, bool right); // in the picture of a camera, pixels
     bool pressed(double x, double z, bool right);           // on the map. True: it was an order
     void choose(int squad, bool more);
     std::vector<int> chosen() const;            // those that are still there; none: nobody
@@ -116,6 +123,7 @@ private:
     RecordBlock&         m_record;
     Text                 m_text;
     std::function<Rml::Vector2i()> m_size;      // of the page, pixels
+    Find                 m_find;
     Rml::DataModelHandle m_model;
     CommandScreen        m_now;
     SpawnScreen          m_spawn;
@@ -140,6 +148,9 @@ private:
     int         m_eyes = -1;
     bool        m_sheet = true;             // beside the picture out of his eyes: what he has done, else the assets
     bool        m_looks = false, m_mayLook = false;
+    std::vector<ShownCamera> m_wall;
+    bool        m_wallOn = false;
+    std::map<int, int> m_lastMan;           // squad -> the one of it that he has looked through
     Rml::String m_eyesKey;                  // the letter of "through his eyes"
     Rml::String m_reach;                    // how far he is from what stands of his
     int         m_reachTone = 0;            // 0 he has everything, 1 he is about to lose something or has, 2 nothing is left

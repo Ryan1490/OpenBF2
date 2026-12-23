@@ -167,6 +167,7 @@ const Setting kSettings[] =
     { "radio.next",              "field",    OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "radio.line",              "field",    OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "command.page",            "places",   OwnValue,        "",                                 "modern original",                    "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.wall",            "places",   OwnValue,        "",                                 "1 0",                                "-",                                  AtOnce,     0, 0, 0, false },
     // docs/commander.md: the keys of his page
     { "command.key.attack",     "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "command.key.defend",     "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
@@ -193,6 +194,7 @@ const Setting kSettings[] =
     { "field.killer",            "combat",   OwnValue,        "",                                 "key auto never",                     "-",                                  AtOnce,     0, 0, 0, false },
     { "field.killerKey",         "combat",   OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "hit.sound",               "hits",     OwnValue,        "",                                 "each head never",                    "-",                                  AtOnce,     0, 0, 0, false },
+    { "music.pages",             "music",    OwnValue,        "",                                 "normal never low high",              "-",                                  AtOnce,     0, 0, 0, false },
     { "hit.volume",              "hits",     OwnValue,        "",                                 "normal low high",                    "-",                                  AtOnce,     0, 0, 0, false },
 
     { "screen.sizeBefore",      "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
