@@ -578,7 +578,7 @@ void CommandPage::fillPlan()
             read(m_files[i].text, plan);
             ShownKept one;
             one.name = m_files[i].name;
-            one.about = filled(filled(m_text("plan.keptAbout"), "#1", std::to_string(plan.steps.size())), "#2", m_text(m_files[i].ofMod ? "plan.ofMod" : "plan.mine"));
+            one.about = filled(filled(m_text(plan.steps.size() == 1 ? "plan.keptAbout1" : "plan.keptAbout"), "#1", std::to_string(plan.steps.size())), "#2", m_text(m_files[i].ofMod ? "plan.ofMod" : "plan.mine"));
             one.chosen = static_cast<int>(i) == m_file;
             kept.push_back(one);
         }

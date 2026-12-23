@@ -7,7 +7,10 @@
 .pageTab.chosen { color: $onAccent; background-color: $accent; cursor: arrow; }
 @media (max-aspect-ratio: 3/2) { #pageTabs { gap: 5dp; } .pageTab { padding: 0 12dp; font-size: 15dp; } }
 
-#squadSheet { max-height: 470dp; overflow: hidden auto; }
+#squadSheet { width: 440dp; max-height: 430dp; margin-top: 10dp; border-radius: 12dp; background-color: $panel/ee; overflow: hidden auto; }
+#squadSheet .rec { margin: 0; padding: 14dp 18dp 16dp 18dp; }
+.beside #squadSheet { width: 520dp; max-height: 520dp; }
+@media (max-aspect-ratio: 3/2) { #squadSheet, .beside #squadSheet { width: 380dp; max-height: 400dp; } }
 #squadShade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: $veil/90; }
 #squadMatch { position: absolute; right: 56dp; top: 34dp; display: flex; gap: 28dp; font-size: 15dp; line-height: 26dp; color: $text; white-space: nowrap; }
 .squadTickets { margin-left: 8dp; font-weight: bold; color: $strong; }

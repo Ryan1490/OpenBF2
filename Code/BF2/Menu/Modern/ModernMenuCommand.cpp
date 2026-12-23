@@ -90,6 +90,7 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("icon", &ShownTool::icon);
         one.RegisterMember("name", &ShownTool::name);
         one.RegisterMember("told", &ShownTool::told);
+        one.RegisterMember("key", &ShownTool::key);
         one.RegisterMember("part", &ShownTool::part);
         one.RegisterMember("tone", &ShownTool::tone);
         one.RegisterMember("armed", &ShownTool::armed);
@@ -148,6 +149,9 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         handle.DirtyVariable("cmdSheet");
     });
     model.Bind("cmdMayLook", &m_mayLook);
+    model.Bind("cmdEyesKey", &m_eyesKey);
+    model.Bind("cmdReach", &m_reach);
+    model.Bind("cmdReachTone", &m_reachTone);
     model.Bind("cmdEyesTold", &m_eyesTold);
     model.Bind("cmdFilter", &m_filter);
 
@@ -161,50 +165,9 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         m_game.sound("buttonPress");
         choose(m_now.squads[at].number, told.size() > 1 || event.GetParameter<int>("ctrl_key", 0) != 0);
     });
-    model.BindEventCallback("cmdAll", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
-        const bool all = chosen().size() == m_now.squads.size();
-        m_picked.clear();
-        for (const CommandSquad& one : m_now.squads)
-            if (!all)
-                m_picked.push_back(one.number);
-        fill();
-    });
-    model.BindEventCallback("cmdOrder", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        const int at = place(told);
-        if (at < 0 || at >= static_cast<int>(m_orders.size()) || m_orders[at].off)
-            return;
-        m_game.sound("buttonPress");
-        m_tool = -1;
-        if (kOrders[at].placed)
-            m_order = m_order == at ? -1 : at;
-        else
-        {
-            m_order = -1;
-            m_game.commandOrder(chosen(), kOrders[at].deed, 0.0, 0.0);
-            m_said = kOrders[at].name;
-            m_sent = -1.0;                      // refresh() knows the time
-            m_next = 0.0;
-        }
-        fill();
-    });
-    model.BindEventCallback("cmdTool", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        const int at = place(told);
-        if (at < 0 || at >= static_cast<int>(m_tools.size()) || m_tools[at].off)
-            return;
-        m_game.sound("buttonPress");
-        const int number = m_now.assets[at].number;
-        m_order = -1;
-        if (number == CommandAsset::Scan)       // of the whole map: it needs no place
-        {
-            m_tool = -1;
-            m_game.commandUse(number, 0.0, 0.0);
-            m_next = 0.0;
-        }
-        else
-            m_tool = m_tool == number ? -1 : number;
-        fill();
-    });
+    model.BindEventCallback("cmdAll", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { allOrNone(); });
+    model.BindEventCallback("cmdOrder", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) { orderAt(place(told)); });
+    model.BindEventCallback("cmdTool", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) { toolAt(place(told)); });
     model.BindEventCallback("cmdAnswer", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         const int at = place(told);
         const bool yes = told.size() > 1 && told[1].Get<bool>();
@@ -246,34 +209,12 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         m_next = 0.0;
         fill();
     });
-    model.BindEventCallback("cmdEyes", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        const int by = place(told);             // 0: on or off, else the next one
-        m_game.sound("buttonPress");
-        if (by)
-            nextEyes(by);
-        else if (m_eyes >= 0)
-            eyes(-1);
-        else
-            for (const CommandSquad& squad : m_now.squads)
-                if (m_eyes < 0 && !chosen().empty() && squad.number == chosen().front())
-                    for (std::size_t i = 0; i < squad.men.size() && m_eyes < 0; ++i)
-                        if (squad.health[i] >= 0.0)
-                            eyes(squad.men[i].first);
-        fill();
-    });
+    model.BindEventCallback("cmdEyes", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) { eyesTurn(place(told)); });
     model.BindEventCallback("cmdFilterTo", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         m_game.sound("buttonPress");
         put(m_filter, Rml::String(m_game.commandFilter(told.empty() ? std::string("day") : told[0].Get<Rml::String>())), "cmdFilter");
     });
-    model.BindEventCallback("cmdSpan", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        const int at = place(told);
-        const double nearest = m_now.sky > 0.0 ? m_now.sky : 250.0;
-        m_game.sound("buttonPress");
-        if (at == 3)
-            m_card.showFlags();
-        else if (at >= 0)
-            m_card.span(nearest * (at == 0 ? 1.0 : at == 1 ? 2.0 : 4.0));
-    });
+    model.BindEventCallback("cmdSpan", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) { spanTo(place(told)); });
     model.BindEventCallback("cmdFold", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         m_game.sound("buttonPress");
         m_open = m_open.empty() ? "log" : "";
@@ -327,6 +268,110 @@ bool CommandPage::back()
     m_order = m_tool = -1;
     fill();
     return true;
+}
+
+void CommandPage::allOrNone()
+{
+    m_game.sound("buttonPress");
+    const bool all = chosen().size() == m_now.squads.size();
+    m_picked.clear();
+    for (const CommandSquad& one : m_now.squads)
+        if (!all)
+            m_picked.push_back(one.number);
+    fill();
+}
+
+void CommandPage::orderAt(int at)
+{
+    if (at < 0 || at >= static_cast<int>(m_orders.size()) || m_orders[at].off)
+        return;
+    m_game.sound("buttonPress");
+    m_tool = -1;
+    if (kOrders[at].placed)
+        m_order = m_order == at ? -1 : at;
+    else
+    {
+        m_order = -1;
+        m_game.commandOrder(chosen(), kOrders[at].deed, 0.0, 0.0);
+        m_said = kOrders[at].name;
+        m_sent = -1.0;                      // refresh() knows the time
+        m_next = 0.0;
+    }
+    fill();
+}
+
+void CommandPage::toolAt(int at)
+{
+    if (at < 0 || at >= static_cast<int>(m_tools.size()) || m_tools[at].off)
+        return;
+    m_game.sound("buttonPress");
+    const int number = m_now.assets[at].number;
+    m_order = -1;
+    if (number == CommandAsset::Scan)       // of the whole map: it needs no place
+    {
+        m_tool = -1;
+        m_game.commandUse(number, 0.0, 0.0);
+        m_next = 0.0;
+    }
+    else
+        m_tool = m_tool == number ? -1 : number;
+    fill();
+}
+
+// 0: on or off, else the next one
+void CommandPage::eyesTurn(int by)
+{
+    m_game.sound("buttonPress");
+    if (by)
+        nextEyes(by);
+    else if (m_eyes >= 0)
+        eyes(-1);
+    else
+        for (const CommandSquad& squad : m_now.squads)
+            if (m_eyes < 0 && !chosen().empty() && squad.number == chosen().front())
+                for (std::size_t i = 0; i < squad.men.size() && m_eyes < 0; ++i)
+                    if (squad.health[i] >= 0.0)
+                        eyes(squad.men[i].first);
+    fill();
+}
+
+// How much of the level he sees: 0 live, 1 and 2 twice and four times as much, 3 all of it
+void CommandPage::spanTo(int at)
+{
+    const double nearest = m_now.sky > 0.0 ? m_now.sky : 250.0;
+    m_game.sound("buttonPress");
+    if (at == 3)
+        m_card.showFlags();
+    else if (at >= 0)
+        m_card.span(nearest * (at == 0 ? 1.0 : at == 1 ? 2.0 : 4.0));
+}
+
+// The deeds of the page by its letters. What a button would not do, its key does not either.
+bool CommandPage::pressed(int virtualKey)
+{
+    const bool letter = (virtualKey >= 'A' && virtualKey <= 'Z') || (virtualKey >= '0' && virtualKey <= '9'), high = virtualKey >= 0x70 && virtualKey < 0x70 + 24;     // F1
+    if (!m_now.commands || (!letter && !high))
+        return false;
+    const std::string key = letter ? std::string(1, static_cast<char>(virtualKey)) : "F" + std::to_string(virtualKey - 0x70 + 1);
+    const auto is = [&](const std::string& deed) { return m_game.commandKey(deed) == key; };
+    for (std::size_t i = 0; i < m_orders.size() && !m_planning; ++i)
+        if (is(kOrders[i].icon))
+            return orderAt(static_cast<int>(i)), true;
+    for (std::size_t i = 0; i < m_now.assets.size() && !m_planning; ++i)
+        if (is(m_now.assets[i].name))
+            return toolAt(static_cast<int>(i)), true;
+    if (is("all"))
+        return allOrNone(), true;
+    if (is("eyes") && m_mayLook)
+        return eyesTurn(0), true;
+    if (is("live") && m_eyes < 0 && (m_card.isLive() || m_now.sky > 0.0))
+        return spanTo(m_card.isLive() ? 3 : 0), true;
+    if (is("plan") && m_eyes < 0)
+    {
+        m_game.sound("buttonPress");
+        return planView(!m_planning), true;
+    }
+    return false;
 }
 
 bool CommandPage::number(int key)
@@ -455,11 +500,12 @@ void CommandPage::look()
         for (std::size_t i = 0; i < squad.men.size(); ++i)
             if (squad.men[i].first == m_eyes && squad.health[i] >= 0.0)
                 who = std::to_string(squad.number) + " " + squad.name + " \xC2\xB7 " + squad.men[i].second + (squad.health[i] <= 0.0 ? " \xC2\xB7 " + m_text("command.down") : std::string());
-    if (m_eyes >= 0 && (who.empty() || m_now.sky <= 0.0))               // he has died, or the dish is gone
+    if (m_eyes >= 0 && (who.empty() || !m_now.eyes))                    // he has died, or the dish is gone
         eyes(-1);
     put(m_looks, m_eyes >= 0, "cmdLooks");
     m_record.show(m_model, m_sheet ? m_eyes : -1);
-    put(m_mayLook, m_now.commands && m_now.sky > 0.0 && (m_eyes >= 0 || !chosen().empty()), "cmdMayLook");
+    put(m_mayLook, m_now.commands && m_now.eyes && (m_eyes >= 0 || !chosen().empty()), "cmdMayLook");
+    put(m_eyesKey, m_now.commands ? Rml::String(m_game.commandKey("eyes")) : Rml::String(), "cmdEyesKey");
     put(m_eyesTold, Rml::String(who), "cmdEyesTold");
     put(m_filter, Rml::String(m_game.commandFilter(std::string())), "cmdFilter");
     if (m_eyes >= 0)
@@ -620,12 +666,14 @@ void CommandPage::fillTools()
         one.icon = picture(asset.name);
         one.name = m_text("order." + asset.name);
         one.armed = m_tool == asset.number;
+        one.key = m_now.commands ? m_game.commandKey(asset.name) : std::string();
         const bool runs = asset.running > 0;
-        one.tone = asset.lost ? 3 : runs ? 1 : asset.left > 0 ? 2 : 0;
+        one.tone = asset.lost ? 3 : runs ? 1 : asset.away || asset.left > 0 ? 2 : 0;
         one.off = one.tone != 0;
         one.told = asset.lost ? m_text("command.lost." + asset.name) : runs ? filled(m_text("command.runs"), "#", clock(asset.running))
+                 : asset.away ? m_text("command.away")
                  : asset.left > 0 ? filled(m_text("command.in"), "#", clock(asset.left)) : m_text(one.armed ? "command.where" : "command.ready");
-        if (asset.left > 0 && asset.damage > 0)
+        if (asset.left > 0 && asset.damage > 0 && !asset.away)
             one.told = joined(one.told, m_text("command.slower"));
         one.part = asset.lost ? "0%" : asset.left <= 0 || runs ? "100%" : percent(asset.whole > 0 ? 1.0 - static_cast<double>(asset.left) / asset.whole : 0.0);
         tools.push_back(one);
@@ -638,6 +686,7 @@ void CommandPage::fillTools()
         one.name = m_text(kOrders[i].name);
         one.armed = m_order == i;
         one.off = !some;
+        one.key = m_game.commandKey(kOrders[i].icon);
         orders.push_back(one);
     }
     for (const CardRing& ring : m_now.rings)
@@ -664,7 +713,7 @@ void CommandPage::fillSites()
         ShownSite one;
         one.name = m_text("command.post." + post.name);
         one.tone = !post.standing ? 2 : post.health < 60 || post.standing < post.total ? 1 : 0;
-        one.told = !post.standing ? m_text("command.gone") : std::to_string(post.health) + " %";
+        one.told = !post.standing ? m_text(post.cut ? "command.cut" : "command.gone") : std::to_string(post.health) + " %";
         if (post.total > 1)
             one.told = joined(one.told, std::to_string(post.standing) + " / " + std::to_string(post.total));
         if (!post.who.empty())
@@ -675,6 +724,19 @@ void CommandPage::fillSites()
         sites.push_back(one);
     }
     put(m_sites, sites, "cmdSites");
+
+    const CommandScreen::Near& reach = m_now.reach;
+    std::string told;
+    if (reach.post > 0 && !reach.stands)
+        told = m_text("command.reach.gone");
+    else if (reach.post > 0 && reach.metres < 0)
+        told = m_text("command.reach.dead");
+    else if (reach.post > 0)
+        told = filled(filled(m_text("command.reach." + std::to_string(reach.level)), "#1", std::to_string(reach.metres)), "#2", std::to_string(reach.level == 2 ? reach.post : reach.link));
+    if (reach.seconds > 0 && !told.empty())
+        told = joined(told, filled(m_text("command.reach.soon"), "#", std::to_string(reach.seconds)));
+    put(m_reach, Rml::String(told), "cmdReach");
+    put(m_reachTone, reach.level == 2 && reach.seconds <= 0 ? 0 : reach.level == 0 ? 2 : 1, "cmdReachTone");
 }
 
 void CommandPage::fillLog()
@@ -719,6 +781,16 @@ void CommandPage::fillMap()
     std::vector<CardRing> rings = m_now.rings;
     for (CardRing& ring : rings)
         ring.label = m_text("order." + ring.tone) + " \xC2\xB7 " + clock(ring.seconds);
+    if (m_now.reach.post > 0 && m_now.reach.stands)
+        for (const int metres : { m_now.reach.post, m_now.reach.link })
+        {
+            CardRing limit;
+            limit.x = m_now.reach.x;
+            limit.z = m_now.reach.z;
+            limit.metres = metres;
+            limit.tone = "limit";
+            rings.push_back(limit);
+        }
     m_card.side(m_now.side);
     m_card.people(people);
     m_card.rings(rings);

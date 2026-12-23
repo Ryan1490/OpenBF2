@@ -4,7 +4,8 @@
 .recHead { display: flex; align-items: center; margin-bottom: 4dp; }
 .recTick { width: 2dp; height: 12dp; margin-right: 7dp; background-color: $warn; }
 .recUsual { font-size: 12dp; line-height: 16dp; white-space: nowrap; color: $soft; }
-.recGap { margin-top: 14dp; margin-bottom: 4dp; }
+.rec .spawnCaption { margin: 0; }
+.rec .recGap { margin: 16dp 0 5dp 0; }
 .recRow { display: flex; align-items: center; height: 23dp; }
 .recName { flex: 1 1 0; font-size: 14dp; line-height: 20dp; white-space: nowrap; overflow: hidden; color: $text; }
 .recValue { flex: 0 0 auto; width: 58dp; margin-right: 12dp; font-size: 14dp; line-height: 20dp; font-weight: bold; text-align: right; white-space: nowrap; color: $strong; }

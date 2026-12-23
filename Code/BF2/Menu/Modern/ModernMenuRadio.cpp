@@ -268,7 +268,7 @@ void advice(std::vector<orders::Message>& all, world::IPlayer& player, const mod
         one.answers = true;
         one.tone = "advice";
         one.icon = told.job == command::JobTake ? "attack" : told.job == command::JobHold ? "cover" : told.job == command::JobDestroy ? "destroy" : told.job == command::JobRepair ? "repair" : "go";
-        one.left = told.left;
+        one.left = command::secondsLeft(told.left);
         one.whole = 40.0;
         one.who = says("radio.advice");
         one.asks = says(std::string("radio.advice.") + command::jobName(told.job), { nameOf(player.getTeam(), told.squad), ordering::placeCalled(told.target, card) });
@@ -648,7 +648,7 @@ modernmenu::FieldRadio shown()
         if (one.means >= 0)
             for (const command::TimerState& timer : command::state().timers)
                 if (timer.asset == kTimers[one.means])
-                    one.left = timer.left;
+                    one.left = command::secondsLeft(timer.left);
         now_.guesses.push_back(one);
     }
     return now_;

@@ -220,6 +220,7 @@ map.LandPlayerInputControlMap | Vehicles
 map.AirPlayerInputControlMap | Jets
 map.HelicopterPlayerInputControlMap | Helicopters
 map.SeaPlayerInputControlMap | Boats
+map.Commander | Commander
 notice.taken | That key was used for: #. That action has lost it.
 notice.sound | The sound device refuses this. The old choice stays.
 group.volume | VOLUME
@@ -475,6 +476,7 @@ plan.everybody | Everybody
 plan.point | this place
 plan.kept | PLANS FOR THIS MAP
 plan.keptAbout | #1 steps · #2
+plan.keptAbout1 | 1 step · #2
 plan.mine | yours
 plan.ofMod | comes with the mod
 plan.new | New
@@ -512,10 +514,29 @@ camera.look | Picture of the cameras | That of a mate, and the satellite: grain,
 camera.look=full | Like a real camera
 camera.look=low | A little
 camera.look=none | A clear picture
+camera.filter | Filter of the view from above | Also changes on the picture itself.
+camera.filter=day | Day
+camera.filter=night | Night
+camera.filter=false | False colours
 camera.day | Day
 camera.night | Night
 camera.false | False colours
 command.page | Screen of the commander | With the key of the commander.
+command.key.attack | Attack | An order to the squads you have chosen. Then click the place on the map.
+command.key.defend | Defend | An order to the squads you have chosen. Then click the place on the map.
+command.key.go | Go there | An order to the squads you have chosen. Then click the place on the map.
+command.key.destroy | Destroy | An order to the squads you have chosen. Then click the place on the map.
+command.key.regroup | Regroup | An order to the squads you have chosen: gather around their leader.
+command.key.hold | Hold the position | An order to the squads you have chosen: stay where they are.
+command.key.all | Choose all squads, or none | To give the same order to the whole side. One squad alone is chosen by its number.
+command.key.eyes | Through his eyes | The camera of a man of the squad you have chosen. A satellite dish must stand.
+command.key.live | Live from above, or the map | From the map to the live picture. A satellite dish must stand.
+command.key.plan | Battle plan, or the map | Draw a battle plan, or go back to the map.
+command.key.artillery | Artillery | Uses this. Then click the place on the map.
+command.key.drone | UAV | Uses this. Then click the place on the map.
+command.key.scan | Scan | Uses this.
+command.key.crate | Supplies | Uses this. Then click the place on the map.
+command.key.vehicle | Vehicle | Uses this. Then click the place on the map.
 command.page=modern | Ours
 command.page=original | That of the mod
 command.chief | COMMANDER
@@ -551,6 +572,7 @@ command.sites | INSTALLATIONS
 command.post.guns | Guns
 command.post.satellite | Satellite dish
 command.post.uav | UAV trailer
+command.cut | flag lost
 command.gone | destroyed
 command.repair | Repair this first
 command.repairs | Repair
@@ -574,6 +596,14 @@ command.camera | CAMERA · LIVE
 command.down | down
 command.live | SATELLITE · LIVE
 command.sky.dish | Dish destroyed: no live view
+command.sky.far | Too far from your installations: no live view
+command.away | too far from your installations
+command.reach.2 | At your post · #1 m of #2
+command.reach.1 | By radio · #1 m of #2 · supplies and vehicle alone, waits doubled
+command.reach.0 | Too far · #1 m: your orders alone
+command.reach.gone | No installation stands: your orders alone
+command.reach.dead | By radio, until you are on your feet
+command.reach.soon | cut in # s
 command.press | Click the place on the map. Right click: never mind.
 command.pressRight | Choose an order, or right click on the map: attack, defend or go there, as the place asks for.
 command.chooseSquad | Choose a squad: a click, or its number on the keyboard. The circle of the number adds one.
@@ -609,8 +639,11 @@ record.dead | Dead, waiting to come back
 record.lives | Alive for #
 record.underFire | Under fire
 record.breath | Stamina
+record.shot1 | 1 shot
 record.shots | # shots
+record.hit1 | 1 hit
 record.hits | # hits
+record.kill1 | 1 killed
 record.kills | # killed
 record.deed.points | Points
 record.deed.killed | Kills
@@ -768,6 +801,7 @@ order.give | give the order
 order.roll | Wheel
 order.toMeans | requests
 group.combat | COMBAT
+group.command | ON THE PAGE OF THE COMMANDER
 field.hits | Damage that you do | A small number over the one whom you hit. The server can forbid it.
 field.hits=each | Each shot
 field.hits=total | Total
@@ -787,7 +821,7 @@ hit.sound | Sound of a hit | A small sound when you hit, another one for the hea
 hit.sound=each | Each shot
 hit.sound=head | Head and kill
 hit.sound=never | Never
-hit.volume | Volume of that sound
+hit.volume | Volume of that sound | Beside the other sounds of the game.
 hit.volume=low | Low
 hit.volume=normal | Normal
 hit.volume=high | High
@@ -1345,6 +1379,7 @@ card.list | Vehicles
 rule.tab.match | Match
 rule.tab.bots | Bots
 rule.tab.rules | Rules
+rule.tab.command | Commander
 rule.tab.saved | Saved
 rule.savedNote | A saved match has every setting, the bots too, for any map.
 rule.advised | advised:
@@ -1402,6 +1437,18 @@ rule.plans | Battle plan
 rule.plans.about | The commander draws a plan of several steps, and each squad gets its part.
 rule.plans0 | Refused
 rule.plans1 | Allowed
+rule.commandRange | Commander near his installations
+rule.commandRange.about | Further away he has supplies and the vehicle, half as often; further still, his orders alone.
+rule.commandRange0 | Anywhere
+rule.lostFlag | Installations at a lost flag
+rule.lostFlag.about | The dish, the UAV trailer and the guns never go over to the enemy.
+rule.lostFlag0 | Off
+rule.lostFlag1 | Still work
+rule.mateCameras | Cameras of the mates
+rule.mateCameras.about | For the commander, and for who waits to come back to his squad.
+rule.mateCameras0 | Over the dish
+rule.mateCameras1 | Always
+rule.mateCameras2 | Never
 rule.damageNumbers | Damage numbers
 rule.damageNumbers.about | Who hits somebody sees how much it was, and so a little of how the enemy is.
 rule.freeCamera | Free camera
@@ -1585,7 +1632,7 @@ fit.is.bipod | Bipod
 spawn.taken | None left
 spawn.squads | SQUADS
 spawn.newSquad | + New squad
-spawn.squadsFull | Nine squads: full
+spawn.squadsFull | Nine squads: join one of them
 spawn.leaveSquad | Leave the squad
 spawn.lock | Lock the squad
 spawn.unlock | Open the squad to all
@@ -1626,6 +1673,7 @@ squad.toJoin | TO JOIN
 squad.noSquads | NO SQUADS YET
 squad.onceAlive | TO JOIN ONCE YOU ARE BACK
 squad.join | Join
+squad.joinLead | Join # and lead it
 squad.askRow | Ask
 squad.askJoin | Ask to join
 squad.full | The squad is full

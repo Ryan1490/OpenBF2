@@ -843,6 +843,7 @@ std::string plain(const std::wstring& text)
 void show(bool on)
 {
     s.shown = on;
+    hud::ownSpawnPage().covers = on;
     const bool hide = on || fighting::covers() || (s.hidden && spawncamera::outside());
     if (hide == s.hidden || !io::mainConsole)
         return;

@@ -26,6 +26,7 @@
 #include "../Scene/Object/PlayerManager.h"
 #include "../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../Sound/BfSound.h"
+#include "OwnSpawnPage.h"
 #include "OwnWheel.h"
 #include <algorithm>
 #include <cstdio>
@@ -74,6 +75,7 @@ bool BF2HudManager::filterGameInput(io::GameInput& input)
         return true;
     }
     if (ownWheel().key && ownWheel().key(pressed(33))) clearMappedInput(input, 33);
+    if (ownSpawnPage().covers) clearMappedInput(input, 60);     // docs/commander.md
     m_field229 = pressed(12) || pressed(11);
     m_field22a = pressed(9) || pressed(10);
     if (pressed(71)) { toggleHudMode(28); goto commonTail; }

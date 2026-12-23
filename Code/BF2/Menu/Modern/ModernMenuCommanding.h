@@ -16,6 +16,7 @@ namespace commanding {
 bool offered();                                 // the mod has not taken the page away
 bool replaces();                                // it stands in for the screen of the commander that the mod has
 bool open();                                    // it has the screen: pageOf
+std::string keyMeant(const std::string& deed);  // "attack": the key of it on his page as long as he has not chosen another one
 void leadersKey();                              // the key that opens the screens of the leaders, while one of our pages is there: to his page, or away from it
 void turnTo(int page);                          // 3: this one
 void frame(bool there);                         // once for each picture

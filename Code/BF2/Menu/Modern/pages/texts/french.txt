@@ -220,6 +220,7 @@ map.LandPlayerInputControlMap | Véhicules
 map.AirPlayerInputControlMap | Avions
 map.HelicopterPlayerInputControlMap | Hélicoptères
 map.SeaPlayerInputControlMap | Bateaux
+map.Commander | Commandant
 notice.taken | Cette touche servait à : #. Cette action n'a plus de touche ici.
 notice.sound | Le périphérique de son refuse ce choix. L'ancien est gardé.
 group.volume | VOLUMES
@@ -475,6 +476,7 @@ plan.everybody | Tout le monde
 plan.point | ce point
 plan.kept | PLANS POUR CETTE CARTE
 plan.keptAbout | #1 étapes · #2
+plan.keptAbout1 | 1 étape · #2
 plan.mine | à vous
 plan.ofMod | livré avec le mod
 plan.new | Nouveau
@@ -512,10 +514,29 @@ camera.look | Image des caméras | Celle d'un coéquipier, et la vue satellite :
 camera.look=full | Comme une vraie caméra
 camera.look=low | Léger
 camera.look=none | Image nette
+camera.filter | Filtre de la vue du ciel | Se change aussi sur l'image elle-même.
+camera.filter=day | Jour
+camera.filter=night | Nuit
+camera.filter=false | Fausses couleurs
 camera.day | Jour
 camera.night | Nuit
 camera.false | Fausses couleurs
 command.page | Écran du commandant | Avec la touche du commandant.
+command.key.attack | Attaquer | Un ordre pour les escouades choisies. Le lieu se clique ensuite sur la carte.
+command.key.defend | Défendre | Un ordre pour les escouades choisies. Le lieu se clique ensuite sur la carte.
+command.key.go | Aller | Un ordre pour les escouades choisies. Le lieu se clique ensuite sur la carte.
+command.key.destroy | Détruire | Un ordre pour les escouades choisies. Le lieu se clique ensuite sur la carte.
+command.key.regroup | Regrouper | Un ordre pour les escouades choisies : se rassembler autour de leur chef.
+command.key.hold | Tenir la position | Un ordre pour les escouades choisies : rester où elles sont.
+command.key.all | Choisir toutes les escouades, ou aucune | Pour donner le même ordre à tout le camp. Une seule escouade se choisit par son numéro.
+command.key.eyes | Dans ses yeux | La caméra d'un homme de l'escouade choisie. Il faut une antenne debout.
+command.key.live | Vue du ciel, ou la carte | Passe de la carte à l'image en direct. Il faut une antenne debout.
+command.key.plan | Plan de bataille, ou la carte | Dessiner un plan de bataille, ou revenir à la carte.
+command.key.artillery | Artillerie | Se sert de ce moyen. Le lieu se clique ensuite sur la carte.
+command.key.drone | Drone | Se sert de ce moyen. Le lieu se clique ensuite sur la carte.
+command.key.scan | Balayage | Se sert de ce moyen.
+command.key.crate | Ravitaillement | Se sert de ce moyen. Le lieu se clique ensuite sur la carte.
+command.key.vehicle | Véhicule | Se sert de ce moyen. Le lieu se clique ensuite sur la carte.
 command.page=modern | Le nôtre
 command.page=original | Celui du mod
 command.chief | COMMANDANT
@@ -551,6 +572,7 @@ command.sites | INSTALLATIONS
 command.post.guns | Canons
 command.post.satellite | Antenne
 command.post.uav | Station de drone
+command.cut | drapeau perdu
 command.gone | détruit
 command.repair | Réparer d'abord
 command.repairs | Réparer
@@ -574,6 +596,14 @@ command.camera | CAMÉRA · EN DIRECT
 command.down | à terre
 command.live | SATELLITE · EN DIRECT
 command.sky.dish | Antenne détruite : pas de vue en direct
+command.sky.far | Trop loin de vos installations : pas de vue en direct
+command.away | trop loin de vos installations
+command.reach.2 | Au poste · #1 m sur #2
+command.reach.1 | Par radio · #1 m sur #2 · caisse et véhicule seulement, recharges doublées
+command.reach.0 | Trop loin · #1 m : vos ordres seulement
+command.reach.gone | Plus d'installation debout : vos ordres seulement
+command.reach.dead | Par radio, tant que vous n'êtes pas debout
+command.reach.soon | coupé dans # s
 command.press | Cliquez l'endroit sur la carte. Clic droit : annuler.
 command.pressRight | Choisissez un ordre, ou clic droit sur la carte : attaquer, défendre ou aller selon le lieu.
 command.chooseSquad | Choisissez une escouade : un clic, ou son numéro au clavier. Le rond du numéro en ajoute une.
@@ -609,8 +639,11 @@ record.dead | Mort, il attend de revenir
 record.lives | En vie depuis #
 record.underFire | Sous le feu
 record.breath | Souffle
+record.shot1 | 1 tir
 record.shots | # tirs
+record.hit1 | 1 touche
 record.hits | # touches
+record.kill1 | 1 abattu
 record.kills | # abattus
 record.deed.points | Points
 record.deed.killed | Abattus
@@ -768,6 +801,7 @@ order.give | donner l'ordre
 order.roll | Molette
 order.toMeans | demandes
 group.combat | COMBAT
+group.command | SUR LA PAGE DU COMMANDANT
 field.hits | Dégâts que vous faites | Un petit nombre au-dessus de celui que vous touchez. Le serveur peut l'interdire.
 field.hits=each | Chaque tir
 field.hits=total | Total
@@ -787,7 +821,7 @@ hit.sound | Son des tirs au but | Un petit son quand vous touchez, un autre à l
 hit.sound=each | Chaque tir
 hit.sound=head | Tête et mort
 hit.sound=never | Jamais
-hit.volume | Volume de ce son
+hit.volume | Volume de ce son | Par rapport aux autres sons du jeu.
 hit.volume=low | Faible
 hit.volume=normal | Normal
 hit.volume=high | Fort
@@ -1345,6 +1379,7 @@ card.list | Véhicules
 rule.tab.match | Partie
 rule.tab.bots | Bots
 rule.tab.rules | Règles
+rule.tab.command | Commandant
 rule.tab.saved | Configurations
 rule.savedNote | Une configuration garde tous les réglages, bots compris, pour n'importe quelle carte.
 rule.advised | conseillé :
@@ -1402,6 +1437,18 @@ rule.plans | Plan de bataille
 rule.plans.about | Le commandant trace un plan en plusieurs étapes, et chaque escouade reçoit sa part.
 rule.plans0 | Refusé
 rule.plans1 | Permis
+rule.commandRange | Commandant près de ses installations
+rule.commandRange.about | Plus loin, il garde la caisse et le véhicule, deux fois moins souvent ; encore plus loin, ses ordres seulement.
+rule.commandRange0 | Partout
+rule.lostFlag | Installations d'un drapeau perdu
+rule.lostFlag.about | L'antenne, la remorque du drone et les canons ne passent jamais à l'ennemi.
+rule.lostFlag0 | Coupées
+rule.lostFlag1 | Marchent encore
+rule.mateCameras | Caméras des coéquipiers
+rule.mateCameras.about | Pour le commandant, et pour qui attend de revenir dans son escouade.
+rule.mateCameras0 | Avec l'antenne
+rule.mateCameras1 | Toujours
+rule.mateCameras2 | Jamais
 rule.damageNumbers | Nombre des dégâts
 rule.damageNumbers.about | Celui qui touche voit combien il a fait, donc un peu de la vie de l'ennemi.
 rule.freeCamera | Caméra libre
@@ -1585,7 +1632,7 @@ fit.is.bipod | Bipied
 spawn.taken | Limite atteinte
 spawn.squads | ESCOUADES
 spawn.newSquad | + Créer une escouade
-spawn.squadsFull | Neuf escouades : complet
+spawn.squadsFull | Neuf escouades : rejoignez-en une
 spawn.leaveSquad | Quitter l'escouade
 spawn.lock | Fermer l'escouade
 spawn.unlock | Ouvrir l'escouade à tous
@@ -1626,6 +1673,7 @@ squad.toJoin | À REJOINDRE
 squad.noSquads | AUCUNE ESCOUADE POUR L'INSTANT
 squad.onceAlive | À REJOINDRE UNE FOIS EN VIE
 squad.join | Rejoindre
+squad.joinLead | Rejoindre # et la mener
 squad.askJoin | Demander à rejoindre
 squad.askRow | Demander
 squad.full | Escouade pleine

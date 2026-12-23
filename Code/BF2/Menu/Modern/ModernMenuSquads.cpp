@@ -10,6 +10,7 @@
 #include "../OwnSpawnPage.h"
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
+#include "../../Game/Command/CommandEngine.h"
 #include "../../Game/GameEvents/VoipPlayerMuteEvent.h"
 #include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
 #include "../../Game/GameLogic/SquadManager/ISquadManager.h"
@@ -301,7 +302,7 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     now.side = team;
     now.commands = player->getIsCommander();
     now.squadless = !number && !now.commands;
-    now.views = kits::squadView();
+    now.views = kits::squadView() && command::state().cameras;
     now.voices = !gameLogic->isServer() && serverInfo && serverInfo->m_block.voipEnabled;
 
     for (int id = 1; id <= kSquads; ++id)
@@ -342,6 +343,7 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
 
     const squads::Lead lead = squads::lead();
     now.speaks = lead.speaks;
+    now.yields = command::state().speaks;
     now.idle = lead.speaks && (lead.idle || (chief && chief->getIsAIPlayer()));
     now.untilNamed = chief && chief->getIsAIPlayer() ? 0 : lead.change;
     now.untilSpawn = lead.spawn;
