@@ -1872,6 +1872,7 @@ EffectCompileAhead::Compiler makeProfileCompiler(const std::shared_ptr<const Eff
         return [files, flags, forceIndex](const std::string& source, const EffectProfile& profile,
                                           std::string& bytecode)
         {
+            bf2gfx11::linkPassesToo(true);                  // for this thread, which does nothing else
             return compileProfile(&D3DXCreateEffectCompiler, source, *files, flags, forceIndex, profile, bytecode);
         };
 #endif

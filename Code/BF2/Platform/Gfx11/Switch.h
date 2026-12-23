@@ -4,6 +4,8 @@
 #pragma once
 
 struct IDirect3D9;
+struct IDirect3DDevice9;
+struct IDirect3DPixelShader9;
 
 namespace bf2gfx11 {
 
@@ -13,6 +15,13 @@ bool active();
 const char* rendererName();
 // Direct3DCreate9 of the chosen renderer.
 IDirect3D9* createDirect3D(unsigned sdkVersion);
+// [CHOSEN, not recovered] For the calling thread: D3DXCreateEffectCompiler also makes the shaders that the first draw of each pass would ask for
+// (the pixel shader linked to its vertex shader, alpha test, fog and shadow maps) and puts them in the shader cache. For threads that compile
+// effects ahead; without it the game stops for a tenth of a second at each new pass, the first time a map is played.
+void linkPassesToo(bool on);
+// [CHOSEN, not recovered] CreatePixelShader for a shader that is no part of an effect: the layer takes no Direct3D 9 byte code. `text` is HLSL with the
+// entry point "main", `profile` the Direct3D 9 one ("ps_2_0"). False when it does not compile.
+bool createPixelShader(IDirect3DDevice9* device, const char* text, const char* profile, IDirect3DPixelShader9** out);
 
 // [TEMP] BF2_DX_DRAWSTATS=1: the engine names the kind of draw (the current QueueProfiler title) for the draw counter of the layer. Null = none. Thread local.
 void setDrawLabel(const char* label);

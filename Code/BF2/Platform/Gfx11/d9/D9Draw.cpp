@@ -564,6 +564,9 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
         return &found->second;
     }
     PixelShader::Linked& out = pixel.linked[key];
+    static const bool linkLog = std::getenv("BF2_DX_LINKLOG") != nullptr;   // one line per link: what the draw asked for and how long it took
+    LARGE_INTEGER linkStarted = {};
+    if (linkLog) QueryPerformanceCounter(&linkStarted);
     bf2fx::Bytes code;
     std::string error;
     bool made = false;
@@ -602,6 +605,13 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
         }
     }
     if (out.constantSize > pixel.linkedConstantMax.load(std::memory_order_relaxed)) pixel.linkedConstantMax.store(out.constantSize, std::memory_order_relaxed);
+    if (linkLog) {
+        LARGE_INTEGER hz, ended;
+        QueryPerformanceFrequency(&hz);
+        QueryPerformanceCounter(&ended);
+        log("link %s %s: alpha %u fog %u depth 0x%x, %.1f ms", pixel.source->job.function.c_str(), pixel.source->job.profile.c_str(), post.alphaFunc, post.fog,
+            depthBits, (ended.QuadPart - linkStarted.QuadPart) * 1000.0 / static_cast<double>(hz.QuadPart));
+    }
     if (!out.shader) return nullptr;
     pixel.lastLinked = &out; pixel.lastLayout = vertex.layout; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits;
     return &out;

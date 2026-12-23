@@ -6,6 +6,13 @@
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 #include <cstdint>
+#include <map>
+#include <set>
+
+namespace bf2gfx11 {
+thread_local bool g_linkPasses = false;                     // read by loadEntry
+void linkPassesToo(bool on) { g_linkPasses = on; }
+}
 
 // The parts of the native route the facade mentions outside it.
 namespace bf2hitch {
