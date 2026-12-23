@@ -36,6 +36,9 @@ bool taking();
 void aim(Mat4& camera);         // the camera of this frame
 // It looks straight down, without perspective: what a picture of this many pixels shows, in metres. False: like any other frame.
 bool looksDown(float pixelsWide, float pixelsHigh, float& width, float& height, float& depth);
+// The fog of the level is taken out of the picture, or is there again. For whatever is drawn with kProjectionFromAfar: the shaders of the game
+// have the fog of a point from its w, and there that is ten kilometres.
+void clearFog(bool clear);
 // The frame is drawn, `height` pixels tall, and no page yet. `save` and `read` are those of RendMisc/OverlayFrame.h.
 void take(bool (*save)(const char* file, int widest), bool (*read)(int side, unsigned* points), int height);
 int  done();                    // pictures so far

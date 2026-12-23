@@ -11,6 +11,7 @@
 // Code/BF2/RendDX9/BF2Render.cpp's BF2_IMAGE_RENDDX9 guard. Build with Code\Build\bf2audio.cmd.
 #if defined(BF2_IMAGE_BF2AUDIO)
 #include "Win32System.h"
+#include "AudioStartupTrace.h"
 #include "SoundTrace.h"
 
 #if defined(_WIN32)
@@ -107,6 +108,8 @@ bool hasSoundDevice()
 {
     unsigned int context = 0;
     const HRESULT hr = ::DirectSoundEnumerateA(enumCallback, &context);
+    audioStartupTrace("[AUDIO] DirectSound enumerate hr=0x%08x found=%d\n",
+                      static_cast<unsigned>(hr), int(context != 0));
     if (hr < 0)
     {
         g_soundTrace->warning(sndFormat("Enumerating sound devices failed (0x%08x). Sound will be disabled.", hr),

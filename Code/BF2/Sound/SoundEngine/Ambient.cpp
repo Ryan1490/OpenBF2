@@ -5,6 +5,7 @@
 #include "Sound.h"
 #include "SoundEvaluator.h"
 #include "BfSoundEngine.h"
+#include "SoundMix.h"
 #include "../../Platform/X87Compat.h"
 
 #include <cmath>
@@ -80,9 +81,15 @@ void AmbientPlayer::stopSlot(ISound** slot)
 {
     if (!*slot)
         return;
-    (*slot)->stop();
     ISound* s = *slot;
     ISoundEvaluator* e = s->getVolumeEvaluator();
+    // [CHOSEN, not recovered] #16. At the end of our own fade-out the
+    // sound is silent. A normal stop can finish the loop after its gain
+    // evaluator is removed, reviving the old bed at full volume.
+    if (e == m_fadeOut && m_fadeOut && soundmix::enabled(soundmix::StableZones))
+        s->forceStop();
+    else
+        s->stop();
     if (e == m_fadeIn || e == m_fadeOut)
         s->setVolumeEvaluator(0, 0);
     (*slot)->setObstructionEvaluator(0);
@@ -188,14 +195,41 @@ void AmbientPlayer::play(ISound* sound, float fadeSeconds)
         sound = g_nullSound;
     if (m_next)
     {
-        if (sound != m_next)
+        // [CHOSEN, not recovered] #16. Turn back at a boundary without
+        // restarting either loop. These two linear envelopes are complements.
+        // Only reverse our own fades while the old bed is still audible.
+        const int frame = g_soundEngineInstance->m_frame;
+        if (sound && sound == m_current && sound != g_nullSound && m_next != g_nullSound &&
+            fadeSeconds > 0 && frame >= m_fadeStart && frame < m_fadeEnd &&
+            soundmix::enabled(soundmix::StableZones) && !g_soundEngineInstance->getInteractiveMode() &&
+            !g_soundEngineInstance->m_triggers.getTrigger() && m_fadeIn && m_fadeOut &&
+            m_current->getVolumeEvaluator() == m_fadeOut && m_next->getVolumeEvaluator() == m_fadeIn)
         {
-            sound->addRef();
-            if (m_pending)
-                m_pending->release();
-            m_pending = sound;
-            m_pendingFade = fadeSeconds;
+            const std::int64_t mirror = 2 * static_cast<std::int64_t>(frame);
+            if (mirror - m_fadeStart <= 2147483647 && mirror - m_fadeEnd >= -2147483648LL)
+            {
+                if (m_pending) m_pending->release();
+                m_pending = 0;
+                ISound* old = m_current;
+                m_current = m_next;
+                m_next = old;
+                m_t = 1.0f - m_t;
+                const int start = m_fadeStart;
+                m_fadeStart = static_cast<int>(mirror - m_fadeEnd);
+                m_fadeEnd = static_cast<int>(mirror - start);
+                configureFade(m_current, false);
+                configureFade(m_next, true);
+                return;
+            }
         }
+        // [CHOSEN, not recovered] #16. A -> B, briefly request C, then return
+        // to B before its fade ends. The queued C must not play at completion.
+        if (sound == m_next && m_pending && soundmix::enabled(soundmix::StableZones))
+        {
+            m_pending->release();
+            m_pending = 0;
+        }
+        queuePending(sound, fadeSeconds);
     }
     else
     {
@@ -209,6 +243,9 @@ void AmbientPlayer::stopAll(float /*fadeSeconds - unused, as shipped*/)
     stopSlot(&m_current);
     stopSlot(&m_next);
     stopSlot(&m_pending);
+    m_fadeEnd = -1;
+    m_t = 0.0f;
+    m_obstructionTarget = m_smoother.value = 0.0f;
 }
 
 // Advance the fade parameter; when the window ends, retire the old sound,

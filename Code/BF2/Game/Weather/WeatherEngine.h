@@ -119,7 +119,7 @@ void modIsThere();                      // its archives are mounted, and nobody 
 void unregisterHost();
 void previews();                        // the editor: it is no server, and still has the weather of its maps. serverStep once per picture
 std::string ofLevel();                  // the editor: what openbf2_weather.con of the level says, in its archives or open
-void hide(bool on);                     // before each picture. The commander's view from above hides it as well
+void hide(bool on);                     // before each picture
 bool canBeDrawn();                      // by this computer: ClientInfo::m_seesWeather
 bool canBeSeen();                       // the same, and this is no night map. If not, nothing of it is heard or thrown up here either
 

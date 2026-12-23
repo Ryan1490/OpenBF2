@@ -269,6 +269,7 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 	animation: 0.26s cubic-out 1 tell;
 }
 .narrow #notice { left: 214dp; bottom: 146dp; }
+.wide #notice { right: 370dp; }                 /* beside what is said of a line and of this computer */
 @keyframes tell { from { margin-bottom: -14dp; } to { margin-bottom: 0dp; } }
 
 .button {

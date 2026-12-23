@@ -44,8 +44,10 @@ pause page too, and its console is never refused.
 ## The weather of a map
 
 A map says which weather it has, and makes each kind fit its light and its colours, with the lines that one types in the console. They stand in
-**`openbf2_weather.con`, beside its `Init.con` in `server.zip`**. Only this engine opens that file and only the server reads it, so the map
-stays the same for the original game, and clients need nothing. What is chosen in the menu for a match comes before it.
+**`openbf2_weather.con`, beside its `Init.con` in `server.zip`**. Only this engine opens that file, so the map stays the same for the original
+game. The server reads all of it and tells its players the weather, with its strength and its colours: for these they need nothing. The pictures
+and the sounds that the file names are not sent. A player has them from the same file in the archive of his own copy of the map, never from one
+that lies open beside it, and without it those of the mod or of the engine. What is chosen in the menu for a match comes before it.
 
 ```
 openbf2.weather.mode dynamic
@@ -304,9 +306,9 @@ has the clouds made beside the game, at half of the cores, for a second or so. A
   water sees the map's own, as dark as the day has become, and no mist, snow or drops. They follow
   from those of the map: clouds take the blue out of a day, but not out of a night (`Colours::night`, from the brightness of its fog), and where
   the horizon is almost white they are darker than it. A thermal sight sees through all of it (of a mod whose
-  shaders know one by a fog without red). So does the commander's live view from above, which the game takes the fog of the level out of: in a
-  blizzard he would see nothing. The pictures and the minimap that the game makes of a level ([Maps](maps.md)) show the map's own weather:
-  they are kept for good.
+  shaders know one by a fog without red). The commander's live view from above does not: the game takes the fog of the level out of it, and
+  nothing else. What falls there is part of the match for him as well, and a storm takes his eyes away. The pictures and the minimap that the
+  game makes of a level ([Maps](maps.md)) show the map's own weather: they are kept for good.
 - **Clouds** (`CloudField`, `CloudPictures`, `openbf2_clouds.fx`): a layer over the sky that the map has, cut out of noise and lit by the sun, the
   sky and lightning. The way through the layer takes steps as long as the next cloud may be away, or their edges would be combs. A picture of
   the whole sky is worked out a piece at a time, out of sight, and the last two are moved along until it is ready. Their shade lies on

@@ -269,10 +269,13 @@ public:
         const bool spawned = spawns;
         spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && dice::hfe::pages::feature("spawnPage") && graphics::value(graphics::settingNamed("page.spawn")) == "modern",
                                  m_scoresKey != 0);
+        if (spawns && !spawned)
+            m_cameAt = GetTickCount64();
         std::string army;
         const bool comes = spawns && spawning::waits(army);
         music::frame(modern::pageLeaves(), comes, army, comes ? modern::levelNamed() : std::string());     // docs/music.md
         const int page = pageOf(frame);
+        commanding::frame(page == static_cast<int>(modernmenu::Page::Command));     // before what comes back early: his picture from above goes with his page
         if (frame.world && mappictures::taking())
             mappictures::take(frame.save, frame.read, frame.height);
         const bool waits = frame.world && modern::pageWaits();
@@ -376,7 +379,6 @@ public:
         if (page != m_page)
             m_laid = false;
         m_page = page;
-        commanding::frame(page == static_cast<int>(modernmenu::Page::Command));
         m_cornerShown = page == static_cast<int>(modernmenu::Page::Corner);
     }
 
@@ -1154,6 +1156,10 @@ private:
         }
         if (comesIn() && !repeated && !m_ui->writes() && !m_ui->arranging() && modern::keyLabel(key) == player::keyOf("squadScreen"))
         {
+            // As with Escape: not the press that opened the page, and the game is not to see the one that closes it, which would open it again.
+            if (GetTickCount64() - m_cameAt < 250)
+                return true;
+            hold(key);
             commanding::leadersKey();
             return true;
         }
@@ -1246,6 +1252,7 @@ private:
     const void*     m_rounds = 0;               // the menu that m_roundOver was read for
     bool            m_roundOver = false;
     ULONGLONG       m_pausedAt = 0;
+    ULONGLONG       m_cameAt = 0;           // since when a page over the game is there
     std::string     m_waitsForKey;          // the setting that gets the next key
     bool            m_fieldHidden = false, m_fieldFailed = false;
     bool            m_keysOffered = false;
