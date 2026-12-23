@@ -155,7 +155,7 @@ std::string groundNames()
     return s_known ? s_materials.found : std::string();
 }
 
-bool groundChanges() { return current().active() && (current().wet() > 0.0f || current().cover() > 0.0f); }
+bool groundChanges() { return current().active() && canBeSeen() && (current().wet() > 0.0f || current().cover() > 0.0f); }
 
 bool lineIsOpen(const Vec3& from, const Vec3& way, float& at, bool& metal)
 {
@@ -229,7 +229,7 @@ Lies liesAt(int material, const Vec3& place, float up, Ground& ground)
 
 } // namespace
 
-bool snowLies() { return current().active() && current().cover() > 0.02f && std::this_thread::get_id() == s_thread; }
+bool snowLies() { return current().active() && canBeSeen() && current().cover() > 0.02f && std::this_thread::get_id() == s_thread; }
 
 bool snowAt(int material, const Vec3& place, float up)
 {

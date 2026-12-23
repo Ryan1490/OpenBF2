@@ -116,7 +116,7 @@ void unregisterHost();
 void previews();                        // the editor: it is no server, and still has the weather of its maps. serverStep once per picture
 std::string ofLevel();                  // the editor: what openbf2_weather.con of the level says, in its archives or open
 void hide(bool on);                     // before each picture
-bool canBeSeen();                       // by who plays here: ClientInfo::m_seesWeather
+bool canBeSeen();                       // by who plays here: ClientInfo::m_seesWeather. If not, nothing of it is heard or thrown up here either
 
 } // namespace weather
 } // namespace hfe

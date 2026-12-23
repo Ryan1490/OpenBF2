@@ -627,7 +627,7 @@ void blow()
     if (!manager)
         return;
     float speed = 0.0f, from = 0.0f;
-    if (s_weather.active())
+    if (s_weather.active() && canBeSeen())
         s_weather.windAt(s_weather.now(), speed, from);
     if (speed <= 0.0f)
     {
@@ -661,19 +661,22 @@ void show(double seconds)
     if (s_weather.active())
         learnMap();
     s_shared.area = s_shared.half > 0.0f ? (std::min)(5000.0f, (std::max)(900.0f, 1.25f * s_shared.half)) : 0.0f;
-    if (s_weather.active() && world::objectManager)
+    // Whoever hosts a match on a computer that cannot show its weather does not hear it either.
+    static const Weather none;
+    const Weather& here = canBeSeen() ? s_weather : none;
+    if (here.active() && world::objectManager)
     {
         Mat4 camera = Mat4::getIdentity();
         world::objectManager->getCameraInfo(&camera, 0, 0);
         const Vec3 eye = { camera.m[12], camera.m[13], camera.m[14] };
         const float half = s_shared.half;
-        const Levels here = half > 0.0f ? s_weather.levelsAt(eye.x / half, eye.z / half) : s_weather.levels();
-        tracksStep(seconds, here.snow, eye);
+        const Levels levels = half > 0.0f ? here.levelsAt(eye.x / half, eye.z / half) : here.levels();
+        tracksStep(seconds, levels.snow, eye);
         world::IHeightmapCluster* const ground = cluster();
-        s_splashes.step(static_cast<float>(seconds), here.rain, eye, camera.m[8], camera.m[10], ground ? &openHeightAt : 0, ground);
+        s_splashes.step(static_cast<float>(seconds), levels.rain, eye, camera.m[8], camera.m[10], ground ? &openHeightAt : 0, ground);
     }
-    sounds::step(s_weather, s_shared.half, s_shared.area, static_cast<float>(seconds));
-    effects::step(s_weather, s_shared.half, s_shared.area);
+    sounds::step(here, s_shared.half, s_shared.area, static_cast<float>(seconds));
+    effects::step(here, s_shared.half, s_shared.area);
 }
 
 // Before the scripts of the next level set theirs.
@@ -810,6 +813,7 @@ bool serverStep(double seconds, int strangers)
         obeyAll();
     }
     watch(seconds);
+    strangers += canBeSeen() ? 0 : 1;                                   // who hosts it, on such a computer
     s_weather.setLimited(s_weather.active() && (s_settings.light == LightAlways || (s_settings.light == LightForStrangers && strangers > 0)));
     s_weather.advance(seconds);
     blow();
