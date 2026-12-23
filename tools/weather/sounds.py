@@ -1,6 +1,9 @@
-# [CHOSEN, not recovered] docs/weather.md. Makes the sounds of the weather out of numbers: Code/Shaders/openbf2_*.wav are what it
+# [CHOSEN, not recovered] docs/weather.md. Makes the sounds of the weather out of numbers: Code/Shaders/openbf2_*.wav and .ogg are what it
 # writes, and the same each time.  python tools/weather/sounds.py [name ...]        It needs numpy; building the engine does not.
+# What is heard over and over is long, and compressed: the game plays an .ogg out of its memory piece by piece. It takes those alone that
+# name libVorbis I 20030909, which is oggenc 1.0.1: OGGENC says where that is.
 import os
+import subprocess
 import sys
 import wave
 
@@ -30,10 +33,15 @@ def slow(chance, count, rate, seconds, swing):
     return np.exp(swing * wave_)
 
 
-def scatter(sound, chance, count, grain, pan=True):
-    """`count` grains anywhere in the loop: `grain(chance)` gives samples and how loud; what sticks out goes on at the beginning."""
+def scatter(sound, chance, count, grain, pan=True, busy=None):
+    """`count` grains anywhere in the loop: `grain(chance)` gives samples and how loud; what sticks out goes on at the beginning. More of them
+    where `busy` is high."""
     length = sound.shape[1]
-    for start in chance.integers(0, length, count):
+    starts = chance.integers(0, length, count)
+    if busy is not None:
+        sums = np.cumsum(busy)
+        starts = np.minimum(np.searchsorted(sums, chance.random(count) * sums[-1]), length - 1)
+    for start in starts:
         samples, loud = grain(chance)
         places = (start + np.arange(len(samples))) % length
         side = chance.random() if pan else 0.5
@@ -55,12 +63,18 @@ def write(name, sound, rate, loud=0.9, limit=0.999, level=None):
     if level is not None:
         sound = sound * min(1.0, 10.0 ** (level / 20.0) / np.sqrt(np.mean(sound * sound)))
     data = np.round(sound.T * 32767.0).astype('<i2').tobytes()
-    with wave.open(os.path.join(FOLDER, 'openbf2_%s.wav' % name), 'wb') as out:
+    file = os.path.join(FOLDER, 'openbf2_%s.wav' % name)
+    with wave.open(file, 'wb') as out:
         out.setnchannels(sound.shape[0])
         out.setsampwidth(2)
         out.setframerate(rate)
         out.writeframes(data)
-    print('%-16s %5.1f s %6d bytes' % (name, sound.shape[1] / rate, len(data)))
+    if level is not None:
+        loop = file[:-4] + '.ogg'
+        subprocess.run([os.environ.get('OGGENC', 'oggenc'), '-Q', '-q', '4', '-o', loop, file], check=True)
+        os.remove(file)
+        file = loop
+    print('%-16s %5.1f s %6d bytes' % (name, sound.shape[1] / rate, os.path.getsize(file)))
 
 
 # --- thunder: a channel of some kilometres, every piece of which is a small blast that arrives when its sound does ---
@@ -92,7 +106,7 @@ def thunder(name, seed, seconds, rate, distance, high):
     count = 2 * length
     f = np.maximum(np.fft.rfftfreq(count, 1.0 / rate), 1.0)
     # The blast of a piece: most of it near 90 hertz close by, lower with every kilometre, and air takes the high ones.
-    blast = (f / 60.0) ** 0.8 / (1.0 + (f / 110.0) ** 2) ** 0.75 / (1.0 + (f / high) ** 4)
+    blast = (f / 50.0) ** 0.8 / (1.0 + (f / 85.0) ** 2) ** 0.95 / (1.0 + (f / high) ** 4)
     dry = np.fft.rfft(impulses, count) * blast * np.exp(1j * 2.0 * np.pi * chance.random(len(f)) * 0.15)
     # Hills and clouds give it back for seconds.
     t = np.arange(int(4.5 * rate)) / rate
@@ -107,7 +121,7 @@ def thunder(name, seed, seconds, rate, distance, high):
             grain = shaped(chance, int(0.07 * rate), rate, band(300.0, 7000.0, 1.0)) * np.exp(-np.arange(int(0.07 * rate)) / (rate * 0.011))
             at = int(start * rate)
             crack[at:at + len(grain)] += grain * np.exp(-start * 5.0) * (0.3 + chance.random())
-        sound += 0.55 * crack / np.max(np.abs(crack))
+        sound += 0.4 * crack / np.max(np.abs(crack))
     sound *= np.minimum(1.0, (seconds - np.arange(length) / rate) / (0.3 * seconds)) ** 1.5
     write(name, sound, rate, 0.95, 0.9995)
 
@@ -133,46 +147,60 @@ def blip(rate):
     return grain
 
 
+def showers(chance, count, rate, swing):
+    """How hard it rains: sheets of it that the wind drives past, some seconds long, and slower changes behind them."""
+    return slow(chance, count, rate, 2.6, 0.6 * swing) * slow(chance, count, rate, 9.0, swing)
+
+
+def hiss(chance, count, rate, low, high, busy):
+    """The drops that are too far away to be heard one by one: softer above, and each ear has its own."""
+    return np.stack([shaped(chance, count, rate, lambda f: band(low, high, 1.0)(f) * (f / 1000.0) ** -0.7) * slow(chance, count, rate, 1.1, 0.07)
+                     for _ in range(2)]) * busy
+
+
 def rain_light():
-    chance, rate = np.random.default_rng(21), 32000
-    count = int(6.0 * rate)
-    sound = np.stack([shaped(chance, count, rate, lambda f: band(900.0, 7000.0, 1.0)(f) * (f / 1000.0) ** -0.25) for _ in range(2)]) * 0.16
-    scatter(sound, chance, 5200, drop(rate, 1700.0, 9000.0, 0.17, 0.75))
-    scatter(sound, chance, 420, drop(rate, 900.0, 4200.0, 0.5, 0.6))
-    scatter(sound, chance, 60, blip(rate))
+    chance, rate, seconds = np.random.default_rng(21), 32000, 37
+    count = seconds * rate
+    busy = showers(chance, count, rate, 0.22)
+    sound = hiss(chance, count, rate, 350.0, 5200.0, busy) * 0.13
+    scatter(sound, chance, 620 * seconds, drop(rate, 1000.0, 6500.0, 0.15, 0.8), busy=busy)
+    scatter(sound, chance, 75 * seconds, drop(rate, 420.0, 2400.0, 0.5, 0.7), busy=busy ** 1.5)
+    scatter(sound, chance, 7 * seconds, blip(rate))
     write('rain_light', sound, rate, 0.8, level=-25.0)
 
 
 def rain_heavy():
-    chance, rate = np.random.default_rng(22), 32000
-    count = int(6.5 * rate)
-    sound = np.stack([shaped(chance, count, rate, lambda f: band(180.0, 6500.0, 0.9)(f) * (f / 1000.0) ** -0.42) for _ in range(2)])
-    sound *= slow(chance, count, rate, 1.6, 0.10) * 0.8
-    scatter(sound, chance, 15000, drop(rate, 900.0, 8000.0, 0.22, 0.8))
-    scatter(sound, chance, 1500, drop(rate, 350.0, 2200.0, 0.55, 0.6))
-    scatter(sound, chance, 200, blip(rate))
+    chance, rate, seconds = np.random.default_rng(22), 32000, 41
+    count = seconds * rate
+    busy = showers(chance, count, rate, 0.20)
+    sound = hiss(chance, count, rate, 110.0, 4200.0, busy) * 0.75
+    scatter(sound, chance, 1700 * seconds, drop(rate, 600.0, 5500.0, 0.22, 0.85), busy=busy)
+    scatter(sound, chance, 230 * seconds, drop(rate, 220.0, 1500.0, 0.6, 0.7), busy=busy ** 1.5)
+    scatter(sound, chance, 24 * seconds, blip(rate))
     write('rain_heavy', sound, rate, 0.85, level=-20.0)
 
 
 def rain_roof():
-    chance, rate = np.random.default_rng(23), 22050
-    count = int(5.5 * rate)
-    sound = np.stack([shaped(chance, count, rate, band(90.0, 900.0, 1.0)) for _ in range(2)]) * 0.35
+    chance, rate, seconds = np.random.default_rng(23), 22050, 29
+    count = seconds * rate
+    busy = showers(chance, count, rate, 0.22)
+    sound = np.stack([shaped(chance, count, rate, band(80.0, 800.0, 1.0)) for _ in range(2)]) * busy * 0.35
 
     def knock(chance):
-        body = ring(rate, np.exp(chance.uniform(np.log(140.0), np.log(900.0))), 0.006 + 0.016 * chance.random(), 6.28 * chance.random())
-        body[:len(body) // 3] += chance.standard_normal(len(body) // 3) * np.exp(-np.arange(len(body) // 3) / (rate * 0.0012)) * 0.35
-        return body, 0.5 * np.exp(0.7 * chance.standard_normal())
-    scatter(sound, chance, 3300, knock)
-    scatter(sound, chance, 900, drop(rate, 700.0, 3000.0, 0.14, 0.6))
+        body = ring(rate, np.exp(chance.uniform(np.log(120.0), np.log(800.0))), 0.006 + 0.016 * chance.random(), 6.28 * chance.random())
+        body[:len(body) // 3] += chance.standard_normal(len(body) // 3) * np.exp(-np.arange(len(body) // 3) / (rate * 0.0012)) * 0.3
+        return body, 0.5 * np.exp(0.8 * chance.standard_normal())
+    scatter(sound, chance, 560 * seconds, knock, busy=busy)
+    scatter(sound, chance, 130 * seconds, drop(rate, 600.0, 2600.0, 0.13, 0.7), busy=busy)
     write('rain_roof', sound, rate, 0.8, level=-23.0)
 
 
 def rain_metal():
-    chance, rate = np.random.default_rng(24), 22050
-    count = int(5.5 * rate)
-    sound = np.stack([shaped(chance, count, rate, band(250.0, 2600.0, 0.9)) for _ in range(2)]) * 0.16
-    modes = np.sort(np.exp(chance.uniform(np.log(330.0), np.log(5200.0), 60)))
+    chance, rate, seconds = np.random.default_rng(24), 22050, 31
+    count = seconds * rate
+    busy = showers(chance, count, rate, 0.22)
+    sound = np.stack([shaped(chance, count, rate, band(220.0, 2300.0, 0.9)) for _ in range(2)]) * busy * 0.16
+    modes = np.sort(np.exp(chance.uniform(np.log(300.0), np.log(4600.0), 60)))
 
     def ping(chance):
         # A sheet has its own tones, and each drop wakes some of those near one another.
@@ -181,10 +209,10 @@ def rain_metal():
         samples = np.zeros(length)
         for mode in modes[first + chance.choice(8, 4, replace=False)]:
             one = ring(rate, mode, 0.010 + 0.022 * chance.random() * (900.0 / mode) ** 0.4, 6.28 * chance.random())[:length]
-            samples[:len(one)] += one * (900.0 / mode) ** 0.35
+            samples[:len(one)] += one * (900.0 / mode) ** 0.45
         samples[:30] += chance.standard_normal(30) * np.exp(-np.arange(30) / 8.0)
-        return samples, 0.4 * np.exp(0.75 * chance.standard_normal())
-    scatter(sound, chance, 1750, ping)
+        return samples, 0.4 * np.exp(0.85 * chance.standard_normal())
+    scatter(sound, chance, 300 * seconds, ping, busy=busy)
     write('rain_metal', sound, rate, 0.8, level=-23.0)
 
 
@@ -209,17 +237,17 @@ def howl(chance, count, rate, low, high, narrow, seconds):
 
 def wind_light():
     chance, rate = np.random.default_rng(31), 11025
-    count = int(11.0 * rate)
+    count = 53 * rate
     body = [shaped(chance, count, rate, lambda f: band(70.0, 420.0, 1.0)(f) * (f / 100.0) ** -0.5) for _ in range(2)]
-    gust = slow(chance, count, rate, 3.0, 0.32)
+    gust = slow(chance, count, rate, 3.0, 0.26) * slow(chance, count, rate, 11.0, 0.34)
     sound = np.stack([0.8 * body[side] * gust + 0.4 * howl(chance, count, rate, 260.0, 620.0, 0.35, 2.5) * gust ** 1.5 for side in range(2)])
     write('wind_light', sound, rate, 0.75, level=-25.0)
 
 
 def wind_strong():
     chance, rate = np.random.default_rng(32), 16000
-    count = int(11.0 * rate)
-    gust = slow(chance, count, rate, 2.2, 0.36)
+    count = 59 * rate
+    gust = slow(chance, count, rate, 2.2, 0.30) * slow(chance, count, rate, 8.0, 0.32)
     whistle = howl(chance, count, rate, 420.0, 1050.0, 0.07, 2.0) * gust ** 2.5
     sound = []
     for side in range(2):
@@ -230,12 +258,12 @@ def wind_strong():
 
 
 def sand():
-    chance, rate = np.random.default_rng(33), 32000
-    count = int(5.0 * rate)
-    gust = slow(chance, count, rate, 1.3, 0.30)
-    sound = np.stack([shaped(chance, count, rate, band(2600.0, 9000.0, 1.2)) * slow(chance, count, rate, 0.05, 0.30) * gust ** 1.4 * 0.55 +
+    chance, rate, seconds = np.random.default_rng(33), 32000, 43
+    count = seconds * rate
+    gust = slow(chance, count, rate, 1.3, 0.25) * slow(chance, count, rate, 7.0, 0.30)
+    sound = np.stack([shaped(chance, count, rate, band(1900.0, 7000.0, 1.2)) * slow(chance, count, rate, 0.05, 0.30) * gust ** 1.4 * 0.45 +
                       shaped(chance, count, rate, lambda f: band(80.0, 600.0, 0.9)(f) * (f / 100.0) ** -0.4) * gust for _ in range(2)])
-    scatter(sound, chance, 9000, drop(rate, 3000.0, 11000.0, 0.22, 0.8))
+    scatter(sound, chance, 1500 * seconds, drop(rate, 2200.0, 9000.0, 0.2, 0.8), busy=gust ** 1.5)
     write('sand', sound, rate, 0.8, level=-20.0)
 
 
