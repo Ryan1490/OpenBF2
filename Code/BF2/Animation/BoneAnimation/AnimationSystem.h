@@ -279,6 +279,7 @@ private:
     friend class TurnTrigger;
     friend class LookAroundTrigger;
     friend struct StrideBinding; // [CHOSEN, not recovered] #11. Read-only visual roles.
+    friend struct VisualBinding; // [CHOSEN, not recovered] #17. Read-only display routes.
 
     // by setTriggerPose (its only writer) and PoseTrigger::update (which
     // indexes its children by it): the current pose. Named after the setter.

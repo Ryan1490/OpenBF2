@@ -7,6 +7,9 @@
 #include "Soldier.h"
 #include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
 #include "SoldierPoseBatch.h"                                      // [CHOSEN, not recovered] docs/jobs.md
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#include "../../../Animation/BoneAnimation/LayerRuntime.h"
+#endif
 #if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
 #include "ProneClearance.h"
 #include <chrono>
@@ -1568,7 +1571,12 @@ void Soldier::playDamageAnimations()
 #endif
 
     if (m_characterMode == 1)
+    {
         m_animationSystem3P->playPostTrigger(std::string(trigger), false);   // +0x20
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+        anim::layers::hit(this);
+#endif
+    }
 }
 
 // [CHOSEN, not recovered] Battlefield 2 has no gestures; the conditions are those of Battlefield 2142
@@ -1596,6 +1604,14 @@ const char* Soldier::playEmote(const std::string& name)
         && !static_cast<const GenericFireArmTemplate*>(itemTemplate)->m_allowEmoteAnimation)
         return "weapon forbids it";
 
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#if defined(BF2_ANIM_GESTURES) && BF2_ANIM_GESTURES && defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG
+    if (m_collisionSkeleton && m_collisionSkeleton->m_transforms &&
+        geom::body::accepts(m_collisionSkeleton->m_boneTemplates,m_collisionSkeleton->m_boneCount)
+        && anim::layers::beginRadio(this,item,m_animationSystem3P,name))
+        return 0;
+#endif
+#endif
     return m_animationSystem3P->playPostTrigger(name, false)
         ? 0 : "unknown trigger or animation system busy";
 }

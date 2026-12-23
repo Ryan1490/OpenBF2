@@ -3,6 +3,9 @@
 // Called once after the native trigger walk, on the local soldier only.
 #include "AnimationSystem.h"
 #include "Bundle.h"
+#if defined(BF2_ANIM_FOOT_SYNC) && BF2_ANIM_FOOT_SYNC
+#include "FootMarkers.h"
+#endif
 #include "ValueHolder.h"
 #include "BafSampler.h"
 #include "BundlePlayer.h"
@@ -164,7 +167,12 @@ inline bool evaluate(IAnimationSystem& system,const void* key,std::uint64_t stam
     hfe::Quat basis[10];
     for (unsigned k=0;k<selection.count;++k) {
         const unsigned j=k==0?first:k==first?0:k;
-        if (!sample(*clips[j],wrap(phase+offsets[j]),pose)) return false;
+        float samplePhase=wrap(phase+offsets[j]);
+#if defined(BF2_ANIM_FOOT_SYNC) && BF2_ANIM_FOOT_SYNC
+        const auto& track=selection.samples[j];
+        samplePhase=feet::table().sample(roles.gait[track.gait].bundle,track.axis,phase,offsets[j]);
+#endif
+        if (!sample(*clips[j],samplePhase,pose)) return false;
         for (int i=0;i<10;++i) {
             const auto* u=pose.rotation(i+1);
             if (!u) return false;
