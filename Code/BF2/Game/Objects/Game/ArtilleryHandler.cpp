@@ -573,6 +573,8 @@ void ArtilleryHandler::requestFire()
 
 float ArtilleryHandler::getSecondsLeft() const
 {
+    if (m_minIntervalTicks <= m_fireDelayTicks && !m_firePending)
+        return 0.0f;                        // no gun left: there is nothing to wait for
     const unsigned int since = static_cast<unsigned int>(WorldPref::getTickCount()) - static_cast<unsigned int>(m_fireAtTick);
     const unsigned int wait = static_cast<unsigned int>(m_minIntervalTicks) - static_cast<unsigned int>(m_fireDelayTicks);
     if (m_firePending)
