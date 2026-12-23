@@ -4,7 +4,12 @@
 # the next start: "name.when | sentence". What a translation leaves out is taken from here.
 
 ui.title | Options
-ui.back | Reset all
+ui.back | Reset
+ui.backSure | Reset all of this tab?
+ui.machine | YOUR COMPUTER
+ui.mainMemory | Memory
+ui.ofGame | of which the game: # GB
+ui.gigabytes | GB
 ui.close | Close (#)
 ui.corner | SETTINGS
 ui.rate | # fps
@@ -35,7 +40,9 @@ group.shadows | SHADOWS
 group.weather | WEATHER
 group.screen | SCREEN
 group.pointer | POINTER OF THE IN-GAME MENUS
-group.page | THIS PAGE
+group.page | MENUS
+group.spawn | SPAWN PAGE
+group.places | LAYOUT OF THE PAGES
 
 shadows.level | Shadows | Of 2005: only soldiers and vehicles have a computed shadow, up to 40 m; those of the scenery are painted beforehand. Complete: everything that stands casts a real one.
 shadows.level=0 | Of 2005
@@ -63,6 +70,9 @@ image.detailFade.unit | # s
 image.softCutouts | Smooth fences and leaves | Softens the edges of fences, barbed wire and leaves. Needs antialiasing.
 image.softCutouts=0 | No
 image.softCutouts=1 | Yes
+image.fineColors | Fine colours | Computes the picture with 256 times as many shades: no more bands in haze, sky and night. Takes up to 360 MB of video memory with antialiasing.
+image.fineColors=0 | No
+image.fineColors=1 | Yes
 image.loadingPictures | Loading pictures | Four pictures of the map, or a background that is drawn without any. The light one saves up to 80 MB.
 image.loadingPictures=1 | Pictures
 image.loadingPictures=0 | Light
@@ -78,9 +88,36 @@ image.textureMips=1 | Yes
 video.viewDistance | View distance | Share of the distance the map was made for. Lower it last: beyond it nothing can be seen, enemies included.
 video.viewDistance.unit | %%
 
+light.sunRays | Sun rays | The light is seen in the haze, between trees and buildings. Needs the sun's shadows on the whole map.
+light.sunRays=0 | No
+light.sunRays=1 | Yes
+
+weather.clouds | Clouds | How finely clouds are drawn. The weather itself is the same for all players.
+weather.clouds=0 | Flat sheet
+weather.clouds=1 | Light volume
+weather.clouds=2 | Volume
+weather.clouds=3 | Fine volume
+weather.cloudShade | Shade of the clouds | Clouds that pass darken the ground, things and soldiers.
+weather.cloudShade=0 | No
+weather.cloudShade=1 | Yes
+weather.fog | Fog and sand | How fog and sandstorms are drawn. You see as far with each value.
+weather.fog=1 | Even
+weather.fog=2 | In hollows
+weather.fog=3 | Hollows and banks
+weather.fog=4 | With rays and halos
+weather.ground | Detail of wet and snowy ground | Puddles, rings of drops, mirror images and the relief of the snow.
+weather.ground=1 | Colours alone
+weather.ground=2 | Relief and puddles
+weather.ground=3 | Rings and mirror images
+weather.ground=4 | Fine mirror images
 weather.surfaces | Wet and snowy | In rain and snow walls, the ground, vehicles, soldiers and weapons get wet or white in the open, and dry under a roof.
 weather.surfaces=0 | No
 weather.surfaces=1 | Yes
+weather.tracks | Tracks in the snow | How far around you feet, wheels and explosions mark the snow.
+weather.tracks=0 | None
+weather.tracks=1 | 25 m
+weather.tracks=2 | 40 m
+weather.tracks=3 | 80 m
 weather.drops | Drops and flakes | How many drops and flakes are drawn. Fewer are thicker: nobody sees further for it.
 weather.drops.unit | %%
 
@@ -109,6 +146,9 @@ video.lights=0 | None
 video.lights=1 | 50 m
 video.lights=2 | 100 m
 video.lights=3 | 200 m
+shadows.contact | Contact shadow | Darkens the foot of things and soldiers, where they touch the ground.
+shadows.contact=0 | No
+shadows.contact=1 | Yes
 video.shadows | Computed shadows | No: no computed shadow, neither those of 2005 nor the complete ones.
 video.shadows=0 | No
 video.shadows=3 | Yes
@@ -117,7 +157,7 @@ video.effects=1 | Low
 video.effects=2 | Medium
 video.effects=3 | High
 
-screen.mode | Display | Borderless: a window without a frame, as large as the screen. Alt+Tab is instant. Full screen: the graphics card shows the game alone, in the chosen resolution. Without a confirmation within 15 seconds the old mode comes back.
+screen.mode | Screen mode | Window: with a title bar, in the resolution that is chosen. Borderless: a window as large as the screen, Alt+Tab is immediate. Full screen: the graphics card shows the game alone. Without a confirmation within 15 seconds the mode of before comes back.
 screen.mode=window | Window
 screen.mode=borderless | Borderless
 screen.mode=fullscreen | Full screen
@@ -143,6 +183,24 @@ pointer.perFrame=0 | No
 pointer.perFrame=1 | Yes
 pointer.speed | Pointer speed | In the spawn menu, the map and the radio menus.
 pointer.speed.unit | %%
+group.view | FIELD OF VIEW
+view.soldier | On foot | How much of the mod's field of view is seen: 100 % is its own, and the widest. Aiming and scopes magnify as before.
+view.soldier.unit | %%
+view.land | Land vehicles | How much of the mod's field of view is seen, on every seat of a land vehicle.
+view.land.unit | %%
+view.sea | Boats | How much of the mod's field of view is seen on board of a boat.
+view.sea.unit | %%
+view.plane | Planes | How much of the mod's field of view is seen in a plane.
+view.plane.unit | %%
+view.helicopter | Helicopters | How much of the mod's field of view is seen, on every seat of a helicopter.
+view.helicopter.unit | %%
+group.free | FREE CAMERA
+free.view | Field of view | That of the free camera once you are dead. 100 %: as in the original game.
+free.view.unit | %%
+free.pace | Speed | How fast the free camera flies. The sprint keys still slow it down or speed it up.
+free.pace.unit | × #
+free.look | Mouse speed | In the free camera. 100 %: as in the original game.
+free.look.unit | %%
 
 page.key | Key that opens this page | Choose one the game does not use. Escape cancels.
 page.language | Language of this page | That of the game, or one of the two.
@@ -162,6 +220,7 @@ map.LandPlayerInputControlMap | Vehicles
 map.AirPlayerInputControlMap | Jets
 map.HelicopterPlayerInputControlMap | Helicopters
 map.SeaPlayerInputControlMap | Boats
+map.Commander | Commander
 notice.taken | That key was used for: #. That action has lost it.
 notice.sound | The sound device refuses this. The old choice stays.
 group.volume | VOLUME
@@ -228,6 +287,7 @@ action.altFire | Alternative fire, aim
 action.reload | Reload
 action.nextWeapon | Next weapon
 action.pickKit | Pick up a kit
+action.light | Laser and lamp of the weapon
 action.weapon1 | Weapon 1
 action.weapon2 | Weapon 2
 action.weapon3 | Weapon 3
@@ -325,10 +385,688 @@ page.spawn | Spawn screen | The modern one, with a kit to put together and the m
 page.spawn=modern | Modern
 page.spawn=original | That of the mod
 spawn.enters | Fly into the soldier | The view goes from the spawn screen to the eyes of the soldier, instead of jumping there.
+spawn.auto | Respawn by itself | When you die you come back alone as soon as the wait is over, at the same place, as in the original game. Without it the spawn page waits for your click.
 spawn.view | Weapon in 3D | Turn the thing that you have chosen on the spawn screen with the mouse, with its accessories; wheel: nearer.
+squad.asks.1 | calls for a medic
+squad.asks.2 | calls for ammunition
+squad.asks.3 | calls for a repair
+ui.noKey | None
+group.field | DURING THE MATCH
+field.level | What is shown in the match | What our pages show while you play. Discreet: only who needs something. Full: everything.
+field.level=discreet | Discreet
+field.level=normal | Normal
+field.level=full | Full
+field.squad | Your squad | How your mates are, at the left of the screen. Who is hurt comes first.
+field.squad=usual | As the display
+field.squad=never | Never
+field.squad=needed | When it is needed
+field.squad=always | Always
+field.key | Hide everything | A key that takes all of this off the screen, and brings it back.
+tab.arsenal | Arsenal
+arsenal.kit | YOUR KIT
+arsenal.instead | INSTEAD OF: #
+arsenal.back | Behind the arsenal | What is seen behind the weapon that you look at.
+arsenal.behind | BEHIND IT
+arsenal.back=soft | Soft
+arsenal.back=clear | Clear
+arsenal.back=dark | Dark
+arsenal.turn | Drag to turn it, wheel to come nearer
+arsenal.shots | # rounds
+arsenal.does | WHAT IT DOES
+arsenal.with | WITH: #
+arsenal.without | WITHOUT: #
+arsenal.against | COMPARED WITH: #
+arsenal.before | before
+arsenal.after | after
+arsenal.nothing | This is no weapon.
+arsenal.curve | DAMAGE BY DISTANCE
+arsenal.pin | Compare two weapons
+arsenal.unpin | Stop comparing
+arsenal.take | Equip
+arsenal.has | Equipped
+arsenal.open | Unlock this weapon
+arsenal.mayOpen | can be unlocked now
+arrange.arsenal | Arsenal page | Move, enlarge or hide its blocks.
+arrange.arsenal= | Arrange
+fact.damage | Damage, close
+fact.shots | Shots to kill
+fact.blast | Damage of the blast
+fact.radius | Radius of the blast
+fact.rate | Rate of fire
+fact.standing | Spread at 100 m, standing
+fact.moving | Spread at 100 m, on the move
+fact.aimed | Spread at 100 m, aiming
+fact.recoil | Recoil
+fact.speed | Muzzle velocity
+fact.aimTime | Time to aim
+fact.magazine | Magazine
+fact.reload | Reload
+fact.noise | Bots hear it at
+fact.perMinute | /min
+plan.map | Map
+plan.plan | Plan
+plan.steps | THE STEPS
+plan.add | Add a step
+plan.instead | If it goes wrong
+plan.when | STEP # BEGINS
+plan.signal | On my signal
+plan.taken | Flag taken
+plan.lost | Flag lost
+plan.delay | After # s
+plan.placed | All in place
+plan.spotted | Enemy spotted
+plan.title.signal | On my signal
+plan.title.taken | Once # is taken
+plan.title.lost | If # is lost
+plan.title.delay | # s later
+plan.title.placed | Once all are in place
+plan.title.spotted | Once an enemy is spotted
+plan.title.instead | If it goes wrong
+plan.empty | Draw on the map.
+plan.arrow | #1 goes to #2
+plan.attack | #1 attacks #2
+plan.position | #1 holds #2
+plan.watch | #1 watches #2
+plan.meet | #1 meets at #2
+plan.artillery | Artillery: #2
+plan.crate | Supplies: #2
+plan.drone | UAV: #2
+plan.vehicle | Vehicle: #2
+plan.everybody | Everybody
+plan.point | this place
+plan.kept | PLANS FOR THIS MAP
+plan.keptAbout | #1 steps · #2
+plan.keptAbout1 | 1 step · #2
+plan.mine | yours
+plan.ofMod | comes with the mod
+plan.new | New
+plan.copy | Copy
+plan.erase | Erase
+plan.name | Plan #
+plan.for | DRAW FOR
+plan.all | All
+plan.tool.arrow | Arrow
+plan.tool.position | Position
+plan.tool.watch | Watch
+plan.tool.meet | Meet
+plan.tool.artillery | Artillery
+plan.tool.crate | Crate
+plan.tool.drone | UAV
+plan.tool.vehicle | Vehicle
+plan.hint.none | Choose a squad and a tool. Right click on something drawn: erase it.
+plan.hint.arrow | Press, pull, let go. On a flag the arrow is an attack.
+plan.hint.place | Click the place.
+plan.go | Give the signal
+plan.next | Next signal
+plan.stop | Stop
+plan.begin | Start the plan
+plan.over | Last step
+plan.on | ON: #
+plan.about | about #
+plan.stay | hold
+plan.bots | The bots leave with the step. A player who leads accepts or refuses his part, as any order.
+plan.unserved | This server knows no plans: your squads will get nothing.
+plan.yours | The plan of the commander
+plan.step | Step #
+plan.secret | What follows is for the leaders of squads and the commander.
+tab.command | Command
+camera.look | Picture of the cameras | That of a mate, and the satellite: grain, lines, bent edges. A damaged dish always shows.
+camera.look=full | Like a real camera
+camera.look=low | A little
+camera.look=none | A clear picture
+camera.filter | Filter of the view from above | Also changes on the picture itself.
+camera.filter=day | Day
+camera.filter=night | Night
+camera.filter=false | False colours
+camera.day | Day
+camera.night | Night
+camera.false | False colours
+command.page | Screen of the commander | With the key of the commander.
+command.key.attack | Attack | An order to the squads you have chosen. Then click the place on the map.
+command.key.defend | Defend | An order to the squads you have chosen. Then click the place on the map.
+command.key.go | Go there | An order to the squads you have chosen. Then click the place on the map.
+command.key.destroy | Destroy | An order to the squads you have chosen. Then click the place on the map.
+command.key.regroup | Regroup | An order to the squads you have chosen: gather around their leader.
+command.key.hold | Hold the position | An order to the squads you have chosen: stay where they are.
+command.key.all | Choose all squads, or none | To give the same order to the whole side. One squad alone is chosen by its number.
+command.key.eyes | Through his eyes | The camera of a man of the squad you have chosen. A satellite dish must stand.
+command.key.live | Live from above, or the map | From the map to the live picture. A satellite dish must stand.
+command.key.plan | Battle plan, or the map | Draw a battle plan, or go back to the map.
+command.key.artillery | Artillery | Uses this. Then click the place on the map.
+command.key.drone | UAV | Uses this. Then click the place on the map.
+command.key.scan | Scan | Uses this.
+command.key.crate | Supplies | Uses this. Then click the place on the map.
+command.key.vehicle | Vehicle | Uses this. Then click the place on the map.
+command.page=modern | Ours
+command.page=original | That of the mod
+command.chief | COMMANDER
+command.you | You
+command.nobody | Nobody
+command.free | The post is free.
+command.bot | A bot has the post.
+command.player | A player has the post.
+command.apply | Ask for the post
+command.vote | Vote against him
+command.resign | Leave the post
+command.sure | Sure?
+command.squads | SQUADS
+command.all | all
+command.noSquads | There is no squad on your side.
+command.loose | # players without a squad
+command.looseOne | # player without a squad
+command.noOrder | No order
+command.wishes | REQUESTS
+command.see | See
+command.tools | ASSETS
+command.ready | ready
+command.where | click the place
+command.runs | on, # left
+command.in | in #
+command.slower | slower: damaged
+command.lost.artillery | guns destroyed
+command.lost.drone | trailer destroyed
+command.lost.scan | dish destroyed
+command.lost.vehicle | not available
+command.lost.crate | not available
+command.sites | INSTALLATIONS
+command.post.guns | Guns
+command.post.satellite | Satellite dish
+command.post.uav | UAV trailer
+command.cut | flag lost
+command.gone | destroyed
+command.repair | Repair this first
+command.repairs | Repair
+command.running | GOING ON ON YOUR SIDE
+command.log | Log
+command.logEmpty | Nothing yet.
+command.minutesAgo | # min ago
+command.assist.0 | AI: does nothing.
+command.assist.1 | AI: proposes.
+command.assist.2 | AI: fills in what you leave.
+command.assist.3 | AI: decides.
+command.attack | Attack
+command.defend | Defend
+command.go | Go there
+command.destroy | Destroy
+command.regroup | Regroup
+command.hold | Hold
+command.direct | Live
+command.eyes | His eyes
+command.camera | CAMERA · LIVE
+command.wall | Wall of cameras | On the page of the commander, the last picture of every squad below the live one.
+command.wall=1 | Shown
+command.wall=0 | Hidden
+command.wall.show | Cameras
+command.wall.none | not seen yet
+command.pressPicture | Right click in the picture: his squad goes there, attacks or defends, as the place asks for.
+command.down | down
+command.live | SATELLITE · LIVE
+command.sky.dish | Dish destroyed: no live view
+command.sky.far | Too far from your installations: no live view
+command.away | too far from your installations
+command.reach.2 | At your post · #1 m of #2
+command.reach.1 | By radio · #1 m of #2 · supplies and vehicle alone, waits doubled
+command.reach.0 | Too far · #1 m: your orders alone
+command.reach.gone | No installation stands: your orders alone
+command.reach.dead | By radio, until you are on your feet
+command.reach.soon | cut in # s
+command.press | Click the place on the map. Right click: never mind.
+command.pressRight | Choose an order, or right click on the map: attack, defend or go there, as the place asks for.
+command.chooseSquad | Choose a squad: a click, or its number on the keyboard. The circle of the number adds one.
+command.sent | Sent: #
+command.job.other | #
+command.job.move | Goes to #
+command.job.take | Takes #
+command.job.hold | Holds #
+command.job.destroy | Destroys: #
+command.job.repair | Repairs: #
+command.job.transport | Carries to #
+command.job.follow | Follows #
+command.progress.2 | Done
+command.progress.3 | Given up
+command.progress.4 | Refused
+order.scan | Scan
+field.wheel | Wheel of the orders | Squad leader or commander: hold the key of the rose, the mouse chooses, a click gives the order.
+field.wheel=modern | Ours
+field.wheel=original | That of the mod
+field.radio | Radio | Squad leader or commander: what you are asked and what you are told, on the right of the screen.
+field.radio=usual | As the level says
+field.radio=needed | One message at a time
+field.radio=always | The whole list
+field.radio=never | Never: the original game
+record.round | THIS ROUND
+record.usual | average of the side
+record.now | RIGHT NOW
+record.weapons | HIS WEAPONS
+record.moments | HIS LAST TWO MINUTES
+record.sheet | Sheet
+record.tools | Assets
+record.dead | Dead, waiting to come back
+record.lives | Alive for #
+record.underFire | Under fire
+record.breath | Stamina
+record.shot1 | 1 shot
+record.shots | # shots
+record.hit1 | 1 hit
+record.hits | # hits
+record.kill1 | 1 killed
+record.kills | # killed
+record.deed.points | Points
+record.deed.killed | Kills
+record.deed.fell | Deaths
+record.deed.helped | Assists
+record.deed.destroyed | Vehicles destroyed
+record.deed.took | Flags taken
+record.deed.healed | Healed
+record.deed.revived | Revived
+record.deed.repaired | Repairs
+record.deed.supplied | Ammo given
+record.deed.ownSide | Hits on his own side
+record.moment.kill | kills #1, #2, #3 m
+record.moment.killPlain | kills #1
+record.moment.death | killed by #1, #2
+record.moment.deathPlain | killed by #1
+record.moment.wound | hit, #3 health lost
+record.moment.wreck | destroys #1, #2, #3 m
+record.moment.wreckPlain | destroys #1
+record.moment.flag | takes #1
+record.moment.heal | heals #1
+record.moment.revive | revives #1
+record.moment.repair | repairs a vehicle
+record.moment.supply | gives ammunition to #1
+record.moment.spawn | comes in at #1
+record.moment.spawnPlain | comes in
+record.moment.ownSide | hits #1, of his own side
+record.moment.other | -
+radio.yes | Answer yes | Page up always works.
+radio.no | Answer no | Page down always works.
+radio.next | Next message | To answer another message than the first one.
+radio.line | Write an order | Two letters of a squad and of a place are enough: "b pow", then Enter.
+radio.title | RADIO
+radio.ago | # s ago
+radio.now | just now
+radio.more | # more
+radio.mores | # more
+radio.toNext | next
+radio.accept | Accept
+radio.refuse | Refuse
+radio.fire | Fire
+radio.send | Send
+radio.and | #1 and #2
+radio.commander | Commander
+radio.commanderOf | Commander · #1
+radio.order | #1: #2?
+radio.newOrder | A new order. Accept it?
+radio.wantsIn | Wants to join your squad.
+radio.invites | Invites you into his squad.
+radio.post | The post of commander is yours. Take it?
+radio.lead | Take the lead of the squad?
+radio.killedYou | Has killed you, and is on your side.
+radio.forgive | Forgive
+radio.punish | Punish
+radio.vote | Vote of #1
+radio.voteMap | Change the map?
+radio.voteKick | Kick #1?
+radio.voteChief | Replace the commander #1?
+radio.for | For
+radio.against | Against
+radio.wants.artillery | Artillery: #1?
+radio.wants.drone | UAV: #1?
+radio.wants.vehicle | Vehicle: #1?
+radio.wants.crate | Supplies: #1?
+radio.advice | Advice of the AI
+radio.advice.other | Send #1: #2?
+radio.advice.take | Send #1 to take #2?
+radio.advice.hold | Send #1 to hold #2?
+radio.advice.destroy | Send #1 to destroy: #2?
+radio.advice.repair | Send #1 to repair: #2?
+radio.because.other |
+radio.because.free | Hardly defended: #1.
+radio.because.threatened | In danger: #1.
+radio.because.damaged | Damaged: #1.
+radio.because.charge | A charge on: #1.
+radio.told.other | #1
+radio.told.done | Done: #1.
+radio.told.abandoned | Gives up. #1
+radio.told.refused | Refuses. #1
+radio.refused | Refused
+radio.why.other | Not possible now.
+radio.why.cooldown | Not ready yet.
+radio.why.allies | Friends are too close.
+radio.why.destroyed | The installation is destroyed.
+radio.why.none | There is none on this map.
+radio.why.place | Not at this place.
+radio.why.empty | Nothing left to send.
+post.our.guns | our guns
+post.our.satellite | our satellite dish
+post.our.uav | our UAV trailer
+post.their.guns | enemy guns
+post.their.satellite | enemy satellite dish
+post.their.uav | enemy UAV trailer
+line.help | two or three letters are enough · arrows to choose · Esc to close
+line.enter | Enter
+line.ready | ready
+line.in | in #
+line.unknown | No such thing here.
+line.empty | a squad, a place, an order
+line.all | Squad
+line.nearest | The nearest one
+line.attack | attack #
+line.cover | defend #
+line.go | go to #
+line.mount | mount up
+line.hold | hold #
+line.regroup | regroup
+line.follow | follow the leader
+line.destroy | destroy at #
+line.artillery | artillery on #
+line.drone | UAV over #
+line.crate | supplies at #
+line.vehicle | vehicle at #
+order.attack | Attack
+order.cover | Cover
+order.go | Go there
+order.mount | Mount up
+order.hold | Hold here
+order.regroup | Regroup
+order.follow | Follow me
+order.destroy | Destroy
+order.repair | Repair
+order.artillery | Artillery
+order.drone | UAV
+order.crate | Supplies
+order.vehicle | Vehicle
+order.ready | ready
+order.ask | ASK THE COMMANDER
+order.use | YOUR ASSETS
+order.all | the whole squad
+order.nobody | no squad
+order.picked | # soldiers
+order.pickedSquads | # squads
+order.pickedOne | # chosen
+order.man | # man
+order.men | # men
+order.player | player: orders of the squad
+order.squads | Your squads
+order.aim.nothing | Nothing in sight
+order.aim.ground | This place
+order.aim.flag0 | neutral flag
+order.aim.flag1 | our flag
+order.aim.flag2 | enemy flag
+order.aim.machine0 | empty vehicle
+order.aim.machine1 | friendly vehicle
+order.aim.machine2 | enemy vehicle
+order.aim.post0 | installation
+order.aim.post1 | our installation
+order.aim.post2 | enemy installation
+order.keep | the wheel
+order.choose | choose soldiers
+order.chooseSquads | choose squads
+order.click | Click
+order.give | give the order
+order.roll | Wheel
+order.toMeans | requests
+group.combat | COMBAT
+group.command | ON THE PAGE OF THE COMMANDER
+field.hits | Damage that you do | A small number over the one whom you hit. The server can forbid it.
+field.hits=each | Each shot
+field.hits=total | Total
+field.hits=never | Never
+field.hitHead | Headshots in colour | The number of a shot into the head is larger and has another colour.
+field.hurt | Damage that you take | The part of your life that you lose stays red on your bar for a moment, with the number beside it.
+field.hurt=full | Bar and number
+field.hurt=bar | Bar
+field.hurt=never | Never
+field.killer | View of the killer | After your death: who, with what, what you did to each other, and the view of him. The server says for how long, or forbids it.
+field.killer=key | With the key
+field.killer=auto | By itself
+field.killer=never | Never
+field.killerKey | Key for the view of the killer | To go there, and to come back to yourself.
+group.music | MUSIC OF THE MOD
+music.pages | Music of the pages | What the mod has for the wait before one comes back, and for the way back to the menu. Nothing where a mod has none.
+music.pages=never | Never
+music.pages=low | Low
+music.pages=normal | Normal
+music.pages=high | High
+group.hits | WHEN YOU HIT
+hit.sound | Sound of a hit | A small sound when you hit, another one for the head, a third one when he falls.
+hit.sound=each | Each shot
+hit.sound=head | Head and kill
+hit.sound=never | Never
+hit.volume | Volume of that sound | Beside the other sounds of the game.
+hit.volume=low | Low
+hit.volume=normal | Normal
+hit.volume=high | High
+killer.title | VIEW OF THE KILLER
+killer.left | # s left
+killer.back | Back to yourself
+killer.see | See the enemy
+killer.spawn | Kit and spawn point
+killer.by | KILLED BY
+killer.byMate | KILLED BY A FRIEND
+killer.with | WITH
+killer.got | HE DID TO YOU
+killer.gave | YOU DID TO HIM
+killer.squad | squad
+killer.life | He had # % of his life left
+killer.dead | He is dead, too
+killer.shot | # hit
+killer.shots | # hits: %
+killer.nothing | You did not hit him
+killer.in | in
+killer.head | # to the head
+killer.heads | # to the head
 menu.whoPlays | Who is playing?
-menu.localProfile | Profile on this computer
-menu.onlineProfile | Online account
+menu.localProfile | LOCAL
+menu.onlineProfile | ONLINE
+menu.localMeans | A local profile stays on this computer, with its settings, its keys and its career. Nothing is sent.
+menu.rename | Rename
+menu.renameFailed | This profile could not be renamed.
+menu.renameOnline | The name of an online account cannot be changed here.
+menu.entering | Opening the profile...
+menu.thousands | ,
+career.title | Career
+career.tabRank | Rank
+career.tabWeapons | Weapons
+career.tabAwards | Awards
+career.tabNumbers | Statistics
+career.points | # points
+career.round1 | # round
+career.roundsOf | # rounds
+career.hoursOf | # played
+career.left | # points to go.
+career.leftRound1 | #1 points to go: about one round like your last ones.
+career.leftRounds | #1 points to go: about #2 rounds like your last ones.
+career.last | There is no rank above this one.
+career.opensOne | unlocks a weapon
+career.do | To do
+career.toOpen | # weapons to unlock
+career.toOpen1 | A weapon to unlock
+career.toOpen0 | Nothing to unlock for now
+career.chip | # weapons to unlock
+career.chip1 | 1 weapon to unlock
+career.doAbout | Every new rank gives you a weapon of your choice. Unlock it here or on the spawn screen, whenever you like: a choice is never lost.
+career.choose | See my weapons
+career.path | The way
+career.pathHas | weapon chosen
+career.pathAsks | a weapon to choose
+career.pathOne | one weapon
+career.lastRound | Your last round · #1, #2
+career.noRound | No round finished yet
+career.soon | Soon
+career.classes | Classes
+career.order | #: one after the other
+career.gunBase | standard
+career.gunOpen | unlocked
+career.gunMay | to unlock
+career.gunClosed | locked
+career.gain | # · what you gain
+career.gunFacts | # · its numbers
+career.openGun | Unlock: #
+career.openSure | Confirm: #?
+career.openHas | It is yours.
+career.openBase | The standard weapon of the class.
+career.openAfter | A second click confirms. Choices left after that: #.
+career.openOrder | Unlock the one before it first.
+career.openRank | The next rank will give you a choice.
+career.fitsOf | # · accessories, by using it
+career.fitOpen | unlocked
+career.of | #1 of #2
+career.how | How to unlock
+career.howRank | One rank, one weapon of your choice
+career.howRankAbout | Every new rank gives a choice, for the class that you want, the first weapon before the second.
+career.howUse | Accessories, by using the weapon
+career.howUseAbout | Every enemy killed with a weapon counts for its accessories. Camouflages are always free.
+career.howWhere | Nothing is locked in a match set to "All of them", and your career goes on there all the same. With "By your career" you play with what you have unlocked; bots follow the rule of the match.
+career.noWeapons | Play a match with this mod: the weapons of each class will be shown here.
+career.badges | Badges: basic, veteran, expert
+career.medals | Medals
+career.ribbons | Ribbons
+career.summary | Badges: # of # · Medals: # of # · Ribbons: # of #
+career.since | received on #1, #2
+career.sinceDay | received on #1
+career.day | #y-#m-#d
+career.notYet | not received yet
+career.liked | Your favourite weapons, by enemies killed
+career.counted | Counted since the beginning
+career.kills | Enemies killed
+career.ratio | Kills per death
+career.teamwork | Teamwork points
+career.rounds | Rounds played
+career.won | Rounds won
+career.best | Best round, in points
+career.hours | Time played
+career.opened | Weapons unlocked
+award.level1 | Basic
+award.level2 | Veteran
+award.level3 | Expert
+award.asks | What it takes
+award.1031105 | Engineer
+award.1031109 | Sniper
+award.1031113 | Medic
+award.1031115 | Special forces
+award.1031119 | Assault
+award.1031120 | Anti-tank
+award.1031121 | Support
+award.1031406 | Knife
+award.1031619 | Pistol
+award.1031923 | Ground defense
+award.1032415 | Explosives
+award.1190304 | Command
+award.1190507 | Repairs
+award.1190601 | First aid
+award.1191819 | Resupply
+award.1220104 | Air defense
+award.1220118 | Armor
+award.1220122 | Aviator
+award.1220803 | Helicopters
+award.1222016 | Transport
+award.2051902 | Bronze Star
+award.2051919 | Silver Star
+award.2051907 | Gold Star
+award.2020903 | Infantry
+award.2020913 | Marksman
+award.2020919 | Sharpshooter
+award.2190303 | Combat
+award.2190318 | Armor
+award.2190308 | Helicopters
+award.2190309 | Air combat
+award.2191319 | Merit
+award.2020419 | Distinction
+award.2021322 | Valor
+award.2191608 | Purple Heart
+award.2190703 | Conduct
+award.2021403 | Navy Cross
+award.2020719 | Scimitar
+award.2021613 | Medallion
+award.2270521 | Europe
+need.round | #, in one round
+need.all | #
+need.best | best round: #1 of #2
+need.now | #1 of #2
+need.and | and
+need.badges1 | The basic badge of all seven classes
+need.badges2 | The veteran badge of all seven classes
+need.badges3 | The expert badge of all seven classes
+count.class0 | Special forces
+count.class1 | Sniper
+count.class2 | Assault
+count.class3 | Support
+count.class4 | Engineer
+count.class5 | Medic
+count.class6 | Anti-tank
+count.kills | # enemies killed
+count.killsAs0 | # enemies killed as Special forces
+count.killsAs1 | # enemies killed as Sniper
+count.killsAs2 | # enemies killed as Assault
+count.killsAs3 | # enemies killed as Support
+count.killsAs4 | # enemies killed as Engineer
+count.killsAs5 | # enemies killed as Medic
+count.killsAs6 | # enemies killed as Anti-tank
+count.killsKnife | # enemies killed with the knife
+count.killsPistol | # enemies killed with the pistol
+count.killsBlast | # enemies killed with grenades, mines or charges
+count.killsArmour | # enemies killed from an armored vehicle
+count.killsHeli | # enemies killed from a helicopter
+count.killsAir | # enemies killed from a plane
+count.killsAntiAir | # enemies killed with an anti-air weapon
+count.killsGround | # enemies killed with a stationary weapon
+count.firstAid | # team mates healed or revived
+count.repairs | # repairs
+count.resupplies | # resupplies
+count.flags | # flags taken
+count.flags.1 | A flag taken
+count.jumps | # parachute jumps
+count.points | # points
+count.teamwork | # teamwork points
+count.deaths | # deaths
+count.timeAll | # played
+count.timeCommands | # as commander
+count.timeLeads | # as squad leader
+count.timeSquad | # in a squad
+count.timeArmour | # in an armored vehicle
+count.timeHeli | # in a helicopter
+count.timeAir | # in a plane
+count.timeDrives | # at the wheel, with passengers
+count.timeUs | # with the United States
+count.timeMec | # with the MEC
+count.timeChina | # with China
+count.timeEu | # with the European Union
+count.timeAgainstMec | # against the MEC
+count.timeAgainstChina | # against China
+count.timeAgainstUs | # against the United States
+count.first | # rounds finished at the top of the list
+count.first.1 | A round finished at the top of the list
+count.second | # rounds finished in second place
+count.second.1 | A round finished in second place
+count.third | # rounds finished in third place
+count.third.1 | A round finished in third place
+count.cleanRounds | # rounds without killing a friend
+last.kills | Enemies killed
+last.deaths | Deaths
+last.teamwork | Teamwork points
+last.flags | Flags taken
+last.firstAid | Healed or revived
+last.repairs | Repairs
+last.resupplies | Resupplies
+last.killsAs0 | Killed as Special forces
+last.killsAs1 | Killed as Sniper
+last.killsAs2 | Killed as Assault
+last.killsAs3 | Killed as Support
+last.killsAs4 | Killed as Engineer
+last.killsAs5 | Killed as Medic
+last.killsAs6 | Killed as Anti-tank
+last.killsKnife | Killed with the knife
+last.killsPistol | Killed with the pistol
+last.killsBlast | Killed with explosives
+last.killsArmour | Killed from an armored vehicle
+last.killsHeli | Killed from a helicopter
+last.killsAir | Killed from a plane
+last.timeLeads | Squad leader
+last.timeCommands | Commander
+career.about | Counted in the matches that you host, alone or with others, with bots or without. It stays in your profile, on this computer.
+career.forget | Start over
+career.forgetSure | Erase it all?
 menu.newName | Name of the player: 3 to 20 characters, no spaces or accents
 menu.password | Password
 menu.passwordKept | The password is saved: leave this empty to use it.
@@ -343,8 +1081,6 @@ menu.original | Original menu
 menu.quit | Quit the game
 menu.resume | Resume
 menu.leave | Leave the match
-menu.giveUp | Respawn
-menu.giveUpNote | your soldier dies
 menu.weatherOwn | As the match has it
 menu.play | Create a match
 menu.solo | Solo
@@ -587,8 +1323,8 @@ card.map | Map
 card.to | to
 card.neutral | At neutral flags
 card.none | None
-card.hatching | Combat area | Hatched outside of the area, with a red line at its edge.
-card.grid | Grid | A1, B2… and the distances in metres along two edges.
+card.hatching | Hatching | Red stripes outside of the combat area. Without them it is only darker there.
+card.grid | Grid | The squares A1, B2… on the map. The distances stay along its edges.
 card.poles | Flags | The points to take, with the flag of who holds them.
 card.poles=1 | Yes
 card.poles=0 | No
@@ -596,8 +1332,45 @@ card.hint | Point at a vehicle: the map goes there. The wheel goes back.
 card.back | Back in
 card.once | once
 card.never | does not come back
+card.legend | Legend
+card.people | Friends and their vehicles | On the map of the spawn page. A click tells who it is.
+card.people=1 | Yes
+card.people=0 | No
+card.isAlly | Friend
+card.isOwn | Your squad
+card.isPlace | Spawn point
+card.isReach | Where a flag is taken
+card.isOutside | Outside of the combat area
+card.howMany | Number
+card.flags | # flags
+card.flag | 1 flag
+card.fleet | # vehicles
+card.fleetOne | 1 vehicle
+card.comeIn | You can spawn here
+card.ready | # ready
+card.readyOne | ready
+card.readyIn | in # s
+card.away | in use
+card.more | and # more
+card.comesBack | Back after
+card.with | With the flag
+card.at | Where
+down.title | Down
+down.about | You can still be helped up.
+down.medic | Nearest medic
+down.nobody | none within 150 m
+down.hold | hold to give up
+roam.key | Enter
+roam.back | spawn screen
+roam.follow | fly, or follow a friend
+who.life | Health
+who.vehicle | Vehicle
+who.aboard | On board
+who.squad | Squad
+who.leader | Squad leader
+who.down | Down
 card.look | Show
-card.names | Names of the flags | Below each flag of the map.
+card.names | Names of the flags | Beside each flag, where they cover nothing.
 card.inset | Small map | The whole map in a corner, when the card shows only a part of it.
 card.delays | Time until the next one | In the list of vehicles.
 card.hatching=1 | Yes
@@ -612,12 +1385,13 @@ card.vehicles=1 | Yes
 card.vehicles=0 | No
 card.delays=1 | Yes
 card.delays=0 | No
-card.photos | Photos
+card.photos | Preview
 card.list | Vehicles
 
 rule.tab.match | Match
 rule.tab.bots | Bots
 rule.tab.rules | Rules
+rule.tab.command | Commander
 rule.tab.saved | Saved
 rule.savedNote | A saved match has every setting, the bots too, for any map.
 rule.advised | advised:
@@ -638,16 +1412,16 @@ rule.brain2 | Original AI
 rule.tickets | Tickets
 rule.minutes | Time limit
 rule.rounds | Rounds
-rule.spawnTime | Respawn
+rule.spawnTime | Wait before the respawn
 rule.vehicles | Vehicles
 rule.vehicles0 | All
 rule.vehicles1 | No aircraft
 rule.vehicles2 | No armour
 rule.vehicles3 | Infantry only
 rule.weather | Weather
-rule.weather0 | The map's own
+rule.weather0 | The map's settings
 rule.weather1 | Changing
-rule.weather2 | Clear
+rule.weather2 | The original sky
 rule.weather3 | Cloudy
 rule.weather4 | Overcast
 rule.weather5 | Light rain
@@ -656,7 +1430,47 @@ rule.weather7 | Storm
 rule.weather8 | Light snow
 rule.weather9 | Snow
 rule.weather10 | Blizzard
-rule.downTime | Time on the ground
+rule.weather11 | Fog
+rule.weather12 | Sandstorm
+rule.downTime | Time on the ground, to be revived
+rule.waitFrom | Wait counted from the death
+rule.waitFrom.about | No: the time on the ground is taken off, as in the original game.
+rule.unlocks | Unlockable weapons
+rule.unlocks0 | Locked
+rule.unlocks1 | All open
+rule.unlocks2 | By your career
+rule.killerView | View of the killer
+rule.killerView.about | Once dead, one can look at whoever did it for that long. A realistic match never allows it.
+rule.untilBack | until one is back
+rule.waves | Bots come back
+rule.waves.about | In waves the dead bots of a side come back together, so that an attack arrives as one.
+rule.waves0 | One by one
+rule.plans | Battle plan
+rule.plans.about | The commander draws a plan of several steps, and each squad gets its part.
+rule.plans0 | Refused
+rule.plans1 | Allowed
+rule.commander | Bot commander
+rule.commander.about | Without a player at the post it is he who commands. Beside a player he does what stands here. To choose him turns our bots and their squads on as well.
+rule.commander0 | Off
+rule.commander1 | He proposes
+rule.commander2 | He fills in
+rule.commander3 | He decides
+rule.commandRange | Commander near his installations
+rule.commandRange.about | Further away he has supplies and the vehicle, half as often; further still, his orders alone.
+rule.commandRange0 | Anywhere
+rule.lostFlag | Installations kept without their flag
+rule.lostFlag.about | No: once the flag is lost, the dish, the UAV trailer and the guns are off for that side. They never go over to the enemy.
+rule.lostFlag0 | Off
+rule.lostFlag1 | Still work
+rule.mateCameras | Cameras of the mates
+rule.mateCameras.about | For the commander, and for who waits to come back to his squad.
+rule.mateCameras0 | Over the dish
+rule.mateCameras1 | Always
+rule.mateCameras2 | Never
+rule.damageNumbers | Damage numbers
+rule.damageNumbers.about | Who hits somebody sees how much it was, and so a little of how the enemy is.
+rule.freeCamera | Free camera
+rule.freeCamera.about | Once dead, one can fly over the map until one comes back. A realistic match never allows it.
 rule.startDelay | Wait at the start
 rule.vehicleDelay | Return of the vehicles
 rule.regen | Healing over time
@@ -675,7 +1489,10 @@ rule.kits0 | As the mod says
 rule.kits1 | Things of the same class
 rule.kits2 | Things of the same army
 rule.kits3 | All things of the map
+rule.idleLeader | An idle squad leader is replaced after
+rule.never | Never
 rule.realistic | Realistic mode
+rule.realistic.about | No mark when a shot hits, no view of vehicles from outside, no free camera.
 level.0 | Rookie
 level.1 | Regular
 level.2 | Veteran
@@ -706,6 +1523,7 @@ tab.display | Display | Window, resolution and frame rate.
 tab.hud | HUD | Crosshair, minimap and pointer during a match.
 tab.maps | Maps | Pictures, minimaps and cards of the maps, entering a match, navigation meshes.
 group.rate | FRAME RATE
+group.renderer | RENDERING
 group.edges | SHARPNESS
 group.distance | DISTANCES AND DETAIL
 group.light | LIGHT AND EFFECTS
@@ -789,7 +1607,26 @@ spawn.keep | Keep for the next time
 spawn.next | You are in the game: this counts from your next spawn on.
 spawn.change | Click again to change something first.
 spawn.kept | Your equipment is kept for this class.
+spawn.ownSide | your side
+spawn.man | 1 soldier
+spawn.men | soldiers
+spawn.sureSide | You will die. Click again
+spawn.vehicle | Vehicle (#)
+spawn.end | Give up
+spawn.die | Suicide
+spawn.sureEnd | Are you sure?
+spawn.roam | Free camera
+spawn.always | ALWAYS WITH YOU
+item.ParachuteLauncher | Parachute
+spawn.alone | Respawn by itself
+spawn.alone0 | Off: when you die, this page waits for your click.
+spawn.alone1 | You come back at the same place, with the same equipment.
+spawn.goDown | Wait no longer, and deploy
+spawn.lies | You are down: a medic can still help you up.
 spawn.weight | WEIGHT
+spawn.open | Open it
+spawn.openSure | Are you sure?
+spawn.byUse | #1 of #2 killed with this weapon
 spawn.locked | Not unlocked yet
 spawn.heavy | Too heavy
 fit.none | Nothing
@@ -801,12 +1638,19 @@ fit.side | SIDE
 fit.magazine | MAGAZINE
 fit.ammo | AMMUNITION
 fit.stock | STOCK
+fit.camo | CAMOUFLAGE
+fit.is.camo_desert | Desert
+fit.is.camo_forest | Forest
+fit.is.camo_night | Night
+fit.is.camo_snow | Snow
+fit.is.camo_woodland | Woodland
 fit.is.silencer | Silencer
 fit.is.foregrip | Foregrip
 fit.is.bipod | Bipod
 spawn.taken | None left
 spawn.squads | SQUADS
 spawn.newSquad | + New squad
+spawn.squadsFull | Nine squads: join one of them
 spawn.leaveSquad | Leave the squad
 spawn.lock | Lock the squad
 spawn.unlock | Open the squad to all
@@ -821,6 +1665,66 @@ spawn.yes | Accept
 spawn.no | Decline
 spawn.onRequest | on request
 spawn.onceAlive | ONCE YOU ARE BACK
+tab.deploy | Deploy
+tab.squad | Squad
+squad.none | No squad
+squad.commands | You command
+squad.youLead | you lead it
+squad.ledBy | led by
+squad.leads | leader
+squad.bot | bot
+squad.comma | .
+squad.state.0 | down
+squad.downFor | down, # s
+squad.state.1 | hurt
+squad.state.2 | asks for help
+squad.state.4 | waits to come back
+squad.invite | Invite
+squad.others | Other squads
+squad.back | Back
+squad.resume | Back to the game
+squad.ask | Invite
+squad.asked | Invited
+squad.nobodyFree | NOBODY WITHOUT A SQUAD
+squad.free | WITHOUT A SQUAD
+squad.toJoin | TO JOIN
+squad.noSquads | NO SQUADS YET
+squad.onceAlive | TO JOIN ONCE YOU ARE BACK
+squad.join | Join
+squad.joinLead | Join # and lead it
+squad.askRow | Ask
+squad.askJoin | Ask to join
+squad.full | The squad is full
+squad.name | Make leader
+squad.nameIn | Make leader in # s
+squad.remove | Remove
+squad.sure | Really remove?
+squad.take | Take the lead
+squad.takeIn | Take the lead in # s
+squad.spawn | Come in at him
+squad.spawnIn | Come in at him in # s
+squad.mute | Mute
+squad.unmute | Unmute
+squad.health | Health
+squad.kind | Class
+squad.weapon | Weapon
+squad.vehicle | Vehicle
+squad.far | Distance
+squad.fromCommander | ORDER OF THE COMMANDER
+squad.fromLeader | ORDER OF THE SQUAD
+squad.accepted | accepted
+squad.order.4 | Move
+squad.order.5 | Attack
+squad.order.6 | Defend
+squad.order.7 | Repair
+squad.order.8 | Destroy
+squad.order.9 | Lay mines
+squad.order.10 | Capture
+squad.alone | You are alone in the squad.
+squad.noneHint | A squad has orders, and its leader is a place to come in.
+squad.eyesLater | You see through his eyes once you are dead.
+squad.says.1 | You talk to the squad
+squad.says.2 | You talk to the commander
 slot.1 | MELEE
 slot.2 | SIDEARM
 slot.3 | PRIMARY WEAPON
@@ -879,8 +1783,13 @@ leave.menu | Back to the main menu
 leave.quit | Closing the game
 leave.lost | The match is over
 
-page.arrange | Arrange the page behind | Move, size or hide what is behind these options. On the page itself, the key F8.
+page.arrange | The page behind | Move, size or hide what is behind these options. On the page itself, the key F8.
 page.arrange= | Arrange
+arrange.spawn | Spawn page | Move, size or hide its blocks: map, squad, kit...
+arrange.spawn= | Arrange
+arrange.squad | Squad page | Move, size or hide its blocks.
+arrange.squad= | Arrange
+arrange.inMatch | Only during a match.
 
 arrange.open | Arrange
 arrange.size | Size
@@ -910,6 +1819,7 @@ arrange.block.weight | Weight
 arrange.block.map | Map
 arrange.block.places | Spawn points
 arrange.block.go | Deploy
+arrange.block.alone | Respawn by itself
 arrange.block.ready | Go on
 arrange.block.show | Weapon in 3D
 arrange.block.message | Message
@@ -923,3 +1833,31 @@ arrange.block.player | Player
 arrange.block.version | Version
 arrange.block.result | Result
 arrange.block.sides | Sides
+arrange.block.tabs | Tabs
+arrange.block.match | Match
+arrange.block.men | Members
+arrange.block.one | Chosen member
+arrange.block.inside | Chosen squad
+arrange.block.orders | Orders
+
+# The graphics engine and the shaders that are made ahead. "#": the engine in use, or "ready / all".
+screen.renderer | Graphics engine | Direct3D 9 is that of the original game. DirectX 12 is new: it adds the contact shadow and the sun rays. A card that cannot do it goes to DirectX 11 by itself. One choice for all profiles.
+screen.renderer=d3d9 | Direct3D 9
+screen.renderer=dx11 | DirectX 11
+screen.renderer=dx12 | DirectX 12
+screen.renderer.fellBack | What was chosen could not start on this machine. In use: #.
+screen.renderer.needed | Needs DirectX 12: tab Display, graphics engine.
+shaders.rebuild | Shader cache | Empties the shaders that were made for this mod and makes them again. Of use when things have wrong colours or are missing. The game can be used meanwhile.
+shaders.rebuild=make | Make again
+shaders.rebuild=sure | Confirm
+shaders.rebuild=busy | At work…
+shaders.sure | All shaders made for this mod will be made again. A second click on "Confirm" starts it.
+shaders.starting | Cache emptied: the shaders are being made again.
+shaders.going | Preparing the shaders: #
+shaders.listing | Looking for the shaders of the mod…
+shaders.paused | The shaders wait.
+shaders.done | The shaders are ready.
+shaders.failed | The shaders were not all made: the work stopped before the end.
+shaders.atMenu | Only at the main menu, not during a match.
+shaders.title | Preparing the shaders
+shaders.play | A match can be started meanwhile.

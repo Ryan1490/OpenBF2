@@ -54,6 +54,21 @@ input selection { background-color: $accent/80; }
 	cursor: pointer;
 	transition: background-color 0.12s;
 }
+.profile { display: flex; align-items: center; }
+.profile .who { flex: 1 1 0; }
+/* where a profile is: on this computer, or an account */
+.tag { padding: 2dp 9dp 3dp 9dp; font-size: 12dp; line-height: 16dp; font-weight: bold; letter-spacing: 1dp; white-space: nowrap; border-radius: 10dp; border: 1dp $good/b0; color: $good; }
+.meLine { display: flex; align-items: center; gap: 12dp; }
+#login { transition: opacity 0.2s; }
+#login.entering { opacity: 0.12; pointer-events: none; }
+#entering { position: absolute; left: 7%; top: 44%; display: flex; align-items: center; gap: 14dp; font-size: 20dp; line-height: 28dp; color: $strong; opacity: 0; visibility: hidden; transition: opacity visibility 0.2s; }
+#entering.shown { opacity: 1; visibility: visible; }
+#meCareer { display: flex; align-items: center; gap: 14dp; margin: 0 0 16dp -12dp; padding: 8dp 18dp 8dp 12dp; border-radius: 12dp; cursor: pointer; transition: background-color 0.12s; }
+#meCareer:hover { background-color: $tint/18; }
+#meCareer.flat { pointer-events: none; }
+.loginNote { margin-top: 14dp; }
+.meRank { width: 46dp; height: 46dp; }
+.spin { width: 12dp; height: 12dp; border-radius: 6dp; background-color: $accent; }
 .profile:hover { background-color: $tint/22; }
 .profile.chosen { border-color: $accent; background-color: $accent/30; }
 .field { margin: 0 10dp 14dp 0; }
@@ -81,6 +96,19 @@ input selection { background-color: $accent/80; }
 
 #me { position: absolute; left: 7%; bottom: 7%; }
 #version { position: absolute; right: 28dp; bottom: 20dp; font-size: 13dp; color: $tint/60; }
+
+#shaders {
+	position: absolute; right: 28dp; bottom: 56dp;
+	width: 420dp;
+	padding: 14dp 18dp 13dp 18dp;
+	border: 1dp $tint/1c; border-radius: 12dp;
+	background-color: $panel;
+}
+.shaderTop { display: flex; align-items: center; margin-bottom: 10dp; }
+.shaderTop .count { color: $soft; }
+.shaderBar { height: 6dp; border-radius: 3dp; background-color: $tint/24; overflow: hidden; }
+.shaderBar .fill { height: 6dp; border-radius: 3dp; background-color: $accent; }
+#shaders .note { margin-top: 9dp; }
 
 /* ---- a page of its own ---- */
 
@@ -227,7 +255,8 @@ body.loading { background-color: $ground; }
 .cardLine { display: flex; }
 .cardTitle { flex: 1 1 0; height: 28dp; overflow: hidden; white-space: nowrap; font-size: 21dp; line-height: 28dp; font-weight: bold; color: $strong; }
 .cardKind { font-size: 14dp; line-height: 28dp; color: $accent; font-weight: bold; white-space: nowrap; }
-.cardKind.beside { display: none; }                     /* the name of a map may need its whole line */
+.cardKind.beside { margin-left: 14dp; }
+.tight .cardKind.beside, .spawning .cardKind.beside { display: none; }              /* the name of a map may need its whole line */
 .full .cardKind.beside, .poster .cardKind.beside { display: block; }
 .cardWiden { height: 24dp; margin: 2dp 0 0 14dp; padding: 0 11dp; border-radius: 12dp; font-size: 13dp; line-height: 23dp; font-weight: bold; color: $text; background-color: $tint/1a; cursor: pointer; transition: background-color 0.12s; }
 .cardWiden:hover { background-color: $accent/70; color: $strong; }
@@ -256,7 +285,9 @@ body.loading { background-color: $ground; }
 .cardAcross .cardMetres { top: 1dp; width: 40dp; margin-left: -20dp; text-align: center; }
 .cardUp .cardMetres { right: 8dp; width: 26dp; height: 12dp; margin-top: -6dp; text-align: right; }
 .cardOrigin { position: absolute; left: 0; top: 2dp; width: 26dp; text-align: right; font-size: 10dp; line-height: 12dp; color: $soft; }
-.cardMap { position: relative; z-index: 0; width: 538dp; height: 538dp; overflow: hidden; clip: always; background-color: #05080c; cursor: move; drag: drag; }
+.cardMap { position: relative; z-index: 0; width: 538dp; height: 538dp; overflow: hidden; clip: always; background-color: #05080c; cursor: arrow; drag: drag; }
+.cardMap:active { cursor: move; }
+.cardSpot div, .cardPole { cursor: pointer; }
 .ruled .cardMap { position: absolute; left: 34dp; top: 20dp; width: 504dp; height: 504dp; }
 .cardSheet { position: absolute; }
 .cardGround { position: absolute; }
@@ -268,16 +299,44 @@ body.loading { background-color: $ground; }
 .cardRow { position: absolute; left: 0; width: 100%; height: 1dp; background-color: #ffffff1e; }
 .cardLetter { position: absolute; top: 3dp; width: 20dp; margin-left: -10dp; text-align: center; font-size: 11dp; line-height: 14dp; font-weight: bold; color: #ffffff90; }
 .cardNumber { position: absolute; left: 5dp; height: 14dp; margin-top: -7dp; font-size: 11dp; line-height: 14dp; font-weight: bold; color: #ffffff90; }
+/* the ground steps back behind what lies on it */
+.cardShade { position: absolute; left: -200%; top: -200%; width: 500%; height: 500%; background-color: #10151c3c; pointer-events: none; }
 .cardFlag, .cardSpot { position: absolute; width: 0; height: 0; }
-.cardPole { position: absolute; left: -22dp; top: -22dp; width: 44dp; height: 44dp; border-radius: 90px; cursor: pointer; }
-.cardPole:hover, .cardFlag.lit .cardPole { background-color: #ffffff38; }
-.cardName {
-	position: absolute; left: -80dp; top: 8dp; width: 160dp;
-	text-align: center; font-size: 12dp; line-height: 14dp; font-weight: bold; color: #ffffff;
-	font-effect: outline( 2dp #000000d0 );
-	z-index: 3; pointer-events: none;       /* over what stands beside it */
-}
-.cardFlag.above .cardName { top: auto; bottom: 22dp; }
+/* A flag: round, as every style has it, so its corners are in px. The square of the nation is a little larger than the ring is wide inside, and the two rings
+   lie over its corners. White round it: one can come into the game there. */
+.cardFlag { z-index: 1; }
+.cardPole { position: absolute; left: -15dp; top: -15dp; width: 30dp; height: 30dp; border-radius: 900px; background-color: $free; cursor: pointer; }
+.cardNation { position: absolute; left: 5dp; top: 5dp; width: 20dp; height: 20dp; }
+.cardRing { position: absolute; left: 2dp; top: 2dp; width: 26dp; height: 26dp; border: 3dp $free; border-radius: 900px; }
+.cardHalo { position: absolute; left: 0; top: 0; width: 30dp; height: 30dp; border: 2dp #05080c; border-radius: 900px; transition: border-color 0.12s; }
+.first .cardPole { background-color: $side1; } .first .cardRing { border-color: $side1; }
+.second .cardPole { background-color: $side2; } .second .cardRing { border-color: $side2; }
+.comes .cardHalo, .cardPole:hover .cardHalo { border-color: #ffffff; }
+.cardFlag.chosen { z-index: 2; }
+.cardGlow { display: none; position: absolute; left: -27dp; top: -27dp; width: 54dp; height: 54dp; border-radius: 900px; background-color: $accent/58; }
+.chosen .cardGlow { display: block; }
+.chosen .cardPole { left: -20dp; top: -20dp; width: 40dp; height: 40dp; }
+.chosen .cardNation { left: 6dp; top: 6dp; width: 28dp; height: 28dp; }
+.chosen .cardRing { left: 3dp; top: 3dp; width: 34dp; height: 34dp; }
+.chosen .cardHalo { width: 40dp; height: 40dp; border-width: 3dp; }
+/* its name, and from near what waits there: beside it, where Card::settleNames finds room */
+.cardTag { position: absolute; left: 18dp; top: -9dp; width: 260dp; text-align: left; pointer-events: none; }
+.left .cardTag { left: -278dp; text-align: right; }
+.below .cardTag { left: -130dp; top: 18dp; text-align: center; }
+.above .cardTag { left: -130dp; top: auto; bottom: 18dp; text-align: center; }
+.chosen .cardTag { left: 23dp; top: -12dp; }
+.chosen.left .cardTag { left: -283dp; }
+.chosen.below .cardTag { left: -130dp; top: 23dp; }
+.chosen.above .cardTag { left: -130dp; top: auto; bottom: 23dp; }
+.cardName { display: inline-block; font-size: 13dp; line-height: 17dp; white-space: nowrap; color: #eef3f9; font-effect: glow( 0dp 3dp #05080cff ); }
+.chosen .cardName { padding: 2dp 9dp 4dp 9dp; border-radius: 7dp; font-size: 14dp; font-weight: bold; color: $onAccent; background-color: $accent; font-effect: none; }
+.cardStock { display: none; }
+.near .cardStock { display: block; height: 24dp; margin-top: 2dp; }
+.cardThings { display: inline-block; height: 22dp; padding: 0 4dp 0 6dp; border-radius: 7dp; border: 1dp #ffffff20; background-color: #0c1016d8; white-space: nowrap; text-align: left; }
+.cardThing { display: inline-block; position: relative; width: 36dp; height: 22dp; font-size: 12dp; line-height: 21dp; font-weight: bold; color: #dbe3ec; }
+.cardThing div { position: absolute; left: 22dp; top: 0; }
+.cardFlag .cardThing .cardIcon { left: 1dp; top: 2dp; width: 18dp; height: 18dp; image-color: #ffffff; }
+.near .bare .cardStock { display: none; }
 /* as far as a flag is taken from: a circle in every style, so its corners are in px, which no style changes */
 .cardReach { position: absolute; border-radius: 9000px; border: 2dp $free/c0; background-color: $free/30; opacity: 0; transition: opacity 0.18s; }
 .cardReach.box { border-radius: 0; }
@@ -293,18 +352,35 @@ body.loading { background-color: $ground; }
 /* what the commander uses: a square; the weapons that stay are small, there are many of them */
 .cardSpot.asset div { left: -11dp; top: -11dp; width: 22dp; height: 22dp; padding: 2dp; border: 1dp #ffffff60; border-radius: 4dp; background-color: #00000078; opacity: 1; }
 .cardSpot.gun div { left: -7dp; top: -7dp; width: 14dp; height: 14dp; padding: 0; border-width: 0; background-color: transparent; opacity: 0.8; }
-.cardSpot.light div { opacity: 0; }
+.cardSpot div, .cardSpot.later div, .cardSpot.asset div, .cardSpot.gun div { opacity: 0; pointer-events: none; }
+.detailed .cardSpot div { opacity: 1; pointer-events: auto; }
+.detailed .cardSpot.later div, .detailed .cardSpot.gun div { opacity: 0.8; }
+.cardSpot.light div, .detailed .cardSpot.light div { opacity: 0; pointer-events: none; }
 /* a vehicle is pointed at in the list or in a band, or a flag is picked: the others step back */
-.cardPole, .cardName { transition: opacity 0.15s; }
-.pointing .cardSpot div { opacity: 0.12; }
+.cardPole, .cardTag { transition: opacity 0.15s; }
+.pointing .cardSpot div, .pointing .cardSpot.asset div, .pointing .cardSpot.gun div, .pointing .cardSpot.later div { opacity: 0; }
+.detailed.pointing .cardSpot div { opacity: 0.12; }
 .pointing .cardSpot.light div { opacity: 0; }
 .pointing .cardPole { opacity: 0.35; }
 .pointing .cardFlag.lit .cardPole { opacity: 1; }
-.pointing .cardName { opacity: 0.2; }
-.pointing .cardFlag.lit .cardName { opacity: 1; }
-.cardFlag.crowded .cardName { opacity: 0; }
-.cardFlag.crowded .cardPole:hover + .cardName, .pointing .cardFlag.lit.crowded .cardName { opacity: 1; }
-.cardFlag.away .cardName, .pointing .cardFlag.lit.away .cardName { opacity: 0; }
+.pointing .cardTag { opacity: 0.25; }
+.pointing .cardFlag.lit .cardTag { opacity: 1; }
+.pointing .cardGlow { opacity: 0.3; }
+.cardFlag.crowded .cardTag { opacity: 0; }
+.pointing .cardFlag.lit.crowded .cardTag { opacity: 1; }
+.cardFlag.away .cardTag, .pointing .cardFlag.lit.away .cardTag { opacity: 0; }
+/* a few words about the flag below the pointer; Card::tellFlag counts with this width and these heights */
+.cardGlance { position: absolute; z-index: 5; width: 236dp; padding: 10dp 12dp 9dp 12dp; border-radius: 10dp; border: 1dp $tint/2c; background-color: $panel/f2; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity visibility 0.14s; }
+.cardGlance.open { opacity: 1; visibility: visible; }
+.glanceName { height: 19dp; overflow: hidden; white-space: nowrap; font-size: 15dp; line-height: 19dp; font-weight: bold; color: $strong; }
+.glanceSaid { margin-bottom: 6dp; }
+.glanceState { height: 16dp; margin-top: 1dp; overflow: hidden; white-space: nowrap; font-size: 12dp; line-height: 16dp; color: $soft; }
+.glanceThing { display: flex; align-items: center; height: 25dp; font-size: 13dp; line-height: 18dp; white-space: nowrap; color: $text; }
+.glanceThing .cardIcon { width: 20dp; height: 20dp; margin-right: 9dp; image-color: $strong; }
+.glanceThing .grow { overflow: hidden; }
+.glanceCount { margin-left: 8dp; font-size: 12dp; color: $text; }
+.glanceThing.later .cardIcon { opacity: 0.45; }
+.glanceThing.later .glanceCount { color: $soft; }
 .pointing .cardSpot.lit { z-index: 2; }
 .pointing .cardSpot.lit div {
 	left: -16dp; top: -16dp; width: 26dp; height: 26dp; padding: 3dp; opacity: 1; image-color: #ffffff;
@@ -314,31 +390,65 @@ body.loading { background-color: $ground; }
 .cardTold { position: absolute; left: 44dp; bottom: 10dp; max-width: 330dp; padding: 6dp 12dp; border-radius: 8dp; background-color: $panel/f0; opacity: 0; visibility: hidden; transition: opacity visibility 0.15s; pointer-events: none; }
 .cardTold.right { left: auto; right: 10dp; }
 .cardTold.high { top: 34dp; bottom: auto; }
-.pointing .cardTold { opacity: 1; visibility: visible; }
+.pointing .cardTold.tells { opacity: 1; visibility: visible; }
 .picked .cardTold { opacity: 0; visibility: hidden; }
 .cardToldName { font-size: 16dp; line-height: 22dp; font-weight: bold; color: $strong; }
 .cardToldMore { font-size: 13dp; line-height: 18dp; color: $warn; }
 .cardSpot.first div, .first .cardIcon { image-color: $side1; }
 .cardSpot.second div, .second .cardIcon { image-color: $side2; }
 .free .cardIcon { image-color: $free; }
-/* over the plan, in its upper right corner */
-.cardTools { position: absolute; right: 8dp; top: 42dp; display: flex; height: 26dp; border-radius: 7dp; background-color: $panel/e0; overflow: hidden; }
-.cardTool { width: 28dp; height: 26dp; line-height: 25dp; font-size: 16dp; text-align: center; color: $text; cursor: pointer; transition: background-color 0.1s; }
-.cardTool.times { width: 42dp; font-size: 12dp; color: $soft; }
-.cardTool.wide { width: 86dp; font-size: 13dp; }
+/* beside the tabs, not over the map */
+.cardTools { display: flex; height: 25dp; gap: 5dp; margin-right: -4dp; }
+.cardTool { width: 26dp; height: 25dp; line-height: 24dp; font-size: 16dp; text-align: center; color: $text; border-radius: 7dp; background-color: $tint/14; cursor: pointer; transition: background-color 0.1s; }
+.cardTool.times { width: 38dp; font-size: 12dp; color: $soft; background-color: transparent; }
+.cardTool.wide { width: 80dp; font-size: 13dp; margin-right: 3dp; }
 .cardTool:hover, .cardTool.chosen { background-color: $accent/60; color: $strong; }
 .cardChoices {
-	position: absolute; right: 8dp; top: 66dp; width: 236dp; padding: 6dp 4dp; border-radius: 9dp; background-color: $panel/f2;
+	position: absolute; z-index: 6; right: 8dp; top: 0; width: 236dp; padding: 6dp 4dp; border-radius: 9dp; background-color: $panel/f6;
 	opacity: 0; visibility: hidden; pointer-events: none; transition: opacity top visibility 0.18s cubic-out;
 }
-.cardChoices.open { opacity: 1; top: 74dp; visibility: visible; pointer-events: auto; }
+.cardChoices.open { opacity: 1; top: 8dp; visibility: visible; pointer-events: auto; }
 .cardChoice { display: flex; align-items: center; height: 30dp; padding: 0 10dp; border-radius: 6dp; font-size: 14dp; color: $text; cursor: pointer; }
 .cardChoice:hover { background-color: $tint/14; }
 .cardChoice .switch { width: 38dp; height: 20dp; border-radius: 10dp; }
 .cardChoice .knob { left: 3dp; top: 3dp; width: 14dp; height: 14dp; border-radius: 7dp; }
 .cardChoice .switch.on .knob { left: 21dp; }
+.cardLegends {
+	position: absolute; z-index: 3; left: 42dp; bottom: 8dp; width: 214dp; padding: 6dp 0 7dp 0; border-radius: 10dp; border: 1dp $tint/26; background-color: $panel/f0;
+	opacity: 0; visibility: hidden; pointer-events: none; transition: opacity visibility 0.15s;
+}
+.cardLegends.open { opacity: 1; visibility: visible; }
+.listed .cardLegends, .photographed .cardLegends, .poster .cardLegends { display: none; }
+/* two lines through the pointer, with metres from the corner of the map */
+.cardCross { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 2; pointer-events: none; }
+.cardCrossUp { position: absolute; top: 0; bottom: 0; width: 1dp; background-color: #ffffff90; }
+.cardCrossAcross { position: absolute; left: 0; right: 0; height: 1dp; background-color: #ffffff90; }
+.cardCrossTold { position: absolute; width: 90dp; height: 0; }
+.cardCrossTold div { position: relative; display: inline-block; height: 18dp; padding: 0 7dp; border-radius: 9dp; font-size: 12dp; line-height: 17dp; font-weight: bold; white-space: nowrap; color: #ffffff; background-color: #0a0e14e0; }
+.cardCrossTold.across { top: 4dp; }
+.cardCrossTold.across div { left: 6dp; }
+.cardCrossTold.down { left: 4dp; }
+.cardCrossTold.down div { top: 5dp; }
+.cardCrossTold.square div { left: 6dp; top: -23dp; background-color: $accent/d0; }
+/* near the edge the words are on the other side of the line */
+.cardCrossTold.across.beyond, .cardCrossTold.square.beyond { margin-left: -90dp; text-align: right; }
+.cardCrossTold.across.beyond div, .cardCrossTold.square.beyond div { left: -6dp; }
+.cardCrossTold.down.below div { top: -23dp; }
+.cardCrossTold.square.below div { top: -23dp; }
+.cardFact.brief, .full .cardFact.brief { bottom: auto; }
+.cardFact.brief .cardFactBody { flex: 0 0 auto; }
+.cardFactLine .grow { flex: 1 0 auto; margin-right: 12dp; }
+.cardFactLine .cardFactValue { flex: 0 1 auto; min-width: 52dp; max-width: 66%; text-align: right; }
+.listed .cardCross, .poster .cardCross { display: none; }
 .cardLegend { display: flex; align-items: center; height: 24dp; padding: 0 10dp; font-size: 12dp; color: $soft; }
 .cardSample { width: 12dp; height: 12dp; margin-right: 10dp; border-radius: 90px; background-color: $side1; }
+.cardSample.ally { width: 9dp; height: 9dp; margin-left: 1dp; margin-right: 12dp; background-color: $accent; }
+.cardSample.own { width: 9dp; height: 9dp; margin-left: 1dp; margin-right: 12dp; background-color: $good; }
+.cardSample.place { width: 10dp; height: 10dp; margin-right: 8dp; background-color: transparent; border: 2dp #ffffff; }
+.cardSample.first { background-color: $side1; } .cardSample.second { background-color: $side2; }
+.cardSample.asset { width: 12dp; height: 12dp; margin-right: 8dp; border-radius: 4dp; background-color: #00000078; border: 1dp #ffffff60; }
+.cardSample.reach { width: 14dp; height: 14dp; margin-right: 8dp; background-color: #ffffff18; border: 1dp #ffffff90; }
+.cardSample.outside { width: 14dp; height: 10dp; margin-right: 8dp; border-radius: 0; background-color: #04060a; border: 1dp #ff8a7f; }
 .cardSample.held { width: 14dp; height: 14dp; margin-right: 8dp; background-color: $side1/50; border: 1dp $side1; }
 .cardSample.later { width: 14dp; height: 14dp; margin-right: 8dp; background-color: #00000060; border: 1dp #ffffffb0; }
 .cardInset { position: absolute; right: 12dp; bottom: 12dp; width: 116dp; height: 116dp; border: 1dp #ffffffd0; border-radius: 3dp; overflow: hidden; clip: always; background-color: #05080c; }
@@ -347,12 +457,12 @@ body.loading { background-color: $ground; }
 .cardSeen { position: absolute; border: 2dp $mark; }
 /* what a flag that was clicked asks for and brings */
 .cardFact {
-	position: absolute; right: -20dp; top: 76dp; bottom: 10dp; width: 262dp; padding: 10dp 12dp; border-radius: 10dp; background-color: $panel/f2; border: 1dp $tint/22;
+	position: absolute; z-index: 5; right: -20dp; top: 28dp; bottom: 10dp; width: 262dp; padding: 10dp 12dp; border-radius: 10dp; background-color: $panel/f2; border: 1dp $tint/22;
 	display: flex; flex-direction: column;
 	opacity: 0; visibility: hidden; pointer-events: none; transition: opacity right left visibility 0.2s cubic-out;
 }
 .cardFact.open { right: 8dp; opacity: 1; visibility: visible; pointer-events: auto; }
-.cardFact.left { right: auto; left: 14dp; top: 30dp; }
+.cardFact.left { right: auto; left: 14dp; }
 .cardFact.left.open { left: 42dp; }
 .cardFactHead { display: flex; align-items: center; margin-bottom: 6dp; }
 .cardFactIcon { width: 34dp; height: 34dp; margin-right: 6dp; }
@@ -369,16 +479,13 @@ body.loading { background-color: $ground; }
 .cardFactThing .cardIcon { width: 20dp; height: 20dp; margin-right: 6dp; }
 .cardFactThing .cardDelay { width: 66dp; font-size: 12dp; }
 /* the list of the vehicles, below a smaller plan that goes to the one which is pointed at */
-.cardMap, .cardAcross, .cardUp, .cardOrigin, .cardTools { transition: all 0.28s cubic-out; }
-.cardPlan.listed, .cardPlan.ruled.listed { height: 620dp; }
-.withFree .cardPlan.listed { height: 668dp; }
+.cardMap, .cardAcross, .cardUp, .cardOrigin { transition: all 0.28s cubic-out; }
+.cardPlan.listed, .cardPlan.ruled.listed { height: 596dp; }
+.withFree .cardPlan.listed { height: 632dp; }
 .cardPlan.listed { border-bottom-left-radius: 13dp; border-bottom-right-radius: 13dp; }
 .listed .cardMap, .ruled.listed .cardMap { position: absolute; left: 16dp; top: 10dp; width: 332dp; height: 332dp; }
-.listed .cardAcross, .listed .cardUp, .listed .cardOrigin, .listed .cardChoices, .listed .cardTool.wide { opacity: 0; visibility: hidden; pointer-events: none; }
-.listed .cardTool.wide { width: 0; }
-.listed .cardTools { right: 198dp; top: 18dp; }
+.listed .cardAcross, .listed .cardUp, .listed .cardOrigin, .listed .cardChoices { opacity: 0; visibility: hidden; pointer-events: none; }
 .listed .cardLetter, .listed .cardNumber, .listed .cardInset, .listed .cardFact { display: none; }
-.listed .cardPole { left: -15dp; top: -15dp; width: 30dp; height: 30dp; }
 .listed .cardSpot div { left: -8dp; top: -8dp; width: 16dp; height: 16dp; }
 .listed.pointing .cardSpot.lit div { left: -14dp; top: -14dp; width: 22dp; height: 22dp; padding: 3dp; }
 .listed .cardTold { left: 362dp; right: auto; top: 14dp; bottom: auto; max-width: 166dp; background-color: transparent; padding: 0; }
@@ -409,9 +516,9 @@ body.loading { background-color: $ground; }
 .cardDelay { width: 70dp; text-align: right; white-space: nowrap; font-size: 13dp; color: $soft; }
 /* the photos of the level: below each other, and one of them over the whole screen */
 .loading .cardTab.photos { display: none; }
-.cardPlan.photographed, .cardPlan.ruled.photographed { height: 620dp; border-bottom-left-radius: 13dp; border-bottom-right-radius: 13dp; }
-.withFree .cardPlan.photographed { height: 668dp; }
-.photographed .cardMap, .photographed .cardAcross, .photographed .cardUp, .photographed .cardOrigin, .photographed .cardTools, .photographed .cardChoices, .photographed .cardFact, .photographed .cardTold { opacity: 0; visibility: hidden; pointer-events: none; }
+.cardPlan.photographed, .cardPlan.ruled.photographed { height: 596dp; border-bottom-left-radius: 13dp; border-bottom-right-radius: 13dp; }
+.withFree .cardPlan.photographed { height: 632dp; }
+.photographed .cardMap, .photographed .cardAcross, .photographed .cardUp, .photographed .cardOrigin, .photographed .cardChoices, .photographed .cardFact, .photographed .cardTold { opacity: 0; visibility: hidden; pointer-events: none; }
 .cardPhotos {
 	position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding: 14dp 16dp 4dp 16dp; overflow: hidden auto; cursor: arrow;
 	background-color: $panel; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity visibility 0.22s cubic-out;
@@ -433,24 +540,35 @@ body.loading { background-color: $ground; }
 .viewerClose { position: absolute; right: 28dp; top: 24dp; width: 44dp; height: 44dp; line-height: 40dp; font-size: 28dp; text-align: center; color: #ffffff; background-color: #00000060; border-radius: 90px; cursor: pointer; }
 .viewerClose:hover { background-color: $accent/90; }
 /* what each side has, and what is at the flags of nobody: tickets, flags and vehicles, alike. Dark in every style, as its words are light */
-.cardBand { display: flex; align-items: center; padding: 4dp 0 4dp 12dp; height: 40dp; decorator: horizontal-gradient( $side1Dark/e6 $side1Dark/90 ); background-color: #10141ac0; }
+.cardBand { display: flex; align-items: center; padding: 1dp 14dp 1dp 12dp; height: 34dp; decorator: horizontal-gradient( $side1Dark/e6 $side1Dark/90 ); background-color: #10141ac0; }
 .cardBand.second { decorator: horizontal-gradient( $side2Dark/e6 $side2Dark/90 ); }
 .cardBand.free { decorator: horizontal-gradient( #4a505aff #353b45ff ); }
 /* the card is round there */
-.cardBand.second, .cardBand.free { border-bottom-left-radius: 13dp; border-bottom-right-radius: 13dp; }
-.withFree .cardBand.second { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.cardBand.two, .cardBand.free { border-bottom-left-radius: 13dp; border-bottom-right-radius: 13dp; }
+.withFree .cardBand.two { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .cardOwner { display: flex; align-items: center; width: 124dp; }
-.cardBanner { width: 45dp; height: 30dp; margin-right: 8dp; border: 1dp #00000090; }
+.cardBanner { width: 36dp; height: 24dp; margin-right: 10dp; border: 1dp #00000090; }
 .cardBanner.nobody { decorator: image( "images/neutral.png" cover center center ); }
-.cardTickets { font-size: 23dp; line-height: 30dp; font-weight: bold; color: #ffffff; white-space: nowrap; }
+.cardTickets { font-size: 20dp; line-height: 27dp; font-weight: bold; color: #ffffff; white-space: nowrap; }
 .cardTickets.word { font-size: 14dp; }
-.cardHeld { display: flex; align-items: center; width: 58dp; height: 34dp; }
+.cardHeld { align-items: center; width: 58dp; height: 34dp; }
 .free .cardHeld { border-right: 1dp #ffffff40; }
 .cardHeld .cardIcon { width: 38dp; height: 38dp; margin-left: -8dp; image-color: #ffffff; }
 .cardBand .cardCount { color: #ffffff; }
 .cardHeld .cardCount { font-size: 18dp; line-height: 24dp; }
 /* more vehicles than fit: the strip goes to the side */
-.cardStrip { display: flex; flex: 1 1 0; height: 40dp; overflow: hidden; clip: always; }
+.cardHas { width: 110dp; font-size: 14dp; line-height: 19dp; white-space: nowrap; color: #d8e0ea; }
+.cardFleet { flex: 1 1 0; font-size: 14dp; line-height: 19dp; text-align: right; white-space: nowrap; color: #d8e0ea; cursor: pointer; }
+.cardFleet:hover { color: #ffffff; }
+.cardMore { margin-left: 8dp; font-weight: bold; }
+/* what each side drives, one after the other: only on the picture of a level. Elsewhere the second tab has it */
+.cardStrip, .cardSlide, .cardHeld { display: none; }
+.poster .cardStrip, .poster .cardHeld { display: flex; }
+.poster .cardHas, .poster .cardFleet { display: none; }
+.poster .cardBand { height: 40dp; padding: 4dp 0 4dp 12dp; }
+.poster .cardBanner { width: 45dp; height: 30dp; margin-right: 8dp; }
+.poster .cardTickets { font-size: 23dp; line-height: 30dp; }
+.cardStrip { flex: 1 1 0; height: 40dp; overflow: hidden; clip: always; }
 .cardSlide { width: 20dp; height: 40dp; font-size: 24dp; line-height: 34dp; text-align: center; color: #ffffff; cursor: pointer; transition: opacity background-color 0.15s; }
 .cardSlide:hover { background-color: #ffffff30; }
 .cardSlide.off { opacity: 0; pointer-events: none; }
@@ -492,10 +610,9 @@ body.loading { background-color: $ground; }
 	.cardAcross { width: 384dp; }
 	.cardUp { height: 384dp; }
 	.ruled .cardMap { width: 384dp; height: 384dp; }
-	.cardPlan.listed, .cardPlan.ruled.listed { height: 500dp; }
-	.withFree .cardPlan.listed { height: 548dp; }
+	.cardPlan.listed, .cardPlan.ruled.listed { height: 476dp; }
+	.withFree .cardPlan.listed { height: 512dp; }
 	.listed .cardMap, .ruled.listed .cardMap { width: 250dp; height: 250dp; }
-	.listed .cardTools { right: 160dp; }
 	.listed .cardTold { left: 278dp; max-width: 132dp; }
 	.cardHint { left: 278dp; width: 132dp; }
 	.cardList.open { top: 270dp; }
@@ -515,10 +632,9 @@ body.loading { background-color: $ground; }
 .sheet .cardAcross { width: 424dp; }
 .sheet .cardUp { height: 424dp; }
 .sheet .ruled .cardMap { width: 424dp; height: 424dp; }
-.sheet .cardPlan.listed, .sheet .cardPlan.ruled.listed { height: 540dp; }
-.sheet .withFree .cardPlan.listed { height: 588dp; }
+.sheet .cardPlan.listed, .sheet .cardPlan.ruled.listed { height: 516dp; }
+.sheet .withFree .cardPlan.listed { height: 552dp; }
 .sheet .listed .cardMap, .sheet .ruled.listed .cardMap { width: 280dp; height: 280dp; }
-.sheet .listed .cardTools { right: 170dp; }
 .sheet .listed .cardTold { left: 308dp; max-width: 136dp; }
 .sheet .cardHint { left: 308dp; width: 136dp; }
 .sheet .cardList.open { top: 300dp; }
@@ -532,10 +648,9 @@ body.loading { background-color: $ground; }
 .wide.tall .sheet .cardAcross { width: 604dp; }
 .wide.tall .sheet .cardUp { height: 604dp; }
 .wide.tall .sheet .ruled .cardMap { width: 604dp; height: 604dp; }
-.wide.tall .sheet .cardPlan.listed, .wide.tall .sheet .cardPlan.ruled.listed { height: 720dp; }
-.wide.tall .sheet .withFree .cardPlan.listed { height: 768dp; }
+.wide.tall .sheet .cardPlan.listed, .wide.tall .sheet .cardPlan.ruled.listed { height: 696dp; }
+.wide.tall .sheet .withFree .cardPlan.listed { height: 732dp; }
 .wide.tall .sheet .listed .cardMap, .wide.tall .sheet .ruled.listed .cardMap { width: 410dp; height: 410dp; }
-.wide.tall .sheet .listed .cardTools { right: 220dp; }
 .wide.tall .sheet .listed .cardTold { left: 446dp; max-width: 180dp; }
 .wide.tall .sheet .cardHint { left: 446dp; width: 180dp; }
 .wide.tall .sheet .cardList.open { top: 430dp; }
@@ -550,16 +665,17 @@ body.loading { background-color: $ground; }
 	#maps { width: 170dp; }
 	#map, .wide.tall #map { width: 352dp; }
 	.sheet .card { width: 350dp; }
+	.sheet .cardTool.times { display: none; }
+	.sheet .cardTool.wide { width: 68dp; font-size: 12dp; }
 	.sheet .cardTold { max-width: 210dp; }
 	.sheet .cardMap, .sheet .cardPlan { width: 348dp; height: 348dp; }
 	.sheet .cardPlan.ruled { height: 334dp; }
 	.sheet .cardAcross { width: 314dp; }
 	.sheet .cardUp { height: 314dp; }
 	.sheet .ruled .cardMap { width: 314dp; height: 314dp; }
-	.sheet .cardPlan.listed, .sheet .cardPlan.ruled.listed { height: 430dp; }
-	.sheet .withFree .cardPlan.listed { height: 478dp; }
+	.sheet .cardPlan.listed, .sheet .cardPlan.ruled.listed { height: 406dp; }
+	.sheet .withFree .cardPlan.listed { height: 442dp; }
 	.sheet .listed .cardMap, .sheet .ruled.listed .cardMap { width: 208dp; height: 208dp; }
-	.sheet .listed .cardTools { right: 132dp; }
 	.sheet .listed .cardTold { left: 232dp; max-width: 104dp; }
 	.sheet .cardHint { left: 232dp; width: 104dp; }
 	.sheet .cardList.open { top: 226dp; }
@@ -590,16 +706,16 @@ body.loading { background-color: $ground; }
 .behind { opacity: 0; }
 .sheet .card.full, .loading .card.full, .spawning .card.full, .wide.tall .sheet .card.full { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: auto; }
 .full .cardHead { padding: 12dp 24dp; }
-.full .cardTabs { display: none; }
+.full .cardTabs { position: absolute; right: 636dp; top: 12dp; height: 30dp; margin: 0; }
+.full .cardTab { display: none; }
 .full .cardTitle { flex: 0 0 auto; margin-right: 20dp; font-size: 24dp; }
 .full .cardKind { flex: 1 1 0; }
 .sheet .full .cardPlan, .loading .full .cardPlan, .spawning .full .cardPlan, .wide.tall .sheet .full .cardPlan { position: absolute; left: 0; top: 52dp; right: 0; bottom: 0; width: auto; height: auto; border-radius: 0; }
 .sheet .full .cardMap, .loading .full .cardMap, .spawning .full .cardMap, .wide.tall .sheet .full .cardMap { position: absolute; left: 34dp; top: 20dp; right: 620dp; bottom: 0; width: auto; height: auto; }
 .sheet .full .cardAcross, .loading .full .cardAcross, .spawning .full .cardAcross, .wide.tall .sheet .full .cardAcross { left: 34dp; right: 620dp; width: auto; }
 .sheet .full .cardUp, .loading .full .cardUp, .spawning .full .cardUp, .wide.tall .sheet .full .cardUp { top: 20dp; bottom: 0; height: auto; }
-.sheet .full .cardTools, .loading .full .cardTools, .spawning .full .cardTools, .wide.tall .sheet .full .cardTools { right: 636dp; top: 36dp; opacity: 1; }
 .full .cardChoices { right: 636dp; }
-.full .cardChoices.open { top: 68dp; }
+.full .cardChoices.open { top: 28dp; }
 .sheet .full .cardList, .loading .full .cardList, .spawning .full .cardList, .wide.tall .sheet .full .cardList { left: auto; right: 0; top: 0; bottom: 0; width: 584dp; height: auto; padding: 16dp 18dp; gap: 18dp; opacity: 1; visibility: visible; pointer-events: auto; background-color: $panel; }
 .full .cardFact.open { right: 636dp; }
 .full .cardFact.left.open { right: auto; left: 48dp; }
@@ -608,7 +724,7 @@ body.loading { background-color: $ground; }
 .full .cardTold.right { left: auto; right: 640dp; }
 .full .cardToldName { font-size: 19dp; line-height: 26dp; }
 .full .cardToldMore { font-size: 14dp; line-height: 20dp; }
-.full .cardName { font-size: 14dp; line-height: 17dp; }
+.full .cardName { font-size: 14dp; line-height: 18dp; }
 .full .cardInset { width: 190dp; height: 190dp; }
 .full .cardSpot div { left: -12dp; top: -12dp; width: 24dp; height: 24dp; }
 .full .cardSpot.gun div { left: -9dp; top: -9dp; width: 18dp; height: 18dp; }
@@ -616,7 +732,7 @@ body.loading { background-color: $ground; }
 @media (max-aspect-ratio: 3/2) {
 	.sheet .full .cardMap, .loading .full .cardMap, .spawning .full .cardMap, .wide.tall .sheet .full .cardMap, .sheet .full .cardAcross, .loading .full .cardAcross, .spawning .full .cardAcross, .wide.tall .sheet .full .cardAcross { right: 576dp; }
 	.sheet .full .cardList, .loading .full .cardList, .spawning .full .cardList, .wide.tall .sheet .full .cardList { width: 540dp; }
-	.sheet .full .cardTools, .loading .full .cardTools, .spawning .full .cardTools, .wide.tall .sheet .full .cardTools, .full .cardChoices, .full .cardFact.open, .full .cardTold.right { right: 592dp; }
+	.full .cardTabs, .full .cardChoices, .full .cardFact.open, .full .cardTold.right { right: 592dp; }
 }
 
 /* ---- a card by itself, as a picture: openbf2.maps.exportCards ---- */
@@ -635,10 +751,10 @@ body.loading { background-color: $ground; }
 .poster .cardAcross { left: 74dp; top: 40dp; width: 966dp; }
 .poster .cardUp { left: 40dp; top: 60dp; height: 966dp; }
 .poster .cardOrigin { left: 40dp; top: 42dp; }
-.poster .cardName { font-size: 14dp; line-height: 17dp; }
+.poster .cardName { font-size: 15dp; line-height: 19dp; }
 .poster .cardBand { position: absolute; left: 1080dp; right: 40dp; border-radius: 8dp; }
-.poster .cardBand.first { top: 190dp; }
-.poster .cardBand.second { top: 246dp; }
+.poster .cardBand.one { top: 190dp; }
+.poster .cardBand.two { top: 246dp; }
 .poster .cardBand.free { top: 302dp; }
 .poster .cardWiden, .poster .cardSlide { display: none; }
 .poster .cardList { left: 1080dp; right: 40dp; top: 366dp; bottom: 40dp; width: auto; height: auto; padding: 0; opacity: 1; visibility: visible; background-color: $ground; }
@@ -654,8 +770,8 @@ body.loading { background-color: $ground; }
 #work.seen { opacity: 1; }
 #work .workName { display: flex; font-size: 16dp; line-height: 24dp; color: $text; }
 #work .workPart { font-weight: bold; }
-#work .workBar { height: 3dp; margin-top: 8dp; border-radius: 2dp; background-color: $tint/24; overflow: hidden; }
-#work .workBar .fill { height: 3dp; border-radius: 2dp; }
+#work .workBar { height: 3dp; margin-top: 8dp; border-radius: 1dp; background-color: $tint/24; overflow: hidden; }
+#work .workBar .fill { height: 3dp; border-radius: 1dp; }
 #foot2 { position: absolute; left: 5%; right: 5%; bottom: 44dp; }
 #tip { font-size: 17dp; line-height: 24dp; color: $text; margin-top: 18dp; }
 .tipName { color: $accent; font-weight: bold; margin-right: 10dp; }

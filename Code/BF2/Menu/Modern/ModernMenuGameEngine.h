@@ -2,6 +2,8 @@
 #ifndef MENU_MODERN_GAME_ENGINE_H
 #define MENU_MODERN_GAME_ENGINE_H
 
+#include <string>
+
 namespace modernmenu { class Game; }
 
 namespace dice {
@@ -22,6 +24,7 @@ void stopWaiting();
 // A game is left: its page is there first, then leaveNow() ends the game. leavingGame() is for one that ends by itself, by a server
 // that is gone for example: BF2Engine::shutdownGame tells it before anything is taken down, and how far it is.
 bool pageLeaves();
+std::string levelNamed();                       // the level that is there, in small letters
 void leaveNow();
 
 // A match was asked for: the loading page is there first, then beginNow() starts it. The page stays until the load has a menu

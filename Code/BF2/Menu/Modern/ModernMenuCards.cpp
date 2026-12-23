@@ -65,12 +65,7 @@ Shown shownAs(const std::string& vehicle, const CardFiles& files)
     if (look.name.empty() || shown.sort == Asset)
         shown.name = files.text("", "");            // the caller has a word for the kind
     else
-    {
-        const std::string key = "KILLMESSAGE_VEHICLE_";
-        std::string plain = look.name.compare(0, key.size(), key) == 0 && look.name.size() > key.size() ? look.name.substr(key.size()) : look.name;
-        plain[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(plain[0])));
-        shown.name = files.text(look.name, files.text(key + look.name, files.text(key + mapinfo::lower(look.name), plain)));
-    }
+        shown.name = vehicleName(look.name, files.text);
     return shown;
 }
 
@@ -89,6 +84,16 @@ std::string ownPart(const std::string& flag)
 }
 
 } // anonymous namespace
+
+std::string vehicleName(const std::string& told, const std::function<std::string(const std::string& key, const std::string& otherwise)>& text)
+{
+    if (told.empty())
+        return std::string();
+    const std::string key = "KILLMESSAGE_VEHICLE_";
+    std::string plain = told.compare(0, key.size(), key) == 0 && told.size() > key.size() ? told.substr(key.size()) : told;
+    plain[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(plain[0])));
+    return text(told, text(key + told, text(key + mapinfo::lower(told), plain)));
+}
 
 std::string shortName(const std::string& name)
 {

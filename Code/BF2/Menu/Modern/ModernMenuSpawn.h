@@ -16,19 +16,21 @@ struct ShownClass
 struct ShownSlot
 {
     Rml::String kind, name, icon, count;        // count: how many things there are to choose from; empty: only this one
+    Rml::String key;                            // that takes it in the hands; empty: none, or one with a long name
     bool        open = false, narrow = false;   // narrow: a word that is too long for the letters of the others
 };
 
 struct ShownItem
 {
     Rml::String name, icon, why;                // why: it cannot be had
-    bool        chosen = false, narrow = false;
+    bool        chosen = false, narrow = false, opens = false;
 };
 
 struct ShownFit
 {
     Rml::String id, name;                       // id: none for "nothing"
-    bool        chosen = false;
+    bool        chosen = false, off = false;    // off: it cannot be had
+    bool        opens = false;                  // but he may open it now
 };
 
 struct ShownFits                                // of one type, for the weapon that is chosen
@@ -75,7 +77,8 @@ public:
     void bind(Rml::DataModelConstructor& model);
     void use(Rml::DataModelHandle model) { m_model = model; }
     void opened();                              // its page has been loaded
-    void refresh();                             // before every frame
+    void refresh(bool here);                    // before every frame. `here`: its own page has the screen, not the one beside it
+    const SpawnScreen& now() const { return m_now; }
     bool back();                                // Escape. False: it is for the page itself
     void talk(int to);                          // SpawnLine::From: a line to write to them is opened
     bool talks() const { return m_talks; }
@@ -108,6 +111,14 @@ private:
     int                  m_open = -1;           // ObjectTemplate.itemIndex, as the places of another class are others
     int                  m_over = -1;           // the row of the mates that the pointer is on
 
+    // What cannot be undone is pressed twice: this has been pressed once, and is asked for until then.
+    bool sure(const char* what);
+    std::string          m_asks;
+    double               m_asksUntil = 0.0;
+
+    Rml::String m_men, m_otherMen, m_otherBanner = "none", m_sideText, m_endText, m_always;
+    bool        m_mayEnd = false, m_mayRoam = false, m_mayClose = false, m_alone = false, m_asksSide = false, m_asksEnd = false;
+    std::string m_slotKeys[10];                 // by SpawnSlot::slot
     Rml::String m_army, m_banner = "none", m_other, m_squad, m_go = "none", m_hint, m_itemsOf, m_weight, m_weightPart = "0%";
     bool        m_views = false;
     bool        m_choosing = false, m_ready = false, m_asked = false, m_alive = false, m_weighed = false, m_heavy = false;
@@ -118,7 +129,7 @@ private:
     std::vector<ShownWhere> m_where;
     std::vector<ShownMate>  m_mates;
     std::vector<ShownSquad> m_squads;
-    bool                    m_squadless = false, m_mayJoin = true, m_canCommand = false, m_commands = false, m_leads = false, m_locked = false;
+    bool                    m_squadless = false, m_mayJoin = true, m_squadsFull = false, m_canCommand = false, m_commands = false, m_leads = false, m_locked = false;
     Rml::String             m_commander;
     std::vector<ShownSaid>  m_lines;
     bool                    m_talks = false;

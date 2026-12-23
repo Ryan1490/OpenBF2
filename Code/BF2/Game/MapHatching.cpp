@@ -67,7 +67,7 @@ int squareOf(const std::string& path, const std::string& card, Plan& plan)
     return 512;
 }
 
-std::string hatchingOf(const Plan& plan, const std::vector<Leg>& legs, int pixels)
+std::string hatchingOf(const Plan& plan, const std::vector<Leg>& legs, int pixels, bool stripes)
 {
     const bool area = plan.area.size() > 2;
     if (pixels < 16 || pixels > 4096 || plan.side <= 0.0 || (!area && legs.empty()))
@@ -98,7 +98,9 @@ std::string hatchingOf(const Plan& plan, const std::vector<Leg>& legs, int pixel
                 const double fx = (x % kEach) / static_cast<double>(kEach), fy = (y % kEach) / static_cast<double>(kEach);
                 const double distance = ((at[0] * (1 - fx) + at[1] * fx) * (1 - fy) + (at[across] * (1 - fx) + at[across + 1] * fx) * fy) / unit;
                 const double outside = within(distance + 0.5), red = std::exp(-(std::max)(0.0, distance) / 150.0);
-                if (outside > 0.0)
+                if (outside > 0.0 && !stripes)
+                    colour.lay(0.016, 0.024, 0.036, 0.64 * outside);
+                else if (outside > 0.0)
                 {
                     colour.lay(0.02, 0.03, 0.05, 0.50 * outside);
                     // 34 stripes on each side of the square, so that they go on in the one beside it
@@ -106,7 +108,10 @@ std::string hatchingOf(const Plan& plan, const std::vector<Leg>& legs, int pixel
                     const double stripe = within(5.0 - std::fabs(across45 - period / 2.0) + 0.5);
                     colour.lay(0.44 + 0.38 * red, 0.45 - 0.35 * red, 0.45 - 0.35 * red, stripe * outside * (0.42 + 0.40 * red));
                 }
-                colour.lay(0.88, 0.16, 0.14, 0.9 * within(2.0 - std::fabs(distance)));
+                if (stripes)
+                    colour.lay(0.88, 0.16, 0.14, 0.9 * within(2.0 - std::fabs(distance)));
+                else
+                    colour.lay(1.0, 0.54, 0.50, 0.9 * within(1.6 - std::fabs(distance)));
             }
             const double east = west + x * step, up = north - y * step;
             for (std::size_t i = 0; i < legs.size(); ++i)

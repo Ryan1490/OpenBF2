@@ -609,6 +609,8 @@ void          effectBeginPass(void* effect, unsigned int index);
 void          effectEnd(void* effect);
 // Effect.cpp - sub_1001DC20: a cached technique record with a live D3DX handle exists for `name`.
 bool          effectHasTechnique(void* effect, const std::string& name);
+// [CHOSEN, not recovered] Whether this technique, the current one or not, reads the parameter of this semantic.
+bool          effectTechniqueReads(void* effect, const std::string& technique, const char* semantic);
 const std::string& effectCurrentTechniqueName(void* effect);   // Effect +0x38
 // Effect.cpp - sub_1001DB00: the effect's cached int parameter "ShaderVersion" (0 when absent).
 int*          effectShaderVersion(void* effect);
@@ -653,6 +655,7 @@ void stateManagerSetPixelShader(IDirect3DPixelShader9* shader);
 void stateManagerClear(unsigned int flags, unsigned int colour, float depth,
                        unsigned int stencil, unsigned int rectCount = 0, const D3DRECT* rects = 0);
 void flushRenderTargetsSeam();
+bool stateManagerClaimSampler(unsigned int stage);   // [CHOSEN, not recovered] docs/weather.md
 // StateManager.cpp - dword_1023D08C and the two 4-byte codes at the
 // transparency-antialiasing render-state index and its on / off values. ONE set of globals with
 // four readers in the image - the StateManager's issuer and reset (0x10025FBB, 0x10027618),
@@ -690,6 +693,7 @@ unsigned int       rendererRaPath();                    // +0x6CC, the RAPATH sh
 void*              rendererFrameTimer();                // +0x5DC, the 48-byte QPC frame timer
 double             rendererPostTime();                  // PE 0x100286E0, the frame timer's seconds
 IDirect3DSurface9* rendererBackBufferSurface();         // +0x76C, the device back buffer reference
+void rendererPlainCopies();                             // [CHOSEN, not recovered] BF2Render.cpp, docs/steady-image.md, "Fine colours"
 IDirect3DSurface9* rendererDepthStencilSurface();       // +0x770, the depth-stencil reference
 // The render-path target texture at retail `retailOffset` (+0x778..+0x7D4).
 EngineTexture*     rendererPathTarget(unsigned int retailOffset);

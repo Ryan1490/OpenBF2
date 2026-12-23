@@ -4,6 +4,7 @@
 #define SCENE_OBJECT_BINTREECULLER_H
 
 #include "ICuller.h"
+#include "GridSearch.h"           // [CHOSEN, not recovered] docs/grid-search.md
 #include "../../Math/Frustum.h"   // the frustum query copies its argument into the instance
 #include <string>
 
@@ -63,6 +64,13 @@ public:
     virtual ~BinTreeCuller();
     virtual bool readObjects(const Vec3& from, const Vec3& direction,
                              LineScratch& scratch) const;    // [CHOSEN, not recovered] docs/jobs.md
+    // [CHOSEN, not recovered] docs/grid-search.md, these three and contentOf.
+    virtual bool getObjectsWith(unsigned int wanted, const Frustum& frustum, std::vector<IObject*>& visible,
+                                std::vector<IObject*>& allVisible, ObjectPredicator* predicator);
+    virtual void contentChanged(CullerObject* object, bool marked);
+    virtual unsigned int wrongContent() const;
+    // What an object holds. Set by the host that searches this way; without it getObjectsWith is not offered and costs nothing.
+    static GridMark (*contentOf)(IObject* object, bool marked);
 
     // The dedicated ELF acknowledges these operations without reading or writing a file.
     // [INFERRED] int return type: only constant eax=1 is observable; no callers in the ELF.
@@ -78,6 +86,7 @@ private:
 
         bool isInternal() const { return left != 0; }
         bool updateNodePosAndRadius();
+        bool joinContent();                 // [CHOSEN, not recovered] docs/grid-search.md. True when it changed
         void propagateWeightAndMaxDepth();
 
         Node* left;                         // +0x08
@@ -94,6 +103,10 @@ private:
                 unsigned short maxDepth;    // internal +0x26
             } metrics;
         } payload;
+        // [CHOSEN, not recovered] docs/grid-search.md. Past the shipped layout: a leaf's own, the union and the sum in a branch.
+        unsigned int  still;
+        unsigned char content;
+        bool          marked;               // leaf: contentChanged said so
     };
 
     void insertNode(Node* start, Node* node);
@@ -115,6 +128,13 @@ private:
     void getObjectsByFrustum(Node* node);
     void getObjectsByFrustumNonPred(Node* node);
     void getAllObjectsNonPred(Node* node);
+    // [CHOSEN, not recovered] docs/grid-search.md. The same two walks for getObjectsWith, and what keeps the contents right.
+    void getObjectsByFrustumWith(Node* node);
+    void getAllObjectsWith(Node* node);
+    static void readContent(Node* leaf);
+    static void learnContent(Node* node);
+    static unsigned int wrongContent(const Node* node);
+    void contentMoved(Node* branch);        // its children changed
     // getAllObjects(Node*) above is ELF 0x8304CF0 - the wholly-inside collector this query uses.
     void calcWeightsAndMaxDepths(Node* node);
     void balanceTree(Node* node, int depth);
@@ -134,6 +154,8 @@ private:
     int   m_refCount;                         // ELF +0x04
     Node* m_root;                             // ELF +0x08
     bool  m_locked;                           // ELF +0xA44
+    bool  m_contentKnown;                     // [CHOSEN, not recovered] docs/grid-search.md. From the first getObjectsWith on
+    unsigned int m_queryWanted;               // the same
 
     // Retail stores traversal state in the culler object as well.  Names are inferred; the
     // set-before-walk and recursive-use sequence is exact.

@@ -40,7 +40,7 @@ public:
     // seconds on the ground and until a round begins; -1: not told.
     void show(const MapCard* card, const std::string (&names)[2], int downTime, int startDelay);
 
-    void showTab(const std::string& tab);   // "match", "bots", "rules", "list" or "saved"
+    void showTab(const std::string& tab);   // "match", "bots", "rules", "command", "list" or "saved"
     bool changed();                         // whether the file is to be written; asked once
     bool turns()                            // another tab with this picture; asked once
     {

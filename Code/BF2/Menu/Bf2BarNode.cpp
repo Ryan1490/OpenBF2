@@ -1,6 +1,10 @@
 // Menu progress-bar node. [INFERRED] Source placement.
 #include "Bf2BarNode.h"
 #if !DEDICATED
+#include "HealthLoss.h"
+#include "HudWidescreen.h"
+#include "../Core/ClassManager.h"
+#include "../GeomMisc/MenuRend/HudScreenFit.h"
 #include "../External/BFMeme/Quad.h"
 #include "../External/BFMeme/System.h"
 #include "../External/BFMeme/Effect.h"
@@ -8,6 +12,7 @@
 #include <cmath>
 #include <cstring>
 #include <new>
+namespace dice { namespace hfe { extern ClassManager* classManager; } }
 namespace dice { namespace meme {
 namespace {
 // A23880/A23884, two adjacent loader-zeroed statics. The first is the value the
@@ -160,6 +165,52 @@ bool Bf2BarNode::updateSelf(System* system, const NodeState* state,
     return Node::updateSelf(system, state, bounds, delta);
 }
 
+// [CHOSEN, not recovered] docs/combat.md. What the player has just lost of his life stays on his bar for a moment, in red, wherever the mod has it.
+void Bf2BarNode::paintLoss(System* system, const Rect& whole, const Rect& fill, RenderContext* context)
+{
+    hfe::hud::HealthLoss& loss = hfe::hud::healthLoss();
+    if (m_value != loss.value || !loss.shows)
+        return;
+    Color* const current = context->effect ? context->effect->getColor() : nullptr;
+    const Color saved = current ? *current : Color{ 1.0f, 1.0f, 1.0f, 1.0f };
+    if (saved.a < 0.05f)
+        return;                             // a bar that has faded out
+    const float now = *m_value < 0.0f ? 0.0f : *m_value > 1.0f ? 1.0f : *m_value, late = loss.late > 1.0f ? 1.0f : loss.late;
+    if (late - now < 0.002f)
+        return;
+    const float wide = whole.width - static_cast<float>(m_fillLeft) - static_cast<float>(m_fillRight);
+    const float high = whole.height - static_cast<float>(m_fillTop) - static_cast<float>(m_fillBottom);
+    Rect part = fill;
+    switch (m_direction) {
+    case 0: part.height = high * (late - now); part.y = fill.y - part.height; break;
+    case 1: part.y = fill.y + fill.height; part.height = high * (late - now); break;
+    case 2: part.width = wide * (late - now); part.x = fill.x - part.width; break;
+    case 3: part.x = fill.x + fill.width; part.width = wide * (late - now); break;
+    default: return;
+    }
+    const Color red = { loss.colour[0], loss.colour[1], loss.colour[2], saved.a };
+    Quad quad(&whole, &part);
+    if (current)
+        context->effect->setColor(red.r, red.g, red.b, red.a);
+    else
+        colorQuad(&quad, &red);
+    drawContextTexture(context, system, m_texture, &quad);
+    if (current)
+        context->effect->setColor(saved.r, saved.g, saved.b, saved.a);
+
+    // The units of the HUD go from the middle of the screen; a mod may squeeze them, and what lies beside the 800 moves with the edges.
+    hfe::IBase* const drawer = hfe::classManager ? hfe::classManager->getSingleton(std::string("QuadDrawer")) : nullptr;
+    const hfe::geom::screenfit::Plain* const plain = drawer ? static_cast<hfe::geom::screenfit::Plain*>(drawer->queryInterface(hfe::geom::screenfit::kPlainQuery)) : nullptr;
+    const float wideAll = hfe::hud::widescreen::width(system), squeeze = plain ? plain->squeeze : 1.0f, shift = plain && plain->fit ? plain->fit->shift(whole.x, whole.x + whole.width) : 0.0f;
+    if (!(wideAll > 1.0f))
+        return;
+    loss.known = true;
+    loss.left = 0.5f + (whole.x + shift) * squeeze / wideAll;
+    loss.right = 0.5f + (whole.x + whole.width + shift) * squeeze / wideAll;
+    loss.top = 0.5f + whole.y / 600.0f;
+    loss.bottom = 0.5f + (whole.y + whole.height) / 600.0f;
+}
+
 // The background is the picture painted with the fill texture (or with
 // a fully transparent effect colour when there is none), and the bar itself is
 // one quad over the whole bounds clipped to the filled sub-rectangle.
@@ -236,6 +287,7 @@ void Bf2BarNode::paintSelf(System* system, const NodeState* state,
     m_texture = barTexture;
     Quad quad(&background, &fill); // the fill rect is the clip, not the bounds
     drawContextTexture(context, system, m_texture, &quad);
+    paintLoss(system, background, fill, context);           // [CHOSEN, not recovered] docs/combat.md
 }
 
 #if defined(_M_IX86)

@@ -22,6 +22,11 @@ namespace graphics {
 std::string screenModeAtStart();
 bool ownsScreen();                          // exclusive full screen: Windows puts nothing together there
 
+// The renderer that the player chose, also before there is a window: "d3d9" or "dx12". One choice for all profiles of the machine.
+std::string   rendererAtStart();
+std::string   rendererInUse();              // "d3d9", "dx11" or "dx12"; empty where the engine has only one
+RendererState rendererNow();
+
 void started();                             // the renderer runs and the Default profile's video settings are read
 void profileLoaded(const std::string& directory);   // below the profiles' folder, "0001"
 bool profileChosen();                       // false on the login page, where only Default is in use
@@ -69,6 +74,11 @@ struct Status
     unsigned int videoMegabytesUsed, videoMegabytes;    // 0 unknown
 };
 Status status();
+std::string cardName();                         // of the graphics card; empty: not known
+
+// What the engine has beside this list, "openbf2.shaderCache.state": empty, or false, without it.
+std::string engineValue(const char* property);
+bool        engineRun(const char* command);
 
 std::list<ConsoleObject*>& consoleObjects();     // openbf2.graphics.*, for Core/ModuleRegistry.cpp
 

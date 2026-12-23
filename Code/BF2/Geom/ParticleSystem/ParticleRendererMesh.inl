@@ -492,7 +492,8 @@ static bool psmDrawMeshParticleGroup(unsigned char* renderer, dx9rend::IRenderVi
                 psmMeshGeometrySetPartTransformation(psmDescriptor1<unsigned char*>(descriptor, 0x8C),
                     &psmDrawField<Mat4>(particle, 4), static_cast<int>(slot));
                 meshParticleMeshSetAgeAndAlpha(psmDescriptor1<unsigned char*>(descriptor, 0x8C),
-                    psmDrawField<float>(particle, 0x5C), psmDrawField<float>(particle, 0x6C), slot);
+                    psmDrawField<float>(particle, 0x5C), psmDrawField<float>(particle, 0x6C)
+                        * weatherfx::throughMist(*reinterpret_cast<const Vec3*>(&psmDrawField<Mat4>(particle, 4).m[12])), slot);
                 if (!slot)
                 {
                     // A full batch writes slot 0 twice: +0x4C above, then +0x50 (-> +0x4C(m, 0)).

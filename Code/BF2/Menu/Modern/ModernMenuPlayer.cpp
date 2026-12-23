@@ -16,6 +16,7 @@
 #include "../../Game/LocalProfileManager.h"
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Main/Game.h"
+#include "../../Game/Pages/PagesEngine.h"
 #include "../../IO/Input/ControlMapManager.h"
 #include "../../IO/Input/Input.h"
 
@@ -397,7 +398,7 @@ const Action kActions[] = {
     { SHR, io::PIUse, false, "use", "movement" }, { INF, io::PIWeaponSelect9, false, "parachute", "movement" },
     { INF, io::PIFire, false, "fire", "weapon" }, { INF, io::PIAltFire, false, "altFire", "weapon" },
     { SHR, io::PIReload, false, "reload", "weapon" }, { INF, io::PIToggleWeapon, false, "nextWeapon", "weapon" },
-    { INF, io::PIDrop, false, "pickKit", "weapon" }, BF2_WEAPONS(INF),
+    { INF, io::PIDrop, false, "pickKit", "weapon" }, { INF, io::PIFlareFire, false, "light", "weapon" }, BF2_WEAPONS(INF),
     { GAM, io::GISayAll, false, "sayAll", "talk" }, { GAM, io::GISayTeam, false, "sayTeam", "talk" },
     { GAM, io::GISaySquad, false, "saySquad", "talk" }, { GAM, io::GITacticalComm, false, "radio", "talk" },
     { GAM, io::GIRadioComm, false, "radio2", "talk" }, { GAM, io::GIVoipPushToTalk, false, "pushToTalk", "talk" },
@@ -435,6 +436,8 @@ const char* const kMaps[] = { INF, LND, AIR, HEL, SEA };
 // The page a row belongs to: those of the two maps that hold for the soldier and the vehicles alike are with the soldier.
 bool onPage(const Action& action, const std::string& map)
 {
+    if (map == kCommander)                      // what opens his page, and how he talks
+        return std::string(action.map) == GAM && (std::string(action.text) == "squadScreen" || std::string(action.text) == "leaderChannel" || std::string(action.text) == "pushToTalk");
     return map == action.map || (map == INF && (std::string(action.map) == SHR || std::string(action.map) == GAM));
 }
 bool ofGame(const Action& action) { return std::string(action.map) == GAM; }
@@ -471,6 +474,8 @@ std::string keyText(const std::string& name)
     const std::map<std::string, int>::const_iterator found = codes.find(name);
     if (found == codes.end())
         return name;
+    if (found->second >= 2 && found->second <= 11)      // the row of digits: both signs stand on the key, and what it chooses has the number
+        return std::to_string((found->second - 1) % 10);
     wchar_t wide[64];
     const LONG scan = ((found->second & 0x7F) << 16) | (found->second & 0x80 ? 1 << 24 : 0);
     const int length = GetKeyNameTextW(scan, wide, 64);
@@ -684,6 +689,42 @@ void end()
     profiles->saveVoiceSettings();
 }
 
+// Retail has them on Page Up and Page Down alone, far from the hand that is asked. What he has himself stays, and so does a key that anything else has.
+void offerKeys()
+{
+    static const struct { int input; io::InputDeviceKeys key; } kNear[] = { { io::GIYes, io::IDKey_Y }, { io::GINo, io::IDKey_U } };
+    if (!settings() || !io::controlMapManager)
+        return;
+    begin();
+    bool offered = false;
+    for (const auto& wanted : kNear)
+        for (const Action& action : kActions)
+        {
+            if (!ofGame(action) || action.input != wanted.input || !bound(action, true).empty())
+                continue;
+            bool taken = false;
+            for (const char* const name : { SHR, GAM, INF, LND, AIR, HEL, SEA })
+            {
+                io::IControlMap* const map = managed()->getControlMap(std::string("_") + name);
+                io::InputDeviceFlags device = io::IDFKeyboard;
+                io::InputDeviceAxes axis = io::IDAxis_None;
+                io::InputDeviceButtons button = static_cast<io::InputDeviceButtons>(0);
+                io::InputDeviceKeys key = wanted.key;
+                io::DuplicateKeyVector same;
+                taken = taken || (map && map->findDuplicate(device, axis, button, key, same));
+            }
+            io::IControlMap* const own = taken ? 0 : managed()->getControlMap(std::string("_" GAM));
+            if (!own)
+                continue;
+            own->addTriggerMapping(action.input, io::IDFKeyboard, wanted.key, managed()->getRepeatRate(action.input, false), true);
+            offered = true;
+        }
+    if (!offered)
+        return;
+    useControls();
+    end();                                  // into his Controls.con
+}
+
 std::vector<SettingRow> sound()
 {
     std::vector<SettingRow> rows;
@@ -835,6 +876,8 @@ std::vector<std::string> maps()
     for (const char* name : kMaps)
         if (io::controlMapManager && managed()->getControlMap(std::string("_") + name))
             names.push_back(name);
+    if (!names.empty() && pages::feature("commandPage"))
+        names.push_back(kCommander);
     return names;
 }
 

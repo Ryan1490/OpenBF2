@@ -115,6 +115,7 @@ public:
     unsigned char m_pad2EC[4];
     double m_shadowFadeTime;                             // +2F0, retail allocation 0x2F8 (10104D10)
     unsigned int m_additiveLineFrame;                    // [CHOSEN, not recovered] docs/jobs.md: last frame its glow traced a line
+    int m_paint;                                         // [CHOSEN, not recovered] BundledMeshTemplate::painted; -1: not asked yet, 0: none
 };
 extern void* const g_bundledMeshVtable[62];
 const Mat4& bundledMeshZeroMatrix();                       // 10079290, shared zero matrix

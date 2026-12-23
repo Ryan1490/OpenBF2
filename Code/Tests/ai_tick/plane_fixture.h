@@ -66,6 +66,8 @@ struct Controls : IAIObjectControlInfo {
     io::PlayerInputMap getDrivePitchControl() const override { return static_cast<io::PlayerInputMap>(1); }
     io::PlayerInputMap getAimThrottleControl() const override { std::abort(); }
     io::PlayerInputMap getAimRollControl() const override { std::abort(); }
+    float getHeliCruiseHeight() const override { std::abort(); }
+    float getHeliRetreatHealth() const override { std::abort(); }
 };
 struct Object : IAIObject {
     Controls controls;

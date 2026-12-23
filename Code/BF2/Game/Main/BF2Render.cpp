@@ -2,6 +2,7 @@
 // commands and Alt+Enter use this class; video-options apply goes through VideoSettings.
 
 #include "../Kits/SpawnCamera.h"            // [CHOSEN, not recovered] docs/kits.md
+#include "../Kits/WeaponRays.h"             // [CHOSEN, not recovered] docs/accessories.md
 #include "../MapPictures.h"
 #include "../Weather/WeatherEngine.h"      // [CHOSEN, not recovered]
 #include "../../Core/BuildConfig.h"
@@ -43,6 +44,11 @@
 #include "../DemoRecorder/DemoRecorder.h"
 #include "../Objects/ICameraObject.h"            // getTransformation(float) at +0x10
 #include "../Objects/IPlayer.h"                  // getCamera (+0x17C) and getFov (+0x8C)
+#include "../GameClient/ViewField.h"             // [CHOSEN, not recovered] docs/controls.md
+#if !DEDICATED
+#include "../Combat/CombatEngine.h"              // [CHOSEN, not recovered] docs/combat.md
+#include "ViewNow.h"
+#endif
 #include "../../Physics/LatencyCompensation.h"   // the two frame-telemetry words render publishes
 #include "../../Physics/CollisionManager.h"
 
@@ -471,10 +477,21 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
             if (mappictures::taking())
                 mappictures::aim(transform);
             else
+            {
                 spawncamera::aim(transform, frameTime);         // [CHOSEN, not recovered] docs/kits.md: behind the page of the spawn
+                kits::weaponrays::frame(transform, m_renderer->getRenderView()->getProjectionMatrixPtr(), static_cast<float>(frameTime));      // [CHOSEN, not recovered] docs/accessories.md
+            }
 #endif
-            m_renderer->getRenderView()->setAdjustedFov(fov);       // +0x18
+            m_renderer->getRenderView()->setAdjustedFov(viewfield::seen(*player, fov));       // +0x18. [CHOSEN, not recovered] docs/controls.md: the narrowing
+#if !DEDICATED
+            if (spawncamera::watches() || spawncamera::mate() >= 0)         // [CHOSEN, not recovered] docs/combat.md: whoever has killed him is seen from nearer
+                m_renderer->getRenderView()->setFov(spawncamera::field(m_renderer->getRenderView()->getFov()));
+#endif
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
+#if !DEDICATED
+            viewnow::set(transform, m_renderer->getRenderView()->getProjectionMatrixPtr());     // [CHOSEN, not recovered] docs/combat.md
+            combat::frame();
+#endif
         }
     }
 
@@ -494,7 +511,8 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
         const float* const port = view->getViewport();
         float width = 0.0f, height = 0.0f, depth = 0.0f;
         static bool s_flat = false;
-        if (mappictures::taking() && mappictures::looksDown(port[2], port[3], width, height, depth))
+        if ((mappictures::taking() && mappictures::looksDown(port[2], port[3], width, height, depth))
+            || (!mappictures::taking() && spawncamera::looksDown(width, height, depth)))
         {
             view->setProjectionMode(dx9rend::kProjectionFromAfar);
             view->setOrthoWidth(width);
@@ -590,6 +608,9 @@ void BF2Render::setScreenMode(ScreenMode mode)
     IVideoOptions* const options = m_renderer->getVideoOptions();
     options->setDynamicOption(2, fullscreen ? "Fullscreen" : "Window");
     options->apply();
+    int width = 0, height = 0;
+    if (mode == ScreenWindow && std::sscanf(options->getDynamicOption(1).c_str(), "%dx%d", &width, &height) == 2)
+        m_window->frame(width, height);
     if (leavesFullScreen && mode == ScreenBorderless)
         m_window->setBorderless(true);              // the monitor is as large as the desktop again
 }

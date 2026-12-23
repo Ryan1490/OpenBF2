@@ -14,6 +14,7 @@
 #include "DecalManager.h"
 #include "DecalObject.h"
 
+#include "../Weather/WeatherFx.h"
 #include "../XpLightManager.h"                        // LightManager (getSkyLight, getAmbientColor)
 #include "../../Game/Objects/IObject.h"               // getVisualAbsoluteTransformation, PE +0x8C
 #include "../../Game/Objects/Visual/LightSource.h"    // getColor +0x198 / getDirection +0x17C
@@ -499,6 +500,13 @@ bool DecalRenderer::render(dx9rend::IRenderView* view)
 
     m_fadeDistanceAndInterval.x = decalManager()->fadeDistance();         // +0x2B0
     m_fadeDistanceAndInterval.y = decalManager()->startFadeDistance();    // +0x2B4
+    // [CHOSEN, not recovered] docs/weather.md: their shader, and that of a mod, knows nothing of the mist on the ground.
+    const float hidden = weatherfx::mistHides();
+    if (hidden > 0.0f && hidden < m_fadeDistanceAndInterval.x + m_fadeDistanceAndInterval.y)
+    {
+        m_fadeDistanceAndInterval.x = 0.0f;
+        m_fadeDistanceAndInterval.y = hidden;
+    }
 
     dx9rend::stateManagerPush();
     dx9rend::stateManagerSetRenderState(0xC3u, kDecalDepthBiasBits);       // D3DRS_DEPTHBIAS

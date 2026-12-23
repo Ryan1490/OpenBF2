@@ -136,6 +136,7 @@ BundledMesh::BundledMesh(BundledMeshTemplate* objectTemplate)
     m_shadowFadeTime=0; m_castsShadow=0; m_animationExplicit=0; m_lodExplicit=0;
     m_lodFrame=0; m_heightFrame=0; m_shadowFade=1; m_inverseTransform=0;
     m_additiveLineFrame=0;
+    m_paint=-1;
     if (m_template->m_loaded) initializeFromTemplate();
     m_heightmapCluster=classManager->getSingleton(renddx9abi::HostString("HeightmapCluster"));
 }
@@ -300,7 +301,7 @@ void BundledMesh::setUvTransformation(int index,const Mat4* value)
     { allocateUvMatrices(*this); m_uvMatrices[index]=*value; }
     else uvRangeDiagnostic(index,1467);
 }
-void* BundledMesh::setOwnerObject(void* value) { return m_ownerObject=value; }
+void* BundledMesh::setOwnerObject(void* value) { m_paint=-1; return m_ownerObject=value; }
 void* BundledMesh::refreshRootObject()
 {
     void* root=staticMeshRootParent(m_ownerObject);

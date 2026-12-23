@@ -17,7 +17,7 @@ namespace hfe {
 
 namespace io { extern NetworkManager* networkManager; }
 
-KitContentsEvent::KitContentsEvent(unsigned short kit, const std::vector<kits::Thing>& things) : m_kit(kit)
+KitContentsEvent::KitContentsEvent(unsigned short kit, const std::vector<kits::Thing>& things) : m_kit(kit), m_shines(kits::shines(io::networkManager->getObject(kit)))
 {
     for (const kits::Thing& thing : things)
         if (thing.objectTemplate && m_things.size() < static_cast<std::size_t>(kits::kLastSlot))
@@ -45,15 +45,22 @@ void KitContentsEvent::executeClient()
         const kits::Thing thing = { one.slot, equipped ? equipped : found };
         things.push_back(thing);
     }
-    kits::dress(*static_cast<world::Kit*>(object), things);
+    // Only his lamp may have changed: then he keeps in his hands what he has.
+    const std::vector<kits::Thing>& now = kits::contentsOf(object);
+    if (now.size() != things.size() || !std::equal(now.begin(), now.end(), things.begin(), [](const kits::Thing& a, const kits::Thing& b) {
+            return a.slot == b.slot && a.objectTemplate == b.objectTemplate; }))
+        kits::dress(*static_cast<world::Kit*>(object), things);
+    kits::setShines(object, m_shines);
 }
 
 bool KitContentsEvent::deSerialize(io::BitStream* stream)
 {
-    int kit = 0, count = 0;
+    int kit = 0, count = 0, shines = 0;
     stream->readBits(&kit, 16);
+    stream->readBits(&shines, 1);
     stream->readBits(&count, 4);
     m_kit = static_cast<unsigned short>(kit);
+    m_shines = shines != 0;
     m_things.clear();
     bool taken[16] = {};
     for (int i = 0; i < count && i < kits::kLastSlot && !stream->hasError(); ++i)
@@ -82,9 +89,10 @@ bool KitContentsEvent::deSerialize(io::BitStream* stream)
 
 bool KitContentsEvent::serialize(io::BitStream* stream)
 {
-    int type = getType(), kit = m_kit, count = static_cast<int>(m_things.size());
+    int type = getType(), kit = m_kit, shines = m_shines ? 1 : 0, count = static_cast<int>(m_things.size());
     stream->writeBits(&type, gameEventTypeIdBitCount());
     stream->writeBits(&kit, 16);
+    stream->writeBits(&shines, 1);
     stream->writeBits(&count, 4);
     for (Sent& one : m_things)
     {

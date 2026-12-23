@@ -21,6 +21,9 @@ namespace weaponshow {
 void show(const world::IObjectTemplate* thing, const Region& region, const Turned& turned, float aspect);
 
 void stand(const Mat4& camera);                 // the camera of the picture that is made now
+// Where a part of it is in that picture, 0 to 1 across the window: `up` from its lowest to its highest point, `ahead` from its tail to its muzzle, both
+// 0 to 1. false: nothing stands there, or its mesh is not loaded yet.
+bool spot(float up, float ahead, float& x, float& y);
 void gone();                                    // the level ends, and its templates with it
 
 } // namespace weaponshow

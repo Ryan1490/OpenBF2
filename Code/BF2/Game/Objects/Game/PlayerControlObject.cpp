@@ -74,6 +74,7 @@
 #include "../../../AI/AIInterface/BFKnowledge/IAIObject.h"   // init()'s lock bracket, the revive's init()
 #include "RotationalBundle.h"                       // restore the exiting soldier camera's rotation
 #include "../../../Physics/IResponsePhysics.h"   // seated occupant: setDirtyNextToCheck on the vehicle root
+#include "../../Weather/WeatherGround.h"
 
 namespace dice {
 namespace hfe {
@@ -1577,6 +1578,7 @@ void PlayerControlObject::handleUpdate(float deltaTime, unsigned int flags)
             int material = getWheelMaterials(m_driveWheelSecond, 0);
             if (first > 0) material = first;
             GroundContactSound* const sound = m_groundContactSound;
+            material = weather::groundAs(weather::Heard, static_cast<unsigned int>(second), material, 0, getAbsolutePosition());  // docs/weather.md
             sound->m_hasContact = (material >= 0);
             if (material >= 0 && (sound->m_otherMaterial != second || sound->m_material != material))
             {

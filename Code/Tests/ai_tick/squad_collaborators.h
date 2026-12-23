@@ -51,6 +51,7 @@ struct Player : IAIPlayer {
     bool getIsAIPlayer() override { return false; }
     const void* getCameraTransformation() const override { std::abort(); }
     const void* getPlayerInput() const override { std::abort(); }
+    bool sees(const Vec3&) override { std::abort(); }
 };
 struct Players : IAIPlayerFactory {
     std::map<int,IAIPlayer*> entries;

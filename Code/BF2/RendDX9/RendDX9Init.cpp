@@ -18,7 +18,9 @@
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
 #include "PageFade.h"                   // [CHOSEN, not recovered]
+#include "DeepPicture.h"
 #include "SoftBackground.h"             // [CHOSEN, not recovered]
+namespace dice { namespace hfe { namespace dx9rend { void sightDotRelease(); } } }      // SightDotDraw.cpp - [CHOSEN, not recovered]
 #include "MenuFilm.h"                   // [CHOSEN, not recovered]
 #include "RendDX9Base.h"
 #include "Ra/RaShader.h"
@@ -40,7 +42,9 @@
 #include <d3d9.h>
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "../RendMisc/OverlayFrame.h"   // [CHOSEN, not recovered]
+#include "../RendMisc/ShownThing.h"
 #include "../RendMisc/SightDot.h"
+#include "../RendMisc/WeaponMarks.h"
 #if defined(_WIN32)
 #include <dxerr9.h>
 #include <dxdiag.h>
@@ -1847,9 +1851,12 @@ bool rendererReleaseD3DDevice(void* renderer)
     // lists the holders of device references (Platform/Gfx/Metal/RefTrace.h); no effect otherwise.
     bf2metalRefTraceReport(b->device);
 #endif
-    soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h, PageFade.h
+    soft::forget();
+    soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h, PageFade.h, DeepPicture.h
+    sightDotRelease();                          // SightDotDraw.cpp
     film::release();
     fade::release();
+    deep::release();
     ULONG remaining = b->device->Release();
     if (remaining)
     {
@@ -2006,9 +2013,12 @@ void noteResetSuccess(RendDX9Base* b)
 bool resetDevice(void* renderer)
 {
     RendDX9Base* const b = baseOf(renderer);
-    soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h, PageFade.h
+    soft::forget();
+    soft::release();                            // [CHOSEN, not recovered] SoftBackground.h, MenuFilm.h, PageFade.h, DeepPicture.h
+    sightDotRelease();                          // SightDotDraw.cpp
     film::release();
     fade::release();
+    deep::release();
     const HRESULT hr = b->device->Reset(&b->pp);
 
     if (hr == D3DERR_DEVICELOST || hr == E_OUTOFMEMORY || hr == D3DERR_OUTOFVIDEOMEMORY ||
@@ -2250,6 +2260,7 @@ bool rendererRenderProbe(void* renderer, const char* vertexShader, const char* p
     stateManagerPop();
     b->device->EndScene();                                              // +0xA8,
 
+    rendererPlainCopies();                                              // [CHOSEN, not recovered] docs/steady-image.md
     // 0x1000A1C0..0x1000A1D1 - `mov eax, dword_1023D098; mov ecx, [eax+774h]` -> sub_10014950.
     IDirect3DSurface9* const target =
         textureGetLevelSurface(rendererGetHemiScratchTexture(), 0, 0x7FFFFFFFu);      // edi
@@ -2491,6 +2502,10 @@ void constructD3DHalf(void* renderer)
                                 std::string("OpenBF2OverlayFrame"));    // [CHOSEN, not recovered] RendMisc/OverlayFrame.h
     eventManager->registerEvent(static_cast<EventCategory>(11), kSightDotEvent,
                                 std::string("OpenBF2SightDot"));        // [CHOSEN, not recovered] RendMisc/SightDot.h
+    eventManager->registerEvent(static_cast<EventCategory>(11), kWeaponMarksEvent,
+                                std::string("OpenBF2WeaponMarks"));     // [CHOSEN, not recovered] RendMisc/WeaponMarks.h
+    eventManager->registerEvent(static_cast<EventCategory>(11), kBackdropEvent,
+                                std::string("OpenBF2Backdrop"));        // [CHOSEN, not recovered] RendMisc/ShownThing.h
 
     // dword_1023B970 = this, at the instruction immediately before Direct3DCreate9,
     // and the first thing this constructor does. DX9RendModule::getSingletonList writes the same
@@ -2596,6 +2611,8 @@ void destructD3DHalf(void* renderer)
     eventManager->unregisterEvent(static_cast<EventCategory>(11), 3);
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kOverlayFrameEvent);     // [CHOSEN, not recovered]
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kSightDotEvent);         // [CHOSEN, not recovered]
+    eventManager->unregisterEvent(static_cast<EventCategory>(11), kWeaponMarksEvent);      // ditto
+    eventManager->unregisterEvent(static_cast<EventCategory>(11), kBackdropEvent);
     if (b->renderView2)                                 // +0xFC
         static_cast<IBase*>(b->renderView2)->release();
 

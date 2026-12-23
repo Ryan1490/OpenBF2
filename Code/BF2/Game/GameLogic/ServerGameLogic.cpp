@@ -67,8 +67,11 @@
 #include "../GameServer/BanList.h"                // endGame's BanList::getInstance()->endOfRound()
 #include "../GameLogic/ScoreSystem/ScoreManager.h"   // reset()'s scoreManager->reset() (+0x50)
 #include "../Objects/SpawnPoint.h"                   // ISpawnPoint - spawnPlayer's spawn transform
+#include "../Records/RecordEngine.h"                 // [CHOSEN, not recovered] docs/records.md
+#include "../Career/CareerEngine.h"                  // [CHOSEN, not recovered] docs/career.md
 #include "../Kits/KitEngine.h"                       // [CHOSEN, not recovered] docs/kits.md
-#include "../Kits/WeaponVariants.h"                  // [CHOSEN, not recovered] docs/accessories.md
+#include "../Kits/WeaponRays.h"                      // [CHOSEN, not recovered] docs/accessories.md
+#include "../Kits/WeaponVariants.h"                  // ditto
 #include "../../Physics/IPhysicsNode.h"              // getTangentSpeed - a moving spawn platform
 #include "../Objects/GameLogicComp/IArmorGLComp.h"   // setLastCollisionHeight
 #include "../../Core/SettingsRepostitory.h"          // settings->boolGet("UseAI")
@@ -185,6 +188,12 @@ void ServerGameLogic::suicide()
     {
         Debug(DEBUGTYPE_6, "Game/GameLogic/ServerGameLogic.cpp", 2376, "")
             << "No local player found.";
+        return;
+    }
+    // [CHOSEN, not recovered] docs/kits.md. Whoever lies there was counted when he fell: he gives up, which is no suicide.
+    if (player->getIsAlive() && player->getIsManDown())
+    {
+        killPlayer(player, true, false);
         return;
     }
     player->setSuicide(true);
@@ -1577,6 +1586,8 @@ void ServerGameLogic::checkPlayerTriggers(world::IPlayer* player, world::IObject
 
     player->setFiringState(firing);                                      // +0x1A0
     player->setAltFiringState(inputPressed(input, io::PIAltFire));                  // +0x1A8
+    if (inputPressed(input, io::PIFlareFire) && !player->getFlareFiringState())
+        kits::weaponrays::pressed(*player);                              // [CHOSEN, not recovered] docs/accessories.md
     player->setFlareFiringState(inputPressed(input, io::PIFlareFire));                // +0x1B0
 
     // 5. PIDrop - the kit swap and the Special Forces rope gear
@@ -2631,7 +2642,11 @@ void setAllUnlockLevels(std::map<int, int>* unlocks, int level)
 // then sends UnlockEvent type 1 only to that player's connection. No null guards in retail.
 void ServerGameLogic::setUnlocks(world::IPlayer* player, std::map<int, int>* unlocks)
 {
+#if !DEDICATED                              // [CHOSEN, not recovered] docs/career.md: the player of this computer has what he has opened
+    if (m_unlockAll && !career::unlocksOf(*player, unlocks))
+#else
     if (m_unlockAll)
+#endif
         setAllUnlockLevels(unlocks, 99);
 
     player->setUnlocks(unlocks);
@@ -3762,6 +3777,8 @@ bool ServerGameLogic::killPlayer(world::IPlayer* player, bool a, bool b)
         int credit = spawnDelayTicks - static_cast<int>(downFor);
         if (credit < 0)
             credit = 0;                                                      // the cmovl floor
+        if (kits::waitAfterDown())                                           // [CHOSEN, not recovered] docs/kits.md
+            credit = spawnDelayTicks;
         spawnAtTick = now + static_cast<unsigned int>(credit);
     }
     else
@@ -3981,6 +3998,10 @@ bool ServerGameLogic::heal(world::IObject* object, float amount, world::IPlayer*
         if (!player->getScoreData()->receiveHealScore(
                 static_cast<world::IScoreManager*>(world::scoreManager)->getHealScoreLimit()))   // +0x2C
             return true;
+        records::did(*player, records::Healed, records::Moment::Heal, occupant);        // [CHOSEN, not recovered] docs/records.md
+#if !DEDICATED                              // [CHOSEN, not recovered] docs/career.md
+        career::did(*player, career::FirstAid);
+#endif
         python::PyRef args = python::buildArgs(player, object);
         python::pythonHost()->handleEvent(static_cast<ScriptEvent>(30), args.get());
         return true;
@@ -3995,6 +4016,10 @@ bool ServerGameLogic::heal(world::IObject* object, float amount, world::IPlayer*
     if (!player->getScoreData()->receiveRepairScore(
             static_cast<world::IScoreManager*>(world::scoreManager)->getRepairScoreLimit()))   // +0x34
         return true;
+    records::did(*player, records::Repaired, records::Moment::Repair, occupant);        // [CHOSEN, not recovered] docs/records.md
+#if !DEDICATED                              // [CHOSEN, not recovered] docs/career.md
+    career::did(*player, career::Repairs);
+#endif
     python::PyRef args = python::buildArgs(player, object);
     python::pythonHost()->handleEvent(static_cast<ScriptEvent>(29), args.get());
     return true;
@@ -4038,6 +4063,10 @@ bool ServerGameLogic::replenishAmmo(world::IObject* object, float amount, world:
         if (player->getScoreData()->receiveAmmoScore(
                 static_cast<world::IScoreManager*>(world::scoreManager)->getAmmoScoreLimit()))   // +0x3C
         {
+            records::did(*player, records::Supplied, records::Moment::Supply, occupant);    // [CHOSEN, not recovered] docs/records.md
+#if !DEDICATED                              // [CHOSEN, not recovered] docs/career.md
+            career::did(*player, career::Resupplies);
+#endif
             python::PyRef args = python::buildArgs(player, object);
             python::pythonHost()->handleEvent(static_cast<ScriptEvent>(31), args.get());
         }
@@ -4229,6 +4258,10 @@ bool ServerGameLogic::resurrect(world::IProjectileObject* projectile, world::IOb
         {
             occupant->setIsManDown(false);
             occupant->setSpawnAtTick(0);
+            records::did(*player, records::Revived, records::Moment::Revive, occupant);     // [CHOSEN, not recovered] docs/records.md
+#if !DEDICATED                              // [CHOSEN, not recovered] docs/career.md
+            career::did(*player, career::FirstAid);
+#endif
             python::PyRef args = python::buildArgs(occupant, player);
             python::pythonHost()->handleEvent(static_cast<ScriptEvent>(2), args.get());
         }

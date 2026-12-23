@@ -161,6 +161,16 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Game/AudioSettings.cpp`, `Code/Tests/audio_settings_runtime.cpp`
 
+### Entering a profile does not stop the game for a second
+
+- **Retail:** Every login loads the defaults of the video settings first (`LocalProfileManager::loadCurrentProfile`), and these ask the
+  renderer how fast the computer is (`VideoSettings::detectVideoOptionScheme`). The answer needs the clock of the processor, which
+  `RendDX9.dll` `sub_1000EE70` counts over `Sleep(1000)`, with the whole process held on one core. The menu stands still for that second.
+- **OpenBF2:** The count takes 50 ms. It was always divided by the time that the performance counter says has passed, so the clock comes
+  out the same, and with it the quality that is chosen.
+- **Applies to:** the client on Windows.
+- **Source:** `cpuBenchmarkSpeed` in `Code/BF2/RendDX9/VideoOptions.cpp`.
+
 ### Unsupported stored video mode falls back to the closest supported one
 
 - **Retail:** `VideoOptions::setDynamicOption` accepts only entries of the enumerated resolution and
@@ -1979,6 +1989,98 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/GameEvents/JoinSquadEvent.cpp`,
   `Code/BF2/Game/GameEvents/ChangeSquadNameEvent.cpp`
 
+### The server checks who asks for a squad change
+
+- **Retail:** Six handlers trust what the client writes. `LeaveSquadEvent` (`bf2_w32ded.exe`
+  `0x53AEA0`) lets the leader of any squad, and a connection without a player, remove anybody from
+  any squad of either team. `SetSquadLeaderEvent` (`0x53BBB0`) makes any player of either team the
+  leader of a squad without one, and refuses the member to whom the server itself offers a bot's
+  squad (HUD 36), since the bot still leads it. `ChangeSquadNameEvent` (`0x53C450`) puts the player
+  whom the packet names into the new squad, and so takes him out of his own, whoever sent it.
+  `InviteEvent` (`0x53D0D0`) lets anybody withdraw anybody's invitation. `CommanderEvent`
+  (`0x53B400`) takes the team from the packet when a player applies, accepts or declines: a client
+  gets the command of the other team, with its orders and its assets, or declines for the player who
+  was asked. `RequestEvent` (`0x5406E0`) has the AI repeat its order for any squad of either team.
+  Read in the image, not tried against a retail server.
+- **OpenBF2:** A player leaves by himself or is removed by the leader of that squad. A member takes
+  the lead when nobody has it or a bot does. A squad is created by the player who will be in it. An
+  invitation is withdrawn by the leader, or declined by the player who got it. A player applies for
+  the command of his own team, and only the one who was asked accepts or declines. The AI repeats an
+  order for the leader of the squad or for the commander. Other requests are ignored.
+- **Applies to:** Client and server, wherever a game is hosted; all platforms.
+- **Retail clients:** Nothing on the wire changes. An unmodified client sends each of these requests
+  for its own player, team and squad (`BF2HudManager::createSquad` and `leaveSquad`,
+  `HudSquad::applyInviteList`, `HudQuestionManager`), so they are handled as before. The one that
+  retail refuses by mistake, taking over a bot's squad after the server's own question, now works as
+  it does in a local game.
+- **Source:** `Code/BF2/Game/GameEvents/SquadRights.h`, `SquadRights.cpp`, `SquadEvents.cpp`,
+  `LeaveSquadEvent.cpp`, `SetSquadLeaderEvent.cpp`, `ChangeSquadNameEvent.cpp`, `InviteEvent.cpp`,
+  `CommanderEvent.cpp`, `RequestEvent.cpp`; `Code/Tests/squad_rights.cpp`
+
+### Squad orders outside the game's tables are dropped
+
+- **Retail:** `IssueSquadOrderEvent` carries the number of the order as a byte, which the server
+  passes on unchecked (`bf2_w32ded.exe` `0x53CD60`). For a request, `Squad::issueRequest`
+  (`0x45D730`) uses it, without a bound, as the index into two arrays of four. The client has no mark
+  for a leader's order on a place unless its number is 4 to 9, and ends the game (`OrderMarker`, "No
+  valid orderMarker for ordertype", `BF2.exe` `0x5E6E43`). Read in the images, not tried against a
+  retail server.
+- **OpenBF2:** Client and server drop a request above 3, a leader's order below 4, and any order above
+  9, or above 10 when it names an object (10 is a control point, which has no mark on the ground).
+  Each side writes one stderr line at its first refusal.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** An unmodified client sends requests 0 to 3 (`BF2HudManager::sendRequest`) and
+  orders 4 to 9 (`sendOrder`), and the bots give orders 4 to 6. None of them is refused.
+- **Source:** `Code/BF2/Game/GameEvents/SquadRights.cpp`, `IssueSquadOrderEvent.cpp`;
+  `Code/Tests/squad_rights.cpp`
+
+### The server limits how often a client asks for squad changes
+
+- **Retail:** `ClientConnection::processReceivedPacket` runs every event that it receives. An order, a
+  request, an invitation or a new squad is sent on to a squad, a team or everybody, with the messages
+  and sounds that go with it. Chat and radio messages have a limit, these have none, so one client can
+  flood the others.
+- **OpenBF2:** The ten squad and commander events of a client are counted together: 80 at once, and 10
+  a second after that. The rest is dropped, with one stderr line the first time. Bots and the player
+  who hosts the game do not send events over the network and are not counted.
+- **Applies to:** Client and server, wherever a game is hosted; all platforms.
+- **Retail clients:** The most that an unmodified client sends at once is one event for each player it
+  invites, 63 in a team of 64.
+- **Source:** `Code/BF2/Game/Common/ClientConnection.cpp`,
+  `Code/BF2/Game/GameEvents/SquadEvents.cpp`, `SquadRights.cpp`; `Code/Tests/squad_rights.cpp`
+
+### The server posts only the remote events that a client sends
+
+- **Retail:** `PostRemoteEvent::executeServer` (`bf2_w32ded.exe` `0x53A180`) posts whatever event the
+  packet names into the server's event manager. Most of these events are the server's own.
+- **OpenBF2:** From a client the server takes the ten connection events that a client sends (loaded,
+  database received, reset, spawn group, team, kit, giving up, and three of a light map node) and a
+  squad leader's answer to a player who wants to join (HUD 18 and 19), none of them delayed. Others
+  are dropped, with one stderr line the first time.
+- **Applies to:** Client and server, wherever a game is hosted; all platforms.
+- **Retail clients:** These are all the remote events that an unmodified client sends (`GameClient`,
+  `ClientGameLogic`, `DistributedLightRenderer`, `HudQuestionManager`).
+- **Source:** `Code/BF2/Game/Common/ClientEventRefusal.h`, `Code/BF2/Game/Common/GameEvent.cpp`;
+  `Code/Tests/client_events.cpp`
+
+### Squad orders go to their own team only
+
+- **Retail:** `SquadManager` sends the orders of a leader and of the commander, the requests and the
+  answers to every client (`bf2_w32ded.exe` `0x45E3E4`, `0x45E5A7`, `0x45E799`, `0x45E305`). A client
+  shows those of its own team, but a modified one reads where the other team attacks and what it asks
+  its commander for.
+- **OpenBF2:** They go to the players of the team, and to a demo that is being recorded. A client no
+  longer knows the orders of the team that it changes to, so the server sends the orders of a squad to
+  a player who joins it, and those of every squad to a new commander. An order that is gone is sent as
+  declined, which removes it.
+- **Applies to:** Client and server, wherever a game is hosted; all platforms.
+- **Retail clients:** The events and their format stay the same, and only the messages of the other
+  team, which a client never shows, are missing. A player who joins a squad also sees an order that was
+  given before he connected; on a retail server he sees only later ones.
+- **Source:** `Code/BF2/Game/GameLogic/SquadManager/SquadManager.cpp`,
+  `Code/BF2/Game/GameEvents/SquadEvents.cpp`, `JoinSquadEvent.cpp`, `CommanderEvent.cpp`;
+  `Code/Tests/squad_events.cpp`
+
 ### Only the squad leader is told that a member left
 
 - **Retail:** When a player leaves a squad, `Squad::removeFromSquad` sends HUD event 21 to every
@@ -3047,6 +3149,29 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/RendDX9/TextureManager.cpp`
 
+### A pixel shader of more than 16 KB
+
+- **Retail:** To see for which shader model an effect was compiled, the renderer reads the code of its pixel shader into 16384
+  bytes on the stack. It asks for the size first and passes that on without a comparison (`RendDX9.dll` `0x1004BCD0`: the
+  frame takes 0x42DC bytes at `0x1004BCD3`, the size is asked for at `0x1004BDCF`, the code read at `0x1004BDE0`; 1.50 image
+  with MD5 `f22344f3e13fd2370de2cfd528b04650`). A longer shader overwrites the stack, and the game ends while it loads a level.
+  Shader model 3 allows such shaders, and those of a building in the rain are.
+- **OpenBF2:** The room is as large as the shader.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/RendDX9/Ra/RaShader.cpp`
+
+### The screen given back after a shader that does not compile
+
+- **Retail:** An effect whose shader does not compile stays among the effects of the renderer without its Direct3D object. When the device is
+  lost and given back, by Alt+Tab or another resolution, the renderer tells each of them and calls into the missing object: it reads
+  the address and calls it without a comparison (`RendDX9.dll` `0x10022D94` to `0x10022D9D` for `OnLostDevice`, `0x10022EE4` to
+  `0x10022EED` for `OnResetDevice`; 1.50 image with MD5 `f22344f3e13fd2370de2cfd528b04650`). The game ends there.
+- **OpenBF2:** Such an effect is passed over.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/RendDX9/ShaderManager.cpp`
+
 ### Nobody is told that there are too many squads unless he makes one
 
 - **Retail:** Coming in from the spawn screen closes the panel for a new squad (`BF2.exe` `0x74F180` calls `HudSquad::setCreateMode(false)`,
@@ -3083,3 +3208,30 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Client and dedicated server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Scene/Object/ObjectTypes/Base/ObjectTemplateManager.cpp`
+
+### The key of the console no longer types into it
+
+- **Retail:** The key left of 1 opens the console, and the character of that key can land in the line.
+  `BF2.exe` queues every `WM_CHAR` (`0x401000`), empties the queue when the console opens, and the
+  reader (`0x446B20`) leaves out one character only, `0xA7`, the section sign of a Swedish keyboard.
+  When the message comes after the opening, a French keyboard leaves `²` in front of the command,
+  which then fails with "Unknown object or method!". Seen in retail and here.
+- **OpenBF2:** While the console is open, a `WM_CHAR` whose scan code is that key (`0x29`) is not
+  queued, whatever the layout. With the console closed nothing changes, so the key still types in chat.
+- **Applies to:** Client; Windows. The other hosts give no scan code with a character and keep the
+  retail behavior. So does a console moved to another key.
+- **Retail clients:** Local keyboard input only. Nothing on the wire changes.
+- **Source:** `Code/BF2/Game/Main/BF2.cpp`
+
+### A charge does not stick to what has just been destroyed
+
+- **Original:** A sticky projectile that hits something is attached to it one update later. `Object::addChild` ends the
+  process when the host has been destroyed meanwhile, or when it, or what carries it, is of the projectile's own
+  template. Read in the recovered code; not observed with the original programs.
+- **OpenBF2:** Such a host is dropped before the attachment, and the projectile flies on to the next thing it hits. No
+  event goes out.
+- **Seen:** a dedicated server with 64 bots stopped after 77 minutes of play (`StickyCollisionComp::stick`,
+  `Object::addChild`).
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/CollisionComponents/StickyCollisionComp.cpp`

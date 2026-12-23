@@ -1,0 +1,94 @@
+# The page of the commander
+
+`[CHOSEN, not recovered]` as a whole. The fourth tab of the page on which a player comes in, and what the key of the commander opens in place of the screen that the mod has for him. The
+game's side is `Menu/Modern/ModernMenuCommanding.cpp`, the page `Menu/Modern/ModernMenuCommand.cpp` and `pages/command.rml`.
+
+It uses the orders, the requests, the assets and the votes of the game, by the same calls as the original screen, so it works on any server. A server with our bots tells more
+([the commander of the bots](bot-commander.md)): what each squad is at and how long it still needs, why an asset takes longer, and the state of the installations to everybody.
+
+## For the commander
+
+- **Squads**: who stands, how each man is, the order and how it goes. Without one: in amber. A click chooses a squad, the circle with its number adds one, and so do the keys 1 to 9.
+- **Orders**: attack, defend, go, destroy wait for a click on the map; regroup and hold go to where the leader of the squad is. **The right button** needs no order: on an enemy flag it is an attack, on his own a
+  defence, anywhere else the way there.
+- **Requests**: what the squads want, two that want the same as one, and the advice of the AI. *See* shows the place.
+- **Assets**: ready, on, or how long still. A click arms one, the next click on the map uses it there. One that this map does not have is not mentioned; one whose installation is destroyed says so.
+- **Installations**: their state; a click tells the bots to repair that one first.
+- **His men**: *His eyes* shows the picture of [the camera](cameras.md) on the helmet of one of them, and beside it [what he has done in this round](records.md).
+- **The map** is that of the other pages with his side on it, the enemies that the game would mark now, the squads by number, the requests and the drone with its circle.
+
+## For everybody else
+
+The same tab says who commands, with a button to ask for the post or to vote against him, what the squads are at, the installations as far as the server tells it, and what is in the air. How the men
+of other squads are is for the commander alone.
+
+## Settings
+
+| Setting | Values | |
+|---|---|---|
+| `command.page` | `modern`, `original` | What the key of the commander opens |
+
+| `command.key.attack` to `command.key.vehicle` | a letter, a digit or a key F | What this key does on his page |
+
+`pageBuilder.setFeature commandPage 0` takes the tab away, and the key opens the screen of the mod.
+
+### His keys
+
+The page takes the whole keyboard while it is there, so no letter is taken from the game. Options, Controls, *Commander* has them, beside the key that opens the page and those of his voice; each button shows its
+own. That key closes the page as well. The two keys of the voice work while the page is open, and so are never one of these.
+
+| Key | | Key | | Key | |
+|---|---|---|---|---|---|
+| A | attack | S | all squads, or none | F | artillery |
+| D | defend | E | through his eyes | U | drone |
+| G | go there | L | live from above, or the map | N | scan |
+| X | destroy | P | the plan, or the map | C | supplies |
+| R | regroup | 1 to 9 | that squad | J | vehicle |
+| H | hold the position | | | | |
+
+## The level itself behind the map
+
+Close enough, the map goes over into the level: the picture of the ground gives way to the world, seen from straight above, and everything that is drawn on the map stays where it is. *Live* over the map goes there at once.
+
+- **Never nearer than the original.** The camera that the mod gives its commander (`MultiPlayerOverheadCamera`: its height and its `fOV`) says how much of the level is seen at least. Ours looks down without
+  perspective, from the same height, so mist, models and what a server sends are those of that camera.
+- The camera of the game goes along (`setCommanderToOverheadCamMode`, `CommanderCamEvent`): a server sends what is around the place that he looks at, and his soldier stays where he is, as with the original screen.
+- **It comes over the satellite dish.** Destroyed: no live picture, the map stays. A map without one has none.
+- `pageBuilder.setFeature commandSky 0` leaves the map alone.
+
+Further away than that it is always the picture of the level with what his side knows on it: that costs the same on any map.
+
+## What stands at a flag that is lost
+
+The dish, the drone trailer and the guns of a side serve it while the flag that they stand at is its own. Taken by the enemy, they are off at once, for the one who has lost them; they never go over to
+whoever has taken the flag, with `teamOnVehicle` neither. Nobody's flag turns them off after 10 seconds, so that an enemy who only comes by does not, and 15 seconds after the flag is back they serve again.
+What no flag owns is never touched. In the original game all of it went on serving the loser until somebody blew it up. The page says "flag lost"; requests for it are refused by the server, whatever a client
+shows, and the bots neither use nor repair it meanwhile.
+
+`openbf2.command.lostFlag 1` on the server, in any `.con` of a mod or of a level: as in the original game. The rule without the engine is `Game/Command/FlagWatch.h` (`Code/Tests/post_flags.cpp`),
+`PostFlags` ties it to the spawners: a post belongs to the flag whose spawner has put it there.
+
+## How far he may go
+
+`openbf2.command.range <metres>` on the server, 0 as delivered: as far as he likes, as in the original game. With it he has to stay with what stands of his, the dish, the drone trailer or a gun, whichever is nearest:
+
+| Where he is | What he has |
+|---|---|
+| Within that distance | everything |
+| Up to `openbf2.command.linkRange` (0: two and a half times as far), or not on his feet | his orders, supplies and the vehicle, each with twice the wait; no scan, no drone, no guns, no live view, no cameras |
+| Further away, or nothing of his stands | his orders, as any leader |
+
+- What he loses goes after ten seconds, what he gains is there at once. The page says how far he is and draws both distances on the map.
+- A side that has never had an installation on a map is not limited there. One at a flag that is lost does not count (above).
+- The server asks for each request, from a client of the original game as well. A bot at the post, or nobody, is held to stand beside what is left.
+- `Game/Command/Reach.h` is the rule alone (`Code/Tests/command_reach.cpp`); `CommandServer::follow` measures it, on every server, with bots or without.
+
+## The rules of a match
+
+The tab *Commander* of the page *Create a match* has `openbf2.command.range`, `openbf2.command.lostFlag`, `openbf2.command.cameras` ([cameras](cameras.md)) and `openbf2.command.plans` ([the plan](battle-plan.md)).
+A mod or a level writes the same lines in any `.con` that the server reads.
+
+## The enemies on it
+
+`Bf2MenuMapNode::seen` lists those that the original map would show, by its own marks: spotted by radio, by the turning line of the drone, by the scan. The original looks at the drone and at the scan while it draws its
+map, so this has to be asked with every picture while the page covers it. Nothing is shown here that is not on that map.

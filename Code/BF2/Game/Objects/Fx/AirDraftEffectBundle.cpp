@@ -21,6 +21,7 @@
 #include "../../../Sound/BfSound.h"
 #include "../../../Sound/ObjectSoundNode.h"
 #include "../../../Sound/SoundObjectTemplate.h"
+#include "../../Weather/WeatherGround.h"
 #include <cmath>
 
 namespace dice { namespace hfe {
@@ -300,7 +301,8 @@ void AirDraftEffectBundle::calculateCurrentDistanceAndEffectPosition()
         // PE 0x64670B..0x646716: ordered <=, so NaN takes the stop path.
         if (distance <= t->m_field2C8)
         {
-            setCurrentMaterial(hitObject && hitMaterial != -1 ? hitMaterial : terrainMaterial, false);
+            setCurrentMaterial(weather::groundAs(weather::Seen, static_cast<unsigned int>(L::objectTemplate(this)->getMaterial()),
+                hitObject && hitMaterial != -1 ? hitMaterial : terrainMaterial, 0, hitPoint, hitNormal.y), false);   // docs/weather.md
             if (m_material == -1) setCurrentMaterial(0, false);
             m_effectPosition = hitPoint;
             if (!parent) return;

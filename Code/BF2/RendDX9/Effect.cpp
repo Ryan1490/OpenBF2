@@ -23,7 +23,9 @@
 #include "../GeomMisc/Debug.h"
 #include "../Geom/SunShadows.h"               // [CHOSEN, not recovered] docs/sun-shadows.md
 #include "../Geom/Weather/WeatherFx.h"        // [CHOSEN, not recovered] docs/weather.md
+#include "EngineShaderCompiler.h"             // [CHOSEN, not recovered] docs/engine-shaders.md
 
+#include <algorithm>
 #include <new>
 #include <map>
 #include <set>
@@ -820,6 +822,16 @@ bool effectHasTechnique(void* effect, const std::string& name)
     return node != self->techniqueMap().end() && node->second.handle != 0;
 }
 
+// [CHOSEN, not recovered] Whether this technique, the current one or not, reads the parameter of this semantic.
+bool effectTechniqueReads(void* effect, const std::string& technique, const char* semantic)
+{
+    Effect* const self = static_cast<Effect*>(effect);
+    if (!effectHasTechnique(effect, technique) || !self->d3dxEffect())
+        return false;
+    const D3DXHANDLE parameter = self->d3dxEffect()->GetParameterBySemantic(0, semantic);
+    return parameter && self->d3dxEffect()->IsParameterUsed(parameter, ::renddx9abi::d3dxHandle(self->techniqueMap().find(technique)->second.handle));
+}
+
 // sub_1001DB00, read in full. A failed GetInt leaves 0 and clears the re-read flag the same way a
 // success does.
 int* Effect::shaderVersion()
@@ -1262,8 +1274,9 @@ bool needsLightmapGenerationInclude(const char* path, const char* source, unsign
 
 #if defined(_WIN32) && !(defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR)
 // [CHOSEN, not recovered] docs/loading.md, "The terrain's effect". The files that take long to compile and are asked for at every load of a
-// level. What comes out depends on the text, on the files it includes as they are handed to the compiler, on the macros and on the flags: that
-// is the name of the file that keeps it, so a changed shader, setting or mod finds another one.
+// level: this one of any mod, and all of the engine's own. What comes out depends on the text, on the files it includes as they are handed to
+// the compiler, on the macros, on the flags and on which compiler it is: that is the name of the file that keeps it, so a changed shader,
+// setting or mod finds another one.
 static bool keptCompiled(const char* path)
 {
     const std::string name(path);
@@ -1290,9 +1303,10 @@ static Ra::SourceHash withIncludes(Ra::SourceHash hash, ID3DXInclude* include, c
     return hash;
 }
 
-static std::string compiledPath(const void* source, unsigned int size, const D3DXMACRO* macros, ID3DXInclude* include, unsigned long flags)
+static std::string compiledPath(const char* path, const void* source, unsigned int size, const D3DXMACRO* macros, ID3DXInclude* include,
+                                unsigned long flags, bool ofWindows)
 {
-    const unsigned int version[] = { 1u, static_cast<unsigned int>(flags) };
+    const unsigned int version[] = { 1u, static_cast<unsigned int>(flags), ofWindows ? 47u : 0u };
     Ra::SourceHash hash = Ra::sourceHash(source, size, Ra::sourceHash(version, sizeof(version)));
     for (const D3DXMACRO* macro = macros; macro && macro->Name; ++macro)
     {
@@ -1306,21 +1320,23 @@ static std::string compiledPath(const void* source, unsigned int size, const D3D
     readStringSettingDefault("GSModDirectory", "mods/bf2", mod);
     mod.erase(mod.find_last_not_of("/\\") + 1);
     mod.erase(0, mod.find_last_of("/\\") + 1);
-    char name[64];
-    const char* format = "/cache/OpenBF2_files/terrainshader_%016llX.cfx";
+    std::string effect(path);
+    effect.erase(0, effect.find_last_of("/\\") + 1);
+    effect.erase((std::min)(effect.size(), effect.find_last_of('.')));
 #if defined(BF2_GFX_DX11)
     if (bf2gfx11::active())
-        format = "/cache/OpenBF2_files/terrainshaderdx_%016llX.cfx";   // the Direct3D 11/12 layer's compiled effects are its own
+        effect += "dx";                 // the Direct3D 11/12 layer's compiled effects are its own
 #endif
-    ::sprintf_s(name, format, hash);
-    return "@HOME@/mods/" + (mod.empty() ? std::string("bf2") : mod) + name;
+    char name[32];
+    ::sprintf_s(name, "_%016llX.cfx", hash);
+    return "@HOME@/mods/" + (mod.empty() ? std::string("bf2") : mod) + "/cache/OpenBF2_files/" + effect + name;
 }
 
-// Null: compiled as before.
+// Null: compiled as before. `ofWindows`: EngineShaderCompiler.h.
 static ID3DXEffect* effectKept(IDirect3DDevice9* device, const char* path, const void* source, unsigned int size, const D3DXMACRO* macros,
-                               ID3DXInclude* include, unsigned long flags)
+                               ID3DXInclude* include, unsigned long flags, bool ofWindows)
 {
-    const std::string kept = compiledPath(source, size, macros, include, flags);
+    const std::string kept = compiledPath(path, source, size, macros, include, flags, ofWindows);
     if (kept.empty() || !::dice::hfe::fileManager)
         return 0;
     ID3DXEffect* effect = 0;
@@ -1343,8 +1359,11 @@ static ID3DXEffect* effectKept(IDirect3DDevice9* device, const char* path, const
     }
     ID3DXEffectCompiler* compiler = 0;
     ID3DXBuffer* compiled = 0;
-    if (SUCCEEDED(D3DXCreateEffectCompiler(static_cast<const char*>(source), size, macros, include, flags, &compiler, 0)) && compiler
-        && SUCCEEDED(compiler->CompileEffect(flags, &compiled, 0)) && compiled
+    if (ofWindows)
+        compiled = engineshader::compile(source, size, macros, include, flags);
+    else if (SUCCEEDED(D3DXCreateEffectCompiler(static_cast<const char*>(source), size, macros, include, flags, &compiler, 0)) && compiler)
+        compiler->CompileEffect(flags, &compiled, 0);
+    if (compiled
         && SUCCEEDED(D3DXCreateEffect(device, compiled->GetBufferPointer(), compiled->GetBufferSize(), 0, 0, flags, 0, &effect, 0)) && effect)
     {
         const unsigned int bytes = compiled->GetBufferSize();
@@ -1373,6 +1392,38 @@ void* compileEffectFromFile(const char* rawPath)
     if (errors) errors->Release();
     return effect;
 }
+
+// [CHOSEN, not recovered] docs/engine-shaders.md. See EngineShaderCompiler.h.
+namespace engineshader {
+
+static unsigned int s_timesLeftOut = 0;
+
+unsigned int timesLeftOut() { return s_timesLeftOut; }
+
+bool leaveOutThoseOfTheMod(const char* effect)
+{
+    std::string wanted;
+    readStringSettingDefault("GSModDirectory", "", wanted);
+    wanted = Ra::loweredName(wanted + "/openbf2_shaders.zip");
+    std::vector<io::IArchive*> archives;
+    fileManager->getAllArchives(archives);
+    for (std::size_t i = 0; i < archives.size(); ++i)
+    {
+        const std::string name = Ra::loweredName(archives[i]->getFilename());
+        if (name.size() < wanted.size() || name.compare(name.size() - wanted.size(), wanted.size(), wanted) != 0)
+            continue;
+        static const char kSaid[] = "Shaders: %s does not compile with openbf2_shaders.zip of the mod: the engine's own are used from now on\n";
+        ::renddx9abi::logf(kSaid, effect);
+        std::fprintf(stderr, kSaid, effect);
+        std::fflush(stderr);
+        fileManager->unmountArchive("*" + wanted);
+        ++s_timesLeftOut;
+        return true;
+    }
+    return false;
+}
+
+} // namespace engineshader
 
 // PE 0x1001E010; the original member takes the error-buffer out parameter.
 static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
@@ -1451,20 +1502,32 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
     }
 #endif
 
+    // [CHOSEN, not recovered] docs/engine-shaders.md: the engine's own shaders.
+    const bool ofTheEngine = engineshader::isOne(reinterpret_cast<const char*>(file.data), file.size);
+    const bool ofWindows = ofTheEngine && engineshader::available();
 #if defined(_WIN32) && !(defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR)
-    if (device && keptCompiled(path))
+    if (device && (ofTheEngine || keptCompiled(path)))
     {
         effect = effectKept(static_cast<IDirect3DDevice9*>(device), path, file.data, file.size,
-                            reinterpret_cast<const D3DXMACRO*>(macros.data()), static_cast<ID3DXInclude*>(include), flags);
+                            reinterpret_cast<const D3DXMACRO*>(macros.data()), static_cast<ID3DXInclude*>(include), flags, ofWindows);
         if (effect)
         {
             ::renddx9abi::freeEngineFile(file);
             return effect;
         }
     }
+#else
+    if (ofWindows)
+        if (ID3DXBuffer* const code = engineshader::compile(file.data, file.size, reinterpret_cast<const D3DXMACRO*>(macros.data()),
+                                                            static_cast<ID3DXInclude*>(include), flags))
+        {
+            D3DXCreateEffect(static_cast<IDirect3DDevice9*>(device), code->GetBufferPointer(), code->GetBufferSize(), 0, 0, flags, 0,
+                             &effect, 0);
+            code->Release();
+        }
 #endif
 
-    const long hr = D3DXCreateEffect(static_cast<IDirect3DDevice9*>(device), file.data, file.size,
+    const long hr = effect ? 0 : D3DXCreateEffect(static_cast<IDirect3DDevice9*>(device), file.data, file.size,
                                      reinterpret_cast<const D3DXMACRO*>(macros.data()),
                                      static_cast<ID3DXInclude*>(include), flags, 0, &effect, errors);
 
@@ -1479,6 +1542,13 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
                            "(%u bytes, %u defines = %u macro pairs, include=0x%08X flags=0x%X)",
                            path, static_cast<unsigned>(hr), sourceBytes, macroCount, macroCount / 2,
                            ::renddx9abi::addr(include), flags);
+        // [CHOSEN, not recovered] Without an effect the first draw stops the program, as in retail.
+        if (!effect && ofTheEngine && engineshader::leaveOutThoseOfTheMod(path))
+        {
+            if (*errors)
+                (*errors)->Release();
+            return compileEffectFile(rawPath, errors);
+        }
         return effect; // PE ignores D3DXCreateEffect's HRESULT and returns its output pointer.
     }
 

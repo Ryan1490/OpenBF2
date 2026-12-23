@@ -157,6 +157,7 @@ struct ObservedAI : IAIInstance {
     int update(double) override { unexpected("AI update"); }
     bool isInitialized() const override { return initialized; }
     bool isShuttingDown() const override { unexpected("AI shutdown query"); }
+    void reloadBrain() override { unexpected("AI brain reload"); }
 };
 struct Manager : EngineSquadManager {
     int commander = -1;

@@ -202,6 +202,7 @@ static RECT monitorArea(HWND hwnd)
 
 // The box to minimise is what makes the taskbar and Windows+D able to put the window away.
 static const LONG kBorderless = WS_POPUP | WS_VISIBLE | WS_MINIMIZEBOX;
+static const LONG kFramed = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;      // the picture has one size: nothing to pull at
 
 static void coverMonitor(HWND hwnd, WINDOWPOS& place)
 {
@@ -237,6 +238,10 @@ LRESULT CALLBACK Window::wndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
             goto dispatch;
 
         case WM_NCHITTEST:                          // 0x84 - the only message that skips the handlers
+            // [CHOSEN, not recovered] docs/graphics-settings.md: with a page in front the window can be taken by its title bar. In a match the
+            // hidden pointer may lie anywhere, and a shot must not press the cross.
+            if (!w->m_borderless && !w->m_fullscreen && (menuLogic || modern::holdsPointer()))
+                return DefWindowProcA(hwnd, message, wParam, lParam);
             return HTCLIENT;                        // 1
 
         case WM_SYSKEYDOWN:                         // 0x104
@@ -367,6 +372,11 @@ void BF2Window::setHwnd(HWND hwnd)                  //  (folded)
 // BF2.exe 0x0045D7F0.
 void BF2Window::resize(int width, int height)
 {
+    if (!m_fullscreen && !m_borderless && m_hwnd)   // [CHOSEN, not recovered] docs/graphics-settings.md
+    {
+        frame(width, height);
+        return;
+    }
     const int outerWidth  = width + 2 * GetSystemMetrics(SM_CXFRAME);           // 32
     const int cyFrame     = GetSystemMetrics(SM_CYFRAME);                       // 33
     const int outerHeight = height + GetSystemMetrics(SM_CYCAPTION) + 2 * cyFrame;   // 4
@@ -403,13 +413,47 @@ void BF2Window::setBorderless(bool borderless)
     if (!m_hwnd || m_fullscreen)
         return;
     SetWindowLongA(m_hwnd, GWL_EXSTYLE, 0);
-    SetWindowLongA(m_hwnd, GWL_STYLE, borderless ? kBorderless : WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+    SetWindowLongA(m_hwnd, GWL_STYLE, borderless ? kBorderless : kFramed | WS_VISIBLE);
     const RECT area = monitorArea(m_hwnd);
     if (borderless)                                 // never above the other programs: Alt+Tab shows them
         SetWindowPos(m_hwnd, HWND_NOTOPMOST, area.left, area.top, area.right - area.left, area.bottom - area.top,
                      SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     else
         SetWindowPos(m_hwnd, HWND_NOTOPMOST, area.left + 50, area.top + 50, 0, 0, SWP_NOSIZE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+}
+
+static RECT workArea(HWND window)
+{
+    MONITORINFO info;
+    info.cbSize = sizeof(info);
+    RECT area = { 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
+    if (GetMonitorInfoA(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &info))
+        area = info.rcWork;
+    return area;
+}
+
+void BF2Window::roomInWindow(int& width, int& height) const
+{
+    const RECT area = workArea(m_hwnd);
+    RECT frame = { 0, 0, 0, 0 };
+    AdjustWindowRectEx(&frame, kFramed, FALSE, 0);
+    width = (area.right - area.left) - (frame.right - frame.left);
+    height = (area.bottom - area.top) - (frame.bottom - frame.top);
+}
+
+void BF2Window::frame(int width, int height)
+{
+    if (!m_hwnd || m_fullscreen || m_borderless)
+        return;
+    SetWindowLongA(m_hwnd, GWL_EXSTYLE, 0);
+    SetWindowLongA(m_hwnd, GWL_STYLE, kFramed | WS_VISIBLE);
+    const RECT area = workArea(m_hwnd);
+    RECT whole = { 0, 0, width, height };
+    AdjustWindowRectEx(&whole, kFramed, FALSE, 0);
+    const int wide = whole.right - whole.left, high = whole.bottom - whole.top;
+    // In the middle; one that is larger than the screen keeps its title bar on it.
+    const int x = area.left + (std::max)(0, static_cast<int>(area.right - area.left) - wide) / 2, y = area.top + (std::max)(0, static_cast<int>(area.bottom - area.top) - high) / 2;
+    SetWindowPos(m_hwnd, HWND_NOTOPMOST, x, y, wide, high, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
 }
 
 } // namespace hfe

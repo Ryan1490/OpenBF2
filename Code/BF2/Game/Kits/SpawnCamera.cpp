@@ -16,10 +16,13 @@
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
+#include "../Objects/ISpawnPoint.h"
 #include "../Objects/Game/Soldier.h"
 #include "../../Physics/HeightmapCluster.h"
 #include "../../Core/Ids.h"
+#include "../../Math/LocalBoundingBox.h"
 #include "../../Math/Mat4.h"
+#include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/PlayerManager.h"
 
 #include <algorithm>
@@ -50,6 +53,11 @@ const float kEyes = 0.88f;                  // the part of the way in after whic
 struct State
 {
     Wish  wish;
+    Sky   sky;
+    float lies = 0.0f;                      // 0 to 1: the one whose camera it is has fallen
+    bool  worn = false;                     // it is a camera on a helmet
+    bool  ordered = false;                  // in the picture before: Wish::commands
+    float depth = 400.0f;                   // of the picture from above
     View  now, from, to;                    // `now`: without the slow sway
     float part = 1.0f;                      // of the way between the two
     bool  seen = false;                     // `now` is something
@@ -64,7 +72,19 @@ struct State
     Point last = { 0.0f, 0.0f, 0.0f };      // his eyes in the picture before, and for how long they have been in one place
     float rests = 0.0f, waits = 0.0f;
     double clock = 0.0;
+    bool  lived = false;                    // in the picture before, and where he was then
+    Point body = { 0.0f, 0.0f, 0.0f };
+    float dies = 0.0f;                      // 0: not now
+    View  fell, over;
+    int   watched = -1;                     // the player who has killed him, and is seen now
+    float aside = 1000.0f, toward = 0.0f;   // from which side: spawnviews::facing
+    float narrow = 0.0f;                    // 0 to 1, how much of the way to the narrower picture
+    int   leaves = 0;                       // pictures in which he is shown for the last time, for what comes to fade in over them
 } s;
+
+const float kNarrow = 42.0f / kDegree;      // the height of the picture while he is looked at
+const float kWorn = 77.0f / kDegree;        // likewise through the camera on somebody's helmet
+const int   kOfKiller = 1000;               // State::headOf of one who is not a mate
 
 View viewOf(const Mat4& camera)
 {
@@ -138,6 +158,75 @@ float heightAt(const Point& place)
     return high;
 }
 
+// The boxes of what stands around a place, trees and parked aircraft among them; not those who walk about.
+spawnviews::Around boxesAt(const Point& spot)
+{
+    struct Box { Vec3 at, side[3], low, high; };
+    std::vector<Box> boxes;
+    if (world::objectManager)
+    {
+        std::vector<world::IObject*> near, loose;                       // a net or a bush stops nobody: these are kept apart
+        const Vec3 middle = { spot.x, spot.y, spot.z };
+        world::objectManager->getObjectsFromGrid(middle, 30.0f, near, 0);
+        world::objectManager->getNoCollisionObjectsFromGrid(middle, 30.0f, loose, 0);
+        near.insert(near.end(), loose.begin(), loose.end());
+        for (world::IObject* const one : near)
+        {
+            const world::IObjectTemplate* const made = one ? one->getTemplate() : 0;
+            const unsigned int kind = made ? made->getClassID() : 0;
+            const LocalBoundingBox* const box = !made || one->getParent() || kind == world::CID_SoldierTemplate || kind == world::CID_FreeCameraTemplate
+                ? 0 : one->getFullBoundingBox();
+            if (!box)
+                continue;
+            const float* const m = one->getAbsoluteTransformation().m;
+            Box now = { { m[12], m[13], m[14] }, { { m[0], m[1], m[2] }, { m[4], m[5], m[6] }, { m[8], m[9], m[10] } }, box->m_min, box->m_max };
+            boxes.push_back(now);
+        }
+    }
+    return [boxes](const Point& at)
+    {
+        int within = 0;
+        for (const Box& box : boxes)
+        {
+            const Vec3 to = { at.x - box.at.x, at.y - box.at.y, at.z - box.at.z };
+            const float low[3] = { box.low.x, box.low.y, box.low.z }, high[3] = { box.high.x, box.high.y, box.high.z };
+            bool in = true;
+            for (int i = 0; i < 3 && in; ++i)
+            {
+                const Vec3& side = box.side[i];
+                const float across = side.x * side.x + side.y * side.y + side.z * side.z;       // a tree may be larger than its mesh
+                const float far = across > 1.0e-6f ? (to.x * side.x + to.y * side.y + to.z * side.z) / across : 0.0f;
+                in = far > low[i] && far < high[i];
+            }
+            within += in;
+        }
+        return within;
+    };
+}
+
+// The middle of a group may lie in a hill or in a wall; where one of its points is, somebody can stand: that of them which is nearest to
+// the middle. The computer that hosts the match has the points; a client keeps to the middle.
+Point standingAt(ISpawnGroup& group)
+{
+    const Vec3 middle = group.getPos();
+    Point best = { middle.x, middle.y, middle.z };
+    float nearest = 1.0e9f;
+    if (gameLogic && gameLogic->isServer())
+        for (ISpawnPoint* const point : group.getSpawnPoints())
+        {
+            world::IObject* const object = point && point->getActive(false, group.getTeam()) ? static_cast<world::IObject*>(point->queryInterface(world::IID_IObject)) : 0;
+            if (!object)
+                continue;
+            const Vec3& at = object->getAbsolutePosition();
+            const float x = at.x - middle.x, y = at.y - middle.y, z = at.z - middle.z, far = x * x + y * y + z * z;
+            if (far >= nearest)
+                continue;
+            nearest = far;
+            best = Point{ at.x, at.y, at.z };
+        }
+    return best;
+}
+
 // Where the group brings one in, on the ground.
 bool spotOf(int id, Point& spot)
 {
@@ -145,8 +234,7 @@ bool spotOf(int id, Point& spot)
     ISpawnGroup* const group = manager && id ? manager->getSpawnGroup(id) : 0;
     if (!group)
         return false;
-    const Vec3& middle = group->getPos();
-    Point above = { middle.x, middle.y, middle.z };
+    Point above = standingAt(*group);
     const Point down = { 0.0f, -1.0f, 0.0f };
     if (gameLogic && !gameLogic->isServer())
         above.y = heightAt(above);
@@ -154,6 +242,58 @@ bool spotOf(int id, Point& spot)
     const mapviews::Met met = mappictures::sight(above, down, 40.0f);
     spot = above;
     spot.y -= met.what == mapviews::Sky ? 1.0f : met.distance;
+    return true;
+}
+
+// Where he stands, without the steps in which the game moves him: `head` is followed slowly from there, and that without falling behind.
+Point follows(int id, const Point& here, const Point& head, float step)
+{
+    if (s.headOf != id || s.wish.still || flat(here, s.stands) > 3.0f || std::fabs(here.y - s.stands.y) > 3.0f)
+    {
+        s.headOf = id;
+        s.head = head;
+        s.stands = here;
+        s.speed = Point{ 0.0f, 0.0f, 0.0f };
+    }
+    const float part = 1.0f - std::exp(-5.0f * step);
+    s.head = Point{ s.head.x + (head.x - s.head.x) * part, s.head.y + (head.y - s.head.y) * part, s.head.z + (head.z - s.head.z) * part };
+    const Point before = s.stands;
+    spawnviews::follow(here.x, step, s.stands.x, s.speed.x);
+    spawnviews::follow(here.y, step, s.stands.y, s.speed.y);
+    spawnviews::follow(here.z, step, s.stands.z, s.speed.z);
+    return Point{ s.stands.x - before.x, s.stands.y - before.y, s.stands.z - before.z };
+}
+
+// The one who has killed him, from the side where he himself lies.
+bool killerOf(int id, float step, View& view, Point& moved)
+{
+    moved = Point{ 0.0f, 0.0f, 0.0f };
+    world::IPlayer* const other = id >= 0 && world::playerManager ? world::playerManager->getPlayerFromId(id) : 0;
+    world::IObject* const body = other && other->getIsAlive() && !other->getIsManDown() ? other->getVehicle() : 0;
+    if (!body || !body->getTemplate())
+        return false;
+    const bool foot = body->getTemplate()->getClassID() == world::CID_SoldierTemplate;
+    world::IObject* const whole = foot ? body : world::getRootParent(body);
+    const Vec3 at = whole->getAbsolutePosition();
+    const Point here = { at.x, at.y, at.z };
+    float tall = 1.8f, radius = 0.0f;
+    if (foot)
+    {
+        world::Soldier* const soldier = static_cast<world::Soldier*>(body);
+        const Vec3 head = soldier->getSkeletonRayTestPoint(world::Soldier::SkeletonRayTestPointHead);
+        const float x = head.x - at.x, y = head.y - at.y, z = head.z - at.z;
+        tall = x * x + y * y + z * z < 6.0f ? (std::max)(0.5f, y + 0.2f) : 1.8f;        // not drawn yet: he stands
+    }
+    else
+        radius = (std::max)(2.0f, whole->getPhysicBoundingRadius());
+    const bool first = s.headOf != id + kOfKiller;
+    moved = follows(id + kOfKiller, here, Point{ 0.0f, tall, 0.0f }, step);
+    if (first)                              // the side is chosen once: it does not turn about him when he runs past
+    {
+        s.toward = std::atan2(s.body.x - here.x, s.body.z - here.z) * kDegree;
+        s.aside = 1000.0f;
+    }
+    view = spawnviews::facing(s.stands, s.head.y, radius, s.toward, kNarrow, mappictures::sight, s.aside);
     return true;
 }
 
@@ -171,28 +311,18 @@ bool shoulderOf(int id, float step, View& view, Point& moved)
     {
         world::Soldier* const soldier = static_cast<world::Soldier*>(body);
         const Vec3 stands = body->getAbsolutePosition(), seen = soldier->getSkeletonRayTestPoint(world::Soldier::SkeletonRayTestPointHead);
-        const float feet = soldier->getSkeletonRayTestPoint(world::Soldier::SkeletonRayTestPointFeet).y;
         Point head = { seen.x - stands.x, seen.y - stands.y, seen.z - stands.z };
         if (!(head.x * head.x + head.y * head.y + head.z * head.z < 6.0f))              // not drawn yet
             head = Point{ eyes.at.x - stands.x, eyes.at.y - stands.y, eyes.at.z - stands.z };
-        const Point here = { stands.x, stands.y, stands.z };
-        if (s.headOf != id || s.wish.still || flat(here, s.stands) > 3.0f || std::fabs(here.y - s.stands.y) > 3.0f)
+        // His steps shake it, and his looks turn it: it is on his helmet. When he goes down it goes down with him, and lies there.
+        s.lies = (std::max)(0.0f, (std::min)(1.0f, s.lies + (mate->getIsManDown() ? step / 0.7f : -4.0f * step)));
+        s.worn = true;
+        view = spawnviews::eyes(Point{ stands.x + head.x, stands.y + head.y, stands.z + head.z }, eyes.yaw, eyes.pitch, mappictures::sight);
+        if (s.lies > 0.0f)
         {
-            s.headOf = id;
-            s.head = head;
-            s.stands = here;
-            s.speed = Point{ 0.0f, 0.0f, 0.0f };
+            const View fallen = { Point{ stands.x + head.x, (std::max)(stands.y, groundAt(stands.x, stands.z)) + 0.26f, stands.z + head.z }, eyes.yaw, 6.0f };
+            view = spawnviews::between(view, fallen, spawnviews::eased(s.lies));
         }
-        // His steps do not shake the view: his head is followed slowly from where he stands, and that without falling behind.
-        const float part = 1.0f - std::exp(-5.0f * step);
-        s.head = Point{ s.head.x + (head.x - s.head.x) * part, s.head.y + (head.y - s.head.y) * part, s.head.z + (head.z - s.head.z) * part };
-        const Point before = s.stands;
-        spawnviews::follow(here.x, step, s.stands.x, s.speed.x);
-        spawnviews::follow(here.y, step, s.stands.y, s.speed.y);
-        spawnviews::follow(here.z, step, s.stands.z, s.speed.z);
-        moved = Point{ s.stands.x - before.x, s.stands.y - before.y, s.stands.z - before.z };
-        const Point at = { s.stands.x + s.head.x, s.stands.y + s.head.y, s.stands.z + s.head.z };
-        view = spawnviews::shoulder(at, seen.y - feet, eyes.yaw, eyes.pitch, mappictures::sight);
         return true;
     }
     world::IObject* const whole = world::getRootParent(body);
@@ -228,6 +358,72 @@ void wish(const Wish& now)
 }
 
 bool leaps() { return s.leaps; }
+bool watches() { return s.watched >= 0; }
+
+int mate() { return s.mate >= 0 && s.worn && !s.sky.on ? s.mate : -1; }
+
+float field(float now)
+{
+    if (mate() >= 0)
+        return now + (kWorn - now) * (s.part < 1.0f ? spawnviews::eased(s.part) : 1.0f);
+    return s.narrow > 0.0f && kNarrow < now ? now + (kNarrow - now) * spawnviews::eased(s.narrow) : now;
+}
+
+// The one who has killed him, or a moment ago still did: then the view goes back to himself.
+static bool watch(Mat4& camera, const View& real, bool lies, float step)
+{
+    View over;
+    Point moved;
+    const bool wanted = s.wish.killer >= 0 && lies;
+    if (wanted && killerOf(s.wish.killer, step, over, moved))
+    {
+        if (s.watched != s.wish.killer)
+        {
+            if (!s.seen)
+                s.now = real;
+            s.seen = true;
+            s.watched = s.wish.killer;
+            s.leaves = s.group = 0;
+            s.mate = -1;
+            s.narrow = 0.0f;
+            go(over);
+        }
+        s.to = over;
+        if (s.part >= 1.0f && !s.leaps)
+        {
+            s.now.at = Point{ s.now.at.x + moved.x, s.now.at.y + moved.y, s.now.at.z + moved.z };
+            s.now = spawnviews::between(s.now, over, s.wish.still ? 1.0f : 1.0f - std::exp(-6.0f * step));
+        }
+    }
+    else if (!wanted || s.watched < 0)      // he has fallen himself, or left: the view stays where he was
+    {
+        if (s.watched < 0)
+            return false;
+        if (lies && s.leaves < 2)
+        {
+            s.leaps = !s.leaves++ || s.leaps;
+            if (s.leaps)
+            {
+                s.to = s.now;
+                put(camera, s.now);
+                return true;
+            }
+        }
+        s.watched = s.headOf = -1;
+        s.leaves = 0;
+        s.narrow = 0.0f;
+        s.seen = s.leaps = false;
+        return false;
+    }
+    if (s.part < 1.0f)
+    {
+        s.part = (std::min)(1.0f, s.part + step / kGlideSeconds);
+        s.now = spawnviews::between(s.from, s.to, spawnviews::eased(s.part));
+    }
+    s.narrow = s.leaps ? s.narrow : s.part;                     // before a cut the picture is still the one of before
+    put(camera, s.now);
+    return true;
+}
 
 void leap()
 {
@@ -236,8 +432,45 @@ void leap()
 }
 
 // Asked before aim() in the picture in which he comes in, too: his hands would hang in the air there.
+void sky(const Sky& now) { s.sky = now; }
+
+bool looksDown(float& wide, float& high, float& depth)
+{
+    if (!s.sky.on)
+        return false;
+    wide = s.sky.wide;
+    high = s.sky.high;
+    depth = s.depth;
+    return true;
+}
+
+// As high over the ground as the game has the camera of its commander, so that mist and the coarser models are as they are there.
+static void lookDown(Mat4& camera)
+{
+    float top = -1.0e9f, bottom = 1.0e9f;
+    for (int i = -2; i <= 2; ++i)
+        for (int k = -2; k <= 2; ++k)
+        {
+            const float ground = groundAt(s.sky.x + 0.25f * i * s.sky.wide, s.sky.z + 0.25f * k * s.sky.high);
+            top = (std::max)(top, ground);
+            bottom = (std::min)(bottom, ground);
+        }
+    const float high = (std::max)(groundAt(s.sky.x, s.sky.z) + s.sky.above, top + 40.0f);
+    const float down[16] = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, s.sky.x, high, s.sky.z, 1.0f };
+    std::copy(down, down + 16, camera.m);
+    s.depth = high - bottom + 60.0f;
+}
+
+float groundAt(float x, float z)
+{
+    const Point there = { x, 0.0f, z };
+    return heightAt(there);
+}
+
 bool outside()
 {
+    if (s.sky.on || s.ordered)
+        return true;
     if (s.enters > 0.0f)
         return s.enters < kEyes;
     return s.seen && s.wish.enters && !s.wish.still && self() && self()->getIsAlive();
@@ -253,8 +486,40 @@ void aim(Mat4& camera, double seconds)
     const float step = static_cast<float>((std::max)(0.0, (std::min)(seconds, 0.05)));
     world::IPlayer* const player = self();
     const bool alive = player && player->getIsAlive();
+    if (s.sky.on)
+    {
+        lookDown(camera);
+        s.seen = s.leaps = false;           // afterwards the view of the game is simply there again
+        s.part = 1.0f;
+        s.lived = alive;
+        return;
+    }
     const View real = viewOf(camera);
     s.clock += step;
+    if (watch(camera, real, player && (!alive || player->getIsManDown()), step))
+    {
+        s.lived = alive;
+        return;
+    }
+
+    if (alive)
+    {
+        s.dies = 0.0f;
+        if (world::IObject* const vehicle = player->getVehicle())
+        {
+            const Vec3& at = vehicle->getAbsolutePosition();
+            s.body = Point{ at.x, at.y, at.z };
+        }
+    }
+    else if (s.lived && player && s.wish.dies > 0.0f && !s.wish.still && !s.wish.on)
+    {
+        s.dies = 0.001f;
+        s.fell = real;
+        s.over = spawnviews::above(s.body, real, mappictures::sight);
+        if (!spawnviews::glides(s.fell, s.over, mappictures::sight))
+            s.fell = View{ Point{ s.body.x, s.body.y + 0.5f, s.body.z }, real.yaw, real.pitch };
+    }
+    s.lived = alive;
 
     if (s.enters > 0.0f)
     {
@@ -268,7 +533,11 @@ void aim(Mat4& camera, double seconds)
         put(camera, spawnviews::between(s.now, real, spawnviews::eased(s.enters)));
         return;
     }
-    if (alive)
+    const bool orders = alive && s.wish.commands && s.wish.mate >= 0;
+    if (alive && !orders && s.ordered)      // he is himself again at once: nothing flies back to him
+        s.seen = s.leaps = false;
+    s.ordered = orders;
+    if (alive && !orders)
     {
         const bool goes = s.seen && s.wish.enters && !s.wish.still;
         s.leaps = false;
@@ -300,10 +569,7 @@ void aim(Mat4& camera, double seconds)
         }
         s.held = false;
         if (!spawnviews::glides(s.now, real, mappictures::sight))
-        {
-            const Point feet = { real.at.x, real.at.y - 1.6f, real.at.z };
-            s.now = spawnviews::place(feet, real.yaw, mappictures::sight, 45.0f);
-        }
+            s.now = spawnviews::into(real, mappictures::sight);
         s.enters = 0.001f;
         if (const char* const slowly = std::getenv("OPENBF2_ENTER_SECONDS"))        // [TEMP] for pictures of it
             setEnterSeconds(static_cast<float>(std::atof(slowly)));
@@ -315,14 +581,24 @@ void aim(Mat4& camera, double seconds)
     }
     if (!s.wish.on)
     {
-        s.seen = s.leaps = s.held = false;
+        s.leaps = s.held = false;
         s.group = 0;
         s.mate = -1;
+        s.dies = s.wish.dies > 0.0f ? s.dies : 0.0f;
+        s.seen = s.dies > 0.0f;             // the page begins there
+        if (s.seen)
+        {
+            s.dies = (std::min)(1.0f, s.dies + step / s.wish.dies);
+            s.now = spawnviews::between(s.fell, s.over, spawnviews::eased(s.dies));
+            put(camera, s.now);
+        }
         return;
     }
+    s.dies = 0.0f;
 
     View over;
     Point spot, moved;
+    s.worn = false;
     if (shoulderOf(s.wish.mate, step, over, moved))
     {
         if (s.mate != s.wish.mate)
@@ -332,7 +608,9 @@ void aim(Mat4& camera, double seconds)
             go(over);
         }
         s.to = over;
-        if (s.part >= 1.0f && !s.leaps)     // it is carried along with him, and turns after him softly
+        if (s.part >= 1.0f && !s.leaps && s.worn)
+            s.now = over;
+        else if (s.part >= 1.0f && !s.leaps)        // it is carried along with him, and turns after him softly
         {
             s.now.at = Point{ s.now.at.x + moved.x, s.now.at.y + moved.y, s.now.at.z + moved.z };
             s.now = spawnviews::between(s.now, over, s.wish.still ? 1.0f : 1.0f - std::exp(-14.0f * step));
@@ -346,7 +624,7 @@ void aim(Mat4& camera, double seconds)
             s.group = s.wish.group;
             s.mate = -1;
             s.spot = spot;
-            go(spawnviews::place(spot, aheadOf(spot, player ? player->getTeam() : 0, real.yaw), mappictures::sight));
+            go(spawnviews::place(spot, aheadOf(spot, player ? player->getTeam() : 0, real.yaw), mappictures::sight, 180.0f, boxesAt(spot)));
         }
     }
     else if (s.group || s.mate >= 0 || !s.seen)
@@ -368,6 +646,19 @@ void aim(Mat4& camera, double seconds)
         shown.pitch += 0.5f * static_cast<float>(std::sin(s.clock * 0.17));
     }
     put(camera, shown);
+    if (s.mate < 0 || !s.worn)
+        s.lies = 0.0f;
+    if (s.lies > 0.0f)                      // about the line of sight
+    {
+        const float roll = 64.0f / kDegree * spawnviews::eased(s.lies), c = std::cos(roll), t = std::sin(roll);
+        float* const m = camera.m;
+        for (int i = 0; i < 3; ++i)
+        {
+            const float right = m[i], up = m[4 + i];
+            m[i] = c * right + t * up;
+            m[4 + i] = c * up - t * right;
+        }
+    }
     kits::weaponshow::stand(camera);
 }
 

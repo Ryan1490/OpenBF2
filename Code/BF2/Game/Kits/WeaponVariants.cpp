@@ -2,6 +2,7 @@
 #include "WeaponVariants.h"
 
 #include "../Objects/GeometryPartAccess.h"
+#include "../Objects/ObjectLayoutAccess.h"
 #include "../Objects/IItemTemplate.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../../Core/EventManager.h"
@@ -36,18 +37,19 @@ namespace kits {
 
 namespace {
 
-const int         kMost = 64;                   // on one level, by wish: nobody may fill the memory of a server with them
+const int         kMost = 400;                  // on one level, by wish: nobody may fill the memory of a server with them
 const int         kFullAccess = 2;              // of the console: what the files of a mod have
 
 bool                                                              s_read = false;
 Rack                                                              s_rack;
 std::map<std::string, const world::IObjectTemplate*>              s_made;      // by name; null: tried, and it cannot be made
-struct Origin { const world::IObjectTemplate* base; std::vector<std::string> with; float aim[4]; };
+struct Origin { const world::IObjectTemplate* base; std::vector<std::string> with; float aim[4]; std::string mesh; };    // mesh: startOf
 std::map<const world::IObjectTemplate*, Origin>                   s_origins;
 std::set<std::string>                                             s_meshes;    // made without the iron sights: meshText
 #if !DEDICATED
 struct Shining { SightDot dot; bool crosshair; };
 std::map<const world::IObjectTemplate*, std::vector<Shining> >    s_dots;      // of the weapons he has had in hand, with `glass` in their own space
+std::map<const world::IObjectTemplate*, Vec3>                     s_away;      // othersAway
 struct Stand { Vec3 own, away; };
 std::map<std::pair<const world::IObjectTemplate*, const world::IObjectTemplate*>, Stand> s_stands;   // of the parts: standOn
 #endif
@@ -132,6 +134,7 @@ private:
     const int                          m_access;
     const bool                         m_relative;
     const world::IObjectTemplate* const m_active;
+    const world::ObjectTemplateManager::OfItsOwn m_numbers;     // another computer may have none of these, or others
 };
 
 const world::IObjectTemplate* make(const world::IObjectTemplate& base, const std::vector<std::string>& accessories, const std::string& name)
@@ -156,6 +159,9 @@ const world::IObjectTemplate* make(const world::IObjectTemplate& base, const std
     const std::string lines = meshText(s_rack, weapon, own, accessories, mesh);
     if (!lines.empty() && s_meshes.insert(mesh).second)         // the same for every sight
         run(lines);
+    const std::string paint = paintText(s_rack, weapon, accessories, name);
+    if (!paint.empty())
+        run(paint);
 #endif
     run(text);
     world::IObjectTemplate* const made = world::objectTemplateManager->getTemplate(name);
@@ -229,7 +235,13 @@ const world::IObjectTemplate* variantOf(const std::string& weapon, const std::ve
         world::IObjectTemplate* const own = world::objectTemplateManager->getTemplate(ready);
         return own && own->queryInterface(world::IID_IItemTemplate) ? own : 0;
     }
-    const std::string name = variantName(base->getName(), fit);
+    // With a sight that the mod has made, the colours or the lamp go on that weapon.
+    std::vector<std::string> left;
+    const std::string start = startOf(s_rack, base->getName(), fit, left);
+    const world::IObjectTemplate* const from = start == base->getName() ? base : world::objectTemplateManager->getTemplate(start);
+    if (!from)
+        return 0;
+    const std::string name = variantName(from->getName(), left);
     const auto known = s_made.find(name);
     if (known != s_made.end())
         return known->second;
@@ -237,12 +249,12 @@ const world::IObjectTemplate* variantOf(const std::string& weapon, const std::ve
         return 0;
     s_wished += !s_loading;
     const double since = g_system ? g_system->getWallClockTime() : 0.0;
-    const world::IObjectTemplate* const made = make(*base, fit, name);
+    const world::IObjectTemplate* const made = make(*from, left, name);
     s_made[name] = made;
     if (made)
     {
-        Origin origin = { base, fit, { 0.0f, 0.0f, 0.0f, 0.0f } };
-        for (const std::string& one : fit)
+        Origin origin = { base, fit, { 0.0f, 0.0f, 0.0f, 0.0f }, from->getName() };
+        for (const std::string& one : left)
         {
             float eye[4] = {};
             if (std::sscanf(aimedWith(s_rack, weapon, *accessoryOf(s_rack, one)).c_str(), "%f/%f/%f/%f", &eye[0], &eye[1], &eye[2], &eye[3]) >= 3)
@@ -261,6 +273,21 @@ const world::IObjectTemplate* baseOf(const world::IObjectTemplate* weapon)
         return weapon;
     const auto origin = s_origins.find(weapon);
     return origin == s_origins.end() ? weapon : origin->second.base;
+}
+
+What whatIs(const world::IObjectTemplate* weapon)
+{
+    What what = { weapon->getName(), std::vector<std::string>(), weapon->getName() };
+    const auto origin = s_origins.find(weapon);
+    if (origin != s_origins.end())
+    {
+        what.weapon = origin->second.base->getName();
+        what.with = origin->second.with;
+        what.mesh = origin->second.mesh;
+    }
+    else
+        isVariant(rack(), weapon->getName(), what.weapon, what.with);
+    return what;
 }
 
 const std::vector<std::string>& accessoriesOn(const world::IObjectTemplate* weapon)
@@ -317,7 +344,7 @@ void preCacheVariants(const std::vector<std::string>& weapons)
             if (ready.first.compare(0, start.size(), start) == 0)
                 use(world::objectTemplateManager->getTemplate(ready.second));
         for (const Accessory* const accessory : fitting(s_rack, weapon))
-            if (readyMade(s_rack, weapon, std::vector<std::string>(1, accessory->name)).empty())
+            if (isHeavy(s_rack, weapon, *accessory) && readyMade(s_rack, weapon, std::vector<std::string>(1, accessory->name)).empty())
                 use(variantOf(weapon, std::vector<std::string>(1, accessory->name)));
     }
     s_loading = false;
@@ -333,7 +360,8 @@ std::vector<Shining> dotsFor(const world::IObjectTemplate* weapon)
 {
     std::vector<Shining> all;
     double up = 0.0;
-    for (const Dot& told : dotsWith(rack(), baseOf(weapon)->getName(), accessoriesOn(weapon), up))
+    const What what = whatIs(weapon);
+    for (const Dot& told : dotsWith(rack(), what.weapon, what.with, up, what.mesh))
     {
         if (!io::fileManager->fileExists(told.texture))
         {
@@ -358,6 +386,20 @@ std::vector<Shining> dotsFor(const world::IObjectTemplate* weapon)
         for (int axis = 0; axis < 3; ++axis)
             dot.glass.m[12 + axis] = static_cast<float>(told.glass[axis]);
         all.push_back(one);
+    }
+    View view;
+    if (viewWith(rack(), what.weapon, what.with, view, what.mesh) && view.night)
+    {
+        if (all.empty())
+            std::fprintf(stderr, "Accessories: %s has a view for the night, but no dot that says where its glass is\n", weapon->getName().c_str());
+        else
+        {
+            SightDot& first = all[0].dot;
+            first.gain = static_cast<float>(view.gain);
+            first.nightRed = static_cast<float>(view.colour[0]);
+            first.nightGreen = static_cast<float>(view.colour[1]);
+            first.nightBlue = static_cast<float>(view.colour[2]);
+        }
     }
     return all;
 }
@@ -435,6 +477,22 @@ bool apart(void* geometry, Vec3& away)
 }
 
 } // anonymous namespace
+
+bool othersAway(const world::IObject& weapon, Vec3& away)
+{
+    const auto found = s_away.find(weapon.getTemplate());
+    if (found != s_away.end())
+    {
+        away = found->second;
+        return true;
+    }
+    away = Vec3::getZero();
+    void* const geometry = world::object_detail::LayoutAccess::geometry(const_cast<world::IObject*>(&weapon));
+    if (!geometry || !apart(geometry, away))
+        return false;
+    s_away[weapon.getTemplate()] = away;
+    return true;
+}
 #endif
 
 void standOn(const world::IObject& weapon, world::IObject& part, void* weaponGeometry, void* partGeometry, bool others)
@@ -481,6 +539,7 @@ void variantsEnd()
 #if !DEDICATED
     s_dots.clear();
     s_stands.clear();
+    s_away.clear();
 #endif
     s_wished = 0;
     s_read = false;

@@ -1,0 +1,128 @@
+<rml>
+<head>
+	<title>OpenBF2 field</title>
+	<link type="text/rcss" href="menu.rcss"/>
+	<link type="text/rcss" href="field.rcss"/>
+</head>
+<body class="page field" data-model="field">
+	<!-- he lies there: how long a medic can still help him, and the way to end it -->
+	<div id="downShade" data-if="fieldDown && !killerWatched"></div>
+	<div id="down" data-if="fieldDown && !killerWatched" data-class-raised="killer">
+		<div id="downTitle">{{ 'down.title' | t }}</div>
+		<div id="downAbout">{{ 'down.about' | t }}</div>
+		<div id="downLeft" data-if="downLeft != ''">{{downLeft}}</div>
+		<div class="downRail" data-if="downLeft != ''"><div class="downFill" data-style-width="downPart"></div></div>
+		<div class="downLine"><div class="downCaption">{{ 'down.medic' | t }}</div><div class="downMedic">{{downMedic}}</div></div>
+		<div class="downLine" data-if="downKey != ''"><div class="downKey">{{downKey}}</div><div class="downGive">{{ 'down.hold' | t }}</div><div class="downRail grow"><div class="downHeld" data-style-width="downGives"></div></div></div>
+	</div>
+
+	<!-- he is dead and flies about -->
+	<div id="roam" data-if="fieldRoams">
+		<div class="downKey">{{ 'roam.key' | t }}</div><div class="roamDoes">{{ 'roam.back' | t }}</div>
+		<div class="downKey" data-if="downKey != ''">{{downKey}}</div><div class="roamDoes" data-if="downKey != ''">{{ 'roam.follow' | t }}</div>
+	</div>
+
+	<!-- over the one whom he hits: how much it was. docs/combat.md -->
+	<div class="hit" data-for="one : fieldHits" data-class-head="one.head" data-class-kill="one.kill" data-style-left="one.left" data-style-top="one.top" data-style-opacity="one.seen">{{one.amount}}</div>
+	<!-- and what he has just lost himself, beside the bar of his life -->
+	<div id="lost" data-if="lost != ''" data-style-left="lostLeft" data-style-top="lostTop" data-style-opacity="lostSeen">{{lost}}</div>
+
+	<!-- who has killed him, and the look at him -->
+	<div id="killer" data-if="killer" data-class-watched="killerWatched">
+		<div id="killerTop" data-if="killerWatched">
+			<div class="killerDot"></div><div class="killerTitle">{{ 'killer.title' | t }}</div><div class="killerSoft">{{killerLeft}}</div>
+			<div class="killerAway"></div><div class="downKey">{{killerKey}}</div><div class="roamDoes">{{ 'killer.back' | t }}</div>
+		</div>
+		<div id="killerFrame" data-if="killerFramed" data-style-left="frameLeft" data-style-top="frameTop" data-style-width="frameWidth" data-style-height="frameHeight">
+			<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+		</div>
+		<div id="killerCard">
+			<div class="killerPart">
+				<div class="killerCap" data-if="!killerMate">{{ 'killer.by' | t }}</div><div class="killerCap" data-if="killerMate">{{ 'killer.byMate' | t }}</div>
+				<div class="killerBig">{{killerName}}</div><div class="killerSoft">{{killerAbout}}</div><div class="killerSoft">{{killerLife}}</div>
+			</div>
+			<div class="killerPart ruled">
+				<div class="killerCap">{{ 'killer.with' | t }}</div><div class="killerArm">{{got.weapon}}</div><div class="killerPicture" data-style-decorator="got.picture"></div>
+			</div>
+			<div class="killerPart ruled">
+				<div class="killerCap">{{ 'killer.got' | t }}</div><div class="killerBig bad">{{got.damage}}</div><div class="killerSoft">{{got.shots}}</div><div class="killerSoft">{{got.about}}</div>
+			</div>
+			<div class="killerPart ruled">
+				<div class="killerCap">{{ 'killer.gave' | t }}</div><div class="killerBig good">{{gave.damage}}</div><div class="killerSoft">{{gave.shots}}</div><div class="killerSoft">{{gave.weapon}}</div>
+			</div>
+		</div>
+		<div id="killerKeys">
+			<div class="downKey" data-if="killerMay && !killerWatched">{{killerKey}}</div><div class="roamDoes" data-if="killerMay && !killerWatched">{{ 'killer.see' | t }}</div>
+			<div class="downKey" data-if="!fieldDown">{{ 'roam.key' | t }}</div><div class="roamDoes" data-if="!fieldDown">{{ 'killer.spawn' | t }}</div>
+		</div>
+	</div>
+
+	<!-- the radio, and the line of an order: docs/orders.md -->
+	<div id="radio" data-if="radio && !wheel">
+		<div id="radioTitle" data-if="radioAll">{{ 'radio.title' | t }}</div>
+		<div class="radioCard" data-for="one : radioMessages" data-class-chosen="one.chosen" data-class-ask="one.tone == 'ask'" data-class-advice="one.tone == 'advice'" data-class-danger="one.tone == 'danger'" data-class-good="one.tone == 'good'">
+			<div class="radioEdge"></div>
+			<div class="radioIcon" data-style-decorator="one.icon"></div>
+			<div class="radioTop"><div class="radioWho">{{one.who}}</div><div class="radioAge">{{one.age}}</div></div>
+			<div class="radioSays" data-if="one.says != ''">{{one.says}}</div>
+			<div class="radioAsks" data-if="one.asks != ''">{{one.asks}}</div>
+			<div class="radioKeys" data-if="one.chosen">
+				<div class="downKey yes">{{radioYes}}</div><div class="roamDoes">{{one.yes}}</div>
+				<div class="downKey">{{radioNo}}</div><div class="roamDoes">{{one.no}}</div>
+			</div>
+			<div class="radioRail" data-if="one.rail"><div class="radioLeft" data-style-width="one.left"></div></div>
+		</div>
+		<div class="radioKeys" id="radioMore" data-if="radioMore != ''"><div class="roamDoes">{{radioMore}}</div><div class="downKey">{{radioNext}}</div><div class="roamDoes">{{ 'radio.toNext' | t }}</div></div>
+	</div>
+	<div id="line" data-if="line">
+		<div id="lineBox"><div id="lineTyped">{{lineTyped}}</div><div id="lineCaret"></div><div id="lineMeant">{{lineMeant}}</div></div>
+		<div class="lineGuess" data-for="one : lineGuesses" data-class-picked="one.picked" data-class-waits="one.waits">
+			<div class="lineIcon" data-style-decorator="one.icon"></div>
+			<div class="lineWords"><span class="linePiece" data-for="piece : one.pieces" data-class-typed="piece.hit">{{piece.text}}</span></div>
+			<div class="lineNote">{{one.note}}</div>
+		</div>
+		<div id="lineHelp">{{ 'line.help' | t }}</div>
+	</div>
+
+	<!-- the wheel of the orders: docs/orders.md -->
+	<div id="wheel" data-if="wheel">
+		<div id="wheelShade"></div>
+		<div id="wheelRing">
+			<arc class="wheelDisc" from="0" to="360" inner="0" outer="0.5"></arc>
+			<arc class="wheelSlice" data-for="one : wheelSlices" inner="0.525" outer="1" data-attr-from="one.from" data-attr-to="one.to" data-class-chosen="one.chosen" data-class-off="one.off"></arc>
+			<arc class="wheelRim" from="0" to="360" inner="0.496" outer="0.512"></arc>
+			<div id="wheelNeedle" data-style-transform="wheelNeedle" data-style-opacity="wheelNeedleSeen"></div>
+			<arc class="wheelMeans" data-for="one : wheelMeans" inner="0.867" outer="1" data-attr-from="one.from" data-attr-to="one.to" data-class-chosen="one.chosen" data-class-off="one.off" data-class-ready="one.ready"></arc>
+			<div class="wheelLabel" data-for="one : wheelSlices" data-class-chosen="one.chosen" data-class-off="one.off" data-style-left="one.left" data-style-top="one.top"><div class="wheelIcon" data-style-decorator="one.icon"></div><div class="wheelName">{{one.name}}</div></div>
+			<div class="wheelLabel means" data-for="one : wheelMeans" data-class-chosen="one.chosen" data-class-off="one.off" data-style-left="one.left" data-style-top="one.top"><div class="wheelIcon" data-style-decorator="one.icon"></div><div class="wheelName">{{one.name}} <span class="wheelNote" data-class-ready="one.ready">{{one.note}}</span></div></div>
+			<div id="wheelMiddle"><div id="wheelWho">{{wheelWho}}</div><div id="wheelTarget">{{wheelTarget}}</div><div id="wheelAbout">{{wheelAbout}}</div></div>
+			<div id="wheelAsk"><span data-if="!wheelCommands">{{ 'order.ask' | t }}</span><span data-if="wheelCommands">{{ 'order.use' | t }}</span></div>
+		</div>
+		<div id="wheelSeats">
+			<div id="wheelTitle">{{wheelTitle}}</div>
+			<div class="wheelSeat" data-for="one : wheelSeats" data-class-picked="one.picked" data-class-away="one.away">
+				<div class="wheelNumber">{{one.number}}</div>
+				<div class="wheelWords"><div class="wheelSeatName">{{one.name}}</div><div class="wheelSeatAbout">{{one.about}}</div><div class="fieldRail" data-if="one.bar"><div class="fieldLife" data-style-width="one.health"></div></div></div>
+			</div>
+		</div>
+		<div id="wheelKeys">
+			<div class="downKey">{{wheelKey}}</div><div class="roamDoes">{{ 'order.keep' | t }}</div>
+			<div class="downKey"><span data-if="!wheelCommands">2-6</span><span data-if="wheelCommands">1-9</span></div><div class="roamDoes"><span data-if="!wheelCommands">{{ 'order.choose' | t }}</span><span data-if="wheelCommands">{{ 'order.chooseSquads' | t }}</span></div>
+			<div class="downKey">{{ 'order.click' | t }}</div><div class="roamDoes">{{ 'order.give' | t }}</div>
+			<div class="downKey">{{ 'order.roll' | t }}</div><div class="roamDoes">{{ 'order.toMeans' | t }}</div>
+		</div>
+	</div>
+
+	<!-- his squad: who needs something first -->
+	<div id="fieldSquad" data-class-below="wheel">
+		<div id="fieldSays" data-if="fieldSays != ''"><div class="fieldTalks"></div><div>{{fieldSays}}</div></div>
+		<div class="fieldMate" data-for="one : fieldMates" data-class-whole="one.whole" data-class-down="one.state == 0" data-class-hurt="one.state == 1" data-class-asks="one.state == 2" data-class-away="one.state == 4">
+			<div class="fieldIcon" data-if="one.whole" data-style-decorator="one.icon"></div>
+			<div class="fieldWho">
+				<div class="fieldLine"><div class="fieldName">{{one.name}}</div><div class="fieldTalks" data-if="one.talks"></div><div class="fieldTold" data-if="one.whole">{{one.told}}</div></div>
+				<div class="fieldRail"><div class="fieldLife" data-style-width="one.health"></div></div>
+			</div>
+		</div>
+	</div>
+</body>
+</rml>

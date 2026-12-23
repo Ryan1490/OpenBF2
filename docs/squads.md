@@ -1,0 +1,111 @@
+# Squads
+
+**Status: [CHOSEN, not recovered].** None of this is in Battlefield 2 1.50.
+
+A page of the squad beside the page of the spawn, the squad at the side of the screen while one plays, and on the server a few rules about who leads a
+squad and who stays out of it. The squads themselves, their orders, their voices and their points to come in are those of the game.
+
+Each part goes away by itself: [what a mod and a player can change](#what-can-be-changed).
+
+## The page
+
+`Menu/Modern/pages/squad.rml`. It has the second tab of the [page of the spawn](kits.md#the-page-of-the-spawn), so it is there while a player waits to
+come in, and when he opens that page from the match (Enter in retail). Next time the page opens at the first tab again.
+
+- **Who is in the squad**, and who needs something comes first: who lies on the ground, then who has less than 40 % of his health, then who has called for
+  a medic, for ammunition or for a repair in the last 12 seconds (as long as the map of the game shows it), then the others in the order of the squad.
+  The order changes with these states alone, not with every point of health: a list that jumps cannot be clicked.
+- **One of them** is chosen: his health, class, vehicle and distance. A leader also sees what the members of his squad hold. Nobody sees
+  that of other squads.
+- **While the player is dead** the game is seen through [the camera](cameras.md) of whoever is chosen, under the rules of `openbf2.kits.squadView`. While he lives the map
+  has the middle of the page, with the squad and its orders on it.
+- **What a leader does**: names the next leader, removes somebody (a second press confirms it), invites players without a squad, locks and opens the squad,
+  and accepts or declines the order of the commander. Bots are not in the list of who can be invited: they answer no invitation.
+- **What a member does**: comes in at the leader, mutes a player, leaves, or goes straight to another squad. The HUD of retail wants him to leave his own
+  first; its server moves him by itself (`Squad::addToSquad`).
+- **The key of the squad screen** opens it in a match, whether he leads or not; for a commander it opens [his page](commander.md). Both screens that the game has for squads (`BF2HudManager`, modes 17 and 18) are
+  replaced wherever something asks for them (`OwnSpawnPage::squads`). Where a mod has taken the page away (`squadPage 0`) they are there as before.
+- **Without a squad**: those of his side with everybody who is in them, to join, to ask for, or to make a new one. Who has died and is not back yet can do
+  neither, as in retail (`SquadManager::addToSquad`), and the page says so.
+
+## During the match
+
+`Menu/Modern/pages/field.rml`: the squad at the left of the screen. *Options, Interface* says how much of it there is.
+
+| Mate | Discreet | Normal | Full |
+|---|---|---|---|
+| lies on the ground, is hurt, calls for somebody | all of him | all of him | all of him |
+| is fine, or waits to come back | - | name and health | all of him |
+
+While the player talks himself, a line above it says to whom: his squad, or the commander.
+
+"All of him" is his class, his name, what is wrong and how far away he is. For who lies on the ground that is how many seconds he can still be helped up:
+the server tells for how long one lies there, and the client counts from when it saw him fall. The names over the heads are those of the game, which has
+an icon there for his vehicle and for his calls. *Your squad* (`field.squad`) goes over that: never, only who needs something, or always
+everything. A key that the player chooses (`field.key`, none at first) hides it and brings it back; the next level begins with it again.
+
+It is there while the HUD shows the match itself, a rose of orders or the choice of a weapon, and not over its maps and lists, for the commander, or
+without the HUD (`renderer.drawHud 0`). It lies in a document of its own that stays loaded. The match is asked five times a second, and nothing is laid out
+again until something in it changes.
+
+## Who leads
+
+The rules of the game stay: a squad has a leader, and when he leaves the next one is found as in retail. On top of that, on a server of ours:
+
+- **The leader names the next one.** Once a minute at most, and the squad cannot come in at the new one for 20 seconds. Without both, a squad would
+  jump across the level from one leader to the next.
+- **A leader who does nothing is replaced.** When no key, no button and no movement of the mouse has come from him for three minutes, the members can take
+  the lead. The first who presses has it. The time begins anew with each round.
+- **A bot gives the lead to a player who asks**, at once. Nobody can name a bot.
+- **Who was removed stays out** until the end of the round. Retail takes only the invitation away, which counts for a locked squad alone, so
+  he is back a second later. An invitation of the leader lets him in again. He is remembered by name, which one player has at a time: the number of
+  a player goes to the next one. When nobody is left in the squad, it is forgotten: the next squad with that number has removed nobody.
+
+`Game/Squads/SquadRules` has the rules without the engine, `SquadEngine` the server.
+
+## Console
+
+For a server, in its settings, by its console, Python or remote administration:
+
+| Command | Default | |
+|---|---|---|
+| `openbf2.squads.nameAgain <seconds>` | 60 | between two leaders whom a squad names itself; 0: no limit |
+| `openbf2.squads.spawnAfter <seconds>` | 20 | until the squad may come in at the leader whom it has named; 0: at once |
+| `openbf2.squads.idleLeader <seconds>` | 180 | a leader who does nothing for so long may be replaced; 0: never |
+
+All of them go up to 3600. The page *Create a match* has the last one for a match that others can join (`idleLeader`, [match rules](match-rules.md)).
+
+## What can be changed
+
+| Who | Where | What |
+|---|---|---|
+| a player | *Options, Interface* | `field.level`, `field.squad`, `field.key` |
+| a player | *Arrange this page* | where the blocks of the page of the squad stand |
+| a mod | `pageBuilder.setFeature squadPage 0` | no page of the squad, and no tabs |
+| a mod | `pageBuilder.setFeature squadList 0` | nothing at the side of the screen |
+| a mod | `pageBuilder.setFeature squadLead 0` | nobody is named or replaced; on the server |
+| a mod | `Menu/Pages/squad.con`, `Menu/Pages/field.con` | place, size, colours and letters of every block ([pages](pages.md)) |
+
+None of it needs Python or a file of the mod.
+
+**Yes and no** (`GIYes`, `GINo`) are on Page Up and Page Down in retail, far from the hand that is asked. They get Y and U as their second keys, once for each
+profile (`player::offerKeys`). A second key that the player has already stays, and a key that anything else uses is not taken. *Options, Controls* changes them.
+
+## Between server and clients
+
+| What | How | Who gets it |
+|---|---|---|
+| when the squad may name again and come in at its leader, whether he does nothing, for how long one lies on the ground | data block `SQDS` | who has answered `KITR` ([kits](kits.md#between-server-and-clients)), when it changes in a way that he cannot count down himself |
+| to name a leader, to take the lead | data block `SQDO`, at most 64 bytes | the server, from a client that has got `SQDS` |
+
+Both are text, one fact a line; a line that nobody knows is skipped, so either side may be newer (`SquadLink.h`). The server judges every wish by what it
+knows itself: who leads, who is in the squad, how long the leader has been quiet.
+
+- **On a retail server** the page and the list work. Naming and replacing a leader are not offered.
+- **A retail client on our server** gets no block that it does not know. It feels the 20 seconds, and that who was removed stays out: the HUD tells him that
+  the squad is closed (`ECHud` 12), as for a locked one.
+
+## Tests
+
+`Code/Tests/squad_rules.cpp` has the rules and the two blocks, `Code/Tests/squad_engine.cpp` the real `SquadEngine.cpp` on a server of a few lines, without a
+network and without files of the game. `Code/Tests/ModernMenu/page_picture.cpp` draws the page and the list (`squad`, `field`).

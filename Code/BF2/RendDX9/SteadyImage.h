@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] docs/steady-image.md. Three things that keep the image still while the camera moves:
+// [CHOSEN, not recovered] docs/steady-image.md. Three things that keep the image still while the camera moves, and the settings of a fourth:
 // smaller levels for the textures that lack them, soft edges on fences and leaves of static meshes, and a
 // short fade where a mesh changes its level of detail.
 #ifndef BF2_RENDDX9_STEADYIMAGE_H
@@ -21,6 +21,7 @@ struct Settings
     bool  softCutouts;
     float detailFade;           // seconds; 0 switches at once
     float detailDistance;       // the distances of all levels of detail are multiplied by it, 0.25 to 4
+    bool  fineColors;           // DeepPicture.h
 };
 Settings& settings();
 

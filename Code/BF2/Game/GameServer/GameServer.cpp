@@ -16,7 +16,12 @@
 #include "../Common/ServerConnection.h"    // ditto - m_loadUnload lives here, not on the base
 #include "../GameLogic/SquadManager/ISquadManager.h"
 #include "../MatchRulesEngine.h"         // [CHOSEN, not recovered] serverStarts
+#include "../Career/CareerEngine.h"      // [CHOSEN, not recovered] docs/career.md
 #include "../Kits/KitEngine.h"           // [CHOSEN, not recovered] docs/kits.md
+#include "../Combat/CombatEngine.h"      // [CHOSEN, not recovered] docs/combat.md
+#include "../Orders/PlanEngine.h"      // [CHOSEN, not recovered] docs/battle-plan.md
+#include "../Records/RecordEngine.h"   // [CHOSEN, not recovered] docs/records.md
+#include "../Squads/SquadEngine.h"       // [CHOSEN, not recovered] docs/squads.md
 #include "../Kits/KitContentsEvent.h"    // ditto
 #if !DEDICATED
 #include "../GeneralSettings.h"          // limitCoopPlayers' two client-only bot-count pushes
@@ -96,6 +101,7 @@
 #include "../Common/StringManager.h"           // StringReceivedEvent - handleNetworkEvent arm 11
 #include "../Weather/WeatherEngine.h"          // [CHOSEN, not recovered] docs/weather.md
 #include "../Common/DataBlockManager.h"        // DataBlockReadyEvent - handleDataBlock's node
+#include "../Command/CommandServer.h"          // [CHOSEN, not recovered] docs/bot-commander.md
 #include <cstring>                             // strlen - arm 19's "\n"
 #include <cctype>                              // isupper / tolower - handleClientInfo's name hash
 #include "../../IO/Network/NetworkStats.h"     // BasicNetworkStats lifetime, samplers and aggregate update
@@ -670,6 +676,7 @@ bool GameServer::loadPath(const std::string& levelName)
     // c_str()); then (2, 3). Both through EventManager +0x14.
 #if !DEDICATED
     graphics::levelBegins();                                // [CHOSEN, not recovered] docs/graphics-settings.md
+    engineShadersForLevel(levelName);                       // [CHOSEN, not recovered] docs/engine-shaders.md
 #endif
     eventManager->postEvent(static_cast<EventCategory>(5), 2, (void*)levelName.c_str(), 0.0f);
     eventManager->postEvent(static_cast<EventCategory>(2), 3, 0, 0.0f);
@@ -1073,6 +1080,7 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
         clientInfo.setFromDataBlock(block->m_data, block->m_size);
         if (IClientConnection* const speaker = getClient(connectionId))     // [CHOSEN, not recovered] docs/weather.md
         {
+            asServerConnection(speaker)->m_ofOurs = clientInfo.m_ofOurs;
             asServerConnection(speaker)->m_seesWeather = clientInfo.m_seesWeather;
             asServerConnection(speaker)->m_hasSpoken = true;
         }
@@ -1088,6 +1096,14 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
     }
     else if (blockEventId == kits::kLookBlock)                  // [CHOSEN, not recovered] docs/kits.md
         kits::lookReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
+    else if (blockEventId == squads::kWishBlock)                // [CHOSEN, not recovered] docs/squads.md
+        squads::wishReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
+    else if (blockEventId == command::kOrderBlock)              // [CHOSEN, not recovered] docs/bot-commander.md
+        command::received(connectionId, block->m_data, block->m_size);
+    else if (blockEventId == records::kAskBlock)                // [CHOSEN, not recovered] docs/records.md
+        records::askReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
+    else if (blockEventId == plan::kBlock)                      // [CHOSEN, not recovered] docs/battle-plan.md
+        plan::received(connectionId, block->m_data, block->m_size);
     else if (blockEventId == 6)                                 // a python message -> script event 38
     {
         const std::string text(reinterpret_cast<const char*>(block->m_data), block->m_size);
@@ -1291,6 +1307,11 @@ void GameServer::handleNetworkEvent(unsigned int id, EventNode* node, void* data
         if (c && c->getPlayer())
         {
             world::IPlayer* player = c->getPlayer();
+            if (player->getIsAlive() && player->getIsManDown())                  // [CHOSEN, not recovered] docs/kits.md: he gives up
+            {
+                gameLogic->killPlayer(player, true, false);
+                break;
+            }
             if (player->getIsAlive())                                            // IPlayer +0x6C
             {
                 world::IObject* const none = 0;
@@ -2662,7 +2683,7 @@ void GameServer::tellKitRules(int connectionId)
     for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin(); it != m_connections.end(); ++it)
     {
         ServerConnection* const connection = asServerConnection(it->second);
-        if ((connectionId == -1 || connectionId == it->first) && connection->m_seesWeather && !connection->getIsRecordingConnection())
+        if ((connectionId == -1 || connectionId == it->first) && connection->m_ofOurs && !connection->getIsRecordingConnection())
             it->second->getDataBlockManager()->enqueueDataBlock(kits::kRulesBlock, &block[0], static_cast<int>(block.size()));
     }
 }
@@ -2687,6 +2708,18 @@ void GameServer::updateUpkeep(int steps, float dt)
 {
     if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/weather.md
         updateWeather(steps * dt);
+    if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/squads.md
+        squads::step();
+    if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/combat.md
+        combat::step();
+    if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/battle-plan.md
+        plan::step();
+    if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/records.md
+        records::step();
+#if !DEDICATED
+    if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/career.md
+        career::step();
+#endif
 
     if (!isRecordingDemo())
     {
@@ -4372,6 +4405,9 @@ void GameServer::destroyPlayer(world::IPlayer* player)
     if (!player)
         return;
     kits::playerLeft(player->getId());                                       // [CHOSEN, not recovered] docs/kits.md
+    records::playerLeft(player->getId());                                    // [CHOSEN, not recovered] docs/records.md
+    combat::playerLeft(player->getId());                                     // [CHOSEN, not recovered] docs/combat.md
+    squads::playerLeft(player->getId());                                     // [CHOSEN, not recovered] docs/squads.md
 
     if (world::IObject* vehicle = player->getVehicle())                      // +0x48
     {

@@ -102,6 +102,10 @@ public:
     // [CHOSEN, not recovered] docs/graphics-settings.md, "Screen": without the full screen, a window that has no frame
     // and covers its monitor, whatever size it is asked for.
     void setBorderless(bool borderless);
+    // [CHOSEN, not recovered] docs/graphics-settings.md, "Screen". In a window of its own: a frame that can be moved, with its picture whole
+    // on the screen. How large a picture may be there: the screen without the taskbar, less that frame.
+    void frame(int width, int height);
+    void roomInWindow(int& width, int& height) const;
     bool getBorderless() const { return m_borderless; }
 #endif
     BF2Window();                             // Window() then the vptr

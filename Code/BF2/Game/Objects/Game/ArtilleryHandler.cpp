@@ -3,6 +3,7 @@
 // firearm sequence and matrix/Euler call order cross-checked in bf2_w32ded.exe.
 
 #include "ArtilleryHandler.h"
+#include "../../Command/PostFlags.h"           // [CHOSEN, not recovered] docs/commander.md
 #include "../../../Platform/X87Compat.h"
 #include "ArtilleryArithmetic.h"
 
@@ -257,7 +258,8 @@ void ArtilleryHandler::findArtilleryPieces()
         RemoteControlledObject* object = static_cast<RemoteControlledObject*>(it->second);
         const RemoteControlledObjectTemplate* objectTemplate =
             static_cast<const RemoteControlledObjectTemplate*>(object->getTemplate());
-        if (objectTemplate->rcType == 1 && object->getTeam() == m_team)
+        if (objectTemplate->rcType == 1 && object->getTeam() == m_team
+            && command::postServes(*object))                    // [CHOSEN, not recovered] docs/commander.md
         {
             IArmorGLComp* armor = armorOf(object);
             if (!armor || !armor->isDestroyed())
@@ -569,6 +571,15 @@ void ArtilleryHandler::requestFire()
     IObject* target = m_targetObject.get();
     if (target)
         reportFire(target->getAbsolutePosition(), true);
+}
+
+float ArtilleryHandler::getSecondsLeft() const
+{
+    const unsigned int since = static_cast<unsigned int>(WorldPref::getTickCount()) - static_cast<unsigned int>(m_fireAtTick);
+    const unsigned int wait = static_cast<unsigned int>(m_minIntervalTicks) - static_cast<unsigned int>(m_fireDelayTicks);
+    if (m_firePending)
+        return (m_minIntervalTicks > m_fireDelayTicks ? m_minIntervalTicks : m_fireDelayTicks) / 30.0f;
+    return since < wait ? (wait - since) / 30.0f : 0.0f;
 }
 
 void ArtilleryHandler::failedFire()

@@ -58,7 +58,7 @@ struct MapCard
     std::string ground;                     // an image, of the whole level when `zoom` is not 0
     double      zoom = 0.0, left = 0.0, top = 0.0;      // how large it is and where it begins, in sizes of the frame
     double      metres = 0.0;               // from one side of the frame to the other
-    std::string hatching;                   // an image as large as the frame
+    std::string hatching;                   // an image as large as the frame, "game:@hatching/..."; "game:@outside/..." is the same without stripes
     std::vector<CardFlag>    flags;
     std::vector<CardVehicle> vehicles;      // those of the start first, and the heaviest
     std::vector<CardSpot>    spots;
@@ -85,6 +85,9 @@ struct CardFiles
 // `plan` and `legs` are for mapinfo::hatchingOf. The caller fills level, title, mode, ground, hatching and photos.
 MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const dice::hfe::mapinfo::Description& map,
                dice::hfe::mapinfo::Plan& plan, std::vector<dice::hfe::mapinfo::Leg>& legs);
+
+// How a vehicle is called in the language of the player: `told` is the hudName of its files, `text` finds the words of the game. Empty: it has none.
+std::string vehicleName(const std::string& told, const std::function<std::string(const std::string& key, const std::string& otherwise)>& text);
 
 // What is written beside a flag: whole words, some forty letters at most. The levels of some mods tell the goals of the match as the name of one.
 std::string shortName(const std::string& name);

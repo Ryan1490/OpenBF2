@@ -43,13 +43,14 @@ enum TaskKind
     TaskHold,                               // keep this place until told otherwise
     TaskCapture,                            // stay within the flag's radius
     TaskBoard, TaskDismount, TaskRide,      // transport
+    TaskWork,                               // at an installation, with a charge or a wrench
     kTasks
 };
 
 inline const char* taskName(int kind)
 {
     static const char* const names[kTasks] = {"none", "travel", "bound", "cover", "hold", "capture",
-                                              "board", "dismount", "ride"};
+                                              "board", "dismount", "ride", "work"};
     return kind >= 0 && kind < kTasks ? names[kind] : "?";
 }
 

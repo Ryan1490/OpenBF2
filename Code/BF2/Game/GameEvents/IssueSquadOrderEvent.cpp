@@ -2,7 +2,9 @@
 
 #include "../../Core/IBase.h"
 #include "../../IO/BitStream.h"                  // readBits / writeBits
+#include "../Common/ClientEventRefusal.h"        // the refused-event report
 #include "../GameLogic/SquadManager/ISquadManager.h" // typed order/authority dispatch
+#include "SquadRights.h"                         // isKnownOrder
 
 namespace dice {
 namespace hfe {
@@ -86,6 +88,18 @@ void IssueSquadOrderEvent::executeClient()
     if (!squadManager)
         return;
 
+    // [CHOSEN, not recovered] Retail fix "Squad orders outside the game's tables are dropped"
+    // (docs/retail-fixes.md). Retail indexes the four requests of a squad with the wire's number
+    // (Squad::issueRequest, bf2_w32ded.exe 0x45D730), and ends the client for a leader's order that
+    // OrderMarker has no mark for.
+    if (!squadrights::isKnownOrder(m_orderType, m_orderId, m_targetNetId != 0))
+    {
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "IssueSquadOrderEvent::executeClient", "unknown order",
+                                 -1, m_orderId);
+        return;
+    }
+
     SquadOrder order = rebuildOrder(m_orderId, m_targetNetId, m_points, m_flag37);
 
     if (m_orderType == ORDER_TYPE_SQUAD)
@@ -102,6 +116,16 @@ bool IssueSquadOrderEvent::executeServer(int connectionId)
 {
     if (!squadManager)
         return true;
+
+    // [CHOSEN, not recovered] Retail fix "Squad orders outside the game's tables are dropped"
+    // (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x53CD60) passes the number on.
+    if (!squadrights::isKnownOrder(m_orderType, m_orderId, m_targetNetId != 0))
+    {
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "IssueSquadOrderEvent::executeServer", "unknown order",
+                                 connectionId, m_orderId);
+        return true;
+    }
 
     const int sender = static_cast<int>(static_cast<unsigned char>(connectionId));   // truncated
 

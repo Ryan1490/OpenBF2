@@ -1,14 +1,17 @@
 // [CHOSEN, not recovered] docs/match-rules.md
 #include "MatchRulesEngine.h"
 
+#include "Combat/CombatEngine.h"
 #include "GameServer/ServerInfo.h"
 #include "GameServer/ServerSettings.h"
 #include "GeneralSettings.h"
 #include "IGameLogic.h"
+#include "Kits/KitEngine.h"
 #include "MapList.h"
 #include "MapPlan.h"
 #include "Objects/IObjectTemplate.h"
 #include "Objects/VehicleHudCompTemplate.h"
+#include "Orders/PlanEngine.h"
 #include "../Core/ClassManager.h"
 #include "../Core/Ids.h"
 #include "../Core/SettingsRepostitory.h"
@@ -52,6 +55,10 @@ struct Server
     float downTime = 10.0f;
     bool  balance = false;
     bool  freeCamera = true, outside = true, nose = true, hits = true;
+    bool  waitAfterDown = false;
+    int   unlocks = 0;
+    combat::Rules combat;
+    bool  plans = true;
 } s_server;
 
 // Twenty letters that Windows draws; std::random_device is its generator for keys.
@@ -92,16 +99,25 @@ void toServer()
         s_server.outside = serverSettings->m_allowExternalViews;
         s_server.nose = serverSettings->m_allowNoseCam;
         s_server.hits = serverSettings->m_hitIndicator;
+        s_server.waitAfterDown = kits::waitAfterDown();
+        s_server.unlocks = kits::unlocks();
+        s_server.combat = combat::rules();
+        s_server.plans = plan::isOn();
     }
+    combat::rules().numbers = s_match.rules[DamageNumbers] != 0;
+    combat::rules().view = viewSeconds(s_match.rules);
+    plan::setOn(s_match.rules[Plans] != 0);
+    kits::setWaitAfterDown(s_match.rules[WaitFrom] != 0);
+    kits::setUnlocks(s_match.rules[Unlocks]);
     if (s_match.rules[StartDelay] >= 0)
         serverSettings->m_startDelay = s_match.rules[StartDelay];
     if (s_match.rules[DownTime] >= 0)
         serverSettings->m_manDownTime = static_cast<float>(s_match.rules[DownTime]);
     if (s_match.bots && s_match.rules[Share] != 50)
         serverSettings->m_autoBalanceTeam = false;      // else players are moved to where the bots are fewer
+    serverSettings->setAllowFreeCam(!real && s_match.rules[FreeCamera] != 0);
     if (real)
     {
-        serverSettings->setAllowFreeCam(false);
         serverSettings->setAllowExternalViews(false);
         serverSettings->setAllowNoseCam(false);
         serverSettings->setHitIndicator(false);
@@ -117,6 +133,10 @@ void putBack()
     serverSettings->setAllowExternalViews(s_server.outside);
     serverSettings->setAllowNoseCam(s_server.nose);
     serverSettings->setHitIndicator(s_server.hits);
+    kits::setWaitAfterDown(s_server.waitAfterDown);
+    kits::setUnlocks(s_server.unlocks);
+    combat::rules() = s_server.combat;
+    plan::setOn(s_server.plans);
 }
 
 // What the menu told the server for the first map, for this one. The fields themselves: sv.noVehicles refuses while a server

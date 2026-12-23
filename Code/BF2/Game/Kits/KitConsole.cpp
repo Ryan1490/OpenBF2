@@ -4,6 +4,9 @@
 #include "../../Core/ConsoleObjectMacro.h"
 
 #include "KitEngine.h"
+#include "../Command/CommandServer.h"
+#include "../Command/PostFlags.h"
+#include "../Orders/PlanEngine.h"
 #include "SpawnCamera.h"
 #include "../Objects/IPlayer.h"
 #include "../../Scene/Object/PlayerManager.h"
@@ -18,6 +21,9 @@ namespace kits {
 namespace {
 
 const char* const kTag = "openbf2.kits.console";
+
+void setCommandRange(float metres) { command::setReachRule(metres, command::reachRule().link); }
+void setCommandLinkRange(float metres) { command::setReachRule(command::reachRule().post, metres); }
 
 world::IPlayer* self() { return world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0; }
 
@@ -53,10 +59,20 @@ BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.mixing", int, true, mixing(), setMixing, kTag)
 // openbf2.kits.unlockAll 0|1: on this server everybody has what the mod unlocks, or only who has earned it (the default).
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.unlockAll", bool, true, unlockAll(), setUnlockAll, kTag)
+// openbf2.kits.unlocks 0|1|2: the same with a third choice, in which the player of this computer has what his career has opened, and the others all.
+BF2_CONSOLE_PROPERTY_FN_NAMED("kits.unlocks", int, true, unlocks(), setUnlocks, kTag)
+// openbf2.kits.waitAfterDown 0|1: on this server the wait for the next life begins with the death, or when he fell (the default, retail).
+BF2_CONSOLE_PROPERTY_FN_NAMED("kits.waitAfterDown", bool, true, waitAfterDown(), setWaitAfterDown, kTag)
 // openbf2.kits.accessories 0|1: on this server, weapons may have what the mod offers for them in Menu/Accessories (the default).
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.accessories", bool, true, accessories(), setAccessories, kTag)
 // openbf2.kits.bots 0|1: bots choose among the guns that may go into their kits (the default), or keep those of the mod.
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.bots", bool, true, botsChoose(), setBotsChoose, kTag)
+// openbf2.command.plans 0|1: on this server a commander can let a plan of several steps run (the default). docs/battle-plan.md
+BF2_CONSOLE_PROPERTY_FN_NAMED("command.lostFlag", bool, true, command::lostFlagServes(), command::setLostFlagServes, kTag)      // docs/commander.md
+BF2_CONSOLE_PROPERTY_FN_NAMED("command.range", float, true, command::reachRule().post, setCommandRange, kTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("command.linkRange", float, true, command::reachRule().link, setCommandLinkRange, kTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("command.cameras", int, true, command::cameras(), command::setCameras, kTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("command.plans", bool, true, plan::isOn(), plan::setOn, kTag)
 // openbf2.kits.squadView 0|1: on this server, who waits to come in may look over the shoulder of a mate (the default).
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.squadView", bool, true, squadView(), setSquadView, kTag)
 #if !DEDICATED

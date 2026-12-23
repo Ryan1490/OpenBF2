@@ -137,14 +137,25 @@ Surface SurfaceVertex(VertexIn input)
 
 // ---- pixels -------------------------------------------------------------------------------------------
 
-// Light from the ground below and the sky above.
-float3 Surroundings(float3 position, float3 normal)
+// Light from the ground below and the sky above. `dayLeft` of the clear day in the ground's.
+float3 Surroundings(float3 position, float3 normal, float3 dayLeft)
 {
 	float2 uv = ((position + HemiMapConstants.z * 0.5 + normal).xz - HemiMapConstants.xy) / HemiMapConstants.z;
 	float3 ground = tex2D(HemiSampler, float2(uv.x, 1.0 - uv.y)).rgb;
 	float height = (position.y - GeomBones[0][3][1]) * InvHemiHeightScale;
 	float up = clamp(height * 2.0 - 1.0 + HeightOverTerrain, (HeightOverTerrain - 1.0) * 2.0, 0.8);
-	return lerp(ground, HemiMapSkyColor.rgb, saturate((normal.y + up) * 0.5 + 0.5));
+	return lerp(ground * dayLeft, HemiMapSkyColor.rgb * SkyFrom(normal), saturate((normal.y + up) * 0.5 + 0.5));
+}
+
+// The paint of the snow that lies on it, for the light of the open sky and most of the sun.
+float3 SnowOnIt()
+{
+	#if HAS_HEMI
+		float3 sky = HemiMapSkyColor.rgb;
+	#else
+		float3 sky = Lights[0].color.w;
+	#endif
+	return SnowPaint(sky + 0.6 * Lights[0].color.rgb, 0.87, Lights[0].color.rgb * (0.6 * BUILT_SNOW_SUN));
 }
 
 PixelOut SurfacePixel(Surface input)
@@ -172,9 +183,9 @@ PixelOut SurfacePixel(Surface input)
 	float film = 0.0;
 	#if !_POINTLIGHT_ && !_HASCOCKPIT_
 		DropPlace drops = PlaceDrops(input.place * (1.0 + 1.6 * Soaked.w));
-		if (WeatherShows() && SunData[3].w > 0.0 && Soaked.x + Soaked.y > 0.001)
+		if (WeatherShows() && Soaked.x + Soaked.y > 0.001)
 			film = Weathered(paint.rgb, normal, gloss, normalize(input.normal), drops, Soaked.x,
-			                     Soaked.y, Soaked.z, 0.0, float3(0.9, 0.91, 0.92));
+			                     Soaked.y, Soaked.z, 0.0, SnowOnIt());
 	#endif
 
 	float3 color;
@@ -190,8 +201,9 @@ PixelOut SurfacePixel(Surface input)
 		#if SHINES
 			color += strength * (Highlight(normal, normalLength, light, view, SpecularPower) * gloss);
 		#endif
-		color *= AirClarity(AirDepth(toEye, input.position.w));
+		color *= LightThroughAir(AirDepth(toEye, input.position.w), position);
 	#else
+		float clouds = CloudsOver(position);
 		#if _HASCOCKPIT_
 			float3 light = normalize(input.sun);    // a closed cockpit has a light of its own, which turns with it
 			float sun = 1.0;
@@ -202,12 +214,15 @@ PixelOut SurfacePixel(Surface input)
 				sun = SunAround(SunSpace(WorldSpaceCamPos.xyz));
 			else
 				sun = SunVisibility(input.sun);
+			sun *= BesideCamera(clouds);
 		#endif
 		#if HAS_HEMI
-			float3 around = Surroundings(position, normal);
+			float3 around = Surroundings(position, normal, DayLeft(clouds));
 		#else
 			float3 around = Lights[0].color.w;
 		#endif
+		if (WeatherData[8].w > 0.0)
+			around += Lightning(normal) * OpenSky(position);
 		#if HAS_REFLECTION
 			float3 mirrored = texCUBE(ReflectionSampler, reflect(-view, normal)).rgb;
 			paint.rgb = lerp(paint.rgb, mirrored, saturate(gloss * 0.25 * (1.0 + 2.0 * Grazing(normal, view))));
@@ -238,7 +253,7 @@ PixelOut SurfacePixel(Surface input)
 				color = float3(heat, 1.0, 0.0);
 			}
 		#endif
-		color = ThroughAir(color, AirDepth(toEye, input.position.w));
+		color = ThroughAir(color, AirDepth(toEye, input.position.w), position);
 	#endif
 
 	#if _HASDOT3ALPHATEST_

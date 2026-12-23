@@ -31,6 +31,9 @@ Frames drawn between the world and its collisions must not show a half-done step
 - Gravity pulls a soldier down before the collisions push him back to the ground, 1.6 cm a step. The objects in view
   are drawn where a push like the last one will put them, and put back after the frame. Whatever exceeds the push
   before it by more than 2 cm is a shock, which does not come back.
+- The world takes the wheels of every vehicle that is awake to the end of their suspension; the collisions push them back
+  up from there, and give the wheels of a tracked vehicle the rest of their turn. Wheels are drawn where the last step left
+  them on their vehicle. Without that, wheels and tracks sink into the ground for one frame of every step.
 - The movement of a soldier forgets the ground under his feet, and the collisions find it again. The animations
   see the footing of the last step meanwhile, or he would land again at every step.
 - The rules count the new tick. The frames drawn before the world moves still read the last one, as they would
@@ -73,7 +76,12 @@ keep their order, end before the next step and share no frame when there is room
 |---|---|
 | `BF2_SPLIT_LOG=1` | every two seconds: the longest frame between two steps, the cost of each part |
 | `BF2_SPLIT_LOG=2` | the same, four seconds in parts and four seconds whole, in turn |
-| `BF2_SPLIT_CHECK=1` | what the frames drawn between two parts changed in the world (position, speed, hit points, flags, bot orders of every object), and how far from its place each object was drawn while its collisions waited |
+| `BF2_SPLIT_CHECK=1` | what the frames drawn between two parts changed in the world (position, speed, hit points, flags, bot orders of every object), and how far from its place each object was drawn while its collisions waited. Whole objects only, not their wheels |
+
+| Variable | `SplitWheels.log` |
+|---|---|
+| `BF2_SPLIT_WHEELS=1` | for every frame, the height and the turn of the wheels of up to six vehicles, as drawn on their vehicle |
+| `BF2_SPLIT_WHEELS=2` | the same, four seconds as they should be, four as the step has them while its collisions wait and four in whole steps, in turn (`mode` 0, 1 and 2; `PARTS`, `LEFT` and `WHOLE` in `SplitStep.log`) |
 
 Measured on two mod maps with 64 bots, in a small window at 144 frames a second (6.9 ms each), parts and whole steps in
 turn within the same battle: the longest frame between two steps goes from 8.5 and 8.3 ms to 7.0 ms, and the time from

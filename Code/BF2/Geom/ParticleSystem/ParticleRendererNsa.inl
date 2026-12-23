@@ -236,6 +236,8 @@ static void psmSortNsaParticles(unsigned char* renderer, unsigned char** table, 
     }
 }
 
+static const char* const psmNsaTechniques[] = {"NSAParticleShowFill", "NSAParticleLow", "NSAParticleMedium", "NSAParticleHigh"};
+
 // PE 0x1016D8F0
 static unsigned int psmBatchNsaParticles(unsigned char* renderer, unsigned int begin, unsigned int end)
 {
@@ -253,6 +255,10 @@ static unsigned int psmBatchNsaParticles(unsigned char* renderer, unsigned int b
         mapping[id] = static_cast<unsigned char>(count);
         unsigned char* descriptor = reinterpret_cast<unsigned char*>(psmLookupParticleTemplate(id));
         psmParticleCopyParameters(psmNsaField<unsigned char*>(renderer, 0x564) + count * 112, descriptor + 0x12C);
+        dx9rend::TextureAtlasEntry* const region = psmDescriptor4<dx9rend::TextureAtlasEntry*>(descriptor, 0x254);
+        psmNsaPuffs[count] = psmPaint(psmNsaLight, psmNsaField<void*>(renderer, 0x56C), psmNsaTechniques,    // [CHOSEN, not recovered]
+            psmNsaField<unsigned char*>(renderer, 0x564) + count * 112,
+            psmDescriptor4<::renddx9abi::HostString>(descriptor, 0x234), region ? region->page : psmDescriptor4<dx9rend::EngineTexture*>(descriptor, 0x250), region);
         ++count;
     }
     psmNsaParameter(renderer, 0x584)->setValue(psmNsaField<void*>(renderer, 0x564), 0);
@@ -290,9 +296,8 @@ static void psmBindNsaParticleParameters(unsigned char* renderer)
     psmNsaParameter(renderer, 0x58C)->setValue(dx9rend::raShaderConstantsAt(0xA8), 0);
     psmNsaParameter(renderer, 0x590)->setValue(dx9rend::raShaderConstantsAt(0xBC), 0);
     manager = reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
-    static const char* const techniques[] = {"NSAParticleShowFill", "NSAParticleLow", "NSAParticleMedium", "NSAParticleHigh"};
     if (manager->m_shaderQuality <= 3)
-        dx9rend::effectSetTechniqueByName(psmNsaField<void*>(renderer, 0x56C), std::string(techniques[manager->m_shaderQuality]));
+        dx9rend::effectSetTechniqueByName(psmNsaField<void*>(renderer, 0x56C), std::string(psmNsaTechniques[manager->m_shaderQuality]));
     dx9rend::vertexDeclarationBind(psmNsaField<void*>(renderer, 0x59C));
     dx9rend::vertexBufferBindStream(psmNsaField<void*>(renderer, 0x568), 0);
     dx9rend::effectBegin(psmNsaField<void*>(renderer, 0x56C));
@@ -305,6 +310,7 @@ static void psmWriteNsaParticleVertices(unsigned char* renderer, unsigned char* 
     if (psmDrawField<float>(particle, 0x48) < minimumSize) minimumSize = psmDrawField<float>(particle, 0x48);
     const unsigned short id = psmDrawField<unsigned short>(particle, 0x2C);
     const float descriptorIndex = static_cast<float>(static_cast<signed char>(psmNsaField<unsigned char*>(renderer, 0x55C)[id]));
+    const float clear = weatherfx::smokeThroughMist(*reinterpret_cast<const Vec3*>(particle + 0x10));    // [CHOSEN, not recovered]
     const unsigned int corners[6] = {0, 1, 3, 3, 1, 2};
     const short uvs[6][2] = {{-32768,32767},{32767,32767},{-32768,-32768},
         {-32768,-32768},{32767,32767},{32767,-32768}};
@@ -315,10 +321,13 @@ static void psmWriteNsaParticleVertices(unsigned char* renderer, unsigned char* 
         psmDrawField<unsigned int>(vertex, 0xC) = psmDrawField<unsigned int>(particle, 0x24);
         psmDrawField<float>(vertex, 0x10) = descriptorIndex;
         ::memcpy(vertex + 0x14, particle + 0x30, 8);
+        psmDrawField<float>(vertex, 0x18) *= clear;             // [CHOSEN, not recovered]
         psmDrawField<unsigned int>(vertex, 0x1C) = psmDrawField<unsigned int>(particle, 0x3C);
         ::memcpy(vertex + 0x20, particle + 0x98 + 12 * corners[i], 12);
         psmDrawField<float>(vertex, 0x2C) = uvs[i][1] > 0 ? psmDrawField<float>(particle, 0x48) : minimumSize;
         psmDrawField<unsigned int>(vertex, 0x30) = psmDrawField<unsigned int>(particle, 0x4C);
+        psmShadeSnow(psmNsaPuffs[static_cast<int>(descriptorIndex)], psmDrawField<float>(particle, 0x48), uvs[i][1] > 0,     // [CHOSEN, not recovered]
+                     &psmDrawField<float>(vertex, 0x2C));
         ::memcpy(vertex + 0x34, particle + 0x1C, 8);
         ::memcpy(vertex + 0x3C, particle + 0x40, 8);
         psmDrawField<short>(vertex, 0x44) = uvs[i][0];

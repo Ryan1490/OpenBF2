@@ -121,6 +121,28 @@ namespace brain {
     X(Crew, danger, 60, 0, 200)             /* metres from the way at which an enemy in sight stops a car */         \
     X(Crew, daring, 150, 0, 2000)           /* metres to go from which it drives past him all the same */            \
     X(Crew, patrol, 60, 10, 900)            /* seconds armour stays at a post while there is nothing to take */      \
+    X(Command, side, 0, 0, 2)               /* 1 or 2: only that side has a commander of ours, to compare */         \
+    X(Command, seat, 1, 0, 1)               /* 0: no bot takes the post of commander; the side is led all the same */ \
+    X(Command, seatFrom, 12, 2, 64)         /* men of the side from which one can be spared for it */                \
+    X(Command, wait, 20, 0, 600)            /* seconds the post is free before a bot takes it */                     \
+    X(Command, assist, 2, 0, 3)             /* a player at the post: 0 nothing, 1 proposes, 2 fills in, 3 decides */ \
+    X(Command, takes, 60, 10, 3600)         /* seconds without a sign of him from which 2 does everything */         \
+    X(Command, leader, 30, 5, 600)          /* seconds a leader who is a player is gone before his bots go on */     \
+    X(Command, style, 0.5f, 0, 1)           /* 0 careful, 1 daring */                                                \
+    X(Command, sabotage, 1, 0, 1)           /* 0: nobody goes for their installations; in between, less often */     \
+    X(Command, engineer, 350, 0, 5000)      /* metres from which one with a wrench is sent to a broken installation; 0: nobody */ \
+    X(Command, think, 4, 1, 60)             /* seconds between two plans */                                          \
+    X(Command, guns, 60, 0, 600)            /* seconds between two salvos he decides on himself, as in retail */     \
+    X(Command, settles, 40, 0, 300)         /* seconds a mission stands before another one takes its place */        \
+    X(Command, longest, 420, 60, 3600)      /* seconds for a mission of his own */                                   \
+    X(Command, holds, 75, 10, 1800)         /* seconds a quiet place is held before the squad is free again */       \
+    X(Command, knows, 25, 5, 120)           /* seconds an enemy who was seen counts for the plan */                  \
+    X(Command, strike, 1.8f, 0.3f, 20)      /* what a place has to be worth for artillery: 0.9 a man at a flag, 0.6 a vehicle */ \
+    X(Command, safe, 60, 10, 200)           /* metres of ours from where the shells come down (measured: up to 55) */ \
+    X(Command, blast, 30, 5, 100)           /* metres round the middle that count */                                 \
+    X(Command, flight, 48, 0, 120)          /* seconds from the word to the last shell (measured: 16 to 46) */       \
+    X(Command, scan, 45, 0, 600)            /* seconds between two scans */                                          \
+    X(Command, drop, 260, 50, 5000)         /* metres to go from which a squad on foot asks for a vehicle */         \
     X(Log, every, 1, 0, 1)                  /* 1: each choice in BotBrain.log; 0: only tasks and refusals */         \
     X(Log, follow, -1, -1, 1000)            /* a bot whose every decision is written; 1000: all, -1: nobody */       \
     X(Observer, active, 0, 0, 1)            /* BotStats.log: how bots behave, under either system */

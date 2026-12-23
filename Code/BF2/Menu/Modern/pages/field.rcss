@@ -1,0 +1,171 @@
+/* Over the match while he plays: his squad. docs/squads.md. Drawn with every picture of the game, so it is little: no shadows, no blur. */
+body.field { pointer-events: none; background-color: transparent; }
+#downShade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: #1a060670; animation: 0.6s cubic-out 1 downComes; }
+@keyframes downComes { from { opacity: 0; } to { opacity: 1; } }
+#down { position: absolute; left: 50%; bottom: 17%; width: 500dp; margin-left: -250dp; padding: 20dp 24dp 22dp 24dp; border-radius: 14dp; border: 1dp $danger/70; background-color: $panel/e8; animation: 0.35s cubic-out 1 downComes; }
+#down.raised { bottom: 262dp; }
+#downTitle { font-size: 24dp; line-height: 31dp; font-weight: bold; text-align: center; color: $danger; }
+#downAbout { font-size: 14dp; line-height: 19dp; text-align: center; color: $soft; }
+#downLeft { margin-top: 6dp; font-size: 38dp; line-height: 46dp; font-weight: bold; text-align: center; color: $strong; }
+.downRail { height: 6dp; margin-top: 4dp; border-radius: 3dp; background-color: $tint/24; }
+.downFill { height: 6dp; border-radius: 3dp; background-color: $danger; }
+.downHeld { height: 6dp; border-radius: 3dp; background-color: $strong; }
+.downLine { display: flex; align-items: center; margin-top: 14dp; font-size: 15dp; line-height: 20dp; color: $text; }
+.downCaption { flex: 1 1 0; color: $soft; }
+.downMedic { font-weight: bold; color: $good; }
+.downKey { min-width: 20dp; padding: 1dp 9dp 3dp 9dp; border-radius: 6dp; border: 1dp $tint/90; font-weight: bold; text-align: center; color: $strong; }
+.downGive { margin: 0 14dp 0 10dp; }
+#roam { position: absolute; left: 0; right: 0; bottom: 5%; display: flex; justify-content: center; align-items: center; font-size: 15dp; line-height: 20dp; color: $strong; font-effect: glow( 0dp 3dp $veil/ff ); }
+#roam .downKey { background-color: $panel/c0; }
+.roamDoes { margin: 0 26dp 0 10dp; white-space: nowrap; }
+/* docs/combat.md: small, white, and gone in a moment */
+.hit { position: absolute; width: 120dp; height: 30dp; font-size: 21dp; line-height: 30dp; font-weight: bold; text-align: center; white-space: nowrap; color: $strong; font-effect: glow( 0dp 2dp $veil/ff ); }
+.hit.kill { font-size: 25dp; }
+.hit.head { font-size: 25dp; color: $warn; }
+#lost { position: absolute; width: 90dp; height: 34dp; font-size: 27dp; line-height: 34dp; font-weight: bold; text-align: center; white-space: nowrap; color: $danger; font-effect: glow( 0dp 2dp $veil/ff ); }
+#killerTop { position: absolute; left: 0; top: 0; right: 0; height: 74dp; padding: 0 40dp 0 56dp; display: flex; align-items: center; box-sizing: border-box; background-color: $panel/f0; animation: 0.25s cubic-out 1 downComes; }
+.killerDot { flex: 0 0 auto; width: 12dp; height: 12dp; margin-right: 14dp; border-radius: 6dp; background-color: $danger; }
+.killerTitle { flex: 0 0 auto; margin-right: 26dp; font-size: 16dp; line-height: 21dp; font-weight: bold; letter-spacing: 1dp; color: $strong; }
+.killerAway { flex: 1 1 0; }
+#killerTop .roamDoes, #killerKeys .roamDoes { font-size: 15dp; line-height: 20dp; color: $strong; font-effect: glow( 0dp 2dp $veil/c0 ); }
+#killerTop .downKey, #killerKeys .downKey { flex: 0 0 auto; font-size: 14dp; line-height: 19dp; background-color: $panel/c0; }
+#killerFrame { position: absolute; animation: 0.3s cubic-out 1 downComes; }
+.corner { position: absolute; width: 24dp; height: 24dp; border-width: 0; border-color: $danger; }
+.corner.tl { left: 0; top: 0; border-left-width: 3dp; border-top-width: 3dp; }
+.corner.tr { right: 0; top: 0; border-right-width: 3dp; border-top-width: 3dp; }
+.corner.bl { left: 0; bottom: 0; border-left-width: 3dp; border-bottom-width: 3dp; }
+.corner.br { right: 0; bottom: 0; border-right-width: 3dp; border-bottom-width: 3dp; }
+#killerCard { position: absolute; left: 50%; bottom: 88dp; width: 1000dp; margin-left: -500dp; height: 146dp; padding: 16dp 0 0 0; display: flex; box-sizing: border-box; border-radius: 14dp; border: 1dp $tint/24; background-color: $panel/e4; animation: 0.25s cubic-out 1 downComes; }
+.killerPart { flex: 1 1 0; height: 112dp; padding: 0 22dp 0 24dp; box-sizing: border-box; overflow: hidden; }
+.killerPart.ruled { border-left: 1dp $tint/24; }
+.killerCap { font-size: 13dp; line-height: 18dp; letter-spacing: 1dp; white-space: nowrap; color: $soft; }
+.killerBig { height: 36dp; font-size: 25dp; line-height: 34dp; font-weight: bold; white-space: nowrap; overflow: hidden; color: $strong; }
+.killerBig.bad { color: $danger; }
+.killerBig.good { color: $good; }
+.killerArm { height: 24dp; font-size: 16dp; line-height: 23dp; font-weight: bold; white-space: nowrap; overflow: hidden; color: $strong; }
+.killerPicture { height: 60dp; margin-top: 4dp; }
+.killerSoft { font-size: 14dp; line-height: 21dp; white-space: nowrap; overflow: hidden; color: $soft; }
+#killerKeys { position: absolute; left: 0; right: 0; bottom: 34dp; display: flex; justify-content: center; align-items: center; }
+/* the radio and the line: docs/orders.md */
+#radio { position: absolute; right: 36dp; top: 28%; width: 400dp; }
+#radioTitle { margin: 0 0 9dp 2dp; font-size: 13dp; line-height: 18dp; letter-spacing: 1dp; color: $text; font-effect: glow( 0dp 2dp $veil/ff ); }
+@keyframes radioComes { from { opacity: 0; } to { opacity: 1; } }
+.radioCard { position: relative; margin-bottom: 9dp; padding: 10dp 16dp 12dp 70dp; box-sizing: border-box; border-radius: 11dp; border: 1dp $tint/26; background-color: $panel/d4; animation: 0.18s cubic-out 1 radioComes; }
+.radioCard.chosen { border-color: $accent; background-color: $panel/ec; decorator: horizontal-gradient( $accent/4c $accent/1c ); }
+.radioEdge { position: absolute; left: 0; top: 11dp; bottom: 11dp; width: 4dp; border-radius: 2dp; background-color: $soft; }
+.radioIcon { position: absolute; left: 24dp; top: 15dp; width: 28dp; height: 28dp; image-color: $soft; }
+.radioTop { display: flex; align-items: baseline; }
+.radioWho { flex: 1 1 0; font-size: 15dp; line-height: 20dp; font-weight: bold; white-space: nowrap; overflow: hidden; color: $strong; }
+.radioAge { flex: 0 0 auto; margin-left: 10dp; font-size: 13dp; line-height: 20dp; color: $soft; }
+.radioSays { margin-top: 2dp; font-size: 14dp; line-height: 20dp; color: $text; }
+.radioAsks { margin-top: 2dp; font-size: 15dp; line-height: 21dp; font-weight: bold; color: $strong; }
+.radioKeys { display: flex; align-items: center; margin-top: 9dp; }
+.radioKeys .downKey { flex: 0 0 auto; font-size: 13dp; line-height: 18dp; background-color: $panel/d0; }
+.radioKeys .downKey.yes { color: $onAccent; border-color: $accent; background-color: $accent; }
+.radioKeys .roamDoes { font-size: 14dp; line-height: 19dp; color: $strong; }
+#radioMore { margin: 0 0 0 4dp; }
+#radioMore .roamDoes { margin-left: 0; font-effect: glow( 0dp 2dp $veil/ff ); }
+#radioMore .downKey { margin-right: 10dp; }
+.radioRail { height: 4dp; margin-top: 10dp; border-radius: 2dp; background-color: $tint/28; }
+.radioLeft { height: 4dp; border-radius: 2dp; background-color: $soft; }
+.ask .radioEdge, .ask .radioLeft { background-color: $warn; }
+.ask .radioIcon { image-color: $warn; }
+.advice .radioEdge, .advice .radioLeft { background-color: $accent; }
+.advice .radioIcon { image-color: $accentLight; }
+.danger .radioEdge, .danger .radioLeft { background-color: $danger; }
+.danger .radioIcon { image-color: $danger; }
+.good .radioEdge, .good .radioLeft { background-color: $good; }
+.good .radioIcon { image-color: $good; }
+#line { position: absolute; left: 36dp; bottom: 128dp; width: 600dp; }
+#lineBox { display: flex; align-items: center; height: 56dp; margin-bottom: 8dp; padding: 0 20dp; box-sizing: border-box; border-radius: 11dp; border: 1dp $accent; background-color: $panel/f0; }
+#lineTyped { flex: 0 0 auto; font-size: 23dp; line-height: 32dp; white-space: pre; color: $strong; }
+@keyframes caretBlinks { from { opacity: 1; } to { opacity: 0.1; } }
+#lineCaret { flex: 0 0 auto; width: 2dp; height: 28dp; margin-left: 3dp; background-color: $accentLight; animation: 0.55s quadratic-in-out infinite alternate caretBlinks; }
+#lineMeant { flex: 1 1 0; margin-left: 20dp; font-size: 14dp; line-height: 19dp; text-align: right; white-space: nowrap; overflow: hidden; color: $soft; }
+.lineGuess { display: flex; align-items: center; height: 46dp; margin-bottom: 6dp; padding: 0 20dp; box-sizing: border-box; border-radius: 11dp; border: 1dp $tint/22; background-color: $panel/dc; }
+.lineGuess.picked { border-color: $accent; background-color: $panel/f0; decorator: horizontal-gradient( $accent/50 $accent/20 ); }
+.lineIcon { flex: 0 0 auto; width: 26dp; height: 26dp; image-color: $strong; }
+.lineWords { flex: 1 1 0; margin-left: 18dp; font-size: 15dp; line-height: 21dp; white-space: nowrap; overflow: hidden; color: $text; }
+.picked .lineWords { font-weight: bold; color: $strong; }
+.linePiece { white-space: pre; }
+.linePiece.typed { color: $accentLight; }
+.lineNote { flex: 0 0 auto; margin-left: 12dp; font-size: 13dp; line-height: 18dp; color: $soft; }
+.waits .lineNote { color: $warn; }
+#lineHelp { margin: 8dp 0 0 4dp; font-size: 13dp; line-height: 18dp; color: $text; font-effect: glow( 0dp 2dp $veil/ff ); }
+@media (max-aspect-ratio: 3/2) { #radio { width: 340dp; } #line { width: 500dp; } }
+/* docs/orders.md: the slices are elements of our own, ModernMenuArc.h */
+#wheel { position: absolute; left: 0; top: 0; right: 0; bottom: 0; animation: 0.12s cubic-out 1 downComes; }
+#wheelShade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: $veil/58; }
+#wheelRing { position: absolute; left: 50%; top: 50%; width: 524dp; height: 524dp; margin: -262dp 0 0 -262dp; }
+arc { position: absolute; left: 0; top: 0; width: 524dp; height: 524dp; }
+.wheelDisc { color: $panel/d0; }
+.wheelSlice { color: $panel/dc; transition: color 0.08s; }
+.wheelSlice.off { color: $panel/90; }
+.wheelSlice.chosen { color: $accent; }
+.wheelSlice.off.chosen { color: $accent/40; }
+.wheelRim { color: $tint/80; }
+.wheelMeans { left: -40dp; top: -40dp; width: 604dp; height: 604dp; color: $panel/dc; transition: color 0.08s; }
+.wheelMeans.off { color: $panel/90; }
+.wheelMeans.chosen { color: $accent; }
+.wheelLabel { position: absolute; width: 120dp; height: 62dp; margin: -33dp 0 0 -60dp; text-align: center; pointer-events: none; }
+.wheelIcon { width: 30dp; height: 30dp; margin: 0 auto 0 auto; image-color: $strong; }
+.wheelName { margin-top: 6dp; font-size: 15dp; line-height: 20dp; font-weight: bold; white-space: nowrap; color: $strong; }
+.wheelLabel.off { opacity: 0.4; }
+.wheelLabel.chosen .wheelIcon { image-color: $onAccent; }
+.wheelLabel.chosen .wheelName { color: $onAccent; }
+.wheelLabel.means { width: 230dp; height: 32dp; margin: -16dp 0 0 -15dp; text-align: left; }
+.wheelLabel.means .wheelIcon { position: absolute; left: 0; top: 1dp; margin: 0; }
+.wheelLabel.means .wheelName { margin: 0 0 0 46dp; line-height: 32dp; color: $strong; font-effect: glow( 0dp 2dp $veil/ff ); }
+.wheelNote { margin-left: 6dp; font-weight: normal; color: $warn; }
+.wheelNote.ready { color: $good; }
+#wheelNeedle { position: absolute; left: 258dp; top: 134dp; width: 8dp; height: 52dp; decorator: vertical-gradient( $accent/ff $accent/00 ); clip: always; transform-origin: 50% 128dp; opacity: 0; }
+#fieldSquad.below { display: none; }
+#wheelMiddle { position: absolute; left: 142dp; top: 196dp; width: 240dp; text-align: center; }
+#wheelWho { height: 22dp; font-size: 14dp; line-height: 20dp; white-space: nowrap; overflow: hidden; color: $good; }
+#wheelTarget { margin-top: 12dp; font-size: 22dp; line-height: 28dp; font-weight: bold; color: $strong; }
+#wheelAbout { margin-top: 2dp; font-size: 14dp; line-height: 19dp; color: $soft; }
+#wheelAsk { position: absolute; left: 470dp; top: -8dp; width: 300dp; font-size: 13dp; line-height: 18dp; letter-spacing: 1dp; white-space: nowrap; color: $text; font-effect: glow( 0dp 2dp $veil/ff ); }
+#wheelSeats { position: absolute; left: 36dp; top: 50%; width: 300dp; height: 470dp; margin-top: -235dp; }
+#wheelTitle { margin: 0 0 10dp 4dp; font-size: 19dp; line-height: 25dp; font-weight: bold; color: $strong; font-effect: glow( 0dp 2dp $veil/ff ); }
+.wheelSeat { display: flex; align-items: center; height: 58dp; margin-bottom: 7dp; padding: 0 16dp 0 14dp; box-sizing: border-box; border-radius: 11dp; border: 1dp $tint/22; background-color: $panel/d8; }
+.wheelSeat.picked { border-color: $accent; background-color: $accent/48; }
+.wheelSeat.away { opacity: 0.55; }
+.wheelNumber { flex: 0 0 auto; width: 24dp; height: 24dp; box-sizing: border-box; border-radius: 6dp; border: 1dp $tint/60; font-size: 13dp; line-height: 21dp; font-weight: bold; text-align: center; color: $strong; }
+.wheelSeat.picked .wheelNumber { color: $onAccent; background-color: $accent; }
+.wheelWords { flex: 1 1 0; margin-left: 14dp; overflow: hidden; }
+.wheelSeatName { font-size: 15dp; line-height: 19dp; font-weight: bold; white-space: nowrap; color: $strong; }
+.wheelSeatAbout { font-size: 13dp; line-height: 17dp; white-space: nowrap; color: $soft; }
+#wheelKeys { position: absolute; left: 0; right: 0; bottom: 60dp; display: flex; justify-content: center; align-items: center; }
+#wheelKeys .downKey { flex: 0 0 auto; font-size: 13dp; line-height: 18dp; background-color: $panel/d0; }
+#wheelKeys .roamDoes { font-size: 14dp; line-height: 19dp; color: $strong; font-effect: glow( 0dp 2dp $veil/ff ); }
+@media (max-height: 900px) { #wheelSeats { top: 47%; } }
+#fieldSquad { position: absolute; left: 20dp; top: 34%; width: 216dp; }
+#fieldSays { display: flex; align-items: center; height: 24dp; font-size: 13dp; line-height: 23dp; color: $strong; white-space: nowrap; font-effect: glow( 0dp 2dp $veil/ff ); }
+#fieldSays .fieldTalks { margin: 0 8dp 0 2dp; }
+.fieldMate { display: flex; align-items: center; width: 128dp; margin-bottom: 5dp; padding: 3dp 8dp 5dp 8dp; border-radius: 6dp; background-color: $panel/68; }
+.fieldMate.whole { width: 200dp; padding: 5dp 9dp 7dp 8dp; background-color: $panel/a0; }
+.fieldMate.away { opacity: 0.45; }
+.fieldIcon { flex: 0 0 auto; width: 20dp; height: 20dp; margin-right: 8dp; }
+.fieldWho { flex: 1 1 0; }
+.fieldLine { display: flex; align-items: center; height: 17dp; }
+.fieldName { flex: 0 1 auto; font-size: 12dp; line-height: 17dp; color: $text; white-space: nowrap; overflow: hidden; }
+.whole .fieldName { font-size: 14dp; font-weight: bold; color: $strong; }
+.fieldTold { flex: 1 0 auto; margin-left: 8dp; font-size: 12dp; line-height: 17dp; text-align: right; white-space: nowrap; color: $soft; }
+.down .fieldTold { color: $danger; font-weight: bold; }
+.hurt .fieldTold, .asks .fieldTold { color: $warn; }
+.fieldTalks { flex: 0 0 auto; width: 7dp; height: 7dp; margin-left: 6dp; border-radius: 3dp; background-color: $accent; animation: 0.5s sine-in-out infinite alternate fieldTalk; }
+@keyframes fieldTalk { from { background-color: $soft; } to { background-color: $accent; } }
+.fieldRail { height: 3dp; margin-top: 2dp; border-radius: 1dp; background-color: $tint/30; }
+.fieldLife { height: 3dp; border-radius: 1dp; background-color: $good; }
+.down .fieldLife { background-color: $danger; }
+.hurt .fieldLife { background-color: $warn; }
+.away .fieldLife { background-color: $soft; }
+/* a small window: the letters stop getting smaller, and so does the list */
+@media (max-height: 900px) {
+	#fieldSquad { width: 250dp; }
+	.fieldMate { width: 150dp; }
+	.fieldMate.whole { width: 234dp; }
+	.fieldName, .fieldTold { font-size: 14dp; }
+	.whole .fieldName { font-size: 16dp; }
+	.fieldLine { height: 19dp; }
+}

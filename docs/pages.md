@@ -142,7 +142,22 @@ What is only seen goes with `showBlock`. What does something has a name of its o
 |---|---|
 | `menuPages` | our main menu, loading screen, pause and end of a round; 0: those of the mod |
 | `spawnPage` | our page of the spawn; 0: the one of the mod |
-| `mateCamera` | on the page of the spawn, the pointer on a mate of the squad: the view over his shoulder |
+| `squadPage` | beside that page, the one of the [squad](squads.md): who is in it and how they are |
+| `arsenalPage` | beside that page, the one of the [weapons](arsenal.md): what goes on them and what it changes |
+| `squadList` | while he plays, his squad at the side of the screen |
+| `downScreen` | who lies there sees how long a medic can still help him, and how to give up |
+| `orderWheel` | a leader and a commander hold the key of the rose: our [wheel of the orders](orders.md) opens; 0: the rose of the mod |
+| `radioList` | what waits for the answer of a leader or a commander is a list of ours, with two keys; 0: the lines of the game |
+| `orderLine` | a leader and a commander can write an order: two letters of a squad and of a place |
+| `commandPage` | the tab of [the commander](commander.md), and our page in place of the screen that the mod has for him |
+| `battlePlan` | a commander draws [a plan of several steps](battle-plan.md), and the server sends each squad its part |
+| `commandSky` | his map goes over into the level itself, seen from above, where the camera of the game is allowed to be |
+| `damageNumbers` | over whom he hits, [how much it was](combat.md); the server has a rule of its own, `openbf2.combat.damageNumbers` |
+| `healthLoss` | on the bar of his life in the HUD of the mod, [what he has just lost of it](combat.md) |
+| `killerView` | who has been killed may look at the one who did it; likewise, `openbf2.combat.killerView` |
+| `music` | what the mod wants to be heard at its menu and on our pages, in [Menu/Music.con](music.md) |
+| `squadLead` | a leader names the next one, and members replace one who does nothing for minutes |
+| `mateCamera` | [the camera on the helmet](cameras.md) of a mate: on the pages of the spawn and of the squad, and for the commander |
 | `placeView` | behind that page, the place where he is going to come in; 0: what the game shows a player who waits |
 | `flyIn` | from there into the soldier, when he comes in |
 | `weaponView` | on that page, the thing of the kit that he has pressed stands before him in three dimensions |
@@ -151,10 +166,11 @@ What is only seen goes with `showBlock`. What does something has a name of its o
 | `accessories` | sights, silencers, ... of Menu/Accessories on the weapons, of bots too |
 | `weight` | the weights of Menu/KitBuilder count |
 | `arrangePages` | players arrange the pages for themselves: they move, size and hide blocks |
+| `career` | [the career](career.md) of the player: ranks, weapons that open, badges and medals, and its page; 0: nothing is counted |
 | `autoPictures` | photos of a level that has none are taken by the game |
 | `autoMinimap` | and its minimap |
 
-Whatever is added to the pages later gets its own name here, so that a mod can do without it: a mod about 1944 wants no camera on the shoulder of a mate.
+Whatever is added to the pages later gets its own name here, so that a mod can do without it: a mod about 1944 wants no camera on the helmet of a mate.
 
 ## The player's own arrangement
 
@@ -184,6 +200,8 @@ pageBuilder.setFeature arrangePages 0
 |---|---|---|
 | every page | `message` | `page`, `button`, `button.hover`, `button.strong`, `button.strong.hover`, `button.off`, `map.title`, `map.kind`, `map.widen`, `map.tabs`, `map.tab`, `map.tab.chosen`, `map.across`, `map.up`, `map.line`, `map.letter`, `map.hatching`, `map.flag`, `map.name`, `map.vehicle`, `map.place`, `map.inset`, `map.tools`, `map.bands`, `map.band.first`, `map.band.second`, `map.band.free`, `map.tickets`, `map.force` |
 | `spawn` | `army`, `classes`, `squad`, `question`, `chat`, `kit`, `choices`, `weight`, `map`, `places`, `go`, `show`, `shadeTop`, `shadeBottom`, `shadeLeft`, `shadeRight` | `army.flag`, `army.name`, `army.button`, `army.button.hover`, `army.arrange`, `classes.item`, `classes.item.hover`, `classes.item.chosen`, `squad.title`, `squad.item`, `squad.item.hover`, `squad.item.gone`, `squad.item.leader`, `squad.icon`, `squad.action`, `squad.commander`, `question.button`, `chat.line`, `chat.line.side`, `chat.line.enemy`, `chat.line.squad`, `chat.to`, `chat.field`, `chat.action`, `kit.item`, `kit.item.hover`, `kit.item.chosen`, `kit.item.fixed`, `kit.kind`, `kit.icon`, `kit.name`, `kit.count`, `choices.title`, `choices.item`, `choices.item.hover`, `choices.item.chosen`, `choices.item.off`, `choices.icon`, `choices.name`, `choices.why`, `choices.accessories`, `choices.accessories.kind`, `choices.accessory`, `choices.accessory.chosen`, `weight.text`, `weight.bar`, `weight.fill`, `places.title`, `places.item`, `places.item.hover`, `places.item.chosen`, `places.item.off`, `places.hint`, `go.hover`, `go.off`, `go.asked` |
+| `squad` | `tabs`, `match`, `men`, `one`, `inside`, `question`, `chat`, `map`, `orders` | `tabs.item`, `tabs.item.hover`, `tabs.item.chosen`, `men.title`, `men.leader`, `men.item`, `men.item.hover`, `men.item.chosen`, `men.item.down`, `men.item.hurt`, `men.item.away`, `men.name`, `men.about`, `men.icon`, `men.bar`, `men.life`, `men.action`, `men.action.hover`, `men.row`, `one.name`, `one.button`, `one.fact`, `question.button`, `orders.item`, `orders.name`, `go` |
+| `field` | `squad` | `squad.item`, `squad.item.whole`, `squad.item.down`, `squad.item.hurt`, `squad.item.away`, `squad.name`, `squad.told`, `squad.icon`, `squad.bar`, `squad.life` |
 | `loading` | `map`, `about`, `work`, `foot`, `bar`, `veil`, `dusk` | `about.mode`, `about.title`, `about.teams`, `about.text`, `about.goal`, `facts`, `facts.item`, `facts.value`, `tip`, `foot.first`, `foot.step`, `foot.item`, `foot.left`, `foot.percent`, `foot.ready`, `bar.fill`, `picture` |
 | `main` | `login`, `entries`, `player`, `version`, `shadow` | `login.title`, `login.profile`, `login.profile.chosen`, `entries.title`, `entries.item`, `entries.item.hover`, `entries.note`, `sheet`, `sheet.top`, `maps`, `maps.item`, `maps.item.hover`, `maps.item.chosen`, `map`, `setup`, `setup.tab`, `setup.tab.chosen`, `rules.line`, `rules.name`, `rules.advice`, `chip`, `chip.hover`, `chip.chosen`, `servers`, `servers.item`, `servers.item.hover`, `servers.item.chosen` |
 | `pause` | `entries`, `shadow` | `entries.title`, `entries.item`, `entries.item.hover`, `entries.note` |

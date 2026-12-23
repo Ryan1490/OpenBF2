@@ -58,7 +58,8 @@ public:
     /* +0x180 */ int m_loadUnload;      // = 0   sendClientMapInfo increments it
     /* +0x184 */ int m_gameId;          // = -1  [INFERRED name]
 
-    // [CHOSEN, not recovered] docs/weather.md: ClientInfo::m_seesWeather of this client.
+    // [CHOSEN, not recovered] docs/weather.md: of the ClientInfo of this client.
+    bool m_ofOurs;
     bool m_seesWeather;
     bool m_hasSpoken;                   // its ClientInfo is here
     bool m_knowsKits;                   // [CHOSEN, not recovered] docs/kits.md: it has answered kits::kRulesBlock

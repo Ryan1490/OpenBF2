@@ -28,11 +28,14 @@ requests of the command line (`+joinServer`, `+hostServer`, `+playNow`) after th
 
 - **Main menu**: profiles (choose, create, delete, log in to an account); *Solo*, a match alone with bots; *Multiplayer*, with the server
   list, a server by its address, and a match that the local network sees. Both kinds of match have the same [rules](match-rules.md). Statistics, demos, mods and a new online account are in the original menu, one click away.
+  While the engine makes shaders ahead, a bar at the lower right says how many are ready; nothing waits for it ([renderer and shaders](graphics-settings.md#renderer-and-shaders)).
 - **Pause**: the menu key in a game. The game goes on behind it, out of focus. The main menu is not loaded, so nothing is
   waited for; leaving the match opens it, since the engine answers a menu's requests in a menu only.
-  *Respawn* lets the player's own soldier die, as the original menu has it (`Game::giveUp`).
+  Nothing of the soldier is here: his kit, his place and the end of his life are on the page of the spawn, as in the original game.
 - **Spawn**, unless the player prefers that of the mod: classes, a kit to put together, squads and the map card in place of the spawn screen of the mod
   ([kits](kits.md)). The game is seen behind it.
+- **Squad**, the second tab of that page: who is in it and how they are, its orders, who leads it, the squads that he can join ([squads](squads.md)).
+  During the match a small list of the squad stays at the side of the screen.
 - **Loading**: the map's own pictures, name and briefing, the [map card](maps.md), the settings of the match, hints with the player's
   own keys, a bar that runs evenly ([level loading](loading.md)) and what is being loaded. A small box says that the mesh of the bots
   is being made, and goes when it is there. The button to enter comes when the level is ready.
@@ -83,6 +86,15 @@ first entry; the page of a load that has ended leaves it where it is.
 
 A script of keys (`BF2_INPUT_SCRIPT`) proves nothing of this: it goes past the devices, and the game takes itself for the window in front
 meanwhile. It takes the real mouse and a second window.
+
+## The options
+
+A choice of two or three short words shows all of them. How a key works (hold or toggle) stands below that key. "Reset" is pressed twice, and
+means the tab that is open. The tabs of the picture say how busy the computer is: processor, graphics card and memory, by Windows' own counters, once a
+second and only while the page is open (`Game/MachineWatch`).
+
+`previews/<setting>=<value>.jpg` beside the pages, or `previews/<setting>.jpg`, is a small picture of what the chosen row does as it stands now. A mod
+can bring its own in `ModernMenu/previews`.
 
 ## A mod's own pages
 

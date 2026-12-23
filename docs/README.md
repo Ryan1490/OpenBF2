@@ -30,6 +30,7 @@ contribution workflow and validation requirements.
 | Level loading: loading screen, reading ahead, `LoadTime.log` | [Level loading](loading.md) |
 | Levels in the menu: map card, pictures, `map.con` in place of the `.desc` | [Levels](maps.md) |
 | Work shared out over the processor's cores, soldier poses, `BF2_JOBS` | [Jobs](jobs.md) |
+| Searches for the objects in view that leave out the ones with nothing to draw, `BF2_GRID_MARKS` | [Grid search](grid-search.md) |
 | The simulation step of a local game spread over several frames, `game.splitStep` | [Split step](split-step.md) |
 | Editor console commands and script undo | [Editor console guide](editor-console.md) |
 | Per-frame processor and graphics card times, draws and captures during a demo | [Render measurements](render-measure.md) |

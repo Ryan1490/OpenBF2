@@ -26,6 +26,8 @@
 #include "../Scene/Object/PlayerManager.h"
 #include "../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../Sound/BfSound.h"
+#include "OwnSpawnPage.h"
+#include "OwnWheel.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -66,6 +68,14 @@ bool BF2HudManager::filterGameInput(io::GameInput& input)
         && !isChatActive() && !isSquadRenameActive() && !isSquadCreateActive())
         gameLogic->togglePause();
     if (gameLogic->getGameStatus() != 1) return true;
+    // [CHOSEN, not recovered] docs/orders.md
+    if (ownWheel().writes && ownWheel().writes()) {
+        for (int i = 0; i != 74; ++i)
+            input.inputs[i] = 0.0f;
+        return true;
+    }
+    if (ownWheel().key && ownWheel().key(pressed(33))) clearMappedInput(input, 33);
+    if (ownSpawnPage().covers) clearMappedInput(input, 60);     // docs/commander.md
     m_field229 = pressed(12) || pressed(11);
     m_field22a = pressed(9) || pressed(10);
     if (pressed(71)) { toggleHudMode(28); goto commonTail; }
@@ -230,6 +240,7 @@ bool BF2HudManager::filterGameInput(io::GameInput& input)
         consoleCharCount = 0; consoleCharRead = consoleCharWrite;
         toggleSaySquad(isCommanderShown()); goto commonTail;
     }
+    if ((pressed(47) || pressed(48)) && ownWheel().answers && ownWheel().answers(pressed(47))) goto commonTail;      // [CHOSEN, not recovered]
     if (pressed(47)) { if (m_field100) m_field100->reply(true); goto commonTail; }
     if (pressed(48)) { if (m_field100) m_field100->reply(false); goto commonTail; }
     if (pressed(49) && m_field100 && m_field100->getCount(2) > 0) {

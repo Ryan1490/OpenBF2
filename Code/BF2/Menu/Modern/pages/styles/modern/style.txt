@@ -25,6 +25,7 @@ colour.tint | #ffffff
 colour.shade | #000000
 colour.warn | #ffb454
 colour.danger | #d2453d
+colour.good | #7bd88f
 colour.side1 | #ff8a7f
 colour.side2 | #7fbcff
 colour.free | #e2e6ec

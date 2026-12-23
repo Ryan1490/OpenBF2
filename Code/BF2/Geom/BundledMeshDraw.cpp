@@ -191,6 +191,7 @@ void BundledMesh::draw(void*,void*,void*)
     { m_heightFrame=frame;updateHeightOverTerrain(); }
     void* const view=slot<void*>(dx9rend::g_rendererBase,0x48);
     const Mat4* const transform=getGeometryTransformation();
+    if(weatherfx::inClouds(position(*transform)))return;       // [CHOSEN, not recovered] docs/weather.md: lost in the clouds
     const Mat4& camera=slot<const Mat4&>(view,0x64);
     const Vec3 difference=rendmath::subtract(position(camera),position(*transform));   // PE 0x1007AFE0
     m_distanceToCamera=static_cast<float>(std::sqrt(
@@ -368,9 +369,14 @@ void BundledMesh::draw(void*,void*,void*)
     typedef unsigned int(__thiscall* Caps)(void*,int);
     const unsigned int caps=reinterpret_cast<Caps>((*reinterpret_cast<void***>(video))[1])(video,4);
 
+    if(m_paint<0)                                        // [CHOSEN, not recovered] docs/accessories.md, "Other colours"
+    {
+        const world::IObjectTemplate* const whose=m_ownerObject?static_cast<world::IObject*>(m_ownerObject)->getTemplate():0;
+        m_paint=whose?bundledMeshPaintOf(whose->getName()):0;
+    }
     for(unsigned int index=0;index<materialCount;++index)
     {
-        BundledMeshMaterial* const material=(*m_lodMaterials)[index];
+        BundledMeshMaterial* const material=m_paint>0?m_template->painted((*m_lodMaterials)[index],m_paint):(*m_lodMaterials)[index];
         BundledMeshState* const state=material->m_state;
         unsigned int mask=materialFeatures(material,false,caps);
         if(inside && !(mask&0x1000))mask=(mask&~0x100u)|0x200u;
@@ -457,7 +463,7 @@ void BundledMesh::draw(void*,void*,void*)
             }
         }
         // [CHOSEN, not recovered] docs/sun-shadows.md: 1 for what is seen in first person.
-        if(sunshadows::active())
+        if(sunshadows::active() || weatherfx::active())
         {
             float marked[4]={firstPerson?1.0f:0.0f,0.0f,0.0f,0.0f};
             if(weatherfx::active())             // docs/weather.md: the water and the snow on it, and the rain

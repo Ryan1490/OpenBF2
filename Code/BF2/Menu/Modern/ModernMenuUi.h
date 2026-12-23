@@ -30,11 +30,14 @@ struct SettingRow
     std::string value;
     Kind        kind = Kind::Choice;
     int         place = 0, places = 0;      // where the value stands among those offered
+    std::vector<std::string> all;           // of a Choice with two or three of them: these
     float       fraction = 0.0f;            // of a Slider, 0 to 1
     When        when = AtOnce;
     int         cpu = 0, gpu = 0, memory = 0;   // 0 to 3
     bool        waits = false;              // chosen, not in force yet
     bool        lightened = false;          // by the level or the wanted frame rate
+    bool        off = false;                // cannot be changed now
+    std::string why, whyAbout;              // the names of a text that says so, or what else is to know, and of what "#" in it stands for
 };
 
 // An action and its two keys. A key is written as the keyboard calls it, or is the name of a text after "@".
@@ -51,6 +54,9 @@ struct Status
 {
     float        framesPerSecond = 0.0f;
     unsigned int videoMegabytesUsed = 0, videoMegabytes = 0;    // 0 unknown
+    std::string  processor, card;                               // their names; empty: not known
+    int          processorUse = -1, cardUse = -1;               // percent; -1 unknown
+    unsigned int memoryUsed = 0, memory = 0, memoryOfGame = 0;
 };
 
 // How the player wants all pages to look.
@@ -116,9 +122,9 @@ public:
     virtual bool confirming(float& secondsLeft) = 0;            // a new resolution
     virtual void confirm(bool keep) = 0;
 
-    virtual std::string keyLabel() = 0;                         // of the key that opens the page
-    virtual bool waitsForKey() = 0;
-    virtual void changeKey() = 0;
+    virtual std::string keyLabel(const std::string& setting) = 0;                         // of the key that opens the page
+    virtual bool waitsForKey(const std::string& setting) = 0;
+    virtual void changeKey(const std::string& setting) = 0;
 
     virtual void open() = 0;
     virtual void close() = 0;
@@ -130,11 +136,11 @@ public:
     virtual const dice::hfe::pages::Layout* layout() { return nullptr; }
     virtual void keep(const dice::hfe::pages::Layout&) {}
     virtual std::string exported(const std::string& page, const std::string& lines) { (void)page; (void)lines; return std::string(); }     // as a file; its name
-    virtual void arrange() {}                                   // the options go, and the page behind them is arranged
+    virtual void arrange(const std::string&) {}                                   // the options go, and the page behind them is arranged
 };
 
 // The options, the button in the original main menu that opens them, and the pages of docs/modern-menu.md.
-enum class Page { Settings, Corner, Home, Pause, Loading, Round, Sheet, Leaving, Spawn };       // Sheet: a map card by itself, for a picture
+enum class Page { Settings, Corner, Home, Pause, Loading, Round, Sheet, Leaving, Spawn, Squad, Arsenal, Command };       // Sheet: a map card by itself, for a picture
 
 enum class Cursor { Arrow, Hand, Text, Move };
 
@@ -146,6 +152,8 @@ public:
     virtual ~Ui() {}
     // Draws into the current render target of an IDirect3DDevice9, `width` by `height`. False when it cannot.
     virtual bool draw(Page page, void* device, int width, int height) = 0;
+    // What our pages show over the match while he plays and none of them has the screen. False when it cannot.
+    virtual bool field(void* device, int width, int height) = 0;
     // Much of the page changes at one stroke with the next draw(): another view, another tab. This one showed it as it was;
     // the picture is to be kept and faded over what comes. Never for a player who wants no movement.
     virtual bool turned() = 0;
@@ -153,7 +161,7 @@ public:
     // The page as it was drawn last, because another one takes its place.
     virtual bool drawAgain(void* device, int width, int height) = 0;
     virtual void mouseMove(int x, int y) = 0;                   // pixels of the render target
-    virtual void mouseButton(bool down) = 0;
+    virtual void mouseButton(bool down, int which = 0) = 0;      // 0: the left one, 1: the right one
     virtual void mouseWheel(float notches) = 0;                 // away from the player is positive
     virtual void key(Key key) = 0;                              // on the options
     // On the other pages: a key of Windows, and what it writes. False when the page has no use for the key.

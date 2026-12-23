@@ -41,8 +41,11 @@ Settings& settings();
 // How far the shadows of this frame reach, metres in front of the camera.
 float farRange();
 
-// True while the shaders in use can read the maps, whether or not they are switched on.
+// True when the engine's shaders are there and the graphics card can draw the maps that they read.
+bool possible();
+// The same for this level, whether or not they are switched on: a night map has shaders of its own (docs/engine-shaders.md).
 bool supported();
+void shadersChosen();                       // for the level that comes next: whose they are can be seen now
 
 // True when this frame's maps are drawn, or the last frame's were: what the game hands to the shaders
 // before the maps of a frame are drawn depends on it.
@@ -101,6 +104,8 @@ bool readyFromAbove();
 // The box of the ground with what stands on it, and a number that changes with what stands there.
 bool groundOf(float* low, float* high);
 unsigned int changesOfLevel();
+// The part of it, x and z, that has changed since this was last asked. False if there is none.
+bool changedArea(float* low, float* high);
 
 // Forgets the level's geometry, at its unloading.
 void forgetLevel();

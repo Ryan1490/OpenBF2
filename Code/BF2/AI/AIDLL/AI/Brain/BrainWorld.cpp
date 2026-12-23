@@ -6,6 +6,7 @@
 #include <map>
 
 #include "BrainSettings.h"
+#include "CommanderBrain.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/SensedObject.h"
 #include "../AIBot/SquadCoordinator.h"
@@ -96,7 +97,7 @@ bool ledByPlayer(Bot* bot)
 {
     SquadCoordinator* const squad = squadOf(bot);
     SquadMember* const leader = squad ? squad->getSquadLeader() : 0;
-    return leader && !leader->isBot();
+    return leader && !leader->isBot() && !isLeaderAway(bot->getSide(), squad->getSquadId() + 1);
 }
 
 bool clearLine(const Vec3& from, const Vec3& to, IAIObject* ignore, IAIObject* alsoIgnore)
@@ -153,6 +154,55 @@ bool isGone(Information* info)
     IAIObject* const object = info ? info->getAIObject() : 0;
     IAIObjectPhysical* const physical = object ? object->getPhysical() : 0;
     return !physical || physical->getManDown() || !(physical->getHealth() > 0.0f);
+}
+
+void teamContacts(int side, double age, std::vector<Contact>& out)
+{
+    freshen();
+    const double time = now();
+    out.clear();
+    std::map<unsigned int, std::size_t> place;
+    for (std::map<int, Book>::const_iterator book = books.begin(); book != books.end(); ++book)
+    {
+        if (book->first >= 100000 || book->first / 1000 != side)
+            continue;
+        for (Book::const_iterator it = book->second.begin(); it != book->second.end(); ++it)
+        {
+            const Contact& contact = it->second.contact;
+            if (time - contact.time > age || (contact.handle == kNobody && !contact.sure && !(it->first & kFireKey)))
+                continue;
+            const std::map<unsigned int, std::size_t>::const_iterator known = place.find(it->first);
+            if (known == place.end())
+            {
+                place[it->first] = out.size();
+                out.push_back(contact);
+            }
+            else if (out[known->second].time < contact.time)
+                out[known->second] = contact;
+        }
+    }
+}
+
+void tellSquad(int key, const Vec3& at, bool soldier)
+{
+    freshen();
+    const double time = now();
+    Book& book = books[key];
+    for (Book::iterator it = book.begin(); it != book.end(); ++it)
+        if (it->second.contact.sure && time - it->second.contact.time < 4.0 && flat(it->second.contact.place, at) < 15.0f)
+            return;
+    // A point on the map, not a face: rounded as what one hears.
+    const int x = static_cast<int>(std::floor(at.x / 8.0f)), z = static_cast<int>(std::floor(at.z / 8.0f));
+    Known& known = book[kFireKey | ((static_cast<unsigned int>(x) & 0x7FFFu) << 15) | (static_cast<unsigned int>(z) & 0x7FFFu)];
+    known.contact.handle = kNobody;
+    known.contact.place.x = x * 8.0f + 4.0f;
+    known.contact.place.y = soldier ? at.y - kOrigin : at.y;
+    known.contact.place.z = z * 8.0f + 4.0f;
+    known.contact.time = time;
+    known.contact.soldier = soldier;
+    known.contact.armoured = false;
+    known.contact.sure = false;
+    known.by = at;
 }
 
 IAIObject* objectOf(const Contact& contact)

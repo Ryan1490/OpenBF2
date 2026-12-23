@@ -4,6 +4,7 @@
 #define GAME_KITS_WEAPONVARIANTS_H
 
 #include "Accessories.h"
+#include "../../Math/Vec3.h"
 
 namespace dice {
 namespace hfe {
@@ -27,6 +28,15 @@ const world::IObjectTemplate* baseOf(const world::IObjectTemplate* weapon);
 
 const std::vector<std::string>& accessoriesOn(const world::IObjectTemplate* weapon);     // that was made here
 
+// Of any weapon, also of a variant that the mod has: which one it is, with what on it, and the weapon of the mod whose mesh one sees.
+struct What
+{
+    std::string              weapon;
+    std::vector<std::string> with;
+    std::string              mesh;
+};
+What whatIs(const world::IObjectTemplate* weapon);
+
 // How a weapon that was made here moves in the view when he aims, because he looks through something else than its own sights: right, up and
 // ahead in metres, and round his eye with the nose down, in degrees. False: not at all.
 bool aimOf(const world::IObjectTemplate* weapon, float (&shift)[4]);
@@ -34,6 +44,9 @@ bool aimOf(const world::IObjectTemplate* weapon, float (&shift)[4]);
 // A part of a weapon that was made here, on the mesh of the weapon that is drawn now: his own, or that of the `others`, which lies elsewhere in its
 // space. By how much is measured once.
 void standOn(const world::IObject& weapon, world::IObject& part, void* weaponGeometry, void* partGeometry, bool others);
+
+// How far the mesh of a weapon for the others lies from the one in his own hands, in its space. False: they are not loaded yet.
+bool othersAway(const world::IObject& weapon, Vec3& away);
 
 // Once a level is loaded: from then on the renderer gets the dot in the sight of the weapon in the player's hands (RendMisc/SightDot.h).
 void dotsBegin();

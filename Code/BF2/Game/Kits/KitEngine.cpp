@@ -1,8 +1,15 @@
 // [CHOSEN, not recovered] See KitEngine.h.
 #include "KitEngine.h"
+#include "../Command/CommandServer.h"
 #include "KitContents.h"
+#include "WeaponRays.h"
 #include "WeaponVariants.h"
+#include "../Arsenal/WeaponReader.h"
+#include "../Combat/CombatEngine.h"
 #include "../Pages/PagesEngine.h"
+#if !DEDICATED
+#include "../Career/CareerEngine.h"
+#endif
 
 #include "../GameClient/GameClient.h"
 #include "../GameLogic/ServerGameLogic.h"
@@ -210,7 +217,8 @@ bool s_sameRack = false;                        // the server that this client i
 bool s_botsChoose = true;
 bool s_squadView = true;
 bool s_mateHere = true;                         // the server that this client is on lets him look over the shoulder of a mate
-bool s_unlockAll = false;
+int  s_unlocks = EarnedUnlocks;
+bool s_waitAfterDown = false;
 bool s_toldGuns = false;
 std::map<int, int> s_looks;                     // on the server: at whom a player looks
 int  s_looksAt = -1;                            // the player of this computer
@@ -253,26 +261,43 @@ bool lookReceived(world::IPlayer* player, const void* data, unsigned int size)
 
 world::IPlayer* lookedAt(world::IPlayer& player)
 {
+    const std::map<int, int>::const_iterator asked = s_looks.find(player.getId());
+    if (asked != s_looks.end() && (!player.getIsAlive() || player.getIsManDown()) && combat::looksAt(player.getId(), asked->second))
+    {
+        world::IPlayer* const killer = world::playerManager->getPlayerFromId(asked->second);
+        return killer && killer->getIsAlive() && killer->getCamera() ? killer : 0;
+    }
     const std::map<int, int>::const_iterator one = squadView() ? s_looks.find(player.getId()) : s_looks.end();
-    if (one == s_looks.end() || player.getIsAlive() || !player.getSquadId())
+    // docs/cameras.md: who commands sees through everybody of his side, over the dish; who waits to come in, through his squad.
+    const bool commands = player.getIsCommander() && player.getIsAlive() && command::seesCameras(player.getTeam());
+    const bool waits = !player.getIsAlive() || player.getIsSquadLeader();       // a leader has the men of his squad while he fights, too
+    if (one == s_looks.end() || (!commands && (!waits || !player.getSquadId() || !command::squadSees(player.getTeam()))))
         return 0;
     world::IPlayer* const mate = world::playerManager->getPlayerFromId(one->second);
     return mate && mate != &player && mate->getIsAlive() && mate->getCamera() && mate->getTeam() == player.getTeam()
-                   && mate->getSquadId() == player.getSquadId() ? mate : 0;
+                   && (commands || mate->getSquadId() == player.getSquadId()) ? mate : 0;
 }
 
 void openUnlocks()
 {
     if (gameLogic && gameLogic->isServer())
-        static_cast<ServerGameLogic*>(gameLogic)->setUnlockAll(s_unlockAll);
+        static_cast<ServerGameLogic*>(gameLogic)->setUnlockAll(s_unlocks != EarnedUnlocks);
 }
 
-bool unlockAll() { return s_unlockAll; }
-void setUnlockAll(bool on)
+int  unlocks() { return s_unlocks; }
+void setUnlocks(int value)
 {
-    s_unlockAll = on;
+    const int wanted = value == EveryUnlock || value == OfCareer ? value : EarnedUnlocks;
+    if (wanted == s_unlocks)
+        return;
+    s_unlocks = wanted;
     openUnlocks();
 }
+bool unlockAll() { return s_unlocks == EveryUnlock; }
+void setUnlockAll(bool on) { setUnlocks(on ? EveryUnlock : EarnedUnlocks); }
+
+bool waitAfterDown() { return s_waitAfterDown; }
+void setWaitAfterDown(bool on) { s_waitAfterDown = on; }
 
 bool accessories() { return (isGuest() ? s_sameRack : s_accessories) && pages::feature("accessories"); }
 void setAccessories(bool on)
@@ -316,12 +341,16 @@ void levelBegins()
     s_files.clear();
     s_serverMixing = isGuest() ? s_serverMixing : -1;
     variantsEnd();
+#if !DEDICATED
+    arsenal::forget();
+#endif
     s_wishes.clear();                           // the other level has other armies; each player tells his own again
     s_chosen.clear();
     s_looks.clear();
+    weaponrays::levelBegins();
     s_looksAt = -1;
     s_toldGuns = false;
-    if (s_unlockAll)
+    if (s_unlocks != EarnedUnlocks)
         openUnlocks();                          // the logic of the level is a new one
 }
 
@@ -357,6 +386,7 @@ const File* fileOf(int team, int place)
 
 void preCacheThings()
 {
+    const unsigned int before = world::objectTemplateManager ? world::objectTemplateManager->getTemplateCount() : 0;
     list();
     std::vector<std::string> weapons;
     std::set<std::string> known;
@@ -378,6 +408,9 @@ void preCacheThings()
     if (isGuest() || s_accessories)
         preCacheVariants(weapons);
     dotsBegin();
+    // None: else somebody whose mod has other files here would call all later ones by other numbers.
+    if (world::objectTemplateManager && world::objectTemplateManager->getTemplateCount() != before)
+        std::fprintf(stderr, "Kits: %u templates of the game were made early\n", world::objectTemplateManager->getTemplateCount() - before);
 }
 
 bool asTheMod(int team, int place) { return mixing() == AsTheMod && !fileOf(team, place); }
@@ -386,6 +419,12 @@ const world::IObjectTemplate* templateOf(const std::string& item)
 {
     const world::IObjectTemplate* const found = world::objectTemplateManager ? world::objectTemplateManager->getTemplate(item) : 0;
     return found && const_cast<world::IObjectTemplate*>(found)->queryInterface(world::IID_IItemTemplate) ? found : 0;
+}
+
+int slotOf(const world::IObjectTemplate* thing)
+{
+    world::IItemTemplate* const item = thing ? static_cast<world::IItemTemplate*>(const_cast<world::IObjectTemplate*>(thing)->queryInterface(world::IID_IItemTemplate)) : 0;
+    return item ? item->getItemIndex() : 0;
 }
 
 std::vector<Offer> offersFor(int team, int place)
@@ -468,7 +507,15 @@ void fill(world::IObject* object, world::IPlayer* player)
     const std::vector<Choice> given = accepted(*own, offersFor(team, place), file && pages::feature("weight") ? file->maxWeight : 0.0, wanted,
         [&](const std::string& item) { return carried(team, item); },
         [&](const Offer& offer) { return offer.level == 0 || player->isUnlocked(offer.place, team, offer.level); },
-        [](const std::string& item, const std::vector<std::string>& with) { return s_accessories ? chosen(rack(), item, with) : std::vector<std::string>(); });
+        [&](const std::string& item, const std::vector<std::string>& with) {
+            std::vector<std::string> on = s_accessories ? chosen(rack(), item, with) : std::vector<std::string>();
+#if !DEDICATED
+            // docs/career.md: what the player of this computer has not opened yet, where his career decides.
+            if (!player->getIsAIPlayer() && player == world::playerManager->getLocalHumanPlayer())
+                on.erase(std::remove_if(on.begin(), on.end(), [&](const std::string& name) { long now, least; return career::closed(item, name, now, least); }), on.end());
+#endif
+            return on;
+        });
     std::vector<Thing> things;
     for (const Choice& choice : given)
     {
@@ -476,6 +523,18 @@ void fill(world::IObject* object, world::IPlayer* player)
         const Thing thing = { choice.slot, equipped ? equipped : templateOf(choice.item) };
         things.push_back(thing);
     }
+    // What comes with an accessory, in the place that its own files give it, instead of whatever is there.
+    for (const Choice& choice : given)
+        for (const std::string& name : weaponsWith(rack(), choice.with))
+        {
+            const world::IObjectTemplate* const brought = templateOf(name);
+            const int slot = brought ? slotOf(brought) : 0;
+            if (slot < kFirstSlot || slot > kLastSlot || slot == choice.slot)
+                continue;
+            things.erase(std::remove_if(things.begin(), things.end(), [slot](const Thing& thing) { return thing.slot == slot; }), things.end());
+            const Thing thing = { slot, brought };
+            things.push_back(thing);
+        }
     if (things.empty())
         return;
     dress(*static_cast<world::Kit*>(object), things);

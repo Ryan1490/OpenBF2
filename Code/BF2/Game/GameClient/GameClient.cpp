@@ -41,6 +41,10 @@
 #include "../GameServer/ServerInfo.h"
 #include "../Weather/WeatherEngine.h"            // [CHOSEN, not recovered] docs/weather.md
 #include "../Kits/KitEngine.h"                  // [CHOSEN, not recovered] docs/kits.md
+#include "../Combat/CombatEngine.h"             // [CHOSEN, not recovered] docs/combat.md
+#include "../Orders/PlanEngine.h"             // [CHOSEN, not recovered] docs/battle-plan.md
+#include "../Records/RecordEngine.h"          // [CHOSEN, not recovered] docs/records.md
+#include "../Squads/SquadEngine.h"              // [CHOSEN, not recovered] docs/squads.md
 #include "../GameLogic/ActionBuffer.h"           // connectionWatchdog: the buffer size gate
 #include "../Common/PlayerActionManager.h"        // queueLocalAction: the send array
 #include "../Common/PlayerAction.h"               // sampleLocalInput: the set/get round trip
@@ -88,6 +92,7 @@
 #include "../../Menu/BF2HudManager.h"
 #include "../../Menu/ISwiffHost.h"
 #include "../Common/DataBlockManager.h"              // DataBlockReadyEvent (the node), enqueueDataBlock
+#include "../Command/CommandEngine.h"                 // [CHOSEN, not recovered] docs/bot-commander.md
 #include "../GameEvents/ContentCheckEvent.h"         // the 0x3C event block 2 sends when content checking is on
 #include "../GameServer/ClientInfo.h"                // block 0's answer, data block 1
 #include "../EndOfRoundInfo.h"                       // block 8's compressed post-round payload
@@ -364,6 +369,7 @@ bool GameClient::load()
     levelPath += "/";
     settings->stringSet(std::string("GSLoadLevel"), m_mapInfo.getMapName());
     graphics::levelBegins();                         // [CHOSEN, not recovered] docs/graphics-settings.md
+    engineShadersForLevel(m_mapInfo.getMapName());   // [CHOSEN, not recovered] docs/engine-shaders.md
     eventManager->postEvent(ECCore, 2, const_cast<char*>(m_mapInfo.getMapName().c_str()), 0.0f);
 
     const int resolveMode = io::fileManager->getFileResolveMode();
@@ -2484,6 +2490,37 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
         kits::rulesReceived(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
         return;
     }
+    if (static_cast<DataBlockReadyEvent*>(node)->m_blockEventId == combat::kHitsBlock)          // [CHOSEN, not recovered] docs/combat.md
+    {
+        combat::hitsReceived(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
+        return;
+    }
+    if (static_cast<DataBlockReadyEvent*>(node)->m_blockEventId == combat::kDeathBlock)
+    {
+        combat::deathReceived(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
+        return;
+    }
+    if (static_cast<DataBlockReadyEvent*>(node)->m_blockEventId == squads::kStateBlock)         // [CHOSEN, not recovered] docs/squads.md
+    {
+        squads::stateReceived(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
+        return;
+    }
+    if (static_cast<DataBlockReadyEvent*>(node)->m_blockEventId == records::kSheetBlock)        // [CHOSEN, not recovered] docs/records.md
+    {
+        records::sheetReceived(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
+        return;
+    }
+    if (static_cast<DataBlockReadyEvent*>(node)->m_blockEventId == plan::kBlock)                // [CHOSEN, not recovered] docs/battle-plan.md
+    {
+        plan::shownReceived(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
+        return;
+    }
+    if (static_cast<DataBlockReadyEvent*>(node)->m_blockEventId == command::kStateBlock)        // [CHOSEN, not recovered] docs/bot-commander.md
+    {
+        command::received(std::string(reinterpret_cast<const char*>(static_cast<DataBlockReadyEvent*>(node)->m_data),
+                                      static_cast<DataBlockReadyEvent*>(node)->m_size));
+        return;
+    }
     // 4D5A4C: a restarted demo playback has already seen its blocks.
     if (demoPlaybackActive(m_demoRecorder) && m_demoRecorder->playbackPlaying)
         return;
@@ -2512,7 +2549,14 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
         if (serverInfo->m_block.voipEnabled)                                    // +0x31
             gameLogic->startupVoipClient();                                     // +0x25C
         if (serverInfo->getRequestResponse())
+        {
             kits::joins();                                                      // [CHOSEN, not recovered] docs/kits.md
+            squads::joins();                                                    // [CHOSEN, not recovered] docs/squads.md
+            combat::joins();                                                    // [CHOSEN, not recovered] docs/combat.md
+        }
+        command::leaves();                                                      // [CHOSEN, not recovered] docs/bot-commander.md: another server
+        plan::leaves();                                                         // [CHOSEN, not recovered] docs/battle-plan.md
+        records::joins();                                                       // [CHOSEN, not recovered] docs/records.md
         // 4D5B71: a demo playback never answers with a ClientInfo.
         if (serverInfo->getRequestResponse() && !demoPlaybackActive(m_demoRecorder))
         {
@@ -2541,7 +2585,8 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
                 Debug(DEBUGTYPE_6, GAMECLIENT_FILE, 1238, "")
                     << "About to send ClientInfo with namehash == 0";
 
-            info.m_seesWeather = true;                                          // [CHOSEN, not recovered] docs/weather.md
+            info.m_ofOurs = true;                                               // [CHOSEN, not recovered] docs/weather.md
+            info.m_seesWeather = weather::canBeDrawn();
 
             DataBlockManager* const blocks = m_connection->getDataBlockManager();   // PE +0x0C = ELF +0x10
             blocks->enqueueDataBlock(1, info.getNetBuffer(), info.getNetBufferSize());   // slot 0

@@ -1,0 +1,482 @@
+// [CHOSEN, not recovered] See CombatEngine.h and docs/combat.md.
+#include "CombatEngine.h"
+
+#include "HitSound.h"
+#include "../../Animation/BoneAnimation/BoneManager.h"
+#include "../../Animation/BoneAnimation/Skeleton.h"
+#include "../../Core/IBase.h"
+#include "../../Core/Ids.h"
+#include "../../Core/System.h"
+#include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../Scene/Object/PlayerManager.h"
+#include "../GameServer/GameServer.h"
+#include "../GameServer/ServerSettings.h"
+#include "../IGame.h"
+#include "../IGameLogic.h"
+#include "../Kits/WeaponVariants.h"
+#include "../Objects/Game/Soldier.h"
+#include "../Objects/Game/SoldierTemplate.h"
+#include "../Objects/GameLogicComp/IArmorGLComp.h"
+#include "../Objects/ICameraObject.h"
+#include "../Objects/IObject.h"
+#include "../Objects/IObjectTemplate.h"
+#include "../Objects/IPlayer.h"
+#include "../Objects/ObjectLayoutAccess.h"
+#include "../Pages/PagesEngine.h"
+#include "../Records/RecordEngine.h"
+#if !DEDICATED
+#include "../Career/CareerEngine.h"
+#include "../GraphicsSettingsEngine.h"
+#include "../MapPictures.h"
+#include "../../Menu/HealthLoss.h"
+#endif
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <set>
+
+namespace dice {
+namespace hfe {
+namespace combat {
+
+namespace {
+
+struct Gaze                                      // of a dead one, at the one who did it
+{
+    int    killer = -1, seconds = 0;
+    double ends = 0.0;                          // 0: he has not asked yet
+};
+
+struct Server
+{
+#if DEDICATED
+    // It says where an enemy is to somebody who may tell his mates: whoever runs a server for others turns it on himself.
+    Server() { rules.view = 0; }
+#endif
+    Rules rules;
+    Log   log;
+    std::map<int, std::vector<Hit>> waits;      // for a player: what he has done and has not been told
+    std::map<int, double> next;                 // when he may be told again
+    std::map<int, Gaze> looks;                  // by the dead
+    std::set<int> lived;                        // who stood at the last step
+    std::set<int> greeted;                      // who knows the rules
+    Rules said;                                 // that they know
+} s;
+
+struct Here
+{
+    Rules   rules;
+    Numbers numbers;
+    Loss    loss;
+    Death   death;
+    Killer  killer;
+    bool    lived = false;
+} s_here;
+
+const double kPause = 0.09;                     // between two blocks to one player: a machine gun is told in bursts
+
+double clock() { return g_system ? g_system->getExactTime() : 0.0; }
+bool   hosts() { return gameLogic && gameLogic->isServer() && world::playerManager; }
+
+world::IPlayerControlObject* seatOf(world::IObject& object) { return static_cast<world::IPlayerControlObject*>(object.queryInterface(world::IID_IPlayerControlObject)); }
+
+float metresBetween(const Vec3& a, const Vec3& b) { return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z)); }
+
+// The bone that the skeletons of the game call "head".
+bool intoHead(world::IObject& owner, world::IArmorGLComp& armor)
+{
+    static std::map<const world::IObjectTemplate*, int> s_heads;
+    const world::IObjectTemplate* const made = owner.getTemplate();
+    const auto known = s_heads.find(made);
+    int head = -1;
+    if (known != s_heads.end())
+        head = known->second;
+    else
+    {
+        const world::SoldierTemplate* const soldier = static_cast<const world::SoldierTemplate*>(made);
+        const int name = anim::BoneManager::getInstance().getBoneNameIndex("head");
+        head = soldier->getSkeleton3P() && name >= 0 ? soldier->getSkeleton3P()->getBoneIndex(static_cast<short>(name)) : -1;
+        s_heads[made] = head;
+    }
+    return head >= 0 && armor.getLastHitBoneIndex() == head;
+}
+
+// "v:" before the name of a vehicle: it is called otherwise than a weapon.
+std::string named(world::IObject* weapon, world::IObject* vehicle)
+{
+    if (vehicle && vehicle->getTemplate() && vehicle->getTemplate()->getClassID() != world::CID_SoldierTemplate)
+        return "v:" + world::getRootParent(vehicle)->getTemplate()->getName();
+    if (!weapon || !weapon->getTemplate())
+        return std::string();
+    const kits::What what = kits::whatIs(weapon->getTemplate());        // with what is on it: "usrif_scar+acog"
+    std::string name = what.weapon;
+    for (const std::string& accessory : what.with)
+        name += '+' + accessory;
+    return name;
+}
+
+int lifeOf(world::IPlayer& player)
+{
+    world::IObject* const body = player.getDefaultVehicle();
+    world::IArmorGLComp* const armor = body ? static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(body)) : 0;
+    if (!armor || !player.getIsAlive() || armor->getMaxHitPoints() <= 0.0f)
+        return 0;
+    return (std::max)(0, (std::min)(100, static_cast<int>(std::ceil(100.0f * armor->getHitPoints() / armor->getMaxHitPoints()))));
+}
+
+GameServer* serverOf() { return game ? static_cast<GameServer*>(static_cast<IGameServer*>(game->queryInterface(IID_IGameServer))) : 0; }
+
+void send(int player, unsigned int block, const std::string& text)
+{
+    GameServer* const server = serverOf();
+    if (server && server->getClient(player) && server->knowsKits(player))       // a client that has not answered our blocks cannot read this one
+        server->sendDataBlock(player, block, text.data(), static_cast<unsigned int>(text.size()), true);
+}
+
+Rules inForce()
+{
+    Rules now = s.rules;
+    now.numbers = now.numbers && serverSettings && serverSettings->m_hitIndicator && pages::feature("damageNumbers");       // no mark on a hit: no number either
+    if (!pages::feature("killerView"))
+        now.view = 0;
+    return now;
+}
+
+#if !DEDICATED
+bool local(int player) { return world::playerManager->getLocalHumanPlayer() && world::playerManager->getLocalHumanPlayer()->getId() == player; }
+
+bool tells()                                    // where a script of Platform/InputScript waits for it
+{
+    static const bool s_tells = std::getenv("OPENBF2_MENU_TRACE") != 0;
+    return s_tells;
+}
+
+std::string chosen(const char* name) { return graphics::value(graphics::settingNamed(name)); }
+
+// From where he looks to there.
+bool sees(const Hit& hit)
+{
+    world::IPlayer* const player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
+    if (!player || !player->getCamera())
+        return false;
+    const Mat4 camera = player->getCamera()->getTransformation(0.0f);
+    const mapviews::Point from = { camera.m[12], camera.m[13], camera.m[14] };
+    const float x = hit.x - from.x, y = hit.y - from.y, z = hit.z - from.z, far = std::sqrt(x * x + y * y + z * z);
+    if (far < 1.0f)
+        return true;
+    const mapviews::Point way = { x / far, y / far, z / far };
+    return mappictures::sight(from, way, far).distance > far - 1.5f;
+}
+
+void shows(const std::vector<Hit>& hits, double now)
+{
+    int best = -1;
+    for (Hit hit : hits)
+    {
+        hit.at = now;
+        // A bullet has its way; what has burst somewhere must not tell where somebody hides.
+        s_here.numbers.add(hit, showNamed(chosen("field.hits")), !(hit.flags & Blast) || sees(hit));
+        if (tells())
+            std::fprintf(stderr, "Combat: %.1f to %d%s%s%s\n", hit.damage, hit.to, hit.flags & Head ? ", head" : "", hit.flags & Kills ? ", falls" : "", hit.flags & Blast ? ", blast" : ""), std::fflush(stderr);
+        best = (std::max)(best, hit.flags & Kills ? 2 : hit.flags & Head ? 1 : 0);
+    }
+    if (best >= 0)
+        hitsound::play(best);
+}
+
+void dies(const Death& death, double now)
+{
+    s_here.death = death;
+    s_here.killer.dies(now);
+    if (tells())
+        std::fprintf(stderr, "Combat: killed by %d with %s, %.0f in %d, had done %.0f in %d\n", death.by, death.got.weapon.c_str(), death.got.damage, death.got.hits,
+                     death.gave.damage, death.gave.hits), std::fflush(stderr);
+}
+#endif
+
+} // anonymous namespace
+
+Rules& rules() { return s.rules; }
+std::string nameOf(world::IObject* weapon, world::IObject* vehicle) { return named(weapon, vehicle); }
+
+void took(world::IObject& owner, world::IArmorGLComp& armor, float before, world::IPlayer* attacker, world::IObject* weapon, world::IObject* vehicle, const Vec3& position, bool blast,
+          const std::list<world::IPlayer*>& dead)
+{
+    if (!attacker || !hosts() || before <= 0.0f)
+        return;
+    const float after = (std::max)(0.0f, armor.getHitPoints());
+    if (after >= before)
+        return;
+    const bool soldier = owner.getTemplate() && owner.getTemplate()->getClassID() == world::CID_SoldierTemplate;
+    world::IPlayerControlObject* const seat = seatOf(owner);
+    std::vector<world::IPlayer*> inside;
+    if (seat && soldier && seat->getOccupingPlayer())
+        inside.push_back(seat->getOccupingPlayer());
+    else if (seat && !soldier && seat->getPcos())
+        for (const auto& one : *seat->getPcos())
+            if (one.second && one.second->getOccupingPlayer())
+                inside.push_back(one.second->getOccupingPlayer());
+    for (world::IPlayer* const one : dead)
+        if (one && std::find(inside.begin(), inside.end(), one) == inside.end())
+            inside.push_back(one);
+    {
+        // docs/records.md: of everybody, bots as well
+        const std::string with = nameOf(weapon, weapon ? 0 : vehicle);      // the gun of a vehicle, whose shots the engine counts by its name
+        const double metres = attacker->getVehicle() ? metresBetween(attacker->getVehicle()->getAbsolutePosition(), owner.getAbsolutePosition()) : 0.0;
+        records::hit(*attacker, inside, with, before - after, metres, after <= 0.0f);
+        if (!soldier && after <= 0.0f && seat && !(seat->getTeam() && seat->getTeam() == attacker->getTeam()))
+            records::wrecks(*attacker, owner, with, metres);
+    }
+    bool people = !attacker->getIsAIPlayer();
+    for (world::IPlayer* const one : inside)
+        people = people || !one->getIsAIPlayer();
+    if (!people)
+        return;                                 // bots among themselves: nobody is told
+
+    Hit hit;
+    hit.by = attacker->getId();
+    hit.thing = static_cast<int>(owner.getObjectId());
+    hit.damage = before - after;
+    hit.at = clock();
+    hit.weapon = nameOf(weapon, vehicle);
+    hit.flags = (blast ? Blast : 0) | (after <= 0.0f ? Kills : 0) | (soldier ? 0 : Machine) | (soldier && !blast && intoHead(owner, armor) ? Head : 0);
+    const Vec3 at = owner.getAbsolutePosition();
+    if (attacker->getVehicle())
+        hit.metres = metresBetween(attacker->getVehicle()->getAbsolutePosition(), at);
+    if (soldier)
+    {
+        const Vec3 head = static_cast<world::Soldier&>(owner).getSkeletonRayTestPoint(world::Soldier::SkeletonRayTestPointHead);
+        const bool known = metresBetween(head, at) < 3.0f;
+        hit.x = known ? head.x : at.x;
+        hit.y = (known ? head.y : at.y + 1.75f) + 0.32f;
+        hit.z = known ? head.z : at.z;
+    }
+    else
+    {
+        hit.x = position.x;
+        hit.y = position.y + 0.6f;
+        hit.z = position.z;
+    }
+
+    bool enemy = inside.empty() && !(seat && seat->getTeam() && seat->getTeam() == attacker->getTeam());
+    for (world::IPlayer* const one : inside)
+    {
+        Hit own = hit;
+        own.to = one->getId();
+        s.log.hit(own);
+        enemy = enemy || one->getTeam() != attacker->getTeam();
+    }
+    hit.to = inside.empty() ? -1 : inside.front()->getId();
+    if (enemy && !attacker->getIsAIPlayer() && inForce().numbers)
+        s.waits[attacker->getId()].push_back(hit);
+
+    if (after > 0.0f)
+        return;
+    for (world::IPlayer* const one : inside)
+    {
+#if !DEDICATED
+        career::killed(*attacker, *one, weapon, vehicle, blast);        // docs/career.md
+#endif
+        if (one == attacker || one->getIsAIPlayer())
+            continue;
+        Death death;
+        death.by = attacker->getId();
+        death.life = lifeOf(*attacker);
+        death.got = s.log.between(attacker->getId(), one->getId());
+        death.gave = s.log.between(one->getId(), attacker->getId());
+        const Rules now = inForce();
+        Gaze look;
+        look.killer = death.by;
+        look.seconds = now.view;
+        s.looks[one->getId()] = look;
+#if !DEDICATED
+        if (local(one->getId()))
+        {
+            dies(death, hit.at);
+            continue;
+        }
+#endif
+        send(one->getId(), kDeathBlock, write(death));
+    }
+}
+
+void step()
+{
+    if (!hosts())
+        return;
+    const double now = clock();
+    const Rules force = inForce();
+    if (force.numbers != s.said.numbers || force.view != s.said.view)
+        s.greeted.clear();
+    s.said = force;
+    for (world::IPlayer* const player : world::playerManager->getPlayers())
+    {
+        if (!player)
+            continue;
+        const int id = player->getId();
+        const bool stands = player->getIsAlive() && !player->getIsManDown();
+        if (stands && !s.lived.count(id))
+        {
+            s.lived.insert(id);
+            s.log.lives(id);
+            s.looks.erase(id);
+        }
+        else if (!stands)
+            s.lived.erase(id);
+        if (player->getIsAIPlayer())
+            continue;
+        const auto waits = s.waits.find(id);
+        const bool some = waits != s.waits.end() && !waits->second.empty();
+        if ((!some && s.greeted.count(id)) || now < s.next[id])
+            continue;
+#if !DEDICATED
+        if (local(id))
+        {
+            s_here.rules = force;
+            s.greeted.insert(id);
+            if (some)
+                shows(waits->second, now);
+        }
+        else
+#endif
+        {
+            GameServer* const server = serverOf();
+            if (!server || !server->getClient(id) || !server->knowsKits(id))
+                continue;
+            send(id, kHitsBlock, write(force, some ? waits->second : std::vector<Hit>()));
+            s.greeted.insert(id);
+            s.next[id] = now + kPause;
+        }
+        if (some)
+            waits->second.clear();
+    }
+}
+
+void roundBegins()
+{
+    s.log.clear();
+    s.waits.clear();
+    s.looks.clear();
+}
+
+void playerLeft(int player)
+{
+    s.log.leaves(player);
+    s.waits.erase(player);
+    s.next.erase(player);
+    s.looks.erase(player);
+    s.lived.erase(player);
+    s.greeted.erase(player);
+}
+
+bool looksAt(int dead, int killer)
+{
+    const auto found = s.looks.find(dead);
+    if (found == s.looks.end() || found->second.killer != killer || !found->second.seconds)
+        return false;
+    Gaze& look = found->second;
+    if (look.ends <= 0.0)
+        look.ends = look.seconds < 0 ? 1.0e18 : clock() + look.seconds + 1.0;       // his way through the network, too
+    return clock() < look.ends;
+}
+
+void tryHit(float damage, bool head, bool byHim)
+{
+    world::IPlayer* const self = std::getenv("OPENBF2_MENU_TRACE") && hosts() ? world::playerManager->getLocalHumanPlayer() : 0;
+    world::IObject* const body = self && self->getIsAlive() ? self->getVehicle() : 0;
+    if (!body)
+        return;
+    world::IPlayer* other = 0;
+    float nearest = 1.0e9f;
+    for (world::IPlayer* const one : world::playerManager->getPlayers())
+        if (one && one->getTeam() != self->getTeam() && one->getIsAlive() && !one->getIsManDown() && one->getVehicle() && one->getVehicle() == one->getDefaultVehicle())
+        {
+            const float away = metresBetween(one->getVehicle()->getAbsolutePosition(), body->getAbsolutePosition());
+            if (away < nearest)
+            {
+                nearest = away;
+                other = one;
+            }
+        }
+    if (!other)
+        return;
+    world::IPlayer& by = byHim ? *self : *other;
+    world::IPlayer& to = byHim ? *other : *self;
+    world::IObject* const hit = to.getVehicle();
+    world::IArmorGLComp* const armor = static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(hit));
+    if (!armor || !hit->getTemplate() || hit->getTemplate()->getClassID() != world::CID_SoldierTemplate)
+        return;
+    const world::SoldierTemplate* const made = static_cast<const world::SoldierTemplate*>(hit->getTemplate());
+    const int name = anim::BoneManager::getInstance().getBoneNameIndex("head");
+    armor->setLastHitBoneIndex(head && name >= 0 && made->getSkeleton3P() ? made->getSkeleton3P()->getBoneIndex(static_cast<short>(name)) : 2, true);
+    world::IPlayerControlObject* const seat = seatOf(*by.getVehicle());
+    const Vec3 from = by.getVehicle()->getAbsolutePosition(), way = { 0.0f, 0.0f, 1.0f };
+    gameLogic->giveDamage(hit, damage, &by, 0, 0, by.getTeam(), seat ? seat->getActiveWeapon(0) : 0, 0, from, way, 0, true, true, false);
+}
+
+double now() { return clock(); }
+const Rules& told() { return s_here.rules; }
+const std::vector<Number>& numbers() { return s_here.numbers.all(); }
+const Loss& loss() { return s_here.loss; }
+const Death& death() { return s_here.death; }
+Killer& killer() { return s_here.killer; }
+
+#if !DEDICATED
+void hitsReceived(const void* data, unsigned int size)
+{
+    std::vector<Hit> hits;
+    if (data && size && read(std::string(static_cast<const char*>(data), size), s_here.rules, hits))
+        shows(hits, clock());
+}
+
+void deathReceived(const void* data, unsigned int size)
+{
+    Death death;
+    if (data && size && read(std::string(static_cast<const char*>(data), size), death))
+        dies(death, clock());
+}
+
+void joins()
+{
+    s_here = Here();
+    s_here.rules.numbers = false;               // a server that does not speak of it does not have it
+    s_here.rules.view = 0;
+}
+
+void levelEnds()
+{
+    const Rules rules = s_here.rules;
+    s_here = Here();
+    s_here.rules = rules;
+    s.greeted.clear();
+    hud::healthLoss().shows = false;
+    hitsound::forget();
+}
+
+void frame()
+{
+    const double now = clock();
+    s_here.numbers.step(now);
+    world::IPlayer* const player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
+    const bool lives = player && player->getIsAlive() && !player->getIsManDown();
+    hud::HealthLoss& bar = hud::healthLoss();
+    const float life = lives && bar.value ? *bar.value : 0.0f;
+    if (lives && !s_here.lived)
+    {
+        s_here.killer.lives();
+        s_here.loss.begin(life > 0.0f ? life : 1.0f);
+    }
+    if (lives)
+        s_here.loss.step(life, now);
+    s_here.lived = lives;
+    bar.late = s_here.loss.late();
+    bar.shows = lives && pages::feature("healthLoss") && chosen("field.hurt") != "never";
+    s_here.killer.step(now, s_here.rules.view, lookNamed(chosen("field.killer")), player && player->getIsAlive() && player->getIsManDown());
+    hitsound::step();
+}
+#endif
+
+} // namespace combat
+} // namespace hfe
+} // namespace dice

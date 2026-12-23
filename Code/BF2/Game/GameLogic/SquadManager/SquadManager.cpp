@@ -1,6 +1,7 @@
 // Squad lifetime, membership, orders, and commander control. [INFERRED] source filename.
 
 #include "SquadManager.h"
+#include "../../Command/CommandServer.h"   // [CHOSEN, not recovered] docs/bot-commander.md
 #include "../SpawnSystem/SpawnGroup.h"   // ISpawnGroup::setSquad / setTeam
 #include "../SpawnSystem/SpawnManager.h"   // reAddDynamicSpawnGroups - the spawn-group re-wiring
 
@@ -21,6 +22,12 @@
 #include "../../GameEvents/SetAcceptOrderEvent.h"    // setIsAccepted's broadcast
 #include "../../GameEvents/SetPrivateSquadEvent.h"   // sendSquadManagerState's privacy replay
 #include "../../GameEvents/SetSquadLeaderEvent.h"    // leader-change broadcast
+#include "../../GameEvents/SquadEvents.h"            // orders go to one team
+#include "../../Combat/CombatEngine.h"           // [CHOSEN, not recovered] docs/combat.md
+#include "../../Orders/PlanEngine.h"           // [CHOSEN, not recovered] docs/battle-plan.md
+#include "../../Records/RecordEngine.h"        // [CHOSEN, not recovered] docs/records.md
+#include "../../Command/PostFlags.h"           // [CHOSEN, not recovered] docs/commander.md
+#include "../../Squads/SquadEngine.h"                // [CHOSEN, not recovered] docs/squads.md
 #include "../../IGame.h"                             // game - sendGameEventToAllConnected (+0x94)
 #include "../../IGameLogic.h"                        // gameLogic - isServer, for getCommander
 #if !DEDICATED
@@ -196,6 +203,11 @@ void SquadManager::reset()
 {
     for (std::map<int, Team>::iterator it = m_teams.begin(); it != m_teams.end(); ++it)
         it->second.reset();
+    squads::roundBegins();                                  // [CHOSEN, not recovered] docs/squads.md
+    combat::roundBegins();                                  // [CHOSEN, not recovered] docs/combat.md
+    plan::roundBegins();                                    // [CHOSEN, not recovered] docs/battle-plan.md
+    records::roundBegins();                                 // [CHOSEN, not recovered] docs/records.md
+    command::roundBegins();                                 // [CHOSEN, not recovered] docs/commander.md
 }
 
 // getSquad - ELF 0x811D030, 60 bytes. Two lookups, both null-guarded.
@@ -245,6 +257,7 @@ void SquadManager::inviteToSquad(int teamId, int squadId, int playerId,
         else
         {
             player->setSquadInviteMask(player->getSquadInviteMask() | (1u << squadId));
+            squads::invited(teamId, squadId, playerId);     // [CHOSEN, not recovered] docs/squads.md
             if (!suppressEvent)
             {
                 if (playerId == 255)
@@ -292,7 +305,12 @@ bool SquadManager::addToSquad(int /*unused*/, int squadId, int playerId, int tea
         return false;
     }
 
-    if (world::playerManager->getNrOfPlayersInSquad(teamId, squadId) > 5)
+    if (squads::keepsOut(teamId, squadId, *player))         // [CHOSEN, not recovered] docs/squads.md
+        return false;
+
+    if (world::playerManager->getNrOfPlayersInSquad(teamId, squadId) > 5
+        && !(command::serves() && player->getSquadId() != squadId && (!squad->getIsPrivate() || (player->getSquadInviteMask() & (1u << squad->getSquadId())))
+             && command::makesRoom(teamId, squadId, playerId)))         // [CHOSEN, not recovered] docs/bot-commander.md
     {
         if (playerId == 255)
             eventManager->postEvent(ECHud, 11, &squadId, 0.0f);
@@ -526,7 +544,9 @@ void SquadManager::issueSquadOrder(int teamId, int squadId, SquadOrder& order,
     if (suppressEvent || !game)
         return;
 
-    game->sendGameEventToAllConnected(
+    // [CHOSEN, not recovered] Retail fix "Squad orders go to their own team only"
+    // (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x45E3E4) sends them to every client.
+    squadevents::sendToTeam(teamId,
         new IssueSquadOrderEvent(teamId, squadId, &order, static_cast<OrderType>(0)));
 
     for (std::set<int>::iterator it = squad->m_members.begin();
@@ -575,7 +595,9 @@ void SquadManager::issueCommanderOrder(int teamId, int squadId, SquadOrder& orde
     if (suppressEvent || !game)
         return;
 
-    game->sendGameEventToAllConnected(
+    // [CHOSEN, not recovered] Retail fix "Squad orders go to their own team only"
+    // (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x45E5A7) sends them to every client.
+    squadevents::sendToTeam(teamId,
         new IssueSquadOrderEvent(teamId, squadId, &order, static_cast<OrderType>(1)));
 
     if (getCommander(teamId) == 255)
@@ -629,7 +651,9 @@ void SquadManager::issueRequest(int teamId, int squadId, SquadOrder& order,
     if (suppressEvent || !game)
         return;
 
-    game->sendGameEventToAllConnected(
+    // [CHOSEN, not recovered] Retail fix "Squad orders go to their own team only"
+    // (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x45E799) sends them to every client.
+    squadevents::sendToTeam(teamId,
         new IssueSquadOrderEvent(teamId, squadId, &order, static_cast<OrderType>(2)));
 
     const int leaderId = squad->m_leaderPlayerId;
@@ -708,7 +732,9 @@ bool SquadManager::setIsAccepted(int teamId, int squadId, bool accepted,
     // looks at the global at all. Reproduced in that order.
     if (!suppressEvent && game)
     {
-        game->sendGameEventToAllConnected(                                     // IGame +0x94
+        // [CHOSEN, not recovered] Retail fix "Squad orders go to their own team only"
+        // (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x45E305) tells every client.
+        squadevents::sendToTeam(teamId,
             new SetAcceptOrderEvent(teamId, squadId, accepted, orderType, squadOrderType));
     }
 #if !DEDICATED
@@ -773,6 +799,8 @@ void* SquadManager::getCommanderCam(int teamId)
 
 void SquadManager::applyForCommander(int teamId, int playerId)
 {
+    if (command::takesOver(teamId, playerId))               // [CHOSEN, not recovered] docs/bot-commander.md
+        return;
     Team* const team = getTeam(teamId);
     if (team)
         team->applyForCommander(playerId);
@@ -980,7 +1008,10 @@ void SquadManager::removeFromSquad(int teamId, int squadId, int playerId, bool k
     if (squad->m_members.find(playerId) == squad->m_members.end())   // +0x140
         return;
     if (kicked)
+    {
         inviteToSquad(teamId, squadId, playerId, false, false);  // virtual, this table
+        squads::removed(teamId, squadId, playerId);         // [CHOSEN, not recovered] docs/squads.md
+    }
     squad->removeFromSquad(playerId, false, kicked);
 }
 

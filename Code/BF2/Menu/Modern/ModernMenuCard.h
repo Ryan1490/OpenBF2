@@ -12,6 +12,11 @@
 
 namespace modernmenu {
 
+struct ShownThing                           // that waits at a flag
+{
+    Rml::String icon, count;
+};
+
 struct ShownFlag
 {
     Rml::String name, icon, left, top;
@@ -22,8 +27,11 @@ struct ShownFlag
     int         sort = 0;                   // CardSort
     Rml::String reachLeft = "0%", reachTop = "0%", reachAcross = "0%", reachAlong = "0%", turn = "none";     // of a flag: where it is taken
     bool        picked = false, box = false;
-    Rml::String shift = "0px";              // so far to the side, or over its flag: its name stays within the frame
-    bool        above = false;
+    Rml::String nation = "none";            // the flag of who has it
+    int         place = 0;                  // 1: one can come into the game there, 2: and is going to
+    int         at = 0;                     // where its name stands: 0 to the right of it, 1 to the left, 2 below, 3 above
+    std::vector<ShownThing> things;         // below the name, from near
+    bool        bare = false;               // no room for these, but for the name
     bool        away = false;               // the flag is out of the frame, and so is its name
     bool        crowded = false;            // no room for its name beside the others: it comes with the mouse
 };
@@ -61,9 +69,23 @@ struct ShownPhoto
 
 struct ShownPlace                           // where the player can come into the game
 {
-    Rml::String left, top;
-    bool        chosen = false, open = true, leader = false;
+    Rml::String left, top, icon = "none";
+    bool        chosen = false, open = true, leader = false, carried = false;
 };
+
+struct ShownPerson                          // on the page of his squad: where they are
+{
+    Rml::String left, top, label, icon = "none";
+    int         kind = 0;                   // CardPerson::Kind
+    bool        picked = false;
+    bool        beyond = false;             // near the right edge of the map: what is written there goes to the left
+};
+
+struct ShownRing { Rml::String left, top, wide, high, label; bool limit = false; };     // limit: a line alone
+
+struct ShownWay { Rml::String path, left, top, label; int step = 0; bool faint = false; };      // left, top: of the label, in its middle
+
+struct ShownMark { Rml::String left, top, icon = "none", label, wide = "0%", ringLeft = "0%", ringTop = "0%"; int step = 0; bool ringed = false, faint = false; };
 
 struct ShownLine                            // of the grid
 {
@@ -83,7 +105,25 @@ public:
     void show(const std::shared_ptr<const MapCard>& card, int percent);
     void move(double seconds);              // since the last picture: what it was zoomed to is reached in a moment
     // On the spawn page: where one can come into the game, and what a click on one of them does.
+    void beside(double& x, double& y, std::vector<int>& there) const;       // a mark that comes upon that of a flag goes to its edge
     void places(const std::vector<SpawnPlace>& places, int chosen, const std::function<void(int group)>& choose);
+    void people(const std::vector<CardPerson>& people);
+    void rings(const std::vector<CardRing>& rings);
+    // On the page of the commander: a press on the map comes first to it, with the metres there, and is an order if it says so. `right`: of that button.
+    void presses(const std::function<bool(double x, double z, bool right)>& press) { m_press = press; }
+    void showAt(double x, double z);        // a place in the middle, closer than now
+    void ways(const std::vector<CardWay>& ways, const std::vector<CardMark>& marks);
+    // While something is set the left button draws on the map, and does not pull it: 0 it begins, 1 it goes on, 2 it ends there.
+    void draws(const std::function<void(int phase, double x, double z)>& draw) { m_draw = draw; }
+    // The level itself is seen behind the map, from above: `nearest` metres from edge to edge are the least that may be seen then. 0: only the picture.
+    void live(double nearest);
+    void span(double metres);               // so much of it from edge to edge, about the same middle
+    struct Window { double x = 0.0, z = 0.0, metres = 0.0; Rml::Vector2f corner, size; };       // metres: of a pixel; corner and size: on the page
+    bool window(Window& seen) const;
+    bool isLive() const { return m_isLive; }
+    bool showFlags();                       // as near as shows all of them. False: there is nothing to show yet
+    void side(int team);                    // his own, which is blue then, as on the map of the game; 0: he has none, and the first side is red
+    void ready(const std::vector<CardReady>& ready) { m_ready = ready; }
     bool back();                            // from a photo or the map that has the screen; false: there is none
     bool step(int by);                      // to another one
     bool turns();                           // much of it changes at one stroke with this picture; asked once
@@ -92,7 +132,7 @@ public:
 
 private:
     // What is drawn, each with a setting "card.<name>".
-    enum Layer { Hatching, Grid, Names, Inset, Vehicles, Light, Later, Assets, Guns, Delays, Poles, Reach, LayerCount };
+    enum Layer { Hatching, Grid, Names, Inset, Vehicles, Light, Later, Assets, Guns, Delays, Poles, Reach, People, LayerCount };
     bool shows(Layer layer) const { return m_options.size() > static_cast<std::size_t>(layer) && m_options[layer] == '1'; }
 
     void fill(const MapCard& card);
@@ -101,9 +141,12 @@ private:
     Rml::Element* element(const char* id) const;
     void measure();                         // how large the plan is on the page
     void settleNames(Rml::Element& plan, const Rml::Vector2f& size);
+    std::vector<std::pair<int, int>> standsAt(int flag) const;      // of MapCard::vehicles and how many, for who holds it
+    void glance(double seconds);            // at the flag below the pointer: a few words beside it
+    void tellFlag(int flag);
     void place();
     double least() const;                   // as far as one gets away: the frame, or all of the ground on the whole screen
-    double most() const { return m_full ? 12.0 : 6.0; }
+    double most() const { return m_nearest > 0.0 && m_card && m_card->metres > m_nearest ? m_card->metres / m_nearest : m_full ? 12.0 : 6.0; }
     void within(double zoom, double& x, double& y) const;
     void whole();                           // the frame again
     void fullScreen(bool on);
@@ -116,6 +159,10 @@ private:
     void letPhotosGo();                     // up to 20 MB each
     void point(int line, bool alike);       // at the vehicles of a line, or of all lines of that name; -1: at none
     void pick(int flag);                    // to read about it; -1: none
+    void pickVehicle(int line, double x);   // in MapCard::vehicles; x: where it was pressed, 0 to 1 of the frame
+    void tellPerson();                      // about who has been pressed, as he is now
+    void letGo();                           // of all of these
+    void cross(Rml::Event& event);          // two lines through the pointer, and where that is
     void light(const std::vector<bool>& vehicles);      // those on the map, and the flags where they stand; none: those of the picked flag
     void goTo(const std::vector<bool>& vehicles);       // as near as shows all of them
     void goToFlag(const CardFlag& flag);    // beside the words about it
@@ -160,8 +207,42 @@ private:
     bool                           m_full = false;
 
     std::vector<ShownPlace>       m_places;
+    std::vector<ShownPerson>      m_people;
+    std::vector<CardPerson>       m_persons;
+    std::string                   m_who;            // CardPerson::id that is told about
+    int                           m_pickedLine = -1;
+    bool                          m_live = false;   // there are people on it
+    bool                          m_legend = false, m_crossing = false, m_crossBeyond = false, m_crossBelow = false;
+    bool                          m_brief = false;  // what is told is no flag: a few lines
+    Rml::String                   m_crossLeft = "0%", m_crossTop = "0%", m_crossAcross, m_crossDown, m_crossSquare;
+    double                        m_square = 0.0;   // metres
     std::vector<int>              m_groups;
+    std::vector<std::vector<int>> m_groupsAt;       // of each flag, those that are open
+    int                           m_group = 0;      // the chosen one
+    std::vector<CardReady>        m_ready;
+    double                        m_side = 0.0;     // of the plan, in dp
+    bool                          m_near = false, m_detailed = false;       // close enough for what waits at each flag, and for where each of it stands
+    int                           m_hover = -1, m_glanced = -1;
+    double                        m_hoverFor = 0.0, m_glancedAt = 0.0;
+    bool                          m_glancing = false;
+    Rml::String                   m_glanceLeft = "0px", m_glanceTop = "0px", m_glanceName, m_glanceState;
+    bool                          m_glanceComes = false;
+    std::vector<ShownVehicle>     m_glanceThings;
+    Rml::String                   m_has[3], m_fleet[3];     // of nobody and of each side: flags and vehicles, in words
+    bool                          m_ruled = false, m_longTitle = false;
+    int                           m_red = 1;        // the side that is red
     std::function<void(int)>      m_choosePlace;
+    std::function<bool(double, double, bool)> m_press;
+    bool pressedAt(double x, double y, bool right);         // 0 to 1 of the plan
+    std::vector<ShownRing>        m_rings;
+    std::function<void(int, double, double)> m_draw;
+    bool                          m_drawing = false;
+    double                        m_lastX = 0.0, m_lastZ = 0.0;
+    bool metresAt(Rml::Event& event, double& x, double& z) const;
+    std::vector<ShownWay>         m_ways;
+    std::vector<ShownMark>        m_marks;
+    double                        m_nearest = 0.0;
+    bool                          m_isLive = false;
 
     int                      m_tab = 0, m_photo = -1;
     std::vector<ShownPhoto>  m_photos;              // those that have been read, and their files

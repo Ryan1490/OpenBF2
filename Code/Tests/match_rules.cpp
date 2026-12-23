@@ -51,6 +51,7 @@ int main()
     chosen[LevelTwo] = 4;
     chosen[Vehicles] = OnFoot;
     chosen[Realistic] = 1;
+    chosen[FreeCamera] = 0;
     check(rulesOf(textOf(chosen)) == chosen, "rules come back out of their text");
     check(rulesOf("") == plain && rulesOf("nonsense") == plain, "no rules in the text");
     check(rulesOf("3")[LevelOne] == 3 && rulesOf("3")[LevelTwo] == -1, "an older, shorter text");
@@ -167,12 +168,18 @@ int main()
     check(!tells(linesOf(sky, false, 0), "weather"), "the map keeps its own");
     sky[Weather] = ChangingWeather;
     check(has(linesOf(sky, false, 0), "openbf2.weather.mode dynamic"), "one after the other");
+    sky[Weather] = FirstWeather + dice::hfe::weather::Clear;
+    check(linesOf(sky, false, 0) == std::vector<std::string>(1, "openbf2.weather.mode original"), "none, whatever the map has for itself");
+    std::vector<int> passed(1, MapWeather);
+    while (passed.size() < 50 && stepped(Weather, passed.back(), 1) != passed.back())
+        passed.push_back(stepped(Weather, passed.back(), 1));
+    check(passed == offer(Weather).values && stepped(Weather, passed.back(), -1) == passed[passed.size() - 2], "each of them, one step after the other");
     for (const int value : offer(Weather).values)
     {
         sky[Weather] = value;
         dice::hfe::weather::Kind kind = dice::hfe::weather::Clear;
         const std::vector<std::string> said = linesOf(sky, false, 0);
-        check(value < FirstWeather || (said.size() == 2 && said[1] == "openbf2.weather.mode fixed" && said[0].compare(0, 21, "openbf2.weather.kind ") == 0
+        check(value <= FirstWeather || (said.size() == 2 && said[1] == "openbf2.weather.mode fixed" && said[0].compare(0, 21, "openbf2.weather.kind ") == 0
                                        && dice::hfe::weather::kindOf(said[0].substr(21), kind) && kind == value - FirstWeather), "one all the time");
     }
     check(rulesOf(textOf(farther)).value[Weather] == MapWeather, "a match of before there was a weather");
@@ -183,6 +190,73 @@ int main()
     check(linesOf(mixed, false, 0) == std::vector<std::string>(1, "openbf2.kits.mixing 2") && rulesOf(textOf(mixed)) == mixed && !ofBots(Kits), "kits: things of the same army");
     const std::vector<std::string> undone = linesToUndo();
     check(std::find(undone.begin(), undone.end(), "openbf2.kits.mixing 0") != undone.end(), "kits: the next match begins with those of its mod");
+    Rules quiet;
+    check(quiet[IdleLeader] == 180 && linesOf(quiet, false, 0).empty(), "a quiet leader: three minutes, and nothing is said");
+    quiet[IdleLeader] = 0;
+    check(linesOf(quiet, false, 0) == std::vector<std::string>(1, "openbf2.squads.idleLeader 0") && rulesOf(textOf(quiet)) == quiet && !ofBots(IdleLeader), "he may stay as long as he likes");
+    check(has(undone, "openbf2.squads.idleLeader 180"), "the next match begins with three minutes again");
+
+    Rules lying;
+    check(lying[WaitFrom] == 0 && lying[Unlocks] == AllUnlocks && linesOf(lying, false, 0).empty(), "the wait is that of the original game, everything is open; the server is told without a line");
+    lying[WaitFrom] = 1;
+    lying[Unlocks] = CareerUnlocks;
+    check(rulesOf(textOf(lying)) == lying && !ofBots(WaitFrom) && !ofBots(Unlocks), "both are kept with the match");
+    Rules flying;
+    check(flying[FreeCamera] == 1 && linesOf(flying, false, 0).empty(), "the dead may fly about; the server is told without a line");
+    flying[FreeCamera] = 0;
+    check(rulesOf(textOf(flying)) == flying && !ofBots(FreeCamera), "or not, and that is kept with the match");
+    Rules looking;
+    check(looking[KillerView] == 5 && looking[DamageNumbers] == 1 && viewSeconds(looking) == 5 && linesOf(looking, false, 0).empty(), "who has killed him may be looked at for five seconds");
+    looking[KillerView] = UntilBack;
+    check(viewSeconds(looking) == -1 && rulesOf(textOf(looking)) == looking && !ofBots(KillerView) && !ofBots(DamageNumbers), "or until he is back, and that is kept with the match");
+    looking[Realistic] = 1;
+    check(viewSeconds(looking) == 0, "never in a realistic match");
+    Rules post;                                 // of the commander
+    check(!post[LostFlag] && !post[CommandRange] && !post[MateCameras] && linesOf(post, false, 0).empty(), "a commander has what the mod gives him, and nothing is said");
+    post[LostFlag] = 1;
+    post[CommandRange] = 120;
+    post[MateCameras] = 2;
+    check(linesOf(post, false, 0) == std::vector<std::string>({ "openbf2.command.lostFlag 1", "openbf2.command.range 120", "openbf2.command.cameras 2" }) && rulesOf(textOf(post)) == post
+              && !ofBots(LostFlag) && !ofBots(CommandRange) && !ofBots(MateCameras), "or he stays near his guns, and that is kept with the match");
+    for (const char* const line : { "openbf2.command.lostFlag 0", "openbf2.command.range 0", "openbf2.command.cameras 0" })
+    {
+        const std::vector<std::string> again = linesToUndo();
+        check(std::count(again.begin(), again.end(), std::string(line)) == 1, "the next match begins as the mod has it");
+    }
+    const auto without = [](std::string text, int last) {
+        while (last-- > 0)
+            text = text.substr(0, text.rfind('_'));
+        return text;
+    };
+    Rules led;                                  // by a bot
+    check(led[Commander] == -1 && linesOf(led, true, -1) == linesOf(Rules(), true, -1) && !ofBots(Commander), "who commands the bots is what the mod or the level says");
+    led[Commander] = 0;
+    std::vector<std::string> orders = linesOf(led, true, -1);
+    check(std::count(orders.begin(), orders.end(), std::string("aiSettings.commanderSystem Legacy")) == 1 && linesOf(led, false, 0).empty(), "nobody of ours, in a match with bots");
+    led[Commander] = 3;
+    orders = linesOf(led, true, -1);
+    const std::vector<std::string> ours = { "aiSettings.navigationSystem Advanced", "aiSettings.squadSystem Advanced", "aiSettings.botSystem Advanced", "aiSettings.commanderSystem Advanced",
+                                            "aiSettings.setBrain Command.assist 3" };
+    check(std::search(orders.begin(), orders.end(), ours.begin(), ours.end()) != orders.end() && rulesOf(textOf(led)) == led, "or ours, who needs the rest of our bots");
+    led[Brain] = OriginalBots;
+    orders = linesOf(led, true, -1);
+    check(std::count(orders.begin(), orders.end(), std::string("aiSettings.commanderSystem Advanced")) == 0 && std::count(orders.begin(), orders.end(), std::string("aiSettings.commanderSystem Legacy")) == 1,
+          "the original bots have the original commander");
+    const std::string newest = without(textOf(farther), 4), newer = without(newest, 2), earlier = without(newer, 2), shorter = without(earlier, 1);
+    check(rulesOf(newest)[CommandRange] == 0 && rulesOf(newest)[MateCameras] == 0 && rulesOf(newest)[Commander] == -1 && rulesOf(newest)[Plans] == farther[Plans], "a match of before the rules of the commander has the standard ones");
+    check(rulesOf(newer)[Waves] == 0 && rulesOf(newer)[Plans] == 1 && rulesOf(newer)[DamageNumbers] == 1, "and bots who come back one by one, and plans");
+    Rules waves;
+    waves[Waves] = 20;
+    const std::vector<std::string> said = linesOf(waves, true, -1);
+    check(std::count(said.begin(), said.end(), std::string("aiSettings.spawnWaves 20")) == 1 && linesOf(waves, false, 0).empty() && rulesOf(textOf(waves)) == waves, "waves are for a match with bots");
+    check(rulesOf(earlier)[KillerView] == 5 && rulesOf(earlier)[DamageNumbers] == 1, "a match of before them has the standard ones");
+    check(rulesOf(shorter)[FreeCamera] == 1 && rulesOf(shorter.substr(0, shorter.rfind('_')))[Unlocks] == AllUnlocks, "a match of before there were these choices has the standard ones");
+
+    // ---- the name of a player, in his file ----
+    const std::string profile = "LocalProfile.setName \"Old\"\r\nLocalProfile.setNick \"Old\"\r\nLocalProfile.setGamespyNick \"\"\r\nLocalProfile.setNumTimesLoggedIn 4";
+    check(modernmenu::renamed(profile, "New") == "LocalProfile.setName \"New\"\r\nLocalProfile.setNick \"New\"\r\nLocalProfile.setGamespyNick \"\"\r\nLocalProfile.setNumTimesLoggedIn 4",
+          "another name, and nothing else");
+    check(modernmenu::renamed(profile, "a\"b").empty() && modernmenu::renamed("rem empty", "New").empty() && modernmenu::renamed("", "New").empty(), "a name or a file that will not do");
 
     // ---- what suits a map ----
     Ground ground;

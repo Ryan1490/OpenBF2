@@ -103,7 +103,18 @@ whether it has bots, where the engine would go by the one before.
 | Return of the vehicles | a factor on the delay of a spawner, for what one drives |
 | Wait at the start | `m_startDelay`; with bots the engine has always used 0, and still does unless it is chosen |
 | Healing | `gameLogic.regen*` of [armour regeneration](armor-regeneration.md); `regenAIDefault` lets bots heal where a model says that only players do |
-| Weather | `openbf2.weather.*` of [the weather](weather.md): the map's own, one that changes as the climate of the map has it, or one kind for the whole match |
+| Weather | `openbf2.weather.*` of [the weather](weather.md): what the map [sets itself](weather.md#the-weather-of-a-map), its original sky without any weather, one that changes as the climate of the map has it, or one kind for the whole match |
+| Kits to put together | `openbf2.kits.mixing` of [the kits](kits.md) |
+| Wait counted from the death | `openbf2.kits.waitAfterDown`: with it the time on the ground and the wait are two numbers of their own; without it, as in retail, the first is taken off the second |
+| Unlockable weapons | `openbf2.kits.unlocks`: locked, all open (what a match begins with), or by [the career](career.md) of the player |
+| Free camera | `sv.allowFreeCam`: whether the dead may fly over the map; a realistic match never has it |
+| Bots return | one after the other, or a whole side together every 10 to 60 seconds: `aiSettings.spawnWaves` of [bots in waves](bot-waves.md) |
+| Battle plan | `openbf2.command.plans`: whether the commander may lead his side by [a plan](battle-plan.md) |
+| Bot commander | `aiSettings.commanderSystem` and `Command.assist` of [the bot commander](bot-commander.md): as the mod has it (nothing is said), off, or ours, who then has our bots, our squads and our navigation with him. Not with the original bots |
+| Commander near his installations | `openbf2.command.range`, [how far he may go](commander.md): anywhere, 60, 120, 200 or 300 m |
+| Installations at a lost flag | `openbf2.command.lostFlag`: off for whoever has lost it, or as in the original game |
+| Cameras of the mates | `openbf2.command.cameras`: over the [dish](cameras.md), always, never |
+| An idle squad leader is replaced | `openbf2.squads.idleLeader` of [the squads](squads.md), for a match that others can join; alone with bots nobody waits for a leader |
 | Realistic | no mark on a hit, no view from outside, no free camera |
 | Rounds, tickets, time, respawn, friendly fire | the server's settings |
 

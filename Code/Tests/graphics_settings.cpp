@@ -70,7 +70,33 @@ void theList()
     }
 }
 
+// Which renderer is wanted, which one the game was started with and which one draws.
+void theRenderer()
+{
+    const int index = settingNamed("screen.renderer");
+    check(index >= 0, "there is a choice of the renderer");
+    if (index < 0)
+        return;
+    const Setting& one = setting(index);
+    checkEqual(words(one.values).front(), "d3d9", "Direct3D 9 is the default");
+    check(one.when == AtStart, "another renderer waits for the next start");
+    check(!ofPicture(one), "no preset and no \"Reset all\" of the picture touches the renderer");
+    for (int preset = Origin; preset <= Ultra; ++preset)
+        check(presetValue(one, static_cast<Preset>(preset)).empty(), "no preset chooses a renderer");
+
+    check(rendererState("d3d9", "d3d9", "d3d9") == RendererAsWanted, "nothing was changed");
+    check(rendererState("dx12", "dx12", "dx12") == RendererAsWanted, "Direct3D 12 draws as wanted");
+    check(rendererState("dx12", "d3d9", "d3d9") == RendererAtNextStart, "just chosen");
+    check(rendererState("d3d9", "dx12", "dx12") == RendererAtNextStart, "just given up");
+    check(rendererState("d3d9", "dx12", "dx11") == RendererAtNextStart, "given up after it fell back");
+    check(rendererState("dx12", "dx12", "dx11") == RendererFellBack, "another start would not help");
+    check(rendererState("dx12", "dx12", "d3d9") == RendererFellBack, "nor here");
+    check(rendererState("dx12", "dx12", "") == RendererAsWanted, "an engine that does not say it");
+    check(rendererState("d3d9", "d3d9", "dx12") == RendererAsWanted && rendererState("d3d9", "d3d9", "dx11") == RendererAsWanted, "asked for on the command line: nothing has failed");
+}
+
 // Each setting has its words in every language: "name | label | help".
+
 void theTexts(const char* directory)
 {
     static const char* const kLanguages[] = { "english", "french" };
@@ -286,9 +312,19 @@ void theRate()
 
 } // anonymous namespace
 
+static void windows()
+{
+    const std::vector<std::string> modes = { "800x600@60Hz", "1920x1080@60Hz", "2560x1080@60Hz", "2560x1080@144Hz", "2560x1440@144Hz", "3440x1440@165Hz" };
+    check(sizeForWindow(modes, 3424, 1360, 3440, 1440) == "2560x1080@144Hz", "a window on a wide screen: smaller, and as wide for its height");
+    check(sizeForWindow(modes, 1904, 1000, 1920, 1080) == "800x600@60Hz", "without one of its shape the largest that there is room for");
+    check(sizeForWindow(modes, 640, 480, 640, 480).empty() && sizeForWindow({ "x" }, 3000, 2000, 1920, 1080).empty(), "none fits, none can be read");
+}
+
 int main(int argc, char** argv)
 {
+    windows();
     theList();
+    theRenderer();
     if (argc > 1)
         theTexts(argv[1]);
     theFile();

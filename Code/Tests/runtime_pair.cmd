@@ -32,6 +32,7 @@ cl /nologo /EHsc /O2 /std:c++14 /permissive /Gy /DDEDICATED=1 /FI"%~dp0..\BF2\Co
   ..\BF2\Physics\PhysicsType.cpp ^
   ..\BF2\Physics\PhysicsUtil.cpp ^
   ..\BF2\Physics\PointPhysicsNode.cpp ^
+  ..\BF2\Core\FrameClock.cpp ^
   ..\BF2\Physics\PointResponsePhysics.cpp ^
   ..\BF2\Physics\ResponsePhysics.cpp ^
   ..\BF2\Physics\ResponsePhysicsManager.cpp ^

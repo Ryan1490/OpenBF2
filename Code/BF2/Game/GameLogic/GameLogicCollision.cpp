@@ -50,6 +50,8 @@
 #include "../../Geom/DecalSystem/DecalObjectAccess.h"     // decal_object::add - decal object PE +0x18
 #include "../../Sound/NullSound.h"                        // ISound - setSoundFlags +0x08 / playAt PE +0x18
 #endif
+#include "../Weather/WeatherGround.h"
+#include "../Weather/WeatherTracks.h"
 
 namespace dice {
 namespace hfe {
@@ -281,10 +283,16 @@ void GameLogicCollision::doImpact(int materialA, int materialB, MaterialCollisio
     if (cameraFar * cameraFar < dz * dz + dy * dy + dx * dx)
         return;
 
+    // [CHOSEN, not recovered] docs/weather.md: what one hears and sees where the weather lies on the ground.
+    const auto ground = [&](weather::Sense sense) {
+        return static_cast<unsigned int>(weather::groundAs(sense, static_cast<unsigned int>(materialA), materialB,
+                                                           static_cast<int>(collisionType), position, normal.y));
+    };
+
     // 4. the sound
     MaterialManager* const manager = materials();
     ISound* const sound = static_cast<ISound*>(manager->getSound(
-        static_cast<unsigned int>(materialA), static_cast<unsigned int>(materialB),
+        static_cast<unsigned int>(materialA), ground(weather::Heard),
         static_cast<int>(collisionType), true));                               // +0x68
     if (sound && playEffect)
     {
@@ -299,10 +307,10 @@ void GameLogicCollision::doImpact(int materialA, int materialB, MaterialCollisio
     // 5. the cell's templates and the frame
     // Evaluation order as shipped: the effect template (+0x5C) first, then the decal (+0x60).
     IObjectTemplate* const effectTemplate = static_cast<IObjectTemplate*>(manager->getEffectTemplate(
-        static_cast<unsigned int>(materialA), static_cast<unsigned int>(materialB),
+        static_cast<unsigned int>(materialA), ground(weather::Seen),
         static_cast<int>(collisionType)));                                     // +0x5C
     IObjectTemplate* decalTemplate = static_cast<IObjectTemplate*>(manager->getDecalTemplate(
-        static_cast<unsigned int>(materialA), static_cast<unsigned int>(materialB),
+        static_cast<unsigned int>(materialA), ground(weather::Marked),
         static_cast<int>(collisionType)));                                     // +0x60
     if (decalTemplate || effectTemplate)
         getCollisionEffectTransformation(position, normal, direction);         // the static
@@ -346,6 +354,11 @@ void GameLogicCollision::doImpact(int materialA, int materialB, MaterialCollisio
     float decalScale = 1.0f;                                                   // [ebp+34h] = 3F800000h
     if (projectile)
         decalScale = decalSizeModifier(projectile);                            // subtable +0xC8 (1.0f)
+
+    // [CHOSEN, not recovered] docs/weather.md: in snow it leaves a hole. A mod may have a decal for its own snow: that one stays.
+    if (getLowerCase(decalTemplate->getName()).find("snow") == std::string::npos
+        && weather::struck(position, normal.y, static_cast<DecalTemplate*>(decalTemplate)->getSize() * decalScale, materialB))
+        return;
 
     void* decalObject;
     void* collisionMesh;

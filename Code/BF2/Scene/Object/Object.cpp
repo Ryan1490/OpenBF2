@@ -15,6 +15,7 @@
 #include "../../Core/SettingsRepostitory.h"
 #include "../../Core/StringUtil.h"
 #include "ObjectManager.h"
+#include "ICuller.h"                             // [CHOSEN, not recovered] docs/grid-search.md
 #include "GroundContactArithmetic.h"
 #include "../../Core/EventManager.h"
 #include "../../Core/Debug.h"
@@ -895,6 +896,9 @@ void Object::updateFlags(unsigned int set, unsigned int clear)
     }
 
     m_flags = (m_flags | newlySet) & ~newlyCleared;
+    // [CHOSEN, not recovered] docs/grid-search.md. Disabled, visible, mobile physics, visual update: what a frustum search may be after.
+    if (m_gridCullerObject && ((newlySet | newlyCleared) & 0x100Bu) != 0)
+        m_gridCullerObject->getCuller()->contentChanged(m_gridCullerObject, false);
     if ((newlySet & 0x100u) != 0)
     {
         responsePhysicsManager->addObject(this);
@@ -1917,6 +1921,9 @@ void setBoundRadiusIsDirty(IObject* object)
         last = current;
     }
     if (objectManager && last) objectManager->refreshGridObject(last);
+    // [CHOSEN, not recovered] docs/grid-search.md. A geometry or a child, come or gone.
+    if (CullerObject* const place = last ? last->getGridCullerObject() : 0)
+        place->getCuller()->contentChanged(place, false);
 }
 
 void Object::initNetworkableComp() {}

@@ -1,0 +1,173 @@
+/* His career, inside the main menu: docs/career.md. The sheet takes the whole screen. */
+#career, .wide #career { left: 0; top: 0; right: 0; bottom: 0; padding: 26dp 72dp 34dp 72dp; border-width: 0; border-radius: 0; background-color: $veil/b8; animation: none; }
+#careerTop { flex: 0 0 auto; display: flex; align-items: center; height: 64dp; margin-bottom: 22dp; }
+#careerTitle { margin-right: 44dp; font-size: 30dp; line-height: 40dp; font-weight: bold; color: $strong; }
+.careerTab { height: 42dp; margin-right: 12dp; padding: 0 28dp; box-sizing: border-box; border-radius: 21dp; border: 1dp $tint/22; font-size: 17dp; line-height: 40dp; white-space: nowrap; color: $text; background-color: $panel/d8; cursor: pointer; transition: background-color color 0.12s; }
+.careerTab:hover { background-color: $accent/38; }
+.careerTab.chosen { font-weight: bold; color: $onAccent; background-color: $accent; }
+.careerChip { margin-right: 26dp; padding: 3dp 14dp 4dp 14dp; border-radius: 14dp; font-size: 14dp; line-height: 20dp; font-weight: bold; white-space: nowrap; color: $onAccent; background-color: $accent; cursor: pointer; }
+#careerTop .meRank { flex: 0 0 auto; margin-right: 14dp; }
+#careerWho { flex: 0 0 auto; max-width: 260dp; overflow: hidden; white-space: nowrap; }
+
+.careerSheet { flex: 1 1 0; display: flex; flex-direction: column; gap: 16dp; }
+.careerSheet.careerColumns { flex-direction: row; gap: 32dp; }
+.careerBox { box-sizing: border-box; padding: 20dp 24dp; border-radius: 14dp; border: 1dp $tint/22; background-color: $panel/e0; }
+.careerLineUp { flex: 0 1 auto; display: flex; gap: 24dp; }
+.careerCaption { flex: 0 0 auto; font-size: 13dp; line-height: 18dp; letter-spacing: 1dp; color: $soft; }
+.careerBig { font-size: 24dp; line-height: 32dp; font-weight: bold; color: $strong; }
+.careerStrong { font-size: 16dp; line-height: 22dp; font-weight: bold; color: $strong; }
+.careerPlain { font-size: 15dp; line-height: 21dp; color: $text; }
+.careerFaint { font-size: 14dp; line-height: 19dp; color: $soft; }
+.careerRail { height: 5dp; margin: 8dp 0; border-radius: 2dp; background-color: $tint/28; }
+.careerFill { height: 5dp; border-radius: 2dp; background-color: $accent; }
+.warm .careerFill { background-color: $warn; }
+.careerPair { display: flex; align-items: center; height: 30dp; font-size: 16dp; line-height: 22dp; color: $text; }
+.careerNothing { flex: 1 1 0; height: 120dp; font-size: 18dp; line-height: 26dp; color: $text; }
+
+/* ---- his rank */
+#careerHead { display: flex; align-items: center; height: 296dp; padding: 24dp 40dp; }
+#careerPicture { flex: 0 0 auto; width: 180dp; height: 210dp; margin-right: 56dp; }
+#careerName { font-size: 38dp; line-height: 50dp; font-weight: bold; color: $strong; }
+#careerHead .careerRail { height: 6dp; margin: 24dp 0 8dp 0; }
+#careerHead .careerFill { height: 6dp; }
+.careerEnds { display: flex; justify-content: space-between; margin-bottom: 14dp; font-size: 14dp; line-height: 19dp; color: $soft; }
+#careerAfter { flex: 0 0 auto; width: 180dp; margin-left: 48dp; text-align: center; opacity: 0.75; }
+#careerNext { width: 110dp; height: 130dp; margin: 0 35dp 10dp 35dp; }
+#careerDo { flex: 0 0 auto; display: flex; flex-direction: column; width: 440dp; height: 296dp; }
+#careerDo.asks { border-color: $accent; background-color: $accent/2c; }
+#careerDo .careerBig { margin: 6dp 0 10dp 0; }
+#careerPath { flex: 0 0 auto; display: flex; padding: 18dp 14dp 16dp 14dp; }
+.careerStep { flex: 1 1 0; text-align: center; opacity: 0.55; }
+.careerStep.has { opacity: 1; }
+.careerStepPicture { height: 78dp; margin: 0 12dp; }
+.careerStepLine { height: 3dp; margin: 8dp 0 14dp 0; background-color: $tint/40; }
+.careerStep.has .careerStepLine { background-color: $accent; }
+.careerStepName { font-size: 16dp; line-height: 21dp; white-space: nowrap; color: $text; }
+.careerStep.now .careerStepName { font-weight: bold; color: $strong; }
+.careerStepNote { height: 20dp; margin-top: 4dp; font-size: 14dp; line-height: 19dp; white-space: nowrap; color: $soft; }
+.careerStep.has .careerStepNote { color: $good; }
+.careerStep.asks .careerStepNote { font-weight: bold; color: $accent; }
+#careerRank .careerLineUp { flex: 1 1 auto; }
+#careerRank .careerLineUp:first-child { flex: 0 0 auto; }
+#careerRound .careerBig { margin: 4dp 0 6dp 0; }
+#careerRound, #careerSoon { overflow: hidden; }
+#careerLasts { display: flex; flex-wrap: wrap; }
+#careerLasts .careerPair { width: 46%; margin-right: 4%; }
+.careerNear { display: flex; align-items: center; margin-top: 12dp; }
+.careerNearPicture { flex: 0 0 auto; width: 84dp; height: 58dp; margin-right: 20dp; }
+.careerNearPicture.wide { width: 140dp; }
+#careerSoon .careerNearPicture { opacity: 0.45; }
+.careerNearLine { display: flex; align-items: center; }
+.careerNear .careerRail { margin: 6dp 0 0 0; }
+#careerAbout { flex: 0 0 auto; display: flex; flex-direction: column; width: 300dp; }
+
+/* ---- his weapons */
+#careerClasses { flex: 0 0 auto; width: 300dp; }
+#careerClasses .careerCaption, #careerWeapons .careerCaption, #careerAwards .careerCaption { margin-bottom: 8dp; }
+.careerClass { display: flex; align-items: center; height: 62dp; margin-bottom: 10dp; padding: 0 16dp; box-sizing: border-box; border-radius: 11dp; border: 1dp $tint/22; background-color: $panel/d8; cursor: pointer; transition: background-color border-color 0.12s; }
+.careerClass:hover, .careerGun:hover, .careerAward:hover { background-color: $accent/38; }
+.careerClass.chosen, .careerGun.chosen, .careerAward.chosen { border-color: $accent; background-color: $accent/40; }
+.careerClass.off { opacity: 0.5; }
+.careerClassIcon { flex: 0 0 auto; width: 32dp; height: 32dp; margin-right: 16dp; }
+#careerGuns { display: flex; gap: 22dp; margin-bottom: 18dp; }
+.careerGun { flex: 1 1 0; height: 176dp; padding: 12dp 18dp; box-sizing: border-box; border-radius: 13dp; border: 1dp $tint/22; background-color: $panel/d8; cursor: pointer; transition: background-color border-color 0.12s; overflow: hidden; }
+.careerGunPicture { height: 86dp; margin-bottom: 8dp; }
+.careerMark { font-size: 14dp; line-height: 20dp; color: $soft; }
+.careerGun.has .careerMark { color: $good; }
+.careerGun.asks .careerMark { font-weight: bold; color: $accent; }
+#careerFacts { margin-bottom: 18dp; }
+.careerFact { display: flex; align-items: center; height: 34dp; font-size: 16dp; line-height: 22dp; color: $text; }
+.careerBefore { width: 130dp; text-align: right; font-size: 14dp; color: $soft; }
+.careerNowIs { width: 140dp; text-align: right; font-weight: bold; color: $strong; }
+.careerFact.better .careerNowIs { color: $good; }
+.careerFact.worse .careerNowIs { color: $danger; }
+.careerFact .careerRail { width: 150dp; margin: 0 0 0 26dp; }
+.careerFact.better .careerFill { background-color: $good; }
+.careerFact.worse .careerFill { background-color: $danger; }
+#careerOpenLine { display: flex; align-items: center; min-height: 36dp; margin-top: 12dp; }
+#careerOpenLine .button { flex: 0 0 auto; margin-right: 20dp; padding: 7dp 28dp; }
+#careerFits { display: flex; flex-wrap: wrap; gap: 14dp; }
+.careerFit { width: 162dp; height: 128dp; padding: 10dp 14dp; box-sizing: border-box; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/d8; white-space: nowrap; overflow: hidden; }
+.careerFitPicture { height: 44dp; margin-bottom: 4dp; opacity: 0.6; }
+.careerFit.has .careerFitPicture { opacity: 1; }
+.careerFit.has .careerFaint { color: $good; }
+.careerFit.has .careerFill { background-color: $good; }
+#careerHow { flex: 0 0 auto; width: 400dp; }
+.careerRule { margin: 14dp 0; padding: 16dp 20dp 18dp 20dp; border-radius: 12dp; border: 1dp $accent/80; background-color: $accent/20; }
+.careerRule .careerStrong { margin-bottom: 6dp; }
+
+/* ---- his awards */
+.careerBoxes { display: flex; flex-wrap: wrap; gap: 8dp; margin-bottom: 14dp; }
+.careerAward { width: 116dp; height: 150dp; padding: 10dp 10dp; box-sizing: border-box; border-radius: 11dp; border: 1dp $tint/22; background-color: $panel/d8; text-align: center; cursor: pointer; transition: background-color border-color 0.12s; overflow: hidden; }
+.careerAwardPicture { height: 78dp; opacity: 0.2; }
+.careerAward.has .careerAwardPicture { opacity: 1; }
+.careerAwardName { height: 19dp; margin-top: 4dp; font-size: 13dp; line-height: 18dp; white-space: nowrap; overflow: hidden; color: $soft; }
+.careerAward.has .careerAwardName { color: $strong; }
+.careerDots { display: flex; justify-content: center; gap: 7dp; height: 8dp; margin-top: 6dp; }
+.careerDot { width: 8dp; height: 8dp; border-radius: 4dp; background-color: $tint/40; }
+.careerDot.bronze.has { background-color: #d08a4c; }
+.careerDot.silver.has { background-color: #cfd6de; }
+.careerDot.gold.has { background-color: #f0c04a; }
+.careerAward .careerRail { height: 4dp; margin: 9dp 0 0 0; }
+.careerAward .careerFill { height: 4dp; }
+.careerAward.medal { height: 126dp; padding: 6dp 8dp; }
+.careerAward.medal .careerAwardPicture { height: 90dp; }
+.careerAward.ribbon { height: 62dp; padding: 8dp 10dp; }
+.careerAward.ribbon .careerAwardPicture { height: 44dp; }
+#careerShown { flex: 0 0 auto; width: 470dp; overflow: hidden; }
+#careerShown .careerBig { text-align: center; }
+#careerShownPicture { height: 150dp; margin-bottom: 10dp; }
+#careerShownSince { margin: 2dp 0 16dp 0; font-size: 15dp; line-height: 21dp; text-align: center; color: $soft; }
+.careerLevel { display: flex; align-items: center; padding: 12dp 0; border-top: 1dp $tint/20; opacity: 0.85; }
+.careerLevel.has { opacity: 1; }
+.careerLevel.has .careerFill { background-color: $good; }
+.careerLevel.has .careerFaint { color: $good; }
+.careerLevelPicture { flex: 0 0 auto; width: 84dp; height: 76dp; margin-right: 18dp; opacity: 0.3; }
+.careerLevel.has .careerLevelPicture { opacity: 1; }
+#careerShownPicture.not { opacity: 0.3; }
+#careerShownAbout { padding-top: 14dp; border-top: 1dp $tint/20; }
+
+/* ---- numbers */
+#careerNumbers { display: flex; flex-wrap: wrap; gap: 16dp; }
+.careerNumber { width: 206dp; padding: 16dp 20dp; }
+.careerValue { font-size: 30dp; line-height: 38dp; font-weight: bold; color: $strong; }
+#careerLiked { max-width: 720dp; }
+#careerCountRows { display: flex; flex-wrap: wrap; margin-top: 8dp; }
+#careerCountRows .careerPair { width: 46%; margin-right: 4%; }
+
+@media (min-aspect-ratio: 2/1) {
+	#career, .wide #career { padding-left: 200dp; padding-right: 200dp; }
+}
+@media (max-aspect-ratio: 3/2) {
+	#career, .wide #career { padding-left: 32dp; padding-right: 32dp; }
+	#careerTitle { margin-right: 18dp; font-size: 25dp; }
+	.careerTab { margin-right: 6dp; padding: 0 16dp; font-size: 15dp; }
+	.careerChip { margin-right: 14dp; }
+	#careerTop .round { margin-right: 10dp; }
+	.careerSheet.careerColumns { gap: 18dp; }
+	#careerHead { padding: 20dp 22dp; }
+	#careerPicture { width: 130dp; margin-right: 26dp; }
+	#careerAfter { width: 130dp; margin-left: 22dp; }
+	#careerNext { margin: 0 10dp 10dp 10dp; }
+	#careerDo { width: 330dp; }
+	.careerStepName { font-size: 13dp; }
+	#careerPath .careerFaint, .careerStepNote { font-size: 12dp; }
+	.careerStepPicture { margin: 0 4dp; }
+	#careerAbout { width: 240dp; }
+	#careerClasses { width: 220dp; }
+	.careerBefore { width: 96dp; }
+	.careerNowIs { width: 106dp; }
+	.careerFact .careerRail { width: 90dp; }
+	#careerHow { width: 280dp; }
+	.careerAward { width: 92dp; padding-left: 6dp; padding-right: 6dp; }
+	.careerAwardName { font-size: 12dp; }
+	#careerShown { width: 372dp; }
+	.careerNumber { width: 162dp; padding: 14dp 14dp; }
+	#careerLasts .careerPair, #careerCountRows .careerPair { width: 96%; }
+	.careerNearPicture { width: 60dp; margin-right: 12dp; }
+	.careerNearPicture.wide { width: 90dp; }
+}
+@media (max-height: 900px) {
+	.careerFaint, .careerStepNote, .careerMark { font-size: 15dp; }
+	.careerCaption, .careerAwardName { font-size: 14dp; }
+}

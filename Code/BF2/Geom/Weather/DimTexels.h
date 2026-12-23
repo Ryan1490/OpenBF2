@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] docs/weather.md. Makes the texels of a compressed or plain picture greyer and darker without
-// unpacking it: a DXT block is two colours and a choice between them for each of its sixteen texels.
+// unpacking it: a DXT block is two colours and a choice between them for each of its sixteen texels. And how bright a picture is, or a puff
+// that is drawn with one.
 // Free of the game and of Direct3D: Tests/weather_mirrors.cpp.
 
 #ifndef GEOM_WEATHER_DIMTEXELS_H
@@ -70,6 +71,64 @@ inline void dimPlain(const Dimming& how, const unsigned char* from, unsigned cha
     to[1] = static_cast<unsigned char>(g + 0.5f);
     to[2] = static_cast<unsigned char>(r + 0.5f);
     to[3] = from[3];
+}
+
+// The game draws a puff of smoke brighter at its upper end (`high`) than at the lower one (`low`), both times `strength`, and what gets
+// brighter than 1 is cut off. What the lower end has to be when nothing is cut, for a puff that is as bright as a whole. Less than 0 is black too.
+inline float lowerEnd(float strength, float high, float low)
+{
+    const float top = strength * high, bottom = strength * (low > 0.0f ? low : 0.0f);
+    if (top <= 1.0f || low >= high)
+        return low;
+    const float cut = bottom < 1.0f ? 1.0f - bottom : 0.0f;
+    return high * (1.0f - cut * cut / (top - bottom));
+}
+
+// What a shader multiplies the colour of smoke with, for a light and the `part` that the effect asks for of it. The rest is white.
+inline float lightFor(float light, float part) { return 1.0f + (light - 1.0f) * part; }
+
+// How bright what is seen of a picture is: light / weight, where each texel counts by its alpha.
+struct Seen { float light, weight; };
+
+inline float brightnessOf(float r, float g, float b) { return 0.299f * r + 0.587f * g + 0.114f * b; }
+inline float brightness565(unsigned colour)
+{
+    return brightnessOf(static_cast<float>(colour >> 11) / 31.0f, static_cast<float>((colour >> 5) & 63) / 63.0f, static_cast<float>(colour & 31) / 31.0f);
+}
+
+// A block of DXT1, DXT3 or DXT5: `kind` 1, 3 or 5.
+inline void seeBlock(int kind, const unsigned char* block, Seen& seen)
+{
+    const unsigned char* const colours = kind == 1 ? block : block + 8;
+    const unsigned a = colours[0] | colours[1] << 8, b = colours[2] | colours[3] << 8;
+    std::uint32_t choice;
+    std::memcpy(&choice, colours + 4, 4);
+    const float one = brightness565(a), other = brightness565(b);
+    const bool four = kind != 1 || a > b;
+    const float light[4] = { one, other, four ? (2.0f * one + other) / 3.0f : 0.5f * (one + other), four ? (one + 2.0f * other) / 3.0f : 0.0f };
+
+    float alpha[8] = { block[0] / 255.0f, block[1] / 255.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f };      // of DXT5
+    const int steps = block[0] > block[1] ? 7 : 5;
+    for (int i = 1; i < steps; ++i)
+        alpha[i + 1] = ((steps - i) * alpha[0] + i * alpha[1]) / steps;
+    std::uint64_t codes = 0;
+    if (kind != 1)
+        std::memcpy(&codes, kind == 5 ? block + 2 : block, kind == 5 ? 6 : 8);
+    for (int i = 0; i < 16; ++i)
+    {
+        const unsigned pick = choice >> 2 * i & 3u;
+        const float weight = kind == 1 ? (four || pick != 3u ? 1.0f : 0.0f) : kind == 3 ? (codes >> 4 * i & 15u) / 15.0f : alpha[codes >> 3 * i & 7u];
+        seen.light += weight * light[pick];
+        seen.weight += weight;
+    }
+}
+
+// Blue, green, red and alpha.
+inline void seePlain(const unsigned char* texel, Seen& seen)
+{
+    const float weight = texel[3] / 255.0f;
+    seen.light += weight * brightnessOf(texel[2] / 255.0f, texel[1] / 255.0f, texel[0] / 255.0f);
+    seen.weight += weight;
 }
 
 } // namespace weatherfx

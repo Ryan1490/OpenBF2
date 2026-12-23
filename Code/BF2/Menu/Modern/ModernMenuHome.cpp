@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See ModernMenuHome.h and docs/modern-menu.md.
 #if defined(BF2_MODERN_MENU_UI)              // Menu/Modern/ModernMenu.cmake; nothing in the engine's own objects
 #include "ModernMenuHome.h"
+#include "ModernMenuWords.h"
 
 #include <algorithm>
 #include <cctype>
@@ -77,6 +78,20 @@ Home::Home(Rml::Context& context, Game& game, Text text, std::function<void()> o
               found = m_context.GetDocument(i)->GetElementById(id);
           return found;
       }),
+      m_record(game, m_text), m_squad(game, m_card, m_record, m_text),
+      m_arsenal(game, m_text, [this](const char* id) {
+          Rml::Element* found = nullptr;
+          for (int i = 0; !found && i < m_context.GetNumDocuments(); ++i)
+              found = m_context.GetDocument(i)->GetElementById(id);
+          return found;
+      }),
+      m_command(game, m_card, m_record, m_text, [this] { return m_context.GetDimensions(); }, [this](const char* id) {
+          Rml::Element* found = nullptr;
+          for (int i = 0; !found && i < m_context.GetNumDocuments(); ++i)
+              found = m_context.GetDocument(i)->GetElementById(id);
+          return found;
+      }),
+      m_career(game, m_text),
       m_rules(m_setup, m_matches, m_text)
 {
     bind();
@@ -86,6 +101,7 @@ void Home::bind()
 {
     Rml::DataModelConstructor model = m_context.CreateDataModel("menu");
     model.RegisterTransformFunc("t", [this](const Rml::VariantList& with) { return Rml::Variant(m_text(word(with, 0))); });
+    model.RegisterTransformFunc("caps", [](const Rml::VariantList& with) { return Rml::Variant(capitals(word(with, 0))); });
     if (auto named = model.RegisterStruct<Named>())
     {
         named.RegisterMember("name", &Named::name);
@@ -96,6 +112,13 @@ void Home::bind()
     model.RegisterArray<std::vector<Named>>();
     m_card.bind(model);
     m_spawn.bind(model);
+    m_squad.bind(model);
+    m_arsenal.bind(model);
+    m_command.bind(model);
+    model.Bind("tabbed", &m_tabbed);
+    model.Bind("tabSquad", &m_tabSquad);
+    model.Bind("tabArsenal", &m_tabArsenal);
+    model.Bind("tabCommand", &m_tabCommand);
     m_rules.bind(model, [this](bool click) {
         if (click)
             m_game.sound("buttonPress");
@@ -133,8 +156,13 @@ void Home::bind()
     model.Bind("version", &m_version);
     model.Bind("message", &m_message);
     model.Bind("weather", &m_weather);
+    model.Bind("shaderWork", &m_shaderWork);
+    model.Bind("shaderPart", &m_shaderPart);
+    model.Bind("shaderCount", &m_shaderCount);
+    model.Bind("shaderNote", &m_shaderNote);
     model.Bind("running", &m_running);
-    model.Bind("alive", &m_alive);
+    m_career.bind(model);
+    m_record.bind(model);
     model.Bind("profiles", &m_profiles);
     model.Bind("online", &m_online);
     model.Bind("remembered", &m_remembered);
@@ -143,6 +171,9 @@ void Home::bind()
     model.Bind("solo", &m_solo);
     model.Bind("noMaps", &m_noMaps);
     model.Bind("deleting", &m_deleting);
+    model.Bind("renaming", &m_renaming);
+    model.Bind("entering", &m_entering);
+    model.Bind("playerOnline", &m_playerOnline);
     model.Bind("remember", &m_remember);
     model.Bind("draft", &m_draft);
     model.Bind("secret", &m_secret);
@@ -223,6 +254,7 @@ void Home::bind()
     on("pickProfile", [this](const Rml::VariantList& with) {
         m_profile = number(with, 0);
         put(m_creating, false, "creating");
+        put(m_renaming, false, "renaming");
         put(m_deleting, false, "deleting");
         m_secret.clear();
         m_model.DirtyVariable("secret");
@@ -235,6 +267,16 @@ void Home::bind()
         type("draft");
     });
     on("remove", [this](const Rml::VariantList&) { put(m_deleting, true, "deleting"); });
+    on("rename", [this](const Rml::VariantList&) {
+        for (const ProfileRow& one : m_game.profiles())
+            if (one.index == m_profile)
+            {
+                m_draft = one.name;
+                m_model.DirtyVariable("draft");
+                put(m_renaming, true, "renaming");
+                type("draft");
+            }
+    });
     on("removeNow", [this](const Rml::VariantList&) {
         put(m_deleting, false, "deleting");
         say(m_game.deleteProfile(m_profile));
@@ -328,12 +370,21 @@ void Home::bind()
     m_card.use(m_model);
     m_rules.use(m_model);
     m_spawn.use(m_model);
+    m_squad.use(m_model);
+    m_arsenal.use(m_model);
+    m_command.use(m_model);
 }
 
 // ---- moving about ----
 
 void Home::opened(Page page)
 {
+    if (m_page == Page::Squad && page != Page::Squad)
+        m_squad.leaves();
+    if (m_page == Page::Arsenal && page != Page::Arsenal)
+        m_arsenal.leaves();
+    if (m_page == Page::Command && page != Page::Command)
+        m_command.leaves();
     m_page = page;
     m_turns = false;
     m_roundTold = m_roundWasOver = m_roundSent = false;
@@ -344,8 +395,20 @@ void Home::opened(Page page)
         m_factsOf.clear();
         m_wasReady = m_touched = m_prepared = false;
     }
-    if (page == Page::Spawn)
+    if (comesIn(page))
         m_spawn.opened();
+    else                                        // the next card is of a level that nobody is in yet
+    {
+        m_card.side(0);
+        m_card.places(std::vector<SpawnPlace>(), 0, std::function<void(int)>());
+        m_card.people(std::vector<CardPerson>());
+    }
+    if (page == Page::Squad)
+        m_squad.opened();
+    if (page == Page::Arsenal)
+        m_arsenal.opened();
+    if (page == Page::Command)
+        m_command.opened();
     m_next = 0.0;
     m_all.clear();                              // the mod may have changed
     m_layout.clear();
@@ -465,6 +528,12 @@ void Home::go(const std::string& where)
 {
     const bool matches = where == "solo" || where == "create" || (where == "multi" && m_creates);
     const std::string view = matches ? "play" : where == "multi" ? "servers" : where;
+    if (where == "career")
+    {
+        if (!m_career.there())
+            return;
+        m_career.opened();
+    }
     if (matches)
         turn(where == "solo");
     if (where == "create" || where == "servers")
@@ -510,8 +579,6 @@ void Home::act(const std::string& what)
         m_game.nextWeather();
     else if (what == "leave")
         m_game.leave();
-    else if (what == "giveUp")
-        m_game.giveUp();
     else if (what == "logout")
     {
         m_profile = -1;
@@ -536,11 +603,16 @@ bool Home::back()
         return true;                            // nowhere to go back to
     if (m_card.back())
         return true;
-    if (m_page == Page::Spawn)
+    if (m_page == Page::Spawn || m_page == Page::Arsenal)
         return m_spawn.back();                  // or the pause page opens over it
-    if (m_creating || m_deleting || m_asksPassword)
+    if (m_page == Page::Squad)
+        return m_spawn.back() || m_squad.back();
+    if (m_page == Page::Command)
+        return m_command.back() || m_spawn.back();
+    if (m_creating || m_deleting || m_renaming || m_asksPassword)
     {
         put(m_creating, false, "creating");
+        put(m_renaming, false, "renaming");
         put(m_deleting, false, "deleting");
         put(m_asksPassword, false, "asksPassword");
         return true;
@@ -550,7 +622,7 @@ bool Home::back()
         closeEntry();
         return true;
     }
-    if (m_view == "play" || m_view == "servers")
+    if (m_view == "play" || m_view == "servers" || m_view == "career")
     {
         put(m_view, Rml::String("home"), "view");
         return true;
@@ -573,7 +645,11 @@ void Home::touched()
 
 bool Home::talkKey(int virtualKey)
 {
-    const int to = m_page == Page::Spawn && !m_spawn.talks() ? m_game.talkKey(virtualKey) : -1;
+    if (m_page == Page::Command && virtualKey >= '1' && virtualKey <= '9')
+        return m_command.number(virtualKey - '0');
+    if (m_page == Page::Command)
+        return m_command.pressed(virtualKey);
+    const int to = comesIn(m_page) && m_page != Page::Arsenal && m_page != Page::Command && !m_spawn.talks() ? m_game.talkKey(virtualKey) : -1;
     if (to < 0)
         return false;
     m_spawn.talk(to);
@@ -589,7 +665,7 @@ void Home::accept()
     }
     else if (m_page == Page::Round)
         roundReady();
-    else if (m_page == Page::Spawn)
+    else if (comesIn(m_page))
         m_spawn.sends() ? void() : m_spawn.go();
     else if (m_page != Page::Home)
         return;
@@ -627,6 +703,8 @@ void Home::refresh(Page page, bool still)
     const double now = Rml::GetSystemInterface()->GetElapsedTime();
     m_card.move(still ? 60.0 : now - m_seen);
     m_seen = now;
+    if (m_entering && now >= m_enterAt)
+        enterProfile();
     if (page == Page::Loading)
         refreshLoading();                       // few frames are drawn then, and each counts
     if (page == Page::Leaving)
@@ -642,18 +720,39 @@ void Home::refresh(Page page, bool still)
     GameSetup setup;
     if (page == Page::Sheet && m_game.sheet(setup))
         m_card.show(m_game.card(setup), 100);
-    if (page == Page::Spawn)
-        m_spawn.refresh();
+    if (comesIn(page))
+    {
+        m_spawn.refresh(page == Page::Spawn);
+        put(m_tabSquad, m_game.squadPage(), "tabSquad");
+        put(m_tabArsenal, m_game.arsenalPage(), "tabArsenal");
+        put(m_tabCommand, m_game.commandPage(), "tabCommand");
+        put(m_tabbed, m_tabSquad || m_tabArsenal || m_tabCommand, "tabbed");
+    }
+    if (page == Page::Squad)
+        m_squad.refresh(m_spawn.now(), now);
+    if (page == Page::Arsenal)
+        m_arsenal.refresh(m_spawn.now(), now);
+    if (page == Page::Command)
+        m_command.refresh(m_spawn.now(), now);
     if (now < m_next)
         return;
     m_next = now + 0.15;
     put(m_player, Rml::String(m_game.player()), "player");
+    put(m_playerOnline, !m_player.empty() && m_game.playerOnline(), "playerOnline");
     put(m_title, Rml::String(m_game.title()), "title");
     put(m_version, Rml::String(m_game.version()), "version");
     put(m_running, m_game.running(), "running");
-    put(m_alive, m_game.alive(), "alive");
     const std::string weather = m_game.weather();
     put(m_weather, Rml::String(weather.empty() ? weather : m_text(weather)), "weather");
+    const ShaderWork made = page == Page::Home && !m_running ? m_game.shaderWork() : ShaderWork();
+    m_turns = m_turns || (made.stage != ShaderWork::None) != m_shaderWork;
+    put(m_shaderWork, made.stage != ShaderWork::None, "shaderWork");
+    if (m_shaderWork)
+    {
+        put(m_shaderPart, made.percent(), "shaderPart");
+        put(m_shaderCount, Rml::String(made.count()), "shaderCount");
+        put(m_shaderNote, Rml::String(m_text(made.stage == ShaderWork::Listing ? "shaders.listing" : made.stage == ShaderWork::Paused ? "shaders.paused" : "shaders.play")), "shaderNote");
+    }
     if (!m_message.empty() && now > m_messageUntil)
     {
         put(m_message, Rml::String(), "message");
@@ -679,6 +778,8 @@ void Home::refresh(Page page, bool still)
     }
     if (m_view == "home" && !m_againRead && !m_running)
         readLastMatch();
+    if ((m_view == "home" || m_view == "career") && !m_career.refresh(m_model, m_player) && m_view == "career")
+        go("home");
     if (m_view == "login")
         refreshLogin();
     else if (m_view == "play")
@@ -735,8 +836,25 @@ void Home::loginNow()
         m_profile = -1;
         return;
     }
-    if (m_profile < 0)
+    if (m_renaming)
+    {
+        const std::string failed = m_game.renameProfile(m_profile, m_draft);
+        if (!failed.empty())
+            return say(failed);
+        put(m_renaming, false, "renaming");
+        m_draft.clear();
+        m_model.DirtyVariable("draft");
         return;
+    }
+    if (m_profile < 0 || m_entering)
+        return;
+    put(m_entering, true, "entering");
+    m_enterAt = Rml::GetSystemInterface()->GetElapsedTime() + 0.25;
+}
+
+void Home::enterProfile()
+{
+    put(m_entering, false, "entering");
     say(m_game.login(m_profile, m_secret, m_remember));
     m_secret.clear();
     m_model.DirtyVariable("secret");

@@ -199,6 +199,15 @@ public:
     int           managedFlag() const            { return m_managedTextures; }
     int           swapManaged(int v)             { const int o = m_managedTextures; m_managedTextures = v; return o; }
     unsigned char recreateMode() const           { return m_recreateFromStoredParams; }
+    // [CHOSEN, not recovered] The name that it is kept under, in lower case and without its ending; empty for one that code has made. Its label is no
+    // name: a level with a texture suffix loads its textures again, and each gets the label of what was loaded last.
+    std::string keyOf(const EngineTexture* texture) const
+    {
+        for (TextureCache::const_iterator node = m_textures.begin(); node != m_textures.end(); ++node)
+            if (node->second == texture)
+                return node->first;
+        return std::string();
+    }
     const std::string& originLabel() const      { return m_originLabel; }
 
     // The two walks of sub_10018FD0 - see textureManagerSweep for the orchestration and the two
@@ -1742,6 +1751,12 @@ unsigned char textureManagerRecreateMode()
 {
     TextureManager* tm = static_cast<TextureManager*>(g_textureManager);
     return tm ? tm->recreateMode() : 0;
+}
+
+std::string textureManagerKeyOf(const EngineTexture* texture)
+{
+    TextureManager* tm = static_cast<TextureManager*>(g_textureManager);
+    return tm ? tm->keyOf(texture) : std::string();
 }
 
 const std::string& textureManagerOriginLabel()

@@ -1103,6 +1103,7 @@ void hideBox(const std::string& from, const std::string& to)
         activeBundledMeshTemplate()->m_hidden.push_back(box);
 }
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(meshOf, meshOf, activeBundledMeshTemplate() != 0, std::string, kGeometryTemplateConsoleTag)
+BF2_CONSOLE_METHOD_3_STATIC_ACTIVE(paint, bundledMeshPaint, true, std::string, std::string, std::string, kGeometryTemplateConsoleTag)     // BundledMeshTemplate.h
 BF2_CONSOLE_METHOD_2_STATIC_ACTIVE(hideBox, hideBox, activeBundledMeshTemplate() != 0, std::string, std::string, kGeometryTemplateConsoleTag)
 
 bool getLightmapOverride() { return getTemplateBool(0x6C); }

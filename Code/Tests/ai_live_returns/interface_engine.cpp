@@ -73,6 +73,7 @@ struct Terrain : IAITerrain {
     void getAllTerrainPolygonsWithinBoundary(std::pair<Vec2, Vec2>, const Vec2&, const Vec2&,
         std::vector<Vec3>&, std::vector<std::pair<int, int>>&,
         std::list<triple<int, int, int>>&) const override { std::abort(); }
+    bool isInsideCombatAreaAt(IAIPlayer*, const Vec3&) const override { std::abort(); }
 };
 }
 

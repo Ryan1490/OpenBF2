@@ -4,9 +4,14 @@
 #define MENU_MODERN_HOME_H
 
 #include "ModernMenuCard.h"
+#include "ModernMenuCareerPage.h"
+#include "ModernMenuRecord.h"
 #include "ModernMenuGame.h"
 #include "ModernMenuRules.h"
 #include "ModernMenuSpawn.h"
+#include "ModernMenuArsenal.h"
+#include "ModernMenuCommand.h"
+#include "ModernMenuSquad.h"
 #include "ModernMenuUi.h"
 
 #include <RmlUi/Core.h>
@@ -66,6 +71,7 @@ private:
     void refreshRound();
     void roundReady();                          // the button of that page, Enter, Space and Escape
     void loginNow();
+    void enterProfile();
     void startGame();
     void startList();
     void startMatches(const std::vector<GameSetup>& matches, const GameSetup& last);
@@ -105,6 +111,14 @@ private:
     bool                  m_mayArrange = false;
     Card                  m_card;
     Spawn                 m_spawn;
+    RecordBlock           m_record;         // of a man: on the pages of the squad and of the commander
+    SquadPage             m_squad;
+    ArsenalPage           m_arsenal;
+    CommandPage           m_command;
+    CareerPage            m_career;
+    bool                  m_tabbed = false;         // the page of the spawn has one beside it
+    bool                  m_tabSquad = false, m_tabArsenal = false, m_tabCommand = false;
+    static bool comesIn(Page page) { return page == Page::Spawn || page == Page::Squad || page == Page::Arsenal || page == Page::Command; }
     Rml::DataModelHandle  m_model;
     double                m_next = 0.0;
     double                m_seen = 0.0;     // the time of the last frame
@@ -120,11 +134,16 @@ private:
     Rml::String m_again;                    // its map and bots, for the main menu; empty: none
     std::string m_typeIn;                   // the field that takes the keyboard once the page shows it
     Rml::String m_view = "home", m_player, m_title, m_version, m_message, m_weather;
-    bool        m_running = false, m_alive = false;
+    Rml::String m_shaderCount, m_shaderNote;    // what the engine makes meanwhile
+    int         m_shaderPart = 0;               // in percent
+    bool        m_shaderWork = false;
+    bool        m_running = false;
 
     std::vector<Named> m_profiles;
     int                m_profile = -1;      // index of the game's list
-    bool               m_online = false, m_remembered = false, m_creating = false, m_deleting = false, m_remember = false;
+    bool               m_online = false, m_remembered = false, m_creating = false, m_deleting = false, m_renaming = false, m_remember = false;
+    bool               m_entering = false, m_playerOnline = false;
+    double             m_enterAt = 0.0;     // the page is seen to go before the game stands still over the files of the profile
     Rml::String        m_draft, m_secret;
 
     std::vector<MapChoice> m_all;           // every map in every mode

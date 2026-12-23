@@ -13,6 +13,7 @@ namespace player {
 void begin();                               // the page opens: the edited copies of the control maps are those in use
 void end();                                 // it closes: the profile is written if something changed
 void frame();                               // while it is shown: looks for the key that is waited for
+void offerKeys();                           // once for each profile: a second key for yes and for no, docs/squads.md
 
 std::vector<modernmenu::SettingRow> sound();
 std::vector<modernmenu::SettingRow> play(bool hud);      // General.con: what is seen of it on the screen, or the rest
@@ -24,6 +25,7 @@ void reset(const std::string& tab);
 std::vector<std::string> maps();
 std::string map();
 void chooseMap(const std::string& name);
+const char kCommander[] = "Commander";      // of maps(): no map of the game, but the keys of our page for him (docs/commander.md)
 std::vector<modernmenu::BindingRow> bindings();
 void bind(const std::string& name, bool second);            // the next key, button or stick is taken
 void clear(const std::string& name, bool second);

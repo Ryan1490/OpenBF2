@@ -62,6 +62,13 @@ public:
     bool  getHasUseButton();                         // template useButtonRadius > 0
     float getUseButtonRadius();
     int   getLastSpawned() const;
+    float getWaitLeft() const                        // [CHOSEN, not recovered] seconds until the next one; negative: all that it makes are out there
+    {
+        for (const int id : m_spawnedObjectIds)      // it counts for an empty slot alone
+            if (id == -1)
+                return m_spawnDelay;
+        return -1.0f;
+    }
     void  dropSpawnedObject();                       // clears the hold flag
     int   getHoldObjectId();                         // lastSpawned if held, else -1
     int   spawnObject();                             // creates the object; returns its id or -1

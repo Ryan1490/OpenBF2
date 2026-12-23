@@ -17,10 +17,20 @@ void setMixing(int value);
 // Nothing is exchanged in this kit: what the mod has unlocked is chosen as the mod does it, which every server understands.
 bool asTheMod(int team, int place);
 
-// openbf2.kits.unlockAll: on this server everybody has the unlocks of the mod (ServerGameLogic::setUnlockAll, which retail never calls). They came
-// from a service of EA that is gone, so that a match on a local network and one's own have none otherwise.
+// openbf2.kits.unlocks: who has what the mod unlocks. It came from a service of EA that is gone, so that a match on a local network and one's own
+// have none of it by themselves (EarnedUnlocks). EveryUnlock: everybody on this server has all of it (ServerGameLogic::setUnlockAll, which retail
+// never calls). OfCareer: so have the others, but the player of this computer what his career has opened (Game/Career).
+enum Unlocks { EarnedUnlocks, EveryUnlock, OfCareer };
+int  unlocks();
+void setUnlocks(int value);
+// openbf2.kits.unlockAll 0|1, the same in short.
 bool unlockAll();
 void setUnlockAll(bool on);
+
+// openbf2.kits.waitAfterDown: on this server, whoever has died waits as long as the server says. Otherwise, as in retail, the time that he lay
+// there and could be helped up is taken off.
+bool waitAfterDown();
+void setWaitAfterDown(bool on);
 
 // openbf2.kits.accessories: on this server, weapons may have what the mod offers for them (WeaponVariants.h).
 bool accessories();
@@ -41,6 +51,7 @@ const Kit*         kitOf(int team, int place);
 std::vector<Offer> offersFor(int team, int place);
 const File*        fileOf(int team, int place);
 const world::IObjectTemplate* templateOf(const std::string& item);
+int slotOf(const world::IObjectTemplate* thing);               // its place in a kit, as its own files say; 0: it is no item
 
 // For the player of this computer, wherever the server is; kept until the level ends.
 void choose(int team, int place, const std::vector<Choice>& choices);

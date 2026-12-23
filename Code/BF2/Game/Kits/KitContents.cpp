@@ -11,6 +11,7 @@
 #include "../../Scene/Object/ObjectUtil.h"
 
 #include <unordered_map>
+#include <unordered_set>
 
 namespace dice {
 namespace hfe {
@@ -27,6 +28,7 @@ struct Contents
 // Beside the kits, which are as large as they were in retail. Few of them are dressed at a time.
 std::unordered_map<const world::IObject*, Contents> s_dressed;
 std::unordered_map<const world::IObject*, int>      s_moved;
+std::unordered_set<const world::IObject*>           s_dark;
 
 world::IItemObject* itemOf(world::IObject* object)
 {
@@ -92,6 +94,16 @@ const std::vector<Thing>& contentsOf(const world::IObject* kit)
     return found == s_dressed.end() ? none : found->second.things;
 }
 
+bool shines(const world::IObject* kit) { return s_dark.count(kit) == 0; }
+
+void setShines(const world::IObject* kit, bool on)
+{
+    if (on)
+        s_dark.erase(kit);
+    else if (kit)
+        s_dark.insert(kit);
+}
+
 void placed(world::Kit& kit, world::IObject* recycleBin)
 {
     const auto found = s_dressed.find(&kit);
@@ -127,6 +139,7 @@ void placed(world::Kit& kit, world::IObject* recycleBin)
 
 void undress(world::Kit& kit)
 {
+    s_dark.erase(&kit);
     const auto found = s_dressed.find(&kit);
     if (found == s_dressed.end())
         return;
@@ -138,6 +151,7 @@ void undress(world::Kit& kit)
 
 void forget(const world::Kit& kit)
 {
+    s_dark.erase(&kit);
     const auto found = s_dressed.find(&kit);
     if (found == s_dressed.end())
         return;

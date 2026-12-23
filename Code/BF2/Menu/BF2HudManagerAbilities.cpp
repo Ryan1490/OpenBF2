@@ -10,6 +10,7 @@
 #if !DEDICATED
 #include "Bf2MenuMapNode.h"
 #include "HudCommander.h"
+#include "OwnWheel.h"
 #include "HudArtillerySeams.h"
 #include "../AI/AIInterface/AIInstance.h"
 #include "../AI/AIInterface/SingletonServer.h"
@@ -20,6 +21,7 @@
 #include "../Game/GameEvents/UAVEvent.h"
 #include "../Game/GameEvents/ArtilleryEvent.h"
 #include "../Game/GameEvents/DropVehicleEvent.h"
+#include "../Game/Command/CommandServer.h"       // [CHOSEN, not recovered] docs/commander.md
 #include "../Game/GameLogic/SquadManager/ISquadManager.h"
 #include "../Game/Objects/IPlayer.h"
 #include "../Game/Objects/IObject.h"
@@ -221,6 +223,67 @@ bool BF2HudManager::launchArtillery(bool silent)
     return true;
 }
 
+// [CHOSEN, not recovered] docs/commander.md: what the HUD counts for the commander, for a page of ours.
+BF2HudManager::AssetTimes BF2HudManager::assetTimes(int what)
+{
+    AssetTimes times;
+    if (!m_field13c || !hudMap || !gameLogic) return times;
+    const HudCommander& his = *m_field13c;
+    const auto set = [&times](bool waits, float left, float whole) {
+        times.left = waits ? std::max(0.0f, left) : 0.0f;
+        times.whole = whole;
+    };
+    if (what == 0) set(his.m_artilleryReloading, his.m_artilleryRemaining, his.m_artilleryDuration);
+    if (what == 1) {
+        set(hudMap->m_uavReloading, hudMap->m_uavReloadRemaining, gameLogic->getUAVReloadTime());
+        times.running = std::max(0.0f, hudMap->m_uavActiveTime - hudMap->m_fieldaac);
+    }
+    if (what == 2) set(his.m_vehicleDropReloading, his.m_vehicleDropRemaining, his.m_vehicleDropDuration);
+    if (what == 3) set(his.m_supplyReloading, his.m_supplyRemaining, his.m_supplyDuration);
+    if (what == 4) {
+        set(hudMap->m_satelliteReloading, hudMap->m_satelliteReloadRemaining, gameLogic->getSatelliteScanReloadTime());
+        times.running = hudMap->m_satelliteActive ? std::max(0.0f, hudMap->m_fielda84 - hudMap->m_fielda88) : 0.0f;
+    }
+    return times;
+}
+
+bool BF2HudManager::droneNow(Vec3& at, float& metres, float& left)
+{
+    left = hudMap ? hudMap->m_uavActiveTime - hudMap->m_fieldaac : 0.0f;
+    if (!hudMap || left <= 0.0f || hudMap->m_uavRadius <= 0) return false;
+    at = hudMap->m_uavPosition;
+    metres = static_cast<float>(hudMap->m_uavRadius);
+    return true;
+}
+
+// [CHOSEN, not recovered] docs/orders.md: what a commander uses, at a place that he has not clicked on the map of the game. The same checks, the same
+// messages to the server and the same words to him as there. `what`: 0 to 3 as the requests of the squads, 4 the scan, which the map of the game only starts
+// while it is open.
+bool BF2HudManager::useAt(int what, const Vec3& at)
+{
+    OwnWheel& own = ownWheel();
+    own.placed = true;
+    own.x = at.x;
+    own.z = at.z;
+    bool done = false;
+    if (what == 0) done = launchArtillery(false);
+    if (what == 1) done = uav(false);
+    if (what == 2) done = vehicleDrop(false);
+    if (what == 3) done = supplies(false);
+    world::IPlayer* const player = what == 4 ? world::playerManager->getLocalHumanPlayer() : nullptr;
+    if (player && hudMap) {
+        const bool there = getSatelliteEnabled() && getSatelliteAvailability() > 0.0f;
+        done = there && !hudMap->m_satelliteReloading && player->getSatelliteIsReady();
+        if (done) {
+            UAVEvent* const event = new UAVEvent(player->getTeam(), getCommanderPosition(false), true);
+            if (gameLogic->isServer()) eventManager->postEventNextUpdate(ECGameLogic, 15, event);
+            else game->sendGameEvent(static_cast<unsigned>(-1), event);
+        } else game->localGameInfoMessage(static_cast<TargetChannel>(14), there ? "satellite_in_use" : "satellite_unavailable");
+    }
+    own.placed = false;
+    return done;
+}
+
 // BF2.exe 0x007B2BC0
 bool BF2HudManager::satellite(bool silent)
 {
@@ -269,7 +332,7 @@ bool BF2HudManager::supplies(bool silent)
         g_bfSound->playSound(std::string("mapAction"));
         Vec2 position = getCommanderPosition(false);
         const int team = player->getTeam();
-        if (!world::supplyDropManager->requestSupplyDrop(static_cast<unsigned char>(team), position))
+        if (!command::mayUse(team, command::AssetCrate) || !world::supplyDropManager->requestSupplyDrop(static_cast<unsigned char>(team), position))
             return false;
         const double now = WorldPref::getWorldTime();
         HudCommander* commander = m_field13c;

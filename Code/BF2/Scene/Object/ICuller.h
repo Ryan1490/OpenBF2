@@ -86,6 +86,16 @@ public:
     // [CHOSEN, not recovered] docs/jobs.md. Appends to scratch.candidates what getObjects finds along a line, in its order, without
     // storing anything: for any thread, as long as no thread writes. False: not offered by this culler.
     virtual bool readObjects(const Vec3&, const Vec3&, LineScratch&) const { return false; }
+
+    // [CHOSEN, not recovered] docs/grid-search.md. getObjects(frustum), without a visit to the parts where no object holds `wanted`
+    // (GridSearch.h, one of GridContent). For kGridDraws, a still object that belongs in `visible` is a null there. False, with
+    // nothing searched: not offered by this culler.
+    virtual bool getObjectsWith(unsigned int, const Frustum&, std::vector<IObject*>&, std::vector<IObject*>&, ObjectPredicator*)
+    { return false; }
+    // What this object holds may have changed. `marked`: it has a decal, and counts as something to draw for good.
+    virtual void contentChanged(CullerObject*, bool) {}
+    // The nodes whose content is not what their objects say. It asks every object: for checks.
+    virtual unsigned int wrongContent() const { return 0; }
 };
 
 // ELF vtable off_88C8E48 and the PE counterpart are four slots with no destructor:

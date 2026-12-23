@@ -1,0 +1,447 @@
+// [CHOSEN, not recovered] See ModernMenuSquads.h and docs/squads.md.
+#include "../../Core/BuildConfig.h"
+
+#if !DEDICATED && defined(_WIN32)
+
+#include "ModernMenuSquads.h"
+#include "ModernMenuArming.h"
+#include "ModernMenuCommanding.h"
+
+#include "../BF2HudManager.h"
+#include "../HudQuestionManager.h"
+#include "../OwnSpawnPage.h"
+#include "../../Core/Ids.h"
+#include "../../Core/System.h"
+#include "../../Game/Command/CommandEngine.h"
+#include "../../Game/GameEvents/VoipPlayerMuteEvent.h"
+#include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
+#include "../../Game/GameLogic/SquadManager/ISquadManager.h"
+#include "../../Game/GameLogic/SquadManager/SquadOrder.h"
+#include "../../Game/GameClient/InputComfort.h"
+#include "../../Game/GameServer/ServerInfo.h"
+#include "../../Game/GameServer/ServerSettings.h"
+#include "../../Game/GraphicsSettingsEngine.h"
+#include "../../Game/IGame.h"
+#include "../../Game/IGameLogic.h"
+#include "../../Game/Kits/KitEngine.h"
+#include "../../Game/Kits/WeaponVariants.h"
+#include "../../Game/Objects/GameLogicComp/IArmorGLComp.h"
+#include "../../Game/Objects/IObject.h"
+#include "../../Game/Objects/IObjectTemplate.h"
+#include "../../Game/Objects/IPlayer.h"
+#include "../../Game/Objects/ISoldier.h"
+#include "../../Game/Objects/ObjectLayoutAccess.h"
+#include "../../Game/Objects/VehicleHudCompTemplate.h"
+#include "../../Game/Objects/WeaponHudCompTemplate.h"
+#include "../../Game/Pages/PagesEngine.h"
+#include "../../Game/Squads/SquadEngine.h"
+#include "../../Game/VoipClient/BF2VoipClient.h"
+#include "../../IO/Network/NetworkManager.h"
+#include "../../Scene/Object/PlayerManager.h"
+
+#include <algorithm>
+#include <cmath>
+#include <list>
+#include <map>
+
+namespace dice {
+namespace hfe {
+
+extern IGameLogic*         gameLogic;
+extern hud::BF2HudManager* hudManager;
+extern IBase*              squadManager;
+
+namespace modern {
+namespace squading {
+
+namespace {
+
+const int kSquads = 9;
+const int kMedic = 5;                           // the class whose kit has the defibrillator, in every army
+const double kCall = 12.0;                      // seconds: as long as the map of the game shows it (Bf2MenuMapNode)
+int s_page = 0;
+
+struct Call { int what; double at; };
+std::map<int, Call> s_calls;                    // by the number of the player
+squads::Falls       s_falls;
+
+// Of the HUD: the match itself, the roses of the orders and of the radio, the choice of a weapon, what he writes. Not its maps and its lists.
+bool inMatch(int mode) { return mode == 0 || (mode >= 7 && mode <= 10) || mode == 12; }
+
+double seconds() { return g_system ? g_system->getWallClockTime() : 0.0; }
+int callOf(int player)
+{
+    const std::map<int, Call>::const_iterator call = s_calls.find(player);
+    return call != s_calls.end() && std::fabs(seconds() - call->second.at) < kCall ? call->second.what : 0;
+}
+
+world::IPlayer* self() { return world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0; }
+ISquadManager* manager() { return static_cast<ISquadManager*>(squadManager); }
+bool there(world::IPlayer& player) { return player.getIsAlive() || player.getIsManDown(); }
+
+double apart(const Vec3& a, const Vec3& b)
+{
+    const double x = a.x - b.x, y = a.y - b.y, z = a.z - b.z;
+    return std::sqrt(x * x + y * y + z * z);
+}
+
+// `mine`: the leader sees what they hold; everybody sees how they are.
+modernmenu::SquadMan manOf(world::IPlayer& player, world::IObject* from, bool mine, const spawning::Help& help)
+{
+    modernmenu::SquadMan man;
+    man.player = player.getId();
+    man.name = player.getName();
+    man.kind = spawning::classOf(player, help, man.icon);
+    man.leader = player.getIsSquadLeader();
+    man.bot = player.getIsAIPlayer();
+    man.talks = player.getIsTalking();
+    man.muted = player.getIsMuted();
+
+    squads::Mate mate;
+    mate.alive = player.getIsAlive();
+    mate.down = player.getIsManDown();
+    const int left = s_falls.left(man.player, mate.down, squads::lead().lies, seconds());
+    man.left = mate.down && gameLogic->isServer() ? (std::max)(0, static_cast<int>(std::ceil(player.getManDownTimeLeft()))) : left;      // who hosts the match knows it
+    man.asks = mate.alive && !mate.down ? callOf(man.player) : 0;
+    mate.asks = man.asks != 0;
+    world::IObject* const body = there(player) ? player.getDefaultVehicle() : 0;
+    if (body)
+    {
+        if (world::IArmorGLComp* const armor = static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(body)))
+            mate.health = armor->getMaxHitPoints() > 0.0f ? (std::max)(0.0f, (std::min)(1.0f, armor->getHitPoints() / armor->getMaxHitPoints())) : 0.0f;
+        world::IObject* const seat = player.getVehicle();
+        world::IObject* const vehicle = seat && seat != body ? world::getRootParent(seat) : 0;
+        const Vec3& at = (vehicle ? vehicle : body)->getAbsolutePosition();
+        man.x = at.x;
+        man.z = at.z;
+        if (from)
+            man.metres = static_cast<int>(apart(at, from->getAbsolutePosition()) + 0.5);
+        if (vehicle && vehicle != body)
+        {
+            world::IObjectTemplate* const kind = const_cast<world::IObjectTemplate*>(vehicle->getTemplate());
+            world::VehicleHudCompTemplate* const hud = kind ? static_cast<world::VehicleHudCompTemplate*>(kind->queryComponent(world::IID_IVehicleHudCompTemplate)) : 0;
+            man.vehicle = hud ? modernmenu::vehicleName(hud->getHudSid(), help.text) : std::string();
+            if (man.vehicle.empty() && kind)
+                man.vehicle = spawning::plainName(kind->getName());
+        }
+        else if (mine)
+        {
+            world::ISoldier* const soldier = static_cast<world::ISoldier*>(body->queryInterface(world::IID_ISoldier));
+            world::IObject* const weapon = soldier ? soldier->getActiveWeapon(0) : 0;
+            const world::IObjectTemplate* const kind = weapon ? kits::baseOf(weapon->getTemplate()) : 0;
+            if (kind)
+                man.weapon = spawning::weaponName(kind->getName(), help);
+        }
+    }
+    man.health = mate.health;
+    man.state = static_cast<int>(squads::stateOf(mate));
+    return man;
+}
+
+// The place gets the name of the flag that it is at.
+modernmenu::SquadDuty placedAt(const Vec3& at, world::IObject* from, const modernmenu::MapCard* card)
+{
+    modernmenu::SquadDuty duty;
+    duty.x = at.x;
+    duty.z = at.z;
+    if (from)
+        duty.metres = static_cast<int>(apart(at, from->getAbsolutePosition()) + 0.5);
+    double nearest = 160.0;
+    if (card)
+        for (const modernmenu::CardFlag& flag : card->flags)
+        {
+            const double x = (flag.x - card->across(at.x)) * card->metres, z = (flag.y - card->down(at.z)) * card->metres;
+            const double far = std::sqrt(x * x + z * z);
+            if (far < nearest)
+            {
+                nearest = far;
+                duty.place = flag.name;
+            }
+        }
+    return duty;
+}
+
+// An order lies on a place, or on an object.
+modernmenu::SquadDuty dutyOf(SquadOrder* order, world::IObject* from, const modernmenu::MapCard* card)
+{
+    modernmenu::SquadDuty duty;
+    if (!order || order->orderId < 4 || order->orderId > 10)
+        return duty;
+    Vec3 at = order->points[0];
+    if (order->targetNetId)
+        if (world::IObject* const target = io::networkManager->getObject(order->targetNetId))
+            at = target->getAbsolutePosition();
+    if (at.x <= -3999.0f)                       // the game's word for "nowhere"
+        return duty;
+    duty = placedAt(at, from, card);
+    duty.kind = order->orderId;
+    return duty;
+}
+
+std::vector<world::IPlayer*> membersOf(int team, int squad)     // the list of the game is one that it writes anew each time
+{
+    const std::list<world::IPlayer*>& all = world::playerManager->getPlayersInSquad(team, squad);
+    return std::vector<world::IPlayer*>(all.begin(), all.end());
+}
+
+// The squad beside him, who needs something first. `chief`: its leader, when that is one of them.
+std::vector<modernmenu::SquadMan> menOf(world::IPlayer& player, world::IObject* from, bool mine, const spawning::Help& help, world::IPlayer*& chief)
+{
+    std::vector<modernmenu::SquadMan> men, sorted;
+    std::vector<squads::Mate> mates;
+    for (world::IPlayer* const one : membersOf(player.getTeam(), player.getSquadId()))
+    {
+        if (!one || one == &player)
+            continue;
+        chief = one->getIsSquadLeader() ? one : chief;
+        men.push_back(manOf(*one, from, mine, help));
+        squads::Mate mate;
+        mate.alive = one->getIsAlive();
+        mate.down = one->getIsManDown();
+        mate.asks = men.back().asks != 0;
+        mate.health = static_cast<float>(men.back().health);
+        mates.push_back(mate);
+    }
+    for (const std::size_t place : squads::byNeed(mates))
+        sorted.push_back(men[place]);
+    return sorted;
+}
+
+} // anonymous namespace
+
+modernmenu::SquadMan man(world::IPlayer& player, const spawning::Help& help) { return manOf(player, 0, false, help); }
+
+bool offered() { return pages::feature("squadPage"); }
+bool open() { return s_page == 1 && offered(); }
+void turnTo(int page) { s_page = page; }
+
+bool standsIn()
+{
+    if (!offered() || !self())
+        return false;
+    turnTo(1);
+    arming::turnTo(1);
+    commanding::turnTo(1);
+    return true;
+}
+
+bool watches()
+{
+    world::IPlayer* const player = self();
+    return player && player->getIsAlive() && hudManager && inMatch(hudManager->getMode());
+}
+
+bool plays()
+{
+    world::IPlayer* const player = self();
+    return watches() && player->getSquadId() && !player->getIsCommander();
+}
+
+modernmenu::SquadDuty duty(SquadOrder* order, world::IObject* from, const modernmenu::MapCard* card) { return dutyOf(order, from, card); }
+modernmenu::SquadDuty placed(const Vec3& at, world::IObject* from, const modernmenu::MapCard* card) { return placedAt(at, from, card); }
+
+bool roams()
+{
+    world::IPlayer* const player = self();
+    return player && !player->getIsAlive() && hudManager && hudManager->getMode() == 0 && hud::ownSpawnPage().roams;
+}
+
+bool lies()
+{
+    world::IPlayer* const player = self();
+    return player && player->getIsAlive() && player->getIsManDown() && hudManager && hudManager->getMode() == 0 && pages::feature("downScreen");
+}
+
+// He waits for a medic: how long he still can, and who is near.
+static void fillDown(modernmenu::FieldScreen& now, world::IPlayer& player)
+{
+    const int all = serverSettings && gameLogic->isServer() ? static_cast<int>(serverSettings->getManDownTime() + 0.5f) : squads::lead().lies;
+    now.down = true;
+    now.left = gameLogic->isServer() ? (std::max)(0, static_cast<int>(std::ceil(player.getManDownTimeLeft()))) : s_falls.left(player.getId(), true, all, seconds());
+    now.part = all > 0 && now.left >= 0 ? (std::min)(1.0, static_cast<double>(now.left) / all) : 0.0;
+    now.gives = input_comfort::givesUp();
+    world::IObject* const body = player.getDefaultVehicle();
+    double nearest = 150.0;
+    if (!body || !world::playerManager)
+        return;
+    for (world::IPlayer* const one : world::playerManager->getPlayers())
+    {
+        world::IObject* const other = one && one != &player && one->getTeam() == player.getTeam() && one->getIsAlive() && !one->getIsManDown() && one->getKit() == kMedic
+            ? one->getVehicle() : 0;
+        const double far = other ? apart(other->getAbsolutePosition(), body->getAbsolutePosition()) : nearest;
+        if (far >= nearest)
+            continue;
+        nearest = far;
+        now.medic = one->getName();
+        now.metres = static_cast<int>(far + 0.5);
+    }
+}
+
+modernmenu::FieldScreen field(const spawning::Help& help)
+{
+    modernmenu::FieldScreen now;
+    static const int kLevel = graphics::settingNamed("field.level"), kSquad = graphics::settingNamed("field.squad");
+    now.level = static_cast<int>(squads::levelNamed(graphics::value(kLevel)));
+    now.list = static_cast<int>(squads::showNamed(graphics::value(kSquad)));
+    now.shown = plays() && spawning::interfaceDrawn();
+    world::IPlayer* const player = self();
+    now.roams = roams();
+    if (lies())
+        fillDown(now, *player);
+    if (!now.shown)
+        return now;
+    now.says = !player->getIsTalking() ? 0 : bf2VoipClient && bf2VoipClient->getUsingLeaderChannel() ? 2 : 1;
+    world::IPlayer* chief = 0;
+    if (now.list != static_cast<int>(squads::Show::Never))
+        now.men = menOf(*player, player->getVehicle(), false, help, chief);
+    return now;
+}
+
+modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help)
+{
+    modernmenu::SquadScreen now;
+    world::IPlayer* const player = self();
+    if (!player || !manager() || !gameLogic)
+        return now;
+    const int team = player->getTeam(), number = player->getSquadId();
+    world::IObject* const from = player->getIsAlive() && !player->getIsManDown() ? player->getVehicle() : 0;
+    now.alive = player->getIsAlive() && !player->getIsManDown();
+    if (from)
+    {
+        now.x = from->getAbsolutePosition().x;
+        now.z = from->getAbsolutePosition().z;
+    }
+    now.side = team;
+    now.commands = player->getIsCommander();
+    now.squadless = !number && !now.commands;
+    now.views = kits::squadView() && command::state().cameras;
+    now.voices = !gameLogic->isServer() && serverInfo && serverInfo->m_block.voipEnabled;
+
+    for (int id = 1; id <= kSquads; ++id)
+    {
+        if (id == number)
+            continue;
+        const std::vector<world::IPlayer*> members = membersOf(team, id);
+        ISquadInfo* const info = members.empty() ? 0 : manager()->getSquadInfo(team, id);
+        if (!info)
+            continue;
+        modernmenu::SquadOther other;
+        other.id = id;
+        other.name = info->getSquadName();
+        other.asks = info->getIsPrivate();
+        for (world::IPlayer* const one : members)
+            if (one)
+                other.men.push_back(manOf(*one, 0, false, help));
+        std::stable_sort(other.men.begin(), other.men.end(), [](const modernmenu::SquadMan& a, const modernmenu::SquadMan& b) { return a.leader && !b.leader; });
+        other.open = other.men.size() < 6;
+        now.others.push_back(other);
+    }
+    ISquadInfo* const own = number ? manager()->getSquadInfo(team, number) : 0;
+    if (!own)
+        return now;
+
+    now.number = number;
+    now.name = own->getSquadName();
+    now.locked = own->getIsPrivate();
+    now.leads = player->getIsSquadLeader();
+    world::IPlayer* chief = 0;
+    now.men = menOf(*player, from, now.leads, help, chief);
+    if (chief)
+        now.leader = chief->getName();
+    if (now.leads)
+        for (world::IPlayer* const one : world::playerManager->getPlayers())
+            if (one && one != player && !one->getIsAIPlayer() && one->getTeam() == team && !one->getSquadId() && !one->getIsCommander())      // a bot answers no invitation
+                now.free.push_back(manOf(*one, 0, false, help));
+
+    const squads::Lead lead = squads::lead();
+    now.speaks = lead.speaks;
+    now.yields = command::state().speaks;
+    now.idle = lead.speaks && (lead.idle || (chief && chief->getIsAIPlayer()));
+    now.untilNamed = chief && chief->getIsAIPlayer() ? 0 : lead.change;
+    now.untilSpawn = lead.spawn;
+    now.fromLeader = dutyOf(own->getSquadOrders(), from, card.get());
+    now.fromCommander = dutyOf(own->getCommanderOrders(), from, card.get());
+    now.fromCommander.asks = now.leads && now.fromCommander.kind != 0;
+    return now;
+}
+
+void calls(int event, unsigned short object)
+{
+    world::IObject* const body = io::networkManager ? io::networkManager->getObject(object) : 0;
+    world::ISoldier* const soldier = body ? static_cast<world::ISoldier*>(body->queryInterface(world::IID_ISoldier)) : 0;
+    world::IPlayer* const player = soldier ? soldier->getOccupingPlayer() : 0;
+    if (!player || event == 50)                 // 50: whoever goes down says so by himself, and that is seen
+        return;
+    const Call call = { event == 47 ? 2 : event == 48 ? 3 : 1, seconds() };
+    s_calls[player->getId()] = call;
+}
+
+void lead(int player) { squads::ask(squads::wishToName(player)); }
+
+void take()
+{
+    world::IPlayer* const player = self();
+    if (!player || !player->getSquadId() || !manager())
+        return;
+    world::IPlayer* const chief = world::playerManager->getPlayerFromId(manager()->getSquadLeader(player->getTeam(), player->getSquadId()));
+    if (chief && chief->getIsAIPlayer())        // as the question of the game itself (HudQuestionManager, 4)
+        manager()->setSquadLeader(player->getTeam(), player->getSquadId(), player->getId(), false);
+    else
+        squads::ask(squads::wishToTake());
+}
+
+void remove(int player)
+{
+    world::IPlayer* const me = self();
+    if (me && me->getIsSquadLeader() && manager() && player != me->getId())
+        manager()->removeFromSquad(me->getTeam(), me->getSquadId(), player, true);
+}
+
+void invite(int player)
+{
+    world::IPlayer* const me = self();
+    if (me && me->getIsSquadLeader() && manager())
+        manager()->inviteToSquad(me->getTeam(), me->getSquadId(), player, true, false);
+}
+
+void mute(int player, bool on)
+{
+    world::IPlayer* const me = self();
+    world::IPlayer* const other = me ? world::playerManager->getPlayerFromId(player) : 0;
+    if (!other || other == me || !game || other->getIsMuted() == on)
+        return;
+    other->setIsMuted(on);                      // as the board of the scores does
+    game->sendGameEvent(static_cast<unsigned int>(player), new VoipPlayerMuteEvent(on, me->getId(), player));
+}
+
+// As HudQuestionManager answers the same question: the order of the commander becomes that of the squad, or goes.
+void answer(bool yes)
+{
+    world::IPlayer* const me = self();
+    ISquadInfo* const squad = me && me->getIsSquadLeader() && manager() ? manager()->getSquadInfo(me->getTeam(), me->getSquadId()) : 0;
+    SquadOrder* const order = squad ? squad->getCommanderOrders() : 0;
+    if (!order || !hudManager)
+        return;
+    const int team = me->getTeam(), number = me->getSquadId();
+    if (yes)
+    {
+        order->flag2C = true;
+        manager()->issueSquadOrder(team, number, *order, false);
+    }
+    if (game)
+    {
+        const std::string message(yes ? "roger_that" : "negative");
+        game->radioMessage(static_cast<TargetChannel>(14), message, me, manager()->getCommander(team), true, false);
+    }
+    hudManager->sendRequestEvent(team, number, static_cast<RequestEvent::RequestTypes>(yes ? 2 : 3));
+    manager()->setIsAccepted(team, number, false, static_cast<OrderType>(1), static_cast<SquadOrderType>(5), false);
+    if (hudManager->getQuestionManager())
+        hudManager->getQuestionManager()->removeQuestions(2, -1, true, 0.0f);
+}
+
+} // namespace squading
+} // namespace modern
+} // namespace hfe
+} // namespace dice
+
+#endif // !DEDICATED && _WIN32

@@ -65,6 +65,8 @@ struct State
     std::string              confirmMode;   // and the screen mode, when it changed
     bool                     keepWindow;    // started with +fullscreen 0: the file's full screen waits until it is chosen again
     float                    confirmLeft;
+    std::string              renderer;      // as chosen, empty: the first of the list. Of the machine, not of a profile
+    std::string              rendererBefore;    // when the game was started
 };
 
 State& state()
@@ -368,8 +370,38 @@ std::string screenMode()
     return g_bf2Render && g_bf2Render->getWindow() ? kScreenModes[g_bf2Render->getScreenMode()] : "";
 }
 
+// A window as large as the screen has its title bar outside of it, and looks like none. It gets a smaller picture, and the one of before comes
+// back with the other modes.
+void sizeForMode(const std::string& wanted)
+{
+    IVideoOptions* const options = g_bf2Render && g_bf2Render->getRenderer() ? g_bf2Render->getRenderer()->getVideoOptions() : 0;
+    static const int kBefore = settingNamed("screen.sizeBefore");
+    if (!options || wanted == screenMode())
+        return;
+    const std::string now = options->getDynamicOption(1), before = state().choices.value(kBefore);
+    if (wanted != "window")
+    {
+        if (screenMode() == "window" && !before.empty())
+        {
+            options->setDynamicOption(1, before);
+            state().choices.forget(kBefore);
+        }
+        return;
+    }
+    int wide = 0, high = 0, roomWide = 0, roomHigh = 0;
+    g_bf2Render->getWindow()->roomInWindow(roomWide, roomHigh);
+    if (std::sscanf(now.c_str(), "%dx%d", &wide, &high) == 2 && wide <= roomWide && high <= roomHigh)
+        return;
+    const std::string fits = sizeForWindow(options->getDynamicOptionList(1), roomWide, roomHigh, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+    if (fits.empty())
+        return;
+    state().choices.setValue(kBefore, now);
+    options->setDynamicOption(1, fits);
+}
+
 void setScreenMode(const std::string& wanted)
 {
+    sizeForMode(wanted);
     for (int i = 0; i < 3; ++i)
         if (wanted == kScreenModes[i])
             g_bf2Render->setScreenMode(static_cast<BF2Render::ScreenMode>(i));
@@ -517,13 +549,58 @@ bool levelLoading()
 
 bool ownsScreen() { return screenMode() == "fullscreen"; }
 
-std::string screenModeAtStart()
+// What the last player left, before anybody logs in.
+static bool readAtStart(Choices& choices)
 {
     const char* const off = std::getenv("OPENBF2_GRAPHICS_SETTINGS");
-    Choices choices;
     std::string text, complaint;
-    if ((off && std::strcmp(off, "0") == 0) || !readFile(profilesPath() + kDefaultProfile + "/" + kFileName, text)
-        || !choices.read(text, complaint))
+    return !(off && std::strcmp(off, "0") == 0) && readFile(profilesPath() + kDefaultProfile + "/" + kFileName, text)
+        && choices.read(text, complaint);
+}
+
+static int rendererSetting()
+{
+    static const int index = settingNamed("screen.renderer");
+    return index;
+}
+
+static std::string rendererWanted()
+{
+    const std::string& chosen = state().renderer;
+    return chosen.empty() ? words(setting(rendererSetting()).values).front() : chosen;
+}
+
+std::string rendererAtStart()
+{
+    State& s = state();
+    if (s.rendererBefore.empty())
+    {
+        Choices choices;
+        if (readAtStart(choices))
+            s.renderer = choices.value(rendererSetting());
+        s.rendererBefore = rendererWanted();
+    }
+    return s.rendererBefore;
+}
+
+std::string rendererInUse() { return engineValue("openbf2.renderer.inUse"); }
+
+RendererState rendererNow() { return rendererState(rendererWanted(), rendererAtStart(), rendererInUse()); }
+
+std::string engineValue(const char* target) { return readProperty(target); }
+
+bool engineRun(const char* target)
+{
+    ConsoleObject* const object = property(target);
+    if (object)
+        object->execute(0, 0);
+    return object != 0;
+}
+
+std::string screenModeAtStart()
+{
+    Choices choices;
+    if (!readAtStart(choices))
         return std::string();
     const std::string chosen = choices.value(settingNamed("screen.mode"));
     state().keepWindow = chosen == "fullscreen" && !settings->boolGet("GSFullScreen", false);
@@ -543,6 +620,7 @@ void started()
     s.machine = askMachine();
     s.conditions.machine = machinePreset(s.machine);
     s.active = true;
+    rendererAtStart();
     log("\"" + s.machine.card + "\", " + std::to_string(s.machine.videoMegabytes) + " MB, "
         + std::to_string(s.machine.threads) + " threads: Automatic stands for " + presetName(s.conditions.machine));
     profileLoaded(kDefaultProfile);
@@ -565,6 +643,10 @@ void profileLoaded(const std::string& directory)
         if (!complaint.empty())
             log(directory + "/" + kFileName + ": " + complaint + (s.refused ? "; the defaults are used" : ""));
     }
+    if (s.renderer.empty())                     // a profile with an older choice does not bring it back
+        s.choices.forget(rendererSetting());
+    else
+        s.choices.setValue(rendererSetting(), s.renderer);
     applyProperties();
 }
 
@@ -694,6 +776,8 @@ std::string value(int index)
     }
     if (std::strcmp(one.name, "screen.mode") == 0)
         return wantedScreenMode();
+    if (index == rendererSetting())
+        return rendererWanted();
     const std::string own = s.choices.value(index);
     return own.empty() && *one.values ? words(one.values).front() : own;
 }
@@ -702,6 +786,8 @@ bool waits(int index)
 {
     if (std::strcmp(setting(index).name, "screen.mode") == 0)
         return wantedScreenMode() != screenMode();
+    if (index == rendererSetting())
+        return rendererNow() == RendererAtNextStart;
     return state().choices.waiting().count(index) != 0;
 }
 
@@ -710,6 +796,8 @@ bool available(int index)
     const Setting& one = setting(index);
     if (std::strcmp(one.name, "screen.mode") == 0)
         return !screenMode().empty();
+    if (index == rendererSetting())
+        return !rendererInUse().empty();
     if (std::strcmp(one.name, "video.resolution") == 0 || std::strcmp(one.name, "screen.format") == 0)
         return wantedScreenMode() != "borderless";  // which has the size of the screen
     if (one.place != ConsoleProperty)
@@ -765,6 +853,8 @@ void choose(int index, const std::string& wanted)
     }
     if (std::strcmp(one.name, "screen.mode") == 0)
         s.keepWindow = false;
+    if (index == rendererSetting())
+        s.renderer = wanted;
     if (one.place == VideoRecord)
         chooseVideo(index, wanted);
     else
@@ -808,7 +898,11 @@ void forget(const std::vector<int>& which)
     if (!s.active)
         return;
     for (std::size_t i = 0; i < which.size(); ++i)
+    {
         s.choices.forget(which[i]);
+        if (which[i] == rendererSetting())
+            s.renderer.clear();
+    }
     applyProperties();
     changed();
 }
@@ -861,6 +955,8 @@ void confirm(bool keep)
     }
     writeVideoFile();
 }
+
+std::string cardName() { return state().machine.card; }
 
 Status status()
 {

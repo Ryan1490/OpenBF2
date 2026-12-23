@@ -1895,7 +1895,8 @@ include("${BF2_ROOT}/Menu/Modern/ModernMenu.cmake")
 # [CHOSEN, not recovered] docs/engine-shaders.md: the engine's own shaders, one archive beside BF2.exe.
 set(BF2_ENGINE_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Code/Shaders")
 file(GLOB BF2_ENGINE_SHADERS CONFIGURE_DEPENDS RELATIVE "${BF2_ENGINE_SHADER_DIR}"
-    "${BF2_ENGINE_SHADER_DIR}/*.fx" "${BF2_ENGINE_SHADER_DIR}/*.fxh" "${BF2_ENGINE_SHADER_DIR}/*.wav")
+    "${BF2_ENGINE_SHADER_DIR}/*.fx" "${BF2_ENGINE_SHADER_DIR}/*.fxh" "${BF2_ENGINE_SHADER_DIR}/*.wav"
+    "${BF2_ENGINE_SHADER_DIR}/*.ogg" "${BF2_ENGINE_SHADER_DIR}/*.dds" "${BF2_ENGINE_SHADER_DIR}/*.txt")
 list(TRANSFORM BF2_ENGINE_SHADERS PREPEND "${BF2_ENGINE_SHADER_DIR}/" OUTPUT_VARIABLE BF2_ENGINE_SHADER_FILES)
 set(BF2_ENGINE_SHADER_ARCHIVE "${BF2_CLIENT_OUTPUT_DIR}/openbf2_shaders.zip")
 add_custom_command(OUTPUT "${BF2_ENGINE_SHADER_ARCHIVE}"
@@ -2023,7 +2024,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             RendDX9/BF2Render.cpp RendDX9/FrameMeasure.cpp RendDX9/PostProductionFrameWork.cpp RendDX9/RendDX9Init.cpp
             RendDX9/BufferManager.cpp RendDX9/QueryManager.cpp RendDX9/RendDX9Types.cpp
             RendDX9/Texture.cpp RendDX9/TextureManager.cpp RendDX9/TextureAtlas/TextureAtlas.cpp
-            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/SceneDepth.cpp RendDX9/ContactShadows.cpp RendDX9/SunRays.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/SightDotDraw.cpp
+            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/SceneDepth.cpp RendDX9/ContactShadows.cpp RendDX9/SunRays.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/SightDotDraw.cpp RendDX9/DeepPicture.cpp
             RendDX9/ResourceManager.cpp RendDX9/ResourceTracer.cpp RendDX9/VideoOptions.cpp
             RendDX9/Effect.cpp RendDX9/DiceEffect.cpp
             RendDX9/FXParameter.cpp RendDX9/ShaderManager.cpp RendDX9/StateManager.cpp
@@ -2047,8 +2048,10 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/SurroundingPatchEditable.cpp Geom/TerrainLightSampling.cpp
             Geom/LightmapGeneration/LightmapGeneration.cpp
             Geom/LightmapGeneration/MeshLightSampling.cpp Geom/ObjectDrawer.cpp
-            Geom/XpLightManager.cpp Geom/SunShadows.cpp Geom/Weather/WeatherFx.cpp Geom/Weather/WeatherDraw.cpp Geom/Weather/WeatherMirrors.cpp
-            Game/Weather/Weather.cpp Geom/LightMerger.cpp Geom/LightGeometry.cpp Geom/MeshOptimizer.cpp
+            Geom/XpLightManager.cpp Geom/SunShadows.cpp Geom/Weather/WeatherFx.cpp Geom/Weather/WeatherDraw.cpp Geom/Weather/WeatherMirrors.cpp Geom/Weather/SnowInAir.cpp
+            Geom/Weather/CloudField.cpp Geom/Weather/CloudPictures.cpp Geom/Weather/AirPictures.cpp Geom/Weather/ShelterPictures.cpp Geom/Weather/SurfacePictures.cpp
+            Geom/Weather/TrackPictures.cpp
+            Game/Weather/Weather.cpp Game/Weather/WeatherPattern.cpp Game/Weather/WeatherLand.cpp Geom/LightMerger.cpp Geom/LightGeometry.cpp Geom/MeshOptimizer.cpp
             Geom/BundledMeshOptimizer.cpp Geom/StaticMeshOptimizer.cpp Geom/NametagManager.cpp Geom/NameTagRenderer.cpp
             Geom/Overgrowth/OverGrowth.cpp Geom/Overgrowth/OverGrowthLoad.cpp
             Geom/Overgrowth/OverGrowthCells.cpp Geom/Overgrowth/OverGrowthCellRender.cpp
@@ -2875,7 +2878,7 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand sight_dot page_book page_layout spawn_views menu_atlas)
+foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_layout spawn_views player_career player_awards match_record post_flags command_reach music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp")
@@ -2896,6 +2899,8 @@ foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Kits/Accessories.cpp")
     elseif(bf2_menu_check STREQUAL "weapon_stand")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Kits/WeaponStand.cpp")
+    elseif(bf2_menu_check STREQUAL "weapon_rays")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Kits/RayMath.cpp")
     elseif(bf2_menu_check STREQUAL "sight_dot")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/RendMisc/SightDot.cpp")
     elseif(bf2_menu_check STREQUAL "page_book")
@@ -2906,6 +2911,24 @@ foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/Modern/ModernMenuAtlas.cpp")
     elseif(bf2_menu_check STREQUAL "spawn_views")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Kits/SpawnViews.cpp" "${BF2_ROOT}/Game/MapViews.cpp")
+    elseif(bf2_menu_check STREQUAL "player_career")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Career/Career.cpp")
+    elseif(bf2_menu_check STREQUAL "match_record")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Records/Record.cpp")
+    elseif(bf2_menu_check STREQUAL "music_book")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Music/MusicBook.cpp")
+    elseif(bf2_menu_check STREQUAL "player_awards")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Career/Awards.cpp" "${BF2_ROOT}/Game/Career/Shelf.cpp")
+    elseif(bf2_menu_check STREQUAL "combat_log")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Combat/CombatLog.cpp")
+    elseif(bf2_menu_check STREQUAL "weapon_facts")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Arsenal/WeaponFacts.cpp")
+    elseif(bf2_menu_check STREQUAL "order_wheel")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Orders/OrderWheel.cpp")
+    elseif(bf2_menu_check STREQUAL "order_radio")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Orders/RadioList.cpp")
+    elseif(bf2_menu_check STREQUAL "battle_plan")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Orders/BattlePlan.cpp")
     elseif(bf2_menu_check STREQUAL "match_rules")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp")
     endif()
@@ -2963,6 +2986,51 @@ endif()
 if(BUILD_TESTING)
     add_test(NAME bf2_display_mode_policy_check COMMAND bf2_display_mode_policy_check)
 endif()
+
+# [CHOSEN, not recovered] Who may change a squad, which orders exist, how often a client may ask
+# (docs/retail-fixes.md). Content-free.
+add_executable(bf2_squad_rights_check EXCLUDE_FROM_ALL Code/Tests/squad_rights.cpp
+    "${BF2_ROOT}/Game/GameEvents/SquadRights.cpp")
+bf2_configure_cpp_target(bf2_squad_rights_check)
+bf2_set_platform_compat(bf2_squad_rights_check)
+bf2_set_image(bf2_squad_rights_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_squad_rights_check COMMAND bf2_squad_rights_check)
+endif()
+if(MSVC)
+    # The real events on a server of a few lines.
+    add_executable(bf2_squad_events_check EXCLUDE_FROM_ALL Code/Tests/squad_events.cpp)
+    bf2_configure_cpp_target(bf2_squad_events_check)
+    bf2_set_platform_compat(bf2_squad_events_check)
+    bf2_set_image(bf2_squad_events_check 0)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_squad_events_check COMMAND bf2_squad_events_check)
+    endif()
+endif()
+
+# [CHOSEN, not recovered] The remote events that a server takes from a client (docs/retail-fixes.md). Content-free.
+if(MSVC)
+    add_executable(bf2_client_events_check EXCLUDE_FROM_ALL Code/Tests/client_events.cpp)
+    bf2_configure_cpp_target(bf2_client_events_check)
+    bf2_set_platform_compat(bf2_client_events_check)
+    bf2_set_image(bf2_client_events_check 0)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_client_events_check COMMAND bf2_client_events_check)
+    endif()
+endif()
+
+# [CHOSEN, not recovered] Who leads a squad, who may come back to it, what is shown of a mate (docs/squads.md). Content-free.
+foreach(bf2_squad_check IN ITEMS squad_rules squad_engine)
+    if(MSVC OR NOT bf2_squad_check STREQUAL "squad_engine")
+        add_executable(bf2_${bf2_squad_check}_check EXCLUDE_FROM_ALL Code/Tests/${bf2_squad_check}.cpp "${BF2_ROOT}/Game/Squads/SquadRules.cpp")
+        bf2_configure_cpp_target(bf2_${bf2_squad_check}_check)
+        bf2_set_platform_compat(bf2_${bf2_squad_check}_check)
+        bf2_set_image(bf2_${bf2_squad_check}_check 0)
+        if(BUILD_TESTING)
+            add_test(NAME bf2_${bf2_squad_check}_check COMMAND bf2_${bf2_squad_check}_check)
+        endif()
+    endif()
+endforeach()
 
 # [TEMP] [CHOSEN, not recovered] Retail constants, the AI constructor and UAV numeric arms,
 # without devices. Retire when these cases enter the retail reference suite.
@@ -3189,6 +3257,18 @@ if(NOT WIN32)
 endif()
 if(BUILD_TESTING)
     add_test(NAME bf2_jobs_check COMMAND bf2_jobs_check)
+endif()
+
+# [TEMP] [CHOSEN, not recovered] Frustum searches for one kind of content (docs/grid-search.md) against BinTreeCuller's shipped one, over
+# random trees, views and changes. No game file is read.
+add_executable(bf2_grid_search_check EXCLUDE_FROM_ALL Code/Tests/grid_search.cpp "${BF2_ROOT}/Scene/Object/BinTreeCuller.cpp"
+    "${BF2_ROOT}/Math/Frustum.cpp" "${BF2_ROOT}/Math/Intersect.cpp" "${BF2_ROOT}/Math/Mat4.cpp" "${BF2_ROOT}/Math/Plane3.cpp"
+    "${BF2_ROOT}/Math/Vec3.cpp")
+bf2_configure_cpp_target(bf2_grid_search_check)
+bf2_set_platform_compat(bf2_grid_search_check)
+bf2_set_image(bf2_grid_search_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_grid_search_check COMMAND bf2_grid_search_check)
 endif()
 
 # [TEMP] [CHOSEN, not recovered] The gas cloud walk the players of a frame share (Game/GameLogic/GasCloudScan.h) against
@@ -5143,6 +5223,7 @@ if(BUILD_TESTING AND MSVC)
         "${BF2_ROOT}/Core/StringUtil.cpp"
         "${BF2_ROOT}/Core/Debug.cpp"
         "${BF2_ROOT}/Core/Globals.cpp"
+        "${BF2_ROOT}/Core/FrameClock.cpp"
     )
     target_compile_options(bf2_runtime_pair PRIVATE /Gy)
     target_link_options(bf2_runtime_pair PRIVATE /OPT:REF)

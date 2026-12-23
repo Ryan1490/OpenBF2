@@ -30,6 +30,9 @@ const Setting kSettings[] =
 
     { "screen.wantedRate",      "rate",     OwnValue,        "",                                 "0 60 120 144 165",                  "-",                                  AtOnce,     0, 0, 0, false },
 
+    // One choice for all profiles of the machine, read before there is a window; shown where the engine has a second renderer.
+    { "screen.renderer",        "renderer", OwnValue,        "",                                 "d3d9 dx12",                         "-",                                  AtStart,    0, 0, 0, false },
+
     // Tab "graphics".
     { "video.antialiasing",     "edges",    VideoRecord,     "antialiasing",                     "",                                  "- Off 2Samples 4Samples 8Samples",   AtMenu,     0, 2, 2, false },
     { "image.softCutouts",      "edges",    ConsoleProperty, "openbf2.image.softCutouts",        "0 1",                               "0 0 1 1 1",                          AtOnce,     0, 1, 0, false },
@@ -49,13 +52,22 @@ const Setting kSettings[] =
     { "shadows.farInterval",    "shadows",  ConsoleProperty, "openbf2.sunShadows.farInterval",   "6 5 4 3 2 1",                       "4 4 3 3 2",                          AtOnce,     2, 1, 0, true  },
     { "shadows.nearRange",      "shadows",  ConsoleProperty, "openbf2.sunShadows.nearRange",     "40 60 80 100 150 200",              "40 60 60 80 100",                    AtOnce,     1, 1, 0, false },
     { "shadows.soldierRange",   "shadows",  ConsoleProperty, "openbf2.sunShadows.soldierRange",  "40 60 80 100 150 200",              "40 40 80 100 150",                   AtOnce,     1, 1, 0, false },
+    // Hidden until the engine has them, and off by default; no preset has been measured with them.
+    { "shadows.contact",        "shadows",  ConsoleProperty, "openbf2.contactShadows.enabled",   "0 1",                               "-",                                  AtOnce,     0, 1, 0, false },
     { "video.shadows",          "shadows",  VideoRecord,     "shadows",                          "0 3",                               "3 3 3 3 3",                          NextLevel,  1, 1, 0, false },
 
     { "video.lighting",         "light",    VideoRecord,     "lighting",                         "1 2 3",                             "3 2 2 3 3",                          NextLevel,  0, 2, 0, false },
     { "video.lights",           "light",    VideoRecord,     "lights",                           "0 1 2 3",                           "3 1 2 3 3",                          NextLevel,  2, 1, 0, false },
     { "video.effects",          "light",    VideoRecord,     "effects",                          "1 2 3",                             "3 1 2 3 3",                          NextLevel,  1, 2, 0, false },
+    { "image.fineColors",       "light",    ConsoleProperty, "openbf2.image.fineColors",         "0 1",                               "0 0 0 0 1",                          AtOnce,     0, 1, 3, false },
+    { "light.sunRays",          "light",    ConsoleProperty, "openbf2.sunRays.enabled",          "0 1",                               "-",                                  AtOnce,     0, 1, 0, false },
 
-    { "weather.surfaces",       "weather",  ConsoleProperty, "openbf2.weatherLook.surfaces",     "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 2, 0, false },
+    { "weather.clouds",         "weather",  ConsoleProperty, "openbf2.weatherLook.clouds",       "0 1 2 3",                           "2 0 1 2 3",                          AtOnce,     0, 2, 1, false },
+    { "weather.cloudShade",     "weather",  ConsoleProperty, "openbf2.weatherLook.cloudShade",   "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 1, 0, false },
+    { "weather.fog",            "weather",  ConsoleProperty, "openbf2.weatherLook.fog",          "1 2 3 4",                           "4 1 2 4 4",                          AtOnce,     0, 2, 1, false },
+    { "weather.ground",         "weather",  ConsoleProperty, "openbf2.weatherLook.ground",       "1 2 3 4",                           "3 1 2 3 4",                          AtOnce,     0, 2, 0, false },
+    { "weather.surfaces",       "weather",  ConsoleProperty, "openbf2.weatherLook.surfaces",     "0 1",                               "1 1 1 1 1",                          AtOnce,     0, 2, 0, false },
+    { "weather.tracks",         "weather",  ConsoleProperty, "openbf2.weatherLook.tracks",       "0 1 2 3",                           "2 0 1 2 3",                          AtOnce,     1, 1, 2, false },
     { "weather.drops",          "weather",  ConsoleProperty, "openbf2.weatherLook.drops",        "0.25 0.5 0.75 1",                   "1 0.5 1 1 1",                        AtOnce,     0, 1, 0, false },
 
     // Tab "sound", below the volumes of the profile (Menu/Modern/ModernMenuPlayer.cpp): shown where the engine has these properties.
@@ -72,23 +84,34 @@ const Setting kSettings[] =
     { "page.autoEnter",         "entering", OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "page.quietEnd",          "entering", OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
 
+    { "card.people",            "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.poles",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.names",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.reach",             "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.vehicles",          "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.light",             "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.light",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.later",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.assets",            "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.guns",              "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.delays",            "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.hatching",          "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.grid",              "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "card.inset",             "card",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.hatching",          "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.grid",              "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "card.inset",             "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
 
     { "bots.makeNavmesh",       "bots",     OwnValue,        "",                                 "0 1",                               "-",                                  NextLevel,  0, 0, 0, false },
 
     // Tab "hud".
     { "screen.fitHud",          "hud",      ConsoleProperty, "openbf2.hud.fitScreen",            "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+
+    // docs/controls.md: of the mod's own field of view, and how the free camera of the dead flies.
+    { "view.soldier",           "view",     ConsoleProperty, "openbf2.view.soldier",           "0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1", "-", AtOnce, 0, 0, 0, false },
+    { "view.land",              "view",     ConsoleProperty, "openbf2.view.land",              "0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1", "-", AtOnce, 0, 0, 0, false },
+    { "view.sea",               "view",     ConsoleProperty, "openbf2.view.sea",               "0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1", "-", AtOnce, 0, 0, 0, false },
+    { "view.plane",             "view",     ConsoleProperty, "openbf2.view.plane",             "0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1", "-", AtOnce, 0, 0, 0, false },
+    { "view.helicopter",        "view",     ConsoleProperty, "openbf2.view.helicopter",        "0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1", "-", AtOnce, 0, 0, 0, false },
+    { "free.view",              "free",     ConsoleProperty, "openbf2.view.free",              "0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1", "-", AtOnce, 0, 0, 0, false },
+    { "free.pace",              "free",     ConsoleProperty, "openbf2.view.freePace",          "0.1 0.25 0.5 0.75 1 1.5 2 3 5", "-", AtOnce, 0, 0, 0, false },
+    { "free.look",              "free",     ConsoleProperty, "openbf2.view.freeLook",          "0.25 0.5 0.75 1 1.25 1.5 2 3", "-", AtOnce, 0, 0, 0, false },
 
     { "pointer.perFrame",       "pointer",  ConsoleProperty, "openbf2.hud.pointer.perFrame",     "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "pointer.speed",          "pointer",  ConsoleProperty, "openbf2.hud.pointer.speed",        "0.5 0.75 1 1.25 1.5 2 3",           "-",                                  AtOnce,     0, 0, 0, false },
@@ -123,12 +146,59 @@ const Setting kSettings[] =
     { "page.key",               "page",     OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "page.language",          "page",     OwnValue,        "",                                 "game english french",               "-",                                  AtOnce,     0, 0, 0, false },
     { "page.menu",              "page",     OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
-    { "page.arrange",           "page",     OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     // docs/kits.md
-    { "page.spawn",             "page",     OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
-    { "spawn.enters",           "page",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
-    { "spawn.view",             "page",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "page.spawn",             "spawn",    OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "spawn.enters",           "spawn",    OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "spawn.view",             "spawn",    OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "spawn.auto",             "spawn",    OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "arsenal.back",            "spawn",    OwnValue,        "",                                 "soft clear dark",                    "-",                                  AtOnce,     0, 0, 0, false },
+    { "page.arrange",           "places",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "arrange.spawn",          "places",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "arrange.squad",          "places",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "arrange.arsenal",         "places",   OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    // docs/squads.md
+    { "field.level",            "field",    OwnValue,        "",                                 "normal full discreet",              "-",                                  AtOnce,     0, 0, 0, false },
+    { "field.squad",            "field",    OwnValue,        "",                                 "usual never needed always",         "-",                                  AtOnce,     0, 0, 0, false },
+    { "field.key",              "field",    OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "field.wheel",             "field",    OwnValue,        "",                                 "modern original",                    "-",                                  AtOnce,     0, 0, 0, false },
+    { "field.radio",             "field",    OwnValue,        "",                                 "usual never needed always",          "-",                                  AtOnce,     0, 0, 0, false },
+    { "radio.yes",               "field",    OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "radio.no",                "field",    OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "radio.next",              "field",    OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "radio.line",              "field",    OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.page",            "places",   OwnValue,        "",                                 "modern original",                    "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.wall",            "places",   OwnValue,        "",                                 "1 0",                                "-",                                  AtOnce,     0, 0, 0, false },
+    // docs/commander.md: the keys of his page
+    { "command.key.attack",     "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.defend",     "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.go",         "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.destroy",    "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.regroup",    "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.hold",       "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.all",        "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.eyes",       "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.live",       "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.plan",       "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.artillery",  "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.drone",      "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.scan",       "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.crate",      "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.vehicle",    "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    // docs/cameras.md
+    { "camera.look",             "field",    OwnValue,        "",                                 "full low none",                      "-",                                  AtOnce,     0, 0, 0, false },
+    { "camera.filter",           "places",   OwnValue,        "",                                 "day night false",                    "-",                                  AtOnce,     0, 0, 0, false },
+    // docs/combat.md
+    { "field.hits",              "combat",   OwnValue,        "",                                 "each total never",                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "field.hitHead",           "combat",   OwnValue,        "",                                 "1 0",                                "-",                                  AtOnce,     0, 0, 0, false },
+    { "field.hurt",              "combat",   OwnValue,        "",                                 "full bar never",                     "-",                                  AtOnce,     0, 0, 0, false },
+    { "field.killer",            "combat",   OwnValue,        "",                                 "key auto never",                     "-",                                  AtOnce,     0, 0, 0, false },
+    { "field.killerKey",         "combat",   OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "hit.sound",               "hits",     OwnValue,        "",                                 "each head never",                    "-",                                  AtOnce,     0, 0, 0, false },
+    { "music.pages",             "music",    OwnValue,        "",                                 "normal never low high",              "-",                                  AtOnce,     0, 0, 0, false },
+    { "hit.volume",              "hits",     OwnValue,        "",                                 "normal low high",                    "-",                                  AtOnce,     0, 0, 0, false },
 
+    { "screen.sizeBefore",      "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "keys.near",              "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "last.match",             "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
 };
 const int kSettingCount = sizeof(kSettings) / sizeof(kSettings[0]);
@@ -179,6 +249,25 @@ int placeOf(const std::vector<std::string>& places, const std::string& value)
 }
 
 } // anonymous namespace
+
+std::string sizeForWindow(const std::vector<std::string>& modes, int roomWide, int roomHigh, int screenWide, int screenHigh)
+{
+    std::string best;
+    double most = 0.0;
+    for (const std::string& mode : modes)
+    {
+        int wide = 0, high = 0, rate = 0;
+        if (std::sscanf(mode.c_str(), "%dx%d@%d", &wide, &high, &rate) < 2 || wide > roomWide || high > roomHigh || wide < 1 || high < 1)
+            continue;
+        const bool shape = screenHigh > 0 && std::fabs(static_cast<double>(wide) / high - static_cast<double>(screenWide) / screenHigh) < 0.08;
+        const double worth = (shape ? 1.0e9 : 0.0) + static_cast<double>(wide) * high + rate / 1000.0;
+        if (worth <= most)
+            continue;
+        most = worth;
+        best = mode;
+    }
+    return best;
+}
 
 const char* presetName(Preset preset)
 {
@@ -243,6 +332,16 @@ bool ofPicture(const Setting& setting)
         if (std::strcmp(setting.group, group) == 0)
             return true;
     return false;
+}
+
+// A card that cannot do one of them gets one before it. One after it was asked for on the command line.
+static int placeOfRenderer(const std::string& name) { return name == "dx12" ? 2 : name == "dx11" ? 1 : 0; }
+
+RendererState rendererState(const std::string& wanted, const std::string& atStart, const std::string& inUse)
+{
+    if (wanted != atStart)
+        return RendererAtNextStart;
+    return inUse.empty() || placeOfRenderer(inUse) >= placeOfRenderer(wanted) ? RendererAsWanted : RendererFellBack;
 }
 
 bool validValue(const Setting& setting, const std::string& value)

@@ -5,7 +5,9 @@
 //   OPENBF2_LOG_DEPTH  the mod writes a logarithmic depth; its fog then goes by the distance to the eye, and
 //                      its surfaces are lit as LIGHT_CURVE says
 //   OPENBF2_THERMAL    a fog without red means a thermal sight
-// Both come from Project Reality and the mods derived from it. Effects made from a permutation file get them,
+// Both come from Project Reality and the mods derived from it. A third one is about the graphics card:
+//   OPENBF2_SHORT_SHADERS  it takes pixel shaders of 512 instructions, which is all that shader model 3 promises
+// Effects made from a permutation file get them,
 // and the filters the player chose, by including shaders/RaDefines.fx first; the others get them as macros.
 
 #if !defined(OPENBF2_COMMON_FXH)
@@ -68,16 +70,6 @@ float AirClarity(float distance)
 {
 	float2 along = distance * FogRange.xy + FogRange.zw;
 	return saturate(max(along.y, FogColor.w) - along.x * along.x * along.x);
-}
-
-float3 ThroughAir(float3 color, float distance)
-{
-	float3 air = FogColor.rgb;
-	#if OPENBF2_THERMAL
-		if (ThermalSight())
-			air = float3(0.0, 1.5 - FogColor.g, FogColor.b);
-	#endif
-	return lerp(air, color, AirClarity(distance));
 }
 
 // ---- light --------------------------------------------------------------------------------------------
@@ -147,5 +139,43 @@ float CutoutAlpha(float alpha)
 }
 
 #include "shaders/openbf2_weather.fxh"
+
+bool MistThere(float3 world)
+{
+	return WeatherData[22].w > 0.5 || WeatherData[28].w * world.y > WeatherData[27].x;
+}
+
+// What the mist leaves of a light that is added to a picture: what is before it is in that already.
+float MistClarity(float3 world)
+{
+	float left = 1.0;
+	if (MistThere(world))
+		left = MistBefore(world, true).a;
+	return left;
+}
+
+// The same with the rest of the air.
+float LightThroughAir(float distance, float3 world)
+{
+	return AirClarity(distance) * MistClarity(world);
+}
+
+// A colour at `world` as it is seen from the camera, `distance` metres away.
+float3 ThroughAir(float3 color, float distance, float3 world)
+{
+	float3 air = FogColor.rgb;
+	#if OPENBF2_THERMAL
+		if (ThermalSight())
+			air = float3(0.0, 1.5 - FogColor.g, FogColor.b);
+	#endif
+	color = lerp(air, color, AirClarity(distance));
+	// The mist is before the rest: what is far away then ends in the colour that the sky has there. And what flies in a cloud is lost in it.
+	if (MistThere(world))
+	{
+		float4 mist = MistBefore(world, true);
+		color = color * mist.a + mist.rgb;
+	}
+	return color;
+}
 
 #endif

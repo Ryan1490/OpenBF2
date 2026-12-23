@@ -26,7 +26,7 @@ enum Place
 };
 
 // When a new value takes effect.
-enum When { AtOnce, NextLevel, AtMenu };
+enum When { AtOnce, NextLevel, AtMenu, AtStart };
 
 struct Setting
 {
@@ -51,6 +51,12 @@ bool validValue(const Setting& setting, const std::string& value);
 bool ofPicture(const Setting& setting);                     // not of the keys, the mouse or the pages themselves
 std::string screenFormat(int width, int height);            // "4:3", "16:10", "16:9", "21:9" or "32:9", the nearest
 std::string presetValue(const Setting& setting, Preset preset);     // empty when the preset leaves it alone
+
+// The renderer that is wanted, the one that was wanted when the game was started, and the one that draws. A card that cannot
+// do what was wanted gets a simpler one: then the page must not promise that the next start will help. The command line may
+// ask for a better one than the player has chosen; that is as wanted.
+enum RendererState { RendererAsWanted, RendererAtNextStart, RendererFellBack };
+RendererState rendererState(const std::string& wanted, const std::string& atStart, const std::string& inUse);
 
 // `value`, `steps` places nearer to the light end of the setting's list. A value between two places counts as the
 // lighter one. Never lighter than the first place, and never heavier than `value`.
@@ -89,6 +95,9 @@ private:
 };
 
 // The machine, as far as it can be asked.
+// The largest of `modes`, "2560x1080@165Hz", that a window has room for; one with the shape of the screen where there is one. Empty: none.
+std::string sizeForWindow(const std::vector<std::string>& modes, int roomWide, int roomHigh, int screenWide, int screenHigh);
+
 struct Machine
 {
     Machine() : videoMegabytes(0), threads(0), sharedMemory(false) {}

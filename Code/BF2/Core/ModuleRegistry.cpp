@@ -38,6 +38,7 @@ std::list<ConsoleObject*>& openBf2PointerConsoleObjects();  // Game/Main/OpenBF2
 std::list<ConsoleObject*>& openBf2ControlsConsoleObjects(); // Game/Main/OpenBF2ControlsConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& openBf2MapsConsoleObjects(); // Game/Main/OpenBF2MapsConsole.cpp [CHOSEN, not recovered]
 namespace graphics { std::list<ConsoleObject*>& consoleObjects(); }  // Game/GraphicsSettingsEngine.cpp [CHOSEN, not recovered]
+namespace command { std::list<ConsoleObject*>& consoleObjects(); }  // Game/Command/CommandConsole.cpp [CHOSEN, not recovered]
 #endif
 #if !DEDICATED
 std::list<ConsoleObject*>& menuTeamConsoleObjects();        // client PE ModuleGame list 0x98913C
@@ -49,6 +50,11 @@ std::list<ConsoleObject*>& banListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& spawnSystemConsoleObjects();     // Game/GameLogic/SpawnSystem/SpawnSystemConsole.cpp
 namespace weather { std::list<ConsoleObject*>& consoleObjects(); }   // Game/Weather/WeatherConsole.cpp [CHOSEN, not recovered]
 namespace kits { std::list<ConsoleObject*>& consoleObjects(); }   // Game/Kits/KitConsole.cpp [CHOSEN, not recovered]
+namespace squads { std::list<ConsoleObject*>& consoleObjects(); } // Game/Squads/SquadConsole.cpp [CHOSEN, not recovered]
+namespace combat { std::list<ConsoleObject*>& consoleObjects(); } // Game/Combat/CombatConsole.cpp [CHOSEN, not recovered]
+#if !DEDICATED
+namespace music { std::list<ConsoleObject*>& consoleObjects(); }  // Game/Music/MusicConsole.cpp [CHOSEN, not recovered]
+#endif
 namespace pages { std::list<ConsoleObject*>& consoleObjects(); }  // Game/Pages/PagesEngine.cpp [CHOSEN, not recovered]
 namespace io {
 std::list<ConsoleObject*>& fileManagerConsoleObjects();     // IO/Module.cpp
@@ -1005,9 +1011,13 @@ bool ModuleBF2::init()
     consoleObjects()->registerConsoleObjects(openBf2ControlsConsoleObjects());  // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(openBf2MapsConsoleObjects());  // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(graphics::consoleObjects());       // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(command::consoleObjects());        // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(music::consoleObjects());          // [CHOSEN, not recovered]
 #endif
     consoleObjects()->registerConsoleObjects(weather::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(kits::consoleObjects());        // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(squads::consoleObjects());      // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(combat::consoleObjects());      // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(pages::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
@@ -1026,9 +1036,13 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(openBf2ControlsConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2MapsConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(graphics::consoleObjects());
+    consoleObjects()->unregisterConsoleObjects(command::consoleObjects());
+    consoleObjects()->unregisterConsoleObjects(music::consoleObjects());
 #endif
     consoleObjects()->unregisterConsoleObjects(weather::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(kits::consoleObjects());
+    consoleObjects()->unregisterConsoleObjects(squads::consoleObjects());
+    consoleObjects()->unregisterConsoleObjects(combat::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(pages::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());

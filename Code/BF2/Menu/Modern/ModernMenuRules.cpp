@@ -270,6 +270,14 @@ std::string Rules::told(const std::string& name, int value) const
         return m_text("level." + std::to_string(value));
     if (name == "rounds")
         return value ? std::to_string(value) : m_text("rule.noEnd");
+    if (name == "idleLeader")
+        return value ? std::to_string(value / 60) + " min" : m_text("rule.never");
+    if (name == "waves")
+        return value ? std::to_string(value) + " s" : m_text("rule.waves0");
+    if (name == "commandRange")
+        return value ? std::to_string(value) + " m" : m_text("rule.commandRange0");
+    if (name == "killerView")
+        return !value ? m_text("rule.never") : value == UntilBack ? m_text("rule.untilBack") : std::to_string(value) + " s";
     if (name == "spawnTime" || name == "downTime" || name == "startDelay")
         return std::to_string(value) + " s";
     if (name == "range" || name == "regenSpeed" || name == "vehicleDelay")
@@ -321,7 +329,7 @@ void Rules::row(std::vector<ShownRule>& rows, const std::string& name, const std
     one.title = title.empty() ? m_text("rule." + name) : title;
     one.toggle = all.size() == 2 && all[0] == 0 && all[1] == 1;
     one.choice = name == "level1" || name == "level2" || name == "brain" || name == "regen" || name == "vehicles" || name == "rounds"
-              || name == "weather" || name == "kits";
+              || name == "weather" || name == "kits" || name == "unlocks" || name == "commander" || name == "mateCameras";
     one.rail = !one.toggle && !one.choice;
     one.on = one.toggle && *now != 0;
     if (!one.toggle)
@@ -333,7 +341,10 @@ void Rules::row(std::vector<ShownRule>& rows, const std::string& name, const std
     // Below its name: what it is by itself, unless that is what one reads beside it, and what suits this map.
     const bool plain = *now == standard(name);
     one.own = !plain && !one.toggle;
-    if (plain)
+    const std::string about = "rule." + name + ".about";        // what its name does not say
+    if (m_text(about) != about)
+        one.advice = m_text(about);
+    else if (plain)
         one.advice = one.rail && *now < 0 ? m_text("rule.isDefault") : std::string();
     else if (!one.toggle)
     {
@@ -364,7 +375,7 @@ void Rules::show(const MapCard* card, const std::string (&names)[2], int downTim
     std::vector<ShownRule> rows;
     if (m_tab == "match")
     {
-        for (const char* one : { "rounds", "tickets", "minutes", "spawnTime", "vehicles", "weather" })
+        for (const char* one : { "rounds", "tickets", "minutes", "spawnTime", "downTime", "waitFrom", "vehicles", "weather", "unlocks" })
             row(rows, one);
     }
     else if (m_tab == "bots" && m_setup.bots)
@@ -378,11 +389,24 @@ void Rules::show(const MapCard* card, const std::string (&names)[2], int downTim
                 row(rows, t ? "level2" : "level1", m_text("rule.level") + " " + m_side[t]);
         row(rows, "range");
         row(rows, "brain");
+        row(rows, "waves");
     }
     else if (m_tab == "rules")
-        for (const char* one : { "kits", "downTime", "startDelay", "vehicleDelay", "regen", "regenSpeed", "hurtSoldiers", "hurtVehicles", "blastSoldiers",
-                                 "blastVehicles", "mines", "realistic" })
+    {
+        for (const char* one : { "kits", "startDelay", "vehicleDelay", "regen", "regenSpeed", "hurtSoldiers", "hurtVehicles", "blastSoldiers",
+                                 "blastVehicles", "mines", "damageNumbers", "killerView", "freeCamera", "realistic", "idleLeader" })
+            if ((std::string(one) != "idleLeader" || m_setup.open)      // alone with bots nobody waits for a leader
+                && ((std::string(one) != "freeCamera" && std::string(one) != "killerView" && std::string(one) != "damageNumbers") || !m_setup.rules[Realistic])      // which has none
+                && (std::string(one) != "regenSpeed" || m_setup.rules[Regen] != NoHealing))
+                row(rows, one);
+    }
+    else if (m_tab == "command")
+    {
+        if (m_setup.bots && m_setup.rules[Brain] != OriginalBots)       // those have a commander of their own
+            row(rows, "commander");
+        for (const char* one : { "commandRange", "lostFlag", "mateCameras", "plans" })
             row(rows, one);
+    }
     if (differs(m_rows, rows))
     {
         m_rows.swap(rows);

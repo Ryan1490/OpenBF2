@@ -33,6 +33,7 @@ struct ArtilleryAI : ai::IAIInstance {
     int update(double) override {actionUnsupported("AI update");}
     bool isInitialized() const override {trace.push_back("AI ready");if(onRead)onRead();return initialized;}
     bool isShuttingDown() const override {actionUnsupported("AI shutdown query");}
+    void reloadBrain() override {actionUnsupported("AI brain reload");}
 };
 struct ArtilleryHud : CommandHud {
     bool enabled=true;

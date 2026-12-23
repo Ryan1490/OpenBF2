@@ -38,6 +38,10 @@ void setSprintToggle(bool on);
 void setAimSpeed(float factor);
 void setWindowsKey(bool on);
 
+// Who lies there and waits for a medic gives up by holding the key to jump, which does nothing else then. 0 to 1: how much of the time he has
+// held it. docs/kits.md
+float givesUp();
+
 // Once per sampled tick, by GameClient on a server and by GameServer in a game of this computer. `sampled` is false when no input was waiting; the keys then stay as they were last seen.
 void apply(world::IPlayer* local, io::PlayerInput& input, bool sampled);
 

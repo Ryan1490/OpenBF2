@@ -69,6 +69,13 @@ struct MapLineRecord
 #if defined(_M_IX86)
 static_assert(sizeof(MapLineRecord) == 0x50, "retail order-line record");
 #endif
+// [CHOSEN, not recovered] docs/commander.md: somebody of the enemy whom the map shows now. `object` 0: seen, and out of what this client is told about.
+struct MapSeen
+{
+    hfe::world::IObject* object;
+    hfe::Vec3 at;
+};
+
 struct MapTimedMarker
 {
     TextureHandle texture;      // +00
@@ -99,6 +106,7 @@ struct MapVehicleDrop {
 
 class Bf2MenuMapNode : public Bf2TransformNode, public hfe::IEventListener {
 public:
+    void seen(std::vector<MapSeen>& all);         // [CHOSEN, not recovered] by its own measure, for a page of ours that covers this map
     // 780180 takes System*, the name and four unused stack words (the base is
     // constructed with a null name and zero geometry; the name is set afterwards
     // through setName). Derived micromap7CF910 proves the final two are signed

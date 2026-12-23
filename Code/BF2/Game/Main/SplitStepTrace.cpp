@@ -18,6 +18,7 @@
 #include "../../Core/System.h"
 #include "../../IO/Input/PlayerInput.h"
 #include "../../Physics/IPhysicsNode.h"
+#include "../../Physics/PhysicsNodeManager.h"
 #include "../../RendMisc/IRenderView.h"
 #include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/PlayerManager.h"
@@ -31,10 +32,11 @@ namespace dice {
 namespace hfe {
 
 extern BF2Engine* bf2Engine;
+namespace world { extern PhysicsNodeManager* physicsNodeManager; }
 
 namespace {
 
-const char* const kParts[SplitStepTrace::PartCount] = { "rules", "world", "collisions", "services", "whole" };
+const char* const kParts[SplitStepTrace::PartCount] = { "rules", "world", "collisions", "services", "whole", "wheels" };
 
 int asked(const char* variable)
 {
@@ -84,7 +86,7 @@ SplitStepTrace* SplitStepTrace::instance()
         known = true;
         const int  log = asked("BF2_SPLIT_LOG");
         const bool check = asked("BF2_SPLIT_CHECK") != 0;
-        if (log || check)
+        if (log || check || asked("BF2_SPLIT_WHEELS"))
             if (std::FILE* const file = std::fopen("SplitStep.log", "w"))
                 trace = new SplitStepTrace(file, log, check);
     }
@@ -92,10 +94,16 @@ SplitStepTrace* SplitStepTrace::instance()
 }
 
 SplitStepTrace::SplitStepTrace(std::FILE* file, int log, bool check)
-    : m_file(file), m_log(log), m_check(check), m_checked(false), m_checkTurn(0), m_wantsWhole(false), m_nextTurn(0.0), m_nextPrint(0.0), m_ignoreUntil(0.0)
+    : m_file(file), m_log(log), m_check(check), m_checked(false), m_checkTurn(0), m_wantsWhole(false)
+    , m_turns(asked("BF2_SPLIT_WHEELS") == 2 ? 3 : log == 2 ? 2 : 0), m_turn(0), m_nextTurn(0.0), m_nextPrint(0.0), m_ignoreUntil(0.0)
     , m_lastHead(0.0), m_reading(0.0), m_longest(0.0), m_frameSum(0.0), m_shotSum(0.0), m_frames(0), m_steps(0), m_shots(0)
     , m_late(0), m_ahead(0), m_caughtUp(0), m_started(false), m_after(0), m_compared(0)
+    , m_wheelFile(0), m_leavesWheels(false), m_nextWheelChoice(0.0), m_wheelFrame(0)
 {
+    if (asked("BF2_SPLIT_WHEELS"))
+        m_wheelFile = std::fopen("SplitWheels.log", "w");
+    if (m_wheelFile)
+        std::fputs("frame;ms;waiting;mode;vehicle;name;wheel;height;turn;body\n", m_wheelFile);
     for (int i = 0; i < PartCount; ++i)
     {
         m_partSum[i] = 0.0;
@@ -135,14 +143,18 @@ void SplitStepTrace::frame(double now)
     }
     m_reading = 0.0;
     m_lastHead = now;
-    if (m_log == 2 && now >= m_nextTurn)
+    if (m_turns && now >= m_nextTurn)
     {
         if (m_nextTurn > 0.0)
+        {
             print(now);
+            m_turn = (m_turn + 1) % m_turns;
+        }
         m_nextTurn = now + 4.0;
         m_nextPrint = m_nextTurn + 1.0;
         m_ignoreUntil = now + 0.5;
-        m_wantsWhole = !m_wantsWhole;
+        m_wantsWhole = m_turn == m_turns - 1;
+        m_leavesWheels = m_turns == 3 && m_turn == 1;
         m_started = false;
     }
     else if (now >= m_nextPrint)
@@ -169,7 +181,7 @@ void SplitStepTrace::step(double now, int steps, bool rulesWereDone)
 
 void SplitStepTrace::enter(Part part)
 {
-    if (m_check && part != Whole)
+    if (m_check && part != Whole && part != Wheels)
         compare();
     if (part == Rules)
         m_checked = m_check && m_checkTurn++ % 8 == 0;
@@ -182,7 +194,7 @@ void SplitStepTrace::leave(Part part, double seconds)
         m_partSum[part] += seconds;
         ++m_partCount[part];
     }
-    if (!m_check)
+    if (!m_check || part == Wheels)
         return;
     if (part == Collisions)
         measureDrawn();
@@ -336,6 +348,66 @@ void SplitStepTrace::drawn(float fraction)
         m_drawn[i].fraction = std::max(0.0f, fraction);
 }
 
+// The wheels of up to six vehicles that are awake: those that drive before those that stand, one of a kind before a second.
+void SplitStepTrace::chooseWheels()
+{
+    typedef world::object_detail::LayoutAccess L;
+    const std::size_t most = 6;
+    std::vector<world::IObject*> awake;
+    std::vector<world::IObject*> vehicles;
+    const std::list<world::IPhysicsNode*>& nodes = world::physicsNodeManager->getPhysicsNodeList();
+    for (std::list<world::IPhysicsNode*>::const_iterator it = nodes.begin(); it != nodes.end(); ++it)
+    {
+        world::IObject* const object = (*it)->getObject();
+        if (object && L::objectTemplate(object)->getClassID() == world::CID_SpringTemplate
+            && (object->getFlags() & world::IObject::OFHasUpdates))
+            awake.push_back(object);
+    }
+    for (int turn = 0; turn < 4; ++turn)
+        for (std::size_t i = 0; i < awake.size() && vehicles.size() < most; ++i)
+        {
+            world::IObject* const root = world::getRootParent(awake[i]);
+            const world::IPhysicsNode* const node = static_cast<world::IPhysicsNode*>(L::physicsNode(root));
+            const float x = node ? node->getPositionalSpeed().x : 0.0f, z = node ? node->getPositionalSpeed().z : 0.0f;
+            const bool drives = x * x + z * z > 1.0f;
+            bool known = drives != (turn < 2);
+            for (std::size_t j = 0; j < vehicles.size() && !known; ++j)
+                known = vehicles[j] == root || (turn % 2 == 0 && vehicles[j]->getTemplate() == root->getTemplate());
+            if (!known)
+                vehicles.push_back(root);
+        }
+    m_wheels.clear();
+    for (std::size_t i = 0; i < awake.size(); ++i)
+        if (std::find(vehicles.begin(), vehicles.end(), world::getRootParent(awake[i])) != vehicles.end())
+            m_wheels.push_back(awake[i]->getWeakPtr());
+}
+
+void SplitStepTrace::wheels(bool waiting)
+{
+    typedef world::object_detail::LayoutAccess L;
+    if (!m_wheelFile || !world::physicsNodeManager)
+        return;
+    const double now = g_system->getWallClockTime();
+    if (now >= m_nextWheelChoice)
+    {
+        std::fflush(m_wheelFile);
+        chooseWheels();
+        m_nextWheelChoice = now + 2.0;
+    }
+    ++m_wheelFrame;
+    for (std::size_t i = 0; i < m_wheels.size(); ++i)
+    {
+        world::IObject* const wheel = m_wheels[i].get();
+        if (!wheel || !wheel->getParent() || !(wheel->getFlags() & world::IObject::OFHasUpdates))
+            continue;
+        world::IObject* const root = world::getRootParent(wheel);
+        const float* const on = wheel->getRelativeTransformation().m;
+        std::fprintf(m_wheelFile, "%d;%.2f;%d;%d;%u;%s;%u;%.4f;%.1f;%.4f\n", m_wheelFrame, 1000.0 * now, waiting, m_wantsWhole ? 2 : m_leavesWheels,
+                     L::objectId(root), root->getTemplate()->getName().c_str(), L::objectId(wheel), on[13],
+                     57.29578f * std::atan2(on[6], on[5]), root->getAbsolutePosition().y);
+    }
+}
+
 // The collisions are done: how far from its place was each object in the frame before?
 void SplitStepTrace::measureDrawn()
 {
@@ -367,12 +439,12 @@ void SplitStepTrace::print(double now)
     if (m_steps && m_log)
     {
         std::fprintf(m_file, "%s t=%.0f steps=%d longest mean=%.2f p90=%.2f max=%.2f | frames=%d mean=%.2f | read-to-shown=%.2f |",
-                     m_wantsWhole || !m_partCount[World] ? "WHOLE" : "PARTS", now, m_steps, 1000.0 * mean(m_worst),
+                     m_wantsWhole || !m_partCount[World] ? "WHOLE" : m_leavesWheels ? "LEFT" : "PARTS", now, m_steps, 1000.0 * mean(m_worst),
                      1000.0 * share(m_worst, 0.9), 1000.0 * share(m_worst, 1.0), m_frames,
                      m_frames ? 1000.0 * m_frameSum / m_frames : 0.0, m_shots ? 1000.0 * m_shotSum / m_shots : 0.0);
         for (int i = 0; i < PartCount; ++i)
             if (m_partCount[i])
-                std::fprintf(m_file, " %s=%.2f(%d)", kParts[i], 1000.0 * m_partSum[i] / m_partCount[i], m_partCount[i]);
+                std::fprintf(m_file, " %s=%.3f(%d)", kParts[i], 1000.0 * m_partSum[i] / m_partCount[i], m_partCount[i]);
         std::fprintf(m_file, " | late=%d ahead=%d caughtup=%d\n", m_late, m_ahead, m_caughtUp);
     }
     if (m_check && m_compared)

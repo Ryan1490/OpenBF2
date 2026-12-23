@@ -103,6 +103,7 @@ ServerConnection::ServerConnection(ConnectionDemoMode demoMode)
     , m_dword17C(0)                                      // +0x17C
     , m_loadUnload(0)                                    // +0x180
     , m_gameId(-1)                                       // +0x184  -1 is "none", not 0
+    , m_ofOurs(false)
     , m_seesWeather(false)
     , m_hasSpoken(false)
     , m_knowsKits(false)
@@ -314,7 +315,7 @@ void ServerConnection::clientSendDatabase()
                     templ->getId(), networkable->m_networkableId,
                     world::kitCreationIndex(object), world::kitChosenUnlockLevel(object),
                     object->getAbsolutePosition()));
-                if (m_knowsKits && !kits::contentsOf(object).empty())       // [CHOSEN, not recovered] docs/kits.md
+                if (m_knowsKits && (!kits::contentsOf(object).empty() || !kits::shines(object)))       // [CHOSEN, not recovered] docs/kits.md
                     m_gameEventManager->addEvent(new KitContentsEvent(networkable->m_networkableId, kits::contentsOf(object)));
                 continue;                                          // kit handled - next descriptor
             }

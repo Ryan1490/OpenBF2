@@ -43,6 +43,12 @@ public:
     float getWheelRadius() const;
     const Vec3& calcDefaultPosition(const SpringTemplate* springTemplate, const IObject* object);   // (the object is not read)
 
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/split-step.md. Called, if set, before updatePhysics takes a wheel from where the last
+    // collisions left it back to the end of its suspension.
+    static void (*s_beforeSeating)(IObject& wheel);
+#endif
+
     // ELF 824C2A0/824C660 snapshots/applies the same deflection and spin fields directly.
     // [CHOSEN, not recovered] Access spelling; native field access replaces retail byte offsets.
     friend class ::dice::hfe::SpringNetworkable;

@@ -1394,6 +1394,7 @@ BF2_CONSOLE_PROPERTY_FN(roadLodDistMod, float, consoleRoadCompiledRenderer() != 
 void setHudFitScreen(bool value)  { geom::screenfit::wanted() = value; }
 void setTextureMips(bool value)   { steady::settings().textureMips = value; }
 void setSoftCutouts(bool value)   { steady::settings().softCutouts = value; }
+void setFineColors(bool value)    { steady::settings().fineColors = value; }
 void setDetailFade(float seconds) { steady::settings().detailFade = seconds >= 0.0f && seconds <= 5.0f ? seconds : 0.0f; }
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
@@ -1401,6 +1402,8 @@ BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("image.textureMips", bool, true, steady::settings().textureMips, setTextureMips,
                               kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("image.softCutouts", bool, true, steady::settings().softCutouts, setSoftCutouts,
+                              kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("image.fineColors", bool, true, steady::settings().fineColors, setFineColors,
                               kRendererConsoleTag)
 // docs/widescreen-hud.md: a HUD that its mod laid out for one shape of screen follows the one in use.
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.fitScreen", bool, true, geom::screenfit::wanted(), setHudFitScreen, kRendererConsoleTag)

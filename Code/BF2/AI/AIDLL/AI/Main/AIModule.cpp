@@ -46,6 +46,8 @@
 #include "StrategyManager.h"
 #include "AutoControllersManager.h"   // [CHOSEN] AIX: aiSettings.setMaxNAutoControllers
 #include "../Brain/BrainSettings.h"   // [CHOSEN, not recovered]
+#include "../Brain/CommanderBrain.h"   // [CHOSEN, not recovered]
+#include "../Brain/SpawnWaves.h"       // [CHOSEN, not recovered]
 #include "../AIUtils/AixSettings.h"     // [CHOSEN] AIX: aiSettings.setVehicleSpawnWeight
 #include "../AIStrategicEntity/UserOrders/UserOrderManager.h"
 

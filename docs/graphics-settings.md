@@ -58,6 +58,9 @@ resolution goes back after 15 seconds without a confirmation.
 kept in our file and read before there is a window. `+fullscreen 0` keeps a window for that run, unless the player chose
 borderless or chooses again on the page.
 
+- A window has a title bar by which it can be moved while a page is open, and one size: that of the picture. A picture as large as the screen
+  would have that bar outside of it, so the largest one that fits, with the shape of the screen where there is one, takes its place
+  (`sizeForWindow`), and the one of before comes back with the other modes. In a match the hidden pointer never reaches the bar.
 - Borderless is a windowed device whose back buffer is as large as the monitor. Whoever sizes the window, it keeps the
   monitor's area (`WM_WINDOWPOSCHANGING`, `Game/Main/BF2Window.cpp`), so the resolution has no effect and is not offered.
 - That window has the box to minimise (`WS_MINIMIZEBOX`), so that the taskbar and Windows+D can put it away, and is never above the other
@@ -74,6 +77,21 @@ borderless or chooses again on the page.
 - `screen.format` holds the list of resolutions to one shape, that of the desktop by default.
 
 `OPENBF2_GRAPHICS_SETTINGS=0` switches all of this off: engine and mod values alone count.
+
+## Renderer and shaders
+
+`screen.renderer` is `d3d9` or `dx12`, from the next start on. The engine asks for it before there is a window, as it does for the screen mode
+(`graphics::rendererAtStart`), so it is one choice for all profiles: a profile whose file has an older one does not bring it back. What draws
+is `openbf2.renderer.inUse`: `d3d9`, `dx11` or `dx12`. A choice that differs from the one at the start waits. One that was there at the start
+and still does not draw has fallen back, and the page names what draws instead of promising that another start will help (`rendererState`).
+
+Contact shadow and sun rays read the depth of the picture and need the new renderer: with Direct3D 9 their rows are grey and say so.
+
+`openbf2.shaderCache.state` (`idle`, `listing`, `running`, `paused`, `done`, `failed`), `.done` and `.total` are read four times a second while
+a page shows them (`Menu/Modern/ModernMenuShaders.cpp`): a bar at the main menu, never in a match, and a line below the options. *Shader
+cache* runs `openbf2.shaderCache.rebuild` after a second click within eight seconds, at the main menu only.
+
+Each of these rows is hidden, without an error, in an engine that lacks its property.
 
 ## Sound and controls
 

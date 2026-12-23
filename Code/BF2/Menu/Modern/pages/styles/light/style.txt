@@ -17,6 +17,7 @@ colour.warn | #b35c00
 colour.warnGround | #ffe9c9
 colour.warnLight | #8a4700
 colour.danger | #c4362e
+colour.good | #1e7f3c
 colour.side1 | #c9402f
 colour.side2 | #1f6fc4
 colour.free | #59636e

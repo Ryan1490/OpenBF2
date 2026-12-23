@@ -35,20 +35,38 @@ const Offer& offer(Rule rule)
         { "vehicleDelay", 100, { 25, 50, 100, 200, 300 } },
         { "realistic", 0, yes },
         { "range", 100, { 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 250, 300 } },
-        // Not the clear one: it is the map's own.
-        { "weather", MapWeather, { MapWeather, ChangingWeather, FirstWeather + weather::Cloudy, FirstWeather + weather::Overcast,
+        // The clear one is the sky that the map was made with, whatever it says about a weather.
+        { "weather", MapWeather, { MapWeather, FirstWeather + weather::Clear, ChangingWeather, FirstWeather + weather::Cloudy, FirstWeather + weather::Overcast,
+                                   FirstWeather + weather::Fog, FirstWeather + weather::Sandstorm,
                                    FirstWeather + weather::LightRain, FirstWeather + weather::Rain, FirstWeather + weather::Storm,
                                    FirstWeather + weather::LightSnow, FirstWeather + weather::Snow, FirstWeather + weather::Blizzard } },
-        { "kits", ModKits, { ModKits, ClassKits, ArmyKits, AllKits } } };
+        { "kits", ModKits, { ModKits, ClassKits, ArmyKits, AllKits } },
+        { "idleLeader", 180, { 0, 60, 120, 180, 300, 600 } },
+        { "waitFrom", 0, yes },
+        { "unlocks", AllUnlocks, { NoUnlocks, AllUnlocks, CareerUnlocks } },
+        { "freeCamera", 1, yes },
+        { "killerView", 5, { 0, 3, 5, 10, UntilBack } },
+        { "damageNumbers", 1, yes },
+        { "waves", 0, { 0, 10, 15, 20, 30, 45, 60 } },
+        { "plans", 1, yes },
+        { "lostFlag", 0, yes },
+        { "commandRange", 0, { 0, 60, 120, 200, 300 } },
+        { "mateCameras", OverTheDish, { OverTheDish, AlwaysWatching, NeverWatching } },
+        { "commander", -1, { -1, 0, 1, 2, 3 } } };
     return offers[rule];
 }
+
+int viewSeconds(const Rules& rules) { return rules[Realistic] ? 0 : rules[KillerView] == UntilBack ? -1 : rules[KillerView]; }
 
 int stepped(Rule rule, int value, int by)
 {
     const std::vector<int>& values = offer(rule).values;
-    int place = static_cast<int>(std::lower_bound(values.begin(), values.end(), value) - values.begin());
-    const bool offered = place < static_cast<int>(values.size()) && values[place] == value;
-    place += offered || by <= 0 ? by : by - 1;
+    // One that is not offered lies between two of a scale. The weathers are none: they stand in the order that one looks for them.
+    std::vector<int>::const_iterator at = std::find(values.begin(), values.end(), value);
+    const bool offered = at != values.end();
+    if (!offered)
+        at = std::find_if(values.begin(), values.end(), [value](int one) { return one > value; });
+    const int place = static_cast<int>(at - values.begin()) + (offered || by <= 0 ? by : by - 1);
     return values[(std::max)(0, (std::min)(static_cast<int>(values.size()) - 1, place))];
 }
 
@@ -126,6 +144,16 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
         }
         if (rules[Brain] == OriginalBots)       // ours has no commander that is meant for everybody yet: the mod says
             lines.push_back("aiSettings.commanderSystem" + system);
+        if (rules[Commander] == 0 && rules[Brain] != OriginalBots)
+            lines.push_back("aiSettings.commanderSystem Legacy");
+        else if (rules[Commander] > 0 && rules[Brain] != OriginalBots)
+        {
+            for (const char* const one : { "navigationSystem", "squadSystem", "botSystem", "commanderSystem" })     // he gives his orders to bots of ours
+                lines.push_back(std::string("aiSettings.") + one + " Advanced");
+            lines.push_back(line("aiSettings.setBrain Command.assist", rules[Commander]));
+        }
+        if (rules[Waves] > 0)
+            lines.push_back(line("aiSettings.spawnWaves", rules[Waves]));
         int known = 0, sum = 0;
         for (int side = 1; side <= 2; ++side)
         {
@@ -154,8 +182,18 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
     // What a level's script says of the weather ends with the level by itself: nothing to undo.
     if (rules[Kits] != ModKits)
         lines.push_back(line("openbf2.kits.mixing", rules[Kits]));
+    if (rules[IdleLeader] != offer(IdleLeader).standard)
+        lines.push_back(line("openbf2.squads.idleLeader", rules[IdleLeader]));
+    if (rules[LostFlag])
+        lines.push_back("openbf2.command.lostFlag 1");
+    if (rules[CommandRange])
+        lines.push_back(line("openbf2.command.range", rules[CommandRange]));
+    if (rules[MateCameras] != OverTheDish)
+        lines.push_back(line("openbf2.command.cameras", rules[MateCameras]));
     if (rules[Weather] == ChangingWeather)
         lines.push_back("openbf2.weather.mode dynamic");
+    else if (rules[Weather] == FirstWeather + weather::Clear)
+        lines.push_back("openbf2.weather.mode original");
     else if (rules[Weather] >= FirstWeather)
     {
         lines.push_back(std::string("openbf2.weather.kind ") + weather::nameOf(static_cast<weather::Kind>(rules[Weather] - FirstWeather)));
@@ -168,7 +206,9 @@ std::vector<std::string> linesToUndo()
 {
     return { "aiSettings.botSystem Legacy", "aiSettings.squadSystem Legacy", "aiSettings.commanderSystem Legacy",
              "aiSettings.botDifficulty -1", "gameLogic.regenEnabled 1", "gameLogic.regenSoldierDefault 0",
-             "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1", "openbf2.kits.mixing 0" };
+             "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1", "openbf2.kits.mixing 0",
+             "openbf2.squads.idleLeader 180", "openbf2.command.lostFlag 0", "openbf2.command.range 0", "openbf2.command.cameras 0",
+             "aiSettings.navigationSystem Legacy", "aiSettings.setBrain Command.assist 2" };
 }
 
 static int rounded(double value) { return static_cast<int>(std::floor(value + 0.5)); }

@@ -7,6 +7,7 @@
 
 #include <string>
 #include "../../../Platform/AIExtendedReturn.h"
+#include "../../../Math/Vec3.h"
 
 namespace dice {
 namespace hfe {
@@ -62,6 +63,8 @@ public:
     virtual bool getIsAIPlayer() = 0;                               // +0x88
     virtual const void* getCameraTransformation() const = 0;        // +0x8C [INFERRED] a Mat4
     virtual const void* getPlayerInput() const = 0;                 // +0x90 [INFERRED]
+    // [CHOSEN, not recovered] docs/weather.md: whether the weather lets it see as far as this place. True without one.
+    virtual bool sees(const Vec3& place) = 0;
 };
 
 // Forwards player state and actions to a borrowed world::IPlayer.
@@ -108,6 +111,7 @@ public:
     virtual bool getIsAIPlayer();
     virtual const void* getCameraTransformation() const;
     virtual const void* getPlayerInput() const;
+    virtual bool sees(const Vec3& place);
 
     // ds: - one `Mat4`, allocated by whichever `AIPlayer` is constructed first and never
     // freed. See the class note. [INFERRED] name; the lazy-init shape and the identity fill are read.

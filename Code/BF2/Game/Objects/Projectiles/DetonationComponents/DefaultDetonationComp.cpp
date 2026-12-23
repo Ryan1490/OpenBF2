@@ -51,6 +51,8 @@
 #include "../../../../Physics/MMCell.h"
 #include "../../../../Sound/NullSound.h"                // ISound
 #include "../../Fx/FxTrace.h"                    // [TEMP] BF2_TRACE_FX - detonate / playDetonationEffect
+#include "../../../Weather/WeatherGround.h"
+#include "../../../Weather/WeatherTracks.h"
 
 namespace dice {
 namespace hfe {
@@ -442,10 +444,11 @@ struct SecondarySurface
 // The cell of this exact material pair when it holds something the template asks to play. Unlike
 // MaterialManager::getSound/getEffectTemplate there is no fall-back to the explosion's default
 // (material, 0) cell: a pair without its own cell or with an empty one plays nothing.
-IMMCell* secondaryCell(int explosionMaterial, int material, int play)
+IMMCell* secondaryCell(int explosionMaterial, int material, int play, const Vec3& position, float up)
 {
     if (explosionMaterial < 0 || material < 0)
         return 0;
+    material = weather::groundAs(weather::Seen, static_cast<unsigned int>(explosionMaterial), material, 0, position, up);  // docs/weather.md
     IMMCell* const cell = materials()->getCell(static_cast<unsigned int>(explosionMaterial),
                                                static_cast<unsigned int>(material));
     if (!cell)
@@ -515,7 +518,7 @@ bool findSecondarySurface(const Vec3& centre, float radius, int explosionMateria
                 continue;
             const float dx = hit.x - centre.x, dy = hit.y - centre.y, dz = hit.z - centre.z;
             considerSecondary(best, sqrtf(dx * dx + dy * dy + dz * dz),
-                              secondaryCell(explosionMaterial, material, play), hit, normal);
+                              secondaryCell(explosionMaterial, material, play, hit, normal.y), hit, normal);
         }
     }
 
@@ -532,7 +535,7 @@ bool findSecondarySurface(const Vec3& centre, float radius, int explosionMateria
             && !(heightmap()->getWaterLevelInWorldCoords(centre) > ground))
         {
             const Vec3 at = { centre.x, ground, centre.z };
-            considerSecondary(best, height, secondaryCell(explosionMaterial, material, play),
+            considerSecondary(best, height, secondaryCell(explosionMaterial, material, play, at, normal.y),
                               at, normal);
         }
     }
@@ -669,6 +672,11 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
         const float radius = getExplosionRadius();
         gameLogic->handleExplosion(position,radius,explosionMaterial,damage,owner,0,team,
             launcherWeapon,launcherVehicle,force,projectile,source,yModifier,canTeamKill,false);
+#if !DEDICATED
+        // [CHOSEN, not recovered] docs/weather.md: a hole in the snow, where it was close enough to the ground.
+        if (weather::snowLies() && position.y - heightmap()->getHeightInWorldCoords(position.x, position.z) < 0.4f * radius)
+            weather::blown(position, radius, damage, heightmap()->getMaterialInWorldCoords(position.x, position.z));
+#endif
     }
 
     // [TEMP] [RETIRE-WHEN: fx-explosion-diagnosed] - FxTrace.h. No dereference the stages below do

@@ -183,6 +183,8 @@ public:
     Terrain*                   m_terrain;                      // +0x9C
     float                      m_worldSpaceCamPos[4];          // +0xA0
     float                      m_fadeOut[2];                   // +0xB0
+    // [CHOSEN, not recovered] docs/engine-shaders.md: "RoadWorld" of Shaders/roadcompiled.fx, 0 in every other one.
+    dx9rend::ShaderParameter*  m_paramRoadWorld;
 
 private:
     RoadCompiledRenderer(const RoadCompiledRenderer&);
@@ -408,6 +410,7 @@ void RoadCompiledRenderer::bindEffect()
         dx9rend::effectGetShaderParameterTyped(m_effect, std::string("SINGLEPOINTCOLOR"));
     m_paramAmbientIlluminationRange =
         dx9rend::effectGetShaderParameterTyped(m_effect, std::string("AmbientIlluminationRange"));
+    m_paramRoadWorld = dx9rend::effectGetShaderParameterTyped(m_effect, std::string("RoadWorld"));
 }
 
 
@@ -417,6 +420,7 @@ void RoadCompiledRenderer::bindEffect()
 // road list (0x1000EAD0), then the name.
 RoadCompiledRenderer::~RoadCompiledRenderer()
 {
+    if (m_paramRoadWorld)                m_paramRoadWorld->release();
     if (m_paramTexLayer2)                m_paramTexLayer2->release();                 // +0x4C
     if (m_paramTexLayer4)                m_paramTexLayer4->release();                 // +0x48
     if (m_paramTexLayer3)                m_paramTexLayer3->release();                 // +0x44
@@ -606,6 +610,8 @@ void RoadCompiledRenderer::drawAll()
         Mat4 worldViewProjection;
         worldViewProjection.fullMult(road->m_transform, viewProjection);
         m_paramWorldViewProjection->setValue(&worldViewProjection, 0);
+        if (m_paramRoadWorld)
+            m_paramRoadWorld->setValue(&road->m_transform, 0);
 
         Mat4 inverseTransform = road->m_transform;
         {

@@ -36,6 +36,7 @@ public:
     void replyAll(bool affirmative); // 7891F0; silent drain of selected questions
     void replyCategory(int category, bool affirmative, bool silent, bool redisplay);
 
+    const std::vector<HudQuestion*>& questions(int category) const { return m_questions[category]; }        // [CHOSEN, not recovered] docs/orders.md
     void displayQuestion(HudQuestion* question);
     void expireQuestion(HudQuestion* question);
     void replyQuestion(HudQuestion*, bool affirmative, bool silent, bool redisplay);

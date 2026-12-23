@@ -9,7 +9,7 @@
 
 namespace dice {
 namespace hfe {
-namespace world { class IPlayer; }
+namespace world { class IObjectTemplate; class IPlayer; }
 namespace modern {
 namespace spawning {
 
@@ -27,9 +27,24 @@ void asked(const std::wstring& text);           // likewise: a question to him, 
 // of the scores, which are the HUD's; the page is back when he lets go of it.
 bool frame(bool wanted, bool scores);
 bool shown();
+bool waits(std::string& army);                  // he is on that page to come in: of which army
+bool interfaceDrawn();                          // a film or a picture may be without the HUD
 void stop();                                    // the page cannot be drawn: the screen of the mod comes back
 
 modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const Help& help);
+std::string classOf(world::IPlayer& player, const Help& help, std::string& icon);       // as the mod calls it, and its picture
+std::string classCalled(int team, int place, const Help& help, std::string& icon);      // likewise, of a side; empty: it has none
+std::string weaponName(const std::string& item, const Help& help);
+std::string weaponPicture(const std::string& item, const Help& help);
+std::string vehicleCalled(const std::string& name, const Help& help, std::string& picture);     // by its template
+std::vector<modernmenu::CardPerson> people(const Help& help);        // his side on the map
+float groundAt(float x, float z);
+std::string plainName(const std::string& item);                                         // "usrif_m4" is "M4": better than no name
+modernmenu::ArsenalThing stands(int slot);              // what he has in that place of his kit now, with what is on it
+modernmenu::ArsenalThing pressed(const modernmenu::ArsenalThing& thing, const std::string& fit);    // that goes on it, or off
+std::vector<modernmenu::SpawnFit> fits(const modernmenu::ArsenalThing& thing);
+const world::IObjectTemplate* templateOf(const modernmenu::ArsenalThing& thing);
+void equip(const modernmenu::ArsenalThing& thing);      // he has it from now on
 void side(int team);
 void kit(int place);
 void item(int slot, const std::string& name);
@@ -43,8 +58,14 @@ void say(int to, const std::string& text);      // modernmenu::SpawnLine::From; 
 void look(int player);                          // over the shoulder of this mate; -1: back to the place
 bool views();                                   // whether a thing can stand before him in three dimensions
 void view(const modernmenu::SpawnView& view);   // in the next picture alone
+void dismiss();                                 // the page goes and nothing else happens: he neither comes in nor gives up
+void open();                                    // the page, whatever he does: for his next life
 void now(bool wants);
 void close();
+void end();                                     // of this life: he dies, or lies there and waits for nobody
+void roam();                                    // with the free camera, until he opens the page again
+void alone(bool on);                            // he comes back by himself, as in the original game
+void openNext();                                // one more of what his class can unlock, by his rank: docs/career.md
 
 } // namespace spawning
 } // namespace modern

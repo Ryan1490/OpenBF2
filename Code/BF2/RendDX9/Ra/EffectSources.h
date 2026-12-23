@@ -81,6 +81,9 @@ public:
 
     bool exists(const std::string& name) { return file(loweredName(name)).present; }
 
+    // Whether the text of a file begins with this. False for a missing file.
+    bool begins(const std::string& name, const std::string& with) { return file(loweredName(name)).start.compare(0, with.size(), with) == 0; }
+
     // Returns one key for `roots` and all that they include. A missing file counts as missing.
     SourceHash hash(const std::vector<std::string>& roots)
     {
@@ -123,6 +126,7 @@ private:
     {
         bool                     present;
         SourceHash               contents;   // 0 for a missing file
+        std::string              start;      // its first characters
         std::vector<std::string> includes;
     };
 
@@ -137,6 +141,7 @@ private:
         {
             read.present  = true;
             read.contents = sourceHash(text.data(), text.size());
+            read.start    = text.substr(0, 40);
             read.includes = includedFiles(text);
         }
         return m_files.insert(std::make_pair(name, read)).first->second;

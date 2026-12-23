@@ -298,6 +298,13 @@ public:
     virtual void updateOrderPositionColor(const Vec3& position); // +338 74FFC0; modifies350/354/358/35C
     virtual void sendOrder(int type, bool);       // +33C 7B1790, console76C8A9/76CCD9 void,int,bool
     virtual void sendRequest(int type, bool);     // +340 7B19D0, console76C9C1 void,int,bool
+    struct AssetTimes { float left = 0.0f, whole = 0.0f, running = 0.0f; };       // seconds; running: of what is in the air now
+    AssetTimes assetTimes(int what);              // [CHOSEN, not recovered] docs/commander.md: `what` as in useAt
+    void commanderSees(float& above, float& field);       // [CHOSEN, not recovered] metres over the ground and radians, of the camera that the mod gives him
+    bool droneNow(Vec3& at, float& metres, float& left);             // [CHOSEN, not recovered] that of his side, over the map
+    bool useAt(int what, const Vec3& at);         // [CHOSEN, not recovered] what of his a commander uses: 0-3 as the requests, 4: the scan
+    void answerRequest(bool yes, const std::vector<int>& squads, int type, const Vec3& at);         // [CHOSEN, not recovered]
+    void requestAt(int type, const Vec3& at) { m_order.points[0] = at; sendRequest(type, false); }      // [CHOSEN, not recovered] docs/orders.md
     virtual void setSquadOrder(const SquadOrder&); // +344 7554F0, exact48-byte typed member copy
     virtual void toggleSquadCommander();          // +348 7B1440, caller788E1B discards
     virtual bool isPlayerAlive(world::IPlayer*);  // +34C 751520, player->soldier->component+5C ==1

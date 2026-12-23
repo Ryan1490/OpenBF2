@@ -143,6 +143,39 @@ void LevelDocument::planSettingsFile(SavePlan& plan, size_t index, bool always)
     part.onWritten([this, index, text]() { m_settings[index].file.parse(text); });
 }
 
+bool LevelDocument::openWeather(const std::string& mod, const std::string& level, const std::string& packed)
+{
+    std::string archive, text = packed;
+    if (m_open || !m_settings.empty() || !onDisk("mods/" + mod + "/Levels/" + level + "/server.zip", archive))
+        return false;
+    m_levelDirectory = archive.substr(0, archive.rfind('/') + 1);
+    SettingsFile settings;
+    settings.name = "openbf2_weather.con";
+    if (!onDisk(m_levelDirectory + settings.name, settings.path))
+        settings.path = m_levelDirectory + settings.name;
+    else if (!isFile(settings.path) || !readWhole(settings.path, text))
+        return false;
+    settings.file.parse(text);
+    if (settings.file.render() != text)
+        return false;
+    m_settings.push_back(settings);
+    return true;
+}
+
+void LevelDocument::planSettings(SavePlan& plan, bool always)
+{
+    for (size_t i = 0; i < m_settings.size(); ++i)
+        planSettingsFile(plan, i, always);
+}
+
+bool LevelDocument::settingsChanged() const
+{
+    for (size_t i = 0; i < m_settings.size(); ++i)
+        if (m_settings[i].file.hasChanges())
+            return true;
+    return false;
+}
+
 bool LevelDocument::ambientFile(size_t& file) const
 {
     for (size_t f = 0; f < m_files.size(); ++f)
@@ -503,11 +536,20 @@ bool LevelDocument::open(const std::string& mod, const std::string& level, const
     }
 
     // The settings files (phase D), each only when it can be written back unchanged.
-    static const char* const kSettingsFiles[] = { "Init.con", "Sky.con", "Water.con" };
+    static const char* const kSettingsFiles[] = { "Init.con", "Sky.con", "Water.con", "openbf2_weather.con" };
     for (size_t i = 0; i < sizeof(kSettingsFiles) / sizeof(kSettingsFiles[0]); ++i)
     {
         SettingsFile settings;
         std::string text;
+        // The weather's is made by the first setting that is saved.
+        if (i == 3 && !onDisk(m_levelDirectory + kSettingsFiles[i], settings.path) && settingsFile("Init.con"))
+        {
+            settings.name = kSettingsFiles[i];
+            settings.path = m_levelDirectory + settings.name;
+            settings.file.parse("");
+            m_settings.push_back(settings);
+            continue;
+        }
         if (!onDisk(m_levelDirectory + kSettingsFiles[i], settings.path) || !isFile(settings.path)
             || !readWhole(settings.path, text))
         {
@@ -937,8 +979,7 @@ bool LevelDocument::planSave(SavePlan& plan, Report& report, bool always, std::s
     report = inspect();
     for (size_t f = 0; f < m_files.size(); ++f)
         planFile(plan, f, always);
-    for (size_t i = 0; i < m_settings.size(); ++i)
-        planSettingsFile(plan, i, always);
+    planSettings(plan, always);
     return true;
 }
 

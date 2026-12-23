@@ -45,6 +45,7 @@
 #include "../Game/Objects/Fx/EffectBundle.h"        // setCollisionPlane - BF2.exe 0x641BA0
 #include "../Math/Plane3.h"
 #endif
+#include "../Game/Weather/WeatherGround.h"
 
 namespace dice {
 namespace hfe {
@@ -551,6 +552,12 @@ void ResponsePhysics::impulseOn(const Vec3& position, const Vec3& speed, const V
         m_rootPositionalAdjusts = root->getPositionalAdjusts();                            // +0x90
     ++m_contactCount;
 #endif
+}
+
+// [CHOSEN, not recovered] docs/weather.md: the snow, the mud or the puddle that `other` meets, for the ear and the eye.
+static int weathered(weather::Sense sense, int own, int other, const Vec3& position, const Vec3& normal)
+{
+    return weather::groundAs(sense, static_cast<unsigned int>(own), other, 0, position, std::fabs(normal.y));
 }
 
 // ResponsePhysics::addEffect(ownMaterial, otherMaterial, speed, speedSq, point, normal)
@@ -1327,7 +1334,8 @@ void ResponsePhysics::solveImpulse(IPhysicsNode* node)
     {
         const IObjectTemplate* const effectTemplate = static_cast<const IObjectTemplate*>(
             materials->getEffectTemplate(static_cast<unsigned int>(m_effect0.id0),
-                                         static_cast<unsigned int>(m_effect0.id1), 0));   // +0x5C
+                                         static_cast<unsigned int>(weathered(weather::Seen, m_effect0.id0, m_effect0.id1, m_effect0.position,
+                                                                             m_effect0.normal)), 0));   // +0x5C
         if (effectTemplate)
         {
             playCollisionEffect(m_effect0.position, effectTemplate, m_effect0.normal,
@@ -1342,7 +1350,8 @@ void ResponsePhysics::solveImpulse(IPhysicsNode* node)
         {
             ISound* const sound = static_cast<ISound*>(
                 materials->getSound(static_cast<unsigned int>(id0),
-                                    static_cast<unsigned int>(m_effect1.id1), 0, true));
+                                    static_cast<unsigned int>(weathered(weather::Heard, id0, m_effect1.id1, m_effect1.position,
+                                                                        m_effect1.normal)), 0, true));
             if (sound)
             {
                 sound->setSoundFlags(1);                                  // slot +0x08 on both ports
@@ -1361,7 +1370,8 @@ void ResponsePhysics::solveImpulse(IPhysicsNode* node)
             // BF2.exe 0x6E74AC..0x6E74E3 re-reads id0/id1 from the record and pushes eax).
             const IObjectTemplate* const effectTemplate = static_cast<const IObjectTemplate*>(
                 materials->getEffectTemplate(static_cast<unsigned int>(id0),
-                                             static_cast<unsigned int>(m_effect1.id1), 0));
+                                             static_cast<unsigned int>(weathered(weather::Seen, id0, m_effect1.id1, m_effect1.position,
+                                                                                 m_effect1.normal)), 0));
             if (effectTemplate)
             {
                 playCollisionEffect(m_effect1.position, effectTemplate, m_effect1.normal,
