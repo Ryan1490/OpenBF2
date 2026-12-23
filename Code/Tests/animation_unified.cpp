@@ -23,7 +23,7 @@ int main() {
         rig[i].m[13]=i*.05f; rig[i].m[15]=1;
     }
     std::memcpy(arms,rig,sizeof(arms));
-    Layer l{}; l.mask=Support; l.weight=1;
+    Layer l{}; l.mask=geom::body::Support; l.weight=1;
     for (int i=14;i<=29;i++) assert(l.add(i,i==15?Q{0,0,.6f,.8f}:Q{0,0,0,1}));
     SupportPose s{};
     for (int hz:{30,60,144,240}) {
@@ -55,7 +55,7 @@ int main() {
         assert(!g.code);
     }
     l.weight=1; l.mask=Head; assert(!s.solve(arms,arms,rig,l));
-    l.mask=Support; l.count=6; assert(!s.solve(arms,arms,rig,l));
+    l.mask=geom::body::Support; l.count=6; assert(!s.solve(arms,arms,rig,l));
     l.count=16; l.tracks[4].id=20; assert(!s.solve(arms,arms,rig,l));
     l.tracks[4].id=18; arms[5].m[0]=std::numeric_limits<float>::quiet_NaN();
     assert(!s.solve(arms,arms,rig,l) && !join(body,arms,arms,nullptr));
