@@ -2497,6 +2497,9 @@ void constructD3DHalf(void* renderer)
 
 #if defined(BF2_GFX_DX11)
     // [CHOSEN, not recovered] Direct3D 9, or the Direct3D 11/12 layer with the same interface (Platform/Gfx11/Switch.h).
+    std::string modDirectory;
+    readStringSettingDefault("GSModDirectory", "mods/bf2", modDirectory);
+    bf2gfx11::setMod(modDirectory);
     b->d3d9 = bf2gfx11::createDirect3D(D3D_SDK_VERSION);
 #else
     b->d3d9 = ::Direct3DCreate9(D3D_SDK_VERSION);   // the original passes 0x20 == D3D_SDK_VERSION

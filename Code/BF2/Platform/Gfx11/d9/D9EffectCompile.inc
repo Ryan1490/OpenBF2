@@ -66,7 +66,8 @@ std::string parseContext(const std::string& text, const std::string& error)
 }
 
 // [CHOSEN, not recovered] See linkPassesToo in Switch.h. The states of a pass say which links its first draw asks for; where they come from a parameter,
-// the ones StateManager starts with are taken (alpha function "greater", no fog). A wrong guess costs one compile here and one at the draw.
+// the ones StateManager starts with are taken (alpha function "greater", no fog), and an alpha test that a parameter turns on gets both links: meshes of
+// both kinds share the pass. A wrong guess costs one compile here and one at the draw.
 void linkPasses(const bf2fx::Description& d, const bf2gfx11::Sm5Backend& backend)
 {
     enum : std::uint32_t { AlphaTestEnable = 4, AlphaFunc = 11, FogEnable = 14, FogTableMode = 17, VertexShaderState = 146, PixelShaderState = 147,
@@ -79,10 +80,12 @@ void linkPasses(const bf2fx::Description& d, const bf2gfx11::Sm5Backend& backend
         for (const bf2fx::Pass& pass : technique.passes) {
             const bf2fx::Shader* stage[2] = { nullptr, nullptr };
             std::uint32_t alphaTest = 0, alphaFunc = D3DCMP_GREATER, fog = 0, fogTable = 0;
+            bool alphaAsked = false;                                    // by a parameter
             std::vector<bf2gfx11::StageSampler> maps;                   // the samplers that get a shadow map: the game's and the engine's own
             for (const bf2fx::State& s : pass.states) {
                 if (s.id == SamplerState && (s.value.reference == "ShadowMapSampler" || s.value.type.name == "ShadowMapSampler"))
                     maps.push_back({ "bf2_s" + std::to_string(s.index), s.index });     // of an asm block (Ps1Translate.h)
+                if (s.id == AlphaTestEnable) alphaAsked = s.value.words.empty();
                 if (s.value.words.empty()) continue;
                 const std::uint32_t word = s.value.words[0];
                 const auto shader = s.id == VertexShaderState || s.id == PixelShaderState ? shaders.find(word) : shaders.end();
@@ -98,7 +101,6 @@ void linkPasses(const bf2fx::Description& d, const bf2gfx11::Sm5Backend& backend
             std::string error;
             if (!source || !bf2gfx11::vertexOutputs(stage[0]->bytecode, varyings, error)) continue;
             bf2gfx11::PostProcess post;
-            if (alphaTest && alphaFunc != D3DCMP_ALWAYS) post.alphaFunc = alphaFunc;
             if (fog && source->job.profile.compare(0, 4, "ps_3") != 0)
                 post.fog = fogTable == D3DFOG_LINEAR ? 2 : fogTable == D3DFOG_EXP ? 3 : fogTable == D3DFOG_EXP2 ? 4 : 1;
             if (source->job.asmText.empty()) maps.clear();
@@ -106,11 +108,14 @@ void linkPasses(const bf2fx::Description& d, const bf2gfx11::Sm5Backend& backend
                 if (b.set == 3 && (b.type.name == "ShadowMapSampler" || b.type.name == "SunNearMap" || b.type.name == "SunFarMap" ||
                                    b.type.name == "SunLevelMap"))
                     maps.push_back({ b.type.name, b.index });
-            std::string key = bf2gfx11::linkParameters(varyings) + '|' + std::to_string(post.alphaFunc) + ',' + std::to_string(post.fog) + '|';
-            key.append(reinterpret_cast<const char*>(stage[1]->bytecode.data()), stage[1]->bytecode.size());
-            if (!done.insert(std::move(key)).second) continue;
-            bf2fx::Bytes linked;
-            bf2gfx11::linkPixelShader(*source, varyings, post, linked, error, maps);
+            for (const bool test : { alphaTest != 0, alphaTest != 0 || alphaAsked }) {
+                post.alphaFunc = test && alphaFunc != D3DCMP_ALWAYS ? alphaFunc : 0;
+                std::string key = bf2gfx11::linkParameters(varyings) + '|' + std::to_string(post.alphaFunc) + ',' + std::to_string(post.fog) + '|';
+                key.append(reinterpret_cast<const char*>(stage[1]->bytecode.data()), stage[1]->bytecode.size());
+                if (!done.insert(std::move(key)).second) continue;
+                bf2fx::Bytes linked;
+                bf2gfx11::linkPixelShader(*source, varyings, post, linked, error, maps);
+            }
         }
     }
 }

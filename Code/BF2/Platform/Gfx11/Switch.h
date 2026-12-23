@@ -2,6 +2,7 @@
 // Set the environment variable BF2_GFX_DX11=1 before the game starts to use D3D11, or BF2_GFX_DX12=1 for D3D12
 // (which wins when both are set).
 #pragma once
+#include <string>
 
 struct IDirect3D9;
 struct IDirect3DDevice9;
@@ -13,6 +14,10 @@ namespace bf2gfx11 {
 bool active();
 // "dx9" (the real Direct3D 9 path), "dx11" or "dx12": the renderer chosen at start. Names the shader cache folders.
 const char* rendererName();
+// [CHOSEN, not recovered] The folder of the mod ("mods/bf2"), before CreateDevice: each mod has its own file of pipelines in the shader cache folder.
+void setMod(const std::string& folder);
+// That file (bf2rhi::PipelineCache::open), empty without a shader cache folder.
+std::string pipelineArchive();
 // Direct3DCreate9 of the chosen renderer.
 IDirect3D9* createDirect3D(unsigned sdkVersion);
 // [CHOSEN, not recovered] For the calling thread: D3DXCreateEffectCompiler also makes the shaders that the first draw of each pass would ask for

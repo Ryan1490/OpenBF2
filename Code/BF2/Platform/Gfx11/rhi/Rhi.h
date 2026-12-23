@@ -121,6 +121,9 @@ struct ShaderBindings {
 struct Shader : Object {
     Stage stage = Stage::Vertex;
     ShaderBindings bindings;
+    // Of a backend that makes whole pipelines (makesWholePipelines): the byte code, and a number for it that is the same in every session.
+    std::vector<uint8_t> code;
+    uint64_t content[2] = { 0, 0 };
 };
 using BufferRef = std::shared_ptr<Buffer>;
 using TextureRef = std::shared_ptr<Texture>;
@@ -312,6 +315,8 @@ public:
     virtual void start() {}
     // submit() costs the thread that calls it all the work of the driver. The drivers of Direct3D 11 have a thread of their own for it.
     virtual bool worksInSubmit() const { return false; }
+    // createPipeline compiles for the card, 5 to 150 ms the first time: worth making ahead (PipelineCache::open).
+    virtual bool makesWholePipelines() const { return false; }
     // Lists the backend can record at the same time (0 = none): the caller sends batches only when this is above 0.
     virtual uint32_t parallelWorkers() const { return 0; }
     virtual QueryRef createQuery(QueryKind kind) = 0;

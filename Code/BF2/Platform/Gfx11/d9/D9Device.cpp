@@ -503,6 +503,10 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
         if (const char* workers = std::getenv("BF2_DX_PARALLELX")) xWorkers_ = static_cast<uint32_t>(std::min(4, std::max(0, std::atoi(workers))));
         if (const char* minimum = std::getenv("BF2_DX_PARALLELX_MIN")) xMinDraws_ = static_cast<uint32_t>(std::max(8, std::atoi(minimum)));
     }
+    // [CHOSEN, not recovered] BF2_DX_PIPELINEFILE=0: no archive, a pipeline is made at the first draw that needs it.
+    const char* const archive = std::getenv("BF2_DX_PIPELINEFILE");
+    if (gpuRef_->makesWholePipelines() && !(archive && archive[0] == '0'))
+        pipelines_.open(*gpuRef_, bf2gfx11::pipelineArchive(), [](const char* line) { log("%s", line); });
     if (async_) submitThread_ = std::thread([this] { submitMain(); });
     if (split_) translateThread_ = std::thread([this] { translateMain(); });
 }
@@ -773,6 +777,7 @@ Device::~Device()
         if (translateThread_.joinable()) translateThread_.join();
         submitThread_.join();
     }
+    pipelines_.close();
     for (Held* h : held_) h->drop();
     held_.clear();
     for (auto& j : free_) { for (Held* h : j->held) h->drop(); j->held.clear(); }

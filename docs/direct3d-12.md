@@ -20,7 +20,7 @@ Effects are compiled to shader model 5 with `d3dcompiler_47.dll`, on all threads
 
 A pixel shader is linked to its vertex shader, alpha test, fog and shadow maps at the first draw that needs the combination. The
 threads that compile effects ahead make the links that the passes of an effect ask for, so that a level does not stop for them the
-first time it is played. `BF2_DX_LINKLOG=1` writes one line per link, and one per pipeline the driver had to make, with the time it
+first time it is played; a pass whose alpha test comes from a parameter gets both links. `BF2_DX_LINKLOG=1` writes one line per link, and one per pipeline the driver had to make, with the time it
 took.
 
 ## Changes to the layer
@@ -42,6 +42,7 @@ took.
 | A query that is asked for without `D3DGETDATA_FLUSH` sends nothing by itself | to know whether the sun is hidden, the scene was cut in two in every frame |
 | A draw finds its pipeline by the values it is made from | the whole description was made again for each draw |
 | `SetStreamSource` of nothing to a stream above 7 succeeds | the game empties the 16 streams of its caps at the end |
+| Direct3D 12: the pipelines of earlier sessions are made ahead (`PipelineCache::open`). They stand in `pipelines-<mod>.bin` in the shader cache folder, with their byte code; threads of low priority make them from the start of the game, and the file is written every 20 seconds while it grows. One that 30 matches did not use leaves it. `BF2_DX_PIPELINEFILE=0` turns it off | a pipeline is compiled for the card when it is made, 5 to 150 ms the first time: at the first draw of a weapon, a vehicle or an explosion the game stopped for it |
 | The version of the driver is the real one, asked of DXGI | the menu told the player to install a newer driver |
 | Full screen: the thread of the window answers while it waits for the thread that presents; when another program gets the focus, the window goes away and the device is lost until it is back, as on Direct3D 9 | Alt+Tab stopped the game for good: DXGI changes the window on the thread that presents and waits for the thread of the window |
 | No object of the card is held by a static or by a thread: the last pipeline of each thread, 2,048 replaced vertex buffers | the last of them went when this library was unloaded; the driver then waits for its own threads for ever, and the game did not close |

@@ -9,6 +9,7 @@
 #endif
 #include "../Fullscreen.h"
 #include "../RhiCommandStream.h"
+#include "../RhiPipelineCache.h"
 #include "../RhiReflect.h"
 #include "../RhiValidate.h"
 #include <d3d12.h>
@@ -222,7 +223,7 @@ struct D3D12Texture : Texture {
             for (const auto& h : depthsReadOnly) depthViews->give(h);
     }
 };
-struct D3D12Shader : Shader { std::vector<uint8_t> code; };
+struct D3D12Shader : Shader {};
 struct D3D12Pipeline : Pipeline {
     ComPtr<ID3D12PipelineState> state;
     D3D12_PRIMITIVE_TOPOLOGY topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
@@ -301,6 +302,7 @@ public:
     const std::string& adapterName() const override { return adapter_; }
     void start() override { execute(); }
     bool worksInSubmit() const override { return true; }
+    bool makesWholePipelines() const override { return true; }
     bool resolvesDepth() const override { return true; }     // ID3D12GraphicsCommandList1, Windows 10 of 2017
     std::string lastError() const override;
     std::vector<std::string> debugMessages() override;
@@ -1037,6 +1039,7 @@ ShaderRef D3D12Device::createShader(Stage stage, const void* bytecode, size_t si
     out->stage = stage;
     const uint8_t* bytes = static_cast<const uint8_t*>(bytecode);
     out->code.assign(bytes, bytes + size);
+    contentOf(bytes, size, out->content);
     out->bindings = reflectBindings(bytecode, size);
     return out;
 }

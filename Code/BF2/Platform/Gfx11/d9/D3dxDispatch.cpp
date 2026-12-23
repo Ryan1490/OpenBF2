@@ -42,7 +42,21 @@ bool hasDirect3D11()
     return SUCCEEDED(hr);
 }
 
+std::string g_cacheFolder, g_mod;
+
 } // namespace
+
+void setMod(const std::string& folder)
+{
+    const std::string name = folder.substr(folder.find_last_of("\\/") + 1);
+    g_mod.clear();
+    for (char c : name) g_mod += (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' ? c : '_';
+}
+
+std::string pipelineArchive()
+{
+    return g_cacheFolder.empty() ? std::string() : g_cacheFolder + "\\pipelines-" + (g_mod.empty() ? "bf2" : g_mod) + ".bin";
+}
 
 bool active()
 {
@@ -66,7 +80,8 @@ IDirect3D9* createDirect3D(unsigned sdkVersion)
         const DWORD length = GetModuleFileNameA(nullptr, path, sizeof path);
         if (length && length < sizeof path) {
             std::string folder(path, length);
-            setShaderCache(folder.substr(0, folder.find_last_of("\\/")) + "\\" + rendererName() + "-shader-cache");   // dx11-shader-cache or dx12-shader-cache: one per renderer
+            g_cacheFolder = folder.substr(0, folder.find_last_of("\\/")) + "\\" + rendererName() + "-shader-cache";   // dx11-shader-cache or dx12-shader-cache: one per renderer
+            setShaderCache(g_cacheFolder);
         }
         return bf2d9::createDirect3D9(environmentSet(d3d12 ? "BF2_GFX_DX12_DEBUG" : "BF2_GFX_DX11_DEBUG"), d3d12,
                                       d3d12 && environmentSet("BF2_GFX_DX12_GBV"));
