@@ -202,6 +202,9 @@ void followPlayer(int team, double time)
     }
 }
 
+// A retail client never gets a block of ours: who has answered that of the kits (docs/kits.md) knows such things.
+bool isOurs(int player) { return server() && server()->knowsKits(player); }
+
 void enqueue(int player, const std::string& text)
 {
 #if !DEDICATED
@@ -331,9 +334,9 @@ void tell(double time)
 #if !DEDICATED
         reader.answers = reader.answers || player->getId() == kHost;
 #endif
-        if (!reader.told)
+        if (!reader.told && (reader.answers || isOurs(player->getId())))
         {
-            // Who does not know the block throws it away and never hears of it again.
+            // An older one of ours throws it away and never hears of it again.
             reader.told = true;
             State first;
             enqueue(player->getId(), write(first));

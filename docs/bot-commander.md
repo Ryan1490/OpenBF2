@@ -106,8 +106,9 @@ wants to keep; a bot the game has not let into a squad gets another one.
 ## Messages
 
 Two data blocks, `CMDS` (0x434D4453, server to client) and `CMDO` (0x434D444F, client to server). The server says `v 1`
-once to each player; only who answers (`hello`) hears more, at most twice a second and only when something has changed.
-A client that does not know the block throws it away; a client only writes to a server that has spoken.
+once to each player whose client has answered the block of the kits ([kits](kits.md#between-server-and-clients)); only who
+answers (`hello`) hears more, at most twice a second and only when something has changed. A retail client gets none of it.
+A client only writes to a server that has spoken, so never to a retail one.
 
 | Line, server to client | To whom |
 |---|---|
