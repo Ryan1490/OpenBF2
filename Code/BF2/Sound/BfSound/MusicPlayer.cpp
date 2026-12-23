@@ -9,6 +9,7 @@
 #include "../../Core/SmartItf.h"
 #include "../../Core/Debug.h"
 #include "../../Game/Main/Game.h"
+#include "../../Game/Music/MusicEngine.h"       // [CHOSEN, not recovered] docs/music.md
 #include "../../Menu/ISwiffHost.h"
 #include "../BfSound.h"
 #include <cstdio>
@@ -39,6 +40,11 @@ void MusicPlayer::startMenuMusic()
     ui::ISwiffHost* host = static_cast<ui::ISwiffHost*>(classManager->getSingleton("SwiffHost"));
     if (!host)
         return;
+    if (music::plays(music::InMenu, std::string()))         // [CHOSEN, not recovered] docs/music.md
+    {
+        m_state = 1;
+        return;
+    }
     const IModInfo::Mod* mod = static_cast<IModInfo*>(host->getModInfo())->getCurrentMod();
     if (mod && g_bfSound->loadMusic(mod->music))
     {
@@ -58,6 +64,11 @@ void MusicPlayer::startMapMusic(const char* levelPath)
     mapName.erase(0, 7);
     if (!mapName.empty())
         mapName.erase(mapName.size() - 1);
+    if (music::plays(music::OnLoading, mapName))            // [CHOSEN, not recovered] docs/music.md
+    {
+        m_state = 2;
+        return;
+    }
     const IModInfo::Map* map = static_cast<IModInfo*>(host->getModInfo())->getMap(mapName);
     if (map)
     {
@@ -113,6 +124,7 @@ void MusicPlayer::setState(int mode, const char* levelPath)
         {
         case 1: case 3:
             g_bfSound->engine()->stopMusic(5.0f);
+            music::stopped(5.0f);
             m_state = 0;
             return;
         case 2:
@@ -131,6 +143,7 @@ void MusicPlayer::setState(int mode, const char* levelPath)
             return;
         case 1: case 3:
             g_bfSound->engine()->stopMusic(5.0f);
+            music::stopped(5.0f);
             m_state = 0;
             return;
         case 2:
@@ -171,6 +184,7 @@ void MusicPlayer::handleEvent(EventCategory category, unsigned int id, EventNode
         case 0: return;
         case 1: case 2:
             g_bfSound->engine()->stopMusic(5.0f);
+            music::stopped(5.0f);
             m_state = 0;
             return;
         default: invalidEvent(3); return;

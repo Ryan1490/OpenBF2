@@ -23,6 +23,7 @@ public:
     void setState(int mode, const char* levelPath);
     // Ignores dedicated mode and categories other than 10; event 3 starts map music and 5 stops it.
     virtual void handleEvent(EventCategory category, unsigned int id, EventNode* node, void* data);
+    void menuAgain() { if (m_state == 1) startMenuMusic(); }        // [CHOSEN, not recovered] docs/music.md: what was played on the way back is over
 
 private:
     // [INFERRED] helper names; signatures and bodies read at these client PE addresses.
