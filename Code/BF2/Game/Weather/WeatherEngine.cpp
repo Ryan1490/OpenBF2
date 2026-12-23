@@ -2,6 +2,7 @@
 #include "WeatherEngine.h"
 
 #include "../IGameLogic.h"
+#include "../ModInfo.h"
 #include "../../Core/ClassManager.h"
 #include "../../Core/Ids.h"
 #include "../../Core/SettingsRepostitory.h"
@@ -72,6 +73,7 @@ bool     s_alone = false;               // the editor: nobody plays
 bool     s_waits = false;               // a level has been loaded and has not begun yet
 std::string s_level;                    // the name of its directory
 std::string s_path;                     // the way to it from that of the mod, with a slash at the end
+bool s_night = false;                   // it is a night map: these have shaders of their own, which know of no weather (docs/engine-shaders.md)
 Climate  s_climate;
 struct { bool on = false, ends = false; std::string kind; float seconds = 0.0f; } s_order;     // by a script or a file while it was read
 std::chrono::steady_clock::time_point s_heardAt;        // the last message of the server
@@ -295,9 +297,11 @@ Climate climateHere(Mode mode)
 Mode modeHere()
 {
     Mode mode = Original;
-    modeOf(s_settings.mode, mode);
+    if (!s_night)
+        modeOf(s_settings.mode, mode);
     return mode;
 }
+const char kNight[] = "a night map keeps its own weather";
 
 Kind kindHere()
 {
@@ -327,6 +331,8 @@ void begin(uint32_t seed)
                                                        : ", no climate for this map: it keeps its own weather";
         say("%s", s_level + ": " + nameOf(mode) + ", " + kinds().nameOf(s_weather.state().kind) + climate + ", seed " + std::to_string(seed));
     }
+    else if (s_night && s_settings.mode != Settings().mode)
+        say("%s", s_level + ": " + kNight);
 }
 
 #if !DEDICATED
@@ -761,6 +767,7 @@ void levelBegins(const std::string& levelPath, const std::string& levelName, boo
     s_ruled = false;
     s_level = levelName;
     s_path = levelPath;
+    s_night = isNightLevel(levelName);
     readLevel();
     s_order.on = s_order.ends = false;
     s_land.forget();
@@ -786,6 +793,7 @@ void levelScriptsRan()
 void levelEnds()
 {
     calm();
+    s_night = false;
     s_ofLevel = false;                  // what is set now is for all that come
 #if !DEDICATED
     sounds::silence();
@@ -1167,6 +1175,8 @@ std::string call(const std::string& name, float seconds)
     Kind kind;
     if (!kinds().find(name, kind))
         return "openbf2.weather.call" + allKinds() + " [seconds]";
+    if (s_night)
+        return s_level + ": " + kNight;
     if (s_loading || s_waits)
     {
         s_order.on = true;
@@ -1198,7 +1208,7 @@ std::string status()
 {
     const State& state = s_weather.state();
     if (!state.on)
-        return "off: the map's own weather";
+        return s_night ? std::string("off: ") + kNight : "off: the map's own weather";
     const Levels here = s_weather.levels();
     float speed = 0.0f, from = 0.0f;
     s_weather.windAt(s_weather.now(), speed, from);
@@ -1234,7 +1244,8 @@ void registerHost()
 }
 
 void previews() { s_alone = true; }
-bool canBeSeen() { return !s_shared.unseen; }
+bool canBeDrawn() { return !s_shared.unseen; }
+bool canBeSeen() { return canBeDrawn() && !s_night; }
 
 std::string ofLevel()
 {

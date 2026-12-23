@@ -13,6 +13,7 @@
 #include "Core/SmartItf.h"
 #include "Game/IGame.h"
 #include "Game/IGameLogic.h"
+#include "Game/Main/BF2Engine.h"
 #include "Game/Objects/IObject.h"
 #include "Game/Objects/IObjectTemplate.h"
 #include "IO/Console/Console.h"
@@ -398,6 +399,7 @@ bool EditorLevel::open(const std::string& name, const std::string& gameMode, int
     QueryPerformanceFrequency(&frequency);
     QueryPerformanceCounter(&start);
 
+    engineShadersForLevel(name);
     eventManager->postEvent(ECCore, kPreLoad, const_cast<char*>(name.c_str()), 0.0f);
     if (!gameLogic->load(path))
     {

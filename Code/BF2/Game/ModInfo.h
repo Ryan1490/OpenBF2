@@ -67,6 +67,10 @@ private:
     std::map<std::string, std::string> m_gameModeNames;   // +0x18
 };
 
+// [CHOSEN, not recovered] docs/engine-shaders.md. Whether the .desc of this level of the current mod calls it a night map, which is what the
+// renderer goes by when it takes the shaders of the night.
+bool isNightLevel(const std::string& level);
+
 } // namespace hfe
 } // namespace dice
 

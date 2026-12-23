@@ -27,6 +27,7 @@
                                             // whose vtable slot 0 was wrong - see the note below
 #include "../../Core/DebugCounterManager.h" // the per-frame update dispatched from mainLoop
 #include "../IModInfo.h"                    // real IModInfo - replaces a shim whose slot 0 was wrong
+#include "../ModInfo.h"                     // [CHOSEN, not recovered] isNightLevel
 #include "../SingletonServer.h"
 #include "../../IO/File/FileChangeManager.h" // io::FileChangeManager + the fileChangeManager global
 #include "../IGame.h"                       // [INFERRED] path
@@ -2035,7 +2036,7 @@ static void mountEngineShaders()
     path.resize(path.find_last_of("\\/") + 1);
     path += "openbf2_shaders.zip";
     io::IArchive* const engine = GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES
-        ? 0 : static_cast<io::FileManager*>(io::fileManager)->mountArchiveFile(path, "shaders");
+        ? 0 : static_cast<io::FileManager*>(io::fileManager)->mountArchiveFile(path, "shaders", true);
     io::IArchive* const mod = engine ? mountOfMod("openbf2_shaders.zip", "shaders", true) : 0;
     if (!mod)
         return;
@@ -2049,6 +2050,25 @@ static void mountEngineShaders()
 #endif
 }
 #endif
+
+// [CHOSEN, not recovered] A level whose .desc says isnightmap is lit in another way, by lamps, and drawn by the shaders of the night in
+// mods/xpack (selectShaderArchive of the renderer). The engine's know nothing of that light: houses would be black and weapons white.
+void engineShadersForLevel(const std::string& level)
+{
+#if !DEDICATED
+    static bool s_aside = false;
+    const bool night = isNightLevel(level);
+    if (night == s_aside || isDedicated())
+        return;
+    s_aside = night;
+    if (night)
+        io::fileManager->unmountArchive("*openbf2_shaders.zip");
+    else
+        mountEngineShaders();
+#else
+    (void)level;
+#endif
+}
 
 // [CHOSEN, not recovered] Mounted first, so that their files come before those of the mod: docs/engine-shaders.md, docs/weather.md.
 void BF2Engine::mountOwnArchives()

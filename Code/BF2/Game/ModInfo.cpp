@@ -13,11 +13,14 @@
 #include "../IO/File/IFileSystem.h"      // io::FileInfo - findFiles' element type
 #include "../IO/File/FileManager.h"      // io::fileManager, FileManager::findFiles
 #include "Utility/XMLDocument.h"         // XMLDocument/XMLNode - the two .desc readers
+#include "../Core/ClassManager.h"        // [CHOSEN, not recovered] isNightLevel
 #include "../IO/File/ZipPeek.h"          // [CHOSEN, not recovered] describeFromLevel
 #include "MapDescription.h"
 
 namespace dice {
 namespace hfe {
+
+extern ClassManager* classManager;
 
 // ELF 0x082F95C0. Client suffix takes precedence even when a server suffix occurs earlier.
 static std::string makeDirName(const std::string& name)
@@ -550,6 +553,13 @@ std::string ModInfo::getNameFromGameMode(const std::string& gameMode)
         return std::string("");                                         // 0x82FC5Dx, the "" literal
 
     return it->second;                                                  // node + 20
+}
+
+bool isNightLevel(const std::string& level)
+{
+    IModInfo* const mods = classManager ? static_cast<IModInfo*>(classManager->getSingleton(std::string("ModInfo"))) : 0;
+    const IModInfo::Map* const map = mods ? mods->findMapFromCurrentMod(level) : 0;
+    return map && map->isNightMap;
 }
 
 } // namespace hfe

@@ -670,6 +670,7 @@ bool GameServer::loadPath(const std::string& levelName)
     // c_str()); then (2, 3). Both through EventManager +0x14.
 #if !DEDICATED
     graphics::levelBegins();                                // [CHOSEN, not recovered] docs/graphics-settings.md
+    engineShadersForLevel(levelName);                       // [CHOSEN, not recovered] docs/engine-shaders.md
 #endif
     eventManager->postEvent(static_cast<EventCategory>(5), 2, (void*)levelName.c_str(), 0.0f);
     eventManager->postEvent(static_cast<EventCategory>(2), 3, 0, 0.0f);

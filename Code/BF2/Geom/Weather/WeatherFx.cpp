@@ -449,10 +449,10 @@ const weather::Shared* shared()
 
 bool tellIfSeen()
 {
-    const bool able = drawable() && sunshadows::supported();
+    const bool able = drawable() && sunshadows::possible();
     if (shared())
         g_shared->unseen = !able;
-    return able;
+    return able && sunshadows::supported();
 }
 
 Frame::Frame(double seconds)

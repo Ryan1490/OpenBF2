@@ -214,7 +214,7 @@ struct MapState
 
 struct State
 {
-    State() : checked(false), shadersRead(false), deviceAble(false), activeNow(false), levelNow(false), frame(0), size(0), mostSize(8192),
+    State() : checked(false), shadersRead(false), deviceAble(false), aside(false), activeNow(false), levelNow(false), frame(0), size(0), mostSize(8192),
               farRange(300.0f), colour(0), effect(0), declaration(0), instanceDeclaration(0), instanceBuffer(0),
               instanceRoom(0), instanceNext(0), serial(0), levelChanges(0)
     {
@@ -231,6 +231,7 @@ struct State
     bool                checked;
     bool                shadersRead;
     bool                deviceAble;
+    bool                aside;          // this level is drawn without the engine's shaders
     bool                activeNow;
     bool                levelNow;           // the maps of this frame hold the level
     unsigned int        frame;
@@ -1532,7 +1533,7 @@ Settings& settings()
     return value;
 }
 
-bool supported()
+bool possible()
 {
     if (!g_state.checked && ::dice::hfe::fileManager && device())
     {
@@ -1544,6 +1545,9 @@ bool supported()
     }
     return g_state.deviceAble;
 }
+
+bool supported() { return possible() && !g_state.aside; }
+void shadersChosen() { g_state.aside = possible() && !::renddx9abi::engineFileExists("shaders/openbf2_sunshadows.fxh"); }
 
 bool active()
 {

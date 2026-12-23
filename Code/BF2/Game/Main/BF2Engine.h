@@ -42,6 +42,9 @@ enum  EventCategory : int;
 namespace io { class GameInput; class PlayerInput; }
 namespace world { unsigned int getCurrentFrame(); }
 
+// [CHOSEN, not recovered] docs/engine-shaders.md. Right before ECCore 2 of each level. The shaders of the engine step aside for a night map.
+void engineShadersForLevel(const std::string& level);
+
 // Engine lifecycle, frame dispatch, and image-specific front-end state.
 // Preserve IInputFilter then IEventListener inheritance and member order.
 // [INFERRED] Header path and descriptive member names.

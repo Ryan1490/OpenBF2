@@ -9,6 +9,15 @@ the mod's file of the same name. Everything else still comes from the mod. Start
 `+engineShaders 0`, set `OPENBF2_SHADERS=0`, or remove the archive, to use the mod's shaders alone.
 Smoke, fire, decals, the sky and the interface keep the shaders of the mod.
 
+## Night maps
+
+A level whose `.desc` says `<isnightmap>` (Devil's Perch, Leviathan and Night Flight of Special Forces) is lit by lamps instead of a
+sun, and drawn by the shaders of the night in `mods/xpack/Shaders_client.zip`. The renderer takes those, as it always has, and gives them their
+light in parameters of their own. The shaders here know nothing of that light: with them houses were black there and weapons white. So
+they step aside for such a level and come back for the next one (`engineShadersForLevel`, `Game/Main/BF2Engine.cpp`, right before the event
+that has the renderer choose). It looks as with `+engineShaders 0`, without [shadows of the sun](sun-shadows.md) and without a
+[weather](weather.md#commands).
+
 ## Shaders of a mod
 
 A mod that wants others brings them in **`openbf2_shaders.zip` in its own folder**: changed copies of files of
@@ -34,7 +43,7 @@ under the licence of the engine.
   cosine; mods with a logarithmic depth count it by the distance to the eye.
 - **`OPENBF2_SHORT_SHADERS`** is 1 on a card that says it takes less than 1,536 instructions of a pixel shader; shader model 3
   promises 512; a GeForce RTX 4070 Ti says 4,096, the Radeon of a Ryzen 9 5900HX 32,768; no Intel was asked yet. Windows refuses what is longer
-  than the card says. The longest shaders here take 1,518 with the weather on surfaces. A card without that room gets them without it and shows
+  than the card says. The longest shaders here take 1,535 with the weather on surfaces. A card without that room gets them without it and shows
   no weather at all ([Weather](weather.md#in-the-picture); `shortShaders`, `RendDX9/ShaderManager.cpp`). So does a computer without the compiler
   of Windows (below): with those of the game the first loading of a level would take minutes on a fast processor and half an hour on a slow one. Whoever would rather wait sets `OPENBF2_SHORT_SHADERS=0` in the environment. No shader may be
   longer than 1,536, and then 512: `Code/Tests/engine_shaders.py` counts. One that needs more raises the first number in both places.
@@ -51,6 +60,16 @@ under the licence of the engine.
   within an `if`, no `const` in a function (the old one stops with an internal error), `ddx`, `ddy` and `tex2D` outside of branches with `tex2Dlod` or `tex2Dgrad` in them. A function and a
   technique never share a name: the new compiler refuses that, and the old one is used without a word.
   What the old one would take minutes for (relief, puddles and patches of snow) is left out for it.
+- **The lights of trees.** An effect whose pixel shaders are of version 1 gets lights of half the strength from the engine (`Lights_1X`), and
+  doubles them itself. The trees of the original game and of most mods are of that version (they say `PSMODEL`), those of Aix_Extended and
+  Project Reality are not, and the maps have their sun for the one or the other. The shaders here are all of version 3: `standsForVersionOne`
+  (`RendDX9/ShaderManager.cpp`) looks at the mod's own, and has these get the light that those would.
+- **What a mod has changed.** Some mods have their own idea of the trees, the grass or the water of the game. The engine looks into their
+  copies of `undergrowth.fx`, `rashaderleaf.fx` and `rashaderwaterbase.fx` for the changes that a picture shows and hands each to the
+  shaders here as a macro (`looksOfTheMod`, `RendDX9/EngineShaderCompiler.h`; `RendDX9Rebuilt.log` names those it found): grass with two sides,
+  its thickness, the lamps on it (Forgotten Hope 2, Dust, MVMOD), tall trees that sway less, water that mirrors more along it (Forgotten Hope 2),
+  faint lamps on leaves (Dust). What a mod has changed beyond these looks as in the original game; its own `openbf2_shaders.zip` (above) can bring
+  it back.
 - **`Declaration`.** The techniques of `undergrowth.fx` and `roadcompiled.fx` need the annotation that the
   engine reads their vertices by (`RendDX9/Effect.cpp`).
 
@@ -60,7 +79,8 @@ under the licence of the engine.
 - `Code/Tests/shader_match.cmd <folder with the shaders of a mod> <1: it writes a logarithmic depth>` draws trees, grass, roads and water with the
   mod's shaders and with these, and compares the pictures: without a weather they are the same but for rounding. Two differences are
   meant. Grass under the shadows of soldiers and vehicles keeps the light of lamps, which the shader of 2005 drops there;
-  and mods that light by a rule of their own are lit by the plain cosine.
+  and mods that light by a rule of their own are lit by the plain cosine. The trees get their light as the engine gives it, by the version of
+  the mod's shaders, and a shader of the mod that does not compile counts as a difference: half of its files are of no use here.
 
 Colours come from the level (`Sky.con`, lightmaps, textures) and stay as the level was made for.
 

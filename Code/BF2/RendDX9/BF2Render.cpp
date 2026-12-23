@@ -47,6 +47,7 @@
 #include "../Geom/WeatherManager.h"          // the typed storm calls (update, render, reset)
 #include "../Geom/Rain/RainManager.h"         // the typed rain calls (update, render, reset)
 #include "../Geom/Weather/WeatherFx.h"        // [CHOSEN, not recovered] docs/weather.md
+#include "../Geom/SunShadows.h"               // [CHOSEN, not recovered] docs/sun-shadows.md
 #include "../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../Geom/Terrain.h"
 #include "../Geom/SkyDome.h"                 // the draw pass's RenderPathListener call
@@ -6761,6 +6762,7 @@ void Renderer::handleLevelPreLoad(const char* levelName)
 
         g_shaderSystemReloadPending = 0;
     }
+    geom::sunshadows::shadersChosen();                           // [CHOSEN, not recovered] docs/engine-shaders.md
 
     reinterpret_cast<VoidFn>(
         (*reinterpret_cast<void***>(gtm))[0x48 / 4])(gtm);       // the technique re-arm

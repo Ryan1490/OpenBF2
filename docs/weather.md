@@ -34,7 +34,8 @@ decides, and change nothing.
 | `openbf2.weather.log` | 0 | Seconds between two lines about it on stderr. On a client or who hosts, the first time that the ground is wet or white, also which materials of the mod are snow, mud and puddles |
 | `openbf2.weather.status` | | What there is now, what comes next, and which materials of the mod are snow, mud and puddles |
 
-What the scripts of a level set ends with the level.
+What the scripts of a level set ends with the level. A night map keeps its own weather, whatever is set: its
+[shaders](engine-shaders.md#night-maps) know of no other. `call` says so there, and the mode that was set goes on with the next level.
 
 The engine's menu has the weather of a match among its [rules](match-rules.md): what the map sets, its original sky without any weather, one
 that changes, or one kind for the whole match. A program started for tests (`BF2_MENU_TESTS` in its environment) has a button for it on the
@@ -314,8 +315,9 @@ has the clouds made beside the game, at half of the cores, for a second or so. A
   that stands on a map as an object glitters in a sun of its own, which clouds dim as they do the other (`staticMeshDimGlitter`).
 - **Mist** (`AirPictures`, `openbf2_air.fx`): a volume before the camera, 150 to 900 metres deep, that holds how much of the mist lies before each
   place and which light comes from it. Surfaces, water and the sky look it up (`ThroughAir`). Smoke, sparks and what else shaders of the mod draw is
-  thinned out by the engine instead (`throughMist`). Beyond the volume the mist is even, and seen from above it fades into the colour of the
-  horizon with the distance, as the ground does. At its finest the shadows of the sun lie in it, eight
+  thinned out by the engine instead (`throughMist`). Beyond the volume the mist is even. Seen from above it goes over into the colour of the
+  horizon with the distance, later than the ground does and by the square: with the ground's own slope a mist that shines in the sun
+  ended in a white arc. At its finest the shadows of the sun lie in it, eight
   looks for each cell, and the eight lamps, fires and explosions that count most for the camera light it around them (`lampsNear`).
 - **Roofs**: two maps of 2048 texels seen from straight above, 96 metres around the camera and the whole level, from the geometry of
   [Sun shadows](sun-shadows.md). The near one is drawn again when the camera has gone 24 metres. Of the other one only the part where something

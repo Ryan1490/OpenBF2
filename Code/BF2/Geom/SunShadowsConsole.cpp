@@ -62,7 +62,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.growsWithView", bool, true, sunshadows
                               setGrowsWithView, kSunShadowsConsoleTag)
 
 // Whether the shaders in use read the maps and the card can draw them; without that nothing here has an effect.
-BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.supported", bool, true, sunshadows::supported(), ignoreSupported,
+BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.supported", bool, true, sunshadows::possible(), ignoreSupported,
                               kSunShadowsConsoleTag)
 
 bool registerSunShadowsConsoleObjects()

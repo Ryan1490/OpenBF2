@@ -143,7 +143,7 @@ WEATHER_PART("sandColor")
 static std::string statusAndGround()
 {
     const std::string names = groundNames();
-    return status() + (names.empty() ? "" : "; " + names) + (canBeSeen() ? "" : "; not shown on this computer");
+    return status() + (names.empty() ? "" : "; " + names) + (canBeDrawn() ? "" : "; not shown on this computer");
 }
 BF2_CONSOLE_PROPERTY_READONLY(weather.status, std::string, true, statusAndGround(), kTag)
 
