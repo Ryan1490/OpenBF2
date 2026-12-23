@@ -51,7 +51,7 @@ own. That key closes the page as well. The two keys of the voice work while the 
 Close enough, the map goes over into the level: the picture of the ground gives way to the world, seen from straight above, and everything that is drawn on the map stays where it is. *Live* over the map goes there at once.
 
 - **Never nearer than the original.** The camera that the mod gives its commander (`MultiPlayerOverheadCamera`: its height and its `fOV`) says how much of the level is seen at least. Ours looks down without
-  perspective, from the same height, so mist, models and what a server sends are those of that camera.
+  perspective, from the same height, so models and what a server sends are those of that camera. The fog of the level is not in it, as it is not in that of the game; its [weather](weather.md) is.
 - The camera of the game goes along (`setCommanderToOverheadCamMode`, `CommanderCamEvent`): a server sends what is around the place that he looks at, and his soldier stays where he is, as with the original screen.
 - **It comes over the satellite dish.** Destroyed: no live picture, the map stays. A map without one has none.
 - `pageBuilder.setFeature commandSky 0` leaves the map alone.

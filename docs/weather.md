@@ -304,9 +304,9 @@ has the clouds made beside the game, at half of the cores, for a second or so. A
   water sees the map's own, as dark as the day has become, and no mist, snow or drops. They follow
   from those of the map: clouds take the blue out of a day, but not out of a night (`Colours::night`, from the brightness of its fog), and where
   the horizon is almost white they are darker than it. A thermal sight sees through all of it (of a mod whose
-  shaders know one by a fog without red). So does the commander's live view from above, which the game takes the fog of the level out of: in a
-  blizzard he would see nothing. The pictures and the minimap that the game makes of a level ([Maps](maps.md)) show the map's own weather:
-  they are kept for good.
+  shaders know one by a fog without red). The commander's live view from above does not: the game takes the fog of the level out of it, and
+  nothing else. What falls there is part of the match for him as well, and a storm takes his eyes away. The pictures and the minimap that the
+  game makes of a level ([Maps](maps.md)) show the map's own weather: they are kept for good.
 - **Clouds** (`CloudField`, `CloudPictures`, `openbf2_clouds.fx`): a layer over the sky that the map has, cut out of noise and lit by the sun, the
   sky and lightning. The way through the layer takes steps as long as the next cloud may be away, or their edges would be combs. A picture of
   the whole sky is worked out a piece at a time, out of sight, and the last two are moved along until it is ready. Their shade lies on

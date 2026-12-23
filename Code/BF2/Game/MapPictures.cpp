@@ -381,6 +381,7 @@ void finish(const char* why)
 } // anonymous namespace
 
 bool taking() { return s.taking; }
+void clearFog(bool clear) { clearAir(clear); }
 int  done() { return static_cast<int>(s.at); }
 int  total() { return static_cast<int>(s.aimed ? s.views.size() : s.numbers.size()); }
 float minimapPart() { return s.taking && s.file ? static_cast<float>(s.square) / s.plan.count() : -1.0f; }

@@ -476,7 +476,13 @@ bool outside()
     return s.seen && s.wish.enters && !s.wish.still && self() && self()->getIsAlive();
 }
 
-void levelEnds() { kits::weaponshow::gone(); s = State(); }
+void levelEnds()
+{
+    kits::weaponshow::gone();
+    if (s.sky.on)
+        mappictures::clearFog(false);       // before the next level sets its own
+    s = State();
+}
 
 float enterSeconds() { return s_enterSeconds; }
 void setEnterSeconds(float seconds) { s_enterSeconds = seconds >= 0.2f && seconds <= 20.0f ? seconds : 0.75f; }
