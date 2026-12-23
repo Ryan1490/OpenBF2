@@ -41,6 +41,10 @@ namespace {
     float* const g_wheelInertia     = hfe::Vars::getFloat("wheel-inertia", 0.1f);     // ds:0x8AB0850
 }
 
+#if !DEDICATED
+void (*PhysicsSpring::s_beforeSeating)(IObject& wheel) = 0;                          // [CHOSEN, not recovered] docs/split-step.md
+#endif
+
 // PhysicsNode(); the vptr; the own block zeroed, the count 1, the template
 // remembered - and PhysicsNode's fixToParent (+0x11C) cleared.
 PhysicsSpring::PhysicsSpring(const SpringTemplate* springTemplate, const IObject*)
@@ -325,6 +329,10 @@ void PhysicsSpring::updatePhysics(float dt)
     const Vec3 deflection=m_deflection;
 #endif
 
+#if !DEDICATED
+    if (s_beforeSeating)                                                             // [CHOSEN, not recovered] docs/split-step.md
+        s_beforeSeating(*m_object);
+#endif
     // The wheel goes back to its rest offset - identity, translated by the relation.
     Mat4 seat = Mat4::getIdentity();
     seat.m[12] = m_relationToParentPosition.x;
