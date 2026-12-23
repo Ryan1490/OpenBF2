@@ -503,16 +503,20 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
     const float farPlane = videoOptions->getViewDistanceScale() * viewDistance;
     m_renderer->getRenderView()->setFarPlane(farPlane);             // +0x38
 #if !DEDICATED
-    // [CHOSEN, not recovered] docs/weather.md: they show the level in its own weather, for they are kept for good.
-    weather::hide(mappictures::taking());
     // [CHOSEN, not recovered] Game/MapPictures.h: the minimap of a level is drawn from straight above, without perspective.
     {
         auto* const view = m_renderer->getRenderView();
         const float* const port = view->getViewport();
         float width = 0.0f, height = 0.0f, depth = 0.0f;
         static bool s_flat = false;
-        if ((mappictures::taking() && mappictures::looksDown(port[2], port[3], width, height, depth))
-            || (!mappictures::taking() && spawncamera::looksDown(width, height, depth)))
+        const bool taking = mappictures::taking();
+        // docs/commander.md: the commander's picture from above. The game takes the fog of the level out of its own (Player::setOverheadCameraTopDownView).
+        const bool commands = !taking && spawncamera::looksDown(width, height, depth);
+        if (!taking)
+            mappictures::clearFog(commands);
+        // docs/weather.md: pictures that are kept show the level in its own weather. A commander has whatever falls between him and the ground.
+        weather::hide(taking);
+        if (commands || (taking && mappictures::looksDown(port[2], port[3], width, height, depth)))
         {
             view->setProjectionMode(dx9rend::kProjectionFromAfar);
             view->setOrthoWidth(width);
