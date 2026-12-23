@@ -2511,6 +2511,8 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
         }
         if (serverInfo->m_block.voipEnabled)                                    // +0x31
             gameLogic->startupVoipClient();                                     // +0x25C
+        if (serverInfo->getRequestResponse())
+            kits::joins();                                                      // [CHOSEN, not recovered] docs/kits.md
         // 4D5B71: a demo playback never answers with a ClientInfo.
         if (serverInfo->getRequestResponse() && !demoPlaybackActive(m_demoRecorder))
         {

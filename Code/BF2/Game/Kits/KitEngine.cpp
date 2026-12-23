@@ -209,6 +209,7 @@ bool s_accessories = true;
 bool s_sameRack = false;                        // the server that this client is on allows accessories, and its mod has the same ones
 bool s_botsChoose = true;
 bool s_squadView = true;
+bool s_mateHere = true;                         // the server that this client is on lets him look over the shoulder of a mate
 bool s_unlockAll = false;
 bool s_toldGuns = false;
 std::map<int, int> s_looks;                     // on the server: at whom a player looks
@@ -216,8 +217,14 @@ int  s_looksAt = -1;                            // the player of this computer
 
 } // anonymous namespace
 
-bool squadView() { return s_squadView && pages::feature("mateCamera"); }
-void setSquadView(bool on) { s_squadView = on; }
+bool squadView() { return (isGuest() ? s_mateHere : s_squadView) && pages::feature("mateCamera"); }
+void setSquadView(bool on)
+{
+    const bool before = s_squadView;
+    s_squadView = on;
+    if (on != before && !isGuest() && server())
+        server()->tellKitRules(-1);
+}
 
 void look(int mate)
 {
@@ -316,6 +323,14 @@ void levelBegins()
     s_toldGuns = false;
     if (s_unlockAll)
         openUnlocks();                          // the logic of the level is a new one
+}
+
+// What the last server has said does not hold on the next one, which may be a server of retail and say nothing.
+void joins()
+{
+    s_serverMixing = -1;
+    s_sameRack = false;
+    s_mateHere = true;
 }
 
 void playerLeft(int id)
@@ -497,7 +512,8 @@ std::vector<std::string> namesOf(const std::vector<unsigned char>& numbers)
     return names;
 }
 
-// Bytes: the version, one for the rule, one for whether there are accessories, and four that tell its accessories from those of another mod.
+// Bytes: the version, one for the rule, one for whether there are accessories, four that tell its accessories from those of another mod, and
+// one for what this server does without (1: the view over the shoulder of a mate), which older ones leave out.
 std::vector<unsigned char> rulesMessage()
 {
     std::vector<unsigned char> block(1, kVersion);
@@ -505,6 +521,7 @@ std::vector<unsigned char> rulesMessage()
     block.push_back(s_accessories && !rack().accessories.empty() ? 1 : 0);
     for (int shift = 0; shift < 32; shift += 8)
         block.push_back(static_cast<unsigned char>(printOf(rack()) >> shift));
+    block.push_back(squadView() ? 0 : 1);
     return block;
 }
 
@@ -516,6 +533,7 @@ void rulesReceived(const void* data, unsigned int size)
     s_sameRack = bytes[2] && printOf(rack()) == (bytes[3] | (bytes[4] << 8) | (bytes[5] << 16) | (static_cast<unsigned int>(bytes[6]) << 24));
     if (bytes[2] && !s_sameRack)
         std::fprintf(stderr, "Accessories: the mod of the server has others, so there are none here\n");
+    s_mateHere = size < 8 || !(bytes[7] & 1);
     const bool first = s_serverMixing < 0;
     s_serverMixing = bytes[1];
     if (first || s_chosen.empty())
