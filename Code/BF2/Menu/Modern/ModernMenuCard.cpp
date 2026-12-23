@@ -178,6 +178,15 @@ void Card::bind(Rml::DataModelConstructor& model)
     model.Bind("cardPoled", &m_poled);
     model.Bind("cardOpen", &m_open);
     model.Bind("cardHatched", &m_hatched);
+    if (auto tile = model.RegisterStruct<ShownTile>())
+    {
+        tile.RegisterMember("left", &ShownTile::left);
+        tile.RegisterMember("top", &ShownTile::top);
+        tile.RegisterMember("picture", &ShownTile::picture);
+    }
+    model.RegisterArray<std::vector<ShownTile>>();
+    model.Bind("cardTiles", &m_tiles);
+    model.Bind("tileSize", &m_tileSize);
     model.Bind("cardGridded", &m_gridded);
     model.Bind("cardNamed", &m_named);
     model.Bind("cardDelaying", &m_delaying);
@@ -371,6 +380,19 @@ void Card::show(const std::shared_ptr<const MapCard>& card, int percent)
     {
         m_images.push_back(card->ground);
         m_images.push_back(card->hatching);
+        // On the whole screen more of the ground is seen than the square of the card: the squares beside it are hatched, too.
+        m_tiles.clear();
+        for (int place = 0; place < 9 && card->zoom > 1.02 && card->hatching.size() > 4; ++place)
+        {
+            const int east = place % 3 - 1, south = place / 3 - 1;
+            const double size = 1.0 / card->zoom, left = (east - card->left) * size, top = (south - card->top) * size;
+            if ((!east && !south) || left > 0.98 || top > 0.98 || left + size < 0.02 || top + size < 0.02)
+                continue;
+            m_images.push_back(card->hatching.substr(0, card->hatching.size() - 4) + "." + std::to_string(east) + "." + std::to_string(south) + ".tga");
+            m_tiles.push_back({ part(left), part(top), image(m_images.back(), "fill") });
+        }
+        put(m_tileSize, part(card->zoom > 0.0 ? 1.0 / card->zoom : 1.0), "tileSize");
+        m_model.DirtyVariable("cardTiles");
         fill(*card);
         place();
         const int line = m_line, flag = m_pick;

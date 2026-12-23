@@ -25,5 +25,12 @@
 			</div>
 		</div>
 	</div>
+	<div id="roundFoot">
+		<div class="switch" data-class-on="roundAuto" data-event-click="roundByItself()"><div class="knob"></div></div>
+		<div class="roundAuto" data-event-click="roundByItself()">{{ 'round.auto' | t }}</div>
+		<div class="grow"></div>
+		<div class="roundNext">{{roundNext}}</div>
+		<div class="button strong" id="roundGo" data-event-click="roundReady()">{{ 'round.ready' | t }}</div>
+	</div>
 </body>
 </rml>
