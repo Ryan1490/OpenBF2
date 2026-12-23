@@ -32,6 +32,7 @@ float4 Flash;                   // of a rifle: where, and how bright
 float4 Rays[3];
 float4 SkyLight, SunLight, ToSun;
 float4 Haze;                    // w: 1 / the metres of sight
+float GroundEnds;               // metres: nothing is drawn beyond that
 texture Soil, Grass, Road, Wall;
 #define PAINT(NAME, SOURCE) sampler NAME = sampler_state { Texture = (SOURCE); MinFilter = ANISOTROPIC; MaxAnisotropy = 16; MagFilter = LINEAR; MipFilter = LINEAR; AddressU = WRAP; AddressV = WRAP; };
 PAINT(SoilPaint, Soil) PAINT(GrassPaint, Grass) PAINT(RoadPaint, Road) PAINT(WallPaint, Wall)
@@ -77,7 +78,7 @@ float4 GroundColor(V i) : COLOR0
 		float3 place = Eye.xyz + way * between;
 		if (place.y > HeightAt(place.xz)) before = between; else at = between;
 	}
-	at = hit > 0.5 && at < 3000.0 ? at : 100000.0;
+	at = hit > 0.5 && at < GroundEnds ? at : 100000.0;
 	float3 normal = float3(0, 1, 0), side;
 	float wall = 0.0;
 	for (int n = 0; n < 15; n++)
@@ -166,6 +167,7 @@ const View kViews[] = {
     { "sable", "clear", 1, "sandstorm", 3, 12, -3, false },
     { "toit", "clear", 1, "fog", 3, 12, -10, false, 15 },    { "helico", "clear", 1, "fog", 3, 12, -20, false, 60 },
     { "avion", "clear", 1, "fog", 0.6f, 12, -14, false, 250 }, { "avion_soleil", "clear", 1, "fog", 3, 54, -8, false, 250 },
+    { "avion_carte", "clear", 1, "fog", 3, 35, -20, false, 266 },           // a map with a low sun, where one sees no further than 610 metres
     { "halo", "clear", 1, "fog", 3, 8, 2, false },
     // Into a shed that stands on posts.
     { "hangar_neige", "snow", 12, "clear", 2, -84, -9, false },    { "hangar_debut", "clear", 1, "snow", 3, -84, -9, false },
@@ -660,8 +662,10 @@ int main(int count, char** words)
                 weather.advance(0.25);
         }
         const Vec3 eye = { 0.0f, ground(0, 0.0f, 0.0f) + 1.7f + view.lift, 0.0f };
-        const bool flies = std::strcmp(view.name, "avion_soleil") == 0;
-        fx::Look look = lookAt(weather, eye, sun, fog, sunColor);
+        const bool hazy = std::strcmp(view.name, "avion_carte") == 0, flies = hazy || std::strcmp(view.name, "avion_soleil") == 0;
+        const Vec3 low = { 0.527f, 0.368f, 0.766f };
+        const Vec3& toLight = hazy ? low : sun;
+        fx::Look look = lookAt(weather, eye, toLight, fog, sunColor);
         if (flies)
             look.sunLeft = 1.0f;                            // it comes through a gap in the clouds: the mist is brightest then
 
@@ -690,7 +694,7 @@ int main(int count, char** words)
         all.skyAbove = above;
 
         d3d->BeginScene();
-        geom::clouds::advance(canvas, look.field, eye, sun, all.shadeHeight, true);
+        geom::clouds::advance(canvas, look.field, eye, toLight, all.shadeHeight, true);
         if (view.tracks)
             geom::tracks::advance(snow, geom::tracks::Far, tracks, eye);
         else
@@ -743,11 +747,13 @@ int main(int count, char** words)
         const float cloud = look.levels.cloud, grey = 0.3f * ownSky[0] + 0.55f * ownSky[1] + 0.15f * ownSky[2];
         const float sunny = 0.5f * (0.3f * ownSun[0] + 0.55f * ownSun[1] + 0.15f * ownSun[2]);
         const float strength = geom::clouds::skyGain(look.levels, grey, sunny, look.colours.night), share = 0.75f * cloud;      // `under` of WeatherFx.cpp
-        const float sight = weather::sightIn(look.levels) > 0.0f ? (std::min)(1600.0f, weather::sightIn(look.levels)) : 1600.0f;
-        const D3DXVECTOR4 eyeOf(eye.x, eye.y, eye.z, paints.empty() ? 0.0f : 1.0f), toSun(sun.x, sun.y, sun.z, 0),
+        const float sight = weather::sightIn(look.levels) > 0.0f ? (std::min)(1600.0f, weather::sightIn(look.levels)) : hazy ? 610.0f : 1600.0f;
+        const D3DXVECTOR4 eyeOf(eye.x, eye.y, eye.z, paints.empty() ? 0.0f : 1.0f), toSun(toLight.x, toLight.y, toLight.z, 0),
             sky((ownSky[0] + (grey - ownSky[0]) * share) * strength, (ownSky[1] + (grey - ownSky[1]) * share) * strength, (ownSky[2] + (grey - ownSky[2]) * share) * strength, 0),
             sunLight(ownSun[0] * look.sunLeft, ownSun[1] * look.sunLeft, ownSun[2] * look.sunLeft, 0), haze(look.haze[0], look.haze[1], look.haze[2], 1.0f / sight);
         constants[29][3] = 1.0f / (0.3f * sky.x + 0.55f * sky.y + 0.15f * sky.z);
+        if (hazy)
+            constants[23][3] = 0.9f;                        // nearly all its light is the sun's
         scene->SetVector("Eye", &eyeOf);
         const D3DXVECTOR4 flash(0.8f, foot + 1.4f, 4.5f, std::strcmp(view.name, "neige_tir") == 0 ? 0.9f : 0.0f);
         scene->SetVector("Flash", &flash);
@@ -756,6 +762,7 @@ int main(int count, char** words)
         scene->SetVector("SunLight", &sunLight);
         scene->SetVector("ToSun", &toSun);
         scene->SetVector("Haze", &haze);
+        scene->SetFloat("GroundEnds", hazy ? 534.0f : 3000.0f);
         const D3DXVECTOR4 air(look.haze[0], look.haze[1], look.haze[2], 0), seen(1.0f / sight, 0, 0, 1);
         for (ID3DXEffect* const effect : { scene, canvas.clouds })
         {
@@ -766,11 +773,11 @@ int main(int count, char** words)
         canvas.draw(scene, "Sky");
         bindMaps();
         canvas.clouds->SetVectorArray("WeatherData", reinterpret_cast<const D3DXVECTOR4*>(&constants[0][0]), fx::kConstants);
-        geom::clouds::drawSky(canvas, look.field, eye, sun, right, up, forward, look.colours, 0, 0, width, height);
+        geom::clouds::drawSky(canvas, look.field, eye, toLight, right, up, forward, look.colours, 0, 0, width, height);
         bindMaps();
         canvas.draw(scene, "Ground");
         const float depths[2] = { 1.0f, 0.0f };
-        geom::clouds::drawBelow(canvas, look.field, eye, sun, right, up, forward, look.colours, 0, 0, width, height, depths);
+        geom::clouds::drawBelow(canvas, look.field, eye, toLight, right, up, forward, look.colours, 0, 0, width, height, depths);
         for (DWORD sampler = 7; sampler < 16; ++sampler)
             d3d->SetTexture(sampler, 0);
         d3d->EndScene();
@@ -787,6 +794,12 @@ int main(int count, char** words)
                 line = (std::max)(line, lineAt(d3d, canvas.picture, read, width, row, 0));
             std::printf("    a line of %.1f where the mist ends at the horizon\n", line);
             wrong += line > 6.0;
+        }
+        if (hazy)
+        {
+            const double arc = arcBelow(d3d, canvas.picture, read, width, height);
+            std::printf("    %.1f brighter within a twentieth of the picture where the mist ends in the haze\n", arc);
+            wrong += arc > 6.0;
         }
         if (std::getenv("WEATHER_PARTS"))
             std::printf("    snow painted %.2f %.2f %.2f, its light from the sky %.2f %.2f %.2f, the sun %.2f %.2f %.2f\n", constants[31][0], constants[31][1], constants[31][2],

@@ -370,7 +370,9 @@ float4 SkyPixel(SkyVertex input, uniform bool volume) : COLOR0
 	float3 color = lerp(CloudLight(cloud, far) + FarLeft(up) * (1.0 - cloud.a) + haze * behind, haze * CloudHaze.w, air);
 	if (WeatherData[22].w > 0.5)
 	{
-		float4 mist = MistBefore(WeatherData[16].xyz + way * 20000.0, false);
+		// Down there it ends where the ground would be: beside that, as it is drawn, nothing is to be seen of an end.
+		float high = max(WeatherData[16].y - WeatherData[21].z, 2.0 / WeatherData[21].y);
+		float4 mist = MistBefore(WeatherData[16].xyz + way * min(high / max(-way.y, 0.00001), 20000.0), false);
 		color = color * mist.a + mist.rgb;
 		alpha = 1.0 - (1.0 - alpha) * mist.a;
 	}

@@ -26,10 +26,11 @@
 // [14]    the square of [6] on that map: its middle, 1 / half its width
 // [15]    a change of the weather that comes over the map: its way, in halves of the map; how far it is; 1 / what the middle has of it
 // [16]    the camera; 1 / the metres that the volume of the mist reaches
-// [17] [18] [19]  from there to the picture: across, up, how far in; w: half a texel of a slice, across and down
+// [17] [18] [19]  from there to the picture: across, up, how far in; w: half a texel of a slice, across and down; half the metres that one
+//         looks into the mist on the ground
 // [20]    a slice on the map of the ground, across and down; how many lie beside each other, and how many there are
 // [21]    the mist on the ground: what is lost there in a metre; 1 / the metres up to where a third of it is left; the height of the
-//         ground around the camera
+//         ground around the camera; half the metres of clear air between the mist and an eye above it
 // [22]    its colour; 0 without any of it or of the sand below, 1 without the volume, 2 with it
 // [23]    the way to the sun; its share of the light in the mist
 // [24]    the wall of a storm of sand (Weather::wall): how far behind it a place is, times x and z and what is added, from -0.5 to 0.5 where
@@ -269,9 +270,10 @@ float4 MistAlong(float3 from, float3 world, float3 way)
 	float here = from.y - LandAt(from).y, there = world.y - LandAt(world).y;
 	float lost = WeatherData[21].x * metres * MistMean(here * WeatherData[21].y, there * WeatherData[21].y);
 	float glow = 1.0 - WeatherData[23].w + WeatherData[23].w * MistSun(way);
-	// Who looks down on a mist has clear air before it, more of it the flatter he looks. Where that hides the ground it hides the mist too,
-	// and both end in the colour of the horizon.
-	float3 light = lerp(FogColor.rgb, WeatherData[22].rgb * glow, AirClarity(WeatherData[21].w / max(-way.y, 0.0001))) * lost;
+	// Who looks down on a mist has clear air before it, more of it the flatter he looks, and into a thin one he looks far. That air hides it
+	// as it hides the ground, only that there is no edge to where it does: both end in the colour of the horizon.
+	float through = saturate(1.0 - (WeatherData[21].w / max(-way.y, 0.0001) + WeatherData[19].w) * FogRange.x);
+	float3 light = lerp(FogColor.rgb, WeatherData[22].rgb * glow, through * through) * lost;
 	if (WeatherData[26].w > 0.5)
 	{
 		// The wall of a storm is a plane here. What counts is how much of the way lies behind it.

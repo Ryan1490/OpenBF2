@@ -164,7 +164,7 @@ inline void fillConstants(const Scene& scene, Constants& c)
     const float high = weather::mistIn(look.levels).high;
     c[21][1] = 1.0f / high;
     c[21][2] = scene.level;
-    c[21][3] = std::max(0.0f, scene.eye.y - scene.level - 2.0f * high);        // metres of clear air under the eye, before the mist counts
+    c[21][3] = 0.5f * std::max(0.0f, scene.eye.y - scene.level - 2.0f * high);     // of the metres of clear air under the eye, before the mist counts
     const float sun = look.sunShare * look.sunLeft;
     c[23][0] = look.sun.x;
     c[23][1] = look.sun.y;
@@ -197,6 +197,7 @@ inline void fillConstants(const Scene& scene, Constants& c)
         }
         c[17][3] = scene.mist.inset[0];
         c[18][3] = scene.mist.inset[1];
+        c[19][3] = 0.5f / std::max(mist.lost, 0.000001f);
         c[20][0] = scene.mist.tile[0];
         c[20][1] = scene.mist.tile[1];
         c[20][2] = static_cast<float>(scene.mist.across);

@@ -191,6 +191,26 @@ float hill(void*, float x, float z)     // Hill of the scene
 }
 #define WEATHER_BENCH_HILL "float Hill(float2 at) { return 18.0 * sin(at.x * 0.011 + 1.0) * cos(at.y * 0.009) + 45.0 * saturate(length(at) / 900.0 - 0.5) * (1.0 + sin(at.x * 0.004) * cos(at.y * 0.0053)); }\n"
 
+// By how much, of 255, the middle of a picture is ever brighter on the whole than a twentieth of its height above.
+double arcBelow(IDirect3DDevice9* d3d, IDirect3DSurface9* picture, IDirect3DSurface9* read, int width, int height)
+{
+    D3DLOCKED_RECT locked;
+    if (FAILED(d3d->GetRenderTargetData(picture, read)) || FAILED(read->LockRect(&locked, 0, D3DLOCK_READONLY)))
+        return 999.0;
+    std::vector<double> rows(height, 0.0);
+    for (int row = 0; row < height; ++row)
+        for (int x = 3 * width / 8; x < 5 * width / 8; ++x)
+        {
+            const unsigned char* const texel = static_cast<const unsigned char*>(locked.pBits) + row * locked.Pitch + 4 * x;
+            rows[row] += (0.15 * texel[0] + 0.55 * texel[1] + 0.3 * texel[2]) / (width / 4);
+        }
+    read->UnlockRect();
+    double most = 0.0;
+    for (int row = 0; row + height / 20 < height; ++row)
+        most = (std::max)(most, rows[row + height / 20] - rows[row]);
+    return most;
+}
+
 // The horizon of who flies, in the row `horizon`: what lies on either side of it, against `ends`, or the one side against the other, and the
 // two rows between them. In sixteenths of the picture, the worst of them or the middle one: some of a view over the clouds may lie behind
 // one that is close.
