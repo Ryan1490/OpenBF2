@@ -20,7 +20,10 @@ inline const Role* namedRole(const std::string& value) {
         {"bomb",Explosion}, {"destruction",Explosion}, {"engine",Vehicle},
         {"flyby",Vehicle}, {"rotor",Heli}, {"tracks",Tank}, {"turret",Vehicle},
         {"wheels",Vehicle}, {"incoming",Projectile}, {"reload",Handling},
-        {"wildlife",Ambience}, {"wind",Ambience}, {"rain",Ambience}, {"zone",Ambience}
+        {"wildlife",Ambience}, {"wind",Ambience}, {"rain",Ambience}, {"zone",Ambience},
+        {"bed",Ambience}, {"interior",Ambience}, {"birds",Ambience}, {"insects",Ambience},
+        {"vegetation",Ambience}, {"water",Ambience}, {"industry",Ambience}, {"fire",Ambience},
+        {"weather",Ambience}, {"battle",Ambience}, {"event",Ambience}
     };
     for (const Role& role : names) if (value == role.name) return &role;
     return nullptr;

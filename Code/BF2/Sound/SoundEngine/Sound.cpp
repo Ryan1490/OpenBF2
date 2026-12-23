@@ -135,7 +135,10 @@ void SoundTemplate::setFlags(unsigned int f)
     m_category = (int) given - 1;
     m_ownGain  = soundmix::unpackFactor(f >> soundmix::GainShift & 0xFFu);
     m_ownRange = soundmix::unpackFactor(f >> soundmix::RangeShift & 0xFFu);
-    m_subLevel = soundmix::unpackBass(f); // [CHOSEN, not recovered] #15. Never modify shared PCM.
+    // [CHOSEN, not recovered] #15 and #21. No modification of shared PCM.
+    m_subLevel = m_category == soundmix::Explosion ? soundmix::unpackBass(f) : 1.0f;
+    m_localRole = m_category == soundmix::Ambience && (f >> 29) <= ambience::Leaves
+                ? static_cast<ambience::Control>(f >> 29) : ambience::Preserve;
     for (std::size_t i = 0; i < m_files.size(); ++i)
         if (m_files[i])
             m_files[i]->m_roles |= 1u << m_category;

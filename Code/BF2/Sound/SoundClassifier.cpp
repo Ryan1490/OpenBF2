@@ -9,6 +9,7 @@
 #include "BfSound.h"
 #include "SoundObjectTemplate.h"
 #include "SoundEngine/SoundCategory.h"
+#include "SoundEngine/AmbienceRole.h"
 #include "../Core/Ids.h"
 #include "../Game/Objects/Base/BundleTemplate.h"
 #include "../Game/Objects/EngineTemplate.h"
@@ -835,7 +836,15 @@ void Classifier::apply(IObjectTemplate* t, std::FILE* report)
     else if (category != automatic) role = soundmix::categoryName(category);
     const bool incompatible = profile.role && !mix.role;
     const unsigned bass = soundmix::packBass(mix.sub);
-    impl->setFlags((impl->getFlags() & ~(soundmix::ExtraMask | soundmix::BassMask)) | bass
+    // [CHOSEN, not recovered] #21. Only ambience uses these bits as a control.
+    // Keep diagnostic sub levels separate. Explicit template roles take precedence.
+    unsigned extra = bass;
+    if (category == soundmix::Ambience) {
+        if (!mix.role)
+            role = ambience::infer(files, impl->getLoopCount() == 0 && from.find(" > ") == std::string::npos);
+        extra = static_cast<unsigned>(ambience::control(role)) << 29;
+    }
+    impl->setFlags((impl->getFlags() & ~(soundmix::ExtraMask | soundmix::BassMask)) | extra
                    | (unsigned int) (category + 1) << soundmix::ClassShift
                    | soundmix::packFactor(gain) << soundmix::GainShift
                    | soundmix::packFactor(range) << soundmix::RangeShift);

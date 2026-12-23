@@ -6,6 +6,7 @@
 #define SOUND_SOUNDENGINE_SOUND_H
 
 #include "../NullSound.h"
+#include "AmbienceRole.h"
 #include "../ISoundNode.h"
 #include "../ISoundEvaluator.h"
 #include "../ISoundObstructionEvaluator.h"
@@ -128,6 +129,7 @@ public:
     int                       m_category;           // [CHOSEN, not recovered] from the client, or -1
     float                     m_ownGain, m_ownRange;
     float                     m_subLevel = 1.0f;   // [CHOSEN, not recovered] #15. Per-template explosion sub.
+    ambience::Control         m_localRole = ambience::Preserve; // [CHOSEN, not recovered] #21
     struct Layer { float minDistance, halfDistance, volume, rolloff; };
     std::vector<Layer>        m_layers;             // all the recordings of the shot, nearest first
     int                       m_layer;              // this one's place among them

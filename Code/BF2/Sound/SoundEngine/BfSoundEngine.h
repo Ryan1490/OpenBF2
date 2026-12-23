@@ -8,6 +8,7 @@
 #include "../NullSound.h"
 #include "Ambient.h"
 #include "Acoustics.h"
+#include "LocalAmbience.h"
 #include "SoundTrigger.h"
 #include "../../Math/Mat4.h"
 
@@ -71,7 +72,7 @@ public:
         MinFreeSources,                 // 4.0    min-free-sources
         RetailCount,
         // [CHOSEN, not recovered] The rework's properties (SoundMix.h) follow the recovered table.
-        Count = RetailCount + 40 + 23 * 8
+        Count = RetailCount + 41 + 23 * 8
     };
 
     SoundProperties();
@@ -287,6 +288,8 @@ public:
     acoustics::Blast            m_blast;                // [CHOSEN, not recovered] #16
     float                       m_returnLevel = -1.0f;  // [CHOSEN, not recovered] #16, EAX only
     int                         m_mixFrame;             // engine frame of the last updateMix
+    ambience::Activity          m_activity;              // [CHOSEN, not recovered] #21
+    bool                        m_localActive = false;
     int                         m_logFrame;
     int                         m_shotLoops;            // loops started with per-shot variation
     int                         m_plainLoops;           // random loops that kept the recovered path

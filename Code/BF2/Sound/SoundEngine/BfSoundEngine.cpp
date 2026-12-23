@@ -339,6 +339,8 @@ void BfSoundEngine::shutdown()
 {
     // [CHOSEN, not recovered] #16. Don't carry a shock into the next device.
     m_blast = acoustics::Blast();
+    m_activity = ambience::Activity();
+    m_localActive = false;
     g_soundProperties->set(soundmix::StatShock, 0);
     g_soundProperties->set(soundmix::StatShockPeak, 0);
     g_soundProperties->set(soundmix::StatShockDistance, 0);
@@ -385,6 +387,7 @@ void BfSoundEngine::loadSoundFiles()
 
 void BfSoundEngine::stopAllSamples()
 {
+    m_activity = ambience::Activity();
     stopNewSamples();
     stopAllInList(m_playing, true);
     stopAllInList(m_waiting, true);
@@ -487,6 +490,10 @@ void BfSoundEngine::update(int steps)
     g_airEaxMaxDistance = g_soundProperties->get(SoundProperties::AirAbsorptionEaxMaxDistance);
     if (m_activeProvider)
         m_activeProvider->setAirAbsorption(g_soundProperties->get(SoundProperties::AirAbsorptionEaxDbPerMeter));
+    // [CHOSEN, not recovered] #21. Turning it off forgets the previous neighbourhood.
+    const bool active = soundmix::enabled(soundmix::LocalAmbience) && !getInteractiveMode();
+    if (m_localActive && !active) m_activity = ambience::Activity();
+    m_localActive = active;
     updateBalance();
     updateTinnitus();
     updateListener();
