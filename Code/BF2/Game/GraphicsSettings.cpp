@@ -252,11 +252,14 @@ bool ofPicture(const Setting& setting)
     return false;
 }
 
+// A card that cannot do one of them gets one before it. One after it was asked for on the command line.
+static int placeOfRenderer(const std::string& name) { return name == "dx12" ? 2 : name == "dx11" ? 1 : 0; }
+
 RendererState rendererState(const std::string& wanted, const std::string& atStart, const std::string& inUse)
 {
     if (wanted != atStart)
         return RendererAtNextStart;
-    return inUse.empty() || inUse == wanted ? RendererAsWanted : RendererFellBack;
+    return inUse.empty() || placeOfRenderer(inUse) >= placeOfRenderer(wanted) ? RendererAsWanted : RendererFellBack;
 }
 
 bool validValue(const Setting& setting, const std::string& value)
