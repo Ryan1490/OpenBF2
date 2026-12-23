@@ -38,6 +38,9 @@
 #include "../../../Animation/BoneAnimation/Skeleton.h"   // initAnimation makes two
 #include "../../../Animation/BoneAnimation/RagDoll.h"
 #include "../../../Animation/BoneAnimation/AnimationSystem.h"   // the manager at ds:0x8AB0F88
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
+#include "../../../Animation/BoneAnimation/ViewPosture.h"
+#endif
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"   // "fallingWeapon"
 #include "../ICameraObject.h"
 #include "../IObject.h"
@@ -2297,6 +2300,27 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
         // ELF 081AB679..081AB6A5 queries the view before the armor status.
         const bool firstPerson=getOccupingPlayer()->hasFirstPersonView();
         if (objectArmorComp(this)->getStatus()!=1) {
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
+            // [CHOSEN, not recovered] Ryan1490/OpenBF2#19. This is the human
+            // on-foot camera path, never getCollisionSkeleton, death or revive.
+            const int nextMode=firstPerson ? 0 : 1;
+            if (nextMode!=m_characterMode && !m_byte27F[1] && !m_ragDoll && !m_isManDown &&
+                !m_ladderId && getOccupingPlayer()->getVehicle()==static_cast<IObject*>(this) &&
+                anim::ViewPosture::requested()) {
+                auto* source=firstPerson ? m_animationSystem3P : m_animationSystem1P;
+                auto* target=firstPerson ? m_animationSystem1P : m_animationSystem3P;
+                anim::ViewPosture::select(source,target,m_pose,nextMode,false);
+                IObject* item=getItem(m_activeItemIndex);
+                if (item && !(item->getFlags() & 1u)) {
+                    auto* bundle=static_cast<IAnimatedBundle*>(item->queryInterface(IID_IAnimatedBundle));
+                    if (bundle) {
+                        bundle->setActiveAnimationSystem(nextMode);
+                        auto* held=static_cast<anim::IAnimationSystem*>(bundle->getActiveAnimationSystem());
+                        if (held!=target) anim::ViewPosture::select(source,held,m_pose,nextMode,true);
+                    }
+                }
+            }
+#endif
             setCharacterMode(firstPerson ? 0 : 1);
         } else if (!getOccupingPlayer()->getIsManDown()) {
             setCharacterMode(1);

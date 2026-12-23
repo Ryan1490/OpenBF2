@@ -22,6 +22,11 @@
 #include "TriggerManager.h"               // TriggerManager,
 #include "../../Core/System.h"            // g_system - disable()'s timestamp
 #include "AnimationManager.h"
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
+#include "ViewPosture.h"
+#include <cstdio>
+#include <cstdlib>
+#endif
 #include "ValueHolder.h"                  // ValueHolderManager - loadScript primes it
 
 namespace dice {
@@ -879,6 +884,70 @@ void AnimationSystem::copyStateToSystem(IAnimationSystem* other, bool copyPose)
 }
 
 
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#19. Changing the local camera is
+// not an edge in the stance state machine. Never walk triggers to catch up.
+static bool traceViewPosture()
+{
+    static const bool trace=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+    return trace;
+}
+
+bool ViewPosture::enabled()
+{
+    static const char* const flag=std::getenv("BF2_ANIM_VIEW_POSE");
+    static const bool on=flag && std::strcmp(flag,"1")==0;
+    return on;
+}
+
+bool ViewPosture::requested()
+{
+    return enabled() || traceViewPosture();
+}
+
+void ViewPosture::select(IAnimationSystem* source, IAnimationSystem* target,
+                         unsigned pose, int mode, bool weapon)
+{
+    if (!source || !target || source==target) return;
+    auto& in=*static_cast<AnimationSystem*>(target);
+    const unsigned visible=static_cast<AnimationSystem*>(source)->m_triggerPose;
+    const unsigned previous=in.m_triggerPose;
+    unsigned retired=0;
+    if (enabled() && visible==pose && pose<=2 && previous<=2) {
+        adopt(visible,pose,in.m_triggerPose);
+
+        // A rig hidden partway through a dive can still own its one-shot
+        // when it is selected again. Retire only direct, non-looping stance
+        // players. Keep the mod's reload, fire, idle, post and message state.
+        auto* manager=in.m_template ? in.m_template->getTriggerManager() : nullptr;
+        if (manager && !in.m_players.empty()) {
+            const char* const names[]={"stillToProne","forwardToProne","backwardToProne",
+                                       "rightToProne","leftToProne","fromProne"};
+            Trigger* edges[6]{};
+            for (int j=0;j<6;++j) edges[j]=manager->getTriggerByName(names[j],false);
+            for (auto it=in.m_players.begin();it!=in.m_players.end();) {
+                auto current=it++;
+                BundlePlayer* player=*current;
+                if (!player || !player->m_trigger || !player->m_bundle || player->m_isPostTrigger ||
+                    player->m_bundle->isLooping || player->m_bundle->m_hasLoopingAnimation) continue;
+                bool edge=false;
+                for (auto* trigger:edges) if (trigger==player->m_trigger) { edge=true; break; }
+                if (!edge) continue;
+                ++retired;
+#if defined(BF2_PLAYER_CACHE) && BF2_PLAYER_CACHE
+                if (recycle(in.m_players,current)) continue;
+#endif
+                in.m_players.erase(current);
+                in.releaseBundlePlayer(player);
+            }
+        }
+    }
+    if (traceViewPosture())
+        std::fprintf(stderr,"BF2_VIEW_POSE mode=%d weapon=%d live=%u visible=%u old=%u now=%u retired=%u enabled=%d system=%p\n",
+                     mode,int(weapon),pose,visible,previous,in.m_triggerPose,retired,int(enabled()),static_cast<void*>(&in));
+}
+#endif
+
 // Selects the pose-transition trigger using the current movement direction and speed.
 
 void AnimationSystem::setTriggerPose(unsigned int pose)
@@ -908,6 +977,10 @@ void AnimationSystem::setTriggerPose(unsigned int pose)
 
     if (trigger)
     {
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
+        if (traceViewPosture())
+            std::fprintf(stderr,"BF2_POSE_EDGE system=%p old=%u now=%u\n",static_cast<void*>(this),current,pose);
+#endif
         stopAllPlaying();
         trigger->update(*this);                             // Trigger vtable +0x4C
     }

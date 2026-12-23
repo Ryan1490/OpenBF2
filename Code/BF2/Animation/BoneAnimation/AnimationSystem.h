@@ -268,6 +268,7 @@ private:
     // call anywhere in the binary (the message masks, the movement group, the phase). A friend
     // line per class is the narrowest way to reproduce that access without widening the public
     // surface - the same argument as ObjectLayoutAccess.h's.
+    friend struct ViewPosture; // [CHOSEN, not recovered] #19, no new fields or slots.
     friend class Trigger;
     friend class PoseTrigger;
     friend class MessageTrigger;
@@ -279,8 +280,8 @@ private:
     friend class TurnTrigger;
     friend class LookAroundTrigger;
 
-    // by setTriggerPose (its only writer) and PoseTrigger::update (which
-    // indexes its children by it): the current pose. Named after the setter.
+    // Written by setTriggerPose or local view adoption. PoseTrigger::update
+    // indexes its children by this posture.
     /* +0x04 */ unsigned int m_triggerPose;    // ctor 0
     // the two message masks. setTriggerMessage ORs into +0x08 and clearTriggerMessage clears bits
     // from it; setTriggerOnceMessage ORs into +0x10. update() consumes the once-mask: or-ed
