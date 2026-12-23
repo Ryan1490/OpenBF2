@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <sstream>
 
 namespace dice {
 namespace hfe {
@@ -11,7 +12,7 @@ namespace combat {
 namespace {
 
 const double kSeconds = 1.4, kFades = 0.45;         // that a number is there; at the end of it, it fades
-const double kGoesOn = 2.5;                         // a sum grows as long as the next hit comes within
+const double kGoesOn = 3.0;                         // a sum is there, and grows, as long as the next hit comes within
 const std::size_t kMost = 24;                       // numbers at a time: a burst into a crowd
 const double kHolds = 0.35, kAdds = 1.0;            // of the own life: the lost part stays; hits so close are one number
 const float  kRunsOut = 0.9f;                       // of the whole bar in a second
@@ -56,13 +57,11 @@ void Log::leaves(int player)
         it = it->first.first == player || it->first.second == player ? m_fights.erase(it) : std::next(it);
 }
 
-Show showNamed(const std::string& name) { return name == "never" ? Show::Never : name == "total" ? Show::Total : Show::Each; }
-
-double Numbers::seconds() { return kSeconds; }
+Show showNamed(const std::string& name) { return name == "never" ? Show::Never : name == "each" ? Show::Each : Show::Total; }
 
 float Numbers::seen(const Number& number, double now)
 {
-    const double left = kSeconds - (now - number.last);
+    const double left = number.stays - (now - number.last);
     return static_cast<float>((std::max)(0.0, (std::min)(1.0, left / kFades)));
 }
 
@@ -72,8 +71,10 @@ void Numbers::add(const Hit& hit, Show show, bool placed)
         return;
     if (show == Show::Total)
         for (Number& one : m_all)
-            if (one.to == hit.to && one.thing == hit.thing && hit.at - one.last <= kGoesOn)
+            if ((hit.to >= 0 ? one.to == hit.to : one.to < 0 && one.thing == hit.thing) && !(one.flags & Kills) && hit.at - one.last <= kGoesOn)
             {
+                one.thing = hit.thing;      // the same man, in his car or out of it
+                one.stays = hit.flags & Kills ? kSeconds : kGoesOn;
                 const float sum = static_cast<float>(one.amount) + one.rest + hit.damage;
                 one.amount = (std::max)(1, whole(sum));
                 one.rest = sum - static_cast<float>(one.amount);
@@ -92,6 +93,7 @@ void Numbers::add(const Hit& hit, Show show, bool placed)
     one.rest = hit.damage - static_cast<float>(one.amount);
     one.flags = hit.flags;
     one.begun = one.last = hit.at;
+    one.stays = show == Show::Total && !(hit.flags & Kills) ? kGoesOn : kSeconds;
     one.x = hit.x;
     one.y = hit.y;
     one.z = hit.z;
@@ -105,7 +107,7 @@ void Numbers::add(const Hit& hit, Show show, bool placed)
 void Numbers::step(double now)
 {
     const std::size_t before = m_all.size();
-    m_all.erase(std::remove_if(m_all.begin(), m_all.end(), [now](const Number& one) { return now - one.last >= kSeconds || now < one.last - 1.0; }), m_all.end());
+    m_all.erase(std::remove_if(m_all.begin(), m_all.end(), [now](const Number& one) { return now - one.last >= one.stays || now < one.last - 1.0; }), m_all.end());
     if (m_all.size() != before)
         rank();
 }
@@ -118,6 +120,27 @@ void Numbers::rank()
         for (std::size_t j = i + 1; j < m_all.size(); ++j)
             m_all[i].above += m_all[j].thing == m_all[i].thing && m_all[j].placed == m_all[i].placed;
     }
+}
+
+int worth(int flags) { return flags & Kills ? 3 : flags & Head ? 2 : flags & Machine ? 1 : 0; }
+
+std::string soundFor(int flags, const std::function<bool(const char*)>& has)
+{
+    const struct { bool fits; const char* name; } all[] = {
+        { (flags & Kills) != 0, "KillIndication" }, { (flags & Head) != 0, "HeadshotIndication" }, { (flags & Machine) != 0, "VehicleIndication" }, { true, "HitIndication" } };
+    for (const auto& one : all)
+        if (one.fits && has(one.name))
+            return one.name;
+    return std::string();
+}
+
+std::string soundOf(const std::string& command)
+{
+    std::istringstream words(command);
+    std::string what, name;
+    words >> what >> name;
+    std::transform(what.begin(), what.end(), what.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+    return what == "sound.playsound" ? name : std::string();
 }
 
 void Loss::step(float life, double now)

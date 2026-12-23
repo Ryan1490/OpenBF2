@@ -809,8 +809,8 @@ order.toMeans | requests
 group.combat | COMBAT
 group.command | ON THE PAGE OF THE COMMANDER
 field.hits | Damage that you do | A small number over the one whom you hit. The server can forbid it.
-field.hits=each | Each shot
-field.hits=total | Total
+field.hits=total | One that adds up
+field.hits=each | One for each shot
 field.hits=never | Never
 field.hitHead | Headshots in colour | The number of a shot into the head is larger and has another colour.
 field.hurt | Damage that you take | The part of your life that you lose stays red on your bar for a moment, with the number beside it.
@@ -829,14 +829,10 @@ music.pages=low | Low
 music.pages=normal | Normal
 music.pages=high | High
 group.hits | WHEN YOU HIT
-hit.sound | Sound of a hit | A small sound when you hit, another one for the head, a third one when he falls.
+hit.sound | Sound of a hit | The sounds of the mod when you hit an enemy. Nothing where a mod has none.
 hit.sound=each | Each shot
 hit.sound=head | Head and kill
 hit.sound=never | Never
-hit.volume | Volume of that sound | Beside the other sounds of the game.
-hit.volume=low | Low
-hit.volume=normal | Normal
-hit.volume=high | High
 killer.title | VIEW OF THE KILLER
 killer.left | # s left
 killer.back | Back to yourself

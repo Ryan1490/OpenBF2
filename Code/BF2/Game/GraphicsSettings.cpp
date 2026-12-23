@@ -188,14 +188,13 @@ const Setting kSettings[] =
     { "camera.look",             "field",    OwnValue,        "",                                 "full low none",                      "-",                                  AtOnce,     0, 0, 0, false },
     { "camera.filter",           "places",   OwnValue,        "",                                 "day night false",                    "-",                                  AtOnce,     0, 0, 0, false },
     // docs/combat.md
-    { "field.hits",              "combat",   OwnValue,        "",                                 "each total never",                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "field.hits",              "combat",   OwnValue,        "",                                 "total each never",                   "-",                                  AtOnce,     0, 0, 0, false },
     { "field.hitHead",           "combat",   OwnValue,        "",                                 "1 0",                                "-",                                  AtOnce,     0, 0, 0, false },
     { "field.hurt",              "combat",   OwnValue,        "",                                 "full bar never",                     "-",                                  AtOnce,     0, 0, 0, false },
     { "field.killer",            "combat",   OwnValue,        "",                                 "key auto never",                     "-",                                  AtOnce,     0, 0, 0, false },
     { "field.killerKey",         "combat",   OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "hit.sound",               "hits",     OwnValue,        "",                                 "each head never",                    "-",                                  AtOnce,     0, 0, 0, false },
     { "music.pages",             "music",    OwnValue,        "",                                 "normal never low high",              "-",                                  AtOnce,     0, 0, 0, false },
-    { "hit.volume",              "hits",     OwnValue,        "",                                 "normal low high",                    "-",                                  AtOnce,     0, 0, 0, false },
 
     { "screen.sizeBefore",      "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "keys.near",              "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },

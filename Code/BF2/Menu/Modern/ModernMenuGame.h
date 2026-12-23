@@ -402,6 +402,7 @@ struct FieldNumber                          // of the damage, over the one to wh
     int    amount = 0, above = 0;           // above: how many newer ones he has
     double age = 0.0, seen = 1.0;           // seconds; 0 to 1
     bool   head = false, kill = false;
+    bool   grows = false;                   // something has just been added to it
 };
 
 struct FieldMoves
@@ -477,6 +478,7 @@ struct CommandAsset                         // what he can use
     int  number = 0, left = 0, whole = 0, running = 0, damage = 0;       // seconds; damage: how many of them because something is damaged
     std::string name;
     bool lost = false, away = false;        // away: he is too far from what stands of his
+    bool cut = false;                       // lost, for it stands at a flag that is not his any more
 };
 
 struct CommandPost                          // an installation

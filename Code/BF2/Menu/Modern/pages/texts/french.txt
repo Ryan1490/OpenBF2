@@ -809,8 +809,8 @@ order.toMeans | demandes
 group.combat | COMBAT
 group.command | SUR LA PAGE DU COMMANDANT
 field.hits | Dégâts que vous faites | Un petit nombre au-dessus de celui que vous touchez. Le serveur peut l'interdire.
-field.hits=each | Chaque tir
-field.hits=total | Total
+field.hits=total | Un nombre qui monte
+field.hits=each | Un par tir
 field.hits=never | Jamais
 field.hitHead | Tir à la tête en couleur | Le nombre d'un tir à la tête est plus grand et d'une autre couleur.
 field.hurt | Dégâts que vous recevez | Le morceau de vie perdu reste rouge un instant sur votre barre, avec le nombre à côté.
@@ -829,14 +829,10 @@ music.pages=low | Faible
 music.pages=normal | Normal
 music.pages=high | Fort
 group.hits | QUAND VOUS TOUCHEZ
-hit.sound | Son des tirs au but | Un petit son quand vous touchez, un autre à la tête, un troisième quand il tombe.
+hit.sound | Son des tirs au but | Les sons du mod quand vous touchez un ennemi. Rien si le mod n'en a pas.
 hit.sound=each | Chaque tir
 hit.sound=head | Tête et mort
 hit.sound=never | Jamais
-hit.volume | Volume de ce son | Par rapport aux autres sons du jeu.
-hit.volume=low | Faible
-hit.volume=normal | Normal
-hit.volume=high | Fort
 killer.title | VUE DU TUEUR
 killer.left | encore # s
 killer.back | Revenir à vous

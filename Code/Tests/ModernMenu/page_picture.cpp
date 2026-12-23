@@ -1088,17 +1088,20 @@ public:
         }
         if (!fieldHits)
             return now;
-        const int amounts[] = { 34, 34, 68 };
+        // One number for each of three men, as it is by default: hit twice, hit into the head this moment, and falling.
+        const int amounts[] = { 48, 102, 120 };
+        const double across[] = { 0.42, 0.5, 0.57 };
         for (int i = 0; i < 3; ++i)
         {
             modernmenu::FieldNumber one;
-            one.x = 0.5;
+            one.x = across[i];
             one.y = 0.44;
             one.amount = amounts[i];
-            one.above = 2 - i;
-            one.age = 0.9 - 0.4 * i;
-            one.seen = 0.6 + 0.2 * i;
-            one.head = i == 2;
+            one.age = 0.5;
+            one.seen = 1.0;
+            one.head = i == 1;
+            one.grows = i == 1;
+            one.kill = i == 2;
             now.numbers.push_back(one);
         }
         now.lost = 20;
