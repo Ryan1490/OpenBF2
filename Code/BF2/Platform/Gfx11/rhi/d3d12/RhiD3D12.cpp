@@ -7,6 +7,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include "../Fullscreen.h"
 #include "../RhiCommandStream.h"
 #include "../RhiReflect.h"
 #include "../RhiValidate.h"
@@ -295,6 +296,7 @@ public:
     bool readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out) override;
     TextureRef createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen) override;
     TextureRef resizeSwapChain(uint32_t width, uint32_t height, bool fullscreen) override;
+    bool leftFullscreen() const override { return left_.load(std::memory_order_acquire); }
     bool present(uint32_t interval) override;
     const std::string& adapterName() const override { return adapter_; }
     void start() override { execute(); }
@@ -426,6 +428,7 @@ private:
     HWND window_ = nullptr;
     UINT chainFlags_ = 0;
     bool tearing_ = false, fullscreen_ = false;
+    std::atomic<bool> left_{ false };            // see leftFullscreen()
     std::shared_ptr<D3D12Texture> back_;
 
     ComPtr<ID3D12InfoQueue> messages_;
@@ -834,6 +837,9 @@ void D3D12Device::waitIdle()
 void D3D12Device::reclaim(Frame& f)
 {
     check(f.allocator->Reset(), "allocator Reset");
+    // Loading a level fills hundreds of pages in one frame. A quarter of those that a frame leaves unused goes each time.
+    const size_t used = f.pages.empty() ? 0 : f.page + 1;
+    if (f.pages.size() > used + 4) f.pages.resize(f.pages.size() - (f.pages.size() - used) / 4);
     f.page = 0;
     f.pageUsed = 0;
     f.large.clear();
@@ -2033,6 +2039,9 @@ struct Replayer final : CommandSink {
         D3D12Texture* out = native(destination);
         D3D12Texture* in = native(source);
         if (!out || !in) return;
+        // Windows has taken the window out of full screen since the last picture. A buffer of the swap chain may not be written any more: the device
+        // would be removed (DXGI_ERROR_ACCESS_DENIED). The rest of the list still counts.
+        if (out->swap && device.leftFullscreen()) return;
         const bool depthCopy = formatInfo(in->format).depth != DXGI_FORMAT_UNKNOWN;
         const UINT planes = in->format == Format::D24S8 ? 2 : 1;
         const UINT all = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
@@ -2441,6 +2450,7 @@ void D3D12Device::releaseChain()
 {
     if (chain_ && fullscreen_) chain_->SetFullscreenState(FALSE, nullptr);
     fullscreen_ = false;
+    left_.store(false, std::memory_order_release);
     if (back_) { // the caller has dropped its reference; drop the buffers of ours
         for (auto& b : back_->buffers) b.Reset();
         back_->resource.Reset();
@@ -2506,7 +2516,7 @@ TextureRef D3D12Device::resizeSwapChain(uint32_t width, uint32_t height, bool fu
         back_.reset();
     }
     if (fullscreen != fullscreen_) {
-        if (SUCCEEDED(chain_->SetFullscreenState(fullscreen, nullptr))) fullscreen_ = fullscreen;
+        fullscreen_ = fullscreen ? enterFullscreen(chain_.Get()) : FAILED(chain_->SetFullscreenState(FALSE, nullptr));
     }
     if (!check(chain_->ResizeBuffers(swapBuffers_, width, height, DXGI_FORMAT_UNKNOWN, chainFlags_),
                "ResizeBuffers (is an old back buffer still referenced?)")) return nullptr;
@@ -2535,8 +2545,15 @@ bool D3D12Device::present(uint32_t interval)
 {
     if (!chain_ || !back_) return false;
     execute();
+    if (left_.load(std::memory_order_relaxed)) return false;
     const UINT flags = !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0;
-    if (!check(chain_->Present(interval, flags), "Present")) return false;
+    const HRESULT shown = chain_->Present(interval, flags);
+    if (fullscreen_) {
+        BOOL still = TRUE;
+        if (shown == DXGI_STATUS_OCCLUDED || (SUCCEEDED(chain_->GetFullscreenState(&still, nullptr)) && !still)) left_.store(true, std::memory_order_release);
+    }
+    if (left_.load(std::memory_order_relaxed)) return false;     // its buffers are gone, nothing more to say
+    if (!check(shown, "Present")) return false;
     signal();
     // the frame slot moves on; wait until the GPU is done with what it last held
     ++frameNumber_;

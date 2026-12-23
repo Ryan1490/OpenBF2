@@ -3092,6 +3092,17 @@ if(BUILD_TESTING)
     add_test(NAME bf2_mod_restart_policy_check COMMAND bf2_mod_restart_policy_check)
 endif()
 
+# [CHOSEN, not recovered] The vertex formats that the Direct3D 11/12 layer turns into floats (Platform/Gfx11/d9/VertexConvert.h), against the plain loop.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64|X86|i[3-6]86")
+    add_executable(bf2_vertex_convert_check EXCLUDE_FROM_ALL Code/Tests/vertex_convert.cpp)
+    bf2_configure_cpp_target(bf2_vertex_convert_check)
+    bf2_set_platform_compat(bf2_vertex_convert_check)
+    bf2_set_image(bf2_vertex_convert_check 0)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_vertex_convert_check COMMAND bf2_vertex_convert_check)
+    endif()
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Content-free check of the anti-aliasing apply rule
 # (RendMisc/AntialiasingPolicy.h, issue #60): no renderer, profile or settings repository.
 add_executable(bf2_antialiasing_policy_check EXCLUDE_FROM_ALL Code/Tests/antialiasing_policy.cpp)

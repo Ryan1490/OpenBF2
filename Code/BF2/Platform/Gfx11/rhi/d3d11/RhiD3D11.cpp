@@ -3,6 +3,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include "../Fullscreen.h"
 #include "../RhiCommandStream.h"
 #include "../RhiReflect.h"
 #include "../RhiUploadRing.h"
@@ -128,6 +129,9 @@ public:
     bool readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out) override;
     TextureRef createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen) override;
     TextureRef resizeSwapChain(uint32_t width, uint32_t height, bool fullscreen) override;
+    bool leftFullscreen() const override { return left_.load(std::memory_order_acquire); }
+    bool fullscreen_ = false;
+    std::atomic<bool> left_{ false };            // see leftFullscreen()
     bool present(uint32_t interval) override;
     const std::string& adapterName() const override { return adapter_; }
     void start() override { context_->Flush(); }
@@ -1066,7 +1070,12 @@ TextureRef D3D11Device::resizeSwapChain(uint32_t width, uint32_t height, bool fu
     if (!chain_) return nullptr;
     context_->ClearState();
     context_->Flush();
-    chain_->SetFullscreenState(fullscreen, nullptr);
+    if (fullscreen) fullscreen_ = enterFullscreen(chain_.Get());
+    else {
+        chain_->SetFullscreenState(FALSE, nullptr);
+        fullscreen_ = false;
+    }
+    left_.store(false, std::memory_order_release);
     if (!check(chain_->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, chainFlags_),
                "ResizeBuffers (is an old back buffer still referenced?)")) return nullptr;
     ComPtr<ID3D11Texture2D> back;
@@ -1081,7 +1090,14 @@ TextureRef D3D11Device::resizeSwapChain(uint32_t width, uint32_t height, bool fu
 bool D3D11Device::present(uint32_t interval)
 {
     ++frame_;
-    return chain_ && check(chain_->Present(interval, !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0), "Present");
+    if (!chain_) return false;
+    const HRESULT shown = chain_->Present(interval, !interval && tearing_ ? DXGI_PRESENT_ALLOW_TEARING : 0);
+    if (fullscreen_) {
+        BOOL still = TRUE;
+        if (shown == DXGI_STATUS_OCCLUDED || (SUCCEEDED(chain_->GetFullscreenState(&still, nullptr)) && !still)) left_.store(true, std::memory_order_release);
+    }
+    if (left_.load(std::memory_order_relaxed)) return false;     // its buffers are gone, nothing more to say
+    return check(shown, "Present");
 }
 
 std::vector<std::string> D3D11Device::debugMessages()

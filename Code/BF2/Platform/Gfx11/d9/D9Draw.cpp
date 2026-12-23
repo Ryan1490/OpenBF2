@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] DX11 renderer: shaders, vertex input, pipeline state and draws of the D3D9 shaped layer.
 #include "D9Device.h"
+#include "VertexConvert.h"
 #include <intrin.h>   // __rdtsc, __cpuid, _umul128 (perfNow)
 #include "../fx/Sm5Link.h"
 #include <algorithm>
@@ -367,7 +368,7 @@ bf2rhi::BufferRef Device::scratch(bf2rhi::BufferKind kind, const void* data, uin
 
 // ------------------------------------------------------------------------------------------------ pipeline state
 
-bf2rhi::SamplerRef Device::samplerFor(const DWORD (&s)[14])
+const bf2rhi::SamplerRef& Device::samplerFor(const DWORD (&s)[14])
 {
     D9_DEVICE_LOCK();
     static const bool noFast = std::getenv("BF2_DX_NOSAMPLERFAST") != nullptr;
@@ -393,7 +394,7 @@ const DWORD (&Device::samplerOf(uint32_t compareStages, uint32_t stage, const DW
 
 // The part of samplerFor that needs no device lock: the string key, the map and the sampler creation. The translation of deferred draws calls it
 // from the submit thread with the sampler state of its packet.
-bf2rhi::SamplerRef Device::samplerBuild(const DWORD (&s)[14], SamplerSlot* slotCache)
+const bf2rhi::SamplerRef& Device::samplerBuild(const DWORD (&s)[14], SamplerSlot* slotCache)
 {
     std::string key(reinterpret_cast<const char*>(s), sizeof s);
     static const bool noSamplerCache = std::getenv("BF2_DX_B_NOSAMPLERCACHE") != nullptr; // [TEMP bisect] sampler cache off
@@ -547,8 +548,10 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
     }
     const unsigned depthBits = post.depthStages & pixel.samplerStages;
     if (pixel.lastLinked && pixel.lastAlpha == alphaBits && pixel.lastFog == fogBits && pixel.lastDepth == depthBits &&
-        pixel.lastLayout == vertex.layout)
+        (pixel.lastVertex == vertex.serial || pixel.lastLayout == vertex.layout)) {
+        pixel.lastVertex = vertex.serial;
         return pixel.lastLinked;
+    }
     // one key per draw: build it in a reused buffer, not in fresh strings
     static thread_local std::string key;
     key.assign(vertex.layout);
@@ -560,7 +563,7 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
     auto found = pixel.linked.find(key);
     if (found != pixel.linked.end()) {
         if (!found->second.shader) return nullptr;
-        pixel.lastLinked = &found->second; pixel.lastLayout = vertex.layout; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits;
+        pixel.lastLinked = &found->second; pixel.lastLayout = vertex.layout; pixel.lastVertex = vertex.serial; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits;
         return &found->second;
     }
     PixelShader::Linked& out = pixel.linked[key];
@@ -613,7 +616,7 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
             depthBits, (ended.QuadPart - linkStarted.QuadPart) * 1000.0 / static_cast<double>(hz.QuadPart));
     }
     if (!out.shader) return nullptr;
-    pixel.lastLinked = &out; pixel.lastLayout = vertex.layout; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits;
+    pixel.lastLinked = &out; pixel.lastLayout = vertex.layout; pixel.lastVertex = vertex.serial; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits;
     return &out;
 }
 
@@ -809,6 +812,7 @@ const bf2rhi::PipelineRef& Device::drawPipeline(const DWORD (&rs)[256], const bf
     in.type = static_cast<uint32_t>(type);
     in.x8Mask = x8Mask;
 
+    if (lastSlot_ && lastSlot_->pipeline && !std::memcmp(&lastSlot_->in, &in, sizeof in)) return lastSlot_->pipeline;   // draws come sorted by shader
     uint64_t words[sizeof in / 8], hash = 0;
     std::memcpy(words, &in, sizeof in);
     for (const uint64_t word : words) {
@@ -819,6 +823,7 @@ const bf2rhi::PipelineRef& Device::drawPipeline(const DWORD (&rs)[256], const bf
     PipelineSlot& slot = pipelineSlots_[hash & (pipelineSlots_.size() - 1)];
     static const bool noPipeCache = std::getenv("BF2_DX_B_NOPIPECACHE") != nullptr; // [TEMP bisect] pipeline cache off: a new pipeline per draw
     if (noPipeCache) { pipelines_.clear(); slot.pipeline.reset(); }
+    lastSlot_ = noPipeCache ? nullptr : &slot;
     if (slot.pipeline && !std::memcmp(&slot.in, &in, sizeof in)) return slot.pipeline;
 
     bf2rhi::PipelineDesc d;
@@ -1669,37 +1674,14 @@ void Device::convertStream(uint32_t i, size_t first, size_t count, std::vector<u
     const BufferData& data = state.streams[i]->data;
     const uint32_t stride = state.streamStride[i];
     const uint32_t target = convertedStride_[i];
-    out.assign(count * target, 0);
-    for (size_t v = 0; v < count; ++v) {
-        const uint8_t* from = data.memory.data() + (first + v) * stride;
-        uint8_t* to = out.data() + v * target;
-        std::memcpy(to, from, stride);
-        for (const ConvertedElement& c : converted_[i]) {
-            float* f = reinterpret_cast<float*>(to + c.target);
-            const uint8_t* src = from + c.source;
-            if (c.type == D3DDECLTYPE_UBYTE4) {
-                for (int k = 0; k < 4; ++k) f[k] = static_cast<float>(src[k]);
-            } else if (c.type == D3DDECLTYPE_DEC3N || c.type == D3DDECLTYPE_UDEC3) {
-                uint32_t bits;
-                std::memcpy(&bits, src, 4);
-                for (int k = 0; k < 3; ++k) {
-                    const uint32_t raw = (bits >> (10 * k)) & 0x3FF;
-                    if (c.type == D3DDECLTYPE_UDEC3) f[k] = static_cast<float>(raw);
-                    else {
-                        const int32_t signedValue = static_cast<int32_t>(raw << 22) >> 22; // sign extend 10 bits
-                        f[k] = std::max(-1.0f, static_cast<float>(signedValue) / 511.0f);
-                    }
-                }
-                f[3] = 1.0f;
-            } else {
-                const int n = c.type == D3DDECLTYPE_SHORT2 ? 2 : 4;
-                for (int k = 0; k < n; ++k) {
-                    int16_t value;
-                    std::memcpy(&value, src + 2 * k, 2);
-                    f[k] = static_cast<float>(value);
-                }
-            }
-        }
+    if (out.size() != count * target) out.assign(count * target, 0);
+    if (!count) return;
+    const uint8_t* const from = data.memory.data() + first * stride;
+    copyVertices(from, count, stride, target, out.data());
+    for (const ConvertedElement& c : converted_[i]) {
+        const IntegerElement type = c.type == D3DDECLTYPE_UBYTE4 ? IntegerElement::UByte4 : c.type == D3DDECLTYPE_DEC3N ? IntegerElement::Dec3N
+                                  : c.type == D3DDECLTYPE_UDEC3 ? IntegerElement::UDec3 : c.type == D3DDECLTYPE_SHORT2 ? IntegerElement::Short2 : IntegerElement::Short4;
+        convertElement(type, from + c.source, count, stride, target, out.data() + c.target);
     }
 }
 
@@ -1780,13 +1762,21 @@ void Device::bindVertexStream(uint32_t i)
     const uint32_t target = convertedStride_[i];
     static const bool noConvCache = std::getenv("BF2_DX_B_NOCONVCACHE") != nullptr; // [TEMP bisect] converted VB cache off
     if (!slot.buffer || slot.generation != data.generation || noConvCache) {
-        std::vector<uint8_t> out;
-        convertStream(i, 0, data.memory.size() / stride, out);
-        // The copy that is replaced lives as long as a list or the card needs it (CommandList::keep, D3D12Buffer). Kept in a static it outlived the
-        // device, whose driver then waited for its own threads while this library was unloaded, and the game did not close.
-        slot.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Vertex, static_cast<uint32_t>(out.size()), false, nullptr);
-        if (slot.buffer) list_.updateBuffer(slot.buffer, 0, out.data(), static_cast<uint32_t>(out.size()), false);
+        // Only what was written since, into the copy that is there: undergrowth and trees write to their buffers all the time while the camera moves,
+        // and a new buffer for each of these copies cost more than the draw.
+        static thread_local std::vector<uint8_t> out;
+        const uint32_t vertices = static_cast<uint32_t>(data.memory.size() / stride);
+        uint32_t first = 0, last = vertices;
+        if (slot.buffer && slot.buffer->size == vertices * target && !noConvCache) {
+            first = std::min(slot.from / stride, vertices);
+            last = std::min((slot.to + stride - 1) / stride, vertices);
+        } else slot.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Vertex, vertices * target, false, nullptr);
+        convertStream(i, first, last - first, out);
+        // A buffer that is replaced lives as long as a list or the card needs it (CommandList::keep, D3D12Buffer), and no longer: held by a static it
+        // would outlive the device.
+        if (slot.buffer && last > first) list_.updateBuffer(slot.buffer, first * target, out.data(), static_cast<uint32_t>(out.size()), false);
         slot.generation = data.generation;
+        slot.from = slot.to = 0;
     }
     bindStreamBuffer(i, slot.buffer, state.streamOffset[i] / stride * target, target);
 }

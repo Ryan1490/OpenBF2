@@ -102,6 +102,7 @@ public:
     struct CopyRun { uint32_t parameter, source, target, count, set, type; };   // set: 0 bool, 1 int, 2 float registers; type: parameter word type
     struct CopyPlan {
         bool valid = false;
+        bool composed = false;         // valid but for a preshader, whose results are not in here
         std::vector<float> image;
         std::vector<uint8_t> known;
         std::vector<int32_t> imageI;
@@ -114,6 +115,22 @@ public:
         std::vector<std::pair<uint32_t, uint8_t>> staticsB;
     };
     const CopyPlan& planCopy(const Shader& shader) const { return copyPlanOf(shader); }
+    // [CHOSEN, not recovered] A preshader made ready once: every operand is a place in one row of numbers (zeros, inputs, literals, temporaries, results),
+    // so that a draw runs the instructions without looking anything up. evaluate() stays for what is not valid here (an indexed operand, a result
+    // that is read before it is written), and BF2_DX_PLANCHECK=1 compares the two.
+    struct Preshader {
+        bool valid = false;
+        struct Load { uint32_t parameter, source, target, type; };
+        struct Step { uint32_t opcode, elements, from[3], to; bool spread, result; };   // spread: one number is the first operand of all lanes; result: a float
+        std::vector<Load> loads;
+        std::vector<Step> steps;
+        std::vector<double> row;               // the literals are in place
+        uint32_t results = 0;                  // where they begin in `row`
+        std::vector<uint32_t> written;         // the results that are made, by number of the float register component
+        std::vector<uint32_t> parameters;      // the inputs
+    };
+    const Preshader& preshaderOf(const Program&) const;
+    void run(const Preshader&,std::vector<double>& row) const;
     const std::vector<Handle>& planHandles(const Shader& shader) const { return handlesOf(shader); }
     const Value* planValue(Handle h) const { return value(h); }
     // The device shader record of a shader object; `dynamic` is set when the answer depends on parameter values (a selector) or the object is unknown.
@@ -145,6 +162,7 @@ private:
     mutable std::unordered_map<const Shader*, CopyPlan> copyPlans_;
     const CopyPlan& copyPlanOf(const Shader&) const;
     mutable std::unordered_map<const Program*, std::vector<Handle>> programHandles_; // preshader inputs, resolved once
+    mutable std::unordered_map<const Program*, Preshader> preshaders_;
     mutable std::unordered_map<uint32_t, size_t> shaderIndex_; // FX2 object -> index in data_.shaders (resolveShader scanned them all per draw)
     Handle resolveParameterName(const std::string& name) const;
     bool valid_ = true;

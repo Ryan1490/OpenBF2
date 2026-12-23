@@ -488,7 +488,7 @@ const Runtime::CopyPlan& Runtime::copyPlanOf(const Shader& shader) const {
     std::lock_guard<std::recursive_mutex> cacheLock(cacheMutex_);   // [CHOSEN, not recovered] M13: lazy caches are filled by whichever thread uses the effect first (draw-list contexts)
     auto found=copyPlans_.find(&shader);
     if(found!=copyPlans_.end()) return found->second;
-    CopyPlan plan;plan.valid=shader.preshader.instructions.empty();
+    CopyPlan plan;plan.valid=true;
     const auto& handles=handlesOf(shader);
     auto grow=[&](uint32_t set,size_t size) {
         if(set==2 && plan.image.size()<size){plan.image.resize(size,0.0f);plan.known.resize(size,0);}
@@ -562,6 +562,8 @@ const Runtime::CopyPlan& Runtime::copyPlanOf(const Shader& shader) const {
         else if(kind==Int){grow(1,index+4);for(size_t i=0;i<4;++i){plan.knownI[index+i]=1;plan.staticsI.push_back({uint32_t(index+i),bits<int32_t>(c.value.words[i])});}}
         else {grow(0,index+1);plan.knownB[index]=1;plan.staticsB.push_back({uint32_t(index),uint8_t(c.value.words[0]!=0)});}
     }
+    plan.composed=plan.valid;
+    if(!shader.preshader.instructions.empty()) plan.valid=false;
     return copyPlans_.emplace(&shader,std::move(plan)).first->second;
 }
 Registers Runtime::mapConstants(const Shader& shader) const {
@@ -643,6 +645,107 @@ Bytes Runtime::packConstants(const Shader& shader,const Registers& regs) const {
     while(packed.size()%alignment)packed.push_back(0);return packed;
 }
 
+const Runtime::Preshader& Runtime::preshaderOf(const Program& program) const {
+    std::lock_guard<std::recursive_mutex> cacheLock(cacheMutex_);
+    const auto found=preshaders_.find(&program);
+    if(found!=preshaders_.end()) return found->second;
+    Preshader& p=preshaders_[&program];
+    constexpr uint32_t limit=4096;
+    if(program.inputs*4>limit || program.temps>limit || program.literals.size()>limit) return p;
+    // the inputs, as putBinding lays them out
+    uint32_t inputs=program.inputs*4;
+    for(const auto& b:program.bindings) {
+        const Handle h=getParameterByName(b.type.name);const auto& t=b.type;
+        if(!h || b.set!=2) return p;
+        const Value& v=*value(h);
+        if(structType(v.type) || structType(t) || !numeric(v.type) || !numeric(t)) return p;
+        const bool columns=t.cls==3;
+        const uint32_t vectors=(t.cls==2 || t.cls==3)?(columns?t.columns:t.rows):t.rows,width=columns?t.rows:t.columns;
+        const size_t first=size_t(b.index)*4,extent=size_t(b.count)*4;
+        if(first+extent>limit) return p;
+        inputs=std::max(inputs,uint32_t(first+extent));
+        for(uint32_t e=0;e<elements(t);++e) for(uint32_t r=0;r<vectors;++r) for(uint32_t c=0;c<width;++c) {
+            const size_t dst=first+(size_t(e)*vectors+r)*4+c,src=(size_t(e)*v.type.rows+(columns?c:r))*4+(columns?r:c);
+            if(dst>=first+extent) continue;
+            if(src>=values_[h.parameter].size()) return p;
+            p.loads.push_back({h.parameter,uint32_t(src),uint32_t(dst),v.type.type});
+        }
+        if(std::find(p.parameters.begin(),p.parameters.end(),h.parameter)==p.parameters.end()) p.parameters.push_back(h.parameter);
+    }
+    const uint32_t zeros=4,literals=zeros+inputs,temps=literals+uint32_t(program.literals.size());
+    p.results=temps+program.temps;
+    std::vector<uint8_t> made;                                  // by result
+    for(const auto& inst:program.instructions) {
+        const uint32_t n=inst.elements;const size_t sources=inst.operands.size()-1;
+        if(n<1 || n>4 || inst.operands.size()<2 || inst.operands.size()>4 || !((inst.opcode>=1 && inst.opcode<=23) || (inst.opcode>=25 && inst.opcode<=33))) return p;
+        Preshader::Step step={inst.opcode,n,{0,0,0},0,inst.opcode>=25,false};
+        for(size_t s=0;s<sources;++s) {
+            const Operand& op=inst.operands[s];const uint32_t lanes=step.spread && s==0?1:n;
+            if(!op.arrays.empty() || op.index>limit) return p;
+            if(op.kind==0 && op.index+lanes<=inputs) step.from[s]=zeros+op.index;
+            else if(op.kind==1 && op.index+lanes<=made.size() && std::all_of(made.begin()+op.index,made.begin()+op.index+lanes,[](uint8_t m){return m!=0;})) step.from[s]=p.results+op.index;
+            else if(op.kind==2 && op.index+lanes<=program.literals.size()) step.from[s]=literals+op.index;
+            else if(op.kind==3 && op.index+lanes<=program.temps) step.from[s]=temps+op.index;
+            else return p;
+        }
+        const Operand& target=inst.operands.back();
+        if(!target.arrays.empty() || target.index>limit) return p;
+        if(target.kind==1) {
+            if(made.size()<target.index+n) made.resize(target.index+n,0);
+            std::fill(made.begin()+target.index,made.begin()+target.index+n,uint8_t(1));
+            step.to=p.results+target.index;step.result=true;
+        } else if(target.kind==3 && target.index+n<=program.temps) step.to=temps+target.index;
+        else return p;
+        p.steps.push_back(step);
+    }
+    for(auto& l:p.loads) l.target+=zeros;
+    p.row.assign(p.results+made.size()+4,0.0);
+    for(size_t i=0;i<program.literals.size();++i) p.row[literals+i]=bits<double>(program.literals[i]);
+    for(uint32_t i=0;i<made.size();++i) if(made[i]) p.written.push_back(i);
+    p.valid=true;
+    return p;
+}
+void Runtime::run(const Preshader& p,std::vector<double>& row) const {
+    row=p.row;
+    for(const auto& l:p.loads) row[l.target]=float(number(values_[l.parameter][l.source],l.type));
+    for(const auto& s:p.steps) {
+        const double* const x=&row[s.from[0]];const double* const y=&row[s.from[1]];const double* const z=&row[s.from[2]];
+        const uint32_t n=s.elements;double dst[4]{};
+        const auto each=[&](auto&& f) {for(uint32_t j=0;j<n;++j) dst[j]=f(x[s.spread?0:j],y[j],z[j]);};
+        switch(s.opcode) {                                      // the arithmetic of evaluate()
+            case 1:each([](double a,double,double){return a;});break;
+            case 2:each([](double a,double,double){return -a;});break;
+            case 3:each([](double a,double,double){return 1/a;});break;
+            case 4:each([](double a,double,double){return a-std::floor(a);});break;
+            case 5:each([](double a,double,double){return std::exp(a);});break;
+            case 6:each([](double a,double,double){return std::log(a);});break;
+            case 7:each([](double a,double,double){return 1/std::sqrt(a);});break;
+            case 8:each([](double a,double,double){return std::sin(a);});break;
+            case 9:each([](double a,double,double){return std::cos(a);});break;
+            case 10:each([](double a,double,double){return std::asin(a);});break;
+            case 11:each([](double a,double,double){return std::acos(a);});break;
+            case 12:each([](double a,double,double){return std::atan(a);});break;
+            case 13:case 25:each([](double a,double b,double){return a<b?a:b;});break;
+            case 14:case 26:each([](double a,double b,double){return a>b?a:b;});break;
+            case 15:case 27:each([](double a,double b,double){return double(a<b);});break;
+            case 16:case 28:each([](double a,double b,double){return double(a>=b);});break;
+            case 17:case 29:each([](double a,double b,double){return a+b;});break;
+            case 18:case 30:each([](double a,double b,double){return a*b;});break;
+            case 19:case 31:each([](double a,double b,double){return std::atan2(a,b);});break;
+            case 20:case 32:each([](double a,double b,double){return a/b;});break;
+            case 21:each([](double a,double b,double c){return a>=0?b:c;});break;
+            case 22:each([](double a,double b,double c){return a!=0?b:c;});break;
+            default: {                                          // 23, 33: the dot product, in every lane
+                double sum=0;
+                for(uint32_t k=0;k<n;++k) sum+=x[s.spread?0:k]*y[k];
+                for(uint32_t j=0;j<n;++j) dst[j]=sum;
+            }
+        }
+        double* const to=&row[s.to];
+        if(s.result) for(uint32_t j=0;j<n;++j) to[j]=float(dst[j]);
+        else for(uint32_t j=0;j<n;++j) to[j]=dst[j];
+    }
+}
 std::vector<float> Runtime::evaluate(const Program& program,std::vector<float> output) const {
     std::lock_guard<std::recursive_mutex> cacheLock(cacheMutex_);   // [CHOSEN, not recovered] M13: lazy caches are filled by whichever thread uses the effect first (draw-list contexts)
     if(program.inputs>65536 || program.temps>65536)refuse("Runtime::evaluate","Preshader register limit");

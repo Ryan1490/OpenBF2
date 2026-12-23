@@ -42,11 +42,15 @@
         const bf2fx::Shader* shader = nullptr;
         bool vertex = false;
         bool direct = false;                // constants: bytes straight from parameter storage (Direct3D 11/12 facade)
+        bool bare = false;                  // an asm block: it reads the registers of the device, which other states of the pass write
         std::vector<std::uint32_t> params;  // parameters of the non-sampler bindings: the stamp is the newest write to any of them
         std::vector<std::uint8_t> base;     // constant buffer bytes with the static constants, zero elsewhere
         std::vector<DirectRun> runs;        // those of one parameter lie together
         struct Source { std::uint32_t parameter, first, end; };
         std::vector<Source> sources;        // the parameters of `runs`, each with its part of them
+        struct Result { std::uint32_t place, byteOffset, dstKind; };
+        const bf2fx::Runtime::Preshader* preshader = nullptr;   // its results go into the bytes too
+        std::vector<Result> results;
         std::uint64_t stamp = 0;            // the stamp of the bytes last written
         std::uint64_t seenGeneration = 0;   // the effect generation at which the bytes were last known current: equal again = nothing was written (one compare)
         std::thread::id thread;             // the thread that wrote the memory above: another thread (a draw-list context) never trusts it, the bytes are repacked
@@ -114,13 +118,15 @@
         static const bool off = std::getenv("BF2_DX_NOCOPYPLAN") != nullptr || std::getenv("BF2_DX_NODIRECTCONST") != nullptr;
         if (off) { why = "direct constants off"; return false; }
         const auto& cp = live().runtime.planCopy(shader);
-        if (!cp.valid) { why = "no copy plan"; return false; }
+        out.preshader = shader.preshader.instructions.empty() ? nullptr : &live().runtime.preshaderOf(shader.preshader);
+        if (!cp.composed || (out.preshader && !out.preshader->valid)) { why = "no copy plan"; return false; }
         if (shader.uniforms.empty()) { why = "asm block (no uniforms)"; return false; }
         std::uint32_t size = 0;
         for (const auto& u : shader.uniforms) size = std::max(size, u.index + u.count);
         size = (size + 15) & ~15u;
         if (!size) { why = "empty constant buffer"; return false; }
-        const std::size_t words = cp.image.size();
+        std::size_t words = cp.image.size();
+        if (out.preshader && !out.preshader->written.empty()) words = std::max(words, (std::size_t(out.preshader->written.back()) + 4) & ~std::size_t(3));
         std::vector<std::int64_t> wordByte(words, -1);
         std::vector<std::uint32_t> wordKind(words, 0);
         for (const auto& u : shader.uniforms) {
@@ -133,7 +139,8 @@
             }
         }
         std::vector<float> image = cp.image;
-        std::vector<std::uint8_t> isStatic(words, 0);
+        image.resize(words, 0.0f);
+        std::vector<std::uint8_t> isStatic(words, 0);     // or a result of the preshader, which comes after the parameters too
         for (const auto& s : cp.statics) { if (s.first >= words) { why = "static outside the image"; return false; } image[s.first] = s.second; isStatic[s.first] = 1; }
         out.base.assign(size, 0);
         for (std::size_t w = 0; w < words; ++w) {
@@ -144,6 +151,13 @@
             else bits = static_cast<std::uint32_t>(static_cast<std::int32_t>(image[w]));
             std::memcpy(out.base.data() + wordByte[w], &bits, 4);
         }
+        out.results.clear();
+        if (out.preshader)
+            for (const std::uint32_t w : out.preshader->written) {
+                if (isStatic[w]) continue;                // the static constant wins
+                isStatic[w] = 1;
+                if (wordByte[w] >= 0) out.results.push_back({ out.preshader->results + w, std::uint32_t(wordByte[w]), wordKind[w] });
+            }
         out.runs.clear();
         for (const auto& r : cp.runs) {
             if (r.set != 2) continue;   // integer and bool registers are not in the constant buffer of this facade
@@ -174,7 +188,7 @@
             const bf2fx::Value& v = st.value;
             PlanOp op;
             const bool dynamicValue = !v.expression.empty();
-            if (dynamicValue && (st.id == 146 || st.id == 147 || st.id == 178)) { why = st.id == 178 ? "sampler state with an expression" : "shader assignment with an expression"; return false; }
+            if (dynamicValue && (st.id == 146 || st.id == 147)) { why = "shader assignment with an expression"; return false; }
             if (st.id == 146 || st.id == 147) {
                 const std::uint32_t stage = st.id == 146 ? bf2fx::VertexShader : bf2fx::PixelShader;
                 const bf2fx::Shader* shader = nullptr;
@@ -205,7 +219,7 @@
                     }
 #if defined(BF2_FX_FACADE_D3D11)
                     std::string direct;
-                    ps.direct = shader->preshader.instructions.empty() && planDirect(*shader, ps, direct);
+                    ps.direct = planDirect(*shader, ps, direct);
                     if (ps.direct) {
                         std::stable_sort(ps.runs.begin(), ps.runs.end(), [](const DirectRun& a, const DirectRun& b) { return a.parameter < b.parameter; });
                         for (std::uint32_t i = 0; i < ps.runs.size(); ++i) {
@@ -213,12 +227,13 @@
                             ps.sources.back().end = i + 1;
                         }
                     }
+                    ps.bare = !bf2gfx11::constantBufferSize(*shader);
                     if (!ps.direct) {
-                        ps.base.clear(); ps.runs.clear();
+                        ps.base.clear(); ps.runs.clear(); ps.results.clear(); ps.preshader = nullptr;
                         if (planChecking()) {
                             static std::set<std::string> seen;
                             const std::string line = desc.techniques[std::size_t(live().current)].name + (ps.vertex ? " vertex: " : " pixel: ") +
-                                                     (shader->preshader.instructions.empty() ? direct : "preshader");
+                                                     (shader->preshader.instructions.empty() ? direct : "preshader, " + direct);
                             if (seen.insert(line).second) std::fprintf(stderr, "[PLAN] constants made by the runtime: %s\n", line.c_str());
                         }
                     }
@@ -230,7 +245,10 @@
             }
             if (st.id == 178) {
                 PlanSampler s;
-                if (!planSampler(v, bf2fx::PixelShader, st.index, s, why)) return false;
+                // `Sampler[0] = (DiffuseMapSampler);`, as the effects of the leaves, the soldiers, the ground and the water write it: an expression that
+                // only names a sampler, whose states never change. The old path worked it out again for each draw.
+                if (dynamicValue && v.expressionType != 1) { why = "sampler state with an expression"; return false; }
+                if (!planSampler(dynamicValue ? live().runtime.evaluate(v) : v, bf2fx::PixelShader, st.index, s, why)) return false;
                 op.kind = PlanOp::Sampler; op.sampler = std::uint32_t(plan.samplers.size());
                 plan.samplers.push_back(std::move(s));
                 plan.ops.push_back(op);
@@ -311,10 +329,12 @@
         (void)commit;
         bool done = false;
 #if defined(BF2_FX_FACADE_D3D11)
-        if (ps.direct) {
+        if (ps.bare) done = true;
+        else if (ps.direct) {
             const bf2fx::Runtime& runtime = live().runtime;
             const std::uint64_t generation = live().generation;
-            const auto newest = [&] { std::uint64_t at = 1; for (const auto& from : ps.sources) at = std::max(at, runtime.parameterVersion(from.parameter)); return at; };
+            const auto newestInput = [&] { std::uint64_t at = 1; if (ps.preshader) for (const std::uint32_t p : ps.preshader->parameters) at = std::max(at, runtime.parameterVersion(p)); return at; };
+            const auto newest = [&] { std::uint64_t at = newestInput(); for (const auto& from : ps.sources) at = std::max(at, runtime.parameterVersion(from.parameter)); return at; };
             std::uint64_t stamp = 0, since = 0;      // since: the bytes are there as of that write, only what was written later goes in
             bf2d9::ContextConstants* const slot = bf2d9::contextConstants(bf2d9::shaderKey(ps.deviceObject, ps.vertex));   // Q1: a recording context packs into its own block
             std::vector<std::uint8_t>& bytes = slot ? slot->bytes : (ps.vertex
@@ -362,7 +382,15 @@
                             const DirectRun& r = ps.runs[at];
                             const std::uint32_t* words = parameter + r.source;
                             std::uint8_t* to = out + r.byteOffset;
-                            if (r.srcType == bf2fx::Float && r.dstKind == bf2fx::Float) { std::memcpy(to, words, std::size_t(r.words) * 4); continue; }
+                            if (r.srcType == bf2fx::Float && r.dstKind == bf2fx::Float) {
+                                switch (r.words) {   // a known size is copied in place, without a call: one word for a turned matrix, four for a row
+                                case 1: std::memcpy(to, words, 4); break;
+                                case 3: std::memcpy(to, words, 12); break;
+                                case 4: std::memcpy(to, words, 16); break;
+                                default: std::memcpy(to, words, std::size_t(r.words) * 4); break;
+                                }
+                                continue;
+                            }
                             for (std::uint32_t k = 0; k < r.words; ++k) {   // the conversion of the register image and of packConstantBuffer, word for word
                                 const float f = float(number(words[k], r.srcType));
                                 std::uint32_t bits;
@@ -371,6 +399,18 @@
                                 else bits = static_cast<std::uint32_t>(static_cast<std::int32_t>(f));
                                 std::memcpy(to + k * 4, &bits, 4);
                             }
+                        }
+                    }
+                    if (!ps.results.empty() && (!after || newestInput() > after)) {
+                        static thread_local std::vector<double> row;
+                        runtime.run(*ps.preshader, row);
+                        for (const auto& r : ps.results) {
+                            const float f = float(row[r.place]);
+                            std::uint32_t bits;
+                            if (r.dstKind == bf2fx::Float) std::memcpy(&bits, &f, 4);
+                            else if (r.dstKind == bf2fx::Bool) bits = f != 0.0f;
+                            else bits = static_cast<std::uint32_t>(static_cast<std::int32_t>(f));
+                            std::memcpy(out + r.byteOffset, &bits, 4);
                         }
                     }
                 };

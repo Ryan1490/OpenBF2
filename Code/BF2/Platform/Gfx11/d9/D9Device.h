@@ -120,6 +120,7 @@ public:
     std::map<std::string, Linked> linked;     // vertex layout + post process
     // Last successful lookup of linked: the same vertex layout + alpha test + fog again costs one string compare, no key and no map search.
     std::string lastLayout;
+    uint64_t lastVertex = 0;                 // serial of a vertex shader with that layout
     unsigned lastAlpha = 0, lastFog = 0, lastDepth = 0;
     // [CHOSEN, not recovered] The samplers of `code`, read once (samplersRead). Only the stages among them can ask for a version that compares.
     std::vector<bf2gfx11::StageSampler> samplers;
@@ -308,6 +309,7 @@ public:
     // (wait until the queue is empty) or gpuMutex() (one list at a time).
     void syncGpu();
     std::mutex& gpuMutex() { return gpuMutex_; }
+    std::unique_lock<std::mutex> lockGpu();      // gpuMutex(), for the thread of the window: answers its messages while it waits
     bf2rhi::CommandList& commands() { return list_; }
     uint64_t sentLists() const { return sentLists_; }    // lists handed to the graphics card so far (draw thread)
     // The device whose list the calling thread records into: the context bound to this thread when it belongs to this device, else this device.
@@ -360,7 +362,7 @@ public:
     HRESULT STDMETHODCALLTYPE BeginStateBlock() override;
     HRESULT STDMETHODCALLTYPE EndStateBlock(IDirect3DStateBlock9** out) override;
 
-    HRESULT STDMETHODCALLTYPE TestCooperativeLevel() override { return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE TestCooperativeLevel() override;
     UINT STDMETHODCALLTYPE GetAvailableTextureMem() override { return 0xFFF00000u; }
     HRESULT STDMETHODCALLTYPE EvictManagedResources() override { return D3D_OK; }
     HRESULT STDMETHODCALLTYPE GetDirect3D(IDirect3D9** out) override;
@@ -497,7 +499,7 @@ private:
     bool prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, DWORD fvf);
     bool msaaMismatch(const char* what);   // a colour target and the depth buffer with different sample counts (D3D9 refuses the draw/clear)
     VertexDeclaration* declarationForFvf(DWORD fvf);
-    bf2rhi::SamplerRef samplerFor(const DWORD (&s)[14]);
+    const bf2rhi::SamplerRef& samplerFor(const DWORD (&s)[14]);
     PixelShader::Linked* linkPixel(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post);
     VertexShader* fixedVertex(const VertexDeclaration& declaration);
     PixelShader* fixedPixel();
@@ -653,7 +655,7 @@ private:
     ElementPlan scratchPlan_;
     struct SamplerSlot;
     bf2rhi::SamplerRef samplerCached(uint32_t stage, const DWORD (&s)[14]);
-    bf2rhi::SamplerRef samplerBuild(const DWORD (&s)[14], SamplerSlot* slotCache);
+    const bf2rhi::SamplerRef& samplerBuild(const DWORD (&s)[14], SamplerSlot* slotCache);
     PixelShader::Linked* linkPixelUnlocked(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post);
 
     void enqueue(bool present, uint32_t interval);
@@ -693,6 +695,9 @@ private:
     unsigned queuedMax_ = 0;
     unsigned long long stallTicks_ = 0;               // draw thread: time spent waiting inside enqueue() for the submit thread (frame or queue limit)
     std::atomic<unsigned long long> syncTicks_{ 0 }, syncCount_{ 0 };   // time and count of syncGpu() waits that really had to wait (read-backs, Reset, queries of the picture)
+    bool lost_ = false;                               // full screen was left, see watchFocus()
+    static LRESULT CALLBACK watchFocus(HWND window, UINT message, WPARAM w, LPARAM l);
+    void setFullscreen(bool on);
     std::atomic<bool> lastPresentOk_{ true };         // result of the submit thread's last present(), reported by the next Present()
     std::atomic<unsigned long long> consumerTicks_{ 0 };   // time the submit thread spent in gpu_->submit()/present() since the last perf line
     HWND window_ = nullptr;
@@ -706,6 +711,7 @@ private:
     D3DGAMMARAMP gamma_ = {};
     bf2rhi::PipelineCache pipelines_;
     std::vector<PipelineSlot> pipelineSlots_;   // drawPipeline: by a hash of the inputs; belongs to whoever pipelines_ belongs to
+    PipelineSlot* lastSlot_ = nullptr;       // of the last draw, in pipelineSlots_
     // Opens a pass for these targets unless the open pass already has them.
     void usePass(const bf2rhi::PassDesc& pass);
     bf2rhi::PassDesc targetPass() const; // the pass of SetRenderTarget and SetDepthStencilSurface

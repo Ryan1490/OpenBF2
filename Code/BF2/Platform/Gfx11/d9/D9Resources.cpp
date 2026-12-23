@@ -176,7 +176,7 @@ bool Image::download(uint32_t sub)
     device->syncGpu();
     std::vector<uint8_t> pixels;
     {   // the queue is empty after syncGpu(); the lock keeps the submit thread out of the context while it is read
-        std::lock_guard<std::mutex> gpu(device->gpuMutex());
+        const std::unique_lock<std::mutex> gpu = device->lockGpu();
         if (!device->gpu().readTexture(texture, sub % levels, sub / levels, pixels)) return false;
     }
     memoryFor(sub);
@@ -384,6 +384,11 @@ HRESULT BufferData::unlock()
     if (--locks) return D3D_OK;
     if ((lockFlags & D3DLOCK_READONLY) || !lockSize) return D3D_OK;
     ++generation;
+    for (auto& c : converted) {
+        Converted& copy = c.second;
+        copy.from = copy.from == copy.to ? lockOffset : std::min(copy.from, lockOffset);
+        copy.to = std::max(copy.to, lockOffset + lockSize);
+    }
     if (usage & D3DUSAGE_DYNAMIC) {
         // D3D11 keeps the contents only with no-overwrite; a discard makes everything outside undefined, as in D3D9.
         device->active().commands().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize,

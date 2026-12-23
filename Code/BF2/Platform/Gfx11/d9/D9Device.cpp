@@ -714,8 +714,57 @@ bool Device::sealForContext()
     return true;
 }
 
+// [CHOSEN, not recovered] As Direct3D 9 does it, with a procedure of its own on the window: when another program gets the focus, a window in full screen
+// goes away and the device is lost. TestCooperativeLevel asks for a Reset once the window is back in front.
+namespace {
+Device* g_fullscreen = nullptr;             // these two: thread of the window only
+WNDPROC g_windowProcedure = nullptr;
+}
+
+LRESULT CALLBACK Device::watchFocus(HWND window, UINT message, WPARAM w, LPARAM l)
+{
+    const WNDPROC next = g_windowProcedure;
+    // Present may have noticed before this message was read. A Reset moves the focus by itself.
+    if (message == WM_ACTIVATEAPP && !w && g_fullscreen && !g_fullscreen->resetting_) {
+        g_fullscreen->lost_ = true;
+        if (!IsIconic(window)) {
+            log("full screen: another program has the focus, the window goes away");
+            ShowWindow(window, SW_MINIMIZE);
+        }
+    }
+    return next ? CallWindowProcA(next, window, message, w, l) : DefWindowProcA(window, message, w, l);
+}
+
+HRESULT Device::TestCooperativeLevel()
+{
+    if (!lost_) return D3D_OK;
+    const HWND front = GetForegroundWindow();
+    DWORD process = 0;
+    if (front) GetWindowThreadProcessId(front, &process);
+    const bool ours = process == GetCurrentProcessId(), minimized = IsIconic(window_) != 0;
+    static int said = -1;                       // one line for each reason to wait
+    if (said != ours + 2 * minimized) {
+        said = ours + 2 * minimized;
+        log("full screen: %s, the window is %s", ours ? "the game has the focus" : "another program has the focus", minimized ? "minimized" : "open");
+    }
+    return minimized || !ours ? D3DERR_DEVICELOST : D3DERR_DEVICENOTRESET;
+}
+
+void Device::setFullscreen(bool on)
+{
+    if (on == (g_fullscreen == this)) return;
+    if (on) {
+        g_windowProcedure = reinterpret_cast<WNDPROC>(SetWindowLongPtrA(window_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&Device::watchFocus)));
+        g_fullscreen = this;
+    } else {
+        g_fullscreen = nullptr;
+        SetWindowLongPtrA(window_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(g_windowProcedure));   // this library may go before the window does
+    }
+}
+
 Device::~Device()
 {
+    setFullscreen(false);
     joinPending();      // audit G: a context still recording when the owner goes away finishes first
     if (submitThread_.joinable()) {
         syncGpu();
@@ -742,6 +791,25 @@ Device::~Device()
     parent_->Release();
 }
 
+// [CHOSEN, not recovered] When a program in full screen loses the focus, DXGI changes its window: on the thread that presents, and that waits until the
+// thread of the window has answered. The submit thread presents, and the thread of the window is the one that waits for it below: it must answer.
+void answerWindow()
+{
+    MSG message;
+    PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+}
+
+std::unique_lock<std::mutex> Device::lockGpu()
+{
+    std::unique_lock<std::mutex> lock(gpuMutex_, std::try_to_lock);
+    for (int spins = 0; !lock.owns_lock(); lock.try_lock()) {
+        if (++spins < 64) { SwitchToThread(); continue; }
+        answerWindow();
+        Sleep(1);
+    }
+    return lock;
+}
+
 // Queue wait with a watchdog: after 2 s one log line says who waits for what, then the wait goes on unchanged.
 // [CHOSEN, not recovered] diagnostic only; it never gives up and never changes the result of the wait.
 namespace {
@@ -749,12 +817,15 @@ template <class Pred, class State>
 void watchedWait(std::condition_variable& cv, std::unique_lock<std::mutex>& lock, const char* stage, const char* waitsFor,
                  Pred pred, State state)
 {
-    if (cv.wait_for(lock, std::chrono::seconds(2), pred)) return;
-    static std::atomic<int> reported{0};
-    if (reported.fetch_add(1) < 16)
-        log("[queue wait] %s has waited more than 2 s for %s; %s; thread %lu", stage, waitsFor, state().c_str(),
-            static_cast<unsigned long>(GetCurrentThreadId()));
-    cv.wait(lock, pred);
+    for (int turns = 0; !cv.wait_for(lock, std::chrono::milliseconds(20), pred); ++turns) {
+        static std::atomic<int> reported{0};
+        if (turns == 100 && reported.fetch_add(1) < 16)
+            log("[queue wait] %s has waited more than 2 s for %s; %s; thread %lu", stage, waitsFor, state().c_str(),
+                static_cast<unsigned long>(GetCurrentThreadId()));
+        lock.unlock();
+        answerWindow();
+        lock.lock();
+    }
 }
 } // namespace
 
@@ -1657,6 +1728,10 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
         }
     }
     defaults();
+    if (lost_) log("full screen: the window is back");
+    lost_ = false;
+    lastPresentOk_ = true;
+    setFullscreen(!p->Windowed);
     return D3D_OK;
 }
 
@@ -1860,6 +1935,13 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
     if (lockStatsOn()) markDrawThread();   // [TEMP] BF2_DX_LOCKSTATS
     joinPending();
     D9_DEVICE_LOCK();
+    if (lost_ || gpuRef_->leftFullscreen()) {   // see watchFocus()
+        lost_ = true;
+        flush();
+        syncGpu();
+        scratchUsed_[0] = scratchUsed_[1] = 0;
+        return D3DERR_DEVICELOST;
+    }
     if (swapTexture_) {
         bf2rhi::Region all;
         list_.copyTexture(swapTexture_, all, backBuffer_->image->texture, all);
@@ -1939,6 +2021,7 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         perf.listDraws = perf.listEffectBegins = 0;
         perf.effectCommit = perf.effectCommits = perf.effectSave = perf.effectApply = perf.effectRestore = perf.effect = perf.effectBegins = perf.draws = perf.prepare = perf.link = perf.pipeline = perf.flush = perf.present = 0;
     }
+    if (!presented && gpuRef_->leftFullscreen()) lost_ = true;   // Reset has to wait until the window is back in front
     return presented ? D3D_OK : D3DERR_DEVICELOST;
 }
 

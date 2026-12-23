@@ -331,6 +331,8 @@ public:
     virtual TextureRef createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen) = 0;
     virtual TextureRef resizeSwapChain(uint32_t width, uint32_t height, bool fullscreen) = 0;
     virtual bool present(uint32_t interval) = 0;
+    // The swap chain was put into full screen and Windows has taken it out again: another program has the focus. Until it is created anew.
+    virtual bool leftFullscreen() const { return false; }
 
     virtual const std::string& adapterName() const = 0;
     // [CHOSEN, not recovered] copyTexture can turn a multisampled depth buffer into one with a sample per pixel, the nearest.
