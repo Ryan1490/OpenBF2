@@ -246,7 +246,7 @@ Colour Style::colour(const std::string& role) const
     return colour;
 }
 
-std::string Style::dressed(const std::string& sheet, double panel, bool still) const
+std::string Style::coloured(const std::string& sheet, double panel) const
 {
     std::string dressed;
     dressed.reserve(sheet.size() + sheet.size() / 8);
@@ -280,7 +280,12 @@ std::string Style::dressed(const std::string& sheet, double panel, bool still) c
             dressed += cover;
         }
     }
+    return dressed;
+}
 
+std::string Style::dressed(const std::string& sheet, double panel, bool still) const
+{
+    std::string dressed = coloured(sheet, panel);
     const double round = between(0.0, number("shape.round", 1.0), 4.0), time = still ? 0.0 : between(0.0, number("motion.time", 1.0), 10.0);
     if (round != 1.0)
         for (std::size_t at = 0; (at = dressed.find("-radius:", at)) != std::string::npos; ++at)

@@ -8,6 +8,8 @@
 #ifndef MENU_MODERN_UI_H
 #define MENU_MODERN_UI_H
 
+#include "../../Game/Pages/PageBook.h"
+
 #include <string>
 #include <utility>
 #include <vector>
@@ -119,6 +121,10 @@ public:
 
     virtual void open() = 0;
     virtual void close() = 0;
+
+    // What the mod says about the pages: docs/pages.md. Null: nothing. `said` is another number after each change; `outlined`: every block
+    // of a page has a frame with its name.
+    virtual const dice::hfe::pages::Book* book(unsigned& said, bool& outlined) { said = 0; outlined = false; return nullptr; }
 };
 
 // The options, the button in the original main menu that opens them, and the pages of docs/modern-menu.md.
@@ -153,6 +159,7 @@ public:
     virtual Cursor cursor() = 0;                                // what the page wants the pointer to look like there
     virtual bool find(const char* name, int* middle) = 0;       // where the first thing of that id or class is, in pixels: for Code/Tests/ModernMenu
     virtual bool sheet(float* area) = 0;                        // left, top, right, bottom in pixels, a little inside its edge
+    virtual std::string blocks(const std::string& page) = 0;    // what a mod can name on a page, one in a line; of all pages for an empty name
 };
 
 // `folders` are searched in order for the pages, their style sheets, texts and fonts. Null when the pages or a font

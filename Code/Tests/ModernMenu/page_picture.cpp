@@ -39,6 +39,33 @@ public:
 
     void log(const std::string& line) override { std::printf("page: %s\n", line.c_str()); ++complaints; }
     std::string language() override { return m_language; }
+
+    // PAGE_MOD_LINES: a file as a mod has it in Menu/Pages, about the page that it names, with "pageBuilder.page" in it.
+    const dice::hfe::pages::Book* book(unsigned& said, bool& outlined) override
+    {
+        static dice::hfe::pages::Book s_book;
+        static bool s_read = false;
+        const char* const path = std::getenv("PAGE_MOD_LINES");
+        if (path && !s_read)
+        {
+            std::string text;
+            std::vector<std::string> complaints;
+            if (std::FILE* const file = std::fopen(path, "rb"))
+            {
+                char piece[4096];
+                for (size_t got; (got = std::fread(piece, 1, sizeof(piece), file)) != 0;)
+                    text.append(piece, got);
+                std::fclose(file);
+            }
+            s_book.read(text, complaints);
+            for (const std::string& complaint : complaints)
+                log(complaint);
+        }
+        s_read = true;
+        said = s_book.version();
+        outlined = std::getenv("PAGE_OUTLINE") != nullptr;
+        return &s_book;
+    }
     std::vector<modernmenu::SettingRow> settings(const std::string& tab) override
     {
         std::vector<modernmenu::SettingRow> rows;
@@ -820,6 +847,8 @@ int main(int argc, char** argv)
     present.hDeviceWindow = window;
     present.Windowed = TRUE;
     present.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+    present.EnableAutoDepthStencil = TRUE;          // the stencil, as the game has one
+    present.AutoDepthStencilFormat = D3DFMT_D24S8;
     IDirect3DDevice9* device = nullptr;             // of the first screen that no game has for itself
     HRESULT refused = E_FAIL;
     for (UINT screen = 0; d3d && !device && screen < d3d->GetAdapterCount(); ++screen)

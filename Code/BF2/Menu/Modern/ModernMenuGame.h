@@ -242,6 +242,12 @@ public:
 
     virtual bool message(std::string& text) = 0;                // why the last game ended, in the game's own words
     virtual std::string gameText(const std::string& key, const std::string& otherwise) = 0;
+    virtual void pageAct(const std::string&) {}                 // a button that the mod has put on a page: docs/pages.md, addButton
+    // A group that the mod has made with hudBuilder (addHudNode): how large it is in lines of a screen of 1080, and drawn over the page or
+    // pointed at, in pixels: left, top, width, height. `button`: 1 goes down, 2 comes up, 0 neither.
+    virtual bool hudGroup(const std::string&, double&, double&) { return false; }
+    virtual void drawHudGroup(const std::string&, const float*) {}
+    virtual void pointAtHudGroup(const std::string&, const float*, float, float, int) {}
     virtual std::string title() = 0;                            // of the running mod
     virtual std::string version() = 0;
     virtual void sound(const std::string& name) = 0;            // Menu/MenuSounds.con

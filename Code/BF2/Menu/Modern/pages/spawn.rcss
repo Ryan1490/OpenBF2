@@ -92,7 +92,7 @@
 #spawnWeight.heavy .spawnFill { background-color: $danger; }
 
 #spawnSide { position: absolute; right: 56dp; width: 542dp; top: 28dp; bottom: 40dp; display: flex; flex-direction: column; }
-.spawning .card { flex: 0 0 auto; }
+#spawnMap { flex: 0 0 auto; }
 .spawning .cardEnter { display: none; }
 /* its map on the whole screen: the card goes no further than what it lies in */
 #spawnSide.filled { left: 0; right: 0; top: 0; bottom: 0; width: auto; z-index: 60; }

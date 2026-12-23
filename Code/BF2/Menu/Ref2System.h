@@ -76,8 +76,16 @@ public:
     // measured vertically. Returns 0 while either size is unknown. Call outside HUD painting.
     float hudUnitsPerScreenPixel();
 
+    // [CHOSEN, not recovered] docs/pages.md, addHudNode. One group of the HUD by itself, moved and scaled into a rectangle of the screen
+    // (left, top, width, height in pixels), as if it were all there is of the HUD. False: nothing in it has a size.
+    bool groupArea(meme::Node* group, meme::Rect& area);        // in units of the HUD, all that is in it
+    bool paintGroup(meme::Node* group, const float* screen);    // not between beginPaint and endPaint
+    // The pointer is at x, y of the screen. `button`: 1 goes down, 2 comes up, 0 neither.
+    void pointAtGroup(meme::Node* group, const float* screen, float x, float y, int button);
+
 private:
     friend struct Ref2SystemLocaleFixture;
+    bool placeGroup(meme::Node* group, const float* screen, meme::Rect& bounds, float& scale, float& unitsX, float& unitsY);
     // [INFERRED] nonvirtual helper names, read complete at 0x7AD450/0x7AD6D0.
     void prepareRenderView();
     void prepareViewMatrix();

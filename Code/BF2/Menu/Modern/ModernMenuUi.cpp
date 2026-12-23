@@ -12,6 +12,7 @@
 #include "ModernMenuRenderer.h"
 #include "ModernMenuStyle.h"
 #include "../MenuViewport.h"
+#include "../../Game/Pages/PageSheets.h"
 
 #include <RmlUi/Core.h>
 
@@ -19,6 +20,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <list>
 #include <map>
 #include <memory>
@@ -143,11 +145,14 @@ public:
     Rml::FileHandle Open(const Rml::String& path) override
     {
         std::unique_ptr<Opened> opened(new Opened());
-        if (path.compare(0, 5, "game:") == 0)
-            return m_game.readFile(path.substr(5), opened->data) ? reinterpret_cast<Rml::FileHandle>(opened.release()) : 0;
-        const std::string found = find(path.compare(0, 6, "page:/") == 0 ? path.substr(6) : path);
+        if (path.compare(0, 5, "game:") == 0)       // a mod names a picture as hudBuilder does, or with its whole path
+            return m_game.readFile(path.substr(5), opened->data) || m_game.readFile("Menu/HUD/Texture/" + path.substr(5), opened->data)
+                ? reinterpret_cast<Rml::FileHandle>(opened.release()) : 0;
+        const std::string name = path.compare(0, 6, "page:/") == 0 ? path.substr(6) : path, found = find(name);
         if (!whole(found, opened->data))
             return 0;
+        if (m_arrange && name.size() > 4 && name.compare(name.size() - 4, 4, ".rml") == 0)
+            m_arrange(name.substr(0, name.size() - 4), opened->data);
         if (found.size() > 5 && found.compare(found.size() - 5, 5, ".rcss") == 0)
         {
             opened->data += '\n';
@@ -176,6 +181,9 @@ public:
     }
     size_t Tell(Rml::FileHandle file) override { return reinterpret_cast<Opened*>(file)->at; }
 
+    // Changes a page before it is read: what the mod says about it.
+    void arrange(const std::function<void(const std::string& name, std::string& rml)>& arrange) { m_arrange = arrange; }
+
     // `folder` of the style, its lines and those of the player.
     void wear(const std::string& folder, const Style& style, float panel, bool still)
     {
@@ -197,6 +205,7 @@ private:
     };
     std::vector<std::string> m_folders;
     Game&                    m_game;
+    std::function<void(const std::string& name, std::string& rml)> m_arrange;
 };
 
 // The names of the folders below styles/ that have a style.txt, those of the mod first.
@@ -347,11 +356,16 @@ public:
             m_backend.log("no font to write with");
             return false;
         }
+        m_files.arrange([this](const std::string& name, std::string& rml) { arrangePage(name, rml); });
+        takeBook();
+        readNames();
         bindModel();
         findStyles();
         wearLook();
         m_written = newestWriteTime(m_folders, m_style);
         loadTexts();
+        if (m_book)
+            loadOwnFonts();
         m_home.reset(new Home(*m_context, m_game, [this](const std::string& name) { return text(name); },
                               [this] { m_backend.open(); }));
         return true;
@@ -374,6 +388,17 @@ public:
         const float top = kept ? kept->GetAbsoluteTop() : 0.0f;
         m_context->SetDensityIndependentPixelRatio(ratio);
         readAgain();
+        const double shape = static_cast<double>(width) / height;
+        if (takeBook())
+        {
+            wearLook(true);
+            loadTexts();
+            if (m_document)
+                closeDocument();
+        }
+        else if (m_document && m_book && !dice::hfe::pages::alike(*m_book, nameOf(m_page), m_shape, shape))
+            closeDocument();                        // the mod has another page for a window of this shape
+        m_shape = shape;
         wearLook();
         Rml::ElementDocument* const before = m_document;
         Rml::ElementDocument* const document = show(page);
@@ -450,6 +475,67 @@ public:
         }
     }
 
+    // ---- what the mod says about the pages: docs/pages.md
+    // True when something of it has changed.
+    bool takeBook()
+    {
+        unsigned said = 0;
+        bool outlined = false;
+        m_book = m_backend.book(said, outlined);
+        if (said == m_said && outlined == m_outlined)
+            return false;
+        m_said = said;
+        m_outlined = outlined;
+        if (m_book && m_context)
+            loadOwnFonts();
+        return true;
+    }
+
+    static std::string nameOf(Page page)
+    {
+        static const char* const names[] = { "options", "corner", "main", "pause", "loading", "round", "sheet", "leaving", "spawn" };
+        return names[static_cast<int>(page)];
+    }
+
+    // blocks.txt of every folder: a mod with a page of its own names what is on it.
+    void readNames()
+    {
+        m_names = dice::hfe::pages::Names();
+        for (const std::string& folder : m_folders)
+        {
+            std::string text;
+            PageFiles::whole(folder + "/blocks.txt", text);
+            m_names.read(text);
+        }
+    }
+
+    std::string words(const std::string& text) { return m_game.gameText(text, text); }
+
+    void arrangePage(const std::string& file, std::string& rml)
+    {
+        const std::string name = file == "home" ? "main" : file == "settings" ? "options" : file;
+        if (!m_book || file == "card")
+            return;
+        const dice::hfe::pages::Page page = dice::hfe::pages::arranged(rml, name, m_shape, m_names, *m_book, [this](const std::string& text) { return words(text); }, m_outlined,
+            [this](const std::string& node, double& wide, double& high) { return m_game.hudGroup(node, wide, high); });
+        for (const std::string& complaint : page.complaints)
+            m_backend.log("Menu/Pages: " + complaint);
+        if (page.text == rml)
+            return;
+        // "$accent" in what the mod says is a colour of the style, as in our own sheets
+        const std::string::size_type from = page.text.find("<style>"), to = page.text.find("</style>");
+        rml = page.text.substr(0, from) + m_worn.coloured(page.text.substr(from, to - from), m_look.panel) + page.text.substr(to);
+    }
+
+    std::string blocks(const std::string& page) override
+    {
+        std::string text;
+        for (const dice::hfe::pages::Name& name : m_names.all())
+            if (page.empty() || name.page == page || name.page == "*")
+                text += (page.empty() ? name.page + " " : std::string()) + name.name + (name.about.empty() ? "" : ": " + name.about) + "\n";
+        return text;
+    }
+
     bool turned() override { return m_turned; }
     Change change() override
     {
@@ -482,6 +568,7 @@ public:
         if (traced)
             std::fprintf(stderr, "ModernMenu: button %s at %d %d on %s, focus %s\n", down ? "down" : "up", m_mouseX, m_mouseY,
                          called(m_context->GetHoverElement()).c_str(), called(m_context->GetFocusElement()).c_str());
+        clickHudGroup(down);
         if (down)
             m_context->ProcessMouseButtonDown(0, 0);
         else
@@ -650,6 +737,9 @@ private:
         readTexts("texts/english.txt");             // for what a translation leaves out
         if (m_language != "english")
             readTexts("texts/" + m_language + ".txt");
+        if (m_book)
+            for (const auto& own : m_book->texts(m_language))
+                m_texts[own.first] = words(own.second);
         m_shown.title = text("ui.title");
         m_shown.back = text("ui.back");
         m_shown.corner = text("ui.corner");
@@ -1224,7 +1314,44 @@ private:
             return false;
         m_context->Render();
         m_renderer.endFrame();
+        for (const HudGroup& group : hudGroups())           // the game draws them itself, over the page
+        {
+            m_game.pointAtHudGroup(group.node, group.area, static_cast<float>(m_mouseX), static_cast<float>(m_mouseY), 0);
+            m_game.drawHudGroup(group.node, group.area);
+        }
         return true;
+    }
+
+    // ---- groups of the mod's HUD on a page: addHudNode
+    struct HudGroup
+    {
+        std::string node;
+        float       area[4];                // left, top, width, height in pixels
+    };
+
+    std::vector<HudGroup> hudGroups()
+    {
+        std::vector<HudGroup> groups;
+        Rml::ElementList elements;
+        if (m_document && m_book)
+            m_document->GetElementsByClassName(elements, "hudNode");
+        for (Rml::Element* const element : elements)
+        {
+            if (!element->IsVisible(true))
+                continue;
+            const Rml::Vector2f at = element->GetAbsoluteOffset(Rml::BoxArea::Content), size = element->GetBox().GetSize(Rml::BoxArea::Content);
+            groups.push_back({ element->GetAttribute<Rml::String>("node", ""), { at.x, at.y, size.x, size.y } });
+        }
+        return groups;
+    }
+
+    // A click on one of them is none of the page.
+    void clickHudGroup(bool down)
+    {
+        const float x = static_cast<float>(m_mouseX), y = static_cast<float>(m_mouseY);
+        for (const HudGroup& group : hudGroups())
+            if (x >= group.area[0] && y >= group.area[1] && x < group.area[0] + group.area[2] && y < group.area[1] + group.area[3])
+                m_game.pointAtHudGroup(group.node, group.area, x, y, down ? 1 : 2);
     }
 
     Rml::ElementDocument* show(Page page)
@@ -1279,7 +1406,7 @@ private:
         m_style = chosen ? wanted.style : styleNamed(own) ? own : "modern";
         m_worn = styleNamed(m_style) ? *styleNamed(m_style) : Style();
         if (!chosen)
-            m_worn.read(lines);
+            m_worn.read(lines + "\n" + (m_book ? m_book->look() : std::string()));
         m_worn.setPalette(wanted.palette);
         for (const auto& colour : wanted.colours)
             m_worn.setColour(colour.first, colour.second);
@@ -1306,10 +1433,13 @@ private:
         const std::string regular = m_worn.line("font.regular"), bold = m_worn.line("font.bold", regular);
         if (regular.empty())
             return;
-        const std::string family = "Style " + m_style;
+        const std::string family = "Style " + m_style + " " + regular;
         if (m_styleFonts.find(family) == m_styleFonts.end())
-            m_styleFonts[family] = loadFont(m_files.find(regular), Rml::Style::FontWeight::Normal, family.c_str(), false)
-                                && loadFont(m_files.find(bold), Rml::Style::FontWeight::Bold, family.c_str(), false);
+        {
+            const auto place = [this](const std::string& file) { return file.compare(0, 5, "game:") == 0 ? file : m_files.find(file); };
+            m_styleFonts[family] = loadFont(place(regular), Rml::Style::FontWeight::Normal, family.c_str(), false)
+                                && loadFont(place(bold), Rml::Style::FontWeight::Bold, family.c_str(), false);
+        }
         if (!m_styleFonts[family])
             return;
         m_worn.read("font.family | " + family);
@@ -1326,11 +1456,26 @@ private:
         if (newest == m_written)
             return;
         m_written = newest;
+        readNames();
         findStyles();
         wearLook(true);
         if (m_document)
             closeDocument();
         loadTexts();
+    }
+
+    // addFont of the mod. Each is read once.
+    void loadOwnFonts()
+    {
+        for (const auto& font : m_book->fonts())
+        {
+            const std::string key = font.family + (font.bold ? " bold " : " ") + font.file;
+            if (m_styleFonts.find(key) != m_styleFonts.end())
+                continue;
+            m_styleFonts[key] = loadFont("game:" + font.file, font.bold ? Rml::Style::FontWeight::Bold : Rml::Style::FontWeight::Normal, font.family.c_str(), false);
+            if (!m_styleFonts[key])
+                m_backend.log("Menu/Pages: no font can be read from " + font.file);
+        }
     }
 
     // One family, "Interface": Segoe UI as Windows has it, else the free font that comes with the pages. Windows' font is
@@ -1350,15 +1495,11 @@ private:
 
     bool loadFont(const std::string& path, Rml::Style::FontWeight weight, const char* family = "Interface", bool forOthers = true)
     {
-        FILE* file = nullptr;
-        if (path.empty() || fopen_s(&file, path.c_str(), "rb") != 0)
+        std::string data;
+        if (path.compare(0, 5, "game:") == 0 ? !m_game.readFile(path.substr(5), data) : !PageFiles::whole(path, data))
             return false;
-        m_fonts.emplace_back();
-        std::vector<char>& font = m_fonts.back();
-        char piece[65536];
-        for (size_t got; (got = std::fread(piece, 1, sizeof(piece), file)) != 0;)
-            font.insert(font.end(), piece, piece + got);
-        std::fclose(file);
+        m_fonts.emplace_back(data.begin(), data.end());
+        const std::vector<char>& font = m_fonts.back();
         return Rml::LoadFontFace(Rml::Span<const Rml::byte>(reinterpret_cast<const Rml::byte*>(font.data()), font.size()),
                                  family, Rml::Style::FontStyle::Normal, weight, forOthers);
     }
@@ -1398,6 +1539,11 @@ private:
     std::map<std::string, std::string> m_texts;
     ULONGLONG                          m_nextRefresh = 0, m_lastLook = 0;
     unsigned long long                 m_written = 0;
+    const dice::hfe::pages::Book*      m_book = nullptr;
+    dice::hfe::pages::Names            m_names;
+    unsigned                           m_said = 0;
+    bool                               m_outlined = false;
+    double                             m_shape = 16.0 / 9.0;
 };
 
 } // anonymous namespace

@@ -4,6 +4,7 @@
 #if !DEDICATED && defined(_WIN32)
 
 #include "MapPictures.h"
+#include "Pages/PagesEngine.h"
 #include "MapViews.h"
 #include "MinimapFile.h"
 #include "../Core/ClassManager.h"
@@ -420,8 +421,8 @@ std::string placeOf(const std::string& level, const std::string& folder)
 
 bool needed(const std::string& level, const std::string& folder)
 {
-    const bool pictures = wanted() && automatic();
-    if (s.taking || (!pictures && !minimapAutomatic()) || level.empty())
+    const bool pictures = wanted() && automatic() && pages::feature("autoPictures"), minimap = minimapAutomatic() && pages::feature("autoMinimap");
+    if (s.taking || (!pictures && !minimap) || level.empty())
         return s.taking;
     const char* const elsewhere = std::getenv("OPENBF2_MAP_PICTURES");
     if (elsewhere && (!elsewhere[0] || std::strcmp(elsewhere, "0") == 0))
@@ -446,7 +447,7 @@ bool needed(const std::string& level, const std::string& folder)
     for (int number = 1; pictures && number <= kPictures; ++number)     // the game itself writes no .png
         if (!there(s.folder + "loadBackground" + std::to_string(number) + ".png") && missing(nameOf(number)))
             s.numbers.push_back(number);
-    s.minimap = minimapAutomatic() && missing(kMinimap);
+    s.minimap = minimap && missing(kMinimap);
     return !s.numbers.empty() || s.minimap;
 }
 

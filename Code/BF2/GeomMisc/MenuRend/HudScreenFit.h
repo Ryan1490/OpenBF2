@@ -52,6 +52,16 @@ struct Fit
     }
 };
 
+// For whoever draws a part of the HUD at another place and size (Menu/Ref2System.cpp, addHudNode): the QuadDrawer answers with its own when it is
+// asked for this interface. It is no interface, and only this engine knows it.
+const unsigned int kPlainQuery = 0x4F423244u;
+
+struct Plain
+{
+    float squeeze;                          // what the shader of the mod multiplies all widths with now; 1 when it does not
+    bool  on;                               // quads stay where they are put: nothing is moved with the edges of the screen
+};
+
 } // namespace screenfit
 } // namespace geom
 } // namespace hfe

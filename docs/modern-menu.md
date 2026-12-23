@@ -82,6 +82,11 @@ first entry; the page of a load that has ended leaves it where it is.
 A script of keys (`BF2_INPUT_SCRIPT`) proves nothing of this: it goes past the devices, and the game takes itself for the window in front
 meanwhile. It takes the real mouse and a second window.
 
+## A mod's own pages
+
+A mod moves, colours, hides and adds what is on these pages with lines like those of `hudBuilder`, and switches single features off:
+[pages.md](pages.md).
+
 ## Styles
 
 A style is a folder below `ModernMenu/styles` with a `style.txt`: colours by the part they play, how round corners are, how long

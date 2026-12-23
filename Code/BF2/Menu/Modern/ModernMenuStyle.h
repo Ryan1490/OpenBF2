@@ -48,6 +48,7 @@ public:
     // A sheet as RmlUi reads it. "$accent" is a colour, "$accent/40" the same with that much cover, "$panel" has `panel` 0 to 1,
     // "$font" is the family. Round corners and times are multiplied by those of the style; `still`: nothing moves.
     std::string dressed(const std::string& sheet, double panel, bool still) const;
+    std::string coloured(const std::string& sheet, double panel) const;     // the colours and the family alone
 
 private:
     std::map<std::string, std::string> m_lines;

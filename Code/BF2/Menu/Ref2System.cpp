@@ -6,12 +6,16 @@
 #include "../Core/ClassManager.h"
 #include "../Core/Ids.h"
 #include "../Core/SettingsRepostitory.h"
+#include "../GeomMisc/MenuRend/HudScreenFit.h"
 #include "../GeomMisc/MenuRend/IQuadDrawer.h"
 #include "../RendMisc/IRenderer.h"
 #include "../RendMisc/IRenderView.h"
 #include "../External/BFMeme/FileIStream.h"
 #include "../External/BFMeme/FileOStream.h"
 #include "../External/BFMeme/DynamicIndexPointer.h"
+#include "../External/BFMeme/InputNodeVisitors.h"
+#include "../External/BFMeme/Style.h"
+#include "../External/BFMeme/TransformNode.h"
 #include "../External/BFMeme/TypeDescriptor.h"
 #include "../IO/File/FileManager.h"
 #include "Font.h"
@@ -466,6 +470,147 @@ void Ref2System::endPaint()
     drawer->flush();
     drawer->endFrame();
     static_cast<dx9rend::IRenderer*>(m_renderer)->setRenderView(m_previousRenderView);
+}
+
+// ---- [CHOSEN, not recovered] docs/pages.md, addHudNode
+namespace {
+
+// All that has a size below a node, as edges; not its own neighbours, which hang on the same list.
+void edgesOf(meme::Node* node, float x, float y, bool alone, int depth, float* edges, bool& any)
+{
+    for (int many = 0; node && depth < 48 && many < 4096; ++many)
+    {
+        float left = x, top = y;
+        if (meme::TransformNode* const placed = dynamic_cast<meme::TransformNode*>(node))
+        {
+            const Vec2 &at = placed->getPosition(), &size = placed->getSize();
+            left += at.x;
+            top += at.y;
+            if (size.x > 0.0f && size.y > 0.0f)
+            {
+                edges[0] = any && edges[0] < left ? edges[0] : left;
+                edges[1] = any && edges[1] < top ? edges[1] : top;
+                edges[2] = any && edges[2] > left + size.x ? edges[2] : left + size.x;
+                edges[3] = any && edges[3] > top + size.y ? edges[3] : top + size.y;
+                any = true;
+            }
+        }
+        for (int i = 1; i < node->getChildCount(); ++i)         // 0 is the next one of the list
+            edgesOf(node->getChild(i), left, top, false, depth + 1, edges, any);
+        node = alone ? nullptr : node->getChild(0);
+    }
+}
+
+// For as long as this lives, nothing follows the node in the list that it hangs on.
+struct Unlinked
+{
+    explicit Unlinked(meme::Node* node) : m_node(node), m_next(node->getChild(0)) { node->setChild(0, nullptr); }
+    ~Unlinked() { m_node->setChild(0, m_next); }
+    meme::Node* m_node;
+    meme::Node* m_next;
+};
+
+} // anonymous namespace
+
+bool Ref2System::groupArea(meme::Node* group, meme::Rect& area)
+{
+    // What the mod has given a size has that one: a text or a picture in it may well reach farther.
+    if (meme::TransformNode* const placed = dynamic_cast<meme::TransformNode*>(group))
+        if (placed->getSize().x > 0.0f && placed->getSize().y > 0.0f)
+        {
+            area = meme::Rect{ placed->getPosition().x, placed->getPosition().y, placed->getSize().x, placed->getSize().y, 0.0f };
+            return true;
+        }
+    float edges[4] = {};
+    bool any = false;
+    edgesOf(group, 0.0f, 0.0f, true, 0, edges, any);
+    area = meme::Rect{ edges[0], edges[1], edges[2] - edges[0], edges[3] - edges[1], 0.0f };
+    return any;
+}
+
+// Where the whole HUD would have to begin for the group to lie in the rectangle, once everything is `scale` times as large. A unit is as wide as
+// it is high here, whatever the mod's shader and the shape of the screen make of it in the HUD.
+bool Ref2System::placeGroup(meme::Node* group, const float* screen, meme::Rect& bounds, float& scale, float& unitsX, float& unitsY)
+{
+    meme::Rect area;
+    dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderer*>(m_renderer)->getRenderView();
+    const float* const viewport = view ? view->getViewport() : nullptr;
+    if (!group || !viewport || !(viewport[2] > 0.0f) || !(viewport[3] > 0.0f) || !(screen[2] > 1.0f) || !(screen[3] > 1.0f) || !groupArea(group, area))
+        return false;
+    const float height = 600.0f, width = height * viewport[2] / viewport[3];
+    unitsX = unitsY = height / viewport[3];
+    const float across = screen[2] * unitsX / area.width, down = screen[3] * unitsY / area.height;
+    scale = across < down ? across : down;
+    bounds = meme::Rect{ (screen[0] * unitsX - 0.5f * width) / scale - area.x, (screen[1] * unitsY - 0.5f * height) / scale - area.y, m_width, m_height, 0.0f };
+    return scale > 0.01f;
+}
+
+bool Ref2System::paintGroup(meme::Node* group, const float* screen)
+{
+    meme::Rect bounds;
+    float scale = 1.0f, unitsX = 1.0f, unitsY = 1.0f;
+    if (!placeGroup(group, screen, bounds, scale, unitsX, unitsY))
+        return false;
+    dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(m_renderView);
+    geom::IQuadDrawer* const drawer = static_cast<geom::IQuadDrawer*>(classManager->getSingleton(std::string("QuadDrawer")));
+    geom::screenfit::Plain* const plain = static_cast<geom::screenfit::Plain*>(drawer->queryInterface(geom::screenfit::kPlainQuery));
+    const float* const viewport = static_cast<dx9rend::IRenderer*>(m_renderer)->getRenderView()->getViewport();
+    const float width = 600.0f * viewport[2] / viewport[3] * (plain ? plain->squeeze : 1.0f);
+    prepareRenderView();
+    view->setOrthoWidth(width / scale);
+    view->setOrthoHeight(600.0f / scale);
+    prepareViewMatrix();
+    static_cast<dx9rend::IRenderer*>(m_renderer)->setRenderView(m_renderView);
+    if (plain)
+        plain->on = true;
+    drawer->beginFrame();
+    drawer->resetState();
+    {
+        const Unlinked alone(group);
+        meme::RenderContext context = { nullptr, nullptr, 0, 1, 0, 1, 1 };       // as System::paint
+        group->paint(this, &m_interactionState, &bounds, nullptr, &context);
+    }
+    endPaint();
+    if (plain)
+        plain->on = false;
+    view->setOrthoWidth(hud::widescreen::width(this));
+    view->setOrthoHeight(600.0f);
+    return true;
+}
+
+void Ref2System::pointAtGroup(meme::Node* group, const float* screen, float x, float y, int button)
+{
+    meme::Rect bounds;
+    float scale = 1.0f, unitsX = 1.0f, unitsY = 1.0f;
+    if (!placeGroup(group, screen, bounds, scale, unitsX, unitsY))
+        return;
+    float* const pointer = getPointerPosition();
+    const float before[2] = { pointer[0], pointer[1] };
+    const float* const viewport = static_cast<dx9rend::IRenderer*>(m_renderer)->getRenderView()->getViewport();
+    pointer[0] = (x * unitsX - 300.0f * viewport[2] / viewport[3]) / scale;
+    pointer[1] = (y * unitsY - 300.0f) / scale;
+    {
+        const Unlinked alone(group);
+        meme::NodeState state(1.0f, -2.0f, true);               // fully there and under the pointer, as the state of the system is
+        group->update(this, &state, &bounds, 0.0f);             // which of its buttons is under the pointer
+        meme::Node* first = group;
+        if (button == 1)                                        // GIOk, as preUpdate and EventQueue send it
+        {
+            meme::PressStateNodeVisitor press;
+            press.traverse(this, first, &bounds, &state);
+            meme::Event1NodeVisitor visitor(1, 1, 1);
+            visitor.traverse(this, first, &bounds, &state);
+        }
+        else if (button == 2)
+        {
+            meme::Event2NodeVisitor visitor(1, 1);
+            visitor.traverse(this, first, &bounds, &state);
+            meme::ReleaseStateNodeVisitor release;
+            release.traverse(this, first, &bounds, &state);
+        }
+    }
+    pointer[0] = before[0];
+    pointer[1] = before[1];
 }
 
 static_assert(sizeof(io::GameInput) == 0x140, "BF2 client GameInput stride");
