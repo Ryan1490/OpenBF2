@@ -116,7 +116,11 @@ hudBuilder.setRadarNodeEffect SweepTrail 0.25
 * Mode defaults to PPI. Sector clips to the forward aperture. World projects
   measured positions into the HUD rectangle without following live targets.
 * Map and HUD accept independent Range, Center, Sweep, Pulse, Contact, Border,
-  Trail, ContactGlow and class images. Background and Grid are HUD-only.
+  Trail, ContactGlow, Mask, Selected, Offscreen and class images. Background
+  and Grid are HUD-only. Mask is projected into the clip rectangle, with the
+  original map mask taking priority. Selected surrounds the nearest authorized
+  mark in the filtered set. Offscreen points to an authorized mark beyond
+  the edge. Both overlays are optional and cannot create a spot or a lock.
   Supply a transparent Border around the instrument or sensor range and
   ContactGlow behind a mark. Trail falls back to Sweep. Use HUD-relative paths.
   The beam texture points up. Missing Sweep and Pulse use geometric strokes.

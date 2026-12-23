@@ -2090,7 +2090,7 @@ static void submitMapIcon(hfe::Vec2 position, float rotation, hfe::Vec2 size,
                           std::uintptr_t texture, System* system,
                           const Rect* adjusted, const Rect* bounds,
                           const Color* color, RenderContext* context, float mapAngle,
-                          TextureHandle mask, bool flipSweep, bool radarContact, float radialOffset = 0.f)
+                          TextureHandle mask, bool flipSweep, bool radarContact, float radialOffset = 0.f, TextureHandle outside = 0)
 {
     if (flipSweep) size.y = -size.y;
     position.x -= static_cast<float>(std::floor(position.x + 0.5f));
@@ -2131,7 +2131,18 @@ static void submitMapIcon(hfe::Vec2 position, float rotation, hfe::Vec2 size,
         const float x = (quad.corners[0].x + quad.corners[2].x) * .5f;
         const float y = (quad.corners[0].y + quad.corners[2].y) * .5f;
         if (!(x >= bounds->x && x < bounds->x + bounds->width &&
-              y >= bounds->y && y < bounds->y + bounds->height)) return;
+              y >= bounds->y && y < bounds->y + bounds->height))
+        {
+            if (!outside || bounds->width <= 18 || bounds->height <= 18) return;
+            const float dx = x-boundsCenter[0], dy = y-boundsCenter[1];
+            const float u = dx/(bounds->width*.5f-9.f), v = dy/(bounds->height*.5f-9.f);
+            const float k = mask ? std::hypot(u,v) : (std::max)(std::abs(u),std::abs(v));
+            if (!(k > 0) || !std::isfinite(k)) return;
+            const float target[2] = {boundsCenter[0]+dx/k,boundsCenter[1]+dy/k};
+            for (auto& corner : quad.corners) { corner.x += target[0]-x; corner.y += target[1]-y; }
+            rotateQuad(&quad,target,std::atan2(-dx,-dy)-rotation);
+            texture = outside;
+        }
     }
     colorQuad(&quad, color);
     if (mask) quad.texture2 = mask;
@@ -2319,18 +2330,22 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
                     const bool pulse = std::strcmp(key, "pulse") == 0;
                     if (!pulse && std::strcmp(key,"sweep") != 0 && std::strcmp(key,"trail") != 0) return;
                     const auto mask = shouldUseSecondaryIconTexture() ? m_field928[1] : 0;
+                    const auto cover = mask ? mask : radarArt::layer(system,*panel.art,"mask");
                     radarArt::strokes(pulse, bearing, diameter*scale*.5f, alpha,
                         [&](float phi, float start, float end, float width, float opacity) {
                             const Color tint{.33f,.98f,.79f,m_field6fc*opacity};
                             submitMapIcon(icon.position,-phi,{width,end-start},0,system,&m_fieldb5c,
-                                          bounds,&tint,context,m_field76c,mask,false,false,(start+end)*.5f);
+                                          bounds,&tint,context,m_field76c,cover,false,false,(start+end)*.5f);
                         });
                     return;
                 }
                 icon.size = hfe::Vec2{diameter*scale,diameter*scale};
                 icon.rotation = -bearing;
                 icon.color = Color{1.f,1.f,1.f,m_field6fc*alpha};
-                addMapIcon(32u, icon);
+                if (!shouldUseSecondaryIconTexture() && panel.art->textures.count("mask"))
+                    submitMapIcon(icon.position,icon.rotation,icon.size,icon.texture,system,&m_fieldb5c,bounds,
+                                  &icon.color,context,m_field76c,radarArt::layer(system,*panel.art,"mask"),false,false);
+                else addMapIcon(32u, icon);
             };
             draw("range", 0, 1, 1);
             radarArt::sweep(panel, *panel.art, draw, radarOffset);
@@ -2353,10 +2368,15 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     {
         static const hfe::world::radar::Art generic;
         const auto mask = shouldUseSecondaryIconTexture() ? m_field928[1] : 0;
+        const int chosen = radarFrame.select("auto");
+        const auto* selected = chosen < 0 ? nullptr : hfe::world::radar::Display::closest(
+            radarFrame.merged, radarFrame.panels[chosen].origin);
         for (const auto& mark : radarFrame.merged)
         {
             const auto* style = mark.slot < 0 ? nullptr : radarFrame.panels[mark.slot].art;
             const auto& art = style ? *style : generic;
+            const auto cover = mask ? mask : radarArt::layer(system,art,"mask");
+            const auto outside = radarArt::layer(system,art,"offscreen");
             const float alpha = m_field6fc * radarArt::alpha(art, mark, radarTime);
             if (!(alpha > 0.f)) continue;
             const auto& point = mark.pos;
@@ -2369,11 +2389,18 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
                 const float size = 2.f * (texture ? 12.f + 5.f*flash : 10.f + 4.f*flash);
                 const Color tint{1.f,1.f,1.f,alpha};
                 submitMapIcon(pos,0,{size,size},glow,system,&m_fieldb5c,bounds,&tint,context,
-                              m_field76c,mask,false,true);
+                              m_field76c,cover,false,true);
             }
-            auto draw = [&](float size, Color color) {
+            if (&mark == selected)
+                if (const auto focus = radarArt::layer(system,art,"selected"))
+                {
+                    const Color tint{1.f,1.f,1.f,alpha};
+                    submitMapIcon(pos,0,{24,24},focus,system,&m_fieldb5c,bounds,&tint,context,
+                                  m_field76c,cover,false,true);
+                }
+            auto draw = [&](float size, Color color, bool front = true) {
                 submitMapIcon(pos, texture ? 0.f : .78539816f, {size,size}, texture, system,
-                              &m_fieldb5c, bounds, &color, context, m_field76c, mask, false, true);
+                              &m_fieldb5c, bounds, &color, context, m_field76c, cover, false, true, 0.f, front ? outside : 0);
             };
             if (texture)
             {
@@ -2384,7 +2411,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             else
             {
                 const float side = 10.f + 4.f*flash;
-                draw(side + 4.f, { .08f, .025f, .01f, alpha });
+                draw(side + 4.f, { .08f, .025f, .01f, alpha }, false);
                 draw(side, { 1.f, .32f + .38f*flash, .06f, alpha });
             }
         }

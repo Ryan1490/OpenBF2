@@ -45,6 +45,20 @@ struct Display
         }
         return found;
     }
+    // [CHOSEN, not recovered] #20. Select only inside the caller's authorized subset.
+    static const Mark* closest(const std::vector<Mark>& candidates, const Point& origin)
+    {
+        const Mark* best = nullptr;
+        float limit = 0.f;
+        for (const Mark& mark : candidates)
+        {
+            const float dx = mark.pos.x-origin.x, dz = mark.pos.z-origin.z;
+            const float d = dx*dx+dz*dz;
+            if (!best || d < limit || (d == limit && mark.key < best->key))
+            { best = &mark; limit = d; }
+        }
+        return best;
+    }
     static void merge(std::vector<Mark>& out, const Mark& mark)
     {
         for (Mark& old : out)

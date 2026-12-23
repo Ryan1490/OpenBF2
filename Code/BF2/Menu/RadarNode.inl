@@ -59,11 +59,16 @@ public:
         if (all)
             for (const auto& p : frame.panels) if (p.active) range = (std::max)(range, p.range);
         if (range <= 0) return;
+        const auto mask = art::layer(system,style,"mask");
+        const auto* selected = radar::Display::closest(marks, primary.origin);
+        const auto outside = marks.empty() ? 0 : art::layer(system,style,"offscreen");
         auto draw = [&](meme::TextureHandle texture, float x, float y, float w, float h,
                         float angle, meme::Color color) {
             if (w <= 0 || h <= 0 || color.a <= 0) return;
             meme::Rect rect{x-w*.5f, y-h*.5f, w, h, bounds->z};
-            meme::Quad quad(&rect, clip, &color);
+            // The secondary UVs use the clip rectangle as their coordinate space.
+            meme::Quad quad(&rect, clip ? clip : bounds, &color);
+            if (mask && (!clip || (clip->width > 0 && clip->height > 0))) quad.texture2 = mask;
             if (angle != 0)
             {
                 const float center[2] = {x,y};
@@ -120,6 +125,7 @@ public:
         for (const auto& mark : marks)
         {
             float x, y;
+            bool edge = false;
             if (worldView)
             {
                 if (!hudManager) continue;
@@ -132,18 +138,30 @@ public:
             {
                 const float dx = mark.pos.x-primary.origin.x, dz = mark.pos.z-primary.origin.z;
                 const float distance = std::hypot(dx,dz);
-                if (distance > range) continue;
+                edge = distance > range;
+                if (edge && !outside) continue;
                 const float a = std::atan2(dx,dz)-primary.yaw;
                 if (sector && std::cos(a) < std::cos((std::min)(1.5707964f,primary.aperture*.5f))) continue;
-                x = cx + std::sin(a)*distance*radius/range;
-                y = cy - std::cos(a)*distance*radius/range;
+                const float r = edge ? (std::max)(0.f,radius-7.f) : distance*radius/range;
+                x = cx + std::sin(a)*r;
+                y = cy - std::cos(a)*r;
+            }
+            if (worldView && outside && (std::abs(x-cx)>bounds->width*.5f || std::abs(y-cy)>bounds->height*.5f))
+            {
+                edge = true;
+                const float scale = (std::max)(std::abs(x-cx)/(std::max)(1.f,bounds->width*.5f-7.f),
+                                                std::abs(y-cy)/(std::max)(1.f,bounds->height*.5f-7.f));
+                x = cx+(x-cx)/scale; y = cy+(y-cy)/scale;
             }
             if (!(x >= bounds->x && x <= bounds->x+bounds->width && y >= bounds->y && y <= bounds->y+bounds->height)) continue;
-            const auto t = art::contact(system,style,mark.kind,0);
+            const auto t = edge ? outside : art::contact(system,style,mark.kind,0);
             const float size = (t ? 12.f : 5.f)+art::flash(style,mark,visualTime)*4;
             const float alpha = art::alpha(style,mark,visualTime);
             if (glow) draw(glow,x,y,size*2,size*2,0,{1,1,1,alpha});
-            draw(t,x,y,size,size,t ? 0.f : .785398f,{1.f,t ? 1.f : .47f,t ? 1.f : .17f,alpha});
+            if (&mark == selected && !edge)
+                if (auto highlight = art::layer(system,style,"selected"))
+                    draw(highlight,x,y,size+10,size+10,0,{1,1,1,alpha});
+            draw(t,x,y,size,size,edge ? std::atan2(cx-x,cy-y) : t ? 0.f : .785398f,{1.f,t ? 1.f : .47f,t ? 1.f : .17f,alpha});
         }
     }
 };
