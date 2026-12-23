@@ -23,6 +23,10 @@
 #include "../GeomMisc/FSQuadDrawer.h"
 #include "../GeomMisc/MenuRend/HudScreenFit.h"  // [CHOSEN, not recovered] docs/widescreen-hud.md
 #include "SteadyImage.h"                 // [CHOSEN, not recovered] docs/steady-image.md
+#include "Ra/ShaderPreparation.h"        // [CHOSEN, not recovered] docs/loading.md
+#if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/Switch.h"    // [CHOSEN, not recovered] docs/direct3d-12.md
+#endif
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -1405,6 +1409,20 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("image.detailDistance", float, true, steady::setti
                               steady::setDetailDistance, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("image.detailFade", float, true, steady::settings().detailFade, setDetailFade,
                               kRendererConsoleTag)
+// docs/direct3d-12.md, "In the menu"; Menu/Modern/ModernMenuShaders.cpp shows them.
+std::string rendererInUseName()
+{
+#if defined(BF2_GFX_DX11)
+    return bf2gfx11::rendererInUse();
+#else
+    return "d3d9";
+#endif
+}
+BF2_CONSOLE_PROPERTY_READONLY_NAMED("renderer.inUse", std::string, true, rendererInUseName(), kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_READONLY_NAMED("shaderCache.state", std::string, true, std::string(Ra::shaderPreparationState()), kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_READONLY_NAMED("shaderCache.done", int, true, Ra::shaderPreparationDone(), kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_READONLY_NAMED("shaderCache.total", int, true, Ra::shaderPreparationTotal(), kRendererConsoleTag)
+BF2_CONSOLE_METHOD_0_NAMED("shaderCache.rebuild", Ra::shaderPreparationRebuild, true, kRendererConsoleTag)
 
 } // anonymous namespace
 

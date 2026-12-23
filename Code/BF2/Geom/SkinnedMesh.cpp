@@ -301,6 +301,8 @@ const char* const kSkinnedMeshShaderBitNames[] =
     "hashemiocclusion",   // bit 9   0x10220B78
     0
 };
+const char* const* skinnedMeshShaderBitNames();     // [CHOSEN, not recovered] for meshShaderNames
+const char* const* skinnedMeshShaderBitNames() { return kSkinnedMeshShaderBitNames; }
 
 
 // PE 0x1010F160 (`retn 8`, this unread). Inserts (bits, shader) into the skinned technique map

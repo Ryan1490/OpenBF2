@@ -131,6 +131,28 @@ EffectManager: 769 effects compiled ahead by 15 compilers; 746 ready, 23 waited 
 
 `left` counts the effects that no worker had started when the main thread had to compile them.
 
+### At the menu
+
+These effects do not depend on the level: the three kinds of meshes build every combination of their shaders at the first load
+(`meshShaderNames`). So the engine makes them while the player is at the menu (`Ra/ShaderPreparation.cpp`):
+
+- **The list**, a moment after the menu is up, then a few names in each frame that are looked for in the cache. When all of them are there,
+  nothing more happens, and nothing is shown.
+- **The compilation** of the missing ones, by the threads of the batch above, half as many as the processor has and at the lowest priority. Each
+  frame tries what they have finished on the adapter and puts it into the cache, for at most 3 ms.
+- **A level goes before.** When one begins to load, the threads end what they have begun, and the level compiles what is still missing. The rest is
+  made when the player is at the menu again.
+- Other video settings are another set of effects: the list is made again when they change.
+
+| Console | |
+|---|---|
+| `openbf2.shaderCache.state` | `idle`, `listing`, `running`, `paused` (a level came between), `done` or `failed` |
+| `openbf2.shaderCache.done`, `.total` | effects that are ready, and all of them; 0 while there is no list |
+| `openbf2.shaderCache.rebuild` | at the menu only: deletes the compiled effects of this mod for the renderer in use, with Direct3D 11 and 12 also its shaders and pipelines, and makes them again. The caches of the original game are not touched |
+
+`BF2_SHADER_PREPARATION=0` leaves all of it to the first level. A game that runs as administrator does too: it has no compilers of its own to
+give to the threads.
+
 ## First use
 
 The first draw with a managed texture or buffer sends it to the video memory, and the main thread waits for

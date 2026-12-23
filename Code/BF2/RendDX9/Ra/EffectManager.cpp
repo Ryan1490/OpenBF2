@@ -34,6 +34,7 @@
 #endif
 #include "EffectSources.h"     // [CHOSEN] the key of a compiled effect on disk
 #include "EffectCompileAhead.h" // [CHOSEN] effects compiled by other threads
+#include "ShaderPreparation.h"
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Native overloads retain declaration order.
 #include "../../IO/File/FileChangeManager.h"
@@ -363,10 +364,38 @@ private:
     CompiledEffect compiledAhead(const std::string& name, unsigned long flags, unsigned int forceIndex,
                                  const std::vector<EffectProfile>& profiles);
     void startCompilingAhead(const std::string& name, unsigned long flags, unsigned int forceIndex,
-                             const std::vector<EffectProfile>& profiles);
+                             const std::vector<EffectProfile>& profiles, unsigned int threads = 0, bool quietly = false);
 
     std::vector<std::string>            m_announced;
     std::unique_ptr<EffectCompileAhead> m_ahead;
+
+    // [CHOSEN, not recovered] What compileEffect tries, in this order, with the video card and the settings in use.
+    struct CompileWay
+    {
+        unsigned long              flags;
+        unsigned int               psVersion;
+        bool                       quick, skipPs2a, skipPs2b;
+        unsigned int               forceIndex;
+        std::vector<EffectProfile> profiles;
+    };
+    CompileWay compileWay() const;
+    SourceHash meshSourcesKey();
+
+public:
+    // [CHOSEN, not recovered] docs/loading.md, "At the menu": the effects of the next level go into the cache before
+    // the level asks for them. ShaderPreparation.cpp has the order of it.
+    std::string cacheFolder() const;                            // of the settings in use; ends with '/'
+    // That all of them were there once, with the shader files as they are now: to list them takes a moment of every start.
+    bool        allCached();
+    void        setAllCached();
+    bool        cached(const std::string& name);
+    bool        startPreparing(const std::vector<std::string>& names, unsigned int threads);
+    // Whether nothing is left to wait for: a worker has finished it, or the batch does not have it, for a mod without that shader.
+    bool        prepared(const std::string& name) { return m_ahead && (m_ahead->ready(name) || !m_ahead->has(name)); }
+    bool        preparing() { return m_ahead && m_ahead->busy(); }
+    bool        keepPrepared(const std::string& name);          // into the cache, from the worker that compiled it
+    void        stopPreparing(bool wait);
+    std::string preparingReport() { return m_ahead ? m_ahead->report() : std::string(); }
 };
 
 namespace {
@@ -1118,6 +1147,67 @@ D3DXHANDLE effectOnlyTechnique(ID3DXEffect* effect)
 void effectManagerAnnounceEffects(const std::vector<std::string>& names)
 {
     static_cast<Ra::EffectManager*>(Ra::g_effectManager)->announceEffects(names);
+}
+
+// [CHOSEN, not recovered] For Ra/ShaderPreparation.cpp.
+std::string effectManagerCacheFolder() { return static_cast<Ra::EffectManager*>(Ra::g_effectManager)->cacheFolder(); }
+bool effectManagerAllCached() { return static_cast<Ra::EffectManager*>(Ra::g_effectManager)->allCached(); }
+void effectManagerSetAllCached() { static_cast<Ra::EffectManager*>(Ra::g_effectManager)->setAllCached(); }
+bool effectManagerCached(const std::string& name) { return static_cast<Ra::EffectManager*>(Ra::g_effectManager)->cached(name); }
+bool effectManagerStartPreparing(const std::vector<std::string>& names, unsigned int threads)
+{
+    return static_cast<Ra::EffectManager*>(Ra::g_effectManager)->startPreparing(names, threads);
+}
+bool effectManagerPrepared(const std::string& name) { return static_cast<Ra::EffectManager*>(Ra::g_effectManager)->prepared(name); }
+bool effectManagerPreparing() { return static_cast<Ra::EffectManager*>(Ra::g_effectManager)->preparing(); }
+bool effectManagerKeepPrepared(const std::string& name) { return static_cast<Ra::EffectManager*>(Ra::g_effectManager)->keepPrepared(name); }
+void effectManagerStopPreparing(bool wait) { static_cast<Ra::EffectManager*>(Ra::g_effectManager)->stopPreparing(wait); }
+std::string effectManagerPreparingReport() { return static_cast<Ra::EffectManager*>(Ra::g_effectManager)->preparingReport(); }
+
+// [CHOSEN, not recovered] Empties the caches that this engine keeps for one mod and one renderer, all video settings of
+// them: the folders beside `folder` with its first word and sixteen digits. Nothing else is touched, neither the caches of
+// the original game nor what else lies there.
+void effectManagerForgetCache(const std::string& folder)
+{
+#if defined(_WIN32)
+    const std::size_t end = folder.find_last_not_of('/');
+    const std::size_t slash = folder.find_last_of('/', end);
+    if (end == std::string::npos || slash == std::string::npos || end - slash <= 16)
+        return;
+    const std::string first = folder.substr(slash + 1, end - slash - 16);         // "OpenBF2_" or "OpenBF2dx_"
+    std::string above;
+    ::renddx9abi::engineFileGetWritePath(folder.substr(0, slash), above);
+    if (above.empty() || first.compare(0, 7, "OpenBF2") != 0)
+        return;
+    WIN32_FIND_DATAA one;
+    const HANDLE folders = ::FindFirstFileA((above + "/" + first + "*").c_str(), &one);
+    if (folders == INVALID_HANDLE_VALUE)
+        return;
+    std::vector<std::string> all;
+    do
+    {
+        const std::string name(one.cFileName);
+        if ((one.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(one.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
+            && name.size() == first.size() + 16
+            && name.find_first_not_of("0123456789ABCDEFabcdef", first.size()) == std::string::npos)
+            all.push_back(above + "/" + name);
+    }
+    while (::FindNextFileA(folders, &one));
+    ::FindClose(folders);
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        const HANDLE files = ::FindFirstFileA((all[i] + "/*.cfx").c_str(), &one);
+        if (files == INVALID_HANDLE_VALUE)
+            continue;
+        do
+            if (!(one.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+                ::DeleteFileA((all[i] + "/" + one.cFileName).c_str());
+        while (::FindNextFileA(files, &one));
+        ::FindClose(files);
+    }
+#else
+    (void)folder;
+#endif
 }
 
 // [CHOSEN, not recovered] For ResourceManager::postLoadLevel.
@@ -2174,6 +2264,7 @@ std::string EffectManager::effectCachePath(const std::string& name, unsigned lon
 
 void EffectManager::announceEffects(const std::vector<std::string>& names)
 {
+    shaderPreparationHandOver();
     if (m_ahead && m_ahead->size())
         ::renddx9abi::logf("EffectManager: %s", m_ahead->report().c_str());
     m_ahead.reset();
@@ -2207,7 +2298,7 @@ CompiledEffect EffectManager::compiledAhead(const std::string& name, unsigned lo
 // Starts a batch with `name` and the announced effects after it that the cache does not have.
 void EffectManager::startCompilingAhead(const std::string& name, unsigned long flags,
                                         unsigned int forceIndex,
-                                        const std::vector<EffectProfile>& profiles)
+                                        const std::vector<EffectProfile>& profiles, unsigned int threads, bool quietly)
 {
 #if defined(_WIN32)
     const std::vector<std::string>::const_iterator first =
@@ -2281,11 +2372,163 @@ void EffectManager::startCompilingAhead(const std::string& name, unsigned long f
     if (effects.size() < 2)
         effects.clear();             // nothing to gain; the empty batch says that it was looked into
     m_ahead.reset(new EffectCompileAhead(effects, profiles,
-        [files, flags, forceIndex] { return makeProfileCompiler(files, flags, forceIndex); }));
+        [files, flags, forceIndex, quietly]
+        {
+            if (quietly)                                    // the workers take what the game leaves
+                ::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_LOWEST);
+            return makeProfileCompiler(files, flags, forceIndex);
+        }, threads));
 #else
     // The native effect compiler has workers of its own.
-    (void)name; (void)flags; (void)forceIndex; (void)profiles;
+    (void)name; (void)flags; (void)forceIndex; (void)profiles; (void)threads; (void)quietly;
 #endif
+}
+
+EffectManager::CompileWay EffectManager::compileWay() const
+{
+    CompileWay way;
+    way.flags = 0;
+    if (g_noPreshader)      way.flags  = 0x100u;
+    if (g_shaderDebug)      way.flags |= 0x001u;
+    if (g_skipOptimization) way.flags |= 0x004u;
+    if (g_partialPrecision) way.flags |= 0x020u;
+
+    way.psVersion = (deviceCapsPixelShaderMajor() << 8) | psMinor();
+
+    // GSQuickShaderPermutation starts the pixel-model search at ps_2_a instead of ps_1_3.
+    way.quick = readBoolSetting("GSQuickShaderPermutation", false);
+
+    // THE TWO skips ARE PER-vendor AND they ARE NOT symmetric.
+    //   ps_2_a (index 2) is skipped on an ATI part that lacks PS20Caps.Caps bit 0
+    //                    (D3DPS20CAPS_ARBITRARYSWIZZLE, sub_10001450 = caps[66] & 1)
+    //   ps_2_b (index 3) is skipped on any nvidia part
+    way.skipPs2a = isAti() && !ps20ArbitrarySwizzle();
+    way.skipPs2b = isNvidia();
+
+    // _FORCE_1_4_SHADERS_. It is NOT the same expression the permutator's own macro builder
+    // uses (sub_1003CA30 omits the debug byte); both are shipped, in different bodies.
+    way.forceIndex = (way.psVersion < 0x200u || g_forceOneFour || m_flag40) ? 1u : 0u;
+
+    for (int vsIndex = 0; vsIndex < 2; ++vsIndex)
+        for (int psIndex = way.quick ? 3 : 0; psIndex < 5; ++psIndex)
+        {
+            const EffectProfile profile = { vsIndex, psIndex };
+            if (!(way.skipPs2a && psIndex == 2) && !(way.skipPs2b && psIndex == 3)
+                && way.psVersion >= kMinPsVersion[psIndex])
+                way.profiles.push_back(profile);
+        }
+    return way;
+}
+
+std::string EffectManager::cacheFolder() const
+{
+    const std::string path = effectCachePath("x", compileWay().flags);
+    return path.substr(0, path.find_last_of('/') + 1);
+}
+
+// What the list of the effects of the meshes comes from, and their sources.
+SourceHash EffectManager::meshSourcesKey()
+{
+    static const char* const kinds[] = { "stm", "bm", "sm" };
+    SourceHash key = sourceHash("meshes", 6);
+    for (unsigned int i = 0; i != sizeof(kinds) / sizeof(kinds[0]); ++i)
+    {
+        const std::string stem = std::string("shaders/rashader") + kinds[i];
+        const SourceHash effect = effectSourceKey(stem + ".fx");
+        key = sourceHash(&effect, sizeof(effect), key);
+        std::string path(stem + ".mfx");
+        if (g_Renderer)
+            applyModPrefix(path);                           // as loadMetaFx
+        renddx9abi::EngineFileData list = renddx9abi::readEngineFile(path.c_str());
+        if (list.ok())
+            key = sourceHash(list.data, list.size, key);
+        renddx9abi::freeEngineFile(list);
+    }
+    return key;
+}
+
+// The name is one that effectManagerForgetCache deletes with the effects.
+bool EffectManager::allCached()
+{
+    renddx9abi::EngineFileData file = renddx9abi::readEngineFile((cacheFolder() + "all.cfx").c_str());
+    const SourceHash key = meshSourcesKey();
+    const bool good = file.ok() && file.size == sizeof(key) && ::memcmp(file.data, &key, sizeof(key)) == 0;
+    renddx9abi::freeEngineFile(file);
+    return good;
+}
+
+void EffectManager::setAllCached()
+{
+    const SourceHash key = meshSourcesKey();
+    if (renddx9abi::HostStream* const file = raOpen(cacheFolder() + "all.cfx", 0, 2))
+    {
+        file->write(&key, sizeof(key));
+        file->release();
+    }
+}
+
+bool EffectManager::cached(const std::string& name)
+{
+    renddx9abi::EngineFileData file;
+    if (!readEffectCache(effectCachePath(name, compileWay().flags), effectSourceKey(name), file))
+        return false;
+    renddx9abi::freeEngineFile(file);
+    return true;
+}
+
+// The effects are looked for in the cache once more; the names of those that are compiled now can be asked for with
+// prepared(). False when this process cannot compile on threads of its own.
+bool EffectManager::startPreparing(const std::vector<std::string>& names, unsigned int threads)
+{
+    announceEffects(names);
+    if (names.empty() || m_debugDefines.size() != 0 || m_byte60)
+        return false;
+    const CompileWay way = compileWay();
+    startCompilingAhead(names.front(), way.flags, way.forceIndex, way.profiles, threads, true);
+    return m_ahead && m_ahead->size() != 0;
+}
+
+// What compileEffect does with the work of another thread, but the effect is not kept: a change of the video settings
+// at the menu would compile all of them again, one after the other.
+bool EffectManager::keepPrepared(const std::string& name)
+{
+    if (!m_ahead || !m_ahead->has(name))
+        return true;
+    const CompileWay way = compileWay();
+    const std::string path = effectCachePath(name, way.flags);
+    const SourceHash  sources = effectSourceKey(name);
+    const CompiledEffect made = m_ahead->take(name, raEffectKey(path, sources));
+    if (made.bytecode.empty())
+        return false;
+    ID3DXBuffer* const blob = raCreateBuffer(made.bytecode);
+    if (!blob)
+        return false;
+    ID3DXEffect* effect = 0;
+    ID3DXBuffer* errors = 0;
+    D3DXHANDLE technique = 0;
+    D3DXCreateEffect(m_device, blob->GetBufferPointer(), blob->GetBufferSize(), 0, 0, way.flags | (m_byte62 ? 0x800u : 0u),
+                     static_cast<LPD3DXEFFECTPOOL>(m_effectPool), &effect, &errors);
+    if (effect)
+        effect->FindNextValidTechnique(0, &technique);
+    const bool good = technique && writeEffectCache(blob, path, sources);
+    raRelease(effect);
+    raRelease(errors);
+    blob->Release();
+    return good;
+}
+
+void EffectManager::stopPreparing(bool wait)
+{
+    if (m_ahead)
+#if defined(_WIN32)
+        m_ahead->stop([](std::thread& one) { ::SetThreadPriority(one.native_handle(), THREAD_PRIORITY_NORMAL); });
+#else
+        m_ahead->stop([](std::thread&) {});
+#endif
+    if (!wait)
+        return;
+    m_ahead.reset();
+    m_announced.clear();
 }
 
 
@@ -2300,11 +2543,8 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
 
     loadStat->m_unknown08 = true;
 
-    unsigned long flags = 0;
-    if (g_noPreshader)      flags  = 0x100u;
-    if (g_shaderDebug)      flags |= 0x001u;
-    if (g_skipOptimization) flags |= 0x004u;
-    if (g_partialPrecision) flags |= 0x020u;
+    const CompileWay    way = compileWay();         // [CHOSEN, not recovered] as a function of its own
+    const unsigned long flags = way.flags;
 
     // this+0x78 is the _Mysize of the string at +0x64 - m_debugDefines - so the cache is used only
     // when NO debug define is active. [CHOSEN, not recovered] Nor is it written then.
@@ -2374,24 +2614,11 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         if (readBoolSetting("GSLoadObfuscated", true))
             deobfuscateShader(source, sourceLen);
 
-        const unsigned int psVersion = (deviceCapsPixelShaderMajor() << 8) | psMinor();
+        const unsigned int psVersion = way.psVersion;
+        const bool         skipPs2a = way.skipPs2a, skipPs2b = way.skipPs2b;
+        const unsigned int forceIndex = way.forceIndex;
 
-        // GSQuickShaderPermutation starts the pixel-model search at ps_2_a instead of ps_1_3.
-        const bool quick = readBoolSetting("GSQuickShaderPermutation", false);
-
-        // THE TWO skips ARE PER-vendor AND they ARE NOT symmetric.
-        //   ps_2_a (index 2) is skipped on an ATI part that lacks PS20Caps.Caps bit 0
-        //                    (D3DPS20CAPS_ARBITRARYSWIZZLE, sub_10001450 = caps[66] & 1)
-        //   ps_2_b (index 3) is skipped on any nvidia part
-        const bool skipPs2a = isAti() && !ps20ArbitrarySwizzle();
-        const bool skipPs2b = isNvidia();
-
-        // _FORCE_1_4_SHADERS_. It is NOT the same expression the permutator's own macro builder
-        // uses (sub_1003CA30 omits the debug byte); both are shipped, in different bodies.
-        const unsigned int forceIndex =
-            (psVersion < 0x200u || g_forceOneFour || m_flag40) ? 1u : 0u;
-
-        int firstPs = quick ? 3 : 0;
+        int firstPs = way.quick ? 3 : 0;
 #if defined(BF2_GFX_DX11)
         // ProfileTable.h: the layer's compiler refuses no profile for its length, so an effect starts at the pixel
         // profile where Direct3D 9 ends for it.
@@ -2404,18 +2631,7 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         // calls. Its key does not cover debug defines.
         CompiledEffect ahead;
         if (cacheable)
-        {
-            std::vector<EffectProfile> profiles;
-            for (int vsIndex = 0; vsIndex < 2; ++vsIndex)
-                for (int psIndex = quick ? 3 : 0; psIndex < 5; ++psIndex)
-                {
-                    const EffectProfile profile = { vsIndex, psIndex };
-                    if (!(skipPs2a && psIndex == 2) && !(skipPs2b && psIndex == 3)
-                        && psVersion >= kMinPsVersion[psIndex])
-                        profiles.push_back(profile);
-                }
-            ahead = compiledAhead(name, flags, forceIndex, profiles);
-        }
+            ahead = compiledAhead(name, flags, forceIndex, way.profiles);
 
         for (int vsIndex = 0; vsIndex < 2; )
         {

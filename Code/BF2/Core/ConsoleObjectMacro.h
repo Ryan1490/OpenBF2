@@ -1639,6 +1639,49 @@ private: \
 static BF2_CC_NAME BF2_CC_INSTANCE; \
 }
 
+// [CHOSEN, not recovered] The same two shapes, a read-only property and a command without arguments, for a console
+// spelling that is not a legal C++ identifier.
+#define BF2_CONSOLE_PROPERTY_READONLY_NAMED(fnNameLiteral, T, activeExpr, getExpr, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD_NAMED(fnNameLiteral, 2, 0, 0, #T, true) \
+    BF2_CC_TAIL(0, listTag) \
+    virtual bool isObjectActive() const { return (activeExpr); } \
+    virtual void executeObjectMethod() \
+    { \
+        if (m_argCount != 0) return; \
+        m_hasReturnValue = true; \
+        m_returnValue = (getExpr); \
+    } \
+    virtual void setArgFromString(int, const std::string&) {} \
+    BF2_CC_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+private: \
+    T m_returnValue; \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+#define BF2_CONSOLE_METHOD_0_NAMED(fnNameLiteral, target, activeExpr, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD_NAMED(fnNameLiteral, 0, 0, 0, "void", false) \
+    BF2_CC_TAIL(0, listTag) \
+    virtual bool isObjectActive() const { return (activeExpr); } \
+    virtual void executeObjectMethod() \
+    { \
+        if (m_argCount != 0) return; \
+        m_hasReturnValue = false; \
+        target(); \
+    } \
+    virtual void setArgFromString(int, const std::string&) {} \
+    BF2_CC_NO_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
 // Informational bounds with no clamping (ELF ConsoleClass248 0x87E80B0/0x87E85E0).
 // The bound and delta types match the property, including vector properties.
 #define BF2_CONSOLE_PROPERTY_RANGE_INFO(fnName, T, objExpr, setFn, getFn, minExpr, maxExpr, deltaExpr, listTag) \

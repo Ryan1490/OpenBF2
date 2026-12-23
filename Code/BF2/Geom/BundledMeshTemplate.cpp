@@ -686,6 +686,9 @@ void BundledMeshTemplate::finalizeMaterials()
         }
 }
 
+const char* const* bundledMeshShaderBitNames(); // [CHOSEN, not recovered] for meshShaderNames
+const char* const* bundledMeshShaderBitNames() { return kBits; }
+
 void bundledMeshInitTechniques()
 {
     if(!g_bundledMeshTechniquesPending) return;

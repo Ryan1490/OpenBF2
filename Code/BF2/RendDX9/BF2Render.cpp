@@ -48,6 +48,7 @@
 #include "../Geom/Rain/RainManager.h"         // the typed rain calls (update, render, reset)
 #include "../Geom/Weather/WeatherFx.h"        // [CHOSEN, not recovered] docs/weather.md
 #include "SceneDepth.h"                       // [CHOSEN, not recovered] docs/contact-shadows.md, docs/sun-rays.md
+#include "Ra/ShaderPreparation.h"             // [CHOSEN, not recovered] docs/loading.md
 #include "../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../Geom/Terrain.h"
 #include "../Geom/SkyDome.h"                 // the draw pass's RenderPathListener call
@@ -2351,6 +2352,7 @@ namespace { void raConstantsSetSunColor(const Vec3& colour); }   // sub_100387E0
 bool Renderer::renderFrame(double time, float deltaTime)
 {
     const measure::Frame measured;                           // [CHOSEN, not recovered] docs/render-measure.md
+    Ra::shaderPreparationFrame(!geom::g_Terrain);            // [CHOSEN, not recovered] docs/loading.md, "At the menu"
 
     float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
 

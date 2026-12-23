@@ -182,6 +182,25 @@ public:
         return result;
     }
 
+    // Drops the effects that no worker has begun; those that are finished can still be taken. `each` gets
+    // the threads, which may have to end sooner than they were made to.
+    template <class Function>
+    void stop(Function each)
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_stop = true;
+        for (std::size_t i = 0; i < m_threads.size(); ++i)
+            each(m_threads[i]);
+    }
+
+    // Whether take() would answer now, with the work of a worker.
+    bool ready(const std::string& name)
+    {
+        const std::map<std::string, std::size_t>::const_iterator found = m_index.find(name);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return found != m_index.end() && m_items[found->second].state == Ready;
+    }
+
     // Whether workers are still compiling.
     bool busy()
     {
