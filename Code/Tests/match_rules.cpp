@@ -228,8 +228,22 @@ int main()
             text = text.substr(0, text.rfind('_'));
         return text;
     };
-    const std::string newest = without(textOf(farther), 3), newer = without(newest, 2), earlier = without(newer, 2), shorter = without(earlier, 1);
-    check(rulesOf(newest)[CommandRange] == 0 && rulesOf(newest)[MateCameras] == 0 && rulesOf(newest)[Plans] == farther[Plans], "a match of before the rules of the commander has the standard ones");
+    Rules led;                                  // by a bot
+    check(led[Commander] == -1 && linesOf(led, true, -1) == linesOf(Rules(), true, -1) && !ofBots(Commander), "who commands the bots is what the mod or the level says");
+    led[Commander] = 0;
+    std::vector<std::string> orders = linesOf(led, true, -1);
+    check(std::count(orders.begin(), orders.end(), std::string("aiSettings.commanderSystem Legacy")) == 1 && linesOf(led, false, 0).empty(), "nobody of ours, in a match with bots");
+    led[Commander] = 3;
+    orders = linesOf(led, true, -1);
+    const std::vector<std::string> ours = { "aiSettings.navigationSystem Advanced", "aiSettings.squadSystem Advanced", "aiSettings.botSystem Advanced", "aiSettings.commanderSystem Advanced",
+                                            "aiSettings.setBrain Command.assist 3" };
+    check(std::search(orders.begin(), orders.end(), ours.begin(), ours.end()) != orders.end() && rulesOf(textOf(led)) == led, "or ours, who needs the rest of our bots");
+    led[Brain] = OriginalBots;
+    orders = linesOf(led, true, -1);
+    check(std::count(orders.begin(), orders.end(), std::string("aiSettings.commanderSystem Advanced")) == 0 && std::count(orders.begin(), orders.end(), std::string("aiSettings.commanderSystem Legacy")) == 1,
+          "the original bots have the original commander");
+    const std::string newest = without(textOf(farther), 4), newer = without(newest, 2), earlier = without(newer, 2), shorter = without(earlier, 1);
+    check(rulesOf(newest)[CommandRange] == 0 && rulesOf(newest)[MateCameras] == 0 && rulesOf(newest)[Commander] == -1 && rulesOf(newest)[Plans] == farther[Plans], "a match of before the rules of the commander has the standard ones");
     check(rulesOf(newer)[Waves] == 0 && rulesOf(newer)[Plans] == 1 && rulesOf(newer)[DamageNumbers] == 1, "and bots who come back one by one, and plans");
     Rules waves;
     waves[Waves] = 20;

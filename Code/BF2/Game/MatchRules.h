@@ -41,6 +41,7 @@ enum Rule
     LostFlag,                   // whether what stands at a flag that a side has lost still serves it (docs/commander.md)
     CommandRange,               // metres that a commander may go from what stands of his, 0: as far as he likes
     MateCameras,                // enum Watching
+    Commander,                  // of the bots, docs/bot-commander.md: 0 none of ours; 1 proposes, 2 fills in, 3 decides beside a player at the post; -1: as the mod has it
     RuleCount
 };
 enum Brains { ModBrain, BotBrain, OriginalBots };

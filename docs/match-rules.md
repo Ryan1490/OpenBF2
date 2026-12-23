@@ -110,6 +110,7 @@ whether it has bots, where the engine would go by the one before.
 | Free camera | `sv.allowFreeCam`: whether the dead may fly over the map; a realistic match never has it |
 | Bots return | one after the other, or a whole side together every 10 to 60 seconds: `aiSettings.spawnWaves` of [bots in waves](bot-waves.md) |
 | Battle plan | `openbf2.command.plans`: whether the commander may lead his side by [a plan](battle-plan.md) |
+| Bot commander | `aiSettings.commanderSystem` and `Command.assist` of [the bot commander](bot-commander.md): as the mod has it (nothing is said), off, or ours, who then has our bots, our squads and our navigation with him. Not with the original bots |
 | Commander near his installations | `openbf2.command.range`, [how far he may go](commander.md): anywhere, 60, 120, 200 or 300 m |
 | Installations at a lost flag | `openbf2.command.lostFlag`: off for whoever has lost it, or as in the original game |
 | Cameras of the mates | `openbf2.command.cameras`: over the [dish](cameras.md), always, never |

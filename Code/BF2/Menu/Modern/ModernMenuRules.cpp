@@ -329,7 +329,7 @@ void Rules::row(std::vector<ShownRule>& rows, const std::string& name, const std
     one.title = title.empty() ? m_text("rule." + name) : title;
     one.toggle = all.size() == 2 && all[0] == 0 && all[1] == 1;
     one.choice = name == "level1" || name == "level2" || name == "brain" || name == "regen" || name == "vehicles" || name == "rounds"
-              || name == "weather" || name == "kits" || name == "unlocks";
+              || name == "weather" || name == "kits" || name == "unlocks" || name == "commander" || name == "mateCameras";
     one.rail = !one.toggle && !one.choice;
     one.on = one.toggle && *now != 0;
     if (!one.toggle)
@@ -392,15 +392,21 @@ void Rules::show(const MapCard* card, const std::string (&names)[2], int downTim
         row(rows, "waves");
     }
     else if (m_tab == "rules")
+    {
         for (const char* one : { "kits", "startDelay", "vehicleDelay", "regen", "regenSpeed", "hurtSoldiers", "hurtVehicles", "blastSoldiers",
                                  "blastVehicles", "mines", "damageNumbers", "killerView", "freeCamera", "realistic", "idleLeader" })
             if ((std::string(one) != "idleLeader" || m_setup.open)      // alone with bots nobody waits for a leader
                 && ((std::string(one) != "freeCamera" && std::string(one) != "killerView" && std::string(one) != "damageNumbers") || !m_setup.rules[Realistic])      // which has none
                 && (std::string(one) != "regenSpeed" || m_setup.rules[Regen] != NoHealing))
                 row(rows, one);
+    }
     else if (m_tab == "command")
+    {
+        if (m_setup.bots && m_setup.rules[Brain] != OriginalBots)       // those have a commander of their own
+            row(rows, "commander");
         for (const char* one : { "commandRange", "lostFlag", "mateCameras", "plans" })
             row(rows, one);
+    }
     if (differs(m_rows, rows))
     {
         m_rows.swap(rows);
