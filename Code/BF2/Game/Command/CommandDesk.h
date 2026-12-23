@@ -16,7 +16,7 @@ namespace hfe {
 namespace command {
 
 // Whether a side has an asset now. `why` is "" when it does, else none (it never had what that needs), destroyed,
-// cooldown or empty (no more of them).
+// flag (it stands, at a flag that the side has lost), far, cooldown or empty (no more of them).
 struct AssetAnswer
 {
     bool ready = false;

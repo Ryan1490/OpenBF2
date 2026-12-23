@@ -16,9 +16,9 @@
 .armKey { flex: 0 0 auto; width: 24dp; height: 24dp; margin-left: 12dp; border-radius: 6dp; border: 1dp $tint/60; box-sizing: border-box; font-size: 13dp; line-height: 21dp; font-weight: bold; text-align: center; color: $strong; }
 .armWords { flex: 1 1 0; margin-left: 14dp; overflow: hidden; }
 .armKind { font-size: 12dp; line-height: 16dp; white-space: nowrap; color: $soft; }
-.armOf { font-size: 15dp; line-height: 20dp; font-weight: bold; white-space: nowrap; color: $strong; }
+.armOf { font-size: 15dp; line-height: 20dp; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: $strong; }
 .arm.held .armKind { color: $good; }
-.armIcon { flex: 0 0 auto; width: 118dp; height: 40dp; margin: 0 10dp 0 6dp; }
+.armIcon { flex: 0 0 auto; width: 104dp; height: 40dp; margin: 0 10dp 0 6dp; }
 .arm .armIcon { width: 134dp; height: 48dp; }
 #arms { flex: 1 1 0; overflow-y: auto; }
 

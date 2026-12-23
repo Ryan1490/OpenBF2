@@ -1245,7 +1245,7 @@ void deny(int side, int squad, int asset, const char* why)
 {
     if (squad <= 0)
         return;
-    const bool never = std::string(why) == "none" || std::string(why) == "destroyed";
+    const bool never = std::string(why) == "none" || std::string(why) == "destroyed" || std::string(why) == "flag";
     if (asset == command::AssetArtillery && never)
         engine()->ArtilleryUnavailable(side, squad);
     else if (asset == command::AssetArtillery)

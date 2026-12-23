@@ -19,9 +19,10 @@ body.field { pointer-events: none; background-color: transparent; }
 #roam .downKey { background-color: $panel/c0; }
 .roamDoes { margin: 0 26dp 0 10dp; white-space: nowrap; }
 /* docs/combat.md: small, white, and gone in a moment */
-.hit { position: absolute; width: 120dp; height: 30dp; font-size: 21dp; line-height: 30dp; font-weight: bold; text-align: center; white-space: nowrap; color: $strong; font-effect: glow( 0dp 2dp $veil/ff ); }
+.hit { position: absolute; width: 120dp; height: 30dp; font-size: 21dp; line-height: 30dp; font-weight: bold; text-align: center; white-space: nowrap; color: $strong; font-effect: glow( 0dp 2dp $veil/ff ); transition: font-size 0.13s cubic-out; }
 .hit.kill { font-size: 25dp; }
 .hit.head { font-size: 25dp; color: $warn; }
+.hit.grows { font-size: 28dp; }
 #lost { position: absolute; width: 90dp; height: 34dp; font-size: 27dp; line-height: 34dp; font-weight: bold; text-align: center; white-space: nowrap; color: $danger; font-effect: glow( 0dp 2dp $veil/ff ); }
 #killerTop { position: absolute; left: 0; top: 0; right: 0; height: 74dp; padding: 0 40dp 0 56dp; display: flex; align-items: center; box-sizing: border-box; background-color: $panel/f0; animation: 0.25s cubic-out 1 downComes; }
 .killerDot { flex: 0 0 auto; width: 12dp; height: 12dp; margin-right: 14dp; border-radius: 6dp; background-color: $danger; }

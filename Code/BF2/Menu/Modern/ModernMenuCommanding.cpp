@@ -254,6 +254,9 @@ void fillAssets(modernmenu::CommandScreen& now_)
         if (stands < 0)
             continue;                           // there is none on this map: the page does not speak of it
         one.lost = !stands;
+        const int post = number == 0 ? command::PostGuns : number == 1 ? command::PostUav : number == 4 ? command::PostSatellite : -1;
+        for (const command::PostState& state : told.posts)
+            one.cut = one.cut || (one.lost && state.post == post && state.cut > 0);
         const hud::BF2HudManager::AssetTimes times = hudManager->assetTimes(number);
         one.left = static_cast<int>(std::ceil(times.left));
         one.whole = static_cast<int>(times.whole);

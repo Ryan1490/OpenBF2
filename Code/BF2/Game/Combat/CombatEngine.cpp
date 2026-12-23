@@ -7,6 +7,7 @@
 #include "../../Core/IBase.h"
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
+#include "../../IO/File/FileManager.h"
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../Scene/Object/PlayerManager.h"
 #include "../GameServer/GameServer.h"
@@ -31,10 +32,13 @@
 #include "../../Menu/HealthLoss.h"
 #endif
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <set>
+#include <sstream>
+#include <string>
 
 namespace dice {
 namespace hfe {
@@ -153,6 +157,7 @@ bool tells()                                    // where a script of Platform/In
 }
 
 std::string chosen(const char* name) { return graphics::value(graphics::settingNamed(name)); }
+bool s_ruled = false;                       // Menu/Combat.con has been read, for this level
 
 // From where he looks to there.
 bool sees(const Hit& hit)
@@ -171,7 +176,6 @@ bool sees(const Hit& hit)
 
 void shows(const std::vector<Hit>& hits, double now)
 {
-    int best = -1;
     for (Hit hit : hits)
     {
         hit.at = now;
@@ -179,10 +183,8 @@ void shows(const std::vector<Hit>& hits, double now)
         s_here.numbers.add(hit, showNamed(chosen("field.hits")), !(hit.flags & Blast) || sees(hit));
         if (tells())
             std::fprintf(stderr, "Combat: %.1f to %d%s%s%s\n", hit.damage, hit.to, hit.flags & Head ? ", head" : "", hit.flags & Kills ? ", falls" : "", hit.flags & Blast ? ", blast" : ""), std::fflush(stderr);
-        best = (std::max)(best, hit.flags & Kills ? 2 : hit.flags & Head ? 1 : 0);
+        hitsound::play(hit.flags);
     }
-    if (best >= 0)
-        hitsound::play(best);
 }
 
 void dies(const Death& death, double now)
@@ -451,11 +453,39 @@ void levelEnds()
     s_here.rules = rules;
     s.greeted.clear();
     hud::healthLoss().shows = false;
-    hitsound::forget();
+    s_ruled = false;
+}
+
+// Combat.loss <red> <green> <blue> in Menu/Combat.con of the mod: 0 to 1, what he has just lost, on the bar of his life.
+static void readRules()
+{
+    s_ruled = true;
+    const char* const rules = "Menu/Combat.con";
+    io::IStream* const file = io::fileManager && io::fileManager->fileExists(rules) ? io::fileManager->open(rules, io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0) : 0;
+    if (!file)
+        return;
+    std::string text(static_cast<std::size_t>((std::min)(65536, (std::max)(0, static_cast<int>(file->getAvailableBytes())))), '\0');
+    if (!text.empty())
+        text.resize(file->read(&text[0], static_cast<unsigned int>(text.size())));
+    file->release();
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);)
+    {
+        std::istringstream words(line);
+        std::string what;
+        float colour[3];
+        words >> what;
+        std::transform(what.begin(), what.end(), what.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+        if (what == "combat.loss" && words >> colour[0] >> colour[1] >> colour[2])
+            for (int i = 0; i < 3; ++i)
+                hud::healthLoss().colour[i] = (std::max)(0.0f, (std::min)(1.0f, colour[i]));
+    }
 }
 
 void frame()
 {
+    if (!s_ruled)
+        readRules();
     const double now = clock();
     s_here.numbers.step(now);
     world::IPlayer* const player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;

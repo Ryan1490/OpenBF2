@@ -791,7 +791,7 @@ void CommandPage::fillTools()
         const bool runs = asset.running > 0;
         one.tone = asset.lost ? 3 : runs ? 1 : asset.away || asset.left > 0 ? 2 : 0;
         one.off = one.tone != 0;
-        one.told = asset.lost ? m_text("command.lost." + asset.name) : runs ? filled(m_text("command.runs"), "#", clock(asset.running))
+        one.told = asset.lost ? m_text(asset.cut ? "command.cut" : "command.lost." + asset.name) : runs ? filled(m_text("command.runs"), "#", clock(asset.running))
                  : asset.away ? m_text("command.away")
                  : asset.left > 0 ? filled(m_text("command.in"), "#", clock(asset.left)) : m_text(one.armed ? "command.where" : "command.ready");
         if (asset.left > 0 && asset.damage > 0 && !asset.away)

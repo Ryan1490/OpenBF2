@@ -162,6 +162,21 @@ bool stands(int team, int post)
     return false;
 }
 
+// What is still up of it stands at a flag that the side has lost (PostFlags.h).
+bool isCut(int team, int post)
+{
+    const Remotes* const all = remotes();
+    for (Remotes::const_iterator it = all ? all->begin() : Remotes::const_iterator(); all && it != all->end(); ++it)
+    {
+        if (postOf(it->second) != post || static_cast<world::RemoteControlledObject*>(it->second)->getTeam() != team || postServes(*it->second))
+            continue;
+        world::IArmorGLComp* const armour = armourOf(it->second);
+        if (!armour || (!armour->isDestroyed() && armour->getHitPoints() > 0.0f))
+            return true;
+    }
+    return false;
+}
+
 // A bot at the post, or nobody: as if somebody stood beside what is still there.
 void followReach(double time)
 {
@@ -514,7 +529,7 @@ public:
         answer.left = std::max(answer.left, 0.0f);
         const bool lost = post >= 0 && !stands(team, post), away = !reaches(side.reach, asset);
         answer.ready = ready && !lost && !away;
-        answer.why = lost ? "destroyed" : away ? "far" : ready ? "" : "cooldown";
+        answer.why = lost ? isCut(team, post) ? "flag" : "destroyed" : away ? "far" : ready ? "" : "cooldown";
     }
 
     virtual const char* useAsset(int team, int asset, const Vec3& at)

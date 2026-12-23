@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
+#include <vector>
 
 namespace modernmenu {
 namespace {
@@ -55,6 +57,7 @@ bool Field::start()
         one.RegisterMember("amount", &ShownHit::amount);
         one.RegisterMember("head", &ShownHit::head);
         one.RegisterMember("kill", &ShownHit::kill);
+        one.RegisterMember("grows", &ShownHit::grows);
     }
     model.RegisterArray<std::vector<ShownHit>>();
     model.Bind("fieldHits", &m_hits);
@@ -257,20 +260,28 @@ void Field::follow(const FieldMoves& now, int width, int height, float ratio)
     if (!now.numbers.empty() || !m_hits.empty())
     {
         m_hits.resize(now.numbers.size());
-        for (std::size_t i = 0; i < m_hits.size(); ++i)
+        std::vector<std::pair<double, double>> places(m_hits.size());
+        for (std::size_t i = m_hits.size(); i-- > 0;)
         {
             const FieldNumber& one = now.numbers[i];
             ShownHit& hit = m_hits[i];
             // The newest is nearest to him, those before it rise above it. One that has no place in the world is beside the middle.
             const double up = 27.0 * one.above + 10.0 * std::min(1.0, one.age / 1.4);
-            hit.left = pixels(one.x * width + (one.free ? 74.0 * ratio : 0.0) - 60.0 * ratio);
-            hit.top = pixels(one.y * height - (30.0 + up) * ratio);
+            std::pair<double, double>& at = places[i];
+            at = std::make_pair(one.x * width + (one.free ? 74.0 * ratio : 0.0), one.y * height - (30.0 + up) * ratio);
+            for (std::size_t tries = 0; tries < m_hits.size(); ++tries)         // two men beside each other: none of the numbers lies on another
+                for (std::size_t k = i + 1; k < places.size(); ++k)
+                    if (std::fabs(places[k].first - at.first) < 58.0 * ratio && std::fabs(places[k].second - at.second) < 25.0 * ratio)
+                        at.second = places[k].second - 26.0 * ratio;
+            hit.left = pixels(at.first - 60.0 * ratio);
+            hit.top = pixels(at.second);
             char seen[16];
             std::snprintf(seen, sizeof seen, "%.2f", std::max(0.0, std::min(1.0, one.seen)) * (one.above ? 0.8 : 1.0));
             hit.seen = seen;
             hit.amount = std::to_string(one.amount);
             hit.head = one.head;
             hit.kill = one.kill;
+            hit.grows = one.grows;
         }
         m_model.DirtyVariable("fieldHits");
         m_changed = true;
