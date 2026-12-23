@@ -140,6 +140,9 @@ sounds only then. After that a weapon is made when somebody first takes it, in 4
 than its name, its type and a title. A kit of the mod may have such a weapon from the start. On the page that is the L85A2 with its Reflex on it, which can
 be exchanged or taken off; the kit itself stays as the mod has written it. "None of them" is `none` in a wish (`3:bf4_l85a2_reflex+none`).
 
+A mod may have some of them together alone, `WeaponTemplate.variant usrif_m16a4 acog+silencer usrif_m16a4_acog_s`: whoever takes the scope on the page
+gets the silencer with it.
+
 ## Who decides
 
 The server (`openbf2.kits.accessories`, on by default, and "Accessories" among the match rules). It takes what fits: known accessories with a rail of

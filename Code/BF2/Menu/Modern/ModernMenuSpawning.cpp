@@ -803,13 +803,7 @@ void fit(int slot, const std::string& accessory)
         here.item = standing;
         here.with.clear();
     }
-    std::vector<std::string> on = kits::worn(kits::rack(), here.item, here.with);
-    const std::vector<std::string>::iterator there = std::find(on.begin(), on.end(), accessory);
-    if (there != on.end())
-        on.erase(there);
-    else
-        on.insert(on.begin(), accessory);                       // the first of its type counts
-    here.with = kits::choiceFor(kits::rack(), here.item, on);
+    here.with = kits::choiceFor(kits::rack(), here.item, kits::pressed(kits::rack(), here.item, kits::worn(kits::rack(), here.item, here.with), accessory));
     bool standard = here.with.empty();
     for (const kits::Offer& offer : offers)
         standard = standard && !(offer.slot == slot && offer.item == here.item && !offer.own && !kits::asTheMod(team, place));

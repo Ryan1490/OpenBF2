@@ -172,6 +172,17 @@ void variants()
     both.push_back("silencer");
     check(choiceFor(rack, "l85_reflex", both) == both, "one more on it");
     check(readyMade(rack, "l85", both) == "l85_reflex_s", "which the mod has as well");
+
+    // pressed on the page
+    readAccessories("WeaponTemplate.variant m16 acog+silencer m16_acog_s\nWeaponTemplate.variant m16 reflex m16_reflex\n"
+                    "WeaponTemplate.variant m16 reflex+silencer m16_reflex_s\n", rack, complaints);
+    Names pair = acog;
+    pair.push_back("silencer");
+    check(pressed(rack, "m16", Names(), "reflex") == reflex && pressed(rack, "m16_reflex", reflex, "reflex").empty(), "it comes, and goes");
+    check(pressed(rack, "m16", Names(), "acog") == pair, "what the mod has together alone comes together");
+    check(pressed(rack, "m16_acog_s", pair, "silencer").empty() && pressed(rack, "m16_acog_s", Names(), "silencer") == pair, "goes together, and comes back");
+    check(pressed(rack, "m16", pair, "reflex") == both, "another sight, and the silencer stays");
+    check(pressed(rack, "m16", reflex, "silencer") == both && pressed(rack, "l85", both, "acog") == acog, "as near to what was on as the mod can");
 }
 
 int main()
