@@ -136,6 +136,7 @@ public:
     // The device shader record of a shader object; `dynamic` is set when the answer depends on parameter values (a selector) or the object is unknown.
     const Shader* planShader(uint32_t object,bool& dynamic) const;
     uint64_t parameterVersion(uint32_t parameter) const { return values_[parameter].version; }
+    uint64_t clock() const { return clock_; }   // the newest of all versions: the same again, and no parameter has another value than before
     // [CHOSEN, not recovered] For the calls of a draw, without the copies that getParameterDesc and getTexture make: the type code of what a
     // handle stands for (0 for none), and the place that holds a texture parameter (null for another type).
     uint32_t typeOf(Handle h) const { return viewShape(h).type; }
@@ -147,6 +148,8 @@ public:
     // The parameters the result of a state with an expression depends on; false when one of them is unknown.
     bool inputsOf(const Value& state,std::vector<uint32_t>& out) const;
     const uint32_t* parameterWords(uint32_t parameter) const { return values_[parameter].words; }
+    // Which number of a value, in the order of SetValue, a word of the storage of a whole parameter is; -1 for padding and for what has no such order.
+    int64_t packedPlace(uint32_t parameter,uint32_t word) const;
     size_t parameterWordCount(uint32_t parameter) const { return values_[parameter].size(); }
 private:
     // [CHOSEN, not recovered] Resolved parameter names (a lookup scanned every parameter and built strings; the

@@ -27,8 +27,61 @@
 
 namespace bf2d9 {
 
-DeviceLock::DeviceLock() : legacy_(std::getenv("BF2_DX_OLDLOCK") != nullptr) {}
+DeviceLock::DeviceLock() : plain_(std::getenv("BF2_DX_OLDLOCK") != nullptr || std::getenv("BF2_DX_LOCKSTATS") != nullptr) {}
+
+// The home thread has found a guest at the door: it goes out again and lets it finish.
+void DeviceLock::homeWaits()
+{
+    do {
+        inside_.store(0, std::memory_order_release);
+        { std::lock_guard<std::recursive_mutex> behind(guest_); }
+        for (unsigned tries = 0; guests_.load(std::memory_order_acquire); ++tries) { if (tries < 200) YieldProcessor(); else SwitchToThread(); }
+        inside_.exchange(1, std::memory_order_seq_cst);
+    } while (guests_.load(std::memory_order_seq_cst));
+}
+
+void DeviceLock::lockSlowly(DWORD me)
+{
+    (void)me;
+    if (plain_) {
+        if (!lockStatsOn()) { guest_.lock(); return; }
+        const unsigned c = lockStatsClass();
+        if (!guest_.try_lock()) {
+            const unsigned long long t0 = lockStatsNow();
+            guest_.lock();
+            lockStats().waitTicks[c].fetch_add(lockStatsNow() - t0, std::memory_order_relaxed);
+            lockStats().waits[c].fetch_add(1, std::memory_order_relaxed);
+        }
+        if (++guestDepth_ > 1) return;
+        lockStats().takes[c].fetch_add(1, std::memory_order_relaxed);
+        holdStart_ = lockStatsNow();
+        holdClass_ = c;
+        return;
+    }
+    guest_.lock();
+    if (++guestDepth_ > 1) return;
+    guests_.fetch_add(1, std::memory_order_seq_cst);
+    FlushProcessWriteBuffers();                     // the home thread's note that it is inside is visible from here on, or it will see this guest
+    for (unsigned tries = 0; inside_.load(std::memory_order_acquire); ++tries) {
+        if (tries < 2000) YieldProcessor();
+        else if (tries < 4000) SwitchToThread();
+        else Sleep(1);
+    }
+}
+
+void DeviceLock::unlockSlowly()
+{
+    if (plain_) {
+        if (lockStatsOn() && --guestDepth_ == 0 && holdStart_) {
+            lockStats().holdTicks[holdClass_].fetch_add(lockStatsNow() - holdStart_, std::memory_order_relaxed);
+            holdStart_ = 0;
+        }
+    } else if (--guestDepth_ == 0) guests_.fetch_sub(1, std::memory_order_release);
+    guest_.unlock();
+}
+#if BF2_DX_CONTEXTS
 namespace { thread_local DeviceLock* t_contextLock = nullptr; }
+#endif
 namespace {
 thread_local bool t_drawThread = false;
 }
@@ -72,8 +125,8 @@ void lockStatsReport(unsigned frames)
             log("perf:   %-34s %7.3f ms/frame  %7.1f calls/frame", all[i].first.c_str(), all[i].second.ticks * ms, all[i].second.calls / f);
     }
 }
-namespace { DeviceLock g_deviceLock; }
-DeviceLock& sharedMutex() { return g_deviceLock; }
+DeviceLock g_deviceLock;
+#if BF2_DX_CONTEXTS
 DeviceLock& deviceMutex() { return t_contextLock ? *t_contextLock : sharedMutex(); }
 void setContextLock(DeviceLock* lock) { t_contextLock = lock; }
 namespace { thread_local std::vector<std::timed_mutex*> t_checkedOut; }
@@ -113,16 +166,14 @@ void contextCheckin(std::timed_mutex& use)
     use.unlock();
 }
 void contextCheckinAll() { for (std::timed_mutex* m : t_checkedOut) m->unlock(); t_checkedOut.clear(); }
-Device* frameMemDevice(IDirect3DDevice9* device)
-{
-    Device* const d = static_cast<Device*>(device);
-    return (d && d->frameMemOn() && !contextBound() && !contextsRecording()) ? d : nullptr;
-}
+#endif
+#if BF2_DX_CONTEXTS
 IDirect3DDevice9* threadDevice(IDirect3DDevice9* owner)
 {
     Device* const c = Device::boundContext();
     return (c && static_cast<IDirect3DDevice9*>(c->ownerDevice()) == owner) ? static_cast<IDirect3DDevice9*>(c) : owner;
 }
+#endif
 
 #include "D9CapsData.inc"
 
@@ -473,6 +524,7 @@ void startSampler() { static std::once_flag once; std::call_once(once, [] { if (
 Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(parent), gpu_(std::move(gpu))
 {
     gpuRef_ = gpu_.get();
+    g_deviceLock.settle();
     startSampler();
     parent_->AddRef();
     // [CHOSEN, not recovered] BF2_DX_VSCOLORCLAMP=1: vs_1_x/vs_2_x colour outputs are clamped before interpolation, as Direct3D 9 does
@@ -511,7 +563,9 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     if (split_) translateThread_ = std::thread([this] { translateMain(); });
 }
 
+#if BF2_DX_CONTEXTS
 thread_local Device* Device::t_context_ = nullptr;
+#endif
 
 // A read-back needs the GPU to have run the list, but a recording context's list only runs after the join. Refused with a log line (first 8).
 void Device::refuseInContext(const char* what)
@@ -520,6 +574,7 @@ void Device::refuseInContext(const char* what)
     if (logged.fetch_add(1) < 8) log("[ctx] %s refused inside a recording context (a recorded list cannot read back)", what);
 }
 
+#if BF2_DX_CONTEXTS
 // ------------------------------------------------------------------------------------------------ recording contexts (M12c, alternative B)
 
 Device::Device(Device& owner, uint32_t slot) : parent_(owner.parent_), owner_(&owner), slot_(slot)
@@ -538,7 +593,7 @@ Device::Device(Device& owner, uint32_t slot) : parent_(owner.parent_), owner_(&o
     defaults();
 }
 
-void Device::bindContext(Device* context) { t_context_ = context; setContextLock(context ? &context->lock_ : nullptr); }
+void Device::bindContext(Device* context) { t_context_ = context; if (context) context->lock_.settle(); setContextLock(context ? &context->lock_ : nullptr); }
 
 Device* Device::context(uint32_t slot)
 {
@@ -717,6 +772,7 @@ bool Device::sealForContext()
     if (!items_.empty() || !list_.empty()) enqueue(false, 0);
     return true;
 }
+#endif // BF2_DX_CONTEXTS
 
 // [CHOSEN, not recovered] As Direct3D 9 does it, with a procedure of its own on the window: when another program gets the focus, a window in full screen
 // goes away and the device is lost. TestCooperativeLevel asks for a Reset once the window is back in front.
@@ -933,10 +989,10 @@ void Device::translateMain()
 
 void Device::syncGpu()
 {
-    if (t_context_) { refuseInContext("syncGpu"); return; }
-    if (!owner_ && (activeChildren_.load(std::memory_order_acquire) || pendingJobs_)) {   // Q1 check: this waits for the recording contexts; a lock the owner holds here that a worker needs would deadlock
+    if (boundContext()) { refuseInContext("syncGpu"); return; }
+    if (!owner_ && (activeChildren() || pendingJobs_)) {   // Q1 check: this waits for the recording contexts; a lock the owner holds here that a worker needs would deadlock
         static std::atomic<int> noted{ 0 };
-        if (noted.fetch_add(1) < 4) log("[ctx] syncGpu with recording contexts open (%u active): it waits for them", activeChildren_.load());
+        if (noted.fetch_add(1) < 4) log("[ctx] syncGpu with recording contexts open (%u active): it waits for them", activeChildren());
     }
     if (!async_) return;
     std::unique_lock<std::mutex> lock(queueMutex_);
@@ -1005,8 +1061,8 @@ void Device::enqueue(bool present, uint32_t interval)
 
 void Device::flush()
 {
-    if (t_context_) { refuseInContext("flush"); return; }   // a recorded list never sends itself
-    if (activeChildren_.load(std::memory_order_acquire)) { static std::atomic<int> noted{0}; if (noted.fetch_add(1) < 4) log("[ctx] flush with recording contexts not joined yet (the engine joins before its first world draw); the owner list goes first"); }
+    if (boundContext()) { refuseInContext("flush"); return; }   // a recorded list never sends itself
+    if (activeChildren()) { static std::atomic<int> noted{0}; if (noted.fetch_add(1) < 4) log("[ctx] flush with recording contexts not joined yet (the engine joins before its first world draw); the owner list goes first"); }
     D9_DEVICE_LOCK();
     if (list_.empty()) return;
     const unsigned long long started = perfNow();
@@ -1024,7 +1080,7 @@ void Device::flush()
 
 void Device::sendAhead(uint32_t atLeast)
 {
-    if (deferred_ || !aheadDraws_ || drawsSinceSent_ < atLeast || queriesOpen_ || t_context_ || activeChildren_.load(std::memory_order_relaxed)) return;
+    if (deferred_ || !aheadDraws_ || drawsSinceSent_ < atLeast || queriesOpen_ || boundContext() || activeChildren()) return;
     flush();        // with the submit thread, that one starts the card (submitMain)
     if (!async_) gpuRef_->start();
 }
@@ -1258,7 +1314,7 @@ HRESULT Device::UpdateTexture(IDirect3DBaseTexture9* source, IDirect3DBaseTextur
 
 HRESULT Device::GetRenderTargetData(IDirect3DSurface9* source, IDirect3DSurface9* destination)
 {
-    if (t_context_) { refuseInContext("GetRenderTargetData"); return D3DERR_INVALIDCALL; }
+    if (boundContext()) { refuseInContext("GetRenderTargetData"); return D3DERR_INVALIDCALL; }
     D9_DEVICE_LOCK();
     Surface* from = static_cast<Surface*>(source);
     Surface* to = static_cast<Surface*>(destination);
@@ -1373,6 +1429,7 @@ HRESULT Device::ColorFill(IDirect3DSurface9* surface, const RECT* rect, D3DCOLOR
 
 void Device::setTarget(Target& target, IDirect3DSurface9* surface)
 {
+    changed_ |= ChangedTargets | ChangedView;       // SetRenderTarget moves the viewport, too
     D9_DEVICE_LOCK();
     Surface* s = static_cast<Surface*>(surface);
     if (s) s->AddRef();
@@ -1441,14 +1498,15 @@ HRESULT Device::GetDepthStencilSurface(IDirect3DSurface9** out)
     return D3D_OK;
 }
 
+static const bool g_noReadOnlyDepth = std::getenv("BF2_DX_NOREADONLYDEPTH") != nullptr;
+
 bf2rhi::PassDesc Device::drawPass() const
 {
     bf2rhi::PassDesc pass = targetPass();
     // Drawn by pixel centres (drawPipeline), which wants no depth buffer. The last full-screen passes leave it bound without using it.
     if (pass.depth && pass.depth->samples > 1 && !state.render[D3DRS_MULTISAMPLEANTIALIAS] && !state.render[D3DRS_ZENABLE] && !state.render[D3DRS_STENCILENABLE])
         pass.depth.reset();
-    static const bool off = std::getenv("BF2_DX_NOREADONLYDEPTH") != nullptr;
-    if (off || !pass.depth || pass.depth->samples > 1 || !(pass.depth->usage & bf2rhi::UsageSampled)) return pass;
+    if (g_noReadOnlyDepth || !pass.depth || pass.depth->samples > 1 || !(pass.depth->usage & bf2rhi::UsageSampled)) return pass;
     const DWORD(&rs)[256] = state.render;
     const bool stencilWrites = rs[D3DRS_STENCILENABLE] && rs[D3DRS_STENCILWRITEMASK] != 0;
     if (rs[D3DRS_ZWRITEENABLE] || stencilWrites) return pass;
@@ -1463,7 +1521,6 @@ bf2rhi::PassDesc Device::drawPass() const
 
 bf2rhi::PassDesc Device::targetPass() const
 {
-    D9_DEVICE_LOCK();
     bf2rhi::PassDesc pass;
     for (uint32_t i = 0; i < 4; ++i) {
         if (!targets_[i].image) continue;
@@ -1478,7 +1535,6 @@ bf2rhi::PassDesc Device::targetPass() const
 
 void Device::usePass(const bf2rhi::PassDesc& pass)
 {
-    D9_DEVICE_LOCK();
     bool same = list_.inPass() && pass.colorCount == pass_.colorCount && pass.depth == pass_.depth && pass.depthReadOnly == pass_.depthReadOnly;
     for (uint32_t i = 0; same && i < pass.colorCount; ++i)
         same = pass.color[i].texture == pass_.color[i].texture && pass.color[i].face == pass_.color[i].face &&
@@ -1564,6 +1620,7 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
     // draw a quad per area with the clear values; the device state is restored afterwards
     State saved = state;
     holdAll(saved, true);
+    noteAll();
     struct Vertex { float x, y, z, rhw; DWORD color; };
     DWORD (&rs)[256] = state.render;
     rs[D3DRS_ALPHABLENDENABLE] = rs[D3DRS_ALPHATESTENABLE] = rs[D3DRS_SCISSORTESTENABLE] = 0;
@@ -1606,6 +1663,7 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
     }
     holdAll(state, false);
     state = saved; // takes over the holds
+    noteAll();
     return D3D_OK;
 }
 
@@ -1616,6 +1674,7 @@ void Device::defaults()
     D9_DEVICE_LOCK();
     holdAll(state, false);
     state = State();
+    noteAll();
     DWORD (&rs)[256] = state.render;
     auto f = [](float v) { DWORD d; std::memcpy(&d, &v, 4); return d; };
     rs[D3DRS_ZENABLE] = parameters_.EnableAutoDepthStencil ? D3DZB_TRUE : D3DZB_FALSE;
@@ -1673,7 +1732,9 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     if (!p) return D3DERR_INVALIDCALL;
     flush();
     syncGpu();
+#if BF2_DX_CONTEXTS
     for (auto& c : contexts_) if (c) c->releaseForReset();   // audit G: idle contexts let go of the old back buffer and bound objects
+#endif
     resetEmitted();
     if (deferred_) {   // nothing recorded may keep the old back buffer alive through the resize
         items_.clear();
@@ -1776,6 +1837,7 @@ std::atomic<unsigned long long> g_lastPresentTick{ 0 };
 // target back after every draw of that one frame. RETIRE-WHEN: the black far trunks and the shade brightness are found.
 std::atomic<unsigned long long> g_presentCount{ 0 };
 
+const bool g_pixelProbe = std::getenv("BF2_DX_PIXEL") != nullptr;
 void Device::pixelProbe()
 {
     struct Config { bool on = false; uint32_t x = 0, y = 0; unsigned long long frame = 0; };
@@ -1983,6 +2045,9 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
                 perf.link * ms, perf.pipeline * ms, perf.flush * ms, perf.present * ms, perf.effect * ms, perf.effectSave * ms, perf.effectApply * ms, perf.effectRestore * ms, perf.effectCommit * ms, perf.effectCommits / perf.frames,
                 perf.draws / perf.frames, perf.effectBegins / perf.frames, pipelines_.size(), interval, perf.listDraws / perf.frames);
         if (perf.lastWall)
+            log("perf: %llu draws/frame kept what the one before had worked out", perf.kept / perf.frames);
+        perf.kept = 0;
+        if (perf.lastWall)
             log("perf: constant packing %.2f ms/frame in the effect apply (%llu packs, %llu KB per frame, %llu blocks kept unchanged; the rest of apply is parameter evaluation and state setters)",
                 perf.effectPack * ms, perf.effectPacks / perf.frames, perf.effectPackBytes / 1024 / perf.frames, perf.effectPackSkips / perf.frames);
         if (perf.lastWall && (perf.effectPlanApplies || perf.effectOldApplies))
@@ -2121,6 +2186,7 @@ HRESULT Device::SetViewport(const D3DVIEWPORT9* v)
     D9_DEVICE_LOCK();
     if (!v) return D3DERR_INVALIDCALL;
     touch(state.viewport);
+    changed_ |= ChangedView;
     state.viewport = *v;
     return D3D_OK;
 }
@@ -2138,6 +2204,7 @@ HRESULT Device::SetScissorRect(const RECT* r)
     D9_DEVICE_LOCK();
     if (!r) return D3DERR_INVALIDCALL;
     touch(state.scissor);
+    changed_ |= ChangedView;
     state.scissor = *r;
     return D3D_OK;
 }
@@ -2172,6 +2239,8 @@ HRESULT Device::SetRenderState(D3DRENDERSTATETYPE id, DWORD value)
     D9_DEVICE_LOCK();
     if (static_cast<unsigned>(id) >= 256) return D3DERR_INVALIDCALL;
     touch(state.render[id]);
+    if (state.render[id] == value) return D3D_OK;
+    changed_ |= ChangedStates;
     state.render[id] = value;
     return D3D_OK;
 }
@@ -2203,11 +2272,16 @@ HRESULT Device::SetTexture(DWORD stage, IDirect3DBaseTexture9* texture)
     const int i = stageIndex(stage);
     if (i < 0) return D3DERR_INVALIDCALL;
     touch(state.textures[i]);
+    touch(state.sampler[i][0]);
+    if (state.textures[i] == texture) return D3D_OK;    // held by the state, so the address still stands for the same one
     bindHeld(state.textures[i], texture);
+    changedTextures_ |= 1u << i;
     const BaseTexture* t = fromInterface(texture);
     const DWORD depth = t && t->image && comparesDepth(t->image->d3dFormat) ? 1 : 0;
-    touch(state.sampler[i][0]);
-    state.sampler[i][0] = depth;
+    if (state.sampler[i][0] != depth) {
+        state.sampler[i][0] = depth;
+        changed_ |= ChangedShaders;                     // another version of the pixel shader reads it (linkPixel)
+    }
     return D3D_OK;
 }
 
@@ -2245,6 +2319,8 @@ HRESULT Device::SetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE id, DWORD value
     const int i = stageIndex(stage);
     if (i < 0 || static_cast<unsigned>(id) >= 14 || !static_cast<unsigned>(id)) return D3DERR_INVALIDCALL;
     touch(state.sampler[i][id]);
+    if (state.sampler[i][id] == value) return D3D_OK;
+    changedTextures_ |= 1u << i;
     state.sampler[i][id] = value;
     return D3D_OK;
 }
@@ -2270,6 +2346,9 @@ HRESULT Device::SetStreamSource(UINT stream, IDirect3DVertexBuffer9* buffer, UIN
     touch(state.streams[stream]);
     touch(state.streamOffset[stream]);
     touch(state.streamStride[stream]);
+    if (state.streams[stream] == static_cast<VertexBuffer*>(buffer) && state.streamOffset[stream] == offset && state.streamStride[stream] == stride) return D3D_OK;
+    changedStreams_ |= 1u << stream;
+    if (state.streamStride[stream] != stride) changed_ |= ChangedInput;
     bindHeld(state.streams[stream], static_cast<VertexBuffer*>(buffer));
     state.streamOffset[stream] = offset;
     state.streamStride[stream] = stride;
@@ -2295,6 +2374,7 @@ HRESULT Device::SetStreamSourceFreq(UINT stream, UINT setting)
     if (stream >= 16 || !setting || (!stream && (setting & D3DSTREAMSOURCE_INSTANCEDATA))) return D3DERR_INVALIDCALL;
     if (stream >= kStreams) return setting == 1 ? D3D_OK : D3DERR_INVALIDCALL;
     touch(state.streamFrequency[stream]);
+    changed_ |= ChangedInput;
     state.streamFrequency[stream] = setting == 1 ? 0 : setting;
     return D3D_OK;
 }
@@ -2399,6 +2479,7 @@ HRESULT StateBlock::Apply()
     holdAll(next, true);
     holdAll(device_->state, false);
     device_->state = next;
+    device_->noteAll();
     return D3D_OK;
 }
 
@@ -2422,6 +2503,7 @@ HRESULT Device::EndStateBlock(IDirect3DStateBlock9** out)
     // recording does not change the device
     holdAll(state, false);
     state = *beforeRecording_; // takes over the holds
+    noteAll();
     beforeRecording_.reset();
     *out = block;
     return D3D_OK;
@@ -2544,15 +2626,18 @@ HRESULT Device::CreateQuery(D3DQUERYTYPE type, IDirect3DQuery9** out)
 // ------------------------------------------------------------------------------------------------ drawing contexts, engine side (Switch.h)
 // [CHOSEN, not recovered] M12c: the engine plays a recorded list (shadow maps first) on a worker thread. The worker records into its own Device
 // (a context), the owner joins the finished recording in slot order before anything the owner queues later. See h1-h2-proposal.md.
+#if BF2_DX_CONTEXTS
 namespace bf2d9 {
 static thread_local void* t_effectManager = nullptr;
 void* threadEffectManager(void* installed) { return (t_effectManager && installed) ? t_effectManager : installed; }
 } // namespace bf2d9
+#endif
 
 namespace bf2gfx11 {
 
 IDirect3DDevice9* contextDevice(IDirect3DDevice9* owner) { return bf2d9::threadDevice(owner); }
 void setDrawLabel(const char* label) { bf2d9::drawLabelSet(label); }
+#if BF2_DX_CONTEXTS
 
 void* contextOpen(IDirect3DDevice9* ownerDevice, unsigned slot, bool sealOwner, bool ordered)
 {
@@ -2594,5 +2679,6 @@ void contextJoin(IDirect3DDevice9* ownerDevice)
 {
     if (ownerDevice && active()) static_cast<bf2d9::Device*>(ownerDevice)->joinPending();
 }
+#endif
 
 } // namespace bf2gfx11

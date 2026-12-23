@@ -180,6 +180,18 @@ std::vector<Runtime::Component> Runtime::components(Handle h) const try {
     if(!result.empty() && result.back().word>=values_[h.parameter].size()) refuse("Runtime::components","Malformed numeric parameter storage");
     return result;
 } catch(const Refused&) {return {};} // The typed accessors and Set/GetValue then fail.
+int64_t Runtime::packedPlace(uint32_t parameter,uint32_t word) const {
+    const Handle whole{parameter,UINT32_MAX,UINT32_MAX,UINT32_MAX};
+    const Value* v=value(whole);
+    if(!v || word>=values_[parameter].size()) return -1;
+    const Type& t=v->type;
+    if(!structType(t)) return numeric(t) && t.columns && word%4<t.columns?int64_t(word/4)*t.columns+word%4:-1;
+    Handle one=whole;one.element=t.elements?0:UINT32_MAX;
+    const auto parts=components(one);const size_t stride=structWords(t);
+    if(parts.empty() || !stride) return -1;
+    for(size_t i=0;i<parts.size();++i) if(parts[i].word==word%stride) return int64_t(word/stride*parts.size()+i);
+    return -1;
+}
 static size_t parameterBytes(const Type& t) {
     if(numeric(t))return size_t(t.rows)*t.columns*4*elements(t);
     if(t.cls==5) {size_t count=0;for(const auto& member:t.members)count+=parameterBytes(member);return count*elements(t);}

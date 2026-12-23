@@ -2,6 +2,8 @@
 // layer. The facade is the one the macOS and Linux ports use (Platform/Gfx/Metal/Effect.cpp); only the compile
 // route and the shader constants differ. Entry points: bf2d9_D3DXCreateEffect and friends (D9.h).
 #include "D9Device.h"
+#include "../DirectPass.h"
+#include "../Switch.h"
 #include "../fx/Sm5Compiler.h"
 #include <d3dcompiler.h>
 #include <wrl/client.h>
@@ -22,3 +24,8 @@ struct Scope { explicit Scope(Point) {} };
 
 #define BF2_FX_FACADE_D3D11 1
 #include "../../Gfx/Metal/Effect.cpp"
+
+namespace bf2gfx11 {
+uint64_t g_directWrites = 0;
+DirectPass* directPass(ID3DXEffect* effect) { return effect && active() ? static_cast<::Effect*>(effect)->directPass() : nullptr; }
+}

@@ -91,6 +91,8 @@ public:
     bool effectConstants = false;
     std::vector<uint8_t> constants;
     uint64_t constantsWritten = 0;            // nextSerial() of the last write to `constants`: the same number, the same bytes
+    const void* directBy = nullptr;           // the plan of the pass whose parameters the engine writes into `constants` itself (EffectPlan.inc)
+    std::vector<uint32_t> resultsMadeOf;      // the inputs of the preshader whose results stand in `constants`
     uint32_t constantSize = 0;
     HRESULT STDMETHODCALLTYPE GetFunction(void* out, UINT* size) override { return functionBytes(code, out, size); }
 };
@@ -106,6 +108,8 @@ public:
     bool effectConstants = false;
     std::vector<uint8_t> constants;
     uint64_t constantsWritten = 0;            // nextSerial() of the last write to `constants`: the same number, the same bytes
+    const void* directBy = nullptr;           // see VertexShader, both
+    std::vector<uint32_t> resultsMadeOf;
 
     struct Linked {
         bf2rhi::ShaderRef shader;
@@ -314,18 +318,31 @@ public:
     uint64_t sentLists() const { return sentLists_; }    // lists handed to the graphics card so far (draw thread)
     // The device whose list the calling thread records into: the context bound to this thread when it belongs to this device, else this device.
     // Resource objects (queries, buffer and texture uploads) hold the owner and write through active().
+#if BF2_DX_CONTEXTS
     static Device* boundContext() { return t_context_; }
     ContextConstants* constantSlot(const void* shader) { return &constantSlots_[shader]; }
     ContextLocal* localSlot(const void* key) { return &locals_[key]; }
     uint64_t epoch() const { return epoch_; }
+#else
+    static Device* boundContext() { return nullptr; }
+#endif
     // The effect block a draw of this device reads for a shader: a context's own, else the one inside the shader object (null: none, the device registers are the source).
     const std::vector<uint8_t>* effectBlock(const void* shader, bool held, const std::vector<uint8_t>& own) const {
+#if BF2_DX_CONTEXTS
         if (owner_) { const auto it = constantSlots_.find(shader); if (it != constantSlots_.end() && it->second.held) return &it->second.bytes; }
+#else
+        (void)shader;
+#endif
         return held ? &own : nullptr;
     }
     static void refuseInContext(const char* what);
     Device* ownerDevice() const { return owner_; }
     Device* home() { return owner_ ? owner_ : this; }   // what the objects a context creates call their device
+#if !BF2_DX_CONTEXTS
+    Device& active() { return *this; }
+    uint32_t activeChildren() const { return 0; }
+    void joinPending() {}
+#else
     Device& active() { return (t_context_ && t_context_->owner_ == this) ? *t_context_ : *this; }
     static void bindContext(Device* context);   // this thread records into `context` (null: back to the main device)
     Device* context(uint32_t slot);             // the recording context of a slot, created at first use (owner thread)
@@ -345,12 +362,14 @@ public:
     // goes to the submit thread as a job of its own. False when the owner has no submit thread (a context only works with one).
     bool sealForContext();
     void releaseForReset();                     // context (owner thread, no worker active): drop targets, bound objects and the recording, so a reset can free the back buffer (audit G)
+#endif
     bool resetting() const { return resetting_.load(std::memory_order_acquire); }   // owner: a Reset is running, no context may open
     uint32_t recordedPackets() const { return packetCount_; }   // [TEMP] counter for the per-list log
     void flush(); // sends the recorded commands to the GPU
 
-    // For the effect layer: bind shaders and their constant blocks.
+    // For the effect layer: bind shaders and their constant blocks. Whoever writes to it says so to noteAll(), or to the bit of what it writes (changed_).
     State state;
+    void noteAll() { changed_ = ChangedAll; changedTextures_ = changedStreams_ = ~0u; }
 
     // Setters call this so that a state block being recorded knows what it holds.
     template<class T> void touch(const T& field)
@@ -474,7 +493,9 @@ public:
 private:
     Device* owner_ = nullptr;                   // set on a recording context
     uint32_t slot_ = 0;
+#if BF2_DX_CONTEXTS
     static thread_local Device* t_context_;     // the context this thread records into
+#endif
     std::vector<std::unique_ptr<Device>> contexts_;   // by slot (owner)
     DeviceLock lock_;                           // the lock of this context's thread (see deviceMutex)
     std::mutex childMutex_;                     // context: guards finished_/childDone_/childActive_
@@ -497,6 +518,26 @@ private:
     void setTarget(Target& target, IDirect3DSurface9* surface);
     void defaults();
     bool prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, DWORD fvf);
+    // [CHOSEN, not recovered] What has changed since prepareDraw last worked out a whole draw. Most draws of a frame differ from the one before by constants,
+    // textures and buffers alone: with no bit of changed_ set, the shaders, the pass, the pipeline and the layout of the vertices still stand, and only
+    // the textures, samplers and streams of the masks are looked at. Every setter that changes a value notes it here; whatever writes state into the list behind
+    // the draws goes through resetEmitted(), which notes everything. BF2_DX_NOKEPT=1 works out every draw as before.
+    enum : uint32_t { ChangedStates = 1, ChangedShaders = 2, ChangedInput = 4, ChangedTargets = 8, ChangedView = 16, ChangedList = 32, ChangedAll = 63 };
+    uint32_t changed_ = ChangedAll;
+    uint32_t changedTextures_ = ~0u;                    // by stage: the texture or a state of its sampler
+    uint32_t changedStreams_ = ~0u;                     // by stream
+    struct Kept {
+        VertexShader* vs = nullptr;                     // those of the draw, the ones the layer makes for a missing one included
+        PixelShader* ps = nullptr;
+        PixelShader::Linked* linked = nullptr;
+        VertexDeclaration* declaration = nullptr;
+        D3DPRIMITIVETYPE type = D3DPT_TRIANGLELIST;
+        bool passReadsTextures = false;                 // whether the pass is read-only for its depth hangs on the textures (drawPass)
+        uint32_t converted = 0;                         // streams with elements the layer converts: looked at in every draw
+    } kept_;
+    void emitDrawConstants(VertexShader* vs, PixelShader* ps, const PixelShader::Linked* linked);
+    void emitDrawTextures(const PixelShader::Linked* linked, uint32_t stages, const bf2rhi::PassDesc& pass);
+    void bindStreams();
     bool msaaMismatch(const char* what);   // a colour target and the depth buffer with different sample counts (D3D9 refuses the draw/clear)
     VertexDeclaration* declarationForFvf(DWORD fvf);
     const bf2rhi::SamplerRef& samplerFor(const DWORD (&s)[14]);
@@ -516,6 +557,7 @@ private:
         uint32_t missing = 0;
         uint32_t extra[kStreams] = {};
         std::vector<ConvertedElement> converted[kStreams];
+        uint32_t convertedStreams = 0;        // a bit per stream that has some
     };
     std::unordered_map<std::string, ElementPlan> elementPlans_;
     struct PlanKey { uint64_t vertex, declaration; UINT stride[kStreams]; };
@@ -740,6 +782,10 @@ private:
 };
 
 // BF2_DX_FRAMEMEM: the device an effect packs constant blocks into on this thread (null: use the shader vectors). Owner device only, never while drawing contexts record.
-Device* frameMemDevice(IDirect3DDevice9* device);
+inline Device* frameMemDevice(IDirect3DDevice9* device)
+{
+    Device* const d = static_cast<Device*>(device);
+    return (d && d->frameMemOn() && !contextBound() && !contextsRecording()) ? d : nullptr;
+}
 
 } // namespace bf2d9

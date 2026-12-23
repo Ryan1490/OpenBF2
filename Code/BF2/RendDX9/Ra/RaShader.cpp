@@ -7,6 +7,7 @@
 
 #include "../../../RendDX9Abi/ThunkAbi.h"
 #include "RaShader.h"
+#include "RaDirect.h"                          // [CHOSEN, not recovered]
 #include "../../Core/EventManager.h"
 #include "../../Core/StringUtil.h"           // getLowerCase (sub_10074E80)
 #include "../FrameMeasure.h"               // [CHOSEN] BF2_MEASURE, off by default
@@ -467,6 +468,26 @@ void* raHolderBytes()               { return holderTable(kRaHolderBytesVtable); 
 void* raHolderMat4Array()           { return holderTable(kRaHolderMat4ArrayVtable); }
 void* raHolderVec4Array()           { return holderTable(kRaHolderVec4ArrayVtable); }
 void* raHolderLightRecordPointer()  { return holderTable(kRaHolderLightRecordPointerVtable); }
+
+// [CHOSEN, not recovered] RaDirect.h.
+RaHolderKind raHolderKind(const void* table)
+{
+    const struct { void* const* table; RaHolderKind kind; } kinds[] =
+    {
+        { kRaHolderVec4Vtable, RaHolderIsVec4 },           { kRaHolderFloatSplatVtable, RaHolderIsFloatSplat },
+        { kRaHolderFloatVtable, RaHolderIsFloat },         { kRaHolderVec3Vtable, RaHolderIsVec3 },
+        { kRaHolderVec2Vtable, RaHolderIsVec2 },           { kRaHolderIntVtable, RaHolderIsInt },
+        { kRaHolderBoolVtable, RaHolderIsBool },           { kRaHolderMat4Vtable, RaHolderIsMat4 },
+        { kRaHolderMat4ArrayVtable, RaHolderIsMat4Array }, { kRaHolderVec4ArrayVtable, RaHolderIsVec4Array },
+        { kRaHolderMatrixPointerArrayVtable, RaHolderIsMatrixPointers }, { kRaHolderBytesVtable, RaHolderIsBytes },
+        { kRaHolderLightRecordPointerVtable, RaHolderIsLightPointer },
+        { kRaHolderTextureVtable, RaHolderIsTexture },     { kRaHolderEngineTextureVtable, RaHolderIsEngineTexture }
+    };
+    for (unsigned int i = 0; i < sizeof kinds / sizeof kinds[0]; ++i)
+        if (table == static_cast<const void*>(kinds[i].table))
+            return kinds[i].kind;
+    return RaHolderOther;
+}
 
 // Copies the selected light into shared scratch storage and halves its color/intensity words.
 // Returns borrowed static storage, overwritten by the next call.
@@ -1102,6 +1123,7 @@ RaShader::RaShader(const std::string& shaderName, void* renderQueue)
     m_softens = false;                                           // [CHOSEN, not recovered]
     m_soaked = 0;                                                // [CHOSEN, not recovered]
     m_soakedSet = false;                                         // [CHOSEN, not recovered]
+    m_direct = 0;                                                // [CHOSEN, not recovered]
 
     // The technique map at +0x158 is constructed empty too (sub_1004CAF0's 24-byte sentinel).
 
@@ -1264,6 +1286,7 @@ void RaShader::beginPass(unsigned int pass)
 {
     if (m_effect)
         static_cast<ID3DXEffect*>(m_effect)->BeginPass(pass);
+    m_direct = m_effect ? raDirectOpen(this) : 0;                // [CHOSEN, not recovered]
     // [CHOSEN, not recovered] docs/maps.md: from kilometres above, a leaf takes the smallest levels of its texture, and in those
     // of many trees nothing is left of it. Four levels up; after the pass, whose sampler asks for 0. The pop in end() takes it back.
     if (m_effect && geom::everyTree() && ::_strnicmp(m_name.c_str(), "Leaf", 4) == 0)
@@ -1273,6 +1296,7 @@ void RaShader::beginPass(unsigned int pass)
 // PE 0x1004AF10.
 void RaShader::endPass()
 {
+    m_direct = 0;                                                // [CHOSEN, not recovered]
     if (m_effect)
         static_cast<ID3DXEffect*>(m_effect)->EndPass();
 }
@@ -1281,7 +1305,9 @@ void RaShader::endPass()
 // entry's lighting.tail0FC onto the device as a clip plane, indexed from 0.
 void RaShader::applyInstanceParameters(RenderQueueEntry* entry)
 {
-    if (m_effect)
+    if (m_direct)
+        raDirectApply(m_direct, this, entry, true);               // [CHOSEN, not recovered]
+    else if (m_effect)
         applyParameterSet(m_instanceParameters, entry);           // sub_1004B210(this + 0x08)
 
     // [CHOSEN, not recovered] docs/weather.md: the water and the snow on the object. They wait beside the mark of the first
@@ -1310,7 +1336,9 @@ void RaShader::applyInstanceParameters(RenderQueueEntry* entry)
 // +0x14, sub_1004B280.
 void RaShader::applyTemplateParameters(RenderQueueEntry* entry)
 {
-    if (m_effect)
+    if (m_direct)
+        raDirectApply(m_direct, this, entry, false);              // [CHOSEN, not recovered]
+    else if (m_effect)
         applyParameterSet(m_templateParameters, entry);           // sub_1004B210(this + 0xA8)
 }
 
@@ -1366,7 +1394,10 @@ void RaShader::draw(RenderQueueEntry* entry)
     if (!primitiveCount)
         return;
 
-    stateManagerPreDrawApply();
+    if (m_direct)
+        raDirectPreDraw(m_direct, this, entry);                  // [CHOSEN, not recovered]
+    else
+        stateManagerPreDrawApply();
 
     const int startIndex  = reinterpret_cast<IntSlotFn>(slots[0x20 / 4])(material)
                           + static_cast<int>(entry->lighting.tail10C);

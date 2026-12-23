@@ -101,6 +101,8 @@ struct RaBoundParameter
 
 // RaShader's +0x134 byte is set on construction/build but its purpose is [UNRESOLVED].
 // The unused dword at +0x164 is also [UNRESOLVED].
+struct RaDirect;
+
 class RaShader
 {
 public:
@@ -173,6 +175,7 @@ public:
     bool                 m_softens;                  // [CHOSEN, not recovered] docs/steady-image.md
     void*                m_soaked;                   // [CHOSEN, not recovered] docs/weather.md: the effect's Soaked, or 0
     bool                 m_soakedSet;                //   and whether it holds water or snow
+    RaDirect*            m_direct;                   // [CHOSEN, not recovered] RaDirect.h: the open pass takes its parameters without the effect
     void*                m_queueProfiler;            // +0x154  ctor: 0; the draw walk stores the
                                                      //         queue's +0x10 bracket here before begin
     // +0x158: technique-name hash (raHashString, unsigned order) -> D3DXHANDLE. The shipped

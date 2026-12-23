@@ -498,8 +498,12 @@ struct EffectLive {
     EffectLive(const EffectLive& base, bool) : runtime(base.runtime, true), generation(base.generation), current(base.current) {}
 };
 // Asked for several times in every call of an effect: a plain constant, without the test that a static of the function makes each time.
+#if defined(BF2_FX_FACADE_D3D11) && !BF2_DX_CONTEXTS
+constexpr bool contextEffectsOn() { return false; }        // no recording contexts in this build (D9Internal.h)
+#else
 const bool g_contextEffects = std::getenv("BF2_DX_CTXEFFECT") != nullptr && std::getenv("BF2_DX_CTXEFFECT")[0] == '1';
 inline bool contextEffectsOn() { return g_contextEffects; }
+#endif
 
 // [CHOSEN, not recovered] A texture parameter counts its texture through a shared_ptr, whose count is a small piece of memory of its own: one for each
 // texture of each draw. Every thread keeps a few of those it is done with for its next ones. Nothing runs when a thread ends: effects are released
@@ -829,7 +833,7 @@ public:
     }
     bf2fx::Handle parameter(D3DXHANDLE h) const {
         checkout();
-        const_cast<EffectBase*>(this)->pullShared();
+        if (pool) const_cast<EffectBase*>(this)->pullShared();
         bf2fx::Handle found;
         if (const auto* i = info(h)) found = i->kind == HandleInfo::Parameter ? bf2fx::Handle{i->a, i->b, i->c, i->d} : bf2fx::Handle{};
         else found = h ? namedParameter(h) : bf2fx::Handle{};
@@ -1023,7 +1027,7 @@ public:
         return true;
     }
     HRESULT result(bool ok, bool write) {
-        if (ok && write) { touch(); pushShared(live().lastParameter); }
+        if (ok && write) { touch(); if (pool) pushShared(live().lastParameter); }
         return ok ? D3D_OK : D3DERR_INVALIDCALL;
     }
     HRESULT STDMETHODCALLTYPE SetValue(D3DXHANDLE h, LPCVOID data, UINT bytes) override {
@@ -1591,12 +1595,14 @@ public:
         if (vertex) {
             auto* target = static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second));
             target->constants.swap(packed);
+            target->resultsMadeOf.clear();
             target->constantsWritten = bf2d9::nextSerial();
             target->frameBlock = bf2d9::FrameBlock();   // the vector is the source again
             target->effectConstants = true;
         } else {
             auto* target = static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second));
             target->constants.swap(packed);
+            target->resultsMadeOf.clear();
             target->constantsWritten = bf2d9::nextSerial();
             target->frameBlock = bf2d9::FrameBlock();
             target->effectConstants = true;

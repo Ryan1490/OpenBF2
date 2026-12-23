@@ -24,6 +24,7 @@
         bool hasHandle = false;
         bf2fx::Handle texture;              // the texture parameter
         std::vector<std::pair<DWORD, DWORD>> states;   // (D3DSAMP_*, word), without the texture
+        bool taken = false;                 // the engine sets the texture itself (DirectPass)
     };
     struct PlanOp {
         enum Kind : std::uint8_t { Render, Stage, SamplerState, Shader, Sampler, Generic, Dynamic } kind = Render;
@@ -36,6 +37,7 @@
         std::uint64_t stamp = 0;            // Dynamic: the newest write to one of them when `computed` was made
         bf2fx::Value computed;
         std::uint32_t sampler = 0;          // Sampler: index into PassPlan::samplers
+        bool taken = false;                 // Dynamic: the engine sets the state itself (DirectPass)
     };
     struct DirectRun { std::uint32_t parameter, source, byteOffset, words, srcType, dstKind; };   // raw copy when srcType and dstKind are both Float, else per word through the same conversion as the register image
     struct PlanShader {
@@ -47,7 +49,8 @@
         std::vector<std::uint8_t> base;     // constant buffer bytes with the static constants, zero elsewhere
         std::vector<DirectRun> runs;        // those of one parameter lie together
         struct Source { std::uint32_t parameter, first, end; };
-        std::vector<Source> sources;        // the parameters of `runs`, each with its part of them
+        std::vector<Source> sources;        // the parameters of `runs`, each with its part of them, without those the engine writes itself (DirectPass)
+        std::vector<Source> allSources;     // with them
         struct Result { std::uint32_t place, byteOffset, dstKind; };
         const bf2fx::Runtime::Preshader* preshader = nullptr;   // its results go into the bytes too
         std::vector<Result> results;
@@ -63,6 +66,10 @@
         std::vector<PlanOp> ops;
         std::vector<PlanSampler> samplers;
         std::vector<PlanShader> shaders;
+        std::vector<std::uint32_t> commitOps;   // those of `ops` that CommitChanges sends again
+#if defined(BF2_FX_FACADE_D3D11)
+        std::shared_ptr<bf2gfx11::DirectPass> direct;
+#endif
     };
     std::vector<std::vector<PassPlan>>& planStore() {   // [technique][pass] of the instance in use (owner or this context)
         Live& l = live();
@@ -226,10 +233,11 @@
                             if (ps.sources.empty() || ps.sources.back().parameter != ps.runs[i].parameter) ps.sources.push_back({ ps.runs[i].parameter, i, i });
                             ps.sources.back().end = i + 1;
                         }
+                        ps.allSources = ps.sources;
                     }
                     ps.bare = !bf2gfx11::constantBufferSize(*shader);
                     if (!ps.direct) {
-                        ps.base.clear(); ps.runs.clear(); ps.results.clear(); ps.preshader = nullptr;
+                        ps.base.clear(); ps.runs.clear(); ps.sources.clear(); ps.results.clear(); ps.preshader = nullptr;
                         if (planChecking()) {
                             static std::set<std::string> seen;
                             const std::string line = desc.techniques[std::size_t(live().current)].name + (ps.vertex ? " vertex: " : " pixel: ") +
@@ -278,6 +286,8 @@
             } else { why = "state id " + std::to_string(st.id); return false; }
             plan.ops.push_back(op);
         }
+        plan.commitOps.clear();
+        for (std::uint32_t i = 0; i < plan.ops.size(); ++i) if (plan.ops[i].kind == PlanOp::Dynamic || plan.ops[i].kind == PlanOp::Sampler) plan.commitOps.push_back(i);
         return true;
     }
 
@@ -309,7 +319,7 @@
         static const bool keepNull = std::getenv("BF2_DX_OLDNULLTEX") == nullptr;
         const std::shared_ptr<void>* const held = p.hasHandle ? live().runtime.heldTexture(p.texture) : nullptr;
         void* const tex = held ? held->get() : nullptr;
-        if (p.hasTexture && !(keepNull && !tex)) texture(p.index, static_cast<IDirect3DBaseTexture9*>(tex));
+        if (p.hasTexture && !p.taken && !(keepNull && !tex)) texture(p.index, static_cast<IDirect3DBaseTexture9*>(tex));
         if (!commit) for (const auto& s : p.states) samplerState(p.index, s.first, s.second);
     }
 
@@ -325,30 +335,138 @@
     }
 #endif
 
+#if defined(BF2_FX_FACADE_D3D11)
+    // Copies the parameters of `sources` written after `after` into the constants of a shader, and what its preshader makes of them. False: there was nothing to copy.
+    // `madeOf`: the inputs the results that stand in `out` were made from, null when nobody keeps them.
+    bool planWrite(const PlanShader& ps, const std::vector<PlanShader::Source>& sources, std::uint8_t* out, std::uint64_t after, std::vector<std::uint32_t>* madeOf) {
+        const bf2fx::Runtime& runtime = live().runtime;
+        bool wrote = false;
+        for (const auto& from : sources) {
+            if (after && runtime.parameterVersion(from.parameter) <= after) continue;
+            wrote = true;
+            const std::uint32_t* const parameter = runtime.parameterWords(from.parameter);
+            for (std::uint32_t at = from.first; at < from.end; ++at) {
+                const DirectRun& r = ps.runs[at];
+                const std::uint32_t* words = parameter + r.source;
+                std::uint8_t* to = out + r.byteOffset;
+                if (r.srcType == bf2fx::Float && r.dstKind == bf2fx::Float) {
+                    switch (r.words) {   // a known size is copied in place, without a call: one word for a turned matrix, four for a row
+                    case 1: std::memcpy(to, words, 4); break;
+                    case 3: std::memcpy(to, words, 12); break;
+                    case 4: std::memcpy(to, words, 16); break;
+                    default: std::memcpy(to, words, std::size_t(r.words) * 4); break;
+                    }
+                    continue;
+                }
+                for (std::uint32_t k = 0; k < r.words; ++k) {   // the conversion of the register image and of packConstantBuffer, word for word
+                    const float f = float(number(words[k], r.srcType));
+                    std::uint32_t bits;
+                    if (r.dstKind == bf2fx::Float) std::memcpy(&bits, &f, 4);
+                    else if (r.dstKind == bf2fx::Bool) bits = f != 0.0f;
+                    else bits = static_cast<std::uint32_t>(static_cast<std::int32_t>(f));
+                    std::memcpy(to + k * 4, &bits, 4);
+                }
+            }
+        }
+        if (ps.results.empty() || (after && planNewestInput(ps) <= after)) return wrote;
+        // The light of a leaf: its direction is another for every tree, the colours the preshader works with are not.
+        if (madeOf) {
+            const auto& loads = ps.preshader->loads;
+            bool same = after && madeOf->size() == loads.size();
+            madeOf->resize(loads.size());
+            for (std::size_t i = 0; i < loads.size(); ++i) {
+                const std::uint32_t word = runtime.parameterWords(loads[i].parameter)[loads[i].source];
+                same = same && (*madeOf)[i] == word;
+                (*madeOf)[i] = word;
+            }
+            if (same) return wrote;
+        }
+        static thread_local std::vector<double> row;
+        runtime.run(*ps.preshader, row);
+        for (const auto& r : ps.results) {
+            const float f = float(row[r.place]);
+            std::uint32_t bits;
+            if (r.dstKind == bf2fx::Float) std::memcpy(&bits, &f, 4);
+            else if (r.dstKind == bf2fx::Bool) bits = f != 0.0f;
+            else bits = static_cast<std::uint32_t>(static_cast<std::int32_t>(f));
+            std::memcpy(out + r.byteOffset, &bits, 4);
+        }
+        return true;
+    }
+    // BF2_DX_PLANCHECK=2: the pieces have to make the same bytes as all of it.
+    void planPiecesChecked(const PlanShader& ps, const std::vector<std::uint8_t>& bytes) {
+        static unsigned pieces = 0, wrong = 0;
+        std::vector<std::uint8_t> whole = ps.base;
+        planWrite(ps, ps.sources, whole.data(), 0, nullptr);
+        if (whole != bytes && ++wrong <= 20)
+            std::fprintf(stderr, "[PLAN] DIFFERENCE in the constants written in pieces: technique %s\n", live().runtime.description().techniques[std::size_t(live().current)].name.c_str());
+        if (++pieces % 50000 == 0) std::fprintf(stderr, "[PLAN] %u constant blocks written in pieces, %u wrong\n", pieces, wrong);
+    }
+    std::uint64_t planNewestInput(const PlanShader& ps) const {
+        std::uint64_t at = 1;
+        if (ps.preshader) for (const std::uint32_t p : ps.preshader->parameters) at = std::max(at, live().runtime.parameterVersion(p));
+        return at;
+    }
+    // The shader object of the layer behind a shader of a plan. A pass whose parameters the engine writes leaves its mark on it (`directBy`): another plan for the
+    // same object finds numbers there that it does not know, and makes all of them again.
+    struct ShaderSide { std::vector<std::uint8_t>* bytes; bool* held; bf2d9::FrameBlock* frame; std::uint64_t* written; const void** directBy; std::vector<std::uint32_t>* madeOf; };
+    static ShaderSide sideOf(const PlanShader& ps) {
+        if (ps.vertex) {
+            auto* const v = static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject));
+            return { &v->constants, &v->effectConstants, &v->frameBlock, &v->constantsWritten, &v->directBy, &v->resultsMadeOf };
+        }
+        auto* const p = static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject));
+        return { &p->constants, &p->effectConstants, &p->frameBlock, &p->constantsWritten, &p->directBy, &p->resultsMadeOf };
+    }
+#endif
+
+#if defined(BF2_FX_FACADE_D3D11) && !BF2_DX_CONTEXTS
+    // The usual case of the branch below: one thread, constants kept in the shader object. What was written to a parameter since the last time goes in, by one look at each.
+    void planConstants(PlanShader& ps) {
+        const ShaderSide side = sideOf(ps);
+        const std::uint64_t clock = live().runtime.clock();
+        const bool foreign = *side.directBy && *side.directBy != &ps;
+        std::uint64_t since = 0;
+        if (!foreign && ps.object == static_cast<const void*>(ps.deviceObject) && *side.held && !side.frame->size && side.bytes->size() == ps.base.size()) {
+            if (ps.stamp == clock) { ++bf2d9::perfStats().effectPlanFast; return; }
+            since = ps.stamp;
+        }
+        if (foreign) *side.directBy = nullptr;
+        if (!since) { *side.bytes = ps.base; *side.frame = bf2d9::FrameBlock(); }
+        if (planWrite(ps, ps.sources, side.bytes->data(), since, side.madeOf) || !since) {
+            *side.written = bf2d9::nextSerial();
+            ++bf2d9::perfStats().effectPlanPacks;
+            if (since && planCheckLevel() == 2) planPiecesChecked(ps, *side.bytes);
+        } else ++bf2d9::perfStats().effectPackSkips;
+        *side.held = true;
+        ps.stamp = clock;
+        ps.object = static_cast<const void*>(ps.deviceObject);
+    }
+#endif
+
     void planShaderRun(PlanShader& ps, PassPlan& plan, bool commit) {
         (void)commit;
         bool done = false;
 #if defined(BF2_FX_FACADE_D3D11)
         if (ps.bare) done = true;
+#if !BF2_DX_CONTEXTS
+        else if (ps.direct && !planChecking() && !bf2d9::frameMemDevice(dev())) { planConstants(ps); done = true; }
+#endif
         else if (ps.direct) {
             const bf2fx::Runtime& runtime = live().runtime;
             const std::uint64_t generation = live().generation;
-            const auto newestInput = [&] { std::uint64_t at = 1; if (ps.preshader) for (const std::uint32_t p : ps.preshader->parameters) at = std::max(at, runtime.parameterVersion(p)); return at; };
-            const auto newest = [&] { std::uint64_t at = newestInput(); for (const auto& from : ps.sources) at = std::max(at, runtime.parameterVersion(from.parameter)); return at; };
+            const auto newest = [&] { std::uint64_t at = planNewestInput(ps); for (const auto& from : ps.sources) at = std::max(at, runtime.parameterVersion(from.parameter)); return at; };
             std::uint64_t stamp = 0, since = 0;      // since: the bytes are there as of that write, only what was written later goes in
             bf2d9::ContextConstants* const slot = bf2d9::contextConstants(bf2d9::shaderKey(ps.deviceObject, ps.vertex));   // Q1: a recording context packs into its own block
-            std::vector<std::uint8_t>& bytes = slot ? slot->bytes : (ps.vertex
-                ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->constants
-                : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->constants);
-            bool& held = slot ? slot->held : (ps.vertex
-                ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->effectConstants
-                : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->effectConstants);
+            const ShaderSide side = sideOf(ps);
+            std::vector<std::uint8_t>& bytes = slot ? slot->bytes : *side.bytes;
+            bool& held = slot ? slot->held : *side.held;
+            const bool foreign = *side.directBy && *side.directBy != &ps;
             // [CHOSEN, not recovered] BF2_DX_FRAMEMEM: the block goes into the job arena; the device shader then carries a FrameBlock and the vector is not the source.
             bf2d9::Device* const fm = (slot || ps.base.empty()) ? nullptr : bf2d9::frameMemDevice(dev());
-            bf2d9::FrameBlock& frameBlock = ps.vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->frameBlock
-                                                      : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->frameBlock;
+            bf2d9::FrameBlock& frameBlock = *side.frame;
             bool upToDate = false;
-            if (!forceConstants && ps.thread == std::this_thread::get_id() && ps.object == static_cast<const void*>(ps.deviceObject) && held && (fm ? fm->frameBlockFresh(frameBlock) : !frameBlock.size)) {
+            if (!forceConstants && !foreign && ps.thread == std::this_thread::get_id() && ps.object == static_cast<const void*>(ps.deviceObject) && held && (fm ? fm->frameBlockFresh(frameBlock) : !frameBlock.size)) {
                 if (ps.seenGeneration == generation) { upToDate = true; ++bf2d9::perfStats().effectPlanFast; }   // no setter ran since: one compare
                 else {
                     stamp = newest();
@@ -358,6 +476,7 @@
             }
             if (!upToDate) {
                 if (!stamp) stamp = newest();
+                if (foreign) *side.directBy = nullptr;
                 std::uint8_t* image;
                 if (fm) {
                     image = fm->frameAlloc(static_cast<std::uint32_t>(ps.base.size()));
@@ -369,60 +488,12 @@
                     image = bytes.data();
                     if (!slot) {
                         frameBlock = bf2d9::FrameBlock();
-                        (ps.vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(ps.deviceObject))->constantsWritten
-                                   : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(ps.deviceObject))->constantsWritten) = bf2d9::nextSerial();
+                        *side.written = bf2d9::nextSerial();
                     }
                 }
                 if (fm) since = 0;
-                const auto write = [&](std::uint8_t* out, std::uint64_t after) {
-                    for (const auto& from : ps.sources) {
-                        if (after && runtime.parameterVersion(from.parameter) <= after) continue;
-                        const std::uint32_t* const parameter = runtime.parameterWords(from.parameter);
-                        for (std::uint32_t at = from.first; at < from.end; ++at) {
-                            const DirectRun& r = ps.runs[at];
-                            const std::uint32_t* words = parameter + r.source;
-                            std::uint8_t* to = out + r.byteOffset;
-                            if (r.srcType == bf2fx::Float && r.dstKind == bf2fx::Float) {
-                                switch (r.words) {   // a known size is copied in place, without a call: one word for a turned matrix, four for a row
-                                case 1: std::memcpy(to, words, 4); break;
-                                case 3: std::memcpy(to, words, 12); break;
-                                case 4: std::memcpy(to, words, 16); break;
-                                default: std::memcpy(to, words, std::size_t(r.words) * 4); break;
-                                }
-                                continue;
-                            }
-                            for (std::uint32_t k = 0; k < r.words; ++k) {   // the conversion of the register image and of packConstantBuffer, word for word
-                                const float f = float(number(words[k], r.srcType));
-                                std::uint32_t bits;
-                                if (r.dstKind == bf2fx::Float) std::memcpy(&bits, &f, 4);
-                                else if (r.dstKind == bf2fx::Bool) bits = f != 0.0f;
-                                else bits = static_cast<std::uint32_t>(static_cast<std::int32_t>(f));
-                                std::memcpy(to + k * 4, &bits, 4);
-                            }
-                        }
-                    }
-                    if (!ps.results.empty() && (!after || newestInput() > after)) {
-                        static thread_local std::vector<double> row;
-                        runtime.run(*ps.preshader, row);
-                        for (const auto& r : ps.results) {
-                            const float f = float(row[r.place]);
-                            std::uint32_t bits;
-                            if (r.dstKind == bf2fx::Float) std::memcpy(&bits, &f, 4);
-                            else if (r.dstKind == bf2fx::Bool) bits = f != 0.0f;
-                            else bits = static_cast<std::uint32_t>(static_cast<std::int32_t>(f));
-                            std::memcpy(out + r.byteOffset, &bits, 4);
-                        }
-                    }
-                };
-                write(image, since);
-                if (since && planCheckLevel() == 2) {   // the pieces have to make the same bytes as all of it
-                    static unsigned pieces = 0, wrong = 0;
-                    std::vector<std::uint8_t> whole = ps.base;
-                    write(whole.data(), 0);
-                    if (whole != bytes && ++wrong <= 20)
-                        std::fprintf(stderr, "[PLAN] DIFFERENCE in the constants written in pieces: technique %s\n", runtime.description().techniques[std::size_t(live().current)].name.c_str());
-                    if (++pieces % 50000 == 0) std::fprintf(stderr, "[PLAN] %u constant blocks written in pieces, %u wrong\n", pieces, wrong);
-                }
+                planWrite(ps, ps.sources, image, since, nullptr);
+                if (since && planCheckLevel() == 2) planPiecesChecked(ps, bytes);
                 held = true;
                 if (slot) { slot->stamp = stamp; slot->stampObject = static_cast<const void*>(ps.deviceObject); }
                 ps.thread = std::this_thread::get_id(); ps.stamp = stamp; ps.seenGeneration = generation; ps.object = static_cast<const void*>(ps.deviceObject);
@@ -461,15 +532,17 @@
 
     // Runs a plan: the same device calls, in the same order, as the old walk.
     void planRun(PassPlan& plan, bool commit) {
-        std::size_t shaderIndex = 0;
         const bf2fx::Runtime& runtime = live().runtime;
-        for (PlanOp& op : plan.ops) {
+        const std::size_t count = commit ? plan.commitOps.size() : plan.ops.size();
+        for (std::size_t at = 0; at < count; ++at) {
+            PlanOp& op = plan.ops[commit ? plan.commitOps[at] : at];
             switch (op.kind) {
             case PlanOp::Render:       if (!commit) renderState(op.a, op.word); break;
             case PlanOp::Stage:        if (!commit) stageState(op.a, op.b, op.word); break;
             case PlanOp::SamplerState: if (!commit) samplerState(op.a, op.b, op.word); break;
             case PlanOp::Generic:      if (!commit) applyState(op.a, op.b, *op.value); break;
             case PlanOp::Dynamic: {   // a state with an expression: the old walk evaluates it every time (commit too)
+                if (op.taken) break;
                 std::uint64_t stamp = 1;
                 for (const std::uint32_t p : op.inputs) stamp = std::max(stamp, runtime.parameterVersion(p));
                 if (!op.lasting || op.stamp != stamp) {
@@ -494,8 +567,149 @@
             }
         }
         for (PlanShader& ps : plan.shaders) planShaderRun(ps, plan, commit);
-        (void)shaderIndex;
     }
+
+#if defined(BF2_FX_FACADE_D3D11)
+    // The open pass for an engine that writes its parameters itself (Gfx11/DirectPass.h).
+    struct Direct final : bf2gfx11::DirectPass {
+        Effect& effect;
+        PassPlan& plan;
+        Direct(Effect& e, PassPlan& p) : effect(e), plan(p) {}
+        static bool has(const std::vector<std::uint32_t>& list, std::uint32_t what) { return std::find(list.begin(), list.end(), what) != list.end(); }
+        // An expression that names a parameter, or the program the compiler makes of one in brackets: `mov`, its first number to the first of the result.
+        static bool justTheParameter(const bf2fx::Value& v) {
+            if (v.expressionType == 1) return true;
+            const bf2fx::Program& p = v.program;
+            if (v.expressionType != 0 || p.instructions.size() != 1 || p.bindings.size() != 1 || p.bindings[0].set != 2 || p.bindings[0].index != 0) return false;
+            const bf2fx::Instruction& i = p.instructions[0];
+            return i.opcode == 1 && i.elements == 1 && i.operands.size() == 2 && i.operands[0].kind == 0 && i.operands[0].index == 0 && i.operands[0].arrays.empty() &&
+                   i.operands[1].kind == 1 && i.operands[1].index == 0 && i.operands[1].arrays.empty();
+        }
+        // The parameter of a handle or a name when all of it is meant and no other effect shares it.
+        bool whole(const char* handle, std::uint32_t& out) const {
+            const bf2fx::Handle h = effect.parameter(handle);
+            if (!h || h.element != UINT32_MAX || h.member != UINT32_MAX) return false;
+            out = h.parameter;
+            return !effect.pool || !(effect.live().runtime.description().parameters[out].flags & kParameterShared);
+        }
+        Way ask(const char* handle, std::vector<Number>& numbers, std::vector<unsigned long>& places) override {
+            numbers.clear(); places.clear();
+            std::uint32_t p = 0;
+            if (!whole(handle, p)) return ByEffect;
+            const bf2fx::Runtime& runtime = effect.live().runtime;
+            const bf2fx::Type& type = runtime.description().parameters[p].value.type;
+            bool state = false;
+            for (const PlanOp& op : plan.ops) {
+                if (op.kind != PlanOp::Dynamic) continue;
+                if (!op.lasting) return ByEffect;                      // an expression with an input the plan does not know
+                if (!has(op.inputs, p)) continue;
+                // `AlphaTestEnable = (AlphaTest);`: the state is the parameter itself
+                if (!justTheParameter(*op.value) || op.a >= 103 || (type.type != bf2fx::Bool && type.type != bf2fx::Int) || type.rows != 1 || type.columns != 1 || type.elements ||
+                    floatRenderState(kRenderStates[op.a])) return ByEffect;
+                state = true;
+                places.push_back(kRenderStates[op.a]);
+            }
+            for (const PlanShader& ps : plan.shaders) {
+                const bool read = has(ps.params, p);
+                if (ps.preshader && has(ps.preshader->parameters, p)) return ByEffect;
+                if (!read) {
+                    // the inputs of a preshader the plan could not take are in no list
+                    if (!ps.direct && !ps.bare && !ps.shader->preshader.instructions.empty()) return ByEffect;
+                    continue;
+                }
+                if (!ps.direct || state) return ByEffect;
+                for (const auto& from : ps.allSources) {
+                    if (from.parameter != p) continue;
+                    for (std::uint32_t at = from.first; at < from.end; ++at) {
+                        const DirectRun& r = ps.runs[at];
+                        if (r.srcType != bf2fx::Float || r.dstKind != bf2fx::Float) return ByEffect;
+                        for (std::uint32_t k = 0; k < r.words; ++k) {
+                            const std::int64_t place = runtime.packedPlace(p, r.source + k);
+                            if (place < 0) return ByEffect;
+                            numbers.push_back({ std::uint8_t(ps.vertex ? 0 : 1), r.byteOffset + k * 4, std::uint32_t(place) });
+                        }
+                    }
+                }
+            }
+            if (state) return numbers.empty() ? States : ByEffect;
+            for (const PlanSampler& s : plan.samplers) {
+                if (!s.hasHandle || s.texture.parameter != p) continue;
+                if (s.texture.element != UINT32_MAX || s.index >= 16 || type.elements) return ByEffect;
+                if (std::find(places.begin(), places.end(), s.index) == places.end()) places.push_back(s.index);
+            }
+            if (!numbers.empty()) return places.empty() ? Constants : ByEffect;
+            return places.empty() ? Unused : Textures;
+        }
+        void take(const char* handle) override {
+            std::uint32_t p = 0;
+            if (!whole(handle, p)) return;
+            for (PlanOp& op : plan.ops) if (op.kind == PlanOp::Dynamic && has(op.inputs, p)) op.taken = true;
+            for (PlanSampler& s : plan.samplers) if (s.hasHandle && s.texture.parameter == p) s.taken = true;
+            for (PlanShader& ps : plan.shaders) {
+                const std::size_t before = ps.sources.size();
+                ps.sources.erase(std::remove_if(ps.sources.begin(), ps.sources.end(), [p](const PlanShader::Source& s) { return s.parameter == p; }), ps.sources.end());
+                if (ps.sources.size() != before) *sideOf(ps).directBy = &ps;
+            }
+        }
+        // At the start of a pass: where the constants are now, and that this pass writes to them.
+        void open() {
+            for (PlanShader& ps : plan.shaders) {
+                const ShaderSide side = sideOf(ps);
+                Block& b = block[ps.vertex ? 0 : 1];
+                b.bytes = ps.direct ? side.bytes->data() : nullptr;
+                b.size = ps.direct ? std::uint32_t(side.bytes->size()) : 0;
+                b.written = side.written;
+                if (ps.sources.size() != ps.allSources.size()) *side.directBy = &ps;
+            }
+        }
+        bool agrees(const Seen& seen, std::string& what) override {
+            const bf2fx::Runtime& runtime = effect.live().runtime;
+            const auto& parameters = runtime.description().parameters;
+            const std::string where = runtime.description().techniques[std::size_t(effect.live().current)].name + ": ";
+            for (const PlanShader& ps : plan.shaders) {
+                if (!ps.direct) continue;
+                std::vector<std::uint8_t> bytes = ps.base;
+                effect.planWrite(ps, ps.allSources, bytes.data(), 0, nullptr);
+                const std::vector<std::uint8_t>& now = *sideOf(ps).bytes;
+                if (now == bytes) continue;
+                what = where + (ps.vertex ? "vertex" : "pixel") + " constants";
+                for (const auto& from : ps.allSources)
+                    for (std::uint32_t at = from.first; at < from.end; ++at)
+                        if (now.size() == bytes.size() && std::memcmp(now.data() + ps.runs[at].byteOffset, bytes.data() + ps.runs[at].byteOffset, ps.runs[at].words * 4)) {
+                            float is = 0, should = 0;
+                            std::memcpy(&is, now.data() + ps.runs[at].byteOffset, 4); std::memcpy(&should, bytes.data() + ps.runs[at].byteOffset, 4);
+                            what += ", " + parameters[from.parameter].value.type.name + " byte " + std::to_string(ps.runs[at].byteOffset) + " is " + std::to_string(is) + ", should be " + std::to_string(should);
+                            return false;
+                        }
+                return false;
+            }
+            for (const PlanSampler& s : plan.samplers) {
+                const std::shared_ptr<void>* const held = s.taken && s.hasTexture ? runtime.heldTexture(s.texture) : nullptr;
+                if (!held || !held->get() || seen.texture(s.index) == static_cast<IDirect3DBaseTexture9*>(held->get())) continue;
+                what = where + "texture of stage " + std::to_string(s.index) + " (" + parameters[s.texture.parameter].value.type.name + ")";
+                return false;
+            }
+            for (const PlanOp& op : plan.ops) {
+                if (!op.taken) continue;
+                const DWORD should = stateWord(runtime.evaluate(*op.value), false), is = seen.state(kRenderStates[op.a]);
+                if (is == should) continue;
+                what = where + "render state " + std::to_string(kRenderStates[op.a]) + " is " + std::to_string(is) + ", should be " + std::to_string(should);
+                return false;
+            }
+            return true;
+        }
+    };
+    bf2gfx11::DirectPass* directPass() {
+        static const bool off = std::getenv("BF2_DX_NODIRECT") != nullptr;
+        if (off || !planEnabled() || planCheckLevel() || recording || broken || contextEffectsOn() || !live().begun || live().current < 0 || live().active != 0) return nullptr;
+        if (live().runtime.description().techniques[std::size_t(live().current)].passes.size() != 1 || bf2d9::frameMemDevice(dev())) return nullptr;
+        PassPlan* const plan = planFor();
+        if (!plan) return nullptr;
+        if (!plan->direct) plan->direct = std::make_shared<Direct>(*this, *plan);
+        static_cast<Direct*>(plan->direct.get())->open();
+        return plan->direct.get();
+    }
+#endif
 
     HRESULT planCheck(PassPlan& plan, bool commit) {
         Capture oldWalk, planned;
