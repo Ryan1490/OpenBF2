@@ -1834,6 +1834,8 @@ bool Renderer::initialize()
                            ::renddx9abi::addr(graphRenderer));
     }
 
+    geom::weatherfx::tellIfSeen();                      // [CHOSEN, not recovered] docs/weather.md
+
     // that IS THE whole OF initialize. Every statement of the shipped body at 0x1002C8C0 is now
     // written, and the original's final act is `return 1`.
     ::renddx9abi::logf("Renderer::initialize: COMPLETE - all 17 steps executed, returning true");

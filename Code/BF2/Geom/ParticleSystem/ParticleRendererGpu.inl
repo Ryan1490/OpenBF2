@@ -37,16 +37,47 @@ static void psmParticleCopyParameters(unsigned char* destination, unsigned char*
         psmDrawField<float>(destination, i * 4) = psmDrawField<float>(source, i * 4);
 }
 
-// [CHOSEN, not recovered] docs/weather.md: the third and the fourth of those are the two colours of the effect, and how much of the light it takes.
-// And the shade and the chance that the game puts into each puff: psmShadeSnow.
-static weatherfx::SnowPuff psmPaintSnow(unsigned char* parameters, const ::renddx9abi::HostString& name, void* texture, void* region)
+// [CHOSEN, not recovered] docs/weather.md. How much of the light for smoke the technique of this quality gives an effect: as much as it asks for, but
+// in the lowest quality none at all in the game's own shaders, and that of the sun to each effect in those of some mods. Asked once for each effect file.
+struct PsmLight
+{
+    const void*  compiled;
+    unsigned int quality;
+    float        given;                 // less than 0: as much as it asks for
+};
+static PsmLight psmSpriteLight, psmNsaLight, psmTrailLight;
+
+static float psmLit(PsmLight& light, void* effect, const char* const* techniques, float asked)
+{
+    const void* const compiled = dx9rend::effectD3dxHandle(effect);
+    const unsigned int quality = reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_shaderQuality;
+    if (light.compiled != compiled || light.quality != quality)
+    {
+        light.compiled = compiled;
+        light.quality = quality;
+        light.given = -1.0f;
+        if (quality <= 3 && dx9rend::effectHasTechnique(effect, techniques[quality])
+            && !dx9rend::effectTechniqueReads(effect, techniques[quality], "EffectShadowColor"))
+            light.given = dx9rend::effectTechniqueReads(effect, techniques[quality], "EffectSunColor") ? 1.0f : 0.0f;
+    }
+    return light.given < 0.0f ? asked : light.given;
+}
+
+// The third and the fourth of the seven values are the two colours of the effect, and how much of the light it asks for. And the shade and the chance
+// that the game puts into each puff: psmShadeSnow.
+static weatherfx::SnowPuff psmPaint(PsmLight& light, void* effect, const char* const* techniques, unsigned char* parameters,
+    const ::renddx9abi::HostString& name, void* texture, void* region)
 {
     const weatherfx::SnowPuff none = { 0.0f, 1.0f };
     if (!weatherfx::active())
         return none;
-    return weatherfx::paintSnow(name, static_cast<const dx9rend::EngineTexture*>(texture), static_cast<const dx9rend::TextureAtlasEntry*>(region),
-                                &psmDrawField<float>(parameters, 0x20), &psmDrawField<float>(parameters, 0x30), psmDrawField<float>(parameters, 0x2C));
+    const float asked = psmDrawField<float>(parameters, 0x2C);
+    return weatherfx::paintSmoke(name, static_cast<const dx9rend::EngineTexture*>(texture), static_cast<const dx9rend::TextureAtlasEntry*>(region),
+                                 &psmDrawField<float>(parameters, 0x20), &psmDrawField<float>(parameters, 0x30), asked,
+                                 psmLit(light, effect, techniques, asked));
 }
+static const ::renddx9abi::HostString psmNoName;
+static const char* const psmSortedTechniques[] = { "ParticleShowFill", "ParticleLow", "ParticleMedium", "ParticleHigh" };
 static weatherfx::SnowPuff psmPuffs[10], psmNsaPuffs[10];          // by the place of the effect in its batch
 
 // `strength`: of one corner, and by how much chance alters it after that.
@@ -146,8 +177,11 @@ static unsigned int psmBatchSortedParticles(unsigned char* renderer, unsigned in
         // PE 100D4CE0 is map::operator[], including insertion on a missing ID.
         unsigned char* descriptor = reinterpret_cast<unsigned char*>(psmLookupParticleTemplate(id));
         psmParticleCopyParameters(psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112, descriptor + 0x13C);
-        psmPuffs[count] = psmPaintSnow(psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112,       // [CHOSEN, not recovered]
-            psmDescriptor0<::renddx9abi::HostString>(descriptor, 0x240), psmParticleDescriptorTexture(descriptor), psmDescriptor0<void*>(descriptor, 0x260));
+        // [CHOSEN, not recovered] An additive one that has to be sorted with the rest (+0x78) is a light, and no snow whatever its name.
+        psmPuffs[count] = psmPaint(psmSpriteLight, psmSpriteField<void*>(renderer, 0x1DD0), psmSortedTechniques,
+            psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112,
+            psmDescriptor0<int>(descriptor, 0x78) == 2 ? psmNoName : psmDescriptor0<::renddx9abi::HostString>(descriptor, 0x240),
+            psmParticleDescriptorTexture(descriptor), psmDescriptor0<void*>(descriptor, 0x260));
         ++count;
     }
     psmParticleParameter(renderer, 0x1DE8)->setValue(psmSpriteField<void*>(renderer, 0x1DC8), 0);
@@ -223,11 +257,10 @@ static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* par
 static void psmParticleTechnique(unsigned char* renderer, bool additive)
 {
     ParticleSystemManager* manager = reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
-    static const char* const sortedNames[] = { "ParticleShowFill", "ParticleLow", "ParticleMedium", "ParticleHigh" };
     static const char* const additiveNames[] = { "ParticleShowFill", "AdditiveLow", "AdditiveHigh", "AdditiveHigh" };
     if (manager->m_shaderQuality <= 3)
     {
-        const std::string technique((additive ? additiveNames : sortedNames)[manager->m_shaderQuality]);
+        const std::string technique((additive ? additiveNames : psmSortedTechniques)[manager->m_shaderQuality]);
         dx9rend::effectSetTechniqueByName(psmSpriteField<void*>(renderer, 0x1DD0), technique);
     }
 }

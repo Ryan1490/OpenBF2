@@ -66,6 +66,8 @@ int puffs(std::mt19937& random)
         const bool cut = strength * high > 1.0f;
         if (std::fabs(seen - now) > 0.002 || lower < low - 0.0001f || lower > high + 0.0001f || (!cut && lower != low))
             ++failed;
+        const float black = lowerEnd(strength, high, 0.0f), under = lowerEnd(strength, high, -low);        // black is as dark as it gets
+        failed += cut ? under != black || under < 0.0f : under != -low;
     }
     if (failed)
         std::printf("puffs of snow: %d of 20000 have another brightness\n", failed);

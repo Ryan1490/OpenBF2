@@ -447,6 +447,14 @@ const weather::Shared* shared()
     return g_shared;
 }
 
+bool tellIfSeen()
+{
+    const bool able = drawable() && sunshadows::supported();
+    if (shared())
+        g_shared->unseen = !able;
+    return able;
+}
+
 Frame::Frame(double seconds)
 {
     g_look.shown = false;
@@ -465,9 +473,7 @@ Frame::Frame(double seconds)
             g_state.turned += static_cast<double>(g_state.globalWind) * seconds;
         }
 
-    const bool able = drawable() && sunshadows::supported();
-    if (g_shared)
-        g_shared->unseen = !able;
+    const bool able = tellIfSeen();
     const weather::Weather* const now = !able || (g_shared && g_shared->hidden) ? 0 : current();
     if (!now || !now->active())
     {

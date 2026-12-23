@@ -51,6 +51,9 @@ private:
 bool active();
 // Whether this graphics card can draw one: it has room for the shaders and for what they read.
 bool drawable();
+// The same and that the engine's shaders are there, and the game is told (weather::canBeSeen). Before the first picture too: who joins a match
+// tells its server while there is none yet.
+bool tellIfSeen();
 
 // How much of the sun comes through the clouds to the camera, 1 without any.
 float sunLeft();
@@ -90,15 +93,16 @@ inline float smokeThroughMist(const Vec3& place)
 }
 // The metres within which it hides a spot on a wall. 0: it hides none.
 float mistHides();
-// An effect by its name, its picture (`part`: what it has of an atlas, or 0) and the two colours that its shader multiplies with the light for
-// smoke, or with so much of it (`lit`, 0 to 1). One of snow gets the light of the snow on the ground (SnowInAir.cpp); the others stay.
+// An effect of smoke or dust by its name, its picture (`part`: what it has of an atlas, or 0) and its two colours, for the light of this picture.
+// `asked`: how much of the light for smoke it asks for, `lit`: how much of it its shader does multiply the colours with, 0 to 1 both. One of snow
+// gets the light of the snow on the ground (SnowInAir.cpp), the others what they ask for.
 struct SnowPuff
 {
     float strength;                     // how bright the brighter of its colours is on a clear day, where 1 is white; 0: not one of snow
     float left;                         // what is left of that colour
 };
-SnowPuff paintSnow(const std::string& name, const dx9rend::EngineTexture* texture, const dx9rend::TextureAtlasEntry* part, float* first, float* second,
-                   float lit);
+SnowPuff paintSmoke(const std::string& name, const dx9rend::EngineTexture* texture, const dx9rend::TextureAtlasEntry* part, float* first, float* second,
+                    float asked, float lit);
 // The strength that the game gives the lower end of each puff of it: `low`, of `high` at the upper one.
 float lowerEndOf(const SnowPuff& puff, float high, float low);
 void forgetSnow();

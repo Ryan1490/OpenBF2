@@ -74,15 +74,18 @@ inline void dimPlain(const Dimming& how, const unsigned char* from, unsigned cha
 }
 
 // The game draws a puff of smoke brighter at its upper end (`high`) than at the lower one (`low`), both times `strength`, and what gets
-// brighter than 1 is cut off. What the lower end has to be when nothing is cut, for a puff that is as bright as a whole.
+// brighter than 1 is cut off. What the lower end has to be when nothing is cut, for a puff that is as bright as a whole. Less than 0 is black too.
 inline float lowerEnd(float strength, float high, float low)
 {
-    const float top = strength * high, bottom = strength * low;
+    const float top = strength * high, bottom = strength * (low > 0.0f ? low : 0.0f);
     if (top <= 1.0f || low >= high)
         return low;
     const float cut = bottom < 1.0f ? 1.0f - bottom : 0.0f;
     return high * (1.0f - cut * cut / (top - bottom));
 }
+
+// What a shader multiplies the colour of smoke with, for a light and the `part` that the effect asks for of it. The rest is white.
+inline float lightFor(float light, float part) { return 1.0f + (light - 1.0f) * part; }
 
 // How bright what is seen of a picture is: light / weight, where each texel counts by its alpha.
 struct Seen { float light, weight; };

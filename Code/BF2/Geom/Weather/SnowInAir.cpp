@@ -2,7 +2,9 @@
 // often several times as white as a screen can be: under clouds it would stay that white, and what is grey would be darker than the snow
 // below. Here all of it is as much darker than on a clear day as that snow is. The game draws each puff black at its lower end, which nobody
 // sees of one that is four times white; with colours that fit on the screen one would, so that end is raised (lowerEnd). These effects are
-// known by their names, as the material is; a fire among them has a colour, and keeps it.
+// known by their names, as the material is.
+//
+// The other smoke has the light for it, which the weather makes darker. The shaders of the lowest quality give it none: here it gets that too.
 
 #ifdef BF2_IMAGE_RENDDX9
 
@@ -41,6 +43,18 @@ bool ofSnow(const std::string& name)
 {
     static const char word[] = "snow";
     return std::search(name.begin(), name.end(), word, word + 4, [](char a, char b) { return (a | 32) == b; }) != name.end();
+}
+
+// Of its two colours one is grey, and the other black or no further from it than a warm white. What flies up with the snow has a colour, and
+// keeps it: earth, rock and fire.
+bool isWhite(const float* first, const float* second)
+{
+    const auto grey = [](const float* colour) {
+        const float high = std::max(std::max(colour[0], colour[1]), colour[2]);
+        return high > 0.0f ? std::min(std::min(colour[0], colour[1]), colour[2]) / high : 1.0f;
+    };
+    const float a = grey(first), b = grey(second);
+    return std::max(a, b) >= 0.8f && std::min(a, b) >= 0.6f;
 }
 
 // 0 to 1, from one of the small sizes of the picture. 1 where it cannot be read.
@@ -96,34 +110,43 @@ void snowHere(float colour[3])
 
 } // namespace
 
-SnowPuff paintSnow(const std::string& name, const dx9rend::EngineTexture* texture, const dx9rend::TextureAtlasEntry* part, float* first, float* second,
-                   float lit)
+SnowPuff paintSmoke(const std::string& name, const dx9rend::EngineTexture* texture, const dx9rend::TextureAtlasEntry* part, float* first, float* second,
+                    float asked, float lit)
 {
     SnowPuff puff = { 0.0f, 1.0f };
-    if (!g_look.shown || !g_LightManager || !g_Terrain || !ofSnow(name))
+    if (!g_look.shown || !g_LightManager || !g_Terrain)
         return puff;
+    // The light for smoke on a clear day, and in this picture.
+    const Vec3 sun = g_LightManager->getEffectSunColor();
+    const float clear[3] = { g_look.smoke.x, g_look.smoke.y, g_look.smoke.z }, now[3] = { sun.x, sun.y, sun.z };
+    float* const colours[2] = { first, second };
+    if (!ofSnow(name) || !isWhite(first, second))
+    {
+        if (asked != lit)
+            for (float* const colour : colours)
+                for (int k = 0; k < 3; ++k)
+                    colour[k] *= lightFor(now[k], asked) / std::max(0.02f, lightFor(clear[k], asked))
+                               * lightFor(clear[k], lit) / std::max(0.02f, lightFor(now[k], lit));
+        return puff;
+    }
     const void* const key = part ? static_cast<const void*>(part) : texture;
     std::map<const void*, float>::iterator bright = g_bright.find(key);
     if (bright == g_bright.end())
         bright = g_bright.insert(std::make_pair(key, brightnessOf(texture, part))).first;
     float snow[3];
     snowHere(snow);
-    // What the shader takes for its light: on a clear day, and in this picture.
-    const Vec3 sun = g_LightManager->getEffectSunColor();
-    const float clear[3] = { g_look.smoke.x, g_look.smoke.y, g_look.smoke.z }, now[3] = { sun.x, sun.y, sun.z };
-    float* const colours[2] = { first, second };
     for (float* const colour : colours)
     {
-        const float high = std::max(std::max(colour[0], colour[1]), colour[2]), low = std::min(std::min(colour[0], colour[1]), colour[2]);
-        if (low < 0.8f * high || high <= 0.0f)
+        const float high = std::max(std::max(colour[0], colour[1]), colour[2]);
+        if (high <= 0.0f)
             continue;
         float strength = 0.0f;
         for (int k = 0; k < 3; ++k)
         {
             // No whiter than white on a clear day, and white has the colour of the snow.
-            const float own = colour[k] * (1.0f + (clear[k] - 1.0f) * lit), shown = std::min(own, 1.0f / std::max(0.05f, bright->second));
+            const float own = colour[k] * lightFor(clear[k], lit), shown = std::min(own, 1.0f / std::max(0.05f, bright->second));
             strength = std::max(strength, own * bright->second);
-            colour[k] = shown * snow[k] / std::max(0.02f, 1.0f + (now[k] - 1.0f) * lit);
+            colour[k] = shown * snow[k] / std::max(0.02f, lightFor(now[k], lit));
         }
         if (strength > puff.strength)
         {

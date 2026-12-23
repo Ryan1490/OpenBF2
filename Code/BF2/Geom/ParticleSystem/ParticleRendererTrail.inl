@@ -52,6 +52,8 @@ static void psmCollectTrailParticles(unsigned char* renderer, dx9rend::IRenderVi
     }
 }
 
+static const char* const psmTrailTechniques[] = { "TrailShowFill", "TrailLow", "TrailMedium", "TrailHigh" };
+
 // PE 0x10173FA0
 static void psmBindTrailParameters(unsigned char* renderer)
 {
@@ -81,9 +83,8 @@ static void psmBindTrailParameters(unsigned char* renderer)
     psmTrailParameter(renderer, 0x8DC)->setValue(dx9rend::raShaderConstantsAt(0xA8), 0);
     psmTrailParameter(renderer, 0x8E0)->setValue(dx9rend::raShaderConstantsAt(0xBC), 0);
     manager = reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
-    static const char* const techniques[] = { "TrailShowFill", "TrailLow", "TrailMedium", "TrailHigh" };
     if (manager->m_shaderQuality <= 3)
-        dx9rend::effectSetTechniqueByName(psmTrailField<void*>(renderer, 0x8D8), std::string(techniques[manager->m_shaderQuality]));
+        dx9rend::effectSetTechniqueByName(psmTrailField<void*>(renderer, 0x8D8), std::string(psmTrailTechniques[manager->m_shaderQuality]));
     dx9rend::vertexDeclarationBind(psmTrailField<void*>(renderer, 0x910));
     dx9rend::vertexBufferBindStream(psmTrailField<void*>(renderer, 0x8B4), 0);
     dx9rend::effectBegin(psmTrailField<void*>(renderer, 0x8D8));
@@ -112,7 +113,12 @@ static bool psmDrawTrailGroup(unsigned char* renderer, dx9rend::IRenderView*, un
         reinterpret_cast<IParticleSystemInstance*>(instance)->getTemplate());
     const unsigned int verticesPerParticle = 2 * psmDescriptor2<unsigned int>(descriptor, 0x220);
     dx9rend::indexBufferBind(psmTrailField<void*>(renderer, 0x8B8 + 4 * psmDescriptor2<unsigned int>(descriptor, 0x220)));
-    psmTrailParameter(renderer, 0x904)->setValue(descriptor + 0xAC, 0);
+    // [CHOSEN, not recovered] docs/weather.md: from a copy, of the same seven values as the other effects have.
+    float parameters[28];
+    psmParticleCopyParameters(reinterpret_cast<unsigned char*>(parameters), descriptor + 0xAC);
+    psmPaint(psmTrailLight, psmTrailField<void*>(renderer, 0x8D8), psmTrailTechniques, reinterpret_cast<unsigned char*>(parameters),
+             psmNoName, 0, 0);
+    psmTrailParameter(renderer, 0x904)->setValue(parameters, 0);
     psmTrailParameter(renderer, 0x8F8)->setValue(psmDescriptor2<void*>(descriptor, 0x21C), 0);
     const float fresnel = psmDescriptor2<unsigned int>(descriptor, 0x220) == 1 ? 1.0f : 0.0f;
     psmTrailParameter(renderer, 0x8F4)->setValue(&fresnel, 0);

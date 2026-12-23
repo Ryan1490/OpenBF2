@@ -819,6 +819,16 @@ bool effectHasTechnique(void* effect, const std::string& name)
     return node != self->techniqueMap().end() && node->second.handle != 0;
 }
 
+// [CHOSEN, not recovered] Whether this technique, the current one or not, reads the parameter of this semantic.
+bool effectTechniqueReads(void* effect, const std::string& technique, const char* semantic)
+{
+    Effect* const self = static_cast<Effect*>(effect);
+    if (!effectHasTechnique(effect, technique) || !self->d3dxEffect())
+        return false;
+    const D3DXHANDLE parameter = self->d3dxEffect()->GetParameterBySemantic(0, semantic);
+    return parameter && self->d3dxEffect()->IsParameterUsed(parameter, ::renddx9abi::d3dxHandle(self->techniqueMap().find(technique)->second.handle));
+}
+
 // sub_1001DB00, read in full. A failed GetInt leaves 0 and clears the re-read flag the same way a
 // success does.
 int* Effect::shaderVersion()

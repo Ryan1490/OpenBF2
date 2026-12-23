@@ -77,6 +77,7 @@ namespace dice {
 namespace hfe {
 
 namespace dx9rend {
+void* effectD3dxHandle(void* effect);   // Effect.cpp - the wrapper's +0x08 ID3DXEffect*
 extern void* g_rendererBase;       // RendDX9Init.cpp, dword_1023B970
 extern void* g_raShaderConstants;  // RenderQueues.cpp, dword_1023DDBC
 extern void* g_shaderManager;      // ShaderManager.cpp

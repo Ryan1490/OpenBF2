@@ -609,6 +609,8 @@ void          effectBeginPass(void* effect, unsigned int index);
 void          effectEnd(void* effect);
 // Effect.cpp - sub_1001DC20: a cached technique record with a live D3DX handle exists for `name`.
 bool          effectHasTechnique(void* effect, const std::string& name);
+// [CHOSEN, not recovered] Whether this technique, the current one or not, reads the parameter of this semantic.
+bool          effectTechniqueReads(void* effect, const std::string& technique, const char* semantic);
 const std::string& effectCurrentTechniqueName(void* effect);   // Effect +0x38
 // Effect.cpp - sub_1001DB00: the effect's cached int parameter "ShaderVersion" (0 when absent).
 int*          effectShaderVersion(void* effect);
