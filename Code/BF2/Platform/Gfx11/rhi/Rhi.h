@@ -13,6 +13,8 @@
 //  - Creating resources and state objects is allowed from any thread.
 #pragma once
 #include <cstdint>
+#include <cstring>
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -193,6 +195,36 @@ struct PassDesc {
     bool depthReadOnly = false;
 };
 
+// The bytes of a command list. They grow without being filled first: a frame writes megabytes of them.
+class CommandBytes {
+public:
+    CommandBytes() = default;
+    CommandBytes(CommandBytes&& other) noexcept { swap(other); }
+    CommandBytes& operator=(CommandBytes&& other) noexcept { swap(other); return *this; }
+    size_t size() const { return size_; }
+    bool empty() const { return !size_; }
+    const uint8_t* data() const { return bytes_.get(); }
+    const uint8_t& operator[](size_t i) const { return bytes_[i]; }
+    void clear() { size_ = 0; }
+    void swap(CommandBytes& other) noexcept { bytes_.swap(other.bytes_); std::swap(size_, other.size_); std::swap(room_, other.room_); }
+    uint8_t* grow(size_t more)
+    {
+        if (size_ + more > room_) {
+            const size_t room = std::max<size_t>(std::max<size_t>(2 * room_, size_ + more), 1u << 16);
+            std::unique_ptr<uint8_t[]> larger(new uint8_t[room]);
+            if (size_) std::memcpy(larger.get(), bytes_.get(), size_);
+            bytes_.swap(larger);
+            room_ = room;
+        }
+        uint8_t* const out = bytes_.get() + size_;
+        size_ += more;
+        return out;
+    }
+private:
+    std::unique_ptr<uint8_t[]> bytes_;
+    size_t size_ = 0, room_ = 0;
+};
+
 class CommandList {
 public:
     CommandList() = default;
@@ -215,7 +247,7 @@ public:
     void takeObjects(CommandList& source) { objects_.swap(source.objects_); }
     // A list that continues another one in the same frame (BF2_DX_PARALLELX) shares its objects, so raw bytes copied from the draw thread's list stay valid.
     void copyObjects(const CommandList& source) { objects_ = source.objects_; }
-    void appendBytes(const uint8_t* bytes, size_t size) { data_.insert(data_.end(), bytes, bytes + size); }
+    void appendBytes(const uint8_t* bytes, size_t size) { if (size) std::memcpy(data_.grow(size), bytes, size); }
     void setInPass(bool open) { inPass_ = open; }
     void setViewport(const Viewport& viewport);
     void setScissor(const Rect& rect);
@@ -239,13 +271,13 @@ public:
     void endQuery(const QueryRef& query);
 
     // Backend access.
-    const std::vector<uint8_t>& data() const { return data_; }
+    const CommandBytes& data() const { return data_; }
     const std::vector<std::shared_ptr<Object>>& objects() const { return objects_; }
 
 private:
     template<class T> void put(uint8_t op, const T& arguments, const void* payload = nullptr, uint32_t size = 0);
     int32_t keep(const std::shared_ptr<Object>& object);
-    std::vector<uint8_t> data_;
+    CommandBytes data_;
     std::vector<std::shared_ptr<Object>> objects_;
     bool inPass_ = false;
 };
@@ -273,6 +305,8 @@ public:
     virtual void submit(const CommandList& list) = 0;
     // Several lists in order. A backend that records lists in parallel overrides it; the result is the same as submit() one by one.
     virtual void submitBatch(const CommandList* const* lists, size_t count) { for (size_t i = 0; i < count; ++i) submit(*lists[i]); }
+    // The graphics card starts on what was submitted, without waiting for the end of the frame.
+    virtual void start() {}
     // Lists the backend can record at the same time (0 = none): the caller sends batches only when this is above 0.
     virtual uint32_t parallelWorkers() const { return 0; }
     virtual QueryRef createQuery(QueryKind kind) = 0;

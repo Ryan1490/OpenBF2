@@ -8,7 +8,7 @@ using namespace stream;
 
 bool replay(const CommandList& list, CommandSink& sink)
 {
-    const std::vector<uint8_t>& data = list.data();
+    const CommandBytes& data = list.data();
     const auto& objects = list.objects();
     auto object = [&](int32_t index) { return index < 0 ? nullptr : objects[index].get(); };
     auto buffer = [&](int32_t i) { return static_cast<Buffer*>(object(i)); };

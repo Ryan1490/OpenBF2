@@ -31,7 +31,7 @@ namespace {
 thread_local bool t_drawThread = false;
 }
 LockStats& lockStats() { static LockStats s = {}; return s; }
-bool lockStatsOn() { static const bool on = std::getenv("BF2_DX_LOCKSTATS") != nullptr; return on; }
+const bool g_lockStats = std::getenv("BF2_DX_LOCKSTATS") != nullptr;
 bool fastQueryOn() { static const bool on = std::getenv("BF2_DX_FASTQUERY") != nullptr; return on; }
 void markDrawThread() { t_drawThread = true; }
 unsigned lockStatsClass() { return t_drawThread ? 1u : 0u; }
@@ -70,7 +70,8 @@ void lockStatsReport(unsigned frames)
             log("perf:   %-34s %7.3f ms/frame  %7.1f calls/frame", all[i].first.c_str(), all[i].second.ticks * ms, all[i].second.calls / f);
     }
 }
-DeviceLock& sharedMutex() { static DeviceLock m; return m; }
+namespace { DeviceLock g_deviceLock; }
+DeviceLock& sharedMutex() { return g_deviceLock; }
 DeviceLock& deviceMutex() { return t_contextLock ? *t_contextLock : sharedMutex(); }
 void setContextLock(DeviceLock* lock) { t_contextLock = lock; }
 namespace { thread_local std::vector<std::timed_mutex*> t_checkedOut; }
@@ -323,7 +324,7 @@ namespace {
 void holdAll(State& s, bool hold)
 {
     auto one = [hold](auto* object) {
-        if (Held* h = dynamic_cast<Held*>(object)) {
+        if (Held* h = heldOf(object)) {
             if (hold) h->hold();
             else h->drop();
         }
@@ -459,6 +460,7 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     bf2fx::setVertexFogClamp(std::getenv("BF2_DX_NOFOGCLAMP") == nullptr);   // D3D9 clamps oFog to 0..1 before interpolation
     elide_ = std::getenv("BF2_DX_NOELIDE") == nullptr;
     if (const char* ahead = std::getenv("BF2_DX_FRAMEAHEAD")) frameAhead_ = static_cast<uint32_t>(std::min(3, std::max(1, std::atoi(ahead))));
+    if (const char* ahead = std::getenv("BF2_DX_AHEAD")) aheadDraws_ = static_cast<uint32_t>(std::max(0, std::atoi(ahead)));
     if (const char* chunk = std::getenv("BF2_DX_CHUNK")) chunkDraws_ = static_cast<uint32_t>(std::max(0, std::atoi(chunk)));
     // [CHOSEN, not recovered] BF2_DX_DEFER=1: the draw thread records draw packets and the submit thread translates them (DrawPacket). Needs the submit thread.
     split_ = std::getenv("BF2_DX_SPLIT") != nullptr;
@@ -779,6 +781,7 @@ void Device::submitMain()
             else if (!lists.empty()) gpuRef_->submitBatch(lists.data(), lists.size());
             Job& last = *batch.back();
             if (last.present) lastPresentOk_ = gpuRef_->present(last.interval);
+            else if (chunkDraws_) gpuRef_->start();
             consumerTicks_ += perfNow() - busyStart;
         }
         unsigned presents = 0;
@@ -887,6 +890,7 @@ void Device::enqueue(bool present, uint32_t interval)
         job->held.swap(held_);
     }
     job->list.swap(list_);
+    ++sentLists_;
     list_.reset();
     if (!deferred_) resetEmitted();
     chunkCount_ = 0;
@@ -907,10 +911,19 @@ void Device::flush()
         enqueue(false, 0);
     } else {
         gpuRef_->submit(list_);
+        ++sentLists_;
+        drawsSinceSent_ = 0;
         list_.reset();
         resetEmitted();
     }
     perfStats().flush += perfNow() - started;
+}
+
+void Device::sendAhead(uint32_t atLeast)
+{
+    if (async_ || !aheadDraws_ || drawsSinceSent_ < atLeast || queriesOpen_ || t_context_) return;
+    flush();
+    gpuRef_->start();
 }
 
 ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UINT levels, DWORD usage,
@@ -1364,6 +1377,7 @@ void Device::usePass(const bf2rhi::PassDesc& pass)
         same = pass.color[i].texture == pass_.color[i].texture && pass.color[i].face == pass_.color[i].face &&
                pass.color[i].level == pass_.color[i].level;
     if (same) return;
+    sendAhead(aheadDraws_ / 3);
     pass_ = pass;
     if (deferred_) {   // the submit thread opens the pass (Device::expand); this list only notes that one is open
         DeferredItem item;
@@ -2174,14 +2188,6 @@ uint32_t Device::instanceCount() const
     return (f & D3DSTREAMSOURCE_INDEXEDDATA) ? std::max(1u, f & 0x3FFFFFFFu) : 1u;
 }
 
-void Device::markInstanceStreams(std::vector<bf2rhi::VertexElement>& elements) const
-{
-    if (!(state.streamFrequency[0] & D3DSTREAMSOURCE_INDEXEDDATA)) return;
-    for (bf2rhi::VertexElement& e : elements)
-        if (e.stream < kStreams && (state.streamFrequency[e.stream] & D3DSTREAMSOURCE_INSTANCEDATA))
-            e.instanceStep = std::max(1u, state.streamFrequency[e.stream] & 0x3FFFFFFFu);
-}
-
 HRESULT Device::GetStreamSourceFreq(UINT stream, UINT* setting)
 {
     D9_DEVICE_LOCK();
@@ -2341,13 +2347,21 @@ HRESULT Query::Issue(DWORD flags)
     if (flags & D3DISSUE_BEGIN) { device->active().commands().beginQuery(query); device->active().noteQuery(true); }
     if (flags & D3DISSUE_END) { device->active().commands().endQuery(query); device->active().noteQuery(false); }
     flushed = false;
+    endedIn = device->sentLists();
+    asked = 0;
     return D3D_OK;
 }
 
 HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
 {
-    const bool flush = (flags & D3DGETDATA_FLUSH) != 0;
-    if (!flushed) device->flush(); // the query must have reached the GPU before it can be answered
+    // [CHOSEN, not recovered] As on Direct3D 9, only D3DGETDATA_FLUSH sends what has been drawn so far ahead of its time. SkyDome asks without it whether the
+    // sun is hidden, right after the draw that tells: the scene was cut in two there, every frame. It gets the answer in the next frame. Whoever does
+    // nothing but ask is not left waiting for good.
+    const bool flush = (flags & D3DGETDATA_FLUSH) != 0 || ++asked >= 1000;
+    if (!flushed && device->sentLists() == endedIn) {
+        if (!flush) return S_FALSE;
+        device->flush(); // the query must have reached the GPU before it can be answered
+    }
     flushed = true;
     // [CHOSEN, not recovered] BF2_DX_FASTQUERY=1: an Event query is answered from the backend's atomic numbers, with no device lock and no try_lock; while it is
     // not done the thread spins briefly with a pause, then waits on an OS event, so it does not take cache and power from the submit thread it waits for.
@@ -2375,6 +2389,7 @@ HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
         if (!gpu.owns_lock()) return S_FALSE;
         if (!device->gpu().queryData(query, data, sizeof data, flush)) return S_FALSE;
     }
+    asked = 0;
     if (out && size) {
         if (type == D3DQUERYTYPE_TIMESTAMPDISJOINT) {
             const BOOL disjoint = static_cast<BOOL>(data[1] & 0xFFFFFFFF);

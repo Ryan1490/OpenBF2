@@ -8,6 +8,7 @@
 #include "../RhiUploadRing.h"
 #include "../RhiValidate.h"
 #include <d3d11_1.h>
+#include <d3dcompiler.h>
 #include <dxgi1_2.h>
 #include <dxgi1_5.h>
 #include <wrl/client.h>
@@ -129,12 +130,15 @@ public:
     TextureRef resizeSwapChain(uint32_t width, uint32_t height, bool fullscreen) override;
     bool present(uint32_t interval) override;
     const std::string& adapterName() const override { return adapter_; }
+    void start() override { context_->Flush(); }
+    bool resolvesDepth() const override { return context1_ != nullptr; }
     std::string lastError() const override;
     std::vector<std::string> debugMessages() override;
 
 private:
     friend struct Replayer;
     void setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size);
+    void resolveDepth(D3D11Texture& to, D3D11Texture& from);
     bool check(HRESULT hr, const char* what);
     TextureRef wrap(ID3D11Texture2D* texture, const TextureDesc& desc);
     bool createViews(D3D11Texture& texture);
@@ -156,6 +160,12 @@ private:
     ComPtr<ID3D11Buffer> ringBuffer_;
     UploadRing ring_;
     bool ringFresh_ = true;
+    // resolveDepth: its two shaders and a state of the context of its own, so that the draws around it keep theirs
+    ComPtr<ID3DDeviceContextState> depthState_;
+    ComPtr<ID3D11VertexShader> depthVertex_;
+    ComPtr<ID3D11PixelShader> depthPixel_;
+    ComPtr<ID3D11DepthStencilState> depthWrites_;
+    bool depthFailed_ = false;
     std::atomic<uint64_t> frame_{ 0 }; // recording threads read it
     bool validate_ = false;
     std::vector<std::string> invalid_;
@@ -220,6 +230,66 @@ bool D3D11Device::init(const DeviceDesc& desc, std::string& error)
         if (SUCCEEDED(device_->CreateBuffer(&d, nullptr, &ringBuffer_))) ring_.init(capacity, 256);
     }
     return true;
+}
+
+// [CHOSEN, not recovered] Direct3D 11 resolves colours only. The nearest sample of each pixel, drawn into the depth buffer `to`.
+void D3D11Device::resolveDepth(D3D11Texture& to, D3D11Texture& from)
+{
+    if (depthFailed_ || !context1_ || to.depths.empty()) return;
+    if (!depthState_) {
+        static const char kSource[] =
+            "Texture2DMS<float> samples : register(t0);\n"
+            "float4 cover(uint i : SV_VertexID) : SV_Position { return float4(i == 1 ? 3.0 : -1.0, i == 2 ? -3.0 : 1.0, 0.0, 1.0); }\n"
+            "float nearest(float4 at : SV_Position) : SV_Depth\n"
+            "{\n"
+            "    uint width, height, count;\n"
+            "    samples.GetDimensions(width, height, count);\n"
+            "    float depth = 1.0;\n"
+            "    for (uint i = 0; i < count; ++i) depth = min(depth, samples.Load(int2(at.xy), i));\n"
+            "    return depth;\n"
+            "}\n";
+        depthFailed_ = true;
+        ComPtr<ID3D11Device1> device1;
+        ComPtr<ID3DBlob> vertex, pixel, log;
+        const D3D_FEATURE_LEVEL level = device_->GetFeatureLevel();
+        D3D11_DEPTH_STENCIL_DESC d = {};
+        d.DepthEnable = TRUE;
+        d.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+        d.DepthFunc = D3D11_COMPARISON_ALWAYS;
+        if (!check(device_.As(&device1), "ID3D11Device1") ||
+            !check(D3DCompile(kSource, sizeof kSource - 1, "depth", nullptr, nullptr, "cover", "vs_5_0", 0, 0, &vertex, &log), "depth vertex shader") ||
+            !check(D3DCompile(kSource, sizeof kSource - 1, "depth", nullptr, nullptr, "nearest", "ps_5_0", 0, 0, &pixel, &log), "depth pixel shader") ||
+            !check(device_->CreateVertexShader(vertex->GetBufferPointer(), vertex->GetBufferSize(), nullptr, &depthVertex_), "depth vertex shader") ||
+            !check(device_->CreatePixelShader(pixel->GetBufferPointer(), pixel->GetBufferSize(), nullptr, &depthPixel_), "depth pixel shader") ||
+            !check(device_->CreateDepthStencilState(&d, &depthWrites_), "depth state") ||
+            !check(device1->CreateDeviceContextState(0, &level, 1, D3D11_SDK_VERSION, __uuidof(ID3D11Device), nullptr, &depthState_), "context state"))
+            return;
+        depthFailed_ = false;
+    }
+    D3D11_SHADER_RESOURCE_VIEW_DESC v = {};
+    v.Format = formatInfo(from.format).view;
+    v.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
+    ComPtr<ID3D11ShaderResourceView> view;
+    if (!check(device_->CreateShaderResourceView(from.resource.Get(), &v, &view), "view of a multisampled depth buffer")) {
+        depthFailed_ = true;
+        return;
+    }
+    // the draws around this one may have either texture bound
+    context_->OMSetRenderTargets(0, nullptr, nullptr);
+    ComPtr<ID3DDeviceContextState> scene;
+    context1_->SwapDeviceContextState(depthState_.Get(), &scene);
+    context_->ClearState();
+    const D3D11_VIEWPORT whole = { 0.0f, 0.0f, static_cast<float>(to.width), static_cast<float>(to.height), 0.0f, 1.0f };
+    context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    context_->VSSetShader(depthVertex_.Get(), nullptr, 0);
+    context_->PSSetShader(depthPixel_.Get(), nullptr, 0);
+    context_->PSSetShaderResources(0, 1, view.GetAddressOf());
+    context_->OMSetDepthStencilState(depthWrites_.Get(), 0);
+    context_->RSSetViewports(1, &whole);
+    context_->OMSetRenderTargets(0, nullptr, to.depths[0].Get());
+    context_->Draw(3, 0);
+    context_->ClearState();
+    context1_->SwapDeviceContextState(scene.Get(), nullptr);
 }
 
 BufferRef D3D11Device::createBuffer(BufferKind kind, uint32_t size, bool dynamic, const void* initial)
@@ -332,7 +402,8 @@ TextureRef D3D11Device::createTexture(const TextureDesc& desc)
     const uint32_t samples = (desc.samples > 1 && desc.depth <= 1 && !desc.cube && desc.levels == 1 &&
                               (desc.usage & (UsageRenderTarget | UsageDepthStencil))) ? desc.samples : 1;
     out->samples = samples;
-    UINT bind = samples > 1 ? 0 : D3D11_BIND_SHADER_RESOURCE; // a multisampled texture is not sampled by our shaders
+    // of the multisampled textures only a depth buffer is read, by resolveDepth
+    UINT bind = samples > 1 && !(desc.usage & UsageDepthStencil) ? 0 : D3D11_BIND_SHADER_RESOURCE;
     if (samples > 1) bind = 0;
     if (desc.usage & UsageRenderTarget) bind |= D3D11_BIND_RENDER_TARGET;
     if (desc.usage & UsageDepthStencil) bind |= D3D11_BIND_DEPTH_STENCIL;
@@ -756,6 +827,10 @@ struct Replayer final : CommandSink {
         auto* out = static_cast<D3D11Texture*>(destination);
         auto* in = static_cast<D3D11Texture*>(source);
         if (!out || !in) return;
+        if (in->samples > 1 && (in->usage & UsageDepthStencil)) {
+            if (out->samples == 1 && out->width == in->width && out->height == in->height) device.resolveDepth(*out, *in);
+            return;
+        }
         if (in->samples > 1) {   // multisampled source: resolve (whole surface, equal size) into a single-sample target
             if (out->samples == 1 && out->width == in->width && out->height == in->height && !from.width) {
                 c->ResolveSubresource(out->resource.Get(), subresource(*out, to), in->resource.Get(), 0, formatInfo(in->format).view);

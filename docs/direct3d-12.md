@@ -30,10 +30,13 @@ took.
 | A depth texture (`D16`, `D24X8`, `D24S8`) is compared, not read (`fx/DepthSamplers.cpp`) | Direct3D 9 drivers do so. The effects of the game count on it on NVIDIA cards, and so do the sun shadows. `INTZ`, `DF24` and `DF16` return the depth |
 | Instancing, the `NULL` colour format, `D3DRS_MULTISAMPLEMASK` | sun shadows and the fade between levels of detail |
 | Direct3D 12: a multisampled target stays a target between passes, and depth buffers name the value they are cleared to | every write to a static buffer ends a pass; the card expanded the whole compressed picture each time |
-| `StretchRect` of a multisampled depth buffer, Direct3D 12 | effects that read the depth of the scene |
+| `StretchRect` of a multisampled depth buffer, the nearest sample of each pixel | effects that read the depth of the scene |
 | Only the vertices of a draw are converted | smoke and other particles converted their whole buffer for each draw |
 | Float parameters are copied, and a write that changes nothing leaves the constants alone | setting parameters took more time than drawing |
-| The compiled pass plan is on; `BF2_DX_NOPASSPLAN=1` turns it off, `BF2_DX_PLANCHECK=1` compares it with the walk it replaces | the same |
+| The compiled pass plan is on; `BF2_DX_NOPASSPLAN=1` turns it off, `BF2_DX_PLANCHECK=1` compares it with the walk it replaces, `2` checks the constants that are written in pieces | the same |
+| The card gets a frame in parts while the rest of it is recorded; `BF2_DX_AHEAD=<draws>` (150) sets their size, 0 sends it in one piece | the engine waits for the card at the end of a frame, and waited for all of its work: the two times added up |
+| A query that is asked for without `D3DGETDATA_FLUSH` sends nothing by itself | to know whether the sun is hidden, the scene was cut in two in every frame |
+| A draw finds its pipeline by the values it is made from | the whole description was made again for each draw |
 | `SetStreamSource` of nothing to a stream above 7 succeeds | the game empties the 16 streams of its caps at the end |
 
 ## Not taken from OpenBF2CE

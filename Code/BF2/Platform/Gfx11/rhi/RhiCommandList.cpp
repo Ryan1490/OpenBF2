@@ -18,13 +18,12 @@ void CommandList::reset()
 
 template<class T> void CommandList::put(uint8_t op, const T& arguments, const void* payload, uint32_t size)
 {
-    // Appended with insert(): resize() would zero the bytes (the constant blocks are about 2.5 KB per draw) just to overwrite them.
-    const uint8_t* const sizeBytes = reinterpret_cast<const uint8_t*>(&size);
-    const uint8_t* const argumentBytes = reinterpret_cast<const uint8_t*>(&arguments);
-    data_.push_back(op);
-    data_.insert(data_.end(), sizeBytes, sizeBytes + sizeof size);
-    data_.insert(data_.end(), argumentBytes, argumentBytes + sizeof(T));
-    if (size) data_.insert(data_.end(), static_cast<const uint8_t*>(payload), static_cast<const uint8_t*>(payload) + size);
+    uint8_t* to = data_.grow(1 + sizeof size + sizeof(T) + size);
+    *to++ = op;
+    std::memcpy(to, &size, sizeof size);
+    to += sizeof size;
+    std::memcpy(to, &arguments, sizeof(T));
+    if (size) std::memcpy(to + sizeof(T), payload, size);
 }
 
 int32_t CommandList::keep(const std::shared_ptr<Object>& object)

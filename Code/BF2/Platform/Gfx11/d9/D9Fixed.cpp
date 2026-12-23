@@ -189,6 +189,7 @@ VertexShader* Device::fixedVertex(const VertexDeclaration& declaration)
     c.viewport[3] = static_cast<float>(std::max<DWORD>(1, state.viewport.Height));
     for (uint32_t i = 0; i < 8; ++i) GetTransform(static_cast<D3DTRANSFORMSTATETYPE>(D3DTS_TEXTURE0 + i), &c.texture[i]);
     shader->constants.assign(reinterpret_cast<const uint8_t*>(&c), reinterpret_cast<const uint8_t*>(&c) + sizeof c);
+    shader->constantsWritten = 0;       // compared
     return shader;
 }
 
@@ -270,6 +271,7 @@ PixelShader* Device::fixedPixel()
     for (uint32_t i = 0; i < 8; ++i) color(state.stage[i][D3DTSS_CONSTANT], constants[1 + i]);
     shader->constants.assign(reinterpret_cast<const uint8_t*>(constants),
                              reinterpret_cast<const uint8_t*>(constants) + sizeof constants);
+    shader->constantsWritten = 0;       // compared
     return shader;
 }
 

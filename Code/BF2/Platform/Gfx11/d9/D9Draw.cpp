@@ -21,6 +21,7 @@
 #include <wrl/client.h>
 
 namespace bf2d9 {
+bool Device::scopes_ = false;
 thread_local Device::TranslateScope* Device::scope_ = nullptr;   // BF2_DX_PARALLELX: set only while a worker translates a range
 
 using Microsoft::WRL::ComPtr;
@@ -674,6 +675,9 @@ void Device::resetEmitted()
     em().pipeline = em().stencil = em().blendFactor = em().viewport = em().scissor = false;
     em().pipelineRef.reset();
     for (auto& stage : em().constantsSet) for (bool& b : stage) b = false;
+    em().constantsWritten[0] = em().constantsWritten[1] = 0;
+    for (auto& b : em().streams) b.set = false;
+    em().indices.set = false;
     resetEmittedTextures();
     for (int s = 0; s < 2; ++s)
         for (uint32_t i = 0; i < bf2rhi::MaxTextures; ++i) { em().samplersSet[s][i] = false; em().samplers[s][i].reset(); }
@@ -734,6 +738,18 @@ void Device::emitConstants(bf2rhi::Stage stage, uint32_t slot, const void* data,
     el().setConstants(stage, slot, data, size);
     last.assign(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
     em().constantsSet[s][slot] = true;
+    if (!slot) em().constantsWritten[s] = 0;
+}
+
+// The constants an effect wrote for its shader. They are known by the number of that write, without comparing and keeping them.
+void Device::emitEffectBlock(bf2rhi::Stage stage, const std::vector<uint8_t>& block, uint64_t written)
+{
+    const int s = stage == bf2rhi::Stage::Vertex ? 0 : 1;
+    if (!written) { emitConstants(stage, 0, block.data(), static_cast<uint32_t>(block.size())); return; }
+    if (elide_ && em().constantsWritten[s] == written) return;
+    el().setConstants(stage, 0, block.data(), static_cast<uint32_t>(block.size()));
+    em().constantsWritten[s] = written;
+    em().constantsSet[s][0] = false;
 }
 
 void Device::emitTexture(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::TextureRef& texture)
@@ -754,6 +770,128 @@ void Device::emitSampler(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::Sampl
     el().setSampler(stage, slot, sampler);
     em().samplersSet[s][slot] = true;
     em().samplers[s][slot] = sampler;
+}
+
+uint32_t Device::targetsWithoutAlpha() const
+{
+    uint32_t mask = 0;
+    for (uint32_t i = 0; i < 4; ++i)
+        if (targets_[i].image && targets_[i].image->d3dFormat == D3DFMT_X8R8G8B8) mask |= 1u << i;
+    return mask;
+}
+
+// The pipeline of a draw, for prepareDraw and translateDraw. Empty when the graphics card refuses it.
+const bf2rhi::PipelineRef& Device::drawPipeline(const DWORD (&rs)[256], const bf2rhi::PassDesc& pass, D3DPRIMITIVETYPE type, const VertexShader& vs,
+                                                const PixelShader::Linked& linked, uint64_t layout, const std::vector<bf2rhi::VertexElement>& elements,
+                                                const UINT (&frequency)[kStreams], uint32_t x8Mask)
+{
+    static const D3DRENDERSTATETYPE kPipelineStates[] = {       // every state the description below reads
+        D3DRS_FILLMODE, D3DRS_CULLMODE, D3DRS_SCISSORTESTENABLE, D3DRS_DEPTHBIAS, D3DRS_SLOPESCALEDEPTHBIAS,
+        D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ZFUNC, D3DRS_STENCILENABLE, D3DRS_STENCILMASK, D3DRS_STENCILWRITEMASK,
+        D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL, D3DRS_STENCILPASS, D3DRS_STENCILFUNC, D3DRS_TWOSIDEDSTENCILMODE,
+        D3DRS_CCW_STENCILFAIL, D3DRS_CCW_STENCILZFAIL, D3DRS_CCW_STENCILPASS, D3DRS_CCW_STENCILFUNC,
+        D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_BLENDOP, D3DRS_SEPARATEALPHABLENDENABLE,
+        D3DRS_SRCBLENDALPHA, D3DRS_DESTBLENDALPHA, D3DRS_BLENDOPALPHA,
+        D3DRS_COLORWRITEENABLE, D3DRS_COLORWRITEENABLE1, D3DRS_COLORWRITEENABLE2, D3DRS_COLORWRITEENABLE3,
+        D3DRS_ADAPTIVETESS_Y, D3DRS_POINTSIZE, D3DRS_MULTISAMPLEMASK };
+    PipelineInputs in;
+    std::memset(&in, 0, sizeof in);
+    static_assert(sizeof kPipelineStates / sizeof kPipelineStates[0] <= sizeof in.render / sizeof in.render[0], "room for every state");
+    const bf2rhi::TextureRef& depth = pass.depth;
+    in.vertex = vs.shader->id;
+    in.pixel = linked.shader ? linked.shader->id : 0;
+    in.layout = layout;
+    std::memcpy(in.frequency, frequency, sizeof in.frequency);
+    for (size_t i = 0; i < sizeof kPipelineStates / sizeof kPipelineStates[0]; ++i) in.render[i] = rs[kPipelineStates[i]];
+    for (uint32_t i = 0; i < pass.colorCount; ++i)
+        if (pass.color[i].texture) in.color[i] = 1 + static_cast<uint32_t>(pass.color[i].texture->format);
+    if (depth) in.depth = 1 + static_cast<uint32_t>(depth->format);
+    in.samples = pass.colorCount && pass.color[0].texture ? pass.color[0].texture->samples : depth ? depth->samples : 1;
+    in.type = static_cast<uint32_t>(type);
+    in.x8Mask = x8Mask;
+
+    uint64_t words[sizeof in / 8], hash = 0;
+    std::memcpy(words, &in, sizeof in);
+    for (const uint64_t word : words) {
+        hash = (hash ^ word) * 0x9E3779B97F4A7C15ull;
+        hash ^= hash >> 32;
+    }
+    if (pipelineSlots_.empty()) pipelineSlots_.resize(1024);
+    PipelineSlot& slot = pipelineSlots_[hash & (pipelineSlots_.size() - 1)];
+    static const bool noPipeCache = std::getenv("BF2_DX_B_NOPIPECACHE") != nullptr; // [TEMP bisect] pipeline cache off: a new pipeline per draw
+    if (noPipeCache) { pipelines_.clear(); slot.pipeline.reset(); }
+    if (slot.pipeline && !std::memcmp(&slot.in, &in, sizeof in)) return slot.pipeline;
+
+    bf2rhi::PipelineDesc d;
+    d.vertex = vs.shader;
+    d.pixel = linked.shader;
+    d.topology = type == D3DPT_POINTLIST ? bf2rhi::Topology::PointList
+               : type == D3DPT_LINELIST ? bf2rhi::Topology::LineList
+               : type == D3DPT_LINESTRIP ? bf2rhi::Topology::LineStrip
+               : type == D3DPT_TRIANGLESTRIP ? bf2rhi::Topology::TriangleStrip : bf2rhi::Topology::TriangleList;
+    d.elements = elements;
+    if (frequency[0] & D3DSTREAMSOURCE_INDEXEDDATA)
+        for (bf2rhi::VertexElement& e : d.elements)
+            if (e.stream < kStreams && (frequency[e.stream] & D3DSTREAMSOURCE_INSTANCEDATA))
+                e.instanceStep = std::max(1u, frequency[e.stream] & 0x3FFFFFFFu);
+    d.raster.fill = rs[D3DRS_FILLMODE] == D3DFILL_WIREFRAME ? bf2rhi::Fill::Wireframe : bf2rhi::Fill::Solid;
+    // D3D9 names the winding to discard; here clockwise is front.
+    d.raster.cull = rs[D3DRS_CULLMODE] == D3DCULL_CCW ? bf2rhi::Cull::Back
+                  : rs[D3DRS_CULLMODE] == D3DCULL_CW ? bf2rhi::Cull::Front : bf2rhi::Cull::None;
+    d.raster.scissor = rs[D3DRS_SCISSORTESTENABLE] != 0;
+    d.raster.depthBias = asFloat(rs[D3DRS_DEPTHBIAS]);
+    d.raster.slopeBias = asFloat(rs[D3DRS_SLOPESCALEDEPTHBIAS]);
+
+    d.depth.test = depth && rs[D3DRS_ZENABLE] != 0;
+    d.depth.write = d.depth.test && rs[D3DRS_ZWRITEENABLE] != 0;
+    d.depth.compare = compareOf(rs[D3DRS_ZFUNC]);
+    d.depth.stencil = depth && rs[D3DRS_STENCILENABLE] != 0;
+    d.depth.readMask = static_cast<uint8_t>(rs[D3DRS_STENCILMASK]);
+    d.depth.writeMask = static_cast<uint8_t>(rs[D3DRS_STENCILWRITEMASK]);
+    d.depth.front = { stencilOf(rs[D3DRS_STENCILFAIL]), stencilOf(rs[D3DRS_STENCILZFAIL]),
+                      stencilOf(rs[D3DRS_STENCILPASS]), compareOf(rs[D3DRS_STENCILFUNC]) };
+    d.depth.back = d.depth.front;
+    if (rs[D3DRS_TWOSIDEDSTENCILMODE])
+        d.depth.back = { stencilOf(rs[D3DRS_CCW_STENCILFAIL]), stencilOf(rs[D3DRS_CCW_STENCILZFAIL]),
+                         stencilOf(rs[D3DRS_CCW_STENCILPASS]), compareOf(rs[D3DRS_CCW_STENCILFUNC]) };
+
+    d.blend.enable = rs[D3DRS_ALPHABLENDENABLE] != 0;
+    if (d.blend.enable) {
+        d.blend.src = blendOf(rs[D3DRS_SRCBLEND]);
+        d.blend.dst = blendOf(rs[D3DRS_DESTBLEND]);
+        d.blend.op = static_cast<bf2rhi::BlendOp>(rs[D3DRS_BLENDOP] >= 1 && rs[D3DRS_BLENDOP] <= 5
+                                                      ? rs[D3DRS_BLENDOP] - 1 : 0);
+        const bool separate = rs[D3DRS_SEPARATEALPHABLENDENABLE] != 0;
+        d.blend.srcAlpha = separate ? blendOf(rs[D3DRS_SRCBLENDALPHA]) : d.blend.src;
+        d.blend.dstAlpha = separate ? blendOf(rs[D3DRS_DESTBLENDALPHA]) : d.blend.dst;
+        d.blend.opAlpha = separate && rs[D3DRS_BLENDOPALPHA] >= 1 && rs[D3DRS_BLENDOPALPHA] <= 5
+                              ? static_cast<bf2rhi::BlendOp>(rs[D3DRS_BLENDOPALPHA] - 1) : d.blend.op;
+    }
+    const DWORD writes[4] = { rs[D3DRS_COLORWRITEENABLE], rs[D3DRS_COLORWRITEENABLE1], rs[D3DRS_COLORWRITEENABLE2],
+                              rs[D3DRS_COLORWRITEENABLE3] };
+    for (int i = 0; i < 4; ++i) {
+        d.blend.writeMask[i] = static_cast<uint8_t>(writes[i] & 15);
+        // an X8 target keeps alpha 1, so blending with destination alpha behaves as on D3D9
+        if ((x8Mask >> i) & 1) d.blend.writeMask[i] &= 7;
+    }
+
+    for (uint32_t i = 0; i < pass.colorCount; ++i)
+        if (pass.color[i].texture) d.colorFormats[i] = pass.color[i].texture->format;
+    // Transparency AA (alpha to coverage): the engine turns it on with a vendor render state, D3DRS_ADAPTIVETESS_Y = 'ATOC' (NVIDIA) or
+    // D3DRS_POINTSIZE = 'A2M1' (AMD), only while the target is multisampled. Named policy, BF2_DX_A2C=0 disables.
+    {
+        static const bool a2cOff = [] { const char* v = std::getenv("BF2_DX_A2C"); return v && v[0] == '0' && !v[1]; }();
+        const bool multisampled = pass.colorCount && pass.color[0].texture && pass.color[0].texture->samples > 1;
+        if (multisampled && !a2cOff &&
+            (rs[D3DRS_ADAPTIVETESS_Y] == 0x434F5441u /* 'ATOC' */ || rs[D3DRS_POINTSIZE] == 0x314D3241u /* 'A2M1' */))
+            d.blend.alphaToCoverage = true;
+    }
+    if (depth) d.depthFormat = depth->format;
+    d.samples = in.samples;
+    if (d.samples > 1) d.sampleMask = rs[D3DRS_MULTISAMPLEMASK];
+    slot.pipeline = pipelineFor(pipelines_, *gpuRef_, d);
+    slot.in = in;
+    return slot.pipeline;
 }
 
 // Records everything a draw needs except the vertex data: pipeline, constants, textures and targets.
@@ -833,171 +971,29 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
 
     // targets
     if (chunkDraws_ && ++chunkCount_ >= chunkDraws_ && !list_.empty() && !activeChildren_.load(std::memory_order_relaxed)) enqueue(false, 0);   // see chunkDraws_
+    sendAhead(aheadDraws_);
+    ++drawsSinceSent_;
     const bf2rhi::PassDesc pass = drawPass();
-    const bf2rhi::TextureRef& depth = pass.depth;
     usePass(pass);
 
     // pipeline
-    bf2rhi::PipelineDesc d;
-    d.vertex = vs->shader;
-    d.pixel = linked->shader;
-    d.topology = type == D3DPT_POINTLIST ? bf2rhi::Topology::PointList
-               : type == D3DPT_LINELIST ? bf2rhi::Topology::LineList
-               : type == D3DPT_LINESTRIP ? bf2rhi::Topology::LineStrip
-               : type == D3DPT_TRIANGLESTRIP ? bf2rhi::Topology::TriangleStrip : bf2rhi::Topology::TriangleList;
-
-    uint32_t missing = 0;
-    uint32_t extra[kStreams] = {};
-    for (uint32_t s = 0; s < kStreams; ++s) converted_[s].clear();
-    // BF2_DX_NOPLAN=1 builds the layout for every draw as before.
-    static const bool noPlan = std::getenv("BF2_DX_NOPLAN") != nullptr;
-    static thread_local std::string planKey;
-    planKey.clear();
-    planKey.append(reinterpret_cast<const char*>(&vs->serial), sizeof vs->serial);
-    planKey.append(reinterpret_cast<const char*>(&declaration->serial), sizeof declaration->serial);
-    planKey.append(reinterpret_cast<const char*>(state.streamStride), sizeof state.streamStride);
-    const ElementPlan* plan = nullptr;
-    if (!noPlan) {
-        auto found = elementPlans_.find(planKey);
-        if (found != elementPlans_.end()) plan = &found->second;
-    }
-    if (plan) {
-        d.elements = plan->elements;
-        missing = plan->missing;
-        for (uint32_t s = 0; s < kStreams; ++s) { extra[s] = plan->extra[s]; converted_[s] = plan->converted[s]; }
-    }
-    if (!plan) d.elements.reserve(vs->inputs.size());   // one allocation instead of several growth steps
-    if (!plan) for (const InputElement& input : vs->inputs) {
-        const D3DVERTEXELEMENT9* element = nullptr;
-        for (const D3DVERTEXELEMENT9& e : declaration->elements) {
-            const bool position = input.semantic == "POSITION" && e.Usage == D3DDECLUSAGE_POSITIONT;
-            if ((position || !_stricmp(input.semantic.c_str(), declUsage(e.Usage))) && e.UsageIndex == input.index) {
-                element = &e;
-                break;
-            }
-        }
-        bf2rhi::VertexElement out = { input.semantic.c_str(), input.index, kStreams, 0, bf2rhi::Format::Float4 };
-        uint32_t bytes = 0;
-        bf2rhi::Format format;
-        if (element && declFormat(element->Type, format, bytes)) {
-            out.stream = element->Stream;
-            out.offset = element->Offset;
-            out.format = format;
-            { // [TEMP] BF2_DX_NORMSWAP=1: D3DCOLOR normals read with swapped red/blue (experiment)
-                static const bool swap = std::getenv("BF2_DX_NORMSWAP") != nullptr;
-                if (swap && element->Type == D3DDECLTYPE_D3DCOLOR && element->Usage == D3DDECLUSAGE_NORMAL) out.format = bf2rhi::Format::UByte4N;
-            }
-            // [CHOSEN, not recovered] UBYTE4 (the nametag BLENDINDICES) hangs the AMD GPU on D3D12 once it holds real
-            // values (device hung in the nametag draw, 2026-12-21); there it stays as before (integer bits, read as 0).
-            static const bool d3d12 = [] { const char* v = std::getenv("BF2_GFX_DX12"); return v && v[0] == '1'; }();
-            bool integer = element->Type == D3DDECLTYPE_SHORT2 || element->Type == D3DDECLTYPE_SHORT4 ||
-                                 element->Type == D3DDECLTYPE_UBYTE4 || element->Type == D3DDECLTYPE_DEC3N ||
-                                 element->Type == D3DDECLTYPE_UDEC3;
-            // [CHOSEN, not recovered] D3D12 only: BLENDINDICES/UBYTE4 with real values hang the AMD GPU in the nametag draw
-            // (device hung, 2026-12-21, cause not found); there they keep the old reading (integer bits, read as 0). The
-            // positions and texture coordinates of trees, grass and undergrowth are converted on D3D12 too.
-            // BF2_DX12_CONVERT=all converts those as well (debugging).
-            static const char* const convertMode = std::getenv("BF2_DX12_CONVERT");
-            if (d3d12 && !(convertMode && convertMode[0] == 'a') &&
-                (element->Type == D3DDECLTYPE_UBYTE4 || element->Usage == D3DDECLUSAGE_BLENDINDICES)) integer = false;
-            // A vertex shader that declares the input as int/uint (nametag BLENDINDICES) gets the UBYTE4 bytes as integers (UINT
-            // vertex format). Converting them to floats would make it read float bit patterns as huge indices (an out-of-range
-            // constant read: zeros on D3D11, a GPU hang on D3D12). Elements it declares as float are still converted.
-            if (input.integer && element->Type == D3DDECLTYPE_UBYTE4) integer = false;
-            static const bool noConversion = std::getenv("BF2_DX_NOCONV") != nullptr; // [TEMP dx sync]
-            if (integer && !noConversion && element->Stream < kStreams && state.streamStride[element->Stream]) {
-                const uint32_t width = element->Type == D3DDECLTYPE_SHORT2 ? 8 : 16;
-                out.offset = state.streamStride[element->Stream] + extra[element->Stream];
-                out.format = element->Type == D3DDECLTYPE_SHORT2 ? bf2rhi::Format::Float2 : bf2rhi::Format::Float4;
-                converted_[element->Stream].push_back({ element->Offset, out.offset, static_cast<BYTE>(element->Type) });
-                extra[element->Stream] += width;
-            }
-        } else {
-            ++missing; // D3D9 feeds zeros for data the vertex format does not have
-        }
-        d.elements.push_back(out);
-    }
-    if (!plan && !noPlan) {
-        if (elementPlans_.size() > 4096) { elementPlans_.clear(); lastPlan_ = nullptr; }   // shaders and declarations come and go; plans are cheap to rebuild
-        ElementPlan& made = elementPlans_[planKey];
-        made.elements = d.elements;
-        made.missing = missing;
-        for (uint32_t s = 0; s < kStreams; ++s) { made.extra[s] = extra[s]; made.converted[s] = converted_[s]; }
-    }
+    const ElementPlan& plan = planFor(*vs, *declaration);
+    converted_ = plan.converted;
+    planSerial_ = plan.serial;
+    for (uint32_t s = 0; s < kStreams; ++s) convertedStride_[s] = state.streamStride[s] + plan.extra[s];
     if (traceStates) {   // [TEMP dx alpha] distinct vertex input layouts: semantic/index:format@stream+offset (stride), RETIRE-WHEN RW-undergrowth-dx11
         std::string text;
-        for (const bf2rhi::VertexElement& e : d.elements) {
+        for (const bf2rhi::VertexElement& e : plan.elements) {
             char one[96];
             std::snprintf(one, sizeof one, " %s%u:%d@%u+%u", e.semantic, e.semanticIndex, static_cast<int>(e.format), e.stream, e.offset);
             text += one;
         }
         static std::set<std::string> layouts;
-        if (layouts.insert(text).second) std::fprintf(stderr, "[TEMP dx alpha] layout (missing %u):%s | stride0 %u\n", missing, text.c_str(), state.streamStride[0]);
+        if (layouts.insert(text).second) std::fprintf(stderr, "[TEMP dx alpha] layout (missing %u):%s | stride0 %u\n", plan.missing, text.c_str(), state.streamStride[0]);
     }
 
-    markInstanceStreams(d.elements);
-    for (uint32_t s = 0; s < kStreams; ++s) convertedStride_[s] = state.streamStride[s] + extra[s];
-
-    d.raster.fill = rs[D3DRS_FILLMODE] == D3DFILL_WIREFRAME ? bf2rhi::Fill::Wireframe : bf2rhi::Fill::Solid;
-    // D3D9 names the winding to discard; here clockwise is front.
-    d.raster.cull = rs[D3DRS_CULLMODE] == D3DCULL_CCW ? bf2rhi::Cull::Back
-                  : rs[D3DRS_CULLMODE] == D3DCULL_CW ? bf2rhi::Cull::Front : bf2rhi::Cull::None;
-    d.raster.scissor = rs[D3DRS_SCISSORTESTENABLE] != 0;
-    d.raster.depthBias = asFloat(rs[D3DRS_DEPTHBIAS]);
-    d.raster.slopeBias = asFloat(rs[D3DRS_SLOPESCALEDEPTHBIAS]);
-
-    d.depth.test = depth && rs[D3DRS_ZENABLE] != 0;
-    d.depth.write = d.depth.test && rs[D3DRS_ZWRITEENABLE] != 0;
-    d.depth.compare = compareOf(rs[D3DRS_ZFUNC]);
-    d.depth.stencil = depth && rs[D3DRS_STENCILENABLE] != 0;
-    d.depth.readMask = static_cast<uint8_t>(rs[D3DRS_STENCILMASK]);
-    d.depth.writeMask = static_cast<uint8_t>(rs[D3DRS_STENCILWRITEMASK]);
-    d.depth.front = { stencilOf(rs[D3DRS_STENCILFAIL]), stencilOf(rs[D3DRS_STENCILZFAIL]),
-                      stencilOf(rs[D3DRS_STENCILPASS]), compareOf(rs[D3DRS_STENCILFUNC]) };
-    d.depth.back = d.depth.front;
-    if (rs[D3DRS_TWOSIDEDSTENCILMODE])
-        d.depth.back = { stencilOf(rs[D3DRS_CCW_STENCILFAIL]), stencilOf(rs[D3DRS_CCW_STENCILZFAIL]),
-                         stencilOf(rs[D3DRS_CCW_STENCILPASS]), compareOf(rs[D3DRS_CCW_STENCILFUNC]) };
-
-    d.blend.enable = rs[D3DRS_ALPHABLENDENABLE] != 0;
-    if (d.blend.enable) {
-        d.blend.src = blendOf(rs[D3DRS_SRCBLEND]);
-        d.blend.dst = blendOf(rs[D3DRS_DESTBLEND]);
-        d.blend.op = static_cast<bf2rhi::BlendOp>(rs[D3DRS_BLENDOP] >= 1 && rs[D3DRS_BLENDOP] <= 5
-                                                      ? rs[D3DRS_BLENDOP] - 1 : 0);
-        const bool separate = rs[D3DRS_SEPARATEALPHABLENDENABLE] != 0;
-        d.blend.srcAlpha = separate ? blendOf(rs[D3DRS_SRCBLENDALPHA]) : d.blend.src;
-        d.blend.dstAlpha = separate ? blendOf(rs[D3DRS_DESTBLENDALPHA]) : d.blend.dst;
-        d.blend.opAlpha = separate && rs[D3DRS_BLENDOPALPHA] >= 1 && rs[D3DRS_BLENDOPALPHA] <= 5
-                              ? static_cast<bf2rhi::BlendOp>(rs[D3DRS_BLENDOPALPHA] - 1) : d.blend.op;
-    }
-    const DWORD writes[4] = { rs[D3DRS_COLORWRITEENABLE], rs[D3DRS_COLORWRITEENABLE1], rs[D3DRS_COLORWRITEENABLE2],
-                              rs[D3DRS_COLORWRITEENABLE3] };
-    for (int i = 0; i < 4; ++i) {
-        d.blend.writeMask[i] = static_cast<uint8_t>(writes[i] & 15);
-        // an X8 target keeps alpha 1, so blending with destination alpha behaves as on D3D9
-        if (targets_[i].image && targets_[i].image->d3dFormat == D3DFMT_X8R8G8B8) d.blend.writeMask[i] &= 7;
-    }
-
-    for (uint32_t i = 0; i < pass.colorCount; ++i)
-        if (pass.color[i].texture) d.colorFormats[i] = pass.color[i].texture->format;
-    // Transparency AA (alpha to coverage): the engine turns it on with a vendor render state, D3DRS_ADAPTIVETESS_Y = 'ATOC' (NVIDIA) or
-    // D3DRS_POINTSIZE = 'A2M1' (AMD), only while the target is multisampled. Named policy, BF2_DX_A2C=0 disables.
-    {
-        static const bool a2cOff = [] { const char* v = std::getenv("BF2_DX_A2C"); return v && v[0] == '0' && !v[1]; }();
-        const bool multisampled = pass.colorCount && pass.color[0].texture && pass.color[0].texture->samples > 1;
-        if (multisampled && !a2cOff &&
-            (rs[D3DRS_ADAPTIVETESS_Y] == 0x434F5441u /* 'ATOC' */ || rs[D3DRS_POINTSIZE] == 0x314D3241u /* 'A2M1' */))
-            d.blend.alphaToCoverage = true;
-    }
-    if (depth) d.depthFormat = depth->format;
-    if (pass.colorCount && pass.color[0].texture) d.samples = pass.color[0].texture->samples;
-    else if (depth) d.samples = depth->samples;
-    if (d.samples > 1) d.sampleMask = rs[D3DRS_MULTISAMPLEMASK];
     const unsigned long long pipelineStart = perfNow();
-    static const bool noPipeCache = std::getenv("BF2_DX_B_NOPIPECACHE") != nullptr; // [TEMP bisect] pipeline cache off: a new pipeline per draw
-    if (noPipeCache) pipelines_.clear();
-    const bf2rhi::PipelineRef pipeline = pipelineFor(pipelines_, *gpuRef_, d);
+    const bf2rhi::PipelineRef& pipeline = drawPipeline(rs, pass, type, *vs, *linked, plan.serial, plan.elements, state.streamFrequency, targetsWithoutAlpha());
     perf.pipeline += perfNow() - pipelineStart;
     if (!pipeline) {
         log("pipeline: %s", gpuRef_->lastError().c_str());
@@ -1010,7 +1006,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     const float factor[4] = { ((bf >> 16) & 255) / 255.0f, ((bf >> 8) & 255) / 255.0f, (bf & 255) / 255.0f,
                               (bf >> 24) / 255.0f };
     emitBlendFactor(factor);
-    if (missing) list_.setVertexBuffer(kStreams, zeros_, 0, 0);
+    if (plan.missing) bindStreamBuffer(kStreams, zeros_, 0, 0);
 
     // viewport: D3D9 places pixel centres on whole coordinates, half a pixel up and left of D3D11
     const D3DVIEWPORT9& v = state.viewport;
@@ -1022,13 +1018,13 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     viewport.minDepth = v.MinZ;
     viewport.maxDepth = v.MaxZ;
     emitViewport(viewport);
-    if (d.raster.scissor)
+    if (rs[D3DRS_SCISSORTESTENABLE])
         emitScissor({ state.scissor.left, state.scissor.top, state.scissor.right, state.scissor.bottom });
 
     // vertex constants
     if (vs->constantSize) {
         if (const std::vector<uint8_t>* block = effectBlock(vs, vs->effectConstants, vs->constants)) {
-            emitConstants(bf2rhi::Stage::Vertex, 0, block->data(), static_cast<uint32_t>(block->size()));
+            emitEffectBlock(bf2rhi::Stage::Vertex, *block, block == &vs->constants ? vs->constantsWritten : 0);
         } else {
             emitConstants(bf2rhi::Stage::Vertex, 0, state.vertexF,
                                std::min<uint32_t>(vs->constantSize, sizeof state.vertexF));
@@ -1039,7 +1035,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         if (linked->usesDeviceRegisters) {
             emitConstants(bf2rhi::Stage::Pixel, 0, state.pixelF, 8 * 16);
         } else if (const std::vector<uint8_t>* block = effectBlock(ps, ps->effectConstants, ps->constants)) {
-            emitConstants(bf2rhi::Stage::Pixel, 0, block->data(), static_cast<uint32_t>(block->size()));
+            emitEffectBlock(bf2rhi::Stage::Pixel, *block, block == &ps->constants ? ps->constantsWritten : 0);
         } else {
             emitConstants(bf2rhi::Stage::Pixel, 0, state.pixelF,
                                std::min<uint32_t>(linked->constantSize, sizeof state.pixelF));
@@ -1060,11 +1056,12 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
 
     // textures. One that is a target of the pass cannot be read at the same time and reads as zero.
     static const bool noReadable = std::getenv("BF2_DX_B_NOREADABLE") != nullptr; // [TEMP bisect] bind the texture even if it is a pass target
-    auto readable = [&pass](const bf2rhi::TextureRef& t) -> bf2rhi::TextureRef {
+    static const bf2rhi::TextureRef none;     // references: a copy of one counts it up and down, for every texture of every draw
+    auto readable = [&pass](const bf2rhi::TextureRef& t) -> const bf2rhi::TextureRef& {
         if (noReadable) return t;
         for (uint32_t i = 0; i < pass.colorCount; ++i)
-            if (t && pass.color[i].texture == t) return nullptr;
-        return t == pass.depth && !pass.depthReadOnly ? nullptr : t;
+            if (t && pass.color[i].texture == t) return none;
+        return t == pass.depth && !pass.depthReadOnly ? none : t;
     };
     auto bind = [this, &readable](bf2rhi::Stage stage, uint32_t slot, uint32_t d3dStage) {
         BaseTexture* t = fromInterface(state.textures[d3dStage]);
@@ -1082,8 +1079,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
                              static_cast<unsigned long long>(full), im.uploadedMask == full ? "" : "  MISSING LEVELS");
             }
         }
-        const bf2rhi::TextureRef texture = t && t->image->texture ? t->image->texture : nullptr;
-        emitTexture(stage, slot, readable(texture));
+        emitTexture(stage, slot, t && t->image->texture ? readable(t->image->texture) : none);
         DWORD plain[14];
         emitSampler(stage, slot, samplerFor(samplerOf(0, d3dStage, state.sampler[d3dStage], plain)));
     };
@@ -1182,15 +1178,17 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
 const Device::ElementPlan& Device::planFor(VertexShader& vs, const VertexDeclaration& declaration)
 {
     static const bool noPlan = std::getenv("BF2_DX_NOPLAN") != nullptr;
+    PlanKey key;
+    key.vertex = vs.serial;
+    key.declaration = declaration.serial;
+    std::memcpy(key.stride, state.streamStride, sizeof key.stride);
+    static_assert(sizeof(PlanKey) == 2 * 8 + kStreams * 4, "compared as bytes");
+    if (!noPlan && lastPlan_ && !std::memcmp(&lastPlanKey_, &key, sizeof key)) return *lastPlan_;   // consecutive draws mostly share all three
     static thread_local std::string planKey;
-    planKey.clear();
-    planKey.append(reinterpret_cast<const char*>(&vs.serial), sizeof vs.serial);
-    planKey.append(reinterpret_cast<const char*>(&declaration.serial), sizeof declaration.serial);
-    planKey.append(reinterpret_cast<const char*>(state.streamStride), sizeof state.streamStride);
+    planKey.assign(reinterpret_cast<const char*>(&key), sizeof key);
     if (!noPlan) {
-        if (lastPlan_ && lastPlanKey_ == planKey) return *lastPlan_;   // consecutive draws mostly share vertex shader, declaration and strides: one compare, no hash
         auto found = elementPlans_.find(planKey);
-        if (found != elementPlans_.end()) { lastPlanKey_ = planKey; lastPlan_ = &found->second; return found->second; }
+        if (found != elementPlans_.end()) { lastPlanKey_ = key; lastPlan_ = &found->second; return found->second; }
     }
     ElementPlan made;
     made.elements.reserve(vs.inputs.size());
@@ -1268,10 +1266,9 @@ bool Device::frameTakeBlock(const FrameBlock& b, const uint8_t*& ptr, uint32_t& 
 bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, VertexShader* vs, PixelShader* ps, const bf2gfx11::PostProcess& post)
 {
     const ElementPlan& plan = planFor(*vs, *declaration);
-    for (uint32_t s = 0; s < kStreams; ++s) {
-        converted_[s] = plan.converted[s];
-        convertedStride_[s] = state.streamStride[s] + plan.extra[s];
-    }
+    converted_ = plan.converted;
+    planSerial_ = plan.serial;
+    for (uint32_t s = 0; s < kStreams; ++s) convertedStride_[s] = state.streamStride[s] + plan.extra[s];
     if (chunkDraws_ && ++chunkCount_ >= chunkDraws_ && !list_.empty() && !activeChildren_.load(std::memory_order_relaxed)) enqueue(false, 0);   // see chunkDraws_
     if (packetCount_ == packets_.size()) packets_.emplace_back();
     DrawPacket& k = packets_[packetCount_];
@@ -1288,7 +1285,8 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     k.post = post;
     k.missing = plan.missing;
     k.elements.assign(plan.elements.begin(), plan.elements.end());
-    markInstanceStreams(k.elements);
+    k.layout = plan.serial;
+    std::memcpy(k.frequency, state.streamFrequency, sizeof k.frequency);
     std::memcpy(k.render, state.render, sizeof k.render);
     std::memcpy(k.sampler, state.sampler, sizeof k.sampler);
     k.viewport = state.viewport;
@@ -1299,9 +1297,7 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         else k.texture[s].reset();
     }
     for (uint32_t i = 0; i < 4; ++i) k.vertexStageBound[i] = state.textures[kVertexStage0 + i] != nullptr;
-    k.x8Mask = 0;
-    for (uint32_t i = 0; i < 4; ++i)
-        if (targets_[i].image && targets_[i].image->d3dFormat == D3DFMT_X8R8G8B8) k.x8Mask |= static_cast<uint8_t>(1u << i);
+    k.x8Mask = static_cast<uint8_t>(targetsWithoutAlpha());
     k.vertexData.clear();
     k.vertexBlock = nullptr; k.vertexBlockSize = 0; k.pixelBlock = nullptr; k.pixelBlockSize = 0;
     // [CHOSEN, not recovered] BF2_DX_FRAMEMEM: a block the facade packed into the job arena is referenced, not copied (older readable block: one copy into this job's arena).
@@ -1336,10 +1332,17 @@ bool Device::captureDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
 }
 
 // The vertex/index bindings and the draw command of a draw: written into the list at once, or (deferred) into the packet that
-// prepareDraw started, which finishDraw then queues. Not elided: a DISCARD rename of a dynamic buffer needs the bind after the update.
+// prepareDraw started, which finishDraw then queues. A binding that stands is not repeated: a dynamic buffer that gets new memory keeps its binding,
+// both backends look its memory up again after a write.
 void Device::bindStreamBuffer(uint32_t stream, const bf2rhi::BufferRef& buffer, uint32_t offset, uint32_t stride)
 {
-    if (!pending_) { list_.setVertexBuffer(stream, buffer, offset, stride); return; }
+    if (!pending_) {
+        Emitted::Bound& b = em().streams[stream];
+        if (elide_ && b.set && b.buffer == buffer.get() && b.offset == offset && b.stride == stride) return;
+        list_.setVertexBuffer(stream, buffer, offset, stride);
+        b = { buffer.get(), offset, stride, true };
+        return;
+    }
     DrawPacket::Stream& s = pending_->stream[stream];
     s.buffer = buffer;
     s.offset = offset;
@@ -1349,7 +1352,13 @@ void Device::bindStreamBuffer(uint32_t stream, const bf2rhi::BufferRef& buffer, 
 
 void Device::bindIndexBuffer(const bf2rhi::BufferRef& buffer, bool wide, uint32_t offset)
 {
-    if (!pending_) { list_.setIndexBuffer(buffer, wide, offset); return; }
+    if (!pending_) {
+        Emitted::Bound& b = em().indices;
+        if (elide_ && b.set && b.buffer == buffer.get() && b.offset == offset && b.stride == (wide ? 4u : 2u)) return;
+        list_.setIndexBuffer(buffer, wide, offset);
+        b = { buffer.get(), offset, wide ? 4u : 2u, true };
+        return;
+    }
     pending_->indexBuffer = buffer;
     pending_->indexWide = wide;
     pending_->indexOffset = offset;
@@ -1423,75 +1432,10 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     }
     if (!linked) return false;
     const bf2rhi::PassDesc& pass = xp();
-    const bf2rhi::TextureRef& depth = pass.depth;
-
-    bf2rhi::PipelineDesc d;
-    d.vertex = vs->shader;
-    d.pixel = linked->shader;
-    d.topology = k.type == D3DPT_POINTLIST ? bf2rhi::Topology::PointList
-               : k.type == D3DPT_LINELIST ? bf2rhi::Topology::LineList
-               : k.type == D3DPT_LINESTRIP ? bf2rhi::Topology::LineStrip
-               : k.type == D3DPT_TRIANGLESTRIP ? bf2rhi::Topology::TriangleStrip : bf2rhi::Topology::TriangleList;
-    d.elements = k.elements;
-    d.raster.fill = rs[D3DRS_FILLMODE] == D3DFILL_WIREFRAME ? bf2rhi::Fill::Wireframe : bf2rhi::Fill::Solid;
-    // D3D9 names the winding to discard; here clockwise is front.
-    d.raster.cull = rs[D3DRS_CULLMODE] == D3DCULL_CCW ? bf2rhi::Cull::Back
-                  : rs[D3DRS_CULLMODE] == D3DCULL_CW ? bf2rhi::Cull::Front : bf2rhi::Cull::None;
-    d.raster.scissor = rs[D3DRS_SCISSORTESTENABLE] != 0;
-    d.raster.depthBias = asFloat(rs[D3DRS_DEPTHBIAS]);
-    d.raster.slopeBias = asFloat(rs[D3DRS_SLOPESCALEDEPTHBIAS]);
-
-    d.depth.test = depth && rs[D3DRS_ZENABLE] != 0;
-    d.depth.write = d.depth.test && rs[D3DRS_ZWRITEENABLE] != 0;
-    d.depth.compare = compareOf(rs[D3DRS_ZFUNC]);
-    d.depth.stencil = depth && rs[D3DRS_STENCILENABLE] != 0;
-    d.depth.readMask = static_cast<uint8_t>(rs[D3DRS_STENCILMASK]);
-    d.depth.writeMask = static_cast<uint8_t>(rs[D3DRS_STENCILWRITEMASK]);
-    d.depth.front = { stencilOf(rs[D3DRS_STENCILFAIL]), stencilOf(rs[D3DRS_STENCILZFAIL]),
-                      stencilOf(rs[D3DRS_STENCILPASS]), compareOf(rs[D3DRS_STENCILFUNC]) };
-    d.depth.back = d.depth.front;
-    if (rs[D3DRS_TWOSIDEDSTENCILMODE])
-        d.depth.back = { stencilOf(rs[D3DRS_CCW_STENCILFAIL]), stencilOf(rs[D3DRS_CCW_STENCILZFAIL]),
-                         stencilOf(rs[D3DRS_CCW_STENCILPASS]), compareOf(rs[D3DRS_CCW_STENCILFUNC]) };
-
-    d.blend.enable = rs[D3DRS_ALPHABLENDENABLE] != 0;
-    if (d.blend.enable) {
-        d.blend.src = blendOf(rs[D3DRS_SRCBLEND]);
-        d.blend.dst = blendOf(rs[D3DRS_DESTBLEND]);
-        d.blend.op = static_cast<bf2rhi::BlendOp>(rs[D3DRS_BLENDOP] >= 1 && rs[D3DRS_BLENDOP] <= 5
-                                                      ? rs[D3DRS_BLENDOP] - 1 : 0);
-        const bool separate = rs[D3DRS_SEPARATEALPHABLENDENABLE] != 0;
-        d.blend.srcAlpha = separate ? blendOf(rs[D3DRS_SRCBLENDALPHA]) : d.blend.src;
-        d.blend.dstAlpha = separate ? blendOf(rs[D3DRS_DESTBLENDALPHA]) : d.blend.dst;
-        d.blend.opAlpha = separate && rs[D3DRS_BLENDOPALPHA] >= 1 && rs[D3DRS_BLENDOPALPHA] <= 5
-                              ? static_cast<bf2rhi::BlendOp>(rs[D3DRS_BLENDOPALPHA] - 1) : d.blend.op;
-    }
-    const DWORD writes[4] = { rs[D3DRS_COLORWRITEENABLE], rs[D3DRS_COLORWRITEENABLE1], rs[D3DRS_COLORWRITEENABLE2],
-                              rs[D3DRS_COLORWRITEENABLE3] };
-    for (int i = 0; i < 4; ++i) {
-        d.blend.writeMask[i] = static_cast<uint8_t>(writes[i] & 15);
-        // an X8 target keeps alpha 1, so blending with destination alpha behaves as on D3D9
-        if ((k.x8Mask >> i) & 1) d.blend.writeMask[i] &= 7;
-    }
-
-    for (uint32_t i = 0; i < pass.colorCount; ++i)
-        if (pass.color[i].texture) d.colorFormats[i] = pass.color[i].texture->format;
-    // Transparency AA (alpha to coverage): the engine turns it on with a vendor render state, D3DRS_ADAPTIVETESS_Y = 'ATOC' (NVIDIA) or
-    // D3DRS_POINTSIZE = 'A2M1' (AMD), only while the target is multisampled. Named policy, BF2_DX_A2C=0 disables.
-    {
-        static const bool a2cOff = [] { const char* v = std::getenv("BF2_DX_A2C"); return v && v[0] == '0' && !v[1]; }();
-        const bool multisampled = pass.colorCount && pass.color[0].texture && pass.color[0].texture->samples > 1;
-        if (multisampled && !a2cOff &&
-            (rs[D3DRS_ADAPTIVETESS_Y] == 0x434F5441u /* 'ATOC' */ || rs[D3DRS_POINTSIZE] == 0x314D3241u /* 'A2M1' */))
-            d.blend.alphaToCoverage = true;
-    }
-    if (depth) d.depthFormat = depth->format;
-    if (pass.colorCount && pass.color[0].texture) d.samples = pass.color[0].texture->samples;
-    if (d.samples > 1) d.sampleMask = k.render[D3DRS_MULTISAMPLEMASK];
     bf2rhi::PipelineRef pipeline;
     {
         std::lock_guard<std::mutex> lock(pipelineMutex_);
-        pipeline = pipelineFor(pipelines_, *gpuRef_, d);
+        pipeline = drawPipeline(rs, pass, k.type, *vs, *linked, k.layout, k.elements, k.frequency, k.x8Mask);
     }
     if (!pipeline) {
         log("pipeline: %s", gpuRef_->lastError().c_str());
@@ -1513,7 +1457,7 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     viewport.minDepth = v.MinZ;
     viewport.maxDepth = v.MaxZ;
     emitViewport(viewport);
-    if (d.raster.scissor) emitScissor({ k.scissor.left, k.scissor.top, k.scissor.right, k.scissor.bottom });
+    if (rs[D3DRS_SCISSORTESTENABLE]) emitScissor({ k.scissor.left, k.scissor.top, k.scissor.right, k.scissor.bottom });
 
     if (vs->constantSize) {
         if (k.vertexBlock) emitConstants(bf2rhi::Stage::Vertex, 0, k.vertexBlock, k.vertexBlockSize);
@@ -1544,11 +1488,12 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     }
 
     static const bool noReadable = std::getenv("BF2_DX_B_NOREADABLE") != nullptr;
-    auto readable = [&pass](const bf2rhi::TextureRef& t) -> bf2rhi::TextureRef {
+    static const bf2rhi::TextureRef none;     // references: a copy of one counts it up and down, for every texture of every draw
+    auto readable = [&pass](const bf2rhi::TextureRef& t) -> const bf2rhi::TextureRef& {
         if (noReadable) return t;
         for (uint32_t i = 0; i < pass.colorCount; ++i)
-            if (t && pass.color[i].texture == t) return nullptr;
-        return t == pass.depth && !pass.depthReadOnly ? nullptr : t;
+            if (t && pass.color[i].texture == t) return none;
+        return t == pass.depth && !pass.depthReadOnly ? none : t;
     };
     for (const auto& s : linked->slots) {
         if (s.first >= 16) continue;
@@ -1597,6 +1542,7 @@ bf2rhi::CommandList* Device::translateRun(Job& job, size_t first, size_t last, b
         r.pass = cont;
         r.list.reset(new bf2rhi::CommandList());
         TranslateScope scope{ &r.emitted, &r.pass, r.list.get() };
+        scopes_ = true;
         scope_ = &scope;
         if (open) r.list->beginPass(r.pass);
         const size_t begin = first + count * w / workers, end = first + count * (w + 1) / workers;
@@ -1627,6 +1573,7 @@ void Device::expandStandalone(Job& job)
     bf2rhi::PassDesc pass;
     TranslateScope scope{ &emitted, &pass, &job.expanded };
     TranslateScope* const previous = scope_;
+    scopes_ = true;
     scope_ = &scope;
     try { expand(job, true); } catch (...) { scope_ = previous; throw; }
     scope_ = previous;
@@ -1640,7 +1587,7 @@ void Device::expand(Job& job, bool standalone)
     out->reset();
     job.parts.clear();
     out->takeObjects(job.list);   // the object indices inside the copied bytes stay valid
-    const std::vector<uint8_t>& bytes = job.list.data();
+    const bf2rhi::CommandBytes& bytes = job.list.data();
     setEmitList(out);
     resetEmitted();
     xp() = bf2rhi::PassDesc();
@@ -1812,14 +1759,19 @@ void Device::bindVertexStream(uint32_t i)
         bindStreamBuffer(i, data.buffer, state.streamOffset[i], stride);
         return;
     }
-    // Binary key in a reused buffer: no number-to-text conversion and no allocation per draw (the key is internal, it only has to be unique).
-    static thread_local std::string key;
-    key.assign(reinterpret_cast<const char*>(&stride), sizeof stride);
-    for (const ConvertedElement& c : converted_[i]) {
-        const uint32_t fields[3] = { static_cast<uint32_t>(c.source), static_cast<uint32_t>(c.target), static_cast<uint32_t>(c.type) };
-        key.append(reinterpret_cast<const char*>(fields), sizeof fields);
+    // The plan of the draw says what is converted, and a buffer is mostly drawn with the same one. Another looks by what it converts.
+    if (!data.lastConverted || data.lastPlan != planSerial_ || data.lastStream != i) {
+        static thread_local std::string key;
+        key.assign(reinterpret_cast<const char*>(&stride), sizeof stride);
+        for (const ConvertedElement& c : converted_[i]) {
+            const uint32_t fields[3] = { static_cast<uint32_t>(c.source), static_cast<uint32_t>(c.target), static_cast<uint32_t>(c.type) };
+            key.append(reinterpret_cast<const char*>(fields), sizeof fields);
+        }
+        data.lastConverted = &data.converted[key];
+        data.lastPlan = planSerial_;
+        data.lastStream = i;
     }
-    BufferData::Converted& slot = data.converted[key];
+    BufferData::Converted& slot = *data.lastConverted;
     const uint32_t target = convertedStride_[i];
     static const bool noConvCache = std::getenv("BF2_DX_B_NOCONVCACHE") != nullptr; // [TEMP bisect] converted VB cache off
     if (!slot.buffer || slot.generation != data.generation || noConvCache) {

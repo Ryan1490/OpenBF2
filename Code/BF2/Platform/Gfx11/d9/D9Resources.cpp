@@ -272,6 +272,17 @@ HRESULT Surface::GetDesc(D3DSURFACE_DESC* out)
     return D3D_OK;
 }
 
+Held* heldOf(IDirect3DBaseTexture9* texture)
+{
+    if (!texture) return nullptr;
+    switch (texture->GetType()) {
+    case D3DRTYPE_TEXTURE: return static_cast<Texture*>(static_cast<IDirect3DTexture9*>(texture));
+    case D3DRTYPE_CUBETEXTURE: return static_cast<CubeTexture*>(static_cast<IDirect3DCubeTexture9*>(texture));
+    case D3DRTYPE_VOLUMETEXTURE: return static_cast<VolumeTexture*>(static_cast<IDirect3DVolumeTexture9*>(texture));
+    default: return nullptr;
+    }
+}
+
 BaseTexture* fromInterface(IDirect3DBaseTexture9* texture)
 {
     if (!texture) return nullptr;

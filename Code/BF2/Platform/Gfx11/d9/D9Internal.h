@@ -32,7 +32,8 @@ void log(const char* format, ...);
 // RETIRE-WHEN the frame-time gap to D3D9 is explained. Two classes: 0 = other threads, 1 = the presenting thread.
 struct LockStats { std::atomic<unsigned long long> waitTicks[2], holdTicks[2], waits[2], takes[2]; };
 LockStats& lockStats();
-bool lockStatsOn();
+extern const bool g_lockStats;        // asked for twice in every call of the layer: no function, no test of a static
+inline bool lockStatsOn() { return g_lockStats; }
 bool fastQueryOn();   // BF2_DX_FASTQUERY=1
 void markDrawThread();   // the calling thread presents: class 1 from now on
 void lockStatsReport(unsigned frames);
@@ -212,10 +213,16 @@ protected:
     std::atomic<uint64_t> rc_{ 1 };     // references 1, holds 0
 };
 
+// [CHOSEN, not recovered] The counted part of an object of the layer, found without a dynamic_cast: for a texture that was a search through its type,
+// twice for each texture of each draw.
+template<class T> Held* heldOf(T* object) { return object; }
+Held* heldOf(IDirect3DBaseTexture9* texture);
+
 template<class T> void bindHeld(T*& slot, T* value)
 {
-    if (Held* h = dynamic_cast<Held*>(value)) h->hold();
-    if (Held* h = dynamic_cast<Held*>(slot)) h->drop();
+    if (slot == value) return;
+    if (Held* h = heldOf(value)) h->hold();
+    if (Held* h = heldOf(slot)) h->drop();
     slot = value;
 }
 
@@ -411,6 +418,9 @@ struct BufferData {
     struct Converted { uint32_t generation = 0; bf2rhi::BufferRef buffer; };
     uint32_t generation = 0;
     std::map<std::string, Converted> converted;
+    Converted* lastConverted = nullptr;       // of the last draw: for the plan and the stream it was drawn with
+    uint64_t lastPlan = 0;
+    uint32_t lastStream = 0;
     HRESULT lock(UINT offset, UINT size, void** out, DWORD flags);
     HRESULT unlock();
 };

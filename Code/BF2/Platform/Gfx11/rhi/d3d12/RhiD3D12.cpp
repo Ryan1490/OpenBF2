@@ -171,13 +171,19 @@ struct Graveyard {
 };
 using GraveyardRef = std::shared_ptr<Graveyard>;
 
-struct Upload { ComPtr<ID3D12Resource> resource; uint8_t* map = nullptr; uint64_t fence = 0; };
+struct Upload { ComPtr<ID3D12Resource> resource; uint8_t* map = nullptr; uint64_t fence = 0; D3D12_GPU_VIRTUAL_ADDRESS gpu = 0; };
 
 struct D3D12Buffer : Buffer {
     ComPtr<ID3D12Resource> resource; // static
     Upload current;                  // dynamic: renamed on discard
     std::vector<Upload> retired;
     GraveyardRef graveyard;
+    // [CHOSEN, not recovered] Static: its address, and the state the open command list (D3D12Device::openList_) left it in. In a list that has not used
+    // it yet it is in the common state, and its first use there puts it into the state it needs without a barrier.
+    D3D12_GPU_VIRTUAL_ADDRESS gpu = 0;
+    uint64_t usedIn = 0;
+    D3D12_RESOURCE_STATES state = D3D12_RESOURCE_STATE_COMMON;
+    D3D12_RESOURCE_STATES readState() const { return kind == BufferKind::Index ? D3D12_RESOURCE_STATE_INDEX_BUFFER : D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER; }
 
     ~D3D12Buffer() override
     {
@@ -291,6 +297,7 @@ public:
     TextureRef resizeSwapChain(uint32_t width, uint32_t height, bool fullscreen) override;
     bool present(uint32_t interval) override;
     const std::string& adapterName() const override { return adapter_; }
+    void start() override { execute(); }
     bool resolvesDepth() const override { return true; }     // ID3D12GraphicsCommandList1, Windows 10 of 2017
     std::string lastError() const override;
     std::vector<std::string> debugMessages() override;
@@ -314,7 +321,7 @@ private:
                  UINT subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES);
     void beginSegment(D3D12Query& query);
     void endSegment(D3D12Query& query);
-    D3D12_GPU_DESCRIPTOR_HANDLE viewTable(Texture* const* textures);
+    D3D12_GPU_DESCRIPTOR_HANDLE viewTable(Texture* const* textures, uint32_t count = TableSize);
     // Parallel recording (BF2_DX12_PARALLEL=<workers>, default 0 = off). These take resourceLock_ while lists record at once.
     D3D12_GPU_DESCRIPTOR_HANDLE viewTableShared(Texture* const* textures, ID3D12DescriptorHeap*& heap);
     D3D12_GPU_DESCRIPTOR_HANDLE samplerTableShared(Sampler* const* samplers, ID3D12DescriptorHeap*& heap);
@@ -393,7 +400,7 @@ private:
 
     std::mutex pendingLock_;
     std::vector<std::pair<std::shared_ptr<D3D12Buffer>, std::vector<uint8_t>>> pending_; // initial data of static buffers
-    std::map<ID3D12Resource*, D3D12_RESOURCE_STATES> bufferStates_; // of the open list; buffers decay when it ends
+    uint64_t openList_ = 1;                   // the number of the open command list; the state of a buffer (D3D12Buffer::state) ends with it
 
     ComPtr<IDXGISwapChain3> chain_;
     HANDLE latency_ = nullptr;
@@ -688,6 +695,7 @@ Upload D3D12Device::uploadBuffer(uint32_t size)
     if (out.resource) {
         const D3D12_RANGE none = { 0, 0 };
         check(out.resource->Map(0, &none, reinterpret_cast<void**>(&out.map)), "Map upload");
+        out.gpu = out.resource->GetGPUVirtualAddress();
     }
     return out;
 }
@@ -769,7 +777,7 @@ void D3D12Device::execute()
     if (!open_) return;
     for (const auto& q : running_) endSegment(static_cast<D3D12Query&>(*q));
     open_ = false;
-    bufferStates_.clear();
+    ++openList_;
     if (gpuTime_) {
         list_->EndQuery(gpuTimeHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, gpuTimeNext_ + 1);
         list_->ResolveQueryData(gpuTimeHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, gpuTimeNext_, 2, gpuTimeData_.Get(), gpuTimeNext_ * 8ull);
@@ -870,6 +878,7 @@ BufferRef D3D12Device::createBuffer(BufferKind kind, uint32_t size, bool dynamic
     d.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
     out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, D3D12_RESOURCE_STATE_COMMON, "buffer");
     if (!out->resource) return nullptr;
+    out->gpu = out->resource->GetGPUVirtualAddress();
     if (initial && size) {
         const uint8_t* bytes = static_cast<const uint8_t*>(initial);
         std::lock_guard<std::mutex> lock(pendingLock_);
@@ -1168,7 +1177,8 @@ bool D3D12Device::newSamplerHeap()
     return check(device_->CreateDescriptorHeap(&d, IID_PPV_ARGS(&samplerHeap_)), "sampler heap");
 }
 
-D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures)
+// The first `count` textures: a shader reads no further, and what lies behind them in the heap does not matter.
+D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures, uint32_t count)
 {
     Frame& f = frames_[frameNumber_ % FramesInFlight];
     ID3D12DescriptorHeap* heap = f.viewHeaps[f.viewHeap].Get();
@@ -1176,17 +1186,17 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures)
     D3D12_GPU_DESCRIPTOR_HANDLE out = heap->GetGPUDescriptorHandleForHeapStart();
     to.ptr += static_cast<SIZE_T>(f.viewUsed) * viewStep_;
     out.ptr += static_cast<UINT64>(f.viewUsed) * viewStep_;
-    // One CopyDescriptors call for the whole table (one destination range, TableSize single sources) instead of TableSize calls.
+    // One CopyDescriptors call for the whole table (one destination range, single sources) instead of one for each.
     D3D12_CPU_DESCRIPTOR_HANDLE sources[TableSize];
     UINT sourceSizes[TableSize];
-    for (uint32_t i = 0; i < TableSize; ++i) {
+    for (uint32_t i = 0; i < count; ++i) {
         D3D12Texture* t = static_cast<D3D12Texture*>(textures[i]);
         sources[i] = t && t->view.ptr ? t->view : nullView_;
         sourceSizes[i] = 1;
     }
-    const UINT destinationSize = TableSize;
-    device_->CopyDescriptors(1, &to, &destinationSize, TableSize, sources, sourceSizes, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-    f.viewUsed += TableSize;
+    const UINT destinationSize = count;
+    device_->CopyDescriptors(1, &to, &destinationSize, count, sources, sourceSizes, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    f.viewUsed += count;
     return out;
 }
 
@@ -1507,6 +1517,7 @@ struct Replayer final : CommandSink {
     bool pipelineDirty = true, buffersDirty = true, viewDirty = false, scissorDirty = true, factorDirty = true,
          stencilDirty = true;
     bool texturesDirty[2] = { true, true }, samplersDirty[2] = { true, true };
+    uint32_t tableSlots[2] = {};              // textures in the bound tables
 
     explicit Replayer(D3D12Device& d, ID3D12GraphicsCommandList* list) : device(d), c(list) {}
 
@@ -1518,7 +1529,6 @@ struct Replayer final : CommandSink {
     ID3D12DescriptorHeap* boundViewHeap = nullptr;
     ID3D12DescriptorHeap* boundSamplerHeap = nullptr;
     uint32_t draws = 0;
-    std::map<ID3D12Resource*, D3D12_RESOURCE_STATES>& bufferStates() { return plan ? localStates : device.bufferStates_; }
 
     void barrier(ID3D12Resource* resource, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after,
                  UINT subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES)
@@ -1694,16 +1704,23 @@ struct Replayer final : CommandSink {
                 auto at = dynamicAddress.find(buffer);
                 return at == dynamicAddress.end() ? 0 : at->second;
             }
-            return b->current.resource ? b->current.resource->GetGPUVirtualAddress() : 0;
+            return b->current.gpu;
         }
         if (!b->resource) return 0; // creation failed earlier (logged there): the draw reads nothing
-        // always an explicit state: a later copy in the same list needs a barrier from a known one
-        auto found = bufferStates().emplace(b->resource.Get(), D3D12_RESOURCE_STATE_COMMON).first;
-        if (found->second != kVertexRead) {
-            barrier(b->resource.Get(), found->second, kVertexRead);
-            found->second = kVertexRead;
+        if (plan) {
+            // always an explicit state: a later copy in the same list needs a barrier from a known one
+            auto found = localStates.emplace(b->resource.Get(), D3D12_RESOURCE_STATE_COMMON).first;
+            if (found->second != kVertexRead) {
+                barrier(b->resource.Get(), found->second, kVertexRead);
+                found->second = kVertexRead;
+            }
+            return b->gpu;
         }
-        return b->resource->GetGPUVirtualAddress();
+        const D3D12_RESOURCE_STATES read = b->readState();
+        if (b->usedIn == device.openList_) barrier(b->resource.Get(), b->state, read);
+        b->usedIn = device.openList_;
+        b->state = read;
+        return b->gpu;
     }
 
     // prepare() for a list recorded in parallel: the same state calls, but descriptor tables and constants come from the
@@ -1886,10 +1903,13 @@ struct Replayer final : CommandSink {
                 k.placed = need;
                 c->SetGraphicsRootConstantBufferView((stage ? RootPixelConstants : RootVertexConstants) + slot, a.gpu);
             }
-            if (texturesDirty[stage]) {
+            uint32_t reads = 0;               // up to the last texture the shader declares
+            while (reads < TableSize && b.textures >> reads) ++reads;
+            if (reads && (texturesDirty[stage] || reads > tableSlots[stage])) {
                 c->SetGraphicsRootDescriptorTable(stage ? RootPixelViews : RootVertexViews,
-                                                  device.viewTable(textures[stage]));
+                                                  device.viewTable(textures[stage], reads));
                 texturesDirty[stage] = false;
+                tableSlots[stage] = reads;
             }
             if (samplersDirty[stage]) {
                 c->SetGraphicsRootDescriptorTable(stage ? RootPixelSamplers : RootVertexSamplers,
@@ -1930,11 +1950,17 @@ struct Replayer final : CommandSink {
         if (!a.cpu) return;
         if (!plan) std::memcpy(a.cpu, data, size);
         // buffers leave the common state by themselves; only a way back from reading needs a barrier
-        auto state = bufferStates().find(b->resource.Get());
-        if (state != bufferStates().end())
-            barrier(b->resource.Get(), state->second, D3D12_RESOURCE_STATE_COPY_DEST);
+        if (plan) {
+            auto state = localStates.find(b->resource.Get());
+            if (state != localStates.end())
+                barrier(b->resource.Get(), state->second, D3D12_RESOURCE_STATE_COPY_DEST);
+            localStates[b->resource.Get()] = D3D12_RESOURCE_STATE_COPY_DEST;
+        } else {
+            if (b->usedIn == device.openList_) barrier(b->resource.Get(), b->state, D3D12_RESOURCE_STATE_COPY_DEST);
+            b->usedIn = device.openList_;
+            b->state = D3D12_RESOURCE_STATE_COPY_DEST;
+        }
         c->CopyBufferRegion(b->resource.Get(), offset, a.resource, a.offset, size);
-        bufferStates()[b->resource.Get()] = D3D12_RESOURCE_STATE_COPY_DEST;
         buffersDirty = true;
     }
 
@@ -2261,11 +2287,11 @@ void D3D12Device::queryWait(const QueryRef& query, uint32_t milliseconds)
     if (own && SUCCEEDED(fence_->SetEventOnCompletion(number, own))) WaitForSingleObject(own, milliseconds);
 }
 
-bool D3D12Device::queryData(const QueryRef& query, void* out, uint32_t size, bool)
+bool D3D12Device::queryData(const QueryRef& query, void* out, uint32_t size, bool flush)
 {
     auto q = std::static_pointer_cast<D3D12Query>(query);
     if (!q || !q->ended) return false;
-    // a query still in the open list would never finish, so it is sent even without the flush request
+    if (!q->fence && !flush) return false;        // still in the open list, which goes with the frame at the latest
     if (!q->fence) execute();
     if (!q->fence || fence_->GetCompletedValue() < q->fence) return false;
     struct { uint64_t value; BOOL disjoint; } data = {};
@@ -2367,8 +2393,7 @@ bool D3D12Device::readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out)
     ComPtr<ID3D12Resource> staging = committed(D3D12_HEAP_TYPE_READBACK, d, D3D12_RESOURCE_STATE_COPY_DEST, "readback");
     if (!staging) return false;
     open();
-    auto state = bufferStates_.find(b->resource.Get());
-    if (state != bufferStates_.end()) barrier(b->resource.Get(), state->second, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    if (b->usedIn == openList_) barrier(b->resource.Get(), b->state, D3D12_RESOURCE_STATE_COPY_SOURCE);
     list_->CopyBufferRegion(staging.Get(), 0, b->resource.Get(), 0, b->size);
     waitIdle();
     uint8_t* map = nullptr;

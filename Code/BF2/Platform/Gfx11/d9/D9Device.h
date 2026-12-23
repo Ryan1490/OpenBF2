@@ -90,6 +90,7 @@ public:
     // Constant buffer filled by an effect. Without one the device registers are the buffer (register(cN) source).
     bool effectConstants = false;
     std::vector<uint8_t> constants;
+    uint64_t constantsWritten = 0;            // nextSerial() of the last write to `constants`: the same number, the same bytes
     uint32_t constantSize = 0;
     HRESULT STDMETHODCALLTYPE GetFunction(void* out, UINT* size) override { return functionBytes(code, out, size); }
 };
@@ -104,6 +105,7 @@ public:
     std::shared_ptr<const bf2gfx11::PixelSource> source;
     bool effectConstants = false;
     std::vector<uint8_t> constants;
+    uint64_t constantsWritten = 0;            // nextSerial() of the last write to `constants`: the same number, the same bytes
 
     struct Linked {
         bf2rhi::ShaderRef shader;
@@ -148,6 +150,8 @@ public:
     bf2rhi::QueryRef query;
     Device* device = nullptr;
     bool flushed = false;
+    uint64_t endedIn = 0;     // Device::sentLists() at its end
+    unsigned asked = 0;       // times it was asked for without D3DGETDATA_FLUSH and not answered
     unsigned polls = 0;   // BF2_DX_FASTQUERY: polls of the last Event wait
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
     D3DQUERYTYPE STDMETHODCALLTYPE GetType() override { return type; }
@@ -269,6 +273,8 @@ struct DrawPacket {
     uint32_t indexOffset = 0, count = 0, first = 0;
     int32_t base = 0;
     uint32_t instances = 1;
+    uint64_t layout = 0;                      // Device::ElementPlan::serial
+    UINT frequency[kStreams] = {};
 };
 struct DeferredItem {
     enum Kind : uint8_t { Draw, Pass, Invalidate } kind = Draw;
@@ -303,6 +309,7 @@ public:
     void syncGpu();
     std::mutex& gpuMutex() { return gpuMutex_; }
     bf2rhi::CommandList& commands() { return list_; }
+    uint64_t sentLists() const { return sentLists_; }    // lists handed to the graphics card so far (draw thread)
     // The device whose list the calling thread records into: the context bound to this thread when it belongs to this device, else this device.
     // Resource objects (queries, buffer and texture uploads) hold the owner and write through active().
     static Device* boundContext() { return t_context_; }
@@ -497,18 +504,22 @@ private:
     bf2rhi::BufferRef scratch(bf2rhi::BufferKind kind, const void* data, uint32_t size, uint32_t& offset);
     // integer vertex elements of the draw being prepared: where they are read and where the float copy goes
     struct ConvertedElement { uint32_t source, target; BYTE type; };
-    std::vector<ConvertedElement> converted_[kStreams];
+    const std::vector<ConvertedElement>* converted_ = nothingConverted_;    // kStreams of them: those of the plan of the draw
     uint32_t convertedStride_[kStreams] = {};
+    uint64_t planSerial_ = 0;                // of the plan of the draw being prepared
     // The vertex input layout of a draw depends only on the vertex shader, the declaration and the stream strides: built once.
     struct ElementPlan {
+        uint64_t serial = nextSerial();       // follows the plan when it is moved into elementPlans_
         std::vector<bf2rhi::VertexElement> elements;
         uint32_t missing = 0;
         uint32_t extra[kStreams] = {};
         std::vector<ConvertedElement> converted[kStreams];
     };
     std::unordered_map<std::string, ElementPlan> elementPlans_;
-    std::string lastPlanKey_;             // planFor: the last hit (draw thread only); lastPlan_ = null after elementPlans_.clear()
+    struct PlanKey { uint64_t vertex, declaration; UINT stride[kStreams]; };
+    PlanKey lastPlanKey_ = {};            // planFor: the last hit (draw thread only); lastPlan_ = null after elementPlans_.clear()
     const ElementPlan* lastPlan_ = nullptr;
+    std::vector<ConvertedElement> nothingConverted_[kStreams];
     void bindVertexStream(uint32_t stream);
     bool bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32_t& shift);
     void convertStream(uint32_t stream, size_t first, size_t count, std::vector<uint8_t>& out);
@@ -533,6 +544,10 @@ private:
         bf2rhi::Rect scissorValue;
         std::vector<uint8_t> constants[2][bf2rhi::MaxConstantSlots];
         bool constantsSet[2][bf2rhi::MaxConstantSlots] = {};
+        // The buffers that are bound: kStreams, the one for missing elements after them. The list keeps them alive, so an address stands for one buffer.
+        struct Bound { const bf2rhi::Buffer* buffer = nullptr; uint32_t offset = 0, stride = 0; bool set = false; };
+        Bound streams[kStreams + 1], indices;
+        uint64_t constantsWritten[2] = {};       // slot 0: the block of an effect that was sent last (0: other bytes), whose bytes are not kept here
         bf2rhi::TextureRef textures[2][bf2rhi::MaxTextures];
         bool texturesSet[2][bf2rhi::MaxTextures] = {};
         bf2rhi::SamplerRef samplers[2][bf2rhi::MaxTextures];
@@ -547,6 +562,7 @@ private:
     void emitViewport(const bf2rhi::Viewport& viewport);
     void emitScissor(const bf2rhi::Rect& rect);
     void emitConstants(bf2rhi::Stage stage, uint32_t slot, const void* data, uint32_t size);
+    void emitEffectBlock(bf2rhi::Stage stage, const std::vector<uint8_t>& block, uint64_t written);
     void emitTexture(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::TextureRef& texture);
     void emitSampler(bf2rhi::Stage stage, uint32_t slot, const bf2rhi::SamplerRef& sampler);
     struct Job {
@@ -588,9 +604,10 @@ private:
     // BF2_DX_PARALLELX: a worker translating a range of draws uses its own emitted state, pass and list (thread-local override).
     struct TranslateScope { Emitted* emitted; bf2rhi::PassDesc* pass; bf2rhi::CommandList* list; };
     static thread_local TranslateScope* scope_;
-    Emitted& em() { return scope_ ? *scope_->emitted : emitted_; }
-    bf2rhi::CommandList& el() { return scope_ ? *scope_->list : *emitList_; }
-    bf2rhi::PassDesc& xp() { return scope_ ? *scope_->pass : xlPass_; }
+    static bool scopes_;                      // one was set in this run: without, the variable of the thread is not looked up for every state
+    Emitted& em() { return scopes_ && scope_ ? *scope_->emitted : emitted_; }
+    bf2rhi::CommandList& el() { return scopes_ && scope_ ? *scope_->list : *emitList_; }
+    bf2rhi::PassDesc& xp() { return scopes_ && scope_ ? *scope_->pass : xlPass_; }
     uint32_t queriesOpen_ = 0;                // draw thread: Begin issued without End
   public:
     void noteQuery(bool begin) { if (begin) ++queriesOpen_; else if (queriesOpen_) --queriesOpen_; }
@@ -616,7 +633,20 @@ private:
     void drawArrays(uint32_t vertices, uint32_t first);
     void drawIndexedList(uint32_t indices, uint32_t first, int32_t base, uint32_t instances = 1);
     uint32_t instanceCount() const;
-    void markInstanceStreams(std::vector<bf2rhi::VertexElement>& elements) const;
+    // [CHOSEN, not recovered] Everything the pipeline of a draw is made from, without gaps between the members. Draws with the same bytes
+    // here take the pipeline from pipelineSlots_, without the full description that a search in pipelines_ needs.
+    struct PipelineInputs {
+        uint64_t vertex, pixel, layout;       // ids and serials, never given to another object
+        UINT frequency[kStreams];
+        DWORD render[36];                     // those of kPipelineStates (D9Draw.cpp)
+        uint32_t color[4], depth, samples, type, x8Mask;
+    };
+    static_assert(sizeof(PipelineInputs) == 3 * 8 + (kStreams + 36 + 8) * 4, "compared as bytes");
+    struct PipelineSlot { PipelineInputs in; bf2rhi::PipelineRef pipeline; };
+    const bf2rhi::PipelineRef& drawPipeline(const DWORD (&rs)[256], const bf2rhi::PassDesc& pass, D3DPRIMITIVETYPE type, const VertexShader& vs,
+                                            const PixelShader::Linked& linked, uint64_t layout, const std::vector<bf2rhi::VertexElement>& elements,
+                                            const UINT (&frequency)[kStreams], uint32_t x8Mask);
+    uint32_t targetsWithoutAlpha() const;     // a bit per X8R8G8B8 target
     void finishDraw();
     void pixelProbe();
     const ElementPlan& planFor(VertexShader& vs, const VertexDeclaration& declaration);
@@ -640,6 +670,12 @@ private:
     bool frameMem_ = false;
     bool frameMemPoison_ = false;
     uint64_t frameEpoch_ = 1;
+    uint64_t sentLists_ = 0;
+    // [CHOSEN, not recovered] The graphics card gets a frame in parts while the rest of it is being recorded, as the drivers of Direct3D 9 hand it on by themselves.
+    // In one piece at Present the card began when the processor had finished, and the engine, which waits for the card at the end of a frame, waited for
+    // all of its work. A part ends where the target changes, after a third of aheadDraws_, or after aheadDraws_. BF2_DX_AHEAD=<draws>, 0 = in one piece.
+    uint32_t aheadDraws_ = 150, drawsSinceSent_ = 0;
+    void sendAhead(uint32_t atLeast);
     std::unique_ptr<FrameArena> arena_;
     std::deque<std::unique_ptr<FrameArena>> limbo_, spare_;
     std::thread submitThread_;
@@ -668,6 +704,7 @@ private:
     Target depth_;
     D3DGAMMARAMP gamma_ = {};
     bf2rhi::PipelineCache pipelines_;
+    std::vector<PipelineSlot> pipelineSlots_;   // drawPipeline: by a hash of the inputs; belongs to whoever pipelines_ belongs to
     // Opens a pass for these targets unless the open pass already has them.
     void usePass(const bf2rhi::PassDesc& pass);
     bf2rhi::PassDesc targetPass() const; // the pass of SetRenderTarget and SetDepthStencilSurface
