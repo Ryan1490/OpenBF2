@@ -248,8 +248,8 @@ is not in it keeps its own weather in the mode `dynamic`.
   time and nothing is sent for it.
 - **The ground** gets wet in a minute or so and dries slower, its hollows last; snow lies after minutes and melts into water.
 - **How far one sees** follows from the state alone: `sightIn` for what is everywhere (rain, snow, haze), `mistIn` for the mist and `sandIn`
-  for the sand that lie on the ground, thicker in hollows. From a hill or a plane one looks over them. The picture and the bots use the same
-  numbers.
+  for the sand that lie on the ground, or on the water where there is some, thicker in hollows. From a hill or a plane one looks over them.
+  The picture and the bots use the same numbers.
 - **A storm of sand** comes as a wall (`Weather::wall`), some hundred metres high. It shows over the horizon, crosses the map in half of the
   time that the change takes, and leaves over the other horizon. The air before it stays clear; behind it one sees sixty metres.
 - **A closed cover of clouds** (`layerIn`) hangs 380 to 480 metres over the highest ground of the map, low enough to fly into. Among the
@@ -314,7 +314,8 @@ has the clouds made beside the game, at half of the cores, for a second or so. A
   that stands on a map as an object glitters in a sun of its own, which clouds dim as they do the other (`staticMeshDimGlitter`).
 - **Mist** (`AirPictures`, `openbf2_air.fx`): a volume before the camera, 150 to 900 metres deep, that holds how much of the mist lies before each
   place and which light comes from it. Surfaces, water and the sky look it up (`ThroughAir`). Smoke, sparks and what else shaders of the mod draw is
-  thinned out by the engine instead (`throughMist`). Beyond the volume the mist is even. At its finest the shadows of the sun lie in it, eight
+  thinned out by the engine instead (`throughMist`). Beyond the volume the mist is even, and seen from above it fades into the colour of the
+  horizon with the distance, as the ground does. At its finest the shadows of the sun lie in it, eight
   looks for each cell, and the eight lamps, fires and explosions that count most for the camera light it around them (`lampsNear`).
 - **Roofs**: two maps of 2048 texels seen from straight above, 96 metres around the camera and the whole level, from the geometry of
   [Sun shadows](sun-shadows.md). The near one is drawn again when the camera has gone 24 metres. Of the other one only the part where something

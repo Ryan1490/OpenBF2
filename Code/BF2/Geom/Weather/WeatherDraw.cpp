@@ -586,7 +586,10 @@ public:
     Standing() : m_ground(0) {}
     // Once per picture: it asks for more than a thousand heights in some of them.
     void find() { m_ground = static_cast<world::IHeightmapCluster*>(static_cast<void*>(classManager->getSingleton(renddx9abi::HostString("HeightmapCluster")))); }
-    virtual float heightAt(float x, float z) { return m_ground ? static_cast<float>(m_ground->getHeightInWorldCoords(x, z)) : 0.0f; }
+    virtual float heightAt(float x, float z)
+    {
+        return m_ground ? std::max(static_cast<float>(m_ground->getHeightInWorldCoords(x, z)), m_ground->getWaterLevelInWorldCoords(x, z)) : 0.0f;
+    }
     virtual bool draw(IDirect3DSurface9* colour, IDirect3DSurface9* depth, const Mat4& matrix, const float low[2], const float high[2], float texel)
     {
         dx9rend::stateManagerSetRenderTarget(0, colour);
@@ -1188,6 +1191,7 @@ void drawSky()
         flashes.push_back(one);
     }
     g_engine.effect()->SetVector("FogColor", reinterpret_cast<const D3DXVECTOR4*>(dx9rend::raShaderConstantsAt(0xBC)));
+    g_engine.effect()->SetVector("FogRange", reinterpret_cast<const D3DXVECTOR4*>(dx9rend::raShaderConstantsAt(0xA8)));
     dx9rend::stateManagerPush();
     const clouds::Flash* const first = flashes.empty() ? 0 : &flashes[0];
     const int many = static_cast<int>(flashes.size()), width = static_cast<int>(depth.Width), height = static_cast<int>(depth.Height);

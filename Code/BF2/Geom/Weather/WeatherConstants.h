@@ -161,8 +161,10 @@ inline void fillConstants(const Scene& scene, Constants& c)
     c[16][0] = scene.eye.x;
     c[16][1] = scene.eye.y;
     c[16][2] = scene.eye.z;
-    c[21][1] = 1.0f / weather::mistIn(look.levels).high;
+    const float high = weather::mistIn(look.levels).high;
+    c[21][1] = 1.0f / high;
     c[21][2] = scene.level;
+    c[21][3] = std::max(0.0f, scene.eye.y - scene.level - 2.0f * high);        // metres of clear air under the eye, before the mist counts
     const float sun = look.sunShare * look.sunLeft;
     c[23][0] = look.sun.x;
     c[23][1] = look.sun.y;

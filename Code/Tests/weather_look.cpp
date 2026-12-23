@@ -95,38 +95,6 @@ const View kViews[] = {
     { "haut", "clear", "rain", 100, 270, -8, 0, 250 },        { "tres_haut", "clear", "storm", 100, 60, -8, 0, 700 },
 };
 
-// The horizon of who flies, in the row `horizon`: what lies on either side of it, against `ends`, or the one side against the other, and the
-// two rows between them. In sixteenths of the picture, the worst of them or the middle one: some of a view over the clouds may lie behind
-// one that is close.
-double lineAt(IDirect3DDevice9* d3d, IDirect3DSurface9* picture, IDirect3DSurface9* read, int width, int horizon, const float* ends)
-{
-    D3DLOCKED_RECT locked;
-    if (FAILED(d3d->GetRenderTargetData(picture, read)) || FAILED(read->LockRect(&locked, 0, D3DLOCK_READONLY)))
-        return 999.0;
-    std::vector<double> pieces;
-    const int piece = width / 16;
-    for (int i = 0; i < 16; ++i)
-    {
-        double most = 0.0;
-        for (int k = 0; k < 3; ++k)
-        {
-            double step = 0.0, rows[2] = { 0.0, 0.0 };
-            for (int x = i * piece; x < (i + 1) * piece; ++x)
-            {
-                const unsigned char* const texel = static_cast<const unsigned char*>(locked.pBits) + horizon * locked.Pitch + 4 * x + k;
-                step += (static_cast<double>(texel[locked.Pitch]) - (ends ? 255.0 * ends[2 - k] : texel[-2 * locked.Pitch])) / piece;
-                for (int row = 0; row < 2; ++row)
-                    rows[row] += (texel[(row - 1) * locked.Pitch] - 0.5 * (texel[locked.Pitch] + texel[-2 * locked.Pitch])) / piece;
-            }
-            most = (std::max)((std::max)(most, std::fabs(step)), (std::max)(std::fabs(rows[0]), std::fabs(rows[1])));
-        }
-        pieces.push_back(most);
-    }
-    read->UnlockRect();
-    std::sort(pieces.begin(), pieces.end());
-    return ends ? pieces[8] : pieces.back();
-}
-
 // The pixels that are another colour than they were in `before`, which has this picture then.
 int apartFrom(std::vector<unsigned char>& before, IDirect3DDevice9* d3d, IDirect3DSurface9* picture, IDirect3DSurface9* read, int width, int height)
 {

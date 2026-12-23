@@ -22,7 +22,7 @@ class Level
 {
 public:
     virtual ~Level() {}
-    virtual float heightAt(float x, float z) = 0;           // of the ground
+    virtual float heightAt(float x, float z) = 0;           // of the ground, or of the water above it
     // What stands between `low` and `high`, x and z, into this depth buffer, which is cleared before, and out of its hands after. `texel`: metres.
     // False: the level is not there yet.
     virtual bool draw(IDirect3DSurface9* colour, IDirect3DSurface9* depth, const Mat4& matrix, const float low[2], const float high[2],

@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] docs/weather.md. The ground of a level as the weather finds it: where it is lower than around, which is where
-// water stands and fog lies, and how high it is on the whole. Worked out from the heights of the map, a few rows at a time.
+// water stands and fog lies, and how high it is on the whole. A sea or a lake is ground too, at the height of its water. Worked out from
+// the heights of the map, a few rows at a time.
 //
 // Plain values, without the engine: Code/Tests/weather_land.cpp. Of a client alone, for the picture and for the ear.
 

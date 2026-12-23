@@ -268,7 +268,10 @@ float4 MistAlong(float3 from, float3 world, float3 way)
 	float metres = length(world - from);
 	float here = from.y - LandAt(from).y, there = world.y - LandAt(world).y;
 	float lost = WeatherData[21].x * metres * MistMean(here * WeatherData[21].y, there * WeatherData[21].y);
-	float3 light = WeatherData[22].rgb * lost;
+	float glow = 1.0 - WeatherData[23].w + WeatherData[23].w * MistSun(way);
+	// Who looks down on a mist has clear air before it, more of it the flatter he looks. Where that hides the ground it hides the mist too,
+	// and both end in the colour of the horizon.
+	float3 light = lerp(FogColor.rgb, WeatherData[22].rgb * glow, AirClarity(WeatherData[21].w / max(-way.y, 0.0001))) * lost;
 	if (WeatherData[26].w > 0.5)
 	{
 		// The wall of a storm is a plane here. What counts is how much of the way lies behind it.
@@ -289,11 +292,11 @@ float4 MistAlong(float3 from, float3 world, float3 way)
 		#endif
 		float part = end > begin ? (end - begin) * MistMean(lerp(here, there, begin) * tall, lerp(here, there, end) * tall) : 0.0;
 		float sand = max(WeatherData[25].x * MistMean(here * tall, there * tall) + WeatherData[25].y * part, 0.0) * metres;
-		light += WeatherData[26].rgb * (bright * sand);
+		light += WeatherData[26].rgb * (bright * sand * glow);
 		lost += sand;
 	}
 	float left = exp(-lost);
-	return float4(light * ((1.0 - left) / max(lost, 0.00001) * (1.0 - WeatherData[23].w + WeatherData[23].w * MistSun(way))), left);
+	return float4(light * ((1.0 - left) / max(lost, 0.00001)), left);
 }
 
 // Metres of cloud between two places, for who flies into a closed cover of them.

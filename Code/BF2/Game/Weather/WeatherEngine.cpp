@@ -577,14 +577,12 @@ float heightAt(void* from, float x, float z)
     return static_cast<float>(static_cast<world::IHeightmapCluster*>(from)->getHeightInWorldCoords(x, z));
 }
 
-#if !DEDICATED
-// What drops hit: the ground or the water above it.
+// The ground or the water above it: what drops hit, and what fog lies on.
 float openHeightAt(void* from, float x, float z)
 {
     world::IHeightmapCluster* const ground = static_cast<world::IHeightmapCluster*>(from);
     return (std::max)(heightAt(from, x, z), ground->getWaterLevelInWorldCoords(x, z));
 }
-#endif
 
 // The width of the map, then the hollows of its ground: for some seconds a third of a millisecond of each step.
 void learnMap()
@@ -601,7 +599,7 @@ void learnMap()
         s_land.begin(s_shared.half);
     const std::chrono::steady_clock::time_point until = std::chrono::steady_clock::now() + std::chrono::microseconds(330);
     do
-        s_land.step(&heightAt, ground, 1);
+        s_land.step(&openHeightAt, ground, 1);
     while (!s_land.ready() && std::chrono::steady_clock::now() < until);
 }
 

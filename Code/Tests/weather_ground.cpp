@@ -165,7 +165,7 @@ const View kViews[] = {
     { "brouillard", "clear", 1, "fog", 3, 12, -3, false },   { "brouillard_dos", "clear", 1, "fog", 3, 192, 0, false },
     { "sable", "clear", 1, "sandstorm", 3, 12, -3, false },
     { "toit", "clear", 1, "fog", 3, 12, -10, false, 15 },    { "helico", "clear", 1, "fog", 3, 12, -20, false, 60 },
-    { "avion", "clear", 1, "fog", 0.6f, 12, -14, false, 250 },
+    { "avion", "clear", 1, "fog", 0.6f, 12, -14, false, 250 }, { "avion_soleil", "clear", 1, "fog", 3, 54, -8, false, 250 },
     { "halo", "clear", 1, "fog", 3, 8, 2, false },
     // Into a shed that stands on posts.
     { "hangar_neige", "snow", 12, "clear", 2, -84, -9, false },    { "hangar_debut", "clear", 1, "snow", 3, -84, -9, false },
@@ -660,7 +660,10 @@ int main(int count, char** words)
                 weather.advance(0.25);
         }
         const Vec3 eye = { 0.0f, ground(0, 0.0f, 0.0f) + 1.7f + view.lift, 0.0f };
-        const fx::Look look = lookAt(weather, eye, sun, fog, sunColor);
+        const bool flies = std::strcmp(view.name, "avion_soleil") == 0;
+        fx::Look look = lookAt(weather, eye, sun, fog, sunColor);
+        if (flies)
+            look.sunLeft = 1.0f;                            // it comes through a gap in the clouds: the mist is brightest then
 
         const float turn = (view.turn + (std::strncmp(view.name, "mur", 3) ? 0.0f : weather.state().after.from)) * 3.14159265f / 180.0f, tilt = view.up * 3.14159265f / 180.0f;
         const float forward[3] = { std::sin(turn) * std::cos(tilt), std::sin(tilt), std::cos(turn) * std::cos(tilt) };
@@ -753,6 +756,12 @@ int main(int count, char** words)
         scene->SetVector("SunLight", &sunLight);
         scene->SetVector("ToSun", &toSun);
         scene->SetVector("Haze", &haze);
+        const D3DXVECTOR4 air(look.haze[0], look.haze[1], look.haze[2], 0), seen(1.0f / sight, 0, 0, 1);
+        for (ID3DXEffect* const effect : { scene, canvas.clouds })
+        {
+            effect->SetVector("FogColor", &air);
+            effect->SetVector("FogRange", &seen);
+        }
         scene->SetVectorArray("WeatherData", reinterpret_cast<const D3DXVECTOR4*>(&constants[0][0]), fx::kConstants);
         canvas.draw(scene, "Sky");
         bindMaps();
@@ -769,6 +778,16 @@ int main(int count, char** words)
             return 5;
         std::printf("%-17s cloud %.2f  wet %.2f  snow %.2f  sun %.2f  sight %.0f\n", view.name, cloud, look.wet, look.cover, look.sunLeft,
                     weather::sightAt(look.levels, eye.y - all.level));
+        if (flies)
+        {
+            // Some rows below it: the mist is not looked for further than twenty kilometres away.
+            const int horizon = height / 2 + static_cast<int>(std::tan(tilt) / half * 0.5f * height);
+            double line = 0.0;
+            for (int row = horizon; row < horizon + 16; ++row)
+                line = (std::max)(line, lineAt(d3d, canvas.picture, read, width, row, 0));
+            std::printf("    a line of %.1f where the mist ends at the horizon\n", line);
+            wrong += line > 6.0;
+        }
         if (std::getenv("WEATHER_PARTS"))
             std::printf("    snow painted %.2f %.2f %.2f, its light from the sky %.2f %.2f %.2f, the sun %.2f %.2f %.2f\n", constants[31][0], constants[31][1], constants[31][2],
                         constants[29][0], constants[29][1], constants[29][2], sunLight.x, sunLight.y, sunLight.z);
