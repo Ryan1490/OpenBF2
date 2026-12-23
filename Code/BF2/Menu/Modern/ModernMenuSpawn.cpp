@@ -351,7 +351,7 @@ void Spawn::fillItems()
                 fits.push_back({ type, {} });
                 fits.back().fits.push_back({ "", worded("fit.none", "-"), true });
             }
-            fits.back().fits.push_back({ fit.id, worded("fit.is." + fit.name, fit.name), fit.chosen });
+            fits.back().fits.push_back({ fit.id, worded("fit.is." + fit.id, fit.name), fit.chosen });
             fits.back().fits.front().chosen = fits.back().fits.front().chosen && !fit.chosen;
         }
     if (items.size() < 2 && fits.empty())       // his other class has nothing to choose there
