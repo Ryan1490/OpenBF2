@@ -56,7 +56,7 @@ bool drawable();
 bool tellIfSeen();
 
 // How much of the sun comes through the clouds to the camera, 1 without any.
-float sunLeft();
+float sunLeft();                        // through clouds and sand
 
 // What is left of their light to the trunks of the trees, which mirror the one that the map has for its buildings four times over.
 // 1.0 without weather.

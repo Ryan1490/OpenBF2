@@ -452,7 +452,8 @@ const weather::Shared* shared()
 
 bool tellIfSeen()
 {
-    const bool able = drawable() && sunshadows::possible();
+    // Asked first, and by everybody: on a night map, which may be the first one, the shaders that answer it are away.
+    const bool shadows = sunshadows::possible(), able = shadows && drawable();
     if (shared())
         g_shared->unseen = !able;
     return able && sunshadows::supported();
