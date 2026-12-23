@@ -2,6 +2,7 @@
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#17. Read-only adapter for
 // already-loaded single-clip bundles. Never walk events or start a player.
 #include "ActionCatalog.h"
+#include "EquipmentState.h"
 #include "AnimationSystem.h"
 #include "BundlePlayer.h"
 #include "BoneAnimation.h"
@@ -54,6 +55,28 @@ struct VisualBinding {
         if (!layer.count) return false;
         out=layer;
         return true;
+    }
+    static equipment::EquipmentState equipmentPose(IAnimationSystem* system) {
+        equipment::EquipmentState result{};
+        const auto& table=actions::catalog();
+        if (!system || !table.signalCount) return result;
+        const auto* rig=dynamic_cast<const AnimationSystem*>(system);
+        if (!rig || rig->m_players.size()>64) return result;
+        for (auto it=rig->m_players.rbegin();it!=rig->m_players.rend();++it) {
+            const auto* p=*it;
+            if (!p || !p->m_bundle || !p->m_isPlaying || p->m_isPostTrigger) continue;
+            const auto* b=table.find(p->m_bundle);
+            if (!b) continue;
+            for (unsigned i=0;i<table.signalCount;i++) {
+                const auto& signal=table.signals[i];
+                if (!feet::same(signal.name,b->name)) continue;
+                const float duration=p->m_bundle->length;
+                result.observe(signal.phase,p->m_speed<0?duration-p->m_time:p->m_time,
+                               duration,signal.supported);
+                return result;
+            }
+        }
+        return result;
     }
     static bool route(IAnimationSystem* system,actions::Context context,Layer& out) {
         auto& table=actions::catalog();

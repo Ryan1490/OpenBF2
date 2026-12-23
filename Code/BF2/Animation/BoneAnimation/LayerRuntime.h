@@ -96,7 +96,12 @@ inline void update(const Input& input) {
 #if defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG && !DEDICATED
     const unsigned raw=unsigned(input.stamp);
     const unsigned gait=input.speed<.12f?0:((raw>>2)&7)<=2?1:((raw>>2)&7)==4?3:2;
-    const actions::Context context{raw&3,gait,1,unsigned(input.aiming),0,0};
+    actions::Context context{raw&3,gait,1,unsigned(input.aiming),0,0};
+#if defined(BF2_ANIM_EQUIPMENT) && BF2_ANIM_EQUIPMENT
+    const auto gear=VisualBinding::equipmentPose(input.weapon);
+    context.support=unsigned(gear.supported);
+    context.equipment=gear.phase;
+#endif
     if (!VisualBinding::route(input.weapon,context,f.action))
         VisualBinding::route(input.system,context,f.action);
 #endif

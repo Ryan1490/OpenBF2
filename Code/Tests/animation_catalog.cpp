@@ -4,6 +4,8 @@
 using namespace dice::anim::actions;
 int main() {
     Catalog t{};
+    assert(t.line("@equipment rested 2 1") && !t.line("@equipment rested 1 1"));
+    assert(!t.line("@equipment packed 0 2") && !t.line("@equipment wrong 4 0"));
     assert(t.line("custom 1 * 1 0 0 0 first head"));
     assert(t.line("custom 1 2 1 0 0 0 other support"));
     assert(!t.line("custom * 2 1 0 0 0 clash support"));

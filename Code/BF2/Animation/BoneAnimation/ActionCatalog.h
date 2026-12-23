@@ -19,6 +19,9 @@ struct Rule {
     }
 };
 struct Catalog {
+    struct Signal { char name[64]; unsigned phase; bool supported; };
+    Signal signals[48]{};
+    unsigned signalCount=0;
     Rule rows[128]{};
     unsigned size=0;
     static bool name(const char* s) {
@@ -30,6 +33,18 @@ struct Catalog {
     bool line(const char* s) {
         while (*s==' ' || *s=='\t') ++s;
         if (!*s || *s=='#' || *s=='\r' || *s=='\n') return true;
+        if (*s=='@') {
+            Signal next{};
+            unsigned contact; char tail;
+            if (signalCount==48 || std::sscanf(s,"@equipment %63s %3u %3u %c",
+                next.name,&next.phase,&contact,&tail)!=3 || !name(next.name) ||
+                next.phase>3 || contact>1) return false;
+            for (unsigned i=0;i<signalCount;++i)
+                if (feet::same(signals[i].name,next.name)) return false;
+            next.supported=contact!=0;
+            signals[signalCount++]=next;
+            return true;
+        }
         Rule r{};
         char field[6][3],mask[16],tail;
         if (size==128 || std::sscanf(s,"%63s %2s %2s %2s %2s %2s %2s %63s %15s %c",
@@ -59,19 +74,19 @@ struct Catalog {
         return true;
     }
     bool load(std::FILE* file) {
-        size=0;
+        size=signalCount=0;
         if (!file) return false;
         char buf[192]; unsigned n=0, lines=0;
         int c;
         while ((c=std::fgetc(file))!=EOF) {
-            if (!c || n==sizeof(buf)-1 || lines>=512) { size=0; return false; }
+            if (!c || n==sizeof(buf)-1 || lines>=512) { size=signalCount=0; return false; }
             if (c!='\n') { buf[n++]=char(c); continue; }
             buf[n]=0;
-            if (!line(buf)) { size=0; return false; }
+            if (!line(buf)) { size=signalCount=0; return false; }
             ++lines; n=0;
         }
         buf[n]=0;
-        if (std::ferror(file) || !line(buf)) { size=0; return false; }
+        if (std::ferror(file) || !line(buf)) { size=signalCount=0; return false; }
         return true;
     }
     struct Binding { const void* key; const void* manager; const char* name; };
@@ -81,9 +96,10 @@ struct Catalog {
         return unsigned(n^(n>>10))&1023;
     }
     void bind(const void* manager,const void* key,const char* text) {
-        for (unsigned i=0;i<size;++i) {
-            const auto& r=rows[i];
-            const char* n=feet::same(text,r.source)?r.source:feet::same(text,r.clip)?r.clip:nullptr;
+        for (unsigned i=0;i<size+signalCount;++i) {
+            const char* n=i>=size?signals[i-size].name:
+                feet::same(text,rows[i].source)?rows[i].source:rows[i].clip;
+            if (!feet::same(n,text)) continue;
             if (!n) continue;
             for (unsigned j=0;j<16;++j) {
                 auto& b=bound[(hash(key)+j)&1023];
@@ -93,7 +109,7 @@ struct Catalog {
         }
     }
     void unbind(const void* key) {
-        if (!size) return;
+        if (!size && !signalCount) return;
         for (unsigned j=0;j<16;++j) {
             auto& b=bound[(hash(key)+j)&1023];
             if (b.key==key) b={};
