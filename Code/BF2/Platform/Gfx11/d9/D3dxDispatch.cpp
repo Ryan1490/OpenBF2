@@ -8,6 +8,7 @@
 #include "D9Asm.h"
 #include "../fx/Sm5Compiler.h"
 #include "../Switch.h"
+#include <d3d11.h>
 #include <cstdlib>
 #include <cstring>
 
@@ -28,11 +29,25 @@ bool wantsD3D12()
     return on;
 }
 
+// The layer needs feature level 11.0. A card without Direct3D 12 gets Direct3D 11 (Direct3D::CreateDevice).
+bool hasDirect3D11()
+{
+    const HMODULE library = LoadLibraryA("d3d11.dll");
+    const PFN_D3D11_CREATE_DEVICE create =
+        library ? reinterpret_cast<PFN_D3D11_CREATE_DEVICE>(GetProcAddress(library, "D3D11CreateDevice")) : nullptr;
+    const D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
+    const HRESULT hr = create ? create(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, &level, 1, D3D11_SDK_VERSION, nullptr, nullptr, nullptr)
+                              : E_NOINTERFACE;
+    if (FAILED(hr)) bf2d9::log("renderer: no Direct3D 11 here (0x%08lX), Direct3D 9 is used", static_cast<unsigned long>(hr));
+    return SUCCEEDED(hr);
+}
+
 } // namespace
 
 bool active()
 {
-    static const bool on = wantsD3D12() || environmentSet("BF2_GFX_DX11");
+    // [CHOSEN, not recovered] Without a card or a system for Direct3D 11 the game starts on Direct3D 9 all the same.
+    static const bool on = (wantsD3D12() || environmentSet("BF2_GFX_DX11")) && hasDirect3D11();
     return on;
 }
 
