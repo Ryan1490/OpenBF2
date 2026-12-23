@@ -1154,6 +1154,8 @@ bool setCopyFormat(Renderer* renderer, D3DFORMAT format)
     renderer->setHemiScratchTexture(made[0]);
     dx9rend::textureReleaseRef(scene);
     scene = made[1];
+    if (geom::g_Terrain)                    // it hands its effect the one with the light on the ground when told to, not in every frame
+        static_cast<geom::Terrain*>(geom::g_Terrain)->onDeviceReset();
     return true;
 }
 
