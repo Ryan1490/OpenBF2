@@ -51,7 +51,7 @@ inline bool align(Mat4& dst,V from,V to) {
 struct SupportPose {
     Mat4 bones[26];
     bool solve(const Mat4* live,const Mat4* ref,const Mat4* body,const Layer& action) {
-        if (!live || !ref || !body || action.mask!=Support || action.count<7 ||
+        if (!live || !ref || !body || action.mask!=geom::body::Support || action.count<7 ||
             action.count>16 || !(action.weight>0 && action.weight<=1) ||
             !rigid(ref[0]) || !rigid(live[0])) return false;
         for (unsigned i=0;i<7;++i) if (action.tracks[i].id!=14+i) return false;
