@@ -498,10 +498,14 @@ float valueOf(const AssetSheet& sheet, const std::vector<int>& notches, const st
     return otherwise;
 }
 
-Shot shotAt(float x, float y, float z, float height, float angle, float turn, float speed, float gravity)
+Shot shotAt(float x, float y, float z, float height, float angle, float turn, float speed, float gravity, float least)
 {
     const float steep = (std::max)(10.0f, (std::min)(90.0f, angle)) * 0.017453293f, up = (std::max)(1.0f, height);
-    const float back = angle >= 89.5f ? 0.0f : up / std::tan(steep), away = std::sqrt(back * back + up * up), seconds = away / (std::max)(1.0f, speed);
+    const float back = angle >= 89.5f ? 0.0f : up / std::tan(steep), away = std::sqrt(back * back + up * up);
+    float seconds = away / (std::max)(1.0f, speed);
+    for (int i = 0; i < 200 && least > 0.0f; ++i, seconds *= 0.97f)
+        if (std::hypot(back / seconds, up / seconds - 0.5f * std::fabs(gravity) * seconds) >= 1.02f * least)
+            break;
     Shot shot;
     shot.x = x - back * std::cos(turn);
     shot.y = y + up;

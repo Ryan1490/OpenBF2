@@ -29,6 +29,7 @@ public:
     // generated console binding, ConsoleClass1165::executeObjectMethod at 0x8647EC5. So this is
     // the `.con` setter for the time-to-live property as well as the ctor's own initialiser.
     void setTimeToLive(float seconds);
+    int  getTargetType() const { return targetType; }           // [CHOSEN, not recovered] docs/command-assets.md
 
 protected:
     // The object half reads targetType and the timeToLive pair directly - the SupplyObject
