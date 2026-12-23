@@ -111,6 +111,10 @@ At a boundary keep the previous valid zone or silence until the listener is
 at most 0.6 m inside the new sphere and 0.15 m inside its height limit. The
 margin is capped at 5 percent of each dimension. Never extend the old zone.
 A jump over 6 m selects immediately. Authored fades and stereo files are kept.
+If the listener turns back during a built-in linear crossfade, stable zones
+reverse the two ramps in place and drop obsolete requests. Their levels and
+playheads continue without another voice. Silence, explicit triggers, live
+editing and custom envelopes keep the queued transition.
 Returning to the incoming zone cancels a stale queued request. Identical first
 files continue without a restart. Only the existing outgoing and incoming
 voices participate. No extra bed or point source is created.

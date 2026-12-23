@@ -195,6 +195,33 @@ void AmbientPlayer::play(ISound* sound, float fadeSeconds)
         sound = g_nullSound;
     if (m_next)
     {
+        // [CHOSEN, not recovered] #16. Turn back at a boundary without
+        // restarting either loop. These two linear envelopes are complements.
+        // Only reverse our own fades while the old bed is still audible.
+        const int frame = g_soundEngineInstance->m_frame;
+        if (sound && sound == m_current && sound != g_nullSound && m_next != g_nullSound &&
+            fadeSeconds > 0 && frame >= m_fadeStart && frame < m_fadeEnd &&
+            soundmix::enabled(soundmix::StableZones) && !g_soundEngineInstance->getInteractiveMode() &&
+            !g_soundEngineInstance->m_triggers.getTrigger() && m_fadeIn && m_fadeOut &&
+            m_current->getVolumeEvaluator() == m_fadeOut && m_next->getVolumeEvaluator() == m_fadeIn)
+        {
+            const std::int64_t mirror = 2 * static_cast<std::int64_t>(frame);
+            if (mirror - m_fadeStart <= 2147483647 && mirror - m_fadeEnd >= -2147483648LL)
+            {
+                if (m_pending) m_pending->release();
+                m_pending = 0;
+                ISound* old = m_current;
+                m_current = m_next;
+                m_next = old;
+                m_t = 1.0f - m_t;
+                const int start = m_fadeStart;
+                m_fadeStart = static_cast<int>(mirror - m_fadeEnd);
+                m_fadeEnd = static_cast<int>(mirror - start);
+                configureFade(m_current, false);
+                configureFade(m_next, true);
+                return;
+            }
+        }
         // [CHOSEN, not recovered] #16. A -> B, briefly request C, then return
         // to B before its fade ends. The queued C must not play at completion.
         if (sound == m_next && m_pending && soundmix::enabled(soundmix::StableZones))
