@@ -27,8 +27,9 @@ namespace Ra {
 // The shader models of one compilation, as indices into the tables of EffectManager::compileEffect.
 struct EffectProfile
 {
-    int vs;
-    int ps;
+    int  vs;
+    int  ps;
+    bool unsure;        // of the effect: see EffectCompileAhead::Effect
 };
 
 // What the compiler made of an effect: the profiles it refused, and the one it accepted after them.
@@ -64,6 +65,7 @@ public:
         std::string key;        // names what the result depends on; take() asks for the same
         std::string source;
         int         firstPs = 0;    // the first pixel profile to try, as an index
+        bool        unsure = false; // for the compiler: it would accept profiles that another one refuses, and has to ask that one
     };
 
     enum Answer { Accepted, Refused, Unknown };
@@ -254,7 +256,9 @@ private:
                 if (m_profiles[i].ps < effect.firstPs)
                     continue;
                 std::string bytecode;
-                const Answer answer = compiler(effect.source, m_profiles[i], bytecode);
+                EffectProfile profile = m_profiles[i];
+                profile.unsure = effect.unsure;
+                const Answer answer = compiler(effect.source, profile, bytecode);
                 if (answer == Refused)
                 {
                     result.refused.push_back(m_profiles[i]);

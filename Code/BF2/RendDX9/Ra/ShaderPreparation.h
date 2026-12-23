@@ -10,7 +10,7 @@ namespace hfe {
 namespace dx9rend {
 namespace Ra {
 
-void shaderPreparationFrame();                  // once in every frame, from the thread that draws
+void shaderPreparationFrame();                  // with every picture that is shown, of a menu or of a level, from the thread that draws
 void shaderPreparationLevel(bool loading);      // a level begins to load, which goes before, or has loaded
 void shaderPreparationLevelGone();              // the player is at the menu again, or another level comes
 void shaderPreparationHandOver();               // the level has effects of its own to compile now

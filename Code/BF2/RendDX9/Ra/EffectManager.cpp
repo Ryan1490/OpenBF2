@@ -2005,18 +2005,56 @@ EffectCompileAhead::Answer compileProfile(RaD3dxCreateEffectCompilerFn createCom
     return hr == E_FAIL ? EffectCompileAhead::Refused : EffectCompileAhead::Unknown;
 }
 
+#if defined(BF2_GFX_DX11)
+// [CHOSEN, not recovered] docs/direct3d-12.md. The compiler of Direct3D 9, for refusedByDirect3D9. Null without it.
+HMODULE raDirect3D9Library()
+{
+    static const HMODULE library = ::LoadLibraryA("d3dx9_24.dll");
+    return library;
+}
+
+RaD3dxCreateEffectCompilerFn raDirect3D9Compiler(FARPROC function) { return reinterpret_cast<RaD3dxCreateEffectCompilerFn>(function); }
+
+// [CHOSEN, not recovered] Whether Direct3D 9 goes on to the next profile. The compiler of the layer takes every effect for every profile, but the engine
+// chooses the lights of an effect, and the effect its own code, by the one it ends in: with ps_1_3 a wall under a lamp of a night map was twice as
+// bright. ProfileTable.h knows where the effects of the original game end; for those of another mod the compiler of Direct3D 9 is asked. The later
+// profiles have had room for every effect so far. Without that compiler the first two count as refused: nine of ten effects are too long for them.
+bool refusedByDirect3D9(RaD3dxCreateEffectCompilerFn compiler, const std::string& source, const EffectFiles& files,
+                        unsigned long flags, unsigned int forceIndex, const EffectProfile& profile)
+{
+    if (profile.ps > 1)
+        return false;
+    std::string made;
+    return !compiler || compileProfile(compiler, source, files, flags, forceIndex, profile, made) == EffectCompileAhead::Refused;
+}
+#endif
+
 // [CHOSEN, not recovered] docs/loading.md. Makes the compiler of one worker, on its thread.
 EffectCompileAhead::Compiler makeProfileCompiler(const std::shared_ptr<const EffectFiles>& files,
                                                  unsigned long flags, unsigned int forceIndex)
 {
 #if defined(BF2_GFX_DX11)
     if (bf2gfx11::active())                                 // the layer's compiler takes calls from any thread
-        return [files, flags, forceIndex](const std::string& source, const EffectProfile& profile,
-                                          std::string& bytecode)
+    {
+        // Direct3D 9's does not: a copy for each worker that needs it, or all take turns at the one there is.
+        const std::shared_ptr<std::unique_ptr<EffectCompilerCopy> > copy = std::make_shared<std::unique_ptr<EffectCompilerCopy> >();
+        return [files, flags, forceIndex, copy](const std::string& source, const EffectProfile& profile,
+                                                std::string& bytecode)
         {
+            if (profile.unsure && profile.ps <= 1)
+            {
+                if (!*copy && raDirect3D9Library() && EffectCompilerCopy::isSafe())
+                    copy->reset(new EffectCompilerCopy(raDirect3D9Library()));
+                FARPROC compiler = *copy ? (*copy)->function("D3DXCreateEffectCompiler") : 0;
+                if (!compiler && raDirect3D9Library())
+                    compiler = ::GetProcAddress(raDirect3D9Library(), "D3DXCreateEffectCompiler");
+                if (refusedByDirect3D9(raDirect3D9Compiler(compiler), source, *files, flags, forceIndex, profile))
+                    return EffectCompileAhead::Refused;
+            }
             bf2gfx11::linkPassesToo(true);                  // for this thread, which does nothing else
             return compileProfile(&D3DXCreateEffectCompiler, source, *files, flags, forceIndex, profile, bytecode);
         };
+    }
 #endif
     const std::shared_ptr<EffectCompilerCopy> library =
         std::make_shared<EffectCompilerCopy>(s_raD3dxModule);
@@ -2311,7 +2349,10 @@ std::string EffectManager::effectCachePath(const std::string& name, unsigned lon
     const char* format = "OpenBF2_%016llX";
 #if defined(BF2_GFX_DX11)
     if (bf2gfx11::active())
+    {
         format = "OpenBF2dx_%016llX";                        // the layer's compiled effects are its own
+        settingsHash = sourceHash("as Direct3D 9 ends", 18, settingsHash);      // since refusedByDirect3D9
+    }
 #endif
     ::sprintf_s(directory, format, settingsHash);
 
@@ -2413,10 +2454,12 @@ void EffectManager::startCompilingAhead(const std::string& name, unsigned long f
             effect.key = raEffectKey(cachePath, sourceKey);
             effect.source.assign(reinterpret_cast<const char*>(source), sourceLen);
 #if defined(BF2_GFX_DX11)
-            if (layer)
-                profileTableLookup(profileKey(next->c_str(), source, sourceLen), effect.firstPs);
+            const bool known = layer && profileTableLookup(profileKey(next->c_str(), source, sourceLen), effect.firstPs);
 #endif
             m_sources.read(includedFiles(effect.source), *files);
+#if defined(BF2_GFX_DX11)
+            effect.unsure = layer && !known && !isEngineEffect(effect.source, &raReadEffectSource);
+#endif
             effects.push_back(effect);
         }
         ::renddx9abi::engineFree(source);
@@ -2435,6 +2478,16 @@ void EffectManager::startCompilingAhead(const std::string& name, unsigned long f
 
     if (effects.size() < 2)
         effects.clear();             // nothing to gain; the empty batch says that it was looked into
+#if defined(BF2_GFX_DX11)
+    if (layer)
+        for (std::size_t i = 0; i < effects.size(); ++i)
+            if (effects[i].unsure)
+            {
+                EffectCompilerCopy::deleteLeftovers();
+                raDirect3D9Library();                       // here, not by the first of the workers
+                break;
+            }
+#endif
     m_ahead.reset(new EffectCompileAhead(effects, profiles,
         [files, flags, forceIndex, quietly]
         {
@@ -2687,8 +2740,18 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         // ProfileTable.h: the layer's compiler refuses no profile for its length, so an effect starts at the pixel
         // profile where Direct3D 9 ends for it.
         int knownPs = 0;
+        bool unsure = false;
         if (bf2gfx11::active() && profileTableLookup(profileKey(name.c_str(), source, sourceLen), knownPs))
             firstPs = knownPs;
+        else if (bf2gfx11::active())
+            unsure = !isEngineEffect(std::string(reinterpret_cast<const char*>(source), sourceLen), &raReadEffectSource);
+        EffectFiles files;                          // for the question to Direct3D 9
+        if (unsure)
+        {
+            m_sources.read(includedFiles(std::string(reinterpret_cast<const char*>(source), sourceLen)), files);
+            files["shaders/radefines.fx"] = m_shaderDefines + m_debugDefines;
+            files["mods/xpack/shaders/radefines.fx"] = m_shaderDefines + m_debugDefines;
+        }
 #endif
 
         // [CHOSEN, not recovered] docs/loading.md: what other threads made of the effect, by the same
@@ -2713,6 +2776,18 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                     psIndex = 0;
                     ahead = CompiledEffect();   // [CHOSEN, not recovered] the reset rebuilds the defines
                 }
+
+#if defined(BF2_GFX_DX11)
+                // Nobody has compiled it ahead, who would have asked.
+                if (unsure && ahead.refused.empty() && ahead.bytecode.empty())
+                {
+                    const EffectProfile profile = { vsIndex, psIndex, true };
+                    const FARPROC compiler = raDirect3D9Library() ? ::GetProcAddress(raDirect3D9Library(), "D3DXCreateEffectCompiler") : 0;
+                    if (refusedByDirect3D9(raDirect3D9Compiler(compiler), std::string(reinterpret_cast<const char*>(source), sourceLen), files,
+                                           flags, forceIndex, profile))
+                        continue;
+                }
+#endif
 
                 D3DXMACRO defines[7];
                 raEffectMacros(defines, vsIndex, psIndex, forceIndex);

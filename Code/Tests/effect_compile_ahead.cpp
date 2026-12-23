@@ -131,6 +131,31 @@ int main()
     }
 
     {
+        // One that starts later, and one whose compiler has to ask another: it is told so with every profile.
+        std::vector<Effect> effects = numbered(3);
+        effects[1].firstPs = 1;
+        effects[2].unsure = true;
+        std::atomic<int> told(0), asked(0);
+        EffectCompileAhead ahead(effects, fourProfiles(), [&told, &asked]
+        {
+            return Compiler([&told, &asked](const std::string& source, const EffectProfile& profile, std::string& bytecode)
+            {
+                ++asked;
+                if (profile.unsure)
+                    ++told;
+                if (profile.unsure && profile.vs * 2 + profile.ps < 2)
+                    return EffectCompileAhead::Refused;
+                bytecode = source + "/" + text(profile.vs) + text(profile.ps);
+                return EffectCompileAhead::Accepted;
+            });
+        }, 1);
+        finish(ahead);
+        check(outcome(ahead.take("effect0", "key")) == "0/00 after 0", "an effect that is known starts at the first profile");
+        check(*ahead.take("effect1", "key").bytecodeFor(0, 1) == "1/01", "or at the one that it is known to end in");
+        check(outcome(ahead.take("effect2", "key")) == "2/10 after 2" && told == 3 && asked == 5, "the compiler knows which to ask for");
+    }
+
+    {
         EffectCompileAhead ahead(numbered(3), fourProfiles(), &makeNumberCompiler, 2);
         check(ahead.has("effect1") && ahead.has("effect1", "key") && !ahead.has("effect1", "other")
               && !ahead.has("effect7"), "an effect is known by its name and its key");

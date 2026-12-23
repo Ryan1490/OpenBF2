@@ -2447,7 +2447,6 @@ namespace { void raConstantsSetSunColor(const Vec3& colour); }   // sub_100387E0
 bool Renderer::renderFrame(double time, float deltaTime)
 {
     const measure::Frame measured;                           // [CHOSEN, not recovered] docs/render-measure.md
-    Ra::shaderPreparationFrame();                            // [CHOSEN, not recovered] docs/loading.md, "At the menu"
 
     float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
 
