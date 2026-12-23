@@ -196,6 +196,26 @@ int Runtime::findNextValidTechnique(int previous,Callbacks& callbacks) const {
         if(valid) return int(i);
     } return -1;
 }
+// [CHOSEN, not recovered] What a draw sets are float parameters: their rows are copied as they are, four words to a row, with no conversion and no
+// memory of its own. A write that changes nothing leaves the version alone, so the constants made from it stay good. `rowOf` gives row `i`.
+template<class Row> bool Runtime::setRows(Handle h,size_t rows,uint32_t columns,const Row& rowOf) {
+    auto& words=values_[h.parameter];
+    const size_t first=h.element==UINT32_MAX?0:size_t(h.element)*data_.parameters[h.parameter].value.type.rows*4;
+    if(!rows || first+(rows-1)*4+columns>words.size()) return false;
+    uint32_t* out=words.data()+first;bool changed=false;uint32_t room[4];
+    for(size_t i=0;i<rows;++i,out+=4) {
+        const void* from=rowOf(i,room);
+        if(std::memcmp(out,from,columns*4)) {std::memcpy(out,from,columns*4);changed=true;}
+    }
+    if(changed) versions_[h.parameter]=++clock_;
+    return true;
+}
+// A parameter that setRows can write: all of it or one element, of floats, and no struct.
+bool Runtime::plainFloats(Handle h) const {
+    if(h.member!=UINT32_MAX) return false;
+    auto* v=value(h);
+    return v && !structType(v->type) && numeric(v->type) && v->type.type==Float && v->type.columns<=4;
+}
 // Typed scalar/array/vector/matrix access. D3DX9_25 refuses it on a whole struct or struct
 // element (only members and Set/GetValue reach struct storage).
 bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
@@ -212,6 +232,11 @@ bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
             const size_t per=size_t(t.rows)*t.columns,count=(last-first)*per;
             if(!count || n>count || (!data && n)) return false;
             if(((size_t(last-1)*t.rows+t.rows-1)*4+t.columns-1)>=values_[h.parameter].size()) return false;
+            if(type==Float && t.type==Float && t.columns<=4 && n) {
+                const uint8_t* from=static_cast<const uint8_t*>(data);const uint32_t columns=t.columns;
+                if(n%columns==0) return setRows(h,n/columns,columns,[&](size_t i,uint32_t*) {return from+i*columns*4;});
+                if(n<columns) return setRows(h,1,uint32_t(n),[&](size_t,uint32_t*) {return from;});
+            }
             auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];versions_[h.parameter]=++clock_;
             for(size_t i=0;i<n;++i) {
                 const size_t e=first+i/per,rc=i%per;
@@ -251,6 +276,7 @@ bool Runtime::getVector(Handle h,std::array<float,4>& v) const {
 }
 bool Runtime::setVectorArray(Handle h,const float* p,size_t n) {
     auto t=viewShape(h);if(!value(h) || !p || !numeric(t) || t.rows!=1 || t.columns>4 || n>elements(t))return false;
+    if(n && plainFloats(h)) return setRows(h,n,t.columns,[&](size_t i,uint32_t*) {return p+i*4;});
     std::vector<float> packed;for(size_t i=0;i<n;++i)for(uint32_t c=0;c<t.columns;++c)packed.push_back(p[i*4+c]);
     return setNumeric(h,Float,packed.data(),packed.size());
 }
@@ -264,6 +290,15 @@ bool Runtime::getMatrix(Handle h,float* m,bool transpose) const {return getMatri
 bool Runtime::setMatrixArray(Handle h,const float* m,size_t n,bool transpose) {
     auto t=viewShape(h);if(!value(h) || !m || !numeric(t) || t.cls<2 || t.rows>4 || t.columns>4) return false;
     if(n>elements(t)) return false;
+    if(n && plainFloats(h)) {
+        const uint32_t rows=t.rows,columns=t.columns;
+        return setRows(h,n*rows,columns,[&](size_t i,uint32_t* room)->const void* {
+            const float* from=m+i/rows*16;const size_t r=i%rows;
+            if(!transpose) return from+r*4;
+            for(uint32_t c=0;c<columns;++c) std::memcpy(room+c,from+c*4+r,4);
+            return room;
+        });
+    }
     std::vector<float> packed;for(size_t e=0;e<n;++e) for(uint32_t r=0;r<t.rows;++r) for(uint32_t c=0;c<t.columns;++c)
         packed.push_back(m[e*16+(transpose?c*4+r:r*4+c)]);
     return setNumeric(h,Float,packed.data(),packed.size());
@@ -277,6 +312,13 @@ bool Runtime::getMatrixArray(Handle h,float* m,size_t n,bool transpose) const {
         m[e*16+(transpose?c*4+r:r*4+c)]=packed[i++];return true;
 }
 bool Runtime::setValue(Handle h,const void* data,size_t bytes) {
+    if(data && plainFloats(h)) {
+        const auto& t=data_.parameters[h.parameter].value.type;
+        const size_t rows=size_t(t.rows)*(h.element==UINT32_MAX?elements(t):1);const uint32_t columns=t.columns;
+        if(bytes<rows*columns*4) return false;
+        const uint8_t* from=static_cast<const uint8_t*>(data);
+        return setRows(h,rows,columns,[&](size_t i,uint32_t*) {return from+i*columns*4;});
+    }
     auto indices=components(h);if(indices.empty() || !data || bytes<indices.size()*4)return false;
     versions_[h.parameter]=++clock_;
     for(size_t i=0;i<indices.size();++i) {

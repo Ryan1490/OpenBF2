@@ -108,8 +108,9 @@ struct PoolTextureClient {
     virtual bool poolTexture(const std::string& name, unsigned element, std::shared_ptr<void>& out) const = 0;
     virtual void poolTexture(const std::string& name, unsigned element, const std::shared_ptr<void>& value) = 0;
 };
-// [CHOSEN, not recovered] M13: BF2_DX_PASSPLAN or BF2_DX_PLANCHECK set = compiled pass plan and the lock-free pool checks (default off).
-static bool passPlanEnabled() { static const bool on = std::getenv("BF2_DX_PASSPLAN") != nullptr || std::getenv("BF2_DX_PLANCHECK") != nullptr; return on; }
+// [CHOSEN, not recovered] M13: the compiled pass plan and the lock-free pool checks. BF2_DX_NOPASSPLAN=1 walks each pass as before; BF2_DX_PLANCHECK=1 compares
+// the two, call for call.
+static bool passPlanEnabled() { static const bool on = std::getenv("BF2_DX_NOPASSPLAN") == nullptr || std::getenv("BF2_DX_PLANCHECK") != nullptr; return on; }
 struct PoolStore {
     struct Shared {
         bf2fx::Type type;                            // the type every sharing effect declares
@@ -1863,8 +1864,11 @@ public:
 #endif
         live().begun = true; live().active = -1;
 #if defined(BF2_FX_FACADE_D3D11)
-        ++bf2d9::perfStats().techniques[live().runtime.description().techniques[std::size_t(live().current)].name];
-        bf2d9::diagTechnique() = live().runtime.description().techniques[std::size_t(live().current)].name;
+        static const bool named = std::getenv("BF2_DX_PERF") || std::getenv("BF2_DX_CONSTDUMP") || std::getenv("BF2_DX_TRACE") || std::getenv("BF2_DX_DRAWFRAME");
+        if (named) {   // a lookup by name and a copy of it: only for the logs that print them
+            ++bf2d9::perfStats().techniques[live().runtime.description().techniques[std::size_t(live().current)].name];
+            bf2d9::diagTechnique() = live().runtime.description().techniques[std::size_t(live().current)].name;
+        }
         {   // [TEMP dx trace] every Begin with the file name of the effect, RETIRE-WHEN RW-undergrowth-dx11
             static const bool trace = std::getenv("BF2_DX_TRACE") != nullptr;
             if (trace) std::fprintf(stderr, "[TEMP dx trace] %s\n", live().runtime.description().techniques[std::size_t(live().current)].name.c_str());

@@ -152,6 +152,8 @@ private:
     struct Shape { uint32_t type=0,cls=0,rows=0,columns=0,elements=0; };
     Shape viewShape(Handle) const;
     bool setNumeric(Handle,uint32_t,const void*,size_t);
+    template<class Row> bool setRows(Handle,size_t rows,uint32_t columns,const Row& rowOf);
+    bool plainFloats(Handle) const;
     bool getNumeric(Handle,uint32_t,void*,size_t) const;
     const Shader* resolveShader(uint32_t object,uint32_t depth=0) const;
     void applySampler(const Value&,uint32_t stage,uint32_t slot,Callbacks&) const;
