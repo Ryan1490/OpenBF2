@@ -54,6 +54,9 @@
 
 #if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
 #include "../../../Geom/LocomotionGraph.h"
+#if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE || defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#include "../../../Geom/ProneDisplay.h"
+#endif
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
 #include "../../../Geom/GroundPose.h"
 #if defined(BF2_ANIM_STRIDE) && BF2_ANIM_STRIDE
@@ -815,6 +818,10 @@ void Soldier::updateAnimationSystems(float dt)
             locomotion::pack(static_cast<unsigned>(m_pose), m_soldierSpeedIndex, horizontalSpeed);
         if (value) {
             value |= graphDirection;
+#if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE || defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+            if (geom::body::accepts(m_collisionSkeleton->m_boneTemplates,m_collisionSkeleton->m_boneCount))
+                value |= geom::body::compatible;
+#endif
             if (playerManager && getOccupingPlayer() && playerManager->getLocalHumanPlayer() == getOccupingPlayer())
                 value |= locomotion::local;
         }

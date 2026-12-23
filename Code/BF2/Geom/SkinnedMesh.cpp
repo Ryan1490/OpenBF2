@@ -35,6 +35,10 @@
 #include "VisualTransitions.h"
 #if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
 #include "LocomotionGraph.h"
+#if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE || defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#include "ProneDisplay.h"
+#define BF2_BODY_COPY 1
+#endif
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
 #include "GroundPose.h"
 #endif
@@ -684,6 +688,9 @@ struct VisualPalette
 #if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
     locomotion::State graph;
     locomotion::Cadence cadence;
+#if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE
+    body::Rise rise;
+#endif
     unsigned frames, updates, blends, sameLeg;
     Mat4 lastLeg;
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
@@ -1257,6 +1264,10 @@ void SkinnedMesh::updateBonePalettes()
 #if BF2_VISUAL_BLEND
     VisualPalette& state = *reinterpret_cast<VisualPalette*>(m_bonePalettes[0][0]);
     const Mat4* lower = nullptr;
+#if BF2_BODY_COPY
+    Mat4 display[80];
+    bool complete=false;
+#endif
     bool eligible=m_lodRecord->humanSkin;
 #if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
     using Read = std::uint64_t (*)(const void*);
@@ -1309,6 +1320,9 @@ void SkinnedMesh::updateBonePalettes()
 #if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
         // [CHOSEN, not recovered] Ryan1490/OpenBF2#11
         if (!state.history.ready) state.graph.ready = false;
+#if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE
+        if (!state.history.ready) state.rise.valid=false;
+#endif
         const unsigned before = state.graph.gait;
         // Opt-in diagnostic. Count consecutive visible palette pairs only.
         // Repeated root axes alone can also mean a stationary soldier.
@@ -1595,6 +1609,11 @@ void SkinnedMesh::updateBonePalettes()
             state.comparableSpeed=false;
         }
 #endif
+#if BF2_BODY_COPY
+#if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE
+        complete=state.rise.step(m_boneTransforms,lower,unsigned(snapshot),frame,seconds,display);
+#endif
+#endif
     }
     else state.history.ready = false;
 #endif
@@ -1617,6 +1636,9 @@ void SkinnedMesh::updateBonePalettes()
                     {
                         (*palette)->fullMult(part->transform,
 #if BF2_VISUAL_BLEND
+#if BF2_BODY_COPY
+                                             complete && static_cast<unsigned>(partId)<80 ? display[partId] :
+#endif
                                              lower && static_cast<unsigned>(partId) < 13 ? lower[partId] :
 #endif
                                              m_boneTransforms[partId]);   // partId << 6
