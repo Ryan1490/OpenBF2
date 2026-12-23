@@ -77,6 +77,7 @@ spawn   | places.item.chosen    | .spawnPlace.chosen                |
 spawn   | places.item.off       | .spawnPlace.off                   |
 spawn   | places.hint           | .spawnHint                        |
 spawn   | go                    | #spawnGo                          | the button to come in | right bottom
+spawn   | show                  | #spawnShow                        | the thing that he has pressed, in three dimensions: it fills this block | left top
 spawn   | go.hover              | #spawnGo:hover                    |
 spawn   | go.off                | #spawnGo.off                      |
 spawn   | go.asked              | #spawnGo.asked                    | he waits for it

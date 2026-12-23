@@ -351,6 +351,7 @@ page.spawn | Spawn screen | The modern one, with a kit to put together and the m
 page.spawn=modern | Modern
 page.spawn=original | That of the mod
 spawn.enters | Fly into the soldier | The view goes from the spawn screen to the eyes of the soldier, instead of jumping there.
+spawn.view | Weapon in 3D | Turn the thing that you have chosen on the spawn screen with the mouse, with its accessories; wheel: nearer.
 menu.whoPlays | Who is playing?
 menu.localProfile | Profile on this computer
 menu.onlineProfile | Online account
@@ -933,6 +934,7 @@ arrange.block.weight | Weight
 arrange.block.map | Map
 arrange.block.places | Spawn points
 arrange.block.go | Deploy
+arrange.block.show | Weapon in 3D
 arrange.block.message | Message
 arrange.block.about | About the level
 arrange.block.work | What is loaded

@@ -133,6 +133,7 @@ const Setting kSettings[] =
     // docs/kits.md
     { "page.spawn",             "page",     OwnValue,        "",                                 "modern original",                   "-",                                  AtOnce,     0, 0, 0, false },
     { "spawn.enters",           "page",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "spawn.view",             "page",     OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
 
     { "last.match",             "hidden",   OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
 };

@@ -253,6 +253,7 @@ const std::vector<Known>& knownFeatures()
         { "mateCamera", "on the page of the spawn, the pointer on a mate of the squad: the view over his shoulder" },
         { "placeView", "behind that page, the place where he is going to come in; 0: what the game shows a player who waits" },
         { "flyIn", "from there into the soldier, when he comes in" },
+        { "weaponView", "on that page, the thing of the kit that he has pressed stands before him in three dimensions" },
         { "kitChoice", "players put their kits together; 0: only what the mod unlocks, and the files of Menu/KitBuilder" },
         { "botKits", "bots choose among the guns of their kits" },
         { "accessories", "sights, silencers, ... of Menu/Accessories on the weapons, of bots too" },

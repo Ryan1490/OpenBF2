@@ -71,7 +71,12 @@ int nearest(const std::vector<int>& values, int wanted)
 
 Home::Home(Rml::Context& context, Game& game, Text text, std::function<void()> options, std::function<void()> arrange)
     : m_context(context), m_game(game), m_text(std::move(text)), m_options(std::move(options)), m_arrange(std::move(arrange)), m_card(game, context, m_text),
-      m_spawn(game, m_card, m_text, [this](const char* field) { type(field); }),
+      m_spawn(game, m_card, m_text, [this](const char* field) { type(field); }, [this](const char* id) {
+          Rml::Element* found = nullptr;
+          for (int i = 0; !found && i < m_context.GetNumDocuments(); ++i)
+              found = m_context.GetDocument(i)->GetElementById(id);
+          return found;
+      }),
       m_rules(m_setup, m_matches, m_text)
 {
     bind();
