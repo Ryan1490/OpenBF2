@@ -48,6 +48,11 @@ struct ShownChoice                          // of what is on the map
     bool        on = true;
 };
 
+struct ShownTile                            // of the ground beside the square of the card: its hatching
+{
+    Rml::String left, top, picture;
+};
+
 struct ShownPhoto
 {
     Rml::String image, number;
@@ -183,6 +188,8 @@ private:
     std::vector<ShownChoice>  m_choices;
     std::vector<ShownFlag>    m_flags, m_spots;
     std::vector<ShownLine>    m_columns, m_rows;
+    std::vector<ShownTile>    m_tiles;
+    Rml::String               m_tileSize;
     std::vector<ShownVehicle> m_band[3], m_list[3];                 // of nobody's flags, of side 1 and of side 2; the band counts by name
 };
 

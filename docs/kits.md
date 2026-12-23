@@ -114,7 +114,7 @@ told where a place is on the map to a few metres, and not how high: the ground t
 A press on a place of the kit opens what may go there, and the thing itself stands before him, with the accessories on it as he puts them on: a pull with
 the mouse turns it, the wheel brings it nearer (`spawn.view`, on by default). It is made on his computer alone, from the template that he would come in
 with (`kits::variantOf`), and drawn as the weapon in the hands of a soldier is: after the world and in front of it, in the light of the place that is
-behind the page (`WeaponShow`). It gets no updates, no collision and no number, so a server knows nothing of it. How it stands is worked out by `WeaponStand`:
+behind the page and of two lamps of its own (`WeaponShow`, `kShownField`). It gets no updates, no collision and no number, so a server knows nothing of it. How it stands is worked out by `WeaponStand`:
 it turns about its middle and always fits into the block `show` of the page, which a mod or the player can put somewhere else. `pageBuilder.setFeature
 weaponView 0` does without it.
 

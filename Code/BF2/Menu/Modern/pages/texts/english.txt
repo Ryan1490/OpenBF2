@@ -404,6 +404,10 @@ menu.join | Join
 menu.enterGame | Enter the match
 menu.winner | # wins
 menu.draw | Draw
+round.ready | Ready
+round.auto | Go on by itself when the next round begins
+round.next | The match goes on in # s
+round.runs | The next round has begun
 menu.player | PLAYER
 menu.score | SCORE
 menu.teamwork | TEAM
@@ -934,6 +938,7 @@ arrange.block.weight | Weight
 arrange.block.map | Map
 arrange.block.places | Spawn points
 arrange.block.go | Deploy
+arrange.block.ready | Go on
 arrange.block.show | Weapon in 3D
 arrange.block.message | Message
 arrange.block.about | About the level

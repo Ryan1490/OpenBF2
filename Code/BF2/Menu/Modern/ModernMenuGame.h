@@ -77,8 +77,11 @@ struct Round
 {
     std::string level;                      // its folder
     std::string              map, team[2];
+    std::string              side[2];       // "US", as on the card; empty when there is none
     int                      winner = 0;    // 0: a draw
     std::vector<RoundPlayer> players[2];
+    bool                     over = false;  // the next one has not begun yet
+    int                      seconds = 0;   // until it does, when that is known
 };
 
 // Every function that can fail returns the name of a text for the player, empty when it went well.
@@ -231,6 +234,9 @@ public:
     virtual void enter() = 0;
     virtual std::string keyOf(const std::string& action) = 0;       // as BindingRow::first; empty: none
     virtual Round round() = 0;
+    virtual void roundReady() {}                                // he has seen it: the match goes on. A game on this computer stands still until then
+    virtual bool roundAuto() { return false; }                  // that by itself, once the next round has begun: a setting of his profile
+    virtual void setRoundAuto(bool) {}
 
     // ---- where and with what the player comes into the game: Page::Spawn, docs/kits.md
     virtual SpawnScreen spawnScreen() { return SpawnScreen(); }

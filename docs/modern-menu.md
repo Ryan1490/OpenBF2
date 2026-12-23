@@ -36,7 +36,9 @@ requests of the command line (`+joinServer`, `+hostServer`, `+playNow`) after th
 - **Loading**: the map's own pictures, name and briefing, the [map card](maps.md), the settings of the match, hints with the player's
   own keys, a bar that runs evenly ([level loading](loading.md)) and what is being loaded. A small box says that the mesh of the bots
   is being made, and goes when it is there. The button to enter comes when the level is ready.
-- **End of a round**: the winner and both teams.
+- **End of a round**: the winner and both teams, and a button to go on: the match on this computer stands still until it is pressed
+  (`endOfRound.swf` says `readyToPlay`, menu event 15). Enter, Space and Escape do the same, and by itself it happens with the player's own setting
+  (`GeneralSettings.setAutoReady`) once the next round has begun.
 - **Leaving**: between a match and the main menu. Taking a level down has no picture of its own for a second or more. The page fades in
   over the match first, then the match ends behind it (`leaveNow`), and the main menu fades in over the page. A match that ends by itself, by a
   server that is gone for example, has it too: `BF2Engine::shutdownGame` tells `modern::leavingGame` before anything is taken down.

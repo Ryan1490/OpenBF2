@@ -36,6 +36,9 @@
 		<div class="cardMap" id="cardMap" data-event-mousescroll="cardZoom()" data-event-mousedown="cardHold()" data-event-mouseup="cardLetGo()" data-event-drag="cardDrag()" data-event-dragend="cardLetGo()" data-event-dblclick="cardNear()" data-event-click="cardPick(-1)">
 			<div class="cardSheet" data-style-width="sheetWidth" data-style-height="sheetHeight" data-style-left="sheetLeft" data-style-top="sheetTop">
 				<div class="cardGround" data-style-decorator="cardGround" data-style-width="groundSize" data-style-height="groundSize" data-style-left="groundLeft" data-style-top="groundTop"></div>
+				<div class="cardGround cardBeside" data-if="cardFull &amp;&amp; cardHatched" data-style-width="groundSize" data-style-height="groundSize" data-style-left="groundLeft" data-style-top="groundTop">
+					<div class="cardTile" data-for="one : cardTiles" data-style-left="one.left" data-style-top="one.top" data-style-width="tileSize" data-style-height="tileSize" data-style-decorator="one.picture"></div>
+				</div>
 				<div class="cardHatching" data-if="cardHatched" data-style-decorator="cardHatching"></div>
 				<div data-if="cardGridded">
 					<div class="cardColumn" data-for="one : cardColumns" data-style-left="one.place"></div>

@@ -169,6 +169,12 @@ int main(int count, char** given)
 
     const std::string picture = hatchingOf(plan, std::vector<Leg>(), 256);
     check(picture.size() == 18 + 256 * 256 * 4 && at(picture, 256, 0.5, 0.5, 3) == 0 && at(picture, 256, 0.01, 0.5, 3) > 100, "clear where one fights, dark outside");
+    Plan beside = plan, farther = plan;
+    check(squareOf("@h/dalian.gpm_cq.tga", "@h/dalian.gpm_cq", beside) == 1024 && beside.middle.x == plan.middle.x, "the square of the card");
+    check(squareOf("@h/dalian.gpm_cq.5.-4.tga", "@h/dalian.gpm_cq", beside) == 512 && beside.middle.x == plan.middle.x + 5.0 * plan.side && beside.middle.z == plan.middle.z + 4.0 * plan.side
+              && squareOf("@h/dalian.gpm_cq.6.-4.tga", "@h/dalian.gpm_cq", farther) == 512, "squares beside it");
+    check(squareOf("@h/karkand.tga", "@h/dalian.gpm_cq", farther) == 0, "another card");
+    check(hatchingOf(beside, std::vector<Leg>(), 256) == hatchingOf(farther, std::vector<Leg>(), 256), "the stripes go on from one to the next");
     const Leg leg = { { -100.0, 52.0 }, { 100.0, 52.0 }, 1 };
     check(at(hatchingOf(plan, std::vector<Leg>(1, leg), 256), 256, 0.5, 0.5, 2) > 240, "a line between two flags");
     check(hatchingOf(planOf("", "", ""), std::vector<Leg>(), 256).empty(), "no picture of nothing");

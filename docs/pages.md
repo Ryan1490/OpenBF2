@@ -164,7 +164,7 @@ frame, which he drags; the round corner sizes it, the bar at the bottom saves, t
 
 What he does comes on top of what the mod says, and can be nothing but `moveBlock`, `scaleBlock`, `setBlockAlpha` and `showBlock`: `OpenBF2Pages.con` in his
 profile has these lines, and any other in it is left out. He adds nothing, runs no command, and touches nothing of the HUD. Each kind of window (4:3, 16:10,
-16:9, 21:9, 32:9) has its own arrangement, and a mod with pages of its own has another file, `OpenBF2Pages.<mod>.con`. Part of a block always stays on the screen, and the button to come in, questions and messages cannot be hidden.
+16:9, 21:9, 32:9) has its own arrangement, and a mod with pages of its own has another file, `OpenBF2Pages.<mod>.con`. Part of a block always stays on the screen, and the button to come in, the one to go on after a round, questions and messages cannot be hidden.
 
 A mod sets the limits, for each page and window like all its lines:
 
@@ -187,7 +187,7 @@ pageBuilder.setFeature arrangePages 0
 | `loading` | `map`, `about`, `work`, `foot`, `bar`, `veil`, `dusk` | `about.mode`, `about.title`, `about.teams`, `about.text`, `about.goal`, `facts`, `facts.item`, `facts.value`, `tip`, `foot.first`, `foot.step`, `foot.item`, `foot.left`, `foot.percent`, `foot.ready`, `bar.fill`, `picture` |
 | `main` | `login`, `entries`, `player`, `version`, `shadow` | `login.title`, `login.profile`, `login.profile.chosen`, `entries.title`, `entries.item`, `entries.item.hover`, `entries.note`, `sheet`, `sheet.top`, `maps`, `maps.item`, `maps.item.hover`, `maps.item.chosen`, `map`, `setup`, `setup.tab`, `setup.tab.chosen`, `rules.line`, `rules.name`, `rules.advice`, `chip`, `chip.hover`, `chip.chosen`, `servers`, `servers.item`, `servers.item.hover`, `servers.item.chosen` |
 | `pause` | `entries`, `shadow` | `entries.title`, `entries.item`, `entries.item.hover`, `entries.note` |
-| `round` | `result`, `sides` | `result.map`, `result.title`, `sides.item`, `sides.name`, `sides.player`, `sides.player.self` |
+| `round` | `result`, `sides`, `ready` | `result.map`, `result.title`, `sides.item`, `sides.name`, `sides.player`, `sides.player.self`, `ready.button` |
 | `leaving` | `about` | `about.title`, `bar`, `bar.fill` |
 | `options` |  | `panel`, `side`, `side.title`, `side.tab`, `side.tab.hover`, `side.tab.chosen`, `side.status`, `head`, `list`, `list.heading`, `list.item`, `list.item.chosen` |
 

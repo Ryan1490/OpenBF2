@@ -1275,12 +1275,13 @@ public:
         const SwiffEndOfRoundInfo* const info = host() ? host()->getEndOfRoundInfo() : 0;
         if (!info)
             return round;
-        round.map = utf8(info->mapName);
+        round.map = m_loadingCard && !m_loadingCard->title.empty() ? m_loadingCard->title : utf8(info->mapName);
         round.level = m_loadingPath;
         round.winner = info->winner;
         for (int t = 0; t < 2; ++t)
         {
             round.team[t] = localized(info->teams[t].name, utf8(info->teams[t].name));
+            round.side[t] = m_loadingCard ? m_loadingCard->team[t] : std::string();
             for (const SwiffEndOfRoundPlayer& one : info->teams[t].players)
             {
                 modernmenu::RoundPlayer row;
@@ -1294,7 +1295,25 @@ public:
                 round.players[t].push_back(row);
             }
         }
+        const int kEndOfRound = 2;                              // IGameLogic::getGameStatus
+        round.over = gameLogic && gameLogic->getGameStatus() == kEndOfRound;
+        round.seconds = round.over ? static_cast<int>(std::ceil(gameLogic->getTimeToNextStateChange())) : 0;
         return round;
+    }
+    // As the film of the original screen says it: dice.bf2.Logic.readyToPlay, and its box.
+    void roundReady() override
+    {
+        if (host() && !(game && game->isPlayingDemo()))
+            push(15);
+    }
+    bool roundAuto() override { return general() && general()->getAutoReady(); }
+    void setRoundAuto(bool on) override
+    {
+        if (!general())
+            return;
+        general()->setAutoReady(on);
+        if (profileManager())
+            profileManager()->saveCurrentProfile();
     }
 
     // ---- the rest ----
@@ -1437,9 +1456,8 @@ public:
         }
         if (path.compare(0, 10, "@hatching/") == 0)
         {
-            if (path != "@hatching/" + m_cardKey + ".tga")
-                return false;
-            data = mapinfo::hatchingOf(m_cardPlan, m_cardLegs, 1024);
+            mapinfo::Plan plan = m_cardPlan;
+            data = mapinfo::hatchingOf(plan, m_cardLegs, mapinfo::squareOf(path, "@hatching/" + m_cardKey, plan));
             return !data.empty();
         }
         std::string name = path;

@@ -404,6 +404,10 @@ menu.join | Rejoindre
 menu.enterGame | Entrer dans la partie
 menu.winner | Victoire : #
 menu.draw | Égalité
+round.ready | Prêt
+round.auto | Continuer automatiquement quand la manche suivante commence
+round.next | La partie reprend dans # s
+round.runs | La manche suivante a commencé
 menu.player | JOUEUR
 menu.score | SCORE
 menu.teamwork | ÉQUIPE
@@ -934,6 +938,7 @@ arrange.block.weight | Poids
 arrange.block.map | Carte
 arrange.block.places | Points d'apparition
 arrange.block.go | Se déployer
+arrange.block.ready | Continuer
 arrange.block.show | Arme en 3D
 arrange.block.message | Message
 arrange.block.about | Présentation
