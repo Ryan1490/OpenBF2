@@ -875,7 +875,11 @@ void OpenALSample::startReturn()
     al_Sourcef(m_returnSource,AL_PITCH,m_initialPitch);
     EAXBUFFERPROPERTIES dry=m_eax;
     dry.lRoom=-10000;
-    eax_Set(&g_eaxBufferGuid,EAX_ALLPARAMETERS,m_returnSource,&dry,sizeof(dry));
+    if (!eax_Set || eax_Set(&g_eaxBufferGuid,EAX_ALLPARAMETERS,m_returnSource,&dry,sizeof(dry))!=0) {
+        al_GetError();
+        releaseReturn();
+        return;
+    }
     updateReturn();
     if (!m_returnSource) return;
     if (al_GetError()) { releaseReturn(); return; }

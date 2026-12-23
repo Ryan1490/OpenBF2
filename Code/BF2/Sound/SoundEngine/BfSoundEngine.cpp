@@ -334,6 +334,7 @@ void BfSoundEngine::shutdown()
     // [CHOSEN, not recovered] #16. Don't carry a shock into the next device.
     m_blast = acoustics::Blast();
     m_survey = acoustics::Survey();
+    m_hasSurvey = false;
     m_returnFrame = -1;
     g_soundProperties->set(soundmix::ProbeIndex,-1);
     g_soundProperties->set(soundmix::StatShock, 0);
@@ -1430,9 +1431,15 @@ void BfSoundEngine::updateListener()
     updateListenerFrame();
     // [CHOSEN, not recovered] #16. Consume each measurement at most once.
     const float slot = soundmix::value(soundmix::ProbeIndex);
-    if (slot>=0 && slot<=8) {
+    if (slot>=0 && slot<=8)
         g_soundProperties->set(soundmix::ProbeIndex,-1);
+    if ((m_hasSurvey || slot>=0) && (!soundmix::enabled(soundmix::Reflections) ||
+        !soundmix::enabled(soundmix::RoomResponse) || getEaxVersion()<=0)) {
+        m_survey=acoustics::Survey();
+        m_hasSurvey=false;
+    } else if (slot>=0 && slot<=8) {
         if (slot==8) m_survey=acoustics::Survey();
+        m_hasSurvey=true;
         const Vec3& p=*m_listenerPosition;
         m_survey.record(unsigned(slot)%8,{p.x,p.y,p.z},
             {soundmix::value(soundmix::ProbeX),soundmix::value(soundmix::ProbeY),soundmix::value(soundmix::ProbeZ)},

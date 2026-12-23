@@ -287,6 +287,7 @@ public:
     float                       m_mixDuck;              // dB currently taken from the other sounds
     acoustics::Blast            m_blast;                // [CHOSEN, not recovered] #16
     acoustics::Survey           m_survey;               // [CHOSEN, not recovered] #16
+    bool                        m_hasSurvey = false;
     int                         m_returnFrame = -1;
     float                       m_returnLevel = -1.0f;  // [CHOSEN, not recovered] #16, EAX only
     int                         m_mixFrame;             // engine frame of the last updateMix
