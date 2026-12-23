@@ -989,6 +989,14 @@ Run its `.cmd` runner on Windows (x86 by default, pass `x64` for the native clie
 `sh Code/Tests/audio_settings_runtime.sh <build-directory>` on macOS x86_64.
 This fixture opens no audio device.
 
+Set `BF2_AUDIO_TRACE=1` before starting the client to trace settings comparison,
+empty-provider repair, each initialization result and the software or previous
+provider retry to standard error. BF2Audio reports DirectSound enumeration on
+Windows and the OpenAL stage, including context creation and activation errors.
+Read `engine stage=ready` to confirm initialization. The wrapper can succeed
+without opening anything if settings are unchanged. The startup trace adds no
+per-frame work and writes no device names.
+
 ## Client menu fonts
 
 The main, pause and between-rounds Flash menus use a centered 4:3 viewport.

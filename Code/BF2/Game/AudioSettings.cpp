@@ -7,6 +7,7 @@
 #include "../Core/Ids.h"
 #include "../Core/SmartItf.h"         // classManager
 #include "../Sound/BfSound.h"
+#include "../Sound/SoundEngine/AudioStartupTrace.h"
 #if defined(_WIN32)
 #include <windows.h>
 #elif defined(__APPLE__)
@@ -376,10 +377,14 @@ bool AudioSettings::apply(bool reportErrors)
     // [CHOSEN, not recovered] Retail fix "Empty provider no longer silences later starts".
     // Repair only the incoming record. The empty current record is also used
     // internally for the initial software retry and must stay untouched.
-    if (g_bfSound && m_pending.provider.empty())
+    const bool repaired = g_bfSound && m_pending.provider.empty();
+    if (repaired)
         m_pending.provider = defaultProvider;
     bool result = true;
-    if (hasChanges()) {
+    const bool changed = hasChanges();
+    audioStartupTrace("[AUDIO] settings repaired=%d changed=%d facade=%d in_game=%d\n",
+                      int(repaired), int(changed), int(g_bfSound != nullptr), int(game != nullptr));
+    if (changed) {
         if (!g_bfSound) {
             m_status = 1;
             return false;
@@ -388,7 +393,8 @@ bool AudioSettings::apply(bool reportErrors)
         if (result) {
             m_current.copyFrom(m_pending);
         } else {
-            applyRecord(m_current, reportErrors);
+            const bool restored = applyRecord(m_current, reportErrors);
+            audioStartupTrace("[AUDIO] retry result=%d\n", int(restored));
             g_bfSound->engine()->playMusic();
         }
         // [TEMP] [CHOSEN, not recovered] BF2_AUDIO_TRACE=1: what an apply left in the sound
@@ -437,6 +443,7 @@ bool AudioSettings::applyRecord(AudioSettingsData& data, bool reportErrors)
         && static_cast<unsigned int>(providerIndex) < sizeof(providerCodes) / sizeof(providerCodes[0]))
         providerCode = providerCodes[providerIndex];
     if (providerCode < 0) {
+        audioStartupTrace("[AUDIO] initialize refused=provider\n");
         m_status = 1;
         return false;
     }
@@ -455,6 +462,8 @@ bool AudioSettings::applyRecord(AudioSettingsData& data, bool reportErrors)
     g_bfSound->setProperty(std::string("enable-culling"), quality == 3 ? 0.0f : 1.0f);
     g_bfSound->setProperty(std::string("allow-any-system-openal"), data.alwaysAllowSystemOpenAL ? 1.0f : 0.0f);
     const int result = g_bfSound->initialize(engineQualityForQuality[quality], std::string(providerString), voices);
+    audioStartupTrace("[AUDIO] initialize provider=%d quality=%d voices=%d result=%d\n",
+                      providerCode, engineQualityForQuality[quality], voices, result);
     switch (result) {
     case 0:
         m_status = 0;
