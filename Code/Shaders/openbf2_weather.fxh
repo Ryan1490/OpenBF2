@@ -638,12 +638,12 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		float mirror = pool * pow(0.02 + 0.98 * grazing, 0.55);
 		float glint = saturate(dot(mirrored, s.toSun));
 		float3 beyond = SkyMirrored(mirrored, s.position);
-		if (detail > 2.5 && (film + mirror) * s.smooth.y > 0.06)
-		{
-			float left = SkyBeyond(s.position, mirrored);
-			beyond *= lerp(0.38, 1.0, left);
-			glint *= left;
-		}
+		// What stands beyond shows in a puddle alone. A film is no mirror: it is as light as the place is open, without an edge where the sky ends.
+		float left = saturate(s.open);
+		if (detail > 2.5 && pool > 0.02)
+			left = lerp(left, SkyBeyond(s.position, mirrored), pool);
+		beyond *= lerp(0.38, 1.0, left);
+		glint *= left;
 		color = lerp(paint * (s.sky + s.sun), beyond, film + mirror)
 		      + s.sun * (pow(glint, 24.0) * film * 2.0 + pow(glint, 600.0) * pool * 6.0);
 	}

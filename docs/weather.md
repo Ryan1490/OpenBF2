@@ -359,8 +359,10 @@ is no weather.
   sees the maps have in blue in their maps of the light: 0.8 to 1 in the open on those of the original game, of Forgotten Hope 2 and of Project
   Reality.
 - **Puddles** stand in the hollows of the ground (`WeatherLand`, `WeatherPattern`), with rings of drops, and mirror the sky. What stands on
-  the level shows in them, dark before it, and in the film of water on roads (`SkyBeyond`): the way of the reflection is followed up to 260
-  metres over the map of the roofs. That one knows heights alone, so a bridge is mirrored as a wall.
+  the level shows in them, dark before it (`SkyBeyond`): the way of the reflection is followed up to 260 metres over the map of the roofs.
+  That one knows heights alone, so a bridge is mirrored as a wall. The film of water between them, on earth, roads and roofs, is no mirror: it
+  shines with the sky that the place sees in the light of the map. Followed like that of a puddle, it sparkled along slopes and drew the houses
+  on the mud with sharp edges.
 - **Tracks** (`WeatherTracks`, `TrackPictures`): what goes through the snow is drawn into a picture around the camera, and fresh snow fills it. Each
   client has its own, the last 32,768 of them.
 - Each soldier and each vehicle, with what belongs to it, has its own water and snow (`weatherfx::soak`): they grow under the open sky and
