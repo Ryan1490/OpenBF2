@@ -54,6 +54,33 @@ les changements de kit, le tir, la recharge et la réapparition avec l’option 
 Ce lot est hybride. L’ombre complète du joueur, les gestes synchronisés entre
 vues et le remplacement des bras par un squelette unifié restent à qualifier.
 
+## Raccord du torse aux bras en vue hybride
+
+[CHOSEN, not recovered] [Ryan1490/OpenBF2#19](https://github.com/Ryan1490/OpenBF2/issues/19).
+Ajouter `BF2_ANIM_SHOULDERS=1` à la compilation de la vue hybride du client
+et lancer avec les variables `BF2_ANIM_BODY1P=1` et `BF2_ANIM_SHOULDERS=1`.
+Sans les deux, le raccord reste coupé. Aucun changement de DLL graphique.
+
+Un mod peut écrire `ObjectTemplate.firstPersonShoulderFollow 35` sur son
+modèle de soldat actif. L’entier remplace le poids de suivi en pour cent.
+La valeur 0 le coupe et −1 rétablit le réglage automatique (50 %). Une
+valeur numérique hors intervalle coupe le suivi. Aucune commande requise.
+Limiter cette commande aux versions qui la déclarent.
+
+Le joueur local doit héberger la partie. Un serveur distant, même OpenBF2,
+ne bénéficie pas du raccord tant que sa prise en charge n’est pas négociée.
+La première version reconnaît les chaînes BF2 à 70 et 80 os en vérifiant les
+parents et les identifiants des poignets. Elle lit la direction entre les
+épaules au repos puis après les contraintes de l’arme. Leur écart pilote le
+haut de la copie 3P autour de la colonne, limité à 12° au poids maximal.
+La vue, les mains, les appuis et les attaches natives ne sont pas modifiés.
+Une rupture de vue, une durée d’image au-delà de 125 ms ou une ressource
+incompatible annule le suivi. Le corps reste hybride.
+
+Le contrôle `Code/Tests/animation_shoulders.cpp` couvre les quatre cadences,
+les profils indépendants, les replis et la conservation des longueurs.
+`BF2_SHOULDERS` est réservé aux essais avec `BF2_INPUT_SCRIPT`.
+
 ## Caméra et inertie à la première personne
 
 Compiler séparément l’option `BF2_ANIM_VIEW=1` dans le client Windows et

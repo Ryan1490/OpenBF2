@@ -3,6 +3,9 @@
 // static-initialization tail; both source-tree manifests name Game/Objects/Game/SoldierTemplate.cpp.
 
 #include "SoldierTemplate.h"
+#if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
+#include "FirstPersonShoulders.h"
+#endif
 
 #include "../../../Animation/BoneAnimation/Skeleton.h"
 #include "../../../Sound/SoldierSound.h"
@@ -25,6 +28,10 @@ int SoldierTemplate::m_debugCharacterMode;
 // supply their own teardown after this body, including the string at ELF +0x204 / PE +0x2B4.
 SoldierTemplate::~SoldierTemplate()
 {
+#if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
+    // [CHOSEN, not recovered] #19. Do not retain a profile across map loads.
+    shoulders::profiles().set(this,-1);
+#endif
     releaseAnimation();
 }
 
