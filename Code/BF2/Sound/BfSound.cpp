@@ -235,6 +235,16 @@ void updateAcousticSpace(ISoundEngine* e, const Vec3& p, world::IObject* ignore)
     s_rays = s_reuse = 0;
     const bool active = e->getProperty("sound-rework") >= 0.5f;
     s_cover = active && e->getProperty("acoustic-cover") > 0.0f;
+    // [CHOSEN, not recovered] #16. Refresh on the next regular budget,
+    // never from a physics or replication callback.
+    acoustics::Changes& changed = acoustics::changes();
+    if (changed.pending)
+    {
+        s_history.invalidate(changed);
+        if (changed.touches({p.x,p.y,p.z,p.x,p.y,p.z,s_view},24.0f))
+            s_room = acoustics::Room();
+        changed = acoustics::Changes();
+    }
     const std::uintptr_t owner = reinterpret_cast<std::uintptr_t>(ignore);
     if (!s_havePosition || owner != s_lastOwner || lengthSq(p - s_lastPosition) > 36.0f)
     {
@@ -1438,7 +1448,7 @@ float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
     const SharedObstruction place = { soundOwner ? world::getRootParent(soundOwner) : 0,
                                       static_cast<int>(floorf(position->x)), static_cast<int>(floorf(position->y)),
                                       static_cast<int>(floorf(position->z)), s_cover ? radius : 0.0f };
-    const unsigned key = s_cover ? s_history.remember(path) : 0;
+    const unsigned key = s_cover ? s_history.remember(path, radius + *s_listenerRadius + 2.0f) : 0;
     CachedAnswer& shared = s_sharedObstruction[place.slot()];
     if (*s_obstructionOpt1 && shared.generation == s_generation && place == shared.place)
     {

@@ -56,6 +56,12 @@ remain eligible immediately. The existing limit of 24 renewals applies even
 after a camera cut. Deferred invalid answers contribute no cover. A moving or
 destroyed wall under a stationary path is detected on refresh.
 
+Static destruction, repair and window changes mark a single bounding box on
+the client. Before the next audio update, matching path bounds are invalidated
+in the fixed history and nearby facade samples expire. Unknown bounds expire
+the whole cache. Reuse never bypasses the existing 24-renewal limit or the
+four extra queries. There is no scene walk or additional network field.
+
 ## Source pressure
 
 The existing explosion bass layer uses a separate OpenAL handle. At most
@@ -109,7 +115,7 @@ the extra subset, and reused answers. The corresponding properties are
 The shock meter retains distance in metres, initial strength and protection
 from the explosion that raised the envelope until another attack wins or the
 level decays to zero. A tie leaves the first attack in place. In x64 F10
-captures, each increase emits a `shock_raise` event with `distance`,
+captures, each increase emits a `shock_raise` event with `distance_m`,
 `shock_peak` and `shock_cover`. Multiple increases in one update are possible.
 The last increase determines the displayed values before decay. No additional
 geometry query, path lookup or shared-memory layout change is required.

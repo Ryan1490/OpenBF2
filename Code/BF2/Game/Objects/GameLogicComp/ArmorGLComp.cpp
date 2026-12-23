@@ -6,6 +6,9 @@
 // Source path is attested by __FILE__.
 
 #include "ArmorGLComp.h"
+#if !DEDICATED
+#include "../../../Sound/SoundEngine/Acoustics.h"
+#endif
 #include "../Base/Wreck.h"
 #include "ArmorCrossing.h"
 #ifdef OPENBF2_INSTRUMENTATION
@@ -906,6 +909,15 @@ void ArmorGLComp::setUseDestroyedLod(bool useDestroyed, bool fromInit)
     IObject* root = getRootParent(m_object);
     setUseDestroyedLodRecursive(root, useDestroyed);
     setUseDestroyedCollision(root, useDestroyed);
+#if !DEDICATED
+    // [CHOSEN, not recovered] #16. Static geometry can swap collision
+    // without changing flags. Initialization and moving wrecks are excluded.
+    if (!fromInit && root && !(root->getFlags() & IObject::OFHasMobilePhysics))
+    {
+        const Vec3& p = root->getAbsolutePosition();
+        acoustics::changes().add(p.x, p.y, p.z, root->getPhysicBoundingRadius());
+    }
+#endif
     if (!useDestroyed && !fromInit)
     {
         // `v8 = *result->gap34` at 0x821D0??: a word at m_object +0x34, tested and passed as the

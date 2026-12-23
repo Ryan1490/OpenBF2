@@ -68,15 +68,48 @@ struct Path {
     unsigned view;
 };
 
+// [CHOSEN, not recovered] #16. Game-thread only. Coalesce any number of
+// collision changes in one conservative box. No object survives the callback.
+struct Changes {
+    float lo[3]={}, hi[3]={};
+    bool pending=false, all=false;
+    void add(float x,float y,float z,float radius) {
+        const float xyz[]={x,y,z};
+        if (!(radius>0) || !std::isfinite(radius+x+y+z)) all=true;
+        if (!all) for (int i=0;i<3;++i) {
+            if (!pending || xyz[i]-radius<lo[i]) lo[i]=xyz[i]-radius;
+            if (!pending || xyz[i]+radius>hi[i]) hi[i]=xyz[i]+radius;
+        }
+        pending=true;
+    }
+    bool touches(const Path& p,float pad) const {
+        if (all) return true;
+        const float a[]={p.x,p.y,p.z}, b[]={p.a,p.b,p.c};
+        for (int i=0;i<3;++i)
+            if ((a[i]<lo[i]-pad && b[i]<lo[i]-pad) ||
+                (a[i]>hi[i]+pad && b[i]>hi[i]+pad)) return false;
+        return true;
+    }
+};
+inline Changes& changes() {
+    static Changes changes;
+    return changes;
+}
+
 struct PathHistory {
     static constexpr unsigned capacity=1024;
-    struct Entry { Path path; unsigned ticket; };
+    struct Entry { Path path; unsigned ticket; float pad; };
     Entry entries[capacity]={};
     unsigned serial=0;
 
-    unsigned remember(const Path& path) {
+    void invalidate(const Changes& box) {
+        if (!box.pending) return;
+        for (Entry& e : entries)
+            if (box.touches(e.path,e.pad)) e.ticket=~0u;
+    }
+    unsigned remember(const Path& path,float pad=0) {
         const unsigned ticket=(++serial & 0xfffffu);
-        entries[ticket%capacity]={path,ticket};
+        entries[ticket%capacity]={path,ticket,pad};
         return ticket<<10;
     }
 
