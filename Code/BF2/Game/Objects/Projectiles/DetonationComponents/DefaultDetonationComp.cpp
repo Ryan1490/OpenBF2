@@ -675,7 +675,7 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
 #if !DEDICATED
         // [CHOSEN, not recovered] docs/weather.md: a hole in the snow, where it was close enough to the ground.
         if (weather::snowLies() && position.y - heightmap()->getHeightInWorldCoords(position.x, position.z) < 0.4f * radius)
-            weather::blown(position, radius, heightmap()->getMaterialInWorldCoords(position.x, position.z));
+            weather::blown(position, radius, damage, heightmap()->getMaterialInWorldCoords(position.x, position.z));
 #endif
     }
 

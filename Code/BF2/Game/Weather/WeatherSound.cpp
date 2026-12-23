@@ -53,8 +53,8 @@ const char* const kOwnFiles[SoundCount] = {
     "shaders/openbf2_thunder_near1.wav,shaders/openbf2_thunder_near2.wav,shaders/openbf2_thunder_near3.wav",
     "shaders/openbf2_thunder_middle1.wav,shaders/openbf2_thunder_middle2.wav,shaders/openbf2_thunder_middle3.wav",
     "shaders/openbf2_thunder_far1.wav,shaders/openbf2_thunder_far2.wav,shaders/openbf2_thunder_far3.wav",
-    "shaders/openbf2_rain_light.wav", "shaders/openbf2_rain_heavy.wav", "shaders/openbf2_rain_roof.wav", "shaders/openbf2_rain_metal.wav",
-    "shaders/openbf2_wind_light.wav", "shaders/openbf2_wind_strong.wav", "shaders/openbf2_sand.wav",
+    "shaders/openbf2_rain_light.ogg", "shaders/openbf2_rain_heavy.ogg", "shaders/openbf2_rain_roof.ogg", "shaders/openbf2_rain_metal.ogg",
+    "shaders/openbf2_wind_light.ogg", "shaders/openbf2_wind_strong.ogg", "shaders/openbf2_sand.ogg",
     "shaders/openbf2_step_snow1.wav,shaders/openbf2_step_snow2.wav,shaders/openbf2_step_snow3.wav,shaders/openbf2_step_snow4.wav",
     "shaders/openbf2_prone_snow1.wav,shaders/openbf2_prone_snow2.wav"
 };
@@ -108,10 +108,11 @@ bool prepare(Recorded& recorded, const Recording& recording, int role, const cha
         return true;
     if (!recorded.sound)
     {
-        recorded.files = recording.files;
+        const bool none = recording.files.empty();
+        recorded.files = none ? "none" : recording.files;
         recorded.volume = recording.volume;
         std::string there = present(recording.files);
-        if (there.empty() && instead)
+        if (there.empty() && instead && !none)
         {
             there = present(instead);
             recorded.volume = 1.0f;

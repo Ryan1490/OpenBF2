@@ -9,6 +9,7 @@
 #include "BfOpenAL.h"
 
 #include <list>
+#include <vector>
 
 struct OggVorbis_File;
 
@@ -113,12 +114,19 @@ public:
     virtual int   releaseBuffers();
 
     OggVorbis_File* m_vorbisFile;   // +0x84 the memory-backed decoder, 0 until startBuffers
-    ALuint          m_buffers[4];   // +0x88 from the streaming pool
+    enum { RetailBuffers = 4, MostBuffers = 16 };
+    ALuint          m_buffers[MostBuffers];     // +0x88 from the streaming pool; retail has four
     int             m_loopsLeft;    // +0x98 INT_MAX when the loop count is 0
     int             m_bufferIndex;  // +0x9C how many of the four have been queued so far
     // [CHOSEN, not recovered] docs/retail-fixes.md: streamed recordings are decoded once.
     bool            m_shared;       // reads the file's PCM at m_frame, without a decoder of its own
     int             m_frame;
+    // [CHOSEN, not recovered] Sound rework: a long recording that goes round for ever holds most of a
+    // second ahead, where retail holds a fifth of one.
+    int             buffersFor(int loops);
+    int             refill();
+    int                 m_bufferCount;
+    std::vector<ALuint> m_idle;     // those of a long recording that wait to be filled again
 };
 
 // The TU's free functions and pools

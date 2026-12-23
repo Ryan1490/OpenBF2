@@ -73,7 +73,18 @@ static void ofAMod()
     CHECK(file.climateOf("my_map", climate) && climate.weight[dust] == 3.0f && climate.weight[Clear] == 1.0f && climate.known());
     CHECK(file.sound("rain.roof") && file.sound("rain.roof")->files == "weather/on the tin roof.ogg" && file.sound("rain.roof")->volume == 0.5f);
     CHECK(!file.sound("rain.light") && !file.sound("thunder.near"));
-    CHECK(file.texture("snow") && *file.texture("snow") == "weather/frost.dds" && !file.texture("drops"));
+    CHECK(file.texture("snow") && file.texture("snow")->file == "weather/frost.dds" && !file.texture("drops"));
+    CHECK(file.texture("snow")->metres == 0.0f && file.texture("snow")->strength == 1.0f);
+    // Files that the mod has already, by their place in it; and a sound of the engine's that it does without.
+    File other;
+    complaints.clear();
+    other.read("texture snow common/terrain/textures/detail/snow.dds 4.5 0.8\nsound wind.light none\nsound thunder.near common/a.ogg,common/b.ogg 1.5\n",
+               kinds, "weather/", &complaints);
+    CHECK(complaints.empty() && other.texture("snow") && other.texture("snow")->file == "common/terrain/textures/detail/snow.dds");
+    CHECK(other.texture("snow")->metres == 4.5f && other.texture("snow")->strength == 0.8f);
+    CHECK(other.sound("wind.light") && other.sound("wind.light")->files.empty() && other.sound("thunder.near")->files == "common/a.ogg,common/b.ogg");
+    other.read("texture snow frost.dds wide\n", kinds, "weather/", &complaints);
+    CHECK(complaints.size() == 1 && other.texture("snow")->metres == 4.5f);
     CHECK(file.material("snow") && file.material("snow")->size() == 2 && file.material("mud") && (*file.material("mud"))[0] == "Wet mud" && !file.material("puddle"));
 
     // A match has it: the climate brings the kind of the mod.

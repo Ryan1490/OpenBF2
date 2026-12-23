@@ -23,7 +23,7 @@
 // [11]    the clouds as one sees them from below; the height of their base, 0 when water does not show them one by one
 // [12]    the sky straight above them; world x and z to the level on the map of the ground: scale, 0 while it is not known
 // [13]    the tracks in the snow: how much of their map a metre is, x and z of its middle, half its width in metres
-// [14]    the square of [6] on that map: its middle, 1 / half its width
+// [14]    the square of [6] on that map: its middle, 1 / half its width; 1 / the metres that the texture of the snow covers
 // [15]    a change of the weather that comes over the map: its way, in halves of the map; how far it is; 1 / what the middle has of it
 // [16]    the camera; 1 / the metres that the volume of the mist reaches
 // [17] [18] [19]  from there to the picture: across, up, how far in; w: half a texel of a slice, across and down; half the metres that one
@@ -62,12 +62,12 @@ sampler WeatherPattern : register(s10);
 // clouds leave of the sun. Below that a third one, around the camera too: r: what comes in beside the roofs, g: how high the ground is
 // there (Geom/Weather/ShelterPictures.h). Under them the mist before the camera, in slices (Geom/Weather/AirPictures.h).
 sampler WeatherGround : register(s9);
-// Snow from near: its colour, and how high it is.
+// Snow from near: its colour, SNOW_WHITE on the whole, and how high it is.
 sampler WeatherSnow : register(s8);
 // What went through it. r: how far it is pressed down, g: thrown up, b: gone.
 sampler WeatherTracks : register(s7);
 
-#define WEATHER_SNOW_SIZE 2.6           // metres that the texture of the snow covers
+#define SNOW_WHITE 0.8                  // Geom/Weather/SurfacePictures.h
 // A map has a light for its ground, one for what is built there, one for its trees and one for what moves, each for paints of its own. Snow is
 // as white on all of them: the sky lights it as WeatherData[29] says, and the sun by so much of what each of them gets.
 #define GROUND_SNOW_SUN 1.15
@@ -388,6 +388,12 @@ float4 ReadDrops(DropPlace drops, float2 scale, float2 shift)
 	return tex2Dgrad(WeatherDrops, drops.at * scale + shift, drops.right * scale, drops.down * scale);
 }
 
+// The snow itself, `scale` times in a metre.
+float4 ReadSnow(DropPlace place, float scale)
+{
+	return tex2Dgrad(WeatherSnow, place.at * scale, place.right * scale, place.down * scale);
+}
+
 // The same place turned a little: two sizes of one texture that lie askew to each other do not show where it begins again.
 DropPlace Turned(DropPlace place)
 {
@@ -569,7 +575,7 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		float coarse = log2(length(s.place.right) * length(s.place.down) * 4.0 + 0.0001) * 0.5;
 		float4 pattern = tex2Dlod(WeatherPattern, float4(s.position.xz / 128.0, 0.0, coarse));
 		#if defined(OPENBF2_COMPILER)
-			float fine = (ReadDrops(s.place, 0.9, 0.0).a + ReadDrops(Turned(s.place), 0.29, 0.0).a - 1.0) * 0.7;
+			float fine = (ReadDrops(s.place, 0.6, 0.0).a + ReadDrops(Turned(s.place), 0.2, 0.0).a - 1.0) * 0.7;
 		#else
 			float fine = pattern.b - 0.5;
 		#endif
@@ -579,7 +585,7 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		// How thick the snow is, snowOn of WeatherPattern.h: from 1 on it hides all that is not high. It fills what is low first.
 		float thick = saturate(1.5 * lying.y - 0.5 * pattern.g) * 2.0 * open;
 		// Beside a roof it gets thinner and thinner instead: powder that the wind has carried in, and the ground through it.
-		covered = saturate((thick - saturate(s.height * 0.75 + fine * 0.6 + 0.2) * lerp(0.35, 1.0, open)) * lerp(0.8, 3.0, open))
+		covered = saturate((thick - saturate(s.height * 0.4 + fine * 0.7 + 0.35) * lerp(0.35, 1.0, open)) * lerp(0.8, 2.7, open))
 		        * saturate(open * 1.4)
 		        * smoothstep(0.42, 0.78, s.smooth.y + (s.normal.y - s.smooth.y) * 0.5 + fine * 0.25);
 		float wet = max(lying.x * open, saturate(thick * 2.0) * 0.4 * (1.0 - covered));
@@ -653,23 +659,24 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 	float trodden = 0.0, scorched = 0.0;
 	if (covered * (detail - 1.5) > 0.0)
 	{
-		float3 uv = s.position.xzx / WEATHER_SNOW_SIZE * float3(0.137, 0.137, 0.0);
-		float2 right = s.place.right / WEATHER_SNOW_SIZE * 0.137, down = s.place.down / WEATHER_SNOW_SIZE * 0.137;
+		// The same shapes as large as a yard, without what is small in them.
+		float3 uv = s.position.xzx * (WeatherData[14].w * 0.137);
+		float2 right = s.place.right * (WeatherData[14].w * 0.55), down = s.place.down * (WeatherData[14].w * 0.55);
 		float4 drift = tex2Dgrad(WeatherSnow, uv.xy, right, down);
 		float along = tex2Dgrad(WeatherSnow, uv.xy + float2(0.012, 0.0), right, down).a;
 		float across = tex2Dgrad(WeatherSnow, uv.xy + float2(0.0, 0.012), right, down).a;
-		white *= (0.5 + drift.rgb * float3(0.5376, 0.5263, 0.5155)) * (0.975 + 0.04 * drift.a);       // 0.5 / the engine's own white
-		bent.xz += (drift.a - float2(along, across)) * 0.9;
+		white *= 0.5 + drift.rgb * (0.5 / SNOW_WHITE);
+		bent.xz += (drift.a - float2(along, across)) * 0.8;
 		if (close)
 		{
 			uv /= 0.137;
-			right /= 0.137;
-			down /= 0.137;
+			right /= 0.55;
+			down /= 0.55;
 			float4 here = tex2Dgrad(WeatherSnow, uv.xy, right, down);
-			along = tex2Dgrad(WeatherSnow, uv.xy + float2(0.012, 0.0), right, down).a;
-			across = tex2Dgrad(WeatherSnow, uv.xy + float2(0.0, 0.012), right, down).a;
-			white *= here.rgb * (1.03 + 0.06 * here.a);
-			bent.xz += (here.a - float2(along, across)) * 0.7;
+			along = tex2Dgrad(WeatherSnow, uv.xy + float2(0.005, 0.0), right, down).a;
+			across = tex2Dgrad(WeatherSnow, uv.xy + float2(0.0, 0.005), right, down).a;
+			white *= here.rgb / SNOW_WHITE;
+			bent.xz += (here.a - float2(along, across)) * 1.5;
 		}
 	}
 	float2 lean = normalize(bent).xz;
@@ -725,12 +732,16 @@ float Weathered(inout float3 paint, inout float3 normal, inout float gloss, floa
 	coarse.a = coarse.a * 0.35 + ReadDrops(Turned(drops), 0.137, 0.0).a * 0.65;
 	float mirrored = 0.0;
 	float covered = 0.0;
+	float4 flakes = SNOW_WHITE;
 	if (snow > 0.0)
 	{
-		// It lies on what looks at the sky, in patches first, and what stands out of the surface shows through it last.
+		// It lies on what looks at the sky, in patches first, and what stands out of the surface shows through it last. Where it is thin it
+		// is powder: the grain of the snow itself decides, not a line around a patch.
+		flakes = ReadSnow(drops, 1.7);
 		float low = 0.5 - (dot(paint, 0.3333) - 0.3) * 0.6;
-		float lies = smoothstep(0.2, 0.8, smooth.y + (normal.y - smooth.y) * 0.7 + (coarse.a - 0.5) * 0.45);
+		float lies = smoothstep(0.3, 0.9, smooth.y + (normal.y - smooth.y) * 0.7 + (coarse.a - 0.5) * 0.3);
 		covered = saturate(snow * 3.0 - coarse.a * 1.5 - 0.35 + low * 0.7) * lies;
+		covered = saturate(covered * (1.0 + 1.6 * covered) - (1.0 - covered) * 1.6 * (1.0 - flakes.a));
 	}
 	if (wet > 0.0)
 	{
@@ -742,7 +753,8 @@ float Weathered(inout float3 paint, inout float3 normal, inout float gloss, floa
 		float shines = 0.0;
 		if (beads > 0.01)
 		{
-			float4 bead = ReadDrops(drops, 5.0, 0.0);
+			// As small as drops are on what one holds: larger ones look like paint.
+			float4 bead = ReadDrops(drops, 13.0, 0.0);
 			float steep = saturate(1.0 - abs(smooth.y));
 			float4 thread = ReadDrops(drops, float2(6.0, 0.7), float2(0.0, WeatherData[4].x * 0.35));
 			float runs = smoothstep(0.62, 0.78, thread.a) * steep * falling;
@@ -752,15 +764,14 @@ float Weathered(inout float3 paint, inout float3 normal, inout float gloss, floa
 			normal = normalize(normal + (aside * lean.x + along * lean.y) * beads * 0.55 + aside * (thread.r - 0.5) * runs * 0.8);
 			gloss = max(gloss, saturate(beads * (0.35 + 0.65 * max(bead.b, runs))));
 			shines = beads * max(bead.b, runs);
-			paint *= 1.0 - 0.18 * shines;
+			paint *= 1.0 - 0.22 * shines;
 		}
 		gloss = lerp(gloss, max(gloss, 0.3), water * soaks);
-		mirrored = water * lerp(0.55, 0.16, soaks) + shines * 4.0;
+		mirrored = water * lerp(0.55, 0.16, soaks) + shines * 0.9;
 	}
 	if (covered > 0.0)
 	{
-		float grain = ReadDrops(drops, 9.0, 0.37).a;
-		paint = lerp(paint, white * (0.8 + 0.14 * coarse.a + 0.12 * grain), covered);
+		paint = lerp(paint, white * flakes.rgb * ((0.88 + 0.12 * coarse.a) / SNOW_WHITE), covered);
 		normal = normalize(lerp(normal, smooth, covered * 0.6));
 		gloss *= 1.0 - covered;
 	}

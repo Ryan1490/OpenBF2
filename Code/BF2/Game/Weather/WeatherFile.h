@@ -24,6 +24,15 @@ struct Recording
     Recording() : volume(1.0f) {}
 };
 
+struct Picture
+{
+    std::string file;
+    float metres;                       // on the ground that it covers; 0: as many as the engine's own
+    float strength;                     // of its spots and its shapes
+
+    Picture() : metres(0.0f), strength(1.0f) {}
+};
+
 struct Around                           // an effect of the mod's own that stays with the camera
 {
     std::string effect;                 // the name of its EffectBundle
@@ -62,7 +71,7 @@ public:
     // 0: this file has nothing to say about it.
     const Look*                     lookOf(const Kinds& kinds, Kind kind) const;
     const Recording*                sound(const std::string& role) const;
-    const std::string*              texture(const std::string& role) const;
+    const Picture*                  texture(const std::string& role) const;
     const std::vector<std::string>* material(const std::string& role) const;
 
 private:
@@ -73,7 +82,7 @@ private:
     std::vector<Place>   m_places;
     std::map<std::string, Look>                      m_looks;       // by the name of the kind, in lower case
     std::map<std::string, Recording>                 m_sounds;
-    std::map<std::string, std::string>               m_textures;
+    std::map<std::string, Picture>                   m_textures;
     std::map<std::string, std::vector<std::string> > m_materials;
 };
 

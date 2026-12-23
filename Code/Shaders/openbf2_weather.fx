@@ -237,6 +237,13 @@ float4 TrackPixel(TrackCorner input) : COLOR0
 		down = saturate((1.05 - round) * 1.8) * 0.8;
 		up = saturate((aside - 0.85) * 4.0) * saturate((1.4 - aside) * 3.0) * saturate((1.1 - abs(at.y)) * 3.0) * 0.6;
 	}
+	else if (shape > 4.5)
+	{
+		// A bullet: a small hole, and the snow that it has thrown up around it.
+		float edge = length(at) + (Clods(atan2(at.y, at.x + 0.0001) * 0.159155, input.size.w, 7.0) - 0.5) * 0.4;
+		down = saturate((0.95 - edge) * 2.2);
+		up = saturate((edge - 0.7) * 4.0) * saturate((1.4 - edge) * 2.5) * 0.55;
+	}
 	else
 	{
 		// An explosion: the bare ground in the middle, and the earth that it threw about, in clods and streaks away from it.

@@ -100,6 +100,7 @@ struct Shared
     float half;                         // half of the map's width in metres, for Weather::levelsAt; 0: not known yet
     unsigned level;                     // another number for each level that is loaded
     char textures[TextureCount][160];   // files of the mod or the level; "": the engine's own
+    float snowMetres, snowStrength;     // Picture, of its snow
     mutable float soldier[3];           // told by the renderer for the log: the water and the snow on what this player holds, and the
                                         // rain that reaches it, 0 to 1; the first is -1 until there is an answer
     mutable float shown[2][3];          // told by the renderer for the console: the colours of the haze and of the clouds
