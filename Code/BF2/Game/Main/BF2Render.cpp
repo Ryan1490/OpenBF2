@@ -35,6 +35,9 @@
 #include "../Objects/IPlayer.h"                  // getCamera (+0x17C) and getFov (+0x8C)
 #include "../../Physics/LatencyCompensation.h"   // the two frame-telemetry words render publishes
 #include "../../Physics/CollisionManager.h"
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+#include "../Objects/Game/FirstPersonMotion.h"
+#endif
 
 #include <algorithm>                              // std::find - listScreenModes' discarded search
 #include <cassert>
@@ -298,10 +301,64 @@ void BF2Render::shutdown()
 // [TEMP] [CHOSEN, not recovered] the last playback camera matrix, for BF2_PLAY_TRACE's demo arm.
 Mat4 g_demoTraceCameraMatrix;
 bool g_demoTraceCameraValid = false;
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#19. The DLL calls this
+// on the render thread for its FOV override only. Never return pointers
+// into the soldier or write through the source view.
+extern "C" __declspec(dllexport) bool BF2_WeaponViewV1(const float* src,float* dst) {
+    if (!firstview::enabled() || !src || !dst || src==dst) return false;
+    const auto& o=firstview::local().out;
+    if (!o.x && !o.y && !o.z) return false;
+    std::memcpy(dst,src,16*sizeof(float));
+    firstview::offsetWeapon(dst,o);
+    return true;
+}
+
+static void composeFirstPerson(world::IPlayer* player,float dt,float fov,float* matrix) {
+    auto& film=firstview::local();
+    const auto* expected=film.requested;
+    film.requested=nullptr;
+    auto& in=film.in;
+    if (!film.fresh || !expected || expected!=film.observed || expected!=in.camera ||
+        !player->hasFirstPersonView() || in.owner!=player->getVehicle()) {
+        film.state={}; return;
+    }
+    const float nativeFov=player->getCamera()->getActiveFOV();
+    in.zoom=in.zoom || (nativeFov>0 && fov<nativeFov-.001f);
+    const auto& o=film.out=film.state.step(in,matrix,dt,firstview::tuning());
+    firstview::rollView(matrix,o.roll);
+    static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+    if (scripted) {
+        static unsigned n=0;
+        if ((n++%5)==0)
+            std::fprintf(stderr,"BF2_VIEW n=%u dt=%.5f pose=%u speed=%.2f air=%d zoom=%d reload=%d hp=%.3f raw=%.4f roll=%.4f mm=%.3f/%.3f/%.3f\n",
+                n,dt,in.pose,in.speed,int(in.air),int(in.zoom),int(in.reload),in.health,
+                in.nativeRoll,o.roll,o.x*1000,o.y*1000,o.z*1000);
+    }
+}
+
+// Expire both snapshots even for unloaded levels, demos and missing
+// cameras. A nested renderScene (menu/preview) never asks for an offset.
+struct FirstPersonFrame {
+    firstview::Local* film;
+    FirstPersonFrame():film(firstview::enabled()?&firstview::local():nullptr) {
+        if (film) film->begin();
+    }
+    ~FirstPersonFrame() {
+        if (!film) return;
+        if (!film->observed || !film->fresh) film->state={};
+        film->fresh=false;
+        film->begin();
+    }
+};
+#endif
 
 // BF2.exe 0x00453270.
 bool BF2Render::render(double frameTime, DemoRecorder* recorder)
 {
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+    FirstPersonFrame viewFrame;
+#endif
     // : the module handle decides, not the renderer pointer.
     if (!m_rendererDll)
         return false;
@@ -331,9 +388,17 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
         world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
         if (player->getCamera())
         {
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+            if (viewFrame.film && viewFrame.film->fresh)
+                viewFrame.film->requested=player->getCamera();
+#endif
             Mat4 transform(world::playerManager->getLocalHumanPlayer()->getCamera()
                                ->getTransformation(static_cast<float>(frameTime)));
             const float fov = player->getFov();                          // +0x8C
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+            if (viewFrame.film)
+                composeFirstPerson(player,static_cast<float>(frameTime),fov,transform.m);
+#endif
             m_renderer->getRenderView()->setAdjustedFov(fov);       // +0x18
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
         }

@@ -103,6 +103,10 @@
 #include <new>
 #include <math.h>
 #include <stddef.h>
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+#include <cstdio>
+#include <windows.h>
+#endif
 
 namespace dice {
 namespace hfe {
@@ -2351,7 +2355,30 @@ bool Renderer::renderFrame(double time, float deltaTime)
     viewSetNearPlane(getRenderViewDup(), m_f590);
     viewSetNearPlane(getRenderView2(),   m_near);
     viewSetFarPlane(getRenderView2(),    m_far - m_near);
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#19. One shared matrix
+    // for the local skinned arms and bundled item. The body and world
+    // continue to use the main view. Keep the native path for older hosts.
+    using WeaponView=bool (*)(const float*,float*);
+    static const auto weaponView=reinterpret_cast<WeaponView>(
+        GetProcAddress(GetModuleHandleW(nullptr),"BF2_WeaponViewV1"));
+    const float* original=viewGetMatrixPtr(getRenderViewDup());
+    float shifted[16];
+    const bool adjusted=weaponView && weaponView(original,shifted);
+    viewSetViewMatrix(getRenderView2(),adjusted?shifted:original);
+    static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+    if (adjusted && scripted) {
+        static unsigned n=0;
+        if ((n++%60)==0) {
+            const float* actual=viewGetMatrixPtr(getRenderView2());
+            std::fprintf(stderr,"BF2_VIEW_DRAW n=%u applied=%d\n",n,
+                int(std::memcmp(actual,shifted,sizeof shifted)==0 &&
+                    std::memcmp(actual,original,sizeof shifted)!=0));
+        }
+    }
+#else
     viewSetViewMatrix(getRenderView2(),  viewGetMatrixPtr(getRenderViewDup()));
+#endif
     if (g_raShaderConstants)
     {
         // sub_10037EE0: view matrix into block+28, camera position into block+96 (WorldSpaceCamPos)

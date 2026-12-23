@@ -53,3 +53,49 @@ les changements de kit, le tir, la recharge et la réapparition avec l’option 
 
 Ce lot est hybride. L’ombre complète du joueur, les gestes synchronisés entre
 vues et le remplacement des bras par un squelette unifié restent à qualifier.
+
+## Caméra et inertie à la première personne
+
+Compiler séparément l’option `BF2_ANIM_VIEW=1` dans le client Windows et
+RendDX9. Activer la variable de même nom à `1` pour ce processus uniquement.
+L’option fonctionne avec ou sans le corps hybride. Sans DLL compatible, la
+seconde vue conserve la transformation native. Sans option, aucun traitement
+supplémentaire de la vue. Aucun paramètre obligatoire dans les mods.
+
+Les trois réglages facultatifs sont des pourcentages entiers de 0 à 100.
+Une valeur absente ou invalide vaut 100. Zéro conserve le comportement natif
+du canal concerné.
+
+| Variable | Effet visuel |
+| --- | --- |
+| `BF2_HEAD_MOTION` | Roulis de respiration, foulée, pas latéral et rotation |
+| `BF2_VIEW_SHAKE` | Amortissement des secousses d’origine et réponse aux dégâts et aux réceptions de saut |
+| `BF2_WEAPON_INERTIA` | Déplacement relatif des mains et de l’arme, réduit pendant la recharge |
+
+Le client lit la vitesse avant la sélection des clips d’arme. Il suit la phase
+des jambes quand elle est disponible. Un squelette personnalisé sans cette
+phase utilise une cadence calculée d’après la vitesse. Les ressorts amortis
+utilisent la durée de l’image et le déplacement angulaire entre deux vues.
+Les variations de santé utilisent la fraction de points de vie du mod.
+
+Le roulis est appliqué sur une copie de la vue au rendu de la scène. L’œil,
+la direction de visée et le recul natif sont conservés. Une lecture limitée
+à cette image isole les composantes explosion, véhicule et vitesse pour
+éviter de les ajouter deux fois. Le rendu interroge `BF2_WeaponViewV1`
+pour la vue secondaire partagée par les bras et l’objet tenu. Sa translation
+est limitée à 10 mm par axe transversal et 8 mm en profondeur. Le corps
+reste dans la vue principale. Les os, les projectiles, le réseau et les
+entrées souris ne reçoivent aucun de ces décalages.
+
+Le zoom, une caméra incompatible, une image sans soldat local éligible ou
+une interruption de plus de 100 ms coupent les effets. Le changement de
+soldat, d’arme, de caméra ou une téléportation réinitialisent les ressorts.
+Les démos en lecture, les véhicules, la nage, les échelles et la chute libre
+conservent le rendu habituel.
+
+Exécuter `Code/Tests/animation_view.cpp` avec assertions x86 et x64.
+Pendant les parcours automatisés, `BF2_VIEW` publie des échantillons de la
+correction de roulis en degrés et des trois décalages en millimètres.
+`BF2_VIEW_DRAW` contrôle la matrice relue dans la vue d’arme. Vérifier la
+visée, les changements d’arme et le retour à l’arrêt avec un parcours témoin
+sans l’option. Ces journaux sont réservés aux essais avec `BF2_INPUT_SCRIPT`.
