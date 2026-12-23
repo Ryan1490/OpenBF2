@@ -12,6 +12,7 @@
 //  - Only Device::submit and Device::present touch the immediate context. One thread calls them.
 //  - Creating resources and state objects is allowed from any thread.
 #pragma once
+#include <iterator>
 #include <cstdint>
 #include <cstring>
 #include <algorithm>
@@ -211,7 +212,13 @@ public:
     bool empty() const { return !size_; }
     const uint8_t* data() const { return bytes_.get(); }
     const uint8_t& operator[](size_t i) const { return bytes_[i]; }
-    void clear() { size_ = 0; }
+    size_t room() const { return room_; }
+    // A frame writes a megabyte or two; a list that has carried the textures of a level does not keep their place.
+    void clear()
+    {
+        if (room_ > (16u << 20)) { bytes_.reset(); room_ = 0; }
+        size_ = 0;
+    }
     void swap(CommandBytes& other) noexcept { bytes_.swap(other.bytes_); std::swap(size_, other.size_); std::swap(room_, other.room_); }
     uint8_t* grow(size_t more)
     {
@@ -240,7 +247,17 @@ public:
     void reset();
     bool empty() const { return data_.empty(); }
     // Hands the recorded commands to another list in O(1) (the d9 layer's submit thread takes a frame this way).
-    void swap(CommandList& other) { data_.swap(other.data_); objects_.swap(other.objects_); std::swap(inPass_, other.inPass_); }
+    void swap(CommandList& other) { data_.swap(other.data_); objects_.swap(other.objects_); std::swap(inPass_, other.inPass_); std::swap(lastUse_, other.lastUse_); }
+    // [CHOSEN, not recovered] A list that is submitted once: its references move to whoever keeps them until the card is done. Copies counted each of them up,
+    // and down twice, on the thread that submits, while the one that records counts the same objects.
+    void setLastUse(bool last) { lastUse_ = last; }
+    bool lastUse() const { return lastUse_; }
+    void keepObjects(std::vector<std::shared_ptr<Object>>& in) const
+    {
+        if (!lastUse_) { in.insert(in.end(), objects_.begin(), objects_.end()); return; }
+        in.insert(in.end(), std::make_move_iterator(objects_.begin()), std::make_move_iterator(objects_.end()));
+        objects_.clear();
+    }
 
     // A pass binds its targets and ends an open pass. It clears the texture bindings; pipeline, buffers, samplers and
     // constants survive it.
@@ -270,8 +287,11 @@ public:
     void draw(uint32_t vertices, uint32_t firstVertex);
     void drawIndexed(uint32_t indices, uint32_t firstIndex, int32_t baseVertex, uint32_t instances = 1);
     void updateBuffer(const BufferRef& buffer, uint32_t offset, const void* data, uint32_t size, bool discard);
+    // The same, for data the caller makes: the place to write `size` bytes to, before the next command.
+    uint8_t* updateBuffer(const BufferRef& buffer, uint32_t offset, uint32_t size, bool discard);
     void updateTexture(const TextureRef& texture, const Region& region, const void* data, uint32_t rowPitch,
                        uint32_t slicePitch, uint32_t size);
+    uint8_t* updateTexture(const TextureRef& texture, const Region& region, uint32_t rowPitch, uint32_t slicePitch, uint32_t size);
     void copyTexture(const TextureRef& destination, const Region& to, const TextureRef& source, const Region& from);
     void beginQuery(const QueryRef& query); // not for Event and Timestamp
     void endQuery(const QueryRef& query);
@@ -281,10 +301,11 @@ public:
     const std::vector<std::shared_ptr<Object>>& objects() const { return objects_; }
 
 private:
-    template<class T> void put(uint8_t op, const T& arguments, const void* payload = nullptr, uint32_t size = 0);
+    template<class T> uint8_t* put(uint8_t op, const T& arguments, const void* payload = nullptr, uint32_t size = 0);     // where the payload lies
     int32_t keep(const std::shared_ptr<Object>& object);
     CommandBytes data_;
-    std::vector<std::shared_ptr<Object>> objects_;
+    mutable std::vector<std::shared_ptr<Object>> objects_;
+    bool lastUse_ = false;
     bool inPass_ = false;
 };
 
@@ -312,7 +333,8 @@ public:
     // Several lists in order. A backend that records lists in parallel overrides it; the result is the same as submit() one by one.
     virtual void submitBatch(const CommandList* const* lists, size_t count) { for (size_t i = 0; i < count; ++i) submit(*lists[i]); }
     // The graphics card starts on what was submitted, without waiting for the end of the frame.
-    virtual void start() {}
+    // Not `now`: only when it would soon have nothing to do.
+    virtual void start(bool now = true) { (void)now; }
     // submit() costs the thread that calls it all the work of the driver. The drivers of Direct3D 11 have a thread of their own for it.
     virtual bool worksInSubmit() const { return false; }
     // createPipeline compiles for the card, 5 to 150 ms the first time: worth making ahead (PipelineCache::open).
@@ -323,7 +345,7 @@ public:
     // False while the result is not ready. Occlusion: uint64 samples. Event: int32 1. Timestamp: uint64.
     // TimestampDisjoint: { uint64 frequency; int32 disjoint; }. `flush` sends queued work to the GPU first.
     virtual bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) = 0;
-    // [CHOSEN, not recovered] BF2_DX_FASTQUERY. Lock-free answer for an Event query that the backend can give from an atomic number alone:
+    // [CHOSEN, not recovered] Lock-free answer for an Event query that the backend can give from an atomic number alone:
     // 1 = done, 0 = not done yet, -1 = this call cannot tell (use queryData). Callable from any thread.
     virtual int queryPoll(const QueryRef& query) { (void)query; return -1; }
     // Blocks up to `milliseconds` until the Event query is done (an OS wait, no spinning). Callable from any thread; returns at once where unsupported.
@@ -342,6 +364,8 @@ public:
     virtual const std::string& adapterName() const = 0;
     // [CHOSEN, not recovered] copyTexture can turn a multisampled depth buffer into one with a sample per pixel, the nearest.
     virtual bool resolvesDepth() const { return false; }
+    // Bytes of the memory that carries data to the card. For the lines of a measure, between two submits.
+    virtual size_t uploadMemory() const { return 0; }
     virtual std::string lastError() const = 0;
     // Messages of the debug layer since the last call (errors and warnings only).
     virtual std::vector<std::string> debugMessages() = 0;

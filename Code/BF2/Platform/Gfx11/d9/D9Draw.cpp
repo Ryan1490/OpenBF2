@@ -383,6 +383,14 @@ HRESULT Device::SetFVF(DWORD fvf)
 
 bf2rhi::BufferRef Device::scratch(bf2rhi::BufferKind kind, const void* data, uint32_t size, uint32_t& offset)
 {
+    uint8_t* to = nullptr;
+    const bf2rhi::BufferRef buffer = scratch(kind, size, offset, to);
+    std::memcpy(to, data, size);
+    return buffer;
+}
+
+bf2rhi::BufferRef Device::scratch(bf2rhi::BufferKind kind, uint32_t size, uint32_t& offset, uint8_t*& to)
+{
     const int i = kind == bf2rhi::BufferKind::Vertex ? 0 : 1;
     uint32_t at = (scratchUsed_[i] + 15) & ~15u;
     bool discard = false;
@@ -396,7 +404,7 @@ bf2rhi::BufferRef Device::scratch(bf2rhi::BufferKind kind, const void* data, uin
         at = 0;
         discard = true;
     }
-    list_.updateBuffer(scratch_[i], at, data, size, discard || at == 0);
+    to = list_.updateBuffer(scratch_[i], at, size, discard || at == 0);
     scratchUsed_[i] = at + size;
     offset = at;
     return scratch_[i];
@@ -414,6 +422,23 @@ const bf2rhi::SamplerRef& Device::samplerFor(const DWORD (&s)[14])
             slotCache = &samplerSlot_[static_cast<size_t>(at - base) / 14];
             if (slotCache->valid && std::memcmp(slotCache->key, s, sizeof s) == 0) return slotCache->ref;
         }
+        uint64_t words[7], hash = 0;
+        static_assert(sizeof words == sizeof s, "fourteen states");
+        std::memcpy(words, s, sizeof words);
+        for (const uint64_t w : words) hash = (hash ^ w) * 0x9E3779B97F4A7C15ull, hash ^= hash >> 29;
+        SamplerSlot& known = samplerKnown_[hash >> 58];
+        if (!known.valid || std::memcmp(known.key, s, sizeof s) != 0) {
+            const bf2rhi::SamplerRef& made = samplerBuild(s, slotCache);
+            if (!made) return made;
+            std::memcpy(known.key, s, sizeof s);
+            known.ref = made;
+            known.valid = true;
+        } else if (slotCache) {
+            std::memcpy(slotCache->key, s, sizeof s);
+            slotCache->ref = known.ref;
+            slotCache->valid = true;
+        }
+        return known.ref;
     }
     return samplerBuild(s, slotCache);
 }
@@ -1428,7 +1453,11 @@ void Device::bindIndexBuffer(const bf2rhi::BufferRef& buffer, bool wide, uint32_
 
 void Device::drawArrays(uint32_t vertices, uint32_t first)
 {
-    if (!pending_) { list_.draw(vertices, first); return; }
+    if (!pending_) {
+        if (!list_.inPass()) ++perfStats().dropPass;
+        list_.draw(vertices, first);
+        return;
+    }
     pending_->indexed = false;
     pending_->count = vertices;
     pending_->first = first;
@@ -1437,7 +1466,11 @@ void Device::drawArrays(uint32_t vertices, uint32_t first)
 
 void Device::drawIndexedList(uint32_t indices, uint32_t first, int32_t base, uint32_t instances)
 {
-    if (!pending_) { list_.drawIndexed(indices, first, base, instances); return; }
+    if (!pending_) {
+        if (!list_.inPass()) ++perfStats().dropPass;
+        list_.drawIndexed(indices, first, base, instances);
+        return;
+    }
     pending_->instances = instances;
     pending_->indexed = true;
     pending_->count = indices;
@@ -1719,19 +1752,18 @@ std::vector<uint32_t> fanIndices(UINT primitives)
 
 } // namespace
 
-void Device::convertStream(uint32_t i, size_t first, size_t count, std::vector<uint8_t>& out)
+void Device::convertStream(uint32_t i, size_t first, size_t count, uint8_t* out)
 {
     const BufferData& data = state.streams[i]->data;
     const uint32_t stride = state.streamStride[i];
     const uint32_t target = convertedStride_[i];
-    if (out.size() != count * target) out.assign(count * target, 0);
     if (!count) return;
     const uint8_t* const from = data.memory.data() + first * stride;
-    copyVertices(from, count, stride, target, out.data());
+    copyVertices(from, count, stride, target, out);
     for (const ConvertedElement& c : converted_[i]) {
         const IntegerElement type = c.type == D3DDECLTYPE_UBYTE4 ? IntegerElement::UByte4 : c.type == D3DDECLTYPE_DEC3N ? IntegerElement::Dec3N
                                   : c.type == D3DDECLTYPE_UDEC3 ? IntegerElement::UDec3 : c.type == D3DDECLTYPE_SHORT2 ? IntegerElement::Short2 : IntegerElement::Short4;
-        convertElement(type, from + c.source, count, stride, target, out.data() + c.target);
+        convertElement(type, from + c.source, count, stride, target, out + c.target);
     }
 }
 
@@ -1766,16 +1798,16 @@ bool Device::bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32
         const uint32_t stride = state.streamStride[i];
         if (converted_[i].empty()) {
             const uint64_t moved = static_cast<uint64_t>(state.streamOffset[i]) + static_cast<uint64_t>(firstVertex) * stride;
-            if (moved < data.memory.size()) bindStreamBuffer(i, data.buffer, static_cast<uint32_t>(moved), stride);
+            if (moved < data.memory.size()) bindStreamBuffer(i, readyBuffer(state.streams[i]->data), static_cast<uint32_t>(moved), stride);
             continue;
         }
         const size_t begin = state.streamOffset[i] / stride + firstVertex;
         const size_t count = std::min<size_t>(vertexCount, data.memory.size() / stride - begin);
-        static thread_local std::vector<uint8_t> out;
         const uint32_t target = convertedStride_[i];
-        convertStream(i, begin, count, out);
         uint32_t offset;
-        const bf2rhi::BufferRef buffer = scratch(bf2rhi::BufferKind::Vertex, out.data(), static_cast<uint32_t>(out.size()), offset);
+        uint8_t* to = nullptr;
+        const bf2rhi::BufferRef buffer = scratch(bf2rhi::BufferKind::Vertex, static_cast<uint32_t>(count * target), offset, to);
+        convertStream(i, begin, count, to);
         bindStreamBuffer(i, buffer, offset, target);
     }
     shift = firstVertex;
@@ -1794,6 +1826,43 @@ void Device::sendWritten(BufferData& d, size_t from, size_t to)
     ++perf.pieces;
     d.waitDiscard = false;
     d.waitFrom = end;
+}
+
+Device::Emitted& Device::scopedEmitted() { return scope_ ? *scope_->emitted : emitted_; }
+bf2rhi::CommandList& Device::scopedList() { return scope_ ? *scope_->list : *emitList_; }
+
+bf2rhi::CommandList& Device::beforeDraws()
+{
+    static const bool off = std::getenv("BF2_DX_NOEARLY") != nullptr;
+    return off ? list_ : early_;
+}
+
+void Device::sendEarly(BufferData& d, uint32_t from, uint32_t size, bool inDraw)
+{
+    if (d.usedIn == sentLists_) {       // a draw of this list reads it as it was
+        if (!inDraw) { list_.updateBuffer(d.buffer, from, d.memory.data() + from, size, false); return; }
+        const bf2rhi::BufferRef other = gpuRef_->createBuffer(d.vertices ? bf2rhi::BufferKind::Vertex : bf2rhi::BufferKind::Index, static_cast<uint32_t>(d.memory.size()), false, nullptr);
+        if (!other) return;
+        d.buffer = other;
+        d.usedIn = ~0ull;
+        streamsWritten();
+        from = 0;
+        size = static_cast<uint32_t>(d.memory.size());
+    }
+    beforeDraws().updateBuffer(d.buffer, from, d.memory.data() + from, size, false);
+    sendEarlyList();
+}
+
+const bf2rhi::BufferRef& Device::readyBuffer(BufferData& d)
+{
+    if (!d.dynamic()) {
+        if (d.waitFrom != d.waitTo) {
+            sendEarly(d, d.waitFrom, d.waitTo - d.waitFrom, true);
+            d.waitFrom = d.waitTo = 0;
+        }
+        d.usedIn = sentLists_;
+    }
+    return d.buffer;
 }
 
 void Device::sendStreams(uint32_t first, uint32_t count)
@@ -1836,8 +1905,8 @@ void Device::bindVertexStream(uint32_t i)
     const uint32_t stride = state.streamStride[i];
     BufferData& data = vb->data;
     if (converted_[i].empty() || !stride || data.memory.size() < stride) {
-        if (data.waitFrom != data.waitTo && !converted_[i].empty()) sendWritten(data, 0, data.memory.size());      // sendStreams took it for a converted one
-        bindStreamBuffer(i, data.buffer, state.streamOffset[i], stride);
+        if (data.dynamic() && !converted_[i].empty()) sendWritten(data, 0, data.memory.size());      // sendStreams took it for a converted one
+        bindStreamBuffer(i, readyBuffer(data), state.streamOffset[i], stride);
         return;
     }
     // The plan of the draw says what is converted, and a buffer is mostly drawn with the same one. Another looks by what it converts.
@@ -1857,20 +1926,20 @@ void Device::bindVertexStream(uint32_t i)
     if (!slot.buffer || slot.generation != data.generation || g_noConvCache) {
         // Only what was written since, into the copy that is there: undergrowth and trees write to their buffers all the time while the camera moves,
         // and a new buffer for each of these copies cost more than the draw.
-        static thread_local std::vector<uint8_t> out;
         const uint32_t vertices = static_cast<uint32_t>(data.memory.size() / stride);
         uint32_t first = 0, last = vertices;
-        if (slot.buffer && slot.buffer->size == vertices * target && !g_noConvCache) {
+        if (slot.buffer && slot.buffer->size == vertices * target && slot.usedIn != sentLists_ && !g_noConvCache) {
             first = std::min(slot.from / stride, vertices);
             last = std::min((slot.to + stride - 1) / stride, vertices);
-        } else slot.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Vertex, vertices * target, false, nullptr);
-        convertStream(i, first, last - first, out);
+        } else slot.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Vertex, vertices * target, false, nullptr);     // none yet, or a draw of this list reads it as it was
         // A buffer that is replaced lives as long as a list or the card needs it (CommandList::keep, D3D12Buffer), and no longer: held by a static it
         // would outlive the device.
-        if (slot.buffer && last > first) list_.updateBuffer(slot.buffer, first * target, out.data(), static_cast<uint32_t>(out.size()), false);
+        if (slot.buffer && last > first) convertStream(i, first, last - first, beforeDraws().updateBuffer(slot.buffer, first * target, (last - first) * target, false));
         slot.generation = data.generation;
         slot.from = slot.to = 0;
+        sendEarlyList();
     }
+    slot.usedIn = sentLists_;
     bindStreamBuffer(i, slot.buffer, state.streamOffset[i] / stride * target, target);
 }
 
@@ -2002,7 +2071,7 @@ HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT minVe
     const bool ranged = instances == 1 && base + static_cast<INT>(minVertex) >= 0 &&
                         bindRangedStream(static_cast<uint32_t>(base + static_cast<INT>(minVertex)), numVertices, shift);
     if (!ranged) bindStreams();
-    bindIndexBuffer(state.indices->data.buffer, state.indices->format == D3DFMT_INDEX32, 0);
+    bindIndexBuffer(readyBuffer(state.indices->data), state.indices->format == D3DFMT_INDEX32, 0);
     drawIndexedList(vertexCount(type, primitives), startIndex, base - static_cast<INT>(shift), instances);
     finishDraw();
     if (g_flushEach) {

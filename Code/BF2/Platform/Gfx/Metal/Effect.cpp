@@ -9,6 +9,7 @@
 #if defined(BF2_FX_FACADE_D3D11)
 #include <atomic>
 #include <thread>
+#include <xmmintrin.h>
 #include "../Effect/Cache.h"
 #include "../Effect/Runtime.h"
 #include "../Unsupported.h"
@@ -495,6 +496,7 @@ struct EffectLive {
     std::uint64_t applied = 0;
     std::shared_ptr<void> plans;                // the pass plans of this instance (Effect::planStore)
     explicit EffectLive(bf2fx::Description d) : runtime(std::move(d)) {}
+    explicit EffectLive(std::shared_ptr<bf2fx::Description> d) : runtime(std::move(d)) {}
     EffectLive(const EffectLive& base, bool) : runtime(base.runtime, true), generation(base.generation), current(base.current) {}
 };
 // Asked for several times in every call of an effect: a plain constant, without the test that a static of the function makes each time.
@@ -596,9 +598,16 @@ public:
         if (Live* const own = contextLive()) return *own;
         return const_cast<Live&>(ownerLive);
     }
+#if defined(BF2_FX_FACADE_D3D11)
+    // [CHOSEN, not recovered] One description for the values and for the shader records: nothing writes it once it is made (ensureShaders is for native builds).
+    EffectBase(bf2fx::Entry& entry, DWORD f) : EffectBase(std::make_shared<bf2fx::Description>(std::move(entry.description)), entry, f) {}
+    EffectBase(const std::shared_ptr<bf2fx::Description>& described, bf2fx::Entry& entry, DWORD f)
+        : ownerLive(described), shared(described),
+#else
     EffectBase(bf2fx::Entry& entry, DWORD f)
         : ownerLive(entry.description),
           shared(std::make_shared<const bf2fx::Description>(std::move(entry.description))),
+#endif
           fx2(std::move(entry.fx2)), flags(f) {
         const auto& d = ownerLive.runtime.description();
         auto annotate = [&](std::uint32_t owner, const std::vector<bf2fx::Value>& list) {
@@ -1115,7 +1124,8 @@ public:
     }
     HRESULT pointerMatrices(D3DXHANDLE h, const D3DXMATRIX** m, UINT n, bool transpose, const char* method) {
         if (!m && n) return D3DERR_INVALIDCALL;
-        std::vector<D3DXMATRIX> packed(n);
+        static thread_local std::vector<D3DXMATRIX> packed;     // the bones of every soldier, for each of the shadow maps
+        if (packed.size() < n) packed.resize(n);
         for (UINT i = 0; i < n; ++i) { if (!m[i]) return D3DERR_INVALIDCALL; packed[i] = *m[i]; }
         return matrices(h, n ? packed.data() : nullptr, n, transpose, method);
     }

@@ -43,7 +43,7 @@ static void checkStruct(const Type& t) {
 }
 static size_t memberWords(const Type& m) {return size_t(m.rows)*4*elements(m);}
 static size_t structWords(const Type& t) {size_t n=0;for(const auto& m:t.members)n+=memberWords(m);return n;}
-Runtime::Runtime(Description description):dataOwner_(std::make_shared<Description>(std::move(description))),data_(*dataOwner_) {
+Runtime::Runtime(std::shared_ptr<Description> description):dataOwner_(std::move(description)),data_(*dataOwner_) {
     for(const auto& p:data_.parameters) {
         const auto& t=p.value.type;
         Slot slot;slot.count=uint32_t(p.value.words.size());slot.elements=t.elements;
@@ -717,6 +717,11 @@ const Runtime::Preshader& Runtime::preshaderOf(const Program& program) const {
     p.valid=true;
     return p;
 }
+uint32_t Runtime::firstWord(const Preshader& p,uint32_t type) const {
+    static thread_local std::vector<double> row;
+    run(p,row);
+    return word(row[p.results],type);
+}
 void Runtime::run(const Preshader& p,std::vector<double>& row) const {
     row=p.row;
     for(const auto& l:p.loads) row[l.target]=float(number(values_[l.parameter][l.source],l.type));
@@ -925,6 +930,29 @@ const Shader* Runtime::planShader(uint32_t object,bool& dynamic) const {
     const Shader& s=data_.shaders[found->second];
     if(s.selectorKind){dynamic=true;return nullptr;}
     return s.bytecode.empty() && s.msl.empty()?nullptr:&s;
+}
+bool Runtime::chosenShader(uint32_t object,const Shader*& chosen,std::vector<uint32_t>& inputs) const {
+    inputs.clear();
+    for(uint32_t depth=0;depth<=16;++depth) {
+        bool selector=false;
+        chosen=planShader(object,selector);
+        if(!selector)return true;
+        const auto found=shaderIndex_.find(object);
+        if(found==shaderIndex_.end())return false;
+        const Shader& s=data_.shaders[found->second];
+        if(s.selectorParameter>=values_.size())return false;
+        inputs.push_back(s.selectorParameter);
+        uint32_t element=s.selectorElement;
+        if(s.selectorKind==1) {
+            for(const auto& b:s.preshader.bindings) {const Handle h=getParameterByName(b.type.name);if(!h)return false;inputs.push_back(h.parameter);}
+            const auto result=evaluate(s.preshader);
+            if(result.empty() || !std::isfinite(result[0]) || result[0]<0)return false;
+            element=uint32_t(result[0]);
+        }
+        if(element>=values_[s.selectorParameter].size())return false;
+        object=values_[s.selectorParameter][element];
+    }
+    return false;
 }
 } // namespace bf2fx
 #endif

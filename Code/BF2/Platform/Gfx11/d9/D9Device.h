@@ -157,7 +157,7 @@ public:
     bool flushed = false;
     uint64_t endedIn = 0;     // Device::sentLists() at its end
     unsigned asked = 0;       // times it was asked for without D3DGETDATA_FLUSH and not answered
-    unsigned polls = 0;   // BF2_DX_FASTQUERY: polls of the last Event wait
+    unsigned polls = 0;   // of the last wait for an Event
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
     D3DQUERYTYPE STDMETHODCALLTYPE GetType() override { return type; }
     DWORD STDMETHODCALLTYPE GetDataSize() override;
@@ -316,6 +316,10 @@ public:
     std::unique_lock<std::mutex> lockGpu();      // gpuMutex(), for the thread of the window: answers its messages while it waits
     bf2rhi::CommandList& commands() { return list_; }
     uint64_t sentLists() const { return sentLists_; }    // lists handed to the graphics card so far (draw thread)
+    // Whether the submit thread has come to the end of that list: before, an answer to a question in it belongs to an earlier one.
+    bool listReplayed(uint64_t list) const { return !async_ || deferred_ || replayedLists_.load(std::memory_order_acquire) > list; }
+    void sendEvent();
+    void sendUploads();                          // after a texture was written into the list
     // The device whose list the calling thread records into: the context bound to this thread when it belongs to this device, else this device.
     // Resource objects (queries, buffer and texture uploads) hold the owner and write through active().
 #if BF2_DX_CONTEXTS
@@ -548,6 +552,18 @@ private:
     void sendStreams(uint32_t first, uint32_t count);
     void sendIndices(uint32_t first, uint32_t count);
     void sendWritten(BufferData& data, size_t from, size_t to);
+public:
+    // [CHOSEN, not recovered] A buffer that is not dynamic: what is written to it goes to the card before the draws of the list being recorded, together with
+    // what was written to the others. In the list itself the copy ended the pass, and Direct3D 12 draws nothing outside a pass: a mesh was missing from the
+    // image in which its vertices were converted. When a draw of this list has read the buffer already, the copy stays in the list, and in the middle of a
+    // draw (`inDraw`) the buffer is replaced by another one.
+    void sendEarly(BufferData& data, uint32_t from, uint32_t size, bool inDraw);
+    void streamsWritten() { changedStreams_ = ~0u; }
+private:
+    const bf2rhi::BufferRef& readyBuffer(BufferData& data);     // for the next draw of this list
+    bf2rhi::CommandList early_;
+    bf2rhi::CommandList& beforeDraws();                         // early_, or the list itself with BF2_DX_NOEARLY=1
+    void sendEarlyList();                                       // when it is long: a view that jumps writes tens of megabytes of grass and trees
     uint32_t dynamicStreams_ = 0;                       // a bit per stream with a dynamic buffer
     bool msaaMismatch(const char* what);   // a colour target and the depth buffer with different sample counts (D3D9 refuses the draw/clear)
     VertexDeclaration* declarationForFvf(DWORD fvf);
@@ -556,6 +572,7 @@ private:
     VertexShader* fixedVertex(const VertexDeclaration& declaration);
     PixelShader* fixedPixel();
     bf2rhi::BufferRef scratch(bf2rhi::BufferKind kind, const void* data, uint32_t size, uint32_t& offset);
+    bf2rhi::BufferRef scratch(bf2rhi::BufferKind kind, uint32_t size, uint32_t& offset, uint8_t*& to);      // `to`: where the caller writes them
     // integer vertex elements of the draw being prepared: where they are read and where the float copy goes
     struct ConvertedElement { uint32_t source, target; BYTE type; };
     const std::vector<ConvertedElement>* converted_ = nothingConverted_;    // kStreams of them: those of the plan of the draw
@@ -577,7 +594,7 @@ private:
     std::vector<ConvertedElement> nothingConverted_[kStreams];
     void bindVertexStream(uint32_t stream);
     bool bindRangedStream(uint32_t firstVertex, uint32_t vertexCount, uint32_t& shift);
-    void convertStream(uint32_t stream, size_t first, size_t count, std::vector<uint8_t>& out);
+    void convertStream(uint32_t stream, size_t first, size_t count, uint8_t* out);
     bool blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, Target& to, const RECT& toRect, bool linear);
 
     std::vector<uint8_t> recording_; // empty: no state block is being recorded
@@ -623,8 +640,11 @@ private:
     struct Job {
         bool pending = false;                 // ordered contexts: the place of a context recording that has not ended; nothing behind it is taken until it is filled (queueMutex_)
         bool expandedDone = false;            // Q9: the recording thread of a context translated the job already (job.expanded is final); expand() leaves it alone
+        bf2rhi::CommandList early;            // buffers written, before the draws
         bf2rhi::CommandList list;             // what the draw thread recorded
         bool present = false;
+        bool now = true;
+        bool draws = false;                   // a list of its own number (sentLists_), not only buffers
         uint32_t interval = 0;
         // deferred draws
         std::vector<DeferredItem> items;
@@ -660,8 +680,11 @@ private:
     struct TranslateScope { Emitted* emitted; bf2rhi::PassDesc* pass; bf2rhi::CommandList* list; };
     static thread_local TranslateScope* scope_;
     static bool scopes_;                      // one was set in this run: without, the variable of the thread is not looked up for every state
-    Emitted& em() { return scopes_ && scope_ ? *scope_->emitted : emitted_; }
-    bf2rhi::CommandList& el() { return scopes_ && scope_ ? *scope_->list : *emitList_; }
+    // The look at the variable of the thread is a call of its own: with it in them the two were not inlined, a dozen times for each draw.
+    Emitted& em() { return scopes_ ? scopedEmitted() : emitted_; }
+    bf2rhi::CommandList& el() { return scopes_ ? scopedList() : *emitList_; }
+    Emitted& scopedEmitted();
+    bf2rhi::CommandList& scopedList();
     bf2rhi::PassDesc& xp() { return scopes_ && scope_ ? *scope_->pass : xlPass_; }
     uint32_t queriesOpen_ = 0;                // draw thread: Begin issued without End
   public:
@@ -711,7 +734,7 @@ private:
     const bf2rhi::SamplerRef& samplerBuild(const DWORD (&s)[14], SamplerSlot* slotCache);
     PixelShader::Linked* linkPixelUnlocked(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post);
 
-    void enqueue(bool present, uint32_t interval);
+    void enqueue(bool present, uint32_t interval, bool now = true);     // `now`: the card has to begin with it, someone waits for it
     void dumpFrameIfAsked();
     std::string queueState() const;
     void submitMain();
@@ -726,6 +749,7 @@ private:
     bool frameMemPoison_ = false;
     uint64_t frameEpoch_ = 1;
     uint64_t sentLists_ = 0;
+    std::atomic<uint64_t> replayedLists_{ 0 };
     // [CHOSEN, not recovered] The graphics card gets a frame in parts while the rest of it is being recorded, as the drivers of Direct3D 9 hand it on by themselves.
     // In one piece at Present the card began when the processor had finished, and the engine, which waits for the card at the end of a frame, waited for
     // all of its work. A part ends where the target changes, after a third of aheadDraws_, or after aheadDraws_. BF2_DX_AHEAD=<draws>, 0 = in one piece.
@@ -777,6 +801,7 @@ private:
     // costs one memcmp instead of a string key and a map lookup. BF2_DX_NOSAMPLERFAST=1 turns it off.
     struct SamplerSlot { DWORD key[14]; bf2rhi::SamplerRef ref; bool valid = false; };
     SamplerSlot samplerSlot_[kStages];
+    SamplerSlot samplerKnown_[64];                      // samplerFor: by a hash of the state, for a stage that goes from one to another and back
     // The sampler state of a stage, as a comparison sampler only where the linked shader compares.
     static const DWORD (&samplerOf(uint32_t compareStages, uint32_t stage, const DWORD (&s)[14], DWORD (&plain)[14]))[14];
     std::map<std::string, std::unique_ptr<VertexDeclaration>> fvfDeclarations_;

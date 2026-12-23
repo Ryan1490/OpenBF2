@@ -51,7 +51,9 @@ public:
 struct Refused : std::runtime_error { using std::runtime_error::runtime_error; };
 class Runtime {
 public:
-    explicit Runtime(Description description);
+    explicit Runtime(Description description) : Runtime(std::make_shared<Description>(std::move(description))) {}
+    // [CHOSEN, not recovered] The effect that made the description holds it too, so that its shaders are not in memory twice. No setShaders then.
+    explicit Runtime(std::shared_ptr<Description> description);
     // [CHOSEN, not recovered] Q1 step 3: a twin shares the description (and its shader records, so the Shader pointers the plans keep stay valid) and starts with a copy of the
     // values, versions, clock and textures of `base`. A drawing context uses a twin so it never writes the values of the owner. Make it after setShaders (the records must not change later).
     Runtime(const Runtime& base, bool twin);
@@ -131,10 +133,14 @@ public:
     };
     const Preshader& preshaderOf(const Program&) const;
     void run(const Preshader&,std::vector<double>& row) const;
+    // The first result of a program, as evaluate() leaves it in a value of the type `type`.
+    uint32_t firstWord(const Preshader&,uint32_t type) const;
     const std::vector<Handle>& planHandles(const Shader& shader) const { return handlesOf(shader); }
     const Value* planValue(Handle h) const { return value(h); }
     // The device shader record of a shader object; `dynamic` is set when the answer depends on parameter values (a selector) or the object is unknown.
     const Shader* planShader(uint32_t object,bool& dynamic) const;
+    // The shader a selector stands for now (null for none), and the parameters that decide it. False: something here is unknown to the plan.
+    bool chosenShader(uint32_t object,const Shader*& chosen,std::vector<uint32_t>& inputs) const;
     uint64_t parameterVersion(uint32_t parameter) const { return values_[parameter].version; }
     uint64_t clock() const { return clock_; }   // the newest of all versions: the same again, and no parameter has another value than before
     // [CHOSEN, not recovered] For the calls of a draw, without the copies that getParameterDesc and getTexture make: the type code of what a

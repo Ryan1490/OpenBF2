@@ -7,6 +7,7 @@
 struct IDirect3D9;
 struct IDirect3DDevice9;
 struct IDirect3DPixelShader9;
+struct IDirect3DBaseTexture9;
 
 namespace bf2gfx11 {
 
@@ -14,10 +15,17 @@ namespace bf2gfx11 {
 bool active();
 // "dx9" (the real Direct3D 9 path), "dx11" or "dx12": the renderer chosen at start. Names the shader cache folders.
 const char* rendererName();
+// [CHOSEN, not recovered] "d3d9", "dx11" or "dx12": the one that draws, which is another where the card cannot do the chosen one.
+const char* rendererInUse();
+void setRendererInUse(const char* name);
 // [CHOSEN, not recovered] The folder of the mod ("mods/bf2"), before CreateDevice: each mod has its own file of pipelines in the shader cache folder.
 void setMod(const std::string& folder);
 // That file (bf2rhi::PipelineCache::open), empty without a shader cache folder.
 std::string pipelineArchive();
+// [CHOSEN, not recovered] Where the profile of the player keeps the compiled shaders of this mod, before createDirect3D. Without it they lie beside the executable.
+void setCacheFolder(const std::string& folder);
+// [CHOSEN, not recovered] Empties that folder, and the archive of pipelines but for those of this session.
+void forgetShaders();
 // Direct3DCreate9 of the chosen renderer.
 IDirect3D9* createDirect3D(unsigned sdkVersion);
 // [CHOSEN, not recovered] For the calling thread: D3DXCreateEffectCompiler also makes the shaders that the first draw of each pass would ask for
@@ -27,6 +35,10 @@ void linkPassesToo(bool on);
 // [CHOSEN, not recovered] CreatePixelShader for a shader that is no part of an effect: the layer takes no Direct3D 9 byte code. `text` is HLSL with the
 // entry point "main", `profile` the Direct3D 9 one ("ps_2_0"). False when it does not compile.
 bool createPixelShader(IDirect3DDevice9* device, const char* text, const char* profile, IDirect3DPixelShader9** out);
+
+// [CHOSEN, not recovered] Nobody will open this texture again: the layer drops what was written to it once the card has it, instead of holding it twice.
+// Before the texture is filled. Opening it stays possible, and slow. BF2_DX_KEEPCOPIES=1 keeps them all.
+void keepNoCopy(IDirect3DBaseTexture9* texture);
 
 // [TEMP] BF2_DX_DRAWSTATS=1: the engine names the kind of draw (the current QueueProfiler title) for the draw counter of the layer. Null = none. Thread local.
 void setDrawLabel(const char* label);

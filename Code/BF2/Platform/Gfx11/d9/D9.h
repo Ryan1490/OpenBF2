@@ -12,6 +12,8 @@ IDirect3D9* createDirect3D9(bool debugLayer, bool d3d12 = false, bool gpuValidat
 std::vector<std::string> debugMessages(IDirect3DDevice9* device);
 // Number of calls to methods the layer does not implement.
 unsigned stubCount();
+// [CHOSEN, not recovered] bf2rhi::PipelineCache::forget of the device in use.
+void forgetPipelines();
 
 } // namespace bf2d9
 

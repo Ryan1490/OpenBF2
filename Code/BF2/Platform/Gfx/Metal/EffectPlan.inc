@@ -36,10 +36,16 @@
         bool lasting = false;               // Dynamic: `inputs` names all of them
         std::uint64_t stamp = 0;            // Dynamic: the newest write to one of them when `computed` was made
         bf2fx::Value computed;
+        // Dynamic, when one number is all of it: a parameter, or the first result of a program. `computed` is a copy of a whole value, names included.
+        enum Number : std::uint8_t { Whole, OfParameter, OfProgram } number = Whole;
+        bool asFloat = false;               // the state holds the bits of a float
+        std::uint32_t type = 0;             // of the number
+        const bf2fx::Runtime::Preshader* program = nullptr;
         std::uint32_t sampler = 0;          // Sampler: index into PassPlan::samplers
         bool taken = false;                 // Dynamic: the engine sets the state itself (DirectPass)
     };
     struct DirectRun { std::uint32_t parameter, source, byteOffset, words, srcType, dstKind; };   // raw copy when srcType and dstKind are both Float, else per word through the same conversion as the register image
+    struct PlanCopy { enum Shape : std::uint32_t { Words, Turned, Converted } shape; std::uint32_t source, byteOffset, count, srcType, dstKind; };   // Turned: `count` columns of four rows, a register each
     struct PlanShader {
         const bf2fx::Shader* shader = nullptr;
         bool vertex = false;
@@ -48,7 +54,8 @@
         std::vector<std::uint32_t> params;  // parameters of the non-sampler bindings: the stamp is the newest write to any of them
         std::vector<std::uint8_t> base;     // constant buffer bytes with the static constants, zero elsewhere
         std::vector<DirectRun> runs;        // those of one parameter lie together
-        struct Source { std::uint32_t parameter, first, end; };
+        std::vector<PlanCopy> copies;       // `runs` in as few moves as possible, in the same order of parameters
+        struct Source { std::uint32_t parameter, first, end, firstCopy, endCopy; };
         std::vector<Source> sources;        // the parameters of `runs`, each with its part of them, without those the engine writes itself (DirectPass)
         std::vector<Source> allSources;     // with them
         struct Result { std::uint32_t place, byteOffset, dstKind; };
@@ -61,8 +68,13 @@
         IUnknown* deviceObject = nullptr;
         std::vector<std::uint32_t> samplers;   // indices into PassPlan::samplers (shader sampler bindings)
     };
+    // `VertexShader = (shaders[index]);`: which one it is follows from parameters, the shadow maps of Forgotten Hope 2 for one.
+    struct Selector { std::uint32_t object = 0; std::vector<std::uint32_t> inputs; std::uint64_t stamp = 0; const bf2fx::Shader* chosen = nullptr; };
     struct PassPlan {
-        int state = 0;                      // 0 not made, 1 usable, 2 unusable
+        int state = 0;                      // 0 not made, 1 usable, 2 unusable, 3 one plan for each choice of the selectors
+        std::vector<Selector> selectors;
+        std::vector<std::pair<std::vector<const bf2fx::Shader*>, std::unique_ptr<PassPlan>>> choices;
+        PassPlan* choice = nullptr;         // the one of the last time
         std::vector<PlanOp> ops;
         std::vector<PlanSampler> samplers;
         std::vector<PlanShader> shaders;
@@ -183,10 +195,56 @@
         }
         return true;
     }
+    // A shader reads a matrix by its columns, the parameter holds rows: sixteen runs of one word. The bones of a soldier make some three hundred.
+    static std::uint32_t turnedRegisters(const std::vector<DirectRun>& runs, std::uint32_t first, std::uint32_t end, std::size_t room) {
+        const DirectRun& r = runs[first];
+        if (std::size_t(r.source) + 16 > room) return 0;            // four whole rows are read
+        std::uint32_t k = 0;
+        for (; k < 16 && first + k < end; ++k) {
+            const DirectRun& one = runs[first + k];
+            if (one.words != 1 || one.srcType != bf2fx::Float || one.dstKind != bf2fx::Float || one.source != r.source + k % 4 * 4 + k / 4 || one.byteOffset != r.byteOffset + k * 4) break;
+        }
+        return k == 16 ? 4 : k >= 12 ? 3 : 0;
+    }
+    void planCopies(PlanShader& ps) const {
+        ps.copies.clear();
+        for (auto& from : ps.sources) {
+            from.firstCopy = std::uint32_t(ps.copies.size());
+            const std::size_t room = live().runtime.parameterWordCount(from.parameter);
+            for (std::uint32_t at = from.first; at < from.end;) {
+                const DirectRun& r = ps.runs[at];
+                const std::uint32_t registers = turnedRegisters(ps.runs, at, from.end, room);
+                const bool plain = r.srcType == bf2fx::Float && r.dstKind == bf2fx::Float;
+                ps.copies.push_back({ registers ? PlanCopy::Turned : plain ? PlanCopy::Words : PlanCopy::Converted, r.source, r.byteOffset, registers ? registers : r.words, r.srcType, r.dstKind });
+                at += registers ? registers * 4 : 1;
+            }
+            from.endCopy = std::uint32_t(ps.copies.size());
+        }
+    }
 #endif
 
+    // Whether a state with an expression comes down to one number. A colour made of four floats does not (stateWord).
+    void planNumber(PlanOp& op, const bf2fx::Value& v) const {
+        const bool render = op.a < 103, stage = op.a >= 103 && op.a < 121, sampler = op.a >= 165 && op.a <= 177;
+        if (!op.lasting || !(render || stage || sampler)) return;
+        const unsigned state = render ? kRenderStates[op.a] : stage ? kStageStates[op.a - 103] : op.a - 164;
+        const auto single = [](const bf2fx::Type& t) { return numericType(t) && t.rows == 1 && t.columns == 1 && t.elements <= 1; };
+        if (v.expressionType == 1) {
+            const bf2fx::Type& t = live().runtime.description().parameters[op.inputs[0]].value.type;
+            if (!single(t)) return;
+            op.number = PlanOp::OfParameter; op.type = t.type;
+        } else {
+            const bf2fx::Runtime::Preshader& p = live().runtime.preshaderOf(v.program);
+            if (!single(v.type) || !p.valid || p.written.empty() || p.written[0] != 0) return;
+            op.number = PlanOp::OfProgram; op.type = v.type.type; op.program = &p;
+        }
+        op.asFloat = render ? floatRenderState(state) : stage ? floatStageState(state) : state == 8;
+    }
+
     // Makes the plan of the current technique pass. Returns false (and the reason) when the old path has to keep it.
-    bool planBuild(PassPlan& plan, std::string& why) {
+    // `chosen`: the shaders the selectors of the pass stand for, in their order.
+    bool planBuild(PassPlan& plan, std::string& why, const std::vector<const bf2fx::Shader*>* chosen = nullptr) {
+        std::size_t selector = 0;
         const auto& desc = live().runtime.description();
         const auto& pass = desc.techniques[std::size_t(live().current)].passes[std::size_t(live().active)];
         plan.ops.clear(); plan.samplers.clear(); plan.shaders.clear();
@@ -202,7 +260,10 @@
                 if (v.type.cls == 4 && !v.words.empty()) {
                     bool dynamic = false;
                     shader = live().runtime.planShader(v.words[0], dynamic);
-                    if (dynamic) { why = "selector shader"; return false; }
+                    if (dynamic) {
+                        if (!chosen || selector >= chosen->size()) { why = "selector shader"; return false; }
+                        shader = (*chosen)[selector++];
+                    }
                 } else if (v.words.empty() || v.words[0] != 0) { why = "invalid shader assignment"; return false; }
                 op.kind = PlanOp::Shader; op.a = stage;
                 if (shader) {
@@ -230,14 +291,15 @@
                     if (ps.direct) {
                         std::stable_sort(ps.runs.begin(), ps.runs.end(), [](const DirectRun& a, const DirectRun& b) { return a.parameter < b.parameter; });
                         for (std::uint32_t i = 0; i < ps.runs.size(); ++i) {
-                            if (ps.sources.empty() || ps.sources.back().parameter != ps.runs[i].parameter) ps.sources.push_back({ ps.runs[i].parameter, i, i });
+                            if (ps.sources.empty() || ps.sources.back().parameter != ps.runs[i].parameter) ps.sources.push_back({ ps.runs[i].parameter, i, i, 0, 0 });
                             ps.sources.back().end = i + 1;
                         }
+                        planCopies(ps);
                         ps.allSources = ps.sources;
                     }
                     ps.bare = !bf2gfx11::constantBufferSize(*shader);
                     if (!ps.direct) {
-                        ps.base.clear(); ps.runs.clear(); ps.sources.clear(); ps.results.clear(); ps.preshader = nullptr;
+                        ps.base.clear(); ps.runs.clear(); ps.copies.clear(); ps.sources.clear(); ps.results.clear(); ps.preshader = nullptr;
                         if (planChecking()) {
                             static std::set<std::string> seen;
                             const std::string line = desc.techniques[std::size_t(live().current)].name + (ps.vertex ? " vertex: " : " pixel: ") +
@@ -266,6 +328,7 @@
                 if (!(st.id < 121 || (st.id >= 148 && st.id <= 177))) { why = "state id " + std::to_string(st.id); return false; }
                 op.kind = PlanOp::Dynamic; op.a = st.id; op.b = st.index; op.value = &v;
                 op.lasting = live().runtime.inputsOf(v, op.inputs);
+                planNumber(op, v);
                 plan.ops.push_back(op);
                 continue;
             }
@@ -291,6 +354,54 @@
         return true;
     }
 
+    // The shader assignments of the current pass that are a choice. None is left out: a pass with something else in it that no plan holds stays unusable.
+    bool planSelectors(PassPlan& plan) {
+        const auto& pass = live().runtime.description().techniques[std::size_t(live().current)].passes[std::size_t(live().active)];
+        plan.selectors.clear();
+        for (const auto& st : pass.states) {
+            if ((st.id != 146 && st.id != 147) || !st.value.expression.empty() || st.value.type.cls != 4 || st.value.words.empty()) continue;
+            bool dynamic = false;
+            live().runtime.planShader(st.value.words[0], dynamic);
+            if (!dynamic) continue;
+            Selector s;
+            s.object = st.value.words[0];
+            plan.selectors.push_back(std::move(s));
+        }
+        return !plan.selectors.empty();
+    }
+    PassPlan* planChosen(PassPlan& plan) {
+        const bf2fx::Runtime& runtime = live().runtime;
+        bool same = plan.choice != nullptr;
+        for (Selector& s : plan.selectors) {
+            const auto newest = [&] { std::uint64_t at = 1; for (const std::uint32_t p : s.inputs) at = std::max(at, runtime.parameterVersion(p)); return at; };
+            if (s.stamp && s.stamp == newest()) continue;
+            const bf2fx::Shader* now = nullptr;
+            s.stamp = 0;
+            try { if (!runtime.chosenShader(s.object, now, s.inputs)) return nullptr; } catch (const bf2fx::Refused&) { return nullptr; }      // the old walk answers it
+            s.stamp = newest();
+            if (now != s.chosen) { s.chosen = now; same = false; }
+        }
+        if (!same) {
+            std::vector<const bf2fx::Shader*> chosen;
+            for (const Selector& s : plan.selectors) chosen.push_back(s.chosen);
+            plan.choice = nullptr;
+            for (auto& c : plan.choices) if (c.first == chosen) plan.choice = c.second.get();
+            if (!plan.choice) {
+                std::unique_ptr<PassPlan> made(new PassPlan);
+                std::string why;
+                made->state = planBuild(*made, why, &chosen) ? 1 : 2;
+                if (planChecking()) {
+                    static std::set<std::string> seen;
+                    const std::string line = live().runtime.description().techniques[std::size_t(live().current)].name + " " + why;
+                    if (seen.insert(line).second) std::fprintf(stderr, "[PLAN] technique %s pass %d, a choice of shaders: %s\n", line.c_str(), live().active, made->state == 1 ? "usable" : "unusable");
+                }
+                plan.choice = made.get();
+                plan.choices.emplace_back(chosen, std::move(made));
+            }
+        }
+        return plan.choice->state == 1 ? plan.choice : nullptr;
+    }
+
     PassPlan* planFor() {
         if (live().current < 0 || live().active < 0) return nullptr;
         auto& plans = planStore();
@@ -300,8 +411,8 @@
         PassPlan& plan = passes[std::size_t(live().active)];
         if (plan.state == 0) {
             std::string why;
-            plan.state = planBuild(plan, why) ? 1 : 2;
-            if (planChecking()) {
+            plan.state = planSelectors(plan) ? 3 : planBuild(plan, why) ? 1 : 2;
+            if (planChecking() && plan.state != 3) {
                 static std::set<std::string> seen;
                 static unsigned usable = 0, unusable = 0;
                 (plan.state == 1 ? usable : unusable)++;
@@ -312,6 +423,7 @@
                     std::fprintf(stderr, "[PLAN] usable %u, unusable %u\n", usable, unusable);
             }
         }
+        if (plan.state == 3) return planChosen(plan);
         return plan.state == 1 ? &plan : nullptr;
     }
 
@@ -345,20 +457,31 @@
             if (after && runtime.parameterVersion(from.parameter) <= after) continue;
             wrote = true;
             const std::uint32_t* const parameter = runtime.parameterWords(from.parameter);
-            for (std::uint32_t at = from.first; at < from.end; ++at) {
-                const DirectRun& r = ps.runs[at];
+            for (std::uint32_t at = from.firstCopy; at < from.endCopy; ++at) {
+                const PlanCopy& r = ps.copies[at];
                 const std::uint32_t* words = parameter + r.source;
                 std::uint8_t* to = out + r.byteOffset;
-                if (r.srcType == bf2fx::Float && r.dstKind == bf2fx::Float) {
-                    switch (r.words) {   // a known size is copied in place, without a call: one word for a turned matrix, four for a row
+                if (r.shape == PlanCopy::Turned) {
+                    const float* const rows = reinterpret_cast<const float*>(words);
+                    __m128 a = _mm_loadu_ps(rows), b = _mm_loadu_ps(rows + 4), c = _mm_loadu_ps(rows + 8), d = _mm_loadu_ps(rows + 12);
+                    _MM_TRANSPOSE4_PS(a, b, c, d);
+                    float* const registers = reinterpret_cast<float*>(to);
+                    _mm_storeu_ps(registers, a);
+                    _mm_storeu_ps(registers + 4, b);
+                    _mm_storeu_ps(registers + 8, c);
+                    if (r.count == 4) _mm_storeu_ps(registers + 12, d);
+                    continue;
+                }
+                if (r.shape == PlanCopy::Words) {
+                    switch (r.count) {   // a known size is copied in place, without a call
                     case 1: std::memcpy(to, words, 4); break;
                     case 3: std::memcpy(to, words, 12); break;
                     case 4: std::memcpy(to, words, 16); break;
-                    default: std::memcpy(to, words, std::size_t(r.words) * 4); break;
+                    default: std::memcpy(to, words, std::size_t(r.count) * 4); break;
                     }
                     continue;
                 }
-                for (std::uint32_t k = 0; k < r.words; ++k) {   // the conversion of the register image and of packConstantBuffer, word for word
+                for (std::uint32_t k = 0; k < r.count; ++k) {   // the conversion of the register image and of packConstantBuffer, word for word
                     const float f = float(number(words[k], r.srcType));
                     std::uint32_t bits;
                     if (r.dstKind == bf2fx::Float) std::memcpy(&bits, &f, 4);
@@ -545,6 +668,21 @@
                 if (op.taken) break;
                 std::uint64_t stamp = 1;
                 for (const std::uint32_t p : op.inputs) stamp = std::max(stamp, runtime.parameterVersion(p));
+                if (op.number != PlanOp::Whole) {
+                    if (op.stamp != stamp) {
+                        const std::uint32_t bits = op.number == PlanOp::OfProgram ? runtime.firstWord(*op.program, op.type) : runtime.parameterWords(op.inputs[0])[0];
+                        const double n = number(bits, op.type);
+                        op.word = op.asFloat ? floatBits(float(n)) : DWORD(toInt(n));
+                        op.stamp = stamp;
+                    }
+                    if (op.a < 103) renderState(kRenderStates[op.a], op.word);
+                    else if (op.a < 121) stageState(op.b, kStageStates[op.a - 103], op.word);
+                    else samplerState(op.b, op.a - 164, op.word);
+#if defined(BF2_FX_FACADE_D3D11)
+                    ++bf2d9::perfStats().effectPlanDynamic;
+#endif
+                    break;
+                }
                 if (!op.lasting || op.stamp != stamp) {
                     op.stamp = 0;           // should the evaluation be refused
                     op.computed = runtime.evaluate(*op.value);
@@ -704,7 +842,7 @@
         if (off || !planEnabled() || planCheckLevel() || recording || broken || contextEffectsOn() || !live().begun || live().current < 0 || live().active != 0) return nullptr;
         if (live().runtime.description().techniques[std::size_t(live().current)].passes.size() != 1 || bf2d9::frameMemDevice(dev())) return nullptr;
         PassPlan* const plan = planFor();
-        if (!plan) return nullptr;
+        if (!plan || planStore()[std::size_t(live().current)][0].state != 1) return nullptr;      // nor a pass that takes another shader when a parameter changes
         if (!plan->direct) plan->direct = std::make_shared<Direct>(*this, *plan);
         static_cast<Direct*>(plan->direct.get())->open();
         return plan->direct.get();

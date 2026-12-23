@@ -32,7 +32,7 @@ struct LockStats { std::atomic<unsigned long long> waitTicks[2], holdTicks[2], w
 LockStats& lockStats();
 extern const bool g_lockStats;        // asked for twice in every call of the layer: no function, no test of a static
 inline bool lockStatsOn() { return g_lockStats; }
-bool fastQueryOn();   // BF2_DX_FASTQUERY=1
+bool fastQueryOn();   // not with BF2_DX_SLOWQUERY=1
 void markDrawThread();   // the calling thread presents: class 1 from now on
 void lockStatsReport(unsigned frames);
 unsigned long long lockStatsNow();
@@ -102,6 +102,7 @@ private:
 #define BF2_DX_CONTEXTS 0
 #endif
 extern DeviceLock g_deviceLock;
+extern std::atomic<unsigned long long> g_guestLocks;     // locks taken by another thread than the home: each interrupts all processors of the program
 // sharedMutex() is the one process-wide lock (what deviceMutex() always was): resource objects (images, buffers,
 // their lock/unlock/upload) and everything the owner device does use it. A thread bound to a recording context (Device::bindContext) takes the
 // context's own DeviceLock in deviceMutex() for the calls on the context's state, so two contexts record in parallel. Order: context lock, then shared.
@@ -153,6 +154,10 @@ void drawStatsFrame();
 #define D9_DEVICE_LOCK() ::bf2d9::CallTimer d9CallTimer_(__FUNCTION__); std::lock_guard<::bf2d9::DeviceLock> d9DeviceLock_(::bf2d9::deviceMutex())
 #define D9_SHARED_LOCK() ::bf2d9::CallTimer d9CallTimerS_(__FUNCTION__); std::lock_guard<::bf2d9::DeviceLock> d9SharedLock_(::bf2d9::sharedMutex())
 
+// The game's data that the layer holds in memory beside the card, for the lines of BF2_DX_PERF.
+struct HeldBytes { std::atomic<long long> textures{ 0 }, buffers{ 0 }; };
+extern HeldBytes g_heldBytes;
+
 // Where the CPU time of a frame goes. Printed to the log every `period` presented frames (a few lines a minute).
 struct PerfStats {
     unsigned period = 600;          // presents between two sets of lines; BF2_DX_PERF=<n>, n above 1
@@ -161,6 +166,7 @@ struct PerfStats {
     unsigned long long effect = 0, effectBegins = 0, effectSave = 0, effectApply = 0, effectRestore = 0, effectCommit = 0, effectCommits = 0;
     // draws the layer dropped, by reason (a dropped draw is a missing object on screen)
     unsigned long long dropTarget = 0, dropShader = 0, dropLink = 0, dropPipeline = 0, dropIndices = 0;
+    unsigned long long dropPass = 0;    // recorded after the end of its pass: Direct3D 12 does not draw it
     unsigned long long effectFailed = 0;
     std::map<std::string, unsigned> techniques; // effect begins by technique name, this period
     unsigned long long listDraws = 0, listEffectBegins = 0;
@@ -298,6 +304,7 @@ class Device;
 struct Level {
     uint32_t width = 0, height = 0, depth = 1, pitch = 0, slice = 0;
     std::vector<uint8_t> memory; // the D3D9 format; allocated at the first lock
+    bool onCardOnly = false;     // it was given back (Image::givesBack)
 };
 
 // [CHOSEN, not recovered] The depth formats a Direct3D 9 driver compares when a shader reads them (hardware shadow maps). INTZ, DF24 and DF16
@@ -328,13 +335,20 @@ struct Image {
     // [TEMP] BF2_DX_MIPLOG=1: which sub-resources upload() wrote, and whether the first draw has been logged. RETIRE-WHEN: the trunk mip fault is closed.
     uint64_t uploadedMask = 0;
     bool mipLogged = false;
+    // [CHOSEN, not recovered] A texture that nobody opens again (bf2gfx11::keepNoCopy): the memory of a level goes as soon as the card has it, but for the
+    // small ones. Who opens it all the same gets it back from the card, which holds the game up for some milliseconds; from the third time on the memory stays.
+    bool givesBack = false;
+    uint8_t reopened = 0;
 
+    ~Image() { for (const Level& l : data) g_heldBytes.textures.fetch_sub(static_cast<long long>(l.memory.size()), std::memory_order_relaxed); }
     Level& at(uint32_t face, uint32_t level) { return data[face * levels + level]; }
     void memoryFor(uint32_t sub);
     HRESULT lock(uint32_t face, uint32_t level, D3DLOCKED_RECT* out, const RECT* rect, DWORD flags);
     HRESULT unlock(uint32_t face, uint32_t level);
     void upload(uint32_t sub, const RECT* rect); // lock memory -> texture
     bool download(uint32_t sub);                 // texture -> lock memory (waits for the GPU)
+    void giveBack(uint32_t sub);                 // see givesBack
+    void bringBack(uint32_t sub);
 };
 using ImageRef = std::shared_ptr<Image>;
 
@@ -421,6 +435,11 @@ public:
 
 // Vertex and index buffers: a copy in system memory, uploaded at Unlock.
 struct BufferData {
+    BufferData() = default;
+    BufferData(const BufferData&) = delete;
+    BufferData& operator=(const BufferData&) = delete;
+    ~BufferData() { g_heldBytes.buffers.fetch_sub(static_cast<long long>(memory.size()), std::memory_order_relaxed); }
+    void allot(uint32_t size) { memory.resize(size); g_heldBytes.buffers.fetch_add(size, std::memory_order_relaxed); }
     Device* device = nullptr;
     bf2rhi::BufferRef buffer;
     std::vector<uint8_t> memory;
@@ -430,14 +449,18 @@ struct BufferData {
     DWORD lockFlags = 0;
     // [CHOSEN, not recovered] A dynamic buffer: the bytes written that no list has yet. The engine locks such a buffer whole to begin it anew, then fills and draws
     // a part of it, and the whole of it was copied twice each time. A draw now sends what it reads (Device::sendWritten).
+    // A vertex buffer that is not dynamic waits the same way once a draw has read it converted: only its copy is read, as a rule.
     uint32_t waitFrom = 0, waitTo = 0;
     bool waitDiscard = false;
+    bool vertices = false;
+    uint64_t usedIn = ~0ull;                  // the list whose draws read `buffer` (Device::sentLists)
     bool dynamic() const { return (usage & D3DUSAGE_DYNAMIC) != 0; }
     // [CHOSEN, not recovered] D3D9 turns SHORT2/SHORT4/UBYTE4 vertex data into floats; D3D11 has no such format, so the
     // layer converts the stream itself (Device::bindVertexStream). One copy per layout, redone after a write.
     struct Converted {
         uint32_t generation = 0;
         uint32_t from = 0, to = 0;            // the bytes of `memory` written since, when `buffer` has the rest
+        uint64_t usedIn = ~0ull;
         bf2rhi::BufferRef buffer;
     };
     uint32_t generation = 0;

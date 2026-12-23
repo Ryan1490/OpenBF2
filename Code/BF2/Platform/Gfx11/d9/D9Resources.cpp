@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] DX11 renderer: textures, surfaces and buffers of the D3D9 shaped layer.
 #include "D9Device.h"
+#include "../Switch.h"
 #include <algorithm>
 #include <cstring>
 #include <cstdio>
@@ -120,6 +121,7 @@ void Image::memoryFor(uint32_t sub)
     Level& l = data[sub];
     if (!l.memory.empty()) return;
     l.memory.resize(static_cast<size_t>(l.slice) * l.depth);
+    g_heldBytes.textures.fetch_add(static_cast<long long>(l.memory.size()), std::memory_order_relaxed);
 }
 
 void Image::upload(uint32_t sub, const RECT* rect)
@@ -142,20 +144,6 @@ void Image::upload(uint32_t sub, const RECT* rect)
     const size_t skip = static_cast<size_t>(f.block ? r.top / 4 : r.top) * l.pitch +
                         static_cast<size_t>(f.block ? r.left / 4 : r.left) * f.bytes;
     const uint32_t pitch = f.convert == Convert::None ? columns : width * uploadBytes(f);
-    std::vector<uint8_t> packed(static_cast<size_t>(pitch) * rows * l.depth);
-    for (uint32_t z = 0; z < l.depth; ++z) {
-        for (uint32_t y = 0; y < rows; ++y) {
-            const uint8_t* source = l.memory.data() + static_cast<size_t>(z) * l.slice + skip +
-                                    static_cast<size_t>(y) * l.pitch;
-            uint8_t* out = packed.data() + (static_cast<size_t>(z) * rows + y) * pitch;
-            if (f.convert == Convert::None) std::memcpy(out, source, columns);
-            else convertRow(f.convert, source, out, width);
-        }
-    }
-    if (faces == 6 && std::getenv("BF2_DX_CUBELOG")) // [TEMP] cube uploads
-        std::fprintf(stderr, "[TEMP cube] fmt %u edge %u face %u level %u rect %ldx%ld first bytes %02x %02x %02x %02x\n", unsigned(d3dFormat),
-                     unsigned(data[0].width), unsigned(sub / levels), unsigned(sub % levels), long(width), long(height),
-                     l.memory[0], l.memory[1], l.memory[2], l.memory[3]);
     bf2rhi::Region region;
     region.face = sub / levels;
     region.level = sub % levels;
@@ -164,8 +152,21 @@ void Image::upload(uint32_t sub, const RECT* rect)
     region.width = width;
     region.height = height;
     region.depth = l.depth;
-    device->active().commands().updateTexture(texture, region, packed.data(), pitch, pitch * rows,
-                                     static_cast<uint32_t>(packed.size()));
+    uint8_t* const packed = device->active().commands().updateTexture(texture, region, pitch, pitch * rows, pitch * rows * l.depth);
+    for (uint32_t z = 0; z < l.depth; ++z) {
+        for (uint32_t y = 0; y < rows; ++y) {
+            const uint8_t* source = l.memory.data() + static_cast<size_t>(z) * l.slice + skip +
+                                    static_cast<size_t>(y) * l.pitch;
+            uint8_t* out = packed + (static_cast<size_t>(z) * rows + y) * pitch;
+            if (f.convert == Convert::None) std::memcpy(out, source, columns);
+            else convertRow(f.convert, source, out, width);
+        }
+    }
+    if (faces == 6 && std::getenv("BF2_DX_CUBELOG")) // [TEMP] cube uploads
+        std::fprintf(stderr, "[TEMP cube] fmt %u edge %u face %u level %u rect %ldx%ld first bytes %02x %02x %02x %02x\n", unsigned(d3dFormat),
+                     unsigned(data[0].width), unsigned(sub / levels), unsigned(sub % levels), long(width), long(height),
+                     l.memory[0], l.memory[1], l.memory[2], l.memory[3]);
+    device->active().sendUploads();
 }
 
 bool Image::download(uint32_t sub)
@@ -188,12 +189,34 @@ bool Image::download(uint32_t sub)
     return true;
 }
 
+void Image::giveBack(uint32_t sub)
+{
+    // The small levels stay: together they weigh little, and a look at the colour of a picture takes one of them.
+    const size_t kSmall = 16 * 1024;
+    Level& l = data[sub];
+    if (!givesBack || reopened > 2 || l.memory.size() <= kSmall) return;
+    g_heldBytes.textures.fetch_sub(static_cast<long long>(l.memory.size()), std::memory_order_relaxed);
+    std::vector<uint8_t>().swap(l.memory);
+    l.onCardOnly = true;
+}
+
+void Image::bringBack(uint32_t sub)
+{
+    Level& l = data[sub];
+    if (!l.onCardOnly) return;
+    l.onCardOnly = false;
+    if (reopened < 255) ++reopened;
+    if (!download(sub)) log("a texture of %ux%u could not be read back from the card", unsigned(l.width), unsigned(l.height));
+}
+
 HRESULT Image::lock(uint32_t face, uint32_t level, D3DLOCKED_RECT* out, const RECT* rect, DWORD flags)
 {
     D9_SHARED_LOCK();
     if (!out || face >= faces || level >= levels || locked) return D3DERR_INVALIDCALL;
     const uint32_t sub = face * levels + level;
     Level& l = data[sub];
+    if (flags & D3DLOCK_DISCARD) l.onCardOnly = false;
+    else bringBack(sub);
     const bool fresh = l.memory.empty();
     memoryFor(sub);
     // memory kept from earlier locks is current unless the GPU writes this image
@@ -217,6 +240,7 @@ HRESULT Image::unlock(uint32_t face, uint32_t level)
     if (!locked || lockSub != face * levels + level) return D3DERR_INVALIDCALL;
     locked = false;
     if (!(lockFlags & D3DLOCK_READONLY)) upload(lockSub, &lockRect);
+    giveBack(lockSub);
     return D3D_OK;
 }
 
@@ -389,11 +413,13 @@ HRESULT BufferData::unlock()
         copy.from = copy.from == copy.to ? lockOffset : std::min(copy.from, lockOffset);
         copy.to = std::max(copy.to, lockOffset + lockSize);
     }
-    if (dynamic()) {
-        perfStats().written += lockSize;
+    const bool convertedOnly = vertices && !dynamic() && !converted.empty();
+    if (dynamic() || convertedOnly) {
+        if (dynamic()) perfStats().written += lockSize;
+        else device->active().streamsWritten();
         // D3D11 keeps the contents only with no-overwrite; a discard makes everything outside undefined, as in D3D9.
         const uint32_t end = lockOffset + lockSize;
-        const bool anew = (lockFlags & D3DLOCK_DISCARD) != 0;
+        const bool anew = dynamic() && (lockFlags & D3DLOCK_DISCARD) != 0;
         if (anew || waitFrom == waitTo) {
             waitFrom = lockOffset;
             waitTo = end;
@@ -402,9 +428,7 @@ HRESULT BufferData::unlock()
             waitTo = std::max(waitTo, end);
         }
         waitDiscard = waitDiscard || anew;
-    } else {
-        device->active().commands().updateBuffer(buffer, lockOffset, memory.data() + lockOffset, lockSize, false);
-    }
+    } else device->active().sendEarly(*this, lockOffset, lockSize, false);
     return D3D_OK;
 }
 
@@ -427,3 +451,18 @@ HRESULT IndexBuffer::GetDesc(D3DINDEXBUFFER_DESC* out)
 }
 
 } // namespace bf2d9
+
+namespace bf2gfx11 {
+
+void keepNoCopy(IDirect3DBaseTexture9* texture)
+{
+    static const bool keepAll = std::getenv("BF2_DX_KEEPCOPIES") != nullptr;
+    bf2d9::BaseTexture* const base = keepAll ? nullptr : bf2d9::fromInterface(texture);
+    if (!base || !base->image) return;
+    bf2d9::Image& image = *base->image;
+    // Only what Image::download() can read back, and only the pool that may be locked at all.
+    image.givesBack = image.texture && image.pool == D3DPOOL_MANAGED && image.format->convert == bf2d9::Convert::None && image.data[0].depth == 1 &&
+                      !(image.usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL | D3DUSAGE_DYNAMIC));
+}
+
+} // namespace bf2gfx11

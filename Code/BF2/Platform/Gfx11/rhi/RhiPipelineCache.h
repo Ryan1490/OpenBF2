@@ -32,6 +32,8 @@ public:
     // has to come before the device goes. `say` gets the lines for the log.
     void open(Device& device, const std::string& path, void (*say)(const char*));
     void close();
+    // The pipelines of earlier sessions that this one has not used leave the file.
+    void forget();
 
 private:
     using Content = std::array<uint64_t, 2>;

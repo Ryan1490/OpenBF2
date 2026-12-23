@@ -203,6 +203,7 @@ PipelineRef PipelineCache::get(Device& device, const PipelineDesc& desc)
         }
         if (entry) {
             entry->used = true;
+            if (entry->unused > Forget) { entry->unused = 0; ++added_; }    // forget() had dropped it
             if (!out) entry->state = Entry::Making;
         }
     }
@@ -267,6 +268,14 @@ void PipelineCache::close()
     archive_.clear();
     entries_.clear();
     blobs_.clear();
+}
+
+void PipelineCache::forget()
+{
+    std::lock_guard<std::mutex> lock(lock_);
+    if (!open_) return;
+    for (const auto& e : entries_) if (!e->used) e->unused = static_cast<uint16_t>(Forget + 1);
+    ++added_;                                           // the file is written again
 }
 
 // Under the lock: the code of a shader, for the file.

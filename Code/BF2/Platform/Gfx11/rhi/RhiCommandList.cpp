@@ -14,16 +14,18 @@ void CommandList::reset()
     data_.clear();
     objects_.clear();
     inPass_ = false;
+    lastUse_ = false;
 }
 
-template<class T> void CommandList::put(uint8_t op, const T& arguments, const void* payload, uint32_t size)
+template<class T> uint8_t* CommandList::put(uint8_t op, const T& arguments, const void* payload, uint32_t size)
 {
     uint8_t* to = data_.grow(1 + sizeof size + sizeof(T) + size);
     *to++ = op;
     std::memcpy(to, &size, sizeof size);
     to += sizeof size;
     std::memcpy(to, &arguments, sizeof(T));
-    if (size) std::memcpy(to + sizeof(T), payload, size);
+    if (size && payload) std::memcpy(to + sizeof(T), payload, size);
+    return to + sizeof(T);
 }
 
 int32_t CommandList::keep(const std::shared_ptr<Object>& object)
@@ -129,11 +131,23 @@ void CommandList::updateBuffer(const BufferRef& buffer, uint32_t offset, const v
     put(OpUpdateBuffer, UpdateBuffer{ keep(buffer), offset, discard ? 1u : 0u }, data, size);
 }
 
+uint8_t* CommandList::updateBuffer(const BufferRef& buffer, uint32_t offset, uint32_t size, bool discard)
+{
+    if (buffer && !buffer->dynamic) endPass();
+    return put(OpUpdateBuffer, UpdateBuffer{ keep(buffer), offset, discard ? 1u : 0u }, nullptr, size);
+}
+
 void CommandList::updateTexture(const TextureRef& texture, const Region& region, const void* data, uint32_t rowPitch,
                                 uint32_t slicePitch, uint32_t size)
 {
     endPass();
     put(OpUpdateTexture, UpdateTexture{ keep(texture), region, rowPitch, slicePitch }, data, size);
+}
+
+uint8_t* CommandList::updateTexture(const TextureRef& texture, const Region& region, uint32_t rowPitch, uint32_t slicePitch, uint32_t size)
+{
+    endPass();
+    return put(OpUpdateTexture, UpdateTexture{ keep(texture), region, rowPitch, slicePitch }, nullptr, size);
 }
 
 void CommandList::copyTexture(const TextureRef& destination, const Region& to, const TextureRef& source,

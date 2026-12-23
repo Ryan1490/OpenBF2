@@ -1,8 +1,9 @@
 // [CHOSEN, not recovered] DX11 renderer: factory, resource creation and fixed state of the D3D9 shaped layer.
 #include "D9Device.h"
-#include <intrin.h>   // _mm_pause (BF2_DX_FASTQUERY)
+#include <intrin.h>   // _mm_pause
 #include "D9.h"
 #include "../Switch.h"
+#include "../rhi/DrawingCard.h"
 #include "../../Gfx/Effect/FxBuild.h"
 #include <algorithm>
 #include <chrono>
@@ -40,6 +41,8 @@ void DeviceLock::homeWaits()
     } while (guests_.load(std::memory_order_seq_cst));
 }
 
+std::atomic<unsigned long long> g_guestLocks{ 0 };
+HeldBytes g_heldBytes;
 void DeviceLock::lockSlowly(DWORD me)
 {
     (void)me;
@@ -60,6 +63,7 @@ void DeviceLock::lockSlowly(DWORD me)
     }
     guest_.lock();
     if (++guestDepth_ > 1) return;
+    g_guestLocks.fetch_add(1, std::memory_order_relaxed);
     guests_.fetch_add(1, std::memory_order_seq_cst);
     FlushProcessWriteBuffers();                     // the home thread's note that it is inside is visible from here on, or it will see this guest
     for (unsigned tries = 0; inside_.load(std::memory_order_acquire); ++tries) {
@@ -85,9 +89,11 @@ namespace { thread_local DeviceLock* t_contextLock = nullptr; }
 namespace {
 thread_local bool t_drawThread = false;
 }
+namespace { bf2rhi::PipelineCache* g_archive = nullptr; }      // of the device in use; the thread that draws makes and asks
+void forgetPipelines() { if (g_archive) g_archive->forget(); }
 LockStats& lockStats() { static LockStats s = {}; return s; }
 const bool g_lockStats = std::getenv("BF2_DX_LOCKSTATS") != nullptr;
-bool fastQueryOn() { static const bool on = std::getenv("BF2_DX_FASTQUERY") != nullptr; return on; }
+bool fastQueryOn() { static const bool on = std::getenv("BF2_DX_SLOWQUERY") == nullptr; return on; }
 void markDrawThread() { t_drawThread = true; }
 unsigned lockStatsClass() { return t_drawThread ? 1u : 0u; }
 unsigned long long lockStatsNow() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return static_cast<unsigned long long>(t.QuadPart); }
@@ -225,20 +231,24 @@ std::vector<std::string> debugMessages(IDirect3DDevice9* device)
 namespace {
 
 // The version of the display driver, as Direct3D 9 gives it. The menu compares it with the oldest one it accepts and asks for a newer driver.
-LARGE_INTEGER driverVersion()
+LARGE_INTEGER driverVersion(IDXGIAdapter1* card)
 {
     LARGE_INTEGER version;
     version.QuadPart = 0x7FFFFFFF7FFFFFFFLL;    // unknown: never too old
-    using Create = HRESULT(WINAPI*)(REFIID, void**);
-    const HMODULE dxgi = LoadLibraryW(L"dxgi.dll");
-    const Create create = dxgi ? reinterpret_cast<Create>(GetProcAddress(dxgi, "CreateDXGIFactory1")) : nullptr;
-    Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
-    Microsoft::WRL::ComPtr<IDXGIAdapter> card;
     LARGE_INTEGER found;
-    if (create && SUCCEEDED(create(IID_PPV_ARGS(&factory))) && SUCCEEDED(factory->EnumAdapters(0, &card)) &&
-        SUCCEEDED(card->CheckInterfaceSupport(__uuidof(IDXGIDevice), &found)))
-        version = found;
+    if (card && SUCCEEDED(card->CheckInterfaceSupport(__uuidof(IDXGIDevice), &found))) version = found;
     return version;
+}
+
+// The first screen, and what Windows says of the card it hangs on.
+DISPLAY_DEVICEA firstScreen()
+{
+    DISPLAY_DEVICEA first = {}, one = {};
+    first.cb = one.cb = sizeof one;
+    EnumDisplayDevicesA(nullptr, 0, &first, 0);
+    for (DWORD i = 0; EnumDisplayDevicesA(nullptr, i, &one, 0); ++i)
+        if (one.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) return one;
+    return first;
 }
 
 } // namespace
@@ -247,17 +257,33 @@ HRESULT Direct3D::GetAdapterIdentifier(UINT adapter, DWORD, D3DADAPTER_IDENTIFIE
 {
     if (adapter || !out) return D3DERR_INVALIDCALL;
     std::memset(out, 0, sizeof *out);
-    DISPLAY_DEVICEA device = {};
-    device.cb = sizeof device;
-    EnumDisplayDevicesA(nullptr, 0, &device, 0);
+    const DISPLAY_DEVICEA screen = firstScreen();
     std::snprintf(out->Driver, sizeof out->Driver, "d3d11.dll");
-    std::snprintf(out->Description, sizeof out->Description, "%s", device.DeviceString);
-    std::snprintf(out->DeviceName, sizeof out->DeviceName, "%s", device.DeviceName);
-    const char* id = std::strstr(device.DeviceID, "VEN_");
-    if (id) out->VendorId = std::strtoul(id + 4, nullptr, 16);
-    id = std::strstr(device.DeviceID, "DEV_");
-    if (id) out->DeviceId = std::strtoul(id + 4, nullptr, 16);
-    out->DriverVersion = driverVersion();
+    std::snprintf(out->Description, sizeof out->Description, "%s", screen.DeviceString);
+    std::snprintf(out->DeviceName, sizeof out->DeviceName, "%s", screen.DeviceName);
+    // The engine draws its shadows in another way for each maker, and has shaders of its own for each: it has to hear of the card that draws, which on a
+    // laptop is not always the one the screen hangs on.
+    const Microsoft::WRL::ComPtr<IDXGIAdapter1> card = bf2rhi::drawingCard();
+    DXGI_ADAPTER_DESC1 told = {};
+    if (card && SUCCEEDED(card->GetDesc1(&told))) {
+        out->VendorId = told.VendorId;
+        out->DeviceId = told.DeviceId;
+        size_t n = 0;
+        for (; n < sizeof told.Description / sizeof told.Description[0] && told.Description[n] && n + 1 < sizeof out->Description; ++n)
+            out->Description[n] = told.Description[n] < 128 ? static_cast<char>(told.Description[n]) : '?';
+        out->Description[n] = 0;
+    } else {
+        const char* id = std::strstr(screen.DeviceID, "VEN_");
+        if (id) out->VendorId = std::strtoul(id + 4, nullptr, 16);
+        id = std::strstr(screen.DeviceID, "DEV_");
+        if (id) out->DeviceId = std::strtoul(id + 4, nullptr, 16);
+    }
+    out->DriverVersion = driverVersion(card.Get());
+    // BF2_DX_VENDOR=<1002 AMD, 8086 Intel>: the engine takes the way of that maker, on any card. For checks.
+    if (const char* other = std::getenv("BF2_DX_VENDOR")) {
+        out->VendorId = std::strtoul(other, nullptr, 16);
+        out->DeviceId = 0;
+    }
     return D3D_OK;
 }
 
@@ -376,10 +402,13 @@ HRESULT Direct3D::CreateDevice(UINT adapter, D3DDEVTYPE, HWND window, DWORD, D3D
     std::unique_ptr<bf2rhi::Device> gpu;
     if (d3d12) {
         gpu = bf2rhi::createD3D12Device(desc, error);
-        if (gpu) log("CreateDevice: Direct3D 12 on %s", gpu->adapterName().c_str());
+        if (gpu) { log("CreateDevice: Direct3D 12 on %s", gpu->adapterName().c_str()); bf2gfx11::setRendererInUse("dx12"); }
         else log("CreateDevice: Direct3D 12 failed (%s), using Direct3D 11", error.c_str());
     }
-    if (!gpu) gpu = bf2rhi::createD3D11Device(desc, error);
+    if (!gpu) {
+        gpu = bf2rhi::createD3D11Device(desc, error);
+        if (gpu) { log("CreateDevice: Direct3D 11 on %s", gpu->adapterName().c_str()); bf2gfx11::setRendererInUse("dx11"); }
+    }
     if (!gpu) {
         log("CreateDevice: %s", error.c_str());
         return D3DERR_NOTAVAILABLE;
@@ -558,7 +587,10 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     // [CHOSEN, not recovered] BF2_DX_PIPELINEFILE=0: no archive, a pipeline is made at the first draw that needs it.
     const char* const archive = std::getenv("BF2_DX_PIPELINEFILE");
     if (gpuRef_->makesWholePipelines() && !(archive && archive[0] == '0'))
+    {
         pipelines_.open(*gpuRef_, bf2gfx11::pipelineArchive(), [](const char* line) { log("%s", line); });
+        g_archive = &pipelines_;
+    }
     if (async_) submitThread_ = std::thread([this] { submitMain(); });
     if (split_) translateThread_ = std::thread([this] { translateMain(); });
 }
@@ -833,12 +865,14 @@ Device::~Device()
         if (translateThread_.joinable()) translateThread_.join();
         submitThread_.join();
     }
+    if (g_archive == &pipelines_) g_archive = nullptr;
     pipelines_.close();
     for (Held* h : held_) h->drop();
     held_.clear();
     for (auto& j : free_) { for (Held* h : j->held) h->drop(); j->held.clear(); }
     holdAll(state, false);
     state = State();
+    early_.reset();
     list_.reset();
     resetEmitted();
     for (auto& v : fixedVertex_) v.second->Release();
@@ -931,6 +965,7 @@ void Device::submitMain()
             const unsigned long long busyStart = perfNow();
             std::vector<const bf2rhi::CommandList*> lists;   // in replay order: a job's expanded list, then its parts (BF2_DX_PARALLELX)
             for (auto& j : batch) {
+                if (!j->early.empty()) lists.push_back(&j->early);
                 if (!deferred_) { if (!j->list.empty()) lists.push_back(&j->list); continue; }
                 if (!j->expanded.empty()) lists.push_back(&j->expanded);
                 for (auto& part : j->parts) if (!part->empty()) lists.push_back(part.get());
@@ -939,11 +974,13 @@ void Device::submitMain()
             else if (!lists.empty()) gpuRef_->submitBatch(lists.data(), lists.size());
             Job& last = *batch.back();
             if (last.present) lastPresentOk_ = gpuRef_->present(last.interval);
-            else if (chunkDraws_ || aheadDraws_) gpuRef_->start();
+            else if (chunkDraws_ || aheadDraws_) gpuRef_->start(std::any_of(batch.begin(), batch.end(), [](const std::unique_ptr<Job>& j) { return j->now; }));
             consumerTicks_ += perfNow() - busyStart;
         }
+        for (const auto& j : batch) if (j->draws) replayedLists_.fetch_add(1, std::memory_order_release);
         unsigned presents = 0;
         for (auto& j : batch) {
+            j->early.reset();
             j->list.reset();
             j->expanded.reset();
             j->parts.clear();
@@ -1004,7 +1041,7 @@ void Device::syncGpu()
 }
 
 // Moves the recorded list to the submit thread; at most two frames wait there.
-void Device::enqueue(bool present, uint32_t interval)
+void Device::enqueue(bool present, uint32_t interval, bool now)
 {
     std::unique_ptr<Job> job;
     {
@@ -1047,16 +1084,59 @@ void Device::enqueue(bool present, uint32_t interval)
         std::swap(job->packetCount, packetCount_);
         job->held.swap(held_);
     }
+    job->early.swap(early_);
     job->list.swap(list_);
+    job->early.setLastUse(true);
+    job->list.setLastUse(!deferred_);
     ++sentLists_;
     drawsSinceSent_ = 0;
+    early_.reset();
     list_.reset();
     if (!deferred_) resetEmitted();
     chunkCount_ = 0;
+    job->now = now;
+    job->draws = true;
     job->present = present;
     job->interval = interval;
     { std::lock_guard<std::mutex> lock(queueMutex_); queue_.push_back(std::move(job)); }
     queueCv_.notify_all();
+}
+
+// The second thread copies it while this one goes on, and the memory of the list does not grow by copying all of itself over and over. It is no list of
+// draws: the one that is being recorded stays the same, and its draws still come after.
+void Device::sendEarlyList()
+{
+    constexpr size_t kEnough = 2u << 20;
+    if (early_.data().size() < kEnough || !async_ || deferred_ || boundContext() || activeChildren()) return;
+    std::unique_ptr<Job> job;
+    {
+        std::unique_lock<std::mutex> lock(queueMutex_);
+        watchedWait(queueCv_, lock, "draw thread (buffers)", "room in queue_",
+                    [this] { return queue_.size() - pendingJobs_ < 8u; }, [this] { return queueState(); });
+        if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
+    }
+    if (!job) job.reset(new Job);
+    job->early.swap(early_);
+    job->early.setLastUse(true);
+    early_.reset();
+    job->now = job->present = job->draws = false;
+    { std::lock_guard<std::mutex> lock(queueMutex_); queue_.push_back(std::move(job)); }
+    queueCv_.notify_all();
+}
+
+// The end of a frame: what was drawn goes to the card, and whoever asks for it hears of it without the draws that follow.
+void Device::sendEvent()
+{
+    if (async_ && !deferred_ && aheadDraws_ && !queriesOpen_ && !boundContext() && !activeChildren()) enqueue(false, 0, false);
+}
+
+// What a level loads goes to the card as it comes. Nothing sent it before the next picture did, and by then one list held the textures of the level, and the
+// pages that carry them once more.
+void Device::sendUploads()
+{
+    constexpr size_t kEnough = 8u << 20;
+    if (list_.data().size() < kEnough || deferred_ || !aheadDraws_ || queriesOpen_ || boundContext() || activeChildren()) return;
+    flush();
 }
 
 void Device::flush()
@@ -1064,14 +1144,16 @@ void Device::flush()
     if (boundContext()) { refuseInContext("flush"); return; }   // a recorded list never sends itself
     if (activeChildren()) { static std::atomic<int> noted{0}; if (noted.fetch_add(1) < 4) log("[ctx] flush with recording contexts not joined yet (the engine joins before its first world draw); the owner list goes first"); }
     D9_DEVICE_LOCK();
-    if (list_.empty()) return;
+    if (list_.empty() && early_.empty()) return;
     const unsigned long long started = perfNow();
     if (async_) {
         enqueue(false, 0);
     } else {
+        if (!early_.empty()) gpuRef_->submit(early_);
         gpuRef_->submit(list_);
         ++sentLists_;
         drawsSinceSent_ = 0;
+        early_.reset();
         list_.reset();
         resetEmitted();
     }
@@ -1081,8 +1163,9 @@ void Device::flush()
 void Device::sendAhead(uint32_t atLeast)
 {
     if (deferred_ || !aheadDraws_ || drawsSinceSent_ < atLeast || queriesOpen_ || boundContext() || activeChildren()) return;
-    flush();        // with the submit thread, that one starts the card (submitMain)
-    if (!async_) gpuRef_->start();
+    if (async_) return enqueue(false, 0, false);        // the submit thread starts the card (submitMain)
+    flush();
+    gpuRef_->start(false);
 }
 
 ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UINT levels, DWORD usage,
@@ -1189,7 +1272,8 @@ HRESULT Device::CreateVertexBuffer(UINT length, DWORD usage, DWORD fvf, D3DPOOL 
     b->data.device = home();
     b->data.usage = usage;
     b->data.pool = pool;
-    b->data.memory.resize(length);
+    b->data.vertices = true;
+    b->data.allot(length);
     b->data.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Vertex, length, (usage & D3DUSAGE_DYNAMIC) != 0, nullptr);
     b->fvf = fvf;
     if (!b->data.buffer) {
@@ -1209,7 +1293,7 @@ HRESULT Device::CreateIndexBuffer(UINT length, DWORD usage, D3DFORMAT format, D3
     b->data.device = home();
     b->data.usage = usage;
     b->data.pool = pool;
-    b->data.memory.resize(length);
+    b->data.allot(length);
     b->data.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Index, length, (usage & D3DUSAGE_DYNAMIC) != 0, nullptr);
     b->format = format;
     if (!b->data.buffer) {
@@ -1266,6 +1350,8 @@ HRESULT Device::UpdateSurface(IDirect3DSurface9* source, const RECT* rect, IDire
     if (!from || !to || from->image->format != to->image->format) return D3DERR_INVALIDCALL;
     const uint32_t fromSub = from->face * from->image->levels + from->level;
     const uint32_t toSub = to->face * to->image->levels + to->level;
+    from->image->bringBack(fromSub);
+    to->image->bringBack(toSub);
     from->image->memoryFor(fromSub);
     to->image->memoryFor(toSub);
     const Level& a = from->image->data[fromSub];
@@ -1301,8 +1387,10 @@ HRESULT Device::UpdateTexture(IDirect3DBaseTexture9* source, IDirect3DBaseTextur
     for (uint32_t face = 0; face < a->image->faces; ++face) {
         for (uint32_t level = 0; level < b->image->levels && level + skip < a->image->levels; ++level) {
             const Level& from = a->image->at(face, level + skip);
+            a->image->bringBack(face * a->image->levels + level + skip);
             if (from.memory.empty()) continue;
             const uint32_t sub = face * b->image->levels + level;
+            b->image->bringBack(sub);
             b->image->memoryFor(sub);
             Level& to = b->image->data[sub];
             std::memcpy(to.memory.data(), from.memory.data(), std::min(to.memory.size(), from.memory.size()));
@@ -2058,6 +2146,9 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
                 perf.effectPlanApplies / perf.frames, perf.effectPlanPacks / perf.frames, perf.effectPlanFast / perf.frames, perf.effectPlanDynamic / perf.frames, perf.effectOldApplies / perf.frames);
         perf.effectPlanApplies = perf.effectOldApplies = perf.effectPlanPacks = perf.effectPlanFast = perf.effectPlanDynamic = 0;
         perf.effectPack = perf.effectPacks = perf.effectPackBytes = perf.effectPackSkips = 0;
+        if (const unsigned long long guests = g_guestLocks.exchange(0)) log("perf: %.1f locks/frame by other threads than the one that draws", static_cast<double>(guests) / perf.frames);
+        if (perf.dropPass) log("perf: %llu draws of the last %u frames came after the end of their pass", perf.dropPass, perf.frames);
+        perf.dropPass = 0;
         if (perf.lastWall && (perf.dropTarget || perf.dropShader || perf.dropLink || perf.dropPipeline || perf.dropIndices ||
                               perf.effectFailed))
             log("perf: dropped draws per frame: no target/declaration %llu, no shader %llu, link failed %llu, "
@@ -2090,6 +2181,17 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
         }
         if (async_) log("perf: submit thread busy %.2f ms/frame (chunk %u draws, %u parallel recorders; the draw thread's own submit above is then only the hand-off)",
                         consumerTicks_.exchange(0) * ms, chunkDraws_, gpuRef_->parallelWorkers());
+        {   // what the process holds, and what of it lies here
+            PROCESS_MEMORY_COUNTERS_EX m = {};
+            m.cb = sizeof m;
+            GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&m), sizeof m);
+            size_t lists = list_.data().room() + early_.data().room(), pages = 0;
+            { std::lock_guard<std::mutex> lock(queueMutex_); for (const auto& j : free_) lists += j->list.data().room() + j->early.data().room(); }
+            { const std::unique_lock<std::mutex> gpu = lockGpu(); pages = gpuRef_->uploadMemory(); }
+            log("perf: memory: %zu MB asked for, %zu present, %zu at most; copies of textures %lld, of buffers %lld, command lists %zu, upload pages %zu",
+                m.PrivateUsage >> 20, m.WorkingSetSize >> 20, m.PeakWorkingSetSize >> 20, g_heldBytes.textures.load() >> 20, g_heldBytes.buffers.load() >> 20,
+                lists >> 20, pages >> 20);
+        }
         if (split_) log("perf: translate thread busy %.2f ms/frame (stage 1 of BF2_DX_SPLIT)", translateTicks_.exchange(0) * ms);
         perf.listDraws = perf.listEffectBegins = 0;
         perf.effectCommit = perf.effectCommits = perf.effectSave = perf.effectApply = perf.effectRestore = perf.effect = perf.effectBegins = perf.draws = perf.prepare = perf.link = perf.pipeline = perf.flush = perf.present = 0;
@@ -2553,6 +2655,7 @@ HRESULT Query::Issue(DWORD flags)
     flushed = false;
     endedIn = device->sentLists();
     asked = 0;
+    if (type == D3DQUERYTYPE_EVENT && (flags & D3DISSUE_END)) device->active().sendEvent();
     return D3D_OK;
 }
 
@@ -2567,13 +2670,18 @@ HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
         device->flush(); // the query must have reached the GPU before it can be answered
     }
     flushed = true;
-    // [CHOSEN, not recovered] BF2_DX_FASTQUERY=1: an Event query is answered from the backend's atomic numbers, with no device lock and no try_lock; while it is
-    // not done the thread spins briefly with a pause, then waits on an OS event, so it does not take cache and power from the submit thread it waits for.
+    if (!device->listReplayed(endedIn)) {
+        for (int i = 0; i < 16; ++i) _mm_pause();
+        return S_FALSE;
+    }
+    // [CHOSEN, not recovered] An Event query is answered from the backend's atomic numbers, with no device lock and no try_lock: the submit thread holds the other
+    // way for as long as it translates a list, and the end of a frame that was long done had to wait for it. While it is not done the thread spins with a pause,
+    // then waits on an OS event. BF2_DX_SLOWQUERY=1 asks as before.
     if (type == D3DQUERYTYPE_EVENT && query && fastQueryOn()) {
         const int answer = device->gpu().queryPoll(query);
         if (answer == 1) { polls = 0; return S_OK; }
         if (answer == 0) {
-            if (++polls < 200) { for (int i = 0; i < 64; ++i) _mm_pause(); return S_FALSE; }
+            if (++polls < 4000) { for (int i = 0; i < 32; ++i) _mm_pause(); return S_FALSE; }        // some two milliseconds
             device->gpu().queryWait(query, 1);
             return S_FALSE;
         }

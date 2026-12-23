@@ -42,9 +42,40 @@ bool hasDirect3D11()
     return SUCCEEDED(hr);
 }
 
-std::string g_cacheFolder, g_mod;
+std::string g_cacheFolder, g_mod, g_profileFolder;
+const char* g_inUse = "d3d9";
+
+void makeFolders(const std::string& path)
+{
+    for (size_t at = path.find('\\', 3); at != std::string::npos; at = path.find('\\', at + 1))
+        CreateDirectoryA(path.substr(0, at).c_str(), nullptr);
+    CreateDirectoryA(path.c_str(), nullptr);
+}
 
 } // namespace
+
+void setCacheFolder(const std::string& folder)
+{
+    g_profileFolder = folder;
+    for (char& c : g_profileFolder) if (c == '/') c = '\\';
+    while (!g_profileFolder.empty() && g_profileFolder.back() == '\\') g_profileFolder.pop_back();
+}
+
+const char* rendererInUse() { return g_inUse; }
+void setRendererInUse(const char* name) { g_inUse = name; }
+
+void forgetShaders()
+{
+    if (g_cacheFolder.empty()) return;
+    WIN32_FIND_DATAA found;
+    const HANDLE search = FindFirstFileA((g_cacheFolder + "\\*.dxbc").c_str(), &found);
+    if (search != INVALID_HANDLE_VALUE) {
+        do if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) DeleteFileA((g_cacheFolder + "\\" + found.cFileName).c_str());
+        while (FindNextFileA(search, &found));
+        FindClose(search);
+    }
+    bf2d9::forgetPipelines();
+}
 
 void setMod(const std::string& folder)
 {
@@ -75,12 +106,16 @@ IDirect3D9* createDirect3D(unsigned sdkVersion)
     if (active()) {
         const bool d3d12 = wantsD3D12();
         bf2d9::log("renderer: Direct3D %d", d3d12 ? 12 : 11);
-        // compiled shaders are kept beside the game executable
-        char path[MAX_PATH] = {};
-        const DWORD length = GetModuleFileNameA(nullptr, path, sizeof path);
-        if (length && length < sizeof path) {
-            std::string folder(path, length);
-            g_cacheFolder = folder.substr(0, folder.find_last_of("\\/")) + "\\" + rendererName() + "-shader-cache";   // dx11-shader-cache or dx12-shader-cache: one per renderer
+        // The compiled shaders of a mod are kept in the profile of the player, dx11-shaders or dx12-shaders. The folder of the game may not be written to.
+        if (!g_profileFolder.empty()) g_cacheFolder = g_profileFolder + "\\" + rendererName() + "-shaders";
+        else {
+            char path[MAX_PATH] = {};
+            const DWORD length = GetModuleFileNameA(nullptr, path, sizeof path);
+            const std::string program(path, length < sizeof path ? length : 0);
+            if (!program.empty()) g_cacheFolder = program.substr(0, program.find_last_of("\\/")) + "\\" + rendererName() + "-shader-cache";
+        }
+        if (!g_cacheFolder.empty()) {
+            makeFolders(g_cacheFolder);
             setShaderCache(g_cacheFolder);
         }
         return bf2d9::createDirect3D9(environmentSet(d3d12 ? "BF2_GFX_DX12_DEBUG" : "BF2_GFX_DX11_DEBUG"), d3d12,

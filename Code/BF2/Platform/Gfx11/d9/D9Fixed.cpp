@@ -124,9 +124,10 @@ VertexShader* Device::fixedVertex(const VertexDeclaration& declaration)
     body += std::string("    o.diffuse = ") + (diffuse ? "diffuse" : "1") + ";\n";
     body += std::string("    o.specular = ") + (specular ? "specular" : "0") + ";\n";
 
-    uint32_t stages = 0;
+    // Without a pixel shader only the stages that are on count. A pixel shader has no stages: it reads every set that the vertices have.
+    const bool programmed = state.pixelShader != nullptr;
     bool used[8] = {};
-    for (; stages < 8 && state.stage[stages][D3DTSS_COLOROP] != D3DTOP_DISABLE; ++stages) {
+    for (uint32_t stages = 0; stages < 8 && (programmed || state.stage[stages][D3DTSS_COLOROP] != D3DTOP_DISABLE); ++stages) {
         const DWORD index = state.stage[stages][D3DTSS_TEXCOORDINDEX];
         if (index >> 16) stub("fixed function texture coordinate generation");
         const uint32_t set = index & 7;
@@ -136,6 +137,7 @@ VertexShader* Device::fixedVertex(const VertexDeclaration& declaration)
             inputs += ", float4 " + uv + " : TEXCOORD" + number(set);
         used[set] = true;
         const bool present = hasUsage(declaration, D3DDECLUSAGE_TEXCOORD, static_cast<BYTE>(set));
+        if (programmed && !present) continue;
         std::string source = present ? uv : "float4(0, 0, 0, 1)";
         outputs += "    float4 t" + number(stages) + " : TEXCOORD" + number(stages) + ";\n";
         if ((flags & 0xFF) != D3DTTFF_DISABLE && !transformed) {
@@ -148,7 +150,7 @@ VertexShader* Device::fixedVertex(const VertexDeclaration& declaration)
             }
         }
         body += "    o.t" + number(stages) + " = " + source + ";\n";
-        key += "," + number(set) + ":" + number(flags) + (present ? "" : "n");
+        key += "," + number(stages) + "=" + number(set) + ":" + number(flags) + (present ? "" : "n");
     }
 
     VertexShader*& shader = fixedVertex_[key];

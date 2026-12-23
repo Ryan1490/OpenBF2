@@ -3,6 +3,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include "../DrawingCard.h"
 #include "../Fullscreen.h"
 #include "../RhiCommandStream.h"
 #include "../RhiReflect.h"
@@ -137,7 +138,7 @@ public:
     void releaseChain() { if (chain_) chain_->SetFullscreenState(FALSE, nullptr); chain_.Reset(); }
     bool present(uint32_t interval) override;
     const std::string& adapterName() const override { return adapter_; }
-    void start() override { context_->Flush(); }
+    void start(bool) override { context_->Flush(); }
     bool resolvesDepth() const override { return context1_ != nullptr; }
     std::string lastError() const override;
     std::vector<std::string> debugMessages() override;
@@ -210,10 +211,12 @@ bool D3D11Device::init(const DeviceDesc& desc, std::string& error)
     UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
     if (desc.debugLayer) flags |= D3D11_CREATE_DEVICE_DEBUG;
     const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0 };
-    const D3D_DRIVER_TYPE type = desc.software ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE;
-    HRESULT hr = create(nullptr, type, nullptr, flags, levels, 2, D3D11_SDK_VERSION, &device_, nullptr, &context_);
+    ComPtr<IDXGIAdapter1> card;
+    if (!desc.software) card = drawingCard();
+    const D3D_DRIVER_TYPE type = desc.software ? D3D_DRIVER_TYPE_WARP : card ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE;
+    HRESULT hr = create(card.Get(), type, nullptr, flags, levels, 2, D3D11_SDK_VERSION, &device_, nullptr, &context_);
     if (hr == E_INVALIDARG)
-        hr = create(nullptr, type, nullptr, flags, levels + 1, 1, D3D11_SDK_VERSION, &device_, nullptr, &context_);
+        hr = create(card.Get(), type, nullptr, flags, levels + 1, 1, D3D11_SDK_VERSION, &device_, nullptr, &context_);
     if (FAILED(hr)) {
         check(hr, "D3D11CreateDevice");
         error = lastError();
