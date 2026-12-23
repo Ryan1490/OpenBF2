@@ -1150,6 +1150,10 @@ void BF2Engine::initDefaultSettings()
     //                              name                          save  set   default
     sm->registerUserVar("GSPerfLogAtPlayerCount",       true,  io::VariableSet(0));  // 30
     sm->registerUserVar("GSUseObjectCache",             true,  io::VariableSet(0));  // bool
+#if !DEDICATED
+    sm->registerUserVar("GSShadersAtMenu",              true,  io::VariableSet(0));  // bool. [CHOSEN, not recovered] docs/loading.md: 0 in the file of a
+                                                                                     // mod, which keeps it; absent it is not written
+#endif
     sm->registerUserVar("GSInterpolationTime",          true,  io::VariableSet(0));  // 100
     sm->registerUserVar("GSExtrapolationTime",          true,  io::VariableSet(0));  // 1200
     sm->registerUserVar("GSDefaultLatencyCompensation", true,  io::VariableSet(0));  // 0.1f
