@@ -50,6 +50,11 @@
 #include "../RotationalBundleTemplate.h"
 #include "RotationalBundle.h"                                  // getCurrentRotation
 #include "Kit.h"                                               // reviveAnimations' geometry gate
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+namespace dice { namespace hfe { namespace world { namespace localbody {
+void capture(const void*,float,float,float);
+}}}}
+#endif
 #include "../../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 
 #if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
@@ -698,6 +703,10 @@ void Soldier::updateAnimationSystems(float dt)
 
 #if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
     const unsigned graphDirection = locomotion::direction(movement.x, movement.z);
+#endif
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+    if (!m_characterMode && !m_byte27F[1])
+        localbody::capture(this,movement.x,movement.z,horizontalSpeed);
 #endif
     const float verticalSpeed = speed.y;
     movement.y = speed.y;

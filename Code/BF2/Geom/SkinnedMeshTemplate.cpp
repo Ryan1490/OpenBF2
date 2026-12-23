@@ -24,6 +24,9 @@
 #include <map>
 #include <sstream>
 #include <vector>
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P
+#include "BodyFilter.h"
+#endif
 
 namespace dice {
 namespace hfe {
@@ -737,6 +740,12 @@ void SkinnedMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* strea
     // The totals are reduced by what was skipped, not recomputed.
     m_indexCount  -= skippedIndices;                   // +0xB8
     m_vertexCount -= skippedVertices;                  // +0xB4
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P
+    if (hybrid::staged()==static_cast<MeshTemplate*>(this)) {
+        hybrid::staged()=nullptr;
+        buildBodyIndices(*this);
+    }
+#endif
 
     ::dice::hfe::dx9rend::textureManagerSwapDefaultMipClass(savedMipClass);
 }

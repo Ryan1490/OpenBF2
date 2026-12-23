@@ -11,6 +11,9 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "MeshTemplate.h"
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P
+#include "HybridBody.h"
+#endif
 #include "../RendDX9/RendDX9Math.h"   // rendmath::unitScale (sub_1007B220)
 
 #include "../../RendDX9Abi/BfMemory.h"
@@ -548,6 +551,9 @@ void MeshTemplate::readGeometry(renddx9abi::HostNonlinearStream* stream)
         cursor += 8;
     }
 
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P
+    hybrid::staged()=hybrid::enabled() && hybrid::format(attributes,attributeCount) ? this : nullptr;
+#endif
     m_vertexDeclaration = dx9rend::vertexDeclarationCreate(attributes);
     ::renddx9abi::engineFree(attributes);
 

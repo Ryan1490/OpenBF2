@@ -102,6 +102,9 @@
 #include "../../Main/Game.h"                         // isDedicated() - the same arm (inline true on the server)
 #include "../../../Scene/Object/WorldObjTemplPortal/PortalManager.h"   // purgePortalPassingObject (SimpleObject)
 #include "../../../Scene/Object/ObjectUtil.h"    // setNetworkableComp
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+#include "FirstPersonBody.h"
+#endif
 
 namespace dice {
 namespace hfe {
@@ -1987,10 +1990,32 @@ Soldier::~Soldier()
     }
 }
 
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+namespace localbody {
+static View view{};
+static const void* mover=nullptr;
+static hybrid::Motion motion{};
+void capture(const void* owner,float x,float z,float speed) {
+    if (hybrid::enabled()) { mover=owner; motion={x,z,speed}; }
+}
+// Borrowed for the same visual frame as the native geometry and bones.
+// Never publish a stale packet to another soldier, camera or spawn.
+extern "C" __declspec(dllexport) bool BF2_LocalBodyV1(
+    const void* geometry,const void* bones,hybrid::Packet* out) {
+    if (!view.ready || view.geometry!=geometry || view.arms!=bones || !out) return false;
+    *out={view.body.mesh,view.kit.mesh,view.kitGeom,view.absolute,view.pose,view.phase};
+    return true;
+}
+}
+#endif
 // Deletes the ragdoll and both owned skeleton/animation-system pairs, clearing their pointers.
 // BF2.exe 0x0061C9D0; bf2_w32ded.exe 0x005BC150; ELF 0x081B25C0.
 void Soldier::releaseAnimation()
 {
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+    if (localbody::view.owner==this) localbody::view.release();
+    if (localbody::mover==this) localbody::mover=nullptr;
+#endif
     if (m_ragDoll)
     {
         delete m_ragDoll;                                   // ~RagDoll + operator delete
@@ -2031,6 +2056,42 @@ void Soldier::handleVisualUpdate(float deltaTime, float)
     }
 
     applyAnimationsOnSkeleton(deltaTime, true);                           // tail call, 0x81B5D60
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+    auto& view=localbody::view;
+    if (m_characterMode!=0 || !hybrid::enabled()) return;
+    auto* player=playerManager ? playerManager->getLocalHumanPlayer() : nullptr;
+    if (!player || player!=getOccupingPlayer()) {
+        if (view.owner==this) view.ready=false;
+        return;
+    }
+    if (view.owner!=this) { view.release(); view.owner=this; }
+    auto* arms=static_cast<anim::Skeleton*>(m_animSkeleton);
+    void* geometry=object_detail::LayoutAccess::geometry(this);
+    if (m_ragDoll || m_isManDown || m_ladderId || !player->hasFirstPersonView() ||
+        player->getVehicle()!=static_cast<IObject*>(this) || !geometry || !arms ||
+        !arms->m_transforms || !m_soldierTemplate || localbody::mover!=this) {
+        view.ready=false; return;
+    }
+    if (view.geometry!=geometry || view.arms!=arms->m_transforms) view.ready=false;
+    view.geometry=geometry; view.arms=arms->m_transforms;
+    const bool solved=view.evaluate(m_soldierTemplate->getSkeleton3P(),m_animationSystem3P,
+                                    localbody::motion,unsigned(m_pose),getIsSprinting(),deltaTime);
+    if (solved) {
+        view.body.bind(geometry);
+        void* kit=m_kit ? object_detail::LayoutAccess::geometry(m_kit) : nullptr;
+        view.kit.bind(kit);
+        view.kitGeom=kit ? geometry_part::getSubgeom(kit) : -1;
+    }
+    view.ready=solved && view.body.mesh;
+    static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+    if (scripted) {
+        static unsigned samples=0;
+        if ((samples++%30)==0)
+            std::fprintf(stderr,"BF2_HYBRID pose=%d speed=%.2f gait=%u phase=%.3f ready=%d kit=%d feet=%.3f/%.3f\n",
+                m_pose,localbody::motion.speed,view.gait,view.phase,int(view.ready),view.kitGeom,
+                view.absolute[3].m[13],view.absolute[8].m[13]);
+    }
+#endif
 }
 
 // Updates ragdoll presentation, animation, device deployment and movement cooldowns.
@@ -3326,6 +3387,9 @@ void Soldier::setCharacterMode(int mode)
 {
     if (mode == m_characterMode)
         return;
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+    if (localbody::view.owner==this) localbody::view.ready=false;
+#endif
     m_characterMode = mode;
     applyAnimationsOnSkeleton(0.0f, true);                   // [FRONTIER]
 }
