@@ -30,6 +30,7 @@
 #include "BoxCorners.h"                    // worldHeight's eight-corner box
 #include "../RendDX9/SteadyImage.h"        // [CHOSEN, not recovered] docs/steady-image.md
 #include "SunShadows.h"                       // [CHOSEN, not recovered] docs/sun-shadows.md
+#include "../RendMisc/ShownThing.h"           // [CHOSEN, not recovered] docs/kits.md
 #include "Weather/WeatherFx.h"                // [CHOSEN, not recovered] docs/weather.md
 #include <cmath>
 #include <cstring>
@@ -298,6 +299,21 @@ void BundledMesh::draw(void*,void*,void*)
         if(!templ->getIsDynamic())
         { color.x*=m_shadowFade;color.y*=m_shadowFade;color.z*=m_shadowFade; }
         copy3(record.color,color);
+    }
+    if(m_fov==kShownField)                      // [CHOSEN, not recovered] a thing on a page: one lamp over the left shoulder, a weak one from the right
+    {
+        const Mat4& eye=slot<const Mat4&>(slot<void*>(dx9rend::g_Renderer,0x48),0x64);
+        static const float lamps[2][7]={{-0.9f,1.0f,-0.2f,1.0f/25.0f,1.15f,1.10f,1.02f},{1.5f,0.1f,0.9f,1.0f/16.0f,0.34f,0.40f,0.50f}};    // place, range, colour
+        for(const float (&lamp)[7]:lamps)
+        {
+            RaLightRecord record;
+            std::memset(&record,0,sizeof record);
+            for(int i=0;i<3;++i)record.position[i]=eye.m[12+i]+lamp[0]*eye.m[i]+lamp[1]*eye.m[4+i]+lamp[2]*eye.m[8+i];
+            record.invRangeSq=lamp[3];
+            for(int i=0;i<3;++i)record.color[i]=lamp[4+i];
+            record.float3C=record.float40=1.0f;
+            m_lightRecords.push_back(record);
+        }
     }
     float damagePulse=0.0f;
     const float epsilon=1.1920928955078125e-7f;

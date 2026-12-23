@@ -8,6 +8,7 @@
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/ObjectLayoutAccess.h"
 #include "../../Core/WeakPtr.h"
+#include "../../RendMisc/ShownThing.h"
 
 #include <algorithm>
 #include <cmath>
@@ -20,8 +21,6 @@ namespace kits {
 namespace weaponshow {
 
 namespace {
-
-const float kField = 0.82f;                     // how high the view is in which a soldier sees his weapon, radians
 
 struct State
 {
@@ -50,7 +49,7 @@ bool ready(world::IObject* object, const Mat4& place, Bounds& bounds)
     bool there = true;
     if (void* const geometry = L::geometry(object))
     {
-        world::geometry_part::setFov(geometry, kField);
+        world::geometry_part::setFov(geometry, kShownField);
         world::geometry_part::setFirstPerson(geometry, 1u);
         world::geometry_part::setSubgeom(geometry, 0);
         world::geometry_part::setLod(geometry, 0);
@@ -116,7 +115,7 @@ void stand(const Mat4& camera)
     if (!ready(object, Mat4::getIdentity(), bounds) || bounds.most[0] < bounds.least[0])
         return;
     float rows[12];
-    standing(bounds, s.region, s.turned, std::tan(0.5f * kField), s.aspect, rows);
+    standing(bounds, s.region, s.turned, std::tan(0.5f * kShownField), s.aspect, rows);
     Mat4 place = camera;
     const float* const c = camera.m;
     for (int row = 0; row < 4; ++row)

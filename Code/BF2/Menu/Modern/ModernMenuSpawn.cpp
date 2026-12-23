@@ -191,7 +191,9 @@ void Spawn::bind(Rml::DataModelConstructor& model)
     });
     model.BindEventCallback("spawnSlot", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         const int slot = told.empty() ? -1 : told[0].Get<int>();
-        if (slot < 0 || slot >= static_cast<int>(m_now.slots.size()) || (m_now.slots[slot].items.size() < 2 && m_now.slots[slot].fits.empty()))
+        // One thing alone opens only to be looked at.
+        if (slot < 0 || slot >= static_cast<int>(m_now.slots.size())
+            || (m_now.slots[slot].items.size() < 2 && m_now.slots[slot].fits.empty() && !m_game.spawnViews()))
             return;
         m_game.sound("buttonPress");
         open(m_now.slots[slot].slot == m_open ? -1 : slot);
@@ -397,7 +399,7 @@ void Spawn::fillItems()
             fits.back().fits.push_back({ fit.id, worded("fit.is." + fit.name, fit.name), fit.chosen });
             fits.back().fits.front().chosen = fits.back().fits.front().chosen && !fit.chosen;
         }
-    if (items.size() < 2 && fits.empty())       // his other class has nothing to choose there
+    if (items.empty() || (items.size() < 2 && fits.empty() && !m_game.spawnViews()))       // his other class has nothing to choose there
         m_open = -1;
     put(m_choosing, m_open >= 0, "spawnChoosing");
     if (m_open >= 0)                            // what is seen while it closes stays
