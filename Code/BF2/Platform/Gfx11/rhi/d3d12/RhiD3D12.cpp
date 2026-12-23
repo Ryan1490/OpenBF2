@@ -1115,6 +1115,7 @@ PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
     p.SampleDesc.Count = std::max(1u, desc.samples);
     p.BlendState.AlphaToCoverageEnable = desc.blend.alphaToCoverage;
     p.RasterizerState.MultisampleEnable = TRUE;
+    p.RasterizerState.ForcedSampleCount = desc.raster.pixelCentre ? 1 : 0;
 
     switch (desc.topology) {
     case Topology::PointList: out->topology = D3D_PRIMITIVE_TOPOLOGY_POINTLIST; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT; break;

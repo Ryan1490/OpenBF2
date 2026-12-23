@@ -12,7 +12,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <deque>
 #include <future>
 #include <set>
 #include <string>
@@ -793,7 +792,7 @@ const bf2rhi::PipelineRef& Device::drawPipeline(const DWORD (&rs)[256], const bf
         D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_BLENDOP, D3DRS_SEPARATEALPHABLENDENABLE,
         D3DRS_SRCBLENDALPHA, D3DRS_DESTBLENDALPHA, D3DRS_BLENDOPALPHA,
         D3DRS_COLORWRITEENABLE, D3DRS_COLORWRITEENABLE1, D3DRS_COLORWRITEENABLE2, D3DRS_COLORWRITEENABLE3,
-        D3DRS_ADAPTIVETESS_Y, D3DRS_POINTSIZE, D3DRS_MULTISAMPLEMASK };
+        D3DRS_ADAPTIVETESS_Y, D3DRS_POINTSIZE, D3DRS_MULTISAMPLEMASK, D3DRS_MULTISAMPLEANTIALIAS };
     PipelineInputs in;
     std::memset(&in, 0, sizeof in);
     static_assert(sizeof kPipelineStates / sizeof kPipelineStates[0] <= sizeof in.render / sizeof in.render[0], "room for every state");
@@ -889,6 +888,12 @@ const bf2rhi::PipelineRef& Device::drawPipeline(const DWORD (&rs)[256], const bf
     if (depth) d.depthFormat = depth->format;
     d.samples = in.samples;
     if (d.samples > 1) d.sampleMask = rs[D3DRS_MULTISAMPLEMASK];
+    // The HUD, the menus and the last full-screen passes are drawn so (BF2Render.cpp): their edges run through pixel centres, and with the usual
+    // samples the first row and column of the screen would be covered by half.
+    if (d.samples > 1 && !depth && !rs[D3DRS_MULTISAMPLEANTIALIAS]) {
+        d.raster.pixelCentre = true;
+        d.blend.alphaToCoverage = false;
+    }
     slot.pipeline = pipelineFor(pipelines_, *gpuRef_, d);
     slot.in = in;
     return slot.pipeline;
@@ -1775,21 +1780,10 @@ void Device::bindVertexStream(uint32_t i)
     const uint32_t target = convertedStride_[i];
     static const bool noConvCache = std::getenv("BF2_DX_B_NOCONVCACHE") != nullptr; // [TEMP bisect] converted VB cache off
     if (!slot.buffer || slot.generation != data.generation || noConvCache) {
-        {   // [TEMP dx conv] RETIRE-WHEN RW-undergrowth-dx11
-            static unsigned n = 0, total = 0;
-            ++total;
-            if (n < 40 || total % 500 == 0) {
-                ++n;
-                std::fprintf(stderr, "[TEMP dx conv] #%u dynamic %d size %zu stride %u elements %zu generation %u\n", total,
-                             (data.usage & D3DUSAGE_DYNAMIC) ? 1 : 0, data.memory.size(), stride, converted_[i].size(), data.generation);
-            }
-        }
         std::vector<uint8_t> out;
         convertStream(i, 0, data.memory.size() / stride, out);
-        // keep the replaced copy alive for a while: the GPU may still read it (a few frames in flight)
-        static std::deque<bf2rhi::BufferRef> retired;
-        if (slot.buffer) retired.push_back(slot.buffer);
-        while (retired.size() > 2048) retired.pop_front();
+        // The copy that is replaced lives as long as a list or the card needs it (CommandList::keep, D3D12Buffer). Kept in a static it outlived the
+        // device, whose driver then waited for its own threads while this library was unloaded, and the game did not close.
         slot.buffer = gpuRef_->createBuffer(bf2rhi::BufferKind::Vertex, static_cast<uint32_t>(out.size()), false, nullptr);
         if (slot.buffer) list_.updateBuffer(slot.buffer, 0, out.data(), static_cast<uint32_t>(out.size()), false);
         slot.generation = data.generation;

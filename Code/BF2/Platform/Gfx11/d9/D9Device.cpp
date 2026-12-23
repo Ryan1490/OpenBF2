@@ -20,6 +20,8 @@
 #include <mutex>
 #include <vector>
 #include <windows.h>
+#include <dxgi.h>
+#include <wrl/client.h>
 #include <tlhelp32.h>
 #include <psapi.h>
 
@@ -169,6 +171,27 @@ std::vector<std::string> debugMessages(IDirect3DDevice9* device)
     return d->gpu().debugMessages();
 }
 
+namespace {
+
+// The version of the display driver, as Direct3D 9 gives it. The menu compares it with the oldest one it accepts and asks for a newer driver.
+LARGE_INTEGER driverVersion()
+{
+    LARGE_INTEGER version;
+    version.QuadPart = 0x7FFFFFFF7FFFFFFFLL;    // unknown: never too old
+    using Create = HRESULT(WINAPI*)(REFIID, void**);
+    const HMODULE dxgi = LoadLibraryW(L"dxgi.dll");
+    const Create create = dxgi ? reinterpret_cast<Create>(GetProcAddress(dxgi, "CreateDXGIFactory1")) : nullptr;
+    Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
+    Microsoft::WRL::ComPtr<IDXGIAdapter> card;
+    LARGE_INTEGER found;
+    if (create && SUCCEEDED(create(IID_PPV_ARGS(&factory))) && SUCCEEDED(factory->EnumAdapters(0, &card)) &&
+        SUCCEEDED(card->CheckInterfaceSupport(__uuidof(IDXGIDevice), &found)))
+        version = found;
+    return version;
+}
+
+} // namespace
+
 HRESULT Direct3D::GetAdapterIdentifier(UINT adapter, DWORD, D3DADAPTER_IDENTIFIER9* out)
 {
     if (adapter || !out) return D3DERR_INVALIDCALL;
@@ -183,7 +206,7 @@ HRESULT Direct3D::GetAdapterIdentifier(UINT adapter, DWORD, D3DADAPTER_IDENTIFIE
     if (id) out->VendorId = std::strtoul(id + 4, nullptr, 16);
     id = std::strstr(device.DeviceID, "DEV_");
     if (id) out->DeviceId = std::strtoul(id + 4, nullptr, 16);
-    out->DriverVersion.QuadPart = 0x7FFF000000000000LL;
+    out->DriverVersion = driverVersion();
     return D3D_OK;
 }
 
@@ -755,8 +778,8 @@ void Device::submitMain()
         {
             std::unique_lock<std::mutex> lock(queueMutex_);
             std::deque<std::unique_ptr<Job>>& source = split_ ? ready_ : queue_;
-            watchedWait(queueCv_, lock, "submit thread", "a job from the draw thread",
-                        [this, &source] { return (!source.empty() && !source.front()->pending) || (submitStop_ && (!split_ || translateDone_)); }, [this] { return queueState(); });
+            // no word about a long wait: nothing is drawn while a level loads
+            queueCv_.wait(lock, [this, &source] { return (!source.empty() && !source.front()->pending) || (submitStop_ && (!split_ || translateDone_)); });
             if (source.empty() || source.front()->pending) return;
             // a job with a present ends the batch: the present runs after the lists before it and itself
             do {
@@ -1345,6 +1368,9 @@ HRESULT Device::GetDepthStencilSurface(IDirect3DSurface9** out)
 bf2rhi::PassDesc Device::drawPass() const
 {
     bf2rhi::PassDesc pass = targetPass();
+    // Drawn by pixel centres (drawPipeline), which wants no depth buffer. The last full-screen passes leave it bound without using it.
+    if (pass.depth && pass.depth->samples > 1 && !state.render[D3DRS_MULTISAMPLEANTIALIAS] && !state.render[D3DRS_ZENABLE] && !state.render[D3DRS_STENCILENABLE])
+        pass.depth.reset();
     static const bool off = std::getenv("BF2_DX_NOREADONLYDEPTH") != nullptr;
     if (off || !pass.depth || pass.depth->samples > 1 || !(pass.depth->usage & bf2rhi::UsageSampled)) return pass;
     const DWORD(&rs)[256] = state.render;
@@ -1681,7 +1707,7 @@ void Device::pixelProbe()
         }
         return c;
     }();
-    if (!cfg.on || g_presentCount.load() != cfg.frame) return;
+    if (!cfg.on || g_presentCount.load() % std::max(1ull, cfg.frame)) return;
     if (deferred_) {
         static bool said = false;
         if (!said) { said = true; log("[pixel] BF2_DX_PIXEL needs immediate mode (no DEFER/SPLIT): off"); }
@@ -1713,16 +1739,17 @@ void Device::dumpFrameIfAsked()
 {
     diagDrawIndex() = 0;
     g_presentCount.fetch_add(1);
-    {   // Watchdog: a Present is missing for more than 5 s -> one log line per 5 s (no device access, so it cannot deadlock)
+    {   // BF2_DX_WATCHDOG=1: a Present is missing for more than 5 s -> one log line per 5 s (no device access, so it cannot deadlock). Loading a level is silent as long.
         g_lastPresentTick.store(GetTickCount64());
         static const bool started = [] {
+            if (!std::getenv("BF2_DX_WATCHDOG")) return false;
             std::thread([] {
                 for (;;) {
                     Sleep(5000);
                     const unsigned long long last = g_lastPresentTick.load();
                     const unsigned long long now = GetTickCount64();
                     if (last && now - last > 5000)
-                        std::fprintf(stderr, "[watchdog] no Present for %llu s (game thread or draw thread stuck; see dump hints in dx-mt-design.md)\n", (now - last) / 1000);
+                        std::fprintf(stderr, "[watchdog] no Present for %llu s (game thread or draw thread stuck)\n", (now - last) / 1000);
                 }
             }).detach();
             return true;
@@ -2058,11 +2085,6 @@ HRESULT Device::SetRenderState(D3DRENDERSTATETYPE id, DWORD value)
     if (static_cast<unsigned>(id) >= 256) return D3DERR_INVALIDCALL;
     touch(state.render[id]);
     state.render[id] = value;
-    // [TEMP] first few vendor alpha-to-coverage codes seen (D3DRS_ADAPTIVETESS_Y 'ATOC', D3DRS_POINTSIZE 'A2M0'/'A2M1')
-    if ((id == D3DRS_ADAPTIVETESS_Y || id == D3DRS_POINTSIZE) && value > 0x1000000u) {
-        static int shown = 0;
-        if (shown++ < 6) log("[TEMP a2c] SetRenderState(%d) = 0x%08X", static_cast<int>(id), static_cast<unsigned>(value));
-    }
     return D3D_OK;
 }
 

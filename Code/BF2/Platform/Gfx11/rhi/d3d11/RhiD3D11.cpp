@@ -475,7 +475,14 @@ PipelineRef D3D11Device::createPipeline(const PipelineDesc& desc)
     // D3D9 bias is a fraction of the depth range; D3D11 counts 24-bit depth steps.
     r.DepthBias = depthBiasSteps(desc.raster.depthBias, desc.depthFormat == Format::D16, desc.depthFormat == Format::D32F);
     r.SlopeScaledDepthBias = desc.raster.slopeBias;
-    if (!check(device_->CreateRasterizerState(&r, &out->raster), "CreateRasterizerState")) return nullptr;
+    if (desc.raster.pixelCentre) {
+        const D3D11_RASTERIZER_DESC1 one = { r.FillMode, r.CullMode, r.FrontCounterClockwise, r.DepthBias, r.DepthBiasClamp, r.SlopeScaledDepthBias,
+                                             r.DepthClipEnable, r.ScissorEnable, r.MultisampleEnable, r.AntialiasedLineEnable, 1 };
+        ComPtr<ID3D11Device1> device1;
+        ComPtr<ID3D11RasterizerState1> raster1;
+        if (SUCCEEDED(device_.As(&device1)) && SUCCEEDED(device1->CreateRasterizerState1(&one, &raster1))) out->raster = raster1;
+    }
+    if (!out->raster && !check(device_->CreateRasterizerState(&r, &out->raster), "CreateRasterizerState")) return nullptr;
 
     auto compare = [](Compare c) { return static_cast<D3D11_COMPARISON_FUNC>(static_cast<int>(c) + 1); };
     auto stencil = [](StencilOp op) { return static_cast<D3D11_STENCIL_OP>(static_cast<int>(op) + 1); };

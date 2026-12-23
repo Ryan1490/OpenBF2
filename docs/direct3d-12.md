@@ -29,6 +29,7 @@ took.
 |---|---|
 | A depth texture (`D16`, `D24X8`, `D24S8`) is compared, not read (`fx/DepthSamplers.cpp`) | Direct3D 9 drivers do so. The effects of the game count on it on NVIDIA cards, and so do the sun shadows. `INTZ`, `DF24` and `DF16` return the depth |
 | Instancing, the `NULL` colour format, `D3DRS_MULTISAMPLEMASK` | sun shadows and the fade between levels of detail |
+| `D3DRS_MULTISAMPLEANTIALIAS` off: the pixel centre decides for all samples of a pixel | the HUD, the menus and the last full-screen passes are drawn so; the edges of their pictures were covered by half, and a line of the picture below showed through at the top and at the left of the screen |
 | Direct3D 12: a multisampled target stays a target between passes, and depth buffers name the value they are cleared to | every write to a static buffer ends a pass; the card expanded the whole compressed picture each time |
 | `StretchRect` of a multisampled depth buffer, the nearest sample of each pixel | effects that read the depth of the scene ([Sun rays](sun-rays.md)) |
 | Only the vertices of a draw are converted | smoke and other particles converted their whole buffer for each draw |
@@ -39,6 +40,9 @@ took.
 | A query that is asked for without `D3DGETDATA_FLUSH` sends nothing by itself | to know whether the sun is hidden, the scene was cut in two in every frame |
 | A draw finds its pipeline by the values it is made from | the whole description was made again for each draw |
 | `SetStreamSource` of nothing to a stream above 7 succeeds | the game empties the 16 streams of its caps at the end |
+| The version of the driver is the real one, asked of DXGI | the menu told the player to install a newer driver |
+| No object of the card is held by a static or by a thread: the last pipeline of each thread, 2,048 replaced vertex buffers | the last of them went when this library was unloaded; the driver then waits for its own threads for ever, and the game did not close |
+| `BF2_DX_WATCHDOG=1` for the line about a picture that does not come; its thread is not started otherwise | it wrote one during every loading |
 
 ## Speed
 

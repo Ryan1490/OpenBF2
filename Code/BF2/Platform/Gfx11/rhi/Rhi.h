@@ -47,6 +47,8 @@ struct RasterState {
     Cull cull = Cull::Back;          // clockwise triangles are front facing, as in D3D9's default
     Fill fill = Fill::Solid;
     bool scissor = false;
+    // D3DRS_MULTISAMPLEANTIALIAS FALSE on a multisampled target: the pixel centre decides for every sample. Only in a pass without depth.
+    bool pixelCentre = false;
     float depthBias = 0.0f, slopeBias = 0.0f; // D3D9 units: fraction of the depth range
 };
 struct StencilFace {
