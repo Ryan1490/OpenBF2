@@ -30,7 +30,6 @@
 namespace dice {
 namespace hfe {
 namespace geom {
-extern IBase* g_Terrain;                                            // null without a level
 void meshShaderNames(std::vector<std::string>& names);              // StaticMeshTemplate.cpp
 }
 namespace dx9rend {
@@ -78,6 +77,7 @@ struct Work
 Work g_work;
 int  g_atMenu = -1;             // openbf2.shaderCache.atMenu; below 0: as the mod says
 bool g_loading = false;
+bool g_level = false;           // one is there, or loads. The singletons of a level cannot tell: they are there at the menu too
 bool g_handing = false;         // the threads end what they had begun while the level loads its objects
 
 bool wanted()
@@ -120,8 +120,10 @@ void rest(Work::State state)
 void beginUnlessThere()
 {
     begin(Work::Listing);
-    if (effectManagerAllCached())
-        rest(Work::Idle);
+    if (!effectManagerAllCached())
+        return;
+    ::renddx9abi::logf("ShaderPreparation: %s has had all of them since the shaders of the mod last changed", g_work.folder.c_str());
+    rest(Work::Idle);
 }
 
 void list()
@@ -147,6 +149,7 @@ void look()
         return;
     if (g_work.missing.empty())
     {
+        ::renddx9abi::logf("ShaderPreparation: all %u effects are in %s", static_cast<unsigned int>(g_work.names.size()), g_work.folder.c_str());
         effectManagerSetAllCached();
         return rest(g_work.asked ? Work::Done : Work::Idle);
     }
@@ -161,6 +164,8 @@ void look()
         return;
     }
     // A single one, or a process that compiles on one thread only: the level does it.
+    ::renddx9abi::logf("ShaderPreparation: %u of %u effects are not in %s and are left to the level",
+                       static_cast<unsigned int>(g_work.missing.size()), static_cast<unsigned int>(g_work.names.size()), g_work.folder.c_str());
     rest(g_work.asked && g_work.missing.size() > 1 ? Work::Failed : Work::Idle);
 }
 
@@ -205,7 +210,7 @@ void pause()
 
 } // namespace
 
-void shaderPreparationFrame(bool atMenu)
+void shaderPreparationFrame()
 {
     Work& w = g_work;
     if (!wanted() || !g_effectManager)
@@ -220,7 +225,7 @@ void shaderPreparationFrame(bool atMenu)
         w.frames = 0;
         return;
     }
-    if (!atMenu)
+    if (g_level)
         return pause();
     switch (w.state)
     {
@@ -257,12 +262,15 @@ void shaderPreparationFrame(bool atMenu)
 void shaderPreparationLevel(bool loading)
 {
     g_loading = loading;
+    g_level = true;
     if (!loading)
         return shaderPreparationHandOver();
     g_handing = g_effectManager && g_work.state == Work::Running;
     if (g_handing)
         effectManagerStopPreparing(false);
 }
+
+void shaderPreparationLevelGone() { g_loading = g_level = false; }
 
 void shaderPreparationHandOver()
 {
@@ -282,7 +290,7 @@ void shaderPreparationEnd()
 
 void shaderPreparationRebuild()
 {
-    if (!g_effectManager || g_loading || geom::g_Terrain)
+    if (!g_effectManager || g_level)
         return;
     if (g_work.state == Work::Running)
         effectManagerStopPreparing(true);

@@ -973,6 +973,7 @@ void RD9_THUNK renderer_handleECCoreEvent(void* self RD9_THUNK_EDX,
     // Unloads renderer state, environment/hemi maps, vegetation, and particle systems.
     case 13:
     {
+        Ra::shaderPreparationLevelGone();               // [CHOSEN, not recovered] docs/loading.md, "At the menu"
         geom::lightManagerRestoreShadowSettings();      // [CHOSEN, not recovered] docs/retail-fixes.md
         // 1002F4E2..1002F4F1: `mov edx, [esi-538h]; lea ecx, [esi-538h]; xor edi, edi; push edi;
         // call [edx+0B8h]` - a virtual call on the Renderer with the literal 0.
@@ -2446,7 +2447,7 @@ namespace { void raConstantsSetSunColor(const Vec3& colour); }   // sub_100387E0
 bool Renderer::renderFrame(double time, float deltaTime)
 {
     const measure::Frame measured;                           // [CHOSEN, not recovered] docs/render-measure.md
-    Ra::shaderPreparationFrame(!geom::g_Terrain);            // [CHOSEN, not recovered] docs/loading.md, "At the menu"
+    Ra::shaderPreparationFrame();                            // [CHOSEN, not recovered] docs/loading.md, "At the menu"
 
     float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
 

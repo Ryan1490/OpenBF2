@@ -10,8 +10,9 @@ namespace hfe {
 namespace dx9rend {
 namespace Ra {
 
-void shaderPreparationFrame(bool atMenu);       // once in every frame, from the thread that draws
+void shaderPreparationFrame();                  // once in every frame, from the thread that draws
 void shaderPreparationLevel(bool loading);      // a level begins to load, which goes before, or has loaded
+void shaderPreparationLevelGone();              // the player is at the menu again, or another level comes
 void shaderPreparationHandOver();               // the level has effects of its own to compile now
 void shaderPreparationEnd();                    // the renderer goes
 void shaderPreparationRebuild();                // forgets the compiled shaders of this mod and renderer, and makes them again; at the menu only
