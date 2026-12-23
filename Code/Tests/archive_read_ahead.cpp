@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 
 using dice::hfe::io::ArchiveReadAhead;
 namespace {
@@ -176,13 +177,19 @@ void checkOwnArchive()
         const unsigned long offset = entries[100].position.pos_in_zip_directory;
         check(offset > 0, "an entry has a place in the directory");
         damage(2000);                              // inside the data of the first entries
-        ArchiveReadAhead ahead(entries);
-        unsigned refused = 0;
-        for (std::size_t i = 0; i < entries.size(); ++i)
+        // A quick caller has them all before a thread has opened the archive, and that proves nothing: once more, and a little later.
+        unsigned refused = 200;
+        for (int wait = 0; wait < 40 && refused == 200; ++wait)
         {
-            char* const contents = ahead.take(entries[i].key);
-            if (!contents) ++refused;
-            std::free(contents);
+            ArchiveReadAhead ahead(entries);
+            std::this_thread::sleep_for(std::chrono::milliseconds(10 * wait));
+            refused = 0;
+            for (std::size_t i = 0; i < entries.size(); ++i)
+            {
+                char* const contents = ahead.take(entries[i].key);
+                if (!contents) ++refused;
+                std::free(contents);
+            }
         }
         check(refused > 0 && refused < 200, "a damaged entry is left to the caller, the others are not");
     }
