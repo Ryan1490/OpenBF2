@@ -45,7 +45,7 @@ ObjectTemplate.Ability.radarDetectProne 0
 | radarMinSpeed | 0 | Optional class followed by minimum m/s |
 | radarMinAltitude, radarMaxAltitude | unbounded | Optional class followed by an inclusive limit in metres. Negative values allowed. |
 | radarAltitudeMode | Ground | Ground above the higher of terrain and water, Relative above the antenna, SeaLevel above the local water level. A missing required surface prevents acquisition. |
-| radarMapTexture | default art | Layer or class followed by a local HUD texture |
+| radarMapTexture | optional | Layer or class followed by a local HUD texture |
 | radarMapEffect | see below | Effect name followed by seconds |
 | radarSound | silent | Existing one-shot HUD sound name |
 | radarLoopSound | unchanged | Existing S_<projectile>_Looping projectile sound |
@@ -115,9 +115,12 @@ hudBuilder.setRadarNodeEffect SweepTrail 0.25
   selects external readings. Select before merging repeated keys.
 * Mode defaults to PPI. Sector clips to the forward aperture. World projects
   measured positions into the HUD rectangle without following live targets.
-* Map and HUD accept independent Range, Center, Sweep, Pulse, Contact and class
-  images. Background and Grid are HUD-only. Use HUD-relative paths. The beam
-  texture points up. Supply Pulse for an expanding ring. Defaults in seconds are
+* Map and HUD accept independent Range, Center, Sweep, Pulse, Contact, Border,
+  Trail, ContactGlow and class images. Background and Grid are HUD-only.
+  Supply a transparent Border around the instrument or sensor range and
+  ContactGlow behind a mark. Trail falls back to Sweep. Use HUD-relative paths.
+  The beam texture points up. Missing Sweep and Pulse use geometric strokes.
+  No stock texture path is required for extended radar. Defaults in seconds are
   ContactFlash 0.15, ContactFade 0.5, SweepTrail 0.25 and Pulse 0.4. Zero disables
   the effect. Trail cost is capped at three extra draws per antenna.
 

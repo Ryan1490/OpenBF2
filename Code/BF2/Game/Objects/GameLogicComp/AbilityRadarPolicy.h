@@ -115,6 +115,7 @@ struct Art
             if (value.find("..") != std::string::npos || value.find(':') != std::string::npos ||
                 value.front() == '/' || value.front() == '\\') return false;
             if (!kind(word) && word != "background" && word != "grid" && word != "range" &&
+                word != "border" && word != "trail" && word != "contactglow" &&
                 word != "center" && word != "sweep" && word != "pulse" && word != "contact") return false;
             textures[word] = value;
             return true;

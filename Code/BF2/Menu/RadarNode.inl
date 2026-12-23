@@ -73,7 +73,6 @@ public:
         };
         auto image = [&](const char* name, float scale, float angle, float alpha) {
             auto t = art::layer(system, style, name);
-            if (!t && std::strcmp(name,"pulse")==0) t = art::ring(system);
             if (t) draw(t,cx,cy,scale*radius*2,scale*radius*2,angle,{1,1,1,alpha});
             return !!t;
         };
@@ -106,21 +105,18 @@ public:
                     const float a = art::bearing(angle, p.yaw, primary.yaw);
                     if (sector && std::cos(a) < 0) return;
                     if (image(name,scale*size,-a,opacity)) return;
-                    if (p.mode != radar::Pulse) line(a,0,radius*scale,1.4f,opacity);
-                    else if (size*radius*scale > 1.f)
-                    {
-                        // Missing ring art. Reuse the tick marks' geometry during a pulse.
-                        const float r = size*radius*scale;
-                        for (int j=-12; j<12; ++j) {
-                            const float phi = j*.261799388f;
-                            if (!sector || std::abs(phi) <= (std::min)(1.5707964f,primary.aperture*.5f))
-                                line(phi,(std::max)(0.f,r-2.f),r,1.5f,opacity);
-                        }
-                    }
+                    art::strokes(p.mode == radar::Pulse, a, size*radius*scale, opacity,
+                        [&](float phi, float start, float end, float width, float alpha) {
+                            if (!sector || p.mode != radar::Pulse ||
+                                std::abs(phi) <= (std::min)(1.5707964f,primary.aperture*.5f))
+                                line(phi,start,end,width,alpha);
+                        });
                 }, offset);
             }
             if (!image("center",.045f,0,1)) draw(0,cx,cy,4,4,0,{.35f,1,.8f,1});
+            image("border",1,0,1);
         }
+        const auto glow = marks.empty() ? 0 : art::layer(system,style,"contactglow");
         for (const auto& mark : marks)
         {
             float x, y;
@@ -146,6 +142,7 @@ public:
             const auto t = art::contact(system,style,mark.kind,0);
             const float size = (t ? 12.f : 5.f)+art::flash(style,mark,visualTime)*4;
             const float alpha = art::alpha(style,mark,visualTime);
+            if (glow) draw(glow,x,y,size*2,size*2,0,{1,1,1,alpha});
             draw(t,x,y,size,size,t ? 0.f : .785398f,{1.f,t ? 1.f : .47f,t ? 1.f : .17f,alpha});
         }
     }

@@ -8,6 +8,7 @@
 #include "../External/BFMeme/System.h"
 #include "../External/BFMeme/Effect.h"
 #include <cstdio>
+#include <cstring>
 
 namespace dice { namespace meme { namespace radarArt {
 namespace radar = hfe::world::radar;
@@ -34,9 +35,10 @@ inline Cache& cache() { static Cache state; return state; }
 inline TextureHandle layer(System* system, const radar::Art& art, const char* key, TextureHandle fallback = 0)
 {
     auto it = art.textures.find(key);
-    if (it == art.textures.end()) return fallback;
-    auto t = cache().load(system, it->second);
-    return t ? t : fallback;
+    if (it != art.textures.end())
+        if (auto t = cache().load(system, it->second)) return t;
+    if (std::strcmp(key, "trail") == 0) return layer(system, art, "sweep", fallback);
+    return fallback;
 }
 inline TextureHandle contact(System* system, const radar::Art& art, radar::Kind kind, TextureHandle fallback)
 {
@@ -61,11 +63,16 @@ inline float alpha(const radar::Art& art, const radar::Mark& mark, double now)
     return float(t*t*(3.-2.*t));
 }
 
-// [CHOSEN, not recovered] #14. No private art is required by a pulse radar.
-inline TextureHandle ring(System* system)
+// [CHOSEN, not recovered] #20. Emit radial strokes in screen space without
+// asking the mod for a stock UAV or commander icon. Cap pulse work per panel.
+template<class Line>
+void strokes(bool pulse, float angle, float radius, float opacity, Line line)
 {
-    static const std::string path("Ingame/Minimap/Icons/request_circle.tga");
-    return cache().load(system, path);
+    if (!(radius > 0) || !(opacity > 0)) return;
+    if (!pulse) { line(angle, 0.f, radius, 1.4f, opacity); return; }
+    if (radius <= 1.f) return;
+    for (int j = -12; j < 12; ++j)
+        line(j*.261799388f, (std::max)(0.f, radius-2.f), radius, 1.5f, opacity);
 }
 
 // [CHOSEN, not recovered] #14. Both draws read the same scaled engine clock.
@@ -124,7 +131,7 @@ void sweep(const radar::Panel& p, const radar::Art& style, Draw draw, double off
         const float fraction = p.mode == radar::Sector ? .5f - std::abs(phase*2-1) :
                              p.mode == radar::Fixed ? 0.f : phase-.5f;
         const float opacity[] = {1.f,.32f,.15f,.055f};
-        draw("sweep", p.aperture*fraction, 1.f, opacity[i]);
+        draw(i ? "trail" : "sweep", p.aperture*fraction, 1.f, opacity[i]);
     }
 }
 }}}

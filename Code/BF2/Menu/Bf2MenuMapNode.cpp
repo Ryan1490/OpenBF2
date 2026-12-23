@@ -2085,12 +2085,12 @@ void Bf2MenuMapNode::clearMapIcons()
 }
 
 // [CHOSEN, not recovered] #14. Share the pixel rounding and rotation of 7746E0.
-// Only radar contacts may submit solid quads without a texture.
+// Only extended radar contacts and strokes may submit solid quads without a texture.
 static void submitMapIcon(hfe::Vec2 position, float rotation, hfe::Vec2 size,
                           std::uintptr_t texture, System* system,
                           const Rect* adjusted, const Rect* bounds,
                           const Color* color, RenderContext* context, float mapAngle,
-                          TextureHandle mask, bool flipSweep, bool radarContact)
+                          TextureHandle mask, bool flipSweep, bool radarContact, float radialOffset = 0.f)
 {
     if (flipSweep) size.y = -size.y;
     position.x -= static_cast<float>(std::floor(position.x + 0.5f));
@@ -2116,6 +2116,10 @@ static void submitMapIcon(hfe::Vec2 position, float rotation, hfe::Vec2 size,
         destination.x + destination.width * 0.5f,
         destination.y + destination.height * 0.5f
     };
+    // [CHOSEN, not recovered] #20. Offset a radial stroke before rotating it
+    // around the sensor, then apply the same map transform and mask as an icon.
+    if (radialOffset > 0.f)
+        for (auto& corner : quad.corners) corner.y -= radialOffset;
     rotateQuad(&quad, iconCenter, rotation - mapAngle);
     const float boundsCenter[2] = {
         bounds->x + bounds->width * 0.5f,
@@ -2308,23 +2312,30 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             projectWorldPosition(hfe::Vec3{panel.origin.x, panel.origin.y, panel.origin.z}, &icon);
             auto draw = [&](const char* key, float angle, float scale, float alpha) {
                 icon.texture = radarArt::layer(system, *panel.art, key);
-                const bool stockSweep = !icon.texture && std::strcmp(key, "sweep") == 0;
-                if (stockSweep) icon.texture = m_uavTexture;
-                if (!icon.texture && std::strcmp(key, "pulse") == 0) icon.texture = radarArt::ring(system);
-                if (!icon.texture || scale <= 0) return;
-                // Stock art points down with a built-in trailing quadrant.
-                // Reflect it vertically to point up and keep the trail behind.
+                if (!(scale > 0) || !(alpha > 0)) return;
+                const float bearing = radarArt::bearing(angle, panel.yaw, m_field76c);
+                if (!icon.texture)
+                {
+                    const bool pulse = std::strcmp(key, "pulse") == 0;
+                    if (!pulse && std::strcmp(key,"sweep") != 0 && std::strcmp(key,"trail") != 0) return;
+                    const auto mask = shouldUseSecondaryIconTexture() ? m_field928[1] : 0;
+                    radarArt::strokes(pulse, bearing, diameter*scale*.5f, alpha,
+                        [&](float phi, float start, float end, float width, float opacity) {
+                            const Color tint{.33f,.98f,.79f,m_field6fc*opacity};
+                            submitMapIcon(icon.position,-phi,{width,end-start},0,system,&m_fieldb5c,
+                                          bounds,&tint,context,m_field76c,mask,false,false,(start+end)*.5f);
+                        });
+                    return;
+                }
                 icon.size = hfe::Vec2{diameter*scale,diameter*scale};
-                icon.rotation = -radarArt::bearing(angle, panel.yaw, m_field76c);
+                icon.rotation = -bearing;
                 icon.color = Color{1.f,1.f,1.f,m_field6fc*alpha};
-                const auto before = m_icons[32].size();
                 addMapIcon(32u, icon);
-                if (stockSweep && m_icons[32].size() > before)
-                    m_icons[32].back().size.y *= -1.f;
             };
             draw("range", 0, 1, 1);
             radarArt::sweep(panel, *panel.art, draw, radarOffset);
             draw("center", 0, .08f, 1);
+            draw("border", 0, 1, 1);
         }
     }
     if (isMapFilterEnabled(33) && m_airstrikeActive) collectAirstrikeIcon();
@@ -2353,6 +2364,13 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             projectWorldPosition(hfe::Vec3{point.x, point.y, point.z}, &pos);
             const auto texture = radarArt::contact(system, art, mark.kind, 0);
             const float flash = radarArt::flash(art, mark, radarTime);
+            if (const auto glow = radarArt::layer(system, art, "contactglow"))
+            {
+                const float size = 2.f * (texture ? 12.f + 5.f*flash : 10.f + 4.f*flash);
+                const Color tint{1.f,1.f,1.f,alpha};
+                submitMapIcon(pos,0,{size,size},glow,system,&m_fieldb5c,bounds,&tint,context,
+                              m_field76c,mask,false,true);
+            }
             auto draw = [&](float size, Color color) {
                 submitMapIcon(pos, texture ? 0.f : .78539816f, {size,size}, texture, system,
                               &m_fieldb5c, bounds, &color, context, m_field76c, mask, false, true);
