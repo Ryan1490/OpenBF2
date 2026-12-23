@@ -95,6 +95,7 @@ enum Property
     AcousticCover, RoomResponse, StableZones, FacadeReturn, StatCover, StatRays, StatReuse,
     StatShockDistance, StatShockPeak,
     EdgeResponse, FacadeDirection, FacadeAxis, FacadeDiagonal,
+    Reflections, ProbeIndex, ProbeX, ProbeY, ProbeZ, NormalX, NormalY, NormalZ, StatReturns,
     CategoryBase
 };
 
@@ -143,6 +144,15 @@ inline const PropertyDefault* propertyDefaults()
         { "facade-direction",          0.0f  },
         { "facade-axis",               0.0f  },
         { "facade-diagonal",           0.0f  },
+        { "early-reflections",         0.0f  }, // [CHOSEN, not recovered] #16
+        { "probe-index",              -1.0f  },
+        { "probe-x",                   0.0f  },
+        { "probe-y",                   0.0f  },
+        { "probe-z",                   0.0f  },
+        { "probe-normal-x",            0.0f  },
+        { "probe-normal-y",            0.0f  },
+        { "probe-normal-z",            0.0f  },
+        { "stat-returns",              0.0f  },
     };
     return kDefaults;
 }

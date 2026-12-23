@@ -417,11 +417,13 @@ OpenALSample::OpenALSample(const Vec3* position)
 // nothing of its own - the subclasses give the source back first.
 OpenALSample::~OpenALSample()
 {
+    releaseReturn();
     releaseSub();           // [CHOSEN, not recovered]
 }
 
 void OpenALSample::releaseSource()
 {
+    releaseReturn();
     releaseSub();           // [CHOSEN, not recovered]
     if (m_source)
     {
@@ -460,6 +462,7 @@ const Vec3* OpenALSample::getPosition(Vec3* out)
 // silent on return.
 bool OpenALSample::stop(bool force)
 {
+    releaseReturn();
     if (m_stopped && !force)
         return false;
     SoundFile* file = getSoundFile();
@@ -711,6 +714,9 @@ int OpenALSample::start(int startSample, int loops)
         if (!m_started)
             startSub();     // [CHOSEN, not recovered]
         checkOpenALError("OpenALSample::start");
+        if (!m_started && resumeAt<0 && startSample==0 && loops==1 && !m_streaming &&
+            soundmix::enabled(soundmix::Reflections))
+            startReturn();
 #if !defined(_WIN32)
         if (soundTraceWants(getSoundFile()))                           // [TEMP] BF2_SOUND_TRACE
         {
@@ -806,6 +812,7 @@ float OpenALSample::mixGain(int category) const
 
 namespace {
 int s_subVoices = 0;
+int s_returns = 0;
 
 // [CHOSEN, not recovered] #16. A bass layer has a separate OpenAL handle.
 // Leave the provider enough handles for all direct sources and its spare.
@@ -815,13 +822,97 @@ bool bassFits(unsigned starting)
     const unsigned limit = acoustics::directLimit(g_maxSources,
         g_soundProperties->get(SoundProperties::UseSourcePool) >= 0.5f,
         static_cast<int>(g_soundProperties->get(SoundProperties::MinFreeSources)));
-    const unsigned layers = static_cast<unsigned>(s_subVoices) + starting;
+    const unsigned layers = static_cast<unsigned>(s_subVoices+s_returns) + starting;
     return acoustics::layerFits(limit, static_cast<unsigned>(engine->m_playing.size()) + starting,
                                  static_cast<unsigned>(engine->m_waiting.size()), layers)
         && engine->m_activeProvider
         && engine->m_activeProvider->getMaxVoices() - g_maxSources > static_cast<int>(layers);
 }
 } // namespace
+
+// [CHOSEN, not recovered] #16. At most one attack per audio tick and two
+// live returns. One short filtered onset with a sample-accurate silent lead,
+// never a second Sound, gameplay event, delayed request or looping source.
+void OpenALSample::startReturn()
+{
+    BfSoundEngine* engine=g_soundEngineInstance;
+    if (s_returns>=2 || engine->m_returnFrame==engine->m_frame || !g_eaxAvailable ||
+        !soundmix::enabled(soundmix::RoomResponse) || !is3D() || m_sound->getIs1PSound() ||
+        !(m_initialGain>0.08f) || !bassFits(1) ||
+        !(soundmix::value(soundmix::FacadeReturn)>engine->getListenerReverb())) return;
+    const int kind=category();
+    if (kind!=soundmix::Weapon && kind!=soundmix::Heavy && kind!=soundmix::Cannon &&
+        kind!=soundmix::Explosion) return;
+    SoundTemplate* t=m_sound->getTemplateImpl();
+    SoundFile* file=getSoundFile();
+    if (!file || file->m_returnPcm.empty() || t->hasCone() || !(t->getReverbLevel()>0)) return;
+    Vec3 pos;
+    getPosition(&pos);
+    const Vec3& ear=*engine->getListenerPosition();
+    const auto tap=engine->m_survey.first({ear.x,ear.y,ear.z},{pos.x,pos.y,pos.z});
+    const int rate=file->m_format.samplesPerSecond;
+    const int lead=tap.lead(rate,m_initialPitch);
+    const int count=static_cast<int>(file->m_returnPcm.size());
+    if (!lead || lead+count>16000) return;
+    m_reflect=tap.gain*acoustics::unit(t->getReverbLevel())*
+        acoustics::unit(soundmix::value(soundmix::Reflections));
+    if (!(m_reflect*m_initialGain>0.005f)) return;
+    engine->m_returnFrame=engine->m_frame;
+    short data[16000];
+    std::memset(data,0,lead*sizeof(short));
+    std::memcpy(data+lead,file->m_returnPcm.data(),count*sizeof(short));
+    m_image.x=tap.image.x; m_image.y=tap.image.y; m_image.z=tap.image.z;
+    al_GenSources(1,&m_returnSource);
+    if (!m_returnSource) { al_GetError(); return; }
+    ++s_returns;
+    al_GenBuffers(1,&m_returnBuffer);
+    if (!m_returnBuffer) { al_GetError(); releaseReturn(); return; }
+    ++g_alBufferCount;
+    al_BufferData(m_returnBuffer,AL_FORMAT_MONO16,data,(lead+count)*int(sizeof(short)),rate);
+    al_Sourcei(m_returnSource,AL_BUFFER,static_cast<ALint>(m_returnBuffer));
+    al_Sourcef(m_returnSource,AL_REFERENCE_DISTANCE,t->getMinDistance()*rangeScale());
+    al_Sourcef(m_returnSource,AL_ROLLOFF_FACTOR,t->m_rolloff);
+    al_Sourcef(m_returnSource,AL_PITCH,m_initialPitch);
+    EAXBUFFERPROPERTIES dry=m_eax;
+    dry.lRoom=-10000;
+    eax_Set(&g_eaxBufferGuid,EAX_ALLPARAMETERS,m_returnSource,&dry,sizeof(dry));
+    updateReturn();
+    if (!m_returnSource) return;
+    if (al_GetError()) { releaseReturn(); return; }
+    al_SourcePlay(m_returnSource);
+    if (al_GetError()) releaseReturn();
+    else soundmix::count(soundmix::StatReturns);
+}
+
+void OpenALSample::updateReturn()
+{
+    ALint state=0;
+    al_GetSourcei(m_returnSource,AL_SOURCE_STATE,&state);
+    if (state==AL_STOPPED || !bassFits(0) || !soundmix::enabled(soundmix::Reflections) ||
+        !soundmix::enabled(soundmix::RoomResponse) || !g_eaxAvailable) {
+        releaseReturn();
+        return;
+    }
+    Vec3 local;
+    sndmath::transformPoint(g_soundEngineInstance->m_listenerMatrix,m_image,local);
+    local.z=-local.z;
+    al_Sourcefv(m_returnSource,AL_POSITION,&local.x);
+    al_Sourcef(m_returnSource,AL_GAIN,clamp01(m_initialGain)*m_reflect);
+}
+
+void OpenALSample::releaseReturn()
+{
+    if (!m_returnSource) return;
+    al_SourceStop(m_returnSource);
+    al_DeleteSources(1,&m_returnSource);
+    m_returnSource=0;
+    --s_returns;
+    if (m_returnBuffer) {
+        al_DeleteBuffers(1,&m_returnBuffer);
+        m_returnBuffer=0;
+        --g_alBufferCount;
+    }
+}
 
 // The direct sample is added to the playing list only after start returns.
 void OpenALSample::startSub()
@@ -956,6 +1047,8 @@ void OpenALSample::update(int steps)
 #endif
     updateSub(clamp01(gain));
     const float pitch = perShot ? t->getPitch() : m_sound->computePitch(progress, m_pitchSeed);
+    if (!m_started) { m_initialGain=gain; m_initialPitch=pitch; }
+    if (m_returnSource) updateReturn();
     al_Sourcef(m_source, AL_PITCH, pitch);
 #if !defined(_WIN32)
     if (soundTraceWants(file))                                         // [TEMP] BF2_SOUND_TRACE

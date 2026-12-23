@@ -54,6 +54,9 @@ public:
     void  startSub();
     void  updateSub(float gain);
     void  releaseSub();
+    void  startReturn();
+    void  updateReturn();
+    void  releaseReturn();
     float mixGain(int category) const;
 
     bool                m_streaming;        // +0x20 StreamingSample's constructor sets it
@@ -67,6 +70,10 @@ public:
     bool                m_eaxKnown;
     ALuint              m_subSource;        // [CHOSEN, not recovered] the low layer's own voice
     float               m_edgeGain = 0.0f; // [CHOSEN, not recovered] #16, aperture smoothing
+    // [CHOSEN, not recovered] #16. Never passed to the voice scheduler.
+    ALuint              m_returnSource=0, m_returnBuffer=0;
+    Vec3                m_image={};
+    float               m_initialGain=0, m_initialPitch=1, m_reflect=0;
 };
 
 class StaticSample : public OpenALSample

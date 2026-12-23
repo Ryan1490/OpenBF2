@@ -149,6 +149,66 @@ inline float wall(unsigned word,float fallback) {
 
 // One of eight horizontal sectors per audio tick. Opposing facades give more return
 // than a single passing object. No roof or indoor state is inferred from this value.
+// [CHOSEN, not recovered] #16. Short first-order return from the same
+// lateral probes as Room. Do not extrapolate a wall across a whole street.
+struct Point {
+    float x,y,z;
+    Point operator-(Point b) const { return {x-b.x,y-b.y,z-b.z}; }
+    Point operator+(Point b) const { return {x+b.x,y+b.y,z+b.z}; }
+    Point operator*(float v) const { return {x*v,y*v,z*v}; }
+    float dot(Point b) const { return x*b.x+y*b.y+z*b.z; }
+    float length2() const { return dot(*this); }
+};
+struct Bounce {
+    Point image={};
+    float extra=0, gain=0;
+    int lead(int rate,float pitch) const {
+        return extra>0 && extra<=48 && rate>=8000 && rate<=48000 && pitch>=0.3f && pitch<=2
+             ? int(extra*rate*pitch/343.0f+0.5f) : 0;
+    }
+};
+struct Survey {
+    struct Plane { Point ear,hit,normal; };
+    Plane planes[8]={};
+    void record(unsigned i,Point ear,Point hit,Point normal) {
+        if (i>=8) return;
+        planes[i]=Plane{};
+        const float sq=normal.length2();
+        if (!(sq>0.01f && sq<100.0f)) return;
+        normal=normal*(1/std::sqrt(sq));
+        if (std::fabs(normal.y)>0.45f) return;
+        if ((ear-hit).dot(normal)<0) normal=normal*(-1);
+        planes[i]={ear,hit,normal};
+    }
+    Bounce first(Point ear,Point source) const {
+        Bounce best;
+        const float direct=std::sqrt((source-ear).length2());
+        if (!(direct>=1 && direct<=90)) return best;
+        for (const Plane& p:planes) {
+            if ((p.ear-ear).length2()>4) continue;
+            const float a=(ear-p.hit).dot(p.normal), b=(source-p.hit).dot(p.normal);
+            if (!(a>=1 && a<=24 && b>0.5f)) continue;
+            const Point image=source-p.normal*(2*b);
+            const Point path=image-ear;
+            const Point contact=ear+path*(a/(a+b));
+            if ((contact-p.hit).length2()>36) continue;
+            const float distance=std::sqrt(path.length2());
+            const float extra=distance-direct;
+            if (!(extra>2 && extra<=48) || (best.gain && extra>=best.extra)) continue;
+            best={image,extra,0.14f*unit((a+b)/distance)};
+        }
+        return best;
+    }
+};
+inline void soften(const short* in,short* out,int frames,int rate) {
+    float low=0;
+    const float k=10000.0f/(rate+10000.0f);
+    for (int i=0;i<frames;++i) {
+        low+=k*(in[i]-low);
+        out[i]=static_cast<short>(low*unit(float(frames-i-1)*3/frames));
+    }
+}
+
 struct Room {
     float sectors[8]={};
     unsigned next=0;

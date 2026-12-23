@@ -99,6 +99,22 @@ with EAX. Both ignore first-person sounds, voice, interface and ambience.
 
 Keep both off pending hardware, geometry and listening checks.
 
+An independent experiment, `early-reflections`, defaults to 0. Set it before
+loading a level to cache filtered 50 ms attacks (384,000 mono frames across
+all files). Only short, static mono weapon or blast recordings without a loop,
+cone or intro are candidates. Streams, first-person and dry sounds remain
+unchanged. With outdoor EAX, mirror the actual emitter in each recent static
+plane and retain the shortest valid path within six metres of the contact.
+Discard opposite sides, grazing paths with negligible excess, missing normals
+and stale probes. The silent lead equals the excess distance divided by
+343 m/s, rounded in samples at playback pitch. This is a local planar
+estimate, with no visibility guarantee beyond the sampled contact.
+
+Two concurrent returns at most share the eight optional layer slots with bass.
+Only one may start per update. Stop them on voice pressure, source loss or
+shutdown. They never enter the sound scheduler or trigger a shock. Check
+`stat-returns` to distinguish a lack of candidates from an inaudible return.
+
 ## Ambience
 
 An explicit trigger retains priority. At file load, 32 through 65,536 static

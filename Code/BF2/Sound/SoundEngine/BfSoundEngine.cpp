@@ -333,6 +333,9 @@ void BfSoundEngine::shutdown()
 {
     // [CHOSEN, not recovered] #16. Don't carry a shock into the next device.
     m_blast = acoustics::Blast();
+    m_survey = acoustics::Survey();
+    m_returnFrame = -1;
+    g_soundProperties->set(soundmix::ProbeIndex,-1);
     g_soundProperties->set(soundmix::StatShock, 0);
     g_soundProperties->set(soundmix::StatShockPeak, 0);
     g_soundProperties->set(soundmix::StatShockDistance, 0);
@@ -1425,6 +1428,16 @@ void BfSoundEngine::updateBalance()
 void BfSoundEngine::updateListener()
 {
     updateListenerFrame();
+    // [CHOSEN, not recovered] #16. Consume each measurement at most once.
+    const float slot = soundmix::value(soundmix::ProbeIndex);
+    if (slot>=0 && slot<=8) {
+        g_soundProperties->set(soundmix::ProbeIndex,-1);
+        if (slot==8) m_survey=acoustics::Survey();
+        const Vec3& p=*m_listenerPosition;
+        m_survey.record(unsigned(slot)%8,{p.x,p.y,p.z},
+            {soundmix::value(soundmix::ProbeX),soundmix::value(soundmix::ProbeY),soundmix::value(soundmix::ProbeZ)},
+            {soundmix::value(soundmix::NormalX),soundmix::value(soundmix::NormalY),soundmix::value(soundmix::NormalZ)});
+    }
     if (m_activeProvider && m_reverb)
     {
         // [CHOSEN, not recovered] #16. Only the return of the map's preset is affected.

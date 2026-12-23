@@ -7,6 +7,27 @@
 using namespace dice::hfe::acoustics;
 
 int main() {
+    // [CHOSEN, not recovered] #16. Listener and emitter on one side of x=10.
+    Survey survey;
+    Point ear={0,0,0}, source={2,0,0};
+    assert(!survey.first(ear,source).gain);
+    survey.record(0,ear,{10,0,0},{1,0,0});
+    Bounce tap=survey.first(ear,source);
+    assert(tap.gain>0 && tap.gain<=0.14f && tap.image.x==18);
+    assert(tap.lead(44100,1)==2057 && tap.lead(44100,0.5f)==1029);
+    assert(!survey.first(ear,{15,0,0}).gain); // far side
+    assert(!survey.first(ear,{2,0,50}).gain); // outside the measured patch
+    assert(!survey.first({0,0,6},source).gain); // stale probe
+    survey.record(4,ear,{-6,0,0},{1,0,0});
+    assert(survey.first(ear,source).image.x==-14);
+    survey.record(4,ear,{},{}); // no hit
+    assert(survey.first(ear,source).image.x==18);
+    survey.record(0,ear,{10,0,0},{0,1,0});
+    assert(!survey.first(ear,source).gain); // floor
+    short pulse[480]={}, filtered[480]={};
+    pulse[0]=30000;
+    soften(pulse,filtered,480,48000);
+    assert(filtered[0]>0 && filtered[0]<pulse[0] && filtered[1]>0 && !filtered[479]);
     // AIX Dalian, tick 4045. The last, out-of-range arrival is not the shock source.
     Blast blast;
     assert(blast.raise(0.24078f,34.165f,0));

@@ -464,6 +464,9 @@ void SoundFile::shape()
 // a buffer; the intro and outro blocks get theirs unless the quality level is LOW and the file has
 // an intro, in which case only a file whose loop runs to the end keeps them (the intro/outro of a
 // three-block file are dropped at low quality). The PCM is freed once OpenAL has it.
+// [CHOSEN, not recovered] #16. Upload and teardown run on the audio owner.
+// Bound the entire onset cache, even on maps with thousands of sound files.
+static unsigned s_returnFrames=0;
 bool SoundFile::upload()
 {
     if (m_type == 2)
@@ -519,6 +522,17 @@ bool SoundFile::upload()
         m_loadedBytes += outroBytes;
     }
     g_loadedSampleBytes += m_loadedBytes;
+    if (soundmix::enabled(soundmix::Reflections) && bpf==2 && data && m_format.channels==1 &&
+        rate>=8000 && rate<=48000 && m_loopStart==0 && !m_loopUser && m_returnPcm.empty() &&
+        m_format.dataBytes>=rate/2 && m_format.dataBytes<=6*rate &&
+        (plays(soundmix::Explosion) || plays(soundmix::Cannon) || plays(soundmix::Heavy) || plays(soundmix::Weapon))) {
+        const unsigned frames=unsigned(rate/20);
+        if (s_returnFrames+frames<=384000) {
+            m_returnPcm.resize(frames);
+            s_returnFrames+=frames;
+            acoustics::soften(reinterpret_cast<const short*>(data),m_returnPcm.data(),int(frames),rate);
+        }
+    }
     // [CHOSEN, not recovered] Sound rework: a short loop without an intro keeps its PCM.
     if (m_loopUser && introEnd == 0 && m_loopEnd > 64 && (double) m_loopEnd / rate <= 2.6
         && (bpf == 2 || bpf == 4))
@@ -648,6 +662,8 @@ void SoundFile::releaseBuffers()
     if (m_bufferSub) { al_DeleteBuffers(1, &m_bufferSub); --g_alBufferCount; }
     m_bufferSub = 0;
     std::vector<short>().swap(m_loopPcm);
+    s_returnFrames-=static_cast<unsigned>(m_returnPcm.size());
+    std::vector<short>().swap(m_returnPcm);
     if (m_type == 2)
         return;
     if (m_bufferIntro) { al_DeleteBuffers(1, &m_bufferIntro); --g_alBufferCount; }

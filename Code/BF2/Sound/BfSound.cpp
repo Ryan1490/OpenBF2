@@ -266,6 +266,18 @@ void updateAcousticSpace(ISoundEngine* e, const Vec3& p, world::IObject* ignore)
         int part = 0;
         const bool hit = world::objectManager->intersectLine(object, point, normal, part, p, dir,
                                                              &filter, false, false, false, true, 0);
+        // [CHOSEN, not recovered] #16. Publish only one already paid-for
+        // static contact, never a scene pointer. Slot 8 starts a new view.
+        if (e->getProperty("early-reflections") > 0.0f) {
+            const bool fixed = hit && object && !(object->getFlags() & world::IObject::OFHasMobilePhysics);
+            e->setProperty("probe-index",!s_room.complete && !s_room.next ? 8.0f : float(s_room.next));
+            e->setProperty("probe-x",point.x);
+            e->setProperty("probe-y",point.y);
+            e->setProperty("probe-z",point.z);
+            e->setProperty("probe-normal-x",fixed ? normal.x : 0.0f);
+            e->setProperty("probe-normal-y",fixed ? normal.y : 0.0f);
+            e->setProperty("probe-normal-z",fixed ? normal.z : 0.0f);
+        }
         s_room.observe(hit ? 1.0f - length(point-p)/reach : 0.0f);
         ++s_rays;
     }

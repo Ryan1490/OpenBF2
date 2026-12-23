@@ -99,6 +99,7 @@ public:
     bool               m_plainNoted; // listed in SoundPlainLoops.log
     bool               m_loopUser;  // a looping template uses this file: keep short loop blocks
     std::vector<short> m_loopPcm;   // the loop block, for the per-shot variation
+    std::vector<short> m_returnPcm; // [CHOSEN, not recovered] #16. Short mono onset, optional.
     ALuint             m_bufferSub; // the generated low layer of an explosion
     std::vector<short> m_subPcm;    // that layer, between shape() and upload()
     int                m_subRate;

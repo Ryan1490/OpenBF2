@@ -71,7 +71,7 @@ public:
         MinFreeSources,                 // 4.0    min-free-sources
         RetailCount,
         // [CHOSEN, not recovered] The rework's properties (SoundMix.h) follow the recovered table.
-        Count = RetailCount + 40 + 23 * 8
+        Count = RetailCount + 49 + 23 * 8
     };
 
     SoundProperties();
@@ -285,6 +285,8 @@ public:
     // [CHOSEN, not recovered] Sound rework state, behind the recovered layout.
     float                       m_mixDuck;              // dB currently taken from the other sounds
     acoustics::Blast            m_blast;                // [CHOSEN, not recovered] #16
+    acoustics::Survey           m_survey;               // [CHOSEN, not recovered] #16
+    int                         m_returnFrame = -1;
     float                       m_returnLevel = -1.0f;  // [CHOSEN, not recovered] #16, EAX only
     int                         m_mixFrame;             // engine frame of the last updateMix
     int                         m_logFrame;
