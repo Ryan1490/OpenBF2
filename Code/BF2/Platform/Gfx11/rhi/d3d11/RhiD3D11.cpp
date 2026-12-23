@@ -113,6 +113,7 @@ struct D3D11Query : Query { ComPtr<ID3D11Query> query; bool ended = false; };
 
 class D3D11Device final : public Device {
 public:
+    ~D3D11Device() override { releaseChain(); }
     bool init(const DeviceDesc& desc, std::string& error);
 
     BufferRef createBuffer(BufferKind kind, uint32_t size, bool dynamic, const void* initial) override;
@@ -132,6 +133,8 @@ public:
     bool leftFullscreen() const override { return left_.load(std::memory_order_acquire); }
     bool fullscreen_ = false;
     std::atomic<bool> left_{ false };            // see leftFullscreen()
+    // DXGI ends the program when a swap chain is released in full screen.
+    void releaseChain() { if (chain_) chain_->SetFullscreenState(FALSE, nullptr); chain_.Reset(); }
     bool present(uint32_t interval) override;
     const std::string& adapterName() const override { return adapter_; }
     void start() override { context_->Flush(); }
@@ -1059,7 +1062,7 @@ TextureRef D3D11Device::createSwapChain(void* window, uint32_t width, uint32_t h
         chainFlags_ = tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
     }
     d.Flags = chainFlags_;
-    chain_.Reset();
+    releaseChain();
     if (!check(factory->CreateSwapChain(device_.Get(), &d, &chain_), "CreateSwapChain")) return nullptr;
     factory->MakeWindowAssociation(d.OutputWindow, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
     return resizeSwapChain(width, height, fullscreen);

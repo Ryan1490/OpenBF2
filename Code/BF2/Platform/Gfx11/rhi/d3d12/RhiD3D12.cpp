@@ -2448,7 +2448,7 @@ bool D3D12Device::readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out)
 
 void D3D12Device::releaseChain()
 {
-    if (chain_ && fullscreen_) chain_->SetFullscreenState(FALSE, nullptr);
+    if (chain_) chain_->SetFullscreenState(FALSE, nullptr);      // DXGI ends the program when a swap chain is released in full screen
     fullscreen_ = false;
     left_.store(false, std::memory_order_release);
     if (back_) { // the caller has dropped its reference; drop the buffers of ours

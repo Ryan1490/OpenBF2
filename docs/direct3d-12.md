@@ -49,14 +49,19 @@ took.
 
 ## Speed
 
-Dalian (AIX), 3440x1440, 8 samples, everything at its highest, on a GeForce RTX 4070 Ti ([Render measure](render-measure.md)), milliseconds:
+A replayed demo, 3440x1440, 8 samples, everything at its highest, on a GeForce RTX 4070 Ti ([Render measure](render-measure.md)), milliseconds:
 
-| | A frame | Slowest 5 % | Slowest 1 % | Render thread | Card |
+| | | A frame | Slowest 5 % | Slowest 1 % | Render thread |
 |---|---|---|---|---|---|
-| Direct3D 9 | 2.6 | 6.0 | 9.9 | 2.2 | 2.4 |
-| Direct3D 12 | 3.4 | 6.6 | 9.3 | 3.2 | 3.7 |
-| Direct3D 12, one thread | 4.0 | 7.6 | 10.7 | 3.9 | 3.4 |
-| Direct3D 11 | 4.0 | 7.4 | 10.4 | 4.0 | 3.0 |
+| Dalian (AIX) | Direct3D 9 | 2.6 | 5.3 | 6.8 | 2.2 |
+| | Direct3D 12 | 3.2 | 5.9 | 7.3 | 3.0 |
+| Karkand | Direct3D 9 | 1.4 | 2.3 | 2.7 | 1.3 |
+| | Direct3D 12 | 2.0 | 3.3 | 3.9 | 1.9 |
+| Pogostje (FH2) | Direct3D 9 | 2.9 | 4.7 | 5.6 | 2.9 |
+| | Direct3D 12 | 4.0 | 6.2 | 7.3 | 3.9 |
+
+Direct3D 9 is ahead everywhere: the render thread does what its driver has on threads of its own. Direct3D 11 costs the render thread more than 12.
+The time of the card that a measure shows with Direct3D 12 holds the waits for the next part of the frame (`BF2_DX_AHEAD=0` for its work alone).
 
 ## Not taken from OpenBF2CE
 
