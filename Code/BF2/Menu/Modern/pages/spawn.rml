@@ -17,6 +17,7 @@
 		<div class="spawnBanner" data-style-decorator="spawnBanner"></div>
 		<div class="spawnArmy">{{spawnArmy}}</div>
 		<div class="button" data-if="spawnOther != ''" data-event-click="spawnSide()">{{ 'spawn.other' | t }} : {{spawnOther}}</div>
+		<div class="button" id="spawnArrange" data-if="mayArrange" data-event-click="arrange()">{{ 'arrange.open' | t }}</div>
 	</div>
 	<div id="spawnLeft">
 	<div id="spawnClasses">
@@ -84,7 +85,7 @@
 
 	<!-- where he comes in -->
 	<div id="spawnSide" data-class-filled="cardFull">
-	<template src="card"></template>
+	<div id="spawnMap" data-class-filled="cardFull"><template src="card"></template></div>
 	<div id="spawnWhere">
 		<div class="spawnCaption">{{ 'spawn.at' | t }}</div>
 		<div class="spawnPlaces">

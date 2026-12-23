@@ -32,6 +32,7 @@ bool botsChoose();
 void setBotsChoose(bool on);
 
 void levelBegins();                             // the kits are those of its armies
+void joins();                                   // this client is about to come to a server
 void preCacheThings();                          // what the kits of the level may hold, before the meshes and the sounds are read (WeaponVariants.h)
 void playerLeft(int id);
 

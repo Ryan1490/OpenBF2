@@ -11,7 +11,7 @@
 	<div id="veil"></div>
 	<div id="dusk"></div>
 
-	<template src="card"></template>
+	<div id="loadMap" data-class-filled="cardFull"><template src="card"></template></div>
 
 	<div id="about">
 		<div class="mod">{{loadMode}}</div>

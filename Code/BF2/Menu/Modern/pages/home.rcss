@@ -478,6 +478,8 @@ body.loading { background-color: $ground; }
 #plain { position: absolute; left: 0; top: 0; right: 0; bottom: 0; decorator: vertical-gradient( $groundLight $ground ); }
 
 .loading .card { position: absolute; right: 5%; top: 3%; }
+/* what the map lies in, also where a mod has put it: on the whole screen it is as large as that */
+#spawnMap.filled, #loadMap.filled { position: absolute; left: 0; top: 0; right: 0; bottom: 0; width: auto; height: auto; z-index: 60; }
 #about { position: absolute; left: 5%; width: 780dp; bottom: 122dp; }
 @media (max-aspect-ratio: 17/10) { #about { width: 650dp; } }
 /* 4:3 and 5:4: less room beside the text */

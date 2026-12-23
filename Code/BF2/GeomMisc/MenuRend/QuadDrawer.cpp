@@ -457,11 +457,18 @@ void QuadDrawer::dtor()
     m_registered = 0;                                      // mov byte [esi+10h], 0
 }
 
+namespace { void readScreen(void* effect); screenfit::Plain g_plain = { 1.0f, false }; }    // [CHOSEN, not recovered] below, with submit
+
 // Meme_QuadDrawer_queryInterfaceById (0x1008CA80): iid 1 and iid 80031.
 void* QuadDrawer::queryInterface(unsigned int iid) const
 {
     if (iid == RD9_IID_IBASE || iid == IID_IQuadDrawer)
         return const_cast<QuadDrawer*>(this);
+    if (iid == screenfit::kPlainQuery)          // [CHOSEN, not recovered] HudScreenFit.h
+    {
+        readScreen(m_effect);
+        return &g_plain;
+    }
     return 0;
 }
 
@@ -481,7 +488,6 @@ void QuadDrawer::handleECCoreEvent(int category, unsigned int id, unsigned char*
 
 // +14/+1C (1008AED0/1008AF10): the lookup belongs to the member Effect's
 // technique map, not ShaderManager's effect cache. No null-effect guard exists.
-namespace { void readScreen(void* effect); }    // [CHOSEN, not recovered] below, with submit
 
 void QuadDrawer::beginFrame()
 {
@@ -597,12 +603,13 @@ void readScreen(void* effect)
     if (screenfit::wanted() && device && SUCCEEDED(device->GetViewport(&screen)) && screen.Height > 0)
         shape = static_cast<float>(screen.Width) / static_cast<float>(screen.Height);
     g_factor.fit.set(g_factor.made, shape);
+    g_plain.squeeze = !g_factor.handle || g_factor.made <= 0.0f ? 1.0f : screenfit::wanted() ? g_factor.fit.factor() : g_factor.made;
 }
 
 void fitToScreen(QuadDrawRequest& request, float (&clip)[4])
 {
     const screenfit::Fit& fit = g_factor.fit;
-    if (g_factor.made <= 0.0f || fit.idle() || request.corner[0].a == screenfit::kMarker)
+    if (g_plain.on || g_factor.made <= 0.0f || fit.idle() || request.corner[0].a == screenfit::kMarker)
         return;
     float low = request.corner[0].x, high = low;
     for (int c = 1; c < 4; ++c)

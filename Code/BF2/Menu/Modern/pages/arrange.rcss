@@ -1,0 +1,34 @@
+/* The sheet over a page while a player arranges it: docs/pages.md. */
+body.arranging { background-color: $veil/38; pointer-events: auto; }
+.frame { position: absolute; box-sizing: border-box; border: 1dp $text/80; border-radius: 8dp; cursor: move; }
+.frame:hover { border-color: $accent; background-color: $accent/18; }
+.frame.chosen { border: 2dp $accent; background-color: $accent/20; }
+.frame.gone { border-color: $soft/60; }
+.frame.fixed { border-color: $warn; cursor: arrow; }
+.frame.fixed:hover { background-color: transparent; }
+.frameName {
+	position: absolute; left: 10dp; top: -12dp; padding: 2dp 9dp 3dp 9dp; font-size: 13dp; line-height: 17dp; font-weight: bold; white-space: nowrap;
+	border: 1dp $text/80; border-radius: 6dp; color: $strong; background-color: $ground; pointer-events: none;
+}
+.frame.chosen .frameName { color: $onAccent; background-color: $accent; border-color: $accent; }
+.frame.fixed .frameName { color: $ground; background-color: $warn; }
+.corner { display: none; position: absolute; right: -9dp; bottom: -9dp; width: 18dp; height: 18dp; border-radius: 9dp; border: 2dp $strong; background-color: $accent; cursor: pointer; }
+.frame.right .corner { right: auto; left: -9dp; }
+.frame.bottom .corner { bottom: auto; top: -9dp; }
+.frame.chosen .corner { display: block; }
+
+#guideUp { display: none; position: absolute; top: 0; bottom: 0; width: 1dp; background-color: $accent; pointer-events: none; }
+#guideAcross { display: none; position: absolute; left: 0; right: 0; height: 1dp; background-color: $accent; pointer-events: none; }
+#guideUp.on, #guideAcross.on { display: block; }
+
+#arrangePanel, #arrangeBar { position: absolute; border-radius: 12dp; border: 1dp $accent/90; background-color: $panel/f4; color: $text; }
+#arrangePanel { display: none; width: 300dp; box-sizing: border-box; padding: 14dp 16dp 16dp 16dp; }
+#arrangePanel.on { display: block; }
+#arrangeName { font-size: 19dp; line-height: 26dp; font-weight: bold; color: $strong; }
+#arrangeBar { left: 50%; top: 44%; width: 720dp; margin-left: -360dp; box-sizing: border-box; padding: 10dp 14dp 12dp 14dp; cursor: move; }
+#arrangePanel, #arrangeBar { z-index: 1000; transition: opacity 0.12s; }
+body.busy #arrangePanel, body.busy #arrangeBar { opacity: 0.25; }
+#arrangeTold { font-size: 14dp; line-height: 19dp; color: $soft; text-align: center; }
+.arrangeRow { display: flex; align-items: center; gap: 8dp; margin-top: 10dp; font-size: 15dp; line-height: 21dp; white-space: nowrap; }
+.arrangeValue { width: 58dp; text-align: center; font-weight: bold; color: $strong; }
+#arrangeSnap.chosen { color: $onAccent; background-color: $accent; }

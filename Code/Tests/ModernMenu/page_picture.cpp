@@ -20,6 +20,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <cstdlib>
 #include <map>
 #include <set>
@@ -39,6 +41,49 @@ public:
 
     void log(const std::string& line) override { std::printf("page: %s\n", line.c_str()); ++complaints; }
     std::string language() override { return m_language; }
+
+    // PAGE_MOD_LINES: a file as a mod has it in Menu/Pages, about the page that it names, with "pageBuilder.page" in it.
+    const dice::hfe::pages::Book* book(unsigned& said, bool& outlined) override
+    {
+        static dice::hfe::pages::Book s_book;
+        static bool s_read = false;
+        const char* const path = std::getenv("PAGE_MOD_LINES");
+        if (path && !s_read)
+        {
+            std::string text;
+            std::vector<std::string> complaints;
+            if (std::FILE* const file = std::fopen(path, "rb"))
+            {
+                char piece[4096];
+                for (size_t got; (got = std::fread(piece, 1, sizeof(piece), file)) != 0;)
+                    text.append(piece, got);
+                std::fclose(file);
+            }
+            s_book.read(text, complaints);
+            for (const std::string& complaint : complaints)
+                log(complaint);
+        }
+        s_read = true;
+        said = s_book.version();
+        outlined = std::getenv("PAGE_OUTLINE") != nullptr;
+        return &s_book;
+    }
+    // PAGE_LAYOUT: the file of the player.
+    dice::hfe::pages::Layout own;
+    bool ownRead = false;
+    const dice::hfe::pages::Layout* layout() override
+    {
+        const char* const path = std::getenv("PAGE_LAYOUT");
+        if (path && !ownRead)
+        {
+            std::ifstream file(path);
+            own.read(std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()));
+        }
+        ownRead = true;
+        return &own;
+    }
+    void keep(const dice::hfe::pages::Layout& layout) override { own = layout; std::printf("kept:\n%s", own.text().c_str()); }
+    std::string exported(const std::string& page, const std::string& lines) override { std::printf("exported %s:\n%s", page.c_str(), lines.c_str()); return "OpenBF2Pages_" + page + ".con"; }
     std::vector<modernmenu::SettingRow> settings(const std::string& tab) override
     {
         std::vector<modernmenu::SettingRow> rows;
@@ -820,6 +865,8 @@ int main(int argc, char** argv)
     present.hDeviceWindow = window;
     present.Windowed = TRUE;
     present.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+    present.EnableAutoDepthStencil = TRUE;          // the stencil, as the game has one
+    present.AutoDepthStencilFormat = D3DFMT_D24S8;
     IDirect3DDevice9* device = nullptr;             // of the first screen that no game has for itself
     HRESULT refused = E_FAIL;
     for (UINT screen = 0; d3d && !device && screen < d3d->GetAdapterCount(); ++screen)
@@ -936,6 +983,8 @@ int main(int argc, char** argv)
         else if (action == "out") around.who.clear();
         else if (action == "back") std::printf("back: %d\n", ui->back() ? 1 : 0);
         else if (action == "enter") ui->keyDown(VK_RETURN, false, false);
+        else if (action == "arrange") { std::printf("arrange: %d\n", ui->arrange() ? 1 : 0); draw(2); }
+        else if (action.compare(0, 5, "code=") == 0) ui->keyDown(std::atoi(with.c_str()), GetKeyState(VK_SHIFT) < 0, false);       // a key by its number
         else if (action.compare(0, 4, "find") == 0)      // "find=cardWiden": a click on the middle of the first thing of that class or id
         {
             int at[2];
