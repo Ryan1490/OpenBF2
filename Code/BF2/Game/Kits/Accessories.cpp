@@ -166,16 +166,18 @@ int numbersOf(const std::string& text, double (&numbers)[4])
     return many;
 }
 
-// "<file> <x/y/z> <glass> <degrees> [r/g/b]", from that word on.
-bool dotOf(const std::vector<std::string>& words, std::size_t from, Dot& dot)
+// "<file> <x/y/z> <glass> <degrees> [r/g/b or crosshair]", from that word on.
+bool dotOf(const std::vector<std::string>& words, std::size_t from, std::vector<Dot>& dots)
 {
     double at[4] = {}, half[4] = {}, colour[4] = { 1.0, 1.0, 1.0 }, across = 0.0;
     if (words.size() < from + 4 || numbersOf(words[from + 1], at) != 3)
         return false;
-    const int sizes = numbersOf(words[from + 2], half);
+    const int  sizes = numbersOf(words[from + 2], half);
+    const bool crosshair = words.size() > from + 4 && lower(words[from + 4]) == "crosshair";
     if (sizes < 1 || sizes > 2 || half[0] <= 0.0 || (sizes == 2 && half[1] <= 0.0) || !numberOf(words[from + 3], across) || across <= 0.0 || across > 60.0
-        || (words.size() > from + 4 && numbersOf(words[from + 4], colour) != 3))
+        || (words.size() > from + 4 && !crosshair && numbersOf(words[from + 4], colour) != 3) || dots.size() >= kMostDots)
         return false;
+    Dot dot = Dot();
     dot.texture = words[from];
     std::copy(at, at + 3, dot.glass);
     std::copy(colour, colour + 3, dot.colour);
@@ -183,6 +185,8 @@ bool dotOf(const std::vector<std::string>& words, std::size_t from, Dot& dot)
     dot.wide = half[0];
     dot.high = dot.round ? half[0] : half[1];
     dot.across = across;
+    dot.crosshair = crosshair;
+    dots.push_back(dot);
     return true;
 }
 
@@ -375,11 +379,8 @@ void readAccessories(const std::string& text, Rack& rack, std::vector<std::strin
         }
         else if (command == "weapontemplate.dot")
         {
-            Dot dot = Dot();
-            if (given < 5 || !dotOf(words, 2, dot))
-                complain("a weapon, a picture, the middle of the glass, half of its size in metres and the size of the picture in degrees are needed");
-            else
-                rack.dots[lower(words[1])] = dot;
+            if (given < 5 || !dotOf(words, 2, rack.dots[lower(words[1])]))
+                complain("a weapon, a picture, the middle of the glass, half of its size in metres and the size of the picture in degrees are needed; four pictures at most");
         }
         else if (command == "weapontemplate.geometry")
         {
@@ -437,8 +438,8 @@ void readAccessories(const std::string& text, Rack& rack, std::vector<std::strin
                 one.eyePoint = words[1];
             else if (what == "dot" && given >= 4)
             {
-                if (!dotOf(words, 1, one.dot))
-                    complain("a picture, the middle of the glass, half of its size in metres and the size of the picture in degrees are needed");
+                if (!dotOf(words, 1, one.dots))
+                    complain("a picture, the middle of the glass, half of its size in metres and the size of the picture in degrees are needed; four pictures at most");
             }
             else if (what == "fits" && given >= 1)
                 one.rails.push_back(words[1]);
@@ -665,29 +666,30 @@ std::string aimedWith(const Rack& rack, const std::string& weapon, const Accesso
     return text + written(eye[3]);
 }
 
-bool dotWith(const Rack& rack, const std::string& weapon, const std::vector<std::string>& accessories, Dot& dot, double& up)
+std::vector<Dot> dotsWith(const Rack& rack, const std::string& weapon, const std::vector<std::string>& accessories, double& up)
 {
     double own[4] = {}, moved[4] = {}, place[4] = {};
     const auto eye = rack.eyes.find(lower(weapon));
     const bool known = eye != rack.eyes.end() && numbersOf(eye->second, own) == 4;
-    dot = Dot();
+    std::vector<Dot> dots;
     for (const std::string& name : accessories)
     {
         const Accessory* const one = accessoryOf(rack, name);
-        if (!one || one->dot.texture.empty())
+        if (!one || one->dots.empty())
             continue;
-        dot = one->dot;
+        dots = one->dots;
         if (numbersOf(placeOn(rack, weapon, *one), place) >= 3)
-            for (int i = 0; i < 3; ++i)
-                dot.glass[i] += place[i];
+            for (Dot& dot : dots)
+                for (int i = 0; i < 3; ++i)
+                    dot.glass[i] += place[i];
         numbersOf(aimedWith(rack, weapon, *one), moved);
         break;
     }
     const auto its = rack.dots.find(lower(weapon));
-    if (dot.texture.empty() && its != rack.dots.end())
-        dot = its->second;
+    if (dots.empty() && its != rack.dots.end())
+        dots = its->second;
     up = known ? own[3] - moved[3] : 0.0;
-    return !dot.texture.empty();
+    return dots;
 }
 
 std::string variantName(const std::string& weapon, const std::vector<std::string>& accessories)

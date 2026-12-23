@@ -22,16 +22,18 @@ struct Change
     std::string place;                          // Swap and Part: a position; empty: that of the thing it replaces
 };
 
-// What shines in the glass of a red dot sight.
+// What one sees in the glass of a sight: a red dot, or the marks of a telescope.
 struct Dot
 {
-    std::string texture;                        // empty: there is none
+    std::string texture;
     double      glass[3];                       // its middle: right, up, ahead in metres, in the space of the accessory, or of the weapon
     double      wide, high;                     // half of it, metres
     bool        round;
     double      across;                         // the picture as the eye sees it, degrees
     double      colour[3];                      // red, green, blue, 0 to 1
+    bool        crosshair;                      // instead of that: the colour which the player has chosen for his crosshair
 };
+const std::size_t kMostDots = 4;                // in one sight, over each other
 
 struct Accessory
 {
@@ -39,7 +41,7 @@ struct Accessory
     std::string              title, icon;
     std::string              eye;               // "0/-0.02/0.01/0.5": how the weapon moves in the view when he aims with it: right, up, ahead, nose down
     std::string              eyePoint;          // or where his eye is then, in the space of its mesh: that is the same on every weapon
-    Dot                      dot;
+    std::vector<Dot>         dots;
     std::vector<std::string> rails;             // it fits on any of them
     std::vector<Change>      changes;           // in the order of the file
 };
@@ -57,7 +59,7 @@ struct Rack
     std::map<std::string, std::vector<Rail>>                             rails;           // by the weapon in small letters
     std::map<std::string, std::string>                                   places;          // "weapon accessory": instead of that of its rail
     std::map<std::string, std::string>                                   eyes;            // weapon: his eye behind its own sights, "0/0.143/-0.219/0.59"
-    std::map<std::string, Dot>                                           dots;            // weapon: in the sight that is a part of its own mesh
+    std::map<std::string, std::vector<Dot> >                             dots;            // weapon: in the sight that is a part of its own mesh
     std::map<std::string, std::string>                                   ready;           // "weapon a+b": a weapon that the mod has already
     std::map<std::string, std::pair<std::string, std::vector<std::string>>> variants;     // and that one: which weapon it is, with what
     std::map<std::string, std::string>                                   bare;            // "weapon type": its mesh with such an accessory on it
@@ -92,7 +94,7 @@ std::string aimedWith(const Rack& rack, const std::string& weapon, const Accesso
 
 // What shines in the sight on that weapon, with `glass` in the space of the weapon's mesh, and by how many degrees the nose of the weapon points
 // up while he aims: the sight does not. False: nothing.
-bool dotWith(const Rack& rack, const std::string& weapon, const std::vector<std::string>& accessories, Dot& dot, double& up);
+std::vector<Dot> dotsWith(const Rack& rack, const std::string& weapon, const std::vector<std::string>& accessories, double& up);
 
 // What a bot puts on it: of each type nothing, twice as often as any one of them. `dice(n)` answers 0 to n - 1.
 std::vector<std::string> drawnFor(const Rack& rack, const std::string& weapon, const std::function<int(int)>& dice);

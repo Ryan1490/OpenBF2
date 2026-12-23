@@ -83,27 +83,31 @@ the mod needs no other file. What others see of the weapon is cut at the same pl
 The sight says where the eye belongs behind it, the weapon where its rail is and where the eye is behind its own sights. How the weapon has to move when
 somebody aims with the one on the other follows from that, and the sight points straight ahead (`aimedWith`).
 
-## The dot of a sight
+## What one sees in the glass
 
-A red dot in the interface stays in the middle of the screen, also when the weapon sways. A real one is seen in the glass alone, in the direction in
-which the weapon points:
+A red dot in the interface stays in the middle of the screen, also when the weapon sways. The mark of a real sight is seen in the glass alone, in the
+direction in which the weapon points:
 
 ```
-AccessoryTemplate.dot menu/hud/texture/ingame/crosshair/eotech_ret.dds 0/0.031/0.02 0.014/0.011 3.5 1/0.15/0.1
+AccessoryTemplate.dot menu/hud/texture/ingame/crosshair/eotech_ret.dds 0/0.031/0.02 0.014/0.011 4.3 1/0.15/0.1
 AccessoryTemplate.set weaponHud.altGuiIndex 0
 ```
 
 - the picture: any file of the game; its alpha is the shape;
-- the middle of the glass in the space of the accessory's mesh: right, up and ahead in metres. As high as `eyePoint`, or the dot is not in the middle of it;
-- half of the glass in metres: one number for a round one, `width/height` for the others. The dot fades at its edge and is not seen outside;
-- the size of the picture as the eye sees it, in degrees. In the view of the weapon the screen is 47 degrees high;
-- its colour, 0 to 1. It shines: no shadow falls on it.
+- the middle of the glass in the space of the accessory's mesh: right, up and ahead in metres. As high as `eyePoint`, or the picture is not in the
+  middle of it;
+- half of the glass in metres: one number for a round one, `width/height` for the others. Nothing of the picture is seen outside;
+- how high the picture is as the eye sees it, in degrees; its width follows from its own shape. In the view of the weapon the screen is 47 degrees high, so
+  a picture that is 52 units high in the interface has 4.3 of them, and one of 308 has 25.2;
+- its colour, 0 to 1, or `crosshair`: the one which the player has chosen for his crosshair. It shines: no shadow falls on it.
 
-The dot stays on the target while the weapon moves to the side, goes with the weapon when that turns, and is gone when the glass is not before the eye.
-Bullets go where they always went: to the middle of the view. The second line above takes the dot out of the interface.
+The line can be there up to four times, for the marks of a telescope and what shines on them; the last one lies on top.
+
+The picture stays on the target while the weapon moves to the side, goes with the weapon when that turns, and is gone when the glass is not before the
+eye. Bullets go where they always went: to the middle of the view. The second line above takes the dot out of the interface.
 
 `WeaponTemplate.dot` does the same for a weapon that a mod has with its sight on. With `WeaponTemplate.eyePoint` and its fourth number the engine knows how
-far the weapon points up while he aims, and has the dot look straight ahead.
+far the weapon points up while he aims, and has the sight look straight ahead.
 
 ## The mesh of an accessory
 

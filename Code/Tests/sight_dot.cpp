@@ -1,4 +1,4 @@
-// The dot of a sight: docs/accessories.md.
+// What one sees in the glass of a sight: docs/accessories.md.
 #include "../BF2/RendMisc/SightDot.h"
 
 #include <cmath>
@@ -18,7 +18,7 @@ void check(bool right, const char* what)
     std::printf("sight dot: %s\n", what);
 }
 
-bool near(float a, float b) { return std::fabs(a - b) < 1e-5f; }
+bool near(float a, float b) { return std::fabs(a - b) < 1e-4f; }
 
 // 15 cm before the eye, moved aside and turned to the right
 SightDot sight(float x, float y, float turned)
@@ -38,42 +38,57 @@ SightDot sight(float x, float y, float turned)
     return dot;
 }
 
-Vec3 middle(const Vec3 (&corners)[4])
+const Vec3     kEye = { 0.0f, 0.0f, 0.0f };
+sightdot::Edge s_edge[sightdot::kMostEdges];
+int            s_points = 0;
+
+bool seen(const SightDot& dot, float shape = 1.0f)
 {
-    Vec3 at = { 0.0f, 0.0f, 0.0f };
-    for (const Vec3& corner : corners)
+    s_points = sightdot::seen(dot, kEye, shape, s_edge);
+    return s_points > 0;
+}
+
+// Whether all the edge shows what a picture far away in the direction `turned` would show there
+bool farAway(float turned, float across, float shape)
+{
+    const float ahead[3] = { std::sin(turned), 0.0f, std::cos(turned) }, right[3] = { std::cos(turned), 0.0f, -std::sin(turned) };
+    for (int i = 0; i < s_points; ++i)
     {
-        at.x += 0.25f * corner.x;
-        at.y += 0.25f * corner.y;
-        at.z += 0.25f * corner.z;
+        const Vec3& way = s_edge[i].way;
+        const float along = way.x * ahead[0] + way.z * ahead[2], aside = way.x * right[0] + way.z * right[2], high = 2.0f * std::tan(0.5f * across);
+        if (!near(s_edge[i].u, 0.5f + aside / along / (shape * high)) || !near(s_edge[i].v, 0.5f - way.y / along / high))
+            return false;
     }
-    return at;
+    return s_points > 0;
 }
 
 } // anonymous namespace
 
 int main()
 {
-    const Vec3 eye = { 0.0f, 0.0f, 0.0f };
-    Vec3 corners[4];
-    float strength = 0.0f;
-    const auto seen = [&](const SightDot& dot) { return sightdot::seen(dot, eye, corners, strength); };
-    check(seen(sight(0.0f, 0.0f, 0.0f)) && strength == 1.0f, "straight behind the glass");
-    check(near(middle(corners).x, 0.0f) && near(middle(corners).z, 0.15f), "it is on the glass, where the weapon points");
-    check(near(corners[1].x - corners[0].x, 2.0f * 0.15f * std::tan(0.01f)) && corners[0].y > corners[2].y, "as large as it should be, and the right way up");
-    check(seen(sight(0.006f, -0.004f, 0.0f)) && near(middle(corners).x, 0.0f) && near(middle(corners).y, 0.0f), "the weapon sways: the dot stays on the target");
-    check(!seen(sight(0.013f, 0.0f, 0.0f)), "and is gone when the glass is no longer before the eye");
-    check(seen(sight(0.0115f, 0.0f, 0.0f)) && strength > 0.1f && strength < 0.6f, "it fades at the edge of the glass");
-    check(seen(sight(0.15f * std::sin(0.05f), 0.0f, 0.05f)) && near(middle(corners).x / middle(corners).z, std::tan(0.05f)), "the weapon turns: the dot goes with it");
+    check(seen(sight(0.0f, 0.0f, 0.0f)) && s_points == sightdot::kMostEdges && farAway(0.0f, 0.02f, 1.0f), "straight behind the glass");
+    float widest = 0.0f;
+    for (int i = 0; i < s_points; ++i)
+        widest = std::fmax(widest, std::sqrt(s_edge[i].way.x * s_edge[i].way.x + s_edge[i].way.y * s_edge[i].way.y));
+    check(near(widest, 0.012f) && near(s_edge[0].way.z, 0.15f), "nothing of it leaves the glass");
+    check(s_edge[sightdot::kMostEdges / 4].way.y > 0.0f && s_edge[sightdot::kMostEdges / 4].v < 0.0f, "the right way up, and smaller than the glass");
+    check(seen(sight(0.006f, -0.004f, 0.0f)) && farAway(0.0f, 0.02f, 1.0f), "the weapon sways: the dot stays on the target");
+    check(!seen(sight(0.015f, 0.0f, 0.0f)), "and is gone when the glass is no longer before the eye");
+    check(seen(sight(0.013f, 0.0f, 0.0f)) && farAway(0.0f, 0.02f, 1.0f), "at the edge of the glass a part of it is seen");
+    check(seen(sight(0.15f * std::sin(0.05f), 0.0f, 0.05f)) && farAway(0.05f, 0.02f, 1.0f), "the weapon turns: the dot goes with it");
     SightDot dot = sight(0.0f, 0.0f, 0.0f);
     dot.glass.m[14] = -0.15f;
     check(!seen(dot), "not from the other side");
-    dot = sight(0.010f, 0.010f, 0.0f);
-    check(!seen(dot), "a round glass has no corners");
+    dot = sight(0.004f, 0.0f, 0.0f);
+    dot.across = 0.5f;
+    check(seen(dot, 2.0f) && farAway(0.0f, 0.5f, 2.0f) && s_edge[0].u < 1.0f && s_edge[0].u > 0.0f, "of a picture that is larger than the glass he sees the middle");
+    dot = sight(0.0f, 0.0f, 0.0f);
     dot.round = false;
-    check(seen(dot), "another one has");
     dot.high = 0.009f;
-    check(!seen(dot), "as wide and as high as it is");
+    check(seen(dot) && s_points == 4 && farAway(0.0f, 0.02f, 1.0f) && near(s_edge[0].way.x, 0.012f) && near(s_edge[0].way.y, 0.009f) && near(s_edge[2].way.x, -0.012f),
+          "a glass with corners");
+    dot.high = 0.0f;
+    check(!seen(dot), "a glass has a size");
     std::printf(s_failed ? "sight dot: %d check(s) failed\n" : "sight dot: all checks passed\n", s_failed);
     return s_failed ? 1 : 0;
 }

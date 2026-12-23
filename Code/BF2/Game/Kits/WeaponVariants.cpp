@@ -14,6 +14,10 @@
 #include "../Objects/IPlayer.h"
 #include "../Objects/ISoldier.h"
 #include "../IEventListener.h"
+#if !DEDICATED
+#include "../GeneralSettings.h"
+#include "../Main/BF2ClientSeams.h"             // g_generalSettings
+#endif
 #include "../../RendMisc/SightDot.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Scene/Object/PlayerManager.h"
@@ -42,7 +46,8 @@ struct Origin { const world::IObjectTemplate* base; std::vector<std::string> wit
 std::map<const world::IObjectTemplate*, Origin>                   s_origins;
 std::set<std::string>                                             s_meshes;    // made without the iron sights: meshText
 #if !DEDICATED
-std::map<const world::IObjectTemplate*, SightDot>                 s_dots;      // of the weapons he has had in hand, with `glass` in their own space
+struct Shining { SightDot dot; bool crosshair; };
+std::map<const world::IObjectTemplate*, std::vector<Shining> >    s_dots;      // of the weapons he has had in hand, with `glass` in their own space
 struct Stand { Vec3 own, away; };
 std::map<std::pair<const world::IObjectTemplate*, const world::IObjectTemplate*>, Stand> s_stands;   // of the parts: standOn
 #endif
@@ -323,34 +328,38 @@ void preCacheVariants(const std::vector<std::string>& weapons)
 #if !DEDICATED
 namespace {
 
-// Of a weapon, in its own space; without a texture when nothing shines in its sight.
-SightDot dotFor(const world::IObjectTemplate* weapon)
+// Of a weapon, in its own space.
+std::vector<Shining> dotsFor(const world::IObjectTemplate* weapon)
 {
-    SightDot dot = {};
-    Dot told;
+    std::vector<Shining> all;
     double up = 0.0;
-    if (!dotWith(rack(), baseOf(weapon)->getName(), accessoriesOn(weapon), told, up))
-        return dot;
-    if (!io::fileManager->fileExists(told.texture))
+    for (const Dot& told : dotsWith(rack(), baseOf(weapon)->getName(), accessoriesOn(weapon), up))
     {
-        std::fprintf(stderr, "Accessories: %s is not there, so nothing shines in the sight of %s\n", told.texture.c_str(), weapon->getName().c_str());
-        return dot;
+        if (!io::fileManager->fileExists(told.texture))
+        {
+            std::fprintf(stderr, "Accessories: %s is not there, so it is not seen in the sight of %s\n", told.texture.c_str(), weapon->getName().c_str());
+            continue;
+        }
+        Shining one = {};
+        one.crosshair = told.crosshair;
+        SightDot& dot = one.dot;
+        std::snprintf(dot.texture, sizeof dot.texture, "%s", told.texture.c_str());
+        dot.across = static_cast<float>(told.across * 0.017453292519943);
+        dot.red = static_cast<float>(told.colour[0]);
+        dot.green = static_cast<float>(told.colour[1]);
+        dot.blue = static_cast<float>(told.colour[2]);
+        dot.wide = static_cast<float>(told.wide);
+        dot.high = static_cast<float>(told.high);
+        dot.round = told.round;
+        dot.glass = Mat4::getIdentity();
+        dot.glass.m[5] = dot.glass.m[10] = static_cast<float>(std::cos(up * 0.017453292519943));
+        dot.glass.m[6] = static_cast<float>(std::sin(up * 0.017453292519943));
+        dot.glass.m[9] = -dot.glass.m[6];
+        for (int axis = 0; axis < 3; ++axis)
+            dot.glass.m[12 + axis] = static_cast<float>(told.glass[axis]);
+        all.push_back(one);
     }
-    std::snprintf(dot.texture, sizeof dot.texture, "%s", told.texture.c_str());
-    dot.across = static_cast<float>(told.across * 0.017453292519943);
-    dot.red = static_cast<float>(told.colour[0]);
-    dot.green = static_cast<float>(told.colour[1]);
-    dot.blue = static_cast<float>(told.colour[2]);
-    dot.wide = static_cast<float>(told.wide);
-    dot.high = static_cast<float>(told.high);
-    dot.round = told.round;
-    dot.glass = Mat4::getIdentity();
-    dot.glass.m[5] = dot.glass.m[10] = static_cast<float>(std::cos(up * 0.017453292519943));
-    dot.glass.m[6] = static_cast<float>(std::sin(up * 0.017453292519943));
-    dot.glass.m[9] = -dot.glass.m[6];
-    for (int axis = 0; axis < 3; ++axis)
-        dot.glass.m[12 + axis] = static_cast<float>(told.glass[axis]);
-    return dot;
+    return all;
 }
 
 class DotTeller final : public IEventListener
@@ -370,16 +379,22 @@ public:
             return;
         auto known = s_dots.find(weapon->getTemplate());
         if (known == s_dots.end())
-        {
-            known = s_dots.insert(std::make_pair(weapon->getTemplate(), dotFor(weapon->getTemplate()))).first;
-            if (std::getenv("OPENBF2_MENU_TRACE"))
-                std::fprintf(stderr, "Accessories: in the sight of %s shines \"%s\"\n", weapon->getTemplate()->getName().c_str(), known->second.texture);
-        }
-        if (!known->second.texture[0])
-            return;
+            known = s_dots.insert(std::make_pair(weapon->getTemplate(), dotsFor(weapon->getTemplate()))).first;
         SightDot& answer = *static_cast<SightDot*>(data);
-        answer = known->second;
-        answer.glass.fullMult(known->second.glass, weapon->getAbsoluteTransformation());
+        const int number = answer.number;
+        if (number < 0 || number >= static_cast<int>(known->second.size()))
+            return;
+        const Shining& one = known->second[number];
+        answer = one.dot;
+        answer.number = number;
+        answer.glass.fullMult(one.dot.glass, weapon->getAbsoluteTransformation());
+        if (one.crosshair && g_generalSettings)
+        {
+            const GeneralSettingsRgba chosen = static_cast<IGeneralSettings*>(g_generalSettings)->getCrosshairColor();
+            answer.red = static_cast<float>(chosen.red) / 255.0f;
+            answer.green = static_cast<float>(chosen.green) / 255.0f;
+            answer.blue = static_cast<float>(chosen.blue) / 255.0f;
+        }
     }
 };
 
@@ -455,7 +470,7 @@ void dotsBegin()
 #if !DEDICATED
     bool any = !rack().dots.empty();
     for (const Accessory& one : s_rack.accessories)
-        any = any || !one.dot.texture.empty();
+        any = any || !one.dots.empty();
     if (any && !s_dotTeller.listens && eventManager)
         s_dotTeller.listens = eventManager->registerEventHandler(static_cast<EventCategory>(11), &s_dotTeller, 0);
 #endif
