@@ -5,6 +5,9 @@
 
 
 #include "Soldier.h"
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#include "../../../Animation/BoneAnimation/LayerRuntime.h"
+#endif
 #if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
 #include "ProneClearance.h"
 #include <chrono>
@@ -1557,7 +1560,12 @@ void Soldier::playDamageAnimations()
 #endif
 
     if (m_characterMode == 1)
+    {
         m_animationSystem3P->playPostTrigger(std::string(trigger), false);   // +0x20
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+        anim::layers::hit(this);
+#endif
+    }
 }
 
 // ELF / 50 B PE. "Is weapon slot 0 present and enabled" - bit 0 of the IObject +0x04 flags

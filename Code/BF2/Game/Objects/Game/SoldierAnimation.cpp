@@ -56,6 +56,9 @@
 #include "../../../Geom/LocomotionGraph.h"
 #if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE || defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
 #include "../../../Geom/ProneDisplay.h"
+#if defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#include "../../../Animation/BoneAnimation/LayerRuntime.h"
+#endif
 #endif
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
 #include "../../../Geom/GroundPose.h"
@@ -184,6 +187,12 @@ extern "C" __declspec(dllexport) bool BF2_FootContactsV3(const void* key,
     dice::hfe::ground::Contact* out,dice::hfe::ground::Support* supports,float* clearance)
 {
     return out && supports && clearance && localDisplay.read(key,out,supports,clearance)!=0;
+}
+#endif
+#if defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+extern "C" __declspec(dllexport) bool BF2_DisplayLayersV1(const void* key,
+    std::uint64_t stamp,dice::hfe::geom::body::Frame* out) {
+    return out && dice::anim::layers::mail(key).read(key,stamp,*out);
 }
 #endif
 extern "C" __declspec(dllexport) std::uint64_t BF2_AnimGraphStateV2(const void* key)
@@ -808,6 +817,10 @@ void Soldier::updateAnimationSystems(float dt)
     std::uint64_t strideStamp=0;
     const void* strideOwner=nullptr;
 #endif
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+    std::uint64_t layerStamp=0;
+    const void* layerOwner=nullptr;
+#endif
     const auto activeSystem = [this]() -> anim::IAnimationSystem*
     {
         return m_characterMode == 0 ? m_animationSystem1P : m_animationSystem3P;
@@ -833,6 +846,12 @@ void Soldier::updateAnimationSystems(float dt)
 #endif
         const auto publication=publishGraph(m_collisionSkeleton->m_transforms, value);
         (void)publication;
+#if defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+        if (value&geom::body::compatible) {
+            layerStamp=publication;
+            layerOwner=m_collisionSkeleton->m_transforms;
+        }
+#endif
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
         // [CHOSEN, not recovered] #12. Probe only on the simulation thread,
         // before pose jobs. Bone matrices are local to the soldier.
@@ -1066,6 +1085,15 @@ void Soldier::updateAnimationSystems(float dt)
     }
 
     activeSystem()->update(this, dt);                                        // +0x10
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+    if (layerStamp && m_characterMode==1 && m_collisionSkeleton &&
+        m_collisionSkeleton->m_transforms==layerOwner && activeSystem()) {
+        auto* held=item && !(L::flags(item)&1u)
+            ?static_cast<IWeaponObject*>(item->queryInterface(IID_IWeaponObject)):nullptr;
+        anim::layers::update({this,item,layerOwner,layerStamp,dt,horizontalSpeed,
+            held && held->isFiring(),held && held->getZoom(),held && held->isReloading()});
+    }
+#endif
 #if BF2_STRIDE_SOURCE
     // [CHOSEN, not recovered] #11. Read the updated native clock only.
     // No second player, event traversal or callback through the renderer.

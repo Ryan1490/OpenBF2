@@ -38,6 +38,9 @@
 #if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE || defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
 #include "ProneDisplay.h"
 #define BF2_BODY_COPY 1
+#if defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#include "VisualAdditive.h"
+#endif
 #endif
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
 #include "GroundPose.h"
@@ -1612,6 +1615,18 @@ void SkinnedMesh::updateBonePalettes()
 #if BF2_BODY_COPY
 #if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE
         complete=state.rise.step(m_boneTransforms,lower,unsigned(snapshot),frame,seconds,display);
+#endif
+#if defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+        using ReadBody=bool (*)(const void*,std::uint64_t,body::Frame*);
+        static const auto bodyFrame=reinterpret_cast<ReadBody>(
+            GetProcAddress(GetModuleHandleW(nullptr),"BF2_DisplayLayersV1"));
+        body::Frame layers;
+        if ((unsigned(snapshot)&body::compatible) && bodyFrame &&
+            bodyFrame(m_boneTransforms,snapshot,&layers) && layers.active()) {
+            if (!complete) for (int i=0;i<80;i++)
+                display[i]=lower && i<13?lower[i]:m_boneTransforms[i];
+            complete=body::compose(display,layers) || complete;
+        }
 #endif
 #endif
     }
