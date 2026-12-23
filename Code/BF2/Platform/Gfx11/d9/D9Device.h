@@ -674,6 +674,7 @@ private:
     // [CHOSEN, not recovered] The graphics card gets a frame in parts while the rest of it is being recorded, as the drivers of Direct3D 9 hand it on by themselves.
     // In one piece at Present the card began when the processor had finished, and the engine, which waits for the card at the end of a frame, waited for
     // all of its work. A part ends where the target changes, after a third of aheadDraws_, or after aheadDraws_. BF2_DX_AHEAD=<draws>, 0 = in one piece.
+    // With Direct3D 12 the submit thread takes the parts (async_), as such a driver would.
     uint32_t aheadDraws_ = 150, drawsSinceSent_ = 0;
     void sendAhead(uint32_t atLeast);
     std::unique_ptr<FrameArena> arena_;

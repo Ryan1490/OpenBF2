@@ -469,7 +469,10 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     frameMem_ = deferred_ && std::getenv("BF2_DX_FRAMEMEM") != nullptr;
     frameMemPoison_ = std::getenv("BF2_DX_FRAMEMEM_POISON") != nullptr;
     if (frameMem_) { arena_.reset(new FrameArena); log("BF2_DX_FRAMEMEM: constant blocks in per-job memory%s", frameMemPoison_ ? " (poison on)" : ""); }
-    async_ = deferred_ || chunkDraws_ || std::getenv("BF2_DX_ASYNCSUBMIT") != nullptr;   // measured slower than the draw thread submitting itself (DX11 230 vs 380 fps), so opt-in
+    // [CHOSEN, not recovered] The submit thread is on where submitting is work: with Direct3D 12 it takes a fifth off the draw thread (Dalian, AIX). With
+    // Direct3D 11 it was slower than without (230 against 380 frames a second). BF2_DX_ASYNCSUBMIT=0 or 1 decides for both.
+    const char* const submitThread = std::getenv("BF2_DX_ASYNCSUBMIT");
+    async_ = deferred_ || chunkDraws_ || (submitThread ? submitThread[0] != '0' : gpuRef_->worksInSubmit());
     // [CHOSEN, not recovered] BF2_DX_PARALLELX=<2..4> (needs BF2_DX_DEFER or SPLIT): long runs of draws are translated by several workers (see translateRun).
     if (!deferred_ && std::getenv("BF2_DX_PARALLELX")) log("BF2_DX_PARALLELX refused: it needs BF2_DX_DEFER=1 or BF2_DX_SPLIT=1");
     if (deferred_) {
@@ -781,7 +784,7 @@ void Device::submitMain()
             else if (!lists.empty()) gpuRef_->submitBatch(lists.data(), lists.size());
             Job& last = *batch.back();
             if (last.present) lastPresentOk_ = gpuRef_->present(last.interval);
-            else if (chunkDraws_) gpuRef_->start();
+            else if (chunkDraws_ || aheadDraws_) gpuRef_->start();
             consumerTicks_ += perfNow() - busyStart;
         }
         unsigned presents = 0;
@@ -861,7 +864,7 @@ void Device::enqueue(bool present, uint32_t interval)
             ++framesQueued_;
         }
         watchedWait(queueCv_, lock, "draw thread (enqueue)", "room in queue_",
-                    [this] { return queue_.size() - pendingJobs_ < (chunkDraws_ ? 8u : 2u); }, [this] { return queueState(); });
+                    [this] { return queue_.size() - pendingJobs_ < (chunkDraws_ || aheadDraws_ ? 8u : 2u); }, [this] { return queueState(); });
         stallTicks_ += perfNow() - waitStart;
         if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
     }
@@ -891,6 +894,7 @@ void Device::enqueue(bool present, uint32_t interval)
     }
     job->list.swap(list_);
     ++sentLists_;
+    drawsSinceSent_ = 0;
     list_.reset();
     if (!deferred_) resetEmitted();
     chunkCount_ = 0;
@@ -921,9 +925,9 @@ void Device::flush()
 
 void Device::sendAhead(uint32_t atLeast)
 {
-    if (async_ || !aheadDraws_ || drawsSinceSent_ < atLeast || queriesOpen_ || t_context_) return;
-    flush();
-    gpuRef_->start();
+    if (deferred_ || !aheadDraws_ || drawsSinceSent_ < atLeast || queriesOpen_ || t_context_ || activeChildren_.load(std::memory_order_relaxed)) return;
+    flush();        // with the submit thread, that one starts the card (submitMain)
+    if (!async_) gpuRef_->start();
 }
 
 ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UINT levels, DWORD usage,
@@ -967,6 +971,7 @@ ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UI
         d.levels = levels;
         d.format = f->rhi;
         d.cube = faces == 6;
+        d.opaque = format == D3DFMT_X8R8G8B8;
         if (creatingSamples_ > 1 && (usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL))) d.samples = creatingSamples_;
         if (usage & D3DUSAGE_RENDERTARGET) d.usage |= bf2rhi::UsageRenderTarget;
         if (usage & D3DUSAGE_DEPTHSTENCIL) d.usage |= bf2rhi::UsageDepthStencil;
@@ -1420,8 +1425,10 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
 {
     D9_DEVICE_LOCK();
     if ((flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL)) && msaaMismatch("Clear")) return D3DERR_INVALIDCALL;   // a colour-only clear does not touch the depth buffer
+    // [CHOSEN, not recovered] The alpha of an X8 target is 1, whatever it is cleared to; draws do not write it (drawPipeline).
+    const bool opaque = targets_[0].image && targets_[0].image->d3dFormat == D3DFMT_X8R8G8B8;
     const float rgba[4] = { ((color >> 16) & 255) / 255.0f, ((color >> 8) & 255) / 255.0f, (color & 255) / 255.0f,
-                            (color >> 24) / 255.0f };
+                            opaque ? 1.0f : (color >> 24) / 255.0f };
     // D3D9 rejects the whole clear when it names a buffer that is not there
     if ((flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL)) && !depth_.image) return D3DERR_INVALIDCALL;
     uint32_t what = 0;

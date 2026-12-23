@@ -35,9 +35,21 @@ took.
 | Float parameters are copied, and a write that changes nothing leaves the constants alone | setting parameters took more time than drawing |
 | The compiled pass plan is on; `BF2_DX_NOPASSPLAN=1` turns it off, `BF2_DX_PLANCHECK=1` compares it with the walk it replaces, `2` checks the constants that are written in pieces | the same |
 | The card gets a frame in parts while the rest of it is recorded; `BF2_DX_AHEAD=<draws>` (150) sets their size, 0 sends it in one piece | the engine waits for the card at the end of a frame, and waited for all of its work: the two times added up |
+| With Direct3D 12 a second thread gives these parts to the card; `BF2_DX_ASYNCSUBMIT=0` turns it off, `1` turns it on with Direct3D 11 as well | the calls cost the thread that makes them what a driver of Direct3D 9 or 11 does on one of its own |
 | A query that is asked for without `D3DGETDATA_FLUSH` sends nothing by itself | to know whether the sun is hidden, the scene was cut in two in every frame |
 | A draw finds its pipeline by the values it is made from | the whole description was made again for each draw |
 | `SetStreamSource` of nothing to a stream above 7 succeeds | the game empties the 16 streams of its caps at the end |
+
+## Speed
+
+Dalian (AIX), 3440x1440, 8 samples, everything at its highest, on a GeForce RTX 4070 Ti ([Render measure](render-measure.md)), milliseconds:
+
+| | A frame | Slowest 5 % | Slowest 1 % | Render thread | Card |
+|---|---|---|---|---|---|
+| Direct3D 9 | 2.6 | 6.0 | 9.9 | 2.2 | 2.4 |
+| Direct3D 12 | 3.4 | 6.6 | 9.3 | 3.2 | 3.7 |
+| Direct3D 12, one thread | 4.0 | 7.6 | 10.7 | 3.9 | 3.4 |
+| Direct3D 11 | 4.0 | 7.4 | 10.4 | 4.0 | 3.0 |
 
 ## Not taken from OpenBF2CE
 

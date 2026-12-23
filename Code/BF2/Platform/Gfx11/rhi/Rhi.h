@@ -162,6 +162,7 @@ struct TextureDesc {
     bool cube = false;
     uint32_t usage = UsageSampled;
     uint32_t samples = 1; // 2..8: multisampled render target / depth buffer; a backend that cannot do it ignores this (see supportedSamples)
+    bool opaque = false;  // a target whose alpha is 1 whatever is drawn; it is cleared to 1 as well
 };
 struct Region { uint32_t level = 0, face = 0, x = 0, y = 0, z = 0, width = 0, height = 0, depth = 1; };
 struct Viewport { float x = 0, y = 0, width = 0, height = 0, minDepth = 0, maxDepth = 1; };
@@ -307,6 +308,8 @@ public:
     virtual void submitBatch(const CommandList* const* lists, size_t count) { for (size_t i = 0; i < count; ++i) submit(*lists[i]); }
     // The graphics card starts on what was submitted, without waiting for the end of the frame.
     virtual void start() {}
+    // submit() costs the thread that calls it all the work of the driver. The drivers of Direct3D 11 have a thread of their own for it.
+    virtual bool worksInSubmit() const { return false; }
     // Lists the backend can record at the same time (0 = none): the caller sends batches only when this is above 0.
     virtual uint32_t parallelWorkers() const { return 0; }
     virtual QueryRef createQuery(QueryKind kind) = 0;

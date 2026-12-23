@@ -298,6 +298,7 @@ public:
     bool present(uint32_t interval) override;
     const std::string& adapterName() const override { return adapter_; }
     void start() override { execute(); }
+    bool worksInSubmit() const override { return true; }
     bool resolvesDepth() const override { return true; }     // ID3D12GraphicsCommandList1, Windows 10 of 2017
     std::string lastError() const override;
     std::vector<std::string> debugMessages() override;
@@ -401,6 +402,21 @@ private:
     std::mutex pendingLock_;
     std::vector<std::pair<std::shared_ptr<D3D12Buffer>, std::vector<uint8_t>>> pending_; // initial data of static buffers
     uint64_t openList_ = 1;                   // the number of the open command list; the state of a buffer (D3D12Buffer::state) ends with it
+    // [CHOSEN, not recovered] The tables of textures and of samplers that were placed last, by what is in them: many draws of a frame read the same.
+    // `made` tells whether a table still is where it was put: tablesMade_ counts on when a frame gives its heaps back or a new heap begins.
+    struct Placed { uint64_t ids[TableSize]; uint64_t made = 0; uint32_t count = 0, heap = 0; D3D12_GPU_DESCRIPTOR_HANDLE at = {}; };
+    Placed viewsPlaced_[512], samplersPlaced_[128];
+    uint64_t viewsMade_ = 1, samplersMade_ = 1;
+    template<size_t N, class T> static Placed& placedAs(Placed (&all)[N], T* const* objects, uint32_t count, uint64_t (&ids)[TableSize])
+    {
+        uint64_t hash = count;
+        for (uint32_t i = 0; i < count; ++i) {
+            ids[i] = objects[i] ? objects[i]->id : 0;
+            hash = (hash ^ ids[i]) * 0x9E3779B97F4A7C15ull;
+            hash ^= hash >> 32;
+        }
+        return all[hash % N];
+    }
 
     ComPtr<IDXGISwapChain3> chain_;
     HANDLE latency_ = nullptr;
@@ -824,6 +840,7 @@ void D3D12Device::reclaim(Frame& f)
     f.uploaded = 0;
     f.viewHeap = 0;
     f.viewUsed = 0;
+    ++viewsMade_;
     f.retained.clear();
     f.retiredHeaps.clear();
     if (gpuTime_ && !f.gpuSlots.empty()) {
@@ -918,15 +935,15 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     d.SampleDesc.Count = samples;
     if (desc.usage & UsageRenderTarget) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
     if (desc.usage & UsageDepthStencil) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
-    // [CHOSEN, not recovered] The value a card clears to without touching the memory: Direct3D 9 games clear the depth to 1 and the colour
-    // mostly to black. Another colour still works, more slowly.
+    // [CHOSEN, not recovered] The value a card clears to without touching the memory: the renderer clears the depth to 1 and the colour to 0
+    // (BF2Render.cpp). Another colour still works, more slowly.
     D3D12_CLEAR_VALUE clear = {};
     if (desc.usage & UsageDepthStencil) {
         clear.Format = f.depth;
         clear.DepthStencil.Depth = 1.0f;
     } else {
         clear.Format = f.view;
-        clear.Color[3] = 1.0f;
+        clear.Color[3] = desc.opaque ? 1.0f : 0.0f;
     }
     // [CHOSEN, not recovered] No shader reads a multisampled target, so it stays one: every write to a static buffer ends the pass, and with a
     // change to a readable state the card expanded the whole compressed picture each time (3440x1440 with 8 samples: 316 MB with its depth).
@@ -1173,6 +1190,7 @@ bool D3D12Device::newSamplerHeap()
     samplerHeap_.Reset();
     samplerUsed_ = 0;
     samplerTables_.clear();
+    ++samplersMade_;
     heapsChanged_ = true;
     return check(device_->CreateDescriptorHeap(&d, IID_PPV_ARGS(&samplerHeap_)), "sampler heap");
 }
@@ -1181,6 +1199,9 @@ bool D3D12Device::newSamplerHeap()
 D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures, uint32_t count)
 {
     Frame& f = frames_[frameNumber_ % FramesInFlight];
+    uint64_t ids[TableSize];
+    Placed& placed = placedAs(viewsPlaced_, textures, count, ids);
+    if (placed.made == viewsMade_ && placed.heap == f.viewHeap && placed.count == count && !std::memcmp(placed.ids, ids, count * sizeof ids[0])) return placed.at;
     ID3D12DescriptorHeap* heap = f.viewHeaps[f.viewHeap].Get();
     D3D12_CPU_DESCRIPTOR_HANDLE to = heap->GetCPUDescriptorHandleForHeapStart();
     D3D12_GPU_DESCRIPTOR_HANDLE out = heap->GetGPUDescriptorHandleForHeapStart();
@@ -1197,14 +1218,22 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures, uin
     const UINT destinationSize = count;
     device_->CopyDescriptors(1, &to, &destinationSize, count, sources, sourceSizes, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     f.viewUsed += count;
+    std::memcpy(placed.ids, ids, count * sizeof ids[0]);
+    placed.made = viewsMade_;
+    placed.count = count;
+    placed.heap = f.viewHeap;
+    placed.at = out;
     return out;
 }
 
 D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::samplerTable(Sampler* const* samplers)
 {
+    uint64_t ids[TableSize];
+    Placed& placed = placedAs(samplersPlaced_, samplers, TableSize, ids);
+    if (placed.made == samplersMade_ && !std::memcmp(placed.ids, ids, sizeof ids)) return placed.at;
     std::array<uint64_t, MaxTextures> key = {};
     static_assert(TableSize == MaxTextures, "the sampler table key holds one id per slot");
-    for (uint32_t i = 0; i < TableSize; ++i) key[i] = samplers[i] ? samplers[i]->id : 0;
+    std::copy(ids, ids + TableSize, key.begin());
     auto found = samplerTables_.find(key);
     uint32_t at;
     if (found != samplerTables_.end()) {
@@ -1222,6 +1251,9 @@ D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::samplerTable(Sampler* const* samplers)
     }
     D3D12_GPU_DESCRIPTOR_HANDLE out = samplerHeap_->GetGPUDescriptorHandleForHeapStart();
     out.ptr += static_cast<UINT64>(at) * samplerStep_;
+    std::memcpy(placed.ids, ids, sizeof ids);
+    placed.made = samplersMade_;
+    placed.at = out;
     return out;
 }
 
