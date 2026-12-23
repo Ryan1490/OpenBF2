@@ -233,6 +233,23 @@ void field()
     check(viewfield::flight(0.25f, false, true, false).part == 1.0f && viewfield::flight(3.0f, true, false, false).part == 1.0f, "his own keys have the last word");
 }
 
+void eyes()                                 // a camera on his helmet, before his face
+{
+    World open;
+    const Point head = { 10.0f, 1.7f, 20.0f };
+    const View ahead = spawnviews::eyes(head, 0.0f, 0.0f, open.eye());
+    check(std::fabs(ahead.at.z - 20.22f) < 0.01f && std::fabs(ahead.at.x - 10.07f) < 0.01f && ahead.at.y > 1.7f && ahead.at.y < 1.75f, "before his eyes, a little to the right");
+    check(ahead.yaw == 0.0f && ahead.pitch == 0.0f, "it looks where he looks");
+    const View side = spawnviews::eyes(head, 90.0f, 0.0f, open.eye());
+    check(std::fabs(side.at.x - 10.22f) < 0.01f && std::fabs(side.at.z - 19.93f) < 0.01f, "it turns with him");
+    const View down = spawnviews::eyes(head, 0.0f, -80.0f, open.eye());
+    check(down.at.y < 1.6f && std::fabs(down.at.z - 20.04f) < 0.02f, "and looks down with him, from before his face");
+    World wall;
+    wall.boxes.push_back(Box{ { 0.0f, 0.0f, 20.1f }, { 20.0f, 10.0f, 30.0f } });
+    const View close = spawnviews::eyes(head, 0.0f, 0.0f, wall.eye());
+    check(close.at.z < 20.1f && close.at.z >= 19.99f, "a wall before him: not through it");
+}
+
 void shoulder()
 {
     const Point head = { 0.0f, 1.65f, 0.0f }, low = { 0.0f, 0.35f, 0.0f };
@@ -323,15 +340,59 @@ void way()
     check(!spawnviews::glides(here, near, wall.eye()), "and never through a wall");
 }
 
+// The one who has killed him, seen from there.
+void facing()
+{
+    const float field = 42.0f / 57.29578f;
+    const Point feet = { 0.0f, 0.0f, 0.0f };
+    World open;
+    float aside = 1000.0f;
+    const View view = spawnviews::facing(feet, 1.8f, 0.0f, 0.0f, field, open.eye(), aside);
+    const float far = std::sqrt(view.at.x * view.at.x + view.at.z * view.at.z);
+    check(far > 4.2f && far < 5.2f, "on foot he fills half of the height of the picture");
+    check(view.at.z > 3.0f && std::fabs(aside) == 26.0f && std::fabs(view.at.x) > 1.0f, "from the side of the one whom he has hit, beside the line between them");
+    check(view.at.y > 1.0f && view.at.y < 2.0f, "from as high as a man");
+    const Point way = mapviews::directionOf(view.yaw, view.pitch);
+    check((way.x * -view.at.x + way.z * -view.at.z) / far > 0.98f, "and he is in the middle");
+
+    World wall;                             // a house to the right of that line
+    const float first = aside;
+    wall.boxes.push_back(first > 0.0f ? Box{ { 0.8f, 0.0f, 0.8f }, { 9.0f, 6.0f, 9.0f } } : Box{ { -9.0f, 0.0f, 0.8f }, { -0.8f, 6.0f, 9.0f } });
+    aside = 1000.0f;
+    const View other = spawnviews::facing(feet, 1.8f, 0.0f, 0.0f, field, wall.eye(), aside);
+    check(aside * first < 0.0f && std::sqrt(other.at.x * other.at.x + other.at.z * other.at.z) > 4.0f, "with a house there, from the other side of it");
+    aside = first;
+    spawnviews::facing(feet, 1.8f, 0.0f, 0.0f, field, wall.eye(), aside);
+    check(aside * first < 0.0f, "also when he goes behind that house while he is looked at");
+    aside = -60.0f;
+    spawnviews::facing(feet, 1.8f, 0.0f, 30.0f, field, open.eye(), aside);
+    check(aside == -60.0f, "with nothing between, the view stays on its side");
+
+    World hall;                             // a room of three metres
+    for (const Box& side : { Box{ { -9.0f, 0.0f, 1.5f }, { 9.0f, 4.0f, 2.0f } }, Box{ { -9.0f, 0.0f, -2.0f }, { 9.0f, 4.0f, -1.5f } },
+                             Box{ { 1.5f, 0.0f, -9.0f }, { 2.0f, 4.0f, 9.0f } }, Box{ { -2.0f, 0.0f, -9.0f }, { -1.5f, 4.0f, 9.0f } } })
+        hall.boxes.push_back(side);
+    aside = 1000.0f;
+    const View close = spawnviews::facing(feet, 1.8f, 0.0f, 0.0f, field, hall.eye(), aside);
+    check(std::fabs(close.at.x) < 1.5f && std::fabs(close.at.z) < 1.5f, "the view never leaves the room that he is in");
+
+    aside = 1000.0f;
+    const View tank = spawnviews::facing(feet, 0.0f, 5.0f, 0.0f, field, open.eye(), aside);
+    const float away = std::sqrt(tank.at.x * tank.at.x + tank.at.z * tank.at.z);
+    check(away > 12.0f && away < 18.0f && tank.at.y > 3.0f, "a tank from further away, and from above");
+}
+
 } // anonymous namespace
 
 int main()
 {
+    facing();
     place();
     walls();
     leaves();
     field();
     dying();
+    eyes();
     shoulder();
     running();
     vehicle();

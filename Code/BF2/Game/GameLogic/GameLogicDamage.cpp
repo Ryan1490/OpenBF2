@@ -35,6 +35,7 @@
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "Player.h"                                       // dice::hfe::getPlayer; the +0x264 stamp
 #include "../GameServer/AutoControllerSeats.h"             // [CHOSEN] AIX autoController seats
+#include "../Combat/CombatEngine.h"                        // [CHOSEN, not recovered] docs/combat.md
 #include "../GameServer/BotFireLog.h"                      // [CHOSEN] bot fire log
 #include "../../AI/AIInterface/AIInstance.h"               // ai::g_aiInstance - the team-kill AI event gate
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
@@ -553,7 +554,9 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
         IArmorGLComp* attackerArmor = findArmor(attacker->getVehicle(), dummy);   // +0x48
         perpetrator = attackerArmor == armor ? 0 : attacker;
     }
+    const float held = armor->getHitPoints();
     armor->damage(damage, perpetrator);                                           // +0x40
+    combat::took(*owner, *armor, held, attacker, weapon, vehicle, position, projectile_armor::explosionDamage(), victims);      // [CHOSEN, not recovered] docs/combat.md
     if (fullDestroy)
         armor->fullDestroy();                                                     // +0x100
 }

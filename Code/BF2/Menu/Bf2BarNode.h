@@ -25,6 +25,7 @@ public:
     bool setSnapForHud(int snap);
     bool setSnapDirectionForHud(bool towardsEnd);
 protected:
+    void paintLoss(System*, const Rect& whole, const Rect& fill, RenderContext*);       // [CHOSEN, not recovered] docs/combat.md
     // Member names [INFERRED] from the update/paint bodies.
     TextureHandle m_fillTexture;    // +60, loaded from the second name pair
     int m_fillTop, m_fillBottom;    // +64/+68, inset applied to the fill rect

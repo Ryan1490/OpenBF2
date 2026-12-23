@@ -1,0 +1,118 @@
+/* The weapons of his kit, one in large, and what each piece changes: docs/arsenal.md */
+#armSky { position: absolute; left: 0; top: 0; right: 0; height: 170dp; decorator: vertical-gradient( $veil/d0 $veil/00 ); }
+#armGround { position: absolute; left: 0; right: 0; bottom: 0; height: 380dp; decorator: vertical-gradient( $veil/00 $veil/f0 ); }
+#armDawn { position: absolute; top: 0; left: 0; bottom: 0; width: 520dp; decorator: horizontal-gradient( $veil/d8 $veil/00 ); }
+#armDusk { position: absolute; top: 0; right: 0; bottom: 0; width: 760dp; decorator: horizontal-gradient( $veil/00 $veil/e0 ); }
+.arsenal .spawnCaption { white-space: nowrap; color: $text; font-effect: glow( 0dp 3dp $veil/ff ); }
+
+#armLeft { position: absolute; left: 56dp; top: 92dp; bottom: 48dp; width: 306dp; display: flex; flex-direction: column; }
+#armLeft .spawnCaption { flex: 0 0 auto; margin: 0 0 8dp 2dp; overflow: hidden; }
+#armPlaces { flex: 0 0 auto; margin-bottom: 14dp; }
+.armPlace, .arm { display: flex; align-items: center; height: 52dp; margin-bottom: 6dp; box-sizing: border-box; border-radius: 10dp; border: 1dp $tint/22; background-color: $panel/d8; cursor: pointer; transition: background-color border-color 0.12s; }
+.armPlace:hover, .arm:hover { background-color: $accent/38; }
+.armPlace.chosen, .arm.chosen { border-color: $accent; background-color: $accent/40; }
+.arm { height: 62dp; margin-right: 6dp; }
+.arm.off { opacity: 0.55; }
+.armKey { flex: 0 0 auto; width: 24dp; height: 24dp; margin-left: 12dp; border-radius: 6dp; border: 1dp $tint/60; box-sizing: border-box; font-size: 13dp; line-height: 21dp; font-weight: bold; text-align: center; color: $strong; }
+.armWords { flex: 1 1 0; margin-left: 14dp; overflow: hidden; }
+.armKind { font-size: 12dp; line-height: 16dp; white-space: nowrap; color: $soft; }
+.armOf { font-size: 15dp; line-height: 20dp; font-weight: bold; white-space: nowrap; color: $strong; }
+.arm.held .armKind { color: $good; }
+.armIcon { flex: 0 0 auto; width: 118dp; height: 40dp; margin: 0 10dp 0 6dp; }
+.arm .armIcon { width: 134dp; height: 48dp; }
+#arms { flex: 1 1 0; overflow-y: auto; }
+
+#armMiddle { position: absolute; left: 398dp; right: 560dp; top: 88dp; bottom: 48dp; display: flex; flex-direction: column; }
+#armHead { flex: 0 0 auto; display: flex; align-items: center; height: 62dp; }
+#armName { font-size: 31dp; line-height: 38dp; font-weight: bold; white-space: nowrap; color: $strong; font-effect: glow( 0dp 3dp $veil/c0 ); }
+#armAbout { height: 21dp; font-size: 15dp; line-height: 20dp; color: $text; font-effect: glow( 0dp 3dp $veil/c0 ); }
+#armBacks { flex: 0 0 auto; width: auto; margin: 0 0 0 14dp; background-color: $panel/d0; }
+.armKey.none { visibility: hidden; }
+#armStage { position: relative; flex: 1 1 0; margin-top: 10dp; }
+#armShow { position: absolute; left: 0; top: 0; right: 0; bottom: 0; drag: drag; cursor: move; }
+.armLine { position: absolute; width: 2dp; margin-left: -1dp; background-color: $tint/70; pointer-events: none; }
+.armLine.worn { background-color: $accent/c0; }
+.armLabel { position: absolute; width: 176dp; height: 58dp; padding: 9dp 12dp 0 14dp; box-sizing: border-box; border-radius: 11dp; border: 1dp $tint/30; background-color: $panel/dc; overflow: hidden; pointer-events: none; }
+.armLabel.worn { border-color: $accent; }
+.armLabelType { font-size: 12dp; line-height: 16dp; letter-spacing: 1dp; white-space: nowrap; color: $soft; }
+.armLabelName { font-size: 16dp; line-height: 21dp; font-weight: bold; white-space: nowrap; color: $strong; }
+#armTurns { flex: 0 0 auto; height: 30dp; font-size: 13dp; line-height: 30dp; text-align: center; color: $soft; font-effect: glow( 0dp 2dp $veil/ff ); }
+#armParts { flex: 0 1 auto; max-height: 300dp; display: flex; flex-wrap: wrap; overflow-y: auto; }
+.armType { flex: 0 0 auto; margin: 6dp 24dp 0 0; }
+.armPieces { display: flex; flex-wrap: wrap; margin-top: 6dp; }
+.armPart { position: relative; width: 104dp; height: 84dp; margin: 0 8dp 8dp 0; box-sizing: border-box; border-radius: 11dp; border: 1dp $tint/22; background-color: $panel/d8; cursor: pointer; transition: background-color border-color 0.12s; overflow: hidden; }
+.armPart:hover { background-color: $accent/38; }
+.armPart.chosen { border-color: $accent; background-color: $accent/40; }
+.armPart.off { opacity: 0.45; cursor: arrow; }
+.armPartIcon { height: 48dp; margin: 6dp 10dp 0 10dp; }
+.armPartName { font-size: 14dp; line-height: 24dp; text-align: center; white-space: nowrap; color: $text; }
+.armPart.chosen .armPartName { font-weight: bold; color: $strong; }
+.armPartLeft { position: absolute; right: 7dp; top: 5dp; font-size: 12dp; line-height: 15dp; font-weight: bold; color: $strong; }
+.armPart.bare { height: 42dp; }
+.armPart.bare .armPartName { line-height: 39dp; }
+
+#armRight { position: absolute; right: 56dp; top: 92dp; bottom: 48dp; width: 468dp; display: flex; flex-direction: column; }
+#armSheet { flex: 0 1 auto; padding: 14dp 20dp 14dp 20dp; border-radius: 14dp; border: 1dp $tint/1c; background-color: $panel/e4; overflow-y: auto; }
+.armStatsHead { display: flex; align-items: center; margin-bottom: 4dp; }
+.armStatsHead .spawnCaption { color: $soft; overflow: hidden; }
+.armBefore, .armAfter { flex: 0 0 auto; width: 88dp; font-size: 14dp; line-height: 20dp; text-align: right; white-space: nowrap; color: $soft; }
+.armAfter { width: 96dp; font-weight: bold; color: $strong; }
+.armStat { height: 41dp; }
+.armStatLine { display: flex; align-items: center; height: 27dp; font-size: 15dp; line-height: 20dp; white-space: nowrap; color: $text; }
+.better .armAfter { color: $good; }
+.worse .armAfter { color: $danger; }
+.armRail { position: relative; height: 5dp; border-radius: 2dp; background-color: $tint/28; }
+.armFill { height: 5dp; border-radius: 2dp; background-color: $accent; }
+.armGain { position: absolute; top: 0; height: 5dp; border-radius: 2dp; background-color: $good; }
+.worse .armGain { background-color: $danger; }
+.armNothing { margin: 10dp 0; font-size: 15dp; line-height: 21dp; color: $soft; }
+#armSheet .armCurveOf { margin: 12dp 0 12dp 0; color: $soft; }
+#armCurve { position: relative; height: 128dp; }
+#armCurve.none { height: 0; visibility: hidden; }
+.armGrid { position: absolute; left: 0; right: 0; height: 1dp; background-color: $tint/2c; }
+.armStroke { position: absolute; height: 3dp; margin-top: -1dp; background-color: $accent; transform-origin: 0% 50%; }
+.armStroke.other { background-color: $soft; }
+.armReach { display: flex; justify-content: space-between; margin-top: 8dp; font-size: 13dp; line-height: 18dp; color: $soft; }
+.armWhose { justify-content: flex-start; margin-top: 4dp; }
+.armOfOther { margin-right: 22dp; color: $soft; }
+.armOfTried { font-weight: bold; color: $accentLight; }
+#armDeeds { flex: 0 0 auto; display: flex; margin-top: 14dp; gap: 10dp; }
+#armDeeds .button { height: 48dp; padding: 0 20dp; box-sizing: border-box; line-height: 47dp; white-space: nowrap; }
+#armTake { font-size: 18dp; text-align: center; }
+
+@media (max-aspect-ratio: 17/10) {
+	#armLeft { left: 36dp; width: 270dp; }
+	#armMiddle { left: 330dp; right: 456dp; }
+	#armRight { right: 36dp; width: 400dp; }
+	#pageTabs { left: 36dp; }
+	.armBefore { width: 74dp; }
+	.armAfter { width: 88dp; }
+}
+@media (max-aspect-ratio: 3/2) {
+	#armLeft { left: 26dp; width: 232dp; }
+	#armMiddle { left: 276dp; right: 372dp; }
+	#armRight { right: 26dp; width: 330dp; }
+	#pageTabs { left: 26dp; }
+	.armIcon, .arm .armIcon { width: 84dp; }
+	.armPart { width: 88dp; }
+	#armName { font-size: 25dp; }
+	#armHead { flex-wrap: wrap; height: 100dp; }
+	#armDeeds { flex-direction: column; }
+	#armDeeds .button { flex: 0 0 auto; }
+	.armLabel { width: 150dp; }
+}
+@media (min-aspect-ratio: 2/1) {
+	#armLeft { width: 340dp; }
+	#armMiddle { left: 440dp; right: 640dp; }
+	#armRight { width: 540dp; }
+	#armDawn { width: 620dp; }
+	#armDusk { width: 900dp; }
+	.armPart { width: 116dp; }
+}
+@media (max-height: 900px) {
+	.armKind, .armLabelType, .armReach, #armTurns { font-size: 14dp; }
+	.armBefore, .armAfter, .armPartName { font-size: 15dp; }
+	.armStat { height: 38dp; }
+	.armStatLine { height: 25dp; }
+	#armCurve { height: 96dp; }
+}

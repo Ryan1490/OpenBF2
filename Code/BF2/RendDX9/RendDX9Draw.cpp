@@ -18,6 +18,7 @@
 #include "../Core/EventManager.h"
 #include "../Game/IEventListener.h"      // EventCategory
 #include "../RendMisc/OverlayFrame.h"   // [CHOSEN, not recovered]
+#include "../RendMisc/ShownThing.h"     // [CHOSEN, not recovered]
 #include "PageFade.h"                   // [CHOSEN, not recovered]
 #include "SoftBackground.h"             // [CHOSEN, not recovered]
 #include "MenuFilm.h"                   // [CHOSEN, not recovered]
@@ -485,6 +486,21 @@ void rendererCaptureScreen(RendDX9Base* b)
 // Hands it to the listeners of the client, with the back buffer as the render target.
 static IDirect3DSurface9* s_offered = 0;        // the target of the frame that is being offered
 static bool s_softened = false, s_filmed = false, s_fades = false;
+static bool s_backed = false;                   // the picture behind a thing of a page has been softened, before this frame was offered
+
+// docs/arsenal.md. Between the world and what is in the hands (BF2Render): what lies behind a thing that a page shows.
+void rendererSoftenBehind()
+{
+    if (!::dice::hfe::eventManager)
+        return;
+    Backdrop back;
+    ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kBackdropEvent, &back, 0.0f);
+    IDirect3DSurface9* target = 0;
+    if ((!(back.soft > 0.0f) && !back.feeds) || FAILED(device()->GetRenderTarget(0, &target)))
+        return;
+    s_backed = back.feeds ? soft::feed(device(), target, back.feed) : soft::draw(device(), target, back.soft, 0, back.light);
+    target->Release();
+}
 
 static void softenOffered(float strength, const float* sheet)
 {
@@ -607,8 +623,9 @@ bool rendererOfferOverlay(bool world)
         ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kOverlayFrameEvent, &frame, 0.0f);
         frame.open = false;
         s_offered = 0;
-        if (!s_softened)
+        if (!s_softened && !s_backed)
             soft::release();                    // no page is open: its copies go
+        s_backed = false;
         if (!s_filmed)
             film::release();
         if (!s_fades)

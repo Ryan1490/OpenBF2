@@ -9,6 +9,7 @@
 #include "../Math/PortableX87.h"
 #endif
 #if !DEDICATED
+#include "HealthLoss.h"
 #include "HudBlinker.h"
 #include "BF2HudManager.h"
 #include "HudInformationAdapter.h"
@@ -634,6 +635,7 @@ bool HudVehicleInformation::init() // 789480; every registration result is disca
     VEHICLE_BIND(Float, "NightVisionGaugeValue", &m_nightVisionGauge);
     VEHICLE_BIND(Float, "VehicleStamina", &m_vehicleStamina);
     VEHICLE_BIND(Float, "PlayerHealth", &m_playerHealth);
+    hud::healthLoss().value = &m_playerHealth;              // [CHOSEN, not recovered] docs/combat.md
     VEHICLE_BIND(Float, "VehicleArmor", &m_vehicleArmor);
     VEHICLE_BIND(String, "PlayerHealthString", const_cast<const char**>(&m_playerHealthString));
     VEHICLE_BIND(String, "VehicleArmorString", const_cast<const char**>(&m_vehicleArmorString));
@@ -904,6 +906,8 @@ void HudVehicleInformation::clear()
 // BF2.exe 0x0078BE00
 HudVehicleInformation::~HudVehicleInformation()
 {
+    if (hud::healthLoss().value == &m_playerHealth)         // [CHOSEN, not recovered] docs/combat.md
+        hud::healthLoss().value = 0;
     for (int i = 0; i != 10; ++i) {
         m_occupantX[i] = 0;
         m_occupantY[i] = 0;

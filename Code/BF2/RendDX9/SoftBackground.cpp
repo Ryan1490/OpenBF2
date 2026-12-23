@@ -3,6 +3,8 @@
 
 #if defined(_WIN32) || defined(BF2_IMAGE_RENDDX9)    // the image of the game has no use for this, and outside Windows no d3d9.h
 
+#include "../RendMisc/ShownThing.h"
+
 #include <d3d9.h>
 
 #include <cmath>
@@ -65,6 +67,70 @@ const DWORD kLook[] =
     0xA0AA0000, 0x02000001, 0x800F0800, 0x80E40000, 0x0000FFFF
 };
 
+//     sampler image : register(s0);
+//     float4 lens : register(c0);     // how much the edges bend, the shape of the picture, fringes of colour, darker corners
+//     float4 look : register(c1);     // grey, grain, lines, light
+//     float4 clock : register(c2);    // two numbers that are others in each picture, lines from top to bottom, torn rows
+//     float4 tint : register(c3);     // the colour of all that is bright, and how much of it
+//     float4 main(float2 at : TEXCOORD0) : COLOR
+//     {
+//         float2 p = at * 2 - 1;
+//         float2 q = p * float2(lens.y, 1);
+//         float r = dot(q, q);
+//         float2 bent = p * (1 - lens.x + lens.x * r) * 0.5 + 0.5;
+//         float row = frac(floor(at.y * 40) * 0.37 + clock.x);
+//         bent.x += clock.w * (row - 0.5) * step(0.72, row) * 0.12;
+//         float2 apart = p * (r * lens.z);
+//         float3 c;
+//         c.r = tex2D(image, bent + apart).r;
+//         c.g = tex2D(image, bent).g;
+//         c.b = tex2D(image, bent - apart).b;
+//         float grain = frac(dot(frac(at * float2(431.7, 293.1) + clock.xy), float2(97.31, 57.77)));
+//         float light = dot(c, float3(0.299, 0.587, 0.114));
+//         c = lerp(c, light, look.x);
+//         c = lerp(c, light * tint.rgb, tint.a);
+//         c = c * look.w + (grain - 0.5) * look.y;
+//         c *= 1 - look.z * abs(frac(at.y * clock.z) * 2 - 1);
+//         c *= saturate(1 - lens.w * r);
+//         return float4(c, 1);
+//     }
+const DWORD kFeed[] =
+{
+    0xFFFF0200, 0x05000051, 0xA00F0004, 0x40000000, 0xBF800000, 0x00000000, 0x3F800000, 0x05000051,
+    0xA00F0005, 0x3F000000, 0x42200000, 0x3EBD70A4, 0xBF000000, 0x05000051, 0xA00F0006, 0xBF3851EC,
+    0x3DF5C28F, 0x43928CCD, 0x43D7D99A, 0x05000051, 0xA00F0007, 0x42C29EB8, 0x4267147B, 0x00000000,
+    0x00000000, 0x05000051, 0xA00F0008, 0x3E991687, 0x3F1645A2, 0x3DE978D5, 0x00000000, 0x0200001F,
+    0x80000000, 0xB0030000, 0x0200001F, 0x90000000, 0xA00F0800, 0x03000005, 0x80080000, 0xB0550000,
+    0xA0550005, 0x02000013, 0x80010000, 0x80FF0000, 0x03000002, 0x80010000, 0x81000000, 0x80FF0000,
+    0x02000001, 0x80040000, 0xA0AA0005, 0x04000004, 0x80010000, 0x80000000, 0x80AA0000, 0xA0000002,
+    0x02000013, 0x80010000, 0x80000000, 0x03000002, 0x80020000, 0x80000000, 0xA0FF0005, 0x03000002,
+    0x80010000, 0x80000000, 0xA0000006, 0x04000058, 0x80010000, 0x80000000, 0xA0FF0004, 0xA0AA0004,
+    0x03000005, 0x80020000, 0x80550000, 0xA0FF0002, 0x03000005, 0x80010000, 0x80000000, 0x80550000,
+    0x02000001, 0x80080000, 0xA0FF0004, 0x03000002, 0x80020000, 0x80FF0000, 0xA1000000, 0x04000004,
+    0x80030001, 0xB0E40000, 0xA0000004, 0xA0550004, 0x03000005, 0x80010002, 0x80000001, 0xA0550000,
+    0x02000001, 0x80020002, 0x80550001, 0x0400005A, 0x80040000, 0x80E40002, 0x80E40002, 0xA0AA0004,
+    0x04000004, 0x80020000, 0xA0000000, 0x80AA0000, 0x80550000, 0x03000005, 0x80060002, 0x80550000,
+    0x80D20001, 0x04000004, 0x80060002, 0x80E40002, 0xA0000005, 0xA0000005, 0x04000004, 0x80010002,
+    0x80000000, 0xA0550006, 0x80550002, 0x03000005, 0x80080002, 0x80AA0000, 0xA0AA0000, 0x04000004,
+    0x80110000, 0xA0FF0000, 0x81AA0000, 0x80FF0000, 0x04000004, 0x80010003, 0x80000001, 0x80FF0002,
+    0x80000002, 0x04000004, 0x80020003, 0x80550001, 0x80FF0002, 0x80AA0002, 0x04000004, 0x80010004,
+    0x80000001, 0x81FF0002, 0x80000002, 0x04000004, 0x80020004, 0x80550001, 0x81FF0002, 0x80AA0002,
+    0x02000001, 0x80020002, 0x80AA0002, 0x03000042, 0x800F0001, 0x80E40002, 0xA0E40800, 0x03000042,
+    0x800F0002, 0x80E40004, 0xA0E40800, 0x03000042, 0x800F0003, 0x80E40003, 0xA0E40800, 0x02000001,
+    0x80020003, 0x80550001, 0x02000001, 0x80040003, 0x80AA0002, 0x03000008, 0x80080003, 0x80E40003,
+    0xA0E40008, 0x04000012, 0x80070001, 0xA0000001, 0x80FF0003, 0x80E40003, 0x04000004, 0x80070002,
+    0x80FF0003, 0xA0E40003, 0x81E40001, 0x04000004, 0x80070001, 0xA0FF0003, 0x80E40002, 0x80E40001,
+    0x02000001, 0x80030002, 0xA0E40002, 0x04000004, 0x80030002, 0xB0E40000, 0xA01B0006, 0x80E40002,
+    0x02000013, 0x80030002, 0x80E40002, 0x0400005A, 0x80080001, 0x80E40002, 0xA0E40007, 0xA0AA0007,
+    0x02000013, 0x80080001, 0x80FF0001, 0x03000002, 0x80080001, 0x80FF0001, 0xA0FF0005, 0x03000005,
+    0x80080001, 0x80FF0001, 0xA0550001, 0x04000004, 0x80070001, 0x80E40001, 0xA0FF0001, 0x80FF0001,
+    0x03000005, 0x80080001, 0xB0550000, 0xA0AA0002, 0x02000013, 0x80080001, 0x80FF0001, 0x04000004,
+    0x80080001, 0x80FF0001, 0xA0000004, 0xA0550004, 0x02000023, 0x80080001, 0x80FF0001, 0x04000004,
+    0x80080001, 0xA0AA0001, 0x81FF0001, 0x80FF0000, 0x03000005, 0x800E0000, 0x80FF0001, 0x801B0001,
+    0x03000005, 0x80070000, 0x80000000, 0x801B0000, 0x02000001, 0x80080000, 0xA0FF0004, 0x02000001,
+    0x800F0800, 0x80E40000, 0x0000FFFF
+};
+
 const float kGrey = 0.65f, kLight = 0.68f;
 
 struct Copy
@@ -78,6 +144,8 @@ struct State
 {
     IDirect3DSurface9*     whole;           // without samples; only for a target that has them
     Copy                   half, quarter[2];
+    Copy                   full;            // for feed(), made when it is first asked for
+    IDirect3DPixelShader9* seen;
     IDirect3DPixelShader9* blur;
     IDirect3DPixelShader9* look;
     D3DSURFACE_DESC        made;            // the target all this is for
@@ -126,6 +194,29 @@ bool ready(IDirect3DDevice9* device, const D3DSURFACE_DESC& target)
     return !s.failed;
 }
 
+// For flat pictures over each other, whatever has been drawn before.
+void settle(IDirect3DDevice9* device)
+{
+    static const DWORD states[][2] = {
+        { D3DRS_ZENABLE, FALSE }, { D3DRS_ZWRITEENABLE, FALSE }, { D3DRS_ALPHATESTENABLE, FALSE },
+        { D3DRS_STENCILENABLE, FALSE }, { D3DRS_FOGENABLE, FALSE }, { D3DRS_CULLMODE, D3DCULL_NONE },
+        { D3DRS_FILLMODE, D3DFILL_SOLID }, { D3DRS_SCISSORTESTENABLE, FALSE }, { D3DRS_CLIPPLANEENABLE, 0 },
+        { D3DRS_SRGBWRITEENABLE, FALSE }, { D3DRS_COLORWRITEENABLE, 0x7 }, { D3DRS_MULTISAMPLEMASK, 0xFFFFFFFF },
+        { D3DRS_ALPHABLENDENABLE, FALSE }, { D3DRS_SEPARATEALPHABLENDENABLE, FALSE }, { D3DRS_BLENDOP, D3DBLENDOP_ADD },
+        { D3DRS_SRCBLEND, D3DBLEND_SRCALPHA }, { D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA } };
+    for (const DWORD (&state)[2] : states)
+        device->SetRenderState(static_cast<D3DRENDERSTATETYPE>(state[0]), state[1]);
+    static const DWORD samplers[][2] = {
+        { D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP }, { D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP }, { D3DSAMP_MINFILTER, D3DTEXF_LINEAR },
+        { D3DSAMP_MAGFILTER, D3DTEXF_LINEAR }, { D3DSAMP_MIPFILTER, D3DTEXF_NONE }, { D3DSAMP_SRGBTEXTURE, FALSE },
+        { D3DSAMP_MAXMIPLEVEL, 0 }, { D3DSAMP_MIPMAPLODBIAS, 0 } };
+    for (const DWORD (&state)[2] : samplers)
+        device->SetSamplerState(0, static_cast<D3DSAMPLERSTATETYPE>(state[0]), state[1]);
+    device->SetStreamSourceFreq(0, 1);
+    device->SetVertexShader(0);
+    device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
+}
+
 // `from` over the render target, which it covers; of both only the part `area` (left, top, right, bottom in pixels).
 void pass(IDirect3DDevice9* device, IDirect3DPixelShader9* shader, const Copy& from, UINT width, UINT height,
           const float* constant, const float* area = 0)
@@ -148,7 +239,7 @@ void pass(IDirect3DDevice9* device, IDirect3DPixelShader9* shader, const Copy& f
 
 } // anonymous namespace
 
-bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength, const float* sheet)
+bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength, const float* sheet, float light)
 {
     State& s = g_state;
     D3DSURFACE_DESC desc;
@@ -166,24 +257,7 @@ bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength, c
         IDirect3DSurface9* depth = 0;
         device->GetDepthStencilSurface(&depth);
         device->SetDepthStencilSurface(0);          // it may have samples, and these targets have none
-        static const DWORD states[][2] = {
-            { D3DRS_ZENABLE, FALSE }, { D3DRS_ZWRITEENABLE, FALSE }, { D3DRS_ALPHATESTENABLE, FALSE },
-            { D3DRS_STENCILENABLE, FALSE }, { D3DRS_FOGENABLE, FALSE }, { D3DRS_CULLMODE, D3DCULL_NONE },
-            { D3DRS_FILLMODE, D3DFILL_SOLID }, { D3DRS_SCISSORTESTENABLE, FALSE }, { D3DRS_CLIPPLANEENABLE, 0 },
-            { D3DRS_SRGBWRITEENABLE, FALSE }, { D3DRS_COLORWRITEENABLE, 0x7 }, { D3DRS_MULTISAMPLEMASK, 0xFFFFFFFF },
-            { D3DRS_ALPHABLENDENABLE, FALSE }, { D3DRS_SEPARATEALPHABLENDENABLE, FALSE }, { D3DRS_BLENDOP, D3DBLENDOP_ADD },
-            { D3DRS_SRCBLEND, D3DBLEND_SRCALPHA }, { D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA } };
-        for (const DWORD (&state)[2] : states)
-            device->SetRenderState(static_cast<D3DRENDERSTATETYPE>(state[0]), state[1]);
-        static const DWORD samplers[][2] = {
-            { D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP }, { D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP }, { D3DSAMP_MINFILTER, D3DTEXF_LINEAR },
-            { D3DSAMP_MAGFILTER, D3DTEXF_LINEAR }, { D3DSAMP_MIPFILTER, D3DTEXF_NONE }, { D3DSAMP_SRGBTEXTURE, FALSE },
-            { D3DSAMP_MAXMIPLEVEL, 0 }, { D3DSAMP_MIPMAPLODBIAS, 0 } };
-        for (const DWORD (&state)[2] : samplers)
-            device->SetSamplerState(0, static_cast<D3DSAMPLERSTATETYPE>(state[0]), state[1]);
-        device->SetStreamSourceFreq(0, 1);
-        device->SetVertexShader(0);
-        device->SetFVF(D3DFVF_XYZRHW | D3DFVF_TEX1);
+        settle(device);
 
         const Copy& a = s.quarter[0];
         const Copy& b = s.quarter[1];
@@ -206,7 +280,7 @@ bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength, c
         }
         device->SetRenderTarget(0, target);
         device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
-        float look[4] = { kGrey, kLight, strength < 1.0f ? strength : 1.0f, 0.0f };
+        float look[4] = { light < 0.0f ? kGrey : 0.3f * kGrey, light < 0.0f ? kLight : light, strength < 1.0f ? strength : 1.0f, 0.0f };
         if (strength > 0.0f)
             pass(device, s.look, a, desc.Width, desc.Height, look);
         look[2] = 1.0f;
@@ -221,16 +295,58 @@ bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength, c
     return copied;
 }
 
+bool feed(IDirect3DDevice9* device, IDirect3DSurface9* target, const Feed& look)
+{
+    State& s = g_state;
+    D3DSURFACE_DESC desc;
+    IDirect3DStateBlock9* before = 0;
+    if (!device || !target || FAILED(target->GetDesc(&desc)) || !ready(device, desc))
+        return false;
+    if (!s.seen && (!make(device, s.full, desc.Width, desc.Height) || FAILED(device->CreatePixelShader(kFeed, &s.seen))))
+    {
+        drop(s.full.surface);
+        drop(s.full.texture);
+        return false;
+    }
+    if (FAILED(device->CreateStateBlock(D3DSBT_ALL, &before)))
+        return false;
+    bool copied = !s.whole || SUCCEEDED(device->StretchRect(target, 0, s.whole, 0, D3DTEXF_NONE));
+    copied = copied && SUCCEEDED(device->StretchRect(s.whole ? s.whole : target, 0, s.full.surface, 0, D3DTEXF_NONE));
+    if (copied)
+    {
+        IDirect3DSurface9* depth = 0;
+        device->GetDepthStencilSurface(&depth);
+        device->SetDepthStencilSurface(0);
+        settle(device);
+        // Once more a number from 0 to 1 for each picture; the hundredths of a second do for it.
+        const float now = look.time - std::floor(look.time / 61.0f) * 61.0f, first = now * 7.13f - std::floor(now * 7.13f), second = now * 3.71f - std::floor(now * 3.71f);
+        const float constants[4][4] = {
+            { look.lens, desc.Height ? static_cast<float>(desc.Width) / desc.Height * 0.62f : 1.0f, look.fringe, look.corners },
+            { look.grey, look.grain, look.lines, look.light },
+            { first, second, desc.Height / 4.0f, look.torn },
+            { look.tint[0], look.tint[1], look.tint[2], look.tint[3] } };
+        device->SetPixelShaderConstantF(1, constants[1], 3);
+        pass(device, s.seen, s.full, desc.Width, desc.Height, constants[0]);
+        device->SetTexture(0, 0);
+        device->SetDepthStencilSurface(depth);
+        drop(depth);
+    }
+    before->Apply();
+    before->Release();
+    return copied;
+}
+
 void release()
 {
     State& s = g_state;
     drop(s.whole);
-    Copy* const copies[] = { &s.half, &s.quarter[0], &s.quarter[1] };
+    Copy* const copies[] = { &s.half, &s.quarter[0], &s.quarter[1], &s.full };
     for (Copy* copy : copies)
     {
         drop(copy->surface);
         drop(copy->texture);
     }
+    drop(s.seen);
     drop(s.blur);
     drop(s.look);
     s.made = D3DSURFACE_DESC();

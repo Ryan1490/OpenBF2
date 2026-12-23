@@ -1,0 +1,98 @@
+<rml>
+<head>
+	<title>OpenBF2 arsenal</title>
+	<link type="text/rcss" href="menu.rcss"/>
+	<link type="text/rcss" href="home.rcss"/>
+	<link type="text/rcss" href="spawn.rcss"/>
+	<link type="text/rcss" href="squad.rcss"/>
+	<link type="text/rcss" href="arsenal.rcss"/>
+</head>
+<body class="page arsenal" data-model="menu">
+	<div id="armSky"></div>
+	<div id="armGround"></div>
+	<div id="armDusk"></div>
+	<div id="armDawn"></div>
+
+	<div id="pageClose" data-if="spawnMayClose" data-event-click="spawnClose()">×</div>
+	<div id="pageTabs">
+		<div class="pageTab" data-event-click="pageTab(0)">{{ 'tab.deploy' | t }}</div>
+		<div class="pageTab" data-if="tabSquad" data-event-click="pageTab(1)">{{ 'tab.squad' | t }}</div>
+		<div class="pageTab chosen">{{ 'tab.arsenal' | t }}</div>
+		<div class="pageTab" data-if="tabCommand" data-event-click="pageTab(3)">{{ 'tab.command' | t }}</div>
+	</div>
+
+	<!-- the places of his kit, and what else could be in the one that is open -->
+	<div id="armLeft">
+		<div class="spawnCaption">{{ 'arsenal.kit' | t }}</div>
+		<div id="armPlaces">
+			<div class="armPlace" data-for="one : armPlaces" data-class-chosen="one.chosen" data-event-click="armPlace(it_index)">
+				<div class="armKey" data-class-none="one.key == ''">{{one.key}}</div>
+				<div class="armWords"><div class="armKind">{{one.kind}}</div><div class="armOf">{{one.name}}</div></div>
+				<div class="armIcon" data-style-decorator="one.icon"></div>
+			</div>
+		</div>
+		<div class="spawnCaption">{{armOtherOf}}</div>
+		<div id="arms">
+			<div class="arm" data-for="one : arms" data-class-chosen="one.chosen" data-class-held="one.held" data-class-off="one.off" data-event-click="arm(it_index)" data-event-mouseover="armOver(it_index)" data-event-mouseout="armOver(-1)">
+				<div class="armWords"><div class="armOf">{{one.name}}</div><div class="armKind" data-if="one.why != ''">{{one.why}}</div><div class="armKind" data-if="one.held && one.why == ''">{{ 'arsenal.has' | t }}</div></div>
+				<div class="armIcon" data-style-decorator="one.icon"></div>
+			</div>
+		</div>
+	</div>
+
+	<!-- the weapon that he tries: the game draws it behind the page -->
+	<div id="armMiddle">
+		<div id="armHead">
+			<div class="grow"><div id="armName">{{armName}}</div><div id="armAbout">{{armAbout}}</div></div>
+			<div class="spawnCaption">{{ 'arsenal.behind' | t }}</div>
+			<div class="chips" id="armBacks">
+				<div class="chip" data-class-chosen="armBack == 'clear'" data-event-click="armBack('clear')">{{ 'arsenal.back=clear' | t }}</div>
+				<div class="chip" data-class-chosen="armBack == 'soft'" data-event-click="armBack('soft')">{{ 'arsenal.back=soft' | t }}</div>
+				<div class="chip" data-class-chosen="armBack == 'dark'" data-event-click="armBack('dark')">{{ 'arsenal.back=dark' | t }}</div>
+			</div>
+		</div>
+		<div id="armStage">
+		<div id="armShow" data-if="armViews" data-event-mousedown="armHold()" data-event-drag="armTurn()" data-event-mousescroll="armNearer()">
+			<div class="armLine" data-for="one : armLabels" data-class-worn="one.worn" data-style-left="one.lineLeft" data-style-top="one.lineTop" data-style-height="one.line"></div>
+			<div class="armLabel" data-for="one : armLabels" data-class-worn="one.worn" data-style-left="one.left" data-style-top="one.top"><div class="armLabelType">{{one.type}}</div><div class="armLabelName">{{one.name}}</div></div>
+		</div>
+		</div>
+		<div id="armTurns" data-if="armViews">{{ 'arsenal.turn' | t }}</div>
+		<div id="armParts">
+			<div class="armType" data-for="type, t : armParts">
+				<div class="spawnCaption">{{type.type}}</div>
+				<div class="armPieces">
+					<div class="armPart" data-for="one, p : type.parts" data-class-chosen="one.chosen" data-class-off="one.off" data-class-bare="one.icon == 'none'" data-event-click="armPart(t, p)" data-event-mouseover="armOverPart(t, p)" data-event-mouseout="armOverPart(-1, -1)">
+						<div class="armPartIcon" data-if="one.icon != 'none'" data-style-decorator="one.icon"></div><div class="armPartName">{{one.name}}</div><div class="armPartLeft" data-if="one.left != ''">{{one.left}}</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<!-- what it does, and what that changes -->
+	<div id="armRight">
+		<div id="armSheet">
+			<div class="armStatsHead"><div class="spawnCaption grow">{{armStatsOf}}</div><div class="armBefore" data-if="armDiffers">{{ 'arsenal.before' | t }}</div><div class="armAfter" data-if="armDiffers">{{ 'arsenal.after' | t }}</div></div>
+			<div class="armNothing" data-if="!armKnown">{{ 'arsenal.nothing' | t }}</div>
+			<div class="armStat" data-for="one : armStats" data-class-better="one.better > 0" data-class-worse="one.better < 0">
+				<div class="armStatLine"><div class="grow">{{one.name}}</div><div class="armBefore">{{one.before}}</div><div class="armAfter">{{one.after}}</div></div>
+				<div class="armRail"><div class="armFill" data-style-width="one.part"></div><div class="armGain" data-style-left="one.from" data-style-width="one.gain"></div></div>
+			</div>
+			<div class="spawnCaption armCurveOf" data-if="armKnown">{{ 'arsenal.curve' | t }}</div>
+			<div id="armCurve" data-class-none="!armKnown">
+				<div class="armGrid" style="top: 0%;"></div><div class="armGrid" style="top: 33.3%;"></div><div class="armGrid" style="top: 66.6%;"></div><div class="armGrid" style="top: 100%;"></div>
+				<div class="armStroke" data-for="one : armStrokes" data-class-other="one.other" data-style-left="one.left" data-style-top="one.top" data-style-width="one.width" data-style-transform="one.turn"></div>
+			</div>
+			<div class="armReach" data-if="armKnown"><div>{{armReach0}}</div><div>{{armReach1}}</div><div>{{armReach2}}</div></div>
+			<div class="armReach armWhose" data-if="armDiffers"><div class="armOfOther">{{ 'arsenal.before' | t }}</div><div class="armOfTried">{{ 'arsenal.after' | t }}</div></div>
+		</div>
+		<div id="armDeeds">
+			<div class="button" data-event-click="armPin()"><span data-if="!armPins">{{ 'arsenal.pin' | t }}</span><span data-if="armPins">{{ 'arsenal.unpin' | t }}</span></div>
+			<div class="button strong grow" id="armTake" data-class-off="!armMayTake" data-event-click="armTake()">{{armTake}}</div>
+		</div>
+	</div>
+
+	<div id="message" data-if="message != ''">{{message}}</div>
+</body>
+</rml>

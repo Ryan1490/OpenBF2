@@ -100,6 +100,7 @@ struct Plain
 {
     float squeeze;                          // what the shader of the mod multiplies all widths with now; 1 when it does not
     bool  on;                               // quads stay where they are put: nothing is moved with the edges of the screen
+    const Fit* fit;                         // how they are moved otherwise; 0: not at all
 };
 
 } // namespace screenfit

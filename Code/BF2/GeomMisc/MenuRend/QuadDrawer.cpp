@@ -457,7 +457,7 @@ void QuadDrawer::dtor()
     m_registered = 0;                                      // mov byte [esi+10h], 0
 }
 
-namespace { void readScreen(void* effect); screenfit::Plain g_plain = { 1.0f, false }; }    // [CHOSEN, not recovered] below, with submit
+namespace { void readScreen(void* effect); screenfit::Plain g_plain = { 1.0f, false, 0 }; }    // [CHOSEN, not recovered] below, with submit
 
 // Meme_QuadDrawer_queryInterfaceById (0x1008CA80): iid 1 and iid 80031.
 void* QuadDrawer::queryInterface(unsigned int iid) const
@@ -604,6 +604,7 @@ void readScreen(void* effect)
         shape = static_cast<float>(screen.Width) / static_cast<float>(screen.Height);
     g_factor.fit.set(g_factor.made, shape);
     g_plain.squeeze = !g_factor.handle || g_factor.made <= 0.0f ? 1.0f : screenfit::wanted() ? g_factor.fit.factor() : g_factor.made;
+    g_plain.fit = g_factor.made <= 0.0f || g_factor.fit.idle() ? 0 : &g_factor.fit;
 }
 
 void fitToScreen(QuadDrawRequest& request, const void* picture, float (&clip)[4])
