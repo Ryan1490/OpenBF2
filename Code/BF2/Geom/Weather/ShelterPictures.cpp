@@ -44,6 +44,7 @@ struct State
     {
         std::memset(&middle, 0, sizeof(middle));
         std::memset(&shown, 0, sizeof(shown));
+        std::memset(&eye, 0, sizeof(eye));
     }
 
     bool lacks;                         // there is no room for it, until the device is reset
@@ -59,6 +60,7 @@ struct State
     bool again;
     bool known;                         // there is one to be read
     Vec3 middle, shown;                 // of the one in the works, and of that one
+    Vec3 eye;                           // for the picture before this one
     std::vector<unsigned short> ground; // four halves for each
 } g_state;
 
@@ -200,9 +202,13 @@ void advance(clouds::Canvas& canvas, Level& level, const Vec3& eye, float top, f
         g_state.known = false;
         return;
     }
-    // The one in the works is finished as long as the camera is still within it: a fast one would never see any.
+    // The one in the works is finished as long as the camera is still within it. One that would be out of it before the end begins none.
     const auto away = [&](const Vec3& from) { return std::max(std::fabs(eye.x - from.x), std::fabs(eye.z - from.z)); };
-    if ((g_state.step < 0 ? g_state.again || !g_state.known || away(g_state.shown) > kSlack : away(g_state.middle) > kHalf - kSlack)
+    const bool tooFast = away(g_state.eye) * (kSteps + kLooks) > kHalf - kSlack;
+    g_state.eye = eye;
+    if (g_state.step >= 0 && away(g_state.middle) > kHalf - kSlack)
+        g_state.step = -1;
+    if (g_state.step < 0 && !tooFast && (g_state.again || !g_state.known || away(g_state.shown) > kSlack)
         && eye.y - level.heightAt(eye.x, eye.z) < kFlies)
         begin(level, eye);
     if (g_state.step < 0)

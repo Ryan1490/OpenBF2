@@ -313,8 +313,9 @@ class Scenery : public geom::shelter::Level
 public:
     IDirect3DDevice9* d3d;
     std::vector<float> corners;
+    int looks;
 
-    Scenery(IDirect3DDevice9* device, const Box* boxes, int count) : d3d(device)
+    Scenery(IDirect3DDevice9* device, const Box* boxes, int count) : d3d(device), looks(0)
     {
         for (int b = 0; b < count; ++b)
             for (int i = 0; i < 36; ++i)
@@ -335,6 +336,7 @@ public:
     bool draw(IDirect3DSurface9* colour, IDirect3DSurface9* depth, const Mat4& matrix, const float*, const float*, float)
     {
         static const float kSame[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+        ++looks;
         d3d->SetTransform(D3DTS_WORLD, reinterpret_cast<const D3DMATRIX*>(kSame));
         d3d->SetTransform(D3DTS_VIEW, reinterpret_cast<const D3DMATRIX*>(kSame));
         d3d->SetTransform(D3DTS_PROJECTION, reinterpret_cast<const D3DMATRIX*>(matrix.m));
@@ -408,6 +410,26 @@ int shelterIsRight(IDirect3DDevice9* d3d)
     read->UnlockRect();
     read->Release();
     return wrong;
+}
+
+// A low plane, so many metres further with each picture: either it gets its maps, or nothing is drawn for them.
+int shelterOfAPlane(geom::clouds::Canvas& canvas, Scenery& scenery, float top, float scale, float metres)
+{
+    const int before = scenery.looks;
+    int maps = 0;
+    float last = 0.0f, place[4];
+    for (int k = 0; k < 200; ++k)
+    {
+        const Vec3 eye = { 1000.0f + k * metres, 20.0f, 0.0f };
+        geom::shelter::advance(canvas, scenery, eye, top, scale);
+        geom::shelter::place(place);
+        maps += k && place[0] != last;
+        last = place[0];
+    }
+    const int looks = scenery.looks - before;
+    const bool good = maps ? looks >= 16 * maps && looks < 16 * (maps + 1) : looks == 0;
+    std::printf("%4.1f metres with each picture: %d maps from %d looks%s\n", metres, maps, looks, good ? "" : "   WRONG");
+    return !good;
 }
 
 class Snow : public geom::tracks::Canvas
@@ -692,7 +714,8 @@ int main(int count, char** words)
         {
             fx::fillConstants(all, constants);
             roofs = roofsOf(d3d, boxes, kBoxes, constants);
-            for (int k = 0; k < 40; ++k)
+            wrong += shelterOfAPlane(mist, scenery, all.roofTop, all.roofScale, 2.5f) + shelterOfAPlane(mist, scenery, all.roofTop, all.roofScale, 3.5f);
+            for (int k = 0; k < 60; ++k)
                 geom::shelter::advance(mist, scenery, middle, all.roofTop, all.roofScale);
             d3d->SetRenderState(D3DRS_COLORWRITEENABLE, 15);
             wrong += shelterIsRight(d3d);
