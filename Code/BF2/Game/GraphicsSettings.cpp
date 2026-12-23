@@ -30,6 +30,9 @@ const Setting kSettings[] =
 
     { "screen.wantedRate",      "rate",     OwnValue,        "",                                 "0 60 120 144 165",                  "-",                                  AtOnce,     0, 0, 0, false },
 
+    // One choice for all profiles of the machine, read before there is a window; shown where the engine has a second renderer.
+    { "screen.renderer",        "renderer", OwnValue,        "",                                 "d3d9 dx12",                         "-",                                  AtStart,    0, 0, 0, false },
+
     // Tab "graphics".
     { "video.antialiasing",     "edges",    VideoRecord,     "antialiasing",                     "",                                  "- Off 2Samples 4Samples 8Samples",   AtMenu,     0, 2, 2, false },
     { "image.softCutouts",      "edges",    ConsoleProperty, "openbf2.image.softCutouts",        "0 1",                               "0 0 1 1 1",                          AtOnce,     0, 1, 0, false },
@@ -49,12 +52,15 @@ const Setting kSettings[] =
     { "shadows.farInterval",    "shadows",  ConsoleProperty, "openbf2.sunShadows.farInterval",   "6 5 4 3 2 1",                       "4 4 3 3 2",                          AtOnce,     2, 1, 0, true  },
     { "shadows.nearRange",      "shadows",  ConsoleProperty, "openbf2.sunShadows.nearRange",     "40 60 80 100 150 200",              "40 60 60 80 100",                    AtOnce,     1, 1, 0, false },
     { "shadows.soldierRange",   "shadows",  ConsoleProperty, "openbf2.sunShadows.soldierRange",  "40 60 80 100 150 200",              "40 40 80 100 150",                   AtOnce,     1, 1, 0, false },
+    // Hidden until the engine has them, and off by default; no preset has been measured with them.
+    { "shadows.contact",        "shadows",  ConsoleProperty, "openbf2.contactShadows.enabled",   "0 1",                               "-",                                  AtOnce,     0, 1, 0, false },
     { "video.shadows",          "shadows",  VideoRecord,     "shadows",                          "0 3",                               "3 3 3 3 3",                          NextLevel,  1, 1, 0, false },
 
     { "video.lighting",         "light",    VideoRecord,     "lighting",                         "1 2 3",                             "3 2 2 3 3",                          NextLevel,  0, 2, 0, false },
     { "video.lights",           "light",    VideoRecord,     "lights",                           "0 1 2 3",                           "3 1 2 3 3",                          NextLevel,  2, 1, 0, false },
     { "video.effects",          "light",    VideoRecord,     "effects",                          "1 2 3",                             "3 1 2 3 3",                          NextLevel,  1, 2, 0, false },
     { "image.fineColors",       "light",    ConsoleProperty, "openbf2.image.fineColors",         "0 1",                               "0 0 0 0 1",                          AtOnce,     0, 1, 3, false },
+    { "light.sunRays",          "light",    ConsoleProperty, "openbf2.sunRays.enabled",          "0 1",                               "-",                                  AtOnce,     0, 1, 0, false },
 
     { "weather.clouds",         "weather",  ConsoleProperty, "openbf2.weatherLook.clouds",       "0 1 2 3",                           "2 0 1 2 3",                          AtOnce,     0, 2, 1, false },
     { "weather.cloudShade",     "weather",  ConsoleProperty, "openbf2.weatherLook.cloudShade",   "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 1, 0, false },
@@ -249,6 +255,13 @@ bool ofPicture(const Setting& setting)
         if (std::strcmp(setting.group, group) == 0)
             return true;
     return false;
+}
+
+RendererState rendererState(const std::string& wanted, const std::string& atStart, const std::string& inUse)
+{
+    if (wanted != atStart)
+        return RendererAtNextStart;
+    return inUse.empty() || inUse == wanted ? RendererAsWanted : RendererFellBack;
 }
 
 bool validValue(const Setting& setting, const std::string& value)

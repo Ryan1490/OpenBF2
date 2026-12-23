@@ -145,7 +145,7 @@ public:
             const graphics::Setting& one = graphics::setting(i);
             const std::string group = one.group;
             static const std::map<std::string, std::string> tabs = {        // as ModernMenuBridge.cpp has them
-                { "screen", "display" }, { "rate", "display" }, { "edges", "graphics" }, { "distance", "graphics" }, { "shadows", "graphics" },
+                { "screen", "display" }, { "rate", "display" }, { "renderer", "display" }, { "edges", "graphics" }, { "distance", "graphics" }, { "shadows", "graphics" },
                 { "light", "graphics" }, { "weather", "graphics" }, { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "bots", "maps" },
                 { "hud", "hud" }, { "pointer", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
                 { "style", "menu" }, { "colours", "menu" }, { "page", "menu" } };
@@ -174,10 +174,31 @@ public:
             row.memory = one.memory;
             row.waits = everythingWaits && one.when != graphics::AtOnce;
             row.lightened = everythingWaits && one.grows;
+            if (name == "screen.renderer" && inUse == "dx11")
+            {
+                row.why = "screen.renderer.fellBack";
+                row.whyAbout = "screen.renderer=dx11";
+            }
+            if ((name == "shadows.contact" || name == "light.sunRays") && inUse == "d3d9")
+            {
+                row.off = true;
+                row.value = "0";
+                row.why = "screen.renderer.needed";
+            }
             rows.push_back(row);
+        }
+        if (tab == "display")
+        {
+            add("shaders.rebuild", "renderer", Kind::Button, shaderRow, 0.0f);
+            rows.back().when = modernmenu::Unsaid;
+            rows.back().off = inMatch;
+            rows.back().why = inMatch ? "shaders.atMenu" : "";
         }
         return rows;
     }
+    std::string inUse = "d3d9";                 // the renderer that draws
+    const char* shaderRow = "make";
+    bool        inMatch = false;
     void set(const std::string& name, const std::string& value) override
     {
         const int index = graphics::settingNamed(name);
@@ -345,6 +366,8 @@ public:
     void logOut() override { who.clear(); }
     bool running() override { return runs; }
     void resume() override { last = "resume"; }
+    modernmenu::ShaderWork made;
+    modernmenu::ShaderWork shaderWork() override { return made; }
     std::string weather() override { return sky ? "rule.weather" + std::to_string(sky + 1) : "menu.weatherOwn"; }
     void nextWeather() override { sky = (sky + 1) % 10; }
     void leave() override { last = "leave"; }
@@ -1036,6 +1059,11 @@ int main(int argc, char** argv)
         }
         else if (action.compare(0, 5, "type=") == 0) for (const char c : with) ui->character(static_cast<unsigned char>(c));
         else if (action == "corner") page = modernmenu::Page::Corner;
+        else if (action == "shaders") { around.made.stage = modernmenu::ShaderWork::Running; around.made.done = 1240; around.made.total = 5300; }
+        else if (action == "listing") around.made.stage = modernmenu::ShaderWork::Listing;
+        else if (action == "sure") game.shaderRow = "sure";
+        else if (action == "inmatch") game.inMatch = true;
+        else if (action == "dx11" || action == "dx12") { game.inUse = action; game.set("screen.renderer", "dx12"); }
         else if (action == "confirm") game.asking = true;
         else if (action == "waits") game.everythingWaits = true;
         else if (action == "sharp") soft = 0.0f;

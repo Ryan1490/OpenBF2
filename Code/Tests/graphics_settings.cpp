@@ -70,7 +70,32 @@ void theList()
     }
 }
 
+// Which renderer is wanted, which one the game was started with and which one draws.
+void theRenderer()
+{
+    const int index = settingNamed("screen.renderer");
+    check(index >= 0, "there is a choice of the renderer");
+    if (index < 0)
+        return;
+    const Setting& one = setting(index);
+    checkEqual(words(one.values).front(), "d3d9", "Direct3D 9 is the default");
+    check(one.when == AtStart, "another renderer waits for the next start");
+    check(!ofPicture(one), "no preset and no \"Reset all\" of the picture touches the renderer");
+    for (int preset = Origin; preset <= Ultra; ++preset)
+        check(presetValue(one, static_cast<Preset>(preset)).empty(), "no preset chooses a renderer");
+
+    check(rendererState("d3d9", "d3d9", "d3d9") == RendererAsWanted, "nothing was changed");
+    check(rendererState("dx12", "dx12", "dx12") == RendererAsWanted, "Direct3D 12 draws as wanted");
+    check(rendererState("dx12", "d3d9", "d3d9") == RendererAtNextStart, "just chosen");
+    check(rendererState("d3d9", "dx12", "dx12") == RendererAtNextStart, "just given up");
+    check(rendererState("d3d9", "dx12", "dx11") == RendererAtNextStart, "given up after it fell back");
+    check(rendererState("dx12", "dx12", "dx11") == RendererFellBack, "another start would not help");
+    check(rendererState("dx12", "dx12", "d3d9") == RendererFellBack, "nor here");
+    check(rendererState("dx12", "dx12", "") == RendererAsWanted, "an engine that does not say it");
+}
+
 // Each setting has its words in every language: "name | label | help".
+
 void theTexts(const char* directory)
 {
     static const char* const kLanguages[] = { "english", "french" };
@@ -289,6 +314,7 @@ void theRate()
 int main(int argc, char** argv)
 {
     theList();
+    theRenderer();
     if (argc > 1)
         theTexts(argv[1]);
     theFile();

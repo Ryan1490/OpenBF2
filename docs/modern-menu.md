@@ -28,6 +28,7 @@ requests of the command line (`+joinServer`, `+hostServer`, `+playNow`) after th
 
 - **Main menu**: profiles (choose, create, delete, log in to an account); *Solo*, a match alone with bots; *Multiplayer*, with the server
   list, a server by its address, and a match that the local network sees. Both kinds of match have the same [rules](match-rules.md). Statistics, demos, mods and a new online account are in the original menu, one click away.
+  While the engine makes shaders ahead, a bar at the lower right says how many are ready; nothing waits for it ([renderer and shaders](graphics-settings.md#renderer-and-shaders)).
 - **Pause**: the menu key in a game. The game goes on behind it, out of focus. The main menu is not loaded, so nothing is
   waited for; leaving the match opens it, since the engine answers a menu's requests in a menu only.
   *Respawn* lets the player's own soldier die, as the original menu has it (`Game::giveUp`).

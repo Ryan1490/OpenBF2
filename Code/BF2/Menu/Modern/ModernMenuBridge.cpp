@@ -8,6 +8,7 @@
 #include "ModernMenuGame.h"
 #include "ModernMenuGameEngine.h"
 #include "ModernMenuPlayer.h"
+#include "ModernMenuShaders.h"
 #include "ModernMenuSpawning.h"
 #include "../../Game/Kits/SpawnCamera.h"
 #include "ModernMenuUi.h"
@@ -602,6 +603,17 @@ public:
             row.memory = one.memory;
             row.waits = graphics::waits(i);
             row.lightened = graphics::lightenedNow(i);
+            if (row.name == "screen.renderer" && graphics::rendererNow() == graphics::RendererFellBack)
+            {
+                row.why = "screen.renderer.fellBack";
+                row.whyAbout = "screen.renderer=" + graphics::rendererInUse();
+            }
+            if (readsDepth(row.name) && graphics::rendererInUse() == "d3d9")
+            {
+                row.off = true;
+                row.value = "0";                    // whatever was chosen with the other renderer: it does nothing here
+                row.why = "screen.renderer.needed";
+            }
             // below the others of its heading
             auto after = rows.end();
             while (after != rows.begin() && (after - 1)->group != group)
@@ -610,14 +622,19 @@ public:
         }
         if (tab == "maps")
             bots::add(rows);
+        if (tab == "display")
+            shaders::add(rows, m_inWorld);
         return rows;
     }
+
+    // Drawn from the depth of the picture, which the game's own Direct3D 9 does not hand out.
+    static bool readsDepth(const std::string& name) { return name == "shadows.contact" || name == "light.sunRays"; }
 
     // The tab that shows a setting. What a soldier's keys do on foot is with the other keys of the soldier.
     static std::string tabOf(const graphics::Setting& one)
     {
         static const char* const kTabOf[][2] = {
-            { "screen", "display" }, { "rate", "display" },
+            { "screen", "display" }, { "rate", "display" }, { "renderer", "display" },
             { "edges", "graphics" }, { "distance", "graphics" }, { "shadows", "graphics" }, { "light", "graphics" }, { "weather", "graphics" },
             { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "bots", "maps" },
             { "volume", "sound" }, { "hud", "hud" }, { "pointer", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
@@ -680,7 +697,10 @@ public:
     std::string notice(std::string& about) override
     {
         const std::string keys = player::notice(about);
-        return keys.empty() ? bots::notice(about) : keys;
+        if (!keys.empty())
+            return keys;
+        const std::string made = shaders::notice(about);
+        return made.empty() ? bots::notice(about) : made;
     }
     bool canExchange() override { return player::canExchange(); }
     void exchange() override { player::exchange(); }
@@ -770,7 +790,7 @@ public:
     {
         const int index = graphics::settingNamed(name);
         if (index < 0)
-            return bots::step(name, direction) ? void() : player::step(name, direction);
+            return shaders::step(name, m_inWorld) || bots::step(name, direction) ? void() : player::step(name, direction);
         showGame(index);
         const std::vector<std::string> places = placesOf(index);
         if (places.empty())

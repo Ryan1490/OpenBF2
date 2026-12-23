@@ -81,6 +81,10 @@ image.textureMips=1 | Oui
 video.viewDistance | Distance de vue | Part de la distance prévue par la carte. À réduire en dernier : au-delà, plus rien ne se voit, ennemis compris.
 video.viewDistance.unit | %%
 
+light.sunRays | Rayons de soleil | La lumière se voit dans la brume, entre les arbres et les bâtiments. Demande les ombres du soleil sur toute la carte.
+light.sunRays=0 | Non
+light.sunRays=1 | Oui
+
 weather.clouds | Nuages | La finesse des nuages. Le temps qu'il fait reste le même pour tous les joueurs.
 weather.clouds=0 | Couche plate
 weather.clouds=1 | Volume léger
@@ -135,6 +139,9 @@ video.lights=0 | Aucune
 video.lights=1 | 50 m
 video.lights=2 | 100 m
 video.lights=3 | 200 m
+shadows.contact | Ombre de contact | Assombrit le pied des objets et des soldats, là où ils touchent le sol.
+shadows.contact=0 | Non
+shadows.contact=1 | Oui
 video.shadows | Ombres calculées | Non : aucune ombre calculée, ni celles de 2005, ni les complètes.
 video.shadows=0 | Non
 video.shadows=3 | Oui
@@ -735,6 +742,7 @@ tab.display | Affichage | Fenêtre, résolution et cadence.
 tab.hud | HUD | Réticule, minicarte et pointeur pendant la partie.
 tab.maps | Cartes | Photos, minicartes et fiches des cartes, entrée en partie, navmesh des bots.
 group.rate | CADENCE
+group.renderer | RENDU
 group.edges | NETTETÉ
 group.distance | DISTANCES ET DÉTAILS
 group.light | LUMIÈRE ET EFFETS
@@ -958,3 +966,25 @@ arrange.block.player | Joueur
 arrange.block.version | Version
 arrange.block.result | Résultat
 arrange.block.sides | Camps
+
+# Le moteur graphique et les shaders préparés d'avance. « # » : le moteur en service, ou « prêts / total ».
+screen.renderer | Moteur graphique | Direct3D 9 est celui du jeu d'origine. DirectX 12 est nouveau : il permet en plus l'ombre de contact et les rayons de soleil. Une carte qui ne le peut pas passe d'elle-même à DirectX 11. Le même choix vaut pour tous les profils.
+screen.renderer=d3d9 | Direct3D 9
+screen.renderer=dx11 | DirectX 11
+screen.renderer=dx12 | DirectX 12
+screen.renderer.fellBack | Le choix n'a pas pu démarrer sur cette machine. En service : #.
+screen.renderer.needed | Demande DirectX 12 : onglet Affichage, moteur graphique.
+shaders.rebuild | Cache des shaders | Vide les shaders déjà préparés pour ce mod et les prépare de nouveau. Utile si des objets ont de mauvaises couleurs ou manquent. Le jeu reste utilisable pendant ce temps.
+shaders.rebuild=make | Refaire
+shaders.rebuild=sure | Confirmer
+shaders.rebuild=busy | En cours…
+shaders.sure | Tous les shaders préparés pour ce mod seront refaits. Un second clic sur « Confirmer » le lance.
+shaders.starting | Cache vidé : les shaders se préparent de nouveau.
+shaders.going | Préparation des shaders : #
+shaders.listing | Recherche des shaders du mod…
+shaders.paused | Préparation des shaders en pause.
+shaders.done | Shaders prêts.
+shaders.failed | La préparation des shaders s'est arrêtée avant la fin.
+shaders.atMenu | Au menu principal seulement, pas pendant une partie.
+shaders.title | Préparation des shaders
+shaders.play | Une partie peut être lancée pendant ce temps.

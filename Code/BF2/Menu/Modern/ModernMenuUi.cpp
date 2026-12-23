@@ -260,6 +260,8 @@ struct ShownRow
     Rml::String name, heading, label, value, help, when;
     Rml::String kind;                       // "choice", "switch", "slider", "button", "colour" or "keys"
     Rml::String first, second;              // the two keys of an action
+    Rml::String why;                        // it cannot be changed, or is not what was chosen
+    bool        off = false;
     int  fill = 0;                          // of the bar under the value or of the slider, in percent
     int  cpu = 0, gpu = 0, memory = 0;
     bool atStart = false, atEnd = false;    // nothing further to the left or the right
@@ -300,6 +302,7 @@ bool same(const ShownRow& a, const ShownRow& b)
         && a.when == b.when && a.kind == b.kind && a.first == b.first && a.second == b.second && a.fill == b.fill
         && a.atStart == b.atStart && a.atEnd == b.atEnd && a.on == b.on && a.waits == b.waits && a.lightened == b.lightened
         && a.waitsFor == b.waitsFor && a.cpu == b.cpu && a.gpu == b.gpu && a.memory == b.memory && a.colour == b.colour && a.own == b.own
+        && a.off == b.off && a.why == b.why
         && a.open == b.open && a.hue == b.hue && a.saturation == b.saturation && a.lightness == b.lightness;
 }
 
@@ -923,6 +926,8 @@ private:
             row.RegisterMember("atEnd", &ShownRow::atEnd);
             row.RegisterMember("on", &ShownRow::on);
             row.RegisterMember("waits", &ShownRow::waits);
+            row.RegisterMember("off", &ShownRow::off);
+            row.RegisterMember("why", &ShownRow::why);
             row.RegisterMember("lightened", &ShownRow::lightened);
             row.RegisterMember("waitsFor", &ShownRow::waitsFor);
             row.RegisterMember("colour", &ShownRow::colour);
@@ -1011,6 +1016,8 @@ private:
             const float x = event.GetParameter<float>("mouse_x", 0.0f) - rail->GetAbsoluteOffset(Rml::BoxArea::Content).x;
             const float fraction = std::max(0.0f, std::min(1.0f, x / width));
             const std::string name = word(with, 0);
+            if (isOff(name))
+                return;
             if (name.find(':') != std::string::npos)        // "colour.accent:hue"
                 mix(name.substr(0, name.find(':')), name.substr(name.find(':') + 1), fraction);
             else
@@ -1042,9 +1049,19 @@ private:
         m_toTop = true;
     }
 
+    bool isOff(const std::string& name) const
+    {
+        for (const ShownRow& row : m_shown.rows)
+            if (row.name == name)
+                return row.off;
+        return false;
+    }
+
     void step(const std::string& name, int direction)
     {
         select(name, false);
+        if (isOff(name))
+            return;
         if (name == "page.key")
             m_backend.changeKey();
         else if (name == "page.arrange")
@@ -1219,6 +1236,9 @@ private:
             row.memory = setting.memory;
             row.waits = setting.waits;
             row.lightened = setting.lightened;
+            row.off = setting.off;
+            if (!setting.why.empty())
+                row.why = replaced(text(setting.why), "#", setting.whyAbout.empty() ? std::string() : text(setting.whyAbout));
             if (setting.kind == Kind::Colour)
             {
                 const Colour colour = shownColour(setting.name);

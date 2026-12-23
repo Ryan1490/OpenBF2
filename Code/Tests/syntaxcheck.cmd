@@ -1734,6 +1734,8 @@ cl %FLAGS0% "%~dp0..\BF2\Menu\Modern\ModernMenuBridge.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Menu\Modern\ModernMenuBots.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Menu\Modern\ModernMenuShaders.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\NavmeshProgress.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\NavmeshPreparation.cpp"
