@@ -65,6 +65,7 @@ void* effectD3dxHandle(void* effect);                // Effect.cpp - the wrapper
 namespace geom {
 
 class MemeTexture;   // MenuRend/MemeTexture.cpp - the virtual dims/uv getters the batcher calls
+const char* memeTextureName(const MemeTexture* texture);
 void* memeTextureEngineTexture(const MemeTexture* texture);   // its +0x2C EngineTexture
 
 extern const unsigned int CID_QuadDrawer  = 81031u;  // dword_1020AEF0
@@ -609,6 +610,15 @@ void fitToScreen(QuadDrawRequest& request, float (&clip)[4])
     {
         low = request.corner[c].x < low ? request.corner[c].x : low;
         high = request.corner[c].x > high ? request.corner[c].x : high;
+    }
+    // [CHOSEN, not recovered] #14. The compact map's layers share a mask
+    // and its clip rectangle. An icon crossing the 800-unit boundary must
+    // follow the map, including a solid radar contact without primary art.
+    if (request.texture2 && request.clipRect && request.clipRect[2] > 0.0f &&
+        strcmp(memeTextureName(request.texture2), "Ingame/Minimap/map_Mask.tga") == 0)
+    {
+        low = request.clipRect[0];
+        high = low + request.clipRect[2];
     }
     for (int c = 0; c < 4; ++c)
         request.corner[c].x = fit.place(request.corner[c].x, low, high);

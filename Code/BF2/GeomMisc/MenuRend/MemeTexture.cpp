@@ -987,6 +987,12 @@ void* memeTextureEngineTexture(const MemeTexture* texture)
     return texture->engineTexture();
 }
 
+// [CHOSEN, not recovered] #14. Borrow the layer name only during submission.
+const char* memeTextureName(const MemeTexture* texture)
+{
+    return texture->getName();
+}
+
 // RefFactory_geom_Meme_Texture, 0x1007C8B0.
 IBase* __fastcall createMemeTexture(unsigned int iid, IBase* outer)
 {
