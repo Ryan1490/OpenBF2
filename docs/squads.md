@@ -23,6 +23,8 @@ come in, and when he opens that page from the match (Enter in retail). Next time
   and accepts or declines the order of the commander. Bots are not in the list of who can be invited: they answer no invitation.
 - **What a member does**: comes in at the leader, mutes a player, leaves, or goes straight to another squad. The HUD of retail wants him to leave his own
   first; its server moves him by itself (`Squad::addToSquad`).
+- **The key of the squad screen** opens it in a match, whether he leads or not; for a commander it opens [his page](commander.md). Both screens that the game has for squads (`BF2HudManager`, modes 17 and 18) are
+  replaced wherever something asks for them (`OwnSpawnPage::squads`). Where a mod has taken the page away (`squadPage 0`) they are there as before.
 - **Without a squad**: those of his side with everybody who is in them, to join, to ask for, or to make a new one. Who has died and is not back yet can do
   neither, as in retail (`SquadManager::addToSquad`), and the page says so.
 

@@ -16,6 +16,7 @@ namespace squading {
 bool offered();                                 // the mod has nothing against it
 bool open();                                    // the player has turned to it
 void turnTo(int page);                          // 0: where and with what he comes in, 1: his squad
+bool standsIn();                                // for the screens of the squads of the game: ours is the one that is turned to. false: a mod has taken it away
 
 void calls(int event, unsigned short object);    // of the HUD: somebody calls for a medic, for ammunition or for a repair
 bool watches();                                 // he is in the match and looks at it: not at the scores, a map or a page of the mod

@@ -4,6 +4,8 @@
 #if !DEDICATED && defined(_WIN32)
 
 #include "ModernMenuSquads.h"
+#include "ModernMenuArming.h"
+#include "ModernMenuCommanding.h"
 
 #include "../BF2HudManager.h"
 #include "../HudQuestionManager.h"
@@ -212,6 +214,16 @@ modernmenu::SquadMan man(world::IPlayer& player, const spawning::Help& help) { r
 bool offered() { return pages::feature("squadPage"); }
 bool open() { return s_page == 1 && offered(); }
 void turnTo(int page) { s_page = page; }
+
+bool standsIn()
+{
+    if (!offered() || !self())
+        return false;
+    turnTo(1);
+    arming::turnTo(1);
+    commanding::turnTo(1);
+    return true;
+}
 
 bool watches()
 {
