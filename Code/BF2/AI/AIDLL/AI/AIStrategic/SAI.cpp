@@ -2,6 +2,9 @@
 // [RETIRE-WHEN: aidll-02-skeleton] Validate strategy loading and selection at runtime.
 
 #include "SAI.h"
+#include "../Brain/BrainLog.h"
+#include "../Brain/SpawnWaves.h"            // [CHOSEN, not recovered] docs/bot-waves.md
+#include "../../../../Game/Objects/IPlayer.h"  // getTimeToSpawn
 #include "../Brain/CommanderBrain.h"
 #include "../../../../Game/Command/CommandLink.h"
 #include "../../../../Platform/X87Compat.h"
@@ -59,6 +62,14 @@ namespace hfe {
 namespace ai {
 
 namespace {
+
+// [CHOSEN, not recovered] docs/bot-waves.md
+brain::SpawnWaves& wavesOf(int side)
+{
+    static brain::SpawnWaves waves[2];
+    return waves[side == 2];
+}
+double gameTime() { return static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime(); }
 
 // ELF: std::list<(anonymous)::SquareInfo> nodes carry 8 bytes, {int +0, float +4}; list::sort
 // (0x330C40, merge 0x3317F0) orders ascending by the float. Member names [INFERRED].
@@ -682,6 +693,7 @@ void SAI::handleDeadBot(int botId)
     m_map5C.insert(std::make_pair(botId, std::make_pair(object, kit)));
     m_bots[botId]->m_bot->getPlayer()->setSpawnGroup(0);
     m_bots[botId]->setAsDead(this);
+    wavesOf(m_side).died(botId, gameTime());                  // [CHOSEN, not recovered] docs/bot-waves.md
 }
 
 // ELF 0x328AE0: a known, living bot is placed at the closest strategic object to its current
@@ -699,6 +711,7 @@ void SAI::setBotIsAlive(int botId)
     }
     if (m_bots[botId]->m_bot->isDead())
         return;
+    wavesOf(m_side).lives(botId);                             // [CHOSEN, not recovered] docs/bot-waves.md
     Information* const information =
         informationManager->getInformation(m_bots[botId]->m_bot->getCurrentEquipment());
     if (!information || !information->getUnit())
@@ -1728,6 +1741,10 @@ void SAI::prepareUpdate()
         }
     }
 
+    // [CHOSEN, not recovered] docs/bot-waves.md
+    brain::SpawnWaves& waves = wavesOf(m_side);
+    const bool wave = waves.begins(gameTime(), brain::spawnWaves());
+    int called = 0, waiting = 0;
     for (std::map<int, std::pair<int, int> >::iterator it = m_map5C.begin(); it != m_map5C.end();)
     {
         IAISettings* const settings = static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings);
@@ -1740,12 +1757,22 @@ void SAI::prepareUpdate()
         else
         {
             Bot* const bot = info->m_bot;
-            if (settings->isRespawnAllowed())
+            bool may = true;
+            if (brain::spawnWaves() > 0.0f && !brain::isPosted(bot))
+            {
+                world::IPlayer* const player = bot->getPlayer()->getPlayer();
+                may = !player || waves.mayReturn(it->first, player->getTimeToSpawn(), player->getIsManDown());
+                ++(may ? called : waiting);
+            }
+            if (may && settings->isRespawnAllowed())
                 BotSpawner::findSuitableSpawnGroup(m_enemyStrengths, m_enemyCounts,
                     m_friendlyStrengths, m_friendlyCounts, it->second.first, bot);
             ++it;
         }
     }
+
+    if (wave && called + waiting)
+        brain::say(brain::LogSquad, "side %d: a wave of %d comes back, %d wait for the next one", m_side, called, waiting);
 
     for (std::vector<Bot*>::iterator it = m_vectorA0.begin(); it != m_vectorA0.end(); ++it)
     {
@@ -2827,6 +2854,7 @@ bool SAI::reset()
     m_time78 = now + 60.0f;
     m_time88 = 0.0f;
     SquadManager::m_instance->reset();
+    wavesOf(m_side).roundBegins(now);                         // [CHOSEN, not recovered] docs/bot-waves.md
     m_flagAC = true;
     return true;
 }

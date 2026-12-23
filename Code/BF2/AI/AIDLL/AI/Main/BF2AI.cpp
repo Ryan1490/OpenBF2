@@ -46,6 +46,7 @@
 #include "../../../AIInterface/BFKnowledge/BFGame.h"   // IAIGame::getAISettingsFromGame
 #include "CommonSingletonServer.h"                   // + AISingletonServerUpdater, step 3
 #include "../Brain/BrainSettings.h"   // [CHOSEN, not recovered]
+#include "../Brain/SpawnWaves.h"      // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -399,6 +400,7 @@ bool BF2AI::clear()
     if (BotPlacementManager::m_instance)
         delete BotPlacementManager::m_instance;
 
+    brain::spawnWaves() = 0.0f;                               // [CHOSEN, not recovered] docs/bot-waves.md
     m_initialized = false;
     return true;
 }

@@ -46,6 +46,7 @@
 #include "StrategyManager.h"
 #include "../Brain/BrainSettings.h"   // [CHOSEN, not recovered]
 #include "../Brain/CommanderBrain.h"   // [CHOSEN, not recovered]
+#include "../Brain/SpawnWaves.h"       // [CHOSEN, not recovered]
 #include "../AIStrategicEntity/UserOrders/UserOrderManager.h"
 
 namespace dice {

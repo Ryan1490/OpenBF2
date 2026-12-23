@@ -1900,6 +1900,35 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
     BF2_CC_COMMON_HOOKS
 };
 BF2_CC_NAME consoleObjectBrainCommand;
+
+// [CHOSEN, not recovered] docs/bot-waves.md: aiSettings.spawnWaves <seconds>, 0 to 300 (Brain/SpawnWaves.h).
+#undef BF2_CC_NAME
+#define BF2_CC_NAME ConsoleClassBrainSpawnWaves
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+{
+    BF2_CC_HEAD_NAMED("spawnWaves", 0, 1, 1, "void", false)
+            m_argTypes[0] = "float";
+    AIMODULE_CC_TAIL(1)
+    virtual bool isObjectActive() const { return true; }
+    virtual void executeObjectMethod()
+    {
+        if (m_argCount == 1)
+        {
+            m_hasReturnValue = false;
+            float seconds = BF2_CC_ARG(float, 0);
+            if (!(seconds >= 0.0f)) seconds = 0.0f;
+            if (seconds > 300.0f) seconds = 300.0f;
+            ::dice::hfe::ai::brain::spawnWaves() = seconds;
+        }
+    }
+    virtual void setArgFromString(int index, const std::string& value)
+    {
+        AIMODULE_CC_EXTRACT(float, 1)
+    }
+    BF2_CC_NO_RETURN_AS_STRING
+    BF2_CC_COMMON_HOOKS
+};
+BF2_CC_NAME consoleObjectBrainSpawnWaves;
 // ConsoleClass260 aiSettings.maxBotsIncludeHumans: method, 1..1 arguments, no result.
 // ELF isObjectActive 0x425080, executeObjectMethod 0x4253E0,
 // setArgFromString 0x4251A0, getReturnValueAsString 0x425040, D1 0x425020, D0 0x424FE0.
