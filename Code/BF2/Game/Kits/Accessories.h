@@ -140,6 +140,9 @@ std::vector<std::string> weaponsWith(const Rack& rack, const std::vector<std::st
 // What a bot puts on it: of each type nothing, twice as often as any one of them. `dice(n)` answers 0 to n - 1.
 std::vector<std::string> drawnFor(const Rack& rack, const std::string& weapon, const std::function<int(int)>& dice);
 
+// Many mods name such a weapon after what is on it: "chsht_hawk_coyote" is "chsht_hawk" with the accessory "coyote". Empty: it is not that.
+std::string accessoryInName(const Rack& rack, const std::string& weapon, const std::string& base);
+
 // "usrif_scarh__acog__silencer"; the weapon itself without accessories.
 std::string variantName(const std::string& weapon, const std::vector<std::string>& accessories);
 
