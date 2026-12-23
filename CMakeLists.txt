@@ -5123,6 +5123,7 @@ if(BUILD_TESTING AND MSVC)
         "${BF2_ROOT}/Core/StringUtil.cpp"
         "${BF2_ROOT}/Core/Debug.cpp"
         "${BF2_ROOT}/Core/Globals.cpp"
+        "${BF2_ROOT}/Core/FrameClock.cpp"
     )
     target_compile_options(bf2_runtime_pair PRIVATE /Gy)
     target_link_options(bf2_runtime_pair PRIVATE /OPT:REF)
