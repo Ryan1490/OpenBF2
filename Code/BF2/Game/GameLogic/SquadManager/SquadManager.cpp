@@ -26,6 +26,7 @@
 #include "../../Combat/CombatEngine.h"           // [CHOSEN, not recovered] docs/combat.md
 #include "../../Orders/PlanEngine.h"           // [CHOSEN, not recovered] docs/battle-plan.md
 #include "../../Records/RecordEngine.h"        // [CHOSEN, not recovered] docs/records.md
+#include "../../Command/PostFlags.h"           // [CHOSEN, not recovered] docs/commander.md
 #include "../../Squads/SquadEngine.h"                // [CHOSEN, not recovered] docs/squads.md
 #include "../../IGame.h"                             // game - sendGameEventToAllConnected (+0x94)
 #include "../../IGameLogic.h"                        // gameLogic - isServer, for getCommander
@@ -206,6 +207,7 @@ void SquadManager::reset()
     combat::roundBegins();                                  // [CHOSEN, not recovered] docs/combat.md
     plan::roundBegins();                                    // [CHOSEN, not recovered] docs/battle-plan.md
     records::roundBegins();                                 // [CHOSEN, not recovered] docs/records.md
+    command::roundBegins();                                 // [CHOSEN, not recovered] docs/commander.md
 }
 
 // getSquad - ELF 0x811D030, 60 bytes. Two lookups, both null-guarded.

@@ -642,6 +642,8 @@ bool Home::talkKey(int virtualKey)
 {
     if (m_page == Page::Command && virtualKey >= '1' && virtualKey <= '9')
         return m_command.number(virtualKey - '0');
+    if (m_page == Page::Command)
+        return m_command.pressed(virtualKey);
     const int to = comesIn(m_page) && m_page != Page::Arsenal && m_page != Page::Command && !m_spawn.talks() ? m_game.talkKey(virtualKey) : -1;
     if (to < 0)
         return false;

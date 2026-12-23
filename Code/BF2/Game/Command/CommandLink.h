@@ -73,7 +73,8 @@ inline std::string word(const std::string& text)
 
 // ---- the state, server to client
 
-struct PostState { int post = PostGuns; int health = 100; int standing = 0; int total = 0; };       // health in per cent
+// health in per cent; cut: those that stand at a flag which the side has lost (PostFlags.h), and that do not serve it
+struct PostState { int post = PostGuns; int health = 100; int standing = 0; int total = 0; int cut = 0; };
 // Seconds left and in all; `damage`: how many of those because what it needs is damaged (0 as long as nothing says so).
 struct TimerState { int asset = AssetScan; int left = 0; int whole = 0; int damage = 0; };
 struct SquadState
@@ -89,12 +90,17 @@ struct AdviceState { int number = 0, squad = 0; int job = JobNone; std::string t
 struct RepairState { int post = PostGuns; int player = -1, metres = 0, seconds = 0; };
 struct DownState { int player = -1, seconds = 0; };         // who lies there, and for how long he can be helped up
 struct Refusal { std::string what, why; };
+// How near the commander is to what stands of his (enum Reach of Reach.h), for himself alone. post 0: there is no limit; seconds: until he loses what he
+// still has; x, z: the installation that is nearest to him, if one stands.
+struct ReachState { int level = 2; int post = 0, link = 0, seconds = 0; bool stands = false; int x = 0, z = 0; };
 
 struct State
 {
     bool speaks = false;                    // false: the server does not know any of this
     bool botCommands = false;               // a bot holds the post of commander
-    int assist = 2;                         // what the AI does beside a player at the post: 0 nothing .. 3 decides
+    int assist = 2;                         // what the AI does beside a player at the post: 0 nothing .. 3 decides; -1: there is none
+    ReachState reach;
+    bool cameras = true;                    // whether the cameras of the mates can be looked through now (docs/cameras.md)
     std::vector<PostState> posts;
     std::vector<TimerState> timers;
     std::vector<SquadState> squads;
@@ -110,9 +116,14 @@ inline std::string write(const State& state)
     std::ostringstream out;
     out << "v 1\n";
     out << "commander " << (state.botCommands ? "bot" : "-") << ' ' << state.assist << '\n';
+    if (!state.cameras)
+        out << "cameras 0\n";
+    if (state.reach.post > 0)
+        out << "reach " << state.reach.level << ' ' << state.reach.post << ' ' << state.reach.link << ' ' << state.reach.seconds << ' ' << (state.reach.stands ? 1 : 0) << ' '
+            << state.reach.x << ' ' << state.reach.z << '\n';
     for (std::size_t i = 0; i < state.posts.size(); ++i)
         out << "asset " << postName(state.posts[i].post) << ' ' << state.posts[i].health << ' ' << state.posts[i].standing << ' '
-            << state.posts[i].total << '\n';
+            << state.posts[i].total << ' ' << state.posts[i].cut << '\n';
     for (std::size_t i = 0; i < state.timers.size(); ++i)
         out << "timer " << assetName(state.timers[i].asset) << ' ' << state.timers[i].left << ' ' << state.timers[i].whole << ' '
             << state.timers[i].damage << '\n';
@@ -197,13 +208,30 @@ inline bool read(const std::string& text, State& state)
             next.botCommands = words[1] == "bot";
             link::whole(words[2], next.assist);
         }
+        else if (what == "cameras" && words.size() >= 2)
+            next.cameras = words[1] != "0";
+        else if (what == "reach" && words.size() >= 8)
+        {
+            ReachState one;
+            int there = 0;
+            int* const values[] = {&one.level, &one.post, &one.link, &one.seconds, &there, &one.x, &one.z};
+            if (link::wholes(words, 1, values, 7) && one.level >= 0 && one.level <= 2 && one.post > 0)
+            {
+                one.stands = there != 0;
+                next.reach = one;
+            }
+        }
         else if (what == "asset" && words.size() >= 5)
         {
             PostState one;
             one.post = numberOf(postName, kPosts, words[1]);
             int* const values[] = {&one.health, &one.standing, &one.total};
             if (one.post >= 0 && link::wholes(words, 2, values, 3))
+            {
+                if (words.size() >= 6)          // a server that is older does not say it
+                    link::whole(words[5], one.cut);
                 next.posts.push_back(one);
+            }
         }
         else if (what == "timer" && words.size() >= 5)
         {

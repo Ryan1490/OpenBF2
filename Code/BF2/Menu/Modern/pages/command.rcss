@@ -157,6 +157,10 @@
 #cmdOrders { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; gap: 7dp; }
 .cmdDeed { display: flex; align-items: center; height: 38dp; padding: 0 16dp 0 12dp; box-sizing: border-box; border-radius: 10dp; border: 1dp $tint/26; background-color: $panel/dc; font-size: 15dp; line-height: 21dp; white-space: nowrap; color: $strong; cursor: pointer; }
 .cmdDeed .cmdIcon { width: 20dp; height: 20dp; margin: 0 9dp 0 0; }
+.cmdKey { flex: 0 0 auto; min-width: 9dp; height: 18dp; margin-left: 10dp; padding: 0 5dp; border-radius: 5dp; border: 1dp $tint/50; font-size: 12dp; line-height: 17dp; font-weight: bold; text-align: center; color: $soft; }
+.cmdDeed.armed .cmdKey { color: $onAccent; border-color: $onAccent; }
+.cmdToolLine { display: flex; align-items: center; }
+.cmdTool .cmdKey { margin-left: 8dp; height: 15dp; line-height: 14dp; }
 .cmdDeed:hover { border-color: $accent; }
 .cmdDeed.armed { color: $onAccent; border-color: $accent; background-color: $accent; }
 .cmdDeed.armed .cmdIcon { image-color: $onAccent; }
@@ -184,6 +188,9 @@
 .runs .cmdToolPart { background-color: $accentLight; }
 .waits .cmdToolPart { background-color: $warn; }
 .cmdSiteRow { display: flex; flex-wrap: wrap; gap: 8dp; }
+#cmdReach { margin: 0 0 9dp 2dp; font-size: 13dp; line-height: 18dp; color: $good; }
+#cmdReach.hurt { color: $warn; }
+#cmdReach.gone { color: $danger; }
 .cmdSite { flex: 1 1 150dp; min-width: 150dp; padding: 9dp 13dp 10dp 13dp; box-sizing: border-box; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; }
 .cmdSite.acts { cursor: pointer; }
 .cmdSite.acts:hover { border-color: $accent; }
@@ -205,10 +212,17 @@
 .cardPerson.troop, .cardPerson.troopChosen { width: 260dp; z-index: 3; }
 .cardPerson.troopChosen div { border-width: 2dp; border-color: $accent; background-color: $accent; color: $onAccent; font-weight: bold; }
 .cardPerson.wish { width: 240dp; z-index: 3; }
+.cardPerson.troop.beyond, .cardPerson.troopChosen.beyond { margin-left: -260dp; text-align: right; }
+.cardPerson.troop.beyond div, .cardPerson.troopChosen.beyond div { left: 13dp; }
+.cardPerson.wish.beyond { margin-left: -240dp; text-align: right; }
+.cardPerson.wish.beyond div { left: 14dp; }
+.cardPerson.order.beyond { margin-left: -240dp; text-align: right; }
+.cardPerson.order.beyond div { left: -10dp; }
 .cardPerson.wish div { position: relative; display: inline-block; left: -14dp; top: -13dp; width: auto; height: 24dp; line-height: 23dp; padding: 0 10dp; border-radius: 12dp; border-color: $warn; color: $warn; background-color: $panel/ec; white-space: nowrap; }
 .cardPerson.enemy div { left: -5dp; top: -5dp; width: 8dp; height: 8dp; border-radius: 90px; border: 1dp #05080c; background-color: $danger; }
 .cardPerson.enemyRide div { left: -9dp; top: -9dp; width: 18dp; height: 18dp; border-width: 0; border-radius: 4dp; background-color: transparent; image-color: $danger; }
 .cardAir { position: absolute; z-index: 1; border-radius: 90px; border: 2dp $accentLight; background-color: $accent/18; box-sizing: border-box; pointer-events: none; }
+.cardAir.limit { background-color: transparent; border: 1dp $good/b0; }
 .cardAirTold { position: absolute; left: 50%; bottom: -14dp; width: 200dp; margin-left: -100dp; font-size: 13dp; line-height: 18dp; text-align: center; color: #ffffff; font-effect: glow( 0dp 2dp #05080c ); }
 
 @media (max-aspect-ratio: 17/10) {

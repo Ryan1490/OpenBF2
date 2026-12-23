@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] docs/bot-commander.md. See CommandServer.h.
 
 #include "CommandServer.h"
+#include "PostFlags.h"
 
 #include "CommandEngine.h"
 #include "../Common/DataBlockManager.h"
@@ -65,6 +66,12 @@ struct Side
     double gesture;
     bool ordered[10];
     SquadOrder orders[10];
+    // how far he is from what stands of his
+    ReachWatch watch;
+    Reach reach;
+    int reaching;                           // whose time runs
+    bool close;                             // one stands, and the nearest is there:
+    Vec3 closest;
     Side() { reset(); }
     void reset()
     {
@@ -77,6 +84,11 @@ struct Side
         vehicleAt = 0.0;                    // as CommanderToolsManager: none in the first minute of the server
         droneUp = scanUp = false;
         player = -1;
+        watch.clear();
+        reach = AtPost;
+        reaching = -1;
+        close = false;
+        closest.x = closest.y = closest.z = 0.0f;
     }
 };
 
@@ -89,8 +101,10 @@ struct Reader                               // a player who can read what we sen
     std::vector<Refusal> refusals;
 };
 
-bool s_serves = false;
-double s_last = 0.0, s_told = 0.0;
+bool s_serves = false, s_anew = true;       // the AI speaks; another round has begun
+double s_last = 0.0, s_told = 0.0, s_followed = -1.0e9, s_reached = -1.0e9;
+ReachRule s_reach;
+int s_cameras = 0;
 Side s_sides[kTeams];
 std::map<int, Reader> s_readers;
 std::deque<PlayerOrder> s_orders;
@@ -139,13 +153,53 @@ bool stands(int team, int post)
     const Remotes* const all = remotes();
     for (Remotes::const_iterator it = all ? all->begin() : Remotes::const_iterator(); all && it != all->end(); ++it)
     {
-        if (postOf(it->second) != post || static_cast<world::RemoteControlledObject*>(it->second)->getTeam() != team)
+        if (postOf(it->second) != post || static_cast<world::RemoteControlledObject*>(it->second)->getTeam() != team || !postServes(*it->second))
             continue;
         world::IArmorGLComp* const armour = armourOf(it->second);
         if (!armour || (!armour->isDestroyed() && armour->getHitPoints() > 0.0f))
             return true;
     }
     return false;
+}
+
+// A bot at the post, or nobody: as if somebody stood beside what is still there.
+void followReach(double time)
+{
+    if (time - s_reached < 0.5 && time >= s_reached)
+        return;
+    s_reached = time;
+    const Remotes* const all = remotes();
+    for (int team = 1; team <= kTeams; ++team)
+    {
+        Side& side = s_sides[team - 1];
+        world::IPlayer* const commander = playerOf(squads()->getCommander(team));
+        const bool person = isPlayer(commander);
+        world::IObject* const body = person && commander->getIsAlive() && !commander->getIsManDown() ? commander->getVehicle() : 0;
+        const Vec3 at = body ? world::getRootParent(body)->getAbsolutePosition() : side.closest;
+        float metres = -1.0f;
+        for (Remotes::const_iterator it = all ? all->begin() : Remotes::const_iterator(); s_reach.isOn() && all && it != all->end(); ++it)
+        {
+            if (postOf(it->second) < 0 || static_cast<world::RemoteControlledObject*>(it->second)->getTeam() != team || !postServes(*it->second))
+                continue;
+            world::IArmorGLComp* const armour = armourOf(it->second);
+            if (armour && (armour->isDestroyed() || !(armour->getHitPoints() > 0.0f)))
+                continue;
+            const Vec3 stands = world::getRootParent(it->second)->getAbsolutePosition();
+            const float away = std::sqrt((stands.x - at.x) * (stands.x - at.x) + (stands.z - at.z) * (stands.z - at.z));
+            if (metres < 0.0f || away < metres)
+            {
+                metres = away;
+                side.closest = stands;
+            }
+        }
+        side.close = metres >= 0.0f;
+        const int id = person ? commander->getId() : -1;
+        if (id != side.reaching)
+            side.watch.clear();
+        side.reaching = id;
+        const bool had = side.had[PostGuns] || side.had[PostSatellite] || side.had[PostUav];
+        side.reach = side.watch.now(reachAt(s_reach, had, body || !person, person || metres < 0.0f ? metres : 0.0f), time);
+    }
 }
 
 // Their timers do not say how much is left: that is counted from when they are seen to start.
@@ -232,7 +286,19 @@ State stateFor(world::IPlayer* player)
     const int commander = squads()->getCommander(team);
     const bool commands = commander == id, leads = player->getIsSquadLeader() && player->getSquadId() > 0;
     state.botCommands = commander >= 0 && !isPlayer(playerOf(commander));
-    state.assist = all.assist;
+    state.assist = s_serves ? all.assist : -1;
+    const Side& own = s_sides[team - 1];
+    if (commands && s_reach.isOn() && (own.had[PostGuns] || own.had[PostSatellite] || own.had[PostUav]))
+    {
+        state.reach.level = own.reach;
+        state.reach.post = static_cast<int>(s_reach.post + 0.5f);
+        state.reach.link = static_cast<int>(s_reach.touch() + 0.5f);
+        state.reach.seconds = static_cast<int>(std::ceil(own.watch.left(now())));
+        state.reach.stands = own.close;
+        state.reach.x = static_cast<int>(std::floor(own.closest.x + 0.5f));
+        state.reach.z = static_cast<int>(std::floor(own.closest.z + 0.5f));
+    }
+    state.cameras = commands ? seesCameras(team) : squadSees(team);
     PostState posts[kPosts];
     const Remotes* const objects = remotes();
     for (int i = 0; i < kPosts; ++i)
@@ -251,6 +317,11 @@ State stateFor(world::IPlayer* player)
         left[post] += health;
         most[post] += armour ? armour->getMaxHitPoints() : 1.0f;
         ++posts[post].total;
+        if (!postServes(*it->second))
+        {
+            ++posts[post].cut;
+            continue;
+        }
         posts[post].standing += !armour || (!armour->isDestroyed() && health > 0.0f) ? 1 : 0;
     }
     for (int i = 0; i < kPosts; ++i)
@@ -316,6 +387,7 @@ std::string newsOf(State state)
         state.advice[i].left = 0;
     for (std::size_t i = 0; i < state.squads.size(); ++i)
         state.squads[i].seconds = 0;
+    state.reach.seconds = state.reach.seconds > 0 ? 1 : 0;
     return write(state);
 }
 
@@ -378,25 +450,12 @@ public:
         if (on != s_serves || time < s_last - 1.0)
         {
             for (int i = 0; i < kTeams; ++i)
-            {
-                s_sides[i].reset();
                 s_states[i] = TeamState();
-            }
             s_orders.clear();
             s_kept.clear();
-            s_readers.clear();              // a client forgets when it leaves a map: everybody hears the first word again
         }
         s_serves = on;
         s_last = time;
-        if (!on || !gameLogic || !gameLogic->isServer() || !squadManager || !world::playerManager)
-            return;
-        lookAtPosts();
-        for (int team = 1; team <= kTeams; ++team)
-        {
-            followTimers(team, time);
-            followPlayer(team, time);
-        }
-        tell(time);
     }
 
     virtual void assetOf(int team, int asset, AssetAnswer& answer)
@@ -434,8 +493,8 @@ public:
         {
             if (!world::supplyDropManager)
                 return;
-            answer.whole = kDropEvery;
-            answer.left = kDropEvery - static_cast<float>(time - world::supplyDropManager->m_lastDropTimes[team - 1]);
+            answer.whole = kDropEvery * waitTimes(side.reach);
+            answer.left = answer.whole - static_cast<float>(time - world::supplyDropManager->m_lastDropTimes[team - 1]);
             ready = answer.left <= 0.0f;
         }
         else
@@ -443,8 +502,8 @@ public:
             const std::string& name = gameLogic->getTeamDropVehicle(team);
             if (name.empty() || !world::objectTemplateManager->getTemplate(name) || gameLogic->getNumDropVehiclesForTeam(team) <= 0)
                 return;
-            answer.whole = kDropEvery;
-            answer.left = kDropEvery - static_cast<float>(time - side.vehicleAt);
+            answer.whole = kDropEvery * waitTimes(side.reach);
+            answer.left = answer.whole - static_cast<float>(time - side.vehicleAt);
             ready = answer.left <= 0.0f;
             if (tools->getDropVehicleCount() >= gameLogic->getNumDropVehiclesForTeam(team))
             {
@@ -453,9 +512,9 @@ public:
             }
         }
         answer.left = std::max(answer.left, 0.0f);
-        const bool lost = post >= 0 && !stands(team, post);
-        answer.ready = ready && !lost;
-        answer.why = lost ? "destroyed" : ready ? "" : "cooldown";
+        const bool lost = post >= 0 && !stands(team, post), away = !reaches(side.reach, asset);
+        answer.ready = ready && !lost && !away;
+        answer.why = lost ? "destroyed" : away ? "far" : ready ? "" : "cooldown";
     }
 
     virtual const char* useAsset(int team, int asset, const Vec3& at)
@@ -508,7 +567,7 @@ public:
             Installation one;
             one.post = postOf(it->second);
             one.side = static_cast<world::RemoteControlledObject*>(it->second)->getTeam();
-            if (one.post < 0 || !isTeam(one.side))
+            if (one.post < 0 || !isTeam(one.side) || !postServes(*it->second))
                 continue;
             world::IObject* const root = world::getRootParent(it->second);
             world::IArmorGLComp* const armour = armourOf(it->second);
@@ -620,6 +679,8 @@ public:
 
     virtual const char* order(int player, int team, const std::string& line)
     {
+        if (!s_serves)
+            return "nobody";                // it is the AI that listens
         Order one;
         const char* const why = !read(line, one) ? "nonsense" : judge(player, team, one);
         if (why && player >= 0)
@@ -786,8 +847,67 @@ IDesk* desk()
     return &one;
 }
 
+void follow()
+{
+    const double time = now();
+    if (!gameLogic || !gameLogic->isServer() || !squadManager || !world::playerManager)
+        return;
+    if (s_anew)
+    {
+        for (int i = 0; i < kTeams; ++i)
+            s_sides[i].reset();
+        if (time < s_followed || time - s_followed > 0.5)
+            s_readers.clear();              // another level: a client forgets when it leaves one, and everybody hears the first word again
+    }
+    s_anew = false;
+    s_followed = time;
+    lookAtPosts();
+    followPosts(time);
+    followReach(time);
+    for (int team = 1; team <= kTeams; ++team)
+    {
+        followTimers(team, time);
+        followPlayer(team, time);
+    }
+    tell(time);
+}
+
+void roundBegins()
+{
+    postsAnew();
+    s_anew = true;
+}
+
+const ReachRule& reachRule() { return s_reach; }
+void setReachRule(float post, float link)
+{
+    s_reach.post = post > 0.0f ? (std::min)(post, 10000.0f) : 0.0f;
+    s_reach.link = link > 0.0f ? (std::min)(link, 10000.0f) : 0.0f;
+    s_reached = -1.0e9;
+}
+
+bool mayUse(int team, int asset)
+{
+    if (!s_reach.isOn() || !isTeam(team))
+        return true;
+    const Reach reach = s_sides[team - 1].reach;
+    if (!reaches(reach, asset))
+        return false;
+    AssetAnswer answer;
+    if (reach != AtPost)
+        desk()->assetOf(team, asset, answer);
+    return !(answer.left > 0.0f);           // the original waits only half as long for the next one
+}
+
+bool seesCameras(int team)
+{
+    return s_cameras == 1 || (s_cameras == 0 && isTeam(team) && stands(team, PostSatellite) && reaches(s_sides[team - 1].reach, AssetScan));
+}
+bool squadSees(int team) { return s_cameras == 1 || (s_cameras == 0 && isTeam(team) && stands(team, PostSatellite)); }
+int  cameras() { return s_cameras; }
+void setCameras(int how) { s_cameras = how == 1 || how == 2 ? how : 0; }
+
 // Not for longer than the AI speaks: a level without it, or somebody else's server, is as in retail.
-bool seesCameras(int team) { return stands(team, PostSatellite); }
 
 bool serves()
 {
@@ -859,11 +979,13 @@ bool endsVote(int caster, int target)
 
 void received(int connection, const unsigned char* data, unsigned int size)
 {
-    if (!serves() || !data || size > kOrderBytes || !playerOf(connection))
+    if (!data || size > kOrderBytes || !playerOf(connection))
+        return;
+    s_readers[connection].answers = true;
+    if (!serves())
         return;
     std::istringstream in(std::string(reinterpret_cast<const char*>(data), size));
     std::string line;
-    s_readers[connection].answers = true;
     for (int lines = 0; lines < 32 && std::getline(in, line); ++lines)
         if (!line.empty() && line.compare(0, 5, "hello") != 0)
             desk()->order(connection, 0, line);

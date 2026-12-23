@@ -222,7 +222,7 @@ void took(world::IObject& owner, world::IArmorGLComp& armor, float before, world
             inside.push_back(one);
     {
         // docs/records.md: of everybody, bots as well
-        const std::string with = nameOf(weapon, vehicle);
+        const std::string with = nameOf(weapon, weapon ? 0 : vehicle);      // the gun of a vehicle, whose shots the engine counts by its name
         const double metres = attacker->getVehicle() ? metresBetween(attacker->getVehicle()->getAbsolutePosition(), owner.getAbsolutePosition()) : 0.0;
         records::hit(*attacker, inside, with, before - after, metres, after <= 0.0f);
         if (!soldier && after <= 0.0f && seat && !(seat->getTeam() && seat->getTeam() == attacker->getTeam()))

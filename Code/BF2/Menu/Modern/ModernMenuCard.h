@@ -78,9 +78,10 @@ struct ShownPerson                          // on the page of his squad: where t
     Rml::String left, top, label, icon = "none";
     int         kind = 0;                   // CardPerson::Kind
     bool        picked = false;
+    bool        beyond = false;             // near the right edge of the map: what is written there goes to the left
 };
 
-struct ShownRing { Rml::String left, top, wide, high, label; };
+struct ShownRing { Rml::String left, top, wide, high, label; bool limit = false; };     // limit: a line alone
 
 struct ShownWay { Rml::String path, left, top, label; int step = 0; bool faint = false; };      // left, top: of the label, in its middle
 

@@ -181,7 +181,8 @@
 	#spawnChat.weighed { bottom: 384dp; }
 	#spawnQuestion { top: 196dp; flex-wrap: wrap; }
 	#spawnQuestion .grow { flex: 0 0 auto; width: 100%; }
-	#spawnChat { left: 322dp; bottom: 338dp; width: 470dp; }
+	#spawnChat { bottom: 338dp; width: 700dp; }
+	#spawnChat.beside { left: 322dp; width: 470dp; }
 	.spawnSaid { max-width: 430dp; }
 	#spawnSay { width: 450dp; }
 	#spawnItems { bottom: 320dp; }

@@ -16,7 +16,7 @@ enum Chair { Member, Leader, Commander };                                       
 
 // SquadOrder::orderId of the game.
 enum GameOrder { AsksArtillery = 0, AsksDrone = 1, AsksVehicle = 2, AsksCrate = 3, OrderMove = 4, OrderAttack = 5, OrderDefend = 6, OrderRepair = 7,
-                 OrderDestroy = 8, OrderMine = 9, OrderTakeFlag = 10 };
+                 OrderDestroy = 8, OrderMine = 9 };        // no other one: the game ends itself for a place without a mark (OrderMarker.cpp)
 
 struct Aim                                  // what he looks at
 {

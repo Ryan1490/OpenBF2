@@ -357,6 +357,13 @@ private:
 class InventedGame : public modernmenu::Game
 {
 public:
+    std::string commandKey(const std::string& deed) override
+    {
+        static const std::map<std::string, std::string> meant = { { "attack", "A" }, { "defend", "D" }, { "go", "G" }, { "destroy", "X" }, { "regroup", "R" }, { "hold", "H" }, { "all", "S" }, { "eyes", "E" },
+            { "live", "L" }, { "plan", "P" }, { "artillery", "F" }, { "drone", "U" }, { "scan", "N" }, { "crate", "C" }, { "vehicle", "J" } };
+        const auto one = meant.find(deed);
+        return one == meant.end() ? std::string() : one->second;
+    }
     std::string who = "Player", files, last;
     bool        runs = false;
     float       progress = 0.62f;
@@ -608,6 +615,7 @@ public:
         return files;
     }
     bool commandLeads = true, commandLost = false;
+    int  commandFar = -1;                   // the level of CommandScreen::Near, -1: he may go where he likes
     modernmenu::CommandScreen commandScreen() override
     {
         modernmenu::CommandScreen now;
@@ -618,6 +626,7 @@ public:
         now.loose = 3;
         now.sky = commandLeads && !commandLost ? 240.0 : 0.0;
         now.skyLost = commandLeads && commandLost ? "dish" : "";
+        now.eyes = now.sky > 0.0 && (commandFar < 0 || commandFar == 2);
         now.x = -380.0;
         now.z = 120.0;
         if (!commandLeads)
@@ -629,6 +638,9 @@ public:
             one.health = std::move(health);
             for (const double each : one.health)
                 one.standing += each > 0.0;
+            static const char* const kMen[] = { "R. Lopez", "J. Persson", "J. Hartling", "S. Lindgren", "K. Kim", "D. Mod" };
+            for (std::size_t i = 0; i < one.health.size(); ++i)
+                one.men.push_back(std::make_pair(number * 10 + static_cast<int>(i), std::string(kMen[i % 6])));
             one.x = x;
             one.z = z;
             one.there = true;
@@ -676,6 +688,21 @@ public:
         post(1, "satellite", commandLost ? 0 : 78, commandLost ? 0 : 1, 1, "");
         post(2, "uav", 100, 1, 1, "");
         post(0, "guns", 55, 1, 2, "J. Hartling");
+        if (commandFar >= 0)
+        {
+            now.reach.level = commandFar;
+            now.reach.post = 120;
+            now.reach.link = 300;
+            now.reach.stands = true;
+            now.reach.x = commandFar == 2 ? -310.0 : commandFar == 1 ? -200.0 : 200.0;
+            now.reach.z = 90.0;
+            now.reach.metres = commandFar == 2 ? 76 : commandFar == 1 ? 182 : 581;
+            now.reach.seconds = commandFar == 1 ? 6 : 0;
+            for (modernmenu::CommandAsset& one : now.assets)
+                one.away = commandFar < 2 && (commandFar < 1 || one.number == 0 || one.number == 1 || one.number == 4);
+            if (commandFar < 2)
+                now.sky = 0.0, now.skyLost = "far";
+        }
         modernmenu::CommandAsk ask;
         ask.key = "2 0";
         ask.name = "artillery";
@@ -1377,6 +1404,7 @@ public:
     }
     unsigned careerVersion() override { return 1; }
     int recordOf = -1;
+    bool recordServed() override { return true; }
     unsigned int recordLook(int player) override { recordOf = player; return player < 0 ? 0 : 1; }
     modernmenu::RecordScreen record() override
     {
@@ -1754,6 +1782,7 @@ int main(int argc, char** argv)
         else if (action == "commander") page = modernmenu::Page::Command;
         else if (action == "commanded") page = modernmenu::Page::Command, around.commandLeads = false;
         else if (action == "lost") around.commandLost = true;
+        else if (action.compare(0, 4, "far=") == 0) around.commandFar = std::atoi(with.c_str());
         else if (action.compare(0, 5, "plan=") == 0) around.planStep = std::atoi(action.c_str() + 5);         // the step that is on; -1: it waits
         else if (action == "newcareer") around.careerEmpty = true;
         else if (action == "field") field = true;

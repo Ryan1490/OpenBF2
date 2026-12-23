@@ -211,12 +211,25 @@ int main()
     check(viewSeconds(looking) == -1 && rulesOf(textOf(looking)) == looking && !ofBots(KillerView) && !ofBots(DamageNumbers), "or until he is back, and that is kept with the match");
     looking[Realistic] = 1;
     check(viewSeconds(looking) == 0, "never in a realistic match");
+    Rules post;                                 // of the commander
+    check(!post[LostFlag] && !post[CommandRange] && !post[MateCameras] && linesOf(post, false, 0).empty(), "a commander has what the mod gives him, and nothing is said");
+    post[LostFlag] = 1;
+    post[CommandRange] = 120;
+    post[MateCameras] = 2;
+    check(linesOf(post, false, 0) == std::vector<std::string>({ "openbf2.command.lostFlag 1", "openbf2.command.range 120", "openbf2.command.cameras 2" }) && rulesOf(textOf(post)) == post
+              && !ofBots(LostFlag) && !ofBots(CommandRange) && !ofBots(MateCameras), "or he stays near his guns, and that is kept with the match");
+    for (const char* const line : { "openbf2.command.lostFlag 0", "openbf2.command.range 0", "openbf2.command.cameras 0" })
+    {
+        const std::vector<std::string> again = linesToUndo();
+        check(std::count(again.begin(), again.end(), std::string(line)) == 1, "the next match begins as the mod has it");
+    }
     const auto without = [](std::string text, int last) {
         while (last-- > 0)
             text = text.substr(0, text.rfind('_'));
         return text;
     };
-    const std::string newer = without(textOf(farther), 2), earlier = without(newer, 2), shorter = without(earlier, 1);
+    const std::string newest = without(textOf(farther), 3), newer = without(newest, 2), earlier = without(newer, 2), shorter = without(earlier, 1);
+    check(rulesOf(newest)[CommandRange] == 0 && rulesOf(newest)[MateCameras] == 0 && rulesOf(newest)[Plans] == farther[Plans], "a match of before the rules of the commander has the standard ones");
     check(rulesOf(newer)[Waves] == 0 && rulesOf(newer)[Plans] == 1 && rulesOf(newer)[DamageNumbers] == 1, "and bots who come back one by one, and plans");
     Rules waves;
     waves[Waves] = 20;

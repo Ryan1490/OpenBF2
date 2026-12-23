@@ -16,6 +16,7 @@
 #include "../../Game/LocalProfileManager.h"
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Main/Game.h"
+#include "../../Game/Pages/PagesEngine.h"
 #include "../../IO/Input/ControlMapManager.h"
 #include "../../IO/Input/Input.h"
 
@@ -435,6 +436,8 @@ const char* const kMaps[] = { INF, LND, AIR, HEL, SEA };
 // The page a row belongs to: those of the two maps that hold for the soldier and the vehicles alike are with the soldier.
 bool onPage(const Action& action, const std::string& map)
 {
+    if (map == kCommander)                      // what opens his page, and how he talks
+        return std::string(action.map) == GAM && (std::string(action.text) == "squadScreen" || std::string(action.text) == "leaderChannel" || std::string(action.text) == "pushToTalk");
     return map == action.map || (map == INF && (std::string(action.map) == SHR || std::string(action.map) == GAM));
 }
 bool ofGame(const Action& action) { return std::string(action.map) == GAM; }
@@ -873,6 +876,8 @@ std::vector<std::string> maps()
     for (const char* name : kMaps)
         if (io::controlMapManager && managed()->getControlMap(std::string("_") + name))
             names.push_back(name);
+    if (!names.empty() && pages::feature("commandPage"))
+        names.push_back(kCommander);
     return names;
 }
 

@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See ModernMenuSquad.h and docs/squads.md.
 #if defined(BF2_MODERN_MENU_UI)              // Menu/Modern/ModernMenu.cmake; nothing in the engine's own objects
 #include "ModernMenuSquad.h"
+#include "ModernMenuWords.h"
 
 #include "../../Game/Squads/SquadRules.h"
 
@@ -287,7 +288,7 @@ void SquadPage::fill()
     }
     fillMen();
     fillDeeds();
-    m_record.show(m_model, m_now.squadless || !m_hasMan || !m_now.leads ? -1 : m_man);
+    m_record.show(m_model, m_now.squadless || !m_hasMan || !m_now.leads || !m_sheet ? -1 : m_man);
     fillRows();
     fillDuties();
     fillMap();
@@ -350,6 +351,8 @@ void SquadPage::fillDeeds()
             if (open || m_now.untilSpawn > 0)
                 deeds.push_back({ "spawn", m_now.untilSpawn > 0 ? withNumber(m_text("squad.spawnIn"), m_now.untilSpawn) : m_text("squad.spawn"), m_now.untilSpawn > 0, true, false });
         }
+        if (m_now.leads && m_game.recordServed())
+            deeds.push_back({ "sheet", m_text("record.sheet"), false, m_sheet, false });
         if (!one->bot && m_now.voices)
             deeds.push_back({ "mute", m_text(one->muted ? "squad.unmute" : "squad.mute"), false, false, false });
 
@@ -394,7 +397,11 @@ void SquadPage::fillRows()
             for (const SquadMan& one : other.men)
                 inside.push_back({ one.name, joined(one.kind, one.leader ? m_text("squad.leads") : one.bot ? m_text("squad.bot") : std::string()), "", false, one.leader });
             mayJoin = other.open && m_spawn.mayJoin;
-            joinText = m_text(!other.open ? "squad.full" : other.asks ? "squad.askJoin" : "squad.join") + (other.open ? " " + other.name : std::string());
+        {
+            const bool leads = m_now.yields && other.open && !other.men.empty() && std::all_of(other.men.begin(), other.men.end(), [](const SquadMan& one) { return one.bot; });
+            joinText = leads ? filled(m_text("squad.joinLead"), "#", other.name)
+                     : m_text(!other.open ? "squad.full" : other.asks ? "squad.askJoin" : "squad.join") + (other.open ? " " + other.name : std::string());
+        }
         }
         title = m_text(!m_spawn.mayJoin ? "squad.onceAlive" : rows.empty() ? "squad.noSquads" : "squad.toJoin");
     }
@@ -482,6 +489,8 @@ void SquadPage::deed(const std::string& id)
         m_game.squadTake();
     else if (id == "remove" && sure)
         m_game.squadRemove(one->player);
+    else if (id == "sheet")
+        m_sheet = !m_sheet;
     else if (id == "mute")
         m_game.squadMute(one->player, !one->muted);
     else if (id == "spawn")

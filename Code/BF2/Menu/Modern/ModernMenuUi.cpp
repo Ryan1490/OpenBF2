@@ -933,7 +933,8 @@ private:
         return at == std::string::npos ? text : text.replace(at, what.size(), with);
     }
 
-    static bool isKey(const std::string& setting) { return setting == "page.key" || setting == "field.key" || setting == "field.killerKey" || setting.compare(0, 6, "radio.") == 0; }
+    static bool isKey(const std::string& setting) { return setting == "page.key" || setting == "field.key" || setting == "field.killerKey" || setting.compare(0, 6, "radio.") == 0
+                                                                     || setting.compare(0, 12, "command.key.") == 0; }
 
     // A value as the player reads it: its own text, or the number in the setting's unit.
     std::string shownValue(const SettingRow& row) const

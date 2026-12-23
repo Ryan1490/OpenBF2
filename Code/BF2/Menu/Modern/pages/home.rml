@@ -305,6 +305,7 @@
 					<div class="tab" data-class-chosen="ruleTab == 'match'" data-event-click="ruleShow('match')">{{ 'rule.tab.match' | t }}</div>
 					<div class="tab" data-if="bots" data-class-chosen="ruleTab == 'bots'" data-event-click="ruleShow('bots')">{{ 'rule.tab.bots' | t }}</div>
 					<div class="tab" data-class-chosen="ruleTab == 'rules'" data-event-click="ruleShow('rules')">{{ 'rule.tab.rules' | t }}</div>
+					<div class="tab" data-class-chosen="ruleTab == 'command'" data-event-click="ruleShow('command')">{{ 'rule.tab.command' | t }}</div>
 					<div class="tab" data-if="!editing" data-class-chosen="ruleTab == 'list'" data-event-click="ruleShow('list')">{{listTab}}</div>
 					<div class="tab" data-if="!editing" data-class-chosen="ruleTab == 'saved'" data-event-click="ruleShow('saved')">{{ 'rule.tab.saved' | t }}</div>
 				</div>

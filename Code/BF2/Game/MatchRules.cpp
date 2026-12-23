@@ -48,7 +48,10 @@ const Offer& offer(Rule rule)
         { "killerView", 5, { 0, 3, 5, 10, UntilBack } },
         { "damageNumbers", 1, yes },
         { "waves", 0, { 0, 10, 15, 20, 30, 45, 60 } },
-        { "plans", 1, yes } };
+        { "plans", 1, yes },
+        { "lostFlag", 0, yes },
+        { "commandRange", 0, { 0, 60, 120, 200, 300 } },
+        { "mateCameras", OverTheDish, { OverTheDish, AlwaysWatching, NeverWatching } } };
     return offers[rule];
 }
 
@@ -172,6 +175,12 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
         lines.push_back(line("openbf2.kits.mixing", rules[Kits]));
     if (rules[IdleLeader] != offer(IdleLeader).standard)
         lines.push_back(line("openbf2.squads.idleLeader", rules[IdleLeader]));
+    if (rules[LostFlag])
+        lines.push_back("openbf2.command.lostFlag 1");
+    if (rules[CommandRange])
+        lines.push_back(line("openbf2.command.range", rules[CommandRange]));
+    if (rules[MateCameras] != OverTheDish)
+        lines.push_back(line("openbf2.command.cameras", rules[MateCameras]));
     if (rules[Weather] == ChangingWeather)
         lines.push_back("openbf2.weather.mode dynamic");
     else if (rules[Weather] == FirstWeather + weather::Clear)
@@ -189,7 +198,7 @@ std::vector<std::string> linesToUndo()
     return { "aiSettings.botSystem Legacy", "aiSettings.squadSystem Legacy", "aiSettings.commanderSystem Legacy",
              "aiSettings.botDifficulty -1", "gameLogic.regenEnabled 1", "gameLogic.regenSoldierDefault 0",
              "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1", "openbf2.kits.mixing 0",
-             "openbf2.squads.idleLeader 180" };
+             "openbf2.squads.idleLeader 180", "openbf2.command.lostFlag 0", "openbf2.command.range 0", "openbf2.command.cameras 0" };
 }
 
 static int rounded(double value) { return static_cast<int>(std::floor(value + 0.5)); }

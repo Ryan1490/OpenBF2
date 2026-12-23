@@ -391,6 +391,7 @@ struct SquadScreen
     int         untilNamed = 0, untilSpawn = 0;
     bool        views = false;              // who waits may look through a mate
     bool        voices = false;             // the server has them
+    bool        yields = false;             // a squad of bots gives its lead to whoever joins it
 };
 
 // What stands somewhere else in every picture: docs/combat.md. All places go from 0 to 1 across the picture.
@@ -475,12 +476,13 @@ struct CommandAsset                         // what he can use
     enum { Artillery, Drone, Vehicle, Crate, Scan };
     int  number = 0, left = 0, whole = 0, running = 0, damage = 0;       // seconds; damage: how many of them because something is damaged
     std::string name;
-    bool lost = false;
+    bool lost = false, away = false;        // away: he is too far from what stands of his
 };
 
 struct CommandPost                          // an installation
 {
     int  number = 0, health = 0, standing = 0, total = 0, seconds = 0;
+    int  cut = 0;                           // those at a flag that the side has lost: they do not serve it
     std::string name, who;                  // who is on his way to repair it
 };
 
@@ -500,8 +502,11 @@ struct CommandScreen
     std::vector<CardPerson>    people;
     std::vector<CardRing>      rings;
     std::vector<struct FieldMessage> log;   // what he has been told, the last one at the end
+    bool eyes = false;                      // whether he can look through the cameras of his men now
     double sky = 0.0;                       // metres from edge to edge of what he sees live from above at its nearest; 0: he does not, and why:
-    std::string skyLost;                    // "dish"; empty: it is not for him
+    std::string skyLost;                    // "dish", "far"; empty: it is not for him
+    // How far he may go from what stands of his (docs/commander.md). post 0: as far as he likes; level 2: he has everything, 1: a radio, 0: his voice.
+    struct Near { int level = 2, post = 0, link = 0, seconds = 0, metres = -1; bool stands = false; double x = 0.0, z = 0.0; } reach;
 };
 
 struct FieldSlice                           // of the wheel of the orders: docs/orders.md
@@ -642,6 +647,7 @@ public:
     virtual void countDown() = 0;                               // each second before entering alone
     virtual void enter() = 0;
     virtual std::string keyOf(const std::string& action) = 0;       // as BindingRow::first; empty: none
+    virtual std::string commandKey(const std::string& deed) { (void)deed; return std::string(); }          // "attack": as keyOf, on the page of the commander
     virtual Round round() = 0;
     virtual void roundReady() {}                                // he has seen it: the match goes on. A game on this computer stands still until then
     virtual bool roundAuto() { return false; }                  // that by itself, once the next round has begun: a setting of his profile
@@ -671,6 +677,7 @@ public:
     virtual void spawnAlone(bool) {}                            // SpawnScreen::alone
     virtual void spawnOpen() {}                                 // the next weapon that his class unlocks: SpawnItem::opens
 
+    virtual bool recordServed() { return false; }               // this server tells what the men of a squad or of a side do
     virtual unsigned int recordLook(int player) { (void)player; return 0; }     // he looks at the sheet of this one; another number: it is a new one
     virtual RecordScreen record() { return RecordScreen(); }
     virtual CareerScreen career() { return CareerScreen(); }

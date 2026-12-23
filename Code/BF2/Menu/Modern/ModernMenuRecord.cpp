@@ -112,13 +112,13 @@ void RecordBlock::fill(Rml::DataModelHandle& model)
             const auto add = [&one](const std::string& what) { one.value += (one.value.empty() ? "" : " \xC2\xB7 ") + what; };
             if (weapon.shots > 0)
             {
-                add(filled(m_text("record.shots"), "#", std::to_string(weapon.shots)));
+                add(filled(m_text(weapon.shots == 1 ? "record.shot1" : "record.shots"), "#", std::to_string(weapon.shots)));
                 add(std::to_string(std::min(100, static_cast<int>(100.0 * weapon.hits / weapon.shots + 0.5))) + " %");
             }
             else if (weapon.hits > 0)
-                add(filled(m_text("record.hits"), "#", std::to_string(weapon.hits)));
+                add(filled(m_text(weapon.hits == 1 ? "record.hit1" : "record.hits"), "#", std::to_string(weapon.hits)));
             if (weapon.kills > 0)
-                add(filled(m_text("record.kills"), "#", std::to_string(weapon.kills)));
+                add(filled(m_text(weapon.kills == 1 ? "record.kill1" : "record.kills"), "#", std::to_string(weapon.kills)));
             if (weapon.metres > 0.5)
                 add(std::to_string(static_cast<int>(weapon.metres + 0.5)) + " m");
             m_weapons.push_back(one);

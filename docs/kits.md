@@ -75,6 +75,8 @@ in `OpenBF2Kits.txt` of his profile, by the name of the kit, and under `<kit>#un
 - Its picture is `weaponHud.weaponIcon`, or `selectIcon` where the two files have different names: retail left the picture of a machine gun in the
   first one for its pistols, mines and bags. Most mods have put them on large pictures and left the single files out: the
   lists in `Menu/Atlas/*.tai` say where, and `ModernMenuAtlas` cuts them out.
+- Squads and the post of commander are on the tabs that they have for themselves ([squad](squads.md), [commander](commander.md)), and no longer here. What follows is on this page only where a
+  mod has taken those tabs away (`squadPage`, `commandPage`).
 - Who is in no squad sees those of his side and joins one with a click, or makes a new one. A full one is pale. A locked one is *on request*:
   its leader is asked, as on the original screen. Who has died and is not back yet can do neither: the game does not let him
   (`SquadManager::addToSquad`), and the page says so. Where nobody commands the side, he can apply for it.
@@ -132,7 +134,7 @@ told where a place is on the map to a few metres, and not how high: the ground t
 
 - **The place**: from 7.5 m behind it and a little above, towards the nearest flag that is not his. Twelve directions are tried, and one with a
   wall behind the place or in front of the nose loses (`SpawnViews::place`). It is worked out once for a place, with some seventy lines.
-- **A mate**: the mouse on a name of the squad, and one looks through [the camera on his helmet](cameras.md), or at his vehicle from behind. The view
+- **A mate**: one chosen on the page of the squad, and one looks through [the camera on his helmet](cameras.md), or at his vehicle from behind. The view
   hangs on the head as it is drawn, whether he stands, crouches or lies, and runs with him (`SpawnViews::eyes`, `follow`); where he looks to is
   that of his eyes, not of the camera he uses, which for a bot is metres behind him. On somebody else's server the
   client says at whom he looks (data block `KITV`), and the server sends what is around that mate as long as the one who asks waits to come in,

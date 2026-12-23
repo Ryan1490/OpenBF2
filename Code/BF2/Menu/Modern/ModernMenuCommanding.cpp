@@ -6,6 +6,7 @@
 #include "ModernMenuCommanding.h"
 #include "ModernMenuArming.h"
 #include "ModernMenuOrdering.h"
+#include "ModernMenuPlayer.h"
 #include "ModernMenuSquads.h"
 
 #include "../BF2HudManager.h"
@@ -13,6 +14,7 @@
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
 #include "../../Game/Command/CommandEngine.h"
+#include "../../Game/Command/Reach.h"
 #include "../../Game/Common/ClientVoteManager.h"
 #include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
 #include "../../Game/GameLogic/SquadManager/ISquadManager.h"
@@ -158,7 +160,7 @@ void fillSquads(modernmenu::CommandScreen& now_, world::IPlayer& player, const m
                 one.job = command::jobName(state.job);
                 one.place = ordering::placeCalled(state.target, card);
                 one.progress = state.progress;
-                one.seconds = state.seconds;
+                one.seconds = command::secondsLeft(state.seconds);
             }
         now_.squads.push_back(one);
     }
@@ -251,7 +253,7 @@ void fillAssets(modernmenu::CommandScreen& now_)
         for (const command::TimerState& timer : told.timers)
             if (timer.asset == kAssetOfLink[number])
             {
-                one.left = timer.left;
+                one.left = command::secondsLeft(timer.left);
                 one.whole = timer.whole;
                 one.damage = timer.damage;
             }
@@ -272,12 +274,13 @@ void fillPosts(modernmenu::CommandScreen& now_)
             one.health = post.health;
             one.standing = post.standing;
             one.total = post.total;
+            one.cut = post.cut;
             for (const command::RepairState& repair : told.repairs)
                 if (repair.post == post.post)
                     if (world::IPlayer* const who = world::playerManager->getPlayerFromId(repair.player))
                     {
                         one.who = who->getName();
-                        one.seconds = repair.seconds;
+                        one.seconds = command::secondsLeft(repair.seconds);
                     }
             if (post.total)
                 now_.posts.push_back(one);
@@ -367,6 +370,23 @@ bool replaces()
 
 bool open() { return s.page == kPage && offered(); }
 void turnTo(int page) { s.page = page; }
+
+std::string keyMeant(const std::string& deed)
+{
+    static const char* const kMeant[][2] = { { "attack", "A" }, { "defend", "D" }, { "go", "G" }, { "destroy", "X" }, { "regroup", "R" }, { "hold", "H" }, { "all", "S" }, { "eyes", "E" }, { "live", "L" }, { "plan", "P" }, { "artillery", "F" }, { "drone", "U" }, { "scan", "N" }, { "crate", "C" }, { "vehicle", "J" } };
+    static std::string s_voice[2];              // he talks with the page open as well: a key of his voice does nothing else
+    static double s_asked = -10.0;
+    if (now() - s_asked > 2.0 || now() < s_asked)
+    {
+        s_voice[0] = player::keyOf("pushToTalk");
+        s_voice[1] = player::keyOf("leaderChannel");
+        s_asked = now();
+    }
+    for (const auto& one : kMeant)
+        if (deed == one[0])
+            return s_voice[0] == one[1] || s_voice[1] == one[1] ? "" : one[1];
+    return std::string();
+}
 
 void leadersKey()
 {
@@ -506,7 +526,7 @@ modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard
             advice.job = command::jobName(one.job);
             advice.why = one.why;
             advice.place = ordering::placeCalled(one.target, card.get());
-            advice.left = one.left;
+            advice.left = command::secondsLeft(one.left);
             now_.advice.push_back(advice);
         }
     }
@@ -521,6 +541,28 @@ modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard
         now_.skyLost = !dish && gone ? "dish" : "";
     }
     fillMap(now_, *player, help);
+    now_.eyes = now_.commands && now_.alive && pages::feature("commandSky") && (told.speaks ? told.cameras : now_.sky > 0.0);
+    if (now_.commands && told.reach.post > 0)
+    {
+        modernmenu::CommandScreen::Near& reach = now_.reach;
+        reach.level = told.reach.level;
+        reach.post = told.reach.post;
+        reach.link = told.reach.link;
+        reach.seconds = command::secondsLeft(told.reach.seconds);
+        reach.stands = told.reach.stands;
+        reach.x = told.reach.x;
+        reach.z = told.reach.z;
+        if (now_.there && reach.stands)
+            reach.metres = static_cast<int>(std::hypot(now_.x - reach.x, now_.z - reach.z) + 0.5);
+        const command::Reach level = static_cast<command::Reach>(reach.level);
+        for (modernmenu::CommandAsset& one : now_.assets)
+            one.away = !command::reaches(level, kAssetOfLink[one.number]);
+        if (now_.sky > 0.0 && !command::reaches(level, command::AssetScan))
+        {
+            now_.sky = 0.0;
+            now_.skyLost = "far";
+        }
+    }
     return now_;
 }
 

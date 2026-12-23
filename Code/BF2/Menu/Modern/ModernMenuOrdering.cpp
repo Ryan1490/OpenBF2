@@ -12,6 +12,7 @@
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
 #include "../../Game/Command/CommandEngine.h"
+#include "../../Game/GameEvents/SquadRights.h"
 #include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
 #include "../../Game/GameLogic/SquadManager/ISquadManager.h"
 #include "../../Game/GameLogic/SquadManager/SquadOrder.h"
@@ -225,6 +226,9 @@ void send(world::IPlayer& player, const orders::Act& act, const orders::Aim& aim
         order.orderId = act.order;
         order.points[0] = at;                   // as the rose of the game: a place, and no object
         order.flag2C = act.kind != orders::Act::FromCommander;
+        if (!squadrights::isKnownOrder(act.kind == orders::Act::Request ? squadrights::kRequest : act.kind == orders::Act::ToSquad ? squadrights::kSquadOrder : squadrights::kCommanderOrder,
+                                       act.order, false))
+            return;                             // the server asks the same of others; here he may be the server himself
         if (act.kind == orders::Act::Request)
         {
             hudManager->requestAt(act.order, at);           // with what the game asks first: a commander, whether the place will do
@@ -442,7 +446,7 @@ modernmenu::FieldWheel wheel(const std::shared_ptr<const modernmenu::MapCard>& c
         one.off = s.aim.kind == orders::Aim::Nothing;
         for (const command::TimerState& timer : told.timers)
             if (timer.asset == kAssets[i])
-                one.left = timer.left;
+                one.left = command::secondsLeft(timer.left);
         shown.meansOf.push_back(one);
     }
     if (s.aim.kind == orders::Aim::Flag && card)

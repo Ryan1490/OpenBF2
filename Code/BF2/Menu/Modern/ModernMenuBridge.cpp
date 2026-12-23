@@ -717,11 +717,13 @@ public:
             { "screen", "display" }, { "rate", "display" }, { "renderer", "display" },
             { "edges", "graphics" }, { "distance", "graphics" }, { "shadows", "graphics" }, { "light", "graphics" }, { "weather", "graphics" },
             { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "bots", "maps" },
-            { "volume", "sound" }, { "hud", "hud" }, { "field", "hud" }, { "combat", "hud" }, { "hits", "sound" }, { "pointer", "hud" }, { "view", "hud" }, { "free", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
+            { "volume", "sound" }, { "hud", "hud" }, { "field", "hud" }, { "combat", "hud" }, { "hits", "sound" }, { "command", "controls" }, { "pointer", "hud" }, { "view", "hud" }, { "free", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
             { "style", "menu" }, { "colours", "menu" }, { "page", "menu" }, { "spawn", "menu" }, { "places", "menu" } };
         const std::string group = one.group;
         if (group == "feet" && player::map() != "InfantryPlayerInputControlMap")
             return std::string();
+        if ((group == "command") != (player::map() == player::kCommander) && (group == "command" || group == "mouse" || group == "keyboard"))
+            return std::string();                   // his keys alone, and those of nobody else
         for (const auto& place : kTabOf)
             if (group == place[0])
                 return place[1];
@@ -953,6 +955,8 @@ public:
             return "X";
         if (chosen.empty() && setting.compare(0, 6, "radio.") == 0)
             return setting == "radio.yes" ? "Y" : setting == "radio.no" ? "U" : setting == "radio.next" ? "I" : "O";
+        if (chosen.empty() && setting.compare(0, 12, "command.key.") == 0)
+            return commanding::keyMeant(setting.substr(12));
         return chosen.empty() ? chosen : modern::keyLabel(keyNamed(chosen));
     }
     bool waitsForKey(const std::string& setting) override { return m_waitsForKey == setting; }

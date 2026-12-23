@@ -91,6 +91,7 @@ private:
     SpawnScreen          m_spawn;
     double               m_next = 0.0;          // the data are asked for a few times a second, not with every picture
     int                  m_man = -1;            // SquadMan::player
+    bool                 m_sheet = false;       // what he has done is unfolded
     int                  m_other = 0;           // SquadOther::id, for who has no squad
     std::string          m_open;                // ShownFold::id
     bool                 m_sure = false;        // "remove" has been pressed once

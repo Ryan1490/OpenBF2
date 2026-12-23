@@ -5,6 +5,7 @@
 #include <set>
 
 #include "CommandDesk.h"
+#include "Reach.h"
 
 namespace dice {
 namespace hfe {
@@ -24,8 +25,22 @@ bool takesOver(int team, int player);
 // A vote against a bot at the post: whoever starts it gets the post, there is nothing to vote about.
 bool endsVote(int caster, int target);
 
-// docs/cameras.md: a satellite dish of that side stands. A map without one has no cameras for a commander.
+// docs/commander.md. Every step of the server, with bots or without: what stands, what is lost, how far away the commander is, and what the players hear of it.
+void follow();
+void roundBegins();
+
+// How far from what stands of his a commander has everything, and a radio. openbf2.command.range, .linkRange, in metres; 0: no limit, as in the original game.
+const ReachRule& reachRule();
+void setReachRule(float post, float link);
+// Whether that side may use it now from where its commander is: asked for what a player wants, on the server. enum Asset
+bool mayUse(int team, int asset);
+
+// docs/cameras.md: whether a commander looks through the cameras of his side. openbf2.command.cameras 0: as long as a satellite dish of his stands and he is
+// at his post (a map without one has none); 1: always; 2: never.
 bool seesCameras(int team);
+bool squadSees(int team);                       // the same for who waits to come back to his squad, wherever the commander is
+int  cameras();
+void setCameras(int how);
 
 void received(int connection, const unsigned char* data, unsigned int size);        // a kOrderBlock
 

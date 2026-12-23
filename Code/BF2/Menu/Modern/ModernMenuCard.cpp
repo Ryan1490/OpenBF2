@@ -162,6 +162,7 @@ void Card::bind(Rml::DataModelConstructor& model)
         person.RegisterMember("kind", &ShownPerson::kind);
         person.RegisterMember("icon", &ShownPerson::icon);
         person.RegisterMember("picked", &ShownPerson::picked);
+        person.RegisterMember("beyond", &ShownPerson::beyond);
     }
     model.RegisterArray<std::vector<ShownPerson>>();
     model.Bind("cardPeople", &m_people);
@@ -172,6 +173,7 @@ void Card::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("wide", &ShownRing::wide);
         one.RegisterMember("high", &ShownRing::high);
         one.RegisterMember("label", &ShownRing::label);
+        one.RegisterMember("limit", &ShownRing::limit);
     }
     model.RegisterArray<std::vector<ShownRing>>();
     model.Bind("cardRings", &m_rings);
@@ -1041,12 +1043,13 @@ void Card::people(const std::vector<CardPerson>& people)
             one.top = part(m_card->down(person.z));
             one.label = person.label;
             one.kind = person.kind;
+            one.beyond = (m_card->across(person.x) - m_x) * m_zoom / m_wide > 0.84;
             now.push_back(one);
         }
     bool same = now.size() == m_people.size();
     for (std::size_t i = 0; same && i < now.size(); ++i)
         same = now[i].left == m_people[i].left && now[i].top == m_people[i].top && now[i].label == m_people[i].label && now[i].kind == m_people[i].kind
-            && now[i].icon == m_people[i].icon && now[i].picked == m_people[i].picked;
+            && now[i].icon == m_people[i].icon && now[i].picked == m_people[i].picked && now[i].beyond == m_people[i].beyond;
     if (!same)
     {
         m_people.swap(now);
@@ -1068,6 +1071,7 @@ void Card::rings(const std::vector<CardRing>& rings)
             one.top = part(m_card->down(ring.z) - size);
             one.wide = one.high = part(2.0 * size);
             one.label = ring.label;
+            one.limit = ring.tone == "limit";
             now.push_back(one);
         }
     bool same = now.size() == m_rings.size();

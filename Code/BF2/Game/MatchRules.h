@@ -38,6 +38,9 @@ enum Rule
     DamageNumbers,              // whether who hits somebody is told how much it was (docs/combat.md)
     Waves,                      // seconds between two waves in which dead bots come back, 0: each after his own wait (docs/bot-waves.md)
     Plans,                      // whether a commander can let a plan of several steps run (docs/battle-plan.md)
+    LostFlag,                   // whether what stands at a flag that a side has lost still serves it (docs/commander.md)
+    CommandRange,               // metres that a commander may go from what stands of his, 0: as far as he likes
+    MateCameras,                // enum Watching
     RuleCount
 };
 enum Brains { ModBrain, BotBrain, OriginalBots };
@@ -47,6 +50,7 @@ enum Weathers { MapWeather, ChangingWeather, FirstWeather };
 enum MixedKits { ModKits, ClassKits, ArmyKits, AllKits };
 enum Unlocking { NoUnlocks, AllUnlocks, CareerUnlocks };
 enum Looking { UntilBack = 99 };
+enum Watching { OverTheDish, AlwaysWatching, NeverWatching };      // when the cameras of the mates can be looked through
 
 struct Offer
 {

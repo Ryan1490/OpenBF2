@@ -25,6 +25,7 @@ void reset(const std::string& tab);
 std::vector<std::string> maps();
 std::string map();
 void chooseMap(const std::string& name);
+const char kCommander[] = "Commander";      // of maps(): no map of the game, but the keys of our page for him (docs/commander.md)
 std::vector<modernmenu::BindingRow> bindings();
 void bind(const std::string& name, bool second);            // the next key, button or stick is taken
 void clear(const std::string& name, bool second);

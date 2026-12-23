@@ -6,6 +6,7 @@
 #include "../../Core/Debug.h"                    // executeClient's abort site
 #include "../Common/ClientEventRefusal.h"        // executeServer's refused-event report
 #include "../../Core/IBase.h"
+#include "../Command/CommandServer.h"          // [CHOSEN, not recovered] docs/commander.md
 #include "../GameLogic/SquadManager/ISquadManager.h" // typed +0x70 dispatch
 #include "../../Core/Ids.h"                      // IID_IPlayerControlObject
 #include "../../IO/BitStream.h"                  // readBits / writeBits
@@ -156,7 +157,7 @@ bool ArtilleryEvent::executeServer(int connectionId)
     target.x = m_target.x;
     target.y = m_target.y;
 
-    if (handler->setTarget(target))
+    if (command::mayUse(m_team, command::AssetArtillery) && handler->setTarget(target))      // [CHOSEN, not recovered] docs/commander.md: not from too far away
         handler->requestFire();
     else
         handler->failedFire();

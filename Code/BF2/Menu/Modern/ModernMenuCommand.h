@@ -26,7 +26,7 @@ struct ShownWish                            // of a squad, or advice of the AI
 
 struct ShownTool                            // what he can use, or an order
 {
-    Rml::String icon = "none", name, told, part = "0%";
+    Rml::String icon = "none", name, told, key, part = "0%";
     int         tone = 0;                   // 0 ready, 1 it runs, 2 not yet, 3 it is lost
     bool        armed = false, off = false;
 };
@@ -61,6 +61,7 @@ public:
     void refresh(const SpawnScreen& spawn, double now);
     void leaves();
     bool back();                                // Escape: what is armed is put away, what is open folds. False: it is for the page itself
+    bool pressed(int virtualKey);           // one of his keys: Options, Controls, Commander
     bool number(int key);                       // 1 to 9: this squad, on and off
 
 private:
@@ -129,11 +130,19 @@ private:
 
     bool        m_commands = false, m_apply = false, m_vote = false, m_postSure = false, m_logOpen = false, m_arms = false, m_loose = false, m_speaks = false;
     Rml::String m_chief, m_chiefTold, m_who, m_hint, m_assist, m_looseTold, m_side[2], m_tickets[2];
+    void allOrNone();                           // what the buttons do, and the keys as well
+    void orderAt(int at);
+    void toolAt(int at);
+    void eyesTurn(int by);
+    void spanTo(int at);
     void eyes(int player);                      // through whose camera he looks; -1: the map again
     void nextEyes(int by);
     int         m_eyes = -1;
     bool        m_sheet = true;             // beside the picture out of his eyes: what he has done, else the assets
     bool        m_looks = false, m_mayLook = false;
+    Rml::String m_eyesKey;                  // the letter of "through his eyes"
+    Rml::String m_reach;                    // how far he is from what stands of his
+    int         m_reachTone = 0;            // 0 he has everything, 1 he is about to lose something or has, 2 nothing is left
     Rml::String m_eyesTold, m_filter = "day";
     bool        m_mayLive = false;
     int         m_near = 3;                     // which of the four buttons: 0 live, 1, 2, 3 all of it
